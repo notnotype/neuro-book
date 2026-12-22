@@ -73,7 +73,8 @@ export const hasNotLoadedProblem = (item: PluginListEntry): boolean => item.notL
 
 /** 一个插件命中的状态，按主徽标的顺序排好。`problemCount` 是服务端与本窗口的问题合起来的条数。 */
 export function statusKindsOf(item: PluginListEntry, problemCount: number): ReadonlyArray<PluginStatusKind> {
-    if (item.source !== "third-party") return [];
+    // 内置插件不能启停、升级、封禁，只会有问题。
+    if (item.source !== "third-party") return problemCount > 0 || hasNotLoadedProblem(item) ? ["problem"] : [];
     const hit: Record<PluginStatusKind, boolean> = {
         "pending": item.pending.length > 0,
         "banned": isBanned(item),
@@ -230,6 +231,14 @@ export function originText(text: PluginText, origin: Origin): string {
             if (origin.path === null) return text(origin.file ? "origin.droppedPackage" : "origin.droppedFolder");
             return text(origin.file ? "origin.package" : "origin.folder", {path: origin.path});
     }
+}
+
+/** 已装插件的来源写成一句：来源是市场时写市场（与安装确认框同一个函数），市场已被移除时退回地址；没有来源记录的交回 null。 */
+export function originLineOf(text: PluginText, item: PluginListEntry, originMarket: (url: string) => MarketIdentity | null): string | null {
+    const origin = item.origin ?? null;
+    if (origin === null) return null;
+    const market = origin.kind === "market" ? originMarket(origin.market) : null;
+    return market === null ? originText(text, origin) : marketOriginText(text, market);
 }
 
 export interface ContributionCounts {

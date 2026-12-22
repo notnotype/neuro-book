@@ -278,15 +278,15 @@ test("新建作品的对话框：没改过点遮罩关闭、改过先问放弃�
     await expect(info).toHaveCount(0);
 });
 
-test("设置的“作品”分区：没设时显示缺省目录；书架的齿轮打开设置；“更改…”的目录选择器叠在窗口上，Esc 只关选择器；选定的目录写进设置，恢复默认删掉（验收 13）；启动时打开写进设置、恢复默认删掉", async ({page}) => {
+test("设置的“作品”页：没设时显示缺省目录；书架的齿轮打开设置；“更改…”的目录选择器叠在窗口上，Esc 只关选择器；选定的目录写进设置，恢复默认删掉（验收 13）；启动时打开写进设置、恢复默认删掉", async ({page}) => {
     await openShelf(page);
     const gear = page.locator("[data-shelf-settings]");
     await gear.click();
     const window = page.locator("[data-settings-window]");
     await expect(window).toBeVisible();
     await expect(gear).toHaveAttribute("aria-pressed", "true");
-    await window.locator("[data-settings-nav='nbook.works']").click();
-    await expect(window.locator("[data-settings-section='nbook.works']")).toContainText("作品目录");
+    await window.locator("[data-settings-nav='works']").click();
+    await expect(window.locator("[data-settings-section='nbook.works']")).toContainText("新作品放在");
     const library = page.locator("[data-works-library]");
     // 没设：显示服务端实际会用的缺省目录（场地 HOME 下的 Documents/NeuroBook）。
     const fallback = `${join(home, "Documents", "NeuroBook")}（缺省）`;

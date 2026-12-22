@@ -5,7 +5,7 @@
 
 # ConnectPanel
 
-还没有模型时放在对话右边栏里的“接上模型”面板（[`models/connect.md`](../../../../../../../../docs/specs/models/connect.md)）：选一家、贴密钥、真的连一次、确认替用户选好的模型，不用打开设置窗口。它由 `nbook.models` 的浏览器入口经窗口服务 `connectPanelKey` 交给对话的宿主，宿主只挂组件、听 `leave`；接好了没有由宿主看模型快照，面板不另发事件。
+还没有模型时放在对话右边栏里的“接上模型”面板（[`models/connect.md`](../../../../../../../../docs/specs/models/connect.md)）：选一家、贴密钥、真的连一次、确认替用户选好的模型，不用打开设置窗口。它由 `nbook.models` 的浏览器入口经窗口服务 `connectPanelKey` 交给对话的宿主，宿主只挂组件、听 `leave`；接好了没有由宿主看模型快照，面板不另发事件。设置窗口的 [`ProvidersPage`](../ProvidersPage.md) 也用它接上一家，放在一张卡片里（`inline`）。
 
 ## 布局与交互
 
@@ -14,6 +14,8 @@
 - 返回与 Esc：问答与别的接法回到选一家，填密钥回到来的那一页，选模型回到填密钥，全部模型回到选模型；在选一家上返回发 `leave`。输入法组字、菜单开着时 Esc 不算。返回会让在途的连接作废。
 - 换页后焦点：填密钥页在第一个空着的输入框，别的页在页上第一个控件，没有时在返回按钮；滚到顶。
 - 宽度跟宿主，最窄 320 不横向滚动。
+- `inline`：高度随内容，自己不滚；标题是 `h4`，选一家页写“再接一家”（能离开时）或“先接上一家模型”，头上没有返回，用“先不接”（`data-connect-leave`）离开。
+- `leavable` 为假（一家都还没有、宿主没有别的可看）：选一家页没有离开的出口，Esc 留给外面。
 
 ## 状态
 
@@ -24,7 +26,11 @@
 ## 数据
 
 ```ts
-defineProps<{panel: ConnectPanelState}>();   // 这个窗口的面板状态（panel-state.ts），由入口绑上，宿主不传
+defineProps<{
+    panel: ConnectPanelState;    // 面板状态（panel-state.ts）；对话旁的那份由入口绑上，宿主不传
+    inline?: boolean;            // 放进别的页面里，缺省 false
+    leavable?: boolean;          // 选一家页上能不能离开，缺省 true
+}>();
 defineEmits<{(e: "leave"): void}>();          // 在选一家上返回
 ```
 

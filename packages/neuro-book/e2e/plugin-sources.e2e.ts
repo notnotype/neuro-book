@@ -3,10 +3,8 @@
  * 经镜像表接入，上面有同一个插件的三个 Release，最新的一个 `engines` 不兼容。
  *
  * - 安装：插件页的安装对话框输入 `o/r`、暂存、确认、立即重启后出现；命令行装指定版本与粘贴 Release 页面地址。
- * - 更新与固定（第二段）：发布新版本后点“检查更新”，左栏条目标出可更新、详情写新版本；单个更新、全部更新（含停在确认框）、
+ * - 更新与固定（第二段）：发布新版本后点“检查更新”，插件的行标出可更新、详情写新版本；单个更新、全部更新（含停在确认框）、
  *   固定与取消固定。这些用例各用自己的仓库与插件，不碰上面三个 Release，互不影响。
- *
- * 界面照 t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”：左栏条目、右栏详情、安装对话框、更多菜单。
  *
  * 被测的 `nbook` 是仓库构建出的 `dist/server/nbook.js`（`nbook start` 的父子进程，立即重启要有父进程）。
  */
@@ -24,6 +22,7 @@ import {enterIdeMode, PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
 import {PLUGIN_SOURCES_TEST_ENV, startFakeGithub, writeDemoPlugin, writeMirrorSettings} from "./support/fake-github";
 import type {FakeGithub, PublishedRelease} from "./support/fake-github";
+import {openPlugin, openPluginsPage as openPlugins, pluginRow} from "./support/plugins-page";
 
 const REPO = "acme/nbook-demo";
 const ID = "acme.nbook-demo";
@@ -146,22 +145,9 @@ async function openPluginsPage(page: Page, server: Started): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openPlugins(page);
 }
 
-/** 左栏条目：一个插件在左栏只出现一次（有问题或可更新的在“需处理”组），不按组取。 */
-const railItem = (page: Page, id: string = ID): Locator => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
-const detailOf = (page: Page, id: string = ID): Locator => page.locator(`[data-plugin-detail="${id}"]`);
-/** 点左栏条目选中它，交回右栏详情。 */
-async function openPlugin(page: Page, id: string = ID): Promise<Locator> {
-    await railItem(page, id).click();
-    await expect(railItem(page, id)).toHaveAttribute("aria-current", "true");
-    const detail = detailOf(page, id);
-    await expect(detail).toBeVisible();
-    return detail;
-}
 /** 确认框（安装、升级、一键更新与全部更新停下时是同一个，标题随关系变）。 */
 const confirmDialog = (page: Page): Locator => page.locator("[data-plugin-confirm-dialog]");
 
@@ -186,14 +172,13 @@ async function stageFromPage(page: Page, source: string): Promise<void> {
     await expect(confirmDialog(page)).toBeVisible();
 }
 
-/** 点“立即重启”，等窗口回到新进程并重新进插件页。旧服务端停下到新页面加载之间会记几条连接警告，那是重启本身的结果，由调用方清掉。 */
+/** 点“现在重启”，等窗口回到新进程并重新进插件页。旧服务端停下到新页面加载之间会记几条连接警告，那是重启本身的结果，由调用方清掉。 */
 async function restartNow(page: Page): Promise<void> {
     const before = await page.locator("[data-workbench-root]").getAttribute("data-window-instance");
     await page.locator("[data-plugins-restart-now]").click();
     await expect(page.locator("[data-workbench-root]")).not.toHaveAttribute("data-window-instance", before ?? "", {timeout: 60_000});
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openPlugins(page);
 }
 
 /** 更多菜单：详情里点触发按钮，再点菜单项（菜单挂在页面层，不在详情里）。 */
@@ -260,7 +245,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
     expect(github.requests).not.toContain(`GET /${REPO}/releases/download/${releases.v100.tag}/${releases.v100.info.file}`);
 
     await dialog.locator("[data-alert-confirm]").click();
-    const pending = await openPlugin(page);
+    const pending = await openPlugin(page, ID);
     await expect(pending.locator("[data-plugin-pending='install']")).toBeVisible();
     await expect(pending.locator("[data-plugin-origin='github']")).toBeVisible();
     // 来源记录由服务端得出：GitHub、仓库、标签与包的 sha256；没指定版本，不固定。
@@ -273,7 +258,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
     // 旧服务端停下到新页面加载之间会记几条连接警告：那是重启本身的结果，只要求新页面上之后没有问题。
     problems.length = 0;
 
-    const running = await openPlugin(page);
+    const running = await openPlugin(page, ID);
     await expect(running).toContainText("1.1.0");
     await expect(running).not.toContainText("2.0.0");
     await expect(running.locator("[data-plugin-pending]")).toHaveCount(0);
@@ -339,7 +324,7 @@ async function openFresh(page: Page, root: string): Promise<{readonly server: St
     return {server, problems};
 }
 
-test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 17）：左栏条目标出可更新、详情写新版本，点更新不弹确认框，立即重启后是新版本", async ({page}) => {
+test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 17）：这一行标出可更新、详情写新版本，点更新不弹确认框，立即重启后是新版本", async ({page}) => {
     const target = subject("upd-one");
     await publishSubject(target, "1.0.0");
     const root = await freshStateRoot();
@@ -350,13 +335,13 @@ test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 1
     await expect(detail).toContainText("1.0.0");
     // 还没检查过：没有主徽标，也没有更新。
     await expect(checkedAt(page)).toContainText("还没检查过");
-    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    await expect(pluginRow(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     await expect(detail.locator("[data-plugin-update]")).toHaveCount(0);
 
     await publishSubject(target, "1.1.0");
     await checkUpdates(page);
     expect(github.requests).toContain(`GET /${target.repo}/releases.atom`);
-    await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
+    await expect(pluginRow(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await expect(detail.locator("[data-plugin-update='1.1.0']")).toBeVisible();
     // 只有一个可更新也出现“全部更新”。
     await expect(page.locator("[data-plugins-update-all]")).toBeVisible();
@@ -375,7 +360,7 @@ test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 1
     await expect(updated).toContainText("1.1.0");
     // 目标版本变了，旧的检查结果作废：不再标可更新。
     await expect(updated.locator("[data-plugin-update]")).toHaveCount(0);
-    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    await expect(pluginRow(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     expect((await registry(root))[target.id]).toMatchObject({version: "1.1.0", pinned: false});
     await stop(page, server);
     expect(problems).toEqual([]);
@@ -393,7 +378,7 @@ test("全部更新，都不需要确认（验收 7、输出 18、19）：两个�
     await expect(page.locator("[data-plugins-update-all]")).toHaveCount(0);
     for (const target of [first, second]) await publishSubject(target, "1.1.0");
     await checkUpdates(page);
-    for (const target of [first, second]) await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
+    for (const target of [first, second]) await expect(pluginRow(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await page.locator("[data-plugins-update-all]").click();
 
     await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
@@ -414,7 +399,7 @@ test("全部更新遇到要确认的就停下（验收 7、输出 11、18、19�
     await publishSubject(plain, "1.1.0");
     await publishSubject(added, "1.1.0", {serverCode: true});
     await checkUpdates(page);
-    for (const target of [plain, added]) await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
+    for (const target of [plain, added]) await expect(pluginRow(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await page.locator("[data-plugins-update-all]").click();
 
     // 停在新增了服务端代码的那一个：确认框写明发布者、新增的提醒；它还没有装。
@@ -445,8 +430,8 @@ test("固定与取消固定（验收 3、输出 19）：固定后检查不显示
     const detail = await openPlugin(page, target.id);
     await chooseFromMore(page, detail, "pin");
     await expect(detail.locator("[data-plugin-pinned]")).toBeVisible();
-    // 固定不是状态：左栏没有徽标（没有 data-plugin-status）。
-    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    // 固定不是状态：这一行没有徽标（没有 data-plugin-status）。
+    await expect(pluginRow(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     await expect.poll(async () => (await registry(root))[target.id]?.pinned).toBe(true);
 
     // 固定的不查：检查完成后没有新的 Atom 请求，也没有可更新。
@@ -455,15 +440,15 @@ test("固定与取消固定（验收 3、输出 19）：固定后检查不显示
     await checkUpdates(page);
     expect(github.requests.filter((request) => request === atom).length).toBe(queried);
     await expect(detail.locator("[data-plugin-update]")).toHaveCount(0);
-    // 固定不是状态：左栏没有徽标（没有 data-plugin-status）。
-    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    // 固定不是状态：这一行没有徽标（没有 data-plugin-status）。
+    await expect(pluginRow(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
 
     await chooseFromMore(page, detail, "unpin");
     await expect(detail.locator("[data-plugin-pinned]")).toHaveCount(0);
     await expect.poll(async () => (await registry(root))[target.id]?.pinned).toBe(false);
     // 固定或取消固定之后的下一次手动检查不受“两次手动检查至少间隔 1 分钟”限制（输出 17），点一次就够。
     await checkUpdates(page);
-    await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
+    await expect(pluginRow(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await expect(detail.locator("[data-plugin-update='1.1.0']")).toBeVisible();
     expect(github.requests.filter((request) => request === atom).length).toBeGreaterThan(queried);
     await stop(page, server);

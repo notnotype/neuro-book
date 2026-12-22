@@ -95,7 +95,7 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 
 设置项 `nbook.models/openRouterAttribution`：布尔，缺省开，只允许用户层，显示在 [`agent.run-guards`](../agent/run-guards.md) 的分区“模型请求”组里；开着时发往 OpenRouter 的请求带应用归属请求头与应用版本，关着时不注明来源（输出 27）。
 
-`nbook.network/catalogAutoUpdate`：布尔，缺省开，只允许用户层；由 `nbook.network` 声明、在它的“网络”页里画（页面只能写本插件声明的项），模型服务读；开着时模型服务在后台自动拉列表与在线目录（输出 25），关着时只在用户点“重新拉取”时拉。
+`nbook.network/catalogAutoUpdate`：布尔，缺省开，只允许用户层；由 `nbook.network` 声明、在它的“网络代理”页里画（页面只能写本插件声明的项），模型服务读；开着时模型服务在后台自动拉列表与在线目录（输出 25），关着时只在用户点“重新拉取”时拉。
 
 启动环境 `NBOOK_MODELS_CATALOG_URL`：在线目录的地址，缺省 `https://catalog.stencil.so/models.json.zstd`；设成空串不取在线目录（离线环境；e2e 与测试场地这样设）。
 

@@ -5,8 +5,8 @@
             "description": "Added providers with their endpoints, authentication, headers and enabled models; keys are kept in the local credential store, not here"
         },
         "roles": {
-            "title": "Model Roles",
-            "description": "Which model each role uses"
+            "title": "Who Does What",
+            "description": "Which model each tier and specialist uses"
         },
         "streamFirstEventTimeoutSeconds": {
             "title": "Longest wait for the first word",
@@ -29,88 +29,80 @@
     },
     "settingsPages": {
         "providers": {
-            "title": "Providers and Models",
-            "description": "Add providers, set keys, manage and check models"
+            "title": "Providers",
+            "description": "Connect providers, replace keys, pick and test models"
         },
         "roles": {
-            "title": "Model Roles",
-            "description": "Which model each role uses"
+            "title": "Who Does What",
+            "description": "Which model the light, fast, main and deep tiers and the specialists use"
         }
     },
     "keywords": {
         "apiKey": "API key",
         "llm": "LLM",
-        "provider": "Provider"
+        "provider": "Add provider, connect a provider",
+        "check": "Check models, detect protocol, manage models, all models",
+        "roles": "Model roles, thinking level, gradient, specialist"
     },
     "readOnly": "The model service is not running; you can only view for now.",
-    "rail": {
-        "label": "Providers",
+    "list": {
+        "title": "Providers",
         "all": "All models",
-        "available": "{{count}} available",
-        "add": "Add provider",
-        "addShort": "Add",
+        "back": "Back to providers",
+        "add": "Connect a provider",
         "keyMissing": "No key",
         "envMissing": "Variable not set",
-        "checkFailed": "A model failed its check",
-        "models_one": "{{count}} model",
-        "models_other": "{{count}} models",
-        "loginMissing": "Not signed in to ChatGPT",
-        "loginExpired": "ChatGPT sign-in expired",
-        "usageLimited": "ChatGPT plan usage limit reached"
-    },
-    "empty": {
-        "title": "No providers yet",
-        "description": "Add a provider and its key so the writing assistant can call models. For a relay, choose “OpenAI compatible” under Custom; for a local Ollama, LM Studio or vLLM, choose “Local server”."
+        "checkFailed": "A model failed its test",
+        "reachable": "Reachable",
+        "using_one": "{{count}} model in use",
+        "using_other": "{{count}} models in use"
     },
     "remove": {
-        "button": "Delete provider",
-        "menu": "Delete provider…",
-        "label": "Delete: {{name}}",
-        "title": "Delete provider “{{name}}”?",
-        "roles": "Roles using these models become unbound: {{roles}}. Features using them will report an error pointing to “Model Roles” until rebound.",
-        "confirm": "Delete",
-        "models_one": "Its model is removed from the list and its key is deleted from the credential store.",
-        "models_other": "Its {{count}} models are removed from the list and its key is deleted from the credential store."
+        "button": "Remove {{name}}…",
+        "title": "Remove {{name}}?",
+        "roles": "These become unbound: {{roles}}. Pick a model for them to use them again.",
+        "confirm": "Remove",
+        "models_one": "Its model is removed from the list and its saved key is deleted.",
+        "models_other": "Its {{count}} models are removed from the list and its saved key is deleted."
     },
     "connection": {
-        "title": "Connection",
         "key": {
-            "label": "API key",
-            "hint": "Kept in the local credential store, not in the settings file, and never shown again. Write env:NAME to read it from a startup environment variable.",
+            "label": "Key",
+            "hint": "Stays on this computer, not in the settings file, and is never shown again. Write env:NAME to read it from a startup environment variable.",
             "loading": "Loading",
-            "empty": "Paste an API key, or write env:NAME",
-            "stored": "Set · type a new key to replace it",
+            "empty": "Paste here, or write env:NAME",
+            "stored": "Paste a new one",
+            "saved": "Saved on this computer",
+            "replace": "Replace",
             "keyless": "Leave empty if no key is needed",
             "envFound": "Read from the startup environment variable {{name}} (found).",
             "envMissing": "The environment variable {{name}} is not set: set it and restart the app.",
             "clear": "Clear"
         },
         "url": {
-            "label": "Base URL",
+            "label": "Endpoint address",
             "hint": "Requests go to {{url}}",
-            "restore": "Restore the template address",
+            "restore": "Restore address",
             "invalid": "The URL must start with http:// or https://"
         },
         "api": {
             "label": "API format"
         },
-        "advanced": "Advanced",
-        "advancedHint": "Authentication, headers, proxy",
-        "advancedHintLogin": "Proxy",
+        "advanced": "More",
         "auth": {
-            "label": "Authentication",
+            "label": "How the key is sent",
             "hint": "Which header carries the key. By default it follows the API format: Authorization: Bearer for OpenAI-style APIs, x-api-key for Anthropic",
-            "default": "By API format (default)",
+            "default": "By API format",
             "bearer": "Authorization: Bearer",
-            "none": "No authentication"
+            "none": "No key"
         },
         "proxy": {
             "label": "Proxy",
             "modes": {
-                "app": "Follow app",
+                "app": "Follow app settings",
                 "system": "Follow system",
                 "custom": "Custom",
-                "direct": "Direct"
+                "direct": "No proxy"
             },
             "url": "Proxy address",
             "placeholder": "http://127.0.0.1:7890",
@@ -124,22 +116,22 @@
             "label": "Region"
         },
         "detect": {
-            "button": "Detect protocol",
-            "cancel": "Cancel protocol detection",
-            "needsKey": "Enter an API key to detect",
-            "title": "Protocol detection results",
-            "running": "Trying four protocols, one request each…",
-            "model": "Tried with model {{model}}, one request per protocol.",
+            "button": "Test",
+            "cancel": "Stop testing",
+            "needsKey": "Enter a key to test",
+            "title": "Test results of the four API formats",
+            "running": "Trying four API formats, one request each…",
+            "model": "Tried with model {{model}}, one request per format.",
             "using": "In use",
             "adopt": "Use this",
             "adoptLabel": "Use this: {{name}}",
             "copyLabel": "Copy the provider response for {{name}}",
             "ms": "{{ms}} ms",
-            "stale": "The settings changed. Detect again.",
-            "done": "Detection finished: {{count}} protocols work",
-            "needModel": "This provider has no model to detect with. Enter a model ID and detect again.",
+            "stale": "The settings changed. Test again.",
+            "done": "Test finished: {{count}} formats work",
+            "needModel": "This provider has no model to test with. Enter a model ID and test again.",
             "modelLabel": "Model ID",
-            "run": "Detect",
+            "run": "Test",
             "codes": {
                 "http": "HTTP {{status}}",
                 "network": "Can't connect",
@@ -198,14 +190,14 @@
     },
     "models": {
         "title": "Models",
-        "manage": "Manage models",
-        "add": "Add manually",
-        "checkAll": "Check all",
-        "cancelChecks": "Cancel checks",
+        "manage": "Pick models",
+        "add": "Add by hand",
+        "checkAll": "Test all",
+        "cancelChecks": "Stop testing",
         "empty": "No models yet. Once a key is set, the provider's model list is fetched; you can also add one by hand.",
         "enable": "Enable {{name}}",
-        "check": "Check {{name}}",
-        "checkTip": "Check: send a very short request",
+        "check": "Test {{name}}",
+        "checkTip": "Test: send a very short request",
         "edit": "Edit {{name}}",
         "editTip": "Edit model",
         "incomplete": "No context window",
@@ -217,15 +209,15 @@
         "priceUnknown": "Price unknown",
         "free": "Free",
         "price": "${{input}} / ${{output}}",
-        "confirmDisable": "After disabling, these roles cannot use it: {{roles}}.",
+        "confirmDisable": "After disabling, these cannot use it: {{roles}}.",
         "confirmDisableAction": "Disable",
         "cancel": "Cancel",
-        "enabled": "{{count}} enabled",
         "follow": {
-            "label": "Add new models from the provider automatically",
+            "label": "Add new models automatically",
             "hint": "Models newly added to the provider's list (or the built-in catalog when there is no list) show up on their own; turn this off to keep the list as it is."
         },
         "source": {
+            "title": "Model list",
             "refresh": "Refresh",
             "refreshing": "Fetching the provider's model list",
             "ok": "Provider's model list, updated {{time}}",
@@ -257,22 +249,22 @@
         "edited": "Edited",
         "manual": "Added manually",
         "restoreSource": "Restore the source value",
-        "checkProgress": "Checked {{done}} of {{total}}",
-        "checkStarted": "Checking {{total}} models",
-        "checkFinished": "Checking all models has ended",
+        "checkProgress": "Tested {{done}} of {{total}}",
+        "checkStarted": "Testing {{total}} models",
+        "checkFinished": "Testing has ended",
         "confirmCheckAll": {
-            "title": "Check {{count}} models from {{provider}}?",
-            "description": "Each model sends one real request to the provider and is billed at the provider's price. {{concurrency}} run at a time, and you can cancel at any time.",
-            "action": "Check"
+            "title": "Test {{count}} models from {{provider}}?",
+            "description": "Each model sends one real request to the provider and is billed at the provider's price. {{concurrency}} run at a time, and you can stop at any time.",
+            "action": "Start"
         }
     },
     "check": {
-        "ok": "Check passed",
-        "running": "Checking",
-        "failed": "Check failed",
-        "failedOf": "Check failed, see why: {{name}}",
-        "failedAt": "Check failed · {{time}}",
-        "retry": "Check again",
+        "ok": "Works",
+        "running": "Trying",
+        "failed": "Not working",
+        "failedOf": "Not working, see why: {{name}}",
+        "failedAt": "Test failed · {{time}}",
+        "retry": "Try again",
         "kinds": {
             "network": "Could not reach the provider, or the request was interrupted.",
             "rate_limit": "Rate limited; try again later.",
@@ -281,15 +273,15 @@
             "context_overflow": "The request exceeded the context window.",
             "provider": "The provider returned an error.",
             "local": "A local problem: the configuration is incomplete or unusable.",
-            "other": "The check did not pass."
+            "other": "The test did not pass."
         },
-        "notRun": "Could not check: {{reason}}",
-        "cancel": "Cancel checking {{name}}",
-        "okAt": "Check passed · {{time}}",
-        "unknown": "Result unknown: the check was cancelled and the request may have been sent",
+        "notRun": "Could not test: {{reason}}",
+        "cancel": "Stop testing {{name}}",
+        "okAt": "Test passed · {{time}}",
+        "unknown": "Result unknown: the test was stopped and the request may have been sent",
         "proxy": {
             "proxy-unsupported": "The proxy is SOCKS or an automatic configuration script, which isn't supported. Use the HTTP port of the proxy software.",
-            "proxy-invalid": "The proxy address is invalid. Fix it under Network or in this provider's Advanced settings.",
+            "proxy-invalid": "The proxy address is invalid. Fix it under Network Proxy or in this provider's More settings.",
             "proxy-unreadable": "Couldn't read the system proxy settings."
         }
     },
@@ -358,60 +350,6 @@
         "unknown": "Unknown type",
         "unknownHint": "The provider does not say whether these are chat models. For relays and local endpoints they are listed on their own (those without a context window stay off until you fill it in); for provider templates, add them only if they are chat models."
     },
-    "add": {
-        "title": "Add provider",
-        "search": "Search providers",
-        "added": "Added",
-        "keyless": "No key needed",
-        "customName": "Name",
-        "customUrl": "Endpoint URL",
-        "create": "Add",
-        "back": "Back",
-        "noMatch": "No matching providers",
-        "group": {
-            "international": "International",
-            "china": "China",
-            "gateway": "Gateways and aggregators",
-            "other": "Other",
-            "custom": "Custom"
-        },
-        "models": "{{count}} models",
-        "another": "Add another",
-        "reason": {
-            "login": "Needs sign-in",
-            "transport": "Not supported yet",
-            "unsupportedAuth": "Not supported yet",
-            "needsAddress": "Needs your own address; use a custom provider"
-        },
-        "blank": {
-            "openai": {
-                "name": "OpenAI compatible",
-                "hint": "Relays and the like; enter the address"
-            },
-            "anthropic": {
-                "name": "Anthropic compatible",
-                "hint": "Relays that speak the Anthropic format; enter the address"
-            },
-            "gemini": {
-                "name": "Gemini compatible",
-                "hint": "Relays that speak the Gemini format; enter the address"
-            },
-            "local": {
-                "name": "Local server",
-                "hint": "Ollama, LM Studio, vLLM",
-                "ports": "Usual ports: Ollama 11434 · LM Studio 1234 · vLLM 8000"
-            }
-        },
-        "region": {
-            "label": "Region",
-            "global": "International",
-            "cn": "Mainland China"
-        },
-        "loading": "Loading",
-        "login": {
-            "hint": "Sign in with your ChatGPT account and use your plan, no API key needed"
-        }
-    },
     "all": {
         "empty": "No enabled models",
         "provider": "Provider",
@@ -420,10 +358,8 @@
         "collapsed": "{{count}} models"
     },
     "roles": {
-        "intro": "When a conversation has no model selected and the Profile names none, “Main” is used. A role without a model makes features using it report an error pointing here; no other model is used instead.",
-        "role": "Role",
+        "title": "Who does what",
         "description": "Description",
-        "model": "Model",
         "choose": "Choose a model",
         "none": "None",
         "unbound": "Unbound",
@@ -432,37 +368,34 @@
             "no-credentials": "The bound model {{model}} has no key",
             "no-login": "The bound model {{model}} needs you to sign in to its provider"
         },
-        "add": "Add specialist role",
-        "newName": "New role",
-        "remove": "Delete role: {{name}}",
-        "nameOf": "Role name: {{name}}",
+        "add": "Add a specialist",
+        "newName": "New specialist",
+        "remove": "Delete: {{name}}",
+        "nameOf": "Name: {{name}}",
         "descriptionOf": "Description: {{name}}",
         "builtin": {
             "tiny": {
                 "name": "Tiny",
-                "description": "Very small tasks such as titles and tags"
+                "description": "Small things such as titles and tags"
             },
             "fast": {
                 "name": "Fast",
-                "description": "Approval checks and background tasks that must be quick"
+                "description": "Deciding whether to ask you, and background work that must be quick"
             },
             "main": {
                 "name": "Main",
-                "description": "The default model for conversations"
+                "description": "Used by chats with no model picked"
             },
             "deep": {
                 "name": "Deep",
-                "description": "Tasks that need deep thinking"
+                "description": "Work that needs deep thinking"
             },
             "compaction": {
                 "name": "Compaction",
-                "description": "Writes summaries when compacting long conversations"
+                "description": "Writes summaries when a chat gets too long"
             }
         },
-        "gradient": "Gradient",
-        "gradientHelp": "Four fixed tiers from light to strong; system features each use one",
-        "specialist": "Specialist",
-        "specialistHelp": "Models bound by purpose; you can add your own",
+        "specialist": "Specialists",
         "unavailable": "Unavailable",
         "effort": {
             "follow": "Follow the model",
@@ -537,6 +470,7 @@
         "login-unavailable": "Sign-in is not available here: the local sign-in callback could not start"
     },
     "header": {
+        "label": "Name and icon",
         "rename": "Rename",
         "nameLabel": "Provider name",
         "nameTaken": "A provider with this name already exists",
@@ -606,6 +540,9 @@
         "back": "Back",
         "pick": {
             "title": "Pick a provider",
+            "first": "Connect a model first",
+            "another": "Connect another",
+            "leave": "Not now",
             "whatIs": "What is a model?",
             "recommended": "Recommended",
             "direct": "Works in mainland China",

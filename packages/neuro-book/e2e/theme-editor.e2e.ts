@@ -114,8 +114,7 @@ test("新建一套：改配色真实工作台立刻变，明暗只在编辑器�
             await page.keyboard.press("Control+,");
             await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
         }).toPass();
-        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("combobox").click();
-        await page.getByRole("option", {name: "新主题 · 我的"}).click();
+        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("radio", {name: "新主题"}).click();
         await expect.poll(async () => (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME]).toMatch(/^user:/u);
         await expect.poll(() => rootVar(page, "--accent-main")).toBe("#2f6f4f");
     });
@@ -661,12 +660,9 @@ test("复制插件主题（库里已有主题时也能）；删除正在使用�
             await page.keyboard.press("Control+,");
             await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
         }).toPass();
-        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("combobox").click();
-        await page.getByRole("option", {name: "macOS 副本 · 我的"}).click();
+        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("radio", {name: "macOS 副本"}).click();
         await expect.poll(async () => (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME]).toMatch(/^user:/u);
         const chosen = (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME];
-        // 下拉收起的动画里 Escape 还归下拉（reka-ui 的 Select 退场时仍占着最上层）：收完再按，才轮到设置窗口。
-        await expect(page.getByRole("listbox")).toHaveCount(0);
         await page.keyboard.press("Escape");
         await expect(page.locator("[data-settings-window]")).toHaveCount(0);
 
@@ -776,7 +772,7 @@ test("切主题或明暗时整页渐变；编辑器里改色、系统偏好减�
     });
 });
 
-test("设置窗口里有“主题”页：我的主题列在页上，两个按钮分别在页签与浮动窗口里打开编辑器，编辑器不被设置窗口挡住：开页签时设置窗口关掉、焦点到编辑器", async ({page}) => {
+test("设置窗口的“外观”页：我的主题也在主题那一排里，两个按钮分别在页签与浮动窗口里打开编辑器，编辑器不被设置窗口挡住：开页签时设置窗口关掉、焦点到编辑器", async ({page}) => {
     await withSession({[THEME]: "nbook", [APPEARANCE]: "light"}, async (session) => {
         await open(page, session);
         await openEditorTab(page);
@@ -789,10 +785,9 @@ test("设置窗口里有“主题”页：我的主题列在页上，两个按�
                 await page.keyboard.press("Control+,");
                 await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
             }).toPass();
-            await page.locator("[data-settings-nav='nbook.workbench.themes']").click();
+            await page.locator("[data-settings-nav='appearance']").click();
         };
         await openThemesPage();
-        // 两个按钮经 SettingsPageActions 放进窗口标题区，不在页面根里面。
         const entry = page.locator("[data-theme-settings-page]");
         await expect(entry.locator("[data-my-theme]")).toHaveCount(1);
         await expect(entry.locator("[data-current-theme]")).toContainText("米黄");
@@ -828,11 +823,8 @@ test("删掉最后一套我的主题：回到空状态，渐变被新的渐变�
             await page.keyboard.press("Control+,");
             await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
         }).toPass();
-        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("combobox").click();
-        await page.getByRole("option", {name: "新主题 · 我的"}).click();
+        await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("radio", {name: "新主题"}).click();
         await expect.poll(async () => (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME]).toMatch(/^user:/u);
-        // 下拉收起的动画里 Escape 还归下拉（reka-ui 的 Select 退场时仍占着最上层）：收完再按，才轮到设置窗口。
-        await expect(page.getByRole("listbox")).toHaveCount(0);
         await page.keyboard.press("Escape");
 
         await expect(async () => {
@@ -875,7 +867,7 @@ test("浮动的主题编辑器与设置窗口按最近聚焦叠放：后打开�
             await page.keyboard.press("Control+,");
             await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
         }).toPass();
-        await page.locator("[data-settings-nav='nbook.workbench.themes']").click();
+        await page.locator("[data-settings-nav='appearance']").click();
         await page.locator("[data-open-floating]").click();
         await expect(editor(page)).toBeVisible();
 

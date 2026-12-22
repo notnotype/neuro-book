@@ -6,7 +6,7 @@
  * 不带 force 的重启请求以 `work-running` 拒绝（确认后带 force 才通过）；重启成功后页面停在“正在重启”，Lab 里没有窗口替它重新加载。“write-failed”场景的写操作都以带出错字段的“清单无效”失败，“busy”场景的写操作永不结算。“problems”场景摆出显示名、说明、服务端与本窗口的问题。
  * “fetching”场景的 `stage` 永不结算（安装框里点“获取”看取得中）；“confirm-github”“confirm-modified”“confirm-origin-changed”三个场景摆出确认框里 GitHub 来源、
  * 本地改动与来源变了的提醒行；“has-update”“pinned”“check-failed”“update-all-paused”四个场景摆出检查更新的各种结果（“update-all-paused”点“全部更新”会在要确认的那个插件处暂停）。
- * “market-*”六个场景摆出市场页：`markets` 的客户端也是内存里的市场表与插件表，场景一挂载就替用户点开左栏的“市场”（“market-add”
+ * “market-*”六个场景摆出市场页：`markets` 的客户端也是内存里的市场表与插件表，场景一挂载就替用户点开“市场”（“market-add”
  * 再点开“添加市场”）；“banned”场景摆出被市场封禁的已安装插件。刷新在“market-stale”场景里总是失败（保留旧副本），其余场景按“已更新”结算。
  * 场景名带 `-english` 的是同一场景的英文界面。
  *
@@ -20,7 +20,10 @@ import {marketWarningRef} from "nbook/plugins/plugins/shared/market-warning";
 import type {MarketSearchItem, MarketStatusWire, RefreshResultWire} from "nbook/plugin-platform/shared/market-types";
 import PluginsPage from "nbook/plugins/plugins/web/components/PluginsPage.vue";
 import type {FolderUploadClient} from "nbook/plugins/plugins/web/folder-upload";
+import {createPluginsSettings} from "nbook/plugins/plugins/web/lab/plugins-settings";
+import {mirrorsSetting} from "nbook/plugins/plugins/shared/settings";
 import {pluginsCatalogs} from "nbook/plugins/plugins/web/text";
+import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -46,7 +49,7 @@ const fromGithub = (name: string, version: string, extra: Partial<PluginListEntr
 /** “problems”场景里本窗口的问题：浏览器入口缺服务受阻。 */
 const WINDOW_PROBLEMS: ReadonlyArray<PluginProblem> = [{kind: "entry-blocked", plugin: "example.daily-goal", entry: "browser", location: "browser", reason: "missing-service", key: "example.daily-goal/progress"}];
 
-/** 立即重启三个场景共用：有待生效的变化，提示行才有“立即重启”。 */
+/** 重启三个场景共用：有待生效的变化才有“现在重启”。 */
 const RESTART_PENDING: PluginListEntry[] = [
     third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.1.0"}]}),
     third("example.notes-lite", "0.2.0", {pending: [{kind: "install"}]}),
@@ -118,13 +121,13 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         fromGithub("reader", "2.0.0", {update: updateInfo(null, {newestIncompatible: "3.0.0"})}),
         third("example.local", "0.1.0", {origin: {kind: "local", path: "/work/local/dist", file: false}}),
     ],
-    // 点“更新”（或“全部更新”）后 Hello 变成待生效、离开“需处理”，滑到“其余第三方”。
+    // 点“更新”（或“全部更新”）后 Hello 变成待生效，从最前面滑回原来的次序。
     "move": [
         fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}),
         fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
         fromGithub("reader", "2.0.0", {update: updateInfo(null)}),
     ],
-    // 同时有问题与可更新：左栏读数写问题条数，详情的主状态行是问题、可更新是次要行。
+    // 同时有问题与可更新：行上的标记写问题条数，详情的主状态行是问题、可更新是次要行。
     "multi-status": [
         fromGithub("hello", "1.0.0", {
             update: updateInfo("1.1.0"),
@@ -465,11 +468,29 @@ watch(() => bindings.value.focus, (focus) => {
 const sceneLocale = (): string => (typeof bindings.value.locale === "string" ? bindings.value.locale : "zh-CN");
 const text = createHostTextEngine({locale: sceneLocale()});
 text.register("nbook.plugins", pluginsCatalogs.catalogs, pluginsCatalogs.source);
+text.register("nbook.settings", settingsCatalogs.catalogs, settingsCatalogs.source);
 provideHostText(text.port);
+
+const preferences = createPluginsSettings(
+    base === "mirrors" ? {[mirrorsSetting.key]: [{from: "https://github.com/", to: "https://mirror.example/github/"}, {from: "https://objects.githubusercontent.com/", to: "http://10.0.0.8:8080/objects/"}]} : {},
+    (subjectText, failure) => record("reportWriteFailure", {subject: subjectText, ...failure}),
+);
+onBeforeUnmount(() => preferences.dispose());
 // 数据面板改了 `locale` 时端口跟着换。
 watch(sceneLocale, (locale) => text.setLocale(locale));
 </script>
 
 <template>
-    <PluginsPage ref="page" v-bind="bindings" :registry="registry" :markets="markets" :window-plugins="windowPlugins" :folder-upload="folderUpload" :take-focus="takeFocus" :notify-busy="() => record('busy', {})" data-lab-subject />
+    <div class="plugins-page-fixture">
+        <PluginsPage ref="page" v-bind="bindings" :registry="registry" :markets="markets" :settings="preferences.settings" :context="preferences.context" :window-plugins="windowPlugins" :folder-upload="folderUpload" :take-focus="takeFocus" :notify-busy="() => record('busy', {})" data-lab-subject />
+    </div>
 </template>
+
+<style scoped>
+/* 照设置窗口里的一页：正文至多 760px，长了在外面滚。 */
+.plugins-page-fixture {
+    width: 100%;
+    max-width: 760px;
+    padding: var(--space-5);
+}
+</style>

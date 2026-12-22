@@ -896,8 +896,11 @@
     },
     "settingsPages": {
         "status-line": {
-            "title": "Status bar",
-            "description": "What the line under the composer shows, and in what order"
+            "title": "The line under the composer",
+            "description": "What it shows, and in what order",
+            "keywords": {
+                "bar": "status bar"
+            }
         },
         "permissions": {
             "title": "Ask before acting",
@@ -911,11 +914,18 @@
         },
         "profiles": {
             "title": "Profiles",
-            "description": "The model and tools of each profile"
+            "description": "The model, tools and Skills of each profile",
+            "keywords": {
+                "profile": "role",
+                "tools": "tools, allowed sub-agents"
+            }
         },
         "skills": {
             "title": "Skills",
-            "description": "Skills in the Skills folder, their status and initialization"
+            "description": "Skills in the Skills folder and whether they are ready",
+            "keywords": {
+                "skill": "initialization"
+            }
         },
         "requests": {
             "title": "Model request records",
@@ -946,11 +956,13 @@
         "loadFailed": "Couldn't load profiles ({{code}}).",
         "retry": "Retry",
         "notSaved": "Profile settings",
-        "rail": {
-            "label": "Profiles",
+        "row": {
             "background": "Background",
             "new": "New profile",
-            "newShort": "New"
+            "model": "Uses {{model}}",
+            "tools": "Tools: {{count}}",
+            "skills": "Skills: {{count}}",
+            "separator": ", "
         },
         "status": {
             "unavailable": "Unavailable",
@@ -988,7 +1000,6 @@
             "separator": ", "
         },
         "sections": {
-            "model": "Model and approval",
             "tools": "Tools",
             "agents": "Allowed sub-agents",
             "skills": "Skills",

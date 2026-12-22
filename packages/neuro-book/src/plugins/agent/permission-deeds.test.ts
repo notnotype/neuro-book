@@ -11,14 +11,14 @@ import type {CallView} from "@notnotype/nb-harness/kit/approval";
 import {agentBackendPlugin} from "nbook/plugins/agent/backend/plugin";
 import {canonServerPlugin} from "nbook/plugins/canon/backend/agent-tools";
 import {plotServerPlugin} from "nbook/plugins/plot/backend/server";
-import {webBackendPlugin}from "nbook/plugins/web-tools/backend/plugin";
+import {webBackendPlugin} from "nbook/plugins/web-tools/backend/plugin";
 
-import {TOOLS_POINT} from "../shared/points";
-import type {AgentToolDeclaration} from "../shared/contracts";
-import {APPROVAL_MODE_ORDER, canChoose, deedAction, deedRuled, DEEDS, lineOf, lineRule, LINE_STOPS, listedRules, modeAction, moveListed, withDeed, withListedRule} from "./permission-deeds";
-import type {Deed, DeedId} from "./permission-deeds";
-import type {ApprovalMode} from "../shared/settings";
-import type {Rule} from "../shared/permissions";
+import type {Rule} from "./shared/permissions";
+import {TOOLS_POINT} from "./shared/points";
+import type {AgentToolDeclaration} from "./shared/points";
+import type {ApprovalMode} from "./shared/settings";
+import {APPROVAL_MODE_ORDER, canChoose, deedAction, deedRuled, DEEDS, lineOf, lineRule, LINE_STOPS, listedRules, modeAction, moveListed, withDeed, withListedRule} from "./web/permission-deeds";
+import type {Deed, DeedId} from "./web/permission-deeds";
 
 const deed = (id: DeedId): Deed => DEEDS.find((item) => item.id === id)!;
 const EFFECT: Readonly<Record<DeedId, "read" | "write" | "exec">> = {read: "read", web: "read", scratch: "write", edit: "write", canon: "write", command: "exec", unsure: "exec", settings: "write"};

@@ -328,11 +328,13 @@ for (const appearance of ["light", "dark"] as const) {
         await openProject(page);
         await page.addStyleTag({content: HIDE_TEXT});
         await openSettingsWindow(page);
-        await page.locator("[data-settings-nav='nbook.appearance']").click();
+        // “网络代理”页短：窗口标题、压在窗口底上的大项标题与小组标题、卡片里的行、左栏都在第一屏里。
+        await page.locator("[data-settings-nav='network']").click();
+        await expect(page.locator("[data-network-page]")).toBeVisible();
         await expect.poll(() => paintsScene(page, ".settings-window")).toBe(true);
         expect(await page.locator(".settings-window").evaluate((element) => getComputedStyle(element, "::before").opacity)).toBe("0.16");
         await pseudoSceneReady(page, ".settings-window");
-        for (const selector of ["[data-settings-heading]", "[data-settings-row=\"nbook.workbench/theme\"] .settings-row__title label", "[data-settings-row=\"nbook.workbench/theme\"] .settings-row__description", "[data-settings-nav=\"nbook.editor\"]"]) {
+        for (const selector of [".settings-section-heading__title", "[data-settings-row=\"nbook.network/proxyMode\"] .settings-row__title label", "[data-settings-row=\"nbook.network/catalogAutoUpdate\"] .settings-row__title label", ".settings-group__title", "[data-settings-nav=\"writing\"] .settings-side__text"]) {
             const result = await measure(page, selector);
             console.log(`${appearance} 设置窗口 ${selector}: ${result.worst.toFixed(2)}（${String(result.distinct)} 种像素）`);
             expect(result.worst, selector).toBeGreaterThanOrEqual(4.5);
@@ -489,8 +491,7 @@ test("主题列表里有书房，在设置窗口选中就生效", async ({page})
         await page.keyboard.press("Control+,");
         await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
     }).toPass();
-    await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("combobox").click();
-    await page.getByRole("option", {name: "书房"}).click();
+    await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("radio", {name: "书房"}).click();
     await expect(page.locator("html")).toHaveAttribute("data-nb-skin-scene", "");
     await expect.poll(async () => (JSON.parse(await readFile(settingsFile(), "utf8")) as Record<string, string>)[THEME]).toBe(STUDY);
 });

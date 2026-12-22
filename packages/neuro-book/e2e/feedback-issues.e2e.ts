@@ -22,6 +22,7 @@ import {
     issueSetting,
     openFeedbackFromHelp,
     openFeedbackTab,
+    openSurveyEntry,
     reassertPresence,
     surveyPage,
 } from "./support/feedback";
@@ -226,9 +227,7 @@ test("验收 4（输出 8、10）：询问交给窗口一之后，在窗口二�
 
     // 窗口二的设置页：发送设置一行写着“没问过”（两个选项都没选），选“不发送”。
     await second.bringToFront();
-    await second.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
-    await second.locator("[data-settings-nav='nbook.feedback']").click();
-    await expect(surveyPage(second)).toBeVisible();
+    await openSurveyEntry(second);
     const row = surveyPage(second).locator("[data-feedback-issue-setting]");
     await expect(row).toHaveAttribute("data-feedback-issue-setting", "unasked");
     await expect(row.getByText("恢复默认")).toHaveCount(0);

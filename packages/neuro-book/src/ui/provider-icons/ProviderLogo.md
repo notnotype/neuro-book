@@ -5,7 +5,7 @@
 
 # ProviderLogo
 
-按 id 画服务商的 logo：取应用的服务商图标表（`ui/provider-icons`，`@lobehub/icons-static-svg`），单色的用文字色着色，多色的原样显示；表里没有、或地址表还没到时画首字母块（中性底、次要色）。模型页的 [`ProviderIcon`](../../plugins/models/web/components/ProviderIcon.md) 在它上面加了用户上传的图标；网页工具的“搜索与网页”页直接用它。
+按 id 画服务商的 logo：取应用的服务商图标表（`ui/provider-icons`，`@lobehub/icons-static-svg`），单色的用文字色着色，多色的原样显示；表里没有、或地址表还没到时画首字母块（中性底、次要色）。模型页的 [`ProviderIcon`](../../plugins/models/web/components/ProviderIcon.md) 在它上面加了用户上传的图标；设置里的“上网查资料”直接用它。
 
 ## 布局与交互
 

@@ -1,6 +1,6 @@
 /**
- * `nbook.plugins` 的设置声明（settings.ts，plugin-sources 的设置项）：只在用户层、缺省值、镜像表的形状，以及它在设置窗口里按通用表单
- * 画成对象列表。
+ * `nbook.plugins` 的设置声明（settings.ts，plugin-sources 的设置项）：只在用户层、缺省值、镜像表的形状，以及它的字段标题。
+ * 插件页怎么画这两项在 `web/components/PluginsPage.dom.test.ts`。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -33,7 +33,7 @@ describe("nbook.plugins 的设置项", () => {
         expect(Value.Check(autoCheckSetting.declaration.schema, "yes")).toBe(false);
     });
 
-    it("设置窗口的通用表单把镜像表画成对象列表，每项的标题取 from", () => {
+    it("schema 能按通用表单画：镜像表是对象列表，每项的标题取 from", () => {
         const model = resolveForm(mirrorsSetting.declaration.schema);
         expect(model.root.kind).toBe("object-list");
         expect(mirrorsSetting.declaration.ui).toEqual({itemLabel: "from"});

@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import {InfoTip, Input} from "@notnotype/nb-ui/components";
+import {Button, Input} from "@notnotype/nb-ui/components";
 import {computed, ref, useId, watch} from "vue";
+
+import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 
 import {useWebText} from "../text";
 
-/** 一家服务的 API 密钥框（docs/specs/web/settings-page.md 输出 2 到 5、10）。只进不出：已存的密钥不回到浏览器，交出后清空。 */
+/** 一家服务的密钥那一行（docs/specs/web/settings-page.md 输出 2 到 5、10）。只进不出：已存的密钥不回到浏览器，交出后清空。 */
 const props = withDefaults(defineProps<{
     state: "loading" | "set" | "unset";
-    /** 服务名，进“清除”按钮的可访问名称。 */
+    /** 服务名，进输入框与“清除”按钮的可访问名称。 */
     service: string;
     disabled?: boolean;
-    describedBy?: string;
-    /** 标签旁说明图标的提示；缺省没有图标。 */
+    /** 标题下面的一句说明；缺省没有。 */
     tip?: string;
-    /** 没有密钥时标签行右边（有密钥时是“清除”的位置）写的一句状态，警告色；缺省不写。 */
+    /** 没有密钥时行下面写的一句状态；缺省不写。 */
     notice?: string;
-}>(), {disabled: false, describedBy: undefined, tip: undefined, notice: undefined});
+}>(), {disabled: false, tip: undefined, notice: undefined});
 
 const emit = defineEmits<{
     (e: "set", value: string): void;
@@ -40,7 +41,7 @@ const placeholder = computed(() => {
         default: return text("key.empty");
     }
 });
-const describedIds = computed(() => [envProblem.value ? `${id}-problem` : null, props.describedBy ?? null].filter((item) => item !== null).join(" ") || undefined);
+const status = computed(() => (envProblem.value ? text("key.envUnsupported") : props.state === "set" ? null : props.notice ?? null));
 const pending = computed(() => !off.value && !envProblem.value && draft.value.trim() !== "");
 watch(pending, (value) => emit("pending", value));
 
@@ -54,85 +55,52 @@ function commit(): void {
 </script>
 
 <template>
-    <div ref="root" class="api-key-field">
-        <div class="api-key-field__head">
-            <span class="api-key-field__label"><label :for="`${id}-input`">{{ text("key.label") }}</label><InfoTip v-if="tip !== undefined" :text="tip" /></span>
-            <button
-                v-if="state === 'set'"
-                type="button"
-                class="api-key-field__clear nb-ui-focus-ring"
-                :disabled="off"
-                :aria-label="text('key.clearFor', {provider: service})"
-                data-key-clear
-                @click="emit('clear')"
-            >{{ text("key.clear") }}</button>
-            <span v-else-if="notice !== undefined" class="api-key-field__notice" data-key-notice>{{ notice }}</span>
-        </div>
-        <Input
-            :id="`${id}-input`"
-            v-model="draft"
-            type="password"
-            size="sm"
-            autocomplete="new-password"
-            :placeholder="placeholder"
-            :disabled="off"
-            :invalid="envProblem"
-            :aria-describedby="describedIds"
-            data-key-input
-            @keydown.enter="commit"
-            @focusout="commit"
-        />
-        <p v-if="envProblem" :id="`${id}-problem`" class="api-key-field__problem" role="alert" data-key-problem>{{ text("key.envUnsupported") }}</p>
+    <div ref="root" data-key-row>
+        <SettingsActionRow :title="text('key.label')" :description="tip ?? null" :status="status" :tone="envProblem ? 'danger' : 'info'" stack-narrow>
+            <template #default="{describedby}">
+                <div class="api-key-field__control">
+                    <Button
+                        v-if="state === 'set'"
+                        size="sm"
+                        variant="ghost"
+                        :disabled="off"
+                        :aria-label="text('key.clearFor', {provider: service})"
+                        data-key-clear
+                        @click="emit('clear')"
+                    >{{ text("key.clear") }}</Button>
+                    <Input
+                        :id="`${id}-input`"
+                        v-model="draft"
+                        class="api-key-field__input"
+                        type="password"
+                        size="sm"
+                        autocomplete="new-password"
+                        :placeholder="placeholder"
+                        :disabled="off"
+                        :invalid="envProblem"
+                        :aria-label="text('subject.key', {provider: service})"
+                        :aria-describedby="describedby"
+                        data-key-input
+                        @keydown.enter="commit"
+                        @focusout="commit"
+                    />
+                </div>
+            </template>
+        </SettingsActionRow>
     </div>
 </template>
 
 <style scoped>
-.api-key-field {
+/* 输入框排在最右、宽度不变：有没有“清除”时它都在原处。 */
+.api-key-field__control {
     display: flex;
-    flex-direction: column;
+    max-width: 100%;
+    align-items: center;
     gap: var(--space-2);
 }
 
-.api-key-field__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
-}
-
-.api-key-field__label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-
-/* 状态字与“清除”同一格：有没有密钥时互换，标签行高不变。 */
-.api-key-field__notice {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-normal);
-    color: var(--status-warning);
-}
-
-.api-key-field__clear {
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: var(--text-xs);
-    color: var(--status-danger);
-    cursor: pointer;
-}
-
-.api-key-field__clear:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
-.api-key-field__problem {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: var(--leading-ui);
-    color: var(--status-danger);
+.api-key-field__input {
+    width: 220px;
+    min-width: 0;
 }
 </style>

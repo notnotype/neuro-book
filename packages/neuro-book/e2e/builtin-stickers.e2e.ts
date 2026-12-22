@@ -17,6 +17,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 let tmp = "";
 let stateRoot = "";
@@ -94,11 +95,7 @@ test("验收 13：全新的状态根里主创的槽列出内置星璃、回复�
     expect(before).not.toContain("stickers://builtin.lyra-chibi/");
 
     // 表情包页：内置的在最后一组，只读，复制到我的。
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await page.locator("[data-settings-window]").getByRole("button", {name: "表情包", exact: true}).click();
+    await openSettingsAt(page, "bots", "nbook.stickers.packs");
     await page.locator("[data-sticker-rail-item='builtin.lyra']").click();
     await expect(page.locator("[data-sticker-add]")).toHaveCount(0);
     await page.locator("[data-sticker-copy]").click();

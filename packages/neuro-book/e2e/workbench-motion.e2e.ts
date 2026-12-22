@@ -195,17 +195,17 @@ test("排版工具条：展开时按高度长出来、正文跟着让开；半�
     await finish(page);
 });
 
-test("设置换分区：选中块滑到新的一项，内容从同一个方向挪进来并淡入，终态不留位移", async ({page}) => {
+test("设置换页：选中块滑到新的一项，内容从同一个方向挪进来并淡入，终态不留位移", async ({page}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await openThree(page);
     await page.keyboard.press("Control+,");
-    const nav = page.locator("[data-settings-nav]:not([aria-disabled=\"true\"])");
+    const nav = page.locator("[data-settings-nav]");
     await expect(nav.first()).toBeVisible();
     await nav.first().click();
     await finish(page);
     await slowDown(page);
-    const navMarker = page.locator(".settings-window__nav-marker");
-    const section = page.locator(".settings-window [data-settings-section]");
+    const navMarker = page.locator(".settings-side__pill");
+    const section = page.locator(".settings-window__column");
     const [from, top] = [await box(navMarker), (await box(section)).y];
 
     await nav.nth(2).click();

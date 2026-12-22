@@ -2,7 +2,7 @@
     "settingsPages": {
         "bots": {
             "title": "Bot",
-            "description": "头像、名字、岗位与主对话的审批模式"
+            "description": "头像、名字、岗位与人设"
         }
     },
     "keywords": {
@@ -19,9 +19,9 @@
         "loadFailed": "读不到 bot（{{code}}）",
         "retry": "重试",
         "empty": "还没有 bot",
-        "rail": "Bot",
+        "strip": "选一个 Bot",
         "create": "新建 bot",
-        "createShort": "新建"
+        "add": "添一位"
     },
     "identity": {
         "changeAvatar": "更换头像",
@@ -55,11 +55,10 @@
         "abort": "停不下正在进行的这一轮"
     },
     "main": {
-        "title": "主对话",
         "profile": "岗位",
-        "openProfile": "在 Profile 中打开",
-        "approval": "审批模式",
-        "approvalSubject": "主对话的审批模式",
+        "openProfile": "看这个岗位",
+        "approval": "想改稿子时",
+        "approvalSubject": "想改稿子时",
         "loading": "正在打开主对话",
         "failedReason": "打不开主对话：{{reason}}",
         "failed": "打不开主对话（{{code}}）",
@@ -77,12 +76,10 @@
     },
     "memory": {
         "title": "人设与记忆",
-        "persona": "人设",
-        "openPersona": "打开",
-        "memory": "记忆",
-        "revealMemory": "在资源管理器中显示",
+        "openPersona": "改人设",
+        "revealMemory": "在目录里看",
         "openFailed": "人设没有打开",
-        "revealFailed": "记忆没有在资源管理器中显示"
+        "revealFailed": "目录没有打开"
     },
     "unavailable": {
         "unknownProfile": "找不到岗位 Profile {{key}}",
@@ -126,9 +123,8 @@
         "from": "来自 {{plugin}}"
     },
     "remove": {
-        "button": "删除",
+        "button": "删掉{{name}}…",
         "keepOne": "至少保留一个 bot",
-        "menu": "删除 bot…",
         "title": "删除“{{name}}”？",
         "description": "对话与记忆会从 NeuroBook 中移除，无法在应用内恢复。如果正在回复或等你处理，会先停下。",
         "confirm": "删除"

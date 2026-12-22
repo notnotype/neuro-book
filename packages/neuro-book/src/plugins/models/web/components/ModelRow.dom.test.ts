@@ -38,7 +38,7 @@ describe("缺上下文窗口", () => {
         expect(button.attributes("aria-label")).toBe("缺上下文窗口：qwen3:8b");
         await button.trigger("click");
         expect(wrapper.emitted("edit")).toHaveLength(1);
-        expect(wrapper.get("[role='switch']").attributes("disabled")).toBeDefined();
+        expect(wrapper.get("input[type='checkbox']").attributes("disabled")).toBeDefined();
     });
 
     it("只读时按钮停用、点不出 edit；有窗口的行没有这个按钮", async () => {

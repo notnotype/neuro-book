@@ -25,6 +25,8 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {enterIdeMode, PACKAGE_ROOT, startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {openPlugin, openPluginsPage} from "./support/plugins-page";
+import {openSettingsAt, openSettingsWindow} from "./support/settings";
 
 const SNIPPETS_SECTION = "example.snippets.main";
 let tmp = "";
@@ -140,8 +142,7 @@ function countCode(page: Page, plugin: string): {readonly count: () => number} {
 async function openSettings(page: Page, url: string): Promise<void> {
     await page.goto(url);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
+    await openSettingsWindow(page);
 }
 
 test("snippets 外置：打开分区时才取回代码、只取一次；图标激活前就显示；设置页能写进用户设置（产品构建）", async ({page}) => {
@@ -175,8 +176,7 @@ test("snippets 外置：打开分区时才取回代码、只取一次；图标�
         // 关掉再打开：同一窗口里同一文件只取一次。
         await page.keyboard.press("Escape");
         await expect(page.locator("[data-settings-window]")).toBeHidden();
-        await page.locator("[data-activity-item='nbook.settings']").click();
-        await page.locator(`[data-settings-nav="${SNIPPETS_SECTION}"]`).click();
+        await openSettingsAt(page, SNIPPETS_SECTION);
         await expect(page.locator("[data-snippets-editor]")).toBeVisible();
         expect(code.count()).toBe(1);
     } finally {
@@ -375,15 +375,10 @@ test("clock、notes、counter、menu、file-menu 外置：产品服务端装载�
     const server = await startProductServer(stateRoot);
     try {
         await openSettings(page, bookUrl(server.url));
-        await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+        await openPluginsPage(page);
         for (const id of ["example.clock", "example.notes", "example.counter", "example.menu", "example.file-menu", "example.snippets"]) {
-            // 两栏版：条目在左栏，“部分功能暂不可用”这类标记在选中后的右栏详情里，逐个选中核对。
-            const item = page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
-            await expect(item).toBeVisible();
-            await item.click();
-            const detail = page.locator(`[data-plugin-detail="${id}"]`);
-            await expect(detail).toBeVisible();
-            await expect(detail.locator("[data-plugin-not-loaded]")).toHaveCount(0);
+            // “部分功能暂不可用”这类标记在展开后的详情里，逐个展开核对。
+            await expect((await openPlugin(page, id)).locator("[data-plugin-not-loaded]")).toHaveCount(0);
         }
         // 启动即激活的入口：内核在激活成功、交出产出之后记 `published`，装载不到代码或产出不对都不会有这一条。menu 收到
         // file-menu 的菜单项时记一条自己的诊断，说明两边的代码都装上、贡献交到了接收者手里。其余入口按需激活（项目入口在

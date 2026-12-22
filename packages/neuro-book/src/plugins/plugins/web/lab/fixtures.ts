@@ -1,9 +1,10 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type PluginsPage from "nbook/plugins/plugins/web/components/PluginsPage.vue";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
 
 
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof PluginsPage>({
+    defineLabFixture<SettingsPageSubject<typeof PluginsPage>>({
         component: "PluginsPage",
         scenes: [
             {id: "pending", label: "有待生效的变化（升级、降级、安装、禁用、卸载）", input: {props: {locale: "zh-CN"}}},
@@ -21,7 +22,7 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {locale: "en-US"}}},
             {id: "write-failed", label: "写操作失败（点开关看失败说明）", input: {props: {locale: "zh-CN"}}},
             {id: "write-failed-english", label: "写操作失败，英文界面", input: {props: {locale: "en-US"}}},
-            {id: "restartable", label: "立即重启：有待生效的变化、服务端可重启（点按钮看“正在重启”）", input: {props: {locale: "zh-CN"}}},
+            {id: "restartable", label: "现在重启：有待生效的变化、服务端可重启（点按钮看“正在重启”）", input: {props: {locale: "zh-CN"}}},
             {id: "restartable-english", label: "立即重启，英文界面", input: {props: {locale: "en-US"}}},
             {id: "restart-unsupervised", label: "立即重启：没有托管者，不给按钮", input: {props: {locale: "zh-CN"}}},
             {id: "restart-work", label: "立即重启：有在跑的工作（点按钮看确认框）", input: {props: {locale: "zh-CN"}}},
@@ -33,8 +34,9 @@ export const fixtures: LabFixture[] = [
             {id: "confirm-origin-changed-english", label: "确认框：来源变了，英文界面", input: {props: {locale: "en-US"}}},
             {id: "has-update", label: "有可更新的版本、最新版不兼容、本地来源（点更新、检查更新）", input: {props: {locale: "zh-CN"}}},
             {id: "has-update-english", label: "有可更新的版本，英文界面", input: {props: {locale: "en-US"}}},
-            {id: "move", label: "点“更新”：Hello 从需处理滑到其余第三方（在开发服务上看过渡）", input: {props: {locale: "zh-CN"}}},
-            {id: "multi-status", label: "同时有问题与可更新：左栏读数写问题条数，详情主次状态行", input: {props: {locale: "zh-CN"}}},
+            {id: "mirrors", label: "填了两条下载镜像（改一格、加一条、去掉一条）", input: {props: {locale: "zh-CN"}}},
+            {id: "move", label: "点“更新”：Hello 从最前面滑回原来的次序（在开发服务上看过渡）", input: {props: {locale: "zh-CN"}}},
+            {id: "multi-status", label: "同时有问题与可更新：行上的标记写问题条数，详情主次状态行", input: {props: {locale: "zh-CN"}}},
             {id: "pinned", label: "固定在当前版本（菜单里取消固定）", input: {props: {locale: "zh-CN"}}},
             {id: "check-failed", label: "检查更新失败（点重试）", input: {props: {locale: "zh-CN"}}},
             {id: "update-all-paused", label: "全部更新：在要确认的插件处暂停（点“全部更新”）", input: {props: {locale: "zh-CN"}}},
@@ -50,7 +52,7 @@ export const fixtures: LabFixture[] = [
             {id: "market-results", label: "市场：搜索结果含不兼容、已装、可更新与待生效", input: {props: {locale: "zh-CN"}}},
             {id: "market-results-english", label: "市场：搜索结果，英文界面", input: {props: {locale: "en-US"}}},
             {id: "market-presets-english", label: "市场：带 bot 预设的搜索结果行（摘要最长的一行），英文界面", input: {props: {locale: "en-US"}}},
-            {id: "banned", label: "被封禁的已安装插件（左栏状态、详情的封禁与卸载）", input: {props: {locale: "zh-CN"}}},
+            {id: "banned", label: "被封禁的已安装插件（行上的标记、详情的封禁与卸载）", input: {props: {locale: "zh-CN"}}},
             {id: "banned-english", label: "被封禁的已安装插件，英文界面", input: {props: {locale: "en-US"}}},
             {id: "link-install", label: "外部链接：打开设置时带来安装链接，安装框预填、写明来自外部链接、焦点在“取消”", input: {props: {locale: "zh-CN", focus: "nbook://install?source=github%3Aacme%2Fnbook-tts%401.2.0"}}},
             {id: "link-install-english", label: "外部链接：安装链接，英文界面", input: {props: {locale: "en-US", focus: "nbook://install?source=github%3Aacme%2Fnbook-tts%401.2.0"}}},

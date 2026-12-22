@@ -16,6 +16,9 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {builtinPlugins, openPlugin, pluginRow} from "./support/plugins-page";
+import {gotoSettings, openSettingsAt} from "./support/settings";
+import type {SettingsPlaceId} from "./support/settings";
 
 const SOURCE = join(PACKAGE_ROOT, "plugin-sdk", "examples", "external", "declarative");
 const SETTING = "example.hello/greeting";
@@ -55,32 +58,14 @@ function watchConsole(page: Page, problems: string[]): void {
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
 }
 
-/** 打开绑定作品的工作台并打开设置窗口，切到某个分区。 */
-async function openSettings(page: Page, section: string): Promise<void> {
+/** 打开绑定作品的工作台并打开设置窗口，走到某一页。 */
+async function openSettings(page: Page, place: SettingsPlaceId): Promise<void> {
     await page.goto(new URL("/?project=book", server!.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
-    await page.locator(`[data-settings-nav="${section}"]`).click();
+    await openSettingsAt(page, place);
 }
 
-/**
- * 两栏版插件页（t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”）：左栏是条目，开关、卸载、待生效、问题这些在选中后的右栏详情里。
- * 一个插件在左栏只出现一行：需处理的在“需处理”组，其余第三方在“其余第三方”组（`data-plugin-group="third-party"`）。
- * 不关心在哪一组时不传 `group`。
- */
-type Group = "attention" | "third-party" | "builtin";
-const railItem = (page: Page, id: string, group?: Group) => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]${group === undefined ? "" : `[data-plugin-group="${group}"]`}`);
-const detailOf = (page: Page, id: string) => page.locator(`[data-plugin-detail="${id}"]`);
-/** 点左栏条目选中它，交回右栏详情。 */
-async function openPlugin(page: Page, id: string, group?: Group): Promise<Locator> {
-    await railItem(page, id, group).click();
-    await expect(railItem(page, id, group)).toHaveAttribute("aria-current", "true");
-    const detail = detailOf(page, id);
-    await expect(detail).toBeVisible();
-    return detail;
-}
 /** 打开安装对话框、填来源、提交；对话框随之关闭，之后出现的是确认框（或错误留在对话框里，这里的等待就会失败）。 */
 async function submitInstallSource(page: Page, source: string): Promise<void> {
     await page.locator("[data-plugins-install-open]").click();
@@ -89,22 +74,17 @@ async function submitInstallSource(page: Page, source: string): Promise<void> {
     await installDialog.locator("[data-plugin-install]").click();
     await expect(installDialog).toHaveCount(0);
 }
-/** 卸载：详情的更多菜单里点卸载，再在确认框里确认。 */
+/** 卸载：行右端的更多菜单里点卸载，再在确认框里确认。 */
 async function uninstallFromDetail(detail: Locator, page: Page): Promise<void> {
     await detail.locator("[data-plugin-more]").click();
     await page.locator("[data-plugin-uninstall]").click();
     await page.locator("[data-plugin-uninstall-dialog] [data-alert-confirm]").click();
 }
 const settingRow = (page: Page) => page.locator(`[data-settings-row="${SETTING}"]`);
-/**
- * “其它”分区里没有示例插件的配置项。没有别的配置项时整个分区是停用的（Agent 的工具绑定已经归到 Profile 分区），那时示例插件的配置项
- * 自然不在里面；还有别的项时先等任意一行画出来，免得分区还没画出来就数到 0。
- */
-async function expectNotInOther(page: Page): Promise<void> {
-    const other = page.locator("[data-settings-nav='other']");
-    if (await other.isDisabled()) return;
-    await other.click();
-    await expect(page.locator("[data-settings-row]").first()).toBeVisible();
+/** “高级”页的“插件设置”里没有示例插件的配置项。先等这一页里总在的“配置文件”那一行画出来，免得还没画出来就数到 0。 */
+async function expectNotInAdvanced(page: Page): Promise<void> {
+    await gotoSettings(page, "advanced");
+    await expect(page.locator("[data-settings-page-list-item='file']")).toBeVisible();
     await expect(settingRow(page)).toHaveCount(0);
 }
 const readJson = async (path: string): Promise<unknown> => parseJsonc(await readFile(path, "utf8")) as unknown;
@@ -117,27 +97,28 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     watchConsole(page, problems);
     await restart(page);
 
-    // 插件页：内置插件标“内置”、没有操作；安装要先确认完全信任；装好后列为“重启后安装”，提示重启。
-    await openSettings(page, "nbook.plugins.installed");
-    const builtin = await openPlugin(page, "nbook.settings", "builtin");
-    await expect(builtin).toContainText("内置");
-    await expect(builtin.locator("[data-plugin-toggle]")).toHaveCount(0);
+    // 插件页：内置插件收在最后一行里，只有名字与说明、没有操作；安装要先确认完全信任；装好后列为“重启后安装”，提示重启。
+    await openSettings(page, "plugins");
+    const builtin = (await builtinPlugins(page)).and(page.locator("[data-plugin-builtin='nbook.settings']"));
+    await expect(builtin).toBeVisible();
+    await expect(builtin.getByRole("switch")).toHaveCount(0);
     await submitInstallSource(page, SOURCE);
     const dialog = page.locator("[data-plugin-confirm-dialog]");
     await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
     await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
-    // 这里的服务端没有托管者，没有“立即重启”按钮；提示栏常驻，有待生效的变化时换成这一句。
-    await expect(page.locator("[data-plugins-restart]")).toContainText("有待生效的变化");
+    // 有改动等着时才写这一句；这里的服务端没有托管者，没有“现在重启”按钮。
+    await expect(page.locator("[data-plugins-restart]")).toContainText("1 处改动，重启后生效");
+    await expect(page.locator("[data-plugins-restart-now]")).toHaveCount(0);
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
-    // 本次运行里插件没有登记：“其它”分区里没有它的配置项。
-    await expectNotInOther(page);
+    // 本次运行里插件没有登记：“高级”页里没有它的配置项。
+    await expectNotInAdvanced(page);
 
     await restart(page);
-    await openSettings(page, "other");
+    await openSettings(page, "advanced");
     await expect(settingRow(page)).toBeVisible();
-    // 本作品层也接受这一项：项目子进程登记了它的顶层声明。
-    await page.locator("[data-settings-tabs]").getByRole("radio", {name: "本作品"}).click();
+    // 作品层也接受这一项：项目子进程登记了它的顶层声明。
+    await page.locator("[data-settings-tabs]").getByRole("radio").nth(1).click();
     await expect(settingRow(page)).toHaveAttribute("data-settings-row-state", "inherit");
     // 沿用的行照常可改：改了就写进本作品层
     const greeting = settingRow(page).locator("input");
@@ -146,8 +127,8 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(settingRow(page)).toHaveAttribute("data-settings-row-state", "edit");
     await expect.poll(() => readJson(join(projectDir, ".nbook", "settings.json"))).toEqual({[SETTING]: "Hello from this book"});
 
-    await page.locator("[data-settings-tabs]").getByRole("radio", {name: "用户"}).click();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await page.locator("[data-settings-tabs]").getByRole("radio").nth(0).click();
+    await gotoSettings(page, "plugins");
     const hello = await openPlugin(page, "example.hello");
     await expect(hello.locator("[data-plugin-pending]")).toHaveCount(0);
     // 键盘切换：结算之后焦点仍在这个开关上。
@@ -157,22 +138,21 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(hello.locator("[data-plugin-toggle]")).toBeFocused();
 
     await restart(page);
-    await openSettings(page, "nbook.plugins.installed");
-    await expectNotInOther(page);
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openSettings(page, "plugins");
+    await expectNotInAdvanced(page);
+    await gotoSettings(page, "plugins");
     await uninstallFromDetail(await openPlugin(page, "example.hello"), page);
-    // 卸载后选中同一组的下一个（这里只有它自己，没有就落回左栏第一项），焦点落在选中插件的左栏条目上，不丢到页面上。
-    const focusedRow = page.locator("[data-plugin-row]:focus");
-    await expect(focusedRow).toHaveCount(1);
-    await expect(focusedRow).toHaveAttribute("aria-current", "true");
+    // 到重启前这一行还在：焦点回到它上面，不丢到页面上。
+    await expect(pluginRow(page, "example.hello")).toBeFocused();
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='uninstall']")).toBeVisible();
     expect(await exists(join(stateRoot, "plugins", "example.hello", "1.0.0", "package.json"))).toBe(true);
 
     await restart(page);
     expect(await readJson(join(stateRoot, "plugins", "plugins.json"))).toEqual({schema: "nbook.plugins/v2", plugins: {}});
     expect(await exists(join(stateRoot, "plugins", "example.hello"))).toBe(false);
-    await openSettings(page, "nbook.plugins.installed");
-    await expect(page.locator("[data-plugin-row='example.hello']")).toHaveCount(0);
+    await openSettings(page, "plugins");
+    await expect(page.locator("[data-plugins-empty]")).toBeVisible();
+    await expect(pluginRow(page, "example.hello")).toHaveCount(0);
     expect(problems).toEqual([]);
 });
 
@@ -191,17 +171,17 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await writeFile(join(source, "server.js"), "export async function activate() {\n    throw new TypeError(\"provide is not a function\");\n}\n");
 
     await restart(page);
-    await openSettings(page, "nbook.plugins.installed");
+    await openSettings(page, "plugins");
     await submitInstallSource(page, source);
     await page.locator("[data-plugin-confirm-dialog] [data-alert-confirm]").click();
     await expect((await openPlugin(page, "example.broken")).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
-    await openSettings(page, "nbook.plugins.installed");
-    // 有问题的插件在左栏只出现一次（在“需处理”组）；左栏条目的主徽标是“问题”。
-    await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
+    await openSettings(page, "plugins");
+    // 这一行的主徽标是“问题”，名字是清单里的显示名。
+    await expect(pluginRow(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
+    await expect(pluginRow(page, "example.broken")).toContainText("Broken");
     const detail = await openPlugin(page, "example.broken");
-    await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
     // 详情的“问题”行下一条一条列出（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
     await expect(detail.locator("[data-plugin-problem-line]")).toHaveCount(1);
     const line = detail.locator("[data-plugin-problems='entries']");
@@ -226,7 +206,7 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
     await writeFile(join(source, "node_modules", "dep", "index.js"), "module.exports = 1;\n");
 
     await restart(page);
-    await openSettings(page, "nbook.plugins.installed");
+    await openSettings(page, "plugins");
     const uploads = join(stateRoot, "plugin-uploads");
     const leftovers = async (): Promise<string[]> => (await readdir(uploads).catch(() => [])).sort();
 
@@ -267,7 +247,7 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
     expect(await dropInto("[data-plugins-page]")).toBe(true);
     await expect(page.locator("[data-plugin-problem]")).toContainText("拖入一个插件文件夹");
     // 落在设置窗口里页面根以外的位置（侧栏）：同样是落点，这里是单个文件，所以还是提示拖入文件夹。
-    expect(await dropInto("[data-settings-nav='nbook.plugins.installed']")).toBe(true);
+    expect(await dropInto("[data-settings-nav='plugins']")).toBe(true);
     await expect(page.locator("[data-plugin-problem]")).toContainText("拖入一个插件文件夹");
     // 落在设置窗口以外（工作台的标题栏）：窗口兜底拦下、不安装，提示拖到内容区。
     expect(await dropInto("[data-workbench-titlebar]")).toBe(true);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** “Bot”页的“主对话”一组（同名 .md）：岗位一行与嵌进来的审批模式控件。 */
+/** “Bot”页详情卡里主对话的两行（同名 .md）：岗位一行与嵌进来的审批模式控件。 */
 import {Button, Spinner} from "@notnotype/nb-ui/components";
-import {computed, useId} from "vue";
+import {computed} from "vue";
 import type {Component} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
@@ -25,7 +25,6 @@ const emit = defineEmits<{
 }>();
 
 const t = useBotsPageText();
-const titleId = useId();
 // 打不开与不能用是同一种样子（原因加“重试”），原因各按各的写。原因放在行下的状态行（整行宽、会折行）：控件列只有 240px，
 // 带工具 id 的原因放在里面会被截掉要补救的那一半。
 const failedText = computed(() => {
@@ -36,12 +35,11 @@ const failedText = computed(() => {
 </script>
 
 <template>
-    <section class="bot-main" :aria-labelledby="titleId" :data-bot-main-state="main.state" data-bot-main>
-        <h3 :id="titleId" class="bot-main__title">{{ t("main.title") }}</h3>
+    <div class="bot-main" :data-bot-main-state="main.state" data-bot-main>
         <!-- Profile 列表还没取到时说明给空串：先占着说明那一行，取到后这一行不变高、下面的行不跳。 -->
         <SettingsActionRow :title="t('main.profile')" :description="profileLabel ?? ''" stack-narrow data-bot-profile>
             <template #default="{describedby}">
-                <Button variant="secondary" size="sm" icon-class="i-lucide-user-round-cog" :aria-describedby="describedby" data-bot-profile-open @click="emit('open-profile')">{{ t("main.openProfile") }}</Button>
+                <Button variant="ghost" size="sm" :aria-describedby="describedby" data-bot-profile-open @click="emit('open-profile')">{{ t("main.openProfile") }}</Button>
             </template>
         </SettingsActionRow>
         <SettingsActionRow :title="t('main.approval')" :status="failedText" tone="danger" stack-narrow data-bot-approval-row>
@@ -60,21 +58,13 @@ const failedText = computed(() => {
                 </div>
             </template>
         </SettingsActionRow>
-    </section>
+    </div>
 </template>
 
 <style scoped>
-.bot-main {
-    display: flex;
-    flex-direction: column;
-}
-
-.bot-main__title {
-    margin: 0 0 var(--space-1);
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+/* 行间的线同 SettingsGroup：它只给卡片的直接子元素画，这两行隔着本组件的根。 */
+.bot-main > * + * {
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .bot-main__control {
@@ -83,7 +73,7 @@ const failedText = computed(() => {
     max-width: 100%;
 }
 
-/* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行，同 Profile 页的下拉；“重试”跟着靠左。 */
+/* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行；“重试”跟着靠左。 */
 @container (max-width: 600px) {
     .bot-main__control {
         width: 100%;

@@ -4,7 +4,7 @@
  * 两条检查：
  * - 迁移守卫：`LEGACY` 是迁移前（提交 8dfda688b）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的 `{name}` 写法。表里的
  *   每个键都要在目录里，值换成 `{{name}}` 后逐字相同；英文的单数形另列在 `ENGLISH_ONE`。表只管迁移时就有的文字，不再往里抄新键：
- *   迁移之后新加或改写的文字（两栏版的 `rail.*`、`detail.*`、`confirm.*` 等）由页面的 dom 测试按可见文字断言，不在这里把目录抄一遍；
+ *   迁移之后新加或改写的文字（`list.*`、`detail.*`、`restart.now` 等）由页面的 dom 测试按可见文字断言，不在这里把目录抄一遍；
  * - 结构：中英两份目录的键一一对应、同一个键两种语言的占位符名相同、数量键的复数形齐全。
  *
  * `builtin.*`（内置插件的名称与说明）不在 `LEGACY` 里，它们的逐字对照在 `shared/builtin-names.test.ts`。
@@ -22,14 +22,6 @@ import zhCN from "./locales/zh-CN.json";
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     "settingsPages.installed.title": {"zh-CN": "插件", "en-US": "Plugins"},
     "settingsPages.installed.description": {"zh-CN": "安装与管理第三方插件", "en-US": "Install and manage third-party plugins"},
-    "settings.mirrors.title": {"zh-CN": "插件下载镜像", "en-US": "Plugin download mirrors"},
-    "settings.mirrors.description": {"zh-CN": "插件的一切下载与查询地址按前缀替换：地址以“前缀”开头时，把这一段换成“镜像地址”，写得最长的优先，重定向的每一跳也会换。镜像取得的校验值只防传输损坏，不防镜像作恶。镜像地址用 https，内网镜像可以用 http。", "en-US": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http."},
-    "settings.mirrors.fields.from": {"zh-CN": "地址前缀", "en-US": "Address prefix"},
-    "settings.mirrors.fields.to": {"zh-CN": "镜像地址", "en-US": "Mirror address"},
-    "settings.autoCheck.title": {"zh-CN": "自动检查插件更新", "en-US": "Check for plugin updates automatically"},
-    "settings.autoCheck.description": {"zh-CN": "应用开着时每天检查一次已装插件有没有新版本。关闭后只在点“检查更新”时联网。", "en-US": "While the app is open, check once a day whether the installed plugins have new versions. When off, it only goes online when you click Check for updates."},
-    "page.restartNote": {"zh-CN": "安装、卸载、升级、启用与禁用在下一次启动后生效。", "en-US": "Installing, uninstalling, upgrading, enabling and disabling take effect the next time NeuroBook starts."},
-    "page.pendingNote": {"zh-CN": "有待生效的变化，重启 NeuroBook 后生效。", "en-US": "Some changes are pending. Restart NeuroBook to apply them."},
     "page.safeMode": {"zh-CN": "安全模式：第三方插件没有加载，可以在这里禁用或卸载它们。", "en-US": "Safe mode: third-party plugins are not loaded. You can disable or uninstall them here."},
     "page.loading": {"zh-CN": "正在读取插件…", "en-US": "Loading plugins…"},
     "page.retry": {"zh-CN": "重试", "en-US": "Retry"},
@@ -59,11 +51,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "upload.errors.upload-failed": {"zh-CN": "服务端没有收下这个文件夹", "en-US": "The server did not accept this folder"},
     "upload.errors.unreachable": {"zh-CN": "读取或上传没有完成", "en-US": "Reading or uploading did not finish"},
     "upload.errors.package-invalid": {"zh-CN": "这个插件包不合格，没有安装", "en-US": "This plugin package is not valid and was not installed"},
-    "groups.thirdParty": {"zh-CN": "第三方", "en-US": "Third-party"},
-    "groups.otherThirdParty": {"zh-CN": "其余第三方", "en-US": "Other third-party"},
-    "groups.builtin": {"zh-CN": "内置", "en-US": "Built-in"},
-    "groups.noThirdParty": {"zh-CN": "还没有安装第三方插件。", "en-US": "No third-party plugins installed."},
-    "row.builtin": {"zh-CN": "内置", "en-US": "Built-in"},
     "row.toggle": {"zh-CN": "启用 {id}", "en-US": "Enable {id}"},
     "row.uninstall": {"zh-CN": "卸载", "en-US": "Uninstall"},
     "row.pending.install": {"zh-CN": "重启后安装", "en-US": "Installs on restart"},
@@ -103,10 +90,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "uninstall.title": {"zh-CN": "卸载插件", "en-US": "Uninstall plugin"},
     "uninstall.body": {"zh-CN": "卸载 {id}？重启后删除插件的安装目录，配置与私有数据保留。确认后到重启之前不能撤回。", "en-US": "Uninstall {id}? Its install folder is removed after restart; its settings and private data are kept. This cannot be undone before the restart."},
     "dialog.cancel": {"zh-CN": "取消", "en-US": "Cancel"},
-    "restart.now": {"zh-CN": "立即重启", "en-US": "Restart now"},
     "restart.restarting": {"zh-CN": "正在重启", "en-US": "Restarting"},
     "restart.unavailable": {"zh-CN": "现在不能重启，请手动重新启动 NeuroBook。", "en-US": "NeuroBook cannot restart right now. Restart it manually."},
-    "restart.title": {"zh-CN": "立即重启", "en-US": "Restart now"},
     "restart.body": {"zh-CN": "这些工作正在进行，重启会中断它们。", "en-US": "These tasks are running and a restart will interrupt them."},
     "restart.confirm": {"zh-CN": "仍然重启", "en-US": "Restart anyway"},
     "restart.workChanged": {"zh-CN": "又有新的工作开始了，上面是最新的清单。", "en-US": "More work started in the meantime. The list above is up to date."},

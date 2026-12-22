@@ -12,14 +12,16 @@ import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import ConnectPanel from "nbook/plugins/models/web/components/connect/ConnectPanel.vue";
 import {createConnectPanel, LOCAL_TARGET, RELAY_TARGET} from "nbook/plugins/models/web/connect/panel-state";
 import type {PanelView} from "nbook/plugins/models/web/connect/panel-state";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
-import {type LabFixtureProps, useLabEventSink} from "nbook/plugins/lab/web/scene-kit";
+import {type LabFixtureProps, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
 import {createFakeModelsRemote} from "./fake-remote";
 import {SAMPLE_ROWS, SAMPLE_SNAPSHOT} from "./sample";
 
 const props = defineProps<LabFixtureProps>();
-const record = useLabEventSink();
-const scene = props.scene.replace(/-english$/u, "").replace(/-narrow$/u, "");
+/** `inline` 是设置页里的样子：一张卡片宽，高度随内容。 */
+const subject = useLabSubject<typeof ConnectPanel>(() => props.input, ["leave"]);
+const scene = props.scene.replace(/-(?:english|narrow|inline)$/u, "").replace(/-first$/u, "");
 const narrow = props.scene.endsWith("-narrow");
 const fake = createFakeModelsRemote({providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound"})), catalog: SAMPLE_SNAPSHOT.catalog});
 const panel = createConnectPanel({remote: fake.remote, clock: systemClock});
@@ -55,7 +57,10 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="h-full min-h-0 bg-[var(--bg-sidebar)]" :style="narrow ? {width: '320px'} : {maxWidth: '380px'}">
-        <ConnectPanel v-if="ready" :panel="panel" @leave="record('leave', {})" />
+    <SettingsGroup v-if="subject.bindings.value.inline === true" class="w-full max-w-[720px]" title="服务商" bare>
+        <ConnectPanel v-if="ready" v-bind="subject.bindings.value" :panel="panel" />
+    </SettingsGroup>
+    <div v-else class="h-full min-h-0 bg-[var(--bg-sidebar)]" :style="narrow ? {width: '320px'} : {maxWidth: '380px'}">
+        <ConnectPanel v-if="ready" v-bind="subject.bindings.value" :panel="panel" />
     </div>
 </template>

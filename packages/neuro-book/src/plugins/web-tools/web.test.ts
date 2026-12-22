@@ -189,7 +189,7 @@ describe("工具（输出 1 到 14）", () => {
         const missing = await callTool(session, "web_search", {queries: ["黄金三章"]});
         expect(missing).toMatchObject({status: "error", code: "no-key"});
         // 失败的文字写原因与怎么办（输出 12）。
-        expect(missing.text).toBe("没有 DeepSeek 的 API 密钥：到设置窗口的“搜索与网页”页填写，或在那里改选别家。");
+        expect(missing.text).toBe("没有 DeepSeek 的 API 密钥：到设置窗口的“本领与联网”页填写，或在那里改选别家。");
         expect(deepseek.requests).toHaveLength(0);
 
         await setKey(client);
@@ -407,7 +407,7 @@ describe("两家服务（输出 1、3、5、12、13、19；验收 5）", () => {
         const session = await w.open();
         expect(await settings.update(webSettings.settings.provider, "tavily", {layer: "user"})).toMatchObject({ok: true});
         const missing = await callTool(session, "web_search", {queries: ["黄金三章"]});
-        expect(missing).toMatchObject({status: "error", code: "no-key", text: "没有 Tavily 的 API 密钥：到设置窗口的“搜索与网页”页填写，或在那里改选别家。"});
+        expect(missing).toMatchObject({status: "error", code: "no-key", text: "没有 Tavily 的 API 密钥：到设置窗口的“本领与联网”页填写，或在那里改选别家。"});
 
         expect(ok(await remote.setKey({provider: "tavily", key: TAVILY_KEY}))).toEqual({providers: {deepseek: {hasKey: true}, tavily: {hasKey: true}}});
         const found = await callTool(session, "web_search", {queries: ["黄金三章"], count: 3, sites: ["qidian.com"], after: "2026-01-01", before: "2026-11-01"});
@@ -473,9 +473,9 @@ describe("一次几条查询（输出 1、2、4、12；验收 6）", () => {
         expect(result.status ?? "ok").toBe("ok");
         const lines = result.text.split("\n");
         expect(lines.slice(0, 3)).toEqual(["来自 DeepSeek 搜索，3 条查询。", HINT, "查询 1：甲，3 条结果"]);
-        expect(lines).toContain("查询 2：乙，没搜成：DeepSeek 不认这把密钥：检查设置窗口“搜索与网页”页的密钥。详情：bad key");
+        expect(lines).toContain("查询 2：乙，没搜成：DeepSeek 不认这把密钥：检查设置窗口“本领与联网”页的密钥。详情：bad key");
         expect(lines).toContain("查询 3：丙，3 条结果");
-        expect(lines.indexOf("查询 3：丙，3 条结果")).toBeGreaterThan(lines.indexOf("查询 2：乙，没搜成：DeepSeek 不认这把密钥：检查设置窗口“搜索与网页”页的密钥。详情：bad key"));
+        expect(lines.indexOf("查询 3：丙，3 条结果")).toBeGreaterThan(lines.indexOf("查询 2：乙，没搜成：DeepSeek 不认这把密钥：检查设置窗口“本领与联网”页的密钥。详情：bad key"));
         expect(deepseek.requests.map((request) => request.body)).toEqual(expect.arrayContaining([{query: "甲", count: DEFAULT_RESULT_COUNT}, {query: "乙", count: DEFAULT_RESULT_COUNT}, {query: "丙", count: DEFAULT_RESULT_COUNT}]));
         expect(deepseek.requests).toHaveLength(3);
         // 每条没搜成的查询记一条诊断（输出 14 的 web.provider-failed）。
@@ -501,7 +501,7 @@ describe("一次几条查询（输出 1、2、4、12；验收 6）", () => {
         expect(result.text.split("\n")).toEqual([
             "来自 DeepSeek 搜索，2 条查询都没搜成。",
             "查询 1：甲，DeepSeek 拒绝了这个请求：换个网址或查询再试。详情：blocked",
-            "查询 2：乙，DeepSeek 不认这把密钥：检查设置窗口“搜索与网页”页的密钥。详情：bad key",
+            "查询 2：乙，DeepSeek 不认这把密钥：检查设置窗口“本领与联网”页的密钥。详情：bad key",
         ]);
     });
 

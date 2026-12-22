@@ -17,6 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 const PLUGIN = join(PACKAGE_ROOT, "plugin-sdk", "examples", "external", "declarative");
 const SETTING = "example.hello/greeting";
@@ -117,8 +118,7 @@ test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件
     // 立即重启（docs/specs/runtime/plugin-install.md 输出 12、cli.md 输出 14）：插件页看到命令行写入的待生效变化，点按钮后
     // `nbook start` 的父进程在原端口拉起新的服务端，窗口不经“服务端已重启”页自动重新加载进新进程。
     const before = await root.getAttribute("data-window-instance");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openSettingsAt(page, "plugins");
     expect(problems).toEqual([]);
     await page.locator("[data-plugins-restart-now]").click();
     await expect(root).not.toHaveAttribute("data-window-instance", before ?? "", {timeout: 60_000});
@@ -128,8 +128,7 @@ test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件
     problems.length = 0;
     await expect(page.locator("[data-browser-host-status]")).toHaveCount(0);
     expect(nbookJson(["plugin", "list"])).toMatchObject({running: {url: server.url}});
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await page.locator("[data-settings-nav='other']").click();
+    await openSettingsAt(page, "advanced");
     await expect(page.locator(`[data-settings-row="${SETTING}"]`)).toBeVisible();
     await stop(page, server);
     expect(problems).toEqual([]);
@@ -166,10 +165,9 @@ test("立即重启时另一个页面有未保存的正文：没有未保存内�
     await writer.keyboard.type("来不及保存");
     await expect(writer.locator("[data-editor-tab]").filter({hasText: "scene18.md"})).toHaveAttribute("data-editor-tab-dirty", "");
 
-    // idle：命令行装一个插件（待生效的变化），在插件页点“立即重启”。
+    // idle：命令行装一个插件（待生效的变化），在插件页点“现在重启”。
     expect(nbookJson(["plugin", "install", PLUGIN], root)).toMatchObject({ok: true, restartRequired: true});
-    await idle.locator("[data-activity-item='nbook.settings']").click();
-    await idle.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openSettingsAt(idle, "plugins");
     await idle.locator("[data-plugins-restart-now]").click();
 
     // 没有未保存内容的页面自动回到新进程。

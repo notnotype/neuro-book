@@ -22,7 +22,6 @@ import type LessonBar from "nbook/plugins/agent/web/components/LessonBar.vue";
 import type DeskCompanion from "nbook/plugins/agent/web/components/DeskCompanion.vue";
 import type WritingCompanion from "nbook/plugins/agent/web/components/WritingCompanion.vue";
 import type BackgroundCommandCard from "nbook/plugins/agent/web/components/BackgroundCommandCard.vue";
-import type ProfileRail from "nbook/plugins/agent/web/components/ProfileRail.vue";
 import type ProfileDetail from "nbook/plugins/agent/web/components/ProfileDetail.vue";
 import type ProfileToolsSection from "nbook/plugins/agent/web/components/ProfileToolsSection.vue";
 import type AddToolsDialog from "nbook/plugins/agent/web/components/AddToolsDialog.vue";
@@ -140,7 +139,8 @@ export const fixtures: LabFixture[] = [
             {id: "broken", label: "用户级：打包失败", input: {props: {state: "ready", profiles: SAMPLE_PROFILES, initial: "user.draft-review"}}},
             {id: "unavailable", label: "插件 Profile：缺必需工具", input: {props: {state: "ready", profiles: SAMPLE_PROFILES, initial: "plot.qa"}}},
             {id: "background", label: "后台 Profile：只有模型", input: {props: {state: "ready", profiles: SAMPLE_PROFILES, initial: "nbook.agent.session-title"}}},
-            {id: "narrow", label: "480px 宽：左栏收成下拉", input: {props: {state: "ready", profiles: SAMPLE_PROFILES}}},
+            {id: "closed", label: "都收着：有问题的写问题，后台的排最后", input: {props: {state: "ready", profiles: SAMPLE_PROFILES}}},
+            {id: "narrow", label: "480px 宽", input: {props: {state: "ready", profiles: SAMPLE_PROFILES}}},
             {id: "readonly", label: "这一层不能写", input: {props: {state: "ready", profiles: SAMPLE_PROFILES, writable: false, initial: "user.lore-check"}}},
             {id: "loading", label: "读取中", input: {props: {state: "loading", profiles: []}}},
             {id: "failed", label: "读失败", input: {props: {state: {failed: "unavailable"}, profiles: []}}},
@@ -253,14 +253,6 @@ export const fixtures: LabFixture[] = [
         component: "BackgroundCommandCard",
         scenes: ([["command-running", "运行中：最后一行、停止"], ["command-done", "完成：退出码与行数"], ["command-failed", "失败"], ["command-restarted", "任务已移出：从 status.json 读"], ["command-running-narrow", "390px 宽"]] as const).map(([id, label]) => ({id, label, input: {props: sampleProps(COMMAND_SAMPLES[id.replace(/^command-/u, "").replace(/-narrow$/u, "")]!)}})),
         load: async () => withAgentPageText((await import("./SubagentCardFixture.vue")).default),
-    }),
-    defineLabFixture<typeof ProfileRail>({
-        component: "ProfileRail",
-        scenes: [
-            {id: "rail", label: "可选的、有问题的、后台的", input: {props: {items: SAMPLE_PROFILES, current: "nbook.agent.main"}}},
-            {id: "readonly", label: "不能写：“新建”停用", input: {props: {items: SAMPLE_PROFILES, current: "plot.qa", disabled: true}}},
-        ],
-        load: async () => withAgentPageText(createSubjectFixture<typeof ProfileRail>((await import("nbook/plugins/agent/web/components/ProfileRail.vue")).default)),
     }),
     defineLabFixture<typeof ProfileDetail>({
         component: "ProfileDetail",

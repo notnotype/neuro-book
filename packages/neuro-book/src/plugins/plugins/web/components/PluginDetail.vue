@@ -1,23 +1,20 @@
 <script setup lang="ts">
 /**
- * 插件页右栏详情（同名 .md 的“详情”）：所选插件的头、状态区与属性清单三块。
+ * 一个第三方插件点开后的详情（同名 .md）：说明、状态区与属性清单。名称、开关与“更多”在它上面那一行（`PluginRow`）。
  *
- * - 头：图标格、名称与一枚主徽标；第二行 id、版本与“已禁用”，同字号、基线对齐；
  * - 状态区：把命中的状态按主徽标的顺序画成行，第一行是主状态行（大图标、较大的标题、这块里唯一的实底主按钮），其余是次要行；
  *   可更新、检查失败、只有不兼容的新版本三种同一时刻只画一行（沿用旧详情的先后）；整块包在 `Collapsible` 里，同一个插件的状态
  *   出现或消失时高度过渡，收起期间保留上一次的行，免得先变空再收；
- * - 属性清单：来源、代码仓库、发布者、贡献，以及固定时的“版本：固定在 x”（带“取消固定”）；
- * - 被市场封禁的插件：开关与“固定”停用、不显示更新，封禁行写市场与原因（危险色），卸载照常；
- * - 内置插件只有名称、id、版本、“内置”徽标与说明，没有操作；
+ * - 属性清单：标识、来源、代码仓库、发布者、贡献，以及固定时的“版本：固定在 x”（带“取消固定”）；
+ * - 被市场封禁的插件：不显示更新，封禁行写市场与原因（危险色），卸载照常；
  * - 本组件不发请求：操作都经事件交给页面，页面决定忙与失败怎么处理。
  */
-import {Badge, Button, Collapsible, DropdownMenu, IconButton, Switch} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {Button, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type {PluginListEntry} from "../../shared/contracts";
-import {bannedMarketsText, bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, marketOriginText, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, targetVersionOf, updatableVersion} from "../plugin-status";
+import {bannedMarketsText, bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, notLoadedText, originLineOf, pendingText, repositoryDisplay, safeRepositoryUrl, sourceFailureText, targetVersionOf, updatableVersion} from "../plugin-status";
 import type {BadgeTone, MarketIdentity, PluginStatusKind, StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
@@ -40,7 +37,6 @@ export interface ProblemLine {
 
 const props = defineProps<{
     item: PluginListEntry;
-    name: string;
     description: string | null;
     status: StatusView;
     /** 服务端与本窗口的问题合起来、已拆成标签、事、原因的几条。 */
@@ -62,7 +58,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    (event: "toggle", enabled: boolean): void;
     (event: "pin", pinned: boolean): void;
     (event: "uninstall"): void;
     (event: "update"): void;
@@ -70,23 +65,13 @@ const emit = defineEmits<{
 }>();
 
 const text = usePluginsText();
-/** 开关停用的原因给读屏用：同页可能不止一份详情在过渡里，id 带插件 id。 */
-const bannedToggleId = computed(() => `plugin-detail-banned-toggle-${props.item.id.replace(/[^a-z0-9-]/giu, "-")}`);
 
-const isBuiltin = computed(() => props.item.source === "builtin");
 const uninstalling = computed(() => isUninstalling(props.item));
 const pinned = computed(() => props.item.pinned === true);
 /** 本地来源的插件没有可跟踪的地方：不参与检查，固定也没有意义（服务端同样不检查它）。 */
 const isLocal = computed(() => props.item.origin?.kind === "local");
 const blockedFor = (key: string): boolean => props.busyKey !== null && props.busyKey !== key;
 const updating = computed(() => props.busyKey === `update:${props.item.id}`);
-const iconClass = computed(() => pluginIconOf(props.item));
-const iconTone = computed(() => {
-    if (isBuiltin.value) return "plugin-detail__icon-glyph--muted";
-    if (props.problems.length > 0 || props.status.primary?.kind === "problem" || props.status.primary?.kind === "banned") return "plugin-detail__icon-glyph--danger";
-    if (props.status.primary?.kind === "update") return "plugin-detail__icon-glyph--info";
-    return "";
-});
 
 const banned = computed(() => isBannedItem(props.item));
 const bans = computed(() => bansOf(props.item));
@@ -133,10 +118,9 @@ const ROW_STYLE: Readonly<Record<PluginStatusKind, {readonly icon: string; reado
 };
 
 const UPDATE_LINE_KINDS: ReadonlyArray<PluginStatusKind> = ["update", "check-failed", "incompatible"];
-const checkedSub = (): ReadonlyArray<StatusSub> => (info.value === null ? [] : [{text: text("rail.checkedAt", {time: props.timeText(info.value.checkedAt)})}]);
+const checkedSub = (): ReadonlyArray<StatusSub> => (info.value === null ? [] : [{text: text("updates.checkedAt", {time: props.timeText(info.value.checkedAt)})}]);
 
 const statusRows = computed<ReadonlyArray<StatusRow>>(() => {
-    if (isBuiltin.value) return [];
     const rows: StatusRow[] = [];
     let updateLineDrawn = false;
     const base = (kind: PluginStatusKind, key: string, title: string, subs: ReadonlyArray<StatusSub>, attrs: Record<string, string>, extra: Partial<StatusRow> = {}): StatusRow =>
@@ -186,109 +170,27 @@ const statusOpen = computed(() => statusRows.value.length > 0);
 
 // ---- 属性清单 ----
 const origin = computed(() => props.item.origin ?? null);
-/** 来源是市场时写市场（与安装确认框同一个函数），不写索引地址；市场已被移除时退回地址。 */
-const originLine = computed(() => {
-    const from = origin.value;
-    if (from === null) return "";
-    const market = from.kind === "market" ? props.originMarket(from.market) : null;
-    return market === null ? originText(text, from) : marketOriginText(text, market);
-});
+const originLine = computed(() => originLineOf(text, props.item, props.originMarket));
 const repositoryLink = computed(() => (props.item.repository == null ? null : safeRepositoryUrl(props.item.repository)));
 const pinDisabledReason = computed(() => (isLocal.value ? text("detail.localState") : banned.value ? text("detail.bannedPin") : undefined));
 
 const propItems = computed<Array<{key: string; label: string; value: string}>>(() => [
-    ...(origin.value !== null ? [{key: "origin", label: text("detail.props.origin"), value: originLine.value}] : []),
+    {key: "id", label: text("detail.props.id"), value: props.item.id},
+    ...(originLine.value !== null ? [{key: "origin", label: text("detail.props.origin"), value: originLine.value}] : []),
     ...(props.item.repository ? [{key: "repository", label: text("detail.repository"), value: repositoryDisplay(props.item.repository)}] : []),
     ...(props.item.publisher ? [{key: "publisher", label: text("detail.publisher"), value: props.item.publisher}] : []),
     ...(props.item.contributes ? [{key: "contributes", label: text("detail.props.contributes"), value: contributionsText(text, props.item.contributes, props.join)}] : []),
     // 固定不是状态，只在这一行写；缺省（未固定）不写。本地来源写它不参与检查更新。
     ...(isLocal.value ? [{key: "local", label: text("detail.props.version"), value: text("detail.localState")}] : pinned.value ? [{key: "pinned", label: text("detail.props.version"), value: text("detail.props.pinnedAt", {version: props.item.version})}] : []),
 ]);
-
-const menuItems = computed<DropdownMenuItemData[]>(() => [
-    {id: pinned.value ? "unpin" : "pin", label: text(pinned.value ? "detail.unpin" : "detail.pin"), iconClass: pinned.value ? "i-lucide-pin-off" : "i-lucide-pin", disabled: isLocal.value || banned.value, title: pinDisabledReason.value},
-    {id: "sep", label: "", separator: true},
-    {id: "uninstall", label: text("row.uninstall"), iconClass: "i-lucide-trash-2", tone: "danger"},
-]);
-
-function onMenuSelect(id: string): void {
-    if (props.busyKey !== null) return;
-    if (id === "pin") emit("pin", true);
-    else if (id === "unpin") emit("pin", false);
-    else if (id === "uninstall") emit("uninstall");
-}
 </script>
 
 <template>
     <article class="plugin-detail" :data-plugin-detail="item.id" :data-plugin-source="item.source" :data-plugin-banned="banned ? bans[0]!.market : undefined">
-        <header class="plugin-detail__head">
-            <div class="plugin-detail__icon-box" aria-hidden="true">
-                <span :class="[iconClass, iconTone]" class="plugin-detail__icon-glyph" />
-            </div>
-
-            <div class="plugin-detail__identity">
-                <div class="plugin-detail__line1">
-                    <h3 class="plugin-detail__title" data-plugin-display-name>{{ name }}</h3>
-                    <Badge v-if="isBuiltin" size="sm" variant="soft" tone="neutral" data-plugin-builtin-badge>{{ text("row.builtin") }}</Badge>
-                    <Badge
-                        v-else-if="status.primary !== null"
-                        size="sm"
-                        :variant="status.primary.variant"
-                        :tone="status.primary.tone"
-                        :data-plugin-primary-badge="status.primary.kind"
-                    >
-                        {{ status.primary.text }}
-                    </Badge>
-                </div>
-                <p class="plugin-detail__line2" data-plugin-detail-subline>
-                    <span class="plugin-detail__id select-text">{{ item.id }}</span>
-                    <span class="plugin-detail__dot" aria-hidden="true">·</span>
-                    <span class="plugin-detail__version select-text">{{ item.version }}</span>
-                    <template v-if="status.disabled">
-                        <span class="plugin-detail__dot" aria-hidden="true">·</span>
-                        <span class="plugin-detail__disabled" data-plugin-disabled-note>{{ text("status.disabled") }}</span>
-                    </template>
-                </p>
-            </div>
-
-            <div v-if="!isBuiltin && !uninstalling" class="plugin-detail__actions">
-                <!-- 封禁的插件开关停用：用 span 带提示文字，停用的控件自己收不到悬停。 -->
-                <span class="plugin-detail__switch-wrap" :title="banned ? text('detail.bannedToggle') : undefined">
-                    <Switch
-                        :model-value="item.state === 'enabled'"
-                        :disabled="banned || blockedFor(`toggle:${item.id}`)"
-                        :aria-label="text('row.toggle', {id: item.id})"
-                        :aria-describedby="banned ? bannedToggleId : undefined"
-                        data-plugin-toggle
-                        @update:model-value="(value: boolean) => emit('toggle', value)"
-                    />
-                    <span v-if="banned" :id="bannedToggleId" hidden>{{ text("detail.bannedToggle") }}</span>
-                </span>
-                <DropdownMenu align="end" :items="menuItems" :disabled="busyKey !== null" @select="onMenuSelect">
-                    <IconButton
-                        size="sm"
-                        variant="default"
-                        icon-class="i-lucide-ellipsis"
-                        :disabled="busyKey !== null"
-                        :aria-label="text('detail.moreLabel', {id: item.id})"
-                        data-plugin-more
-                    />
-                    <template #item="{item: menu}">
-                        <span
-                            class="nb-ui-menu-item__label"
-                            :data-plugin-pin="menu.id === 'pin' ? '' : undefined"
-                            :data-plugin-unpin="menu.id === 'unpin' ? '' : undefined"
-                            :data-plugin-uninstall="menu.id === 'uninstall' ? '' : undefined"
-                        >{{ menu.label }}</span>
-                    </template>
-                </DropdownMenu>
-            </div>
-        </header>
-
         <p v-if="description" class="plugin-detail__desc select-text" data-plugin-description>{{ description }}</p>
         <p v-if="notLoaded !== null && notLoaded.code === 'safe-mode'" class="plugin-detail__note" :data-plugin-not-loaded="notLoaded.code">{{ notLoadedText(text, notLoaded.code) }}</p>
 
-        <Collapsible v-if="!isBuiltin" :open="statusOpen" class="plugin-detail__status-collapse">
+        <Collapsible :open="statusOpen" class="plugin-detail__status-collapse">
             <div class="plugin-detail__status" data-plugin-status-area>
                 <section
                     v-for="(row, index) in shownRows"
@@ -340,12 +242,13 @@ function onMenuSelect(id: string): void {
             </div>
         </Collapsible>
 
-        <div v-if="!isBuiltin && propItems.length > 0" class="plugin-detail__props" data-plugin-props>
+        <div class="plugin-detail__props" data-plugin-props>
             <dl class="plugin-detail__props-grid">
                 <template v-for="entry in propItems" :key="entry.key">
                     <dt class="plugin-detail__props-key">{{ entry.label }}</dt>
                     <dd class="plugin-detail__props-value">
-                        <span v-if="entry.key === 'origin'" class="select-text" :data-plugin-origin="origin?.kind">{{ entry.value }}</span>
+                        <span v-if="entry.key === 'id'" class="plugin-detail__id select-text">{{ entry.value }}</span>
+                        <span v-else-if="entry.key === 'origin'" class="select-text" :data-plugin-origin="origin?.kind">{{ entry.value }}</span>
                         <span v-else-if="entry.key === 'repository'" data-plugin-repository>
                             <a v-if="repositoryLink !== null" class="plugin-detail__link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer" data-plugin-repository-link>
                                 <span>{{ entry.value }}</span>
@@ -370,116 +273,20 @@ function onMenuSelect(id: string): void {
 <style scoped>
 .plugin-detail {
     display: flex;
-    max-width: 720px;
     flex-direction: column;
     gap: var(--space-5);
+    /* 左缘对着上一行的名字：卡片内边距加图标格 30px 与它后面的间距。 */
+    padding: var(--space-2) var(--space-6) var(--space-6) calc(var(--space-6) + 30px + var(--space-5));
     user-select: none;
-}
-
-.plugin-detail__head {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-3);
-}
-
-.plugin-detail__icon-box {
-    display: inline-flex;
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-control);
-    color: var(--text-main);
-}
-
-.plugin-detail__icon-glyph {
-    width: 20px;
-    height: 20px;
-}
-
-.plugin-detail__icon-glyph--muted {
-    color: var(--text-muted);
-}
-
-.plugin-detail__icon-glyph--info {
-    color: var(--status-info);
-}
-
-.plugin-detail__icon-glyph--danger {
-    color: var(--status-danger);
-}
-
-.plugin-detail__identity {
-    display: flex;
-    min-width: 0;
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.plugin-detail__line1 {
-    display: flex;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-}
-
-.plugin-detail__title {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-    line-height: 1.3;
-    color: var(--text-main);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* id、版本与“已禁用”同一字号、同一条基线：等宽的 id 与别的字体对齐时不上浮。 */
-.plugin-detail__line2 {
-    display: flex;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1);
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: 1.4;
-    color: var(--text-muted);
 }
 
 .plugin-detail__id {
     font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-}
-
-.plugin-detail__version {
-    font-variant-numeric: tabular-nums;
-}
-
-.plugin-detail__dot {
-    color: var(--text-muted);
-}
-
-.plugin-detail__disabled {
-    color: var(--text-secondary);
-}
-
-.plugin-detail__actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-2);
+    font-size: var(--text-xs);
 }
 
 .plugin-detail__desc {
-    max-width: 34em;
-    margin: calc(-1 * var(--space-2)) 0 0;
+    margin: 0;
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
     color: var(--text-secondary);
@@ -630,12 +437,6 @@ function onMenuSelect(id: string): void {
     overflow-wrap: anywhere;
 }
 
-/* 停用的开关收不到悬停：提示文字挂在外面这一层。 */
-.plugin-detail__switch-wrap {
-    display: inline-flex;
-    align-items: center;
-}
-
 .plugin-detail__props {
     min-width: 0;
     padding-top: var(--space-1);
@@ -703,14 +504,6 @@ function onMenuSelect(id: string): void {
 }
 
 @container (max-width: 500px) {
-    .plugin-detail__head {
-        flex-wrap: wrap;
-    }
-
-    .plugin-detail__actions {
-        margin-left: auto;
-    }
-
     .plugin-detail__status-row {
         grid-template-columns: 32px minmax(0, 1fr);
     }

@@ -5,8 +5,8 @@
             "description": "添加过的服务商、它们的地址、认证方式、请求头与启用的模型；密钥不在这里，存在本机的凭据库"
         },
         "roles": {
-            "title": "模型角色",
-            "description": "每个角色用哪个模型"
+            "title": "谁来做",
+            "description": "每一档、每个专精用哪个模型"
         },
         "streamFirstEventTimeoutSeconds": {
             "title": "发出去以后，最多等第一个字",
@@ -29,55 +29,49 @@
     },
     "settingsPages": {
         "providers": {
-            "title": "服务商与模型",
-            "description": "添加服务商、填密钥、管理与检测模型"
+            "title": "服务商",
+            "description": "接上服务商、换密钥、挑模型与测试模型"
         },
         "roles": {
-            "title": "模型角色",
-            "description": "每个角色用哪个模型"
+            "title": "谁来做",
+            "description": "轻量、快速、主力、深度与专精各用哪个模型"
         }
     },
     "keywords": {
         "apiKey": "API 密钥",
         "llm": "大模型",
-        "provider": "服务商"
+        "provider": "添加服务商、接上一家",
+        "check": "检测模型、检测协议、管理模型、全部模型",
+        "roles": "模型角色、思考档、梯度、专精"
     },
     "readOnly": "模型服务没有运行，暂时只能查看。",
-    "rail": {
-        "label": "服务商",
+    "list": {
+        "title": "服务商",
         "all": "全部模型",
-        "available": "{{count}} 个可用",
-        "add": "添加服务商",
-        "addShort": "添加",
+        "back": "回到服务商",
+        "add": "接上一家",
         "keyMissing": "没有密钥",
         "envMissing": "环境变量没有值",
-        "checkFailed": "有模型检测失败",
-        "models_other": "{{count}} 个模型",
-        "loginMissing": "还没有登录 ChatGPT",
-        "loginExpired": "ChatGPT 登录已失效",
-        "usageLimited": "ChatGPT 套餐额度已用完"
-    },
-    "empty": {
-        "title": "还没有服务商",
-        "description": "添加一家服务商并填上密钥，写作助手才能调用模型。中转站选“自定义”里的“OpenAI 兼容”，本机的 Ollama、LM Studio、vLLM 选“本机服务”。"
+        "checkFailed": "有模型没通过测试",
+        "reachable": "连得上",
+        "using_other": "{{count}} 个模型在用"
     },
     "remove": {
-        "button": "删除服务商",
-        "menu": "删除服务商…",
-        "label": "删除：{{name}}",
-        "title": "删除服务商“{{name}}”？",
-        "roles": "用到这些模型的角色会变成未绑定：{{roles}}。用到它们的功能会报错并指向“模型角色”，直到重新绑定。",
-        "confirm": "删除",
-        "models_other": "它的 {{count}} 个模型从列表里去掉，凭据库里的密钥一起删除。"
+        "button": "去掉 {{name}}…",
+        "title": "去掉 {{name}}？",
+        "roles": "用到这些模型的几档会变成没绑定：{{roles}}，重新选过才能接着用。",
+        "confirm": "去掉",
+        "models_other": "它的 {{count}} 个模型从列表里去掉，存着的密钥一起删掉。"
     },
     "connection": {
-        "title": "连接",
         "key": {
-            "label": "API 密钥",
-            "hint": "存在本机的凭据库，不进设置文件，也不会再显示出来。写 env:变量名 时从启动时的环境变量读取。",
+            "label": "密钥",
+            "hint": "只存在这台电脑上，不进设置文件，也不会再显示出来。写 env:变量名 时从启动时的环境变量读。",
             "loading": "读取中",
-            "empty": "粘贴 API Key，或写 env:变量名",
-            "stored": "已设置 · 输入新的密钥替换",
+            "empty": "贴到这里，或写 env:变量名",
+            "stored": "贴上新的",
+            "saved": "存在这台电脑上",
+            "replace": "换一把",
             "keyless": "不需要密钥时留空",
             "envFound": "从启动时的环境变量 {{name}} 读取（已读到）。",
             "envMissing": "环境变量 {{name}} 没有设置：设置后重启应用。",
@@ -86,29 +80,27 @@
         "url": {
             "label": "接口地址",
             "hint": "请求发到 {{url}}",
-            "restore": "恢复模板地址",
+            "restore": "还原地址",
             "invalid": "地址要以 http:// 或 https:// 开头"
         },
         "api": {
             "label": "接口格式"
         },
-        "advanced": "高级",
-        "advancedHint": "认证方式、请求头、代理",
-        "advancedHintLogin": "代理",
+        "advanced": "更多",
         "auth": {
-            "label": "认证方式",
+            "label": "密钥怎么带",
             "hint": "密钥放在哪个请求头里。缺省按接口格式：OpenAI 系是 Authorization: Bearer，Anthropic 是 x-api-key",
-            "default": "按接口格式（缺省）",
+            "default": "跟着接口格式",
             "bearer": "Authorization: Bearer",
-            "none": "不要认证"
+            "none": "不带密钥"
         },
         "proxy": {
             "label": "代理",
             "modes": {
-                "app": "跟随应用",
+                "app": "跟着应用设置",
                 "system": "跟随系统",
-                "custom": "自定义",
-                "direct": "直连"
+                "custom": "自己填",
+                "direct": "不走代理"
             },
             "url": "代理地址",
             "placeholder": "http://127.0.0.1:7890",
@@ -122,22 +114,22 @@
             "label": "地区"
         },
         "detect": {
-            "button": "检测协议",
-            "cancel": "取消协议检测",
-            "needsKey": "先填密钥才能检测",
-            "title": "协议检测结果",
-            "running": "正在试四种协议，每种发一次请求…",
-            "model": "用模型 {{model}} 试的，每种协议发了一次请求。",
+            "button": "测一下",
+            "cancel": "不测了",
+            "needsKey": "先填密钥才能测",
+            "title": "四种接口格式的测试结果",
+            "running": "正在试四种接口格式，每种发一次请求…",
+            "model": "用模型 {{model}} 试的，每种格式发了一次请求。",
             "using": "正在用",
             "adopt": "用这个",
             "adoptLabel": "用这个：{{name}}",
             "copyLabel": "复制 {{name}} 的服务商原文",
             "ms": "{{ms}} ms",
-            "stale": "配置已改，请重新检测",
-            "done": "检测完成：{{count}} 种协议能用",
-            "needModel": "这家还没有能用来检测的模型：填一个模型 id 再检测。",
+            "stale": "设置改过了，要重新测",
+            "done": "测完了：{{count}} 种格式能用",
+            "needModel": "这家还没有能拿来测的模型：填一个模型 id 再测。",
             "modelLabel": "模型 id",
-            "run": "检测",
+            "run": "测一下",
             "codes": {
                 "http": "HTTP {{status}}",
                 "network": "无法连接",
@@ -185,7 +177,7 @@
         "value": "值",
         "nameOf": "第 {{index}} 行的名称",
         "valueOf": "第 {{index}} 行的值",
-        "add": "添加请求头",
+        "add": "加一条",
         "remove": "删除第 {{index}} 行",
         "nameEmpty": "名称不能为空",
         "duplicate": "与上面的名称重复",
@@ -196,14 +188,14 @@
     },
     "models": {
         "title": "模型",
-        "manage": "管理模型",
-        "add": "手动添加",
-        "checkAll": "检测全部",
-        "cancelChecks": "取消检测",
-        "empty": "还没有模型。设好密钥后会去拉服务商的模型列表；也可以“手动添加”。",
+        "manage": "挑模型",
+        "add": "手动加一个",
+        "checkAll": "测一下全部",
+        "cancelChecks": "不测了",
+        "empty": "还没有模型。填好密钥后会去取这家的模型名单，也可以“手动加一个”。",
         "enable": "启用 {{name}}",
-        "check": "检测 {{name}}",
-        "checkTip": "检测：发一条很短的请求",
+        "check": "测一下 {{name}}",
+        "checkTip": "测一下：发一条很短的请求",
         "edit": "编辑 {{name}}",
         "editTip": "编辑模型",
         "incomplete": "缺上下文窗口",
@@ -215,15 +207,15 @@
         "priceUnknown": "单价未知",
         "free": "免费",
         "price": "${{input}} / ${{output}}",
-        "confirmDisable": "停用后这些角色用不了它：{{roles}}。",
+        "confirmDisable": "停用后这几档用不了它：{{roles}}。",
         "confirmDisableAction": "停用",
         "cancel": "取消",
-        "enabled": "{{count}} 个启用",
         "follow": {
-            "label": "服务商新出的模型自动加入",
-            "hint": "服务商的列表（没有列表时是内置目录）里新出的模型自动出现在列表里；关掉后列表保持现在这样。"
+            "label": "新出的模型自动加进来",
+            "hint": "服务商的名单（没有名单时是内置目录）里新出的模型自动出现在列表里；关掉后列表保持现在这样。"
         },
         "source": {
+            "title": "模型名单",
             "refresh": "重新拉取",
             "refreshing": "正在拉取服务商的模型列表",
             "ok": "服务商的模型列表，更新于 {{time}}",
@@ -255,22 +247,22 @@
         "edited": "已改",
         "manual": "手动添加",
         "restoreSource": "恢复来源值",
-        "checkProgress": "已检 {{done}} / 共 {{total}}",
-        "checkStarted": "正在检测 {{total}} 个模型",
-        "checkFinished": "检测全部已结束",
+        "checkProgress": "测了 {{done}} / {{total}}",
+        "checkStarted": "正在测 {{total}} 个模型",
+        "checkFinished": "全部测完了",
         "confirmCheckAll": {
-            "title": "检测{{provider}}的 {{count}} 个模型？",
-            "description": "每个模型向服务商发一次真实请求，会按服务商的价格计费。同时检测 {{concurrency}} 个，可以随时取消。",
-            "action": "检测"
+            "title": "测一下 {{provider}} 的 {{count}} 个模型？",
+            "description": "每个模型向服务商发一次真实请求，会按服务商的价格计费。同时测 {{concurrency}} 个，可以随时停下。",
+            "action": "开始测"
         }
     },
     "check": {
-        "ok": "检测通过",
-        "running": "检测中",
-        "failed": "检测失败",
-        "failedOf": "检测失败，查看原因：{{name}}",
-        "failedAt": "检测失败 · {{time}}",
-        "retry": "重新检测",
+        "ok": "能用",
+        "running": "正在试",
+        "failed": "用不了",
+        "failedOf": "用不了，看看原因：{{name}}",
+        "failedAt": "没通过 · {{time}}",
+        "retry": "再试一次",
         "kinds": {
             "network": "连不上服务商或请求中断。",
             "rate_limit": "被限流了，稍后再试。",
@@ -279,15 +271,15 @@
             "context_overflow": "请求超过了上下文窗口。",
             "provider": "服务商返回了错误。",
             "local": "本机这边的问题：配置不完整或不可用。",
-            "other": "检测没有通过。"
+            "other": "没有通过。"
         },
-        "notRun": "没检成：{{reason}}",
-        "cancel": "取消检测 {{name}}",
-        "okAt": "检测通过 · {{time}}",
-        "unknown": "结果未知：检测被取消，请求可能已经发出",
+        "notRun": "没测成：{{reason}}",
+        "cancel": "不测了：{{name}}",
+        "okAt": "通过了 · {{time}}",
+        "unknown": "结果未知：中途停下了，请求可能已经发出",
         "proxy": {
             "proxy-unsupported": "代理是 SOCKS 或自动配置脚本，不支持。改用代理软件的 HTTP 端口。",
-            "proxy-invalid": "代理地址无效。在“网络”或这家服务商的“高级”里修改。",
+            "proxy-invalid": "代理地址无效。在“网络代理”或这家服务商的“更多”里修改。",
             "proxy-unreadable": "无法读取系统的代理设置。"
         }
     },
@@ -356,60 +348,6 @@
         "unknown": "类型不明",
         "unknownHint": "服务商没说明这些是不是对话模型。中转站与本机端点里的会自动列出（缺上下文窗口的补上才启用），服务商模板里的确认是对话模型再加入。"
     },
-    "add": {
-        "title": "添加服务商",
-        "search": "搜索服务商",
-        "added": "已添加",
-        "keyless": "不要密钥",
-        "customName": "名称",
-        "customUrl": "接口地址",
-        "create": "添加",
-        "back": "返回",
-        "noMatch": "没有匹配的服务商",
-        "group": {
-            "international": "国际",
-            "china": "国内",
-            "gateway": "聚合与网关",
-            "other": "其他",
-            "custom": "自定义"
-        },
-        "models": "{{count}} 个模型",
-        "another": "再添加一份",
-        "reason": {
-            "login": "要登录",
-            "transport": "暂不支持",
-            "unsupportedAuth": "暂不支持",
-            "needsAddress": "要自己填地址，请用自定义"
-        },
-        "blank": {
-            "openai": {
-                "name": "OpenAI 兼容",
-                "hint": "中转站等，填地址"
-            },
-            "anthropic": {
-                "name": "Anthropic 兼容",
-                "hint": "Anthropic 格式的中转站，填地址"
-            },
-            "gemini": {
-                "name": "Gemini 兼容",
-                "hint": "Gemini 格式的中转站，填地址"
-            },
-            "local": {
-                "name": "本机服务",
-                "hint": "Ollama、LM Studio、vLLM",
-                "ports": "常见端口：Ollama 11434 · LM Studio 1234 · vLLM 8000"
-            }
-        },
-        "region": {
-            "label": "地区",
-            "global": "国际",
-            "cn": "中国大陆"
-        },
-        "loading": "读取中",
-        "login": {
-            "hint": "用 ChatGPT 账号登录，用订阅额度，不需要 API Key"
-        }
-    },
     "all": {
         "empty": "没有启用的模型",
         "provider": "服务商",
@@ -418,54 +356,48 @@
         "collapsed": "{{count}} 个模型"
     },
     "roles": {
-        "intro": "对话里没选模型、Profile 也没指定时用“主力”。角色没绑模型时，用到它的功能会报错并指向这一页，不会换用别的模型。",
-        "role": "角色",
+        "title": "谁来做",
         "description": "说明",
-        "model": "模型",
-        "choose": "选择模型",
+        "choose": "选一个模型",
         "none": "不绑定",
-        "unbound": "未绑定",
+        "unbound": "没绑定",
         "status": {
-            "unknown-model": "绑定的模型 {{model}} 不可用：目录里没有了或没启用",
-            "no-credentials": "绑定的模型 {{model}} 没有密钥",
-            "no-login": "绑定的模型 {{model}} 要先登录服务商"
+            "unknown-model": "绑着的模型 {{model}} 用不了：目录里没有了或没启用",
+            "no-credentials": "绑着的模型 {{model}} 没有密钥"
         },
-        "add": "添加专精角色",
-        "newName": "新角色",
-        "remove": "删除角色：{{name}}",
-        "nameOf": "角色名：{{name}}",
+        "add": "加一个专精",
+        "newName": "新专精",
+        "remove": "删掉：{{name}}",
+        "nameOf": "名字：{{name}}",
         "descriptionOf": "说明：{{name}}",
         "builtin": {
             "tiny": {
                 "name": "轻量",
-                "description": "标题、标签这类很小的任务"
+                "description": "起标题、打标签这类小事"
             },
             "fast": {
                 "name": "快速",
-                "description": "审批判断与要快的后台任务"
+                "description": "判断要不要问你、要快的后台活"
             },
             "main": {
                 "name": "主力",
-                "description": "对话的缺省模型"
+                "description": "聊天没指定模型时用它"
             },
             "deep": {
                 "name": "深度",
-                "description": "要想得深的任务"
+                "description": "要想得深的活"
             },
             "compaction": {
                 "name": "压缩",
-                "description": "压缩长对话时写摘要"
+                "description": "对话太长时写摘要"
             }
         },
-        "gradient": "梯度",
-        "gradientHelp": "四档固定，按强弱排；系统功能各用其中一档",
         "specialist": "专精",
-        "specialistHelp": "按用途单独绑模型；可以自己加",
-        "unavailable": "不可用",
+        "unavailable": "用不了",
         "effort": {
-            "follow": "跟随模型",
-            "unbound": "先绑定模型",
-            "none": "这个模型不支持思考",
+            "follow": "跟着模型",
+            "unbound": "先选模型",
+            "none": "这个模型不会思考",
             "fixed": "不能调档",
             "unverified": "没写支持哪几档",
             "notOffered": "当前模型没有这一档，实际用 {{actual}}",
@@ -535,6 +467,7 @@
         "login-unavailable": "这台机器上开不了登录：本机的登录回调没能启动"
     },
     "header": {
+        "label": "名字和图标",
         "rename": "改名",
         "nameLabel": "服务商名称",
         "nameTaken": "已有同名服务商",
@@ -604,6 +537,9 @@
         "back": "返回",
         "pick": {
             "title": "选一家",
+            "first": "先接上一家模型",
+            "another": "再接一家",
+            "leave": "先不接",
             "whatIs": "模型是什么？",
             "recommended": "推荐",
             "direct": "国内直连",

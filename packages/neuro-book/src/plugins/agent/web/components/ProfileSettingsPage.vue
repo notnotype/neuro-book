@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Spinner} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
+import SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
+
+import {FOLLOW_MODEL} from "../profile-edits";
 import type {ProfileView, ToolChange} from "../profile-view";
 import {useAgentPageText} from "../text";
 import NewProfileDialog from "./NewProfileDialog.vue";
 import ProfileDetail from "./ProfileDetail.vue";
-import ProfileRail from "./ProfileRail.vue";
 import ProfileToolsSection from "./ProfileToolsSection.vue";
 
-/** 设置窗口的“Profile”分区（同名 .md）：只管选中与布局，取数与写入在 `profile-page.ts`。 */
+/** 设置窗口“Bot”页里的“岗位”一组（同名 .md）：只管点开的是哪一个与布局，取数与写入在 `profile-page.ts`。 */
 const props = withDefaults(defineProps<{
     state: "loading" | "ready" | {failed: string};
     profiles: readonly ProfileView[];
@@ -50,29 +53,39 @@ const emit = defineEmits<{
 }>();
 
 const text = useAgentPageText();
-/** 左栏的顺序：可选的在前，后台的在后。 */
+/** 可选的在前，后台的在后。 */
 const ordered = computed(() => [...props.profiles.filter((profile) => !profile.hidden), ...props.profiles.filter((profile) => profile.hidden)]);
-const selected = ref(props.initial ?? "");
-const current = computed(() => ordered.value.find((profile) => profile.key === selected.value) ?? ordered.value[0] ?? null);
-// 选中的没了（删了、重载后没了）：回到第一项。
-watch(current, (profile) => {
-    if (profile !== null) selected.value = profile.key;
-}, {immediate: true});
+/** 点开的那一个；同时只开一个，没有时全收着。点开的没了（删了、重载后没了）时那一行跟着没了，不用另外收。 */
+const opened = ref<string | null>(props.initial ?? null);
+
+/** 名字下面那行：有问题写问题，否则写用什么模型、几件工具、几样本领。 */
+function summaryOf(profile: ProfileView): string {
+    if (profile.notice !== null) return profile.notice.text;
+    const model = profile.model.options.find((option) => option.value === profile.model.value);
+    // 跟随默认时写它跟到的那个角色（选项的 `description`）；模型还没取到时跟到谁不知道，不写这一段。
+    const name = profile.model.value === FOLLOW_MODEL ? model?.description : model?.label;
+    return [
+        ...(name === undefined ? [] : [text("profiles.row.model", {model: name})]),
+        ...(profile.tools === null ? [] : [text("profiles.row.tools", {count: profile.tools.count})]),
+        ...(profile.skills === null ? [] : [text("profiles.row.skills", {count: profile.skills.count})]),
+    ].join(text("profiles.row.separator"));
+}
+const statusOf = (profile: ProfileView) => (profile.statusText === null ? null : {tone: profile.statusText.tone, text: profile.statusText.text});
 
 const page = ref<HTMLElement | null>(null);
+const itemOf = (key: string): HTMLElement | null => page.value?.querySelector<HTMLElement>(`[data-profile-item="${CSS.escape(key)}"]`) ?? null;
 
 /**
- * 打开时定位（输出 30，“Bot”页的“岗位”一行用）：列表到了再取走，是某个 Profile 的 key 就选中它、把左栏那一项滚进视野；后台的也一样。
- * 认不出的取走后忽略，选中不变。窄布局里左栏隐藏、滚它不起作用，顶上的下拉本来就写着选中的那个。
+ * 打开时定位（输出 30，“Bot”页的“看这个岗位”用）：列表到了再取走，是某个 Profile 的 key 就点开它、滚到眼前；后台的也一样。
+ * 认不出的取走后忽略，点开的不变。
  */
 watch([() => props.focus, () => props.state, () => props.profiles], async ([focus, state, profiles]) => {
     if (focus === null || state !== "ready") return;
     const key = props.takeFocus();
     if (key === null || !profiles.some((profile) => profile.key === key)) return;
-    selected.value = key;
+    opened.value = key;
     await nextTick();
-    const item = [...(page.value?.querySelectorAll<HTMLElement>("[data-profile-rail-item]") ?? [])].find((element) => element.dataset.profileRailItem === key);
-    item?.scrollIntoView({block: "nearest"});
+    itemOf(key)?.scrollIntoView({block: "start"});
 }, {immediate: true});
 
 // ---- 新建 ----
@@ -92,7 +105,9 @@ async function create(name: string): Promise<void> {
         return;
     }
     creating.value = false;
-    selected.value = result.key;
+    opened.value = result.key;
+    await nextTick();
+    itemOf(result.key)?.scrollIntoView({block: "nearest"});
 }
 
 // ---- 删除 ----
@@ -105,99 +120,110 @@ function openRemove(profile: ProfileView): void {
 }
 /** 确认之后的删除：确认框关闭的动画可能先结束，移焦点要等它，否则焦点落在马上要消失的项上。 */
 let removal: Promise<void> | null = null;
+/** 删掉之后焦点去哪几行找：先是它下面的，再是它上面的，由近到远。确认时记下，那时它还在列表里。 */
+let neighbours: readonly string[] = [];
 function confirmRemove(): void {
-    if (removeTarget.value !== null) removal = props.deleteProfile(removeTarget.value.key);
+    const target = removeTarget.value;
+    if (target === null) return;
+    const order = ordered.value.map((profile) => profile.key);
+    const at = order.indexOf(target.key);
+    neighbours = [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
+    removal = props.deleteProfile(target.key);
 }
-/** 确认框关闭后移焦点（输出 23）：删掉了就到新的当前项，取消了不动。 */
+/** 确认框关闭后移焦点（输出 23）：删掉了就到补位的那一行，没删掉（取消、失败）不动。 */
 async function onRemoveClosed(): Promise<void> {
     if (removal === null) return;
     await removal;
     removal = null;
     await nextTick();
-    // 窄布局里左栏隐藏，聚焦它的项不生效，换成顶上的下拉。
-    for (const selector of ["[data-profile-rail-item][aria-current='page']", "[data-profile-picker] input, [data-profile-picker]"]) {
-        const element = page.value?.querySelector<HTMLElement>(selector);
-        if (element === null || element === undefined || element.offsetParent === null) continue;
-        element.focus();
-        return;
-    }
+    const target = removeTarget.value;
+    if (target === null || itemOf(target.key) !== null) return;
+    neighbours.map(itemOf).find((element) => element !== null)?.focus();
 }
-
-const pickerOptions = computed(() => ordered.value.map((profile) => ({value: profile.key, label: profile.name, description: profile.statusText?.text ?? profile.source})));
 </script>
 
 <template>
     <div ref="page" class="profile-page" data-agent-profiles-page>
-        <div v-if="state === 'loading'" class="profile-page__state" role="status" aria-busy="true" data-profile-loading>
-            <Spinner />
-            <p>{{ text("profiles.loading") }}</p>
-        </div>
-        <div v-else-if="state !== 'ready'" class="profile-page__state" role="alert" data-profile-load-failed>
-            <span class="i-lucide-circle-alert profile-page__state-icon" aria-hidden="true" />
-            <p>{{ text("profiles.loadFailed", {code: state.failed}) }}</p>
-            <Button size="sm" variant="secondary" data-profile-retry @click="emit('retry')">{{ text("profiles.retry") }}</Button>
-        </div>
-        <div v-else-if="current !== null" class="profile-page__split">
-            <ProfileRail class="profile-page__rail" :items="ordered" :current="current.key" :disabled="!writable" @select="(key) => (selected = key)" @create="openCreate" />
-            <div class="profile-page__main">
-                <div class="profile-page__picker">
-                    <Select :model-value="current.key" :options="pickerOptions" size="sm" :aria-label="text('profiles.rail.label')" data-profile-picker @update:model-value="(key: string) => (selected = key)" />
-                    <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="!writable" data-profile-create-short @click="openCreate">{{ text("profiles.rail.newShort") }}</Button>
-                </div>
-                <ProfileDetail
-                    :key="current.key"
-                    :profile="current"
-                    :disabled="!writable"
-                    @model="(value) => emit('model', current!.key, value)"
-                    @open-file="emit('open-file', current!.key)"
-                    @delete="openRemove(current!)"
-                >
-                    <ProfileToolsSection
-                        v-if="current.tools !== null"
-                        :tools="current.tools"
-                        :disabled="!writable"
-                        :add-tools="(change) => addTools(current!.key, change)"
-                        @remove="(id) => emit('remove-tool', current!.key, id)"
-                        @restore="emit('restore-tools', current!.key)"
-                    />
-                    <!-- 工具一节下面，有 agent_spawn 时才有 -->
-                    <ProfileToolsSection
-                        v-if="current.agents !== null"
-                        kind="agents"
-                        :tools="current.agents"
-                        :disabled="!writable"
-                        :add-tools="(change) => addAgents(current!.key, change)"
-                        data-profile-agents
-                        @remove="(id) => emit('remove-agent', current!.key, id)"
-                        @restore="emit('restore-agents', current!.key)"
-                    />
-                    <!-- 工具与可派的子代理下面（t15 第 26 条） -->
-                    <ProfileToolsSection
-                        v-if="current.skills !== null"
-                        kind="skills"
-                        :tools="current.skills"
-                        :disabled="!writable"
-                        :add-tools="(change) => addSkills(current!.key, change)"
-                        data-profile-skills
-                        @remove="(id) => emit('remove-skill', current!.key, id)"
-                        @add-back="(id) => emit('add-back-skill', current!.key, id)"
-                        @restore="emit('restore-skills', current!.key)"
-                    />
-                    <!-- Skill 一节下面（profile-settings.md 输出 27）：有表情包时才有 -->
-                    <ProfileToolsSection
-                        v-if="current.stickers !== null"
-                        kind="stickers"
-                        :tools="current.stickers"
-                        :disabled="!writable"
-                        :add-tools="(change) => addStickers(current!.key, change)"
-                        data-profile-stickers
-                        @remove="(id) => emit('remove-sticker', current!.key, id)"
-                        @add-back="(id) => emit('add-back-sticker', current!.key, id)"
-                        @restore="emit('restore-stickers', current!.key)"
-                    />
-                </ProfileDetail>
+        <SettingsGroup :title="text('settingsPages.profiles.title')">
+            <template #actions>
+                <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="!writable || state !== 'ready'" data-profile-create @click="openCreate">{{ text("profiles.row.new") }}</Button>
+            </template>
+            <div v-if="state === 'loading'" class="profile-page__state" role="status" aria-busy="true" data-profile-loading>
+                <Spinner />
+                <p>{{ text("profiles.loading") }}</p>
             </div>
-        </div>
+            <div v-else-if="state !== 'ready'" class="profile-page__state" role="alert" data-profile-load-failed>
+                <span class="i-lucide-circle-alert profile-page__state-icon" aria-hidden="true" />
+                <p>{{ text("profiles.loadFailed", {code: state.failed}) }}</p>
+                <Button class="profile-page__retry" size="sm" variant="secondary" data-profile-retry @click="emit('retry')">{{ text("profiles.retry") }}</Button>
+            </div>
+            <template v-else>
+                <SettingsDisclosureRow
+                    v-for="profile in ordered"
+                    :key="profile.key"
+                    :title="profile.name"
+                    :description="summaryOf(profile)"
+                    :status="statusOf(profile)"
+                    :open="opened === profile.key"
+                    :toggle-attrs="{'data-profile-item': profile.key}"
+                    @toggle="opened = opened === profile.key ? null : profile.key"
+                >
+                    <template #leading><span :class="profile.icon" class="profile-page__icon" aria-hidden="true" /></template>
+                    <template v-if="profile.hidden" #badge><Badge size="sm" variant="soft">{{ text("profiles.row.background") }}</Badge></template>
+                    <ProfileDetail
+                        :profile="profile"
+                        :disabled="!writable"
+                        @model="(value) => emit('model', profile.key, value)"
+                        @open-file="emit('open-file', profile.key)"
+                        @delete="openRemove(profile)"
+                    >
+                        <ProfileToolsSection
+                            v-if="profile.tools !== null"
+                            :tools="profile.tools"
+                            :disabled="!writable"
+                            :add-tools="(change) => addTools(profile.key, change)"
+                            @remove="(id) => emit('remove-tool', profile.key, id)"
+                            @restore="emit('restore-tools', profile.key)"
+                        />
+                        <!-- 工具一节下面，有 agent_spawn 时才有 -->
+                        <ProfileToolsSection
+                            v-if="profile.agents !== null"
+                            kind="agents"
+                            :tools="profile.agents"
+                            :disabled="!writable"
+                            :add-tools="(change) => addAgents(profile.key, change)"
+                            data-profile-agents
+                            @remove="(id) => emit('remove-agent', profile.key, id)"
+                            @restore="emit('restore-agents', profile.key)"
+                        />
+                        <!-- 工具与可派的子代理下面 -->
+                        <ProfileToolsSection
+                            v-if="profile.skills !== null"
+                            kind="skills"
+                            :tools="profile.skills"
+                            :disabled="!writable"
+                            :add-tools="(change) => addSkills(profile.key, change)"
+                            data-profile-skills
+                            @remove="(id) => emit('remove-skill', profile.key, id)"
+                            @add-back="(id) => emit('add-back-skill', profile.key, id)"
+                            @restore="emit('restore-skills', profile.key)"
+                        />
+                        <!-- 本领一节下面（profile-settings.md 输出 27）：有表情包时才有 -->
+                        <ProfileToolsSection
+                            v-if="profile.stickers !== null"
+                            kind="stickers"
+                            :tools="profile.stickers"
+                            :disabled="!writable"
+                            :add-tools="(change) => addStickers(profile.key, change)"
+                            data-profile-stickers
+                            @remove="(id) => emit('remove-sticker', profile.key, id)"
+                            @add-back="(id) => emit('add-back-sticker', profile.key, id)"
+                            @restore="emit('restore-stickers', profile.key)"
+                        />
+                    </ProfileDetail>
+                </SettingsDisclosureRow>
+            </template>
+        </SettingsGroup>
         <NewProfileDialog v-model:open="creating" :busy="createBusy" :status="createStatus" @create="create" @edit="createStatus = ''" />
         <AlertDialog
             v-if="removeTarget !== null"
@@ -213,18 +239,15 @@ const pickerOptions = computed(() => ordered.value.map((profile) => ({value: pro
 </template>
 
 <style scoped>
-.profile-page {
-    height: 100%;
-    min-height: 0;
-    container-type: inline-size;
+/* 滚到某一行时上面留一点，看得出它在一张卡片里。 */
+.profile-page :deep([data-profile-item]) {
+    scroll-margin-top: var(--space-6);
 }
 
 .profile-page__state {
     display: flex;
-    height: 100%;
-    flex-direction: column;
+    min-height: 60px;
     align-items: center;
-    justify-content: center;
     gap: var(--space-3);
     font-size: var(--text-sm);
     color: var(--text-muted);
@@ -234,46 +257,21 @@ const pickerOptions = computed(() => ordered.value.map((profile) => ({value: pro
     margin: 0;
 }
 
+.profile-page__retry {
+    margin-left: auto;
+}
+
 .profile-page__state-icon {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--status-danger);
 }
 
-.profile-page__split {
-    display: flex;
-    height: 100%;
-    min-height: 0;
-    gap: var(--space-5);
-}
-
-/* 自己滚动的区域会裁掉贴边控件的焦点环：两侧留一点内边距。 */
-.profile-page__main {
-    min-width: 0;
-    flex: 1;
-    overflow-y: auto;
-    padding: var(--space-2) var(--space-2) var(--space-5);
-}
-
-.profile-page__picker {
-    display: none;
-}
-
-/* 页面不到 600px：左栏收成顶上的下拉加“新建”（输出 1）。 */
-@container (max-width: 600px) {
-    .profile-page__rail {
-        display: none;
-    }
-
-    .profile-page__picker {
-        display: flex;
-        gap: var(--space-2);
-        margin-bottom: var(--space-4);
-    }
-
-    .profile-page__picker > :first-child {
-        min-width: 0;
-        flex: 1;
-    }
+.profile-page__icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--text-secondary);
 }
 </style>

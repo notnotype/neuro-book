@@ -38,7 +38,7 @@ Agent 的工具启动的、要跑一阵的事——子代理运行（[`subagents
 
 `shell` 加参数 `async?`（[`builtin-tools.md`](builtin-tools.md) 输出 27）。
 
-设置（只允许用户层，显示在“运行可靠性”分区，[`run-guards.md`](run-guards.md)）：`nbook.agent/backgroundJobs`，缺省 16，整数 1–32，任务中心里同时在跑的任务至多几个。
+设置（只允许用户层，在设置窗口“Bot”页的“聊天与派活”里，[`run-guards.md`](run-guards.md)）：`nbook.agent/backgroundJobs`，缺省 16，整数 1–32，任务中心里同时在跑的任务至多几个。
 
 远程（[`sessions.md`](sessions.md) 输出 19）：查询 `jobs({sessionId})`、事件 `jobsChanged`（过滤 `{sessionId}`）、查询 `jobTail({sessionId, jobId, lines?})`、指令 `killJob({sessionId, jobId})`。
 

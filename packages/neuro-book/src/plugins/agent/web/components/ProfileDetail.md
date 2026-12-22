@@ -4,18 +4,16 @@
 
 # ProfileDetail
 
-Profile 设置页右边的一个 Profile（[`agent/profile-settings.md`](../../../../../../../docs/specs/agent/profile-settings.md) 输出 3–9）：头部一行、模型一行，下面的默认插槽放工具一节。
+“岗位”一组里点开的那一个（[`agent/profile-settings.md`](../../../../../../../docs/specs/agent/profile-settings.md) 输出 3–9）：说明与问题、模型一行，下面的默认插槽放工具几节，末尾是用户级的打开与删除。名字与状态在能点开的那一行上，这里不重复。
 
 ## 布局
 
-头部一行，高度等于小号控件：名称（超长截断）、说明（占剩下的宽度，截断）、问题块（[`SettingsNotice`](../../../../ui/settings/SettingsNotice.md)，说明先让位）、用户级的两个图标按钮。名称加说明是一个提示的触发器，可以聚焦，提示写全文、key 与来源：说明为空或被挤没时也拿得到。
-
-模型一行，左边标题与说明（文字块 40px：20、2、18，同 `SettingsRow`，说明行单行截断），右边控件。有问题时标题后一个 14px 的警告图标，说明行换成问题并用警告色：一行本来就是两行，换字不改高度。页面窄于 600px 时控件换到标题下面。
+自上而下：说明（没有时不画），`key` 与来源一行小字；有问题时一块带图标的原因，写全文、可选中（它往往是一条打包错误，要照着改文件）；模型一行，左边标题与说明（文字块 40px：20、2、18，同 `SettingsRow`，说明行单行截断），右边控件。模型有问题时标题后一个 14px 的警告图标，说明行换成问题并用警告色：一行本来就是两行，换字不改高度。末尾右下角是“打开文件”“删除”，只有用户级的有。卡片窄于 600px 时控件换到标题下面。
 
 ## 交互
 
 - 改模型发 `model`，值的编码见 `profile-view.ts`；由页面写入。
-- `打开文件`发 `open-file`，只读时也能点；`删除`发 `delete`，`disabled` 时停用。
+- “打开文件”发 `open-file`，只读时也能点；“删除”发 `delete`，`disabled` 时停用。
 
 ## 数据
 
@@ -31,7 +29,7 @@ defineEmits<{
 }>();
 ```
 
-默认插槽放工具一节。没有 expose，attrs 落在根元素上。
+默认插槽放工具几节。没有 expose，attrs 落在根元素上。可观察的属性：根 `data-profile-detail="<key>"`，问题 `data-profile-notice`（`data-tone`），模型一行 `data-profile-model`，两个按钮 `data-profile-open-file`、`data-profile-delete`。
 
 ## 隐藏通道理由
 

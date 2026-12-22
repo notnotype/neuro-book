@@ -3,6 +3,7 @@
  * `SettingsFieldRow` 与页面里不在行上的操作（拖预览图里的工具栏）共用，两边写同一层、说同一句话。
  */
 
+import type {FormOptionSources} from "@notnotype/nb-form/vue";
 import type {TextPort} from "@notnotype/nb-ui/text-port";
 import type {Ref} from "vue";
 
@@ -13,6 +14,12 @@ import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 export interface SettingWriteContext {
     readonly layer: Readonly<Ref<SettingLayer>>;
     reportWriteFailure(subject: string, failure: {readonly reason: string; readonly detail?: string; readonly uncertain?: boolean}): void;
+}
+
+/** `SettingsFieldRow` 另要的两样：按声明画控件时的选项，与“《书名》用 X”里的书名。 */
+export interface SettingFieldContext extends SettingWriteContext {
+    readonly projectTitle: Readonly<Ref<string | null>>;
+    readonly options: FormOptionSources;
 }
 
 export interface SettingWriter {

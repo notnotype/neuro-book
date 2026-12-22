@@ -1,8 +1,9 @@
 /**
  * 两页按打开时的 `focus` 定位（docs/specs/models/settings-pages.md 输出 18）：数据到了才取走；角色页滚到那个角色、聚焦它的模型选择框；
- * 服务商页的服务商 id 选中这家、聚焦密钥框，`add` 打开添加窗口；认不出的取走后不动。数据经 Lab 场景同一份假远端（`fake-remote.ts`）。
+ * 服务商页的服务商 id 展开这家、聚焦密钥框，`add` 打开“接上一家”；认不出的取走后不动。数据经 Lab 场景同一份假远端（`fake-remote.ts`）。
  */
 
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {ref} from "vue";
@@ -13,6 +14,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
+import {createConnectPanel} from "../connect/panel-state";
 import {createModelsStore} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ProvidersPage from "./ProvidersPage.vue";
@@ -39,12 +41,14 @@ function pending(initial: string | null) {
     return {focus, takeFocus};
 }
 
-function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>, snapshot = SAMPLE_SNAPSHOT) {
-    const store = createModelsStore(createFakeModelsRemote(snapshot).remote);
-    stores.push(store);
-    const wrapper = mount(page, {
+function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>) {
+    const {remote} = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+    const store = createModelsStore(remote);
+    const connect = createConnectPanel({remote, clock: systemClock});
+    stores.push(store, connect);
+    const wrapper = mount(page as typeof ProvidersPage, {
         global,
-        props: {store, writable: true, reportWriteFailure: () => undefined, focus: focus.focus.value, takeFocus: focus.takeFocus},
+        props: {store, ...(page === ProvidersPage ? {connect} : {}), writable: true, reportWriteFailure: () => undefined, focus: focus.focus.value, takeFocus: focus.takeFocus} as InstanceType<typeof ProvidersPage>["$props"],
         attachTo: document.body,
     });
     mounted.push(wrapper);
@@ -69,23 +73,19 @@ describe("打开设置时定位", () => {
         expect(document.activeElement?.closest("[data-role-row]") ?? null).toBeNull();
     });
 
-    it("服务商页：服务商 id 选中这家并聚焦密钥框", async () => {
-        const focus = pending("openai");
+    // openai 还没有密钥，输入框本来就在；deepseek 存着密钥，要先从“存在这台电脑上”换成输入框。
+    for (const id of ["openai", "deepseek"]) it(`服务商页：服务商 id 展开这家并聚焦密钥框（${id}）`, async () => {
+        const focus = pending(id);
         render(ProvidersPage, focus);
-        await waitUntil("聚焦密钥框", () => document.activeElement?.closest("[data-key-input]") !== null && document.activeElement?.closest("[data-key-input]") !== undefined, {timeoutMs: 10_000});
-        expect(document.querySelector("[data-provider-rail-item='openai']")?.getAttribute("aria-current")).toBe("page");
+        await waitUntil("聚焦密钥框", () => document.activeElement?.closest("[data-key-input]") != null, {timeoutMs: 10_000});
+        expect(document.activeElement?.closest("[data-provider-item]")?.getAttribute("data-provider-item")).toBe(id);
+        expect(document.querySelector(`[data-provider-item='${id}'] [data-provider-toggle]`)?.getAttribute("aria-expanded")).toBe("true");
     });
 
-    it("服务商页：用 ChatGPT 登录的服务商没有密钥框，聚焦登录按钮", async () => {
-        const focus = pending("chatgpt-work");
-        render(ProvidersPage, focus, {...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers]});
-        await waitUntil("聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
-        expect(document.querySelector("[data-provider-rail-item='chatgpt-work']")?.getAttribute("aria-current")).toBe("page");
-    });
-
-    it("服务商页：add 打开添加窗口", async () => {
+    it("服务商页：add 打开“接上一家”，焦点在第一个选项", async () => {
         const focus = pending("add");
         render(ProvidersPage, focus);
-        await waitUntil("添加窗口", () => document.querySelector("[role='dialog']") !== null, {timeoutMs: 10_000});
+        await waitUntil("焦点在第一个选项", () => document.activeElement?.closest("[data-connect-provider]") != null, {timeoutMs: 10_000});
+        expect(document.querySelector("[data-connect-leave]")).not.toBeNull();
     });
 });

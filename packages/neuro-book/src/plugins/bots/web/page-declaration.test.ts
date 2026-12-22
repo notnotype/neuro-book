@@ -29,8 +29,9 @@ describe("“Bot”页的声明（输出 14）", () => {
         expect(title("en-US")).toBe("Bot");
     });
 
-    test("图标 i-lucide-bot、分类 ai、版式 fill、只有用户层", () => {
-        expect(BOTS_PAGE).toMatchObject({icon: "i-lucide-bot", category: "ai", layout: "fill", layers: ["user"]});
+    test("图标 i-lucide-bot、分类 ai、在“Bot”这一处排最前、叠在页里而不是另占一页、只有用户层", () => {
+        expect(BOTS_PAGE).toMatchObject({icon: "i-lucide-bot", category: "ai", place: "bots", order: 10, layers: ["user"]});
+        expect(BOTS_PAGE.layout ?? "column").toBe("column");
     });
 });
 

@@ -91,7 +91,7 @@ owners:
 
 **设置窗口的“作品”分区**
 
-21. `nbook.projects` 向设置窗口贡献 page 分区 `nbook.works`：标题“作品”、图标 `i-lucide-library`、应用组、`order: 30`、column 页面、只在“用户”标签下可用（`layers: ["user"]`，“本作品”标签下左栏停用）。页面一行“作品目录”（`SettingsRow`）：控件是路径文字加“更改…”；没设时路径的位置是 `library()` 给出的缺省作品目录，后面标“（缺省）”（例如 `/home/writer/Documents/NeuroBook（缺省）`），恢复默认之后同样；`library()` 失败时写一句淡色的“取不到缺省目录”，“更改…”照常可用。第二行“启动时打开”：两段的分段控件“上次的作品”“书架”（缺省上次的作品，设置 `nbook.projects/startupOpen`，[`runtime.projects`](../runtime/projects.md) 输出 23），点一段写进用户层；写不进去时发通知“启动时打开没有记住”，与作品目录的通知分开说。
+21. `nbook.projects` 向设置窗口贡献 page 分区 `nbook.works`，在“作品”页最上面，column 页面，只有用户层（`layers: ["user"]`；看着一本书时显示同一个值、不能操作）。小标题“书架”。第一行“新作品放在”（作品目录，`SettingsRow`）：控件是路径文字加“更改…”；没设时路径的位置是 `library()` 给出的缺省作品目录，后面标“（缺省）”（例如 `/home/writer/Documents/NeuroBook（缺省）`），恢复默认之后同样；`library()` 失败时写一句淡色的“取不到缺省目录”，“更改…”照常可用。第二行“打开 NeuroBook 时”：两段的分段控件“接着写上次的作品”“先到书架”（缺省前者，设置 `nbook.projects/startupOpen`，[`runtime.projects`](../runtime/projects.md) 输出 23），点一段写进用户层；写不进去时发通知“启动时打开没有记住”，与作品目录的通知分开说。
     - “更改…”打开输出 12 的目录选择器（选目录模式），起点是现在的作品目录，没设时是缺省的作品目录。选择器是模态对话框，叠在设置窗口上面；Esc 与取消只关选择器，焦点回到“更改…”。
     - 选定后经本插件的配置服务写进用户层（`update(librarySetting, 路径, {layer: "user"})`），写入结算之前显示这次选的目录；写不进去时发通知（标题同“作品目录没写进设置”），路径回到设置里的实际值。
     - 已修改、“恢复默认”、设置文件有错误或连不上时停用，同设置窗口的其它项（[`settings.window`](../settings/settings-window.md) 输出 10、13、18）。

@@ -896,8 +896,11 @@
     },
     "settingsPages": {
         "status-line": {
-            "title": "状态栏",
-            "description": "输入框下面那一行显示什么、按什么顺序"
+            "title": "输入框下面那一行",
+            "description": "那一行显示什么、按什么顺序",
+            "keywords": {
+                "bar": "状态栏"
+            }
         },
         "permissions": {
             "title": "动手前先问",
@@ -910,12 +913,19 @@
             }
         },
         "profiles": {
-            "title": "Profile",
-            "description": "每个 Profile 用什么模型、能用哪些工具"
+            "title": "岗位",
+            "description": "每个岗位用什么模型、能用哪些工具与本领",
+            "keywords": {
+                "profile": "Profile",
+                "tools": "工具、可派的子代理"
+            }
         },
         "skills": {
-            "title": "Skill",
-            "description": "放进 Skill 文件夹的 Skill、它们的状态与初始化"
+            "title": "本领",
+            "description": "放进本领文件夹的本领、它们装好没有",
+            "keywords": {
+                "skill": "Skill、技能"
+            }
         },
         "requests": {
             "title": "模型请求记录",
@@ -942,15 +952,17 @@
         "notSaved": "状态栏设置"
     },
     "profiles": {
-        "loading": "正在读取 Profile…",
-        "loadFailed": "读取 Profile 失败（{{code}}）。",
+        "loading": "正在读取岗位…",
+        "loadFailed": "读取岗位失败（{{code}}）。",
         "retry": "重试",
-        "notSaved": "Profile 设置",
-        "rail": {
-            "label": "Profile",
+        "notSaved": "岗位的设置",
+        "row": {
             "background": "后台",
-            "new": "新建 Profile",
-            "newShort": "新建"
+            "new": "新建岗位",
+            "model": "用{{model}}",
+            "tools": "{{count}} 件工具",
+            "skills": "{{count}} 样本领",
+            "separator": "，"
         },
         "status": {
             "unavailable": "不可用",
@@ -984,14 +996,13 @@
             "buildDetailAt": "{{file}} 第 {{line}} 行：{{message}}",
             "loadFailed": "加载失败：{{message}}",
             "stale": "现在还在用上一次成功的版本。",
-            "never": "这个 Profile 还没成功过，用不了。",
+            "never": "这个岗位还没成功过，用不了。",
             "separator": "、"
         },
         "sections": {
-            "model": "模型与审批",
-            "tools": "工具",
+            "tools": "能用的工具",
             "agents": "可派的子代理",
-            "skills": "Skill",
+            "skills": "会的本领",
             "stickers": "表情包"
         },
         "model": {
@@ -1031,7 +1042,7 @@
                 "join": "加入 {{name}}（{{id}}）",
                 "unjoin": "不加入 {{name}}（{{id}}）",
                 "replaces": "加入后换掉已开的同名工具。",
-                "blocked": "和这个 Profile 必需的同名工具冲突，不能加入。"
+                "blocked": "和这个岗位必需的同名工具冲突，不能加入。"
             },
             "summary": {
                 "read": "读取文件与目录，能看图片。",
@@ -1058,13 +1069,13 @@
             "listSeparator": "、"
         },
         "create": {
-            "title": "新建 Profile",
+            "title": "新建岗位",
             "name": "名字",
             "hint": "只能用小写字母、数字和连字符。文件是 user://profiles/{{name}}.profile.tsx，key 是 user.{{name}}。",
             "hintEmpty": "只能用小写字母、数字和连字符。",
             "confirm": "新建并打开",
             "invalid": "名字只能用小写字母、数字和连字符，不能以连字符开头或结尾。",
-            "exists": "已经有同名的 Profile 了。",
+            "exists": "已经有同名的岗位了。",
             "failed": "新建失败（{{code}}）。"
         },
         "skeleton": {
@@ -1080,12 +1091,12 @@
         "needs": {
             "vision": "这个模型不支持看图",
             "thinking": "这个模型不支持思考",
-            "context": "这个模型的上下文窗口只有 {{have}}，这个 Profile 要 {{need}}",
+            "context": "这个模型的上下文窗口只有 {{have}}，这个岗位要 {{need}}",
             "separator": "；"
         },
         "agents": {
             "section": {
-                "help": "这个 Profile 能用 agent_spawn 派哪些子代理；下一次模型请求起生效",
+                "help": "这个岗位能用 agent_spawn 派哪些子代理；下一次模型请求起生效",
                 "count": "可派 {{count}} 个",
                 "restore": "恢复默认",
                 "add": "添加子代理"
@@ -1095,9 +1106,9 @@
             "add": {
                 "title": "添加可派的子代理",
                 "done": "添加",
-                "search": "搜索 Profile",
-                "empty": "没有别的可用的 Profile",
-                "noMatch": "没有匹配的 Profile",
+                "search": "搜索岗位",
+                "empty": "没有别的可用的岗位",
+                "noMatch": "没有匹配的岗位",
                 "blocked": "不能添加",
                 "replaces": "（替换同名的）",
                 "join": "选上 {{name}}（{{id}}）",
@@ -1110,21 +1121,21 @@
         },
         "skills": {
             "section": {
-                "help": "这个 Profile 能在对话里用 $ 选哪些 Skill；下一轮起生效",
-                "count": "可用 {{count}} 个",
+                "help": "这个岗位能在对话里用 $ 选哪些本领；下一轮起生效",
+                "count": "可用 {{count}} 样",
                 "restore": "恢复默认",
-                "add": "添加 Skill"
+                "add": "添加本领"
             },
             "remove": "不再允许用 {{name}}（{{id}}）",
             "required": "必需",
             "addBack": "加回",
             "addBackLabel": "加回 {{name}}（{{id}}）",
             "add": {
-                "title": "添加 Skill",
+                "title": "添加本领",
                 "done": "添加",
-                "search": "搜索 Skill",
-                "empty": "没有别的可用的 Skill",
-                "noMatch": "没有匹配的 Skill",
+                "search": "搜索本领",
+                "empty": "没有别的可用的本领",
+                "noMatch": "没有匹配的本领",
                 "blocked": "不能添加",
                 "replaces": "（替换同名的）",
                 "join": "选上 {{name}}（{{id}}）",
@@ -1132,18 +1143,18 @@
             },
             "userAdded": "我加的",
             "needsInit": "未初始化",
-            "gone": "没有找到这个 Skill：自己的放回 Skill 文件夹、插件的重新启用插件后恢复",
+            "gone": "没有找到这样本领：自己的放回本领文件夹、插件的重新启用插件后恢复",
             "goneGroup": "已删除或不可用",
             "removedGroup": "已去掉",
             "groups": {
-                "user": "我的 Skill",
+                "user": "我的本领",
                 "builtin": "内置"
             },
             "invalid": "无效"
         },
         "stickers": {
             "section": {
-                "help": "这个 Profile 的提示词里列哪些表情包的常用表情；下一轮起生效",
+                "help": "这个岗位的提示词里列哪些表情包的常用表情；下一轮起生效",
                 "count": "列出 {{count}} 个",
                 "restore": "恢复默认",
                 "add": "添加表情包"
@@ -1206,7 +1217,7 @@
                 "installFailed": "看上面的输出，修好网络或依赖后重试。",
                 "busy": "这个 Skill 正在别处初始化（应用或命令行），等它装完再看。",
                 "interrupted": "安装被取消或中断了，可以重试。",
-                "unavailable": "这个 Skill 现在不能初始化，到设置的 Skill 页看它的状态。"
+                "unavailable": "这个 Skill 现在不能初始化，到设置的“本领与联网”页看它的状态。"
             },
             "later": "先不初始化",
             "confirm": "初始化",
@@ -1222,22 +1233,22 @@
             "recent": "最近用过",
             "all": "全部",
             "noMatch": "没有匹配的 Skill",
-            "openSettings": "打开 Profile 设置",
+            "openSettings": "打开岗位设置",
             "noSkills": "这个 Profile 还没有可用的 Skill",
             "needsInit": "未初始化",
             "initializing": "正在初始化"
         },
         "page": {
-            "openFolder": "打开 Skill 文件夹",
-            "loading": "正在读取 Skill…",
-            "empty": "还没有 Skill。把一个 Skill 的文件夹（里面有 SKILL.md）放进 Skill 文件夹，这里就会列出来；之后在对话里打 $ 选它。",
+            "openFolder": "打开本领文件夹",
+            "loading": "正在读取本领…",
+            "empty": "还没有本领。把一个 Skill 的文件夹（里面有 SKILL.md）放进本领文件夹，这里就会列出来；之后在对话里打 $ 选它。",
             "groups": {
-                "user": "我的 Skill",
-                "builtin": "内置"
+                "user": "自己放的",
+                "builtin": "NeuroBook 自带"
             },
             "status": {
-                "needsInit": "未初始化",
-                "initializing": "正在初始化",
+                "needsInit": "还没装好",
+                "initializing": "正在装",
                 "invalid": "无效"
             },
             "problem": {
@@ -1252,10 +1263,10 @@
                 "installFailed": "上次初始化没有成功",
                 "interrupted": "上次初始化被中断了"
             },
-            "init": "初始化",
+            "init": "装好",
             "open": "打开",
             "details": {
-                "toggle": "{{name}} 的详情",
+                "toggle": "细看 {{name}}",
                 "license": "许可",
                 "compatibility": "兼容性",
                 "external": "外部依赖",
@@ -1266,9 +1277,9 @@
                 "location": "位置"
             },
             "folder": {
-                "title": "打不开 Skill 文件夹",
-                "noDesktop": "这台机器没有桌面，打不开文件管理器。Skill 文件夹在：{{path}}",
-                "failed": "文件管理器没有打开。Skill 文件夹在：{{path}}"
+                "title": "打不开本领文件夹",
+                "noDesktop": "这台机器没有桌面，打不开文件管理器。本领文件夹在：{{path}}",
+                "failed": "文件管理器没有打开。本领文件夹在：{{path}}"
             }
         }
     },

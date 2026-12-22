@@ -8,6 +8,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {ROLE_ICON_KEYS, ROLE_ICONS, roleIconClass} from "nbook/ui/role-icons";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import {requestEffort} from "nbook/plugins/models/shared/contracts";
 
@@ -15,8 +16,9 @@ import type {ModelsFailure, ModelsStore} from "../models-store";
 import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
- * “模型角色”页（docs/specs/models/settings-pages.md 输出 13 到 17）：梯度与专精两组角色，每行选一个模型（立即写）；未绑定的
- * 标红，绑定的模型不可用时写原因。自建的专精角色可以改名、改说明、删除。
+ * “谁来做”这一段（docs/specs/models/settings-pages.md 输出 13 到 17）：一张卡片，上面是由轻到深的几档，下面是专精，每行选一个模型
+ * （立即写）；未绑定的标红，绑定的模型不可用时写原因。自建的专精可以改名、改说明、删掉。服务没有运行、还在读，都由上面的
+ * “服务商”那一段说；一家服务商都没有时没有模型可选，这一段不画。
  */
 const props = withDefaults(defineProps<{
     store: ModelsStore;
@@ -121,10 +123,12 @@ function iconItemsFor(role: SnapshotRole) {
     return ROLE_ICON_KEYS.map((key) => ({id: key, type: "radio" as const, group: "icon", label: text(`roles.icons.${key}`), iconClass: ROLE_ICONS[key], checked: current === key}));
 }
 
-const groups = computed(() => [
-    {axis: "gradient" as const, title: text("roles.gradient"), help: text("roles.gradientHelp")},
-    {axis: "specialist" as const, title: text("roles.specialist"), help: text("roles.specialistHelp")},
-].map((group) => ({...group, roles: (snapshot.value?.roles ?? []).filter((role) => role.axis === group.axis)})));
+/** 先几档、后专精；专精的第一行上面多一行小标题。 */
+const rows = computed(() => {
+    const all = snapshot.value?.roles ?? [];
+    return [...all.filter((role) => role.axis === "gradient"), ...all.filter((role) => role.axis === "specialist")];
+});
+const firstSpecialist = computed(() => rows.value.find((role) => role.axis === "specialist")?.id ?? null);
 
 function report(role: SnapshotRole, failure: ModelsFailure): void {
     props.reportWriteFailure(text("subject.role", {name: roleName(text, role)}), {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
@@ -241,39 +245,36 @@ function problem(role: SnapshotRole): string {
 
 <template>
     <div ref="page" class="roles-page" data-models-roles-page>
-        <p v-if="!store.available.value" class="roles-page__notice" role="status">{{ text("readOnly") }}</p>
-        <p class="roles-page__intro">{{ text("roles.intro") }}</p>
-        <p v-if="snapshot === null && store.available.value" class="roles-page__notice">{{ text("connection.key.loading") }}</p>
-        <template v-else>
-            <section v-for="group in groups" :key="group.axis" class="roles-page__group">
-                <div class="roles-page__title">
-                    <h3>{{ group.title }}</h3>
-                    <span class="roles-page__muted">{{ group.help }}</span>
-                </div>
-                <ul class="roles-page__rows">
-                    <li v-for="role in group.roles" :key="role.id" class="roles-page__row" :data-role-row="role.id">
-                        <div class="roles-page__label">
-                            <template v-if="role.builtin">
-                                <span class="roles-page__name">
-                                    <span :class="roleIconClass(role.id, role.icon)" class="roles-page__icon" aria-hidden="true" />
-                                    {{ roleName(text, role) }}
-                                    <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
-                                </span>
-                                <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
-                            </template>
-                            <template v-else-if="drafts.get(role.id) !== undefined">
-                                <span class="roles-page__name">
-                                    <DropdownMenu :items="iconItemsFor(role)" :disabled="disabled" @select="(key: string) => setIcon(role, key)">
-                                        <IconButton size="xs" :icon-class="roleIconClass(role.id, role.icon)" :aria-label="text('roles.effort.iconOf', {name: role.name})" :title="text('roles.effort.pickIcon')" :disabled="disabled" data-role-icon />
-                                    </DropdownMenu>
-                                    <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
-                                    <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
-                                </span>
-                                <Input v-model="drafts.get(role.id)!.description" size="sm" :aria-label="text('roles.descriptionOf', {name: role.name})" :placeholder="text('roles.description')" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
-                            </template>
-                            <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
-                        </div>
-                        <div class="roles-page__control" data-role-model>
+        <SettingsGroup v-if="snapshot !== null && snapshot.providers.length > 0" :title="text('roles.title')">
+            <div v-for="role in rows" :key="role.id" class="roles-page__item">
+                <h4 v-if="role.id === firstSpecialist" class="roles-page__subhead">{{ text("roles.specialist") }}</h4>
+                <div class="roles-page__row" role="group" :aria-label="roleName(text, role)" :data-role-row="role.id">
+                    <span v-if="role.builtin" class="roles-page__tile" aria-hidden="true"><span :class="roleIconClass(role.id, role.icon)" /></span>
+                    <DropdownMenu v-else :items="iconItemsFor(role)" :disabled="disabled" @select="(key: string) => setIcon(role, key)">
+                        <button type="button" class="roles-page__tile roles-page__tile--button nb-ui-focus-ring" :aria-label="text('roles.effort.iconOf', {name: role.name})" :title="text('roles.effort.pickIcon')" :disabled="disabled" data-role-icon><span :class="roleIconClass(role.id, role.icon)" aria-hidden="true" /></button>
+                    </DropdownMenu>
+                    <div class="roles-page__label">
+                        <template v-if="role.builtin">
+                            <span class="roles-page__name">
+                                {{ roleName(text, role) }}
+                                <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
+                            </span>
+                            <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
+                        </template>
+                        <template v-else-if="drafts.get(role.id) !== undefined">
+                            <span class="roles-page__name">
+                                <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                                <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
+                                <Tooltip :text="text('roles.remove', {name: role.name})">
+                                    <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
+                                </Tooltip>
+                            </span>
+                            <Input v-model="drafts.get(role.id)!.description" size="sm" :aria-label="text('roles.descriptionOf', {name: role.name})" :placeholder="text('roles.description')" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                        </template>
+                        <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
+                    </div>
+                    <div class="roles-page__controls">
+                        <div class="roles-page__model" data-role-model>
                             <SearchSelect
                                 :model-value="role.model ?? ''"
                                 :options="optionsFor(role)"
@@ -303,72 +304,74 @@ function problem(role: SnapshotRole): string {
                                 <IconButton size="xs" icon-class="i-lucide-x" :aria-label="text('roles.effort.clear', {name: roleName(text, role)})" :disabled="disabled" data-role-effort-clear @click="setEffort(role, '')" />
                             </Tooltip>
                         </div>
-                        <div class="roles-page__tail">
-                            <Tooltip v-if="!role.builtin" :text="text('roles.remove', {name: role.name})">
-                                <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
-                            </Tooltip>
-                        </div>
-                    </li>
-                </ul>
-                <Button v-if="group.axis === 'specialist'" size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="disabled" data-role-add @click="addRole">{{ text("roles.add") }}</Button>
-            </section>
-        </template>
+                    </div>
+                </div>
+            </div>
+            <div class="roles-page__add">
+                <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-role-add @click="addRole">{{ text("roles.add") }}</Button>
+            </div>
+        </SettingsGroup>
     </div>
 </template>
 
 <style scoped>
 .roles-page {
-    display: flex;
-    container-type: inline-size;
-    max-width: 760px;
-    flex-direction: column;
-    gap: var(--space-6);
-}
-
-.roles-page__intro,
-.roles-page__notice {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-}
-
-.roles-page__title {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-3);
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-}
-
-.roles-page__title h3 {
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    min-width: 0;
 }
 
 .roles-page__muted {
     font-size: var(--text-xs);
+    line-height: 18px;
     color: var(--text-muted);
 }
 
-.roles-page__rows {
+.roles-page__subhead {
     margin: 0;
-    padding: 0;
-    list-style: none;
+    padding-top: var(--space-5);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
 }
 
 .roles-page__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(200px, 280px) minmax(140px, 180px) 24px;
+    display: flex;
+    min-height: 60px;
     align-items: center;
-    gap: var(--space-4);
-    padding-block: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
+    gap: var(--space-5);
+    padding-block: var(--space-4);
+}
+
+.roles-page__tile {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    font-size: 16px;
+    color: var(--accent-text);
+}
+
+.roles-page__tile--button {
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.roles-page__tile--button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.roles-page__tile--button:disabled {
+    cursor: default;
 }
 
 .roles-page__label {
     display: flex;
     min-width: 0;
+    flex: 1;
     flex-direction: column;
     gap: var(--space-1);
 }
@@ -386,64 +389,54 @@ function problem(role: SnapshotRole): string {
     color: var(--status-danger);
 }
 
-.roles-page__icon {
-    width: 14px;
-    height: 14px;
+.roles-page__controls {
+    display: flex;
     flex: none;
-    color: var(--text-secondary);
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.roles-page__model {
+    width: 208px;
 }
 
 .roles-page__effort {
     display: flex;
-    min-width: 0;
+    width: 112px;
     align-items: center;
     gap: var(--space-1);
 }
 
-/* 够宽三列；中等宽度时思考档换到模型下面；窄时模型与思考档各占一行。 */
-@container (max-width: 640px) {
-    .roles-page__row {
-        grid-template-columns: minmax(0, 1fr) minmax(140px, 180px) 24px;
-    }
-
-    .roles-page__control {
-        grid-column: 1;
-        grid-row: 2;
-    }
-
-    .roles-page__effort {
-        grid-column: 2 / 4;
-        grid-row: 2;
-    }
-
-    /* 删除按钮留在第一行行尾；不写位置时自动摆放会把它落进中间那一列。 */
-    .roles-page__tail {
-        grid-column: 3;
-        grid-row: 1;
-    }
+.roles-page__effort > :first-child {
+    min-width: 0;
+    flex: 1;
 }
 
-@container (max-width: 520px) {
+/* 与上面各行的名字对齐：让出图标那一列。 */
+.roles-page__add {
+    padding-block: var(--space-3);
+    padding-left: calc(30px + var(--space-5));
+}
+
+/* 卡片不够宽时两个下拉换到名字下面，一行排满。 */
+@container (max-width: 560px) {
     .roles-page__row {
-        grid-template-columns: minmax(0, 1fr) 24px;
+        flex-wrap: wrap;
     }
 
-    .roles-page__control,
-    .roles-page__effort {
-        grid-column: 1 / -1;
+    .roles-page__label {
+        flex-basis: calc(100% - 30px - var(--space-5));
     }
 
-    .roles-page__control {
-        grid-row: 2;
+    .roles-page__controls {
+        width: 100%;
+        padding-left: calc(30px + var(--space-5));
     }
 
-    .roles-page__effort {
-        grid-row: 3;
-    }
-
-    .roles-page__tail {
-        grid-column: 2;
-        grid-row: 1;
+    .roles-page__model {
+        width: auto;
+        min-width: 0;
+        flex: 1;
     }
 }
 </style>

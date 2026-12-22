@@ -1,5 +1,5 @@
 /**
- * “模型角色”页的思考档与图标列（docs/specs/models/settings-pages.md 输出 13 到 17）：选项来自绑定模型的推理能力，第一项“跟随模型”；
+ * “谁来做”的思考档与图标（docs/specs/models/settings-pages.md 输出 13 到 17）：选项来自绑定模型的推理能力，第一项“跟着模型”；
  * 没绑定、不推理、不能调档时停用并写原因；已存的档位不在新模型的选项里时补一个停用的项。数据经 Lab 场景同一份假远端。
  */
 
@@ -48,12 +48,12 @@ describe("角色的思考档", () => {
         await render();
         // 样例里：tiny 没绑定；fast 绑的 DeepSeek Flash 不推理；main 绑的 Claude Sonnet 有三档。
         expect(triggerOf("tiny").disabled).toBe(true);
-        expect(effortOf("tiny").textContent).toContain("先绑定模型");
+        expect(effortOf("tiny").textContent).toContain("先选模型");
         expect(triggerOf("fast").disabled).toBe(true);
-        expect(effortOf("fast").textContent).toContain("这个模型不支持思考");
+        expect(effortOf("fast").textContent).toContain("这个模型不会思考");
         expect(triggerOf("main").disabled).toBe(false);
         expect(effortOf("main").textContent).toContain("高");
-        expect(effortOf("polish").textContent).toContain("先绑定模型");
+        expect(effortOf("polish").textContent).toContain("先选模型");
     });
 
     it("已存的档位在不推理的模型上仍显示并能清除，清除写 effort: null", async () => {
@@ -91,26 +91,26 @@ function choose(item: HTMLElement): void {
     item.click();
 }
 /** 选项的名字：每项的第一段文字（说明紧跟在名字后面）。 */
-const labelsOf = (items: HTMLElement[]) => items.map((item) => ["跟随模型", "关闭", "极低", "极高", "低", "中", "高", "最大"].find((label) => item.textContent?.startsWith(label)) ?? item.textContent);
+const labelsOf = (items: HTMLElement[]) => items.map((item) => ["跟着模型", "关闭", "极低", "极高", "低", "中", "高", "最大"].find((label) => item.textContent?.startsWith(label)) ?? item.textContent);
 const effortInStore = (store: {snapshot: {value: ModelsSnapshot | null}}, role: string) => store.snapshot.value?.roles.find((item) => item.id === role)?.effort;
 
 describe("选思考档", () => {
-    it("选项是“跟随模型”、能真关时的“关闭”和模型的档位；选一档写 effort，选“跟随模型”写 null", async () => {
+    it("选项是“跟着模型”、能真关时的“关闭”和模型的档位；选一档写 effort，选“跟着模型”写 null", async () => {
         const {store} = await render();
         const items = await openEffort("main");
-        expect(labelsOf(items)).toEqual(["跟随模型", "关闭", "低", "中", "高"]);
+        expect(labelsOf(items)).toEqual(["跟着模型", "关闭", "低", "中", "高"]);
         choose(items.find((item) => item.textContent?.startsWith("低"))!);
         await waitUntil("选低写进去", () => effortInStore(store, "main") === "low", {timeoutMs: 10_000});
         const again = await openEffort("main");
-        choose(again.find((item) => item.textContent?.startsWith("跟随模型"))!);
-        await waitUntil("选跟随模型写 null", () => effortInStore(store, "main") === null, {timeoutMs: 10_000});
+        choose(again.find((item) => item.textContent?.startsWith("跟着模型"))!);
+        await waitUntil("选跟着模型写 null", () => effortInStore(store, "main") === null, {timeoutMs: 10_000});
     });
 
     it("只能降到最低档的模型没有“关闭”；没写支持哪几档的梯级，选项旁有说明", async () => {
         await render(SAMPLE_SNAPSHOT, {...SAMPLE_ROWS, anthropic: [sampleRow("claude-sonnet-4-5", {name: "Claude Sonnet 4.5", reasoning: true, efforts: ["low", "medium"], thinking: {kind: "levels", levels: ["low", "medium"], off: "lowest", unset: null, verified: false}})]});
         const items = await openEffort("main");
         // main 已存的“高”不在这个模型的档里：补在最后一项（停用，说明实际用哪一档）。
-        expect(labelsOf(items)).toEqual(["跟随模型", "低", "中", "高"]);
+        expect(labelsOf(items)).toEqual(["跟着模型", "低", "中", "高"]);
         expect(items.slice(1, 3).every((item) => item.textContent?.includes("没写支持哪几档"))).toBe(true);
     });
 });

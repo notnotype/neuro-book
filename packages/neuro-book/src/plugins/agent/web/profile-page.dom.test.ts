@@ -142,7 +142,20 @@ function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonl
     return {wrapper, settings, remote, failures, focus};
 }
 
-const ready = async (wrapper: ReturnType<typeof open>["wrapper"]) => waitUntil("页面取到目录", () => wrapper.find("[data-profile-rail-item]").exists(), {timeoutMs: 20_000});
+type Wrapper = ReturnType<typeof open>["wrapper"];
+const listed = async (wrapper: Wrapper) => waitUntil("页面取到目录", () => wrapper.find("[data-profile-item]").exists(), {timeoutMs: 20_000});
+/** 点开着的是哪几个；收起的那个要等它的内容撤掉才不算。 */
+const details = (wrapper: Wrapper) => wrapper.findAll("[data-profile-detail]").map((detail) => detail.attributes("data-profile-detail"));
+/** 点开一个岗位，等页面上只剩它的内容。 */
+async function openRow(wrapper: Wrapper, key: string): Promise<void> {
+    await wrapper.get(`[data-profile-item='${key}']`).trigger("click");
+    await waitUntil(`点开 ${key}`, () => details(wrapper).join() === key);
+}
+/** 取到目录，点开内置的那个：下面的用例多半从它的内容开始。 */
+async function ready(wrapper: Wrapper): Promise<void> {
+    await listed(wrapper);
+    await openRow(wrapper, "nbook.agent.main");
+}
 
 describe("目录", () => {
     it("先订阅再取；事件和重连都重取，晚到的旧结果不盖新的", async () => {
@@ -154,11 +167,11 @@ describe("目录", () => {
 
         list = [MAIN, MINE];
         remote.fire();
-        await waitUntil("事件后重取", () => wrapper.find("[data-profile-rail-item='user.mine']").exists());
+        await waitUntil("事件后重取", () => wrapper.find("[data-profile-item='user.mine']").exists());
 
         list = [MAIN];
         remote.resync();
-        await waitUntil("重连后重取", () => !wrapper.find("[data-profile-rail-item='user.mine']").exists());
+        await waitUntil("重连后重取", () => !wrapper.find("[data-profile-item='user.mine']").exists());
 
         // 第一次重取挂着时列表又变了、又来一个事件：先发出去的结果不算。
         remote.hold();
@@ -170,7 +183,7 @@ describe("目录", () => {
         await flushPromises();
         remote.resume();
         await flushPromises();
-        expect(wrapper.find("[data-profile-rail-item='user.mine']").exists()).toBe(false);
+        expect(wrapper.find("[data-profile-item='user.mine']").exists()).toBe(false);
     });
 
     it("读失败显示原因与重试，重试成功后显示列表；已经显示着时重取失败不换成失败态", async () => {
@@ -185,7 +198,7 @@ describe("目录", () => {
         failing = "unavailable";
         remote.fire();
         await flushPromises();
-        expect(wrapper.find("[data-profile-rail-item]").exists()).toBe(true);
+        expect(wrapper.find("[data-profile-item]").exists()).toBe(true);
     });
 
     it("关页面时释放订阅", async () => {
@@ -197,93 +210,99 @@ describe("目录", () => {
         expect(remote.released()).toBe(1);
     });
 
-    it("选中的 Profile 消失时回到第一项", async () => {
+    it("点开着的岗位消失时那一行跟着没了，别的不点开", async () => {
         let list: readonly ProfileEntry[] = [MAIN, MINE];
         const remote = fakeRemote({listed: () => list});
         const {wrapper} = open({remote});
-        await ready(wrapper);
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        expect(wrapper.find("[data-profile-detail='user.mine']").exists()).toBe(true);
+        await listed(wrapper);
+        await openRow(wrapper, "user.mine");
         list = [MAIN];
         remote.fire();
-        await waitUntil("回到第一项", () => wrapper.find("[data-profile-detail='nbook.agent.main']").exists());
+        await waitUntil("行没了", () => !wrapper.find("[data-profile-item='user.mine']").exists());
+        expect(details(wrapper)).toEqual([]);
+        expect(wrapper.get("[data-profile-item='nbook.agent.main']").attributes("aria-expanded")).toBe("false");
     });
 });
 
-describe("左栏", () => {
-    it("后台的放最后一组；上下键、Home、End 移动并选中，只有当前项在 Tab 序列里", async () => {
+describe("列表", () => {
+    it("进来时都收着，后台的排在最后并带标记；点一行就地展开，同时只开一个，再点收起", async () => {
         const {wrapper} = open();
-        await ready(wrapper);
-        const items = () => wrapper.findAll("[data-profile-rail-item]");
-        expect(items().map((item) => item.attributes("data-profile-rail-item"))).toEqual(["nbook.agent.main", "user.mine", "nbook.agent.session-title"]);
-        expect(items().map((item) => item.attributes("tabindex"))).toEqual(["0", "-1", "-1"]);
-        await items()[0]!.trigger("keydown", {key: "ArrowDown"});
-        expect(wrapper.find("[data-profile-detail='user.mine']").exists()).toBe(true);
-        await items()[1]!.trigger("keydown", {key: "End"});
-        expect(wrapper.find("[data-profile-detail='nbook.agent.session-title']").exists()).toBe(true);
-        await items()[2]!.trigger("keydown", {key: "Home"});
-        expect(wrapper.find("[data-profile-detail='nbook.agent.main']").exists()).toBe(true);
+        await listed(wrapper);
+        const items = () => wrapper.findAll("[data-profile-item]");
+        expect(items().map((item) => item.attributes("data-profile-item"))).toEqual(["nbook.agent.main", "user.mine", "nbook.agent.session-title"]);
+        expect(items().map((item) => item.attributes("aria-expanded"))).toEqual(["false", "false", "false"]);
+        expect(items().map((item) => item.text().includes("后台"))).toEqual([false, false, true]);
+        await openRow(wrapper, "nbook.agent.main");
+        await openRow(wrapper, "user.mine");
+        expect(items().map((item) => item.attributes("aria-expanded"))).toEqual(["false", "true", "false"]);
+        await items()[1]!.trigger("click");
+        await waitUntil("收起", () => details(wrapper).length === 0);
     });
 
-    it("一行一项：有问题的行尾是图标，原因是悬停提示与读屏描述；没有问题的行尾空着", async () => {
-        const broken: ProfileEntry = {...MINE, key: "user.broken", name: "坏的", status: "error"};
+    it("名字下面写用什么模型、几件工具；跟随默认时写跟到的角色；有问题的写问题，行尾写状态", async () => {
         const lacking: ProfileEntry = {...MINE, key: "user.lacking", name: "缺工具", status: "unavailable", problem: {code: "tools-missing", tools: ["web_search"]}};
-        const {wrapper} = open({remote: fakeRemote({listed: () => [MAIN, MINE, broken, lacking, TITLE]})});
-        await ready(wrapper);
-        const item = wrapper.get("[data-profile-rail-item='user.broken']");
-        expect(item.find("[data-profile-rail-status]").attributes("data-profile-rail-status")).toBe("error");
-        expect(document.getElementById(item.attributes("aria-describedby") ?? "")?.textContent).toBe("有错误");
-        expect(item.attributes("title")).toBe("坏的\n有错误");
+        const broken: ProfileEntry = {...MINE, key: "user.broken", name: "坏的", status: "error", problem: {code: "load-failed", file: "broken.profile.tsx", message: "x 没有定义"}};
+        const {wrapper} = open({remote: fakeRemote({listed: () => [MAIN, lacking, broken]}), values: {[agentSettings.settings.profileSettings.key]: {"user.lacking": {role: "main"}}}});
+        await listed(wrapper);
+        const main = wrapper.get("[data-profile-item='nbook.agent.main']");
+        expect(main.text()).toContain("用主力，2 件工具");
+        expect(main.find("[data-settings-disclosure-status]").exists()).toBe(false);
+        expect(main.attributes("aria-describedby")).toBeUndefined();
+        const statusOf = (key: string) => {
+            const item = wrapper.get(`[data-profile-item='${key}']`);
+            return {text: item.text(), said: document.getElementById(item.attributes("aria-describedby") ?? "")?.textContent, tone: item.get("[data-settings-disclosure-status]").attributes("data-tone")};
+        };
         // 缺工具的不可用是警示色。
-        const unavailable = wrapper.get("[data-profile-rail-item='user.lacking']");
-        expect(unavailable.find("[data-profile-rail-status]").attributes("data-profile-rail-status")).toBe("warning");
-        expect(unavailable.attributes("title")).toBe("缺工具\n不可用");
-        const fine = wrapper.get("[data-profile-rail-item='user.mine']");
-        expect(fine.find("[data-profile-rail-status]").exists()).toBe(false);
-        expect(fine.attributes("aria-describedby")).toBeUndefined();
-        expect(fine.attributes("title")).toBe("我的");
-        // 来源不写在列表里。
-        expect(fine.text()).toBe("我的");
+        expect(statusOf("user.lacking")).toMatchObject({said: "不可用", tone: "warning"});
+        expect(statusOf("user.lacking").text).toContain("缺少必需工具 web_search");
+        expect(statusOf("user.broken")).toMatchObject({said: "有错误", tone: "error"});
+        expect(statusOf("user.broken").text).toContain("x 没有定义");
     });
 
-    it("后台的 Profile 照样能选模型", async () => {
+    it("模型还没取到时不写用什么模型", async () => {
+        const {wrapper} = open({snapshot: null});
+        await listed(wrapper);
+        const row = wrapper.get("[data-profile-item='nbook.agent.main']").text();
+        expect(row).toContain("2 件工具");
+        expect(row).not.toContain("用");
+    });
+
+    it("后台的岗位照样能选模型", async () => {
         const {wrapper} = open();
-        await ready(wrapper);
-        await wrapper.get("[data-profile-rail-item='nbook.agent.session-title']").trigger("click");
+        await listed(wrapper);
+        await openRow(wrapper, "nbook.agent.session-title");
         expect(wrapper.find("[data-profile-model]").exists()).toBe(true);
     });
 });
 
 describe("打开时定位（输出 30）", () => {
-    const current = () => document.querySelector("[data-profile-rail-item][aria-current='page']")?.getAttribute("data-profile-rail-item");
+    const current = () => document.querySelector("[data-profile-item][aria-expanded='true']")?.getAttribute("data-profile-item") ?? null;
 
-    it("列表到了才取走；后台的 Profile 照样选中，并滚进视野", async () => {
+    it("列表到了才取走；后台的 Profile 照样点开，并滚进视野", async () => {
         const remote = fakeRemote();
         remote.hold();
         const scrolled: string[] = [];
         const original = Element.prototype.scrollIntoView;
         Element.prototype.scrollIntoView = function (this: Element) {
-            scrolled.push(this.getAttribute("data-profile-rail-item") ?? this.tagName);
+            scrolled.push(this.getAttribute("data-profile-item") ?? this.tagName);
         };
         cleanup.push(() => void (Element.prototype.scrollIntoView = original));
         const {focus} = open({remote, focus: TITLE.key});
         await waitUntil("开始取目录", () => remote.calls.includes("profiles"));
         expect(focus.value).toBe(TITLE.key);
         remote.resume();
-        await waitUntil("选中后台的那个", () => current() === TITLE.key, {timeoutMs: 20_000});
+        await waitUntil("点开后台的那个", () => current() === TITLE.key, {timeoutMs: 20_000});
         expect(focus.value).toBeNull();
-        expect(document.querySelector(`[data-profile-detail='${TITLE.key}']`)).not.toBeNull();
+        await waitUntil("内容出来", () => document.querySelector(`[data-profile-detail='${TITLE.key}']`) !== null);
         await waitUntil("滚进视野", () => scrolled.includes(TITLE.key));
-        // 窄布局顶上的下拉（宽布局下样式隐藏，节点一直在）显示的也是这一个。
-        expect(document.querySelector("[data-profile-picker]")?.textContent).toContain(TITLE.name);
     });
 
-    it("认不出的 key 取走后忽略，选中不变", async () => {
+    it("认不出的 key 取走后忽略，一个都不点开", async () => {
         const {wrapper, focus} = open({focus: "user.nowhere"});
-        await ready(wrapper);
+        await listed(wrapper);
         await waitUntil("取走", () => focus.value === null);
         await flushPromises();
-        expect(current()).toBe(MAIN.key);
+        expect(current()).toBeNull();
     });
 
     it("页面开着时来的定位也生效", async () => {
@@ -319,9 +338,10 @@ describe("模型的写入", () => {
     it("连着改两个 Profile 不等结算，两个都存下；旧文件里不再生效的审批模式在写这个 Profile 时去掉", async () => {
         const {wrapper, settings} = open({values: {[agentSettings.settings.profileSettings.key]: {"nbook.agent.main": {approvalMode: "yolo"}}}});
         await ready(wrapper);
-        wrapper.findComponent(ProfileDetail).vm.$emit("model", "p/a");
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        wrapper.findComponent(ProfileDetail).vm.$emit("model", "role:main");
+        // 从页面组件发：等第二行点开的工夫里，第一次写入可能已经结算。
+        const page = wrapper.findComponent(ProfileSettingsPage);
+        page.vm.$emit("model", "nbook.agent.main", "p/a");
+        page.vm.$emit("model", "user.mine", "role:main");
         await waitUntil("都存下", () => settingsValue(settings)["user.mine"]?.role === "main");
         expect(settingsValue(settings)).toEqual({"nbook.agent.main": {model: "p/a"}, "user.mine": {role: "main"}});
     });
@@ -462,13 +482,13 @@ describe("工具", () => {
         expect(bindings(settings)["user.mine"]).toEqual({added: ["plot.search"], removed: []});
     });
 
-    it("选中的 Profile 变了，对话框关掉", async () => {
+    it("点开的岗位变了，对话框关掉", async () => {
         const {wrapper} = open();
         await ready(wrapper);
         await wrapper.get("[data-profile-tools-add]").trigger("click");
         await waitUntil("对话框", () => addDialog() !== null);
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        await waitUntil("关掉", () => wrapper.findComponent({name: "AddToolsDialog"}).props("open") === false);
+        await openRow(wrapper, "user.mine");
+        await waitUntil("关掉", () => addDialog() === null);
     });
 });
 
@@ -550,8 +570,7 @@ describe("表情包（stickers.md 输出 19、profile-settings.md 输出 27）",
         const {wrapper} = open({remote, stickerPacks: packsClient([])});
         await ready(wrapper);
         expect(wrapper.get("[data-profile-stickers] [data-profile-tool-group='gone'] [data-profile-tool='user.lyra']").text()).toContain("user.lyra");
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        await waitUntil("换到 mine", () => wrapper.find("[data-profile-detail='user.mine']").exists() || null);
+        await openRow(wrapper, "user.mine");
         expect(wrapper.find("[data-profile-stickers]").exists()).toBe(false);
     });
 });
@@ -602,9 +621,8 @@ describe("用户级 Profile", () => {
             return {ok: true, value: {key: `user.${input.name}`, address: `user://profiles/${input.name}.profile.tsx`}};
         };
         const {wrapper} = open({remote});
-        await ready(wrapper);
-        // 当前项不是第一项：选中的还不在目录里时页面会退回第一项，把选中改掉。
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
+        await listed(wrapper);
+        await openRow(wrapper, "user.mine");
         await wrapper.get("[data-profile-create]").trigger("click");
         await waitUntil("对话框", () => dialog() !== null);
         await typeName("racing");
@@ -636,18 +654,18 @@ describe("用户级 Profile", () => {
         expect(names).toEqual(["mine"]);
     });
 
-    it("删除：确认文字写明不能恢复、会话变只读；确认后回到第一项；取消不删", async () => {
-        let list: readonly ProfileEntry[] = [MAIN, MINE];
+    it("删除：确认文字写明不能恢复、会话变只读；确认后都收着，焦点到补位的那一行；取消不删", async () => {
+        let list: readonly ProfileEntry[] = [MAIN, MINE, TITLE];
         const remote = fakeRemote({listed: () => list});
         const deleted: string[] = [];
         (remote.remote as {deleteUserProfile: unknown}).deleteUserProfile = async (input: {key: string}) => {
             deleted.push(input.key);
-            list = [MAIN];
+            list = [MAIN, TITLE];
             return {ok: true, value: {}};
         };
         const {wrapper} = open({remote});
-        await ready(wrapper);
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
+        await listed(wrapper);
+        await openRow(wrapper, "user.mine");
         await wrapper.get("[data-profile-delete]").trigger("click");
         const alert = () => document.body.querySelector("[role='alertdialog']");
         await waitUntil("确认框", () => alert() !== null);
@@ -660,7 +678,8 @@ describe("用户级 Profile", () => {
         await wrapper.get("[data-profile-delete]").trigger("click");
         await waitUntil("确认框", () => alert() !== null);
         buttonIn(alert()!, "删除").click();
-        await waitUntil("回到第一项", () => wrapper.find("[data-profile-detail='nbook.agent.main']").exists());
+        await waitUntil("焦点到下一行", () => document.activeElement?.getAttribute("data-profile-item") === TITLE.key);
+        expect(details(wrapper)).toEqual([]);
         expect(deleted).toEqual(["user.mine"]);
     });
 
@@ -668,14 +687,14 @@ describe("用户级 Profile", () => {
         const remote = fakeRemote({listed: () => [MAIN, MINE]});
         (remote.remote as {deleteUserProfile: unknown}).deleteUserProfile = async () => ({ok: false, code: "unavailable"});
         const {wrapper, failures} = open({remote});
-        await ready(wrapper);
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
+        await listed(wrapper);
+        await openRow(wrapper, "user.mine");
         await wrapper.get("[data-profile-delete]").trigger("click");
         const alert = () => document.body.querySelector("[role='alertdialog']");
         await waitUntil("确认框", () => alert() !== null);
         buttonIn(alert()!, "删除").click();
         await waitUntil("通知", () => failures.length === 1);
-        expect(wrapper.find("[data-profile-rail-item='user.mine']").exists()).toBe(true);
+        expect(wrapper.find("[data-profile-item='user.mine']").exists()).toBe(true);
     });
 });
 
@@ -743,15 +762,13 @@ describe("别处抢先写了（设置项是一整份 Record）", () => {
             }
             return update(definition, value, options);
         }) as never;
-        const detail = wrapper.findComponent(ProfileDetail);
-        detail.vm.$emit("model", "p/a");
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        wrapper.findComponent(ProfileDetail).vm.$emit("model", "role:main");
+        const page = wrapper.findComponent(ProfileSettingsPage);
+        page.vm.$emit("model", "nbook.agent.main", "p/a");
+        page.vm.$emit("model", "user.mine", "role:main");
         await waitUntil("通知", () => failures.length === 1);
         await waitUntil("后一次写下", () => settings.get(setting)["user.mine"]?.role === "main");
         await flushPromises();
         expect(settings.get(setting)["nbook.agent.main"]).toBeUndefined();
-        await wrapper.get("[data-profile-rail-item='nbook.agent.main']").trigger("click");
         expect(wrapper.findComponent(ProfileDetail).props("profile").model.value).toBe("");
     });
 });
@@ -760,12 +777,11 @@ describe("只读", () => {
     it("这一层不能写时写入控件停用，“打开文件”照常", async () => {
         const opened: string[] = [];
         const {wrapper} = open({writable: false, openAddress: (address) => void opened.push(address)});
-        await ready(wrapper);
-        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
+        await listed(wrapper);
+        await openRow(wrapper, "user.mine");
         expect(wrapper.get("[data-profile-delete]").attributes("disabled")).toBeDefined();
         expect(wrapper.get("[data-profile-model] input").attributes("disabled")).toBeDefined();
         expect(wrapper.get("[data-profile-create]").attributes("disabled")).toBeDefined();
-        expect(wrapper.get("[data-profile-create-short]").attributes("disabled")).toBeDefined();
         await wrapper.get("[data-profile-open-file]").trigger("click");
         expect(opened).toEqual(["user://profiles/mine.profile.tsx"]);
     });

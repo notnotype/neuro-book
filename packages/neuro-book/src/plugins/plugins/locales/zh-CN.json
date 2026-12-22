@@ -7,21 +7,21 @@
     },
     "settings": {
         "mirrors": {
-            "title": "插件下载镜像",
-            "description": "插件的一切下载与查询地址按前缀替换：地址以“前缀”开头时，把这一段换成“镜像地址”，写得最长的优先，重定向的每一跳也会换。镜像取得的校验值只防传输损坏，不防镜像作恶。镜像地址用 https，内网镜像可以用 http。",
+            "title": "下载镜像",
+            "description": "插件的下载与查询地址以左边开头时，这一段换成右边；写得最长的优先，重定向的每一跳也换。镜像下载的文件只核对有没有传坏，不防镜像动手脚。",
             "fields": {
-                "from": "地址前缀",
-                "to": "镜像地址"
+                "from": "原地址的开头",
+                "to": "换成"
             }
         },
         "autoCheck": {
-            "title": "自动检查插件更新",
-            "description": "应用开着时每天检查一次已装插件有没有新版本。关闭后只在点“检查更新”时联网。"
+            "title": "每天检查一次插件有没有新版",
+            "description": "关掉后只在点“现在检查”时联网"
         }
     },
     "page": {
-        "restartNote": "安装、卸载、升级、启用与禁用在下一次启动后生效。",
-        "pendingNote": "有待生效的变化，重启 NeuroBook 后生效。",
+        "back": "插件",
+        "pendingNote_other": "{{count}} 处改动，重启后生效",
         "safeMode": "安全模式：第三方插件没有加载，可以在这里禁用或卸载它们。",
         "loading": "正在读取插件…",
         "retry": "重试"
@@ -67,14 +67,8 @@
             "unreachable": "读取或上传没有完成"
         }
     },
-    "groups": {
-        "thirdParty": "第三方",
-        "otherThirdParty": "其余第三方",
-        "builtin": "内置",
-        "noThirdParty": "还没有安装第三方插件。"
-    },
     "row": {
-        "builtin": "内置",
+        "summary": "{{version}}，来自{{origin}}",
         "toggle": "启用 {{id}}",
         "uninstall": "卸载",
         "pending": {
@@ -150,10 +144,10 @@
         "cancel": "取消"
     },
     "restart": {
-        "now": "立即重启",
+        "now": "现在重启",
         "restarting": "正在重启",
         "unavailable": "现在不能重启，请手动重新启动 NeuroBook。",
-        "title": "立即重启",
+        "title": "现在重启",
         "body": "这些工作正在进行，重启会中断它们。",
         "confirm": "仍然重启",
         "workChanged": "又有新的工作开始了，上面是最新的清单。",
@@ -164,20 +158,38 @@
             "unknown": "有些工作没有取到"
         }
     },
-    "rail": {
-        "label": "插件",
-        "attention": "需处理",
-        "install": "安装插件…",
-        "installShort": "安装",
-        "check": "检查更新",
-        "checking": "正在检查…",
-        "updateAll": "全部更新",
-        "updatingAll": "正在更新…",
-        "checkedAt": "上次检查：{{time}}",
-        "neverChecked": "还没检查过",
-        "picker": "选择插件",
+    "list": {
+        "title": "装着的插件",
         "market": "市场",
-        "marketTitle": "插件市场：浏览与安装"
+        "install": "安装…",
+        "empty": "还没装别的插件",
+        "builtin": "NeuroBook 自带的",
+        "builtinCount_other": "{{count}} 个，跟着 NeuroBook 一起更新"
+    },
+    "updates": {
+        "title": "更新",
+        "last": "上一次检查",
+        "check": "现在检查",
+        "checking": "正在检查",
+        "checkedAt": "上次检查：{{time}}",
+        "never": "还没检查过",
+        "available": "有新版",
+        "availableCount_other": "{{count}} 个插件能更新",
+        "all": "全部更新",
+        "allRunning": "正在更新"
+    },
+    "mirrors": {
+        "title": "下载镜像",
+        "add": "加一条",
+        "remove": "去掉这一条 {{from}}",
+        "note": "镜像下载的文件只核对有没有传坏，不防镜像动手脚；只加你信得过的。",
+        "incomplete": "两格都填上才会用",
+        "invalid": "换成的地址要以 https:// 开头，内网的可以用 http://"
+    },
+    "keywords": {
+        "market": "插件市场",
+        "install": "安装插件、卸载插件、检查更新",
+        "mirrors": "插件下载镜像、GitHub 加速"
     },
     "status": {
         "problems_other": "{{count}} 个问题",
@@ -212,6 +224,7 @@
             "running": "现在运行的是 {{version}}"
         },
         "props": {
+            "id": "标识",
             "origin": "来源",
             "version": "版本",
             "pinnedAt": "固定在 {{version}}",
@@ -506,7 +519,7 @@
         },
         "nbook-network": {
             "name": "网络",
-            "description": "设置里的“网络”分区：模型列表的自动更新，以后还有代理。"
+            "description": "设置里的“网络代理”页：对外请求走不走代理，以及模型名单的自动更新。"
         },
         "nbook-onboarding": {
             "name": "新手引导",
@@ -554,7 +567,7 @@
         },
         "nbook-telemetry": {
             "name": "统计的发送",
-            "description": "设置里的“隐私”页：选择是否发送基础统计、在线心跳与使用统计。"
+            "description": "设置里的“统计与隐私”页：选择是否发送基础统计、在线心跳与使用统计。"
         },
         "nbook-workbench": {
             "name": "工作台",

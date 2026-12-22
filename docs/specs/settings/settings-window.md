@@ -58,6 +58,7 @@ interface SettingsSectionDeclaration {
     readonly place?: SettingsPlace;                // 归左栏固定的哪一页（输出 1）；不写时自己占一页
     readonly host?: "desktop";                     // 只在这种宿主的窗口里列出（输出 2 的“只在某种宿主里列出”）
     readonly groups?: ReadonlyArray<{readonly id: string; readonly title: Text}>;
+    readonly keywords?: ReadonlyArray<Text>;       // 设置内搜索时另外比对的词（输出 21），至多 20 个
 }
 // settings.pages
 interface SettingsPageDeclaration {
@@ -72,7 +73,7 @@ interface SettingsPageDeclaration {
     readonly settingRows?: boolean;                // 指向这个分区的配置项页面里都有各自的一行：只读目录照列（输出 24）
     readonly layout?: "column" | "fill";           // 缺省 column
     readonly layers?: ReadonlyArray<"user" | "project">;   // 在哪些标签下可用，缺省两者
-    readonly keywords?: ReadonlyArray<Text>;               // 设置内搜索时另外比对的词（输出 21），至多 20 个
+    readonly keywords?: ReadonlyArray<Text>;               // 同上
 }
 type SettingsPlace = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced";
 interface SettingsPageImplementation {

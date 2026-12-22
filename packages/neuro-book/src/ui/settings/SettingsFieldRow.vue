@@ -4,27 +4,24 @@
  * 控件、调 `write`。写入落在当前范围那一层，结算之前显示这次的值，没写成时回到实际值、由窗口发通知。
  */
 import {SchemaField} from "@notnotype/nb-form/vue";
-import type {FieldState, FormOptionSources} from "@notnotype/nb-form/vue";
+import type {FieldState} from "@notnotype/nb-form/vue";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, watch} from "vue";
-import type {Ref, ShallowRef} from "vue";
+import type {ShallowRef} from "vue";
 
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 
 import type {SettingsRowReason} from "./row-state";
 import {settingForm} from "./setting-form";
 import {settingWriter} from "./setting-write";
-import type {SettingWriteContext} from "./setting-write";
+import type {SettingFieldContext} from "./setting-write";
 import SettingsRow from "./SettingsRow.vue";
 
 defineOptions({name: "SettingsFieldRow"});
 
 const props = withDefaults(defineProps<{
     /** 设置窗口给页面的上下文里用到的几样（`SettingsPageContext` 满足它）。 */
-    context: SettingWriteContext & {
-        readonly projectTitle: Readonly<Ref<string | null>>;
-        readonly options: FormOptionSources;
-    };
+    context: SettingFieldContext;
     settings: SettingsService;
     setting: SettingDefinition<T>;
     variant?: "row" | "heading" | "cell";

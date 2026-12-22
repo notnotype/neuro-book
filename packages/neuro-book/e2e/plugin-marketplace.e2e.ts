@@ -2,15 +2,12 @@
  * 插件市场的 Smoke（docs/specs/runtime/plugin-marketplace.md 验收 1、3、4、5、6 的界面部分与“Smoke”）：假官方市场
  * （`support/fake-market.ts`，`NBOOK_OFFICIAL_MARKET_URL` 接入）出索引与真实的插件包。
  *
- * - 浏览与安装（验收 4）：左栏“市场”、搜索、结果、安装按钮、确认框，立即重启后插件出现，来源是市场。
+ * - 浏览与安装（验收 4）：插件页的“市场”、搜索、结果、安装按钮、确认框，重启后插件出现，来源是市场。
  * - 更新（验收 5）：索引加新版本后“检查更新”标出可更新，更新后重启是新版本。
- * - 封禁（验收 6）：索引加封禁项后在市场页刷新，出现通知、详情与左栏的标记，立即重启后不加载；撤销封禁后重启恢复。
+ * - 封禁（验收 6）：索引加封禁项后在市场页刷新，出现通知、行与详情的标记，立即重启后不加载；撤销封禁后重启恢复。
  * - 市场源（验收 1、3）：官方行有停用、没有移除，添加第三方市场的警告、失败与成功，移除要确认。
  *
- * 界面照 t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”与 t04 计划第 9 节“两栏版插件页里市场的 data-* 与可观察状态”，只用
- * 约定里的属性定位。每个用例有自己的状态根、假市场、插件与服务端进程，互不依赖。
- *
- * 市场界面与这份用例并行开发：写的时候市场界面还没合入，第一次跑的失败要先看是产品还是用例。
+ * 每个用例有自己的状态根、假市场、插件与服务端进程，互不依赖。
  *
  * 被测的 `nbook` 是仓库构建出的 `dist/server/nbook.js`（`nbook start` 的父子进程，立即重启要有父进程）。
  */
@@ -28,6 +25,7 @@ import {enterIdeMode, PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
 import {marketIndex, PLUGIN_SOURCES_TEST_ENV, publishVersion, startFakeMarket, writeMarketSettings} from "./support/fake-market";
 import type {FakeMarket, MarketBanSpec, MarketVersionSpec} from "./support/fake-market";
+import {closeMarket, marketPage, openMarket, openPlugin, openPluginsPage as openPlugins, pluginRow} from "./support/plugins-page";
 
 const NBOOK = join("dist", "server", "nbook.js");
 const OFFICIAL_INDEX_NAME = "fake-official";
@@ -205,9 +203,7 @@ async function openPluginsPage(page: Page, server: Started): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openPlugins(page);
 }
 
 /** 等窗口回到新进程（`data-window-instance` 变了）并重新进插件页。旧服务端停下到新页面加载之间会记几条连接警告，那是重启本身的结果，由调用方清掉。 */
@@ -215,13 +211,12 @@ async function afterRestart(page: Page, before: string | null, trigger: () => Pr
     await trigger();
     await expect(page.locator("[data-workbench-root]")).not.toHaveAttribute("data-window-instance", before ?? "", {timeout: 60_000});
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await openPlugins(page);
 }
 
 const instanceOf = (page: Page): Promise<string | null> => page.locator("[data-workbench-root]").getAttribute("data-window-instance");
 
-/** 点插件页底部重启提示栏的“立即重启”（t02 的按钮）。 */
+/** 点插件页重启提示旁边的“现在重启”。 */
 async function restartNow(page: Page): Promise<void> {
     const before = await instanceOf(page);
     await afterRestart(page, before, () => page.locator("[data-plugins-restart-now]").click());
@@ -230,30 +225,12 @@ async function restartNow(page: Page): Promise<void> {
 /** 输入框：`data-*` 可能挂在输入框自己上，也可能挂在包着它的容器上。 */
 const fieldOf = (scope: Page | Locator, attribute: string): Locator => scope.locator(`input[${attribute}], [${attribute}] input`).first();
 
-const railItem = (page: Page, id: string): Locator => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
-const detailOf = (page: Page, id: string): Locator => page.locator(`[data-plugin-detail="${id}"]`);
 /** 被封禁时 `data-plugin-banned="<市场 key>"` 挂在详情根上（与 `data-plugin-detail` 同一个元素）。 */
 const bannedDetail = (page: Page, id: string): Locator => page.locator(`[data-plugin-detail="${id}"][data-plugin-banned]`);
-/** 点左栏条目选中它，交回右栏详情。 */
-async function openPlugin(page: Page, id: string): Promise<Locator> {
-    await railItem(page, id).click();
-    await expect(railItem(page, id)).toHaveAttribute("aria-current", "true");
-    const detail = detailOf(page, id);
-    await expect(detail).toBeVisible();
-    return detail;
-}
 const confirmDialog = (page: Page): Locator => page.locator("[data-plugin-confirm-dialog]");
 
-const marketPage = (page: Page): Locator => page.locator("[data-plugin-market-page]");
 const marketRow = (page: Page, key: string): Locator => page.locator(`[data-plugin-market-row="${key}"]`);
 const resultOf = (page: Page, id: string): Locator => page.locator(`[data-plugin-market-result="${id}"]`);
-
-/** 左栏选“市场”，右栏出现市场页。 */
-async function openMarketPage(page: Page): Promise<void> {
-    await page.locator("[data-plugins-market-entry]").click();
-    await expect(page.locator("[data-plugins-market-entry]")).toHaveAttribute("aria-current", "true");
-    await expect(marketPage(page)).toBeVisible();
-}
 
 /**
  * “市场源”一节默认收起：看开合按钮的 `aria-expanded`，没展开才点。读完列表后没有可用市场时页面会自己展开，
@@ -307,7 +284,7 @@ test("从官方市场浏览、搜索并安装（验收 4）：搜到结果，点
     putOfficial(world, [{id, displayName: "Market Demo", description: "从市场装的演示插件", versions: [{id, version: "1.0.0", displayName: "Market Demo"}]}]);
     const {server, problems} = await openFresh(page, world);
 
-    await openMarketPage(page);
+    await openMarket(page);
     await refreshMarket(page, "official");
     // 官方行：不能移除，可以停用。菜单要先打开再断言：菜单里有“停用”（证明菜单真的打开了），没有“移除”。
     await openMarketMore(page, "official");
@@ -355,7 +332,7 @@ test("从官方市场浏览、搜索并安装（验收 4）：搜到结果，点
     expect((await registry(world))[id]).toMatchObject({version: "1.0.0", origin: {kind: "market", market: world.officialUrl}});
 
     // 已装同版本：结果上写“已安装”，没有安装按钮。重启之后缓存还在，不用再刷新。
-    await openMarketPage(page);
+    await openMarket(page);
     await search(page, "market-demo");
     await expect(resultOf(page, id).locator("[data-plugin-market-installed]")).toBeVisible();
     await expect(resultOf(page, id).locator("[data-plugin-market-install]")).toHaveCount(0);
@@ -369,7 +346,7 @@ test("搜不到时写没有结果（验收 4 的浏览部分）：没有匹配�
     const world = await newWorld();
     putOfficial(world, [{id, displayName: "Market Find", versions: [{id, version: "1.0.0"}]}]);
     const {server} = await openFresh(page, world);
-    await openMarketPage(page);
+    await openMarket(page);
     await refreshMarket(page, "official");
     await search(page, "market-find");
     await expect(resultOf(page, id)).toBeVisible();
@@ -380,7 +357,7 @@ test("搜不到时写没有结果（验收 4 的浏览部分）：没有匹配�
     await stop(page, server);
 });
 
-test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0，检查更新后左栏条目标可更新、详情写新版本，点更新、立即重启后是新版本；市场页上它显示可更新到 1.1.0", async ({page}) => {
+test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0，检查更新后这一行标可更新、详情写新版本，点更新、立即重启后是新版本；市场页上它显示可更新到 1.1.0", async ({page}) => {
     test.setTimeout(150_000);
     const id = "acme.market-upd";
     const world = await newWorld();
@@ -395,18 +372,18 @@ test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0�
     await expect(detail).toContainText("1.0.0");
     await expect(detail.locator("[data-plugin-origin='market']")).toBeVisible();
     await expect(page.locator("[data-plugins-checked-at]")).toContainText("还没检查过");
-    await expect(railItem(page, id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    await expect(pluginRow(page, id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     await expect(detail.locator("[data-plugin-update]")).toHaveCount(0);
 
     putOfficial(world, [{id, displayName: "Market Upd", versions: [{id, version: "1.0.0", displayName: "Market Upd"}, {id, version: "1.1.0", displayName: "Market Upd"}]}]);
     // 检查更新先刷新全部启用的市场、再读缓存（输出 5、8）。
     await page.locator("[data-plugins-check]").click();
     await expect(page.locator("[data-plugins-checked-at]")).not.toContainText("还没检查过");
-    await expect(railItem(page, id)).toHaveAttribute("data-plugin-status", "update");
+    await expect(pluginRow(page, id)).toHaveAttribute("data-plugin-status", "update");
     await expect(detail.locator("[data-plugin-update='1.1.0']")).toBeVisible();
 
     // 市场页的结果同样认得：已装 1.0.0、市场有 1.1.0。
-    await openMarketPage(page);
+    await openMarket(page);
     await search(page, "market-upd");
     await expect(resultOf(page, id).locator("[data-plugin-market-updatable='1.1.0']")).toBeVisible();
     const updated = await openPlugin(page, id);
@@ -415,7 +392,7 @@ test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0�
     await updated.locator("[data-plugin-update-run]").click();
     await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect(confirmDialog(page)).toHaveCount(0);
-    // 提示栏常驻右栏底部，“立即重启”只在有待生效的变化时出现：等到它就是安装已经返回。
+    // “现在重启”只在有待生效的变化时出现：等到它就是安装已经返回。
     await expect.poll(async () => (await registry(world))[id]?.pendingVersion).toBe("1.1.0");
     expect((await registry(world))[id]).toMatchObject({version: "1.0.0", pendingVersion: "1.1.0", origin: {kind: "market", market: world.officialUrl}});
 
@@ -425,13 +402,13 @@ test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0�
     const after = await openPlugin(page, id);
     await expect(after).toContainText("1.1.0");
     await expect(after.locator("[data-plugin-update]")).toHaveCount(0);
-    await expect(railItem(page, id)).not.toHaveAttribute("data-plugin-status", /.+/u);
+    await expect(pluginRow(page, id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     expect((await registry(world))[id]).toMatchObject({version: "1.1.0", origin: {kind: "market"}});
     await stop(page, server);
     expect(problems).toEqual([]);
 });
 
-test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“已被 … 封禁”通知；详情写市场与原因、开关停用，左栏标 banned；通知的立即重启后不加载；去掉封禁、刷新、重启后恢复加载", async ({page}) => {
+test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“已被 … 封禁”通知；详情写市场与原因、开关停用，这一行标 banned；通知的立即重启后不加载；去掉封禁、刷新、重启后恢复加载", async ({page}) => {
     test.setTimeout(150_000);
     const id = "acme.market-ban";
     const reason = "插件里有一个远程代码执行漏洞";
@@ -449,7 +426,7 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
     await expect(bannedDetail(page, id)).toHaveCount(0);
     await expect(detail.locator("[data-plugin-toggle]")).toBeEnabled();
 
-    await openMarketPage(page);
+    await openMarket(page);
     await refreshMarket(page, "official");
     putOfficial(world, [{id, displayName: "Market Ban", versions}], [{id, versions: "*", reason}]);
     await openMarketSources(page);
@@ -463,9 +440,9 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
     await expect(toast).toContainText(reason);
     await expect(toast.getByRole("button", {name: "立即重启"})).toBeVisible();
 
-    // 插件页：左栏标 banned 并进“需处理”，详情写市场与原因，开关停用；卸载照常（更多菜单的按钮还能用）。
-    await expect(railItem(page, id)).toHaveAttribute("data-plugin-status", "banned");
-    await expect(page.locator(`[data-plugin-row="${id}"][data-plugin-group="attention"]`)).toBeVisible();
+    // 插件页：这一行标 banned，详情写市场与原因，开关停用；卸载照常（更多菜单的按钮还能用）。
+    await closeMarket(page);
+    await expect(pluginRow(page, id)).toHaveAttribute("data-plugin-status", "banned");
     const banned = await openPlugin(page, id);
     await expect(bannedDetail(page, id)).toHaveAttribute("data-plugin-banned", "official");
     const banItem = banned.locator("[data-plugin-ban-item='official']");
@@ -481,7 +458,7 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
     const before = await instanceOf(page);
     await afterRestart(page, before, () => banToast(page).getByRole("button", {name: "立即重启"}).click());
     problems.length = 0;
-    await expect(railItem(page, id)).toHaveAttribute("data-plugin-status", "banned");
+    await expect(pluginRow(page, id)).toHaveAttribute("data-plugin-status", "banned");
     const restarted = await openPlugin(page, id);
     await expect(bannedDetail(page, id)).toBeVisible();
     await expect(restarted.locator("[data-plugin-toggle]")).toBeDisabled();
@@ -491,7 +468,7 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
 
     // 撤销封禁：刷新后封禁标记没了；重启后恢复加载。
     putOfficial(world, [{id, displayName: "Market Ban", versions}]);
-    await openMarketPage(page);
+    await openMarket(page);
     await openMarketSources(page);
     await marketRow(page, "official").locator("[data-plugin-market-refresh]").click();
     // 撤销封禁只改下一次启动的结果（输出 10）：这一次启动里它仍是“重启后没加载”，列表上的封禁标记要重启后才没。
@@ -506,7 +483,7 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
     const recovered = await openPlugin(page, id);
     await expect(bannedDetail(page, id)).toHaveCount(0);
     await expect(recovered.locator("[data-plugin-toggle]")).toBeEnabled();
-    await expect(railItem(page, id)).not.toHaveAttribute("data-plugin-status", "banned");
+    await expect(pluginRow(page, id)).not.toHaveAttribute("data-plugin-status", "banned");
     await stop(page, second);
     expect(problems).toEqual([]);
 });
@@ -518,7 +495,7 @@ test("官方索引的签名对不上（验收 11 的界面部分）：刷新后�
     const first = {id: kept, displayName: "Signed Kept", versions: [{id: kept, version: "1.0.0"}]};
     putOfficial(world, [first]);
     const {server} = await openFresh(page, world);
-    await openMarketPage(page);
+    await openMarket(page);
     await refreshMarket(page, "official");
 
     world.market.signWithUnknownKey();
@@ -539,7 +516,7 @@ test("官方市场行（验收 3 的界面部分）：官方行没有移除，�
     const world = await newWorld();
     putOfficial(world, []);
     const {server} = await openFresh(page, world);
-    await openMarketPage(page);
+    await openMarket(page);
     await openMarketSources(page);
     const row = marketRow(page, "official");
     await expect(row).toBeVisible();
@@ -561,7 +538,7 @@ test("市场源的添加与移除（验收 1 的界面部分）：对话框一�
         versions: [publishVersion(world.market, "second", {id: second, version: "1.0.0", displayName: "Second Demo"})],
     }]));
     const {server} = await openFresh(page, world);
-    await openMarketPage(page);
+    await openMarket(page);
     await refreshMarket(page, "official");
     // 只有一个可用的市场：没有范围选择。
     await expect(page.locator("[data-plugin-market-scope]")).toHaveCount(0);

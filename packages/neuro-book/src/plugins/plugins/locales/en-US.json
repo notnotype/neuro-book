@@ -7,21 +7,22 @@
     },
     "settings": {
         "mirrors": {
-            "title": "Plugin download mirrors",
-            "description": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http.",
+            "title": "Download mirrors",
+            "description": "When a plugin download or lookup address starts with the left side, that part becomes the right side. The longest match wins, and every redirect is rewritten too. Files from a mirror are only checked for transfer damage, not for tampering.",
             "fields": {
-                "from": "Address prefix",
-                "to": "Mirror address"
+                "from": "Start of the original address",
+                "to": "Replace with"
             }
         },
         "autoCheck": {
-            "title": "Check for plugin updates automatically",
-            "description": "While the app is open, check once a day whether the installed plugins have new versions. When off, it only goes online when you click Check for updates."
+            "title": "Check for new plugin versions once a day",
+            "description": "When off, it only goes online when you click Check now"
         }
     },
     "page": {
-        "restartNote": "Installing, uninstalling, upgrading, enabling and disabling take effect the next time NeuroBook starts.",
-        "pendingNote": "Some changes are pending. Restart NeuroBook to apply them.",
+        "back": "Plugins",
+        "pendingNote_one": "{{count}} change applies after a restart",
+        "pendingNote_other": "{{count}} changes apply after a restart",
         "safeMode": "Safe mode: third-party plugins are not loaded. You can disable or uninstall them here.",
         "loading": "Loading plugins…",
         "retry": "Retry"
@@ -67,14 +68,8 @@
             "unreachable": "Reading or uploading did not finish"
         }
     },
-    "groups": {
-        "thirdParty": "Third-party",
-        "otherThirdParty": "Other third-party",
-        "builtin": "Built-in",
-        "noThirdParty": "No third-party plugins installed."
-    },
     "row": {
-        "builtin": "Built-in",
+        "summary": "{{version}}, from {{origin}}",
         "toggle": "Enable {{id}}",
         "uninstall": "Uninstall",
         "pending": {
@@ -164,20 +159,40 @@
             "unknown": "Some tasks could not be read"
         }
     },
-    "rail": {
-        "label": "Plugins",
-        "attention": "Needs attention",
-        "install": "Install plugin…",
-        "installShort": "Install",
-        "check": "Check for updates",
-        "checking": "Checking…",
-        "updateAll": "Update all",
-        "updatingAll": "Updating…",
-        "checkedAt": "Last checked: {{time}}",
-        "neverChecked": "Not checked yet",
-        "picker": "Choose a plugin",
+    "list": {
+        "title": "Installed plugins",
         "market": "Marketplace",
-        "marketTitle": "Plugin marketplace: browse and install"
+        "install": "Install…",
+        "empty": "No other plugins installed yet",
+        "builtin": "Included with NeuroBook",
+        "builtinCount_one": "{{count}} plugin, updated together with NeuroBook",
+        "builtinCount_other": "{{count}} plugins, updated together with NeuroBook"
+    },
+    "updates": {
+        "title": "Updates",
+        "last": "Last check",
+        "check": "Check now",
+        "checking": "Checking",
+        "checkedAt": "Last checked: {{time}}",
+        "never": "Not checked yet",
+        "available": "New versions",
+        "availableCount_one": "{{count}} plugin can be updated",
+        "availableCount_other": "{{count}} plugins can be updated",
+        "all": "Update all",
+        "allRunning": "Updating"
+    },
+    "mirrors": {
+        "title": "Download mirrors",
+        "add": "Add one",
+        "remove": "Remove this mirror {{from}}",
+        "note": "Files from a mirror are only checked for transfer damage, not for tampering. Add only mirrors you trust.",
+        "incomplete": "Fill in both boxes to use it",
+        "invalid": "The replacement must start with https://; an address on your own network may use http://"
+    },
+    "keywords": {
+        "market": "plugin marketplace",
+        "install": "install plugin, uninstall plugin, check for updates",
+        "mirrors": "plugin download mirrors, GitHub proxy"
     },
     "status": {
         "problems_other": "{{count}} problems",
@@ -213,6 +228,7 @@
             "running": "Running {{version}}"
         },
         "props": {
+            "id": "ID",
             "origin": "Source",
             "version": "Version",
             "pinnedAt": "Pinned at {{version}}",
@@ -523,7 +539,7 @@
         },
         "nbook-network": {
             "name": "Network",
-            "description": "The Network section in settings: automatic model list updates, and later a proxy."
+            "description": "The Network Proxy page in settings: whether outgoing requests use a proxy, and automatic updates of the model list."
         },
         "nbook-onboarding": {
             "name": "First-run Guide",
@@ -571,7 +587,7 @@
         },
         "nbook-telemetry": {
             "name": "Sending Statistics",
-            "description": "The Privacy page in settings: choose whether to send basic statistics, the online heartbeat and usage statistics."
+            "description": "The Stats & Privacy page in settings: choose whether to send basic statistics, the online heartbeat and usage statistics."
         },
         "nbook-workbench": {
             "name": "Workbench",

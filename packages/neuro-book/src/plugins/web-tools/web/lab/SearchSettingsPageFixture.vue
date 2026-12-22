@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * “搜索与网页”页的 Lab 场景。页面不是宿主：数据模块建在内存里的远程合同替身上（`web-tools/web/lab/fake-remote.ts`），“使用”哪家
+ * “上网查资料”一组的 Lab 场景。页面不是宿主：数据模块建在内存里的远程合同替身上（`web-tools/web/lab/fake-remote.ts`），用哪家
  * 经设置场景的局部宿主写（用户层在内存里，页面拿到的是 `nbook.web` 自己的配置服务）；页面上下文由这里给，写失败交给窗口的通知
  * 改记进事件 tab；层能不能写固定为能。场景 id：`unset` 没有密钥，`set` DeepSeek 已设置，`loading` 状态一直不答，`checking` 检测
  * 一直挂着，`passed`、`failed` 挂载后检测一次，`not-run` 检测结果未知，`readonly` 网页工具没有运行，`unreadable` 密钥文件读不了，
@@ -24,7 +24,7 @@ const record = useLabEventSink();
 const scene = props.scene.replace(/-(?:english|narrow)$/u, "");
 
 const fake = createFakeWebRemote({
-    hasKey: ["set", "checking", "passed", "failed", "not-run", "write-failed", "use-tavily", "rules", "advanced"].includes(scene),
+    hasKey: ["set", "pending", "checking", "passed", "failed", "not-run", "write-failed", "use-tavily", "rules", "advanced"].includes(scene),
     hasTavilyKey: scene === "use-tavily" || scene === "advanced",
     unavailable: scene === "readonly",
     unreadable: scene === "unreadable",
@@ -54,8 +54,10 @@ applyFailing();
 const store = createSearchStore(fake.remote, () => Date.UTC(2026, 10, 19, 8, 30, 0));
 onBeforeUnmount(() => store.dispose());
 onMounted(async () => {
-    // 页面第一次显示时选中使用中的那家；看“搜索规则”的场景在左栏点一下。
-    if (scene === "rules") document.querySelector<HTMLElement>('[data-search-rail-item="rules"]')?.click();
+    if (scene === "pending") {
+        await store.start();
+        document.querySelector<HTMLElement>("[data-search-provider] [data-value='tavily']")?.click();
+    }
     if (["checking", "passed", "failed", "not-run"].includes(scene)) {
         await store.start();
         void store.check("deepseek");
@@ -82,11 +84,9 @@ const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, 
 </template>
 
 <style scoped>
-/* 页面是铺满的版式（左栏、右边各自滚动），台子给一个设置窗口内容区那样的高度。 */
 .search-settings-fixture {
     width: 100%;
     max-width: 720px;
-    height: 480px;
     padding: var(--space-5);
 }
 

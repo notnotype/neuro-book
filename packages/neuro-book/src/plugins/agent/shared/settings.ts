@@ -120,7 +120,8 @@ export const REQUESTS_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 export const AGENT_SECTION_CONTRIBUTIONS = [
     {capability: SETTINGS_SECTIONS_POINT, id: RUN_GUARDS_SECTION, declaration: RUN_GUARDS_SECTION_DECLARATION},
     {capability: SETTINGS_SECTIONS_POINT, id: CONVERSATIONS_SECTION, declaration: CONVERSATIONS_SECTION_DECLARATION},
-    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},];
+    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
+];
 
 /** “Profile”页（profile-settings.md）：这两项由页面画，不进“其它”。 */
 export const PROFILES_SECTION = "nbook.agent.profiles";

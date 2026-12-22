@@ -14,6 +14,7 @@ import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
 import type HighlightedText from "nbook/ui/settings/HighlightedText.vue";
+import type SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
 import type SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import type SettingsNotice from "nbook/ui/settings/SettingsNotice.vue";
 import type SettingsPageActions from "nbook/ui/settings/SettingsPageActions.vue";
@@ -549,6 +550,30 @@ function settingsFixtures(): LabFixture[] {
                         actions: () => button("全部测试"),
                     },
                 }));
+            },
+        }),
+        defineLabFixture<typeof SettingsDisclosureRow>({
+            component: "SettingsDisclosureRow",
+            slots: ["default", "leading", "badge"],
+            scenes: [
+                {id: "closed", label: "收着：图标、名字与一行小字", input: {props: {title: "写作助手", description: "用主力，12 件工具，3 样本领", open: false}, slots: {leading: true}}},
+                {id: "open", label: "点开：内容在这一行下面", input: {props: {title: "写作助手", description: "用主力，12 件工具，3 样本领", open: true}, slots: {default: true, leading: true}}},
+                {id: "ok", label: "行尾写状态：好的", input: {props: {title: "DeepSeek", description: "2 个模型在用", open: false, status: {tone: "ok", text: "连得上"}}, slots: {leading: true}}},
+                {id: "warning", label: "名字后面有标记、要留意", input: {props: {title: "剧情问答", description: "不可用：缺少必需工具 plot_search", open: false, status: {tone: "warning", text: "不可用"}}, slots: {leading: true, badge: true}}},
+                {id: "error", label: "出错、很长的小字截断", input: {props: {title: "草稿审读", description: "打包失败：第 12 行 Unexpected token，这一行后面还有很长很长的一段原因，窄的时候放不下，悬停看全文", open: false, status: {tone: "error", text: "有错误"}}, slots: {leading: true}}},
+            ],
+            load: async () => {
+                const {Badge} = await import("@notnotype/nb-ui/components");
+                return createSubjectFixture<typeof SettingsDisclosureRow>((await import("nbook/ui/settings/SettingsDisclosureRow.vue")).default, {
+                    // 行用负外边距铺到卡片边上，外面留出卡片的内边距。
+                    frame: "w-full px-[var(--space-6)]",
+                    events: ["toggle"],
+                    slotPresets: {
+                        default: () => h("p", {class: "m-0 px-6 pb-6 text-sm"}, "点开之后的内容"),
+                        leading: () => h("span", {class: "i-lucide-feather h-[18px] w-[18px] flex-none", "aria-hidden": "true"}),
+                        badge: () => h(Badge, {size: "sm", variant: "soft"}, () => "后台"),
+                    },
+                });
             },
         }),
         defineLabFixture<typeof SettingsNotice>({

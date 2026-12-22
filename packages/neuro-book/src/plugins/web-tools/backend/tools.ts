@@ -154,10 +154,10 @@ export function wrapLongLines(markdown: string, limit: number = ARCHIVE_LINE_LIM
 
 /** 失败的一句话（输出 12）：原因与怎么办，带这次用的服务名。 */
 const MESSAGES: Readonly<Record<WebFailureCode, (label: string) => string>> = {
-    "no-key": (label) => `没有 ${label} 的 API 密钥：到设置窗口的“搜索与网页”页填写，或在那里改选别家。`,
-    "credentials-unavailable": () => "读不了网页工具的密钥文件：到设置窗口的“搜索与网页”页重新填写密钥会覆盖它。",
+    "no-key": (label) => `没有 ${label} 的 API 密钥：到设置窗口的“本领与联网”页填写，或在那里改选别家。`,
+    "credentials-unavailable": () => "读不了网页工具的密钥文件：到设置窗口的“本领与联网”页重新填写密钥会覆盖它。",
     "invalid-request": () => "请求不合要求：按详情改参数再试。",
-    "auth": (label) => `${label} 不认这把密钥：检查设置窗口“搜索与网页”页的密钥。`,
+    "auth": (label) => `${label} 不认这把密钥：检查设置窗口“本领与联网”页的密钥。`,
     "quota": (label) => `${label} 的余额或额度不够了：充值或等额度恢复后再试。`,
     "rate-limited": (label) => `${label} 限流了，稍后再试。`,
     "rejected": (label) => `${label} 拒绝了这个请求：换个网址或查询再试。`,

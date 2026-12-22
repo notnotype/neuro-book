@@ -1,7 +1,7 @@
 {
     "settings": {
         "provider": {
-            "title": "Search service",
+            "title": "Search with",
             "choices": {
                 "deepseek": {
                     "title": "DeepSeek"
@@ -12,19 +12,19 @@
             }
         },
         "deepseekBaseUrl": {
-            "title": "DeepSeek API Address"
+            "title": "DeepSeek API address"
         },
         "tavilyBaseUrl": {
-            "title": "Tavily API Address"
+            "title": "Tavily API address"
         },
         "resultCount": {
-            "title": "Default number of results"
+            "title": "Results to read each time"
         },
         "blockedSites": {
-            "title": "Blocked sites"
+            "title": "Sites to stay away from"
         },
         "tavilySearchDepth": {
-            "title": "Search depth",
+            "title": "How deep to search",
             "choices": {
                 "basic": {
                     "title": "Standard · 1 credit"
@@ -37,14 +37,15 @@
     },
     "settingsPages": {
         "search": {
-            "title": "Search and Web",
-            "description": "Let agents search and read web pages"
+            "title": "Looking things up online",
+            "description": "Which service agents search and read web pages with, and how"
         }
     },
     "keywords": {
         "online": "Online",
-        "web": "Web pages",
-        "search": "Search",
+        "web": "Search and Web",
+        "rules": "search rules, default number of results, search depth",
+        "blocked": "blocked sites",
         "deepseek": "DeepSeek",
         "tavily": "Tavily"
     },
@@ -52,29 +53,30 @@
     "keysUnreadable": "The key file can't be read. Entering a key below replaces it.",
     "writeFailed": "{{reason}}. Please enter it again.",
     "key": {
-        "label": "API key",
+        "label": "Key",
         "loading": "Loading",
         "stored": "Saved",
-        "empty": "Not entered yet",
+        "empty": "Paste it here",
         "clear": "Clear",
         "clearFor": "Clear the {{provider}} key",
         "envUnsupported": "Environment variable references aren't supported here. Enter the key itself.",
-        "missing": "Not entered",
-        "pendingUse": "Enter a key to start using it",
-        "deepseekTip": "Saved apart from the DeepSeek key in Providers and Models; you can enter the same key"
+        "missing": "Not entered yet, so searching doesn't work",
+        "pendingUse": "Switches to {{provider}} once you enter it; still using {{using}}",
+        "deepseekTip": "Saved apart from the DeepSeek key under providers; you can enter the same one"
     },
     "check": {
-        "action": "Check",
-        "actionFor": "Check the {{provider}} key",
-        "running": "Checking",
+        "title": "Does it work",
+        "action": "Test",
+        "actionFor": "Test the {{provider}} key",
+        "running": "Testing",
         "cost": "Sends one search, may be billed",
-        "passed": "Check passed ({{time}})",
-        "failed": "Check failed: {{reason}}",
-        "notRun": "Couldn't check: {{reason}}",
-        "unknown": "Couldn't check: the connection dropped, so it's unclear whether the check was sent"
+        "passed": "Connected ({{time}})",
+        "failed": "Didn't work: {{reason}}",
+        "notRun": "Couldn't test: {{reason}}",
+        "unknown": "Couldn't test: the connection dropped, so it's unclear whether anything was sent"
     },
     "subject": {
-        "key": "{{provider}} API key"
+        "key": "{{provider}} key"
     },
     "failure": {
         "no-key": "No key yet",
@@ -95,32 +97,13 @@
         "unknown-outcome": "May not have been saved; the page shows the actual state"
     },
     "rules": {
-        "title": "Search rules",
         "countInvalid": "Enter a whole number from {{min}} to {{max}}",
-        "blockedPlaceholder": "Type a domain and press Enter",
+        "blockedPlaceholder": "Add one, then Enter",
         "blockedInvalid": "“{{value}}” isn't a domain",
-        "blockedTooMany": "Block at most {{max}} sites",
-        "blockedCount": "{{count}} sites blocked"
-    },
-    "rail": {
-        "label": "Search services"
-    },
-    "use": {
-        "badge": "In use",
-        "action": "Use this",
-        "inUse": "{{name}} (in use)"
-    },
-    "status": {
-        "checkFailed": "Check failed",
-        "noKey": "No key yet",
-        "joiner": ", "
+        "blockedTooMany": "At most {{max}} sites"
     },
     "advanced": {
-        "title": "Advanced",
-        "summary": {
-            "deepseek": "API address",
-            "tavily": "API address, search depth"
-        },
+        "title": "API address",
         "urlInvalid": "Must start with http:// or https://"
     }
 }

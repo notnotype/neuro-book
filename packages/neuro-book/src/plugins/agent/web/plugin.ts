@@ -228,7 +228,7 @@ function attachmentUrl(locator: string): string | null {
 /** 这个文件也由不带 DOM 类型的 tsc 检查，所以按需要的那几个取。 */
 const browser = globalThis as {readonly location?: {readonly pathname: string}; readonly navigator?: {readonly clipboard?: {writeText(text: string): Promise<void>}}; readonly open?: (url: string, target: string, features: string) => unknown};
 
-const PROFILES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-user-round-cog", category: "ai", place: "bots", order: 20, layers: ["user"], layout: "fill", description: agentText("settingsPages.profiles.description")};
+const PROFILES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-user-round-cog", category: "ai", place: "bots", order: 20, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.profiles.description"), keywords: [agentText("settingsPages.profiles.keywords.profile"), agentText("settingsPages.profiles.keywords.tools")]};
 /** Bot 插件的 id，也是它的设置页分区：它依赖本插件，这里反过来只认名字，不导入。 */
 const BOTS_PLUGIN = "nbook.bots";
 const PERMISSIONS_PAGE: WrittenSettingsPageDeclaration = {
@@ -242,8 +242,8 @@ const PERMISSIONS_PAGE: WrittenSettingsPageDeclaration = {
     description: agentText("settingsPages.permissions.description"),
     keywords: (["rules", "approval", "modes", "plan"] as const).map((key) => agentText(`settingsPages.permissions.keywords.${key}`)),
 };
-const STATUS_LINE_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-panel-bottom", category: "ai", place: "bots", order: 40, layers: ["user"], description: agentText("settingsPages.status-line.description")};
-const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", category: "ai", place: "skills", order: 10, layers: ["user"], description: agentText("settingsPages.skills.description")};
+const STATUS_LINE_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-panel-bottom", category: "ai", place: "bots", order: 40, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.status-line.description"), keywords: [agentText("settingsPages.status-line.keywords.bar")]};
+const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", category: "ai", place: "skills", order: 10, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.skills.description"), keywords: [agentText("settingsPages.skills.keywords.skill")]};
 
 export const agentBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

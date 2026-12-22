@@ -51,7 +51,7 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
     place: "bots",
     order: 10,
     layers: ["user"],
-    layout: "fill",
+    ownHeadings: true,
     description: botsText("settingsPages.bots.description"),
     keywords: [botsText("keywords.avatar"), botsText("keywords.name"), botsText("keywords.persona"), botsText("keywords.memory"), botsText("keywords.role"), botsText("keywords.approval")],
 };

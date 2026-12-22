@@ -21,6 +21,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 let tmp = "";
 let projectDir = "";
@@ -1191,11 +1192,11 @@ test("权限规则：以后都允许写进用户规则；设置页列出我的�
         const remembered = ["mkdir *", "touch *"].map((pattern) => ({tool: "nbook.agent.shell", when: {type: "command", pattern}, action: "allow"}));
         await expect.poll(async () => (JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>)["nbook.agent/permissionRules"]).toEqual(remembered);
 
-        await page.locator("[data-activity-item='nbook.settings']").click();
-        await page.locator("[data-settings-nav='nbook.agent.permissions']").click();
-        const rules = page.locator("[data-permission-rule]");
+        await openSettingsAt(page, "ask");
+        // 我的规则一行一条，内容就在行里的输入框里改。
+        const rules = page.locator("[data-permission-own] [data-permission-rule]");
         await expect(rules).toHaveCount(2);
-        await expect(rules.first()).toContainText("mkdir *");
+        await expect(rules.first().getByRole("textbox")).toHaveValue("mkdir *");
         const project = page.locator("[data-permission-project]");
         await expect(project).toContainText("git push *");
         await expect(project).toContainText("先问我");
@@ -1203,9 +1204,8 @@ test("权限规则：以后都允许写进用户规则；设置页列出我的�
         await expect(project.locator(".is-ignored")).toHaveCount(1);
 
         // 连点两下：第二下在第一下的结果上算。
-        const removeFirst = rules.first().getByRole("button", {name: "删除"});
-        await removeFirst.click();
-        await rules.first().getByRole("button", {name: "删除"}).click();
+        await rules.first().locator("[data-permission-remove]").click();
+        await rules.first().locator("[data-permission-remove]").click();
         await expect(rules).toHaveCount(0);
         await expect.poll(async () => (JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>)["nbook.agent/permissionRules"] ?? []).toEqual([]);
     } finally {
@@ -1413,9 +1413,8 @@ test("验收 15（规则与闸门的第一行）：用户层有 touch * 的询�
         await writeFile(file, JSON.stringify({...JSON.parse(original) as Record<string, unknown>, "nbook.agent/permissionRules": [rule], "nbook.agent/modeWriteAction": "ask"}));
         await openConversation(page);
         await newAgentSession(page);
-        await page.locator("[data-activity-item='nbook.settings']").click();
-        await page.locator("[data-settings-nav='nbook.agent.permissions']").click();
-        await expect(page.locator("[data-permission-rule]")).toHaveCount(1, {timeout: 30_000});
+        await openSettingsAt(page, "ask");
+        await expect(page.locator("[data-permission-own] [data-permission-rule]")).toHaveCount(1, {timeout: 30_000});
         await page.keyboard.press("Escape");
         await expect(page.locator("[data-settings-window]")).toHaveCount(0);
 

@@ -18,9 +18,10 @@ import type {ProductServer} from "./fixtures";
 import {PLUGIN_SOURCES_TEST_ENV, startFakeGithub, writeDemoPlugin, writeMirrorSettings} from "./support/fake-github";
 import type {FakeGithub} from "./support/fake-github";
 import {installFakeShell} from "./support/desktop-shell";
+import {openSettingsAt, settingsWindow} from "./support/settings";
 
 const REPO = "acme/nbook-demo";
-const PLUGINS_NAV = "[data-settings-nav='nbook.plugins.installed']";
+const PLUGINS_NAV = "[data-settings-nav='plugins']";
 /** 设置窗口左栏当前分区的标记（`aria-current` 的值是 `page`，另带这个属性）。 */
 const NAV_CURRENT = "[data-settings-nav-current]";
 
@@ -51,7 +52,6 @@ test.afterAll(async () => {
 });
 
 const toasts = (page: Page) => page.locator("[data-notification-stack] [role='status']");
-const settingsWindow = (page: Page) => page.locator("[data-settings-window]");
 const installDialog = (page: Page) => page.locator("[data-plugin-install-dialog]");
 const marketDialog = (page: Page) => page.locator("[data-plugin-market-add-dialog]");
 
@@ -112,9 +112,7 @@ test("场景 12：安装链接打开设置窗口的插件分区，预填规范�
 
 test("来源写 o/r 或 GitHub 地址时预填规范写法 github:o/r；设置窗口已开在别的分区时切到插件分区", async ({page}) => {
     await openDesktop(page);
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await expect(settingsWindow(page)).toBeVisible();
-    await page.locator("[data-settings-nav]").first().click();
+    await openSettingsAt(page, "appearance");
     await expect(page.locator(`${PLUGINS_NAV}${NAV_CURRENT}`)).toHaveCount(0);
 
     await deliver(page, `nbook://install?source=${REPO}`);
@@ -174,7 +172,7 @@ test("添加市场链接（plugin-marketplace 场景 10）：插件分区的市�
 
     await expect(settingsWindow(page)).toBeVisible();
     await expect(marketDialog(page)).toBeVisible();
-    await expect(page.locator("[data-plugins-market-entry]")).toHaveAttribute("aria-current", "true");
+    await expect(page.locator("[data-plugin-market-page]")).toBeVisible();
     await expect(inputOf(page, "[data-plugin-market-add-input]")).toHaveValue("https://example.com/shufang/index.json");
     await expect(page.locator("[data-plugin-market-add-link]")).toContainText("来自外部链接");
     await expect(page.locator("[data-plugin-market-warning]")).toBeVisible();

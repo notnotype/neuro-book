@@ -25,12 +25,12 @@ owners:
 - **还没有模型**：模型服务的快照已读到，没有任何角色绑着模型，也没有 Profile 指名用哪个模型。一家服务商都没有，或者加过服务商但没绑过角色，都算。绑着但用不了的（没有密钥、模型停用）不算，走 [`agent/conversation.md`](../agent/conversation.md) 输出 42 的提示卡。
 - **接入流程**：`nbook.models` 共享的纯逻辑，经远程合同 `nbook.models/settings` 写；接上模型面板与新手引导共用。
 - **拿密钥的资料**：一份单独的数据文件（`provider-guides.json`），每家一条：显示名、别名、官网名、拿密钥与充值的网址、密钥开头、要不要开代理、是不是套餐、核实的日期与依据。没有核实过的项不写，界面退回通用说法。
-- **面板**：`nbook.models` 的浏览器入口经窗口服务 `nbook.models/connectPanel` 交出的组件。没有模型时由对话的宿主放在聊天区（[`agent/conversation.md`](../agent/conversation.md) 输出 79）。
+- **面板**：`nbook.models` 的浏览器入口经窗口服务 `nbook.models/connectPanel` 交出的组件。没有模型时由对话的宿主放在聊天区（[`agent/conversation.md`](../agent/conversation.md) 输出 79）；设置页的“接上一家”用同一个组件与另一份状态（[`settings-pages.md`](settings-pages.md) 输出 3）。
 
 ## 输入与前置条件
 
 - 面板画在宿主给的区域里，最窄 320 像素，不改宿主的宽度。
-- 窗口里只有一份面板状态：收起右边栏、换场景再回来，填到一半的内容还在；刷新页面不保留。密钥只在内存里，写进凭据库后清掉。
+- 对话旁的面板在一个窗口里只有一份状态：收起右边栏、换场景再回来，填到一半的内容还在；刷新页面不保留。密钥只在内存里，写进凭据库后清掉。
 
 ## 输出与可观察行为
 

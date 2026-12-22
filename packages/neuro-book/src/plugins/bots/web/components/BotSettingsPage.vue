@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** 设置窗口里的“Bot”页（同名 .md）：按页面模型摆左列、身份与主对话两组，绑定作品的窗口里再加人设与记忆一组；新建与删除。 */
-import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref, shallowRef} from "vue";
+/** 设置窗口里的“Bot”页（同名 .md）：按页面模型摆顶上一排 bot 与选中那个的详情卡；新建与删除。 */
+import {AlertDialog, Button, Spinner, Tooltip} from "@notnotype/nb-ui/components";
+import {computed, nextTick, ref, shallowRef, useId} from "vue";
 
 import type {SettingsPageWriteFailure} from "nbook/plugins/settings/web/contracts";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import type {BotItem} from "../../shared/contracts";
 import {CROP_VIEWFINDER, exportAvatar, prepareAvatarSource} from "../avatar-crop";
@@ -16,7 +17,7 @@ import AvatarCropDialog from "./AvatarCropDialog.vue";
 import BotIdentity from "./BotIdentity.vue";
 import BotMainGroup from "./BotMainGroup.vue";
 import BotMemoryGroup from "./BotMemoryGroup.vue";
-import BotRail from "./BotRail.vue";
+import BotStrip from "./BotStrip.vue";
 import NewBotDialog from "./NewBotDialog.vue";
 
 const props = defineProps<{
@@ -37,10 +38,11 @@ const emit = defineEmits<{
 
 const t = useBotsPageText();
 const page = ref<HTMLElement | null>(null);
+const strip = ref<InstanceType<typeof BotStrip> | null>(null);
 const identity = ref<InstanceType<typeof BotIdentity> | null>(null);
+const keepOneId = `bot-keep-one-${useId()}`;
 
-const rail = computed(() => props.model.bots.value.map((bot) => ({id: bot.id, name: bot.name, avatar: props.avatarSource(bot)})));
-const pickerOptions = computed(() => props.model.bots.value.map((bot) => ({value: bot.id, label: bot.name})));
+const items = computed(() => props.model.bots.value.map((bot) => ({id: bot.id, name: bot.name, avatar: props.avatarSource(bot)})));
 const error = computed(() => (props.model.failure.value === null ? null : failureText(props.model.failure.value, t)));
 const reportApproval = (_subject: string, failure: SettingsPageWriteFailure): void => props.reportWriteFailure(t("main.approvalSubject"), failure);
 
@@ -91,22 +93,11 @@ function onCropClosed(): void {
     identity.value?.focusAvatar();
 }
 
-// ---- 焦点（bots.md 输出 26）：建完、删完落到左列的某一行；窄布局里左列藏起来时落到顶上的下拉 ----
-function focusBot(botId: string): void {
-    const row = page.value?.querySelector<HTMLElement>(`[data-bot-rail-item="${CSS.escape(botId)}"]`) ?? null;
-    const rail = row?.closest<HTMLElement>("[data-bot-rail]") ?? null;
-    if (row !== null && rail !== null && getComputedStyle(rail).display !== "none") {
-        row.focus();
-        return;
-    }
-    page.value?.querySelector<HTMLElement>("[data-bot-picker]")?.focus();
-}
-
 // ---- 新建 ----
 const createOpen = ref(false);
 const creating = ref(false);
 const createStatus = ref("");
-/** 建成后等列表跟上的那一步：对话框关完（焦点释放）之后再把焦点放到新 bot 那一行。 */
+/** 建成后等列表跟上的那一步：对话框关完（焦点释放）之后再把焦点放到新 bot 那一格。 */
 let created: Promise<string | null> | null = null;
 
 function openCreate(): void {
@@ -137,20 +128,26 @@ async function onCreateClosed(): Promise<void> {
     const botId = await pending;
     if (botId === null) return;
     await nextTick();
-    focusBot(botId);
+    strip.value?.focusItem(botId);
 }
 
 // ---- 删除 ----
-/** 要删的 bot 在确认框打开时定下；`origin` 是打开它的地方，取消或没删成时焦点回到那里。 */
-const removeTarget = shallowRef<{readonly id: string; readonly name: string; readonly origin: "rail" | "button"} | null>(null);
+/** 要删的 bot 在确认框打开时定下：开着时别的窗口可能删掉它、选中跟着换。 */
+const removeTarget = shallowRef<{readonly id: string; readonly name: string} | null>(null);
 const removeOpen = ref(false);
-/** 确认之后的删除：确认框关闭的动画可能先结束，移焦点要等它，否则焦点落在马上要消失的那一行上。 */
+/** 确认之后的删除：确认框关闭的动画可能先结束，移焦点要等它，否则焦点落在马上要消失的那一格上。 */
 let removal: Promise<string | null> | null = null;
 
-function openRemove(botId: string, origin: "rail" | "button"): void {
-    const bot = props.model.bots.value.find((item) => item.id === botId);
-    if (bot === undefined || !props.model.canRemove.value) return;
-    removeTarget.value = {id: bot.id, name: bot.name, origin};
+/**
+ * 只剩一个与删除中都用 `aria-disabled` 而不是 `disabled`：按钮还能聚焦，只剩一个时悬停与读屏能读到原因（ui-development-spec 第 5 节第 8 条），
+ * 确认框关掉时焦点也还能回到它。点了不动。
+ */
+const removeBlocked = computed(() => !props.model.canRemove.value || props.model.removing.value);
+
+function openRemove(): void {
+    const bot = props.model.current.value;
+    if (bot === null || removeBlocked.value) return;
+    removeTarget.value = {id: bot.id, name: bot.name};
     removal = null;
     removeOpen.value = true;
 }
@@ -159,16 +156,13 @@ function confirmRemove(): void {
     if (removeTarget.value !== null) removal = props.model.remove(removeTarget.value.id);
 }
 
-/** 确认框关完：删掉了，焦点到模型交回的那一行；取消或没删成，回到打开它的地方（右键的那一行或删除按钮）。 */
+/** 确认框关完：删掉了，焦点到模型交回的那一格；取消或没删成，回到删除按钮。 */
 async function onRemoveClosed(): Promise<void> {
-    const target = removeTarget.value;
     const pending = removal;
     removal = null;
-    if (target === null) return;
     const next = pending === null ? null : await pending;
     await nextTick();
-    if (next !== null) focusBot(next);
-    else if (target.origin === "rail" && props.model.bots.value.some((bot) => bot.id === target.id)) focusBot(target.id);
+    if (next !== null) strip.value?.focusItem(next);
     else page.value?.querySelector<HTMLElement>("[data-bot-remove]")?.focus();
 }
 
@@ -203,22 +197,11 @@ function revealMemory(): void {
             <p>{{ t("page.empty") }}</p>
             <Button size="sm" variant="primary" icon-class="i-lucide-plus" data-bot-create="empty" @click="openCreate">{{ t("page.create") }}</Button>
         </div>
-        <div v-else class="bot-page__split">
-            <BotRail
-                class="bot-page__rail"
-                :items="rail"
-                :current="model.current.value.id"
-                :removable="model.canRemove.value"
-                @select="model.select"
-                @create="openCreate"
-                @remove="(id: string) => openRemove(id, 'rail')"
-            />
-            <div class="bot-page__main">
-                <div class="bot-page__picker">
-                    <Select class="bot-page__picker-select" :model-value="model.current.value.id" :options="pickerOptions" size="sm" :aria-label="t('page.rail')" data-bot-picker @update:model-value="model.select" />
-                    <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :aria-label="t('page.create')" data-bot-create="picker" @click="openCreate">{{ t("page.createShort") }}</Button>
-                </div>
-                <div class="bot-page__detail">
+        <template v-else>
+            <BotStrip ref="strip" class="bot-page__strip" :items="items" :current="model.current.value.id" @select="model.select" @create="openCreate" />
+            <SettingsGroup>
+                <!-- 卡片只有这一个直接子元素：头与末尾的删除不要行间的线，几行设置之间的线自己画。 -->
+                <div class="bot-page__detail" data-bot-detail>
                     <BotIdentity
                         ref="identity"
                         :name="model.name.value"
@@ -227,7 +210,6 @@ function revealMemory(): void {
                         :avatar-state="model.avatarState.value"
                         :can-reset="model.current.value.avatar.custom"
                         :error="error"
-                        :removable="model.canRemove.value"
                         :removing="model.removing.value"
                         @name-focus="model.nameFocus()"
                         @name-input="model.nameInput"
@@ -236,18 +218,36 @@ function revealMemory(): void {
                         @name-cancel="model.nameCancel()"
                         @upload="chooseFile"
                         @reset="void model.resetAvatar()"
-                        @remove="openRemove(model.current.value.id, 'button')"
                     />
-                    <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="bot-page__file" tabindex="-1" aria-hidden="true" data-bot-avatar-file @change="onFileChosen" />
-                    <AvatarCropDialog v-model:open="cropOpen" :source="crop" @use="onCropUse" @closed="onCropClosed" />
-                    <!-- 删除进行中这个 bot 的详情不能编辑（输出 26）：主对话与人设两组整块 inert、淡下去，直到回执与列表跟上。 -->
+                    <!-- 删除进行中这个 bot 的详情不能编辑（输出 26）：几行整块 inert、淡下去，直到回执与列表跟上。 -->
                     <div class="bot-page__groups" :class="{'is-removing': model.removing.value}" :inert="model.removing.value" :aria-busy="model.removing.value ? 'true' : undefined" data-bot-groups>
                         <BotMainGroup :profile-label="model.profileLabel.value" :main="model.main.value" :control="model.approvalControl.value ?? undefined" :report="reportApproval" @open-profile="openProfile" @retry="model.retryMain()" />
                         <BotMemoryGroup v-if="memory !== undefined" @open-persona="openPersona" @reveal-memory="revealMemory" />
                     </div>
+                    <div class="bot-page__foot">
+                        <Tooltip :text="t('remove.keepOne')" :disabled="model.canRemove.value">
+                            <Button
+                                class="bot-page__remove"
+                                :class="{'is-blocked': !model.canRemove.value, 'is-busy': model.removing.value}"
+                                size="sm"
+                                variant="danger-ghost"
+                                :aria-disabled="removeBlocked ? 'true' : undefined"
+                                :aria-busy="model.removing.value ? 'true' : undefined"
+                                :aria-describedby="model.canRemove.value ? undefined : keepOneId"
+                                data-bot-remove
+                                @click="openRemove"
+                            >
+                                <Spinner v-if="model.removing.value" size="sm" />
+                                <span class="bot-page__remove-label">{{ t("remove.button", {name: model.current.value.name}) }}</span>
+                            </Button>
+                        </Tooltip>
+                        <span v-if="!model.canRemove.value" :id="keepOneId" hidden>{{ t("remove.keepOne") }}</span>
+                    </div>
                 </div>
-            </div>
-        </div>
+            </SettingsGroup>
+            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="bot-page__file" tabindex="-1" aria-hidden="true" data-bot-avatar-file @change="onFileChosen" />
+            <AvatarCropDialog v-model:open="cropOpen" :source="crop" @use="onCropUse" @closed="onCropClosed" />
+        </template>
         <NewBotDialog
             v-model:open="createOpen"
             :presets="model.presets.value"
@@ -274,14 +274,12 @@ function revealMemory(): void {
 
 <style scoped>
 .bot-page {
-    height: 100%;
-    min-height: 0;
-    container-type: inline-size;
+    min-width: 0;
 }
 
 .bot-page__state {
     display: flex;
-    height: 100%;
+    min-height: 200px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -300,27 +298,8 @@ function revealMemory(): void {
     color: var(--status-danger);
 }
 
-.bot-page__split {
-    display: flex;
-    height: 100%;
-    min-height: 0;
-    gap: var(--space-5);
-}
-
-/* 自己滚动的区域会裁掉贴边控件的焦点环：四周留一点内边距（头像外圈与焦点环更宽，顶上多留一些）。 */
-.bot-page__main {
-    min-width: 0;
-    flex: 1;
-    overflow-y: auto;
-    padding: var(--space-3) var(--space-2) var(--space-5);
-}
-
-.bot-page__detail,
-.bot-page__groups {
-    display: flex;
-    max-width: 720px;
-    flex-direction: column;
-    gap: var(--space-7);
+.bot-page__strip {
+    margin-bottom: var(--space-5);
 }
 
 .bot-page__groups {
@@ -331,31 +310,41 @@ function revealMemory(): void {
     opacity: 0.5;
 }
 
-.bot-page__picker-select {
-    min-width: 0;
-    flex: 1;
+.bot-page__groups > * + * {
+    border-top: var(--border-w) solid var(--divider);
 }
 
-.bot-page__picker {
-    display: none;
+.bot-page__foot {
+    display: flex;
+    justify-content: flex-end;
+    padding-bottom: var(--space-4);
+}
+
+/* 按钮自己的内边距往外让出去，字与上面几行控件的右缘对齐。 */
+.bot-page__remove {
+    max-width: 100%;
+    margin-right: calc(var(--space-4) * -1);
+}
+
+.bot-page__remove-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* 只剩一个：看起来停用，但仍能聚焦、悬停出原因。 */
+.bot-page__remove.is-blocked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.bot-page__remove.is-busy {
+    cursor: progress;
 }
 
 /* 选文件框只经头像菜单打开，输入框本身不显示也不进 Tab 序。 */
 .bot-page__file {
     display: none;
-}
-
-/* 页面不到 600px：左列收成顶上的下拉（输出 14，同 Profile 页）。 */
-@container (max-width: 600px) {
-    .bot-page__rail {
-        display: none;
-    }
-
-    .bot-page__picker {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        margin-bottom: var(--space-5);
-    }
 }
 </style>

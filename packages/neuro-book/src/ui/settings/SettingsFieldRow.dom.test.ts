@@ -36,7 +36,7 @@ async function open(options: Partial<SettingsPageSceneOptions> = {}, props: Reco
     const failures: Array<{subject: string; uncertain: boolean}> = [];
     const scene = createSettingsPageScene({plugin: "example.rows", settings: [quiet] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, onWriteFailure: (subject, failure) => void failures.push({subject, uncertain: failure.uncertain === true}), ...options});
     // 泛型组件的插槽类型推不到 mount 上，按这项设置的值类型写。
-    const wrapper = mount(SettingsFieldRow as never, {props: {context: scene.context, settings: scene.settings, setting: quiet, ...props}, slots: slots as never, global: {provide: provideText(port)}, attachTo: document.body});
+    const wrapper = mount(SettingsFieldRow as never, {props: {context: scene.context, settings: scene.settings, setting: quiet, ...props} as never, slots: slots as never, global: {provide: provideText(port)}, attachTo: document.body});
     cleanup.push(() => {
         wrapper.unmount();
         scene.host.dispose();
