@@ -146,7 +146,7 @@ describe("接不上（输出 10 到 13）", () => {
         const {client, connector} = await open();
         chat = "404-model";
         const result = await run(connector, relay({model: {id: "mine", contextWindow: 16_000}}));
-        expect(result).toMatchObject({ok: false, failure: "model"});
+        expect(result).toMatchObject({ok: false, failure: "model", model: "mine"});
         if (result?.ok !== false || result.provider === null) throw new Error("expected a provider");
         const gone = await client.modelsByReference({references: [`${result.provider}/mine`]});
         expect(gone.ok && gone.value[0]!.row).toBeNull();

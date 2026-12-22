@@ -91,6 +91,8 @@ export interface PanelView {
     readonly count: number;
     readonly failure: ConnectFailureCode | null;
     readonly raw: string | null;
+    /** 接不上时试过的模型 id（“没有这个模型”说的就是它）；没挑到模型就失败时为 null。 */
+    readonly failedModel: string | null;
     readonly connected: ConnectedModel | null;
     /** 选模型页上现在选着的那一个。 */
     readonly chosen: ModelRow | null;
@@ -136,7 +138,7 @@ export interface ConnectPanelOptions {
 
 const emptyDraft = (): KeyDraft => ({key: "", region: null, local: "ollama", url: "", api: null, auth: null, proxy: null, proxyUrl: "", headers: null, modelName: "", modelWindow: "", autoAdd: null});
 const initialView = (): PanelView => ({
-    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null,
+    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null, failedModel: null,
     connected: null, chosen: null, binding: false, bindFailed: false, templates: [], recommendedPrice: null,
     current: {api: "openai-completions", apis: ALL_APIS, auth: "default", autoAdd: true, headers: {}}, detect: null,
 });
@@ -195,7 +197,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
     }
 
     /** 换页时收掉上一页的结论：失败说明、进度。 */
-    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null});
+    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null, failedModel: null});
 
     async function choose(target: string): Promise<void> {
         cancel();
@@ -303,7 +305,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         if (result.provider !== null && (target === LOCAL_TARGET || target === RELAY_TARGET)) created.set(target, result.provider);
         if (!result.ok) {
             const keySaved = view.value.keySaved || result.keySaved;
-            patch({phase: "idle", failure: result.failure, raw: result.raw, keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
+            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
         patch({phase: "idle", page: "pick-model", direction: "forward", connected: {provider: result.provider, row: result.model}, chosen: result.model, keySaved: true, draft: {...view.value.draft, key: ""}, bindFailed: false});

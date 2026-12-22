@@ -3,26 +3,32 @@
  * 还没有模型时聊天区的第一屏（同名 .md，agent/conversation.md 输出 79）：一张图、一句话、一个“接上模型”。按钮只发事件，宿主据此
  * 打开接上模型面板（没有面板服务时回落到设置里的“服务商与模型”）。
  */
+import {computed} from "vue";
+
 import {Button} from "@notnotype/nb-ui/components";
 
 import {useAgentPageText} from "../text";
 
 defineOptions({name: "ModelDoor"});
 
-defineProps<{
-    /** 联系人的名字（“星璃就能陪你……”）。 */
+const props = defineProps<{
+    /** 联系人的名字（“星璃就能陪你……”）；没有联系人时为空串，写“AI”。 */
     name: string;
+    /** 别的 bot 的头像（conversation.md 输出 79）；星璃与没有头像的为 null，画星璃的立绘。 */
+    avatar?: string | null;
 }>();
 const emit = defineEmits<{(e: "connect"): void}>();
 const t = useAgentPageText();
 const doorImage = new URL("../assets/model-door.webp", import.meta.url).href;
+const image = computed(() => props.avatar ?? doorImage);
+const shownName = computed(() => (props.name === "" ? "AI" : props.name));
 </script>
 
 <template>
     <div class="model-door" data-model-door>
-        <img class="model-door__image" :src="doorImage" alt="" width="112" height="112">
+        <img class="model-door__image" :class="{'model-door__image--avatar': props.avatar != null}" :src="image" alt="" width="112" height="112">
         <h2 class="model-door__title">{{ t("conversation.messages.noModel.title") }}</h2>
-        <p class="model-door__body">{{ t("conversation.messages.noModel.body", {name}) }}</p>
+        <p class="model-door__body">{{ t("conversation.messages.noModel.body", {name: shownName}) }}</p>
         <Button variant="accent" class="model-door__action" data-model-door-connect @click="emit('connect')">{{ t("conversation.messages.noModel.action") }}</Button>
     </div>
 </template>
@@ -42,6 +48,11 @@ const doorImage = new URL("../assets/model-door.webp", import.meta.url).href;
     display: block;
     width: 112px;
     height: 112px;
+}
+/* 头像是方图：裁成圆，与联系人列表里的头像同一形状。 */
+.model-door__image--avatar {
+    border-radius: 50%;
+    object-fit: cover;
 }
 :global(html[data-nb-appearance="dark"]) .model-door__image {
     filter: brightness(0.92);

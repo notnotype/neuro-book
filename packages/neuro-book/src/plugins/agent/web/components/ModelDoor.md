@@ -15,7 +15,10 @@
 ## 数据
 
 ```ts
-defineProps<{name: string}>();                  // 联系人的名字
+defineProps<{
+    name: string;                 // 联系人的名字；空串时写“AI”
+    avatar?: string | null;       // 别的 bot 的头像（裁成圆）；星璃与没有头像的为 null，画星璃的立绘
+}>();
 defineEmits<{(e: "connect"): void}>();
 ```
 

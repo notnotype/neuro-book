@@ -51,7 +51,8 @@ export type ConnectResult =
      * `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”；`keySaved` 是这次
      * 给的密钥已经存下，界面可以清掉密钥框、下次不用重贴。
      */
-    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean};
+    /** `model`：试过的模型 id（失败为 `model` 时说的就是它）；还没挑到模型就失败时不给。 */
+    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean; readonly model?: string};
 
 export interface ModelConnector {
     /** 只做找到或建出这家、写改过的项、写密钥，不拉列表、不检测（“测一下”之前）。中止时交回 null。 */
@@ -264,7 +265,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         if (!checked.value.ok) {
             const failure = connectFailureOf(checked.value, place);
             if (failure === "model" && addedManual) await remote.removeModel({provider, id: model.id});
-            return failed(failure, checked.value.raw);
+            return {ok: false, failure, provider, raw: checked.value.raw, keySaved, model: model.id};
         }
         return {ok: true, provider, model, reference: `${provider}/${model.id}`, ms: Math.max(1, Math.round(clock.now() - started))};
     }

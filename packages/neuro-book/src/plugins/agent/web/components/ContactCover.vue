@@ -18,7 +18,7 @@ defineOptions({name: "ContactCover"});
 export type ContactCoverState =
     | {readonly kind: "pick-bot"}
     /** 还没有模型、也没有在途的联系人（没有会话时的聊天区，conversation.md 输出 79）：`name` 是第一屏那句话里的名字。 */
-    | {readonly kind: "no-model"; readonly name: string}
+    | {readonly kind: "no-model"; readonly name: string; readonly avatar?: string | null}
     | {readonly kind: "missing"}
     | {readonly kind: "pending"; readonly pending: PendingContact};
 
@@ -67,7 +67,7 @@ const contentKey = computed(() => {
             <div v-if="panel !== null" key="connect" class="contact-cover__panel" data-messages-connect>
                 <component :is="panel" @leave="emit('leave-connect')" />
             </div>
-            <ModelDoor v-else-if="noModel" key="no-model" :name="doorName" @connect="emit('connect')" />
+            <ModelDoor v-else-if="noModel" key="no-model" :name="doorName" :avatar="props.cover.kind === 'no-model' ? props.cover.avatar ?? null : null" @connect="emit('connect')" />
             <div v-else :key="contentKey" class="contact-cover__content">
                 <template v-if="props.cover.kind === 'pick-bot'">
                     <p class="contact-cover__body" data-messages-pick-bot>{{ t("conversation.messages.pickBot") }}</p>

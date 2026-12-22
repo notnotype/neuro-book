@@ -147,7 +147,7 @@ defineExpose({
                     :key-url="keyUrl"
                     :top-up-url="guide?.topUpUrl ?? null"
                     :local="local ? LOCAL_APPS[draft.local] : null"
-                    :model="draft.modelName"
+                    :model="view.failedModel ?? draft.modelName"
                     :proxy-url="draft.proxyUrl"
                     @update:proxy-url="set('proxyUrl', $event)"
                 />

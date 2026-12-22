@@ -52,6 +52,15 @@ describe("盖层的英文界面", () => {
         expect(wrapper.get(".model-door__body").text()).toBe("接上一个 AI 模型，\n星璃就能陪你聊剧情、看稿子。");
     });
 
+    it("第一屏：没有联系人时名字写 AI；别的 bot 给了头像就画头像（裁成圆），否则画星璃的立绘", () => {
+        const none = show({kind: "no-model", name: ""}, true, chinese);
+        expect(none.get(".model-door__body").text()).toBe("接上一个 AI 模型，\nAI就能陪你聊剧情、看稿子。");
+        expect(none.get(".model-door__image").attributes("src")).toContain("model-door");
+        const other = show({kind: "no-model", name: "老陈", avatar: "/api/bots/chen.png"}, true, chinese);
+        expect(other.get(".model-door__image").attributes("src")).toBe("/api/bots/chen.png");
+        expect(other.get(".model-door__image").classes()).toContain("model-door__image--avatar");
+    });
+
     it("正在打开、打不开：文字走英文目录", () => {
         expect(show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "opening"}}).get("[data-messages-opening]").text()).toBe("Opening the conversation…");
         const failed = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "failed", code: "session-busy"}});
