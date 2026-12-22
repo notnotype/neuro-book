@@ -153,7 +153,7 @@ test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己
 });
 
 // 验收 28 的没有模型：状态根里没有任何模型设置，点星璃，聊天区盖着写“星璃要用模型才能回话”的封面。自己起一个服务端，不依赖别的用例。
-test("没有配模型的状态根点星璃：封面正文写“星璃要用模型才能回话”，有添加服务商的按钮，没有输入框可发话", async ({browser}) => {
+test("没有配模型的状态根点星璃：聊天区是“还没有模型”的第一屏，写出星璃、有“接上模型”，没有输入框可发话", async ({browser}) => {
     const bare = await createTestTmpRoot("neuro-book-e2e", "bots-chat-no-model");
     const projectDir = join(bare, "Book");
     const id = randomUUID();
