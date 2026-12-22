@@ -1,33 +1,91 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>设置窗口 · 融合稿</title>
+<title>设置窗口 · 其余八页定稿画稿（对齐 t17 新控件）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
-  body { margin: 0; background: var(--bg-main, #f4f4f3); color: var(--text-main, #222); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
-  .panel { background: var(--bg-panel, #fff); border: 1px solid var(--divider, rgba(0,0,0,.12)); border-radius: 14px; overflow: hidden; }
-  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fff); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
-  .card:hover { border-color: color-mix(in srgb, var(--text-main, #222) 40%, transparent); }
-  .card[data-selected="true"] { border-color: var(--text-main, #222); box-shadow: 0 0 0 1px var(--text-main, #222); }
-  .card img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
-  .card span { display: block; padding: 10px 14px; font-size: 14px; }
-  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
-  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
-  :focus-visible { outline: 2px solid var(--text-main, #222); outline-offset: 2px; }
+  body { margin: 0; background: var(--bg-main, #f4efe6); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.11)); border-radius: 16px; overflow: hidden; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #1f1d1a) 40%, transparent); }
+  .card[data-selected="true"] { border-color: #2e5a78; box-shadow: 0 0 0 1.5px #2e5a78; }
+  .card .title { display: block; padding: 10px 14px 4px; font-size: 14px; font-weight: 600; }
+  .card .desc { display: block; padding: 0 14px 10px; font-size: 12.5px; opacity: .74; line-height: 1.45; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
+  .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 10px; resize: vertical; }
+  :focus-visible { outline: 2px solid #2e5a78; outline-offset: 2px; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
-<main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
-  <header><h1 class="text-2xl font-semibold">设置窗口 · 融合稿</h1><p class="text-sm mt-1 opacity-70">左栏上面两本书换作品范围，选一次各页都跟着走。最下面中间的开关切画面和深色。</p></header>
-  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">融合稿</h2><button type="button" class="btn" data-nbdev-skip onclick="full('set-4/index.html','设置融合稿')">全屏试玩</button></div><div data-nbdev-embed="set-4/index.html" data-height="900"></div></section>
-  <section data-nbdev-question="t15-set3-ok" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">两本书一样宽，控件圆了一档，这样行吗？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="行，就按它做" onclick="pick(this)"><span>行，就按它做（建议）</span></button><button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="还要改" onclick="pick(this)"><span>还要改</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="还有哪里要改" oninput="note('t15-set3-ok', this.value)"></textarea></section>
-  </main>
+<main class="max-w-[1520px] mx-auto px-5 py-6 space-y-6">
+  <header>
+    <h1 class="text-2xl font-semibold">设置窗口 · 其余八页定稿画稿（对齐 t17 新控件）</h1>
+    <p class="text-sm mt-1 opacity-75">补齐作品、服务商与模型（含无模型态与外部 Agent）、Bot、本领与联网、网络代理、统计与隐私、插件、高级八页；「新对话的松紧」合成一处并加「另设了的 Bot」，单本书外观仅放开配色与明暗，权限规矩已换真实路径 <code>manuscripts.binder/</code>。底栏可直切各页、没模型态与深色模式。</p>
+  </header>
+
+  <section class="panel">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <h2 class="text-base font-semibold">完整设置窗口 12 页活原型（默认亮色，底栏可切全部八页与深色）</h2>
+      <button type="button" class="btn" data-nbdev-skip onclick="full('set-rest/index.html','设置窗口其余八页')">全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="set-rest/index.html" data-nbdev-embed-title="设置窗口其余八页" data-height="900"></div>
+  </section>
+
+  <section data-nbdev-question="t15-setrest-verdict" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 其余八页整体布局与视觉（含 t17 新控件对齐与单书范围锁），可以定稿进真机实装吗？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+      <button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="定稿通过，按这套装进真实设置窗口" onclick="pick(this)">
+        <span class="title">定稿通过（建议）</span>
+        <span class="desc">八页结构、Bot 页、动手前先问另设与单书外观锁都顺手，直接按此进实装</span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="还要微调（见下方说明）" onclick="pick(this)">
+        <span class="title">还要微调</span>
+        <span class="desc">在下方写明哪一页还要改</span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对设置八页的整体意见" placeholder="有想调整的页面或交互直接写在这里" oninput="note('t15-setrest-verdict', this.value)"></textarea>
+  </section>
+
+  <section data-nbdev-question="t15-setrest-profile-mode" data-nbdev-recommend="remove-profile" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">2. 松紧合成一处后，岗位（Profile）自己的「新对话松紧」要不要真的去掉？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+      <button type="button" class="card" data-nbdev-option="remove-profile" data-nbdev-label="去掉岗位松紧，只留「总的 + 某个 Bot 另设」" onclick="pick(this)">
+        <span class="title">去掉岗位松紧（建议）</span>
+        <span class="desc">只留「全局一处 + 某个 Bot 另设」，心智最直觉、不会互相打架</span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="keep-profile" data-nbdev-label="保留岗位自己的松紧" onclick="pick(this)">
+        <span class="title">保留岗位自己的松紧</span>
+        <span class="desc">维持现状，不同岗位仍可各自设默认松紧</span>
+      </button>
+    </div>
+  </section>
+
+  <section data-nbdev-question="t15-setrest-ext-and-prose" data-nbdev-recommend="merge-ext-drop-prose" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">3. 两项产品差异：① 外部 Agent（MCP）并进「服务商与模型」就地改 vs 单独一页；② 外观里产品还没有的「每行字数」「段首空两格」排开发还是先删？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+      <button type="button" class="card" data-nbdev-option="merge-ext-drop-prose" data-nbdev-label="外部 Agent 并进服务商页就地改；每行字数/段首空两格先从稿里拿掉" onclick="pick(this)">
+        <span class="title">并进服务商页 + 暂拿掉两项（建议）</span>
+        <span class="desc">外部 Agent 跟着模型收拢好找；未实现的两项排版先不画假开关</span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="merge-ext-build-prose" data-nbdev-label="外部 Agent 并进服务商页；每行字数与段首空两格排进开发" onclick="pick(this)">
+        <span class="title">并进服务商页 + 排开发做两项</span>
+        <span class="desc">外部 Agent 收拢，同时把每行字数与段首空两格做进编辑器</span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="keep-separate" data-nbdev-label="外部 Agent 保持单独一页（下方写两项排版怎么处理）" onclick="pick(this)">
+        <span class="title">外部 Agent 保持单独一页</span>
+        <span class="desc">维持产品现行独立设置页，细节在备注写明</span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对两项差异的补充说明" placeholder="如需拆开选或补充意见请写这里" oninput="note('t15-setrest-ext-and-prose', this.value)"></textarea>
+  </section>
+</main>
 <script>
-const QS = ["t15-set3-ok"];
+const QS = ["t15-setrest-verdict", "t15-setrest-profile-mode", "t15-setrest-ext-and-prose"];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
@@ -50,7 +108,9 @@ window.addEventListener('DOMContentLoaded', () => {
   if (!window.nbdev) return;
   if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
   if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
-  if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  if (window.nbdev.draft && window.nbdev.draft.onChange) {
+    window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  }
 });
 </script>
 </body>
