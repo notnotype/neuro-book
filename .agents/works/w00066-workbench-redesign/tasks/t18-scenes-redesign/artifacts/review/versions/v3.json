@@ -1,0 +1,340 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t18-scenes-redesign",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "withdraw",
+    "kind": "review",
+    "title": "五景工作台重设计 · Round A 10 席中期挑优（v2）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "346216c3c2e8e281f266b110d1e5a369a3bbdce5ff9185997d4a76f5e748a200",
+    "files": [
+        "a-a/index.html",
+        "a-a/thumb1.webp",
+        "a-a/thumb2.webp",
+        "a-b/index.html",
+        "a-b/thumb1.webp",
+        "a-b/thumb2.webp",
+        "c-a/index.html",
+        "c-a/thumb1.webp",
+        "c-a/thumb2.webp",
+        "c-b/index.html",
+        "c-b/thumb1.webp",
+        "c-b/thumb2.webp",
+        "g-a/index.html",
+        "g-a/thumb1.webp",
+        "g-a/thumb2.webp",
+        "g-b/index.html",
+        "g-b/thumb1.webp",
+        "g-b/thumb2.webp",
+        "index.html",
+        "p-a/index.html",
+        "p-a/thumb1.webp",
+        "p-a/thumb2.webp",
+        "p-b/index.html",
+        "p-b/thumb1.webp",
+        "p-b/thumb2.webp",
+        "w-a/index.html",
+        "w-a/thumb1.webp",
+        "w-a/thumb2.webp",
+        "w-b/index.html",
+        "w-b/thumb1.webp",
+        "w-b/thumb2.webp"
+    ],
+    "questions": [
+        {
+            "id": "scene-writing",
+            "type": "single",
+            "label": "1. 「写作景」专属组件（精装章目栏 + 正文速查卡/参考栏 + W-5 硫酸纸批注 + FA-1 随写助手）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 精装浮岛一体化写作台（参考浮岛 + 自动避让 FA-1）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 极致书房降噪（右侧边栏眉批式硫酸纸 + 轻浮珠 FA-1）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 职业长篇态势协同（卷进度/日更条 + 本场人物与伏笔微缩脉络参考岛）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 3,
+                "reason": "explicit"
+            }
+        },
+        {
+            "id": "scene-canon",
+            "type": "single",
+            "label": "2. 「设定景」专属组件（设定档案/伏笔脉络双切 + 图鉴总览墙 ↔ 活页详情衔接）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 藏书票图鉴墙 + 常用活页直达"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 精装世界观画册图鉴 + 书房批注抽屉"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 三态速切资料馆（与写作景实时同步改动）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "scene-agent",
+            "type": "single",
+            "label": "3. 「Agent 景」专属组件（去 Session 化 Bot 名单 + 派出去的活 Diff 托盘 + 对照正文浮岛）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · t15/bots 原汁原味主舞台 + 对照正文高亮撤销"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 静谧书案对谈室 + 字符级行内红绿 Diff"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 高频多任务手风琴连续批复台"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "pick-writing",
+            "type": "single",
+            "label": "1. 「写作景」选哪一稿，或直接采纳融合配方？",
+            "options": [
+                {
+                    "value": "w-a",
+                    "label": "写作 A · 书斋精装沉浸派"
+                },
+                {
+                    "value": "w-b",
+                    "label": "写作 B · 职业长篇日更效能派"
+                },
+                {
+                    "value": "blend",
+                    "label": "采纳融合配方（或下方点名微调）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "pick-canon",
+            "type": "single",
+            "label": "2. 「设定景」选哪一稿，或直接采纳融合配方？",
+            "options": [
+                {
+                    "value": "c-a",
+                    "label": "设定 A · 博物画册策展派"
+                },
+                {
+                    "value": "c-b",
+                    "label": "设定 B · 百章高频速查手账派"
+                },
+                {
+                    "value": "blend",
+                    "label": "采纳融合配方（或下方点名微调）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "pick-causal",
+            "type": "single",
+            "label": "3. 「剧情·因果景」选哪一稿，或直接采纳融合配方？",
+            "options": [
+                {
+                    "value": "p-a",
+                    "label": "因果 A · 导演时空脉络画布派"
+                },
+                {
+                    "value": "p-b",
+                    "label": "因果 B · 编辑部故事板推演派"
+                },
+                {
+                    "value": "blend",
+                    "label": "采纳融合配方（或下方点名微调）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "pick-arrange",
+            "type": "single",
+            "label": "4. 「剧情·编排景」选哪一稿，或直接采纳融合配方？",
+            "options": [
+                {
+                    "value": "a-a",
+                    "label": "编排 A · 双层同轴叙事织机派"
+                },
+                {
+                    "value": "a-b",
+                    "label": "编排 B · 卷章稿案与小抄协同派"
+                },
+                {
+                    "value": "blend",
+                    "label": "采纳融合配方（或下方点名微调）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "pick-agent",
+            "type": "single",
+            "label": "5. 「Agent 景」选哪一稿，或直接采纳融合配方？（注：#65 Bot 委托单 r2 定调后也会无缝并入本景）",
+            "options": [
+                {
+                    "value": "g-a",
+                    "label": "Agent A · 书房多搭子协同室派"
+                },
+                {
+                    "value": "g-b",
+                    "label": "Agent B · 交办委托与批复指挥台派"
+                },
+                {
+                    "value": "blend",
+                    "label": "采纳融合配方（或下方点名微调）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "global-islands",
+            "type": "single",
+            "label": "6. 【全局取舍 1/3】写作景 & 因果景首屏默认开几座岛？",
+            "options": [
+                {
+                    "value": "two-islands",
+                    "label": "默认两岛（左导航 + 中主舞台），右岛本场速查/参谋台按需一键展开（推荐）"
+                },
+                {
+                    "value": "three-islands",
+                    "label": "默认三岛全开，零点击直接看到本场速查与信息差参谋台"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "global-worldline",
+            "type": "single",
+            "label": "7. 【全局取舍 2/3】作品存在多世界线/回溯线时，世界线选择器放哪里？",
+            "options": [
+                {
+                    "value": "top-bar-conditional",
+                    "label": "条件提级到 44px 顶栏作品名旁，切一次五景联动（单线作品自动隐藏，推荐）"
+                },
+                {
+                    "value": "scene-header-local",
+                    "label": "留在设定景与因果景的 46px 岛头内部局部切换"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "global-canon-landing",
+            "type": "single",
+            "label": "8. 【全局取舍 3/3】切入「设定景」默认先看到什么？",
+            "options": [
+                {
+                    "value": "gallery-pinned",
+                    "label": "固定首标签为「藏书票图鉴墙」，右侧保留已打开的设定条目标签（推荐）"
+                },
+                {
+                    "value": "last-entry",
+                    "label": "直达上次查看的单条目活页，图鉴墙作为左栏顶部入口按需点入"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-22T09:35:49.413Z"
+}
