@@ -170,18 +170,18 @@ test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目�
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
     const names = await entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
-    expect(names.slice(0, 5)).toEqual(["人物", "关系", "目标", "知道什么", "经历"]);
+    expect(names.slice(0, 6)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历"]);
     await selectTab(entryTab(page, "知道什么"));
     const knowing = entryPage(page).locator("[data-knowing-view]");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("信错了");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("哥哥那几年不想回家，也不想管她");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "星瑕做过魔法少女"})).toContainText("忘了");
 
-    // 去掉默认版式末尾冗余通用“字段”小节，保留独立的“听过的说法”可写区；点“改”开确认条。
+    // 去掉默认版式末尾冗余通用“字段”小节，保留独立的“听过的说法”可写区；点“改”在右侧抽屉里改。
     await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
     const heard = knowing.locator("[data-knowing-heard]");
     await expect(heard).toBeVisible();
-    const confirm = entryPage(page).locator("[data-confirm-bar]");
+    const confirm = page.locator("[data-edit-drawer] [data-confirm-drawer]");
     await expect(confirm).toHaveCount(0);
     await heard.getByRole("button", {name: "改听过的说法"}).click();
     await expect(confirm).toBeVisible();

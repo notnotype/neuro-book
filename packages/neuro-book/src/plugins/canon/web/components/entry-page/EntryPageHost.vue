@@ -331,15 +331,15 @@ const tabs = computed<EntryTab[]>(() => {
     if (storyStarted.value || (total ?? 0) > 0) items.push({value: "plot", label: text("entry.tabs.plot"), iconClass: PLOT_ICON, segment: "view", ...(total === undefined || total === 0 ? {} : {count: total})});
     return items;
 });
-// 没选过分页时：有主文字先看文字，没有主文字先看第一个模块（空的文字分页不当缺省）。
+// 没选过分页时选第一个分页：两个以上模块时是“全部模块”（输出 9）。只有一个模块、又没有主文字时先看那个模块（空的文字分页不当缺省）。
 // 条目还没读到、作品里也没有剧情时分页是空的（“情节”不出），这时先按文字。
-// “全部模块”不当缺省：打开时仍先看种类登记的模块或文字（输出 9）。
 const firstTab = computed(() => {
-    const own = tabs.value.filter((item) => item.value !== ALL);
-    return ((view.value?.text.length ?? 0) === 0 ? own.find((item) => item.value.startsWith(DATA)) ?? own[0] : own[0])?.value ?? "text";
+    const first = tabs.value[0]?.value ?? "text";
+    if (first === ALL || (view.value?.text.length ?? 0) > 0) return first;
+    return tabs.value.find((item) => item.value.startsWith(DATA))?.value ?? first;
 });
-// 有没提交的主文字稿时先看文字（直接进编辑，输出 45），排在它前面的人物分页这时不当缺省（输出 9）。稿是读完存储才知道的：读到时
-// 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回人物分页。
+// 有没提交的主文字稿时先看文字（直接进编辑，输出 45），排在它前面的分页这时不当缺省（输出 9）。稿是读完存储才知道的：读到时
+// 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回缺省的分页。
 // 两份稿各自读存储，谁先读到不一定：版式稿先到、把分页定在它的模块上以后，主文字稿再读到时照样改成“文字”（主文字优先）。
 let layoutPickedTab: string | null = null;
 watch(() => props.draft.state.draft !== null, (editing) => {
@@ -1442,8 +1442,8 @@ const passageReference = (anchor: HTMLElement): PopoverReference => {
     };
 };
 const openInline = (path: string, options?: EditOpenOptions): void => {
-    // “全部模块”里不在卡片里就地展开（会把下面的卡片推开）：同一份输入改在右侧抽屉里。
-    if (tab.value === ALL) {
+    // “全部模块”里不在卡片里就地展开（会把下面的卡片推开）：同一份输入改在右侧抽屉里。页头的名字、简介不在卡片里，照旧用浮层（输出 38）。
+    if (tab.value === ALL && HEAD_FIELDS[path] === undefined) {
         edit.open(path, {...(options?.value === undefined ? {} : {value: options.value}), ...(options?.intent === undefined ? {} : {intent: options.intent})});
         return;
     }

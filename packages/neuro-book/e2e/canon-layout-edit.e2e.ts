@@ -105,6 +105,7 @@ async function openEntry(page: Page): Promise<void> {
     if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.locator("[data-tree-toggle]").click();
     await row(page, "星瑾").click();
     await expect(entryPage(page).locator("h1")).toHaveText("星瑾");
+    await selectTab(tab(page, "人物"));
 }
 
 /** 切到源文字模式并等输入框建好。 */
@@ -167,7 +168,7 @@ test("场景 1：新建人物、给“说话方式”填个值；编辑版式删
     await empty.getByRole("button", {name: "新建人物"}).click();
     await page.locator("[data-new-entry] input").first().fill("星瑾");
     await page.getByRole("dialog").getByRole("button", {name: "新建", exact: true}).click();
-    await expect(tab(page, "人物")).toHaveAttribute("aria-selected", "true");
+    await selectTab(tab(page, "人物"));
     await expectDefaultLayout(page);
 
     // 先给“说话方式”填一个值。

@@ -72,11 +72,11 @@ const headingId = `module-card-${props.namespace}`;
             <h2 :id="headingId" class="module-card__title">{{ props.label }}</h2>
             <span class="module-card__meta">{{ text("overview.fields", {count: props.fields}) }}</span>
             <span class="flex-1" />
-            <Button size="sm" variant="ghost" :disabled="props.layoutReason !== ''" :title="props.layoutReason || undefined" :aria-label="text('overview.layoutFor', {module: props.label})" data-module-card-layout @click="emit('layout')">
-                <span class="i-lucide-code-xml size-3.5" aria-hidden="true" />{{ text("overview.layout") }}
+            <Button size="sm" variant="ghost" :disabled="props.layoutReason !== ''" :title="props.layoutReason || text('overview.layoutFor', {module: props.label})" :aria-label="text('overview.layoutFor', {module: props.label})" data-module-card-layout @click="emit('layout')">
+                <span class="i-lucide-code-xml size-3.5" aria-hidden="true" /><span class="module-card__action">{{ text("overview.layout") }}</span>
             </Button>
-            <Button size="sm" variant="ghost" :aria-label="text('overview.focusFor', {module: props.label})" data-module-card-focus @click="emit('focus')">
-                <span class="i-lucide-maximize-2 size-3.5" aria-hidden="true" />{{ text("overview.focus") }}
+            <Button size="sm" variant="ghost" :title="text('overview.focusFor', {module: props.label})" :aria-label="text('overview.focusFor', {module: props.label})" data-module-card-focus @click="emit('focus')">
+                <span class="i-lucide-maximize-2 size-3.5" aria-hidden="true" /><span class="module-card__action">{{ text("overview.focus") }}</span>
             </Button>
         </header>
         <div class="module-card__body">
@@ -112,6 +112,7 @@ const headingId = `module-card-${props.namespace}`;
     background: var(--panel-surface);
 }
 .module-card__head {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -140,6 +141,12 @@ const headingId = `module-card-${props.namespace}`;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+/* 手机宽的编辑区里两个按钮只剩图标（名字在悬停提示与读屏名里），卡头不把页面撑出横向滚动。 */
+@container (max-width: 22rem) {
+    .module-card__action {
+        display: none;
+    }
 }
 .module-card__body {
     padding: 4px 16px 16px;

@@ -108,7 +108,7 @@ test("人物分页按默认版式画：整块的 PersonFacts 在上（不是按�
     await empty.getByRole("button", {name: "新建人物"}).click();
     await page.locator("[data-new-entry] input").first().fill("星瑾");
     await page.getByRole("dialog").getByRole("button", {name: "新建", exact: true}).click();
-    await expect(tab(page, "人物")).toHaveAttribute("aria-selected", "true");
+    await selectTab(tab(page, "人物"));
 
     const facts = blockTag(page, "PersonFacts");
     await expectBlockNotInButton(facts);
@@ -182,9 +182,9 @@ test("剧情的知道什么分页默认仅摆 KnowingBoard（不再拼接冗余�
     await expect(heard).toBeVisible();
     await expect(heard.locator("[data-field-table]")).toBeVisible();
     await expect(layoutOf(page).locator("button:has([data-field-table])")).toHaveCount(0);
-    // 字段表是能改的：点“改听过的说法”开确认条，取消关上。
+    // 字段表是能改的：点“改听过的说法”在右侧抽屉里改，取消关上。
     await selectTab(tab(page, "知道什么"));
-    const confirm = entryPage(page).locator("[data-confirm-bar]");
+    const confirm = page.locator("[data-edit-drawer] [data-confirm-drawer]");
     await expect(confirm).toHaveCount(0);
     await layoutOf(page).locator("[data-field-table]").getByRole("button", {name: "改听过的说法"}).click();
     await expect(confirm).toBeVisible();
@@ -236,12 +236,12 @@ test("把只有 <PersonFacts /> 的一段写进主文字：文字分页里它是
 
 /**
  * 页面或视图里会横着滚的地方：根自己、它里面 `overflow-x` 是 auto 或 scroll 的元素、它外面最近的那个滚动容器，内容比宽度宽的都算；
- * 再加上整页。空数组是没有（与 canon-author.e2e.ts 的同名函数同一个量法）。横排的分页条放不下时本来就在自己里面横向滚动，不算。
+ * 再加上整页。空数组是没有（与 canon-author.e2e.ts 的同名函数同一个量法）。横排的分页条与时光书签带放不下时本来就在自己里面横向滚动，不算。
  */
 async function horizontalScrolls(root: Locator): Promise<string[]> {
     return root.first().evaluate((element) => {
         const scrolls = (node: Element) => ["auto", "scroll"].includes(getComputedStyle(node).overflowX);
-        const candidates = [element, ...element.querySelectorAll("*")].filter((node) => node === element || (scrolls(node) && node.getAttribute("aria-label") !== "条目的分页"));
+        const candidates = [element, ...element.querySelectorAll("*")].filter((node) => node === element || (scrolls(node) && node.getAttribute("aria-label") !== "条目的分页" && node.closest("[data-timeline-band]") === null));
         for (let up = element.parentElement; up !== null; up = up.parentElement) {
             if (!scrolls(up)) continue;
             candidates.push(up);

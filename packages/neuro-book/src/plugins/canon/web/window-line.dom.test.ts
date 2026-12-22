@@ -112,7 +112,7 @@ describe("窗口在看的线", () => {
 
         const page = standIn.page<EntryPageState>(ENTRY_PAGE);
         const component: Component = await page.load();
-        const context: EditorPageContext<EntryPageState> = {recent: [], arg: starId, state: reactive(page.initialState!(starId))};
+        const context: EditorPageContext<EntryPageState> = {recent: [], arg: starId, state: reactive({...page.initialState!(starId), tab: "text"})};
         const wrapper = mount(component, {props: {context}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         // 缺省位置是第 2 章末尾，按章节自动读的是主线。
