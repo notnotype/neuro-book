@@ -3,7 +3,7 @@
  * 同一个键有几行时取文件里最早的那条有效的；坏行跳过并写诊断。删掉它只会让值暂时回到“未归纳”。
  */
 
-import {dirname} from "node:path";
+import {parentDir} from "../core/file-paths";
 
 import type {LogFiles} from "./files";
 
@@ -34,6 +34,6 @@ export async function loadReductions(files: LogFiles, path: string): Promise<Red
 }
 
 export async function appendReduction(files: LogFiles, path: string, key: string, text: string): Promise<void> {
-    await files.mkdirp(dirname(path));
+    await files.mkdirp(parentDir(path));
     await files.append(path, encoder.encode(`${JSON.stringify({key, text})}\n`));
 }

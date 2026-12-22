@@ -33,6 +33,15 @@ function closure(entry: string): Set<string> {
     return seen;
 }
 
+test("子路径 ./service 的导入闭包不到 node:* 与 bun:*：世界服务的文件、锁、时钟都经端口注入，浏览器里也能跑", () => {
+    const files = [...closure(join(SRC, "service", "index.ts"))];
+    // 分段日志与归纳缓存的格式逻辑（node/log.ts、node/cache.ts）在闭包里，它们只经 LogFiles 端口读写
+    expect(files.map((file) => relative(SRC, file))).toContain(join("node", "log.ts"));
+    const offenders = files.filter((file) => /from\s+["'](?:node|bun):|import\(\s*["'](?:node|bun):/u.test(readFileSync(file, "utf8")));
+    expect(offenders.map((file) => relative(SRC, file))).toEqual([]);
+    expect(files.map((file) => relative(SRC, file)).filter((file) => file.startsWith("sample/"))).toEqual([]);
+});
+
 test("子路径 ./schema 只依赖 TypeBox：不带引擎与渲染", () => {
     const files = [...closure(join(SRC, "schema.ts"))];
     const packages = new Set(files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+["']([^."'][^"']*)["']/gmu)].map((match) => match[1]!.split("/")[0]!)));

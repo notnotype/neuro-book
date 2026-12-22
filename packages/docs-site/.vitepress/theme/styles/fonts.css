@@ -1,0 +1,22 @@
+/*
+ * 全站字体：正文与界面用霞鹜文楷屏幕阅读 GB 版（与阅读器 nb-reader 同一份 npm 包，按 unicode-range 分片，
+ * 浏览器只下载页面用到的字所在的片，不缺字也不走外部 CDN）；品牌字 Fraunces 只有拉丁子集；等宽用 Geist Mono。
+ * 许可：三者均为 SIL Open Font License 1.1。
+ */
+@import "lxgw-wenkai-screen-web/lxgwwenkaigbscreen/result.css";
+
+@font-face {
+  font-family: "NB Fraunces";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/fraunces-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "NB Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../fonts/GeistMono-Medium.otf") format("opentype");
+}

@@ -2,13 +2,14 @@
     "name": "@notnotype/nb-canon",
     "version": "0.1.0",
     "private": true,
-    "description": "作者视角的世界引擎内核：条目、剧情变更与修订的模型与计算、渲染与带值写法、世界服务的语义；前后端共用，./node 是分段日志的存储",
+    "description": "作者视角的世界引擎内核：条目、剧情变更与修订的模型与计算、渲染与带值写法、世界服务的语义；前后端共用，./service 是不带磁盘实现、浏览器也能跑的世界服务，./node 另给分段日志的 Bun 文件端口",
     "type": "module",
     "module": "src/index.ts",
     "exports": {
         ".": "./src/index.ts",
         "./schema": "./src/schema.ts",
         "./node": "./src/node/index.ts",
+        "./service": "./src/service/index.ts",
         "./sample": "./src/sample/index.ts",
         "./grammar": "./src/grammar/index.ts"
     },
