@@ -104,7 +104,7 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
                 opener,
                 providers: providers.value,
                 hasModel: hasModel.value,
-                openModelSettings: () => void (modelSettings += 1),
+                modelConnect: {panelAt: () => null, open: () => void (modelSettings += 1), leave: () => undefined},
                 reveal: async () => {
                     reveals.push(1);
                     return true;
@@ -297,17 +297,16 @@ describe("写作搭子", () => {
         expect(document.querySelector("[data-floating-shell-expand]")).toBeNull();
     });
 
-    it("没有联系人又没有模型：正文是“添加服务商”；联系人读不到：写原因与“重试”", async () => {
+    it("没有模型：盖第一屏，“接上模型”打开面板；联系人读不到：写原因与“重试”", async () => {
         const noModel = setup({contacts: [], hasModel: false});
         await flushPromises();
-        expect(document.querySelector("[data-companion-empty]")).not.toBeNull();
-        expect(document.querySelector("[data-fake-conversation]")).toBeNull();
-        (document.querySelector("[data-companion-add-model]") as HTMLButtonElement).click();
+        expect(document.querySelector("[data-model-door]")).not.toBeNull();
+        (document.querySelector("[data-model-door-connect]") as HTMLButtonElement).click();
         expect(noModel.modelSettings()).toBe(1);
-        // 有了模型：回到对话。
+        // 有了模型：第一屏撤掉，对话可用。
         noModel.hasModel.value = true;
         await flushPromises();
-        expect(document.querySelector("[data-companion-empty]")).toBeNull();
+        expect(document.querySelector("[data-model-door]")).toBeNull();
         expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
         document.body.innerHTML = "";
@@ -317,7 +316,7 @@ describe("写作搭子", () => {
         failed.state.value = {kind: "failed", code: "disconnected"};
         await flushPromises();
         expect(document.querySelector("[data-companion-failed]")?.textContent?.trim()).toBe("读不到联系人（disconnected）。");
-        expect(document.querySelector("[data-companion-add-model]")).toBeNull();
+        expect(document.querySelector("[data-model-door]")).toBeNull();
         (document.querySelector("[data-companion-retry]") as HTMLButtonElement).click();
         expect(failed.reloads()).toBe(1);
     });

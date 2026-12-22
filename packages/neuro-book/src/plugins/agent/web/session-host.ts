@@ -39,7 +39,7 @@ import {rulesToRemember} from "./permission-rules";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
-import {MODEL_KEYS, modelNotice} from "./model-notice";
+import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
 import type {ModelFailure, ModelNoticeInput} from "./model-notice";
 import type {agentSessionsContract, ApprovalPreview, ApprovalPreviewItem, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
@@ -287,6 +287,8 @@ export interface SessionHostDeps {
     readonly copy: (text: string) => void;
     /** 打开设置；给了 `target` 时到那个分区、交给那一页 `focus`（settings-window.md 输出 15）。 */
     readonly openSettings: (target?: {readonly section: string; readonly focus?: string; readonly layer?: "user" | "project"}) => void;
+    /** 没有服务商的提示卡上的“接上模型”：在消息视图里打开接上模型的面板（conversation.md 输出 79）。不给时去设置的服务商页。 */
+    readonly connectModel?: () => void;
     /** 打开“模型请求”页，只看这个会话；带 `request` 时选中那一次（request-trace.md 的入口）。 */
     readonly openRequests: (target: {readonly sessionId: string; readonly request?: number}) => void;
     readonly openAddress: (address: string) => void;
@@ -621,6 +623,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         cancelDraftSave?.();
         cancelDraftSave = deps.schedule(flushDraft, DRAFT_SAVE_DELAY_MS);
     };
+
+    /** `transient` 填进去的那一句（教学）：编辑器把它报回来时不存成草稿。用户改了它、或别的填入之后清掉。 */
+    let transientText: string | null = null;
 
     /** 换视图里的草稿，不算用户改的：切会话、读回存着的。 */
     const setDraftSilently = (text: string): void => {
@@ -2303,11 +2308,21 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 draftText = action.text;
                 // 原地改、版本不变：已挂着的输入框不重载（光标不跳），之后新挂的输入框（切场景、切模式）从这里取到最新的字。
                 draft.text = action.text;
+                // 编辑器对替用户填的那一句的回声不算用户打的字：不存，存着的草稿不动（conversation.md 输出 80）。
+                if (action.text === transientText) return;
+                transientText = null;
                 noteDraft(action.text);
                 return;
             // 第一屏的开场指令：换掉输入框里的文字，与在输入框里打的字一样存成草稿（conversation.md 输出 41）。
+            // `transient` 的（教学替用户写的一句）只换输入框里的字，不存。
             case "composer.fill":
-                setDraft(action.text);
+                if (action.transient === true) {
+                    transientText = action.text;
+                    setDraftSilently(action.text);
+                } else {
+                    transientText = null;
+                    setDraft(action.text);
+                }
                 bump();
                 return;
             case "composer.attachmentAdded":
@@ -2532,7 +2547,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return;
             case "availability.act": {
                 const modelCard = modelNotice(noticeInput());
-                if (modelCard !== null && action.action === modelCard.action.id) deps.openSettings(modelCard.target);
+                if (modelCard !== null && action.action === modelCard.action.id) {
+                    if (modelCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) deps.connectModel();
+                    else deps.openSettings(modelCard.target);
+                }
                 else if (action.action === "restore" && target !== null) await remote.archive({sessionId: target.id, commandId: commandId(), archived: false});
                 else if (action.action === "retry" && target !== null) await open(target.id);
                 return;

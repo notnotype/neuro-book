@@ -92,6 +92,11 @@ type AgentConversationViewProps = {
     welcome?: AgentWelcomeView | null;
     /** 头的右列最后画“关闭”（`data-header-close`），点了发 `close`：宿主把对话放在可关的面板里时用。默认 false。 */
     closable?: boolean;
+    /**
+     * 要用户点的那个按钮，写在根的 `data-attention` 上：`send` 是发送键；`approve` 是审批的“批准”，一批都选完、“提交”可用时换成“提交”
+     * （向导与停靠区都算）。光是外扩一圈淡出的强调色，一次是 `--motion-base` 的十倍（约 1.8 秒）；减弱动效时是静止的一圈。默认 null。
+     */
+    attention?: "send" | "approve" | null;
 };
 
 type AgentConversationViewEmits = {
@@ -112,6 +117,8 @@ type AgentConversationViewSlots = {
     sessions?: (scope: {close: () => void}) => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
+    /** 停靠区与输入框之间宿主放的一条（操作引导）；输入框因等用户回答藏起来时它还在。 */
+    "composer-top"?: () => unknown;
 };
 
 type AgentConversationViewExpose = {

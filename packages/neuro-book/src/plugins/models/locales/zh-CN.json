@@ -562,5 +562,192 @@
             "title": "用量不全的请求",
             "description": "中途停下或超时、用量可能少算的请求次数，按模型分"
         }
+    },
+    "connect": {
+        "back": "返回",
+        "pick": {
+            "title": "选一家",
+            "whatIs": "模型是什么？",
+            "recommended": "推荐",
+            "direct": "国内直连",
+            "needsProxy": "要开代理",
+            "others": "别的接法"
+        },
+        "ask": {
+            "title": "模型是什么？",
+            "intro": "会读会写的 AI，住在各家公司的服务器上。你跟助手说话时，你的话和它要看的稿子会发给你选的那一家，回答再传回来。",
+            "costQ": "要花多少钱？",
+            "cost": "用多少算多少，直接付给那一家。按 1 美元约 7 元、一个字约一个计费单位估：{{example}}",
+            "costExample": "DeepSeek 读 10 万字约 {{price}}。",
+            "keyQ": "密钥是什么？",
+            "key": "那一家认出你的凭据，在他们的网站上创建。它能花你的钱，别发给别人。"
+        },
+        "all": {
+            "title": "别的接法",
+            "search": "找一家",
+            "local": "这台电脑上的模型",
+            "localHint": "Ollama 等",
+            "relay": "中转站或别的地址",
+            "chatgpt": "ChatGPT 账号",
+            "notReady": "还没做好",
+            "none": "没有“{{query}}”，有地址和密钥也能接",
+            "groups": {
+                "china": "国内",
+                "international": "国外",
+                "gateway": "一把密钥用多家",
+                "other": "其他"
+            },
+            "why": {
+                "login": "要登录，还不能接",
+                "unsupported-auth": "还不能接",
+                "transport": "还不能接",
+                "needs-address": "要自己的地址，还不能接"
+            }
+        },
+        "key": {
+            "region": "在哪个站注册",
+            "regions": {
+                "cn": "中国大陆",
+                "global": "国际站"
+            },
+            "localApp": "用的是哪个软件",
+            "how": "到{{site}}注册，充一点钱，创建一把密钥，复制回来。",
+            "howGoogle": "到{{site}}用谷歌账号登录，创建一把密钥，复制回来。",
+            "howPlan": "到{{site}}买一个套餐，创建一把密钥，复制回来。",
+            "howGeneric": "到 {{name}} 的网站注册，找到“API 密钥”那一页，创建一把，复制回来。",
+            "howLocal": "装好 {{app}}，在里面下载一个模型，让它开着。",
+            "howLocalNoLink": "把 {{app}} 的服务开起来，带上要用的模型。",
+            "address": "接口地址",
+            "localAddress": "它的地址",
+            "key": "密钥",
+            "localOnly": "只存在这台电脑上",
+            "optional": "可以不填",
+            "saved": "已经填过",
+            "paste": "贴到这里",
+            "show": "看一眼",
+            "hide": "藏起来",
+            "join": "接上",
+            "more": "更多",
+            "connecting": "正在连 {{name}}",
+            "listed": "找到 {{count}} 个模型",
+            "checking": "试着说一句话"
+        },
+        "more": {
+            "proxy": "代理",
+            "proxies": {
+                "app": "跟随应用设置",
+                "system": "跟随系统",
+                "custom": "自己填",
+                "direct": "不用代理"
+            },
+            "proxyUrl": "代理地址",
+            "proxyHint": "只支持 HTTP 代理",
+            "address": "接口地址",
+            "restore": "还原地址",
+            "api": "接口格式",
+            "detect": "测一下",
+            "detecting": "正在测",
+            "detectSame": "没选错",
+            "detectSwitched": "换成了 {{api}}",
+            "detectNone": "四种都不通：{{reason}}",
+            "auth": "密钥怎么带",
+            "auths": {
+                "default": "跟着接口格式",
+                "bearer": "Authorization: Bearer",
+                "none": "不带密钥"
+            },
+            "envHint": "密钥也能填 env:变量名",
+            "headers": "请求头",
+            "model": "模型名",
+            "modelPlaceholder": "名单里没有时填",
+            "window": "一次能读多少",
+            "windowPlaceholder": "如 128000",
+            "autoAdd": "自动加入新模型"
+        },
+        "failure": {
+            "auth": {
+                "title": "密钥不对",
+                "body": "看看是不是少复制了一截，或者已经删掉了。",
+                "regionBody": "看看是不是少复制了一截，或者已经删掉了。国内站和国际站的密钥不通用。",
+                "link": "看看我的密钥",
+                "action": "重新贴一次"
+            },
+            "quota": {
+                "title": "余额不够",
+                "body": "充好再试，密钥不用重贴。",
+                "link": "去充值",
+                "action": "再试一次"
+            },
+            "network": {
+                "title": "连不上 {{name}}",
+                "body": "看看网络通不通。要用代理的话，填上地址：",
+                "abroadBody": "要开代理才能连。填上代理的地址：",
+                "action": "再试一次",
+                "proxyAction": "用代理再试"
+            },
+            "model": {
+                "title": "没有“{{model}}”这个模型",
+                "body": "密钥和地址都对，换一个模型就行。",
+                "action": "从能用的里挑"
+            },
+            "busy": {
+                "title": "{{name}} 正忙",
+                "body": "等一分钟再试。",
+                "action": "再试一次"
+            },
+            "local": {
+                "title": "没找到 {{app}}",
+                "body": "打开它再试。地址一般以 {{port}}/v1 结尾。",
+                "link": "去下载",
+                "action": "再试一次"
+            },
+            "address": {
+                "title": "地址不对",
+                "body": "这个地址上没有模型接口。看看是不是少了 /v1，或者多了一截。",
+                "action": "再试一次"
+            },
+            "no-model": {
+                "title": "没拿到模型名单",
+                "body": "看看地址对不对，或者在“更多”里填上模型名。",
+                "action": "再试一次"
+            },
+            "window": {
+                "title": "不知道这个模型一次能读多少",
+                "body": "在下面填上，一般在他们的模型说明里。",
+                "action": "接着连"
+            },
+            "unavailable": {
+                "title": "本机服务没有回应",
+                "body": "稍等一会儿再试。",
+                "action": "再试一次"
+            },
+            "other": {
+                "title": "没有接上",
+                "body": "稍后再试，或者看看他们的原话。",
+                "action": "再试一次"
+            },
+            "raw": "他们的原话"
+        },
+        "model": {
+            "connected": "{{name}} 接上了",
+            "main": "主力模型",
+            "reads": "一次能读约 {{wan}} 万字",
+            "readsMillion": "一次能读约 100 万字",
+            "free": "不花钱",
+            "plan": "算在套餐里",
+            "cost": "读 10 万字约 {{read}}，写 1 万字约 {{write}}",
+            "all": "全部 {{count}} 个",
+            "use": "开始用",
+            "bindFailed": "没有设成主力，再点一次试试。",
+            "search": "找一个模型",
+            "readCost": "读 10 万字约",
+            "none": "没有找到"
+        },
+        "price": {
+            "belowCent": "不到 1 分",
+            "fen": "{{n}} 分",
+            "mao": "{{n}} 毛",
+            "yuan": "{{n}} 元"
+        }
     }
 }

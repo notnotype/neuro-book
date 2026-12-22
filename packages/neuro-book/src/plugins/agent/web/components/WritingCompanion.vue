@@ -11,6 +11,7 @@
  * 搭子里的“揭示”就是确保展开：`reveal` 走 `OPEN_VIEW_COMMAND`，工作台在写作景里把它处理成展开搭子。对话组件不随收起卸载（保留输入框与
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
+import type {ModelConnect} from "../model-gate";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import type {Component} from "vue";
 
@@ -43,7 +44,8 @@ const props = defineProps<{
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
-    openModelSettings: () => void;
+    /** 窗口的“接上模型”（`model-gate.ts`）：第一屏的按钮打开面板，面板画在盖层里。 */
+    modelConnect: ModelConnect;
     /** 揭示通道：确保搭子展开（`plugin.ts` 的 `revealMessages`），交回成功没有。 */
     reveal: () => Promise<boolean>;
     report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -127,6 +129,8 @@ model.watchSeen(() => expanded.value && focused.value);
 // ─── 盖层、空态与焦点 ───────────────────────────────────────────────────────
 
 const cover = computed((): ContactCoverState | null => {
+    // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏（conversation.md 输出 79），与消息视图同一画法。
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return {kind: "no-model", name: contacts.value[0]?.name ?? ""};
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });
@@ -136,7 +140,7 @@ const failure = computed(() => {
     return failed?.state.kind === "failed" ? {plugin: failed.key, message: failed.state.message} : null;
 });
 /** 没有联系人、没有会话、又没有能做的事（没有模型，或联系人读不到）：正文是能操作的空态。其余情况对话照常画（可以直接新开会话）。 */
-const empty = computed(() => contacts.value.length === 0 && props.host.sessionId.value === null && (props.hasModel === false || failure.value !== null));
+const empty = computed(() => contacts.value.length === 0 && props.host.sessionId.value === null && failure.value !== null);
 
 const conversationRef = ref<{focusComposer(): void; insertIntoComposer(text: string): boolean} | null>(null);
 const chatView = computed(() => props.conversationView ?? ConversationHost);
@@ -294,7 +298,6 @@ defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cov
                     <p class="wc-empty__text" role="alert" data-companion-failed>{{ failure.message }}</p>
                     <Button size="sm" data-companion-retry @click="model.retryContacts(failure.plugin)">{{ t("conversation.messages.retry") }}</Button>
                 </template>
-                <Button v-if="props.hasModel === false" variant="primary" size="sm" data-companion-add-model @click="props.openModelSettings()">{{ t("conversation.companion.addModel") }}</Button>
             </div>
             <template v-else>
                 <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
@@ -302,7 +305,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cov
                     <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :escape="collapse" />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />
+                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt('view')" @connect="props.modelConnect.open('view')" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />
                 </Transition>
             </template>
         </div>

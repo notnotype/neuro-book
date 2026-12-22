@@ -94,7 +94,8 @@ const template = (id: string, name: string, group: Template["group"], patch: Par
 
 export const SAMPLE_TEMPLATES: Template[] = [
     template("openai", "OpenAI", "international", {modelCount: 66}),
-    template("anthropic", "Anthropic", "international", {addable: false, reason: "login", modelCount: 19, access: "login"}),
+    template("anthropic", "Anthropic (Claude)", "international", {modelCount: 19}),
+    template("openai-codex", "OpenAI Codex (ChatGPT Plus/Pro)", "international", {addable: false, reason: "login", modelCount: 0, access: "login"}),
     template("google", "Google Gemini", "international", {modelCount: 51}),
     template("mistral", "Mistral", "international", {modelCount: 43}),
     template("deepseek", "DeepSeek", "china", {modelCount: 4}),

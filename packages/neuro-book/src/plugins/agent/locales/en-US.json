@@ -260,7 +260,7 @@
             "noProvider": {
                 "title": "No model is available yet",
                 "body": "Add a provider first (DeepSeek, OpenAI and a local Ollama all work), then come back.",
-                "action": "Add provider"
+                "action": "Connect a model"
             },
             "roleUnbound": {
                 "title": "The “{{role}}” role has no model",
@@ -530,14 +530,13 @@
             "dock": "Dock to the right",
             "undock": "Float",
             "collapse": "Collapse",
-            "expand": "Expand {{name}}",
-            "addModel": "Add provider"
+            "expand": "Expand {{name}}"
         },
         "messages": {
             "noModel": {
-                "title": "Add a model provider first",
-                "body": "{{name}} needs a model to reply. Add a provider, then come back here.",
-                "action": "Add provider"
+                "title": "Ready to write",
+                "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",
+                "action": "Connect a model"
             },
             "opening": "Opening the conversation…",
             "openFailed": "Couldn't open the conversation with {{name}} ({{code}}).",
@@ -555,6 +554,25 @@
                 "provider-stopped": "not available right now; try again later",
                 "connection": "couldn't reach the service",
                 "other": "something went wrong ({{code}})"
+            }
+        },
+        "lesson": {
+            "label": "Learn the basics, step {{index}} of {{total}}",
+            "steps": {
+                "send": "I wrote a line for you. Press send",
+                "approve": "Your pages change only when you press “Approve”",
+                "undo": "Not happy? Press “Undo”",
+                "next": "Got it. What next?"
+            },
+            "skip": "Skip",
+            "close": "Close",
+            "skipped": "To learn this again, look in Help",
+            "sentence": "Read the opening of this chapter. Is there a line that could be better?",
+            "sample": "Read this opening. Is there a line that could be better?\nIt had rained for three days and the dogs in town had stopped barking. Azhu leaned her umbrella by the door, still dripping, and suddenly remembered the letter she never sent.",
+            "starters": {
+                "check": "Look for anything that doesn't line up",
+                "plan": "Help me think through the next chapter",
+                "cast": "List everyone who appears"
             }
         }
     },
@@ -593,6 +611,18 @@
         },
         "reference-files": {
             "title": "Reference in conversation"
+        },
+        "nbook": {
+            "help": {
+                "connect-model": {
+                    "title": "Connect a model",
+                    "category": "Help"
+                },
+                "learn-agent": {
+                    "title": "Learn to use Lyra again",
+                    "category": "Help"
+                }
+            }
         }
     },
     "state": {
@@ -601,6 +631,12 @@
         },
         "attention": {
             "reason": "No running or waiting sessions and no new messages"
+        },
+        "needsModel": {
+            "reason": "A model is already connected"
+        },
+        "canLearn": {
+            "reason": "No project is open, or there is no model yet"
         }
     },
     "settingsPages": {

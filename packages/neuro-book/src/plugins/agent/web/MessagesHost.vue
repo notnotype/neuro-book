@@ -33,6 +33,7 @@ import type {SessionListStore} from "./session-list";
 import SessionPanelHost from "./SessionPanelHost.vue";
 import {useAgentPageText} from "./text";
 import {useWindowFocus} from "./window-focus";
+import type {ModelConnect} from "./model-gate";
 
 const props = defineProps<{
     context: ViewContext;
@@ -43,7 +44,11 @@ const props = defineProps<{
     opener: ContactOpener;
     list: SessionListStore;
     providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
-    openModelSettings: () => void;
+    /** 有没有模型（`model-gate.ts`）：为 false 且没有打开的会话时聊天区盖第一屏（conversation.md 输出 79）。 */
+    hasModel: boolean | null;
+    /** 窗口的“接上模型”（`model-gate.ts`）与这个位置在其中的名字。 */
+    modelConnect: ModelConnect;
+    connectPosition: string;
     /** 揭示通道：把消息视图带到前面（区域显示、退出盖着它的最大化），交回成功没有（`plugin.ts` 的 `revealMessages`）。 */
     reveal: () => Promise<boolean>;
     /** 要展开列表的哪一页（命令“搜索会话”）：这里取走（写回 null）后展开。 */
@@ -132,7 +137,20 @@ watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
     }
     stageAutoOpened = null;
 }, {immediate: true});
+/** 第一屏的图：星璃画立绘（ModelDoor 自带），别的 bot 用自己的头像（conversation.md 输出 79）。 */
+const LYRA = "nbook.bots/lyra";
+const doorOf = (contact: {readonly key: string; readonly name: string; readonly avatar?: string} | undefined): ContactCoverState => ({kind: "no-model", name: contact?.name ?? "", avatar: contact === undefined || contact.key === LYRA ? null : contact.avatar ?? null});
 const cover = computed((): ContactCoverState | null => {
+    const contacts = sections.value.flatMap((section) => section.contacts);
+    // 点了联系人才发现没有模型：第一屏写这个联系人。
+    if (pending.value?.step === "no-model") {
+        const key = pending.value.key;
+        return doorOf(contacts.find((contact) => contact.key === key) ?? {key, name: pending.value.name});
+    }
+    // 从提示卡打开的接上模型面板盖在开着的会话上，返回就回到会话（conversation.md 输出 79）。
+    if (props.modelConnect.panelAt(props.connectPosition) !== null && pending.value === null) return doorOf(contacts[0]);
+    // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏先于“选一个 bot”（conversation.md 输出 79）。名字取第一位联系人。
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return doorOf(contacts[0]);
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });
@@ -258,7 +276,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => cover.value === nul
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList('bot')" />
+                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList('bot')" />
                 </Transition>
             </div>
             <template #sessions>

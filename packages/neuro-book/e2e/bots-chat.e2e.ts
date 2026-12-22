@@ -153,7 +153,7 @@ test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己
 });
 
 // 验收 28 的没有模型：状态根里没有任何模型设置，点星璃，聊天区盖着写“星璃要用模型才能回话”的封面。自己起一个服务端，不依赖别的用例。
-test("没有配模型的状态根点星璃：封面正文写“星璃要用模型才能回话”，有添加服务商的按钮，没有输入框可发话", async ({browser}) => {
+test("没有配模型的状态根点星璃：聊天区是“还没有模型”的第一屏，写出星璃、有“接上模型”，没有输入框可发话", async ({browser}) => {
     const bare = await createTestTmpRoot("neuro-book-e2e", "bots-chat-no-model");
     const projectDir = join(bare, "Book");
     const id = randomUUID();
@@ -172,8 +172,9 @@ test("没有配模型的状态根点星璃：封面正文写“星璃要用模�
         await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         await contact(page).click();
         const cover = chat(page).locator("[data-messages-cover]");
-        await expect(cover.locator(".contact-cover__body")).toHaveText("星璃要用模型才能回话。添加服务商之后回到这里就能聊。");
-        await expect(cover.locator("[data-messages-add-provider]")).toBeVisible();
+        // 还没有模型：第一屏（conversation.md 输出 79），名字是点的这个联系人。
+        await expect(cover.locator("[data-model-door]")).toContainText("星璃就能陪你聊剧情");
+        await expect(cover.locator("[data-model-door-connect]")).toBeVisible();
         await expect.poll(() => coveredByCover(page)).toBe(true);
         await context.close();
     } finally {

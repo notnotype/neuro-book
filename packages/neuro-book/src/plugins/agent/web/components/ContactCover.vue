@@ -5,16 +5,20 @@
  * 只发事件。盖层本身的出现与消失由宿主包的 `<Transition name="contact-cover-fade">` 做（类在下面），换内容在这里淡出再淡入。
  */
 import {computed} from "vue";
+import type {Component} from "vue";
 
 import {Button, IconButton, Spinner} from "@notnotype/nb-ui/components";
 
 import type {PendingContact} from "../contact-opener";
 import {useAgentPageText} from "../text";
+import ModelDoor from "./ModelDoor.vue";
 
 defineOptions({name: "ContactCover"});
 
 export type ContactCoverState =
     | {readonly kind: "pick-bot"}
+    /** 还没有模型、也没有在途的联系人（没有会话时的聊天区，conversation.md 输出 79）：`name` 是第一屏那句话里的名字。 */
+    | {readonly kind: "no-model"; readonly name: string; readonly avatar?: string | null}
     | {readonly kind: "missing"}
     | {readonly kind: "pending"; readonly pending: PendingContact};
 
@@ -25,10 +29,15 @@ const props = defineProps<{
      * 带“关闭”时不画回到 bot 列表的“全部 bot”（conversation.md 输出 53）。
      */
     closable?: boolean;
+    /** 接上模型面板的组件：开着面板时由宿主给（没有模型的那一步里画它，盖住第一屏），否则 null。 */
+    connectPanel?: Component | null;
 }>();
 
 const emit = defineEmits<{
-    (e: "add-provider"): void;
+    /** 第一屏的“接上模型”。 */
+    (e: "connect"): void;
+    /** 面板在选一家上返回：回到第一屏。 */
+    (e: "leave-connect"): void;
     (e: "retry", key: string): void;
     (e: "close"): void;
     /** 还没选 bot、找不到 bot 时的按钮：等同视图段的“全部 bot”（conversation.md 输出 53、57）。 */
@@ -41,31 +50,33 @@ const t = useAgentPageText();
 const missing = computed(() => props.cover.kind === "missing" || (props.cover.kind === "pending" && props.cover.pending.step === "missing"));
 
 /** 换内容的键：步骤变了才淡出再淡入；同一步里换字（例如不能用的原因）不重播。两种“找不到 bot”同一个键。 */
+const noModel = computed(() => props.cover.kind === "no-model" || (props.cover.kind === "pending" && props.cover.pending.step === "no-model"));
+const panel = computed(() => (noModel.value ? props.connectPanel ?? null : null));
+const doorName = computed(() => (props.cover.kind === "no-model" ? props.cover.name : props.cover.kind === "pending" ? props.cover.pending.name : ""));
 const contentKey = computed(() => {
     if (missing.value) return "missing";
+    if (noModel.value) return panel.value === null ? "no-model" : "connect";
     return props.cover.kind === "pending" ? `pending:${props.cover.pending.step}` : props.cover.kind;
 });
 </script>
 
 <template>
-    <div class="contact-cover" data-messages-cover>
+    <div class="contact-cover" :class="{'contact-cover--panel': panel !== null, 'contact-cover--door': noModel && panel === null}" data-messages-cover>
         <IconButton v-if="props.closable" size="xs" icon-class="i-lucide-x" class="contact-cover__close" :title="t('conversation.desk.close')" :aria-label="t('conversation.desk.close')" data-messages-cover-close @click="emit('close')" />
         <Transition name="nb-ui-switch" mode="out-in">
-            <div :key="contentKey" class="contact-cover__content">
+            <div v-if="panel !== null" key="connect" class="contact-cover__panel" data-messages-connect>
+                <component :is="panel" @leave="emit('leave-connect')" />
+            </div>
+            <ModelDoor v-else-if="noModel" key="no-model" :name="doorName" :avatar="props.cover.kind === 'no-model' ? props.cover.avatar ?? null : null" @connect="emit('connect')" />
+            <div v-else :key="contentKey" class="contact-cover__content">
                 <template v-if="props.cover.kind === 'pick-bot'">
                     <p class="contact-cover__body" data-messages-pick-bot>{{ t("conversation.messages.pickBot") }}</p>
                     <Button variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
                 </template>
                 <!-- 同 `missing`，写在这里让后面几支收窄成在途的联系人。 -->
-                <template v-else-if="props.cover.kind === 'missing' || props.cover.pending.step === 'missing'">
+                <template v-else-if="props.cover.kind === 'missing' || props.cover.kind === 'no-model' || props.cover.pending.step === 'missing'">
                     <p class="contact-cover__body" data-messages-missing>{{ t("conversation.messages.missing") }}</p>
                     <Button v-if="!props.closable" variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
-                </template>
-                <template v-else-if="props.cover.pending.step === 'no-model'">
-                    <span class="i-lucide-plug-zap contact-cover__icon" aria-hidden="true" />
-                    <p class="contact-cover__title">{{ t("conversation.messages.noModel.title") }}</p>
-                    <p class="contact-cover__body">{{ t("conversation.messages.noModel.body", {name: props.cover.pending.name}) }}</p>
-                    <Button size="sm" variant="primary" data-messages-add-provider @click="emit('add-provider')">{{ t("conversation.messages.noModel.action") }}</Button>
                 </template>
                 <template v-else-if="props.cover.pending.step === 'opening'">
                     <Spinner />
@@ -97,6 +108,20 @@ const contentKey = computed(() => {
     padding: var(--space-4);
     background: var(--bg-panel);
     text-align: center;
+}
+
+.contact-cover--door,
+.contact-cover--panel {
+    padding: 0;
+}
+.contact-cover--panel {
+    align-items: stretch;
+    justify-content: stretch;
+    text-align: left;
+}
+.contact-cover__panel {
+    flex: 1;
+    min-height: 0;
 }
 
 .contact-cover__content {

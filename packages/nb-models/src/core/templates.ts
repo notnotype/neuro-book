@@ -33,6 +33,13 @@ const REGIONS: Readonly<Record<string, ReadonlyArray<{readonly id: string; reado
 /** 目录里没有对话模型也要列出来（带原因停用）的服务商：用户找得到它、知道为什么不能加，而不是以为没收录。 */
 const ALWAYS_LISTED = new Set(["cursor", "amazon-bedrock", "azure", "google-vertex", "openai-codex", "google-gemini-cli", "google-antigravity"]);
 
+/**
+ * 目录归在“要登录”、官方接口其实也认 API Key 的服务商（service.md 输出 32）：按要密钥列出，名字不提订阅。目录把 Anthropic
+ * 归在登录一类是因为它另有 Claude 订阅的登录；官方接口认 `x-api-key`（2026-12-20 用假密钥直连回 401 `invalid x-api-key`）。
+ * 目录以后把它改成要密钥时，这一项就多余了。
+ */
+const KEYED_LOGIN: Readonly<Record<string, {readonly name: string}>> = {anthropic: {name: "Anthropic (Claude)"}};
+
 let table: readonly Template[] | undefined;
 
 function reasonOf(id: string, access: string, routes: Template["routes"]): Template["reason"] {
@@ -48,10 +55,12 @@ export function listTemplates(): readonly Template[] {
             .filter((provider) => provider.models.some((model) => model.wire !== null) || ALWAYS_LISTED.has(provider.id))
             .map((provider): Template => {
                 const routes = templateRoutes(provider.id).map((route) => ({...route}));
-                const reason = reasonOf(provider.id, provider.access, routes);
+                const keyed = KEYED_LOGIN[provider.id];
+                const access = keyed === undefined ? provider.access : "key";
+                const reason = reasonOf(provider.id, access, routes);
                 return {
                     id: provider.id,
-                    name: provider.name,
+                    name: keyed?.name ?? provider.name,
                     group: GROUPS[provider.id] ?? "other",
                     logo: provider.id,
                     blank: false,
@@ -60,7 +69,7 @@ export function listTemplates(): readonly Template[] {
                     modelCount: chatModels(provider.id).length,
                     regions: [...(REGIONS[provider.id] ?? [])].map((region) => ({...region})),
                     routes,
-                    access: provider.access === "login" ? "login" : provider.access === "keyless" ? "keyless" : "key",
+                    access: access === "login" ? "login" : access === "keyless" ? "keyless" : "key",
                 };
             }),
         // 本机服务不要密钥（access: keyless），addProvider 据此建出 auth: none；别的空白模板都要密钥。

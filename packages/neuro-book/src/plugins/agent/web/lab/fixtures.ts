@@ -9,6 +9,8 @@ import type SubagentCard from "nbook/plugins/agent/web/components/SubagentCard.v
 import {sampleProps, CARD_SAMPLES, ENTRY_PROFILES, COMMAND_SAMPLES} from "./subagent-samples";
 import type SubagentsEntry from "nbook/plugins/agent/web/components/SubagentsEntry.vue";
 import type ContactCover from "nbook/plugins/agent/web/components/ContactCover.vue";
+import type ModelDoor from "nbook/plugins/agent/web/components/ModelDoor.vue";
+import type LessonBar from "nbook/plugins/agent/web/components/LessonBar.vue";
 import type DeskCompanion from "nbook/plugins/agent/web/components/DeskCompanion.vue";
 import type WritingCompanion from "nbook/plugins/agent/web/components/WritingCompanion.vue";
 import type BackgroundCommandCard from "nbook/plugins/agent/web/components/BackgroundCommandCard.vue";
@@ -117,10 +119,33 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withAgentPageText((await import("./SubagentsEntryFixture.vue")).default),
     }),
+    defineLabFixture<typeof ModelDoor>({
+        component: "ModelDoor",
+        scenes: [
+            {id: "default", label: "还没有模型：插图、一句话与“接上模型”", input: {props: {name: "星璃"}}},
+            {id: "english", label: "英文界面", input: {props: {name: "Lyra"}}},
+            {id: "default-narrow", label: "390px 宽", input: {props: {name: "星璃"}}},
+        ],
+        load: async () => withAgentPageText((await import("./ModelDoorFixture.vue")).default),
+    }),
+    defineLabFixture<typeof LessonBar>({
+        component: "LessonBar",
+        scenes: [
+            {id: "send", label: "第 1 步：替你写了一句，点发送", input: {props: {state: {kind: "on", step: "send", index: 1, total: 3}}}},
+            {id: "approve", label: "第 2 步：点“批准”", input: {props: {state: {kind: "on", step: "approve", index: 2, total: 3}}}},
+            {id: "next", label: "最后一步：三句开场白与关掉", input: {props: {state: {kind: "on", step: "next", index: 3, total: 3}}}},
+            {id: "skipped", label: "跳过之后：在帮助里", input: {props: {state: {kind: "skipped"}}}},
+            {id: "approve-english", label: "第 2 步、英文界面", input: {props: {state: {kind: "on", step: "approve", index: 2, total: 3}}}},
+            {id: "next-narrow", label: "最后一步、390px 宽", input: {props: {state: {kind: "on", step: "next", index: 3, total: 3}}}},
+        ],
+        load: async () => withAgentPageText((await import("./LessonBarFixture.vue")).default),
+    }),
     defineLabFixture<typeof ContactCover>({
         component: "ContactCover",
         scenes: [
-            {id: "no-model", label: "没有模型：去添加", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}}}},
+            {id: "no-model", label: "还没有模型：第一屏", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
+            {id: "no-model-narrow", label: "还没有模型、390px 宽", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
+            {id: "no-model-pending", label: "点了联系人才发现没有模型", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}}}},
             {id: "opening", label: "正在打开", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "opening"}}}}},
             {id: "failed", label: "打不开：原因与重试", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "failed", code: "session-busy"}}}}},
             {id: "pick-bot", label: "还没选 bot", input: {props: {cover: {kind: "pick-bot"}}}},

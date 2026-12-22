@@ -41,7 +41,7 @@ const TEMPLATES = [
     {id: "deepseek", name: "DeepSeek", group: "china", logo: "deepseek", blank: false, addable: true, reason: null, modelCount: 4, regions: [], routes: [], access: "key"},
     {id: "moonshot", name: "Moonshot", group: "china", logo: "moonshot", blank: false, addable: true, reason: null, modelCount: 17, regions: [{id: "global", baseUrl: "https://api.moonshot.ai/v1"}, {id: "cn", baseUrl: "https://api.moonshot.cn/v1"}], routes: [], access: "key"},
     {id: "ollama", name: "Ollama", group: "other", logo: "ollama", blank: false, addable: true, reason: null, modelCount: 3, regions: [], routes: [], access: "keyless"},
-    {id: "anthropic", name: "Anthropic", group: "international", logo: "anthropic", blank: false, addable: false, reason: "login", modelCount: 19, regions: [], routes: [], access: "login"},
+    {id: "openai-codex", name: "OpenAI Codex", group: "international", logo: "openai-codex", blank: false, addable: false, reason: "login", modelCount: 0, regions: [], routes: [], access: "login"},
     {id: "blank-openai", name: "blank-openai", group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: "key"},
     {id: "blank-local", name: "blank-local", group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: "keyless"},
 ] as unknown as readonly Template[];
@@ -66,7 +66,7 @@ describe("AddProviderDialog 的第一步", () => {
         const wrapper = await openDialog({added: ["deepseek"]});
         await waitUntil("焦点在搜索框", () => document.activeElement?.closest("[data-add-provider-search]") != null || document.activeElement?.matches("[data-add-provider-search]") === true, {timeoutMs: 5_000});
         expect([...document.body.querySelectorAll("[data-add-group]")].map((group) => group.getAttribute("data-add-group"))).toEqual(["international", "china", "other", "custom"]);
-        const login = query<HTMLButtonElement>("[data-add-provider='anthropic']");
+        const login = query<HTMLButtonElement>("[data-add-provider='openai-codex']");
         expect(login.disabled).toBe(true);
         expect(login.textContent).toContain("要登录");
         const added = query<HTMLButtonElement>("[data-add-provider='deepseek']");

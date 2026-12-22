@@ -78,7 +78,7 @@ const position = ref<CompanionPosition | null>(null);
             :opener="opener"
             :providers="providers"
             :has-model="hasModel"
-            :open-model-settings="() => record('open-model-settings')"
+            :model-connect="{panelAt: () => null, open: () => record('connect'), leave: () => undefined}"
             :reveal="async () => true"
             :report="() => undefined"
             :notify="() => undefined"

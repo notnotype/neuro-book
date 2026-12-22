@@ -17,6 +17,8 @@ import SessionPanelHost from "./SessionPanelHost.vue";
 import {watchPaint} from "./paint-metric";
 import type {PaintPosition, PaintRecord} from "./paint-metric";
 import SubagentsEntry from "./components/SubagentsEntry.vue";
+import LessonBar from "./components/LessonBar.vue";
+import type {Lesson, LessonState} from "./lesson";
 import type {ProfileEntry} from "../shared/contracts";
 import type {RunResults, SeenErrors} from "./subagents-panel";
 import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
@@ -63,6 +65,8 @@ const props = defineProps<{
     paint?: {readonly position: PaintPosition; readonly now: () => number; readonly record: (level: "info" | "warning", record: PaintRecord) => void} | null;
     /** 资源管理器的行拖到输入框上时拖影写的字；给了才收拖进来的引用。 */
     referenceLabel?: string | null;
+    /** “学一遍”（conversation.md 输出 80）：给了就在输入框上面画那一条、给要点的按钮加光。只有消息视图的位置给。 */
+    lesson?: Lesson | null;
 }>();
 
 const rootRef = ref<InstanceType<typeof AgentConversationView> | null>(null);
@@ -165,6 +169,24 @@ async function onAction(action: AgentViewAction): Promise<void> {
     if (profile !== null) props.host.act(profile === undefined ? action : {...action, profileKey: profile});
 }
 
+/** 这一刻要画的教学状态；不画时为 null。 */
+const lessonShown = computed((): Exclude<LessonState, {kind: "off"}> | null => {
+    const lesson = props.lesson;
+    if (lesson == null || !lesson.visible.value) return null;
+    const state = lesson.state.value;
+    return state.kind === "off" ? null : state;
+});
+// 收掉这个对话位置（关掉视图、切走页面）时教学结束（conversation.md 输出 80）。还在等会话打开、没开始的不算：接好模型的那一刻
+// 消息视图可能正被揭示而重挂。
+onBeforeUnmount(() => {
+    if (props.lesson != null && props.lesson.state.value.kind !== "off") props.lesson.close();
+});
+/** 点“跳过”“关掉”后那个按钮就没了：焦点回到输入框，不掉到页面上。 */
+const leaveLesson = (leave: () => void): void => {
+    leave();
+    void nextTick(() => rootRef.value?.focusComposer());
+};
+
 defineExpose({
     focusComposer: () => rootRef.value?.focusComposer(),
     /** 把引用插进输入框（“引用到对话”与拖入的引用）；输入框不在或只读时交回 false。 */
@@ -189,6 +211,7 @@ defineExpose({
         :head-window-drag="props.head?.ownHead.value === true"
         :sessions-open="sessionsOpen"
         :closable="typeof props.close === 'function'"
+        :attention="props.lesson?.attention.value ?? null"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
@@ -196,6 +219,17 @@ defineExpose({
     >
         <template v-if="ownList" #sessions="{close}">
             <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />
+        </template>
+        <template #composer-top>
+            <Transition name="lesson-rise">
+                <LessonBar
+                    v-if="lessonShown !== null"
+                    :state="lessonShown"
+                    @skip="leaveLesson(() => props.lesson?.skip())"
+                    @close="leaveLesson(() => props.lesson?.close())"
+                    @starter="(text: string) => props.lesson?.starter(text)"
+                />
+            </Transition>
         </template>
         <template #head-trailing>
             <SubagentsEntry
@@ -216,3 +250,20 @@ defineExpose({
         @confirm="void props.skillInit.confirm()"
     />
 </template>
+
+<style scoped>
+/* 教学那一条：从下往上浮出（它贴着输入框，来处在下面），收起只淡出。 */
+.lesson-rise-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+.lesson-rise-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+.lesson-rise-enter-from {
+    opacity: 0;
+    transform: translateY(8px);
+}
+.lesson-rise-leave-to {
+    opacity: 0;
+}
+</style>

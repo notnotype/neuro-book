@@ -564,5 +564,192 @@
             "title": "Requests with incomplete usage",
             "description": "Requests that stopped midway or timed out, whose usage may be undercounted, by model"
         }
+    },
+    "connect": {
+        "back": "Back",
+        "pick": {
+            "title": "Pick a provider",
+            "whatIs": "What is a model?",
+            "recommended": "Recommended",
+            "direct": "Works in mainland China",
+            "needsProxy": "Needs a proxy",
+            "others": "Other ways"
+        },
+        "ask": {
+            "title": "What is a model?",
+            "intro": "An AI that reads and writes, running on a company's servers. When you talk to the assistant, your words and the pages it needs go to the provider you pick, and the answer comes back.",
+            "costQ": "What does it cost?",
+            "cost": "You pay the provider for what you use. Estimated at 7 yuan per US dollar and one billing unit per character: {{example}}",
+            "costExample": "DeepSeek reads 100,000 characters for about {{price}}.",
+            "keyQ": "What is a key?",
+            "key": "Your credential with that provider, created on their website. It can spend your money, so keep it to yourself."
+        },
+        "all": {
+            "title": "Other ways",
+            "search": "Find a provider",
+            "local": "A model on this computer",
+            "localHint": "Ollama and others",
+            "relay": "A relay or another address",
+            "chatgpt": "ChatGPT account",
+            "notReady": "Not ready yet",
+            "none": "No “{{query}}”. With an address and a key you can still connect",
+            "groups": {
+                "china": "China",
+                "international": "International",
+                "gateway": "One key, many providers",
+                "other": "Other"
+            },
+            "why": {
+                "login": "Needs sign-in, not supported yet",
+                "unsupported-auth": "Not supported yet",
+                "transport": "Not supported yet",
+                "needs-address": "Needs your own address, not supported yet"
+            }
+        },
+        "key": {
+            "region": "Where you signed up",
+            "regions": {
+                "cn": "Mainland China",
+                "global": "International"
+            },
+            "localApp": "Which app you use",
+            "how": "Sign up at {{site}}, add a little credit, create a key and copy it here.",
+            "howGoogle": "Sign in to {{site}} with a Google account, create a key and copy it here.",
+            "howPlan": "Buy a plan at {{site}}, create a key and copy it here.",
+            "howGeneric": "Sign up on the {{name}} website, find the API keys page, create one and copy it here.",
+            "howLocal": "Install {{app}}, download a model in it and keep it running.",
+            "howLocalNoLink": "Start the {{app}} server with the model you want.",
+            "address": "Endpoint address",
+            "localAddress": "Its address",
+            "key": "Key",
+            "localOnly": "Stays on this computer",
+            "optional": "Optional",
+            "saved": "Already saved",
+            "paste": "Paste here",
+            "show": "Show",
+            "hide": "Hide",
+            "join": "Connect",
+            "more": "More",
+            "connecting": "Connecting to {{name}}",
+            "listed": "Found {{count}} models",
+            "checking": "Trying a first message"
+        },
+        "more": {
+            "proxy": "Proxy",
+            "proxies": {
+                "app": "Follow app settings",
+                "system": "Follow system",
+                "custom": "Custom",
+                "direct": "No proxy"
+            },
+            "proxyUrl": "Proxy address",
+            "proxyHint": "HTTP proxies only",
+            "address": "Endpoint address",
+            "restore": "Restore address",
+            "api": "API format",
+            "detect": "Test",
+            "detecting": "Testing",
+            "detectSame": "This one works",
+            "detectSwitched": "Switched to {{api}}",
+            "detectNone": "None of the four worked: {{reason}}",
+            "auth": "How the key is sent",
+            "auths": {
+                "default": "By API format",
+                "bearer": "Authorization: Bearer",
+                "none": "No key"
+            },
+            "envHint": "A key can also be env:VARIABLE",
+            "headers": "Request headers",
+            "model": "Model name",
+            "modelPlaceholder": "If it is not in the list",
+            "window": "How much it reads at once",
+            "windowPlaceholder": "For example 128000",
+            "autoAdd": "Add new models automatically"
+        },
+        "failure": {
+            "auth": {
+                "title": "The key is wrong",
+                "body": "Check that it was copied in full and has not been deleted.",
+                "regionBody": "Check that it was copied in full and has not been deleted. Keys from the China and international sites are not interchangeable.",
+                "link": "See my keys",
+                "action": "Paste again"
+            },
+            "quota": {
+                "title": "Not enough credit",
+                "body": "Top up and try again. No need to paste the key again.",
+                "link": "Top up",
+                "action": "Try again"
+            },
+            "network": {
+                "title": "Cannot reach {{name}}",
+                "body": "Check your network. To use a proxy, enter its address:",
+                "abroadBody": "This needs a proxy. Enter the proxy address:",
+                "action": "Try again",
+                "proxyAction": "Try with the proxy"
+            },
+            "model": {
+                "title": "There is no model “{{model}}”",
+                "body": "The key and address work. Pick another model.",
+                "action": "Pick from the available ones"
+            },
+            "busy": {
+                "title": "{{name}} is busy",
+                "body": "Wait a minute and try again.",
+                "action": "Try again"
+            },
+            "local": {
+                "title": "Cannot find {{app}}",
+                "body": "Open it and try again. The address usually ends in {{port}}/v1.",
+                "link": "Download",
+                "action": "Try again"
+            },
+            "address": {
+                "title": "The address is wrong",
+                "body": "There is no model API at this address. Check for a missing /v1 or an extra part.",
+                "action": "Try again"
+            },
+            "no-model": {
+                "title": "No model list came back",
+                "body": "Check the address, or enter a model name under More.",
+                "action": "Try again"
+            },
+            "window": {
+                "title": "How much this model reads at once is unknown",
+                "body": "Enter it below; it is usually in the provider's model notes.",
+                "action": "Continue"
+            },
+            "unavailable": {
+                "title": "The local NeuroBook service did not answer",
+                "body": "Wait a moment and try again.",
+                "action": "Try again"
+            },
+            "other": {
+                "title": "Not connected",
+                "body": "Try again later, or look at what they said.",
+                "action": "Try again"
+            },
+            "raw": "What they said"
+        },
+        "model": {
+            "connected": "{{name}} is connected",
+            "main": "Main model",
+            "reads": "Reads about {{wan}}0k characters at once",
+            "readsMillion": "Reads about 1,000,000 characters at once",
+            "free": "Free",
+            "plan": "Included in the plan",
+            "cost": "About {{read}} to read 100,000 characters, {{write}} to write 10,000",
+            "all": "All {{count}}",
+            "use": "Start",
+            "bindFailed": "It was not set as the main model. Try once more.",
+            "search": "Find a model",
+            "readCost": "To read 100,000 characters",
+            "none": "Nothing found"
+        },
+        "price": {
+            "belowCent": "under 0.01 yuan",
+            "fen": "{{n}} fen",
+            "mao": "{{n}} jiao",
+            "yuan": "{{n}} yuan"
+        }
     }
 }

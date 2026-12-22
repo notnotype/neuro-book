@@ -102,6 +102,11 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
     const remote: ModelsRemote = {
         templates: async () => ok(SAMPLE_TEMPLATES),
         snapshot: async () => (options.unavailable === true ? unavailable : ok(snapshotOf())),
+        templateModels: async ({template, ids}) => {
+            if (!SAMPLE_TEMPLATES.some((item) => item.id === template)) return {ok: false as const, code: "unknown-template" as const, detail: {detail: `no template ${template}`}};
+            const rows = SAMPLE_ROWS[template] ?? [];
+            return ok(ids.flatMap((id) => rows.filter((row) => row.id === id).map((row) => ({id, name: row.name, contextWindow: row.contextWindow, price: row.price}))));
+        },
         addProvider: async ({template, region, name, baseUrl, api}) => {
             if (failing) return writeFailure;
             const found = SAMPLE_TEMPLATES.find((item) => item.id === template);

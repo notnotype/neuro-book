@@ -199,6 +199,10 @@ export const TemplateSchema = Type.Object({
 }, {additionalProperties: false});
 export type Template = Static<typeof TemplateSchema>;
 
+/** 模板里的一个模型（`templateModels`）：单价是每百万 token 的美元 `[输入, 输出, 读缓存, 写缓存]`，目录没标价为 null。 */
+export const TemplateModelSchema = Type.Object({id: Type.String(), name: Type.String(), contextWindow: Nullable(Type.Integer()), price: Price}, {additionalProperties: false});
+export type TemplateModel = Static<typeof TemplateModelSchema>;
+
 /** 检测结果：失败时 `kind` 是模型失败的类别，`raw` 是遮盖、截断过的服务商原文。 */
 export const CheckResultSchema = Type.Union([
     Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),

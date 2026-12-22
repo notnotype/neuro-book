@@ -21,8 +21,29 @@ export {createSelectionData} from "./selection";
 /** 上传的服务商图标的读取地址。 */
 export {providerIconUrl} from "./icons";
 export type {Cell, SelectionData, SelectionOptions, SelectionRemote, SelectionRow} from "./selection";
+/** 接上模型（docs/specs/models/connect.md）：流程、失败码、“还没有模型”的判断、拿密钥的资料与人民币估价，接上模型面板与新手引导共用。 */
+export {createModelConnector} from "./connector";
+export type {ConnectProgress, ConnectRequest, ConnectResult, ModelConnector, ModelConnectorOptions} from "./connector";
+export {CONNECT_FAILURE_CODES, connectFailureOf, listingFailureOf} from "./connect-failure";
+export type {ConnectFailureCode} from "./connect-failure";
+export {needsModel} from "./needs-model";
+export {guideOf, PROVIDER_GUIDES} from "./provider-guides";
+export type {ProviderGuide} from "./provider-guides";
+export {cnyOf, modelCost, USD_TO_CNY} from "./cny";
+export type {CnyEstimate} from "./cny";
 /** 两页的分区 id：对话的提示卡按它们打开设置并定位（docs/specs/agent/conversation.md 输出 42）。 */
 export {PROVIDERS_SECTION, ROLES_SECTION} from "./settings";
+
+/**
+ * 接上模型面板（docs/specs/models/connect.md）：`nbook.models` 的浏览器入口每个窗口提供一份。`load()` 交回面板组件（Vue 组件；这里写成
+ * `object` 是因为共享层也在服务端的类型检查里，不引 Vue 的类型），它没有属性，只有一个事件 `leave`（从选一家返回）。`reset()` 把
+ * 面板回到选一家、清掉填到一半的内容（宿主在接好之后调）。
+ */
+export interface ConnectPanelService {
+    load(): Promise<object>;
+    reset(): void;
+}
+export const connectPanelKey: ServiceKey<ConnectPanelService> = defineServiceKey<ConnectPanelService>("nbook.models/connectPanel");
 
 /** 别的服务端插件依赖它取模型端口；只在服务端提供。 */
 export const modelsKey: ServiceKey<ModelsService> = defineServiceKey<ModelsService>("nbook.models/models");

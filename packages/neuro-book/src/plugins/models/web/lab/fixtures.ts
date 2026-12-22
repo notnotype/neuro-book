@@ -15,6 +15,7 @@ import type AllModelsView from "nbook/plugins/models/web/components/AllModelsVie
 import type AddProviderDialog from "nbook/plugins/models/web/components/AddProviderDialog.vue";
 import type ManageModelsDialog from "nbook/plugins/models/web/components/ManageModelsDialog.vue";
 import type ModelEditDialog from "nbook/plugins/models/web/components/ModelEditDialog.vue";
+import type ConnectPanel from "nbook/plugins/models/web/components/connect/ConnectPanel.vue";
 
 
 export const fixtures: LabFixture[] = [
@@ -184,5 +185,31 @@ export const fixtures: LabFixture[] = [
             {id: "error", label: "保存失败（页脚写原因）", input: {model: {open: true}, props: {model: SAMPLE_ROWS.volcengine![1]!, error: "设置文件有错或写不进去，先修好设置文件"}}},
         ],
         load: async () => withModelsText(createSubjectFixture<typeof ModelEditDialog>((await import("nbook/plugins/models/web/components/ModelEditDialog.vue")).default, {events: ["update:open", "save"], writeBack: {"update:open": {layer: "model", key: "open"}}})),
+    }),
+    defineLabFixture<typeof ConnectPanel>({
+        component: "ConnectPanel",
+        noInput: "面板状态有方法、在夹具里按场景建（ConnectPanelFixture.vue）",
+        scenes: [
+            {id: "pick", label: "选一家"},
+            {id: "ask", label: "模型是什么？"},
+            {id: "all", label: "别的接法（可搜）"},
+            {id: "key", label: "填密钥：DeepSeek"},
+            {id: "regional", label: "填密钥：有地区（Kimi）"},
+            {id: "relay", label: "中转站或别的地址"},
+            {id: "local", label: "这台电脑上的模型"},
+            {id: "fail-auth", label: "接不上：密钥不对"},
+            {id: "fail-quota", label: "接不上：余额不够"},
+            {id: "fail-network", label: "接不上：连不上（当场填代理）"},
+            {id: "fail-model", label: "接不上：没有这个模型"},
+            {id: "fail-busy", label: "接不上：正忙"},
+            {id: "fail-local", label: "接不上：本机软件没开"},
+            {id: "fail-address", label: "接不上：地址不对"},
+            {id: "model", label: "接上了：选模型"},
+            {id: "models", label: "全部模型"},
+            {id: "key-english", label: "英文：填密钥"},
+            {id: "fail-network-english", label: "英文：连不上"},
+            {id: "pick-narrow", label: "320 宽：选一家"},
+        ],
+        load: async () => withModelsText((await import("./ConnectPanelFixture.vue")).default),
     }),
 ];

@@ -85,7 +85,7 @@ function setup(contacts: OwnerContact[] = [LYRA], locale: "zh-CN" | "en-US" = "z
         setup() {
             return () => h(DeskCompanion, {
                 providers: providers.value, activity: activity.value, hasModel: true, host, conversation: Conversation,
-                openModelSettings: () => undefined, ensureStarted: () => undefined,
+                modelConnect: {panelAt: () => null, open: () => undefined, leave: () => undefined}, ensureStarted: () => undefined,
                 "onUpdate:mood": (mood: string) => moods.push(mood),
             });
         },

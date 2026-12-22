@@ -81,11 +81,11 @@ export function editLayerText(text: string, key: string, edit: LayerEdit): EditR
     let next: string;
     if (edit.kind === "delete") {
         if (property === undefined) return {ok: true, text};
-        next = deleteOwnLines(body, property) ?? withoutDanglingCommas(applyEdits(body, modify(body, [key], undefined, {formattingOptions: formatting(body)})));
+        next = deleteOwnLines(body, property) ?? withoutDanglingCommas(applyEdits(body, modify(body, [key], undefined, {formattingOptions: formatting(body, before.root)})));
     } else if (property === undefined && before.root !== undefined && (before.root.children?.length ?? 0) > 0) {
         next = appendProperty(body, before.root, key, edit.value);
     } else {
-        next = withoutDanglingCommas(applyEdits(body, modify(body, [key], edit.value, {formattingOptions: formatting(body)})));
+        next = withoutDanglingCommas(applyEdits(body, modify(body, [key], edit.value, {formattingOptions: formatting(body, before.root)})));
     }
     const after = parseRoot(next);
     if (!after.ok) return {ok: false, detail: `The edited text is not valid: ${after.detail}`};
@@ -169,8 +169,12 @@ function positionOf(text: string, offset: number): TextPosition {
  * 缩进按原文：第一行有缩进的键决定用制表符还是几个空格；没有可参照的行时用 4 个空格。换行风格不用给，`jsonc-parser`
  * 自己沿用原文的。
  */
-function formatting(text: string): FormattingOptions {
-    const indent = /^([ \t]+)"/mu.exec(text)?.[1];
+/**
+ * 缩进单位只从独占行首的顶层键推断：根对象的键与 `{` 同行时，第一处缩进的键在嵌套值里，拿它当单位会让每次写入把嵌套值
+ * 缩得更深，文件随写入次数成倍变长。看不出时用四个空格。
+ */
+function formatting(text: string, root: Node | undefined): FormattingOptions {
+    const indent = root?.children?.map((property) => text.slice(text.lastIndexOf("\n", property.offset - 1) + 1, property.offset)).find((leading) => leading !== "" && leading.trim() === "");
     if (indent === undefined) return {insertSpaces: true, tabSize: 4};
     if (indent.startsWith("\t")) return {insertSpaces: false, tabSize: 4};
     return {insertSpaces: true, tabSize: indent.length};
@@ -196,7 +200,7 @@ function appendProperty(text: string, root: Node, key: string, value: unknown): 
     const leading = text.slice(lineStart, last.offset);
     const multiline = lineStart > root.offset && leading.trim() === "";
     const eol = text.includes("\r\n") ? "\r\n" : "\n";
-    const unit = formatting(text);
+    const unit = formatting(text, root);
     const encoded = JSON.stringify(value, null, unit.insertSpaces ? unit.tabSize : "\t");
     const property = `${JSON.stringify(key)}: ${multiline ? encoded.replaceAll("\n", eol + leading) : JSON.stringify(value)}${trailingComma ? "," : ""}`;
     const inserted = multiline ? `${eol}${leading}${property}` : ` ${property}`;

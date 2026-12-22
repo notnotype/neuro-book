@@ -50,17 +50,20 @@ export interface ModelNotice {
     readonly target: {readonly section: string; readonly focus?: string; readonly layer: "user"};
 }
 
+/** 没有服务商那张卡的动作：宿主在消息视图里打开接上模型的面板（conversation.md 输出 79）；宿主没给这条路时去设置。 */
+export const CONNECT_MODEL_ACTION = "connect-model";
+
 /** 按顺序取第一张符合的卡；不用出卡时为 null。 */
 export function modelNotice(input: ModelNoticeInput): ModelNotice | null {
     const t = (key: Parameters<typeof agentText>[0], params?: Readonly<Record<string, string>>): string => input.text.t(agentText(key, params));
     const {failure} = input;
-    // 一家服务商都没有时，选中了什么都一样走不通：先去添加。
+    // 一家服务商都没有时，选中了什么都一样走不通：先接上模型。
     if (input.providers !== null && input.providers.length === 0 && (!input.session || failure !== null)) {
         return {
             title: t("conversation.notice.noProvider.title"),
             message: t("conversation.notice.noProvider.body"),
             icon: "i-lucide-plug-zap",
-            action: {id: "add-provider", label: t("conversation.notice.noProvider.action")},
+            action: {id: CONNECT_MODEL_ACTION, label: t("conversation.notice.noProvider.action")},
             target: {section: PROVIDERS_SECTION, focus: "add", layer: "user"},
         };
     }

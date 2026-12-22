@@ -37,7 +37,8 @@ type DeskCompanionProps = {
     host: ContactHostPart & {borrow(): () => void; markOpened(): void};
     /** 面板里的对话：收 `close`，暴露 `focusComposer()`；第一次打开时才加载。 */
     conversation: Component;
-    openModelSettings: () => void;
+    /** 窗口的“接上模型”（`model-gate.ts`）：位置 `desk`；没有模型又没有会话时盖层画第一屏。 */
+    modelConnect: ModelConnect;
     ensureStarted: () => void;
 };
 
