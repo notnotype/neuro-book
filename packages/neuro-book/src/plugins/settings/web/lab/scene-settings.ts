@@ -8,6 +8,7 @@
 import {Type} from "typebox";
 
 import {defineSetting} from "nbook/shared/settings";
+import {THEME_SETTINGS_PAGE} from "nbook/plugins/workbench/shared/contracts";
 import {workbenchText} from "nbook/plugins/workbench/shared/text";
 
 /**
@@ -20,8 +21,7 @@ export const sceneThemeSetting = defineSetting({
     schema: Type.Union([Type.Literal("nbook"), Type.Literal("macos")]),
     default: "nbook",
     description: workbenchText("settings.theme.description"),
-    section: "nbook.appearance",
-    group: "ui",
+    section: THEME_SETTINGS_PAGE,
     order: 10,
     choices: [{value: "nbook", title: workbenchText("themes.nbook.title")}, {value: "macos", title: workbenchText("themes.macos.title")}],
 });

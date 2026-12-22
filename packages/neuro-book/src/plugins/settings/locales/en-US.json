@@ -3,13 +3,10 @@
         "nbook": {
             "appearance": {
                 "title": "Appearance",
-                "description": "Theme, appearance and language of the interface",
+                "description": "Language and drag feel of the interface",
                 "groups": {
                     "ui": {
                         "title": "Interface"
-                    },
-                    "language": {
-                        "title": "Language"
                     }
                 }
             }

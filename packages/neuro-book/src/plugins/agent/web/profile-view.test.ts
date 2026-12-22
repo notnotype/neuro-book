@@ -11,7 +11,7 @@ import type {ToolBinding} from "../shared/profile-tools";
 import type {SkillEntry} from "../shared/skills";
 import enUS from "../locales/en-US.json";
 import zhCN from "../locales/zh-CN.json";
-import {FOLLOW_APPROVAL, FOLLOW_MODEL, modelChoiceOf, withApprovalChoice, withModelChoice} from "./profile-edits";
+import {FOLLOW_MODEL, modelChoiceOf, withModelChoice} from "./profile-edits";
 import {GONE_GROUP, objectAwareChange, objectRowId, profileViews} from "./profile-view";
 import type {ProfileModels} from "./profile-view";
 
@@ -61,20 +61,16 @@ describe("模型一行的取值与写回", () => {
 
     test("写：选模型清掉角色，选角色清掉模型，跟随默认两个都删；别的字段与别的 Profile 不动", () => {
         const other = {model: "p/b"};
-        const current = {x: {role: "fast", approvalMode: "auto" as const}, y: other};
-        expect(withModelChoice(current, "x", "p/a")).toEqual({x: {model: "p/a", approvalMode: "auto"}, y: other});
+        const skills = {added: [], removed: ["user.outline"]};
+        const current = {x: {role: "fast", skills}, y: other};
+        expect(withModelChoice(current, "x", "p/a")).toEqual({x: {model: "p/a", skills}, y: other});
         expect(withModelChoice({x: {model: "p/a"}, y: other}, "x", "role:fast")).toEqual({x: {role: "fast"}, y: other});
-        expect(withModelChoice(current, "x", FOLLOW_MODEL)).toEqual({x: {approvalMode: "auto"}, y: other});
+        expect(withModelChoice(current, "x", FOLLOW_MODEL)).toEqual({x: {skills}, y: other});
     });
 
-    test("写：都空了不留这个 key", () => {
+    test("写：都空了不留这个 key；不再生效的审批模式一并去掉", () => {
         expect(withModelChoice({x: {model: "p/a"}}, "x", FOLLOW_MODEL)).toEqual({});
-        expect(withApprovalChoice({x: {approvalMode: "yolo"}}, "x", FOLLOW_APPROVAL)).toEqual({});
-    });
-
-    test("审批模式：跟随默认不写哨兵", () => {
-        expect(withApprovalChoice({}, "x", "auto")).toEqual({x: {approvalMode: "auto"}});
-        expect(JSON.stringify(withApprovalChoice({x: {model: "p/a", approvalMode: "auto"}}, "x", FOLLOW_APPROVAL))).toBe(JSON.stringify({x: {model: "p/a"}}));
+        expect(withModelChoice({x: {model: "p/a", approvalMode: "yolo"}}, "x", FOLLOW_MODEL)).toEqual({});
     });
 });
 
@@ -177,17 +173,10 @@ describe("问题与状态", () => {
         }
     });
 
-    test("来源：内置、我写的、插件名；后台的没有审批一行", () => {
+    test("来源：内置、我写的、插件名", () => {
         expect(view({}).source).toBe("内置");
         expect(view({entry: entry({source: "user"})})).toMatchObject({source: "我写的", user: true});
         expect(view({entry: entry({source: "plot"})}).source).toBe("插件 plot");
-        expect(view({entry: entry({hidden: true})}).approval).toBeNull();
-    });
-
-    test("审批模式的说明：选 auto、yolo 时换成后果", () => {
-        expect(view({}).approval?.value).toBe(FOLLOW_APPROVAL);
-        expect(view({setting: {approvalMode: "auto"}}).approval?.hint).toContain("漏判");
-        expect(view({setting: {approvalMode: "yolo"}}).approval?.hint).toContain("拒绝规则");
     });
 });
 
@@ -450,12 +439,10 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         ]);
     });
 
-    test("bots.md 输出 30：内置的通用助手（声明形状：不设 hidden、有 agents 与 skills）有审批行与 Skill 一节，与设了 hidden 的对照", () => {
+    test("bots.md 输出 30：内置的通用助手（声明形状：不设 hidden、有 agents 与 skills）有 Skill 一节，与设了 hidden 的对照", () => {
         const general = entry({key: "nbook.bots.general", name: "通用助手", source: "nbook.bots", icon: "i-lucide-messages-square", agents: {allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]}, skills: {allowed: "all"}});
-        expect(view({entry: general}).approval).not.toBeNull();
         expect(skillsOf({entry: general})).not.toBeNull();
         const background = {...general, hidden: true as const};
-        expect(view({entry: background}).approval).toBeNull();
         expect(skillsOf({entry: background})).toBeNull();
     });
 

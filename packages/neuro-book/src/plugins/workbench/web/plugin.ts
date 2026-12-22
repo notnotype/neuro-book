@@ -38,7 +38,7 @@ import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
 import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, NotificationInput, SceneDeclaration} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
@@ -100,10 +100,8 @@ const Notifications = defineAsyncComponent(() => import("./components/WorkbenchN
  * 贡献真正的头像，这一条随之删去。排在设置齿轮（1000）之上。
  */
 const PROFILE_ITEM = "nbook.workbench.profile";
-/** 设置窗口“外观”页里的“主题”分区；标题取约定键 `settingsPages.themes.title`（本地 id 是去掉插件 id 的 `themes`）。 */
-const THEME_SETTINGS_PAGE = "nbook.workbench.themes";
-/** 只在用户层：我的主题存在用户记录里，本作品标签下没有可编辑的东西。 */
-const THEME_SETTINGS_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {icon: "i-lucide-palette", category: "app", place: "appearance", order: 20, layers: ["user"], description: workbenchText("settingsPages.themes.description")};
+/** 换主题与明暗，排在“外观”页最上面；两项设置各自一行，所以小标题也由页面画。 */
+const THEME_SETTINGS_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {icon: "i-lucide-palette", category: "app", place: "appearance", order: 5, ownHeadings: true, settingRows: true, description: workbenchText("settingsPages.themes.description")};
 const PROFILE_DECLARATION: Omit<ActivityBarItemDeclaration, "title"> = {
     icon: "i-lucide-user-round",
     order: 900,
@@ -403,9 +401,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     [EDITOR_PAGES_POINT]: {[THEME_EDITOR_PAGE_ID]: themeEditorPage(editorSession, () => themes.list)},
                     [WORKBENCH_OVERLAYS_POINT]: {[THEME_EDITOR_OVERLAY]: themeEditorOverlay(editorSession, () => themes.list)},
                     [SETTINGS_PAGES_POINT]: {[THEME_SETTINGS_PAGE]: settingsPage(async () => (await import("./components/theme-editor/ThemeSettingsPage.vue")).default, () => ({
+                        settings,
                         themes: themes.list,
                         currentId: effectiveTheme(),
-                        appearance: resolvedAppearance(),
                         onOpen: (where: "tab" | "floating") => void (where === "tab" ? openThemeEditorFromSettings(commands, editorSession) : commands.execute(OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"})),
                     }))},
                     [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick, () => companions.available(), (sheetId) => marginSheets.component(sheetId) !== null), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},

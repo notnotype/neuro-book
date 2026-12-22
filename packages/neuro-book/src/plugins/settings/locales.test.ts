@@ -22,9 +22,7 @@ import {settingsCatalogs} from "./web/text";
 
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     "settingsSections.nbook.appearance.title": {"zh-CN": "外观", "en-US": "Appearance"},
-    "settingsSections.nbook.appearance.description": {"zh-CN": "界面的主题、明暗与语言", "en-US": "Theme, appearance and language of the interface"},
     "settingsSections.nbook.appearance.groups.ui.title": {"zh-CN": "界面", "en-US": "Interface"},
-    "settingsSections.nbook.appearance.groups.language.title": {"zh-CN": "语言", "en-US": "Language"},
     "settings.locale.title": {"zh-CN": "界面语言", "en-US": "Display Language"},
     "switch.current": {"zh-CN": "当前", "en-US": "current"},
     "switch.placeholder": {"zh-CN": "选中后立即生效", "en-US": "Takes effect immediately"},

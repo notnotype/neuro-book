@@ -218,6 +218,9 @@ export type {ThemeDeclaration} from "./themes";
 /** 选项提供者（`settings.choices`），工作台的浏览器入口贡献。 */
 export const THEME_CHOICES_PROVIDER = "nbook.workbench.themes";
 
+/** 设置窗口“外观”页里的“主题”分区；标题取约定键 `settingsPages.themes.title`（本地 id 是去掉插件 id 的 `themes`）。 */
+export const THEME_SETTINGS_PAGE = "nbook.workbench.themes";
+
 /** 产品主题（docs/specs/theme/skins.md）；值是 `workbench.themes` 的贡献 id，可以是插件给的，所以不列枚举。两层都允许，项目可以给自己定一套。 */
 export const themeSetting = defineSetting({
     plugin: "nbook.workbench",
@@ -225,8 +228,7 @@ export const themeSetting = defineSetting({
     schema: Type.String({minLength: 1}),
     default: "nbook",
     description: workbenchText("settings.theme.description"),
-    section: "nbook.appearance",
-    group: "ui",
+    section: THEME_SETTINGS_PAGE,
     order: 10,
     choices: {from: THEME_CHOICES_PROVIDER},
 });
@@ -332,8 +334,7 @@ export const appearanceSetting = defineSetting({
     name: "appearance",
     schema: Type.Union([Type.Literal("light"), Type.Literal("dark"), Type.Literal("system")]),
     default: "light",
-    section: "nbook.appearance",
-    group: "ui",
+    section: THEME_SETTINGS_PAGE,
     order: 20,
     choices: [
         {value: "light"},

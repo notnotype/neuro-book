@@ -136,4 +136,9 @@ onBeforeUnmount(() => detach?.());
 .settings-part__body[data-locked] {
     opacity: 0.55;
 }
+
+/* 整段共用时标题那一行（或页顶）已经说了一次，行里不再各写一遍；留着给读屏当说明念。 */
+.settings-part__body[data-locked] :deep([data-settings-row-shared]) {
+    display: none;
+}
 </style>

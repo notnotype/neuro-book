@@ -3,7 +3,7 @@
  * `SettingsRow` 据此画控件、沿用说明、已修改圆点、覆盖提示与停用。纯函数，不读配置服务。
  */
 
-import type {LayerInspection, SettingInspection, SettingLayer, WrittenSettingDeclaration} from "nbook/shared/settings";
+import type {LayerInspection, SettingDefinition, SettingInspection, SettingLayer, SettingsService, WrittenSettingDeclaration} from "nbook/shared/settings";
 
 /**
  * 一行标题后面的状态原因（输出 9）：色调按严重程度分，行只画一个图标，取最重的，提示逐条列出。
@@ -47,6 +47,12 @@ export function settingsRowState(inspection: SettingInspection<unknown>, layers:
     const lower = below === null ? inspection.default : below.value;
     if (written === null && layer === "project") return {kind: "inherit", inherited: lower, blocked};
     return {kind: "edit", value: written === null ? lower : written.value, written: written !== null, blocked};
+}
+
+/** 某个范围里这一项此刻的值：写了取这一层，没写取下一层，共用的取所有作品的。页面拿它画预览。 */
+export function shownIn<T>(settings: Pick<SettingsService, "inspect">, setting: SettingDefinition<T>, layer: SettingLayer): T {
+    const state = settingsRowState(settings.inspect(setting as SettingDefinition<unknown>), setting.declaration.layers ?? ["user", "project"], layer);
+    return (state.kind === "inherit" ? state.inherited : state.kind === "not-allowed" ? setting.declaration.default : state.value) as T;
 }
 
 /** 用户标签里，本作品层写了的项（输出 11）：给出本作品的值；没有覆盖为 null。 */

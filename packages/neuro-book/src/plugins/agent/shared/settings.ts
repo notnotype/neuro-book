@@ -1,7 +1,8 @@
 /**
  * `nbook.agent` 的设置项，都只在用户层：它们跟着人走，不跟着书走。
  *
- * - 按 Profile 增减工具、按 Profile 设模型缺省与审批模式的初值：显示在“Profile”页里（docs/specs/agent/profile-settings.md）。
+ * - 按 Profile 增减工具、设模型缺省：显示在“Profile”页里（docs/specs/agent/profile-settings.md）。
+ * - 新对话的松紧与审批规则：显示在“动手前先问”页里（docs/specs/agent/permissions.md）。
  * - 运行保护（docs/specs/agent/run-guards.md）：花费、重试与压缩在分区“运行可靠性”里，`nbook.models` 的两个超时也指向这个分区；
  *   继续的方式与派活的上限在“对话与派活”；重复调用的阈值和模型请求记录一起。
  * - 模型请求记录（docs/specs/agent/request-trace.md 的设置表）：自己一个分区。
@@ -12,7 +13,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {defineSettings} from "nbook/shared/settings";
-import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/sections";
+import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 
 import {RulesSchema} from "./permissions";
@@ -30,11 +31,15 @@ const ProfileToolBindingSchema = Type.Object({
     objects: Type.Optional(ToolBindingSchema),
 }, {additionalProperties: false});
 
+const ApprovalModeSchema = Type.Union([Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto"), Type.Literal("yolo")]);
+export type ApprovalMode = Static<typeof ApprovalModeSchema>;
+
 const ProfileSettingSchema = Type.Object({
     /** `<服务商>/<模型>`；与 `role` 都写时它优先（docs/specs/models/service.md 输出 8）。 */
     model: Type.Optional(Type.String({minLength: 1})),
     role: Type.Optional(Type.String({minLength: 1})),
-    approvalMode: Type.Optional(Type.Union([Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto"), Type.Literal("yolo")])),
+    /** 已不生效：新对话的审批模式只看 `approvalMode` 一项。留在形状里是为了旧文件照样读得了，下次写这个 Profile 时去掉。 */
+    approvalMode: Type.Optional(ApprovalModeSchema),
     /** 可派的子代理在 Profile 声明之外加、减的（profile-settings.md 输出 25）；形状与规则同工具绑定。 */
     agents: Type.Optional(ToolBindingSchema),
     /** 可用的 Skill 在 Profile 声明之外加、减的（profile-settings.md 输出 26）；形状与规则同工具绑定。 */
@@ -108,7 +113,7 @@ export const SKILLS_SECTION = "nbook.agent.skills";
 /** “状态栏”页（conversation.md 输出 46）：`statusLine` 由页面画，不进“其它”。 */
 export const STATUS_LINE_SECTION = "nbook.agent.status-line";
 
-/** “权限规则”页（permissions.md 输出 22）：这几项由页面画，不进“其它”。 */
+/** “动手前先问”页（permissions.md 输出 22）：这几项由页面画，不进“其它”。 */
 export const PERMISSIONS_SECTION = "nbook.agent.permissions";
 
 /** 状态栏的设置（conversation.md 输出 45）：只记改过的次序、显隐与边；形状同 nb-agent-ui 的 `StatusLineSetting`。 */
@@ -127,6 +132,17 @@ export const agentSettings = defineSettings("nbook.agent", {
         layers: ["user"],
         section: STATUS_LINE_SECTION,
     },
+    /** 新会话审批模式的初值（permissions.md 输出 22）；会话建好之后各改各的。 */
+    approvalMode: {
+        schema: ApprovalModeSchema,
+        default: "ask",
+        title: agentText("settings.approvalMode.title"),
+        description: agentText("settings.approvalMode.description"),
+        layers: ["user"],
+        section: PERMISSIONS_SECTION,
+        order: 10,
+        choices: [{value: "ask"}, {value: "allow-writes"}, {value: "auto"}, {value: "yolo"}],
+    },
     permissionRules: {
         schema: RulesSchema,
         default: [],
@@ -134,14 +150,16 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.permissionRules.description"),
         layers: ["user"],
         section: PERMISSIONS_SECTION,
+        order: 20,
     },
     modeWriteAction: {
         schema: Type.Union([Type.Literal("deny"), Type.Literal("ask")]),
         default: "deny",
         title: agentText("settings.modeWriteAction.title"),
-        description: agentText("settings.modeWriteAction.description"),
         layers: ["user"],
         section: PERMISSIONS_SECTION,
+        order: 30,
+        choices: [{value: "deny"}, {value: "ask"}],
     },
     toolBindings: {
         schema: ToolBindingsSchema,

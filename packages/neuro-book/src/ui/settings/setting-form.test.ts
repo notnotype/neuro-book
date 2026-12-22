@@ -10,7 +10,7 @@ import {Type} from "typebox";
 import {defineSetting} from "nbook/shared/settings";
 import {textIn} from "nbook/shared/testing/text";
 
-import {acceptedSettingOf} from "../shared/point";
+import {acceptedSettingOf} from "nbook/plugins/settings/shared/point";
 import {settingErrors, settingForm, settingHints} from "./setting-form";
 
 const title = {"zh-CN": "项", "en-US": "Item"};

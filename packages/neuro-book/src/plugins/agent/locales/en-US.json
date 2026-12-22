@@ -1,10 +1,94 @@
 {
     "permissions": {
         "action": {
-            "allow": "Allow",
-            "ask": "Ask",
-            "deny": "Deny"
+            "allow": "Just do it",
+            "ask": "Ask me",
+            "deny": "Never"
         },
+        "matrix": {
+            "line": "Ask me from here down",
+            "reset": "Reset",
+            "resetNamed": "Reset “{{title}}” to follow the setting for new conversations",
+            "book": "{{title}} can only be stricter than all books.",
+            "auto": "Another model checks lore edits and commands first, and it can miss things too.",
+            "yolo": "Anything set to “Never” still won't happen; nothing else asks."
+        },
+        "deeds": {
+            "read": {
+                "title": "Read chapters and lore",
+                "done": "Read the first seven chapters. The ledger already shows up in chapter three.",
+                "ask": "I'd like to reread the first seven chapters to check when the ledger appears.",
+                "shown": "Chapters 1 to 7",
+                "deny": "I can't read the manuscript. Paste me the passages to check."
+            },
+            "web": {
+                "title": "Look things up online",
+                "done": "Found it: most start ringing at six in the morning.",
+                "ask": "When does an old bell tower first ring? I'd like to look it up.",
+                "shown": "bell tower first ring morning",
+                "deny": "I didn't go online. I'll write six o'clock for now; please check."
+            },
+            "scratch": {
+                "title": "Write in its own notebook",
+                "done": "Three ways to end chapter eight are in my notebook.",
+                "ask": "May I note down three ways to end chapter eight?",
+                "deny": "I kept no notes, so here are the three endings directly."
+            },
+            "edit": {
+                "title": "Edit and add chapters",
+                "done": "Changed one line in chapter eight. You can still get the old one back.",
+                "ask": "I'd like to make this line colder.",
+                "before": "He stood there, waiting for the bell.",
+                "shown": "He hung the rag on the rim of the bucket and looked up.",
+                "deny": "I left the chapter alone. Here's the line I'd change."
+            },
+            "canon": {
+                "title": "Edit lore",
+                "done": "Added to the lore: the bell keeper is deaf in his left ear.",
+                "ask": "The bell keeper is hard of hearing. Shall I add that to the lore?",
+                "shown": "Deaf in the left ear; tilts his head to the right when talking.",
+                "deny": "I didn't change the lore. Note it yourself: he's deaf in his left ear."
+            },
+            "command": {
+                "title": "Run commands that look safe",
+                "done": "Counted: 41 places in the whole book.",
+                "ask": "I'd like to count how often “bell tower” appears.",
+                "shown": "rg -c \"bell tower\" manuscripts",
+                "deny": "I ran nothing. Searching for “bell tower” yourself works too."
+            },
+            "unsure": {
+                "title": "Run commands it isn't sure of",
+                "done": "The images are in the “old” folder now.",
+                "ask": "May I move the images into one folder?",
+                "shown": "mv images/*.jpeg images/old/",
+                "deny": "I ran nothing. The images are where they were."
+            },
+            "settings": {
+                "title": "Change your settings",
+                "done": "The text size is 18 now.",
+                "ask": "Shall I set the text size to 18 for easier reading?",
+                "shown": "Text size from 17 to 18",
+                "deny": "I left your settings alone. Try a text size of 18."
+            }
+        },
+        "talk": {
+            "request": "Make this part colder. Don't say he waits.",
+            "reply": "Right. After thirty years he knows the hour without turning around.",
+            "no": "Not now",
+            "yes": "Go ahead",
+            "always": "Never ask about this"
+        },
+        "bots": {
+            "title": "Each bot can have its own setting",
+            "open": "Open the Bot page"
+        },
+        "line": {
+            "command": "Run this command",
+            "path": "Change files here",
+            "other": "Something else"
+        },
+        "more": "More",
+        "none": "None yet. Rules here come before the table above.",
         "summary": {
             "none": "All calls",
             "json": "Custom condition",
@@ -15,26 +99,14 @@
             "pathRead": "Reading {{value}}",
             "pathWrite": "Writing {{value}}"
         },
-        "explainer": {
-            "writes": "Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always requires approval."
-        },
-        "user": {
-            "title": "My rules",
-            "hint": "Apply to every book. The first match from the top wins; if nothing matches, the approval mode decides."
-        },
         "add": "Add rule",
-        "empty": {
-            "title": "No rules yet",
-            "description": "Without rules the approval mode decides everything. You could deny git push, ask before writing chapters, or deny prompts with certain words."
-        },
         "moveUp": "Move up",
         "moveDown": "Move down",
-        "edit": "Edit",
+        "edit": "Edit in detail",
         "remove": "Delete",
         "project": {
-            "title": "Rules for {{title}}",
-            "hint": "In .nbook/permissions.json in the book's folder; apply to this book only. They can only ask or deny.",
-            "invalid": "This file can't be read or isn't valid, so writes and commands in this book will ask.",
+            "title": "Fixed rules in {{title}}",
+            "invalid": "The book's .nbook/permissions.json can't be read, so edits and commands in this book will ask.",
             "empty": "This book has no rules of its own.",
             "allowIgnored": "Allow has no effect here: a book someone gave you can't allow things on your behalf.",
             "unavailable": "This book's rules could not be loaded. They still apply when calls are judged."
@@ -75,21 +147,12 @@
         },
         "placeholder": {
             "command": "git push *",
-            "path": "project://chapters/**",
+            "path": "project://manuscripts.binder/**",
             "keywords": "gore, violence",
             "subject": "prod*",
             "reason": "Let the user review first"
         },
-        "others": {
-            "title": "Other"
-        },
-        "modeWrite": {
-            "label": "Writes in Discuss and Plan modes",
-            "hint": "When denied, the model is told and can ask to switch modes. When asked, an approval prompt appears.",
-            "deny": "Deny",
-            "ask": "Ask"
-        },
-        "notSaved": "Permission rules"
+        "notSaved": "Fixed rules"
     },
     "settings": {
         "statusLine": {
@@ -102,7 +165,7 @@
         },
         "profileSettings": {
             "title": "Profile settings",
-            "description": "The model or model role per profile, and the approval mode new sessions start with"
+            "description": "The model or model role per profile"
         },
         "modelRetries": {
             "title": "Model request retries",
@@ -131,13 +194,38 @@
             "title": "Cost limit (USD)",
             "description": "Stops sending model requests when the whole session tree (the session and the sub-agents it spawned) reaches this cost; the last few requests may go slightly over. 0 means no limit. Models without a price are not counted, so the limit does not apply to them"
         },
+        "approvalMode": {
+            "title": "New conversations",
+            "description": "Where new conversations start; you can still change each one from inside it",
+            "choices": {
+                "ask": {
+                    "title": "Always ask"
+                },
+                "allow-writes": {
+                    "title": "Let it edit"
+                },
+                "auto": {
+                    "title": "Ask if unsure"
+                },
+                "yolo": {
+                    "title": "Never ask"
+                }
+            }
+        },
         "permissionRules": {
-            "title": "Permission rules",
-            "description": "Rules that allow, ask for or deny tool calls. Each names a tool, a condition and an action; the first match from the top wins"
+            "title": "Fixed rules",
+            "description": "Whether a certain command or place just goes ahead, asks first or never happens; the first match from the top wins"
         },
         "modeWriteAction": {
-            "title": "Writes in discuss and plan modes",
-            "description": "Deny and tell the model to switch modes, or ask for approval"
+            "title": "When it wants to edit while only discussing or planning",
+            "choices": {
+                "deny": {
+                    "title": "Never"
+                },
+                "ask": {
+                    "title": "Ask me"
+                }
+            }
         },
         "toolLoopThreshold": {
             "title": "Repeated call threshold",
@@ -802,12 +890,18 @@
             "description": "What the line under the composer shows, and in what order"
         },
         "permissions": {
-            "title": "Permission rules",
-            "description": "Which tool calls are allowed, asked about, or denied"
+            "title": "Ask before acting",
+            "description": "What agents just do, ask about first, or never do",
+            "keywords": {
+                "rules": "Permission rules",
+                "approval": "Approval mode",
+                "modes": "Always ask, Allow writes, Auto, Allow everything",
+                "plan": "Writes in discuss and plan modes"
+            }
         },
         "profiles": {
             "title": "Profiles",
-            "description": "The model, starting approval mode, and tools of each profile"
+            "description": "The model and tools of each profile"
         },
         "skills": {
             "title": "Skills",
@@ -889,13 +983,6 @@
             "roleGone": "This role no longer exists",
             "roleUnbound": "The \"{{role}}\" role has no model",
             "roleBroken": "The model bound to the \"{{role}}\" role can't be used right now"
-        },
-        "approval": {
-            "label": "Approval mode",
-            "follow": "Use default ({{mode}})",
-            "hint": "Only sets the starting value for new sessions; you can switch inside a session",
-            "auto": "A model decides first and asks you when unsure; it can miss things",
-            "yolo": "Nothing needs approval; only deny rules can block a call"
         },
         "tools": {
             "section": {

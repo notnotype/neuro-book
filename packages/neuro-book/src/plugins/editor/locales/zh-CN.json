@@ -90,68 +90,114 @@
         "ok": "知道了",
         "conflict": "{{path}}（与磁盘上的版本冲突，要到这份文档上选重新载入或覆盖）"
     },
-    "settingsSections": {
+    "settingsPages": {
         "nbook": {
             "editor": {
                 "title": "编辑器",
-                "description": "标签、保存、代码编辑器与图片",
+                "description": "标签与工具栏、自动保存、代码编辑器与插图",
                 "groups": {
+                    "tabs": "标签与工具栏",
+                    "code": "代码编辑器",
+                    "images": "插图"
+                },
+                "keywords": {
+                    "preview": "预览标签页",
+                    "wrap": "多行标签",
+                    "breadcrumbs": "面包屑",
+                    "toolbar": "编辑器工具栏",
+                    "focus": "失焦时保存",
+                    "attachments": "附件图片"
+                },
+                "mock": {
+                    "book": "星瑕",
+                    "volume": "第二卷 穹顶之下",
+                    "image": "钟楼.png",
+                    "words": "今日 1,204 字",
+                    "saved": "已存好",
+                    "wrap": "点一下，标签排成两行",
+                    "unwrap": "点一下，标签收成一行",
+                    "hidePath": "点一下，收起路径",
+                    "dragToolbar": "拖到别的地方试试",
                     "tabs": {
-                        "title": "标签与工具栏"
-                    },
-                    "saving": {
-                        "title": "自动保存"
-                    },
-                    "code": {
-                        "title": "代码编辑器"
-                    },
-                    "images": {
-                        "title": "图片"
+                        "t1": "钟楼没有响",
+                        "t2": "旧账本里的名字",
+                        "t3": "人物表",
+                        "t4": "第二卷大纲",
+                        "t5": "守钟人",
+                        "t6": "她站在天桥下面",
+                        "t7": "清晨六点",
+                        "t8": "第三份合同"
                     }
+                },
+                "beat": {
+                    "off": "按 Ctrl+S",
+                    "onFocusChange": "去点别处",
+                    "onWindowChange": "去看浏览器",
+                    "afterDelay": "停手 {{seconds}} 秒，存好",
+                    "saved": "存好"
+                },
+                "code": {
+                    "fn": "钟楼",
+                    "arg": "点",
+                    "silent": "没有响"
                 }
             }
         },
         "typography": {
-            "title": "正文排版"
-        },
+            "title": "稿纸",
+            "customFont": "或自己填字体名",
+            "fonts": {
+                "theme": "跟随主题",
+                "song": "宋体",
+                "kai": "楷体",
+                "hei": "黑体"
+            },
+            "sample": {
+                "title": "第八章　钟楼没有响",
+                "p1": "雨是七点差五分停的。星瑾把伞收起来，抖了抖，水珠落在石阶上，很快看不见了。她站在钟楼底下，数着街对面的窗户，一扇一扇亮起来。",
+                "p2": "她说，再等五分钟。",
+                "p3": "守钟人没有答话。他把抹布搭在桶沿上，抬头等了等，又低下头去拧水。水从抹布里滴出来，一下，两下，她数到第七下，钟还是没有响。",
+                "p4": "街口卖红薯的推着车往回走，铁皮桶里还剩一点红。他经过的时候看了一眼钟楼，像是想起了什么，又像是没有。",
+                "p5": "星瑾把账本往怀里收了收。纸角已经湿了，墨洇开一小片，正好盖住那个沈字。她忽然觉得，这样也好。"
+            }
+        }
+    },
+    "settingsSections": {
         "code": {
             "title": "代码编辑器细项"
         }
     },
     "settings": {
         "enablePreview": {
-            "title": "预览标签页",
-            "description": "单击打开的文件先占一个可被替换的标签，编辑或双击后转为常驻"
+            "title": "单击先看看，双击才留下标签"
         },
         "wrapTabs": {
-            "title": "多行标签",
-            "description": "标签放不下时换行，固定的标签单独一行"
+            "title": "标签太多时换行"
         },
         "breadcrumbs": {
-            "title": "面包屑",
-            "description": "标签栏下面显示文件的路径与光标所在的标题"
+            "title": "标签下面写出文件路径"
         },
         "autoSave": {
             "title": "自动保存",
             "description": "什么时候自动保存未保存的修改",
             "choices": {
                 "off": {
-                    "title": "关闭"
+                    "title": "我自己存"
                 },
                 "afterDelay": {
-                    "title": "停手后"
+                    "title": "停手以后"
                 },
                 "onFocusChange": {
-                    "title": "失焦时"
+                    "title": "离开编辑器"
                 },
                 "onWindowChange": {
-                    "title": "窗口失焦时"
+                    "title": "离开窗口"
                 }
             }
         },
         "autoSaveDelay": {
-            "title": "自动保存延迟",
-            "description": "停手多久之后保存；只在“停手后”时生效",
+            "title": "停手多久以后存",
+            "description": "只在“停手以后”时生效",
             "unit": "毫秒"
         },
         "code": {
@@ -197,45 +243,42 @@
             }
         },
         "markdownToolbar": {
-            "description": "Markdown 编辑器顶部的工具栏",
-            "title": "编辑器工具栏"
+            "title": "排版工具栏"
         },
         "markdownToolbarPlacement": {
-            "title": "工具栏位置",
-            "description": "Markdown 编辑器的工具栏放在哪里",
+            "title": "工具栏放在",
             "choices": {
                 "full": {
-                    "title": "面包屑下面"
+                    "title": "单独一行"
                 },
                 "merged": {
-                    "title": "并入面包屑那一行"
+                    "title": "和路径同一行"
                 },
                 "bottom": {
-                    "title": "底部浮条"
+                    "title": "浮在底下"
                 }
             }
         },
         "imageLocation": {
-            "title": "图片存放位置",
-            "description": "新的图片存到哪里",
+            "title": "新插图放在",
             "choices": {
                 "folder": {
-                    "title": "作品根下的指定目录"
+                    "title": "作品里的一个文件夹"
                 },
                 "root": {
-                    "title": "作品根"
+                    "title": "作品最外层"
                 },
                 "same": {
-                    "title": "与当前文件同目录"
+                    "title": "和稿子放一起"
                 },
                 "sibling": {
-                    "title": "当前文件旁的子目录"
+                    "title": "稿子旁边的文件夹"
                 }
             }
         },
         "imageFolder": {
-            "title": "图片目录名",
-            "description": "“作品根下的指定目录”与“当前文件旁的子目录”用这个名字，可以写几级（资源/插图）；不能以 / 开头、不含 ..、不在 .nbook 下，不合规时用“插图”"
+            "title": "文件夹叫",
+            "description": "可以写几级，比如“资源/插图”；写得不对时用“插图”"
         },
         "markdown": {
             "fontFamily": {

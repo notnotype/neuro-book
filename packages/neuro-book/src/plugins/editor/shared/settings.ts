@@ -1,11 +1,11 @@
 /**
- * 编辑器区的设置项与它们所在的设置分区（docs/specs/workbench/editor.md 输出 52）。声明是纯数据：设置项与 list 分区都写在
- * 插件描述的顶层。必填的标题省略，登记时补成约定键；可选的说明写文字引用（`shared/text.ts`）。
+ * 编辑器区的设置项与它们所在的设置分区（docs/specs/workbench/editor.md 输出 52）。声明是纯数据：设置项与 list 分区写在插件描述的
+ * 顶层，两个 page 分区由浏览器入口贡献。必填的标题省略，登记时补成约定键；可选的说明写文字引用（`shared/text.ts`）。
  */
 
 import {Type} from "typebox";
 
-import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import {defineSetting, defineSettings} from "nbook/shared/settings";
 
 import {IMAGE_FOLDER_DEFAULT} from "./image-location";
@@ -13,27 +13,28 @@ import {editorText} from "./text";
 
 export const EDITOR_SECTION = "nbook.editor";
 
-export const EDITOR_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
-    description: editorText("settingsSections.nbook.editor.description"),
+/** “写作与编辑”页：标签与工具栏、自动保存、代码编辑器、插图，由 `web/components/settings/WritingPage.vue` 画。 */
+export const EDITOR_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: editorText("settingsPages.nbook.editor.description"),
     icon: "i-lucide-square-pen",
     category: "app",
     place: "writing",
     order: 10,
-    groups: [
-        {id: "tabs"},
-        {id: "saving"},
-        {id: "code"},
-        {id: "images"},
-    ],
+    ownHeadings: true,
+    settingRows: true,
+    // 画面上的名字换过一轮，照旧名字也找得到。
+    keywords: (["preview", "wrap", "breadcrumbs", "toolbar", "focus", "attachments"] as const).map((key) => editorText(`settingsPages.nbook.editor.keywords.${key}`)),
 };
 
-/** 正文的字体、字号与行距：和主题一起放在“外观”页。 */
+/** 正文的字体、字号与行距：和主题一起放在“外观”页，由 `web/components/settings/TypographyPage.vue` 画。 */
 export const TYPOGRAPHY_SECTION = "nbook.editor.typography";
-export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     icon: "i-lucide-type",
     category: "app",
     place: "appearance",
     order: 15,
+    layers: ["user"],
+    settingRows: true,
 };
 
 /** 代码编辑器里不常动的几项，放在“高级”页。 */
@@ -51,9 +52,7 @@ export const enablePreviewSetting = defineSetting({
     name: "enablePreview",
     schema: Type.Boolean(),
     default: true,
-    description: editorText("settings.enablePreview.description"),
     section: EDITOR_SECTION,
-    group: "tabs",
     order: 10,
 });
 
@@ -63,9 +62,7 @@ export const wrapTabsSetting = defineSetting({
     name: "wrapTabs",
     schema: Type.Boolean(),
     default: false,
-    description: editorText("settings.wrapTabs.description"),
     section: EDITOR_SECTION,
-    group: "tabs",
     order: 20,
 });
 
@@ -75,9 +72,7 @@ export const breadcrumbsSetting = defineSetting({
     name: "breadcrumbs",
     schema: Type.Boolean(),
     default: true,
-    description: editorText("settings.breadcrumbs.description"),
     section: EDITOR_SECTION,
-    group: "tabs",
     order: 30,
 });
 
@@ -87,9 +82,7 @@ export const markdownToolbarSetting = defineSetting({
     name: "markdownToolbar",
     schema: Type.Boolean(),
     default: false,
-    description: editorText("settings.markdownToolbar.description"),
     section: EDITOR_SECTION,
-    group: "tabs",
     order: 40,
 });
 
@@ -99,9 +92,7 @@ export const markdownToolbarPlacementSetting = defineSetting({
     name: "markdownToolbarPlacement",
     schema: Type.Union([Type.Literal("full"), Type.Literal("merged"), Type.Literal("bottom")]),
     default: "merged",
-    description: editorText("settings.markdownToolbarPlacement.description"),
     section: EDITOR_SECTION,
-    group: "tabs",
     order: 45,
     choices: [
         {value: "full"},
@@ -118,8 +109,7 @@ export const autoSaveSetting = defineSetting({
     default: "onFocusChange",
     description: editorText("settings.autoSave.description"),
     section: EDITOR_SECTION,
-    group: "saving",
-    order: 10,
+    order: 110,
     choices: [
         {value: "off"},
         {value: "afterDelay"},
@@ -136,8 +126,7 @@ export const autoSaveDelaySetting = defineSetting({
     default: 1000,
     description: editorText("settings.autoSaveDelay.description"),
     section: EDITOR_SECTION,
-    group: "saving",
-    order: 20,
+    order: 120,
     ui: {unit: editorText("settings.autoSaveDelay.unit")},
 });
 
@@ -147,10 +136,8 @@ export const imageLocationSetting = defineSetting({
     name: "imageLocation",
     schema: Type.Union([Type.Literal("folder"), Type.Literal("root"), Type.Literal("same"), Type.Literal("sibling")]),
     default: "folder",
-    description: editorText("settings.imageLocation.description"),
     section: EDITOR_SECTION,
-    group: "images",
-    order: 10,
+    order: 310,
     choices: [
         {value: "folder"},
         {value: "root"},
@@ -170,8 +157,7 @@ export const imageFolderSetting = defineSetting({
     default: IMAGE_FOLDER_DEFAULT,
     description: editorText("settings.imageFolder.description"),
     section: EDITOR_SECTION,
-    group: "images",
-    order: 20,
+    order: 320,
 });
 
 export const CODE_FONT_SIZE_MIN = 8;
@@ -230,7 +216,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
         default: CODE_FONT_SIZE_DEFAULT,
         // 桌面里 Ctrl+滚轮改它并写用户层：项目层有值时有效值不变，字号会先变后弹回，所以只允许用户层（字号是个人偏好）。
         layers: ["user"],
-        section: EDITOR_SECTION, group: "code", order: 20,
+        section: EDITOR_SECTION, order: 220,
         ui: {unit: editorText("settings.code.fontSize.unit")},
     },
     "code.lineHeight": {
@@ -243,7 +229,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
         schema: Type.Integer({minimum: 1, maximum: 8}),
         default: 4,
         description: editorText("settings.code.tabSize.description"),
-        section: EDITOR_SECTION, group: "code", order: 40,
+        section: EDITOR_SECTION, order: 240,
     },
     "code.detectIndentation": {
         schema: Type.Boolean(),
@@ -259,7 +245,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
             {value: "off"},
             {value: "relative"},
         ],
-        section: EDITOR_SECTION, group: "code", order: 60,
+        section: EDITOR_SECTION, order: 260,
     },
     "code.minimap": {
         schema: Type.Boolean(),
@@ -269,6 +255,6 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
     "code.wordWrap": {
         schema: Type.Boolean(),
         default: true,
-        section: EDITOR_SECTION, group: "code", order: 80,
+        section: EDITOR_SECTION, order: 280,
     },
 });

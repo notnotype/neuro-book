@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {IconButton, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {IconButton, SearchSelect, Tooltip} from "@notnotype/nb-ui/components";
 import {useId} from "vue";
 
 import SettingsNotice from "nbook/ui/settings/SettingsNotice.vue";
@@ -15,14 +15,12 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (e: "model", value: string): void;
-    (e: "approval", value: string): void;
     (e: "open-file"): void;
     (e: "delete"): void;
 }>();
 
 const text = useAgentPageText();
 const modelHintId = useId();
-const approvalHintId = useId();
 </script>
 
 <template>
@@ -74,23 +72,6 @@ const approvalHintId = useId();
                     :aria-label="text('profiles.model.label')"
                     :aria-describedby="modelHintId"
                     @update:model-value="(value: string) => emit('model', value)"
-                />
-            </div>
-            <div v-if="profile.approval !== null" class="profile-detail__row" data-profile-approval>
-                <div class="profile-detail__label">
-                    <span class="profile-detail__label-title">{{ text("profiles.approval.label") }}</span>
-                    <Tooltip :text="profile.approval.hint">
-                        <small :id="approvalHintId">{{ profile.approval.hint }}</small>
-                    </Tooltip>
-                </div>
-                <Select
-                    :model-value="profile.approval.value"
-                    :options="[...profile.approval.options]"
-                    :disabled="disabled"
-                    size="sm"
-                    :aria-label="text('profiles.approval.label')"
-                    :aria-describedby="approvalHintId"
-                    @update:model-value="(value: string) => emit('approval', value)"
                 />
             </div>
         </section>

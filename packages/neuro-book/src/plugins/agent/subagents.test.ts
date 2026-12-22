@@ -513,7 +513,7 @@ describe("远程", () => {
     });
 
     test("jobs.md 输出 9–11：jobs、jobTail、jobStatuses、jobsChanged、killJob", async () => {
-        const {w, parent} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {w, parent} = await open({"nbook.agent/approvalMode": "yolo"});
         const {client} = await w.window("jobs");
         const pushes: (readonly JobItem[])[] = [];
         ok(await client.events.jobsChanged.subscribe({sessionId: parent.id}, (items) => pushes.push(items)));

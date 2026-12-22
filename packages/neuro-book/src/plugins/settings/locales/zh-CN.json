@@ -3,13 +3,10 @@
         "nbook": {
             "appearance": {
                 "title": "外观",
-                "description": "界面的主题、明暗与语言",
+                "description": "界面的语言与拖动手感",
                 "groups": {
                     "ui": {
                         "title": "界面"
-                    },
-                    "language": {
-                        "title": "语言"
                     }
                 }
             }

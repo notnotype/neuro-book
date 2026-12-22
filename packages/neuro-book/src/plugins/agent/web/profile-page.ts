@@ -22,7 +22,7 @@ import type {ProfileSetting, ToolBinding} from "../shared/settings";
 import {changeToolBinding, userProfileAddress, withToolBinding} from "../shared/profile-tools";
 import type {ToolChange} from "../shared/profile-tools";
 import {agentText} from "../shared/text";
-import {withAllowlistChoice, withApprovalChoice, withModelChoice} from "./profile-edits";
+import {withAllowlistChoice, withModelChoice} from "./profile-edits";
 import {changeAgentsBinding} from "../shared/profile-agents";
 import {declaredAllowlist} from "../shared/profile-allowlist";
 import type {SkillsClient} from "./skills";
@@ -224,7 +224,6 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                     void load();
                 },
                 onModel: (key: string, value: string) => void settingEdits.apply((current) => withModelChoice(current, key, value)).then(reportIfFailed),
-                onApproval: (key: string, value: string) => void settingEdits.apply((current) => withApprovalChoice(current, key, value)).then(reportIfFailed),
                 onRemoveTool: (key: string, id: string) => void changeTools(key, {remove: [id]}).then(reportIfFailed),
                 onRestoreTools: (key: string) => void bindingEdits.apply((current) => withToolBinding(current, key, undefined)).then(reportIfFailed),
                 onRemoveAgent: (key: string, id: string) => void changeAgents(key, {remove: [id]}).then(reportIfFailed),

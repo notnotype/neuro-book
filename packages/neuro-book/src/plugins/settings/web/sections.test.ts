@@ -243,7 +243,7 @@ describe("分区的登记校验", () => {
 });
 
 describe("分区目录与交付状态", () => {
-    it("外观分区由 nbook.settings 贡献：list，app 组，小组“界面”与“语言”；list 分区只靠声明，入口没激活也可用", async () => {
+    it("外观分区由 nbook.settings 贡献：list，app 组，小组“界面”；list 分区只靠声明，入口没激活也可用", async () => {
         const lazy = contributor("x.lazy", {"x.lazy.list": list(), "x.lazy.page": page()}, control(), {activationEvents: []});
         const {source} = await start([lazy]);
         expect(source.sections().find((section) => section.id === "nbook.appearance")).toEqual({
@@ -257,11 +257,8 @@ describe("分区目录与交付状态", () => {
                 icon: "i-lucide-palette",
                 category: "app",
                 place: "appearance",
-                order: 10,
-                groups: [
-                    {id: "ui", title: settingsText("settingsSections.nbook.appearance.groups.ui.title")},
-                    {id: "language", title: settingsText("settingsSections.nbook.appearance.groups.language.title")},
-                ],
+                order: 20,
+                groups: [{id: "ui", title: settingsText("settingsSections.nbook.appearance.groups.ui.title")}],
             },
         });
         expect(source.delivery("nbook.appearance")).toEqual({kind: "available"});

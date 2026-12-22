@@ -95,7 +95,8 @@ describe("SettingsWindow", () => {
         expect(navIds()).toEqual(["appearance", "advanced", "example.models.main", "example.snippets.main"]);
         expect(one("[data-settings-nav-current]").dataset.settingsNav).toBe("appearance");
         expect(all("[data-settings-tabs] [role='radio']").map((tab) => tab.textContent?.trim())).toEqual([t("window.user"), SCENE_BOOK]);
-        expect(all("[data-settings-group]").map((group) => group.dataset.settingsGroup)).toEqual(["ui", "language"]);
+        // 外观页叠着两个分区：自己的“界面”小组，和没有小组的主题分区。
+        expect(all("[data-settings-group]").map((group) => group.dataset.settingsGroup)).toEqual(["ui", ""]);
         expect(selected(appearanceSetting.key)).toBe("跟随系统");
         // 分段控件与单选组拿不到 `<label for>` 的名字，经 aria-labelledby 指向行的标题。
         const appearance = one(`[data-settings-row="${appearanceSetting.key}"]`);

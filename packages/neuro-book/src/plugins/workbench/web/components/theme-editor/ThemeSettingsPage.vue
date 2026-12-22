@@ -1,27 +1,34 @@
 <script setup lang="ts">
-/** 设置窗口里的“主题”页（同名 .md）：主题编辑器的入口，加正在用的主题与我的主题的预览卡片。 */
+/** 设置窗口“外观”页的主题一段（同名 .md）：每套主题一张纸样，点哪张换哪张；右端选明暗，下面是主题编辑器的入口。 */
+import {RadioGroupItem, RadioGroupRoot} from "reka-ui";
 import {computed} from "vue";
 
-import {Button} from "@notnotype/nb-ui/components";
+import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
+import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import type {SettingsService} from "nbook/shared/settings";
+import {shownIn} from "nbook/ui/settings/row-state";
+import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import {baseColors} from "nbook/ui/theme/product-themes";
 
+import {appearanceSetting, themeSetting} from "../../../shared/contracts";
 import {USER_THEME_PLUGIN} from "../../../shared/user-themes";
 import {useWorkbenchText} from "../../text";
 import type {ThemeEntry} from "../../themes";
-import {themeSwatch} from "./theme-swatch";
+import {themeGlyph, themeOrder, themeSwatch} from "./theme-swatch";
+import type {ThemeSwatch} from "./theme-swatch";
 
 defineOptions({name: "ThemeSettingsPage"});
 
 const props = defineProps<{
-    /** 设置窗口给的页面上下文；这一页不用它（没有自己的设置项）。 */
-    context?: unknown;
+    context: SettingsPageContext;
+    settings: SettingsService;
     themes: ReadonlyArray<ThemeEntry>;
     /** 现在生效的主题 id（设置里的值，找不到时已退回缺省）。 */
     currentId: string;
-    /** 卡片用这个明暗下的配色画一小块“这套主题长什么样”（主题包的缺省配色来自 `ui/theme/product-themes`，那份代码较重，所以只在这一页里引）。 */
-    appearance: "light" | "dark";
 }>();
 const emit = defineEmits<{(event: "open", where: "tab" | "floating"): void}>();
 
@@ -29,194 +36,241 @@ const text = useWorkbenchText();
 const resolver = useText();
 const titleOf = (entry: ThemeEntry): string => resolver.t(entry.declaration.title);
 
-const swatch = (entry: ThemeEntry) => themeSwatch(entry, props.appearance, baseColors);
-const current = computed(() => props.themes.find((entry) => entry.id === props.currentId) ?? null);
-const mine = computed(() => props.themes.filter((entry) => entry.plugin === USER_THEME_PLUGIN));
+type Appearance = "light" | "dark" | "system";
+const appearance = computed(() => shownIn(props.settings, appearanceSetting, props.context.layer.value));
+const appearanceOptions = computed(() => (["light", "dark", "system"] as const).map((value) => ({value, label: text(`settings.appearance.choices.${value}.title`)})));
+
+const styleOf = (swatch: ThemeSwatch): Record<string, string> => Object.fromEntries(Object.entries({
+    "--swatch-main": swatch.background,
+    "--swatch-side": swatch.sidebar,
+    "--swatch-panel": swatch.panel,
+    "--swatch-text": swatch.text,
+    "--swatch-accent": swatch.accent,
+}).filter((entry): entry is [string, string] => entry[1] !== null));
+
+const tiles = computed(() => themeOrder(props.themes).map((entry) => {
+    const title = titleOf(entry);
+    const at = (which: "light" | "dark") => ({appearance: which, style: styleOf(themeSwatch(entry, which, baseColors))});
+    return {
+        id: entry.id,
+        title,
+        glyph: themeGlyph(entry.id, title),
+        mine: entry.plugin === USER_THEME_PLUGIN,
+        // 跟随系统时斜着各画一半：上面一层是深色的那半。
+        layers: appearance.value === "system" ? [at("light"), at("dark")] : [at(appearance.value)],
+    };
+}));
+/** 选着的那套不在了（插件卸了、我的主题删了）：没有一张是选中的，说明现在用的是哪套。 */
+const chosen = computed(() => shownIn(props.settings, themeSetting, props.context.layer.value));
+const missing = computed(() => (props.themes.some((entry) => entry.id === chosen.value) ? null : props.themes.find((entry) => entry.id === props.currentId) ?? null));
 </script>
 
 <template>
     <div class="theme-settings-page" data-theme-settings-page>
-        <section class="theme-settings-page__hero">
-            <span class="theme-settings-page__hero-icon" aria-hidden="true"><span class="i-lucide-palette"></span></span>
-            <div class="theme-settings-page__hero-body">
-                <h3 class="theme-settings-page__hero-title">{{ text("themeEditor.entry.heroTitle") }}</h3>
-                <p class="theme-settings-page__hero-text">{{ text("themeEditor.entry.intro") }}</p>
-                <div class="theme-settings-page__hero-actions">
-                    <Button variant="primary" icon-class="i-lucide-panel-top" data-open-tab @click="emit('open', 'tab')">{{ text("themeEditor.entry.openTab") }}</Button>
-                    <Button variant="secondary" icon-class="i-lucide-app-window" data-open-floating @click="emit('open', 'floating')">{{ text("themeEditor.entry.openFloating") }}</Button>
-                </div>
-            </div>
-        </section>
+        <SettingsFieldRow :context="context" :settings="settings" :setting="themeSetting" variant="heading" wide>
+            <template #aside>
+                <SettingsFieldRow :context="context" :settings="settings" :setting="appearanceSetting" variant="cell">
+                    <template #default="row">
+                        <SegmentedControl
+                            :model-value="row.value"
+                            :options="appearanceOptions"
+                            :aria-label="row.label"
+                            :disabled="row.disabled"
+                            @update:model-value="(value) => row.write(value as Appearance)"
+                        />
+                    </template>
+                </SettingsFieldRow>
+            </template>
+            <template #default="row">
+                <RadioGroupRoot
+                    class="theme-settings-page__tiles"
+                    :model-value="row.value"
+                    :disabled="row.disabled"
+                    :aria-labelledby="row.labelId"
+                    :aria-describedby="row.describedby"
+                    @update:model-value="(value) => row.write(value as string)"
+                >
+                    <RadioGroupItem
+                        v-for="tile in tiles"
+                        :key="tile.id"
+                        :value="tile.id"
+                        class="theme-settings-page__tile"
+                        :aria-label="tile.title"
+                        :data-theme-tile="tile.id"
+                        :data-my-theme="tile.mine ? tile.id : undefined"
+                        :data-current-theme="tile.id === currentId ? '' : undefined"
+                    >
+                        <span class="theme-settings-page__ring" aria-hidden="true">
+                            <span class="theme-settings-page__swatch">
+                                <span v-for="layer in tile.layers" :key="layer.appearance" class="theme-settings-page__layer" :data-appearance="layer.appearance" :style="layer.style">
+                                    <span class="theme-settings-page__side"></span>
+                                    <span class="theme-settings-page__sheet">{{ tile.glyph }}</span>
+                                    <span class="theme-settings-page__seal"></span>
+                                </span>
+                            </span>
+                        </span>
+                        <span class="theme-settings-page__name">{{ tile.title }}</span>
+                    </RadioGroupItem>
+                </RadioGroupRoot>
+                <p v-if="missing !== null" class="theme-settings-page__missing" data-theme-missing>{{ text("themeEditor.entry.missing", {title: titleOf(missing)}) }}</p>
+            </template>
+        </SettingsFieldRow>
 
-        <section v-if="current !== null" class="theme-settings-page__block" data-current-theme>
-            <h3 class="theme-settings-page__title">{{ text("themeEditor.entry.current") }}</h3>
-            <div class="theme-settings-page__cards">
-                <article class="theme-settings-page__card" data-in-use-card>
-                    <span class="theme-settings-page__swatch" :style="{background: swatch(current).background ?? undefined, color: swatch(current).text ?? undefined}" aria-hidden="true">
-                        <span class="theme-settings-page__swatch-text">Aa</span>
-                        <span class="theme-settings-page__swatch-accent" :style="{background: swatch(current).accent ?? undefined}"></span>
-                    </span>
-                    <span class="theme-settings-page__name">{{ titleOf(current) }}</span>
-                </article>
-            </div>
-            <p class="theme-settings-page__hint">{{ text("themeEditor.entry.switchHint") }}</p>
-        </section>
-
-        <section class="theme-settings-page__block" data-my-themes>
-            <h3 class="theme-settings-page__title">{{ text("themeEditor.entry.mine") }}</h3>
-            <p v-if="mine.length === 0" class="theme-settings-page__hint" data-my-themes-empty>{{ text("themeEditor.entry.mineEmpty") }}</p>
-            <div v-else class="theme-settings-page__cards">
-                <article v-for="entry in mine" :key="entry.id" class="theme-settings-page__card" :data-in-use="entry.id === currentId ? '' : undefined" :data-my-theme="entry.id">
-                    <span class="theme-settings-page__swatch" :style="{background: swatch(entry).background ?? undefined, color: swatch(entry).text ?? undefined}" aria-hidden="true">
-                        <span class="theme-settings-page__swatch-text">Aa</span>
-                        <span class="theme-settings-page__swatch-accent" :style="{background: swatch(entry).accent ?? undefined}"></span>
-                    </span>
-                    <span class="theme-settings-page__name">{{ titleOf(entry) }}</span>
-                    <span v-if="entry.id === currentId" class="theme-settings-page__badge" data-in-use-badge>{{ text("themeEditor.entry.inUse") }}</span>
-                </article>
-            </div>
-        </section>
+        <SettingsGroup class="theme-settings-page__own">
+            <SettingsActionRow v-slot="action" :title="text('themeEditor.entry.heroTitle')">
+                <Button variant="secondary" icon-class="i-lucide-panel-top" :aria-describedby="action.describedby" data-open-tab @click="emit('open', 'tab')">{{ text("themeEditor.entry.openTab") }}</Button>
+                <Button variant="secondary" icon-class="i-lucide-app-window" :aria-describedby="action.describedby" data-open-floating @click="emit('open', 'floating')">{{ text("themeEditor.entry.openFloating") }}</Button>
+            </SettingsActionRow>
+        </SettingsGroup>
     </div>
 </template>
 
 <style scoped>
 .theme-settings-page {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-7);
+    container-type: inline-size;
 }
 
-/* 入口：一块带图标的卡片，两个按钮并排。图标底取强调色的淡底。 */
-.theme-settings-page__hero {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-5);
-    padding: var(--space-5) var(--space-6);
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
-    background: color-mix(in srgb, var(--accent-main) 6%, transparent);
-}
-
-.theme-settings-page__hero-icon {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-control);
-    background: var(--accent-bg);
-    color: var(--accent-text);
-    font-size: 22px;
-}
-
-.theme-settings-page__hero-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-width: 0;
-}
-
-.theme-settings-page__hero-title {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 600;
-}
-
-.theme-settings-page__hero-text {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-}
-
-.theme-settings-page__hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    margin-top: var(--space-2);
-}
-
-.theme-settings-page__block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-}
-
-.theme-settings-page__title {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-}
-
-.theme-settings-page__hint {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-}
-
-.theme-settings-page__cards {
+.theme-settings-page__tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-    gap: var(--space-4);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
 }
 
-.theme-settings-page__card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
-    font-size: var(--text-sm);
+@container (max-width: 600px) {
+    .theme-settings-page__tiles {
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    }
 }
 
-.theme-settings-page__card[data-in-use] {
-    border-color: var(--accent-main);
+.theme-settings-page__tile {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    text-align: center;
+    cursor: pointer;
 }
 
-/* 预览块的颜色全由行内样式给：背景、文字、强调都是那套主题自己的取值，不取设置窗口的 token。 */
+.theme-settings-page__tile:disabled {
+    cursor: not-allowed;
+}
+
+.theme-settings-page__tile:focus-visible {
+    outline: none;
+}
+
+/* 选中的圈画在纸样外面 3px，圆角由浏览器跟着放大，和纸样同心；用 outline 不占位，靠边的一张也不会撑出横向滚动。 */
+.theme-settings-page__ring {
+    display: block;
+    border-radius: 14px;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    transition: outline-color var(--motion-fast) var(--ease-layout);
+}
+
+.theme-settings-page__tile:hover:not(:disabled) .theme-settings-page__ring {
+    outline-color: color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+
+.theme-settings-page__tile[data-state="checked"] .theme-settings-page__ring {
+    outline-color: var(--accent-main);
+}
+
+/* 已选中的再拿到键盘焦点时把圈推远一点，看得出焦点在这里。 */
+.theme-settings-page__tile:focus-visible .theme-settings-page__ring {
+    outline-color: var(--accent-main);
+    outline-offset: 5px;
+}
+
 .theme-settings-page__swatch {
     position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 72px;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-control);
+    display: block;
+    height: 84px;
+    overflow: hidden;
+    border-radius: 14px;
+    transition: scale var(--motion-move) var(--ease-layout);
 }
 
-.theme-settings-page__swatch-text {
-    font-size: 24px;
-    font-weight: 600;
+.theme-settings-page__tile:active:not(:disabled) .theme-settings-page__swatch {
+    scale: 0.975;
 }
 
-.theme-settings-page__swatch-accent {
+/* 纸样的颜色全由那套主题自己的取值给，不取设置窗口的 token。 */
+.theme-settings-page__layer {
     position: absolute;
-    right: var(--space-3);
-    bottom: var(--space-3);
-    width: 14px;
-    height: 14px;
-    border-radius: 999px;
+    inset: 0;
+    background: var(--swatch-main);
+}
+
+.theme-settings-page__layer + .theme-settings-page__layer {
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+/* 浅色主题的底和窗口很近，贴边描一圈它自己的文字色。 */
+.theme-settings-page__layer::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--swatch-text) 9%, transparent);
+    content: "";
+}
+
+.theme-settings-page__side {
+    position: absolute;
+    inset: 11px -10px -14px 12px;
+    border-radius: 9px;
+    background: var(--swatch-side);
+}
+
+.theme-settings-page__sheet {
+    position: absolute;
+    inset: 20px -10px -14px 24px;
+    padding-left: 15px;
+    border-radius: 8px;
+    background: var(--swatch-panel);
+    box-shadow: 0 1px 5px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+    color: var(--swatch-text);
+    font-family: var(--font-display);
+    font-size: 35px;
+    font-weight: 600;
+    line-height: 58px;
+    text-align: left;
+}
+
+.theme-settings-page__seal {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: var(--swatch-accent);
 }
 
 .theme-settings-page__name {
+    display: block;
     overflow: hidden;
-    padding: 0 var(--space-1);
-    font-weight: 600;
+    margin-top: 8px;
+    font-size: var(--text-sm);
+    line-height: 20px;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.theme-settings-page__badge {
-    position: absolute;
-    top: var(--space-4);
-    left: var(--space-4);
-    padding: 0 var(--space-3);
-    border-radius: 999px;
-    background: var(--accent-main);
-    color: var(--text-inverse);
+.theme-settings-page__tile[data-state="checked"] .theme-settings-page__name {
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+}
+
+.theme-settings-page__missing {
+    margin: var(--space-4) 0 0;
     font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.theme-settings-page__own {
+    margin-top: 14px;
 }
 </style>

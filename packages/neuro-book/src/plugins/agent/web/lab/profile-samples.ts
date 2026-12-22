@@ -1,6 +1,6 @@
 /** Profile 设置页的样本：内置、用户级、缺必需工具、打包失败、后台各一个。 */
 
-import type {ProfileApprovalField, ProfileModelField, ProfileToolCandidate, ProfileToolRow, ProfileToolsField, ProfileView} from "nbook/plugins/agent/web/profile-view";
+import type {ProfileModelField, ProfileToolCandidate, ProfileToolRow, ProfileToolsField, ProfileView} from "nbook/plugins/agent/web/profile-view";
 
 const OPTIONS = [
     {value: "", label: "跟随默认", description: "主力"},
@@ -11,18 +11,6 @@ const OPTIONS = [
     {value: "deepseek/deepseek-flash", label: "DeepSeek Flash", description: "DeepSeek"},
 ];
 const model = (over: Partial<ProfileModelField> = {}): ProfileModelField => ({value: "", options: OPTIONS, disabled: false, hint: "跟随默认时用“主力”角色", warning: false, ...over});
-const approval = (over: Partial<ProfileApprovalField> = {}): ProfileApprovalField => ({
-    value: "default",
-    options: [
-        {value: "default", label: "跟随默认（每次询问）"},
-        {value: "ask", label: "每次询问"},
-        {value: "allow-writes", label: "放行写入"},
-        {value: "auto", label: "自动判断"},
-        {value: "yolo", label: "全部放行"},
-    ],
-    hint: "只影响新会话的初值，会话里还能切",
-    ...over,
-});
 
 const row = (id: string, name: string, effect: "读" | "写" | "执行", summary: string, required = false): ProfileToolRow => ({id, name, effect, danger: effect === "执行", summary, detail: summary, required, gone: false});
 const candidate = (base: ProfileToolRow, over: Partial<ProfileToolCandidate> = {}): ProfileToolCandidate => ({...base, providerName: base.name, blocked: false, ...over});
@@ -124,7 +112,7 @@ export const SAMPLE_WRITER_TOOLS = WRITER_TOOLS;
 export const SAMPLE_TOOL_CANDIDATES = CANDIDATES;
 
 export const SAMPLE_PROFILES: readonly ProfileView[] = [
-    {key: "nbook.agent.main", name: "写作助手", description: "和作者一起写长篇小说：构思、设定、大纲、正文、修改、检查前后一致。", icon: "i-lucide-feather", source: "内置", statusText: null, hidden: false, user: false, notice: null, model: model(), approval: approval(), tools: WRITER_TOOLS, agents: WRITER_AGENTS, skills: WRITER_SKILLS, stickers: WRITER_STICKERS},
+    {key: "nbook.agent.main", name: "写作助手", description: "和作者一起写长篇小说：构思、设定、大纲、正文、修改、检查前后一致。", icon: "i-lucide-feather", source: "内置", statusText: null, hidden: false, user: false, notice: null, model: model(), tools: WRITER_TOOLS, agents: WRITER_AGENTS, skills: WRITER_SKILLS, stickers: WRITER_STICKERS},
     {
         key: "user.lore-check",
         name: "设定核对",
@@ -136,7 +124,6 @@ export const SAMPLE_PROFILES: readonly ProfileView[] = [
         user: true,
         notice: null,
         model: model({value: "deepseek/deepseek-flash", hint: "这个模型不支持看图", warning: true}),
-        approval: approval({value: "auto", hint: "模型先判断，判不了再问你；模型可能漏判"}),
         tools: LORE_TOOLS,
         agents: null,
         skills: LORE_SKILLS,
@@ -153,7 +140,6 @@ export const SAMPLE_PROFILES: readonly ProfileView[] = [
         user: true,
         notice: {text: "打包失败：第 12 行 找不到模块 “lodash”", lines: ["draft-review.profile.tsx 第 12 行：找不到模块 “lodash”", "这个 Profile 还没成功过，用不了。"], tone: "danger"},
         model: model(),
-        approval: approval(),
         tools: null,
         agents: null,
         skills: null,
@@ -170,11 +156,10 @@ export const SAMPLE_PROFILES: readonly ProfileView[] = [
         user: false,
         notice: {text: "不可用：缺少必需工具 plot.search", lines: ["缺少必需工具 plot.search。装上提供它的插件后恢复。"], tone: "warning"},
         model: model(),
-        approval: approval(),
         tools: MISSING_TOOLS,
         agents: null,
         skills: null,
         stickers: null,
     },
-    {key: "nbook.agent.session-title", name: "会话标题", description: "给一段对话起标题，并写一句说明。", icon: "i-lucide-heading", source: "内置", statusText: null, hidden: true, user: false, notice: null, model: model({hint: "跟随默认时用“微型”角色"}), approval: null, tools: null, agents: null, skills: null, stickers: null},
+    {key: "nbook.agent.session-title", name: "会话标题", description: "给一段对话起标题，并写一句说明。", icon: "i-lucide-heading", source: "内置", statusText: null, hidden: true, user: false, notice: null, model: model({hint: "跟随默认时用“微型”角色"}), tools: null, agents: null, skills: null, stickers: null},
 ];

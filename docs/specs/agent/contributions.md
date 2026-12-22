@@ -48,7 +48,7 @@ owners:
 
 ```ts
 "nbook.agent.toolBindings":   {[profileKey: string]: {added: string[]; removed: string[]}}
-"nbook.agent.profileSettings": {[profileKey: string]: {model?: string; role?: string; approvalMode?: ApprovalMode}}
+"nbook.agent.profileSettings": {[profileKey: string]: {model?: string; role?: string}}
 ```
 
 - 插件与用户 Profile 的代码经 SDK 子路径 `@notnotype/nb-plugin-sdk/agent`（定义用的构造函数、类型、模板节点）与它的 JSX 运行时取内核的写法；两者在服务端宿主模块表里（[`runtime/plugin-code-loading.md`](../runtime/plugin-code-loading.md)）。
@@ -75,7 +75,7 @@ owners:
 10. **用户级 Profile 的版本。** 生效的 `version` 是 Profile 自己写的 `version` 加 `+` 加包内容哈希的前 12 位：同一份源文件重启后版本不变，改了任何一个源文件版本就变。
 11. **重载。** 用户级 Profile 的版本变了、或插件 Profile 的提供方停止与再激活时，用它的打开着的会话重新解析 Profile（[`harness/runtime.md`](../harness/runtime.md) 输出 57 的 `profilesChanged`）：运行中的等这次运行结束；版本变了写 `profileChanged{code-updated}`；解析不到进只读 `unknown-profile`，回来后解除。
 12. **打包失败。** 打包或求值失败时继续用上一次成功的包，状态 `error`、带原因与位置；从来没成功过的状态 `unavailable`，解析不到。源文件被删后 Profile 从目录消失，用它的会话进只读 `unknown-profile`。
-13. **Profile 设置。** 声明的 `role` 是这个 Profile 的缺省角色，设置里的 `role`、`model` 优先。`model`、`role` 作为这个 Profile 的模型缺省交给模型服务（[`models/service.md`](../models/service.md) 输出 10）；`approvalMode` 是新会话的初值。界面见 [`profile-settings.md`](profile-settings.md)。
+13. **Profile 设置。** 声明的 `role` 是这个 Profile 的缺省角色，设置里的 `role`、`model` 优先。`model`、`role` 作为这个 Profile 的模型缺省交给模型服务（[`models/service.md`](../models/service.md) 输出 10）；新会话的审批模式不按 Profile 定，取 `nbook.agent/approvalMode`（[`permissions.md`](permissions.md) 输出 22）；旧文件里的 `approvalMode` 读得进来、不生效。界面见 [`profile-settings.md`](profile-settings.md)。
 14. **目录的详情。** 每项带 `tools`、`defaultTools?`、`referencedExtensions?`、`role?`、`modelNeeds?`，让界面不用激活提供方就能算工具集、能力缺口与有没有 Agent 模式。插件 Profile 来自声明；用户级来自上一次成功的包，从未成功时不带这几项，用户级没有 `role`。
 15. **原因是结构化的。** 输出 7、8、12 的原因是判别式 `problem`：`{code: "tools-missing", tools}`、`{code: "extensions-missing", extensions}`、`{code: "key-taken"}`、`{code: "module-not-shared", module?}`、`{code: "invalid-export", expectedId?}`、`{code: "build-failed" | "load-failed", file, line?, message}`。`file` 是相对 `user/profiles/` 的名字，`message` 不带状态根与缓存的绝对路径，原文只进诊断。
 16. **目录变化的通知。** 目录变了（新建、打包失败、成功后又失败、恢复，哈希没变也算；删除；工具、扩展或 Profile 的发布与撤回）发 `profileCatalogChanged`：扩展增减会改引用了它的 Profile 的可用性（输出 8）。它和输出 11 的重新解析是两回事：打包失败时会话继续用上一版，不重新解析。

@@ -10,7 +10,8 @@ import type {Component} from "vue";
 
 import {APPEARANCE_SECTION, APPEARANCE_SECTION_DECLARATION, localeSetting} from "nbook/plugins/settings/shared/contracts";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
-import {appearanceSetting} from "nbook/plugins/workbench/shared/contracts";
+import {appearanceSetting, THEME_SETTINGS_PAGE} from "nbook/plugins/workbench/shared/contracts";
+import {workbenchText} from "nbook/plugins/workbench/shared/text";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 
@@ -34,6 +35,8 @@ export const SCENE_SETTINGS: ReadonlyArray<SceneSetting> = [
 ] as ReadonlyArray<SceneSetting>;
 
 const SECTIONS: ReadonlyArray<HostSection> = [
+    // 产品里主题与明暗由工作台自己的页面画（ThemeSettingsPage 有自己的场景）；它要主题目录，这里用同一个 id 的通用列表顶着。
+    {id: THEME_SETTINGS_PAGE, plugin: "nbook.workbench", kind: "list", declaration: {title: workbenchText("settingsPages.themes.title"), icon: "i-lucide-palette", category: "app", place: "appearance", order: 30}},
     {id: APPEARANCE_SECTION, plugin: "nbook.settings", kind: "list", declaration: APPEARANCE_SECTION_DECLARATION},
     {id: MODELS_SECTION, plugin: "example.models", declaration: {title: {"zh-CN": "模型服务", "en-US": "Model Providers"}, description: {"zh-CN": "写作助手用的模型与服务商", "en-US": "Models and providers used by the assistant"}, icon: "i-lucide-server", category: "ai", layout: "fill", layers: ["user"], keywords: [{"zh-CN": "API Key", "en-US": "API key"}, {"zh-CN": "大模型", "en-US": "LLM"}]}, kind: "page"},
     {id: SNIPPETS_SECTION, plugin: "example.snippets", declaration: {title: {"zh-CN": "常用片段", "en-US": "Snippets"}, description: {"zh-CN": "写作时常用的固定文字", "en-US": "Fixed text you insert often"}, icon: "i-lucide-text-quote", category: "plugins"}, kind: "page"},

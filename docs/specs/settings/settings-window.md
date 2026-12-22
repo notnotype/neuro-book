@@ -69,6 +69,7 @@ interface SettingsPageDeclaration {
     readonly place?: SettingsPlace;
     readonly host?: "desktop";
     readonly ownHeadings?: boolean;                // 页面自己画小标题：与别的分区叠在一页时窗口不再画分区标题
+    readonly settingRows?: boolean;                // 指向这个分区的配置项页面里都有各自的一行：只读目录照列（输出 24）
     readonly layout?: "column" | "fill";           // 缺省 column
     readonly layers?: ReadonlyArray<"user" | "project">;   // 在哪些标签下可用，缺省两者
     readonly keywords?: ReadonlyArray<Text>;               // 设置内搜索时另外比对的词（输出 21），至多 20 个
@@ -159,7 +160,8 @@ function settingsChoicesEvent(providerId: string): string;
 宿主与插件共用的前端组件（`src/ui/settings/`，插件在运行时直接引用，各带同名组件文档）：
 
 - 下面三个组件的文字经注入的翻译端口（`useText()`）取，没有 `locale` 属性。
-- `SettingsRow`（`nbook/ui/settings/SettingsRow.vue`）：属性 `settings`（调用方插件的配置服务）、`setting`（配置定义）、`layer`（当前标签）、可选的 `projectTitle`（覆盖提示里的书名）与 `wide`（宽排法，输出 9）；控件放在默认插槽里，插槽拿到这一层显示的值、是否停用、给控件用的 id、可访问名称、行标题的 id（`labelId`，给组合控件作 `aria-labelledby`）与生效时机标注、说明的 id（`describedby`，都没有时没有）；行自己的写入没有成功时发 `write-failed`。
+- `SettingsRow`（`nbook/ui/settings/SettingsRow.vue`）：属性 `settings`（调用方插件的配置服务）、`setting`（配置定义）、`layer`（当前标签）、可选的 `projectTitle`（覆盖提示里的书名）与 `wide`（宽排法，输出 9）；控件放在默认插槽里，插槽拿到这一层显示的值、是否停用、给控件用的 id、可访问名称、行标题的 id（`labelId`，给组合控件作 `aria-labelledby`）与生效时机标注、说明的 id（`describedby`，都没有时没有）；行自己的写入没有成功时发 `write-failed`。可选的 `variant`：`row`（缺省）、`heading`（当作卡片外的组标题，控件在右端，说明只给读屏念）、`cell`（放进页面自己的版面，没有行高与内边距）；`aside` 插槽在标题行右端再放一项。
+- `SettingsFieldRow`（`nbook/ui/settings/SettingsFieldRow.vue`）：`SettingsRow` 加控件与写入，给页面自己画的设置用。属性 `context`（页面上下文）、`settings`、`setting`、可选的 `variant` 与 `wide`；不给默认插槽时控件按声明选，同通用列表（输出 9），给了就由页面画控件、调插槽给的 `write`。写入落在当前标签那一层，结算前显示这次的值，没写成时回到实际值并报给窗口（输出 14）。
 - `SettingsPageList`（`nbook/ui/settings/SettingsPageList.vue`）：页面里的一张列表加下一级页面（输出 19），属性 `items`（每项 `id`、`title`，可选 `description`、`icon`、`status` 与状态色调、`modified`）、`modelValue`（打开的项的 id，`null` 时显示列表；点一项发出这一项的 id，返回发出 `null`，由调用方改值）、`label`（可访问名称）、可选的 `locale`（显示语言）；打开的项的内容放在默认插槽里，插槽拿到这一项。
 - `SettingsPageActions`（`nbook/ui/settings/SettingsPageActions.vue`）：页面级操作，默认插槽里的按钮画在窗口标题区的右侧（输出 3），页面卸载时一起消失；没有属性。
 - `SettingsSaveBar`（`nbook/ui/settings/SettingsSaveBar.vue`）：保存栏，属性 `dirty`、`busy`、可选的 `canSave`（缺省为真；为假时只停用“保存”，例如这一层连不上，放弃只丢本地草稿、照常可用）与 `message`（栏左侧的状态文字，有改动时缺省为“有未保存的更改”）；发出 `save`、`discard`。没有改动或正在保存时两个按钮停用，没有改动时不写文字。
@@ -235,7 +237,7 @@ function settingsChoicesEvent(providerId: string): string;
     - 读不了（`read-failed`，包括文件不是合法的 UTF-8）时写原因、“详情”与“重新读取”；这一层 `unavailable` 时文本框只读。层 `invalid` 时照样可以打开、修好、保存。
     - 有改动时算未保存，离开它走输出 22 的确认；换标签就是换一个文件，确认后丢掉草稿、重读。
     - 搜索时它按标题、说明与“settings.json”参与 page 一样的命中（输出 21）。
-24. **只读目录**：设置插件给出一个只读服务（服务键在 `shared/contracts.ts`），按调用所在窗口交回设置窗口在这个窗口里的落位：窗口是否打开了作品、设置窗口此刻（或下次打开时）在哪一层、层切换里两个单选的文字，各节（即分区：id、标题、所在的页、在那一页里是不是一行入口，种类：画成行的、由页面自己画的或设置文件视图，支持的层，页面节声明的搜索词，按左栏与页内的先后）与画成行的各设置（键、标题、说明、所在节、支持的层，按节与行的先后）。文字按读的那一刻的界面语言。只在桌面外壳里显示的节、没有归属的设置所在的“插件设置”节、窗口是否打开了作品，都与设置窗口画出的一致。这个服务不带写入口。
+24. **只读目录**：设置插件给出一个只读服务（服务键在 `shared/contracts.ts`），按调用所在窗口交回设置窗口在这个窗口里的落位：窗口是否打开了作品、设置窗口此刻（或下次打开时）在哪一层、层切换里两个单选的文字，各节（即分区：id、标题、所在的页、在那一页里是不是一行入口，种类：画成行的、由页面自己画的或设置文件视图，支持的层，页面节声明的搜索词，按左栏与页内的先后）与画成行的各设置（键、标题、说明、所在节、支持的层，按节与行的先后）；页面自己画的节只有声明了 `settingRows` 时才列它的设置，页面要给每一项画出带设置键的行或定位目标。文字按读的那一刻的界面语言。只在桌面外壳里显示的节、没有归属的设置所在的“插件设置”节、窗口是否打开了作品，都与设置窗口画出的一致。这个服务不带写入口。
 25. **稳定名**：层切换整组写 `settings.layers`，左栏的页写 `settings.section` 加页的 id，页里的入口与 `SettingsPageList` 的行写 `settings.entry` 加项的 id，设置行写 `settings.row` 加设置键（[`agent/page-agent.md`](../agent/page-agent.md) 输出 6）。
 
 ## 状态与转换

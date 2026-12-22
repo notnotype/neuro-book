@@ -11,20 +11,21 @@ owners:
 
 ## 目标与非目标
 
-给用户一个看和改 Profile 的地方：哪些 Profile 能用、不能用的原因，每个 Profile 用什么模型、新会话的审批模式、能用哪些工具，以及新建、打开、删除自己写的 Profile。
+给用户一个看和改 Profile 的地方：哪些 Profile 能用、不能用的原因，每个 Profile 用什么模型、能用哪些工具，以及新建、打开、删除自己写的 Profile。
 
 不承诺：
 
 - 不做 `settingsSchema` 表单、按 Profile 的压缩设置、按 Profile 的 Skill、插件 Profile 的启用与停用。
 - 不做“复制内置 Profile”：内置的依赖插件内部模块，复制出去打包不过。
-- 改动不改变已打开会话的模型与审批模式：它们是新会话的初值（[`contributions.md`](contributions.md) 输出 13）。工具从下一次模型请求起生效（同上输出 4）。
+- 不按 Profile 定审批模式：全部新会话用同一个“新对话的松紧”（[`permissions.md`](permissions.md) 输出 22）。
+- 改动不改变已打开会话的模型：它是新会话的初值（[`contributions.md`](contributions.md) 输出 13）。工具从下一次模型请求起生效（同上输出 4）。
 - MCP 工具按服务器分组不在这里定。
 
 ## 术语与参与者
 
 - **提供者**：贡献工具的插件。Agent 插件自带的工具显示为“内置”。
 - **绑定**：设置项 `nbook.agent.toolBindings` 里这个 Profile 的 `{added, removed}`。
-- **Profile 设置**：设置项 `nbook.agent.profileSettings` 里这个 Profile 的 `{model?, role?, approvalMode?}`。
+- **Profile 设置**：设置项 `nbook.agent.profileSettings` 里这个 Profile 的 `{model?, role?}`。
 - **模型看到的工具**：工具集（[`contributions.md`](contributions.md) 输出 4）按交给模型的名字去重之后的结果，同名的先出现者胜出（[`harness/runtime.md`](../harness/runtime.md) 输出 15）。
 
 ## 输入与前置条件
@@ -42,12 +43,12 @@ owners:
 3. 右边头部一行：名称与说明（放不下时截断）、问题、用户级的“打开文件”“删除”。名称与说明可以聚焦，悬停或聚焦时提示全文、key 与来源。
 4. 问题不占新的一行：有没有问题，头部之下的内容位置相同。Profile 级的（不可用、有错误）在头部右边，写原因，放不下时截断，全文在提示里；字段级的在这一行标题后加图标，并把说明换成问题。
 
-**模型与审批**
+**模型**
 
 5. 模型一行列“跟随默认”、模型角色（带图标）、可用的模型，依次排列。说明写跟随默认时用哪个角色。选“跟随默认”时删掉这个 Profile 设置里的 `model` 与 `role`；选角色只留 `role`，选模型只留 `model`。文件里两个都有时按 `model` 显示。
 6. 绑定的模型或角色已经用不了（模型停用或被删、没有凭据、角色不在或未绑定）时，选项里仍列出它并标“不可用”，这一行按字段级问题提示。
 7. 模型服务不在时，模型一行停用，说明写“模型服务不可用”。
-8. 审批模式一行：跟随默认加四档；跟随默认时删掉 `approvalMode`，不写哨兵值。说明写只影响新会话的初值，选 `auto`、`yolo` 时换成它们的后果。`hidden` 的 Profile 没有这一行。
+8. Profile 没有自己的审批模式。旧设置文件里这个 Profile 的 `approvalMode` 读得进来、不生效，下次写这个 Profile 时去掉。
 9. Profile 声明了 `modelNeeds`，解析到的模型缺看图、缺思考、或上下文窗口小于 `minContext` 时，模型一行按字段级问题提示。不拦选择。模型的窗口未知时不算小于；模型找不到时只提示不可用，不提示缺什么。
 
 **工具**

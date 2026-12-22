@@ -373,6 +373,8 @@ interface CatalogSection {
     /** page 分区：声明的搜索词与指向它、由页面画的配置项（都只用于搜索）。 */
     readonly keywords: ReadonlyArray<DisplayText>;
     readonly pageSettings: ReadonlyArray<WindowSetting>;
+    /** 声明了 `settingRows` 的页面给 `pageSettings` 每一项都画一行：只读目录照列表分区那样列出它们。 */
+    readonly settingRows?: boolean;
 }
 
 interface PageInstance {
@@ -480,7 +482,7 @@ function buildCatalog(source: SettingsWindowSource, report: (message: string) =>
             order: declaration.order ?? 0,
             place: declaration.place ?? null,
         };
-        if (entry.kind === "page") return {...heading, kind: "page", ownHeadings: entry.declaration.ownHeadings === true, layout: entry.declaration.layout ?? "column", layers: entry.declaration.layers ?? LAYERS, groups: [], keywords: entry.declaration.keywords ?? [], pageSettings: paged.get(id) ?? []};
+        if (entry.kind === "page") return {...heading, kind: "page", ownHeadings: entry.declaration.ownHeadings === true, layout: entry.declaration.layout ?? "column", layers: entry.declaration.layers ?? LAYERS, groups: [], keywords: entry.declaration.keywords ?? [], pageSettings: [...(paged.get(id) ?? [])].sort(settingOrder), settingRows: entry.declaration.settingRows === true};
         const groups = listed.get(id) ?? new Map<string | null, WindowSetting[]>();
         return {
             ...heading,
@@ -1130,10 +1132,10 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
                     layers: section.layers,
                     keywords: section.keywords.map((keyword) => options.text.t(keyword)),
                 })),
-                settings: sections.flatMap((section) => section.groups.flatMap((group) => group.settings.map((setting) => {
+                settings: sections.flatMap((section) => [...section.groups.flatMap((group) => group.settings), ...(section.settingRows === true ? section.pageSettings : [])].map((setting) => {
                     const {key, declaration} = setting.definition;
                     return {key, title: options.text.t(declaration.title), description: declaration.description === undefined ? null : options.text.t(declaration.description), section: section.id, layers: declaration.layers};
-                }))),
+                })),
             };
         },
         dispose: () => {

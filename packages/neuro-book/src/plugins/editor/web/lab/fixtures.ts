@@ -1,4 +1,16 @@
-import {defineLabFixture, defineSubjectFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {defineComponent, h} from "vue";
+import type {Component, PropType} from "vue";
+
+import {createSubjectFixture, defineLabFixture, defineSubjectFixture, type LabFixture, type LabSceneInput} from "nbook/plugins/lab/web/scene-kit";
+import type {SettingsPageLayers, SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import {autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, enablePreviewSetting, imageFolderSetting, imageLocationSetting, markdownSettings, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "nbook/plugins/editor/shared/settings";
+import type AutoSaveBeat from "nbook/plugins/editor/web/components/settings/AutoSaveBeat.vue";
+import type EditorMock from "nbook/plugins/editor/web/components/settings/EditorMock.vue";
+import type TypographyPage from "nbook/plugins/editor/web/components/settings/TypographyPage.vue";
+import type WritingPage from "nbook/plugins/editor/web/components/settings/WritingPage.vue";
+import {editorCatalogs} from "nbook/plugins/editor/web/text";
+import type {SettingDefinition} from "nbook/shared/settings";
+import {provideEditorText} from "./editor-text";
 import type EditorGroupHead from "nbook/plugins/editor/web/components/EditorGroupHead.vue";
 import type EditorBreadcrumbs from "nbook/plugins/editor/web/components/EditorBreadcrumbs.vue";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
@@ -106,4 +118,79 @@ export const fixtures: LabFixture[] = [
         }),
         subject: () => import("nbook/plugins/editor/web/components/EditorTabBar.vue"),
     }),
+    defineLabFixture<SettingsPageSubject<typeof TypographyPage>>({
+        component: "TypographyPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "跟随主题的字体、字号与行距"},
+            {id: "custom", label: "自己填的字体，字号与行距都改过"},
+            {id: "blocked", label: "配置写不了：控件停用"},
+        ],
+        load: async () => settingsPage((await import("nbook/plugins/editor/web/components/settings/TypographyPage.vue")).default, {
+            custom: {user: {values: {[markdownSettings["markdown.fontFamily"].key]: "霞鹜文楷", [markdownSettings["markdown.fontSize"].key]: 22, [markdownSettings["markdown.lineHeight"].key]: 160}}},
+            blocked: {user: {values: {}, invalid: "第 3 行：缺少逗号"}},
+        }),
+    }),
+    defineLabFixture<SettingsPageSubject<typeof WritingPage>>({
+        component: "WritingPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "缺省"},
+            {id: "changed", label: "标签多行、没有路径行、工具栏在底部、停手以后保存、插图放在文件旁边"},
+            {id: "book", label: "看着一本书：另设了自动保存"},
+        ],
+        load: async () => settingsPage((await import("nbook/plugins/editor/web/components/settings/WritingPage.vue")).default, {
+            changed: {user: {values: {[wrapTabsSetting.key]: true, [breadcrumbsSetting.key]: false, [markdownToolbarPlacementSetting.key]: "bottom", [autoSaveSetting.key]: "afterDelay", [imageLocationSetting.key]: "sibling"}}},
+            book: {layer: "project", user: {}, project: {values: {[autoSaveSetting.key]: "off"}}, projectTitle: "雾港"},
+        }),
+    }),
+    defineLabFixture<typeof EditorMock>({
+        component: "EditorMock",
+        scenes: (() => {
+            const base = {preview: true, wrap: false, crumbs: true, toolbar: true, placement: "full" as const, disabled: false, glow: null};
+            return [
+                {id: "full", label: "工具栏独占一行", input: {props: base}},
+                {id: "merged", label: "工具栏并进路径行", input: {props: {...base, placement: "merged" as const}}},
+                {id: "bottom", label: "工具栏在底部，标签排成几行", input: {props: {...base, placement: "bottom" as const, wrap: true}}},
+                {id: "bare", label: "没有路径行，也没有工具栏", input: {props: {...base, crumbs: false, toolbar: false}}},
+                {id: "glow", label: "指着“工具栏”那一行：图里描一圈", input: {props: {...base, glow: "toolbar" as const}}},
+            ];
+        })(),
+        load: async () => editorPart(createSubjectFixture<typeof EditorMock>((await import("nbook/plugins/editor/web/components/settings/EditorMock.vue")).default, {events: ["toggle", "place"], writeBack: {place: {layer: "props", key: "placement"}}, class: "w-full"})),
+    }),
+    defineLabFixture<typeof AutoSaveBeat>({
+        component: "AutoSaveBeat",
+        scenes: [
+            {id: "after-delay", label: "停手一秒以后：圆点可以拖", input: {props: {mode: "afterDelay", disabled: false}, model: {delay: 1000}}},
+            {id: "long-delay", label: "十分钟：圆点停在线头", input: {props: {mode: "afterDelay", disabled: false}, model: {delay: 600_000}}},
+            {id: "focus-change", label: "切走编辑器时", input: {props: {mode: "onFocusChange", disabled: false}, model: {delay: 1000}}},
+            {id: "off", label: "不自动保存", input: {props: {mode: "off", disabled: false}, model: {delay: 1000}}},
+        ],
+        load: async () => editorPart(createSubjectFixture<typeof AutoSaveBeat>((await import("nbook/plugins/editor/web/components/settings/AutoSaveBeat.vue")).default, {events: ["update:delay"], class: "w-full"})),
+    }),
 ];
+
+async function settingsPage(page: Component, layers: Readonly<Record<string, SettingsPageLayers>>): Promise<Component> {
+    const {createSettingsPageFixture} = await import("nbook/plugins/settings/web/lab/page-fixture");
+    return createSettingsPageFixture(page, {
+        plugin: "nbook.editor",
+        catalogs: editorCatalogs,
+        settings: [
+            ...Object.values(markdownSettings), ...Object.values(codeSettings),
+            enablePreviewSetting, wrapTabsSetting, breadcrumbsSetting, markdownToolbarSetting, markdownToolbarPlacementSetting, autoSaveSetting, autoSaveDelaySetting, imageLocationSetting, imageFolderSetting,
+        ] as ReadonlyArray<SettingDefinition<unknown>>,
+        layers,
+    });
+}
+
+/** 给只收 JSON 输入的零件套上编辑器的翻译端口。 */
+function editorPart(fixture: Component): Component {
+    return defineComponent({
+        name: "EditorTextFixture",
+        props: {scene: {type: String, required: true}, input: {type: Object as PropType<LabSceneInput>, default: undefined}},
+        setup(props) {
+            provideEditorText(props.scene);
+            return () => h(fixture, {scene: props.scene, input: props.input});
+        },
+    });
+}

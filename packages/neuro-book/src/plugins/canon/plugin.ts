@@ -1,7 +1,7 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 import {evalObject} from "nbook/plugins/agent/shared/contracts";
-import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/sections";
+import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 
 import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS, CANON_COMPONENTS_POINT} from "./shared/components";
 import {CANON_ENTRY_KINDS_POINT} from "./shared/entry-kinds";

@@ -18,7 +18,7 @@ import type {SettingsRowReason} from "nbook/ui/settings/row-state";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
-import {settingErrors, settingForm} from "../setting-form";
+import {settingErrors, settingForm} from "nbook/ui/settings/setting-form";
 import {useSettingsText} from "../text";
 import type {SettingsListGroup, SettingsListView, SettingsWindow} from "../settings-window";
 import type {WindowSetting} from "../window-source";

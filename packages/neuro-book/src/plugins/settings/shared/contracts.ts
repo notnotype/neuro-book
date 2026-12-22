@@ -90,15 +90,15 @@ export const SETTINGS_WINDOW_OPEN_KEY = "nbook.settings/windowOpen";
 
 export const APPEARANCE_SECTION = "nbook.appearance";
 
-/** 外观分区：工作台的主题、明暗（小组 ui）与本插件的界面语言（小组 language）按 `section` 指向它。 */
+/** 外观分区：工作台的拖动手感与本插件的界面语言按 `section` 指向它；主题与正文排版各有自己的页面，排在它前面。 */
 export const APPEARANCE_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     // 标题与小组标题省略，登记时补约定键 settingsSections.nbook.appearance.*；描述是可选字段，要写出来。
     description: settingsText("settingsSections.nbook.appearance.description"),
     icon: "i-lucide-palette",
     category: "app",
     place: "appearance",
-    order: 10,
-    groups: [{id: "ui"}, {id: "language"}],
+    order: 20,
+    groups: [{id: "ui"}],
 };
 
 /**
@@ -113,7 +113,7 @@ export function localeSettingFor(locales: readonly HostLocale[]): SettingDefinit
         default: "zh-CN",
         layers: ["user"],
         section: APPEARANCE_SECTION,
-        group: "language",
+        group: "ui",
         order: 10,
         choices: locales.map((locale) => ({value: locale.tag, title: {"zh-CN": locale.name, "en-US": locale.name}})),
     });

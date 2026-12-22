@@ -1,4 +1,7 @@
 
+import {h} from "vue";
+import type {Component} from "vue";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import type {InlineChip} from "@notnotype/nb-markdown/chip";
 import type {MarkdownDisplay, MarkdownImage} from "@notnotype/nb-markdown/display";
@@ -11,6 +14,7 @@ import type NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 import type NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 import type JsonViewer from "nbook/ui/JsonViewer.vue";
 import type HighlightedText from "nbook/ui/settings/HighlightedText.vue";
+import type SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import type SettingsNotice from "nbook/ui/settings/SettingsNotice.vue";
 import type SettingsPageActions from "nbook/ui/settings/SettingsPageActions.vue";
 import type SettingsSaveBar from "nbook/ui/settings/SettingsSaveBar.vue";
@@ -457,6 +461,9 @@ export const labFixtures: LabFixture[] = [
 ];
 
 
+/** SettingsFieldRow 是泛型组件，取不到实例类型：按它的 .md 写出场景能给的几样，`context` 与配置服务由夹具补。 */
+type FieldRowSubject = abstract new () => {$props: {setting: SettingDefinition<unknown>; variant?: "row" | "heading" | "cell"; wide?: boolean}; $slots: Record<never, never>};
+
 /** 设置页用的共用组件（`src/ui/settings/`）：SettingsRow 由设置场景的局部宿主驱动（`plugins/settings/web/lab/settings-host.ts`）。 */
 function settingsFixtures(): LabFixture[] {
     const row = (setting: typeof appearanceSetting | typeof sceneThemeSetting | typeof localeSetting | typeof snippetsSettings.items | typeof rowDemoSettings.workers | typeof rowDemoSettings.library | typeof rowDemoSettings.mode, layer: "user" | "project", wide = false) => ({setting, layer, projectTitle: "雾港", wide});
@@ -482,8 +489,32 @@ function settingsFixtures(): LabFixture[] {
                 {id: "read-only", label: "只读：只写值，最右一格是锁", input: {props: row(rowDemoSettings.library, "user")}},
                 {id: "project-wide-inherit", label: "本作品标签：宽排法沿用", input: {props: row(snippetsSettings.items, "project", true)}},
                 {id: "narrow", label: "560px 宽：控件换到标题下面", input: {props: row(rowDemoSettings.mode, "user")}},
+                {id: "heading", label: "组标题：说明只给读屏念", input: {props: {...row(appearanceSetting, "user"), variant: "heading"}}},
+                {id: "cell", label: "版面里的一格：没有行高与内边距", input: {props: {...row(appearanceSetting, "user"), variant: "cell"}}},
             ],
             load: async () => (await import("./SettingsRowFixture.vue")).default,
+        }),
+        defineLabFixture<FieldRowSubject>({
+            component: "SettingsFieldRow",
+            scenes: [
+                {id: "default", label: "控件按声明选", input: {props: {setting: rowDemoSettings.workers}}},
+                {id: "modified", label: "改过：圆点与还原", input: {props: {setting: rowDemoSettings.workers}}},
+                {id: "heading", label: "组标题右端放控件", input: {props: {setting: rowDemoSettings.mode, variant: "heading"}}},
+                {id: "blocked", label: "这一层写不了：停用", input: {props: {setting: rowDemoSettings.workers}}},
+            ],
+            load: async () => {
+                const {createSettingsPageFixture} = await import("nbook/plugins/settings/web/lab/page-fixture");
+                const {settingsCatalogs} = await import("nbook/plugins/settings/web/text");
+                return createSettingsPageFixture((await import("nbook/ui/settings/SettingsFieldRow.vue")).default as Component, {
+                    plugin: "example.rows",
+                    catalogs: settingsCatalogs,
+                    settings: Object.values(rowDemoSettings) as ReadonlyArray<SettingDefinition<unknown>>,
+                    layers: {
+                        modified: {user: {values: {[rowDemoSettings.workers.key]: 12}}},
+                        blocked: {user: {values: {}, invalid: "第 3 行：缺少逗号"}},
+                    },
+                });
+            },
         }),
         defineLabFixture<typeof SettingsActionRow>({
             component: "SettingsActionRow",
@@ -495,6 +526,30 @@ function settingsFixtures(): LabFixture[] {
                 {id: "muted", label: "淡色状态", input: {props: {title: "测试代理", status: "正在测试…", tone: "muted"}, slots: {default: true}}},
             ],
             load: async () => withSettingsText(createSubjectFixture<typeof SettingsActionRow>((await import("nbook/ui/settings/SettingsActionRow.vue")).default, {class: "w-full"})),
+        }),
+        defineLabFixture<typeof SettingsGroup>({
+            component: "SettingsGroup",
+            slots: ["default", "actions"],
+            scenes: [
+                {id: "titled", label: "组标题，下面三行", input: {props: {title: "联网"}, slots: {default: true}}},
+                {id: "actions", label: "标题右边有操作", input: {props: {title: "联网"}, slots: {default: true, actions: true}}},
+                {id: "untitled", label: "没有标题：只有卡片", input: {props: {title: null}, slots: {default: true}}},
+                {id: "bare", label: "自己画版面：没有内边距与行间的线", input: {props: {title: "预览", bare: true}, slots: {default: true}}},
+            ],
+            load: async () => {
+                const ActionRow = (await import("nbook/ui/settings/SettingsActionRow.vue")).default;
+                const {Button} = await import("@notnotype/nb-ui/components");
+                const button = (label: string) => h(Button, {size: "sm"}, () => label);
+                return withSettingsText(createSubjectFixture<typeof SettingsGroup>((await import("nbook/ui/settings/SettingsGroup.vue")).default, {
+                    class: "w-full",
+                    slotPresets: {
+                        default: (scene) => scene === "bare"
+                            ? h("div", {class: "h-40 rounded-[inherit] bg-[var(--control-surface)]"})
+                            : ["测试代理", "更新模型目录", "清空请求记录"].map((title) => h(ActionRow, {title, key: title}, () => button("开始"))),
+                        actions: () => button("全部测试"),
+                    },
+                }));
+            },
         }),
         defineLabFixture<typeof SettingsNotice>({
             component: "SettingsNotice",

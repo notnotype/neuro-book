@@ -30,7 +30,7 @@ import {Type} from "typebox";
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
-import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
+import {appearanceSetting, THEME_SETTINGS_PAGE, themeSetting} from "nbook/plugins/workbench/shared/contracts";
 import {descriptor as workbenchDescriptor} from "nbook/plugins/workbench/plugin";
 import {clockKey, windowConnectionKey, windowDesktopKey, windowPluginsKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -54,9 +54,19 @@ import type {SettingsWindowSource, WindowSetting} from "./web/window-source";
 import {settingsTestText} from "./testing/text";
 
 const silent = {error: () => undefined};
-/** 工作台描述里的配置项（主题、明暗），不装它的浏览器入口：外观分区里的两项要有人声明。 */
-const workbenchDeclarations: PluginDefinition = {id: workbenchDescriptor.id, entries: [], contributions: workbenchDescriptor.contributions ?? []};
 const title = (zh: string) => ({"zh-CN": zh, "en-US": zh});
+/**
+ * 工作台描述里的配置项（主题、明暗），不装它的浏览器入口。产品里这两项由工作台自己的页面画；这里没有那个页面，
+ * 用同一个 id 的通用列表分区顶着：测的是窗口与通用列表，写的是真的设置键。
+ */
+const workbenchDeclarations: PluginDefinition = {
+    id: workbenchDescriptor.id,
+    entries: [],
+    contributions: [
+        ...workbenchDescriptor.contributions ?? [],
+        {capability: SETTINGS_SECTIONS_POINT, id: THEME_SETTINGS_PAGE, declaration: {title: title("主题"), icon: "i-lucide-palette", category: "app", place: "appearance", order: 30} satisfies SettingsSectionDeclaration},
+    ],
+};
 
 interface Recorder {
     readonly notices: NotificationInput[];
@@ -914,8 +924,8 @@ async function world(files: {readonly user?: string; readonly project?: string} 
 }
 
 const themeOf = (window: SettingsWindow): WindowSetting => {
-    const found = listOf(window, "nbook.appearance").groups.flatMap((group) => group.settings).find((entry) => entry.definition.key === themeSetting.key);
-    if (found === undefined) throw new Error("外观分区里没有主题");
+    const found = listOf(window, THEME_SETTINGS_PAGE).groups.flatMap((group) => group.settings).find((entry) => entry.definition.key === themeSetting.key);
+    if (found === undefined) throw new Error("外观那一页里没有主题");
     return found;
 };
 

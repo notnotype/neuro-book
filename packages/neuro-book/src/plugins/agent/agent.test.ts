@@ -381,6 +381,16 @@ describe("贡献", () => {
         expect(endpoint.requests[next]!.model).toBe("big");
     });
 
+    test("输出 13：新会话的审批模式取“新对话的松紧”；旧文件里 Profile 自己那份不再生效；开着的会话不跟着变", async () => {
+        const w = await world([], {"nbook.agent/approvalMode": "allow-writes", "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const session = await createSession(w, MAIN_PROFILE);
+        const mode = async () => (await session.snapshot()).settings.approvalMode;
+        expect(await mode()).toBe("allow-writes");
+        expect((await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
+        expect((await (await createSession(w, MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("allow-writes");
+        expect(await mode()).toBe("auto");
+    });
+
     test("输出 21：声明的开场指令进目录；多于 3 条照样接受、Profile 照样可用（只显示前 3 条是界面的事）", async () => {
         const starters = ["写一段雨夜", "列出人物表", "检查时间线", "第四条"].map((text) => ({text, icon: "i-lucide-feather"}));
         const writer = agentProfile("test.starter.writer", {name: "开场", description: "测试用", tools: {required: [], optional: []}, starters});

@@ -68,7 +68,7 @@ export async function webWorld(root: string, options: {
             ...localModelSettings(options.modelBaseUrl),
             "nbook.web/deepseekBaseUrl": options.deepseekBaseUrl,
             "nbook.web/tavilyBaseUrl": options.tavilyBaseUrl ?? "http://127.0.0.1:9/",
-            "nbook.agent/profileSettings": {[WEB_TEST_PROFILE]: {approvalMode: "yolo"}},
+            "nbook.agent/approvalMode": "yolo",
             ...options.userSettings,
         },
     });

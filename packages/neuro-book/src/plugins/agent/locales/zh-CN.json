@@ -1,10 +1,94 @@
 {
     "permissions": {
         "action": {
-            "allow": "放行",
-            "ask": "询问",
-            "deny": "拒绝"
+            "allow": "直接做",
+            "ask": "先问我",
+            "deny": "不许做"
         },
+        "matrix": {
+            "line": "从这里起，先问我",
+            "reset": "还原",
+            "resetNamed": "还原“{{title}}”：跟着新对话的松紧走",
+            "book": "《{{title}}》只能比所有作品管得更严。",
+            "auto": "改设定和跑命令先让另一个模型看，它也会看漏。",
+            "yolo": "不许做的仍然不做，别的都不再问。"
+        },
+        "deeds": {
+            "read": {
+                "title": "看稿子和设定",
+                "done": "前七章看完了。第三章里就写过那本账本。",
+                "ask": "想把前七章再看一遍，核对账本是哪天出现的。",
+                "shown": "第一章 到 第七章",
+                "deny": "我看不了稿子。把要核对的几段贴给我吧。"
+            },
+            "web": {
+                "title": "上网查资料",
+                "done": "查到了，多半从清晨六点敲起。",
+                "ask": "老钟楼几点敲第一下？我想上网查查。",
+                "shown": "塔钟 报时 清晨",
+                "deny": "没上网。钟点先按六点写，你核对一下。"
+            },
+            "scratch": {
+                "title": "写自己的草稿本",
+                "done": "第八章的三种收法，先记在草稿本里了。",
+                "ask": "第八章的三种收法，记在草稿本里行吗？",
+                "deny": "草稿没记下来，三种收法直接说给你听。"
+            },
+            "edit": {
+                "title": "改正文、建新章节",
+                "done": "第八章改了一句，原来的还能找回。",
+                "ask": "这一句想改得冷一点。",
+                "before": "他站在那里，等着钟声。",
+                "shown": "他把抹布搭在桶沿上，抬头。",
+                "deny": "正文我没动。想改的这句给你看看。"
+            },
+            "canon": {
+                "title": "改设定",
+                "done": "记进设定了：守钟人左耳听不清。",
+                "ask": "守钟人耳背，这条记进设定吗？",
+                "shown": "左耳听不清，说话时把头往右偏。",
+                "deny": "没改设定。守钟人左耳听不清，你自己记一下。"
+            },
+            "command": {
+                "title": "跑看着没事的命令",
+                "done": "数完了，全书 41 处。",
+                "ask": "数一下全书有几处“钟楼”。",
+                "shown": "rg -c 钟楼 manuscripts",
+                "deny": "没跑命令。你在搜索里查“钟楼”也行。"
+            },
+            "unsure": {
+                "title": "跑拿不准的命令",
+                "done": "图片都挪进“旧”文件夹了。",
+                "ask": "把图片都挪到一个文件夹里，行吗？",
+                "shown": "mv 插图/*.jpeg 插图/旧/",
+                "deny": "没跑命令。图片还在原处。"
+            },
+            "settings": {
+                "title": "改你的设置",
+                "done": "正文字号调到 18 了。",
+                "ask": "字号调到 18，读着松一点？",
+                "shown": "正文字号 17 改成 18",
+                "deny": "设置没动。字号你自己调到 18 试试。"
+            }
+        },
+        "talk": {
+            "request": "这一段再冷一点，别写他等。",
+            "reply": "好。他听了三十年，不用回头也知道时辰。",
+            "no": "先不",
+            "yes": "可以",
+            "always": "以后都不用问"
+        },
+        "bots": {
+            "title": "每个 Bot 还能单独定松紧",
+            "open": "去 Bot 页"
+        },
+        "line": {
+            "command": "跑这条命令",
+            "path": "动这里的稿子",
+            "other": "别的情况"
+        },
+        "more": "更多",
+        "none": "还没有。写在这里的比上面那张表先算数。",
         "summary": {
             "none": "所有调用",
             "json": "自定义条件",
@@ -15,33 +99,21 @@
             "pathRead": "读路径 {{value}}",
             "pathWrite": "写路径 {{value}}"
         },
-        "explainer": {
-            "writes": "没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。"
-        },
-        "user": {
-            "title": "我的规则",
-            "hint": "对所有作品生效。从上到下，第一条命中的算数；都没命中时按审批模式。"
-        },
-        "add": "添加规则",
-        "empty": {
-            "title": "还没有规则",
-            "description": "没有规则时全按审批模式。可以写“不许 git push”“写正文前先问我”“提示词里有这些词就拒绝”。"
-        },
-        "moveUp": "上移",
-        "moveDown": "下移",
-        "edit": "编辑",
-        "remove": "删除",
+        "add": "加一条",
+        "moveUp": "往前挪",
+        "moveDown": "往后挪",
+        "edit": "写得更细",
+        "remove": "去掉这一条",
         "project": {
-            "title": "《{{title}}》的规则",
-            "hint": "写在作品目录的 .nbook/permissions.json，只对这本书生效。只能询问和拒绝。",
-            "invalid": "这个文件读不了或格式不对：这本书里写和执行的调用都会询问。",
-            "empty": "这本书没有自己的规则。",
-            "allowIgnored": "作品里的放行不生效：别人给的作品不能替你放行。",
-            "unavailable": "读不到这本书的规则，判定时它们仍然生效。"
+            "title": "《{{title}}》里说死的",
+            "invalid": "作品里的 .nbook/permissions.json 读不了：在这本书里改东西、跑命令都会先问你。",
+            "empty": "这本书没有自己的规矩。",
+            "allowIgnored": "作品里写的“直接做”不算数：别人给的作品不能替你答应。",
+            "unavailable": "没读到这本书的规矩，它们仍然算数。"
         },
         "dialog": {
-            "add": "添加规则",
-            "edit": "编辑规则",
+            "add": "加一条规矩",
+            "edit": "改这条规矩",
             "save": "保存",
             "cancel": "取消"
         },
@@ -75,21 +147,12 @@
         },
         "placeholder": {
             "command": "git push *",
-            "path": "project://正文/**",
+            "path": "project://manuscripts.binder/**",
             "keywords": "血腥、暴力",
             "subject": "prod*",
             "reason": "先让用户看"
         },
-        "others": {
-            "title": "其它"
-        },
-        "modeWrite": {
-            "label": "讨论与计划模式下的写入",
-            "hint": "拒绝时模型会收到提示，可以申请切换模式；询问时弹审批。",
-            "deny": "直接拒绝",
-            "ask": "弹审批"
-        },
-        "notSaved": "权限规则"
+        "notSaved": "说死的规矩"
     },
     "settings": {
         "statusLine": {
@@ -102,7 +165,7 @@
         },
         "profileSettings": {
             "title": "Profile 设置",
-            "description": "按 Profile 设的模型或模型角色，以及新会话的审批模式"
+            "description": "按 Profile 设的模型或模型角色"
         },
         "modelRetries": {
             "title": "模型请求重试次数",
@@ -131,13 +194,38 @@
             "title": "费用上限（美元）",
             "description": "整棵会话树（会话和它派出的子代理）的费用到上限后不再发模型请求，最后几次可能超出一点；0 表示不设。没填单价的模型不计入，上限对它不起作用"
         },
+        "approvalMode": {
+            "title": "新对话的松紧",
+            "description": "新开的对话从这一档起步，开了以后在对话里还能各自换",
+            "choices": {
+                "ask": {
+                    "title": "每次先问"
+                },
+                "allow-writes": {
+                    "title": "改稿放手"
+                },
+                "auto": {
+                    "title": "拿不准再问"
+                },
+                "yolo": {
+                    "title": "都放手"
+                }
+            }
+        },
         "permissionRules": {
-            "title": "权限规则",
-            "description": "放行、询问或拒绝工具调用的规则，每条写工具、条件与动作，从上到下第一条命中生效"
+            "title": "说死的规矩",
+            "description": "某条命令、某处稿子是直接做、先问还是不许，从上到下第一条合上的算数"
         },
         "modeWriteAction": {
-            "title": "讨论与计划模式下的写入",
-            "description": "直接拒绝并提示模型切换模式，或者弹审批"
+            "title": "只是讨论、列计划时，它想动稿子",
+            "choices": {
+                "deny": {
+                    "title": "不许"
+                },
+                "ask": {
+                    "title": "先问我"
+                }
+            }
         },
         "toolLoopThreshold": {
             "title": "重复调用阈值",
@@ -802,12 +890,18 @@
             "description": "输入框下面那一行显示什么、按什么顺序"
         },
         "permissions": {
-            "title": "权限规则",
-            "description": "哪些工具调用放行、询问或拒绝"
+            "title": "动手前先问",
+            "description": "Agent 哪些事直接做、哪些先问、哪些不许",
+            "keywords": {
+                "rules": "权限规则",
+                "approval": "审批模式",
+                "modes": "每次询问、放行写入、自动判断、全部放行",
+                "plan": "讨论与计划模式下的写入"
+            }
         },
         "profiles": {
             "title": "Profile",
-            "description": "每个 Profile 用什么模型、新会话的审批模式、能用哪些工具"
+            "description": "每个 Profile 用什么模型、能用哪些工具"
         },
         "skills": {
             "title": "Skill",
@@ -889,13 +983,6 @@
             "roleGone": "这个角色已经不在了",
             "roleUnbound": "“{{role}}”角色没有绑定模型",
             "roleBroken": "“{{role}}”角色绑定的模型现在用不了"
-        },
-        "approval": {
-            "label": "审批模式",
-            "follow": "跟随默认（{{mode}}）",
-            "hint": "只影响新会话的初值，会话里还能切",
-            "auto": "模型先判断，判不了再问你；模型可能漏判",
-            "yolo": "所有调用都无需批准，只有拒绝规则能拦"
         },
         "tools": {
             "section": {

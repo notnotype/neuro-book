@@ -2,9 +2,10 @@
  * `nbook.editor` 的消息目录（docs/specs/ui/i18n.md 的“目录与键”）。
  *
  * 第一条防止迁移改错文字：`LEGACY` 是迁移前（提交 660293339）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的
- * `{name}` 写法。目录里的每个键都要在表里、表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数字参数（字数、
+ * `{name}` 写法。表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数字参数（字数、
  * 个数、行列）旧代码按界面语言的千分位格式化后再填，迁移后写成 `{{name, number}}`，由引擎格式化，所以这几个键的占位符
- * 换成 `{{name, number}}`。数量键的各复数形都与旧文字相同。以后有意改文字时，同一次改动里同步改这张表。`RUNTIME` 是
+ * 换成 `{{name, number}}`。数量键的各复数形都与旧文字相同。以后有意改掉或拿掉一条文字时，同一次改动里从表里去掉它；
+ * 新加的文字不进表（与 `nbook.settings` 的那份同一规则）。`RUNTIME` 是
  * 提交 4aabb5ae7 时只有中文、或由代码拼接的运行期文字（编辑器区的提示与各动作、命令的失败原因）：中文是旧代码显示的整句
  * （拼接的写成代入前的模板，`refusal.current*`、`refusal.target*` 是“当前视图”“目标组”代入后的整句），英文是迁入目录时新写的；
  * 数量键英文的单数形另列在 `RUNTIME_ONE` 与 `ENGLISH_ONE`；单复数写法相同的数量键（`ENGLISH_SAME`）英文只写不带后缀的键。
@@ -81,16 +82,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "closeDialog.save": {"zh-CN": "保存", "en-US": "Save"},
     "closeDialog.discard": {"zh-CN": "不保存", "en-US": "Don't Save"},
     "closeDialog.cancel": {"zh-CN": "取消", "en-US": "Cancel"},
-    "settingsSections.nbook.editor.title": {"zh-CN": "编辑器", "en-US": "Editor"},
-    "settingsSections.nbook.editor.description": {"zh-CN": "标签、保存、图片与编辑器排版", "en-US": "Tabs, saving, images and editor typography"},
-    "settingsSections.nbook.editor.groups.tabs.title": {"zh-CN": "标签", "en-US": "Tabs"},
-    "settingsSections.nbook.editor.groups.code.title": {"zh-CN": "代码编辑器", "en-US": "Code Editor"},
-    "settings.enablePreview.title": {"zh-CN": "预览标签页", "en-US": "Preview Tabs"},
-    "settings.enablePreview.description": {"zh-CN": "单击打开的文件先占一个可被替换的标签，编辑或双击后转为常驻", "en-US": "A single click opens a replaceable tab that becomes permanent once edited or double-clicked"},
-    "settings.wrapTabs.title": {"zh-CN": "多行标签", "en-US": "Wrap Tabs"},
-    "settings.wrapTabs.description": {"zh-CN": "标签放不下时换行，固定的标签单独一行", "en-US": "Wrap tabs that do not fit; pinned tabs get a row of their own"},
-    "settings.breadcrumbs.title": {"zh-CN": "面包屑", "en-US": "Breadcrumbs"},
-    "settings.breadcrumbs.description": {"zh-CN": "标签栏下面显示文件的路径与光标所在的标题", "en-US": "Show the file path and the current heading below the tabs"},
     "settings.code.fontFamily.title": {"zh-CN": "字体", "en-US": "Font Family"},
     "settings.code.fontFamily.description": {"zh-CN": "CSS 的 font-family 写法；留空跟随主题的等宽字体", "en-US": "A CSS font-family list; leave empty to use the theme's monospace font"},
     "settings.code.fontSize.title": {"zh-CN": "字号", "en-US": "Font Size"},
@@ -190,15 +181,6 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "windowCloseDialog.body": {"zh-CN": "下面的文件还有没保存的修改，不保存的话关闭窗口后修改会丢失：", "en-US": "These files have unsaved changes that will be lost when the window closes:"},
     "windowCloseDialog.failedTitle": {"zh-CN": "有文件没有保存好", "en-US": "Some files weren't saved"},
     // 图片的存放设置与粘贴、上传失败的通知（docs/specs/workbench/markdown-editing.md 输出 55、56）。
-    "settingsSections.nbook.editor.groups.images.title": {"zh-CN": "图片", "en-US": "Images"},
-    "settings.imageLocation.title": {"zh-CN": "图片存放位置", "en-US": "Image location"},
-    "settings.imageLocation.description": {"zh-CN": "新的图片存到哪里", "en-US": "Where new images are saved"},
-    "settings.imageLocation.choices.folder.title": {"zh-CN": "作品根下的指定目录", "en-US": "A folder in the project root"},
-    "settings.imageLocation.choices.root.title": {"zh-CN": "作品根", "en-US": "The project root"},
-    "settings.imageLocation.choices.same.title": {"zh-CN": "与当前文件同目录", "en-US": "The same folder as the current file"},
-    "settings.imageLocation.choices.sibling.title": {"zh-CN": "当前文件旁的子目录", "en-US": "A subfolder next to the current file"},
-    "settings.imageFolder.title": {"zh-CN": "图片目录名", "en-US": "Image folder"},
-    "settings.imageFolder.description": {"zh-CN": "“作品根下的指定目录”与“当前文件旁的子目录”用这个名字，可以写几级（资源/插图）；不能以 / 开头、不含 ..、不在 .nbook 下，不合规时用“插图”", "en-US": "Used by “A folder in the project root” and “A subfolder next to the current file”. Nested names are fine (assets/images). It cannot start with /, contain .., or be under .nbook; otherwise “插图” is used"},
     "menus.imageTooLarge": {"zh-CN": "“{name}”超过 32 MiB，没有插入", "en-US": "“{name}” is over 32 MiB and was not inserted"},
     "menus.imageUnsupported": {"zh-CN": "“{name}”不是 PNG、JPEG、GIF 或 WebP 图片，没有插入", "en-US": "“{name}” is not a PNG, JPEG, GIF or WebP image and was not inserted"},
     "menus.imageNameInvalid": {"zh-CN": "“{name}”的名字不能用，没有插入", "en-US": "“{name}” has a name that can’t be used and was not inserted"},
@@ -230,7 +212,6 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "windowCloseDialog.conflict": {"zh-CN": "{path}（与磁盘上的版本冲突，要到这份文档上选重新载入或覆盖）", "en-US": "{path} (conflicts with the version on disk; reload or overwrite it in that document)"},
     // Markdown 的编辑命令与菜单（docs/specs/workbench/markdown-editing.md）。
     // Markdown 正文的排版设置（docs/specs/workbench/editor.md 输出 52、32）。
-    "settingsSections.nbook.editor.groups.markdown.title": {"zh-CN": "Markdown 正文", "en-US": "Markdown Body"},
     "settings.markdown.fontFamily.title": {"zh-CN": "字体", "en-US": "Font Family"},
     "settings.markdown.fontFamily.description": {"zh-CN": "CSS 的 font-family 写法；留空时跟随皮肤的正文字体，皮肤没有就用界面字体，填了就盖过皮肤", "en-US": "A CSS font-family list; leave empty to use the skin's body font, or the interface font when the skin has none. A value here overrides the skin"},
     "settings.markdown.fontSize.title": {"zh-CN": "字号", "en-US": "Font Size"},
@@ -244,21 +225,9 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "menus.changeAll": {"zh-CN": "更改所有匹配项", "en-US": "Change All Occurrences"},
     "menus.formatDocument": {"zh-CN": "格式化文档", "en-US": "Format Document"},
     "menus.formatSelection": {"zh-CN": "格式化选定内容", "en-US": "Format Selection"},
-    "settingsSections.nbook.editor.groups.saving.title": {"zh-CN": "保存", "en-US": "Saving"},
     "settings.autoSave.title": {"zh-CN": "自动保存", "en-US": "Auto Save"},
     "settings.autoSave.description": {"zh-CN": "什么时候自动保存未保存的修改", "en-US": "When unsaved changes are saved automatically"},
-    "settings.autoSave.choices.off.title": {"zh-CN": "关闭", "en-US": "Off"},
-    "settings.autoSave.choices.afterDelay.title": {"zh-CN": "停手后", "en-US": "After Delay"},
-    "settings.autoSave.choices.onFocusChange.title": {"zh-CN": "失焦时", "en-US": "On Focus Change"},
-    "settings.autoSave.choices.onWindowChange.title": {"zh-CN": "窗口失焦时", "en-US": "On Window Change"},
-    "settings.autoSaveDelay.title": {"zh-CN": "自动保存延迟", "en-US": "Auto Save Delay"},
-    "settings.autoSaveDelay.description": {"zh-CN": "停手多久之后保存；只在“停手后”时生效", "en-US": "How long after you stop typing before saving; only applies to After Delay"},
     "settings.autoSaveDelay.unit": {"zh-CN": "毫秒", "en-US": "ms"},
-    "settings.markdownToolbarPlacement.title": {"zh-CN": "工具栏位置", "en-US": "Toolbar Position"},
-    "settings.markdownToolbarPlacement.description": {"zh-CN": "Markdown 编辑器的工具栏放在哪里", "en-US": "Where the Markdown editor toolbar goes"},
-    "settings.markdownToolbarPlacement.choices.full.title": {"zh-CN": "面包屑下面", "en-US": "Below the Breadcrumbs"},
-    "settings.markdownToolbarPlacement.choices.merged.title": {"zh-CN": "并入面包屑那一行", "en-US": "In the Breadcrumbs Row"},
-    "settings.markdownToolbarPlacement.choices.bottom.title": {"zh-CN": "底部浮条", "en-US": "Floating at the Bottom"},
     "commands.nbook.edit.block-up.title": {"zh-CN": "上移", "en-US": "Move Up"},
     "commands.nbook.edit.block-down.title": {"zh-CN": "下移", "en-US": "Move Down"},
     "commands.nbook.edit.block-duplicate.title": {"zh-CN": "创建副本", "en-US": "Duplicate"},
@@ -353,8 +322,6 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "menus.toolbar": {"zh-CN": "格式", "en-US": "Formatting"},
     "refusal.editingUnavailable": {"zh-CN": "这里不能用这个动作", "en-US": "This action is not available here"},
     "refusal.editingUnsupported": {"zh-CN": "活动的编辑器不支持这个动作", "en-US": "The active editor does not support this action"},
-    "settings.markdownToolbar.description": {"zh-CN": "Markdown 编辑器顶部的工具栏", "en-US": "The toolbar above the Markdown editor"},
-    "settings.markdownToolbar.title": {"zh-CN": "编辑器工具栏", "en-US": "Editor Toolbar"},
     "state.canConvertBlock.reason": {"zh-CN": "光标所在的地方不能换块类型", "en-US": "The block type cannot be changed here"},
     "state.canFormat.reason": {"zh-CN": "光标所在的地方不能加格式", "en-US": "Formatting is not available here"},
     "state.hasSelection.reason": {"zh-CN": "没有选中内容", "en-US": "Nothing is selected"},
@@ -468,11 +435,13 @@ const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|
 const migrated = (key: string, legacy: string): string => legacy.replace(/\{(\w+)\}/gu, NUMBER_KEYS.has(key) ? "{{$1, number}}" : "{{$1}}");
 
 describe("nbook.editor 的目录", () => {
-    it("每个键的文字与迁移前的字面量逐字相同（占位符从 {name} 换成 {{name}}），运行期文字按 RUNTIME，两边的键一一对应", () => {
+    it("迁移来的文字逐字相同（占位符从 {name} 换成 {{name}}），运行期文字按 RUNTIME；两种语言的键一一对应", () => {
+        const keys = (catalog: (typeof CATALOGS)[keyof typeof CATALOGS]) => [...new Set(Object.keys(flattenCatalog(catalog)).map(baseKey))].sort();
+        expect(keys(enUS)).toEqual(keys(zhCN));
         for (const [locale, catalog] of Object.entries(CATALOGS)) {
-            const flat = flattenCatalog(catalog);
-            expect({locale, keys: [...new Set(Object.keys(flat).map(baseKey))].sort()}).toEqual({locale, keys: Object.keys(EXPECTED).sort()});
-            for (const [key, value] of Object.entries(flat)) {
+            const listed = Object.entries(flattenCatalog(catalog)).filter(([key]) => baseKey(key) in EXPECTED);
+            expect({locale, keys: [...new Set(listed.map(([key]) => baseKey(key)))].sort()}).toEqual({locale, keys: Object.keys(EXPECTED).sort()});
+            for (const [key, value] of listed) {
                 const written = (locale === "en-US" ? RUNTIME_ONE[key] ?? ENGLISH_ONE[key] : undefined) ?? EXPECTED[baseKey(key)]![locale as keyof typeof CATALOGS];
                 const legacy = migrated(baseKey(key), written);
                 expect({locale, key, value}).toEqual({locale, key, value: legacy});

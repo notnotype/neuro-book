@@ -90,6 +90,8 @@ export const SettingsPageDeclarationSchema = Type.Object({
     layers: Type.Optional(Type.Array(Layer, {minItems: 1})),
     /** 页面自己画小标题（`SettingsGroup`）：和别的分区叠在一页里时，窗口不再给它画分区标题。 */
     ownHeadings: Type.Optional(Type.Boolean()),
+    /** 指向它的每一项设置在页面里都有一行 `SettingsRow`：给别的插件的只读目录据此列出它们（settings-window.md 输出 24）。 */
+    settingRows: Type.Optional(Type.Boolean()),
     /** 设置内搜索时除标题与说明外还比对的词（settings-window.md 输出 21）。 */
     keywords: Type.Optional(Type.Array(TextSchema, {maxItems: SETTINGS_PAGE_KEYWORDS_LIMIT})),
 }, {additionalProperties: false});

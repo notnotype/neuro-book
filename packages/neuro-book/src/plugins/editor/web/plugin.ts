@@ -18,8 +18,9 @@ import {dialectTable, MARKDOWN_DIALECTS_POINT, markdownKey} from "nbook/plugins/
 import type {DialectDeclaration, MarkdownService} from "nbook/plugins/markdown/shared/contracts";
 import {diagnosticText} from "nbook/shared/localized-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
-import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
-import {CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN, MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
+import {displayLocale, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {settingsPage} from "nbook/ui/settings/settings-page";
+import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
@@ -108,6 +109,8 @@ export const editorBrowserPlugin: PluginDefinition = {
         receives: [EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TOOLBAR_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT],
         contributions: [
             {capability: WORKBENCH_EDITOR_AREA_POINT, id: EDITOR_AREA_ID, declaration: {order: 0}},
+            {capability: SETTINGS_PAGES_POINT, id: EDITOR_SECTION, declaration: EDITOR_SECTION_DECLARATION},
+            {capability: SETTINGS_PAGES_POINT, id: TYPOGRAPHY_SECTION, declaration: TYPOGRAPHY_SECTION_DECLARATION},
             ...Object.entries(EDITOR_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...Object.entries(EDITING_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...editorState.contributions,
@@ -476,6 +479,10 @@ export const editorBrowserPlugin: PluginDefinition = {
                 contributions: {
                     [WORKBENCH_EDITOR_AREA_POINT]: {[EDITOR_AREA_ID]: area},
                     [COMMANDS_POINT]: {...editingCommands(session.area, {toggleToolbar: () => settings.update(markdownToolbarSetting, !settings.get(markdownToolbarSetting)), toggleCommentMargin: () => toggleShownMargin(commentMargin, rightEdge.value)}), ...editorCommands(session.area, {pages, editors: editors.catalog, languages, pick, ...commandSources})},
+                    [SETTINGS_PAGES_POINT]: {
+                        [EDITOR_SECTION]: settingsPage(() => import("./components/settings/WritingPage.vue"), () => ({settings})),
+                        [TYPOGRAPHY_SECTION]: settingsPage(() => import("./components/settings/TypographyPage.vue"), () => ({settings})),
+                    },
                     [EDITOR_EDITORS_POINT]: {[MARKDOWN_EDITOR]: builtinImplementation(builtins, MARKDOWN_EDITOR), [CODE_EDITOR]: builtinImplementation(builtins, CODE_EDITOR)},
                     [EDITOR_LANGUAGES_POINT]: Object.fromEntries(MONACO_LANGUAGES.map((entry) => [entry.id, monacoLanguageImplementation(entry)])),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),

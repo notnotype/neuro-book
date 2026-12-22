@@ -23,7 +23,6 @@ function update(key: string, change: (profile: ProfileView) => ProfileView): voi
             :writable="page.writable ?? true"
             :initial="page.initial"
             @model="(key, value) => update(key, (profile) => ({...profile, model: {...profile.model, value}}))"
-            @approval="(key, value) => update(key, (profile) => profile.approval === null ? profile : {...profile, approval: {...profile.approval, value}})"
         />
     </div>
 </template>

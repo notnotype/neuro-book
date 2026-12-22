@@ -6,7 +6,7 @@
 import {SchemaField} from "@notnotype/nb-form/vue";
 import {computed, onBeforeUnmount} from "vue";
 
-import {settingForm} from "nbook/plugins/settings/web/setting-form";
+import {settingForm} from "nbook/ui/settings/setting-form";
 import {resolverFor} from "nbook/shared/localized-text";
 import type {SettingLayer} from "nbook/shared/settings";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";

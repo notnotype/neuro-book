@@ -1,47 +1,111 @@
 <script setup lang="ts">
 /**
- * 权限规则设置页（见同名 `.md`）。只吃普通的属性，写入由包装交给配置服务，所以能在 Lab 里直接摆。
+ * 设置窗口“动手前先问”页（见同名 `.md`）：新对话的审批模式、几类事各自怎么做、写得更细的规则、讨论与计划时的写入。规则的读写由
+ * 包装（`permission-page.ts`）给，这里只交出改好的整份。
  */
-import {computed, ref} from "vue";
-import {Badge, Button, FloatingWindow, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, FloatingWindow, Input, SegmentedControl, Select, Textarea} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
+import {nbTarget} from "@notnotype/nb-page-agent/attrs";
+import {computed, ref, shallowRef} from "vue";
+
+import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import type {SettingsService} from "nbook/shared/settings";
+import {settingWriter} from "nbook/ui/settings/setting-write";
+import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import type {Rule, RuleAction} from "../../shared/permissions";
-import {emptyRuleForm, formToRule, moveRule, ruleSummary, ruleToForm} from "../permission-rules";
+import {agentSettings} from "../../shared/settings";
+import type {ApprovalMode} from "../../shared/settings";
+import {APPROVAL_MODE_ORDER, canChoose, deedAction, DEEDS, lineRule, listedRules, modeAction, moveListed, withDeed, withListedRule} from "../permission-deeds";
+import type {Deed, DeedId, LineKind} from "../permission-deeds";
+import {emptyRuleForm, formToRule, ruleToForm} from "../permission-rules";
 import type {RuleForm} from "../permission-rules";
 import {useAgentPageText} from "../text";
+import PermissionMatrix from "./PermissionMatrix.vue";
+import PermissionRuleLine from "./PermissionRuleLine.vue";
+import PermissionTalk from "./PermissionTalk.vue";
+
+defineOptions({name: "PermissionRulesPage"});
 
 const props = withDefaults(defineProps<{
+    context: SettingsPageContext;
+    settings: SettingsService;
     rules: readonly Rule[];
     /** 这本书的规则。`null`：没有绑定作品。`"invalid"`：文件坏了。`"unavailable"`：请求没有成功。 */
     projectRules?: readonly Rule[] | "invalid" | "unavailable" | null;
-    projectTitle?: string | null;
-    writable?: boolean;
-    /** 讨论与计划模式下的写入：拒绝或询问。 */
-    modeWriteAction?: "deny" | "ask";
+    /** 有没有 Bot 页可去：每个 Bot 的审批模式在那里各自改。 */
+    hasBots?: boolean;
     /** Lab 用：打开时就在编辑第几条。 */
     initialEdit?: number | "new" | null;
-}>(), {projectRules: null, projectTitle: null, writable: true, modeWriteAction: "deny", initialEdit: null});
+}>(), {projectRules: null, hasBots: false, initialEdit: null});
 
-const emit = defineEmits<{change: [rules: Rule[]]; modeWriteAction: [value: "deny" | "ask"]}>();
+const emit = defineEmits<{change: [rules: Rule[]]; "open-bots": []}>();
 
 const t = useAgentPageText();
+const {approvalMode, modeWriteAction, permissionRules} = agentSettings.settings;
 
-const ACTION_TONE = {allow: "success", ask: "warning", deny: "danger"} as const;
-const actionLabel = (action: RuleAction): string => t(`permissions.action.${action}`);
+const writable = computed(() => props.context.writable.value);
+const inBook = computed(() => props.context.layer.value === "project");
+const projectTitle = computed(() => props.context.projectTitle.value ?? "");
+const projectList = computed(() => (props.projectRules === null || typeof props.projectRules === "string" ? [] : props.projectRules));
 
-function summaryText(rule: Rule): string {
-    const summary = ruleSummary(rule);
-    switch (summary.key) {
-        case "none": return t("permissions.summary.none");
-        case "json": return t("permissions.summary.json");
-        case "keywords": return t("permissions.summary.keywords", {field: summary.field, value: summary.value});
-        case "subject": return t("permissions.summary.subject", {field: summary.field, value: summary.value});
-        default: return t(`permissions.summary.${summary.key}`, {value: summary.value});
-    }
+/* ---------- 松紧与几类事 ---------- */
+
+/** 线拖着、或刚松手还没写完时显示的那一档。 */
+const draftMode = shallowRef<ApprovalMode | null>(null);
+const mode = computed(() => draftMode.value ?? props.settings.get(approvalMode));
+const modeOptions = computed(() => APPROVAL_MODE_ORDER.map((value) => ({value, label: t(`settings.approvalMode.choices.${value}.title`)})));
+const {write} = settingWriter(props.context, props.settings, useText());
+
+async function dropMode(value: ApprovalMode): Promise<void> {
+    draftMode.value = value;
+    if (value !== props.settings.get(approvalMode)) await write(approvalMode, value);
+    if (draftMode.value === value) draftMode.value = null;
 }
 
+const selected = ref<DeedId>("edit");
+const current = computed(() => DEEDS.find((deed) => deed.id === selected.value)!);
+const currentAction = computed(() => deedAction(current.value, mode.value, props.rules, inBook.value ? projectList.value : []));
+const note = computed(() => {
+    if (inBook.value) return t("permissions.matrix.book", {title: projectTitle.value});
+    if (mode.value === "auto") return t("permissions.matrix.auto");
+    return mode.value === "yolo" ? t("permissions.matrix.yolo") : null;
+});
+
+/** 挑的就是这一档本来的做法时不留规则：以后换一档，这一类照样跟着变。 */
+function choose(deed: Deed, action: RuleAction): void {
+    emit("change", withDeed(props.rules, deed, action === modeAction(deed, mode.value) ? null : action));
+}
+
+/* ---------- 说死的规矩 ---------- */
+
+const listed = computed(() => listedRules(props.rules));
+/** 正在加、还没填内容的一条：填了才写进规则。 */
+const adding = shallowRef<Rule | null>(null);
+const addItems = computed<DropdownMenuItemData[]>(() => [
+    {id: "command", label: t("permissions.line.command"), iconClass: "i-lucide-square-terminal"},
+    {id: "path", label: t("permissions.line.path"), iconClass: "i-lucide-pen-line"},
+    {id: "other", label: t("permissions.line.other"), iconClass: "i-lucide-pencil-ruler"},
+]);
+function add(id: string): void {
+    if (id === "other") void startAdd();
+    else adding.value = lineRule(id as LineKind, "", id === "command" ? "deny" : "ask");
+}
+function added(rule: Rule): void {
+    adding.value = null;
+    emit("change", withListedRule(props.rules, rule));
+}
+const replace = (index: number, rule: Rule): void => emit("change", props.rules.map((item, at) => (at === index ? rule : item)));
+const remove = (index: number): void => emit("change", props.rules.filter((_, at) => at !== index));
+const move = (index: number, delta: -1 | 1): void => emit("change", moveListed(props.rules, index, delta));
+
+/* ---------- 编辑窗口 ---------- */
+
 const editing = ref<number | "new" | null>(props.initialEdit);
-const form = ref<RuleForm>(props.initialEdit === null ? emptyRuleForm() : props.initialEdit === "new" ? emptyRuleForm() : ruleToForm(props.rules[props.initialEdit]!));
+const form = ref<RuleForm>(typeof props.initialEdit === "number" ? ruleToForm(props.rules[props.initialEdit]!) : emptyRuleForm());
 const problem = ref<string | null>(null);
 let openedRule = typeof props.initialEdit === "number" ? JSON.stringify(props.rules[props.initialEdit]) : "";
 const editWindow = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
@@ -80,105 +144,91 @@ function save(): void {
         problem.value = result.field;
         return;
     }
-    const next = [...props.rules];
-    // 对话框开着时列表可能被别处改了（别的窗口、设置文件）：按打开时那一条的内容找，找不到就当新的，不改到别的规则上。
-    const at = editing.value === "new" || editing.value === null ? -1 : props.rules.findIndex((rule) => JSON.stringify(rule) === openedRule);
-    if (at === -1) next.push(result.rule);
-    else next[at] = result.rule;
-    emit("change", next);
+    // 窗口开着时列表可能被别处改了（别的窗口、设置文件）：按打开时那一条的内容找，找不到就当新的，不改到别的规则上。
+    const at = typeof editing.value === "number" ? props.rules.findIndex((rule) => JSON.stringify(rule) === openedRule) : -1;
+    if (at === -1) emit("change", withListedRule(props.rules, result.rule));
+    else replace(at, result.rule);
     editing.value = null;
 }
-const remove = (index: number): void => emit("change", props.rules.filter((_, at) => at !== index));
-const move = (index: number, delta: -1 | 1): void => emit("change", moveRule(props.rules, index, delta));
-
-const MODE_ACTION_OPTIONS = computed(() => (["deny", "ask"] as const).map((value) => ({value, label: t(`permissions.modeWrite.${value}`)})));
 
 const KIND_OPTIONS = computed(() => (["none", "command", "path", "keywords", "subject", "json"] as const).map((value) => ({value, label: t(`permissions.kind.${value}`)})));
-const ACTION_OPTIONS = computed(() => (["allow", "ask", "deny"] as const).map((value) => ({value, label: actionLabel(value)})));
+const ACTION_OPTIONS = computed(() => (["allow", "ask", "deny"] as const).map((value) => ({value, label: t(`permissions.action.${value}`)})));
 const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((value) => ({value, label: t(`permissions.access.${value}`)})));
-/** 页头说明里的四档审批模式：先后与说明同对话里的审批模式菜单（conversation.md 输出 8），文案共用那组键。 */
-const APPROVAL_MODES = [
-    {key: "ask", text: "ask"},
-    {key: "allow-writes", text: "allowWrites"},
-    {key: "auto", text: "auto"},
-    {key: "yolo", text: "yolo"},
-] as const;
-const projectList = computed(() => (props.projectRules === null || typeof props.projectRules === "string" ? [] : props.projectRules));
 </script>
 
 <template>
     <div class="permission-rules" data-permission-rules>
-        <section class="permission-rules__group">
-            <header class="permission-rules__head">
-                <div>
-                    <h3>{{ t("permissions.user.title") }}</h3>
-                    <p>{{ t("permissions.user.hint") }}</p>
+        <section>
+            <SettingsFieldRow v-slot="row" :context="context" :settings="settings" :setting="approvalMode" variant="heading">
+                <SegmentedControl
+                    :model-value="mode"
+                    :options="modeOptions"
+                    :aria-label="row.label"
+                    :describedby="row.describedby"
+                    :disabled="row.disabled"
+                    data-approval-mode
+                    @update:model-value="(value) => dropMode(value as ApprovalMode)"
+                />
+            </SettingsFieldRow>
+            <div class="permission-rules__pair">
+                <div class="permission-rules__board">
+                    <PermissionMatrix
+                        :mode="mode"
+                        :rules="rules"
+                        :project-rules="inBook ? projectList : []"
+                        :disabled="!writable || inBook"
+                        :selected="selected"
+                        @select="selected = $event"
+                        @choose="choose"
+                        @reset="(deed) => emit('change', withDeed(rules, deed, null))"
+                        @drag="draftMode = $event"
+                        @drop="dropMode"
+                    />
+                    <p v-if="note !== null" class="permission-rules__note" data-permission-note>{{ note }}</p>
                 </div>
-                <Button size="sm" variant="subtle" icon-class="i-lucide-plus" :disabled="!writable" data-permission-add @click="void startAdd()">{{ t("permissions.add") }}</Button>
-            </header>
-            <EmptyState v-if="rules.length === 0" icon-class="i-lucide-shield" :title="t('permissions.empty.title')" :description="t('permissions.empty.description')" />
-            <ul v-else class="permission-rules__list">
-                <li v-for="(rule, index) in rules" :key="index" class="permission-rules__row" data-permission-rule>
-                    <Badge :tone="ACTION_TONE[rule.action]" variant="soft" size="sm">{{ actionLabel(rule.action) }}</Badge>
-                    <div class="permission-rules__body">
-                        <div class="permission-rules__line"><code>{{ rule.tool }}</code><span>{{ summaryText(rule) }}</span></div>
-                        <p v-if="rule.reason" class="permission-rules__reason">{{ rule.reason }}</p>
-                    </div>
-                    <div class="permission-rules__actions">
-                        <IconButton size="sm" icon-class="i-lucide-arrow-up" :disabled="!writable || index === 0" :title="t('permissions.moveUp')" :aria-label="t('permissions.moveUp')" @click="move(index, -1)" />
-                        <IconButton size="sm" icon-class="i-lucide-arrow-down" :disabled="!writable || index === rules.length - 1" :title="t('permissions.moveDown')" :aria-label="t('permissions.moveDown')" @click="move(index, 1)" />
-                        <IconButton size="sm" icon-class="i-lucide-pencil" :disabled="!writable" :title="t('permissions.edit')" :aria-label="t('permissions.edit')" data-permission-edit @click="void startEdit(index)" />
-                        <IconButton size="sm" icon-class="i-lucide-trash-2" :disabled="!writable" :title="t('permissions.remove')" :aria-label="t('permissions.remove')" data-permission-remove @click="remove(index)" />
-                    </div>
-                </li>
-            </ul>
-        </section>
-
-        <section v-if="projectRules !== null" class="permission-rules__group" data-permission-project>
-            <header class="permission-rules__head">
-                <div>
-                    <h3>{{ t("permissions.project.title", {title: projectTitle ?? ""}) }}</h3>
-                    <p>{{ t("permissions.project.hint") }}</p>
-                </div>
-            </header>
-            <p v-if="projectRules === 'invalid'" class="permission-rules__invalid" role="status">{{ t("permissions.project.invalid") }}</p>
-            <p v-else-if="projectRules === 'unavailable'" class="permission-rules__invalid" role="status">{{ t("permissions.project.unavailable") }}</p>
-            <p v-else-if="projectList.length === 0" class="permission-rules__muted">{{ t("permissions.project.empty") }}</p>
-            <ul v-else class="permission-rules__list">
-                <li v-for="(rule, index) in projectList" :key="index" class="permission-rules__row" :class="{'is-ignored': rule.action === 'allow'}">
-                    <Badge :tone="ACTION_TONE[rule.action]" variant="soft" size="sm">{{ actionLabel(rule.action) }}</Badge>
-                    <div class="permission-rules__body">
-                        <div class="permission-rules__line"><code>{{ rule.tool }}</code><span>{{ summaryText(rule) }}</span></div>
-                        <p v-if="rule.action === 'allow'" class="permission-rules__reason">{{ t("permissions.project.allowIgnored") }}</p>
-                        <p v-else-if="rule.reason" class="permission-rules__reason">{{ rule.reason }}</p>
-                    </div>
-                </li>
-            </ul>
-        </section>
-
-        <section class="permission-rules__group" data-permission-others>
-            <header class="permission-rules__head">
-                <div><h3>{{ t("permissions.others.title") }}</h3></div>
-            </header>
-            <div class="permission-rules__others">
-                <div class="permission-rules__field">
-                    <span>{{ t("permissions.modeWrite.label") }}</span>
-                    <SegmentedControl :model-value="modeWriteAction" :options="MODE_ACTION_OPTIONS" size="sm" :disabled="!writable" :aria-label="t('permissions.modeWrite.label')" @update:model-value="emit('modeWriteAction', $event as 'deny' | 'ask')" />
-                    <p class="permission-rules__muted">{{ t("permissions.modeWrite.hint") }}</p>
-                </div>
+                <PermissionTalk :deed="selected" :action="currentAction" :can-allow="writable && !inBook && canChoose(current, mode, 'allow')" @always="choose(current, 'allow')" />
             </div>
         </section>
 
-        <!-- 参考说明排在可操作的规则与设置之后。不列此刻生效的规则：这一页不属于任何会话，Agent 模式与审批模式按会话存（permissions.md 输出 22） -->
-        <section class="permission-rules__explainer" data-permission-explainer>
-            <p>{{ t("permissions.explainer.writes") }}</p>
-            <dl class="permission-rules__modes">
-                <div v-for="mode in APPROVAL_MODES" :key="mode.key" class="permission-rules__mode" :data-permission-explainer-mode="mode.key">
-                    <dt>{{ t(`conversation.approval.${mode.text}.label`) }}</dt>
-                    <dd>{{ t(`conversation.approval.${mode.text}.description`) }}</dd>
-                </div>
-            </dl>
-        </section>
+        <SettingsGroup v-if="hasBots" class="permission-rules__bots">
+            <SettingsActionRow v-slot="{describedby}" :title="t('permissions.bots.title')">
+                <Button size="sm" variant="subtle" icon-class="i-lucide-arrow-right" :aria-describedby="describedby" data-permission-bots @click="emit('open-bots')">{{ t("permissions.bots.open") }}</Button>
+            </SettingsActionRow>
+        </SettingsGroup>
+
+        <SettingsGroup v-if="!inBook" :title="t('settings.permissionRules.title')" :data-settings-item="permissionRules.key" v-bind="nbTarget('settings.row', permissionRules.key)" data-permission-own>
+            <template #actions>
+                <DropdownMenu :items="addItems" :disabled="!writable" align="end" @select="add">
+                    <Button size="sm" variant="subtle" icon-class="i-lucide-plus" :disabled="!writable" data-permission-add>{{ t("permissions.add") }}</Button>
+                </DropdownMenu>
+            </template>
+            <PermissionRuleLine v-if="adding !== null" fresh :rule="adding" :disabled="!writable" @change="added" @remove="adding = null" />
+            <PermissionRuleLine
+                v-for="({rule, index}, at) in listed"
+                :key="index"
+                :rule="rule"
+                :disabled="!writable"
+                :first="at === 0"
+                :last="at === listed.length - 1"
+                @change="replace(index, $event)"
+                @remove="remove(index)"
+                @move="move(index, $event)"
+                @edit="void startEdit(index)"
+            />
+            <p v-if="listed.length === 0 && adding === null" class="permission-rules__none" data-permission-none>{{ t("permissions.none") }}</p>
+        </SettingsGroup>
+
+        <SettingsGroup v-if="projectRules !== null" :title="t('permissions.project.title', {title: projectTitle})" data-permission-project>
+            <p v-if="projectRules === 'invalid' || projectRules === 'unavailable'" class="permission-rules__invalid" role="status">{{ t(`permissions.project.${projectRules}`) }}</p>
+            <p v-else-if="projectList.length === 0" class="permission-rules__none">{{ t("permissions.project.empty") }}</p>
+            <template v-else>
+                <PermissionRuleLine v-for="(rule, index) in projectList" :key="index" readonly :rule="rule" />
+            </template>
+        </SettingsGroup>
+
+        <SettingsGroup>
+            <SettingsFieldRow :context="context" :settings="settings" :setting="modeWriteAction" />
+        </SettingsGroup>
 
         <FloatingWindow
             ref="editWindow"
@@ -234,135 +284,47 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
 </template>
 
 <style scoped>
-.permission-rules {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
+.permission-rules > * + * {
+    margin-top: 28px;
 }
 
-.permission-rules__explainer {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
+/* 每个 Bot 各自的档位说的还是上面这件事：离得近。 */
+.permission-rules > .permission-rules__bots {
+    margin-top: 12px;
 }
 
-.permission-rules__explainer p {
-    margin: 0;
-}
-
-.permission-rules__modes {
+.permission-rules__pair {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 2px 12px;
-    margin: 2px 0 0;
-}
-
-.permission-rules__mode {
-    display: contents;
-}
-
-.permission-rules__mode dt {
-    color: var(--text-main);
-}
-
-.permission-rules__mode dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-.permission-rules__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-
-.permission-rules__head h3 {
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--text-main);
-}
-
-.permission-rules__head p,
-.permission-rules__muted {
-    margin: 2px 0 0;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-.permission-rules__others {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 478fr) minmax(0, 268fr);
     gap: 16px;
 }
 
-.permission-rules__list {
-    display: flex;
-    flex-direction: column;
-    margin: 0;
-    padding: 0;
-    border: var(--border-w) solid var(--border-color);
+.permission-rules__board {
+    container-type: inline-size;
     border-radius: var(--radius-panel);
-    list-style: none;
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
 }
 
-.permission-rules__row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 6px 8px 6px 10px;
-}
-
-.permission-rules__row + .permission-rules__row {
-    border-top: var(--border-w) solid var(--border-color);
-}
-
-.permission-rules__row.is-ignored {
-    opacity: 0.6;
-}
-
-.permission-rules__body {
-    min-width: 0;
-    /* 规则的工具名、模式与理由是用户写的内容，要能复制（nb-ui 规范的“文字能否选中”）。 */
-    user-select: text;
-    flex: 1 1 auto;
-}
-
-.permission-rules__line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 8px;
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-}
-
-.permission-rules__line code {
-    color: var(--text-main);
-    font-size: var(--text-xs);
-}
-
-.permission-rules__reason {
-    margin: 2px 0 0;
-    font-size: var(--text-xs);
+.permission-rules__note {
+    margin: 0;
+    padding: 3px 16px 12px;
     color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.permission-rules__none,
+.permission-rules__invalid {
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
 }
 
 .permission-rules__invalid {
-    margin: 0;
-    font-size: var(--text-xs);
     color: var(--status-danger);
-}
-
-.permission-rules__actions {
-    display: flex;
-    flex: none;
-    gap: 2px;
 }
 
 .permission-rules__form {
@@ -375,7 +337,13 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: var(--text-xs);
     color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+
+@container (max-width: 640px) {
+    .permission-rules__pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 </style>

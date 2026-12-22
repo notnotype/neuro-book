@@ -36,7 +36,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: "retry"): void;
     (e: "model", key: string, value: string): void;
-    (e: "approval", key: string, value: string): void;
     (e: "open-file", key: string): void;
     (e: "remove-tool", key: string, id: string): void;
     (e: "restore-tools", key: string): void;
@@ -150,7 +149,6 @@ const pickerOptions = computed(() => ordered.value.map((profile) => ({value: pro
                     :profile="current"
                     :disabled="!writable"
                     @model="(value) => emit('model', current!.key, value)"
-                    @approval="(value) => emit('approval', current!.key, value)"
                     @open-file="emit('open-file', current!.key)"
                     @delete="openRemove(current!)"
                 >

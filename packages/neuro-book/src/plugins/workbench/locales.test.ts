@@ -103,12 +103,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "themeEditor.entry.heroTitle": {"zh-CN": "主题编辑器", "en-US": "Theme editor"},
     "themeEditor.entry.openTab": {"zh-CN": "在页签中打开", "en-US": "Open in a tab"},
     "themeEditor.entry.openFloating": {"zh-CN": "在浮动窗口中打开", "en-US": "Open in a floating window"},
-    "themeEditor.entry.intro": {"zh-CN": "做自己的主题：配色、字体、活动栏、场景图都能改，改动立刻出现在真实的工作台上。", "en-US": "Make a theme of your own: colors, fonts, the activity bar and scene images are all editable, and the real workbench changes as you edit."},
-    "themeEditor.entry.current": {"zh-CN": "正在使用", "en-US": "In use"},
-    "themeEditor.entry.switchHint": {"zh-CN": "要换用别的主题，在“外观”里选。", "en-US": "To use another theme, pick it under Appearance."},
-    "themeEditor.entry.mine": {"zh-CN": "我的主题", "en-US": "My themes"},
-    "themeEditor.entry.mineEmpty": {"zh-CN": "还没有自己的主题。打开编辑器新建一套，或从任一主题复制起步。", "en-US": "You have no themes of your own yet. Open the editor to make one, or start from any theme."},
-    "themeEditor.entry.inUse": {"zh-CN": "使用中", "en-US": "In use"},
     "themeEditor.contrast.unknown": {"zh-CN": "没有算出对比度：写法编辑器不解析", "en-US": "No contrast computed: the editor does not parse this form"},
     "themeEditor.contrast.against": {"zh-CN": "落在 {surface} 上最差", "en-US": "Worst on {surface}"},
     "themeEditor.contrast.failingCount": {"zh-CN": "{count} 项不合格", "en-US": "{count} below the bar"},
@@ -357,6 +351,8 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
 
 /** 片 7a 新增的键（见文件头）。 */
 const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
+    "settingsSections.drag.title": {"zh-CN": "拖动细项", "en-US": "Dragging Details"},
+    "themeEditor.entry.missing": {"zh-CN": "原来选的那套已经不在了，现在用的是“{title}”。", "en-US": "The theme you picked is gone. “{title}” is in use now."},
     "commands.nbook.view.float.title": {"zh-CN": "浮动", "en-US": "Float"},
     "commands.nbook.view.dock.title": {"zh-CN": "回到停靠", "en-US": "Dock"},
     "panelCommands.notFloating": {"zh-CN": "这块面板没有浮动", "en-US": "This panel is not floating"},
@@ -508,6 +504,10 @@ const REVISED: Readonly<Record<string, {readonly "zh-CN"?: string; readonly "en-
     "themeEditor.transfer.copyFailed": {"zh-CN": "复制失败：读不到或传不上素材 {reason}", "en-US": "Copy failed: the asset {reason} could not be read or uploaded"},
     "settings.dropSectors.description": {"zh-CN": "拖动手感是落点指示时，拖到面板上画出上下左右中能放的位置；实时布局不画，布局本身就是预览", "en-US": "With the drop indicator drag feel, show the places a view or tab can go when dragged over a panel; live layout doesn't draw them, the layout itself is the preview"},
     "themes.eyeSepia.title": {"zh-CN": "素笺暖", "en-US": "Warm Parchment"},
+    "settings.dragFeel.choices.live.title": {"zh-CN": "旁边的跟着让开", "en-US": "Neighbours make room"},
+    "settings.dragFeel.choices.indicator.title": {"zh-CN": "只画出会放在哪", "en-US": "Only mark the spot"},
+    "settingsPages.themes.description": {"zh-CN": "换主题与明暗，或自己配一套", "en-US": "Switch themes and light or dark, or make your own"},
+    "themeEditor.entry.heroTitle": {"zh-CN": "自己配一套", "en-US": "Make your own"},
 };
 
 const EXPECTED = {...LEGACY, ...RUNTIME, ...ADDED};

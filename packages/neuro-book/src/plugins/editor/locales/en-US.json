@@ -90,68 +90,114 @@
         "ok": "OK",
         "conflict": "{{path}} (conflicts with the version on disk; reload or overwrite it in that document)"
     },
-    "settingsSections": {
+    "settingsPages": {
         "nbook": {
             "editor": {
                 "title": "Editor",
-                "description": "Tabs, saving, the code editor and images",
+                "description": "Tabs and toolbar, auto save, the code editor and images",
                 "groups": {
+                    "tabs": "Tabs and Toolbar",
+                    "code": "Code Editor",
+                    "images": "Images"
+                },
+                "keywords": {
+                    "preview": "Preview tabs",
+                    "wrap": "Wrap tabs",
+                    "breadcrumbs": "Breadcrumbs",
+                    "toolbar": "Editor toolbar",
+                    "focus": "Save on focus change",
+                    "attachments": "Attachment images"
+                },
+                "mock": {
+                    "book": "Clockwork",
+                    "volume": "Part Two",
+                    "image": "clock-tower.png",
+                    "words": "1,204 words today",
+                    "saved": "Saved",
+                    "wrap": "Click to put the tabs in two rows",
+                    "unwrap": "Click to keep the tabs in one row",
+                    "hidePath": "Click to hide the path",
+                    "dragToolbar": "Try dragging it elsewhere",
                     "tabs": {
-                        "title": "Tabs and Toolbar"
-                    },
-                    "saving": {
-                        "title": "Auto Save"
-                    },
-                    "code": {
-                        "title": "Code Editor"
-                    },
-                    "images": {
-                        "title": "Images"
+                        "t1": "The Silent Clock",
+                        "t2": "Names in the Ledger",
+                        "t3": "Characters",
+                        "t4": "Part Two Outline",
+                        "t5": "The Keeper",
+                        "t6": "Under the Bridge",
+                        "t7": "Six in the Morning",
+                        "t8": "The Third Contract"
                     }
+                },
+                "beat": {
+                    "off": "Press Ctrl+S",
+                    "onFocusChange": "Click elsewhere",
+                    "onWindowChange": "Switch windows",
+                    "afterDelay": "{{seconds}} s after typing, saved",
+                    "saved": "Saved"
+                },
+                "code": {
+                    "fn": "clock",
+                    "arg": "hour",
+                    "silent": "silence"
                 }
             }
         },
         "typography": {
-            "title": "Body Text"
-        },
+            "title": "Paper",
+            "customFont": "Or type a font name",
+            "fonts": {
+                "theme": "Theme",
+                "song": "Song",
+                "kai": "Kai",
+                "hei": "Hei"
+            },
+            "sample": {
+                "title": "Chapter Eight: The Silent Clock",
+                "p1": "The rain stopped at five to seven. She closed her umbrella and shook it out, and the drops vanished into the stone steps. From the foot of the clock tower she counted the windows across the street as they lit up, one by one.",
+                "p2": "Five more minutes, she said.",
+                "p3": "The keeper gave no answer. He hung his rag over the rim of the bucket, looked up and waited, then bent to wring it again. Water fell in slow drops. She counted seven, and still the clock did not strike.",
+                "p4": "The man who sold sweet potatoes was pushing his cart home, a little red still glowing in the drum. He glanced at the tower as he passed, as if he had remembered something, or perhaps not.",
+                "p5": "She drew the ledger closer. One corner had gone damp and the ink had bled, just enough to cover a name. It occurred to her that this was as well."
+            }
+        }
+    },
+    "settingsSections": {
         "code": {
             "title": "Code Editor Details"
         }
     },
     "settings": {
         "enablePreview": {
-            "title": "Preview Tabs",
-            "description": "A single click opens a replaceable tab that becomes permanent once edited or double-clicked"
+            "title": "Click to peek, double-click to keep the tab"
         },
         "wrapTabs": {
-            "title": "Wrap Tabs",
-            "description": "Wrap tabs that do not fit; pinned tabs get a row of their own"
+            "title": "Wrap when there are too many tabs"
         },
         "breadcrumbs": {
-            "title": "Breadcrumbs",
-            "description": "Show the file path and the current heading below the tabs"
+            "title": "Show the file path under the tabs"
         },
         "autoSave": {
             "title": "Auto Save",
             "description": "When unsaved changes are saved automatically",
             "choices": {
                 "off": {
-                    "title": "Off"
+                    "title": "I save myself"
                 },
                 "afterDelay": {
-                    "title": "After Delay"
+                    "title": "After a pause"
                 },
                 "onFocusChange": {
-                    "title": "On Focus Change"
+                    "title": "Leaving the editor"
                 },
                 "onWindowChange": {
-                    "title": "On Window Change"
+                    "title": "Leaving the window"
                 }
             }
         },
         "autoSaveDelay": {
-            "title": "Auto Save Delay",
-            "description": "How long after you stop typing before saving; only applies to After Delay",
+            "title": "How long a pause",
+            "description": "Only applies to “After a pause”",
             "unit": "ms"
         },
         "code": {
@@ -197,45 +243,42 @@
             }
         },
         "markdownToolbar": {
-            "description": "The toolbar above the Markdown editor",
-            "title": "Editor Toolbar"
+            "title": "Formatting toolbar"
         },
         "markdownToolbarPlacement": {
-            "title": "Toolbar Position",
-            "description": "Where the Markdown editor toolbar goes",
+            "title": "Toolbar goes",
             "choices": {
                 "full": {
-                    "title": "Below the Breadcrumbs"
+                    "title": "On its own row"
                 },
                 "merged": {
-                    "title": "In the Breadcrumbs Row"
+                    "title": "Beside the path"
                 },
                 "bottom": {
-                    "title": "Floating at the Bottom"
+                    "title": "At the bottom"
                 }
             }
         },
         "imageLocation": {
-            "title": "Image location",
-            "description": "Where new images are saved",
+            "title": "New images go in",
             "choices": {
                 "folder": {
-                    "title": "A folder in the project root"
+                    "title": "A folder in the book"
                 },
                 "root": {
-                    "title": "The project root"
+                    "title": "The book's top level"
                 },
                 "same": {
-                    "title": "The same folder as the current file"
+                    "title": "Beside the manuscript"
                 },
                 "sibling": {
-                    "title": "A subfolder next to the current file"
+                    "title": "A folder beside the manuscript"
                 }
             }
         },
         "imageFolder": {
-            "title": "Image folder",
-            "description": "Used by “A folder in the project root” and “A subfolder next to the current file”. Nested names are fine (assets/images). It cannot start with /, contain .., or be under .nbook; otherwise “插图” is used"
+            "title": "Folder name",
+            "description": "Nested names are fine, such as assets/images. A name that can't be used falls back to “插图”"
         },
         "markdown": {
             "fontFamily": {

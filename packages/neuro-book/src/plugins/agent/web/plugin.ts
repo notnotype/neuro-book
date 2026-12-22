@@ -229,7 +229,19 @@ function attachmentUrl(locator: string): string | null {
 const browser = globalThis as {readonly location?: {readonly pathname: string}; readonly navigator?: {readonly clipboard?: {writeText(text: string): Promise<void>}}; readonly open?: (url: string, target: string, features: string) => unknown};
 
 const PROFILES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-user-round-cog", category: "ai", place: "bots", order: 20, layers: ["user"], layout: "fill", description: agentText("settingsPages.profiles.description")};
-const PERMISSIONS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-shield-check", category: "ai", place: "ask", order: 10, layers: ["user"], description: agentText("settingsPages.permissions.description")};
+/** Bot 插件的 id，也是它的设置页分区：它依赖本插件，这里反过来只认名字，不导入。 */
+const BOTS_PLUGIN = "nbook.bots";
+const PERMISSIONS_PAGE: WrittenSettingsPageDeclaration = {
+    icon: "i-lucide-shield-check",
+    category: "ai",
+    place: "ask",
+    order: 10,
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    description: agentText("settingsPages.permissions.description"),
+    keywords: (["rules", "approval", "modes", "plan"] as const).map((key) => agentText(`settingsPages.permissions.keywords.${key}`)),
+};
 const STATUS_LINE_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-panel-bottom", category: "ai", place: "bots", order: 40, layers: ["user"], description: agentText("settingsPages.status-line.description")};
 const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", category: "ai", place: "skills", order: 10, layers: ["user"], description: agentText("settingsPages.skills.description")};
 
@@ -1631,7 +1643,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         report,
                         skills,
                         stickerPacks,
-                    })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [PERMISSIONS_SECTION]: settingsPage(async () => permissionsPage((await import("./components/PermissionRulesPage.vue")).default, {settings, remote, project: windowProject.project?.id ?? null, text, writer: rulesWriter, report})), [SKILLS_SECTION]: settingsPage(async () => {
+                    })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [PERMISSIONS_SECTION]: settingsPage(async () => permissionsPage((await import("./components/PermissionRulesPage.vue")).default, {settings, remote, project: windowProject.project?.id ?? null, text, writer: rulesWriter, report, hasBots: () => providers.value.some((entry) => entry.plugin === BOTS_PLUGIN), openBots: () => openSettings({section: BOTS_PLUGIN})})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openAddress, notify: (input) => void notifications.notify(input), report});
                     })},

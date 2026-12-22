@@ -29,7 +29,7 @@ import type {RunningWorkItem} from "nbook/shared/host";
 import type {ProjectsService} from "nbook/shared/projects";
 import type {SettingsService} from "nbook/shared/settings";
 
-import {agentKey, SESSION_TITLE_PROFILE, TASK_ID, taskSessionId} from "../shared/contracts";
+import {agentKey, EXTERNAL_PROFILE, SESSION_TITLE_PROFILE, TASK_ID, taskSessionId} from "../shared/contracts";
 import type {AgentRuntimeService, AgentService, CreateResult, ProfileAdmin, SessionViewOptions, StartTaskOptions, StartTaskResult} from "../shared/contracts";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {ON_AGENT_SESSION} from "../shared/points";
@@ -401,11 +401,11 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         owned.note({id: created.value.id, owner: createOptions.owner, caller: createOptions.caller});
         if (createOptions.background === true) background.add(created.value.id);
         const view = table.view(created.value.id);
-        // Profile 设置里的审批模式是新会话的初值（contributions.md 输出 13）。
-        const approvalMode = profileSettings()[createOptions.profile]?.approvalMode;
-        if (approvalMode !== undefined) {
+        // “新对话的松紧”是新会话审批模式的初值（permissions.md 输出 22）。外部 Agent 的会话不是对话，不跟着它放松。
+        const approvalMode = options.settings.get(agentSettings.settings.approvalMode);
+        if (approvalMode !== "ask" && createOptions.profile !== EXTERNAL_PROFILE) {
             const changed = await view.changeSettings({commandId: `initial-approval-${created.value.id}`, patch: {core: {approvalMode}}});
-            if (!changed.ok) options.report("initial-settings-failed", `could not apply the profile's approval mode to session ${created.value.id}`, {session: created.value.id, code: changed.code});
+            if (!changed.ok) options.report("initial-settings-failed", `could not apply the initial approval mode to session ${created.value.id}`, {session: created.value.id, code: changed.code});
         }
         return {ok: true, value: view};
     };

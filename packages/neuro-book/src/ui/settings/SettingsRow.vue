@@ -27,11 +27,16 @@ const props = withDefaults(defineProps<{
     projectTitle?: string | null;
     wide?: boolean;
     /**
+     * 标题的分量：`row` 是卡片里的一行；`heading` 是卡片外面的组标题（字号同 `SettingsGroup` 的标题，控件或 `aside` 在右端）；
+     * `cell` 是版面自己排的一格，没有行高与内边距。后两种的说明只给读屏念。
+     */
+    variant?: "row" | "heading" | "cell";
+    /**
      * 标题后面状态图标的原因（出错、选项拿不到、“已不存在”之类），由调用方给：行不认识控件里的状态。只画一个图标，色调取
      * 最重的（error > warning > muted），提示逐条列出；读屏文字合进插槽的 `describedby`。
      */
     reasons?: ReadonlyArray<SettingsRowReason>;
-}>(), {projectTitle: null, wide: false, reasons: () => []});
+}>(), {projectTitle: null, wide: false, variant: "row", reasons: () => []});
 
 type RowAction = "reset" | "remove";
 
@@ -57,6 +62,8 @@ const slots = defineSlots<{
      * 说明那一行总在，`describedby` 照样指向它。
      */
     description?(props: {text: string | null}): unknown;
+    /** 宽排法里标题那一行的右端：和这一项一起看的另一个控件（例如主题标题右边的明暗）。 */
+    aside?(): unknown;
 }>();
 
 /** 状态原因的图标，画法同 nb-form 的字段外壳（`FieldShell`）：出错、警告、其余。类名写成字面量，图标才会被生成。 */
@@ -151,7 +158,7 @@ async function run(action: RowAction): Promise<void> {
 <template>
     <div
         class="settings-row"
-        :class="{'settings-row--wide': wide}"
+        :class="[`settings-row--${variant}`, {'settings-row--wide': wide}]"
         :data-settings-row="setting.key"
         v-bind="nbTarget('settings.row', setting.key)"
         :data-settings-row-state="state.kind"
@@ -160,7 +167,7 @@ async function run(action: RowAction): Promise<void> {
     >
         <div class="settings-row__main">
             <div class="settings-row__text">
-                <div class="settings-row__title">
+                <div class="settings-row__title" :role="variant === 'heading' ? 'heading' : undefined" :aria-level="variant === 'heading' ? 3 : undefined">
                     <label :id="labelId" :for="controlId">{{ title }}</label>
                     <span v-if="marked" class="settings-row__dot" role="img" :aria-label="text('row.modified')" data-settings-row-dot></span>
                     <Tooltip v-if="reasonTone !== null" side="right" :force-open="controlFocused">
@@ -192,12 +199,12 @@ async function run(action: RowAction): Promise<void> {
                         <span v-else class="settings-row__override" data-settings-row-overridden>{{ overrideText }}</span>
                     </template>
                 </div>
-                <p v-if="description !== null || slots.description !== undefined" :id="descriptionId" class="settings-row__description">
+                <p v-if="description !== null || slots.description !== undefined" :id="descriptionId" :class="variant === 'row' ? 'settings-row__description' : 'settings-row__sr-only'">
                     <slot name="description" :text="description">{{ description }}</slot>
                 </p>
             </div>
             <!-- 控件靠右，各行的右缘对齐。宽排法里控件另起一行（见下面的 `__wide`），这一块只在有别的东西要写时才有。 -->
-            <div v-if="!wide || readOnly || state.kind === 'shared' || state.kind === 'not-allowed'" class="settings-row__control" @focusin="onFocusIn" @focusout="onFocusOut">
+            <div v-if="!wide || readOnly || state.kind === 'shared' || state.kind === 'not-allowed' || $slots.aside !== undefined" class="settings-row__control" @focusin="onFocusIn" @focusout="onFocusOut">
                 <span v-if="state.kind === 'shared'" :id="sharedId" class="settings-row__shared" data-settings-row-shared>{{ text('row.shared') }}</span>
                 <span v-if="state.kind === 'not-allowed'" class="settings-row__not-allowed">{{ text('row.projectOnly') }}</span>
                 <template v-else-if="readOnly">
@@ -209,6 +216,7 @@ async function run(action: RowAction): Promise<void> {
                 <div v-else-if="!wide" class="settings-row__field">
                     <slot :value="shown" :disabled="blocked" :id="controlId" :label="title" :labelId="labelId" :describedby="describedby" />
                 </div>
+                <slot v-if="wide" name="aside" />
             </div>
         </div>
         <div v-if="wide && !readOnly && state.kind !== 'not-allowed'" class="settings-row__wide" data-settings-row-wide @focusin="onFocusIn" @focusout="onFocusOut">
@@ -438,6 +446,58 @@ async function run(action: RowAction): Promise<void> {
 
 .settings-row__wide {
     min-width: 0;
+}
+
+/* 组标题：高度、字号与离卡片的距离同 `SettingsGroup` 的标题。 */
+.settings-row--heading {
+    min-height: 0;
+    gap: 10px;
+    padding-block: 0;
+}
+
+.settings-row--heading:not(.settings-row--wide) {
+    margin-bottom: 10px;
+}
+
+/* 只管自己这一层：`aside` 里常常又是一行设置（紧凑的一格）。 */
+.settings-row--heading > .settings-row__main {
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 36px;
+}
+
+.settings-row--heading > .settings-row__main > .settings-row__control {
+    height: auto;
+}
+
+.settings-row--heading > .settings-row__main > .settings-row__text > .settings-row__title {
+    --settings-row-title-h: 22px;
+
+    user-select: none;
+    font-size: 15px;
+    font-weight: var(--weight-strong);
+}
+
+.settings-row--cell {
+    --settings-row-text-min: 0px;
+    --settings-row-gap-x: var(--space-5);
+
+    min-height: 40px;
+    padding-block: 0;
+}
+
+.settings-row--cell .settings-row__main {
+    flex-wrap: nowrap;
+}
+
+/* 标题不换行也不被压窄：放不下时缩的是控件。 */
+.settings-row--cell > .settings-row__main > .settings-row__text {
+    flex: none;
+}
+
+.settings-row--cell .settings-row__title {
+    flex-wrap: nowrap;
+    white-space: nowrap;
 }
 
 .settings-row__not-allowed {

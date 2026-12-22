@@ -1,7 +1,7 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/sections";
+import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 
 import {appearanceSetting, DRAG_SECTION, DRAG_SECTION_DECLARATION, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, themeSetting} from "./shared/contracts";
 import {BUILTIN_SCENE_CONTRIBUTIONS, scenesPoint} from "./shared/scenes";

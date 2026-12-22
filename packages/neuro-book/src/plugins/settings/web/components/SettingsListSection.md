@@ -6,7 +6,7 @@
 
 # SettingsListSection
 
-设置窗口里 list 分区的内容（[`settings/settings-window.md`](../../../../../../../docs/specs/settings/settings-window.md) 输出 2、9–12）：按窗口模型给的分组列出配置项，每项一个 [`SettingsRow`](../../../../ui/settings/SettingsRow.md)，行里放 nb-form 的 [`SchemaField`](../../../../../../nb-form/src/vue/SchemaField.md)（`bare`，id、名字与说明来自行，配置项声明经 `setting-form.ts` 转成表单提示）；改值经窗口模型写当前范围那一层（用户编辑路径），行自己的“还原”经模型的 `editing` 服务。
+设置窗口里 list 分区的内容（[`settings/settings-window.md`](../../../../../../../docs/specs/settings/settings-window.md) 输出 2、9–12）：按窗口模型给的分组列出配置项，每项一个 [`SettingsRow`](../../../../ui/settings/SettingsRow.md)，行里放 nb-form 的 [`SchemaField`](../../../../../../nb-form/src/vue/SchemaField.md)（`bare`，id、名字与说明来自行，配置项声明经 `ui/settings/setting-form.ts` 转成表单提示）；改值经窗口模型写当前范围那一层（用户编辑路径），行自己的“还原”经模型的 `editing` 服务。
 
 ## 布局
 

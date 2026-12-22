@@ -8,10 +8,10 @@
             "title": "拖动手感",
             "choices": {
                 "live": {
-                    "title": "实时布局：卡片跟手，邻居让位"
+                    "title": "旁边的跟着让开"
                 },
                 "indicator": {
-                    "title": "落点指示：布局不动，只画结果"
+                    "title": "只画出会放在哪"
                 }
             }
         },
@@ -480,7 +480,7 @@
     "settingsPages": {
         "themes": {
             "title": "主题",
-            "description": "做自己的主题，或查看正在用的主题"
+            "description": "换主题与明暗，或自己配一套"
         }
     },
     "settingsSections": {
@@ -567,15 +567,10 @@
             "clear": "清除"
         },
         "entry": {
-            "heroTitle": "主题编辑器",
+            "heroTitle": "自己配一套",
             "openTab": "在页签中打开",
             "openFloating": "在浮动窗口中打开",
-            "intro": "做自己的主题：配色、字体、活动栏、场景图都能改，改动立刻出现在真实的工作台上。",
-            "current": "正在使用",
-            "switchHint": "要换用别的主题，在“外观”里选。",
-            "mine": "我的主题",
-            "mineEmpty": "还没有自己的主题。打开编辑器新建一套，或从任一主题复制起步。",
-            "inUse": "使用中"
+            "missing": "原来选的那套已经不在了，现在用的是“{{title}}”。"
         },
         "contrast": {
             "unknown": "没有算出对比度：写法编辑器不解析",

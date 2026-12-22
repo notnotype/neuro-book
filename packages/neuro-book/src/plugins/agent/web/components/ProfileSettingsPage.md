@@ -38,7 +38,6 @@ defineProps<{
 defineEmits<{
     (e: "retry"): void;
     (e: "model", key: string, value: string): void;
-    (e: "approval", key: string, value: string): void;
     (e: "open-file", key: string): void;
     (e: "remove-tool", key: string, id: string): void;
     (e: "restore-tools", key: string): void;

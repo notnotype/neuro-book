@@ -246,12 +246,10 @@ describe("左栏", () => {
         expect(fine.text()).toBe("我的");
     });
 
-    it("后台的 Profile 没有审批一行", async () => {
+    it("后台的 Profile 照样能选模型", async () => {
         const {wrapper} = open();
         await ready(wrapper);
-        expect(wrapper.find("[data-profile-approval]").exists()).toBe(true);
         await wrapper.get("[data-profile-rail-item='nbook.agent.session-title']").trigger("click");
-        expect(wrapper.find("[data-profile-approval]").exists()).toBe(false);
         expect(wrapper.find("[data-profile-model]").exists()).toBe(true);
     });
 });
@@ -298,7 +296,7 @@ describe("打开时定位（输出 30）", () => {
     });
 });
 
-describe("模型与审批的写入", () => {
+describe("模型的写入", () => {
     const settingsValue = (settings: ReturnType<typeof open>["settings"]) => settings.get(agentSettings.settings.profileSettings);
 
     it("选模型、选角色、跟随默认写回设置，回执前页面已经显示新值", async () => {
@@ -318,16 +316,14 @@ describe("模型与审批的写入", () => {
         await waitUntil("跟随默认时不留 key", () => settingsValue(settings)["nbook.agent.main"] === undefined);
     });
 
-    it("连着改模型和审批不等结算，两个都存下；改两个 Profile 也不互相盖", async () => {
-        const {wrapper, settings} = open();
+    it("连着改两个 Profile 不等结算，两个都存下；旧文件里不再生效的审批模式在写这个 Profile 时去掉", async () => {
+        const {wrapper, settings} = open({values: {[agentSettings.settings.profileSettings.key]: {"nbook.agent.main": {approvalMode: "yolo"}}}});
         await ready(wrapper);
-        const detail = wrapper.findComponent(ProfileDetail);
-        detail.vm.$emit("model", "p/a");
-        detail.vm.$emit("approval", "auto");
+        wrapper.findComponent(ProfileDetail).vm.$emit("model", "p/a");
         await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
-        wrapper.findComponent(ProfileDetail).vm.$emit("approval", "yolo");
-        await waitUntil("都存下", () => settingsValue(settings)["user.mine"]?.approvalMode === "yolo");
-        expect(settingsValue(settings)).toEqual({"nbook.agent.main": {model: "p/a", approvalMode: "auto"}, "user.mine": {approvalMode: "yolo"}});
+        wrapper.findComponent(ProfileDetail).vm.$emit("model", "role:main");
+        await waitUntil("都存下", () => settingsValue(settings)["user.mine"]?.role === "main");
+        expect(settingsValue(settings)).toEqual({"nbook.agent.main": {model: "p/a"}, "user.mine": {role: "main"}});
     });
 
     it("写失败走窗口通知，页面回到设置里的实际值", async () => {
@@ -694,14 +690,15 @@ describe("别处抢先写了（设置项是一整份 Record）", () => {
         }) as never;
     }
 
-    it("模型与审批：重算后两边的 key 和同一 Profile 的别的字段都留着", async () => {
-        const {wrapper, settings} = open({values: {[agentSettings.settings.profileSettings.key]: {"nbook.agent.main": {approvalMode: "ask"}}}});
+    it("模型：重算后两边的 key 和同一 Profile 的别的字段都留着", async () => {
+        const {wrapper, settings} = open();
         await ready(wrapper);
         const setting = agentSettings.settings.profileSettings;
-        racing(settings, () => settings.update(setting, {"nbook.agent.main": {approvalMode: "auto"}, "user.mine": {role: "main"}}));
+        const skills = {added: [], removed: ["user.outline"]};
+        racing(settings, () => settings.update(setting, {"nbook.agent.main": {skills}, "user.mine": {role: "main"}}));
         wrapper.findComponent(ProfileDetail).vm.$emit("model", "p/a");
         await waitUntil("写下", () => settings.get(setting)["nbook.agent.main"]?.model === "p/a");
-        expect(settings.get(setting)).toEqual({"nbook.agent.main": {approvalMode: "auto", model: "p/a"}, "user.mine": {role: "main"}});
+        expect(settings.get(setting)).toEqual({"nbook.agent.main": {skills, model: "p/a"}, "user.mine": {role: "main"}});
     });
 
     it("工具：重算后别的 Profile 的绑定留着，这个 Profile 也按新值算", async () => {
@@ -748,11 +745,13 @@ describe("别处抢先写了（设置项是一整份 Record）", () => {
         }) as never;
         const detail = wrapper.findComponent(ProfileDetail);
         detail.vm.$emit("model", "p/a");
-        detail.vm.$emit("approval", "auto");
+        await wrapper.get("[data-profile-rail-item='user.mine']").trigger("click");
+        wrapper.findComponent(ProfileDetail).vm.$emit("model", "role:main");
         await waitUntil("通知", () => failures.length === 1);
-        await waitUntil("后一次写下", () => settings.get(setting)["nbook.agent.main"]?.approvalMode === "auto");
+        await waitUntil("后一次写下", () => settings.get(setting)["user.mine"]?.role === "main");
         await flushPromises();
-        expect(settings.get(setting)["nbook.agent.main"]?.model).toBeUndefined();
+        expect(settings.get(setting)["nbook.agent.main"]).toBeUndefined();
+        await wrapper.get("[data-profile-rail-item='nbook.agent.main']").trigger("click");
         expect(wrapper.findComponent(ProfileDetail).props("profile").model.value).toBe("");
     });
 });

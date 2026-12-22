@@ -7,6 +7,7 @@ import {defineComponent, h} from "vue";
 import type {Component, PropType} from "vue";
 
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
+import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -18,6 +19,8 @@ const sceneLocale = (scene: string): DisplayLocale => (/(?:^|-)english$/u.test(s
 export function provideAgentPageText(scene: string): void {
     const engine = createHostTextEngine({locale: sceneLocale(scene)});
     engine.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);
+    // 页面里的设置行用的是设置插件的文字。
+    engine.register("nbook.settings", settingsCatalogs.catalogs, settingsCatalogs.source);
     provideHostText(engine.port);
 }
 

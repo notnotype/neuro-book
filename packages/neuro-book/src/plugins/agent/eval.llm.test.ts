@@ -56,7 +56,7 @@ describe.skipIf(config === null)("eval 接真实模型", () => {
                 "nbook.models/providers": [{id: provider, kind: "catalog", name: provider, ...(config!.baseUrl === null ? {} : {baseUrl: config!.baseUrl}), apiKeyEnv: config!.apiKeyEnv, auth: "default", models: [{id: model, enabled: true}]}],
                 "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? config!.model : null}))},
                 // 每次询问：读是放行的，eval（执行档）与写要批准。
-                "nbook.agent/profileSettings": {[WORKER]: {approvalMode: "ask"}},
+                "nbook.agent/approvalMode": "ask",
             },
         });
         const created = await world.service.create({profile: WORKER});
