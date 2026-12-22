@@ -34,7 +34,7 @@ owners:
 ## 输出与可观察行为
 
 1. （planned）入口启动即订阅 `botsChanged` 再取 `list()`（`onResync` 重取），消息视图没打开时联系人与未读照样更新。订阅或 `list()` 失败时 `state` 是 `failed` 加码，bot 一页写原因与“重试”（调 `reload`：订阅还在只重读，订阅失败就重新订阅）。
-2. 联系人：（planned）`list()` 的每一项一个，`{id, name, avatar, unread, seenSeq, last, sessionId}`；`seenSeq` 是“看到”的位置，`unread` 为 null 时也为 null；`avatar` 是头像路由的地址（带头像版本 `?v=<头像版本>`，[`bots.md`](bots.md) 输出 7：换了头像地址就变，浏览器不拿旧图）；`sessionId` 是主对话的 id（`bot-<id>`），主对话还是 `none` 时为 null。另有 `unavailable`：主对话的持有状态是 `unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）时是不可用的原因（输出 7 的文字），否则为 null。另有 `pinnedAt`，照抄 `list()` 项的置顶值（[`bots.md`](bots.md) 输出 24）。联系人按 `list()` 的次序交出，即 bot 建的先后；bot 一页与侧轨的显示次序由消息视图排（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。bot 一页一行写头像、名字、时间、第二行（在跑时蓝字“正在回复…”，等你处理时黄字“等你处理”，按会话树的根算：子代理在跑或在等也算；平时是最后一句话）、未读数。窄版头像列里联系人头像有未读时右上角一个点，有等你处理的事时点是黄色。
+2. 联系人：（planned）`list()` 的每一项一个，`{id, name, avatar, unread, seenSeq, last, sessionId}`；`seenSeq` 是“看到”的位置，`unread` 为 null 时也为 null；`avatar` 是头像路由的地址（带头像版本 `?v=<头像版本>`，[`bots.md`](bots.md) 输出 7：换了头像地址就变，浏览器不拿旧图）；`sessionId` 是主对话的 id（`bot-<id>`），主对话还是 `none` 时为 null。另有 `unavailable`：主对话的持有状态是 `unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）时是不可用的原因（输出 7 的文字），否则为 null。另有 `pinnedAt`，照抄 `list()` 项的置顶值（[`bots.md`](bots.md) 输出 24）。联系人按 `list()` 的次序交出，即 bot 建的先后；bot 一页与侧轨的显示次序由消息视图排（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。bot 一页一行写头像、名字、时间、第二行（在跑时蓝字“正在回复…”，等你处理时黄字“等你处理”，按会话树的根算：子代理在跑或在等也算；平时是最后一句话）、未读数。（planned，取代上一句的第二行）第二行按“等你点头、在做、有新话、最近一句”的次序只写最要紧的一样：派出去的活（[`agent/conversation.md`](../agent/conversation.md) 输出 83）有等你的，警示色写“等你点头：<那件活的标题>”，不止一件写“等你点头 N 件”，主对话自己在等你写“等你点头”；不然有在做的，蓝字写“在做 N 件事”，只有一件写它的当前一步，只有主对话在回复写“正在回复…”；不然是最后一句话（有未读时它就是新话）。头像上的在做标记与右边的未读数照常在，所以第二行没写到的也不会漏；点这一行总是打开主对话。窄版头像列里联系人头像有未读时右上角一个点，有等你处理的事时点是黄色。
 3. 点联系人：调 `open(id)`，即 `ensureMain`；取到后消息视图的聊天区打开主对话（bot 档：顶栏是名字与头像，等你处理的事在停靠区，发话会一并拒绝挂着的同步事项）。没有模型、取不到时的画面见 [`agent/conversation.md`](../agent/conversation.md) 输出 53。`ensureMain` 得 `bot-unavailable` 时交回的失败详情是 `{code, profile, problem?}`，消息视图的 `open` 把它按输出 7 写成文字交回，聊天区按联系人不能用处理（输出 7 的文字、同一个盖层、联系人变回能用时自己恢复），不当成普通的打开失败；联系人带 `unavailable` 时聊天区怎样盖、怎样自己恢复，同样见那里。
 4. 看到：消息视图交来的 seq 交给 `markSeen`；只在有未读、交的位置超过已存的“看到”时交；未读还没数完（`unread` 为 null）时先记下、等数完再交；联系人列表每次更新都按记下的位置重判一次：交的时候列表还没跟上，不用等下一条消息；（planned）交失败了也靠列表更新重交。（planned）几个窗口共用服务端的一份。
 5. 计数：（planned）消息视图的计数（面板头标题后、入口角标）与状态栏的“N 条新消息”都是联系人未读的合计（[`agent/conversation.md`](../agent/conversation.md) 输出 2、53）；书房案头看板娘的角标是它代表的那个联系人的未读（同一份输出 54）。
@@ -48,6 +48,8 @@ owners:
    | `profile-invalid` | 岗位 Profile <key> 装不起来 |
 8. **置顶。** 贡献实现的 `setPinned(id, pinned)` 调远程 `setPinned`（[`bots.md`](bots.md) 输出 24）：成功交回 `{ok: true}`；失败交回 `{ok: false, code}`，`code` 是远程的失败码（`unknown-bot`、`storage-failed`）或通道的码。不先改本地的联系人：`pinnedAt` 等 `botsChanged` 推来再变。入口停止之后，消息视图那一侧的调用得 `provider-stopped`（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
 9. **宿主提醒。** 贡献实现的 `reminders(ownerId)` 读服务端随 bot 数据推来的状态（[`bots/memory.md`](memory.md) 输出 11），给出“人设已变”（带“重新载入”动作）与“记忆有问题”（无动作），文字短句；状态变了即变，不用刷新页面。入口停止时没有提醒。
+
+10. **添一位 Bot**（planned，开发者 2026-12-20 定稿）：贡献实现另给 `presets()` 与 `create(presetId)`（转调远程 `presets`、`create`，[`bots.md`](bots.md) 输出 20–22）。消息视图名单顶上一行的加号（[`agent/conversation.md`](../agent/conversation.md) 输出 57）贴着它往下开一个浮层，右边对齐加号：列可用的预设，一个一行（头像与名字，声明里有说明时写在下面一行），点一个就用它建；正在建时那一行转圈、别的行不可点；建好关掉浮层，在聊天区打开新 bot 的主对话（有了 bot 下一步几乎必然是和它说话）。建失败时浮层留着，在那一行下面写原因（失败码的文字归 `nbook.bots`），可以再点。读不到预设时写原因与“重试”；没有可用的预设时写“没有可用的预设”。“自己写一个”不在这一版。
 
 ## 状态与转换
 

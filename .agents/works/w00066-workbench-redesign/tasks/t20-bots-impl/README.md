@@ -11,12 +11,12 @@ updated: 2026-12-22
 
 把 t15 选定的消息与 Bot 定稿里不依赖一个 Bot 多场聊天的部分装进真实工作台
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：planned 增量在 [`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 2、37、43、57、82–84 与验收 29–32，[`bots/view.md`](../../../../../docs/specs/bots/view.md) 输出 2、10，[`ui/workbench-layout.md`](../../../../../docs/specs/ui/workbench-layout.md) 输出 50、51，[`workbench/views.md`](../../../../../docs/specs/workbench/views.md) 输出 21。做法见 [`plan.md`](plan.md)。派单 task_5da3f480ad68，分支 `notnotype/w66-t15-bots-impl`。
 
 ## 当前状态
 
-2026-12-22 经 nbdev 新建，尚未开工。
+2026-12-22 Spec 增量与计划写好，送独立审查。
 
 ## 下一步
 
-待补充。
+审查意见处理完再按 plan.md 的 W → U → A → E 开工。
