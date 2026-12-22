@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t19-bot-multichat",
+    "artifactId": "delegates-review",
+    "answerId": "20261222T092757035Z-6d75a624",
+    "artifactVersion": 1,
+    "contentHash": "b7607e5e19dd1649a9128b8b25ebf4b2335a1986bf53761b68436eaa1ba03440",
+    "submittedAt": "2026-12-22T09:27:48.792Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "spec-return-rewrite": "refresh-in-place"
+    },
+    "comments": {},
+    "note": null
+}
