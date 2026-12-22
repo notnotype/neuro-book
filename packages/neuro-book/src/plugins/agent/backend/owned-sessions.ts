@@ -213,11 +213,17 @@ export class OwnedSessions {
             onSessionOpened: (listener) => {
                 options.table().gate();
                 const notify = guarded<OwnedSessionOpened>("onSessionOpened", listener);
-                const entry = ({header, openMs, events}: SessionOpened): void => {
-                    if (mine(header.id)) notify({sessionId: header.id, openMs, events});
+                const entry = ({header, openMs, events, notices}: SessionOpened): void => {
+                    if (!mine(header.id)) return;
+                    const own = notices.filter(({by}) => by.kind === "host" && by.source.plugin === plugin);
+                    notify({sessionId: header.id, openMs, events, notices: own.map(({key, text}) => ({...(key === undefined ? {} : {key}), text}))});
                 };
                 this.#openedListeners.add(entry);
                 return () => void this.#openedListeners.delete(entry);
+            },
+            isOpen: (sessionId) => {
+                options.table().gate();
+                return mine(sessionId) && options.table().isOpen(sessionId);
             },
         };
     }

@@ -90,10 +90,10 @@ export function createOwnerProvider(store: BotsStore, side: SideChats, t: BoundT
             pinnedAt: item.pinnedAt,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
-        // 列表项里的健康状态说的是主对话附着的人设与记忆，只挂在主对话上。
+        // 每场聊天按自己取快照时的人设比：列表项里的是主对话的，副聊天的在它自己那一项里。
         reminders: ({ownerId, sessionId}) => {
-            const item = sessionId === mainSessionId(ownerId) ? store.items.value.find((candidate) => candidate.id === ownerId) : undefined;
-            return item === undefined ? [] : botReminders(item.health, t);
+            const health = sessionId === mainSessionId(ownerId) ? store.items.value.find((candidate) => candidate.id === ownerId)?.health : side.healthOf(ownerId, sessionId);
+            return health === undefined || health === null ? [] : botReminders(health, t);
         },
         reload: () => store.reload(),
         open: async (id, sessionId) => {

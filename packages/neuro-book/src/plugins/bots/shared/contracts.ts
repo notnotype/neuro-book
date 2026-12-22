@@ -105,8 +105,8 @@ export type BotLast = Static<typeof BotLastSchema>;
 const BotAvatarSchema = Type.Object({version: Type.Union([Type.String(), Type.Null()]), custom: Type.Boolean()}, {additionalProperties: false});
 export type BotAvatar = Static<typeof BotAvatarSchema>;
 /**
- * 人设与记忆的状态（memory.md 输出 11）：`personaChanged` 是磁盘上的人设与主对话取快照时的不同；`memory` 是记忆的问题（读不了、frontmatter
- * 写坏、常驻部分放不全），没有问题为空数组。主对话没持有时是“没有问题”。
+ * 一场聊天的人设与记忆状态（memory.md 输出 11）：`personaChanged` 是磁盘上的人设与这一场取快照时的不同；`memory` 是记忆的问题（读不了、
+ * frontmatter 写坏、常驻部分放不全），没有问题为空数组。主对话没持有、副聊天没打开时是“没有问题”。
  */
 const MemoryProblemSchema = Type.Union([Type.Literal("unreadable"), Type.Literal("frontmatter"), Type.Literal("incomplete")]);
 export type MemoryProblem = Static<typeof MemoryProblemSchema>;
@@ -138,8 +138,9 @@ const ChatItemSchema = Type.Object({
     dispatched: DispatchedSchema,
     main: Type.Union([MainStateSchema, Type.Null()]),
     unavailable: Type.Union([Type.Object({code: Type.Union([UnavailableCodeSchema, ChatUnavailableCodeSchema])}, {additionalProperties: false}), Type.Null()]),
+    health: BotHealthSchema,
 }, {additionalProperties: false});
-export type ChatItem = Static<typeof ChatItemSchema>;
+export type ChatItem =Static<typeof ChatItemSchema>;
 
 const BotItemSchema = Type.Object({
     id: Type.String(),

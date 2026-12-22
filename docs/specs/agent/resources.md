@@ -49,7 +49,7 @@ interface AgentOwnerRootDeclaration {
     name: string;                    // 单数地址的名字，例如 "bot"
     scheme: string;                  // 改写到的方案，例如 "bots"
     own?: {except?: string[]};       // 给了就是自有根；except 是根下不算自有目录的路径（相对根，不以 / 开头、结尾）
-    shared?: true;                   // （planned）同一个 owner.id 的几个会话都写这个根：write 覆盖已有文件前先核对
+    shared?: true;                   // 同一个 owner.id 的几个会话都写这个根：write 覆盖已有文件前先核对
 }
 ```
 
@@ -97,7 +97,7 @@ interface AgentOwnerRootDeclaration {
     - 改写：名字有生效的登记、会话的 `owner.plugin` 是登记它的插件时，`<名字>://<路径>` 改写成 `<scheme>://<owner.id>/<路径>`，路径照输出 1 先校验再拼接；名字有生效的登记、会话没有归属或归属的是别的插件时为 `no-owner-root`。名字没有生效的登记时它不是单数地址，地址原样交给文件服务（通常得 `unknown-scheme`）。改写只给出地址，不给写的权限，也不看方案此刻在不在：登记的插件的服务端入口没有激活或已停止、方案不在时，改写照旧，请求得 `unknown-scheme`；能不能写由方案的授权判（例如 [`bots/memory.md`](../bots/memory.md) 输出 2）。
     - 一个会话的工具、内核的资源接口、审批钩子、审批向导的预览、内置工具与 `eval` 的工作目录与布局变量用同一份登记：同一个地址在这几处改写成同一个全局地址，自有目录相同。
     - 自有根：声明带 `own` 时，这个会话的自有目录（[`agent/permissions.md`](permissions.md) 输出 26，宿主布局的 `own`）多一个根 `<名字>://`，`except` 的每一项作为 `<名字>://<项>` 加进例外，判法与宿主写的子目录相同（等于它或在它下面都不算，名字不分大小写）。不满足改写条件的会话不加这个根，所以它的自有目录照旧可用。
-    - 共用的根：声明带 `shared: true` 时，`<名字>://` 进这个会话布局的 `sharedWrites`（[`harness/host-kit.md`](../harness/host-kit.md) 输出 10），`write` 覆盖其中已有的文件前先核对（[`builtin-tools.md`](builtin-tools.md) 输出 9）。不满足改写条件的会话没有它（planned）。
+    - 共用的根：声明带 `shared: true` 时，`<名字>://` 进这个会话布局的 `sharedWrites`（[`harness/host-kit.md`](../harness/host-kit.md) 输出 10），`write` 覆盖其中已有的文件前先核对（[`builtin-tools.md`](builtin-tools.md) 输出 9）。不满足改写条件的会话没有它。
     - `fork` 出的会话与子会话没有归属，用不了这些单数地址，要读就写全局地址。
 23. **Agent 读 `projects://` 的根**：经会话的资源视图列出或读 `projects://` 的根时，主项目那一项的地址写 `project://`，其余各项照旧写 `projects://<短名>`；所有条目都不带项目 id（条目的元数据里也没有）。读根得到的文字与列出得到的条目一致。文件服务自己的虚拟根与浏览器看到的根不变。
 

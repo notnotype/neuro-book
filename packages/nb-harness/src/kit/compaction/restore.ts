@@ -10,7 +10,7 @@ import type {CompactionRestoreArgs, CompactionRestored, JsonValue, LogEvent, Too
 import {decodeText, shown} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {MAX_READ_LINES, renderSnapshot, SNAPSHOT_MAX_BYTES} from "../tools/index.js";
-import type {SessionEditStores} from "../tools/index.js";
+import type {SessionEdits, SessionEditStores} from "../tools/index.js";
 import type {BuiltinToolIds} from "./types.js";
 
 const MAX_FILES = 5;
@@ -84,7 +84,7 @@ function argumentFiles(args: Readonly<Record<string, unknown>>): string[] {
  * 这里自己持有到会话关闭，否则放回的行锚在 `edit` 看来是不存在的。
  */
 export class CompactionRestore {
-    readonly #pins = new Map<string, {release(): void}>();
+    readonly #pins = new Map<string, SessionEdits & {release(): void}>();
 
     constructor(private readonly options: RestoreOptions) {}
 
@@ -131,17 +131,17 @@ export class CompactionRestore {
         return {notices, restored};
     };
 
-    #pin(sessionId: string): {readonly store: ReturnType<SessionEditStores["acquire"]>["store"]} {
+    #pin(sessionId: string): SessionEdits {
         let hold = this.#pins.get(sessionId);
         if (hold === undefined) {
             hold = this.options.editStores.acquire(sessionId);
             this.#pins.set(sessionId, hold);
         }
-        return hold as ReturnType<SessionEditStores["acquire"]>;
+        return hold;
     }
 
     /** 读一个文件、排版成 `read` 的样子；读不到、不是文本、太大都跳过并记一条诊断（放回不让压缩失败）。读与诊断用全局地址，文件头用会话写法。 */
-    async #render(files: SessionFiles, held: {readonly store: ReturnType<SessionEditStores["acquire"]>["store"]}, address: string, tokens: number, signal: AbortSignal): Promise<{readonly text: string; readonly more: boolean} | null> {
+    async #render(files: SessionFiles, held: SessionEdits, address: string, tokens: number, signal: AbortSignal): Promise<{readonly text: string; readonly more: boolean} | null> {
         const skip = (reason: string): null => {
             this.options.report("restore-skipped", `${address} was not restored: ${reason}`, {address, reason});
             return null;
@@ -160,7 +160,10 @@ export class CompactionRestore {
             for (let attempt = 0; ; attempt += 1) {
                 const rendered = await renderSnapshot(held.store, located.value.path, shown(files, address), text, 1, MAX_READ_LINES, bytes);
                 const used = estimateTokens(rendered.text);
-                if (used <= tokens) return rendered;
+                if (used <= tokens) {
+                    held.seen.saw(located.value.path, text);
+                    return rendered;
+                }
                 // 收了几次还超（一行就比预算长）：整份跳过，不把超预算的内容放回去。
                 if (attempt >= 4 || bytes <= 1_000) return skip("over-budget");
                 bytes = Math.floor(bytes * (tokens / used) * 0.95);

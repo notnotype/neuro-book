@@ -684,18 +684,31 @@ describe("有归属的会话（输出 23–27）", () => {
         worlds.push(w);
         const {facade} = await keeperOf(w, "test.keeper");
         const {facade: other} = await keeperOf(w, "test.other");
-        const opened: {sessionId: string; openMs: number; events: number}[] = [];
+        const opened: {sessionId: string; openMs: number; events: number; notices: readonly {key?: string; text: string}[]}[] = [];
         const theirs: unknown[] = [];
         facade.onSessionOpened((item) => opened.push(item));
         other.onSessionOpened((item) => theirs.push(item));
         await facade.session(plain.id).snapshot();
+        expect(facade.isOpen(mine.id)).toBe(false);
         const {head} = await facade.session(mine.id).snapshot();
         await facade.session(mine.id).path();
-        expect(opened).toEqual([{sessionId: mine.id, openMs: expect.any(Number), events: head}]);
+        expect(opened).toEqual([{sessionId: mine.id, openMs: opened[0]!.openMs, events: head, notices: []}]);
+        // 只说自己的会话：没有归属的、别的插件的都不算开着。
+        expect([facade.isOpen(mine.id), facade.isOpen(plain.id), other.isOpen(mine.id)]).toEqual([true, false, false]);
+
+        // 别的插件发的提醒不交出来。
+        await facade.session(mine.id).notice({commandId: cid(), key: "k", text: "自己发的", wake: false});
+        await other.session(mine.id).notice({commandId: cid(), key: "k", text: "别人发的", wake: false});
         w.settings.clock.advance(IDLE_CLOSE_MS);
         await waitUntil("空闲后关闭", async () => !(await locked(w, mine.id)));
-        await facade.session(mine.id).snapshot();
-        expect(opened).toHaveLength(2);
+        expect(facade.isOpen(mine.id)).toBe(false);
+
+        // 回调里同步发的排在引起打开的那句话之前：那次运行的第一次请求就带上它。
+        facade.onSessionOpened(({sessionId}) => void facade.session(sessionId).notice({commandId: cid(), text: "打开时发的", wake: false}));
+        await runOnServer(w, mine.id, "你好");
+        expect(opened[1]!.notices).toEqual([{key: "k", text: "自己发的"}]);
+        const asked = JSON.stringify(endpoint.requests.findLast((request) => JSON.stringify(request.messages).includes("你好"))!.messages);
+        for (const text of ["自己发的", "别人发的", "打开时发的"]) expect(asked).toContain(text);
         expect(theirs).toEqual([]);
     });
 

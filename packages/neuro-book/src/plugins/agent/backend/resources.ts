@@ -205,6 +205,7 @@ export function sessionLayout(context: ToolSessionContext, roots: OwnerRoots): S
         own: {roots: ["session://", "tmp://", ...owned.roots], except: [...HOST_WRITTEN.map((name) => `session://${name}`), ...owned.except]},
         autoWrites: project ? ["project://"] : [],
         confirmWrites: ["user://"],
+        sharedWrites: owned.shared,
         shellEnv: {...(project ? {NBOOK_PROJECT: "project://"} : {}), NBOOK_SESSION: "session://"},
         // 项目根的 `.nbook/` 不露出，直接不扫，省下无谓的读（授权仍以 `readPath` 为准）。
         searchExcludes: (root) => {

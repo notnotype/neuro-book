@@ -11,7 +11,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {createAgentHost, createMemoryStore} from "../../kernel/index.js";
 import {createTestClock, createTestModel, defaultTestProfile} from "../../kernel/testing/index.js";
 import {IDLE_CLOSE_MS, SessionTable, SessionTableStopping} from "./table.js";
-import type {SessionTableClock} from "./table.js";
+import type {SessionOpened, SessionTableClock} from "./table.js";
 import type {AgentHost} from "../../kernel/contracts.js";
 
 /** 手动时钟：`advance` 把到点的回调按到点先后、同时到点的按登记先后同步执行；回调里登记的、到点也在这次推进内的照样执行。 */
@@ -43,7 +43,7 @@ function manualClock(): SessionTableClock & {advance(ms: number): void} {
 }
 
 /** `wrapHost`：在宿主的方法上做手脚（暂缓、推时钟），其余照真实宿主。 */
-async function setup(options: {readonly wrapHost?: (host: AgentHost, clock: ReturnType<typeof manualClock>) => AgentHost; readonly refuse?: ConstructorParameters<typeof SessionTable>[0]["refuse"]} = {}) {
+async function setup(options: {readonly wrapHost?: (host: AgentHost, clock: ReturnType<typeof manualClock>) => AgentHost; readonly refuse?: ConstructorParameters<typeof SessionTable>[0]["refuse"]; readonly opened?: (opened: SessionOpened) => void} = {}) {
     const clock = manualClock();
     const model = createTestModel();
     const closed: string[] = [];
@@ -58,7 +58,7 @@ async function setup(options: {readonly wrapHost?: (host: AgentHost, clock: Retu
         clock: createTestClock(),
         approve: async () => ({verdict: "allow", by: "test-policy"}),
     });
-    const table = new SessionTable({host: options.wrapHost?.(host, clock) ?? host, clock, beforeOpen: async () => undefined, closed: (id) => closed.push(id), ...(options.refuse === undefined ? {} : {refuse: options.refuse}), report: (code) => reports.push(code)});
+    const table = new SessionTable({host: options.wrapHost?.(host, clock) ?? host, clock, beforeOpen: async () => undefined, closed: (id) => closed.push(id), ...(options.refuse === undefined ? {} : {refuse: options.refuse}), ...(options.opened === undefined ? {} : {opened: options.opened}), report: (code) => reports.push(code)});
     const created = await table.create({profile: defaultTestProfile.id, id: "s-1"});
     if (!created.ok) throw new Error(created.code);
     return {table, clock, model, closed, reports, host};
@@ -112,6 +112,31 @@ describe("会话的句柄表", () => {
         expect(closed).toEqual([]);
         clock.advance(1);
         await waitUntil("重新计满之后关闭", () => closed.length === 1);
+        await table.stop();
+    });
+
+    test("输出 37：打开的回调里同步发的提醒排在引起打开的那句话之前，那次运行第一次请求就带上；回调收到还没取走的提醒", async () => {
+        const notices: string[][] = [];
+        let remind: () => void = () => undefined;
+        const {table, clock, closed, model} = await setup({opened: (opened) => {
+            notices.push(opened.notices.map((item) => item.text));
+            remind();
+        }});
+        const host = table.view("s-1", {kind: "host", source: {plugin: "test.keeper", label: "记忆"}});
+        expect(await host.notice({commandId: "n-1", text: "关着之前的", key: "a", wake: false})).toMatchObject({ok: true});
+        clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("空闲后关闭", () => closed.length === 1);
+        const reminded: Promise<unknown>[] = [];
+        remind = () => reminded.push(host.notice({commandId: "n-2", text: "打开时发的", key: "b", wake: false}));
+        model.script({text: "好"});
+        const sent = await table.view("s-1").send({commandId: "c-1", input: {text: "你好"}});
+        if (!sent.ok) throw new Error(sent.code);
+        await table.view("s-1").waitRun(sent.value.runId!);
+        expect(await Promise.all(reminded)).toMatchObject([{ok: true}]);
+        expect(notices).toEqual([["关着之前的"]]);
+        const first = JSON.stringify(model.requests[0]);
+        expect(first).toContain("关着之前的");
+        expect(first).toContain("打开时发的");
         await table.stop();
     });
 

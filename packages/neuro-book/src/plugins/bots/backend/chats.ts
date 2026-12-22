@@ -22,6 +22,7 @@ import type {RecordHandle, StorageService} from "nbook/shared/storage";
 import {BOTS_PLUGIN, CHAT_ID, CHAT_ID_PATTERN, chatSessionId, MAIN_CHAT, mainSessionId} from "../shared/contracts";
 import type {BotChatsSummary, BotUnavailable, ChatItem, ChatUnavailableCode, MainState} from "../shared/contracts";
 import {HEADER_TAKEN} from "./create";
+import type {HealthTracker} from "./health";
 import {SLOW_OPEN_MS} from "./main";
 import {retireSession, stopBelow} from "./retire";
 import type {BotRecord} from "./store";
@@ -106,6 +107,8 @@ export interface BotChatsOptions {
     readonly report: (level: "info" | "warn", code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     readonly unread: Pick<UnreadTracker, "item" | "seenOf" | "saveSeen" | "forgetSeen">;
     readonly main: {state(botId: string): MainState; availability(bot: BotRecord): BotUnavailable | null};
+    /** 一场聊天的人设与记忆状态（memory.md 输出 11）；关着的副聊天没有问题。 */
+    readonly health: Pick<HealthTracker, "item">;
     /** 某个 bot 的合计（`list()` 项的 `chats`）变了。 */
     readonly summaryChanged: () => void;
 }
@@ -207,6 +210,15 @@ export class BotChats {
         return this.#book(botId).chats.some((chat) => chat.sessionId === sessionId && this.#active(chat) && chat.problem === null);
     }
 
+    /**
+     * 这个 bot 在用的聊天与标题（memory.md 输出 12），主聊天在第一个。正在新开的也算：它可能已经取过快照，漏了它就没有下一次了。
+     */
+    async inUse(botId: string): Promise<{readonly sessionId: string; readonly main: boolean; readonly title: string | null}[]> {
+        await this.#refreshing;
+        const others = this.#book(botId).chats.filter((chat) => chat.phase !== "removing" && !this.#retired(chat) && chat.problem === null);
+        return [{sessionId: mainSessionId(botId), main: true, title: null}, ...others.map((chat) => ({sessionId: chat.sessionId, main: false, title: this.#entries.get(chat.sessionId)?.title ?? null}))];
+    }
+
     /** `list()` 项的 `chats`（输出 8）。 */
     summary(botId: string): BotChatsSummary {
         const chats = this.#listed(botId);
@@ -243,14 +255,14 @@ export class BotChats {
             return {
                 chatId: chat.chatId, sessionId: chat.sessionId, title: this.#entries.get(chat.sessionId)?.title ?? null, folded: chat.folded, project: chat.project, createdAt: chat.createdAt,
                 seenSeq: this.options.unread.seenOf(seenKey(bot.id, chat.chatId)), ...this.#counted(bot.id, chat), ...activityOf(chat.sessionId),
-                main: null, unavailable: reason === null ? null : {code: reason},
+                main: null, unavailable: reason === null ? null : {code: reason}, health: this.options.health.item(bot.id, chat.sessionId),
             };
         });
         const at = (item: ChatItem): number => item.last?.at ?? item.createdAt ?? 0;
         return [
             {
                 chatId: MAIN_CHAT, sessionId: mainSessionId(bot.id), title: null, folded: false, project: null, createdAt: null, ...main, unreadMore: false, ...activityOf(mainSessionId(bot.id)),
-                main: state, unavailable: state.state === "unavailable" ? {code: state.code} : null,
+                main: state, unavailable: state.state === "unavailable" ? {code: state.code} : null, health: this.options.health.item(bot.id),
             },
             // 同一时刻的后建的在前：记录里的次序就是建的先后，先倒过来再稳定排序。
             ...others.reverse().sort((a, b) => at(b) - at(a)),
@@ -505,6 +517,11 @@ export class BotChats {
     touch(): void {
         this.#summaries = this.#summaryText();
         for (const bot of this.#bots()) this.#trigger(bot.id);
+    }
+
+    /** 一场副聊天的状态变了：`chatsChanged` 按间隔推。 */
+    healthChanged(botId: string): void {
+        this.#trigger(botId);
     }
 
     #trigger(botId: string): void {

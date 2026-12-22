@@ -13,7 +13,7 @@ import {decodeText, failed, failure, globalAddress, joinAddress, renderVirtual, 
 import type {SessionFiles} from "../files/index.js";
 import {imageFormat, prepareImage} from "./image.js";
 import type {ImageFormat} from "./image.js";
-import type {SessionEditStores} from "./snapshot.js";
+import type {SessionEdits, SessionEditStores} from "./snapshot.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
 
 const MAX_LINES = 2_000;
@@ -183,7 +183,7 @@ async function* fileLines(path: string, signal: AbortSignal): AsyncGenerator<str
 }
 
 /** 按本机路径 `path` 读；`address` 只进给模型看的文字与 `details`（会话写法，输出 1）。 */
-async function readFile(store: EditStore, path: string, address: string, size: number, offset: number, limit: number, signal: AbortSignal, withValue: boolean): Promise<ToolResult> {
+async function readFile(edits: SessionEdits, path: string, address: string, size: number, offset: number, limit: number, signal: AbortSignal, withValue: boolean): Promise<ToolResult> {
     const handle = await open(path, "r");
     let head: Uint8Array;
     try {
@@ -203,7 +203,8 @@ async function readFile(store: EditStore, path: string, address: string, size: n
     }
     const text = decodeText(await Bun.file(path).bytes());
     if (text === null) return failed("not-text", `not-text: ${address} 不是 UTF-8 文本`);
-    const rendered = await renderSnapshot(store, path, address, text, offset, limit, MAX_BYTES);
+    const rendered = await renderSnapshot(edits.store, path, address, text, offset, limit, MAX_BYTES);
+    edits.seen.saw(path, text);
     return {text: rendered.text, ...(withValue ? {details: textValue(address, rendered.window)} : {})};
 }
 
@@ -270,7 +271,7 @@ export function readTool(stores: SessionEditStores): KitToolImplementation {
                     // 定位之后文件可能被 shell 或外部编辑器删掉：这是预料之中的，不能变成工具抛错。
                     try {
                         const {size} = await stat(located.value.path);
-                        return await readFile(held.store, located.value.path, display, size, (args.offset as number | undefined) ?? 1, (args.limit as number | undefined) ?? MAX_LINES, call.signal, withValue);
+                        return await readFile(held, located.value.path, display, size, (args.offset as number | undefined) ?? 1, (args.limit as number | undefined) ?? MAX_LINES, call.signal, withValue);
                     } catch (error) {
                         return readFailure(error, address, call.signal);
                     }

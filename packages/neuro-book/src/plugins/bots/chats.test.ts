@@ -55,7 +55,7 @@ describe("升级（验收 1）", () => {
         expect(await bot(at.client)).toMatchObject({unread, last, seenSeq, latestSeq, pinnedAt, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}});
         expect(await chats(at.client)).toEqual([{
             chatId: "main", sessionId: "bot-lyra", title: null, folded: false, project: null, createdAt: null, unread, unreadMore: false, seenSeq, latestSeq, last,
-            activity: "idle", dispatched: {running: 0, waiting: 0}, main: {state: "held"}, unavailable: null,
+            activity: "idle", dispatched: {running: 0, waiting: 0}, main: {state: "held"}, unavailable: null, health: {personaChanged: false, memory: []},
         }]);
         const main = at.w.service.session("bot-lyra");
         const upgraded = async () => messages((await main.path()) as unknown as {id: string; seq: number; type: string; data: unknown}[]).filter((event) => event.seq <= oldEvents.at(-1)!.seq);
@@ -86,7 +86,7 @@ describe("新开（输出 1、3、10，验收 2、3、7）", () => {
         expect(listed.map((item) => [item.chatId, item.title])).toEqual([["main", null], ["c2", null], ["c1", "聊新书"]]);
         expect(listed[2]).toEqual({
             chatId: "c1", sessionId: "bot-lyra.c1", title: "聊新书", folded: false, project: null, createdAt: 1_000, unread: 0, unreadMore: false, seenSeq: 0, latestSeq: 0, last: null,
-            activity: "idle", dispatched: {running: 0, waiting: 0}, main: null, unavailable: null,
+            activity: "idle", dispatched: {running: 0, waiting: 0}, main: null, unavailable: null, health: {personaChanged: false, memory: []},
         });
         expect((await bot(at.client)).chats.count).toBe(2);
 

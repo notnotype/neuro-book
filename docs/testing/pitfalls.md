@@ -256,6 +256,14 @@
 
 来源：w00026 t48。
 
+### Bun 的 `toMatchObject` 会把匹配器写回被测对象
+
+判据：对一个之后还要比较的值，不用 `toMatchObject` 配 `expect.any(...)` 这类匹配器；取出那一项单独断言，或改用 `toEqual`。
+
+经过：Bun 1.4.4 里 `expect(o).toMatchObject({t: expect.any(Number)})` 之后 `o.t` 变成了匹配器对象，后面拿 `o` 作期望值的比较恒真，用例空过。`toEqual` 没有这个现象。
+
+来源：w00066 t19，2026-12-22。
+
 ## 验证流程
 
 ### 改了 e2e 或测试文件，也要在最后一次改动之后重跑类型检查

@@ -14,6 +14,7 @@ import type {ApprovalCtx, ApprovalVerdict, ApproveHook, JsonValue, ToolEffect, T
 import type {Dialects} from "../commands/index.js";
 import {ambiguousSegmentName, joinAddress, sameSegmentName} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
+import {relativeInside} from "../files/inside.js";
 import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
 import type {ApprovalCause, Rule, ToolSubject as Subject} from "../shapes.js";
 import {decide} from "./judge.js";
@@ -214,20 +215,6 @@ function writesOnlyOwn(effect: ToolEffect, views: Views, own: Own): boolean {
     if (views.views.some((view) => view.unresolvedPaths || !view.subjectsAvailable || view.others.length > 0)) return false;
     const writes = writesOf(views);
     return writes.length > 0 && writes.every((path) => inOwn(own, path.address));
-}
-
-/**
- * `path` 在真实路径 `root` 之下（含相等）时交回相对部分（按 `/` 分隔），否则 null。分隔符按本机：Windows 两种都认，别处只认 `/`，
- * 反斜杠是文件名里的普通字符（`home\x` 是 `home` 旁边的另一个目录，不是它下面的 `x`）。
- */
-function relativeInside(root: string, path: string): string | null {
-    const windows = process.platform === "win32";
-    if (path === root) return "";
-    for (const separator of windows ? ["/", "\\"] : ["/"]) {
-        const prefix = root.endsWith(separator) ? root : `${root}${separator}`;
-        if (path.startsWith(prefix)) return windows ? path.slice(prefix.length).split(/[\\/]/u).join("/") : path.slice(prefix.length);
-    }
-    return null;
 }
 
 /**

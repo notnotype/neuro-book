@@ -9,6 +9,8 @@
 
 import type {Resources, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
 
+export {relativeInside} from "./inside.js";
+
 /** 失败码是开放字符串：套件只按 `KNOWN_FILE_FAILURES` 里的码分支，宿主自己的码（例如没有主项目）原样交给模型。 */
 export type FileFailure = {readonly ok: false; readonly code: string; readonly detail: string};
 export type FileResult<T> = {readonly ok: true; readonly value: T} | FileFailure;
@@ -88,6 +90,8 @@ export interface SessionLayout {
     readonly autoWrites: readonly string[];
     /** 写入总要问的根：规则放行与放行写入都不免，`yolo` 下放行（permissions.md 输出 7）。 */
     readonly confirmWrites: readonly string[];
+    /** 几个会话都会写的根，缺省没有：`write` 覆盖真实位置在它下面的已有文件时先核对会话见过的内容（builtin-tools.md 输出 9）。 */
+    readonly sharedWrites?: readonly string[];
     /** `shell` 的环境变量：名 → 地址；定位不到本机路径的不设。 */
     readonly shellEnv: Readonly<Record<string, string>>;
     /** 以这个全局地址为根搜索时不进的子目录（以 `/` 开头）。只省下无谓的读，授权仍以 `readPath` 为准。 */

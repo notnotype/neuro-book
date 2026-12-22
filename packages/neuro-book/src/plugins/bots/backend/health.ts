@@ -5,7 +5,7 @@
  *   取快照时与会话装上（`mount`，重启后打开已有会话也走这里）时登记，会话摘下时清理；只存指纹，表丢了不影响日志（重启后从日志里的片重建）。
  * - 记忆有问题：读不了、frontmatter 写坏、常驻部分放不全（含扫描被截断）。不看记忆内容有没有变：bot 自己写记忆，不催用户重新载入。
  *
- * 检查传只收集的 `report`，不写诊断（取快照时已经写过一遍）。`HealthTracker` 对同一个 bot 单飞：检查在途时又来的触发并成一次随后的重查，
+ * 检查传只收集的 `report`，不写诊断（取快照时已经写过一遍）。`HealthTracker` 对同一场聊天同时只查一次：检查在途时又来的触发并成一次随后的重查，
  * 触发之间还隔着一小段合并窗口，所以一次 `/reload`、一阵文件写入只读几次盘。
  */
 
@@ -108,11 +108,12 @@ export interface HealthTrackerOptions {
     readonly container: string;
     readonly fingerprints: PersonaFingerprints;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
-    /** 某个 bot 的状态变了。 */
-    readonly changed: () => void;
+    /** 某场聊天的状态变了；主聊天的 `sessionId` 是 `mainSessionId(botId)`。 */
+    readonly changed: (botId: string, sessionId: string) => void;
 }
 
 interface Tracked {
+    readonly botId: string;
     health: BotHealth;
     readonly abort: AbortController;
     readonly stops: Array<() => void>;
@@ -130,72 +131,107 @@ export const isRelevantChange = (name: string | null): boolean => {
 };
 
 /**
- * 持有着主对话的 bot 的状态。随主对话的持有开始与结束（`track`、`untrack`）；触发：登记指纹（取快照、装上）、`reloaded`、`contextCleared`、
- * `compaction`、一轮结束（日志帧与状态帧）、bot 目录里人设与 `memory/` 的文件变动。
+ * 每场聊天的状态，按会话 id 记：各自与自己取快照时的人设比。主聊天随持有开始与结束（`track`、`untrack`）；副聊天随会话装上与摘下
+ * （`trackChat`），关着时没有状态。
+ *
+ * 触发：登记指纹（取快照、装上），bot 目录里人设与 `memory/` 的文件变动；主聊天另有 `reloaded`、`contextCleared`、`compaction` 与一轮结束的帧。
+ * 副聊天不订阅帧：订阅会一直引用着会话，它就不会空闲关闭了。
  */
 export class HealthTracker {
     readonly #tracked = new Map<string, Tracked>();
+    /** 每个 bot 目录一个监视，几场聊天共用；最后一场不跟了才关。 */
+    readonly #watchers = new Map<string, FSWatcher>();
     readonly #stopRecorded: () => void;
 
     constructor(private readonly options: HealthTrackerOptions) {
-        this.#stopRecorded = options.fingerprints.onRecorded((sessionId) => {
-            for (const botId of this.#tracked.keys()) if (mainSessionId(botId) === sessionId) this.request(botId);
-        });
+        this.#stopRecorded = options.fingerprints.onRecorded((sessionId) => this.#request(sessionId));
     }
 
-    item(botId: string): BotHealth {
-        return this.#tracked.get(botId)?.health ?? HEALTHY;
+    /** 一场聊天的状态，缺省是主聊天；没在跟的没有问题。 */
+    item(botId: string, sessionId: string = mainSessionId(botId)): BotHealth {
+        return this.#tracked.get(sessionId)?.health ?? HEALTHY;
     }
 
     /** 持有了主对话：开始跟。已经在跟的不重来。 */
     track(botId: string): void {
-        if (this.#tracked.has(botId)) return;
-        const tracked: Tracked = {health: HEALTHY, abort: new AbortController(), stops: [], cancelTimer: null, running: false, again: false};
-        this.#tracked.set(botId, tracked);
-        tracked.stops.push(this.options.agent.session(mainSessionId(botId)).subscribe((frame) => {
-            if (frame.type === "log" && (frame.event.type === "reloaded" || frame.event.type === "contextCleared" || frame.event.type === "compaction")) this.request(botId);
-            else if (frame.type === "status" && frame.status.state === "idle") this.request(botId);
+        const sessionId = mainSessionId(botId);
+        if (this.#tracked.has(sessionId)) return;
+        const tracked = this.#start(botId, sessionId);
+        tracked.stops.push(this.options.agent.session(sessionId).subscribe((frame) => {
+            if (frame.type === "log" && (frame.event.type === "reloaded" || frame.event.type === "contextCleared" || frame.event.type === "compaction")) this.#request(sessionId);
+            else if (frame.type === "status" && frame.status.state === "idle") this.#request(sessionId);
         }));
-        try {
-            const watcher: FSWatcher = watch(join(this.options.container, botId), {recursive: true, persistent: false}, (_event, name) => {
-                if (isRelevantChange(name === null ? null : String(name))) this.request(botId);
-            });
-            watcher.on("error", (error) => this.options.report("health-watch-failed", `监视 bot ${botId} 的目录失败：${error.message}`, {bot: botId}));
-            tracked.stops.push(() => watcher.close());
-        } catch (error) {
-            // 目录不在或平台不支持：只靠别的触发刷新。
-            this.options.report("health-watch-failed", `监视 bot ${botId} 的目录失败：${error instanceof Error ? error.message : String(error)}`, {bot: botId});
-        }
-        this.request(botId);
     }
 
     /** 放掉持有：不再跟，状态回到没有问题。 */
     untrack(botId: string): void {
-        const tracked = this.#tracked.get(botId);
-        if (tracked === undefined) return;
-        this.#tracked.delete(botId);
-        tracked.abort.abort();
-        tracked.cancelTimer?.();
-        for (const stop of tracked.stops) stop();
-        if (tracked.health !== HEALTHY && !same(tracked.health, HEALTHY)) this.options.changed();
+        this.#end(mainSessionId(botId));
+    }
+
+    /** 一个归属 bot 的会话装上了：是副聊天就跟到交回的函数被调。主聊天由 `track` 管。 */
+    trackChat(botId: string, sessionId: string): () => void {
+        if (sessionId === mainSessionId(botId) || this.#tracked.has(sessionId)) return () => undefined;
+        const tracked = this.#start(botId, sessionId);
+        return () => {
+            if (this.#tracked.get(sessionId) === tracked) this.#end(sessionId);
+        };
     }
 
     stop(): void {
         this.#stopRecorded();
-        for (const botId of [...this.#tracked.keys()]) this.untrack(botId);
+        for (const sessionId of [...this.#tracked.keys()]) this.#end(sessionId);
+    }
+
+    #start(botId: string, sessionId: string): Tracked {
+        const tracked: Tracked = {botId, health: HEALTHY, abort: new AbortController(), stops: [], cancelTimer: null, running: false, again: false};
+        this.#tracked.set(sessionId, tracked);
+        this.#watch(botId);
+        this.#request(sessionId);
+        return tracked;
+    }
+
+    #end(sessionId: string): void {
+        const tracked = this.#tracked.get(sessionId);
+        if (tracked === undefined) return;
+        this.#tracked.delete(sessionId);
+        tracked.abort.abort();
+        tracked.cancelTimer?.();
+        for (const stop of tracked.stops) stop();
+        const {botId} = tracked;
+        if (![...this.#tracked.values()].some((other) => other.botId === botId)) {
+            this.#watchers.get(botId)?.close();
+            this.#watchers.delete(botId);
+        }
+        if (!same(tracked.health, HEALTHY)) this.options.changed(botId, sessionId);
+    }
+
+    #watch(botId: string): void {
+        if (this.#watchers.has(botId)) return;
+        try {
+            const watcher = watch(join(this.options.container, botId), {recursive: true, persistent: false}, (_event, name) => {
+                if (!isRelevantChange(name === null ? null : String(name))) return;
+                for (const [sessionId, tracked] of this.#tracked) if (tracked.botId === botId) this.#request(sessionId);
+            });
+            watcher.on("error", (error) => this.options.report("health-watch-failed", `监视 bot ${botId} 的目录失败：${error.message}`, {bot: botId}));
+            this.#watchers.set(botId, watcher);
+        } catch (error) {
+            // 目录不在或平台不支持：只靠别的触发刷新。
+            this.options.report("health-watch-failed", `监视 bot ${botId} 的目录失败：${error instanceof Error ? error.message : String(error)}`, {bot: botId});
+        }
     }
 
     /** 要重查：等一小段合并窗口再读盘；窗口里又来的并进同一次。 */
-    request(botId: string): void {
-        const tracked = this.#tracked.get(botId);
+    #request(sessionId: string): void {
+        const tracked = this.#tracked.get(sessionId);
         if (tracked === undefined || tracked.cancelTimer !== null) return;
         tracked.cancelTimer = this.options.clock.schedule(() => {
             tracked.cancelTimer = null;
-            void this.#run(botId, tracked);
+            void this.#run(sessionId, tracked);
         }, HEALTH_DEBOUNCE_MS);
     }
 
-    async #run(botId: string, tracked: Tracked): Promise<void> {
+    async #run(sessionId: string, tracked: Tracked): Promise<void> {
+        const {botId} = tracked;
         if (tracked.running) {
             tracked.again = true;
             return;
@@ -206,15 +242,15 @@ export class HealthTracker {
                 tracked.again = false;
                 let next: BotHealth;
                 try {
-                    next = await checkHealth(this.options.files, botId, tracked.abort.signal, this.options.fingerprints.get(mainSessionId(botId)));
+                    next = await checkHealth(this.options.files, botId, tracked.abort.signal, this.options.fingerprints.get(sessionId));
                 } catch (error) {
                     if (!tracked.abort.signal.aborted) this.options.report("health-check-failed", `检查 bot ${botId} 的人设与记忆失败：${error instanceof Error ? error.message : String(error)}`, {bot: botId});
                     return;
                 }
-                if (this.#tracked.get(botId) !== tracked) return;
+                if (this.#tracked.get(sessionId) !== tracked) return;
                 if (!same(tracked.health, next)) {
                     tracked.health = next;
-                    this.options.changed();
+                    this.options.changed(botId, sessionId);
                 }
             } while (tracked.again);
         } finally {

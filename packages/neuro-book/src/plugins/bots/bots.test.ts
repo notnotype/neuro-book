@@ -2336,7 +2336,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(await readFile(join(dir, "memory", "c.md"), "utf8")).toBe(front(edited));
 
         const written = front("e".repeat(16 * 1024));
-        await say(main, "用代码写 b", {tool: "eval", args: {code: `await tool.write({path: 'bot://memory/b.md', content: ${JSON.stringify(written)}})`}}, "好");
+        await say(main, "用代码写 b", {tool: "eval", args: {code: `await tool.read({path: 'bot://memory/b.md'}); await tool.write({path: 'bot://memory/b.md', content: ${JSON.stringify(written)}})`}}, "好");
         const evalResult = await lastResult(main);
         expect(evalResult).toMatchObject({tool: "nbook.agent.eval", status: "ok"});
         expect(evalResult.text).toContain(notice);
@@ -2344,7 +2344,8 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         // 范围条件（输出 8）：常驻部分仍超限时，写人设有提示；写 bot 目录之外的文件没有提示。
         const rewritten = "q".repeat(4 * 1024);
-        await say(main, "改人设", {tool: "write", args: {path: "bot://persona.md", content: rewritten}}, "好");
+        // 整份覆盖已有的文件之前先读（输出 13）。
+        await say(main, "改人设", {tool: "read", args: {path: "bot://persona.md"}}, {tool: "write", args: {path: "bot://persona.md", content: rewritten}}, "好");
         const personaResult = await lastResult(main);
         expect(personaResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
         expect(personaResult.text).toContain("常驻记忆超出上限");
@@ -2356,7 +2357,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         // a 不再常驻：合计 24 KiB，写入不提示。
         const plain = "a".repeat(16 * 1024);
-        await say(main, "写 a", {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
+        await say(main, "写 a", {tool: "read", args: {path: "bot://memory/a.md"}}, {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
         const writeResult = await lastResult(main);
         expect(writeResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
         expect(writeResult.text).not.toContain("常驻记忆超出上限");

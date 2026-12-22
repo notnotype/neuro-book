@@ -20,6 +20,8 @@
 
 - `SessionApi.retire`：让会话从此不再开运行，不能撤销。在跑的运行停下、收口后才交回；之后别的指令、提醒与唤起都得 `session-retired`，读日志与 `fork` 照常。
 - 会话索引（`SessionIndexEntry`）多了可选的 `retired`；`runs` 的每一项多了可选的 `seq`，是那次运行最后一条回复的序号。
+- 会话布局 `SessionLayout` 多了可选的 `sharedWrites`：几个会话共用的根。`write` 覆盖其中已有的文件时，内容要与这个会话上次见到的一样，否则得新的失败码 `stale-write`、不写。不给时行为不变。
+- 会话表的 `opened` 回调的载荷多了 `notices`（打开时还没取走的提醒）；回调里同步发给这个会话的指令，排在引起这次打开的那条指令之前。
 - 新入口 `@notnotype/nb-harness/kernel/tool-call`：`toolArgumentProblems`（按工具声明校验参数）、`toolEffect`（算一次调用的读写等级）、`normalizeToolResult`（把工具返回值归一成工具结果）。与内核执行工具时用的是同一份实现，宿主在模型循环之外执行工具时用它们保持与内核一致。
 
 ## [0.2.0] - 2026-12-15

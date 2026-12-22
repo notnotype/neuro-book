@@ -115,11 +115,14 @@ export interface SessionActivity {
     readonly compacting?: true;
 }
 
-/** 一次实际的打开（sessions.md 输出 37）：`openMs` 同 `hold` 的 `opened`，`events` 是打开时日志里的事件数。 */
+/**
+ * 一次实际的打开（sessions.md 输出 37）：`openMs` 同 `hold` 的 `opened`，`events` 是打开时日志里的事件数，`notices` 是那时还没取走的提醒。
+ */
 export interface SessionOpened {
     readonly header: SessionHeader;
     readonly openMs: number;
     readonly events: number;
+    readonly notices: SessionSnapshot["notices"];
 }
 
 export interface SessionTableOptions {
@@ -127,7 +130,10 @@ export interface SessionTableOptions {
     readonly clock: SessionTableClock;
     /** 建会话或打开会话之前调：激活扩展的提供方（contributions.md 输出 2）。 */
     readonly beforeOpen: () => Promise<void>;
-    /** 会话实际打开了（复用已开的、新建的不算）：等这次打开的调用接着跑之前，在同一个同步段里调。不许抛错。 */
+    /**
+     * 会话实际打开了（复用已开的、新建的不算）：等这次打开的调用接着跑之前，在同一个同步段里调。回调里同步经视图发的指令先于那个调用
+     * 的。不许抛错。
+     */
     readonly opened?: (opened: SessionOpened) => void;
     /** 会话关了：放掉按会话持有的内存（行锚的快照）。 */
     readonly closed?: (sessionId: string) => void;
@@ -361,7 +367,9 @@ export class SessionTable {
     }
 
     async #use<T>(id: string, run: (session: SessionApi) => Promise<T>, kind: "command" | "query"): Promise<T> {
-        const acquired = await this.#acquire(id);
+        // 打开着的，指令在这个同步段里就调到会话上：`opened` 回调里同步发的这样排在引起这次打开的那条之前（agent/sessions.md 输出 37）。
+        // 查询照旧让出一次：换 Profile 时内核先发出 `profileChanged` 的帧、再换装配与只读状态，监听者收到帧就同步取快照会读到旧的。
+        const acquired = (kind === "command" ? this.#reuse(id) : null) ?? await this.#acquire(id);
         if (!acquired.ok) {
             if (kind === "command") return {ok: false, code: acquired.code, ...(acquired.detail === undefined ? {} : {detail: acquired.detail})} as T;
             throw new SessionUnavailable(acquired.code, id);
@@ -371,6 +379,17 @@ export class SessionTable {
         } finally {
             this.#release(acquired.entry);
         }
+    }
+
+    /** 打开着就持一个引用交回，不让出；没打开着的为 null。 */
+    #reuse(id: string): {readonly ok: true; readonly entry: Entry; readonly session: SessionApi} | null {
+        this.#gate();
+        const entry = this.#entries.get(id);
+        if (entry?.state !== "open" || entry.session === null) return null;
+        entry.refs += 1;
+        entry.cancelIdle?.();
+        entry.cancelIdle = null;
+        return {ok: true, entry, session: entry.session};
     }
 
     /** 取会话并持一个引用；会话正在关闭时等它关完再重新打开。 */
@@ -426,7 +445,7 @@ export class SessionTable {
             }
             // 建会话在这期间登记了同 id 的表项（它持着锁，宿主交回的是同一个句柄）：这个表项不接管句柄，不跟状态、不计空闲。
             if (this.#entries.get(entry.id) !== entry) return {ok: true, superseded: true};
-            const {header, buffer, head} = await opened.value.snapshot();
+            const {header, buffer, head, notices} = await opened.value.snapshot();
             entry.background = header.background === true;
             entry.questions = header.questions;
             entry.session = opened.value;
@@ -437,7 +456,7 @@ export class SessionTable {
             this.#watch(entry, opened.value);
             if (entry.held) this.#activityChanged();
             const openMs = this.options.clock.now() - started;
-            this.options.opened?.({header, openMs, events: head});
+            this.options.opened?.({header, openMs, events: head, notices});
             return {ok: true, openMs};
         } catch (error) {
             this.#forget(entry);

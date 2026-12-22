@@ -7,7 +7,7 @@ import {shallowRef} from "vue";
 
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
-import type {botsContract, BotUnavailable, ChatItem, ChatUnavailableCode} from "../shared/contracts";
+import type {BotHealth, botsContract, BotUnavailable, ChatItem, ChatUnavailableCode} from "../shared/contracts";
 
 export type OpenSideResult =
     | {readonly ok: true; readonly sessionId: string}
@@ -18,6 +18,8 @@ export interface SideChats {
     open(botId: string, sessionId: string): Promise<OpenSideResult>;
     /** 这一场“看到”的位置，响应式；还没读到、或未读数不出时为 null。 */
     seenOf(botId: string, sessionId: string): number | null;
+    /** 这一场的人设与记忆状态，响应式；还没读到时为 null。 */
+    healthOf(botId: string, sessionId: string): BotHealth | null;
     /** 看到了 `through`（组件已经画出来的日志 seq）。 */
     markSeen(botId: string, sessionId: string, through: number): void;
 }
@@ -104,6 +106,7 @@ export function createSideChats(options: SideChatsOptions): SideChats {
             const item = find(botId, sessionId);
             return item === undefined || item.unread === null ? null : item.seenSeq;
         },
+        healthOf: (botId, sessionId) => find(botId, sessionId)?.health ?? null,
         markSeen: (botId, sessionId, through) => {
             shown.set(sessionId, {botId, through: Math.max(through, shown.get(sessionId)?.through ?? 0)});
             flushSeen(sessionId);

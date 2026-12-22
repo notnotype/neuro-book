@@ -196,6 +196,8 @@ export interface OwnedSessionOpened {
     readonly openMs: number;
     /** 打开时日志里的事件数。 */
     readonly events: number;
+    /** 那时还没取走的、调用方自己发的提醒：同 `key` 再发会顶掉它，要接着说的先并上它的文字。 */
+    readonly notices: readonly {readonly key?: string; readonly text: string}[];
 }
 
 /** 让自己的会话退役（sessions.md 输出 38）：失败时是 `not-owner`、读会话头或打开会话的码。 */
@@ -219,8 +221,10 @@ export interface OwnedSessionsAccess {
     activity(): readonly OwnedActivity[];
     /** `activity()` 的内容变了才调。 */
     onActivityChanged(listener: (items: readonly OwnedActivity[]) => void): () => void;
-    /** 每次实际打开之后调；复用已打开的、新建的不算。 */
+    /** 每次实际打开之后调；复用已打开的、新建的不算。回调里同步发给这个会话的指令，排在引起这次打开的那条之前。 */
     onSessionOpened(listener: (opened: OwnedSessionOpened) => void): () => void;
+    /** 自己的会话此刻是不是打开着，不为此打开它；别的会话恒为 false。 */
+    isOpen(sessionId: string): boolean;
     /** 以用户的身份让自己的会话退役：交回时它没有在跑的运行，之后不再运行。重复调用照样成功。不能撤销。 */
     retire(sessionId: string): Promise<RetireSessionResult>;
     /** 以用户的身份停下它名下在跑的子代理与后台任务，不让子会话退役。先 `retire` 它，它们的回执才不会再叫醒它。 */

@@ -24,6 +24,7 @@ export {MAX_READ_LINES, READ_RETURNS, renderSnapshot, SNAPSHOT_MAX_BYTES} from "
 export type {ReadValue} from "./read.js";
 export {runGlob, runGrep} from "./search.js";
 export {SessionEditStores} from "./snapshot.js";
+export type {SessionEdits} from "./snapshot.js";
 export type {BuiltinToolTexts, KitToolDeclaration, KitToolImplementation} from "./types.js";
 export type {AskAnswer, AskQuestion} from "./ask.js";
 export type {BackgroundTarget, PreparedCommand, ShellAutoBackground, ShellBackground, ShellHandover, ShellOutcome} from "./shell.js";

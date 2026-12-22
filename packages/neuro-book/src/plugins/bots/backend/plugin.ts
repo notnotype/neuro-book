@@ -24,7 +24,7 @@ import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
 import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
-import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, PRESETS_POINT, presetsPoint} from "../shared/contracts";
+import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, mainSessionId, PRESETS_POINT, presetsPoint} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {BotChats} from "./chats";
@@ -32,6 +32,7 @@ import {PinnedBots} from "./pinned";
 import {BotsStopping, MainConversations} from "./main";
 import {HealthTracker, PersonaFingerprints} from "./health";
 import {memoryExtension, memoryLimitExtension} from "./memory";
+import {MemoryNews} from "./memory-news";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
 import {BOTS_SCHEME, botsScheme} from "./scheme";
@@ -122,7 +123,10 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 const fingerprints = new PersonaFingerprints();
                 // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`。v0.19.2 及更早在 `<状态根>/user/bots`，由迁移 0001 在启动序列里搬过来（runtime/state-migrations.md），这里不认旧位置。
                 const root = join(context.services.require(stateRootKey).path, "bots");
-                const health = new HealthTracker({agent, files, clock, container: root, fingerprints, report, changed: () => service?.changed()});
+                const health = new HealthTracker({agent, files, clock, container: root, fingerprints, report, changed: (botId, sessionId) => {
+                    if (sessionId === mainSessionId(botId)) service?.changed();
+                    else chats.healthChanged(botId);
+                }});
                 const main = new MainConversations({agent, clock, report: record, changed: () => service?.changed(), held: (bot) => {
                     unread.track(bot.id);
                     health.track(bot.id);
@@ -137,7 +141,13 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
                 });
-                const chats = new BotChats({agent, storage, clock, signal: context.signal, report: record, unread, main, summaryChanged: () => service?.changed()});
+                const chats = new BotChats({agent, storage, clock, signal: context.signal, report: record, unread, main, health, summaryChanged: () => service?.changed()});
+                // 聊天记录由后台任务读：读完之前到的改动等它，不能当成没有副聊天。
+                const news = new MemoryNews({agent, files, storage, report, chats: async (botId) => {
+                    await service?.loaded();
+                    return chats.inUse(botId);
+                }});
+                await news.load();
                 const avatarWrites = new AvatarWrites();
                 service = new BotService({
                     store: "read" in opened ? opened : null,
@@ -165,6 +175,9 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     // 停止信号之后到的头像写入不开始；已经开始的做完这一次（bots.md“时序与寿命”）。
                     await avatarWrites.idle();
                     await bots.stop();
+                    // 停止之前写成的记忆还要记给没打开的聊天；在 `bots.stop()` 之后，等记录读完的那几条这时一定放行。
+                    await news.idle();
+                    news.stop();
                     unread.stop();
                     health.stop();
                     await main.stop();
@@ -172,7 +185,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 return {
                     contributions: {
                         [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile({persona: lyraPersona}), [GENERAL.contribution.id]: generalProfile()},
-                        [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report, fingerprints}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
+                        [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report, fingerprints, mounted: (botId, sessionId) => health.trackChat(botId, sessionId)}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report, wrote: (sessionId, root, addresses) => news.wrote(sessionId, root, addresses)})},
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
                             known: (botId) => bots.has(botId),

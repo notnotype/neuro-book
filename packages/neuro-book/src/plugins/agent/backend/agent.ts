@@ -737,6 +737,10 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         },
         onActivityChanged: (listener) => tracked(() => own.onActivityChanged(listener)),
         onSessionOpened: (listener) => tracked(() => own.onSessionOpened(listener)),
+        isOpen: (id) => {
+            check();
+            return own.isOpen(id);
+        },
     };
     revokers.set(facade, () => {
         revoked = true;
