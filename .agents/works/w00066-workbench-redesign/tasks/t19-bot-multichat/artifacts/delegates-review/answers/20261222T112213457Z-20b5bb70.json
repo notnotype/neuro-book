@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t19-bot-multichat",
+    "artifactId": "delegates-review",
+    "answerId": "20261222T112213457Z-20b5bb70",
+    "artifactVersion": 11,
+    "contentHash": "af2ea7a5cf26e6f593e4a2b8c8d788dc1f91b4ca89a3518f28dfe11fbb49f654",
+    "submittedAt": "2026-12-22T11:22:02.233Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-ui-pick": "r3-opt3"
+    },
+    "comments": {
+        "r3-ui-pick": "丙 · 书房三栏无缝流 × 高密度出版质感。\n我给你两张orca的截图，你可以去参考一下\n应该目前最好看你要看我这样子做的吧。\n然后你再融合一轮就行了，把甲、乙、丙以及这一个 Orca 的都融合一轮吧"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261222T112213457Z-20b5bb70/1.png",
+            "questionId": "r3-ui-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 111973,
+            "width": 687,
+            "height": 1368
+        },
+        {
+            "key": "20261222T112213457Z-20b5bb70/2.png",
+            "questionId": "r3-ui-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 167098,
+            "width": 670,
+            "height": 1344
+        }
+    ]
+}
