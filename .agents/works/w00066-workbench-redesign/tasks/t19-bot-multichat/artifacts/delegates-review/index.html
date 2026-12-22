@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Bot 界面与交办单 · r4 唯一融合终稿与定稿 Spec</title>
+<title>Bot 界面与交办单 · r5 红框精修终稿（零双顶栏 · 零大横幅 · 全新书房聊天）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -26,8 +26,6 @@
   .name { display: block; font-size: 14.5px; font-weight: 600; }
   .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.55; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
-  details.digest { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 16px; font-size: 13px; line-height: 1.65; }
-  details.digest summary { cursor: pointer; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
 </head>
@@ -35,8 +33,8 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">Bot 界面与交办单 · r4 唯一融合终稿（丙为骨 × 甲/乙精华 × Orca 主页与苹果风设置）</h1>
-      <p class="text-sm mt-1 opacity-75">已彻底去掉「再显示 N 个对话」截断，展开即默认全量直显全部聊天与派出会话；顶栏收敛为 44px 极简单行；点主页右上标准齿轮 ⚙️ 进入苹果风 <code>&lt; 星璃 / 设置</code> 分组页；全量 38 项能力 0 阉割，并作为 #66 Agent 景的直接合流基线。</p>
+      <h1 class="text-2xl font-semibold">Bot 界面与交办单 · r5 红框精修终稿（3 处红框已全修净）</h1>
+      <p class="text-sm mt-1 opacity-75">逐项修净你在 r4 圈出的全部 3 张红框：① 主页「需要你」改零间隙平铺列表（彻底消除两条橙底白缝）；② 彻底删除聊天双层顶栏并全面重做书房对话流（模型/审批轻收进悬浮输入框工具栏）；③ 彻底删除记忆页顶部两条巨型横幅（异常标记下沉到行内，点开异常文件才就地提示）。</p>
     </div>
     <button type="button" class="btn" onclick="fullCurrent()">全屏试玩终稿</button>
   </header>
@@ -44,79 +42,58 @@
   <section class="panel">
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="text-xs opacity-75">
-        建议试玩路径：① 看左侧三层全量侧栏（零截断）→ ② 点主页右上齿轮 <strong>⚙️</strong> 体验苹果风 <code>&lt; 星璃 / 设置</code> 与定时提醒子页 → ③ 点「精修《星瑕》第 42 章」体验双栏/行内红绿清样、落墨与 <code>w00048</code> 一键撤回 + 右侧《星瑕》硫酸纸稿纸联动 → ④ 点左侧外部 <code>Codex MCP</code> 派出会话与 <code>记忆与文件</code> 32 KiB 仪表 → ⑤ 右上切换「纸墨夜」暗色。
+        重点验这 3 处：① 看「主页」需要你两行已零间隙平铺 → ② 切「聊天」看全新书房对话流（零双层顶栏、内嵌可展开派出去的活与已立为交办、悬浮输入框）→ ③ 切「记忆与文件」看顶部彻底零大横幅（点左侧 <code>old-notes.md</code> 才就地显修复条）。
       </div>
       <button type="button" class="btn" onclick="fullCurrent()">全屏</button>
     </div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-nbdev-embed="r4-final/index.html" data-height="880" data-title="Bot 界面与交办单 · r4 唯一融合终稿"></div>
+      <div class="seat-pane" data-nbdev-embed="r5-polish/index.html" data-height="880" data-title="Bot 界面与交办单 · r5 红框精修终稿"></div>
     </div>
   </section>
 
   <section class="shot-grid">
     <figure class="shot-card">
-      <img src="r4-final/home.webp" alt="r4 终稿主页与三层全量侧栏" />
-      <figcaption class="cap"><strong>极简主页 + 三层全量直显侧栏</strong>：无「再显示 N 个对话」截断；顶栏 44px 三分区，主页极简行 + 筛选/⚙️设置/更多 + 底部定时提醒入口。</figcaption>
+      <img src="r5-polish/home.webp" alt="主页需要你零间隙平铺" />
+      <figcaption class="cap"><strong>红框 1 已修 · 主页零间隙平铺</strong>：去掉厚橙底与行间白缝，四分组统一清爽平铺 + 开放式发丝线，朱砂点与「3 张待拍板」克制突出。</figcaption>
     </figure>
     <figure class="shot-card">
-      <img src="r4-final/settings.webp" alt="苹果风 Bot 设置二级页" />
-      <figcaption class="cap"><strong>齿轮 ⚙️ 进入苹果风 &lt; 星璃 / 设置</strong>：身份与头像卡 + 宣纸圆角分组（模型与引擎 / 绑定作品 / 计划与提醒 / 灵魂与记忆 / 工具与技能）+ <code>t17</code> 纯圆开关与等宽毛玻璃下拉。</figcaption>
+      <img src="r5-polish/chat.webp" alt="全新书房聊天视图" />
+      <figcaption class="cap"><strong>红框 2 已修 · 零双顶栏全新聊天</strong>：删净第二层横条；居中 780px 舒展对话流 + 内嵌可点击派出会话/交办锚点 + 悬浮圆角输入框（含模型与审批下拉）。</figcaption>
     </figure>
     <figure class="shot-card">
-      <img src="r4-final/detail-diff.webp" alt="交办详情三栏清样对照" />
-      <figcaption class="cap"><strong>三栏无缝流 · 清样双栏 Diff × 硫酸纸稿纸</strong>：顶部子会话胶囊、双栏/行内红绿切、底部 <code>1/3 ∧ ∨</code> 贴图语音回复框、右侧《星瑕》第 42 章实时联动，0 左色条。</figcaption>
+      <img src="r5-polish/memory.webp" alt="记忆与文件零顶部大横幅" />
+      <figcaption class="cap"><strong>红框 3 已修 · 零顶部巨型横幅</strong>：双栏直接顶齐展开；<code>头损坏</code> 仅轻标在异常行上、点开才就地显修复条；快照提示缩为右上小图标。</figcaption>
     </figure>
     <figure class="shot-card">
-      <img src="r4-final/dark.webp" alt="纸墨夜暗色主页" />
-      <figcaption class="cap"><strong>纸墨夜暗色（严格对齐五景工作台）</strong>：精确采用 <code>#0e0e0c &lt; #191815 &lt; #1e1d19 &lt; #23221d</code> 四阶色阶，与五景工作台 Round B 100% 一体。</figcaption>
+      <img src="r5-polish/dark-chat.webp" alt="纸墨夜全新聊天视图" />
+      <figcaption class="cap"><strong>纸墨夜暗色聊天（同步 #66 Agent 景）</strong>：四阶深黑色阶与五景工作台严丝合缝，定稿后直接合流为 #66 第 5 景。</figcaption>
     </figure>
   </section>
 
-  <details class="digest">
-    <summary>展开看配套定稿 Spec 摘要（.local/bot-delegates-r4-final/delegates-spec-final.md，拟晋升为 docs/specs/bots/delegates.md）</summary>
-    <div class="mt-3 space-y-2 text-xs opacity-90">
-      <p><strong>5 条不可动摇产品基线</strong>：① 一期专注单 Bot 极致闭环，跨 Bot 聚合延后为二期优化；② 主动立单 + <code>planned-first</code> 六态（作者交代直接 <code>in-progress</code>，Bot 聊天提议先落 <code>planned</code> 等作者点「开始做」，日常闲聊不立单）；③ 侧边栏三层树全量直显、严禁截断按钮；④ 44px 极简顶栏 + 主页 3 枚克制图标 + 齿轮 ⚙️ 进入苹果风二级设置页；⑤ 去工程黑话（交办 / 需要你 / 确认卡 / 派出会话 / 定时提醒），严禁 <code>#65</code> 流水号，用时间流确认卡 + 底部翻题回复框 + <code>w00048</code> 落墨安全撤回取代生硬退回按钮。</p>
-      <p><strong>去重与安全网</strong>：交办确认卡与聊天停靠区单轮审批严格去重（经 <code>delegate_propose_card</code> 提的改稿/入库卡绝不再弹单轮 <code>edit</code>/<code>canon_write</code> 审批）；三类确认卡（<code>choice</code> / <code>manuscript-diff</code> / <code>canon-batch</code>）全带双乐观锁、幂等 <code>commandId</code>、<code>editor-dirty</code> 防丢字保护与 <code>historyRevertKey.revert</code> 三方合并安全撤回。</p>
-    </div>
-  </details>
-
-  <section data-nbdev-question="r4-final-verdict" data-q="r4-final-verdict" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2.5">1. Bot 界面与交办单 r4-final 唯一融合终稿是否达标定稿？</h2>
+  <section data-nbdev-question="r5-final-verdict" data-q="r5-final-verdict" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2.5">1. 修净 3 处红框 + 重做聊天视图后的 r5 终稿，现在是否达标定稿？</h2>
     <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="approve-final" data-nbdev-label="达标定稿，作为 #65 Bot 交办单与 #66 Agent 景的唯一视觉与交互基线（推荐）" onclick="pick(this)">
-        <span class="meta"><span class="name">达标定稿，作为 #65 与 #66 Agent 景的唯一终稿（推荐）</span><span class="desc">外观、三层全量侧栏、主页与苹果风设置页全部满意，直接锁定用于后续实装。</span></span>
+      <button type="button" class="card" data-nbdev-option="approve-r5" data-nbdev-label="达标定稿，作为 #65 Bot 与 #66 Agent 景的唯一视觉与交互终稿（推荐）" onclick="pick(this)">
+        <span class="meta"><span class="name">达标定稿，同步锁定为 #65 与 #66 Agent 景终稿（推荐）</span><span class="desc">主页、全新聊天、记忆页与苹果风设置页全部过关，同时晋升 delegates.md Spec 排入后续实装。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="approve-with-tweaks" data-nbdev-label="整体满意，按下方备注微调几处细节后直接定稿" onclick="pick(this)">
-        <span class="meta"><span class="name">整体满意，实装时顺手微调几处细节</span><span class="desc">在下方列出微调点（支持 Ctrl+V 贴图），无需再出原型轮次。</span></span>
+      <button type="button" class="card" data-nbdev-option="minor-tweak" data-nbdev-label="基本过关，实装时顺手微调下方备注细节" onclick="pick(this)">
+        <span class="meta"><span class="name">基本过关，实装时顺手按备注微调</span><span class="desc">不再出原型轮次，把下方备注写入 Spec/实装单。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="rework" data-nbdev-label="仍有不满意处，按下方说明/贴图再修一轮原型" onclick="pick(this)">
-        <span class="meta"><span class="name">仍有不满意处，再修一轮原型</span><span class="desc">在下方点名或贴图圈出问题。</span></span>
-      </button>
-    </div>
-    <textarea class="note" rows="2" aria-label="对 r4-final 的补充意见" placeholder="可选：补充细节意见，或直接 Ctrl+V 粘贴截图标注"></textarea>
-  </section>
-
-  <section data-nbdev-question="r4-spec-promote" data-q="r4-spec-promote" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2.5">2. 配套终稿 Spec（delegates-spec-final.md）是否直接晋升为 docs/specs/bots/delegates.md，待 multichat-impl 合入后排入实装？</h2>
-    <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="promote-and-queue" data-nbdev-label="同意晋升 Spec 并排入后续 Claude CLI 实装（推荐）" onclick="pick(this)">
-        <span class="meta"><span class="name">同意晋升 Spec 并排入后续实装（推荐）</span><span class="desc">等正在跑的 multichat-impl 合入本地 master 后，按此 Spec 与 r4-final 终稿实装交办单与 Bot 新界面。</span></span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="hold-spec" data-nbdev-label="先锁定视觉终稿，Spec 稍后再晋升" onclick="pick(this)">
-        <span class="meta"><span class="name">先锁定视觉终稿，Spec 稍后再晋升</span><span class="desc">暂不提交 docs/specs/bots/delegates.md。</span></span>
+      <button type="button" class="card" data-nbdev-option="rework-r5" data-nbdev-label="还有不满意处，按下方说明/贴图继续修" onclick="pick(this)">
+        <span class="meta"><span class="name">还有不满意处，继续修原型</span><span class="desc">在下方圈图或文字指出。</span></span>
       </button>
     </div>
-    <textarea class="note" rows="1" aria-label="Spec 备注" placeholder="可选备注"></textarea>
+    <textarea class="note" rows="2" aria-label="对 r5 终稿的补充意见" placeholder="可选：补充细节意见，或直接 Ctrl+V 贴图"></textarea>
   </section>
 </main>
 
 <script>
-const QS = ['r4-final-verdict', 'r4-spec-promote'];
+const QS = ['r5-final-verdict'];
 function fullCurrent() {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
-    window.nbdev.stage.openFullscreen('r4-final/index.html', 'Bot 界面与交办单 · r4 唯一融合终稿');
+    window.nbdev.stage.openFullscreen('r5-polish/index.html', 'Bot 界面与交办单 · r5 红框精修终稿');
   } else {
-    window.open('r4-final/index.html', '_blank');
+    window.open('r5-polish/index.html', '_blank');
   }
 }
 function paint(q, val) {
