@@ -17,6 +17,7 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.explorer",
     "nbook.feedback",
     "nbook.files",
+    "nbook.history",
     "nbook.html-preview",
     "nbook.http",
     "nbook.image-viewer",

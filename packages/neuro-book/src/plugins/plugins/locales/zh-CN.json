@@ -472,6 +472,10 @@
             "name": "文件",
             "description": "读写作品目录里的文件与文件夹。"
         },
+        "nbook-history": {
+            "name": "改动记录",
+            "description": "记下这本书的每一次改动，AI 的一轮改动可以整个撤回，之后写的字不丢。"
+        },
         "nbook-html-preview": {
             "name": "HTML 预览",
             "description": "在沙箱里预览 HTML 文件。"

@@ -15,6 +15,8 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, RevertResult} from "../shared/contracts";
 
 const COMMIT_ATTEMPTS = 3;
+/** Files 合同里分组标题的上限（`GroupSchema` 的 `title`）。 */
+const GROUP_TITLE_MAX = 200;
 
 const address = (path: string): string => `project://${path}`;
 
@@ -122,7 +124,9 @@ export class Reverter {
         if (blocked.length > 0) return {ok: true, value: {status: "blocked", files: blocked}};
 
         const titles = [...new Set(live.map((entry) => entry.group?.title).filter((title): title is string => title !== undefined && title !== ""))];
-        const title = titles.length === 0 ? "撤回" : `撤回：${titles.join("、")}`;
+        const joined = titles.length === 0 ? "撤回" : `撤回：${titles.join("、")}`;
+        // 分组标题有上限（Files 合同 200 字）：超了整批变更事件过不了出站校验，开着的文档收不到这次撤回。
+        const title = joined.length <= GROUP_TITLE_MAX ? joined : `${joined.slice(0, GROUP_TITLE_MAX - 1)}…`;
         return this.#files.group({title}, async (files, group) => {
             const results: FileRevertResult[] = [];
             const reverted: number[] = [];

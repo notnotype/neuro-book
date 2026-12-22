@@ -66,13 +66,29 @@ export async function planFileRevert(path: string, entries: ReadonlyArray<Operat
         const bytes = await load(target);
         return bytes === null ? {kind: "unavailable", path} : {kind: "restore", path, bytes, current: currentHash};
     }
-    if (current === null) return target === null ? {kind: "unchanged", path} : {kind: "missing", path};
-
-    // 之后又被改过:从最新一条往前逐条三方合并。
-    const decoded = decode(current);
-    if (decoded === null) return {kind: "unavailable", path};
-    let text: string = decoded;
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
+    // 最晚的选中条目是删除、文件现在也不在:撤回这次删除就是按它的改前重建,再从这份内容往前撤其余的选中条目。
+    // 删除的改前已经含着夹在中间的别人的改动,合并照常保留它们。
+    let text: string;
+    let last = entries.length - 1;
+    if (current === null && afterStateHash(latest.operation) === null) {
+        const deletedHash = beforeStateHash(latest.operation);
+        if (deletedHash === null) return {kind: "unchanged", path};
+        const deleted = await load(deletedHash);
+        if (deleted === null) return {kind: "unavailable", path};
+        if (entries.length === 1) return {kind: "restore", path, bytes: deleted, current: null};
+        const decodedDeleted = decode(deleted);
+        if (decodedDeleted === null) return {kind: "unavailable", path};
+        text = decodedDeleted;
+        last -= 1;
+    } else if (current === null) {
+        return target === null ? {kind: "unchanged", path} : {kind: "missing", path};
+    } else {
+        // 之后又被改过:从最新一条往前逐条三方合并。
+        const decoded = decode(current);
+        if (decoded === null) return {kind: "unavailable", path};
+        text = decoded;
+    }
+    for (let index = last; index >= 0; index -= 1) {
         const op = entries[index]!.operation;
         const afterHash = afterStateHash(op);
         const beforeHash = beforeStateHash(op);
@@ -83,7 +99,9 @@ export async function planFileRevert(path: string, entries: ReadonlyArray<Operat
         if (beforeHash === null) {
             // 新建:只有撤回到新建那一刻的内容与新建时逐字节相同(新建后没人往里写过),才能删掉这个文件。
             if (index !== 0) return {kind: "conflict", path};
-            return sameBytes(encoder.encode(text), after) ? {kind: "delete", path, current: currentHash!} : {kind: "conflict", path};
+            if (!sameBytes(encoder.encode(text), after)) return {kind: "conflict", path};
+            // 新建之后又被删掉、两条都选中:撤回后不存在,现在也不存在。
+            return currentHash === null ? {kind: "unchanged", path} : {kind: "delete", path, current: currentHash};
         }
         const before = await load(beforeHash);
         if (before === null) return {kind: "unavailable", path};
@@ -95,7 +113,7 @@ export async function planFileRevert(path: string, entries: ReadonlyArray<Operat
         text = regions.flatMap((region) => region.ok ?? []).join("");
     }
     const bytes = encoder.encode(text);
-    return sameBytes(bytes, current) ? {kind: "unchanged", path} : {kind: "restore", path, bytes, current: currentHash};
+    return current !== null && sameBytes(bytes, current) ? {kind: "unchanged", path} : {kind: "restore", path, bytes, current: currentHash};
 }
 
 /** 按文件分组(按条目 id 升序),交给 planFileRevert。 */

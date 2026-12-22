@@ -156,6 +156,10 @@ describe("窗口里的撤回", () => {
         expect(await disk(at, "章.md")).toBe(expected);
         await until(at, "编辑器显示撤回后的正文", () => document.text.value === expected);
         expect(document.dirty.value).toBe(false);
+        // 撤回结束放开了租约：之后的输入照常保存。
+        type(at, document, `${expected}第六段\n`);
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "章.md")).toBe(`${expected}第六段\n`);
     });
 
     it("输出 15：开着、没有未保存修改的文档显示撤回后的正文；没开着的文件照常撤回", async () => {

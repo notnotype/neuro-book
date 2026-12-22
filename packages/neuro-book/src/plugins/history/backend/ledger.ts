@@ -38,7 +38,11 @@ export async function openLedger(projectRoot: string): Promise<OpenedLedger> {
     if (lock === null) return {ok: false, reason: "locked", detail: "这本书在另一个 NeuroBook 里也开着，它的账本由那边记"};
     try {
         const history = await WorkspaceHistory.open({databasePath: join(directory, "history.sqlite"), config: {maxSnapshotBytes: SNAPSHOT_LIMIT}});
-        await history.prune();
+        // 打开之后的失败先关连接再放锁：放了锁另一个进程就能接管，不能还留着这边的连接。
+        await history.prune().catch(async (error: unknown) => {
+            await history.close().catch(() => undefined);
+            throw error;
+        });
         const held = lock;
         return {
             ok: true,

@@ -178,11 +178,12 @@ function columnsOf(db: Database, table: string): Set<string> {
 export function openDatabase(databasePath: string): Client {
     const db = new Database(databasePath, {create: true});
     try {
-        db.run("PRAGMA journal_mode = WAL;");
         // 两个连接各自的写入要等对方的锁放开,不立即报 busy。
         db.run("PRAGMA busy_timeout = 5000;");
+        // 先查版本再切 WAL:切换日志模式会改写库文件头,版本比本程序新的库一个字节都不碰。
         const version = userVersion(db);
         if (version > FORMAT_VERSION) throw new HistoryFormatError(`账本格式版本 ${String(version)} 比本程序支持的 ${String(FORMAT_VERSION)} 新`);
+        db.run("PRAGMA journal_mode = WAL;");
         if (version < FORMAT_VERSION) {
             db.transaction(() => {
                 if (hasTable(db, "operation_log")) {

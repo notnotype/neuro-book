@@ -10,6 +10,9 @@
  * 改目标清单时持锁，复制过程本身不持锁：大目录的复制不挡住其它操作。
  */
 
+import {lstat} from "node:fs/promises";
+import type {Stats} from "node:fs";
+
 import {readCurrent} from "nbook/backend/staged-commit";
 
 import type {ManifestIssue} from "../shared/contracts";
@@ -201,8 +204,10 @@ export function createCommitter(context: ManifestContext): Committer {
                 // 单个文件的删除交记账槽：删前读出改前内容（32 MB 内带字节），删成功后再交。没有记账者时不为它多读一遍。
                 const ledger = context.ledger;
                 const recorded = ledger?.active === true && entry.stats.isFile() ? await readCurrent(entry.absolute, entry.stats, KEEP_BYTES).catch(() => null) : null;
+                // 读改前内容要时间：读的时候或读完之后文件被换掉（经写入接口的保存都换目录项）就不删，免得删掉刚保存的字。
+                if (recorded === "modified" || (recorded !== null && !(await sameEntry(entry.absolute, entry.stats)))) return failed(sourceChanged(entry.path));
                 const deleted = await deleteEntry(entry, (path) => changes.expect({absent: [path]}));
-                if (deleted.ok && ledger !== undefined && recorded !== null && recorded !== "modified") {
+                if (deleted.ok && ledger !== undefined && recorded !== null) {
                     await ledger.record({path: entry.path, op: "deleted", before: {hash: recorded.hash, bytes: recorded.bytes}, after: null, source: origin.source, ...(origin.group === undefined ? {} : {group: origin.group})});
                 }
                 const removed = deleted.ok ? [entry.path] : (deleted.partial?.removed ?? []);
@@ -221,6 +226,12 @@ export function createCommitter(context: ManifestContext): Committer {
 /** 带到目标的条目：读到了源条目就换个名字带过去（展示名与嵌套条目不变），否则是只有名字的新条目。 */
 function carry(item: ItemNode | null, name: string): ItemNode {
     return item === null ? plainItem(name) : renamedItem(item, name);
+}
+
+/** `file` 现在还是 `before` 那个目录项。 */
+async function sameEntry(file: string, before: Stats): Promise<boolean> {
+    const now = await lstat(file).catch(() => null);
+    return now !== null && now.dev === before.dev && now.ino === before.ino;
 }
 
 function sourceChanged(path: string): RootedFailure {

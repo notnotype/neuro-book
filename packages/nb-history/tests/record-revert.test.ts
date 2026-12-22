@@ -112,6 +112,25 @@ describe("changes 与已撤回", () => {
         }
     });
 
+    test("重做只做成一部分:做成了的文件上原条目不再算已撤回,没做成的仍算", async () => {
+        const ctx = await createContext();
+        try {
+            const h = ctx.history;
+            const a = await record(h, AGENT, "a.md", "甲\n", "甲改\n", group("g1"));
+            const b = await record(h, AGENT, "b.md", "乙\n", "乙改\n", group("g1"));
+            const undoA = await record(h, {kind: "user", userId: "local", restore: true}, "a.md", "甲改\n", "甲\n", group("undo"));
+            const undoB = await record(h, {kind: "user", userId: "local", restore: true}, "b.md", "乙改\n", "乙\n", group("undo"));
+            await h.linkRevert("undo", [a.id, b.id]);
+            // 重做:a 做成了,b 冲突没写,只登记 a 上的撤回条目。
+            await record(h, {kind: "user", userId: "local", restore: true}, "a.md", "甲\n", "甲改\n", group("redo"));
+            await h.linkRevert("redo", [undoA.id]);
+            expect((await h.entriesById([a.id, b.id, undoA.id, undoB.id])).map((entry) => entry.reverted)).toEqual([false, true, true, false]);
+            expect((await plan(h, [a.id, b.id], {"a.md": "甲改\n", "b.md": "乙\n"})).map((step) => step.kind)).toEqual(["restore"]);
+        } finally {
+            await ctx.dispose();
+        }
+    });
+
     test("撤回组没有条目(文件本来就是撤回后的样子)时,登记的条目一直算已撤回", async () => {
         const ctx = await createContext();
         try {
@@ -159,6 +178,35 @@ describe("planRevert", () => {
             for (const later of [after.replace("AI 改", "AI 改，作者又改"), after.replace("第三段", "第三段，作者")]) {
                 expect((await plan(ctx.history, [e.id], {"c.md": later}))[0]!.kind).toBe("conflict");
             }
+        } finally {
+            await ctx.dispose();
+        }
+    });
+
+    test("最晚的选中条目是删除、中间夹着作者的改动:按删除前的内容重建,作者的改动保留(输出 8)", async () => {
+        const ctx = await createContext();
+        try {
+            const h = ctx.history;
+            const e1 = await record(h, AGENT, "d.md", before, after);
+            const authored = after.replace("第五段", "第五段，作者");
+            await record(h, AUTHOR, "d.md", after, authored);
+            const e2 = await record(h, AGENT, "d.md", authored, null);
+            const [step] = await plan(h, [e1.id, e2.id], {"d.md": null});
+            expect(step).toMatchObject({kind: "restore", current: null});
+            expect(text(step)).toBe(before.replace("第五段", "第五段，作者"));
+        } finally {
+            await ctx.dispose();
+        }
+    });
+
+    test("AI 新建、作者往里写过、AI 又删掉,两条都选中:冲突,不重建也不当成已撤回", async () => {
+        const ctx = await createContext();
+        try {
+            const h = ctx.history;
+            const e1 = await record(h, AGENT, "n.md", null, "新\n");
+            await record(h, AUTHOR, "n.md", "新\n", "新\n作者\n");
+            const e2 = await record(h, AGENT, "n.md", "新\n作者\n", null);
+            expect((await plan(h, [e1.id, e2.id], {"n.md": null}))[0]!.kind).toBe("conflict");
         } finally {
             await ctx.dispose();
         }
@@ -284,10 +332,9 @@ describe("账本格式", () => {
             const future = new Database(path, {create: true});
             future.run(`PRAGMA user_version = ${String(FORMAT_VERSION + 1)}`);
             future.close();
-            expect(WorkspaceHistory.open({databasePath: path})).rejects.toBeInstanceOf(HistoryFormatError);
-            const check = new Database(path, {readonly: true});
-            expect(check.query("SELECT name FROM sqlite_master").all()).toEqual([]);
-            check.close();
+            const bytes = await fs.readFile(path);
+            await expect(WorkspaceHistory.open({databasePath: path})).rejects.toBeInstanceOf(HistoryFormatError);
+            expect(Buffer.compare(await fs.readFile(path), bytes)).toBe(0);
         });
     });
 });

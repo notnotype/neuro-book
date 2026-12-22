@@ -20,6 +20,7 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.editor": {name: {"zh-CN": "编辑器", "en-US": "Editor"}, description: {"zh-CN": "编辑区的标签与分组、文档的打开与保存。", "en-US": "Editor tabs and groups; opening and saving documents."}},
     "nbook.explorer": {name: {"zh-CN": "资源管理器", "en-US": "Explorer"}, description: {"zh-CN": "侧栏里作品的文件树。", "en-US": "The file tree of your book in the sidebar."}},
     "nbook.files": {name: {"zh-CN": "文件", "en-US": "Files"}, description: {"zh-CN": "读写作品目录里的文件与文件夹。", "en-US": "Reads and writes files and folders in your book."}},
+    "nbook.history": {name: {"zh-CN": "改动记录", "en-US": "Change History"}, description: {"zh-CN": "记下这本书的每一次改动，AI 的一轮改动可以整个撤回，之后写的字不丢。", "en-US": "Records every change made to your book and lets you undo an AI turn without losing what you wrote since."}},
     "nbook.html-preview": {name: {"zh-CN": "HTML 预览", "en-US": "HTML Preview"}, description: {"zh-CN": "在沙箱里预览 HTML 文件。", "en-US": "Previews HTML files in a sandbox."}},
     "nbook.http": {name: {"zh-CN": "本机服务", "en-US": "Local Server"}, description: {"zh-CN": "提供页面与接口的本机 HTTP 服务。", "en-US": "The local HTTP server for pages and APIs."}},
     "nbook.image-viewer": {name: {"zh-CN": "图片查看器", "en-US": "Image Viewer"}, description: {"zh-CN": "查看作品里的图片。", "en-US": "Views images in your book."}},

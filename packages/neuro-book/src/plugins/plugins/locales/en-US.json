@@ -489,6 +489,10 @@
             "name": "Files",
             "description": "Reads and writes files and folders in your book."
         },
+        "nbook-history": {
+            "name": "Change History",
+            "description": "Records every change made to your book and lets you undo an AI turn without losing what you wrote since."
+        },
         "nbook-html-preview": {
             "name": "HTML Preview",
             "description": "Previews HTML files in a sandbox."

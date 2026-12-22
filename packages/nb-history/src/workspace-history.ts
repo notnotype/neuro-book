@@ -77,31 +77,41 @@ async function selectIn(db: Sql, prefix: string, values: ReadonlyArray<string>, 
 }
 
 /**
- * 读出全部撤回登记,交回“某条目是否已撤回”的判断。撤回组之间可以层层撤回(撤回、重做、再撤回),链很短,按需递归并
- * 记住结果。登记只指向更早的条目,递归一定结束。
+ * 读出全部撤回登记,交回“某条目是否已撤回”的判断:有一组撤回覆盖了它,而那组撤回在这个条目的文件上没有被撤回。
+ * 按文件判断,是因为撤回一组撤回(重做)可能只做成一部分:做成了的文件上原条目不再算已撤回,没做成的仍算。
+ * 撤回组之间可以层层撤回(撤回、重做、再撤回),链很短,按需递归并记住结果。登记只指向更早的条目,递归一定结束。
  */
 async function revertedState(db: Sql): Promise<(entryId: number) => boolean> {
-    const links = await db.execute("SELECT l.revert_group_id AS g, l.reverted_entry_id AS e FROM revert_link l");
+    const links = await db.execute("SELECT l.revert_group_id AS g, l.reverted_entry_id AS e, o.path AS p FROM revert_link l JOIN operation_log o ON o.id = l.reverted_entry_id");
     const revertersOf = new Map<number, string[]>();
+    const pathOf = new Map<number, string>();
     for (const row of links.rows) {
         const entry = Number(row["e"]);
         revertersOf.set(entry, [...(revertersOf.get(entry) ?? []), String(row["g"])]);
+        pathOf.set(entry, String(row["p"]));
     }
     const groups = [...new Set(links.rows.map((row) => String(row["g"])))];
-    const members = new Map<string, number[]>();
-    for (const row of await selectIn(db, "SELECT id, group_id FROM operation_log WHERE group_id IN", groups, [])) {
-        const group = String(row["group_id"]);
-        members.set(group, [...(members.get(group) ?? []), Number(row["id"])]);
+    /** 撤回组 → 文件 → 它在这个文件上的条目。 */
+    const members = new Map<string, Map<string, number[]>>();
+    for (const row of await selectIn(db, "SELECT id, group_id, path FROM operation_log WHERE group_id IN", groups, [])) {
+        const id = Number(row["id"]);
+        const path = String(row["path"]);
+        pathOf.set(id, path);
+        const byPath = members.get(String(row["group_id"])) ?? new Map<string, number[]>();
+        byPath.set(path, [...(byPath.get(path) ?? []), id]);
+        members.set(String(row["group_id"]), byPath);
     }
     const memo = new Map<number, boolean>();
-    const undone = (group: string): boolean => {
-        const ids = members.get(group) ?? [];
+    /** 撤回组 `group` 在文件 `path` 上的改动都被撤回了。组在这个文件上没有条目(撤回时它已是撤回后的样子)时算没撤回。 */
+    const undone = (group: string, path: string): boolean => {
+        const ids = members.get(group)?.get(path) ?? [];
         return ids.length > 0 && ids.every((id) => reverted(id));
     };
     const reverted = (entryId: number): boolean => {
         const known = memo.get(entryId);
         if (known !== undefined) return known;
-        const result = (revertersOf.get(entryId) ?? []).some((group) => !undone(group));
+        const path = pathOf.get(entryId);
+        const result = path !== undefined && (revertersOf.get(entryId) ?? []).some((group) => !undone(group, path));
         memo.set(entryId, result);
         return result;
     };
