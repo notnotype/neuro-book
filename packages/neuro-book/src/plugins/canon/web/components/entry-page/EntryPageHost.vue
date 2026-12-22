@@ -70,6 +70,8 @@ import ComponentRawView from "../groups/ComponentRawView.vue";
 import FieldsDataView from "../groups/FieldsDataView.vue";
 import PageNotices from "./PageNotices.vue";
 import TimelineBand from "./TimelineBand.vue";
+import ModuleCard from "./ModuleCard.vue";
+import EditDrawer from "../editing/EditDrawer.vue";
 import {bandNodes} from "./timeline-band";
 import {LOOK_PICK_KEY} from "../../look-handoff";
 import {checklistGroup} from "./component-checklist";
@@ -233,6 +235,8 @@ const plotState = computed(() => plot.state.value);
 /* ---------- 分页 ---------- */
 
 const DATA = "data:";
+/** “全部模块”：一个模块一张活页卡排在一页上（`ModuleCard`）；条目上有两个以上模块时才有。 */
+const ALL = "all";
 const VIRTUAL = "virtual:";
 const EXTRA = "extra:";
 const KNOWING_COMPONENT = "nbook.plot.knowing";
@@ -322,13 +326,18 @@ const tabs = computed<EntryTab[]>(() => {
         for (const d of data) if (!d.leading) pushWithAnchored(d.type, d.item);
     }
     for (const item of unanchored) items.push(toExtraTab(item, "view"));
+    if (data.length >= 2) items.unshift({value: ALL, label: text("overview.tab"), iconClass: "i-lucide-layout-grid", segment: "own", count: data.length});
     const total = plot.state.value?.data?.total;
     if (storyStarted.value || (total ?? 0) > 0) items.push({value: "plot", label: text("entry.tabs.plot"), iconClass: PLOT_ICON, segment: "view", ...(total === undefined || total === 0 ? {} : {count: total})});
     return items;
 });
 // 没选过分页时：有主文字先看文字，没有主文字先看第一个模块（空的文字分页不当缺省）。
 // 条目还没读到、作品里也没有剧情时分页是空的（“情节”不出），这时先按文字。
-const firstTab = computed(() => ((view.value?.text.length ?? 0) === 0 ? tabs.value.find((item) => item.value.startsWith(DATA)) ?? tabs.value[0] : tabs.value[0])?.value ?? "text");
+// “全部模块”不当缺省：打开时仍先看种类登记的模块或文字（输出 9）。
+const firstTab = computed(() => {
+    const own = tabs.value.filter((item) => item.value !== ALL);
+    return ((view.value?.text.length ?? 0) === 0 ? own.find((item) => item.value.startsWith(DATA)) ?? own[0] : own[0])?.value ?? "text";
+});
 // 有没提交的主文字稿时先看文字（直接进编辑，输出 45），排在它前面的人物分页这时不当缺省（输出 9）。稿是读完存储才知道的：读到时
 // 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回人物分页。
 // 两份稿各自读存储，谁先读到不一定：版式稿先到、把分页定在它的模块上以后，主文字稿再读到时照样改成“文字”（主文字优先）。
@@ -385,7 +394,9 @@ const namespaceOfType = (type: string): string | null => Object.entries(view.val
  */
 const moduleContext = (namespace: string | null): ComponentViewContext | null => {
     if (namespace === null || view.value?.namespaces[namespace] === undefined) return null;
-    return namespace === dataNamespace.value && dataLook.value === "card" ? contextFor(namespace) : readOnlyContextFor(namespace);
+    // “全部模块”里每张活页卡都是它自己模块的用户视图：拿可写的入口，改值走右侧抽屉（见 `openInline`）。
+    const own = (namespace === dataNamespace.value && dataLook.value === "card") || tab.value === ALL;
+    return own ? contextFor(namespace) : readOnlyContextFor(namespace);
 };
 const viewContext = (type: string): ComponentViewContext | null => moduleContext(namespaceOfType(type));
 provide(MODULE_CONTEXT_KEY, (namespace) => moduleContext(namespace));
@@ -404,7 +415,13 @@ const version = (): number => entry.value?.version ?? 0;
 const originStamp = (): string => `${String(version())}|${JSON.stringify(position.value)}|${mode.value}`;
 /** 开着的那一处的地址（来历按地址读）。 */
 const originAddress = computed(() => (state.origin === null ? null : addressKey(placeAddress(state.origin))));
-const originKeys = computed(() => ((tab.value === "text" || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : []));
+/** 抽屉里在改的那个值的地址（来历一起读）；由下面的抽屉一节写入：就地改的草稿定义在来历之后。 */
+const drawerLedgerKey = shallowRef<string | null>(null);
+const originKeys = computed(() => {
+    const keys = (tab.value === "text" || tab.value === ALL || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : [];
+    const editing = drawerLedgerKey.value;
+    return editing !== null && !keys.includes(editing) ? [...keys, editing] : keys;
+});
 const origins = useOriginPagesMap(() => originKeys.value, (key) => {
     const split = key.indexOf("|");
     const address = {entry: key.slice(0, split), path: key.slice(split + 1)};
@@ -561,6 +578,7 @@ const editHere = computed(() => {
     if (draft === null || inlineHere.value) return false;
     // 名字、简介的确认条在哪个分页都显示；字段的只在它那个数据分页显示（切走再回来还在，输出 7）。
     if (HEAD_FIELDS[draft.path] !== undefined) return true;
+    if (tab.value === ALL) return true;
     return dataNamespace.value !== null && draft.path.startsWith(`${dataNamespace.value}.`);
 });
 
@@ -1424,6 +1442,11 @@ const passageReference = (anchor: HTMLElement): PopoverReference => {
     };
 };
 const openInline = (path: string, options?: EditOpenOptions): void => {
+    // “全部模块”里不在卡片里就地展开（会把下面的卡片推开）：同一份输入改在右侧抽屉里。
+    if (tab.value === ALL) {
+        edit.open(path, {...(options?.value === undefined ? {} : {value: options.value}), ...(options?.intent === undefined ? {} : {intent: options.intent})});
+        return;
+    }
     if (options?.inline === true && options.value === undefined && state.edit?.inline === true && state.edit.path === path) {
         inlineEditorElements.get(path)?.querySelector<HTMLElement>("textarea, input")?.focus();
         return;
@@ -1815,6 +1838,69 @@ const portrait = computed(() => {
     const namespace = lookNamespace.value;
     return namespace === null ? null : portraitImage(view.value!.namespaces[namespace]!.fields["立绘"]?.value);
 });
+/* ---------- 右侧的编辑与溯源抽屉（`EditDrawer`） ---------- */
+
+/**
+ * 抽屉开着的两种：在改一个值（确认条的草稿，任何分页），或在“全部模块”里点了一个值、看它的来历（记在 `state.origin`，同文字分页的
+ * 来历，随标签）。改的时候下半是这个值的来历；名字、简介没有来历。
+ */
+const drawerEditing = computed(() => editHere.value && edit.bar.value !== null);
+const drawerEditKey = computed(() => (drawerEditing.value && state.edit !== null && HEAD_FIELDS[state.edit.path] === undefined ? addressKey({entry: props.id, path: state.edit.path}) : null));
+watch(drawerEditKey, (key) => {
+    drawerLedgerKey.value = key;
+}, {immediate: true});
+const drawerOrigin = computed(() => (tab.value === ALL && state.origin !== null ? placeAddress(state.origin) : null));
+const drawerAddress = computed<TextAddress | null>(() => (drawerEditKey.value !== null ? {entry: props.id, path: state.edit!.path} : drawerEditing.value ? null : drawerOrigin.value));
+const drawerOpen = computed(() => drawerEditing.value || drawerOrigin.value !== null);
+/** 抽屉收起的过程中留着最后一份标题，随抽屉一起滑走。 */
+const drawerShown = shallowRef({title: "", kicker: ""});
+watch([drawerEditing, drawerAddress, () => edit.bar.value?.label], () => {
+    if (!drawerOpen.value) return;
+    const address = drawerAddress.value;
+    const title = drawerEditing.value ? edit.bar.value!.label : address === null ? "" : labelOfAddress(address);
+    const namespace = address !== null && address.entry === props.id ? address.path.slice(0, address.path.indexOf(".")) : "";
+    const type = view.value?.namespaces[namespace]?.type;
+    drawerShown.value = {title, kicker: type === undefined ? "" : typeLabel(type)};
+}, {immediate: true});
+const drawerLedger = computed(() => {
+    const key = drawerAddress.value === null ? null : addressKey(drawerAddress.value);
+    return key === null ? undefined : origins.value.get(key)?.state.value;
+});
+/** 只看来历时能不能改：这个条目自己模块的值（列表的一项改在模块的分页里），写得了时。 */
+const drawerEditable = computed(() => {
+    const address = drawerOrigin.value;
+    if (address === null || address.entry !== props.id || address.path.includes("[")) return false;
+    return fieldAt(address.path).declaration !== undefined;
+});
+const drawerValue = computed(() => {
+    const address = drawerOrigin.value;
+    if (address === null || address.entry !== props.id) return "";
+    const field = fieldAt(address.path);
+    return field.state === undefined ? "" : fieldValueText(field.state.value, field.declaration, text);
+});
+/** 收起抽屉：在改的放弃（焦点由就地改交回“改”），只看来历的清掉那一处、焦点回到被点的值。 */
+const closeDrawer = (): void => {
+    if (drawerEditing.value) {
+        edit.cancel();
+        return;
+    }
+    const key = drawerOrigin.value === null ? null : addressKey(drawerOrigin.value);
+    state.origin = null;
+    if (key !== null) void nextTick(() => hostRoot.value?.querySelector<HTMLElement>(`[data-value="${CSS.escape(key)}"]`)?.focus());
+};
+/** 卡片上的“版式”：切到那个模块的分页，进编辑版式。 */
+const layoutFromCard = async (namespace: string): Promise<void> => {
+    state.tab = `${DATA}${namespace}`;
+    await nextTick();
+    await startLayout();
+};
+/** “全部模块”里的卡片：按分页的次序，一个模块一张；宽时排成左右两列（左列放单数位的卡）。 */
+const overviewCards = computed(() => tabs.value.filter((item) => item.value.startsWith(DATA)).map((item) => {
+    const namespace = item.value.slice(DATA.length);
+    return {namespace, label: item.label, iconClass: item.iconClass, fields: Object.keys(view.value?.namespaces[namespace]?.fields ?? {}).length};
+}));
+const overviewColumns = computed(() => [overviewCards.value.filter((_, index) => index % 2 === 0), overviewCards.value.filter((_, index) => index % 2 === 1)]);
+
 const setPosition = (value: string): void => {
     state.position = positionFromValue(value) === null ? null : value;
 };
@@ -1840,6 +1926,7 @@ const setPosition = (value: string): void => {
             :read-only="readOnly === null ? '' : port.t(readOnly)"
             :tabs="tabs"
             :tab="tab"
+            :wide="tab === ALL"
             :deletable="blocked === null"
             :line-options="props.windowLine.options.value"
             :line="windowLine"
@@ -1881,19 +1968,6 @@ const setPosition = (value: string): void => {
                 />
             </template>
             <template #bar>
-                <ConfirmBar
-                    v-if="editHere && edit.bar.value !== null"
-                    v-bind="edit.bar.value"
-                    :ref-results="refFind.results.value"
-                    :ref-name="refName"
-                    @search-ref="refFind.search"
-                    @update:value="edit.update"
-                    @update:intent="edit.setIntent"
-                    @update:note="edit.setNote"
-                    @save="edit.save()"
-                    @recheck="edit.recheck()"
-                    @cancel="edit.cancel()"
-                />
                 <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
                 <Transition name="nb-ui-switch">
                     <div v-if="layoutOrphan !== null" role="status" class="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
@@ -1912,7 +1986,35 @@ const setPosition = (value: string): void => {
                     </div>
                 </Transition>
             </template>
-            <Transition v-if="tab === 'text'" name="nb-ui-switch" mode="out-in" @after-enter="focusEditor">
+            <!-- 全部模块：一个模块一张活页卡，值只读，点了在右侧抽屉里看来历、改；宽时左右两列，窄时一列。 -->
+            <div v-if="tab === ALL" class="@container" data-module-overview>
+                <div class="grid items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+                <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-4">
+                    <ModuleCard
+                        v-for="card in column"
+                        :key="card.namespace"
+                        :world="world"
+                        :entry="props.id"
+                        :namespace="card.namespace"
+                        :label="card.label"
+                        :icon-class="card.iconClass"
+                        :fields="card.fields"
+                        :position="position"
+                        :mode="mode"
+                        :marks="marks"
+                        :tags="props.tags"
+                        :view-context="viewContext"
+                        :layout-reason="layoutTab.editor.value.submitBlocked"
+                        @value="toggleValue"
+                        @entry="(id: string) => props.open({kind: 'entry', id})"
+                        @focus="state.tab = DATA + card.namespace"
+                        @layout="void layoutFromCard(card.namespace)"
+                        @retry="world.retry()"
+                    />
+                </div>
+                </div>
+            </div>
+            <Transition v-else-if="tab === 'text'" name="nb-ui-switch" mode="out-in" @after-enter="focusEditor">
                 <EntryTextEditor
                     v-if="textTab.editing.value"
                     ref="editorRef"
@@ -2071,6 +2173,48 @@ const setPosition = (value: string): void => {
                 <component :is="extraView.component" v-else-if="extraView.component !== null" :key="extraTab" :context="tabContextFor(extraTab)" />
             </template>
         </EntryPage>
+        <EditDrawer :open="drawerOpen" :title="drawerShown.title" :kicker="drawerShown.kicker" :dirty="drawerEditing && edit.bar.value?.pristine === false" @close="closeDrawer">
+            <ConfirmBar
+                v-if="drawerEditing"
+                v-bind="edit.bar.value!"
+                variant="drawer"
+                :ref-results="refFind.results.value"
+                :ref-name="refName"
+                @search-ref="refFind.search"
+                @update:value="edit.update"
+                @update:intent="edit.setIntent"
+                @update:note="edit.setNote"
+                @save="edit.save()"
+                @recheck="edit.recheck()"
+                @cancel="edit.cancel()"
+            />
+            <div v-else-if="drawerOrigin !== null" class="flex flex-col items-start gap-3" data-drawer-value>
+                <p class="m-0 text-[length:var(--text-lg)] text-[var(--text-main)]">{{ drawerValue === "" ? text("value.unknown") : drawerValue }}</p>
+                <Button
+                    v-if="drawerEditable"
+                    size="sm"
+                    :disabled="editBlocked !== null"
+                    :title="editBlocked === null ? undefined : port.t(editBlocked)"
+                    :data-edit="drawerOrigin.path"
+                    @click="edit.open(drawerOrigin.path)"
+                >
+                    <span class="i-lucide-pencil size-3.5" aria-hidden="true" />{{ text("drawer.edit") }}
+                </Button>
+            </div>
+            <template v-if="drawerAddress !== null" #ledger>
+                <OriginList
+                    v-if="drawerLedger !== undefined"
+                    :rows="originRows(drawerLedger, declarationOf(drawerAddress), place, text)"
+                    :remaining="drawerLedger.remaining"
+                    :loading="drawerLedger.loading"
+                    :failed="drawerLedger.failed"
+                    :reason="drawerLedger.reason"
+                    @more="origins.get(addressKey(drawerAddress))?.more()"
+                    @retry="origins.get(addressKey(drawerAddress))?.retry()"
+                    @change="(id: string) => openChangeFromOrigin(id)"
+                />
+            </template>
+        </EditDrawer>
         <ElementDialog
             v-if="elementDraft !== null"
             ref="elementWindow"

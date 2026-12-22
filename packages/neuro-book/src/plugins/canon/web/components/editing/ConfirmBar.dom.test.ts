@@ -159,4 +159,29 @@ describe("ConfirmBar", () => {
         await passage.get("textarea").trigger("keydown", {key: "Enter", ctrlKey: true});
         expect(passage.emitted("save")).toHaveLength(2);
     });
+
+    it("抽屉排法：意图、“发生了什么”与影响在一块浅槽里；“发生了什么”的位置一直留着，切换意图时只换看不看得见；影响一行里依次是原因、正在预览、别的变化、写回哪里", async () => {
+        const wrapper = bar({variant: "drawer", note: "", noteFallback: "存款变成 800 元", preview: {route: "改最初的值", impact: []}});
+        const well = () => wrapper.get("[data-confirm-well]");
+        expect(well().find("[data-edit-intent]").exists()).toBe(true);
+        // 选着改设定：位置留着、藏起来、不进 Tab 顺序。
+        expect(well().find("[data-edit-note-slot]").exists()).toBe(true);
+        expect(well().find("[data-edit-note]").exists()).toBe(false);
+        expect(well().get("[data-edit-note-slot]").attributes("inert")).toBeDefined();
+        await wrapper.setProps({intent: "story"});
+        expect(well().find("[data-edit-note]").exists()).toBe(true);
+        expect(wrapper.get("[data-confirm-preview]").text()).toBe("改最初的值");
+        expect(wrapper.find("[data-edit-impact]").exists()).toBe(false);
+        await wrapper.setProps({preview: {route: "改最初的值", impact: ["多了一条待处理", "存款上限跟着变"]}});
+        expect(wrapper.get("[data-edit-impact]").text()).toContain("多了一条待处理");
+        await wrapper.setProps({previewing: true});
+        expect(wrapper.get("[data-confirm-preview]").text()).toBe("正在预览…");
+        await wrapper.setProps({error: "这个值刚刚变了"});
+        expect(wrapper.get("[data-confirm-preview] [role='alert']").text()).toContain("这个值刚刚变了");
+        // 抽屉里没有页顶确认条的标题（标题在抽屉头上），取消、保存在槽外。
+        expect(wrapper.find("h3").exists()).toBe(false);
+        expect(wrapper.attributes("data-confirm-drawer")).toBe("");
+        await button(wrapper, "取消").trigger("click");
+        expect(wrapper.emitted("cancel")).toHaveLength(1);
+    });
 });

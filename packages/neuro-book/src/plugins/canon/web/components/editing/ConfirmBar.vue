@@ -3,7 +3,7 @@
  * 就地改的编辑卡（docs/specs/canon/author-ui.md 输出 16、29、30、51）：输入控件、选着剧情里变了时的“发生了什么”、有别的变化时
  * 一条提示（或原因）、最下面一行是意图二选一与取消、保存。意图写成落点（“从最初起 | 从第 3 章起”），由宿主按值的来源算好给。
  * 受控：填的值、意图、发生了什么、预览与原因都由宿主给，交互时发出新值。挂上时焦点进输入控件；Escape 等同取消（输入法组字里的不算）。
- * `bar` 是页面顶上的确认条（通用字段表），`inline` 是放进宿主给的浮层或原处的编辑卡（输出 51）。
+ * `bar` 是页面顶上的确认条（变更详情页），`drawer` 是条目页右侧抽屉里的编辑（`EditDrawer`），`inline` 是放进宿主给的浮层或原处的编辑卡（输出 51）。
  */
 import {computed, nextTick, onMounted, ref} from "vue";
 
@@ -45,8 +45,8 @@ const props = withDefaults(defineProps<{
     saving?: boolean;
     /** 保存不可用（例如累出来的数，输出 16）。“这个值刚刚变了”这类原因不锁：作者再点一次保存就行（输出 29）。 */
     locked?: boolean;
-    /** `bar`：页面顶上的确认条（缺省）；`inline`：放进就地改的浮层或编辑层。 */
-    variant?: "bar" | "inline";
+    /** `bar`：页面顶上的确认条（缺省）；`drawer`：条目页右侧的编辑抽屉；`inline`：放进就地改的浮层或编辑层。 */
+    variant?: "bar" | "drawer" | "inline";
     /** 文字输入的行数（成段的文字从原文的行数起步）；缺省 2。 */
     rows?: number;
     /** 填的值与打开时一样（宿主算）：保存不可用，回车也不保存（输出 16）。 */
@@ -83,7 +83,7 @@ const noteShown = computed(() => props.note !== null && props.intent === "story"
  * 编辑卡里能选“从第 N 章起”时，这一行一直占着位置，选“从最初起”时只是藏起来：切换意图时卡片高度不变（输出 16；nb-ui 界面开发规范
  * “几何、排版与动效”第 4 条，同一组件几种状态的外框不变）。页顶的确认条照旧按需出现。
  */
-const noteReserved = computed(() => props.variant === "inline" && props.note !== null && props.intents.includes("story"));
+const noteReserved = computed(() => props.variant !== "bar" && props.note !== null && props.intents.includes("story"));
 /** 有别的变化才写（宿主在没有别的变化时给空的 `impact`）；多于一条时写第一条与“还有 N 项”，整句在悬停提示里。 */
 const impact = computed(() => props.preview?.impact ?? []);
 const impactText = computed(() => (impact.value.length === 1 ? impact.value[0]! : text("edit.moreImpact", {first: impact.value[0] ?? "", count: impact.value.length - 1})));
@@ -138,7 +138,8 @@ const onKeydown = (event: KeyboardEvent): void => {
         class="text-[length:var(--text-sm)]"
         :class="props.variant === 'bar' ? 'sticky top-0 z-[1] mb-3 rounded-[var(--radius-panel)] border border-[var(--accent-main)] bg-[var(--panel-surface)] p-3' : ''"
         :aria-label="text('edit.heading', {label: props.label})"
-        :data-confirm-bar="props.variant === 'bar' ? '' : undefined"
+        :data-confirm-bar="props.variant === 'inline' ? undefined : ''"
+        :data-confirm-drawer="props.variant === 'drawer' ? '' : undefined"
         :data-inline-editor="props.variant === 'inline' ? '' : undefined"
         :data-previewed="props.preview !== null && !props.previewing ? '' : undefined"
         @keydown="onKeydown"
@@ -150,11 +151,42 @@ const onKeydown = (event: KeyboardEvent): void => {
             <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
             <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
         </div>
+        <!--
+            抽屉：输入下面一块浅槽，放意图二选一、“发生了什么”与一行影响；“发生了什么”的位置一直留着、影响只占一行，切换意图与预览回来时
+            槽的高度不变（nb-ui 开发规范“几何、排版与动效”第 4 条）。槽外是取消与保存。
+        -->
+        <div v-if="props.variant === 'drawer'" class="confirm-bar__well" data-confirm-well>
+            <div v-if="intentOptions.length > 1" data-edit-intent @click="onIntentClick">
+                <SegmentedControl full-width size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
+            </div>
+            <div v-if="noteReserved" class="confirm-bar__note" :class="noteShown ? '' : 'confirm-bar__note--hidden'" :inert="!noteShown" :data-edit-note="noteShown ? '' : undefined" data-edit-note-slot>
+                <Input size="sm" :model-value="props.note ?? ''" :aria-label="text('edit.note')" :placeholder="text('edit.notePlaceholder', {fallback: props.noteFallback})" @update:model-value="(value: string) => emit('update:note', value)" />
+            </div>
+            <div class="confirm-bar__line" data-confirm-preview>
+                <Transition name="nb-ui-switch" mode="out-in">
+                    <p v-if="props.error !== ''" key="error" class="confirm-bar__line-text text-[var(--status-danger)]" role="alert" :title="props.error">
+                        <span class="i-lucide-circle-alert size-3.5 shrink-0" aria-hidden="true" /><span class="min-w-0 truncate">{{ props.error }}</span>
+                        <Button v-if="props.recheck" size="sm" variant="ghost" @click="emit('recheck')">{{ text("failure.recheck") }}</Button>
+                    </p>
+                    <p v-else-if="props.previewing" key="previewing" class="confirm-bar__line-text text-[var(--text-muted)]">{{ text("edit.previewing") }}</p>
+                    <p v-else-if="impact.length > 0" key="impact" class="confirm-bar__line-text" :title="impact.join('\n')" data-edit-impact>
+                        <span class="i-lucide-triangle-alert size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" /><span class="min-w-0 truncate">{{ impactText }}</span>
+                    </p>
+                    <p v-else-if="props.preview !== null" key="route" class="confirm-bar__line-text text-[var(--text-secondary)]" :title="props.preview.route">
+                        <span class="i-lucide-pen-line size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" /><span class="min-w-0 truncate">{{ props.preview.route }}</span>
+                    </p>
+                </Transition>
+            </div>
+        </div>
+        <div v-if="props.variant === 'drawer'" class="mt-3 flex items-center justify-end gap-2">
+            <Button size="sm" variant="ghost" @click="emit('cancel')">{{ text("edit.cancel") }}</Button>
+            <Button variant="primary" class="confirm-bar__save" size="sm" :disabled="!canSave" :aria-label="text('edit.save')" :data-shortcut="saveHint === '' ? undefined : saveHint" @click="emit('save')">{{ text("edit.save") }}</Button>
+        </div>
         <!-- 编辑卡：位置一直留着，选“从最初起”时藏起来（`inert` 让它不进 Tab 顺序与读屏）；`data-edit-note` 只在看得见时有。 -->
-        <div v-if="noteReserved" class="confirm-bar__note mt-2" :class="noteShown ? '' : 'confirm-bar__note--hidden'" :inert="!noteShown" :data-edit-note="noteShown ? '' : undefined" data-edit-note-slot>
+        <div v-else-if="noteReserved" class="confirm-bar__note mt-2" :class="noteShown ? '' : 'confirm-bar__note--hidden'" :inert="!noteShown" :data-edit-note="noteShown ? '' : undefined" data-edit-note-slot>
             <Input size="sm" :model-value="props.note ?? ''" :aria-label="text('edit.note')" :placeholder="text('edit.notePlaceholder', {fallback: props.noteFallback})" @update:model-value="(value: string) => emit('update:note', value)" />
         </div>
-        <Transition v-else name="nb-ui-switch">
+        <Transition v-else-if="props.variant === 'bar'" name="nb-ui-switch">
             <div v-if="noteShown" class="mt-2" data-edit-note>
                 <Input size="sm" :model-value="props.note ?? ''" :aria-label="text('edit.note')" :placeholder="text('edit.notePlaceholder', {fallback: props.noteFallback})" @update:model-value="(value: string) => emit('update:note', value)" />
             </div>
@@ -178,7 +210,7 @@ const onKeydown = (event: KeyboardEvent): void => {
                 <Button variant="primary" size="sm" :disabled="!canSave" @click="emit('save')">{{ text("edit.save") }}</Button>
             </div>
         </template>
-        <template v-else>
+        <template v-else-if="props.variant === 'inline'">
             <!-- 编辑卡：原因优先（它是这时最要紧的）；没有原因时，有别的变化才写一条。没有别的变化时这一行不占地方。 -->
             <Transition name="nb-ui-switch" mode="out-in">
                 <p v-if="props.error !== ''" key="error" class="confirm-bar__notice confirm-bar__notice--danger" role="alert" :title="props.error">{{ props.error }}</p>
@@ -228,6 +260,28 @@ const onKeydown = (event: KeyboardEvent): void => {
 .confirm-bar__notice--danger {
     background: color-mix(in srgb, var(--status-danger) 10%, transparent);
     color: var(--status-danger);
+}
+/* 抽屉里的浅槽：往上叠一层的浅纸（层级轴），不画框；影响那一行定高一行，几种状态换字不换高。 */
+.confirm-bar__well {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 8px;
+    border-radius: var(--radius-panel);
+    background: var(--bg-subtle);
+}
+.confirm-bar__line {
+    min-height: 28px;
+    padding-inline: 4px;
+}
+.confirm-bar__line-text {
+    display: flex;
+    min-height: 28px;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: var(--text-xs);
 }
 .confirm-bar__save[data-shortcut]::after {
     content: attr(data-shortcut);
