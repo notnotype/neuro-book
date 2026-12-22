@@ -26,11 +26,11 @@
 
 ## 接口够不够（先查的结论）
 
-- 列派出去的活：现有 `tree({sessionId})` 与 `treeChanged` 够（主对话就是根；标题是 `name`，状态、当前一步、等你的事项 `pending`、`runs` 的收口都在）。会话视图对每个有主对话的联系人各订一份，只在视图可见时订。t19 设计的 `owned` 查询等多场聊天时再加。
+- 列派出去的活：现有 `tree({sessionId})` 与 `treeChanged` 够（主对话就是根；标题是 `name`，状态、当前一步、等你的事项 `pending`、`runs` 的收口都在）；没成的原因按 `runResult` 取（第一次画到时，同一次运行只取一次），停掉不分谁停（审查第 2 条）。会话视图对每个有主对话的联系人各订一份，只在视图可见时订。t19 设计的 `owned` 查询等多场聊天时再加。
 - 名单第二行的件数与标题：`activity` 给在跑、等你的会话与根；要标题时对有动静的根取 `tree`（同一份订阅管理器）。
 - 经过：现有 `path({sessionId})` 读子会话的路径，取工具调用；只在“看一件”时读，`treeChanged` 时节流重读。
-- 停掉：现有 `stopRun`（`abort` 带 `runId`）。再试、接着做：现有 `resume`（同输出 9 的“继续”），失败时退回 `start`。
-- 追问：现有子会话上的 `send`（空闲）与插话（在跑），以用户身份。回执不回主对话，写成已知限制（t19 的缺口 5 `followUp` 等多场聊天时做）。
+- 停掉：`abort` 带 `runId`，这件活与它此刻在跑的后代各停一次。再试、接着做：与输出 9 的“继续”同一条路（没有留着的话 `start`，有留着的话 `resume`），从会话宿主里抽成按会话 id 调的函数。
+- 追问：现有子会话上的 `send`（空闲）与插话（在跑），以用户身份，不带 bot 档的拒绝挂着的事项。在做时追问并进原来那一轮、结果回主对话；空闲时与再试的结果不回，写成已知限制（t19 的缺口 5 `followUp` 等多场聊天时做）。
 - 加号：bots 远程已有 `presets`、`create`；归属提供者合同加可选的 `presets()`、`create(presetId)`，bots 浏览器入口实现。
 
 所以这一批不改服务端，只改浏览器端与合同。
@@ -51,7 +51,7 @@
 - `AgentMessagesSegment`：收着只有 bot 一组（与“+N”），展开收起按钮进 `foot`；`guest` 时不画当前竖条。去掉新对话、最近会话、全部 bot、会话历史。
 - `AgentMessagesList`：只有联系人；顶行送进 `head`（搜索按钮多于 8 个才出、加号）；搜索整行换输入框；收起按钮在 `foot`。行的第二行吃新的 `status` 字段（等你点头、在做、最后一句）。
 - 加号的浮层：`AgentAddBot`（纯视图，数据与建立由宿主经属性与事件给）。
-- `AgentWorkTray`（新）：汇总、清单、看一件（经过、结果、动作）；等你的事项用 `AgentDock` 原样画在里面（同一套作答，不另写审批）。`AgentConversationView` 加一个 `tray` 属性：有它时带 `source` 的停靠事项进 tray、不进停靠区，子代理入口由宿主不给；追问时输入框带一个标签，发出走新动作 `work.follow-up`。
+- `AgentWorkTray`（新）：汇总、清单、看一件（经过、结果、动作）。`AgentConversationView` 加一个 `tray` 属性：有它且有活时，视图把自己的 `AgentDock`（同一个实例、同一份状态）放进 tray 的汇总下面，不拆事项（审查第 9 条）；子代理入口由宿主不给；追问时输入框带一个标签、只发文字（斜杠菜单与附件不出），发出走新动作 `work.follow-up`。
 - 各组件同名 `.md`、dom 测试；Lab 场景（14 件、等你、没成、看一件、追问、英文、390 宽）。
 
 ### A 应用：`plugins/agent` 与 `plugins/bots`
@@ -64,6 +64,13 @@
 - 消息视图声明视图段常驻。
 - `plugins/bots/web/plugin.ts`：提供者加 `presets`、`create`。
 - 文案键中英各一份。
+
+### 各段要改或要跑的既有测试（审查第 16 条）
+
+- W：`e2e/workbench-side-rail-segment.e2e.ts`（展开按钮位置、键盘顺序）与它用的 `src/web/testing/sample-views.ts`（样例视图的展开按钮也画进底段）、`workbench-side-rail.e2e.ts`、`workbench-containers.e2e.ts`（右栏多一个入口）、`web/state/layout-present.test.ts`、`default-tree` 相关单测、`WorkbenchToolStrip` 的 dom 测试。
+- U：`nb-agent-ui` 的 `AgentMessages.dom.test.ts`、`AgentConversationView.dom.test.ts`、`AgentDock.dom.test.ts`、`AgentSessionPanel.dom.test.ts`；`e2e/lab-agent-ui.e2e.ts`。
+- A：`messages-model.test.ts`、`owner-providers.test.ts`、`bots.test.ts`、“搜索会话”命令的测试；`e2e/agent-messages-rail.e2e.ts`、`agent-messages-float.e2e.ts`、`agent-conversation.e2e.ts`、`agent-slash-commands.e2e.ts`、`text-selection.e2e.ts`、`workbench-scenes.e2e.ts`、`bots-chat.e2e.ts`、`no-model.e2e.ts`、`agent-subagents.e2e.ts`。
+- 每段提交前跑覆盖它的那几个文件，不把既有 e2e 的改动压到最后。
 
 ### E 测试与验收
 
@@ -83,6 +90,7 @@ W → U → A → E；每个切片一个以上提交，过了相关单测与类�
 
 ## 风险
 
+- 审查与处理：[`evidences/plan-review-opus.txt`](evidences/plan-review-opus.txt)、[`evidences/plan-review-disposition.md`](evidences/plan-review-disposition.md)。
 - 常驻视图段改了“视图段只借给当前容器”的假设：焦点交接、拖动冻结、浮出归位都按“借着的那个视图”判，要逐个核。
 - `AgentDock` 放进 tray 后的焦点与读屏播报、按会话记的展开状态。
 - 既有 e2e 依赖旧的收着按钮（新对话、全部 bot、会话历史）的用例要改成新入口，不能删掉它们守的行为（打开、揭示、焦点）。

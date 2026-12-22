@@ -1,0 +1,197 @@
+# t20 计划与 Spec 增量（e878e636f）独立审查（Opus，只读）
+
+## 1. 阻断 —— 输出 84 的转写表按“工具 id”写，但表里没有一个是真实的工具 id，`<词>` 的取法也对不上 web 搜索
+位置：docs/specs/agent/conversation.md 输出 84 的表；plan.md 切片 A 的 step-phrase.ts
+问题：84 写“按工具 id 写”，表里列 `read`、`write`、`edit`、`apply_patch`、`grep`、`glob`、`list`、`web_search`、`web_fetch`、`bash`、`execute_sql`、`agent_spawn`、`request_user_input`。真实的工具 id 是带插件前缀的：子会话日志 `toolStarted.data.tool` 与 `tree` 的 `step.tool` 都是 id。照表实现，每一条都落到“别的”，验收 29 的“在做的最后一条是当前一步”也会写成通用的动作名，表等于没写。
+证据：
+- packages/neuro-book/src/plugins/agent/backend/builtin/ids.ts：read 是 "nbook.agent.read"，search 是 ["nbook.agent.grep","nbook.agent.glob"]，shell 是 "nbook.agent.shell"；agent/shared/contracts.ts:73 BUILTIN_WRITE_TOOLS = {write: "nbook.agent.write", edits: ["nbook.agent.edit","nbook.agent.edit-replace"]}。
+- subagents/prompt.ts:19 SPAWN_TOOL = "nbook.agent.spawn"；ask 工具是 "nbook.agent.ask"；web-tools/shared/contracts.ts:14-15 SEARCH_TOOL = "nbook.web.search"、FETCH_TOOL = "nbook.web.fetch"（`web_search` 只是交给服务商的 providerName）。
+- 仓库里没有 `apply_patch`、`execute_sql`、`list`、`bash`、`request_user_input` 这几个工具 id（只在 Lab 假数据里出现）。
+- web 搜索的参数是 `queries` 数组（web-tools/backend/tools.ts:85、94 注明 `query` 已换成 `queries`），84 的“`<词>` 取参数里的 `pattern` 或 `query`”对它取不到。
+- agent/backend/subagents/tree.ts:91 `step = {tool: data.tool, ...}`，即 `tree.step.tool` 是完整 id。
+建议：表按完整工具 id 重写（nbook.agent.read/write/edit/edit-replace/grep/glob/shell/ask/spawn/send/answer、nbook.web.search/fetch，canon 等常用插件工具要不要单列也写明），删掉不存在的项；`<词>` 写成“`pattern`、`query`，或 `queries` 的第一条（多条时加‘等 N 条’）”；`<文件>` 的取法对 `nbook.agent.glob`（取 `pattern` 而非地址）单独说。最好在 step-phrase.ts 的单测里直接用 BUILTIN_TOOL_IDS 等常量做键，避免再漂。
+
+## 2. 重要 —— “`tree` 够列派出去的活”不成立：没成的原因与“你停掉的”都不在 `tree` 里
+位置：plan.md“接口够不够”第一条；conversation.md 输出 82 的“一行”、输出 83 的“看一件”
+问题：82 要每行第二行“没成写原因，停掉写‘你停掉的’”，83 的结果“没成写原因”。`tree` 的 `runs` 只有 `{runId, reason, endedAt, line?}`，没有错误类别，也没有停的人。
+- 原因：要逐件调 `runResult`（RunResult.error 有 kind/code/message）。输出 43 现行就是“结果在浮层打开时才取，同一次运行只取一次”。82 的会话视图却要求所有 bot 的所有没成的行都写原因，等于视图一打开就对每件没成的活各发一次 runResult，计划没写这一步，也没写预算。
+- “你停掉的”：RunResult 也没有 `stoppedBy`；只有日志里的 `runEnded.stoppedBy` 有（nb-harness/src/kernel/api/events.ts:181）。父 Agent 用 kill 停的、父会话被中止时连带停的（subagents.md 输出 16），`reason` 都是 `aborted`，按 `tree` 分不出来，照实现会把父 Agent 停的也写成“你停掉的”。
+证据：nb-harness/src/kernel/api/storage.ts:13-19 IndexedRun；nb-harness/src/kernel/api/host.ts:268-281 RunResult 没有 stoppedBy；agent/shared/subagents.ts TreeItem；web/session-host.ts:601 已有 `runResult` 的封装。
+建议：二选一写进计划与 Spec。(a) 服务端给 `tree` 的 `runs` 项加 `error?: {kind, code?}` 与 `stoppedBy?`（IndexedRun 落索引时一并记，代价是改索引格式与 subagents.md 输出 21）；(b) 不改服务端：82/83 的第二行对 aborted 只写“停掉了”不分是谁停的，原因只在“看一件”时按 runResult 取，列表里没成的只写“没成”。无论选哪个，计划里“这一批不改服务端”的结论要跟着改或加限定。
+
+## 3. 重要 —— 活的五种状态与 `tree` 的状态、收口原因怎么对应，Spec 与计划都没写
+位置：conversation.md 输出 82“一行”（等你、在做、没成、停掉、做完）、输出 83；plan.md 切片 A 的 dispatch.ts（“状态 wait、run、fail、stop、done”）
+问题：`TreeState` 是 running、waiting、question、idle；收口 `reason` 是 finished、completed、error、interrupted、aborted。下面几种没有归处：
+- `question`（在等派它的 Agent 答）：算“在做”还是“等你”？现行输出 43 有单独的“在问父 Agent”，82 的五态里没有。
+- `interrupted`（进程重启时在跑的子运行都按它收口，subagents.md 状态与转换一节）：算没成还是停掉？重启后会出现一大批。
+- `idle` 且 `runs` 为空：派发失败但子会话已建（subagents.md 输出 3：设置写不进去时派发失败，子会话留着），或旧数据。
+- 活本身 idle、但它的后代还在跑或在等你（更深的后代算在这件活里）：整件活算在做还是做完？83 只说“更深的后代算在派出它们的那件活里”，没说状态怎么并。
+- 做完后用户在子会话里自己又开了一轮、正在跑：算在做（`tree` 会给 running）。
+证据：agent/shared/subagents.ts:8 TreeState；nb-harness/src/kernel/api/events.ts:92 RunEndReason；conversation.md 输出 43 第三条现行状态集。
+建议：在 83 加一条“活的状态”，写成表：子会话与它的后代里有 waiting（含后代的 pending）→ 等你；否则有 running 或 question → 在做；否则看活本身最后一次收口：completed/finished → 做完，error → 没成，interrupted → 没成（写“中断了”）或另列，aborted → 停掉；没有收口 → 状态未知。dispatch.ts 的单测按这张表逐行写。
+
+## 4. 次要 —— 计划把“再试、接着做”写成先 `resume` 再退回 `start`，与输出 9 的“继续”相反；`stopRun` 也不带 `runId`
+位置：plan.md“接口够不够”第四条
+问题：
+- 输出 9 的“继续”（空着按回车）走的是 `start`；`resume` 是放行留着的话（harness/runtime.md 输出 105、36；输出 50 的有留着的话时的继续）。session-host.ts 里没有留着的话时走 `startInterrupted`（1667-1683 行，直接 `start`），有留着的话才按 `resumeMode` 走 `resume`（1622 行）。照计划先 `resume`：子会话里有留着的话（用户停掉时 keepQueue 留下的、父 Agent 发过去被留着的）时，会把这些话放行开一轮新的，而不是接着跑出错的那一轮；Spec 83 写的是“同输出 9 的继续”。
+- 输出 9 列了不给继续的出错码（tool-call-loop、thinking-loop、tools-missing、request-invalid），83 的“再试一次”对这些码怎么办没写。
+- 计划写 `stopRun`（`abort` 带 `runId`），实际 session-host.ts:596-602 的 `stopRun` 是 `abort({sessionId: child, keepQueue: true})`，不带 runId：会停掉子会话此刻任何一次运行（包括用户自己开的），与输出 43“只停这次运行”的说法在“活已结束、用户在子会话里又开了一轮”时不一致。
+证据：web/session-host.ts:596-602、1618-1683；harness/runtime.md 输出 4、36、105。
+建议：计划改成“与输出 9、50 同一条路：没有留着的话 `start`，有留着的话照 resumeMode”，最好把 session-host 里这段抽成按会话 id 调的函数给 tray 复用；83 补一句不给继续的码时“再试一次”不出现、第二行写原因；stopRun 带上 tree 项的 `runId`（abort 已支持 runId，remote.ts:113）。
+
+## 5. 重要 —— “追问的回答不作为回执交回主对话”只在子会话空闲时成立；在跑时插话，回答会跟着原任务回到主对话
+位置：conversation.md 输出 83“追问”最后一句；plan.md“接口够不够”第五条（“回执不回主对话，写成已知限制”）
+问题：活在做时，追问以插话进的是父会话派的那次运行（任务正跟着的 run）。任务跟着 runId 走，这次运行收口时结果照常交给主对话：前台的作为工具结果，后台的由任务中心送回执提醒；根会话的回执还会唤起主对话（jobs.md 输出 14）。所以“在跑时追问”的效果会进主对话，主对话还可能因此多跑一轮。只有空闲时开的新一轮（用户开的运行，不登记任务）才真的不回主对话。“再试一次”“接着做”同理：用户 `start` 开的运行不是父会话的任务，结果不会交回主对话，Spec 只给追问写了限制，没给这两个写。
+证据：subagents.md 输出 10（按内核交回的 runId 认任务；用户自己开的运行不登记任务）、输出 16；jobs.md 输出 14（任务结束给启动它的会话送提醒，根会话的带唤起）。
+建议：把 83 的已知限制改准：“活在做时追问并进它正在做的那一轮，结果随这件活交回主对话；空闲时追问、再试一次、接着做都开的是你的一轮，结果只在这件活里，不交回主对话（要等多场聊天的后端）”。验收 29 的“这句话出现在那个子会话里、不在主对话里”只断言了这句话本身的位置，可以保留，但别再写“回答不回主对话”这类断言。追问是否接受这个限制：可以接受，不必在这一批补接口，前提是 Spec 写准，且“再试一次”同样写上。
+
+## 6. 重要 —— 追问的话与回答在“经过”里怎么出现没有定义；追问模式下输入框的其余功能与发送失败也没写
+位置：conversation.md 输出 83“追问”、输出 84
+问题：
+- 83 说“追问的回答写进这件活的经过”，84 却把经过定义成“按子会话里的工具调用逐条写成人话”，表里没有用户的话、也没有回复。按 84 实现，用户追问之后在“看一件”里看不到自己说的话，也看不到它的回答（只有在它因此调了工具时才多几行）。验收 29 也没覆盖“追问之后看到回答”。
+- 追问时输入框的斜杠命令（/clear、/compact、/new……输出 30、68）、`@` 引用、附件、上方向键翻历史（输出 29 按“当前路径上用户说的话”）、模型选择与状态栏，指向主对话还是这件活，都没写；`/clear` 这种只在 bot 档的命令发进子会话会出问题。
+- 发送失败：子会话正在中止、只读、模型解析失败、子会话被归档时，追问被拒要怎么提示、话是否放回输入框，没写（输出 31 对主对话写了“明确被拒时附件随文字放回输入框”）。
+- “草稿各存一份”：草稿按会话存（输出 29），追问的草稿若按子会话 id 存，就和用户“打开会话”进子会话后的草稿是同一份，Spec 要说明是有意共用还是分开。
+建议：84 加两类条目：用户的追问（“你问：<前 40 字>”）与追问后的回复（第一句），按时间插在工具调用之间；83 写清追问模式下输入框只发文字（或列出可用的），斜杠命令与附件按钮不在，失败照输出 31 放回；草稿与子会话共用一份（推荐，少一个键）。验收 29 加“追问后看一件里出现这句话与它的回答”。
+
+## 7. 重要 —— 输出 2 说“会话面板挪到会话视图”，但输出 82 不是会话面板：输出 3 的作品范围、Profile 筛选、显示已归档、改名、归档、恢复在消息区域没了去处
+位置：conversation.md 输出 2（消息视图那段的 planned 句）、输出 3、输出 82
+问题：输出 2 的 planned 句写“会话面板挪到单独的‘会话’视图（输出 82）”；82 的头只有搜索（只查标题）、筛选（全部、没做完的、没做成的）、新对话，行的样子“同派出去的活”，没有悬停菜单。输出 3 的作品范围单选（当前作品、全部作品）、选 Profile、显示已归档、清除，以及每行的改名、归档、恢复，在 82 里都没有。现在它们只剩编辑区对话页面头的下拉（ConversationHost.vue:221 的 SessionPanelHost）；一个只用右栏的人找不回已归档的会话，也看不到别的作品的会话。输出 2 开头一句“会话面板……放在消息视图的‘会话’一页与编辑区页面头里的下拉里”也没标 planned 修改，和后面的 planned 句互相矛盾。
+证据：plugins/agent/web/MessagesHost.vue:283（现行会话一页就是 SessionPanelHost）；ConversationHost.vue:221；conversation.md 输出 3。
+建议：二选一，写进 Spec 并在计划里落到 SessionGroupsHost。(a) “自己开的”一组的行用会话面板的行（带悬停菜单：改名、归档、恢复），82 的筛选里加作品范围与“显示已归档”（与定稿是否一致需对一下 sess-1600.png 的筛选菜单）；(b) 明确这些功能只在编辑区页面的下拉里，消息区域不提供，记已知限制。无论哪个，都改掉输出 2 那句“会话面板挪到……”的说法（82 不是会话面板），并把输出 2 第一句的“消息视图的‘会话’一页”标 planned 删除。
+
+## 8. 重要 —— 会话视图点一行、看一件的“打开会话”与定稿不一致，且没有记成有意的偏离
+位置：conversation.md 输出 82“点一行”“回到派它的聊天”、输出 83“看一件”的“打开会话”；plan.md“和现行 Spec 不一样的”
+问题：定稿里会话视图点一行是“在中间打开细看”这个会话（app.js:277 `open` 设 S.tab 打开中间的页；report.md“我定的几件事”第 4 条“点一条在中间打开细看”，截图 page-1600.png），“回到派它的聊天”才是回到主聊天并摊开这件活（app.js:281 `goto` → goChat）；看一件头上的按钮也是“在中间打开细看”（app.js:161）。Spec 把点一行写成“回到消息视图摊开这件活”，又写“回到派它的聊天同点那一行”，两个入口做同一件事，悬停按钮变成多余；看一件的“打开会话”改成就地在消息视图里切进子会话。这可能是因为输出 53 规定有归属的树（含 bot 的子会话）要在消息视图里开、编辑区页面不开，但 Spec 与计划都没写这个理由，也没列进“和定稿不一样”。
+证据：/home/notnotype/orca/workspaces/neuro-book/w66-t15-ide-finish/.local/ide-finish/bots/src/app.js 第 42-44、161、277、281 行；report.md；conversation.md 输出 53“编辑区页面的宿主不开有归属的会话，交给 focus-session”。
+建议：要么照定稿（点一行在编辑区打开这个子会话，需要把输出 53 的“有归属的树只在消息视图里开”对子会话放开，属于改上游，交开发者定），要么保留 Spec 的写法但删掉与点一行重复的“回到派它的聊天”按钮或给它不同的行为，并在 plan.md 的“和定稿不一样的”里写明理由（输出 53）。另外 82 的筛选“没做成的”在定稿里包含没成与停掉两种（app.js:47 `['fail','stop']`），Spec 没写，补一句。
+
+## 9. 重要 —— AgentDock “原样画”进 tray：界面状态只有一份槽位、标题格式与 Spec 83 不符、答完的焦点与读屏播报规则都只认停靠区
+位置：plan.md 切片 U 的 AgentWorkTray；conversation.md 输出 37 的 planned 句、输出 83 第二条
+问题：
+- 状态冲突：AgentDock 的展开、第几个、填了一半的答案经 `dock.state` 交给宿主，宿主每个会话只存一份 `dockState`（session-host.ts:535、544-547 keptUiStates、2402 行），还在“没有停靠事项且 tree 里没有 pending”时清掉（820 行）。bot 主对话里本会话的异步提问照旧在停靠区（37 的 planned 句），后代事项进 tray。两处都放 AgentDock 时共用这一份状态，一处翻页、收起、填一半会盖掉另一处，820 行的清理条件也会在任一处还有事项时把另一处的半填答案留住或清掉。
+- 标题：AgentDock 的标题是“子代理「名字」要……”（输出 34），83 要求“标题写事项（审批写动作与对象，例如‘想改《第二章》一处’），下面一行小字是活的标题”，右上角“1/3”。“原样画”给不出这个版式；AgentDock 自己的收起条（“N 个待处理”）也会和 tray 的汇总行重复。
+- 焦点：答完一个后焦点放回容器、都答完回输入框的 watch 只在 `placement === "dock"` 时生效（AgentConversationView.vue:377-388），并且看的是 dockRef。tray 里答完一件，按钮卸掉，焦点落到 body。
+- 读屏：dockAnnouncement 只从 dockedInputs 算（AgentConversationView.vue:394-399）。后代事项挪出 dockedInputs 以后，输出 34 要求的“出现时经常驻的读屏播报区报出”就没了，除非 tray 另报。
+- 同步向导：37 规定本会话的同步向导出现时停靠区收成一条；tray 在输入框上面，向导替换输入框时 tray 是留着、收起还是排在向导下面，Spec 没写。
+证据：nb-agent-ui/src/vue/wizard/AgentDock.vue:5-6、22-27、53、140-146；AgentConversationView.vue:367-399、646；neuro-book/src/plugins/agent/web/session-host.ts:534-547、818-820、2402。
+建议：计划里写明 (1) tray 的界面状态另起一个按会话存的槽位（例如 `trayState`，含收着与展开、看哪件、每件事项的半填答案），与 dockState 分开存、分开清；(2) 抽出 AgentDock 里“一个事项的内容与作答”那部分给 tray 用，标题行由 tray 画，不整块复用 AgentDock；(3) 答完的焦点规则与读屏播报在 tray 里各补一份，并在 dom 测试里断言；(4) Spec 37 或 83 补“同步向导出现时 tray 怎么样”。
+
+## 10. 重要 —— “guest 的展开 = 先切容器再按原路展开”在现有代码里有三个时序坑
+位置：plan.md 切片 W 第三条；ui/workbench-layout.md 输出 50“常驻的视图段”；workbench/views.md 输出 21“常驻时的位置”
+问题：
+1. 按原路会请求错容器：`requestViewRail` 先看 `state.rail.viewId === viewId`（guest 时成立），再调 `requestRailExpanded(rail.container, …)`（WorkbenchShell.vue:373-385）。guest 时 `rail.container` 是当前容器（会话视图那个），`soleRailBounds` 为 null，于是回报 `too-narrow`，并把 `refusedRail` 记到会话视图的容器上（layout-doc-store.ts:849-857）。视图收到 too-narrow 会标“窗口太窄”。切换写入要在 request 之前同步落账，并且要用视图自己的容器去请求，不能沿用 `rail.container`。
+2. 切换动画和展开相撞：点入口切容器时，`prepareRegionSwap` 先比两端的右轨宽（`railWidthOf(current)` 与 `railWidthOf(next)`），相同才给原地滚动的交换（WorkbenchShell.vue:913-929）。guest 展开时两端都是收着的 48，于是给了交换；紧接着展开把右轨变宽，正是注释里说的“宽度不同、原地滚动画不出来”的情形。要按“切过去并且展开之后”的宽来比，或者这条路不给交换、整次走布局过渡。
+3. 切过去之后才发现给不出宽：预算不够时容器已经切了、侧轨收着、标“窗口太窄”。Spec 只写“先切再展开”，没写给不出时还切不切。
+另外，guest 时 placement 的 `expanded` 要恒为 false，而消息视图容器自己的意图可能是展开（用户展开名单后切到会话视图），切回来时又按展开呈现。这一点 Spec 没写，按现有 watchEffect（WorkbenchShell.vue:415-432）只要 rail 状态取 guest 的那份就成立，但要有测试锁住。
+证据：WorkbenchShell.vue:373-385、413-432、913-929；layout-doc-store.ts:282-305、842-862。
+建议：store 加一个原子动作“切到容器并展开它的侧轨”（同一次 apply 写 activeContainer 与 rail intent，写之前先按切过去之后的文档算预算，给不出就不切、回报 too-narrow）；外壳对这个动作按“宽度会变”跳过交换。Spec 50 补“给不出宽时不切换容器，按钮标窗口太窄”。layout-doc-store 单测加：guest 展开成功、guest 展开被拒（不切、refusedRail 不落在当前容器上）、guest 时消息容器的意图是展开但呈现收着。
+
+## 11. 次要 —— 输出 50 与 views 输出 21 里还有几句没随常驻、按钮下移一起改，留下自相矛盾
+位置：docs/specs/ui/workbench-layout.md 输出 50“三段”“展开时的版式”“焦点与读屏”；docs/specs/workbench/views.md 输出 21“借用”
+问题：
+- “三段”里底段写“当前容器有视图段时才有”，同条又加了常驻：guest 时当前容器没有自己的视图段，但底段（展开按钮）在。
+- “展开时的版式”的过渡编排没改，仍写“底段的项移到列表底部排成横排”；planned 已删掉底部导航，底段只剩展开收起按钮、展开时不藏。定稿 report.md 定下的新编排（“图标左边对上头像左边，展开和收起之间第一个图标不动，其余的滑过去”）没写进来，实现与 e2e 都没有依据。
+- views 21“借用”的条件“视图停在区域里、区域显示的分节恰是它”没加常驻的例外，与同条 planned 的“常驻”句矛盾。
+- “焦点与读屏”只写收着时的纵向工具条、展开后入口带横排；新加的顶行右端 `head`（搜索、加号）与入口带之间方向键怎么走、Tab 顺序在哪，没写；收着时 guest 的 bot 一组是不是同一条 roving 工具条也没写。
+- 6 格：“当前容器的入口总在外面”时它占了前 5 格中的哪一格、被挤下去的是谁，没写；定稿 report.md 第 5 条是“从里面选的会换到外面来”。
+证据：workbench-layout.md 输出 50 原文；views.md 输出 21 原文；定稿 report.md“这一轮改了什么”与“我定的几件事”第 5 条。
+建议：随这次 planned 一并改：底段条件写成“当前容器有视图段、或借着常驻的视图段时才有”；过渡编排换成定稿那一句；借用条件加“或常驻（输出 50）”；焦点一段补顶行的方向键顺序；6 格补“从‘更多’里选的那个换到第 5 格，原来第 5 格的进‘更多’”。
+
+## 12. 重要 —— 去掉“全部 bot”后，“+N”里收进去的 bot 的未读与等你处理就没有地方显示了；定稿在“+N”上标了，Spec 仍写“不带”
+位置：conversation.md 输出 57“收着，一组头像”（“+N 同上面的收着”，即“+N 上不带收进去的 bot 的未读与等你处理（已知限制）”）
+问题：现行设计里这个已知限制可以接受，是因为底段的“全部 bot”带汇总徽标（未读合计，有等你处理时 warning 色）。新版去掉了“全部 bot”，收着时收进“+N”的 bot 来了新话、等你批准，侧轨上就看不到任何标记。定稿在“+N”上画了标记：app.js:132 有等你的画 flag，否则有未读画数字徽标；report.md“我定的几件事”第 5 条写“窗口矮时头像放不下的并成‘+3’，里面有等你的会标出来”。验收 32（12 个 bot）也没断言这一点。现有 e2e agent-messages-rail.e2e.ts:185 断言“全部 bot 的汇总徽标写 1”，这条守的行为在新版里会直接消失，计划“行为不改”的说法对它不成立。
+证据：/home/notnotype/orca/workspaces/neuro-book/w66-t15-ide-finish/.local/ide-finish/bots/src/app.js:132；report.md；conversation.md 输出 57 原“收着”条。
+建议：57 的“收着，一组头像”改成“‘+N’带收进去的 bot 的汇总：有等你处理时 warning 色标记，否则未读合计”，删掉那条已知限制；验收 32 加“窗口矮到 bot 并成 +N 时，收进去的那位来了新话，+N 上有数字”。agent-messages-rail.e2e.ts:185 的断言改到“+N”或头像上，而不是删掉。
+
+## 13. 次要 —— 未改动的条目里还有指向已删元素的说法
+位置：conversation.md 输出 44、53、57“浮动”
+问题：
+- 输出 44：“‘新对话’在视图段里，按标题不开列表，列表由侧轨展开（输出 57）”。新版视图段里没有新对话了（57 的“收着，一组头像”明说没有），新对话只在会话视图头上（82）。消息视图里建普通会话的入口从哪来，44 应当跟着改。
+- 输出 53 的“找不到这个 bot”：“消息视图里盖层带主按钮‘全部 bot’，回到 bot 列表”。“全部 bot”没有了，也不再有 bot 一页；57 对首屏盖层改成了“按钮展开名单”，53 这句没跟上。bots-chat.e2e.ts:800 那条用例覆盖这个盖层。
+- 输出 2、53 里多处还用“bot 一页”的说法（“消息视图 bot 一页点联系人”“bot 一页的列表与侧轨的 bot 一组按提供者表的次序”“bot 一页一行写……”），bots/view.md 输出 2 也是；新版没有页了，读者会以为还有页签。
+- 57 的“浮动”条（“视图段画在窗的右边缘，顶格让给回到停靠……展开后的版式同停靠”）与新加的“浮动窗的窄与宽”（宽时回到停靠在顶行最左、没有入口带）并存，旧条没标 planned 修改。
+建议：44 改成“新对话在会话视图的头上（输出 82）；消息视图里只开 bot 的主对话”（若开发者要求保留消息视图里新建普通会话的入口，另说）；53 的盖层按钮改成“展开名单”；把“bot 一页”统一换成“名单”；57 旧“浮动”条标 planned 删除，由“浮动窗的窄与宽”取代。
+
+## 14. 重要 —— “添一位 Bot”：预设没有“说明”字段；`create` 要名字；建好就打开会撞上“联系人已消失”的作废
+位置：bots/view.md 新输出 10；plan.md“接口够不够”最后一条、切片 A 的“加号经提供者的 presets、create，建好打开”
+问题：
+1. 10 写“声明里有说明时写在下面一行”。预设声明 `PresetDeclarationSchema` 只有 name、avatar、profile、persona、memorySeed（bots/shared/preset.ts:42-47），远程 `presets()` 只交 `{id, name, plugin}`（bots/shared/contracts.ts:179-183）。没有“说明”可写；要有就得改声明格式与远程，与计划“这一批不改服务端”矛盾。
+2. 远程 `create` 是 `{preset, name}`，name 必填，按名字规则核对（bots.md 输出 21；contracts.ts:185-196）。10 写的提供者方法是 `create(presetId)`，没说名字从哪来。应当写明“名字取预设的 name”（预设名已保证合规则，preset.ts:64-67），否则实现者可能弹一个起名框（设置页现有的新建流程就有起名框，settings-page.ts:486）。
+3. 时序：bots.md 21 保证 `create` 交回时 `botsChanged` 已推出，但浏览器里事件推送与 RPC 回应没有先后合同（session-host.ts 多处注释已说明这一点）。消息视图按联系人打开：contact-opener.ts:115-119 的 `vanished` 在提供者 `ready` 且列表里没有这个 id 时为真，148-152 行的同步 watch 会立刻作废这次打开。`create` 的回应先到、联系人更新后到时，新 bot 打不开，或者盖“找不到这个 bot”。
+证据：上述文件行号；bots.md 输出 20、21。
+建议：10 删掉“说明”一行，或者计划里明确加声明字段与远程字段（改服务端，计划结论要改）；提供者方法写成 `create(presetId)` 内部用预设名调 `create({preset, name})`；“建好打开”写成“等这个 id 出现在联系人里再打开（与输出 53 等联系人读完同一种等法），等的期间用户点了别的就作废”，并在 dom 或单测里覆盖“回应先于联系人更新到达”的顺序。
+
+## 15. 重要 —— “自己开的”一组“行的样子同派出去的活”，现有列表接口给不出：没有收口、没有当前一步，分页与搜索口径也不同
+位置：conversation.md 输出 82 第三、四条；plan.md 切片 A 的 SessionGroupsHost
+问题：82 要“自己开的”一组与会话面板“同一份列表”，每行是状态图标、第二行（在做写当前一步、没成写原因、停掉写你停掉的）、时间，筛选“没做完的、没做成的”，“做完的多于 4 件只露 3 件”。会话面板用的 `page` 条目明确去掉了 `runs`（remote.ts:229 `Omit<ListedSession, "runs">`），给不出没成、停掉、做完；顶层会话自己的“当前一步”在任何列表接口里都没有（`tree` 只给后代，`activity` 只给状态）。普通会话本来就是来回聊的，什么叫“做完”也没定义，空闲的普通会话会全被算成“做完”、按“只露 3 件”收起来。会话面板按页取（每页至多 50），“全部”这个筛选要不要翻完所有页才能分组计数，没写。搜索：82 写“只查标题”，会话面板的 `page` 查的是标题和说明（输出 3）。
+证据：neuro-book/src/plugins/agent/shared/remote.ts:221-231、260-272；agent/shared/subagents.ts TreeItem；web/activity.ts。
+建议：Spec 给“自己开的”单独定行样子：照会话面板的行（标题、时间、状态只分运行中、等你处理、已中断，已有数据能给），不套五态、不套“只露 3 件”；筛选“没做完的”对它按 activity 判，“没做成的”对它按已中断判，或者这一组不参与筛选。分页沿用会话面板的“滚到底再取”。搜索口径与输出 3 对齐（标题与说明），或者两组都写明“只查标题”的理由。
+
+## 16. 重要 —— 计划列的受影响测试漏了一批，其中几条守的是这次要改的合同
+位置：plan.md 切片 E“既有 e2e 跟着改定位”、切片 W 的测试
+问题：计划只列了 agent-messages-rail、agent-messages-float、bots-chat、no-model 四个 e2e。实际还会坏或要改断言的：
+- e2e/workbench-side-rail-segment.e2e.ts：96 行按 `[data-rail-toggle]` 找展开按钮；547-556 行断言收着时键盘顺序是“入口……、expand、item:一、item:二、item:三、foot”，按钮挪到底段后这个顺序要变。它用的是测试视图 src/web/testing/sample-views.ts（`data-sample-rail-item`），这个样例视图也得照新合同把按钮画进底段，计划没提。
+- e2e/agent-conversation.e2e.ts:98-124、914（点底段“会话历史”展开、会话一页点一行）；e2e/text-selection.e2e.ts:117（会话面板在右轨完整列表里）；e2e/agent-slash-commands.e2e.ts:158（从会话历史点开）；e2e/workbench-scenes.e2e.ts:94-95（`[data-messages-page=bot]`、`[data-messages-nav]`）；e2e/lab-agent-ui.e2e.ts:1345-1375（导航页签、`data-strip-session`、底段汇总）。
+- 右栏缺省多一个“会话”入口后：e2e/workbench-containers.e2e.ts 里数右栏入口、量入口位置的用例（269、291、1754-1836 一带），以及默认布局的单测（web/state/default-tree.test.ts 等）要核对。
+- 单测与 dom：src/plugins/agent/web/messages-model.test.ts、nb-agent-ui/src/vue/messages/AgentMessages.dom.test.ts、web/state/layout-present.test.ts（standbyViews 加了常驻），以及“搜索会话”命令的测试。
+另外切片顺序 W→U→A→E 把全部既有 e2e 的改动压到最后：W 段改了按钮位置与 6 格，W 段结束时 workbench-side-rail-segment 就已经红了，到 E 段才发现的话无法区分是哪段引入的。
+证据：上述文件行号（grep `data-messages-page|data-messages-nav|data-strip-session|会话历史|全部 bot|data-rail-toggle`）。
+建议：把这份清单写进 plan.md 的 E 段，并按切片拆：W 段自己跑并改 workbench-side-rail-segment、workbench-side-rail、workbench-containers 与 sample-views；U/A 段各自改 agent-* 与 lab-agent-ui。每段提交前跑覆盖它的那几个文件。新加的缺省视图要过一遍“已存的布局里没有这个视图时放到哪”的单测（views.md 的新增视图落位规则）。
+
+## 17. 重要 —— “入口带竖排最多 6 格”写在左右两条侧轨共用的“三段”里，会把左边活动栏也截到 6 格
+位置：ui/workbench-layout.md 输出 50“三段”的 planned 句；plan.md 切片 W“WorkbenchToolStrip：竖排最多 6 格”
+问题：输出 50 开头写“左轨就是活动栏”，“三段”是两条侧轨共用的描述；WorkbenchToolStrip 也是两边共用一个组件（按 `region` 分 sidebar 与 auxiliarybar，WorkbenchToolStrip.vue:407、601-618）。照现在的写法实现，左边活动栏多于 6 个入口时也会露 5 个加“更多”。定稿说的是右侧轨（report.md“侧轨最多 6 格……免得把头像挤没”，截图 rail3、rail6、rail9 都是右轨），左边活动栏没有头像要保。现行的左边按高度放不下才进“更多”（输出 22），这是一次没被讨论的行为变化，也会影响左轨相关的 e2e。
+证据：workbench-layout.md 输出 50；WorkbenchToolStrip.vue；定稿 report.md 与 shots/rail*.png。
+建议：Spec 写成“右轨的入口带竖排最多 6 格”（或“有视图段时”），左边活动栏照旧；ToolStrip 用属性传上限，不按组件写死。若开发者确实要两边都截，单独拿出来问。
+
+## 18. 次要 —— 追问模式与 bot 档“发话即拒绝挂着的事项”的关系没写
+位置：conversation.md 输出 83“追问”；plan.md 切片 U“发出走新动作 work.follow-up”
+问题：bot 档里在主对话发话时，有挂着的同步事项就带 `settlePending: "deny"`（session-host.ts:1568-1571，settleCount 只数本会话的同步事项），输入框上写“发出会拒绝 N 项等你处理的事”（bots-chat.e2e.ts:206 断言这句）。追问时话发给子会话、不进主对话：这句提示要不要藏、主对话挂着的事项会不会被这次追问拒绝，Spec 没写。反过来，追问的那件活自己若正等你批准，追问是否顺带拒绝它（子会话是会话档，在子会话里直接发不会拒绝）也没写。若 `work.follow-up` 复用现有的发送管线、目标仍按当前会话（主对话）取 settleCount，就会把主对话的审批误拒。
+证据：neuro-book/src/plugins/agent/web/session-host.ts:1494、1568-1571、2688（owned 时 placement 是 dock）；e2e/bots-chat.e2e.ts:197-213。
+建议：83 补一句“追问不结算主对话挂着的事项，输入框上不写‘发出会拒绝’；这件活自己的审批不因追问被拒（同在子会话里发）”；实现上 work.follow-up 单独组 `send` 参数，不经主对话的 settleCount；dom 测试断言追问模式下这句提示不在。
+
+## 19. 次要 —— 输出 83 与 bots/view 输出 2 缺几种状态：读取中、读失败、只剩停掉的、“留着的话”
+位置：conversation.md 输出 83 第一、六条；bots/view.md 输出 2 的 planned 句
+问题：
+- 83 没有读取中与读失败：`tree` 还没到时那一条在不在（到了才出现会让输入框跳一下）；`tree` 失败或 `result-too-large`（remote.ts:276 的失败码）时写什么。82 写了“读失败写原因与重试”，83 没有。
+- 汇总只列等你、在做、没成，“都结束了写 N 件都完了”。只剩停掉的（例如 2 件停掉、其余做完）算不算“都结束了”？照字面会写“N 件都完了”，把停掉的也说成完了；定稿 app.js:166 的 `live` 判断也要对一下。
+- “收走”按会话记在浏览器本地，没写上限与过期（同类的草稿有“至多 10 条、30 天”，输出 29）。
+- bots/view 输出 2 的第二行四选一：activity 的 `held`（只有用户能放行的留着的话，activity.ts 把它算进等你处理）归到哪一样没写；照现行“等你处理”算的话，新写法会写成“等你点头”，可那不是审批。
+- 82 的“回到聊天”列了按 `Esc`，但会话视图被拖到左栏时按 Esc 要不要也切回消息视图、焦点去哪，没写。
+建议：83 补“tree 还没到时不画这一条；读失败时这一条写原因与重试，不挡输入框”；“都结束了”写清是“没有等你、在做、没成”，停掉的件数另写“N 件停掉”；“收走”加上限与过期；bots/view 输出 2 写明 held 显示为“有话等你放行”或并入“等你点头”；82 写明左栏时 Esc 的行为。
+
+## 20. 次要 —— 经过的读取：整份重读 `path` 代价大；`tree` 的当前一步只给 16 个后代
+位置：plan.md“接口够不够”第三条（“treeChanged 时节流重读”）、切片 A 的 work-steps.ts；conversation.md 输出 82“一行”、84 末句
+问题：
+- `path` 按页从根读，条目是完整日志事件，`toolStarted` 带完整参数（写文件的整段内容也在里面）。计划写 treeChanged 时节流重读，treeChanged 至多每秒 4 次，在做的活每次重读整条路径，长子会话的流量与解析开销都不小。`path` 交回 `next`，可以只往后读。
+- `tree` 的 `step`、`tools` 至多给 16 个后代（按开始时间取最近的，subagents.md 输出 21），而且算的是全部后代，孙会话也占名额。验收 29 是 14 件活加可能的孙会话，有些在做的行会拿不到当前一步。82 的“在做写当前一步”与 bots/view 2 的“只有一件写它的当前一步”都要有兜底。
+建议：work-steps.ts 记住上次读到的 `next`，只追加读；遇到分支切换（rewind）时从头读。Spec 82 补“拿不到当前一步时写‘在做’与用时”，84 末句已有的兜底（读不到路径时只写 tree 的 step）再加“step 也没有时写‘在做’”。
+
+## 21. 次要 —— 名单只剩联系人之后，没有任何归属插件（bots 停用）时消息视图只剩一块盖层
+位置：conversation.md 输出 2 的 planned 句、57“展开，一个 bot 一行”、首屏盖层“按钮展开名单”
+问题：以前没有联系人时还能在会话一页里开、找普通会话。新版名单只列联系人，加号“没有提供者能建时不画”。没有归属插件（nbook.bots 停用或撤回）时，消息视图是“选一个 bot 开始聊天”的盖层，按钮展开一张空名单，名单上什么入口都没有；普通会话只能经会话视图或命令面板新建。bots/view.md:56 的“还没有 bot”只管“有提供者、零个联系人”。
+证据：bots/view.md 第 56 行；conversation.md 输出 2、57。
+建议：57 补一句“没有任何归属插件时，名单写‘没有可聊的 bot’，并给‘新对话’（同会话视图头上的，输出 82）”，或者盖层直接给“新对话”。
+
+## 22. 次要 —— 浮动窗展开时“回到停靠”与视图顶行的分工没有定，`window` 位置也没有 `head`
+位置：plan.md 切片 W“浮动窗……看 WorkbenchFloatRailHandle 与 nb-agent-ui 的自绘头怎么分工后定改法”；views.md 输出 21“接口”（window 的 planned 句）；conversation.md 57“浮动窗的窄与宽”
+问题：停靠时视图把顶行按钮送进宿主给的 `head`；浮动窗的 `{kind: "window"}` 没有 `head`，Spec 只写“展开时留空的是顶行最左的一格”，也就是视图自己画整条顶行、给宿主留一格。同一个视图在两处的顶行由谁画不一样，计划也还没定改法。定稿 report.md 写了“浮动窗（宽）的‘回到右边栏’从最右挪到左边第一格”，并要求“左边视图图标、右边搜索与加号”同一条中线，两处画法不同时很难对齐。
+建议：开工前定下来并写进 Spec：window 位置同样给 `head`（宿主画顶行、最左一格是回到停靠，视图只送按钮），这样停靠与浮动是同一套；Lab 场景覆盖浮动窗宽窄两种。
+
+## 23. 重要 —— “停掉”一件活只停直接子会话的那次运行，它后台派出的孙会话照跑，活的状态可能一直是“在做”
+位置：conversation.md 输出 82“停掉（同输出 43 的停止）”、83“看一件”的停掉；plan.md“接口够不够”第四条（stopRun）
+问题：83 规定“更深的后代算在派出它们的那件活里”，所以一件活的“在做”应当包括它的孙会话。`stopRun` 只对直接子会话 `abort`（session-host.ts:596-602）；按 subagents.md 输出 16，中止只连带“前台在等的、由它启动的”子代理，`async` 派出、已转后台的照常跑。用户点“停掉”之后，后台孙会话继续跑、继续花钱，这件活（若按后代合并状态，见第 3 条）仍显示“在做”，看起来像停不掉。t19 设计第七节把这件事列为缺口 4（`abortTree`）。
+证据：subagents.md 输出 16；web/session-host.ts:596-602；t19-bot-multichat/design.md 第七节第 4 小节表格“停（连后代一起）”与缺口 4。
+建议：不改服务端也能做：浏览器按 `tree` 对这件活里所有 `running` 的会话逐个以用户身份 `abort`（带各自 runId），先停叶子再停直接子会话，部分失败时在会话提示里写“有 N 个没停下”。把这个做法写进 83 与计划；或者明确“停掉只停这一层，后台派出的另算”并作为已知限制，同时让活的状态只看直接子会话（与第 3 条的合并规则一起定）。
+
+## 24. 重要 —— 书房的滑出聊天也是 bot 的主对话：43 说不画子代理入口，54 说“子代理入口照常”，tray 在不在书房里没写
+位置：conversation.md 输出 43 的 planned 句、输出 54“点看板娘”（“（planned）子代理入口照常，进了子会话后头上的路径回主对话”）、输出 83
+问题：43 的新句是“bot 的主对话里不画这个入口，派出去的活在输入框上面一条里管”，没限定在消息视图；书房面板开的正是 bot 的主对话（54），54 却写子代理入口照常。两条直接冲突。83 的 tray、追问、“在会话里看”（要揭示会话视图，而书房没有视图区）在书房里怎么办，也没写。计划切片 A 只提“会话宿主：bot 主对话交出 tray 数据”，没提书房的第三个对话位置。
+证据：conversation.md 输出 43、54；输出 54“面板有自己的宿主（第三个对话位置）”。
+建议：定一种并写进 43、54、83：(a) 书房里也用 tray，但去掉“在会话里看”（没有视图区），其余同消息视图；或 (b) 书房里照旧画子代理入口与停靠区，tray 只在消息视图里。两种都要在计划的测试里覆盖书房（DeskCompanion 相关 dom 测试已有，src/plugins/agent/web/components/DeskCompanion.dom.test.ts）。
+
+## 25. 次要 —— 删掉的 bot 派出去的活在会话视图里消失，哪里都找不到
+位置：conversation.md 输出 82“按 bot 分组”“自己开的”
+问题：82 按联系人分组，bot 删掉后它不再是联系人，组没了；它的子会话又因为根有归属，不在会话面板的列表里（sessions.md 输出 25），也就不在“自己开的”。这些子会话还在（t19 设计第七节第 6 小节主张照旧列出并标“所属 bot 已删除”），但这一版界面上没有入口，只能靠 `focus-session` 一类旧链接打开。
+建议：82 写成已知限制（“删除的 bot 的活不在会话视图里，等 owned 查询”），或者给一组“已删除的 bot”（需要能按归属列根，属于 t19 的缺口 1，不在这一批）。写明即可。

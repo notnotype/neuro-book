@@ -49,7 +49,7 @@ owners:
 8. **置顶。** 贡献实现的 `setPinned(id, pinned)` 调远程 `setPinned`（[`bots.md`](bots.md) 输出 24）：成功交回 `{ok: true}`；失败交回 `{ok: false, code}`，`code` 是远程的失败码（`unknown-bot`、`storage-failed`）或通道的码。不先改本地的联系人：`pinnedAt` 等 `botsChanged` 推来再变。入口停止之后，消息视图那一侧的调用得 `provider-stopped`（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
 9. **宿主提醒。** 贡献实现的 `reminders(ownerId)` 读服务端随 bot 数据推来的状态（[`bots/memory.md`](memory.md) 输出 11），给出“人设已变”（带“重新载入”动作）与“记忆有问题”（无动作），文字短句；状态变了即变，不用刷新页面。入口停止时没有提醒。
 
-10. **添一位 Bot**（planned，开发者 2026-12-20 定稿）：贡献实现另给 `presets()` 与 `create(presetId)`（转调远程 `presets`、`create`，[`bots.md`](bots.md) 输出 20–22）。消息视图名单顶上一行的加号（[`agent/conversation.md`](../agent/conversation.md) 输出 57）贴着它往下开一个浮层，右边对齐加号：列可用的预设，一个一行（头像与名字，声明里有说明时写在下面一行），点一个就用它建；正在建时那一行转圈、别的行不可点；建好关掉浮层，在聊天区打开新 bot 的主对话（有了 bot 下一步几乎必然是和它说话）。建失败时浮层留着，在那一行下面写原因（失败码的文字归 `nbook.bots`），可以再点。读不到预设时写原因与“重试”；没有可用的预设时写“没有可用的预设”。“自己写一个”不在这一版。
+10. **添一位 Bot**（planned，开发者 2026-12-20 定稿）：贡献实现另给 `presets()` 与 `create(presetId)`：前者转调远程 `presets`，后者转调远程 `create`，名字取预设的名字（预设名已合名字规则，[`bots.md`](bots.md) 输出 20–22），不另起名。消息视图名单顶上一行的加号（[`agent/conversation.md`](../agent/conversation.md) 输出 57）贴着它往下开一个浮层，右边对齐加号：列可用的预设，一个一行，写名字（预设没有头像与说明可交，行首画名字的首字），点一个就用它建；正在建时那一行转圈、别的行不可点；建好之后那一行接着转圈，等新 bot 出现在联系人里（`botsChanged`）再关掉浮层、在聊天区打开它的主对话；超过 10 秒还没出现时停下转圈，写“建好了，但还没出现在名单里”。建失败时浮层留着，在那一行下面写原因（失败码的文字归 `nbook.bots`），可以再点。读不到预设时写原因与“重试”；没有可用的预设时写“没有可用的预设”。没有 `presets`、`create` 的提供者不出加号。“自己写一个”不在这一版。
 
 ## 状态与转换
 
