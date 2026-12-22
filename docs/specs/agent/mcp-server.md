@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: agent.mcp-server
 owners:
   - nbook.mcp-server
@@ -103,8 +103,17 @@ Smoke：真实应用加样例作品，用官方客户端列工具、读正文、
 
 ## 实现合同
 
-待实现。
+- **公开入口**：HTTP 路由 `/api/nbook.mcp-server/mcp`；`nbook/plugins/mcp-server/shared/contracts`（入口路径 `MCP_ENDPOINT_PATH`、地址 `mcpUrl`、缺省客户端名、工具超时），转发命令与设置页都用这一份。
+- **owner 与依赖方向**：`nbook.mcp-server` 依赖 `nbook.agent` 的服务 `externalAgentKey`（工具、`guide`、调用）与宿主的 HTTP 路由点、诊断、时钟；协议、版本协商与流式应答归官方 SDK `@modelcontextprotocol/server`，每个请求一个无状态的服务端实例。设置页只读 `nbook.agent` 的两项设置，改在它们自己的分区。命令行 `src/cli/mcp.ts` 只依赖入口地址，不依赖插件内部。
+- **关键不变量**：
+  - 服务端不存连接：身份与绑定每个请求从地址读；旧协议的会话头只用来配对取消，服务端不记、不验证（输出 1、11，`mcp-server.test.ts`“应用重启”“旧协议的取消没带 Mcp-Session-Id”）。
+  - `Origin` 与 `Authorization` 在进 SDK 之前就拒绝（输出 3、4，`mcp-server.test.ts`“入口的核对”）。
+  - 工具调用的应答一律是事件流，等批准时随第一次保活发出响应头（输出 10，“等批准时响应头与保活照发”）。
+  - 换名后撞名的工具都不列，诊断每个工具只写一次（输出 5，`backend/handler.test.ts`）。
 
 ## 证据
 
-- 批准依据：开发者 2026-12-20 的答复，见 [w00072 t01 计划](../../../.agents/works/w00072-mcp-server/tasks/t01-design-and-impl/plan.md)。
+- 批准依据：开发者 2026-12-20 的答复，见 [w00072 t01 计划](../../../.agents/works/w00072-mcp-server/tasks/t01-design-and-impl/plan.md)；Codex 配置带 `default_tools_approval_mode`（输出 12）依据开发者 2026-12-22 在事项 68 的决定。
+- 实现入口：[`handler.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.ts)、[`tools.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/tools.ts)、[`cancels.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/cancels.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/plugin.ts)、[`contracts.ts`](../../../packages/neuro-book/src/plugins/mcp-server/shared/contracts.ts)、[`client-configs.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.ts)、[`McpServerPage.vue`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.vue)、[`mcp.ts`](../../../packages/neuro-book/src/cli/mcp.ts)
+- 合同测试：[`mcp-server.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/mcp-server.test.ts)（真实服务端、官方 MCP 客户端，新旧两代协议）、[`handler.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.test.ts)、[`client-configs.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.test.ts)、[`McpServerPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.dom.test.ts)、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/locales.test.ts)、[`mcp.test.ts`](../../../packages/neuro-book/src/cli/mcp.test.ts)
+- Smoke：[`external-approvals.e2e.ts`](../../../packages/neuro-book/e2e/external-approvals.e2e.ts)（`bun run test:e2e`，生产构建、真实 Chrome，官方 MCP 客户端写入、页面出卡与设置页）
