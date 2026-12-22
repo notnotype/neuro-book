@@ -1981,6 +1981,27 @@ describe("命令、草稿与输入历史（输出 28–30）", () => {
         await until("读回来", () => h.ctx().composer.draft.text === "规划第三幕的细纲");
     });
 
+    test("transient 的填入（教学替你写的一句）：换输入框里的字，编辑器报回来也不存，存着的草稿不动；用户改了才存", async () => {
+        const w = await world();
+        const stored = new Map<string, string>();
+        const h = await harness(w, {drafts: {read: async (session) => stored.get(session) ?? null, write: (session, text) => void stored.set(session, text)}});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        const session = h.host.sessionId.value!;
+        h.host.act({type: "composer.fill", text: "原来的草稿"});
+        h.host.act({type: "composer.fill", text: "读读这章开头", transient: true});
+        expect(h.ctx().composer.draft.text).toBe("读读这章开头");
+        h.host.act({type: "composer.draftChanged", text: "读读这章开头"});
+        // 切走时落盘的是原来的草稿；切回来读到的也是它。
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        expect(stored.get(session)).toBe("原来的草稿");
+        await h.host.open(session);
+        await until("读回原来的草稿", () => h.ctx().composer.draft.text === "原来的草稿");
+        h.host.act({type: "composer.fill", text: "读读这章开头", transient: true});
+        h.host.act({type: "composer.draftChanged", text: "读读这章开头，改一句"});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        expect(stored.get(session)).toBe("读读这章开头，改一句");
+    });
+
     test("输入历史：当前路径上用户的话，最新在前，去重，不含补充说明", async () => {
         const w = await world();
         const h = await started(w);

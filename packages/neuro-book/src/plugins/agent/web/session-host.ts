@@ -622,6 +622,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         cancelDraftSave = deps.schedule(flushDraft, DRAFT_SAVE_DELAY_MS);
     };
 
+    /** `transient` 填进去的那一句（教学）：编辑器把它报回来时不存成草稿。用户改了它、或别的填入之后清掉。 */
+    let transientText: string | null = null;
+
     /** 换视图里的草稿，不算用户改的：切会话、读回存着的。 */
     const setDraftSilently = (text: string): void => {
         draft = {text, version: draft.version + 1};
@@ -2303,11 +2306,21 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 draftText = action.text;
                 // 原地改、版本不变：已挂着的输入框不重载（光标不跳），之后新挂的输入框（切场景、切模式）从这里取到最新的字。
                 draft.text = action.text;
+                // 编辑器对替用户填的那一句的回声不算用户打的字：不存，存着的草稿不动（conversation.md 输出 80）。
+                if (action.text === transientText) return;
+                transientText = null;
                 noteDraft(action.text);
                 return;
             // 第一屏的开场指令：换掉输入框里的文字，与在输入框里打的字一样存成草稿（conversation.md 输出 41）。
+            // `transient` 的（教学替用户写的一句）只换输入框里的字，不存。
             case "composer.fill":
-                setDraft(action.text);
+                if (action.transient === true) {
+                    transientText = action.text;
+                    setDraftSilently(action.text);
+                } else {
+                    transientText = null;
+                    setDraft(action.text);
+                }
                 bump();
                 return;
             case "composer.attachmentAdded":

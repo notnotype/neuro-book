@@ -195,6 +195,21 @@ describe("AgentConversationView", () => {
         });
     });
 
+    it("composer-top 插槽在输入框上面；attention 写在根的 data-attention 上，没给时不写", async () => {
+        const view = mount(AgentConversationView, {
+            props: {ctx: context(), registry, locale: "zh-CN", services: {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []})}, attention: "send"},
+            slots: {"composer-top": () => h("div", {"data-probe-top": ""}, "引导")},
+            attachTo: document.body,
+        });
+        expect(view.get(".agent-conversation-view").attributes("data-attention")).toBe("send");
+        const top = view.get("[data-probe-top]").element;
+        const composer = view.get("[data-agent-composer]").element;
+        expect(top.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        await view.setProps({attention: null});
+        expect(view.get(".agent-conversation-view").attributes("data-attention")).toBeUndefined();
+        view.unmount();
+    });
+
     it("消息流带 data-nb-agent=\"skip\"，输入框不在它里面（边界与兼容）", () => {
         const view = mountView("zh-CN");
         expect(view.get("[data-agent-stream]").attributes("data-nb-agent")).toBe("skip");

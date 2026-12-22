@@ -71,6 +71,11 @@ const props = withDefaults(defineProps<{
     statusLine?: StatusLineSetting;
     /** 头的右列最后画“关闭”，点了发 `close`：宿主把对话放在可关的面板里时用。 */
     closable?: boolean;
+    /**
+     * 要用户点的那个按钮：`send` 是发送，`approve` 是审批的“批准”（一批都选完、“提交”可用时换成“提交”），向导与停靠区都算。
+     * 写在根的 `data-attention` 上，光只由这里的样式画；宿主拿它给操作引导用，包里不认识引导。
+     */
+    attention?: "send" | "approve" | null;
 }>(), {
     viewMode: undefined,
     teleportTarget: false,
@@ -87,6 +92,7 @@ const props = withDefaults(defineProps<{
     draftProfile: null,
     welcome: null,
     closable: false,
+    attention: null,
 });
 
 const slots = defineSlots<{
@@ -94,6 +100,8 @@ const slots = defineSlots<{
     sessions?: (scope: {close: () => void}) => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
+    /** 停靠区与输入框之间，宿主放的一条（操作引导）。随输入框一起：等用户回答、输入框藏起来时也还在。 */
+    "composer-top"?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -506,7 +514,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </script>
 
 <template>
-    <section class="agent-conversation-view">
+    <section class="agent-conversation-view" :data-attention="props.attention ?? undefined">
         <AgentConversationHead
             v-if="props.header"
             :ctx="props.ctx"
@@ -637,6 +645,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
         <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
         <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
         <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
+        <slot name="composer-top" />
         <AgentConversationComposer
             v-show="!waitingForUser"
             ref="composerRef"
@@ -877,7 +886,39 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     opacity: 0;
 }
 
+/*
+ * 引导的光（`attention`）：按钮外扩一圈淡出的强调色。审批一批都选完、“提交”可用时光从“批准”移到“提交”。按钮在子组件里，
+ * 所以用 :deep。
+ */
+.agent-conversation-view[data-attention="send"] :deep([data-composer-action="send"]:not(:disabled)),
+.agent-conversation-view[data-attention="approve"] :deep([data-approval-decision="allow"]),
+.agent-conversation-view[data-attention="approve"] :deep([data-approval-submit]:not(:disabled)) {
+    animation: acv-attention 1.8s var(--ease-layout) infinite;
+}
+.agent-conversation-view[data-attention="approve"]:has([data-approval-submit]:not(:disabled)) :deep([data-approval-decision="allow"]) {
+    animation: none;
+}
+@keyframes acv-attention {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-main) 50%, transparent);
+    }
+    70%,
+    100% {
+        box-shadow: 0 0 0 9px transparent;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .agent-conversation-view[data-attention="send"] :deep([data-composer-action="send"]:not(:disabled)),
+    .agent-conversation-view[data-attention="approve"] :deep([data-approval-decision="allow"]),
+    .agent-conversation-view[data-attention="approve"] :deep([data-approval-submit]:not(:disabled)) {
+        animation: none;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 40%, transparent);
+    }
+    .agent-conversation-view[data-attention="approve"]:has([data-approval-submit]:not(:disabled)) :deep([data-approval-decision="allow"]) {
+        box-shadow: none;
+    }
+
     .acv-history__loading {
         animation-duration: 0s;
     }

@@ -779,7 +779,8 @@ export type BuiltinAgentViewAction =
     | {type: "composer.stop"; clearQueue?: boolean}
     | {type: "composer.draftChanged"; text: string}
     // 把一段文字放进输入框（第一屏的开场指令）：宿主换掉草稿、版本加一，编辑器才会显示它。`draftChanged` 方向相反，是编辑器报告用户打的字。
-    | {type: "composer.fill"; text: string}
+    // `transient`：只换输入框里的字、不存成草稿（宿主的操作引导替用户写的一句），存着的草稿不动。
+    | {type: "composer.fill"; text: string; transient?: boolean}
     | {type: "composer.attachmentAdded"; localId: string; kind: "image" | "file"; file: File}
     | {type: "composer.attachmentRetry"; localId: string}
     | {type: "composer.attachmentRemoved"; localId: string}
