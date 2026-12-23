@@ -23,10 +23,12 @@ type Props = {view: Omit<OnboardingView, "message">; error: string | null; accou
 const THEMES = [
     {id: "nbook", name: "米黄", thumbnails: THEME_THUMBNAILS.nbook ?? null},
     {id: "xiang", name: "缃黄", thumbnails: THEME_THUMBNAILS.xiang ?? null},
+    {id: "nbook.theme-study.study", name: "书房", thumbnails: THEME_THUMBNAILS["nbook.theme-study.study"] ?? null},
     {id: "macos", name: "macOS", thumbnails: THEME_THUMBNAILS.macos ?? null},
     {id: "eye-green", name: "护眼绿", thumbnails: THEME_THUMBNAILS["eye-green"] ?? null},
-    {id: "eye-sepia", name: "护眼米黄", thumbnails: THEME_THUMBNAILS["eye-sepia"] ?? null},
-    {id: "nbook.theme-study.study", name: "书房", thumbnails: THEME_THUMBNAILS["nbook.theme-study.study"] ?? null},
+    {id: "eye-sepia", name: "素笺暖", thumbnails: THEME_THUMBNAILS["eye-sepia"] ?? null},
+    {id: "moon-gray", name: "月影灰", thumbnails: THEME_THUMBNAILS["moon-gray"] ?? null},
+    {id: "acme.paper", name: "插件给的一个名字很长的主题", thumbnails: null},
 ];
 
 const CHOOSE: ConnectView = {mode: "choose", provider: null, secret: "", name: "", address: "", phase: "idle", failure: null, connected: null};
@@ -72,7 +74,8 @@ const SIGNED_OUT: AccountView = {status: {phase: "signed-out", configured: true,
 function scenes() {
     return [
         {id: "appearance", label: "第 1 步：外观与语言", input: at(1)},
-        {id: "appearance-dark", label: "第 1 步：选了暗色", input: at(1, {appearance: "dark", dark: true, theme: "eye-green"})},
+        {id: "appearance-dark", label: "第 1 步：选了暗色", input: at(1, {appearance: "dark", dark: true})},
+        {id: "appearance-more", label: "第 1 步：选中的在“更多主题”里", input: at(1, {theme: "eye-green"})},
         {id: "appearance-english", label: "英文界面（第 1 步）", input: at(1, {locale: "en-US"})},
         {id: "account", label: "第 2 步：登录", input: {...at(2), slots: {account: true}}},
         {id: "account-none", label: "第 2 步：这个版本没有账号登录", input: at(2, {account: {available: false, phase: null, name: null}}, {accountSlot: false})},

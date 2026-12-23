@@ -50,7 +50,7 @@ owners:
    “跳过引导”“开始写作”与 Esc 关掉引导并写记录；写不成时记诊断，下次还会出现；另一个窗口已写过记录也算成功。标题栏关窗、重载页面不写记录。几个窗口同时首次就绪时可能各开一个，先完成的写了记录，其余的随之关掉。引导是模态，开着时设置窗口这类浮动窗口在它后面。手动打开时不看记录；已开着时什么也不做。
 2. **固定大小的框。** 窗口框宽 `min(860px, 92cqw)`、高 `min(616px, 86cqh)`（容器单位，应用里就是视口），五步之内、每一步的所有子状态里（展开服务商小格、测试连接中、失败、纯手搓收起态）框的宽高不变，内容在框里居中、需要时框内滚动；底部状态行高度固定预留，出错或测试结果出现不推动布局。
 3. **五步与进度。** 顶部五段进度，读屏读作“第 N 步，共 5 步：<步名>”；底部两颗按钮，位置每步一致：左边第一步是“跳过引导”、其余是“上一步”；右边是往前走的一颗：第一、三步“下一步”，第二步没登录时“跳过此步”（次要样式）、登录后“下一步”，第四步没连好时“先跳过，以后在设置里配”（次要样式）、连好后“已连好，继续”，第五步“开始写作”。左边的状态行常驻一格，出错或结果出现不推动按钮。
-4. **第一步：外观与语言。** 主题（每个已接受的主题一张卡片，内置主题带亮、暗两张书架缩略图，插件给的只写名字；用户自建的不列，当前主题不在列表里时不选中任何卡片）、明暗（亮色、暗色、跟随系统）、界面语言（宿主支持的全部语言）。点选当场生效（页面立即换），写入失败时回到原来的值并在状态行说明。
+4. **第一步：外观与语言。** 主题（每个已接受的主题一张卡片，内置主题带亮、暗两张写作景预览、按当前明暗显示，插件给的没有预览；用户自建的不列，当前主题不在列表里时不选中任何卡片）、明暗（亮色、暗色、跟随系统）、界面语言（宿主支持的全部语言）。先只列四张主推的大卡（米黄、缃黄、书房、macOS；某个没有时由后面的补上），其余收在“更多主题”里，点开接在下面；当前主题在里面时直接展开，选中的那张始终看得见。明暗与界面语言是主题下面一行里的两个分段控件，窄屏折行。点选当场生效（页面立即换），写入失败时回到原来的值并在状态行说明。
 5. **第二步：登录。** 账号面板由 `nbook.account` 经插槽给出：没登录时说明登录的好处（含免费体验额度即将开放的一句软提示）并给“登录”；点“登录”按 [`runtime.account-login`](../runtime/account-login.md) 的登录界面行为在新页签里走官方站授权，面板读到进行中时显示“等待授权”与“取消”，登录成功后显示名字首字的头像、名字与用户名；账号服务不可用或没有配置客户端时显示“这个版本没有开放账号登录，可以直接跳过”。“跳过此步”记下“先不登录”。登录不是继续的条件。
 6. **第三步：写作偏好。**
    - **工作台模式**：场景模式（推荐）与 IDE 模式两张并排卡片，各带一幅纸墨风格的工作台缩略示意；选定写入 `defaultMode`。
@@ -120,7 +120,7 @@ Smoke：场景 1、4、7 与场景 5 的浏览器部分由 `onboarding.e2e.ts` �
 
 ## 证据
 
-- 批准依据：开发者 2026-12-17 在 w00070 t01 评审板确认采纳“可选登录、可跳过”的入口引导方向；五步划分、文案与固定框尺寸来自 w00070 t06 的任务简报。
+- 批准依据：开发者 2026-12-17 在 w00070 t01 评审板确认采纳“可选登录、可跳过”的入口引导方向；五步划分、文案与固定框尺寸来自 w00070 t06 的任务简报。第一步四张主推大卡、“更多主题”与明暗语言并成一行：开发者 2026-12-23 看过桌面版真机图后选定方案 B。
 - 实现入口：[`onboarding.ts`](../../../packages/neuro-book/src/plugins/onboarding/web/onboarding.ts)、[`OnboardingWizard.vue`](../../../packages/neuro-book/src/plugins/onboarding/web/components/OnboardingWizard.vue)、[`connect-ai.ts`](../../../packages/neuro-book/src/plugins/onboarding/web/connect-ai.ts)。
 - 合同测试：[`onboarding.test.ts`](../../../packages/neuro-book/src/plugins/onboarding/onboarding.test.ts)、[`connect-ai.test.ts`](../../../packages/neuro-book/src/plugins/onboarding/connect-ai.test.ts)、[`OnboardingWizard.dom.test.ts`](../../../packages/neuro-book/src/plugins/onboarding/web/components/OnboardingWizard.dom.test.ts)、[`onboarding-service.test.ts`](../../../packages/neuro-book/src/plugins/desktop/onboarding-service.test.ts)（桌面几行）、[`scene-commands.test.ts`](../../../packages/neuro-book/src/plugins/workbench/web/commands/scene-commands.test.ts)（写作偏好是缺省）、[`AccountPanel.dom.test.ts`](../../../packages/neuro-book/src/plugins/account/web/components/AccountPanel.dom.test.ts)（登录面板与头像）。
 - Smoke：[`onboarding.e2e.ts`](../../../packages/neuro-book/e2e/onboarding.e2e.ts)、[`onboarding-desktop.e2e.ts`](../../../packages/neuro-book/e2e/onboarding-desktop.e2e.ts)、[`account-shelf.e2e.ts`](../../../packages/neuro-book/e2e/account-shelf.e2e.ts)。

@@ -31,6 +31,8 @@
     "appearance": {
         "heading": "Appearance and language",
         "theme": "Theme",
+        "moreThemes": "More themes",
+        "fewerThemes": "Show fewer",
         "scheme": "Light or dark",
         "locale": "Language",
         "schemes": {

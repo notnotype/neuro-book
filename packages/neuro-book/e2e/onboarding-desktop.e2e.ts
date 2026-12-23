@@ -69,7 +69,7 @@ test("第一次打开桌面版：走完五步，外观写进用户层，最后�
 
     // 第一步：主题与明暗经切换命令写，界面当场换。
     await page.locator("[data-theme-card='macos']").click();
-    await page.locator("[data-scheme-card='dark']").click();
+    await page.locator("[data-first-run-scheme] [data-value='dark']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.workbench/theme": "macos", "nbook.workbench/appearance": "dark"});
     await expect(page.locator("html")).toHaveAttribute("data-nb-appearance", "dark");
     await toFinish(page);
@@ -133,7 +133,7 @@ test("便携版或设了状态根环境变量：最后一步只有关窗去向",
 
 test("Esc 跳过也写记录；已改的值不撤销；没走到最后一步，终端那一行不写", async ({page}) => {
     await openDesktop(page);
-    await page.locator("[data-scheme-card='dark']").click();
+    await page.locator("[data-first-run-scheme] [data-value='dark']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.workbench/appearance": "dark"});
     await page.keyboard.press("Escape");
     await expect(wizard(page)).toHaveCount(0);

@@ -90,20 +90,27 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
     const sizes: Array<[string, {width: number; height: number}]> = [["第 1 步", first]];
     const measure = async (name: string): Promise<void> => void sizes.push([name, await frameOf(page)]);
 
-    // 第 1 步：主题与明暗经切换命令写，界面当场换；内置主题都有缩略图。
+    // 第 1 步：主题与明暗经切换命令写，界面当场换；预览图亮、暗两张都载得出。
     await page.locator("[data-theme-card='macos']").click();
-    await page.locator("[data-scheme-card='dark']").click();
+    await page.locator("[data-first-run-scheme] [data-value='dark']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.workbench/theme": "macos", "nbook.workbench/appearance": "dark"});
     await expect(page.locator("html")).toHaveAttribute("data-nb-appearance", "dark");
     const loaded = await page.locator("[data-theme-card] img").evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0));
-    expect(loaded.length).toBe(7);
+    expect(loaded.length).toBe(8);
     expect(loaded.every(Boolean)).toBe(true);
-    // 两排卡片同一套列：宽与间隔相同，明暗的三张和上面的头三张左边对齐。
-    const columns = (selector: string) => page.locator(selector).evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect()).map(({left, width}) => ({left: Math.round(left * 10) / 10, width: Math.round(width * 10) / 10})));
-    const themes = await columns("[data-theme-card]");
-    expect(await columns("[data-scheme-card]")).toEqual(themes.slice(0, 3));
-    for (const [index, card] of themes.slice(1).entries()) expect(card.left - (themes[index]!.left + themes[index]!.width)).toBeCloseTo(12, 0);
+    await expect(page.locator("[data-theme-card='macos'] [data-theme-preview='dark']")).toHaveCSS("opacity", "1");
+    // 首屏四张大卡排成一行，内容不用滚就看得全。
+    const boxes = () => page.locator("[data-theme-card]").evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect()).map(({top, width}) => ({top: Math.round(top), width: Math.round(width)})));
+    const featured = await boxes();
+    expect(featured).toHaveLength(4);
+    expect(new Set(featured.map((card) => card.top)).size).toBe(1);
+    expect(Math.min(...featured.map((card) => card.width))).toBeGreaterThan(170);
+    expect(await page.locator("[data-onboarding-main]").evaluate((main) => main.scrollHeight - main.clientHeight)).toBe(0);
     await measure("第 1 步（暗色）");
+    // 展开“更多主题”：七个内置主题都在，外框不变。
+    await page.locator("[data-more-themes]").click();
+    await expect(page.locator("[data-theme-card]")).toHaveCount(7);
+    await measure("第 1 步（更多主题）");
 
     // 第 2 步：登录。没登录时前进按钮是“跳过此步”：不登录也能往下走。
     await nextStep(page, 2);
@@ -274,14 +281,19 @@ test("浏览器里最后一步同样有“发送哪些数据”、没有“桌�
 
 test("窄屏（390 宽）：外框不超出视口，页面不横向溢出，每一步的按钮都点得到", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
+    // 选中的主题在“更多主题”的最后一张：窄屏上要滚才到，打开时已经在可见区里。
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.workbench/theme": "moon-gray"}));
     await page.goto((await start()).url);
     await expect(wizard(page)).toBeVisible();
+    await expect(page.locator("[data-theme-card='moon-gray']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("[data-theme-card='moon-gray']")).toBeInViewport({ratio: 0.99});
     for (let step = 1; step <= 5; step += 1) {
         if (step > 1) await nextStep(page, step);
         const box = await wizard(page).boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(390);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        expect(await page.locator("[data-onboarding-main]").evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
         await expect(primary(page)).toBeInViewport();
     }
 });

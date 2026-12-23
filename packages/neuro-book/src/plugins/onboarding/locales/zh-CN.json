@@ -31,6 +31,8 @@
     "appearance": {
         "heading": "外观与语言",
         "theme": "主题",
+        "moreThemes": "更多主题",
+        "fewerThemes": "收起",
         "scheme": "明暗",
         "locale": "界面语言",
         "schemes": {

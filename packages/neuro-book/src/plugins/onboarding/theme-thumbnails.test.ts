@@ -4,14 +4,14 @@
  */
 
 import {describe, expect, it} from "bun:test";
-import {readdir, stat} from "node:fs/promises";
+import {readFile, readdir, stat} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
 import {descriptor as themeStudy} from "nbook/plugins/theme-study/plugin";
 import {WORKBENCH_THEMES_POINT} from "nbook/plugins/workbench/shared/contracts";
 import {BUILTIN_THEME_CONTRIBUTIONS} from "nbook/plugins/workbench/shared/themes";
 
-import {THEME_THUMBNAILS} from "./web/theme-thumbnails";
+import {FEATURED_THEME_COUNT, THEME_THUMBNAILS} from "./web/theme-thumbnails";
 
 describe("首次引导的主题缩略图", () => {
     it("每个内置主题亮、暗各一张，没有多余的文件", async () => {
@@ -24,5 +24,19 @@ describe("首次引导的主题缩略图", () => {
         for (const thumbnails of Object.values(THEME_THUMBNAILS)) {
             for (const url of [thumbnails.light, thumbnails.dark]) expect((await stat(fileURLToPath(url))).size).toBeGreaterThan(1000);
         }
+    });
+
+    it("主推的四个排在最前：米黄、缃黄、书房、macOS", () => {
+        expect(Object.keys(THEME_THUMBNAILS).slice(0, FEATURED_THEME_COUNT)).toEqual(["nbook", "xiang", "nbook.theme-study.study", "macos"]);
+    });
+
+    it("每张都是 640×480，14 张合计不超过 500 KB", async () => {
+        const files = await Promise.all(Object.values(THEME_THUMBNAILS).flatMap(({light, dark}) => [light, dark]).map((url) => readFile(fileURLToPath(url))));
+        for (const bytes of files) {
+            // 有损 WebP（VP8）的帧头：宽高各 14 位，在第 26、28 字节（小端）。
+            expect(bytes.toString("latin1", 8, 16)).toBe("WEBPVP8 ");
+            expect([bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff]).toEqual([640, 480]);
+        }
+        expect(files.reduce((sum, bytes) => sum + bytes.length, 0)).toBeLessThan(500 * 1024);
     });
 });
