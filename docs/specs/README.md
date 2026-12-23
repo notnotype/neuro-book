@@ -179,6 +179,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Agent 的会话服务 | [`agent/sessions.md`](agent/sessions.md) | 会话存放与句柄寿命、远程合同与失败码、帧的合并与补齐、大小上限、`startTask` 的幂等、停止的收口；交给后台任务清单的会话行（输出 30） |
 | 外部 Agent 调用工具 | [`agent/external.md`](agent/external.md) | 终端里的外部 Agent 经 `nbook` 调用开放工具：外部会话的 id 与归属、远程合同 `nbook.agent/external` 的五个方法、调用号与调用标识、开放工具的判据、读写锁、大结果成产物、重发不重复写、设置 `externalCalls`、写入的审批与审批卡、失败码 |
 | 外部 Agent 经 MCP 使用工具 | [`agent/mcp-server.md`](agent/mcp-server.md) | 应用端口上的 MCP 入口与 `nbook mcp` 转发，连接的身份与绑定、工具清单与结果在 MCP 里的样子、网页拦截、会话凭据的位置、设置页 |
+| 外部对话（Codex） | [`agent/external-sessions.md`](agent/external-sessions.md) | 在 NeuroBook 里和本机的 Codex 对话：进程与线程、自己的记录与列表、停止与续聊、记忆隔离、工具卡与审批的作用域、出错的说法 |
 | Agent 的运行保护 | [`agent/run-guards.md`](agent/run-guards.md) | `nbook.agent` 默认装上的扩展：费用告警与上限、重复工具调用的提醒与停止；重发次数与卡死超时的设置、设置分区 |
 | Agent 的内置工具 | [`agent/builtin-tools.md`](agent/builtin-tools.md) | `nbook.agent` 交出的 `read`、`write`、`edit`（hashline 与 replace）、`grep`、`glob`、`shell`、`ask`：参数、输出、上限、失败码、全局地址、`shell` 的地址替换与全文、审批预览 |
 | Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏、新建会话先选 Profile 的次序 |

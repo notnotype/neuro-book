@@ -1,0 +1,69 @@
+/** `nbook.agent/external-chats` 的服务端实现：把外部对话交给窗口。 */
+
+import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
+
+import type {externalChatsContract} from "../../shared/external-chats";
+import type {ExternalChats} from "./chats";
+
+export interface ExternalChatsRemoteOptions {
+    readonly chats: ExternalChats;
+    /** 按 id、短名或目录找已登记的作品，交回 id。 */
+    readonly findProject: (reference: string) => Promise<string | null>;
+}
+
+export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
+    return {
+        methods: {
+            prepare: async (_input, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare())),
+            list: async (_input, context) => context.ok({items: await chats.list()}),
+            create: async ({project}, context) => {
+                if (chats.stopping) return context.fail("agent-stopping");
+                const id = project === null ? null : await findProject(project);
+                if (project !== null && id === null) return context.fail("project-not-found");
+                return context.ok({chat: await chats.create(id)});
+            },
+            send: async ({chat, text}, context) => {
+                const result = await chats.send(chat, text);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            stop: async ({chat}, context) => {
+                const result = await chats.stop(chat);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            rename: async ({chat, title}, context) => {
+                const result = await chats.rename(chat, title);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            archive: async ({chat, archived}, context) => {
+                const result = await chats.archive(chat, archived);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            remove: async ({chat}, context) => {
+                const result = await chats.remove(chat);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            seen: async ({chat, seq}, context) => {
+                const result = await chats.seen(chat, seq);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            read: async ({chat, after}, context) => {
+                const result = await chats.read(chat, after);
+                return result.ok ? context.ok({items: result.items, done: result.done}) : context.fail(result.code);
+            },
+        },
+        events: {
+            changed: {
+                subscribe(_filter, sink, context) {
+                    if (context.signal.aborted) return;
+                    context.signal.addEventListener("abort", chats.onChanged(() => sink.next({})), {once: true});
+                },
+            },
+            log: {
+                subscribe({chat}, sink, context) {
+                    if (context.signal.aborted) return;
+                    context.signal.addEventListener("abort", chats.onLog(chat, (item) => sink.next(item)), {once: true});
+                },
+            },
+        },
+    };
+}

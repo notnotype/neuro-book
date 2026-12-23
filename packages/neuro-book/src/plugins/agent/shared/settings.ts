@@ -53,7 +53,7 @@ export const RUN_GUARDS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration =
     icon: "i-lucide-shield-check",
     category: "ai",
     order: 30,
-    groups: [{id: "requests"}, {id: "compaction"}, {id: "guards"}, {id: "resume"}, {id: "subagents"}],
+    groups: [{id: "requests"}, {id: "compaction"}, {id: "guards"}, {id: "resume"}, {id: "subagents"}, {id: "codex"}],
 };
 
 export const REQUESTS_SECTION = "nbook.agent.requests";
@@ -176,6 +176,17 @@ export const agentSettings = defineSettings("nbook.agent", {
         section: RUN_GUARDS_SECTION,
         group: "guards",
         order: 30,
+    },
+    /** 外部对话用的 Codex（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
+    codexPath: {
+        schema: Type.String({maxLength: 4096}),
+        default: "",
+        title: agentText("settings.codexPath.title"),
+        description: agentText("settings.codexPath.description"),
+        layers: ["user"],
+        section: RUN_GUARDS_SECTION,
+        group: "codex",
+        order: 10,
     },
     // 子代理与任务中心的上限（subagents.md、jobs.md）：缺省值与硬上限是 t14 第 27 条定的。
     subagentDepth: {

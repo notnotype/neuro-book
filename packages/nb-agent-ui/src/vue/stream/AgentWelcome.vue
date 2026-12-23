@@ -40,7 +40,8 @@ const subtitle = computed(() => {
     const name = props.identity?.name;
     // 起手式点不了时不再邀请“点一条试试”。
     if (name !== undefined) return t(starters.value.length > 0 && lock.value === null ? "welcome.withIdentity" : "welcome.plainIdentity", {name});
-    return t(recent.value.length > 0 ? "welcome.withRecent" : starters.value.length > 0 ? "welcome.withStarters" : "welcome.plain");
+    if (recent.value.length > 0) return t(starters.value.length > 0 ? "welcome.withRecent" : "welcome.recentOnly");
+    return t(starters.value.length > 0 ? "welcome.withStarters" : "welcome.plain");
 });
 /** 头像读不出来时退回星标徽章。 */
 const {src: avatar, onError: onAvatarError} = useBrokenAvatar(() => props.identity?.avatar ?? null);

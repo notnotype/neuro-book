@@ -21,8 +21,9 @@ export interface ApprovalsRemoteOptions {
 export function externalApprovalsRemote({approvals, titleOf, previews, preview}: ApprovalsRemoteOptions): RemoteImplementation<typeof externalApprovalsContract> {
     return {
         methods: {
-            list: async (_input, context) => context.ok({items: await Promise.all(approvals.list().map(async ({id, client, project, tool, args, effect, reason, cause, remember, requestedAt}) => ({
+            list: async (_input, context) => context.ok({items: await Promise.all(approvals.list().map(async ({id, client, chat, project, tool, args, effect, reason, cause, remember, requestedAt}) => ({
                 id, client, project: project === null ? null : {id: project.id, name: project.name, title: await titleOf(project.id)}, tool, args: trimRequest(args as JsonValue) as Record<string, unknown>, effect, requestedAt,
+                ...(chat === undefined ? {} : {chat}),
                 ...(reason === undefined ? {} : {reason}),
                 ...(cause === undefined ? {} : {cause}),
                 ...(remember === undefined ? {} : {remember}),

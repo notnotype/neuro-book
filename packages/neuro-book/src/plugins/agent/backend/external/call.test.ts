@@ -70,7 +70,7 @@ describe("服务停止", () => {
 
     test("tools、context、resolve 撞上停止时交回 agent-stopping，不是链路错误", async () => {
         const {sessions, external} = calls(stoppedService());
-        const remote = externalRemote({sessions, calls: external, agent: new ExternalAgent({sessions, calls: external, tools: null as never, files: null as never, ownerRoots: null as never, projectNames: null as never}), files: null as never, ownerRoots: null as never, projectNames: null as never});
+        const remote = externalRemote({sessions, calls: external, agent: new ExternalAgent({sessions, calls: external, chats: null as never, tools: null as never, files: null as never, ownerRoots: null as never, projectNames: null as never}), files: null as never, ownerRoots: null as never, projectNames: null as never});
         const context = {ok: (value: unknown) => ({ok: true, value}), fail: (code: string) => ({ok: false, code}), signal: new AbortController().signal} as never;
         expect(await remote.methods.tools({session: SESSION}, context)).toEqual({ok: false, code: "agent-stopping"});
         expect(await remote.methods.context({session: SESSION}, context)).toEqual({ok: false, code: "agent-stopping"});

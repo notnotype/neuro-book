@@ -49,6 +49,28 @@ describe("AgentSessionPanel", () => {
         expect(view.emitted("update:query")).toEqual([["钟声"]]);
     });
 
+    it("没看过的回复有一个点；给了 deletable 行菜单才有“删除…”，点了只发动作", async () => {
+        const menuOf = async (view: ReturnType<typeof panel>): Promise<HTMLElement[]> => {
+            const button = view.get("[data-panel-more]");
+            (button.element as HTMLElement).focus();
+            await button.trigger("keydown", {key: "ArrowDown"});
+            for (let index = 0; index < 8; index += 1) await nextTick();
+            return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+        };
+        const plain = panel();
+        expect(plain.findAll("[data-panel-unread]")).toHaveLength(0);
+        expect((await menuOf(plain)).map((item) => item.textContent?.trim())).toEqual(["改名", "归档"]);
+        plain.unmount();
+
+        const view = panel({deletable: true, items: items.map((item) => ({...item, unread: item.id === "c"}))});
+        expect(view.findAll("[data-panel-unread]")).toHaveLength(1);
+        expect(view.get("[data-session=c]").find("[data-panel-unread]").text()).toBe("有没看过的回复");
+        const remove = (await menuOf(view)).find((item) => item.textContent?.trim() === "删除…")!;
+        remove.click();
+        await nextTick();
+        expect(view.emitted("action")).toEqual([[{type: "session.delete", sessionId: "a"}]]);
+    });
+
     it("选了的过滤条件是按钮上的条数，不多占一行", () => {
         const none = panel();
         expect(none.find("[data-panel-filter-count]").exists()).toBe(false);

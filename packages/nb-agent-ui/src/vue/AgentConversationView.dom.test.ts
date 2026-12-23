@@ -1263,6 +1263,12 @@ describe("第一屏（Spec“消息”的空状态）", () => {
             expect(wrapper.find("[data-welcome-all]").exists()).toBe(true);
             wrapper.unmount();
         });
+
+        it("没有指令可点时，说明不提“下面的指令”", () => {
+            const {wrapper} = mountWelcome({...WELCOME, starters: []});
+            expect(wrapper.get(".acv-welcome__subtitle").text()).toBe("从最近对话继续写，或在下面输入");
+            wrapper.unmount();
+        });
     });
 
     describe("岗位不可用或已归档（验收 58）", () => {

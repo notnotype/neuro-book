@@ -9,7 +9,7 @@
 
 ## 布局与交互
 
-顶部一行是搜索框（放大镜图标，提示“搜索”，读屏名“搜索标题和说明”）与新建；过滤按钮在搜索框里的右端。过滤菜单最上面一组单选是作品范围（当前作品、全部作品；`scope` 为 null 时没有这一组），下面选 Profile、显示已归档。选了的条件是过滤按钮上的条数，“全部作品”也算一个；菜单里能一次清除（范围回到当前作品），有没有选都不改变高度。每行是 Profile 图标（名字在悬停提示）、标题、时间、说明、状态（运行中、等你处理、已中断），按宿主给的顺序（最近活动在前），不按日分组。改名、归档、恢复在每行悬停的菜单里。每行打开会话的按钮带 `data-session="<会话 id>"`：宿主据此找到那一行，把改名之类的小浮层贴在它上面，浮层收起后焦点回到它。
+顶部一行是搜索框（放大镜图标，提示“搜索”，读屏名“搜索标题和说明”）与新建；过滤按钮在搜索框里的右端。过滤菜单最上面一组单选是作品范围（当前作品、全部作品；`scope` 为 null 时没有这一组），下面选 Profile、显示已归档。选了的条件是过滤按钮上的条数，“全部作品”也算一个；菜单里能一次清除（范围回到当前作品），有没有选都不改变高度。每行是 Profile 图标（名字在悬停提示）、标题、时间、说明、状态（运行中、等你处理、已中断），按宿主给的顺序（最近活动在前），不按日分组。改名、归档、恢复在每行悬停的菜单里，给了 `deletable` 时最后还有“删除…”：面板只发 `session.delete`，确认与删除归宿主。有没看过的回复的（`unread`）标题前有一个强调色的点，读屏读“有没看过的回复”，出现与消失时淡入淡出（`--motion-fast`）。每行打开会话的按钮带 `data-session="<会话 id>"`：宿主据此找到那一行，把改名之类的小浮层贴在它上面，浮层收起后焦点回到它。
 
 子会话（条目带 `parentId`，且父会话也在条目里）挂在父会话下；父会话不在条目里的子会话不列出。父会话第二行右边“N 个子代理”是折叠开关，是与打开会话的按钮并列的兄弟按钮（`aria-expanded`、`aria-controls`），左边不留空槽；收起时有后代在等用户（`childWaiting`），第二行写“子代理等你处理”；子会话都被筛掉、没有可展开的行时也写（提醒按全部子会话算），这时没有开关。子会话由 [`AgentSessionChildRows`](AgentSessionChildRows.md) 画，每个一行，图标对齐父会话的标题，一条细线连着。只因后代命中筛选才列出的上级（`dimmed`）弱化显示，读屏说明它是上级。
 
@@ -37,6 +37,8 @@ type AgentSessionPanelProps = {
     expandFor?: readonly string[];
     /** 列表上面的小标题（“会话”视图写“自己开的”）；不给时没有。 */
     listTitle?: string | null;
+    /** 行菜单里有“删除…”；缺省没有。 */
+    deletable?: boolean;
 };
 type AgentSessionPanelSlots = {
     /** 列表区最前面、小标题之上的内容，与列表一起滚（“会话”视图放按 bot 分组的派出去的活，docs/specs/agent/conversation.md 输出 82）。 */
@@ -44,9 +46,9 @@ type AgentSessionPanelSlots = {
 };
 ```
 
-条目里与嵌套有关的字段（`AgentSessionListItem`）：`parentId?`、`childCount?`（宿主按未过滤的会话算）、`childWaiting?`（同上）、`dimmed?`。
+条目的 `unread?` 见上。与嵌套有关的字段（`AgentSessionListItem`）：`parentId?`、`childCount?`（宿主按未过滤的会话算）、`childWaiting?`（同上）、`dimmed?`。
 
-事件：`action`（`session.select`、`session.create`、`session.rename`、`session.archive`、`session.restore`）、`update:query`、`update:scope`、`toggle-profile`、`update:show-archived`、`update:expanded`。纯受控，筛选由宿主做。
+事件：`action`（`session.select`、`session.create`、`session.rename`、`session.archive`、`session.restore`、`session.delete`）、`update:query`、`update:scope`、`toggle-profile`、`update:show-archived`、`update:expanded`。纯受控，筛选由宿主做。
 
 ## 隐藏通道理由
 

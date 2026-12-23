@@ -16,6 +16,8 @@
 - 派出去的活：`AgentWorkTray`（输入框上面的汇总、清单与“看一件”，停靠区经插槽 `dock` 放进来）与 `AgentWorkGroups`（按 Bot 分组的会话列表），类型 `AgentWorkView`、`AgentWorkTrayView`、`AgentWorkDetailView`、`AgentWorkStepView`、`AgentWorkGroup`，动作 `work.*`。`AgentConversationView` 多了 `tray` 与 `followUp`：给了 `followUp` 时输入框换成追问这一件。
 - 名单顶行的加号：`AgentMessagesList` 收 `addBot`（类型 `MessagesAddBot`），浮层内容是 `AgentAddBot`；联系人的第二行可以由宿主给 `status`（等你点头、在做）。
 
+- `AgentSessionPanel` 多了 `deletable`：给了时行菜单有“删除…”，发出新动作 `session.delete`；列表条目多了 `unread`，有没看过的回复时标题前画一个点。
+- 第一屏只有最近对话、没有起手式时，说明改成“从最近对话继续写，或在下面输入”，不再提“下面的指令”。
 - 工具调用多了 `code`（失败码）与 `failure`（宿主按码写给用户的一句）。`createKernelTranscript` 的选项 `toolFailureTextOf({tool, code, details})` 给出这一句；工具详情先写它，再写工具交回的原文。不给选项时界面与以前一样。
 
 ## [0.4.0] - 2026-12-15

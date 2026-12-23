@@ -190,6 +190,10 @@
         "requestTraceHeaders": {
             "title": "Record request headers",
             "description": "Record the headers of each request, with credential values replaced by [REDACTED]. Credentials that a custom gateway puts in other headers cannot be masked, so this is off by default."
+        },
+        "codexPath": {
+            "title": "Codex program location",
+            "description": "Which Codex to use when you chat with Codex. Leave it empty to use the one installed on this computer; if it cannot be found, enter the full path of the codex executable."
         }
     },
     "settingsSections": {
@@ -211,6 +215,9 @@
                 },
                 "resume": {
                     "title": "Continue"
+                },
+                "codex": {
+                    "title": "Codex"
                 }
             }
         },
@@ -704,6 +711,9 @@
         },
         "session-groups": {
             "title": "Sessions"
+        },
+        "external-chats": {
+            "title": "Codex"
         }
     },
     "editorPages": {
@@ -748,6 +758,9 @@
                     "category": "Help"
                 }
             }
+        },
+        "open-codex": {
+            "title": "Chat with Codex"
         }
     },
     "state": {
@@ -1142,6 +1155,9 @@
             "shell": "Background command \"{{command}}\" is running",
             "plugin": "{{label}} \"{{name}}\" is running",
             "agent": "Sub-agent \"{{name}}\" is running"
+        },
+        "chat": {
+            "running": "The Codex chat \"{{title}}\" is running"
         }
     },
     "tasks": {
@@ -1200,5 +1216,75 @@
             "unreachable": "Couldn't reach the session; reopen this page later and try again",
             "other": "Can't open this session ({{code}})"
         }
+    },
+    "externalChats": {
+        "welcome": "Chat with Codex",
+        "starters": {
+            "read": "Read the latest chapter and comment on its pacing",
+            "fix": "Find inconsistencies in the latest chapter",
+            "list": "List the foreshadowing in this book that hasn't paid off yet"
+        },
+        "loadFailed": "This conversation could not be loaded",
+        "listFailed": "The conversation list could not be loaded ({{code}})",
+        "sendFailed": "Not sent ({{code}})",
+        "actionFailed": "That didn't work ({{code}})",
+        "stopping": "NeuroBook is shutting down",
+        "projectGone": "This work is no longer on the bookshelf",
+        "otherProject": "This conversation belongs to another work; open the file there",
+        "archived": "Archived",
+        "restore": "Restore",
+        "removeTitle": "Delete “{{title}}”?",
+        "removeDescription": "This can't be undone. Codex keeps its own copy of the conversation in its history.",
+        "remove": "Delete",
+        "retry": "Try again",
+        "guide": "Installation guide",
+        "locate": "Set program location",
+        "approval": {
+            "expired": "Not approved in time, so it did not run",
+            "disabled": "External agent calls are turned off, so it did not run"
+        },
+        "failure": {
+            "not-installed": {
+                "title": "Codex was not found",
+                "message": "Install Codex and log in once, then try again. If it is installed elsewhere, set its location."
+            },
+            "not-logged-in": {
+                "title": "Codex is not logged in",
+                "message": "Run codex login in a terminal, then try again."
+            },
+            "usage-limit": {
+                "title": "Your Codex usage limit is reached",
+                "message": "Try again once it resets."
+            },
+            "model-unavailable": {
+                "title": "Your account can't use this model",
+                "message": "Choose another model in Codex, then try again."
+            },
+            "tools-unavailable": {
+                "title": "NeuroBook's tools did not connect",
+                "message": "Send it again; if that doesn't help, restart NeuroBook."
+            },
+            "memory-not-isolated": {
+                "title": "This version of Codex can't turn off memory for one conversation",
+                "message": "Update Codex, then try again."
+            },
+            "thread-gone": {
+                "title": "Codex no longer has this conversation",
+                "message": "Please start a new one."
+            },
+            "network": {
+                "title": "Can't reach the Codex service",
+                "message": "Check your network, then send it again."
+            },
+            "start-failed": {
+                "title": "Codex did not start",
+                "message": "Try again; if that doesn't help, update Codex."
+            },
+            "failed": {
+                "title": "Codex ran into an error",
+                "message": "Try sending it again."
+            }
+        },
+        "resetsAt": "It resets at {{time}}."
     }
 }

@@ -169,6 +169,15 @@ export interface ServerStopping {
 
 export const serverStoppingKey: ServiceKey<ServerStopping> = defineServiceKey<ServerStopping>("nbook/server-stopping");
 
+/** 服务端对外的地址，给要连回本应用的子进程用（docs/specs/agent/external-sessions.md 输出 10）。 */
+export interface ServerAddress {
+    /** 形如 `http://127.0.0.1:3000`；还没开始监听时为 null。 */
+    origin(): string | null;
+}
+
+/** 服务端宿主提供；开发与测试宿主可以不提供。 */
+export const serverAddressKey: ServiceKey<ServerAddress> = defineServiceKey<ServerAddress>("nbook/server-address");
+
 /** 插件的静态文件（docs/specs/theme/skins.md）：内置的随前端构建，第三方的经插件文件端点；不认识的插件或路径为 null。 */
 export interface WindowPluginFiles {
     fileUrl(plugin: string, path: string): string | null;

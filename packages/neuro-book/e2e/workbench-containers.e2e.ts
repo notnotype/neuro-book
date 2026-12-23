@@ -1786,8 +1786,8 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
     test("右轨的入口带上：拖到两个入口之间，入口让开，右栏还是原来的容器、零写入；放下右栏多一个只含它的入口并切到它（输出 45、50）", async ({page}) => {
         await open(page);
         const before = await stripIds(page);
-        // 消息、样例丁与产品的“会话”视图（conversation.md 输出 82）。
-        expect(before).toHaveLength(3);
+        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）视图。
+        expect(before).toHaveLength(4);
         const writes = await writesOf(page);
         const [first, second] = [(await stripEntry(page, before[0]!).boundingBox())!, (await stripEntry(page, before[1]!).boundingBox())!];
         const gap = {x: first.x + first.width / 2, y: (first.y + first.height + second.y) / 2};
@@ -1796,13 +1796,13 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
         // 预览：被拖的视图在空位上显示成一个入口，别的入口让开；右栏显示的还是原来的容器。
         const placed = page.locator(`[data-rail="auxiliarybar"] [data-tool-band] [data-tool-view="${EXPLORER}"]`);
         await expect(placed).toHaveCount(1);
-        await expect.poll(() => stripIds(page)).toEqual([before[0], "custom", before[1], before[2]]);
+        await expect.poll(() => stripIds(page)).toEqual([before[0], "custom", ...before.slice(1)]);
         await expect(stripEntry(page, before[0]!)).toHaveAttribute("aria-pressed", "true");
         expect(await writesOf(page)).toBe(writes);
 
         await page.mouse.up();
         await expect.poll(() => writesOf(page)).toBe(writes + 1);
-        await expect.poll(() => stripIds(page)).toEqual([before[0], "custom", before[1], before[2]]);
+        await expect.poll(() => stripIds(page)).toEqual([before[0], "custom", ...before.slice(1)]);
         await expect(placed).toHaveAttribute("aria-pressed", "true");
         await expect(content(page, EXPLORER)).toBeVisible();
         expect((await saved(page))?.panels.auxiliarybar?.activeContainer).toMatch(/^custom:/u);
@@ -1861,18 +1861,19 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
         await open(page);
         const before = await stripIds(page);
         const delta = `view:${D}`;
-        // 消息、样例丁与产品的“会话”视图（conversation.md 输出 82）。
-        expect(before).toEqual([before[0], delta, before[2]]);
+        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）视图。
+        expect(before).toEqual([before[0], delta, ...before.slice(2)]);
+        expect(before).toHaveLength(4);
         const writes = await writesOf(page);
         const first = (await stripEntry(page, before[0]!).boundingBox())!;
         await lift(page, stripEntry(page, delta));
         await page.mouse.move(first.x + first.width / 2, first.y + 2, {steps: 10});
         // 来源是右栏里一个容器唯一的视图：这条入口带是它自己的，在里面跟手、不收起来源。
-        await expect.poll(() => stripIds(page)).toEqual([delta, before[0], before[2]]);
+        await expect.poll(() => stripIds(page)).toEqual([delta, before[0], ...before.slice(2)]);
         expect(await writesOf(page)).toBe(writes);
         await page.mouse.up();
         await expect.poll(() => writesOf(page)).toBe(writes + 1);
-        await expect.poll(() => stripIds(page)).toEqual([delta, before[0], before[2]]);
+        await expect.poll(() => stripIds(page)).toEqual([delta, before[0], ...before.slice(2)]);
         await expect(stripEntry(page, before[0]!)).toHaveAttribute("aria-pressed", "true");
     });
 
@@ -1895,7 +1896,7 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
         await page.keyboard.press("Escape");
         await page.mouse.up();
         await expect(page.locator('[data-rail="auxiliarybar"]')).toHaveCount(1);
-        await expect.poll(() => stripIds(page)).toHaveLength(3);
+        await expect.poll(() => stripIds(page)).toHaveLength(4);
         await expect(stripEntry(page, `view:${D}`)).toHaveAttribute("aria-pressed", "true");
         expect(await writesOf(page)).toBe(writes);
     });

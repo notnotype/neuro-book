@@ -57,7 +57,7 @@ import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwner
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, RUN_GUARDS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -78,7 +78,9 @@ import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
+import {externalChatsContract} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
+import {CODEX_ICON, createExternalChats} from "./external-chats";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
@@ -136,6 +138,8 @@ export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
 export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
+/** 打开“Codex”视图（external-sessions.md）。 */
+export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
 /** 把文件作为引用插进当前对话的输入框（conversation.md）；资源管理器的右键“引用到对话”执行它。 */
 export const REFERENCE_FILES_COMMAND = "nbook.agent.reference-files";
 /** 资源管理器右键菜单（`explorer.context`）里的“引用到对话”：带着这次右键的选择执行上面的命令。 */
@@ -165,6 +169,9 @@ const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messag
 /** “会话”视图（conversation.md 输出 82）：缺省在右栏、自己的容器，入口排在消息视图后面；能拖到别的区域。 */
 export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
 const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill"};
+/** “Codex”视图：和外部 Agent 的对话单独一个入口，不与内置的会话混放（external-sessions.md）。 */
+export const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
+const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill"};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -184,6 +191,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
+    [OPEN_CODEX_COMMAND]: command("Bring the Codex view to the front."),
     [REFERENCE_FILES_COMMAND]: command("Insert files as references into the current conversation's input box and focus it.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100})}, {additionalProperties: false})),
 };
 
@@ -238,6 +246,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
+            {capability: WORKBENCH_VIEWS_POINT, id: EXTERNAL_CHATS_VIEW, declaration: EXTERNAL_CHATS_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
@@ -451,7 +460,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 ensureModels();
             };
 
-            const openRecent = async (position: ConversationPosition) => {
+            const openRecent = async (position: ConversationPosition | "external") => {
                 const opened = await storage.open(recentRecord(project !== null), position);
                 return opened.ok ? opened.handle : null;
             };
@@ -728,6 +737,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const snapshot = await opened.handle.read();
                 return snapshot.status === "ok" ? draftOf(snapshot.value, session, clock.now()) : null;
             };
+            const writeDraft = (session: string, value: string): void => {
+                void storage.open(DRAFTS_RECORD, "drafts").then(async (opened) => {
+                    if (opened.ok) await opened.handle.update((current) => withDraft(current ?? NO_DRAFTS, session, value, clock.now()));
+                }).catch((error: unknown) => report("draft-save-failed", String(error)));
+            };
             const externalApprovals = createExternalApprovals({
                 remote: context.remote.use(externalApprovalsContract),
                 sessions: remote,
@@ -736,8 +750,37 @@ export const agentBrowserPlugin: PluginDefinition = {
                 rememberRules: (rules) => rulesWriter.append(rules),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (message) => report("external-approvals-failed", message),
+                shownChat: () => externalChats.shown.value,
             });
-            if (browser.location?.pathname.startsWith("/lab") !== true) void externalApprovals.start(context.signal);
+            const externalChats = createExternalChats({
+                remote: context.remote.use(externalChatsContract),
+                approvals: externalApprovals,
+                project,
+                now: () => clock.now(),
+                schedule: (run, delay) => clock.schedule(run, delay),
+                text,
+                formatTime: (at) => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at),
+                drafts: {read: readDraft, write: writeDraft},
+                recent: {
+                    read: async () => {
+                        const snapshot = await (await openRecent("external"))?.read();
+                        return snapshot?.status === "ok" ? snapshot.value.id : null;
+                    },
+                    write: (id) => {
+                        void openRecent("external").then((handle) => handle?.update(() => ({id}))).catch((error: unknown) => report("recent-save-failed", String(error)));
+                    },
+                },
+                copy: (value) => void browser.navigator?.clipboard?.writeText(value),
+                openLink: (href) => void browser.open?.(href, "_blank", "noopener"),
+                openAddress,
+                openLocation: () => openSettings({section: RUN_GUARDS_SECTION, layer: "user"}),
+                notify: (message) => void notifications.notify({tone: "warning", message}),
+                report: (code, message) => report(code, message),
+            });
+            if (browser.location?.pathname.startsWith("/lab") !== true) {
+                void externalApprovals.start(context.signal);
+                void externalChats.start(context.signal);
+            }
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
@@ -780,11 +823,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     },
                     drafts: {
                         read: readDraft,
-                        write: (session, value) => {
-                            void storage.open(DRAFTS_RECORD, "drafts").then(async (opened) => {
-                                if (opened.ok) await opened.handle.update((current) => withDraft(current ?? NO_DRAFTS, session, value, clock.now()));
-                            }).catch((error: unknown) => report("draft-save-failed", String(error)));
-                        },
+                        write: writeDraft,
                     },
                     warnCost: () => settings.get(agentSettings.settings.warnCost),
                     resumeMode: () => settings.get(agentSettings.settings.resumeMode),
@@ -1290,6 +1329,24 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
 
+            /** “Codex”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单。 */
+            const externalChatsView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: true,
+                badge: () => (externalChats.unread.value > 0 ? externalChats.unread.value : null),
+                load: async () => {
+                    const [{createAgentViewRegistry, baseContributions, renderers}, {default: ExternalChatsHost}] = await Promise.all([conversationParts(), import("./ExternalChatsHost.vue")]);
+                    return defineComponent({
+                        name: "AgentExternalChatsPosition",
+                        inheritAttrs: false,
+                        props: {context: {type: Object, required: true}},
+                        setup(props) {
+                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}]));
+                            return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: {}});
+                        },
+                    });
+                },
+            };
+
             // “模型请求”页：状态在插件作用域里一份（命令先写它、再打开页面），页面挂载时借用。
             let requestsStore: RequestsPage | null = null;
             const requestsOf = (): RequestsPage => (requestsStore ??= new RequestsPage(useRequests(context), report));
@@ -1389,6 +1446,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const done = {ok: true, value: null} as const;
             const commandImplementations: Record<string, CommandImplementation> = {
+                [OPEN_CODEX_COMMAND]: {run: () => commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW})},
                 // 没有打开作品时去设置的服务商页（conversation.md 输出 79）；消息视图里没开着会话时与第一屏的按钮相同，接好后接着开对话与教学。
                 [CONNECT_MODEL_COMMAND]: {run: async () => {
                     if (project === null) {
@@ -1533,7 +1591,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView},
+                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView, [EXTERNAL_CHATS_VIEW]: externalChatsView},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},

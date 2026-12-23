@@ -45,6 +45,8 @@ export interface OpenInput {
     readonly cwd: string | null;
     readonly project: string | null;
     readonly session: string | null;
+    /** 外部对话 id：每场有自己的外部会话，记住的批准因此只对这一场有效。 */
+    readonly chat?: string;
 }
 
 /** 一次调用持有的会话：会话头（只读缓存）、会话上下文与按工具缓存的包装。 */
@@ -80,7 +82,7 @@ export function isExternalSessionId(session: string): boolean {
 const stopping = (error: unknown): boolean => typeof error === "object" && error !== null && (error as {code?: unknown}).code === "unavailable";
 
 /** 键 → 会话 id：JSON 数组编码，`a|b`+`c` 与 `a`+`b|c` 不会撞。 */
-export function externalSessionId(client: string, kind: "project" | "cwd" | "unbound", key: string): string {
+export function externalSessionId(client: string, kind: "project" | "cwd" | "unbound" | "chat", key: string): string {
     const digest = createHash("sha256").update(JSON.stringify([client, kind, key])).digest("hex").slice(0, 16);
     return `${EXTERNAL_SESSION_PREFIX}${digest}`;
 }
@@ -211,6 +213,7 @@ export class ExternalSessions {
         } else {
             id = externalSessionId(input.client.name, "unbound", "");
         }
+        if (input.chat !== undefined) id = externalSessionId(input.client.name, "chat", input.chat);
         const running = this.#opening.get(id);
         // 合进别人正在开的会话：会话是那一次建的，这一次只算复用。
         if (running !== undefined) return running.then((result) => result.ok ? {...result, created: false} : result);

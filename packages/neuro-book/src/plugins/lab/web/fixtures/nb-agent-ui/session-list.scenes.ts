@@ -57,6 +57,7 @@ export const agentSessionPanelScenes: PanelScene[] = [
     {id: "no-project", label: "没有打开作品：没有范围按钮", input: {props: panelBase, model: {scope: null}}},
     {id: "empty", label: "没有会话", input: {props: {...panelBase, items: []}, model: panelModel}},
     {id: "error", label: "取不到", input: {props: {...panelBase, items: [], error: "会话列表取不到，请稍后重试。"}, model: panelModel}},
+    {id: "unread", label: "有没看过的回复，行菜单里有“删除…”", input: {props: {...panelBase, deletable: true, items: PANEL_ITEMS.map((item) => ({...item, unread: item.id === "3" || item.id === "5"}))}, model: panelModel}},
     {id: "subagents", label: "子会话挂在父会话下：展开的、收起时有子代理等你处理、只因后代命中而列出的上级", input: {props: {...panelBase, items: NESTED_ITEMS, selectedId: "n1"}, model: {...panelModel, expanded: {n1: true, n2: false}}}},
 ];
 

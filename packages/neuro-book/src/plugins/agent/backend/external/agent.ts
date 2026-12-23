@@ -14,6 +14,7 @@ import {WORK, WRITING} from "../builtin/profiles/main";
 import type {ProjectNames} from "../project-names";
 import {sessionResources} from "../resources";
 import type {AgentTools} from "../tools";
+import type {ExternalChats} from "../external-chats/chats";
 import type {CallOutcome, ExternalCalls} from "./call";
 import type {ExternalSessions} from "./sessions";
 import {headBytes} from "./text";
@@ -29,6 +30,8 @@ export interface ExternalAgentOptions {
     readonly files: WorkspaceFiles;
     readonly ownerRoots: OwnerRoots;
     readonly projectNames: ProjectNames;
+    /** 外部对话：认凭据，并把它们的调用与审批结局记进各自的记录。 */
+    readonly chats: Pick<ExternalChats, "credential" | "called" | "answered" | "approvalEnded">;
 }
 
 /** 连接层的失败换成一次失败的结果：同进程的入口只有“结果”一种出口。 */
@@ -49,6 +52,9 @@ const OPEN_FAILED = {
     "agent-stopping": REFUSED["agent-stopping"],
     "not-external-session": REFUSED["not-external-session"],
 } as const;
+
+type CallInput = Parameters<ExternalAgentService["call"]>[0];
+type CallOptions = Parameters<ExternalAgentService["call"]>[1];
 
 export class ExternalAgent implements ExternalAgentService {
     constructor(private readonly options: ExternalAgentOptions) {}
@@ -102,11 +108,25 @@ export class ExternalAgent implements ExternalAgentService {
         return {project, rules, guide: {work: WORK, writing: WRITING}};
     }
 
-    async call(input: Parameters<ExternalAgentService["call"]>[0], options: Parameters<ExternalAgentService["call"]>[1]): Promise<ExternalCallResult> {
+    chat(credential: string): ReturnType<ExternalAgentService["chat"]> {
+        return this.options.chats.credential(credential);
+    }
+
+    async call(input: CallInput, options: CallOptions): Promise<ExternalCallResult> {
+        const {chat} = input;
+        if (chat === undefined) return this.#call(input, options);
+        const {chats} = this.options;
+        chats.called(chat.id, chat.item, input.tool, input.args);
+        const result = await this.#call(input, {...options, onApprovalEnded: (tool, end) => chats.approvalEnded(chat.id, chat.item, tool, end.kind, end.kind === "denied" ? end.note : undefined)});
+        chats.answered(chat.id, chat.item, result);
+        return result;
+    }
+
+    async #call(input: CallInput, options: Parameters<ExternalCalls["call"]>[1]): Promise<ExternalCallResult> {
         const refused = (code: string, text: string): ExternalCallResult => ({status: "error", code, text});
-        const opened = await this.options.sessions.open({client: {name: input.client}, cwd: null, project: input.project, session: null});
+        const opened = await this.options.sessions.open({client: {name: input.client}, cwd: null, project: input.project, session: null, ...(input.chat === undefined ? {} : {chat: input.chat.id})});
         if (!opened.ok) return refused(opened.code, OPEN_FAILED[opened.code]);
-        const outcome = await this.options.calls.call({session: opened.session, callId: crypto.randomUUID(), tool: input.tool, args: input.args}, options);
+        const outcome = await this.options.calls.call({session: opened.session, callId: crypto.randomUUID(), tool: input.tool, args: input.args, ...(input.chat === undefined ? {} : {chat: input.chat})}, options);
         if (!outcome.ok) return refused(outcome.code, REFUSED[outcome.code]);
         const {effect: _effect, ...result} = outcome.value;
         return result;

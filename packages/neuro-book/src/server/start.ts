@@ -30,7 +30,7 @@ import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import type {PluginDescriptor} from "nbook/manifest";
-import {clockKey, runningWorkKey, serverRestartKey, serverStoppingKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
+import {clockKey, runningWorkKey, serverAddressKey, serverRestartKey, serverStoppingKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
 import type {ServerRestart} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
@@ -281,6 +281,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {id: "host.clock", key: clockKey, create: () => systemClock},
             {id: "host.running-work", key: runningWorkKey, create: () => runningWorkOf(context.store).provision},
             {id: "host.server-stopping", key: serverStoppingKey, create: () => stoppingNoticesOf(context.store).provision},
+            {id: "host.server-address", key: serverAddressKey, create: () => ({origin: () => (server.url === null ? null : new URL(server.url).origin)})},
             {id: "host.server-restart", key: serverRestartKey, create: () => serverRestartOf(context.store)},
             {
                 id: "host.plugin-inventory",
