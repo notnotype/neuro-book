@@ -1,6 +1,6 @@
 # 设置窗口实装：差异核对与切片计划
 
-分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `e05a68a04`（含 w00072 的 MCP 接入与 t18 的五景）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
+分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `3aa43bb56`（含 w00072 的 MCP 接入、t18 的五景与 w00074 的 Codex 视图）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
 
 ## 结构
 
@@ -19,7 +19,7 @@
 | 服务商与模型 | 服务商、模型角色、费用两项、重试与两个时限、OpenRouter 署名、自动压缩 | 无 |
 | Bot | Bot、岗位（Profile）、状态栏、表情包、继续时怎么发、派活四项 | 无 |
 | 本领与联网 | Skill、搜索与网页 | 无 |
-| 外部 Agent | `nbook.agent/externalCalls`、`nbook.agent/externalApprovalMode`；`nbook.mcp-server` 的接法（接到哪本书、怎么连、Codex 与 Claude Code 的配置） | 无 |
+| 外部 Agent | `nbook.agent/externalCalls`、`nbook.agent/externalApprovalMode`、`nbook.agent/codexPath`；`nbook.mcp-server` 的接法（接到哪本书、怎么连、Codex 与 Claude Code 的配置） | 无 |
 | 动手前先问 | 新对话的松紧、规则、讨论与计划模式下的写入；这本书的规则只读 | 无（作品规则写在规则文件里） |
 | 网络代理 | 代理方式与地址、模型目录 | 无 |
 | 统计与隐私 | 本机统计、隐私三项、问卷与问题报告 | 无 |

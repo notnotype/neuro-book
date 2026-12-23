@@ -16,6 +16,7 @@ import type {FakeCodex} from "nbook/plugins/agent/testing/fake-codex/install";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {openSettingsAt, settingsWindow} from "./support/settings";
 import {railEntryOfView} from "./support/side-rail";
 
 test.describe.configure({mode: "serial"});
@@ -80,6 +81,32 @@ async function say(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
     await expect(view(page).locator("[data-agent-stream]")).toContainText(text);
 }
+
+// 排在最前：开着的 Codex 进程会一直用到空闲才关，那之前不会重新找程序。收在“还没有登录”，也就不留下进程。
+test("位置填错：写着没找到，“填写程序位置”落到设置的“外部 Agent”页；填对再重试就找到了", async ({page}) => {
+    await codex.behave({loggedOut: true});
+    const location = settingsWindow(page).locator("[data-settings-row='nbook.agent/codexPath']").getByRole("textbox");
+    const fill = async (path: string): Promise<void> => {
+        await location.fill(path);
+        await location.press("Enter");
+        await expect.poll(async () => JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8"))["nbook.agent/codexPath"]).toBe(path);
+        await page.keyboard.press("Escape");
+        await expect(settingsWindow(page)).toBeHidden();
+    };
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await openSettingsAt(page, "external");
+    await fill(join(tmp, "nowhere", "codex"));
+
+    await openCodex(page);
+    const card = view(page).locator("[data-notice-card]");
+    await expect(card).toContainText("没找到 Codex");
+    await card.getByRole("button", {name: "填写程序位置"}).click();
+    await expect(page.locator("[data-settings-nav-current]")).toHaveText("外部 Agent");
+    await fill(codex.executable);
+    await card.getByRole("button", {name: "重试"}).click();
+    await expect(card).toContainText("Codex 还没有登录");
+});
 
 test("没登录：写清楚怎么办；登录后点重试，提示收起、能说话", async ({page}) => {
     await codex.behave({loggedOut: true});

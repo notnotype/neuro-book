@@ -82,7 +82,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
   - 它读写作品走 NeuroBook 的工具；改正文、设定与剧情先在对话里看改前改后，再批准或带一句话拒绝。
   - 对话单独成列，不和内置会话混在一起；能停止、接着聊、改名、归档、删除，没看过的回复有标记。
   - 每场对话都关掉 Codex 的记忆：不读也不写它在别处记下的东西。
-  - 没装、没登录、额度用完时写清楚怎么办；Codex 装在别处的，在设置的“运行可靠性”里填位置。
+  - 没装、没登录、额度用完时写清楚怎么办；Codex 装在别处的，在设置的“外部 Agent”页填位置。
 - `nbook integrate claude` 或 `nbook integrate codex` 把随应用的 Skill 装进 Claude Code 或 Codex，让它们知道怎样用 `nbook` 读写作品。
 - 作品管理：`nbook project list|info|create|add`，以及 `nbook project check [--fix]` 检查作品的身份、登记与文件夹清单，并修好能安全修的问题；应用没在运行时也能检查。应用里的 Agent 也有同样的作品管理工具。
 - `nbook project convert-world [作品]` 把 0.13 到 0.20 写的世界（设定与剧情）转换成这一版的格式：先备份，再转换、核对、换上，中途失败时原来的世界不变；另写一份报告，逐条列出合并掉的计划、剧情线变成的标签、挪了先后的拍等要你核对的地方。加 `--dry-run` 只看报告、不改文件。有的改动记录太大、转换后不能再整次还原时，先列出来停下，确认后加 `--yes` 再转换。
