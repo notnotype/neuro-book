@@ -1747,7 +1747,7 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
         endpoint.script(shellCall("touch 一"), {tools: [{tool: "write", args: {path: "session://笔记.md", content: "笔记"}}]}, "好了");
         h.host.act({type: "composer.submit", text: "建文件", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        expect(pending.reason).toBe("审批模式是“每次询问”");
+        expect(pending.reason).toBe("审批模式是“每次先问”");
         expect(pending.always).toBeUndefined();
         expect(pending.remember).toMatchObject({label: expect.any(String)});
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "allow"}});

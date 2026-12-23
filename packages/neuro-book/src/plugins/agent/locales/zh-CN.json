@@ -328,7 +328,7 @@
             "title": "外部 Agent",
             "description": "Codex、Claude Code 这类程序能不能读写作品",
             "keywords": {
-                "calls": "允许外部 Agent 调用、命令行、订阅"
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、每次询问、放行写入、命令行、订阅"
             }
         }
     },
@@ -412,19 +412,19 @@
         },
         "approval": {
             "ask": {
-                "label": "每次询问",
+                "label": "每次先问",
                 "description": "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）"
             },
             "allowWrites": {
-                "label": "放行写入",
+                "label": "改稿放手",
                 "description": "修改文件无需批准，运行命令仍需批准"
             },
             "yolo": {
-                "label": "全部放行",
+                "label": "都放手",
                 "description": "所有调用都无需批准，仅拒绝规则可拦截"
             },
             "auto": {
-                "label": "自动判断",
+                "label": "拿不准再问",
                 "description": "执行命令先交审批模型判断，判不了再问你；模型会漏判，不是安全边界"
             },
             "why": {
@@ -435,8 +435,8 @@
                 "gate": "{{mode}}模式下只改会话自己的目录，这次调用要你批准",
                 "confirmWrites": "改用户设置总要问",
                 "rulesInvalid": "这本书的规则文件读不了，写入与执行都要问",
-                "modeAsk": "审批模式是“每次询问”",
-                "modeAllowWrites": "审批模式是“放行写入”，运行命令要问",
+                "modeAsk": "审批模式是“每次先问”",
+                "modeAllowWrites": "审批模式是“改稿放手”，运行命令要问",
                 "reviewerEscalated": "审批模型转给你：{{reason}}",
                 "reviewerEscalatedBare": "审批模型转给你",
                 "reviewerFailed": "审批模型这次没有给出判断"
@@ -449,10 +449,10 @@
                 "ruleSessionLabel": "放行：本会话批准过 · {{label}}",
                 "own": "放行：会话自己的目录",
                 "read": "放行：只读",
-                "allowWrites": "放行：审批模式“放行写入”",
-                "yolo": "放行：审批模式“全部放行”",
-                "yoloOverrode": "放行：审批模式“全部放行”，略过了一次询问（{{asked}}）",
-                "autoWrites": "放行：审批模式“自动判断”下写作品不问审批模型",
+                "allowWrites": "放行：审批模式“改稿放手”",
+                "yolo": "放行：审批模式“都放手”",
+                "yoloOverrode": "放行：审批模式“都放手”，略过了一次询问（{{asked}}）",
+                "autoWrites": "放行：审批模式“拿不准再问”下写作品不问审批模型",
                 "reviewer": "放行：审批模型批准"
             }
         },
@@ -904,7 +904,7 @@
             "keywords": {
                 "rules": "权限规则",
                 "approval": "审批模式",
-                "modes": "每次询问、放行写入、自动判断、全部放行",
+                "modes": "每次先问、改稿放手、拿不准再问、都放手、每次询问、放行写入、自动判断、全部放行",
                 "plan": "讨论与计划模式下的写入"
             }
         },

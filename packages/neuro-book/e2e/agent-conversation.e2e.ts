@@ -1351,7 +1351,7 @@ const approvalReason = (page: Page) => page.locator("[data-agent-wizard] [data-a
 const rememberButtons = (page: Page, decision: "allow-session" | "allow-always") => page.locator(`[data-agent-wizard] [data-approval-decision='${decision}']`);
 
 // 覆盖 conversation.md 验收 15（permissions.md 输出 26、27）的前两段：写会话自己的目录不问，写作品问并写明为什么问；批准后详情写放行来源。
-test("验收 15（审批来源）：审批模式“每次询问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
+test("验收 15（审批来源）：审批模式“每次先问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     await script({tool: "write", args: {path: "session://plan.md", content: "# 计划\n"}}, "会话里写好了");
@@ -1362,7 +1362,7 @@ test("验收 15（审批来源）：审批模式“每次询问”下写 session
 
     await script({tool: "write", args: {path: "project://正文/新稿一.md", content: "新稿。\n"}}, "作品里写好了");
     await send(page, "写进作品");
-    await expect(approvalReason(page)).toHaveText("审批模式是“每次询问”");
+    await expect(approvalReason(page)).toHaveText("审批模式是“每次先问”");
     await expect(rememberButtons(page, "allow-session")).toHaveCount(1);
     await expect(rememberButtons(page, "allow-always")).toHaveCount(1);
     await page.locator("[data-agent-wizard] [data-approval-decision='allow']").click();
@@ -1376,7 +1376,7 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
     await newAgentSession(page);
     await script({tool: "write", args: {path: "project://正文/新稿二.md", content: "二。\n"}}, "第一份好了");
     await send(page, "写第一份");
-    await expect(approvalReason(page)).toHaveText("审批模式是“每次询问”");
+    await expect(approvalReason(page)).toHaveText("审批模式是“每次先问”");
     await rememberButtons(page, "allow-session").click();
     await expect(page.getByText("第一份好了")).toBeVisible();
 

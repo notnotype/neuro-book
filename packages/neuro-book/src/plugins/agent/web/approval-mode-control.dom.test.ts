@@ -102,29 +102,29 @@ describe("别处嵌的审批模式控件（输出 67）", () => {
     it("四档与对话里的一样，当前一档勾上；选了先显示新的，写进核心设置", async () => {
         const remote = scriptedRemote({modes: {s1: "allow-writes"}});
         render(remote);
-        await waitUntil("读到会话", () => label() === "放行写入");
-        expect(trigger().getAttribute("aria-label")).toBe("审批模式：放行写入");
+        await waitUntil("读到会话", () => label() === "改稿放手");
+        expect(trigger().getAttribute("aria-label")).toBe("审批模式：改稿放手");
         const items = await openMenu();
         expect(items.map((item) => [item.textContent?.includes(item.getAttribute("title") ?? "\u0000"), item.getAttribute("aria-checked")])).toEqual([[true, "false"], [true, "true"], [true, "false"], [true, "false"]]);
         items[2]!.click();
-        await waitUntil("换成新的", () => label() === "自动判断");
+        await waitUntil("换成新的", () => label() === "拿不准再问");
         expect(remote.writes).toEqual([{core: {approvalMode: "auto"}}]);
     });
 
     it("写失败回到原值并经 report 交给设置窗口", async () => {
         const remote = scriptedRemote({answer: async () => ({ok: false, code: "invalid-value"})});
         const {reports} = render(remote);
-        await waitUntil("读到会话", () => label() === "每次询问");
+        await waitUntil("读到会话", () => label() === "每次先问");
         (await openMenu())[3]!.click();
         await waitUntil("通知", () => reports.length === 1);
         expect(reports[0]).toEqual({subject: "审批模式", failure: {reason: "这个会话不支持这一档"}});
-        await waitUntil("回到原值", () => label() === "每次询问");
+        await waitUntil("回到原值", () => label() === "每次先问");
     });
 
     it("会话只读时触发器停用，下面写原因并指给读屏", async () => {
         render(scriptedRemote({modes: {s1: "auto"}, readOnly: "unknown-profile"}));
         await waitUntil("停用", () => root().getAttribute("data-state") === "disabled");
-        expect([trigger().disabled, label()]).toEqual([true, "自动判断"]);
+        expect([trigger().disabled, label()]).toEqual([true, "拿不准再问"]);
         const reason = document.querySelector<HTMLElement>("[data-approval-mode-reason]")!;
         expect(reason.textContent).toBe("会话用的 Profile 不在了，会话只读");
         expect(trigger().getAttribute("aria-describedby")).toBe(reason.id);
@@ -133,7 +133,7 @@ describe("别处嵌的审批模式控件（输出 67）", () => {
     it("开着时变成只读：原因进一直在的 role=status 区域，读屏会播报", async () => {
         const remote = scriptedRemote();
         render(remote);
-        await waitUntil("读到会话", () => label() === "每次询问");
+        await waitUntil("读到会话", () => label() === "每次先问");
         const region = root().querySelector<HTMLElement>("[role=status]");
         expect(region).not.toBeNull();
         expect(region!.textContent).toBe("");
@@ -147,15 +147,15 @@ describe("别处嵌的审批模式控件（输出 67）", () => {
     it("换 sessionId 时退掉旧的订阅、读新的会话，旧订阅晚到的帧不改显示；卸载时退订", async () => {
         const remote = scriptedRemote({modes: {s1: "ask", s2: "auto"}});
         const {wrapper, unmount} = render(remote);
-        await waitUntil("读到 s1", () => label() === "每次询问");
+        await waitUntil("读到 s1", () => label() === "每次先问");
         await wrapper.setProps({sessionId: "s2"});
-        await waitUntil("读到 s2", () => label() === "自动判断");
+        await waitUntil("读到 s2", () => label() === "拿不准再问");
         expect(remote.subscriptions.map((entry) => [entry.sessionId, entry.released])).toEqual([["s1", true], ["s2", false]]);
         remote.push("s1", modeChanged(10, "yolo"));
         await nextTick();
-        expect(label()).toBe("自动判断");
+        expect(label()).toBe("拿不准再问");
         remote.push("s2", modeChanged(11, "allow-writes"));
-        await waitUntil("跟着 s2 的帧", () => label() === "放行写入");
+        await waitUntil("跟着 s2 的帧", () => label() === "改稿放手");
         unmount();
         expect(remote.subscriptions.map((entry) => entry.released)).toEqual([true, true]);
     });

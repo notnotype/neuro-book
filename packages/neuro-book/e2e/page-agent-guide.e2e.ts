@@ -313,9 +313,9 @@ const LAYERS: readonly LayerCase[] = [
         },
         root: (page) => page.getByRole("menu"),
         itemSelector: "[role=menuitemradio]",
-        at: `{role: "menuitemradio", name: "放行写入"}`,
+        at: `{role: "menuitemradio", name: "改稿放手"}`,
         state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null, checked: document.querySelector("[role=menuitemradio][aria-checked=true]")?.textContent ?? null, mode: [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith("审批模式"))?.getAttribute("aria-label") ?? null})),
-        untouched: async (page) => await page.getByRole("button", {name: "审批模式：每次询问"}).count() === 1,
+        untouched: async (page) => await page.getByRole("button", {name: "审批模式：每次先问"}).count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null);
             await page.keyboard.press("ArrowDown");

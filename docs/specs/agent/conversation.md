@@ -57,7 +57,7 @@ owners:
 5. 打开会话：先订阅 `frames` 并缓存；取 `snapshot`，得 `head`、`leaf` 与会话级基线；固定这个 `leaf` 分页取 `path`；处理缓存，seq 不大于 `head` 的日志帧丢掉，`snapshot` 返回之前的状态帧丢掉。内联放不下的事件经 `eventChunk` 拼回，按 seq 保序。收到 `leafChanged` 按新叶子重取路径，不把各分支的日志接在一起。重连后（`onResync`）按现在的快照与路径整份重建：比按 seq 用 `log` 补（[`sessions.md`](sessions.md) 输出 8）多读一次路径，但回退、切分支不用另外处理。
 6. 发送走 `send`，运行中走 `enqueue`（回车补充说明，Ctrl/⌘ 加回车稍后发送）；待发消息显示在待处理区的待发消息列表里，能删，能取出到输入框改了再发。用户消息先乐观显示；明确被拒时撤掉，文字放回输入框并说明原因；连接断开、结果未知时标出来，可以重发或移除。停止走 `abort{keepQueue: true}`，待发消息留着；状态栏显示“正在停止”和用时，超过 10 秒提示工具没有响应，以快照的状态收口。停止的第二个选项与乐观消息见输出 49。
 7. 模型与推理档选的是这个会话的设置（`changeSettings` 的 `core.model`、`core.effort`）。选择器（[`ui/agent-conversation-view.md`](../ui/agent-conversation-view.md) 的“带角色的选择器”）列“跟随默认”（`core.model: null`）、模型角色（`core.model: "role:<id>"`，[`models/service.md`](../models/service.md) 输出 8）与启用、可用、有凭据的模型；当前选中的不合格也列出并标“不可用”。实际模型、窗口、推理档来自快照的 `model`（会话没选档时，角色的默认档就是实际档，来源标“角色”，规则见 [`models/service.md`](../models/service.md) 输出 18）。模型服务不在时选择器隐藏。
-8. 审批模式菜单：每次询问（默认）、放行写入、自动判断、全部放行，写 `core.approvalMode`。“每次询问”的说明是“读取与只写会话自己目录的调用不问，其余每次都要批准”。新会话的初值在设置的“动手前先问”页定（[`agent/permissions.md`](permissions.md) 输出 22）。
+8. 审批模式菜单：每次先问（默认）、改稿放手、拿不准再问、都放手，写 `core.approvalMode`。“每次先问”的说明是“读取与只写会话自己目录的调用不问，其余每次都要批准”。新会话的初值在设置的“动手前先问”页定（[`agent/permissions.md`](permissions.md) 输出 22）。
 9. 中断或出错的会话不单独提醒：叶子上最后一次对话运行以 `interrupted` 或 `error` 收口、且它的最后一轮没有正常结束时（同 [`harness/runtime.md`](../harness/runtime.md) 输出 4 能接着跑的条件，被停止的不算），输入框占位文字按原因写“上次运行已中断。按回车继续，或输入内容后继续”或出错的三种：“上一轮出错了。按回车继续，或输入内容后发送”；要用户先处理的（额度、密钥、费用上限、Profile、模型与凭据这类）“上一轮出错了。处理后按回车继续，或输入内容后发送”；请求太频繁“请求太频繁。稍等片刻按回车继续，或输入内容后发送”。发送按钮换成继续。出错后内核保证再失败、或按 Spec 要换说法换模型的码不给继续，占位照旧，只能发新话：`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`。空着按回车走 `start`，接着跑那一轮，那句话不再发一次；写了字走 `send`，是新的一轮（出错时不先 `start`）。继续被拒（只读、模型解析失败、已有运行在跑）时给出原因提示。发出之后恢复原样。只有最后一轮可继续：之后又有一次正常结束的运行、或 `/clear` 之后不再给。普通会话与 bot 档相同。有留着的话时的继续见输出 50。
 
 ### 审批与提问
@@ -226,8 +226,8 @@ owners:
     | `gate` | “{模式名}模式下只改会话自己的目录，这次调用要你批准”（模式名按 `cause.mode` 取，是问的那一刻、那个会话的模式） |
     | `confirm-writes` | “改用户设置总要问” |
     | `rules-invalid` | “这本书的规则文件读不了，写入与执行都要问” |
-    | `approval-mode`，`ask` | “审批模式是“每次询问”” |
-    | `approval-mode`，`allow-writes` | “审批模式是“放行写入”，运行命令要问” |
+    | `approval-mode`，`ask` | “审批模式是“每次先问”” |
+    | `approval-mode`，`allow-writes` | “审批模式是“改稿放手”，运行命令要问” |
     | `reviewer`，`escalated` | “审批模型转给你：{它的理由}”；没有理由时“审批模型转给你” |
     | `reviewer`，`failed` | “审批模型这次没有给出判断” |
 
@@ -242,9 +242,9 @@ owners:
     | `rule`，`layer: "session"` | “放行：本会话批准过”，带 `label` 时接 “ · {label}” |
     | `own` | “放行：会话自己的目录” |
     | `read` | “放行：只读” |
-    | `approval-mode`，`allow-writes` | “放行：审批模式“放行写入”” |
-    | `approval-mode`，`yolo` | “放行：审批模式“全部放行””；有 `overrode` 时接“，略过了一次询问（{被略过的来源在输出 63 里的第一行}）” |
-    | `auto-writes` | “放行：审批模式“自动判断”下写作品不问审批模型” |
+    | `approval-mode`，`allow-writes` | “放行：审批模式“改稿放手”” |
+    | `approval-mode`，`yolo` | “放行：审批模式“都放手””；有 `overrode` 时接“，略过了一次询问（{被略过的来源在输出 63 里的第一行}）” |
+    | `auto-writes` | “放行：审批模式“拿不准再问”下写作品不问审批模型” |
     | `reviewer`，`allowed` | “放行：审批模型批准” |
 
     没有 `cause` 又不是 `by: "user"` 的（旧日志）不显示这一行；`cause` 读不懂的同输出 63，按没有 `cause` 算。被拒绝、没开始的调用没有这一行。
@@ -397,7 +397,7 @@ owners:
 12. 对话里 Agent 写了 `session://plan.md`：改动标签的标题是 `sessions://<会话 id>/home/` 开头的全局地址，点开是写进去的内容；外部改了它，打开着的标签重读；刷新后标签恢复。Agent 写 `profile://` 的文件时，改动标签是 `profiles://<当前 Profile>/` 开头的全局地址。点一个方案认得、挂载点不存在的引用，编辑区开一个标签写“不存在”，编辑区还能用。
 13. 引用与改动文件里的 `session://`、`tmp://`、`profile://` 按会话与它的 Profile 改写，全局地址与别的方案原样；`project://` 在同一部作品的窗口里照常打开，在别的作品的窗口里不打开、提示属于另一部作品；没有作品的会话里的 `project://` 在绑定了作品的窗口里不打开。`projects://<窗口作品的 id>/a.md`、`projects://<汉字短名>/a.md`（原文与百分号编码两种）在这部作品的窗口里都打开同一个文件（`project://a.md`），带 `#L3` 的写法原样交给编辑器（已知限制，见输出 58），会话属于别的作品或没有作品时也一样，且不读会话头；旧会话里主项目文件的改动标签（记的是 `projects://<id>/…`）点开同样打得开；引用对不上时不打开、提示不在当前打开的作品里；窗口没有绑定作品时提示先打开那部作品；`projects://雾港` 没有路径时原样交给编辑器。
 14. 右栏开着会话 A、编辑区的对话页面开着会话 B：页面刚打开时仍是 A；焦点进了页面时 `nbook.agent/focusedSession` 是 B、`focusedProfile` 是 B 的 Profile；焦点回到右栏时是 A；关掉页面后是 A；都没有时两个键是空串。
-15. 真实浏览器、真实服务端：`ask` 下 Agent 写 `session://plan.md` 不弹向导，工具详情写“放行：会话自己的目录”；写作品弹向导，第一行是“审批模式是“每次询问””，两个记住类按钮都在，批准后详情写“放行：你批准的”；用户层有 `touch *` 的询问规则时向导第一行是“你的规则要求询问”，没有“以后都允许”；写 `user://` 时第一行是“改用户设置总要问”，两个记住类按钮都没有；写作品时点“本会话都批准”，再写一次作品，详情写“放行：本会话批准过”（写入工具记整个工具，没有 `label`）；`plan` 模式下运行 `touch a` 且闸门动作是询问时，第一行是“计划模式下只改会话自己的目录，这次调用要你批准”。
+15. 真实浏览器、真实服务端：`ask` 下 Agent 写 `session://plan.md` 不弹向导，工具详情写“放行：会话自己的目录”；写作品弹向导，第一行是“审批模式是“每次先问””，两个记住类按钮都在，批准后详情写“放行：你批准的”；用户层有 `touch *` 的询问规则时向导第一行是“你的规则要求询问”，没有“以后都允许”；写 `user://` 时第一行是“改用户设置总要问”，两个记住类按钮都没有；写作品时点“本会话都批准”，再写一次作品，详情写“放行：本会话批准过”（写入工具记整个工具，没有 `label`）；`plan` 模式下运行 `touch a` 且闸门动作是询问时，第一行是“计划模式下只改会话自己的目录，这次调用要你批准”。
 16. （planned）会话设了 1 分钟期限，Agent 要写作品、向导弹出；拨钟 1 分钟：向导换成“已过期”的占位，调用详情写“你不在，到期未批准”；点“知道了”占位消失。另一个窗口在到期之后才点“批准”：提示“已过期”。
 17. 真实浏览器、两个 bot（星璃与新建的一个）：置顶新建的那个，bot 一页与侧轨里她都在最前、行上有图钉；星璃收到一条回复后排在没置顶的最前，即第二位；取消置顶后，按最近消息排，星璃在前。键盘在行上按 Shift+F10 选“置顶”之后，焦点仍在这一行。
 18. **命令交回读不懂的效果。** 真实服务端与内核：一个插件的斜杠命令分别交回 `{kind: "explode"}`、`notice` 但文字是数字 42、`{msg: "x"}`、空字符串与纯空白的 `submit`：每次输入框上方的说明都是“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，服务端诊断 `agent.slash-effect-invalid` 带命令名与值的摘要；交回 `null` 与三种合法效果时没有这句说明；命令写入要等运行结束才写（`later`）又交回读不懂的效果时，诊断注明写入要等本次运行结束才生效。
@@ -437,7 +437,7 @@ owners:
 - 批准依据：输出 30 的 `/reload`、`/clear` 一句、输出 52 的 bot 档命令与输出 65、66 依据开发者 2026-11-30 对 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md) 的决定（`/reload` 所有会话可用；bot 的 `/clear` 留在同一条主对话、画分隔线）；开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 53 里的 `unavailable` 字段、联系人不能用的盖层与按会话 id 进主对话的入口依据开发者 2026-12-01 的决定“bot 必须绑定一个 Profile，Profile 不可用 bot 跟着不可用”（[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 58 里 `bot://` 的改写依据 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 9 小节与 2026-11-30 的决策记录（对话里 `bot://` 的改动标签在编辑器里打开），实现见 w00043 t09，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
-- 批准依据：输出 8 里“每次询问”的说明、输出 12 里向导第一行与记住类按钮、输出 63、64 与验收 15 依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-11-30 选“审批来源在视图层只收宿主写好的文字”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 批准依据：输出 8 里“每次先问”的说明、输出 12 里向导第一行与记住类按钮、输出 63、64 与验收 15 依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-11-30 选“审批来源在视图层只收宿主写好的文字”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 53 的置顶、显示次序、开着的联系人消失与按会话 id 进被删 bot 的主对话，输出 54 的“代表谁”与关面板，输出 57 的 bot 次序，失败表的置顶一行与验收 17：开发者 2026-12-02 的决定（[w00043 t30](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/README.md) 的“决定”5、9）与 [t30 计划](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/plan.md)第 3 稿；开发者 2026-12-03 批准晋升，逐句核对见 w00043 t30 的 [`evidences/promotion-check-back.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-check-back.txt)（输出 53 的 `pinnedAt` 与 `setPinned` 一句）、[`promotion-check-front.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-check-front.txt)，补测见 [`promotion-tests.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-tests.txt)。
 - 批准依据：输出 67 依据 [w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”，开发者 2026-12-02 批准晋升，逐句核对见 [`promotion-check-front.txt`](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/evidences/promotion-check-front.txt)。
 - 批准依据：输出 58 里改动标签记下的地址与 `projects://<引用>` 的打开、验收 13 追加的场景依据开发者 2026-12-03 在 [w00043 t32](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/README.md) 的决定，逐句核对见 w00043 t32 的 [`evidences/promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-check.txt)，补测见同目录 [`promotion-tests.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-tests.txt)。；输出 68、69 与输出 22、30 的（planned）句子依据 [w00032 t47](../../../.agents/works/w00032-agent-integration/tasks/t47-agent-slash-commands/README.md)（开发者 2026-12-07 定）

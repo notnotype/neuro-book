@@ -328,7 +328,7 @@
             "title": "External agents",
             "description": "Whether programs such as Codex and Claude Code can read and write your books",
             "keywords": {
-                "calls": "allow external Agent calls, command line, subscription"
+                "calls": "allow external Agent calls, writes by external agents, ask every time, allow writes, command line, subscription"
             }
         }
     },
@@ -416,15 +416,15 @@
                 "description": "Reads anywhere and writes to the session's own folder go ahead; everything else requires your approval each time (default)"
             },
             "allowWrites": {
-                "label": "Allow writes",
+                "label": "Let it edit",
                 "description": "Edits go ahead, commands still ask"
             },
             "yolo": {
-                "label": "Allow everything",
+                "label": "Never ask",
                 "description": "Never asks; only deny rules can stop a call"
             },
             "auto": {
-                "label": "Auto",
+                "label": "Ask if unsure",
                 "description": "Commands go to an approval model first, and to you if it is unsure. The model can miss things, so this is not a security boundary"
             },
             "why": {
@@ -436,7 +436,7 @@
                 "confirmWrites": "Changing your settings always requires approval",
                 "rulesInvalid": "This book's rules file can't be read, so writes and commands require approval",
                 "modeAsk": "Approval mode is “Always ask”",
-                "modeAllowWrites": "Approval mode is “Allow writes”, so commands require approval",
+                "modeAllowWrites": "Approval mode is “Let it edit”, so commands require approval",
                 "reviewerEscalated": "The approval model passed this to you: {{reason}}",
                 "reviewerEscalatedBare": "The approval model passed this to you",
                 "reviewerFailed": "The approval model didn't give a decision this time"
@@ -449,10 +449,10 @@
                 "ruleSessionLabel": "Allowed: approved earlier in this session · {{label}}",
                 "own": "Allowed: the session's own folder",
                 "read": "Allowed: read-only",
-                "allowWrites": "Allowed: approval mode “Allow writes”",
-                "yolo": "Allowed: approval mode “Allow everything”",
-                "yoloOverrode": "Allowed: approval mode “Allow everything”; skipped an approval prompt: {{asked}}",
-                "autoWrites": "Allowed: approval mode “Auto” skips the approval model for writes to the book",
+                "allowWrites": "Allowed: approval mode “Let it edit”",
+                "yolo": "Allowed: approval mode “Never ask”",
+                "yoloOverrode": "Allowed: approval mode “Never ask”; skipped an approval prompt: {{asked}}",
+                "autoWrites": "Allowed: approval mode “Ask if unsure” skips the approval model for writes to the book",
                 "reviewer": "Allowed: the approval model approved it"
             }
         },
@@ -904,7 +904,7 @@
             "keywords": {
                 "rules": "Permission rules",
                 "approval": "Approval mode",
-                "modes": "Always ask, Allow writes, Auto, Allow everything",
+                "modes": "Always ask, Let it edit, Ask if unsure, Never ask, Allow writes, Auto, Allow everything",
                 "plan": "Writes in discuss and plan modes"
             }
         },
