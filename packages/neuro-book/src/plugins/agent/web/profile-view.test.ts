@@ -387,7 +387,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
     test("声明全部：目录里的都列出，我的在前、插件的按插件名、内置在后；未初始化的标出；去掉的收在最后一组“已去掉”，能加回", () => {
         const field = skillsOf({entry: entry({skills: {allowed: "all"}}), setting: {skills: {added: [], removed: ["user.tts-preview"]}}});
         expect(groups(field)).toEqual([
-            ["我的 Skill", ["user.style-guide", "user.epub-export:未初始化", "user.outline:无效"]],
+            ["我的本领", ["user.style-guide", "user.epub-export:未初始化", "user.outline:无效"]],
             ["文档工具", ["acme.docs.pdf"]],
             ["内置", ["builtin.chapter-summary"]],
             ["已去掉", ["user.tts-preview:加回"]],
@@ -400,12 +400,12 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         expect(groups(skillsOf({}))).toEqual([]);
         const field = skillsOf({entry: entry({skills: {allowed: ["user.style-guide", "user.gone"]}}), setting: {skills: {added: ["builtin.chapter-summary"], removed: []}}});
         expect(groups(field)).toEqual([
-            ["我的 Skill", ["user.style-guide"]],
+            ["我的本领", ["user.style-guide"]],
             ["内置", ["builtin.chapter-summary:我加的"]],
             ["已删除或不可用", ["user.gone"]],
         ]);
         expect(field?.groups.at(-1)?.tools[0]).toMatchObject({gone: true, summary: expect.stringContaining("没有找到")});
-        expect(field?.candidates.map((group) => [group.provider, group.tools.map((row) => row.id)])).toEqual([["我的 Skill", ["user.epub-export", "user.tts-preview"]], ["文档工具", ["acme.docs.pdf"]]]);
+        expect(field?.candidates.map((group) => [group.provider, group.tools.map((row) => row.id)])).toEqual([["我的本领", ["user.epub-export", "user.tts-preview"]], ["文档工具", ["acme.docs.pdf"]]]);
     });
 
     test("插件的 Skill 每个插件一组：没有显示名写插件 id，显示名撞了带上 id；无效的悬停写原因、不进候选；去掉的进“已去掉”；插件停用后白名单里留下的进“已删除或不可用”", () => {
@@ -418,7 +418,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         ];
         const field = skillsOf({entry: entry({skills: {allowed: "all"}}), setting: {skills: {added: ["acme.old.gone"], removed: ["zeta.tools.lint"]}}, skills});
         expect(field?.groups.map((group) => [group.id, group.provider, group.tools.map((row) => row.id)])).toEqual([
-            ["user", "我的 Skill", ["user.notes"]],
+            ["user", "我的本领", ["user.notes"]],
             ["plugin:acme.docs", "文档工具 · acme.docs", ["acme.docs.pdf", "acme.docs.raw"]],
             ["plugin:beta.docs", "文档工具 · beta.docs", ["beta.docs.ocr"]],
             ["gone", "已删除或不可用", ["acme.old.gone"]],
@@ -431,7 +431,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         // 没有显示名的插件组写插件 id；无效的不进候选。
         const later = skillsOf({entry: entry({skills: {allowed: []}}), skills});
         expect(later?.candidates.map((group) => [group.id, group.provider, group.tools.map((row) => row.id)])).toEqual([
-            ["user", "我的 Skill", ["user.notes"]],
+            ["user", "我的本领", ["user.notes"]],
             // 插件组按名字的本地化比较：拉丁字母在汉字前面；同名的按插件 id。
             ["plugin:zeta.tools", "zeta.tools", ["zeta.tools.lint"]],
             ["plugin:acme.docs", "文档工具 · acme.docs", ["acme.docs.pdf"]],

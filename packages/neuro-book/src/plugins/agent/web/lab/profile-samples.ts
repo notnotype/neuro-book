@@ -73,7 +73,7 @@ const WRITER_AGENTS: ProfileToolsField = {
 /** 主创的“Skill”一节（w00032 t15）：声明“全部”，列出目录里的全部 Skill，一个未初始化；用户去掉的收在“已去掉”，能加回。 */
 const WRITER_SKILLS: ProfileToolsField = {
     groups: [
-        {id: "user", provider: "我的 Skill", tools: [
+        {id: "user", provider: "我的本领", tools: [
             agentRow("user.style-guide", "style-guide", "", "按本书的文风规则改写一段：人称、时态、对白格式与禁用词"),
             agentRow("user.epub-export", "epub-export", "未初始化", "把选中的章节导成 EPUB，带目录、封面与脚注"),
             agentRow("user.lore-check", "lore-check", "", "对照人物卡与设定集，找出正文里前后矛盾的地方"),
@@ -83,7 +83,7 @@ const WRITER_SKILLS: ProfileToolsField = {
     ],
     count: 4,
     modified: true,
-    candidates: [{id: "user", provider: "我的 Skill", tools: [{...agentRow("user.tts-preview", "tts-preview", "", "用本机的语音合成朗读选中的一段"), providerName: "user.tts-preview", blocked: false}]}],
+    candidates: [{id: "user", provider: "我的本领", tools: [{...agentRow("user.tts-preview", "tts-preview", "", "用本机的语音合成朗读选中的一段"), providerName: "user.tts-preview", blocked: false}]}],
 };
 /** 表情包的缩略图：一块带字的色块（SVG）。 */
 const stickerThumb = (label: string, color: string): string => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" rx="8" fill="${color}"/><text x="24" y="31" font-size="18" text-anchor="middle" fill="white">${label}</text></svg>`)}`;
@@ -101,7 +101,7 @@ const WRITER_STICKERS: ProfileToolsField = {
 /** 用户写的 Profile 的“Skill”一节：声明了几个，用户加了一个，一个已不在目录里。 */
 const LORE_SKILLS: ProfileToolsField = {
     groups: [
-        {id: "user", provider: "我的 Skill", tools: [agentRow("user.style-guide", "style-guide", "我加的", "按本书的文风规则改写一段"), agentRow("user.voice-check", "voice-check", "", "逐段检查叙述视角有没有串")]},
+        {id: "user", provider: "我的本领", tools: [agentRow("user.style-guide", "style-guide", "我加的", "按本书的文风规则改写一段"), agentRow("user.voice-check", "voice-check", "", "逐段检查叙述视角有没有串")]},
         {id: "gone", provider: "已删除或不可用", tools: [agentRow("user.old-outline", "user.old-outline", "", "没有找到这个 Skill，放回 Skill 文件夹后恢复", true)]},
     ],
     count: 2,
