@@ -38,6 +38,13 @@ updated: 2026-12-23
 
 2026-12-23 起在分支 `notnotype/w71-t01-rp-v1` 上实装[实验版](../../../../../docs/specs/roleplay/trial.md)，与原设计的差别和切片见[计划的“实验版”一节](plan.md)。原来的五份 Spec 仍是 planned。
 
+实验版已做完，全在本分支本地提交，没有推送、没有合入；`roleplay.trial` 已晋升 implemented。下一步：协调者合入，之后按用户反馈定要不要走原计划的七段。
+
+- 证据：`e2e/roleplay.e2e.ts` 两条（闭环与 390 宽）、`e2e/workbench-scenes.e2e.ts` 六条、插件与读卡包的单测、Lab 场景在手机画布上的版面检查。没有用真实模型演过，也没有拿真实的酒馆卡试过，用的都是自造的卡与本机的假模型端点。
+- “扮演”是第六个场景，顶栏的场景条放不下，平时在“更多场景”里。
+- 新命令域 `roleplay` 已进命令词表；没登记时动作只是不出现，不报错，加内置命令时留意。
+- 已知限制：不自动记账、不建世界线；不读 CHARX 与第一代卡；整理成章只有原文版，不建剧情拍；候选设定关掉弹窗就没了；卡作者的写作要求不带给主持；实验版的数据不承诺带进以后的版本。
+
 2026-12-20 提案定稿、Spec 与分段计划写完。在分支 `notnotype/w71-t01-rp-design` 上，已并入 master `72f051334`；按协调者要求不合入、不推送。
 
 - [提案](../../../../../docs/proposals/rp-mode.md)（`accepted`）、[ADR 0075](../../../../../docs/adr/0075-roleplay-game-is-a-line-plus-a-rewritable-session.md)。

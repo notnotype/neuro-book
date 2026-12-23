@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: roleplay.trial
 owners:
   - nb-tavern-card
@@ -40,7 +40,7 @@ owners:
 ## 输入与前置条件
 
 - 导入收 PNG 或 JSON 字节，上限与清洗规则见 [`roleplay.card-import`](card-import.md) 的“输入与前置条件”（不含 CHARX）。
-- 一次发言至多 8000 字；局名、存档名至多 80 字；玩家说明至多 2000 字。
+- 一次发言至多 8000 字；局名、存档名至多 80 字；玩家说明至多 2000 字。卡的人物、性格、场景每项至多带 3 万字给主持。
 - 对话用“模型”设置里的 `main` 角色；没有可用的模型时能浏览、导入与开局，发言得到 `model-unavailable`。
 - 整理要窗口打开着一部作品；没有打开作品时只能复制草稿。
 
@@ -92,6 +92,7 @@ owners:
 | F6 | 模型请求的失败 | 网络、额度、服务商出错 | 发言还在，能重试；没有假装成功的一段 |
 | F7 | `write-failed` | 存盘失败 | 界面保持存盘前的样子 |
 | F8 | `empty-answer` | 模型没有给出文字或可用的候选 | 能再试 |
+| F9 | `picks-full` | 采摘的段合计超过 16 万字 | 这一段没有采摘上，先收拢或取消几段 |
 
 整理时章已建好而正文没写进去，界面说明章已建在哪里、正文没有写入，草稿留着能复制，不重复建章。
 
@@ -112,6 +113,18 @@ owners:
 
 Smoke：`packages/neuro-book/e2e/roleplay.e2e.ts`。
 
+## 实现合同
+
+- 公开入口：内置插件 `nbook.roleplay`，场景 `nbook.scene.roleplay`，命令 `nbook.roleplay.harvest`；读卡在包 `@notnotype/nb-tavern-card` 的主入口。
+- 依赖方向：插件依赖模型端口、世界与剧情的公开合同和工作台的贡献点；没有别的插件依赖它。读卡包是纯函数，不依赖应用。
+- 内部不变量：
+  - 局的段只增不改，重来、改写、分叉与读档只移动当前位置。
+  - 发给主持的请求没有工具；整理成设定时只有一个收答案的工具，它不执行任何事。
+  - 导入检查不写盘，确认以后写的是同一份清洗结果。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-23 决定“先定稿，作为测试的不稳定功能上线”，范围与偏离记在 [w00071 t01 的计划](../../../.agents/works/w00071-rp-mode-plugin/tasks/t01-rp-mode-design/plan.md)。
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/plugin.ts)、[`service.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/service.ts)、[`prompt.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/prompt.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/plugin.ts)、[`nb-tavern-card`](../../../packages/nb-tavern-card/src/index.ts)。
+- 合同测试：[`roleplay.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/roleplay.test.ts)、[`store.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/store.test.ts)、[`draft.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/draft.test.ts)、[`roleplay.dom.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/components/roleplay.dom.test.ts)、[`card.test.ts`](../../../packages/nb-tavern-card/tests/card.test.ts)、[`lore.test.ts`](../../../packages/nb-tavern-card/tests/lore.test.ts)。
+- Smoke：[`roleplay.e2e.ts`](../../../packages/neuro-book/e2e/roleplay.e2e.ts)。
