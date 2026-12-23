@@ -177,7 +177,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 网络出口与代理 | [`network/egress.md`](network/egress.md) | `nbook.network` 与 nb-host 的网络出口：跟随系统、自定义、直连的选路，环境变量与各平台系统代理的读法，选不出路的失败，服务商自己的代理，“网络”页（测试代理、模型目录的现在更新） |
 | Agent 的贡献点 | [`agent/contributions.md`](agent/contributions.md) | `nbook.agent` 的 `agent.extensions`、`agent.tools`、`agent.profiles`：声明形状、激活事件、工具集的合成、Profile 目录与用户级 Profile 的打包与重载、提供方停止的影响 |
 | Agent 的会话服务 | [`agent/sessions.md`](agent/sessions.md) | 会话存放与句柄寿命、远程合同与失败码、帧的合并与补齐、大小上限、`startTask` 的幂等、停止的收口；交给后台任务清单的会话行（输出 30） |
-| 外部 Agent 调用工具 | [`agent/external.md`](agent/external.md) | 终端里的外部 Agent 经 `nbook` 调用开放工具：外部会话的 id 与归属、远程合同 `nbook.agent/external` 的五个方法、调用号与调用标识、开放工具的判据、读写锁、大结果成产物、重发不重复写、设置 `externalCalls`、失败码 |
+| 外部 Agent 调用工具 | [`agent/external.md`](agent/external.md) | 终端里的外部 Agent 经 `nbook` 调用开放工具：外部会话的 id 与归属、远程合同 `nbook.agent/external` 的五个方法、调用号与调用标识、开放工具的判据、读写锁、大结果成产物、重发不重复写、设置 `externalCalls`、写入的审批与审批卡、失败码 |
+| 外部 Agent 经 MCP 使用工具 | [`agent/mcp-server.md`](agent/mcp-server.md) | 应用端口上的 MCP 入口与 `nbook mcp` 转发，连接的身份与绑定、工具清单与结果在 MCP 里的样子、网页拦截、会话凭据的位置、设置页 |
 | Agent 的运行保护 | [`agent/run-guards.md`](agent/run-guards.md) | `nbook.agent` 默认装上的扩展：费用告警与上限、重复工具调用的提醒与停止；重发次数与卡死超时的设置、设置分区 |
 | Agent 的内置工具 | [`agent/builtin-tools.md`](agent/builtin-tools.md) | `nbook.agent` 交出的 `read`、`write`、`edit`（hashline 与 replace）、`grep`、`glob`、`shell`、`ask`：参数、输出、上限、失败码、全局地址、`shell` 的地址替换与全文、审批预览 |
 | Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏、新建会话先选 Profile 的次序 |

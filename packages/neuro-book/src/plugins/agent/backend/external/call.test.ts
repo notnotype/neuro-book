@@ -12,7 +12,10 @@ import type {SettingsService} from "nbook/shared/settings";
 
 import type {AgentRuntimeService} from "../../shared/contracts";
 import type {ExternalTool} from "../tools";
+import {ExternalAgent} from "./agent";
+import {ExternalApprovals} from "./approvals";
 import {ExternalCalls} from "./call";
+import type {CallInput} from "./call";
 import {externalRemote} from "./remote";
 import {ExternalSessions} from "./sessions";
 
@@ -36,6 +39,8 @@ function stoppedService(): Pick<AgentRuntimeService, "create" | "header"> {
 function calls(service: Pick<AgentRuntimeService, "create" | "header">) {
     const sessions = new ExternalSessions({service, tools: null as never, clock: new ManualClock(), projects: null, report: () => undefined});
     const external = new ExternalCalls({
+        approve: async () => ({verdict: "allow", by: "test"}),
+        approvals: new ExternalApprovals(new ManualClock()),
         sessions,
         tools: {externalTools: () => [tool]} as never,
         settings: {get: () => true} as unknown as SettingsService,
@@ -46,17 +51,18 @@ function calls(service: Pick<AgentRuntimeService, "create" | "header">) {
     return {sessions, external};
 }
 
+const call = (external: ExternalCalls, given: CallInput, signal: AbortSignal = new AbortController().signal) => external.call(given, {signal});
 const input = {session: SESSION, callId: "call-000001", tool: TOOL, args: {}} as const;
 
 describe("服务停止", () => {
     test("读会话头撞上停止：call 与 lease 得 agent-stopping，别的错原样抛出；会话锁不留", async () => {
         const {sessions, external} = calls(stoppedService());
-        expect(await external.call(input, new AbortController().signal)).toEqual({ok: false, code: "agent-stopping"});
+        expect(await call(external, input)).toEqual({ok: false, code: "agent-stopping"});
         expect(external.lockCount).toBe(0);
         expect(await sessions.lease(SESSION)).toEqual({ok: false, code: "agent-stopping"});
         expect(await sessions.open({client: {name: "c"}, cwd: null, project: null, session: SESSION})).toEqual({ok: false, code: "agent-stopping"});
         // 工具名不存在时同样先看会话：停止窗口里说停止，不说没有这个工具。
-        expect(await external.call({...input, tool: "test.fake.missing"}, new AbortController().signal)).toEqual({ok: false, code: "agent-stopping"});
+        expect(await call(external, {...input, tool: "test.fake.missing"})).toEqual({ok: false, code: "agent-stopping"});
 
         const broken = calls({create: stoppedService().create, header: () => Promise.reject(new Error("disk on fire"))});
         await expect(broken.sessions.lease(SESSION)).rejects.toThrow("disk on fire");
@@ -64,7 +70,7 @@ describe("服务停止", () => {
 
     test("tools、context、resolve 撞上停止时交回 agent-stopping，不是链路错误", async () => {
         const {sessions, external} = calls(stoppedService());
-        const remote = externalRemote({sessions, calls: external, files: null as never, ownerRoots: null as never, projectNames: null as never, hasEffectFunction: () => false, activate: async () => undefined});
+        const remote = externalRemote({sessions, calls: external, agent: new ExternalAgent({sessions, calls: external, tools: null as never, files: null as never, ownerRoots: null as never, projectNames: null as never}), files: null as never, ownerRoots: null as never, projectNames: null as never});
         const context = {ok: (value: unknown) => ({ok: true, value}), fail: (code: string) => ({ok: false, code}), signal: new AbortController().signal} as never;
         expect(await remote.methods.tools({session: SESSION}, context)).toEqual({ok: false, code: "agent-stopping"});
         expect(await remote.methods.context({session: SESSION}, context)).toEqual({ok: false, code: "agent-stopping"});
@@ -78,7 +84,7 @@ describe("会话锁的清理", () => {
         const {external} = calls(stoppedService());
         const controller = new AbortController();
         controller.abort();
-        expect(await external.call(input, controller.signal)).toEqual({ok: false, code: "call-cancelled"});
+        expect(await call(external, input, controller.signal)).toEqual({ok: false, code: "call-cancelled"});
         expect(external.lockCount).toBe(0);
     });
 });

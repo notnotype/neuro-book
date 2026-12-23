@@ -69,7 +69,7 @@ owners:
 
 `POST /v1/heartbeat`：`manifest`、`appVersion`、`form`，匿名档版本 2 起另有 `activity`：`open`（应用开着）、`active`（这一段里有用户操作）。版本 1 的心跳没有这个字段，服务端按 `active` 记（版本 1 的应用只在有操作时发）。同一个发送方在一个心跳段里两种各至多一次由发送方保证，服务端不能核对。匿名档版本 2 相对版本 1 只新增了这一个字段（变更种类 `fields`）。
 
-使用档版本 2 相对版本 1 只在 `owner` 的名单里加了两个自带插件 `nbook.account`（官方站账号）与 `nbook.onboarding`（首次引导），两者名下的 `code` 都只有 `other`（变更种类 `values`）；字段、次数分档与立即事件不变。
+使用档版本 2 相对版本 1 只在 `owner` 的名单里加了四个自带插件 `nbook.account`（官方站账号）、`nbook.onboarding`（首次引导）、`nbook.history`（改动记账与撤回）与 `nbook.mcp-server`（外部 Agent 的 MCP 服务端），四者名下的 `code` 都只有 `other`（变更种类 `values`）；字段、次数分档与立即事件不变。
 
 `POST /v1/event`：`manifest`、`reportId`、`appVersion`、`form`、`kind`（`crash`、`upgrade_failed`）、`code`（使用档清单里为这个 `kind` 列出的码，其余 `other`；可省）。每日上报与立即事件的编号各自去重，互不相干。立即事件属于使用档：`manifest.usage` 必填（缺了按 `manifest` 不合格拒收，`field` 是 `manifest.usage`），`kind` 与 `code` 按使用档的版本校验；使用档版本比服务端新时照服务端认识的最新版本处理，不丢弃整条。
 

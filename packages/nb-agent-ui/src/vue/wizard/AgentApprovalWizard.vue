@@ -64,6 +64,14 @@ const tall = computed(() => files.value.some((file) => file.kind === "diff" && f
 const argEntries = computed(() => Object.entries(args.value).map(([key, value]) => ({key, text: typeof value === "string" ? value : JSON.stringify(value)})));
 const codeLines = (text: string) => text.split("\n").map((line) => ({text: line}));
 
+/** 外部 Agent 没有用户看得到的会话：它的放行记到应用重启为止（docs/specs/agent/external.md 输出 20）。 */
+const allowSessionLabel = computed(() => {
+    const external = item.value.source?.kind === "external";
+    const remember = item.value.remember;
+    if (remember === undefined || remember === false) return t(external ? "wizard.approval.allowRun" : "wizard.approval.allowSession");
+    return t(external ? "wizard.approval.allowRunRule" : "wizard.approval.allowSessionRule", {rule: remember.label});
+});
+
 function setNote(value: string): void {
     emit("update:state", {...props.state, notes: {...props.state.notes, [item.value.id]: value}});
 }
@@ -129,7 +137,7 @@ function go(delta: number): void {
             <p v-if="noted" class="acv-approval__hint">{{ t("wizard.approval.noteHint") }}</p>
             <div class="acv-approval__actions">
                 <Button size="sm" :variant="chosen?.decision === 'allow' || !batch ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow" @click="pick('allow')">{{ t("wizard.approval.allow") }}</Button>
-                <Button v-if="item.remember !== false" size="sm" :variant="chosen?.decision === 'allow-session' ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow-session" @click="pick('allow-session')">{{ item.remember === undefined ? t("wizard.approval.allowSession") : t("wizard.approval.allowSessionRule", {rule: item.remember.label}) }}</Button>
+                <Button v-if="item.remember !== false" size="sm" :variant="chosen?.decision === 'allow-session' ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow-session" @click="pick('allow-session')">{{ allowSessionLabel }}</Button>
                 <Button v-if="item.remember !== false && item.always !== false" size="sm" :variant="chosen?.decision === 'allow-always' ? 'primary' : 'subtle'" :disabled="noted" :title="t('wizard.approval.allowAlwaysHint')" data-approval-decision="allow-always" @click="pick('allow-always')">{{ t("wizard.approval.allowAlways") }}</Button>
                 <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
             </div>

@@ -14,7 +14,7 @@
  *   应用里的错误码分散在各插件的失败类型、诊断事件名与文字目录里，没有一处能列全（w00037 t06 第 1 片的调查）；什么算错误码
  *   由 w00053 定，定下来以后具体的码按“只加取值”进以后的版本。
  * - 第 2 版（2026-12-19，w00070 t06）：第 1 版已随 0.19.2 发出，应用新带的 `nbook.account`、`nbook.onboarding` 只能进新版本。
- *   2026-12-22（w00048 t01）在第 2 版上补了 `nbook.history`：第 2 版还没有发行版发过。
+ *   2026-12-22（w00048 t01）在第 2 版上补了 `nbook.history`、2026-12-22（w00072 t01）补了 `nbook.mcp-server`：第 2 版还没有发行版发过。
  */
 
 import {deepFreeze, dependentField, enumField, groupField, listField} from "./fields";
@@ -178,13 +178,14 @@ const USAGE_V1: UsageManifest = deepFreeze({
     },
 });
 
-/** 应用随发行构建带的插件（第 2 版）：第 1 版的名单加上账号与首次引导。 */
+/** 应用随发行构建带的插件（第 2 版）：第 1 版的名单加上账号、首次引导与 MCP 服务端。 */
 const {other: UNLISTED_OWNER, ...BUILT_IN_OWNERS_V1} = OWNERS_V1;
 const OWNERS_V2: ValueTable = {
     ...BUILT_IN_OWNERS_V1,
     "nbook.account": {"zh-CN": "官方站账号", "en-US": "Official site account"},
     "nbook.onboarding": {"zh-CN": "首次引导", "en-US": "First-run guide"},
     "nbook.history": {"zh-CN": "改动记账与撤回", "en-US": "Change history and undo"},
+    "nbook.mcp-server": {"zh-CN": "外部 Agent（MCP）", "en-US": "External agents (MCP)"},
     // 表外的一项留在最后：收集项说明按这里的顺序列。
     other: UNLISTED_OWNER!,
 };

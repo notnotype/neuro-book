@@ -1,0 +1,119 @@
+---
+schema: nbook.spec/v1
+kind: behavior
+status: implemented
+capability: agent.mcp-server
+owners:
+  - nbook.mcp-server
+---
+
+# 外部 Agent 经 MCP 使用 NeuroBook 的工具
+
+## 目标与非目标
+
+Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook，列出并调用开放的工具，读写作品。本 Spec 是 [`agent.external`](external.md) 之上很薄的一层：能调哪些工具、外部会话、审批、并发与写入都归它，这里只定怎么连上、工具与结果在 MCP 里长什么样、网页为什么连不上。
+
+不承诺：
+
+- 不是 MCP 客户端：NeuroBook 去连别人的 MCP 服务是另一个能力。
+- 不提供 MCP 的资源、提示词、采样与补全；只有工具。
+- 不做本机认证：本机的任何进程都能连（同 [`runtime.server-host`](../runtime/server-host.md) 的已知限制）。审批拦的是照规矩用工具的 Agent，不防本机的恶意进程：能在本机跑命令的程序本来就能直接改文件。
+- 不提供撤销：哪些写入能还原见 [`agent.external`](external.md) 的已知限制。
+- 不通知工具清单的变化：插件启停之后，客户端重新列一次才看到。
+- 不让外部 Agent 的对话出现在 NeuroBook 里；会话凭据只留了位置（输出 4）。
+
+## 术语与参与者
+
+- **外部 Agent、外部会话、开放工具、调用号**：见 [`agent.external`](external.md)。
+- **入口**：`nbook.mcp-server` 在应用的 HTTP 端口上的一个地址 `/api/nbook.mcp-server/mcp`。
+- **转发命令**：`nbook mcp`，把标准输入输出上的 MCP 转给入口，见 [`runtime.cli`](../runtime/cli.md) 输出 27。
+- **绑定**：一条连接的工具调用缺省落到哪本作品。
+
+## 输入与前置条件
+
+- 应用在运行，`nbook.agent` 与 `nbook.mcp-server` 都启用。
+- 入口收 `POST`，正文是 MCP 的 JSON-RPC；协议版本 2026-07-28 与 2025 的各版都认。`GET`、`DELETE` 得 405。
+- 地址参数：`client`（客户端名，1 到 64 个字符、不含控制字符，可省）、`project`（作品的 id、短名或目录的绝对路径，可省）、`discovered`（转发命令用：作品是从工作目录认出来的，没登记时按没绑处理）。
+- 设置：`nbook.agent/externalCalls`（总开关）、`nbook.agent/externalApprovalMode`（[`agent.permissions`](permissions.md) 输出 31）。
+
+## 输出与可观察行为
+
+1. **每个请求自带身份。** 服务端不保存连接：客户端名与绑定从每个请求的地址读，应用重启之后客户端接着发请求就能用，不必重新连接。客户端名取地址的 `client`，没写就是 `mcp`；不看协议里自报的名字（旧协议的后续请求不带它，换协议版本就会换成另一个外部会话）。只有调用工具才建立外部会话，连接、列清单与 `guide` 不建。
+2. **绑定。** 地址给了 `project` 就绑那一本，与同名客户端经命令行绑同一本书时是同一个外部会话。没给时不绑：带书的工具要写 `project` 参数，文件工具要写 `projects://<短名>/…`，`project://` 得 `no-project`。给了却找不到这本书时，工具清单照常给出，每次调用得失败 `project-not-found`。
+3. **网页连不上。** 请求带 `Origin` 头一律得 403，不论来源是不是应用自己的页面；`Host` 的核对同 [`runtime.server-host`](../runtime/server-host.md)。
+4. **凭据的位置。** 请求带 `Authorization` 头一律得 401，不按普通连接处理。这个头留给以后 NeuroBook 启动外部程序时发的会话凭据：带凭据的请求只按凭据定会话，不看地址参数。
+5. **工具清单。** 列出全部开放工具与一个 `guide`。名字用工具的对外名，`.` 换成 `_`（`canon.edit` 列成 `canon_edit`）；换完同名的几个都不列，写诊断 `mcp-tool-name-conflict`。说明原样；参数 schema 是这条连接实际校验用的那一份：没绑书时，带书的工具的 `project` 列为必填。效果固定为读的标只读。总开关关着时照样列出。
+6. **`guide`。** 没有参数，交回绑定的作品、作品的规则文件正文与作品、写作两份指引（[`agent.external`](external.md) 输出 14）。不写任何东西，不受总开关影响。
+7. **连接时的说明。** 服务端的说明文字写绑了哪本书（或没绑）、地址写法、写入可能要等用户批准、先调 `guide`。
+8. **调用。** 每次调用由服务端生成新的调用号，客户端重复发同样的调用就是两次调用。校验、审批、并发、执行与诊断按 [`agent.external`](external.md)。
+9. **结果。** 成功交文字；图片另交图片内容。失败交 `isError`，文字第一行是失败码。超限的结果文字截短，末尾写产物的地址，可以用 `read` 读到全文。工具有结构化值时（与命令行结果里的 `details` 是同一份），以 JSON 作第二段文字交出，成功与失败都一样；有的工具文字只写摘要，数据都在这里（`canon_history` 的文字只有条数）。
+10. **等待批准。** 工具调用的应答一律是事件流，没有结果时每 15 秒发一次保活（响应头随第一次发出），客户端不会因为长时间收不到字节而断开。请求带了进度标识时另外每 10 秒发一条进度，文字写在等用户在 NeuroBook 里批准。
+11. **取消。** 连接断开、新协议关流、旧协议的 `notifications/cancelled` 都取消那次调用：在等批准的撤下审批卡、不执行，在排队的离队，已在执行的不打断。旧协议的取消是另一个请求，按 `initialize` 应答里给的 `Mcp-Session-Id` 与请求号找到原来的调用；取消请求没带这个头时不取消任何调用。这个头只用来配对取消，服务端不验证它，应用重启后照样能用。
+12. **设置页。** 设置的 AI 分类里有“外部 Agent”页：写出外部写入的现状（已关闭、每次询问、放行写入），按钮打开那两项设置所在的分区去改（它们由 `nbook.agent` 声明，别的插件的页面不能写）；选作品（缺省当前打开的，可以不绑）；Codex 与 Claude Code 各一段配置，按所选作品与连接方式（地址或 `nbook` 命令）写好，能复制。地址里的端口是应用此刻的端口。Codex 的配置带 `tool_timeout_sec = 360` 与 `default_tools_approval_mode = "approve"`：写入只在 NeuroBook 的审批卡上问一次，Codex 自己不再问；不带这项时 `codex exec` 一律不调没标只读的工具。
+
+## 状态与转换
+
+无持久状态。时序与寿命：
+
+- 同一客户端名、同一作品的所有连接是同一个外部会话，写入调用互相排队。
+- 审批卡的寿命不长于发起它的那个请求。
+- 应用停止时，在等批准的调用立即以 `agent-stopping` 结束；在执行的按 HTTP 的排空规则等。
+
+## 副作用与数据
+
+外部会话与产物按 [`agent.external`](external.md) 落盘。本插件自己不写任何数据。
+
+## 失败与恢复
+
+| # | 情形 | 表现 |
+|---|---|---|
+| 1 | 带 `Origin` | HTTP 403，`origin-not-allowed` |
+| 2 | 带 `Authorization` | HTTP 401，`credential-not-supported` |
+| 3 | 正文不是 JSON、过大 | HTTP 415 或 JSON-RPC 错误、413 |
+| 4 | 没有这个工具 | `isError`，`not-external-tool` |
+| 5 | 总开关关着 | `isError`，`external-disabled`，文字请用户在设置里打开 |
+| 6 | `nbook.agent` 或 `nbook.mcp-server` 停用 | 入口不在，HTTP 404 或 503；经转发命令时按“没有在运行或不可用”报 |
+| 7 | `nbook.agent` 正在停止 | `isError`，`agent-stopping` |
+| 8 | 拒绝、到期等审批的结局 | `isError`，码见 [`agent.external`](external.md) 输出 18 |
+| 9 | 应用没开 | 直连地址时客户端报连接失败；经转发命令时见 [`runtime.cli`](../runtime/cli.md) 输出 27 |
+
+## 边界与兼容
+
+- **owner**：`nbook.mcp-server` 只做 MCP 与 `nbook.agent` 的外部调用服务之间的翻译，不判规则、不读写作品。`nbook.mcp` 这个 id 留给 MCP 客户端插件。
+- 工具的对外名是公开接口：改名会让用户写过的放行配置失效。
+- 信任边界：请求来自本机任意进程，地址参数与工具参数都不可信，只经外部调用的校验进入系统。
+
+## 验收与 Smoke
+
+1. 官方 MCP 客户端连入口，列出的工具含 `read`、`grep`、`glob`、`write`、`edit`、`canon_read`、`guide`，不含 `shell`。
+2. 绑了书：`read project://…` 交回正文；`edit` 改一处、批准后文件改变，来源是外部会话。
+3. 没绑书：清单里 `canon_read` 的 `project` 是必填，不写得 `invalid-arguments`；`read projects://<短名>/…` 成功。
+4. 新旧两代协议各走一遍验收 1、2。
+5. 带 `Origin`（含应用自己的页面来源）得 403，工具没有执行；没有 `Origin` 的照常。
+6. 带 `Authorization` 得 401。
+7. 写入弹审批卡；拒绝并写附言，客户端得 `user-denied` 与附言，文件没变。
+8. 等批准时客户端取消或断开，卡片消失；之后再点批准不会执行。两个旧协议客户端用同一个请求号各有一次在途调用，一个取消不影响另一个。
+9. 等批准时带进度标识的客户端收到进度；不带进度标识的请求也先收到响应头与保活。
+10. 应用重启之后，同一个客户端实例接着调用成功，外部会话 id 不变。
+11. `read` 一张图片，客户端收到图片内容。
+12. 地址给了不存在的作品：能列工具，调用得 `project-not-found`。
+13. 设置页：换作品、换连接方式，两段配置跟着变；复制出来的与显示的相同。
+
+Smoke：真实应用加样例作品，用官方客户端列工具、读正文、改正文。
+
+## 实现合同
+
+- **公开入口**：HTTP 路由 `/api/nbook.mcp-server/mcp`；`nbook/plugins/mcp-server/shared/contracts`（入口路径 `MCP_ENDPOINT_PATH`、地址 `mcpUrl`、缺省客户端名、工具超时），转发命令与设置页都用这一份。
+- **owner 与依赖方向**：`nbook.mcp-server` 依赖 `nbook.agent` 的服务 `externalAgentKey`（工具、`guide`、调用）与宿主的 HTTP 路由点、诊断、时钟；协议、版本协商与流式应答归官方 SDK `@modelcontextprotocol/server`，每个请求一个无状态的服务端实例。设置页只读 `nbook.agent` 的两项设置，改在它们自己的分区。命令行 `src/cli/mcp.ts` 只依赖入口地址，不依赖插件内部。
+- **关键不变量**：
+  - 服务端不存连接：身份与绑定每个请求从地址读；旧协议的会话头只用来配对取消，服务端不记、不验证（输出 1、11，`mcp-server.test.ts`“应用重启”“旧协议的取消没带 Mcp-Session-Id”）。
+  - `Origin` 与 `Authorization` 在进 SDK 之前就拒绝（输出 3、4，`mcp-server.test.ts`“入口的核对”）。
+  - 工具调用的应答一律是事件流，等批准时随第一次保活发出响应头（输出 10，“等批准时响应头与保活照发”）。
+  - 换名后撞名的工具都不列，诊断每个工具只写一次（输出 5，`backend/handler.test.ts`）。
+
+## 证据
+
+- 批准依据：开发者 2026-12-20 的答复，见 [w00072 t01 计划](../../../.agents/works/w00072-mcp-server/tasks/t01-design-and-impl/plan.md)；Codex 配置带 `default_tools_approval_mode`（输出 12）依据开发者 2026-12-22 在事项 68 的决定。
+- 实现入口：[`handler.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.ts)、[`tools.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/tools.ts)、[`cancels.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/cancels.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/plugin.ts)、[`contracts.ts`](../../../packages/neuro-book/src/plugins/mcp-server/shared/contracts.ts)、[`client-configs.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.ts)、[`McpServerPage.vue`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.vue)、[`mcp.ts`](../../../packages/neuro-book/src/cli/mcp.ts)
+- 合同测试：[`mcp-server.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/mcp-server.test.ts)（真实服务端、官方 MCP 客户端，新旧两代协议）、[`handler.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.test.ts)、[`client-configs.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.test.ts)、[`McpServerPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.dom.test.ts)、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/locales.test.ts)、[`mcp.test.ts`](../../../packages/neuro-book/src/cli/mcp.test.ts)
+- Smoke：[`external-approvals.e2e.ts`](../../../packages/neuro-book/e2e/external-approvals.e2e.ts)（`bun run test:e2e`，生产构建、真实 Chrome，官方 MCP 客户端写入、页面出卡与设置页）

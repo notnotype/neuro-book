@@ -10,7 +10,7 @@ import type {MessageView, ToolCallView} from "@notnotype/nb-agent-ui";
 
 import {MODE_SWITCH_KIND} from "../shared/permissions";
 import type {TreeItem, TreePending} from "../shared/subagents";
-import {displayToolName} from "./session-host";
+import {displayToolName} from "./approval-view";
 
 /** `denied`、`invalid`：调用没执行（被拒、参数不合 schema），没有派出；`unknown`：不知道派没派出（调用 `unknown`、进程崩溃留下的）。 */
 export type CardState = "preparing" | "dispatch-failed" | "denied" | "invalid" | "running" | "waiting" | "question" | "done" | "failed" | "aborted" | "interrupted" | "unknown";

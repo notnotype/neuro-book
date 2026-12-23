@@ -1,12 +1,18 @@
 /**
- * 工具调用的三个纯函数：参数校验、读写等级、结果归一（docs/specs/harness/runtime.md 输出 18 等）。
+ * 工具调用的四个纯函数：参数校验、读写等级、结果归一、审批钩子看的工具信息（docs/specs/harness/runtime.md 输出 18 等）。
  * 内核的执行循环（`tools.ts`）与不经运行循环执行工具的宿主共用这一份实现；宿主经入口 `../tool-call.ts`
- * 的公开名取用，不另写一份。三个函数不依赖会话状态与时钟。
+ * 的公开名取用，不另写一份。它们不依赖会话状态与时钟。
  */
 
 import {Value} from "typebox/value";
-import type {ToolDeclaration, ToolEffect, ToolResult} from "../api/index.js";
+import type {ToolDeclaration, ToolEffect, ToolInfo, ToolResult} from "../api/index.js";
 import {deepFreeze} from "../state/freeze.js";
+
+/** 扩展与审批钩子看到的工具：声明去掉只给服务商用的两项。 */
+export function toolInfo(declaration: ToolDeclaration): ToolInfo {
+    const {strict: _strict, customFormat: _customFormat, ...info} = declaration;
+    return info;
+}
 
 /** 参数符合声明的 schema 时返回 null，否则返回至多 5 条问题拼成的一句话。 */
 export function argumentProblems(schema: ToolDeclaration["parameters"], args: unknown): string | null {

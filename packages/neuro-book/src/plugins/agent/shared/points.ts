@@ -81,9 +81,10 @@ const ToolDeclarationSchema = Type.Object({
     /**
      * 开放给外部 Agent 经命令行调用（`nbook tool call`，nbook.agent/external）。开放判据只在服务端：声明了它，且没有 `invokes`、
      * `foreground`、`finish`、`codeCallable: false`（外部会话没有模型运行，这些工具靠的东西它都没有）。写了它就承诺：可能写入的
-     * 工具（`effect` 不恒为 `read`）在同一 `invocation` 下再执行一次不重复写入，外部调用靠它重发。
+     * 工具（`effect` 不恒为 `read`）在同一 `invocation` 下再执行一次不重复写入，外部调用靠它重发。做不到的写 `"once"`：照常开放，
+     * 标明是重发的调用不执行（agent/external.md 输出 19）。
      */
-    external: Type.Optional(Type.Literal(true)),
+    external: Type.Optional(Type.Union([Type.Literal(true), Type.Literal("once")])),
     /** 失败时交给代码的 `details` 的形状，按失败码（JSON Schema，eval.md 输出 8）：只有这里列出的码才把 `details` 交给代码。 */
     errors: Type.Optional(Type.Record(Type.String({minLength: 1}), Type.Record(Type.String(), Type.Unknown()))),
 }, {additionalProperties: false});

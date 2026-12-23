@@ -16,7 +16,7 @@ import type {ViewAction} from "../view-action";
 import AgentApprovalWizard from "./AgentApprovalWizard.vue";
 import AgentModeSwitchWizard from "./AgentModeSwitchWizard.vue";
 import AgentQuestionWizard from "./AgentQuestionWizard.vue";
-import {dockFrameKey} from "./dock-frame";
+import {dockFrameKey, sourceLine} from "./dock-frame";
 import type {DockFrame} from "./dock-frame";
 
 const props = defineProps<{
@@ -117,7 +117,8 @@ const frame = computed((): DockFrame => {
     const at = index.value;
     const source = item.value?.source;
     return {
-        ...(source === undefined ? {} : {source, open: () => emit("action", {type: "session.select", sessionId: source.sessionId})}),
+        ...(source === undefined ? {} : {source}),
+        ...(source === undefined || source.kind === "external" ? {} : {open: () => emit("action", {type: "session.select", sessionId: source.sessionId})}),
         ...(total > 1 ? {count: t("wizard.count", {index: at + 1, total})} : {}),
         ...(at > 0 ? {previous: () => go(at - 1, "previous")} : {}),
         ...(at < total - 1 ? {next: () => go(at + 1, "next")} : {}),
@@ -132,7 +133,7 @@ const summary = computed(() => {
     const plain = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
     // 代码里调的工具的事项：同向导标题，写明是哪个工具里的调用。
     const what = first.within === undefined ? plain : t("wizard.within", {tool: first.within.tool, what: plain});
-    return first.source === undefined ? what : t("dock.fromSubagent", {name: first.source.name, what});
+    return first.source === undefined ? what : sourceLine(t, first.source, what);
 });
 </script>
 
@@ -177,13 +178,13 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-/* 限高相对视图根节点（尺寸容器）：贴着输入框，不挤掉消息流。 */
+/* 限高相对视图根节点（尺寸容器）：贴着输入框，不挤掉消息流。单独挂的宿主用两个变量换掉限高与外边距。 */
 .acv-dock {
     display: flex;
     flex-shrink: 0;
     flex-direction: column;
-    max-height: 40cqh;
-    margin: 0 12px 6px;
+    max-height: var(--acv-dock-max-height, 40cqh);
+    margin: var(--acv-dock-margin, 0 12px 6px);
     outline: none;
 }
 

@@ -219,7 +219,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         group: "subagents",
         order: 40,
     },
-    // 总开关：关掉后外部 Agent 经命令行的工具调用一律得 `external-disabled`（nbook.agent/external 的 `call`）。
+    // 总开关：关掉后外部 Agent 经命令行与 MCP 的工具调用一律得 `external-disabled`（nbook.agent/external 的 `call`）。
     externalCalls: {
         schema: Type.Boolean(),
         default: true,
@@ -229,6 +229,18 @@ export const agentSettings = defineSettings("nbook.agent", {
         section: RUN_GUARDS_SECTION,
         group: "guards",
         order: 40,
+    },
+    // 外部会话的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以不给 `auto`；`yolo` 连用户设置都不问，也不给。
+    externalApprovalMode: {
+        schema: Type.Union([Type.Literal("ask"), Type.Literal("allow-writes")]),
+        default: "ask",
+        title: agentText("settings.externalApprovalMode.title"),
+        description: agentText("settings.externalApprovalMode.description"),
+        layers: ["user"],
+        section: RUN_GUARDS_SECTION,
+        group: "guards",
+        order: 50,
+        choices: [{value: "ask"}, {value: "allow-writes"}],
     },
     // 模型请求记录：缺省开着并存原始请求体、留 14 天、不记请求头（t30 决定 8 到 10）。
     requestTrace: {

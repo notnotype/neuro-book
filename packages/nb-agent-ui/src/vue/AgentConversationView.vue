@@ -34,6 +34,7 @@ import AgentSessionTree from "./panels/AgentSessionTree.vue";
 import AgentWizard from "./wizard/AgentWizard.vue";
 import AgentDock from "./wizard/AgentDock.vue";
 import AgentWorkTray from "./work/AgentWorkTray.vue";
+import {sourceLine} from "./wizard/dock-frame";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
 import {approvalLabel, isDocked, isApproval, isModeSwitch, rememberKey} from "../wizard";
 import {provideAgentView} from "./host";
@@ -404,7 +405,7 @@ const dockAnnouncement = computed(() => {
     const first = dockedInputs.value[0];
     if (first === undefined) return "";
     const what = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
-    const labelled = first.source === undefined ? what : t("dock.fromSubagent", {name: first.source.name, what});
+    const labelled = first.source === undefined ? what : sourceLine(t, first.source, what);
     return t("dock.announce", {what: labelled, count: dockedInputs.value.length});
 });
 

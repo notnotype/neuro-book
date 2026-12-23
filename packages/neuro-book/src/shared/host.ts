@@ -159,6 +159,16 @@ export interface RunningWork {
 
 export const runningWorkKey: ServiceKey<RunningWork> = defineServiceKey<RunningWork>("nbook/running-work");
 
+/**
+ * 停止的通知（docs/specs/runtime/server-host.md）：只在服务端。服务端封闭接纳的同一个同步段里，每个监听者调一次；停止已经开始之后才
+ * 登记的当场调用。给会长时间占着在途请求的插件提前收尾用（入口自己的停止排在请求排空之后，那时已经晚了）。
+ */
+export interface ServerStopping {
+    onStopping(listener: () => void): () => void;
+}
+
+export const serverStoppingKey: ServiceKey<ServerStopping> = defineServiceKey<ServerStopping>("nbook/server-stopping");
+
 /** 插件的静态文件（docs/specs/theme/skins.md）：内置的随前端构建，第三方的经插件文件端点；不认识的插件或路径为 null。 */
 export interface WindowPluginFiles {
     fileUrl(plugin: string, path: string): string | null;

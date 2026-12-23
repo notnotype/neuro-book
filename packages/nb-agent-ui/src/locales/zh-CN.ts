@@ -413,6 +413,8 @@ export default {
         label: "{{count}} 个不阻塞的待处理事项",
         pending: "{{count}} 个待处理",
         fromSubagent: "子代理「{{name}}」：{{what}}",
+        fromExternal: "「{{name}}」：{{what}}",
+        fromExternalIn: "「{{name}}」在《{{place}}》：{{what}}",
         openSession: "打开子会话",
         what: {
             approval: "要你批准 {{tool}}",
@@ -465,6 +467,8 @@ export default {
             allowAlways: "以后都允许",
             allowAlwaysHint: "写进“我的规则”，所有作品都生效；可以在设置里改",
             allowSessionRule: "本会话都批准 {{rule}}",
+            allowRun: "本次运行期间都批准",
+            allowRunRule: "本次运行期间都批准 {{rule}}",
             deny: "拒绝",
             denyAll: "全部拒绝",
         },

@@ -41,11 +41,13 @@ import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
 import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
 import type {ModelFailure, ModelNoticeInput} from "./model-notice";
-import type {agentSessionsContract, ApprovalPreview, ApprovalPreviewItem, LogItem, RemoteFrame} from "../shared/remote";
+import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
 import {heldReason} from "./held-reason";
-import {approvalAsk, approvalSource} from "./approval-cause";
+import {approvalSource} from "./approval-cause";
+import type {ApprovalRequest} from "./approval-view";
+import {approvalPreviewView, approvalView, displayToolName, readChunks} from "./approval-view";
 import {toolFailureText} from "./tool-failure-text";
 import {mergeHeld} from "./resume-merge";
 import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
@@ -197,19 +199,6 @@ function changesResolvedModel(event: unknown): boolean {
 }
 
 /**
- * 子代理与任务中心的工具显式映射到界面认的键：只认 `nbook.agent` 自己的这几个，别的插件的 `x.wait` 不会被画成任务中心的行
- * （docs/specs/agent/conversation.md 输出 33）。
- */
-const AGENT_TOOL_KEYS: Readonly<Record<string, string>> = {
-    "nbook.agent.spawn": "agent_spawn",
-    "nbook.agent.send": "agent_send",
-    "nbook.agent.answer": "agent_answer",
-    "nbook.agent.wait": "agent.wait",
-    "nbook.agent.kill": "agent.kill",
-    "nbook.agent.jobs": "agent.jobs",
-};
-
-/**
  * 事项是不是代码里调的工具的（eval 里的 `tool.write`），交回外层工具的 id：本会话的从适配器取（事件上的 `within`）；后代会话的
  * 事项来自会话树，项里不带事件上的字段，只有审批的原文里带着。后代会话里提问的原文没有，取不到，向导不写来源（已知限制）。
  */
@@ -230,16 +219,6 @@ export function pendingWithin(item: {readonly within?: {readonly tool: string}; 
     if (item.within !== undefined) return item.within.tool;
     const request = item.request as {within?: {tool?: unknown}} | null | undefined;
     return typeof request?.within?.tool === "string" ? request.within.tool : undefined;
-}
-
-/** 给视图看的工具名：`nbook.agent.edit-replace` 和 `edit` 给模型的名字相同，画法也相同。 */
-export function displayToolName(id: string): string {
-    const mapped = AGENT_TOOL_KEYS[id];
-    if (mapped !== undefined) return mapped;
-    const name = id.slice(id.lastIndexOf(".") + 1);
-    if (name === "edit-replace") return "edit";
-    if (name === "ask-form") return "ask";
-    return name;
 }
 
 export interface SessionHostDeps {
@@ -646,20 +625,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         bump();
     };
 
-    async function readChunks(fetch: (index: number) => Promise<{ok: true; value: {text: string; last: boolean}} | {ok: false; code: string}>): Promise<string | null> {
-        let text = "";
-        for (let index = 0; ; index += 1) {
-            const page = await fetch(index);
-            if (!page.ok) return null;
-            text += page.value.text;
-            if (page.value.last) return text;
-        }
-    }
-
     /** 把一条日志条目还原成事件；放不下的经 `eventChunk` 拼回。拼不回的跳过并写诊断，别的事件照常。 */
     async function eventOf(id: string, item: LogItem): Promise<unknown | null> {
         if (item.kind === "event") return item.event;
-        const text = await readChunks((index) => remote.eventChunk({sessionId: id, seq: item.seq, index}) as never);
+        const text = await readChunks((index) => remote.eventChunk({sessionId: id, seq: item.seq, index}));
         if (text !== null) return JSON.parse(text) as unknown;
         deps.report("conversation-event-unreadable", `event ${String(item.seq)} of session ${id} could not be read`);
         return null;
@@ -1117,18 +1086,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (!result.ok) return null;
         if (result.value.kind === "inline") return result.value.preview;
         const {token} = result.value;
-        const text = await readChunks((index) => remote.previewChunk({token, index}) as never);
+        const text = await readChunks((index) => remote.previewChunk({token, index}));
         return text === null ? null : JSON.parse(text) as PreviewResult;
     }
 
     async function fetchPreview(session: string, interactionId: string): Promise<ApprovalPreviewView> {
         const result = await remote.approvalPreview({sessionId: session, interactionId});
         if (!result.ok) return {state: "failed"};
-        const item: ApprovalPreviewItem = result.value;
-        if (item.kind === "inline") return {state: "ready", files: [...item.preview.files]};
-        const text = await readChunks((index) => remote.previewChunk({token: item.token, index}) as never);
-        if (text === null) return {state: "failed"};
-        return {state: "ready", files: [...(JSON.parse(text) as ApprovalPreview).files]};
+        return approvalPreviewView(result.value, (token, index) => remote.previewChunk({token, index}));
     }
 
     let cancelTick: (() => void) | null = null;
@@ -2563,12 +2528,11 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
 
     /** 一个等用户的事项换成视图要的样子；`source` 是后代会话的（停靠区标来源），`async` 是异步提问。 */
     function pendingView(item: {readonly id: string; readonly callId: string; readonly kind: "approval" | "question"; readonly request: unknown; readonly within?: {readonly tool: string}}, extra: {readonly source?: {sessionId: string; name: string; icon: string}; readonly async?: true; readonly approvalMode?: string}): PendingInputView {
-        const request = (item.request ?? {}) as {tool?: string; args?: unknown; reason?: string; cause?: unknown; remember?: {label: string} | false; data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
+        const request = (item.request ?? {}) as ApprovalRequest & {data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
         const withinTool = pendingWithin(item);
         const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool)}})};
         if (item.kind === "approval") {
-            const card = deps.approvalCard?.(request.tool ?? "", request.args ?? {});
-            return {...common, kind: "approval", id: item.id, toolCallId: item.callId, tool: displayToolName(request.tool ?? ""), ...(request.tool === undefined || request.tool === "" ? {} : {toolId: request.tool}), ...(card === undefined ? {} : {title: card.title, summary: card.summary}), args: (request.args ?? {}) as never, ...approvalAsk(request, (ref) => deps.text.t(ref), gateModeName), ...(request.remember === undefined ? {} : {remember: request.remember === false ? false : {label: request.remember.label}}), preview: previews.get(item.id) ?? {state: "loading"}};
+            return approvalView({id: item.id, callId: item.callId, request, preview: previews.get(item.id)}, common, {card: deps.approvalCard, translate: (ref) => deps.text.t(ref), modeName: gateModeName});
         }
         const data = request.data;
         if (data !== undefined && "kind" in data && data.kind === MODE_SWITCH_KIND) {

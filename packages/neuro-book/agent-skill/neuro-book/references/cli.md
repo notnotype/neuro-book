@@ -30,8 +30,9 @@
 ### tool call 的结果与重发
 
 - 文本模式的标准输出是工具回话的文字；`--json` 的结果对象有 `ok`、`tool`、`status`、`code`、`text`、`details`、`effect`、`callId`、`session`、`project`。
-- 没给 `--call-id` 时命令自己生成调用号。链路在结果之前意外断开时，命令用同一个调用号自动重发一次（写入按调用号去重，不会重复）。
-- `--timeout <秒>` 到点由命令取消调用、不重发，得到 `unknown-outcome` 与调用号：先读回确认，要再试带同一个 `--call-id`。
+- 没给 `--call-id` 时命令自己生成调用号。链路在结果之前意外断开时，命令用同一个调用号自动重发一次（写入按调用号去重，不会重复；`write`、`edit` 做不到去重，重发不执行，得 `resend-refused`）。
+- `--timeout <秒>` 到点由命令取消调用、不重发，得到 `unknown-outcome` 与调用号：先读回确认，要再试带同一个 `--call-id`（`write`、`edit` 去掉它）。
+- 写入可能要等用户在 NeuroBook 里批准，最长 5 分钟；2 秒没有结果时标准错误会提示。没批准时的码是 `user-denied`、`rule-denied`、`approval-expired`。
 - 工具失败以 1 退出并带工具给的码；JSON 解析失败以 2 退出、码 `usage`。
 
 ## 不要运行中的 NeuroBook 的命令

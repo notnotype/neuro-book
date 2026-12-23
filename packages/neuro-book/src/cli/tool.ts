@@ -2,8 +2,9 @@
  * `nbook tool list|describe|call`（docs/specs/runtime/cli.md 输出 21）：经外部会话列出、说明与调用开放的工具。
  *
  * `call` 的难点是“结果不确定”：命令行发出调用后链路断了，或通道自己给 `timeout`、`unknown-outcome`，写入可能已经发生。服务端不存
- * 结果，去重在写入层按调用号做（agent.external 的“调用号”），所以命令行用同一个调用号重连重发一次是安全的；仍拿不到结果就以
- * `unknown-outcome` 失败并交出调用号，让调用方先读回再决定。`--timeout` 到点是命令行自己取消：取消后第一次执行未必停下，再发一次
+ * 结果，去重在写入层按调用号做（agent.external 的“调用号”），所以命令行用同一个调用号重连重发一次是安全的；做不到去重的工具
+ * （`write`、`edit`）由服务端拒绝重发，命令行因此要在重发时写明 `resend`。仍拿不到结果就以 `unknown-outcome` 失败并交出调用号，
+ * 让调用方先读回再决定。`--timeout` 到点是命令行自己取消：取消后第一次执行未必停下，再发一次
  * 只会在会话锁上排队或重做，所以这一种不重发。
  */
 
@@ -25,6 +26,8 @@ type CallValue = Extract<Awaited<ReturnType<RemoteUse<typeof agentExternalContra
 const CONTRACT = "nbook.agent/external";
 /** 重连时等实例就绪的上限：实例刚崩溃重启时不值得等满首次连接的 60 秒。 */
 const RECONNECT_WAIT_MS = 15_000;
+/** 调用这么久没有结果就提示可能在等用户批准：合同没有中途消息，命令行自己说一句，免得看起来像卡住了。 */
+const WAITING_HINT_MS = 2_000;
 
 // ---- list / describe ----
 
@@ -182,10 +185,13 @@ export async function invokeTool(context: ExternalContext, flags: ExternalFlags,
     // 总的期限：覆盖第一次与重发，到点由命令行取消。
     const controller = new AbortController();
     const timer = input.timeout === undefined ? null : setTimeout(() => controller.abort(), input.timeout * 1000);
+    let waiting: ReturnType<typeof setTimeout> | null = null;
     let held = await openExternalSession(context, flags);
     try {
-        const send = (use: ExternalSession["external"]) => use.call({session: held.session, callId, tool, args: input.args}, {signal: controller.signal});
-        let outcome = await send(held.external);
+        waiting = setTimeout(() => context.output.hint(`还没有 ${tool} 的结果，可能在等用户批准：NeuroBook 窗口的右下角`), WAITING_HINT_MS);
+        const send = (use: ExternalSession["external"], resend: boolean) => use.call({session: held.session, callId, tool, args: input.args, ...(resend ? {resend: true as const} : {})}, {signal: controller.signal});
+        // 用户给的调用号说明这是在重试以前的一次。
+        let outcome = await send(held.external, input.callId !== undefined);
         const timedOut = (): CliFailure => unknownOutcome(tool, callId, held, {zh: `--timeout ${String(input.timeout)} 秒到点，命令行取消了调用，没有重发`, en: `cancelled after --timeout ${String(input.timeout)} s, not sent again`}, {timeout: input.timeout});
         if (!outcome.ok && controller.signal.aborted) throw timedOut();
         if (!outcome.ok && retryable(outcome)) {
@@ -202,17 +208,20 @@ export async function invokeTool(context: ExternalContext, flags: ExternalFlags,
                 if (error instanceof CliFailure) throw unknownOutcome(tool, callId, held, {zh: `重连失败：${error.text}`, en: `reconnecting failed: ${error.message}`}, {reconnect: error.code});
                 throw error;
             }
-            outcome = await send(again);
+            outcome = await send(again, true);
             if (!outcome.ok && controller.signal.aborted) throw timedOut();
             if (!outcome.ok && retryable(outcome)) {
                 const again = failureOfRoute(outcome, CONTRACT);
                 throw unknownOutcome(tool, callId, held, {zh: `重发后仍没有结果：${again.text}`, en: `still no result after sending it again: ${again.message}`}, {});
             }
+            // 重发被拒（总开关关了、正在停止……）只说明这一次没有执行，第一次写没写不知道。
+            if (!outcome.ok) throw unknownOutcome(tool, callId, held, {zh: `重发没有执行：${outcome.code}`, en: `the retry was not run: ${outcome.code}`}, {});
         }
         const value = unwrap(outcome, CONTRACT);
         return {tool, callId, session: held.session, project: held.project, value};
     } finally {
         if (timer !== null) clearTimeout(timer);
+        if (waiting !== null) clearTimeout(waiting);
         held.connection.close();
     }
 }

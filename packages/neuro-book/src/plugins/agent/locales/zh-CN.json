@@ -161,7 +161,19 @@
         },
         "externalCalls": {
             "title": "允许外部 Agent 调用",
-            "description": "允许 Claude Code、Codex 这类外部 Agent 经 nbook 命令行调用 NeuroBook 的设定与剧情等工具。关掉后这些调用都被拒绝，不影响对话里 Agent 自己用工具。"
+            "description": "允许 Claude Code、Codex 这类外部 Agent 经 MCP 或 nbook 命令行读写作品的正文、设定与剧情。关掉后这些调用都被拒绝，不影响对话里 Agent 自己用工具。"
+        },
+        "externalApprovalMode": {
+            "title": "外部 Agent 的写入",
+            "description": "每次询问时，外部 Agent 要写入会弹审批卡。权限规则照样生效。",
+            "choices": {
+                "ask": {
+                    "title": "每次询问"
+                },
+                "allow-writes": {
+                    "title": "放行写入"
+                }
+            }
         },
         "requestTrace": {
             "title": "记录模型请求",
@@ -1160,6 +1172,10 @@
         "menu": "引用到对话",
         "readonly": "输入框现在不能输入，没有插入引用",
         "unavailable": "打不开消息视图，没有插入引用"
+    },
+    "externalApprovals": {
+        "unnamed": "外部 Agent",
+        "announce": "「{{name}}」等你批准（共 {{count}} 个）"
     },
     "approvalControl": {
         "label": "审批模式",

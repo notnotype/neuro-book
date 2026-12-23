@@ -422,6 +422,8 @@ export default {
         label: "Non-blocking items waiting: {{count}}",
         pending: "{{count}} waiting",
         fromSubagent: "Sub-agent “{{name}}”: {{what}}",
+        fromExternal: "“{{name}}”: {{what}}",
+        fromExternalIn: "“{{name}}” in {{place}}: {{what}}",
         openSession: "Open sub-session",
         what: {
             approval: "approve {{tool}}",
@@ -474,6 +476,8 @@ export default {
             allowAlways: "Always allow",
             allowAlwaysHint: "Added to My rules, for every book; you can change it in Settings",
             allowSessionRule: "Approve {{rule}} for this session",
+            allowRun: "Approve until restart",
+            allowRunRule: "Approve {{rule}} until restart",
             deny: "Deny",
             denyAll: "Deny all",
         },

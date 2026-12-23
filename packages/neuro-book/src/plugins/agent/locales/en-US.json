@@ -161,7 +161,19 @@
         },
         "externalCalls": {
             "title": "Allow external Agent calls",
-            "description": "Let external agents such as Claude Code or Codex call NeuroBook tools (canon, plot and so on) through the nbook command line. When off, those calls are refused; agents inside NeuroBook keep their tools."
+            "description": "Let external agents such as Claude Code or Codex read and write the text, canon and plot of your projects over MCP or the nbook command line. When off, those calls are refused; agents inside NeuroBook keep their tools."
+        },
+        "externalApprovalMode": {
+            "title": "Writes by external agents",
+            "description": "When set to ask, a write by an external agent shows an approval card. Permission rules still apply.",
+            "choices": {
+                "ask": {
+                    "title": "Ask every time"
+                },
+                "allow-writes": {
+                    "title": "Allow writes"
+                }
+            }
         },
         "requestTrace": {
             "title": "Record model requests",
@@ -1160,6 +1172,10 @@
         "menu": "Reference in conversation",
         "readonly": "The message box is read-only right now, so the reference was not inserted",
         "unavailable": "Could not open the messages view, so the reference was not inserted"
+    },
+    "externalApprovals": {
+        "unnamed": "External agent",
+        "announce": "“{{name}}” needs your approval ({{count}} waiting)"
     },
     "approvalControl": {
         "label": "Approval mode",

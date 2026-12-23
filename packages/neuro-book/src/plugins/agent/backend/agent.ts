@@ -12,7 +12,7 @@ import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {ContributionDeclarations} from "@notnotype/nb-runtime/plugins";
 
 import {createAgentHost, createJsonlStore} from "@notnotype/nb-harness/kernel";
-import type {AgentHost, Clock, CompactionRestoreArgs, CreateSessionOptions, Issuer, CompactionRestored, ModelPort, RunResult, SessionApi, SessionIndexEntry, StorageResult, ToolDeclaration, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {AgentHost, ApproveHook, Clock, CompactionRestoreArgs, CreateSessionOptions, Issuer, CompactionRestored, ModelPort, RunResult, SessionApi, SessionIndexEntry, StorageResult, ToolDeclaration, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import type {Dialects} from "@notnotype/nb-harness/kit/commands";
 import {CompactionRestore} from "@notnotype/nb-harness/kit/compaction";
 import {RequestRecorder, RequestTraceUnavailable, traceModelPort} from "@notnotype/nb-harness/kit/requests";
@@ -129,6 +129,8 @@ export interface AgentRuntime {
     readonly requestOwners: RequestOwners;
     /** 会话标题（索引里的，跟着打开着的会话更新）。 */
     readonly titles: Pick<SessionTitles, "of">;
+    /** 会话里的工具调用用的审批钩子：外部调用没有内核运行，用同一个判（permissions.md 输出 31）。 */
+    readonly approve: ApproveHook;
     /** 主项目的短名（resources.md 输出 1）：入口另建资源视图（审批预览）时与运行时用同一份。 */
     readonly projectNames: ProjectNames;
     /** 插件开始停止之后为真：子代理工具据此不对子会话发中止，交给会话的关闭按 interrupted 收口（subagents.md 输出 16）。 */
@@ -306,6 +308,17 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
      */
     const unattended = (context: ToolSessionContext): boolean =>
         context.background === true || context.owner !== undefined || relations.ancestorsOf(context.sessionId).some((id) => background.has(id) || owned.has(id));
+    const approve = createPermissionHook({
+        files: options.files,
+        userRules: () => options.settings.get(agentSettings.settings.permissionRules),
+        dialects: options.dialects,
+        modeWriteAction: () => options.settings.get(agentSettings.settings.modeWriteAction),
+        subjectsOf: (tool, args, activate) => tools.subjectsOf(tool, args, activate),
+        modeOf: (read) => read(modesContract)?.mode ?? "normal",
+        report: options.report,
+        ownerRoots: options.ownerRoots,
+        projectNames,
+    });
     const host = createAgentHost({
         store,
         profiles: {resolve: (key) => profiles.resolve(key)},
@@ -318,17 +331,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         resources: (context) => kernelResources(sessionFilesFor(context, null)),
         sessions: {get: async (id, issuer) => sessions!.view(id, issuer)},
         clock,
-        approve: createPermissionHook({
-            files: options.files,
-            userRules: () => options.settings.get(agentSettings.settings.permissionRules),
-            dialects: options.dialects,
-            modeWriteAction: () => options.settings.get(agentSettings.settings.modeWriteAction),
-            subjectsOf: (tool, args, activate) => tools.subjectsOf(tool, args, activate),
-            modeOf: (read) => read(modesContract)?.mode ?? "normal",
-            report: options.report,
-            ownerRoots: options.ownerRoots,
-            projectNames,
-        }),
+        approve,
         attachments: createAttachmentPort(options.files),
         slashCommands: agentSlashCommands,
         compaction: {methods: compaction.table, order: DEFAULT_COMPACTION_ORDER, restore: async (context, args) => {
@@ -540,6 +543,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     return {
         host,
         tools,
+        approve,
         codeTools: (context) => tools.codeToolsOf(tools.forSession(profiles.requirements(context.profile), bindings()[context.profile], unattended(context), context)),
         evalObjects,
         evalDocs: () => {

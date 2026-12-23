@@ -19,7 +19,8 @@ import {takeBoundaryDrafts} from "../run/loop.js";
 import {emptyTurnDraft, opensEmptyTurn} from "../run/wake.js";
 import {readyEntries, takeInputDrafts} from "../run/settle.js";
 import {freezeRequest, isResponse} from "../run/model-call.js";
-import {toolInfo, type ToolBox} from "../run/tools.js";
+import {toolInfo} from "../run/tool-call.js";
+import type {ToolBox} from "../run/tools.js";
 import {limitImages} from "../dispatch/attachments.js";
 import {computeRequest} from "../view/request.js";
 

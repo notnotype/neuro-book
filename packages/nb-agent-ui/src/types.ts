@@ -353,11 +353,17 @@ export type ApprovalPreviewView =
     | {state: "ready"; files: Array<{address: string; kind: "diff"; before: string; after: string} | {address: string; kind: "too-large"; bytes: number} | {address: string; kind: "failed"; code: string}>};
 
 /**
+ * 事项从哪来。缺省是后代会话（子代理）；`kind: "external"` 是接进来的外部 Agent（docs/specs/agent/external.md 输出 20）：`name` 是
+ * 客户端名，`place` 是它在改的作品名；它没有能打开的对话，所以不画“打开子会话”，“本会话都批准”写成“本次运行期间都批准”。
+ */
+export type PendingInputSource = {sessionId: string; name: string; icon: string; kind?: "external"; place?: string};
+
+/**
  * 待处理事项的公共字段。带 `source` 的来自后代会话（子代理的审批、提问、模式切换请求），`async` 的是异步提问；这两种进停靠区，
  * 不替换输入框，其余是阻塞的（docs/specs/ui/agent-conversation-view.md“输入框与待处理区”）。
  */
 export type PendingInputCommon = {
-    source?: {sessionId: string; name: string; icon: string};
+    source?: PendingInputSource;
     async?: true;
     /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示给用户的名字，向导标题写明是它里面的调用。 */
     within?: {tool: string};

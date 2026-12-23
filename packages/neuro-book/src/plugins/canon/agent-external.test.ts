@@ -118,7 +118,7 @@ async function world() {
             other.id = registered.project.id;
             other.name = registered.project.name;
             await mkdir(stateRoot, {recursive: true});
-            await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+            await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "allow-writes"}));
         },
     });
     harnesses.push(h);
@@ -264,7 +264,7 @@ describe("经外部会话调设定工具", () => {
 });
 
 describe("canon 与剧情的对象方法对外开放（canon/agent-tools 输出 33）", () => {
-    test("目录里有 canon 对象的方法与剧情追加的方法，用 `canon.<方法>` 的名字列出；读写等级按声明；没有开放的内置工具不在目录里", async () => {
+    test("目录里有 canon 对象的方法与剧情追加的方法，用 `canon.<方法>` 的名字列出；读写等级按声明；内置的读写文件工具在，命令、提问这些不在", async () => {
         const {book, tui} = await world();
         const external = await tui();
         const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
@@ -272,9 +272,10 @@ describe("canon 与剧情的对象方法对外开放（canon/agent-tools 输出 
         const effects = new Map(items.map((item) => [item.name, item.effect]));
         for (const method of ["query", "get", "schema", "history", "chapters", "changes", "records", "decisions", "foreshadowing", "secrets", "goals"]) expect(effects.get(`canon.${method}`), method).toBe("read");
         for (const method of ["edit", "revert", "writeChanges", "writeDecisions", "writeGoal", "writeForeshadow", "writeSecret"]) expect(effects.get(`canon.${method}`), method).toBe("write");
-        // 四个 canon_* 工具也在；内置的文件、命令工具没有声明 external，不列出。
         expect(effects.has("canon_write")).toBe(true);
-        for (const internal of ["read", "write", "edit", "grep", "glob", "shell", "eval", "ask"]) expect(effects.has(internal), internal).toBe(false);
+        for (const file of ["read", "grep", "glob"]) expect(effects.get(file), file).toBe("read");
+        for (const file of ["write", "edit"]) expect(effects.get(file), file).toBe("write");
+        for (const internal of ["shell", "eval", "ask", "switch_mode"]) expect(effects.has(internal), internal).toBe(false);
     }, 90_000);
 
     test("经 `canon.<方法>` 调对象方法：edit 写入、query 与 history 读回，写入者是这个外部会话；同一调用号重发 edit 不新增修订", async () => {
@@ -325,11 +326,11 @@ describe("canon 与剧情的对象方法对外开放（canon/agent-tools 输出 
         expect(ok(await external.call({session: bare, callId: callId(), tool: "canon.goals", args: {project: other.name}})).status).toBe("ok");
     }, 90_000);
 
-    test("没有开放的工具得 not-external-tool：内置的文件、命令工具，用完整 id 或服务商名都一样", async () => {
+    test("没有开放的工具得 not-external-tool：内置的命令工具、hashline 写法的 edit，用完整 id 或服务商名都一样", async () => {
         const {book, tui} = await world();
         const external = await tui();
         const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
-        for (const tool of ["read", "nbook.agent.read", "shell", "nbook.agent.shell", "canon.nonexistent"]) {
+        for (const tool of ["nbook.agent.edit", "shell", "nbook.agent.shell", "canon.nonexistent"]) {
             expect(await external.call({session, callId: callId(), tool, args: {}}), tool).toMatchObject({ok: false, code: "not-external-tool"});
         }
     }, 90_000);

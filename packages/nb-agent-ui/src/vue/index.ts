@@ -7,6 +7,9 @@ export {default as AgentConversationView} from "./AgentConversationView.vue";
 export {default as AgentSessionList} from "./AgentSessionList.vue";
 // 设置页预览状态栏用同一个组件（显隐、次序与窄时收起都是它自己的算法）。
 export {default as AgentStatusBar} from "./composer/AgentStatusBar.vue";
+// 外部 Agent 的审批不在对话里：应用把停靠区单独浮在页面上。
+export {default as AgentDock} from "./wizard/AgentDock.vue";
+export type {ViewAction} from "./view-action";
 export {default as AgentSessionPanel} from "./AgentSessionPanel.vue";
 export {default as AgentMessages} from "./messages/AgentMessages.vue";
 export {default as AgentWorkTray} from "./work/AgentWorkTray.vue";
