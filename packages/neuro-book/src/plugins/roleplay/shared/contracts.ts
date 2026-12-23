@@ -1,0 +1,244 @@
+/**
+ * `nbook.roleplay` 的合同（docs/specs/roleplay/trial.md）：浏览器窗口调的远程服务、导入路由的地址与报告的形状。前后端共用，不引 Node。
+ */
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {Type} from "typebox";
+import type {Static, TSchema} from "typebox";
+
+import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
+
+export const ROLEPLAY_PLUGIN = "nbook.roleplay";
+export const ROLEPLAY_ROUTE_PREFIX = `/api/${ROLEPLAY_PLUGIN}`;
+
+export const SAY_MAX = 8000;
+export const NAME_MAX = 80;
+export const PLAYER_NOTE_MAX = 2000;
+/** 改写主持的一段与生成的一段都可能比发言长。 */
+export const EDIT_MAX = 40_000;
+/** 一次带来的走向至多这么多字：远程一条消息至多 1 MiB，中文一字三字节，另留设定与外壳的余量。更早的按页取。 */
+export const VIEW_CHARS_MAX = 160_000;
+export const VIEW_NODES_MAX = 120;
+/** 采摘的原文合计至多这么多字：整理时一次全带给窗口。 */
+export const PICK_CHARS_MAX = 160_000;
+export const CANDIDATES_MAX = 20;
+/** 一批交给模型提炼设定的原文至多这么多字。 */
+export const EXTRACT_CHARS_MAX = 60_000;
+
+const strict = {additionalProperties: false} as const;
+const Id = Type.String({minLength: 1, maxLength: 64});
+const Name = Type.String({minLength: 1, maxLength: NAME_MAX, pattern: "\\S"});
+const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
+const Empty = Type.Object({}, strict);
+
+export const NodeKindSchema = Type.Union([Type.Literal("opening"), Type.Literal("user"), Type.Literal("director"), Type.Literal("host")]);
+export type NodeKind = Static<typeof NodeKindSchema>;
+export const LoreSwitchSchema = Type.Union([Type.Literal("on"), Type.Literal("off")]);
+export const PlayerSchema = Type.Object({name: Name, description: Type.String({maxLength: PLAYER_NOTE_MAX})}, strict);
+export type Player = Static<typeof PlayerSchema>;
+
+const CardSummarySchema = Type.Object({
+    id: Id,
+    name: Type.String(),
+    creator: Type.String(),
+    tags: Type.Array(Type.String()),
+    cover: Type.Boolean(),
+    entries: Type.Integer(),
+    openings: Type.Integer(),
+    /** 第一段开场（没有时取人物说明）的头一句。 */
+    excerpt: Type.String(),
+    /** 导入时去掉的动态成分的处数。 */
+    removed: Type.Integer(),
+    importedAt: Type.Integer(),
+}, strict);
+export type CardSummary = Static<typeof CardSummarySchema>;
+
+const GameSummarySchema = Type.Object({
+    id: Id,
+    cardId: Id,
+    name: Type.String(),
+    player: Type.String(),
+    /** 当前走向上主持回复了几段。 */
+    rounds: Type.Integer(),
+    updatedAt: Type.Integer(),
+    /** 当前走向末尾的一句，列表里给人认。 */
+    excerpt: Type.String(),
+    saves: Type.Integer(),
+}, strict);
+export type GameSummary = Static<typeof GameSummarySchema>;
+
+const LibrarySchema = Type.Object({cards: Type.Array(CardSummarySchema), games: Type.Array(GameSummarySchema)}, strict);
+export type Library = Static<typeof LibrarySchema>;
+
+const CardDetailSchema = Type.Object({
+    card: CardSummarySchema,
+    description: Type.String(),
+    scenario: Type.String(),
+    creatorNotes: Type.String(),
+    openings: Type.Array(Type.Object({title: Type.String(), text: Type.String()}, strict)),
+}, strict);
+export type CardDetail = Static<typeof CardDetailSchema>;
+
+const StageNodeSchema = Type.Object({
+    id: Id,
+    kind: NodeKindSchema,
+    text: Type.String(),
+    at: Type.Integer(),
+    /** 停下时没写完的一段。 */
+    partial: Type.Boolean(),
+    /** 并列的几段：第几个（从 1 起）、共几个、前后各是哪一段。 */
+    place: Type.Integer(),
+    siblings: Type.Integer(),
+    previous: Nullable(Id),
+    next: Nullable(Id),
+    picked: Type.Boolean(),
+    /** 当时带上的设定的名字。 */
+    lore: Type.Array(Type.String()),
+}, strict);
+export type StageNode = Static<typeof StageNodeSchema>;
+
+const LoreRowSchema = Type.Object({
+    id: Type.String(),
+    name: Type.String(),
+    text: Type.String(),
+    chars: Type.Integer(),
+    /** `constant` 常驻、`pinned` 临时启用、`key` 触发到了、`dropped` 该带而超出上限、`idle` 没触发、`off` 临时停用、`project` 当前作品的设定。 */
+    state: Type.Union([Type.Literal("constant"), Type.Literal("pinned"), Type.Literal("key"), Type.Literal("dropped"), Type.Literal("idle"), Type.Literal("off"), Type.Literal("project")]),
+    /** 文字里出现了的触发词；没触发的给它的触发词，看得出怎么触发。 */
+    words: Type.Array(Type.String()),
+}, strict);
+export type LoreRow = Static<typeof LoreRowSchema>;
+
+const LoreViewSchema = Type.Object({
+    chars: Type.Integer(),
+    limit: Type.Integer(),
+    rows: Type.Array(LoreRowSchema),
+    /** 没触发的里没列出来的条数。 */
+    more: Type.Integer(),
+}, strict);
+export type LoreView = Static<typeof LoreViewSchema>;
+
+const SaveSchema = Type.Object({id: Id, name: Type.String(), node: Id, at: Type.Integer()}, strict);
+export type SaveView = Static<typeof SaveSchema>;
+const BranchSchema = Type.Object({node: Id, excerpt: Type.String(), rounds: Type.Integer(), at: Type.Integer(), current: Type.Boolean()}, strict);
+export type BranchView = Static<typeof BranchSchema>;
+
+const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String()}, strict);
+export const RoundFailureSchema = Type.Object({code: Type.String(), detail: Type.String()}, strict);
+export type RoundFailure = Static<typeof RoundFailureSchema>;
+
+const GameViewSchema = Type.Object({
+    id: Id,
+    name: Type.String(),
+    card: CardSummarySchema,
+    player: PlayerSchema,
+    /** 当前走向靠后的一段连续的；`earlier` 是前面还有几段没带来。 */
+    nodes: Type.Array(StageNodeSchema),
+    earlier: Type.Integer(),
+    head: Nullable(Id),
+    branches: Type.Array(BranchSchema),
+    saves: Type.Array(SaveSchema),
+    picks: Type.Integer(),
+    lore: LoreViewSchema,
+    /** 带上哪部作品的设定（项目 id）；没开是 null。 */
+    project: Nullable(Type.String()),
+    run: Nullable(RunSchema),
+    /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
+    failure: Nullable(RoundFailureSchema),
+    model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
+}, strict);
+export type GameView = Static<typeof GameViewSchema>;
+
+const PickSchema = Type.Object({node: Id, kind: NodeKindSchema, speaker: Type.String(), text: Type.String()}, strict);
+export type PickView = Static<typeof PickSchema>;
+
+const CandidateSchema = Type.Object({name: Type.String(), kind: Type.String(), text: Type.String()}, strict);
+export type Candidate = Static<typeof CandidateSchema>;
+
+const NotFound = Type.Object({what: Type.Union([Type.Literal("card"), Type.Literal("game"), Type.Literal("node"), Type.Literal("save")])}, strict);
+const errors = {
+    "not-found": NotFound,
+    "write-failed": Type.Object({detail: Type.String()}, strict),
+} as const;
+const roundErrors = {...errors, "busy": Empty, "model-unavailable": Type.Object({code: Type.String()}, strict)} as const;
+
+const read = <I extends TSchema, O extends TSchema>(input: I, output: O) => ({input, output, effect: "read", errors} as const);
+const write = <I extends TSchema, O extends TSchema>(input: I, output: O) => ({input, output, effect: "write", errors} as const);
+const round = <I extends TSchema, O extends TSchema>(input: I, output: O) => ({input, output, effect: "write", errors: roundErrors} as const);
+const At = Type.Object({game: Id, node: Id}, strict);
+
+/** 只给浏览器窗口：卡与局的文字不可信，不经它交给 Agent、Bot 或别的插件。 */
+export const roleplayContract = defineRemoteService({
+    id: "nbook.roleplay/stage",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        library: read(Empty, LibrarySchema),
+        card: read(Type.Object({card: Id}, strict), CardDetailSchema),
+        /** 确认导入：`token` 是导入路由交回的暂存号。 */
+        confirmImport: {input: Type.Object({token: Id}, strict), output: Type.Object({card: Id}, strict), effect: "write", errors: {...errors, "import-expired": Empty}},
+        discardImport: write(Type.Object({token: Id}, strict), Empty),
+        deleteCard: round(Type.Object({card: Id}, strict), Empty),
+        start: write(Type.Object({card: Id, opening: Nullable(Type.Integer({minimum: 0})), name: Name, player: PlayerSchema}, strict), Type.Object({game: Id}, strict)),
+        renameGame: write(Type.Object({game: Id, name: Name}, strict), Empty),
+        deleteGame: round(Type.Object({game: Id}, strict), Empty),
+        /** `before` 给了就取它之前的一页（只有 `nodes`、`earlier` 换成那一页的）。 */
+        game: read(Type.Object({game: Id, before: Type.Optional(Id)}, strict), GameViewSchema),
+        say: round(Type.Object({game: Id, as: Type.Union([Type.Literal("user"), Type.Literal("director")]), text: Type.String({minLength: 1, maxLength: SAY_MAX, pattern: "\\S"})}, strict), Empty),
+        /** 从当前位置接着演：末尾是发言时补上主持的回复，末尾是主持时再写一段。 */
+        proceed: round(Type.Object({game: Id}, strict), Empty),
+        retry: round(At, Empty),
+        rewrite: round(Type.Object({game: Id, node: Id, text: Type.String({minLength: 1, maxLength: EDIT_MAX, pattern: "\\S"})}, strict), Empty),
+        /** 切到并列的一段：落在那一支最近的末尾。 */
+        turnTo: round(At, Empty),
+        /** 停在这一段本身：分叉与读档。 */
+        goTo: round(At, Empty),
+        stop: write(Type.Object({game: Id}, strict), Empty),
+        save: write(Type.Object({game: Id, name: Name}, strict), Empty),
+        renameSave: write(Type.Object({game: Id, save: Id, name: Name}, strict), Empty),
+        deleteSave: write(Type.Object({game: Id, save: Id}, strict), Empty),
+        pick: {input: Type.Object({game: Id, node: Id, picked: Type.Boolean()}, strict), output: Empty, effect: "write", errors: {...errors, "picks-full": Empty}},
+        picks: read(Type.Object({game: Id}, strict), Type.Array(PickSchema)),
+        clearPicks: write(Type.Object({game: Id}, strict), Empty),
+        /** `state` 为 null 时回到按触发词。 */
+        switchLore: write(Type.Object({game: Id, entry: Type.String({minLength: 1, maxLength: 200}), state: Nullable(LoreSwitchSchema)}, strict), Empty),
+        useProject: write(Type.Object({game: Id, project: Nullable(Type.String({minLength: 1, maxLength: 200}))}, strict), Empty),
+        /** 请模型从这几段里提出设定候选（输出 15）；只交回候选，不写任何东西。 */
+        extract: {
+            input: Type.Object({game: Id, nodes: Type.Array(Id, {minItems: 1, maxItems: 200})}, strict),
+            output: Type.Array(CandidateSchema),
+            effect: "write",
+            errors: {...roundErrors, "round-failed": RoundFailureSchema},
+        },
+    },
+    events: {
+        /** 卡库或某一局变了：窗口据此重取。`game` 为 null 时只有卡库变了。 */
+        changed: {filter: Empty, payload: Type.Object({game: Nullable(Id)}, strict)},
+        /** 正在生成的整段文字（不是增量：漏一条也不会错）。 */
+        streaming: {filter: Type.Object({game: Id}, strict), payload: Type.Object({text: Type.String()}, strict)},
+    },
+});
+
+/** 导入路由的回答：还没有存任何东西。 */
+export interface ImportPreview {
+    readonly token: string;
+    readonly fileName: string;
+    readonly spec: CardSpec;
+    readonly cover: boolean;
+    readonly name: string;
+    readonly creator: string;
+    readonly version: string;
+    readonly tags: readonly string[];
+    /** 会带来的各段文字的字数。 */
+    readonly chars: Readonly<Record<"description" | "personality" | "scenario" | "examples" | "instructions", number>>;
+    readonly openings: readonly {readonly title: string; readonly excerpt: string}[];
+    readonly entries: number;
+    readonly entryNames: readonly string[];
+    readonly report: CardReport;
+}
+
+export type ImportFailureCode = CardFailureCode | "too-large" | "busy" | "cross-site" | "timeout" | "unavailable";
+export type ImportAnswer = {readonly ok: true; readonly preview: ImportPreview} | {readonly ok: false; readonly code: ImportFailureCode; readonly detail: string};
+
+export const coverUrl = (card: string): string => `${ROLEPLAY_ROUTE_PREFIX}/cover/${encodeURIComponent(card)}`;

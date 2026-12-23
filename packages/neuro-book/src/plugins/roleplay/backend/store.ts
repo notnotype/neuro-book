@@ -1,0 +1,181 @@
+/**
+ * 卡库与局的存盘（docs/specs/roleplay/trial.md 的“副作用与数据”）：状态根的 `roleplay/` 下，`cards/<id>/card.json` 与原文件
+ * `source.png`/`source.json`，`games/<id>.json`。第一次用到时全部读进内存，之后内存里的是真相，每次改动先写盘再换内存。
+ *
+ * 不放进 `user://`：那里 Agent 与 Bot 的文件工具读得到，而卡与局的文字不可信。状态根由一个服务端进程认领，所以不用跨进程锁。
+ */
+
+import {randomUUID} from "node:crypto";
+import {mkdir, open, readdir, readFile, rename, rm} from "node:fs/promises";
+import {dirname, join} from "node:path";
+
+import {Type} from "typebox";
+import type {Static} from "typebox";
+import {Value} from "typebox/value";
+
+import type {TavernCard} from "@notnotype/nb-tavern-card";
+
+import {LoreSwitchSchema, NodeKindSchema, PlayerSchema} from "../shared/contracts";
+
+const FORMAT = 1;
+const Text = Type.String();
+
+const NodeSchema = Type.Object({
+    id: Text,
+    parent: Type.Union([Text, Type.Null()]),
+    kind: NodeKindSchema,
+    text: Text,
+    at: Type.Integer(),
+    partial: Type.Optional(Type.Boolean()),
+    lore: Type.Optional(Type.Array(Text)),
+});
+export type GameNode = Static<typeof NodeSchema>;
+
+const GameSchema = Type.Object({
+    version: Type.Literal(FORMAT),
+    id: Text,
+    cardId: Text,
+    name: Text,
+    player: PlayerSchema,
+    createdAt: Type.Integer(),
+    updatedAt: Type.Integer(),
+    /** 按生成的先后；父一定在子前面。 */
+    nodes: Type.Array(NodeSchema),
+    head: Type.Union([Text, Type.Null()]),
+    switches: Type.Record(Text, LoreSwitchSchema),
+    saves: Type.Array(Type.Object({id: Text, name: Text, node: Text, at: Type.Integer()})),
+    picks: Type.Array(Text),
+    project: Type.Union([Text, Type.Null()]),
+});
+export type Game = Static<typeof GameSchema>;
+
+const Strings = Type.Array(Text);
+const CardFileSchema = Type.Object({
+    version: Type.Literal(FORMAT),
+    id: Text,
+    fileName: Text,
+    importedAt: Type.Integer(),
+    cover: Type.Boolean(),
+    removed: Type.Integer(),
+    card: Type.Object({
+        name: Text, nickname: Text, description: Text, personality: Text, scenario: Text, examples: Text, instructions: Text, creatorNotes: Text, creator: Text, version: Text,
+        tags: Strings,
+        openings: Type.Array(Type.Object({title: Text, text: Text})),
+        entries: Type.Array(Type.Object({id: Text, name: Text, keys: Strings, secondary: Strings, logic: Text, constant: Type.Boolean(), enabled: Type.Boolean(), priority: Type.Number(), text: Text})),
+    }),
+});
+export interface StoredCard {
+    readonly version: 1;
+    readonly id: string;
+    readonly fileName: string;
+    readonly importedAt: number;
+    readonly cover: boolean;
+    readonly removed: number;
+    readonly card: TavernCard;
+}
+
+export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+
+/** 写到旁边的临时文件、落盘后改名：中途断电留下的是完整的旧文件。 */
+async function replace(file: string, content: string | Uint8Array): Promise<void> {
+    await mkdir(dirname(file), {recursive: true});
+    const temporary = `${file}.${randomUUID()}.tmp`;
+    try {
+        const handle = await open(temporary, "wx", 0o600);
+        try {
+            await handle.writeFile(content);
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+        await rename(temporary, file);
+    } catch (error) {
+        await rm(temporary, {force: true}).catch(() => undefined);
+        throw error;
+    }
+}
+
+async function names(directory: string): Promise<string[]> {
+    try {
+        return await readdir(directory);
+    } catch (error) {
+        if ((error as {code?: unknown}).code === "ENOENT") return [];
+        throw error;
+    }
+}
+
+export class RoleplayStore {
+    readonly cards = new Map<string, StoredCard>();
+    readonly games = new Map<string, Game>();
+    #loading: Promise<void> | null = null;
+
+    constructor(readonly root: string, readonly report: Report) {}
+
+    /** 读不出的文件只记诊断：不改写也不删，换回能读它的版本还在。读目录本身失败时下次再试。 */
+    load(): Promise<void> {
+        this.#loading ??= this.#read().catch((error: unknown) => {
+            this.#loading = null;
+            throw error;
+        });
+        return this.#loading;
+    }
+
+    async #read(): Promise<void> {
+        const one = async <T>(file: string, check: (value: unknown) => value is T): Promise<T | null> => {
+            try {
+                const value: unknown = JSON.parse(await readFile(file, "utf8"));
+                if (check(value)) return value;
+                this.report("unreadable", "扮演的一个文件认不出，没有列出来", {file, detail: "shape"});
+            } catch (error) {
+                this.report("unreadable", "扮演的一个文件读不出，没有列出来", {file, detail: String(error)});
+            }
+            return null;
+        };
+        const cards = await Promise.all((await names(join(this.root, "cards"))).map((id) => one(join(this.root, "cards", id, "card.json"), (value): value is StoredCard => Value.Check(CardFileSchema, value) && value.id === id)));
+        const games = await Promise.all((await names(join(this.root, "games"))).filter((name) => name.endsWith(".json")).map((name) => one(join(this.root, "games", name), (value): value is Game => Value.Check(GameSchema, value) && `${value.id}.json` === name && whole(value))));
+        for (const card of cards) if (card !== null) this.cards.set(card.id, card);
+        for (const game of games) if (game !== null) this.games.set(game.id, game);
+    }
+
+    /** 先写原文件再写 `card.json`：列出一张卡以 `card.json` 为准，半途失败的不会列出来。 */
+    async addCard(card: StoredCard, source: Uint8Array): Promise<void> {
+        const directory = join(this.root, "cards", card.id);
+        try {
+            await replace(join(directory, card.cover ? "source.png" : "source.json"), source);
+            await replace(join(directory, "card.json"), JSON.stringify(card));
+        } catch (error) {
+            await rm(directory, {recursive: true, force: true}).catch(() => undefined);
+            throw error;
+        }
+        this.cards.set(card.id, card);
+    }
+
+    coverFile(id: string): string | null {
+        return this.cards.get(id)?.cover === true ? join(this.root, "cards", id, "source.png") : null;
+    }
+
+    async deleteCard(id: string): Promise<void> {
+        await rm(join(this.root, "cards", id), {recursive: true, force: true});
+        this.cards.delete(id);
+    }
+
+    async putGame(game: Game): Promise<void> {
+        await replace(join(this.root, "games", `${game.id}.json`), JSON.stringify(game));
+        this.games.set(game.id, game);
+    }
+
+    async deleteGame(id: string): Promise<void> {
+        await rm(join(this.root, "games", `${id}.json`), {force: true});
+        this.games.delete(id);
+    }
+}
+
+/** 每段的父都在它前面、当前位置与存档指的段都在：后面的遍历靠它不成环。 */
+function whole(game: Game): boolean {
+    const seen = new Set<string>();
+    for (const node of game.nodes) {
+        if (seen.has(node.id) || (node.parent !== null && !seen.has(node.parent))) return false;
+        seen.add(node.id);
+    }
+    return (game.head === null || seen.has(game.head)) && game.saves.every((save) => seen.has(save.node));
+}

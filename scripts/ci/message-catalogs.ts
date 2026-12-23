@@ -67,6 +67,7 @@ export const CATALOG_DIRECTORIES: ReadonlyArray<CatalogDirectory> = [
     {path: "packages/neuro-book/src/plugins/onboarding/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/network/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/agent/locales", source: "zh-CN"},
+    {path: "packages/neuro-book/src/plugins/roleplay/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/stickers/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/bots/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/stats/locales", source: "zh-CN"},
