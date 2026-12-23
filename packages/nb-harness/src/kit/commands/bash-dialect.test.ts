@@ -193,11 +193,13 @@ describe("参数展开", () => {
     });
 });
 
-// permissions.md 输出 13：shell 先展开花括号再交给程序，规则与“看不懂”的判断看展开之后的词。空分支照 brush 留一个空参数。
+// permissions.md 输出 13：shell 先展开花括号再交给程序，规则与“看不懂”的判断看展开之后的词。空分支展开成的空词，没有引号时 shell 丢掉它。
 describe("花括号", () => {
     test.each([
         ["git {init,-q} x", ["git", "init", "-q", "x"]],
-        ["git {push,} origin main", ["git", "push", "", "origin", "main"]],
+        ["git {push,} origin main", ["git", "push", "origin", "main"]],
+        ["git push {,}'' main", ["git", "push", "", "", "main"]],
+        ["rm {01..3}", ["rm", "01", "02", "03"]],
         ["echo {a,b{c,d}}x{1..3}", ["echo", ..."ax1 ax2 ax3 bcx1 bcx2 bcx3 bdx1 bdx2 bdx3".split(" ")]],
         ["echo {a..c} {3..1} {a} {a,}x", ["echo", "a", "b", "c", "3", "2", "1", "{a}", "ax", "x"]],
         ["echo \"a\"{b,c}", ["echo", "ab", "ac"]],
@@ -220,6 +222,8 @@ describe("花括号", () => {
         // 命令名有展开（输出 14），剥完包装之后的也一样。
         "{rm,-f} x",
         "timeout 5 {rm,-f} x",
+        // 引擎比 bash 宽的单字符序列：展开成的是选项。
+        "rm {-..-}rf x",
         // 展开太多。
         "echo {1..5000}",
     ])("看不懂：%s", (text) => {

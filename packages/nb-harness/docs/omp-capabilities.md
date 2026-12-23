@@ -2,6 +2,14 @@
 
 面向后续开发 agent：`@notnotype/nb-harness` 直接以 OMP 包族（`@oh-my-pi/*`，仓库 `github.com/can1357/oh-my-pi`，作者 Can Bölük / Stencil Labs）为底座。本文件记录**实测**的能力面、最小调用样例、编辑引擎语义与踩坑点。数字均为 2026-09-18 在本机（Windows x64，Bun 1.3.14，OMP 18.2.5）测得。
 
+**2026-12-23 升到 18.17.0**：`pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils` 一起升级（连带 `pi-wire`、`omptype`）。本包撞上的变化：
+
+- **导入 OMP 不再装进程级处理**（18.15.0，can1357/oh-my-pi#17674）：要显式调 `postmortem.installProcessHandlers()`，求值时只挂 `exit`。`postmortem.register` 登记的回调在装上之前不会因信号被调用，所以 `onProcessInterrupt`、`onProcessTermination` 在登记时装。
+- **内嵌 shell 从 brush 换成 pi-shell**（18.17.0），行为贴近 bash 5.3。与旧引擎逐条对照出的差异：花括号的空分支不留空参数、前导零补齐（权限判定的 `bash` 方言随之改，见 `src/kit/commands/bash-braces.ts`）；单字符序列比 bash 宽（`{-..-}` 会展开）；`exec` 与 `trap … EXIT` 生效；非交互时 `alias` 不展开；`printf '%d' abc` 退出 1；`kill $$` 结束这条命令、以 128 加信号号退出，仍不碰宿主进程；报错文字改成 `bash: line 1: …`。中止、超时、后台进程的清理与旧引擎相同，忽略 SIGTERM 的子进程停得更快。
+- 新引擎的已知缺口：值里带命令替换时，`${x@P}` 与 `${!x}`（下标里带命令替换）会让引擎内部崩溃，`executeShell` 以 `the shell session is closed` reject；只坏这一次调用，宿主进程、同时在跑的与之后的命令都不受影响。`$_` 不随上一条命令更新。`bash` 方言照旧把这两种写法当看不懂。
+- 目录从 79 家服务商增到 81 家（`modular`、`scaleway`，都用 API key）。
+- Anthropic 官方端点新增缺省开启的消息线程（`statefulResponses`）：要同时给 `sessionId` 与 `providerSessionState` 才生效，本包两个都不给，请求照旧带完整历史。
+
 **2026-10-30 升到 18.14.0**（w00032 t20 第 0 片）：本包依赖的 `pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils` 一起升级；下表的体积与数量仍是 18.2.5 时的实测。本包撞上的变化（w00047 t01 起本包不再依赖 `pi-agent-core`：旧运行时与旧工具已删，下文关于 `Agent`、`agentLoop` 的样例与踩坑只作 OMP 能力的记录）：
 
 - `NO_AUTH_SENTINEL` 从 `pi-ai/providers/openai-shared` 移到 `pi-ai/auth-retry`（18.2.7）。
@@ -155,10 +163,10 @@ read omp://sdk.md               # 读某一篇
 12. **`getApiKey` 返回空会退回默认密钥**：自定义 `baseUrl` 下也会改用同一 provider 的环境变量（例如 `OPENAI_API_KEY`）。指定的密钥缺失时必须在发请求前失败；无认证的 OpenAI 兼容端点返回公开的 `NO_AUTH_SENTINEL`（`@oh-my-pi/pi-ai/providers/openai-shared`），不带认证头。
 13. **`buildModel` 会套目录修正**（2026-10-15 w00002 t21 实现审查实测）：`@oh-my-pi/pi-catalog/build` 按 provider 与 id 应用目录里的单价、分时价、上下文与输出上限、模态修正，宿主显式给的值会被覆盖（例如 `deepseek/deepseek-flash` 的 `maxTokens: 100` 变成 384000）。自定义端点要在构建后用宿主的值盖回去，`cost` 整个替换，并以实际请求参数与费用验证。
 14. **错误归类不按文字**：失败的助手消息带 `errorStatus` 与 `errorId`（`@oh-my-pi/pi-ai/error/flags` 的 `Flag` 位）；没有状态码不等于网络故障（SSE 里的内容拦截、模型终态错误也没有状态码，带 `ContentBlocked`、`ProviderFinishError`）； `getApiKey`、上下文变换、`streamFn` 抛出的错误经 Agent 外层捕获后只剩文字，要在调用 OMP 之前或钩子里自己捕获并保留类型。
-15. **import 期装上 SIGINT 处理**（2026-10-16 w00024 t05 实测）：`@oh-my-pi/pi-utils` 的 postmortem 在主线程顶层注册 SIGINT，跑完 `postmortem.register` 登记的清理（最多 10 秒）就以 130 退出。宿主自己的 `process.on("SIGINT")` 照样被调用，却拦不住退出，回调里异步的收尾会丢。要在中断时收尾，经 nb-harness 的 `onProcessInterrupt` 登记。
+15. **import 期装上 SIGINT 处理**（2026-10-16 w00024 t05 实测；18.15.0 起不再装，见文首 18.17.0 一节，下面是之前的行为）：`@oh-my-pi/pi-utils` 的 postmortem 在主线程顶层注册 SIGINT，跑完 `postmortem.register` 登记的清理（最多 10 秒）就以 130 退出。宿主自己的 `process.on("SIGINT")` 照样被调用，却拦不住退出，回调里异步的收尾会丢。要在中断时收尾，经 nb-harness 的 `onProcessInterrupt` 登记。
 16. **多余的工具参数被悄悄删掉**：工具参数 schema 写了 `additionalProperties: false` 时，OMP 在调用 `execute` 之前删掉模型多写的字段，不报错；要让模型知道哪个参数写错了，schema 不写这一项，由 `execute` 或下游的严格校验报错。
 17. **事件是异步投递的**（2026-10-16 w00024 t05 实测）：循环把事件推进流里就往下走，`Agent.subscribe` 的订阅者异步收到。同一批并行工具里最后完成的那条结果，它的 `message_end` 可能晚于下一次请求前的 `addBeforeModelCallHook`；按订阅到的消息渲染上下文时会漏掉它，真实服务会因为工具调用没有结果而拒绝请求。`transformContext` 拿到的是循环自己的完整上下文，在那里等落后的消息。
-18. **内嵌 shell 的内建命令写满管道会死锁**（2026-12-23 实测，`pi-natives` 18.14.0 到 18.16.0）：`echo`、`printf` 这类内建命令在 tokio 的工作线程上做阻塞写，输出超过管道容量（Linux 上 64 KB）又赶上读管道的任务排在同一条线程上时，命令永远不返回，占住的线程也不还，后面的命令跟着卡。循环里大量 `echo` 就会碰上（8 核缺省配置十次左右出一次，2 核更常见；`TOKIO_WORKER_THREADS=1` 每次都出），与 Bun 版本无关，加线程数治不了；`seq`、`cat`、`sed` 与外部程序的大输出实测没有出现。18.17.0 换了 shell 引擎，同样的压测不再出现。升到它时另有 3 条测试要处理：进程信号的接管（`takeOverOmpProcessHandlers` 两条）与服务商认证分类表。
+18. **内嵌 shell 的内建命令写满管道会死锁**（2026-12-23 实测，`pi-natives` 18.14.0 到 18.16.0）：`echo`、`printf` 这类内建命令在 tokio 的工作线程上做阻塞写，输出超过管道容量（Linux 上 64 KB）又赶上读管道的任务排在同一条线程上时，命令永远不返回，占住的线程也不还，后面的命令跟着卡。循环里大量 `echo` 就会碰上（8 核缺省配置十次左右出一次，2 核更常见；`TOKIO_WORKER_THREADS=1` 每次都出），与 Bun 版本无关，加线程数治不了；`seq`、`cat`、`sed` 与外部程序的大输出实测没有出现。18.17.0 换了 shell 引擎，不再出现；`src/kit/tools/shell.test.ts` 用单工作线程的子进程守着，降级或上游回退时会失败。
 
 ## 8. 本仓库的使用位置
 

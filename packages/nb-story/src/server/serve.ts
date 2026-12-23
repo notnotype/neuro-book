@@ -133,8 +133,8 @@ export async function serveCommand(options: ServeOptions, io: CliIo): Promise<nu
         }
         return code;
     };
-    // 问答引擎依赖的 OMP 一被导入就接管了 SIGINT、SIGTERM、SIGHUP（跑完清理就以 128 加信号号退出），自己装的处理拦不住，
-    // 所以经 nb-harness 登记：停完以 stop 的退出码退出。
+    // 经 nb-harness 登记：收到 SIGINT、SIGTERM、SIGHUP 时停完，以 stop 的退出码退出。`ask` 用的 onProcessInterrupt 走同一套
+    // OMP 的进程级处理，它装上之后会硬退出，自己 `process.on` 的拦不住。
     // 在写登记之前登记：登记一出现别的进程就可能发信号来停它。
     let unregister = () => {};
     const exited = new Promise<number>(resolve => {

@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 导入本包不再接管进程信号（OMP 18.15.0 起的行为）：没有登记 `onProcessInterrupt` 或 `onProcessTermination` 的进程，收到 SIGINT、SIGTERM、SIGHUP 按系统缺省处理或交给宿主自己的监听，不再以 130、143、129 退出。登记了的行为不变；`takeOverOmpProcessHandlers` 交回的 `detached` 现在通常为空。
+
+### 改动
+
+- OMP（`@oh-my-pi/pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils`）升到 18.17.0。`shell` 工具随之换了内嵌引擎，行为贴近 bash 5.3：`exec` 与 `trap … EXIT` 生效，报错文字改成 `bash: line 1: …`。模型目录多了 `modular` 与 `scaleway` 两家服务商。
+- `bash` 方言的花括号展开随新引擎改：没有引号的空分支不再留下空参数（`git {push,}` 按 `git push` 比对规则），带前导零的序列补零（`{01..3}`）；大小写混用的字母序列与两端是其它单个字符的序列（`{-..-}`）按看不懂处理。
+
+### 修复
+
+- `shell` 工具里内建命令（`echo`、`printf`）的输出超过 64 KB 时可能永远不返回，超时与中止也停不下来。
+
 ## [0.4.0] - 2026-12-23
 
 ### 不兼容的改动
