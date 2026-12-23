@@ -178,6 +178,9 @@
                 "toggle-scene-view-float": {
                     "title": "场景右侧视图：右岛或浮窗"
                 },
+                "toggle-margin-sheet": {
+                    "title": "盖上或掀开硫酸纸"
+                },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
                 }
@@ -728,9 +731,10 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与章节目录，按需唤出写作助手、设定参考与本章剧情",
+            "description": "专注正文写作与章节目录，按需唤出写作助手、硫酸纸与本章剧情",
             "actions": {
-                "reference": "设定参考",
+                "vellum": "硫酸纸",
+                "vellumNeeds": "先打开一章正文",
                 "cheat": "本章剧情"
             }
         },

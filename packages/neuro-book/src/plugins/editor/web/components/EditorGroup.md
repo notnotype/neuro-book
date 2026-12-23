@@ -24,6 +24,8 @@ type Props = {
     emptyTips?: ReadonlyArray<{command: string; label: string; keys: ReadonlyArray<string> | null; hint: string | null}>;
     /** 面包屑（输出 60）；缺省 true。 */
     breadcrumbs?: boolean;
+    /** 盖在稿面右缘的薄纸（markdown-editing.md 输出 63）：转成 `editorMarginSheetKey` 注入，只有活动组里当前那一块给 `open`；缺省 null。 */
+    marginSheet?: EditorMarginSheet | null;
     /** 作品名，面包屑的第一段；缺省 null（写“作品”）。 */
     workTitle?: string | null;
 };

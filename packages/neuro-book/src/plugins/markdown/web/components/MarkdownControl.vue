@@ -16,7 +16,7 @@ import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {codecFor, frontmatterOf, isWholeFrontmatter} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, MarkdownLanguage, SourceMap} from "@notnotype/nb-markdown/language";
 
-import {editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
+import {editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlHandle, EditorEditing, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
@@ -46,6 +46,12 @@ const menus = inject(editorMenusKey, null);
 /** 工具栏并入面包屑那一行时传送到这里；传送出去后它不在控件里，这个控件不可见时要自己不画。 */
 const toolbarSlot = inject(editorToolbarSlotKey, null);
 const immersiveState = inject(editorImmersiveKey, null);
+/** 盖在稿面右缘的薄纸；没有菜单层就没有页边，也没有它。 */
+const sheetSource = inject(editorMarginSheetKey, null);
+const sheet = computed(() => {
+    const current = menus === null ? null : (sheetSource?.value ?? null);
+    return current === null || props.visible ? current : {...current, open: false};
+});
 const immersive = computed(() => immersiveState?.value === true);
 /** 纸面排版（设置“Markdown 正文”）；没有注入时（Lab）用样式里的缺省。 */
 const paperOptions = inject(markdownEditorOptionsKey, null);
@@ -641,7 +647,8 @@ watch(() => props.visible, (visible) => {
     });
 }, {immediate: true});
 const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
-const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value);
+/** 薄纸占着页边时批注退回浮层，掀开以后页边照原来的开关回来。 */
+const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true);
 watch(shell, (element) => {
     shellObserver?.disconnect();
     shellObserver = null;
@@ -784,7 +791,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
+    <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -798,7 +805,7 @@ onBeforeUnmount(() => {
                 <div ref="root" @keydown="onBodyKeydown"></div>
             </div>
         </div>
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :base="viewHost.base" :media="media" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :media="media" />
         <ImagePreviewDialog
             v-if="stickerPreview !== null"
             v-model:open="stickerPreviewOpen"
@@ -824,6 +831,7 @@ onBeforeUnmount(() => {
     --markdown-font-size: 17px;
     --markdown-line-height: 1.95;
     --markdown-block-gap: 1.1em;
+    --markdown-sheet-width: 268px;
 }
 
 /*
@@ -856,6 +864,11 @@ onBeforeUnmount(() => {
 /* 右边开着没拖动过的轻浮窗时稿纸让开它（外壳根的 `--workbench-float-reserve`）；编辑区放不下就不让，窗盖在上面。 */
 .markdown-control-root[data-manuscript-paper] .markdown-control__scroller {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-measure)));
+}
+
+/* 盖着薄纸时同样让开：有地方就让出整张纸宽，稿纸不变窄；放不下的部分由薄纸盖在上面（`MarkdownCommentMargin`）。 */
+.markdown-control-root[data-sheet-open] .markdown-control__scroller {
+    padding-inline-end: min(var(--markdown-sheet-width), max(0px, 100% - var(--markdown-measure)));
 }
 
 .markdown-control__margin {
@@ -894,7 +907,8 @@ onBeforeUnmount(() => {
 }
 
 /* 页边画出来时版心左移、右边是批注卡片：场景图会压在正文与卡片底下，不画（正文底下始终是干净的面，theme/skins.md 输出 5）。 */
-:global([data-nb-skin-scene] .markdown-control-root[data-comment-margin] .markdown-control__margin) {
+:global([data-nb-skin-scene] .markdown-control-root[data-comment-margin] .markdown-control__margin),
+:global([data-nb-skin-scene] .markdown-control-root[data-sheet-open] .markdown-control__margin) {
     display: none;
 }
 

@@ -13,7 +13,9 @@ import {computed, ref} from "vue";
 import {Button, IconButton, SegmentedControl, Tabs, type SegmentedControlOption, type TabsItem} from "@notnotype/nb-ui/components";
 
 import StoryBeatNetList, {type ListHandle, type ListRowBase} from "./StoryBeatNetList.vue";
+import type {AuthorDegree} from "../../../core/author/knowing";
 import {layerMarkParts} from "../../beats/story-beat-model";
+import KnowingMark from "../KnowingMark.vue";
 
 export type SideTab = "results" | "outline" | "checks" | "beat";
 export type SideList = "results" | "outline" | "checks";
@@ -141,6 +143,8 @@ export interface BeatPanel {
     /** 按住 Shift 点的另一拍：链上的每一步（没有链为 null）。 */
     readonly chain: {readonly from: string; readonly target: string; readonly steps: readonly BeatLink[] | null} | null;
     readonly canMerge: boolean;
+    /** 演员视角：选了人、这一拍又与秘密有关时，他此刻对每个秘密知道多少。 */
+    readonly actor?: {readonly name: string; readonly secrets: readonly {readonly point: string; readonly name: string; readonly degree: AuthorDegree; readonly label: string; readonly belief: string | null}[]} | null;
 }
 
 const props = defineProps<{
@@ -148,6 +152,9 @@ const props = defineProps<{
     tab: SideTab;
     drawer: boolean;
     width: number;
+    /** 宽画布里离画布上沿多远（标尺的高再加一道空）。 */
+    top?: number;
+    readonly?: boolean;
     drawerH: number;
     results: ResultsData;
     outline: OutlineData;
@@ -174,7 +181,7 @@ const emit = defineEmits<{
     /** 检查里一条的修正动作。 */
     (event: "fix", key: string, action: string): void;
     /** “这一拍”页签上的编辑入口。 */
-    (event: "edit", action: "edit" | "rename" | "opening" | "pick-cause" | "pick-effect" | "pick-scene" | "take-out"): void;
+    (event: "edit", action: "edit" | "rename" | "opening" | "pick-cause" | "pick-effect" | "pick-scene" | "take-out" | "create-effect"): void;
     (event: "why", causeId: string, effectId: string): void;
     (event: "unlink", causeId: string, effectId: string): void;
 }>();
@@ -252,7 +259,7 @@ function onHandleKey(ev: KeyboardEvent) {
     emit("update:drawerH", props.drawerH < H * 0.55 ? Math.round(H * 0.7) : Math.round(H * 0.44));
 }
 
-const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} : {width: `${props.width}px`}));
+const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} : {width: `${props.width}px`, top: `${props.top ?? 12}px`}));
 </script>
 
 <template>
@@ -286,7 +293,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
         </div>
         <div class="bnside-head">
             <Tabs :model-value="tab" :items="tabItems" size="sm" aria-label="侧栏页签" :baseline="false" class="bnside-tabs" @update:model-value="(v: string) => emit('update:tab', v as SideTab)" />
-            <IconButton size="xs" focus-ring="inset" :icon-class="drawer ? 'i-lucide-chevron-down' : 'i-lucide-panel-right-close'" aria-label="收起侧栏" title="收起侧栏" data-bn-side-close @click="emit('close')" />
+            <IconButton size="xs" focus-ring="inset" :icon-class="drawer ? 'i-lucide-chevron-down' : 'i-lucide-x'" aria-label="收起侧栏" title="收起侧栏" data-bn-side-close @click="emit('close')" />
         </div>
 
         <!-- 结果 -->
@@ -486,6 +493,16 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                     </div>
                 </header>
 
+                <section v-if="beat.actor" class="bnside-sec" data-bn-beat-actor>
+                    <div class="bnside-sec-head"><h4 class="bnside-h">{{ beat.actor.name }}此刻知道的</h4></div>
+                    <ul class="bnside-actor">
+                        <li v-for="s in beat.actor.secrets" :key="s.point">
+                            <span class="bnside-actor-line"><span class="bnside-actor-name">{{ s.name }}</span><KnowingMark :degree="s.degree" :label="s.label" /></span>
+                            <span v-if="s.belief" class="bnside-actor-belief">{{ s.belief }}</span>
+                        </li>
+                    </ul>
+                </section>
+
                 <section class="bnside-sec">
                     <div class="bnside-sec-head is-links">
                         <h4 class="bnside-h">前因 <span class="bnside-num">{{ beat.causes.length }}</span></h4>
@@ -554,6 +571,9 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 </section>
             </div>
             <p v-else class="bnside-note is-pad" data-bn-beat-none>没有选中的拍</p>
+            <footer v-if="beat" class="bnside-foot">
+                <Button size="sm" variant="secondary" icon-class="i-lucide-corner-down-right" class="bnside-foot-btn" :disabled="props.readonly" title="接一条后果拍 (Tab)" data-bn-beat-create-effect @click="emit('edit', 'create-effect')">接一条后果拍</Button>
+            </footer>
         </section>
     </aside>
 </template>
@@ -574,12 +594,14 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
         box-shadow var(--motion-layout) var(--ease-layout);
 }
 
+/* 宽画布里是一张浮着的抽屉：四边离画布 12px，不推画布；收起时连同投影整个滑出右边 */
 .bnside.is-column {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    border-left: var(--border-w) solid var(--divider);
-    transform: translateX(100%);
+    right: 12px;
+    bottom: 12px;
+    overflow: hidden;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    transform: translateX(calc(100% + 24px));
 }
 
 .bnside.is-drawer {
@@ -593,7 +615,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
 
 .bnside.is-open {
     transform: none;
-    box-shadow: -6px 0 18px -12px color-mix(in srgb, var(--shadow-color) 30%, transparent);
+    box-shadow: var(--shadow-float);
 }
 
 .bnside.is-drawer.is-open {
@@ -1115,6 +1137,46 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
 .bnside-linkrow:hover .bnside-link-tools,
 .bnside-linkrow:focus-within .bnside-link-tools {
     opacity: 1;
+}
+
+.bnside-foot {
+    flex: none;
+    /* 右下角收着写作搭子的胶囊时让开它 */
+    padding: 10px max(12px, calc(var(--workbench-corner-reserve, 0px) - 8px)) 10px 12px;
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.bnside-foot-btn {
+    width: 100%;
+}
+
+.bnside-actor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0 8px;
+    list-style: none;
+    font-size: var(--text-xs);
+}
+
+.bnside-actor-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.bnside-actor-name {
+    min-width: 0;
+    color: var(--text-main);
+}
+
+.bnside-actor-belief {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--font-emphasis);
+    color: var(--text-secondary);
 }
 
 .bnside-sec {

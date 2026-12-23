@@ -132,7 +132,7 @@ function harness(markdown: string, options: {readonly readonly?: boolean; readon
     } as unknown as EditorMenus;
     const media = options.media === undefined ? null : options.media;
     const wrapper = mount(MarkdownMenus, {
-        props: {editor: markRaw(editor), scroller, editing, menus, readonly, binding: "a", marginDrawn: false, base: () => BASE, media},
+        props: {editor: markRaw(editor), scroller, editing, menus, readonly, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, media},
         attachTo: document.body,
         ...(options.picker === undefined ? {} : {global: {provide: {[markdownStickerPickerKey as symbol]: options.picker}}}),
     });

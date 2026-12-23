@@ -114,10 +114,10 @@ test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧
     await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);
-    await expect(table.locator("th[scope=\"rowgroup\"]")).toHaveText(["关于星瑕", "关于父母"]);
-    await expect(await personCell(page, "哥哥就是星瑕", "星瑕")).toHaveText("知道");
+    await expect(table.locator("th[scope=\"rowgroup\"]")).toHaveText(["关于「星瑕」", "关于「父母」"]);
+    await expect(await personCell(page, "哥哥就是星瑕", "星瑕")).toHaveText(/^知道/u);
     await expect(await personCell(page, "哥哥就是星瑕", "星瑾")).toHaveText("不知道");
-    await expect(secretRow(page, "哥哥就是星瑕").locator("[data-cell=\"reader\"]")).toHaveText("知道，第 1 章第 8 段起");
+    await expect(secretRow(page, "哥哥就是星瑕").locator("[data-cell=\"reader\"]")).toHaveText(/^知道\s*第 1 章第 8 段起$/u);
 
     const noPlan = table.getByRole("radio").filter({hasText: /^没打算怎么揭/u});
     const count = Number((await noPlan.innerText()).replace(/\D/gu, ""));
@@ -160,7 +160,7 @@ test("验收 2：伏笔脉络轴上收了的、放弃的各有状态色，没打
     const goals = plotPage(page, "goals");
     const xia = goals.locator("[data-goal-group]", {has: page.getByRole("button", {name: "星瑕", exact: true})});
     await expect(xia.locator("[data-goal]", {hasText: "不让星瑾知道那几年的事"})).toContainText("瞒着别人");
-    await expect(xia.locator("[data-goal]", {hasText: "不让星瑾知道那几年的事"})).toContainText("和这些打架：星瑾：弄清哥哥那几年去了哪");
+    await expect(xia.locator("[data-goal]", {hasText: "不让星瑾知道那几年的事"})).toContainText("冲突 · 星瑾「弄清哥哥那几年去了哪");
     await expect(goals.getByText("把星瑾接回家")).toHaveCount(0);
     await goals.getByRole("switch", {name: "也列达成与放弃的"}).click();
     await expect(xia.locator("[data-goal]", {hasText: "把星瑾接回家"})).toBeVisible();
@@ -242,7 +242,7 @@ test("验收 5：状态栏选回溯线，状态栏写线名，谁知道什么与
     let busy = await watchBusy(page);
     await pickLine(page, /重来的那个晚上/u);
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
-    await expect(await personCell(page, "那几年哥哥是被软禁", "星瑾")).toHaveText("知道");
+    await expect(await personCell(page, "那几年哥哥是被软禁", "星瑾")).toHaveText(/^知道/u);
     expect(await busy()).toBe(false);
 
     // 星瑾的“知道什么”：子线上听星瑕说了；换回按章节自动，回到信错了，同样不闪占位。

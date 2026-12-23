@@ -236,7 +236,7 @@
         "other": "Other",
         "noOne": "Nobody knows",
         "andMore": "{{list}} and {{count}} more",
-        "readerFrom": "{{degree}}, since {{place}}",
+        "readerFrom": "since {{place}}",
         "revealExplicit": "{{chapter}}: stated",
         "revealHint": "{{chapter}}: hinted",
         "written": "written",
@@ -296,7 +296,8 @@
         "createdTitle": "Create secret \"{{name}}\"",
         "knowingUpdatedTitle": "Update {{person}}'s knowledge of \"{{secret}}\"",
         "revealCreatedTitle": "Add reveal for \"{{secret}}\"",
-        "decisionCreatedTitle": "Attach pending decision to \"{{secret}}\""
+        "decisionCreatedTitle": "Attach pending decision to \"{{secret}}\"",
+        "legend": "Legend"
     },
     "ledger": {
         "segments": {
@@ -556,7 +557,12 @@
         "add": "New goal",
         "holderSelectLabel": "Holder",
         "edit": "Edit",
-        "quickStatus": "Status"
+        "quickStatus": "Status",
+        "count": "{{count}} goals",
+        "total": "{{people}} characters · {{goals}} goals",
+        "toward": "Toward {{object}}: ",
+        "conflictWith": "Conflicts with {{holder}}: {{name}}",
+        "basedOnPoint": "Based on {{name}}"
     },
     "attitudes": {
         "title": "Attitudes",
@@ -569,6 +575,7 @@
         "secrets": "Secrets",
         "others": "Other things",
         "how": {
+            "told": "heard",
             "witnessed": "Was there",
             "read": "Read it",
             "inferred": "Inferred",
@@ -726,7 +733,7 @@
     "scenes": {
         "causal": {
             "title": "Causality",
-            "description": "See causes and consequences across the whole book, with foreshadowing, secrets and open decisions on the left",
+            "description": "The whole screen for causes and effects; foreshadowing, who knows what and goals are one tab away",
             "actions": {
                 "dualView": "Compare chapters",
                 "decisions": "Open decisions"
@@ -761,5 +768,33 @@
             "pool": "Untold beats",
             "ideas": "Ideas"
         }
+    },
+    "hub": {
+        "label": "Causes scene",
+        "tabs": {
+            "net": "Causal net",
+            "ledger": "Foreshadowing",
+            "secrets": "Who knows",
+            "goals": "Goals"
+        },
+        "actor": {
+            "label": "Character's view",
+            "short": "View as",
+            "nobody": "No one",
+            "empty": "No one is tied to a secret yet",
+            "mark": "{{degree}} · {{secret}}"
+        }
+    },
+    "vellum": {
+        "title": "Vellum",
+        "titleOf": "Vellum · {{chapter}}",
+        "close": "Lift the vellum",
+        "people": "Only what concerns",
+        "everyone": "All",
+        "redline": "Keep secret",
+        "gap": "Reader and character differ",
+        "guard": "Watch",
+        "foreshadow": "Foreshadowing",
+        "beat": "Beat {{index}}"
     }
 }

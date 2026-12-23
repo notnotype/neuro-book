@@ -1,7 +1,5 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type SecretsMatrix from "nbook/plugins/plot/web/components/SecretsMatrix.vue";
-import type {SecretRow} from "nbook/plugins/plot/core/author/secrets";
-import type {AuthorDegree} from "nbook/plugins/plot/core/author/knowing";
 import type PeoplePicker from "nbook/plugins/plot/web/components/PeoplePicker.vue";
 import type ForeshadowBoard from "nbook/plugins/plot/web/components/ForeshadowBoard.vue";
 import type ForeshadowTimeline from "nbook/plugins/plot/web/components/ForeshadowTimeline.vue";
@@ -9,38 +7,14 @@ import type ForeshadowToolbar from "nbook/plugins/plot/web/components/Foreshadow
 import {timelineGroups, timelineLane, timelineVolumes} from "nbook/plugins/plot/web/foreshadow-timeline";
 import {chapterIndex} from "nbook/plugins/plot/web/labels";
 import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
-import type {AuthorAttitude, AuthorGoal} from "nbook/plugins/plot/core/author/goals";
+import type HubBar from "nbook/plugins/plot/web/components/HubBar.vue";
+import type KnowingMark from "nbook/plugins/plot/web/components/KnowingMark.vue";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
 
 import {beatFixtures} from "./beats.scenes";
 import {longSample, thousandSample} from "./foreshadow-sample";
 import type {ForeshadowSample} from "./foreshadow-sample";
-
-const name = (text: string, type = "人物") => ({name: text, type});
-const names = {
-    xia: name("星瑕"), jin: name("星瑾"), hui: name("彗"), parents: name("父母"), sprite: name("魔法精灵（名字未定）"),
-    k1: name("哥哥就是星瑕", "知识点"), k2: name("星瑕做过魔法少女", "知识点"), k3: name("那几年哥哥是被软禁", "知识点"), k4: name("父母没有死", "知识点"),
-    g1: name("不让星瑾知道那几年的事", "目标"), g2: name("做个好哥哥", "目标"), g3: name("把星瑾接回家", "目标"), g4: name("弄清哥哥那几年去了哪", "目标"),
-};
-const cell = (degree: AuthorDegree, belief: string | null = null) => ({degree, belief});
-const rows: SecretRow[] = [
-    {point: "k1", secrecy: "secret", subject: "xia", people: {hui: cell("knows"), xia: cell("knows"), jin: cell("none")}, others: [], othersTotal: 0, reader: {degree: "knows", suspects: {chapter: "1", paragraph: 8}, knows: {chapter: "1", paragraph: 8}}, reveals: [{plan: "p0", chapter: "1", mode: "explicit", done: true}], decisions: [], guards: []},
-    {point: "k2", secrecy: "secret", subject: "xia", people: {hui: cell("knows"), xia: cell("knows"), jin: cell("forgot")}, others: [{person: "sprite", degree: "knows"}], othersTotal: 1, reader: {degree: "knows", suspects: {chapter: "1", paragraph: 13}, knows: {chapter: "1", paragraph: 13}}, reveals: [], decisions: [], guards: []},
-    {point: "k3", secrecy: "secret", subject: "xia", people: {hui: cell("knows"), xia: cell("knows"), jin: cell("misbelieves", "哥哥那几年不想回家，也不想管她")}, others: [], othersTotal: 0, reader: {degree: "suspects", suspects: {chapter: "2", paragraph: 10}, knows: null}, reveals: [], decisions: [{id: "d1", text: "什么时候让星瑾知道那几年的事", status: "pending", conclusion: null, due: "3"}], guards: []},
-    {point: "k4", secrecy: "topSecret", subject: "parents", people: {hui: cell("none"), xia: cell("none"), jin: cell("none")}, others: [{person: "parents", degree: "knows"}, {person: "sprite", degree: "suspects"}], othersTotal: 2, reader: {degree: "unaware", suspects: null, knows: null}, reveals: [{plan: "p1", chapter: "3", mode: "explicit", done: false}], decisions: [{id: "d2", text: "父母以什么身份回来", status: "decided", conclusion: "双王", due: null}], guards: []},
-];
-const people = ["hui", "xia", "jin"];
-const goal = (id: string, holder: string, extra: Partial<AuthorGoal>): AuthorGoal => ({id, holder, name: names[id as keyof typeof names].name, 状态: "active", 轻重: "major", 层次: "want", 为什么: null, 基于: [], 冲突: [], 后继: null, 隐秘: null, conflicts: [], last: null, quiet: 2, stalled: false, ...extra});
-const goals: AuthorGoal[] = [
-    goal("g1", "xia", {隐秘: "k3", 基于: ["k3"], conflicts: [{id: "g4", writtenOn: "other", holder: "jin"}]}),
-    goal("g2", "xia", {隐秘: "k1", quiet: 31, stalled: true}),
-    goal("g3", "xia", {状态: "achieved", last: {chapter: "2"}, quiet: 1}),
-];
-const attitudes: AuthorAttitude[] = [
-    {object: "jin", 态度: "想补偿她，又不知道怎么开口", notReduced: false, 起因: null, 称呼: "星瑾"},
-    {object: "hui", 态度: null, notReduced: true, 起因: null, 称呼: "彗"},
-];
-const candidates = [{id: "hui", name: "彗"}, {id: "xia", name: "星瑕"}, {id: "jin", name: "星瑾"}, {id: "parents", name: "父母"}, {id: "sprite", name: "魔法精灵（名字未定）"}];
+import {attitudes, candidates, goals, names, people, rows} from "./tables-sample";
 
 /** 伏笔脉络轴的场景输入：样本（行、名字、章表、活页夹分组、所选位置）放进 props，看法、需留心、搜索、卷是模型。 */
 function board(model: {lens?: "volume" | "person" | "object"; attention?: boolean; query?: string; volume?: number | null} = {}, extra: Partial<ForeshadowSample> & {blockedReason?: string; loading?: boolean; failure?: {code: string; detail?: string}} = {}, sample: ForeshadowSample = longSample()) {
@@ -64,6 +38,7 @@ export const fixtures: LabFixture[] = [
         component: "SecretsMatrix",
         scenes: [
             {id: "sample", label: "按主体分组：知道、信错了、忘了、读者从哪一段起、计划与决策", input: {props: {rows, people, names, now: 3}}},
+            {id: "interactive", label: "能改：格子是按钮，从目标表跳过来的一行亮着", input: {props: {rows, people, names, now: 3, interactive: true, highlight: "k3"}}},
             {id: "compact", label: "窄的版式：一行一条的列表", input: {props: {rows, people, names, now: 3, compact: true}}},
             {id: "sample-english", label: "英文界面", input: {props: {rows, people, names, now: 3}}},
         ],
@@ -124,11 +99,33 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof GoalGroup>({
         component: "GoalGroup",
         scenes: [
-            {id: "sample", label: "瞒着别人、打架、因为、停滞、达成，态度里一条还没归纳", input: {props: {goals, attitudes, names}}},
-            {id: "goals-only", label: "只有目标", input: {props: {goals: goals.slice(0, 1), attitudes: [], names}}},
-            {id: "sample-english", label: "英文界面", input: {props: {goals, attitudes, names}}},
+            {id: "sample", label: "瞒着别人、打架、因为、停滞、达成，态度里一条还没归纳", input: {props: {holder: "xia", goals, attitudes, names}}},
+            {id: "interactive", label: "能改：右边有编辑，从冲突跳过来的一行亮着", input: {props: {holder: "xia", goals, attitudes, names, interactive: true, highlight: "g1"}}},
+            {id: "collapsed", label: "收起", input: {props: {holder: "xia", goals, attitudes, names, collapsed: true}}},
+            {id: "goals-only", label: "只有目标", input: {props: {holder: "xia", goals: goals.slice(0, 1), attitudes: [], names}}},
+            {id: "sample-english", label: "英文界面", input: {props: {holder: "xia", goals, attitudes, names}}},
         ],
         load: async () => (await import("./GoalGroupFixture.vue")).default,
+    }),
+    defineLabFixture<typeof KnowingMark>({
+        component: "KnowingMark",
+        scenes: [
+            {id: "knows", label: "知道", input: {props: {degree: "knows", label: "知道"}}},
+            {id: "misbelieves", label: "信错了", input: {props: {degree: "misbelieves", label: "信错了"}}},
+            {id: "suspects", label: "怀疑", input: {props: {degree: "suspects", label: "怀疑"}}},
+            {id: "forgot", label: "忘了", input: {props: {degree: "forgot", label: "忘了"}}},
+            {id: "none", label: "没听过", input: {props: {degree: "none", label: "不知道"}}},
+            {id: "quiet-english", label: "跟着小字走，英文", input: {props: {degree: "misbelieves", label: "Believes something false", quiet: true}}},
+        ],
+        load: async () => (await import("./KnowingMarkFixture.vue")).default,
+    }),
+    defineLabFixture<typeof HubBar>({
+        component: "HubBar",
+        scenes: [
+            {id: "sample", label: "左边一组筛选，右边一颗主按钮", input: {props: {label: "知情表"}}},
+            {id: "long-english", label: "英文，放不下时换行", input: {props: {label: "Who knows"}}},
+        ],
+        load: async () => (await import("./HubBarFixture.vue")).default,
     }),
     defineLabFixture<typeof ReadFailure>({
         component: "ReadFailure",

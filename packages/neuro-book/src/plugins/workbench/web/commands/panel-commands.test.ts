@@ -76,7 +76,7 @@ describe("声明", () => {
     });
 
     it("位置、对齐的公开键与旧的紧凑、可最大化键已删除，不留别名（输出 36）", () => {
-        expect(Object.keys(workbenchState.declarations).sort()).toEqual(["activeScene", "activityBarVisible", "auxiliaryBarVisible", "focusedPart", "hasCurrentPanel", "layoutReady", "maximized", "mode", "nonPhone", "panelVisible", "sceneAuxView", "sceneSidebarView", "sceneStage", "sidebarVisible", "stageEditorOpen"]);
+        expect(Object.keys(workbenchState.declarations).sort()).toEqual(["activeScene", "activityBarVisible", "auxiliaryBarVisible", "focusedPart", "hasCurrentPanel", "layoutReady", "maximized", "mode", "nonPhone", "panelVisible", "sceneAuxView", "sceneMarginSheet", "sceneSidebarView", "sceneStage", "sidebarVisible", "stageEditorOpen"]);
     });
 });
 
@@ -85,11 +85,11 @@ describe("公开状态（输出 36）", () => {
         const current = shallowRef<LayoutDocStore | null>(null);
         const keys = workbenchStateBindings(current);
         const snapshot = () => Object.fromEntries(Object.entries(keys).map(([name, binding]) => [name, binding.value]));
-        expect(snapshot()).toEqual({layoutReady: false, nonPhone: false, hasCurrentPanel: false, maximized: false, panelVisible: false, sidebarVisible: false, auxiliaryBarVisible: false, activityBarVisible: false, focusedPart: "editor", mode: "ide", activeScene: "", sceneSidebarView: "", sceneAuxView: "", sceneStage: false, stageEditorOpen: false});
+        expect(snapshot()).toEqual({layoutReady: false, nonPhone: false, hasCurrentPanel: false, maximized: false, panelVisible: false, sidebarVisible: false, auxiliaryBarVisible: false, activityBarVisible: false, focusedPart: "editor", mode: "ide", activeScene: "", sceneSidebarView: "", sceneAuxView: "", sceneMarginSheet: "", sceneStage: false, stageEditorOpen: false});
 
         const store = await layout();
         current.value = store;
-        expect(snapshot()).toEqual({layoutReady: true, nonPhone: true, hasCurrentPanel: false, maximized: false, panelVisible: true, sidebarVisible: true, auxiliaryBarVisible: true, activityBarVisible: true, focusedPart: "editor", mode: "ide", activeScene: "", sceneSidebarView: "", sceneAuxView: "", sceneStage: false, stageEditorOpen: false});
+        expect(snapshot()).toEqual({layoutReady: true, nonPhone: true, hasCurrentPanel: false, maximized: false, panelVisible: true, sidebarVisible: true, auxiliaryBarVisible: true, activityBarVisible: true, focusedPart: "editor", mode: "ide", activeScene: "", sceneSidebarView: "", sceneAuxView: "", sceneMarginSheet: "", sceneStage: false, stageEditorOpen: false});
 
         // 焦点进了区域里的分节：focusedPart 是区域的名字；进了编辑组是 editor。
         store.actions.focusPanel(sectionOf(store, "test.panel"));

@@ -71,6 +71,8 @@ export interface SceneEphemeralState {
     readonly auxFloating: Readonly<Record<string, boolean>>;
     /** 轻浮窗拖到的左上角；没拖过为 null，靠右下角。各场景共用一个。 */
     readonly auxPosition: CompanionStateRecord["position"];
+    /** 盖上了页边薄纸（键为场景 id）；没有这一键就是掀开着。 */
+    readonly marginSheet: Readonly<Record<string, boolean>>;
     /** Agent 景按需打开的对照编辑区。 */
     readonly stageEditorOpen: boolean;
     /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
@@ -86,6 +88,7 @@ const INITIAL_EPHEMERAL: SceneEphemeralState = {
     auxView: {},
     auxFloating: {},
     auxPosition: null,
+    marginSheet: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -110,6 +113,11 @@ export function sceneSidebarView(scene: SceneEntry, ephemeral: SceneEphemeralSta
 export function sceneAuxView(scene: SceneEntry, ephemeral: SceneEphemeralState): string | null {
     const open = ephemeral.auxView[scene.id];
     return open !== undefined && (scene.declaration.onDemandAuxViews ?? []).includes(open) ? open : null;
+}
+
+/** 此刻盖着的页边薄纸；掀开着、或场景没有声明时为 null。 */
+export function sceneMarginSheet(scene: SceneEntry, ephemeral: SceneEphemeralState): string | null {
+    return ephemeral.marginSheet[scene.id] === true ? (scene.declaration.marginSheet ?? null) : null;
 }
 
 /** 窄于这个宽度时没有地方放右岛：按需打开的视图一律画成轻浮窗。 */
@@ -198,13 +206,16 @@ function defineSceneStore(bound: boolean) {
             companionOpenedInNarrow.value = false;
             if (companionCurrent.value.mode !== "collapsed") commitCompanion({...companionCurrent.value, mode: "collapsed"});
         }
-        /** 搭子展开时收起当前场景的右岛：两样都占右缘，同时只留一样。 */
-        function closeAuxView(): void {
-            const auxView = without(ephemeral.value.auxView, activeSceneId.value);
-            if (auxView !== ephemeral.value.auxView) ephemeral.value = {...ephemeral.value, auxView};
+        /**
+         * 搭子展开时收起右岛、掀开薄纸：右缘同时只留一样。搭子的开合各场景共用，所以每个场景的都收：只收当前场景的话，在别的场景里展开搭子再换回来，
+         * 两样会一起开着。
+         */
+        function clearRightEdge(): void {
+            const {auxView, marginSheet} = ephemeral.value;
+            if (Object.keys(auxView).length > 0 || Object.keys(marginSheet).length > 0) ephemeral.value = {...ephemeral.value, auxView: {}, marginSheet: {}};
         }
         function expandShownCompanion(): void {
-            closeAuxView();
+            clearRightEdge();
             companionOpenedInNarrow.value = companionNarrow.value;
             const shown = companionCurrent.value;
             if (shown.mode === "collapsed") commitCompanion({...shown, mode: shown.restore});
@@ -258,7 +269,7 @@ function defineSceneStore(bound: boolean) {
                         sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: false},
                     };
                 },
-                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。右岛与展开的搭子都在右缘，打开时收起搭子。 */
+                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。右岛、薄纸与展开的搭子都在右缘，打开时收起另外两样。 */
                 setAuxView(sceneId: string, viewId: string | null): void {
                     if (viewId === null) {
                         const auxView = without(ephemeral.value.auxView, sceneId);
@@ -267,7 +278,18 @@ function defineSceneStore(bound: boolean) {
                     }
                     const scene = scenes.value.find((entry) => entry.id === sceneId);
                     if (scene === undefined || !(scene.declaration.onDemandAuxViews ?? []).includes(viewId)) return;
-                    if (ephemeral.value.auxView[sceneId] !== viewId) ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
+                    ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}, marginSheet: without(ephemeral.value.marginSheet, sceneId)};
+                    collapseCompanion();
+                },
+                /** 盖上或掀开场景的页边薄纸（场景要声明了 `marginSheet`）；盖上时收起右岛与展开的搭子。 */
+                setMarginSheet(sceneId: string, open: boolean): void {
+                    if (!open) {
+                        const marginSheet = without(ephemeral.value.marginSheet, sceneId);
+                        if (marginSheet !== ephemeral.value.marginSheet) ephemeral.value = {...ephemeral.value, marginSheet};
+                        return;
+                    }
+                    if (scenes.value.find((entry) => entry.id === sceneId)?.declaration.marginSheet === undefined) return;
+                    ephemeral.value = {...ephemeral.value, marginSheet: {...ephemeral.value.marginSheet, [sceneId]: true}, auxView: without(ephemeral.value.auxView, sceneId)};
                     collapseCompanion();
                 },
                 /** 右岛与轻浮窗之间切换；只换画法，开着的仍开着。 */
@@ -298,7 +320,7 @@ function defineSceneStore(bound: boolean) {
                 /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
                 setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
                     companionOpenedInNarrow.value = companionNarrow.value && nextMode !== "collapsed";
-                    if (nextMode !== "collapsed") closeAuxView();
+                    if (nextMode !== "collapsed") clearRightEdge();
                     const shown = companionCurrent.value;
                     commitCompanion({...shown, mode: nextMode, restore: nextMode === "collapsed" ? shown.restore : nextMode});
                 },

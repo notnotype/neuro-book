@@ -49,6 +49,11 @@ export interface LayoutProjectionOptions {
     rail?(region: PanelName): number | null;
     /** 区域这一次的呈现宽度（侧轨展开的预算结果，输出 50 的“预算”）：不写意图。只对右栏起作用。 */
     readonly regionWidth?: Readonly<Partial<Record<PanelName, number>>>;
+    /**
+     * 侧栏收成窄轨时的叶宽（px，已含缝；docs/specs/ui/workbench-layout.md 输出 53）：给了它，侧栏拖到零、收起时停在这个宽度，内容照画；
+     * 隐藏着的侧栏仍是零。不给、不是有限的正数时侧栏收到零。
+     */
+    readonly collapsedRailWidth?: number;
 }
 
 export interface LayoutRegionStrip {
@@ -96,6 +101,8 @@ export interface LayoutProjection {
      * 直接写回就把压掉的那段变成了意图。
      */
     readonly widthOverrides: ReadonlyMap<string, number>;
+    /** 此刻收成窄轨的区域（`collapsedRailWidth`）：锚上记着收起，但它有宽度、内容看得见。现在只会是侧栏。 */
+    readonly collapsedRails: ReadonlySet<PanelName>;
 }
 
 const REGION_NAMES: ReadonlySet<string> = new Set<PanelName>(["sidebar", "auxiliarybar", "panel"]);
@@ -128,11 +135,11 @@ export function regionOfStripLeaf(id: string): PanelName | null {
  *
  * - 谁吸收余量：`isFixedChild`。所以和编辑区并排的工具面板保留像素，全是工具面板的一列按比例分，分支里总有人吸收余量，不留白。
  * - 收起：横向分支里拖到零，纵向分支里收成标题行。编辑组不可收起。
- * - 带容器的区域（docs/specs/ui/workbench-layout.md 输出 11、12）：代表区域的节点（`regionAnchors`）收起是整个区域拖到零，沿它所在的骨架分支那一轴为 0，状态读锚的；
+ * - 带容器的区域（docs/specs/ui/workbench-layout.md 输出 11、12）：代表区域的节点（`regionAnchors`）收起是整个区域拖到零，沿它所在的骨架分支那一轴为 0（侧栏有窄轨时是 `sidebarRail`），状态读锚的；
  *   这个节点是分节的叶时，一个节点只有一份收起策略，给区域用；这个分节自己这时不算收起（`isSectionCollapsed`，输出 11：区域只显示一个分节时它不收成标题行）。区域里的分节（`region` 非空）只会收成标题行：
  *   只有一列的区域（侧栏、右栏）里直接排在纵向分支里的分节有；底部面板里的、区域里被左右拆开的没有收起策略，它们之间的边界停在最小尺寸。
  */
-function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: LayoutProjectionOptions, regionAnchors: ReadonlyMap<string, string>, fillers: Set<string>, region: PanelName | null = null): void {
+function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: LayoutProjectionOptions, regionAnchors: ReadonlyMap<string, string>, fillers: Set<string>, sidebarRail: number, region: PanelName | null = null): void {
     if (node.kind === "leaf") return;
     const headHeightOf = (id: string): number => (typeof options.headHeight === "number" ? options.headHeight : options.headHeight(id));
     // 收起策略里没有恢复尺寸：Enter 与改了收起记录再呈现（按钮、命令）一样，都回到意图（输出 12；`ui/nested-grid` 输出 166）。
@@ -147,7 +154,7 @@ function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: La
         const inner = node.children[1];
         if (inner === undefined) return;
         inner.sizing = "weight";
-        if (inner.kind === "branch") assignByParent(doc, inner, options, regionAnchors, fillers, region);
+        if (inner.kind === "branch") assignByParent(doc, inner, options, regionAnchors, fillers, sidebarRail, region);
         return;
     }
     // 一列分节全部收成标题行：网格会把剩下的空间留空，卡片是按叶画的，空出来的地方就没有卡片。最后一节不配收起策略、按比例分、最小高度是面板头，
@@ -161,12 +168,12 @@ function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: La
         child.sizing = sizing;
         const anchor = doc.panels[regionAnchors.get(child.id) ?? ""];
         if (anchor?.name !== undefined) {
-            child.collapse = collapseOf(anchor.collapsed === true, 0);
-            if (child.kind === "branch") assignByParent(doc, child, options, regionAnchors, fillers, anchor.name);
+            child.collapse = collapseOf(anchor.collapsed === true, anchor.name === "sidebar" ? sidebarRail : 0);
+            if (child.kind === "branch") assignByParent(doc, child, options, regionAnchors, fillers, sidebarRail, anchor.name);
             continue;
         }
         if (child.kind === "branch") {
-            assignByParent(doc, child, options, regionAnchors, fillers, region);
+            assignByParent(doc, child, options, regionAnchors, fillers, sidebarRail, region);
             continue;
         }
         const panel = doc.panels[child.id];
@@ -300,8 +307,13 @@ export function projectLayoutDoc(recorded: LayoutDoc, options: LayoutProjectionO
     const input = project(doc.tree.root, null);
     if (input === null) throw new Error("布局文档的树里没有可呈现的节点：校验应该已经拒绝");
     const fillers = new Set<string>();
-    assignByParent(doc, input, options, regionAnchors, fillers);
-    return {input, collapsedTo, regionAnchors, strips, fillers, rails, widthOverrides, sashSize: (branchId, index) => sashes.get(branchId)?.[index] ?? 0};
+    // 隐藏的侧栏在 `doc` 里已经换成了拖到零，和收成窄轨分不开，所以问的是原来的记录。
+    const sidebar = Object.values(recorded.panels).find((panel) => panel.name === "sidebar" && isContainerAnchor(panel));
+    const wanted = options.collapsedRailWidth ?? 0;
+    const sidebarRail = sidebar === undefined || sidebar.hidden === true || !Number.isFinite(wanted) || wanted <= 0 ? 0 : wanted;
+    assignByParent(doc, input, options, regionAnchors, fillers, sidebarRail);
+    const collapsedRails = new Set<PanelName>(sidebarRail > 0 && sidebar?.collapsed === true ? ["sidebar"] : []);
+    return {input, collapsedTo, regionAnchors, strips, fillers, rails, widthOverrides, collapsedRails, sashSize: (branchId, index) => sashes.get(branchId)?.[index] ?? 0};
 }
 
 function minimumOf(node: GridNodeInput<string>, axis: keyof GridExtent, parentAxis: keyof GridExtent | null, sashSize: (branchId: string, index: number) => number): number {

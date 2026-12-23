@@ -10,9 +10,10 @@ import {compareIds} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Entry, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
-import type {Secrecy} from "../../shared/declarations";
-import {effectiveTellings, isPositionFailure, isStoryTelling} from "../change-index";
+import type {How, Secrecy} from "../../shared/declarations";
+import {beatChapters, effectiveTellings, isPositionFailure, isStoryTelling} from "../change-index";
 import {knowingIndex} from "../knowledge";
+import type {KnowingIndex} from "../knowledge";
 import {perViewCache} from "../view-cache";
 import {authorDecision, authorPeople, bodyOf, firstReveals, isSecret, pointsAt, readerAt, secrecyOf} from "./knowing";
 import type {AuthorDecision, AuthorDegree, AuthorPlace} from "./knowing";
@@ -32,13 +33,37 @@ export interface SecretReveal {
     readonly done: boolean;
 }
 
+/** 点名的人对一个秘密的有效知情在哪一拍起了变化（程度或他以为的变了才算），按先后。 */
+export interface SecretTurn {
+    /** 造成变化的那一拍；初值与隐秘目标推出的没有。 */
+    readonly change: string | null;
+    /** 那一拍第一次讲到的章；没讲过、不是某一拍造成的为 null。 */
+    readonly chapter: string | null;
+    readonly degree: AuthorDegree;
+    readonly belief: string | null;
+}
+
+/** 点名的人的一格。 */
+export interface SecretPerson {
+    /** 没有行是 `none`。 */
+    readonly degree: AuthorDegree;
+    /** 他以为的那句。 */
+    readonly belief: string | null;
+    /** 怎么知道的；没写为空。 */
+    readonly how?: How | null;
+    /** 到读取位置为止的每一次变化；最后一项就是现在这一格的来处。 */
+    readonly turns?: readonly SecretTurn[];
+}
+
 export interface SecretRow {
     readonly point: string;
     readonly secrecy: Secrecy;
     /** 条目树里的父条目；根下为 null。 */
     readonly subject: string | null;
-    /** 点名的人各自的程度（没有行是 `none`）与他以为的那句。 */
-    readonly people: Readonly<Record<string, {readonly degree: AuthorDegree; readonly belief: string | null}>>;
+    /** 读者要猜的那句（知识点的“读者问题”）；没写为空。 */
+    readonly question?: string | null;
+    /** 点名的人各自的一格。 */
+    readonly people: Readonly<Record<string, SecretPerson>>;
     /** 没点名的人里知道、信错了、怀疑、忘了的，至多 `OTHERS_MAX` 个。 */
     readonly others: readonly {readonly person: string; readonly degree: AuthorDegree}[];
     readonly othersTotal: number;
@@ -149,6 +174,21 @@ function revealsByPoint(view: CanonReadView): Map<string, SecretReveal[]> {
     return found;
 }
 
+/** 一个人对一个秘密的每一次变化（作者表格里的来处、因果网图的演员视角共用）。 */
+function turnsOf(index: KnowingIndex, chapters: ReadonlyMap<string, string | null>, person: string, point: string): SecretTurn[] {
+    return index.transitions(person, point).map((turn) => ({
+        change: turn.change ?? turn.via ?? null,
+        chapter: turn.change === undefined ? null : (chapters.get(turn.change) ?? null),
+        degree: turn.after === null ? "none" : (turn.after.程度 ?? "unset"),
+        belief: turn.after?.他以为的 ?? null,
+    }));
+}
+
+function questionOf(read: ReturnType<CanonReadView["entry"]>): string | null {
+    const value = read === null || isPositionFailure(read) ? null : read.namespaces.point?.fields.读者问题?.value;
+    return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
 /**
  * 整张保密表。`people` 是调用方点名的人（表的列）；其余的人进“别的人”一格。行按主体在条目树里的顺序、再按名字排；分段只筛行，
  * 条数与候选按全表算。
@@ -164,6 +204,7 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
     const named = new Set(people.map((person) => bodyOf(view, person)));
     const main = mainCharacters(view, position, mode);
     const reveals = revealsByPoint(view);
+    const chapters = beatChapters(view);
     const live = view.decisions().filter((decision) => decision.status === "pending" || decision.status === "decided");
     const candidates = new Set(main);
     const appearances = new Map<string, number>();
@@ -174,7 +215,7 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
     for (const point of pointsAt(view, position, mode)) {
         const secrecy = secrecyOf(view, point.id, position, mode);
         if (!isSecret(secrecy)) continue;
-        const columns: Record<string, {degree: AuthorDegree; belief: string | null}> = {};
+        const columns: Record<string, SecretPerson> = {};
         const others: {person: string; degree: AuthorDegree}[] = [];
         let aware = false;
         for (const person of everyone) {
@@ -185,10 +226,10 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
                 appearances.set(person, (appearances.get(person) ?? 0) + 1);
             }
             if (AWARE_DEGREES.has(degree)) aware = true;
-            if (named.has(person)) columns[person] = {degree, belief: row?.他以为的 ?? null};
+            if (named.has(person)) columns[person] = {degree, belief: row?.他以为的 ?? null, how: row?.怎么知道 ?? null, turns: turnsOf(index, chapters, person, point.id)};
             else if (KNOWING_DEGREES.has(degree)) others.push({person, degree});
         }
-        for (const person of named) columns[person] ??= {degree: "none", belief: null};
+        for (const person of named) columns[person] ??= {degree: "none", belief: null, how: null, turns: []};
         const first = firstReveals(view, point.id);
         const place = (found: AuthorPlace | null): AuthorPlace | null => (found === null ? null : {chapter: found.chapter, paragraph: found.paragraph});
         const read = view.entry(point.id, position, mode);
@@ -197,6 +238,7 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
                 point: point.id,
                 secrecy,
                 subject: point.parent,
+                question: questionOf(read),
                 people: columns,
                 others: others.slice(0, OTHERS_MAX),
                 othersTotal: others.length,

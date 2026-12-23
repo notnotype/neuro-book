@@ -238,6 +238,7 @@ function defineLayoutDocStore(bound: boolean) {
                     cardSpacing: cardSpacing.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                     hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                    ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 }),
                 order: collapseOrder(source),
                 focused: currentPanel.value,
@@ -265,6 +266,7 @@ function defineLayoutDocStore(bound: boolean) {
                 cardSpacing: cardSpacing.value,
                 unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                 hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
                 ...(regionWidth === undefined ? {} : {regionWidth}),
             });
@@ -425,7 +427,7 @@ function defineLayoutDocStore(bound: boolean) {
         }
 
         /** 有效可见的标签键（输出 17）。 */
-        const visibleTabs = computed(() => effectiveVisibleTabs(effectiveDoc.value, {sizes: presented.value, preview: preview.value, removed: allRemoved.value, maximized: effectiveMaximized.value, fillers: projection.value.fillers, merged: mergedSections(projection.value)}));
+        const visibleTabs = computed(() => effectiveVisibleTabs(effectiveDoc.value, {sizes: presented.value, preview: preview.value, removed: allRemoved.value, maximized: effectiveMaximized.value, fillers: projection.value.fillers, merged: mergedSections(projection.value), railed: projection.value.collapsedRails}));
 
         async function save(): Promise<void> {
             if (timer !== null) clearTimeout(timer);
@@ -729,16 +731,24 @@ function defineLayoutDocStore(bound: boolean) {
                 /**
                  * 手势落账（输出 49）：收起状态来自这次手势，意图从呈现尺寸写回，立刻存。`before` 是手势开始时呈现的布局（`onApplied` 交出），
                  * 不用 `presented`：实时预览期间 `presented` 不更新，可能和手势开始时的不同。
+                 *
+                 * 场景里侧栏收没收起是场景自己的临时状态（`scene-store.ts` 的 `sidebarHidden`），不写进布局文档：返回这次手势把侧栏收起了（true）、
+                 * 拉开了（false）还是没动（null），由外壳记到场景上。IDE 模式总是 null。
                  */
-                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): void => {
+                commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): boolean | null => {
+                    const anchor = projectedScene.value === null ? null : regionAnchor(doc.value, "sidebar");
+                    const sidebar = anchor === null ? null : Object.entries(collapsed).find(([id]) => projection.value.regionAnchors.get(id) === anchor)?.[1] ?? null;
                     // `rejected` 在这里不会有：投影只给文档收得起的节点配收起策略（`assignByParent`），区域的节点已经换成了锚，所以不另报。
                     if (projectedScene.value?.allowStageRailFallback === true) {
                         presented.value = after;
-                        return;
+                        return sidebar;
                     }
-                    local.value = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
+                    const recorded = anchor === null ? undefined : doc.value.panels[anchor];
+                    const next = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
+                    local.value = sidebar === null || anchor === null || recorded === undefined ? next : {...next, panels: {...next.panels, [anchor]: recorded}};
                     presented.value = after;
                     schedule(true);
+                    return sidebar;
                 },
                 /** 显隐（输出 11）：隐藏的是整个区域，记在锚上。“显示”同时清掉隐藏与拖到零；区域空着时打开成一块空面板（ADR 0050）。隐藏最大化着的面板所在的区域时退出最大化（输出 13）。 */
                 setPartHidden: (part: LayoutPart, hidden: boolean): LayoutResult => {

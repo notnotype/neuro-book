@@ -1,0 +1,90 @@
+/**
+ * 一章的伏笔、要留意的事、在场人物各知道什么：按章从剧情服务读，“本章剧情”（`ChapterCheatView.vue`）与页边的硫酸纸（`ChapterVellum.vue`）共用。
+ * 换章、数据变了、重新连上时重读；晚到的旧结果丢弃。断开时留着读到过的。
+ */
+
+import {computed, ref, shallowRef, watch} from "vue";
+import type {Ref, ShallowRef} from "vue";
+
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+
+import type {PlotAuthorClient} from "../author";
+import type {PlotText} from "../text";
+import {castOf, chapterForeshadows, chapterGuards, stagePeople} from "./chapter-cheat";
+import type {CheatBeat, CheatForeshadow, CheatGuard, StagePerson} from "./chapter-cheat";
+import type {PlotBeatsSharedStore} from "./shared-store";
+
+export interface ChapterReads {
+    readonly foreshadows: Readonly<ShallowRef<readonly CheatForeshadow[]>>;
+    readonly guards: Readonly<ShallowRef<readonly CheatGuard[]>>;
+    readonly people: Readonly<ShallowRef<readonly StagePerson[]>>;
+    /** 此刻的结果是这一章的；换了章还没读到时为假，不拿上一章的数当这一章的。 */
+    readonly read: Readonly<Ref<boolean>>;
+    readonly failed: Readonly<Ref<boolean>>;
+}
+
+/** 在组件的 `setup` 里调用：监听跟着组件一起停。 */
+export function useChapterReads(options: {
+    readonly reads: CanonReads;
+    readonly client: PlotAuthorClient;
+    readonly beatsStore: PlotBeatsSharedStore;
+    readonly chapterId: Readonly<Ref<string | null>>;
+    /** 本章讲的拍：谁在场从它们算。 */
+    readonly beats: Readonly<Ref<readonly CheatBeat[]>>;
+    readonly text: PlotText;
+}): ChapterReads {
+    const {reads, client, beatsStore, chapterId, beats, text} = options;
+    const foreshadows = shallowRef<readonly CheatForeshadow[]>([]);
+    const guards = shallowRef<readonly CheatGuard[]>([]);
+    const people = shallowRef<readonly StagePerson[]>([]);
+    const readFor = ref<string | null>(null);
+    const failed = ref(false);
+    let sequence = 0;
+
+    function clear(): void {
+        foreshadows.value = [];
+        guards.value = [];
+        people.value = [];
+        readFor.value = null;
+        failed.value = false;
+    }
+
+    function nameOfRef(target: {readonly kind: string; readonly id: string}): string | null {
+        const snapshot = beatsStore.snapshot.value;
+        if (target.kind === "entry") return snapshot?.entryById.get(target.id)?.name ?? null;
+        if (target.kind === "change") return snapshot?.changes.find((item) => item.id === target.id)?.text ?? null;
+        return target.kind === "decision" ? (snapshot?.decisions.find((item) => item.id === target.id)?.text ?? null) : null;
+    }
+
+    async function readChapter(id: string | null): Promise<void> {
+        const connection = reads.connection.value;
+        if (id === null || connection === "no-project") {
+            sequence += 1;
+            clear();
+            return;
+        }
+        if (connection !== "online") return;
+        const current = ++sequence;
+        if (readFor.value !== id) clear();
+        const position = {kind: "chapter" as const, chapter: id, edge: "end" as const};
+        const present = castOf(beatsStore.snapshot.value?.changes ?? [], beats.value);
+        try {
+            const [ledger, before, secrets] = await Promise.all([
+                client.call("ledger", {position, mode: "planned", segment: "all", limit: 200}),
+                client.beforeWriting ? client.beforeWriting(id) : null,
+                client.call("secrets", {position, mode: "planned", segment: "all", ...(present.length > 0 ? {people: [...present]} : {}), limit: 50}),
+            ]);
+            if (current !== sequence) return;
+            foreshadows.value = ledger.ok ? chapterForeshadows(id, ledger.value.items, ledger.value.names) : [];
+            guards.value = before !== null && before.ok ? chapterGuards(before.value, nameOfRef, text) : [];
+            people.value = secrets.ok ? stagePeople(secrets.value, present, (entry) => nameOfRef({kind: "entry", id: entry}), text) : [];
+            failed.value = !ledger.ok || !secrets.ok;
+            readFor.value = id;
+        } catch {
+            if (current === sequence) failed.value = true;
+        }
+    }
+    watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value] as const, ([id]) => void readChapter(id), {immediate: true});
+
+    return {foreshadows, guards, people, failed, read: computed(() => readFor.value !== null && readFor.value === chapterId.value)};
+}

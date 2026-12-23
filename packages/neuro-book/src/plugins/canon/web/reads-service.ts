@@ -20,7 +20,7 @@ function boundPageHead(world: CanonWorld, line: WindowLine): Component<PageHeadP
     const Head = defineAsyncComponent(() => import("./components/entry-page/PageHead.vue"));
     return defineComponent({
         name: "CanonPageHead",
-        props: {title: {type: String, required: true}, position: {type: String, default: ""}, planned: {type: Boolean, default: false}, wide: {type: Boolean, default: false}, fluid: {type: Boolean, default: false}},
+        props: {title: {type: String, required: true}, position: {type: String, default: ""}, planned: {type: Boolean, default: false}, wide: {type: Boolean, default: false}, fluid: {type: Boolean, default: false}, bare: {type: Boolean, default: false}},
         emits: {"update:position": (_value: string) => true, "update:planned": (_value: boolean) => true},
         setup(props, {emit, slots}) {
             return () => h(Head, {world, windowLine: line, ...props, "onUpdate:position": (value: string) => emit("update:position", value), "onUpdate:planned": (value: boolean) => emit("update:planned", value)}, slots);

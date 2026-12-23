@@ -1,8 +1,11 @@
 <script setup lang="ts">
-/** 批注页边（同名 .md）：稿纸右边按段排的一列槽位，与稿纸同在滚动容器里，随正文一起滚。 */
+/**
+ * 批注页边（同名 .md）：稿纸右边按段排的一列槽位，与稿纸同在滚动容器里，随正文一起滚。页边也收一张别处来的只读薄纸（`sheet` 插槽）：
+ * 它盖在稿面右缘、不随正文滚，与批注卡片不同时画。
+ */
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import type {Editor} from "@tiptap/core";
-import {onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import {onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 
 import MarkdownCommentCard from "./MarkdownCommentCard.vue";
 import type {CommentCardLabels} from "./MarkdownCommentCard.vue";
@@ -34,7 +37,7 @@ interface SlotLayout {
     readonly height: number;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     editor: Editor;
     scroller: HTMLElement;
     slots: ReadonlyArray<MarginSlot>;
@@ -47,12 +50,18 @@ const props = defineProps<{
     version: number;
     /** 写着的字（宿主存，见卡片的 `draft`）。 */
     draft: string | null;
-}>();
+    /** 批注卡片画着：只为薄纸挂着这个组件时为假。 */
+    drawn?: boolean;
+    /** 薄纸盖着：`sheet` 插槽里的内容这时才挂上。 */
+    sheetOpen?: boolean;
+}>(), {drawn: true, sheetOpen: false});
+defineSlots<{sheet?: () => unknown}>();
 const emit = defineEmits<{
     (event: "edit", info: CommentInfo): void;
     (event: "remove", info: CommentInfo): void;
     /** `expand`：点卡片的空白展开；点同一段里的箭头切换时不展开。 */
     (event: "select", info: CommentInfo, expand: boolean): void;
+    (event: "close-sheet"): void;
     (event: "submit", text: string): void;
     (event: "update:draft", text: string): void;
     (event: "cancel"): void;
@@ -67,6 +76,10 @@ const layouts = shallowRef<ReadonlyMap<string, SlotLayout>>(new Map());
 /** 位置落下之后的下一帧才显示的槽位：带着入场动画出现，位置与高度的过渡也只对它们开（见 `<style>`），所以第一次排位置不会滑动。 */
 const ready = shallowRef<ReadonlySet<string>>(new Set());
 const left = ref(0);
+/** 薄纸让开滚动条；`covering` 是稿纸让不开、薄纸压着字：底色换成不透的，字不会叠着字。 */
+const sheetElement = useTemplateRef<HTMLElement>("sheetElement");
+const scrollbar = ref(0);
+const covering = ref(false);
 const elements = new Map<string, HTMLElement>();
 const setElement = (key: string) => (element: unknown): void => {
     if (element instanceof HTMLElement) elements.set(key, element);
@@ -140,6 +153,9 @@ function layout(): void {
     if (editor.isDestroyed) return;
     const base = scroller.getBoundingClientRect();
     const paper = scroller.querySelector<HTMLElement>(".markdown-control");
+    scrollbar.value = scroller.offsetWidth - scroller.clientWidth;
+    // 稿纸的宽度不因让位变（`MarkdownControl` 只让出版心以外的地方），所以过渡中途量也算得准。
+    covering.value = paper !== null && scroller.clientWidth - paper.offsetWidth < (sheetElement.value?.offsetWidth ?? 0);
     left.value = paper === null ? 0 : Math.round(paper.getBoundingClientRect().right - base.left + scroller.scrollLeft + MARGIN_GAP);
     const metrics = measureCard();
     const before = layouts.value;
@@ -261,6 +277,10 @@ onBeforeUnmount(() => {
     props.scroller.removeEventListener("transitioncancel", onPaperEnd);
     for (const handle of [frame, promoting, following]) if (handle !== 0) cancelAnimationFrame(handle);
 });
+// 薄纸一挂上就量：第一帧就要知道它是不是压着字。
+watch(sheetElement, (element) => {
+    if (element !== null) layout();
+}, {flush: "post"});
 watch(() => [props.slots, props.version, props.session] as const, () => {
     schedule();
     observeAll();
@@ -281,7 +301,7 @@ defineExpose({
 </script>
 
 <template>
-    <div class="markdown-comment-margin" data-markdown-comment-margin :style="{left: `${left}px`, width: `${MARGIN_WIDTH}px`}">
+    <div class="markdown-comment-margin" :data-markdown-comment-margin="props.drawn ? '' : undefined" :style="{left: `${left}px`, width: `${MARGIN_WIDTH}px`}">
         <TransitionGroup name="markdown-comment-card" tag="div">
             <div
                 v-for="slot in props.slots"
@@ -324,10 +344,59 @@ defineExpose({
                 </div>
             </div>
         </TransitionGroup>
+        <!-- 送到滚动容器外面一层：薄纸不随正文滚，自己滚动。 -->
+        <Teleport v-if="props.scroller.parentElement !== null" :to="props.scroller.parentElement">
+            <Transition name="markdown-margin-sheet">
+                <div
+                    v-if="props.sheetOpen"
+                    ref="sheetElement"
+                    class="markdown-margin-sheet"
+                    :style="{right: `${scrollbar}px`}"
+                    :data-covering="covering ? '' : undefined"
+                    data-margin-sheet
+                    @keydown.esc.stop="emit('close-sheet')"
+                >
+                    <slot name="sheet" />
+                </div>
+            </Transition>
+        </Teleport>
     </div>
 </template>
 
 <style scoped>
+/*
+ * 薄纸：半透的一层，没有外框与阴影，靠底色和稿面分开。宽度与稿纸让出的一样（`--markdown-sheet-width`）；底边给右下角收着的搭子留出一块，
+ * 字滚到那里就停，不会从它底下露出来。
+ */
+.markdown-margin-sheet {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    bottom: 0;
+    box-sizing: border-box;
+    width: min(100%, var(--markdown-sheet-width));
+    padding-bottom: var(--workbench-corner-reserve, 0px);
+    background: color-mix(in srgb, var(--bg-subtle) 72%, transparent);
+    backdrop-filter: blur(6px);
+    transition: background-color var(--motion-base) var(--ease-layout);
+}
+
+.markdown-margin-sheet[data-covering] {
+    background: color-mix(in srgb, var(--bg-subtle) 72%, var(--bg-panel));
+    backdrop-filter: none;
+}
+
+.markdown-margin-sheet-enter-active,
+.markdown-margin-sheet-leave-active {
+    transition: transform var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+
+.markdown-margin-sheet-enter-from,
+.markdown-margin-sheet-leave-to {
+    opacity: 0;
+    transform: translateX(100%);
+}
+
 /* 与稿纸同在滚动容器里、绝对定位：随正文滚，页边的高度不撑开滚动容器以外的东西。自成层叠上下文：槽位的 `z-index` 只在页边里比。 */
 .markdown-comment-margin {
     position: absolute;

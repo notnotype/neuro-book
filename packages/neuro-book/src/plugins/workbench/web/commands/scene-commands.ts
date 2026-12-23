@@ -3,6 +3,7 @@
  * - `nbook.view.set-mode`：在场景模式与 IDE 全功能模式之间切换（省略参数时直接反转）；
  * - `nbook.view.select-scene`：切换到指定场景（省略参数时打开命令面板选择器列出全部已注册场景）；
  * - `nbook.view.toggle-scene-view`：把当前场景左岛可换看的视图、右栏按需打开的视图换上或收回（场景动作用）；
+ * - `nbook.view.toggle-margin-sheet`：盖上或掀开场景的页边薄纸（写作景的硫酸纸）；
  * - `nbook.view.toggle-stage-editor`：Agent 景的对照文档；
  * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。
  */
@@ -13,13 +14,13 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
+import {TOGGLE_MARGIN_SHEET_COMMAND, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
-import {sceneAuxView, sceneSidebarView} from "../state/scene-store";
+import {sceneAuxView, sceneMarginSheet, sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
@@ -67,6 +68,14 @@ export const SCENE_COMMAND_DECLARATIONS = {
         expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
+    [TOGGLE_MARGIN_SHEET_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In scene mode, lay the current scene's margin sheet over the right edge of the manuscript, or lift it off.",
+        args: Type.Object({sheetId: Type.Optional(Id)}, {additionalProperties: false}),
+        effect: "write",
+        expose: {agent: "never"},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
     [TOGGLE_STAGE_EDITOR_COMMAND]: {
         category: workbenchText("categories.view"),
         description: "In a conversation-stage scene, show or hide the documents beside the conversation.",
@@ -105,6 +114,8 @@ export function sceneCommands(
     quickPick: QuickPick,
     /** 有没有能挂的写作搭子；它没登记或出错卸下时，切换只会改一份看不见的状态。 */
     companionAvailable: () => boolean = () => true,
+    /** 这张页边薄纸有没有能挂的组件（贡献它的插件没启用或出错卸下时没有）。 */
+    sheetAvailable: (sheetId: string) => boolean = () => true,
 ): SceneCommands {
     async function activateScene(sceneId: string): Promise<CommandResult<null>> {
         const entry = scenes.state.scenes.find((item) => item.id === sceneId);
@@ -176,6 +187,17 @@ export function sceneCommands(
                 const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
                 if (scene === null || sceneAuxView(scene, scenes.state.ephemeral) === null) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
                 scenes.actions.setAuxFloating(scene.id, scenes.state.ephemeral.auxFloating[scene.id] !== true);
+                return DONE;
+            },
+        },
+        [TOGGLE_MARGIN_SHEET_COMMAND]: {
+            run: (raw) => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+                const offered = scene?.declaration.marginSheet;
+                const {sheetId = offered} = raw as {readonly sheetId?: string};
+                if (scene === null || offered === undefined || sheetId !== offered || !sheetAvailable(offered)) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+                scenes.actions.setMarginSheet(scene.id, sceneMarginSheet(scene, scenes.state.ephemeral) === null);
                 return DONE;
             },
         },

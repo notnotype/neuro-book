@@ -70,7 +70,22 @@ export interface CausalNetPageState {
     worldId: string;
     /** 排法方向（自动 / 横向 / 纵向）。 */
     direction: "auto" | "horizontal" | "vertical";
+    /** 因果景里开着的页签；下面三项是三张表在景里各自的状态，没去过的没有。旧版本存下的状态没有这几项。 */
+    tab?: CausalHubTab;
+    ledger?: LedgerPageState;
+    secrets?: SecretsPageState;
+    goals?: GoalsPageState;
+    /** 演员视角选的人；null 或没有是不选。 */
+    actor?: string | null;
 }
+
+/** 因果景的四个页签：网图、伏笔轴、知情表、目标表。 */
+export const CAUSAL_HUB_TABS = ["net", "ledger", "secrets", "goals"] as const;
+export type CausalHubTab = (typeof CAUSAL_HUB_TABS)[number];
+
+export const newSecretsState = (): SecretsPageState => ({position: "", planned: false, segment: "all", people: null});
+export const newLedgerState = (): LedgerPageState => ({position: "", planned: false, lens: "volume", attention: false, query: "", volume: null});
+export const newGoalsState = (): GoalsPageState => ({position: "", planned: false, holder: null, finished: false, collapsed: []});
 
 /** 章节编排标签的状态（docs/specs/plot/chapter-arrange.md）。 */
 export interface ChapterArrangePageState {

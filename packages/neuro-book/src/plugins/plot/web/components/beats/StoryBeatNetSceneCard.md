@@ -26,7 +26,7 @@
 
 ## 状态
 
-- 选中：那一行里面一圈 2 像素强调色圆角描边（离块边留一点），一句话加粗；整块不跟着亮。
+- 选中：那一行里面一圈 2 像素强调色圆角描边，四边离块边一样宽（`--bns-ring-gap`），一句话加粗；整块不跟着亮。描边的圆角等于块的圆角减去这段距离，最底下一行与块的底角同心、不被裁掉。
 - 点亮（直接前因后果、上下游、筛选）：那一行里面一圈 1 像素淡强调色描边。
 - 淡化：没点亮的行各自降到 0.22；每一行都淡了时整块（连标题条）一起降到 0.22。
 - 悬停：整块加深边框与投影，那一行淡底加深一点；不改尺寸。
@@ -49,8 +49,8 @@
 
 ## Props
 
-`title`、`place`、`rows`（`SceneBlockRow[]`：`beatId`、`text`、`description`、`look`、`tagHue`、`tagNames`、`timeLabel`（null 是和上一行同一时间）、`timeIsQuote`、`timeConflict`、`tellNote`、`people`、`opening`、`standalone`、`selected`、`lit`、`dimmed`、`linkedNext`、`hit`、`maybe`、`passing`、`warn`、`layerMark`、`touched`、`problems`、`tabStop`、`kbd`、`recent`（第八段：刚建、刚接、刚挪过的那一行底色亮一下再退，1.4 秒；减弱动效时不动））。事件：`select`（拍 id、事件）、`hover`、`focus`、`problem`。
+`title`、`place`、`rows`（`SceneBlockRow[]`：`beatId`、`text`、`description`、`look`、`tagHue`、`tagNames`、`timeLabel`（null 是和上一行同一时间）、`timeIsQuote`、`timeConflict`、`tellNote`、`people`、`actor`（演员视角：占人物那一格，写程度与秘密）、`opening`、`standalone`、`selected`、`lit`、`dimmed`、`linkedNext`、`hit`、`maybe`、`passing`、`warn`、`layerMark`、`touched`、`problems`、`tabStop`、`kbd`、`recent`（第八段：刚建、刚接、刚挪过的那一行底色亮一下再退，1.4 秒；减弱动效时不动））。事件：`select`（拍 id、事件）、`hover`、`focus`、`problem`。
 
 宿主按块缓存行数组：会变的显示状态没变时给同一个数组，块不重画。
 
-行上的 data 属性给测量用：`data-scene-row`（拍 id）、`data-row-index`、`data-row-look`、`data-row-linked`、`data-row-opening`、`data-row-lit`、`data-row-dim`、`data-row-hit`（可能命中写 `maybe`）、`data-row-passing`、`data-row-layer`、`data-row-problem`、`data-row-warn`；记号上 `data-row-layer-mark`、`data-row-problem-mark`、`data-row-time-conflict`、`data-row-opening-mark`、`data-row-link-mark`；小字里 `data-row-people`、`data-row-look-word`。
+行上的 data 属性给测量用：`data-scene-row`（拍 id）、`data-row-index`、`data-row-look`、`data-row-linked`、`data-row-opening`、`data-row-lit`、`data-row-dim`、`data-row-hit`（可能命中写 `maybe`）、`data-row-passing`、`data-row-layer`、`data-row-problem`、`data-row-warn`；记号上 `data-row-layer-mark`、`data-row-problem-mark`、`data-row-time-conflict`、`data-row-opening-mark`、`data-row-link-mark`；小字里 `data-row-people`、`data-row-actor`、`data-row-look-word`。

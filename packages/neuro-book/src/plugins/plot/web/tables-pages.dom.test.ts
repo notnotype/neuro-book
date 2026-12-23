@@ -136,7 +136,7 @@ describe("目标表", () => {
             expect.stringContaining("不让妹妹发现"),
             expect.stringContaining("查出哥哥在瞒什么"),
         ]);
-        expect(wrapper.text()).toContain("和这些打架：星瑕：不让妹妹发现");
+        expect(wrapper.text()).toContain("冲突 · 星瑕「不让妹妹发现」");
         expect(wrapper.text()).toContain("出场以后没动过");
 
         state.finished = true;

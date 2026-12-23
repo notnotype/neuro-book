@@ -19,6 +19,8 @@ export const OPEN_LEDGER_COMMAND = "nbook.plot.open-ledger";
 export const OPEN_DECISIONS_COMMAND = "nbook.plot.open-decisions";
 /** 右栏的“本章剧情”视图，与并排打开因果网和章节编排的命令：剧情的两个场景也引用（`scenes.ts`）。 */
 export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
+/** 写作景盖在稿面右缘的硫酸纸（`workbench.margin-sheets`）。 */
+export const CHAPTER_VELLUM_SHEET = "nbook.plot.chapter-vellum";
 export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 
 /** 按贡献 id；标题由约定键 `sidebarItems.<本地 id>.title` 补齐。 */

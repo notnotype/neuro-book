@@ -58,7 +58,7 @@ export interface ShellChrome {
     /**
      * 场景声明的动作（输出 46）：命令不在目录里、或参数指的视图没有登记的不画。`hasView` 由外壳按视图目录回答。
      */
-    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasView: (viewId: string) => boolean): ShownSceneAction[];
+    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasTarget: (kind: "view" | "sheet", id: string) => boolean): ShownSceneAction[];
     /** 点了场景的一枚动作：执行它声明的命令。 */
     runSceneAction(actions: ReadonlyArray<SceneActionDecl>, id: string): void;
     /** 点了一个条目：按它声明的命令执行；条目已不在（入口停止）时什么都不做。 */
@@ -151,22 +151,24 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
     };
 
     return {
-        sceneActions: (actions, text, hasView) => {
+        sceneActions: (actions, text, hasTarget) => {
             void version.value;
             return actions.flatMap((action): ShownSceneAction[] => {
-                const viewId = action.command.args?.viewId;
-                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasView(viewId))) return [];
+                const {viewId, sheetId} = action.command.args ?? {};
+                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasTarget("view", viewId)) || (typeof sheetId === "string" && !hasTarget("sheet", sheetId))) return [];
                 const title = text.t(action.title);
-                const {toggled, badge, dot} = action;
+                const {toggled, badge, dot, needs} = action;
                 const count = badge === undefined ? null : readState(badge);
+                const pressed = toggled === undefined ? null : typeof toggled === "string" ? readState(toggled) === true : readState(toggled.key) === toggled.value;
+                const missing = needs !== undefined && pressed !== true && readState(needs.key) !== true ? text.t(needs.reason) : null;
                 return [{
                     id: action.id,
                     title,
                     icon: action.icon,
-                    pressed: toggled === undefined ? null : typeof toggled === "string" ? readState(toggled) === true : readState(toggled.key) === toggled.value,
+                    pressed,
                     badge: typeof count === "number" && count > 0 ? count : null,
                     dot: dot !== undefined && readState(dot) === true,
-                    disabledReason: disabledReason({title, command: action.command}, text),
+                    disabledReason: disabledReason({title, command: action.command}, text) ?? missing,
                 }];
             });
         },

@@ -5,7 +5,7 @@ import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
 import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
-import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
 
 import {nbookTargets} from "../../host";
@@ -34,6 +34,8 @@ const props = defineProps<{
     binding: string | null;
     /** 批注页边此刻画得出来（输出 33）：`MarkdownControl` 按开关与宽度算好。 */
     marginDrawn: boolean;
+    /** 盖在稿面右缘的薄纸；没有为 null。 */
+    sheet: EditorMarginSheet | null;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
     base: () => string | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
@@ -335,6 +337,7 @@ defineExpose({
         :binding="props.binding"
         :blocked="cardOpen || contextOpen"
         :margin-drawn="props.marginDrawn"
+        :sheet="props.sheet"
         @writing="(writing) => { commentWriting = writing; }"
     />
     <MarkdownTextPrompt

@@ -50,6 +50,7 @@ const BASE_EPHEMERAL: SceneEphemeralState = {
     auxView: {},
     auxFloating: {},
     auxPosition: null,
+    marginSheet: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -217,5 +218,27 @@ describe("单树非破坏场景投影", () => {
             390,
         );
         expect(narrowExplicitOpen.doc.panels[regionAnchor(narrowExplicitOpen.doc, "sidebar")!]?.hidden).toBeFalsy();
+    });
+
+    it("声明了窄轨的场景收起侧栏时停在轨宽、视图照样可见；窄屏与没有声明的场景整个收起", () => {
+        const doc = makeProductDoc();
+        const writing = sceneById(WRITING_SCENE_ID);
+        const railedScene = {...writing, declaration: {...writing.declaration, collapsedRailWidth: 60}};
+        const ephemeral = {...BASE_EPHEMERAL, sidebarHidden: {[WRITING_SCENE_ID]: true}};
+        const present = (scene: typeof writing, width: number) => {
+            const projected = projectSceneLayout(doc, {scene, ephemeral}, width);
+            const projection = projectLayoutDoc(projected.doc, layoutProjectionOptions({
+                doc: projected.doc, catalog: PRODUCT_VIEWS, viewportWidth: width, removed: projected.removedPanels, hideAuxiliaryRail: true, collapsedRailWidth: projected.collapsedRailWidth,
+            }));
+            const sizes = createGrid<string>(projection.input, {sashSize: projection.sashSize}).layout({width, height: 800}).sizes;
+            const visible = effectiveVisibleTabs(projected.doc, {sizes, preview: null, removed: projected.removedPanels, maximized: null, railed: projection.collapsedRails});
+            const region = [...projection.regionAnchors].find(([, anchor]) => anchor === regionAnchor(projected.doc, "sidebar"))![0];
+            return {width: sizes[region]?.width, chapters: visible.has("view:nbook.canon.chapters")};
+        };
+        expect(present(railedScene, 1440)).toEqual({width: 60, chapters: true});
+        expect(present(railedScene, 600)).toEqual({width: 0, chapters: false});
+        expect(present(writing, 1440)).toEqual({width: 0, chapters: false});
+        // 只是投影：底层文档没有记下收起。
+        expect(doc.panels[regionAnchor(doc, "sidebar")!]?.collapsed).toBeUndefined();
     });
 });

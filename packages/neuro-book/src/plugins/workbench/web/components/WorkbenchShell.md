@@ -52,6 +52,8 @@ type Props = {
     /** 写作搭子来源（`workbench.companions`）；没有时场景里不画搭子。与 `companionHost` 成对给。 */
     companions?: CompanionSource;
     companionHost?: Component;
+    /** 页边薄纸来源（`workbench.margin-sheets`）；场景声明 `marginSheet` 时把组件与开合经编辑区的 `context.marginSheet` 交过去。 */
+    marginSheets?: MarginSheetSource;
     /** 命令服务；必填。 */
     commands: CommandService;
     /** 视图的交付与加载；必填。 */

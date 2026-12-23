@@ -33,6 +33,7 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import ChapterVellum from "../components/beats/ChapterVellum.vue";
 import PlotCanvasOverlay from "../components/beats/PlotCanvasOverlay.vue";
 import {createPlotCanvasOverlayController, type PlotCanvasMode} from "./canvas-overlay";
 import {firstBinderChapterId, parseBinderChapterId} from "./chapter-address";
@@ -410,5 +411,67 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(wrapper.find("[data-cheat-misbelief]").text()).toContain("哥哥那几年只是不想回家");
         await wrapper.find("[data-cheat-open-secrets]").trigger("click");
         expect(openSecretsCalls).toBe(1);
+    });
+});
+
+describe("页边的硫酸纸（ChapterVellum）", () => {
+    it("跟着正在编辑的章写保密、伏笔与拍；只看一个人时留他的；换章跟着换，编辑的不是章时说明", async () => {
+        const {reads, client, other} = await setupWorld();
+        const seeded = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:jin"}, after: drafts.person("tmp:jin", "星瑾")},
+            {ref: {kind: "entry", id: "tmp:xia"}, after: drafts.person("tmp:xia", "星瑕")},
+            {ref: {kind: "entry", id: "tmp:secret1"}, after: drafts.point("tmp:secret1", "星瑕入狱真相", "tmp:xia")},
+            {ref: {kind: "entry", id: "tmp:fs1"}, after: drafts.foreshadow("tmp:fs1", "星石碎片来历", {种类: "mystery"})},
+            {
+                ref: {kind: "change", id: "tmp:ch1"},
+                after: drafts.change("tmp:ch1", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "星瑾在家中枯等多年",
+                    cast: [{who: "tmp:jin", role: "present"}],
+                    patches: [{op: "listAdd", at: {entry: "tmp:jin", path: "know.知情"}, value: {id: "tmp:secret1", 程度: "misbelieves", 他以为的: "哥哥那几年只是不想回家"}}],
+                    told: [{source: "outline", chapter: "1", order: 1, anchor: "枯等", marks: [{kind: MARK_IDS.node, version: 1, foreshadow: "tmp:fs1", role: "plant", note: "窗台上的碎片"}]}],
+                }),
+            },
+            {
+                ref: {kind: "change", id: "tmp:ch1b"},
+                after: drafts.change("tmp:ch1b", {kind: "chapter", chapter: "1", key: 2}, {
+                    text: "星瑕独自走过旧桥",
+                    cast: [{who: "tmp:xia", role: "present"}],
+                    told: [{source: "outline", chapter: "1", order: 2, anchor: "旧桥"}],
+                }),
+            },
+            {
+                ref: {kind: "change", id: "tmp:ch2"},
+                after: drafts.change("tmp:ch2", {kind: "chapter", chapter: "2", key: 1}, {
+                    text: "两人在钟楼对峙",
+                    cast: [{who: "tmp:xia", role: "present"}],
+                    told: [{source: "outline", chapter: "2", order: 1, anchor: "对峙"}],
+                }),
+            },
+        ]);
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const activeDocument = ref("project://manuscripts.binder/00001-雨夜初遇.md");
+        const wrapper = mount(ChapterVellum, {props: {reads, client, beatsStore: store, activeDocument}, global: {provide: provideText(port)}, attachTo: document.body});
+        cleanups.push(() => wrapper.unmount());
+        const beatsShown = (): string[] => wrapper.findAll("[data-vellum-note='beat'] .cv-name").map((item) => item.text());
+
+        await waitUntil("第 1 章的条目", () => wrapper.find("[data-vellum-note='foreshadow']").exists(), {timeoutMs: 12_000});
+        expect(beatsShown()).toEqual(["星瑾在家中枯等多年", "星瑕独自走过旧桥"]);
+        expect(wrapper.get("[data-vellum-note='foreshadow']").text()).toContain("窗台上的碎片");
+
+        await wrapper.get(`[data-vellum-people] [data-tab-value="${seeded["tmp:jin"]!}"]`).trigger("click");
+        expect(beatsShown()).toEqual(["星瑾在家中枯等多年"]);
+
+        activeDocument.value = "project://manuscripts.binder/00002-旧信浮现.md";
+        // 第 2 章没有星瑾：按全部看。
+        await waitUntil("第 2 章的拍", () => beatsShown().join() === "两人在钟楼对峙", {timeoutMs: 12_000});
+        expect(wrapper.find("[data-vellum-note='foreshadow']").exists()).toBe(false);
+
+        activeDocument.value = "project://notes/草稿.md";
+        await nextTick();
+        expect(wrapper.find("[data-vellum-empty]").exists()).toBe(true);
+        expect(wrapper.find("[data-vellum-note]").exists()).toBe(false);
+        await wrapper.get("[data-vellum-close]").trigger("click");
+        expect(wrapper.emitted("close")).toHaveLength(1);
     });
 });

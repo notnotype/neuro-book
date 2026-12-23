@@ -206,7 +206,7 @@ type TabRef =
     | `set-panel-position`、`set-panel-alignment` | | 删除 |
 
     当前面板执行时重验，已不存在时返回 `unavailable`。
-36. **公开状态**：`layoutReady`、`sidebarVisible`、`auxiliaryBarVisible`、`activityBarVisible`、`panelVisible` 保留，按区域求值：区域隐藏、拖到零、被最大化盖住、放不下被收走都不算可见，收成标题行算，打开着的空区域也算（输出 48）。新增 `hasCurrentPanel`、`nonPhone`（手机呈现之前恒为真）、`maximized`，后两个取代 `nonCompact`、`panelMaximized`。`focusedPart` 取当前面板所在区域的名字，编辑组是 `editor`。`panelPosition`、`panelAlignment`、`panelHorizontal`、`panelMaximizable` 删除，不留别名。当前面板浮动时是 `float`。场景模式另有四个：`sceneSidebarView`（场景左岛此刻的视图 id）、`sceneAuxView`（按需打开的右岛视图 id），IDE 模式里或没有时是空串；`sceneStage`（对话是主舞台的场景里为真）、`stageEditorOpen`（对照文档展开着）。
+36. **公开状态**：`layoutReady`、`sidebarVisible`、`auxiliaryBarVisible`、`activityBarVisible`、`panelVisible` 保留，按区域求值：区域隐藏、拖到零、被最大化盖住、放不下被收走都不算可见，收成标题行算，打开着的空区域也算（输出 48）。新增 `hasCurrentPanel`、`nonPhone`（手机呈现之前恒为真）、`maximized`，后两个取代 `nonCompact`、`panelMaximized`。`focusedPart` 取当前面板所在区域的名字，编辑组是 `editor`。`panelPosition`、`panelAlignment`、`panelHorizontal`、`panelMaximizable` 删除，不留别名。当前面板浮动时是 `float`。场景模式另有四个：`sceneSidebarView`（场景左岛此刻的视图 id）、`sceneAuxView`（按需打开的右岛视图 id）与 `sceneMarginSheet`（盖着的页边薄纸 id），IDE 模式里或没有时是空串；`sceneStage`（对话是主舞台的场景里为真）、`stageEditorOpen`（对照文档展开着）。
 37. **落点分区**（设置 `nbook.workbench/dropSectors`，缺省开，只有用户层；只在落点指示下画，实时布局不画，见输出 38）：拖动经过能接收的面板的正文时，把这块面板能往哪放画出来：编辑组上下左右中五块；分节是前后两块，侧栏、右栏这一列是上下，面板这一排是左右，没有中央；进不了中央时没有中央，空面板整块是中央；打开着的空区域整块一块，写“放在这里”（输出 48）。形状就是输出 25 的判定：指针在哪块，放下就是哪块。正文压暗（不透明度加调暗，不模糊），线与每块的字都显眼；指针所在的那块线更粗、底更深，它自己不写字：输出 28 的提示还在说这次落点（“放到两块之间”“原位”）。放不下字的块不写。指针在编辑组的标签条、活动栏上，或这块面板不接收、被菜单挡住时没有分区；侧栏、右栏分节的标题行算前半，底部面板分节的标题行和正文按同一条竖线分（输出 25 第 7 行），分区照画。指针在缝上时没有分区。拖动结束即消失。设置关掉时落点不变，只是不画。
 38. **实时布局**（设置 `nbook.workbench/dragFeel`：`live` 或 `indicator`，缺省 `live`，只有用户层）：拖动中布局真的变，反馈就是布局本身。键盘拖动、系统减少动效、有面板最大化、容器还没量到时这一场是落点指示；拖的是含几个视图的入口时也是（输出 46）；拿起时定一次，整场不变。下面几条里什么时候换预览、收起与展开来源、换判定的几何、拿起与收回卡片，是 [ui.layout-drag](layout-drag.md) 输出 22 的编排，这里写的是工作台给它的规则（哪里算自己的标签条、预览摆成什么、几何怎么量、卡片的设置）。
     - **判定**：规则同输出 25，文档用已提交的，矩形用拿起时的（进行中的过渡先到终点再量）。容器尺寸变了整场取消：基准没了，也没法从预览里量回来。
@@ -265,6 +265,8 @@ type TabRef =
 
 52. **编辑区是一座岛**（planned）：停靠着的相邻编辑组相连，拼成一张卡片；标签栏那一行露出岛的底色，路径行与正文是正文色的一张纸，纸的上面两角圆（12px）。组与组之间是 8px 的岛底色，不画线，拖动、键盘调整与最小尺寸照旧；组的个数与嵌套不受限制。浮动的编辑组仍自成一张卡片。平铺主题没有岛，组与组之间照旧是 1px 的线。
     - **岛顶行**：侧栏、右栏最上面一节的面板头高 46px，收成标题行时也是 46px，文字中线和编辑区标签的文字中线同高；别的节、底部面板与浮动窗仍是 32px。
+53. **侧栏的窄轨**：场景可以用 `collapsedRailWidth`（48 到 60 的整数，卡片宽，px）声明侧栏收起后留下的一列。侧栏此时占这个宽度、视图照样挂着且可见，按自己的宽度换成窄轨的画法；轨宽不写进尺寸意图，展开回到原来的宽。分隔线照旧能拖：越过输出 12 的 24px 收到窄轨，从窄轨往外拖展开。隐藏的侧栏、窗口窄于 640px 的场景与没有声明的场景照旧收到零；IDE 模式没有窄轨。它与输出 50 的侧轨无关：侧轨列容器入口，窄轨是侧栏里视图自己的内容。
+    - 场景里拖着收起、拉开侧栏只记在这个场景上（与顶栏的折展按钮同一个状态），不改 IDE 模式的布局。
 
 ## 状态与转换
 
@@ -374,6 +376,7 @@ type TabRef =
 36. Given 窗口 1100 宽、右栏 400、编辑组最小 220，When 请求把右轨展开到 260，Then 按输出 50 的预算得出有效宽度与右栏的呈现宽度；窗口再窄到连聊天区压到 320 也不够时，侧轨按收着呈现、按钮写“窗口太窄”，窗口变宽后恢复。
 37. Given 右栏只有消息一个成员，When 浮动（经命令；点头上的“浮动”planned）再点“回到停靠”，Then 浮出时右栏与右轨一起收走、编辑区变宽，视图段随窗飞到窗的右边缘（中间帧的位置 planned）；归位时反过来；只有一份可访问的列表；首帧、中间帧、末帧没有跳回（planned）。
 38. Given 消息视图浮成只有它一个标签的窗（自绘头），When 浮出，Then 窗里没有面板头那一行，内容从窗口顶上开始（上边距 0），聊天头顶到窗口顶，视图段在窗的右边缘、“回到停靠”在它的顶格，聊天头右端贴着视图段左缘、不为框架按钮留位；When 按聊天头的空白或标题拖，Then 整窗移动，从聊天头里的按钮起拖窗不动；When 点“回到停靠”，Then 面板头回来（输出 20、39、51；[workbench.views](../workbench/views.md) 验收 12）。
+39. Given 一个声明了 60px 窄轨的场景，When 用顶栏按钮收起侧栏，Then 侧栏过渡到 60px、里面的视图仍可见，编辑区吸收余下的宽；When 再展开，Then 回到收起前的宽。When 把分隔线拖过最小尺寸 24px 以上，Then 同样收到窄轨，切到 IDE 模式时侧栏的宽与显隐不变（输出 53）。
 
 Smoke 入口：`e2e/workbench-containers.e2e.ts`、`e2e/workbench-dnd.e2e.ts`、`e2e/workbench-shell.e2e.ts`、`e2e/workbench-views.e2e.ts`；生产构建下打开 `/?project=…`。
 

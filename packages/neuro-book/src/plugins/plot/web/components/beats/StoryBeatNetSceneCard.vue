@@ -15,7 +15,9 @@
 import {computed} from "vue";
 
 import {SCENE_BLOCK} from "../../beats/story-beat-graph";
+import type {BeatActorNote} from "../../beats/actor-lens";
 import {layerMarkParts, type BeatLook} from "../../beats/story-beat-model";
+import KnowingMark from "../KnowingMark.vue";
 
 export interface SceneBlockRow {
     readonly beatId: string;
@@ -61,6 +63,8 @@ export interface SceneBlockRow {
     readonly kbd?: boolean;
     /** 刚建、刚挪、刚改过（第八段）：亮一下再退。 */
     readonly recent?: boolean;
+    /** 演员视角：这一拍与秘密有关时那个人知道多少，占人物那一格；没有就照常写人物。 */
+    readonly actor?: BeatActorNote | null;
 }
 
 const props = withDefaults(
@@ -86,7 +90,7 @@ const allDimmed = computed(() => props.rows.length > 0 && props.rows.every((r) =
 const sizeVars = computed(() => ({"--bns-head": `${SCENE_BLOCK.head}px`, "--bns-row": `${SCENE_BLOCK.row}px`, "--bns-foot": `${SCENE_BLOCK.foot}px`}));
 
 function rowLabel(row: SceneBlockRow): string {
-    return [row.text, row.opening ? "开端" : "", LOOK_TEXT[row.look], row.tellNote, row.timeLabel ?? "", row.timeConflict ? "时间打架" : "", row.people ?? "", row.problems ?? ""].filter(Boolean).join("，");
+    return [row.text, row.opening ? "开端" : "", LOOK_TEXT[row.look], row.tellNote, row.timeLabel ?? "", row.timeConflict ? "时间打架" : "", row.people ?? "", row.actor?.title ?? "", row.problems ?? ""].filter(Boolean).join("，");
 }
 
 function rowTitle(row: SceneBlockRow): string {
@@ -161,11 +165,12 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
                     <span v-if="row.problems" class="bns-problem" :title="row.problems" data-row-problem-mark @click.stop="emit('problem', row.beatId)"><span class="i-lucide-triangle-alert bns-problem-ico" aria-hidden="true" /></span>
                 </span>
                 <span class="bns-meta">
+                    <span v-if="row.actor" class="bns-actor" :title="row.actor.title" data-row-actor><KnowingMark quiet :degree="row.actor.degree" :label="row.actor.label" /></span>
                     <span v-if="row.timeLabel" class="bns-time" :class="{'is-quote': row.timeIsQuote, 'is-conflict': row.timeConflict}" data-row-time>
                         <span class="bns-time-text">{{ row.timeLabel }}</span>
                         <span v-if="row.timeConflict" class="i-lucide-triangle-alert bns-time-warn" title="时间打架" data-row-time-conflict />
                     </span>
-                    <span v-if="row.people" class="bns-people" data-row-people>{{ row.people }}</span>
+                    <span v-if="row.people && !row.actor" class="bns-people" data-row-people>{{ row.people }}</span>
                     <span v-if="row.look !== 'written'" class="bns-look" :class="`is-${row.look}`" data-row-look-word>{{ LOOK_TEXT[row.look] }}</span>
                     <span v-if="row.tellNote" class="bns-told" :class="{'is-untold': row.tellNote === '未讲'}">{{ row.tellNote }}</span>
                 </span>
@@ -313,16 +318,27 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-secondary) 55%, transparent);
 }
 
-/* 选中、点亮、键盘焦点：行里面一圈圆角描边（离块边留一点，不像表格选中整行）；整块不跟着亮 */
+/*
+ * 选中、点亮、键盘焦点：行里面一圈圆角描边；整块不跟着亮。圆角与外壳同心：外壳圆角减边框再减缩进。外壳裁切，焦点外面那圈淡光
+ * 宽 3px，缩进不能比它小。最后一行往块底的留白（`--bns-foot`）里伸，底边离外壳也是同一个缩进，四边一样宽。
+ */
 .bns-row::after {
+    --bns-ring-gap: 4px;
+
     content: "";
     position: absolute;
-    inset: 3px 4px 3px 7px;
-    border-radius: calc(var(--radius-panel) - 2px);
+    /* 上沿比行再高一点：行里第一行字离行顶只有几像素，描边不能贴着字 */
+    inset: -1px var(--bns-ring-gap) 3px;
+    border-radius: max(2px, calc(var(--radius-panel) - var(--border-w) - var(--bns-ring-gap)));
     border: 1px dashed transparent;
     box-shadow: inset 0 0 0 0 transparent;
     pointer-events: none;
     transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.bns-row:last-child::after {
+    /* 宿主给的高度没算上下两道边框，块底实际的留白比 `--bns-foot` 少这两道 */
+    bottom: calc(var(--bns-ring-gap) - var(--bns-foot) + var(--border-w) * 2);
 }
 
 /* 键盘焦点：和选中是同一圈强调色（焦点就是选中），外面多一圈淡光，看得出键盘停在这里 */
@@ -540,6 +556,13 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
 .bns-opening-ico {
     width: 11px;
     height: 11px;
+}
+
+.bns-actor {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .bns-people {

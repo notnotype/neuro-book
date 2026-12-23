@@ -9,7 +9,7 @@
  */
 
 import type {GridExtent, GridFailure, GridNodeInput, GridSnapshotNode} from "@notnotype/nb-layout";
-import {axisOf, barOfRef, holdsEditor, isSectionCollapsed, setPanelCollapsed, setPanelHidden} from "./layout-doc";
+import {axisOf, barOfRef, holdsEditor, isSectionCollapsed, regionNodeOf, setPanelCollapsed, setPanelHidden} from "./layout-doc";
 import type {LayoutDoc, LayoutFailureCode} from "./layout-doc";
 import type {LayoutProjection} from "./layout-project";
 
@@ -59,12 +59,34 @@ export function applyGestureCommit(doc: LayoutDoc, projection: LayoutProjection,
         if (start === undefined || end === undefined || untouched.has(id)) continue;
         after[id] = {...end, width: Math.max(0, intent + end.width - start.width)};
     }
-    return {doc: rebaseIntents(next, after, projection.collapsedTo, untouched), rejected};
+    const sidebarAnchor = regionNodeOf(doc, "sidebar")?.anchor;
+    const sidebarGesture = Object.entries(gesture.collapsed).find(([id]) => sidebarAnchor !== undefined && projection.regionAnchors.get(id) === sidebarAnchor)?.[1];
+    const railed = sidebarGesture ?? projection.collapsedRails.has("sidebar");
+    return {doc: rebaseIntents(next, withoutRailWidth(next, projection, after, railed), projection.collapsedTo, untouched), rejected};
 }
 
 /** 结构操作之前把此刻呈现的尺寸写回意图（输出 8、49）；保留像素的节点不写：不在手势里，它们的呈现只可能是被压缩了，窗口变大要回到原样。 */
 export function rebaseForOperation(doc: LayoutDoc, projection: LayoutProjection, presented: Readonly<Record<string, GridExtent>>): LayoutDoc {
-    return rebaseIntents(doc, presented, projection.collapsedTo, fixedNodesOf(projection.input));
+    return rebaseIntents(doc, withoutRailWidth(doc, projection, presented, projection.collapsedRails.has("sidebar")), projection.collapsedTo, fixedNodesOf(projection.input));
+}
+
+/**
+ * 侧栏收成窄轨时（`collapsedRailWidth`）它和里面的分节都画成轨宽，那不是意图：把这一列的呈现宽当成零，`rebaseIntents` 就不写，展开回到原来的宽。高度照写。
+ * `railed` 由调用方从呈现与这次手势得出，不看 `doc` 的锚：宿主可能投影的是另一份文档（场景模式），`doc` 里没有记收起。
+ */
+function withoutRailWidth(doc: LayoutDoc, projection: LayoutProjection, sizes: Readonly<Record<string, GridExtent>>, railed: boolean): Readonly<Record<string, GridExtent>> {
+    const sidebar = railed ? regionNodeOf(doc, "sidebar") : null;
+    if (sidebar === null) return sizes;
+    const next: Record<string, GridExtent> = {...sizes};
+    const visit = (node: GridSnapshotNode): void => {
+        for (const id of [node.id, projection.collapsedTo.get(node.id)]) {
+            const size = id === undefined ? undefined : next[id];
+            if (id !== undefined && size !== undefined) next[id] = {...size, width: 0};
+        }
+        if (node.kind === "branch") node.children.forEach(visit);
+    };
+    visit(sidebar.node);
+    return next;
 }
 
 /** 呈现树里保留像素的节点：它们的呈现尺寸小于意图，只可能是放不下被压缩了（输出 7、8）。 */

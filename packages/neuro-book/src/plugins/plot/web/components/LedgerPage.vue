@@ -13,6 +13,7 @@ import type {LedgerPageState} from "../pages";
 import {usePlotText} from "../text";
 import ForeshadowBoard from "./ForeshadowBoard.vue";
 import ForeshadowToolbar from "./ForeshadowToolbar.vue";
+import HubBar from "./HubBar.vue";
 
 const props = defineProps<{
     reads: CanonReads;
@@ -21,6 +22,8 @@ const props = defineProps<{
     open: (id: string) => void;
     /** 打开某一章（章节编排里定位到它）。 */
     openChapter: (chapter: string) => void;
+    /** 在因果景的枢纽里：工具条在岛头，“在看”跟在后面，不画页头。 */
+    hub?: boolean;
 }>();
 
 const text = usePlotText();
@@ -67,7 +70,14 @@ const ledger = useForeshadowLedger({reads: props.reads, client: props.client, po
             @retry="props.reads.retry()"
         >
             <template #head="{toolbar}">
-                <PageHead :title="text('editorPages.ledger.title')" :position="state.position" :planned="state.planned" fluid @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)">
+                <HubBar v-if="props.hub" :label="text('hub.tabs.ledger')">
+                    <template #toolbar>
+                        <ForeshadowToolbar class="min-w-0 grow basis-[26rem]" v-bind="toolbar" />
+                        <PageHead bare :title="text('hub.tabs.ledger')" :position="state.position" :planned="state.planned" @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
+                    </template>
+                </HubBar>
+                <PageHead
+                    v-else :title="text('editorPages.ledger.title')" :position="state.position" :planned="state.planned" fluid @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)">
                     <template #toolbar>
                         <ForeshadowToolbar v-bind="toolbar" />
                     </template>

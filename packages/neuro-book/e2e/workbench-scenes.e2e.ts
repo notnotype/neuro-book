@@ -151,6 +151,55 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     await expect(editorTab(page, "a")).toBeVisible();
 });
 
+test("写作景的硫酸纸：没打开正文时按不了；盖上时稿纸让开、宽度不变；与本章剧情、搭子同时只开一样；Escape 掀开并还焦点（输出 46）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    const vellum = titlebar(page).locator('[data-titlebar-scene-action="vellum"]');
+    const cheat = titlebar(page).locator('[data-titlebar-scene-action="cheat"]');
+    const sheet = page.locator("[data-margin-sheet]");
+    const paper = page.locator(".markdown-control:visible");
+    await expect(vellum).toBeDisabled();
+    await expect(vellum).toHaveAttribute("title", "先打开一章正文");
+
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await page.locator('[data-explorer-row="project://notes"]').click();
+    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+    await expect(editorTab(page, "a")).toHaveAttribute("aria-selected", "true");
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await editorTab(page, "a").click();
+    await expect(vellum).toBeEnabled();
+    const width = (await paper.boundingBox())!.width;
+
+    await vellum.click();
+    await expect(vellum).toHaveAttribute("aria-pressed", "true");
+    await expect(sheet.locator("[data-chapter-vellum]")).toBeVisible();
+    await expect.poll(async () => {
+        const [paperBox, sheetBox] = [await paper.boundingBox(), await sheet.boundingBox()];
+        return paperBox !== null && sheetBox !== null && paperBox.x + paperBox.width <= sheetBox.x && paperBox.width === width;
+    }).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
+
+    /** 右缘此刻开着哪几样。 */
+    const shown = async (): Promise<string[]> => [
+        ...(await sheet.count() > 0 ? ["sheet"] : []),
+        ...(await cheat.getAttribute("aria-pressed") === "true" ? ["cheat"] : []),
+        ...(await companionWindow(page).getAttribute("data-mode") === "collapsed" ? [] : ["companion"]),
+    ];
+    await cheat.click();
+    await expect.poll(shown).toEqual(["cheat"]);
+    await vellum.click();
+    await expect.poll(shown).toEqual(["sheet"]);
+    await capsule(page).click();
+    await expect.poll(shown).toEqual(["companion"]);
+    await vellum.click();
+    await expect.poll(shown).toEqual(["sheet"]);
+
+    await sheet.locator("[data-vellum-close]").focus();
+    await page.keyboard.press("Escape");
+    await expect.poll(shown).toEqual([]);
+    await expect(vellum).toBeFocused();
+});
+
 test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在作品菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await open(page);

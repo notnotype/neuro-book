@@ -30,7 +30,9 @@ const props = withDefaults(defineProps<{
     wide?: boolean;
     /** 不封顶，随页面铺满（横向的画布页）；优先于 `wide`。 */
     fluid?: boolean;
-}>(), {position: "", planned: false, wide: false, fluid: false});
+    /** 只画“在看”与世界状态。 */
+    bare?: boolean;
+}>(), {position: "", planned: false, wide: false, fluid: false, bare: false});
 const column = computed(() => (props.fluid ? "" : props.wide ? "max-w-[1100px]" : "max-w-[760px]"));
 
 const emit = defineEmits<{
@@ -66,7 +68,25 @@ const readOnly = computed(() => readOnlyNotice(props.world));
 </script>
 
 <template>
-    <header class="border-b border-[var(--divider)] bg-[var(--panel-surface)] px-8 pb-4 max-[480px]:px-4" data-page-head>
+    <!-- 世界状态排在“在看”右边、同一行：平时那一行只占内边距，断线时文字出现在右边，下面的内容不移动。 -->
+    <div v-if="props.bare" class="flex min-w-0 max-w-full items-center" data-page-head-bare>
+        <WorldStatus class="order-last w-auto! shrink!" :disconnected="props.world.connection.value === 'ended'" :read-only="readOnly === null ? '' : port.t(readOnly)" @retry="props.world.retry()" />
+        <ViewPointPicker
+            v-if="showPicker"
+            :chapters="rows"
+            :position="positionValue(chosen)"
+            :planned="props.planned"
+            :can-plan="canPlan"
+            :position-gone="gone"
+            :line-options="props.windowLine.options.value"
+            :line="props.windowLine.line.value"
+            :resolved-line="resolved"
+            @update:position="(value: string) => emit('update:position', value)"
+            @update:planned="(value: boolean) => emit('update:planned', value)"
+            @update:line="(value: string) => props.windowLine.set(value)"
+        />
+    </div>
+    <header v-else class="border-b border-[var(--divider)] bg-[var(--panel-surface)] px-8 pb-4 max-[480px]:px-4" data-page-head>
         <div class="mx-auto" :class="column">
             <WorldStatus :disconnected="props.world.connection.value === 'ended'" :read-only="readOnly === null ? '' : port.t(readOnly)" @retry="props.world.retry()" />
         </div>
