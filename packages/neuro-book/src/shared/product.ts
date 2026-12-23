@@ -15,8 +15,9 @@ export const PRODUCT_VERSION = "0.20.1";
  *
  * 0.12.1：0.12.0 到 0.12.1 之间 nb-ui 有改名（nb-ui 的 migration-0.4），0.12.1 之后只有新增。
  * 0.20.0：nb-ui 0.5 的弹窗改名与改用法（Dialog 改 ModalDialog、AlertDialog 与 Drawer 的参数变化，见 nb-ui 的 migration-0.5）。
+ * 0.21.0：插件 SDK 删掉已移除的 nb-ui Banner 组件与 BannerTone 类型，且 services.resources.call 改为接收工具调用上下文（invocation）。
  */
-export const PLUGIN_API_SINCE = "0.20.0";
+export const PLUGIN_API_SINCE = "0.21.0";
 
 /** 发布阶段：canary（早期验证版）→ preview（预览版，也叫测试版）→ stable（稳定版），规则见 ADR 0053。 */
 export type ProductStage = "canary" | "preview" | "stable";
