@@ -86,7 +86,7 @@ async function open(profile: string, extra: readonly PluginDefinition[] = []): P
     world = await agentWorld(join(tmp, `w${String((commands += 1))}`), {
         // 示例插件按产品宿主的装法装：插件描述里的顶层贡献（这里是全局对象）与服务端入口的定义合在一起。
         plugins: [definitionAt("server", wordStatsDescriptor, wordStatsBackendPlugin), profiles(), ...extra],
-        userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[WITH_STATS]: {approvalMode: "yolo"}, [WITHOUT]: {approvalMode: "yolo"}}},
+        userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"},
     });
     const created = await world.service.create({profile});
     if (!created.ok) throw new Error(created.code);

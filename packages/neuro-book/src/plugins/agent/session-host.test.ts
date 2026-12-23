@@ -4554,7 +4554,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
     });
 
     test("同一个归属有两场会话（conversation.md 输出 53）：看第二场只推进它自己的“看到”，未读线按它自己的画；它的子会话头点根回到第二场", async () => {
-        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const w = await world();
         const mainId = await ownedSession(w);
         const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
         if (!created.ok) throw new Error(created.code);
