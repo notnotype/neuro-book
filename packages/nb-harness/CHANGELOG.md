@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### 不兼容的改动
 
 - 导入本包不再接管进程信号（OMP 18.15.0 起的行为）：没有登记 `onProcessInterrupt` 或 `onProcessTermination` 的进程，收到 SIGINT、SIGTERM、SIGHUP 按系统缺省处理或交给宿主自己的监听，不再以 130、143、129 退出。登记了的行为不变；`takeOverOmpProcessHandlers` 交回的 `detached` 现在通常为空。

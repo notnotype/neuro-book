@@ -1079,7 +1079,7 @@
     },
     "packages/neuro-book": {
       "name": "@notnotype/neuro-book",
-      "version": "0.21.1",
+      "version": "0.21.2",
       "dependencies": {
         "@modelcontextprotocol/server": "2.6.0",
         "@notnotype/nb-canon": "workspace:*",

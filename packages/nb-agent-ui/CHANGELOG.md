@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### 新增
 
 - 新增名单三层展开组件 `AgentChatTree`（一个联系人名下的全部聊天、派出去的活与人设/记忆入口）与类型 `MessagesChat`、`MessagesChatTree`、`MessagesTreeAction`；`MessagesContact` 新增可选字段 `othersUnread` 与 `tree`。
