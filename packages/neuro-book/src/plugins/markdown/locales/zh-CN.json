@@ -61,6 +61,23 @@
         "nextBeat": "下一拍 {{order}}",
         "otherBeat": "换一拍",
         "writeBeat": "按拍续写",
+        "fromComment": "按批注改写",
+        "safety": {
+            "label": "撤回写作助手的改稿",
+            "changed": "助手改过",
+            "reverted": "已撤回",
+            "untitled": "写作助手改了这一章",
+            "others": "还改了 {{count}} 个文件，一起撤回",
+            "note": "你后来自己改的段落不受影响",
+            "redoNote": "正文回到了改稿之前",
+            "undo": "撤回这一轮",
+            "redo": "重做",
+            "problem": {
+                "documents": "这一章还有没存下来的字，先处理好再撤回",
+                "conflict": "同一段你后来又改过，没有撤回，正文没有变",
+                "failed": "没有撤回成功，再试一次"
+            }
+        },
         "failure": {
             "unconfigured": "还没有选好写作用的模型",
             "auth": "模型服务不认这个密钥",

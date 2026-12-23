@@ -46,7 +46,7 @@ export const editorState = definePublicState("nbook.editor", {
     canConvertBlock: {type: "boolean", unready: false, reason: editorText("state.canConvertBlock.reason")},
     hasSelection: {type: "boolean", unready: false, reason: editorText("state.hasSelection.reason")},
     toolbarVisible: {type: "boolean", unready: false, reason: editorText("state.toolbarVisible.reason")},
-    // 活动控件提供批注页边（输出 33）：“批注 N”开关与它的命令据此出现、可用；开关此刻是开着的（这部作品的记录）。
+    // 活动控件提供批注页边（输出 33）：“批注 N”开关与它的命令据此出现、可用；页边此刻是开着的（这部作品的记录开着，且右缘没被场景里别的东西占着）。
     hasComments: {type: "boolean", unready: false, reason: editorText("state.hasComments.reason")},
     commentMargin: {type: "boolean", unready: false},
     formatBold: {type: "boolean", unready: false},

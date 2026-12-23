@@ -57,6 +57,8 @@ type MarkdownCommentCardEmits = {
 };
 ```
 
+`labels.rewrite` 有值时编辑按钮前面多一个“按批注改写”，按下发 `rewrite`；页边里它与编辑、删除一起显隐，意见第一行给三个按钮留位（`data-rewrite`）。只读时没有。
+
 没有插槽与 expose。
 
 `state:local`：写着的文字，每次进入“写”换成 `body`。

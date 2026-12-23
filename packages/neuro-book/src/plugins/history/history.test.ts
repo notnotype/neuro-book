@@ -64,6 +64,7 @@ interface Scene {
     /** 以会话 `session` 的一次工具调用 `invocation` 写：同一次调用里的写入成一组。 */
     agent(session: string, invocation: string): ReturnType<ReturnType<typeof sessionResources>["call"]>;
     changes(selector: ChangeSelector): Promise<Changes>;
+    latest(path: string): Promise<Changes>;
     revert(entries: number[]): Promise<RevertResult | {readonly code: string}>;
     text(path: string): Promise<string | null>;
 }
@@ -105,6 +106,11 @@ async function scene(options: {readonly prepare?: (book: string) => Promise<void
         changes: async (selector) => {
             const result = await client.changes({selector});
             if (!result.ok) throw new Error(`changes 失败：${result.code}`);
+            return result.value;
+        },
+        latest: async (path) => {
+            const result = await client.latest({path});
+            if (!result.ok) throw new Error(`latest 失败：${result.code}`);
             return result.value;
         },
         revert: async (entries) => {
@@ -242,10 +248,36 @@ describe("Spec workspace.history 撤回 AI 的一轮改动", () => {
             expect(await s.agent("s1", "inv-1").write("project://a.md", "写了\n", {expect: "absent"})).toMatchObject({ok: true});
             expect(await s.text("a.md")).toBe("写了\n");
             expect(await s.changes({session: "s1"})).toEqual({available: false, groups: []});
+            expect(await s.latest("a.md")).toEqual({available: false, groups: []});
             expect(await s.revert([1])).toEqual({code: "history-unavailable"});
         } finally {
             (lock as ReturnType<typeof tryLock>)?.release();
         }
+    });
+
+    it("这份文件最近一次 AI 改动：带这一轮的别的文件；新建、作者与撤回自己的写入不算；撤回后是更早的一轮，重做后又是它", async () => {
+        const s = await scene({prepare: (book) => writeFile(join(book, "二.md"), "丙\n")});
+        const edit = async (invocation: string, texts: Record<string, string>): Promise<void> => {
+            const call = s.agent("s1", invocation);
+            for (const [path, text] of Object.entries(texts)) {
+                const read = await call.read(`project://${path}`);
+                expect(await call.write(`project://${path}`, text, {expect: read.ok ? read.value.baseline : "absent"})).toMatchObject({ok: true});
+            }
+        };
+        const latest = async (path: string): Promise<ReadonlyArray<string>> => (await s.latest(path)).groups.map((group) => (group.source.kind === "agent" ? group.source.entry! : group.source.kind));
+        await edit("inv-0", {"一.md": "甲\n乙\n丙\n丁\n"});
+        expect(await latest("一.md")).toEqual([]);
+        await edit("inv-1", {"一.md": "甲，改\n乙\n丙\n丁\n"});
+        expect(await latest("一.md")).toEqual(["inv-1"]);
+        await edit("inv-3", {"一.md": "甲，改\n乙\n丙\n丁，改\n", "二.md": "丙，改\n"});
+        const found = await s.latest("一.md");
+        expect(found.groups.map((group) => group.entries.map((entry) => entry.path))).toEqual([["一.md", "二.md"]]);
+
+        const undone = await s.revert(ids(found));
+        expect(await latest("一.md")).toEqual(["inv-1"]);
+        expect(await latest("二.md")).toEqual([]);
+        await s.revert(ids(await s.changes({groups: ["group" in undone ? undone.group! : ""]})));
+        expect(await latest("一.md")).toEqual(["inv-3"]);
     });
 
     it("撤回不存在的条目：not-found，什么都不写", async () => {

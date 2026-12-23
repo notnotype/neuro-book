@@ -52,7 +52,7 @@ interface MarginSlot {
 type MarkdownCommentMarginProps = {editor: Editor; scroller: HTMLElement; slots: ReadonlyArray<MarginSlot>; total: number; readonly: boolean; labels: CommentCardLabels; session: number; version: number; draft: string | null /* 写着的字，宿主存 */; drawn?: boolean /* 批注卡片画着，缺省 true */; sheetOpen?: boolean /* 薄纸盖着，缺省 false */};
 ```
 
-事件：`edit(info)`、`remove(info)`、`select(info, expand)`（点卡片空白时 `expand` 为真，点同段的箭头为假）、`submit`、`update:draft`、`cancel`、`dismiss`、`close-sheet`。插槽 `sheet`：薄纸的内容。`expose` 一个 `layout()`：立刻排一次。
+事件：`edit(info)`、`remove(info)`、`rewrite(info)`（“按批注改写”，照原样转交）、`select(info, expand)`（点卡片空白时 `expand` 为真，点同段的箭头为假）、`submit`、`update:draft`、`cancel`、`dismiss`、`close-sheet`。插槽 `sheet`：薄纸的内容。`expose` 一个 `layout()`：立刻排一次。
 
 ## 不支持
 

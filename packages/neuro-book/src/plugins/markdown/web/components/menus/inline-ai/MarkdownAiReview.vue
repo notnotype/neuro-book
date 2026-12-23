@@ -194,5 +194,15 @@ function send(): void {
     .markdown-ai-review__actions > * {
         flex: 1;
     }
+
+    /* 窄到几个按钮一行排不下（手机上目录还开着）时折行，不伸出纸笺。 */
+    .markdown-ai-review__actions,
+    .markdown-ai-review__refine {
+        flex-wrap: wrap;
+    }
+
+    .markdown-ai-review__refine > :first-child {
+        flex-basis: 96px;
+    }
 }
 </style>

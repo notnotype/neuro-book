@@ -53,7 +53,7 @@ import {dropKeyOf} from "../entry-drop";
 import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
-import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, PanelFrameControl} from "../contracts";
+import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
@@ -361,13 +361,15 @@ const marginSheet = computed<MarginSheetSlot | null>(() => {
     }};
 });
 
+const rightEdge: RightEdge = {taken: computed(() => props.scenes?.state.rightEdgeTaken === true), yield: () => props.scenes?.actions.yieldRightEdge()};
+
 /** 每块编辑组一份：别的面板最大化时盖住它，对提供者就是不可见。 */
 const editorContexts = new Map<string, EditorAreaContext>();
 function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet, rightEdge};
         editorContexts.set(panelId, context);
     }
     return context;

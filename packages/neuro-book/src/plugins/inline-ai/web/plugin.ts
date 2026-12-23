@@ -1,9 +1,10 @@
-/** `nbook.inline-ai` 的浏览器入口：把远程的生成接成一次带流式回调的调用，连同作者选的辅助程度与本章参考的登记处交给正文编辑器。 */
+/** `nbook.inline-ai` 的浏览器入口：把远程的生成接成一次带流式回调的调用，连同作者选的辅助程度、本章参考与撤回的登记处交给正文编辑器。 */
 
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, shallowRef} from "vue";
 
+import type {HistoryRevert} from "nbook/plugins/history/shared/contracts";
 import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 
@@ -22,6 +23,7 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
             const settings = context.services.require(settingsKey);
             const remote = context.remote.use(inlineAiContract);
             const source = shallowRef<InlineChapterSource | null>(null);
+            const history = shallowRef<HistoryRevert | null>(null);
             const service: InlineAiService = {
                 assist: computed(() => (settings.declaration(onboardingSettings.aiAssist) === null ? "light" : settings.get(onboardingSettings.aiAssist))),
                 chapterSource: source,
@@ -29,6 +31,13 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
                     source.value = next;
                     return () => {
                         if (source.value === next) source.value = null;
+                    };
+                },
+                history,
+                registerHistory: (next) => {
+                    history.value = next;
+                    return () => {
+                        if (history.value === next) history.value = null;
                     };
                 },
                 generate: async (request, {signal, onText}) => {

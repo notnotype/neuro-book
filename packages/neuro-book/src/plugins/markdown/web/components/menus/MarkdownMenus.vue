@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Markdown 控件的菜单层（同名 .md）：工具栏之外的浮动菜单与它们共用的输入弹层。 */
 import {blockAt, holdCaret, holdSelection, insertSlashBlock, linksTouching, releaseSelection, removeSlashBlock, selectedRubyText, selectRubyAt, sharedHref} from "@notnotype/nb-markdown/editor";
+import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
 import {TextSelection} from "@tiptap/pm/state";
@@ -9,7 +10,9 @@ import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue
 import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
 import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
+import {usePluginText} from "nbook/shared/use-plugin-text";
 
+import type zhCN from "../../../locales/zh-CN.json";
 import {nbookTargets} from "../../host";
 import type {MarkdownMedia} from "../../media";
 import {markdownInlineAiKey} from "../../parts/inline-ai";
@@ -28,7 +31,9 @@ import {useInlineChapter} from "./inline-ai/chapter";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./inline-ai/entries";
 import MarkdownAiBeats from "./inline-ai/MarkdownAiBeats.vue";
 import MarkdownAiContinue from "./inline-ai/MarkdownAiContinue.vue";
+import MarkdownAiSafety from "./inline-ai/MarkdownAiSafety.vue";
 import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
+import {useAiSafety} from "./inline-ai/safety";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
 import {selectionAnchor} from "./selection-anchor";
@@ -52,9 +57,13 @@ const props = defineProps<{
     immersive?: boolean;
     /** 正文最后一段下面、与文字同宽、不占高度的元素：续写入口与拍标画进这里，跟着正文滚。 */
     foot?: HTMLElement | null;
+    /** 正文之前、与文字同宽、不占高度的元素：撤回标记画在它上面的留白里。 */
+    head?: HTMLElement | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
 }>();
+
+const text = usePluginText<typeof zhCN>("nbook.markdown");
 
 /** 要输入一段文字的卡片：注音、双语、链接共用 `MarkdownTextPrompt`；插图卡片另有自己的组件。 */
 type PromptKind = "ruby" | "bilingual" | "link";
@@ -78,9 +87,15 @@ const beats = computed(() => chapter.value?.beats.value ?? []);
 const unwritten = computed(() => beats.value.filter((beat) => !beat.written));
 const deep = computed(() => inlineAi?.assist.value === "deep");
 const slashAi = computed(() => (aiEnabled.value ? {beats: unwritten.value, shortcut: props.menus.keyLabel(INLINE_AI_KEY)} : null));
+/** 写作助手落盘的改动能从纸顶撤回。它是退路，不是 AI 的入口：纯手搓时助手一样可能改过稿，所以不看辅助程度。 */
+const {change: safetyChange, reverted: safetyReverted, busy: safetyBusy, problem: safetyProblem, toggle: toggleSafety} = useAiSafety({
+    history: () => inlineAi?.history.value ?? null,
+    editor: () => props.editor,
+    address: computed(() => (props.immersive === true && !props.readonly ? props.address : null)),
+});
 /** 稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，续写入口让开。 */
 const footShown = computed(() => aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value);
-const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND)}));
+const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND), ownRow: props.immersive === true}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
 const commentLayer = useTemplateRef<InstanceType<typeof MarkdownCommentLayer>>("commentLayer");
@@ -262,6 +277,15 @@ function continueAtEnd(beat: InlineBeat | null): void {
     caretToEnd(editor);
     if (aiLayer.value?.open(beat === null ? {task: "continue"} : {task: "beat", beat, start: true}) !== true) removeBlank();
 }
+/** 按批注改写：选中它批注的文字，意见填进要求里；发不发、改不改要求由作者决定。 */
+function rewriteFromComment(info: CommentInfo): void {
+    const {editor} = props;
+    const first = info.segments[0];
+    if (editor === null || first === undefined) return;
+    const {doc, tr} = editor.state;
+    editor.view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(first.from), doc.resolve(info.segments.at(-1)!.to))));
+    aiLayer.value?.open({task: "rewrite", instruction: info.body.trim()});
+}
 /** 在文末另起一段打 `/`，等于替作者打开起稿菜单；放弃时这一段收掉（同块按钮的 `+`）。 */
 function pickBeat(): void {
     const {editor} = props;
@@ -425,7 +449,9 @@ defineExpose({
         :blocked="cardOpen || contextOpen || aiActive"
         :margin-drawn="props.marginDrawn"
         :sheet="props.sheet"
+        :rewrite-label="aiEnabled ? text('ai.fromComment') : null"
         @writing="(writing) => { commentWriting = writing; }"
+        @rewrite="rewriteFromComment"
     />
     <MarkdownTextPrompt
         :open="prompting !== null"
@@ -477,6 +503,11 @@ defineExpose({
         @undoable="(undoable) => { aiUndoable = undoable; }"
         @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
     />
+    <Teleport v-if="props.head != null && safetyChange !== null" :to="props.head">
+        <div class="markdown-ai-head">
+            <MarkdownAiSafety :change="safetyChange" :reverted="safetyReverted" :busy="safetyBusy" :problem="safetyProblem" @toggle="toggleSafety" />
+        </div>
+    </Teleport>
     <Teleport v-if="props.foot != null" :to="props.foot">
         <Transition name="markdown-ai-foot">
             <div v-if="footShown" class="markdown-ai-foot">
@@ -496,6 +527,12 @@ defineExpose({
 </template>
 
 <style scoped>
+.markdown-ai-head {
+    position: absolute;
+    right: 0;
+    bottom: 18px;
+}
+
 .markdown-ai-foot {
     position: absolute;
     top: 24px;

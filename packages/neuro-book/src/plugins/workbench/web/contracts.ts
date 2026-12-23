@@ -172,6 +172,16 @@ export interface EditorAreaContext {
     readonly focus?: Readonly<Ref<boolean>>;
     /** 场景的页边薄纸：这个场景没有时为 null，掀开着时 `open` 为假。由能让出页边的控件（Markdown）盖在稿面右缘。 */
     readonly marginSheet?: Readonly<Ref<MarginSheetSlot | null>>;
+    /** 稿面右缘的归属：写作景里同时只开一样。缺省按没被占。 */
+    readonly rightEdge?: RightEdge;
+}
+
+/** 稿面右缘与场景里别的东西（右岛、薄纸、展开的搭子）共用：编辑器自己的批注页边从这里知道能不能画、要用时请它们让开。 */
+export interface RightEdge {
+    /** 此刻被占着：页边先不画，开关不动，占着的收起后照原样回来。 */
+    readonly taken: Readonly<Ref<boolean>>;
+    /** 收起占着右缘的东西。 */
+    yield(): void;
 }
 
 /** 交给编辑器控件的一张页边薄纸；`component` 发 `close` 时调 `close()`。 */

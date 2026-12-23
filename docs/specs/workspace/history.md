@@ -21,7 +21,7 @@ owners:
 - 文件在 AI 改动后被改名、移动或删除，撤回得 `missing`，这一轮撤不了。AI 新建的文件被改名或移走时，原路径现在与撤回后都不存在，得 `unchanged`，内容留在新位置。
 - 撤回 AI 的删除只重建文件内容，内容树里它的展示名与同层位置不恢复（改名与目录操作不记账）。
 - 按 `{session, entries}` 撤回一轮只含这一轮顶层工具调用的 `invocation`：代码里嵌套的工具调用各有自己的 `invocation`，子代理的写入记在子会话下，使用方要把它们一并选上或另行撤回。
-- 经链接路径打开的文档：账本记的是链接目标的真实路径，撤回前的结算找不到按链接地址打开的文档（输出 16）。
+- 经链接路径打开的文档：账本记的是链接目标的真实路径，撤回前的结算找不到按链接地址打开的文档（输出 14）。
 - 撤回提交的那一刻作者还在同一份文档里打字：这份文档按 [`workbench.editor`](../workbench/editor.md) 输出 16 标“磁盘已变化”，下一次保存得磁盘冲突，要作者在“重新载入”与“覆盖”之间选。
 - 新建文件的撤回是删除：核对内容到删除之间被外部工具就地改写（不换目录项）时，这次改写随文件一起删掉，账本里没有它。
 - 相邻段落的修改也算冲突，比作者预期保守。
@@ -40,8 +40,9 @@ owners:
 
 - 远程合同 `nbook.history/project`（提供方：项目实例；调用方：浏览器）：
   - `changes({selector})`：`selector` 是 `{session, entries?}`（会话 id 与工具调用的 `invocation` 列表，不给 `entries` 时列出这个会话的全部条目）或 `{groups}`（操作分组 id 列表）；
-  - `revert({entries})`：`entries` 是 `changes` 交回的条目 id 列表，至少一个、至多 1000 个。
-- 浏览器服务 `historyRevertKey`：`revert(selector)`，`selector` 只接受 `{session, entries}`（`entries` 必填）与 `{groups}`。
+  - `revert({entries})`：`entries` 是 `changes` 交回的条目 id 列表，至少一个、至多 1000 个；
+  - `latest({path})`：`path` 是一个文件在作品里的路径。
+- 浏览器服务 `historyRevertKey`：`revert(selector)`，`selector` 只接受 `{session, entries}`（`entries` 必填）与 `{groups}`；`latest(address)`，`address` 是作品文件的地址。
 - 前置：项目实例在运行；本实例接管了账本（输出 12）。
 
 ## 输出与可观察行为
@@ -72,6 +73,7 @@ owners:
 13. 同一个项目实例里的撤回逐个执行，后到的等前一个完成。
 14. `historyRevertKey.revert` 先取得这一次的条目与涉及的文件；窗口里开着这些文件、有未保存修改的文档先保存，再挡住它们的新保存（编辑器的文档协调服务）直到撤回结束；保存之后又有新输入时重来，至多 3 次。保存失败、有未裁决输入、写不出或磁盘冲突时交回 `blocked` 与这些文档，不发出撤回。撤回无论成功、失败或断线，都放开对文档保存的阻挡。
 15. 撤回落盘后，窗口里开着且没有未保存修改的文档按 [`workbench.editor`](../workbench/editor.md) 输出 16 显示撤回后的正文。
+16. **最近一次 AI 改动**：`latest` 交回这份文件最近一组还没撤回的 AI 修改，至多一组，带这一组里别的文件的条目；这份文件的新建与改名之前的改动不算，只往回看这份文件最近的 200 条。没有时是空的列表，`available` 同输出 4。`historyRevertKey.latest` 把它交成一组；没有、不是作品里的文件、本实例不接管账本或读不到时是 null，不报错。
 
 ## 状态与转换
 

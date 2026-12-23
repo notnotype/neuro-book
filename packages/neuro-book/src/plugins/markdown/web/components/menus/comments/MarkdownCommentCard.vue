@@ -13,6 +13,8 @@ export interface CommentCardLabels {
     readonly next: string;
     readonly edit: string;
     readonly remove: string;
+    /** 把意见当作改稿的要求；没有时不出这颗按钮。 */
+    readonly rewrite?: string;
     readonly save: string;
     readonly cancel: string;
     /** 输入的可访问名称。 */
@@ -50,6 +52,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     (event: "edit"): void;
     (event: "remove"): void;
+    /** 按这条意见改写它批注的文字。 */
+    (event: "rewrite"): void;
     (event: "previous"): void;
     (event: "next"): void;
     (event: "select"): void;
@@ -66,6 +70,8 @@ const clamped = computed(() => props.variant === "margin" && props.expanded !== 
 const isMargin = computed(() => props.variant === "margin");
 /** 页边里右上角有控件：编辑、删除（只读没有）与同一段的 `‹ 1/3 ›`。意见第一行为它们留位置。 */
 const hasActions = computed(() => isMargin.value && !props.readonly);
+/** 空的意见没有要求可带，不出“按批注改写”。 */
+const rewritable = computed(() => props.labels.rewrite !== undefined && props.body.trim() !== "");
 const hasPager = computed(() => isMargin.value && props.pager !== undefined);
 const root = useTemplateRef<HTMLElement>("root");
 
@@ -149,6 +155,7 @@ function onKeydown(event: KeyboardEvent): void {
         :data-current="props.current === true ? '' : undefined"
         :data-expanded="props.expanded === true ? '' : undefined"
         :data-actions="hasActions ? '' : undefined"
+        :data-rewrite="hasActions && rewritable ? '' : undefined"
         :data-pager="hasPager ? '' : undefined"
         @mousedown="onMousedown"
         @click="onClick"
@@ -159,6 +166,7 @@ function onKeydown(event: KeyboardEvent): void {
             <p class="markdown-comment-card__body" :class="{'markdown-comment-card__body--empty': props.body === '', 'markdown-comment-card__body--clamped': clamped}" data-markdown-comment-body><span v-if="hasActions || hasPager" class="markdown-comment-card__reserve" aria-hidden="true" />{{ props.body === "" ? props.labels.empty : props.body }}</p>
             <div v-if="isMargin" class="markdown-comment-card__overlay" data-markdown-comment-controls>
                 <div v-if="!props.readonly" class="markdown-comment-card__actions">
+                    <IconButton v-if="rewritable" size="xs" icon-class="i-lucide-wand-sparkles" :title="props.labels.rewrite" :aria-label="props.labels.rewrite" data-markdown-comment-rewrite @click="emit('rewrite')" />
                     <IconButton size="xs" icon-class="i-lucide-pencil" :title="props.labels.edit" :aria-label="props.labels.edit" @click="emit('edit')" />
                     <IconButton size="xs" icon-class="i-lucide-trash-2" :title="props.labels.remove" :aria-label="props.labels.remove" @click="emit('remove')" />
                 </div>
@@ -175,6 +183,7 @@ function onKeydown(event: KeyboardEvent): void {
                     <IconButton size="xs" icon-class="i-lucide-chevron-down" :title="props.labels.next" :aria-label="props.labels.next" :disabled="props.index >= props.total - 1" @click="emit('next')" />
                     <span class="flex-1" />
                     <template v-if="!props.readonly">
+                        <IconButton v-if="rewritable" size="xs" icon-class="i-lucide-wand-sparkles" :title="props.labels.rewrite" :aria-label="props.labels.rewrite" data-markdown-comment-rewrite @click="emit('rewrite')" />
                         <IconButton size="xs" icon-class="i-lucide-pencil" :title="props.labels.edit" :aria-label="props.labels.edit" @click="emit('edit')" />
                         <IconButton size="xs" icon-class="i-lucide-trash-2" :title="props.labels.remove" :aria-label="props.labels.remove" @click="emit('remove')" />
                     </template>
@@ -214,10 +223,10 @@ function onKeydown(event: KeyboardEvent): void {
 
 .markdown-comment-card[data-variant="margin"] {
     /*
-     * 右上角控件的宽度：编辑、删除两个按钮，`‹ 1/3 ›` 是两个按钮夹一个页码。意见第一行按它们的总宽留位置（`__reserve`），所以按钮显现时
+     * 右上角控件的宽度：编辑、删除两个按钮（能按批注改写时三个），`‹ 1/3 ›` 是两个按钮夹一个页码。意见第一行按它们的总宽留位置（`__reserve`），所以按钮显现时
      * 不压到字，也不因为显现而重排（ui-development-spec 第 3 节第 4 条：只在某个状态出现的零件放进预留的位置）。
      * 数字依赖 `IconButton` 的 xs 是 24px、`__overlay` 靠右 4px、卡片右内边距 10px、页码 `__pager-count` 的 28px：改了其中一个要一起改；
-     * 下面 `[data-actions]`、`[data-pager]` 两条与这条同特异性，靠写在后面覆盖。
+     * 下面 `[data-actions]`、`[data-rewrite]`、`[data-pager]` 几条与这条同特异性，靠写在后面覆盖。
      */
     --markdown-comment-actions-w: 0px;
     --markdown-comment-pager-w: 0px;
@@ -230,6 +239,10 @@ function onKeydown(event: KeyboardEvent): void {
 
 .markdown-comment-card[data-actions] {
     --markdown-comment-actions-w: 48px;
+}
+
+.markdown-comment-card[data-rewrite] {
+    --markdown-comment-actions-w: 72px;
 }
 
 .markdown-comment-card[data-pager] {

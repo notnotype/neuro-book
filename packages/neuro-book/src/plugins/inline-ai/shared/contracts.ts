@@ -12,6 +12,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {HistoryRevert} from "nbook/plugins/history/shared/contracts";
 import type {AiAssist} from "nbook/plugins/onboarding/shared/contracts";
 
 export type {AiAssist};
@@ -122,6 +123,10 @@ export interface InlineAiService {
     readonly chapterSource: Readonly<Ref<InlineChapterSource | null>>;
     /** 登记章的参考来源，返回撤下它的函数；只认最后登记的一份。 */
     registerChapterSource(source: InlineChapterSource): () => void;
+    /** 撤回写作助手落盘的改动（docs/specs/workspace/history.md 输出 14、16）；没装历史插件时为 null。 */
+    readonly history: Readonly<Ref<HistoryRevert | null>>;
+    /** 历史插件把撤回登记进来，返回撤下它的函数。 */
+    registerHistory(history: HistoryRevert): () => void;
     /** 写一次；`onText` 收到此刻为止的全文。连不上服务端时算 `network`。 */
     generate(request: InlineRequest, options: {readonly signal: AbortSignal; readonly onText: (text: string) => void}): Promise<InlineResult>;
 }

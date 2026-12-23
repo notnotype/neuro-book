@@ -19,11 +19,12 @@ import type {DocumentCoordinator, DocumentLease} from "nbook/plugins/editor/shar
 import {historyProjectContract} from "../shared/contracts";
 import type {HistoryRevert, RevertOutcome, RevertSelector} from "../shared/contracts";
 
+const PROJECT = "project://";
 /** 保存后、取租约前又有了没保存的修改时，重来的次数上限。 */
 const SETTLE_ATTEMPTS = 3;
 
 export interface RevertOptions {
-    readonly client: Pick<RemoteClient<typeof historyProjectContract>, "changes" | "revert">;
+    readonly client: Pick<RemoteClient<typeof historyProjectContract>, "changes" | "latest" | "revert">;
     /** 编辑器的文档协调服务；窗口里没有编辑器时为 null，直接撤回。 */
     readonly documents: DocumentCoordinator | null;
 }
@@ -49,6 +50,11 @@ export function createHistoryRevert(options: RevertOptions): HistoryRevert {
     };
 
     return {
+        latest: async (address) => {
+            if (!address.startsWith(PROJECT)) return null;
+            const found = await client.latest({path: address.slice(PROJECT.length)});
+            return found.ok ? found.value.groups[0] ?? null : null;
+        },
         revert: async (selector: RevertSelector): Promise<RevertOutcome> => {
             const listed = await client.changes({selector: "groups" in selector ? {groups: [...selector.groups]} : {session: selector.session, entries: [...selector.entries]}});
             if (!listed.ok) return {status: "failed", code: listed.code};

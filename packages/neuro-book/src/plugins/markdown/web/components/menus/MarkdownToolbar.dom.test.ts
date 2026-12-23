@@ -21,6 +21,7 @@ function fixture(options: {readonly?: boolean; linkActive?: boolean; bold?: bool
         label: (key) => key,
         shortcut: () => null,
         matches: () => false,
+        keyMatches: () => false,
         has: () => false,
         run: (action, args) => runs.push(["run", action, args]),
         execute: (command) => runs.push(["execute", command]),

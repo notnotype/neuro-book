@@ -2,7 +2,7 @@
  * 正文里的 AI（docs/specs/workbench/inline-ai.md 输出 3 到 9）：真实的 Tiptap 编辑器、真实的菜单层与真实的草稿装饰，只有生成服务是照合同写的
  * 替身：来字、写完、失败都由用例推进。模型那一侧的合同在 `inline-ai/inline-ai.test.ts`。浮笺的位置与外观在 e2e 里看。
  */
-import {createMarkdownEditorExtensions} from "@notnotype/nb-markdown/editor";
+import {createMarkdownEditorExtensions, listComments} from "@notnotype/nb-markdown/editor";
 import {schemeTargets} from "@notnotype/nb-markdown";
 import {codecFor, defaultMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
@@ -15,6 +15,7 @@ import {markRaw, nextTick, ref, shallowRef} from "vue";
 
 import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import {keyEventMatches} from "nbook/plugins/editor/web/key-event";
+import type {ChangeGroup, HistoryRevert, RevertOutcome} from "nbook/plugins/history/shared/contracts";
 import type {AiAssist, InlineAiService, InlineChapterSource, InlineRequest, InlineResult} from "nbook/plugins/inline-ai/shared/contracts";
 import {markdownCatalogs} from "nbook/plugins/markdown/web/text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -49,11 +50,12 @@ const CHAPTER: InlineChapterSource = {
     }),
 };
 
-function harness(markdown: string, options: {readonly assist?: AiAssist; readonly immersive?: boolean; readonly commands?: readonly string[]} = {}) {
+function harness(markdown: string, options: {readonly assist?: AiAssist; readonly immersive?: boolean; readonly commands?: readonly string[]; readonly history?: HistoryRevert} = {}) {
     const scroller = document.createElement("div");
     const element = document.createElement("div");
+    const head = document.createElement("div");
     const foot = document.createElement("div");
-    scroller.append(element, foot);
+    scroller.append(head, element, foot);
     document.body.append(scroller);
     const editor = new Editor({element, extensions: createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => BASE, assets: null, chips: {targets: schemeTargets, fileIcon: () => null as never}}, commentMarkerLabel: null})});
     editor.view.updateState(EditorState.create({doc: codecFor(editor.schema, language).read(markdown).doc, plugins: editor.state.plugins}));
@@ -63,6 +65,8 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
         assist: ref(options.assist ?? "light"),
         chapterSource: shallowRef(CHAPTER),
         registerChapterSource: () => () => undefined,
+        history: shallowRef(options.history ?? null),
+        registerHistory: () => () => undefined,
         generate: (request, {signal, onText}) => new Promise((resolve) => {
             generations.push({request, signal, text: onText, finish: resolve});
             signal.addEventListener("abort", () => resolve({outcome: "aborted"}), {once: true});
@@ -90,7 +94,7 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
     const text = createHostTextEngine({locale: "zh-CN"});
     text.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
     const wrapper = mount(MarkdownMenus, {
-        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null, immersive: options.immersive ?? false, foot},
+        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null, immersive: options.immersive ?? false, head, foot},
         attachTo: document.body,
         global: {provide: {[markdownInlineAiKey as symbol]: service, [TEXT_PORT_KEY as symbol]: text.port}},
     });
@@ -406,6 +410,126 @@ describe("写新稿", () => {
                 expect(options().filter((option) => /拍 \d|续写/u.test(option))).toEqual([]);
                 expect(options().length).toBeGreaterThan(0);
             }
+        }
+    });
+});
+
+describe("批注转入改写（输出 16）", () => {
+    const hold = (editor: Editor): void => {
+        const commented = editor.view.dom.querySelector("comment");
+        if (commented === null) throw new Error("没有批注的字");
+        commented.dispatchEvent(new MouseEvent("pointermove", {bubbles: true, ctrlKey: true, clientX: 5, clientY: 5}));
+    };
+
+    it("批注卡上按“按批注改写”：选中它批注的那几个字、意见填进要求，没有自己发出去；批注本身还在", async () => {
+        const {editor, generations} = harness('他<comment body="这里更笨拙些">掏钱</comment>买单。\n');
+        // 按住 Ctrl 停在批注的字上：打开它的卡片（`MarkdownCommentLayer.dom.test.ts` 逐条看打开的方式）。
+        hold(editor);
+        await waitUntil("批注卡出现", () => document.querySelector("[data-markdown-comment-rewrite]") !== null);
+        await click("[data-markdown-comment-rewrite]");
+        expect(input().value).toBe("这里更笨拙些");
+        expect(generations).toEqual([]);
+        key(input(), {key: "Enter"});
+        await flushPromises();
+        expect(generations[0]!.request).toMatchObject({instruction: "这里更笨拙些"});
+        expect(JSON.stringify(generations[0]!.request)).toContain("掏钱");
+        generations[0]!.finish({outcome: "aborted"});
+        await flushPromises();
+        expect(listComments(editor.state.doc).map((info) => info.body)).toEqual(["这里更笨拙些"]);
+    });
+
+    it("纯手搓时批注卡上没有这颗按钮", async () => {
+        const {editor} = harness('他<comment body="更笨拙些">掏钱</comment>买单。\n', {assist: "manual"});
+        // 按住 Ctrl 停在批注的字上：打开它的卡片（`MarkdownCommentLayer.dom.test.ts` 逐条看打开的方式）。
+        hold(editor);
+        await waitUntil("批注卡出现", () => document.querySelector("[data-markdown-comment-card]") !== null);
+        expect(document.querySelector("[data-markdown-comment-rewrite]")).toBeNull();
+    });
+});
+
+describe("纸顶的撤回标记（输出 15）", () => {
+    const group = (id: string, at: string, paths: readonly string[] = ["章.md"]): ChangeGroup => ({id, title: "加强掏钱的僵硬感", source: {kind: "agent", session: "s"}, at, reverted: false, entries: paths.map((path, index) => ({id: index + 1, path, op: "edited", reverted: false}))});
+    /** 照合同写的历史替身：`rounds` 是还没撤回的助手改动，新的在前；撤回自成一组，再撤它就是重做。 */
+    function historyOf(rounds: ChangeGroup[]) {
+        const undone = new Map<string, ChangeGroup>();
+        const calls: string[] = [];
+        const held: {next: RevertOutcome | null} = {next: null};
+        const history: HistoryRevert = {
+            latest: async () => rounds[0] ?? null,
+            revert: async (selector) => {
+                const id = "groups" in selector ? selector.groups[0]! : "";
+                calls.push(id);
+                if (held.next !== null) return held.next;
+                const redo = undone.get(id);
+                if (redo !== undefined) rounds.unshift(redo);
+                else undone.set(`undo-${id}`, rounds.shift()!);
+                return {status: "reverted", group: redo === undefined ? `undo-${id}` : `redo-${id}`, files: []};
+            },
+        };
+        return {history, calls, held};
+    }
+    const marker = (): string | null => document.querySelector("[data-inline-ai-safety]")?.textContent?.trim() ?? null;
+    /** 磁盘变了、编辑器重载：程序改的事务，不进撤销历史。 */
+    const reload = (editor: Editor): void => editor.view.dispatch(editor.state.tr.insertText("新", 1).setMeta("addToHistory", false));
+
+    it("助手改过这一章：点开写明哪一轮、连带几个文件；撤回后能重做；纯手搓时一样有", async () => {
+        const {history, calls} = historyOf([group("g2", "2026-12-23T10:00:00Z", ["章.md", "乙.md", "乙.md"]), group("g1", "2026-12-22T10:00:00Z")]);
+        const {editor} = harness("他掏钱。\n", {immersive: true, assist: "manual", history});
+        await flushPromises();
+        expect(marker()).toBe("助手改过");
+        await click("[data-inline-ai-safety]");
+        expect(find("[data-inline-ai-safety-panel]").textContent).toContain("加强掏钱的僵硬感");
+        expect(find("[data-inline-ai-safety-panel]").textContent).toContain("还改了 1 个文件");
+        await click("[data-inline-ai-safety-action]");
+        expect(calls).toEqual(["g2"]);
+        expect(marker()).toBe("已撤回");
+        // 撤回写盘引起的重载读到的是更早的一轮：重做还在。
+        let reads = 0;
+        const latest = history.latest;
+        history.latest = (address) => {
+            reads += 1;
+            return latest(address);
+        };
+        reload(editor);
+        await waitUntil("重载后重新读", () => reads === 1);
+        await flushPromises();
+        expect(marker()).toBe("已撤回");
+        await click("[data-inline-ai-safety-action]");
+        expect(calls).toEqual(["g2", "undo-g2"]);
+        expect(marker()).toBe("助手改过");
+    });
+
+    it("没撤成时说明为什么、还能再按；作者打字不重新读，助手又改了才换成新的一轮", async () => {
+        const rounds = [group("g1", "2026-12-22T10:00:00Z")];
+        const {history, calls, held} = historyOf(rounds);
+        const {editor} = harness("他掏钱。\n", {immersive: true, history});
+        await flushPromises();
+        await click("[data-inline-ai-safety]");
+        const failures: Array<[RevertOutcome, string]> = [
+            [{status: "blocked", files: [{path: "章.md", result: "conflict"}]}, "又改过"],
+            [{status: "documents-blocked", documents: ["project://章.md"]}, "没存下来"],
+            [{status: "failed", code: "history-unavailable"}, "再试一次"],
+        ];
+        for (const [outcome, reason] of failures) {
+            held.next = outcome;
+            await click("[data-inline-ai-safety-action]");
+            expect(find("[data-inline-ai-safety-panel] [role=alert]").textContent).toContain(reason);
+            expect(marker()).toBe("助手改过");
+        }
+        held.next = null;
+        rounds.unshift(group("g3", "2026-12-23T10:00:00Z"));
+        reload(editor);
+        await waitUntil("换成新的一轮", () => document.querySelector("[data-inline-ai-safety-panel] [role=alert]") === null);
+        await click("[data-inline-ai-safety-action]");
+        expect(calls.at(-1)).toBe("g3");
+    });
+
+    it("助手没改过、不在写作景、没有历史服务时没有标记", async () => {
+        for (const options of [{immersive: true, history: historyOf([]).history}, {immersive: false, history: historyOf([group("g1", "2026-12-22T10:00:00Z")]).history}, {immersive: true}]) {
+            harness("他掏钱。\n", options);
+            await flushPromises();
+            expect(marker()).toBeNull();
+            cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
         }
     });
 });

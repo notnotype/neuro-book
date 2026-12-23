@@ -213,6 +213,7 @@ function onKeydown(event: KeyboardEvent): void {
 
     .markdown-ai-prompt__actions {
         flex: 1;
+        flex-wrap: wrap;
         justify-content: space-between;
     }
 }

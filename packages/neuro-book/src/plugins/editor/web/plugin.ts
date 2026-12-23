@@ -23,7 +23,7 @@ import {CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN, MARKDOWN
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl} from "nbook/plugins/workbench/web/contracts";
+import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl, RightEdge} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowCloseKey, windowDesktopKey, windowNavigationKey, windowRescueKey} from "nbook/shared/host";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {createSteppedSetting} from "nbook/shared/wheel-steps";
@@ -49,7 +49,7 @@ import {BUILTIN_EDITORS} from "./editors";
 import {editorPositionsStore} from "./positions-record";
 import {editorRecentStore} from "./recent-record";
 import {createEditorSession} from "./session";
-import {commentMarginOf, commentMarginStore, memoryCommentMargin} from "./comment-margin-record";
+import {commentMarginOf, commentMarginStore, memoryCommentMargin, toggleShownMargin} from "./comment-margin-record";
 import {editorTabsStore} from "./tabs-record";
 import {editorState, editorStateValues} from "./state";
 import {EDITOR_STATUS_ITEMS, editorStatusItems} from "./status-items";
@@ -385,6 +385,8 @@ export const editorBrowserPlugin: PluginDefinition = {
             const toolbarVisible = computed(() => settings.get(markdownToolbarSetting));
             // 批注页边的开关（输出 33）：按作品记在本机；没有绑定作品时只在这次运行里记着。
             const commentMargin = project === null ? memoryCommentMargin() : commentMarginOf(commentMarginStore.create(context, {storage, diagnostics}));
+            /** 编辑区画出来以后由工作台交来；各编辑组拿到的是同一份。 */
+            const rightEdge = shallowRef<RightEdge | null>(null);
             const menus = createEditorMenus({
                 area: () => session.area.value,
                 commands,
@@ -425,6 +427,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                             name: "EditorGroupPart",
                             props: {panelId: {type: String, required: true}, tabId: {type: String as PropType<string | null>, default: null}, context: {type: Object as PropType<EditorAreaContext>, required: true}},
                             setup: (props) => {
+                                rightEdge.value = props.context.rightEdge ?? null;
                                 provideToChildren(editorLanguagesKey, languages);
                                 provideToChildren(codeEditorOptionsKey, codeOptions);
                                 provideToChildren(markdownEditorOptionsKey, markdownOptions);
@@ -432,7 +435,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 provideToChildren(editorMenusKey, menus);
                                 return () => {
                                     if (session.area.value === null) return null;
-                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, marginSheet: props.context.marginSheet?.value ?? null, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
+                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, marginSheet: props.context.marginSheet?.value ?? null, edgeTaken: props.context.rightEdge?.taken.value === true, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
                                 };
                             },
                         }),
@@ -461,7 +464,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                     };
                 },
             };
-            const published = bindingsOf(editorState, editorStateValues(session.area, toolbarVisible, commentMargin.on));
+            const published = bindingsOf(editorState, editorStateValues(session.area, toolbarVisible, computed(() => commentMargin.on.value && rightEdge.value?.taken.value !== true)));
             return {
                 services: [
                     provideService(documentCoordinatorKey, session.coordinator),
@@ -472,7 +475,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                 receivers: {[EDITOR_PAGES_POINT]: pages.receiver(), [EDITOR_TITLE_POINT]: titleItems.receiver(), [EDITOR_TAB_CONTEXT_POINT]: tabMenuItems.receiver(), [EDITOR_TOOLBAR_POINT]: toolbarItems.receiver(), [EDITOR_SELECTION_POINT]: selectionItems.receiver(), [EDITOR_SLASH_POINT]: slashItems.receiver(), [EDITOR_BLOCK_POINT]: blockItems.receiver(), [EDITOR_BODY_CONTEXT_POINT]: bodyContextItems.receiver(), [EDITOR_CODE_CONTEXT_POINT]: codeContextItems.receiver(), [EDITOR_EDITORS_POINT]: editors.receiver(), [EDITOR_LANGUAGES_POINT]: languages.receiver()},
                 contributions: {
                     [WORKBENCH_EDITOR_AREA_POINT]: {[EDITOR_AREA_ID]: area},
-                    [COMMANDS_POINT]: {...editingCommands(session.area, {toggleToolbar: () => settings.update(markdownToolbarSetting, !settings.get(markdownToolbarSetting)), toggleCommentMargin: commentMargin.toggle}), ...editorCommands(session.area, {pages, editors: editors.catalog, languages, pick, ...commandSources})},
+                    [COMMANDS_POINT]: {...editingCommands(session.area, {toggleToolbar: () => settings.update(markdownToolbarSetting, !settings.get(markdownToolbarSetting)), toggleCommentMargin: () => toggleShownMargin(commentMargin, rightEdge.value)}), ...editorCommands(session.area, {pages, editors: editors.catalog, languages, pick, ...commandSources})},
                     [EDITOR_EDITORS_POINT]: {[MARKDOWN_EDITOR]: builtinImplementation(builtins, MARKDOWN_EDITOR), [CODE_EDITOR]: builtinImplementation(builtins, CODE_EDITOR)},
                     [EDITOR_LANGUAGES_POINT]: Object.fromEntries(MONACO_LANGUAGES.map((entry) => [entry.id, monacoLanguageImplementation(entry)])),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),

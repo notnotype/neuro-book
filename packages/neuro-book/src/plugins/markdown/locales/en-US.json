@@ -61,6 +61,23 @@
         "nextBeat": "Next: beat {{order}}",
         "otherBeat": "Another beat",
         "writeBeat": "Write this beat",
+        "fromComment": "Rewrite from this comment",
+        "safety": {
+            "label": "Undo the assistant's changes",
+            "changed": "Assistant edited",
+            "reverted": "Undone",
+            "untitled": "The assistant edited this chapter",
+            "others": "{{count}} more files are undone with it",
+            "note": "Paragraphs you edited afterwards are kept",
+            "redoNote": "The text is back to before the edit",
+            "undo": "Undo this round",
+            "redo": "Redo",
+            "problem": {
+                "documents": "This chapter has unsaved text; resolve it first",
+                "conflict": "You edited the same paragraph later, so nothing was undone",
+                "failed": "Couldn't undo; try again"
+            }
+        },
         "failure": {
             "unconfigured": "No writing model is set up yet",
             "auth": "The model service rejected this key",

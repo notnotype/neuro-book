@@ -1,0 +1,243 @@
+/**
+ * 稿纸上的 AI（docs/specs/workbench/inline-ai.md）在真实 Chrome 与生产构建上：样例作品《星瑕》的第二章，模型是本机的假端点。看真实浏览器才看得到的：
+ * 选区保活、流式出字、逐字对照、采纳写进磁盘、`Ctrl+Z` 一次退回，拍卡起稿，三档 AI 协助程度，右缘同时只开一样，纸顶撤回助手落盘的改动。
+ */
+
+import {execFile, spawn} from "node:child_process";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {promisify} from "node:util";
+
+import {expect, test} from "@playwright/test";
+import type {Browser, Page} from "@playwright/test";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
+
+import {endpointControl} from "./agent-chat";
+import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import type {ProcessHandle, ProductServer} from "./fixtures";
+
+test.describe.configure({mode: "serial"});
+test.use({viewport: {width: 1440, height: 900}});
+
+const CHAPTER = "manuscripts.binder/00002-用钱说话.md";
+const ORIGINAL = "星瑾没去碰那张卡。";
+const REWRITTEN = "星瑾没去碰那张卡，指尖在桌沿上停了一下。";
+const ASSISTANT = "她的声音很平，像在念一张收据，";
+const COMMENTED = "她看着蛋糕上的字";
+
+let tmp = "";
+let book = "";
+let endpoint: ProcessHandle & {readonly control: string; readonly child: ReturnType<typeof spawn>};
+let server: ProductServer;
+
+type Assist = "manual" | "light" | "deep";
+/** 引导里选的 AI 协助程度：写进用户设置文件再开页面。 */
+let settings: Record<string, unknown> = {};
+const setAssist = (assist: Assist): Promise<void> => writeFile(join(tmp, "state", "settings.json"), JSON.stringify({...settings, "nbook.onboarding/aiAssist": assist}));
+
+test.beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-e2e", "inline-ai");
+    book = join(tmp, "Book");
+    const stateRoot = join(tmp, "state");
+    const run = promisify(execFile);
+    const {stdout} = await run("bun", [join("scripts", "canon-sample.ts"), "--plot", book], {cwd: PACKAGE_ROOT});
+    const {projectId} = JSON.parse(stdout) as {projectId: string};
+    const file = join(book, CHAPTER);
+    const text = await readFile(file, "utf8");
+    await writeFile(file, text.replace(COMMENTED, `<comment body="补一个小动作">${COMMENTED}</comment>`));
+    // 服务起来以前写进账本的一轮助手改动：之后账本由打开作品的进程独占。
+    await run("bun", [join("e2e", "support", "seed-agent-edit.ts"), book, CHAPTER, "她的声音很平，", ASSISTANT, "加强质问的冷淡"], {cwd: PACKAGE_ROOT});
+
+    const child = spawn("bun", [join("e2e", "support", "agent-endpoint.ts")], {cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"]});
+    const handle = track(child);
+    const [, baseUrl, control] = await handle.waitFor(/READY (\S+) (\S+)/u);
+    endpoint = {...handle, control: control!, child};
+    settings = localModelSettings(baseUrl!);
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: book}]}));
+    await setAssist("light");
+    server = await startProductServer(stateRoot);
+});
+
+test.afterAll(async () => {
+    expect(await server.stop()).toBe(0);
+    endpoint.child.stdin?.end();
+    await endpoint.exit;
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+let errors: string[] = [];
+test.beforeEach(({page}) => {
+    errors = [];
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+});
+test.afterEach(() => {
+    expect(errors).toEqual([]);
+});
+
+const prose = (page: Page) => page.locator("[data-editor-prose]:visible").first();
+const disk = (): Promise<string> => readFile(join(book, CHAPTER), "utf8");
+
+async function openChapter(page: Page): Promise<void> {
+    await page.goto(new URL("/?project=book", server.url).href);
+    await page.locator("[data-workbench-shell]").getByText("用钱说话").first().click();
+    await expect(prose(page)).toContainText("星瑕决定从第二条开始");
+}
+
+/** 选中正文里的一段字，等编辑器自己的选区跟上（`docs/testing/browser-tests.md` 的键盘选字一节同理）。 */
+async function select(page: Page, text: string): Promise<void> {
+    await prose(page).click({position: {x: 80, y: 20}});
+    await prose(page).evaluate((root, wanted) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+            const at = (node as Text).data.indexOf(wanted);
+            if (at < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + wanted.length);
+            getSelection()!.removeAllRanges();
+            getSelection()!.addRange(range);
+            return;
+        }
+        throw new Error(`正文里没有 ${wanted}`);
+    }, text);
+    await expect.poll(() => selected(page)).toBe(text);
+}
+/** 编辑器状态里选着的字：焦点在别处时也读得到。 */
+const selected = (page: Page): Promise<string> => prose(page).evaluate((root) => {
+    const {state} = (root as HTMLElement & {editor: {state: {doc: {textBetween(from: number, to: number): string}; selection: {from: number; to: number}}}}).editor;
+    return state.doc.textBetween(state.selection.from, state.selection.to);
+});
+
+test("Ctrl+K 仍是链接、Ctrl+J 是改稿；选区一直画着，边写边出，逐字对照，采纳写进磁盘，Ctrl+Z 一次退回", async ({page}) => {
+    await openChapter(page);
+    await select(page, ORIGINAL);
+    await page.keyboard.press("Control+k");
+    await expect(page.locator("[data-inline-ai-prompt]")).toHaveCount(0);
+    await expect(page.locator("[data-markdown-text-prompt] input")).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await select(page, ORIGINAL);
+    await page.keyboard.press("Control+j");
+    const prompt = page.locator("[data-inline-ai-prompt]");
+    await expect(prompt.getByRole("textbox")).toBeFocused();
+    expect(await selected(page)).toBe(ORIGINAL);
+    await page.keyboard.type("补一个指尖的动作");
+
+    await endpointControl(endpoint.control).script({chunks: [REWRITTEN.slice(0, 9), REWRITTEN.slice(9)]});
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+    await expect(prose(page)).toContainText("指尖在桌沿上停了一下");
+    // 还没采纳：正文文件一个字没动。
+    expect(await disk()).toContain(ORIGINAL);
+
+    await page.locator("[data-inline-ai-accept]").click();
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).toContain(REWRITTEN);
+    await expect(page.locator("[data-inline-ai-undo]")).toBeVisible();
+    await prose(page).press("Control+z");
+    await expect(prose(page)).not.toContainText("指尖在桌沿上停了一下");
+    await page.keyboard.press("Control+s");
+    await expect.poll(disk).not.toContain(REWRITTEN);
+});
+
+test("深度共创：`/` 把没写的拍排在最前，选它就在原地写，菜单开着时文末入口让开；拒绝后正文不变", async ({page}) => {
+    await setAssist("deep");
+    await openChapter(page);
+    const before = await disk();
+    // 深度共创缺省展开搭子，拍标要左边有地方才画：收起来。
+    await page.getByRole("button", {name: "收起", exact: true}).click();
+    await expect(page.locator("[data-inline-ai-beat-mark]").first()).toBeVisible();
+    await expect(page.locator('[data-inline-ai-continue="beat"]')).toBeVisible();
+    await page.locator("[data-inline-ai-pick]").click();
+    await expect(page.getByRole("option").first()).toContainText("拍 1");
+    await expect(page.locator("[data-inline-ai-continue]")).toHaveCount(0);
+
+    await endpointControl(endpoint.control).script("雨檐很窄。\n\n*她在等我先开口。*");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-inline-ai-review="ready"]')).toBeVisible();
+    await expect(prose(page)).toContainText("她在等我先开口。");
+    // 心声不斜：强调换成楷体。
+    const voice = prose(page).locator("em", {hasText: "她在等我先开口"});
+    await expect(voice).toHaveCSS("font-style", "normal");
+    await page.locator("[data-inline-ai-reject]").click();
+    await expect(prose(page)).not.toContainText("她在等我先开口。");
+    await page.keyboard.press("Control+s");
+    // 焦点离开正文时可能先存过一次带空段的：以按下保存之后落盘的为准。
+    await expect.poll(disk).toBe(before);
+});
+
+async function footOf(browser: Browser, assist: Assist): Promise<{foot: string | null; menu: boolean}> {
+    await setAssist(assist);
+    const page = await (await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"})).newPage();
+    await openChapter(page);
+    const foot = page.locator("[data-inline-ai-continue]");
+    if (assist === "manual") await expect(foot).toHaveCount(0);
+    else await expect(foot).toBeVisible();
+    const kind = assist === "manual" ? null : await foot.getAttribute("data-inline-ai-continue");
+    await select(page, "星瑕决定从第二条开始。");
+    await expect(page.getByRole("toolbar").filter({visible: true}).first()).toBeVisible();
+    const menu = await page.locator("[data-inline-ai-entry]").count() > 0;
+    await page.context().close();
+    return {foot: kind, menu};
+}
+
+test("三档：纯手搓什么入口都没有，轻量协作一枚胶囊，深度共创摆着下一拍", async ({browser}) => {
+    expect(await footOf(browser, "manual")).toEqual({foot: null, menu: false});
+    expect(await footOf(browser, "light")).toEqual({foot: "plain", menu: true});
+    expect(await footOf(browser, "deep")).toEqual({foot: "beat", menu: true});
+});
+
+test("右缘同时只开一样：批注页边、本章剧情、硫酸纸、搭子；哪样开着都不盖住稿纸，页边也不压着收起的搭子", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const cards = page.locator("[data-markdown-comment-margin] [data-markdown-comment-card]");
+    const margin = page.getByRole("button", {name: "显示或隐藏批注页边"});
+    const paper = async (): Promise<{left: number; right: number}> => {
+        const box = (await prose(page).boundingBox())!;
+        return {left: box.x, right: box.x + box.width};
+    };
+    await margin.click();
+    await expect(cards.first()).toBeVisible();
+    const card = (await cards.first().boundingBox())!;
+    expect(card.x).toBeGreaterThan((await paper()).right);
+    const capsule = (await page.locator("[data-companion-capsule]").boundingBox())!;
+    expect(card.x + card.width).toBeLessThan(capsule.x);
+
+    for (const name of ["本章剧情", "硫酸纸"]) {
+        await page.getByRole("button", {name, exact: true}).first().click();
+        await expect(cards).toHaveCount(0);
+        // 开关没动：按批注页边，占着的让开，页边回来。
+        await margin.click();
+        await expect(cards.first()).toBeVisible();
+    }
+});
+
+test("批注转入改写：选中它批注的字、意见填进要求；纸顶撤回助手落盘的一轮，能重做，磁盘跟着变", async ({page}) => {
+    await setAssist("light");
+    await openChapter(page);
+    const cards = page.locator("[data-markdown-comment-margin] [data-markdown-comment-card]");
+    if (await cards.count() === 0) await page.getByRole("button", {name: "显示或隐藏批注页边"}).click();
+    await cards.first().hover();
+    await cards.first().getByRole("button", {name: "按批注改写"}).click();
+    await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toHaveValue("补一个小动作");
+    expect(await selected(page)).toBe(COMMENTED);
+    await page.locator("[data-inline-ai-cancel]").click();
+    expect(await disk()).toContain(`<comment body="补一个小动作">${COMMENTED}</comment>`);
+
+    await page.locator("[data-inline-ai-safety]").click();
+    await expect(page.locator("[data-inline-ai-safety-panel]")).toContainText("加强质问的冷淡");
+    const action = page.locator("[data-inline-ai-safety-action]");
+    await action.click();
+    await expect.poll(disk).not.toContain(ASSISTANT);
+    await expect(prose(page)).not.toContainText("像在念一张收据");
+    await expect(action).toHaveText("重做");
+    await action.click();
+    await expect.poll(disk).toContain(ASSISTANT);
+    await expect(prose(page)).toContainText("像在念一张收据");
+});

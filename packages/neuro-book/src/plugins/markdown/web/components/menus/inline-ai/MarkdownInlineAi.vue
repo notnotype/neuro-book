@@ -43,6 +43,8 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 const host = document.createElement("div");
 host.className = "nb-inline-draft-host";
 host.dataset.inlineDraftHost = "";
+// 滚进视野时底下多留一段：稿面右下角浮着收起的搭子（约 50px，离底 14px），窄屏上会压住最后一行的按钮。
+host.style.scrollMarginBlockEnd = "76px";
 
 const session = createInlineAiSession({
     editor: () => props.editor,
@@ -80,6 +82,21 @@ watch(phase, async (now) => {
     await nextTick();
     if (now === "prompt") promptCard.value?.focus();
     host.scrollIntoView({block: "nearest"});
+});
+
+// 边写边变长时跟着往下滚，正在写的那几行与“停下”一直看得见；作者自己滚过（回头看前文）就不再跟，直到下一次生成。
+watch(() => (phase.value === "streaming" ? props.editor : null), (editor, _before, onCleanup) => {
+    if (editor === null || typeof ResizeObserver !== "function") return;
+    const dom = editor.view.dom;
+    const observer = new ResizeObserver(() => host.scrollIntoView({block: "nearest"}));
+    const leave = (): void => observer.disconnect();
+    observer.observe(dom);
+    const events = ["wheel", "touchmove"] as const;
+    for (const event of events) dom.addEventListener(event, leave, {passive: true});
+    onCleanup(() => {
+        observer.disconnect();
+        for (const event of events) dom.removeEventListener(event, leave);
+    });
 });
 
 function focusBody(): void {

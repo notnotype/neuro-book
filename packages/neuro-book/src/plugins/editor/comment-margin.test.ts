@@ -7,6 +7,8 @@ import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
 
+import {ref} from "@vue/reactivity";
+
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -17,7 +19,7 @@ import {storageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageService} from "nbook/shared/storage";
 
-import {commentMarginOf, commentMarginStore, EDITOR_COMMENT_MARGIN_RECORD, memoryCommentMargin} from "./web/comment-margin-record";
+import {commentMarginOf, commentMarginStore, EDITOR_COMMENT_MARGIN_RECORD, memoryCommentMargin, toggleShownMargin} from "./web/comment-margin-record";
 import type {CommentMargin} from "./web/comment-margin-record";
 
 let tmp = "";
@@ -99,6 +101,24 @@ describe("批注页边的开关记录（markdown-editing.md 输出 33）", () =>
         second.margin.toggle();
         await waitUntil("开关写完", () => second.store.state.margin.queue === 0);
         expect(await stored(second.storage)).toEqual({on: false});
+    });
+
+    it("右缘被占着时按一下：占着的让开、开关落在开，不论原来是开是关；没被占时就是切换", () => {
+        const taken = ref(true);
+        const edge = {taken, yield: () => {
+            taken.value = false;
+        }};
+        const margin = memoryCommentMargin();
+        for (const before of [false, true]) {
+            taken.value = true;
+            expect(margin.on.value).toBe(before);
+            toggleShownMargin(margin, edge);
+            expect([margin.on.value, taken.value]).toEqual([true, false]);
+        }
+        toggleShownMargin(margin, edge);
+        expect(margin.on.value).toBe(false);
+        toggleShownMargin(margin, null);
+        expect(margin.on.value).toBe(true);
     });
 
     it("没有绑定作品时只在这次运行里记着", () => {

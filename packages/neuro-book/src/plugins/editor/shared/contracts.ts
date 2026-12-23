@@ -183,6 +183,9 @@ export interface EditorMarginSheet {
 }
 export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
 
+/** 稿面右缘被场景里别的东西占着（右岛、薄纸、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
+export const editorEdgeTakenKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/edge-taken");
+
 /**
  * Markdown 编辑器纸面的排版（`nbook.editor` 的“Markdown 正文”设置，docs/specs/workbench/editor.md 输出 52）：编辑器区从配置读成一份
  * 响应式的值，经注入交给 Markdown 控件（它在 markdown 插件里，跨插件只经这个文件）。没有注入时（Lab）控件用自己样式里的缺省。

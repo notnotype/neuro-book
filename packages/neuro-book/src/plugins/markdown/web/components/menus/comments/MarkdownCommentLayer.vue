@@ -30,10 +30,16 @@ const props = withDefaults(defineProps<{
     marginDrawn: boolean;
     /** 盖在稿面右缘的薄纸（输出 63）：和批注卡片用同一个页边，开着时 `marginDrawn` 恒为假。 */
     sheet?: EditorMarginSheet | null;
+    /** “按批注改写”的文字；正文里的 AI 用不了时为 null，卡片上没有这颗按钮。 */
+    rewriteLabel?: string | null;
     /** 按住 Ctrl 悬停出来的卡片：指针离开批注文字、又没进卡片多久（毫秒）收起；测试传小值，不用假计时器。 */
     closeDelay?: number;
-}>(), {sheet: null, closeDelay: 250});
-const emit = defineEmits<{(event: "writing", writing: boolean): void}>();
+}>(), {sheet: null, rewriteLabel: null, closeDelay: 250});
+const emit = defineEmits<{
+    (event: "writing", writing: boolean): void;
+    /** 按这条批注的意见改写它批注的文字；卡片已经收起。 */
+    (event: "rewrite", info: CommentInfo): void;
+}>();
 
 /** 每次选区或文档变化加一：列表与光标处的批注都是现算的，不缓存（缓存会让卡片上的序号对着旧文档）。 */
 const tick = ref(0);
@@ -100,6 +106,7 @@ const labels = computed<CommentCardLabels>(() => ({
     next: props.menus.label("commentNext"),
     edit: props.menus.label("commentEdit"),
     remove: props.menus.label("commentRemove"),
+    ...(props.rewriteLabel === null ? {} : {rewrite: props.rewriteLabel}),
     save: props.menus.label("commentSave"),
     cancel: props.menus.label("commentCancel"),
     body: props.menus.label("commentBody"),
@@ -545,6 +552,10 @@ function beginEdit(info: CommentInfo, at: number, back: ViewTarget | null = null
     writing.value = {ref: refOf(info), block: null, session, at, back};
 }
 
+function rewrite(info: CommentInfo): void {
+    closeView(false);
+    emit("rewrite", info);
+}
 /** “看”的卡片上点编辑。 */
 const editFromView = (info: CommentInfo): void => beginEdit(info, viewLine(viewing.value) ?? info.start, viewing.value);
 
@@ -650,6 +661,7 @@ defineExpose({
                     :session="0"
                     @edit="editFromView(info)"
                     @remove="remove(info)"
+                    @rewrite="rewrite(info)"
                     @previous="step(info, -1)"
                     @next="step(info, 1)"
                 />
@@ -674,6 +686,7 @@ defineExpose({
                 @update:draft="(text) => { draftText = text; }"
                 @edit="(info) => beginEdit(info, info.start)"
                 @remove="remove"
+                @rewrite="rewrite"
                 @select="select"
                 @submit="submit"
                 @cancel="endWriting(true)"

@@ -9,6 +9,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {documentCoordinatorKey} from "nbook/plugins/editor/shared/contracts";
+import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {historyProjectContract, historyRevertKey} from "../shared/contracts";
@@ -20,7 +21,7 @@ export const historyBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: documentCoordinatorKey, required: false}],
+        dependencies: [{key: documentCoordinatorKey, required: false}, {key: inlineAiKey, required: false}],
         provides: [historyRevertKey],
         remoteDelegates: [historyProjectContract],
         activate: async (context) => {
@@ -29,6 +30,9 @@ export const historyBrowserPlugin: PluginDefinition = {
                 client: context.remote.use(historyProjectContract),
                 documents: documents.status === "resolved" ? documents.instance : null,
             });
+            // 稿纸的撤回标记经它用到撤回：编辑器依赖 markdown、这里依赖编辑器，markdown 直接依赖这里会成环。
+            const inlineAi = await context.services.resolve(inlineAiKey);
+            if (inlineAi.status === "resolved" && !context.signal.aborted) context.signal.addEventListener("abort", inlineAi.instance.registerHistory(revert), {once: true});
             return {services: [provideService(historyRevertKey, revert)]};
         },
     })],
