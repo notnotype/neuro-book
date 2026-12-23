@@ -90,11 +90,14 @@ async function app(): Promise<App> {
 /**
  * 先开一次（环境变量关着，什么都不发），使用统计开着：“打开的本机日”记成今天；关掉再推两天。之后那次运行的每日上报才带使用档
  * （报的是上一个完整本机日，要晚于打开的那天）。
+ *
+ * 设置文件只在这一次写（同一个根再开时不动），所以要测在线心跳的用例在这里给 `heartbeat: true`；之后 `start` 里再给不起作用。
  */
-async function usageOnTwoDaysAgo(target: App): Promise<void> {
+async function usageOnTwoDaysAgo(target: App, options: {readonly heartbeat?: boolean} = {}): Promise<void> {
     const first = await telemetryWorld(target.dir, target.clock, {
         params: {release: true, origin: target.ingest.origin, random: Math.random},
         env: {NBOOK_TELEMETRY: "off"},
+        ...options,
         userSettings: {"nbook.telemetry/usage": true},
         noticeBeforeStart: NOTICE,
     });
@@ -109,7 +112,7 @@ interface StartOptions {
     /** 第一次开这个根时写进用户设置的两个开关（已有设置文件时不动）。 */
     readonly usage?: boolean;
     readonly basic?: boolean;
-    /** 在线心跳的开关；缺省关（`TelemetryWorldOptions.heartbeat`）。 */
+    /** 在线心跳的开关，同样只在第一次开这个根时写；缺省关（`TelemetryWorldOptions.heartbeat`）。 */
     readonly heartbeat?: boolean;
     readonly env?: Readonly<Record<string, string>>;
 }
@@ -171,8 +174,8 @@ describe("启动时按告知记录判（输出 14）", () => {
 
     it("使用档新增字段：使用档与立即事件停发，匿名档照发；要再次告知", async () => {
         const target = await app();
-        await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]}), heartbeat: true});
+        await usageOnTwoDaysAgo(target, {heartbeat: true});
+        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]})});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK, usage: PAUSED}, heartbeat: OK, event: PAUSED});
         expect(current.renotice).toEqual({kind: "fields", tiers: "usage"});
@@ -183,8 +186,8 @@ describe("启动时按告知记录判（输出 14）", () => {
 
     it("匿名档新增字段：每日上报与心跳停发，立即事件照发", async () => {
         const target = await app();
-        await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]}), heartbeat: true});
+        await usageOnTwoDaysAgo(target, {heartbeat: true});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]})});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: PAUSED, usage: PAUSED}, heartbeat: PAUSED, event: OK});
         expect(current.renotice).toEqual({kind: "fields", tiers: "anonymous"});
@@ -307,8 +310,8 @@ describe("只对开着的档再次告知（输出 14）", () => {
 describe("再次告知写下（输出 14）", () => {
     it("记录改成最新版本；这次运行里随即放行，写入口收到两档都在的一份，不隔一次启动", async () => {
         const target = await app();
-        await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]}), heartbeat: true});
+        await usageOnTwoDaysAgo(target, {heartbeat: true});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]})});
         expect((await status(world)).renotice).toEqual({kind: "fields", tiers: "both"});
         expect((await world.sendState())?.pending).toBeNull();
 
