@@ -180,14 +180,14 @@ describe("主创", () => {
     });
 
     test("输出 2：缺省的 edit 是 replace", async () => {
-        const w = await world({settings: {"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}}});
+        const w = await world({settings: {"nbook.agent/approvalMode": "yolo"}});
         const session = await createMain(w);
         expect(await editedBy(w, session, {path: "session://a.md", old_string: "甲", new_string: "乙"})).toBe("nbook.agent.edit-replace");
         expect(await readFile(join(w.stateRoot, "agent", "sessions", session.id, "home", "a.md"), "utf8")).toBe("乙\n");
     });
 
     test("输出 2、3、18：绑定能去掉 shell 与 eval（节也没有了）、换一种 edit；必需的去不掉", async () => {
-        const w = await world({settings: {"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}, "nbook.agent/toolBindings": {[MAIN_PROFILE]: {added: ["nbook.agent.edit"], removed: ["nbook.agent.shell", "nbook.agent.eval", "nbook.agent.edit-replace", "nbook.agent.read"]}}}});
+        const w = await world({settings: {"nbook.agent/approvalMode": "yolo", "nbook.agent/toolBindings": {[MAIN_PROFILE]: {added: ["nbook.agent.edit"], removed: ["nbook.agent.shell", "nbook.agent.eval", "nbook.agent.edit-replace", "nbook.agent.read"]}}}});
         const session = await createMain(w);
         const request = await turn(session, "开始");
         expect(request.system).not.toContain("<shell>");

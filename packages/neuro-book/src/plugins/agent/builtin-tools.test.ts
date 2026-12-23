@@ -88,7 +88,7 @@ function testPlugin(): PluginDefinition {
 
 async function world(): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN]: {approvalMode: "yolo"}, [REPLACE]: {approvalMode: "yolo"}, [ASK_FORM]: {approvalMode: "yolo"}, [ASK_FIXED]: {approvalMode: "yolo"}}}});
+    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"}});
     worlds.push(created);
     return created;
 }

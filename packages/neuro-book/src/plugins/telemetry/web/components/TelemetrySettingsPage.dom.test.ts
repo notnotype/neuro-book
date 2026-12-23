@@ -101,7 +101,7 @@ describe("TelemetrySettingsPage", () => {
         const {host, failures} = await render();
         host.user.failWrites("write-failed");
         toggle("heartbeat").click();
-        await expect.poll(() => failures).toEqual(["在线心跳"]);
+        await expect.poll(() => failures).toEqual(["开着时报一声在线"]);
         expect(toggle("heartbeat").getAttribute("aria-checked")).toBe("true");
     });
 
@@ -144,10 +144,10 @@ describe("TelemetrySettingsPage", () => {
         expect(document.querySelector("[data-telemetry-reason]")).toBeNull();
     });
 
-    it("“查看”展开下一份的原文（等宽代码块），再点收起；按钮的文字与 aria-expanded 跟着换", async () => {
+    it("“看看下一份发什么”展开下一份的原文（等宽代码块），再点收起；按钮的文字与 aria-expanded 跟着换", async () => {
         const {opened} = await render({preview: {state: "pending", body: BODY}});
         const button = previewButton();
-        expect(button.textContent?.trim()).toBe("查看");
+        expect(button.textContent?.trim()).toBe("看看下一份发什么");
         expect(button.getAttribute("aria-expanded")).toBe("false");
         expect(body()).toBeNull();
 

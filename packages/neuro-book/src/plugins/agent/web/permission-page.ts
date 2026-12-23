@@ -1,6 +1,6 @@
 /**
- * “权限规则”页的包装（permissions.md 输出 22）：页面组件只吃普通的属性，能在 Lab 里直接摆；这里读配置与项目规则文件，把改动写回用户层，
- * 写失败交给窗口通知。做法同模型设置页（`nbook.models` 的 `pages.ts`）。
+ * “动手前先问”页的包装（permissions.md 输出 22）：规则与“以后都允许”共用一个写入队列，作品的规则文件要向服务端读，这两样在这里做；
+ * 别的设置项由页面里的行自己写。
  */
 
 import {defineComponent, h, onMounted, shallowRef} from "vue";
@@ -10,7 +10,7 @@ import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 import type {TextResolver} from "nbook/shared/localized-text";
-import type {SettingDefinition, SettingsService, SettingWriteResult} from "nbook/shared/settings";
+import type {SettingsService, SettingWriteResult} from "nbook/shared/settings";
 
 import type {Rule} from "../shared/permissions";
 import type {agentSessionsContract} from "../shared/remote";
@@ -26,6 +26,9 @@ export function permissionsPage(component: Component, deps: {
     readonly text: TextResolver;
     readonly writer: RulesWriter;
     readonly report: (code: string, message: string) => void;
+    /** 装着 Bot 插件时才有“每个 Bot 的档位”一行；渲染时现读，插件晚激活或停用都跟着变。 */
+    readonly hasBots: () => boolean;
+    readonly openBots: () => void;
 }): Component {
     return defineComponent({
         name: "PermissionsSettingsPage",
@@ -48,7 +51,6 @@ export function permissionsPage(component: Component, deps: {
                 if (result.ok) return;
                 props.context.reportWriteFailure(deps.text.t(agentText("permissions.notSaved")), {reason: settingsFailureText(result.code, deps.text), detail: result.detail, uncertain: result.code === "unknown-outcome"});
             };
-            const write = <T>(setting: SettingDefinition<T>, value: T): void => void deps.settings.update(setting, value as never).then(reportIfFailed);
             const writeRules = (rules: Rule[]): void => {
                 editing.value = rules;
                 writing += 1;
@@ -59,13 +61,13 @@ export function permissionsPage(component: Component, deps: {
                 });
             };
             return () => h(component, {
+                context: props.context,
+                settings: deps.settings,
                 rules: editing.value ?? deps.settings.get(agentSettings.settings.permissionRules),
                 projectRules: projectRules.value,
-                projectTitle: props.context.projectTitle.value,
-                writable: props.context.writable.value,
-                modeWriteAction: deps.settings.get(agentSettings.settings.modeWriteAction),
+                hasBots: deps.hasBots(),
                 onChange: writeRules,
-                onModeWriteAction: (value: "deny" | "ask") => write(agentSettings.settings.modeWriteAction, value),
+                onOpenBots: deps.openBots,
             });
         },
     });

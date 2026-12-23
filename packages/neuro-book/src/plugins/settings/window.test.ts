@@ -30,7 +30,7 @@ import {Type} from "typebox";
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
-import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
+import {appearanceSetting, THEME_SETTINGS_PAGE, themeSetting} from "nbook/plugins/workbench/shared/contracts";
 import {descriptor as workbenchDescriptor} from "nbook/plugins/workbench/plugin";
 import {clockKey, windowConnectionKey, windowDesktopKey, windowPluginsKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -48,15 +48,25 @@ import type {SettingsWorld} from "./testing/world";
 import type {SettingsPageImplementation} from "./web/contracts";
 import {settingsBrowserCore} from "./web/plugin";
 import {createSettingsWindow, defaultSettingsWindowSize, FILE_SECTION_ID, MIN_SETTINGS_WINDOW_SIZE, OTHER_SECTION_ID, settingsWindowSize} from "./web/settings-window";
-import type {RememberedSettingsWindowSize, SettingsLeaveTarget, SettingsWindow} from "./web/settings-window";
+import type {RememberedSettingsWindowSize, SettingsLeaveTarget, SettingsListView, SettingsWindow} from "./web/settings-window";
 import {settingsWindowSourceKey} from "./web/window-source";
 import type {SettingsWindowSource, WindowSetting} from "./web/window-source";
 import {settingsTestText} from "./testing/text";
 
 const silent = {error: () => undefined};
-/** 工作台描述里的配置项（主题、明暗），不装它的浏览器入口：外观分区里的两项要有人声明。 */
-const workbenchDeclarations: PluginDefinition = {id: workbenchDescriptor.id, entries: [], contributions: workbenchDescriptor.contributions ?? []};
 const title = (zh: string) => ({"zh-CN": zh, "en-US": zh});
+/**
+ * 工作台描述里的配置项（主题、明暗），不装它的浏览器入口。产品里这两项由工作台自己的页面画；这里没有那个页面，
+ * 用同一个 id 的通用列表分区顶着：测的是窗口与通用列表，写的是真的设置键。
+ */
+const workbenchDeclarations: PluginDefinition = {
+    id: workbenchDescriptor.id,
+    entries: [],
+    contributions: [
+        ...workbenchDescriptor.contributions ?? [],
+        {capability: SETTINGS_SECTIONS_POINT, id: THEME_SETTINGS_PAGE, declaration: {title: title("主题"), icon: "i-lucide-palette", category: "app", place: "appearance", order: 30} satisfies SettingsSectionDeclaration},
+    ],
+};
 
 interface Recorder {
     readonly notices: NotificationInput[];
@@ -224,6 +234,14 @@ const notes = {
 const misc = defineSetting({plugin: "x.misc", name: "flag", schema: Type.Boolean(), default: false, title: title("癸")});
 
 const keysOf = (settings: ReadonlyArray<WindowSetting>): string[] => settings.map((setting) => setting.definition.key);
+const navIds = (window: SettingsWindow): string[] => window.nav.value.flatMap((group) => group.items).map((item) => item.id);
+
+/** 眼前这一页里的这个通用列表分区。 */
+function listOf(window: SettingsWindow, id: string): SettingsListView {
+    const part = window.current.value?.parts.find((candidate) => candidate.id === id);
+    if (part?.kind !== "list") throw new Error(`${id} 应是眼前这一页里的列表分区`);
+    return part;
+}
 
 describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
     async function catalog(bound = false) {
@@ -237,25 +255,47 @@ describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
         return {...started, ...windowFor(started.probe, bound)};
     }
 
-    it("三组自上而下应用、AI、插件，组内按 order、同值按 id；“其它”与“设置文件”排在插件组最后", async () => {
+    it("固定的几页在前，没有分区的页不列；没写 place 的分区各占一页，按 category 分组、组内按 order、同值按 id", async () => {
         const {window} = await catalog();
-        expect(window.nav.value.map((group) => [group.category, group.items.map((item) => item.id)])).toEqual([
-            ["app", ["x.notes.first", "nbook.appearance"]],
-            ["ai", ["x.notes.page"]],
-            ["plugins", ["x.notes.main", "x.notes.user", OTHER_SECTION_ID, FILE_SECTION_ID]],
+        expect(window.nav.value.map((group) => group.items.map((item) => item.id))).toEqual([
+            ["appearance"],
+            ["advanced"],
+            ["x.notes.first"],
+            ["x.notes.page"],
+            ["x.notes.main", "x.notes.user"],
         ]);
-        // 刷新后回到第一个分区。
-        expect(window.section.value).toBe("x.notes.first");
-        // 没有可列的项的 list 分区停用，以原因作提示。
-        expect(window.nav.value.flatMap((group) => group.items).find((item) => item.id === "x.notes.first")?.unavailable).toBe(t("model.emptySection"));
+        // 刷新后回到左栏第一页的第一个分区。
+        expect([window.place.value, window.section.value]).toEqual(["appearance", "nbook.appearance"]);
+        // “插件设置”与“设置文件”排在“高级”的最后；占满整块的设置文件只露一行入口。
+        window.select("advanced");
+        expect(window.current.value!.parts.slice(-2).map((part) => [part.id, part.kind])).toEqual([[OTHER_SECTION_ID, "list"], [FILE_SECTION_ID, "entry"]]);
+    });
+
+    it("写了同一个 place 的分区叠在一页里，按 order 排、各有小标题；选其中一个就到这一页并指出它；整块的分区进到它里面、可以退回来", async () => {
+        const sections = {
+            "x.notes.b": list({place: "works", order: 20, title: title("乙分区")}),
+            "x.notes.a": list({place: "works", order: 10, category: "ai", title: title("甲分区")}),
+            "x.notes.block": pageSection({place: "works", order: 30, layout: "fill", title: title("整块")}),
+        };
+        const started = await start([contributor("x.notes", sections, toggle(), [])]);
+        const {window} = windowFor(started.probe, false);
+        window.openWindow({section: "x.notes.b"});
+        expect(window.place.value).toBe("works");
+        expect(window.current.value).toMatchObject({id: "works", title: t("places.works"), inside: null, fill: false});
+        expect(window.current.value!.parts.map((part) => [part.id, part.kind, part.title])).toEqual([["x.notes.a", "list", "甲分区"], ["x.notes.b", "list", "乙分区"], ["x.notes.block", "entry", null]]);
+        expect(window.spotlight.value).toMatchObject({section: "x.notes.b", key: null});
+
+        window.select("x.notes.block");
+        expect(window.current.value).toMatchObject({id: "works", inside: {id: "x.notes.block", title: "整块"}, fill: true});
+        expect(window.current.value!.parts.map((part) => [part.id, part.kind])).toEqual([["x.notes.block", "page"]]);
+        window.leaveInside();
+        expect(window.current.value).toMatchObject({id: "works", inside: null});
     });
 
     it("分区里先列没写小组的项，再按声明的顺序列小组；组内按 order、同值按键；指向没有声明的小组按没写处理并记诊断", async () => {
         const {window, recorder} = await catalog();
         window.select("x.notes.main");
-        const view = window.current.value;
-        if (view?.kind !== "list") throw new Error("x.notes.main 应是 list 分区");
-        expect(view.groups.map((group) => [group.id, group.title, keysOf(group.settings)])).toEqual([
+        expect(listOf(window, "x.notes.main").groups.map((group) => [group.id, group.title, keysOf(group.settings)])).toEqual([
             [null, null, ["x.notes/delta", "x.notes/gamma"]],
             ["basics", "基础", ["x.notes/beta", "x.notes/alpha"]],
             ["advanced", "高级", ["x.notes/userOnly"]],
@@ -266,19 +306,18 @@ describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
     it("没写分区与指向不存在的分区的项进“其它”，按声明者插件分小组（后者记诊断）；指向 page 分区的项不在任何列表里", async () => {
         const {window, recorder} = await catalog();
         window.select(OTHER_SECTION_ID);
-        const view = window.current.value;
-        if (view?.kind !== "list") throw new Error("“其它”应是 list 分区");
+        const view = listOf(window, OTHER_SECTION_ID);
         expect(view.title).toBe(t("model.otherTitle"));
         expect(view.groups.map((group) => [group.title, keysOf(group.settings)])).toEqual([
             ["x.misc", ["x.misc/flag"]],
             ["x.notes", ["x.notes/loose", "x.notes/orphan"]],
         ]);
         expect(recorder.reports).toContain("Setting x.notes/orphan points to section x.notes.nowhere, which does not exist; it goes under \"Other\"");
-        const listed = window.nav.value.flatMap((group) => group.items).flatMap((item) => {
-            window.select(item.id);
-            const current = window.current.value;
-            return current?.kind === "list" ? current.groups.flatMap((group) => keysOf(group.settings)) : [];
+        const listed = navIds(window).flatMap((id) => {
+            window.select(id);
+            return window.current.value!.parts.flatMap((part) => (part.kind === "list" ? part.groups.flatMap((group) => keysOf(group.settings)) : []));
         });
+        expect(listed).toContain("x.notes/loose");
         expect(listed).not.toContain("x.notes/paged");
     });
 
@@ -288,41 +327,55 @@ describe("左栏与配置项的落位（输出 1、2、8、12）", () => {
         for (const desktop of [false, true]) {
             const {probe} = await start([contributor("x.shell", sections, toggle(), [windowOnly, notes.gamma])], false, desktop);
             const {window, recorder} = windowFor(probe, false);
-            const ids = window.nav.value.flatMap((group) => group.items).map((item) => item.id);
-            expect(ids.includes("x.shell.window"), String(desktop)).toBe(desktop);
-            expect(ids).not.toContain(OTHER_SECTION_ID);
+            expect(navIds(window).includes("x.shell.window"), String(desktop)).toBe(desktop);
+            expect(window.openWindow({section: OTHER_SECTION_ID})).toMatchObject({ok: false});
             expect(recorder.reports).toEqual([]);
             window.openWindow({section: "x.shell.main"});
             window.search("窗口缩放比例");
-            const view = window.current.value;
-            if (view?.kind !== "search") throw new Error("应是搜索结果");
-            expect(view.list.groups.flatMap((group) => keysOf(group.settings))).toEqual(desktop ? ["x.shell/zoom"] : []);
+            expect(window.hits.value.map((hit) => hit.key)).toEqual(desktop ? ["x.shell/zoom"] : []);
         }
     });
 
     it("没有落到“其它”的项时不出现“其它”", async () => {
         const {probe} = await start([contributor("x.notes", {"x.notes.main": list()}, toggle(), [notes.gamma])]);
         const {window} = windowFor(probe, false);
-        expect(window.nav.value.flatMap((group) => group.items).map((item) => item.id)).not.toContain(OTHER_SECTION_ID);
+        window.select("advanced");
+        expect(window.current.value!.parts.map((part) => part.id)).not.toContain(OTHER_SECTION_ID);
     });
 
-    it("本作品标签：只允许用户层的项不列出、分区末尾列出它们；全是这样的 list 分区与 layers 不含本作品的 page 分区停用并给原因", async () => {
+    it("看着一本书：共用的项照样列；整页都共用的在左栏标出来、页顶给提示，点得开", async () => {
         const {window} = await catalog(true);
         window.setLayer("project");
-        const items = new Map(window.nav.value.flatMap((group) => group.items).map((item) => [item.id, item.unavailable]));
-        expect(items.get("x.notes.main")).toBeNull();
-        expect(items.get("x.notes.user")).toBe(t("model.userOnlySection"));
-        expect(items.get("x.notes.page")).toBe(t("model.userOnlySection"));
+        const shared = new Map(window.nav.value.flatMap((group) => group.items).map((item) => [item.id, item.shared]));
+        expect([shared.get("x.notes.main"), shared.get("x.notes.user"), shared.get("x.notes.page")]).toEqual([false, true, true]);
         window.select("x.notes.main");
-        const view = window.current.value;
-        if (view?.kind !== "list") throw new Error("x.notes.main 应是 list 分区");
-        expect(view.groups.flatMap((group) => keysOf(group.settings))).not.toContain("x.notes/userOnly");
-        expect(view.excluded).toEqual(["戊"]);
-        // 当前分区在新标签下不可用：右边原位给原因（输出 8）。
+        expect(window.current.value?.notice).toBeNull();
+        expect(listOf(window, "x.notes.main").groups.flatMap((group) => keysOf(group.settings))).toContain("x.notes/userOnly");
         window.select("x.notes.user");
-        expect(window.current.value?.unavailable).toBe(t("model.userOnlySection"));
+        expect(window.current.value?.notice).toBe("shared");
+        expect(listOf(window, "x.notes.user")).toMatchObject({shared: true});
         window.setLayer("user");
-        expect(window.current.value?.unavailable).toBeNull();
+        expect(window.current.value?.notice).toBeNull();
+    });
+
+    it("看着所有作品：只能给单本书设的项不列、名字写在分区末尾；整个分区都这样时不列，整页都这样时页顶给提示", async () => {
+        const only = (name: string, zh: string, section: string) => defineSetting({plugin: "x.book", name, schema: Type.Boolean(), default: false, title: title(zh), section, layers: ["project"]});
+        const both = defineSetting({plugin: "x.book", name: "both", schema: Type.Boolean(), default: false, title: title("都行"), section: "x.book.mixed"});
+        const sections = {"x.book.mixed": list(), "x.book.only": list({title: title("只给书")}), "x.book.stacked": list({place: "works"}), "x.book.time": list({place: "works", title: title("时间")})};
+        const settings = [only("one", "单本书的", "x.book.mixed"), both, only("two", "也是", "x.book.only"), only("three", "历法", "x.book.time")];
+        const started = await start([contributor("x.book", sections, toggle(), settings)], true);
+        const {window} = windowFor(started.probe, true);
+        window.select("x.book.mixed");
+        expect(listOf(window, "x.book.mixed").groups.flatMap((group) => keysOf(group.settings))).toEqual(["x.book/both"]);
+        expect(listOf(window, "x.book.mixed").excluded).toEqual(["单本书的"]);
+        window.select("works");
+        expect(window.current.value!.parts.map((part) => part.id)).toEqual(["x.book.stacked"]);
+        window.select("x.book.only");
+        expect(window.current.value).toMatchObject({notice: "project-only", parts: []});
+        window.setLayer("project");
+        expect(window.current.value).toMatchObject({notice: null});
+        window.select("works");
+        expect(window.current.value!.parts.map((part) => part.id)).toEqual(["x.book.stacked", "x.book.time"]);
     });
 });
 
@@ -338,9 +391,10 @@ describe("只读目录（输出 24）", () => {
         const view = window.catalogView();
 
         expect(view.bound).toBe(false);
-        expect(view.sections.map((section) => section.id)).toEqual(window.nav.value.flatMap((group) => group.items).map((item) => item.id));
-        expect(view.sections.find((section) => section.id === "x.notes.first")).toMatchObject({title: "最先", kind: "list"});
-        expect(view.sections.find((section) => section.id === "x.notes.page")).toEqual({id: "x.notes.page", title: "页面", kind: "page", layers: ["user"], keywords: ["笔记页面"]});
+        expect([...new Set(view.sections.map((section) => section.nav))]).toEqual(navIds(window));
+        expect(view.sections.find((section) => section.id === "x.notes.first")).toMatchObject({title: "最先", kind: "list", nav: "x.notes.first", entry: false});
+        expect(view.sections.find((section) => section.id === FILE_SECTION_ID)).toMatchObject({nav: "advanced", entry: true});
+        expect(view.sections.find((section) => section.id === "x.notes.page")).toEqual({id: "x.notes.page", nav: "x.notes.page", entry: false, title: "页面", kind: "page", layers: ["user"], keywords: ["笔记页面"]});
         expect(view.settings.filter((setting) => setting.section === "x.notes.main").map((setting) => setting.key)).toEqual(["x.notes/delta", "x.notes/gamma", "x.notes/beta", "x.notes/alpha", "x.notes/userOnly"]);
         expect(view.settings.find((setting) => setting.key === "x.notes/userOnly")).toEqual({key: "x.notes/userOnly", title: "戊", description: null, section: "x.notes.main", layers: ["user"]});
         expect(view.settings.filter((setting) => setting.section === OTHER_SECTION_ID).map((setting) => setting.key)).toEqual(["x.misc/flag", "x.notes/lonely", "x.notes/loose", "x.notes/orphan"]);
@@ -397,11 +451,11 @@ describe("打开窗口（输出 15、16）", () => {
         expect([window.open.value, window.section.value, window.layer.value]).toEqual([true, "x.notes.main", "project"]);
     });
 
-    it("缺省尺寸跟页面变大：四周各留 48，至多 1120×860，不小于下限 600×400", () => {
-        expect(defaultSettingsWindowSize({width: 1920, height: 1080})).toEqual({width: 1120, height: 860});
+    it("缺省尺寸跟页面变大：四周各留 48，至多 1120×804，不小于下限 600×400", () => {
+        expect(defaultSettingsWindowSize({width: 1920, height: 1080})).toEqual({width: 1120, height: 804});
         expect(defaultSettingsWindowSize({width: 1440, height: 900})).toEqual({width: 1120, height: 804});
         expect(defaultSettingsWindowSize({width: 1100, height: 700})).toEqual({width: 1004, height: 604});
-        expect(defaultSettingsWindowSize({width: 1216, height: 956})).toEqual({width: 1120, height: 860});
+        expect(defaultSettingsWindowSize({width: 1216, height: 899})).toEqual({width: 1120, height: 803});
         expect(defaultSettingsWindowSize({width: 390, height: 300})).toEqual(MIN_SETTINGS_WINDOW_SIZE);
     });
 
@@ -424,8 +478,8 @@ describe("打开窗口（输出 15、16）", () => {
         const {window} = windowFor(started.probe, false);
         window.resize({width: 1100});
         expect(window.rememberedSize.value).toEqual({width: 1100});
-        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 900})).toEqual({width: 1100, height: 804});
-        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 1000})).toEqual({width: 1100, height: 860});
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 800})).toEqual({width: 1100, height: 704});
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 1000})).toEqual({width: 1100, height: 804});
         // 页面变窄也不改记住的宽度：调过的边归用户。
         expect(settingsWindowSize(window.rememberedSize.value, {width: 1100, height: 700})).toEqual({width: 1100, height: 604});
     });
@@ -556,65 +610,53 @@ describe("搜索（输出 21）", () => {
         return opened.window;
     }
 
-    const results = (window: SettingsWindow) => {
-        const view = window.current.value;
-        if (view?.kind !== "search") throw new Error("应是搜索结果");
-        return {groups: view.list.groups.map((group) => [group.id, group.title, keysOf(group.settings)]), pages: view.pages.map((page) => page.id)};
-    };
+    const results = (window: SettingsWindow) => window.hits.value.map((hit) => [hit.target, hit.key]);
 
-    it("比对标题、说明、键与固定选项名，两种语言都比、不分大小写；每个词都要命中；按分区分组", async () => {
+    it("比对标题、说明、键与固定选项名，两种语言都比、不分大小写；每个词都要命中；词拆开交给呈现", async () => {
         const window = await searching();
         for (const query of ["语气", "TONE", "口吻", "x.notes/tone", "紧张", "Tense", "voice continuing"]) {
             window.search(query);
-            expect(results(window).groups, query).toEqual([["x.notes.main#", "笔记", ["x.notes/tone"]]]);
+            expect(results(window), query).toEqual([["x.notes.main", "x.notes/tone"]]);
         }
         window.search("语气 字体");
-        expect(results(window)).toEqual({groups: [], pages: []});
-        window.search("fontfamily");
-        expect(results(window).groups).toEqual([["x.notes.main#", "笔记", ["x.notes/fontFamily"]]]);
-    });
-
-    it("结果按分区与小组各成一组：有小组时组标题是小组名、所属分区名另给，没有小组时组标题就是分区名；词拆开交给呈现", async () => {
-        const window = await searching();
-        window.search("x.notes/font");
-        const view = window.current.value;
-        if (view?.kind !== "search") throw new Error("应是搜索结果");
-        expect(view.words).toEqual(["x.notes/font"]);
-        expect(view.list.groups.map((group) => [group.id, group.title, group.parent ?? null, keysOf(group.settings)])).toEqual([
-            ["x.notes.main#", "笔记", null, ["x.notes/fontFamily"]],
-            ["x.notes.main#editor", "编辑器", "笔记", ["x.notes/fontSize"]],
-        ]);
+        expect(results(window)).toEqual([]);
         window.search("  Voice   CONTINUING ");
-        const split = window.current.value;
-        expect(split?.kind === "search" ? split.words : null).toEqual(["voice", "continuing"]);
+        expect(window.words.value).toEqual(["voice", "continuing"]);
     });
 
-    it("page 分区按标题、说明、keywords 与指向它的配置项命中，只给“打开”；只列当前标签下可用的", async () => {
+    it("每条命中写着在哪一页；靠选项命中时带上那个选项；名字对上的排在靠别的对上的前面", async () => {
+        const window = await searching();
+        window.search("紧张");
+        expect(window.hits.value[0]).toMatchObject({title: "语气", note: t("window.hitChoice", {place: "笔记", choice: "紧张"})});
+        // “主题”的说明里也有这个字：名字对上的两项排在它前面，虽然它的页在左栏更靠上。
+        window.search("字");
+        expect(window.hits.value.map((hit) => [hit.title, hit.note])).toEqual([["字体", "笔记"], ["字号", "笔记"], ["主题", "外观"]]);
+        window.search("外观");
+        expect(window.hits.value[0]).toMatchObject({target: "appearance", key: null, note: t("window.wholePage")});
+    });
+
+    it("page 分区按标题、说明、keywords 命中，指向它的配置项各自命中；看着一本书时共用的照样找得到", async () => {
         const window = await searching(true);
         window.search("api KEY");
-        expect(results(window).pages).toEqual(["x.notes.page"]);
-        window.search("密钥");
-        expect(results(window).pages).toEqual(["x.notes.page", "x.notes.user"]);
+        expect(results(window)).toEqual([["x.notes.page", null]]);
         window.search("接口地址");
-        expect(results(window).pages).toEqual(["x.notes.page"]);
+        expect(results(window)).toEqual([["x.notes.page", "x.notes/endpoint"]]);
         window.setLayer("project");
         window.search("密钥");
-        expect(results(window).pages).toEqual(["x.notes.page"]);
-        // 只允许用户层的项在本作品标签下不列出。
+        expect(results(window)).toEqual([["x.notes.page", null], ["x.notes.user", null]]);
         window.search("fontfamily");
-        expect(results(window).groups).toEqual([]);
+        expect(results(window)).toEqual([["x.notes.main", "x.notes/fontFamily"]]);
     });
 
-    it("搜索时当前分区不变；清空回到原分区；选一个分区或打开命中的页面时清空搜索；关窗口清空", async () => {
+    it("搜索时右边不动；落到一条命中就去那一页并指出那一行、搜索词留着；清空搜索留在落到的地方；关窗口清空", async () => {
         const window = await searching();
-        window.search("语气");
+        window.search("接口地址");
         expect(window.section.value).toBe("x.notes.main");
-        expect(window.current.value?.kind).toBe("search");
+        window.land(window.hits.value[0]!);
+        expect([window.section.value, window.query.value]).toEqual(["x.notes.page", "接口地址"]);
+        expect(window.spotlight.value).toMatchObject({section: "x.notes.page", key: "x.notes/endpoint"});
         window.search("");
-        expect(window.current.value?.id).toBe("x.notes.main");
-        window.search("密钥");
-        window.select("x.notes.page");
-        expect([window.query.value, window.current.value?.id]).toEqual(["", "x.notes.page"]);
+        expect(window.current.value?.id).toBe("x.notes.page");
         window.search("语气");
         window.close();
         window.openWindow({});
@@ -637,7 +679,7 @@ describe("未保存保护（输出 22）", () => {
         return {window, context};
     }
 
-    it("切分区、切标签、关窗口、命令打开别的分区、开始搜索：先等确认，原处不变；取消留在原处", async () => {
+    it("切分区、切标签、关窗口、命令打开别的分区、落到搜索命中：先等确认，原处不变；取消留在原处；只搜索不用确认", async () => {
         const {window} = await dirtyPage();
         const attempts: Array<[string, () => void, SettingsLeaveTarget]> = [
             ["切分区", () => window.select("x.notes.other"), {kind: "section", id: "x.notes.other"}],
@@ -645,7 +687,7 @@ describe("未保存保护（输出 22）", () => {
             ["关窗口", () => window.close(), {kind: "close"}],
             ["齿轮", () => void window.toggleWindow(), {kind: "close"}],
             ["命令", () => void window.openWindow({section: "nbook.appearance"}), {kind: "open", section: "nbook.appearance"}],
-            ["搜索", () => window.search("语气"), {kind: "search", query: "语气"}],
+            ["落到搜索命中", () => window.land({key: themeSetting.key, target: "nbook.appearance", title: "主题", note: "外观", place: "appearance", icon: ""}), {kind: "section", id: "nbook.appearance", key: themeSetting.key}],
         ];
         for (const [name, act, target] of attempts) {
             act();
@@ -655,13 +697,9 @@ describe("未保存保护（输出 22）", () => {
             expect(window.leaving.value).toBeNull();
             expect(window.unsaved.value).toBe(true);
         }
-        // 先敲空白再敲字：只有空白时页面还挂着、不用确认，变成真的在搜索那一下要确认（审查发现：原来绕过了保护）。
-        window.search(" ");
-        expect([window.leaving.value, window.current.value?.id]).toEqual([null, "x.notes.page"]);
-        window.search(" 语气");
-        expect(window.leaving.value).toEqual({kind: "search", query: " 语气"});
-        expect(window.unsaved.value).toBe(true);
-        window.cancelLeave();
+        // 搜索只换左栏列的东西，页面还挂着。
+        window.search("主题");
+        expect([window.leaving.value, window.current.value?.id, window.unsaved.value]).toEqual([null, "x.notes.page", true]);
         window.search("");
         // 留在原处的动作不用确认：再选当前分区、命令只聚焦。
         window.select("x.notes.page");
@@ -886,10 +924,8 @@ async function world(files: {readonly user?: string; readonly project?: string} 
 }
 
 const themeOf = (window: SettingsWindow): WindowSetting => {
-    const appearance = window.current.value;
-    if (appearance?.kind !== "list") throw new Error("当前分区应是外观");
-    const found = appearance.groups.flatMap((group) => group.settings).find((entry) => entry.definition.key === themeSetting.key);
-    if (found === undefined) throw new Error("外观分区里没有主题");
+    const found = listOf(window, THEME_SETTINGS_PAGE).groups.flatMap((group) => group.settings).find((entry) => entry.definition.key === themeSetting.key);
+    if (found === undefined) throw new Error("外观那一页里没有主题");
     return found;
 };
 
@@ -989,12 +1025,12 @@ describe("层的说明（输出 13）", () => {
 });
 
 describe("设置文件视图（输出 23）：经远程合同整份读写，真实设置文件", () => {
-    it("“设置文件”是左栏固定的一项，编辑当前标签那一层；项目层带文件路径，用户层不带", async () => {
+    it("“设置文件”总在“高级”页里，编辑当前标签那一层；项目层带文件路径，用户层不带", async () => {
         const {world: created, window} = await world();
         window.openWindow({section: FILE_SECTION_ID});
-        expect(window.current.value).toMatchObject({kind: "file", id: FILE_SECTION_ID, title: t("model.fileTitle"), layer: "user", path: null});
+        expect(window.current.value).toMatchObject({id: "advanced", inside: {id: FILE_SECTION_ID, title: t("model.fileTitle")}, fill: true, parts: [{kind: "file", layer: "user", path: null}]});
         window.setLayer("project");
-        expect(window.current.value).toMatchObject({kind: "file", layer: "project", path: created.projectFile});
+        expect(window.current.value).toMatchObject({parts: [{kind: "file", layer: "project", path: created.projectFile}]});
     });
 
     it("读出全文，整份写入原样落盘（注释与未声明的键保留），本窗口随即是新值", async () => {

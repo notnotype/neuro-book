@@ -3,13 +3,10 @@
         "nbook": {
             "appearance": {
                 "title": "外观",
-                "description": "界面的主题、明暗与语言",
+                "description": "界面的语言与拖动手感",
                 "groups": {
                     "ui": {
                         "title": "界面"
-                    },
-                    "language": {
-                        "title": "语言"
                     }
                 }
             }
@@ -19,6 +16,20 @@
         "locale": {
             "title": "界面语言"
         }
+    },
+    "places": {
+        "appearance": "外观",
+        "writing": "写作与编辑",
+        "works": "作品",
+        "models": "服务商与模型",
+        "bots": "Bot",
+        "skills": "本领与联网",
+        "external": "外部 Agent",
+        "ask": "动手前先问",
+        "network": "网络代理",
+        "privacy": "统计与隐私",
+        "plugins": "插件",
+        "advanced": "高级"
     },
     "switch": {
         "current": "当前",
@@ -50,17 +61,14 @@
         }
     },
     "model": {
-        "otherTitle": "插件设置",
-        "otherDescription": "未提供独立分区的插件设置",
-        "userOnlySection": "这个分区的设置仅可在用户设置中修改",
-        "projectOnlySection": "这个分区的设置仅可在本作品中设置",
+        "otherTitle": "插件自己的设置",
+        "otherDescription": "没有自己一页的插件设置",
         "emptySection": "这个分区还没有设置项",
         "unknownSection": "设置里没有分区 {{section}}",
         "noProject": "这个窗口没有打开作品，没有本作品的设置",
         "notSavedTitle": "设置没有保存",
         "unknownTitle": "设置可能没有保存",
         "notSaved": "{{title}}：{{reason}}",
-        "searchTitle": "搜索结果",
         "fileTitle": "设置文件",
         "fileDescription": "直接编辑这一层的设置文件（JSON，可以写注释）",
         "fileKeyword": "settings.json"
@@ -68,10 +76,27 @@
     "window": {
         "title": "设置",
         "close": "关闭",
-        "nav": "设置分区",
-        "tabs": "设置的范围",
-        "user": "用户",
+        "nav": "设置目录",
+        "tabs": "改谁的设置",
+        "user": "所有作品",
         "project": "本作品",
+        "onlyBook": "只改《{{title}}》",
+        "onlyBookUntitled": "只改本作品",
+        "changed": "改过 {{count}} 项",
+        "changedBook": "另设了 {{count}} 项",
+        "resetAll": "全部还原",
+        "sharedPlace": "这一页没有单本书的设置，所有作品共用一份。",
+        "projectOnlyPlace": "这一页只能给单本书设。",
+        "toEverywhere": "去改所有作品的",
+        "toBook": "去改《{{title}}》的",
+        "toBookUntitled": "去改本作品的",
+        "sharedPart": "所有作品共用",
+        "wholePage": "整页",
+        "hitChoice": "{{place}}，可以选“{{choice}}”",
+        "hits": "搜索结果",
+        "hitCount_other": "找到 {{count}} 处",
+        "showAll": "看全部设置",
+        "listSeparator": "、",
         "invalid": "设置文件格式有误",
         "openAction": "打开",
         "invalidAt": "第 {{line}} 行第 {{column}} 列：{{reason}}",
@@ -82,16 +107,12 @@
         "empty": "没有可以显示的设置",
         "search": "搜索设置",
         "clearSearch": "清空搜索",
-        "noResults": "没有找到设置",
-        "pages": "页面",
-        "openPage": "打开",
-        "openHit": "打开：{{title}}",
+        "noResults": "没有“{{query}}”",
         "back": "返回 {{title}}",
-        "results": "{{settings}} 个设置、{{pages}} 个页面",
-        "groups": {
-            "app": "通用",
-            "ai": "写作助手",
-            "plugins": "扩展"
+        "resetConfirm": {
+            "title": "把这 {{count}} 项都还原？",
+            "user": "{{titles}}会回到默认的样子。",
+            "project": "{{titles}}会跟着所有作品走。"
         },
         "leave": {
             "title": "放弃未保存的更改？",
@@ -122,7 +143,7 @@
     },
     "file": {
         "label": "设置文件（{{layer}}）",
-        "user": "用户",
+        "user": "所有作品",
         "project": "本作品",
         "tabKey": "插入缩进",
         "escThen": "后",
@@ -138,8 +159,7 @@
         "failed": "未保存：{{reason}}"
     },
     "list": {
-        "excludedUser": "{{titles}}仅可在用户设置中修改",
-        "excludedProject": "{{titles}}仅可在本作品中设置",
+        "excluded": "{{titles}}只能给单本书设",
         "notSaved": "未保存：{{reason}}",
         "separator": "、"
     },
@@ -163,15 +183,18 @@
         "reload": "重新加载"
     },
     "row": {
-        "reset": "恢复默认",
-        "inherited": "来自用户设置",
-        "remove": "移除本作品的设置",
-        "modified": "已修改",
+        "reset": "还原",
+        "resetTo": "还原为 {{value}}",
+        "resetNamed": "把“{{title}}”还原为 {{value}}",
+        "wasDefault": "原来是 {{value}}",
+        "wasEverywhere": "所有作品用的是 {{value}}",
+        "inherited": "和所有作品用的一样",
+        "modified": "改过",
         "readOnly": "只读",
-        "overridden": "《{{title}}》已单独设为{{value}}，此处的更改在该作品中不生效",
-        "overriddenUntitled": "本作品已单独设为{{value}}，此处的更改在该作品中不生效",
-        "userOnly": "仅可在用户设置中修改",
-        "projectOnly": "仅可在本作品中设置"
+        "overridden": "《{{title}}》用 {{value}}",
+        "overriddenUntitled": "本作品用 {{value}}",
+        "shared": "所有作品共用",
+        "projectOnly": "只能给单本书设"
     },
     "pageList": {
         "back": "返回",

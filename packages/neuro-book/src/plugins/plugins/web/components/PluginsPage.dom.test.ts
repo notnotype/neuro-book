@@ -1,5 +1,5 @@
 /**
- * 设置窗口的插件页（同名 .md）：左栏列表、右栏详情、安装与确认对话框、检查更新与全部更新。远程合同的客户端是按合同类型写的内存
+ * 设置窗口的插件页（同名 .md）：装着的插件与就地展开的详情、安装与确认对话框、检查更新与全部更新、下载镜像。远程合同的客户端是按合同类型写的内存
  * 替身：页面的行为只取决于合同的输入输出，服务端的实现与经内核的往返由 `../../plugins.test.ts` 与
  * `src/plugin-platform/backend/plugins.test.ts` 覆盖（真实实现用 Bun 的 API，进不了 Vitest）。替身的写方法可以先挂起、
  * 再由用例结算，用来看进行中的界面。
@@ -7,22 +7,34 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
-import {afterEach, describe, expect, it, vi} from "vitest";
-import {nextTick} from "vue";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {nextTick, ref} from "vue";
 
+import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+import {SETTINGS_PAGE_CHROME, createPageChrome} from "nbook/ui/settings/page-chrome";
 
 import type {InstallPreview, Origin, PluginListEntry, PluginListItem, PluginMarkets, PluginProblem, PluginsRegistry, RestartAvailability, UpdateInfoWire} from "../../shared/contracts";
 import {marketWarningRef} from "../../shared/market-warning";
 import type {FolderUploadClient, UploadOutcome} from "../folder-upload";
+import {autoCheckSetting, mirrorsSetting} from "../../shared/settings";
+import {createPluginsSettings} from "../lab/plugins-settings";
+import type {PluginsSettingsHost} from "../lab/plugins-settings";
 import {pluginsCatalogs} from "../text";
 import PluginsPage from "./PluginsPage.vue";
 
+const CATALOGS = {"nbook.plugins": pluginsCatalogs, "nbook.settings": settingsCatalogs};
 const mounted: VueWrapper[] = [];
+let preferences: PluginsSettingsHost;
+
+beforeEach(() => {
+    preferences = createPluginsSettings();
+});
 
 afterEach(() => {
     // 先卸载：打开着的对话框在全应用一份的模态列表里，只清 DOM 会留到下一条用例。
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    preferences.dispose();
     document.body.innerHTML = "";
 });
 
@@ -240,10 +252,17 @@ const NO_MARKETS: PluginMarkets = {
 
 async function open(client: Registry, locale: "zh-CN" | "en-US" = "zh-CN", windowPlugins: {problems(): ReadonlyArray<PluginProblem>; onChange(listener: () => void): () => void} | null = null, folderUpload: FolderUploadClient | null = null, host: HTMLElement = document.body) {
     // 页面的文字来自窗口的翻译端口：用宿主引擎登记本插件的目录，语言与 `locale` 属性同一个来源。
-    const port = testTextPort(locale, {"nbook.plugins": pluginsCatalogs});
-    const wrapper = mount(PluginsPage, {props: {registry: client, markets: NO_MARKETS, locale, windowPlugins, folderUpload}, attachTo: host, global: {provide: provideText(port)}});
+    const port = testTextPort(locale, CATALOGS);
+    const wrapper = mount(PluginsPage, {props: {registry: client, markets: NO_MARKETS, settings: preferences.settings, context: preferences.context, locale, windowPlugins, folderUpload}, attachTo: host, global: {provide: provideText(port)}});
     mounted.push(wrapper);
     await flushPromises();
+    return wrapper;
+}
+
+/** 打开页面并展开第一行：看详情的用例都从这里开始。 */
+async function openFirst(...args: Parameters<typeof open>): ReturnType<typeof open> {
+    const wrapper = await open(...args);
+    await select(q("[data-plugin-row]")!.getAttribute("data-plugin-row")!);
     return wrapper;
 }
 
@@ -251,18 +270,28 @@ const q = <T extends HTMLElement = HTMLElement>(selector: string): T | null => d
 const qa = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
 const texts = (selector: string): Array<string | null> => qa(selector).map((element) => element.textContent);
 
-/** 左栏里这个插件的条目；“需处理”里的快捷入口不算（同一个插件在“第三方”里也有一行）。 */
+/** 这个插件那一行的按钮（名字、版本与来源、标记都在里面）。 */
 function row(id: string): HTMLElement {
-    return q(`[data-plugins-rail] [data-plugin-row="${id}"]`)!;
+    return q(`[data-plugin-row="${id}"]`)!;
 }
 
-/** 点左栏条目选中插件，等右栏换好。 */
+/** 现在展开着的那一行；没有为 null。 */
+const openRow = (): HTMLElement | null => q("[data-plugin-row][aria-expanded=true]");
+const openId = (): string | null => openRow()?.getAttribute("data-plugin-row") ?? null;
+
+/** 展开这一行（已经展开着就不动），等详情出来。 */
 async function select(id: string): Promise<void> {
-    row(id).click();
+    if (openId() !== id) row(id).click();
     await flushPromises();
 }
 
-const detail = (): HTMLElement => q("[data-plugin-detail]")!;
+/** 展开着的那一行下面的详情：正在收起的那一行不算。 */
+const detail = (): HTMLElement => openRow()!.closest("[data-settings-disclosure]")!.querySelector<HTMLElement>("[data-plugin-detail]")!;
+
+const rowIds = (): Array<string | null> => qa("[data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"));
+
+/** “上一次检查”那一行下面的结果说明。 */
+const note = (): string => q("[data-plugins-check-row] [data-settings-action-status]")?.textContent ?? "";
 
 function click(selector: string): void {
     q(selector)!.click();
@@ -276,7 +305,7 @@ const key = (target: Element, name: string): void => {
     target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
 };
 
-/** 像用户那样打开右栏的“更多”菜单（焦点在按钮上按↓），菜单画在 body 下。 */
+/** 像用户那样打开第一行的“更多”菜单（焦点在按钮上按↓），菜单画在 body 下。 */
 async function openMenu(): Promise<HTMLElement[]> {
     const button = q("[data-plugin-more]")!;
     button.focus();
@@ -378,8 +407,8 @@ function uploader(): FakeUpload {
     };
 }
 
-describe("PluginsPage 的左栏与右栏", () => {
-    it("第三方插件在前、内置插件标“内置”且没有操作；待生效变化与没有登记的原因显示在右栏，条目只带一枚主徽标", async () => {
+describe("PluginsPage 装着的插件", () => {
+    it("第三方插件一个一行，有问题的在前；待生效变化与没有登记的原因写在展开的详情里，行上只带一枚主徽标；内置插件收在最后一行，没有操作", async () => {
         const fake = registry([
             BUILTIN,
             {...HELLO, pending: [{kind: "upgrade", version: "2.0.0"}]},
@@ -388,16 +417,15 @@ describe("PluginsPage 的左栏与右栏", () => {
             {...HELLO, id: "example.locked", notLoaded: {code: "unreadable", detail: "EACCES"}},
         ]);
         await open(fake.client);
-        // 有问题的第三方插件进“需处理”，没问题的第三方在“其余第三方”，之后是内置。
-        expect(qa("[data-plugin-group-title]").map((title) => title.getAttribute("data-plugin-group-title-of"))).toEqual(["attention", "third-party", "builtin"]);
-        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.gutted", "example.locked", "example.old"]);
+        expect(rowIds()).toEqual(["example.gutted", "example.locked", "example.old", "example.hello"]);
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
         expect(row("example.old").getAttribute("data-plugin-status")).toBe("problem");
-        // 默认选中第一个第三方插件。
-        expect(row("example.hello").getAttribute("aria-current")).toBe("true");
-        expect(detail().querySelector("[data-plugin-primary-badge=pending]")?.textContent).toContain("重启后升级到 2.0.0");
+        // 一打开没有哪一行展开。
+        expect(openRow()).toBeNull();
+        expect(row("example.hello").querySelector("[data-plugin-primary-badge=pending]")?.textContent).toContain("重启后升级到 2.0.0");
+        expect(q("[data-plugin-toggle=\"example.hello\"]")).not.toBeNull();
+        await select("example.hello");
         expect(detail().querySelector("[data-plugin-pending=upgrade]")?.textContent).toContain("重启后升级到 2.0.0");
-        expect(detail().querySelector("[data-plugin-toggle]")).not.toBeNull();
 
         await select("example.old");
         expect(detail().querySelector("[data-plugin-not-loaded=incompatible-engine]")?.textContent).toContain("不兼容");
@@ -409,47 +437,86 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(detail().querySelector("[data-plugin-not-loaded=unreadable]")?.textContent).toContain("安装目录读不了");
         expect(detail().textContent).toContain("EACCES");
 
-        await select("nbook.settings");
-        expect(detail().querySelector("[data-plugin-builtin-badge]")?.textContent).toContain("内置");
-        expect(detail().querySelector("[data-plugin-toggle]")).toBeNull();
-        expect(detail().querySelector("[data-plugin-more]")).toBeNull();
-        expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+        // 内置的点开才列出来，只有名字与一句说明。
+        expect(q("[data-plugin-builtin]")).toBeNull();
+        click("[data-plugins-builtin-toggle]");
+        await flushPromises();
+        expect(texts("[data-plugin-builtin] > span")).toEqual(["设置", "设置窗口与设置项的读写。"]);
+        expect(qa("[data-plugin-toggle]")).toHaveLength(4);
+        expect(q("[data-plugins-restart]")?.textContent).toContain("1 处改动，重启后生效");
     });
 
-    it("同时命中几种状态：主徽标按“待生效、问题、可更新”的顺序取第一个，其余各占状态区的一行；没有待生效的启用时，已禁用写在头部第二行", async () => {
+    it("再点一次收起；点另一行时换成那一行，一次只展开一个", async () => {
+        await open(registry([BUILTIN, fromGithub("a", "1.0.0"), fromGithub("b", "1.0.0")]).client);
+        row("example.a").click();
+        await flushPromises();
+        expect(openId()).toBe("example.a");
+        row("example.b").click();
+        await flushPromises();
+        expect(qa("[data-plugin-row][aria-expanded=true]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.b"]);
+        row("example.b").click();
+        await flushPromises();
+        expect(openRow()).toBeNull();
+    });
+
+    it("行上写版本与来源；没有第三方插件时写一句", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0"), {...HELLO, id: "example.plain"}]).client);
+        expect(row("example.hello").textContent).toMatch(/1\.0\.0，来自.*example\/hello/u);
+        expect(row("example.plain").textContent).toContain("1.0.0");
+        expect(row("example.plain").textContent).not.toContain("来自");
+        expect(q("[data-plugins-empty]")).toBeNull();
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        await open(registry([BUILTIN]).client);
+        expect(q("[data-plugins-empty]")?.textContent).toBe("还没装别的插件");
+    });
+
+    it("出了问题的内置插件单独成行、能展开看原因，没有开关与菜单", async () => {
+        const failed: PluginProblem = {kind: "entry-failed", plugin: "nbook.settings", entry: "browser", location: "browser", stage: "activate", reason: "activation-threw", message: "boom"};
+        await open(registry([{...BUILTIN, problems: [failed]}, {...BUILTIN, id: "nbook.editor"}, HELLO]).client);
+        expect(rowIds()).toEqual(["nbook.settings", "example.hello"]);
+        await select("nbook.settings");
+        expect(detail().querySelector("[data-plugin-problem-line]")?.textContent).toContain("激活失败");
+        expect(q("[data-plugin-toggle=\"nbook.settings\"]")).toBeNull();
+        expect(q("[data-plugin-more=\"nbook.settings\"]")).toBeNull();
+        click("[data-plugins-builtin-toggle]");
+        await flushPromises();
+        expect(qa("[data-plugin-builtin]").map((entry) => entry.getAttribute("data-plugin-builtin"))).toEqual(["nbook.editor"]);
+    });
+
+    it("同时命中几种状态：主徽标按“待生效、问题、可更新”的顺序取第一个，其余各占状态区的一行", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.hello", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {state: "disabled", pending: [{kind: "enable"}], problems: [failed], update: updateInfo("2.0.0")})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
         expect(texts("[data-plugin-primary-badge]")).toEqual(["重启后启用"]);
-        // 每种状态一行，顺序同主徽标。待生效的“启用”已经说明了会变成什么，头部不再另写“已禁用”。
+        // 每种状态一行，顺序同主徽标。
         expect(qa("[data-plugin-status-row]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["pending", "problem", "update"]);
         expect(detail().querySelector("[data-plugin-status-row=problem]")?.textContent).toContain("1 个问题");
         expect(detail().querySelector("[data-plugin-status-row=update]")?.textContent).toContain("可更新到 2.0.0");
-        expect(detail().querySelector("[data-plugin-disabled-note]")).toBeNull();
         // 只有第一行（主状态）带标记。
         expect(qa("[data-plugin-status-main]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["pending"]);
     });
 
     it("有可更新版本时，同时记着的不兼容新版本不另占一行：状态区只有“可更新”，且它是主状态", async () => {
-        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0", {newestIncompatible: "3.0.0"})})]).client);
+        await openFirst(registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0", {newestIncompatible: "3.0.0"})})]).client);
         expect(qa("[data-plugin-status-row]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["update"]);
         expect(detail().querySelector("[data-plugin-status-row=update]")?.hasAttribute("data-plugin-status-main")).toBe(true);
         expect(detail().querySelector("[data-plugin-incompatible]")).toBeNull();
     });
 
     it("卸载中的插件：属性里的“取消固定”停用", async () => {
-        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {pinned: true, state: "uninstalling", pending: [{kind: "uninstall"}]})]).client);
+        await openFirst(registry([BUILTIN, fromGithub("hello", "1.0.0", {pinned: true, state: "uninstalling", pending: [{kind: "uninstall"}]})]).client);
         expect(disabled(detail().querySelector("[data-plugin-pinned-unpin]"))).toBe(true);
     });
 
-    it("已禁用且没有待生效的启用：头部第二行写“已禁用”，状态区不开", async () => {
-        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {state: "disabled"})]).client);
-        expect(detail().querySelector("[data-plugin-disabled-note]")?.textContent).toBe("已禁用");
+    it("已禁用且没有待生效的启用：开关是关的，行上没有标记，状态区不开", async () => {
+        await openFirst(registry([BUILTIN, fromGithub("hello", "1.0.0", {state: "disabled"})]).client);
+        expect(q("[data-plugin-toggle]")?.getAttribute("aria-checked")).toBe("false");
+        expect(q("[data-plugin-primary-badge]")).toBeNull();
         expect(qa("[data-plugin-status-row]")).toHaveLength(0);
     });
 
-    it("显示名跟在 id 前面、说明在下一行；服务端与本窗口的问题逐条写出原因，本窗口的随变化通知更新；换到更低的版本写“降级”", async () => {
+    it("行上写显示名、详情里写说明与 id；服务端与本窗口的问题逐条写出原因，本窗口的随变化通知更新；换到更低的版本写“降级”", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.goal", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "local 记录需要客户端身份"};
         const rejected: PluginProblem = {kind: "contribution-rejected", plugin: "example.goal", entry: "browser", location: "browser", capability: "workbench.views", id: "other.goal", reason: "invalid-declaration", detail: "前缀不对"};
         const blocked: PluginProblem = {kind: "entry-blocked", plugin: "example.goal", entry: "browser", location: "browser", reason: "missing-service", key: "example.goal/progress"};
@@ -460,11 +527,12 @@ describe("PluginsPage 的左栏与右栏", () => {
             {...HELLO, id: "example.goal", displayName: "Daily Goal", description: "每天写多少字", problems: [failed]},
             {...HELLO, pending: [{kind: "upgrade", version: "0.9.0"}]},
         ]);
-        await open(fake.client, "zh-CN", {problems: () => windowProblems, onChange: (listener) => {
+        await openFirst(fake.client, "zh-CN", {problems: () => windowProblems, onChange: (listener) => {
             notify = listener;
             return () => undefined;
         }});
-        expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("Daily Goal");
+        expect(row("example.goal").textContent).toContain("Daily Goal");
+        expect(detail().querySelector("[data-plugin-props]")?.textContent).toContain("example.goal");
         expect(detail().querySelector("[data-plugin-description]")?.textContent).toBe("每天写多少字");
         // 每条分段：标签（出问题的入口或能力）、什么问题、原因、哪里不合规；激活错误的原文只在“详情”里。
         const lines = () => qa("[data-plugin-problem-line]").map((line) => {
@@ -478,13 +546,9 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(texts("[data-plugin-problem-line] [data-failure-detail-text]")).toEqual(["local 记录需要客户端身份"]);
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(1);
         expect(qa("[data-plugin-problems=contributions]")).toHaveLength(1);
-        expect(texts("[data-plugin-primary-badge]")).toEqual(["2 个问题"]);
+        expect(texts("[data-plugin-primary-badge]")).toEqual(["2 个问题", "重启后降级到 0.9.0"]);
         // 服务端报的问题是列表读取那一刻的快照：写出截至时刻。
         expect(detail().querySelector("[data-plugin-problems-snapshot]")?.textContent).toContain("服务端的问题截至");
-        // 内置插件没有清单：名称与说明取页面这侧的名称表，按界面语言。
-        await select("nbook.settings");
-        expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("设置");
-        expect(detail().querySelector("[data-plugin-description]")?.textContent).toBe("设置窗口与设置项的读写。");
         await select("example.hello");
         expect(detail().querySelector("[data-plugin-problem-line]")).toBeNull();
         expect(detail().querySelector("[data-plugin-pending=upgrade]")?.textContent).toContain("重启后降级到 0.9.0");
@@ -509,24 +573,22 @@ describe("PluginsPage 的左栏与右栏", () => {
     it("只有本窗口的问题时，状态区不写“服务端的问题截至”；有服务端的问题才写", async () => {
         const rejected: PluginProblem = {kind: "contribution-rejected", plugin: "example.goal", entry: "browser", location: "browser", capability: "workbench.views", id: "other.goal", reason: "invalid-declaration", detail: "前缀不对"};
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.goal", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
-        const windowOnly = await open(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", {problems: () => [rejected], onChange: () => () => undefined});
+        const windowOnly = await openFirst(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", {problems: () => [rejected], onChange: () => () => undefined});
         expect(qa("[data-plugin-problem-line]")).toHaveLength(1);
         expect(q("[data-plugin-problems-snapshot]")).toBeNull();
         windowOnly.unmount();
         mounted.splice(mounted.indexOf(windowOnly), 1);
 
-        await open(registry([BUILTIN, {...HELLO, id: "example.goal", problems: [failed]}]).client);
+        await openFirst(registry([BUILTIN, {...HELLO, id: "example.goal", problems: [failed]}]).client);
         expect(q("[data-plugin-problems-snapshot]")).not.toBeNull();
     });
 
     it("英文界面里内置插件的名称与说明是英文；名称表里没有的内置插件只显示 id", async () => {
         await open(registry([BUILTIN, {...BUILTIN, id: "nbook.unknown"}]).client, "en-US");
-        await select("nbook.settings");
-        expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("Settings");
-        expect(detail().querySelector("[data-plugin-description]")?.textContent).toBe("The settings window and setting values.");
-        await select("nbook.unknown");
-        expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("nbook.unknown");
-        expect(detail().querySelector("[data-plugin-description]")).toBeNull();
+        click("[data-plugins-builtin-toggle]");
+        await flushPromises();
+        expect(texts("[data-plugin-builtin=\"nbook.settings\"] > span")).toEqual(["Settings", "The settings window and setting values."]);
+        expect(texts("[data-plugin-builtin=\"nbook.unknown\"] > span")).toEqual(["nbook.unknown"]);
     });
 
     it("顶层声明被拒时服务端与本窗口各有一条，合成一条显示；没有问题时不显示快照说明；卸载后不再听本窗口的变化", async () => {
@@ -537,94 +599,50 @@ describe("PluginsPage 的左栏与右栏", () => {
             listening += 1;
             return () => void (listening -= 1);
         }};
-        const quiet = await open(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", windowPlugins);
+        const quiet = await openFirst(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", windowPlugins);
         expect(q("[data-plugin-problems-snapshot]")).toBeNull();
         quiet.unmount();
         mounted.splice(mounted.indexOf(quiet), 1);
         expect(listening).toBe(0);
 
         windowProblems = [top("browser")];
-        await open(registry([BUILTIN, {...HELLO, id: "example.goal", problems: [top("server")]}]).client, "zh-CN", windowPlugins);
+        await openFirst(registry([BUILTIN, {...HELLO, id: "example.goal", problems: [top("server")]}]).client, "zh-CN", windowPlugins);
         expect(qa("[data-plugin-problem-line]")).toHaveLength(1);
         expect(detail().querySelector("[data-plugin-problems=contributions]")?.textContent).toContain("other.main 被拒");
     });
 
-    it("选中的插件不随列表变化漂走：首次读到时选中第一项，之后列表前面多出插件，详情仍是原来的", async () => {
+    it("展开的插件不随列表变化换人：列表前面多出插件，展开的仍是原来那一个；它不在新列表里了就没有哪一行展开", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0")]);
-        await open(fake.client);
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.hello");
+        await openFirst(fake.client);
         fake.setPlugins([BUILTIN, fromGithub("aaa", "1.0.0"), fromGithub("hello", "1.0.0")]);
         click("[data-plugins-check]");
         await flushPromises();
-        expect(row("example.aaa")).not.toBeNull();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.hello");
-        expect(row("example.hello").getAttribute("aria-current")).toBe("true");
+        expect(rowIds()).toEqual(["example.aaa", "example.hello"]);
+        expect(openId()).toBe("example.hello");
+        fake.setPlugins([BUILTIN, fromGithub("aaa", "1.0.0")]);
+        click("[data-plugins-check]");
+        await flushPromises();
+        expect(rowIds()).toEqual(["example.aaa"]);
+        expect(openRow()).toBeNull();
     });
 
-    it("列表刷新时选中的插件不在了：换成同组的下一项，没有下一项换上一项，第三方都没了换第一个内置插件（与卸载后同一规则）", async () => {
-        const fake = registry([BUILTIN, fromGithub("a", "1.0.0"), fromGithub("b", "1.0.0"), fromGithub("c", "1.0.0")]);
-        await open(fake.client);
-        await select("example.b");
-        fake.setPlugins([BUILTIN, fromGithub("a", "1.0.0"), fromGithub("c", "1.0.0")]);
-        click("[data-plugins-check]");
-        await flushPromises();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.c");
-        fake.setPlugins([BUILTIN, fromGithub("a", "1.0.0")]);
-        click("[data-plugins-check]");
-        await flushPromises();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.a");
-        fake.setPlugins([BUILTIN]);
-        click("[data-plugins-check]");
-        await flushPromises();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("nbook.settings");
-    });
-
-    it("有问题或有可更新版本的插件进“需处理”，不再在“其余第三方”里出现；每个插件只有一行，当前行是 Tab 序列里的唯一一站", async () => {
+    it("有问题的排最前、可更新的其后，别的照原来的次序；每个插件只有一行，标记写条数或版本", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.bad", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
-        const fake = registry([BUILTIN, fromGithub("bad", "1.0.0", {problems: [failed]}), fromGithub("good", "1.0.0"), fromGithub("new", "1.0.0", {update: updateInfo("1.1.0")})]);
+        const fake = registry([BUILTIN, fromGithub("good", "1.0.0"), fromGithub("new", "1.0.0", {update: updateInfo("1.1.0")}), fromGithub("bad", "1.0.0", {problems: [failed]})]);
         await open(fake.client);
-        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad", "example.new"]);
-        expect(qa("[data-plugin-row][data-plugin-group=third-party]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.good"]);
-        // 每个 id 只有一行；选中的行是 Tab 序列里唯一的一站。
-        const ids = qa("[data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"));
-        expect(new Set(ids).size).toBe(ids.length);
-        expect(qa("[data-plugin-row]").filter((entry) => entry.getAttribute("tabindex") === "0").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad"]);
-        expect(row("example.new").getAttribute("data-plugin-status")).toBe("update");
-        q("[data-plugin-row=\"example.new\"]")!.click();
-        await flushPromises();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.new");
-        expect(qa("[aria-current=true]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.new"]);
+        expect(rowIds()).toEqual(["example.bad", "example.new", "example.good"]);
+        expect(row("example.bad").querySelector("[data-plugin-primary-badge=problem]")?.textContent).toBe("1 个问题");
+        expect(row("example.new").querySelector("[data-plugin-primary-badge=update]")?.getAttribute("title")).toBe("可更新到 1.1.0");
+        expect(row("example.good").querySelector("[data-plugin-primary-badge]")).toBeNull();
     });
 
-    it("左栏组标题与行尾读数：有需处理时是“需处理、其余第三方、内置”，需处理的行尾写版本或条数，别的行没有", async () => {
-        const failed: PluginProblem = {kind: "entry-failed", plugin: "example.bad", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
-        const fake = registry([BUILTIN, fromGithub("bad", "1.0.0", {problems: [failed]}), fromGithub("good", "1.0.0"), fromGithub("new", "1.0.0", {update: updateInfo("1.1.0")})]);
-        await open(fake.client);
-        const titles = qa("[data-plugin-group-title]");
-        expect(titles.map((title) => title.querySelector("span")?.textContent)).toEqual(["需处理", "其余第三方", "内置"]);
-        expect(titles.map((title) => title.textContent?.replace(/\D/gu, ""))).toEqual(["2", "1", "1"]);
-        expect(q("[data-plugin-row=\"example.bad\"] [data-plugin-readout]")?.textContent).toBe("1");
-        expect(q("[data-plugin-row=\"example.new\"] [data-plugin-readout]")?.textContent).toBe("1.1.0");
-        expect(qa("[data-plugin-readout]")).toHaveLength(2);
-        // 先问题后更新；组标题在行之前。
-        expect(qa("[data-plugin-group-title], [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row") ?? entry.getAttribute("data-plugin-group-title-of")))
-            .toEqual(["attention", "example.bad", "example.new", "third-party", "example.good", "builtin", "nbook.settings"]);
-    });
-
-    it("左栏没有需处理的插件时，组标题是“第三方、内置”", async () => {
-        const fake = registry([BUILTIN, fromGithub("good", "1.0.0")]);
-        await open(fake.client);
-        expect(qa("[data-plugin-group-title] span:first-child").map((title) => title.textContent)).toEqual(["第三方", "内置"]);
-    });
-
-    it("安全模式下显示安全模式横幅，第三方插件的右栏写中性的“安全模式未加载”，条目没有徽标", async () => {
+    it("安全模式下显示安全模式说明，第三方插件的详情写中性的“安全模式未加载”，行上没有标记", async () => {
         const fake = registry([BUILTIN, {...HELLO, notLoaded: {code: "safe-mode", detail: "安全模式下不加载第三方插件"}}], {safeMode: true});
-        await open(fake.client);
+        await openFirst(fake.client);
         expect(q("[data-plugins-safe-mode]")?.textContent).toContain("安全模式");
         expect(detail().querySelector("[data-plugin-not-loaded=safe-mode]")?.textContent).toContain("安全模式未加载");
         expect(detail().textContent).not.toContain("安全模式下不加载第三方插件");
         expect(row("example.hello").getAttribute("data-plugin-status")).toBeNull();
-        expect(q("[data-plugin-group-title-of=attention]")).toBeNull();
     });
 
     it("英文界面：文字取英文目录，数量取英文的复数形，列表按英文连接", async () => {
@@ -639,7 +657,7 @@ describe("PluginsPage 的左栏与右栏", () => {
             unchecked: [],
             contributes: {serverCode: true, browserCode: true, agentTools: 2, views: 1, skills: 0, profiles: 0},
         }});
-        await open(fake.client, "en-US");
+        await openFirst(fake.client, "en-US");
         expect(texts("[data-plugin-primary-badge]")).toEqual(["1 problem"]);
         expect(qa("[data-plugin-problem-line]").map((line) => line.textContent)).toEqual(["serverFailed to activateDetails"]);
         await submitSource("/plugins/new");
@@ -660,10 +678,10 @@ describe("PluginsPage 的左栏与右栏", () => {
 });
 
 describe("PluginsPage 的安装与确认", () => {
-    it("安装先预览：确认框写明首次安装与完全信任；取消不安装；确认后清空输入框、右栏出现“重启后安装”", async () => {
+    it("安装先预览：确认框写明首次安装与完全信任；取消不安装；确认后清空输入框、展开新装的那一行写“重启后安装”", async () => {
         const fake = registry([BUILTIN]);
         await open(fake.client);
-        expect(q("[data-plugins-restart]")?.textContent).toContain("下一次启动后生效");
+        expect(q("[data-plugins-restart]")).toBeNull();
         await submitSource("/plugins/new");
         // 本地路径不暂存：`stage` 原样交回路径，之后对路径预览。
         expect(fake.calls).toEqual(["list", "stage /plugins/new", "inspect /plugins/new"]);
@@ -687,8 +705,9 @@ describe("PluginsPage 的安装与确认", () => {
         await confirmGone();
         expect(fake.calls).toContain("install /plugins/new");
         expect(row("example.new").getAttribute("data-plugin-status")).toBe("pending");
-        // 选中新装的插件在框收起（`closed`）之后。
-        await vi.waitFor(() => expect(detail().getAttribute("data-plugin-detail")).toBe("example.new"));
+        // 展开新装的插件在框收起（`closed`）之后。
+        await vi.waitFor(() => expect(openId()).toBe("example.new"));
+        await flushPromises();
         expect(detail().querySelector("[data-plugin-pending=install]")?.textContent).toContain("重启后安装");
         await openInstall();
         expect(pathInput().value).toBe("");
@@ -917,7 +936,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(row.textContent).toContain("新版本没写地址");
     });
 
-    it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示；装成后提示行写一句", async () => {
+    it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示；装成后写一句", async () => {
         const fake = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.0.0", installed: "1.0.0", relation: "same-content", blocked: [], unchecked: []}});
         await open(fake.client);
         await submitSource("/plugins/copy");
@@ -928,7 +947,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("更新来源");
         click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
-        await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已更新 example.hello 的来源记录"));
+        await vi.waitFor(() => expect(note()).toContain("已更新 example.hello 的来源记录"));
     });
 
     it("失败按码显示：清单无效带出错字段；只说原因的码不重复详情；不认识的码给通用文字与路由层的说明，全部写在安装对话框里", async () => {
@@ -1007,27 +1026,28 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         expect(disabled(q("[data-plugins-check]"))).toBe(true);
         click("[data-plugin-toggle]");
         expect(fake.calls.filter((call) => call.startsWith("disable") || call.startsWith("enable"))).toEqual(["disable example.hello"]);
-        // 看别的插件不是写操作，仍可以选；它的开关在这期间停用。
+        // 看别的插件不是写操作，仍可以展开；它的开关在这期间停用。
         await select("example.other");
-        expect(disabled(q("[data-plugin-toggle]"))).toBe(true);
+        expect(openId()).toBe("example.other");
+        expect(disabled(q("[data-plugin-toggle=\"example.other\"]"))).toBe(true);
         settle();
         await flushPromises();
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
-        expect(disabled(q("[data-plugin-toggle]"))).toBe(false);
+        expect(disabled(q("[data-plugin-toggle=\"example.other\"]"))).toBe(false);
         await select("example.hello");
         expect(detail().querySelector("[data-plugin-pending=disable]")).not.toBeNull();
     });
 
-    it("固定：菜单里“固定在此版本”，之后固定不是状态（左栏与头部都没有徽标）、只在详情的属性里写、菜单变成“取消固定”；取消固定后恢复", async () => {
+    it("固定：菜单里“固定在此版本”，之后固定不是状态（行上没有标记）、只在详情的属性里写、菜单变成“取消固定”；取消固定后恢复", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo(null)})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         expect(detail().querySelector("[data-plugin-pinned]")).toBeNull();
         await chooseMenu("data-plugin-pin");
         expect(fake.calls).toContain("setPinned example.hello true");
         expect(row("example.hello").getAttribute("data-plugin-status")).toBeNull();
-        expect(detail().querySelector("[data-plugin-primary-badge]")).toBeNull();
+        expect(q("[data-plugin-primary-badge]")).toBeNull();
         expect(detail().querySelector("[data-plugin-pinned]")?.textContent).toContain("固定在 1.0.0");
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("已将 example.hello 固定在 1.0.0");
+        expect(note()).toContain("已将 example.hello 固定在 1.0.0");
         // 结果以服务端为准：固定后重新读了列表。
         expect(fake.calls.at(-1)).toBe("list");
 
@@ -1039,7 +1059,7 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         expect(fake.calls).toContain("setPinned example.hello false");
         expect(detail().querySelector("[data-plugin-pinned]")).toBeNull();
         expect(row("example.hello").getAttribute("data-plugin-status")).toBeNull();
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("已取消固定 example.hello");
+        expect(note()).toContain("已取消固定 example.hello");
     });
 
     it("本地来源的插件不能固定：菜单项停用", async () => {
@@ -1049,7 +1069,7 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         expect(items.find((item) => item.querySelector("[data-plugin-pin]") !== null)?.getAttribute("aria-disabled")).toBe("true");
     });
 
-    it("卸载：确认框说明不能撤回，确认按钮是危险操作；之后只剩“重启后卸载”，选中同组的下一项、焦点到它的左栏条目", async () => {
+    it("卸载：确认框说明不能撤回，确认按钮是危险操作；之后这一行只剩“重启后卸载”、没有开关与菜单，焦点在这一行上", async () => {
         const fake = registry([BUILTIN, HELLO, {...HELLO, id: "example.next"}]);
         await open(fake.client);
         await chooseMenu("data-plugin-uninstall");
@@ -1059,33 +1079,28 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
-        // 选中的是同组里的下一项；卸载框收起（`closed`）之后焦点才到它的左栏条目。
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.next");
-        await vi.waitFor(() => expect(document.activeElement).toBe(row("example.next")));
+        // 卸载框收起（`closed`）之后焦点才到这一行。
+        await vi.waitFor(() => expect(document.activeElement).toBe(row("example.hello")));
         await select("example.hello");
         expect(detail().querySelector("[data-plugin-pending=uninstall]")).not.toBeNull();
-        expect(detail().querySelector("[data-plugin-toggle]")).toBeNull();
-        expect(detail().querySelector("[data-plugin-more]")).toBeNull();
+        expect(q("[data-plugin-toggle=\"example.hello\"]")).toBeNull();
+        expect(q("[data-plugin-more=\"example.hello\"]")).toBeNull();
     });
 
-    it("卸载最后一项第三方插件：选中上一项；没有第三方插件可选时选中第一个内置插件", async () => {
-        const fake = registry([BUILTIN, HELLO, {...HELLO, id: "example.last"}]);
+    it("卸载失败、重读的列表里这个插件已经不在了：取消后焦点到“安装…”，不落到 body", async () => {
+        const fake = registry([BUILTIN, HELLO]);
         await open(fake.client);
-        await select("example.last");
         await chooseMenu("data-plugin-uninstall");
+        fake.answerNext({ok: false, code: "not-installed"});
+        fake.setPlugins([BUILTIN]);
         click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.hello");
-
-        await chooseMenu("data-plugin-uninstall");
-        click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
-        await flushPromises();
-        // 两个第三方插件都在卸载中：组里没有别的可选，取左栏上第一个别的条目。
-        await vi.waitFor(() => expect(document.activeElement?.hasAttribute("data-plugin-row")).toBe(true));
-        expect(detail().getAttribute("data-plugin-detail")).not.toBeNull();
+        expect(rowIds()).toEqual([]);
+        click("[data-plugin-uninstall-dialog] [data-alert-cancel]");
+        await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugins-install-open]")));
     });
 
-    it("卸载失败、重读的列表里这一行已在卸载中：原因写在框里，取消后焦点到左栏条目，不落到 body", async () => {
+    it("卸载失败、重读的列表里这一行已在卸载中：原因写在框里，取消后焦点到这一行，不落到 body", async () => {
         const fake = registry([BUILTIN, HELLO]);
         await open(fake.client);
         await chooseMenu("data-plugin-uninstall");
@@ -1096,22 +1111,25 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         // 失败原因写在还开着的确认框里；重读的列表里这一行已没有操作。
         expect(q("[data-plugin-uninstall-dialog] [data-alert-failure]")?.textContent).toContain("插件正在卸载");
         expect(q("[data-plugin-problem]")).toBeNull();
-        expect(detail().querySelector("[data-plugin-more]")).toBeNull();
+        expect(q("[data-plugin-more]")).toBeNull();
         click("[data-plugin-uninstall-dialog] [data-alert-cancel]");
         await vi.waitFor(() => expect(document.activeElement).toBe(row("example.hello")));
     });
 
-    it("读取列表失败：原位显示原因与重试，不画左右两栏；重试成功后焦点到左栏的当前条目", async () => {
+    it("读取列表失败：原位显示原因与重试，没有市场与安装入口，两项设置照样能改；重试成功后焦点到“安装…”", async () => {
         const fake = registry([BUILTIN]);
         fake.failNextList({ok: false, code: "registry-failed", detail: {detail: "插件登记表不是合法 JSON"}});
         const wrapper = await open(fake.client);
         expect(wrapper.find("[data-plugins-page]").attributes("data-plugins-state")).toBe("failed");
-        expect(q("[data-plugins-rail]")).toBeNull();
+        expect(q("[data-plugins-market-entry]")).toBeNull();
+        expect(q("[data-plugins-install-open]")).toBeNull();
+        expect(q(`[data-settings-row="${autoCheckSetting.key}"]`)).not.toBeNull();
+        expect(q("[data-plugin-mirrors]")).not.toBeNull();
         expect(q("[data-plugins-load-failure]")?.textContent).not.toContain("插件登记表不是合法 JSON");
         click("[data-plugins-load-failure] [data-failure-detail-toggle]");
         await flushPromises();
         expect(q("[data-plugins-load-failure] [data-failure-detail-text]")?.textContent).toBe("插件登记表不是合法 JSON");
-        // 再失败一次：焦点到新的“重试”；成功后到左栏的当前条目。
+        // 再失败一次：焦点到新的“重试”；成功后到“安装…”。
         fake.failNextList({ok: false, code: "registry-failed", detail: {detail: "插件登记表不是合法 JSON"}});
         click("[data-plugins-retry]");
         await flushPromises();
@@ -1119,8 +1137,7 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         click("[data-plugins-retry]");
         await flushPromises();
         expect(wrapper.find("[data-plugins-page]").attributes("data-plugins-state")).toBe("ready");
-        expect(row("nbook.settings")).not.toBeNull();
-        expect(document.activeElement).toBe(row("nbook.settings"));
+        expect(document.activeElement).toBe(q("[data-plugins-install-open]"));
     });
 
     it("读取中：根标 loading，加载区域 aria-busy，带名称的进行中指示", async () => {
@@ -1133,7 +1150,7 @@ describe("PluginsPage 的启停、固定与卸载", () => {
 });
 
 describe("PluginsPage 的检查更新与更新", () => {
-    it("检查更新：进行中按钮写“正在检查…”、别的写控件停用；完成后写上次检查的时刻与结果；没有可检查的（全部固定）也更新时刻", async () => {
+    it("现在检查：进行中按钮写“正在检查”、别的写控件停用；完成后写上次检查的时刻与结果；没有可检查的（全部固定）也更新时刻", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {pinned: true})]);
         await open(fake.client);
         expect(q("[data-plugins-checked-at]")?.textContent).toBe("还没检查过");
@@ -1141,30 +1158,28 @@ describe("PluginsPage 的检查更新与更新", () => {
         const settle = fake.holdNext("checkUpdates");
         click("[data-plugins-check]");
         await flushPromises();
-        expect(q("[data-plugins-check]")?.textContent).toContain("正在检查…");
+        expect(q("[data-plugins-check]")?.textContent).toContain("正在检查");
         expect(disabled(q("[data-plugins-install-open]"))).toBe(true);
         settle();
         await flushPromises();
-        expect(q("[data-plugins-check]")?.textContent).toContain("检查更新");
-        expect(q("[data-plugins-checked-at]")?.textContent).toMatch(/^上次检查：/u);
-        expect(q("[data-plugins-checked-at]")?.textContent).not.toContain("还没检查过");
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("检查完成，都是最新兼容版本");
+        expect(q("[data-plugins-check]")?.textContent).toContain("现在检查");
+        expect(q("[data-plugins-checked-at]")?.textContent).toMatch(/\d{1,2}:\d{2}/u);
+        expect(note()).toContain("检查完成，都是最新兼容版本");
         // 检查之后重读了列表。
         expect(fake.calls.slice(-2)).toEqual(["checkUpdates", "list"]);
     });
 
-    it("检查到可更新：左栏条目标“可更新”、出现“全部更新”（哪怕只有一个）并写个数；详情的“更新”区写版本与检查时刻", async () => {
+    it("检查到可更新：行上标“可更新”、出现“全部更新”（哪怕只有一个）并写个数；详情的“更新”区写版本与检查时刻", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo(null)}), fromGithub("other", "2.0.0", {update: updateInfo(null)})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         fake.willFind("example.hello", updateInfo("1.1.0"));
         click("[data-plugins-check]");
         await flushPromises();
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("update");
         expect(row("example.other").getAttribute("data-plugin-status")).toBeNull();
         expect(q("[data-plugins-update-all]")?.textContent).toContain("全部更新");
-        expect(q("[data-plugins-update-all]")?.textContent?.trim()).toMatch(/全部更新\s*1$/u);
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("检查完成，1 个可更新");
-        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.hello"]);
+        expect(q("[data-plugins-updates]")?.textContent).toContain("1 个插件能更新");
+        expect(note()).toContain("检查完成，1 个可更新");
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("当前 1.0.0");
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("上次检查：");
     });
@@ -1183,7 +1198,7 @@ describe("PluginsPage 的检查更新与更新", () => {
 
     it("详情的来源区：安装来源、仓库链接、发布者、固定状态与贡献摘要；本地来源写不参与检查更新", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0"), {...HELLO, id: "example.local", origin: {kind: "local", path: "/work/local/dist", file: false}}]);
-        await open(fake.client);
+        await openFirst(fake.client);
         expect(detail().getAttribute("data-plugin-source")).toBe("third-party");
         expect(detail().querySelector("[data-plugin-origin=github]")?.textContent).toContain("GitHub example/hello，Release v1.0.0");
         expect(detail().querySelector("[data-plugin-repository-link]")?.getAttribute("href")).toBe("https://github.com/example/hello");
@@ -1202,7 +1217,7 @@ describe("PluginsPage 的检查更新与更新", () => {
             fromGithub("future", "1.0.0", {update: updateInfo(null, {newestIncompatible: "3.0.0"})}),
             fromGithub("odd", "1.0.0", {update: updateInfo(null, {error: {code: "weird", detail: "?"}})}),
         ]);
-        await open(fake.client);
+        await openFirst(fake.client);
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("check-failed");
         expect(detail().querySelector("[data-plugin-update-error=source-unreachable]")?.textContent).toContain("连不上来源");
         expect(detail().querySelector("[data-plugin-update-error]")?.textContent).toContain("上次检查：");
@@ -1219,13 +1234,13 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(detail().querySelector("[data-plugin-update-error=weird]")?.textContent).toContain("检查更新没有成功（weird）");
     });
 
-    it("更新单个插件：没有提醒时直接装、不弹确认框；装完右栏是“重启后升级到”", async () => {
+    it("更新单个插件：没有提醒时直接装、不弹确认框；装完详情是“重启后升级到”", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         const settle = fake.holdNext("install");
         click("[data-plugin-update-run]");
         await flushPromises();
-        // 进行中：按钮转圈，左栏条目转圈，别的写控件停用。
+        // 进行中：按钮转圈，别的写控件停用。
         expect(q("[data-plugin-update-run]")?.textContent).toContain("正在更新…");
         expect(disabled(q("[data-plugins-install-open]"))).toBe(true);
         settle();
@@ -1241,7 +1256,7 @@ describe("PluginsPage 的检查更新与更新", () => {
     it("更新单个插件时有需要留意的变化：停在确认框（按钮写“升级”），确认后装；取消则删掉暂存的上传", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})], {previews: {"example.hello": {modified: true}}});
         const up = uploader();
-        await open(fake.client, "zh-CN", null, up.client);
+        await openFirst(fake.client, "zh-CN", null, up.client);
         click("[data-plugin-update-run]");
         await flushPromises();
         const dialog = await confirmShown();
@@ -1263,20 +1278,20 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
     });
 
-    it("更新时服务端说已是最新：提示行写一句，重读列表", async () => {
+    it("更新时服务端说已是最新：写一句，重读列表", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         // 页面里的检查结果过时了：服务端重新求值后没有更新的版本。
         fake.answerNext({ok: true, value: {upToDate: true}}, "stageUpdate");
         click("[data-plugin-update-run]");
         await flushPromises();
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("example.hello 已是最新兼容版本");
+        expect(note()).toContain("example.hello 已是最新兼容版本");
         expect(fake.calls.at(-1)).toBe("list");
     });
 
     it("更新失败：原因写在页面的失败说明区，不弹确认框", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})]);
-        await open(fake.client);
+        await openFirst(fake.client);
         fake.answerNext({ok: false, code: "source-unreachable", detail: {detail: "连不上"}}, "stageUpdate");
         click("[data-plugin-update-run]");
         await flushPromises();
@@ -1285,15 +1300,15 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(q("[data-plugin-confirm-dialog]")).toBeNull();
     });
 
-    it("全部更新：没有提醒的逐个直接装，装完提示行写共几个", async () => {
+    it("全部更新：没有提醒的逐个直接装，装完写共几个", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}), fromGithub("notes", "0.2.0", {update: updateInfo("0.3.0")}), fromGithub("fresh", "1.0.0", {update: updateInfo(null)})]);
         await open(fake.client);
-        expect(q("[data-plugins-update-all]")?.textContent?.trim()).toMatch(/全部更新\s*2$/u);
+        expect(q("[data-plugins-updates]")?.textContent).toContain("2 个插件能更新");
         click("[data-plugins-update-all]");
         await flushPromises();
         expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install upload:staged:example.hello", "install upload:staged:example.notes"]);
         expect(q("[data-plugin-confirm-dialog]")).toBeNull();
-        expect(q("[data-plugins-live-note]")?.textContent).toContain("已完成全部更新（共 2 个）");
+        expect(note()).toContain("已完成全部更新（共 2 个）");
         expect(q("[data-plugins-update-all]")).toBeNull();
     });
 
@@ -1306,8 +1321,8 @@ describe("PluginsPage 的检查更新与更新", () => {
         click("[data-plugins-update-all]");
         await flushPromises();
         const dialog = await confirmShown();
-        // 停下的是 b：a 已自动更新，c 在后面；右栏切到 b。
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.b");
+        // 停下的是 b：a 已自动更新，c 在后面；展开的是 b。
+        expect(openId()).toBe("example.b");
         expect(dialog.querySelector("[data-plugin-confirm-modified]")).not.toBeNull();
         expect(q("[data-plugin-confirm-pause]")?.textContent).toBe("已自动更新 1 个；升级后继续更新其余 1 个");
         expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install upload:staged:example.a"]);
@@ -1317,11 +1332,11 @@ describe("PluginsPage 的检查更新与更新", () => {
         click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         await vi.waitFor(() => expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install upload:staged:example.a", "install upload:staged:example.b", "install upload:staged:example.c"]));
-        await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已完成全部更新（共 3 个）"));
+        await vi.waitFor(() => expect(note()).toContain("已完成全部更新（共 3 个）"));
         expect(q("[data-plugin-confirm-dialog]")).toBeNull();
     });
 
-    it("全部更新暂停后“取消”：停止，其余保持原版本，删掉暂停那个暂存的上传，提示行写一句", async () => {
+    it("全部更新暂停后“取消”：停止，其余保持原版本，删掉暂停那个暂存的上传，写一句", async () => {
         const fake = registry(
             [BUILTIN, fromGithub("a", "1.0.0", {update: updateInfo("1.1.0")}), fromGithub("b", "1.0.0", {update: updateInfo("1.1.0")}), fromGithub("c", "1.0.0", {update: updateInfo("1.1.0")})],
             {previews: {"example.a": {modified: true}}},
@@ -1334,11 +1349,11 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(q("[data-plugin-confirm-pause]")?.textContent).toBe("升级后继续更新其余 2 个；取消则停止");
         click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await confirmGone();
-        await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已停止全部更新，其余 2 个保持原版本"));
+        await vi.waitFor(() => expect(note()).toContain("已停止全部更新，其余 2 个保持原版本"));
         expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
         expect(up.calls).toEqual(["discard staged:example.a"]);
         // 其余的仍是可更新，“全部更新”还在、可以再点。
-        expect(q("[data-plugins-update-all]")?.textContent?.trim()).toMatch(/全部更新\s*3$/u);
+        expect(q("[data-plugins-updates]")?.textContent).toContain("3 个插件能更新");
         expect(disabled(q("[data-plugins-update-all]"))).toBe(false);
     });
 
@@ -1356,7 +1371,7 @@ describe("PluginsPage 的检查更新与更新", () => {
             expect(q("[data-plugin-confirm-pause]")?.textContent).toBe(paused);
             click("[data-plugin-confirm-dialog] [data-alert-cancel]");
             await confirmGone();
-            await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain(stopped));
+            await vi.waitFor(() => expect(note()).toContain(stopped));
             wrapper.unmount();
             mounted.splice(mounted.indexOf(wrapper), 1);
             document.body.innerHTML = "";
@@ -1392,25 +1407,109 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install upload:staged:example.a"]);
         expect(fake.calls.filter((call) => call.startsWith("stageUpdate"))).toHaveLength(2);
         expect(q("[data-plugin-problem]")?.getAttribute("data-plugin-problem")).toBe("source-unreachable");
-        expect(detail().getAttribute("data-plugin-detail")).toBe("example.b");
+        expect(openId()).toBe("example.b");
         expect(disabled(q("[data-plugins-update-all]"))).toBe(false);
     });
 });
 
-describe("PluginsPage 的窄页面", () => {
-    it("左栏收成下拉：选插件换右栏，安装、检查更新与全部更新在下拉旁", async () => {
-        const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}), fromGithub("other", "1.0.0")]);
-        await open(fake.client);
-        expect(q("[data-plugins-narrow-picker]")).not.toBeNull();
-        expect(q("[data-plugin-update-all-narrow]")?.textContent).toContain("全部更新 1");
-        expect(q("[data-plugin-check-narrow]")).not.toBeNull();
-        expect(q("[data-plugin-open-install-narrow]")).not.toBeNull();
-        click("[data-plugin-check-narrow]");
+describe("PluginsPage 里的市场一层", () => {
+    it("点“市场”换成市场，窗口的标题区写“市场”、能返回；返回后焦点回到“市场”按钮，展开的那一行还展开着", async () => {
+        const chrome = createPageChrome(ref(true));
+        const wrapper = mount(PluginsPage, {
+            props: {registry: registry([BUILTIN, HELLO]).client, markets: NO_MARKETS, settings: preferences.settings, context: preferences.context, locale: "zh-CN"},
+            attachTo: document.body,
+            global: {provide: {...provideText(testTextPort("zh-CN", CATALOGS)), [SETTINGS_PAGE_CHROME as symbol]: chrome}},
+        });
+        mounted.push(wrapper);
         await flushPromises();
-        expect(fake.calls).toContain("checkUpdates");
-        click("[data-plugin-open-install-narrow]");
+        await select("example.hello");
+        expect(chrome.titleClaim.value).toBeNull();
+
+        click("[data-plugins-market-entry]");
         await flushPromises();
-        expect(q("[data-plugin-install-dialog]")).not.toBeNull();
+        expect(q("[data-plugin-market-page]")).not.toBeNull();
+        expect(q("[data-plugins-list]")).toBeNull();
+        expect(chrome.titleClaim.value?.title).toBe("市场");
+        // 返回在窗口的标题区，页面里不另画一个。
+        expect(q("[data-plugins-market-back]")).toBeNull();
+
+        chrome.titleClaim.value!.back();
+        await flushPromises();
+        expect(chrome.titleClaim.value).toBeNull();
+        expect(document.activeElement).toBe(q("[data-plugins-market-entry]"));
+        expect(openId()).toBe("example.hello");
+    });
+
+    it("市场开着时离开这一页：标题区的替换随之撤销", async () => {
+        const chrome = createPageChrome(ref(true));
+        const wrapper = mount(PluginsPage, {
+            props: {registry: registry([BUILTIN]).client, markets: NO_MARKETS, settings: preferences.settings, context: preferences.context, locale: "zh-CN"},
+            attachTo: document.body,
+            global: {provide: {...provideText(testTextPort("zh-CN", CATALOGS)), [SETTINGS_PAGE_CHROME as symbol]: chrome}},
+        });
+        await flushPromises();
+        click("[data-plugins-market-entry]");
+        await flushPromises();
+        expect(chrome.titleClaim.value).not.toBeNull();
+        wrapper.unmount();
+        expect(chrome.titleClaim.value).toBeNull();
+    });
+});
+
+describe("PluginsPage 的两项设置", () => {
+    const mirrorRows = (): HTMLElement[] => qa("[data-plugin-mirror]");
+    const box = (index: number, side: "from" | "to"): HTMLInputElement => {
+        const root = mirrorRows()[index]!.querySelector<HTMLElement>(`[data-plugin-mirror-${side}]`)!;
+        return (root.tagName === "INPUT" ? root : root.querySelector("input")) as HTMLInputElement;
+    };
+    const fill = async (index: number, side: "from" | "to", value: string): Promise<void> => {
+        const input = box(index, side);
+        input.focus();
+        input.value = value;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+    };
+    const enter = async (index: number, side: "from" | "to"): Promise<void> => {
+        key(box(index, side), "Enter");
+        await flushPromises();
+    };
+    const saved = (): unknown => preferences.settings.get(mirrorsSetting);
+
+    it("每天检查一次：开关写进用户层", async () => {
+        await open(registry([BUILTIN]).client);
+        const toggle = q(`[data-settings-row="${autoCheckSetting.key}"] [role=switch]`)!;
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        toggle.click();
+        await flushPromises();
+        expect(preferences.settings.get(autoCheckSetting)).toBe(false);
+    });
+
+    it("加一条镜像：两格都填好才写进去；只填一格时说明还不算数，不写", async () => {
+        await open(registry([BUILTIN]).client);
+        click("[data-plugin-mirror-add]");
+        await flushPromises();
+        await fill(0, "from", "https://github.com/");
+        await enter(0, "from");
+        expect(q("[data-plugin-mirrors]")?.textContent).toContain("两格都填上才会用");
+        expect(saved()).toEqual([]);
+        await fill(0, "to", "https://mirror.example/github/");
+        await enter(0, "to");
+        expect(saved()).toEqual([{from: "https://github.com/", to: "https://mirror.example/github/"}]);
+        expect(q("[data-plugin-mirrors]")?.textContent).not.toContain("两格都填上才会用");
+    });
+
+    it("换成的地址不是 https（内网以外的 http）：写出原因，原来的值不动；去掉一条就少一条", async () => {
+        preferences.dispose();
+        preferences = createPluginsSettings({[mirrorsSetting.key]: [{from: "https://a.example/", to: "https://m.example/a/"}, {from: "https://b.example/", to: "https://m.example/b/"}]});
+        await open(registry([BUILTIN]).client);
+        expect(mirrorRows()).toHaveLength(2);
+        await fill(1, "to", "ftp://m.example/b/");
+        await enter(1, "to");
+        expect(q("[data-plugin-mirrors]")?.textContent).toContain("换成的地址要以 https:// 开头");
+        expect(saved()).toEqual([{from: "https://a.example/", to: "https://m.example/a/"}, {from: "https://b.example/", to: "https://m.example/b/"}]);
+        mirrorRows()[1]!.querySelector<HTMLElement>("[data-plugin-mirror-remove]")!.click();
+        await flushPromises();
+        expect(saved()).toEqual([{from: "https://a.example/", to: "https://m.example/a/"}]);
     });
 });
 
@@ -1467,7 +1566,7 @@ describe("PluginsPage 的文件夹上传", () => {
         expect((over as unknown as {dataTransfer: {dropEffect: string}}).dataTransfer.dropEffect).toBe("copy");
         expect(q("[data-plugin-drop]")?.textContent).toContain("松开以安装插件");
         // 在页面内部从一个子元素移到另一个：不收起；离开页面（relatedTarget 为空）才收起。
-        drag(root(), "dragleave", [], ["Files"], q("[data-plugins-rail]"));
+        drag(root(), "dragleave", [], ["Files"], q("[data-plugins-list]"));
         await flushPromises();
         expect(q("[data-plugin-drop]")).not.toBeNull();
         drag(root(), "dragleave");
@@ -1710,7 +1809,7 @@ describe("PluginsPage 的文件夹上传", () => {
     });
 });
 
-describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
+describe("PluginsPage 的现在重启（plugin-install 输出 12）", () => {
     const PENDING: PluginListEntry = {...HELLO, state: "disabled", pending: [{kind: "disable"}]};
     const restartButton = (): HTMLButtonElement | null => q<HTMLButtonElement>("[data-plugins-restart-now]");
     const WORK = {ok: false as const, code: "work-running", detail: {work: {items: [{plugin: "nbook.agent", project: null, text: "Agent 会话“改第三章”正在回答"}, {plugin: "nbook.agent", project: "月光", text: "检查《月光》"}], failed: [{plugin: null, project: "旧稿"}]}}};
@@ -1718,21 +1817,17 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
 
     it("按钮只在有待生效变化且服务端可重启时出现：没有待生效变化、没有托管者、安全模式都没有", async () => {
         await open(registry([BUILTIN, PENDING]).client);
-        expect(restartButton()?.textContent).toContain("立即重启");
-        expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
-        // 这一行常驻：有待生效的变化时标出来（整行换底色），全文放进悬停说明（文字单行省略）。
-        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(true);
-        expect(q("[data-plugins-restart] [role=status]")?.getAttribute("title")).toContain("重启 NeuroBook 后生效");
+        expect(restartButton()?.textContent).toContain("现在重启");
+        expect(q("[data-plugins-restart]")?.textContent).toContain("1 处改动，重启后生效");
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
         await open(registry([BUILTIN, HELLO]).client);
-        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(false);
-        expect(restartButton()).toBeNull();
+        expect(q("[data-plugins-restart]")).toBeNull();
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
         await open(registry([BUILTIN, PENDING], {restart: {available: false, reason: "not-supervised"}}).client);
         expect(restartButton()).toBeNull();
-        expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+        expect(q("[data-plugins-restart]")?.textContent).toContain("1 处改动，重启后生效");
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
         await open(registry([BUILTIN, PENDING], {safeMode: true}).client);
@@ -1740,7 +1835,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(q("[data-plugins-safe-mode]")).not.toBeNull();
     });
 
-    it("安装成功后提示行里出现按钮", async () => {
+    it("安装成功后出现按钮", async () => {
         await open(registry([BUILTIN]).client);
         expect(restartButton()).toBeNull();
         await submitSource("/plugins/new");
@@ -1750,7 +1845,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(restartButton()).not.toBeNull();
     });
 
-    it("点“立即重启”：先不带 force 请求；成功后按钮显示“正在重启”并停用，别的写控件也停用", async () => {
+    it("点“现在重启”：先不带 force 请求；成功后写“正在重启”、按钮停用，别的写控件也停用", async () => {
         const fake = registry([BUILTIN, PENDING]);
         await open(fake.client);
         const settle = fake.holdNext();
@@ -1761,7 +1856,6 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(false);
         settle();
         await flushPromises();
-        expect(restartButton()?.textContent).toContain("正在重启");
         expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(true);
         expect(disabled(restartButton())).toBe(true);
         // 屏幕阅读器经 live region 得到“正在重启”；焦点在这一行上，不落到被停用的按钮或 body。
@@ -1782,7 +1876,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         await flushPromises();
         expect(texts("[data-plugins-restart-work] li")).toEqual(["Agent 会话“改第三章”正在回答", "月光：检查《月光》", "项目“旧稿”的工作没有取到"]);
         expect(document.activeElement?.hasAttribute("data-alert-cancel")).toBe(true);
-        expect(restartButton()?.textContent).toContain("立即重启");
+        expect(restartButton()?.textContent).toContain("现在重启");
 
         dialogButton("取消").click();
         await flushPromises();
@@ -1802,7 +1896,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         await flushPromises();
         expect(q("[role=alertdialog]")).toBeNull();
         expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(true);
-        // 确认框关闭、焦点栈释放之后焦点才放到提示行（`closed`）：框把焦点还给停用的按钮不算数。
+        // 确认框关闭、焦点栈释放之后焦点才放到“正在重启”那句（`closed`）：框把焦点还给停用的按钮不算数。
         await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugins-restart] [role=status]")));
     });
 
@@ -1828,7 +1922,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(q(".plugins-page__problem-reason")?.textContent).toContain("现在不能重启");
         expect(fake.calls.at(-1)).toBe("list");
         expect(restartButton()).toBeNull();
-        expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+        expect(q("[data-plugins-restart]")?.textContent).toContain("1 处改动，重启后生效");
     });
 
     it("别的失败：给页内错误提示，按钮恢复、仍可再点", async () => {
@@ -1849,13 +1943,13 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
 
     /** 带 `focus` 挂载：`takeFocus` 只交一次（同设置窗口的合同），记下取走的次数与忙时的通知次数。 */
     async function openWithLink(client: Registry, link: string | null, extra: {readonly notifyBusy?: boolean} = {}) {
-        const port = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
+        const port = testTextPort("zh-CN", CATALOGS);
         let pending = link;
         const taken: Array<string | null> = [];
         const busyNotices: number[] = [];
         const wrapper = mount(PluginsPage, {
             props: {
-                registry: client, markets: NO_MARKETS, locale: "zh-CN", windowPlugins: null, folderUpload: null,
+                registry: client, markets: NO_MARKETS, settings: preferences.settings, context: preferences.context, locale: "zh-CN", windowPlugins: null, folderUpload: null,
                 focus: link,
                 takeFocus: () => {
                     const value = pending;
@@ -1992,6 +2086,7 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
             const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})]);
             const settle = fake.holdNext("install");
             const {wrapper, busyNotices} = await openWithLink(fake.client, null, {notifyBusy: true});
+            await select("example.hello");
             click("[data-plugin-update-run]");
             await flushPromises();
             expect(q("[data-plugin-update-run]")?.textContent).toContain("正在更新…");
@@ -2008,7 +2103,7 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
             await flushPromises();
         });
 
-        it("确认框开着：不换掉确认的内容，没有通知服务时写在提示行里", async () => {
+        it("确认框开着：不换掉确认的内容，没有通知服务时写在页面里", async () => {
             const fake = registry([BUILTIN]);
             const {wrapper} = await openWithLink(fake.client, null);
             await submitSource("/plugins/new");
@@ -2022,7 +2117,7 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
             await flushPromises();
             expect(q("[data-plugin-confirm-dialog]")).toBe(dialog);
             expect(dialog.textContent).toContain("example.new");
-            expect(q("[data-plugins-restart]")?.textContent).toContain("正在处理别的插件操作");
+            expect(note()).toContain("正在处理别的插件操作");
             expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
         });
 

@@ -11,9 +11,10 @@ import {defineSettings} from "nbook/shared/settings";
 
 import {modelsText} from "./text";
 
-/** 两个 page 分区的 id（界面在浏览器入口交付）。 */
+/** 三个 page 分区的 id（界面在浏览器入口交付）。 */
 export const PROVIDERS_SECTION = "nbook.models.providers";
 export const ROLES_SECTION = "nbook.models.roles";
+export const COMPACTION_SECTION = "nbook.models.compaction";
 
 /** `nbook.agent` 的分区（docs/specs/agent/run-guards.md）。Agent 依赖模型服务，反过来引用会成环，所以按 id 写。 */
 const RUN_GUARDS_SECTION = "nbook.agent.reliability";
@@ -25,9 +26,7 @@ export const modelsSettings = defineSettings("nbook.models", {
         title: modelsText("settings.compaction.title"),
         description: modelsText("settings.compaction.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
-        group: "compaction",
-        order: 10,
+        section: COMPACTION_SECTION,
     },
     providers: {
         schema: ProvidersSchema,
@@ -50,6 +49,7 @@ export const modelsSettings = defineSettings("nbook.models", {
         default: 300,
         title: modelsText("settings.streamFirstEventTimeoutSeconds.title"),
         description: modelsText("settings.streamFirstEventTimeoutSeconds.description"),
+        ui: {unit: modelsText("settings.streamFirstEventTimeoutSeconds.unit")},
         layers: ["user"],
         section: RUN_GUARDS_SECTION,
         group: "requests",
@@ -60,6 +60,7 @@ export const modelsSettings = defineSettings("nbook.models", {
         default: 300,
         title: modelsText("settings.streamIdleTimeoutSeconds.title"),
         description: modelsText("settings.streamIdleTimeoutSeconds.description"),
+        ui: {unit: modelsText("settings.streamIdleTimeoutSeconds.unit")},
         layers: ["user"],
         section: RUN_GUARDS_SECTION,
         group: "requests",

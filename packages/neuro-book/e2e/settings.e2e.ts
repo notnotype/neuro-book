@@ -15,6 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {gotoSettings, settingsWindow} from "./support/settings";
 
 let tmp = "";
 let stateRoot = "";
@@ -223,7 +224,8 @@ test("Lab 显示期间改产品主题：Lab 的文档根不变；回到产品页
 
 // ── 设置窗口（docs/specs/settings/settings-window.md 验收 1–4，ui/workbench-shell.md 验收 43–44，bookshelf.md 输出 1） ──
 
-const settingsWindow = (page: Page) => page.locator("[data-settings-window]");
+/** 左栏的“所有作品”与书名两块：换到其中一块。 */
+const chooseScope = (page: Page, which: "everywhere" | "book") => page.locator("[data-settings-tabs]").getByRole("radio").nth(which === "book" ? 1 : 0).click();
 const workbenchGear = (page: Page) => page.locator("[data-activity-item='nbook.settings']");
 const shelfGear = (page: Page) => page.locator("[data-shelf-settings]");
 const row = (page: Page, key: string) => page.locator(`[data-settings-row="${key}"]`);
@@ -419,7 +421,7 @@ test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     await pressOpenSettings(page);
     await expect(settingsWindow(page)).toHaveCount(1);
     await expect(page.locator("[data-settings-nav-current]")).toBeFocused();
-    // 没有绑定作品：没有“用户 | 本作品”。
+    // 没有绑定作品：没有“所有作品”与书名两块。
     await expect(page.locator("[data-settings-tabs]")).toHaveCount(0);
     // 书架的齿轮再点也是关闭。
     await shelfGear(page).click();
@@ -428,7 +430,7 @@ test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     expect(problems).toEqual([]);
 });
 
-test("用户标签改主题，两个页面即时变化；本作品标签单独设明暗后用户标签出现覆盖提示（写着书名），移除后消失", async ({browser}) => {
+test("所有作品的主题一改，两个页面即时变化；给这本书单独设明暗后，看所有作品时写着这本书用的值，还原后消失", async ({browser}) => {
     const context = await browser.newContext();
     const a = await context.newPage();
     const b = await context.newPage();
@@ -437,31 +439,31 @@ test("用户标签改主题，两个页面即时变化；本作品标签单独�
     await workbenchGear(a).click();
     await expect(settingsWindow(a)).toBeVisible();
 
-    // 主题的选项来自工作台的提供者（docs/specs/theme/skins.md 输出 1），是下拉。
-    await row(a, "nbook.workbench/theme").getByRole("combobox").click();
-    await a.getByRole("option", {name: "macOS"}).click();
+    // 主题的选项来自工作台的提供者（docs/specs/theme/skins.md 输出 1），一套一张纸样。
+    await row(a, "nbook.workbench/theme").getByRole("radio", {name: "macOS"}).click();
     await expect.poll(() => html(a, "data-nb-theme")).toBe("macos");
     await expect.poll(() => html(b, "data-nb-theme")).toBe("macos");
     await expect.poll(() => readSettings(userFile())).toEqual({"nbook.workbench/theme": "macos"});
 
-    await a.locator("[data-settings-tabs]").getByRole("radio", {name: "本作品"}).click();
+    // 没写书名：书名是目录原名 Book（不是短名 book）。
+    await expect(a.locator("[data-settings-tabs]").getByRole("radio").nth(1)).toHaveText("Book");
+    await chooseScope(a, "book");
     const appearance = row(a, "nbook.workbench/appearance");
     await expect(appearance).toHaveAttribute("data-settings-row-state", "inherit");
-    await expect(appearance.locator("[data-settings-row-inherited]")).toHaveText("来自用户设置");
+    await expect(appearance.locator("[data-settings-row-inherited]")).toHaveText("和所有作品用的一样");
     // 沿用的行照常可改，改了就写进本作品层
     await appearance.getByRole("radio", {name: "深色"}).click();
     await expect(appearance).toHaveAttribute("data-settings-row-state", "edit");
     await expect.poll(() => readSettings(projectFile())).toEqual({"nbook.workbench/appearance": "dark"});
     await expect.poll(() => html(b, "data-nb-appearance")).toBe("dark");
 
-    await a.locator("[data-settings-tabs]").getByRole("radio", {name: "用户"}).click();
-    // 没写书名：书名是目录原名 Book（不是短名 book）。
+    await chooseScope(a, "everywhere");
     await expect(appearance.locator("[data-settings-row-overridden]")).toContainText("《Book》");
 
-    await a.locator("[data-settings-tabs]").getByRole("radio", {name: "本作品"}).click();
+    await chooseScope(a, "book");
     await appearance.locator("[data-settings-row-remove]").click();
     await expect(appearance).toHaveAttribute("data-settings-row-state", "inherit");
-    await a.locator("[data-settings-tabs]").getByRole("radio", {name: "用户"}).click();
+    await chooseScope(a, "everywhere");
     await expect(appearance.locator("[data-settings-row-overridden]")).toHaveCount(0);
     await expect.poll(() => readSettings(projectFile())).toEqual({});
     await context.close();
@@ -507,11 +509,11 @@ test("用户层文件改坏：标题区出现警告、控件停用；点警告�
     await expect(page.locator("[data-settings-file-line][data-error]")).toHaveText("1");
     await writeFile(userFile(), USER_FILE);
     await expect(page.locator("[data-settings-layer-notice]")).toHaveCount(0);
-    await page.locator("[data-settings-nav='nbook.appearance']").click();
+    await gotoSettings(page, "appearance");
     await expect(macos).toBeEnabled();
 });
 
-test("调整窗口大小后关掉再开、刷新页面仍是这个尺寸，每次打开居中；切换分区时尺寸不变", async ({page}) => {
+test("调整窗口大小后关掉再开、刷新页面仍是这个尺寸，每次打开居中；换页时尺寸不变", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
     const dialog = page.getByRole("dialog");
@@ -527,7 +529,7 @@ test("调整窗口大小后关掉再开、刷新页面仍是这个尺寸，每�
     await page.keyboard.press("ArrowLeft");
     await expect.poll(width).toBeLessThan(before);
     const resized = await width();
-    await page.locator("[data-settings-nav='nbook.works']").click();
+    await gotoSettings(page, "works");
     expect(await width()).toBe(resized);
 
     await page.keyboard.press("Escape");
@@ -583,11 +585,11 @@ test("窗口没有标题栏：按住顶上的空白、左栏顶上的空白、�
     const top = await at();
     const box = (await dialog.boundingBox())!;
     expect(await drag(top.x + box.width / 2, top.y + 10, 40, 30)).toEqual({dx: 40, dy: 30});
-    // 左栏顶上：层标签与搜索框之间的空隙
+    // 左栏顶上：搜索框与“所有作品、书名”两块之间的空隙
     const tabs = await dialog.locator("[data-settings-tabs]").boundingBox();
     const search = await dialog.locator("[data-settings-search]").boundingBox();
-    if (tabs === null || search === null) throw new Error("量不到层标签或搜索框");
-    expect(await drag(tabs.x + tabs.width / 2, (tabs.y + tabs.height + search.y) / 2, -20, 10)).toEqual({dx: -20, dy: 10});
+    if (tabs === null || search === null) throw new Error("量不到范围两块或搜索框");
+    expect(await drag(tabs.x + tabs.width / 2, (search.y + search.height + tabs.y) / 2, -20, 10)).toEqual({dx: -20, dy: 10});
     // 标题文字
     const title = await center("[data-settings-heading] h2");
     expect(await drag(title.x, title.y, 15, -15)).toEqual({dx: 15, dy: -15});
@@ -600,15 +602,15 @@ test("窗口没有标题栏：按住顶上的空白、左栏顶上的空白、�
     await expect(dialog.locator("[data-settings-search] input")).not.toBeFocused();
     const heading = await dialog.locator("[data-settings-heading]").boundingBox();
     if (heading === null) throw new Error("量不到标题区");
-    // 标题区右端、说明之外的空白
-    expect(await drag(heading.x + heading.width - 4, heading.y + heading.height / 2, 10, 10)).toEqual({dx: 10, dy: 10});
+    // 标题区中段、标题文字之外的空白（右端是关闭按钮与调宽度的边）
+    expect(await drag(heading.x + heading.width * 0.7, heading.y + heading.height / 2, 10, 10)).toEqual({dx: 10, dy: 10});
 
     // 关闭按钮照常关窗口
     await dialog.getByRole("button", {name: "关闭"}).click();
     await expect(dialog).toHaveCount(0);
 });
 
-test("关闭按钮浮在右上角：宽窗口、内容列贴近右缘的窗口、fill 视图与窄窗口里都不压内容；左栏顶边与标题区齐平", async ({page}) => {
+test("关闭按钮浮在右上角、与标题同一条中线：宽窗口、内容列贴近右缘的窗口、占满整块的页与窄窗口里都不压内容", async ({page}) => {
     await open(page, "/?project=book");
     const dialog = page.getByRole("dialog", {name: "设置"});
     const box = async (selector: string) => {
@@ -629,28 +631,29 @@ test("关闭按钮浮在右上角：宽窗口、内容列贴近右缘的窗口�
     };
     const close = async () => box("button[aria-label='关闭']");
 
-    // 缺省窗口 1120（内容列居中、离右缘远）、960（居中后右边只多出二十几像素，标题区要让一部分）与 804（分区比 720 窄、
-    // 内容列贴到右缘）：标题区右缘离关闭按钮至少一档
+    // 缺省窗口 1120、960 与 804（内容列比 760 窄、贴到右缘）：标题区右缘离关闭按钮至少一档
     for (const width of [1300, 1056, 900]) {
         await openAt(width);
         expect(await headingContentRight()).toBeLessThanOrEqual((await close()).x - 8);
-        expect(Math.abs((await box("[data-settings-tabs]")).y - (await box("[data-settings-heading]")).y)).toBeLessThanOrEqual(1);
-        // fill 视图（设置文件）同样
-        await dialog.locator("[data-settings-nav='file']").click();
+        const title = await box("[data-settings-heading] h2");
+        const button = await close();
+        expect(Math.abs(title.y + title.height / 2 - (button.y + button.height / 2))).toBeLessThanOrEqual(1);
+        // 占满整块的一页（设置文件）同样
+        await gotoSettings(page, "advanced", "file");
         await expect(dialog.locator("[data-settings-file]")).toBeVisible();
         expect(await headingContentRight()).toBeLessThanOrEqual((await close()).x - 8);
         await dialog.getByRole("button", {name: "关闭"}).click();
         await expect(dialog).toHaveCount(0);
     }
 
-    // 窄窗口：顶上那一行（层标签与搜索框）右端让位，标题区在它下面
+    // 窄窗口：顶上那一行（搜索框与范围两块）右端让位，标题区在它下面
     await openAt(600);
-    const search = await box("[data-settings-search]");
-    expect(search.x + search.width).toBeLessThanOrEqual((await close()).x - 8);
+    const tabs = await box("[data-settings-tabs]");
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual((await close()).x);
     expect((await box("[data-settings-heading]")).y).toBeGreaterThan((await close()).y + (await close()).height);
 });
 
-test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×860；宽窗口里内容列居中、两侧留白相等；书架上没有层标签时搜索框与标题区顶边齐平", async ({page}) => {
+test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×804；宽窗口里内容列居中、两侧留白相等；书架上没有范围两块，目录紧接在搜索框下面", async ({page}) => {
     const surface = settingsSurface(page);
     const box = async (locator: Locator) => {
         const found = await locator.boundingBox();
@@ -665,12 +668,12 @@ test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×8
     await expect(surface).toBeVisible();
     await settled();
     expect(await box(surface)).toEqual({x: 160, y: 48, width: 1120, height: 804});
-    // 页面再大也至多 1120×860，没调过的窗口跟着页面重算、保持居中。
+    // 页面再大也至多 1120×804，没调过的窗口跟着页面重算、保持居中；页面矮了跟着变矮。
     await page.setViewportSize({width: 1920, height: 1080});
-    await expect.poll(async () => box(surface)).toEqual({x: 400, y: 110, width: 1120, height: 860});
+    await expect.poll(async () => box(surface)).toEqual({x: 400, y: 138, width: 1120, height: 804});
 
-    // 内容列 720，在分区（内容列的滚动区）里居中：两侧留白相等（半像素以内）。
-    const {left, right, width} = await settingsWindow(page).locator("[data-settings-section]").first().evaluate((element) => {
+    // 内容列 760，在它的滚动区里居中：两侧留白相等（半像素以内）。
+    const {left, right, width} = await settingsWindow(page).locator(".settings-window__column").evaluate((element) => {
         const area = element.parentElement;
         if (area === null || getComputedStyle(area).overflowY !== "auto") throw new Error("内容列不在滚动区里");
         const column = element.getBoundingClientRect();
@@ -678,13 +681,16 @@ test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×8
         const start = area.getBoundingClientRect().left + area.clientLeft;
         return {left: column.left - start, right: start + area.clientWidth - column.right, width: column.width};
     });
-    expect(width).toBe(720);
+    expect(width).toBe(760);
     expect(left).toBeGreaterThan(50);
     expect(Math.abs(left - right)).toBeLessThanOrEqual(0.5);
-    // 标题区跟着内容列：左缘对齐内容列里的行。
-    expect((await box(settingsWindow(page).locator("[data-settings-heading]"))).x).toBe((await box(row(page, "nbook.workbench/appearance"))).x);
+    // 标题跟着内容列：左缘对齐下面的卡片。
+    expect(Math.abs((await box(settingsWindow(page).locator("[data-settings-heading] h2"))).x - (await box(settingsWindow(page).locator(".settings-window__column"))).x)).toBeLessThanOrEqual(1);
+    // 范围的两块严格等宽。
+    const [everywhere, book] = await settingsWindow(page).locator("[data-settings-tabs]").getByRole("radio").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().width));
+    expect(everywhere).toBe(book);
 
-    // 书架：窗口没有绑定作品、没有层标签，左栏从搜索框起，搜索框顶边与标题区顶边齐平（同绑定作品时层标签与标题区）。
+    // 书架：窗口没有绑定作品，没有范围两块。
     await page.keyboard.press("Escape");
     await expect(settingsWindow(page)).toHaveCount(0);
     await open(page, "/");
@@ -693,8 +699,9 @@ test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×8
     await settled();
     await expect(settingsWindow(page).locator("[data-settings-tabs]")).toHaveCount(0);
     const search = await box(settingsWindow(page).locator("[data-settings-search]"));
-    const heading = await box(settingsWindow(page).locator("[data-settings-heading]"));
-    expect(Math.abs(search.y - heading.y)).toBeLessThanOrEqual(0.5);
+    const first = await box(settingsWindow(page).locator("[data-settings-nav]").first());
+    expect(first.y).toBeGreaterThanOrEqual(search.y + search.height);
+    expect(first.y - (search.y + search.height)).toBeLessThan(32);
 });
 
 // ── 窗口尺寸（settings-window.md 输出 16）：没调过的跟页面走，调过的那条边记住；每次打开居中 ──
@@ -757,21 +764,21 @@ test("调过大小后页面变化：窗口的尺寸与位置都不动", async ({
 });
 
 test("只调过宽度：宽度记住，高度仍跟页面；再打开时按记住的宽度居中", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 900});
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page, "/?project=book");
     await openSettled(page);
     await resizeByKeys(page, "right", ["ArrowLeft", "ArrowLeft"]);
     await expect.poll(async () => (await surfaceBox(page)).width).toBe(1100);
-    expect((await surfaceBox(page)).height).toBe(804);
+    expect((await surfaceBox(page)).height).toBe(704);
 
     await page.setViewportSize({width: 1440, height: 1000});
-    await expect.poll(async () => (await surfaceBox(page)).height).toBe(860);
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(804);
     expect((await surfaceBox(page)).width).toBe(1100);
 
     await page.keyboard.press("Escape");
     await expect(settingsSurface(page)).toHaveCount(0);
     await openSettled(page);
-    expect(await surfaceBox(page)).toEqual({x: 170, y: 70, width: 1100, height: 860});
+    expect(await surfaceBox(page)).toEqual({x: 170, y: 98, width: 1100, height: 804});
 });
 
 test("高度上限：记住的高度比页面高时收到页面高减 48，打开时上下各留 24", async ({page}) => {
@@ -779,7 +786,7 @@ test("高度上限：记住的高度比页面高时收到页面高减 48，打�
     await open(page, "/?project=book");
     await openSettled(page);
     await resizeByKeys(page, "bottom", Array.from({length: 10}, () => "ArrowDown"));
-    await expect.poll(async () => (await surfaceBox(page)).height).toBe(960);
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(904);
 
     await page.keyboard.press("Escape");
     await expect(settingsSurface(page)).toHaveCount(0);
@@ -818,35 +825,35 @@ test("刷新页面后第一次打开：记住的尺寸也居中（左右、上�
 
 // ── 左栏与窄窗口（settings-window.md 输出 1、16）：要真实布局，DOM 测试量不到 ──
 
-test("左栏：层标签在搜索框上方、每个有分区的组上方有组标题、分区一行一项；悬停与按下不缩放不位移", async ({page}) => {
+test("左栏：自上而下是搜索框、范围两块、三组十二页，一行一页；悬停与按下不缩放不位移", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
     await expect(settingsWindow(page)).toBeVisible();
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
     const tabs = await box("[data-settings-tabs]");
     const search = await box("[data-settings-search]");
-    expect(tabs.y + tabs.height).toBeLessThanOrEqual(search.y);
-    const labels = page.locator("[data-settings-nav-label]");
-    // 三组都有分区：“写作助手”组是模型服务的两页。
-    await expect(labels).toHaveText(["通用", "写作助手", "扩展"]);
-    for (const label of await labels.all()) await expect(label).toBeVisible();
+    expect(search.y + search.height).toBeLessThanOrEqual(tabs.y);
+    const groups = page.locator("[data-settings-nav-group]");
+    await expect(groups).toHaveCount(3);
+    await expect(groups.nth(0).locator("[data-settings-nav]")).toHaveText(["外观", "写作与编辑", "作品"]);
+    await expect(groups.nth(1).locator("[data-settings-nav]")).toHaveText(["服务商与模型", "Bot", "本领与联网", "外部 Agent", "动手前先问"]);
+    await expect(groups.nth(2).locator("[data-settings-nav]")).toHaveText(["网络代理", "统计与隐私", "插件", "高级"]);
     const items = await page.locator("[data-settings-nav]").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
     expect(items.every((top, index) => index === 0 || top > items[index - 1]!)).toBe(true);
-    // 整窗几何：左栏 176px 从窗口左缘起，竖分隔线紧贴其右，右边的内容区从分隔线右缘一直铺到窗口右缘。
-    const side = await box(".settings-window__side");
-    expect(Math.round(side.width)).toBe(176);
+    // 整窗几何：左栏嵌在窗口里，离左、上、下三边各 8px，内容区从它右缘一直铺到窗口右缘。
+    const side = await box(".settings-side");
     const split = await box(".settings-window__split");
-    const divider = await box(".settings-window__divider");
     const scroll = await box(".settings-window__scroll");
     // 外框带亚像素位置（窗口居中），按 1px 以内比较。
     const near = (actual: number, expected: number, what: string): void => expect(Math.abs(actual - expected), what).toBeLessThanOrEqual(1);
-    near(side.x, split.x, "左栏贴窗口左缘");
-    near(divider.x, side.x + side.width, "分隔线紧贴左栏");
-    near(scroll.x, divider.x + divider.width, "内容区紧贴分隔线");
+    near(side.x, split.x + 8, "左栏离左缘 8");
+    near(side.y, split.y + 8, "左栏离顶边 8");
+    near(side.y + side.height, split.y + split.height - 8, "左栏离底边 8");
+    near(scroll.x, side.x + side.width, "内容区紧贴左栏");
     near(scroll.x + scroll.width, split.x + split.width, "内容区铺到右缘");
 
     // 悬停、按下（没松开）：变换仍是 none，外框不动。
-    const target = page.locator("[data-settings-nav='nbook.works']");
+    const target = page.locator("[data-settings-nav='works']");
     // 打开时窗口从略小处放大（nb-ui Dialog 的进场动画）：播完再量，否则前后两次量的是缩放中的外框。
     await page.getByRole("dialog").evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
     const before = await target.boundingBox();
@@ -857,7 +864,7 @@ test("左栏：层标签在搜索框上方、每个有分区的组上方有组�
     await page.mouse.up();
 });
 
-test("窄窗口：左栏变成顶上两行，层标签与搜索框并排、分区横排一行不显示组标题与图标；宽了再回到竖排", async ({page}) => {
+test("窄窗口：左栏变成顶上两行，搜索框与范围两块并排、各页横排一行；宽了再回到竖排", async ({page}) => {
     await page.setViewportSize({width: 560, height: 700});
     await open(page, "/?project=book");
     await workbenchGear(page).click();
@@ -867,25 +874,22 @@ test("窄窗口：左栏变成顶上两行，层标签与搜索框并排、分�
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
     const tabs = await box("[data-settings-tabs]");
     const search = await box("[data-settings-search]");
-    // 并排：同一行（纵向有重叠），标签在搜索框左边。
+    // 并排：同一行（纵向有重叠），搜索框在左。
     expect(Math.abs(tabs.y + tabs.height / 2 - (search.y + search.height / 2))).toBeLessThanOrEqual(2);
-    expect(tabs.x + tabs.width).toBeLessThanOrEqual(search.x);
-    // 分区在这两行下面、同一行，横向放不下时自己滚（不换行）。
-    const nav = await page.locator(".settings-window__nav").evaluate((element) => ({overflowX: getComputedStyle(element).overflowX, top: element.getBoundingClientRect().top}));
+    expect(search.x + search.width).toBeLessThanOrEqual(tabs.x);
+    // 各页在这一行下面、排成一行，横向放不下时自己滚（不换行）。
+    const nav = await page.locator(".settings-side__nav").evaluate((element) => ({overflowX: getComputedStyle(element).overflowX, top: element.getBoundingClientRect().top}));
     expect(nav.overflowX).toBe("auto");
     expect(nav.top).toBeGreaterThanOrEqual(search.y + search.height);
     const tops = await page.locator("[data-settings-nav]").evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
     expect(new Set(tops).size).toBe(1);
-    for (const label of await page.locator("[data-settings-nav-label]").all()) await expect(label).toBeHidden();
-    for (const icon of await page.locator(".settings-window__nav-icon").all()) await expect(icon).toBeHidden();
 
     // 页面宽了窗口跟着宽：回到宽窗口的竖排。
     await page.setViewportSize({width: 1280, height: 700});
     await expect.poll(async () => (await dialog.boundingBox())!.width).toBeGreaterThanOrEqual(600);
-    await expect(page.locator("[data-settings-nav-label]").first()).toBeVisible();
     const wideTabs = await box("[data-settings-tabs]");
     const wideSearch = await box("[data-settings-search]");
-    expect(wideTabs.y + wideTabs.height).toBeLessThanOrEqual(wideSearch.y);
+    expect(wideSearch.y + wideSearch.height).toBeLessThanOrEqual(wideTabs.y);
 });
 
 // ── 搜索、设置文件视图（settings-window.md 输出 21、23）与 Lab“模型服务”（输出 20、22） ──
@@ -893,19 +897,22 @@ test("窄窗口：左栏变成顶上两行，层标签与搜索框并排、分�
 test("Ctrl+F 聚焦设置里的搜索框；搜到“明暗”直接改掉；Esc 先清空搜索、窗口不关", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
+    await gotoSettings(page, "network");
     await page.keyboard.press("Control+f");
     const search = page.locator("[data-settings-search] input");
     await expect(search).toBeFocused();
     await search.fill("明暗");
+    // 边打字边落到命中的那一项上：在别的页上搜，右边随即换过来。
     const appearance = row(page, "nbook.workbench/appearance");
-    await expect(page.locator("[data-settings-row]")).toHaveCount(1);
+    await expect(page.locator("[data-settings-result-current]")).toHaveAttribute("data-settings-result", "nbook.workbench/appearance");
+    await expect(appearance).toBeInViewport();
     await appearance.getByRole("radio", {name: "深色"}).click();
     await expect.poll(() => readSettings(userFile())).toEqual({"nbook.workbench/theme": "nbook", "nbook.workbench/appearance": "dark"});
     await search.focus();
     await page.keyboard.press("Escape");
     await expect(search).toHaveValue("");
     await expect(settingsWindow(page)).toBeVisible();
-    await expect(page.locator("[data-settings-section='nbook.appearance']")).toBeVisible();
+    await expect(page.locator("[data-settings-nav='appearance']")).toHaveAttribute("aria-current", "page");
 });
 
 test("设置文件视图：看到带注释的全文，改主题后 Ctrl+S 保存，文件原样落盘、页面跟着变；别处把文件改坏后经它修好", async ({page}) => {
@@ -913,7 +920,7 @@ test("设置文件视图：看到带注释的全文，改主题后 Ctrl+S 保存
     watchConsole(page, problems);
     await open(page, "/?project=book");
     await workbenchGear(page).click();
-    await page.locator("[data-settings-nav='file']").click();
+    await gotoSettings(page, "advanced", "file");
     const text = page.locator("[data-settings-file-text]");
     await expect(text).toHaveValue(USER_FILE);
     const next = USER_FILE.replace("\"nbook\"", "\"macos\"");
@@ -949,9 +956,9 @@ test("Lab 左栏长标题：截断显示省略号，悬停时 Tooltip 给全名�
         await page.goto(`${dev.pageUrl}lab?c=SettingsWindow&s=long-titles`);
         // 提示的面是 nb-ui 的 .nb-ui-tooltip-surface（传送到 body），里面除了看得见的字还有给读屏的一份，所以比“包含”。
         const tooltip = page.locator(".nb-ui-tooltip-surface");
-        for (const [id, full] of [["example.snippets.long-zh", "人物关系、世界观与时间线的一致性检查"], ["example.snippets.long-en", "Manuscript Export Presets"]] as const) {
+        for (const [id, full] of [["example.snippets.long-zh", "人物关系、世界观与时间线的一致性检查"], ["example.snippets.long-en", "Manuscript Export Presets and Templates"]] as const) {
             const item = page.locator(`[data-settings-nav='${id}']`);
-            const label = item.locator(".settings-window__nav-text");
+            const label = item.locator(".settings-side__text");
             await expect(label).toHaveText(full);
             expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth), `${full} 被截断`).toBe(true);
             // 窗口量过截断之后才放开提示（data-settings-nav-truncated）；在那之前悬停，Tooltip 不会补开。
@@ -965,7 +972,7 @@ test("Lab 左栏长标题：截断显示省略号，悬停时 Tooltip 给全名�
         const frames = (): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         await page.locator("[data-settings-nav='example.snippets.long-zh']").focus();
         await expect(tooltip).toContainText("人物关系、世界观与时间线的一致性检查");
-        await page.locator("[data-settings-nav='nbook.appearance']").focus();
+        await page.locator("[data-settings-nav='appearance']").focus();
         await expect(tooltip).toHaveCount(0);
         await frames();
         await expect(tooltip).toHaveCount(0);
@@ -1023,14 +1030,14 @@ test("Lab“模型服务”：打开时才激活；首屏是服务商列表，�
         await rows.nth(2).click();
         await detail.getByLabel("名称").fill("OpenAI 官方");
         await detail.getByLabel("名称").blur();
-        await page.locator("[data-settings-nav='nbook.appearance']").click();
+        await page.locator("[data-settings-nav='appearance']").click();
         const dialog = page.getByRole("alertdialog");
         await expect(dialog).toContainText("放弃未保存的更改？");
         await expect(dialog.getByRole("button", {name: "继续编辑"})).toBeFocused();
         await dialog.getByRole("button", {name: "继续编辑"}).click();
         await expect(dialog).toHaveCount(0);
         await expect(models).toBeVisible();
-        await page.locator("[data-settings-nav='nbook.appearance']").click();
+        await page.locator("[data-settings-nav='appearance']").click();
         await page.getByRole("alertdialog").getByRole("button", {name: "放弃"}).click();
         await expect(page.locator("[data-settings-section='nbook.appearance']")).toBeVisible();
         // 离开页面后标题区不再带着“‹ 模型服务”。

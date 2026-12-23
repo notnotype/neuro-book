@@ -4,8 +4,8 @@ import type BotAvatar from "nbook/plugins/bots/web/components/BotAvatar.vue";
 import type BotIdentity from "nbook/plugins/bots/web/components/BotIdentity.vue";
 import type BotMainGroup from "nbook/plugins/bots/web/components/BotMainGroup.vue";
 import type BotMemoryGroup from "nbook/plugins/bots/web/components/BotMemoryGroup.vue";
-import type BotRail from "nbook/plugins/bots/web/components/BotRail.vue";
 import type BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
+import type BotStrip from "nbook/plugins/bots/web/components/BotStrip.vue";
 import type NewBotDialog from "nbook/plugins/bots/web/components/NewBotDialog.vue";
 
 import {withBotsPageText} from "./bots-text";
@@ -15,8 +15,8 @@ import {BUILTIN_PRESETS, SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePreset
  * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18、26）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
  */
 
-const railItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
-const LONG_NAME = "一个名字很长很长的 bot，长到左列放不下";
+const stripItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
+const LONG_NAME = "一个名字很长很长的 bot，长到一格放不下";
 /** 多个预设：两个同名的来自不同插件，要写来源区分。 */
 const MANY_PRESETS = [...SAMPLE_PRESETS, {id: "acme.bots.lyra", name: "星璃", plugin: "acme.bots"}, {id: "acme.bots.vega", name: "织女", plugin: "acme.bots"}];
 const identity = (extra: Partial<InstanceType<typeof BotIdentity>["$props"]> = {}) => ({
@@ -49,9 +49,9 @@ export const fixtures: LabFixture[] = [
             {id: "remove-confirm", label: "删除确认框"},
             {id: "remove-confirm-english", label: "删除确认框、英文界面"},
             {id: "removing", label: "删除进行中：按钮转圈、详情不能编辑"},
-            {id: "narrow", label: "480px 宽：左列收成下拉"},
+            {id: "narrow", label: "480px 宽"},
             {id: "narrow-english", label: "480px 宽、英文界面"},
-            {id: "narrow-390", label: "390px 宽：最窄的窗口，下拉与详情都不横向溢出"},
+            {id: "narrow-390", label: "390px 宽：最窄的窗口，那一排与详情都不横向溢出"},
             {id: "narrow-390-english", label: "390px 宽、英文界面"},
             {id: "english", label: "英文界面"},
         ],
@@ -80,17 +80,18 @@ export const fixtures: LabFixture[] = [
             runtimeProps: {presetAvatar: samplePresetAvatar},
         })),
     }),
-    defineLabFixture<typeof BotRail>({
-        component: "BotRail",
+    defineLabFixture<typeof BotStrip>({
+        component: "BotStrip",
         scenes: [
-            {id: "rail", label: "两个 bot，第一个选中", input: {props: {items: railItems, current: "lyra"}}},
-            {id: "long", label: "名字放不下截断；头像取不到画首字", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
-            {id: "english", label: "英文界面", input: {props: {items: railItems, current: "nova"}}},
-            {id: "single", label: "只剩一个：右键菜单的删除停用", input: {props: {items: railItems.slice(0, 1), current: "lyra", removable: false}}},
-            // 左列定宽，不随画布收；在 390 宽的画布（vp=phone）里看长名字与“新建”入口。
-            {id: "long-390-english", label: "390 宽画布、英文界面：长名字截断", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
+            {id: "strip", label: "两个 bot，第一个选中", input: {props: {items: stripItems, current: "lyra"}}},
+            {id: "long", label: "名字放不下截断；头像取不到画首字", input: {props: {items: [...stripItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
+            {id: "many", label: "多到一行放不下：折行", input: {props: {items: Array.from({length: 9}, (_, index) => ({...stripItems[index % stripItems.length]!, id: `bot-${String(index)}`})), current: "bot-0"}}},
+            {id: "english", label: "英文界面", input: {props: {items: stripItems, current: "nova"}}},
+            {id: "single", label: "只有一个", input: {props: {items: stripItems.slice(0, 1), current: "lyra"}}},
+            // 在 390 宽的画布（vp=phone）里看折行与“添一位”。
+            {id: "long-390-english", label: "390 宽画布、英文界面：长名字截断", input: {props: {items: [...stripItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
         ],
-        load: async () => withBotsPageText(createSubjectFixture<typeof BotRail>((await import("nbook/plugins/bots/web/components/BotRail.vue")).default, {events: ["select", "create", "remove"], writeBack: {select: {layer: "props", key: "current"}}})),
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotStrip>((await import("nbook/plugins/bots/web/components/BotStrip.vue")).default, {events: ["select", "create"], writeBack: {select: {layer: "props", key: "current"}}})),
     }),
     defineLabFixture<typeof BotIdentity>({
         component: "BotIdentity",
@@ -101,12 +102,11 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "失败原因一行", input: {props: identity({error: "头像没有换上：图片超过 20 MiB"})}},
             {id: "no-image", label: "头像取不到：画首字", input: {props: identity({avatar: null})}},
             {id: "english", label: "英文界面、长原因截断", input: {props: identity({error: "Avatar not changed: line breaks, tabs and other control characters aren't allowed"})}},
-            {id: "last", label: "只剩一个：删除按钮停用、提示原因", input: {props: identity({removable: false})}},
-            {id: "removing", label: "删除进行中：按钮转圈、名字只读", input: {props: identity({removing: true})}},
+            {id: "removing", label: "删除进行中：头像与名字只读", input: {props: identity({removing: true})}},
             {id: "removing-english", label: "删除进行中、英文界面", input: {props: identity({removing: true})}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof BotIdentity>((await import("nbook/plugins/bots/web/components/BotIdentity.vue")).default, {
-            events: ["name-input", "name-blur", "name-enter", "name-cancel", "upload", "reset", "remove"],
+            events: ["name-input", "name-blur", "name-enter", "name-cancel", "upload", "reset"],
             writeBack: {"name-input": {layer: "props", key: "name"}},
         })),
     }),
@@ -116,7 +116,7 @@ export const fixtures: LabFixture[] = [
             {id: "image", label: "有图", input: {props: {src: sampleAvatar(SAMPLE_BOTS[0]!), name: "星璃", size: 72}}},
             // 地址本身就解不出图：走组件的加载失败分支，又不向开发服务发一个必然 404 的请求（Lab 的遍历用例把控制台错误算问题）。
             {id: "initial", label: "取不到图：首字", input: {props: {src: "data:image/png;base64,", name: "星璃", size: 72}}},
-            {id: "small", label: "左列里的 18px", input: {props: {src: null, name: "诺娃", size: 18}}},
+            {id: "small", label: "18px", input: {props: {src: null, name: "诺娃", size: 18}}},
         ],
         load: async () => createSubjectFixture<typeof BotAvatar>((await import("nbook/plugins/bots/web/components/BotAvatar.vue")).default),
     }),

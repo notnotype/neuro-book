@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 设置页“外部 Agent”的 Lab 夹具：Lab 窗口的端口不登记本插件与设置行的目录，这里另建宿主引擎、只注入给场景里的页面。
- * 场景 id 以 `english` 结尾的用英文界面；`projects-failed` 读不到书架，`copy-failed` 复制失败，场景输入给现状、地址与窗口打开的作品。
+ * 场景 id 以 `english` 结尾的用英文界面；`projects-failed` 读不到书架，`copy-failed` 复制失败，场景输入给总开关、地址与窗口打开的作品。
  */
 import {computed} from "vue";
 
@@ -28,7 +28,7 @@ const SHELF: Project[] = [
     {id: "a4d8e2b6-1c3f-4e7a-9b5d-6f0c8a2e4b17", title: "雾港"},
 ];
 
-const access = computed(() => (props.input?.props?.["access"] as "off" | "ask" | "allow-writes" | undefined) ?? "ask");
+const enabled = computed(() => (props.input?.props?.["enabled"] as boolean | undefined) ?? true);
 const origin = computed(() => (props.input?.props?.["origin"] as string | undefined) ?? "http://127.0.0.1:4217");
 const current = computed(() => (props.input?.props?.["current"] as Project | null | undefined) ?? null);
 const loadProjects = async () => (props.scene.startsWith("projects-failed") ? null : SHELF);
@@ -37,6 +37,6 @@ const copy = async () => !props.scene.startsWith("copy-failed");
 
 <template>
     <div class="w-full">
-        <McpServerPage :key="props.scene" :access="access" :origin="origin" :current="current" :load-projects="loadProjects" :copy="copy" />
+        <McpServerPage :key="props.scene" :enabled="enabled" :origin="origin" :current="current" :load-projects="loadProjects" :copy="copy" />
     </div>
 </template>

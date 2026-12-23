@@ -1,18 +1,16 @@
 {
     "settings": {
         "library": {
-            "title": "作品目录",
-            "description": "新建作品时默认放在这里"
+            "title": "新作品放在"
         },
         "startupOpen": {
-            "title": "启动时打开",
-            "description": "打开 NeuroBook 时直接进入的页面",
+            "title": "打开 NeuroBook 时",
             "choices": {
                 "last-work": {
-                    "title": "上次的作品"
+                    "title": "接着写上次的作品"
                 },
                 "shelf": {
-                    "title": "书架"
+                    "title": "先到书架"
                 }
             }
         }
@@ -50,7 +48,12 @@
     "settingsPages": {
         "nbook": {
             "works": {
-                "title": "作品"
+                "title": "作品",
+                "shelf": "书架",
+                "keywords": {
+                    "library": "作品目录",
+                    "startup": "启动时打开"
+                }
             }
         }
     },

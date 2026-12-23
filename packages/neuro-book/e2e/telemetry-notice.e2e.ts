@@ -72,7 +72,7 @@ test("全新状态根第一次打开工作台：出现不自动消失的告知�
     await expect(notice).toBeVisible();
 });
 
-test("点“打开设置”：设置窗口打开并到“隐私”页；告知记下了，刷新后不再出现", async ({page, browser}) => {
+test("点“打开设置”：设置窗口打开并到“统计与隐私”页；告知记下了，刷新后不再出现", async ({page, browser}) => {
     const {url} = await start(TELEMETRY_ON);
     await openWorkbench(page, url);
     const watcher = await openWatcher(browser, url);

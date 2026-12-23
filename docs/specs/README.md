@@ -174,7 +174,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 设置窗口 | [`settings/settings-window.md`](settings/settings-window.md) | 分区贡献点 `settings.sections`（list）、`settings.pages`（page）与 page 的交付状态、通用控件、“用户 \| 本作品”两个标签、已修改与覆盖提示、层状态与写入失败、打开命令与窗口尺寸、给页面用的 `SettingsRow` 与 `SettingsPageList` |
 | 模型服务 | [`models/service.md`](models/service.md) | `nbook.models`：服务商与模型的配置、凭据库与 `env:`、模型角色与解析、写入只经服务端、检测与发现、远程合同 |
 | 模型服务的设置页 | [`models/settings-pages.md`](models/settings-pages.md) | “服务商与模型”“模型角色”两页：服务商列表与详情、连接与请求头、模型列表与检测、编辑与管理模型、删除确认、角色表 |
-| 网络出口与代理 | [`network/egress.md`](network/egress.md) | `nbook.network` 与 nb-host 的网络出口：跟随系统、自定义、直连的选路，环境变量与各平台系统代理的读法，选不出路的失败，服务商自己的代理，“网络”页（测试代理、模型目录的现在更新） |
+| 网络出口与代理 | [`network/egress.md`](network/egress.md) | `nbook.network` 与 nb-host 的网络出口：跟随系统、自定义、直连的选路，环境变量与各平台系统代理的读法，选不出路的失败，服务商自己的代理，“网络代理”页（测试代理、模型目录的现在更新） |
 | Agent 的贡献点 | [`agent/contributions.md`](agent/contributions.md) | `nbook.agent` 的 `agent.extensions`、`agent.tools`、`agent.profiles`：声明形状、激活事件、工具集的合成、Profile 目录与用户级 Profile 的打包与重载、提供方停止的影响 |
 | Agent 的会话服务 | [`agent/sessions.md`](agent/sessions.md) | 会话存放与句柄寿命、远程合同与失败码、帧的合并与补齐、大小上限、`startTask` 的幂等、停止的收口；交给后台任务清单的会话行（输出 30） |
 | 外部 Agent 调用工具 | [`agent/external.md`](agent/external.md) | 终端里的外部 Agent 经 `nbook` 调用开放工具：外部会话的 id 与归属、远程合同 `nbook.agent/external` 的五个方法、调用号与调用标识、开放工具的判据、读写锁、大结果成产物、重发不重复写、设置 `externalCalls`、写入的审批与审批卡、失败码 |
@@ -256,7 +256,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 剧情：写手的上下文 | [`plot/brief.md`](plot/brief.md) | 上下文的组成与顺序、这一场的秘密与绝密、在场的人、场景条件、称谓表、伏笔与决策段、本章允许新增什么与自陈、体积预算与裁剪、回溯与补叙章、确定与记录、名字的关卡 |
 | Harness 宿主套件 | [`harness/host-kit.md`](harness/host-kit.md) | 宿主给套件的按会话文件访问：地址改写与写入分类、本机读路径、带基线与取消的读写、列出与虚拟根、按工具调用绑定、宿主写全文；套件其余块的宿主无关条目以后补 |
 | 网页工具 | [`web/tools.md`](web/tools.md) | `nbook.web` 的 `web_search`、`web_fetch`：DeepSeek 与 Tavily 的搜索与读取、一次几条查询、结果与结构值、截止与重试、内容标记、密钥文件与远程合同 |
-| 网页工具的设置页 | [`web/settings-page.md`](web/settings-page.md) | 设置窗口“搜索与网页”页：选用哪家，密钥的写入、清除与检测 |
+| 网页工具的设置页 | [`web/settings-page.md`](web/settings-page.md) | 设置窗口“本领与联网”页的“上网查资料”：选用哪家，密钥的写入、清除与检测 |
 | bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile（星璃岗位：系统块各节、书里的会话、bot 主对话的 fork、同 key 升版本）、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）；新建与删除 bot、置顶、预设头像路由（输出 20–26） |
 | bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、同 key 的 Profile 升版本不算换 Profile、归属的后果、打开耗时的指标、未读与看到 |
 | bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6） |

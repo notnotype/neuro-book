@@ -103,7 +103,7 @@ describe("sessions.md 输出 20：在跑的工作", () => {
     });
 
     test("会话已空闲、后台命令还在跑：只报这条命令", async () => {
-        const {w, parent} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {w, parent} = await open({"nbook.agent/approvalMode": "yolo"});
         await turn(parent, "跑", [{tool: "shell", args: {command: "sleep 30", async: true}}, "好"]);
         expect(w.work.collect().items).toEqual([{plugin: PLUGIN, text: agentText("work.job.shell", {command: "sleep 30"})}]);
     });

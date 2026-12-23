@@ -9,6 +9,7 @@ import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
 import {enterIdeMode} from "../fixtures";
+import {openSettingsAt} from "./settings";
 
 /** 遥测自己的用例传给应用的环境：空串不是 `off`，也不影响别的行为（夹具缺省是 `off`）。 */
 export const TELEMETRY_ON = {NBOOK_TELEMETRY: ""} as const;
@@ -29,19 +30,18 @@ export async function openWorkbench(page: Page, baseUrl: string): Promise<void> 
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-/** 设置窗口里“隐私”页的根。 */
+/** 设置窗口“统计与隐私”页里遥测那一段的根。 */
 export const privacyPage = (page: Page): Locator => page.locator("[data-telemetry-settings]");
 
 /**
- * 打开设置窗口并进“隐私”页，等页面读到发送状态（`data-telemetry-last-sent` 出现）。这一步走的是遥测自己的服务调用，
+ * 打开设置窗口并进“统计与隐私”页，等页面读到发送状态（`data-telemetry-last-sent` 出现）。这一步走的是遥测自己的服务调用，
  * 与告知的读写同一条路：它读完之后再断言“没有通知”，不是在页面还没来得及发通知时空过。
  */
 export async function openPrivacyPage(page: Page): Promise<void> {
     // 工作台页默认是场景模式，没有活动栏：设置入口在 IDE 模式里。书架页没有外壳，直接点它的设置按钮。
     await page.locator("[data-workbench-shell], [data-bookshelf-page]").first().waitFor();
     if (await page.locator("[data-workbench-shell]").count() > 0) await enterIdeMode(page);
-    await page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
-    await page.locator("[data-settings-nav]").filter({hasText: "隐私"}).click();
+    await openSettingsAt(page, "privacy");
     await expect(privacyPage(page)).toBeVisible();
     await expect(privacyPage(page).locator("[data-telemetry-last-sent]")).toBeVisible();
 }

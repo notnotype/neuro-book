@@ -177,29 +177,39 @@
             }
         }
     },
-    "settingsSections": {
+    "settingsPages": {
         "nbook": {
             "explorer": {
-                "title": "Explorer",
-                "description": "How the file tree looks",
-                "groups": {
-                    "tree": {
-                        "title": "File Tree"
-                    }
+                "title": "File tree",
+                "description": "The file tree in the side bar",
+                "keywords": {
+                    "explorer": "Explorer",
+                    "guides": "Indent guides",
+                    "extension": "Hide Markdown extension",
+                    "follow": "Follow the current conversation"
+                },
+                "sample": {
+                    "root": "Manuscript",
+                    "volume1": "Part One",
+                    "chapter1": "Old debts",
+                    "chapter2": "Undertow",
+                    "chapter3": "A visitor in the rain",
+                    "volume2": "Part Two",
+                    "lore": "Lore",
+                    "outline": "Outline"
                 }
             }
         }
     },
     "settings": {
         "indentGuides": {
-            "title": "Indent Guides",
-            "description": "A line per level; the focused level is darker",
+            "title": "Lines between folder levels",
             "choices": {
                 "none": {
-                    "title": "None"
+                    "title": "Never"
                 },
                 "hover": {
-                    "title": "On Hover"
+                    "title": "On hover"
                 },
                 "always": {
                     "title": "Always"
@@ -207,12 +217,10 @@
             }
         },
         "hideMarkdownExtension": {
-            "title": "Hide Markdown Extension",
-            "description": "Renaming still shows the full name"
+            "title": "Leave .md off file names"
         },
         "followConversation": {
-            "title": "Follow the current conversation",
-            "description": "When you switch conversations, expand that conversation's session folder and scroll to it"
+            "title": "Go to a conversation's folder when switching to it"
         }
     },
     "state": {

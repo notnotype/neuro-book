@@ -22,8 +22,9 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {sectionTitle} from "./support/explorer";
+import {openSettingsAt, settingsSection, settingsWindow} from "./support/settings";
 
-// 作者界面：窄于 1280 时编辑区落到窄版（设置窗口里的页面是按容器宽度分档的，1440 下左列与详情并排）。
+// 作者界面：窄于 1280 时编辑区落到窄版。
 test.use({viewport: {width: 1440, height: 900}});
 
 let tmp = "";
@@ -170,34 +171,25 @@ async function openBot(page: Page, name?: string | RegExp): Promise<void> {
     await expect(chat(page).getByRole("textbox", {name: "消息输入框"})).toBeVisible();
 }
 
-const settingsWindow = (page: Page) => page.locator("[data-settings-window]");
 const botPage = (page: Page) => page.locator("[data-bot-settings]");
+/** 顶上那一排 Bot 里的一位；不给 id 就是全部。 */
+const botItem = (page: Page, id?: string) => botPage(page).locator("[data-bot-strip]").locator(id === undefined ? "[role=radio]" : `[data-value="${id}"]`);
 const nameBox = (page: Page) => botPage(page).locator("[data-bot-name]");
 const avatarButton = (page: Page) => botPage(page).locator("[data-bot-avatar]");
 const errorLine = (page: Page) => botPage(page).locator("[data-bot-identity-error]");
 const cropDialog = (page: Page) => page.getByRole("dialog", {name: "调整头像"});
 
-async function chooseBotPage(page: Page): Promise<void> {
-    await settingsWindow(page).locator("[data-settings-nav='nbook.bots']").click();
+/** 打开设置，走到“Bot”页，等这一页读到 Bot。 */
+async function openBotSettings(page: Page): Promise<void> {
+    await openSettingsAt(page, "bots");
     await expect(botPage(page)).toHaveAttribute("data-state", "ready");
 }
 
-/** 打开作品窗口里的设置，选“Bot”页。命令宿主随页面异步加载，按到设置窗口出现为止。 */
-async function openBotSettings(page: Page): Promise<void> {
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await chooseBotPage(page);
-}
-
-/** 书房（没有绑定作品的窗口）：点齿轮打开设置，选“Bot”页。 */
+/** 书房（没有绑定作品的窗口）里的“Bot”页。 */
 async function openShelfBotSettings(page: Page): Promise<void> {
     await page.goto(new URL("/", server.url).href);
     await expect(page.locator("[data-shelf-desk]")).toBeVisible();
-    await page.locator("[data-shelf-settings]").click();
-    await expect(settingsWindow(page)).toBeVisible();
-    await chooseBotPage(page);
+    await openBotSettings(page);
 }
 
 async function renameTo(page: Page, name: string): Promise<void> {
@@ -242,12 +234,12 @@ test("验收 3：设置里“Bot”页改名并回车，消息视图的头像列
     await expect(contact(page)).toHaveAttribute("aria-label", "星璃");
     await openBotSettings(page);
     await expect(nameBox(page)).toHaveValue("星璃");
-    await expect(botPage(page).locator("[data-bot-rail-item='lyra']")).toHaveAttribute("aria-current", "page");
+    await expect(botItem(page, "lyra")).toHaveAttribute("aria-checked", "true");
 
     await renameTo(page, "小璃");
     await expect(contact(page)).toHaveAttribute("aria-label", "小璃");
     await expect(headerTitle(page)).toHaveText("小璃");
-    await expect(botPage(page).locator("[data-bot-rail-item='lyra']")).toContainText("小璃");
+    await expect(botItem(page, "lyra")).toContainText("小璃");
     await expect(nameBox(page)).toHaveValue("小璃");
     await expect(errorLine(page)).toHaveText("");
 
@@ -338,7 +330,7 @@ test("验收 3：上传 1200×800 的 PNG，在“调整头像”里拖到右边
     await expect(errorLine(page)).toHaveText("");
 });
 
-test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口，不用重开）；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“星璃”", async ({browser}) => {
+test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口，不用重开）；点“岗位”一行的按钮，同一页下面的岗位里“星璃”那一行展开", async ({browser}) => {
     const context = await browser.newContext({reducedMotion: "reduce"});
     const chatPage = await context.newPage();
     const settingsPage = await context.newPage();
@@ -348,32 +340,33 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
 
-    // 起点：两边都是“每次询问”（新会话的缺省）。
+    // 起点：两边都是“每次先问”（新会话的缺省）。
     await expect(botPage(settingsPage).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
-    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次询问");
-    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次询问/u);
+    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次先问");
+    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次先问/u);
 
-    // 页面上改成“全部放行”，对话里的控件随即跟着变。
+    // 页面上改成“都放手”，对话里的控件随即跟着变。
     await approvalTrigger(settingsPage).click();
-    await settingsPage.getByRole("menuitemradio", {name: /全部放行/u}).click();
-    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：全部放行");
-    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：全部放行/u);
+    await settingsPage.getByRole("menuitemradio", {name: /都放手/u}).click();
+    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：都放手");
+    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：都放手/u);
 
-    // 对话里改回“每次询问”，开着的页面随即跟着变。
+    // 对话里改回“每次先问”，开着的页面随即跟着变。
     await composerApproval(chatPage).click();
-    await chatPage.getByRole("menuitemradio", {name: /每次询问/u}).click();
-    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次询问/u);
-    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次询问");
+    await chatPage.getByRole("menuitemradio", {name: /每次先问/u}).click();
+    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次先问/u);
+    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次先问");
     await expect(botPage(settingsPage).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
 
-    // “岗位”一行：说明写岗位 Profile 的名字；按钮切到 Profile 页并选中它，设置窗口不关。
+    // “岗位”一行：说明写岗位的名字；按钮展开同一页下面那个岗位的一行并滚进视野，设置窗口不关。
     const profile = botPage(settingsPage).locator("[data-bot-profile]");
     await expect(profile).toContainText("星璃");
+    const profileRow = settingsSection(settingsPage, "nbook.agent.profiles").locator("[data-profile-item='nbook.bots.companion']");
+    await expect(profileRow).toHaveAttribute("aria-expanded", "false");
     await botPage(settingsPage).locator("[data-bot-profile-open]").click();
-    await expect(settingsPage.locator("[data-settings-nav='nbook.agent.profiles']")).toHaveAttribute("aria-current", "page");
-    const rail = settingsPage.locator("[data-profile-rail-item='nbook.bots.companion']");
-    await expect(rail).toHaveAttribute("aria-current", "page");
-    await expect(rail).toContainText("星璃");
+    await expect(profileRow).toHaveAttribute("aria-expanded", "true");
+    await expect(profileRow).toContainText("星璃");
+    await expect(profileRow).toBeInViewport();
     await expect(settingsWindow(settingsPage)).toBeVisible();
     await context.close();
 });
@@ -429,30 +422,18 @@ test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像
     expect(await userAvatarFiles()).toEqual([]);
 });
 
-test("bots.md 输出 14：设置窗口的导航里“Bot”页排在 Profile 页之后；页面宽时左列显示、下拉隐藏，窗口缩到页面不足 600px 时左列收成顶上的下拉，放宽后回来", async ({page}) => {
+test("bots.md 输出 14：“Bot”页上 Bot 在前、岗位在后；窗口缩窄后那一排 Bot 与下面的几行都不横向溢出", async ({page}) => {
     await openBot(page);
     await openBotSettings(page);
-    const rail = botPage(page).locator("[data-bot-rail]");
-    const picker = botPage(page).locator("[data-bot-picker]");
+    const bots = (await settingsSection(page, "nbook.bots").boundingBox())!;
+    const profiles = (await settingsSection(page, "nbook.agent.profiles").boundingBox())!;
+    expect(bots.y).toBeLessThan(profiles.y);
 
-    const nav = await settingsWindow(page).locator("[data-settings-nav]").evaluateAll((items) => items.map((item) => item.getAttribute("data-settings-nav")));
-    expect(nav).toContain("nbook.agent.profiles");
-    expect(nav.indexOf("nbook.bots")).toBeGreaterThan(nav.indexOf("nbook.agent.profiles"));
-
-    // 1440 宽的视口里设置窗口约 1120、页面约 940。
-    expect((await botPage(page).boundingBox())!.width).toBeGreaterThan(600);
-    await expect(rail).toBeVisible();
-    await expect(picker).toBeHidden();
-
-    // 没调过大小的窗口跟视口走：视口缩到 700，窗口落在 604 的下限附近，页面（减去左栏）不到 600。
+    // 没调过大小的窗口跟视口走：视口缩到 700，页面（减去左栏）不到 600。
     await page.setViewportSize({width: 700, height: 900});
     await expect.poll(async () => (await botPage(page).boundingBox())!.width).toBeLessThan(600);
-    await expect(rail).toBeHidden();
-    await expect(picker).toBeVisible();
-
-    await page.setViewportSize({width: 1440, height: 900});
-    await expect(rail).toBeVisible();
-    await expect(picker).toBeHidden();
+    await expect(botItem(page, "lyra")).toBeVisible();
+    expect(await settingsWindow(page).locator(".settings-window__scroll").evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("bots.md 输出 16：聚焦头像按钮后按回车、按空格各打开菜单；Esc 收起", async ({page}) => {
@@ -553,17 +534,17 @@ test("view.md 验收 5：两个窗口，一个停在她的主对话，另一个�
 /** 等两帧：点击之后界面该有的变化（对话框打开）已经做完，再断言“没有变化”才不是在变化之前看。 */
 const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“小星”后新建，左列末尾出现并选中；详情头删除她，确认框写着会先停下，确认后左列没有她、选中第一个、联系人也不在；只剩一个 bot 时删除按钮点了不开确认框", async ({page}) => {
+test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“小星”后新建，那一排末尾出现并选中；删掉她，确认框写着会先停下，确认后那一排没有她、选中第一个、联系人也不在；只剩一个 bot 时删除按钮点了不开确认框", async ({page}) => {
     await openBot(page);
     await openBotSettings(page);
-    const items = botPage(page).locator("[data-bot-rail-item]");
+    const items = botItem(page);
     const removeButton = botPage(page).locator("[data-bot-remove]");
     const createDialog = page.locator("[data-new-bot-dialog]");
     // 确认框是 AlertDialog，按角色找（BotSettingsPage.md；同一时刻只会有一个）。
     const removeDialog = page.getByRole("alertdialog");
     // 起点：只有第一次启动建出的那一个。前面的用例留下别的 bot 时这条的前提不成立，先在这里失败。
     await expect(items).toHaveCount(1);
-    const firstId = (await items.first().getAttribute("data-bot-rail-item"))!;
+    const firstId = (await items.first().getAttribute("data-value"))!;
 
     // 只剩一个：按钮仍可聚焦但标 aria-disabled，点了不开确认框（对照在后面：有两个时同一个按钮点了开）。
     await expect(removeButton).toHaveAttribute("aria-disabled", "true");
@@ -574,7 +555,7 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await expect(items).toHaveCount(1);
 
     // 新建：名字框是预设名“星璃”（第一个 bot 已被前面的用例改过名，所以不是她的名字）；改成“小星”后新建。
-    await botPage(page).locator("[data-bot-create='rail']").click();
+    await botPage(page).locator("[data-bot-create='strip']").click();
     await expect(createDialog).toBeVisible();
     await expect(createDialog.locator("[data-new-bot-name]")).toHaveValue("星璃");
     // 应用自带两个预设：单选组里星璃在前并选中，助手其次（bots.md 输出 2、20、26）；名字没改过时换预设会换名字预填。
@@ -595,8 +576,8 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await expect(items).toHaveCount(2);
     const created = items.last();
     await expect(created).toContainText("小星");
-    await expect(created).toHaveAttribute("aria-current", "page");
-    const createdId = (await created.getAttribute("data-bot-rail-item"))!;
+    await expect(created).toHaveAttribute("aria-checked", "true");
+    const createdId = (await created.getAttribute("data-value"))!;
     expect(createdId).not.toBe(firstId);
     await expect(nameBox(page)).toHaveValue("小星");
     // 消息视图的联系人里也有她，bot 目录里有她的目录。
@@ -604,7 +585,7 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await expect(createdContact).toHaveAttribute("aria-label", "小星");
     expect((await readdir(join(stateRoot, "bots"))).includes(createdId)).toBe(true);
 
-    // 删除：确认框写着会先停下；确认后左列只剩第一个并选中，联系人与目录都不在。
+    // 删除：确认框写着会先停下；确认后那一排只剩第一个并选中，联系人与目录都不在。
     await expect(removeButton).not.toHaveAttribute("aria-disabled", "true");
     await removeButton.click();
     await expect(removeDialog).toBeVisible();
@@ -613,8 +594,8 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await removeDialog.getByRole("button", {name: "删除"}).click();
     await expect(removeDialog).toHaveCount(0);
     await expect(items).toHaveCount(1);
-    await expect(items.first()).toHaveAttribute("data-bot-rail-item", firstId);
-    await expect(items.first()).toHaveAttribute("aria-current", "page");
+    await expect(items.first()).toHaveAttribute("data-value", firstId);
+    await expect(items.first()).toHaveAttribute("aria-checked", "true");
     await expect(createdContact).toHaveCount(0);
     // 目录改名藏起：原来的名字不在了（墓碑的写法不属于这条验收）。
     expect((await readdir(join(stateRoot, "bots"))).includes(createdId)).toBe(false);

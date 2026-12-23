@@ -110,7 +110,7 @@ const keyOf = (row: ListedRow | null): string => row!.key;
 
 describe("后台任务的行（jobs.md 输出 20）", () => {
     test("后台命令一行：种类“命令”、在跑、不是前台、算进后台件数；从清单停下交回已受理，回执进了会话之后不再列", async () => {
-        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {parent, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         await turn(parent, "跑", [{tool: "shell", args: {command: "echo 开始; sleep 30", async: true}}, "好"]);
         const group = await waitGroup(tasks, parent.id, "命令那一行", (next) => next.rows.length === 1);
         // 父会话这一轮已经收口：没有组头，块的“打开”来自行的归属。
@@ -158,7 +158,7 @@ describe("后台任务的行（jobs.md 输出 20）", () => {
 
 describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）", () => {
     test("子会话里起的后台命令归到根会话：行落在根会话的块里，清单里没有以子会话为根的块", async () => {
-        const {parent, client, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}, [ADHOC_PROFILE]: {approvalMode: "yolo"}}});
+        const {parent, client, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         endpoint.scriptFor("在子会话里起命令", {tool: "shell", args: {command: "sleep 30", async: true}}, "起好了");
         await turn(parent, "派", [adhoc("在子会话里起命令"), "好"]);
         const child = ok(await client.tree({sessionId: parent.id}))[0]!.id;
@@ -168,7 +168,7 @@ describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）",
     });
 
     test("进展按编码后的大小裁短，不靠去控制字符：最后一行是 750 个双引号（JSON 里各占 2 字节），进展写出来不超过 900 字节、末尾加省略号", async () => {
-        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {parent, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         await turn(parent, "跑", [{tool: "shell", args: {command: "printf '\"%.0s' $(seq 1 750); echo; sleep 30", async: true}}, "好"]);
         const group = await waitGroup(tasks, parent.id, "带着最后一行", (next) => next.rows.some((row) => typeof row.message === "string" && row.message.startsWith("\"")));
         const message = group.rows[0]!.message as string;
@@ -233,7 +233,7 @@ describe("后台任务的行：提问与等你处理（jobs.md 输出 20）", ()
 
 describe("行的大小（background-tasks.md 输出 19）", () => {
     test("命令的最后一行很长、满是控制字符：这一行照样列出、可停、算进后台件数，进展去掉控制字符", async () => {
-        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {parent, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         // 420 个 U+0001 再接“ OK”，一次写出（进展按时间节流，分两次写只报得到第一块）：编码成 JSON 一个控制字符占 6 字节，不裁的话
         // 整行超过 2 KiB 被清单丢掉。
         await turn(parent, "跑", [{tool: "shell", args: {command: "printf '%s OK\\n' \"$(head -c 420 /dev/zero | tr '\\0' '\\1')\"; sleep 30", async: true}}, "好"]);
@@ -246,7 +246,7 @@ describe("行的大小（background-tasks.md 输出 19）", () => {
     });
 
     test("命令本身很长（400 个汉字，没有控制字符）：标题按编码后的大小裁短、末尾加省略号，这一行照样列出", async () => {
-        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {parent, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         await turn(parent, "跑", [{tool: "shell", args: {command: `sleep 30 # ${"长".repeat(400)}`, async: true}}, "好"]);
         const group = await waitGroup(tasks, parent.id, "命令那一行", (next) => next.rows.length === 1);
         const title = group.rows[0]!.title as string;
@@ -301,7 +301,7 @@ describe("会话的行（sessions.md 输出 30）", () => {
     });
 
     test("有归属的会话（调用方是 Workflow 的也算根）不出会话的行；它起的后台命令照常出行、可停，子代理任务出行但不可停；块没有组头、标题与打开取它的根", async () => {
-        const {w, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const {w, tasks} = await open({"nbook.agent/approvalMode": "yolo"});
         const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "bot-1"}, caller: {kind: "workflow", id: "wf-1", callId: "step-1"}});
         if (!created.ok) throw new Error(created.code);
         const bot = created.value;
@@ -459,7 +459,7 @@ describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("子�
                 return "长".repeat(20_000);
             }})}},
         }})})]};
-        const opened = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo", agents: {added: [PROFILE], removed: []}}}});
+        const opened = await open({"nbook.agent/approvalMode": "yolo", "nbook.agent/profileSettings": {[MAIN_PROFILE]: {agents: {added: [PROFILE], removed: []}}}});
         const registration = await opened.w.register(plugin);
         expect(registration.result).toMatchObject({status: "accepted"});
         endpoint.scriptFor("卡住不动", {tool: "test__stuck__hold"}, "不会到这里");

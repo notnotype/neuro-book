@@ -2,35 +2,39 @@
 import {referenceOf, rolesUsing} from "@notnotype/nb-models/config";
 import type {ModelConfig} from "@notnotype/nb-models/config";
 import {PROVIDER_ICON_FILES} from "nbook/ui/provider-icons";
-import type {ModelRow, SnapshotProvider} from "@notnotype/nb-models/contract";
-import {AlertDialog, Button, EmptyState, IconButton, Popover, Select, Tooltip} from "@notnotype/nb-ui/components";
+import type {ModelRow, SnapshotProvider, Template} from "@notnotype/nb-models/contract";
+import {AlertDialog, Button, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
+import type {ConnectPanelState} from "../connect/panel-state";
 import {CHECK_CONCURRENCY, CHECK_CONFIRM_ABOVE, detailText} from "../models-store";
 import type {ModelsFailure, ModelsRemote, ModelsStore} from "../models-store";
 import {failureDetail, failureReason, roleName, useModelsText} from "../text";
-import AddProviderDialog from "./AddProviderDialog.vue";
-import type {AddInput} from "./AddProviderDialog.vue";
 import AllModelsView from "./AllModelsView.vue";
 import type {ApiDetectState} from "./ApiDetectResults.vue";
+import ConnectPanel from "./connect/ConnectPanel.vue";
 import ManageModelsDialog from "./ManageModelsDialog.vue";
 import type {ModelCandidate} from "./ManageModelsDialog.vue";
 import ModelEditDialog from "./ModelEditDialog.vue";
 import ProviderDetail from "./ProviderDetail.vue";
+import ProviderEntry from "./ProviderEntry.vue";
 import ProviderHeader from "./ProviderHeader.vue";
-import ProviderRail from "./ProviderRail.vue";
 
 /**
- * “服务商与模型”页（docs/specs/models/settings-pages.md 输出 1 到 12、15 到 17）：左边服务商列表、右边详情的 fill 页面。读写都经
- * 数据模块；写失败交给窗口通知（`reportWriteFailure`），控件随后以快照为准。
+ * “服务商”这一段（docs/specs/models/settings-pages.md 输出 1 到 12、15 到 17）：一张卡片一家一行，点开就地改；“接上一家”与对话旁
+ * 的“接上模型”是同一套步子（connect.md），在卡片上面走完。读写都经数据模块；写失败交给窗口通知（`reportWriteFailure`），控件
+ * 随后以快照为准。
  */
 type ProviderPatch = Parameters<ModelsRemote["updateProvider"]>[0]["patch"];
 
 const props = withDefaults(defineProps<{
     store: ModelsStore;
+    /** “接上一家”的状态：设置页自己的一份，与对话旁的面板分开，关掉窗口再打开时填到一半的还在。 */
+    connect: ConnectPanelState;
     /** 当前标签那一层能不能写（页面上下文的 `writable`）。 */
     writable: boolean;
     /** 写失败交给窗口通知（页面上下文的 `reportWriteFailure`）。 */
@@ -53,20 +57,33 @@ const providers = computed(() => snapshot.value?.providers ?? []);
 const roles = computed(() => snapshot.value?.roles ?? []);
 const disabled = computed(() => !props.store.available.value || !props.writable);
 
-onMounted(() => void props.store.start());
+onMounted(() => {
+    void props.store.start();
+    // 地区与内置图标取自模板表。
+    void props.store.loadTemplates();
+});
 
-// ---- 选择 ----
-const selected = ref<string>("all");
+// ---- 展开哪一家 ----
+/** 展开着的服务商 id；`NONE` 是都收着，`ALL` 是卡片换成“全部模型”。 */
+const NONE = "";
+const ALL = "all";
+const selected = ref<string>(NONE);
 const current = computed(() => providers.value.find((provider) => provider.id === selected.value) ?? null);
-// 第一次拿到快照时选第一家；当前这家被删了（别处删的也算）时回到“全部模型”。
-watch(providers, (list, previous) => {
-    if (previous === undefined || previous.length === 0) {
-        if (list.length > 0 && selected.value === "all") selected.value = list[0]!.id;
+// 第一次拿到快照时展开第一家；展开着的那家被删了（别处删的也算）时都收着。
+watch(snapshot, (now, before) => {
+    if (now === null) return;
+    if (before === null || before === undefined) {
+        if (selected.value === NONE) selected.value = now.providers[0]?.id ?? NONE;
         return;
     }
-    if (selected.value !== "all" && !list.some((provider) => provider.id === selected.value)) selected.value = "all";
+    if (selected.value !== ALL && !now.providers.some((provider) => provider.id === selected.value)) selected.value = NONE;
 }, {immediate: true});
-const pickerOptions = computed(() => [{value: "all", label: text("rail.all")}, ...providers.value.map((provider) => ({value: provider.id, label: provider.name}))]);
+const toggle = (id: string): void => {
+    selected.value = selected.value === id ? NONE : id;
+};
+const page = ref<HTMLElement | null>(null);
+/** 某一家那一行里的元素。收起的动画里上一家的详情还在页面上，所以都从那一行里找，不在整页里找。 */
+const within = (id: string, selector: string): HTMLElement | null => page.value?.querySelector<HTMLElement>(`[data-provider-item="${CSS.escape(id)}"]`)?.querySelector<HTMLElement>(selector) ?? null;
 
 /** 这家每个模型被哪些角色用着（角色名）。 */
 function roleUsage(provider: SnapshotProvider): Map<string, string[]> {
@@ -95,13 +112,17 @@ const allRows = computed(() => {
         failures: Object.fromEntries(states.flatMap(([id, state]) => (state.failure === null ? [] : [[id, failureReason(port, state.failure)]]))),
     };
 });
-const currentRows = computed(() => (current.value === null ? null : props.store.rowsOf(current.value.id)));
-const currentTemplate = computed(() => templates.value?.find((template) => template.id === current.value?.template) ?? null);
+function rowsFailureOf(provider: SnapshotProvider): string {
+    const {failure} = props.store.rowsOf(provider.id);
+    return failure === null ? "" : failureReason(port, failure);
+}
+const templates = props.store.templates;
+const templateOf = (provider: SnapshotProvider): Template | null => templates.value?.find((template) => template.id === provider.template) ?? null;
 /** 内置图标可选的键：模板用到的 logo，且图标表里有。 */
 const builtinKeys = computed(() => [...new Set((templates.value ?? []).flatMap((template) => (template.logo !== null && template.logo in PROVIDER_ICON_FILES ? [template.logo] : [])))].sort());
-const takenNames = computed(() => new Set(providers.value.filter((provider) => provider.id !== current.value?.id).map((provider) => provider.name.trim().toLowerCase())));
+const takenNamesBut = (id: string): Set<string> => new Set(providers.value.filter((provider) => provider.id !== id).map((provider) => provider.name.trim().toLowerCase()));
 
-// ---- 标题区：改名、图标、复制 ----
+// ---- 名字、图标、复制 ----
 const iconBusy = ref(false);
 const iconError = ref("");
 const duplicating = ref(false);
@@ -124,7 +145,7 @@ async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
     const result = await props.store.call("duplicateProvider", {id: provider.id});
     duplicating.value = false;
     if (!result.ok) {
-        // 密钥没复制成功：副本在，选中它并说明；别的失败照常通知。
+        // 密钥没复制成功：副本在，展开它并说明；别的失败照常通知。
         if (result.failure.code === "partially-applied") {
             const id = (result.failure.detail as {id?: string}).id;
             if (id !== undefined) selected.value = id;
@@ -135,9 +156,26 @@ async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
         report(subjectOf(provider), result.failure);
         return;
     }
-    selected.value = result.value.id;
+    await openProvider(result.value.id);
+}
+/** 展开一家并把焦点放到它那一行：写入的返回可能早于快照，等这家出现。 */
+async function openProvider(id: string): Promise<void> {
+    selected.value = id;
+    await untilProviders((list) => list.some((provider) => provider.id === id));
+    selected.value = id;
     await nextTick();
-    page.value?.querySelector<HTMLElement>("[data-provider-name]")?.focus();
+    within(id, "[data-provider-toggle]")?.focus();
+}
+/** 等快照里的服务商名单满足条件；页面卸载后不再等到，后面的步骤也就不做。 */
+function untilProviders(ready: (list: readonly SnapshotProvider[]) => boolean): Promise<void> {
+    if (ready(providers.value)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+        const stop = watch(providers, (list) => {
+            if (!ready(list)) return;
+            stop();
+            resolve();
+        });
+    });
 }
 
 // ---- 写入 ----
@@ -297,7 +335,7 @@ async function checkAll(provider: SnapshotProvider): Promise<void> {
         void props.store.checkAll(provider.id, models);
         return;
     }
-    checkAnchor.value = page.value?.querySelector<HTMLElement>("[data-models-check-all]") ?? null;
+    checkAnchor.value = within(provider.id, "[data-models-check-all]");
     if (checkAnchor.value === null) return;
     checkConfirm.value = {provider: provider.id, name: provider.name, models};
 }
@@ -306,12 +344,12 @@ function confirmCheckAll(): void {
     checkConfirm.value = null;
     if (target === null) return;
     void props.store.checkAll(target.provider, target.models);
-    focusCheckButton();
+    void focusCheckButton(target.provider);
 }
-/** 浮层关上不还焦点：确认了模型区头上是“取消检测”，收起了是“检测全部”，都回到那里。 */
-async function focusCheckButton(): Promise<void> {
+/** 浮层关上不还焦点：确认了模型区头上是“不测了”，收起了是“测一下全部”，都回到那里。 */
+async function focusCheckButton(id: string): Promise<void> {
     await nextTick();
-    page.value?.querySelector<HTMLElement>("[data-models-cancel], [data-models-check-all]")?.focus();
+    within(id, "[data-models-cancel], [data-models-check-all]")?.focus();
 }
 watch(selected, () => {
     checkConfirm.value = null;
@@ -351,46 +389,92 @@ function checkError(provider: SnapshotProvider): string {
     return failure === undefined ? "" : text("check.notRun", {reason: failureReason(port, failure)});
 }
 
-// ---- 添加服务商 ----
-const adding = ref(false);
-const addError = ref("");
-const addBusy = ref(false);
-const templates = props.store.templates;
-// 用 ChatGPT 登录的服务商实例模板是 `openai`，在添加窗口里算“ChatGPT”那一行添加过。
-const addedTemplates = computed(() => [...new Set(providers.value.map((provider) => (provider.key.kind === "login" ? "chatgpt" : provider.template)))]);
+// ---- 接上一家 ----
+/**
+ * 开着没有，只由这里记：接到一半时这家已经写进设置、出现在下面的名单里，不能拿“还没有服务商”当开着的条件，那样填到一半就被收走。
+ * 一家都没有时（第一次打开、删掉了最后一家）自己打开，也不给“先不接”。
+ */
+const connecting = ref(false);
+const connectView = computed(() => props.connect.view.value);
+const mainBound = computed(() => (roles.value.find((role) => role.id === "main")?.model ?? null) !== null);
+watch([snapshot, () => providers.value.length], ([now, count]) => {
+    if (now !== null && count === 0) connecting.value = true;
+}, {immediate: true});
 
-async function openAdd(): Promise<void> {
-    adding.value = true;
-    addError.value = "";
-    await props.store.loadTemplates();
-    if (templates.value === null) addError.value = failureReason(port, {code: "unavailable", detail: ""});
-}
+const onModelPage = computed(() => connectView.value.page === "pick-model" || connectView.value.page === "all-models");
+/**
+ * 接通以后：主力已经有模型时不改它，接好就收起、展开新接上的这家；主力还空着时停在选模型那一页，用户点“开始用”绑上了才收起。
+ */
+watch([connecting, onModelPage, mainBound], ([open, picked, bound]) => {
+    if (!open || !picked || !bound) return;
+    const provider = connectView.value.connected?.provider;
+    connecting.value = false;
+    props.connect.reset();
+    if (provider !== undefined) void openProvider(provider);
+});
 
-async function addProvider(input: AddInput): Promise<void> {
-    addBusy.value = true;
-    const result = await props.store.call("addProvider", input);
-    addBusy.value = false;
-    if (!result.ok) {
-        addError.value = failureReason(port, result.failure);
-        return;
-    }
-    adding.value = false;
-    selected.value = result.value.id;
-    // 新服务商要密钥时焦点直接到密钥框（下一步就是填它）；不要认证的没有密钥框，焦点留给对话框还回的位置。
+async function openConnect(): Promise<void> {
+    // 上一次接到选模型就关了窗口、主力在别处绑好了：从头来。
+    if (onModelPage.value && mainBound.value) props.connect.reset();
+    // 名单收拢，这一段里只有“接上一家”开着。
+    selected.value = NONE;
+    connecting.value = true;
+    await props.connect.load();
     await nextTick();
-    focusKeyInput();
+    page.value?.querySelector<HTMLElement>("[data-connect-page] input, [data-connect-provider], [data-connect-model]")?.focus();
 }
 /**
- * 详情里的 API 密钥框：nb-ui 的 `Input` 把钩子放在外层，取里面的 `input`。登录型服务商没有密钥框，交给登录按钮（登录中时它是“取消登录”）；
- * 已登录时两样都没有，焦点不动。
+ * “别的接法”里的“ChatGPT 账号”（输出 23）：登录在详情里做，所以这里只建好这一家、展开它，焦点到登录按钮；添加过的直接展开那一家。
+ * 模板表里没有 `chatgpt`（宿主没开登录）时那一行停用。
  */
-function focusKeyInput(): void {
-    const key = page.value?.querySelector<HTMLElement>("[data-key-input]");
-    if (key !== null && key !== undefined) {
-        (key instanceof HTMLInputElement ? key : key.querySelector<HTMLElement>("input") ?? key).focus();
+const chatgpt = computed(() => (templates.value?.some((template) => template.id === "chatgpt" && template.addable) === true ? {added: providers.value.some((provider) => provider.key.kind === "login")} : null));
+const addingChatgpt = ref(false);
+async function signInChatgpt(): Promise<void> {
+    if (addingChatgpt.value) return;
+    let id = providers.value.find((provider) => provider.key.kind === "login")?.id;
+    if (id === undefined) {
+        addingChatgpt.value = true;
+        const result = await props.store.call("addProvider", {template: "chatgpt"}).finally(() => {
+            addingChatgpt.value = false;
+        });
+        if (!result.ok) {
+            report(text("subject.provider", {name: "ChatGPT"}), result.failure);
+            return;
+        }
+        id = result.value.id;
+        // 写入的返回可能早于快照：等这家出现再收起“接上一家”。
+        const added = id;
+        await untilProviders((list) => list.some((provider) => provider.id === added));
+    }
+    connecting.value = false;
+    props.connect.reset();
+    selected.value = id;
+    await nextTick();
+    await focusKeyOf(id);
+}
+async function leaveConnect(): Promise<void> {
+    connecting.value = false;
+    await nextTick();
+    page.value?.querySelector<HTMLElement>("[data-provider-add]")?.focus();
+}
+
+const details = new Map<string, InstanceType<typeof ProviderDetail>>();
+/** 等着聚焦密钥框的那家：展开之后详情要过一两次渲染才挂上（`Collapsible`），挂上时再聚焦。 */
+let wantKey: string | null = null;
+function keepDetail(id: string, detail: unknown): void {
+    if (detail === null) {
+        details.delete(id);
         return;
     }
-    page.value?.querySelector<HTMLElement>("[data-login-start], [data-login-cancel]")?.focus();
+    details.set(id, detail as InstanceType<typeof ProviderDetail>);
+    if (wantKey === id) void focusKeyOf(id);
+}
+async function focusKeyOf(id: string): Promise<void> {
+    const detail = details.get(id);
+    wantKey = detail === undefined ? id : null;
+    // 挂上的回调里父组件还没画完：过一拍再动它。
+    await nextTick();
+    await detail?.focusKey();
 }
 
 // ---- 编辑与手动添加 ----
@@ -466,7 +550,7 @@ watch(focusRowState, (state) => {
     if (state === "gone") return;
     // 焦点还在页面别处的不动，只在落到 body 上时放到这一行的开关。
     if (document.activeElement !== null && document.activeElement !== document.body) return;
-    page.value?.querySelector<HTMLElement>(`[data-model-row="${CSS.escape(target.model)}"] [role="switch"]`)?.focus();
+    within(target.provider, `[data-model-row="${CSS.escape(target.model)}"] input[type="checkbox"]`)?.focus();
 }, {flush: "post"});
 // 换了对象（再开别的编辑窗口、选了别家）就不再替上一次的保存还焦点。
 watch(selected, () => {
@@ -550,7 +634,7 @@ const removeId = ref<string | null>(null);
 /** 确认框里写的那家：取最新的快照；这期间被别处删了时留着打开时的样子。 */
 let removeOpenedWith: SnapshotProvider | null = null;
 const removeTarget = computed(() => providers.value.find((provider) => provider.id === removeId.value) ?? (removeId.value === null ? null : removeOpenedWith));
-/** 左栏条目上的删除图标、右键菜单与 Delete 键，以及窄布局下拉旁的按钮（输出 12）。 */
+/** 详情最下面的“去掉”（输出 12）。 */
 function openRemove(id: string): void {
     const target = providers.value.find((provider) => provider.id === id) ?? null;
     removeOpenedWith = target;
@@ -568,31 +652,30 @@ const removeDescription = computed(() => {
     const models = text("remove.models", {count: target.modelCount});
     return affected.length === 0 ? models : `${models}${text("remove.roles", {roles: affected.join("、")})}`;
 });
-const page = ref<HTMLElement | null>(null);
 
 /**
- * 打开时定位（settings-pages.md 输出 18，对话的提示卡用）：`"add"` 打开添加窗口；服务商 id 选中这家、聚焦密钥框。快照到了再取走；
+ * 打开时定位（settings-pages.md 输出 18，对话的提示卡用）：`"add"` 打开“接上一家”；服务商 id 展开这家、聚焦密钥框。快照到了再取走；
  * 不认识的取走后忽略。
  */
 watch([() => props.focus, snapshot], async ([focus, current]) => {
     if (focus === null || current === null) return;
     const target = props.takeFocus();
-    // 取走之后再看能不能写：不能写时页面上的“添加服务商”是停用的，这里也不替用户打开（取走免得等着的值留下来）。
+    // 取走之后再看能不能写：不能写时页面上的“接上一家”是停用的，这里也不替用户打开（取走免得等着的值留下来）。
     if (target === null || (target === "add" && disabled.value)) return;
     if (target === "add") {
-        await openAdd();
+        await openConnect();
         return;
     }
     if (!current.providers.some((provider) => provider.id === target)) return;
     selected.value = target;
     await nextTick();
-    focusKeyInput();
-}, {immediate: true});
+    within(target, "[data-provider-toggle]")?.scrollIntoView({block: "nearest"});
+    await focusKeyOf(target);
+},{immediate: true, flush: "post"});
 
 /**
- * 进行中的删除：交回删除后焦点去的地方，失败为 null（输出 12）。删的是当前选中的那家时选中并聚焦下一家（没有时上一家，都没有时
- * “添加服务商”）；删的是别的一家时选中不变，焦点回到当前项。确认框在“删除”按下时就开始关闭，它的 `closed` 可能早于删除的结果，
- * 所以关闭的处理等这个 Promise。
+ * 进行中的删除：交回删除后焦点去的地方，失败为 null（输出 12）：下一家那一行，没有时上一家，都没有时“接上一家”的第一个选项。
+ * 确认框在“去掉”按下时就开始关闭，它的 `closed` 可能早于删除的结果，所以关闭的处理等这个 Promise。
  */
 let removal: Promise<string | null> | null = null;
 
@@ -603,16 +686,12 @@ function removeProvider(): void {
     const index = providers.value.findIndex((item) => item.id === provider.id);
     // 下一家（删掉后同一个位置上的那家），没有时上一家。
     const neighbour = index < 0 ? others[0] ?? null : others[index] ?? others[index - 1] ?? null;
-    // 删之前定：快照事件可能先于写入的结果到，那时上面的 watch 已把选中改成“全部模型”，再看选中就认不出删的是当前这家。
-    const wasSelected = selected.value === provider.id;
     removal = (async () => {
         const result = await props.store.call("removeProvider", {id: provider.id});
         if (!result.ok) {
             report(subjectOf(provider), result.failure);
             return null;
         }
-        if (!wasSelected) return selected.value;
-        selected.value = neighbour?.id ?? "all";
         return neighbour?.id ?? "add";
     })();
 }
@@ -624,35 +703,20 @@ async function onRemoveClosed(): Promise<void> {
     removeId.value = null;
     removeOpenedWith = null;
     const target = pending === null ? null : await pending;
-    // 取消或删除失败：焦点回到那家的条目（确认框没有触发器，nb-ui 不替它归还焦点）；窄布局里是下拉旁的删除按钮。
+    // 取消或删除失败：焦点回到那家的“去掉”（确认框没有触发器，nb-ui 不替它归还焦点）；这期间收起了就到那一行。
     if (target === null) {
         await nextTick();
-        if (removed !== undefined) focusVisible([`[data-provider-rail-item="${CSS.escape(removed)}"]`, "[data-provider-remove-current]"]);
+        if (removed !== undefined) (within(removed, "[data-provider-remove]") ?? within(removed, "[data-provider-toggle]"))?.focus();
         return;
     }
     // 删除的结果经快照事件回来，可能晚于写入返回：等这家从快照里消失、界面重画之后再移焦点。
-    if (removed !== undefined && providers.value.some((provider) => provider.id === removed)) {
-        await new Promise<void>((resolve) => {
-            const stop = watch(providers, (list) => {
-                if (list.some((provider) => provider.id === removed)) return;
-                stop();
-                resolve();
-            });
-        });
+    if (removed !== undefined) await untilProviders((list) => !list.some((provider) => provider.id === removed));
+    if (target === "add") {
+        await openConnect();
+        return;
     }
     await nextTick();
-    focusVisible(target === "add" ? ["[data-provider-add]"] : [`[data-provider-rail-item="${CSS.escape(target)}"]`, "[data-provider-picker]"]);
-}
-
-/** 聚焦第一个看得见的：窄布局里左栏整个隐藏，聚焦它的项不生效，换成顶上的下拉。 */
-function focusVisible(selectors: readonly string[]): void {
-    for (const selector of selectors) {
-        for (const element of page.value?.querySelectorAll<HTMLElement>(selector) ?? []) {
-            if (element.offsetParent === null) continue;
-            element.focus();
-            return;
-        }
-    }
+    within(target, "[data-provider-toggle]")?.focus();
 }
 </script>
 
@@ -660,81 +724,78 @@ function focusVisible(selectors: readonly string[]): void {
     <div ref="page" class="providers-page" data-models-providers-page>
         <p v-if="!store.available.value" class="providers-page__notice" role="status">{{ text("readOnly") }}</p>
         <p v-if="snapshot === null && store.available.value" class="providers-page__loading">{{ text("connection.key.loading") }}</p>
-        <div v-else-if="snapshot !== null" class="providers-page__split">
-            <ProviderRail v-if="providers.length > 0" class="providers-page__rail" :providers="providers" :current="selected" :checks="store.checks" :disabled="disabled" @select="(id) => (selected = id)" @add="openAdd" @remove="openRemove" />
-            <div class="providers-page__detail">
-                <div v-if="providers.length > 0" class="providers-page__picker">
-                    <Select :model-value="selected" :options="pickerOptions" size="sm" :aria-label="text('rail.label')" data-provider-picker @update:model-value="(value: string) => (selected = value)" />
-                    <Tooltip v-if="current !== null" :text="text('remove.button')">
-                        <IconButton size="sm" icon-class="i-lucide-trash-2" :aria-label="text('remove.label', {name: current.name})" :disabled="disabled" data-provider-remove-current @click="openRemove(current.id)" />
-                    </Tooltip>
-                    <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="openAdd">{{ text("rail.addShort") }}</Button>
-                </div>
-                <EmptyState v-if="providers.length === 0" icon-class="i-lucide-cloud" :title="text('empty.title')" :description="text('empty.description')">
-                    <template #action>
-                        <Button variant="primary" size="sm" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="openAdd">{{ text("rail.add") }}</Button>
-                    </template>
-                </EmptyState>
-                <template v-else-if="current !== null">
-                    <ProviderHeader
-                        :key="`header-${current.id}`"
-                        :provider="current"
-                        :taken-names="takenNames"
-                        :builtin-keys="builtinKeys"
-                        :disabled="disabled"
-                        :icon-busy="iconBusy"
-                        :icon-error="iconError"
-                        :duplicating="duplicating"
-                        @rename="(name) => renameProvider(current!, name)"
-                        @set-icon="(icon) => setIcon(current!, icon)"
-                        @duplicate="duplicateProvider(current!)"
-                    />
-                    <ProviderDetail
-                        :key="current.id"
-                        :provider="current"
-                        :rows="currentRows?.rows ?? []"
-                        :rows-loading="currentRows?.loading ?? false"
-                        :rows-failure="currentRows?.failure === null || currentRows === null ? '' : failureReason(port, currentRows.failure)"
-                        :template="currentTemplate"
-                        @reload-rows="store.loadRows(current!.id)"
-                        :checks="store.checks"
-                        :role-usage="roleUsage(current)"
-                        :disabled="disabled"
-                        :reset-token="resetToken"
-                        @set-key="(value) => setKey(current!, value)"
-                        @clear-key="clearKey(current!)"
-                        @update="(patch) => updateProvider(current!, patch)"
-                        @toggle-model="(id, enabled) => toggleModel(current!, id, enabled)"
-                        :check-error="checkError(current)"
-                        @check="(id) => store.check(current!.id, id)"
-                        @check-all="checkAll(current!)"
-                        :check-run="store.checkRuns.get(current.id) ?? null"
-                        :detect="detectState(current)"
-                        @detect="(model) => detectApi(current!, model)"
-                        @cancel-detect="stopDetect"
-                        @adopt="(api, connection) => adoptApi(current!, api, connection)"
-                        @cancel-checks="store.cancel(current!.id)"
-                        @cancel-check="(id) => store.cancel(current!.id, id)"
-                        @edit-model="(id) => void openEdit(current!.id, id)"
-                        @add-model="void openEdit(current!.id, null)"
-                        @manage="void openManage(current!)"
-                        :source-error="sourceErrors.get(current.id) ?? ''"
-                        @refresh-source="refreshSource(current!)"
-                        :login-link="loginLinks.get(current.id) ?? ''"
-                        :login-notice="loginNotices.get(current.id) ?? ''"
-                        :login-busy="loginBusy.get(current.id) ?? null"
-                        @login="startLogin(current!)"
-                        @cancel-login="cancelLogin(current!)"
-                        @logout="logout(current!)"
-                    />
+        <template v-else-if="snapshot !== null">
+            <SettingsGroup v-if="connecting" :title="text('list.title')" bare>
+                <ConnectPanel inline :leavable="providers.length > 0" :panel="connect" :chatgpt="chatgpt" @leave="leaveConnect" @sign-in="signInChatgpt" />
+            </SettingsGroup>
+            <SettingsGroup v-if="providers.length > 0" class="providers-page__list" :title="connecting ? null : text('list.title')">
+                <template v-if="!connecting" #actions>
+                    <Button size="sm" variant="ghost" data-provider-all @click="selected = selected === ALL ? NONE : ALL">{{ text(selected === ALL ? "list.back" : "list.all") }}</Button>
+                    <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="openConnect">{{ text("list.add") }}</Button>
                 </template>
-                <template v-else>
-                    <h3 class="providers-page__heading">{{ text("rail.all") }}</h3>
+                <div v-if="selected === ALL" class="providers-page__all">
                     <AllModelsView :providers="providers" :rows="allRows.rows" :loading="allRows.loading" :failures="allRows.failures" :checks="store.checks" :disabled="disabled" @edit="openEdit" @load="(id) => store.loadRows(id)" />
+                </div>
+                <template v-else>
+                    <ProviderEntry v-for="provider in providers" :key="provider.id" :provider="provider" :open="selected === provider.id" :checks="store.checks" @toggle="toggle(provider.id)">
+                        <ProviderDetail
+                            :ref="(detail) => keepDetail(provider.id, detail)"
+                            :provider="provider"
+                            :rows="store.rowsOf(provider.id).rows"
+                            :rows-loading="store.rowsOf(provider.id).loading"
+                            :rows-failure="rowsFailureOf(provider)"
+                            :template="templateOf(provider)"
+                            :checks="store.checks"
+                            :role-usage="roleUsage(provider)"
+                            :disabled="disabled"
+                            :reset-token="resetToken"
+                            :check-error="checkError(provider)"
+                            :check-run="store.checkRuns.get(provider.id) ?? null"
+                            :detect="detectState(provider)"
+                            :source-error="sourceErrors.get(provider.id) ?? ''"
+                            :login-link="loginLinks.get(provider.id) ?? ''"
+                            :login-notice="loginNotices.get(provider.id) ?? ''"
+                            :login-busy="loginBusy.get(provider.id) ?? null"
+                            @login="startLogin(provider)"
+                            @cancel-login="cancelLogin(provider)"
+                            @logout="logout(provider)"
+                            @reload-rows="store.loadRows(provider.id)"
+                            @set-key="(value) => setKey(provider, value)"
+                            @clear-key="clearKey(provider)"
+                            @update="(patch) => updateProvider(provider, patch)"
+                            @toggle-model="(id, enabled) => toggleModel(provider, id, enabled)"
+                            @check="(id) => store.check(provider.id, id)"
+                            @check-all="checkAll(provider)"
+                            @detect="(model) => detectApi(provider, model)"
+                            @cancel-detect="stopDetect"
+                            @adopt="(api, connection) => adoptApi(provider, api, connection)"
+                            @cancel-checks="store.cancel(provider.id)"
+                            @cancel-check="(id) => store.cancel(provider.id, id)"
+                            @edit-model="(id) => void openEdit(provider.id, id)"
+                            @add-model="void openEdit(provider.id, null)"
+                            @manage="void openManage(provider)"
+                            @refresh-source="refreshSource(provider)"
+                            @remove="openRemove(provider.id)"
+                        >
+                            <template #identity>
+                                <ProviderHeader
+                                    :provider="provider"
+                                    :taken-names="takenNamesBut(provider.id)"
+                                    :builtin-keys="builtinKeys"
+                                    :disabled="disabled"
+                                    :icon-busy="iconBusy"
+                                    :icon-error="iconError"
+                                    :duplicating="duplicating"
+                                    @rename="(name) => renameProvider(provider, name)"
+                                    @set-icon="(icon) => setIcon(provider, icon)"
+                                    @duplicate="duplicateProvider(provider)"
+                                />
+                            </template>
+                        </ProviderDetail>
+                    </ProviderEntry>
                 </template>
-            </div>
-        </div>
-        <AddProviderDialog v-model:open="adding" :templates="templates" :added="addedTemplates" :error="addError" :busy="addBusy" @add="addProvider" />
+            </SettingsGroup>
+        </template>
         <ModelEditDialog
             v-if="editProvider !== null"
             ref="editWindow"
@@ -780,9 +841,7 @@ function focusVisible(selectors: readonly string[]): void {
 
 <style scoped>
 .providers-page {
-    height: 100%;
-    min-height: 0;
-    container-type: inline-size;
+    min-width: 0;
 }
 
 .providers-page__notice,
@@ -792,32 +851,16 @@ function focusVisible(selectors: readonly string[]): void {
     color: var(--text-muted);
 }
 
-.providers-page__split {
-    display: flex;
-    height: 100%;
-    min-height: 0;
-    gap: var(--space-5);
+/* 接着的时候名单紧跟在下面：两张卡片是同一段，比段与段的距离近。 */
+.settings-group + .providers-page__list {
+    margin-top: var(--space-5);
 }
 
-/* 自己滚动的区域会裁掉贴边控件的焦点环：两侧留一点内边距。 */
-.providers-page__detail {
-    min-width: 0;
-    flex: 1;
-    overflow-y: auto;
-    padding: var(--space-2) var(--space-2) var(--space-5);
+.providers-page__all {
+    padding-block: var(--space-5);
 }
 
-.providers-page__heading {
-    margin: 0 0 var(--space-5);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-}
-
-.providers-page__picker {
-    display: none;
-}
-
-/* 贴在“检测全部”上的确认浮层：说明折行，按钮靠右。 */
+/* 贴在“测一下全部”上的确认浮层：说明折行，按钮靠右。 */
 .providers-page__check-confirm {
     display: flex;
     max-width: 320px;
@@ -839,22 +882,5 @@ function focusVisible(selectors: readonly string[]): void {
 
 .providers-page__check-description {
     color: var(--text-muted);
-}
-
-/* 页面不到 600px：左栏收成顶上的下拉加“添加”（输出 1）。 */
-@container (max-width: 600px) {
-    .providers-page__rail {
-        display: none;
-    }
-
-    .providers-page__picker {
-        display: flex;
-        gap: var(--space-2);
-        margin-bottom: var(--space-4);
-    }
-
-    .providers-page__picker > :first-child {
-        flex: 1;
-    }
 }
 </style>

@@ -14,6 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {gotoSettings, openSettingsAt} from "./support/settings";
 
 let tmp = "";
 let projectDir = "";
@@ -77,17 +78,18 @@ async function openWorkbench(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-titlebar]")).toBeVisible();
 }
 
-/** 设置窗口左栏的分区 id。 */
-const sectionIds = async (page: Page): Promise<string[]> => {
-    await page.keyboard.press("Control+,");
-    const dialog = page.getByRole("dialog", {name: "设置"});
-    await expect(dialog).toBeVisible();
-    return dialog.locator("[data-settings-nav]").evaluateAll((items) => items.map((item) => item.getAttribute("data-settings-nav") ?? ""));
-};
+const zoomRow = (page: Page) => page.locator('[data-settings-row="nbook.desktop/zoom"]');
+const terminalRow = (page: Page) => page.locator('[data-settings-row="nbook.desktop/terminalCommand"]');
 
-test("浏览器里（没有壳）：设置里没有“桌面窗口”分区，命令面板里没有缩放命令，不发任何桌面设置", async ({page}) => {
+test("浏览器里（没有壳）：设置里没有桌面版的几项，命令面板里没有缩放命令，不发任何桌面设置", async ({page}) => {
     await openWorkbench(page);
-    expect(await sectionIds(page)).not.toContain("nbook.desktop.window");
+    // 先等同一页里总在的行画出来，再数桌面版的行。
+    await openSettingsAt(page, "appearance");
+    await expect(page.locator('[data-settings-row="nbook.workbench/theme"]')).toBeVisible();
+    await expect(zoomRow(page)).toHaveCount(0);
+    await gotoSettings(page, "advanced");
+    await expect(page.locator("[data-settings-page-list-item='file']")).toBeVisible();
+    await expect(terminalRow(page)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await paletteSearch(page, "放大");
     await expect(page.locator("[role=option]").filter({hasText: "放大"})).toHaveCount(0);
@@ -102,17 +104,17 @@ async function paletteSearch(page: Page, query: string): Promise<void> {
     await expect(input).toHaveValue(query);
 }
 
-test("桌面里：有“桌面窗口”分区；启动时交出有效值；Ctrl+= 改档、防抖后写进用户层；Ctrl+滚轮不换界面缩放；Ctrl+0 删掉这个键", async ({page}) => {
+test("桌面里：“外观”页有界面缩放、“高级”页有桌面版的几项；启动时交出有效值；Ctrl+= 改档、防抖后写进用户层；Ctrl+滚轮不换界面缩放；Ctrl+0 删掉这个键", async ({page}) => {
     await installShell(page);
     await openWorkbench(page);
     await expect.poll(() => zooms(page)).toEqual([1]);
-    expect(await sectionIds(page)).toContain("nbook.desktop.window");
+    await openSettingsAt(page, "appearance");
+    await expect(zoomRow(page)).toBeVisible();
     // “在终端里使用 nbook”总是列出（设置声明没有单项隐藏，输出 41）：缺省关，说明第一句写明只在 Windows 的安装版生效，不生效的用户读到第一句就停。
-    await page.locator('[data-settings-nav="nbook.desktop.window"]').click();
-    const terminalRow = page.locator('[data-settings-row="nbook.desktop/terminalCommand"]');
-    await expect(terminalRow).toBeVisible();
-    await expect(terminalRow.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-    await expect(terminalRow).toContainText(/^[\s\S]*只在 Windows 的安装版/u);
+    await gotoSettings(page, "advanced");
+    await expect(terminalRow(page)).toBeVisible();
+    await expect(terminalRow(page).getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    await expect(terminalRow(page)).toContainText(/^[\s\S]*只在 Windows 的安装版/u);
     await page.keyboard.press("Escape");
 
     await page.keyboard.press("Control+=");

@@ -1,15 +1,15 @@
 ---
 标签: [state:inject, env:portal, env:global]
-别名: ["状态栏设置", "Status Line Page"]
+别名: ["输入框下面那一行", "状态栏设置", "Status Line Page"]
 ---
 
 # StatusLinePage
 
-设置窗口 AI 分组下的“状态栏”页（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 45、46）：输入框下面那一行显示什么、按什么顺序。运行状态、等你处理、费用超过告警线、断线这些提醒总会显示，不在这里。它是页面，不是宿主：数据与写入在包装 `web/status-line-page.ts`，组件只吃普通的属性，写入交给配置服务。
+设置窗口“Bot”页的“输入框下面那一行”一组（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 45、46）：对话的状态栏显示什么、按什么顺序。运行状态、等你处理、费用超过告警线、断线这些提醒总会显示，不在这里。它是页面，不是宿主：数据与写入在包装 `web/status-line-page.ts`，组件只吃普通的属性，写入交给配置服务。
 
 ## 布局
 
-自上而下：预览，“左边”“右边”两组（nb-layout 的 `SortableList`）。
+一张 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md) 卡片，自上而下：预览，“左边”“右边”两组（nb-layout 的 `SortableList`）。
 
 - **预览**：一条真实的状态栏（nb-agent-ui 的 `AgentStatusBar`）加样本数据，随设置变，整块 `inert`（只读，没有右键菜单、tab 停靠点与悬停提示）；显隐、次序、分边与窄时收起都是它自己的算法。插件的项在预览里不跑插件的代码，画一枚写着标题的占位。
 - **两组**：每组一个小标题，下面每一项一行：拖动把手（`SortableList` 画）、勾选（标题加说明）、插件的项标“插件”、“上移”“下移”两个图标按钮。把手、插件标记与按钮都对齐勾选标题那一行。空的一组显示“拖到这里”。

@@ -39,8 +39,8 @@ describe("为什么问（conversation.md 输出 63）", () => {
         expect(ask({kind: "gate", mode: "discuss"})).toEqual({reason: "讨论模式下只改会话自己的目录，这次调用要你批准"});
         expect(ask({kind: "confirm-writes"})).toEqual({reason: "改用户设置总要问"});
         expect(ask({kind: "rules-invalid"})).toEqual({reason: "这本书的规则文件读不了，写入与执行都要问"});
-        expect(ask({kind: "approval-mode", mode: "ask"})).toEqual({reason: "审批模式是“每次询问”"});
-        expect(ask({kind: "approval-mode", mode: "allow-writes"})).toEqual({reason: "审批模式是“放行写入”，运行命令要问"});
+        expect(ask({kind: "approval-mode", mode: "ask"})).toEqual({reason: "审批模式是“每次先问”"});
+        expect(ask({kind: "approval-mode", mode: "allow-writes"})).toEqual({reason: "审批模式是“改稿放手”，运行命令要问"});
         expect(ask({kind: "reviewer", outcome: "escalated"}, "用户没说要推送")).toEqual({reason: "审批模型转给你：用户没说要推送"});
         // 审批模型转人工却没给理由：只写“审批模型转给你”，不留空的冒号。
         expect(ask({kind: "reviewer", outcome: "escalated"})).toEqual({reason: "审批模型转给你"});
@@ -84,17 +84,17 @@ describe("放行来源（conversation.md 输出 64）", () => {
         expect(source("session", {kind: "rule", layer: "session", label: "git diff *"})).toBe("放行：本会话批准过 · git diff *");
         expect(source("mode:ask", {kind: "own"})).toBe("放行：会话自己的目录");
         expect(source("mode:ask", {kind: "read"})).toBe("放行：只读");
-        expect(source("mode:allow-writes", {kind: "approval-mode", mode: "allow-writes"})).toBe("放行：审批模式“放行写入”");
-        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo"})).toBe("放行：审批模式“全部放行”");
-        expect(source("mode:auto", {kind: "auto-writes"})).toBe("放行：审批模式“自动判断”下写作品不问审批模型");
+        expect(source("mode:allow-writes", {kind: "approval-mode", mode: "allow-writes"})).toBe("放行：审批模式“改稿放手”");
+        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo"})).toBe("放行：审批模式“都放手”");
+        expect(source("mode:auto", {kind: "auto-writes"})).toBe("放行：审批模式“拿不准再问”下写作品不问审批模型");
         expect(source("reviewer", {kind: "reviewer", outcome: "allowed"})).toBe("放行：审批模型批准");
     });
 
-    test("全部放行略过了一次询问：接上被略过的来源在输出 63 里的第一行", () => {
-        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "project"}})).toBe("放行：审批模式“全部放行”，略过了一次询问（这本书的规则要求询问）");
-        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}})).toBe("放行：审批模式“全部放行”，略过了一次询问（你的规则要求询问）");
-        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}})).toBe("放行：审批模式“全部放行”，略过了一次询问（改用户设置总要问）");
-        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rules-invalid"}})).toBe("放行：审批模式“全部放行”，略过了一次询问（这本书的规则文件读不了，写入与执行都要问）");
+    test("都放手略过了一次询问：接上被略过的来源在输出 63 里的第一行", () => {
+        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "project"}})).toBe("放行：审批模式“都放手”，略过了一次询问（这本书的规则要求询问）");
+        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}})).toBe("放行：审批模式“都放手”，略过了一次询问（你的规则要求询问）");
+        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}})).toBe("放行：审批模式“都放手”，略过了一次询问（改用户设置总要问）");
+        expect(source("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rules-invalid"}})).toBe("放行：审批模式“都放手”，略过了一次询问（这本书的规则文件读不了，写入与执行都要问）");
     });
 
     test("用户批准的不看 cause；别的没有或读不懂 cause、或是表里没有的组合时不画", () => {
@@ -121,13 +121,13 @@ describe("英文界面的两张表（同一组键照英文目录翻）", () => {
         expect(askEn({kind: "gate", mode: "plan"})?.reason).toBe("In Plan mode, changes are limited to the session's own folder, so this call requires your approval");
         expect(askEn({kind: "confirm-writes"})?.reason).toBe("Changing your settings always requires approval");
         expect(askEn({kind: "rules-invalid"})?.reason).toBe("This book's rules file can't be read, so writes and commands require approval");
-        expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is “Allow writes”, so commands require approval");
+        expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is “Let it edit”, so commands require approval");
         expect(askEn({kind: "reviewer", outcome: "failed"})?.reason).toBe("The approval model didn't give a decision this time");
         expect(askEn({kind: "reviewer", outcome: "escalated"})?.reason).toBe("The approval model passed this to you");
     });
 
-    test("放行来源：全部放行略过询问时被略过的整句接在冒号后，括号里不出现句首大写", () => {
-        expect(sourceEn("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}})).toBe("Allowed: approval mode “Allow everything”; skipped an approval prompt: Your rules require approval");
-        expect(sourceEn("mode:auto", {kind: "auto-writes"})).toBe("Allowed: approval mode “Auto” skips the approval model for writes to the book");
+    test("放行来源：都放手略过询问时被略过的整句接在冒号后，括号里不出现句首大写", () => {
+        expect(sourceEn("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}})).toBe("Allowed: approval mode “Never ask”; skipped an approval prompt: Your rules require approval");
+        expect(sourceEn("mode:auto", {kind: "auto-writes"})).toBe("Allowed: approval mode “Ask if unsure” skips the approval model for writes to the book");
     });
 });

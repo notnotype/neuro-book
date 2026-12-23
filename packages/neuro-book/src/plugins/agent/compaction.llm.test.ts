@@ -37,7 +37,7 @@ describe.skipIf(config === null)("压缩接真实模型", () => {
                 "nbook.models/providers": [{id: provider, kind: "catalog", name: provider, ...(config!.baseUrl === null ? {} : {baseUrl: config!.baseUrl}), apiKeyEnv: config!.apiKeyEnv, auth: "default", models: [{id: model, enabled: true, compaction: {mode: "tokens", value: 1_800}}]}],
                 "nbook.models/roles": {items: ["tiny", "fast", "main", "deep", "compaction"].map((id) => ({id, axis: id === "compaction" ? "specialist" : "gradient", name: "", description: "", model: config!.model}))},
                 // 模型可能自己想写文件：测试里不等审批。
-                "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}},
+                "nbook.agent/approvalMode": "yolo",
             },
         });
         const created = await world.service.create({profile: MAIN_PROFILE});

@@ -96,7 +96,7 @@ describe.skipIf(config === null)("eval 的对象 canon 接真实模型", () => {
                     "nbook.models/providers": [{id: provider, kind: "catalog", name: provider, ...(config!.baseUrl === null ? {} : {baseUrl: config!.baseUrl}), apiKeyEnv: config!.apiKeyEnv, auth: "default", models: [{id: model, enabled: true}]}],
                     "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? config!.model : null}))},
                     // 放行：这条冒烟只看模型会不会用对象，审批另有用例。
-                    "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "yolo"}},
+                    "nbook.agent/approvalMode": "yolo",
                 }));
             },
         });

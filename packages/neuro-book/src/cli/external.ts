@@ -158,7 +158,7 @@ function businessFailure(code: string, context: {readonly reference?: string | n
         case "invalid-client":
             return new CliFailure("usage", {zh: "客户端名要有看得见的字符，至多 64 个，不能带控制字符；改 --client 或 NBOOK_CLIENT", en: "The client name needs visible characters, at most 64, without control characters; change --client or NBOOK_CLIENT"}, 2);
         case "external-disabled":
-            return new CliFailure(code, {zh: "用户在 NeuroBook 设置里关闭了“允许外部 Agent 调用”；请用户在设置的权限分组里打开，不要绕开", en: "The user turned off external Agent access in the NeuroBook settings; ask the user to allow it, do not work around it"}, 1);
+            return new CliFailure(code, {zh: "用户在 NeuroBook 里关掉了外部 Agent 的读写；请用户在设置的“外部 Agent”页里打开，不要绕开", en: "The user turned off external Agent access in the NeuroBook settings; ask the user to allow it, do not work around it"}, 1);
         case "not-external-tool":
             return new CliFailure(code, {zh: "没有这个工具，或它没有开放给外部调用；运行 nbook tool list 看能调用的工具", en: "No such tool, or it is not open to external calls; run nbook tool list"}, 1);
         case "invalid-call-id":

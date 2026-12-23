@@ -11,26 +11,24 @@ import {toPointer} from "@notnotype/nb-form";
 import type {FormIssue} from "@notnotype/nb-form";
 import {describeIssues, SchemaField, useFormText} from "@notnotype/nb-form/vue";
 import type {DraftState, FieldState} from "@notnotype/nb-form/vue";
-import {reactive, watch} from "vue";
+import {computed, reactive, watch} from "vue";
 
-import HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 import {settingsRowState} from "nbook/ui/settings/row-state";
 import type {SettingsRowReason} from "nbook/ui/settings/row-state";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
-import {settingErrors, settingForm} from "../setting-form";
+import {settingErrors, settingForm} from "nbook/ui/settings/setting-form";
 import {useSettingsText} from "../text";
-import type {SettingsSectionView, SettingsWindow} from "../settings-window";
+import type {SettingsListGroup, SettingsListView, SettingsWindow} from "../settings-window";
 import type {WindowSetting} from "../window-source";
 
 defineOptions({name: "SettingsListSection"});
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     window: SettingsWindow;
-    view: Extract<SettingsSectionView, {kind: "list"}>;
-    /** 搜索结果里要标出的词（小写）：组标题之外，行的标题与说明里命中的字标底色；缺省不标。 */
-    highlight?: ReadonlyArray<string>;
-}>(), {highlight: () => []});
+    view: SettingsListView;
+}>();
 
 const text = useSettingsText();
 /** 表单的文字（字段名、问题的写法）经同一个注入的端口取，宿主登记了 nb-form 的目录。 */
@@ -94,7 +92,7 @@ function onDraft(setting: WindowSetting, state: DraftState): void {
 /** 这一层此刻显示的值（层里的实际值，没写的取下一层）：同 `SettingsRow` 交给插槽的 `value`。 */
 function actualValue(setting: WindowSetting): unknown {
     const state = settingsRowState(props.window.editing.inspect(setting.definition), setting.definition.declaration.layers, props.window.layer.value);
-    return state.kind === "edit" ? state.value : state.kind === "inherit" ? state.inherited : undefined;
+    return state.kind === "inherit" ? state.inherited : state.kind === "not-allowed" ? undefined : state.value;
 }
 
 /** 这一项为什么没写（不带“未保存”的说法）；都写了时为 null。只取第一条，多的看控件上的标记。 */
@@ -121,19 +119,25 @@ function reasonsOf(setting: WindowSetting): ReadonlyArray<SettingsRowReason> {
     return reasons;
 }
 
-function excludedText(titles: ReadonlyArray<string>): string {
-    return text(props.window.layer.value === "project" ? "list.excludedUser" : "list.excludedProject", {titles: titles.join(text("list.separator"))});
+/**
+ * 一组里的设置都只有共用那一份时，“所有作品共用”在组标题右边写一次，行里不再各写一遍；整页都共用时页顶已经说了，这里也不写。
+ */
+function sharedGroup(group: SettingsListGroup): boolean {
+    return props.window.layer.value === "project" && group.settings.every((setting) => !setting.definition.declaration.layers.includes("project"));
 }
+const wholePlaceShared = computed(() => props.window.current.value?.notice === "shared");
 </script>
 
 <template>
     <div class="settings-list-section" :data-settings-list="view.id" :data-settings-layer="window.layer.value">
-        <section v-for="group in view.groups" :key="group.id ?? ''" class="settings-list-section__group" :data-settings-group="group.id ?? ''">
-            <!-- 搜索结果的组标题是“分区名 › 小组名”：分区名淡色，小组名正常；没有小组时只有分区名，按正常色写。 -->
-            <h3 v-if="group.title !== null" class="settings-list-section__group-title">
-                <span v-if="group.parent != null" class="settings-list-section__crumb">{{ group.parent }} ›</span>
-                {{ group.title }}
-            </h3>
+        <SettingsGroup
+            v-for="group in view.groups"
+            :key="group.id ?? ''"
+            :title="group.title ?? view.title"
+            :data-settings-group="group.id ?? ''"
+            :data-quiet="sharedGroup(group) ? '' : undefined"
+        >
+            <template v-if="sharedGroup(group) && !wholePlaceShared" #actions><span class="settings-list-section__shared">{{ text('window.sharedPart') }}</span></template>
             <SettingsRow
                 v-for="setting in group.settings"
                 :key="setting.definition.key"
@@ -144,7 +148,6 @@ function excludedText(titles: ReadonlyArray<string>): string {
                 :project-title="window.projectTitle.value"
                 :wide="formOf(setting).wide"
                 :reasons="reasonsOf(setting)"
-                :highlight="highlight"
                 @write-failed="(failure) => window.rowFailed(setting, failure)"
             >
                 <div class="settings-list-section__control" :data-settings-width="formOf(setting).wide ? undefined : formOf(setting).width">
@@ -165,8 +168,9 @@ function excludedText(titles: ReadonlyArray<string>): string {
                     />
                 </div>
             </SettingsRow>
-        </section>
-        <p v-if="view.excluded.length > 0" class="settings-list-section__excluded" data-settings-excluded>{{ excludedText(view.excluded) }}</p>
+        </SettingsGroup>
+        <p v-if="view.groups.length === 0 && view.excluded.length === 0" class="settings-list-section__note" data-settings-empty>{{ text('model.emptySection') }}</p>
+        <p v-if="view.excluded.length > 0" class="settings-list-section__note" data-settings-excluded>{{ text('list.excluded', {titles: view.excluded.join(text('list.separator'))}) }}</p>
     </div>
 </template>
 
@@ -174,9 +178,7 @@ function excludedText(titles: ReadonlyArray<string>): string {
 .settings-list-section {
     --settings-line-ui: var(--leading-ui);
 
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-7);
+    min-width: 0;
 }
 
 /*
@@ -190,29 +192,14 @@ function excludedText(titles: ReadonlyArray<string>): string {
     }
 }
 
-/* 单行输入按小组的宽度收窄（见下），小组是它的尺寸容器。 */
-.settings-list-section__group {
-    display: flex;
-    flex-direction: column;
-    container-type: inline-size;
-}
-
-.settings-list-section__crumb {
-    font-weight: var(--weight-normal);
+.settings-list-section__shared {
+    font-size: var(--text-xs);
     color: var(--text-muted);
 }
 
-.settings-list-section__group-title {
-    /* 标题到第一行的距离（下边距、下面的 6px 与行自己的 8px 上内边距）不大于行与行之间的 16px：标题贴着自己这一组（nb-ui 设计语言“分组与层次”第 1 条）。 */
-    margin: 0 0 var(--space-1);
-    /* 小组标题是框架，不供选字（nb-ui 规范的“文字能否选中”）；设置项自己的名字与说明可选。 */
-    user-select: none;
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-    line-height: var(--settings-line-ui);
-    color: var(--text-secondary);
+/* 整组共用时组标题已经写了一次；行里的留着给读屏当说明念（`aria-describedby` 指向不显示的元素也算数）。 */
+.settings-list-section [data-quiet] :deep([data-settings-row-shared]) {
+    display: none;
 }
 
 /* 标签列加控件列时的宽度（输出 9），都不超过行宽；宽排法占满内容列。 */
@@ -221,8 +208,9 @@ function excludedText(titles: ReadonlyArray<string>): string {
     max-width: 100%;
 }
 
+/* 数字框 120px，带单位时单位另算。 */
 .settings-list-section__control[data-settings-width="narrow"] {
-    width: 120px;
+    min-width: min(120px, 100%);
 }
 
 .settings-list-section__control[data-settings-width="medium"] {
@@ -230,15 +218,15 @@ function excludedText(titles: ReadonlyArray<string>): string {
 }
 
 /*
- * 单行输入 200 到 320px：行宽减去标题列（200px）、两列间距与最右一格的位置之后还剩多少就给多少，剩不到 200px 才整行
- * 换到标题下面。定宽 320 时内容列稍窄就整行换行，同一分区里与数字框、下拉两种对齐混在一起。这几个量是行（SettingsRow）
- * 在根上定的变量，控件在行里，直接继承；最右一格在用户标签与本作品标签下一样宽（都是图标按钮）。
+ * 单行输入 200 到 320px：卡片里的宽减去标题列（200px）与两列间距之后还剩多少就给多少，剩不到 200px 才整行换到标题下面。
+ * 定宽 320 时内容列稍窄就整行换行，同一分区里与数字框、下拉两种对齐混在一起。这两个量是行（SettingsRow）在根上定的变量，
+ * 控件在行里，直接继承。
  */
 .settings-list-section__control[data-settings-width="wide"] {
-    width: clamp(200px, calc(100cqi - var(--settings-row-text-min) - var(--settings-row-gap-x) - var(--settings-row-cell-gap) - var(--settings-row-slot)), 320px);
+    width: clamp(200px, calc(100cqi - var(--settings-row-text-min) - var(--settings-row-gap-x)), 320px);
 }
 
-.settings-list-section__excluded {
+.settings-list-section__note {
     margin: 0;
     font-size: var(--text-xs);
     line-height: var(--settings-line-ui);

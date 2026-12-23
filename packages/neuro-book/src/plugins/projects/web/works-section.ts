@@ -23,10 +23,15 @@ export const WORKS_SECTION = "nbook.works";
 export const WORKS_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     icon: "i-lucide-library",
     category: "app",
-    order: 30,
+    place: "works",
+    order: 10,
     layout: "column",
-    // 作品目录只允许用户层：“本作品”标签下这个分区停用。
+    // 作品目录只允许用户层：看着一本书时这个分区照样显示、拨不动。
     layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    // 画面上的名字换过一轮，照旧名字也找得到。
+    keywords: (["library", "startup"] as const).map((key) => projectsText(`settingsPages.nbook.works.keywords.${key}`)),
 };
 
 export interface WorksPageOptions {

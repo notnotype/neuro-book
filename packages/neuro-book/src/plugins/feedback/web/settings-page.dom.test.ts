@@ -153,10 +153,10 @@ const button = (container: HTMLElement, label: string): HTMLButtonElement | unde
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-dialog]");
 
 describe("设置页的页名（surveys.md 输出 6）", () => {
-    it("设置窗口的导航里这一页叫“反馈”，不再叫“问卷”", () => {
+    it("“统计与隐私”页里这一组叫“问卷与反馈”", () => {
         const declaration = surveysPageEntry.contributions?.[0]?.declaration as {readonly title: Parameters<typeof text.t>[0]} | undefined;
         expect(declaration).toBeDefined();
-        expect(text.t(declaration!.title)).toBe("反馈");
+        expect(text.t(declaration!.title)).toBe("问卷与反馈");
     });
 });
 
@@ -215,23 +215,23 @@ describe("“问卷”页的宿主", () => {
         it("读到服务端的设置：没回答时两项都不选；选一项写服务端的设置，反馈窗口那边（另一个窗口）随之看到", async () => {
             const {world: opened} = await open();
             await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
-            expect(radios().map((item) => item.textContent?.trim())).toEqual(["自动发送", "不发送"]);
+            expect(radios().map((item) => item.textContent?.trim())).toEqual(["自动发给开发者", "不发"]);
             expect(selected()).toEqual([]);
 
             radios()[0]!.click();
-            await waitUntil("the row selects auto-send", () => selected().join() === "自动发送");
+            await waitUntil("the row selects auto-send", () => selected().join() === "自动发给开发者");
             const other = await opened.window("w2");
             const status = await other.issues.status({});
             expect(status.ok && status.value.setting).toBe("auto");
         });
 
-        it("回答没写到服务端（链路断了）：选中项不动，交给设置窗口一条写入失败，项名是“把 Agent 遇到的问题发给开发者”", async () => {
+        it("回答没写到服务端（链路断了）：选中项不动，交给设置窗口一条写入失败，项名是“Agent 碰到问题时”", async () => {
             const {window: link, writeFailures} = await open();
             await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
             link.disconnect();
             radios()[0]!.click();
             await waitUntil("the failure is reported", () => writeFailures.length === 1);
-            expect(writeFailures[0]).toEqual({subject: "把 Agent 遇到的问题发给开发者", reason: "没能保存，稍后再试"});
+            expect(writeFailures[0]).toEqual({subject: "Agent 碰到问题时", reason: "没能保存，稍后再试"});
             expect(selected()).toEqual([]);
         });
 
@@ -241,7 +241,7 @@ describe("“问卷”页的宿主", () => {
             const other = await opened.window("w2");
             const answered = await other.issues.answerIssueSetting({value: "never"});
             expect(answered.ok && answered.value.written).toBe(true);
-            await waitUntil("the row follows", () => selected().join() === "不发送");
+            await waitUntil("the row follows", () => selected().join() === "不发");
         });
     });
 });

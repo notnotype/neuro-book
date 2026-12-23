@@ -44,7 +44,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {buildExample} from "../../build-examples";
 import {serverPlugin} from "../plugins/proofreader/backend/plugin";
 import {descriptor} from "../plugins/proofreader/plugin";
-import {plugin, PRESET_ID, PROFILE_KEY} from "../plugins/proofreader/shared/contracts";
+import {plugin, PRESET_ID} from "../plugins/proofreader/shared/contracts";
 
 let tmp = "";
 let built = "";
@@ -79,7 +79,7 @@ async function open() {
             definitionAt("server", descriptor, serverPlugin),
         ],
         capabilities: [{id: "host.plugin-packages", key: pluginPackagesKey, create: () => packages}],
-        userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[PROFILE_KEY]: {approvalMode: "yolo"}}},
+        userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"},
     });
     const window = await world.window("scene11");
     return {w: world, sessions: window.client, bots: window.remote.use(botsContract)};

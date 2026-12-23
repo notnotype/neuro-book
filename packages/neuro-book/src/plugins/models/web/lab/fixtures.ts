@@ -2,17 +2,21 @@ import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plu
 import type ProvidersPage from "nbook/plugins/models/web/components/ProvidersPage.vue";
 import {withModelsText} from "./models-text";
 import type RolesPage from "nbook/plugins/models/web/components/RolesPage.vue";
+import type CompactionPage from "nbook/plugins/models/web/components/CompactionPage.vue";
+import {modelsSettings} from "nbook/plugins/models/shared/settings";
+import {modelsCatalogs} from "nbook/plugins/models/web/text";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type CapabilityIcons from "nbook/plugins/models/web/components/CapabilityIcons.vue";
 import type HeadersEditor from "nbook/plugins/models/web/components/HeadersEditor.vue";
 import type ModelRow from "nbook/plugins/models/web/components/ModelRow.vue";
 import {SAMPLE_ROWS, sampleRow, SAMPLE_PROVIDERS, SAMPLE_TEMPLATES, generatedRows, SOURCE_AT, SAMPLE_DETECTION, SAMPLE_CANDIDATES} from "./sample";
-import type ProviderRail from "nbook/plugins/models/web/components/ProviderRail.vue";
+import type ProviderEntry from "nbook/plugins/models/web/components/ProviderEntry.vue";
 import type ProviderHeader from "nbook/plugins/models/web/components/ProviderHeader.vue";
 import type ProviderIcon from "nbook/plugins/models/web/components/ProviderIcon.vue";
 import type ProviderDetail from "nbook/plugins/models/web/components/ProviderDetail.vue";
 import type ApiDetectResults from "nbook/plugins/models/web/components/ApiDetectResults.vue";
 import type AllModelsView from "nbook/plugins/models/web/components/AllModelsView.vue";
-import type AddProviderDialog from "nbook/plugins/models/web/components/AddProviderDialog.vue";
 import type ManageModelsDialog from "nbook/plugins/models/web/components/ManageModelsDialog.vue";
 import type ModelEditDialog from "nbook/plugins/models/web/components/ModelEditDialog.vue";
 import type ConnectPanel from "nbook/plugins/models/web/components/connect/ConnectPanel.vue";
@@ -23,13 +27,13 @@ export const fixtures: LabFixture[] = [
         component: "ProvidersPage",
         scenes: [
             {id: "providers", label: "四家服务商：目录、改过地址、自定义、本机", input: {props: {writable: true}}},
-            {id: "providers-empty", label: "还没有服务商（引导）", input: {props: {writable: true}}},
-            {id: "providers-narrow", label: "560px 宽：左栏收成下拉", input: {props: {writable: true}}},
+            {id: "providers-empty", label: "还没有服务商：直接是“先接上一家模型”", input: {props: {writable: true}}},
+            {id: "providers-narrow", label: "560px 宽：模型排成一列", input: {props: {writable: true}}},
             {id: "providers-write-failed", label: "写不进去（窗口通知记进事件）", input: {props: {writable: true}}},
             {id: "providers-readonly", label: "模型服务没有运行（只读）", input: {props: {writable: true}}},
             {id: "providers-english", label: "英文界面", input: {props: {writable: true}}},
-            {id: "providers-focus-key", label: "从对话的“设置密钥”打开：选中 OpenAI、焦点在密钥框", input: {props: {writable: true}}},
-            {id: "providers-focus-add", label: "从对话的“添加服务商”打开：添加窗口开着", input: {props: {writable: true}}},
+            {id: "providers-focus-key", label: "从对话的“设置密钥”打开：展开 OpenAI、焦点在密钥框", input: {props: {writable: true}}},
+            {id: "providers-focus-add", label: "从对话的“添加服务商”打开：“再接一家”开着，下面是已有的几家", input: {props: {writable: true}}},
             {id: "providers-chatgpt", label: "用 ChatGPT 登录：已登录但额度用完、登录失效；点登录会先“登录中”再变成已登录", input: {props: {writable: true}}},
         ],
         load: async () => withModelsText((await import("./ModelsPageFixture.vue")).default),
@@ -38,12 +42,37 @@ export const fixtures: LabFixture[] = [
         component: "RolesPage",
         scenes: [
             {id: "roles", label: "未绑定、没有密钥、自建角色", input: {props: {writable: true}}},
-            {id: "roles-empty", label: "还没有模型，全部未绑定", input: {props: {writable: true}}},
+            {id: "roles-empty", label: "一家服务商都没有：这一段不画", input: {props: {writable: true}}},
             {id: "roles-readonly", label: "模型服务没有运行（只读）", input: {props: {writable: true}}},
             {id: "roles-english", label: "英文界面", input: {props: {writable: true}}},
             {id: "roles-focus", label: "从对话的“去绑定”打开：滚到“润色”、焦点在它的模型下拉", input: {props: {writable: true}}},
         ],
         load: async () => withModelsText((await import("./ModelsPageFixture.vue")).default),
+    }),
+    defineLabFixture<SettingsPageSubject<typeof CompactionPage>>({
+        component: "CompactionPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "留出余量：没有数字框"},
+            {id: "percent", label: "按比例"},
+            {id: "tokens", label: "定死长度"},
+            {id: "reserve-window", label: "设置文件里给留出余量写了窗口大小"},
+            {id: "percent-english", label: "英文界面"},
+        ],
+        load: async () => {
+            const percent = {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "percent", value: 80}}}};
+            return (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/models/web/components/CompactionPage.vue")).default, {
+                plugin: "nbook.models",
+                catalogs: modelsCatalogs,
+                settings: [modelsSettings.settings.compaction] as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+                layers: {
+                    percent,
+                    "percent-english": percent,
+                    "tokens": {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "tokens", value: 96_000}}}},
+                    "reserve-window": {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "reserve", value: 200_000}}}},
+                },
+            });
+        },
     }),
     defineLabFixture<typeof CapabilityIcons>({
         component: "CapabilityIcons",
@@ -79,13 +108,17 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withModelsText(createSubjectFixture<typeof ModelRow>((await import("nbook/plugins/models/web/components/ModelRow.vue")).default, {events: ["toggle", "check", "edit"], class: "w-full list-none"})),
     }),
-    defineLabFixture<typeof ProviderRail>({
-        component: "ProviderRail",
+    defineLabFixture<typeof ProviderEntry>({
+        component: "ProviderEntry",
         scenes: [
-            {id: "providers", label: "当前是第一家；第二行写密钥问题或模型数", input: {props: {providers: SAMPLE_PROVIDERS, current: "deepseek"}}},
-            {id: "all", label: "当前是“全部模型”", input: {props: {providers: SAMPLE_PROVIDERS, current: "all"}}},
+            {id: "reachable", label: "连得上（刚拉到过它的列表）", input: {props: {provider: {...SAMPLE_PROVIDERS[0]!, source: {state: "ok", refreshing: false, checkedAt: 1, error: null}}, open: false}}},
+            {id: "open", label: "展开着", input: {props: {provider: SAMPLE_PROVIDERS[0]!, open: true}}},
+            {id: "key-missing", label: "没有密钥", input: {props: {provider: SAMPLE_PROVIDERS[3]!, open: false}}},
+            {id: "env-missing", label: "环境变量没有值", input: {props: {provider: SAMPLE_PROVIDERS[1]!, open: false}}},
+            {id: "long-name", label: "名字很长（省略号截断）", input: {props: {provider: {...SAMPLE_PROVIDERS[3]!, name: "这是一个名字特别特别长的服务商名称用来看这一行在窄卡片里怎么处理"}, open: false}}},
+            {id: "english", label: "英文界面", input: {props: {provider: SAMPLE_PROVIDERS[3]!, open: false}}},
         ],
-        load: async () => withModelsText(createSubjectFixture<typeof ProviderRail>((await import("nbook/plugins/models/web/components/ProviderRail.vue")).default, {events: ["select", "add"], writeBack: {select: {layer: "props", key: "current"}}, class: "h-[420px]"})),
+        load: async () => withModelsText(createSubjectFixture<typeof ProviderEntry>((await import("nbook/plugins/models/web/components/ProviderEntry.vue")).default, {events: ["toggle"], class: "w-full max-w-[620px] px-6"})),
     }),
     defineLabFixture<typeof ProviderHeader>({
         component: "ProviderHeader",
@@ -134,7 +167,7 @@ export const fixtures: LabFixture[] = [
             {id: "proxy-custom", label: "高级里的代理：自定义地址（展开“高级”看）", input: {props: {provider: {...SAMPLE_PROVIDERS[0]!, proxy: {mode: "custom", url: "http://127.0.0.1:7890"}}, rows: SAMPLE_ROWS.deepseek!}}},
             {id: "proxy-direct-english", label: "高级里的代理：直连，英文界面", input: {props: {provider: {...SAMPLE_PROVIDERS[0]!, proxy: {mode: "direct"}}, rows: SAMPLE_ROWS.deepseek!}}},
         ],
-        load: async () => withModelsText(createSubjectFixture<typeof ProviderDetail>((await import("nbook/plugins/models/web/components/ProviderDetail.vue")).default, {events: ["set-key", "clear-key", "update", "toggle-model", "check", "check-all", "cancel-checks", "edit-model", "add-model", "manage", "reload-rows", "refresh-source", "detect", "cancel-detect", "adopt"], class: "w-full"})),
+        load: async () => withModelsText(createSubjectFixture<typeof ProviderDetail>((await import("nbook/plugins/models/web/components/ProviderDetail.vue")).default, {events: ["set-key", "clear-key", "update", "toggle-model", "check", "check-all", "cancel-checks", "edit-model", "add-model", "manage", "reload-rows", "refresh-source", "detect", "cancel-detect", "adopt", "remove"], class: "w-full"})),
     }),
     defineLabFixture<typeof ApiDetectResults>({
         component: "ApiDetectResults",
@@ -158,15 +191,6 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withModelsText(createSubjectFixture<typeof AllModelsView>((await import("nbook/plugins/models/web/components/AllModelsView.vue")).default, {events: ["edit", "load"], class: "w-full"})),
     }),
-    defineLabFixture<typeof AddProviderDialog>({
-        component: "AddProviderDialog",
-        scenes: [
-            {id: "templates", label: "分组多列：已添加（可再加一份）、不要密钥、要登录", input: {model: {open: true}, props: {templates: SAMPLE_TEMPLATES, added: ["deepseek", "anthropic"]}}},
-            {id: "loading", label: "模板表还在读", input: {model: {open: true}, props: {templates: null}}},
-            {id: "english", label: "英文界面", input: {model: {open: true}, props: {templates: SAMPLE_TEMPLATES, added: ["deepseek"]}}},
-        ],
-        load: async () => withModelsText(createSubjectFixture<typeof AddProviderDialog>((await import("nbook/plugins/models/web/components/AddProviderDialog.vue")).default, {events: ["update:open", "add"], writeBack: {"update:open": {layer: "model", key: "open"}}})),
-    }),
     defineLabFixture<typeof ManageModelsDialog>({
         component: "ManageModelsDialog",
         scenes: [
@@ -189,27 +213,30 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof ConnectPanel>({
         component: "ConnectPanel",
-        noInput: "面板状态有方法、在夹具里按场景建（ConnectPanelFixture.vue）",
+        // 面板状态有方法、写不进 JSON，在夹具里按场景 id 建（ConnectPanelFixture.vue）；这里只给放在哪里的两项。
         scenes: [
-            {id: "pick", label: "选一家"},
-            {id: "ask", label: "模型是什么？"},
-            {id: "all", label: "别的接法（可搜）"},
-            {id: "key", label: "填密钥：DeepSeek"},
-            {id: "regional", label: "填密钥：有地区（Kimi）"},
-            {id: "relay", label: "中转站或别的地址"},
-            {id: "local", label: "这台电脑上的模型"},
-            {id: "fail-auth", label: "接不上：密钥不对"},
-            {id: "fail-quota", label: "接不上：余额不够"},
-            {id: "fail-network", label: "接不上：连不上（当场填代理）"},
-            {id: "fail-model", label: "接不上：没有这个模型"},
-            {id: "fail-busy", label: "接不上：正忙"},
-            {id: "fail-local", label: "接不上：本机软件没开"},
-            {id: "fail-address", label: "接不上：地址不对"},
-            {id: "model", label: "接上了：选模型"},
-            {id: "models", label: "全部模型"},
-            {id: "key-english", label: "英文：填密钥"},
-            {id: "fail-network-english", label: "英文：连不上"},
-            {id: "pick-narrow", label: "320 宽：选一家"},
+            {id: "pick", label: "选一家", input: {props: {inline: false}}},
+            {id: "ask", label: "模型是什么？", input: {props: {inline: false}}},
+            {id: "all", label: "别的接法（可搜）", input: {props: {inline: false}}},
+            {id: "key", label: "填密钥：DeepSeek", input: {props: {inline: false}}},
+            {id: "regional", label: "填密钥：有地区（Kimi）", input: {props: {inline: false}}},
+            {id: "relay", label: "中转站或别的地址", input: {props: {inline: false}}},
+            {id: "local", label: "这台电脑上的模型", input: {props: {inline: false}}},
+            {id: "fail-auth", label: "接不上：密钥不对", input: {props: {inline: false}}},
+            {id: "fail-quota", label: "接不上：余额不够", input: {props: {inline: false}}},
+            {id: "fail-network", label: "接不上：连不上（当场填代理）", input: {props: {inline: false}}},
+            {id: "fail-model", label: "接不上：没有这个模型", input: {props: {inline: false}}},
+            {id: "fail-busy", label: "接不上：正忙", input: {props: {inline: false}}},
+            {id: "fail-local", label: "接不上：本机软件没开", input: {props: {inline: false}}},
+            {id: "fail-address", label: "接不上：地址不对", input: {props: {inline: false}}},
+            {id: "model", label: "接上了：选模型", input: {props: {inline: false}}},
+            {id: "models", label: "全部模型", input: {props: {inline: false}}},
+            {id: "key-english", label: "英文：填密钥", input: {props: {inline: false}}},
+            {id: "fail-network-english", label: "英文：连不上", input: {props: {inline: false}}},
+            {id: "pick-narrow", label: "320 宽：选一家", input: {props: {inline: false}}},
+            {id: "pick-inline", label: "放在设置页里：再接一家，有“先不接”", input: {props: {inline: true, leavable: true}}},
+            {id: "pick-first-inline", label: "放在设置页里：第一家，没有“先不接”", input: {props: {inline: true, leavable: false}}},
+            {id: "key-inline", label: "放在设置页里：填密钥", input: {props: {inline: true, leavable: true}}},
         ],
         load: async () => withModelsText((await import("./ConnectPanelFixture.vue")).default),
     }),

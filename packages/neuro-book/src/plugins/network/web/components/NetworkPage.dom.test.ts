@@ -70,6 +70,10 @@ async function render(options: RenderOptions = {}) {
 }
 
 const summary = () => document.querySelector("[data-network-summary]")?.textContent?.trim() ?? null;
+const route = () => {
+    const found = document.querySelector("[data-network-route]");
+    return {through: found?.getAttribute("data-route"), stops: [...(found?.querySelectorAll("b") ?? [])].map((item) => item.textContent)};
+};
 const testButton = () => document.querySelector<HTMLButtonElement>("[data-network-test]");
 /** 按钮看得见的那一种文字：两种文字叠在同一格里，另一种是 `visibility: hidden`。 */
 const label = (button: HTMLElement | null) => [...(button?.querySelectorAll<HTMLElement>(".network-page__swap > span") ?? [])].find((item) => !item.classList.contains("network-page__swap-hidden"))?.textContent?.trim() ?? "";
@@ -94,43 +98,50 @@ async function type(value: string, commit: "enter" | "blur" | "none" = "enter"):
 const fresh = (): void => cleanup.splice(0).forEach((dispose) => dispose());
 
 describe("代理", () => {
-    it("跟随系统：行下写当前使用的代理与来源；系统没设写直连；不支持写原因；说明读不到写一句", async () => {
+    it("跟随系统：写现在用的代理与来源，路线图经过它；系统没设写直接连、中间那一站让开；不支持写原因；说明读不到写一句", async () => {
         await render();
-        expect(summary()).toBe("当前使用 http://127.0.0.1:7890（来自环境变量 HTTPS_PROXY）");
+        expect(summary()).toBe("正在用 http://127.0.0.1:7890，来自环境变量 HTTPS_PROXY");
+        expect(route()).toEqual({through: "proxy", stops: ["这台电脑", "127.0.0.1:7890", "外面"]});
         fresh();
         await render({network: {system: "none"}});
-        expect(summary()).toBe("系统未设置代理，直接连接");
+        expect(summary()).toBe("系统没有设代理，直接连");
+        expect(route().through).toBe("direct");
         fresh();
         await render({network: {system: "unsupported"}});
-        expect(summary()).toContain("系统的代理是 SOCKS 或自动配置脚本，不支持");
+        expect(summary()).toContain("系统的代理是 SOCKS 或自动配置脚本，用不了");
         expect(document.querySelector("[data-network-summary]")?.getAttribute("data-tone")).toBe("danger");
+        expect(route().through).toBe("none");
         fresh();
         await render({network: {describeFails: true}});
-        await waitUntil("读不到", () => summary() === "无法读取当前使用的代理");
+        await waitUntil("读不到", () => summary() === "读不到现在用的代理");
     });
 
-    it("说明一直不答时写“正在读取”；选“直连”后没有说明，也没有“测试代理”", async () => {
-        const {settings} = await render({network: {describeHangs: true}});
-        expect(summary()).toBe("正在读取当前使用的代理…");
-        pick("直连");
+    it("说明一直不答时写“正在读取”；选“不走代理”后写直接连，“通不通”照样能测、不说连上了代理", async () => {
+        const {settings, store} = await render({network: {describeHangs: true}});
+        expect(summary()).toBe("正在读取现在用的代理…");
+        pick("不走代理");
         await waitUntil("写进用户层", () => settings.get(proxyMode) === "direct");
+        await waitUntil("换成直接连", () => summary() === "不走代理，直接连");
+        expect(route().through).toBe("direct");
+        testButton()!.click();
+        await waitUntil("测完", () => store.test.value.status === "done");
         await flushPromises();
-        expect(summary()).toBeNull();
-        expect(testButton()).toBeNull();
+        expect(statusOf(testButton())).toBe("直连：出口 IP 203.0.113.7，286 ms");
     });
 
-    it("用指针选“自定义”：焦点进地址框，地址空着不报错；不合规的地址在行下写原因（alert）、不写；合规的回车写进去", async () => {
+    it("用指针选“自己填”：焦点进地址框，地址空着不报错；不合规的地址在行下写原因（alert）、不写；合规的回车写进去", async () => {
         const {settings} = await render();
-        pick("自定义");
+        pick("自己填");
         await waitUntil("写进用户层", () => settings.get(proxyMode) === "custom");
         await flushPromises();
         expect(document.activeElement).toBe(urlInput());
-        expect(summary()).toBeNull();
+        await waitUntil("只提一句", () => summary() === "填上代理地址才会走代理");
+        expect(document.querySelector("[data-network-summary]")?.getAttribute("data-tone")).toBe("muted");
         for (const bad of ["socks5://127.0.0.1:1080", "http://user:secret@127.0.0.1:7890", "user:secret@127.0.0.1:7890", "not a url"]) {
             await type(bad);
             const problem = document.querySelector("[data-network-url-problem]");
             expect(problem?.getAttribute("role")).toBe("alert");
-            expect(problem?.textContent).toContain("须为 http 或 https 地址");
+            expect(problem?.textContent).toContain("只认 http 或 https");
             expect(settings.get(proxyUrl)).toBe("");
         }
         await type("http://127.0.0.1:7890");
@@ -166,7 +177,7 @@ describe("代理", () => {
 
     it("用户层不能写：代理方式、地址与开关停用；测试与现在更新不写设置，照样能用", async () => {
         const {store} = await render({values: {[proxyMode.key]: "custom", [proxyUrl.key]: "http://127.0.0.1:7890"}, writable: false});
-        expect(modeButton("直连").closest("[data-network-mode]")?.querySelector("[disabled], [data-disabled]")).not.toBeNull();
+        expect(modeButton("不走代理").closest("[data-network-mode]")?.querySelector("[disabled], [data-disabled]")).not.toBeNull();
         expect(urlInput().disabled).toBe(true);
         expect(document.querySelector<HTMLButtonElement>("[data-network-auto-update]")?.disabled).toBe(true);
         testButton()!.click();
@@ -184,20 +195,20 @@ describe("测试代理", () => {
         const state = store.test.value;
         expect(state.status === "done" && state.result.summary.origin).toBe("http://10.0.0.9:3128");
         await flushPromises();
-        expect(statusOf(testButton())).toBe("连接成功：出口 IP 203.0.113.7，286 ms");
+        expect(statusOf(testButton())).toBe("连上了：出口 IP 203.0.113.7，286 ms");
     });
 
-    it("进行中按钮换成“取消测试”（同一个元素、宽度不变）、焦点不掉；点了取消；改了代理设置后旧结果清掉；离开页面取消在跑的测试", async () => {
+    it("进行中按钮换成“不测了”（同一个元素、宽度不变）、焦点不掉；点了取消；改了代理设置后旧结果清掉；离开页面取消在跑的测试", async () => {
         const {settings, store, wrapper} = await render({values: {[proxyMode.key]: "custom", [proxyUrl.key]: "http://127.0.0.1:7890"}, network: {test: "hang"}});
         const button = testButton()!;
         button.focus();
         button.click();
         await flushPromises();
-        expect(label(button)).toBe("取消测试");
+        expect(label(button)).toBe("不测了");
         // 两种文字都在按钮里，看不见的那一种占着宽度。
-        expect(button.textContent).toContain("测试");
+        expect(button.textContent).toContain("测一下");
         expect(document.activeElement).toBe(button);
-        expect(statusOf(button)).toBe("正在测试…");
+        expect(statusOf(button)).toBe("正在测…");
         button.click();
         await flushPromises();
         expect(store.test.value.status).toBe("idle");
@@ -217,21 +228,21 @@ describe("测试代理", () => {
         expect(store.test.value.status).toBe("idle");
     });
 
-    it("测试目标没走代理时不说“连接成功”；无法连接写原因", async () => {
+    it("测试目标没走代理时不说“连上了”；连不上写原因", async () => {
         await render({values: {[proxyMode.key]: "custom", [proxyUrl.key]: "http://127.0.0.1:7890"}, network: {test: "bypassed"}});
         testButton()!.click();
-        await waitUntil("测完", () => statusOf(testButton()) !== "" && statusOf(testButton()) !== "正在测试…");
+        await waitUntil("测完", () => statusOf(testButton()) !== "" && statusOf(testButton()) !== "正在测…");
         expect(statusOf(testButton())).toBe("测试目标没有经过代理（直连）：出口 IP 203.0.113.7，286 ms");
         fresh();
         await render({values: {[proxyMode.key]: "custom", [proxyUrl.key]: "http://127.0.0.1:7890"}, network: {test: "unreachable"}});
         testButton()!.click();
-        await waitUntil("测完", () => statusOf(testButton()).startsWith("无法连接"));
+        await waitUntil("测完", () => statusOf(testButton()).startsWith("连不上"));
         expect(testButton()!.closest("[data-settings-action-row]")?.querySelector("[data-settings-action-status]")?.getAttribute("data-tone")).toBe("danger");
     });
 });
 
 describe("模型目录", () => {
-    it("写出上次更新的时间与模型数；“更新”进行中写“更新中”、不停用（焦点不掉）、点了不另发，完了换新的时间", async () => {
+    it("写出上次更新的时间与模型数；“现在更新”进行中写“更新中”、不停用（焦点不掉）、点了不另发，完了换新的时间", async () => {
         const {store} = await render();
         await waitUntil("收到目录状态", () => store.catalog.value !== null);
         await flushPromises();
@@ -244,7 +255,7 @@ describe("模型目录", () => {
         observer.observe(button, {subtree: true, childList: true, characterData: true, attributes: true});
         button.focus();
         button.click();
-        await waitUntil("更新完", () => seen.length > 0 && label(button) === "更新" && button.getAttribute("aria-disabled") !== "true");
+        await waitUntil("更新完", () => seen.length > 0 && label(button) === "现在更新" &&button.getAttribute("aria-disabled") !== "true");
         observer.disconnect();
         expect(seen).toContain("更新中（不可点）");
         expect(seen.some((item) => item.includes("（停用）"))).toBe(false);
@@ -256,18 +267,18 @@ describe("模型目录", () => {
         const update = () => document.querySelector<HTMLButtonElement>("[data-network-update]")!;
         const rowText = () => update().closest("[data-settings-action-row]")!.textContent ?? "";
         await render({catalog: {...SAMPLE_CATALOG, checkedAt: null, modelCount: null}});
-        await waitUntil("收到", () => rowText().includes("还没有取过在线目录"));
+        await waitUntil("收到", () => rowText().includes("还没有取过"));
         fresh();
         await render({catalog: {...SAMPLE_CATALOG, enabled: false}});
-        await waitUntil("收到", () => rowText().includes("这台机器关掉了在线目录"));
+        await waitUntil("收到", () => rowText().includes("这台机器关掉了在线名单"));
         expect(update().disabled).toBe(true);
         fresh();
         await render({catalog: {...SAMPLE_CATALOG, error: {reason: "proxy", message: "socks"}}});
-        await waitUntil("收到", () => statusOf(update()) === "上次更新失败：代理设置无效");
+        await waitUntil("收到", () => statusOf(update()) === "上次更新没有成：代理设置用不了");
         fresh();
         await render({modelsUnavailable: true});
         await flushPromises();
-        expect(rowText()).toContain("读不到模型目录的状态");
+        expect(rowText()).toContain("读不到名单的状态");
         expect(update().disabled).toBe(true);
     });
 
@@ -281,7 +292,7 @@ describe("模型目录", () => {
 describe("英文", () => {
     it("英文界面：代理方式与测试的文字", async () => {
         await render({locale: "en-US"});
-        expect(summary()).toBe("Using http://127.0.0.1:7890 (from the HTTPS_PROXY environment variable)");
+        expect(summary()).toBe("Using http://127.0.0.1:7890, from the HTTPS_PROXY environment variable");
         expect(label(testButton())).toBe("Test");
     });
 });

@@ -6,15 +6,15 @@
 
 # BotMainGroup
 
-“Bot”页的“主对话”一组（[`bots/bots.md`](../../../../../../../docs/specs/bots/bots.md) 输出 17）：两行，标题在左、控件在右。“岗位”写岗位 Profile 的名字，按钮去 Profile 页；“审批模式”嵌 `nbook.agent` 交出的控件（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 67），本组件只按主对话取没取到摆占位、失败或控件。模型与推理档不在这里。
+“Bot”页详情卡里主对话的两行（[`bots/bots.md`](../../../../../../../docs/specs/bots/bots.md) 输出 17），标题在左、控件在右。“岗位”写岗位 Profile 的名字，按钮点开下面“岗位”一组里的它；“想改稿子时”嵌 `nbook.agent` 交出的控件（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 67），本组件只按主对话取没取到摆占位、失败或控件。模型与推理档不在这里。
 
 ## 布局
 
-组标题“主对话”下一条分隔线，下面两行 `SettingsActionRow`。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个次要按钮。“审批模式”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败或 bot 不能用时只有“重试”按钮（靠右），取到后是嵌进来的控件；三种内容高度相同，换的时候控件列不跳。失败或不能用的原因写在这一行下的状态行（`SettingsActionRow` 的 `status`，`tone="danger"`）：整行宽、会折行，不截断（带工具 id 的原因放进 240px 的控件列会被截掉要补救的那一半）；状态行出现与收起时这一行按高度展开、收起。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行（同 Profile 页窄宽下的下拉），按钮保持自己的宽；“重试”跟着靠左。
+两行 `SettingsActionRow`，中间一条细线，没有组标题。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个轻按钮。“想改稿子时”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败或 bot 不能用时只有“重试”按钮（靠右），取到后是嵌进来的控件；三种内容高度相同，换的时候控件列不跳。失败或不能用的原因写在这一行下的状态行（`SettingsActionRow` 的 `status`，`tone="danger"`）：整行宽、会折行，不截断（带工具 id 的原因放进 240px 的控件列会被截掉要补救的那一半）；状态行出现与收起时这一行按高度展开、收起。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行，按钮保持自己的宽；“重试”跟着靠左。
 
 ## 交互
 
-- “在 Profile 中打开”发 `open-profile`。
+- “看这个岗位”发 `open-profile`。
 - 失败或不能用时“重试”发 `retry`。
 - 嵌进来的控件自己处理选择、写入与失败；它报的写入失败经 `report` 交给页面。
 
@@ -44,7 +44,7 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；不声明的属性落到根 `section`。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed|unavailable"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；“审批模式”一行 `data-bot-approval-row`，原因在它的 `data-settings-action-status` 里；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`（`aria-describedby` 指向行标题与原因）。
+没有 slots、expose；不声明的属性落到根元素。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed|unavailable"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；“想改稿子时”一行 `data-bot-approval-row`，原因在它的 `data-settings-action-status` 里；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`（`aria-describedby` 指向行标题与原因）。
 
 ## 状态
 
@@ -60,4 +60,4 @@ type Emits = {
 
 ## 隐藏通道理由
 
-- `state:inject`：经 `useBotsPageText()` 取组标题、行标题与按钮文字。
+- `state:inject`：经 `useBotsPageText()` 取行标题与按钮文字。

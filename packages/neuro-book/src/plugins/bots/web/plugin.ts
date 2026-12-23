@@ -42,15 +42,16 @@ import {chatUnavailableText, unavailableText} from "./unavailable-text";
 
 const OWNER_CONTRIBUTION = "nbook.bots.main";
 
-/** 设置窗口里的“Bot”页（bots.md 输出 14）：分类 `ai`，排在 Profile 页（25）之后，只有用户层。 */
+/** 设置窗口“Bot”页的第一个分区（bots.md 输出 14），只有用户层。 */
 export const BOTS_SECTION = "nbook.bots";
 export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
     title: botsText("settingsPages.bots.title"),
     icon: "i-lucide-bot",
     category: "ai",
-    order: 26,
+    place: "bots",
+    order: 10,
     layers: ["user"],
-    layout: "fill",
+    ownHeadings: true,
     description: botsText("settingsPages.bots.description"),
     keywords: [botsText("keywords.avatar"), botsText("keywords.name"), botsText("keywords.persona"), botsText("keywords.memory"), botsText("keywords.role"), botsText("keywords.approval")],
 };

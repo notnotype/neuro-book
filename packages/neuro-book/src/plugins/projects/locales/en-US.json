@@ -1,18 +1,16 @@
 {
     "settings": {
         "library": {
-            "title": "Library Folder",
-            "description": "New works are created here by default"
+            "title": "New works go in"
         },
         "startupOpen": {
-            "title": "On Startup, Open",
-            "description": "What NeuroBook shows when it starts",
+            "title": "When NeuroBook opens",
             "choices": {
                 "last-work": {
-                    "title": "Last work"
+                    "title": "Continue the last work"
                 },
                 "shelf": {
-                    "title": "Bookshelf"
+                    "title": "Go to the bookshelf"
                 }
             }
         }
@@ -50,7 +48,12 @@
     "settingsPages": {
         "nbook": {
             "works": {
-                "title": "Books"
+                "title": "Books",
+                "shelf": "Bookshelf",
+                "keywords": {
+                    "library": "Library folder",
+                    "startup": "On startup, open"
+                }
             }
         }
     },

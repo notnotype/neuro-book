@@ -78,7 +78,7 @@ describe.skipIf(config === null)("ui 接真实模型", () => {
             userSettings: {
                 "nbook.models/providers": [{id: provider, kind: "catalog", name: provider, ...(config!.baseUrl === null ? {} : {baseUrl: config!.baseUrl}), apiKeyEnv: config!.apiKeyEnv, auth: "default", models: [{id: model, enabled: true}]}],
                 "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" ? config!.model : null}))},
-                "nbook.agent/profileSettings": {[GUIDE]: {approvalMode: "ask"}},
+                "nbook.agent/approvalMode": "ask",
             },
         });
         // 会话不属于作品：用不绑定作品的窗口（输出 1）。

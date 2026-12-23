@@ -19,6 +19,7 @@ import type {SurveyContent} from "@notnotype/nb-site-feedback-contract";
 
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "../fixtures";
 import type {ProbeServer, ProcessHandle} from "../fixtures";
+import {openSettingsAt} from "./settings";
 import {openWorkbench, telemetryNotice} from "./telemetry";
 
 export {openWorkbench};
@@ -201,10 +202,9 @@ export const surveyRow = (page: Page, surveyId: string): Locator => surveyPage(p
 export const cancelButton = (row: Locator): Locator => row.locator("[data-feedback-cancel]");
 export const entryNotice = (page: Page): Locator => surveyPage(page).locator("[data-feedback-notice]");
 
-/** 打开设置窗口并进“反馈”页（原“问卷”页，按页的分区 id 找，不依赖标题文字）。 */
+/** 打开设置窗口的“统计与隐私”页，“问卷与反馈”是它的一段。 */
 export async function openSurveyEntry(page: Page): Promise<void> {
-    await page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
-    await page.locator("[data-settings-nav='nbook.feedback']").click();
+    await openSettingsAt(page, "privacy");
     await expect(surveyPage(page)).toBeVisible();
 }
 

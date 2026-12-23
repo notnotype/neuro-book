@@ -2,12 +2,14 @@
 import {Badge, Button, IconButton} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
+
 import {groupSkills} from "../../shared/skills";
 import type {SkillEntry, SkillProblem} from "../../shared/skills";
 import {skillProblemText} from "../skill-problem";
 import {useAgentPageText} from "../text";
 
-/** 设置里的“Skill”页（同名 .md）：按来源分组、整页共用五列。 */
+/** “本领与联网”页的“本领”一组（同名 .md）：一张卡片，里面按来源分组、各行共用五列。 */
 const props = defineProps<{
     entries: readonly SkillEntry[] | null;
 }>();
@@ -62,10 +64,10 @@ function details(entry: SkillEntry): ReadonlyArray<{readonly term: string; reado
 </script>
 
 <template>
-    <div class="skills-page" data-skills-page>
-        <div class="skills-page__bar">
+    <SettingsGroup :title="text('settingsPages.skills.title')" data-skills-page>
+        <template #actions>
             <Button size="sm" variant="secondary" icon-class="i-lucide-folder-open" data-skills-open-folder @click="emit('open-folder')">{{ text("skills.page.openFolder") }}</Button>
-        </div>
+        </template>
         <div v-if="props.entries === null" class="skills-page__empty" role="status" aria-live="polite" aria-busy="true">
             <span class="i-lucide-loader-2 animate-spin skills-page__empty-icon" aria-hidden="true"></span>
             <p>{{ text("skills.page.loading") }}</p>
@@ -110,21 +112,21 @@ function details(entry: SkillEntry): ReadonlyArray<{readonly term: string; reado
                 </ul>
             </section>
         </div>
-    </div>
+    </SettingsGroup>
 </template>
 
 <style scoped>
-.skills-page { display: flex; flex-direction: column; container-type: inline-size; }
-.skills-page__bar { display: flex; justify-content: flex-end; }
 .skills-page__empty { display: flex; min-height: 160px; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-5); font-size: var(--text-sm); line-height: var(--leading-ui); color: var(--text-secondary); text-align: center; }
 .skills-page__empty p { max-width: 36em; margin: 0; }
 .skills-page__empty-icon { width: 24px; height: 24px; color: var(--text-muted); }
-/* 整页一张网格：各组各行经 subgrid 共用这五列，零件每行落在同一列。 */
-.skills-page__groups { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, max-content); column-gap: var(--space-3); row-gap: var(--space-7); margin-top: var(--space-4); }
+/* 整张卡片一张网格：各组各行经 subgrid 共用这五列，零件每行落在同一列。 */
+.skills-page__groups { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, max-content); column-gap: var(--space-3); padding-block: var(--space-4) var(--space-2); }
 .skills-page__group, .skills-page__list, .skills-page__item { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.skills-page__group-title { grid-column: 1 / -1; min-width: 0; margin: 0; overflow-wrap: anywhere; padding-bottom: var(--space-3); border-bottom: var(--border-w) solid var(--divider); font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: var(--leading-ui); color: var(--text-secondary); }
+.skills-page__group-title { grid-column: 1 / -1; min-width: 0; margin: 0; overflow-wrap: anywhere; padding-block: var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: var(--leading-ui); color: var(--text-muted); }
+.skills-page__group + .skills-page__group { margin-top: var(--space-3); padding-top: var(--space-3); border-top: var(--border-w) solid var(--divider); }
 .skills-page__list { margin: 0; padding: 0; list-style: none; }
-.skills-page__item { align-items: center; padding: var(--space-3) 0; border-bottom: var(--border-w) solid var(--divider); }
+.skills-page__item { align-items: center; padding: var(--space-3) 0; }
+.skills-page__item + .skills-page__item { border-top: var(--border-w) solid var(--divider); }
 .skills-page__meta { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
 .skills-page__cell { display: flex; align-items: center; }
 .skills-page__name { overflow: hidden; font-size: var(--text-sm); color: var(--text-main); white-space: nowrap; text-overflow: ellipsis; }

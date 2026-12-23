@@ -22,7 +22,7 @@ export const modelsCatalogs: PluginCatalogs = {source: "zh-CN", catalogs: {"zh-C
 
 export type ModelsText = BoundText<typeof zhCN>;
 
-/** 组件里取文字：`const text = useModelsText();` 然后 `text("rail.add")`。 */
+/** 组件里取文字：`const text = useModelsText();` 然后 `text("list.add")`。 */
 export const useModelsText = (): ModelsText => usePluginText<typeof zhCN>(MODELS_TEXT_NAMESPACE);
 
 type MethodErrors<Methods> = {[Name in keyof Methods]: Methods[Name] extends {readonly errors: infer Errors} ? Extract<keyof Errors, string> : never}[keyof Methods];

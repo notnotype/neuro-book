@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
- * 设置窗口的插件页（同名 .md）：左右两栏。左栏列出第三方与内置插件并放检查更新、全部更新与安装入口，右栏是所选插件的详情、
- * 待生效提示与“立即重启”。安装来源有文件夹、插件包、GitHub 与 git，先取得、再预览、确认后才安装；所有改动都在下一次启动
- * 生效（docs/specs/runtime/plugin-install.md、plugin-sources.md）。
+ * 设置窗口的插件页（同名 .md）：装着的插件一行一个、点开就地看详情，下面是更新与下载镜像；市场是里面的一层。安装来源有文件夹、
+ * 插件包、GitHub 与 git，先取得、再预览、确认后才安装；所有改动都在下一次启动生效（docs/specs/runtime/plugin-install.md、
+ * plugin-sources.md）。
  *
- * 本组件只编排：请求、忙与失败的处理、选中与焦点在这里，画法在 `PluginsRail`、`PluginDetail`、`PluginInstallDialog` 与
- * `PluginConfirmDialog`。
+ * 本组件只编排：请求、忙与失败的处理、展开哪一行与焦点在这里，画法在 `PluginRow`、`PluginMirrors`、`PluginRestart`、
+ * `PluginMarketPage`、`PluginInstallDialog` 与 `PluginConfirmDialog`。
  */
 import {frameBytes, UPLOAD_LIMITS} from "@notnotype/nb-plugin-format/package";
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
-import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
-import type {SelectOption} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import type {VNode} from "vue";
 
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {canUpdateWithoutConfirm} from "nbook/plugin-platform/shared/update-reminders";
@@ -20,6 +20,13 @@ import {collectFolder, collectInputFiles, dragHasFiles, readDrop} from "nbook/ui
 import type {CollectProblem, CollectResult, DroppedItem} from "nbook/ui/dropped-folder";
 import type {WindowPlugins} from "nbook/shared/host";
 import type {RunningWorkReport} from "nbook/shared/running-work";
+import type {SettingsService} from "nbook/shared/settings";
+import {usePageChrome} from "nbook/ui/settings/page-chrome";
+import type {SettingFieldContext} from "nbook/ui/settings/setting-write";
+import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsDisclosureRow from "nbook/ui/settings/SettingsDisclosureRow.vue";
+import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import {entryBlockedText} from "nbook/web/entry-failure";
 import {codeText, isRemoteFailureCode, remoteFailureText} from "nbook/web/failure-text";
 
@@ -30,19 +37,21 @@ import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem,
 import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import {COLLECT_OPTIONS, pathCollision, pluginFolderProblem} from "../folder-upload";
 import type {FolderUploadClient, UploadFailureCode} from "../folder-upload";
-import {MARKET_SELECTION, useMarkets} from "../market-state";
-import {needsAttention, pluginIconOf, sourceFailureText, statusViewOf, updatableVersion} from "../plugin-status";
+import {autoCheckSetting} from "../../shared/settings";
+import {useMarkets} from "../market-state";
+import {needsAttention, sourceFailureText, statusViewOf, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {pluginsText, usePluginsText} from "../text";
 import type {PluginsTextKey} from "../text";
 import PluginConfirmDialog from "./PluginConfirmDialog.vue";
-import PluginDetail from "./PluginDetail.vue";
 import type {ProblemLine} from "./PluginDetail.vue";
 import PluginInstallDialog from "./PluginInstallDialog.vue";
 import PluginMarketPage from "./PluginMarketPage.vue";
 import type {InstallProblem} from "./PluginInstallDialog.vue";
 import type {MarketSearchItem} from "nbook/plugin-platform/shared/market-types";
-import PluginsRail from "./PluginsRail.vue";
+import PluginMirrors from "./PluginMirrors.vue";
+import PluginRestart from "./PluginRestart.vue";
+import PluginRow from "./PluginRow.vue";
 
 defineOptions({name: "PluginsPage"});
 
@@ -50,6 +59,9 @@ const props = defineProps<{
     registry: PluginsRegistry;
     /** 插件市场的客户端：市场页的市场源、浏览与搜索。 */
     markets: PluginMarkets;
+    /** 设置服务与本页的层，给“每天检查一次”与下载镜像两项用。 */
+    settings: SettingsService;
+    context: SettingFieldContext;
     /** 只用来按语言连接列表与写时间（`Intl`）；文字经注入的翻译端口取，由宿主从同一个语言来源传。 */
     locale: DisplayLocale;
     /** 本窗口的插件问题与变化通知；拿不到时（Lab、测试）只显示服务端给的问题。 */
@@ -63,7 +75,7 @@ const props = defineProps<{
     focus?: string | null;
     /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型：写成 `SettingsPageContext["takeFocus"]` 时 Vue 编译器按方法的返回值生成运行时校验，开发模式下传函数会报类型不符。 */
     takeFocus?: () => string | null;
-    /** 页面忙、没法接这条外部链接时发一条工作台通知；没给（Lab、测试）时写在提示行的结果说明里。 */
+    /** 页面忙、没法接这条外部链接时发一条工作台通知；没给（Lab、测试）时写在“上一次检查”那一行下面。 */
     notifyBusy?: () => void;
 }>();
 
@@ -143,13 +155,15 @@ const problem = ref<Problem | null>(null);
 let serial = 0;
 /** 页面一侧的失败说明区；安装对话框开着时，安装相关的失败写在对话框里（同一时刻只有一处带 `data-plugin-problem`）。 */
 const problemRegion = ref<HTMLElement | null>(null);
-/** 提示行里的文字（live region）：按钮停用之后焦点落在这里，不落到 body。 */
-const restartStatus = ref<HTMLElement | null>(null);
-/** 最近一次操作的结果说明，接在提示行后面。 */
+const restartNotice = ref<InstanceType<typeof PluginRestart> | null>(null);
+/** 最近一次操作的结果说明，写在“上一次检查”那一行下面。 */
 const liveNote = ref("");
 
-const selected = ref("");
-const rail = ref<InstanceType<typeof PluginsRail> | null>(null);
+/** 展开着的那一行；一次只展开一个。 */
+const opened = ref<string | null>(null);
+const builtinOpen = ref(false);
+/** 里面那一层“市场”开着。 */
+const marketOpen = ref(false);
 const retryButton = ref<{$el?: Element} | null>(null);
 
 // ---- 安装对话框 ----
@@ -173,7 +187,7 @@ interface Queued {
     readonly flow: "install" | "update" | "update-all";
     /** `stage` 解析来源时交回的一句话（例如本机路径盖住了 `o/r` 的写法）；不论哪种来源，写在确认框的来源一行下面。没有为空串。 */
     readonly hint?: string;
-    /** 从市场页发起：装完留在市场页（不跳去选中那个插件），并重查结果里的“已安装”。 */
+    /** 从市场页发起：装完留在市场页（不回去展开那个插件），并重查结果里的“已安装”。 */
     readonly fromMarket?: boolean;
 }
 // 对话框的开合与内容分开：关闭时内容留到下一次打开再换，淡出动画里不会先变成空壳。
@@ -181,6 +195,8 @@ const confirmOpen = ref(false);
 const confirm = ref<Queued | null>(null);
 /** 安装对话框关闭之后再打开确认框（两个模态不叠放）；安装框没开着时直接打开。 */
 let queuedConfirm: Queued | null = null;
+/** 安装框是用户自己关掉的，来源不该留。`closed` 要等框卸载完才发，关掉后马上再点“安装…”会作废它，所以打开时也按这个清一次。 */
+let sourceDropped = false;
 /** 确认框关闭的原因：装成了，还是取消。`closed` 事件里据此往下走。 */
 let confirmOutcome: "installed" | "cancelled" = "cancelled";
 /** 页面暂存或上传了、还没交给安装的那个上传的 id；页面离开或取消时删它。已发出安装请求就不再记，由服务端在安装结束时删。 */
@@ -202,8 +218,6 @@ const pageRoot = ref<HTMLElement | null>(null);
 // ---- 卸载与重启 ----
 const uninstallOpen = ref(false);
 const uninstalling = ref<PluginListItem | null>(null);
-/** 卸载成功后要选中的插件：确认框关闭、焦点栈释放之后把焦点放到它的左栏条目上。 */
-let afterUninstall: string | null = null;
 /** 重启请求已被服务端受理；按钮显示“正在重启”。 */
 const restarting = ref(false);
 /** 有在跑的工作时的确认框：开合与内容分开，内容留到下一次打开。 */
@@ -214,9 +228,8 @@ const MIB = 1024 * 1024;
 const mib = (bytes: number): string => `${String(bytes / MIB)} MiB`;
 const sizeText = (bytes: number): string => (bytes < MIB ? `${String(Math.max(1, Math.round(bytes / 1024)))} KiB` : `${(bytes / MIB).toFixed(1)} MiB`);
 
-const hasPending = computed(() => items.value.some((item) => item.pending.length > 0));
-/** 底部那句的全文：这一行高度固定、文字单行省略，放不下的部分靠悬停看。 */
-const footerTitle = computed(() => [text(restarting.value ? "restart.restarting" : hasPending.value ? "page.pendingNote" : "page.restartNote"), liveNote.value].filter((part) => part !== "").join(" · "));
+/** 等着重启才生效的改动有几处。 */
+const pendingCount = computed(() => items.value.reduce((sum, item) => sum + item.pending.length, 0));
 
 /** 本窗口的问题：变化通知到来时重读（通知不精确，读方重新查询）。 */
 const windowProblems = shallowRef<ReadonlyArray<PluginProblem>>(props.windowPlugins?.problems() ?? []);
@@ -283,8 +296,7 @@ const thirdParty = computed(() => items.value.filter((item) => item.source === "
 const builtin = computed(() => items.value.filter((item) => item.source === "builtin"));
 const statuses = computed<ReadonlyMap<string, StatusView>>(() => new Map(items.value.map((item) => [item.id, statusViewOf(text, item, problemsOf(item).length, {marketNameOf: market.nameOfKey, join})])));
 /**
- * 需处理：被封禁、有问题或有可更新版本的第三方插件，有问题的在前、可更新的其后，同类按名字排；它们不再在“其余第三方”里出现
- * （一个 id 在左栏只出现一次）。
+ * 需处理的排在前面：被封禁、有问题或有可更新版本的第三方插件，有问题的在前、可更新的其后，同类按名字排。
  */
 const attentionRank = (item: PluginListEntry): number => (statuses.value.get(item.id)?.kinds.some((kind) => kind === "banned" || kind === "problem") === true ? 0 : 1);
 const attention = computed(() => thirdParty.value
@@ -292,28 +304,12 @@ const attention = computed(() => thirdParty.value
     .sort((a, b) => attentionRank(a) - attentionRank(b) || displayNameOf(a).localeCompare(displayNameOf(b))));
 const attentionIds = computed(() => new Set(attention.value.map((item) => item.id)));
 const restThirdParty = computed(() => thirdParty.value.filter((item) => !attentionIds.value.has(item.id)));
+/** 出了问题的内置插件单独成行（展开看是什么问题）；正常的都收在“NeuroBook 自带的”里。 */
+const troubledBuiltin = computed(() => builtin.value.filter((item) => (statuses.value.get(item.id)?.primary ?? null) !== null));
+const quietBuiltin = computed(() => builtin.value.filter((item) => (statuses.value.get(item.id)?.primary ?? null) === null));
+const rows = computed(() => [...attention.value, ...troubledBuiltin.value, ...restThirdParty.value]);
 const updatableIds = computed(() => thirdParty.value.filter((item) => updatableVersion(item) !== null).map((item) => item.id));
-const checkedAtText = computed(() => (checkedAt.value === null ? text("rail.neverChecked") : text("rail.checkedAt", {time: timeText(checkedAt.value)})));
-
-/**
- * 当前插件就是 `selected`：它由 `keepSelection` 在每次读到列表时保证落在列表里，不是每次从列表推出来的（推出来的会在
- * 列表换序或有新插件时不声不响地换掉用户正在看的插件）。
- */
-const currentId = computed(() => selected.value);
-const current = computed(() => items.value.find((item) => item.id === currentId.value) ?? null);
-const updatingId = computed(() => (busy.value?.startsWith("update:") === true ? busy.value.slice("update:".length) : null));
-
-const PICKER_TONE = {accent: "accent", info: "info", danger: "danger", warning: "warning", neutral: undefined} as const;
-const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...attention.value, ...restThirdParty.value, ...builtin.value].map((item) => {
-    const primary = statuses.value.get(item.id)?.primary ?? null;
-    const tone = primary === null ? undefined : PICKER_TONE[primary.tone];
-    return {
-        value: item.id,
-        label: displayNameOf(item),
-        ...(primary === null ? {} : {description: primary.longText}),
-        ...(tone === undefined ? {iconClass: pluginIconOf(item)} : {tone}),
-    };
-})]);
+const checkedAtText = computed(() => (checkedAt.value === null ? text("updates.never") : timeText(checkedAt.value)));
 
 // ---- 失败的文字 ----
 const isMarketOnlyCode = (code: string): code is "market-exists" | "market-official" | "public-key-invalid" => code === "market-exists" || code === "market-official" || code === "public-key-invalid";
@@ -392,9 +388,9 @@ async function refresh(): Promise<"failed" | "ready" | null> {
         state.value = "failed";
         return "failed";
     }
-    const before = items.value;
     items.value = result.value.plugins;
-    keepSelection(before);
+    // 展开的插件不在了（别的会话卸载、重启后被删）就当没有展开。
+    if (!items.value.some((item) => item.id === opened.value)) opened.value = null;
     safeMode.value = result.value.safeMode;
     restart.value = result.value.restart;
     checkedAt.value = result.value.checkedAt;
@@ -407,24 +403,10 @@ async function refresh(): Promise<"failed" | "ready" | null> {
 async function retry(): Promise<void> {
     state.value = "loading";
     const after = await refresh();
-    // “重试”随失败块一起被换掉了：焦点放到新的“重试”或左栏的当前条目，不落到 body。
+    // “重试”随失败块一起被换掉了：焦点放到新的“重试”或“安装…”，不落到 body。
     await nextTick();
     if (after === "failed") focusComponent(retryButton.value);
-    else if (after === "ready") rail.value?.focusCurrent();
-}
-
-/**
- * 读到新列表之后让 `selected` 落在列表里：首次读到时选左栏的第一项；选中的插件不在新列表里了（别的会话卸载、重启后被删），
- * 按卸载后的同一规则换成它在旧列表里的邻居（`neighbourOf`）。
- */
-function keepSelection(before: ReadonlyArray<PluginListEntry>): void {
-    const now = items.value;
-    if (selected.value === MARKET_SELECTION || now.some((item) => item.id === selected.value)) return;
-    const survivors = new Set(now.map((item) => item.id));
-    const gone = selected.value;
-    const among = before.filter((item) => item.id === gone || survivors.has(item.id));
-    const neighbour = gone === "" ? null : neighbourOf(gone, among);
-    selected.value = neighbour ?? neighbourOf("", now) ?? "";
+    else if (after === "ready") focusInPage("[data-plugins-install-open]");
 }
 
 /** 写操作的结果换上行的状态；显示名、说明与问题是列表才有的，留着上一次读到的。 */
@@ -439,15 +421,57 @@ function focusComponent(component: {$el?: Element} | null): void {
     if (target instanceof HTMLElement) target.focus();
 }
 
-function select(id: string): void {
-    selected.value = id;
-    market.setNotice("");
-    // 打开市场页时重查一次结果：别处装、卸、更新过插件之后，结果里的“已安装”要跟着变（搜索只读本地缓存，不联网）。
-    if (id === MARKET_SELECTION) void market.reloadResults();
+function focusInPage(selector: string): boolean {
+    const target = pageRoot.value?.querySelector<HTMLElement>(selector) ?? null;
+    target?.focus();
+    return target !== null;
+}
+
+const rowSelector = (id: string): string => `[data-plugin-row="${CSS.escape(id)}"]`;
+
+/** 展开一行并让它进入视野：刚装好的、更新停下或没成的那一个。 */
+function reveal(id: string): void {
+    opened.value = id;
+    marketOpen.value = false;
+    void nextTick(() => pageRoot.value?.querySelector(rowSelector(id))?.scrollIntoView({block: "nearest"}));
 }
 
 // ---- 市场 ----
-const marketOpen = computed(() => selected.value === MARKET_SELECTION);
+const chrome = usePageChrome();
+/** 从市场返回之后把焦点还给“市场”按钮；从别的路离开市场（`reveal`）时不动焦点。 */
+let returnToMarketButton = false;
+
+function openMarket(): void {
+    marketOpen.value = true;
+    market.setNotice("");
+    // 重查一次结果：别处装、卸、更新过插件之后，结果里的“已安装”要跟着变（搜索只读本地缓存，不联网）。
+    void market.reloadResults();
+}
+
+function closeMarket(): void {
+    returnToMarketButton = true;
+    marketOpen.value = false;
+}
+
+/** 两个视图先出后进，换过来的那一个挂上之后才有地方放焦点；点过的按钮已经随旧视图卸掉了。 */
+function onListMounted(vnode: VNode): void {
+    if (!returnToMarketButton) return;
+    returnToMarketButton = false;
+    if (vnode.el instanceof HTMLElement) vnode.el.querySelector<HTMLElement>("[data-plugins-market-entry]")?.focus();
+}
+
+function onMarketMounted(vnode: VNode): void {
+    const root = vnode.el;
+    if (root instanceof HTMLElement && !root.contains(document.activeElement)) root.focus({preventScroll: true});
+}
+
+/** 市场开着时窗口的标题区换成“‹ 插件”与“市场”；通道是单槽，关上与卸载时撤销自己这一次。 */
+let undoTitle: (() => void) | null = null;
+watch([marketOpen, () => text("list.market")], ([open, title]) => {
+    undoTitle?.();
+    undoTitle = open && chrome !== null ? chrome.claim({title, back: closeMarket}) : null;
+});
+onBeforeUnmount(() => undoTitle?.());
 /** 正在取得的那个市场结果（`<市场 key>:<插件 id>`）：它的按钮显示进行中。 */
 const marketStaging = ref<string | null>(null);
 const market = useMarkets({
@@ -463,8 +487,6 @@ const marketBlockedReason = computed(() => {
     if (market.writing.value) return text("market.busy.writing");
     return working.value ? text("market.busy.working") : "";
 });
-/** 左栏“市场”项的数字：可用市场里的插件总数；市场列表还没读到时不画。 */
-const marketCount = computed(() => (marketLoadState.value === "ready" ? market.pluginTotal.value : null));
 
 async function retryMarkets(): Promise<void> {
     marketLoadState.value = "loading";
@@ -499,6 +521,7 @@ function applyLink(link: PluginLink): void {
     problem.value = null;
     if (link.kind === "install") {
         path.value = link.source;
+        sourceDropped = false;
         installFromLink.value = true;
         installOpen.value = true;
         return;
@@ -506,7 +529,7 @@ function applyLink(link: PluginLink): void {
     // 添加框在市场页里：先切到“市场”，页面挂上（或已经在）后取走 `marketLinkAdd` 打开框；添加框开着的预填由市场页自己定忙不忙。
     installOpen.value = false;
     marketLinkAdd.value = {url: link.url};
-    select(MARKET_SELECTION);
+    openMarket();
 }
 
 // 数据（列表）到了才取走：页面读失败时留着，重试成功后再接。取到的不是合格的链接就当没有。
@@ -523,12 +546,16 @@ function openInstall(): void {
     if (working.value) return;
     problem.value = null;
     installFromLink.value = false;
+    if (sourceDropped) path.value = "";
+    sourceDropped = false;
     installOpen.value = true;
 }
 
 function onInstallOpenChange(open: boolean): void {
     installOpen.value = open;
-    if (!open) problem.value = null;
+    if (open) return;
+    problem.value = null;
+    sourceDropped = queuedConfirm === null;
 }
 
 function onSourceChange(value: string): void {
@@ -683,12 +710,12 @@ function onConfirmOpenChange(open: boolean): void {
     confirmOpen.value = open;
 }
 
-/** 确认框收起之后（淡出结束、焦点栈释放）：装成了就选中它并接着做“全部更新”；取消就停下。 */
+/** 确认框收起之后（淡出结束、焦点栈释放）：装成了就展开它并接着做“全部更新”；取消就停下。 */
 async function onConfirmClosed(): Promise<void> {
     const queued = confirm.value;
     if (queued === null) return;
     const installed = confirmOutcome === "installed";
-    if (installed && queued.fromMarket !== true) select(queued.preview.id);
+    if (installed && queued.fromMarket !== true) reveal(queued.preview.id);
     if (queued.flow === "update-all") {
         if (installed) {
             allDone += 1;
@@ -890,15 +917,6 @@ function openUninstall(item: PluginListEntry): void {
     uninstallOpen.value = true;
 }
 
-/** `id` 走后选中的插件：同一组里的下一个，没有就上一个，再没有就左栏的第一项（第三方在前、内置在后）。 */
-function neighbourOf(id: string, list: ReadonlyArray<PluginListEntry>): string | null {
-    const group = list.filter((item) => item.source === "third-party");
-    const at = group.findIndex((item) => item.id === id);
-    const next = at < 0 ? undefined : (group[at + 1] ?? group[at - 1]);
-    if (next !== undefined) return next.id;
-    return [...group, ...list.filter((item) => item.source === "builtin")].find((item) => item.id !== id)?.id ?? null;
-}
-
 /**
  * 卸载确认框的 `run`：成功交回 `null`（框随后关闭，`closed` 里放焦点）；失败的原因交回，由框写在正文里。
  * `busy` 在这期间保持“卸载中”，页面其余操作不可用。
@@ -911,23 +929,21 @@ async function runUninstall(): Promise<string | null> {
     busy.value = null;
     if (!result.ok) return failureInDialog(result);
     problem.value = null;
-    afterUninstall = neighbourOf(item.id, items.value);
-    if (afterUninstall !== null) select(afterUninstall);
     replace(result.value.plugin);
     return null;
 }
 
 /**
- * 卸载框收起（焦点栈释放）之后：打开它的菜单项没了，焦点放到左栏的当前条目。卸载没成功时，插件若仍可操作，框把焦点还给
- * 打开它的“更多”按钮；插件已在卸载中（失败后重读的列表里是这样）时按钮也没了，同样放到左栏条目，不落到 body。
+ * 卸载框收起（焦点栈释放）之后：在卸载中的插件没有“更多”按钮了，焦点放到它那一行；整行都不在了（失败后重读的列表里没有它）就放到
+ * “安装…”。插件仍可操作时，框自己把焦点还给打开它的按钮。
  */
 async function onUninstallClosed(): Promise<void> {
-    const target = afterUninstall;
-    afterUninstall = null;
-    const gone = target === null && uninstalling.value !== null && items.value.find((item) => item.id === uninstalling.value!.id)?.state === "uninstalling";
-    if (target === null && !gone) return;
+    const id = uninstalling.value?.id;
+    if (id === undefined) return;
+    const now = items.value.find((item) => item.id === id);
+    if (now !== undefined && now.state !== "uninstalling") return;
     await nextTick();
-    rail.value?.focusCurrent();
+    if (now === undefined || !focusInPage(rowSelector(id))) focusInPage("[data-plugins-install-open]");
 }
 
 // ---- 检查更新、更新与全部更新 ----
@@ -960,7 +976,7 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
     if (disposed) return abandonUpdate(staged.ok ? staged.value.upload : undefined);
     if (!staged.ok) {
         busy.value = null;
-        select(id);
+        reveal(id);
         await report(staged);
         return "failed";
     }
@@ -978,7 +994,7 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
     if (!inspected.ok) {
         busy.value = null;
         discardHeld();
-        select(id);
+        reveal(id);
         await report(inspected, "upload");
         return "failed";
     }
@@ -988,7 +1004,7 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
         const installed = await props.registry.install({upload});
         busy.value = null;
         if (!installed.ok) {
-            select(id);
+            reveal(id);
             await report(installed, "upload");
             return "failed";
         }
@@ -997,7 +1013,7 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
         return "installed";
     }
     busy.value = null;
-    select(id);
+    reveal(id);
     openConfirm({preview: inspected.value, source: {kind: "upload", id: upload, note: ""}, flow});
     return "paused";
 }
@@ -1067,7 +1083,7 @@ function pauseNoteOf(): string {
 
 // ---- 重启 ----
 /**
- * 点“立即重启”先不带 `force`；有在跑的工作时服务端以 `work-running` 拒绝，弹确认框列出工作，确认后带 `force` 再请求。成功后不清 `busy`：
+ * 点“现在重启”先不带 `force`；有在跑的工作时服务端以 `work-running` 拒绝，弹确认框列出工作，确认后带 `force` 再请求。成功后不清 `busy`：
  * 按钮停在“正在重启”，之后交给窗口的自动重新加载。
  */
 async function requestRestart(): Promise<void> {
@@ -1142,7 +1158,7 @@ const restartLines = computed<ReadonlyArray<string>>(() => {
 });
 
 function focusRestartStatus(): void {
-    if (restarting.value) restartStatus.value?.focus();
+    if (restarting.value) restartNotice.value?.focusStatus();
 }
 
 onMounted(() => {
@@ -1177,162 +1193,138 @@ onBeforeUnmount(() => {
             <span>{{ text('upload.overlay') }}</span>
         </div>
 
-        <!-- Spinner 自己是带名称的 status；aria-busy 标出正在加载的区域。 -->
-        <div v-if="state === 'loading'" class="plugins-page__notice plugins-page__notice--delayed" aria-busy="true">
-            <Spinner size="sm" :label="text('page.loading')" show-label />
+        <p v-if="safeMode" class="plugins-page__note" data-plugins-safe-mode>
+            <span class="i-lucide-shield-alert plugins-page__note-icon" aria-hidden="true"></span>
+            <span>{{ text('page.safeMode') }}</span>
+        </p>
+        <!-- 空着时不占高度；`display: none` 让它暂时不在无障碍树里，第一次失败时容器与文字一起出现，靠 alert 角色出现时的播报。 -->
+        <div ref="problemRegion" class="plugins-page__problem" role="alert" :data-plugin-problem="installOpen ? undefined : problem?.code">
+            <template v-if="problem !== null && !installOpen">
+                <p :key="problem.serial" class="plugins-page__problem-reason" :title="problem.code">{{ problem.reason }}</p>
+                <p v-for="line in problem.lines" :key="`${problem.serial}:${line}`" class="plugins-page__problem-line">{{ line }}</p>
+            </template>
         </div>
-        <div v-else-if="state === 'failed'" class="plugins-page__notice" role="alert" data-plugins-load-failure>
-            <span>{{ loadFailure === null ? '' : reasonOf(loadFailure.code) }}</span>
-            <FailureDetail :detail="loadFailure === null ? null : detailOf(loadFailure).detail" />
-            <Button ref="retryButton" size="sm" variant="secondary" data-plugins-retry @click="retry">{{ text('page.retry') }}</Button>
-        </div>
-        <div v-else class="plugins-page__split">
-            <PluginsRail
-                ref="rail"
-                class="plugins-page__rail"
-                :attention="attention"
-                :rest="restThirdParty"
-                :builtin="builtin"
-                :statuses="statuses"
-                :name-of="displayNameOf"
-                :current="currentId"
-                :market-selected="marketOpen"
-                :market-count="marketCount"
-                :updatable-count="updatableIds.length"
-                :checked-at-text="checkedAtText"
-                :checking="busy === 'check'"
-                :updating-all="updatingAll"
-                :updating-id="updatingId"
-                :busy="working"
-                @select="select"
-                @select-market="select(MARKET_SELECTION)"
-                @install="openInstall"
-                @check-updates="checkUpdates"
-                @update-all="updateAll"
-            />
 
-            <div class="plugins-page__main">
-                <!-- 页面不到 600px 时左栏收成这一块：下拉选插件，加安装、检查与全部更新。 -->
-                <div class="plugins-page__picker" data-plugins-narrow-picker>
-                    <div class="plugins-page__picker-row">
-                        <!-- 缩宽的规则落在外层：Select 的触发器不是它的根元素，拿不到这个组件的样式作用域属性，直接挂在 Select 上不生效，很长的 id 会把右边的按钮挤出去。 -->
-                        <div class="plugins-page__picker-select">
-                            <Select :model-value="currentId" :options="pickerOptions" size="sm" :aria-label="text('rail.picker')" data-plugin-picker @update:model-value="select" />
-                        </div>
-                        <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="working" data-plugin-open-install-narrow @click="openInstall">{{ text('rail.installShort') }}</Button>
-                    </div>
-                    <div class="plugins-page__picker-actions">
-                        <span class="plugins-page__picker-meta">{{ checkedAtText }}</span>
-                        <div class="plugins-page__picker-buttons">
-                            <Button v-if="updatableIds.length > 0" size="sm" variant="secondary" :loading="updatingAll" :disabled="working && !updatingAll" data-plugin-update-all-narrow @click="updateAll">
-                                {{ updatingAll ? text('rail.updatingAll') : `${text('rail.updateAll')} ${updatableIds.length}` }}
-                            </Button>
-                            <Button size="sm" variant="ghost" icon-class="i-lucide-refresh-cw" :loading="busy === 'check'" :disabled="working && busy !== 'check'" data-plugin-check-narrow @click="checkUpdates">
-                                {{ busy === 'check' ? text('rail.checking') : text('rail.check') }}
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="plugins-page__scroll nb-ui-scrollbar-thin">
-                    <p v-if="safeMode" class="plugins-page__note plugins-page__note--warning" data-plugins-safe-mode>
-                        <span class="i-lucide-shield-alert plugins-page__note-icon" aria-hidden="true"></span>
-                        <span>{{ text('page.safeMode') }}</span>
-                    </p>
-                    <!-- 空着时不占高度；`display: none` 让它暂时不在无障碍树里，第一次失败时容器与文字一起出现，靠 alert 角色出现时的播报。 -->
-                    <div ref="problemRegion" class="plugins-page__problem" role="alert" :data-plugin-problem="installOpen ? undefined : problem?.code">
-                        <template v-if="problem !== null && !installOpen">
-                            <p :key="problem.serial" class="plugins-page__problem-reason" :title="problem.code">{{ problem.reason }}</p>
-                            <p v-for="line in problem.lines" :key="`${problem.serial}:${line}`" class="plugins-page__problem-line">{{ line }}</p>
-                        </template>
-                    </div>
-                    <Transition name="nb-ui-switch" mode="out-in">
-                        <PluginMarketPage
-                            v-if="marketOpen"
-                            key="@market"
-                            v-model:query="marketQuery"
-                            v-model:scope="marketScope"
-                            :sources="marketSources"
-                            :warning="marketWarning"
-                            :load-state="marketLoadState"
-                            :load-failure="marketLoadFailure"
-                            :available-count="market.available.value.length"
-                            :plugin-total="market.pluginTotal.value"
-                            :refreshing="marketRefreshing"
-                            :just-updated="marketJustUpdated"
-                            :blocked-reason="marketBlockedReason"
-                            :notice="market.notice.value"
-                            :items="marketItems"
-                            :total="marketTotal"
-                            :search-state="marketSearchState"
-                            :search-failure="marketSearchFailure"
-                            :searched-query="marketSearchedQuery"
-                            :staging-id="marketStaging"
-                            :source-name="market.sourceName"
-                            :item-market-name="market.itemMarketName"
-                            :reason-of="reasonOf"
-                            :join="join"
-                            :time-text="timeText"
-                            :link-add="marketLinkAdd"
-                            :add-market="market.add"
-                            :remove-market="market.remove"
-                            @refresh="market.refreshOne"
-                            @toggle-official="market.setOfficialEnabled"
-                            @install="installFromMarket"
-                            @cancel-stage="cancelStage"
-                            @retry="retryMarkets"
-                            @link-add-taken="marketLinkAdd = null"
-                            @hold-change="(held: boolean) => (marketHeld = held)"
-                        />
-                        <PluginDetail
-                            v-else-if="current !== null"
-                            :key="current.id"
-                            :item="current"
-                            :name="displayNameOf(current)"
-                            :description="descriptionOf(current)"
-                            :status="statuses.get(current.id)!"
-                            :problems="problemLinesOf(current)"
-                            :snapshot-at="listedAt"
-                            :busy-key="busy"
-                            :checking="busy === 'check'"
-                            :join="join"
-                            :time-text="timeText"
-                            :market-name-of="market.nameOfKey"
-                            :origin-market="market.sourceOfUrl"
-                            @toggle="(enabled: boolean) => toggle(current!, enabled)"
-                            @pin="(pinned: boolean) => setPinned(current!, pinned)"
-                            @uninstall="openUninstall(current!)"
-                            @update="updateSingle(current!)"
-                            @check-updates="checkUpdates"
-                        />
-                    </Transition>
-                </div>
-
-                <!-- 右栏底部常驻：生效时机的提示与“立即重启”。上边线只画在右栏内，不穿过左栏的竖线。 -->
-                <footer class="plugins-page__footer" :class="{'plugins-page__footer--pending': hasPending}" :data-plugins-restart-pending="hasPending ? '' : undefined" data-plugins-restart>
-                    <span :class="hasPending ? 'i-lucide-triangle-alert' : 'i-lucide-info'" class="plugins-page__footer-icon" aria-hidden="true"></span>
-                    <!-- 重启请求受理后文字换成“正在重启”：role=status 的内容变化会播报；按钮停用后焦点也移到这里（requestRestart）。 -->
-                    <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1" :title="footerTitle">
-                        <span>{{ text(restarting ? 'restart.restarting' : hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
-                        <span v-if="liveNote !== ''" class="plugins-page__live-note" data-plugins-live-note> · {{ liveNote }}</span>
-                    </span>
-                    <!-- 没有托管者或在安全模式时没有按钮，提示行照旧只写“重启后生效”。 -->
-                    <Button
-                        v-if="hasPending && restart.available"
-                        class="plugins-page__restart"
-                        size="sm"
-                        variant="secondary"
-                        :loading="busy === 'restart'"
-                        :disabled="restarting || (working && busy !== 'restart')"
-                        :data-plugins-restarting="restarting ? '' : undefined"
-                        data-plugins-restart-now
-                        @click="requestRestart"
-                    >
-                        {{ text(restarting ? 'restart.restarting' : 'restart.now') }}
-                    </Button>
-                </footer>
+        <Transition name="nb-ui-switch" mode="out-in">
+            <div v-if="marketOpen" key="market" class="plugins-page__market" role="region" :aria-label="text('market.title')" tabindex="-1" @vue:mounted="onMarketMounted">
+                <!-- 在设置窗口里，返回与标题在窗口的标题区；单独渲染（Lab）时自己画一行。 -->
+                <Button v-if="chrome === null" class="plugins-page__back" size="sm" variant="ghost" icon-class="i-lucide-chevron-left" data-plugins-market-back @click="closeMarket">{{ text('page.back') }}</Button>
+                <PluginRestart v-if="pendingCount > 0" ref="restartNotice" class="plugins-page__market-restart" :count="pendingCount" :available="restart.available" :requesting="busy === 'restart'" :restarting="restarting" :blocked="working && busy !== 'restart'" @restart="requestRestart" />
+                <PluginMarketPage
+                    v-model:query="marketQuery"
+                    v-model:scope="marketScope"
+                    :sources="marketSources"
+                    :warning="marketWarning"
+                    :load-state="marketLoadState"
+                    :load-failure="marketLoadFailure"
+                    :available-count="market.available.value.length"
+                    :plugin-total="market.pluginTotal.value"
+                    :refreshing="marketRefreshing"
+                    :just-updated="marketJustUpdated"
+                    :blocked-reason="marketBlockedReason"
+                    :notice="market.notice.value"
+                    :items="marketItems"
+                    :total="marketTotal"
+                    :search-state="marketSearchState"
+                    :search-failure="marketSearchFailure"
+                    :searched-query="marketSearchedQuery"
+                    :staging-id="marketStaging"
+                    :source-name="market.sourceName"
+                    :item-market-name="market.itemMarketName"
+                    :reason-of="reasonOf"
+                    :join="join"
+                    :time-text="timeText"
+                    :link-add="marketLinkAdd"
+                    :add-market="market.add"
+                    :remove-market="market.remove"
+                    @refresh="market.refreshOne"
+                    @toggle-official="market.setOfficialEnabled"
+                    @install="installFromMarket"
+                    @cancel-stage="cancelStage"
+                    @retry="retryMarkets"
+                    @link-add-taken="marketLinkAdd = null"
+                    @hold-change="(held: boolean) => (marketHeld = held)"
+                />
             </div>
-        </div>
+
+            <div v-else key="list" @vue:mounted="onListMounted">
+                <SettingsGroup :title="text('list.title')" data-plugins-list>
+                    <template v-if="state === 'ready'" #actions>
+                        <PluginRestart v-if="pendingCount > 0" ref="restartNotice" :count="pendingCount" :available="restart.available" :requesting="busy === 'restart'" :restarting="restarting" :blocked="working && busy !== 'restart'" @restart="requestRestart" />
+                        <Button size="sm" variant="secondary" icon-class="i-lucide-store" data-plugins-market-entry @click="openMarket">{{ text('list.market') }}</Button>
+                        <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="working" data-plugins-install-open @click="openInstall">{{ text('list.install') }}</Button>
+                    </template>
+
+                    <!-- Spinner 自己是带名称的 status；aria-busy 标出正在加载的区域。 -->
+                    <div v-if="state === 'loading'" class="plugins-page__notice plugins-page__notice--delayed" aria-busy="true">
+                        <Spinner size="sm" :label="text('page.loading')" show-label />
+                    </div>
+                    <div v-else-if="state === 'failed'" class="plugins-page__notice" role="alert" data-plugins-load-failure>
+                        <span>{{ loadFailure === null ? '' : reasonOf(loadFailure.code) }}</span>
+                        <FailureDetail :detail="loadFailure === null ? null : detailOf(loadFailure).detail" />
+                        <Button ref="retryButton" size="sm" variant="secondary" data-plugins-retry @click="retry">{{ text('page.retry') }}</Button>
+                    </div>
+                    <template v-else>
+                        <p v-if="rows.length === 0" class="plugins-page__empty" data-plugins-empty>{{ text('list.empty') }}</p>
+                        <TransitionGroup name="plugins-page-row">
+                            <PluginRow
+                                v-for="item in rows"
+                                :key="item.id"
+                                :item="item"
+                                :name="displayNameOf(item)"
+                                :description="descriptionOf(item)"
+                                :status="statuses.get(item.id)!"
+                                :open="opened === item.id"
+                                :problems="problemLinesOf(item)"
+                                :snapshot-at="listedAt"
+                                :busy-key="busy ?? (updatingAll ? 'update-all' : null)"
+                                :checking="busy === 'check'"
+                                :join="join"
+                                :time-text="timeText"
+                                :market-name-of="market.nameOfKey"
+                                :origin-market="market.sourceOfUrl"
+                                @toggle-open="opened = opened === item.id ? null : item.id"
+                                @toggle="(enabled: boolean) => toggle(item, enabled)"
+                                @pin="(pinned: boolean) => setPinned(item, pinned)"
+                                @uninstall="openUninstall(item)"
+                                @update="updateSingle(item)"
+                                @check-updates="checkUpdates"
+                            />
+                        </TransitionGroup>
+                        <SettingsDisclosureRow
+                            v-if="quietBuiltin.length > 0"
+                            :title="text('list.builtin')"
+                            :description="text('list.builtinCount', {count: quietBuiltin.length})"
+                            :open="builtinOpen"
+                            :toggle-attrs="{'data-plugins-builtin-toggle': ''}"
+                            @toggle="builtinOpen = !builtinOpen"
+                        >
+                            <ul class="plugins-page__builtin">
+                                <li v-for="item in quietBuiltin" :key="item.id" class="plugins-page__builtin-item" :data-plugin-builtin="item.id">
+                                    <span class="plugins-page__builtin-name">{{ displayNameOf(item) }}</span>
+                                    <span v-if="descriptionOf(item) !== null" class="plugins-page__builtin-description">{{ descriptionOf(item) }}</span>
+                                </li>
+                            </ul>
+                        </SettingsDisclosureRow>
+                    </template>
+                </SettingsGroup>
+
+                <SettingsGroup :title="text('updates.title')" data-plugins-updates>
+                    <template v-if="state === 'ready' && updatableIds.length > 0">
+                        <SettingsActionRow v-slot="{describedby}" :title="text('updates.available')" :description="text('updates.availableCount', {count: updatableIds.length})">
+                            <Button size="sm" variant="primary" :loading="updatingAll" :disabled="working && !updatingAll" :aria-describedby="describedby" data-plugins-update-all @click="updateAll">{{ text(updatingAll ? 'updates.allRunning' : 'updates.all') }}</Button>
+                        </SettingsActionRow>
+                    </template>
+                    <SettingsFieldRow :context="context" :settings="settings" :setting="autoCheckSetting" />
+                    <SettingsActionRow v-if="state === 'ready'" v-slot="{describedby}" :title="text('updates.last')" :status="liveNote" tone="muted" data-plugins-check-row>
+                        <span class="plugins-page__checked-at" data-plugins-checked-at>{{ checkedAtText }}</span>
+                        <Button size="sm" variant="secondary" :loading="busy === 'check'" :disabled="working && busy !== 'check'" :aria-describedby="describedby" data-plugins-check @click="checkUpdates">{{ text(busy === 'check' ? 'updates.checking' : 'updates.check') }}</Button>
+                    </SettingsActionRow>
+                </SettingsGroup>
+
+                <PluginMirrors :context="context" :settings="settings" />
+            </div>
+        </Transition>
 
         <PluginInstallDialog
             ref="installDialog"
@@ -1402,8 +1394,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .plugins-page {
     position: relative;
-    height: 100%;
-    min-height: 0;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-5);
     container-type: inline-size;
     color: var(--text-main);
 }
@@ -1432,32 +1426,71 @@ onBeforeUnmount(() => {
     font-size: 1.25em;
 }
 
-.plugins-page__split {
-    display: flex;
-    height: 100%;
-    min-height: 0;
-    gap: var(--space-5);
+/* 换过来时由程序聚焦一次，接住随旧视图卸掉的焦点；它是容器不是控件，不画焦点环。 */
+.plugins-page__market:focus {
+    outline: none;
 }
 
-.plugins-page__main {
+.plugins-page__market {
     display: flex;
     min-width: 0;
-    min-height: 0;
-    flex: 1;
-    flex-direction: column;
-}
-
-/* 两侧留内边距防止贴边控件的焦点环被滚动容器裁切（同 ProvidersPage 与 ProfileSettingsPage）。 */
-.plugins-page__scroll {
-    display: flex;
-    min-width: 0;
-    min-height: 0;
-    flex: 1;
     flex-direction: column;
     gap: var(--space-4);
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    padding: var(--space-2) var(--space-2) var(--space-5);
+}
+
+.plugins-page__back {
+    align-self: flex-start;
+}
+
+.plugins-page__market-restart {
+    align-self: flex-end;
+}
+
+.plugins-page__empty {
+    margin: 0;
+    padding-block: var(--space-6);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    color: var(--text-muted);
+}
+
+/* 需处理的排在前面，状态一变行会换位置：滑过去，不跳。 */
+.plugins-page-row-move {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.plugins-page__checked-at {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+.plugins-page__builtin {
+    display: grid;
+    margin: 0;
+    padding: 0 var(--space-6) var(--space-5);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-4) var(--space-6);
+    list-style: none;
+}
+
+.plugins-page__builtin-item {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    user-select: text;
+}
+
+.plugins-page__builtin-name {
+    font-size: var(--text-sm);
+    line-height: 20px;
+    color: var(--text-main);
+}
+
+.plugins-page__builtin-description {
+    font-size: var(--text-xs);
+    line-height: 18px;
+    color: var(--text-muted);
 }
 
 .plugins-page__note {
@@ -1467,10 +1500,6 @@ onBeforeUnmount(() => {
     margin: 0;
     font-size: var(--text-xs);
     line-height: var(--leading-ui);
-    color: var(--text-secondary);
-}
-
-.plugins-page__note--warning {
     color: var(--status-warning);
 }
 
@@ -1538,59 +1567,6 @@ onBeforeUnmount(() => {
     }
 }
 
-/*
- * 常驻、高度固定：有待生效的变化时整行铺底色，只换颜色与文字，不改高度，右栏的内容不跟着动。文字单行省略（全文在 title），
- * 窄页面也不折行，否则接上结果文字（liveNote）会把这一行撑高。
- */
-.plugins-page__footer {
-    display: flex;
-    height: calc(var(--control-h-sm) + var(--space-4));
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-3);
-    border-top: var(--border-w) solid var(--divider);
-    background: transparent;
-    font-size: var(--text-xs);
-    line-height: var(--leading-ui);
-    color: var(--text-muted);
-    user-select: none;
-    transition: color var(--motion-move) var(--ease-layout), background-color var(--motion-move) var(--ease-layout);
-}
-
-.plugins-page__footer--pending {
-    background: var(--status-warning-bg);
-    color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
-}
-
-.plugins-page__footer-icon {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-}
-
-/* 只为接住焦点（tabindex=-1），不是可操作的控件：不画焦点环。 */
-.plugins-page__status {
-    min-width: 0;
-    flex: 1 1 0;
-    overflow: hidden;
-    outline: none;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.plugins-page__live-note {
-    color: var(--text-secondary);
-}
-
-.plugins-page__restart {
-    flex-shrink: 0;
-}
-
-.plugins-page__picker {
-    display: none;
-}
-
 .plugins-page__dialog-text {
     margin: 0 0 var(--space-3);
     font-size: var(--text-sm);
@@ -1602,56 +1578,5 @@ onBeforeUnmount(() => {
 .plugins-page__dialog-list {
     margin: var(--space-1) 0 0;
     padding-left: var(--space-5);
-}
-
-/* 页面不到 600px：左栏收成顶部下拉加“安装”（断点与 ProvidersPage、ProfileSettingsPage 一致）。 */
-@container (max-width: 600px) {
-    .plugins-page__rail {
-        display: none;
-    }
-
-    .plugins-page__picker {
-        display: flex;
-        flex-shrink: 0;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: 0 var(--space-2) var(--space-3);
-        margin-bottom: var(--space-2);
-        border-bottom: var(--border-w) solid var(--divider);
-    }
-
-    .plugins-page__picker-row {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        gap: var(--space-2);
-    }
-
-    .plugins-page__picker-select {
-        min-width: 0;
-        flex: 1 1 0;
-    }
-
-    .plugins-page__picker-actions {
-        display: flex;
-        min-width: 0;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-2);
-    }
-
-    .plugins-page__picker-meta {
-        font-size: var(--text-xs);
-        color: var(--text-muted);
-        user-select: none;
-    }
-
-    .plugins-page__picker-buttons {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-1);
-    }
 }
 </style>

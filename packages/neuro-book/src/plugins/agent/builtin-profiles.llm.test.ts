@@ -34,7 +34,7 @@ describe.skipIf(config === null)("内置 Profile 接真实模型", () => {
             userSettings: {
                 "nbook.models/providers": [{id: provider, kind: "catalog", name: provider, ...(config!.baseUrl === null ? {} : {baseUrl: config!.baseUrl}), apiKeyEnv: config!.apiKeyEnv, auth: "default", models: [{id: model, enabled: true}]}],
                 "nbook.models/roles": {items: ["tiny", "fast", "main", "deep"].map((id) => ({id, axis: "gradient", name: "", description: "", model: id === "main" || id === "tiny" ? config!.model : null}))},
-                "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}},
+                "nbook.agent/approvalMode": "yolo",
             },
         });
         const created = await world.service.create({profile: MAIN_PROFILE});

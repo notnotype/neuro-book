@@ -63,7 +63,7 @@ type Slots = {
 };
 ```
 
-没有 expose；attrs 落在根上。根带 `data-state`（`list` 或 `detail`）；行带 `data-settings-page-list-item`（id），状态文字带 `data-settings-page-list-status` 与 `data-tone`，小圆点带 `data-settings-page-list-modified`；详情的容器带 `data-settings-page-list-detail`，没有窗口时自画的返回按钮带 `data-settings-page-list-back`。
+没有 expose；attrs 落在根上。根带 `data-state`（`list` 或 `detail`）；行带 `data-settings-page-list-item`（id）与稳定名 `settings.entry` 加 id（[`agent/page-agent.md`](../../../../../docs/specs/agent/page-agent.md) 输出 6，不改名），状态文字带 `data-settings-page-list-status` 与 `data-tone`，小圆点带 `data-settings-page-list-modified`；详情的容器带 `data-settings-page-list-detail`，没有窗口时自画的返回按钮带 `data-settings-page-list-back`。
 
 ## 状态
 

@@ -48,9 +48,9 @@ const CHARACTER = {
 };
 const APPROVAL_MODES = {
     options: [
-        {key: "ask", label: "每次询问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）", icon: "i-lucide-shield-question"},
-        {key: "allow-writes", label: "放行写入", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil-line"},
-        {key: "yolo", label: "全部放行", description: "所有调用都无需批准，仅拒绝规则可拦截", icon: "i-lucide-triangle-alert", danger: true},
+        {key: "ask", label: "每次先问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）", icon: "i-lucide-shield-question"},
+        {key: "allow-writes", label: "改稿放手", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil-line"},
+        {key: "yolo", label: "都放手", description: "所有调用都无需批准，仅拒绝规则可拦截", icon: "i-lucide-triangle-alert", danger: true},
     ],
     value: "ask",
 };
@@ -368,7 +368,7 @@ export const agentConversationViewScenes: Scene[] = [
     hostScene("host-running", "运行中：阶段与用时", {messages: runningConversationMessages, run: {status: "running", phase: "生成中", startedAt: runningConversationNow - 12_000}, now: runningConversationNow}),
     hostScene("host-retry", "等重发（长对话末尾）", {messages: runningConversationMessages, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: runningConversationNow + 8_000, cause: {kind: "network", status: 503}}}, now: runningConversationNow}),
     hostScene("host-stopping", "正在停止，超过 10 秒", {messages: runningConversationMessages, run: {status: "stopping", phase: "", startedAt: runningConversationNow - 60_000}, stopRequestedAt: runningConversationNow - 12_000, now: runningConversationNow}),
-    hostScene("host-cost", "费用超过告警线；全部放行只在工具栏标红", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
+    hostScene("host-cost", "费用超过告警线；都放手只在工具栏标红", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
     hostScene("host-context-high", "上下文 91%", {usage: {...USAGE, contextTokens: 116_480}}),
     hostScene("host-offline", "断线", {connection: {status: "disconnected", actionRequired: false}}),
     hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: "interrupted"}}),
@@ -400,9 +400,9 @@ export const agentConversationViewScenes: Scene[] = [
     botEmptyContextLinesScene("zh-CN"),
     botEmptyContextLinesScene("en-US"),
     hostScene("modes-normal", "两个控件并排：普通模式", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
-    hostScene("modes-plan-allow-writes", "两个控件并排：计划模式加放行写入，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
+    hostScene("modes-plan-allow-writes", "两个控件并排：计划模式加改稿放手，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
     hostScene("modes-with-role", "选了模型角色：角色名、实际用的模型、思考档位", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}, roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet"}], modelKey: "role:main", effectiveModel: "Claude Sonnet", thinkingLevels: ["low", "medium", "high"], thinking: "medium"}}),
-    hostScene("modes-plan-yolo", "计划模式加全部放行：工具栏的红色警告保留，状态栏不另标", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "yolo"}}}),
+    hostScene("modes-plan-yolo", "计划模式加都放手：工具栏的红色警告保留，状态栏不另标", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "yolo"}}}),
     hostScene("mode-switch-plan", "退出计划：批准计划", {...WAITING, composer: {modes: MODES, mode: "plan"}, pendingInputs: [modeSwitchPlan(SHORT_PLAN)]}),
     hostScene("mode-switch-plan-long", "退出计划：长计划，内容区滚动，按钮固定", {...WAITING, composer: {modes: MODES, mode: "plan"}, pendingInputs: [modeSwitchPlan(LONG_PLAN)]}),
     hostScene("mode-switch-simple", "别的切换：一句话", {...WAITING, composer: {modes: MODES, mode: "normal"}, pendingInputs: [{kind: "mode-switch", id: "ms", toolCallId: "call-ms", fromLabel: "普通", toLabel: "计划", approval: APPROVAL_MODES}]}),

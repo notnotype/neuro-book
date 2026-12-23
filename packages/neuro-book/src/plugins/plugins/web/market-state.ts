@@ -24,9 +24,6 @@ import type {PluginMarkets} from "../shared/contracts";
 import {marketDisplayName} from "./plugin-status";
 import type {PluginText} from "./plugin-status";
 
-/** 页面选中“市场”时 `selected` 的取值；插件 id 不含 `@`，不会与它相撞。 */
-export const MARKET_SELECTION = "@market";
-
 export interface MarketStateOptions {
     readonly client: PluginMarkets;
     readonly text: PluginText;

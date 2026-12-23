@@ -140,13 +140,13 @@ export interface BotSettingsModel {
     loadPresets(): void;
     /** 新建（输出 26）：名字先按输出 15 的规则核对，不合的不发请求。 */
     create(preset: string, name: string): Promise<CreateOutcome>;
-    /** 还剩不止一个 bot：删除按钮与菜单项可用。 */
+    /** 还剩不止一个 bot：删除按钮可用。 */
     readonly canRemove: ComputedRef<boolean>;
     /** 选中的 bot 正在删：删除按钮转圈，详情不能编辑。 */
     readonly removing: ComputedRef<boolean>;
     /**
-     * 删除 `botId`（输出 26）。成功后等列表里不再有它，再交回焦点该去的 bot 的 id：删的是选中的 bot 时是选中的左列第一个，否则是被删
-     * 那一行的下一行（没有就上一行），选中不变；等的期间用户自己点了别的行时是用户选的那一行，选中不变。失败（写进失败行或发通知）、没发请求（只剩一个、已经在删）或这一步作废时交回 null。
+     * 删除 `botId`（输出 26）。成功后等列表里不再有它，再交回焦点该去的 bot 的 id：删的是选中的 bot 时是选中的第一个，否则是被删
+     * 那一格的下一格（没有就上一格），选中不变；等的期间用户自己点了别的时是用户选的那一格，选中不变。失败（写进失败行或发通知）、没发请求（只剩一个、已经在删）或这一步作废时交回 null。
      */
     remove(botId: string): Promise<string | null>;
 
@@ -535,7 +535,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
             else deps.notifyFailure(botId, line);
             return null;
         }
-        // 成功了也保持忙，直到列表里不再有它：回执先到时它还在左列，不能让人在这期间再改它。
+        // 成功了也保持忙，直到列表里不再有它：回执先到时它还在列表里，不能让人在这期间再改它。
         if (listed(botId) === undefined) settle(botId);
         else leaving.add(botId);
         if (!(await until(mine, () => listed(botId) === undefined))) return null;

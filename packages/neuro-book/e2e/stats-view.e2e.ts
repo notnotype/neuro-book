@@ -19,6 +19,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle} from "./fixtures";
+import {openSettingsAt, settingsWindow} from "./support/settings";
 
 const GRACE_MS = 1500;
 /** 本机端点在模型设置里的全名（服务商实例/模型）。 */
@@ -155,17 +156,14 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
     await other.setViewportSize({width: 1440, height: 900});
     await other.goto(new URL("/", server.url).href);
     await expect(root(other)).toHaveAttribute("data-rpc-state", "online");
-    await other.locator("[data-shelf-settings]").click();
-    const settings = other.locator("[data-settings-window]");
-    await expect(settings).toBeVisible();
-    await settings.locator("[data-settings-nav='nbook.stats']").click();
+    const settings = settingsWindow(other);
+    await openSettingsAt(other, "privacy");
     await settings.locator("[data-stats-clear]").click();
     const dialog = other.getByRole("alertdialog");
     await expect(dialog).toContainText("清除全部统计数据？");
     await dialog.getByRole("button", {name: "清除", exact: true}).click();
     await expect(settings.locator("[data-stats-clear-status]")).toHaveAttribute("data-stats-clear-status", "done");
-    // 这一页有“打开统计”与清除两行：状态文字在清除那一行里。
-    await expect(settings.locator("[data-stats-clear-status] [data-settings-action-status]")).toHaveText("已清除");
+    await expect(settings.locator("[data-stats-state]")).toHaveText("已清除");
 
     // 回到第一个标签页：没拿到焦点之前还是旧的读数，拿到焦点重读后为空；“今日”跟着收起。
     await expect(cell).toHaveAttribute("data-stats-level", "1");
@@ -186,10 +184,8 @@ test("窄窗口：热力图按宽度少画几周、不横向滚动，今天看�
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
 
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    const settings = page.locator("[data-settings-window]");
-    await expect(settings).toBeVisible();
-    await settings.locator("[data-settings-nav='nbook.stats']").click();
+    const settings = settingsWindow(page);
+    await openSettingsAt(page, "privacy");
     await settings.locator("[data-stats-open]").click();
     await expect(settings).toBeHidden();
     await expect(stats(page)).toHaveAttribute("data-stats-state", "ready");

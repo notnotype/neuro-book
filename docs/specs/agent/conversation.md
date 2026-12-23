@@ -57,7 +57,7 @@ owners:
 5. 打开会话：先订阅 `frames` 并缓存；取 `snapshot`，得 `head`、`leaf` 与会话级基线；固定这个 `leaf` 分页取 `path`；处理缓存，seq 不大于 `head` 的日志帧丢掉，`snapshot` 返回之前的状态帧丢掉。内联放不下的事件经 `eventChunk` 拼回，按 seq 保序。收到 `leafChanged` 按新叶子重取路径，不把各分支的日志接在一起。重连后（`onResync`）按现在的快照与路径整份重建：比按 seq 用 `log` 补（[`sessions.md`](sessions.md) 输出 8）多读一次路径，但回退、切分支不用另外处理。
 6. 发送走 `send`，运行中走 `enqueue`（回车补充说明，Ctrl/⌘ 加回车稍后发送）；待发消息显示在待处理区的待发消息列表里，能删，能取出到输入框改了再发。用户消息先乐观显示；明确被拒时撤掉，文字放回输入框并说明原因；连接断开、结果未知时标出来，可以重发或移除。停止走 `abort{keepQueue: true}`，待发消息留着；状态栏显示“正在停止”和用时，超过 10 秒提示工具没有响应，以快照的状态收口。停止的第二个选项与乐观消息见输出 49。
 7. 模型与推理档选的是这个会话的设置（`changeSettings` 的 `core.model`、`core.effort`）。选择器（[`ui/agent-conversation-view.md`](../ui/agent-conversation-view.md) 的“带角色的选择器”）列“跟随默认”（`core.model: null`）、模型角色（`core.model: "role:<id>"`，[`models/service.md`](../models/service.md) 输出 8）与启用、可用、有凭据的模型；当前选中的不合格也列出并标“不可用”。实际模型、窗口、推理档来自快照的 `model`（会话没选档时，角色的默认档就是实际档，来源标“角色”，规则见 [`models/service.md`](../models/service.md) 输出 18）。模型服务不在时选择器隐藏。
-8. 审批模式菜单：每次询问（默认）、放行写入、自动判断、全部放行，写 `core.approvalMode`。“每次询问”的说明是“读取与只写会话自己目录的调用不问，其余每次都要批准”；设置里权限规则页的固定说明（[`agent/permissions.md`](permissions.md) 输出 22）用同一组说明。
+8. 审批模式菜单：每次先问（默认）、改稿放手、拿不准再问、都放手，写 `core.approvalMode`。“每次先问”的说明是“读取与只写会话自己目录的调用不问，其余每次都要批准”。新会话的初值在设置的“动手前先问”页定（[`agent/permissions.md`](permissions.md) 输出 22）。
 9. 中断或出错的会话不单独提醒：叶子上最后一次对话运行以 `interrupted` 或 `error` 收口、且它的最后一轮没有正常结束时（同 [`harness/runtime.md`](../harness/runtime.md) 输出 4 能接着跑的条件，被停止的不算），输入框占位文字按原因写“上次运行已中断。按回车继续，或输入内容后继续”或出错的三种：“上一轮出错了。按回车继续，或输入内容后发送”；要用户先处理的（额度、密钥、费用上限、Profile、模型与凭据这类）“上一轮出错了。处理后按回车继续，或输入内容后发送”；请求太频繁“请求太频繁。稍等片刻按回车继续，或输入内容后发送”。发送按钮换成继续。出错后内核保证再失败、或按 Spec 要换说法换模型的码不给继续，占位照旧，只能发新话：`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`。空着按回车走 `start`，接着跑那一轮，那句话不再发一次；写了字走 `send`，是新的一轮（出错时不先 `start`）。继续被拒（只读、模型解析失败、已有运行在跑）时给出原因提示。发出之后恢复原样。只有最后一轮可继续：之后又有一次正常结束的运行、或 `/clear` 之后不再给。普通会话与 bot 档相同。有留着的话时的继续见输出 50。
 
 ### 审批与提问
@@ -128,8 +128,8 @@ owners:
     - 出错未看：最近一次运行以错误收口的是出错。插件激活之前收口的算看过；打开浮层时列出的出错算看过；切到某个子会话时，它在这之前的出错算看过。右栏与编辑区页面的对话共用一份。
 44. 对话写在面板头上：消息视图停靠在右栏时，聊天的头接管面板头的标题区（[workbench/views.md](../workbench/views.md) 输出 19）：左列只留返回（planned），中间写会话的图标与标题，右列是子代理入口（输出 43）与更多（planned：子代理入口前面是插件经 `agent.headActions` 加的按钮，例如日程，[`contributions.md`](contributions.md) 输出 27），内容顶上不再另画一条顶栏。“新对话”在视图段里（planned：删除，新对话在“会话”视图的头上，输出 82），按标题不开列表，列表由侧轨展开（输出 57）；拖动、键盘拿起与右键菜单仍是面板头的。面板成了标签条等不给标题区时，头回到内容顶上，开着的菜单不丢；标题区回来时头再回到面板头。编辑区页面的对话头照旧画在内容里。
 45. 状态栏的可选项与设置：状态栏的数据项（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“状态栏”）由用户设置 `nbook.agent/statusLine`（用户层，`{order?: string[]; visible?: Record<string, boolean>; side?: Record<string, "left" | "right">}`，`additionalProperties: false`，`order` 至多 64 项、每项非空串）决定显隐、次序与在哪一边，全局一份，跟着人走，不分会话。缺省（没有这个设置）时与此前完全一样。目录是内置四项（上下文、用量、费用、模型）加插件经贡献点 `agent.statusItems`（[contributions.md](contributions.md) 输出 22）加的项。宿主把设置交给视图的 `statusLine`，处理 `statusLine.toggle`：只改被点的那一项的 `visible`，次序与边不动，整份写回用户层，改回缺省的值时去掉这个键，设置变成空对象时写回空对象；写失败走现有的设置写入通知。写入都走同一个写入队列，连点几下不会互相盖掉，别处抢先写了就按新值再求一次。每一项都能放到另一边：`side` 只记与目录不同的边，插件声明的一边是缺省，用户没换过的项随声明走；换回原处时去掉这个键。缓存倒计时不内置：要的人自己写成插件的项，项的组件拿到完整的 `ctx`（最近回复的时间、模型与缓存读写量都在里面）。
-46. 状态栏的设置页与右键菜单：设置里有分区“状态栏”（AI 一组，只在用户标签下可用）：顶上是一条预览（用样本数据画的状态栏，随设置变）；下面“左边”“右边”两组，每行一个拖动柄、勾选、说明与“上移”“下移”按钮，插件的项标“插件”。拖动是实时布局（[ui.sortable-list](../ui/sortable-list.md)）：被拖的行跟手，邻居让开，不画落点线，可以拖到另一组；空的一组显示“拖到这里”作落点；拖动中不写设置，松手写一次，Esc 回原样；放下后的次序留到写完，写失败回到原样并走设置写入通知。上移、下移在“左边接右边”这一串里挪一位：右边第一项上移到左边最后，左边最后一项下移到右边第一；只有左边第一项没有“上移”、右边最后一项没有“下移”（停用）。每次改动写一次设置（同输出 45）。状态栏上右键的勾选菜单与这一页读写同一份设置，菜单最后的“状态栏设置…”打开这个分区（`nbook.settings.open` 的 `section`）。
-47. 恢复方式：用户设置 `nbook.agent/resumeMode`（用户层，`"merge" | "keep" | "followups"`，缺省 `"merge"`），在设置的“运行可靠性”分区，点继续时现读，三项写作“合并一起发”“保留原补充说明与稍后发送”“按先后逐条发送”。合并时各条按入队顺序、之间空一行，附件随各自的文字保留；合并出的一条是普通的新消息，显示在消息流末尾，前面有宿主的话先跑时标“前面还有 N 条”。
+46. 状态栏的设置页与右键菜单：设置窗口“Bot”页有一张卡片“输入框下面那一行”（只有用户层）：顶上是一条预览（用样本数据画的状态栏，随设置变）；下面“左边”“右边”两组，每行一个拖动柄、勾选、说明与“上移”“下移”按钮，插件的项标“插件”。拖动是实时布局（[ui.sortable-list](../ui/sortable-list.md)）：被拖的行跟手，邻居让开，不画落点线，可以拖到另一组；空的一组显示“拖到这里”作落点；拖动中不写设置，松手写一次，Esc 回原样；放下后的次序留到写完，写失败回到原样并走设置写入通知。上移、下移在“左边接右边”这一串里挪一位：右边第一项上移到左边最后，左边最后一项下移到右边第一；只有左边第一项没有“上移”、右边最后一项没有“下移”（停用）。每次改动写一次设置（同输出 45）。状态栏上右键的勾选菜单与这一页读写同一份设置，菜单最后的“状态栏设置…”打开这个分区（`nbook.settings.open` 的 `section`）。
+47. 恢复方式：用户设置 `nbook.agent/resumeMode`（用户层，`"merge" | "keep" | "followups"`，缺省 `"merge"`），在设置窗口“Bot”页的“聊天与派活”里（“停下后再继续，没发出去的几句”），点继续时现读，三项写作“合成一条发”“照原样留着，等我发”“按先后一条条发”。合并时各条按入队顺序、之间空一行，附件随各自的文字保留；合并出的一条是普通的新消息，显示在消息流末尾，前面有宿主的话先跑时标“前面还有 N 条”。
 48. 待发消息列表（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“输入框与待处理区”）的数据来自快照与日志的缓冲区条目（[`agent/sessions.md`](sessions.md) 输出 22）：每条带发出者，会话、宿主排的只能取消（`remove`），用户自己的能编辑（取出到输入框，`remove` 之后放进草稿，重发是新话）；留着的显示“已暂停”与原因，原因按 `cause` 与 `heldBy` 取文案：`end` 是 `completed` 写“上一轮已结束”，`finished` 写“交出结果之后”，`error` 写“上一轮出错”，`aborted` 按停的人写“你停止了这一轮”“派它的 Agent 停止了”“<来源名>停止了”，`interrupted` 写“上次运行被中断”；`queued` 写“空闲时加的”，带码时写“运行没开起来：<码的说明>”；认不出的写“上一轮没有正常结束”。状态栏的活动只把只有用户能放行的留着的话算作等你处理（`heldBy` 是用户，或用户自己的话留着），会话列表的行在这时也标出来；只看打开着的会话，服务端重启后没打开过的会话里留着的话要打开它才看到（已知限制）。
 49. 停止的第二个选项：缓冲区里有用户自己的话（就绪或留着）时，停止键右边接一段下拉箭头，菜单里“停止并清空待发消息（N 条）”走不带 `keepQueue` 的 `abort`，N 是缓冲区里的全部条数（用户的停止清空全部）；停止进行中这一项不可用。点这一项的窗口，在内核真的清掉用户自己的话时（收到 `inputRemoved{reason: "aborted"}`、被清的话没有发出者），把那条话的文字接进输入框草稿：草稿不空时换行接在后面（与“取出来改”同一个换行规则），多条按缓冲区次序各占一行；别的发出者的话直接清掉，不还；先点“停止”、停止进行中再点“停止并清空”也一样（内核按 [`harness/runtime.md`](../harness/runtime.md) 输出 30 累加清空，界面拦不住的先后情形，如状态帧到达前的点击与多个窗口，也走这条）；别的窗口发起的清空、`abort` 没停下任何运行或失败时，本窗口的草稿不动。已知限制：清空受理后、收口前这个窗口切走会话，话被清掉而不还；`abort` 结果未知（连接断开）而清空其实已发生时不还；清空发生在断线重连期间、这几帧没收到时不还，断线期间别的窗口开了新的运行时，之后别处的清空可能把话还进这个窗口；附件不随文字回来。空闲时 Ctrl/⌘ 加回车排的话等于发送。乐观消息按受理它的 `commandId` 确认，不按先后。
 50. 有留着的话时的继续。占位文字与发送键见 [ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“输入框与待处理区”；待发消息列表头上的“继续”与空着按回车是同一个动作。宿主按恢复方式（输出 47）调用内核：
@@ -226,8 +226,8 @@ owners:
     | `gate` | “{模式名}模式下只改会话自己的目录，这次调用要你批准”（模式名按 `cause.mode` 取，是问的那一刻、那个会话的模式） |
     | `confirm-writes` | “改用户设置总要问” |
     | `rules-invalid` | “这本书的规则文件读不了，写入与执行都要问” |
-    | `approval-mode`，`ask` | “审批模式是“每次询问”” |
-    | `approval-mode`，`allow-writes` | “审批模式是“放行写入”，运行命令要问” |
+    | `approval-mode`，`ask` | “审批模式是“每次先问”” |
+    | `approval-mode`，`allow-writes` | “审批模式是“改稿放手”，运行命令要问” |
     | `reviewer`，`escalated` | “审批模型转给你：{它的理由}”；没有理由时“审批模型转给你” |
     | `reviewer`，`failed` | “审批模型这次没有给出判断” |
 
@@ -242,9 +242,9 @@ owners:
     | `rule`，`layer: "session"` | “放行：本会话批准过”，带 `label` 时接 “ · {label}” |
     | `own` | “放行：会话自己的目录” |
     | `read` | “放行：只读” |
-    | `approval-mode`，`allow-writes` | “放行：审批模式“放行写入”” |
-    | `approval-mode`，`yolo` | “放行：审批模式“全部放行””；有 `overrode` 时接“，略过了一次询问（{被略过的来源在输出 63 里的第一行}）” |
-    | `auto-writes` | “放行：审批模式“自动判断”下写作品不问审批模型” |
+    | `approval-mode`，`allow-writes` | “放行：审批模式“改稿放手”” |
+    | `approval-mode`，`yolo` | “放行：审批模式“都放手””；有 `overrode` 时接“，略过了一次询问（{被略过的来源在输出 63 里的第一行}）” |
+    | `auto-writes` | “放行：审批模式“拿不准再问”下写作品不问审批模型” |
     | `reviewer`，`allowed` | “放行：审批模型批准” |
 
     没有 `cause` 又不是 `by: "user"` 的（旧日志）不显示这一行；`cause` 读不懂的同输出 63，按没有 `cause` 算。被拒绝、没开始的调用没有这一行。
@@ -397,7 +397,7 @@ owners:
 12. 对话里 Agent 写了 `session://plan.md`：改动标签的标题是 `sessions://<会话 id>/home/` 开头的全局地址，点开是写进去的内容；外部改了它，打开着的标签重读；刷新后标签恢复。Agent 写 `profile://` 的文件时，改动标签是 `profiles://<当前 Profile>/` 开头的全局地址。点一个方案认得、挂载点不存在的引用，编辑区开一个标签写“不存在”，编辑区还能用。
 13. 引用与改动文件里的 `session://`、`tmp://`、`profile://` 按会话与它的 Profile 改写，全局地址与别的方案原样；`project://` 在同一部作品的窗口里照常打开，在别的作品的窗口里不打开、提示属于另一部作品；没有作品的会话里的 `project://` 在绑定了作品的窗口里不打开。`projects://<窗口作品的 id>/a.md`、`projects://<汉字短名>/a.md`（原文与百分号编码两种）在这部作品的窗口里都打开同一个文件（`project://a.md`），带 `#L3` 的写法原样交给编辑器（已知限制，见输出 58），会话属于别的作品或没有作品时也一样，且不读会话头；旧会话里主项目文件的改动标签（记的是 `projects://<id>/…`）点开同样打得开；引用对不上时不打开、提示不在当前打开的作品里；窗口没有绑定作品时提示先打开那部作品；`projects://雾港` 没有路径时原样交给编辑器。
 14. 右栏开着会话 A、编辑区的对话页面开着会话 B：页面刚打开时仍是 A；焦点进了页面时 `nbook.agent/focusedSession` 是 B、`focusedProfile` 是 B 的 Profile；焦点回到右栏时是 A；关掉页面后是 A；都没有时两个键是空串。
-15. 真实浏览器、真实服务端：`ask` 下 Agent 写 `session://plan.md` 不弹向导，工具详情写“放行：会话自己的目录”；写作品弹向导，第一行是“审批模式是“每次询问””，两个记住类按钮都在，批准后详情写“放行：你批准的”；用户层有 `touch *` 的询问规则时向导第一行是“你的规则要求询问”，没有“以后都允许”；写 `user://` 时第一行是“改用户设置总要问”，两个记住类按钮都没有；写作品时点“本会话都批准”，再写一次作品，详情写“放行：本会话批准过”（写入工具记整个工具，没有 `label`）；`plan` 模式下运行 `touch a` 且闸门动作是询问时，第一行是“计划模式下只改会话自己的目录，这次调用要你批准”。
+15. 真实浏览器、真实服务端：`ask` 下 Agent 写 `session://plan.md` 不弹向导，工具详情写“放行：会话自己的目录”；写作品弹向导，第一行是“审批模式是“每次先问””，两个记住类按钮都在，批准后详情写“放行：你批准的”；用户层有 `touch *` 的询问规则时向导第一行是“你的规则要求询问”，没有“以后都允许”；写 `user://` 时第一行是“改用户设置总要问”，两个记住类按钮都没有；写作品时点“本会话都批准”，再写一次作品，详情写“放行：本会话批准过”（写入工具记整个工具，没有 `label`）；`plan` 模式下运行 `touch a` 且闸门动作是询问时，第一行是“计划模式下只改会话自己的目录，这次调用要你批准”。
 16. （planned）会话设了 1 分钟期限，Agent 要写作品、向导弹出；拨钟 1 分钟：向导换成“已过期”的占位，调用详情写“你不在，到期未批准”；点“知道了”占位消失。另一个窗口在到期之后才点“批准”：提示“已过期”。
 17. 真实浏览器、两个 bot（星璃与新建的一个）：置顶新建的那个，bot 一页与侧轨里她都在最前、行上有图钉；星璃收到一条回复后排在没置顶的最前，即第二位；取消置顶后，按最近消息排，星璃在前。键盘在行上按 Shift+F10 选“置顶”之后，焦点仍在这一行。
 18. **命令交回读不懂的效果。** 真实服务端与内核：一个插件的斜杠命令分别交回 `{kind: "explode"}`、`notice` 但文字是数字 42、`{msg: "x"}`、空字符串与纯空白的 `submit`：每次输入框上方的说明都是“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，服务端诊断 `agent.slash-effect-invalid` 带命令名与值的摘要；交回 `null` 与三种合法效果时没有这句说明；命令写入要等运行结束才写（`later`）又交回读不懂的效果时，诊断注明写入要等本次运行结束才生效。
@@ -437,7 +437,7 @@ owners:
 - 批准依据：输出 30 的 `/reload`、`/clear` 一句、输出 52 的 bot 档命令与输出 65、66 依据开发者 2026-11-30 对 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md) 的决定（`/reload` 所有会话可用；bot 的 `/clear` 留在同一条主对话、画分隔线）；开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 53 里的 `unavailable` 字段、联系人不能用的盖层与按会话 id 进主对话的入口依据开发者 2026-12-01 的决定“bot 必须绑定一个 Profile，Profile 不可用 bot 跟着不可用”（[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 58 里 `bot://` 的改写依据 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 9 小节与 2026-11-30 的决策记录（对话里 `bot://` 的改动标签在编辑器里打开），实现见 w00043 t09，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
-- 批准依据：输出 8 里“每次询问”的说明、输出 12 里向导第一行与记住类按钮、输出 63、64 与验收 15 依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-11-30 选“审批来源在视图层只收宿主写好的文字”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 批准依据：输出 8 里“每次先问”的说明、输出 12 里向导第一行与记住类按钮、输出 63、64 与验收 15 依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-11-30 选“审批来源在视图层只收宿主写好的文字”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 批准依据：输出 53 的置顶、显示次序、开着的联系人消失与按会话 id 进被删 bot 的主对话，输出 54 的“代表谁”与关面板，输出 57 的 bot 次序，失败表的置顶一行与验收 17：开发者 2026-12-02 的决定（[w00043 t30](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/README.md) 的“决定”5、9）与 [t30 计划](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/plan.md)第 3 稿；开发者 2026-12-03 批准晋升，逐句核对见 w00043 t30 的 [`evidences/promotion-check-back.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-check-back.txt)（输出 53 的 `pinnedAt` 与 `setPinned` 一句）、[`promotion-check-front.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-check-front.txt)，补测见 [`promotion-tests.txt`](../../../.agents/works/w00043-neurobot/tasks/t30-bot-create-delete/evidences/promotion-tests.txt)。
 - 批准依据：输出 67 依据 [w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”，开发者 2026-12-02 批准晋升，逐句核对见 [`promotion-check-front.txt`](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/evidences/promotion-check-front.txt)。
 - 批准依据：输出 58 里改动标签记下的地址与 `projects://<引用>` 的打开、验收 13 追加的场景依据开发者 2026-12-03 在 [w00043 t32](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/README.md) 的决定，逐句核对见 w00043 t32 的 [`evidences/promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-check.txt)，补测见同目录 [`promotion-tests.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-tests.txt)。；输出 68、69 与输出 22、30 的（planned）句子依据 [w00032 t47](../../../.agents/works/w00032-agent-integration/tasks/t47-agent-slash-commands/README.md)（开发者 2026-12-07 定）

@@ -530,7 +530,7 @@ describe("后台命令", () => {
 
     async function open(): Promise<{readonly w: AgentWorld; readonly session: SessionApi; readonly home: string}> {
         counter += 1;
-        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}}});
+        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"}});
         worlds.push(w);
         const created = await w.service.create({profile: MAIN_PROFILE});
         if (!created.ok) throw new Error(created.code);
@@ -656,7 +656,7 @@ describe("后台命令", () => {
     test("回执：插件停止时在跑的后台命令记进账本，同一个状态根再起时补发“回执没来得及送出”，不唤起，账本清空", async () => {
         counter += 1;
         const dir = join(root, `ledger-${String(counter)}`);
-        const settings = {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}};
+        const settings = {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"};
         const first = await agentWorld(dir, {userSettings: settings});
         const created = await first.service.create({profile: MAIN_PROFILE});
         if (!created.ok) throw new Error(created.code);
@@ -696,7 +696,7 @@ describe("后台命令", () => {
 
     test("自动转后台：设置为 0 时不转，跑到结束照前台交回", async () => {
         counter += 1;
-        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}, "nbook.agent/shellAutoBackground": 0}});
+        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo", "nbook.agent/shellAutoBackground": 0}});
         worlds.push(w);
         const created = await w.service.create({profile: MAIN_PROFILE});
         if (!created.ok) throw new Error(created.code);
@@ -717,7 +717,7 @@ describe("后台命令", () => {
 
     test("自动转后台：移交前的大段输出全部接过；时限照旧，到点按超时收口", async () => {
         counter += 1;
-        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}, "nbook.agent/shellAutoBackground": 1}});
+        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo", "nbook.agent/shellAutoBackground": 1}});
         worlds.push(w);
         const created = await w.service.create({profile: MAIN_PROFILE});
         if (!created.ok) throw new Error(created.code);

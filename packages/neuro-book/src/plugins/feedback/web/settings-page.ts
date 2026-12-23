@@ -1,10 +1,10 @@
 /**
- * 设置窗口的“反馈”页（原“问卷”，docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
+ * 设置窗口“统计与隐私”页里“问卷与反馈”一组（docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
  * 窗口第一次显示这页时才激活。页面自己挂一份作答对话框（设置窗口没有工作台的浮层），“当前作答中的问卷”只在这个窗口里。
  *
  * 页面挂着期间订阅 `changed`：别的窗口交了答卷、服务端发出了一份或取到了新清单，列表跟着换。先订阅再读，读与订阅之间的变化不漏；
  * 订阅断了重新接上时（`onResync`）重读。读完再手动取一次清单（输出 2：距上一次成功不到 1 小时等情况下服务端不取，回此刻的状态）。
- * 卸载时退订。页面最上面的发送设置行（`IssueSettingRow`）的数据是一份 `IssuesStore`（`issues.ts`，同反馈窗口里的问题报告页），挂载时开始、卸载时停。
+ * 卸载时退订。“Agent 碰到问题时”与“记下的问题”两行的数据是一份 `IssuesStore`（`issues.ts`，同反馈窗口里的问题报告页），挂载时开始、卸载时停。
  *
  * 用渲染函数包页面，组件在 `load()` 里动态导入：插件的合同测试在 bun test 里导入插件，bun 不能加载 `.vue`。
  */
@@ -15,7 +15,8 @@ import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
 import type {Component, PropType} from "vue";
 
-import {displayLocale, SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {displayLocale, SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
@@ -33,16 +34,21 @@ import type {Warn} from "./dialog-host";
 import {windowEnvironment} from "./environment";
 import {IssuesStore, remoteIssuesApi} from "./issues";
 import {useFeedbackText} from "./text";
+import {OPEN_FEEDBACK_COMMAND} from "./window-host";
 
-// order 57：“隐私”（55）之后。唯一的设置只在用户层。
+// “统计与隐私”页里排在“隐私”（20）之后。唯一的设置只在用户层。
 const SURVEYS_PAGE: WrittenSettingsPageDeclaration = {
     title: feedbackText("settingsPages.nbook.feedback.title"),
     description: feedbackText("settingsPages.nbook.feedback.description"),
     icon: "i-lucide-message-square",
     category: "app",
-    order: 57,
+    place: "privacy",
+    order: 30,
     layout: "column",
     layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [feedbackText("keywords.surveys"), feedbackText("keywords.issues"), feedbackText("keywords.write")],
 };
 
 interface HostInput {
@@ -54,6 +60,8 @@ interface HostInput {
     readonly desktop: boolean;
     /** 设置窗口的通知服务；拿不到时“参加”打不开只记诊断。 */
     readonly notifications: Notifications | null;
+    /** 打开反馈窗口；没有工作台的窗口为 null，页面不画那两行。 */
+    readonly open: ((tab: "write" | "issues") => void) | null;
     readonly warn: Warn;
 }
 
@@ -157,6 +165,9 @@ function surveysHost(input: HostInput): Component {
                     view: view.value,
                     cancelling: cancelling.value,
                     issueStatus: issues.status.value,
+                    issueCounts: issues.loaded.value ? {total: issues.reports.value.length, pending: issues.pending.value.length} : null,
+                    canOpen: input.open !== null,
+                    onOpen: (tab: "write" | "issues") => input.open?.(tab),
                     onAnswerIssueSetting: (value: "auto" | "never") => void answerIssueSetting(value),
                     onJoin: (surveyId: string) => void join(surveyId),
                     onCancel: (surveyId: string) => void cancel(surveyId),
@@ -170,16 +181,22 @@ function surveysHost(input: HostInput): Component {
 export const surveysPageEntry = defineEntry({
     id: "surveys-page",
     location: "browser",
-    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: windowDesktopKey, required: false}, {key: notificationsKey, required: false}],
+    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: windowDesktopKey, required: false}, {key: notificationsKey, required: false}, {key: commandServiceKey, required: false}],
     activationEvents: [settingsPageEvent(FEEDBACK_SECTION)],
     contributions: [{capability: SETTINGS_PAGES_POINT, id: FEEDBACK_SECTION, declaration: SURVEYS_PAGE}],
     activate: async (context) => {
         const diagnostics = context.services.require(diagnosticsKey);
         const settings = context.services.require(settingsKey);
-        const [desktopResolved, notificationsResolved] = await Promise.all([
+        const [desktopResolved, notificationsResolved, commandsResolved] = await Promise.all([
             context.services.resolve(windowDesktopKey, {signal: context.signal}),
             context.services.resolve(notificationsKey, {signal: context.signal}),
+            context.services.resolve(commandServiceKey, {signal: context.signal}),
         ]);
+        const commands = commandsResolved.status === "resolved" ? commandsResolved.instance : null;
+        // 先关掉设置窗口（这一页开着，窗口一定开着，切换就是关），再打开反馈窗口。有没保存的改动时窗口先问、不关，反馈窗口也不开。
+        const open = commands === null ? null : (tab: "write" | "issues"): void => {
+            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_FEEDBACK_COMMAND, {tab}, {source: "user"}) : closed));
+        };
         const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available;
         const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
         const remote = context.remote.use(feedbackContract);
@@ -191,7 +208,7 @@ export const surveysPageEntry = defineEntry({
         return {contributions: {[SETTINGS_PAGES_POINT]: {
             [FEEDBACK_SECTION]: settingsPage(async () => {
                 const [page, dialog] = await Promise.all([import("./components/SurveySettingsPage.vue"), import("./components/SurveyDialog.vue")]);
-                return surveysHost({page: page.default, dialog: dialog.default, remote, issuesRemote, settings, desktop, notifications, warn});
+                return surveysHost({page: page.default, dialog: dialog.default, remote, issuesRemote, settings, desktop, notifications, open, warn});
             }),
         }}};
     },

@@ -115,7 +115,7 @@ function testPlugin(): PluginDefinition {
 
 async function world(): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[YOLO]: {approvalMode: "yolo"}, [WIDE]: {approvalMode: "yolo"}, [ASK]: {approvalMode: "ask"}}}});
+    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"}});
     worlds.push(created);
     return created;
 }
@@ -123,6 +123,7 @@ async function world(): Promise<AgentWorld> {
 async function open(w: AgentWorld, profile = YOLO): Promise<{readonly session: SessionApi; readonly home: string}> {
     const created = await w.service.create({profile});
     if (!created.ok) throw new Error(created.code);
+    if (profile === ASK) await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: "ask"}}});
     const home = join(w.stateRoot, "agent", "sessions", created.value.id, "home");
     await mkdir(home, {recursive: true});
     return {session: created.value, home};

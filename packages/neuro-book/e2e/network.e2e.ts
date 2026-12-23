@@ -15,6 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 /** 代理收到的请求行里的目标（绝对地址）。 */
 const proxied: string[] = [];
@@ -54,19 +55,18 @@ async function openNetwork(page: Page): Promise<void> {
     await page.goto(new URL("/workbench", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
-    await page.locator("[data-activity-item='nbook.settings']").click();
-    await page.locator("[data-settings-nav='nbook.network']").click();
+    await openSettingsAt(page, "network");
     await expect(page.locator("[data-network-page]")).toBeVisible();
 }
 
 const userSettings = async (): Promise<Record<string, unknown>> => parseJsonc(await readFile(join(stateRoot, "settings.json"), "utf8")) as Record<string, unknown>;
 
-test("网络页：切到自定义、填代理地址写进设置；测试代理经本机代理取到出口 IP；直连时没有测试一行；自动更新的开关写进设置；390 宽不横向溢出", async ({page}) => {
+test("网络代理页：切到“自己填”、填代理地址写进设置；测一下经本机代理取到出口 IP；“不走代理”时地址那一行收起、旧结果清掉；自动更新的开关写进设置；390 宽不横向溢出", async ({page}) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     await openNetwork(page);
 
-    await page.locator("[data-network-mode]").getByRole("radio", {name: "自定义"}).click();
+    await page.locator("[data-network-mode]").getByRole("radio", {name: "自己填"}).click();
     await expect.poll(async () => (await userSettings())["nbook.network/proxyMode"]).toBe("custom");
     const address = page.locator("[data-network-url] input, input[data-network-url]");
     await address.fill(proxyUrl);
@@ -75,13 +75,14 @@ test("网络页：切到自定义、填代理地址写进设置；测试代理�
 
     await page.locator("[data-network-test]").click();
     const status = page.locator("[data-settings-action-row]").filter({has: page.locator("[data-network-test]")}).locator("[data-settings-action-status]");
-    await expect(status).toHaveText(/^连接成功：出口 IP 198\.51\.100\.7，\d+ ms$/u);
+    await expect(status).toHaveText(/^连上了：出口 IP 198\.51\.100\.7，\d+ ms$/u);
     await expect(status).toHaveAttribute("data-tone", "success");
     expect(proxied).toEqual(["http://trace.test/cdn-cgi/trace"]);
 
-    await page.locator("[data-network-mode]").getByRole("radio", {name: "直连"}).click();
+    await page.locator("[data-network-mode]").getByRole("radio", {name: "不走代理"}).click();
     await expect.poll(async () => (await userSettings())["nbook.network/proxyMode"]).toBe("direct");
-    await expect(page.locator("[data-network-test]")).toHaveCount(0);
+    await expect(address).toBeHidden();
+    await expect(status).toHaveText("");
 
     await page.locator("[data-network-auto-update]").click();
     await expect.poll(async () => (await userSettings())["nbook.network/catalogAutoUpdate"]).toBe(false);

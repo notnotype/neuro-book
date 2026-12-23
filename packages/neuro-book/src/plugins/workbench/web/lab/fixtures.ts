@@ -6,6 +6,9 @@ import type WorkbenchToolStrip from "nbook/plugins/workbench/web/components/Work
 import type WorkbenchFloatRailHandle from "nbook/plugins/workbench/web/components/WorkbenchFloatRailHandle.vue";
 import type WorkbenchRegionStrip from "nbook/plugins/workbench/web/components/WorkbenchRegionStrip.vue";
 import type ThemeEditor from "nbook/plugins/workbench/web/components/theme-editor/ThemeEditor.vue";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
+import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
 import {withWorkbenchText} from "./workbench-text";
 import type ThemeSettingsPage from "nbook/plugins/workbench/web/components/theme-editor/ThemeSettingsPage.vue";
 import type WorkbenchNotificationsView from "nbook/plugins/workbench/web/components/WorkbenchNotificationsView.vue";
@@ -157,19 +160,37 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withWorkbenchText((await import("./ThemeEditorFixture.vue")).default, ["colors-english"]),
     }),
-    defineLabFixture<typeof ThemeSettingsPage>({
+    defineLabFixture<SettingsPageSubject<typeof ThemeSettingsPage>>({
         component: "ThemeSettingsPage",
         scenes: (() => {
             const entry = (id: string, plugin: string, title: string, titleEn: string, colors?: Record<string, string>) => ({id, plugin, declaration: {title: {"zh-CN": title, "en-US": titleEn}, base: "nbook" as const, light: colors === undefined ? {} : {colors}, dark: {}}});
             const builtin = [entry("nbook", "nbook.workbench", "NeuroBook", "NeuroBook"), entry("macos", "nbook.workbench", "macOS", "macOS")];
             const mine = [entry("user:00000000-0000-4000-8000-000000000001", "user", "夜读", "Night reading", {"--bg-main": "#f3ead8", "--text-main": "#2e261c", "--accent-main": "#8a5a24"}), entry("user:00000000-0000-4000-8000-000000000002", "user", "雨窗", "Rainy window", {"--bg-main": "#dfe8ee", "--text-main": "#1c2a36", "--accent-main": "#3b6f8f"})];
             return [
-                {id: "empty", label: "还没有我的主题", input: {props: {themes: builtin, currentId: "nbook", appearance: "light"}}},
-                {id: "mine", label: "两套我的主题，其中一套在用", input: {props: {themes: [...builtin, ...mine], currentId: "user:00000000-0000-4000-8000-000000000001", appearance: "light"}}},
-                {id: "mine-english", label: "英文界面", input: {props: {themes: [...builtin, ...mine], currentId: "nbook", appearance: "light"}}},
+                {id: "empty", label: "还没有我的主题", input: {props: {themes: builtin, currentId: "nbook"}}},
+                {id: "mine", label: "两套我的主题，其中一套在用", input: {props: {themes: [...builtin, ...mine], currentId: "user:00000000-0000-4000-8000-000000000001"}}},
+                {id: "system", label: "跟随系统：纸样沿对角线各画一半", input: {props: {themes: [...builtin, ...mine], currentId: "nbook"}}},
+                {id: "book", label: "看着一本书：给它另设了主题", input: {props: {themes: [...builtin, ...mine], currentId: "macos"}}},
+                {id: "missing", label: "选着的那套不在了：没有一张是选中的", input: {props: {themes: builtin, currentId: "nbook"}}},
+                {id: "mine-english", label: "英文界面", input: {props: {themes: [...builtin, ...mine], currentId: "nbook"}}},
             ];
         })(),
-        load: async () => withWorkbenchText(createSubjectFixture<typeof ThemeSettingsPage>((await import("nbook/plugins/workbench/web/components/theme-editor/ThemeSettingsPage.vue")).default, {events: ["open"], class: "w-full max-w-[720px] p-6"}), ["mine-english"]),
+        load: async () => {
+            const {createSettingsPageFixture} = await import("nbook/plugins/settings/web/lab/page-fixture");
+            const values = (theme: string, appearance = "light") => ({values: {[themeSetting.key]: theme, [appearanceSetting.key]: appearance}});
+            return createSettingsPageFixture((await import("nbook/plugins/workbench/web/components/theme-editor/ThemeSettingsPage.vue")).default, {
+                plugin: "nbook.workbench",
+                catalogs: workbenchCatalogs,
+                settings: [themeSetting, appearanceSetting],
+                events: ["onOpen"],
+                layers: {
+                    mine: {user: values("user:00000000-0000-4000-8000-000000000001")},
+                    system: {user: values("nbook", "system")},
+                    book: {layer: "project", user: values("nbook"), project: {values: {[themeSetting.key]: "macos"}}, projectTitle: "雾港"},
+                    missing: {user: values("acme.gone")},
+                },
+            });
+        },
     }),
     defineLabFixture<typeof WorkbenchNotificationsView>({
         component: "WorkbenchNotificationsView",

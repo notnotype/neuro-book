@@ -14,15 +14,9 @@
         "mcp": "MCP"
     },
     "page": {
-        "access": {
-            "title": "Writes",
-            "off": "Off: calls from external agents are refused",
-            "ask": "Ask every time",
-            "allowWrites": "Allow writes",
-            "change": "Change"
-        },
+        "title": "Connect them",
         "project": {
-            "title": "Project",
+            "title": "Which book",
             "none": "No project",
             "failed": "Couldn't read the projects on your shelf. Reopen this page to try again"
         },

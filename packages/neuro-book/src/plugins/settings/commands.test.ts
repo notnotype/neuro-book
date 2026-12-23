@@ -23,7 +23,7 @@ import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {descriptor as storageDescriptor} from "nbook/plugins/storage/plugin";
 import {storageBrowserPlugin} from "nbook/plugins/storage/web/plugin";
 import {descriptor as workbenchDescriptor} from "nbook/plugins/workbench/plugin";
-import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
+import {appearanceSetting, THEME_SETTINGS_PAGE, themeSetting} from "nbook/plugins/workbench/shared/contracts";
 import {SWITCH_APPEARANCE_COMMAND, SWITCH_THEME_COMMAND} from "nbook/plugins/workbench/web/commands/theme-commands";
 import {workbenchBrowserPlugin} from "nbook/plugins/workbench/web/plugin";
 import {quickPickKey} from "nbook/plugins/workbench/shared/contracts";
@@ -259,14 +259,16 @@ describe("打开设置窗口（settings-window.md 输出 15）", () => {
         expect(window.state!.read(SETTINGS_WINDOW_OPEN_KEY)).toEqual({status: "ready", value: true});
     });
 
-    it("设置窗口的入口给别的插件提供只读目录：外观节里有主题一行，绑定作品的窗口 bound 为真（输出 24）", async () => {
+    it("设置窗口的入口给别的插件提供只读目录：主题一行在“外观”页里，绑定作品的窗口 bound 为真（输出 24）", async () => {
         const created = await themeWorld({});
         const holder: {catalog: SettingsCatalog | null} = {catalog: null};
         await workbenchWindow(created, "w-catalog", true, [settingsWindowEntry], [catalogReader(holder)]);
         const view = holder.catalog!.read();
         expect(view.bound).toBe(true);
         expect(view.sections.find((section) => section.id === "nbook.appearance")).toMatchObject({kind: "list"});
-        expect(view.settings.find((setting) => setting.key === "nbook.workbench/theme")).toMatchObject({section: "nbook.appearance"});
+        // 主题那一页自己画它的行（`settingRows`），目录里照样写在哪一节。
+        expect(view.sections.find((section) => section.id === THEME_SETTINGS_PAGE)).toMatchObject({kind: "page", nav: "appearance"});
+        expect(view.settings.find((setting) => setting.key === themeSetting.key)).toMatchObject({section: THEME_SETTINGS_PAGE});
     });
 
     it("绑定作品的窗口可以直接打开本作品标签", async () => {

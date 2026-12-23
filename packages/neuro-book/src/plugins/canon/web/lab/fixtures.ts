@@ -9,7 +9,8 @@ import {fixtures as entries} from "./entries.scenes";
 import {fixtures as entryPage} from "./entry-page.scenes";
 import {fixtures as groups} from "./groups.scenes";
 import {fixtures as revisions} from "./revisions.scenes";
+import {fixtures as settings} from "./settings.scenes";
 import {fixtures as tags} from "./tags.scenes";
 import {fixtures as text} from "./text.scenes";
 
-export const fixtures: LabFixture[] = [...entries, ...chapters, ...entryPage, ...groups, ...editing, ...text, ...revisions, ...tags, ...agentCards];
+export const fixtures: LabFixture[] = [...entries, ...chapters, ...entryPage, ...groups, ...editing, ...text, ...revisions, ...tags, ...agentCards, ...settings];

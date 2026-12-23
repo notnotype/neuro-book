@@ -19,6 +19,7 @@ import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 import {windowPluginsKey} from "nbook/shared/host";
 import type {WindowPlugins} from "nbook/shared/host";
 import type {DisplayLocale} from "nbook/shared/localized-text";
+import type {SettingsService} from "nbook/shared/settings";
 
 import {descriptor} from "../plugin";
 import {PLUGINS_SECTION, pluginMarketsContract, pluginsRegistryContract} from "../shared/contracts";
@@ -36,8 +37,11 @@ const SECTION: WrittenSettingsPageDeclaration = {
     description: pluginsText("settingsPages.installed.description"),
     icon: "i-lucide-puzzle",
     category: "plugins",
-    layout: "fill",
+    place: "plugins",
+    ownHeadings: true,
+    settingRows: true,
     layers: ["user"],
+    keywords: [pluginsText("keywords.market"), pluginsText("keywords.install"), pluginsText("keywords.mirrors")],
 };
 
 export const pluginsBrowserPlugin: PluginDefinition = {
@@ -62,7 +66,7 @@ export const pluginsBrowserPlugin: PluginDefinition = {
             // 上传文件夹的请求由这个客户端发（页面不自己伸出去发请求）；同源的 `/api/nbook.plugins/uploads`。
             const folderUpload = createFolderUploadClient();
             const page: SettingsPageImplementation = {
-                load: async () => withRegistry((await import("./components/PluginsPage.vue")).default, registry, markets, locale, windowPlugins.status === "resolved" ? windowPlugins.instance : null, folderUpload, notifyBusy),
+                load: async () => withRegistry((await import("./components/PluginsPage.vue")).default, settings, registry, markets, locale, windowPlugins.status === "resolved" ? windowPlugins.instance : null, folderUpload, notifyBusy),
             };
             return {contributions: {[SETTINGS_PAGES_POINT]: {[PLUGINS_SECTION]: page}}};
         },
@@ -73,11 +77,11 @@ export const pluginsBrowserPlugin: PluginDefinition = {
  * 设置窗口只给页面一个 `context` 属性；合同客户端与当前显示语言由这里补上。用渲染函数写：插件的合同测试在 bun test
  * 里导入本文件，Bun 不能加载 `.vue`，`.vue` 只在 `load()` 里动态导入。
  */
-function withRegistry(page: Component, registry: PluginsRegistry, markets: PluginMarkets, locale: Readonly<{value: DisplayLocale}>, windowPlugins: WindowPlugins | null, folderUpload: FolderUploadClient, notifyBusy: (() => void) | undefined): Component {
+function withRegistry(page: Component, settings: SettingsService, registry: PluginsRegistry, markets: PluginMarkets, locale: Readonly<{value: DisplayLocale}>, windowPlugins: WindowPlugins | null, folderUpload: FolderUploadClient, notifyBusy: (() => void) | undefined): Component {
     return defineComponent({
         name: "PluginsSettingsSection",
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
         // `focus` 与 `takeFocus` 是设置窗口交给这一页的定位（外部链接，docs/specs/runtime/plugin-sources.md 输出 23）：原样往下传，页面在数据到了之后取走。
-        setup: (props) => () => h(page, {registry, markets, locale: locale.value, windowPlugins, folderUpload, focus: props.context.focus.value, takeFocus: props.context.takeFocus, ...(notifyBusy === undefined ? {} : {notifyBusy})}),
+        setup: (props) => () => h(page, {context: props.context, settings, registry, markets, locale: locale.value, windowPlugins, folderUpload, focus: props.context.focus.value, takeFocus: props.context.takeFocus, ...(notifyBusy === undefined ? {} : {notifyBusy})}),
     });
 }

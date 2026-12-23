@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置窗口的“隐私”页（同名 .md；docs/specs/telemetry/client.md 输出 5、13、15、16）：三个开关与“最近一次发送”、下一份将要发送的内容、
- * 页底的完整说明。开关经传入的配置服务写用户层，写失败交给设置窗口的通知；“最近一次发送”与下一份的内容取宿主读到的状态，宿主在
+ * 设置窗口“统计与隐私”页里“发给 NeuroBook 的”一组（同名 .md；docs/specs/telemetry/client.md 输出 5、13、15、16）：三个开关，“最近一次
+ * 发送”与下一份将要发送的内容，组标题右边的完整说明。开关经传入的配置服务写用户层，写失败交给设置窗口的通知；“最近一次发送”与下一份的内容取宿主读到的状态，宿主在
  * 页面挂上、窗口拿到焦点、收到 `changed` 时重读，展开着时连下一份一起重读（`web/privacy-page.ts`）。
  */
 import {INGEST_PATHS} from "@notnotype/nb-site-telemetry-contract/constants";
@@ -13,6 +13,7 @@ import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
 import {telemetrySettings} from "../../shared/contracts";
@@ -35,8 +36,6 @@ const previewOpen = defineModel<boolean>("previewOpen", {required: true});
 
 const text = useTelemetryText();
 const port = useText();
-const sendingId = useId();
-const contentId = useId();
 const regionId = useId();
 const {basic, heartbeat, usage} = telemetrySettings.settings;
 
@@ -86,7 +85,7 @@ const nextText = computed(() => (props.preview === null || props.preview.state =
 
 /**
  * 展开着时内容换了（原文变了、原文与状态文字互换）：`out-in` 先淡出旧的、再淡入新的，展开区的高度从旧的高过渡到新的高，下面的
- * 页底不跳。离场前把高度定在此刻的像素值（带小数：`offsetHeight` 取整，放回 `auto` 时会差半个像素跳一下）；新内容插入时量出它的高，过渡过去，结束后放回 `auto`。时长取 `--motion-move`（减弱动效时为
+ * 分组不跳。离场前把高度定在此刻的像素值（带小数：`offsetHeight` 取整，放回 `auto` 时会差半个像素跳一下）；新内容插入时量出它的高，过渡过去，结束后放回 `auto`。时长取 `--motion-move`（减弱动效时为
  * 0，直接放回）；新旧一样高时没有 `transitionend`，也直接放回。只在换内容时起作用：展开与收起的高度由 `Collapsible` 管。
  */
 const previewBox = ref<HTMLElement | null>(null);
@@ -133,12 +132,13 @@ const details = ref(false);
 
 <template>
     <div class="telemetry-settings" data-telemetry-settings>
-        <section class="telemetry-settings__group" :aria-labelledby="sendingId">
-            <h3 :id="sendingId" class="telemetry-settings__title">{{ text("page.group") }}</h3>
+        <SettingsGroup :title="text('page.group')">
+            <template #actions>
+                <Button variant="ghost" size="sm" data-telemetry-details @click="details = true">{{ text("page.details") }}</Button>
+            </template>
             <SettingsRow
                 v-for="row in ROWS"
                 :key="row.name"
-                :class="{'telemetry-settings__sub': row.name !== 'basic'}"
                 :settings="settings"
                 :setting="row.setting"
                 layer="user"
@@ -170,74 +170,50 @@ const details = ref(false);
                     </span>
                 </template>
             </SettingsRow>
-            <SettingsActionRow :title="text('page.lastSent.title')">
-                <Transition name="telemetry-settings-fade" mode="out-in">
-                    <span
-                        :key="lastSentText"
-                        class="telemetry-settings__fact"
-                        :class="{'is-muted': lastSent === null || lastSent.state !== 'date'}"
-                        :data-telemetry-last-sent="lastSent?.state"
-                    >{{ lastSentText }}</span>
-                </Transition>
-            </SettingsActionRow>
-        </section>
-
-        <section class="telemetry-settings__group" :aria-labelledby="contentId">
-            <h3 :id="contentId" class="telemetry-settings__title">{{ text("page.preview.group") }}</h3>
-            <SettingsActionRow v-slot="{describedby}" :title="text('page.preview.title')">
-                <Button
-                    variant="secondary"
-                    size="md"
-                    :aria-expanded="previewOpen ? 'true' : 'false'"
-                    :aria-controls="regionId"
-                    :aria-describedby="describedby"
-                    data-telemetry-preview
-                    @click="previewOpen = !previewOpen"
-                >{{ text(previewOpen ? "page.preview.hide" : "page.preview.show") }}</Button>
-            </SettingsActionRow>
-            <Collapsible :open="previewOpen">
-                <div :id="regionId" ref="previewBox" class="telemetry-settings__preview" :data-telemetry-next="nextState">
-                    <Transition name="telemetry-settings-fade" mode="out-in" @before-leave="lockHeight" @after-leave="afterLeave" @enter="followHeight">
-                        <div v-if="body !== null" :key="`body:${body}`" class="telemetry-settings__code">
-                            <CodeBlock :lines="bodyLines" :label="`POST ${INGEST_PATHS.daily}`" data-telemetry-preview-body />
-                            <CopyButton :text="body" icon-only class="telemetry-settings__copy" data-telemetry-preview-copy />
-                        </div>
-                        <p v-else-if="nextText !== null" :key="nextText" class="telemetry-settings__next" role="status">{{ nextText }}</p>
-                    </Transition>
-                </div>
-            </Collapsible>
-        </section>
-
-        <div class="telemetry-settings__footer">
-            <Button variant="ghost" size="sm" data-telemetry-details @click="details = true">{{ text("page.details") }}</Button>
-        </div>
+            <div>
+                <SettingsActionRow v-slot="{describedby}" :title="text('page.lastSent.title')">
+                    <span class="telemetry-settings__sent">
+                        <Transition name="telemetry-settings-fade" mode="out-in">
+                            <span
+                                :key="lastSentText"
+                                class="telemetry-settings__fact"
+                                :class="{'is-muted': lastSent === null || lastSent.state !== 'date'}"
+                                :data-telemetry-last-sent="lastSent?.state"
+                            >{{ lastSentText }}</span>
+                        </Transition>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            :aria-expanded="previewOpen ? 'true' : 'false'"
+                            :aria-controls="regionId"
+                            :aria-describedby="describedby"
+                            data-telemetry-preview
+                            @click="previewOpen = !previewOpen"
+                        >{{ text(previewOpen ? "page.preview.hide" : "page.preview.show") }}</Button>
+                    </span>
+                </SettingsActionRow>
+                <Collapsible :open="previewOpen">
+                    <div :id="regionId" ref="previewBox" class="telemetry-settings__preview" :data-telemetry-next="nextState">
+                        <Transition name="telemetry-settings-fade" mode="out-in" @before-leave="lockHeight" @after-leave="afterLeave" @enter="followHeight">
+                            <div v-if="body !== null" :key="`body:${body}`" class="telemetry-settings__code">
+                                <CodeBlock :lines="bodyLines" :label="`POST ${INGEST_PATHS.daily}`" data-telemetry-preview-body />
+                                <CopyButton :text="body" icon-only class="telemetry-settings__copy" data-telemetry-preview-copy />
+                            </div>
+                            <p v-else-if="nextText !== null" :key="nextText" class="telemetry-settings__next" role="status">{{ nextText }}</p>
+                        </Transition>
+                    </div>
+                </Collapsible>
+            </div>
+        </SettingsGroup>
         <TelemetryDetailsDialog v-model:open="details" />
     </div>
 </template>
 
 <style scoped>
-.telemetry-settings__group {
-    display: flex;
-    flex-direction: column;
-}
-
-.telemetry-settings__group + .telemetry-settings__group {
-    margin-top: var(--space-7);
-}
-
-/* 同网络页的小组标题：带分隔线的小号粗体。 */
-.telemetry-settings__title {
-    margin: 0 0 var(--space-1);
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
-}
-
-/* 从属于“基础统计”的两行缩进一格（第 1 轮评审板的定稿）。 */
-.telemetry-settings__sub {
-    padding-left: var(--space-6);
+.telemetry-settings__sent {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
 }
 
 /* 说明与原因叠在同一格：两段都占位，看得见的那段不透明。 */
@@ -268,13 +244,13 @@ const details = ref(false);
 }
 
 .telemetry-settings__preview {
-    padding: var(--space-2) 0 var(--space-1);
+    padding-bottom: var(--space-5);
     transition-property: height;
     transition-duration: var(--motion-move);
     transition-timing-function: var(--ease-layout);
 }
 
-/* 换内容、高度过渡期间：新内容比旧的高时不溢出到页底上。 */
+/* 换内容、高度过渡期间：新内容比旧的高时不溢出到卡片外。 */
 .telemetry-settings__preview[data-resizing] {
     overflow: hidden;
 }
@@ -294,12 +270,6 @@ const details = ref(false);
     margin: 0;
     font-size: var(--text-sm);
     color: var(--text-muted);
-}
-
-.telemetry-settings__footer {
-    display: flex;
-    margin-top: var(--space-5);
-    margin-left: calc(-1 * var(--space-3));
 }
 
 .telemetry-settings-fade-enter-active,

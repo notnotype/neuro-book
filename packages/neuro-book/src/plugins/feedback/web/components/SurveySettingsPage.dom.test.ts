@@ -1,7 +1,7 @@
 /**
  * SurveySettingsPage（同名 .md；docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：配置服务是设置场景的局部宿主（产品里同一个
- * 配置实例，用户层在内存里），页面写的是真的设置。“邀请我参加问卷”写用户层、写失败交给窗口；每份问卷一行，行尾按状态写；“参加”
- * “取消发送”交给宿主；组标题旁的提示与空态。什么时候重读在宿主（`web/settings-page.ts`）。
+ * 配置实例，用户层在内存里），页面写的是真的设置。“有问卷时邀请我”写用户层、写失败交给窗口；每份问卷一行，行尾按状态写；“参加”
+ * “取消发送”与打开反馈窗口交给宿主；取不到问卷的原因与没有问卷写在“当前问卷”一行。什么时候重读在宿主（`web/settings-page.ts`）。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
@@ -106,11 +106,25 @@ describe("SurveySettingsPage", () => {
         expect(rowButtons("s-pending")).toEqual(["参加"]);
     });
 
-    it("组标题旁的提示：联网的前提不满足时写原因（优先于暂时取不到），页面上只有一处；没有问卷时写空态", async () => {
+    it("“记下的问题”写几份、几份没发，“看看”“写一封”交给宿主打开反馈窗口；这个窗口打不开时没有这两行", async () => {
+        const {wrapper} = await render();
+        const opener = (tab: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-feedback-open='${tab}']`);
+        const recorded = (): string | undefined => document.querySelector("[data-feedback-recorded]")?.textContent?.trim();
+        expect([opener("issues"), opener("write")]).toEqual([null, null]);
+        await wrapper.setProps({canOpen: true, issueCounts: {total: 3, pending: 2}});
+        expect(recorded()).toBe("3 份，2 份没发");
+        opener("issues")!.click();
+        opener("write")!.click();
+        expect(wrapper.emitted("open")).toEqual([["issues"], ["write"]]);
+        await wrapper.setProps({issueCounts: {total: 3, pending: 0}});
+        expect(recorded()).toBe("3 份");
+        await wrapper.setProps({issueCounts: {total: 0, pending: 0}});
+        expect(recorded()).toBe("还没有");
+    });
+
+    it("“当前问卷”一行：联网的前提不满足时写原因（优先于暂时取不到），页面上只有一处；没有问卷时写空态", async () => {
         const {wrapper} = await render({view: {network: "dev", stale: false, entries: []}});
         expect(notices()).toEqual([["dev", "此构建不取问卷"]]);
-        // 空态那一行照样在，只是不带提示的属性。
-        expect(document.querySelector(".survey-settings__empty")?.textContent?.trim()).toBe("现在没有问卷");
 
         await wrapper.setProps({view: {network: "env", stale: true, entries: []}});
         await flushPromises();
@@ -119,7 +133,6 @@ describe("SurveySettingsPage", () => {
         await wrapper.setProps({view: {...VIEW, stale: true}});
         await flushPromises();
         expect(notices()).toEqual([["stale", "暂时取不到新的问卷"]]);
-        expect(document.querySelector(".survey-settings__empty")).toBeNull();
 
         await wrapper.setProps({view: {network: "ok", stale: false, entries: []}});
         await flushPromises();
@@ -130,7 +143,6 @@ describe("SurveySettingsPage", () => {
         await render({view: null});
         expect(document.querySelectorAll("[data-feedback-survey]")).toHaveLength(0);
         expect(notices()).toEqual([]);
-        expect(document.querySelector(".survey-settings__empty")).toBeNull();
     });
 
     it("开关写用户层；写失败交给窗口、开关回到配置服务的值；不可写时停用", async () => {
@@ -146,7 +158,7 @@ describe("SurveySettingsPage", () => {
         const failed = await render({failWrites: true});
         toggle().click();
         await flushPromises();
-        expect(failed.failures).toEqual(["邀请我参加问卷"]);
+        expect(failed.failures).toEqual(["有问卷时邀请我"]);
         expect(failed.settings.get(invites)).toBe(true);
         expect(toggle().getAttribute("aria-checked")).toBe("true");
 
@@ -185,16 +197,14 @@ describe("SurveySettingsPage 的发送设置行（输出 8、10）", () => {
         return {api, store};
     }
 
-    const issueRow = (): HTMLElement => document.querySelector<HTMLElement>(".survey-settings__group [data-settings-action-row]")!;
+    const issueRow = (): HTMLElement => document.querySelector<HTMLElement>(`[data-settings-item="${feedbackSettings.settings.issueReports.key}"]`)!;
     const options = (): HTMLButtonElement[] => [...issueRow().querySelectorAll<HTMLButtonElement>("button[role='radio']")];
     const checked = (): string[] => options().filter((button) => button.getAttribute("aria-checked") === "true").map((button) => button.textContent?.trim() ?? "");
 
-    it("是页面最上面的一组；标题写“把 Agent 遇到的问题发给开发者”，两个选项“自动发送”“不发送”", async () => {
+    it("标题写“Agent 碰到问题时”，两个选项“自动发给开发者”“不发”", async () => {
         await renderRow();
-        const groups = [...document.querySelectorAll(".survey-settings__group")];
-        expect(groups[0]!.contains(issueRow())).toBe(true);
-        expect(issueRow().textContent).toContain("把 Agent 遇到的问题发给开发者");
-        expect(options().map((button) => button.textContent?.trim())).toEqual(["自动发送", "不发送"]);
+        expect(issueRow().textContent).toContain("Agent 碰到问题时");
+        expect(options().map((button) => button.textContent?.trim())).toEqual(["自动发给开发者", "不发"]);
     });
 
     it("没回答过：两项都不选；选一项就写服务端，行随之选中；没有“恢复默认”、没有已修改的点", async () => {
@@ -205,7 +215,7 @@ describe("SurveySettingsPage 的发送设置行（输出 8、10）", () => {
         options()[0]!.click();
         await flushPromises();
         expect(api.current.setting).toBe("auto");
-        expect(checked()).toEqual(["自动发送"]);
+        expect(checked()).toEqual(["自动发给开发者"]);
         expect(issueRow().getAttribute("data-feedback-issue-setting")).toBe("auto");
         // 这个设置只能回答、不能撤回：行里只有两个选项，没有恢复默认的按钮与已修改的点。
         expect(issueRow().querySelectorAll("button")).toHaveLength(2);
@@ -214,12 +224,12 @@ describe("SurveySettingsPage 的发送设置行（输出 8、10）", () => {
         options()[1]!.click();
         await flushPromises();
         expect(api.current.setting).toBe("never");
-        expect(checked()).toEqual(["不发送"]);
+        expect(checked()).toEqual(["不发"]);
     });
 
     it("已经选过的：打开就是选中的那一项", async () => {
         await renderRow({setting: "never"});
-        expect(checked()).toEqual(["不发送"]);
+        expect(checked()).toEqual(["不发"]);
         expect(issueRow().getAttribute("data-feedback-issue-setting")).toBe("never");
     });
 
@@ -241,7 +251,7 @@ describe("SurveySettingsPage 的发送设置行（输出 8、10）", () => {
         await window.answer("auto");
         window.stop();
         await flushPromises();
-        expect(checked()).toEqual(["自动发送"]);
+        expect(checked()).toEqual(["自动发给开发者"]);
     });
 
     it("还没读到状态：两项停用、都不选", async () => {

@@ -1,5 +1,5 @@
 /**
- * “搜索与网页”页在 Lab 与 DOM 测试里用的远程合同替身：密钥状态在内存里，写方法照服务端的语义改状态（docs/specs/web/tools.md
+ * “上网查资料”一组在 Lab 与 DOM 测试里用的远程合同替身：密钥状态在内存里，写方法照服务端的语义改状态（docs/specs/web/tools.md
  * 输出 16 到 19 里页面看得到的部分）。页面与服务端的真实来回由 `web-tools/search-store.test.ts` 与 `e2e/web-settings.e2e.ts` 验。
  * 检测不发请求：按 `check` 给的结果作答，`"hang"` 一直挂着（看“检测中”），`"unknown"` 以结果未知结束（看“没检成”）。
  */

@@ -8,6 +8,7 @@ import type {LayoutDropAction, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect} fr
 
 import {Type} from "typebox";
 
+import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {DisplayText} from "nbook/shared/localized-text";
 import {defineSetting} from "nbook/shared/settings";
 
@@ -217,6 +218,9 @@ export type {ThemeDeclaration} from "./themes";
 /** 选项提供者（`settings.choices`），工作台的浏览器入口贡献。 */
 export const THEME_CHOICES_PROVIDER = "nbook.workbench.themes";
 
+/** 设置窗口“外观”页里的“主题”分区；标题取约定键 `settingsPages.themes.title`（本地 id 是去掉插件 id 的 `themes`）。 */
+export const THEME_SETTINGS_PAGE = "nbook.workbench.themes";
+
 /** 产品主题（docs/specs/theme/skins.md）；值是 `workbench.themes` 的贡献 id，可以是插件给的，所以不列枚举。两层都允许，项目可以给自己定一套。 */
 export const themeSetting = defineSetting({
     plugin: "nbook.workbench",
@@ -224,11 +228,20 @@ export const themeSetting = defineSetting({
     schema: Type.String({minLength: 1}),
     default: "nbook",
     description: workbenchText("settings.theme.description"),
-    section: "nbook.appearance",
-    group: "ui",
+    section: THEME_SETTINGS_PAGE,
     order: 10,
     choices: {from: THEME_CHOICES_PROVIDER},
 });
+
+/** 拖动的细项，放在设置窗口的“高级”页；拖动手感（`dragFeel`）是常用的那一项，留在“外观”。 */
+export const DRAG_SECTION = "nbook.workbench.drag";
+export const DRAG_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-move",
+    category: "app",
+    place: "advanced",
+    order: 30,
+    keywords: [workbenchText("settingsSections.drag.keywords.details"), workbenchText("settingsSections.drag.keywords.sectors")],
+};
 
 /**
  * 拖动时把落点分区画出来（docs/specs/ui/workbench-layout.md“落点分区”）。只有用户层：这是个人的操作习惯，项目文件不该替人改。
@@ -240,8 +253,7 @@ export const dropSectorsSetting = defineSetting({
     default: true,
     description: workbenchText("settings.dropSectors.description"),
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 30,
 });
 
@@ -272,8 +284,7 @@ export const dragCardShrinkSetting = defineSetting({
     schema: Type.Union([Type.Literal("strip"), Type.Literal("panel")]),
     default: "strip",
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 42,
     choices: [
         {value: "strip", title: workbenchText("settings.dragCardShrink.choices.strip.title")},
@@ -290,10 +301,8 @@ export const dragCardRefreshSetting = defineSetting({
     name: "dragCardRefresh",
     schema: Type.Union([Type.Literal("display"), Type.Literal("60"), Type.Literal("30")]),
     default: "display",
-    description: workbenchText("settings.dragCardRefresh.description"),
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 43,
     choices: [
         {value: "display", title: workbenchText("settings.dragCardRefresh.choices.display.title")},
@@ -311,8 +320,7 @@ export const dropSplitSetting = defineSetting({
     schema: Type.Union([Type.Literal("half"), Type.Literal("shared")]),
     default: "half",
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 45,
     choices: [
         {value: "half", title: workbenchText("settings.dropSplit.choices.half.title")},
@@ -326,8 +334,7 @@ export const appearanceSetting = defineSetting({
     name: "appearance",
     schema: Type.Union([Type.Literal("light"), Type.Literal("dark"), Type.Literal("system")]),
     default: "light",
-    section: "nbook.appearance",
-    group: "ui",
+    section: THEME_SETTINGS_PAGE,
     order: 20,
     choices: [
         {value: "light"},

@@ -28,7 +28,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, reactive, ref, shallowRef, useId, watch} from "vue";
 
 import {canonical} from "nbook/plugins/settings/shared/layers";
-import {settingHints} from "nbook/plugins/settings/web/setting-form";
+import {settingHints} from "nbook/ui/settings/setting-form";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {resolverFor} from "nbook/shared/localized-text";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";

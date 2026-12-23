@@ -135,7 +135,8 @@ function handleChange(event: Event): void {
                 <path d="M2.5 6.2L5 8.7L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </span>
-        <span v-if="hasText()" class="inline-flex flex-col">
+        <!-- min-w-0：调用方把整个复选框放进窄格里时，插槽里的长名字能截断，不撑出去。 -->
+        <span v-if="hasText()" class="inline-flex min-w-0 flex-col">
             <slot>{{ props.label }}</slot>
             <span v-if="props.description" class="text-xs text-[var(--text-muted)] mt-0.5">{{ props.description }}</span>
         </span>

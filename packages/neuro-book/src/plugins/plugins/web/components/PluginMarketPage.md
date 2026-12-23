@@ -6,11 +6,11 @@
 
 # PluginMarketPage
 
-插件页（[`PluginsPage`](./PluginsPage.md)）左栏选中“市场”时的右栏：上面是“市场源”（添加、刷新、移除、停用或启用官方市场），下面是“浏览”（搜索、范围、结果与安装）。行为见 [`runtime/plugin-marketplace.md`](../../../../../../../docs/specs/runtime/plugin-marketplace.md) 输出 14 到 16。只画与发事件：请求、搜索与失败说明在页面持有的 `../market-state.ts`（`useMarkets`），从市场安装走页面的确认框流程。
+插件页（[`PluginsPage`](./PluginsPage.md)）里面那一层“市场”，标题与返回由页面画：上面是“市场源”（添加、刷新、移除、停用或启用官方市场），下面是“浏览”（搜索、范围、结果与安装）。行为见 [`runtime/plugin-marketplace.md`](../../../../../../../docs/specs/runtime/plugin-marketplace.md) 输出 14 到 16。只画与发事件：请求、搜索与失败说明在页面持有的 `../market-state.ts`（`useMarkets`），从市场安装走页面的确认框流程。
 
 ## 布局与交互
 
-- 标题“市场”与摘要（“N 个可用市场 · M 个插件”，可用 = 启用着且取到过索引）。读取中是转圈；读不到列表是原因与“重试”（`data-plugin-market-load-failure`、`data-plugin-market-retry`）。
+- 摘要（“N 个可用市场 · M 个插件”，可用 = 启用着且取到过索引）。读取中是转圈；读不到列表是原因与“重试”（`data-plugin-market-load-failure`、`data-plugin-market-retry`）。
 - 市场源一节：节标题就是开合按钮（`data-plugin-market-sources-toggle`，`aria-expanded`），平时只剩这一行摘要：一枚状态点（每个源一枚，`data-plugin-market-summary-dot`，取值同行上的状态点）、“N 个市场 · N 个旧副本 · N 个刷新失败”（`data-plugin-market-sources-summary`，`aria-live="polite"`；N 是全部源数，与页头“N 个可用市场”各管各的，计数为 0 的段不写）。**开合规则**：默认收起；列表读完（不在读取中）而可用市场为 0 时自动展开，只自动展开、不自动收起，且只在读完这一刻判断（读取中可用数也是 0，在那时展开会让页面一打开就永久展开；官方上线前去添加第三方市场时可用数从 0 变 1，正在看的那一行不能消失）；开合状态在组件内，换页后回到默认。
   展开后是各源一行 `data-plugin-market-row`（key），行上 `data-plugin-market-state` 是合同的状态（`unavailable`、`fresh`、`stale`、`failed`），再下面是“添加市场…”（`data-plugin-market-add`，也在折叠区里）。每行两行等高：第一行是名字（`data-plugin-market-name`，官方写“官方市场”，第三方写索引自称的名字，没有名字写 key；不缩，最多占行宽一半）、官方或第三方徽标、插件数、地址（先缩，省略号）；第二行是状态文字的固定两行槽位，前面一枚同色状态点（`data-plugin-market-dot`：停用与尚未开放空心、最新绿、旧副本琥珀、失败红）：官方未开放写“尚未开放”，停用写“已停用”，刚刚刷新或添加成功写“刚刚更新”，其余写“更新于 时刻”“刷新失败：原因，用的是 时刻 的副本”“刷新失败：原因”，原因是失败码的固定文字，最多两行；服务端的 `detail`（诊断原文，不随界面语言）只放进悬停提示 `title`；刷新时跳过了条目时旁边有提示。右侧是“刷新”（未开放与停用时停用并说明原因，进行中转圈）与“更多”菜单（`data-plugin-market-more`；官方的“停用”或“启用”，第三方的“移除”，`data-plugin-market-toggle`、`data-plugin-market-remove` 落在菜单项的文字上）。刷新进行中（含别的市场的刷新）、市场在保存改动或页面在处理别的操作时，停用或启用、添加、移除、安装与别的刷新都停用，悬停说明写出原因（`blockedReason`；菜单项停用时说明写在项上），不留点了却被丢掉的按钮。状态变化的播报在摘要上，各行不再各自播报，变化不推开周围内容。
 - 失败说明：刷新、停用或启用官方市场与从市场安装的取得、预览失败，写在标题行右侧（`notice`，`role="alert"`，最多两行，全文在 `title`；标题行固定高度，出现与消失不推动下面的内容，页面也不滚动）；下一次操作开始、换页时清掉。添加与移除的失败写在各自对话框里。

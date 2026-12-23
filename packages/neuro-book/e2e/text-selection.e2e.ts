@@ -19,6 +19,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {openSessionsView} from "./agent-chat";
 import {enterIdeMode, startProductServer} from "./fixtures";
 import {sectionTitle} from "./support/explorer";
+import {openSettingsAt, settingsWindow} from "./support/settings";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -101,8 +102,9 @@ async function openNote(page: Page): Promise<void> {
 }
 
 async function openSettings(page: Page): Promise<Locator> {
-    await page.keyboard.press("Control+,");
-    const window = page.locator("[data-settings-window]");
+    // “服务商与模型”页里小组标题、行标题与说明都有。
+    await openSettingsAt(page, "models");
+    const window = settingsWindow(page);
     await expect(window.locator(".settings-row__description").first()).toBeVisible();
     return window;
 }
@@ -131,8 +133,8 @@ async function expectWorkbenchChrome(page: Page): Promise<void> {
 }
 
 async function expectSettingsChrome(window: Locator): Promise<void> {
-    await expectNotSelectable(window.locator(".settings-window__nav"), "写作助手");
-    await expectNotSelectable(window.locator(".settings-list-section__group-title"), (await window.locator(".settings-list-section__group-title").first().innerText()).trim());
+    await expectNotSelectable(window.locator(".settings-side__nav"), "写作与编辑");
+    await expectNotSelectable(window.locator(".settings-group__title"), (await window.locator(".settings-group__title").first().innerText()).trim());
 }
 
 test("桌面：工作台里框架文字不可选，正文与其中不可编辑的原样块可选", async ({page}) => {

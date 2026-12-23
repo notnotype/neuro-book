@@ -26,7 +26,8 @@
     },
     "keywords": {
         "words": "字数",
-        "usage": "模型用量"
+        "usage": "模型用量",
+        "clear": "清除全部统计数据"
     },
     "page": {
         "loading": "正在读取…",
@@ -102,11 +103,15 @@
         "total": "合计"
     },
     "settings": {
-        "group": "数据",
+        "group": "我写了多少",
+        "figures": {
+            "today": "今天",
+            "month": "这个月",
+            "cost": "这个月模型花了",
+            "unit": "字"
+        },
         "clear": {
-            "title": "清除全部统计数据",
-            "description": "删除本机记下的全部统计，删除后找不回",
-            "button": "清除…",
+            "button": "清除全部统计…",
             "confirmTitle": "清除全部统计数据？",
             "confirmDescription": "本机记下的每天字数、模型用量与错误次数都会删除，无法恢复。作品、设置与 Agent 会话不受影响。",
             "confirm": "清除",
@@ -118,11 +123,7 @@
                 "other": "没有清除：连不上本机服务，请再试一次"
             }
         },
-        "open": {
-            "group": "查看",
-            "title": "统计",
-            "button": "打开统计"
-        }
+        "open": "打开统计"
     },
     "writing": {
         "words": "{{value}} 字",

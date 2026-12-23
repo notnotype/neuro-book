@@ -28,9 +28,9 @@ import {createStickerPicker} from "./picker-service";
 import {memoryRecent, recentPort, recentStickersStore} from "./recent";
 import {createStickerDirectory} from "./resolver";
 
-/** 设置窗口里的“表情包”分区（docs/specs/agent/stickers.md 输出 25）：分类 `ai`，排在 Skill 之后，只有用户层。 */
+/** 设置窗口里的“表情包”分区（docs/specs/agent/stickers.md 输出 25）：在“Bot”页里，只有用户层。 */
 export const PACKS_SECTION = "nbook.stickers.packs";
-const PACKS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sticker", category: "ai", order: 32, layers: ["user"], layout: "fill", description: stickersText("settingsPages.packs.description")};
+const PACKS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sticker", category: "ai", place: "bots", order: 30, layers: ["user"], layout: "fill", description: stickersText("settingsPages.packs.description")};
 
 export const stickersBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

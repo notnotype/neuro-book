@@ -27,15 +27,19 @@ import type {WrittenSettingsSectionDeclaration} from "./sections";
 import {settingsText} from "./text";
 
 export {SETTINGS_POINT};
-export {SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_SECTION_CATEGORIES, SETTINGS_SECTIONS_POINT, settingsChoicesEvent, settingsPageEvent} from "./sections";
-export type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsSectionCategory, SettingsSectionDeclaration, WrittenSettingsSectionDeclaration} from "./sections";
+export {SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_PLACE_GROUPS, SETTINGS_PLACES, SETTINGS_SECTION_CATEGORIES, SETTINGS_SECTIONS_POINT, settingsChoicesEvent, settingsPageEvent} from "./sections";
+export type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsPlace, SettingsSectionCategory, SettingsSectionDeclaration, WrittenSettingsSectionDeclaration} from "./sections";
 
 /** 插件依赖它取得按调用方生成的配置服务。 */
 export const settingsKey: ServiceKey<SettingsService> = defineServiceKey<SettingsService>("nbook.settings/settings");
 
-/** 设置窗口左栏的一节（`SettingsCatalogView`）。 */
+/** 设置窗口里的一节（`SettingsCatalogView`）。 */
 export interface SettingsCatalogSection {
     readonly id: string;
+    /** 它在左栏的哪一项里：几节可以叠在同一项里。 */
+    readonly nav: string;
+    /** 在那一项里只是一行入口，点开才看得到内容（占满整块、又和别的节叠在一起的）。 */
+    readonly entry: boolean;
     readonly title: string;
     /** `page`：由页面自己画，没有设置行；`file`：设置文件视图。 */
     readonly kind: "list" | "page" | "file";
@@ -86,14 +90,15 @@ export const SETTINGS_WINDOW_OPEN_KEY = "nbook.settings/windowOpen";
 
 export const APPEARANCE_SECTION = "nbook.appearance";
 
-/** 外观分区：工作台的主题、明暗（小组 ui）与本插件的界面语言（小组 language）按 `section` 指向它。 */
+/** 外观分区：工作台的拖动手感与本插件的界面语言按 `section` 指向它；主题与正文排版各有自己的页面，排在它前面。 */
 export const APPEARANCE_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     // 标题与小组标题省略，登记时补约定键 settingsSections.nbook.appearance.*；描述是可选字段，要写出来。
     description: settingsText("settingsSections.nbook.appearance.description"),
     icon: "i-lucide-palette",
     category: "app",
-    order: 10,
-    groups: [{id: "ui"}, {id: "language"}],
+    place: "appearance",
+    order: 20,
+    groups: [{id: "ui"}],
 };
 
 /**
@@ -108,7 +113,7 @@ export function localeSettingFor(locales: readonly HostLocale[]): SettingDefinit
         default: "zh-CN",
         layers: ["user"],
         section: APPEARANCE_SECTION,
-        group: "language",
+        group: "ui",
         order: 10,
         choices: locales.map((locale) => ({value: locale.tag, title: {"zh-CN": locale.name, "en-US": locale.name}})),
     });

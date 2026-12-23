@@ -1,7 +1,7 @@
 /**
  * 外部 Agent 的审批卡与设置页在真实 Chrome 与生产构建上的验收（docs/specs/agent/external.md 输出 20，agent/mcp-server.md 输出 12）：
  * 外部 Agent 是测试进程里的官方 MCP 客户端，连的是真的服务端；卡在页面底部居中、不抢焦点，拒绝带附言、批准，文件跟着变。
- * 设置页写出现状，“更改”打开那两项设置所在的分区。
+ * 设置的“外部 Agent”页上半段是能不能读写、写入要不要先问，下半段是怎么接进来。
  */
 
 import {randomUUID} from "node:crypto";
@@ -17,6 +17,7 @@ import {mcpUrl} from "nbook/plugins/mcp-server/shared/contracts";
 
 import {startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 test.describe.configure({mode: "serial"});
 test.use({viewport: {width: 1440, height: 900}});
@@ -97,16 +98,24 @@ test("外部写入在页面底部居中等批准：不抢焦点，拒绝带附�
     expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满推开门，屋里没人。\n");
 });
 
-test("设置页写出外部写入的现状，“更改”打开运行可靠性分区；配置里是这个应用的地址", async ({page}) => {
+test("设置的“外部 Agent”页：配置里是这个应用的地址；改成“改稿放手”后外部写入不再出卡，关掉总开关接法收起、调用被拒绝", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await page.locator("[data-settings-window]").getByRole("button", {name: "外部 Agent", exact: true}).click();
-    await expect(page.locator("[data-mcp-access]")).toContainText("每次询问");
-    await expect(page.locator("[data-mcp-config='codex'] code")).toContainText(new URL(server.url).origin);
-    await page.locator("[data-mcp-change-access]").click();
-    await expect(page.locator("[data-settings-nav-current]")).toHaveText("运行可靠性");
+    await openSettingsAt(page, "external");
+    const approval = page.locator("[data-settings-row='nbook.agent/externalApprovalMode']");
+    await expect(approval.getByRole("radio", {name: "每次先问"})).toBeChecked();
+    const codex = page.locator("[data-mcp-config='codex'] code");
+    await expect(codex).toContainText(new URL(server.url).origin);
+
+    await approval.getByRole("radio", {name: "改稿放手"}).click();
+    await expect(approval).toHaveAttribute("data-settings-row-modified", "");
+    const client = await connect();
+    expect((await write(client, "林小满关上门。\n")).isError ?? false).toBe(false);
+    expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满关上门。\n");
+
+    await page.locator("[data-settings-row='nbook.agent/externalCalls']").getByRole("switch").click();
+    await expect(codex).toHaveCount(0);
+    const refused = await write(client, "全部重写\n");
+    expect(textOf(refused)).toContain("external-disabled");
+    expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满关上门。\n");
 });

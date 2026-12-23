@@ -83,7 +83,7 @@ interface EditorEditing {
 
 公开键（布尔，`nbook.editor/` 下，未就绪为假；除 `toolbarVisible`、`commentMargin` 读设置与记录外都读活动控件）：`canFormat`、`canConvertBlock`、`hasSelection`、`toolbarVisible`、`hasComments`（活动控件提供批注页边）、`commentMargin`（这部作品的页边开关开着、且右缘没被场景里别的东西占着，读本机记录与右缘，不看活动控件），以及勾选状态 `formatBold`、`formatItalic`、`formatStrike`、`formatCode`、`formatSuperscript`、`formatSubscript`、`formatHeading1`、`formatHeading2`、`formatHeading3`、`formatBulletList`、`formatOrderedList`、`formatTaskList`、`formatQuote`、`formatCallout`、`formatCodeBlock`、`formatLink`（光标在链接里，planned）。
 
-设置：`nbook.editor/markdownToolbar`（布尔，缺省开）、`nbook.editor/markdownToolbarPlacement`（`full`、`merged`、`bottom`，缺省 `full`），在设置窗口“编辑器”分区。页边开关不是设置（输出 33）。图片存放位置（输出 56）：`nbook.editor/imageLocation`（`folder`、`root`、`same`、`sibling`，缺省 `folder`）与 `nbook.editor/imageFolder`（目录名，缺省 `插图`），同在“编辑器”分区，两层都能设、项目层优先，所以一部作品里的设置跟着作品走。
+设置：`nbook.editor/markdownToolbar`（布尔，缺省开）、`nbook.editor/markdownToolbarPlacement`（`full`、`merged`、`bottom`，缺省 `full`），在设置窗口的“写作与编辑”页。页边开关不是设置（输出 33）。图片存放位置（输出 56）：`nbook.editor/imageLocation`（`folder`、`root`、`same`、`sibling`，缺省 `folder`）与 `nbook.editor/imageFolder`（目录名，缺省 `插图`），也在这一页，两层都能设、项目层优先，所以一部作品里的设置跟着作品走。
 
 菜单位置（规则见 [`workbench.menus`](menus.md)；五个位置都有 `context: "resource"` 给出 `{address}`）：`editor.toolbar`（`icon`、`placement`）、`editor.selection`（`icon`）、`editor.slash`（`icon`）、`editor.block`（`icon`）、`editor.body-context`（`icon`）。
 

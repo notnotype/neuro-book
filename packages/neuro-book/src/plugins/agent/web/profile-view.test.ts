@@ -11,7 +11,7 @@ import type {ToolBinding} from "../shared/profile-tools";
 import type {SkillEntry} from "../shared/skills";
 import enUS from "../locales/en-US.json";
 import zhCN from "../locales/zh-CN.json";
-import {FOLLOW_APPROVAL, FOLLOW_MODEL, modelChoiceOf, withApprovalChoice, withModelChoice} from "./profile-edits";
+import {FOLLOW_MODEL, modelChoiceOf, withModelChoice} from "./profile-edits";
 import {GONE_GROUP, objectAwareChange, objectRowId, profileViews} from "./profile-view";
 import type {ProfileModels} from "./profile-view";
 
@@ -61,20 +61,16 @@ describe("模型一行的取值与写回", () => {
 
     test("写：选模型清掉角色，选角色清掉模型，跟随默认两个都删；别的字段与别的 Profile 不动", () => {
         const other = {model: "p/b"};
-        const current = {x: {role: "fast", approvalMode: "auto" as const}, y: other};
-        expect(withModelChoice(current, "x", "p/a")).toEqual({x: {model: "p/a", approvalMode: "auto"}, y: other});
+        const skills = {added: [], removed: ["user.outline"]};
+        const current = {x: {role: "fast", skills}, y: other};
+        expect(withModelChoice(current, "x", "p/a")).toEqual({x: {model: "p/a", skills}, y: other});
         expect(withModelChoice({x: {model: "p/a"}, y: other}, "x", "role:fast")).toEqual({x: {role: "fast"}, y: other});
-        expect(withModelChoice(current, "x", FOLLOW_MODEL)).toEqual({x: {approvalMode: "auto"}, y: other});
+        expect(withModelChoice(current, "x", FOLLOW_MODEL)).toEqual({x: {skills}, y: other});
     });
 
-    test("写：都空了不留这个 key", () => {
+    test("写：都空了不留这个 key；不再生效的审批模式一并去掉", () => {
         expect(withModelChoice({x: {model: "p/a"}}, "x", FOLLOW_MODEL)).toEqual({});
-        expect(withApprovalChoice({x: {approvalMode: "yolo"}}, "x", FOLLOW_APPROVAL)).toEqual({});
-    });
-
-    test("审批模式：跟随默认不写哨兵", () => {
-        expect(withApprovalChoice({}, "x", "auto")).toEqual({x: {approvalMode: "auto"}});
-        expect(JSON.stringify(withApprovalChoice({x: {model: "p/a", approvalMode: "auto"}}, "x", FOLLOW_APPROVAL))).toBe(JSON.stringify({x: {model: "p/a"}}));
+        expect(withModelChoice({x: {model: "p/a", approvalMode: "yolo"}}, "x", FOLLOW_MODEL)).toEqual({});
     });
 });
 
@@ -177,17 +173,10 @@ describe("问题与状态", () => {
         }
     });
 
-    test("来源：内置、我写的、插件名；后台的没有审批一行", () => {
+    test("来源：内置、我写的、插件名", () => {
         expect(view({}).source).toBe("内置");
         expect(view({entry: entry({source: "user"})})).toMatchObject({source: "我写的", user: true});
         expect(view({entry: entry({source: "plot"})}).source).toBe("插件 plot");
-        expect(view({entry: entry({hidden: true})}).approval).toBeNull();
-    });
-
-    test("审批模式的说明：选 auto、yolo 时换成后果", () => {
-        expect(view({}).approval?.value).toBe(FOLLOW_APPROVAL);
-        expect(view({setting: {approvalMode: "auto"}}).approval?.hint).toContain("漏判");
-        expect(view({setting: {approvalMode: "yolo"}}).approval?.hint).toContain("拒绝规则");
     });
 });
 
@@ -398,7 +387,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
     test("声明全部：目录里的都列出，我的在前、插件的按插件名、内置在后；未初始化的标出；去掉的收在最后一组“已去掉”，能加回", () => {
         const field = skillsOf({entry: entry({skills: {allowed: "all"}}), setting: {skills: {added: [], removed: ["user.tts-preview"]}}});
         expect(groups(field)).toEqual([
-            ["我的 Skill", ["user.style-guide", "user.epub-export:未初始化", "user.outline:无效"]],
+            ["我的本领", ["user.style-guide", "user.epub-export:未初始化", "user.outline:无效"]],
             ["文档工具", ["acme.docs.pdf"]],
             ["内置", ["builtin.chapter-summary"]],
             ["已去掉", ["user.tts-preview:加回"]],
@@ -411,12 +400,12 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         expect(groups(skillsOf({}))).toEqual([]);
         const field = skillsOf({entry: entry({skills: {allowed: ["user.style-guide", "user.gone"]}}), setting: {skills: {added: ["builtin.chapter-summary"], removed: []}}});
         expect(groups(field)).toEqual([
-            ["我的 Skill", ["user.style-guide"]],
+            ["我的本领", ["user.style-guide"]],
             ["内置", ["builtin.chapter-summary:我加的"]],
             ["已删除或不可用", ["user.gone"]],
         ]);
         expect(field?.groups.at(-1)?.tools[0]).toMatchObject({gone: true, summary: expect.stringContaining("没有找到")});
-        expect(field?.candidates.map((group) => [group.provider, group.tools.map((row) => row.id)])).toEqual([["我的 Skill", ["user.epub-export", "user.tts-preview"]], ["文档工具", ["acme.docs.pdf"]]]);
+        expect(field?.candidates.map((group) => [group.provider, group.tools.map((row) => row.id)])).toEqual([["我的本领", ["user.epub-export", "user.tts-preview"]], ["文档工具", ["acme.docs.pdf"]]]);
     });
 
     test("插件的 Skill 每个插件一组：没有显示名写插件 id，显示名撞了带上 id；无效的悬停写原因、不进候选；去掉的进“已去掉”；插件停用后白名单里留下的进“已删除或不可用”", () => {
@@ -429,7 +418,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         ];
         const field = skillsOf({entry: entry({skills: {allowed: "all"}}), setting: {skills: {added: ["acme.old.gone"], removed: ["zeta.tools.lint"]}}, skills});
         expect(field?.groups.map((group) => [group.id, group.provider, group.tools.map((row) => row.id)])).toEqual([
-            ["user", "我的 Skill", ["user.notes"]],
+            ["user", "我的本领", ["user.notes"]],
             ["plugin:acme.docs", "文档工具 · acme.docs", ["acme.docs.pdf", "acme.docs.raw"]],
             ["plugin:beta.docs", "文档工具 · beta.docs", ["beta.docs.ocr"]],
             ["gone", "已删除或不可用", ["acme.old.gone"]],
@@ -442,7 +431,7 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         // 没有显示名的插件组写插件 id；无效的不进候选。
         const later = skillsOf({entry: entry({skills: {allowed: []}}), skills});
         expect(later?.candidates.map((group) => [group.id, group.provider, group.tools.map((row) => row.id)])).toEqual([
-            ["user", "我的 Skill", ["user.notes"]],
+            ["user", "我的本领", ["user.notes"]],
             // 插件组按名字的本地化比较：拉丁字母在汉字前面；同名的按插件 id。
             ["plugin:zeta.tools", "zeta.tools", ["zeta.tools.lint"]],
             ["plugin:acme.docs", "文档工具 · acme.docs", ["acme.docs.pdf"]],
@@ -450,12 +439,10 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         ]);
     });
 
-    test("bots.md 输出 30：内置的通用助手（声明形状：不设 hidden、有 agents 与 skills）有审批行与 Skill 一节，与设了 hidden 的对照", () => {
+    test("bots.md 输出 30：内置的通用助手（声明形状：不设 hidden、有 agents 与 skills）有 Skill 一节，与设了 hidden 的对照", () => {
         const general = entry({key: "nbook.bots.general", name: "通用助手", source: "nbook.bots", icon: "i-lucide-messages-square", agents: {allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]}, skills: {allowed: "all"}});
-        expect(view({entry: general}).approval).not.toBeNull();
         expect(skillsOf({entry: general})).not.toBeNull();
         const background = {...general, hidden: true as const};
-        expect(view({entry: background}).approval).toBeNull();
         expect(skillsOf({entry: background})).toBeNull();
     });
 

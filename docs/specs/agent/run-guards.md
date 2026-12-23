@@ -28,7 +28,7 @@ owners:
 
 ## 输入与前置条件
 
-设置项（[`settings/configuration.md`](../settings/configuration.md)）都只允许用户层，0 表示关闭或不设，都显示在 `nbook.agent` 贡献的 list 分区“运行可靠性”（`category: "ai"`）里：
+设置项（[`settings/configuration.md`](../settings/configuration.md)）都只允许用户层，0 表示关闭或不设。前两项费用、重发次数与两个时限在 `nbook.agent` 贡献的 list 分区“花钱与重试”（“服务商与模型”页），派活与后台任务的四项在“聊天与派活”（“Bot”页），`toolLoopThreshold` 在“高级”页的“模型请求记录”里：
 
 | 设置 | 缺省 | 范围 | 含义 |
 |---|---|---|---|
@@ -103,7 +103,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts`（`test:l
 ## 实现合同
 
 - **公开入口**：扩展 id `nbook.agent.cost-guard`、`nbook.agent.loop-guard`（经 `agent.extensions` 贡献），扩展本身由 `@notnotype/nb-harness/kit/guards` 的 `costGuard`、`loopGuard` 按宿主给的 id 与设置建出：费用按会话树算（输出 13）由 `nbook.agent` 经 `costGuard` 的 `scope` 给出树的累计（`backend/subagents/tree-spend.ts`），`wait` 不算重复（输出 14）经 `loopGuard` 的 `waits` 给出工具 id；设置项见“输入与前置条件”；事件类型 `<扩展 id>/<名字>`。
-- **owner 与依赖方向**：`nbook.agent` 的服务端入口，既贡献也接收这两个扩展；费用累计读内核的 `ctx.spend`（[`harness/runtime.md`](../harness/runtime.md) 输出 70），重发由内核做，`nbook.agent` 只交次数；两个超时设置属于 `nbook.models`，只是显示在这里的分区。
+- **owner 与依赖方向**：`nbook.agent` 的服务端入口，既贡献也接收这两个扩展；费用累计读内核的 `ctx.spend`（[`harness/runtime.md`](../harness/runtime.md) 输出 70），重发由内核做，`nbook.agent` 只交次数；两个超时设置属于 `nbook.models`，只是显示在 `nbook.agent` 的分区里。
 - **关键不变量**：
   - 累计数在内核、按全部日志事件算，扩展不另记：旧会话打开时费用就是对的（nb-harness 的 `kit/guards/guards.test.ts`“验收 2”）。
   - 拦下的回复形状要完整、`cost` 写 0：缺字段时内核跳过这一层，请求照发；null 会让这次运行的费用总和变成未知（nb-harness 的 `kit/guards/guards.test.ts`“输出 4”）。

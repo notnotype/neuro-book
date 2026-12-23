@@ -15,7 +15,6 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
 import {defineSetting} from "nbook/shared/settings";
 
-import {projectsText} from "./text";
 import {TemplateDeclarationSchema} from "./templates";
 
 /** 书架案头的贡献位（别的插件往看板娘那一格上叠入口），声明在 `./desk`。 */
@@ -45,8 +44,6 @@ export const librarySetting = defineSetting({
     name: "library",
     schema: Type.String(),
     default: "",
-    // 标题省略，登记时补成约定键 `settings.library.title`；说明是可选字段，不补键，要自己写引用。
-    description: projectsText("settings.library.description"),
     layers: ["user"],
     section: "nbook.works",
 });

@@ -6,9 +6,32 @@ import type ExplorerTree from "nbook/plugins/explorer/web/components/ExplorerTre
 import type ExplorerFeedback from "nbook/plugins/explorer/web/components/ExplorerFeedback.vue";
 import type FilesExplorerView from "nbook/plugins/explorer/web/components/FilesExplorerView.vue";
 import type SessionsFrame from "nbook/plugins/explorer/web/components/SessionsFrame.vue";
+import type ExplorerSettingsPage from "nbook/plugins/explorer/web/components/ExplorerSettingsPage.vue";
+import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
+import {followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "nbook/plugins/explorer/shared/settings";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<SettingsPageSubject<typeof ExplorerSettingsPage>>({
+        component: "ExplorerSettingsPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "缺省：指着小树才有层级线"},
+            {id: "always", label: "层级线一直有，文件名后面不写 .md"},
+            {id: "book", label: "看着一本书：这本书不要层级线"},
+        ],
+        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/explorer/web/components/ExplorerSettingsPage.vue")).default, {
+            plugin: "nbook.explorer",
+            catalogs: explorerCatalogs,
+            settings: [indentGuidesSetting, hideMarkdownExtensionSetting, followConversationSetting] as ReadonlyArray<SettingDefinition<unknown>>,
+            layers: {
+                always: {user: {values: {[indentGuidesSetting.key]: "always", [hideMarkdownExtensionSetting.key]: true}}},
+                book: {layer: "project", project: {values: {[indentGuidesSetting.key]: "none"}}, projectTitle: "雾港"},
+            },
+        }),
+    }),
     defineLabFixture<typeof ExplorerRow>({
         component: "ExplorerRow",
         scenes: (() => {

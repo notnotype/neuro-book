@@ -1,16 +1,16 @@
 {
     "settings": {
         "proxyMode": {
-            "title": "Proxy mode",
+            "title": "Proxy",
             "choices": {
                 "system": {
                     "title": "Follow system"
                 },
                 "custom": {
-                    "title": "Custom"
+                    "title": "My own"
                 },
                 "direct": {
-                    "title": "Direct"
+                    "title": "No proxy"
                 }
             }
         },
@@ -18,19 +18,20 @@
             "title": "Proxy address"
         },
         "catalogAutoUpdate": {
-            "title": "Update model lists automatically"
+            "title": "Update the model list automatically"
         }
     },
     "settingsPages": {
         "nbook": {
             "network": {
                 "title": "Network",
-                "description": "Proxy and model catalog"
+                "description": "How to reach the internet, and where the model list comes from"
             }
         }
     },
     "keywords": {
-        "proxy": "proxy",
+        "network": "network",
+        "mode": "proxy mode, custom, direct, test proxy",
         "vpn": "VPN",
         "catalog": "model catalog"
     },
@@ -38,19 +39,26 @@
         "proxy": {
             "title": "Proxy"
         },
+        "route": {
+            "here": "This computer",
+            "outside": "Internet",
+            "empty": "Not set yet"
+        },
         "catalog": {
-            "title": "Model catalog"
+            "title": "Model list"
         },
         "summary": {
             "loading": "Reading the proxy in use…",
             "failed": "Couldn't read the proxy in use",
-            "proxy": "Using {{origin}} ({{source}})",
-            "proxyCredentials": "Using {{origin}} with a user name and password ({{source}})",
+            "proxy": "Using {{origin}}, {{source}}",
+            "proxyCredentials": "Using {{origin}} with a user name and password, {{source}}",
             "none": "No system proxy is set; connecting directly",
+            "direct": "Connecting directly, without a proxy",
+            "empty": "Enter an address to use a proxy",
             "sources": {
                 "env": "from the {{name}} environment variable",
                 "system": "from the system settings ({{name}})",
-                "setting": "from the custom address"
+                "setting": "set by you"
             },
             "systems": {
                 "gnome": "GNOME",
@@ -60,18 +68,18 @@
             }
         },
         "errors": {
-            "proxy-unsupported": "The system proxy is SOCKS or an automatic configuration script, which isn't supported. Use the HTTP port of the proxy software, or switch to Custom",
-            "proxy-invalid": "Invalid proxy address: use an http or https address without a user name or password",
-            "proxy-unreadable": "Couldn't read the system proxy settings. Use Custom or Direct instead"
+            "proxy-unsupported": "The system proxy is SOCKS or an automatic configuration script, which isn't supported. Use the HTTP port of the proxy software, or choose My own",
+            "proxy-invalid": "The proxy address isn't valid, so it isn't used: http or https only, without a user name or password",
+            "proxy-unreadable": "Couldn't read the system proxy settings. Choose My own or No proxy instead"
         },
         "url": {
-            "invalid": "Use an http or https address without a user name or password",
+            "invalid": "http or https only, without a user name or password",
             "placeholder": "http://127.0.0.1:7890"
         },
         "test": {
-            "title": "Test proxy",
+            "title": "Does it work",
             "action": "Test",
-            "cancel": "Cancel test",
+            "cancel": "Stop",
             "running": "Testing…",
             "ok": "Connected: exit IP {{ip}}, {{ms}} ms",
             "okNoIp": "Connected, {{ms}} ms",
@@ -86,24 +94,24 @@
             "notRun": "Test not completed: {{reason}}"
         },
         "update": {
-            "title": "Update now",
-            "action": "Update",
+            "title": "Last update",
+            "action": "Update now",
             "running": "Updating",
-            "checked": "Updated {{time}}, {{count}} models",
-            "never": "The online catalog hasn't been fetched yet",
-            "disabled": "The online catalog is turned off on this machine",
-            "unavailable": "Couldn't read the model catalog status",
+            "checked": "{{time}}, {{count}} models",
+            "never": "Never fetched",
+            "disabled": "The online list is turned off on this machine",
+            "unavailable": "Couldn't read the status of the list",
             "failed": "The last update failed: {{reason}}",
             "notRun": "Update not completed: {{reason}}",
             "reasons": {
-                "unreachable": "couldn't reach the catalog service",
-                "bad-response": "the catalog service didn't return a complete catalog",
-                "too-large": "the catalog is too large",
+                "unreachable": "couldn't reach the list service",
+                "bad-response": "the list service didn't return a complete list",
+                "too-large": "the list is too large",
                 "cancelled": "cancelled",
                 "timeout": "timed out",
-                "proxy": "the proxy setting is invalid",
-                "rejected": "the catalog content was rejected",
-                "storage": "the catalog couldn't be saved"
+                "proxy": "the proxy setting can't be used",
+                "rejected": "the content of the list was rejected",
+                "storage": "the list couldn't be saved"
             }
         },
         "writeFailed": "Not saved: {{reason}}"

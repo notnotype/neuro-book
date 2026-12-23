@@ -5,13 +5,19 @@
             "description": "Once a day: version, system, language, rough region, days since the last report and the week the app was installed"
         },
         "heartbeat": {
-            "title": "Online heartbeat",
-            "description": "Reports every 15 minutes that the app is open, and once more when it was used, without recording what you do"
+            "title": "Say it's online while open",
+            "description": "Every 15 minutes, and once more when it was used, without recording what you do"
         },
         "usage": {
-            "title": "Usage statistics",
-            "description": "Counts only error codes, unexpected exits and upgrade results, without your writing or logs"
+            "title": "How often it errs or crashes",
+            "description": "Counts only, including whether upgrades succeeded, without your writing or logs"
         }
+    },
+    "keywords": {
+        "privacy": "privacy telemetry",
+        "heartbeat": "online heartbeat",
+        "usage": "usage statistics",
+        "next": "next report to be sent"
     },
     "metrics": {
         "crashes": {
@@ -26,8 +32,8 @@
     "settingsPages": {
         "nbook": {
             "telemetry": {
-                "title": "Privacy",
-                "description": "Statistics sent to NeuroBook"
+                "title": "Sent to NeuroBook",
+                "description": "Which statistics are sent and what the next report holds"
             }
         }
     },
@@ -41,12 +47,12 @@
             "changed": "What is sent has changed",
             "fields": {
                 "anonymous": "This version adds a few items to basic statistics. You can see what will be sent in Settings.",
-                "usage": "This version adds a few items to usage statistics. You can see what will be sent in Settings.",
-                "both": "This version adds a few items to basic and usage statistics. You can see what will be sent in Settings."
+                "usage": "This version adds a few items to “How often it errs or crashes”. You can see what will be sent in Settings.",
+                "both": "This version adds a few items to basic statistics and “How often it errs or crashes”. You can see what will be sent in Settings."
             },
             "category": {
-                "title": "Usage statistics are turned off for now",
-                "message": "This version adds new categories to usage statistics. To keep sending them, turn them on again in settings."
+                "title": "“How often it errs or crashes” is turned off for now",
+                "message": "This version adds new categories. To keep sending them, turn it on again in Settings."
             }
         },
         "wizard": {
@@ -63,14 +69,14 @@
             "summary": {
                 "basic": "Basic statistics: app version, release channel, system and architecture, interface language, rough region (one of eight regions derived from the time zone), days since the last report and the week the app was installed. At most once a day.",
                 "heartbeat": "Online heartbeat: while the app is open it is sent every 15 minutes, and once more in a period when you used the app. It carries only the version number, how the app runs (desktop or command line) and whether the app was open or in use; we only count how many arrive.",
-                "usage": "Usage statistics: how often each error code appeared, unexpected exits and whether upgrades succeeded. Off until you turn it on.",
+                "usage": "Errors and crashes: how often each error code appeared, unexpected exits and whether upgrades succeeded. Off until you turn it on.",
                 "never": "No account, device or random identifier is included. Never sent: your writing, world notes, prompts, conversations, file names, project names, keys or model service addresses.",
                 "server": "The server is outside mainland China. Each report is deleted after 7 days; only aggregated counts are kept."
             }
         }
     },
     "page": {
-        "group": "Sending",
+        "group": "Sent to NeuroBook",
         "basicOff": "Not sent while basic statistics are off",
         "lastSent": {
             "title": "Last sent",
@@ -81,9 +87,7 @@
             "unknown": "Unavailable"
         },
         "preview": {
-            "group": "Content",
-            "title": "Next report to be sent",
-            "show": "View",
+            "show": "See the next report",
             "hide": "Hide",
             "sent": "Already sent today",
             "nextRun": "Available after the next start",

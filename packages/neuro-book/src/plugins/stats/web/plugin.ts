@@ -60,16 +60,18 @@ const SHOW_DECLARATION: WrittenCommandDeclaration = {
     expose: {agent: "never"},
 };
 
-// order 50：“网络”（40）之后。清除只在用户层。
+// “统计与隐私”页的第一个分区。清除只在用户层。
 const STATS_PAGE: WrittenSettingsPageDeclaration = {
     title: statsText("settingsPages.nbook.stats.title"),
     description: statsText("settingsPages.nbook.stats.description"),
     icon: "i-lucide-chart-column",
     category: "app",
-    order: 50,
+    place: "privacy",
+    order: 10,
     layout: "column",
     layers: ["user"],
-    keywords: [statsText("keywords.words"), statsText("keywords.usage")],
+    ownHeadings: true,
+    keywords: [statsText("keywords.words"), statsText("keywords.usage"), statsText("keywords.clear")],
 };
 
 /** 活动栏底部的统计图标（输出 18）：排在设置齿轮（1000）之上；标题由约定键补（`activityItems.dashboard.title`）。 */
@@ -172,12 +174,24 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}, names: P
     };
 }
 
-/** 设置窗口给页面 `context`；这页只要“打开统计”与清除，所以只把这两个交给页面组件（页面因此能在 Lab 里直接摆）。 */
-function settingsHost(component: Component, open: (() => void) | undefined, clear: () => Promise<StatsClearResult>): Component {
+/**
+ * 设置窗口给页面 `context`；这页要的是“打开统计”、清除与三个数，和统计视图读同一份读数：挂上时重读，挂着时也记进 `mounted`，清除
+ * 之后数跟着归零。
+ */
+function settingsHost(component: Component, store: DashboardStore, mounted: {count: number}, open: (() => void) | undefined, clear: () => Promise<StatsClearResult>): Component {
     return defineComponent({
         name: "StatsSettingsHost",
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-        setup: () => () => h(component, {open, clear}),
+        setup() {
+            onMounted(() => {
+                mounted.count += 1;
+                void store.reload();
+            });
+            onBeforeUnmount(() => {
+                mounted.count -= 1;
+            });
+            return () => h(component, {open, clear, read: store.year.value});
+        },
     });
 }
 
@@ -252,7 +266,7 @@ const viewEntry = defineEntry({
                 [EDITOR_PAGES_POINT]: {[DASHBOARD_PAGE]: dashboardPage(store, mounted, names, () => today?.refresh())},
                 [COMMANDS_POINT]: {[SHOW_COMMAND]: show},
                 [SETTINGS_PAGES_POINT]: {
-                    [STATS_SECTION]: settingsPage(async () => settingsHost((await import("./components/StatsSettingsPage.vue")).default, openFromSettings, clear)),
+                    [STATS_SECTION]: settingsPage(async () => settingsHost((await import("./components/StatsSettingsPage.vue")).default, store, mounted, openFromSettings, clear)),
                 },
                 [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[DASHBOARD_ACTIVITY_ITEM]: Object.freeze({})},
                 [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[TODAY_STATUS_ITEM]: todayItem(today)},

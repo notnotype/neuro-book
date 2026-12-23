@@ -49,8 +49,8 @@ describe("全部模型", () => {
         ])});
         await open("deepseek");
         const label = (id: string): string | null => document.querySelector(`[data-all-models-row="deepseek/${id}"] :is(.all-models__ok, .all-models__failed, .all-models__unknown)`)?.getAttribute("aria-label") ?? null;
-        expect(label(flash!.id)).toBe("检测通过");
-        expect(label(pro!.id)).toBe("结果未知：检测被取消，请求可能已经发出");
+        expect(label(flash!.id)).toBe("能用");
+        expect(label(pro!.id)).toBe("结果未知：中途停下了，请求可能已经发出");
     });
 
     it("不搜索时每节各自至多 200 行：展开几百个的一家不挤掉别家；搜索时一共至多 200 行", async () => {

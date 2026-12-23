@@ -28,13 +28,14 @@ import {bindingsOf} from "nbook/shared/store/public";
 import {descriptor} from "../plugin";
 import {conversationSourcePoint, EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT, validateExplorerContextItem} from "../shared/contracts";
 import {createConversationSources} from "./conversation-sources";
-import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
+import {followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, NEW_CONVERSATION_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_ALL_SESSIONS_COMMAND, TOGGLE_MANIFESTS_COMMAND, TOGGLE_SESSION_LOG_COMMAND, explorerCommands} from "./commands";
 import {explorerStoreFor} from "./preferences";
 import {createExplorerSession} from "./session";
 import {explorerState, explorerStateValues} from "./state";
 import {explorerText} from "../shared/text";
+import {explorerSettingsEntry} from "./settings-entry";
 import {createExplorerViewHost} from "./view-host";
 import {EXPLORER_VIEW_IDS, EXPLORER_VIEW_KINDS} from "./tree/views";
 import type {ExplorerViewKind} from "./tree/views";
@@ -199,5 +200,5 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 },
             };
         },
-    })],
+    }), explorerSettingsEntry],
 };

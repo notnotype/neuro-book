@@ -1,5 +1,5 @@
 /**
- * `nbook.web` 浏览器入口：向设置窗口贡献“搜索与网页”页（docs/specs/web/settings-page.md）。窗口第一次显示这页时才激活；
+ * `nbook.web` 浏览器入口：向设置窗口贡献“上网查资料”一组（docs/specs/web/settings-page.md）。窗口第一次显示这页时才激活；
  * 激活时建页面用的数据模块，入口停用时释放它。
  */
 
@@ -16,11 +16,11 @@ import {webText} from "../shared/text";
 import {searchPage} from "./pages";
 import {createSearchStore} from "./search-store";
 
-const keywords = [webText("keywords.online"), webText("keywords.web"), webText("keywords.search"), webText("keywords.deepseek"), webText("keywords.tavily")];
+const keywords = (["online", "web", "rules", "blocked", "deepseek", "tavily"] as const).map((key) => webText(`keywords.${key}`));
 
 // 标题省略：登记处补成约定键 `settingsPages.<本地 id>.title`（本地 id 是去掉插件 id 前缀的 `search`）。
-// order 22：模型的两页（10、20）之后，Profile（25）之前。
-const SEARCH_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-globe", category: "ai", order: 22, layout: "fill", layers: ["user"], description: webText("settingsPages.search.description"), keywords};
+// “本领与联网”页里排在本领（10）之后。
+const SEARCH_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-globe", category: "ai", place: "skills", order: 20, ownHeadings: true, layers: ["user"], description: webText("settingsPages.search.description"), keywords};
 
 export const webBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

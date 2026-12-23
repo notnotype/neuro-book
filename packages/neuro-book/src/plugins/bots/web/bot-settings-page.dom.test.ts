@@ -7,7 +7,6 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {Select} from "@notnotype/nb-ui/components";
 import {Type} from "typebox";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
@@ -134,6 +133,9 @@ function show(options: Options = {}) {
 }
 
 const q = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+/** 顶上一排里的一格，与选中的那一格的 id。 */
+const row = (id: string) => q<HTMLElement>(`[data-bot-strip] [data-value='${id}']`)!;
+const current = () => q("[data-bot-strip] [role='radio'][aria-checked='true']")?.dataset.value ?? null;
 const nameInput = () => q<HTMLInputElement>("[data-bot-name]")!;
 const errorLine = () => q("[data-bot-identity-error]")?.textContent?.trim() ?? "";
 const key = (target: Element, name: string, init: KeyboardEventInit = {}): KeyboardEvent => {
@@ -168,54 +170,40 @@ describe("页面状态（输出 14）", () => {
         await nextTick();
         expect(page.root.dataset.state).toBe("empty");
         expect(page.root.textContent).toContain("还没有 bot");
-        expect(q("[data-bot-rail]")).toBeNull();
+        expect(q("[data-bot-strip]")).toBeNull();
 
         page.items.value = [bot("lyra", "星璃")];
         await nextTick();
         expect(page.root.dataset.state).toBe("ready");
-        expect(q("[data-bot-rail]")).not.toBeNull();
+        expect(q("[data-bot-strip]")).not.toBeNull();
         expect(nameInput().value).toBe("星璃");
     });
 
-    it("左列：头像与名字，当前项 aria-current 且只有它在 Tab 序里；点一项换成它", async () => {
+    it("顶上一排：头像与名字，选中的一格 aria-checked 且只有它在 Tab 序里；点一格换成它", async () => {
         const page = show();
-        const rail = (id: string) => q(`[data-bot-rail-item='${id}']`)!;
-        expect(rail("lyra").getAttribute("aria-current")).toBe("page");
-        expect(rail("lyra").getAttribute("tabindex")).toBe("0");
-        expect(rail("nova").getAttribute("tabindex")).toBe("-1");
-        expect(rail("lyra").querySelector("img")?.getAttribute("src")).toBe("/api/nbook.bots/avatar/lyra?v=v2");
-        rail("nova").click();
+        expect(row("lyra").getAttribute("aria-checked")).toBe("true");
+        expect(row("lyra").getAttribute("tabindex")).toBe("0");
+        expect(row("nova").getAttribute("tabindex")).toBe("-1");
+        expect(row("lyra").textContent?.trim()).toBe("星璃");
+        expect(row("lyra").querySelector("img")?.getAttribute("src")).toBe("/api/nbook.bots/avatar/lyra?v=v2");
+        row("nova").click();
         await nextTick();
-        expect(rail("nova").getAttribute("aria-current")).toBe("page");
+        expect(current()).toBe("nova");
         expect(nameInput().value).toBe("诺娃");
         expect(page.model.current.value?.id).toBe("nova");
     });
 
-    it("窄布局的下拉：选另一个 bot 换成它", async () => {
-        const page = show();
-        page.wrapper.findComponent(Select).vm.$emit("update:modelValue", "nova");
-        await nextTick();
-        expect(page.model.current.value?.id).toBe("nova");
-        expect(nameInput().value).toBe("诺娃");
-    });
-
-    it("左列的方向键、Home、End 移动选中，焦点跟到选中的那项", async () => {
+    it("顶上一排的方向键、Home、End 移动选中，焦点跟到选中的那格", async () => {
         show({items: [bot("a", "甲"), bot("b", "乙"), bot("c", "丙")]});
-        const rail = (id: string) => q(`[data-bot-rail-item='${id}']`)!;
-        rail("a").focus();
-        expect(key(rail("a"), "ArrowDown").defaultPrevented).toBe(true);
-        await waitUntil("选中乙并聚焦", () => document.activeElement === rail("b"));
-        expect(rail("b").getAttribute("aria-current")).toBe("page");
-        key(rail("b"), "End");
-        await waitUntil("选中丙", () => document.activeElement === rail("c"));
-        key(rail("c"), "ArrowDown");
-        await nextTick();
-        expect(rail("c").getAttribute("aria-current")).toBe("page");
-        key(rail("c"), "Home");
-        await waitUntil("回到甲", () => document.activeElement === rail("a"));
-        key(rail("a"), "ArrowUp");
-        await nextTick();
-        expect(rail("a").getAttribute("aria-current")).toBe("page");
+        row("a").focus();
+        expect(key(row("a"), "ArrowRight").defaultPrevented).toBe(true);
+        await waitUntil("选中乙并聚焦", () => document.activeElement === row("b"));
+        expect(current()).toBe("b");
+        key(row("b"), "End");
+        await waitUntil("选中丙", () => document.activeElement === row("c"));
+        key(row("c"), "Home");
+        await waitUntil("回到甲", () => document.activeElement === row("a"));
+        expect(current()).toBe("a");
     });
 });
 
@@ -408,7 +396,7 @@ describe("主对话（输出 17）", () => {
         await waitUntil("岗位名", () => q("[data-bot-profile]")?.textContent?.includes("星璃") === true);
         q<HTMLButtonElement>("[data-bot-profile-open]")!.click();
         expect(page.wrapper.emitted("open-profile")).toEqual([["nbook.bots.companion"]]);
-        q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
+        row("nova").click();
         await waitUntil("解析不到时写 key", () => q("[data-bot-profile]")?.textContent?.includes("user.night-shift") === true);
     });
 
@@ -429,13 +417,13 @@ describe("主对话（输出 17）", () => {
         expect(row.querySelector("[role=status]")).toBeNull();
     });
 
-    it("取到主对话后嵌审批模式控件；控件报的写入失败以“主对话的审批模式”交给设置窗口", async () => {
+    it("取到主对话后嵌审批模式控件；控件报的写入失败以“想改稿子时”交给设置窗口", async () => {
         const page = show();
         await waitUntil("控件", () => q("[data-bot-approval] [data-fake-control]") !== null);
         expect(q("[data-bot-main]")?.dataset.botMainState).toBe("ready");
         expect(q("[data-fake-control]")?.dataset.fakeControl).toBe("bot-lyra");
         q<HTMLButtonElement>("[data-fake-control]")!.click();
-        expect(page.calls.reports).toEqual([["主对话的审批模式", {reason: "写不进去"}]]);
+        expect(page.calls.reports).toEqual([["想改稿子时",{reason: "写不进去"}]]);
     });
 
     it("打不开主对话：认得的码写原因，认不出的带码；重试再取一次", async () => {
@@ -687,7 +675,7 @@ describe("换头像：选文件与“调整头像”（输出 16）", () => {
         let decoded!: (value: AvatarSource) => void;
         const page = show({loadImage: () => new Promise((resolve) => (decoded = resolve))});
         await choose({size: 1024, type: "image/png"});
-        q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
+        row("nova").click();
         await nextTick();
         decoded(source);
         await waitUntil("对话框", () => dialog() !== null);
@@ -787,19 +775,15 @@ describe("人设与记忆（输出 18）", () => {
         expect(document.body.textContent).not.toContain("人设与记忆");
     });
 
-    it("“打开”执行 nbook.editor.open 以正式标签打开 bots://<id>/persona.md；“在资源管理器中显示”执行 nbook.files.reveal 定位并展开 bots://<id>；换选中后对着新的 bot", async () => {
+    it("“改人设”执行 nbook.editor.open 以正式标签打开 bots://<id>/persona.md；“在目录里看”执行 nbook.files.reveal 定位并展开 bots://<id>；换选中后对着新的 bot", async () => {
         const world = memoryWorld();
         show({memory: world.actions});
         await waitUntil("这一组", () => group() !== null);
         expect(group()?.textContent).toContain("人设与记忆");
         const openButton = q<HTMLButtonElement>("[data-bot-open-persona]")!;
         const revealButton = q<HTMLButtonElement>("[data-bot-reveal-memory]")!;
-        expect(openButton.textContent?.trim()).toBe("打开");
-        expect(revealButton.textContent?.trim()).toBe("在资源管理器中显示");
-        // 按钮的说明指向自己那一行的标题：读屏念“人设”“记忆”。
-        const titleOf = (button: HTMLElement) => button.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent?.trim()).join(" ");
-        expect(titleOf(openButton)).toContain("人设");
-        expect(titleOf(revealButton)).toContain("记忆");
+        expect(openButton.textContent?.trim()).toBe("改人设");
+        expect(revealButton.textContent?.trim()).toBe("在目录里看");
 
         openButton.click();
         await waitUntil("打开人设", () => world.calls.length === 1);
@@ -808,7 +792,7 @@ describe("人设与记忆（输出 18）", () => {
         await waitUntil("显示记忆", () => world.calls.length === 2);
         expect(world.calls[1]).toEqual(["nbook.files.reveal", {address: "bots://lyra", expand: true}]);
 
-        q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
+        row("nova").click();
         await nextTick();
         q<HTMLButtonElement>("[data-bot-open-persona]")!.click();
         q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
@@ -836,7 +820,7 @@ describe("人设与记忆（输出 18）", () => {
         q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
         await waitUntil("显示失败的通知", () => world.notices(text).length === 2);
         const revealNotice = world.notices(text)[0]!;
-        expect(revealNotice.title).toBe("记忆没有在资源管理器中显示");
+        expect(revealNotice.title).toBe("目录没有打开");
         expect(revealNotice.message).toBe("未登记的命令：nbook.files.reveal");
         expect(world.calls).toEqual([["nbook.editor.open", {address: "bots://lyra/persona.md", mode: "permanent"}]]);
         expect(world.diagnostics).toEqual([
@@ -856,7 +840,7 @@ describe("人设与记忆（输出 18）", () => {
         q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
         await waitUntil("显示失败的通知", () => world.notices(text).length === 1);
         const notice = world.notices(text)[0]!;
-        expect(notice.title).toBe("记忆没有在资源管理器中显示");
+        expect(notice.title).toBe("目录没有打开");
         expect(notice.detail).toContain("树还没建好");
     });
 
@@ -864,11 +848,9 @@ describe("人设与记忆（输出 18）", () => {
         const world = memoryWorld();
         show({memory: world.actions, locale: "en-US"});
         await waitUntil("这一组", () => group() !== null);
-        expect(group()?.querySelector("h3")?.textContent?.trim()).toBe("Persona and memory");
-        expect(q("[data-bot-open-persona]")?.textContent?.trim()).toBe("Open");
-        expect(q("[data-bot-reveal-memory]")?.textContent?.trim()).toBe("Reveal in Explorer");
-        expect(group()?.textContent).toContain("Persona");
-        expect(group()?.textContent).toContain("Memory");
+        expect(group()?.textContent).toContain("Persona and memory");
+        expect(q("[data-bot-open-persona]")?.textContent?.trim()).toBe("Edit persona");
+        expect(q("[data-bot-reveal-memory]")?.textContent?.trim()).toBe("Show in files");
     });
 });
 
@@ -941,7 +923,7 @@ describe("页面包装（page-host，输出 14–15）", () => {
         await flushPromises();
         expect(q("[data-bot-avatar] img")).toBeNull();
         expect(q("[data-bot-avatar] [data-bot-avatar-image]")?.textContent?.trim()).toBe("星");
-        q<HTMLElement>("[data-bot-rail-item='nova']")?.click();
+        row("nova").click();
         await waitUntil("换到诺娃", () => q("[data-bot-avatar] img") !== null);
         expect(q("[data-bot-avatar] img")?.getAttribute("src")).toBe("/api/nbook.bots/avatar/nova?v=v7");
     });
@@ -962,21 +944,18 @@ const dialogName = () => q<HTMLInputElement>("[data-new-bot-name]");
 const dialogStatus = () => dialog()?.querySelector("[data-dialog-status]")?.textContent?.trim() ?? "";
 const confirmCreate = () => q<HTMLButtonElement>("[data-new-bot-confirm]")!;
 const alert = () => q("[role='alertdialog']");
-const row = (id: string) => q<HTMLElement>(`[data-bot-rail-item='${id}']`)!;
-const current = () => q("[data-bot-rail-item][aria-current='page']")?.getAttribute("data-bot-rail-item") ?? null;
 const removeButton = () => q<HTMLButtonElement>("[data-bot-remove]")!;
-const menuItem = (label: string) => [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((element) => element.textContent?.includes(label)) ?? null;
 const describedBy = (element: Element): string => (element.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent?.trim() ?? "").join(" ").trim();
 const three = () => [bot("lyra", "星璃"), bot("nova", "诺娃"), bot("vega", "织女")];
 
 describe("新建（输出 26）", () => {
-    it("左列底部的“新建 bot”不在左列的方向键序列里；点开对话框取一次预设：单个预设不画单选，头像与名字框成对，名字预填、全选并得到焦点", async () => {
+    it("一排末尾的“添一位”不在方向键的次序里；点开对话框取一次预设：单个预设不画单选，头像与名字框成对，名字预填、全选并得到焦点", async () => {
         const page = show();
         await flushPromises();
-        const create = q<HTMLButtonElement>("[data-bot-create='rail']")!;
-        expect(create.textContent?.trim()).toBe("新建 bot");
+        const create = q<HTMLButtonElement>("[data-bot-create='strip']")!;
+        expect(create.textContent?.trim()).toBe("添一位");
         create.focus();
-        const arrow = key(create, "ArrowDown");
+        const arrow = key(create, "ArrowRight");
         expect(arrow.defaultPrevented).toBe(false);
         expect(current()).toBe("lyra");
 
@@ -991,10 +970,10 @@ describe("新建（输出 26）", () => {
         expect([input.selectionStart, input.selectionEnd]).toEqual([0, 2]);
     });
 
-    it("建成后关对话框；回执先于推送到时等列表里出现新 bot，再选中它、焦点到它那一行", async () => {
+    it("建成后关对话框；回执先于推送到时等列表里出现新 bot，再选中它、焦点到它那一格", async () => {
         const page = show();
         await flushPromises();
-        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        q<HTMLButtonElement>("[data-bot-create='strip']")!.click();
         await waitUntil("名字框", () => dialogName() !== null);
         confirmCreate().click();
         await waitUntil("对话框关上", () => dialog() === null);
@@ -1004,14 +983,14 @@ describe("新建（输出 26）", () => {
 
         page.items.value = [...page.items.value, bot("lyra-2", "星璃")];
         await waitUntil("选中新 bot", () => current() === "lyra-2");
-        await waitUntil("焦点到新的那一行", () => document.activeElement === row("lyra-2"));
+        await waitUntil("焦点到新的那一格", () => document.activeElement === row("lyra-2"));
         expect(nameInput().value).toBe("星璃");
     });
 
     it("名字不合规则：不发请求，原因写在状态行、焦点回到名字框、对话框不关；create 的别的失败按码写原因；改了名字状态行清掉", async () => {
         const page = show({create: async () => ({ok: false, failure: {code: "create-failed"}})});
         await flushPromises();
-        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        q<HTMLButtonElement>("[data-bot-create='strip']")!.click();
         await waitUntil("名字框", () => dialogName() !== null);
         const input = dialogName()!;
         input.value = "   ";
@@ -1035,7 +1014,7 @@ describe("新建（输出 26）", () => {
         const answer = later<CreateResult>();
         const page = show({create: () => answer.promise});
         await flushPromises();
-        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        q<HTMLButtonElement>("[data-bot-create='strip']")!.click();
         await waitUntil("名字框", () => dialogName() !== null);
         confirmCreate().click();
         await waitUntil("转圈", () => confirmCreate().getAttribute("aria-busy") === "true");
@@ -1051,7 +1030,7 @@ describe("新建（输出 26）", () => {
         let answer = later<PresetsResult>();
         const page = show({presets: () => answer.promise});
         await flushPromises();
-        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        q<HTMLButtonElement>("[data-bot-create='strip']")!.click();
         await waitUntil("对话框", () => dialog() !== null);
         expect(dialog()?.textContent).toContain("正在读取预设…");
         expect(confirmCreate().disabled).toBe(true);
@@ -1076,7 +1055,7 @@ describe("新建（输出 26）", () => {
             {id: "acme.bots.vega", name: "织女", plugin: "acme.bots"},
         ]})});
         await flushPromises();
-        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        q<HTMLButtonElement>("[data-bot-create='strip']")!.click();
         await waitUntil("单选", () => dialog()?.querySelectorAll("[role='radio']").length === 3);
         const radios = [...dialog()!.querySelectorAll<HTMLElement>("[role='radio']")];
         expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
@@ -1104,22 +1083,26 @@ describe("新建（输出 26）", () => {
         create.click();
         await waitUntil("对话框", () => dialog() !== null);
     });
-
-    it("窄布局下拉旁的按钮写短文案“新建”，可访问名称仍是“新建 bot”", async () => {
-        show();
-        await flushPromises();
-        const create = q<HTMLButtonElement>("[data-bot-create='picker']")!;
-        expect(create.textContent?.trim()).toBe("新建");
-        expect(create.getAttribute("aria-label")).toBe("新建 bot");
-    });
 });
 
+/** 删一个 bot，回执还没到时换选另一个：之后的失败不属于页面上选中的那一个。 */
+async function removeThenLeave(removed: string, picked: string): Promise<void> {
+    row(removed).click();
+    await nextTick();
+    removeButton().click();
+    await waitUntil("确认框", () => alert() !== null);
+    buttonIn(alert()!, "删除").click();
+    await waitUntil("确认框关上", () => alert() === null);
+    row(picked).click();
+    await waitUntil("换了选中", () => current() === picked);
+}
+
 describe("删除（输出 26）", () => {
-    it("详情头的删除按钮：确认框写要删的名字与说明；确认后进行中按钮标忙、点了不再开确认框、详情不能编辑；回执与列表跟上后选中第一个、焦点到它", async () => {
+    it("详情卡末尾的删除按钮：确认框写要删的名字与说明；确认后进行中按钮标忙、点了不再开确认框、详情不能编辑；回执与列表跟上后选中第一个、焦点到它", async () => {
         const answer = later<RemoveResult>();
         const page = show({items: three(), remove: () => answer.promise});
         await flushPromises();
-        expect(removeButton().getAttribute("aria-label")).toBe("删除");
+        expect(removeButton().textContent?.trim()).toBe("删掉星璃…");
         removeButton().click();
         await waitUntil("确认框", () => alert() !== null);
         expect(alert()!.textContent).toContain("删除“星璃”？");
@@ -1147,74 +1130,32 @@ describe("删除（输出 26）", () => {
         expect(q("[data-bot-groups]")!.hasAttribute("inert")).toBe(false);
     });
 
-    it("左列右键删别的行：菜单只有“删除 bot…”，确认框写被右键的那一行；删完选中不变，焦点到下一行", async () => {
+    it("取消确认框：不发请求，选中不变，焦点回到删除按钮", async () => {
         const page = show({items: three()});
         await flushPromises();
-        row("nova").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        expect(document.body.querySelectorAll("[role='menuitem']")).toHaveLength(1);
-        menuItem("删除 bot…")!.click();
+        row("vega").click();
+        await nextTick();
+        removeButton().click();
         await waitUntil("确认框", () => alert() !== null);
-        expect(alert()!.textContent).toContain("删除“诺娃”？");
-        buttonIn(alert()!, "删除").click();
-        await waitUntil("发出删除", () => page.calls.removes.length === 1);
-        expect(page.calls.removes).toEqual(["nova"]);
-        page.items.value = page.items.value.filter((item) => item.id !== "nova");
-        await waitUntil("焦点到下一行", () => document.activeElement === row("vega"));
-        expect(current()).toBe("lyra");
-    });
-
-    it("Shift+F10 在行上开菜单；Esc 关菜单时焦点回到那一行；取消确认框时焦点也回到那一行", async () => {
-        show({items: three()});
-        await flushPromises();
-        row("vega").focus();
-        key(row("vega"), "F10", {shiftKey: true});
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        key(document.activeElement ?? document.body, "Escape");
-        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
-
-        key(row("vega"), "ContextMenu");
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        menuItem("删除 bot…")!.click();
-        await waitUntil("确认框", () => alert() !== null);
+        expect(alert()!.textContent).toContain("删除“织女”？");
         buttonIn(alert()!, "取消").click();
         await waitUntil("确认框关上", () => alert() === null);
-        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
-        expect(current()).toBe("lyra");
-    });
-
-    it("在菜单项上按 Tab 关菜单时焦点回到那一行，不开确认框", async () => {
-        const page = show({items: three()});
-        await flushPromises();
-        row("vega").focus();
-        key(row("vega"), "F10", {shiftKey: true});
-        await waitUntil("焦点进了菜单", () => document.activeElement === menuItem("删除 bot…"));
-        key(document.activeElement!, "Tab");
-        await waitUntil("菜单关上", () => menuItem("删除 bot…") === null);
-        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
-        expect(alert()).toBeNull();
+        await waitUntil("焦点回到删除按钮", () => document.activeElement === removeButton());
+        expect(current()).toBe("vega");
         expect(page.calls.removes).toEqual([]);
     });
 
-    it("删除按钮的悬停提示：平时写“删除”，只剩一个时写“至少保留一个 bot”", async () => {
+    it("只剩一个 bot 时，删除按钮的悬停提示写“至少保留一个 bot”", async () => {
         // 提示的浮层里另有一份给读屏的 role=tooltip，只读它，免得把看得见的那份一起算进来。
         const tip = () => q(".nb-ui-tooltip-surface [role='tooltip']")?.textContent?.trim() ?? null;
-        const page = show({items: three()});
-        await flushPromises();
-        removeButton().focus();
-        await waitUntil("提示出来", () => tip() !== null);
-        expect(tip()).toBe("删除");
-        removeButton().blur();
-        await waitUntil("提示收起", () => tip() === null);
-
-        page.items.value = [bot("lyra", "星璃")];
+        show({items: [bot("lyra", "星璃")]});
         await flushPromises();
         removeButton().focus();
         await waitUntil("提示出来", () => tip() !== null);
         expect(tip()).toBe("至少保留一个 bot");
     });
 
-    it("只剩一个 bot：删除按钮聚焦得到、点了不开确认框，提示与说明写“至少保留一个 bot”；右键菜单项停用并提示同一句", async () => {
+    it("只剩一个 bot：删除按钮聚焦得到、点了不开确认框，说明写“至少保留一个 bot”", async () => {
         const page = show({items: [bot("lyra", "星璃")]});
         await flushPromises();
         const button = removeButton();
@@ -1226,12 +1167,6 @@ describe("删除（输出 26）", () => {
         button.click();
         await flushPromises();
         expect(alert()).toBeNull();
-
-        row("lyra").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        const entry = menuItem("删除 bot…")!;
-        expect(entry.hasAttribute("disabled")).toBe(true);
-        expect(entry.getAttribute("title")).toBe("至少保留一个 bot");
         expect(page.calls.removes).toEqual([]);
     });
 
@@ -1247,15 +1182,13 @@ describe("删除（输出 26）", () => {
         expect(removeButton().getAttribute("aria-busy")).toBeNull();
     });
 
-    it("右键删别的行失败：发通知，选中的 bot 的失败行不写", async () => {
-        const page = show({items: three(), remove: async () => ({ok: false, failure: {code: "storage-failed"}})});
+    it("删到一半换选了别的 bot、删除失败：发通知，选中的 bot 的失败行不写", async () => {
+        const answer = later<RemoveResult>();
+        const page = show({items: three(), remove: () => answer.promise});
         await flushPromises();
-        row("nova").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        menuItem("删除 bot…")!.click();
-        await waitUntil("确认框", () => alert() !== null);
-        buttonIn(alert()!, "删除").click();
-        await waitUntil("通知", () => page.calls.notices.length === 1);
+        await removeThenLeave("nova", "lyra");
+        answer.resolve({ok: false, failure: {code: "storage-failed"}});
+        await waitUntil("通知",() => page.calls.notices.length === 1);
         expect(page.calls.notices).toEqual([["nova", {action: "remove", reason: {code: "storage-failed"}}]]);
         expect(errorLine()).toBe("");
         expect(current()).toBe("lyra");
@@ -1264,8 +1197,8 @@ describe("删除（输出 26）", () => {
     it("英文界面：按钮、确认框与只剩一个的提示写英文", async () => {
         show({items: three(), locale: "en-US"});
         await flushPromises();
-        expect(q("[data-bot-create='rail']")?.textContent?.trim()).toBe("New bot");
-        expect(removeButton().getAttribute("aria-label")).toBe("Delete");
+        expect(q("[data-bot-create='strip']")?.textContent?.trim()).toBe("Add one");
+        expect(removeButton().textContent?.trim()).toBe("Delete 星璃…");
         removeButton().click();
         await waitUntil("确认框", () => alert() !== null);
         expect(alert()!.textContent).toContain("Delete \"星璃\"?");
@@ -1273,19 +1206,17 @@ describe("删除（输出 26）", () => {
     });
 });
 
-describe("页面包装：删别的行失败的通知（page-host，输出 26）", () => {
-    it("书房窗口（没有人设与记忆一组）里同样发工作台通知：标题是 bot 的名字，正文是“删除失败：<原因>”", async () => {
+describe("页面包装：删到一半走开、删除失败的通知（page-host，输出 26）", () => {
+    it("书房窗口（没有人设与记忆一行）里同样发工作台通知：标题是 bot 的名字，正文是“删除失败：<原因>”", async () => {
         const text = createHostTextEngine({locale: "zh-CN", strict: true});
         text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
         const notifications = createNotifications(() => undefined, text.port);
         cleanup.push(() => notifications.dispose());
-        mountHost(three(), {remove: async () => ({ok: false, failure: {code: "remove-failed", step: "mark"}}), notify: (input) => void notifications.notify(input)});
+        const answer = later<RemoveResult>();
+        mountHost(three(), {remove: () => answer.promise, notify: (input) => void notifications.notify(input)});
         await flushPromises();
-        row("vega").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        menuItem("删除 bot…")!.click();
-        await waitUntil("确认框", () => alert() !== null);
-        buttonIn(alert()!, "删除").click();
+        await removeThenLeave("vega", "lyra");
+        answer.resolve({ok: false, failure: {code: "remove-failed", step: "mark"}});
         await waitUntil("通知", () => notifications.center.entries.value.length === 1);
         const entry = notifications.center.entries.value[0]!;
         expect({tone: entry.tone, title: entry.title === undefined ? undefined : text.port.t(entry.title), message: text.port.t(entry.message)})
@@ -1294,13 +1225,11 @@ describe("页面包装：删别的行失败的通知（page-host，输出 26）"
 
     it("这个窗口取不到通知服务：只写一条诊断", async () => {
         const reports: string[] = [];
-        mountHost(three(), {remove: async () => ({ok: false, failure: {code: "storage-failed"}}), reports});
+        const answer = later<RemoveResult>();
+        mountHost(three(), {remove: () => answer.promise, reports});
         await flushPromises();
-        row("vega").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
-        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
-        menuItem("删除 bot…")!.click();
-        await waitUntil("确认框", () => alert() !== null);
-        buttonIn(alert()!, "删除").click();
+        await removeThenLeave("vega", "lyra");
+        answer.resolve({ok: false, failure: {code: "storage-failed"}});
         await waitUntil("诊断", () => reports.length === 1);
         expect(reports).toEqual(["remove-notify-unavailable"]);
     });

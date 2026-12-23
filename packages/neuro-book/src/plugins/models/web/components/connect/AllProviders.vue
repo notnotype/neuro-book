@@ -6,20 +6,24 @@ import type {Template} from "@notnotype/nb-models/contract";
 import {guideOf} from "../../../shared/contracts";
 import ProviderIcon from "../ProviderIcon.vue";
 import {useModelsText} from "../../text";
-import {LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
+import {CHATGPT_TARGET, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 
 /**
  * 别的接法（同名 .md，connect.md 输出 3）：自己填的三种在上，其余模板按分组列，能用的在前，不能添加的停用并写原因。搜索按显示名、
  * 别名、模板名与 id 匹配。
  */
-const props = defineProps<{templates: readonly Template[]}>();
+const props = withDefaults(defineProps<{
+    templates: readonly Template[];
+    /** ChatGPT 账号那一行：宿主能带用户去登录时给，`added` 是已经添加过；为 null 时停用，写“还没做好”。 */
+    chatgpt?: {readonly added: boolean} | null;
+}>(), {chatgpt: null});
 const emit = defineEmits<{(e: "choose", target: string): void}>();
 const text = useModelsText();
 const query = ref("");
 
 const GROUPS = ["china", "international", "gateway", "other"] as const;
-/** ChatGPT 账号只在上面出现一次（停用），分组里不再列；`chatgpt` 模板要登录、不收密钥，这里的填密钥页接不了它，在设置的服务商页添加。 */
-const HIDDEN = new Set(["openai-codex", "chatgpt"]);
+/** ChatGPT 账号只在上面出现一次，分组里不再列；`chatgpt` 模板要登录、不收密钥，填密钥页接不了它，由宿主处理（`ConnectPanel` 的 `sign-in`）。 */
+const HIDDEN = new Set([CHATGPT_TARGET, "chatgpt"]);
 const nameOf = (template: Template): string => guideOf(template.id)?.name ?? template.name;
 const needle = computed(() => query.value.trim().toLowerCase());
 const hit = (words: string): boolean => needle.value === "" || words.toLowerCase().includes(needle.value);
@@ -27,7 +31,7 @@ const hit = (words: string): boolean => needle.value === "" || words.toLowerCase
 const own = computed(() => [
     {id: LOCAL_TARGET, name: text("connect.all.local"), end: text("connect.all.localHint"), words: `${text("connect.all.local")} ollama lm studio vllm 本机 电脑 local`, disabled: false},
     {id: RELAY_TARGET, name: text("connect.all.relay"), end: "", words: `${text("connect.all.relay")} 中转站 地址 relay proxy openai compatible`, disabled: false},
-    {id: "openai-codex", name: text("connect.all.chatgpt"), end: text("connect.all.notReady"), words: `${text("connect.all.chatgpt")} chatgpt 账号 plus pro openai`, disabled: true},
+    {id: CHATGPT_TARGET, name: text("connect.all.chatgpt"), end: text(props.chatgpt === null ? "connect.all.notReady" : props.chatgpt.added ? "connect.all.added" : "connect.all.chatgptHint"), words: `${text("connect.all.chatgpt")} chatgpt 账号 plus pro openai`, disabled: props.chatgpt === null},
 ].filter((row) => hit(row.words)));
 
 const groups = computed(() => GROUPS.map((group) => ({

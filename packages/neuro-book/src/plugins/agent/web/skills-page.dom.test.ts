@@ -59,19 +59,19 @@ describe("SkillsSettingsPage", () => {
     it("我的在前、各插件一组（组头是插件名，没有显示名写 id）、内置在后；第二行写说明，无效的与上次没装好的写原因；徽标只在不可用时出现；“初始化”只给未初始化的", async () => {
         const {wrapper, root, row} = await show(ENTRIES);
         expect([...root.querySelectorAll("[data-skills-group]")].map((group) => [group.getAttribute("data-skills-group"), group.querySelector("h3")?.textContent])).toEqual([
-            ["user", "我的 Skill"],
+            ["user", "自己放的"],
             // 按插件名的本地化比较：拉丁字母在汉字前面。
             ["plugin:zeta.tools", "zeta.tools"],
             ["plugin:acme.docs", "文档工具"],
-            ["builtin", "内置"],
+            ["builtin", "NeuroBook 自带"],
         ]);
         expect(row("acme.docs.raw").textContent).toContain("没有经 nbooke build 打包");
         expect(row("acme.docs.raw").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("无效");
         expect(row("user.style-guide").querySelector("[data-skill-status]")).toBeNull();
         expect(row("user.style-guide").textContent).toContain("style-guide 的说明");
-        expect(row("user.epub-export").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("未初始化");
+        expect(row("user.epub-export").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("还没装好");
         expect(row("user.lore-check").textContent).toContain("上次初始化没有成功");
-        expect(row("user.tts-preview").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("正在初始化");
+        expect(row("user.tts-preview").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("正在装");
         expect(row("user.outline").textContent).toContain("SKILL.md 里的 name 是 outline-helper，与文件夹名不同");
         expect(row("user.outline").querySelector("[data-skill-status]")?.textContent?.trim()).toBe("无效");
         expect(ENTRIES.filter((item) => row(item.id).querySelector("[data-skill-init]") !== null).map((item) => item.id)).toEqual(["user.epub-export", "user.lore-check"]);
@@ -108,7 +108,7 @@ describe("SkillsSettingsPage", () => {
         expect(empty.root.querySelector("[data-skills-empty]")?.textContent).toContain("SKILL.md");
         cleanup.splice(0).forEach((dispose) => dispose());
         const loading = await show(null);
-        expect(loading.root.querySelector("[role='status']")?.textContent).toContain("正在读取 Skill");
+        expect(loading.root.querySelector("[role='status']")?.textContent).toContain("正在读取本领");
     });
 
     it("“打开”的地址：用户的经 user://skills/，下一层才有 SKILL.md 的打开那一层；内置的经 skills://", () => {

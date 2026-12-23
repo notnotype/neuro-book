@@ -126,7 +126,7 @@ function testPlugin(): PluginDefinition {
 /** `extra` 盖在本机端点的设置上（例如多加一家服务商）。`dir` 给了时在这个目录起（重启：同一个状态根再起一次）。 */
 async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string, plugins: readonly PluginDefinition[] = []): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}}, ...extra}});
+    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...extra}});
     worlds.push(created);
     return created;
 }
@@ -1747,7 +1747,7 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
         endpoint.script(shellCall("touch 一"), {tools: [{tool: "write", args: {path: "session://笔记.md", content: "笔记"}}]}, "好了");
         h.host.act({type: "composer.submit", text: "建文件", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        expect(pending.reason).toBe("审批模式是“每次询问”");
+        expect(pending.reason).toBe("审批模式是“每次先问”");
         expect(pending.always).toBeUndefined();
         expect(pending.remember).toMatchObject({label: expect.any(String)});
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "allow"}});
@@ -3549,7 +3549,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
     });
 
     test("ownedTree（conversation.md 输出 72：有归属的会话树不进资源管理器的“开着的”）：自己有归属、祖先链的根有归属为真；读到了都没有为假；归属读不到、祖先里也没有归属时为 undefined，不当成终值", async () => {
-        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const w = await world({"nbook.agent/approvalMode": "yolo"});
         const plain = await w.service.create({profile: MAIN_PROFILE});
         if (!plain.ok) throw new Error(plain.code);
         const plainId = plain.value.id;
@@ -4554,7 +4554,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
     });
 
     test("同一个归属有两场会话（conversation.md 输出 53）：看第二场只推进它自己的“看到”，未读线按它自己的画；它的子会话头点根回到第二场", async () => {
-        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const w = await world();
         const mainId = await ownedSession(w);
         const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
         if (!created.ok) throw new Error(created.code);

@@ -10,8 +10,8 @@ import {useModelsText} from "../text";
 import ProviderIcon from "./ProviderIcon.vue";
 
 /**
- * 服务商详情的标题区（docs/specs/models/settings-pages.md 输出 4）：图标（点开换图标）、名称（就地改）、“复制一份”。删除仍在左栏
- * 条目上（决定 19）。受控：改了什么就发对应的事件，写入由页面做。
+ * 服务商详情“更多”里的第一行（docs/specs/models/settings-pages.md 输出 4）：图标（点开换图标）、名称（就地改）、“复制一份”。
+ * 受控：改了什么就发对应的事件，写入由页面做。
  */
 type IconChoice = {kind: "upload"; png: string} | {kind: "builtin"; key: string} | {kind: "initial"} | null;
 
@@ -143,10 +143,11 @@ const shownError = computed(() => (uploadError.value !== "" ? uploadError.value 
 
 <template>
     <div ref="root" class="provider-header" data-provider-header>
-        <Popover v-model:open="iconOpen" side="bottom" align="start" content-class="provider-header__panel">
+        <span class="provider-header__label">{{ text("header.label") }}</span>
+        <Popover v-model:open="iconOpen" side="bottom" align="end" content-class="provider-header__panel">
             <template #trigger>
                 <button type="button" class="provider-header__icon nb-ui-focus-ring" :aria-label="text('header.icon.button', {name: provider.name})" :disabled="disabled" data-provider-icon-button>
-                    <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="28" />
+                    <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="20" />
                 </button>
             </template>
             <div class="provider-header__popover" data-provider-icon-panel>
@@ -179,7 +180,7 @@ const shownError = computed(() => (uploadError.value !== "" ? uploadError.value 
         </Popover>
         <div class="provider-header__name">
             <template v-if="!editing">
-                <h3 class="provider-header__title" tabindex="-1" data-provider-name @click="startEditing">{{ provider.name }}</h3>
+                <span class="provider-header__title" data-provider-name @click="startEditing">{{ provider.name }}</span>
                 <Tooltip :text="text('header.rename')">
                     <IconButton size="sm" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
                 </Tooltip>
@@ -190,7 +191,7 @@ const shownError = computed(() => (uploadError.value !== "" ? uploadError.value 
             </div>
         </div>
         <Tooltip :text="text('header.duplicateTip')">
-            <Button size="sm" variant="ghost" icon-class="i-lucide-copy" :disabled="disabled || duplicating" data-provider-duplicate @click="emit('duplicate')">{{ text("header.duplicate") }}</Button>
+            <Button size="sm" variant="secondary" :disabled="disabled || duplicating" data-provider-duplicate @click="emit('duplicate')">{{ text("header.duplicate") }}</Button>
         </Tooltip>
     </div>
 </template>
@@ -200,13 +201,20 @@ const shownError = computed(() => (uploadError.value !== "" ? uploadError.value 
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-5);
+    gap: var(--space-2) var(--space-4);
+    min-height: 48px;
+    padding: var(--space-3) var(--space-6);
+}
+
+.provider-header__label {
+    margin-right: auto;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
 }
 
 .provider-header__icon {
     display: inline-flex;
-    padding: var(--space-2);
+    padding: 5px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
     background: none;
@@ -221,29 +229,22 @@ const shownError = computed(() => (uploadError.value !== "" ? uploadError.value 
 .provider-header__name {
     display: flex;
     min-width: 0;
-    flex: 1;
     align-items: center;
     gap: var(--space-2);
 }
 
 .provider-header__title {
-    margin: 0;
     cursor: text;
     overflow: hidden;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font-size: var(--text-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-/* 标题只作程序聚焦的落点（复制之后焦点到名称）：它不是控件，不画焦点环。 */
-.provider-header__title:focus {
-    outline: none;
 }
 
 .provider-header__edit {
     display: flex;
+    width: 220px;
     min-width: 0;
-    flex: 1;
     flex-direction: column;
     gap: var(--space-1);
 }

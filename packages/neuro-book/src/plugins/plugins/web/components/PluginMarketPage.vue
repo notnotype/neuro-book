@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 插件页右栏的“市场”页（同名 .md）：左栏选中“市场”时显示。上面是“市场源”（添加、刷新、移除、停用或启用官方市场），下面是“浏览”
+ * 插件页里面那一层“市场”（同名 .md）：标题与返回由页面画。上面是“市场源”（添加、刷新、移除、停用或启用官方市场），下面是“浏览”
  * （搜索、范围、结果与安装）。
  *
  * 本组件只画与发事件：请求、搜索与失败说明在页面持有的 `market-state.ts`，从市场安装走页面的确认框流程。添加与移除要等服务端
@@ -76,7 +76,7 @@ const emit = defineEmits<{
     (event: "link-add-taken"): void;
     /**
      * 本页有一个不该被外部链接打断的框开着：添加框里已有输入，或“移除市场”确认框开着。页面据此丢弃新来的链接。
-     * 本页卸载时补发一次 `false`（页面读列表失败会把整个分栏卸掉，框随之没了，不补发的话页面里的旧值会一直把链接挡掉）。
+     * 本页卸载时补发一次 `false`（框随之没了，不补发的话页面里的旧值会一直把链接挡掉）。
      */
     (event: "hold-change", held: boolean): void;
 }>();
@@ -340,7 +340,6 @@ function clearSearch(): void {
 <template>
     <article class="market-view" data-plugin-market-page>
         <header class="market-view__head">
-            <h3 class="market-view__heading">{{ text("market.title") }}</h3>
             <span v-if="loadState === 'ready'" class="market-view__summary" data-plugin-market-summary>
                 {{ text("market.summaryMarkets", {count: availableCount}) }} · {{ text("market.summaryPlugins", {count: pluginTotal}) }}
             </span>
@@ -656,7 +655,6 @@ function clearSearch(): void {
 <style scoped>
 .market-view {
     display: flex;
-    max-width: 720px;
     flex-direction: column;
     gap: var(--space-5);
     user-select: none;
@@ -671,7 +669,6 @@ function clearSearch(): void {
     gap: var(--space-3);
 }
 
-.market-view__heading,
 .market-view__summary {
     flex-shrink: 0;
 }
@@ -704,13 +701,6 @@ function clearSearch(): void {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     user-select: text;
-}
-
-.market-view__heading {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-    color: var(--text-main);
 }
 
 .market-view__summary {

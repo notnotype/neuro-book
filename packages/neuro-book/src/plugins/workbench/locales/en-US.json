@@ -8,10 +8,10 @@
             "title": "Drag feel",
             "choices": {
                 "live": {
-                    "title": "Live layout: the card follows and neighbours make room"
+                    "title": "Neighbours make room"
                 },
                 "indicator": {
-                    "title": "Drop indicator: the layout stays and the result is drawn"
+                    "title": "Only mark the spot"
                 }
             }
         },
@@ -27,8 +27,7 @@
             }
         },
         "dragCardRefresh": {
-            "title": "How often the drag card lays out again",
-            "description": "While a live-layout drag card resizes, its content is laid out again at the card's size. Fewer times a second costs less; the card still follows the pointer every frame",
+            "title": "How often the card lays out again",
             "choices": {
                 "display": {
                     "title": "Every display refresh"
@@ -45,16 +44,16 @@
             "title": "When dropped on an edge",
             "choices": {
                 "half": {
-                    "title": "Split only this window"
+                    "title": "Split only this one"
                 },
                 "shared": {
-                    "title": "Share with windows in the same direction"
+                    "title": "Share with all in the same direction"
                 }
             }
         },
         "dropSectors": {
-            "title": "Drop sectors",
-            "description": "With the drop indicator drag feel, show the places a view or tab can go when dragged over a panel; live layout doesn't draw them, the layout itself is the preview"
+            "title": "Show where it can go",
+            "description": "Only when the drag feel shows just where things will land"
         },
         "appearance": {
             "title": "Appearance",
@@ -480,7 +479,16 @@
     "settingsPages": {
         "themes": {
             "title": "Themes",
-            "description": "Make a theme of your own, or see the one in use"
+            "description": "Switch themes and light or dark, or make your own"
+        }
+    },
+    "settingsSections": {
+        "drag": {
+            "title": "Dragging Tabs and Panels",
+            "keywords": {
+                "details": "dragging details, drag card",
+                "sectors": "drop sectors, split"
+            }
         }
     },
     "themeEditor": {
@@ -562,15 +570,10 @@
             "clear": "Clear"
         },
         "entry": {
-            "heroTitle": "Theme editor",
+            "heroTitle": "Make your own",
             "openTab": "Open in a tab",
             "openFloating": "Open in a floating window",
-            "intro": "Make a theme of your own: colors, fonts, the activity bar and scene images are all editable, and the real workbench changes as you edit.",
-            "current": "In use",
-            "switchHint": "To use another theme, pick it under Appearance.",
-            "mine": "My themes",
-            "mineEmpty": "You have no themes of your own yet. Open the editor to make one, or start from any theme.",
-            "inUse": "In use"
+            "missing": "The theme you picked is gone. “{{title}}” is in use now."
         },
         "contrast": {
             "unknown": "No contrast computed: the editor does not parse this form",

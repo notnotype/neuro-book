@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import type {ModelRow as ModelRowData} from "@notnotype/nb-models/contract";
-import {Button, IconButton, Popover, Switch, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref} from "vue";
 
 import type {CheckState} from "../models-store";
 import {priceText, tokensText, useModelsText} from "../text";
-import CapabilityIcons from "./CapabilityIcons.vue";
 
 /**
- * 服务商详情里的一行模型（docs/specs/models/settings-pages.md 输出 6 到 8）：启用开关、名称、能力、淡色的窗口与单价、检测状态、
- * 检测与编辑。停用被角色用着的模型时先在行内确认。
+ * 服务商详情里的一格模型（docs/specs/models/settings-pages.md 输出 6 到 8）：勾选即启用，后面是角色小标、要用户处理的问题与检测
+ * 结果；检测与编辑在指针移上来或焦点在这一格里时出现。id、窗口与单价在名字的提示里。停用被角色用着的模型时先在格内确认。
  */
 const props = withDefaults(defineProps<{
     model: ModelRowData;
@@ -34,6 +33,9 @@ const incomplete = computed(() => props.model.status === "incomplete");
 const missing = computed(() => props.model.status === "missing");
 /** 目录里有、但不能当对话模型发（v1 留下的 Bedrock、Cursor 这类，或图片生成模型）。 */
 const unsupported = computed(() => props.model.status === "unsupported");
+
+/** 名字的提示：id、上下文窗口、单价；窗口不明的不写那一段。 */
+const facts = computed(() => [props.model.id, props.model.contextWindow === null ? null : tokensText(props.model.contextWindow), priceText(text, props.model.price)].filter((part) => part !== null).join(" · "));
 
 function toggle(enabled: boolean): void {
     if (!enabled && props.roles.length > 0) {
@@ -72,12 +74,17 @@ async function retry(): Promise<void> {
 <template>
     <li ref="root" class="model-row" :data-model-row="model.id">
         <div class="model-row__main">
-            <Tooltip :text="text('models.incompleteTip')" :disabled="!incomplete">
-                <span class="model-row__switch">
-                    <Switch :model-value="model.enabled" size="sm" :aria-label="text('models.enable', {name: model.name})" :disabled="disabled || (incomplete && !model.enabled)" @update:model-value="toggle" />
+            <Tooltip>
+                <span class="model-row__pick">
+                    <Checkbox class="model-row__check" :model-value="model.enabled" :aria-label="text('models.enable', {name: model.name})" :disabled="disabled || (incomplete && !model.enabled)" @update:model-value="toggle">
+                        <span class="model-row__name">{{ model.name }}</span>
+                    </Checkbox>
                 </span>
+                <template #content>
+                    <span v-if="incomplete" class="model-row__tip">{{ text("models.incompleteTip") }}</span>
+                    <span class="model-row__tip" data-model-facts>{{ facts }}</span>
+                </template>
             </Tooltip>
-            <span class="model-row__name">{{ model.name }}<span v-if="model.name !== model.id" class="model-row__id">{{ model.id }}</span></span>
             <span v-for="role in roles" :key="role" class="model-row__role">{{ role }}</span>
             <span v-if="model.overridden.length > 0" class="model-row__role" data-model-edited>{{ text("models.edited") }}</span>
             <span v-else-if="model.origin === 'manual'" class="model-row__role" data-model-manual>{{ text("models.manual") }}</span>
@@ -85,25 +92,20 @@ async function retry(): Promise<void> {
             <Transition name="model-row-fade">
                 <span v-if="model.unlisted" class="model-row__role" data-model-unlisted>{{ text("models.unlisted") }}</span>
             </Transition>
-            <CapabilityIcons :vision="model.vision" :reasoning="model.reasoning" :efforts="model.efforts" />
             <span v-if="missing" class="model-row__warn">{{ text("models.missing") }}</span>
             <span v-else-if="unsupported" class="model-row__warn" data-model-unsupported>{{ text("models.unsupported") }}</span>
             <!-- 缺窗口的行里就地补：点了打开编辑对话框、焦点在“上下文窗口”（settings-pages.md 输出 22）。24px 高的强调色文字按钮，带图标，看得出能点。 -->
             <Button v-else-if="incomplete" size="xs" variant="accent" icon-class="i-lucide-triangle-alert" class="model-row__fill" :aria-label="text('models.incompleteOf', {name: model.name})" :disabled="disabled" data-model-fill-window @click="emit('edit')">{{ text("models.incomplete") }}</Button>
-            <template v-else>
-                <span class="model-row__fact">{{ model.contextWindow === null ? "" : tokensText(model.contextWindow) }}</span>
-                <span class="model-row__fact model-row__fact--price">{{ priceText(text, model.price) }}</span>
-            </template>
             <span class="model-row__status">
                 <Tooltip v-if="check?.status === 'running'" :text="text('check.cancel', {name: model.name})">
-                    <button type="button" class="model-row__cancel nb-ui-focus-ring" :aria-label="text('check.cancel', {name: model.name})" data-check-cancel @click="emit('cancel')">
-                        <span class="i-lucide-loader-circle model-row__spin" aria-hidden="true" />
+                    <button type="button" class="model-row__result nb-ui-focus-ring" :aria-label="text('check.cancel', {name: model.name})" data-check-cancel @click="emit('cancel')">
+                        <span class="i-lucide-loader-circle model-row__spin" aria-hidden="true" />{{ text("check.running") }}
                     </button>
                 </Tooltip>
                 <Popover v-else-if="failed !== null" :open="detailOpen" side="bottom" align="end" @update:open="(value: boolean) => (detailOpen = value)">
                     <template #trigger>
-                        <button type="button" class="model-row__failed nb-ui-focus-ring" :aria-label="text('check.failedOf', {name: model.name})" data-check-failed>
-                            <span class="i-lucide-circle-alert" aria-hidden="true" />
+                        <button type="button" class="model-row__result model-row__result--failed nb-ui-focus-ring" :aria-label="text('check.failedOf', {name: model.name})" data-check-failed>
+                            <span class="i-lucide-circle-alert" aria-hidden="true" />{{ text("check.failed") }}
                         </button>
                     </template>
                     <div class="model-row__detail" data-check-detail>
@@ -117,7 +119,7 @@ async function retry(): Promise<void> {
                     <span class="i-lucide-circle-help model-row__unknown" role="img" :aria-label="text('check.unknown')" data-check-unknown />
                 </Tooltip>
                 <Tooltip v-else-if="check?.status === 'done'" :text="text('check.okAt', {time: checkedAt})">
-                    <span class="i-lucide-circle-check model-row__ok" role="img" :aria-label="text('check.okAt', {time: checkedAt})" data-check-ok />
+                    <span class="model-row__result model-row__result--ok" data-check-ok><span class="i-lucide-check" aria-hidden="true" />{{ text("check.ok") }}</span>
                 </Tooltip>
             </span>
             <span class="model-row__actions">
@@ -139,38 +141,44 @@ async function retry(): Promise<void> {
 
 <style scoped>
 .model-row {
-    border-bottom: var(--border-w) solid var(--divider);
+    min-width: 0;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.model-row:hover {
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
 }
 
 .model-row__main {
     display: flex;
+    height: 36px;
     align-items: center;
     gap: var(--space-3);
-    padding-block: var(--space-3);
+    padding-inline: var(--space-3);
 }
 
-.model-row__switch {
-    display: inline-flex;
-}
-
-.model-row__name {
+/* 名字占住剩下的宽度：整段都能点，放不下时截断。 */
+.model-row__pick {
     display: flex;
     min-width: 0;
     flex: 1;
-    align-items: baseline;
-    gap: var(--space-2);
+}
+
+.model-row__check {
+    min-width: 0;
+    flex: 1;
+}
+
+.model-row__name {
     overflow: hidden;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    line-height: 20px;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-.model-row__id {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-normal);
-    color: var(--text-muted);
+.model-row__tip {
+    display: block;
 }
 
 .model-row__role {
@@ -180,18 +188,6 @@ async function retry(): Promise<void> {
     background: color-mix(in srgb, var(--accent-main) 14%, transparent);
     font-size: var(--text-2xs);
     color: var(--accent-text);
-}
-
-.model-row__fact {
-    flex-shrink: 0;
-    width: 44px;
-    font-size: var(--text-xs);
-    text-align: right;
-    color: var(--text-muted);
-}
-
-.model-row__fact--price {
-    width: 84px;
 }
 
 .model-row-fade-enter-active,
@@ -218,13 +214,34 @@ async function retry(): Promise<void> {
 
 .model-row__status {
     display: inline-flex;
-    width: 16px;
     flex-shrink: 0;
-    justify-content: center;
 }
 
-.model-row__ok {
+/* 检测的结果：图标加几个字；进行中与失败的能点（取消、看原因），通过的只是写着。 */
+.model-row__result {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: var(--radius-inline);
+    background: none;
+    font: inherit;
+    font-size: var(--text-xs);
+    line-height: 20px;
+    color: var(--text-muted);
+}
+
+button.model-row__result {
+    cursor: pointer;
+}
+
+.model-row__result--ok {
     color: var(--status-success);
+}
+
+.model-row__result--failed {
+    color: var(--status-danger);
 }
 
 .model-row__unknown {
@@ -232,7 +249,6 @@ async function retry(): Promise<void> {
 }
 
 .model-row__spin {
-    color: var(--text-muted);
     animation: model-row-spin 1s linear infinite;
 }
 
@@ -246,25 +262,6 @@ async function retry(): Promise<void> {
     .model-row__spin {
         animation: none;
     }
-}
-
-.model-row__cancel {
-    display: inline-flex;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: none;
-    cursor: pointer;
-}
-
-.model-row__failed {
-    display: inline-flex;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: none;
-    color: var(--status-danger);
-    cursor: pointer;
 }
 
 .model-row__detail {
@@ -293,29 +290,32 @@ async function retry(): Promise<void> {
     font-size: var(--text-xs);
 }
 
+/* 检测与编辑平时让开，移上来或键盘走到这一格时出现；位置一直留着，出现时名字不挪。没有悬停的设备上一直显示。 */
 .model-row__actions {
     display: flex;
     flex-shrink: 0;
     gap: var(--space-1);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-/* 页面窄（容器是 ProvidersPage 的根）：窗口与单价让位给名称，进编辑对话框与“全部模型”里看。 */
-@container (max-width: 480px) {
-    .model-row__fact {
-        display: none;
+@media (hover: hover) {
+    .model-row:not(:hover, :focus-within) .model-row__actions {
+        opacity: 0;
     }
 }
 
 .model-row__confirm {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--space-3);
-    padding: 0 0 var(--space-3) var(--space-8);
+    padding: 0 var(--space-3) var(--space-3);
     font-size: var(--text-xs);
     color: var(--status-warning);
 }
 
 .model-row__confirm > span {
-    flex: 1;
+    flex: 1 1 100%;
 }
 </style>

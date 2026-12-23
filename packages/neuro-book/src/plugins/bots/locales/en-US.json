@@ -2,7 +2,7 @@
     "settingsPages": {
         "bots": {
             "title": "Bot",
-            "description": "Avatar, name, role and the main conversation's approval mode"
+            "description": "Avatar, name, role and persona"
         }
     },
     "keywords": {
@@ -19,9 +19,9 @@
         "loadFailed": "Couldn't read bots ({{code}})",
         "retry": "Retry",
         "empty": "No bots yet",
-        "rail": "Bots",
+        "strip": "Choose a bot",
         "create": "New bot",
-        "createShort": "New"
+        "add": "Add one"
     },
     "identity": {
         "changeAvatar": "Change avatar",
@@ -55,11 +55,10 @@
         "abort": "couldn't stop the current turn"
     },
     "main": {
-        "title": "Main conversation",
         "profile": "Role",
-        "openProfile": "Open in Profiles",
-        "approval": "Approval mode",
-        "approvalSubject": "Main conversation approval mode",
+        "openProfile": "See this profile",
+        "approval": "When it wants to edit",
+        "approvalSubject": "When it wants to edit",
         "loading": "Opening the main conversation",
         "failedReason": "Couldn't open the main conversation: {{reason}}",
         "failed": "Couldn't open the main conversation ({{code}})",
@@ -77,12 +76,10 @@
     },
     "memory": {
         "title": "Persona and memory",
-        "persona": "Persona",
-        "openPersona": "Open",
-        "memory": "Memory",
-        "revealMemory": "Reveal in Explorer",
+        "openPersona": "Edit persona",
+        "revealMemory": "Show in files",
         "openFailed": "Persona did not open",
-        "revealFailed": "Memory was not revealed in Explorer"
+        "revealFailed": "The folder did not open"
     },
     "unavailable": {
         "unknownProfile": "Can't find the role Profile {{key}}",
@@ -126,9 +123,8 @@
         "from": "From {{plugin}}"
     },
     "remove": {
-        "button": "Delete",
+        "button": "Delete {{name}}…",
         "keepOne": "Keep at least one bot",
-        "menu": "Delete bot…",
         "title": "Delete \"{{name}}\"?",
         "description": "Conversation and memory will be removed from NeuroBook and can't be restored in the app. If it's replying or waiting for you, that turn will stop first.",
         "confirm": "Delete"

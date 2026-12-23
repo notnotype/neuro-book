@@ -1,12 +1,12 @@
 /**
- * 插件页里的市场（同名 .md、docs/specs/runtime/plugin-marketplace.md 输出 14 到 16）：左栏的“市场”入口与封禁状态、市场源（四种状态、
+ * 插件页里的市场（同名 .md、docs/specs/runtime/plugin-marketplace.md 输出 14 到 16）：“市场”入口与封禁状态、市场源（四种状态、
  * 刷新、添加、移除、停用或启用官方市场）、浏览搜索、从市场安装、详情里的封禁。两个远程合同的客户端都是按合同类型写的内存替身：
  * 页面的行为只取决于合同的输入输出，服务端的实现由 `src/plugin-platform/backend` 的测试覆盖。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {nextTick} from "vue";
 
 import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/shared/market-types";
@@ -14,14 +14,24 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {InstallPreview, PluginListEntry, PluginMarkets, PluginsRegistry} from "../../shared/contracts";
 import {marketWarningRef} from "../../shared/market-warning";
+import {settingsCatalogs} from "nbook/plugins/settings/web/text";
+import {createPluginsSettings} from "../lab/plugins-settings";
+import type {PluginsSettingsHost} from "../lab/plugins-settings";
 import {pluginsCatalogs} from "../text";
 import PluginsPage from "./PluginsPage.vue";
 
+const CATALOGS = {"nbook.plugins": pluginsCatalogs, "nbook.settings": settingsCatalogs};
 const mounted: VueWrapper[] = [];
+let preferences: PluginsSettingsHost;
+
+beforeEach(() => {
+    preferences = createPluginsSettings();
+});
 
 afterEach(() => {
     // 先卸载：打开着的对话框在全应用一份的模态列表里，只清 DOM 会留到下一条用例。
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    preferences.dispose();
     document.body.innerHTML = "";
 });
 
@@ -279,8 +289,8 @@ function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_P
 }
 
 async function open(fakeRegistry: FakeRegistry, fakeMarkets: FakeMarkets, locale: "zh-CN" | "en-US" = "zh-CN"): Promise<VueWrapper> {
-    const port = testTextPort(locale, {"nbook.plugins": pluginsCatalogs});
-    const wrapper = mount(PluginsPage, {props: {registry: fakeRegistry.client, markets: fakeMarkets.client, locale, windowPlugins: null, folderUpload: null}, attachTo: document.body, global: {provide: provideText(port)}});
+    const port = testTextPort(locale, CATALOGS);
+    const wrapper = mount(PluginsPage, {props: {registry: fakeRegistry.client, markets: fakeMarkets.client, settings: preferences.settings, context: preferences.context, locale, windowPlugins: null, folderUpload: null}, attachTo: document.body, global: {provide: provideText(port)}});
     mounted.push(wrapper);
     await flushPromises();
     return wrapper;
@@ -356,18 +366,19 @@ async function gone(selector: string): Promise<void> {
 }
 
 describe("市场页：入口、市场源与刷新", () => {
-    it("左栏顶部是“市场”入口，点开选中它并显示市场页；打开时不刷新", async () => {
+    it("“装着的插件”旁边是“市场”，点开换成市场、返回再换回来；打开时不刷新", async () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         await open(registry([third("example.hello", "1.0.0"), BUILTIN]), fake);
-        const entry = q("[data-plugins-market-entry]")!;
-        expect(entry.hasAttribute("aria-current")).toBe(false);
         expect(q("[data-plugin-market-page]")).toBeNull();
 
         await openMarket();
 
         expect(q("[data-plugin-market-page]")).not.toBeNull();
-        expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
-        expect(q("[data-plugin-detail]")).toBeNull();
+        expect(q("[data-plugin-row]")).toBeNull();
+        q("[data-plugins-market-back]")!.click();
+        await flushPromises();
+        expect(q("[data-plugin-market-page]")).toBeNull();
+        expect(q("[data-plugin-row]")).not.toBeNull();
         expect(fake.calls.filter((call) => call.startsWith("refresh"))).toEqual([]);
     });
 
@@ -973,7 +984,8 @@ describe("市场页：浏览、搜索与从市场安装", () => {
 
         expect(reg.calls.some((call) => call.startsWith("install "))).toBe(true);
         expect(q("[data-plugin-market-page]")).not.toBeNull();
-        expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
+        // 有改动等着重启：市场里也能直接重启。
+        expect(q("[data-plugins-restart-now]")).not.toBeNull();
     });
 
     it("换来源的确认框：划掉的原来源是市场时写市场名（认得出的索引地址），不写索引地址；现来源照常写", async () => {
@@ -1079,16 +1091,14 @@ describe("被封禁的已安装插件", () => {
         return q("[data-plugin-detail]")!;
     };
 
-    it("左栏的状态是“已封禁”，进“需处理”，排在待生效之后", async () => {
+    it("行上标“已封禁”、悬停写是哪个市场，排在待生效的前面", async () => {
         const pending = third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.1.0"}]});
-        await open(registry([BANNED, pending, BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
+        await open(registry([pending, BANNED, BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
 
         const bannedRow = q("[data-plugin-row=\"example.snoop\"]")!;
         expect(bannedRow.getAttribute("data-plugin-status")).toBe("banned");
-        expect(bannedRow.getAttribute("data-plugin-group")).toBe("attention");
-        expect(bannedRow.getAttribute("title")).toContain("已被 书坊插件集 封禁");
-        // 一个 id 在左栏只出现一次：不在“其余第三方”里再有一行。
-        expect(qa("[data-plugin-row=\"example.snoop\"]")).toHaveLength(1);
+        expect(bannedRow.querySelector("[data-plugin-primary-badge=banned]")!.getAttribute("title")).toContain("已被 书坊插件集 封禁");
+        expect(qa("[data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.snoop", "example.hello"]);
     });
 
     it("详情写封禁的市场名与原因（危险色），开关停用，卸载照常", async () => {
@@ -1102,7 +1112,7 @@ describe("被封禁的已安装插件", () => {
         const ban = detail.querySelector("[data-plugin-ban-item=shufang]")!;
         expect(ban.textContent).toContain("书坊插件集");
         expect(ban.textContent).toContain("未经提示读取并上传用户的密钥文件。");
-        expect(detail.querySelector("[data-plugin-toggle]")!.hasAttribute("disabled")).toBe(true);
+        expect(q("[data-plugin-toggle=\"example.snoop\"]")!.hasAttribute("disabled")).toBe(true);
         // 来源是市场：来源一行写市场名而不是索引地址。
         const origin = detail.querySelector("[data-plugin-origin=market]")!;
         expect(origin.textContent).toContain("书坊插件集");
@@ -1236,7 +1246,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
 
     /** 同安装链接的做法：`takeFocus` 只交一次；`later` 为真时先挂载、再改 `focus`（设置窗口已开着时来的链接）。 */
     async function openWithLink(fakeMarkets: FakeMarkets, link: string | null, options: {readonly later?: boolean; readonly registry?: FakeRegistry} = {}) {
-        const port = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
+        const port = testTextPort("zh-CN", CATALOGS);
         let pending = link;
         const taken: Array<string | null> = [];
         const takeFocus = (): string | null => {
@@ -1248,7 +1258,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const busyNotices: number[] = [];
         const wrapper = mount(PluginsPage, {
             props: {
-                registry: (options.registry ?? registry([BUILTIN])).client, markets: fakeMarkets.client, locale: "zh-CN", windowPlugins: null, folderUpload: null,
+                registry: (options.registry ?? registry([BUILTIN])).client, markets: fakeMarkets.client, settings: preferences.settings, context: preferences.context, locale: "zh-CN", windowPlugins: null, folderUpload: null,
                 ...(options.later === true ? {} : {focus: link, takeFocus}),
                 notifyBusy: () => void busyNotices.push(1),
             },
@@ -1272,7 +1282,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const {taken} = await openWithLink(fake, LINK);
         await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
         expect(taken).toEqual([LINK]);
-        expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
+        expect(q("[data-plugin-market-page]")).not.toBeNull();
         expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
         expect(q("[data-plugin-market-add-link]")!.textContent).toContain("来自外部链接");
         await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-market-add-cancel]")));
@@ -1384,7 +1394,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         await vi.waitFor(() => expect(inputIn("[data-plugin-market-add-input]").value).toBe("https://example.com/other/index.json"));
     });
 
-    it("添加框里有字时整页读失败、市场页被卸掉，重试成功后新来的链接照常预填（框随页面一起没了，不留“忙”）", async () => {
+    it("添加框里有字时重读插件列表失败：市场与填的字都还在；返回后能重试，之后新来的链接照常预填（框随市场一起没了，不留“忙”）", async () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         const reg = registry([BUILTIN]);
         const {deliver, busyNotices} = await openWithLink(fake, null, {later: true, registry: reg});
@@ -1393,9 +1403,12 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         q("[data-plugin-market-add]")!.click();
         await flushPromises();
         await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
-        // 刷新市场完成后页面重读列表，这一次读失败：整个分栏（含市场页与它的添加框）换成“重试”。
+        // 刷新市场完成后页面重读插件列表，这一次读失败：正在看的市场不受影响。
         reg.failNextList();
         rowButton("shufang", "data-plugin-market-refresh").click();
+        await flushPromises();
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe("https://mine.example.org/index.json");
+        q("[data-plugins-market-back]")!.click();
         await flushPromises();
         expect(q("[data-plugins-load-failure]")).not.toBeNull();
         expect(q("[data-plugin-market-add-dialog]")).toBeNull();

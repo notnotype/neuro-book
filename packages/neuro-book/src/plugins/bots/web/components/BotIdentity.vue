@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** “Bot”页的身份一组（同名 .md）：头像按钮与菜单、就地改的名字、失败原因一行、删除按钮。 */
-import {DropdownMenu, IconButton, Input, Spinner, Tooltip} from "@notnotype/nb-ui/components";
-import {computed, ref, useId} from "vue";
+/** “Bot”页详情卡的头（同名 .md）：头像按钮与菜单、就地改的名字、失败原因一行。 */
+import {DropdownMenu, Input, Spinner} from "@notnotype/nb-ui/components";
+import {computed, ref} from "vue";
 
 import {useBotsPageText} from "../text";
 import BotAvatar from "./BotAvatar.vue";
@@ -13,11 +13,9 @@ const props = withDefaults(defineProps<{
     avatarState: "preset" | "custom" | "uploading";
     canReset: boolean;
     error: string | null;
-    /** 还剩不止一个 bot：删除按钮可用。 */
-    removable?: boolean;
-    /** 这个 bot 正在删：删除按钮转圈，名字框只读。 */
+    /** 这个 bot 正在删：名字框只读，头像菜单打不开。 */
     removing?: boolean;
-}>(), {removable: true, removing: false});
+}>(), {removing: false});
 
 const emit = defineEmits<{
     (event: "name-focus"): void;
@@ -27,23 +25,12 @@ const emit = defineEmits<{
     (event: "name-cancel"): void;
     (event: "upload"): void;
     (event: "reset"): void;
-    (event: "remove"): void;
 }>();
 
 const t = useBotsPageText();
 const busy = computed(() => props.avatarState === "uploading");
 const menuOpen = ref(false);
 const avatarButton = ref<HTMLButtonElement | null>(null);
-const keepOneId = `bot-keep-one-${useId()}`;
-
-/**
- * 只剩一个与删除中都用 `aria-disabled` 而不是 `disabled`：按钮还能聚焦，只剩一个时悬停与读屏能读到原因（ui-development-spec 第 5 节第 8 条），
- * 确认框关掉时焦点也还能回到它。点了不动。
- */
-const removeBlocked = computed(() => !props.removable || props.removing);
-function onRemove(): void {
-    if (!removeBlocked.value) emit("remove");
-}
 
 const menu = computed(() => [
     {id: "upload", label: t("identity.upload"), iconClass: "i-lucide-image-up"},
@@ -126,24 +113,6 @@ defineExpose({
                 </Transition>
             </p>
         </div>
-        <Tooltip :text="removable ? t('remove.button') : t('remove.keepOne')">
-            <IconButton
-                class="bot-identity__remove"
-                :class="{'is-blocked': !removable, 'is-busy': removing}"
-                size="sm"
-                variant="danger"
-                :icon-class="removing ? '' : 'i-lucide-trash-2'"
-                :aria-label="t('remove.button')"
-                :aria-disabled="removeBlocked ? 'true' : undefined"
-                :aria-busy="removing ? 'true' : undefined"
-                :aria-describedby="removable ? undefined : keepOneId"
-                data-bot-remove
-                @click="onRemove"
-            >
-                <Spinner v-if="removing" size="sm" />
-            </IconButton>
-        </Tooltip>
-        <span v-if="!removable" :id="keepOneId" hidden>{{ t("remove.keepOne") }}</span>
     </header>
 </template>
 
@@ -152,6 +121,7 @@ defineExpose({
     display: flex;
     align-items: center;
     gap: var(--space-5);
+    padding-block: var(--space-6) var(--space-3);
 }
 
 /* 头像：72 的圆，外面一圈面板色再一圈分隔线，像从纸面上浮起一点；右下角相机角标常驻，不靠悬停才知道能换。 */
@@ -270,21 +240,6 @@ defineExpose({
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-/* 删除按钮贴在身份头的右上角；名字一列（`flex: 1; min-width: 0`）在窄宽下让位。 */
-.bot-identity__remove {
-    align-self: flex-start;
-}
-
-/* 只剩一个：看起来停用，但仍能聚焦、悬停出原因。 */
-.bot-identity__remove.is-blocked {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
-
-.bot-identity__remove.is-busy {
-    cursor: progress;
 }
 
 .bot-identity-fade-enter-active,

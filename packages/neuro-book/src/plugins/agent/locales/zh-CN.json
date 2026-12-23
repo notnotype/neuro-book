@@ -1,10 +1,94 @@
 {
     "permissions": {
         "action": {
-            "allow": "放行",
-            "ask": "询问",
-            "deny": "拒绝"
+            "allow": "直接做",
+            "ask": "先问我",
+            "deny": "不许做"
         },
+        "matrix": {
+            "line": "从这里起，先问我",
+            "reset": "还原",
+            "resetNamed": "还原“{{title}}”：跟着新对话的松紧走",
+            "book": "《{{title}}》只能比所有作品管得更严。",
+            "auto": "改设定和跑命令先让另一个模型看，它也会看漏。",
+            "yolo": "不许做的仍然不做，别的都不再问。"
+        },
+        "deeds": {
+            "read": {
+                "title": "看稿子和设定",
+                "done": "前七章看完了。第三章里就写过那本账本。",
+                "ask": "想把前七章再看一遍，核对账本是哪天出现的。",
+                "shown": "第一章 到 第七章",
+                "deny": "我看不了稿子。把要核对的几段贴给我吧。"
+            },
+            "web": {
+                "title": "上网查资料",
+                "done": "查到了，多半从清晨六点敲起。",
+                "ask": "老钟楼几点敲第一下？我想上网查查。",
+                "shown": "塔钟 报时 清晨",
+                "deny": "没上网。钟点先按六点写，你核对一下。"
+            },
+            "scratch": {
+                "title": "写自己的草稿本",
+                "done": "第八章的三种收法，先记在草稿本里了。",
+                "ask": "第八章的三种收法，记在草稿本里行吗？",
+                "deny": "草稿没记下来，三种收法直接说给你听。"
+            },
+            "edit": {
+                "title": "改正文、建新章节",
+                "done": "第八章改了一句，原来的还能找回。",
+                "ask": "这一句想改得冷一点。",
+                "before": "他站在那里，等着钟声。",
+                "shown": "他把抹布搭在桶沿上，抬头。",
+                "deny": "正文我没动。想改的这句给你看看。"
+            },
+            "canon": {
+                "title": "改设定",
+                "done": "记进设定了：守钟人左耳听不清。",
+                "ask": "守钟人耳背，这条记进设定吗？",
+                "shown": "左耳听不清，说话时把头往右偏。",
+                "deny": "没改设定。守钟人左耳听不清，你自己记一下。"
+            },
+            "command": {
+                "title": "跑看着没事的命令",
+                "done": "数完了，全书 41 处。",
+                "ask": "数一下全书有几处“钟楼”。",
+                "shown": "rg -c 钟楼 manuscripts",
+                "deny": "没跑命令。你在搜索里查“钟楼”也行。"
+            },
+            "unsure": {
+                "title": "跑拿不准的命令",
+                "done": "图片都挪进“旧”文件夹了。",
+                "ask": "把图片都挪到一个文件夹里，行吗？",
+                "shown": "mv 插图/*.jpeg 插图/旧/",
+                "deny": "没跑命令。图片还在原处。"
+            },
+            "settings": {
+                "title": "改你的设置",
+                "done": "正文字号调到 18 了。",
+                "ask": "字号调到 18，读着松一点？",
+                "shown": "正文字号 17 改成 18",
+                "deny": "设置没动。字号你自己调到 18 试试。"
+            }
+        },
+        "talk": {
+            "request": "这一段再冷一点，别写他等。",
+            "reply": "好。他听了三十年，不用回头也知道时辰。",
+            "no": "先不",
+            "yes": "可以",
+            "always": "以后都不用问"
+        },
+        "bots": {
+            "title": "每个 Bot 还能单独定松紧",
+            "open": "去 Bot 页"
+        },
+        "line": {
+            "command": "跑这条命令",
+            "path": "动这里的稿子",
+            "other": "别的情况"
+        },
+        "more": "更多",
+        "none": "还没有。写在这里的比上面那张表先算数。",
         "summary": {
             "none": "所有调用",
             "json": "自定义条件",
@@ -15,33 +99,21 @@
             "pathRead": "读路径 {{value}}",
             "pathWrite": "写路径 {{value}}"
         },
-        "explainer": {
-            "writes": "没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。"
-        },
-        "user": {
-            "title": "我的规则",
-            "hint": "对所有作品生效。从上到下，第一条命中的算数；都没命中时按审批模式。"
-        },
-        "add": "添加规则",
-        "empty": {
-            "title": "还没有规则",
-            "description": "没有规则时全按审批模式。可以写“不许 git push”“写正文前先问我”“提示词里有这些词就拒绝”。"
-        },
-        "moveUp": "上移",
-        "moveDown": "下移",
-        "edit": "编辑",
-        "remove": "删除",
+        "add": "加一条",
+        "moveUp": "往前挪",
+        "moveDown": "往后挪",
+        "edit": "写得更细",
+        "remove": "去掉这一条",
         "project": {
-            "title": "《{{title}}》的规则",
-            "hint": "写在作品目录的 .nbook/permissions.json，只对这本书生效。只能询问和拒绝。",
-            "invalid": "这个文件读不了或格式不对：这本书里写和执行的调用都会询问。",
-            "empty": "这本书没有自己的规则。",
-            "allowIgnored": "作品里的放行不生效：别人给的作品不能替你放行。",
-            "unavailable": "读不到这本书的规则，判定时它们仍然生效。"
+            "title": "《{{title}}》里说死的",
+            "invalid": "作品里的 .nbook/permissions.json 读不了：在这本书里改东西、跑命令都会先问你。",
+            "empty": "这本书没有自己的规矩。",
+            "allowIgnored": "作品里写的“直接做”不算数：别人给的作品不能替你答应。",
+            "unavailable": "没读到这本书的规矩，它们仍然算数。"
         },
         "dialog": {
-            "add": "添加规则",
-            "edit": "编辑规则",
+            "add": "加一条规矩",
+            "edit": "改这条规矩",
             "save": "保存",
             "cancel": "取消"
         },
@@ -75,21 +147,12 @@
         },
         "placeholder": {
             "command": "git push *",
-            "path": "project://正文/**",
+            "path": "project://manuscripts.binder/**",
             "keywords": "血腥、暴力",
             "subject": "prod*",
             "reason": "先让用户看"
         },
-        "others": {
-            "title": "其它"
-        },
-        "modeWrite": {
-            "label": "讨论与计划模式下的写入",
-            "hint": "拒绝时模型会收到提示，可以申请切换模式；询问时弹审批。",
-            "deny": "直接拒绝",
-            "ask": "弹审批"
-        },
-        "notSaved": "权限规则"
+        "notSaved": "说死的规矩"
     },
     "settings": {
         "statusLine": {
@@ -102,128 +165,171 @@
         },
         "profileSettings": {
             "title": "Profile 设置",
-            "description": "按 Profile 设的模型或模型角色，以及新会话的审批模式"
+            "description": "按 Profile 设的模型或模型角色"
         },
         "modelRetries": {
-            "title": "模型请求重试次数",
-            "description": "模型请求失败后最多再发几次；0 表示不重试"
+            "title": "失败了再发几次",
+            "description": "0 是不再发",
+            "unit": "次"
         },
         "resumeMode": {
-            "title": "继续时怎么发暂停的待发消息",
-            "description": "停下或出错后暂停的待发消息，点继续或回车时怎么发",
+            "title": "停下后再继续，没发出去的几句",
             "choices": {
                 "merge": {
-                    "title": "合并一起发"
+                    "title": "合成一条发"
                 },
                 "keep": {
-                    "title": "保留原补充说明与稍后发送"
+                    "title": "照原样留着，等我发"
                 },
                 "followups": {
-                    "title": "按先后逐条发送"
+                    "title": "按先后一条条发"
                 }
             }
         },
         "warnCost": {
-            "title": "费用告警线（美元）",
-            "description": "这个会话的费用到这条线时提醒一次；0 表示不告警。没填单价的模型不计入"
+            "title": "花到这么多时提醒我",
+            "description": "每场对话到这条线提醒一次，0 是不提醒；没填单价的模型不算",
+            "unit": "美元"
         },
         "maxCost": {
-            "title": "费用上限（美元）",
-            "description": "整棵会话树（会话和它派出的子代理）的费用到上限后不再发模型请求，最后几次可能超出一点；0 表示不设。没填单价的模型不计入，上限对它不起作用"
+            "title": "花到这么多就停",
+            "description": "连它派出去的活一起算，最后几次可能超出一点；0 是不设，没填单价的模型不算",
+            "unit": "美元"
         },
-        "permissionRules": {
-            "title": "权限规则",
-            "description": "放行、询问或拒绝工具调用的规则，每条写工具、条件与动作，从上到下第一条命中生效"
-        },
-        "modeWriteAction": {
-            "title": "讨论与计划模式下的写入",
-            "description": "直接拒绝并提示模型切换模式，或者弹审批"
-        },
-        "toolLoopThreshold": {
-            "title": "重复调用阈值",
-            "description": "连续这么多次相同的工具调用时提醒模型；提醒后结果还是一样就停止运行；0 表示不检测"
-        },
-        "subagentDepth": {
-            "title": "子代理最多几层",
-            "description": "子代理还能再派子代理；超过这么多层时派不出去。"
-        },
-        "subagentsPerSession": {
-            "title": "每个会话同时的子代理",
-            "description": "一个会话同时在跑的子代理至多几个，前台、后台都算。"
-        },
-        "backgroundJobs": {
-            "title": "同时在跑的任务",
-            "description": "所有会话的子代理与后台命令加起来，同时在跑的至多几个。"
-        },
-        "shellAutoBackground": {
-            "title": "命令自动转后台（秒）",
-            "description": "前台的 shell 命令跑过这么多秒还没结束就转到后台，结束时回执自动送回对话；时限照旧。0 为不自动转。子代理里的命令不转。"
-        },
-        "externalCalls": {
-            "title": "允许外部 Agent 调用",
-            "description": "允许 Claude Code、Codex 这类外部 Agent 经 MCP 或 nbook 命令行读写作品的正文、设定与剧情。关掉后这些调用都被拒绝，不影响对话里 Agent 自己用工具。"
-        },
-        "externalApprovalMode": {
-            "title": "外部 Agent 的写入",
-            "description": "每次询问时，外部 Agent 要写入会弹审批卡。权限规则照样生效。",
+        "approvalMode": {
+            "title": "新对话的松紧",
+            "description": "新开的对话从这一档起步，开了以后在对话里还能各自换",
             "choices": {
                 "ask": {
-                    "title": "每次询问"
+                    "title": "每次先问"
                 },
                 "allow-writes": {
-                    "title": "放行写入"
+                    "title": "改稿放手"
+                },
+                "auto": {
+                    "title": "拿不准再问"
+                },
+                "yolo": {
+                    "title": "都放手"
+                }
+            }
+        },
+        "permissionRules": {
+            "title": "说死的规矩",
+            "description": "某条命令、某处稿子是直接做、先问还是不许，从上到下第一条合上的算数"
+        },
+        "modeWriteAction": {
+            "title": "只是讨论、列计划时，它想动稿子",
+            "choices": {
+                "deny": {
+                    "title": "不许"
+                },
+                "ask": {
+                    "title": "先问我"
+                }
+            }
+        },
+        "toolLoopThreshold": {
+            "title": "同一个动作连做几次就提醒它",
+            "description": "提醒过还一样就停下；0 是不管",
+            "unit": "次"
+        },
+        "subagentDepth": {
+            "title": "活里还能再派活，最多几层",
+            "unit": "层"
+        },
+        "subagentsPerSession": {
+            "title": "一场聊天同时派几件",
+            "unit": "件"
+        },
+        "backgroundJobs": {
+            "title": "所有聊天加起来，同时在做的",
+            "description": "派出去的活和后台跑的命令都算",
+            "unit": "件"
+        },
+        "shellAutoBackground": {
+            "title": "命令跑多久就转到后台",
+            "description": "0 是一直在前台等；派出去的活里的命令不转",
+            "unit": "秒"
+        },
+        "externalCalls": {
+            "title": "让 Codex、Claude Code 读写作品",
+            "description": "它们经 MCP 或 nbook 命令用 NeuroBook 的工具；关掉以后一律拒绝，聊天里的 Bot 不受影响"
+        },
+        "externalApprovalMode": {
+            "title": "它们要写入时",
+            "description": "先问时会弹出来等你点头；说死的规矩照样管用",
+            "choices": {
+                "ask": {
+                    "title": "每次先问"
+                },
+                "allow-writes": {
+                    "title": "改稿放手"
                 }
             }
         },
         "requestTrace": {
-            "title": "记录模型请求",
-            "description": "记下每次模型请求发出的内容、回来的结果、用时与用量，在“模型请求”页查看。关掉之后的请求不记，已有的照样能看。"
+            "title": "记下每次模型请求",
+            "description": "发了什么、回来什么、用了多久、用量多少"
         },
         "requestTracePayload": {
-            "title": "存原始请求体",
-            "description": "另存发给服务商的原始请求体，图片只记类型与大小。全部合计超过 1 GB 时从最旧的删起。"
+            "title": "另存发出去的原文",
+            "description": "全部加起来超过 1 GB 时从最旧的删起；图片只记类型与大小"
         },
         "requestTraceDays": {
-            "title": "保留天数",
-            "description": "超过这么多天的记录在启动时与之后每天清理一次。"
+            "title": "留几天",
+            "unit": "天"
         },
         "requestTraceHeaders": {
-            "title": "记录请求头",
-            "description": "记下每次发出的请求头，凭据类的值换成 [REDACTED]。自定义网关把凭据放在别的头里时遮不住，所以缺省关着。"
+            "title": "记下请求头",
+            "description": "密钥会遮掉；自己的网关把密钥放在别的头里时遮不住"
         },
         "codexPath": {
             "title": "Codex 程序的位置",
-            "description": "和 Codex 说话时用哪个 Codex。留空时用电脑上装好的那个；找不到时在这里写 codex 可执行文件的完整路径。"
+            "description": "和 Codex 说话时用；空着就用电脑上装好的那个"
         }
     },
     "settingsSections": {
         "reliability": {
-            "title": "运行可靠性",
-            "description": "模型请求失败时的重试、卡死超时、上下文压缩的触发点、费用与重复调用的保护",
+            "title": "花钱与重试",
+            "description": "花钱的提醒与上限、请求不顺时",
             "groups": {
                 "requests": {
-                    "title": "模型请求"
-                },
-                "compaction": {
-                    "title": "上下文压缩"
+                    "title": "请求不顺时"
                 },
                 "guards": {
-                    "title": "保护"
-                },
-                "subagents": {
-                    "title": "子代理与后台任务"
-                },
-                "resume": {
-                    "title": "继续"
-                },
-                "codex": {
-                    "title": "Codex"
+                    "title": "花钱"
                 }
+            },
+            "keywords": {
+                "guards": "费用告警线、费用上限",
+                "requests": "运行可靠性、模型请求重试次数、超时、卡死",
+                "timeouts": "等第一个事件的时限、流中途的时限"
             }
         },
-        "requests": {
-            "title": "模型请求记录",
-            "description": "记不记模型请求、存不存原始请求体、留多久"
+        "conversations": {
+            "title": "聊天与派活",
+            "description": "停下之后怎么继续、派出去的活最多几件",
+            "groups": {
+                "resume": {
+                    "title": "聊天"
+                },
+                "subagents": {
+                    "title": "派出去的活"
+                }
+            },
+            "keywords": {
+                "resume": "继续时怎么发暂停的待发消息、待发消息",
+                "subagents": "子代理最多几层、每个会话同时的子代理",
+                "jobs": "同时在跑的任务、后台任务、命令自动转后台"
+            }
+        },
+        "external": {
+            "title": "外部 Agent",
+            "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "keywords": {
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、每次询问、放行写入、命令行、订阅"
+            }
         }
     },
     "toolFailures": {
@@ -306,19 +412,19 @@
         },
         "approval": {
             "ask": {
-                "label": "每次询问",
+                "label": "每次先问",
                 "description": "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）"
             },
             "allowWrites": {
-                "label": "放行写入",
+                "label": "改稿放手",
                 "description": "修改文件无需批准，运行命令仍需批准"
             },
             "yolo": {
-                "label": "全部放行",
+                "label": "都放手",
                 "description": "所有调用都无需批准，仅拒绝规则可拦截"
             },
             "auto": {
-                "label": "自动判断",
+                "label": "拿不准再问",
                 "description": "执行命令先交审批模型判断，判不了再问你；模型会漏判，不是安全边界"
             },
             "why": {
@@ -329,8 +435,8 @@
                 "gate": "{{mode}}模式下只改会话自己的目录，这次调用要你批准",
                 "confirmWrites": "改用户设置总要问",
                 "rulesInvalid": "这本书的规则文件读不了，写入与执行都要问",
-                "modeAsk": "审批模式是“每次询问”",
-                "modeAllowWrites": "审批模式是“放行写入”，运行命令要问",
+                "modeAsk": "审批模式是“每次先问”",
+                "modeAllowWrites": "审批模式是“改稿放手”，运行命令要问",
                 "reviewerEscalated": "审批模型转给你：{{reason}}",
                 "reviewerEscalatedBare": "审批模型转给你",
                 "reviewerFailed": "审批模型这次没有给出判断"
@@ -343,10 +449,10 @@
                 "ruleSessionLabel": "放行：本会话批准过 · {{label}}",
                 "own": "放行：会话自己的目录",
                 "read": "放行：只读",
-                "allowWrites": "放行：审批模式“放行写入”",
-                "yolo": "放行：审批模式“全部放行”",
-                "yoloOverrode": "放行：审批模式“全部放行”，略过了一次询问（{{asked}}）",
-                "autoWrites": "放行：审批模式“自动判断”下写作品不问审批模型",
+                "allowWrites": "放行：审批模式“改稿放手”",
+                "yolo": "放行：审批模式“都放手”",
+                "yoloOverrode": "放行：审批模式“都放手”，略过了一次询问（{{asked}}）",
+                "autoWrites": "放行：审批模式“拿不准再问”下写作品不问审批模型",
                 "reviewer": "放行：审批模型批准"
             }
         },
@@ -786,20 +892,48 @@
     },
     "settingsPages": {
         "status-line": {
-            "title": "状态栏",
-            "description": "输入框下面那一行显示什么、按什么顺序"
+            "title": "输入框下面那一行",
+            "description": "那一行显示什么、按什么顺序",
+            "keywords": {
+                "bar": "状态栏"
+            }
         },
         "permissions": {
-            "title": "权限规则",
-            "description": "哪些工具调用放行、询问或拒绝"
+            "title": "动手前先问",
+            "description": "Agent 哪些事直接做、哪些先问、哪些不许",
+            "keywords": {
+                "rules": "权限规则",
+                "approval": "审批模式",
+                "modes": "每次先问、改稿放手、拿不准再问、都放手、每次询问、放行写入、自动判断、全部放行",
+                "plan": "讨论与计划模式下的写入"
+            }
         },
         "profiles": {
-            "title": "Profile",
-            "description": "每个 Profile 用什么模型、新会话的审批模式、能用哪些工具"
+            "title": "岗位",
+            "description": "每个岗位用什么模型、能用哪些工具与本领",
+            "keywords": {
+                "profile": "Profile",
+                "tools": "工具、可派的子代理"
+            }
         },
         "skills": {
-            "title": "Skill",
-            "description": "放进 Skill 文件夹的 Skill、它们的状态与初始化"
+            "title": "本领",
+            "description": "放进本领文件夹的本领、它们装好没有",
+            "keywords": {
+                "skill": "Skill、技能"
+            }
+        },
+        "requests": {
+            "title": "模型请求记录",
+            "description": "记不记模型请求、留多久，它打转时怎么办",
+            "open": "打开模型请求",
+            "off": "记录关着，这一项不起作用",
+            "loops": "防它打转",
+            "keywords": {
+                "trace": "记录模型请求、日志",
+                "payload": "存原始请求体、保留天数、记录请求头",
+                "loops": "重复调用阈值、兜圈子"
+            }
         }
     },
     "statusLine": {
@@ -814,15 +948,17 @@
         "notSaved": "状态栏设置"
     },
     "profiles": {
-        "loading": "正在读取 Profile…",
-        "loadFailed": "读取 Profile 失败（{{code}}）。",
+        "loading": "正在读取岗位…",
+        "loadFailed": "读取岗位失败（{{code}}）。",
         "retry": "重试",
-        "notSaved": "Profile 设置",
-        "rail": {
-            "label": "Profile",
+        "notSaved": "岗位的设置",
+        "row": {
             "background": "后台",
-            "new": "新建 Profile",
-            "newShort": "新建"
+            "new": "新建岗位",
+            "model": "用{{model}}",
+            "tools": "{{count}} 件工具",
+            "skills": "{{count}} 样本领",
+            "separator": "，"
         },
         "status": {
             "unavailable": "不可用",
@@ -856,14 +992,13 @@
             "buildDetailAt": "{{file}} 第 {{line}} 行：{{message}}",
             "loadFailed": "加载失败：{{message}}",
             "stale": "现在还在用上一次成功的版本。",
-            "never": "这个 Profile 还没成功过，用不了。",
+            "never": "这个岗位还没成功过，用不了。",
             "separator": "、"
         },
         "sections": {
-            "model": "模型与审批",
-            "tools": "工具",
+            "tools": "能用的工具",
             "agents": "可派的子代理",
-            "skills": "Skill",
+            "skills": "会的本领",
             "stickers": "表情包"
         },
         "model": {
@@ -877,13 +1012,6 @@
             "roleGone": "这个角色已经不在了",
             "roleUnbound": "“{{role}}”角色没有绑定模型",
             "roleBroken": "“{{role}}”角色绑定的模型现在用不了"
-        },
-        "approval": {
-            "label": "审批模式",
-            "follow": "跟随默认（{{mode}}）",
-            "hint": "只影响新会话的初值，会话里还能切",
-            "auto": "模型先判断，判不了再问你；模型可能漏判",
-            "yolo": "所有调用都无需批准，只有拒绝规则能拦"
         },
         "tools": {
             "section": {
@@ -910,7 +1038,7 @@
                 "join": "加入 {{name}}（{{id}}）",
                 "unjoin": "不加入 {{name}}（{{id}}）",
                 "replaces": "加入后换掉已开的同名工具。",
-                "blocked": "和这个 Profile 必需的同名工具冲突，不能加入。"
+                "blocked": "和这个岗位必需的同名工具冲突，不能加入。"
             },
             "summary": {
                 "read": "读取文件与目录，能看图片。",
@@ -937,13 +1065,13 @@
             "listSeparator": "、"
         },
         "create": {
-            "title": "新建 Profile",
+            "title": "新建岗位",
             "name": "名字",
             "hint": "只能用小写字母、数字和连字符。文件是 user://profiles/{{name}}.profile.tsx，key 是 user.{{name}}。",
             "hintEmpty": "只能用小写字母、数字和连字符。",
             "confirm": "新建并打开",
             "invalid": "名字只能用小写字母、数字和连字符，不能以连字符开头或结尾。",
-            "exists": "已经有同名的 Profile 了。",
+            "exists": "已经有同名的岗位了。",
             "failed": "新建失败（{{code}}）。"
         },
         "skeleton": {
@@ -959,12 +1087,12 @@
         "needs": {
             "vision": "这个模型不支持看图",
             "thinking": "这个模型不支持思考",
-            "context": "这个模型的上下文窗口只有 {{have}}，这个 Profile 要 {{need}}",
+            "context": "这个模型的上下文窗口只有 {{have}}，这个岗位要 {{need}}",
             "separator": "；"
         },
         "agents": {
             "section": {
-                "help": "这个 Profile 能用 agent_spawn 派哪些子代理；下一次模型请求起生效",
+                "help": "这个岗位能用 agent_spawn 派哪些子代理；下一次模型请求起生效",
                 "count": "可派 {{count}} 个",
                 "restore": "恢复默认",
                 "add": "添加子代理"
@@ -974,9 +1102,9 @@
             "add": {
                 "title": "添加可派的子代理",
                 "done": "添加",
-                "search": "搜索 Profile",
-                "empty": "没有别的可用的 Profile",
-                "noMatch": "没有匹配的 Profile",
+                "search": "搜索岗位",
+                "empty": "没有别的可用的岗位",
+                "noMatch": "没有匹配的岗位",
                 "blocked": "不能添加",
                 "replaces": "（替换同名的）",
                 "join": "选上 {{name}}（{{id}}）",
@@ -989,21 +1117,21 @@
         },
         "skills": {
             "section": {
-                "help": "这个 Profile 能在对话里用 $ 选哪些 Skill；下一轮起生效",
-                "count": "可用 {{count}} 个",
+                "help": "这个岗位能在对话里用 $ 选哪些本领；下一轮起生效",
+                "count": "可用 {{count}} 样",
                 "restore": "恢复默认",
-                "add": "添加 Skill"
+                "add": "添加本领"
             },
             "remove": "不再允许用 {{name}}（{{id}}）",
             "required": "必需",
             "addBack": "加回",
             "addBackLabel": "加回 {{name}}（{{id}}）",
             "add": {
-                "title": "添加 Skill",
+                "title": "添加本领",
                 "done": "添加",
-                "search": "搜索 Skill",
-                "empty": "没有别的可用的 Skill",
-                "noMatch": "没有匹配的 Skill",
+                "search": "搜索本领",
+                "empty": "没有别的可用的本领",
+                "noMatch": "没有匹配的本领",
                 "blocked": "不能添加",
                 "replaces": "（替换同名的）",
                 "join": "选上 {{name}}（{{id}}）",
@@ -1011,18 +1139,18 @@
             },
             "userAdded": "我加的",
             "needsInit": "未初始化",
-            "gone": "没有找到这个 Skill：自己的放回 Skill 文件夹、插件的重新启用插件后恢复",
+            "gone": "没有找到这样本领：自己的放回本领文件夹、插件的重新启用插件后恢复",
             "goneGroup": "已删除或不可用",
             "removedGroup": "已去掉",
             "groups": {
-                "user": "我的 Skill",
+                "user": "我的本领",
                 "builtin": "内置"
             },
             "invalid": "无效"
         },
         "stickers": {
             "section": {
-                "help": "这个 Profile 的提示词里列哪些表情包的常用表情；下一轮起生效",
+                "help": "这个岗位的提示词里列哪些表情包的常用表情；下一轮起生效",
                 "count": "列出 {{count}} 个",
                 "restore": "恢复默认",
                 "add": "添加表情包"
@@ -1085,7 +1213,7 @@
                 "installFailed": "看上面的输出，修好网络或依赖后重试。",
                 "busy": "这个 Skill 正在别处初始化（应用或命令行），等它装完再看。",
                 "interrupted": "安装被取消或中断了，可以重试。",
-                "unavailable": "这个 Skill 现在不能初始化，到设置的 Skill 页看它的状态。"
+                "unavailable": "这个 Skill 现在不能初始化，到设置的“本领与联网”页看它的状态。"
             },
             "later": "先不初始化",
             "confirm": "初始化",
@@ -1101,22 +1229,22 @@
             "recent": "最近用过",
             "all": "全部",
             "noMatch": "没有匹配的 Skill",
-            "openSettings": "打开 Profile 设置",
+            "openSettings": "打开岗位设置",
             "noSkills": "这个 Profile 还没有可用的 Skill",
             "needsInit": "未初始化",
             "initializing": "正在初始化"
         },
         "page": {
-            "openFolder": "打开 Skill 文件夹",
-            "loading": "正在读取 Skill…",
-            "empty": "还没有 Skill。把一个 Skill 的文件夹（里面有 SKILL.md）放进 Skill 文件夹，这里就会列出来；之后在对话里打 $ 选它。",
+            "openFolder": "打开本领文件夹",
+            "loading": "正在读取本领…",
+            "empty": "还没有本领。把一个 Skill 的文件夹（里面有 SKILL.md）放进本领文件夹，这里就会列出来；之后在对话里打 $ 选它。",
             "groups": {
-                "user": "我的 Skill",
-                "builtin": "内置"
+                "user": "自己放的",
+                "builtin": "NeuroBook 自带"
             },
             "status": {
-                "needsInit": "未初始化",
-                "initializing": "正在初始化",
+                "needsInit": "还没装好",
+                "initializing": "正在装",
                 "invalid": "无效"
             },
             "problem": {
@@ -1131,10 +1259,10 @@
                 "installFailed": "上次初始化没有成功",
                 "interrupted": "上次初始化被中断了"
             },
-            "init": "初始化",
+            "init": "装好",
             "open": "打开",
             "details": {
-                "toggle": "{{name}} 的详情",
+                "toggle": "细看 {{name}}",
                 "license": "许可",
                 "compatibility": "兼容性",
                 "external": "外部依赖",
@@ -1145,9 +1273,9 @@
                 "location": "位置"
             },
             "folder": {
-                "title": "打不开 Skill 文件夹",
-                "noDesktop": "这台机器没有桌面，打不开文件管理器。Skill 文件夹在：{{path}}",
-                "failed": "文件管理器没有打开。Skill 文件夹在：{{path}}"
+                "title": "打不开本领文件夹",
+                "noDesktop": "这台机器没有桌面，打不开文件管理器。本领文件夹在：{{path}}",
+                "failed": "文件管理器没有打开。本领文件夹在：{{path}}"
             }
         }
     },

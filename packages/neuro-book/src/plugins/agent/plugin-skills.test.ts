@@ -107,7 +107,7 @@ describe("插件带来的 Skill", () => {
         const installed = await install(join(base, "state"), [pdf, notes]);
         const w = await agentWorld(base, {
             plugins: definitionsOf(installed),
-            userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}},
+            userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/approvalMode": "yolo"},
             capabilities: [{id: "host.plugin-packages", key: pluginPackagesKey, create: () => createPluginPackages(installed, NEUROBOOK_PROFILE.format)}],
         });
         worlds.push(w);

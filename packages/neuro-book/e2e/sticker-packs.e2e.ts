@@ -18,6 +18,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 /** 1×1 的 PNG：取图路由按字节判类型、按宽高核对，显示时按格子缩放。 */
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -80,16 +81,12 @@ const exists = (path: string) => access(path).then(() => true, () => false);
 const tile = (page: Page, key: string): Locator => page.locator(`[data-grid-key^='${key}']`);
 const rail = (page: Page, id: string): Locator => page.locator(`[data-sticker-rail-item='${id}']`);
 
-/** 打开作品和设置窗口的“表情包”分区。 */
+/** 打开作品和设置窗口“Bot”页里的“表情包”。 */
 async function openPacks(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await page.locator("[data-settings-window]").getByRole("button", {name: "表情包", exact: true}).click();
+    await openSettingsAt(page, "bots", "nbook.stickers.packs");
     await expect(page.locator("[data-sticker-packs-page]")).toBeVisible();
     await expect(rail(page, "user.dog")).toBeVisible();
 }

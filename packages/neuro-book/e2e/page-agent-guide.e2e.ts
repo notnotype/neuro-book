@@ -17,7 +17,8 @@ import {parse as parseJsonc} from "jsonc-parser";
 import {newAgentSession} from "./agent-chat";
 import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, openConversation, startEval, startLab} from "./support/page-agent-world";
 import type {AgentLab, AgentWorld} from "./support/page-agent-world";
-import {enterIdeMode} from "./fixtures";
+import {openProfiles} from "./support/profiles";
+import {openSettingsAt} from "./support/settings";
 
 let lab: AgentLab;
 /** 询问模式：eval 要在向导里批准。 */
@@ -58,6 +59,17 @@ for (let waited = 0; waited < 600; waited += 1) {
 const openGate = (page: Page) => page.evaluate(() => {
     document.title = "GATE";
 });
+
+/** 设置窗口“动手前先问”页里加一条说死的规矩，展开它“动作”那格的下拉。没填内容的一条不写进设置，用例之间互不影响。 */
+async function openRuleActions(page: Page): Promise<Locator> {
+    await openSettingsAt(page, "ask");
+    await page.locator("[data-permission-add]").click();
+    await page.getByRole("menuitem", {name: "跑这条命令"}).click();
+    await page.getByRole("combobox", {name: "动作"}).click();
+    const listbox = page.getByRole("listbox");
+    await expect(listbox).toBeVisible();
+    return listbox;
+}
 
 /** 说明框当前显示的目标：引擎在说明框上写的 `target:key` 或引用。 */
 const calloutTarget = (page: Page) => guidePart(page, "callout").getAttribute("data-nb-page-agent-target");
@@ -119,10 +131,10 @@ return JSON.stringify({entries: found.entries.length, log});`, {approve: true});
     await expect(guidePart(page, "next")).toHaveCount(0);
     await page.locator("[data-nb-target='workbench.activity'][data-nb-key='nbook.settings']").click();
 
-    // 第 2 步：设置窗口里的“外观”节。
+    // 第 2 步：设置窗口左栏里的“外观”页。
     await expect(guidePart(page, "callout")).toContainText("进入“外观”。");
-    expect(await calloutTarget(page)).toBe("settings.section:nbook.appearance");
-    await page.locator("[data-nb-target='settings.section'][data-nb-key='nbook.appearance']").click();
+    expect(await calloutTarget(page)).toBe("settings.section:appearance");
+    await page.locator("[data-nb-target='settings.section'][data-nb-key='appearance']").click();
 
     // 第 3 步：层切换，按“下一步”的步骤；点“上一步”，代码退回第 2 步重新高亮“外观”。
     await expect(guidePart(page, "callout")).toContainText("这里切换设置的层。");
@@ -130,14 +142,14 @@ return JSON.stringify({entries: found.entries.length, log});`, {approve: true});
     await guidePart(page, "back").click();
     await expect(guidePart(page, "callout")).toContainText("进入“外观”。");
     await expect(guidePart(page, "callout")).toContainText("第 2 步，共 4 步");
-    expect(await calloutTarget(page)).toBe("settings.section:nbook.appearance");
-    await page.locator("[data-nb-target='settings.section'][data-nb-key='nbook.appearance']").click();
+    expect(await calloutTarget(page)).toBe("settings.section:appearance");
+    await page.locator("[data-nb-target='settings.section'][data-nb-key='appearance']").click();
     await expect(guidePart(page, "callout")).toContainText("这里切换设置的层。");
     await guidePart(page, "next").click();
 
     // 第 4 步：主题那一行，最后一步写“完成”。
     await expect(guidePart(page, "callout")).toContainText("主题在这一行。");
-    // 设置行本身不可交互，高亮落到它唯一的可交互后代（主题的下拉）：描边框在这一行里面。
+    // 主题这一行里不止一个能点的（每套主题一张、右端还有明暗），高亮的是整行。
     const row = (await page.locator("[data-nb-target='settings.row'][data-nb-key='nbook.workbench/theme']").boundingBox())!;
     const outline = (await guidePart(page, "outline").boundingBox())!;
     expect(outline.x).toBeGreaterThanOrEqual(row.x - 8);
@@ -275,22 +287,19 @@ const LAYERS: readonly LayerCase[] = [
         },
     },
     {
-        name: "下拉（设置里主题的选择）",
+        name: "下拉（设置里一条规矩的动作）",
         async open(page) {
-            await page.keyboard.press("Control+,");
-            await expect(page.locator("[data-settings-window]")).toBeVisible();
-            await page.getByRole("combobox", {name: "主题"}).click();
-            await expect(page.getByRole("listbox")).toBeVisible();
+            await openRuleActions(page);
             await page.keyboard.press("ArrowDown");
         },
         root: (page) => page.getByRole("listbox"),
         itemSelector: "[role=option]",
-        at: `{role: "option", name: "护眼绿"}`,
-        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='主题'], [role=combobox]")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
+        at: `{role: "option", name: "直接做"}`,
+        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='动作']")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
         untouched: async (page) => await page.getByRole("listbox").count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null);
-            // 打开时按过一次 ArrowDown，高亮已停在最后一项；下拉不循环，往上按才看得出按键到了它。
+            // 打开时按过一次 ArrowDown，高亮停在第二项；往上按一次回到第一项，看得出按键到了它。
             await page.keyboard.press("ArrowUp");
             return await page.evaluate((from) => document.querySelector("[role=listbox] [data-highlighted]")?.textContent !== from, before);
         },
@@ -304,9 +313,9 @@ const LAYERS: readonly LayerCase[] = [
         },
         root: (page) => page.getByRole("menu"),
         itemSelector: "[role=menuitemradio]",
-        at: `{role: "menuitemradio", name: "放行写入"}`,
+        at: `{role: "menuitemradio", name: "改稿放手"}`,
         state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null, checked: document.querySelector("[role=menuitemradio][aria-checked=true]")?.textContent ?? null, mode: [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith("审批模式"))?.getAttribute("aria-label") ?? null})),
-        untouched: async (page) => await page.getByRole("button", {name: "审批模式：每次询问"}).count() === 1,
+        untouched: async (page) => await page.getByRole("button", {name: "审批模式：每次先问"}).count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null);
             await page.keyboard.press("ArrowDown");
@@ -411,7 +420,7 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
 test("验收 6（设置窗口）：高亮设置窗口里的一项前后，窗口根元素的高度与最后一个按钮的计算样式不变", async ({page}) => {
     await ready(page, auto);
     const run = await startEval(page, lab, "高亮设置窗口里的一项", `${GATE}
-const result = await ui.highlight({at: {target: "settings.section", key: "nbook.explorer"}, message: "看这一节。", until: "next"});
+const result = await ui.highlight({at: {target: "settings.section", key: "works"}, message: "看这一节。", until: "next"});
 return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
     await page.keyboard.press("Control+,");
     await expect(page.locator("[data-settings-window]")).toBeVisible();
@@ -495,20 +504,18 @@ test("验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉
     await page.emulateMedia({reducedMotion: "reduce"});
     await ready(page, auto);
     const run = await startEval(page, lab, "压暗下拉的一项", `${GATE}
-const result = await ui.highlight({at: {role: "option", name: "护眼绿"}, message: "选这个。", until: "next", dim: true});
+const result = await ui.highlight({at: {role: "option", name: "先问我"}, message: "选这个。", until: "next", dim: true});
 return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
-    await page.keyboard.press("Control+,");
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
-    await page.getByRole("combobox", {name: "主题"}).click();
-    const listbox = page.getByRole("listbox");
-    await expect(listbox).toBeVisible();
+    const listbox = await openRuleActions(page);
     // 鼠标挪开：悬停会改项的底色，量前后要同一个状态。
     await page.mouse.move(4, 4);
     const options = listbox.getByRole("option");
-    const target = options.filter({hasText: "护眼绿"});
-    const other = options.filter({hasNotText: "护眼绿"}).last();
+    const target = options.filter({hasText: "先问我"});
+    const other = options.filter({hasNotText: "先问我"}).last();
     const otherPoint = await cornerOf(other);
-    const targetPoint = await cornerOf(target);
+    // 描边收在目标项里面、跟着项的圆角走，靠近角的点会落在描边上：取右侧中线上的一点。
+    const targetBox = (await target.boundingBox())!;
+    const targetPoint = [Math.round(targetBox.x + targetBox.width - 10), Math.round(targetBox.y + targetBox.height / 2)] as const;
     const plain = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
     await openGate(page);
     await expect(guidePart(page, "callout")).toContainText("选这个。");
@@ -602,18 +609,8 @@ interface ToolBinding {
 
 const bindingsOf = async (world: AgentWorld) => (parseJsonc(await readFile(join(world.stateRoot, "settings.json"), "utf8")) as Record<string, Record<string, ToolBinding> | undefined>)["nbook.agent/toolBindings"] ?? {};
 
-/** 打开作品和设置窗口的 Profile 分区。 */
-async function openProfiles(page: Page, world: AgentWorld): Promise<void> {
-    await page.goto(new URL("/?project=book", world.server.url).href);
-    await enterIdeMode(page);
-    await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await page.locator("[data-settings-window]").getByRole("button", {name: "Profile", exact: true}).click();
-    await expect(page.locator("[data-profile-rail-item='nbook.agent.main']")).toBeVisible();
-}
+/** 打开作品与设置窗口，点开“岗位”里的一个，缺省是写作助手。 */
+const openProfileOf = (page: Page, world: AgentWorld, key = "nbook.agent.main"): Promise<void> => openProfiles(page, world.server.url, key);
 
 /** 工具一节写的“开着 N 个”，与这一节里实际列出的行数（一个对象一行）。 */
 const toolCount = (page: Page) => page.evaluate(() => {
@@ -627,7 +624,7 @@ const toolCount = (page: Page) => page.evaluate(() => {
 
 test("Profile 设置页输出 28、29：ui 是一行、等级写执行、悬停列方法、开着 N 个按对象算；去掉写 objects.removed，在对话框里加回", async ({page}) => {
     const world = await lab.startWorld("profile-ui");
-    await openProfiles(page, world);
+    await openProfileOf(page, world);
     const row = page.locator("[data-profile-tool-object='ui']");
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("执行");
@@ -664,7 +661,7 @@ test("Profile 设置页输出 28、29：ui 是一行、等级写执行、悬停�
 
 test("Profile 设置页输出 28：Profile 的工具里没有 eval 时 ui 这一行照样列出，说明是“要先加入 eval 才用得上”并带警示图标", async ({page}) => {
     const world = await lab.startWorld("profile-no-eval");
-    await openProfiles(page, world);
+    await openProfileOf(page, world);
     // 对照：默认的 Profile 有 eval，ui 这一行没有警示。
     await expect(page.locator("[data-profile-tool-object='ui']")).not.toContainText("要先加入 eval");
     // 新建的用户 Profile 只有读、grep、glob，没有 eval。
@@ -682,9 +679,7 @@ test("Profile 设置页输出 28：Profile 的工具里没有 eval 时 ui 这一
 test("Profile 设置页输出 29：声明了 defaultTools: false 的 Profile 本来没有 ui，行不列；对话框里加入时写 objects.added", async ({page}) => {
     // 内置的临时帮手声明了 defaultTools: false（用户级 Profile 没有这个声明）。
     const world = await lab.startWorld("profile-no-default-tools");
-    await openProfiles(page, world);
-    await page.locator("[data-profile-rail-item='nbook.agent.adhoc']").click();
-    await expect(page.locator("[data-profile-detail='nbook.agent.adhoc']")).toBeVisible();
+    await openProfileOf(page, world, "nbook.agent.adhoc");
     // 对照：这一节确实列着它的工具，“没有 ui 行”不是整节没画出来。
     await expect(page.locator("[data-profile-tool='nbook.agent.read']")).toHaveCount(1);
     const row = page.locator("[data-profile-tool-object='ui']");
@@ -701,7 +696,7 @@ test("Profile 设置页输出 29：动对象行时，这个对象的方法在 re
     const world = await lab.startWorld("profile-old-entries", {tweak(settings) {
         settings["nbook.agent/toolBindings"] = {"nbook.agent.main": {removed: ["nbook.page-agent.highlight"]}};
     }});
-    await openProfiles(page, world);
+    await openProfileOf(page, world);
     const row = page.locator("[data-profile-tool-object='ui']");
     await expect(row).toHaveCount(1);
     // 对照：旧条目在设置里（没有它，下面“删掉了”什么也说明不了）。

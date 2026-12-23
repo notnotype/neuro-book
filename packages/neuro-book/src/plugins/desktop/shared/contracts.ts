@@ -26,14 +26,25 @@ export type {ZoomLevel};
 /** 缺省的缩放，也是复位的目标。 */
 export const DEFAULT_ZOOM: ZoomLevel = 1;
 
-/** 设置窗口里的分区（只在桌面壳的窗口里列出）。 */
+/** 设置窗口里的两个分区（只在桌面壳的窗口里列出）：界面缩放在“外观”页，其余的在“高级”页。 */
 export const DESKTOP_WINDOW_SECTION = "nbook.desktop.window";
 export const DESKTOP_WINDOW_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     title: {"zh-CN": "桌面窗口", "en-US": "Desktop Window"},
     description: {"zh-CN": "只在 NeuroBook 桌面版里生效。", "en-US": "Only takes effect in the NeuroBook desktop app."},
     icon: "i-lucide-monitor",
     category: "app",
-    order: 20,
+    place: "appearance",
+    order: 30,
+    host: "desktop",
+};
+export const DESKTOP_SYSTEM_SECTION = "nbook.desktop.system";
+export const DESKTOP_SYSTEM_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    title: {"zh-CN": "桌面版", "en-US": "Desktop App"},
+    description: {"zh-CN": "只在 NeuroBook 桌面版里生效。", "en-US": "Only takes effect in the NeuroBook desktop app."},
+    icon: "i-lucide-monitor-cog",
+    category: "app",
+    place: "advanced",
+    order: 40,
     host: "desktop",
 };
 
@@ -54,7 +65,7 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         title: {"zh-CN": "登录 Windows 时打开 NeuroBook", "en-US": "Open NeuroBook when you sign in to Windows"},
         description: {"zh-CN": "只对安装版、用缺省的数据目录时生效。卸载前先关掉它，卸载程序不会替你清掉。", "en-US": "Only for the installed app with the default data folder. Turn it off before uninstalling; the uninstaller does not remove it."},
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 20,
     },
     // 壳读的是页面交来的值（desktop-shell 输出 28、29），改了立刻对下一次关最后一个窗口生效。
@@ -68,10 +79,10 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         },
         choices: [
             {value: "quit", title: {"zh-CN": "退出 NeuroBook", "en-US": "Quit NeuroBook"}},
-            {value: "tray", title: {"zh-CN": "留在系统托盘（服务继续运行）", "en-US": "Stay in the system tray (the service keeps running)"}},
+            {value: "tray", title: {"zh-CN": "留在系统托盘，后台照常运行", "en-US": "Stay in the system tray and keep running"}},
         ],
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 30,
     },
     // 壳在建窗口时按它定窗口是不是透明（desktop-shell 输出 32）：改了只对之后新开的窗口生效。
@@ -84,12 +95,12 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
             "en-US": "Experimental: a frosted, translucent window background; needs Windows 11 22H2 or later. Applies to windows opened after the change; the window has no system menu (Alt+Space) while it is on.",
         },
         choices: [
-            {value: "off", title: {"zh-CN": "关", "en-US": "Off"}},
+            {value: "off", title: {"zh-CN": "不透", "en-US": "Solid"}},
             {value: "mica", title: {"zh-CN": "Mica（壁纸色调）", "en-US": "Mica (wallpaper tint)"}},
             {value: "acrylic", title: {"zh-CN": "Acrylic（模糊背后的窗口）", "en-US": "Acrylic (blurs what is behind)"}},
         ],
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 40,
     },
     // 壳按页面交来的值删或补建桌面上的快捷方式（desktop-shell 输出 33）；只对安装版、缺省状态根的运行生效。
@@ -99,7 +110,7 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         default: true,
         description: desktopText("settings.desktopShortcut.description"),
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 25,
     },
     // 壳按页面交来的值把 `nbook` 放上当前用户的 PATH 或撤下（desktop-shell 输出 41）。缺省关：`Path` 是持久的全局环境、卸载清不掉，
@@ -110,12 +121,15 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         default: false,
         description: desktopText("settings.terminalCommand.description"),
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 26,
     },
 });
 
-export const desktopSectionContribution = {capability: SETTINGS_SECTIONS_POINT, id: DESKTOP_WINDOW_SECTION, declaration: DESKTOP_WINDOW_SECTION_DECLARATION};
+export const desktopSectionContributions = [
+    {capability: SETTINGS_SECTIONS_POINT, id: DESKTOP_WINDOW_SECTION, declaration: DESKTOP_WINDOW_SECTION_DECLARATION},
+    {capability: SETTINGS_SECTIONS_POINT, id: DESKTOP_SYSTEM_SECTION, declaration: DESKTOP_SYSTEM_SECTION_DECLARATION},
+];
 
 // ── 首次引导的收尾步里桌面那几行（docs/specs/onboarding/first-run.md“收尾”）：数据与写入归本插件，因为只有声明者能写设置 ──
 

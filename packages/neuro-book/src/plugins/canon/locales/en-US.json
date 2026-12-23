@@ -1283,5 +1283,21 @@
         "chip": "Source {{index}}",
         "rest": "{{count}} more",
         "dialog": "Sources in the text"
+    },
+    "storyTime": {
+        "gregorian": "Gregorian",
+        "ownCalendar": "Your own ({{months}} months)",
+        "calendarBroken": "Not valid, so it isn't used",
+        "editCalendar": "Edit calendar…",
+        "calendarTitle": "Edit calendar",
+        "dayPlaceholder": "e.g. 1999-10-04",
+        "dayWrong": "Not a day of this calendar: write year-month-day",
+        "builtinWords": "Built-in list",
+        "ownWords": "Words you changed: {{words}}",
+        "editWords": "Edit…",
+        "wordsTitle": "How long these words are",
+        "wrong": "Not valid: {{problem}}",
+        "cancel": "Cancel",
+        "save": "Save"
     }
 }

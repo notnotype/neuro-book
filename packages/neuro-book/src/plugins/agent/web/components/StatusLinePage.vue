@@ -13,6 +13,8 @@ import {createAgentContext, createAgentViewRegistry, resolveStatusLine, statusLi
 import type {ResolvedStatusItem, StatusLineItem, StatusLineSetting, StatusLineSide, StatusLineSlot} from "@notnotype/nb-agent-ui";
 import {AgentStatusBar} from "@notnotype/nb-agent-ui/vue";
 
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
+
 import {useAgentPageText} from "../text";
 
 const props = withDefaults(defineProps<{
@@ -78,50 +80,52 @@ const previewRegistry = computed(() => createAgentViewRegistry([{
 </script>
 
 <template>
-    <div class="status-line-page" data-status-line-page>
-        <!-- 预览只读：inert 去掉它的右键菜单、tab 停靠点与悬停提示。 -->
-        <div class="status-line-page__preview" data-status-line-preview inert>
-            <span class="status-line-page__label">{{ t("statusLine.preview") }}</span>
-            <AgentStatusBar :ctx="sampleContext" :registry="previewRegistry" :status-line="props.setting" />
+    <SettingsGroup :title="t('settingsPages.status-line.title')" data-status-line-page>
+        <div class="status-line-page">
+            <!-- 预览只读：inert 去掉它的右键菜单、tab 停靠点与悬停提示。 -->
+            <div class="status-line-page__preview" data-status-line-preview inert>
+                <span class="status-line-page__label">{{ t("statusLine.preview") }}</span>
+                <AgentStatusBar :ctx="sampleContext" :registry="previewRegistry" :status-line="props.setting" />
+            </div>
+            <SortableList class="status-line-page__list" :sections="sections" :label="titleOf" :disabled="!props.writable" @move="onSorted">
+                <template #item="{itemKey}">
+                    <div class="status-line-page__row" :data-status-row="itemKey">
+                        <Checkbox
+                            class="status-line-page__check"
+                            :model-value="items.get(itemKey)?.visible ?? false"
+                            :label="titleOf(itemKey)"
+                            :description="items.get(itemKey)?.description === undefined ? undefined : port.t(items.get(itemKey)!.description!)"
+                            :disabled="!props.writable"
+                            @update:model-value="emit('toggle', itemKey)"
+                        />
+                        <span v-if="items.get(itemKey)?.source !== undefined" class="status-line-page__line">
+                            <Badge size="sm" variant="outline">{{ t("statusLine.plugin") }}</Badge>
+                        </span>
+                        <span class="status-line-page__line status-line-page__moves">
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-arrow-up"
+                                :title="t('statusLine.moveUp')"
+                                :aria-label="t('statusLine.moveUpOf', {name: titleOf(itemKey)})"
+                                :disabled="!props.writable || itemKey === first"
+                                data-status-move-up
+                                @click="emit('shift', itemKey, -1)"
+                            />
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-arrow-down"
+                                :title="t('statusLine.moveDown')"
+                                :aria-label="t('statusLine.moveDownOf', {name: titleOf(itemKey)})"
+                                :disabled="!props.writable || itemKey === last"
+                                data-status-move-down
+                                @click="emit('shift', itemKey, 1)"
+                            />
+                        </span>
+                    </div>
+                </template>
+            </SortableList>
         </div>
-        <SortableList class="status-line-page__list" :sections="sections" :label="titleOf" :disabled="!props.writable" @move="onSorted">
-            <template #item="{itemKey}">
-                <div class="status-line-page__row" :data-status-row="itemKey">
-                    <Checkbox
-                        class="status-line-page__check"
-                        :model-value="items.get(itemKey)?.visible ?? false"
-                        :label="titleOf(itemKey)"
-                        :description="items.get(itemKey)?.description === undefined ? undefined : port.t(items.get(itemKey)!.description!)"
-                        :disabled="!props.writable"
-                        @update:model-value="emit('toggle', itemKey)"
-                    />
-                    <span v-if="items.get(itemKey)?.source !== undefined" class="status-line-page__line">
-                        <Badge size="sm" variant="outline">{{ t("statusLine.plugin") }}</Badge>
-                    </span>
-                    <span class="status-line-page__line status-line-page__moves">
-                        <IconButton
-                            size="xs"
-                            icon-class="i-lucide-arrow-up"
-                            :title="t('statusLine.moveUp')"
-                            :aria-label="t('statusLine.moveUpOf', {name: titleOf(itemKey)})"
-                            :disabled="!props.writable || itemKey === first"
-                            data-status-move-up
-                            @click="emit('shift', itemKey, -1)"
-                        />
-                        <IconButton
-                            size="xs"
-                            icon-class="i-lucide-arrow-down"
-                            :title="t('statusLine.moveDown')"
-                            :aria-label="t('statusLine.moveDownOf', {name: titleOf(itemKey)})"
-                            :disabled="!props.writable || itemKey === last"
-                            data-status-move-down
-                            @click="emit('shift', itemKey, 1)"
-                        />
-                    </span>
-                </div>
-            </template>
-        </SortableList>
-    </div>
+    </SettingsGroup>
 </template>
 
 <style scoped>
@@ -129,6 +133,7 @@ const previewRegistry = computed(() => createAgentViewRegistry([{
     display: flex;
     flex-direction: column;
     gap: 16px;
+    padding-block: var(--space-6);
 }
 
 .status-line-page__preview {

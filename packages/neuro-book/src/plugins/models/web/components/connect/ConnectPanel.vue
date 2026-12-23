@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onMounted, ref, watch} from "vue";
 
-import {IconButton, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import {Button, IconButton, OverlayScrollbar} from "@notnotype/nb-ui/components";
 
 import {guideOf} from "../../../shared/contracts";
 import ProviderIcon from "../ProviderIcon.vue";
@@ -9,7 +9,7 @@ import {useModelsText} from "../../text";
 import AllModelsList from "./AllModelsList.vue";
 import AllProviders from "./AllProviders.vue";
 import ModelQuestions from "./ModelQuestions.vue";
-import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
+import {CHATGPT_TARGET, LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 import PickModel from "./PickModel.vue";
 import PickProvider from "./PickProvider.vue";
@@ -20,8 +20,20 @@ import ProviderKeyForm from "./ProviderKeyForm.vue";
  * 减弱动效时只淡入；Esc 等同返回（输入法组字、菜单开着时不算）。选一家再返回发 `leave`，交给宿主回到第一屏。接好了没有由宿主
  * 看快照，面板不另发事件。
  */
-const props = defineProps<{panel: ConnectPanelState}>();
-const emit = defineEmits<{(e: "leave"): void}>();
+const props = withDefaults(defineProps<{
+    panel: ConnectPanelState;
+    /** 放进别的页面里（设置的“服务商与模型”页）：高度随内容，由外面滚；选一家页上用“先不接”代替返回。 */
+    inline?: boolean;
+    /** 选一家页上能不能离开；一家都还没有时宿主没有别的可看，不给出口。 */
+    leavable?: boolean;
+    /** 别的接法里的“ChatGPT 账号”：宿主接得住 `sign-in` 时给，`added` 是已经添加过；为 null 时那一行停用。 */
+    chatgpt?: {readonly added: boolean} | null;
+}>(), {inline: false, leavable: true, chatgpt: null});
+const emit = defineEmits<{
+    (e: "leave"): void;
+    /** 点了“ChatGPT 账号”：登录不在面板里做，交给宿主。 */
+    (e: "sign-in"): void;
+}>();
 const text = useModelsText();
 const view = computed(() => props.panel.view.value);
 const scroller = ref<HTMLElement | null>(null);
@@ -51,6 +63,8 @@ function back(): void {
 }
 function onKeydown(event: KeyboardEvent): void {
     if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    // 没有可返回的：留给外面（设置窗口按 Esc 关掉自己）。
+    if (view.value.page === "pick" && !props.leavable) return;
     event.preventDefault();
     back();
 }
@@ -69,11 +83,11 @@ watch(() => view.value.page, async (page) => {
 </script>
 
 <template>
-    <section ref="root" class="connect-panel" :data-connect-page="view.page" :data-connect-phase="view.phase" :data-connect-failure="view.failure ?? undefined" @keydown="onKeydown">
+    <section ref="root" class="connect-panel" :class="{'connect-panel--inline': inline}" :data-connect-page="view.page" :data-connect-phase="view.phase" :data-connect-failure="view.failure ?? undefined" @keydown="onKeydown">
         <header class="connect-panel__head">
-            <IconButton :aria-label="text('connect.back')" :title="text('connect.back')" icon-class="i-lucide-arrow-left" size="md" data-connect-back @click="back" />
-            <h2 class="connect-panel__title">
-                <template v-if="view.page === 'pick'">{{ text("connect.pick.title") }}</template>
+            <IconButton v-if="view.page !== 'pick' || (leavable && !inline)" :aria-label="text('connect.back')" :title="text('connect.back')" icon-class="i-lucide-arrow-left" size="md" data-connect-back @click="back" />
+            <component :is="inline ? 'h4' : 'h2'" class="connect-panel__title">
+                <template v-if="view.page === 'pick'">{{ !inline ? text("connect.pick.title") : leavable ? text("connect.pick.another") : text("connect.pick.first") }}</template>
                 <template v-else-if="view.page === 'ask'">{{ text("connect.ask.title") }}</template>
                 <template v-else-if="view.page === 'all'">{{ text("connect.all.title") }}</template>
                 <template v-else-if="view.page === 'key'">
@@ -85,21 +99,22 @@ watch(() => view.value.page, async (page) => {
                     <span class="truncate">{{ text("connect.model.connected", {name: connectedName}) }}</span>
                 </template>
                 <template v-else>{{ text("connect.model.main") }}</template>
-            </h2>
+            </component>
             <button v-if="view.page === 'pick'" type="button" class="connect-panel__ask nb-focus-ring" data-connect-ask @click="panel.go('ask')">{{ text("connect.pick.whatIs") }}</button>
+            <Button v-if="view.page === 'pick' && inline && leavable" size="sm" variant="ghost" data-connect-leave @click="back">{{ text("connect.pick.leave") }}</Button>
         </header>
         <div class="connect-panel__body">
             <div ref="scroller" class="connect-panel__scroll">
                 <div :key="view.page" class="connect-panel__page" :class="view.direction === 'back' ? 'connect-panel__page--back' : 'connect-panel__page--forward'">
                     <PickProvider v-if="view.page === 'pick'" :templates="view.templates" :recommended-price="view.recommendedPrice" @choose="panel.choose($event)" @others="panel.go('all')" />
                     <ModelQuestions v-else-if="view.page === 'ask'" :recommended-price="view.recommendedPrice" />
-                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" @choose="panel.choose($event)" />
+                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" :chatgpt="chatgpt" @choose="(id) => id === CHATGPT_TARGET ? emit('sign-in') : panel.choose(id)" />
                     <ProviderKeyForm v-else-if="view.page === 'key'" ref="keyForm" :panel="panel" :name="targetName" />
                     <PickModel v-else-if="view.page === 'pick-model'" :panel="panel" />
                     <AllModelsList v-else :panel="panel" />
                 </div>
             </div>
-            <OverlayScrollbar :target="scroller" />
+            <OverlayScrollbar v-if="!inline" :target="scroller" />
         </div>
     </section>
 </template>
@@ -160,6 +175,25 @@ watch(() => view.value.page, async (page) => {
 }
 .connect-panel__page {
     padding: 2px 20px 28px;
+}
+/* 放在别的页面的卡片里：高度随内容，左右内边距同卡片里的行，头上没有返回时标题与内容对齐。 */
+.connect-panel--inline,
+.connect-panel--inline .connect-panel__scroll {
+    height: auto;
+    overflow: visible;
+}
+.connect-panel--inline .connect-panel__head {
+    height: 52px;
+    padding-inline: var(--space-6) var(--space-5);
+}
+.connect-panel--inline .connect-panel__head:has([data-connect-back]) {
+    padding-left: var(--space-4);
+}
+.connect-panel--inline .connect-panel__title {
+    margin: 0;
+}
+.connect-panel--inline .connect-panel__page {
+    padding: 0 var(--space-6) var(--space-6);
 }
 .connect-panel__page--forward {
     animation: connect-page-forward var(--motion-move) var(--ease-layout);

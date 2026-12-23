@@ -17,6 +17,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {openSettingsAt} from "./support/settings";
 
 /** 64×64 的 PNG（透明底上一个圆），同 sticker-picker.e2e.ts。 */
 const SQUARE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABFklEQVR42u2byxHDIAxEkSpIQS4mpaWYFJQO4ktOmbH5WBgk3p49Yfdp4WCHlBBCK0vuXOzz2r6lzz6eb3EPoCbwKCAye/DeIMRL8F4gxFtwaxDqObzF+uo5vIUP8RzcYktopPAt/jRS+BafmhaXRpt+rV+NGL7Gt0YNX+qfMyDy9Ety0IDo08/loQErTP8sFw0AAADW2P9H+WgAAAAAAAAAAAAAAAAAfrrrnxmj9J+PBgAAAPl9EnX/04AzANFacJSHBrRQizJ9GlACwHsLcv7V4ke8hq/aAt4glPrlDOhB1cv0mxowO4Raf5fCzPQZrXUwOmLRWcKbHIKjIVxdnxsjPcwte2eoJwhXt8YsgER/O43QJNoBXFKEaD4oZsoAAAAASUVORK5CYII=", "base64");
@@ -176,11 +177,7 @@ test("输出 47：表情包设成按贴纸显示，正文与输入框里夹在�
     expect(small).toBeLessThan(40);
 
     const settings = async (): Promise<void> => {
-        await expect(async () => {
-            await page.keyboard.press("Control+,");
-            await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-        }).toPass();
-        await page.locator("[data-settings-window]").getByRole("button", {name: "表情包", exact: true}).click();
+        await openSettingsAt(page, "bots", "nbook.stickers.packs");
         await page.locator("[data-sticker-rail-item='user.lyra']").click();
     };
     await settings();

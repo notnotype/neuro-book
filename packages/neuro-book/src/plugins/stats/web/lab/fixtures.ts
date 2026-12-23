@@ -25,6 +25,9 @@ interface PageOptions {
     readonly chart?: "line" | "bar";
 }
 
+/** 设置页的场景：读数进 props，清除的结果由夹具按场景 id 给。 */
+const settingsScene = (id: string, label: string, read: DashboardRead = ready(60)) => ({id, label, input: {props: {read}}});
+
 const page = (id: string, label: string, year: DashboardRead, range: StatsRange, options: PageOptions = {}) => ({
     id,
     label,
@@ -65,14 +68,14 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof StatsSettingsPage>({
         component: "StatsSettingsPage",
-        noInput: "两个属性都是函数（打开统计与清除），由夹具按场景给出结果",
         scenes: [
-            {id: "idle", label: "设置里的“统计”页"},
-            {id: "confirm", label: "确认框"},
-            {id: "running", label: "正在清除（一直不答）"},
-            {id: "done", label: "已清除"},
-            {id: "failed", label: "清除失败：统计不可用"},
-            {id: "english", label: "英文界面：清除失败，结果未知"},
+            settingsScene("idle", "今天、这个月的字数与模型费用"),
+            settingsScene("unreadable", "读不到：三个数写“—”", {status: "failed", code: "stats_unavailable"}),
+            settingsScene("confirm", "确认框"),
+            settingsScene("running", "正在清除（一直不答）"),
+            settingsScene("done", "已清除"),
+            settingsScene("failed", "清除失败：统计不可用"),
+            settingsScene("english", "英文界面：清除失败，结果未知"),
         ],
         load: async () => (await import("./StatsSettingsPageFixture.vue")).default,
     }),

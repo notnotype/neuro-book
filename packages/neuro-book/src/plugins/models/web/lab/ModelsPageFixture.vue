@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /**
- * “服务商与模型”“模型角色”两页的 Lab 场景。两页是页面不是宿主：数据模块建在内存里的远程合同替身上
- * （`models/web/lab/fake-remote.ts`），页面上下文由这里给，写失败交给窗口的通知改记进事件 tab；层能不能写固定为能。场景 id 以 `roles` 开头的画角色页，
- * 其余画服务商页；`-narrow` 把页面收到 560px 宽看下拉，`-readonly` 是模型服务没有运行，`-write-failed` 写方法都失败；`-focus` 的几个像对话的
+ * “服务商与模型”里“服务商”“谁来做”两段的 Lab 场景。两段是页面不是宿主：数据模块建在内存里的远程合同替身上
+ * （`models/web/lab/fake-remote.ts`），页面上下文由这里给，写失败交给窗口的通知改记进事件 tab；层能不能写固定为能。场景 id 以 `roles` 开头的画“谁来做”，
+ * 其余画服务商；`-narrow` 把页面收到 560px 宽，`-readonly` 是模型服务没有运行，`-write-failed` 写方法都失败；`-focus` 的几个像对话的
  * 提示卡那样带 `focus` 打开（settings-pages.md 输出 18）：取走即清空，同设置窗口。
  */
 import {Button} from "@notnotype/nb-ui/components";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {onBeforeUnmount, ref} from "vue";
 
 import ProvidersPage from "nbook/plugins/models/web/components/ProvidersPage.vue";
 import RolesPage from "nbook/plugins/models/web/components/RolesPage.vue";
+import {createConnectPanel} from "nbook/plugins/models/web/connect/panel-state";
 import {createModelsStore} from "nbook/plugins/models/web/models-store";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 
@@ -32,7 +34,11 @@ const openExternal = (href: string): "opened" | "blocked" => {
 const failing = ref(props.scene.endsWith("-write-failed"));
 fake.failWrites(failing.value);
 const store = createModelsStore(fake.remote);
-onBeforeUnmount(() => store.dispose());
+const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
+onBeforeUnmount(() => {
+    store.dispose();
+    connect.dispose();
+});
 
 function toggleFailing(): void {
     failing.value = !failing.value;
@@ -57,18 +63,16 @@ const takeFocus = (): string | null => {
         </LabFixtureControls>
         <div class="models-page-fixture" :class="{'models-page-fixture--narrow': scene.includes('-narrow')}">
             <RolesPage v-if="scene.startsWith('roles')" :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
-            <ProvidersPage v-else :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" :open-external="openExternal" data-lab-subject />
+            <ProvidersPage v-else :store="store" :connect="connect" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" :open-external="openExternal" data-lab-subject />
         </div>
     </div>
 </template>
 
 <style scoped>
+/* 与设置窗口右边同一种底色与栏宽：段落自己是一张张卡片。 */
 .models-page-fixture {
-    height: 640px;
-    min-height: 0;
+    width: min(760px, 100%);
     padding: var(--space-5);
-    border-radius: var(--radius-panel);
-    background: var(--panel-surface);
 }
 
 .models-page-fixture--narrow {

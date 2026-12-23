@@ -16,8 +16,9 @@ const SETTINGS: SettingsCatalogView = {
     layer: "project",
     layerTitles: {user: "用户", project: "作品"},
     sections: [
-        {id: "nbook.appearance", title: "外观", kind: "list", layers: ["user"], keywords: []},
-        {id: "nbook.models", title: "模型", kind: "page", layers: ["user"], keywords: ["服务商"]},
+        {id: "nbook.appearance", nav: "appearance", entry: false, title: "外观", kind: "list", layers: ["user"], keywords: []},
+        {id: "nbook.models", nav: "models", entry: true, title: "模型", kind: "page", layers: ["user"], keywords: ["服务商"]},
+        {id: "acme.notes", nav: "acme.notes", entry: false, title: "随手记", kind: "page", layers: ["user"], keywords: []},
     ],
     settings: [
         {key: "nbook.workbench/theme", title: "主题", description: "界面的配色", section: "nbook.appearance", layers: ["user"]},
@@ -52,9 +53,9 @@ describe("界面目录（输出 7）", () => {
         expect(theme).toEqual({
             kind: "setting", title: "主题", description: "界面的配色", id: "nbook.workbench/theme",
             path: [
-                {at: {target: "workbench.activity", key: "nbook.settings"}, appears: {target: "settings.section", key: "nbook.appearance"}},
+                {at: {target: "workbench.activity", key: "nbook.settings"}, appears: {target: "settings.section", key: "appearance"}},
                 {at: {role: "radio", name: "用户", exact: true, within: {target: "settings.layers"}}, appears: null},
-                {at: {target: "settings.section", key: "nbook.appearance"}, appears: {target: "settings.row", key: "nbook.workbench/theme"}},
+                {at: {target: "settings.section", key: "appearance"}, appears: {target: "settings.row", key: "nbook.workbench/theme"}},
                 {at: {target: "settings.row", key: "nbook.workbench/theme"}, appears: null},
             ],
         });
@@ -62,7 +63,7 @@ describe("界面目录（输出 7）", () => {
         const [font] = findInCatalog(sources(), "正文字体", "setting", 5);
         expect(font!.path.map((step) => step.at)).toEqual([
             {target: "workbench.activity", key: "nbook.settings"},
-            {target: "settings.section", key: "nbook.appearance"},
+            {target: "settings.section", key: "appearance"},
             {target: "settings.row", key: "nbook.editor/font"},
         ]);
     });
@@ -70,7 +71,7 @@ describe("界面目录（输出 7）", () => {
     it("设置窗口已经开着时从节给起；已经在那一行时只剩最后一步", () => {
         const open = (locator: Locator) => locator.target === "settings.section";
         const [opened] = findInCatalog(sources(open, {...SETTINGS, layer: "user"}), "主题", "setting", 5);
-        expect(opened!.path.map((step) => step.at)).toEqual([{target: "settings.section", key: "nbook.appearance"}, {target: "settings.row", key: "nbook.workbench/theme"}]);
+        expect(opened!.path.map((step) => step.at)).toEqual([{target: "settings.section", key: "appearance"}, {target: "settings.row", key: "nbook.workbench/theme"}]);
         const there = (locator: Locator) => locator.target === "settings.section" || locator.target === "settings.row";
         const [arrived] = findInCatalog(sources(there, {...SETTINGS, layer: "user"}), "主题", "setting", 5);
         expect(arrived!.path.map((step) => step.at)).toEqual([{target: "settings.row", key: "nbook.workbench/theme"}]);
@@ -79,7 +80,13 @@ describe("界面目录（输出 7）", () => {
     it("节止于节，按搜索词也能找到；没打开作品的窗口只收用户层的", () => {
         const [models] = findInCatalog(sources(), "服务商", "section", 5);
         expect(models).toMatchObject({kind: "section", title: "模型", id: "nbook.models"});
-        expect(models!.path.at(-1)).toEqual({at: {target: "settings.section", key: "nbook.models"}, appears: null});
+        // 和别的节叠在一页里、只露一行入口的节：先到左栏那一项，再点入口行。
+        expect(models!.path.slice(-2)).toEqual([
+            {at: {target: "settings.section", key: "models"}, appears: {target: "settings.entry", key: "nbook.models"}},
+            {at: {target: "settings.entry", key: "nbook.models"}, appears: null},
+        ]);
+        // 自己占一页的节止于左栏那一项。
+        expect(findInCatalog(sources(), "随手记", "section", 5)[0]!.path.at(-1)).toEqual({at: {target: "settings.section", key: "acme.notes"}, appears: null});
         const unbound = {...SETTINGS, bound: false, settings: [...SETTINGS.settings, {key: "x.only-project", title: "作品专用", description: null, section: "nbook.appearance", layers: ["project" as const]}]};
         expect(findInCatalog(sources(() => false, unbound), "作品专用", undefined, 5)).toEqual([]);
         // 没打开作品时没有层切换。

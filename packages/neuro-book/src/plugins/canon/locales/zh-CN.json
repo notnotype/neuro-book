@@ -1281,5 +1281,21 @@
         "chip": "正文引处 {{index}}",
         "rest": "另有 {{count}} 处",
         "dialog": "正文引处"
+    },
+    "storyTime": {
+        "gregorian": "公历",
+        "ownCalendar": "自己定的历法（{{months}} 个月）",
+        "calendarBroken": "写得不对，这份没用上",
+        "editCalendar": "改历法…",
+        "calendarTitle": "改历法",
+        "dayPlaceholder": "例如 1999-10-04",
+        "dayWrong": "认不出这一天：写成年-月-日，月和日要在历法里",
+        "builtinWords": "用内置的一份",
+        "ownWords": "改了 {{words}} 个词",
+        "editWords": "改…",
+        "wordsTitle": "这些词各算多久",
+        "wrong": "写得不对：{{problem}}",
+        "cancel": "取消",
+        "save": "保存"
     }
 }

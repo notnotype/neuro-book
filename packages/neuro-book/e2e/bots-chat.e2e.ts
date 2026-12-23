@@ -19,6 +19,7 @@ import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures"
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {sessionsEmpty, sessionsView, setSessionScope, shownSessions} from "./support/sessions-view";
 import {expandSection} from "./support/explorer";
+import {openSettingsAt} from "./support/settings";
 
 let tmp = "";
 let server: ProductServer;
@@ -608,7 +609,7 @@ test("验收 4：桌面窗口外框下，面板让出窗口按钮那一行：头
 });
 
 // ---- 新建、删除与置顶（docs/specs/bots/bots.md 验收 7、bots/view.md 验收 7、agent/conversation.md 验收 17） ----
-// 新建的 bot 默认也叫“星璃”：下面都按联系人的键（`nbook.bots/<bot id>`）与左列的 `data-bot-rail-item` 定位，不按名字。
+// 新建的 bot 默认也叫“星璃”：下面都按联系人的键（`nbook.bots/<bot id>`）与设置里那一排的 `data-value`（bot id）定位，不按名字。
 
 const aux = (page: Page) => page.locator("[data-rail=\"auxiliarybar\"]");
 const stripContact = (page: Page, key: string) => aux(page).locator(`[data-strip-contact='${key}']`);
@@ -631,34 +632,30 @@ async function openWorkbench(page: Page): Promise<void> {
 
 const settingsBotPage = (page: Page) => page.locator("[data-bot-settings]");
 
-/** 打开作品窗口里的设置，选“Bot”页。命令宿主随页面异步加载，按到设置窗口出现为止（同 bot-settings.e2e.ts）。 */
+/** 打开作品窗口里的设置，走到“Bot”页（同 bot-settings.e2e.ts）。 */
 async function openBotSettings(page: Page): Promise<void> {
-    await expect(async () => {
-        await page.keyboard.press("Control+,");
-        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-    }).toPass();
-    await page.locator("[data-settings-window] [data-settings-nav='nbook.bots']").click();
+    await openSettingsAt(page, "bots");
     await expect(settingsBotPage(page)).toHaveAttribute("data-state", "ready");
 }
 
-/** 设置的“Bot”页里点“新建 bot”、选预设（缺省“星璃”）、不改名字（默认就是预设名）直接新建；等左列多出一个，返回左列末尾那个的 bot id。 */
+/** 设置的“Bot”页里点“添一位”、选预设（缺省“星璃”）、不改名字（默认就是预设名）直接新建；等那一排多出一个，返回末尾那个的 bot id。 */
 async function createBot(page: Page, preset?: "助手"): Promise<string> {
-    const items = settingsBotPage(page).locator("[data-bot-rail-item]");
+    const items = settingsBotPage(page).locator("[data-bot-strip] [role=radio]");
     const before = await items.count();
-    await settingsBotPage(page).locator("[data-bot-create='rail']").click();
+    await settingsBotPage(page).locator("[data-bot-create='strip']").click();
     const dialog = page.locator("[data-new-bot-dialog]");
     if (preset !== undefined) await dialog.locator("[data-new-bot-presets]").getByRole("radio", {name: preset}).click();
     await dialog.locator("[data-new-bot-confirm]").click();
     await expect(dialog).toHaveCount(0);
     await expect(items).toHaveCount(before + 1);
-    return (await items.last().getAttribute("data-bot-rail-item"))!;
+    return (await items.last().getAttribute("data-value"))!;
 }
 
-/** 设置的“Bot”页里选中这个 bot，点详情头的删除、确认；等左列没有她。 */
+/** 设置的“Bot”页里选中这个 bot，点末尾的删除、确认；等那一排没有她。 */
 async function removeBot(page: Page, botId: string): Promise<void> {
-    const item = settingsBotPage(page).locator(`[data-bot-rail-item='${botId}']`);
+    const item = settingsBotPage(page).locator(`[data-bot-strip] [data-value='${botId}']`);
     await item.click();
-    await expect(item).toHaveAttribute("aria-current", "page");
+    await expect(item).toHaveAttribute("aria-checked", "true");
     await settingsBotPage(page).locator("[data-bot-remove]").click();
     await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
     await expect(item).toHaveCount(0);

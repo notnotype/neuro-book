@@ -1,6 +1,6 @@
 /**
  * `nbook.web` 的设置项（docs/specs/web/tools.md“输入与前置条件”）。各项都只允许用户层；选用哪家与服务的地址关系到密钥发往
- * 哪里，不让项目层改。分区指向本插件自己的设置页，页面在“搜索规则”与各家的“高级”里画全部设置项，经设置服务写
+ * 哪里，不让项目层改。分区指向本插件自己的设置页，页面自己画全部设置项，经设置服务写
  * （docs/specs/web/settings-page.md）。
  */
 
@@ -10,7 +10,7 @@ import {defineSettings} from "nbook/shared/settings";
 
 import type {WebProviderId} from "./providers";
 
-/** “搜索与网页”页的分区 id（页面在浏览器入口交付）。 */
+/** “上网查资料”一组的分区 id（页面在浏览器入口交付）。 */
 export const SEARCH_SECTION = "nbook.web.search";
 
 export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";

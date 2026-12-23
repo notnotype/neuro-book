@@ -134,7 +134,6 @@ function openAdd(): void {
     margin-top: var(--space-2);
 }
 
-/* 同“服务商与模型”的模型系列。 */
 .profile-tools__group-head {
     display: flex;
     align-items: center;

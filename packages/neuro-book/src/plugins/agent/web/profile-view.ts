@@ -21,8 +21,7 @@ import type {SkillEntry, SkillGroup} from "../shared/skills";
 import type {StickerPackSummary} from "nbook/plugins/stickers/shared/contracts";
 import type {ProfileSetting} from "../shared/settings";
 import {agentText} from "../shared/text";
-import {FOLLOW_APPROVAL, FOLLOW_MODEL, modelChoiceOf} from "./profile-edits";
-import {APPROVAL_OPTIONS} from "./session-settings";
+import {FOLLOW_MODEL, modelChoiceOf} from "./profile-edits";
 
 /** 没写角色时模型服务用它（models/service.md 输出 8）。 */
 const DEFAULT_ROLE = "main";
@@ -52,12 +51,6 @@ export interface ProfileModelField {
     /** 说明行：有问题时换成问题。 */
     readonly hint: string;
     readonly warning: boolean;
-}
-
-export interface ProfileApprovalField {
-    readonly value: string;
-    readonly options: readonly ProfileOption[];
-    readonly hint: string;
 }
 
 export const GONE_GROUP = "gone";
@@ -133,8 +126,6 @@ export interface ProfileView {
     readonly user: boolean;
     readonly notice: ProfileNotice | null;
     readonly model: ProfileModelField;
-    /** `hidden` 的没有：后台运行没有审批。 */
-    readonly approval: ProfileApprovalField | null;
     /** 没有工具一节时为 null：从未打包成功的、什么工具都没有的后台 Profile。 */
     readonly tools: ProfileToolsField | null;
     /** “可派的子代理”一节：Profile 有 `agent_spawn` 时才有（profile-settings.md 输出 25）。形状同工具一节，行的 `effect` 一列写“推荐”“我加的”。 */
@@ -211,19 +202,6 @@ function modelField(entry: ProfileEntry, setting: ProfileSetting | undefined, sn
         options.push({value, label: roleOfReference(value) ?? value, description: text.t(agentText("profiles.model.unavailable")), disabled: true});
     }
     return {value, options, disabled: false, hint: problem ?? text.t(agentText("profiles.model.followHint", {role: followName})), warning: problem !== null};
-}
-
-/** 四档与对话输入框的审批模式菜单同一份列表（conversation.md 输出 8）；“跟随默认”跟的是会话的缺省档“每次询问”。 */
-function approvalField(setting: ProfileSetting | undefined, text: TextResolver): ProfileApprovalField {
-    const value = setting?.approvalMode ?? FOLLOW_APPROVAL;
-    const hint = value === "auto" ? "profiles.approval.auto" : value === "yolo" ? "profiles.approval.yolo" : "profiles.approval.hint";
-    const modes = APPROVAL_OPTIONS.map((option) => ({value: option.key, label: text.t(option.label)}));
-    const fallback = modes.find((mode) => mode.value === "ask")!;
-    return {
-        value,
-        options: [{value: FOLLOW_APPROVAL, label: text.t(agentText("profiles.approval.follow", {mode: fallback.label}))}, ...modes],
-        hint: text.t(agentText(hint)),
-    };
 }
 
 function problemNotice(entry: ProfileEntry, problem: ProfileProblem, text: TextResolver): ProfileNotice {
@@ -664,7 +642,6 @@ export function profileViews(input: ProfileViewsInput): ProfileView[] {
             user,
             notice: entry.problem === undefined ? null : problemNotice(entry, entry.problem, text),
             model: modelField(entry, setting, input.snapshot, input.models, input.modelsFailed, text),
-            approval: entry.hidden === true ? null : approvalField(setting, text),
             tools: toolsField(entry, input),
             agents: agentsField(entry, input),
             skills: skillsField(entry, input),
