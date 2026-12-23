@@ -45,10 +45,21 @@ export interface OmpTarget {
      */
     readonly route?: NetworkRoute;
     /**
-     * 取密钥，每次请求取一次（凭据库是异步的，OAuth 令牌以后要刷新）；取不到时抛错或 reject，适配器在发请求前以 `auth`、
-     * 码 `missing-key` 失败。只用宿主指定的来源。
+     * 取密钥，每次请求取一次（登录型服务商的访问令牌在这里到期前刷新）；取不到时抛错或 reject，适配器在发请求前失败：抛的是
+     * `KeyUnavailable` 时按它带的类别与码，否则以 `auth`、码 `missing-key`。只用宿主指定的来源。
      */
     readonly apiKey: () => string | Promise<string>;
+    /**
+     * 请求体发出前的最后一次改写（就地改 pi-ai 建好的请求体）：给只收协议子集的通道用，例如订阅通道去掉它不收的字段。抛错按这次
+     * 请求失败处理。只用在经 `onPayload` 交出请求体的协议上（OpenAI 系、Anthropic、Gemini 都是）。
+     */
+    readonly rewritePayload?: (payload: Record<string, unknown>) => void;
+    /**
+     * 认出服务商的终局应答：对非 2xx 的应答调用（参数是副本，读正文不影响适配器），交回失败说明时这次调用就以它的类别与码结束，
+     * 不再重发。给的理由：pi-ai 对 429、5xx 按退避自己重发，Responses 协议还不认 `maxHttpAttempts`，而有的 429 重发也不会好（订阅额度
+     * 用完，十次重发要十几秒）。`message` 是服务商原文，交回前照常遮盖。
+     */
+    readonly terminal?: (response: Response) => Promise<{readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly code: string; readonly message: string} | null>;
     /** 单价未知时用量的 `cost` 为 null。 */
     readonly priceKnown: boolean;
     /**
@@ -73,6 +84,17 @@ export interface OmpTarget {
     readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
     /** 错误文字里 OMP 写的请求全文路径（docs/specs/harness/models.md 输出 19）。抛错的原因追加到错误文字末尾。内核不碰文件系统，由宿主删。 */
     readonly onRequestDump?: (path: string) => Promise<void>;
+}
+
+/**
+ * `OmpTarget.apiKey` 取不到密钥时可以抛它，说明为什么：例如登录已失效要重新登录（`auth`），或令牌刷新暂时失败（`network`，可以稍后再试）。
+ * `message` 交给会话与界面，不能含凭据。
+ */
+export class KeyUnavailable extends Error {
+    constructor(message: string, readonly kind: "auth" | "network", readonly code: string) {
+        super(message);
+        this.name = "KeyUnavailable";
+    }
 }
 
 /** `OmpTarget.guard` 的失败说明；`code` 是机读的码，`message` 是遮盖不到凭据的英文开发者文字。 */
@@ -377,6 +399,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         try {
             apiKey = await target.apiKey();
         } catch (error) {
+            if (error instanceof KeyUnavailable) return failed(error.kind, error.message, {code: error.code, ...(error.kind === "network" ? {retryable: true} : {})});
             return failed("auth", error instanceof Error ? error.message : String(error), {code: "missing-key"});
         }
         const secrets = [apiKey, ...Object.values(target.headers ?? {}).filter((value) => value.length >= SECRET_HEADER_MIN)];
@@ -391,8 +414,11 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         }
         const toolIds = new Map(request.tools.map((tool) => [providerToolName(tool), tool.id] as const));
         let requests = 0;
-        /** 发出前的核对失败（地址不符）：适配器只会把它报成通用的“请求失败”，在这里记下，之后优先交出。 */
-        const wire: {blocked: OmpFetchFailure | null} = {blocked: null};
+        /**
+         * 发出前的核对失败（地址不符）：适配器只会把它报成通用的“请求失败”，在这里记下，之后优先交出。`ended` 是 `terminal` 认出的
+         * 终局应答，同样优先交出。
+         */
+        const wire: {blocked: OmpFetchFailure | null; ended: {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly code: string; readonly message: string; readonly status: number} | null} = {blocked: null, ended: null};
         /** 拦下之后整次调用就此结束：有的协议（Anthropic）会对抛错的请求按退避重试十来次，本地拦下的没有重试的意义。 */
         const stopOnBlock = new AbortController();
         // 写明函数类型：TS 只对带类型注解的 `never` 函数在调用之后收窄。
@@ -416,7 +442,16 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             }
             // 重定向交给调用方改地址，不替它跟随：跟随会把密钥带到没核对过的地址（docs/specs/harness/models.md）。
             // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
-            return (target.send ?? fetch)(input, {...init, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
+            const response = await (target.send ?? fetch)(input, {...init, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
+            if (target.terminal !== undefined && !response.ok && wire.ended === null) {
+                // `clone()` 的类型声明取自 undici，与 Bun 的 `Response` 只差流式读法，这里只读正文。
+                const verdict = await target.terminal(response.clone() as Response);
+                if (verdict !== null) {
+                    wire.ended = {...verdict, status: response.status};
+                    stopOnBlock.abort();
+                }
+            }
+            return response;
         }) as typeof fetch;
         const observed = observedFetch(guarded, observer, secrets);
         /**
@@ -456,8 +491,10 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             signal: AbortSignal.any([firstEvent.signal, stopOnBlock.signal]),
             fetch: counted,
             onSseEvent: (event) => watch.observe(event),
-            ...(observer?.payload === undefined ? {} : {onPayload: (payload: unknown) => {
-                builtPayload = redactText(JSON.stringify(payload) ?? "null", secrets);
+            ...(observer?.payload === undefined && target.rewritePayload === undefined ? {} : {onPayload: (payload: unknown) => {
+                // 先改写再交给观察者：观察者看到的是真正发出去的请求体。
+                if (target.rewritePayload !== undefined && typeof payload === "object" && payload !== null && !Array.isArray(payload)) target.rewritePayload(payload as Record<string, unknown>);
+                if (observer?.payload !== undefined) builtPayload = redactText(JSON.stringify(payload) ?? "null", secrets);
                 return undefined;
             }}),
             headers: {...target.headers, ...request.headers},
@@ -505,11 +542,13 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             firstEvent.seen();
             if (signal.aborted) return {content: [], toolCalls: [], stopReason: "aborted", usage: {...EMPTY_USAGE, complete: false}, model: modelName};
             if (wire.blocked !== null) return failed("local", wire.blocked.message, {code: wire.blocked.code});
+            if (wire.ended !== null) return failed(wire.ended.kind, await providerText(wire.ended.message), {code: wire.ended.code, status: wire.ended.status, usage: {...EMPTY_USAGE, complete: false}});
             if (firstEvent.expired()) return firstEventFailed();
             return failed("provider", await providerText(error instanceof Error ? error.message : String(error)), {usage: {...EMPTY_USAGE, complete: false}});
         }
         firstEvent.seen();
         if (wire.blocked !== null && !signal.aborted) return failed("local", wire.blocked.message, {code: wire.blocked.code});
+        if (wire.ended !== null && !signal.aborted) return failed(wire.ended.kind, await providerText(wire.ended.message), {code: wire.ended.code, status: wire.ended.status, usage: {...EMPTY_USAGE, complete: false}});
         if (firstEvent.expired() && !signal.aborted) return firstEventFailed();
         const usage: Usage = {
             input: message.usage.input,

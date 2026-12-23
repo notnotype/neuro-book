@@ -67,6 +67,17 @@ async function open() {
 }
 const idle = (panel: ConnectPanelState) => waitUntil("连接结束", () => panel.view.value.phase === "idle");
 
+describe("沿用设置里已有的一家（输出 4）", () => {
+    it("OpenAI 不沿用用 ChatGPT 登录的那家：填密钥页显示模板的缺省，不是那一家的设置", async () => {
+        const {client, panel} = await open();
+        const login = await client.addProvider({template: "chatgpt"});
+        if (!login.ok) throw new Error(login.code);
+        expect(await client.updateProvider({id: login.value.id, patch: {followSource: false}})).toMatchObject({ok: true});
+        await panel.choose("openai");
+        expect(panel.view.value).toMatchObject({page: "key", target: "openai", keySaved: false, current: {autoAdd: true}});
+    });
+});
+
 describe("换页与返回（输出 2）", () => {
     it("问答与别的接法回到选一家，填密钥回到来的那一页，选一家再返回交给宿主", async () => {
         const {panel} = await open();

@@ -79,6 +79,14 @@ const MAIN_ROLE = "main";
 /** 这家连的是不是这台电脑上的服务：本机服务模板与不要密钥的目录模板（Ollama 这类）。 */
 const isLocal = (template: Template | undefined, id: string): boolean => id === "blank-local" || template?.access === "keyless";
 
+/**
+ * 设置里已有的这一家能不能当作这个模板的那一家接着用：模板相同，且不是用 ChatGPT 登录的那种（它的实例模板也是 `openai`，但不收
+ * 密钥，docs/specs/models/service.md 输出 33）。
+ */
+export function reusableFor(provider: SnapshotProvider, template: string): boolean {
+    return provider.template === template && provider.key.kind !== "login";
+}
+
 export function createModelConnector(options: ModelConnectorOptions): ModelConnector {
     const {remote, clock} = options;
     let templates: readonly Template[] | null = null;
@@ -110,7 +118,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
 
     /** 已有的那一家：目录模板按模板 id；空白模板先认调用方给的 id，再认同一模板、同一地址的那家（输出 4 的最后一条）。 */
     function existingOf(now: ModelsSnapshot, request: ConnectRequest): SnapshotProvider | undefined {
-        if (!isBlankTemplate(request.template)) return now.providers.find((provider) => provider.template === request.template);
+        if (!isBlankTemplate(request.template)) return now.providers.find((provider) => reusableFor(provider, request.template));
         const mine = request.provider === undefined ? undefined : now.providers.find((provider) => provider.id === request.provider);
         if (mine !== undefined) return mine;
         const address = request.patch?.baseUrl;

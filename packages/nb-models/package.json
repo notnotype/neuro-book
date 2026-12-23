@@ -21,6 +21,7 @@
     "dependencies": {
         "@notnotype/nb-harness": "workspace:^",
         "@notnotype/nb-runtime": "workspace:*",
+        "jose": "^6.2.3",
         "typebox": "^1.3.6"
     },
     "devDependencies": {

@@ -22,7 +22,7 @@ export {createSelectionData} from "./selection";
 export {providerIconUrl} from "./icons";
 export type {Cell, SelectionData, SelectionOptions, SelectionRemote, SelectionRow} from "./selection";
 /** 接上模型（docs/specs/models/connect.md）：流程、失败码、“还没有模型”的判断、拿密钥的资料与人民币估价，接上模型面板与新手引导共用。 */
-export {createModelConnector} from "./connector";
+export {createModelConnector, reusableFor} from "./connector";
 export type {ConnectProgress, ConnectRequest, ConnectResult, ModelConnector, ModelConnectorOptions} from "./connector";
 export {CONNECT_FAILURE_CODES, connectFailureOf, listingFailureOf} from "./connect-failure";
 export type {ConnectFailureCode} from "./connect-failure";

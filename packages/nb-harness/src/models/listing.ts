@@ -12,7 +12,8 @@ import type {WireApi} from "./catalog.js";
 import {DIRECT_ROUTE} from "./target.js";
 
 /** 列表的变体：OpenAI 兼容的 `/models`、OpenRouter 的（带模态与窗口）、Anthropic 的 `/v1/models`、Gemini 的 `/models`。 */
-export type ListingFlavor = "openai" | "openrouter" | "anthropic" | "gemini";
+/** `chatgpt` 是用订阅登录的服务商的列表（`{models: [{slug, display_name, visibility}]}`，见 `chatgpt.ts`）。 */
+export type ListingFlavor = "openai" | "openrouter" | "anthropic" | "gemini" | "chatgpt";
 
 /**
  * 列表里的一行。`kind`：列表自己说明了是不是对话模型（Gemini 的 `supportedGenerationMethods`、OpenRouter 的输出模态）时为
@@ -54,6 +55,11 @@ export interface ListModelsOptions {
     readonly stillCurrent?: () => boolean;
     /** 网络出口；不给时直连。 */
     readonly route?: NetworkRoute;
+    /**
+     * 登录型服务商的访问令牌：每页发出之前取一次（令牌一小时一换，到期前由宿主刷新），作 `Authorization: Bearer` 盖过 `headers` 里的
+     * 同名头。取不到时（要重新登录、刷新暂时失败）整次以 `auth` 结束，不发请求。
+     */
+    readonly bearer?: () => Promise<string>;
 }
 
 /** 按协议与模板定变体：OpenRouter 的模板用它自己的列表形状，其余按协议。 */
@@ -91,6 +97,7 @@ export function listingUrl(flavor: ListingFlavor, baseUrl: string, cursor: strin
     switch (flavor) {
         case "openai":
         case "openrouter":
+        case "chatgpt":
             return new URL(`${base}/models`);
         case "anthropic": {
             // 打包目录里 Anthropic 的地址有带 `/v1` 与不带的两种，对话请求都接 `/v1/messages` 或 `/messages`；列表固定在 `/v1/models`。
@@ -126,10 +133,22 @@ export async function listModels(options: ListModelsOptions): Promise<ListingRes
         }
         const route = await (options.route ?? DIRECT_ROUTE)(url);
         if (!route.ok) return {ok: false, reason: "proxy", status: null, message: route.message};
+        const headers: Record<string, string> = {...options.headers};
+        if (options.bearer !== undefined) {
+            let token: string;
+            try {
+                token = await options.bearer();
+            } catch (error) {
+                if (options.signal.aborted) return {ok: false, reason: "cancelled", status: null, message: "the request was cancelled"};
+                return {ok: false, reason: "auth", status: null, message: error instanceof Error ? error.message : String(error)};
+            }
+            for (const name of Object.keys(headers)) if (name.toLowerCase() === "authorization") delete headers[name];
+            headers.authorization = `Bearer ${token}`;
+        }
         let response: Response;
         try {
             // `proxy` 的类型声明里没有 `false`（Bun 1.4.3 起的按次直连）。
-            response = await fetch(url, {method: "GET", headers: {...options.headers}, redirect: "manual", signal: options.signal, proxy: route.proxy as string});
+            response = await fetch(url, {method: "GET", headers, redirect: "manual", signal: options.signal, proxy: route.proxy as string});
         } catch (error) {
             return thrown(error, options.signal);
         }
@@ -215,6 +234,17 @@ function parsePage(flavor: ListingFlavor, body: unknown): {rows: ListedModel[]; 
             const data = Array.isArray(body) ? body : isRecord(body) ? [body.data, body.models, body.result, body.items].find(Array.isArray) : undefined;
             if (!Array.isArray(data)) throw new BadResponse("the response is not a model list");
             return {rows: data.map((item) => (flavor === "openrouter" ? openRouterRow(item) : openAiRow(item))), next: null};
+        }
+        case "chatgpt": {
+            // 只列 `visibility` 为 `list` 的（其余是账号看不到或不该出现在选择器里的），顺序照服务端的。
+            if (!isRecord(body) || !Array.isArray(body.models)) throw new BadResponse("the response is not a model list");
+            const rows = body.models.flatMap((item: unknown): ListedModel[] => {
+                if (!isRecord(item)) throw new BadResponse("a model in the list is not an object");
+                if (item.visibility !== "list") return [];
+                const name = text(item.display_name);
+                return [{id: modelId(item.slug), kind: "chat", ...(name === undefined ? {} : {name})}];
+            });
+            return {rows, next: null};
         }
         case "anthropic": {
             if (!isRecord(body) || !Array.isArray(body.data)) throw new BadResponse("the response is not a model list");

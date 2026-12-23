@@ -28,8 +28,8 @@ export interface ModelNoticeInput {
     readonly session: boolean;
     /** 会话的模型解析失败的结果；解析成功或还不知道时为 null。 */
     readonly failure: ModelFailure | null;
-    /** 模型服务快照里的服务商；还没读到、模型服务不在时为 null。 */
-    readonly providers: readonly {readonly id: string; readonly name: string}[] | null;
+    /** 模型服务快照里的服务商；还没读到、模型服务不在时为 null。`signIn`：靠登录而不是密钥（用 ChatGPT 登录，models/service.md 输出 33）。 */
+    readonly providers: readonly {readonly id: string; readonly name: string; readonly signIn?: boolean}[] | null;
     /** 角色 id 对应的显示名；查不到为 null。 */
     readonly roleName: (role: string) => string | null;
     readonly profileName: string;
@@ -80,16 +80,21 @@ export function modelNotice(input: ModelNoticeInput): ModelNotice | null {
     }
     if (failure.code === "no-credentials" && failure.provider !== undefined) {
         const providerId = failure.provider;
-        const provider = input.providers?.find((candidate) => candidate.id === providerId)?.name ?? providerId;
+        const found = input.providers?.find((candidate) => candidate.id === providerId);
+        const provider = found?.name ?? providerId;
         const role = failure.role === undefined ? null : input.roleName(failure.role) ?? failure.role;
+        // 登录型服务商没有密钥可设：卡上说登录，按钮打开的那一页把焦点交给登录按钮（models/settings-pages.md 输出 18）。
+        const keys = found?.signIn === true
+            ? {title: "conversation.notice.signIn.title", bodyRole: "conversation.notice.signIn.bodyRole", bodyModel: "conversation.notice.signIn.bodyModel", action: "conversation.notice.signIn.action"} as const
+            : {title: "conversation.notice.noCredentials.title", bodyRole: "conversation.notice.noCredentials.bodyRole", bodyModel: "conversation.notice.noCredentials.bodyModel", action: "conversation.notice.noCredentials.action"} as const;
         const message = role !== null
-            ? t("conversation.notice.noCredentials.bodyRole", {role, provider})
-            : input.modelName === null ? "" : t("conversation.notice.noCredentials.bodyModel", {model: input.modelName, provider});
+            ? t(keys.bodyRole, {role, provider})
+            : input.modelName === null ? "" : t(keys.bodyModel, {model: input.modelName, provider});
         return {
-            title: t("conversation.notice.noCredentials.title", {provider}),
+            title: t(keys.title, {provider}),
             message,
-            icon: "i-lucide-key-round",
-            action: {id: "set-key", label: t("conversation.notice.noCredentials.action")},
+            icon: found?.signIn === true ? "i-lucide-log-in" : "i-lucide-key-round",
+            action: found?.signIn === true ? {id: "sign-in", label: t(keys.action)} : {id: "set-key", label: t(keys.action)},
             target: {section: PROVIDERS_SECTION, focus: providerId, layer: "user"},
         };
     }

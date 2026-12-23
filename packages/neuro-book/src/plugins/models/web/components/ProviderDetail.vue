@@ -45,7 +45,13 @@ const props = withDefaults(defineProps<{
     detect?: ApiDetectState;
     /** 进行中的“检测全部”的进度；没有为 null。 */
     checkRun?: CheckRun | null;
-}>(), {rows: () => [], rowsLoading: false, rowsFailure: "", template: null, checks: () => new Map(), roleUsage: () => new Map(), disabled: false, resetToken: 0, checkError: "", sourceError: "", detect: () => ({status: "idle"}), checkRun: null});
+    /** 登录型服务商：浏览器没能打开授权页时的地址，显示成链接让用户自己点；没有为空。 */
+    loginLink?: string;
+    /** 登录型服务商：退出登录没能向 OpenAI 确认注销时的说明；没有为空。 */
+    loginNotice?: string;
+    /** 登录型服务商：页面发出、还没回来的登录或退出请求；期间按钮不再发请求，退出时状态行写“正在退出”。 */
+    loginBusy?: "login" | "logout" | null;
+}>(), {rows: () => [], rowsLoading: false, rowsFailure: "", template: null, checks: () => new Map(), roleUsage: () => new Map(), disabled: false, resetToken: 0, checkError: "", sourceError: "", detect: () => ({status: "idle"}), checkRun: null, loginLink: "", loginNotice: "", loginBusy: null});
 
 const emit = defineEmits<{
     (e: "set-key", value: string): void;
@@ -67,6 +73,10 @@ const emit = defineEmits<{
     (e: "cancel-detect"): void;
     /** 改用检测通过的一种协议，带那一行的连接版本。 */
     (e: "adopt", api: NonNullable<ProviderPatch["api"]>, connection: string): void;
+    /** 登录型服务商：开始登录（页面拿到授权地址后在浏览器里打开）、取消在途的登录、退出登录。 */
+    (e: "login"): void;
+    (e: "cancel-login"): void;
+    (e: "logout"): void;
 }>();
 
 const text = useModelsText();
@@ -74,7 +84,33 @@ const id = useId();
 
 // ---- 模型列表的来源（service.md“模型来源”）----
 const source = computed(() => props.provider.source);
-const keyReady = computed(() => props.provider.key.kind === "stored" || props.provider.key.kind === "keyless" || (props.provider.key.kind === "env" && props.provider.key.found));
+// 登录型服务商重新登录期间旧的登录仍可能有效，但界面按状态说话：只有已登录算有凭据。
+const keyReady = computed(() => props.provider.key.kind === "stored" || props.provider.key.kind === "keyless" || (props.provider.key.kind === "env" && props.provider.key.found) || (props.provider.key.kind === "login" && props.provider.key.state === "signed-in"));
+
+// ---- 登录型服务商（docs/specs/models/settings-pages.md 输出 23）----
+/** 用订阅账号登录的服务商：密钥一栏换成登录，地址、协议、地区与认证方式是定的，不显示。 */
+const login = computed(() => (props.provider.key.kind === "login" ? props.provider.key : null));
+const USAGE_URL = "https://chatgpt.com/settings/usage";
+/** 登录与取消是同一个按钮，只换文字、图标与动作（换成另一个元素焦点会掉）。请求在途时不再发。 */
+function loginAction(): void {
+    if (login.value === null || props.loginBusy !== null) return;
+    if (login.value.state === "pending") emit("cancel-login");
+    else emit("login");
+}
+function logoutAction(): void {
+    if (props.loginBusy === null) emit("logout");
+}
+/**
+ * 登录成功后登录按钮让位给“退出登录”，退出后反过来：焦点在其中一个上时，交给换上来的那个，免得落到页面上。
+ * 在 DOM 更新之前看焦点（`flush: "pre"`），更新后再交。
+ */
+watch(() => login.value?.state, async () => {
+    const active = document.activeElement;
+    if (active === null || (active.id !== `${id}-login` && active.id !== `${id}-logout`)) return;
+    await nextTick();
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    (document.getElementById(`${id}-login`) ?? document.getElementById(`${id}-logout`))?.focus();
+}, {flush: "pre"});
 const port = useText();
 /** 时间按界面语言写（不跟浏览器的语言）。 */
 const timeOf = (at: number): string => fullTime(at, port.locale.value);
@@ -336,7 +372,41 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
         <section class="provider-detail__group">
             <h3 class="provider-detail__title">{{ text("connection.title") }}</h3>
             <div class="provider-detail__form">
-                <div v-if="!keyless" class="provider-detail__field">
+                <div v-if="login !== null" class="provider-detail__field" :data-login-state="login.state">
+                    <div class="provider-detail__field-head">
+                        <span class="provider-detail__label">{{ text("connection.login.label") }}<InfoTip :text="text('connection.login.hint')" /></span>
+                        <button v-if="login.state === 'signed-in'" :id="`${id}-logout`" type="button" class="provider-detail__link provider-detail__link--danger nb-ui-focus-ring" :disabled="disabled" :aria-busy="loginBusy === 'logout'" data-login-logout @click="logoutAction">{{ text("connection.login.logout") }}</button>
+                    </div>
+                    <div class="provider-detail__inline">
+                        <p class="provider-detail__grow provider-detail__login-status" aria-live="polite" data-login-status>
+                            <template v-if="loginBusy === 'logout'">{{ text("connection.login.signingOut") }}</template>
+                            <template v-else-if="login.state === 'signed-in'">{{ login.account === null ? text("connection.login.signedInNoAccount") : text("connection.login.signedIn", {account: login.account}) }}</template>
+                            <template v-else-if="login.state === 'pending'">{{ text("connection.login.pending") }}</template>
+                            <template v-else-if="login.state === 'expired'">{{ text("connection.login.expired") }}</template>
+                            <template v-else>{{ text("connection.login.signedOut") }}</template>
+                        </p>
+                        <Button
+                            v-if="login.state !== 'signed-in'"
+                            :id="`${id}-login`"
+                            size="sm"
+                            :variant="login.state === 'pending' ? 'secondary' : 'primary'"
+                            :icon-class="login.state === 'pending' ? 'i-lucide-square' : 'i-lucide-log-in'"
+                            :disabled="login.state !== 'pending' && disabled"
+                            :aria-busy="loginBusy === 'login'"
+                            :data-login-cancel="login.state === 'pending' ? '' : undefined"
+                            :data-login-start="login.state === 'pending' ? undefined : ''"
+                            @click="loginAction"
+                        >{{ login.state === "pending" ? text("connection.login.cancel") : login.state === "expired" ? text("connection.login.relogin") : text("connection.login.start") }}</Button>
+                    </div>
+                    <a v-if="login.state === 'pending' && loginLink !== ''" class="provider-detail__link nb-ui-focus-ring" :href="loginLink" target="_blank" rel="noopener noreferrer" data-login-link>{{ text("connection.login.reopen") }}</a>
+                    <p v-if="login.error !== null && login.state !== 'pending'" class="provider-detail__hint provider-detail__hint--error" role="alert" data-login-error>{{ text(`connection.login.errors.${login.error}`) }}</p>
+                    <p v-if="login.limited" class="provider-detail__hint provider-detail__hint--error" role="alert" data-login-limited>
+                        {{ text("connection.login.limited") }}
+                        <a class="provider-detail__link nb-ui-focus-ring" :href="USAGE_URL" target="_blank" rel="noopener noreferrer" data-login-usage>{{ text("connection.login.manageUsage") }}</a>
+                    </p>
+                    <p v-if="loginNotice !== ''" class="provider-detail__hint" role="status" data-login-notice>{{ loginNotice }}</p>
+                </div>
+                <div v-else-if="!keyless" class="provider-detail__field">
                     <div class="provider-detail__field-head">
                         <span class="provider-detail__label"><label :for="`${id}-key`">{{ text("connection.key.label") }}</label><InfoTip :text="text('connection.key.hint')" /></span>
                         <button v-if="provider.key.kind === 'stored' || provider.key.kind === 'env'" type="button" class="provider-detail__link provider-detail__link--danger nb-ui-focus-ring" :disabled="disabled" data-key-clear @click="emit('clear-key')">{{ text("connection.key.clear") }}</button>
@@ -359,7 +429,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     <p v-if="keyProblem !== ''" :id="`${id}-key-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-key-problem>{{ keyProblem }}</p>
                     <p v-else-if="keyNote !== ''" class="provider-detail__hint">{{ keyNote }}</p>
                 </div>
-                <div class="provider-detail__field">
+                <div v-if="login === null" class="provider-detail__field">
                     <div class="provider-detail__field-head">
                         <span class="provider-detail__label"><label :for="`${id}-url`">{{ text("connection.url.label") }}</label><InfoTip :text="text('connection.url.hint', {url: requestUrl})" /></span>
                         <button v-if="overridden" type="button" class="provider-detail__link nb-ui-focus-ring" :disabled="disabled" data-url-restore @click="emit('update', {baseUrl: null})">{{ text("connection.url.restore") }}</button>
@@ -378,11 +448,11 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     />
                     <p v-if="urlProblem !== ''" :id="`${id}-url-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-url-problem>{{ urlProblem }}</p>
                 </div>
-                <div v-if="regionOptions.length > 0" class="provider-detail__field">
+                <div v-if="login === null && regionOptions.length > 0" class="provider-detail__field">
                     <div class="provider-detail__field-head"><span class="provider-detail__label">{{ text("connection.region.label") }}</span></div>
                     <Select :model-value="provider.region ?? regionOptions[0]!.value" :options="regionOptions" size="sm" :disabled="disabled" :aria-label="text('connection.region.label')" data-region-select @update:model-value="(value: string) => emit('update', {region: value})" />
                 </div>
-                <div class="provider-detail__field">
+                <div v-if="login === null" class="provider-detail__field">
                     <div class="provider-detail__field-head"><span class="provider-detail__label">{{ text("connection.api.label") }}</span></div>
                     <div class="provider-detail__inline">
                         <Select class="provider-detail__grow" :model-value="provider.api ?? 'openai-completions'" :options="API_OPTIONS" size="sm" :disabled="disabled" :aria-label="text('connection.api.label')" data-api-select @update:model-value="changeApi" />
@@ -408,11 +478,11 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     <template #trigger>
                         <button type="button" class="provider-detail__advanced nb-ui-focus-ring" data-provider-advanced>
                             <span class="i-lucide-chevron-right provider-detail__advanced-icon" aria-hidden="true" />
-                            {{ text("connection.advanced") }}<span class="provider-detail__muted">{{ text("connection.advancedHint") }}</span>
+                            {{ text("connection.advanced") }}<span class="provider-detail__muted">{{ login === null ? text("connection.advancedHint") : text("connection.advancedHintLogin") }}</span>
                         </button>
                     </template>
                     <div class="provider-detail__advanced-body">
-                        <div class="provider-detail__field">
+                        <div v-if="login === null" class="provider-detail__field">
                             <div class="provider-detail__field-head"><span class="provider-detail__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" /></span></div>
                             <Select :model-value="provider.auth" :options="authOptions" size="sm" :disabled="disabled" :aria-label="text('connection.auth.label')" @update:model-value="(value: string) => emit('update', {auth: value as ProviderPatch['auth']})" />
                         </div>
@@ -439,7 +509,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                             </Collapsible>
                             <p v-if="proxyProblem !== ''" :id="`${id}-proxy-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-proxy-problem>{{ proxyProblem }}</p>
                         </div>
-                        <div class="provider-detail__field">
+                        <div v-if="login === null" class="provider-detail__field">
                             <div class="provider-detail__field-head"><span class="provider-detail__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" /></span></div>
                             <HeadersEditor :key="resetToken" :headers="provider.headers" :disabled="disabled" @commit="(headers) => emit('update', {headers})" />
                         </div>
@@ -471,7 +541,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     data-source-refresh
                     @click="emit('refresh-source')"
                 >{{ text("models.source.refresh") }}</Button>
-                <span v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ text("models.source.needsKey") }}</span>
+                <span v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ login === null ? text("models.source.needsKey") : text("models.source.needsLogin") }}</span>
             </div>
             <p v-if="sourceError !== ''" class="provider-detail__hint provider-detail__hint--error" role="alert" data-source-error>{{ sourceError }}</p>
             <label class="provider-detail__follow">
@@ -650,6 +720,14 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 
 .provider-detail__hint--error {
     color: var(--status-danger);
+}
+
+.provider-detail__login-status {
+    margin: 0;
+    user-select: text;
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    color: var(--text-main);
 }
 
 .provider-detail__advanced {

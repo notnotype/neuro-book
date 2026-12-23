@@ -50,7 +50,10 @@
         "keyMissing": "没有密钥",
         "envMissing": "环境变量没有值",
         "checkFailed": "有模型检测失败",
-        "models_other": "{{count}} 个模型"
+        "models_other": "{{count}} 个模型",
+        "loginMissing": "还没有登录 ChatGPT",
+        "loginExpired": "ChatGPT 登录已失效",
+        "usageLimited": "ChatGPT 套餐额度已用完"
     },
     "empty": {
         "title": "还没有服务商",
@@ -89,6 +92,7 @@
         },
         "advanced": "高级",
         "advancedHint": "认证方式、请求头、代理",
+        "advancedHintLogin": "代理",
         "auth": {
             "label": "认证方式",
             "hint": "密钥放在哪个请求头里。缺省按接口格式：OpenAI 系是 Authorization: Bearer，Anthropic 是 x-api-key",
@@ -148,6 +152,30 @@
                 "proxy-unreadable": "无法读取系统的代理设置",
                 "other": "失败（{{code}}）"
             }
+        },
+        "login": {
+            "label": "ChatGPT 账号",
+            "hint": "登录后，这家服务商的请求用你的 ChatGPT 套餐额度，不需要 API Key。",
+            "signedOut": "还没有登录。",
+            "start": "用 ChatGPT 登录",
+            "pending": "在浏览器里完成登录后回到这里。",
+            "reopen": "浏览器没有打开？点这里打开登录页",
+            "cancel": "取消登录",
+            "signedIn": "已登录：{{account}}",
+            "signedInNoAccount": "已登录",
+            "logout": "退出登录",
+            "signingOut": "正在退出…",
+            "expired": "登录已失效，请重新登录。",
+            "relogin": "重新登录",
+            "errors": {
+                "denied": "你在 ChatGPT 页面上没有同意授权。",
+                "missing-scope": "这个账号没有授予使用套餐额度的权限，可能是套餐不支持。",
+                "timeout": "登录超时了，请重试。",
+                "failed": "登录没有完成，请重试。"
+            },
+            "limited": "ChatGPT 套餐额度已用完。",
+            "manageUsage": "管理用量",
+            "notRevoked": "已在本机退出，但没能向 OpenAI 确认注销；可以在 ChatGPT 的设置里断开这个应用。"
         }
     },
     "headers": {
@@ -203,6 +231,7 @@
             "catalog": "用内置的模型目录，还没有拉到服务商的列表",
             "none": "还没有拉到服务商的模型列表",
             "needsKey": "先填密钥才能拉取",
+            "needsLogin": "先登录才能拉取",
             "reasons": {
                 "auth": "密钥被拒绝",
                 "not-found": "这家服务商没有模型列表接口",
@@ -374,7 +403,10 @@
             "global": "国际",
             "cn": "中国大陆"
         },
-        "loading": "读取中"
+        "loading": "读取中",
+        "login": {
+            "hint": "用 ChatGPT 账号登录，用订阅额度，不需要 API Key"
+        }
     },
     "all": {
         "empty": "没有启用的模型",
@@ -393,7 +425,8 @@
         "unbound": "未绑定",
         "status": {
             "unknown-model": "绑定的模型 {{model}} 不可用：目录里没有了或没启用",
-            "no-credentials": "绑定的模型 {{model}} 没有密钥"
+            "no-credentials": "绑定的模型 {{model}} 没有密钥",
+            "no-login": "绑定的模型 {{model}} 要先登录服务商"
         },
         "add": "添加专精角色",
         "newName": "新角色",
@@ -472,7 +505,8 @@
         "key": "{{provider}} 的密钥",
         "provider": "服务商“{{name}}”",
         "model": "模型“{{name}}”",
-        "role": "角色“{{name}}”"
+        "role": "角色“{{name}}”",
+        "login": "{{provider}} 的登录"
     },
     "failure": {
         "invalid-value": "填写的值不合要求",
@@ -495,7 +529,8 @@
         "template-unavailable": "这个服务商模板暂时用不了",
         "catalog-disabled": "这台机器关掉了在线目录",
         "no-model": "没有能用来检测的模型",
-        "connection-changed": "检测之后地址或密钥改过了，请重新检测"
+        "connection-changed": "检测之后地址或密钥改过了，请重新检测",
+        "login-unavailable": "这台机器上开不了登录：本机的登录回调没能启动"
     },
     "header": {
         "rename": "改名",

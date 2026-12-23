@@ -84,7 +84,8 @@ export interface SourceDeployment {
     readonly deployment: string;
     readonly credential: string;
     /** `route` 是这家的网络出口（按它的代理设置）。 */
-    readonly request: {readonly flavor: ListingFlavor; readonly baseUrl: string; readonly headers: Readonly<Record<string, string>>; readonly route: NetworkRoute} | null;
+    /** `bearer`：登录型服务商的访问令牌，每页现取（`ListModelsOptions.bearer`）。 */
+    readonly request: {readonly flavor: ListingFlavor; readonly baseUrl: string; readonly headers: Readonly<Record<string, string>>; readonly route: NetworkRoute; readonly bearer?: () => Promise<string>} | null;
 }
 
 export interface SourcesDeps {

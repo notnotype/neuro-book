@@ -139,6 +139,29 @@ const methods = {
         effect: "write",
         errors: {...providerWriteErrors, "credentials-unavailable": Detail, "partially-applied": Type.Object({key: KeyStatusSchema, detail: Type.String()}, {additionalProperties: false})},
     },
+    /**
+     * 用订阅账号登录（输出 33）：开好本机回调、交回让用户在浏览器里打开的授权地址；结果经快照交（`key.state` 先为 `pending`，之后
+     * `signed-in`，或回到原状态并带 `error`）。同一家已在登录中时先取消前一次。不是登录型服务商为 `invalid-value`；本机回调开不了、
+     * 应用没开这项能力为 `login-unavailable`。
+     */
+    login: {
+        input: ProviderInput,
+        output: Type.Object({url: Type.String()}, {additionalProperties: false}),
+        effect: "write",
+        errors: {"unknown-provider": Detail, "invalid-value": Detail, "login-unavailable": Detail},
+    },
+    /** 取消在途的登录；没有在途的登录时什么也不做。 */
+    cancelLogin: {input: ProviderInput, output: None, effect: "write", errors: {"unknown-provider": Detail}},
+    /**
+     * 退出登录：先向授权服务注销刷新令牌，再删凭据库里这家的登录行。注销没确认（网络不通、服务端出错）时照样删，`revoked` 为假，
+     * 界面要告诉用户。
+     */
+    logout: {
+        input: ProviderInput,
+        output: Type.Object({revoked: Type.Boolean()}, {additionalProperties: false}),
+        effect: "write",
+        errors: {"unknown-provider": Detail, "invalid-value": Detail, "credentials-unavailable": Detail},
+    },
     clearKey: {
         input: ProviderInput,
         output: KeyStatusSchema,
@@ -184,7 +207,7 @@ const methods = {
 const events = {changed: {filter: Type.Object({}, {additionalProperties: false}), payload: ModelsSnapshotSchema}} as const;
 
 /** 设置页用的远程合同的定义，缺 id。 */
-export const modelsSettingsSpec = {version: 7, provider: "server", callers: ["browser"], methods, events} as const;
+export const modelsSettingsSpec = {version: 8, provider: "server", callers: ["browser"], methods, events} as const;
 
 /** 应用以 `modelsSettingsSpec` 定义出的合同的类型；服务核心的远程实现按它写。 */
 export type ModelsSettingsContract = RemoteContract<typeof methods, typeof events, typeof modelsSettingsSpec.provider>;

@@ -15,7 +15,7 @@ import type {ModelRow, ModelsSnapshot, Template} from "@notnotype/nb-models/cont
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
-import {createModelConnector, guideOf} from "../../shared/contracts";
+import {createModelConnector, guideOf, reusableFor} from "../../shared/contracts";
 import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from "../../shared/contracts";
 
 /** 只要求方法表（`RemoteClient`）：窗口的 `remote.use` 与 Lab 的内存替身都能给。 */
@@ -219,7 +219,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         // 同一模板在设置里已经有一家：沿用它，存过密钥时框里写“已经填过”（输出 4）。
         const now = await snapshot();
         if (view.value.target !== target) return;
-        const existing = now?.providers.find((provider) => (created.get(target) ?? null) === provider.id || (target !== LOCAL_TARGET && target !== RELAY_TARGET && provider.template === target));
+        const existing = now?.providers.find((provider) => (created.get(target) ?? null) === provider.id || (target !== LOCAL_TARGET && target !== RELAY_TARGET && reusableFor(provider, target)));
         if (existing === undefined) return;
         const keySaved = existing.key.kind === "stored" || (existing.key.kind === "env" && existing.key.found);
         let draftNow = view.value.draft;

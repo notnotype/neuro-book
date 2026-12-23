@@ -68,7 +68,8 @@ const LOCAL_URL = "http://localhost:11434/v1";
 function nameOf(template: Template): string {
     return template.blank ? text(`add.blank.${BLANK_KEY[template.id as BlankTemplate]}.name`) : template.name;
 }
-const hintOf = (template: Template): string => (template.blank ? text(`add.blank.${BLANK_KEY[template.id as BlankTemplate]}.hint`) : "");
+/** 登录型模板（用 ChatGPT 订阅登录）说明它不要 API Key、用的是订阅额度。 */
+const hintOf = (template: Template): string => (template.blank ? text(`add.blank.${BLANK_KEY[template.id as BlankTemplate]}.hint`) : template.access === "login" && template.addable ? text("add.login.hint") : "");
 const regionName = (id: string): string => (id === "global" || id === "cn" ? text(`add.region.${id}`) : id);
 
 /** 搜索按名称、id、地区名、提示语与分组名匹配：搜“Ollama”“自定义”都找得到本机服务。 */

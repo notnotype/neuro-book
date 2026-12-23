@@ -18,8 +18,8 @@ const text = useModelsText();
 const query = ref("");
 
 const GROUPS = ["china", "international", "gateway", "other"] as const;
-/** ChatGPT 账号只在上面出现一次（停用），分组里不再列。 */
-const HIDDEN = new Set(["openai-codex"]);
+/** ChatGPT 账号只在上面出现一次（停用），分组里不再列；`chatgpt` 模板要登录、不收密钥，这里的填密钥页接不了它，在设置的服务商页添加。 */
+const HIDDEN = new Set(["openai-codex", "chatgpt"]);
 const nameOf = (template: Template): string => guideOf(template.id)?.name ?? template.name;
 const needle = computed(() => query.value.trim().toLowerCase());
 const hit = (words: string): boolean => needle.value === "" || words.toLowerCase().includes(needle.value);

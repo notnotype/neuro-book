@@ -51,6 +51,7 @@ const FAILURE_KEYS = {
     "revision-changed": "failure.revision-changed",
     "no-model": "failure.no-model",
     "connection-changed": "failure.connection-changed",
+    "login-unavailable": "failure.login-unavailable",
 } as const satisfies Readonly<Record<ModelsBusinessCode | "unavailable" | "unknown-outcome" | "timeout", `failure.${string}`>>;
 
 /** 远程方法失败的原因，交给 `reportWriteFailure` 或原位显示；服务端的说明另经 `failureDetail` 进通知的“详情”。 */

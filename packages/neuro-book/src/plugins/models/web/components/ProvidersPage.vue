@@ -39,7 +39,12 @@ const props = withDefaults(defineProps<{
     focus?: string | null;
     /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型：写成 `SettingsPageContext["takeFocus"]` 时，Vue 编译器按方法的返回值生成运行时校验（String | Null），开发模式下传函数会报类型不符。 */
     takeFocus?: () => string | null;
-}>(), {focus: null, takeFocus: () => null});
+    /**
+     * 在系统浏览器里打开地址（窗口导航服务的 `openExternal`），交回是否被拦下：用 ChatGPT 登录时打开授权页。不给时一律当作被拦下，
+     * 授权页地址显示成链接让用户自己点。
+     */
+    openExternal?: (href: string) => "opened" | "blocked";
+}>(), {focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
 
 const text = useModelsText();
 const port = useText();
@@ -180,6 +185,57 @@ async function clearKey(provider: SnapshotProvider): Promise<void> {
     if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure);
 }
 
+// ---- 用 ChatGPT 登录（settings-pages.md 输出 23）----
+/** 浏览器没能打开授权页时的地址，按服务商；登录不再是“登录中”时去掉。 */
+const loginLinks = ref(new Map<string, string>());
+/** 退出登录没能向 OpenAI 确认注销时的说明，按服务商；再登录（本窗口或别处）、这家没了时去掉。 */
+const loginNotices = ref(new Map<string, string>());
+/** 发出、还没回来的登录或退出请求，按服务商：期间不再发同一家的（连点会发两次登录、多开一个作废的授权页）。 */
+const loginBusy = ref(new Map<string, "login" | "logout">());
+function setEntry<Value>(map: {value: Map<string, Value>}, id: string, value: Value | null): void {
+    const next = new Map(map.value);
+    if (value === null) next.delete(id);
+    else next.set(id, value);
+    map.value = next;
+}
+watch(providers, (list) => {
+    for (const id of loginLinks.value.keys()) {
+        const key = list.find((item) => item.id === id)?.key;
+        if (key?.kind !== "login" || key.state !== "pending") setEntry(loginLinks, id, null);
+    }
+    for (const id of loginNotices.value.keys()) {
+        const key = list.find((item) => item.id === id)?.key;
+        if (key?.kind !== "login" || key.state === "pending" || key.state === "signed-in") setEntry(loginNotices, id, null);
+    }
+});
+async function startLogin(provider: SnapshotProvider): Promise<void> {
+    if (loginBusy.value.has(provider.id)) return;
+    setEntry(loginNotices, provider.id, null);
+    setEntry(loginBusy, provider.id, "login");
+    const result = await props.store.call("login", {provider: provider.id}).finally(() => setEntry(loginBusy, provider.id, null));
+    if (!result.ok) {
+        report(text("subject.login", {provider: provider.name}), result.failure);
+        return;
+    }
+    // 拿到地址就打开；被拦下（浏览器拦了弹窗、没有系统浏览器）时把地址交给详情显示成链接。
+    setEntry(loginLinks, provider.id, props.openExternal(result.value.url) === "blocked" ? result.value.url : null);
+}
+async function cancelLogin(provider: SnapshotProvider): Promise<void> {
+    setEntry(loginLinks, provider.id, null);
+    const result = await props.store.call("cancelLogin", {provider: provider.id});
+    if (!result.ok) report(text("subject.login", {provider: provider.name}), result.failure);
+}
+async function logout(provider: SnapshotProvider): Promise<void> {
+    if (loginBusy.value.has(provider.id)) return;
+    setEntry(loginBusy, provider.id, "logout");
+    const result = await props.store.call("logout", {provider: provider.id}).finally(() => setEntry(loginBusy, provider.id, null));
+    if (!result.ok) {
+        report(text("subject.login", {provider: provider.name}), result.failure);
+        return;
+    }
+    setEntry(loginNotices, provider.id, result.value.revoked ? null : text("connection.login.notRevoked"));
+}
+
 async function updateProvider(provider: SnapshotProvider, patch: ProviderPatch): Promise<void> {
     const result = await tracked(props.store.call("updateProvider", {id: provider.id, patch}));
     if (!result.ok) report(subjectOf(provider), result.failure);
@@ -300,7 +356,8 @@ const adding = ref(false);
 const addError = ref("");
 const addBusy = ref(false);
 const templates = props.store.templates;
-const addedTemplates = computed(() => [...new Set(providers.value.map((provider) => provider.template))]);
+// 用 ChatGPT 登录的服务商实例模板是 `openai`，在添加窗口里算“ChatGPT”那一行添加过。
+const addedTemplates = computed(() => [...new Set(providers.value.map((provider) => (provider.key.kind === "login" ? "chatgpt" : provider.template)))]);
 
 async function openAdd(): Promise<void> {
     adding.value = true;
@@ -323,10 +380,17 @@ async function addProvider(input: AddInput): Promise<void> {
     await nextTick();
     focusKeyInput();
 }
-/** 详情里的 API 密钥框：nb-ui 的 `Input` 把钩子放在外层，取里面的 `input`。 */
+/**
+ * 详情里的 API 密钥框：nb-ui 的 `Input` 把钩子放在外层，取里面的 `input`。登录型服务商没有密钥框，交给登录按钮（登录中时它是“取消登录”）；
+ * 已登录时两样都没有，焦点不动。
+ */
 function focusKeyInput(): void {
     const key = page.value?.querySelector<HTMLElement>("[data-key-input]");
-    (key instanceof HTMLInputElement ? key : key?.querySelector<HTMLElement>("input") ?? key)?.focus();
+    if (key !== null && key !== undefined) {
+        (key instanceof HTMLInputElement ? key : key.querySelector<HTMLElement>("input") ?? key).focus();
+        return;
+    }
+    page.value?.querySelector<HTMLElement>("[data-login-start], [data-login-cancel]")?.focus();
 }
 
 // ---- 编辑与手动添加 ----
@@ -656,6 +720,12 @@ function focusVisible(selectors: readonly string[]): void {
                         @manage="void openManage(current!)"
                         :source-error="sourceErrors.get(current.id) ?? ''"
                         @refresh-source="refreshSource(current!)"
+                        :login-link="loginLinks.get(current.id) ?? ''"
+                        :login-notice="loginNotices.get(current.id) ?? ''"
+                        :login-busy="loginBusy.get(current.id) ?? null"
+                        @login="startLogin(current!)"
+                        @cancel-login="cancelLogin(current!)"
+                        @logout="logout(current!)"
                     />
                 </template>
                 <template v-else>

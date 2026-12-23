@@ -89,6 +89,11 @@ export const ProviderConfigSchema = Type.Object({
     auth: Type.Union([Type.Literal("default"), Type.Literal("bearer"), Type.Literal("none")]),
     headers: Type.Optional(Headers),
     proxy: Type.Optional(ProviderProxySchema),
+    /**
+     * 用订阅账号登录的服务商：凭据是登录得到的令牌（凭据库的登录行），不是 API Key。现在只有 `chatgpt`（`openai` 模板，走订阅通道，
+     * docs/specs/models/service.md 输出 33）；建后不变，协议、地址、地区与认证方式都不能改。
+     */
+    login: Type.Optional(Type.Literal("chatgpt")),
     /** 服务商新出的模型自动加入（B1：打包目录里新增的）。 */
     followSource: Type.Boolean(),
     /** 用户移出的来源模型 id。 */

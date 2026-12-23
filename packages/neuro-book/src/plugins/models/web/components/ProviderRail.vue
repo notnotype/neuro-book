@@ -43,6 +43,12 @@ type Status = {readonly text: string; readonly tone: "muted" | "warning" | "erro
 function status(provider: SnapshotProvider): Status {
     const count = provider.enabledCount;
     if (provider.key.kind === "none" && provider.auth !== "none") return {text: text("rail.keyMissing"), tone: "warning", icon: "i-lucide-key-round", count};
+    // 登录型服务商：没登录、登录失效像缺密钥那样提醒，额度用完算错误。
+    if (provider.key.kind === "login") {
+        if (provider.key.state === "signed-out" || provider.key.state === "pending") return {text: text("rail.loginMissing"), tone: "warning", icon: "i-lucide-log-in", count};
+        if (provider.key.state === "expired") return {text: text("rail.loginExpired"), tone: "error", icon: "i-lucide-circle-alert", count};
+        if (provider.key.limited) return {text: text("rail.usageLimited"), tone: "error", icon: "i-lucide-circle-alert", count};
+    }
     if (provider.key.kind === "env" && !provider.key.found) return {text: text("rail.envMissing"), tone: "error", icon: "i-lucide-circle-alert", count};
     if ([...props.checks].some(([key, state]) => key.startsWith(`${provider.id}/`) && state.status === "done" && !state.result.ok)) return {text: text("rail.checkFailed"), tone: "error", icon: "i-lucide-circle-alert", count};
     return {text: text("rail.models", {count}), tone: "muted", icon: null, count};

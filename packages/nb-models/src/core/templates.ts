@@ -3,7 +3,7 @@
  * “为什么不能添加”的判断；协议、地址、模型数都从打包目录算，不手抄。纯数据与纯函数，进程内算一次。
  */
 
-import {chatModels, listCatalog, templateRoutes} from "@notnotype/nb-harness/models";
+import {CHATGPT_API_BASE, chatModels, listCatalog, templateRoutes} from "@notnotype/nb-harness/models";
 
 import {BLANK_API, BLANK_TEMPLATES, isBlankTemplate} from "../config/shapes";
 import type {BlankTemplate} from "../config/shapes";
@@ -40,6 +40,12 @@ const ALWAYS_LISTED = new Set(["cursor", "amazon-bedrock", "azure", "google-vert
  */
 const KEYED_LOGIN: Readonly<Record<string, {readonly name: string}>> = {anthropic: {name: "Anthropic (Claude)"}};
 
+/**
+ * 用 ChatGPT 订阅登录（docs/specs/models/service.md 输出 33）：模板表里单列一项，建出来的是 `openai` 模板加 `login: "chatgpt"`
+ * （模型元数据仍查 `openai` 的目录行）。宿主没开登录时服务核心不列它。
+ */
+export const CHATGPT_TEMPLATE = "chatgpt";
+
 let table: readonly Template[] | undefined;
 
 function reasonOf(id: string, access: string, routes: Template["routes"]): Template["reason"] {
@@ -72,6 +78,7 @@ export function listTemplates(): readonly Template[] {
                     access: access === "login" ? "login" : access === "keyless" ? "keyless" : "key",
                 };
             }),
+        {id: CHATGPT_TEMPLATE, name: "ChatGPT", group: "international", logo: "openai", blank: false, addable: true, reason: null, modelCount: chatModels("openai").length, regions: [], routes: [{api: "openai-responses", baseUrl: CHATGPT_API_BASE}], access: "login"},
         // 本机服务不要密钥（access: keyless），addProvider 据此建出 auth: none；别的空白模板都要密钥。
         ...BLANK_TEMPLATES.map((id): Template => ({id, name: id, group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: id === "blank-local" ? "keyless" : "key"})),
     ];

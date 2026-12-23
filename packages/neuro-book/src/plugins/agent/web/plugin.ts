@@ -831,7 +831,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     models: () => models.value,
                     roles: () => roles.value,
                     groups: () => groups.value,
-                    providers: () => modelsSnapshot.value?.providers.map((provider) => ({id: provider.id, name: provider.name})) ?? null,
+                    providers: () => modelsSnapshot.value?.providers.map((provider) => ({id: provider.id, name: provider.name, signIn: provider.key.kind === "login"})) ?? null,
                     profiles: () => profiles.value,
                     copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                     openSettings,
