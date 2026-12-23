@@ -133,7 +133,9 @@ describe("shell", () => {
 
     test("输出 21：短输出不留全文；放不下时只交回头尾，全文完整落盘，能分页读回；单行与总量的上限", async () => {
         expect((await shell({command: "echo 短"})).text).not.toContain("全文");
-        const long = await shell({command: 'for i in $(seq 1 60000); do echo "第 $i 行 xxxxxxxxxxxxxxxxxxxx"; done'});
+        // 用 `seq` 一次写出，不用循环里的 `echo`：内建命令写满管道会让 pi-natives 18.14.0 的内嵌 shell 偶发死锁（omp-capabilities.md 踩坑清单），
+        // 这条测的是输出窗口与全文，不测那个上游问题。
+        const long = await shell({command: "seq -f '第 %g 行 xxxxxxxxxxxxxxxxxxxx' 1 60000"});
         expect(long.status).toBeUndefined();
         expect(long.text).toContain("第 60000 行");
         expect(long.text).toContain("第 1 行 ");

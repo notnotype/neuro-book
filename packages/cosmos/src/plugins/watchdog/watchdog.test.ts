@@ -105,8 +105,9 @@ describe("规则匹配", () => {
         cleanups.push(() => runner.close());
         const evil = `${"a".repeat(40)}!`;
         // 预筛放行这两种写法，所以只有执行环境能保证不被冻住；进程内同步匹配会在这里卡死整个测试进程。
+        // 交替的两支不能写成一样的：`(a|a)*$` 在 Bun 1.5 的正则引擎里几十毫秒就跑完（没有 `^` 时还会在末尾匹配空串而命中）。
         expect(compileRulePattern("((a+))+$")).toMatchObject({ok: true});
-        expect(compileRulePattern("(a|a)*$")).toMatchObject({ok: true});
+        expect(compileRulePattern("^(a|aa)+$")).toMatchObject({ok: true});
         expect(await runner.test("HBM\\s*交期", "hbm   交期", 2_000)).toBe("hit");
         const spinning = runner.pid()!;
         expect(await runner.test("((a+))+$", evil, 200)).toBe("timeout");
@@ -119,7 +120,7 @@ describe("规则匹配", () => {
                 return true;
             }
         }, {description: "timed-out matcher process is gone"});
-        expect(await runner.test("(a|a)*$", evil, 200)).toBe("timeout");
+        expect(await runner.test("^(a|aa)+$", evil, 200)).toBe("timeout");
         // 被强杀后下一次匹配会重建子进程；若执行者没被杀掉，这里会排在空转的正则后面而超时。
         expect(await runner.test("HBM\\s*交期", "hbm   交期", 2_000)).toBe("hit");
         expect(await runner.test("良率", "无关内容", 2_000)).toBe("miss");
@@ -441,7 +442,7 @@ describe("cosmos.watchdog", () => {
         const {app} = bed;
         const create = async (name: string, pattern: string) => (await app.api<{rule: WatchdogRuleView}>(PLUGIN, "POST", "/rules", {name, kind: "regex", pattern})).body.rule;
         const nested = await create("嵌套组", "((a+))+$");
-        const overlap = await create("交替重叠", "(a|a)*$");
+        const overlap = await create("交替重叠", "^(a|aa)+$");
         const normal = await create("交期", "HBM\\s*交期");
         const rules = async () => (await app.api<{rules: WatchdogRuleView[]}>(PLUGIN, "GET", "/rules")).body.rules;
 

@@ -164,7 +164,6 @@ export function waitFor<T>(label: string, probe: () => T | Promise<T>, timeoutMs
     return waitUntil(label, probe, {timeoutMs, intervalMs});
 }
 
-/** 经调试端口连上产品页面（`http://127.0.0.1:<端口>/` 的那个，不是启动页）。 */
 /**
  * 首次引导（docs/specs/onboarding/first-run.md 输出 1）：冒烟用的是新的状态根，桌面版第一次打开时它以模态框盖住页面，
  * 命令面板、点击都到不了下面。等它出现、在第一步按“跳过引导”（`data-first-run-secondary`）、等它关掉。只在确知会出现时调（新状态根上第一次打开），否则会等到超时。
@@ -181,6 +180,26 @@ export async function skipFirstRun(page: Page, log: (line: string) => void): Pro
     log(`✓ 首次引导：出现了，按“跳过引导”关掉${covered ? "（按钮被别的元素盖住，直接派发了点击）" : ""}`);
 }
 
+/**
+ * 作品页切到 IDE 模式、等资源管理器画出来。新窗口缺省进场景模式（写作景，docs/specs/ui/workbench-shell.md 输出 46），那里没有资源管理器与右栏；
+ * 选过的模式记在客户端里，所以再启动时可能已经是 IDE，这时不点。做法同 `e2e/fixtures.ts` 的 `enterIdeMode`（那份用 `expect`，只能在
+ * Playwright 的测试进程里跑）。先等场景记录读完（`data-workbench-mode-ready`）：读完之前外壳按缺省的场景模式画，读到的模式不算数。
+ * 首次引导开着时点不到顶栏，要先 `skipFirstRun`。
+ */
+export async function enterIdeMode(page: Page): Promise<void> {
+    const shell = page.locator("[data-workbench-shell]");
+    await page.locator('[data-workbench-shell][data-workbench-mode-ready="true"]').waitFor({timeout: 60_000});
+    if (await shell.getAttribute("data-workbench-mode") !== "ide") {
+        // 宽窗口是分段控件里的“IDE”一段，窄窗口是单独一个按钮。
+        await page.locator("[data-workbench-titlebar]").locator('[data-titlebar-mode-switch] [data-value="ide"], button[data-titlebar-mode-switch]').first().click({timeout: 30_000});
+        await page.locator('[data-workbench-shell][data-workbench-mode="ide"]').waitFor({timeout: 30_000});
+        // 焦点还给页面：接下来的快捷键与刚打开时一样，不落在切换控件上。写成字符串：这些脚本的类型检查不含 DOM。
+        await page.evaluate("document.activeElement?.blur()");
+    }
+    await page.locator("[data-explorer-row]").first().waitFor({timeout: 60_000});
+}
+
+/** 经调试端口连上产品页面（`http://127.0.0.1:<端口>/` 的那个，不是启动页）。 */
 export async function connectPage(port: number, webViewData: string, timeoutMs = 120_000): Promise<{browser: Browser; page: Page}> {
     let browser: Browser;
     try {

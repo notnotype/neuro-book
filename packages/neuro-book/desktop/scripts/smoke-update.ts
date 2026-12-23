@@ -48,7 +48,7 @@ import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, rea
 import {baselineProblems, botsLayout, botsUpdateProblems, lineCount, logEntries, noticesShown, telemetryStartProblems, updateChecks} from "./smoke/facts";
 import {feedServer} from "./smoke/feed";
 import {smokeTelemetryProblem} from "./smoke/telemetry";
-import {collectEvidence, connectPage, defaultStateRoot, freePort, setUserEnvironment, skipFirstRun, SmokeFailure, updaterResultFiles, userEnvironment, waitFor, watchWindowText} from "./smoke/windows";
+import {collectEvidence, connectPage, defaultStateRoot, enterIdeMode, freePort, setUserEnvironment, skipFirstRun, SmokeFailure, updaterResultFiles, userEnvironment, waitFor, watchWindowText} from "./smoke/windows";
 
 class UsageError extends Error {}
 
@@ -214,7 +214,8 @@ async function checkBotsAfterUpdate(stateRoot: string, marker: BotMarker): Promi
  */
 async function openDefaultBot(page: Page, projectName: string): Promise<void> {
     await page.goto(new URL(`/?project=${encodeURIComponent(projectName)}`, page.url()).href);
-    await page.locator("[data-explorer-row]").first().waitFor({timeout: 60_000});
+    // 上一版可能还没有场景模式，也就没留下选过的模式：换上之后落在缺省的写作景，头像列只在 IDE 模式的右栏里。
+    await enterIdeMode(page);
     await page.locator(`[data-rail="auxiliarybar"] [data-strip-contact='nbook.bots/${DEFAULT_BOT}']`).click({timeout: 60_000});
     const input = page.locator("[data-messages-chat]").getByRole("textbox", {name: "消息输入框"});
     await input.waitFor({timeout: 60_000}).catch((error: unknown) => {
