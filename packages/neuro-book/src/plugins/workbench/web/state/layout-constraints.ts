@@ -158,6 +158,8 @@ export function layoutProjectionOptions(input: {
     readonly unboundedAuxiliaryBar?: boolean;
     /** 场景模式用浮动 Agent 替代停靠右栏时隐藏 48px 右轨；IDE 模式恒为 false。 */
     readonly hideAuxiliaryRail?: boolean;
+    /** 场景给侧栏的窄轨卡片宽（`SceneDeclaration.collapsedRailWidth`）；IDE 模式不给，侧栏收到零。 */
+    readonly collapsedRailWidth?: number;
 }): LayoutProjectionOptions {
     // 一次投影里每块面板都问一遍，`regionOf` 要从根找祖先：同一份文档只算一次。
     const regions = new Map<string, PanelName | null>();
@@ -178,6 +180,10 @@ export function layoutProjectionOptions(input: {
         regionStrip: (region) => (region === "panel" ? {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true} : null),
         // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体之间的缝与软边。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
         rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + railInset(spacing) : null),
+        // 声明的是卡片宽，叶宽加上两侧的缝：右边隔着分隔线，左边没有活动栏时贴着窗体。
+        ...(input.collapsedRailWidth === undefined ? {} : {
+            collapsedRailWidth: input.collapsedRailWidth + cardInsetPx({kind: "inner", occupied: SASH_PX}, "inline", spacing) + (input.doc.hiddenBars.includes("activitybar") ? railInset(spacing) : 0),
+        }),
         ...(input.regionWidth === undefined ? {} : {regionWidth: {auxiliarybar: input.regionWidth}}),
         ...(input.removed === undefined ? {} : {removed: input.removed}),
     };

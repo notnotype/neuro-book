@@ -192,6 +192,11 @@ const sceneFloat = computed(() => {
 const sceneIslandView = computed(() => (workbenchMode.value !== "scene" || activeScene.value === null || props.scenes === undefined || sceneFloat.value !== null
     ? null
     : sceneAuxView(activeScene.value, props.scenes.state.ephemeral)));
+/** 分隔线松手：场景里拖着收起、拉开侧栏只改这个场景，布局文档不动。 */
+function commitGesture(...gesture: Parameters<LayoutDocStore["actions"]["commitGesture"]>): void {
+    const sidebar = props.layout.actions.commitGesture(...gesture);
+    if (sidebar !== null && activeScene.value !== null) props.scenes?.actions.setSceneSidebarHidden(activeScene.value.id, sidebar);
+}
 /** 轻浮窗正文的空位：内容层里那个视图送到这里，实例不换。 */
 const sceneFloatBody = shallowRef<HTMLElement | null>(null);
 const sceneFloatSlots = shallowRef<PanelHeadSlots | null>(null);
@@ -1459,7 +1464,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 @card-spacing="(spacing) => layout.actions.acceptCardSpacing(spacing)"
                 @presented="(sizes) => layout.actions.acceptPresented(sizes)"
                 @preview="(sizes) => layout.actions.acceptPreview(sizes)"
-                @gesture-commit="(before, after, collapsed) => layout.actions.commitGesture(before, after, collapsed)"
+                @gesture-commit="commitGesture"
                 @focus-panel="(panel) => layout.actions.focusPanel(panel)"
                 @raise-float="(panel) => layout.actions.raiseFloat(panel)"
                 @content-parked="onContentParked"

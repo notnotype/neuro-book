@@ -114,6 +114,11 @@ export const SceneDeclarationSchema = Type.Object({
     primaryRegion: Type.Union([Type.Literal("editor"), Type.Literal("auxiliarybar")]),
     /** 侧栏激活的目标容器 id（声明容器或隐式容器 `view:<viewId>`）；null 或省略表示该场景默认隐藏侧栏。 */
     sidebarContainer: Type.Optional(Type.Union([Type.String({pattern: "\\S"}), Type.Null()])),
+    /**
+     * 侧栏收起时留下的窄轨卡片宽（px，例如只剩头像的一列）；省略时收起就是整个不见。窗口窄于 640px 时放不下窄轨，一律整个收起。
+     * 侧栏里的视图照常在这个宽度里画，要按自己的宽度换成窄轨的样子。
+     */
+    collapsedRailWidth: Type.Optional(Type.Integer({minimum: 48, maximum: 60})),
     /** 侧栏可见视图白名单；省略时显示该容器下全部视图。未列入的同容器分节只在场景投影里隐藏，不改动底层布局文档。 */
     visibleViews: Type.Optional(Type.Array(Type.String({pattern: "\\S"}), {maxItems: 32})),
     /** 底部面板在该场景下的默认呈现策略；默认 `hidden`。 */

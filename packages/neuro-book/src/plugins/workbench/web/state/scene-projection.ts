@@ -4,7 +4,7 @@
  * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
  */
 
-import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelCollapsed, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {regionAnchor, regionSections} from "./containers";
@@ -34,6 +34,8 @@ export interface ProjectedScene {
     readonly allowStageRailFallback: boolean;
     /** 场景里 Agent 舞台与编辑区并排对照时，给右栏一个宽敞的呈现宽度（不改 IDE 意图）。 */
     readonly stageAuxiliaryWidth?: number;
+    /** 侧栏收起时的窄轨卡片宽；没有声明时不带，侧栏收到零。 */
+    readonly collapsedRailWidth?: number;
 }
 
 /** 根据场景声明与临时覆写，把底层 `LayoutDoc` 投影为当前场景的呈现视图。纯函数，不修改原文档。 */
@@ -58,15 +60,18 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     const sidebarHidden = sidebarHiddenOverride !== undefined
         ? sidebarHiddenOverride
         : (desiredSidebarContainer === null || narrowViewport);
+    // 声明了窄轨的场景收起侧栏是停在窄轨上：锚记成收起，不记隐藏（隐藏的画成零）。
+    const sidebarRailed = sidebarHidden && decl.collapsedRailWidth !== undefined && desiredSidebarContainer !== null && !narrowViewport;
     const sidebarAnchor = regionAnchor(next, "sidebar");
     if (sidebarAnchor !== null) {
-        if (sidebarHidden) {
+        if (sidebarHidden && !sidebarRailed) {
             next = applyResult(next, setPanelHidden(next, sidebarAnchor, true));
         } else {
             next = applyResult(next, setPanelHidden(next, sidebarAnchor, false));
             if (desiredSidebarContainer !== null && next.panels[sidebarAnchor]?.entries?.includes(desiredSidebarContainer) === true) {
                 next = applyResult(next, setActiveContainer(next, sidebarAnchor, desiredSidebarContainer));
             }
+            if (sidebarRailed) next = applyResult(next, setPanelCollapsed(next, sidebarAnchor, true));
         }
     }
 
@@ -123,7 +128,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 5a. 侧栏同容器视图过滤：只留场景的视图，换看别的视图时只留换看的那个
     const sidebarViews = switchedContainer !== null && sidebarView !== null ? [sidebarView] : (decl.visibleViews ?? []);
-    if (!sidebarHidden && sidebarViews.length > 0 && sidebarAnchor !== null) {
+    if ((!sidebarHidden || sidebarRailed) && sidebarViews.length > 0 && sidebarAnchor !== null) {
         const activeSidebarContainer = next.panels[sidebarAnchor]?.activeContainer ?? null;
         if (activeSidebarContainer !== null) {
             const allowed = new Set(sidebarViews);
@@ -171,7 +176,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
                 removed.add(panelId);
             }
         }
-        if (sidebarHidden) addRegionPanels(next, "sidebar", removed);
+        if (sidebarHidden && !sidebarRailed) addRegionPanels(next, "sidebar", removed);
         if (!panelOpen) addRegionPanels(next, "panel", removed);
     }
 
@@ -187,6 +192,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         hideAuxiliaryRail: agentMode === "floating",
         allowStageRailFallback: soloStage,
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
+        ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),
     };
 }
 

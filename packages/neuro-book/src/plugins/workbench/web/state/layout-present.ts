@@ -47,6 +47,8 @@ export interface VisibilityFacts {
     readonly fillers?: ReadonlySet<string>;
     /** 并成一行的分节（投影的 `strips`）：头在入口条里，叶里没有头，有高度就有地方放内容。 */
     readonly merged?: ReadonlySet<string>;
+    /** 收成窄轨的区域（投影的 `collapsedRails`）：锚记着收起，内容照样看得见。 */
+    readonly railed?: ReadonlySet<PanelName>;
 }
 
 /** 投影里并进入口条的分节（输出 47）：它们的头在区域的入口条里。 */
@@ -79,7 +81,7 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
         // 分节所在的区域拖到零记在锚上（输出 17）：命令写了它之后，呈现尺寸要到下一次布局才跟上，所以不只看尺寸。
         const region = regionOf(doc, id);
         const anchor = region === null ? undefined : doc.panels[regionNodeOf(doc, region)?.anchor ?? ""];
-        const committed = !isSectionCollapsed(doc, id) && anchor?.collapsed !== true && hasRoom(id, panel, facts.sizes[id], facts.merged, headHeight(id));
+        const committed = !isSectionCollapsed(doc, id) && (anchor?.collapsed !== true || (region !== null && facts.railed?.has(region) === true)) && hasRoom(id, panel, facts.sizes[id], facts.merged, headHeight(id));
         const pulledOut = facts.preview !== null && facts.fillers?.has(id) !== true && hasRoom(id, panel, facts.preview[id], facts.merged, headHeight(id));
         // 最大化盖在上面，矩形不来自布局结果。
         if (committed || pulledOut || facts.maximized === id) visible.add(panel.active);

@@ -7,7 +7,7 @@ import {setBarHidden, setPanelCollapsed, setPanelHidden} from "./layout-doc";
 import type {LayoutDoc, LayoutResult} from "./layout-doc";
 import {presentationCollapse, projectLayoutDoc, railLeafId} from "./layout-project";
 import type {LayoutProjectionOptions} from "./layout-project";
-import {fixedNodesOf} from "./intent-writeback";
+import {applyGestureCommit, fixedNodesOf, rebaseForOperation} from "./intent-writeback";
 
 /** 呈现里的侧轨与按预算呈现的区域（docs/specs/ui/workbench-layout.md 输出 50 的“几何”“在不在”“预算”）。 */
 
@@ -110,5 +110,63 @@ describe("按预算呈现的区域（输出 50 的“预算”）", () => {
         expect(sizes.m1?.width).toBe(330);
         expect(sizes[RAIL]?.width).toBe(260);
         expect(fixedNodesOf(projection.input).has("m1")).toBe(true);
+    });
+});
+
+/** 侧栏收成窄轨（docs/specs/ui/workbench-layout.md 输出 53）。 */
+describe("侧栏的窄轨", () => {
+    const AREA: GridExtent = {width: 1200, height: 700};
+    const NARROW_RAIL = {collapsedRailWidth: 60};
+    /** 侧栏的容器里放两节：它在呈现里是一列分支，里面的分节也画成轨宽。 */
+    const twoSections = (): LayoutDoc => docOf(V([H([V(["sidebar", "s1", "s2"], "side"), "ea"], "body"), "statusbar"], "root"), {
+        sidebar: {tabs: [], active: null, entries: ["A"], activeContainer: "A"},
+        s1: {container: "A"},
+        s2: {container: "A"},
+    });
+    const widthOf = (doc: LayoutDoc, id: string): number | undefined => {
+        const find = (node: LayoutDoc["tree"]["root"]): number | undefined => (node.id === id ? node.size.width : node.kind === "leaf" ? undefined : node.children.map(find).find((width) => width !== undefined));
+        return find(doc.tree.root);
+    };
+
+    it("收起的侧栏停在轨宽，余下的归编辑区；展开、隐藏与没给轨宽时不变", () => {
+        const collapsed = okDoc(setPanelCollapsed(twoSections(), "sidebar", true));
+        const railed = solve(collapsed, AREA, NARROW_RAIL);
+        expect([railed.sizes.side?.width, railed.sizes.s1?.width, railed.sizes.ea?.width]).toEqual([60, 60, 1139]);
+        expect([...railed.projection.collapsedRails]).toEqual(["sidebar"]);
+        expect([...solve(twoSections(), AREA, NARROW_RAIL).projection.collapsedRails]).toEqual([]);
+        expect(solve(twoSections(), AREA, NARROW_RAIL).sizes.side?.width).toBe(solve(twoSections(), AREA).sizes.side?.width);
+        const hidden = solve(okDoc(setPanelHidden(twoSections(), "sidebar", true)), AREA, NARROW_RAIL);
+        expect([hidden.sizes.side?.width, hidden.projection.collapsedRails.size]).toEqual([0, 0]);
+        for (const invalid of [undefined, 0, -8, Number.NaN, Number.POSITIVE_INFINITY]) {
+            expect(solve(collapsed, AREA, {collapsedRailWidth: invalid}).sizes.side?.width).toBe(0);
+        }
+    });
+
+    it("只对侧栏起作用：右栏拖到零照旧是零", () => {
+        const doc = okDoc(setPanelCollapsed(railed(), "auxiliarybar", true));
+        expect(solve(doc, AREA, NARROW_RAIL).sizes.m1?.width).toBe(0);
+    });
+
+    it("轨宽不是意图：收着时结构操作、松手落账都不写回，展开回到原来的宽", () => {
+        const doc = twoSections();
+        const collapsed = okDoc(setPanelCollapsed(doc, "sidebar", true));
+        const {projection, sizes} = solve(collapsed, AREA, NARROW_RAIL);
+        const rebased = rebaseForOperation(collapsed, projection, sizes);
+        expect([widthOf(rebased, "side"), widthOf(rebased, "s1")]).toEqual([widthOf(doc, "side"), widthOf(doc, "s1")]);
+        // 从展开拖着收起：手势前是展开的尺寸，落账后是轨宽。
+        const open = solve(doc, AREA, NARROW_RAIL);
+        const committed = applyGestureCommit(doc, open.projection, {before: open.sizes, after: sizes, collapsed: {side: true}}).doc;
+        expect(committed.panels.sidebar?.collapsed).toBe(true);
+        expect([widthOf(committed, "side"), widthOf(committed, "s1")]).toEqual([widthOf(doc, "side"), widthOf(doc, "s1")]);
+        // 从轨上拖开：拖到的宽就是新的意图。
+        const after = {...sizes, side: {width: 300, height: 678}, s1: {width: 300, height: 339}, s2: {width: 300, height: 339}};
+        const pulled = applyGestureCommit(collapsed, projection, {before: sizes, after, collapsed: {side: false}}).doc;
+        expect([pulled.panels.sidebar?.collapsed, widthOf(pulled, "side")]).toEqual([undefined, 300]);
+    });
+
+    it("宿主投影的是另一份文档时，没记收起的那份也不写进轨宽", () => {
+        const doc = twoSections();
+        const {projection, sizes} = solve(okDoc(setPanelCollapsed(doc, "sidebar", true)), AREA, NARROW_RAIL);
+        expect(widthOf(rebaseForOperation(doc, projection, sizes), "s1")).toBe(widthOf(doc, "s1"));
     });
 });
