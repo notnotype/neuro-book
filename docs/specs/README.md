@@ -320,6 +320,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |
 | 扮演：整理成章 | [`roleplay/chapters.md`](roleplay/chapters.md) | 选几轮变成一章：原文版与改写版、先看草稿、确认后建章与讲述、失败与撤销 |
 | 扮演：不可信文字的隔离 | [`roleplay/untrusted-text.md`](roleplay/untrusted-text.md) | 卡里的文字只是数据：导入不经模型不联网，主持只有一个只读工具、只看得到这一局，记账与改写写到哪由程序定，未成年人底线 |
+| 扮演：实验版 | [`roleplay/trial.md`](roleplay/trial.md) | 先上线试用的一版：导入文字卡、开局与一回合、按触发词带设定、重来改写分叉、存档读档、整理成章或设定；没有自动记账与世界线 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

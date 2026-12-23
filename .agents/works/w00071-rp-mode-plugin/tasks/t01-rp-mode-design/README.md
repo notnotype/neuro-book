@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t01-rp-mode-design
 status: active
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # RP 模式一期设计：纯文字素材导入与运行闭环
@@ -32,7 +32,11 @@ updated: 2026-12-20
 
 提案里其余按默认做的几条没有异议，照默认写。
 
+2026-12-23：同意先定稿，作为测试的不稳定功能上线，等用户体验以后再按反馈迭代。
+
 ## 当前状态
+
+2026-12-23 起在分支 `notnotype/w71-t01-rp-v1` 上实装[实验版](../../../../../docs/specs/roleplay/trial.md)，与原设计的差别和切片见[计划的“实验版”一节](plan.md)。原来的五份 Spec 仍是 planned。
 
 2026-12-20 提案定稿、Spec 与分段计划写完。在分支 `notnotype/w71-t01-rp-design` 上，已并入 master `72f051334`；按协调者要求不合入、不推送。
 
