@@ -27,7 +27,7 @@ import {fakeEndpoint, localModelSettings, type FakeEndpoint} from "../../src/plu
 import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, readBaseline, seedState, startApp, uninstall, uninstallLeftover, webViewData, type Installed, type Seeded} from "./smoke/app";
 import {baselineProblems, lineCount, logEntries, orderlyStopProblems} from "./smoke/facts";
 import {smokeTelemetryProblem} from "./smoke/telemetry";
-import {channelRoot, collectEvidence, connectPage, defaultStateRoot, freePort, run, skipFirstRun, SmokeFailure} from "./smoke/windows";
+import {channelRoot, collectEvidence, connectPage, defaultStateRoot, enterIdeMode, freePort, run, skipFirstRun, SmokeFailure} from "./smoke/windows";
 
 class UsageError extends Error {}
 
@@ -61,9 +61,9 @@ function textOf(content: unknown): string {
  */
 async function runAgentCommand(page: Page, endpoint: FakeEndpoint, seeded: Seeded): Promise<void> {
     await page.goto(new URL(`/?project=${encodeURIComponent(seeded.projectName)}`, page.url()).href);
-    await page.locator("[data-explorer-row]").first().waitFor({timeout: 60_000});
-    // 新状态根上第一次打开：向导在作品页上也会出现（书架上没来得及写记录就导航过来了），先跳过它。
+    // 新状态根上第一次打开：向导在作品页上也会出现（书架上没来得及写记录就导航过来了），先跳过它，才点得到顶栏的模式切换。
     await skipFirstRun(page, step);
+    await enterIdeMode(page);
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
     await page.keyboard.press("Enter");
@@ -119,7 +119,7 @@ async function launchUseClose(options: {launcher: string; programDir: string; we
 /**
  * 再启动一次（desktop-shell.md 输出 9、projects.md 的“启动时打开”）：第一个窗口加载 resume 路由，302 到上次打开的作品。
  * 这是唯一碰得到真实壳与真实 WebView2 处理 302 的地方（e2e 用模拟壳，直接打开服务端地址）。判据是窗口的地址带
- * `project=<短名>` 且作品的资源管理器画出来了；之后照常关窗、核对有序停止。
+ * `project=<短名>` 且作品的资源管理器画出来了（上次停在哪个模式都行，`enterIdeMode`）；之后照常关窗、核对有序停止。
  */
 async function relaunchResumes(options: {launcher: string; programDir: string; webViewData: string; stateRoot: string; envStateRoot?: string; seeded: Seeded; evidence: string}): Promise<void> {
     const logFile = join(options.stateRoot, "logs", "desktop", "shell.log");
@@ -130,7 +130,7 @@ async function relaunchResumes(options: {launcher: string; programDir: string; w
     try {
         try {
             await page.waitForURL((url) => url.searchParams.get("project") === options.seeded.projectName, {timeout: 60_000});
-            await page.locator("[data-explorer-row]").first().waitFor({timeout: 60_000});
+            await enterIdeMode(page);
         } catch (error) {
             await page.screenshot({path: join(options.evidence, "page-relaunch.png")}).catch(() => undefined);
             throw new SmokeFailure(`再启动时没有直接进上次的作品（地址 ${page.url()}）：${error instanceof Error ? error.message : String(error)}`);
