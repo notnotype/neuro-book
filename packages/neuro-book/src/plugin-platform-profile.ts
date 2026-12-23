@@ -103,6 +103,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "workbench.companions",
     "workbench.editor-area",
     "workbench.home",
+    "workbench.margin-sheets",
     "workbench.overlays",
     "workbench.pages",
     "workbench.scenes",
