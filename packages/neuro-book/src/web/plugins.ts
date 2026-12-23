@@ -25,6 +25,7 @@ import {htmlPreviewBrowserPlugin} from "nbook/plugins/html-preview/web/plugin";
 import {htmlPreviewCatalogs} from "nbook/plugins/html-preview/web/text";
 import {imageViewerBrowserPlugin} from "nbook/plugins/image-viewer/web/plugin";
 import {imageViewerCatalogs} from "nbook/plugins/image-viewer/web/text";
+import {inlineAiBrowserPlugin} from "nbook/plugins/inline-ai/web/plugin";
 import {markdownBrowserPlugin} from "nbook/plugins/markdown/web/plugin";
 import {markdownCatalogs} from "nbook/plugins/markdown/web/text";
 import {modelsBrowserPlugin} from "nbook/plugins/models/web/plugin";
@@ -98,6 +99,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.stats": statsWindowPlugin,
     "nbook.files": filesBrowserPlugin,
     "nbook.explorer": explorerBrowserPlugin,
+    "nbook.inline-ai": inlineAiBrowserPlugin,
     "nbook.markdown": markdownBrowserPlugin,
     "nbook.editor": editorBrowserPlugin,
     "nbook.history": historyBrowserPlugin,

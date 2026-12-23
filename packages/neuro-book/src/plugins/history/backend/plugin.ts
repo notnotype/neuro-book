@@ -40,6 +40,7 @@ export const historyProjectPlugin: PluginDefinition = {
                     remote: [provideRemote(historyProjectContract, () => ({
                         methods: {
                             changes: (_input, call) => call.ok({available: false, groups: []}),
+                            latest: (_input, call) => call.ok({available: false, groups: []}),
                             revert: (_input, call) => call.fail("history-unavailable", {detail: opened.detail}),
                         },
                     }))],
@@ -56,6 +57,7 @@ export const historyProjectPlugin: PluginDefinition = {
                 remote: [provideRemote(historyProjectContract, () => ({
                     methods: {
                         changes: async ({selector}, call) => call.ok(await reverter.changes(selector)),
+                        latest: async ({path}, call) => call.ok(await reverter.latest(path)),
                         revert: async ({entries}, call) => {
                             const reverted = await reverter.revert(entries);
                             return reverted.ok ? call.ok(reverted.value) : call.fail("not-found", {ids: reverted.ids});

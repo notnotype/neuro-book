@@ -58,6 +58,7 @@ export function createEditorMenus(options: {
             const keybinding = (EDITING_ACTIONS[action] as EditingActionInfo).keybinding;
             return keybinding !== undefined && keyEventMatches(keybinding, options.platform, event);
         },
+        keyMatches: (keybinding, event) => keyEventMatches(keybinding, options.platform, event),
         has: (command) => {
             void options.version.value;
             return options.commands.get(command).ok;

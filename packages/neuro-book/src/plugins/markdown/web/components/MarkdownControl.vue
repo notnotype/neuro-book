@@ -7,7 +7,7 @@ import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, sh
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {createMarkdownEditorExtensions, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
+import {closeInlineDraft, createMarkdownEditorExtensions, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -16,7 +16,7 @@ import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {codecFor, frontmatterOf, isWholeFrontmatter} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, MarkdownLanguage, SourceMap} from "@notnotype/nb-markdown/language";
 
-import {editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
+import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, markdownEditorOptionsKey} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlHandle, EditorEditing, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
@@ -52,6 +52,8 @@ const sheet = computed(() => {
     const current = menus === null ? null : (sheetSource?.value ?? null);
     return current === null || props.visible ? current : {...current, open: false};
 });
+/** 右缘被场景里别的东西占着时页边先不画。 */
+const edgeTaken = inject(editorEdgeTakenKey, null);
 const immersive = computed(() => immersiveState?.value === true);
 /** 纸面排版（设置“Markdown 正文”）；没有注入时（Lab）用样式里的缺省。 */
 const paperOptions = inject(markdownEditorOptionsKey, null);
@@ -446,6 +448,8 @@ const leave = (binding: TextEditorBinding): void => {
         // 控件卸载（拆分、移动标签）时批注层来不及清：编辑器卸载后它已经读不了 `editor.view`，所以在这里一并清。
         releaseSelection(editor);
         markShownComment(editor, null);
+        // 没采纳的 AI 改稿只是画在正文上的，换回来不续：它盖着的原文可能已经被别处改了。
+        closeInlineDraft(editor);
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
     }
@@ -597,6 +601,8 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
     if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const current = editor;
     if (current === null || properties.value === null || !current.state.selection.empty) return;
+    // 改稿的输入框排在正文里，但不是正文。
+    if (event.target instanceof Element && event.target.closest("[data-inline-draft-host]") !== null) return;
     if (current.state.selection.from !== Selection.atStart(current.state.doc).from) return;
     event.preventDefault();
     properties.value.focusLast();
@@ -609,6 +615,8 @@ const onBodyKeydown = (event: KeyboardEvent): void => {
  */
 const MARGIN_SPACE = MARGIN_WIDTH + MARGIN_GAP;
 const MARGIN_SIDE_MIN = 32;
+/** 写作景右下角有收着的搭子（约 50px，离边 14px）：页边右边至少留出它的地方，卡片滚到底也不和它叠着。 */
+const MARGIN_SIDE_IMMERSIVE = 144;
 const MARGIN_HIDE_SLACK = 32;
 const shell = ref<HTMLElement | null>(null);
 
@@ -628,11 +636,18 @@ watch(() => paperOptions?.value, async () => {
     if (!anchor.isConnected) return;
     box.scrollTop += anchor.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
 }, {flush: "pre"});
+/** 正文之后、与文字同宽、不占高度：文末的续写入口与拍标画进这里（`menus/MarkdownMenus.md`）。 */
+const foot = ref<HTMLElement | null>(null);
+/** 属性面板与正文之前、不占高度：撤回标记画在它上面的留白里。 */
+const head = ref<HTMLElement | null>(null);
 const wide = ref(false);
 let measure = 720;
+const paper = ref<HTMLElement | null>(null);
 let shellObserver: ResizeObserver | null = null;
 function updateWide(width: number): void {
-    const appear = measure + MARGIN_SPACE + MARGIN_SIDE_MIN;
+    // 版心在写作景里跟着字号算（`calc()`），变量本身读不出数，量排好的稿纸。
+    const limit = paper.value === null ? Number.NaN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
+    const appear = (Number.isFinite(limit) ? limit : measure) + MARGIN_SPACE + (immersive.value ? MARGIN_SIDE_IMMERSIVE : MARGIN_SIDE_MIN);
     wide.value = wide.value ? width >= appear - MARGIN_HIDE_SLACK : width >= appear;
 }
 /** 工具条只在控件一直显示着时展开、收起；换标签时它跟着正文直接到位（同编辑组的面包屑，`EditorGroup` 的 `chromeMotion`）。 */
@@ -647,8 +662,8 @@ watch(() => props.visible, (visible) => {
     });
 }, {immediate: true});
 const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
-/** 薄纸占着页边时批注退回浮层，掀开以后页边照原来的开关回来。 */
-const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true);
+/** 薄纸、右岛或展开的搭子占着右缘时批注退回浮层，收起以后页边照原来的开关回来。 */
+const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true && edgeTaken?.value !== true);
 watch(shell, (element) => {
     shellObserver?.disconnect();
     shellObserver = null;
@@ -800,12 +815,14 @@ onBeforeUnmount(() => {
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
         <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @scroll.passive="onScroll">
-            <div class="markdown-control">
+            <div ref="paper" class="markdown-control">
+                <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <div ref="root" @keydown="onBodyKeydown"></div>
+                <div ref="foot" class="markdown-control__anchor"></div>
             </div>
         </div>
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :media="media" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :foot="foot" :head="head" />
         <ImagePreviewDialog
             v-if="stickerPreview !== null"
             v-model:open="stickerPreviewOpen"
@@ -933,6 +950,11 @@ onBeforeUnmount(() => {
 /* 属性面板与正文第一块之间比段距宽一些：面板是关于这一章的资料，不是正文（第 2 轮评审稿）。 */
 .markdown-control__properties {
     margin: 0 0 28px;
+}
+
+.markdown-control__anchor {
+    position: relative;
+    height: 0;
 }
 
 .markdown-control :deep(.markdown-control__prose) {

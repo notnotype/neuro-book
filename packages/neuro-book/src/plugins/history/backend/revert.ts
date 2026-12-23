@@ -15,6 +15,8 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, RevertResult} from "../shared/contracts";
 
 const COMMIT_ATTEMPTS = 3;
+/** 找最近一次 AI 改动时往回看多少条：再早的不是作者此刻想撤的那一次。 */
+const TIMELINE_LIMIT = 200;
 /** Files 合同里分组标题的上限（`GroupSchema` 的 `title`）。 */
 const GROUP_TITLE_MAX = 200;
 
@@ -83,6 +85,25 @@ export class Reverter {
     async changes(selector: ChangeSelector): Promise<Changes> {
         const entries = await this.#history.changes("groups" in selector ? {groupIds: selector.groups} : {sessionId: selector.session, ...(selector.entries === undefined ? {} : {entryIds: selector.entries})});
         return {available: true, groups: groupChanges(entries)};
+    }
+
+    /** 这份文件最近一次还没撤回的 AI 改动（不含新建的那一次）；工具的写入都在组里，不在组里的不算。 */
+    async latest(path: string): Promise<Changes> {
+        const timeline = await this.#history.timeline(path, {followRenames: true, limit: TIMELINE_LIMIT});
+        const own = new Set<number>();
+        const candidates: string[] = [];
+        for (const {entry} of timeline.toReversed()) {
+            if (entry.actor.kind !== "agent" || entry.operation.type !== "file.edit" || entry.group === undefined || entry.group === null) continue;
+            own.add(entry.id);
+            if (!candidates.includes(entry.group.id)) candidates.push(entry.group.id);
+        }
+        if (candidates.length === 0) return {available: true, groups: []};
+        const groups = groupChanges(await this.#history.changes({groupIds: candidates}));
+        for (const id of candidates) {
+            const group = groups.find((item) => item.id === id);
+            if (group?.entries.some((entry) => own.has(entry.id) && !entry.reverted) === true) return {available: true, groups: [group]};
+        }
+        return {available: true, groups: []};
     }
 
     /** 撤回这些条目；排在前一个撤回之后。交回的 Promise 在这次撤回（含提交）结束时完成，宿主停止时等它。 */

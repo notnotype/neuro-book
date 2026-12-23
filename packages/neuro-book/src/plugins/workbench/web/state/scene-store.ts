@@ -181,6 +181,15 @@ function defineSceneStore(bound: boolean) {
         });
         const activeSceneId = computed<string>(() => activeScene.value?.id ?? DEFAULT_SCENE_ID);
         const ready = computed(() => field.ready);
+        /**
+         * 沉浸的稿面（写作景）旁边，右缘此刻被右岛、薄纸或展开的搭子占着：批注页边让给它。IDE 模式与别的场景里没有稿纸要让，
+         * 恒为假。
+         */
+        const rightEdgeTaken = computed(() => {
+            const scene = activeScene.value;
+            if (mode.value !== "scene" || scene === null || scene.declaration.focusEditor !== true) return false;
+            return sceneAuxView(scene, ephemeral.value) !== null || sceneMarginSheet(scene, ephemeral.value) !== null || (!companionHidden.value && companion.value.mode !== "collapsed");
+        });
 
         function commitState(next: SceneStateRecord): void {
             if (next.mode === current.value.mode && next.activeSceneId === current.value.activeSceneId) return;
@@ -222,7 +231,7 @@ function defineSceneStore(bound: boolean) {
         }
 
         return {
-            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion, companionHidden},
+            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion, companionHidden, rightEdgeTaken},
             actions: {
                 /** 引导里选的两项写作偏好变了：只影响还没有记录的缺省。 */
                 setDefaults(next: SceneDefaults): void {
@@ -290,6 +299,11 @@ function defineSceneStore(bound: boolean) {
                     }
                     if (scenes.value.find((entry) => entry.id === sceneId)?.declaration.marginSheet === undefined) return;
                     ephemeral.value = {...ephemeral.value, marginSheet: {...ephemeral.value.marginSheet, [sceneId]: true}, auxView: without(ephemeral.value.auxView, sceneId)};
+                    collapseCompanion();
+                },
+                /** 批注页边要用右缘：收起右岛、薄纸与展开的搭子。 */
+                yieldRightEdge(): void {
+                    clearRightEdge();
                     collapseCompanion();
                 },
                 /** 右岛与轻浮窗之间切换；只换画法，开着的仍开着。 */

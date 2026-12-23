@@ -1,6 +1,6 @@
 /**
  * Markdown 富文本编辑器的扩展组（docs/specs/workbench/editor.md 输出 19）：Markdown 语言的全部语法扩展（编解码器按这份 schema
- * 读写），加编辑器界面层：作品内链接的引用小块装饰、图片与表情的节点视图、占位、行内代码快捷输入、焦点在卡片里时仍画出的选区、正在看的那条批注的标出与批注末尾的小符号。旧应用的 Agent 触发菜单、斜杠命令
+ * 读写），加编辑器界面层：作品内链接的引用小块装饰、图片与表情的节点视图、占位、行内代码快捷输入、焦点在卡片里时仍画出的选区、还没收下的 AI 改稿、正在看的那条批注的标出与批注末尾的小符号。旧应用的 Agent 触发菜单、斜杠命令
  * 与行内 AI 引用不迁：它们依赖新应用还没有的服务。
  *
  * 开关主要管这里在语言之外加的界面层扩展。语言里认哪些语法（节点、读写法、语法自带的输入规则）由 `createMarkdownLanguage` 的语法列表定；
@@ -15,6 +15,7 @@ import {MarkdownCommentMarkers, MarkdownShownComment} from "./comments";
 import {MarkdownHeldSelection} from "./held-selection";
 import {MarkdownImageViews} from "./image-views";
 import {MarkdownImagePaste} from "./image-paste";
+import {MarkdownInlineDraft} from "./inline-draft";
 import {MarkdownInlineCodeShortcut} from "./inline-code-shortcut";
 import {MarkdownLinkOpener} from "./link-open";
 import {isAllowedHref, MarkdownLinkPolicy} from "./link-policy";
@@ -71,6 +72,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         Placeholder.configure({placeholder: options.placeholder, emptyEditorClass: "is-editor-empty"}),
         MarkdownInlineCodeShortcut,
         MarkdownHeldSelection,
+        MarkdownInlineDraft,
         MarkdownShownComment,
         ...(frontmatter ? [MarkdownFrontmatter] : []),
         ...(linkProtocols === undefined ? [] : [MarkdownLinkPolicy.configure({protocols: linkProtocols})]),

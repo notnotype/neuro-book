@@ -89,6 +89,11 @@ const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false
 
 const methods = {
     changes: {input: Type.Object({selector: SelectorSchema}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
+    /**
+     * 这份文件最近一次还没撤回的 AI 改动：至多一组，带它这一轮里别的文件。改名之前的不算：账本不记改名，撤回也找不到原来那份。新建的不算：撤回它等于删掉整份文件，那要在
+     * 能看清后果的地方做。
+     */
+    latest: {input: Type.Object({path: Type.String({minLength: 1})}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
     revert: {
         input: Type.Object({entries: Type.Array(Type.Integer({minimum: 1}), {minItems: 1, maxItems: MAX_ENTRIES})}, {additionalProperties: false}),
         output: RevertSchema,
@@ -111,6 +116,8 @@ export type RevertOutcome =
     | {readonly status: "failed"; readonly code: string};
 
 export interface HistoryRevert {
+    /** 这份作品文件最近一次还没撤回的 AI 改动；没有、不是作品里的文件、账本不可用或读不到时为 null。 */
+    latest(address: string): Promise<ChangeGroup | null>;
     /** 撤回选中的改动：先保存并挡住窗口里开着的这些文件的文档，撤回结束（含失败）后放开。 */
     revert(selector: RevertSelector): Promise<RevertOutcome>;
 }

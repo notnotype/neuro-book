@@ -22,7 +22,7 @@ import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {CODE_EDITOR, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
+import {CODE_EDITOR, editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import type {EditorMarginSheet} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
@@ -54,9 +54,11 @@ const props = withDefaults(defineProps<{
     focus?: boolean;
     /** 场景交来的页边薄纸；只在活动的编辑组里盖上，并排两组时不会各盖一张。 */
     marginSheet?: EditorMarginSheet | null;
+    /** 稿面右缘被场景里别的东西占着：控件自己的页边先不画。 */
+    edgeTaken?: boolean;
     /** 作品名（面包屑的第一段）；未绑定作品时为 null，写“作品”。 */
     workTitle?: string | null;
-}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, focus: false, marginSheet: null, workTitle: null});
+}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, focus: false, marginSheet: null, edgeTaken: false, workTitle: null});
 const port = useText();
 const t = useEditorText();
 
@@ -279,6 +281,7 @@ function onWheel(event: WheelEvent): void {
 const toolbarSlot = useTemplateRef<HTMLElement>("toolbarSlot");
 provide(editorToolbarSlotKey, toolbarSlot);
 provide(editorImmersiveKey, computed(() => props.focus));
+provide(editorEdgeTakenKey, computed(() => props.edgeTaken));
 provide(editorMarginSheetKey, computed(() => (props.marginSheet === null || (active.value && current.value) ? props.marginSheet : {...props.marginSheet, open: false})));
 </script>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 选区浮动菜单（同名 .md）。 */
-import {AnchoredPopover, IconButton} from "@notnotype/nb-ui/components";
+import {AnchoredPopover, Button, IconButton} from "@notnotype/nb-ui/components";
 import type {Editor} from "@tiptap/core";
 import {NodeSelection} from "@tiptap/pm/state";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
@@ -8,6 +8,10 @@ import {computed, onBeforeUnmount, ref, watch} from "vue";
 import {EDITING_ACTIONS, EDITOR_SELECTION_POINT} from "nbook/plugins/editor/shared/contracts";
 import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
+import {usePluginText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../../../locales/zh-CN.json";
+import type {InlineAiAction} from "./inline-ai/entries";
 import MarkdownBlockTypeMenu from "./MarkdownBlockTypeMenu.vue";
 import MarkdownColorButton from "./MarkdownColorButton.vue";
 import {selectionAnchor} from "./selection-anchor";
@@ -22,8 +26,11 @@ const props = defineProps<{
     binding: string | null;
     /** 别的弹层（注音的输入框）开着时不显示。 */
     suspended: boolean;
+    /** 正文里 AI 的几个入口；没有（没装、作者选了“纯手搓”）为 null。 */
+    ai: {readonly shortcut: string; readonly handoff: boolean; /** 写作景里自己占一行。 */ readonly ownRow: boolean} | null;
 }>();
-const emit = defineEmits<{(event: "prompt", action: "ruby" | "comment" | "link"): void}>();
+const emit = defineEmits<{(event: "prompt", action: "ruby" | "comment" | "link"): void; (event: "ai", action: InlineAiAction): void}>();
+const text = usePluginText<typeof zhCN>("nbook.markdown");
 
 /**
  * 这些状态只由指针、键盘与编辑器事件推进，不写 ProseMirror 插件视图：换文档时 `plugins` 数组换了，插件视图会全部重建
@@ -133,8 +140,9 @@ const buttonTitle = (id: EditingActionId): string => {
 </script>
 
 <template>
-    <AnchoredPopover :open="visible" :anchor="anchor">
-        <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu flex min-w-0 flex-row items-center gap-0.5" data-markdown-selection-menu>
+    <!-- 边界是滚动区：第一段上面放不下时翻到选区下面，不盖住固定工具栏与标签条。 -->
+    <AnchoredPopover :open="visible" :anchor="anchor" :collision-boundary="props.scroller">
+        <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu flex min-w-0 flex-row flex-wrap items-center gap-0.5" data-markdown-selection-menu>
             <MarkdownBlockTypeMenu :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
             <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
             <IconButton
@@ -186,6 +194,13 @@ const buttonTitle = (id: EditingActionId): string => {
                     @click="props.menus.runContributed(EDITOR_SELECTION_POINT, entry.id)"
                 />
             </template>
+            <span v-if="props.ai?.ownRow === false" class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
+            <div v-if="props.ai !== null" class="markdown-selection-menu__ai" :data-own-row="props.ai.ownRow ? '' : undefined">
+                <Button size="sm" variant="accent" :kbd="props.ai.shortcut" data-inline-ai-entry="rewrite" @click="emit('ai', 'rewrite')">{{ text("ai.rewrite") }}</Button>
+                <Button size="sm" variant="ghost" data-inline-ai-entry="expand" @click="emit('ai', 'expand')">{{ text("ai.expand") }}</Button>
+                <Button size="sm" variant="ghost" data-inline-ai-entry="tone" @click="emit('ai', 'tone')">{{ text("ai.tone") }}</Button>
+                <Button v-if="props.ai.handoff && props.ai.ownRow" size="sm" variant="ghost" class="ms-auto" data-inline-ai-entry="handoff" @click="emit('ai', 'handoff')">{{ text("ai.handoff") }}</Button>
+            </div>
         </div>
     </AnchoredPopover>
 </template>
@@ -194,5 +209,25 @@ const buttonTitle = (id: EditingActionId): string => {
 .markdown-selection-menu {
     width: auto;
     padding: 4px;
+}
+
+/*
+ * 缺省接在同一行：普通编辑里正文离顶只有 64px，两行放不下，会翻到选区下面、盖住接着要点的段落。
+ * 同一行里没有“转交”：带上它比常见的编辑区还宽，Ctrl+J 的浮笺里有它。
+ */
+.markdown-selection-menu__ai {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* 写作景的稿纸上面留白大，自己一行：改格式与改文字是两件事。宽度跟着上面一行走。 */
+.markdown-selection-menu__ai[data-own-row] {
+    flex-basis: 100%;
+    width: 0;
+    min-width: 100%;
+    margin-top: 2px;
+    padding-top: 4px;
+    border-top: 1px solid var(--divider);
 }
 </style>

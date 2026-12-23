@@ -1,6 +1,33 @@
-import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {defineComponent, h} from "vue";
+import type {Component} from "vue";
+
+import {provideEditorText} from "nbook/plugins/editor/web/lab/editor-text";
+import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
+import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
+import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
+import type MarkdownAiReview from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue";
+import type MarkdownAiSafety from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue";
+import type MarkdownAiUndo from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue";
 import type MarkdownImageCard from "nbook/plugins/markdown/web/components/menus/MarkdownImageCard.vue";
 
+/** 给夹具补上翻译端口：`english` 场景用英文界面。 */
+const withText = (fixture: Component): Component => defineComponent({
+    inheritAttrs: false,
+    setup: (_props, {attrs}) => {
+        provideEditorText(String(attrs.scene));
+        return () => h(fixture, attrs);
+    },
+});
+/** 这几张都排在正文里，窄了靠容器查询换排法：框替版心，宽 606 是写作景稿纸的一行 34 字加两边各宽出的一点。 */
+const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
+
+const CONTEXTS = [{id: "beats", count: 5, on: true}, {id: "knowing", count: 3, on: true}, {id: "foreshadows", count: 2, on: false}] as const;
+const PROMPT = {task: "rewrite", beat: null, contexts: CONTEXTS, caution: "星瑾还不知道哥哥就是魔法少女", failure: null, tooLong: false, handoff: true} as const;
+const INSTRUCTION = "加强掏钱的笨拙感，补星瑾指尖一僵";
+const REVIEW = {kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 3, total: 3, length: 86, cut: false, failure: null, handoff: true} as const;
+const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, deep: false, caution: "星瑾还不知道哥哥就是魔法少女", shortcut: "Ctrl+J"} as const;
+const SAFETY = {change: {title: "加强掏钱买单的僵硬感", at: "2026-12-23T14:22:00", others: 0}, reverted: false, busy: false, problem: null} as const;
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownImageCard>({
@@ -17,5 +44,71 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {open: true, session: 1, anchor: null, media: null, current: "project://卷一/第一章.md"}}},
         ],
         load: async () => (await import("./MarkdownImageCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof MarkdownAiPrompt>({
+        component: "MarkdownAiPrompt",
+        scenes: [
+            {id: "rewrite", label: "改写：三类参考与一句提醒", input: {props: PROMPT, model: {instruction: INSTRUCTION}}},
+            {id: "continue", label: "接着写：还没有要求，不是一章所以没有参考", input: {props: {...PROMPT, task: "continue", contexts: [], caution: null}, model: {instruction: ""}}},
+            {id: "beat", label: "按一拍写", input: {props: {...PROMPT, task: "beat", beat: "离开书店，兄妹在雨檐下短暂僵持"}, model: {instruction: ""}}},
+            {id: "unconfigured", label: "还没选好模型：能去设置", input: {props: {...PROMPT, failure: "unconfigured"}, model: {instruction: INSTRUCTION}}},
+            {id: "too-long", label: "选得太长：不能生成", input: {props: {...PROMPT, tooLong: true}, model: {instruction: INSTRUCTION}}},
+            {id: "english", label: "英文界面", input: {props: {...PROMPT, caution: "Jin doesn't know who her brother is"}, model: {instruction: ""}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiPrompt>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue")).default, {events: ["submit", "cancel", "toggle", "handoff", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiReview>({
+        component: "MarkdownAiReview",
+        scenes: [
+            {id: "ready", label: "写完：留着几处", input: {props: REVIEW}},
+            {id: "versions", label: "第二版，共三版；有一处不要", input: {props: {...REVIEW, version: 2, versions: 3, accepted: 2}}},
+            {id: "streaming", label: "边写边看", input: {props: {...REVIEW, streaming: true}}},
+            {id: "insert", label: "写新稿：多少字", input: {props: {...REVIEW, kind: "insert", total: 0, accepted: 0, length: 214}}},
+            {id: "same", label: "和原文一样：没有可采纳的", input: {props: {...REVIEW, accepted: 0, total: 0}}},
+            {id: "cut", label: "没写完停在半截", input: {props: {...REVIEW, cut: true}}},
+            {id: "failed", label: "换一版时没写成：上一版还在", input: {props: {...REVIEW, failure: "rate-limit"}}},
+            {id: "english", label: "英文界面", input: {props: {...REVIEW, versions: 2}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "handoff", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiContinue>({
+        component: "MarkdownAiContinue",
+        scenes: [
+            {id: "light", label: "轻量协作：很淡的胶囊", input: {props: NEXT}},
+            {id: "deep", label: "深度共创：摆着下一拍", input: {props: {...NEXT, deep: true}}},
+            {id: "deep-done", label: "深度共创，拍都写了：退回胶囊", input: {props: {...NEXT, deep: true, beat: null}}},
+            {id: "no-caution", label: "没有要留意的事", input: {props: {...NEXT, deep: true, caution: null}}},
+            {id: "english", label: "英文界面", input: {props: {...NEXT, deep: true, caution: "Jin doesn't know who her brother is"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiContinue>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue")).default, {events: ["continue", "beat", "pick"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiFailure>({
+        component: "MarkdownAiFailure",
+        scenes: [
+            {id: "unconfigured", label: "没选好模型：能去设置", input: {props: {failure: "unconfigured"}}},
+            {id: "network", label: "连不上：再试就行，不引去设置", input: {props: {failure: "network"}}},
+            {id: "english", label: "英文界面", input: {props: {failure: "auth"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiFailure>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue")).default, {events: ["settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiSafety>({
+        component: "MarkdownAiSafety",
+        scenes: [
+            {id: "changed", label: "助手改过这一章", input: {props: SAFETY}},
+            {id: "others", label: "一起改了别的文件", input: {props: {...SAFETY, change: {...SAFETY.change, others: 2}}}},
+            {id: "reverted", label: "已撤回：能重做", input: {props: {...SAFETY, reverted: true}}},
+            {id: "conflict", label: "作者后来改过同一段：没撤成", input: {props: {...SAFETY, problem: "conflict"}}},
+            {id: "english", label: "英文界面", input: {props: {...SAFETY, change: {...SAFETY.change, title: ""}}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiSafety>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiSafety.vue")).default, {events: ["toggle"]})),
+    }),
+    defineLabFixture<typeof MarkdownAiUndo>({
+        component: "MarkdownAiUndo",
+        scenes: [
+            {id: "rewrite", label: "刚采纳改稿", input: {props: {kind: "rewrite", shortcut: "⌘Z"}}},
+            {id: "insert", label: "新稿写进了正文", input: {props: {kind: "insert", shortcut: "Ctrl+Z"}}},
+            {id: "english", label: "英文界面", input: {props: {kind: "rewrite", shortcut: "Ctrl+Z"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiUndo>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiUndo.vue")).default, {events: ["undo", "close", "hold"]})),
     }),
 ];

@@ -33,6 +33,16 @@ describe("看", () => {
         }
     });
 
+    it("能按批注改写时多一颗按钮，浮层与页边都有；没写意见、只读、没给文字时没有", async () => {
+        const rewrite = {...labels, rewrite: "按批注改写"};
+        for (const extra of [{}, {variant: "margin"}] as const) {
+            const wrapper = card({labels: rewrite, ...extra});
+            await button(wrapper, "按批注改写").trigger("click");
+            expect(wrapper.emitted("rewrite")).toHaveLength(1);
+        }
+        for (const without of [{labels}, {labels: rewrite, body: ""}, {labels: rewrite, readonly: true}]) expect(card(without).find("[data-markdown-comment-rewrite]").exists()).toBe(false);
+    });
+
     it("第一条的上一条、最后一条的下一条置灰；意见为空时是灰字提示", () => {
         const first = card({index: 0, body: ""});
         expect(button(first, "上一条").attributes("disabled")).toBeDefined();

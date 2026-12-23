@@ -17,6 +17,8 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {StickerResolver} from "@notnotype/nb-markdown";
 
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting, imageLocationSetting} from "nbook/plugins/editor/shared/contracts";
+import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
+import type {InlineAiService} from "nbook/plugins/inline-ai/shared/contracts";
 import {filesKey, projectFilesContract} from "nbook/plugins/files/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -41,6 +43,7 @@ import type {PropertiesOpen} from "./properties-open";
 import {createAssetUrls, markdownAssetsKey} from "./parts/asset-urls";
 import type {AssetUrls} from "./parts/asset-urls";
 import {forwardExpose, PROMPT_EDITOR_METHODS} from "./parts/forward-expose";
+import {markdownInlineAiKey} from "./parts/inline-ai";
 import {markdownReportKey} from "./parts/report";
 import type {MarkdownReport} from "./parts/report";
 import {markdownStickerPickerKey, markdownStickersKey} from "./parts/stickers";
@@ -58,6 +61,8 @@ interface Host {
     readonly stickers: StickerResolver | null;
     /** 表情选择器（`nbook.stickers` 没装时为 null：没有表情按钮与补全，提示词里的写法是文字）。 */
     readonly picker: StickerPicker | null;
+    /** 正文里的 AI（`nbook.inline-ai` 没装时为 null：没有任何 AI 入口）。 */
+    readonly inlineAi: InlineAiService | null;
 }
 
 /**
@@ -84,6 +89,7 @@ function withHost(host: Host, name: string, load: () => Promise<Component>, fall
             provideToChildren(markdownPropertiesDescribeKey, host.describeProperty);
             if (host.stickers !== null) provideToChildren(markdownStickersKey, host.stickers);
             if (host.picker !== null) provideToChildren(markdownStickerPickerKey, host.picker);
+            if (host.inlineAi !== null) provideToChildren(markdownInlineAiKey, host.inlineAi);
             const exposed = forwardExpose(expose, deferred);
             return () => (failed.value && fallback !== undefined ? fallback(attrs) : h(inner, {...attrs, ...props, ref: exposed}, slots));
         },
@@ -97,7 +103,7 @@ export const markdownBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: settingsKey, required: false}, {key: windowTextKey, required: false}, {key: stickerResolverKey, required: false}, {key: stickerPickerKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: storageKey, required: false}, {key: windowProjectKey, required: false}, {key: settingsKey, required: false}, {key: windowTextKey, required: false}, {key: stickerResolverKey, required: false}, {key: stickerPickerKey, required: false}, {key: inlineAiKey, required: false}],
         provides: [markdownKey],
         receives: [MARKDOWN_SYNTAXES_POINT],
         activate: async (context) => {
@@ -140,7 +146,8 @@ export const markdownBrowserPlugin: PluginDefinition = {
             });
             const stickers = await context.services.resolve(stickerResolverKey);
             const picker = await context.services.resolve(stickerPickerKey);
-            const host: Host = {catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null};
+            const inlineAi = await context.services.resolve(inlineAiKey);
+            const host: Host = {catalog, assets, report, colors, propertiesOpen, media, describeProperty, stickers: stickers.status === "resolved" ? stickers.instance : null, picker: picker.status === "resolved" ? picker.instance : null, inlineAi: inlineAi.status === "resolved" ? inlineAi.instance : null};
             // nb-markdown 的组件都经 `MarkdownHosted.vue` 挂上，拿到 nbook 的宿主（目标分类、文件图标、语言与诊断）。
             const hosted = (component: string, fallback?: (attrs: Record<string, unknown>) => ReturnType<typeof h>, deferred: readonly string[] = []): Component =>
                 withHost(host, `${component}Host`, async () => (await import("./components/MarkdownHosted.vue")).default, fallback, {component}, deferred);

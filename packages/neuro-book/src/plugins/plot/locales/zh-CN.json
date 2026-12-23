@@ -796,5 +796,11 @@
         "guard": "要留意",
         "foreshadow": "伏笔",
         "beat": "第 {{index}} 拍"
+    },
+    "inline": {
+        "unaware": "{{person}}还不知道{{point}}",
+        "suspects": "{{person}}只是起疑：{{point}}",
+        "misbelieves": "{{person}}对“{{point}}”信错了",
+        "believes": "{{person}}以为{{belief}}，其实是{{point}}"
     }
 }

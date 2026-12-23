@@ -593,3 +593,147 @@
         transition: none;
     }
 }
+
+/*
+ * 还没收下的 AI 改稿（`editor/inline-draft.ts`，docs/specs/workbench/inline-ai.md）：直接画在稿纸上，没有框。底是比纸暖一点的实色，
+ * 往四周多铺 10px 用投影铺，不占位置，开关草稿时正文不挪；实色是因为相邻两段铺出来的边会叠在一起，半透明会叠出深一道的带子。
+ */
+.nb-markdown .nb-inline-draft-block {
+    border-radius: 2px;
+    background: var(--nb-inline-draft-mist);
+    box-shadow: 0 0 0 10px var(--nb-inline-draft-mist);
+}
+
+.nb-markdown {
+    --nb-inline-draft-mist: color-mix(in srgb, var(--status-warning) 5%, var(--paper-surface, var(--bg-panel)));
+}
+
+/* 稿正在来：原文压淡，新稿接在它下面。 */
+.nb-markdown .nb-inline-draft-pending {
+    opacity: 0.5;
+}
+
+.nb-markdown del.nb-inline-draft-del {
+    border-radius: var(--radius-inline, 3px);
+    background: var(--diff-del-bg);
+    color: color-mix(in srgb, var(--status-danger) 78%, var(--text-main));
+    text-decoration-line: line-through;
+    text-decoration-thickness: 1px;
+}
+
+.nb-markdown ins.nb-inline-draft-add {
+    border-radius: var(--radius-inline, 3px);
+    background: var(--diff-add-bg);
+    color: color-mix(in srgb, var(--status-success) 70%, var(--text-main));
+    text-decoration: none;
+}
+
+.nb-markdown .nb-inline-draft-del,
+.nb-markdown .nb-inline-draft-add {
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.nb-markdown .nb-inline-draft-added {
+    animation: nb-inline-draft-in var(--motion-base) var(--ease-layout);
+}
+
+/* 段距同正文：收下以后几段不挪位置。 */
+.nb-markdown .nb-inline-draft-added > p + p {
+    margin-top: var(--markdown-block-gap, 0.75em);
+}
+
+/* 不要这几段：留一条压淡的划线稿，还能点回来。 */
+.nb-markdown .nb-inline-draft-added[data-rejected] {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+.nb-markdown .nb-inline-draft-empty {
+    display: none;
+}
+
+@keyframes nb-inline-draft-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* 一处改动末尾的“收下、不要”：两颗 24px 的小按钮，图形用遮罩画（同批注的小符号），选中的一颗带状态色。 */
+.nb-markdown .nb-inline-draft-decide {
+    display: inline-flex;
+    margin-inline: 5px 3px;
+    border-radius: var(--radius-tag);
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    line-height: 1;
+    text-indent: 0;
+    vertical-align: -0.06em;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.nb-markdown .nb-inline-draft-decide button {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    place-items: center;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-markdown .nb-inline-draft-decide button::before {
+    width: 13px;
+    height: 13px;
+    content: "";
+    background: currentcolor;
+    -webkit-mask: var(--nb-inline-draft-icon) center / contain no-repeat;
+    mask: var(--nb-inline-draft-icon) center / contain no-repeat;
+}
+
+.nb-markdown .nb-inline-draft-decide [data-choice="accept"] {
+    --nb-inline-draft-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+.nb-markdown .nb-inline-draft-decide [data-choice="reject"] {
+    --nb-inline-draft-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+}
+
+.nb-markdown .nb-inline-draft-decide button:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nb-markdown .nb-inline-draft-decide button:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 1px;
+}
+
+.nb-markdown .nb-inline-draft-decide [data-choice="accept"][aria-pressed="true"] {
+    background: var(--diff-add-bg);
+    color: var(--status-success);
+}
+
+.nb-markdown .nb-inline-draft-decide [data-choice="reject"][aria-pressed="true"] {
+    background: var(--diff-del-bg);
+    color: var(--status-danger);
+}
+
+/* 草稿下面放宿主界面的位置：比正文两边各宽出一点，字体与排版回到界面的。 */
+.nb-markdown .nb-inline-draft-host {
+    margin: 18px -14px 14px;
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    letter-spacing: normal;
+    line-height: 1.5;
+    text-indent: 0;
+    user-select: none;
+    white-space: normal;
+    animation: nb-inline-draft-in var(--motion-base) var(--ease-layout);
+}

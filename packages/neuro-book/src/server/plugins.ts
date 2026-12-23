@@ -28,6 +28,7 @@ import {onboardingBackendPlugin} from "nbook/plugins/onboarding/backend/plugin";
 import {createFeedbackBackendPlugin} from "nbook/plugins/feedback/backend/plugin";
 import {systemRandom} from "nbook/plugins/feedback/backend/sender";
 import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
+import {inlineAiBackendPlugin} from "nbook/plugins/inline-ai/backend/plugin";
 import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
 import {tasksBackendPlugin} from "nbook/plugins/tasks/backend/plugin";
 import {canonServerPlugin} from "nbook/plugins/canon/backend/agent-tools";
@@ -86,6 +87,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.onboarding": onboardingBackendPlugin,
     "nbook.network": networkBackendPlugin,
     "nbook.models": modelsBackendPlugin,
+    "nbook.inline-ai": inlineAiBackendPlugin,
     "nbook.tasks": tasksBackendPlugin,
     "nbook.canon": canonServerPlugin,
     "nbook.plot": plotServerPlugin,

@@ -183,6 +183,9 @@ export interface EditorMarginSheet {
 }
 export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
 
+/** 稿面右缘被场景里别的东西占着（右岛、薄纸、展开的搭子）：控件自己的页边先不画，占着的收起后照原样回来。没有注入时按没占。 */
+export const editorEdgeTakenKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/edge-taken");
+
 /**
  * Markdown 编辑器纸面的排版（`nbook.editor` 的“Markdown 正文”设置，docs/specs/workbench/editor.md 输出 52）：编辑器区从配置读成一份
  * 响应式的值，经注入交给 Markdown 控件（它在 markdown 插件里，跨插件只经这个文件）。没有注入时（Lab）控件用自己样式里的缺省。
@@ -218,6 +221,8 @@ export interface EditorMenus {
     shortcut(action: EditingActionId): string | null;
     /** 这个键盘事件是不是该动作目录里写的快捷键（按物理键位、按平台映射 Mod；AltGr、组字中不算）。 */
     matches(action: EditingActionId, event: KeyEventLike): boolean;
+    /** 这个键盘事件是不是写着的键位（不在动作目录里的，例如正文里 AI 的键）。规则同 `matches`。 */
+    keyMatches(keybinding: string, event: KeyEventLike): boolean;
     /** 这条命令此刻在目录里：t09 登记 `nbook.edit.link` 之前，链接按钮不出现。 */
     has(command: string): boolean;
     /** 经命令服务执行编辑动作。 */

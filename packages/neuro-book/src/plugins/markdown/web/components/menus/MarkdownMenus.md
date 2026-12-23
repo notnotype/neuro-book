@@ -1,6 +1,6 @@
 ---
 验证入口: EditorGroup
-标签: [state:local]
+标签: [state:local, env:portal]
 ---
 
 # MarkdownMenus
@@ -37,5 +37,16 @@ Markdown 控件的菜单层（[`workbench/markdown-editing.md`](../../../../../.
 ## 批注（输出 28–35）
 
 批注的浮层、“写”的状态与 Ctrl+Alt+M 由 `comments/MarkdownCommentLayer`（同目录 `comments/`）负责，这一层只做两件事：选区菜单的“批注”按钮、右键菜单的“添加批注”调它的 `beginAdd`，块菜单的“批注”调 `beginAddBlock`（文字块先选中自己的文字，再同 `beginAdd`）；注音与双语卡片开着、右键菜单开着时告诉它“不弹”（`blocked`），批注在“写”时让选区菜单不显示（`suspended`）。
+
+## 正文里的 AI（[`workbench/inline-ai.md`](../../../../../../../../docs/specs/workbench/inline-ai.md)）
+
+- 服务经 `markdownInlineAiKey` 注入；没装那个插件、作者选了“纯手搓”时，选区菜单没有第二行，Ctrl+J 不响应。
+- Ctrl+J（⌘J）与 Ctrl+K 在同一处听：有选区是改写，没有是接着写；已经开着时把焦点放回输入框；开不了（代码块里）时不拦。
+- 草稿的输入框也在编辑器的 DOM 里，但不是正文：焦点在那里时 Ctrl+K 不响应。
+- 写作景（`immersive`）里，文末的续写入口（`MarkdownAiContinue`）与左边的拍标（`MarkdownAiBeats`）传送进控件给的 `foot`，跟着正文滚。改稿中、起稿菜单开着、撤回条还在时续写入口不画，稿纸底下同时只有一样。
+- 从文末的入口或块按钮的 `+` 起稿时，替作者空出来的那一段在稿子没写进正文时收掉，不进撤销历史。
+- 批注卡片的“按批注改写”选中那条批注的字、把意见填进要求（`rewriteFromComment`），不发送；不能用 AI 改稿时不给卡片这个按钮的文字。
+- 纸顶的撤回标记（`MarkdownAiSafety`）传送进控件给的 `head`：写作景、可写、历史插件登记过撤回时才读，不看协助程度。
+- 草稿开着时选区菜单不显示，批注浮层不弹。界面与先后在 `inline-ai/MarkdownInlineAi`。
 
 `state:local`：正在写注音、双语还是链接、卡片的预填与有没有移除、链接地址是否混杂、插图卡片与表情选择器开着与否；批注是否在“写”、右键菜单是否开着。

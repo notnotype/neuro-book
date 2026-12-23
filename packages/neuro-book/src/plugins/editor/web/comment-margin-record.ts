@@ -9,6 +9,7 @@ import {computed, ref} from "@vue/reactivity";
 import type {Ref} from "@vue/reactivity";
 import {Type} from "typebox";
 
+import type {RightEdge} from "nbook/plugins/workbench/web/contracts";
 import {defineRecord} from "nbook/shared/storage";
 import {defineStore} from "nbook/shared/store/store";
 
@@ -42,6 +43,19 @@ export interface CommentMargin {
 
 export function commentMarginOf(store: ReturnType<typeof commentMarginStore.create>): CommentMargin {
     return {on: computed(() => store.state.margin.display.on), toggle: () => store.actions.toggle()};
+}
+
+/**
+ * 按“批注页边”时：右缘被场景里别的东西占着（docs/specs/ui/workbench-shell.md 输出 46），页边不论开关是开是关都没画出来，作者要的是看批注，
+ * 所以请它们让开、开关落在开；没被占时就是切换。
+ */
+export function toggleShownMargin(margin: CommentMargin, edge: RightEdge | null): void {
+    if (edge?.taken.value !== true) {
+        margin.toggle();
+        return;
+    }
+    edge.yield();
+    if (!margin.on.value) margin.toggle();
 }
 
 /** 没有绑定作品（没有项目分区）时：只在这次运行里记着。 */

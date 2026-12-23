@@ -26,6 +26,8 @@ type Props = {
     breadcrumbs?: boolean;
     /** 盖在稿面右缘的薄纸（markdown-editing.md 输出 63）：转成 `editorMarginSheetKey` 注入，只有活动组里当前那一块给 `open`；缺省 null。 */
     marginSheet?: EditorMarginSheet | null;
+    /** 稿面右缘被场景里别的东西占着（markdown-editing.md 输出 33）：转成 `editorEdgeTakenKey` 注入，控件的批注页边先不画；缺省 false。 */
+    edgeTaken?: boolean;
     /** 作品名，面包屑的第一段；缺省 null（写“作品”）。 */
     workTitle?: string | null;
 };

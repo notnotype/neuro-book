@@ -289,9 +289,24 @@ describe("场景与双维命令与 Storage 持久化", () => {
             const [name, toggle] = steps[at]!;
             expect(await toggle()).toEqual({ok: true, value: null});
             expect(open()).toEqual([name]);
+            // 编辑器自己的批注页边是第四样：占着时先不画，要用时请占着的让开。
+            expect(scenes.state.rightEdgeTaken).toBe(true);
+            scenes.actions.yieldRightEdge();
+            expect(open()).toEqual([]);
+            expect(scenes.state.rightEdgeTaken).toBe(false);
+            expect(await toggle()).toEqual({ok: true, value: null});
         }
         expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toEqual({ok: true, value: null});
         expect(open()).toEqual([]);
+
+        // 只有写作景的稿纸要让：别的场景、IDE 模式里展开着搭子，批注页边照画。
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
+        expect(scenes.state.rightEdgeTaken).toBe(true);
+        await commands[SET_MODE_COMMAND].run({mode: "ide"});
+        expect(scenes.state.rightEdgeTaken).toBe(false);
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
+        expect(scenes.state.rightEdgeTaken).toBe(false);
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: WRITING_SCENE_ID});
 
         expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({sheetId: "nbook.plot.other"})).toMatchObject({ok: false, code: "unavailable"});
         await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
