@@ -39,16 +39,21 @@ interface Generation {
 
 const CHAPTER: InlineChapterSource = {
     open: () => ({
-        beats: shallowRef([{id: "b1", order: 1, text: "掏钱买单", detail: "掏钱买单 · 星瑕", written: true}]),
+        beats: shallowRef([
+            {id: "b1", order: 1, text: "掏钱买单", detail: "掏钱买单 · 星瑕", written: true, quote: "他掏"},
+            {id: "b2", order: 2, text: "雨檐下僵持", detail: "雨檐下僵持 · 星瑕、星瑾", written: false, quote: null},
+            {id: "b3", order: 3, text: "回家复盘", detail: "回家复盘 · 星瑕", written: false, quote: null},
+        ]),
         knowing: shallowRef([{id: "k1", text: "星瑾还不知道哥哥是谁", guarded: true}]),
         foreshadows: shallowRef<readonly string[]>([]),
     }),
 };
 
-function harness(markdown: string, options: {readonly assist?: AiAssist; readonly commands?: readonly string[]} = {}) {
+function harness(markdown: string, options: {readonly assist?: AiAssist; readonly immersive?: boolean; readonly commands?: readonly string[]} = {}) {
     const scroller = document.createElement("div");
     const element = document.createElement("div");
-    scroller.append(element);
+    const foot = document.createElement("div");
+    scroller.append(element, foot);
     document.body.append(scroller);
     const editor = new Editor({element, extensions: createMarkdownEditorExtensions({language, placeholder: "", host: {base: () => BASE, assets: null, chips: {targets: schemeTargets, fileIcon: () => null as never}}, commentMarkerLabel: null})});
     editor.view.updateState(EditorState.create({doc: codecFor(editor.schema, language).read(markdown).doc, plugins: editor.state.plugins}));
@@ -85,7 +90,7 @@ function harness(markdown: string, options: {readonly assist?: AiAssist; readonl
     const text = createHostTextEngine({locale: "zh-CN"});
     text.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
     const wrapper = mount(MarkdownMenus, {
-        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null},
+        props: {editor: markRaw(editor), scroller, editing, menus, readonly: false, binding: "a", marginDrawn: false, sheet: null, base: () => BASE, address: BASE, media: null, immersive: options.immersive ?? false, foot},
         attachTo: document.body,
         global: {provide: {[markdownInlineAiKey as symbol]: service, [TEXT_PORT_KEY as symbol]: text.port}},
     });
@@ -146,7 +151,7 @@ describe("改写", () => {
         key(input(), {key: "Enter"});
         await flushPromises();
         expect(generations).toHaveLength(1);
-        expect(generations[0]!.request).toMatchObject({task: "rewrite", instruction: "更笨拙一点", selection: "他掏出一叠钱。", before: "", after: "后来下雨了。", beats: ["掏钱买单 · 星瑕"], knowing: ["星瑾还不知道哥哥是谁"], previous: ""});
+        expect(generations[0]!.request).toMatchObject({task: "rewrite", instruction: "更笨拙一点", selection: "他掏出一叠钱。", before: "", after: "后来下雨了。", beats: ["掏钱买单 · 星瑕", "雨檐下僵持 · 星瑕、星瑾", "回家复盘 · 星瑕"], knowing: ["星瑾还不知道哥哥是谁"], previous: ""});
 
         generations[0]!.text("他慌忙");
         await waitUntil("新稿边来边画", () => texts(".nb-inline-draft-add").join("") === "他慌忙");
@@ -190,7 +195,7 @@ describe("改写", () => {
         expect(document.querySelector("[data-inline-ai-caution]")).toBeNull();
         await click("[data-inline-ai-submit]");
         expect(generations[0]!.request.knowing).toEqual([]);
-        expect(generations[0]!.request.beats).toHaveLength(1);
+        expect(generations[0]!.request.beats).toHaveLength(3);
     });
 
     it("换一版：带上前一版，两版之间能翻；停下回到写好的那一版", async () => {
@@ -311,5 +316,96 @@ describe("入口", () => {
         expect(executed).toEqual([{command: "nbook.agent.reference-files", args: {addresses: [BASE]}}]);
         expect(generations).toEqual([]);
         expect(document.querySelector("[data-inline-ai-prompt]")).toBeNull();
+    });
+});
+
+describe("写新稿", () => {
+    const options = (): string[] => [...document.querySelectorAll('[role="option"]')].map((element) => element.textContent?.replace(/\s+/gu, " ").trim() ?? "");
+    const typeSlash = async (editor: Editor, trigger: string): Promise<void> => {
+        editor.commands.focus("end");
+        editor.commands.splitBlock();
+        editor.commands.insertContent(trigger);
+        await flushPromises();
+    };
+    const plain = (editor: Editor): string[] => {
+        const lines: string[] = [];
+        editor.state.doc.forEach((node) => void lines.push(node.textContent));
+        return lines;
+    };
+
+    it("行首打“、”：没写的拍排在最前，回车按第一拍起稿；写完是新稿，采纳落进正文，撤回一步退掉", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        await typeSlash(editor, "、");
+        expect(options().slice(0, 3)).toEqual([expect.stringContaining("拍 2 · 雨檐下僵持"), expect.stringContaining("拍 3 · 回家复盘"), expect.stringContaining("续写下一段")]);
+        key(editor.view.dom, {key: "Enter"});
+        await flushPromises();
+        expect(generations.map(({request}) => [request.task, request.beat, request.before])).toEqual([["beat", "雨檐下僵持 · 星瑕、星瑾", "他掏钱。"]]);
+        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        await flushPromises();
+        expect(plain(editor)).toEqual(["他掏钱。", ""]);
+        await click("[data-inline-ai-accept]");
+        expect(plain(editor)).toEqual(["他掏钱。", "雨落下来。"]);
+        await click("[data-inline-ai-undo-action]");
+        expect(plain(editor)).toEqual(["他掏钱。", ""]);
+    });
+
+    it("按拍名筛，筛不出拍时只剩对得上的；上下键换一拍", async () => {
+        const {editor, generations} = harness("他掏钱。\n");
+        await typeSlash(editor, "/回家");
+        expect(options()).toEqual([expect.stringContaining("拍 3 · 回家复盘")]);
+        editor.commands.deleteRange({from: editor.state.selection.from - 2, to: editor.state.selection.from});
+        await flushPromises();
+        // 筛选时选中的那一拍留着，往上是前一拍。
+        key(editor.view.dom, {key: "ArrowUp"});
+        await flushPromises();
+        key(editor.view.dom, {key: "Enter"});
+        await flushPromises();
+        expect(generations.map(({request}) => request.beat)).toEqual(["雨檐下僵持 · 星瑕、星瑾"]);
+    });
+
+    it("深度共创：文末摆着下一拍，一按就写；写的时候入口让开，不要了连空出来的一段一起收掉", async () => {
+        const {editor, generations} = harness("他掏钱。\n", {assist: "deep", immersive: true});
+        await flushPromises();
+        expect(find("[data-inline-ai-continue]").dataset.inlineAiContinue).toBe("beat");
+        expect(find("[data-inline-ai-continue]").textContent).toContain("雨檐下僵持");
+        await click("[data-inline-ai-beat]");
+        expect(generations[0]!.request.beat).toBe("雨檐下僵持 · 星瑕、星瑾");
+        expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
+        generations[0]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        await flushPromises();
+        await click("[data-inline-ai-reject]");
+        expect(plain(editor)).toEqual(["他掏钱。"]);
+        expect(document.querySelector("[data-inline-ai-continue]")).not.toBeNull();
+
+        await click("[data-inline-ai-pick]");
+        await flushPromises();
+        expect(options()[0]).toContain("拍 2");
+        expect(document.querySelector("[data-inline-ai-continue]")).toBeNull();
+        key(editor.view.dom, {key: "Enter"});
+        await flushPromises();
+        generations[1]!.finish({outcome: "text", text: "雨落下来。", cut: false});
+        await flushPromises();
+        await click("[data-inline-ai-reject]");
+        expect(plain(editor)).toEqual(["他掏钱。"]);
+    });
+
+    it("轻量协作：文末只有一枚胶囊，“继续写”先问想写什么；纯手搓、不在写作景时什么都没有", async () => {
+        const light = harness("他掏钱。\n", {immersive: true});
+        await flushPromises();
+        expect(find("[data-inline-ai-continue]").dataset.inlineAiContinue).toBe("plain");
+        await click("[data-inline-ai-write]");
+        expect(document.querySelector("[data-inline-ai-prompt]")).not.toBeNull();
+        expect(light.generations).toEqual([]);
+        for (const off of [{assist: "manual", immersive: true}, {assist: "deep", immersive: false}] as const) {
+            cleanups.splice(0).reverse().forEach((cleanup) => cleanup());
+            const {editor} = harness("他掏钱。\n", off);
+            await flushPromises();
+            expect(document.querySelector("[data-inline-ai-continue], [data-inline-ai-beats]")).toBeNull();
+            if (off.assist === "manual") {
+                await typeSlash(editor, "/");
+                expect(options().filter((option) => /拍 \d|续写/u.test(option))).toEqual([]);
+                expect(options().length).toBeGreaterThan(0);
+            }
+        }
     });
 });

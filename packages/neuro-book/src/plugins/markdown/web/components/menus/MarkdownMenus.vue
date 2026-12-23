@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /** Markdown 控件的菜单层（同名 .md）：工具栏之外的浮动菜单与它们共用的输入弹层。 */
-import {holdCaret, holdSelection, linksTouching, releaseSelection, removeSlashBlock, selectedRubyText, selectRubyAt, sharedHref} from "@notnotype/nb-markdown/editor";
+import {blockAt, holdCaret, holdSelection, insertSlashBlock, linksTouching, releaseSelection, removeSlashBlock, selectedRubyText, selectRubyAt, sharedHref} from "@notnotype/nb-markdown/editor";
 import {relativeTarget} from "@notnotype/nb-markdown";
 import type {Editor} from "@tiptap/core";
+import {TextSelection} from "@tiptap/pm/state";
 import {computed, inject, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 
 import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
 import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
 
 import {nbookTargets} from "../../host";
@@ -22,7 +24,10 @@ import MarkdownSlashMenu from "./MarkdownSlashMenu.vue";
 import MarkdownStickerCard from "./MarkdownStickerCard.vue";
 import MarkdownStickerMenu from "./MarkdownStickerMenu.vue";
 import MarkdownTextPrompt from "./MarkdownTextPrompt.vue";
+import {useInlineChapter} from "./inline-ai/chapter";
 import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./inline-ai/entries";
+import MarkdownAiBeats from "./inline-ai/MarkdownAiBeats.vue";
+import MarkdownAiContinue from "./inline-ai/MarkdownAiContinue.vue";
 import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
@@ -43,6 +48,10 @@ const props = defineProps<{
     base: () => string | null;
     /** 同一个地址，响应式的：正文里的 AI 按它读这一章的剧情。控件藏着时为 null。 */
     address: string | null;
+    /** 写作景的稿纸：只有它有文末的续写入口与左边的拍标，别处的 Markdown 不是在写正文。 */
+    immersive?: boolean;
+    /** 正文最后一段下面、与文字同宽、不占高度的元素：续写入口与拍标画进这里，跟着正文滚。 */
+    foot?: HTMLElement | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
 }>();
@@ -60,6 +69,17 @@ const cardOpen = computed(() => prompting.value !== null || imageOpen.value || s
 const inlineAi = inject(markdownInlineAiKey, null);
 const aiLayer = useTemplateRef<InstanceType<typeof MarkdownInlineAi>>("aiLayer");
 const aiActive = ref(false);
+const aiUndoable = ref(false);
+const slashOpen = ref(false);
+const aiEnabled = computed(() => inlineAi !== null && props.binding !== null && !props.readonly && inlineAi.assist.value !== "manual");
+/** 不能用时不必读这一章的剧情。 */
+const chapter = useInlineChapter(inlineAi, computed(() => (aiEnabled.value ? props.address : null)));
+const beats = computed(() => chapter.value?.beats.value ?? []);
+const unwritten = computed(() => beats.value.filter((beat) => !beat.written));
+const deep = computed(() => inlineAi?.assist.value === "deep");
+const slashAi = computed(() => (aiEnabled.value ? {beats: unwritten.value, shortcut: props.menus.keyLabel(INLINE_AI_KEY)} : null));
+/** 稿纸底下同时只有一样：正在改稿、起稿菜单开着、撤回条还在时，续写入口让开。 */
+const footShown = computed(() => aiEnabled.value && props.immersive === true && !aiActive.value && !slashOpen.value && !aiUndoable.value);
 const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND)}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
@@ -209,6 +229,50 @@ function onSlashClosed(): void {
     if (insertedBlock !== null && props.editor !== null) removeSlashBlock(props.editor, insertedBlock);
     insertedBlock = null;
 }
+
+/** 起稿时替作者空出来的那一段：稿子没写进来就收掉它，不留一个空行。 */
+let blankBlock: number | null = null;
+function removeBlank(): void {
+    const {editor} = props;
+    const pos = blankBlock;
+    blankBlock = null;
+    if (editor === null || pos === null) return;
+    const node = editor.state.doc.nodeAt(pos);
+    if (node === null || node.type.name !== "paragraph" || node.content.size > 0 || editor.state.doc.childCount < 2) return;
+    editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize).setMeta("addToHistory", false));
+}
+function startDraft(beat: InlineBeat | null): void {
+    blankBlock = insertedBlock;
+    if (aiLayer.value?.open(beat === null ? {task: "continue", start: true} : {task: "beat", beat, start: true}) !== true) removeBlank();
+}
+/** 光标放到全文末尾；最后一块放不了字（表格、图、代码）时在后面空出一段。 */
+function caretToEnd(editor: Editor): void {
+    const {doc, schema} = editor.state;
+    const last = doc.lastChild;
+    const tr = editor.state.tr.setMeta("addToHistory", false);
+    if (last === null || !last.isTextblock || last.type.spec.code === true) {
+        blankBlock = doc.content.size;
+        tr.insert(doc.content.size, schema.nodes.paragraph!.create());
+    }
+    editor.view.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)));
+}
+function continueAtEnd(beat: InlineBeat | null): void {
+    const {editor} = props;
+    if (editor === null) return;
+    caretToEnd(editor);
+    if (aiLayer.value?.open(beat === null ? {task: "continue"} : {task: "beat", beat, start: true}) !== true) removeBlank();
+}
+/** 在文末另起一段打 `/`，等于替作者打开起稿菜单；放弃时这一段收掉（同块按钮的 `+`）。 */
+function pickBeat(): void {
+    const {editor} = props;
+    if (editor === null) return;
+    const {doc} = editor.state;
+    const target = doc.lastChild === null ? null : blockAt(doc, doc.content.size - 1);
+    if (target === null) return;
+    editor.commands.focus(null, {scrollIntoView: false});
+    onInserted(insertSlashBlock(editor, target, "after"));
+    editor.commands.scrollIntoView();
+}
 const anchor = computed(() => (props.editor === null ? null : selectionAnchor(props.editor, props.scroller)));
 /** 输入卡片各自的文字：标题（输入框的读屏名称）、移除的动作与它的图标。 */
 const PROMPTS: Readonly<Record<PromptKind, {readonly label: string; readonly remove: "ruby-remove" | "link-remove"; readonly removeIcon?: string}>> = {
@@ -316,7 +380,10 @@ defineExpose({
         :menus="props.menus"
         :readonly="props.readonly"
         :binding="props.binding"
+        :ai="slashAi"
         @prompt="openPrompt"
+        @draft="startDraft"
+        @open="(open) => { slashOpen = open; }"
         @closed="onSlashClosed"
     />
     <MarkdownStickerMenu
@@ -402,9 +469,49 @@ defineExpose({
         :editor="props.editor"
         :menus="props.menus"
         :service="inlineAi"
-        :readonly="props.readonly"
+        :enabled="aiEnabled"
         :binding="props.binding"
+        :chapter="chapter"
         :address="props.address"
         @active="(active) => { aiActive = active; }"
+        @undoable="(undoable) => { aiUndoable = undoable; }"
+        @done="(wrote) => { if (wrote) blankBlock = null; else removeBlank(); }"
     />
+    <Teleport v-if="props.foot != null" :to="props.foot">
+        <Transition name="markdown-ai-foot">
+            <div v-if="footShown" class="markdown-ai-foot">
+                <MarkdownAiContinue
+                    :beat="unwritten[0] ?? null"
+                    :deep="deep"
+                    :caution="chapter?.knowing.value[0]?.text ?? null"
+                    :shortcut="props.menus.keyLabel(INLINE_AI_KEY)"
+                    @continue="continueAtEnd(null)"
+                    @beat="continueAtEnd(unwritten[0] ?? null)"
+                    @pick="pickBeat"
+                />
+            </div>
+        </Transition>
+        <MarkdownAiBeats v-if="deep && aiEnabled && props.immersive === true && props.editor !== null && props.scroller !== null" :editor="props.editor" :beats="beats" :origin="props.foot" :scroller="props.scroller" />
+    </Teleport>
 </template>
+
+<style scoped>
+.markdown-ai-foot {
+    position: absolute;
+    top: 24px;
+    right: 0;
+    left: 0;
+    display: flex;
+    justify-content: center;
+    container-type: inline-size;
+}
+
+/* 离场不做动画：让位给的那一样（浮笺、菜单）当即出现，两样不能叠着。 */
+.markdown-ai-foot-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.markdown-ai-foot-enter-from {
+    opacity: 0;
+}
+</style>

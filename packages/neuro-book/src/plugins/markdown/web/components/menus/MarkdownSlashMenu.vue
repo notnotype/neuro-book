@@ -11,13 +11,24 @@ import {computed, inject, onBeforeUnmount, ref, shallowRef, useId, watch} from "
 import {EDITING_ACTIONS, EDITOR_SLASH_POINT} from "nbook/plugins/editor/shared/contracts";
 import type {EditingActionId, EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
+import type {InlineBeat} from "nbook/plugins/inline-ai/shared/contracts";
+import {usePluginText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../../../locales/zh-CN.json";
 import {markdownReportKey} from "../../parts/report";
 import {markdownStickerPickerKey} from "../../parts/stickers";
 
-const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null}>();
-const emit = defineEmits<{(event: "prompt", action: "bilingual" | "image" | "sticker"): void; (event: "closed"): void}>();
+/** 本章还没写的拍，与续写的按键写法。 */
+interface SlashAi {readonly beats: readonly InlineBeat[]; readonly shortcut: string}
+const props = defineProps<{editor: Editor | null; scroller: HTMLElement | null; editing: EditorEditing; menus: EditorMenus; readonly: boolean; binding: string | null; /** 正文里的 AI 能起稿的几项；没有任何入口时为 null。 */ ai?: SlashAi | null}>();
+const emit = defineEmits<{(event: "prompt", action: "bilingual" | "image" | "sticker"): void; (event: "closed"): void;
+    /** 选了起稿的一项：按这一拍写，或（null）接着写下一段。`/查询` 已经删掉，光标在原处。 */
+    (event: "draft", beat: InlineBeat | null): void;
+    /** 菜单显示、收起。 */
+    (event: "open", open: boolean): void}>();
 
 const report = inject(markdownReportKey, null);
+const text = usePluginText<typeof zhCN>("nbook.markdown");
 
 const BUILTIN: ReadonlyArray<{readonly id: string; readonly actions: ReadonlyArray<EditingActionId>}> = [
     {id: "basic", actions: ["paragraph", "heading-1", "heading-2", "heading-3"]},
@@ -26,6 +37,10 @@ const BUILTIN: ReadonlyArray<{readonly id: string; readonly actions: ReadonlyArr
 ];
 /** 没装表情包插件时“块”组里没有“表情”（输出 11、62）。 */
 const hasStickers = inject(markdownStickerPickerKey, null) !== null;
+
+/** 起稿两类选项的 id；与编辑动作、贡献项的 id 不撞。 */
+const BEAT_ITEM = "draft-beat:";
+const CONTINUE_ITEM = "draft-continue";
 
 /** 菜单的状态只在组件里，不写插件视图（`MarkdownControl.md`）。 */
 const match = shallowRef<SlashMatch | null>(null);
@@ -65,7 +80,23 @@ const groups = computed<SuggestionMenuGroup[]>(() => {
             .filter((entry) => entry.enabled && matches(entry.label, query))
             .map((entry) => ({id: `contributed:${entry.id}`, label: entry.label, ...(entry.icon === null ? {} : {iconClass: entry.icon})})),
     };
-    return [...builtin, contributed].filter((group) => group.items.length > 0);
+    // 有没写的拍时起稿排在最前：在一章里打 `/` 多半是为了它；没有时只有续写，排在内置的后面。
+    const beats = props.ai?.beats ?? [];
+    const planned: SuggestionMenuGroup = {
+        id: "beats",
+        label: text("ai.beatsGroup"),
+        items: beats.filter((beat) => matches(beat.text, query)).map((beat) => ({
+            id: `${BEAT_ITEM}${beat.id}`,
+            label: text("ai.beatOption", {order: beat.order, text: beat.text}),
+            iconClass: "i-lucide-pen-line",
+            ...(beat === beats[0] ? {hint: text("ai.nextHint")} : {}),
+        })),
+    };
+    const next: SuggestionMenuGroup = {
+        id: "continue",
+        items: props.ai == null || !matches(text("ai.continueNext"), query) ? [] : [{id: CONTINUE_ITEM, label: text("ai.continueNext"), iconClass: "i-lucide-text-cursor-input", hint: props.ai.shortcut}],
+    };
+    return (beats.length > 0 ? [planned, next, ...builtin, contributed] : [...builtin, next, contributed]).filter((group) => group.items.length > 0);
 });
 const options = computed(() => suggestionMenuOptions(groups.value));
 const open = computed(() => match.value !== null && !composing.value && !props.readonly && options.value.length > 0);
@@ -88,7 +119,11 @@ function choose(id: string): void {
     if (editor === null) return;
     removeSlashQuery(editor);
     match.value = null;
-    if (id.startsWith("contributed:")) props.menus.runContributed(EDITOR_SLASH_POINT, id.slice("contributed:".length));
+    if (id === CONTINUE_ITEM) emit("draft", null);
+    else if (id.startsWith(BEAT_ITEM)) {
+        const beat = props.ai?.beats.find((item) => item.id === id.slice(BEAT_ITEM.length));
+        if (beat !== undefined) emit("draft", beat);
+    } else if (id.startsWith("contributed:")) props.menus.runContributed(EDITOR_SLASH_POINT, id.slice("contributed:".length));
     else if (id === "bilingual" || id === "image" || id === "sticker") emit("prompt", id);
     else props.menus.run(id as EditingActionId);
 }
@@ -175,6 +210,8 @@ watch(() => [open.value, activeId.value] as const, ([isOpen, id]) => {
         dom.removeAttribute("aria-activedescendant");
     }
 }, {flush: "post"});
+
+watch(open, (now) => emit("open", now));
 
 // 触发结束才算放弃 `+`（选了一项、Esc、失焦、光标离开）。组字与筛不出项时只是暂时不显示，触发还在。
 watch(match, (next, previous) => {

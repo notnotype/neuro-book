@@ -18,11 +18,11 @@ const person = (name: string, items: readonly StageKnowing[]): StagePerson => ({
 
 describe("本章的拍", () => {
     it("只有排了还没写的算没写：写过、正文挪走了的再起稿会写重", () => {
-        expect(inlineBeats([beat("a", 1, "written"), beat("b", 2, "planned"), beat("c", 3, "lost")], text).map((item) => [item.order, item.written])).toEqual([[1, true], [2, false], [3, true]]);
+        expect(inlineBeats([beat("a", 1, "written"), beat("b", 2, "planned"), beat("c", 3, "lost")], new Map([["a-t", "他掏出一叠钱"], ["c-t", "早就删掉的一句"]]), text).map((item) => [item.order, item.written, item.quote])).toEqual([[1, true, "他掏出一叠钱"], [2, false, null], [3, true, null]]);
     });
 
     it("交给模型的说法带说明、人物与地点；拍没写地点时用它那一场的", () => {
-        const [plain, full] = inlineBeats([beat("a", 1, "planned"), beat("b", 2, "planned", {description: "他先看见灯", participants: ["星瑕", "星瑾"], place: "码头"})], text);
+        const [plain, full] = inlineBeats([beat("a", 1, "planned"), beat("b", 2, "planned", {description: "他先看见灯", participants: ["星瑕", "星瑾"], place: "码头"})], new Map(), text);
         expect(plain!.detail).toBe("a 的一句话 · 钟楼");
         expect(full!.detail).toBe("b 的一句话 · 他先看见灯 · 星瑕、星瑾 · 码头");
     });

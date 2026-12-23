@@ -19,7 +19,8 @@ import {useChapterReads} from "./chapter-reads";
 import type {PlotBeatsSharedStore} from "./shared-store";
 import {buildBeatIndex} from "./story-beat-model";
 
-export function inlineBeats(beats: readonly CheatBeat[], text: PlotText): readonly InlineBeat[] {
+/** `quotes`：讲述 id 到它在正文里的原句。 */
+export function inlineBeats(beats: readonly CheatBeat[], quotes: ReadonlyMap<string, string>, text: PlotText): readonly InlineBeat[] {
     return beats.map(({telling, beat, orderIndex, status, sceneTitle}) => ({
         id: telling.id,
         order: orderIndex,
@@ -27,6 +28,7 @@ export function inlineBeats(beats: readonly CheatBeat[], text: PlotText): readon
         detail: [beat.text.trim(), beat.description?.trim() ?? "", ...[beat.participants.join(text("fmt.list")), beat.place ?? sceneTitle ?? ""].filter((part) => part !== "")].filter((part) => part !== "").join(text("fmt.dot")),
         // 写过但对应的正文挪走了的也不算没写：再起稿会写重。
         written: status !== "planned",
+        quote: status === "written" ? quotes.get(telling.id) ?? null : null,
     }));
 }
 
@@ -58,13 +60,14 @@ export function inlineChapterSource(options: {readonly reads: CanonReads; readon
                 return id !== null && index.value?.chapterById.has(id) === true ? id : null;
             });
             const beats = computed(() => (state.value === null || index.value === null || chapterId.value === null ? [] : chapterBeats(state.value, index.value, chapterId.value)));
+            const quotes = computed(() => new Map((beatsStore.snapshot.value?.changes ?? []).flatMap((change) => change.told.flatMap((telling): Array<[string, string]> => (telling.quote === undefined ? [] : [[telling.id, telling.quote]])))));
             // 不是一章的文件不必为它读剧情。
             watch(() => [parseBinderChapterId(address.value), reads.connection.value] as const, ([id, connection]) => {
                 if (id !== null && connection === "online") void beatsStore.ensureLoaded();
             }, {immediate: true});
             const {foreshadows, people} = useChapterReads({reads, client, beatsStore, chapterId, beats, text});
             return {
-                beats: computed(() => inlineBeats(beats.value, text)),
+                beats: computed(() => inlineBeats(beats.value, quotes.value, text)),
                 knowing: computed(() => inlineKnowing(people.value, text)),
                 foreshadows: computed(() => foreshadows.value.map((item) => (item.note === null ? item.name : text("fmt.labeled", {label: item.name, value: item.note})))),
             };

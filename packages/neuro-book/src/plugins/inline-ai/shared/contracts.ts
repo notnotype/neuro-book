@@ -89,7 +89,10 @@ export interface InlineBeat {
     readonly text: string;
     /** 交给模型的完整说法（带人物、地点、说明）。 */
     readonly detail: string;
+    /** 正文里已经有它（或写过、对应的正文挪走了）：起稿菜单与续写不再提它。 */
     readonly written: boolean;
+    /** 写过的拍在正文里的原句，拍标按它找段落；没写过为 null。 */
+    readonly quote: string | null;
 }
 
 /** 在场的某人还不知道（或误信、起疑）的一件事：写的时候不能让他露出知道的样子。 */

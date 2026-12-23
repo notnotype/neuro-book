@@ -3,6 +3,7 @@ import type {Component} from "vue";
 
 import {provideEditorText} from "nbook/plugins/editor/web/lab/editor-text";
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type MarkdownAiContinue from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue";
 import type MarkdownAiFailure from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiFailure.vue";
 import type MarkdownAiPrompt from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiPrompt.vue";
 import type MarkdownAiReview from "nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue";
@@ -23,6 +24,7 @@ const PAPER = "mx-auto w-full max-w-[606px] [container-type:inline-size]";
 const CONTEXTS = [{id: "beats", count: 5, on: true}, {id: "knowing", count: 3, on: true}, {id: "foreshadows", count: 2, on: false}] as const;
 const PROMPT = {task: "rewrite", beat: null, contexts: CONTEXTS, caution: "星瑾还不知道哥哥就是魔法少女", failure: null, tooLong: false, handoff: true, instruction: "加强掏钱的笨拙感，补星瑾指尖一僵"} as const;
 const REVIEW = {kind: "rewrite", streaming: false, version: 1, versions: 1, accepted: 3, total: 3, length: 86, cut: false, failure: null, handoff: true} as const;
+const NEXT = {beat: {id: "b4", order: 4, text: "离开书店，兄妹在雨檐下短暂僵持", detail: "", written: false, quote: null}, deep: false, caution: "星瑾还不知道哥哥就是魔法少女", shortcut: "Ctrl+J"} as const;
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof MarkdownImageCard>({
@@ -65,6 +67,17 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {...REVIEW, versions: 2}}},
         ],
         load: async () => withText(createSubjectFixture<typeof MarkdownAiReview>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiReview.vue")).default, {events: ["stop", "accept", "reject", "again", "refine", "step", "handoff", "settings"], frame: PAPER})),
+    }),
+    defineLabFixture<typeof MarkdownAiContinue>({
+        component: "MarkdownAiContinue",
+        scenes: [
+            {id: "light", label: "轻量协作：很淡的胶囊", input: {props: NEXT}},
+            {id: "deep", label: "深度共创：摆着下一拍", input: {props: {...NEXT, deep: true}}},
+            {id: "deep-done", label: "深度共创，拍都写了：退回胶囊", input: {props: {...NEXT, deep: true, beat: null}}},
+            {id: "no-caution", label: "没有要留意的事", input: {props: {...NEXT, deep: true, caution: null}}},
+            {id: "english", label: "英文界面", input: {props: {...NEXT, deep: true, caution: "Jin doesn't know who her brother is"}}},
+        ],
+        load: async () => withText(createSubjectFixture<typeof MarkdownAiContinue>((await import("nbook/plugins/markdown/web/components/menus/inline-ai/MarkdownAiContinue.vue")).default, {events: ["continue", "beat", "pick"], frame: PAPER})),
     }),
     defineLabFixture<typeof MarkdownAiFailure>({
         component: "MarkdownAiFailure",

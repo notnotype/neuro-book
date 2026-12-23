@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /** 正文里的 AI 一层（同名 .md）：把一次改稿的几张界面放进草稿下面的位置，连同刚采纳后的撤回条。 */
 import type {Editor} from "@tiptap/core";
-import {computed, effectScope, nextTick, onBeforeUnmount, onScopeDispose, shallowRef, useTemplateRef, watch} from "vue";
-import type {EffectScope} from "vue";
+import {computed, nextTick, onBeforeUnmount, toRef, useTemplateRef, watch} from "vue";
 
 import type {EditorMenus} from "nbook/plugins/editor/shared/contracts";
 import type {InlineAiService, InlineChapter, InlineFailure} from "nbook/plugins/inline-ai/shared/contracts";
@@ -23,12 +22,20 @@ const props = defineProps<{
     editor: Editor | null;
     menus: EditorMenus;
     service: InlineAiService;
-    readonly: boolean;
+    /** 此刻能不能用：可写、作者没选纯手搓。变成假时这一次作废。 */
+    enabled: boolean;
     binding: string | null;
+    chapter: InlineChapter | null;
     /** 正在编辑的文件的地址；控件藏着时为 null。 */
     address: string | null;
 }>();
-const emit = defineEmits<{(event: "active", active: boolean): void}>();
+const emit = defineEmits<{
+    (event: "active", active: boolean): void;
+    /** 撤回条出现、收起。 */
+    (event: "undoable", undoable: boolean): void;
+    /** 一次改稿收尾了；`wrote` 是写进了正文。 */
+    (event: "done", wrote: boolean): void;
+}>();
 
 const text = usePluginText<typeof zhCN>("nbook.markdown");
 
@@ -37,39 +44,30 @@ const host = document.createElement("div");
 host.className = "nb-inline-draft-host";
 host.dataset.inlineDraftHost = "";
 
-const enabled = computed(() => props.binding !== null && !props.readonly && props.service.assist.value !== "manual");
-/** 作者选了纯手搓、文件只读时不必读这一章的剧情。 */
-const address = computed(() => (enabled.value ? props.address : null));
-const chapter = shallowRef<InlineChapter | null>(null);
-let chapterScope: EffectScope | null = null;
-watch(() => props.service.chapterSource.value, (source) => {
-    chapterScope?.stop();
-    chapterScope = null;
-    chapter.value = null;
-    if (source === null) return;
-    chapterScope = effectScope(true);
-    chapter.value = chapterScope.run(() => source.open(address)) ?? null;
-}, {immediate: true});
-onScopeDispose(() => chapterScope?.stop());
-
 const session = createInlineAiSession({
     editor: () => props.editor,
     service: props.service,
-    chapter,
+    chapter: toRef(props, "chapter"),
     host,
     labels: () => ({accept: text("ai.hunkAccept"), reject: text("ai.hunkReject")}),
 });
 const {phase, task, beat, instruction, contexts, caution, failure, tooLong, view, applied, current, version, versions} = session;
 
+/** 正在把稿写进正文：草稿随写入收掉，收尾时靠它分辨是写了还是不要了。 */
+let accepting = false;
 const active = computed(() => phase.value !== "idle");
-watch(active, (now) => emit("active", now), {flush: "sync"});
+watch(active, (now) => {
+    emit("active", now);
+    if (!now) emit("done", accepting);
+}, {flush: "sync"});
+watch(() => applied.value !== null, (now) => emit("undoable", now), {flush: "sync"});
 const kind = computed(() => (task.value === "rewrite" ? "rewrite" as const : "insert" as const));
 const accepted = computed(() => view.value?.hunks.filter((hunk) => hunk.accepted).length ?? 0);
 const length = computed(() => [...(current.value?.text ?? "").replace(/\s+/gu, "")].length);
 const handoff = computed(() => props.menus.has(HANDOFF_COMMAND));
 
 // 换文档、变只读、改成纯手搓：这一次作废。控件在存下编辑状态之前已经收掉草稿，这里再收一次不改什么。
-watch(() => [props.binding, enabled.value] as const, () => {
+watch(() => [props.binding, props.enabled] as const, () => {
     session.close();
     session.dismissUndo();
 }, {flush: "sync"});
@@ -92,7 +90,10 @@ function close(): void {
     focusBody();
 }
 function accept(): void {
-    if (session.accept()) focusBody();
+    accepting = true;
+    const wrote = session.accept();
+    accepting = false;
+    if (wrote) focusBody();
 }
 function undo(): void {
     session.undo();
@@ -110,7 +111,7 @@ function openSettings(reason: InlineFailure): void {
 defineExpose({
     /** 开一份草稿；已经开着时把焦点放回输入框，不丢写了一半的要求。开不了返回 false。 */
     open: (request: OpenInline): boolean => {
-        if (!enabled.value) return false;
+        if (!props.enabled) return false;
         if (phase.value === "prompt" && request.start !== true) {
             promptCard.value?.focus();
             return true;
@@ -120,9 +121,8 @@ defineExpose({
     /** 选区菜单里点了一项。 */
     act: (action: InlineAiAction): void => {
         if (action === "handoff") toCompanion();
-        else if (enabled.value) session.open({task: "rewrite", instruction: action === "expand" ? text("ai.expandPreset") : action === "tone" ? text("ai.tonePreset") : ""});
+        else if (props.enabled) session.open({task: "rewrite", instruction: action === "expand" ? text("ai.expandPreset") : action === "tone" ? text("ai.tonePreset") : ""});
     },
-    chapter,
 });
 </script>
 

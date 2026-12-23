@@ -638,6 +638,11 @@
     animation: nb-inline-draft-in var(--motion-base) var(--ease-layout);
 }
 
+/* 段距同正文：收下以后几段不挪位置。 */
+.nb-markdown .nb-inline-draft-added > p + p {
+    margin-top: var(--markdown-block-gap, 0.75em);
+}
+
 /* 不要这几段：留一条压淡的划线稿，还能点回来。 */
 .nb-markdown .nb-inline-draft-added[data-rejected] {
     opacity: 0.45;

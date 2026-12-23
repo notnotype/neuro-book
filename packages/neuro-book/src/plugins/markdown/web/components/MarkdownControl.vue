@@ -598,7 +598,9 @@ const requestNewProperty = (): void => {
 const onBodyKeydown = (event: KeyboardEvent): void => {
     if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const current = editor;
-    if (current === null || properties.value === null || !current.state.selection.empty || !current.isFocused) return;
+    if (current === null || properties.value === null || !current.state.selection.empty) return;
+    // 改稿的输入框排在正文里，但不是正文。
+    if (event.target instanceof Element && event.target.closest("[data-inline-draft-host]") !== null) return;
     if (current.state.selection.from !== Selection.atStart(current.state.doc).from) return;
     event.preventDefault();
     properties.value.focusLast();
@@ -630,6 +632,8 @@ watch(() => paperOptions?.value, async () => {
     if (!anchor.isConnected) return;
     box.scrollTop += anchor.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
 }, {flush: "pre"});
+/** 正文之后、与文字同宽、不占高度：文末的续写入口与拍标画进这里（`menus/MarkdownMenus.md`）。 */
+const foot = ref<HTMLElement | null>(null);
 const wide = ref(false);
 let measure = 720;
 let shellObserver: ResizeObserver | null = null;
@@ -805,9 +809,10 @@ onBeforeUnmount(() => {
             <div class="markdown-control">
                 <MarkdownProperties v-if="frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <div ref="root" @keydown="onBodyKeydown"></div>
+                <div ref="foot" class="markdown-control__foot"></div>
             </div>
         </div>
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" :immersive="immersive" :foot="foot" />
         <ImagePreviewDialog
             v-if="stickerPreview !== null"
             v-model:open="stickerPreviewOpen"
@@ -935,6 +940,11 @@ onBeforeUnmount(() => {
 /* 属性面板与正文第一块之间比段距宽一些：面板是关于这一章的资料，不是正文（第 2 轮评审稿）。 */
 .markdown-control__properties {
     margin: 0 0 28px;
+}
+
+.markdown-control__foot {
+    position: relative;
+    height: 0;
 }
 
 .markdown-control :deep(.markdown-control__prose) {
