@@ -544,9 +544,8 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect((await readdir(home)).includes("evil.mgc")).toBe(true);
     }, 30_000);
 
-    test("对照：yolo 下 ${_@P} 执行了单引号里的 $(...)，uniq 与 jq -i 改写了 HOME 里的文件", async () => {
-        const first = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(0, 1), TIGHTENED_FILES);
-        expect((await readdir(first.home)).includes("PWN_P")).toBe(true);
+    // `${_@P}` 没有对照：pi-natives 18.17.0 的引擎不再执行它展开出的 $(...)（bash 与旧引擎会），上游补上之后又会执行，所以照旧要问。
+    test("对照：yolo 下 uniq 与 jq -i 改写了 HOME 里的文件", async () => {
         const second = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(1, 2), TIGHTENED_FILES);
         expect(await readFile(join(second.home, "exists.txt"), "utf8")).toBe("touch $HOME/PWN\n");
         const third = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(2, 3), TIGHTENED_FILES);

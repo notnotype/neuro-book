@@ -131,10 +131,36 @@ describe("shell", () => {
         expect(await readFile(join(home, "ran.txt"), "utf8").catch(() => null)).toBeNull();
     });
 
+    // 超过管道容量（Linux 上 64 KB）的内建命令输出：pi-natives 18.14 到 18.16 会永远不返回（omp-capabilities.md 踩坑清单 18）。
+    const BUILTIN_FLOODS = [
+        ["循环里的 echo", 'i=0; while [ $i -lt 6000 ]; do echo "line $i xxxxxxxxxxxxxxxxxxxxxxxx"; i=$((i+1)); done', 208_890],
+        ["一条 echo", 'x=$(seq 1 40000); echo "$x"', 228_894],
+        ["一条 printf", "printf 'x%.0s' {1..200000}", 200_000],
+    ] as const;
+
+    test.each(BUILTIN_FLOODS)("输出 21：内建命令写出超过管道容量的输出照常结束、一个字节不少：%s", async (_name, command, bytes) => {
+        const result = await shell({command, timeout: 10});
+        expect(result.status).toBeUndefined();
+        expect(result.details).toMatchObject({exitCode: 0, bytes});
+    }, 20_000);
+
+    test.each(BUILTIN_FLOODS)("只有一个工作线程时也不卡死（旧引擎在这里每次都卡）：%s", async (_name, command, bytes) => {
+        // 线程数在原生模块加载时定，所以另起进程；卡死时命令自己的时限也不生效，靠杀进程收场。
+        const script = `
+            const {executeShell} = await import("@oh-my-pi/pi-natives");
+            let bytes = 0;
+            const result = await executeShell({command: process.env.FLOOD, timeoutMs: 10_000}, (_error, chunk) => { bytes += Buffer.byteLength(chunk); });
+            console.log(JSON.stringify({exitCode: result.exitCode, bytes}));
+            process.exit(0);
+        `;
+        const child = Bun.spawn([process.execPath, "-e", script], {cwd: import.meta.dir, env: {...process.env, TOKIO_WORKER_THREADS: "1", FLOOD: command}, stdout: "pipe", stderr: "inherit", timeout: 15_000, killSignal: "SIGKILL"});
+        const stdout = await new Response(child.stdout).text();
+        expect(await child.exited).toBe(0);
+        expect(JSON.parse(stdout)).toEqual({exitCode: 0, bytes});
+    }, 20_000);
+
     test("输出 21：短输出不留全文；放不下时只交回头尾，全文完整落盘，能分页读回；单行与总量的上限", async () => {
         expect((await shell({command: "echo 短"})).text).not.toContain("全文");
-        // 用 `seq` 一次写出，不用循环里的 `echo`：内建命令写满管道会让 pi-natives 18.14.0 的内嵌 shell 偶发死锁（omp-capabilities.md 踩坑清单），
-        // 这条测的是输出窗口与全文，不测那个上游问题。
         const long = await shell({command: "seq -f '第 %g 行 xxxxxxxxxxxxxxxxxxxx' 1 60000"});
         expect(long.status).toBeUndefined();
         expect(long.text).toContain("第 60000 行");

@@ -7,6 +7,7 @@
 ### 不兼容的改动
 
 - 宿主可以让会话退役（`retire` 指令）：各指令的失败码与快照的 `readOnly.code` 多了 `session-retired`，`hostOnlyCommands` 多了 `retire`，日志多了会话级事件 `retired`。穷举这些码的代码要补一项；旧版本读到退役过的日志得 `log-corrupt`。
+- 导入本包不再接管进程信号（OMP 18.15.0 起的行为）：没有登记 `onProcessInterrupt` 或 `onProcessTermination` 的进程，收到 SIGINT、SIGTERM、SIGHUP 按系统缺省处理或交给宿主自己的监听，不再以 130、143、129 退出。登记了的行为不变；`takeOverOmpProcessHandlers` 交回的 `detached` 现在通常为空。
 
 ### 新增
 
@@ -14,6 +15,15 @@
 - 会话索引（`SessionIndexEntry`）多了可选的 `retired`；`runs` 的每一项多了可选的 `seq`，是那次运行最后一条回复的序号。
 - 会话布局 `SessionLayout` 多了可选的 `sharedWrites`：几个会话共用的根。`write` 覆盖其中已有的文件时，内容要与这个会话上次见到的一样，否则得新的失败码 `stale-write`、不写。不给时行为不变。
 - 会话表的 `opened` 回调的载荷多了 `notices`（打开时还没取走的提醒）；回调里同步发给这个会话的指令，排在引起这次打开的那条指令之前。
+
+### 改动
+
+- OMP（`@oh-my-pi/pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils`）升到 18.17.0。`shell` 工具随之换了内嵌引擎，行为贴近 bash 5.3：`exec` 与 `trap … EXIT` 生效，报错文字改成 `bash: line 1: …`。模型目录多了 `modular` 与 `scaleway` 两家服务商。
+- `bash` 方言的花括号展开随新引擎改：没有引号的空分支不再留下空参数（`git {push,}` 按 `git push` 比对规则），带前导零的序列补零（`{01..3}`）；大小写混用的字母序列与两端是其它单个字符的序列（`{-..-}`）按看不懂处理。
+
+### 修复
+
+- `shell` 工具里内建命令（`echo`、`printf`）的输出超过 64 KB 时可能永远不返回，超时与中止也停不下来。
 
 ## [0.3.0] - 2026-12-23
 

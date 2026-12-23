@@ -2,8 +2,8 @@
  * `nbstory ask`（docs/specs/story/qa.md 输出 12 到 14、26）：进度写标准错误，答案或文字回复写标准输出；`--continue`
  * 在已有对话里追问。由 main.ts 动态导入，只有这条命令才加载 OMP。
  *
- * 中断信号（Ctrl-C）只中止这一问：引擎收尾、写下“中断”的记录后才以 130 退出。OMP 一被导入就装上自己的 SIGINT
- * 处理（跑完登记的清理就以 130 退出），所以收尾经 nb-harness 的 onProcessInterrupt 登记：回调中止这一问，
+ * 中断信号（Ctrl-C）只中止这一问：引擎收尾、写下“中断”的记录后才以 130 退出。收尾经 nb-harness 的
+ * onProcessInterrupt 登记，它会装上 OMP 的 SIGINT 处理（跑完登记的清理就以 130 退出）：回调中止这一问，
  * 等这条命令把记录写完、输出写完再返回，OMP 随后退出。
  */
 

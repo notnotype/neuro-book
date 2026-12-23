@@ -59,7 +59,7 @@
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
         "@notnotype/nb-time": "workspace:*",
         "@notnotype/owned-process": "workspace:*",
-        "@oh-my-pi/pi-natives": "18.14.0",
+        "@oh-my-pi/pi-natives": "18.17.0",
         "@vue/reactivity": "^3.5.39",
         "acorn": "^8.15.0",
         "commander": "^14.0.2",

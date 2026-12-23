@@ -1,5 +1,5 @@
 /**
- * `shell`（docs/specs/agent/builtin-tools.md 输出 18–22）：`pi-natives` 内嵌的 brush shell。套件只管前台；宿主给了 `ShellBackground` 时
+ * `shell`（docs/specs/agent/builtin-tools.md 输出 18–22）：`pi-natives` 内嵌的 bash 兼容 shell。套件只管前台；宿主给了 `ShellBackground` 时
  * `async: true` 的命令准备好之后交给宿主转后台（任务的登记、寿命与输出文件是宿主的事）。
  *
  * 输出的回调不等异步，所以回调里只做同步的事（同 omp 的 `OutputSink`）：内存里留开头与结尾，放不下之后同步追加到一个本地临时文件；命令

@@ -5,7 +5,7 @@
  * 出错时也给树，漏掉的命令规则就看不到。
  *
  * 不判只读（输出 16）：靠解析命令行判只读，三轮审查每轮都找到新的免问执行的写法（长选项缩写、通配符展开成选项、`${x@P}`），
- * 而且 `shell` 跑在 brush 里，`sort`、`jq` 这些是它自带的实现，选项与 GNU 工具不同。只读的事交给 `read`、`grep`、`glob`。
+ * 而且 `shell` 跑在 `pi-natives` 内嵌的引擎里，`sort`、`jq` 这些是它自带的实现，选项与 GNU 工具不同。只读的事交给 `read`、`grep`、`glob`。
  *
  * 不判只读之后仍要看展开与赋值（输出 13）：花括号先于命令展开，不展开时拒绝规则看不到 `git {init,-q}` 里的 `git init`；改过的变量
  * 会让后面的程序读别处的配置或启动文件（`HOME=tmp://; git diff`、`BASH_ENV=… bash -c`），放行规则看命令名放不住它们。
@@ -69,6 +69,7 @@ const WRAPPERS: Readonly<Record<string, {readonly flags?: RegExp; readonly takes
     stdbuf: {flags: /^(?:-[ioe]\S+|--(?:input|output|error)=\S+)$/u, takesValue: /^-[ioe]$/u},
 };
 
+const QUOTED_PARTS: ReadonlySet<string> = new Set(["SingleQuoted", "DoubleQuoted", "AnsiCQuoted"]);
 const GLOB_PARTS: ReadonlySet<string> = new Set(["Glob", "ExtendedGlob"]);
 const wordHasExpansion = (word: Word): boolean => (word.parts ?? []).some(function expands(part): boolean {
     switch (part.type) {
@@ -127,7 +128,9 @@ function fieldsOf(word: Word): readonly Field[] | null {
         values = values.flatMap((value) => options.map((option) => value + option));
         if (values.length > MAX_BRACE_FIELDS) return null;
     }
-    return values.map((value) => ({value, literal: false}));
+    // 空分支展开成的空词，词里没有引号时 shell 会丢掉它（`git {push,}` 就是 `git push`），留着会让拒绝规则对不上。
+    const quoted = parts.some((part) => QUOTED_PARTS.has(part.type));
+    return values.filter((value) => value !== "" || quoted).map((value) => ({value, literal: false}));
 }
 
 /** 带花括号的词里一个片段的几种写法（只有花括号有多种）。 */
