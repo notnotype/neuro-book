@@ -213,6 +213,7 @@
         "checkAll": "Test all",
         "cancelChecks": "Stop testing",
         "empty": "No models yet. Once a key is set, the provider's model list is fetched; you can also add one by hand.",
+        "emptyLogin": "No models yet. Once you sign in, the provider's model list is fetched; you can also add one by hand.",
         "enable": "Enable {{name}}",
         "check": "Test {{name}}",
         "checkTip": "Test: send a very short request",

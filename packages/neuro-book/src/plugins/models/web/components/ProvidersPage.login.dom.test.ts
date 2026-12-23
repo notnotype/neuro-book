@@ -88,6 +88,8 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         query<HTMLButtonElement>("[data-provider-advanced]").click();
         await waitUntil("展开更多", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
         for (const selector of ["[data-key-input]", "[data-url-input]", "[data-api-select]", "[data-api-detect-start]"]) expect(document.querySelector(selector)).toBeNull();
+        // 整个详情都不提密钥：没有模型时说的是登录后去取。
+        expect(query("[data-provider-detail]").textContent).not.toContain("填好密钥");
         // 密钥怎么带与请求头是定的，不列。
         expect(query("[data-provider-detail]").textContent).not.toContain("密钥怎么带");
         expect(query("[data-provider-detail]").textContent).not.toContain("请求头");

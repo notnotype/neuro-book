@@ -524,7 +524,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
             <p v-if="rowsFailure !== ''" class="provider-detail__hint provider-detail__hint--error" role="alert" data-rows-failure>{{ text("models.loadFailed", {reason: rowsFailure}) }} <button type="button" class="provider-detail__link nb-ui-focus-ring" @click="emit('reload-rows')">{{ text("models.retry") }}</button></p>
             <Input v-if="!flat" v-model="search" class="provider-detail__search" size="sm" icon-class="i-lucide-search" :placeholder="text('models.search')" :aria-label="text('models.search')" data-models-search />
             <p v-if="rowsLoading && rows.length === 0" class="provider-detail__empty">{{ text("models.loading") }}</p>
-            <p v-else-if="rows.length === 0 && rowsFailure === ''" class="provider-detail__empty">{{ text("models.empty") }}</p>
+            <p v-else-if="rows.length === 0 && rowsFailure === ''" class="provider-detail__empty">{{ login === null ? text("models.empty") : text("models.emptyLogin") }}</p>
             <p v-else-if="needle !== '' && matched.length === 0" class="provider-detail__empty">{{ text("models.noMatch") }}</p>
             <section v-for="group in shown" :key="group.group" class="provider-detail__series">
                 <button v-if="!flat" type="button" class="provider-detail__series-title nb-ui-focus-ring" :aria-expanded="group.open" :disabled="needle !== ''" @click="fold(group.group)">
