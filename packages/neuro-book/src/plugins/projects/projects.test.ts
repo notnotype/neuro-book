@@ -668,7 +668,7 @@ function templateProvider(behaviour: {fail?: "return" | "throw"; seen?: unknown[
     };
 }
 
-describe("Spec projects 输出 30 到 34、验收 25 到 29：作品模板", () => {
+describe("Spec projects 输出 30 到 35、验收 25 到 30：作品模板", () => {
     it("templates：只列每一段都有实现的模板，分组与 id 排序；展示声明不含初始化段；内置的空白手稿在列（canon 没装，题材与示例书不在）", async () => {
         const {projects} = await setup(undefined, [templateProvider()]);
         const listed = await projects.templates({});
@@ -714,6 +714,29 @@ describe("Spec projects 输出 30 到 34、验收 25 到 29：作品模板", () 
         expect(await readdir(parent)).toEqual([]);
         expect(await projects.shelf({})).toMatchObject({ok: true, value: [{name: "book"}]});
         expect(await projects.create({title: "半成品", parent})).toMatchObject({ok: true});
+    });
+
+    it("附加的初始化段：排在模板的段之后跑；不带模板也能单独带", async () => {
+        const seen: unknown[] = [];
+        const {h, projects} = await setup(undefined, [templateProvider({seen})]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        const sections = [{id: "test.tpl.write", options: {from: "附加"}}];
+        expect(await projects.create({title: "两段", parent, template: {id: "test.tpl.good"}, sections})).toMatchObject({ok: true});
+        expect(seen).toEqual([{fixed: "模板固定", mood: "dark"}, {from: "附加"}]);
+        expect(JSON.parse(await readFile(join(parent, "两段", "模板写入.txt"), "utf8"))).toEqual({from: "附加"});
+
+        expect(await projects.create({title: "只有附加", parent, sections})).toMatchObject({ok: true});
+        expect(seen).toHaveLength(3);
+    });
+
+    it("附加的段没人提供：template-unavailable，什么也没建；跑到一半失败：template-failed，目录整个删掉", async () => {
+        const {h, projects} = await setup(undefined, [templateProvider({fail: "throw"})]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        expect(await projects.create({title: "缺段", parent, sections: [{id: "test.tpl.missing", options: {}}]})).toEqual({ok: false, code: "template-unavailable", detail: {missing: ["test.tpl.missing"]}});
+        expect(await projects.create({title: "写坏", parent, sections: [{id: "test.tpl.write", options: {}}]})).toMatchObject({ok: false, code: "template-failed"});
+        expect(await readdir(parent)).toEqual([]);
     });
 });
 

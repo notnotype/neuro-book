@@ -15,7 +15,7 @@ import {projectCoverUrl} from "../../shared/cover";
 import {projectDisplayName} from "../../shared/shelf";
 import type {ShelfItem} from "../../shared/shelf";
 import {useProjectsText} from "../text";
-import type {TemplateInfo} from "../../shared/contracts";
+import type {OpeningCreateInput, OpeningCreateOutcome, TemplateInfo} from "../../shared/contracts";
 import type {LaunchScene, LibraryInfo, ProjectActionOutcome, ProjectCoverChange, ProjectInfoField, ProjectTemplateChoice, ShelfPage} from "../shelf-page";
 import {defaultStartMode, sampleBookTitle} from "../studio-model";
 import BookshelfPage from "./BookshelfPage.vue";
@@ -36,6 +36,8 @@ const props = defineProps<{
     companion?: Component | null;
     /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
+    /** “一起开书”的贡献组件（`projects.opening`）；没有为 null，书架上没有这个入口。 */
+    opening?: Component | null;
 }>();
 
 const text = useProjectsText();
@@ -67,6 +69,9 @@ const studioFieldErrors = ref<Partial<Record<ProjectInfoField, string>>>({});
 /** 一键装入示例书在进行中：空书架的样书卡据此停用。 */
 const sampleBusy = ref(false);
 const sampleTemplate = computed(() => templates.value?.find((template) => template.group === "sample") ?? null);
+
+/** “一起开书”铺满窗口：开着时书架不可交互（`inert`），键盘焦点与读屏都不会落到后面去。 */
+const openingShown = ref(false);
 
 type PickerState = {readonly mode: "project"} | {readonly mode: "directory"; readonly initialPath: string | null};
 const picker = ref<PickerState | null>(null);
@@ -119,6 +124,25 @@ async function startCreate(): Promise<void> {
     studioFieldErrors.value = {};
     studioOpen.value = true;
     if (templates.value === null) void loadTemplates();
+}
+
+function startOpening(): void {
+    openingShown.value = true;
+    if (templates.value === null) void loadTemplates();
+}
+
+async function closeOpening(): Promise<void> {
+    openingShown.value = false;
+    await nextTick();
+    shelf.value?.focusOpening();
+}
+
+/** 开书组件的建书请求：建在作品目录下；书名以外的失败由模型发通知，原因同时交回组件原位显示。 */
+async function createFromOpening(input: OpeningCreateInput): Promise<OpeningCreateOutcome> {
+    const current = await loadLibrary();
+    const parent = current?.path ?? library.value?.path ?? "";
+    const outcome = await props.page.create({title: input.title, description: input.description, color: null}, parent, input.template === null ? undefined : {id: input.template}, input.sections);
+    return outcome.ok ? outcome : {ok: false, field: outcome.field === "title" ? "title" : null, message: outcome.message};
 }
 
 /** 建书台里的“快速新建空白作品…”：关掉建书台，开只有书名与简介的对话框（熟练作者的出口）。 */
@@ -270,35 +294,48 @@ async function confirmRemove(): Promise<void> {
 </script>
 
 <template>
-    <BookshelfPage
-        ref="shelf"
-        :status="page.status.value"
-        :error="page.error.value"
-        :items="page.items.value"
-        :now="page.now.value"
-        :view="page.view.value"
-        :companion="props.companion ?? null"
-        :account="props.account ?? null"
-        :sort="page.sort.value"
-        :active-id="page.activeId.value"
-        :library="library?.path ?? ''"
-        :sample="sampleTemplate !== null"
-        :sample-busy="sampleBusy"
-        :cover-src="coverSrc"
-        :settings-open="settingsOpen"
-        @update:view="page.setView"
-        @update:sort="page.setSort"
-        @update:active-id="page.select"
-        @continue="page.continueWriting"
-        @open="page.open"
-        @open-new-window="page.openInNewWindow"
-        @edit="startEdit"
-        @remove="askRemove"
-        @create="startCreate"
-        @add-existing="startAddExisting"
-        @create-sample="onSampleCard"
-        @retry="page.refresh(true)"
-        @open-settings="page.runCommand(TOGGLE_SETTINGS_COMMAND)"
+    <!-- 只为挂 inert 包这一层；display: contents，不参与排版。 -->
+    <div class="contents" :inert="openingShown">
+        <BookshelfPage
+            ref="shelf"
+            :opening="props.opening !== null && props.opening !== undefined"
+            :status="page.status.value"
+            :error="page.error.value"
+            :items="page.items.value"
+            :now="page.now.value"
+            :view="page.view.value"
+            :companion="props.companion ?? null"
+            :account="props.account ?? null"
+            :sort="page.sort.value"
+            :active-id="page.activeId.value"
+            :library="library?.path ?? ''"
+            :sample="sampleTemplate !== null"
+            :sample-busy="sampleBusy"
+            :cover-src="coverSrc"
+            :settings-open="settingsOpen"
+            @update:view="page.setView"
+            @update:sort="page.setSort"
+            @update:active-id="page.select"
+            @continue="page.continueWriting"
+            @open="page.open"
+            @open-new-window="page.openInNewWindow"
+            @edit="startEdit"
+            @remove="askRemove"
+            @create="startCreate"
+            @start-opening="startOpening"
+            @add-existing="startAddExisting"
+            @create-sample="onSampleCard"
+            @retry="page.refresh(true)"
+            @open-settings="page.runCommand(TOGGLE_SETTINGS_COMMAND)"
+        />
+    </div>
+    <component
+        :is="props.opening"
+        v-if="openingShown && props.opening !== null && props.opening !== undefined"
+        :templates="templates"
+        :create="createFromOpening"
+        @close="closeOpening"
+        @open="(id: string) => page.open(id, 'writing')"
     />
     <TemplateStudioDialog
         v-model:location="infoLocation"

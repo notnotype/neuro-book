@@ -24,6 +24,7 @@ import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 
 import {librarySetting, projectsRemoteContract} from "../shared/contracts";
 import type {TemplateInfo} from "../shared/contracts";
+import type {ExtraSection} from "../shared/contracts";
 import {projectDirectoryName} from "../shared/directory-name";
 import {projectUrl, projectUrlWithScene} from "../shared/project-url";
 import type {ShelfItem} from "../shared/shelf";
@@ -138,9 +139,9 @@ export interface ShelfPage {
     templates(): Promise<TemplateListOutcome>;
     /**
      * 新建：`parent` 是用户在窗口里给的目录；带 `template` 时服务端按模板初始化（主题色取模板的封面预设，`values.color` 只在用户
-     * 改成别的颜色时给）。成功后书架刷新、新作品被选中。
+     * 改成别的颜色时给）；`sections` 是模板之外再跑的初始化段（docs/specs/runtime/projects.md 输出 35）。成功后书架刷新、新作品被选中。
      */
-    create(values: ProjectInfoValues, parent: string, template?: ProjectTemplateChoice): Promise<ProjectActionOutcome>;
+    create(values: ProjectInfoValues, parent: string, template?: ProjectTemplateChoice, sections?: ReadonlyArray<ExtraSection>): Promise<ProjectActionOutcome>;
     update(id: string, values: ProjectInfoValues): Promise<ProjectActionOutcome>;
     /** 上传或移除封面；失败发通知。成功后书架刷新。 */
     setCover(id: string, change: ProjectCoverChange): Promise<boolean>;
@@ -332,12 +333,13 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
             host.report("projects.templates-failed", `Listing the templates failed: ${result.code}: ${failureDetail(result.detail) ?? ""}`);
             return {ok: false, message: t("studio.templatesFailed", {reason: reason(result.code)})};
         },
-        create: async (values, parent, template) => {
+        create: async (values, parent, template, sections) => {
             const result = await host.remote.create({
                 title: values.title,
                 ...(values.description === "" ? {} : {description: values.description}),
                 parent,
                 ...(template === undefined ? {} : {template: {id: template.id, ...(template.options === undefined ? {} : {options: template.options})}}),
+                ...(sections === undefined || sections.length === 0 ? {} : {sections: [...sections]}),
             });
             if (result.ok) {
                 nextActive = result.value.id;

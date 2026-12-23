@@ -10,7 +10,7 @@
 - 窗口顶端（只在桌面窗口里有高度）：一条与窗口按钮同高的透明行，带 `data-desktop-titlebar="plain"`，是整个窗口的拖动区域（[窗口外框](../../../../../../../docs/specs/runtime/browser-host.md) 输出 12“页面自己的标题栏”），窗口按钮浮在页面底纹上；滚动时它留在顶端。普通浏览器里高度为 0。
 - 标题栏：品牌标志与字标后接“· 书房”；右侧一个齿轮按钮（打开设置窗口；窗口开着时画成按下：灰底、正文色）紧挨在头像位左边。头像位画 `account` 交来的组件（账号插件的头像按钮，点开登录、资料与退出）；没有账号插件时是一枚不可点的占位，提示“个人资料尚未开放”。切换主题、明暗、界面语言在命令面板与设置窗口里，作品目录在设置窗口的“作品”分区里改。
 - 案头 [`ShelfDesk`](ShelfDesk.md)：统计、最近写到、看板娘；空书架时是问候。
-- 书架：标题“书架 N 部”，右侧视图切换（卡片、列表）、排序（最近编辑、书名、字数）、“打开已有作品…”与“新建作品”。下面是 [`ShelfCards`](ShelfCards.md)（卡片，空书架时是两张待写的书）或 [`ShelfList`](ShelfList.md)。
+- 书架：标题“书架 N 部”，右侧视图切换（卡片、列表）、排序（最近编辑、书名、字数）、“打开已有作品…”与“新建作品”；有插件贡献开书引导（`opening`）时，“新建作品”旁边多一颗“一起开书”。下面是 [`ShelfCards`](ShelfCards.md)（卡片，空书架时是两张待写的书）或 [`ShelfList`](ShelfList.md)。
 
 带场景的主题（书房）下，整页铺场景图，上面罩一层页面底色（`--bg-main` 的 62%），场景钉在视口上；高对比度偏好下不画（[`theme/skins.md`](../../../../../../../docs/specs/theme/skins.md) 输出 14）。
 
@@ -42,17 +42,21 @@ type Props = {
     companion?: Component | null;
     /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
+    /** 有插件贡献“一起开书”（`projects.opening`）：工具行多一颗按钮。缺省 false。 */
+    opening?: boolean;
 };
 type Emits = {
     "update:view": [view]; "update:sort": [sort]; "update:activeId": [id: string];
     continue: [id: string]; open: [id: string]; "open-new-window": [id: string]; edit: [id: string]; remove: [id: string];
     create: []; "create-sample": []; "add-existing": []; retry: [];
+    /** 点了“一起开书”。 */
+    "start-opening": [];
     /** 点了齿轮。 */
     "open-settings": [];
 };
 ```
 
-`focusShelf()`（expose）：焦点回到书架（卡片视图的列表框、列表的第一行；书架空了时是“新建作品”）。根节点带 `data-bookshelf-page`；按钮 `data-shelf-create`、`data-shelf-add`、`data-shelf-settings`。
+`focusShelf()`（expose）：焦点回到书架（卡片视图的列表框、列表的第一行；书架空了时是“新建作品”）。`focusOpening()`（expose）：焦点回到“一起开书”。根节点带 `data-bookshelf-page`；按钮 `data-shelf-create`、`data-shelf-opening`、`data-shelf-add`、`data-shelf-settings`。
 
 ## 隐藏通道理由
 

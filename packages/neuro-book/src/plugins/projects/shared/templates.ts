@@ -67,6 +67,10 @@ export const TemplateDeclarationSchema = Type.Object({
 
 export type TemplateDeclaration = Static<typeof TemplateDeclarationSchema>;
 
+/** 新建时在模板之外再跑的一段（docs/specs/runtime/projects.md 输出 35）：选项由发起新建的一方给，段自己核对。 */
+export const ExtraSectionSchema = Type.Object({id: Id, options: Type.Optional(Type.Record(Type.String(), Type.Union([Type.String(), Type.Boolean()])))}, {additionalProperties: false});
+export type ExtraSection = Static<typeof ExtraSectionSchema>;
+
 /** 段声明：说明只给开发者与诊断看。 */
 export const SectionDeclarationSchema = Type.Object({description: Type.String({minLength: 1})}, {additionalProperties: false});
 export type SectionDeclaration = Static<typeof SectionDeclarationSchema>;

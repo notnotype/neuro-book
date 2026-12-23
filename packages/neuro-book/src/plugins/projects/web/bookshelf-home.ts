@@ -19,6 +19,8 @@ export interface BookshelfHomeOptions {
     readonly desk: {readonly companion: Readonly<ShallowRef<Component | null>>; want(): void};
     /** 右上角头像位的贡献位（`shared/component-slot.ts`）：同样书架画出来时才要组件。 */
     readonly account: {readonly component: Readonly<ShallowRef<Component | null>>; want(): void};
+    /** “一起开书”的贡献位（`shared/opening.ts`）：书架画出来时就要组件，点开时不用再等。 */
+    readonly opening: {readonly component: Readonly<ShallowRef<Component | null>>; want(): void};
 }
 
 export function createBookshelfHome(options: BookshelfHomeOptions): Component {
@@ -28,8 +30,9 @@ export function createBookshelfHome(options: BookshelfHomeOptions): Component {
             const page = options.createPage();
             options.desk.want();
             options.account.want();
+            options.opening.want();
             onBeforeUnmount(() => page.dispose());
-            return () => h(options.component, {page, settingsOpen: options.settingsOpen.value, companion: options.desk.companion.value, account: options.account.component.value});
+            return () => h(options.component, {page, settingsOpen: options.settingsOpen.value, companion: options.desk.companion.value, account: options.account.component.value, opening: options.opening.component.value});
         },
     });
 }

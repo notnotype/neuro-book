@@ -37,8 +37,9 @@ export const fixtures: LabFixture[] = [
             {id: "error", label: "取数失败", input: {props: {...page, status: "error", error: "书架没取到：服务端暂时不可用", items: []}, model: {view: "cards", sort: "recent", activeId: null}}},
             {id: "english", label: "英文界面", input: {props: {...page}, model: {view: "cards", sort: "recent", activeId: third.id}}},
             {id: "settings-open", label: "设置窗口开着：齿轮按下", input: {props: {...page, settingsOpen: true}, model: {view: "cards", sort: "recent", activeId: first.id}}},
+            {id: "opening", label: "装着开书引导：多一颗“一起开书”", input: {props: {...page, opening: true}, model: {view: "cards", sort: "recent", activeId: first.id}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing", "retry", "open-settings"], class: "h-full w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing", "retry", "open-settings", "start-opening"], class: "h-full w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof ShelfDesk>({
         component: "ShelfDesk",

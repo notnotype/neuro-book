@@ -91,6 +91,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "projects.account",
     "projects.checks",
     "projects.desk",
+    "projects.opening",
     "projects.template-sections",
     "projects.templates",
     "settings.choices",

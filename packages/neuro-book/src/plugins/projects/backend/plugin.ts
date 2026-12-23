@@ -1,5 +1,5 @@
 /**
- * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 6）：列出、登记、作品模板（输出 30 到 34）、
+ * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 7）：列出、登记、作品模板（输出 30 到 34）、
  * 书架、新建、修改作品信息、移出书架、作品目录与列目录、记下上次的作品（docs/specs/runtime/projects.md 输出第 10、13 到 15、17 到 20 条）；
  * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）；作品管理的 Agent 工具经 `agent.tools`（第 24 条，`agent-tools.ts`），作品检查经贡献点 `projects.checks`（第 27、28 条，`check/`）。
  * 不管生命周期：打开项目经客户端握手的绑定，不经这里；书架也不为显示统计打开项目（见 `shelf.ts`）。
@@ -118,10 +118,12 @@ export const projectsBackendPlugin: PluginDefinition = {
                         const chosen = !browsed.ok && browsed.reason === "invalid-path" ? await browseDirectory(dirname(current), options) : browsed;
                         return chosen.ok ? {ok: true, value: chosen.value} : {ok: false, code: "invalid-parent", detail: {reason: chosen.reason, detail: chosen.detail}};
                     },
-                    create: async ({title, description, parent, template}) => {
+                    create: async ({title, description, parent, template, sections = []}) => {
                         const target = parent ?? library().path;
                         // 先核对模板再建任何东西：未知、缺段与选项不合都在这里拒绝，什么也不留（输出 31、32）。
-                        if (template !== undefined) await activateSections();
+                        if (template !== undefined || sections.length > 0) await activateSections();
+                        const missing = templateRegistry.missingSections(sections);
+                        if (missing.length > 0) return {ok: false, code: "template-unavailable", detail: {missing}};
                         let setup: {readonly entry: TemplateEntry; readonly options: Readonly<Record<string, string | boolean>>} | null = null;
                         if (template !== undefined) {
                             const checked = templateRegistry.check(declaredTemplates(), template.id, template.options);
@@ -141,9 +143,13 @@ export const projectsBackendPlugin: PluginDefinition = {
                             title,
                             parent: target,
                             ...(description === undefined ? {} : {description}),
-                            ...(setup === null ? {} : {
-                                color: setup.entry.declaration.accent.color,
-                                initialize: (root, signal) => templateRegistry.run(setup.entry, setup.options, {root, title, signal}),
+                            ...(setup === null ? {} : {color: setup.entry.declaration.accent.color}),
+                            ...(setup === null && sections.length === 0 ? {} : {
+                                initialize: async (root, signal) => {
+                                    const context = {root, title, signal};
+                                    const ran = setup === null ? {ok: true as const} : await templateRegistry.run(setup.entry, setup.options, context);
+                                    return ran.ok ? templateRegistry.runSections(sections, context) : ran;
+                                },
                             }),
                         });
                         if (created.ok) return {ok: true, value: created.project};

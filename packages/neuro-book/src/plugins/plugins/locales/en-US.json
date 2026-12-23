@@ -521,6 +521,10 @@
             "name": "Network",
             "description": "The Network section in settings: automatic model list updates, and later a proxy."
         },
+        "nbook-book-opening": {
+            "name": "Start a Book Together",
+            "description": "Start a book from the bookshelf: find a seed among the genre stars, name the book, set up its world and people, then turn it into a new work."
+        },
         "nbook-onboarding": {
             "name": "First-run Guide",
             "description": "The five-step guide on first launch: appearance and language, sign-in, writing preferences, connecting an AI, and finishing; reopen it from the Help menu."

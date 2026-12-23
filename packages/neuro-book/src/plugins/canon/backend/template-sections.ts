@@ -3,7 +3,8 @@
  * - `nbook.canon.world`：写一份题材底稿的世界：历法写进作品的项目层设置文件，示例条目经世界宿主一次编辑写入；
  *   题材由模板固定的选项 `preset` 决定；
  * - `nbook.canon.sample-xingxia`：把官方示例书《星瑕》生成进这个作品目录。
- * 两段都跑在服务端进程里，用的是项目实例里打开世界的同一段代码（`createWorldHost`）：新建期间作品还没登记、没有项目实例，
+ * - `nbook.canon.entries`：把调用方给的一组条目写进去（`./entries-section`），“一起开书”用它落下作者留下的内容。
+ * 三段都跑在服务端进程里，用的是项目实例里打开世界的同一段代码（`createWorldHost`）：新建期间作品还没登记、没有项目实例，
  * 世界日志的锁没有竞争；用完必须 `stop()`（持锁、开监视）。失败抛错，整个作品目录由新建流程删掉。
  */
 
@@ -19,6 +20,7 @@ import type {SectionContext, SectionImplementation} from "nbook/plugins/projects
 import {BUILTIN_COMPONENTS} from "../shared/components";
 import {ENTRY_KINDS} from "../shared/entry-kinds";
 import {canonSettings} from "../shared/settings";
+import {ENTRIES_SECTION_ID, writeEntries} from "./entries-section";
 import {createWorldHost} from "./world-host";
 
 export const WORLD_SECTION_ID = "nbook.canon.world";
@@ -28,6 +30,7 @@ export const SAMPLE_XINGXIA_SECTION_ID = "nbook.canon.sample-xingxia";
 export const CANON_TEMPLATE_SECTION_CONTRIBUTIONS = [
     {capability: PROJECT_TEMPLATE_SECTIONS_POINT, id: WORLD_SECTION_ID, declaration: {description: "按题材写一份世界底稿：历法与示例条目（选项 preset：xianxia、fantasy、urban）"}},
     {capability: PROJECT_TEMPLATE_SECTIONS_POINT, id: SAMPLE_XINGXIA_SECTION_ID, declaration: {description: "把官方示例书《星瑕》生成进作品目录"}},
+    {capability: PROJECT_TEMPLATE_SECTIONS_POINT, id: ENTRIES_SECTION_ID, declaration: {description: "把选项 entries（JSON）里的一组条目写进世界"}},
 ] as const;
 
 const month = (id: string, name: string, days = 30) => ({id, name, days});
@@ -128,8 +131,9 @@ async function writeSample(context: SectionContext): Promise<void> {
     await writeCanonSample(context.root, {adopt: true});
 }
 
-/** 两段的实现，键是段 id（交给 `contributions` 的实现表）。 */
+/** 各段的实现，键是段 id（交给 `contributions` 的实现表）。 */
 export const canonTemplateSections: Readonly<Record<string, SectionImplementation>> = {
     [WORLD_SECTION_ID]: {run: writeWorld},
     [SAMPLE_XINGXIA_SECTION_ID]: {run: writeSample},
+    [ENTRIES_SECTION_ID]: {run: writeEntries},
 };

@@ -5,7 +5,7 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {computed, ref, shallowRef} from "vue";
+import {computed, defineComponent, ref, shallowRef} from "vue";
 
 import {BUILTIN_TEMPLATES} from "../../shared/builtin-templates";
 import type {TemplateInfo} from "../../shared/contracts";
@@ -178,5 +178,48 @@ describe("BookshelfHost 的新建", () => {
         again.findComponent(BookshelfPage).vm.$emit("create-sample");
         await flushPromises();
         expect(exists.calls).toEqual(["create:nbook.projects.sample-xingxia", "announce:同名目录已存在"]);
+    });
+});
+
+describe("BookshelfHost 的“一起开书”（bookshelf.md 输出 29）", () => {
+    const Opening = defineComponent({name: "OpeningStub", props: {templates: {type: Array, default: null}, create: {type: Function, required: true}}, emits: ["close", "open"], template: "<div data-stub-opening></div>"});
+
+    async function mountOpening(page: ShelfPage) {
+        const wrapper = mount(BookshelfHost, {props: {page, locale: "zh-CN", settingsOpen: false, opening: Opening}, attachTo: document.body});
+        wrappers.push(wrapper);
+        await flushPromises();
+        return wrapper;
+    }
+
+    it("没有贡献时没有入口；有时点了铺开、书架不可交互，关掉后焦点回到入口", async () => {
+        const {page} = fakePage({cover: true, library: true});
+        expect((await mountHost(page)).find("[data-shelf-opening]").exists()).toBe(false);
+
+        const wrapper = await mountOpening(page);
+        await wrapper.get("[data-shelf-opening]").trigger("click");
+        await flushPromises();
+        expect(wrapper.findComponent(Opening).props("templates")).toEqual(TEMPLATES);
+        expect(wrapper.get("[data-bookshelf-page]").element.closest("[inert]")).not.toBeNull();
+        wrapper.findComponent(Opening).vm.$emit("close");
+        await flushPromises();
+        expect(wrapper.find("[data-stub-opening]").exists()).toBe(false);
+        expect(wrapper.get("[data-bookshelf-page]").element.closest("[inert]")).toBeNull();
+        expect(document.activeElement?.matches("[data-shelf-opening]")).toBe(true);
+    });
+
+    it("交来的建书请求建在作品目录下；失败原因交回组件，不打开作品；要求打开时进写作景", async () => {
+        const input = {title: "渡灯人", description: "", template: "nbook.projects.xianxia", sections: []};
+        const failing = fakePage({cover: true, library: true}, {ok: false, field: null, message: "磁盘已满"});
+        const failed = await mountOpening(failing.page);
+        await failed.get("[data-shelf-opening]").trigger("click");
+        expect(await (failed.findComponent(Opening).props("create") as (value: typeof input) => Promise<unknown>)(input)).toEqual({ok: false, field: null, message: "磁盘已满"});
+        expect(failing.calls).toEqual(["create:nbook.projects.xianxia"]);
+
+        const {page, calls} = fakePage({cover: true, library: true});
+        const wrapper = await mountOpening(page);
+        await wrapper.get("[data-shelf-opening]").trigger("click");
+        expect(await (wrapper.findComponent(Opening).props("create") as (value: typeof input) => Promise<unknown>)(input)).toEqual({ok: true, id: "new-book"});
+        wrapper.findComponent(Opening).vm.$emit("open", "new-book");
+        expect(calls).toEqual(["create:nbook.projects.xianxia", "open:new-book:writing"]);
     });
 });
