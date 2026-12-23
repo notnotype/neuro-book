@@ -701,10 +701,11 @@ describe("面板服务的启动与搜索", () => {
         type Line = {type: string; truncated?: boolean; aborted?: boolean};
         const readAll = async (response: Response) => (await response.text()).trim().split("\n").map((line) => JSON.parse(line) as Line);
 
-        // Bun.serve 等流里有第一行才回响应头（这里的内容搜索没有命中，要到结束才有），所以下面都不等 fetch 回来就往下走。
+        // 响应头什么时候到随 Bun 的版本变：1.4 等流里有第一行才回（这里的内容搜索没有命中，要到结束才有），1.5 立刻就回。所以下面都不等
+        // fetch 回来就往下走，断开也按“正文没读完就中止”判，不看响应头到没到。
         // 客户端断开：两个 checkout 的子进程都结束。
         const disconnect = new AbortController();
-        const dropped = fetch(`${base}/api/search?q=needle`, {headers: {Cookie: cookie}, signal: disconnect.signal}).then(
+        const dropped = fetch(`${base}/api/search?q=needle`, {headers: {Cookie: cookie}, signal: disconnect.signal}).then((response) => response.text()).then(
             () => "responded",
             (error: unknown) => (error instanceof Error && error.name === "AbortError" ? "aborted" : Promise.reject(error)),
         );
