@@ -77,6 +77,8 @@ const props = withDefaults(defineProps<{
     label: string;
     /** 哪个区域的侧轨：左轨（侧栏）在区域左边，右轨（右栏）在右边，悬停提示与菜单朝区域那一侧的反方向开。 */
     region?: "sidebar" | "auxiliarybar";
+    /** 侧轨在区域的哪一边；不给时按区域（左轨在前、右轨在后）。右栏升格成主舞台时右轨排到前面，提示、手柄与贴边跟着换。 */
+    side?: "start" | "end";
     /** 和区域的卡片相连（宿主从表面拿到）：写 `data-rail-joined`，给测试与主题看。 */
     joined?: boolean;
     moreLabel: string;
@@ -95,10 +97,11 @@ const props = withDefaults(defineProps<{
     slideToken?: number;
     /** 当前容器借来的视图段；没有是 null。 */
     segment?: ToolStripSegment | null;
-}>(), {region: "sidebar", joined: false, items: () => [], dragHint: "", placeholder: null, highlighted: null, slideToken: 0, segment: null});
+}>(), {region: "sidebar", side: undefined, joined: false, items: () => [], dragHint: "", placeholder: null, highlighted: null, slideToken: 0, segment: null});
 
 /** 提示与菜单开在侧轨外侧：左轨往右开，右轨往左开，不压到窗口边外。 */
-const popupSide = computed(() => (props.region === "sidebar" ? "right" : "left"));
+const edge = computed(() => props.side ?? (props.region === "sidebar" ? "start" : "end"));
+const popupSide = computed(() => (edge.value === "start" ? "right" : "left"));
 
 /**
  * 入口带的方向（输出 50 的“展开时的版式”）：收着是纵向一列；展开时没有窄列，入口横排在顶上一行（`data-tool-band-axis`，拖动的落点按它量），
@@ -132,7 +135,7 @@ onBeforeUnmount(() => emit("segment-elements", null, null, null));
 const handle = useRailHandle({
     width: () => props.segment?.width ?? 0,
     bounds: () => props.segment?.bounds ?? {minimum: 0, maximum: 0, width: 0},
-    side: () => (props.region === "sidebar" ? "end" : "start"),
+    side: () => (edge.value === "start" ? "end" : "start"),
     revision: () => props.segment?.revision,
     disabled: () => props.segment?.expanded !== true || props.segment.handleDisabled,
     preview: (width) => emit("segment-width-preview", width),
@@ -176,7 +179,7 @@ function onEntryContextMenu(id: string, event: MouseEvent): void {
     event.preventDefault();
     if (event.button === 0 && event.clientX === 0 && event.clientY === 0 && event.currentTarget instanceof Element) {
         const rect = event.currentTarget.getBoundingClientRect();
-        emit("context-menu", id, {x: props.region === "sidebar" ? rect.right : rect.left, y: rect.top});
+        emit("context-menu", id, {x: edge.value === "start" ? rect.right : rect.left, y: rect.top});
         return;
     }
     emit("context-menu", id, {x: event.clientX, y: event.clientY});
@@ -345,7 +348,8 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     <nav
         ref="navEl"
         class="workbench-tool-strip"
-        :class="`workbench-tool-strip--${region}`"
+        :class="[`workbench-tool-strip--${region}`, `workbench-tool-strip--at-${edge}`]"
+        :data-rail-side="edge"
         :aria-label="label"
         :data-rail="region"
         :data-rail-state="segment?.expanded === true ? 'expanded' : 'collapsed'"
@@ -407,7 +411,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
             <div
                 v-if="segment.expanded && !segment.handleDisabled"
                 class="workbench-tool-strip__handle"
-                :class="`workbench-tool-strip__handle--${region === 'sidebar' ? 'end' : 'start'}`"
+                :class="`workbench-tool-strip__handle--${edge === 'start' ? 'end' : 'start'}`"
                 role="separator"
                 aria-orientation="vertical"
                 :aria-label="segment.labels.handle"
@@ -620,19 +624,19 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 }
 
 /* 岛的软边与侧轨朝着区域的那条短线各占 1px：往外沿让 1px，图标离岛的外沿、离短线才一样远（都是 8px）。 */
-.workbench-tool-strip--sidebar:not([data-rail-state="expanded"]) > * {
+.workbench-tool-strip--at-start:not([data-rail-state="expanded"]) > * {
     padding-inline-end: calc(2 * var(--shell-island-line-width, 0px));
 }
 
-.workbench-tool-strip--auxiliarybar:not([data-rail-state="expanded"]) > * {
+.workbench-tool-strip--at-end:not([data-rail-state="expanded"]) > * {
     padding-inline-start: calc(2 * var(--shell-island-line-width, 0px));
 }
 
-.workbench-tool-strip--sidebar:not([data-rail-state="expanded"]) {
+.workbench-tool-strip--at-start:not([data-rail-state="expanded"]) {
     align-items: flex-start;
 }
 
-.workbench-tool-strip--auxiliarybar:not([data-rail-state="expanded"]) {
+.workbench-tool-strip--at-end:not([data-rail-state="expanded"]) {
     align-items: flex-end;
 }
 

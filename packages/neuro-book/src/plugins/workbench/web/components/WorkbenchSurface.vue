@@ -230,10 +230,10 @@ const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: p
  */
 const shellBars = computed<ReadonlyArray<CardBar>>(() => [
     {leaf: ACTIVITY_BAR, group: "sidebar", side: "start"},
-    ...props.projection.rails.map((rail): CardBar => ({leaf: rail.leaf, group: rail.region, side: "end"})),
+    ...props.projection.rails.map((rail): CardBar => ({leaf: rail.leaf, group: rail.region, side: rail.side})),
 ]);
 const barOf = (leaf: string): CardBar | undefined => shellBars.value.find((bar) => bar.leaf === leaf);
-/** 侧轨朝着区域的那一边：活动栏是右边，右轨是左边。区域的块朝着侧轨的那一边反过来。 */
+/** 侧轨朝着区域的那一边：活动栏与排在前侧的右轨（主舞台）是右边，平时的右轨是左边。区域的块朝着侧轨的那一边反过来。 */
 const barFacing = (bar: CardBar): "left" | "right" => (bar.side === "start" ? "right" : "left");
 const groupFacing = (bar: CardBar): "left" | "right" => (bar.side === "start" ? "left" : "right");
 /** 这块卡片和哪条侧轨相连：左边连着的是 `start` 那条，右边连着的是 `end` 那条（每边至多一条）。 */

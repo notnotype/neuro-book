@@ -50,6 +50,7 @@ const targets = computed((previous?: {readonly main: HTMLElement; readonly foot:
 });
 /** 借着常驻视图段（当前容器不是消息视图）。 */
 const guest = computed(() => props.placement.kind === "rail" && props.placement.guest === true);
+const side = computed(() => (props.placement.kind === "rail" ? props.placement.side ?? "end" : "end"));
 const edgeWidth = computed(() => (props.placement.kind === "edge" ? props.placement.width : null));
 
 /*
@@ -160,6 +161,7 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
                     :selected="props.selected"
                     :weak="props.weak"
                     :guest="guest"
+                    :side="side"
                     :add-bot="props.addBot"
                     :too-narrow="props.placement.kind !== 'none' && props.placement.tooNarrow === true"
                     :width="props.placement.kind === 'none' ? null : props.placement.width"

@@ -24,7 +24,7 @@ import {GRID_UNBOUNDED, UNBOUNDED_EXTENT} from "@notnotype/nb-layout";
 import {axisOf, barOfRef, hiddenRegionsAtZero, isBarLeaf, isContainerAnchor, isFixedChild, isPanelShown, isSectionCollapsed, REGION_ORIENTATION, regionHasSections, regionNodeOf, treeLeaves} from "./layout-doc";
 import type {LayoutBar, LayoutDoc, PanelName, PanelRecord} from "./layout-doc";
 import {INNER_SECTIONS_SUFFIX, RAIL_LEAF_PREFIX, STRIP_LEAF_PREFIX} from "./presented-ids";
-import type {GridExtent, GridNodeInput, GridOrientation, GridSizing, GridSnapshotNode, SashCollapseState} from "@notnotype/nb-layout";
+import type {GridExtent, GridNodeInput, GridOrientation, GridSizing, GridSnapshotBranch, GridSnapshotNode, SashCollapseState} from "@notnotype/nb-layout";
 
 export interface PanelConstraints {
     readonly minimumSize: GridExtent;
@@ -54,6 +54,11 @@ export interface LayoutProjectionOptions {
      * 隐藏着的侧栏仍是零。不给、不是有限的正数时侧栏收到零。
      */
     readonly collapsedRailWidth?: number;
+    /**
+     * 右栏排到编辑区前面、侧轨排到右栏前面（docs/specs/ui/workbench-layout.md 输出 50 的“在前侧”）：宿主把右栏升格成主舞台时给。
+     * 只换呈现的次序，文档的树不动；不给时按文档的次序，侧轨在右栏后面。
+     */
+    readonly auxiliaryLeading?: boolean;
 }
 
 export interface LayoutRegionStrip {
@@ -67,6 +72,8 @@ export interface LayoutRegionStrip {
 export interface LayoutRailPlacement {
     readonly region: PanelName;
     readonly leaf: string;
+    /** 侧轨在区域的哪一边：`end` 在后面（右栏的右边），`start` 在前面（`auxiliaryLeading`）。 */
+    readonly side: "start" | "end";
 }
 
 /** 呈现里的一条入口条：哪个区域、入口条叶的 id、并进来的那一节（没有是 null）。 */
@@ -266,19 +273,30 @@ export function projectLayoutDoc(recorded: LayoutDoc, options: LayoutProjectionO
     };
     const railLeaf = (thickness: number): GridNodeInput<string> => {
         const leaf = railLeafId("auxiliarybar");
-        rails.push({region: "auxiliarybar", leaf});
+        rails.push({region: "auxiliarybar", leaf, side: options.auxiliaryLeading === true ? "start" : "end"});
         const fixed: GridExtent = {width: thickness, height: 0};
         return {kind: "leaf", id: leaf, ref: leaf, size: fixed, minimumSize: fixed, maximumSize: {...UNBOUNDED_EXTENT, width: thickness}, sizing: "fixed"};
+    };
+
+    /** 右栏在前侧时（`auxiliaryLeading`）排到装着编辑组的那个孩子前面；别的分支按文档的次序。 */
+    const orderedChildren = (node: GridSnapshotBranch): ReadonlyArray<GridSnapshotNode> => {
+        if (options.auxiliaryLeading !== true || node.orientation !== "horizontal") return node.children;
+        const moved = node.children.find((child) => child.id === auxiliary?.node.id);
+        const rest = node.children.filter((child) => child !== moved);
+        const editor = rest.findIndex((child) => treeLeaves(child).some((leaf) => doc.panels[leaf.id]?.role === "editor"));
+        return moved === undefined || editor === -1 ? node.children : [...rest.slice(0, editor), moved, ...rest.slice(editor)];
     };
 
     const project = (node: GridSnapshotNode, parentOrientation: GridOrientation | null): GridNodeInput<string> | null => {
         if (node.kind === "branch") {
             const children: GridNodeInput<string>[] = [];
-            for (const child of node.children) {
+            for (const child of orderedChildren(node)) {
                 const presented = project(child, node.orientation);
+                const rail = railThickness !== null && node.orientation === "horizontal" && child.id === auxiliary?.node.id ? railLeaf(railThickness) : null;
+                if (rail !== null && options.auxiliaryLeading === true) children.push(rail);
                 if (presented !== null) children.push(presented);
                 // 右栏被放不下收走时这一列没有了，侧轨照样在原来的位置。
-                if (railThickness !== null && node.orientation === "horizontal" && child.id === auxiliary?.node.id) children.push(railLeaf(railThickness));
+                if (rail !== null && options.auxiliaryLeading !== true) children.push(rail);
             }
             if (children.length === 0) return null;
             if (children.length === 1) {

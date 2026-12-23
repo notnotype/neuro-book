@@ -23,7 +23,7 @@
 
 ```ts
 type AgentMessagesProps = {
-    placement: MessagesSegmentPlacement; // {kind: "rail"; main; foot; head?; guest?; width; tooNarrow?} | {kind: "edge"; width; tooNarrow?} | {kind: "none"}
+    placement: MessagesSegmentPlacement; // {kind: "rail"; main; foot; head?; guest?; side?; width; tooNarrow?} | {kind: "edge"; width; tooNarrow?} | {kind: "none"}
     /** 视图段此刻生效的展开状态（工作台给）。 */
     expanded: boolean;
     sections: readonly MessagesContactSection[];

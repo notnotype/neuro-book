@@ -205,6 +205,26 @@ describe("单树非破坏场景投影", () => {
         const split = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageEditorOpen: true}}, extent.width);
         expect(split.removedPanels.has(INITIAL_EDITOR_PANEL)).toBe(false);
         expect(split.stageAuxiliaryWidth).toBeGreaterThanOrEqual(800);
+
+        // 三座岛从左到右是联系人、聊天、对照文档；同一份文档在写作景里不换次序。
+        const splitProjection = projectLayoutDoc(split.doc, layoutProjectionOptions({
+            doc: split.doc,
+            catalog: PRODUCT_VIEWS,
+            viewportWidth: extent.width,
+            removed: split.removedPanels,
+            hideAuxiliaryRail: split.hideAuxiliaryRail,
+            auxiliaryLeading: split.auxiliaryLeading,
+        }));
+        const leafIds = (node: typeof splitProjection.input): string[] => (node.kind === "leaf" ? [node.id] : node.children.flatMap(leafIds));
+        const order = leafIds(splitProjection.input);
+        const left = (id: string): number => {
+            expect(order).toContain(id);
+            return order.indexOf(id);
+        };
+        expect(splitProjection.rails[0]?.side).toBe("start");
+        expect(left(splitProjection.rails[0]!.leaf)).toBeLessThan(left("section:nbook.agent.conversation"));
+        expect(left("section:nbook.agent.conversation")).toBeLessThan(left(INITIAL_EDITOR_PANEL));
+        expect(projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, extent.width).auxiliaryLeading).toBe(false);
     });
 
     it("窄屏（< 640px）在写作/设定景默认自动收起侧栏让出正文宽度，用户显式展开后生效", () => {

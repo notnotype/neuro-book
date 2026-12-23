@@ -56,7 +56,7 @@ describe("侧轨叶", () => {
         const {projection, sizes} = solve(railed(), {width: 1200, height: 700});
         // 侧栏、右栏都只显示一节：那一列在呈现里塌成那一节的叶。
         expect(bodyOrder(projection.input)).toEqual(["activitybar", "s1", "center", "m1", RAIL]);
-        expect(projection.rails).toEqual([{region: "auxiliarybar", leaf: RAIL}]);
+        expect(projection.rails).toEqual([{region: "auxiliarybar", leaf: RAIL, side: "end"}]);
         expect(sizes[RAIL]?.width).toBe(48);
         expect([projection.sashSize("body", 3)]).toEqual([0]);
         const plain = projectLayoutDoc(railed(), {...OPTIONS, rail: undefined});
@@ -72,6 +72,15 @@ describe("侧轨叶", () => {
         const noBar = okDoc(setBarHidden(railed(), "activitybar", true));
         const removed = projectLayoutDoc(noBar, {...OPTIONS, removed: new Set(["m1"])});
         expect(bodyOrder(removed.input)).toEqual(["s1", "center", RAIL]);
+    });
+
+    it("右栏排到前侧时：侧轨、右栏、编辑区依次排在侧栏后面，宽度照旧；整列收走时侧轨仍在编辑区前面", () => {
+        const leading = {auxiliaryLeading: true} as const;
+        const {projection, sizes} = solve(railed(), {width: 1200, height: 700}, {...leading, rail: () => 260, regionWidth: {auxiliarybar: 400}});
+        expect(bodyOrder(projection.input)).toEqual(["activitybar", "s1", RAIL, "m1", "center"]);
+        expect(projection.rails).toEqual([{region: "auxiliarybar", leaf: RAIL, side: "start"}]);
+        expect([sizes[RAIL]?.width, sizes.m1?.width]).toEqual([260, 400]);
+        expect(bodyOrder(projectLayoutDoc(railed(), {...OPTIONS, ...leading, removed: new Set(["m1"])}).input)).toEqual(["activitybar", "s1", RAIL, "center"]);
     });
 
     it("右栏没有分节（显式打开的空区域、最后一个成员走了）时没有侧轨", () => {

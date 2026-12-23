@@ -602,6 +602,8 @@ export type ViewRailPlacement =
         readonly head: object | null;
         /** 借着侧轨、但当前容器不是它（常驻）：视图只画收着的画法，展开请求由工作台先切到它的容器再展开。 */
         readonly guest: boolean;
+        /** 侧轨在视图的哪一边：`end` 在右边；右栏升格成主舞台时排到左边，是 `start`（输出 50 的“在前侧”）。悬停提示与贴边的方向按它。 */
+        readonly side: "start" | "end";
         readonly width: number;
         readonly tooNarrow: boolean;
     }

@@ -444,6 +444,8 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     return result.ok ? result.result : "revoked";
 }
 
+/** 右轨在右栏的哪一边：平时在右边，右栏是主舞台时排到左边（输出 50 的“在前侧”）。 */
+const railSide = computed(() => props.layout.actions.renderedPresentation().rails[0]?.side ?? "end");
 /** 右轨交来的视图段位置。 */
 const railElements = shallowRef<{readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null>(null);
 function setRailElements(main: HTMLElement | null, foot: HTMLElement | null, head: HTMLElement | null = null): void {
@@ -470,7 +472,7 @@ watchEffect(() => {
         }
         const borrowing = viewId === owner && elements !== null && railSegment.value !== null;
         const rail = state.value.rail;
-        control.setPlacement(borrowing && rail !== null ? {kind: "rail", main: elements.main, foot: elements.foot, head: rail.expanded ? elements.head : null, guest: rail.guestContainer !== undefined, width: rail.width, tooNarrow: rail.tooNarrow} : {kind: "none"});
+        control.setPlacement(borrowing && rail !== null ? {kind: "rail", main: elements.main, foot: elements.foot, head: rail.expanded ? elements.head : null, guest: rail.guestContainer !== undefined, side: railSide.value, width: rail.width, tooNarrow: rail.tooNarrow} : {kind: "none"});
         // 没有地方时展开状态不动：从浮动窗归位的中途（窗拆了、右轨的元素下一次渲染才挂上）有一刻是 none，翻成 false 的话展开的列表卸掉又重建，焦点跟着丢（views 输出 21）。
         if (borrowing) control.setExpanded(expanded);
     }
@@ -1509,6 +1511,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 <template #rail="{joined}">
                     <WorkbenchToolStrip
                         region="auxiliarybar"
+                        :side="railSide"
                         :joined="joined"
                         :label="message('shell.auxiliaryRail')"
                         :more-label="message('common.more')"
