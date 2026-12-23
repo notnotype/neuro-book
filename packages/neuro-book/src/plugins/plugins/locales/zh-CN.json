@@ -492,6 +492,10 @@
             "name": "图片查看器",
             "description": "查看作品里的图片。"
         },
+        "nbook-inline-ai": {
+            "name": "稿纸行内 AI",
+            "description": "在稿纸上就地改稿、续写与按拍起稿，逐字对照后采纳。"
+        },
         "nbook-markdown": {
             "name": "Markdown",
             "description": "作品的 Markdown 写法：读写规则、编辑器扩展与显示。"

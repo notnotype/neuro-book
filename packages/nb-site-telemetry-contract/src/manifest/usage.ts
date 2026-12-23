@@ -185,6 +185,7 @@ const OWNERS_V2: ValueTable = {
     "nbook.account": {"zh-CN": "官方站账号", "en-US": "Official site account"},
     "nbook.onboarding": {"zh-CN": "首次引导", "en-US": "First-run guide"},
     "nbook.history": {"zh-CN": "改动记账与撤回", "en-US": "Change history and undo"},
+    "nbook.inline-ai": {"zh-CN": "稿纸行内 AI 改写与起稿", "en-US": "Inline AI rewrite and drafting"},
     "nbook.mcp-server": {"zh-CN": "外部 Agent（MCP）", "en-US": "External agents (MCP)"},
     // 表外的一项留在最后：收集项说明按这里的顺序列。
     other: UNLISTED_OWNER!,

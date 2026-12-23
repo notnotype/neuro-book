@@ -21,6 +21,7 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.html-preview",
     "nbook.http",
     "nbook.image-viewer",
+    "nbook.inline-ai",
     "nbook.markdown",
     "nbook.mcp-server",
     "nbook.models",

@@ -388,10 +388,10 @@ describe("收集清单：使用档 2（名单加账号与首次引导）", () =>
         expect(U2.change).toBe("values");
         expect(LATEST_USAGE_MANIFEST.version).toBe(2);
         const [first, second] = [errorsOf(U1), errorsOf(U2)];
-        expect(valuesOf(second.item.fields.owner)).toEqual(sorted([...OWNERS_V1, "nbook.account", "nbook.onboarding", "nbook.history", "nbook.mcp-server"]));
+        expect(valuesOf(second.item.fields.owner)).toEqual(sorted([...OWNERS_V1, "nbook.account", "nbook.onboarding", "nbook.history", "nbook.inline-ai", "nbook.mcp-server"]));
         const code = dependentField(second.item.fields.code);
         expect(Object.fromEntries(Object.entries(code.valuesBy).map(([owner, values]) => [owner, Object.keys(values)]))).toEqual(
-            Object.fromEntries([...OWNERS_V1, "nbook.account", "nbook.onboarding", "nbook.history", "nbook.mcp-server"].map((owner) => [owner, ["other"]])),
+            Object.fromEntries([...OWNERS_V1, "nbook.account", "nbook.onboarding", "nbook.history", "nbook.inline-ai", "nbook.mcp-server"].map((owner) => [owner, ["other"]])),
         );
         // 没有新增采集内容：去掉 owner 与 code 的取值表，两版逐项相等。
         const rest = (errors: ListField) => ({

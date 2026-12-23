@@ -509,6 +509,10 @@
             "name": "Image Viewer",
             "description": "Views images in your book."
         },
+        "nbook-inline-ai": {
+            "name": "Inline AI",
+            "description": "Rewrites, continues and drafts beats right on the manuscript with word-level review."
+        },
         "nbook-markdown": {
             "name": "Markdown",
             "description": "Markdown for your book: reading and writing rules, editor extensions and rendering."

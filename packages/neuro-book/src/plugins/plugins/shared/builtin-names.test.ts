@@ -24,6 +24,7 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.html-preview": {name: {"zh-CN": "HTML 预览", "en-US": "HTML Preview"}, description: {"zh-CN": "在沙箱里预览 HTML 文件。", "en-US": "Previews HTML files in a sandbox."}},
     "nbook.http": {name: {"zh-CN": "本机服务", "en-US": "Local Server"}, description: {"zh-CN": "提供页面与接口的本机 HTTP 服务。", "en-US": "The local HTTP server for pages and APIs."}},
     "nbook.image-viewer": {name: {"zh-CN": "图片查看器", "en-US": "Image Viewer"}, description: {"zh-CN": "查看作品里的图片。", "en-US": "Views images in your book."}},
+    "nbook.inline-ai": {name: {"zh-CN": "稿纸行内 AI", "en-US": "Inline AI"}, description: {"zh-CN": "在稿纸上就地改稿、续写与按拍起稿，逐字对照后采纳。", "en-US": "Rewrites, continues and drafts beats right on the manuscript with word-level review."}},
     "nbook.markdown": {name: {"zh-CN": "Markdown", "en-US": "Markdown"}, description: {"zh-CN": "作品的 Markdown 写法：读写规则、编辑器扩展与显示。", "en-US": "Markdown for your book: reading and writing rules, editor extensions and rendering."}},
     "nbook.canon": {name: {"zh-CN": "世界引擎", "en-US": "World engine"}, description: {"zh-CN": "作品的设定与剧情：条目、剧情变更、核对点与改动记录，按章算出每个位置上的样子。", "en-US": "The book's setting and story: entries, story changes, checks and the change history, worked out for every point in the book."}},
     "nbook.agent": {name: {"zh-CN": "Agent", "en-US": "Agent"}, description: {"zh-CN": "写作助手的会话与运行：接收插件给的扩展、工具与 Profile。", "en-US": "Writing assistant sessions and runs; takes the extensions, tools and profiles plugins provide."}},
