@@ -14,20 +14,14 @@
         "mcp": "MCP"
     },
     "page": {
-        "access": {
-            "title": "写入",
-            "off": "已关闭：外部 Agent 的调用都会被拒绝",
-            "ask": "每次询问",
-            "allowWrites": "放行写入",
-            "change": "更改"
-        },
+        "title": "怎么接进来",
         "project": {
-            "title": "作品",
+            "title": "接到哪本书",
             "none": "不指定作品",
             "failed": "读不到书架上的作品，重新打开这一页再试"
         },
         "connection": {
-            "title": "连接方式",
+            "title": "怎么连",
             "address": "地址",
             "command": "nbook 命令"
         },

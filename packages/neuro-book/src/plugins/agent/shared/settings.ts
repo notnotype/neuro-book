@@ -87,7 +87,7 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     ],
 };
 
-/** 外部 Agent 经命令行调用工具的总开关，单独一页。 */
+/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的上半段，下半段是 `nbook.mcp-server` 的接法。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
 export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: agentText("settingsSections.external.description"),
@@ -321,9 +321,8 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.externalApprovalMode.title"),
         description: agentText("settings.externalApprovalMode.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
-        group: "guards",
-        order: 50,
+        section: EXTERNAL_SECTION,
+        order: 20,
         choices: [{value: "ask"}, {value: "allow-writes"}],
     },
     // 模型请求记录：缺省开着并存原始请求体、留 14 天、不记请求头（t30 决定 8 到 10）。

@@ -37,7 +37,7 @@ owners:
 ## 输入与前置条件
 
 - 应用在运行，且认领它的状态根上有 `nbook.agent` 提供外部调用合同（否则见失败码 `agent-unavailable`）。
-- 设置 `nbook.agent/externalCalls`（用户层，布尔，缺省开）：关闭时 `call` 一律失败 `external-disabled`；`open`、`tools`、`context`、`resolve` 不受影响。该设置显示在“权限”分组里，与其它 Agent 权限开关一起。
+- 设置 `nbook.agent/externalCalls`（用户层，布尔，缺省开）：关闭时 `call` 一律失败 `external-disabled`；`open`、`tools`、`context`、`resolve` 不受影响。该设置显示在“外部 Agent”页，写入的审批方式（输出 18）排在它下面。
 - `open` 的输入：客户端名、作用域（作品引用或绝对工作目录）。
 - `call` 的输入：外部会话 id、工具 id 或提供方名、参数对象、调用号，可选取消。参数对象的形状由工具的参数 schema 决定。
 

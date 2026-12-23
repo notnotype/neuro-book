@@ -1,5 +1,5 @@
 /**
- * McpServerPage（同名 .md；docs/specs/agent/mcp-server.md 输出 12）：写入的现状与“更改”、窗口的作品进了配置、换连接方式配置跟着变、
+ * McpServerPage（同名 .md；docs/specs/agent/mcp-server.md 输出 12）：总开关关着时收起、窗口的作品进了配置、换连接方式配置跟着变、
  * 复制交出的是显示的那份、复制的结果、书架读不到。配置的内容本身在 `../client-configs.test.ts`。
  */
 
@@ -22,7 +22,7 @@ afterEach(() => {
 const XINGXIA = {id: "0b7c2f4e-8d51-4a8e-9f3a-2c6d1e5b7a90", title: "星瑕"};
 
 type Props = {
-    access?: "off" | "ask" | "allow-writes";
+    enabled?: boolean;
     current?: {id: string; title: string} | null;
     projects?: ReadonlyArray<{id: string; title: string}> | null;
     copyResult?: boolean;
@@ -37,7 +37,7 @@ async function render(options: Props = {}) {
         global: {provide: provideText(engine.port)},
         attachTo: document.body,
         props: {
-            access: options.access ?? "ask",
+            enabled: options.enabled ?? true,
             origin: "http://127.0.0.1:4217",
             current: options.current === undefined ? XINGXIA : options.current,
             loadProjects: async () => options.projects === undefined ? [XINGXIA] : options.projects,
@@ -58,11 +58,13 @@ const copyButton = (client: string): HTMLButtonElement => document.querySelector
 const copyLabel = (client: string): string => [...copyButton(client).querySelectorAll(".mcp-server-page__swap > span")].find((span) => !span.classList.contains("is-hidden"))?.textContent ?? "";
 
 describe("外部 Agent 设置页", () => {
-    it("写出写入的现状；点“更改”交给宿主", async () => {
-        const {wrapper} = await render({access: "off"});
-        expect(document.querySelector("[data-mcp-access]")?.textContent).toContain("已关闭");
-        document.querySelector<HTMLButtonElement>("[data-mcp-change-access]")!.click();
-        expect(wrapper.emitted("change-access")).toHaveLength(1);
+    it("总开关关着时没有接法，打开就有", async () => {
+        const {wrapper} = await render({enabled: false});
+        expect(document.querySelectorAll("[data-mcp-config], [data-mcp-project]")).toHaveLength(0);
+        await wrapper.setProps({enabled: true});
+        await flushPromises();
+        expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(2);
+        expect(document.querySelectorAll("[data-mcp-project]")).toHaveLength(1);
     });
 
     it("缺省绑窗口打开的作品；没有打开作品时配置里不带作品", async () => {
