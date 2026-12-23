@@ -282,6 +282,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：小说站评论与段评迁移 | [`site/novels-comments.md`](site/novels-comments.md) | 作品/章节/段落三类统一评论、两层扁平回复、发段评绑定修订、三态独立软删除与脱敏占位计数、改稿高置信迁移与歧义脱离兜底、回滚按原文本哈希重锚 |
 | 官方站：插件市场 | [`site/market.md`](site/market.md) | 发布者名与仓库登记、来源钉住、拉取 Release 收录与自动检查、首发与来源变更的人工批准、撤下下架封禁、外链与副本两种下载模式、索引与签名文件、应急命令行 |
 | 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径 |
+| 扮演：实验版 | [`roleplay/trial.md`](roleplay/trial.md) | 先上线试用的一版：导入文字卡、开局与一回合、按触发词带设定、重来改写分叉、存档读档、整理成章或设定；没有自动记账与世界线 |
 
 ## 待实现规范
 
@@ -319,6 +320,11 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
 | 工作流宿主 | [`workflow/host.md`](workflow/host.md) | `nbook.workflow`：别的服务端插件登记的分步流程怎样持久运行、等人回答、停下与接着做、重启与版本对不上、花费上限、后台任务里的行。草案，待批准 |
 | 一起开书 | [`writing/book-start.md`](writing/book-start.md) | `nbook.book-start`：一句想法到世界观与人物、大纲、第一章草稿，三段各自确认后写进作品，重来与接着做、三档协助程度、对话里的入口。草案，待批准 |
+| 扮演：导入酒馆卡 | [`roleplay/card-import.md`](roleplay/card-import.md) | 三种载体与上限、动态成分的识别、检查报告、内容的去处与“触发”模块、常驻放不下时的说明、导成一部新作品 |
+| 扮演：一轮 | [`roleplay/rounds.md`](roleplay/rounds.md) | 开局、主持收到的设定与状态、按触发词带设定与上限、每轮自动记账与核对、新出现的人和物、看得见随时能改、说下一句才写进世界、花费 |
+| 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |
+| 扮演：整理成章 | [`roleplay/chapters.md`](roleplay/chapters.md) | 选几轮变成一章：原文版与改写版、先看草稿、确认后建章与讲述、失败与撤销 |
+| 扮演：不可信文字的隔离 | [`roleplay/untrusted-text.md`](roleplay/untrusted-text.md) | 卡里的文字只是数据：导入不经模型不联网，主持只有一个只读工具、只看得到这一局，记账与改写写到哪由程序定，未成年人底线 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

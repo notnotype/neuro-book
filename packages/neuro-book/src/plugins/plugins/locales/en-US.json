@@ -565,6 +565,10 @@
             "name": "Books",
             "description": "The bookshelf; creating and opening books."
         },
+        "nbook-roleplay": {
+            "name": "Roleplay (experimental)",
+            "description": "Import text-only character cards, play scene by scene with a host, then turn the best rounds into chapters or lore in the current book."
+        },
         "nbook-settings": {
             "name": "Settings",
             "description": "The settings window and setting values."

@@ -57,6 +57,7 @@
         "@notnotype/nb-runtime": "workspace:*",
         "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
+        "@notnotype/nb-tavern-card": "workspace:*",
         "@notnotype/nb-time": "workspace:*",
         "@notnotype/owned-process": "workspace:*",
         "@oh-my-pi/pi-natives": "18.17.0",

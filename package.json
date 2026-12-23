@@ -30,6 +30,7 @@
     "packages/nb-markdown",
     "packages/dev-panel",
     "packages/nb-story",
+    "packages/nb-tavern-card",
     "packages/nb-time",
     "packages/nb-canon",
     "packages/nb-file-lock",

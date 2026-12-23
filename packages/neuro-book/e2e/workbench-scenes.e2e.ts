@@ -46,6 +46,7 @@ const capsule = (page: Page) => page.locator("[data-companion-capsule]");
 const companionWindow = (page: Page) => page.locator("[data-writing-companion]");
 const stageEditorToggle = (page: Page) => titlebar(page).locator('[data-titlebar-scene-action="stage-editor"]');
 const editorTab = (page: Page, name: string) => page.locator("[data-editor-tab]").filter({hasText: `${name}.md`});
+/** 常用的五景；实验性的“扮演”排在第六，场景条放不下，收在“更多场景”里。 */
 const SCENES = ["writing", "canon", "causal", "arrange", "agent"];
 
 /** 点场景条里的一段，等外壳换过去。 */
@@ -138,7 +139,9 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
 
     const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
     const before = await boxes();
-    expect(before[1]!.x + before[1]!.width / 2).toBeCloseTo(720, 0);
+    // 居中的是场景条连同它右边的“更多场景”。
+    const more = (await titlebar(page).locator("[data-titlebar-scenes-more]").boundingBox())!;
+    expect((before[1]!.x + more.x + more.width) / 2).toBeCloseTo(720, 0);
     for (const name of [...SCENES.slice(1), "writing"]) {
         await selectScene(page, name);
         expect(await boxes(), name).toEqual(before);
@@ -206,7 +209,7 @@ test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横�
     await expect(titlebar(page).locator("[data-titlebar-scene-switch]")).toHaveCount(0);
     const dropdown = titlebar(page).locator("[data-titlebar-scene-dropdown]");
     await dropdown.click();
-    await expect(page.getByRole("menuitemcheckbox")).toHaveCount(SCENES.length);
+    await expect(page.getByRole("menuitemcheckbox")).toHaveCount(SCENES.length + 1);
     await page.getByRole("menuitemcheckbox", {name: "Agent"}).click();
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

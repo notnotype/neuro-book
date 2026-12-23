@@ -35,6 +35,7 @@ import {tasksBackendPlugin} from "nbook/plugins/tasks/backend/plugin";
 import {canonServerPlugin} from "nbook/plugins/canon/backend/agent-tools";
 import {plotServerPlugin} from "nbook/plugins/plot/backend/server";
 import {agentBackendPlugin} from "nbook/plugins/agent/backend/plugin";
+import {roleplayBackendPlugin} from "nbook/plugins/roleplay/backend/plugin";
 import {stickersBackendPlugin} from "nbook/plugins/stickers/backend/plugin";
 import {botsBackendPlugin} from "nbook/plugins/bots/backend/plugin";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
@@ -93,6 +94,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.tasks": tasksBackendPlugin,
     "nbook.canon": canonServerPlugin,
     "nbook.plot": plotServerPlugin,
+    "nbook.roleplay": roleplayBackendPlugin,
     "nbook.agent": agentBackendPlugin,
     "nbook.stickers": stickersBackendPlugin,
     "nbook.bots": botsBackendPlugin,

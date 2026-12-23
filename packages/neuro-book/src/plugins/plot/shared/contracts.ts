@@ -12,6 +12,9 @@ import {ReadPositionSchema} from "@notnotype/nb-canon/schema";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+/** 别的插件经这里取章与拍的合同（跨插件只引 `shared/contracts.ts`）：扮演整理成章时建章用。 */
+export {plotBeatsContract} from "./beats";
+
 const Mode = Type.Union([Type.Literal("actual"), Type.Literal("planned")]);
 const TellingPositionSchema = Type.Union([
     Type.Object({chapter: Type.String(), paragraph: Type.Integer({minimum: 1})}),

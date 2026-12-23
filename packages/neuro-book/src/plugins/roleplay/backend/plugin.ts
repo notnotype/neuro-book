@@ -1,0 +1,109 @@
+/** `nbook.roleplay` 的服务端入口（docs/specs/roleplay/trial.md）：数据在状态根的 `roleplay/` 下，第一次用到才读。 */
+
+import {join} from "node:path";
+
+import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {provideRemote} from "@notnotype/nb-runtime/remote";
+
+import {modelsKey} from "nbook/plugins/models/shared/contracts";
+import {clockKey, stateRootKey} from "nbook/shared/host";
+
+import {descriptor} from "../plugin";
+import {roleplayContract} from "../shared/contracts";
+import {createRoleplayRoutes} from "./routes";
+import {RoleplayService} from "./service";
+import {RoleplayStore} from "./store";
+import type {Report} from "./store";
+import {worldReader} from "./world-notes";
+
+export const roleplayBackendPlugin: PluginDefinition = {
+    id: descriptor.id,
+    entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: modelsKey, required: false}],
+        remoteProvides: [roleplayContract],
+        contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
+        activate: async (context) => {
+            const diagnostics = context.services.require(diagnosticsKey);
+            const report: Report = (code, message, data) => {
+                diagnostics.record({level: "warn", event: `roleplay.${code}`, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
+            };
+            const models = await context.services.resolve(modelsKey);
+            const store = new RoleplayStore(join(context.services.require(stateRootKey).path, "roleplay"), report);
+            const service = new RoleplayService({
+                store,
+                clock: context.services.require(clockKey),
+                port: models.status === "resolved" ? models.instance.port() : null,
+                world: worldReader(context.remote, report),
+                report,
+            });
+            context.onStop(() => service.close());
+            return {
+                remote: [provideRemote(roleplayContract, () => ({
+                    methods: {
+                        library: () => service.library(),
+                        card: ({card}) => service.card(card),
+                        confirmImport: ({token}) => service.confirmImport(token),
+                        discardImport: ({token}) => {
+                            service.imports.take(token);
+                            return {ok: true as const, value: {}};
+                        },
+                        deleteCard: ({card}) => service.deleteCard(card),
+                        start: (input) => service.start(input),
+                        renameGame: ({game, name}) => service.renameGame(game, name),
+                        deleteGame: ({game}) => service.deleteGame(game),
+                        game: ({game, before}) => service.game(game, before),
+                        say: ({game, as, text}) => service.say(game, as, text),
+                        proceed: ({game}) => service.proceed(game),
+                        retry: ({game, node}) => service.retry(game, node),
+                        rewrite: ({game, node, text}) => service.rewrite(game, node, text),
+                        turnTo: ({game, node}) => service.turnTo(game, node),
+                        goTo: ({game, node}) => service.goTo(game, node),
+                        stop: ({game}) => service.stop(game),
+                        save: ({game, name}) => service.save(game, name),
+                        renameSave: ({game, save, name}) => service.renameSave(game, save, name),
+                        deleteSave: ({game, save}) => service.deleteSave(game, save),
+                        pick: ({game, node, picked}) => service.pick(game, node, picked),
+                        picks: ({game}) => service.picks(game),
+                        clearPicks: ({game}) => service.clearPicks(game),
+                        switchLore: ({game, entry, state}) => service.switchLore(game, entry, state),
+                        useProject: ({game, project}) => service.useProject(game, project),
+                        extract: ({game, nodes}, call) => service.extract(game, nodes, call.signal),
+                    },
+                    events: {
+                        changed: {
+                            subscribe(_filter, sink, call) {
+                                if (call.signal.aborted) return;
+                                const stop = service.onChanged((game) => sink.next({game}));
+                                call.signal.addEventListener("abort", stop, {once: true});
+                            },
+                        },
+                        streaming: {
+                            subscribe({game}, sink, call) {
+                                if (call.signal.aborted) return;
+                                const stop = service.onStreaming((id, text) => {
+                                    if (id === game) sink.next({text});
+                                });
+                                call.signal.addEventListener("abort", stop, {once: true});
+                            },
+                        },
+                    },
+                }))],
+                contributions: {
+                    [HTTP_ROUTES_POINT]: {[descriptor.id]: createRoleplayRoutes({
+                        imports: service.imports,
+                        coverFile: async (card) => {
+                            await store.load();
+                            return store.coverFile(card);
+                        },
+                    })},
+                },
+            };
+        },
+    })],
+};

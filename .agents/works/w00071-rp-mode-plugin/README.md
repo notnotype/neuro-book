@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00071-rp-mode-plugin
 issueId: null
 status: active
-updated: 2026-12-17
+updated: 2026-12-20
 ---
 
 # RP 模式插件
