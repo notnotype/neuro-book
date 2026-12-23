@@ -92,25 +92,25 @@ defineExpose({add});
     <div ref="root" class="cast" :class="{narrow}" data-cast @scroll="publish">
         <div ref="sky" class="sky">
             <p v-if="draft.people.length === 0" class="empty">{{ opening.thinking.value ? text("cast.drafting") : text("cast.empty") }}</p>
-            <article v-for="(person, index) in draft.people" :key="person.id" class="seat" :class="{raised: index % COLUMNS === 1, dim: lit !== null && lit !== person.id && !draft.bonds.some((bond) => (bond.from === lit && bond.to === person.id) || (bond.to === lit && bond.from === person.id))}" :data-item="person.id" data-person @pointerenter="lit = person.id" @pointerleave="lit = null" @focusin="lit = person.id" @focusout="lit = null">
+            <article v-for="(person, index) in draft.people" :key="person.id" class="seat" :class="{raised: index === 1, dim: lit !== null && lit !== person.id && !draft.bonds.some((bond) => (bond.from === lit && bond.to === person.id) || (bond.to === lit && bond.from === person.id))}" :data-item="person.id" data-person @pointerenter="lit = person.id" @pointerleave="lit = null" @focusin="lit = person.id" @focusout="lit = null">
                 <span class="mark" :data-seat-mark="person.id" aria-hidden="true"><span :class="index === 0 ? 'i-lucide-star' : 'i-lucide-sparkle'"></span></span>
                 <div class="person">
                     <div class="person-head">
-                        <Textarea class="person-name" variant="bare" autosize :min-rows="1" :max-rows="2" line-height="1.4" :maxlength="60" :model-value="person.name" :placeholder="text('cast.name')" :aria-label="text('cast.name')" @update:model-value="editPerson(opening.draft, person.id, {name: single($event)})" />
+                        <Textarea class="person-name" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="2" line-height="1.4" :maxlength="60" :model-value="person.name" :placeholder="text('cast.name')" :aria-label="text('cast.name')" @update:model-value="editPerson(opening.draft, person.id, {name: single($event)})" />
                         <Tooltip v-if="person.by === 'human'" :text="text('field.release')">
                             <IconButton size="xs" variant="accent" icon-class="i-lucide-feather" :aria-label="text('field.mine')" @click="releaseItem(opening.draft, 'people', person.id)" />
                         </Tooltip>
                         <IconButton size="xs" icon-class="i-lucide-x" :title="text('cast.remove', {name: nameOf(person.id)})" data-item-remove @click="removeItem(opening.draft, 'people', person.id)" />
                     </div>
-                    <Textarea class="person-role" variant="bare" autosize :min-rows="1" :max-rows="3" line-height="1.6" :maxlength="200" :model-value="person.role" :placeholder="text('cast.role')" :aria-label="text('cast.role')" @update:model-value="editPerson(opening.draft, person.id, {role: $event})" />
+                    <Textarea class="person-role" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="3" line-height="1.6" :maxlength="200" :model-value="person.role" :placeholder="text('cast.role')" :aria-label="text('cast.role')" @update:model-value="editPerson(opening.draft, person.id, {role: $event})" />
                     <div v-for="key in (['want', 'secret'] as const)" :key="key" class="trait">
                         <span class="trait-name" aria-hidden="true">{{ text(`cast.${key}`) }}</span>
-                        <Textarea class="trait-text" variant="bare" autosize :min-rows="1" :max-rows="4" line-height="1.6" :maxlength="500" :model-value="person[key]" :aria-label="text(`cast.${key}`)" @update:model-value="editPerson(opening.draft, person.id, {[key]: $event})" />
+                        <Textarea class="trait-text" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="1.6" :maxlength="500" :model-value="person[key]" :aria-label="text(`cast.${key}`)" @update:model-value="editPerson(opening.draft, person.id, {[key]: $event})" />
                     </div>
                     <template v-if="narrow">
                         <div v-for="bond in bondsOf(person.id)" :key="bond.from" class="trait">
                             <span class="trait-name" aria-hidden="true">{{ nameOf(bond.from) }}</span>
-                            <Textarea class="trait-text" variant="bare" autosize :min-rows="1" :max-rows="2" line-height="1.6" :maxlength="40" :model-value="bond.label" :placeholder="text('cast.bond')" :aria-label="text('cast.bondLabel', {from: nameOf(bond.from), to: nameOf(bond.to)})" @update:model-value="setBond(opening.draft, bond.from, bond.to, single($event))" />
+                            <Textarea class="trait-text" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="2" line-height="1.6" :maxlength="40" :model-value="bond.label" :placeholder="text('cast.bond')" :aria-label="text('cast.bondLabel', {from: nameOf(bond.from), to: nameOf(bond.to)})" @update:model-value="setBond(opening.draft, bond.from, bond.to, single($event))" />
                         </div>
                     </template>
                     <div v-if="person.offer !== null" class="offer" data-field-offer>
@@ -151,10 +151,10 @@ defineExpose({add});
     position: relative;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 56px 48px;
+    gap: 104px 48px;
     max-width: 1180px;
     margin: 0 auto;
-    padding: 116px 24px 40px;
+    padding: clamp(116px, 22vh, 220px) 24px 40px;
 }
 
 .seat {
@@ -165,7 +165,7 @@ defineExpose({add});
     transition: opacity var(--motion-base) var(--ease-spring);
 }
 
-/* 中间那席高一截：三席连起来是一道拱，不是一排。 */
+/* 第一排中间那席高一截：三席连起来是一道拱。下面几排不抬，给从下面绕过的弧让位置。 */
 .seat.raised {
     margin-top: -84px;
     margin-bottom: 84px;

@@ -79,11 +79,12 @@ function write(id: FieldId, value: string): void {
 }
 
 .template-name {
+    flex: none;
     color: var(--text-muted);
     font-size: var(--text-xs);
 }
 
-.template-pick {
-    width: 200px;
+.template .template-pick {
+    width: 220px;
 }
 </style>

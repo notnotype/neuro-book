@@ -109,9 +109,14 @@ export const project = (camera: Camera, width: number, height: number, x: number
     y: height / 2 + (y - camera.y) * camera.zoom,
 });
 
-/** 弧的控制点与正中间那一点：画布照它画弧，人物那一幕照它摆关系的字，两边对得上。 */
-export function bondCurve(from: Point, to: Point, under: boolean): {readonly control: Point; readonly middle: Point} {
+/** 弧（三次贝塞尔）的两个控制点与正中间那一点：画布照它画弧，人物那一幕照它摆关系的字，两边对得上。 */
+export function bondCurve(from: Point, to: Point, under: boolean): {readonly first: Point; readonly second: Point; readonly middle: Point} {
     const span = Math.hypot(to.x - from.x, to.y - from.y);
-    const control = {x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + (under ? Math.min(320, 160 + span * 0.12) : -Math.min(110, span * 0.24))};
-    return {control, middle: {x: (from.x + to.x) / 4 + control.x / 2, y: (from.y + to.y) / 4 + control.y / 2}};
+    // 从下面绕的先竖直落下去再横过来：席位的字在星纹右边，斜着走会从字上穿过。
+    const lift = Math.min(73, span * 0.16);
+    const reach = under ? 0 : (to.x - from.x) / 3;
+    const first = {x: from.x + reach, y: under ? from.y + 270 : from.y + (to.y - from.y) / 3 - lift};
+    const second = {x: to.x - reach, y: under ? to.y + 270 : to.y - (to.y - from.y) / 3 - lift};
+    const middle = (axis: "x" | "y"): number => (from[axis] + 3 * first[axis] + 3 * second[axis] + to[axis]) / 8;
+    return {first, second, middle: {x: middle("x"), y: middle("y")}};
 }

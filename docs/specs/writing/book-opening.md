@@ -121,6 +121,7 @@ owners:
 5. **没答成。** 模型连不上时写明没接上话，这一幕仍有内容，作者的话没丢。
 6. **迟到的回答。** 换幕后前一幕的回答不改草稿。
 7. **画面。** 亮色、暗色与 390px 宽：没有横向滚动，没有控制台报错。
+8. **没去过的星域。** 拖到没去过的地方停下，长出灵感星：有模型时是模型写的，没有模型时是内置的；点它照样进题名，不报错。
 
 Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（生产构建、真实服务端、本机 Chrome、本机假模型端点）；Lab 场景 `BookOpening`、`CosmosStage`、`LyraDesk`、`GenreAtlas`、`GeneBar`、`DraftField`、`PactSheet`、`WorldSheet`、`CastSheet`、`ManualDesk`。
 
@@ -138,4 +139,4 @@ Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2
 - 批准依据：开发者选定的终稿（w00070 t07 赛道四，2026-12-23）与同日派发的实施范围。
 - 实现入口：[`opening.ts`](../../../packages/neuro-book/src/plugins/book-opening/web/opening.ts)（草稿、对话与落盘）、[`BookOpening.vue`](../../../packages/neuro-book/src/plugins/book-opening/web/components/BookOpening.vue)、[`cocreate.ts`](../../../packages/neuro-book/src/plugins/book-opening/backend/cocreate.ts)。
 - 合同测试：[`opening.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/opening.test.ts)（输出 6、7、9 到 14、17 到 20，验收 3 到 6）、[`cocreate.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/cocreate.test.ts)（模型回答的收拾与失败归类）、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/book-opening/locales.test.ts)、世界引擎的 [`entries-section.test.ts`](../../../packages/neuro-book/src/plugins/canon/entries-section.test.ts)（输出 18 的条目与关系）。
-- Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（验收 1 到 4、7）。
+- Smoke：[`book-opening.e2e.ts`](../../../packages/neuro-book/e2e/book-opening.e2e.ts)（验收 1 到 4、7、8）。

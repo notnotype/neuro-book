@@ -294,17 +294,17 @@ export function createInkLayer(canvas: HTMLCanvasElement): InkLayer | null {
     function bonds(camera: Camera, scene: CosmosScene, ink: Ink, alpha: number): void {
         if (alpha <= 0.02) return;
         for (const [index, bond] of scene.bonds.entries()) {
-            const {control} = bondCurve(bond.from, bond.to, bond.under);
+            const {first, second} = bondCurve(bond.from, bond.to, bond.under);
             const strength = alpha * (bond.lit ? 0.52 : 0.16);
             ctx.strokeStyle = rgba(ink.gold, strength);
             ctx.lineWidth = bond.lit ? 1.15 : 0.8;
             ctx.beginPath();
             ctx.moveTo(bond.from.x, bond.from.y);
-            ctx.quadraticCurveTo(control.x, control.y, bond.to.x, bond.to.y);
+            ctx.bezierCurveTo(first.x, first.y, second.x, second.y, bond.to.x, bond.to.y);
             ctx.stroke();
             const at = (camera.orbit * 0.12 + index * 0.33) % 1;
-            const along = (from: number, middle: number, to: number): number => (1 - at) ** 2 * from + 2 * (1 - at) * at * middle + at ** 2 * to;
-            const mote: Point = {x: along(bond.from.x, control.x, bond.to.x), y: along(bond.from.y, control.y, bond.to.y)};
+            const along = (axis: "x" | "y"): number => (1 - at) ** 3 * bond.from[axis] + 3 * (1 - at) ** 2 * at * first[axis] + 3 * (1 - at) * at ** 2 * second[axis] + at ** 3 * bond.to[axis];
+            const mote: Point = {x: along("x"), y: along("y")};
             glyph(ctx, mote.x, mote.y, 2.2, rgba(ink.gold, 1), ink.core, strength * 1.5, scene.dark);
         }
     }

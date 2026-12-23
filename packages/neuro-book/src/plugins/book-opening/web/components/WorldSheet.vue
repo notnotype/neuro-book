@@ -41,16 +41,16 @@ const single = (value: string): string => value.replaceAll("\n", "");
             <p v-if="draft.rules.length === 0" class="empty">{{ opening.thinking.value ? text("world.drafting") : text("world.empty") }}</p>
             <article v-for="rule in draft.rules" :key="rule.id" class="item" :data-item="rule.id" data-rule @pointerenter="emit('light', rule.id)" @pointerleave="emit('light', null)" @focusin="emit('light', rule.id)" @focusout="emit('light', null)">
                 <div class="item-head">
-                    <Textarea class="item-name" variant="bare" autosize :min-rows="1" :max-rows="2" line-height="1.5" :maxlength="80" :model-value="rule.name" :placeholder="text('world.ruleName')" :aria-label="text('world.ruleName')" @update:model-value="editRule(opening.draft, rule.id, {name: single($event)})" />
+                    <Textarea class="item-name" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="2" line-height="1.5" :maxlength="80" :model-value="rule.name" :placeholder="text('world.ruleName')" :aria-label="text('world.ruleName')" @update:model-value="editRule(opening.draft, rule.id, {name: single($event)})" />
                     <Tooltip v-if="rule.by === 'human'" :text="text('field.release')">
                         <IconButton size="xs" variant="accent" icon-class="i-lucide-feather" :aria-label="text('field.mine')" @click="releaseItem(opening.draft, 'rules', rule.id)" />
                     </Tooltip>
                     <IconButton size="xs" icon-class="i-lucide-x" :title="text('world.removeRule')" data-item-remove @click="removeItem(opening.draft, 'rules', rule.id)" />
                 </div>
-                <Textarea class="item-text" variant="bare" autosize :min-rows="1" :max-rows="6" line-height="1.7" :maxlength="500" :model-value="rule.text" :placeholder="text('world.ruleText')" :aria-label="text('world.ruleText')" @update:model-value="editRule(opening.draft, rule.id, {text: $event})" />
+                <Textarea class="item-text" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="6" line-height="1.7" :maxlength="500" :model-value="rule.text" :placeholder="text('world.ruleText')" :aria-label="text('world.ruleText')" @update:model-value="editRule(opening.draft, rule.id, {text: $event})" />
                 <div class="cost">
                     <span class="cost-name" aria-hidden="true">{{ text("world.ruleCost") }}</span>
-                    <Textarea class="item-cost" variant="bare" autosize :min-rows="1" :max-rows="4" line-height="1.7" :maxlength="300" :model-value="rule.cost" :aria-label="text('world.ruleCost')" @update:model-value="editRule(opening.draft, rule.id, {cost: $event})" />
+                    <Textarea class="item-cost" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="1.7" :maxlength="300" :model-value="rule.cost" :aria-label="text('world.ruleCost')" @update:model-value="editRule(opening.draft, rule.id, {cost: $event})" />
                 </div>
                 <div v-if="rule.offer !== null" class="offer" data-field-offer>
                     <p><b>{{ rule.offer.name }}</b>{{ rule.offer.text }}<span v-if="rule.offer.cost !== ''" class="offer-cost">{{ text("world.ruleCost") }} · {{ rule.offer.cost }}</span></p>
@@ -67,10 +67,10 @@ const single = (value: string): string => value.replaceAll("\n", "");
             <h3 class="group-name">{{ text("world.places") }}</h3>
             <article v-for="place in draft.places" :key="place.id" class="item" :data-item="place.id" data-place>
                 <div class="item-head">
-                    <Textarea class="item-name" variant="bare" autosize :min-rows="1" :max-rows="2" line-height="1.5" :maxlength="80" :model-value="place.name" :placeholder="text('world.placeName')" :aria-label="text('world.placeName')" @update:model-value="editPlace(opening.draft, place.id, {name: single($event)})" />
+                    <Textarea class="item-name" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="2" line-height="1.5" :maxlength="80" :model-value="place.name" :placeholder="text('world.placeName')" :aria-label="text('world.placeName')" @update:model-value="editPlace(opening.draft, place.id, {name: single($event)})" />
                     <IconButton size="xs" icon-class="i-lucide-x" :title="text('world.removePlace')" data-item-remove @click="removeItem(opening.draft, 'places', place.id)" />
                 </div>
-                <Textarea class="item-text" variant="bare" autosize :min-rows="1" :max-rows="6" line-height="1.7" :maxlength="500" :model-value="place.text" :placeholder="text('world.placeText')" :aria-label="text('world.placeText')" @update:model-value="editPlace(opening.draft, place.id, {text: $event})" />
+                <Textarea class="item-text" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="6" line-height="1.7" :maxlength="500" :model-value="place.text" :placeholder="text('world.placeText')" :aria-label="text('world.placeText')" @update:model-value="editPlace(opening.draft, place.id, {text: $event})" />
             </article>
             <Button v-if="draft.places.length < MAX_PLACES" class="add" size="sm" variant="ghost" icon-class="i-lucide-plus" data-add-place @click="add('place')">{{ text("world.addPlace") }}</Button>
         </section>

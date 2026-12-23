@@ -480,6 +480,7 @@ export function createOpening(host: OpeningHost): Opening {
             refusal.value = null;
         },
         dispose: () => {
+            if (disposed) return;
             if (saving) saveNow();
             disposed = true;
             stopWriting();

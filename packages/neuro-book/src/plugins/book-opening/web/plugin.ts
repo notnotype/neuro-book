@@ -52,6 +52,13 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
             // 草稿记录第一次打开开书时才读：只看书架、写作的窗口不为它多读一次。
             let store: OpeningDraftStore | null = null;
             const drafts = (): OpeningDraftStore => (store ??= openingDraftStore.create(context, {storage, diagnostics}));
+            // 关窗口时入口先停、界面后卸载。store 从 abort 起不再收写入，它的监听在建 store 时才挂上；这一份先挂，还来得及存最后几个字。
+            const open = new Set<() => void>();
+            let stopped = false;
+            context.signal.addEventListener("abort", () => {
+                for (const finish of open) finish();
+                stopped = true;
+            }, {once: true});
             const settingsOpen = (): boolean => {
                 const read = state.read(SETTINGS_WINDOW_OPEN_KEY);
                 return read.status === "ready" && read.value === true;
@@ -73,7 +80,9 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
                                 text,
                                 clock,
                                 saved: drafts().actions.load(),
-                                save: (draft) => drafts().actions.save(draft),
+                                save: (draft) => {
+                                    if (!stopped) drafts().actions.save(draft);
+                                },
                                 openModels: () => void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: "add", layer: "user"}).then((result) => {
                                     if (!result.ok) report("book-opening.settings-not-opened", "Opening the model settings failed");
                                 }),
@@ -81,10 +90,14 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
                             });
                             void opening.refreshModel();
                             // 从设置里配好模型回来：不用重开，星璃就能接上话。
-                            watch(settingsOpen, (open, before) => {
-                                if (before && !open) void opening.refreshModel();
+                            watch(settingsOpen, (shown, before) => {
+                                if (before && !shown) void opening.refreshModel();
                             });
-                            onBeforeUnmount(() => opening.dispose());
+                            open.add(opening.dispose);
+                            onBeforeUnmount(() => {
+                                open.delete(opening.dispose);
+                                opening.dispose();
+                            });
                             return () => h(BookOpening, {opening, templates: props.templates, create: props.create, onClose: () => emit("close"), onOpen: (id: string) => emit("open", id)});
                         },
                     });

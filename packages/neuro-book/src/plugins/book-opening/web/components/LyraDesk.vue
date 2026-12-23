@@ -67,7 +67,7 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
                 <Button v-else size="sm" variant="ghost" icon-class="i-lucide-sparkle" :disabled="opening.thinking.value" data-lyra-redraft @click="opening.redraft()">{{ opening.failed.value ? text("lyra.retry") : written ? text("lyra.redraft") : text("lyra.draft") }}</Button>
             </div>
             <form class="speak" @submit.prevent="send">
-                <Textarea v-model="words" class="line" variant="bare" autosize :min-rows="1" :max-rows="4" line-height="1.6" :maxlength="1000" :placeholder="text('lyra.placeholder')" :aria-label="text('lyra.send')" data-lyra-input @keydown.enter="onEnter" />
+                <Textarea v-model="words" class="line" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="1.6" :maxlength="1000" :placeholder="text('lyra.placeholder')" :aria-label="text('lyra.send')" data-lyra-input @keydown.enter="onEnter" />
                 <IconButton size="sm" variant="secondary" icon-class="i-lucide-arrow-up" :title="text('lyra.send')" :disabled="words.trim() === '' || opening.thinking.value" data-lyra-send @click="send" />
             </form>
             <p v-if="opening.model.value === 'missing'" class="missing" data-lyra-missing>

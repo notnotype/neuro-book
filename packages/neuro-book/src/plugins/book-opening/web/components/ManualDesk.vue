@@ -36,12 +36,12 @@ watch(refusal, (value) => {
     <section ref="root" class="manual" :aria-label="text('manual.heading')" data-manual>
         <div class="paper nb-surface-paper">
             <div class="title-row">
-                <Textarea class="title" variant="bare" autosize :min-rows="1" :max-rows="2" line-height="1.35" :maxlength="TITLE_MAX" :model-value="draft.fields.title.text" :placeholder="text('shell.untitled')" :aria-label="text('field.title')" :invalid="refusal?.field === 'title'" data-manual-title @update:model-value="title" />
+                <Textarea class="title" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="2" line-height="1.35" :maxlength="TITLE_MAX" :model-value="draft.fields.title.text" :placeholder="text('shell.untitled')" :aria-label="text('field.title')" :invalid="refusal?.field === 'title'" data-manual-title @update:model-value="title" />
             </div>
             <div class="slots">
                 <div v-for="slot in SLOTS" :key="slot" class="slot" :data-manual-slot="slot">
                     <label :for="`${id}-${slot}`" class="slot-name">{{ text(`field.${slot}`) }}</label>
-                    <Textarea :id="`${id}-${slot}`" class="slot-text" variant="bare" autosize :min-rows="4" :max-rows="9" line-height="1.75" :maxlength="500" :model-value="value(slot)" :placeholder="text(`field.${slot}Hint`)" @update:model-value="write(slot, $event)" />
+                    <Textarea :id="`${id}-${slot}`" class="slot-text" variant="bare" autosize :rows="3" :min-rows="3" :max-rows="9" line-height="1.75" :maxlength="500" :model-value="value(slot)" :placeholder="text(`field.${slot}Hint`)" @update:model-value="write(slot, $event)" />
                 </div>
             </div>
             <div class="foot">

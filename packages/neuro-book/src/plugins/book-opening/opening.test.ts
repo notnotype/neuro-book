@@ -62,7 +62,7 @@ async function land(opening: ReturnType<typeof createOpening>): Promise<OpeningC
     })).toBe("book");
     return received!;
 }
-const entriesOf = (input: OpeningCreateInput) => JSON.parse(String(input.sections[0]!.options.entries)) as {readonly entries: ReadonlyArray<{readonly name: string; readonly kind: string; readonly replaces?: string}>; readonly relations: ReadonlyArray<{readonly from: number; readonly to: number; readonly label: string}>};
+const entriesOf = (input: OpeningCreateInput) => JSON.parse(String(input.sections![0]!.options!.entries)) as {readonly entries: ReadonlyArray<{readonly name: string; readonly kind: string; readonly replaces?: string}>; readonly relations: ReadonlyArray<{readonly from: number; readonly to: number; readonly label: string}>};
 
 describe("没有模型", () => {
     it("四幕都有内容，落盘带着题材的模板、规矩、地点、人物与关系", async () => {

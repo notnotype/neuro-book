@@ -282,13 +282,14 @@ defineExpose({approach: approachStar, zoom, recenter: () => cosmos?.recenter()})
     opacity: 0;
 }
 
-/* 零大小的锚点落在星心上，位置由引擎每帧写。 */
+/* 中心落在星心上，位置由引擎每帧写；命中区就是按钮自己，读屏与自动化量得到它的大小。 */
 .star {
     position: absolute;
     top: 0;
     left: 0;
-    width: 0;
-    height: 0;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
     padding: 0;
     border: 0;
     background: none;
@@ -300,10 +301,7 @@ defineExpose({approach: approachStar, zoom, recenter: () => cosmos?.recenter()})
 
 .point {
     position: absolute;
-    top: -20px;
-    left: -20px;
-    width: 40px;
-    height: 40px;
+    inset: 0;
     border-radius: 50%;
 }
 
@@ -313,8 +311,8 @@ defineExpose({approach: approachStar, zoom, recenter: () => cosmos?.recenter()})
 
 .name {
     position: absolute;
-    top: 14px;
-    left: 0;
+    top: 34px;
+    left: 50%;
     transform: translateX(-50%);
     padding: 2px 6px;
     font-family: var(--font-display);

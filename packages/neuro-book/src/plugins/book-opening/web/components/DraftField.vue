@@ -44,6 +44,7 @@ defineExpose({focus: () => root.value?.querySelector("textarea")?.focus()});
             class="words"
             variant="bare"
             autosize
+            :rows="1"
             :min-rows="1"
             :max-rows="8"
             :line-height="display ? '1.4' : '1.7'"

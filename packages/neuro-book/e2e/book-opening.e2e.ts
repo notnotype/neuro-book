@@ -1,5 +1,5 @@
 /**
- * 星河开书在真实 Chrome 中的验收（docs/specs/writing/book-opening.md 验收 1 到 4、7）：生产构建的后端与前端、真实的作品目录与世界引擎；
+ * 星河开书在真实 Chrome 中的验收（docs/specs/writing/book-opening.md 验收 1 到 4、7、8）：生产构建的后端与前端、真实的作品目录与世界引擎；
  * 有模型的一组接本机的假模型端点。两组各起自己的状态根，组内用例按次序共用同一座书架。
  */
 
@@ -74,6 +74,16 @@ async function landed(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
 }
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** 一路往左拖过三片星域，停在没去过的地方；每停一次长一批，先长的已经在画面外。 */
+async function dragFar(page: Page): Promise<void> {
+    for (let round = 0; round < 3; round += 1) {
+        await page.mouse.move(1200, 640);
+        await page.mouse.down();
+        await page.mouse.move(300, 640, {steps: 8});
+        await page.mouse.up();
+    }
+}
 
 test.use({viewport: {width: 1440, height: 900}});
 
@@ -168,10 +178,30 @@ test.describe("没有模型", () => {
         await page.locator("[data-shelf-opening]").click();
         await expect(opening(page)).toHaveAttribute("data-act", "1");
         await expect(field(page, "title")).toHaveValue("断桥听雪");
+        // 刚敲完、还没到定时保存就刷新：最后几个字也在。
+        await field(page, "title").fill("断桥听雪声");
+        await page.reload();
+        await page.locator("[data-shelf-opening]").click();
+        await expect(field(page, "title")).toHaveValue("断桥听雪声");
         await page.locator("[data-opening-start-over]").click();
         await page.getByRole("alertdialog").getByRole("button", {name: "清空草稿"}).click();
         await expect(opening(page)).toHaveAttribute("data-act", "0");
         expect(await readdir(library(shelf))).toEqual(books);
+    });
+
+    test("没有模型时拖到没去过的星域：内置的灵感星长出来，点它照样进题名（验收 8）", async ({page}) => {
+        const errors = watchErrors(page);
+        await startOpening(page, shelf);
+        await dragFar(page);
+        const found = page.locator("[data-star-kind='found']").last();
+        await expect(found).toBeVisible();
+        await found.click();
+        await expect(opening(page)).toHaveAttribute("data-act", "1");
+        await expect(field(page, "premise")).not.toHaveValue("");
+        await page.locator("[data-opening-start-over]").click();
+        await page.getByRole("alertdialog").getByRole("button", {name: "清空草稿"}).click();
+        await expect(opening(page)).toHaveAttribute("data-act", "0");
+        expect(errors).toEqual([]);
     });
 
     test("390 宽与暗色：四幕与手填都没有横向滚动，没有控制台报错（验收 7）", async ({page}) => {
@@ -182,7 +212,7 @@ test.describe("没有模型", () => {
             document.documentElement.dataset.nbAppearance = "dark";
         });
         expect(await overflow(page)).toBe(0);
-        await page.locator("[data-star='xianxia']").click();
+        await page.locator("[data-star='mystery-detective']").click();
         for (const act of ["1", "2", "3"]) {
             await expect(opening(page)).toHaveAttribute("data-act", act);
             expect(await overflow(page)).toBe(0);
@@ -214,10 +244,15 @@ test.describe("接着假模型", () => {
         await endpoint.exit;
     });
 
-    test("星璃起草三幕；手定的书名不被盖掉，另一种写法摆在旁边；成书后世界里是她写的与我改的（验收 2）", async ({page}) => {
+    test("星璃起草三幕；手定的书名不被盖掉，另一种写法摆在旁边；成书后世界里是她写的与我改的（验收 2、8）", async ({page}) => {
         const errors = watchErrors(page);
         await startOpening(page, shelf);
         await expect(page.locator("[data-lyra-missing]")).toHaveCount(0);
+        // 拖到没去过的星域：星璃现写的灵感星长在那里；再回到中心挑星。
+        await control.script(answer({stars: [{title: "倒流的渡口", seed: "船票上印着昨天的日期。", genre: "mystery-detective"}]}));
+        await dragFar(page);
+        await expect(page.locator("[data-star-kind='found']").first()).toHaveText("倒流的渡口");
+        await page.locator("[data-sky-center]").click();
         await control.script(answer({echo: "雨先落，钟后响。", question: "谁第一个听见？", pact: {title: "雨钟", premise: "只在雨夜响的钟。", hero: "沈照 · 修钟人", foe: "守钟会", stakes: "连自己也忘掉"}}));
         await page.locator("[data-star='mystery-detective']").click();
         await expect(field(page, "hero")).toHaveValue("沈照 · 修钟人");
