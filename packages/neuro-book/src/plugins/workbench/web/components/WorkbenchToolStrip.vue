@@ -692,6 +692,8 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     grid-column: 1;
     flex-direction: row;
     align-items: center;
+    /* 和右端那一格同高，底线才接得上。 */
+    align-self: stretch;
     padding-block: var(--space-1);
     padding-inline: var(--space-2);
     overflow-x: auto;

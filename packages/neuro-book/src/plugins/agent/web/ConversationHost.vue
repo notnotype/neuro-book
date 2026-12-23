@@ -273,7 +273,7 @@ defineExpose({
             </Transition>
         </template>
         <template v-if="!ownedChat || delegatesView !== null" #head-trailing>
-            <SegmentedControl v-if="delegatesView !== null" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
+            <SegmentedControl v-if="delegatesView !== null" class="shrink-0" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
             <SubagentsEntry
                 v-else
                 :profiles="props.subagents.profiles"
@@ -299,7 +299,8 @@ defineExpose({
 .delegates-cover {
     position: absolute;
     inset: 0;
-    background: var(--panel-surface, var(--bg-panel));
+    /* 和它盖住的聊天区同一个底色：区域的面由外壳按主题给。 */
+    background: var(--shell-tool-surface, var(--panel-surface));
 }
 .delegates-fade-enter-active {
     transition: opacity var(--motion-base) var(--ease-layout);

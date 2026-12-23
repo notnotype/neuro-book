@@ -197,7 +197,7 @@ watch(() => props.listRequest.value, (wanted) => {
  */
 let reveals = 0;
 const focusWanted = ref(false);
-/** `settled`：还要等它落定再给焦点（新建：落定前聊天区还会换成新会话的第一屏，先给的焦点会跟着旧的输入框丢掉）。 */
+/** `settled`：还要等它落定再给焦点（新建、换到另一场聊天：落定前聊天区还会换成新会话的第一屏，先给的焦点会跟着旧的输入框丢掉）。 */
 async function revealAndFocus(settled: Promise<unknown> = Promise.resolve()): Promise<void> {
     const seq = ++reveals;
     focusWanted.value = false;
@@ -226,8 +226,8 @@ function openContact(key: string): void {
 function openChat(sessionId: string): void {
     stageAutoOpened = null;
     props.conversation.delegates?.hide();
-    void model.openChat(sessionId);
-    void revealAndFocus();
+    // 认出是哪一场之前聊天区还是上一场，那时给的焦点会跟着旧的输入框丢掉。
+    void revealAndFocus(model.openChat(sessionId));
 }
 function onTree(key: string, action: MessagesTreeAction): void {
     props.trees.handle(key, action, {

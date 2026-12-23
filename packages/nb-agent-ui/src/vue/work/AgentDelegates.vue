@@ -171,7 +171,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
                 <footer class="acv-delegates__foot">
                     <p v-if="detail.problem !== null" class="acv-delegates__problem" role="alert" data-delegate-problem>{{ detail.problem }}</p>
                     <div class="acv-delegates__reply">
-                        <Textarea v-model="reply" class="acv-delegates__input" variant="bare" autosize :min-rows="1" :max-rows="6" :aria-label="t('delegates.followUp')" :placeholder="t('delegates.followUpPlaceholder')" data-delegate-reply @keydown="onReplyKeydown" />
+                        <Textarea v-model="reply" class="acv-delegates__input" variant="bare" :rows="1" autosize :min-rows="1" :max-rows="6" :aria-label="t('delegates.followUp')" :placeholder="t('delegates.followUpPlaceholder')" data-delegate-reply @keydown="onReplyKeydown" />
                         <IconButton size="sm" variant="primary" icon-class="i-lucide-arrow-up" :aria-label="t('delegates.send')" :title="t('delegates.send')" :disabled="!sendable" data-delegate-send @click="send" />
                     </div>
                 </footer>
@@ -318,6 +318,11 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__chat {
     flex: 0 1 auto;
     min-width: 0;
+}
+
+.acv-delegates__said + .acv-delegates__chat::before {
+    content: "· ";
+    color: var(--text-muted);
 }
 
 .acv-delegates__time {

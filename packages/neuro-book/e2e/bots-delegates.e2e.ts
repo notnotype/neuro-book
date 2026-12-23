@@ -81,6 +81,14 @@ const face = (page: Page, value: "chat" | "delegates"): Locator => page.locator(
 const delegates = (page: Page): Locator => page.locator("[data-agent-delegates]");
 const delegate = (page: Page, name: string): Locator => delegates(page).locator("[data-delegate]", {hasText: name});
 
+/** 联系人一列缺省收着；展开着的不动它。 */
+async function expandList(page: Page): Promise<void> {
+    const toggle = page.locator("[data-rail-toggle]");
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(treeToggle(page)).toBeVisible();
+}
+
 /** Agent 景：名单展开在左边，星璃的主聊天开着。 */
 async function openAgentScene(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
@@ -88,6 +96,7 @@ async function openAgentScene(page: Page): Promise<void> {
     await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
     await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.agent"]').click();
     await expect(shell).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
+    await expandList(page);
     await contact(page).click();
     await expect(input(page)).toBeVisible();
 }
@@ -169,6 +178,7 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
     // 重新打开页面：删掉的不回来，展开着的回到收起。
     await page.reload();
+    await expandList(page);
     await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "false");
     await treeToggle(page).click();
     await expect(rows(page)).toHaveCount(1);
@@ -194,7 +204,8 @@ test("委托单：主聊天里处理副聊天派的活，确认卡批准后做�
     await expect(delegates(page)).toBeVisible();
     await expect(input(page)).not.toBeFocused();
     await expect(delegates(page).locator('[data-delegates-group="wait"] [data-delegate]')).toHaveCount(1);
-    await expect(delegate(page, "改人物卡")).toContainText("新聊天");
+    // 没起名的聊天，标题取自第一句话。
+    await expect(delegate(page, "改人物卡")).toContainText("去改一下");
 
     await delegate(page, "改人物卡").click();
     await expect(delegates(page).locator("[data-delegate-back]")).toBeFocused();
@@ -253,4 +264,21 @@ test("停掉：名单行尾停一件；删掉一场聊天，它在跑的活从�
     await expect(delegates(page).locator("[data-delegates-empty]")).toBeVisible();
     for (const name of ["慢慢查", "接着查"]) await releaseHeld(name);
     await expect(delegates(page).locator("[data-delegate]")).toHaveCount(0);
+});
+
+// 覆盖 delegates.md 输出 6、11：390 宽时头上的两格都在面板里，不靠点击把它滚进来；页面没有横向滚动。
+test("390 宽：头上的“聊天 / 委托单”两格完整可见，bot 的名字也在；委托单没有横向滚动", async ({page}) => {
+    await openAgentScene(page);
+    await page.locator("[data-rail-toggle]").click();
+    await page.setViewportSize({width: 390, height: 844});
+    const overshoot = (locator: Locator): Promise<number> => locator.evaluate((element) => {
+        const head = element.closest("[data-panel-head]")!.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return Math.max(box.right - head.right, head.left - box.left);
+    });
+    for (const value of ["chat", "delegates"] as const) await expect.poll(() => overshoot(face(page, value)), {message: value}).toBeLessThanOrEqual(0);
+    await expect(page.locator("[data-panel-head]").getByText("星璃", {exact: true}).filter({visible: true})).toBeVisible();
+    await face(page, "delegates").click();
+    await expect(delegates(page).locator("[data-delegates-empty]")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

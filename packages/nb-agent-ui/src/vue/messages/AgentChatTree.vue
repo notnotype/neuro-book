@@ -282,7 +282,9 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     padding-inline-start: 40px;
 }
 
+/* 直接排在竖着的一列里：不让 `flex: 1` 改掉高度。 */
 .acv-tree__row--quiet {
+    flex: none;
     color: var(--text-muted);
 }
 

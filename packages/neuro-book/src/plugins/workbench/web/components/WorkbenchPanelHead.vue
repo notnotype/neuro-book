@@ -184,7 +184,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     <header
         class="workbench-panel-head"
         :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--own': ownHeadShown}"
-        :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
+        :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`, '--view-head-start': `${Math.ceil(startExtent?.width ?? 0)}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
         :data-panel-head="panelId"
         :data-own-head="ownHeadShown ? '' : undefined"
         :data-collapsed="fold?.collapsed === true ? '' : undefined"
@@ -509,11 +509,12 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 /*
  * 视图接管标题区（docs/specs/workbench/views.md 输出 19）：三列，两侧至少放得下自己的内容、平分剩下的宽度，所以标题按整行居中；
- * 两侧放不下时标题让位（截断），两侧不让。框架按钮在右列，两边的留白因此对称。
+ * 两侧放不下时标题让位（截断）。框架按钮在右列，两边的留白因此对称。
  */
 .workbench-panel-head--view {
     display: grid;
-    grid-template-columns: minmax(var(--view-head-side, 0px), 1fr) minmax(0, auto) minmax(var(--view-head-side, 0px), 1fr);
+    /* 窄到两边一样宽就放不下标题时，左边先让（最少仍是它自己的内容）：右边的按钮不被挤出面板，标题留得住头像与两三个字。 */
+    grid-template-columns: minmax(max(var(--view-head-start, 0px), min(var(--view-head-side, 0px), 100% - var(--view-head-side, 0px) - 80px)), 1fr) minmax(0, auto) minmax(var(--view-head-side, 0px), 1fr);
     /* 两边一样宽，标题才在正中；右边的 4px 仍够框架按钮的外扩焦点环。 */
     padding-inline: var(--space-2);
 }
