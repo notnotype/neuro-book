@@ -19,6 +19,7 @@ import {useCanonText} from "../../text";
 import type {ComponentViewContext} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
 import {FIELDS_TAG} from "../../../shared/tags";
+import FieldCitations from "../groups/FieldCitations.vue";
 import {TagViewGuard} from "../../tag-mount";
 import {useTagWords} from "../../tag-words";
 
@@ -295,6 +296,11 @@ function conditionNode(layout: LaidOutBlock, token: EntryTextToken): VNodeChild 
     return unknown ? h("span", {class: "text-[var(--status-warning)]"}, text("value.unknown")) : null;
 }
 
+/** 正文引处的小签：只在这个条目自己的、独占一段的值下面；夹在一句话里的值不打断那句话。 */
+function citationNode(address: TextAddress, tag: number): VNodeChild {
+    return aloneTag === tag && address.entry === props.self ? h(FieldCitations, {path: address.path}) : null;
+}
+
 function valueNode(node: VValue, tag: number): VNodeChild {
     // 读不到的值：带说明的一句（canon.rendering 输出 6）；算出来的值不可点，悬停是式子原文；图片写说明；值是引用的同条目引用。
     if (node.unavailable !== undefined) return muted(node.unavailable);
@@ -325,6 +331,7 @@ function valueNode(node: VValue, tag: number): VNodeChild {
         }, shown),
         node.incomplete === undefined ? null : h("span", {class: "ml-1 text-[length:var(--text-xs)] text-[var(--status-warning)]"}, text("value.incomplete")),
         mark === undefined ? null : h("span", {class: "ml-1 text-[length:var(--text-xs)] text-[var(--text-muted)]"}, mark),
+        citationNode(address, tag),
     ];
 }
 
@@ -389,6 +396,7 @@ function moduleValueNode(node: VValue, address: TextAddress, place: string, tag:
         }, empty ? (declaration?.hint ?? text("value.writeSomething")) : node.display),
         mark === undefined ? null : h("button", {"type": "button", "class": "ml-1 text-[length:var(--text-xs)] text-[var(--text-muted)] hover:underline", "data-origins": address.path, "data-place": place, "onClick": () => emit("value", place)}, mark),
         module.FieldEditor === undefined ? null : h(module.FieldEditor, {path: field, anchor: editAnchors.value.get(address.path) ?? null, ...(block ? {layout: "block" as const} : {})}),
+        citationNode(address, tag),
     ];
 }
 

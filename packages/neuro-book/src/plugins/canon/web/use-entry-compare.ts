@@ -46,6 +46,8 @@ export interface EntryCompareState {
     /** 差别；基准还没读到时为 null。 */
     readonly result: ComputedRef<{readonly groups: readonly CompareGroup[]; readonly changed: number; readonly total: number; readonly textChanged: boolean} | null>;
     readonly failed: ComputedRef<boolean>;
+    /** 基准那一侧读到的条目；不在对比、还没读到时没有。 */
+    readonly before: ComputedRef<CanonOutputs["entry"] | undefined>;
     toggle(on: boolean): void;
     /** 在时光带上点了一处。 */
     pick(value: string): void;
@@ -94,6 +96,7 @@ export function useEntryCompare(options: EntryCompareOptions): EntryCompareState
         anchors,
         onlyChanged: computed(() => state.compare?.onlyChanged ?? true),
         result,
+        before: computed(() => (on.value ? baseRead.value?.data : undefined)),
         failed: computed(() => baseRead.value?.data === undefined && (baseRead.value?.error ?? null) !== null),
         toggle: (next) => {
             if (!next) {

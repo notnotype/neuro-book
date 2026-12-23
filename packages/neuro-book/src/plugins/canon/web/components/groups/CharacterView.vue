@@ -1,23 +1,21 @@
 <script setup lang="ts">
 /**
  * 人物分页（同名 .md，docs/specs/canon/author-ui.md 输出 49、51、52），也是组织、地点、物品、物种的资料卡（输出 59，`shape`）：把
- * `context` 折成 `CharacterCard` 的属性，把它的事件翻成就地改、看来历、加一项这些写入。人物的立绘读自同一条目上的形象模块
- * （`context.other`）；别的模块的图是本模块的一个字段，原地改。
+ * `context` 折成 `CharacterCard` 的属性，把它的事件翻成就地改、看来历、加一项这些写入。人物的立绘在页头的藏书票上；别的
+ * 模块的图是本模块的一个字段，原地改。
  */
-import {computed, inject, onBeforeUnmount, shallowRef, watch} from "vue";
+import {computed, shallowRef, watch} from "vue";
 
 import type {FieldDraft} from "@notnotype/nb-canon";
 import {AlertDialog, Button, Input, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
-import {LOOK_COMPONENT} from "../../../shared/components";
 import type {ComponentViewContext} from "../../component-views";
-import {LOOK_PICK_KEY} from "../../look-handoff";
 import {fieldRows} from "../../rows";
 import {useCanonText} from "../../text";
 import CharacterCard from "./CharacterCard.vue";
 import {portraitImage} from "./character-card";
-import type {CardFact, CardOwnImage, CardPassage, CardPortrait} from "./character-card";
+import type {CardFact, CardOwnImage, CardPassage} from "./character-card";
 import {FACT_SHAPES, type FactsShape} from "./facts-shapes";
 
 const props = defineProps<{context: ComponentViewContext; shape?: FactsShape}>();
@@ -77,16 +75,6 @@ const ownImage = computed<CardOwnImage | null>(() => {
     return image === null ? {status: "empty", field: imageField, label: declaration.label} : {status: "image", field: imageField, label: declaration.label, ...image, ...markOf(imageField)};
 });
 
-/** 立绘那一格（输出 49）：按形象模块的五种情况；宿主不给 `other` 时、不是人物时这一格空着。 */
-const portrait = computed<CardPortrait>(() => {
-    if (shape.image.from !== "look") return {status: "unavailable"};
-    const other = context.other?.(LOOK_COMPONENT) ?? {status: "unavailable" as const};
-    if (other.status === "present") {
-        const image = portraitImage(other.peer.fields["立绘"]?.value);
-        return image === null ? {status: "no-image"} : {status: "image", ...image};
-    }
-    return other.status === "later" ? {status: "later", from: other.from} : {status: other.status};
-});
 const editReason = computed(() => (context.blocked === null ? "" : port.t(context.blocked)));
 
 /* ---------- 就地改与细节 ---------- */
@@ -104,41 +92,6 @@ const toggleCondition = (): void => context.showDetail?.(context.detail === COND
 watch(() => context.editing, (editing) => {
     if (editing === CONDITION && context.detail === CONDITION) context.showDetail?.(null);
 });
-
-/**
- * 立绘那一格（输出 49）：有图时切到形象分页；没有图时一次到位——没有形象就先加上（恢复），再切到形象分页并打开立绘的选图
- * （经 `LOOK_PICK_KEY` 交给形象分页）。加上在途时不可用，被拒的原因写在立绘下面、留在人物分页。
- */
-const lookPick = inject(LOOK_PICK_KEY, null);
-const portraitBusy = shallowRef(false);
-const portraitError = shallowRef("");
-let alive = true;
-onBeforeUnmount(() => {
-    alive = false;
-});
-const onPortrait = async (): Promise<void> => {
-    const status = portrait.value.status;
-    if (status === "image") context.showTab?.(LOOK_COMPONENT);
-    else if (status === "no-image") {
-        if (lookPick !== null) lookPick.value = true;
-        context.showTab?.(LOOK_COMPONENT);
-    } else if ((status === "absent" || status === "removed") && !portraitBusy.value) {
-        const pending = context.addComponent?.(LOOK_COMPONENT);
-        if (pending === undefined) return;
-        portraitBusy.value = true;
-        portraitError.value = "";
-        const result = await pending;
-        // 写入在途时作者已经切走（这一页卸载了）：组照样加上，不再把人拉到形象分页。
-        if (!alive) return;
-        portraitBusy.value = false;
-        if (!result.ok) {
-            portraitError.value = port.t(result.reason);
-            return;
-        }
-        if (lookPick !== null) lookPick.value = true;
-        context.showTab?.(LOOK_COMPONENT);
-    }
-};
 
 /* ---------- 添加一项资料、改名、去掉（输出 52） ---------- */
 
@@ -224,7 +177,6 @@ const runRemove = async (): Promise<string | null> => {
             ref="card"
             :facts="facts"
             :condition="condition"
-            :portrait="portrait"
             :image="ownImage"
             :image-shape="shape.image.from === 'field' ? shape.image.shape : 'square'"
             :variant="shape.image.from === 'look' ? 'person' : 'facts'"
@@ -237,13 +189,10 @@ const runRemove = async (): Promise<string | null> => {
             :add-error="addError"
             :adding="adding"
             :add-open="addOpen"
-            :portrait-busy="portraitBusy"
-            :portrait-error="portraitError"
             @update:add-open="(value: boolean) => (addOpen = value)"
             @edit="edit"
             @origins="showOrigins"
             @toggle-condition="toggleCondition"
-            @portrait="onPortrait"
             @add-preset="addPreset"
             @restore="restore"
             @add-own="(label: string) => addField({label, kind: 'text'})"
@@ -261,10 +210,10 @@ const runRemove = async (): Promise<string | null> => {
             </template>
         </CharacterCard>
         <component :is="context.FieldTable" v-if="others.length > 0" class="mt-6" :fields="others" />
-        <Popover :open="originsOpen" :anchor="detailAnchor" side="bottom" align="start" content-class="w-[34rem] max-w-[calc(100vw-32px)] select-text" @update:open="(open: boolean) => { if (!open) context.showDetail?.(null); }">
+        <Popover :open="originsOpen" :anchor="detailAnchor" side="bottom" align="start" content-class="canon-sheet-tone w-[34rem] max-w-[calc(100vw-32px)] select-text" @update:open="(open: boolean) => { if (!open) context.showDetail?.(null); }">
             <component :is="context.FieldDetail" v-if="originsOpen && context.FieldDetail !== undefined" :path="context.detail!" />
         </Popover>
-        <Popover :open="renaming !== null" :anchor="renaming?.anchor ?? null" side="bottom" align="end" content-class="w-[16rem]" :label="text('card.renameTitle', {label: renaming?.label ?? ''})" @update:open="(open: boolean) => { if (!open && !busy) renaming = null; }">
+        <Popover :open="renaming !== null" :anchor="renaming?.anchor ?? null" side="bottom" align="end" content-class="canon-sheet-tone w-[16rem]" :label="text('card.renameTitle', {label: renaming?.label ?? ''})" @update:open="(open: boolean) => { if (!open && !busy) renaming = null; }">
             <form class="flex flex-col gap-2" @submit.prevent="submitRename">
                 <Input v-model="newName" size="sm" :aria-label="text('card.newName')" autofocus />
                 <p v-if="renameError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ renameError }}</p>

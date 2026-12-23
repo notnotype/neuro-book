@@ -11,7 +11,7 @@ import CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCa
 import EntryText from "nbook/plugins/canon/web/components/text/EntryText.vue";
 import type {EntryTextBlock, EntryTextValue} from "nbook/plugins/canon/web/components/text/entry-text";
 
-import {CONDITION, FACTS, PASSAGES, PORTRAIT} from "./person";
+import {CONDITION, FACTS, PASSAGES} from "./person";
 
 const props = withDefaults(defineProps<{variant?: "whole" | "split"}>(), {variant: "split"});
 
@@ -54,9 +54,9 @@ const chapters = [{chapter: "1", index: 1, title: "雨夜的来客", start: "1:s
                     <span class="i-lucide-pencil-line mr-1 size-3.5" aria-hidden="true" />编辑版式
                 </Button>
             </div>
-            <CharacterCard v-if="props.variant === 'whole'" :facts="FACTS" :condition="CONDITION" :passages="PASSAGES" :portrait="PORTRAIT" :can-add="true" />
+            <CharacterCard v-if="props.variant === 'whole'" :facts="FACTS" :condition="CONDITION" :passages="PASSAGES" :can-add="true" />
             <template v-else>
-                <CharacterCard :facts="FACTS" :condition="CONDITION" :portrait="PORTRAIT" :can-add="true" />
+                <CharacterCard :facts="FACTS" :condition="CONDITION" :can-add="true" />
                 <EntryText :blocks="blocks" self="xingxia" />
             </template>
         </div>

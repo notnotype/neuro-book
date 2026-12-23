@@ -9,6 +9,7 @@ import {Badge, Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/componen
 
 import {useCanonText} from "../../text";
 import CanonImage from "./CanonImage.vue";
+import FieldCitations from "./FieldCitations.vue";
 import type {CardFact, CardOutfit, CardPassage} from "./character-card";
 
 const props = withDefaults(defineProps<{
@@ -64,13 +65,13 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
 
 <template>
     <div class="look-card" data-look-card>
-        <div v-if="props.part !== 'wardrobe'" class="look-card__top">
+        <div v-if="props.part !== 'wardrobe'" class="look-card__top" :data-bare="props.portrait === null ? '' : undefined">
             <div class="look-card__portrait-slot">
                 <button
                     :ref="keep('立绘')"
                     type="button"
-                    class="look-card__portrait nb-ui-focus-ring"
-                    :class="{'look-card__portrait--empty': props.portrait === null}"
+                    :class="props.portrait === null ? 'look-card__add' : 'look-card__portrait'"
+                    class="nb-ui-focus-ring"
                     :disabled="blocked()"
                     :title="props.editReason || undefined"
                     :aria-label="valueLabel(text('look.portrait'), props.portrait === null ? null : props.portrait.alt || props.portrait.path)"
@@ -82,7 +83,7 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
                         <span class="look-card__portrait-action"><span class="i-lucide-image-up size-3.5" aria-hidden="true" />{{ text("look.changePortrait") }}</span>
                     </template>
                     <template v-else>
-                        <span class="i-lucide-image-plus size-7" aria-hidden="true" />
+                        <span class="i-lucide-image-plus size-3.5" aria-hidden="true" />
                         <span>{{ text("look.addPortrait") }}</span>
                     </template>
                 </button>
@@ -100,6 +101,7 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
                         <button :ref="keep(props.appearance.id)" type="button" class="look-card__passage nb-ui-focus-ring" :class="{'look-card__passage--empty': props.appearance.text === null}" :disabled="blocked()" :title="props.editReason || undefined" :aria-label="valueLabel(props.appearance.label, props.appearance.text)" :data-edit="editKey(props.appearance.id)" @click="pick($event, props.appearance.id)">
                             <Transition name="nb-ui-switch" mode="out-in"><span :key="props.appearance.text ?? ''">{{ props.appearance.text ?? props.appearance.hint }}</span></Transition>
                         </button>
+                        <FieldCitations :path="editKey(props.appearance.id)" />
                         <slot name="passage-editor" :id="props.appearance.id" :anchor="anchors[props.appearance.id] ?? null" />
                     </div>
                 </section>
@@ -141,9 +143,9 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
                         </DropdownMenu>
                     </div>
                 </li>
-                <li key="__add">
-                    <button type="button" class="look-card__outfit look-card__outfit--add nb-ui-focus-ring" :disabled="blocked()" data-outfit-add @click="emit('outfit-add')">
-                        <span class="i-lucide-plus size-5" aria-hidden="true" />
+                <li key="__add" class="self-center">
+                    <button type="button" class="look-card__outfit--add nb-ui-focus-ring" :disabled="blocked()" data-outfit-add @click="emit('outfit-add')">
+                        <span class="i-lucide-plus size-3.5" aria-hidden="true" />
                         <span>{{ text("look.addOutfit") }}</span>
                     </button>
                 </li>
@@ -198,20 +200,26 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
 .look-card__portrait:focus-visible .look-card__portrait-action {
     opacity: 1;
 }
-.look-card__portrait--empty {
-    display: flex;
+/* 还没有立绘：只留一个小入口，排在外貌上面，不占一大格空框。 */
+.look-card__top[data-bare] {
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
     gap: 0.5rem;
-    border: 1px dashed var(--divider);
-    box-shadow: none;
-    background: transparent;
-    color: var(--text-muted);
-    transition: color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    align-items: stretch;
 }
-.look-card__portrait--empty:not(:disabled):hover {
-    border-color: var(--accent-main);
+.look-card__add,
+.look-card__outfit--add {
+    display: inline-flex;
+    height: var(--control-h-sm);
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: var(--radius-control);
+    padding-inline: 0.5rem;
+    color: var(--text-muted);
+    transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+}
+.look-card__add:not(:disabled):hover,
+.look-card__outfit--add:not(:disabled):hover {
+    background: var(--bg-hover);
     color: var(--accent-text);
 }
 .look-card__block > header,
@@ -368,21 +376,6 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
     gap: 0.25rem;
     padding: 0.25rem 0.25rem 0.375rem 0.5rem;
 }
-.look-card__outfit--add {
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    width: 100%;
-    min-height: 12rem;
-    border: 1px dashed var(--divider);
-    box-shadow: none;
-    color: var(--text-muted);
-    transition: color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
-}
-.look-card__outfit--add:not(:disabled):hover {
-    border-color: var(--accent-main);
-    color: var(--accent-text);
-}
 .look-card-outfit-enter-active,
 .look-card-outfit-leave-active {
     transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
@@ -399,10 +392,15 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
     transition: transform var(--motion-move) var(--ease-layout);
 }
 /* 窄处立绘在上，外貌与现在穿的在下。 */
+/* 没有立绘在左边时，去掉各块给悬停底色留的左内边距：字与上下各节左边对齐。 */
+.look-card__top[data-bare] :is(.look-card__add, .look-card__block > header, .look-card__passage, .look-card__value) {
+    padding-inline-start: 0;
+}
 @container (max-width: 560px) {
     .look-card__top {
         flex-direction: column;
         gap: 1rem;
+        align-items: stretch;
     }
     .look-card__portrait {
         width: 10rem;

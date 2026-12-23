@@ -100,9 +100,9 @@ const view = (name: string, title: string, component: string, describe: string, 
     declaration: {title, display: "block", component, ...(uses === undefined ? {} : {uses}), describe: [{text: describe}], usage: `${title}：${describe}。摆在模块的版式里。`, looks, example: `<${name} />`},
 });
 
-/** 内置的视图标签。人物资料读同一条目上的形象模块（立绘）。 */
+/** 内置的视图标签。 */
 export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declaration: TagDeclaration}[] = [
-    view("PersonFacts", "人物资料", PERSON_COMPONENT, "人物的立绘、短资料与现在的状态", "左边立绘，右边一行一项的资料，下面是现在的状态。", [LOOK_COMPONENT]),
+    view("PersonFacts", "人物资料", PERSON_COMPONENT, "人物的短资料与现在的状态", "一行一项的资料，下面是现在的状态。立绘在条目页的页头与形象模块里。"),
     view("LookFacts", "形象", LOOK_COMPONENT, "立绘、外貌与现在穿的", "大的立绘，旁边是外貌与现在穿的。"),
     view("Wardrobe", "衣柜", LOOK_COMPONENT, "衣柜里的各套服装", "一套一张卡：图、名字与样子。"),
     view("PanelBoard", "数值", PANEL_COMPONENT, "数值模块的各个值与流水", "一列值卡，旁边是选中的那个值的流水。"),

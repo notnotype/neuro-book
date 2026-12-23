@@ -153,7 +153,6 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                         <span v-if="props.shape === 'bag' && row.note" class="module-list__inline-note" :title="row.note">{{ row.note }}</span>
                     </template>
                     <span class="module-list__end">
-                        <span v-if="props.shape === 'skill' && row.cost" class="module-list__cost" :title="row.cost">{{ row.cost }}</span>
                         <template v-if="props.shape === 'bag'">
                             <button
                                 :ref="keep(row.id)"
@@ -180,6 +179,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                     </span>
                 </div>
                 <p v-if="props.shape !== 'bag' && row.note" class="module-list__note">{{ row.note }}</p>
+                <p v-if="props.shape === 'skill' && row.cost" class="module-list__cost">{{ text("moduleList.cost", {cost: row.cost}) }}</p>
             </li>
         </TransitionGroup>
         </Transition>
@@ -248,17 +248,19 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 .module-list__count:not(:disabled):hover {
     background: var(--bg-hover);
 }
-/* 等级与消耗是作者写的短词，写长了截断、悬停看全文，不把一行撑出内容列。 */
-.module-list__tag,
-.module-list__cost {
+/* 等级是作者写的短词，写长了截断、悬停看全文，不把一行撑出内容列。 */
+.module-list__tag {
     min-width: 0;
     max-width: 12em;
     overflow: hidden;
+    border: var(--border-w) solid var(--border-accent);
+    border-radius: 5px;
+    background: var(--accent-bg);
+    padding: 1px 6px;
+    color: var(--accent-text);
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-.module-list__tag {
-    color: var(--text-secondary);
 }
 /* 备注只占剩下的宽：按自己的长度参与收缩的话，长备注会把行尾的数量与“更多”一起挤小、挤出行外。 */
 .module-list__inline-note {
@@ -361,9 +363,14 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     gap: 0.5rem;
     margin-left: auto;
 }
+/* 技能的消耗单独一行：用的时候先看它。 */
 .module-list__cost {
-    color: var(--text-secondary);
+    margin: 0.125rem 0 0;
+    color: var(--status-warning);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 .module-list__count {
     min-width: 2.5rem;

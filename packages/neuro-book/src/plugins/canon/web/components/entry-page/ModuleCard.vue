@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * “全部模块”分页里的一张活页卡（同名 .md）：一个模块一张，按这个模块的版式画（与它自己的分页同一份读取、同一个渲染器），值只读；
+ * “全部模块”分页里的一节（同名 .md）：一个模块一节，按这个模块的版式画（与它自己的分页同一份读取、同一个渲染器），值只读；
  * 点一个值交给宿主在右侧抽屉里看来历、改。右上角“版式”与“单独看”切到这个模块的分页（前者直接进编辑版式）。
  */
 import {computed} from "vue";
@@ -24,7 +24,6 @@ const props = withDefaults(defineProps<{
     namespace: string;
     /** 模块类型的显示名（“人物”“数值”）。 */
     label: string;
-    iconClass: string;
     /** 这个模块的字段数：标题旁弱色写“N 项”。 */
     fields: number;
     position: ReadPosition;
@@ -48,6 +47,11 @@ const emit = defineEmits<{
     (event: "retry"): void;
 }>();
 
+defineSlots<{
+    /** 换掉正文：只列一部分字段时（数值里没进仪带的那几项）。不给时画整张版式。 */
+    default?(): unknown;
+}>();
+
 const text = useCanonText();
 const port = useText();
 const read = useWorldRead(props.world, "layout", () => ({entry: props.entry, namespace: props.namespace, position: props.position, mode: props.mode}));
@@ -62,25 +66,24 @@ const failure = computed((): string => {
     if (state.data !== undefined && state.data !== null && "unavailable" in state.data) return text("layoutEdit.unavailable");
     return state.data === undefined && state.error !== null ? text("layoutEdit.failed", {reason: port.t(failureText(state.error).text)}) : "";
 });
+/** 标题前的方印：模块名的头一个字。 */
+const seal = computed(() => [...props.label][0] ?? "");
 const headingId = `module-card-${props.namespace}`;
 </script>
 
 <template>
     <section class="module-card" :aria-labelledby="headingId" :data-module-card="props.namespace">
         <header class="module-card__head">
-            <span class="module-card__badge" aria-hidden="true"><span :class="props.iconClass" class="size-3.5" /></span>
+            <span class="module-card__seal" aria-hidden="true">{{ seal }}</span>
             <h2 :id="headingId" class="module-card__title">{{ props.label }}</h2>
             <span class="module-card__meta">{{ text("overview.fields", {count: props.fields}) }}</span>
             <span class="flex-1" />
-            <Button size="sm" variant="ghost" :disabled="props.layoutReason !== ''" :title="props.layoutReason || text('overview.layoutFor', {module: props.label})" :aria-label="text('overview.layoutFor', {module: props.label})" data-module-card-layout @click="emit('layout')">
-                <span class="i-lucide-code-xml size-3.5" aria-hidden="true" /><span class="module-card__action">{{ text("overview.layout") }}</span>
-            </Button>
-            <Button size="sm" variant="ghost" :title="text('overview.focusFor', {module: props.label})" :aria-label="text('overview.focusFor', {module: props.label})" data-module-card-focus @click="emit('focus')">
-                <span class="i-lucide-maximize-2 size-3.5" aria-hidden="true" /><span class="module-card__action">{{ text("overview.focus") }}</span>
-            </Button>
+            <Button size="sm" variant="ghost" class="module-card__action" :title="text('overview.focusFor', {module: props.label})" :aria-label="text('overview.focusFor', {module: props.label})" data-module-card-focus @click="emit('focus')">{{ text("overview.focus") }}</Button>
+            <Button size="sm" variant="ghost" class="module-card__action" :disabled="props.layoutReason !== ''" :title="props.layoutReason || text('overview.layoutFor', {module: props.label})" :aria-label="text('overview.layoutFor', {module: props.label})" data-module-card-layout @click="emit('layout')">{{ text("overview.layout") }}</Button>
         </header>
         <div class="module-card__body">
-            <p v-if="layout === null && failure === ''" role="status" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+            <slot v-if="$slots.default" />
+            <p v-else-if="layout === null && failure === ''" role="status" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
             <div v-else-if="layout === null" role="alert" class="flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]">
                 <span class="min-w-0 flex-1">{{ failure }}</span>
                 <Button size="sm" variant="ghost" @click="emit('retry')">{{ text("world.retry") }}</Button>
@@ -101,54 +104,62 @@ const headingId = `module-card-${props.namespace}`;
 </template>
 
 <style scoped>
-/*
- * 一张活页卡 = 一个模块：压在条目页的面上往上叠一层（层级轴），浅纸色加一圈发丝软边，不画左边色条、不加阴影；卡头与正文之间
- * 只靠留白，不画分隔线。
- */
+/* 一节 = 一个模块：直接写在纸面上，不套框、不叠白卡片；节与节之间靠留白，节头下面一条发丝线。 */
 .module-card {
     min-width: 0;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-panel);
-    background: var(--panel-surface);
 }
 .module-card__head {
-    container-type: inline-size;
     display: flex;
+    min-height: 36px;
     align-items: center;
-    gap: 8px;
-    padding: 12px 12px 4px 16px;
+    gap: 9px;
+    border-bottom: var(--border-w) solid var(--border-color);
+    padding-bottom: 6px;
 }
-.module-card__badge {
+.module-card__seal {
     display: inline-flex;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius-control);
-    background: var(--bg-subtle);
-    color: var(--text-secondary);
+    border: var(--border-w) solid var(--border-accent);
+    border-radius: 5px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
 }
 .module-card__title {
+    min-width: 0;
     margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-strong);
+    overflow: hidden;
     color: var(--text-main);
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 .module-card__meta {
-    font-size: var(--text-xs);
     color: var(--text-muted);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-/* 手机宽的编辑区里两个按钮只剩图标（名字在悬停提示与读屏名里），卡头不把页面撑出横向滚动。 */
-@container (max-width: 22rem) {
-    .module-card__action {
-        display: none;
-    }
+.module-card__action {
+    flex-shrink: 0;
+    color: var(--text-muted);
 }
 .module-card__body {
-    padding: 4px 16px 16px;
+    padding-top: 12px;
+}
+/* 总览是拿来扫读的：版式里的字比单独看这个模块时小一号，段距收紧。 */
+.module-card__body :deep(.nb-markdown) {
+    --markdown-font-size: 15px;
+    --markdown-line-height: 1.75;
+    --markdown-block-gap: 0.7em;
 }
 </style>

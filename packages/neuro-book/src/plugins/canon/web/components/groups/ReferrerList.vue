@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * 查出来的那几块的展示层（同名 .md，docs/specs/canon/author-ui.md 输出 60）：指向这个条目的条目，一项一个小块、横着排，只读。
+ * 查出来的那几块的展示层（同名 .md，docs/specs/canon/author-ui.md 输出 60）：指向这个条目的条目，一项一张等宽的小卡、并排，只读。
  * 只收属性、发事件；读取在绑定层（`ReferrersView.vue`）。
  */
 import {Button} from "@notnotype/nb-ui/components";
 
+import {plateGlyph} from "../../telemetry";
 import {useCanonText} from "../../text";
 
 const props = withDefaults(defineProps<{
@@ -28,7 +29,7 @@ const text = useCanonText();
 <template>
     <div class="referrer-list" :data-referrers-state="props.state">
         <Transition name="referrer-list-swap" mode="out-in">
-            <!-- 读到之前一块占位，与一块同高：读到以后原地换成内容，后面的内容不跳。 -->
+            <!-- 读到之前一张占位，与一张卡同高：读到以后原地换成内容，后面的内容不跳。 -->
             <div v-if="props.state === 'loading'" key="loading" class="referrer-list__line" data-referrers-loading aria-hidden="true"><span class="referrer-list__placeholder" /></div>
             <div v-else-if="props.state === 'failed'" key="failed" class="referrer-list__line referrer-list__failed" role="alert">
                 <span class="min-w-0 truncate" :title="props.reason">{{ props.reason }}</span>
@@ -38,8 +39,11 @@ const text = useCanonText();
             <div v-else key="items">
                 <TransitionGroup tag="ul" name="referrer-list-item" class="referrer-list__items">
                     <li v-for="item in props.items" :key="item.id" class="referrer-list__item" :data-referrer="item.id">
-                        <button type="button" class="referrer-list__name nb-ui-focus-ring" :title="item.name" :data-open-entry="item.id" @click="emit('open-entry', item.id)">{{ item.name }}</button>
-                        <span v-if="item.detail !== undefined" class="referrer-list__detail" :title="item.detail" data-referrer-detail>{{ item.detail }}</span>
+                        <span class="referrer-list__glyph" aria-hidden="true">{{ plateGlyph(item.name) }}</span>
+                        <span class="referrer-list__text">
+                            <button type="button" class="referrer-list__name nb-ui-focus-ring" :title="item.name" :data-open-entry="item.id" @click="emit('open-entry', item.id)">{{ item.name }}</button>
+                            <span v-if="item.detail !== undefined" class="referrer-list__detail" :title="item.detail" data-referrer-detail>{{ item.detail }}</span>
+                        </span>
                     </li>
                 </TransitionGroup>
                 <div v-if="props.more || props.reason !== ''" class="referrer-list__tail">
@@ -59,36 +63,59 @@ const text = useCanonText();
     font-size: var(--text-sm);
     color: var(--text-main);
 }
-/* 一项一个小块、排满换行：细边、浅底，与手写的列表（一行一项、发丝线、行尾“更多”）分得开。 */
+/* 一项一张小卡，等宽并排铺满一行、放不下换行；左边是名字的代表字（同藏书票），右边名字在上、身份在下，没有身份的也一样高。 */
 .referrer-list__items {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 0.5rem;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 .referrer-list__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
+    display: flex;
     min-width: 0;
-    max-width: 100%;
-    height: 1.875rem;
-    padding: 0 0.625rem 0 0.25rem;
-    border: 1px solid var(--divider);
-    border-radius: var(--radius-pill);
-    background: var(--bg-input);
+    max-width: 28rem;
+    min-height: 3.5rem;
+    align-items: center;
+    gap: 0.75rem;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background: var(--bg-subtle);
+    padding: 0.5rem 0.75rem;
+}
+.referrer-list__glyph {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--panel-surface);
+    font-family: var(--font-display);
+    font-size: var(--text-md);
+    font-weight: 700;
+}
+.referrer-list__text {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.125rem;
 }
 .referrer-list__name {
-    flex-shrink: 0;
-    max-width: 14rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: var(--radius-pill);
+    align-self: flex-start;
+    max-width: calc(100% + 0.5rem);
+    margin-left: -0.25rem;
+    padding: 0.125rem 0.25rem;
+    border-radius: var(--radius-control);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--accent-text);
+    font-weight: var(--weight-strong);
     transition: background var(--motion-fast) var(--ease-layout);
 }
 .referrer-list__name:hover {
@@ -96,11 +123,11 @@ const text = useCanonText();
 }
 .referrer-list__detail {
     min-width: 0;
-    max-width: 12rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-secondary);
+    font-size: var(--text-xs);
 }
 .referrer-list__line,
 .referrer-list__tail {
@@ -120,9 +147,9 @@ const text = useCanonText();
     color: var(--status-danger);
 }
 .referrer-list__placeholder {
-    width: 8rem;
-    height: 1.875rem;
-    border-radius: var(--radius-pill);
+    width: 13rem;
+    height: 3.5rem;
+    border-radius: var(--radius-control);
     background: var(--bg-hover);
 }
 .referrer-list-swap-enter-active,

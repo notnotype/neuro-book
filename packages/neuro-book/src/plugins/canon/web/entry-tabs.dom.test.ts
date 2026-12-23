@@ -93,11 +93,11 @@ describe("条目页的附加分页", () => {
         const starPage = open(ids[star.id]!);
         // 作品里还没有剧情变更：“情节”与声明了 needsChanges 的“足迹”不出，“经历”照出（输出 9、36）。
         await waitUntil("经历出来", () => tabNames(starPage).includes("经历"));
-        expect(tabNames(starPage).some((name) => name.startsWith("情节") || name === "足迹")).toBe(false);
+        expect(tabNames(starPage).some((name) => name.startsWith("涉及情节") || name === "足迹")).toBe(false);
         await publish(other.canon, [change(ids[star.id]!, "1", "买了书", -100)]);
-        await waitUntil("有了剧情变更以后出来", () => tabNames(starPage).some((name) => name.startsWith("情节")) && tabNames(starPage).includes("足迹"));
+        await waitUntil("有了剧情变更以后出来", () => tabNames(starPage).some((name) => name.startsWith("涉及情节")) && tabNames(starPage).includes("足迹"));
         const names = tabNames(starPage);
-        expect(names.indexOf("足迹")).toBe(names.findIndex((name) => name.startsWith("情节")) - 1);
+        expect(names.indexOf("足迹")).toBe(names.findIndex((name) => name.startsWith("涉及情节")) - 1);
         expect(names.indexOf("经历")).toBe(names.indexOf("足迹") - 1);
         expect(names.indexOf("经历")).toBeGreaterThan(names.indexOf("数值"));
 
@@ -106,7 +106,7 @@ describe("条目页的附加分页", () => {
         expect(starPage.find("[data-test-tab]").text()).toBe(`${ids[star.id]!}|${JSON.stringify({kind: "chapter", chapter: "1", edge: "end"})}`);
 
         const keyPage = open(ids[key.id]!);
-        await waitUntil("分页出来", () => tabNames(keyPage).some((name) => name.startsWith("情节")));
+        await waitUntil("分页出来", () => tabNames(keyPage).some((name) => name.startsWith("涉及情节")));
         expect(tabNames(keyPage)).not.toContain("经历");
     });
 

@@ -35,7 +35,9 @@ const props = withDefaults(defineProps<{
     line?: string;
     /** 这一页按自己的位置实际读的线。 */
     resolvedLine?: string;
-}>(), {planned: false, canPlan: false, locked: "", notAppeared: false, positionGone: false, lineOptions: () => [], line: "", resolvedLine: ""});
+    /** 只选位置：不出步进、标记、故事线与按计划（条目页里它们在时光胶囊与展开的带子上）。默认 false。 */
+    positionOnly?: boolean;
+}>(), {positionOnly: false, planned: false, canPlan: false, locked: "", notAppeared: false, positionGone: false, lineOptions: () => [], line: "", resolvedLine: ""});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -51,7 +53,7 @@ const locked = computed(() => props.locked !== "");
 
 /* ---------- 结论 ---------- */
 
-const hasLines = computed(() => props.lineOptions.length > 1);
+const hasLines = computed(() => !props.positionOnly && props.lineOptions.length > 1);
 const lineName = (id: string): string => {
     const option = props.lineOptions.find((candidate) => candidate.id === id);
     return option === undefined || option.name === null ? text("line.main") : option.name;
@@ -69,7 +71,7 @@ const labelOf = (value: string): string => {
 const summary = computed(() => [
     labelOf(props.position),
     ...(hasLines.value ? [lineName(pinned.value ? props.line : props.resolvedLine)] : []),
-    ...(props.planned ? [text("viewPoint.withPlans")] : []),
+    ...(props.planned && !props.positionOnly ? [text("viewPoint.withPlans")] : []),
 ].join(" · "));
 
 /* ---------- 往前、往后一处 ---------- */
@@ -86,7 +88,7 @@ const step = (value: string | null): void => {
 /* ---------- 标记 ---------- */
 
 /** 标记一格：那一章不在了优先，其次是还没出场。算上还没发生的情节写在按钮的结论里，不另放标记。 */
-const mark = computed<"gone" | "absent" | null>(() => (props.positionGone ? "gone" : props.notAppeared ? "absent" : null));
+const mark = computed<"gone" | "absent" | null>(() => (props.positionOnly ? null : props.positionGone ? "gone" : props.notAppeared ? "absent" : null));
 
 /* ---------- 菜单 ---------- */
 
@@ -186,7 +188,7 @@ watch([open, menu], async ([now, element]) => {
         </Transition>
         <div class="view-point__group flex min-w-0 items-center gap-0.5">
             <IconButton
-                v-if="order.length > 1"
+                v-if="!props.positionOnly && order.length > 1"
                 size="sm"
                 icon-class="i-lucide-chevron-left"
                 :disabled="locked || previous === null"
@@ -215,7 +217,7 @@ watch([open, menu], async ([now, element]) => {
                 <span class="i-lucide-chevron-down size-3.5 shrink-0 opacity-60" aria-hidden="true" />
             </button>
             <IconButton
-                v-if="order.length > 1"
+                v-if="!props.positionOnly && order.length > 1"
                 size="sm"
                 icon-class="i-lucide-chevron-right"
                 :disabled="locked || following === null"
@@ -225,7 +227,7 @@ watch([open, menu], async ([now, element]) => {
                 @click="step(following)"
             />
         </div>
-        <Popover :open="open" :anchor="trigger" side="bottom" align="end" content-class="w-[22rem] !p-1.5" @update:open="(value: boolean) => (open = value)">
+        <Popover :open="open" :anchor="trigger" side="bottom" align="end" content-class="canon-sheet-tone w-[22rem] !p-1.5" @update:open="(value: boolean) => (open = value)">
             <!-- 菜单不高过视口里剩下的地方（线多、矮窗口时在菜单里滚）；章多时章表另有自己的高度。 -->
             <div ref="menu" class="view-point__menu flex flex-col" data-view-point-menu>
                 <template v-if="hasLines">
@@ -289,7 +291,7 @@ watch([open, menu], async ([now, element]) => {
                         <p v-if="shown.length === 0" class="view-point__empty">{{ text("viewPoint.noMatch") }}</p>
                     </div>
                 </div>
-                <template v-if="props.canPlan">
+                <template v-if="props.canPlan && !props.positionOnly">
                     <div class="view-point__sep" />
                     <label class="view-point__plan" data-view-point-plan>
                         <span class="flex-1">{{ text("entry.planned") }}</span>

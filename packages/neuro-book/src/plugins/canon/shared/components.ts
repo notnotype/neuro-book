@@ -39,7 +39,7 @@ export const componentsPoint: ContributionPointDefinition<ComponentContribution>
 
 /** 内置人物的类型 id（别的插件的附加分页按它 `requires`）。 */
 export const PERSON_COMPONENT = "nbook.canon.person";
-/** 内置形象的类型 id（人物的界面读它的立绘）。 */
+/** 内置形象的类型 id（条目页的藏书票读它的立绘）。 */
 export const LOOK_COMPONENT = "nbook.canon.look";
 export const PANEL_COMPONENT = "nbook.canon.panel";
 /** 第二期的三个人物模块（w00039 t47）：各只有一个列表字段，界面是各自的视图标签。 */
@@ -85,7 +85,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         ],
         presets: ["种族", "生日", "身高", "喜好", "弱点", "动机", "初次登场"].map((name) => ({id: name, label: name, kind: "text"})),
         icon: "i-lucide-user-round",
-        // 资料卡（立绘、短资料、现在的状态）加三段文字：作者能删段、加段、调顺序（w00055 t08 第 1 轮评审板选乙）。
+        // 资料卡（短资料、现在的状态）加三段文字：作者能删段、加段、调顺序（w00055 t08 第 1 轮评审板选乙）。
         layout: ["<PersonFacts />", ...["性格", "说话方式", "背景"].map((field) => `### ${field}\n\n<V of="character.${field}" />`)].join("\n\n"),
     },
     {

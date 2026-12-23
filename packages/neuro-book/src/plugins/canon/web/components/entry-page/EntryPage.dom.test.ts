@@ -3,7 +3,7 @@
  * 不在了的标记、断开的提示；交互发出的事件。
  */
 
-import {flushPromises, mount} from "@vue/test-utils";
+import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -45,7 +45,7 @@ describe("EntryPage", () => {
         expect(wrapper.get("h1").text()).toBe("哥哥");
         expect(wrapper.text()).toContain("是谁：星瑕");
         expect(wrapper.text()).toContain("星瑕的另一个身份");
-        expect(wrapper.get("[data-view-point]").text()).toContain("第 1 章末尾");
+        expect(wrapper.get("[data-time-capsule]").text()).toContain("第 1 章");
         expect(wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""))).toEqual(["文字", "情节2"]);
         expect(wrapper.get("[role='tabpanel'] [data-content]").text()).toBe("分页内容");
         await wrapper.findAll("header button").find((button) => button.text() === "星瑕")!.trigger("click");
@@ -55,11 +55,11 @@ describe("EntryPage", () => {
         expect(wrapper.find("button[aria-label='更多']").exists()).toBe(true);
     });
 
-    it("页头右栏写种类与出场（没有种类写“未定”）；能写时点了发 properties（带是哪一项）、写不了时不能点；有立绘才画头像，点了发 open-look，这时简介单行截断（输出 6）", async () => {
+    it("页头写种类与出场（没有种类写“未定”）；能写时点了发 properties（带是哪一项）、写不了时不能点；藏书票没有图时画单字，有图时画图、点了发 open-look（输出 6）", async () => {
         const empty = page({editable: true, kind: "", appears: "一开始就在"});
         const facts = () => empty.get("[data-entry-facts]").text().replace(/\s+/gu, "");
         expect(facts()).toBe("种类未定出场一开始就在");
-        expect(empty.find("[data-entry-portrait]").exists()).toBe(false);
+        expect(empty.get("[data-entry-portrait]").attributes("data-entry-portrait")).toBe("glyph");
         await empty.get("[data-entry-fact='appears']").trigger("click");
         await empty.get("[data-entry-fact='kind']").trigger("click");
         expect(empty.emitted("properties")).toEqual([["appears"], ["kind"]]);
@@ -72,12 +72,11 @@ describe("EntryPage", () => {
         expect(reader.get("[data-entry-facts]").text().replace(/\s+/gu, "")).toBe("种类人物出场第2章开头");
         reader.unmount();
 
-        const withPortrait = page({editable: true, kind: "人物", appears: "一开始就在", portrait: {path: "插图/星瑕.png", alt: "立绘"}});
+        const withPortrait = page({editable: true, kind: "人物", appears: "一开始就在", portrait: {path: "插图/星瑕.png", alt: "立绘"}, plateAction: "open"});
+        expect(withPortrait.find("[data-entry-portrait='image'] [data-canon-image='插图/星瑕.png']").exists()).toBe(true);
         await withPortrait.get("[data-entry-portrait]").trigger("click");
         expect(withPortrait.emitted("open-look")).toHaveLength(1);
-        expect(withPortrait.get("[data-edit='entry.summary'] span").classes()).toContain("truncate");
-        // 截断时悬停看全文；写不了时悬停先写原因。
-        expect(withPortrait.get("[data-edit='entry.summary']").attributes("title")).toBe("星瑕的另一个身份");
+        // 写不了时简介的悬停写原因。
         await withPortrait.setProps({editReason: "先不算计划"});
         expect(withPortrait.get("[data-edit='entry.summary']").attributes("title")).toBe("先不算计划");
     });
@@ -96,13 +95,48 @@ describe("EntryPage", () => {
         expect(wrapper.get("[role='tabpanel'] [data-tab-content] [data-content]").text()).toBe("分页内容");
     });
 
-    it("没有章、没有计划又只有主线（空作品）时不出“在看”；作品里有计划、或不止一条线时出", async () => {
-        const empty = page({chapters: [], position: "initial"});
-        expect(empty.find("[data-view-point]").exists()).toBe(false);
+    it("没有章、没有计划又只有主线（空作品）时不出时光胶囊；作品里有计划、或不止一条线时出（输出 7）", async () => {
+        expect(page({chapters: [], position: "initial"}).find("[data-time-capsule]").exists()).toBe(false);
         const planned = page({chapters: [], position: "initial", canPlan: true});
-        expect(planned.get("[data-view-point]").text()).toContain("最初");
+        expect(planned.get("[data-time-capsule]").text()).toContain("最初");
         const lines = page({chapters: [], position: "initial", lineOptions: [{id: "main", name: null, depth: 0}, {id: "l1", name: "回溯以后", depth: 1}], resolvedLine: "main"});
-        expect(lines.get("[data-view-point]").text()).toContain("最初 · 主线");
+        expect(lines.get("[data-time-capsule]").text()).toContain("最初 · 主线");
+    });
+
+    it("时光书签带缺省收起、进不了 Tab 顺序；点胶囊展开，里面能拨计划、换线，再点收起；两边顺着章走（输出 7、34）", async () => {
+        const chapters = [1, 2].map((index) => ({chapter: String(index), index, title: null, start: `${String(index)}:start`, end: `${String(index)}:end`}));
+        const wrapper = page({chapters, position: "1:end", canPlan: true, changeCount: 3, lineOptions: [{id: "main", name: null, depth: 0}, {id: "l1", name: "回溯以后", depth: 1}], resolvedLine: "main"});
+        const capsule = wrapper.get("[data-time-capsule]");
+        expect(capsule.text()).toContain("3 变");
+        expect(capsule.attributes("aria-expanded")).toBe("false");
+        expect(wrapper.get("[data-entry-time]").attributes("inert")).toBeDefined();
+        await capsule.trigger("click");
+        expect(capsule.attributes("aria-expanded")).toBe("true");
+        expect(wrapper.get("[data-entry-time]").attributes("inert")).toBeUndefined();
+        expect(wrapper.get("[data-entry-time]").attributes("id")).toBe(capsule.attributes("aria-controls"));
+        await wrapper.get("[data-view-point-plan] [role='switch'], [data-view-point-plan][role='switch']").trigger("click");
+        expect(wrapper.emitted("update:planned")).toEqual([[true]]);
+        await wrapper.findAll("[data-line-choice] button").find((button) => button.text() === "回溯以后")!.trigger("click");
+        expect(wrapper.emitted("update:line")).toEqual([["l1"]]);
+        await wrapper.get("[data-time-next]").trigger("click");
+        await wrapper.get("[data-time-prev]").trigger("click");
+        expect(wrapper.emitted("update:position")).toEqual([["2:end"], ["initial"]]);
+        await capsule.trigger("click");
+        expect(wrapper.get("[data-entry-time]").attributes("inert")).toBeDefined();
+    });
+
+    it("仪带的一格点了发 pick；“双章对比”是开关，按下时不出模块轻轨（输出 6、65）", async () => {
+        const cell = {key: "panel.存款", label: "存款", kind: "number", value: "900", suffix: "元", sub: "", ratio: null, filled: 0, total: 0, amount: 900, path: "panel.存款"};
+        const wrapper = page({cells: [cell], canCompare: true});
+        await wrapper.get("[data-telemetry-cell='panel.存款']").trigger("click");
+        expect(wrapper.emitted("pick")).toEqual([["panel.存款"]]);
+        const toggle = wrapper.get("[data-compare-toggle]");
+        expect(toggle.attributes("aria-pressed")).toBe("false");
+        await toggle.trigger("click");
+        expect(wrapper.emitted("update:comparing")).toEqual([[true]]);
+        await wrapper.setProps({comparing: true});
+        expect(wrapper.get("[data-compare-toggle]").attributes("aria-pressed")).toBe("true");
+        expect(wrapper.find("[role='tablist']").exists()).toBe(false);
     });
 
     it("可编辑时名字、简介本身是按钮，点了发出带锚点的 edit-name、edit-summary；没有“改”；没有简介时写“一句话简介”", async () => {
@@ -192,38 +226,6 @@ describe("EntryPage", () => {
         expect(wrapper.emitted("properties")).toHaveLength(1);
     });
 
-    it("分页竖排时（滚动区不窄于 1040 像素）导航末尾是“管理模块”，点了发 properties（modules）；横排时没有这一项（输出 38）", async () => {
-        // 竖排还是横排看最近的纵向滚动区的宽度：happy-dom 不排版，给一个有宽度的滚动区。
-        const scroller = (width: number): HTMLElement => {
-            const element = document.createElement("div");
-            element.style.overflowY = "auto";
-            Object.defineProperty(element, "clientWidth", {value: width});
-            document.body.append(element);
-            return element;
-        };
-        const rail = mount(EntryPage, {props: {...base, editable: true}, slots: {default: "<p>分页内容</p>"}, global: {provide: provideText(port)}, attachTo: scroller(1200)});
-        mounted.push(rail);
-        // 量到宽度以后才换成竖排。
-        await waitUntil("竖排的导航", () => rail.find("nav").exists());
-        const nav = rail.get("nav");
-        expect(rail.find("[data-add-component]").exists()).toBe(true);
-        expect(nav.find("[data-add-component]").exists()).toBe(true);
-        expect(nav.get("[data-add-component]").text()).toBe("管理模块");
-        // 在导航的分页列表外面、排在最后。
-        expect(nav.find("[role='tablist'] [data-add-component]").exists()).toBe(false);
-        await nav.get("[data-add-component]").trigger("click");
-        expect(rail.emitted("properties")).toEqual([["modules"]]);
-        rail.unmount();
-        mounted.pop();
-        document.body.innerHTML = "";
-
-        const strip = mount(EntryPage, {props: {...base, editable: true}, slots: {default: "<p>分页内容</p>"}, global: {provide: provideText(port)}, attachTo: scroller(800)});
-        mounted.push(strip);
-        await flushPromises();
-        expect(strip.find("nav").exists()).toBe(false);
-        expect(strip.get("[data-add-component]").attributes("aria-label")).toBe("管理模块");
-    });
-
     it("右键一页先选中它，菜单里有“添加模块”（下一级是能加的模块，打开时同“＋”发 add-open）；是一个模块时另有“去掉这个模块”", async () => {
         const wrapper = page({
             editable: true,
@@ -252,80 +254,15 @@ describe("EntryPage", () => {
         expect((menu().props("items") as Item[]).map((item) => item.label)).toEqual(["添加模块"]);
     });
 
-    it("看法菜单（输出 9、54）：能换看法的分页留箭头格、选中的显出；选中的再点开菜单、再点关上；选了发 update:look，焦点回分页；不在缺省看法时分页上写看法名；右键菜单里也有；换分页关上", async () => {
-        const looks = [{value: "card", label: "用户视图"}, {value: "agent", label: "AI视图"}, {value: "raw", label: "原始视图"}];
-        const wrapper = page({
-            editable: true,
-            tabs: [
-                {value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own", removable: true, looks: true},
-                {value: "data:look", label: "形象", iconClass: "i-lucide-shirt", segment: "own", removable: true, looks: true},
-                {value: "text", label: "文字", iconClass: "i-lucide-file-text", segment: "own"},
-            ],
-            tab: "data:character",
-            looks,
-            look: "card",
-        });
-        await flushPromises();
-        const tabOf = (value: string) => wrapper.findAll(`[role='tab'][data-tab-value='${value}']`)[0]!;
-        const lookMenu = () => wrapper.findAllComponents(ContextMenu)[1]!;
-        const radios = () => [...document.body.querySelectorAll<HTMLElement>("[role='menuitemradio']")];
-        expect(["data:character", "data:look"].map((value) => tabOf(value).get(".nb-ui-tabs-menu-mark").attributes("data-shown") ?? null)).toEqual(["", null]);
-        expect(tabOf("text").find(".nb-ui-tabs-menu-mark").exists()).toBe(false);
-
-        // 没选中的分页点了只是选中。
-        await tabOf("data:look").trigger("click");
-        expect(wrapper.emitted("update:tab")).toEqual([["data:look"]]);
-        expect(lookMenu().props("open")).toBe(false);
-
-        // 选中的再点：开菜单，三项单选、勾着现在的；再点同一页关上。
-        await tabOf("data:character").trigger("click");
-        await flushPromises();
-        expect(lookMenu().props("open")).toBe(true);
-        expect(tabOf("data:character").attributes("aria-expanded")).toBe("true");
-        expect(radios().map((item) => [item.textContent?.trim(), item.getAttribute("aria-checked")])).toEqual([["用户视图", "true"], ["AI视图", "false"], ["原始视图", "false"]]);
-        await tabOf("data:character").trigger("click");
-        expect(lookMenu().props("open")).toBe(false);
-
-        // 选一种：发 update:look，菜单关上，焦点回到选中的分页。
-        await tabOf("data:character").trigger("click");
-        await flushPromises();
-        radios()[1]!.click();
-        await flushPromises();
+    it("看法（输出 9、54）：轻轨右端的分段，勾着现在的，选了发 update:look；没有看法的分页不出", async () => {
+        const looks = [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}];
+        const wrapper = page({tabs: [{value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own", removable: true, looks: true}, ...base.tabs], tab: "data:character", looks, look: "card"});
+        const options = () => wrapper.findAll("[data-entry-looks] button");
+        expect(options().map((option) => option.text())).toEqual(["用户", "AI", "原始"]);
+        await options()[1]!.trigger("click");
         expect(wrapper.emitted("update:look")).toEqual([["agent"]]);
-        expect(lookMenu().props("open")).toBe(false);
-        expect(document.activeElement).toBe(tabOf("data:character").element);
-        await wrapper.setProps({look: "agent"});
-        expect(tabOf("data:character").text()).toContain("AI视图");
-
-        // Escape 关上、焦点回分页；点外面关上、焦点不动。
-        await tabOf("data:character").trigger("click");
-        await flushPromises();
-        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
-        await flushPromises();
-        expect(lookMenu().props("open")).toBe(false);
-        expect(document.activeElement).toBe(tabOf("data:character").element);
-        await tabOf("data:character").trigger("click");
-        await flushPromises();
-        const elsewhere = document.createElement("button");
-        document.body.append(elsewhere);
-        elsewhere.focus();
-        elsewhere.click();
-        await flushPromises();
-        expect(lookMenu().props("open")).toBe(false);
-        expect(document.activeElement).toBe(elsewhere);
-
-        // 换了选中的分页：菜单关上。
-        await tabOf("data:character").trigger("click");
-        expect(lookMenu().props("open")).toBe(true);
-        await wrapper.setProps({tab: "data:look", look: "card"});
-        expect(lookMenu().props("open")).toBe(false);
-        expect(tabOf("data:look").text()).not.toContain("视图");
-
-        // 右键一个能换看法的分页：菜单里也有这三项，在“去掉这个模块”之前。
-        await tabOf("data:look").trigger("contextmenu", {clientX: 5, clientY: 6});
-        type Item = {label?: string; separator?: boolean; type?: string; checked?: boolean};
-        const items = wrapper.findAllComponents(ContextMenu)[0]!.props("items") as Item[];
-        expect(items.map((item) => (item.separator === true ? "|" : `${item.label ?? ""}${item.type === "radio" ? (item.checked === true ? "●" : "○") : ""}`))).toEqual(["用户视图●", "AI视图○", "原始视图○", "|", "去掉“形象”模块"]);
+        await wrapper.setProps({tab: "text"});
+        expect(wrapper.find("[data-entry-looks]").exists()).toBe(false);
     });
 
     it("读取中、读取失败、找不到、已删除各只有一句，没有页头控件与分页", () => {

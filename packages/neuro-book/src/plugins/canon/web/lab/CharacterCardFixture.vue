@@ -13,7 +13,7 @@ const props = defineProps<LabFixtureProps>();
 provideCanonText(props.scene);
 provideSampleImages();
 
-const subject = useLabSubject<typeof CharacterCard>(() => props.input, ["edit", "origins", "toggle-condition", "portrait", "add-preset", "restore", "add-own", "rename", "remove"]);
+const subject = useLabSubject<typeof CharacterCard>(() => props.input, ["edit", "origins", "toggle-condition", "add-preset", "restore", "add-own", "rename", "remove"]);
 </script>
 
 <template>

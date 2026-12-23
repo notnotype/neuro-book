@@ -8,7 +8,7 @@ import {Badge, Button, Input, SegmentedControl} from "@notnotype/nb-ui/component
 
 import EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
 import CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
-import {CONDITION, FACTS, PORTRAIT} from "../w00039-t52/person";
+import {CONDITION, FACTS} from "../w00039-t52/person";
 
 import {BEATS, XINGXIA_GOALS, XINGXIA_KNOWING, XINGXIA_RELATIONS} from "./samples";
 import type {KnowingSample} from "./samples";
@@ -91,7 +91,7 @@ const setDegree = (id: string, degree: KnowingSample["degree"]): void => {
     >
         <!-- 人物首页（演示目标嵌进人物页中段 vs 独立分页） -->
         <div v-if="tab === 'person'" class="cp-stack">
-            <CharacterCard :facts="FACTS" :condition="CONDITION" :portrait="PORTRAIT" />
+            <CharacterCard :facts="FACTS" :condition="CONDITION" />
 
             <section v-if="props.goalsPlace === 'inline'" class="cp-section">
                 <div class="cp-sec-head">
