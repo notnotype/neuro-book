@@ -67,6 +67,9 @@
         "add": "Connect a provider",
         "keyMissing": "No key",
         "envMissing": "Variable not set",
+        "loginMissing": "Not signed in",
+        "loginExpired": "Sign-in expired",
+        "usageLimited": "Plan usage is used up",
         "checkFailed": "A model failed its test",
         "reachable": "Reachable",
         "using_one": "{{count}} model in use",
@@ -580,6 +583,8 @@
             "localHint": "Ollama and others",
             "relay": "A relay or another address",
             "chatgpt": "ChatGPT account",
+            "chatgptHint": "Just sign in; uses your plan",
+            "added": "Added",
             "notReady": "Not ready yet",
             "none": "No “{{query}}”. With an address and a key you can still connect",
             "groups": {

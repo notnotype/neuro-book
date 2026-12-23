@@ -41,8 +41,8 @@ function pending(initial: string | null) {
     return {focus, takeFocus};
 }
 
-function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>) {
-    const {remote} = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>, snapshot = SAMPLE_SNAPSHOT) {
+    const {remote} = createFakeModelsRemote(snapshot);
     const store = createModelsStore(remote);
     const connect = createConnectPanel({remote, clock: systemClock});
     stores.push(store, connect);
@@ -80,6 +80,13 @@ describe("打开设置时定位", () => {
         await waitUntil("聚焦密钥框", () => document.activeElement?.closest("[data-key-input]") != null, {timeoutMs: 10_000});
         expect(document.activeElement?.closest("[data-provider-item]")?.getAttribute("data-provider-item")).toBe(id);
         expect(document.querySelector(`[data-provider-item='${id}'] [data-provider-toggle]`)?.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("服务商页：用 ChatGPT 登录的服务商没有密钥框，聚焦登录按钮", async () => {
+        const focus = pending("chatgpt-work");
+        render(ProvidersPage, focus, {...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers]});
+        await waitUntil("聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
+        expect(document.activeElement?.closest("[data-provider-item]")?.getAttribute("data-provider-item")).toBe("chatgpt-work");
     });
 
     it("服务商页：add 打开“接上一家”，焦点在第一个选项", async () => {

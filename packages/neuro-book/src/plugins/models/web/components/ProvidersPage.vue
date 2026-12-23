@@ -423,6 +423,35 @@ async function openConnect(): Promise<void> {
     await nextTick();
     page.value?.querySelector<HTMLElement>("[data-connect-page] input, [data-connect-provider], [data-connect-model]")?.focus();
 }
+/**
+ * “别的接法”里的“ChatGPT 账号”（输出 23）：登录在详情里做，所以这里只建好这一家、展开它，焦点到登录按钮；添加过的直接展开那一家。
+ * 模板表里没有 `chatgpt`（宿主没开登录）时那一行停用。
+ */
+const chatgpt = computed(() => (templates.value?.some((template) => template.id === "chatgpt" && template.addable) === true ? {added: providers.value.some((provider) => provider.key.kind === "login")} : null));
+const addingChatgpt = ref(false);
+async function signInChatgpt(): Promise<void> {
+    if (addingChatgpt.value) return;
+    let id = providers.value.find((provider) => provider.key.kind === "login")?.id;
+    if (id === undefined) {
+        addingChatgpt.value = true;
+        const result = await props.store.call("addProvider", {template: "chatgpt"}).finally(() => {
+            addingChatgpt.value = false;
+        });
+        if (!result.ok) {
+            report(text("subject.provider", {name: "ChatGPT"}), result.failure);
+            return;
+        }
+        id = result.value.id;
+        // 写入的返回可能早于快照：等这家出现再收起“接上一家”。
+        const added = id;
+        await untilProviders((list) => list.some((provider) => provider.id === added));
+    }
+    connecting.value = false;
+    props.connect.reset();
+    selected.value = id;
+    await nextTick();
+    await focusKeyOf(id);
+}
 async function leaveConnect(): Promise<void> {
     connecting.value = false;
     await nextTick();
@@ -697,7 +726,7 @@ async function onRemoveClosed(): Promise<void> {
         <p v-if="snapshot === null && store.available.value" class="providers-page__loading">{{ text("connection.key.loading") }}</p>
         <template v-else-if="snapshot !== null">
             <SettingsGroup v-if="connecting" :title="text('list.title')" bare>
-                <ConnectPanel inline :leavable="providers.length > 0" :panel="connect" @leave="leaveConnect" />
+                <ConnectPanel inline :leavable="providers.length > 0" :panel="connect" :chatgpt="chatgpt" @leave="leaveConnect" @sign-in="signInChatgpt" />
             </SettingsGroup>
             <SettingsGroup v-if="providers.length > 0" class="providers-page__list" :title="connecting ? null : text('list.title')">
                 <template v-if="!connecting" #actions>
@@ -724,6 +753,12 @@ async function onRemoveClosed(): Promise<void> {
                             :check-run="store.checkRuns.get(provider.id) ?? null"
                             :detect="detectState(provider)"
                             :source-error="sourceErrors.get(provider.id) ?? ''"
+                            :login-link="loginLinks.get(provider.id) ?? ''"
+                            :login-notice="loginNotices.get(provider.id) ?? ''"
+                            :login-busy="loginBusy.get(provider.id) ?? null"
+                            @login="startLogin(provider)"
+                            @cancel-login="cancelLogin(provider)"
+                            @logout="logout(provider)"
                             @reload-rows="store.loadRows(provider.id)"
                             @set-key="(value) => setKey(provider, value)"
                             @clear-key="clearKey(provider)"

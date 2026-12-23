@@ -8,9 +8,8 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {SETTINGS_PAGES_POINT, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
-import {windowNavigationKey} from "nbook/shared/host";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
-import {clockKey} from "nbook/shared/host";
+import {clockKey, windowNavigationKey} from "nbook/shared/host";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
@@ -35,12 +34,11 @@ export const modelsBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: [settingsPageEvent(PROVIDERS_SECTION), settingsPageEvent(ROLES_SECTION)],
-        dependencies: [{key: windowNavigationKey}],
         contributions: [
             {capability: SETTINGS_PAGES_POINT, id: PROVIDERS_SECTION, declaration: PROVIDERS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: ROLES_SECTION, declaration: ROLES_PAGE},
         ],
-        dependencies: [{key: clockKey}],
+        dependencies: [{key: clockKey}, {key: windowNavigationKey}],
         activate: (context) => {
             const remote = context.remote.use(modelsSettingsContract);
             const store = createModelsStore(remote);
@@ -48,8 +46,10 @@ export const modelsBrowserPlugin: PluginDefinition = {
             // 设置页自己的一份：与对话旁的面板共用一份时，一边填到一半，另一边会跳到同一页。
             const connect = createConnectPanel({remote, clock: context.services.require(clockKey)});
             context.onStop(() => connect.dispose());
+            const navigation = context.services.require(windowNavigationKey);
+            const openExternal = (href: string) => navigation.openExternal(href);
             return {contributions: {[SETTINGS_PAGES_POINT]: {
-                [PROVIDERS_SECTION]: settingsPage(async () => modelsPage((await import("./components/ProvidersPage.vue")).default, store, {connect})),
+                [PROVIDERS_SECTION]: settingsPage(async () => modelsPage((await import("./components/ProvidersPage.vue")).default, store, {connect, openExternal})),
                 [ROLES_SECTION]: settingsPage(async () => modelsPage((await import("./components/RolesPage.vue")).default, store)),
             }}};
         },

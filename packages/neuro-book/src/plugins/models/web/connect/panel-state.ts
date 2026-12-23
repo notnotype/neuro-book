@@ -26,6 +26,8 @@ export type ConnectPage = "pick" | "ask" | "all" | "key" | "pick-model" | "all-m
 /** 两种自己填地址的接法；其余的目标是模板 id。 */
 export const LOCAL_TARGET = "local";
 export const RELAY_TARGET = "relay";
+/** “ChatGPT 账号”那一行：要登录、没有填密钥的一页，面板状态不认它，由放面板的页面处理。 */
+export const CHATGPT_TARGET = "openai-codex";
 
 /** “这台电脑上的模型”能选的软件：缺省端口与下载页（输出 4）。 */
 export const LOCAL_APPS = {

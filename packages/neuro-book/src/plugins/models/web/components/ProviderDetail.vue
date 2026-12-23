@@ -76,6 +76,10 @@ const emit = defineEmits<{
     (e: "adopt", api: NonNullable<ProviderPatch["api"]>, connection: string): void;
     /** 去掉这家；确认由页面做。 */
     (e: "remove"): void;
+    /** 登录型服务商：开始登录或重新登录、取消进行中的登录、退出登录。 */
+    (e: "login"): void;
+    (e: "cancel-login"): void;
+    (e: "logout"): void;
 }>();
 
 defineSlots<{
@@ -190,11 +194,11 @@ const keyNote = computed(() => (props.provider.key.kind === "env" && props.provi
 const replacingKey = ref(false);
 const keyInputShown = computed(() => props.provider.key.kind !== "stored" || replacingKey.value);
 
-/** 聚焦密钥框（页面打开时定位、点“换一把”用）；不要密钥的没有这一行，什么都不做。 */
+/** 聚焦密钥框（页面打开时定位、点“换一把”用）；登录型服务商聚焦登录按钮（登录中时是“取消登录”）；不要密钥的与已登录的什么都不做。 */
 async function focusKey(): Promise<void> {
     if (props.provider.key.kind === "stored") replacingKey.value = true;
     await nextTick();
-    root.value?.querySelector<HTMLInputElement>("[data-key-input] input, input[data-key-input]")?.focus();
+    root.value?.querySelector<HTMLElement>("[data-key-input] input, input[data-key-input], [data-login-start], [data-login-cancel]")?.focus();
 }
 defineExpose({focusKey});
 
@@ -409,7 +413,41 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 
 <template>
     <div ref="root" class="provider-detail" :data-provider-detail="provider.id">
-        <div v-if="!keyless" class="provider-detail__item">
+        <div v-if="login !== null" class="provider-detail__item" :data-login-state="login.state">
+            <div class="provider-detail__row">
+                <span class="provider-detail__label">{{ text("connection.login.label") }}<InfoTip :text="text('connection.login.hint')" /></span>
+                <div class="provider-detail__control">
+                    <p class="provider-detail__value provider-detail__login-status" aria-live="polite" data-login-status>
+                        <template v-if="loginBusy === 'logout'">{{ text("connection.login.signingOut") }}</template>
+                        <template v-else-if="login.state === 'signed-in'">{{ login.account === null ? text("connection.login.signedInNoAccount") : text("connection.login.signedIn", {account: login.account}) }}</template>
+                        <template v-else-if="login.state === 'pending'">{{ text("connection.login.pending") }}</template>
+                        <template v-else-if="login.state === 'expired'">{{ text("connection.login.expired") }}</template>
+                        <template v-else>{{ text("connection.login.signedOut") }}</template>
+                    </p>
+                    <Button v-if="login.state === 'signed-in'" :id="`${id}-logout`" size="sm" variant="ghost" :disabled="disabled" :aria-busy="loginBusy === 'logout'" data-login-logout @click="logoutAction">{{ text("connection.login.logout") }}</Button>
+                    <Button
+                        v-else
+                        :id="`${id}-login`"
+                        size="sm"
+                        :variant="login.state === 'pending' ? 'secondary' : 'primary'"
+                        :icon-class="login.state === 'pending' ? 'i-lucide-square' : 'i-lucide-log-in'"
+                        :disabled="login.state !== 'pending' && disabled"
+                        :aria-busy="loginBusy === 'login'"
+                        :data-login-cancel="login.state === 'pending' ? '' : undefined"
+                        :data-login-start="login.state === 'pending' ? undefined : ''"
+                        @click="loginAction"
+                    >{{ login.state === "pending" ? text("connection.login.cancel") : login.state === "expired" ? text("connection.login.relogin") : text("connection.login.start") }}</Button>
+                </div>
+            </div>
+            <p v-if="login.state === 'pending' && loginLink !== ''" class="provider-detail__hint"><a class="provider-detail__link nb-ui-focus-ring" :href="loginLink" target="_blank" rel="noopener noreferrer" data-login-link>{{ text("connection.login.reopen") }}</a></p>
+            <p v-if="login.error !== null && login.state !== 'pending'" class="provider-detail__hint provider-detail__hint--error" role="alert" data-login-error>{{ text(`connection.login.errors.${login.error}`) }}</p>
+            <p v-if="login.limited" class="provider-detail__hint provider-detail__hint--error" role="alert" data-login-limited>
+                {{ text("connection.login.limited") }}
+                <a class="provider-detail__link nb-ui-focus-ring" :href="USAGE_URL" target="_blank" rel="noopener noreferrer" data-login-usage>{{ text("connection.login.manageUsage") }}</a>
+            </p>
+            <p v-if="loginNotice !== ''" class="provider-detail__hint" role="status" data-login-notice>{{ loginNotice }}</p>
+        </div>
+        <div v-else-if="!keyless" class="provider-detail__item">
             <div class="provider-detail__row">
                 <span class="provider-detail__label"><label :for="keyInputShown ? `${id}-key` : undefined">{{ text("connection.key.label") }}</label><InfoTip :text="text('connection.key.hint')" /></span>
                 <div v-if="keyInputShown" class="provider-detail__control" @focusout="leaveKeyRow">
@@ -439,7 +477,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
             <p v-if="keyProblem !== ''" :id="`${id}-key-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-key-problem>{{ keyProblem }}</p>
             <p v-else-if="keyNote !== ''" class="provider-detail__hint">{{ keyNote }}</p>
         </div>
-        <div class="provider-detail__item">
+        <div v-if="login === null" class="provider-detail__item">
             <div class="provider-detail__row">
                 <span class="provider-detail__label"><label :for="`${id}-url`">{{ text("connection.url.label") }}</label><InfoTip :text="text('connection.url.hint', {url: requestUrl})" /></span>
                 <div class="provider-detail__control">
@@ -461,7 +499,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
             </div>
             <p v-if="urlProblem !== ''" :id="`${id}-url-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-url-problem>{{ urlProblem }}</p>
         </div>
-        <div v-if="regionOptions.length > 0" class="provider-detail__item">
+        <div v-if="login === null && regionOptions.length > 0" class="provider-detail__item">
             <div class="provider-detail__row">
                 <span class="provider-detail__label">{{ text("connection.region.label") }}</span>
                 <div class="provider-detail__control">
@@ -519,7 +557,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
             </template>
             <div class="provider-detail__more-body">
                 <slot name="identity" />
-                <div class="provider-detail__item">
+                <div v-if="login === null" class="provider-detail__item">
                     <div class="provider-detail__row">
                         <span class="provider-detail__label">{{ text("connection.api.label") }}</span>
                         <div class="provider-detail__control">
@@ -542,7 +580,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     <p v-if="!keyReady && !detecting" class="provider-detail__hint" data-api-detect-needs-key>{{ text("connection.detect.needsKey") }}</p>
                     <ApiDetectResults :state="detect" :connection="provider.connection" :disabled="disabled" @adopt="(api, connection) => emit('adopt', api, connection)" @detect="detectWith" />
                 </div>
-                <div class="provider-detail__item">
+                <div v-if="login === null" class="provider-detail__item">
                     <div class="provider-detail__row">
                         <span class="provider-detail__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" /></span>
                         <div class="provider-detail__control">
@@ -581,7 +619,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     </Collapsible>
                     <p v-if="proxyProblem !== ''" :id="`${id}-proxy-problem`" class="provider-detail__hint provider-detail__hint--error" role="alert" data-proxy-problem>{{ proxyProblem }}</p>
                 </div>
-                <div class="provider-detail__item">
+                <div v-if="login === null" class="provider-detail__item">
                     <div class="provider-detail__row provider-detail__row--top">
                         <span class="provider-detail__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" /></span>
                         <div class="provider-detail__control provider-detail__control--wide">
@@ -600,7 +638,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                             <Button size="sm" variant="secondary" :disabled="disabled || !keyReady" data-source-refresh @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
                         </div>
                     </div>
-                    <p v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ text("models.source.needsKey") }}</p>
+                    <p v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ login === null ? text("models.source.needsKey") : text("models.source.needsLogin") }}</p>
                     <p v-if="sourceError !== ''" class="provider-detail__hint provider-detail__hint--error" role="alert" data-source-error>{{ sourceError }}</p>
                 </div>
                 <div class="provider-detail__item">
@@ -689,6 +727,14 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 .provider-detail__value {
     font-size: var(--text-xs);
     color: var(--text-secondary);
+}
+
+/* 账号要能复制；窄时先让状态折行，按钮不缩。 */
+.provider-detail__login-status {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
 }
 
 .provider-detail__source {

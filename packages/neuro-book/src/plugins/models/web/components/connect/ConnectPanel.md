@@ -30,8 +30,12 @@ defineProps<{
     panel: ConnectPanelState;    // 面板状态（panel-state.ts）；对话旁的那份由入口绑上，宿主不传
     inline?: boolean;            // 放进别的页面里，缺省 false
     leavable?: boolean;          // 选一家页上能不能离开，缺省 true
+    chatgpt?: {readonly added: boolean} | null; // “ChatGPT 账号”一行：宿主接得住 sign-in 时给，added 是已经添加过；缺省 null，那一行停用
 }>();
-defineEmits<{(e: "leave"): void}>();          // 在选一家上返回
+defineEmits<{
+    (e: "leave"): void;          // 在选一家上返回
+    (e: "sign-in"): void;        // 点了“ChatGPT 账号”；登录不在面板里做，设置页添加或打开那一家
+}>();
 ```
 
 ## 隐藏通道理由

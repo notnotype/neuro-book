@@ -67,6 +67,9 @@
         "add": "接上一家",
         "keyMissing": "没有密钥",
         "envMissing": "环境变量没有值",
+        "loginMissing": "还没有登录",
+        "loginExpired": "登录已失效",
+        "usageLimited": "套餐额度用完了",
         "checkFailed": "有模型没通过测试",
         "reachable": "连得上",
         "using_other": "{{count}} 个模型在用"
@@ -378,7 +381,8 @@
         "unbound": "没绑定",
         "status": {
             "unknown-model": "绑着的模型 {{model}} 用不了：目录里没有了或没启用",
-            "no-credentials": "绑着的模型 {{model}} 没有密钥"
+            "no-credentials": "绑着的模型 {{model}} 没有密钥",
+            "no-login": "绑着的模型 {{model}} 要先登录服务商"
         },
         "add": "加一个专精",
         "newName": "新专精",
@@ -577,6 +581,8 @@
             "localHint": "Ollama 等",
             "relay": "中转站或别的地址",
             "chatgpt": "ChatGPT 账号",
+            "chatgptHint": "登录就能用，花套餐额度",
+            "added": "已添加",
             "notReady": "还没做好",
             "none": "没有“{{query}}”，有地址和密钥也能接",
             "groups": {

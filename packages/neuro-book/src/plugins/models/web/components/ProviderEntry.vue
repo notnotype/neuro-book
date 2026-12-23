@@ -29,6 +29,12 @@ const text = useModelsText();
 const status = computed((): {tone: "ok" | "warning" | "error"; text: string} | null => {
     const {provider} = props;
     if (provider.key.kind === "none" && provider.auth !== "none") return {tone: "warning", text: text("list.keyMissing")};
+    // 登录型服务商：没登录、登录中像缺密钥那样提醒，失效与额度用完算错误（输出 23）。
+    if (provider.key.kind === "login") {
+        if (provider.key.state === "signed-out" || provider.key.state === "pending") return {tone: "warning", text: text("list.loginMissing")};
+        if (provider.key.state === "expired") return {tone: "error", text: text("list.loginExpired")};
+        if (provider.key.limited) return {tone: "error", text: text("list.usageLimited")};
+    }
     if (provider.key.kind === "env" && !provider.key.found) return {tone: "error", text: text("list.envMissing")};
     const results = [...props.checks].flatMap(([key, state]) => (key.startsWith(`${provider.id}/`) && state.status === "done" ? [state.result.ok] : []));
     if (results.includes(false)) return {tone: "error", text: text("list.checkFailed")};

@@ -1,6 +1,6 @@
 # 设置窗口实装：差异核对与切片计划
 
-分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `3aa43bb56`（含 w00072 的 MCP 接入、t18 的五景与 w00074 的 Codex 视图）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
+分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `11e993327`（含 w00072 的 MCP 接入、t18 的五景、w00074 的 Codex 视图与 w00075 的 ChatGPT 登录）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
 
 ## 结构
 
@@ -55,7 +55,7 @@
 | “记得 37 件事”的计数 | 记忆没有计数接口 | 只给“改人设”“在目录里看” |
 | 岗位一行写着哪个 Bot 在用 | 岗位页拿不到 Bot 的数据（`nbook.agent` 不依赖 `nbook.bots`） | 写用什么模型、几件工具、几样本领 |
 | 添一位时“照样子来”“自己写一个” | 只能从预设建，没有空白的 Bot | 沿用现有的新建窗口 |
-| 用 ChatGPT 登录 | 在 `notnotype/w72-chatgpt-oauth`，没合入 | “别的接法”里停用，写“还没做好” |
+| 用 ChatGPT 登录 | 定稿时没合入，变基后已在 `master` | “别的接法”里能点，添加后在这家的详情里登录（[`models/settings-pages.md`](../../../../../docs/specs/models/settings-pages.md) 输出 23）；对话旁的面板照 w00075 仍停用，写“还没做好” |
 | 插件的“打开它的文件夹” | 没有这个接口 | 不画 |
 | 单个插件“检查更新” | 只能一次查全部 | “更新”里一个“现在检查” |
 

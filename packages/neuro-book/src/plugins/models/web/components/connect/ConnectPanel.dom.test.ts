@@ -86,6 +86,19 @@ describe("接上模型面板", () => {
         expect(document.querySelector("[data-connect-provider='chatgpt']")).toBeNull();
     });
 
+    it("别的接法：宿主接得住登录时“ChatGPT 账号”能点，点了发 sign-in、留在这一页（输出 3）", async () => {
+        const {wrapper} = await render();
+        await wrapper.setProps({chatgpt: {added: false}});
+        document.querySelector<HTMLButtonElement>("[data-connect-others]")!.click();
+        await vi.waitFor(() => expect(page()).toBe("all"));
+        const chatgpt = document.querySelector<HTMLButtonElement>("[data-connect-provider='openai-codex']")!;
+        expect(chatgpt.disabled).toBe(false);
+        chatgpt.click();
+        await flushPromises();
+        expect(wrapper.emitted("sign-in")).toHaveLength(1);
+        expect(page()).toBe("all");
+    });
+
     it("中转站：地址与密钥都填了才能点；更多里收起时不可聚焦（输出 4、5）", async () => {
         const {panel} = await render();
         await panel.choose("relay");

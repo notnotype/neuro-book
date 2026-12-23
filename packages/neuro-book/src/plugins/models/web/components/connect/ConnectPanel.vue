@@ -9,7 +9,7 @@ import {useModelsText} from "../../text";
 import AllModelsList from "./AllModelsList.vue";
 import AllProviders from "./AllProviders.vue";
 import ModelQuestions from "./ModelQuestions.vue";
-import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
+import {CHATGPT_TARGET, LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 import PickModel from "./PickModel.vue";
 import PickProvider from "./PickProvider.vue";
@@ -26,8 +26,14 @@ const props = withDefaults(defineProps<{
     inline?: boolean;
     /** 选一家页上能不能离开；一家都还没有时宿主没有别的可看，不给出口。 */
     leavable?: boolean;
-}>(), {inline: false, leavable: true});
-const emit = defineEmits<{(e: "leave"): void}>();
+    /** 别的接法里的“ChatGPT 账号”：宿主接得住 `sign-in` 时给，`added` 是已经添加过；为 null 时那一行停用。 */
+    chatgpt?: {readonly added: boolean} | null;
+}>(), {inline: false, leavable: true, chatgpt: null});
+const emit = defineEmits<{
+    (e: "leave"): void;
+    /** 点了“ChatGPT 账号”：登录不在面板里做，交给宿主。 */
+    (e: "sign-in"): void;
+}>();
 const text = useModelsText();
 const view = computed(() => props.panel.view.value);
 const scroller = ref<HTMLElement | null>(null);
@@ -102,7 +108,7 @@ watch(() => view.value.page, async (page) => {
                 <div :key="view.page" class="connect-panel__page" :class="view.direction === 'back' ? 'connect-panel__page--back' : 'connect-panel__page--forward'">
                     <PickProvider v-if="view.page === 'pick'" :templates="view.templates" :recommended-price="view.recommendedPrice" @choose="panel.choose($event)" @others="panel.go('all')" />
                     <ModelQuestions v-else-if="view.page === 'ask'" :recommended-price="view.recommendedPrice" />
-                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" @choose="panel.choose($event)" />
+                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" :chatgpt="chatgpt" @choose="(id) => id === CHATGPT_TARGET ? emit('sign-in') : panel.choose(id)" />
                     <ProviderKeyForm v-else-if="view.page === 'key'" ref="keyForm" :panel="panel" :name="targetName" />
                     <PickModel v-else-if="view.page === 'pick-model'" :panel="panel" />
                     <AllModelsList v-else :panel="panel" />

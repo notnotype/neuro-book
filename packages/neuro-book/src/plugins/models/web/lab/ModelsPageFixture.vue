@@ -63,7 +63,7 @@ const takeFocus = (): string | null => {
         </LabFixtureControls>
         <div class="models-page-fixture" :class="{'models-page-fixture--narrow': scene.includes('-narrow')}">
             <RolesPage v-if="scene.startsWith('roles')" :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
-            <ProvidersPage v-else :store="store" :connect="connect":writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
+            <ProvidersPage v-else :store="store" :connect="connect" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" :open-external="openExternal" data-lab-subject />
         </div>
     </div>
 </template>
