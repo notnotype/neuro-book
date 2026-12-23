@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### 改动
 
 - `package.json` 声明了 `sideEffects`（样式文件与登记缺省文案的 `src/host/text.ts`），打包器可以摇掉没用到的模块。

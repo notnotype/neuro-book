@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
 ### 改动
 
 - README 标明已由 `@notnotype/nb-harness` 新内核取代并停更，更新行为合同链接。

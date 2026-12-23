@@ -4,6 +4,8 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
 ### 不兼容的改动
 
 - 世界日志换了格式：0.20 及更早版本建的世界，升级后第一次打开前要先关掉作品、运行 `nbook project convert-world <作品目录>` 转换。转换过的世界旧版本打不开；想退回旧版本，用转换时留下的备份。

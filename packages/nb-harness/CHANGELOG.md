@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### 不兼容的改动
 
 - 旧运行时整套删除，会话运行时只在 `@notnotype/nb-harness/kernel`（行为合同见 [`harness/runtime.md`](../../docs/specs/harness/runtime.md)）。迁移路径：用 `createSession`、`openSession` 与会话指令取代 `createHarness`，`./kernel` 另有同名但形状不同的 `complete`（单次请求）；Profile 用 `./kernel/contracts` 的 `defineProfile`，不再用 `@notnotype/nb-profile`；会话日志用 `./kernel` 的 `createJsonlStore`、`createMemoryStore`，不再用 `@notnotype/nb-session`；工具由 Profile 声明、宿主经工具端口提供，内置的读、写、改文件工具用 `./kit/tools`；测试替身用 `./kernel/testing` 的 `createTestModel`、`createTestSession`。
