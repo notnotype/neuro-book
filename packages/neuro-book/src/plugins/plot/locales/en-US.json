@@ -5,7 +5,7 @@
             "title": "Open Plot Canvas"
         },
         "open-chapter-cheat": {
-            "title": "Open Chapter Sheet"
+            "title": "Open Chapter Plot"
         },
         "open-dual-view": {
             "title": "Open Dual Plot View"
@@ -37,12 +37,12 @@
     },
     "views": {
         "chapter-cheat": {
-            "title": "Chapter Sheet"
+            "title": "Chapter Plot"
         }
     },
     "titleItems": {
         "canvas": "Plot Canvas",
-        "cheat": "Chapter Sheet",
+        "cheat": "Chapter Plot",
         "dualView": "Dual Plot View"
     },
     "explorerItems": {
@@ -64,24 +64,21 @@
     },
     "cheat": {
         "beatCount": "{{written}} / {{total}} written",
-        "pinnedHint": "Active tab is not a chapter; showing last viewed chapter",
-        "noChapterTitle": "No chapter open",
-        "noChapterHint": "Open any chapter to automatically follow its beats and writing reminders here.",
+        "noChapterTitle": "Pick a chapter",
         "beatsHeading": "Chapter Beats",
         "noBeats": "No beats arranged in this chapter yet",
         "statusWritten": "Written",
-        "statusPlanned": "Planned",
-        "statusLost": "Unlinked",
+        "statusPlanned": "Not written",
+        "statusLost": "Lost from the prose",
         "flashback": "Flashback",
         "editBeat": "Edit beat",
         "locateNet": "Locate in Causal Net",
         "locateArrange": "Locate in Chapter Arrange",
         "causedBy": "From: {{text}}",
-        "remindersHeading": "Secrecy Redlines & Foreshadowing",
+        "remindersHeading": "Watch out for",
         "reminderOverdue": "Overdue decision",
         "reminderPremise": "Premise changed",
         "reminderGuard": "Secrecy redline",
-        "stageHeading": "Stage Situation",
         "stageMisbelieves": "Misbelieves",
         "stageKnows": "Knows",
         "stageSuspects": "Suspects",
@@ -93,9 +90,31 @@
         "stageReaderUnaware": "Character knows · reader unaware",
         "stageRedline": "Secrecy redline",
         "stageOpenSecrets": "Open Who Knows What",
-        "openCanvas": "Open Full Canvas",
-        "splitArrange": "Split Arrange Right",
-        "notChapterFile": "Selected file is not a binder chapter"
+        "openCanvas": "Plot canvas",
+        "splitArrange": "Open arrange beside",
+        "notChapterFile": "Selected file is not a binder chapter",
+        "title": "Chapter Plot",
+        "tabBeats": "Outline & Beats",
+        "tabForeshadow": "Foreshadowing",
+        "tabPeople": "Who Knows What",
+        "previousChapter": "Previous chapter",
+        "nextChapter": "Next chapter",
+        "outlineHeading": "Chapter outline",
+        "place": "{{volume}} · ch. {{index}}/{{count}}",
+        "placeNoVolume": "Ch. {{index}}/{{count}}",
+        "outlinePerspective": "POV",
+        "outlinePlace": "Place",
+        "outlinePeople": "Present",
+        "noOutline": "No plot planned yet",
+        "noChapters": "No chapters yet",
+        "foreshadowPlanted": "Planted here",
+        "foreshadowEchoed": "Echoed here",
+        "foreshadowSilent": "Long unmentioned",
+        "noForeshadow": "No foreshadowing to mind in this chapter",
+        "noPeople": "No characters in this chapter's beats yet",
+        "nothingToWatch": "Nothing to watch for",
+        "readFailed": "Couldn't be read",
+        "openLedger": "Open the ledger"
     },
     "sidebarItems": {
         "causal-net": {
@@ -715,11 +734,32 @@
         },
         "arrange": {
             "title": "Arrange",
-            "description": "Place story beats into chapters across the whole screen, with the chapter cheat sheet on demand",
+            "description": "Place story beats into chapters across the whole screen, with the chapter plot panel on demand",
             "actions": {
                 "dualView": "Side by side",
-                "cheat": "Chapter cheat sheet"
+                "cheat": "Plot and beats"
             }
+        }
+    },
+    "arrange": {
+        "rhythm": {
+            "label": "Structure rhythm",
+            "noWords": "No text yet",
+            "words": "{{value}} words",
+            "beats": "Beats: {{count}}",
+            "nodes": "Foreshadowing: {{count}}"
+        },
+        "strands": {
+            "title": "Foreshadowing across chapters",
+            "scale": "Scale for foreshadowing",
+            "coaxial": "Aligned",
+            "book": "Whole book",
+            "stale": "Not mentioned lately"
+        },
+        "island": {
+            "label": "Arrange side panel",
+            "pool": "Untold beats",
+            "ideas": "Ideas"
         }
     }
 }

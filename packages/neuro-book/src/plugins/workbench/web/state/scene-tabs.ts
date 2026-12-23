@@ -138,11 +138,16 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
         if (doc !== null && pointer.current !== null && pointer.current !== doc.currentEditor && doc.panels[pointer.current]?.role === "editor") setCurrent(pointer.current);
     }
 
+    /** 这张单例页面开在树里的哪个标签上。 */
+    const opensAt = (doc: LayoutDoc, page: string): string | undefined => treeEditors(doc)
+        .flatMap((id) => doc.panels[id]?.tabs.map((tab) => (tab.kind === "tab" ? editorTabKey(tab.tabId) : "")) ?? [])
+        .find((key) => addressOf(key) === `${PAGE_SCHEME}${page}`);
+
     /** 主画布要打开的页面：开着就激活，没开就打开，页面还没登记时等它。 */
     function ensurePage(of: SceneEntry, page: string): void {
         const doc = document();
         if (doc === null) return;
-        const open = treeEditors(doc).flatMap((id) => doc.panels[id]?.tabs.map((tab) => (tab.kind === "tab" ? editorTabKey(tab.tabId) : "")) ?? []).find((key) => addressOf(key) === `${PAGE_SCHEME}${page}`);
+        const open = opensAt(doc, page);
         if (open !== undefined) {
             const panel = findTab(doc, open)?.panel;
             if (panel !== undefined && activeOf(doc, panel) !== open) activate(open);
@@ -153,6 +158,19 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
             return;
         }
         quietly(() => info.value?.openPage(page));
+    }
+
+    /** 场景的首页总是开着；`show` 为假时只补开，活动标签与活动编辑组照旧。 */
+    function ensureHome(of: SceneEntry, page: string, show: boolean): void {
+        if (show) {
+            ensurePage(of, page);
+            return;
+        }
+        const doc = document();
+        if (doc === null || opensAt(doc, page) !== undefined) return;
+        const before = read();
+        ensurePage(of, page);
+        if (before !== null) restore(before);
     }
 
     /** 让场景里有东西可看：活动标签不属于它的编辑组换到属于它的标签，主画布、缺省页面打开，活动编辑组落在画出来的那一块。 */
@@ -176,7 +194,7 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
             const active = activeOf(doc, id);
             return active !== null && shownIn(of, active);
         });
-        if (visible.length === 0 && stageSurface === undefined && defaultPage !== undefined) ensurePage(of, defaultPage);
+        if (stageSurface === undefined && defaultPage !== undefined) ensureHome(of, defaultPage, visible.length === 0);
         const first = visible[0];
         if (first !== undefined && (doc.currentEditor === null || !visible.includes(doc.currentEditor)) && !(doc.currentEditor !== null && isFloating(doc, doc.currentEditor))) setCurrent(first);
     }
@@ -211,7 +229,7 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
             const of = scene.value;
             if (!available || page === null || of?.id !== page.key) return;
             wanted.value = null;
-            ensurePage(of, page.page);
+            settle(of);
         }),
     ];
 
@@ -320,6 +338,11 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
                 ...inner,
                 tabs: {
                     ...tabs,
+                    visible: (tabId) => shownIn(scene.value, editorTabKey(tabId)),
+                    fixed: (tabId) => {
+                        const home = scene.value?.declaration.stageSurface === undefined ? scene.value?.declaration.defaultPage : undefined;
+                        return home !== undefined && addressOf(editorTabKey(tabId)) === `${PAGE_SCHEME}${home}`;
+                    },
                     insert: (panel, tabId, index) => then(tabs.insert(panel, tabId, index), () => opened(tabId)),
                     replace: (tabId, next) => then(tabs.replace(tabId, next), () => opened(next)),
                     activate: (tabId) => then(tabs.activate(tabId), () => opened(tabId)),

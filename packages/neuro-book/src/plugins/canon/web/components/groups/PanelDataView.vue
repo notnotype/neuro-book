@@ -134,7 +134,7 @@ const setOpen = (open: boolean): void => {
         :cards="cards"
         :selected="selected"
         :ledger-on="ledgerOn"
-        :ledger="ledger === undefined ? [] : originRows(ledger, declaration, context.place, text)"
+        :ledger="ledger === undefined ? [] : originRows(ledger, declaration, context.place, text, context.refNames)"
         :ledger-remaining="ledger?.remaining ?? 0"
         :ledger-loading="ledger?.loading ?? true"
         :ledger-failed="ledger?.failed ?? false"

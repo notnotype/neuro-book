@@ -1,0 +1,275 @@
+<script setup lang="ts">
+/** 侧栏“设定”的外框（同名 .md）：看法切换、搜索、筛选、新建与图鉴墙入口；条目树由宿主放进默认插槽，命中也由宿主算。 */
+import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
+
+import {Button, IconButton, Input, Popover, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
+import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {playContentEnter} from "@notnotype/nb-ui/composables";
+
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
+
+import {filterCount, NO_FILTER} from "../../entry-catalog";
+import type {EntriesMode, EntryFilter} from "../../entry-catalog";
+import {useCanonText} from "../../text";
+
+const props = withDefaults(defineProps<{
+    mode: EntriesMode;
+    finding: boolean;
+    query: string;
+    filter: EntryFilter;
+    kinds: readonly {readonly kind: string; readonly count: number}[];
+    volumes: readonly {readonly title: string}[];
+    hits: number | null;
+    /** 条目总数；还没读全时为 null。 */
+    total: number | null;
+    linkable?: boolean;
+    creatable?: boolean;
+    blockedReason?: string;
+    gallery?: {readonly active: boolean} | null;
+    headSlots?: Pick<ViewHeadSlots, "start" | "title" | "end"> | null;
+}>(), {linkable: false, creatable: false, blockedReason: "", gallery: null, headSlots: null});
+
+const emit = defineEmits<{
+    (event: "update:mode", value: EntriesMode): void;
+    (event: "update:finding", value: boolean): void;
+    (event: "update:query", value: string): void;
+    (event: "update:filter", value: EntryFilter): void;
+    /** 筛选的浮层开了、关了：宿主这时才去读整本书的条目。 */
+    (event: "filtering", open: boolean): void;
+    (event: "create"): void;
+    (event: "open-first"): void;
+    (event: "open-gallery"): void;
+}>();
+
+defineSlots<{default?(): unknown}>();
+
+const text = useCanonText();
+
+const modes = computed<SegmentedControlOption[]>(() => [{value: "tree", label: text("entriesPanel.tree")}, {value: "kind", label: text("entriesPanel.byKind")}]);
+
+/* ---------- 换看法：内容从切换的方向进来，首次显示不播 ---------- */
+
+const body = useTemplateRef<HTMLElement>("body");
+watch(() => props.mode, (mode) => {
+    if (body.value !== null) playContentEnter(body.value, {x: mode === "kind" ? 1 : -1});
+}, {flush: "post"});
+
+/* ---------- 搜索 ---------- */
+
+const findBox = useTemplateRef<HTMLElement>("findBox");
+const findButton = useTemplateRef<{$el: HTMLElement}>("findButton");
+function toggleFind(): void {
+    const open = !props.finding;
+    emit("update:finding", open);
+    if (open) void nextTick(() => findBox.value?.querySelector("input")?.focus());
+}
+function closeFind(): void {
+    emit("update:finding", false);
+    findButton.value?.$el.focus({preventScroll: true});
+}
+
+/* ---------- 筛选 ---------- */
+
+const filtering = shallowRef(false);
+watch(filtering, (open) => emit("filtering", open));
+const used = computed(() => filterCount(props.filter));
+const change = (part: Partial<EntryFilter>): void => emit("update:filter", {...props.filter, ...part});
+const kindOptions = computed<SegmentedControlOption[]>(() => [
+    {value: null, label: text("entriesPanel.any")},
+    ...props.kinds.map(({kind, count}) => ({value: kind, label: kind === "" ? text("entriesPanel.unsorted") : kind, count})),
+]);
+const volumeOptions = computed<SegmentedControlOption[]>(() => [{value: null, label: text("entriesPanel.any")}, ...props.volumes.map((volume, index) => ({value: index, label: volume.title}))]);
+const appearedOptions = computed<SegmentedControlOption[]>(() => [
+    {value: null, label: text("entriesPanel.any")},
+    {value: true, label: text("entriesPanel.appeared")},
+    {value: false, label: text("entries.unappeared")},
+]);
+const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter") : text("entriesPanel.filterUsed", {count: used.value})));
+
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.start instanceof HTMLElement && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {start: slots.start, title: slots.title, end: slots.end} : null;
+});
+</script>
+
+<template>
+    <div class="entries-panel" data-entries-panel :data-mode="props.mode">
+        <!-- 面板头给了位置就送进去，没有时画在自己顶上；同一份内容，两处不会同时在。 -->
+        <header v-show="headAt === null" class="entries-panel__head">
+            <Teleport :to="headAt?.start ?? 'body'" :disabled="headAt === null">
+                <SegmentedControl class="entries-panel__modes" size="xs" :aria-label="text('entriesPanel.modes')" :options="modes" :model-value="props.mode" data-entries-modes @update:model-value="(value) => emit('update:mode', value as EntriesMode)" />
+            </Teleport>
+            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
+                <span class="sr-only">{{ text("views.entries.title") }}</span>
+            </Teleport>
+            <span class="flex-1"></span>
+            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
+                <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" data-entries-find @click="toggleFind" />
+                <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[22rem]">
+                    <template #trigger>
+                        <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" data-entries-filter />
+                    </template>
+                    <template #header-extra>
+                        <span v-if="props.total !== null" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>
+                    </template>
+                    <div class="entries-panel__filters" data-entries-filters>
+                        <div class="entries-panel__group">
+                            <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
+                            <SegmentedControl wrap class="entries-panel__kinds" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                        </div>
+                        <div v-if="props.volumes.length > 1" class="entries-panel__group">
+                            <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
+                            <SegmentedControl wrap :aria-label="text('entriesPanel.volume')" :options="volumeOptions" :model-value="props.filter.volume" data-filter="volume" @update:model-value="(value) => change({volume: value as number | null})" />
+                        </div>
+                        <div class="entries-panel__group">
+                            <span class="entries-panel__label">{{ text("entriesPanel.presence") }}</span>
+                            <SegmentedControl :aria-label="text('entriesPanel.presence')" :options="appearedOptions" :model-value="props.filter.appeared" data-filter="appeared" @update:model-value="(value) => change({appeared: value as boolean | null})" />
+                        </div>
+                        <Switch v-if="props.linkable" class="w-full justify-between" size="sm" label-position="start" :label="text('entriesPanel.foreshadowed')" :model-value="props.filter.foreshadowed" data-filter="foreshadowed" @update:model-value="(value: boolean) => change({foreshadowed: value})" />
+                    </div>
+                    <template #footer-leading>
+                        <Button size="sm" variant="ghost" :disabled="used === 0" data-filter-clear @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
+                    </template>
+                </Popover>
+                <IconButton v-if="props.creatable" size="xs" icon-class="i-lucide-plus" :disabled="props.blockedReason !== ''" :aria-label="text('entries.createEntry')" :title="props.blockedReason || text('entries.createEntry')" data-entries-create @click="emit('create')" />
+            </Teleport>
+        </header>
+        <Transition name="nb-ui-expand">
+            <div v-if="props.finding" class="nb-ui-expand flex-none">
+                <div>
+                    <div ref="findBox" class="entries-panel__find" @keydown.esc.stop.prevent="closeFind" @keydown.enter.prevent="emit('open-first')">
+                        <Input
+                            type="text"
+                            size="sm"
+                            clearable
+                            icon-class="i-lucide-search"
+                            :model-value="props.query"
+                            :clear-label="text('entriesPanel.findClear')"
+                            :placeholder="text('entriesPanel.findPlaceholder')"
+                            :aria-label="text('entriesPanel.find')"
+                            data-entries-find-input
+                            @update:model-value="(value) => emit('update:query', String(value ?? ''))"
+                        />
+                    </div>
+                </div>
+            </div>
+        </Transition>
+        <div ref="body" class="entries-panel__body">
+            <div v-if="props.hits === 0" class="entries-panel__none" role="status" data-entries-none>
+                <p class="m-0">{{ props.query.trim() === "" ? text("entriesPanel.noneFiltered") : text("entriesPanel.none", {query: props.query.trim()}) }}</p>
+                <Button v-if="used > 0" size="sm" variant="secondary" @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</Button>
+            </div>
+            <slot v-else />
+        </div>
+        <footer v-if="props.gallery !== null" class="entries-panel__foot">
+            <button type="button" class="entries-panel__gallery nb-ui-focus-ring" :aria-current="props.gallery.active ? 'page' : undefined" data-entries-gallery @click="emit('open-gallery')">
+                <span class="i-lucide-layout-grid size-4 shrink-0" aria-hidden="true"></span>
+                <span class="min-w-0 flex-1 truncate text-left">{{ text("entriesPanel.gallery") }}</span>
+            </button>
+        </footer>
+    </div>
+</template>
+
+<style scoped>
+.entries-panel {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    color: var(--text-main);
+}
+
+.entries-panel__head {
+    display: flex;
+    /* 栏很窄（390 宽的屏上约 156 像素）时按钮换到第二行，两种看法的字不截断。 */
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-2) var(--space-1);
+}
+
+/* 送进面板头时它前面没有别的东西：与下面条目树的行首留一样的边。 */
+.entries-panel__modes {
+    flex-shrink: 0;
+    margin-inline-start: var(--space-2);
+}
+
+.entries-panel__find {
+    padding: 3px var(--space-3) var(--space-2);
+}
+
+.entries-panel__body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.entries-panel__none {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.entries-panel__filters {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.entries-panel__group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.entries-panel__label {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+/* 种类有十来个、要折行：`wrap` 的各段按自己的字宽排，折下来参差不齐，这里排成等宽的格子。 */
+.entries-panel__kinds.entries-panel__kinds {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.entries-panel__foot {
+    flex-shrink: 0;
+    margin-inline: var(--space-2);
+    padding-block: var(--space-2);
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.entries-panel__gallery {
+    display: flex;
+    width: 100%;
+    height: 30px;
+    align-items: center;
+    gap: var(--space-3);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
+}
+
+.entries-panel__gallery:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.entries-panel__gallery[aria-current="page"] {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+</style>

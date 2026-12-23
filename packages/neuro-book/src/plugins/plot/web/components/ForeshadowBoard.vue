@@ -6,10 +6,9 @@
  *
  * 工具条经 `head` 插槽交给宿主摆（页面放进 canon 的页头，与标题合成一块）；不给插槽时自己画在上沿。
  *
- * 抽屉绑定打开时的读取快照（`useBoundPopover`）：换线、换位置、切按计划读或那一条不在了就收起；世界版本变了只标出来，不丢作者的改动。
- * 背衬铺在整块上（抽屉在 body 上，压在背衬上面），点空白走抽屉自己的收起（有没保存的改动先问）。
+ * 丝弦、每行状态、抽屉与新建的状态在 `foreshadow-desk.ts`，抽屉、背衬与新建窗口由 `ForeshadowEditing` 画；章节编排的跨章伏笔用同一套。
  */
-import {computed, nextTick, shallowRef, watch} from "vue";
+import {computed} from "vue";
 
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 import {Button} from "@notnotype/nb-ui/components";
@@ -17,18 +16,14 @@ import {Button} from "@notnotype/nb-ui/components";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 
 import type {AuthorName} from "../../core/author/knowing";
-import type {AuthorLedgerNode, AuthorLedgerRow} from "../../core/author/ledger";
-import {laneMatches, suggestedChapter, timelineGroups, timelineLane, timelineVolumes, unplacedItems} from "../foreshadow-timeline";
-import type {TimelineLane, TimelineLens, UnplacedItem} from "../foreshadow-timeline";
-import {chapterIdAt} from "../foreshadow-writes";
+import type {AuthorLedgerRow} from "../../core/author/ledger";
+import {useForeshadowDesk} from "../foreshadow-desk";
+import {laneMatches, timelineGroups, timelineVolumes} from "../foreshadow-timeline";
+import type {TimelineLens} from "../foreshadow-timeline";
 import type {EntryOption, ForeshadowWriter} from "../foreshadow-writes";
-import {chapterIndex} from "../labels";
 import {usePlotText} from "../text";
-import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
-import ForeshadowCreateWindow from "./ForeshadowCreateWindow.vue";
-import type {CreateForeshadowInput} from "./ForeshadowCreateWindow.vue";
-import ForeshadowDrawer from "./ForeshadowDrawer.vue";
+import ForeshadowEditing from "./ForeshadowEditing.vue";
 import ForeshadowIdeas from "./ForeshadowIdeas.vue";
 import ForeshadowTimeline from "./ForeshadowTimeline.vue";
 import ForeshadowToolbar from "./ForeshadowToolbar.vue";
@@ -80,98 +75,25 @@ defineSlots<{
 const text = usePlotText();
 
 /* ---------- 轴 ---------- */
-const index = computed(() => chapterIndex(props.chapters));
-const total = computed(() => props.chapters.reduce((max, chapter) => Math.max(max, chapter.index), 0));
-/** 刚建的伏笔在下一次读到之前名字表里还没有它。 */
-const createdNames = shallowRef<Readonly<Record<string, string>>>({});
-const nameOf = (id: string): string => props.names[id]?.name ?? createdNames.value[id] ?? id;
+const desk = useForeshadowDesk({
+    rows: () => props.rows,
+    names: () => props.names,
+    chapters: () => props.chapters,
+    now: () => props.now,
+    snapshot: () => props.snapshot,
+    blockedReason: () => props.blockedReason,
+    writer: () => props.writer,
+    loadEntries: () => props.loadEntries(),
+});
+const {index, total, nameOf, kindLabel, lanes: allLanes, status, drawer, select, unplaced, place, openCreate} = desk;
 const volumes = computed(() => timelineVolumes(props.binder, index.value));
 const range = computed(() => {
     const volume = props.volume === null ? undefined : volumes.value[props.volume];
     return volume === undefined ? {from: 1, to: Math.max(1, total.value)} : {from: volume.from, to: volume.to};
 });
-const KINDS = {setupPayoff: "ledger.kind.setupPayoff", mystery: "ledger.kind.mystery", prophecy: "ledger.kind.prophecy", motif: "ledger.kind.motif"} as const;
-const kindLabel = (kind: string | null): string => (kind !== null && kind in KINDS ? text(KINDS[kind as keyof typeof KINDS]) : "");
-const allLanes = computed(() => props.rows.map((row) => timelineLane(row, index.value, props.now)));
 const lanes = computed(() => allLanes.value.filter((lane) => laneMatches(lane.row, props.query, nameOf, kindLabel)));
 const groups = computed(() => timelineGroups(lanes.value, props.lens, props.names));
 const attentionCount = computed(() => allLanes.value.filter((lane) => lane.attention).length);
-
-/** 每行状态：放弃、收了、久没提、还没埋（有打算写的写哪章埋）、上次提到。 */
-const status = (lane: TimelineLane): {readonly text: string; readonly warning: boolean; readonly success: boolean} => {
-    const row = lane.row;
-    if (row.dropped) return {text: text("timeline.status.dropped"), warning: false, success: false};
-    if (row.stage === "paidOff") {
-        const paid = [...lane.beads].reverse().find((bead) => bead.written && bead.role === "payoff");
-        return {text: paid === undefined ? text("timeline.status.paidUnknown") : text("timeline.status.paid", {index: paid.index}), warning: false, success: true};
-    }
-    if (row.silence?.long === true) return {text: text("timeline.status.stale", {count: row.silence.chapters}), warning: true, success: false};
-    if (row.stage === "unplanted") {
-        const plant = lane.beads.find((bead) => !bead.written);
-        return {text: plant === undefined ? text("timeline.status.unplanted") : text("timeline.status.plannedPlant", {index: plant.index}), warning: false, success: false};
-    }
-    const last = row.lastMentioned === null ? undefined : index.value.get(row.lastMentioned);
-    return {text: last === undefined ? text("timeline.status.unplanted") : text("timeline.status.recent", {index: last}), warning: false, success: false};
-};
-
-/* ---------- 抽屉 ---------- */
-interface DrawerTarget {
-    readonly row: string;
-    readonly node: AuthorLedgerNode | null;
-}
-const drawer = useBoundPopover<DrawerTarget>(() => props.snapshot, (target) => props.rows.some((row) => row.id === target.row));
-const drawerRow = computed<AuthorLedgerRow | null>(() => {
-    const target = drawer.target.value;
-    return target === null ? null : (props.rows.find((row) => row.id === target.row) ?? null);
-});
-const drawerEl = shallowRef<InstanceType<typeof ForeshadowDrawer> | null>(null);
-const entries = shallowRef<readonly EntryOption[]>([]);
-let entriesLoaded = false;
-
-/** 打开一行（`bead` 为 null 停在属性页）或一颗珠子（停在节点页、选中它的第一个节点）。 */
-const select = (laneId: string, beadKey: string | null): void => {
-    const lane = allLanes.value.find((item) => item.id === laneId);
-    if (props.snapshot === null || lane === undefined) return;
-    const bead = beadKey === null ? undefined : lane.beads.find((item) => item.key === beadKey);
-    if (!entriesLoaded) {
-        entriesLoaded = true;
-        void props.loadEntries().then((items) => (entries.value = items));
-    }
-    drawer.show({row: laneId, node: bead?.nodes[0] ?? null}, null, props.snapshot);
-};
-/** 收起后把焦点还给那一行的名字（抽屉没有触发器，不还的话焦点落在 body 上）。 */
-let lastOpened: string | null = null;
-watch(() => drawer.target.value?.row ?? null, (id) => {
-    if (id !== null) lastOpened = id;
-});
-const onDrawerClosed = async (): Promise<void> => {
-    const id = lastOpened;
-    await nextTick();
-    if (id === null || (document.activeElement !== null && document.activeElement !== document.body)) return;
-    document.querySelector<HTMLElement>(`[data-fs-lane-id="${CSS.escape(id)}"] [data-fs-lane-name]`)?.focus();
-};
-
-/* ---------- 待排与新建 ---------- */
-const unplaced = computed(() => unplacedItems(props.rows).map((item) => ({...item, suggested: suggestedChapter(item, index.value, props.now, total.value)})));
-const place = async (rowId: string, role: UnplacedItem["role"], chapter: number): Promise<string | null> => {
-    const res = await props.writer.addNode({id: rowId, name: nameOf(rowId)}, {beat: null, telling: null, chapter: chapterIdAt(props.chapters, chapter), role, note: ""});
-    return res.ok ? null : formatCanonFailure(res.failure);
-};
-const createOpen = shallowRef(false);
-const createLater = shallowRef(false);
-const openCreate = (later: boolean): void => {
-    if (props.blockedReason !== "") return;
-    createLater.value = later;
-    createOpen.value = true;
-};
-const create = async (input: CreateForeshadowInput): Promise<string | null> => {
-    const res = await props.writer.create(input);
-    if (!res.ok) return formatCanonFailure(res.failure);
-    createdNames.value = {...createdNames.value, [res.value.id]: input.name};
-    if (input.chapter === null) return null;
-    const node = await props.writer.addNode({id: res.value.id, name: input.name}, {beat: null, telling: null, chapter: chapterIdAt(props.chapters, input.chapter), role: "plant", note: ""}, res.value.version);
-    return node.ok ? null : formatCanonFailure(node.failure);
-};
 
 const toolbar = computed((): InstanceType<typeof ForeshadowToolbar>["$props"] => ({
     lens: props.lens,
@@ -252,35 +174,7 @@ defineExpose({select, openCreate});
             </div>
         </div>
 
-        <Transition name="fs-veil">
-            <div v-if="drawer.open.value" class="fs-veil" aria-hidden="true" data-fs-veil @click="drawerEl?.requestClose()" />
-        </Transition>
-
-        <ForeshadowDrawer
-            ref="drawerEl"
-            :open="drawer.open.value"
-            :row="drawerRow"
-            :focus-node="drawer.target.value?.node ?? null"
-            :names="names"
-            :chapters="chapters"
-            :entries="entries"
-            :blocked-reason="blockedReason"
-            :stale="drawer.stale.value"
-            :base-version="drawer.snapshot.value?.version ?? null"
-            :writer="writer"
-            @update:open="(value: boolean) => { if (!value) drawer.close(); }"
-            @closed="onDrawerClosed"
-            @open-entry="(id: string) => { drawer.close(); emit('open-entry', id); }"
-            @open-chapter="(chapter: string) => { drawer.close(); emit('open-chapter', chapter); }"
-        />
-        <ForeshadowCreateWindow
-            :open="createOpen"
-            :total="total"
-            :suggested="Math.max(1, Math.min(total, now + 1))"
-            :later="createLater"
-            :submit="create"
-            @update:open="(value: boolean) => (createOpen = value)"
-        />
+        <ForeshadowEditing :desk="desk" @open-entry="(id: string) => emit('open-entry', id)" @open-chapter="(chapter: string) => emit('open-chapter', chapter)" />
     </div>
 </template>
 
@@ -296,20 +190,10 @@ defineExpose({select, openCreate});
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
-.fs-veil {
-    position: absolute;
-    inset: 0;
-    z-index: 30;
-    background: color-mix(in srgb, var(--overlay-bg) 55%, transparent);
-}
-.fs-veil-enter-active,
-.fs-veil-leave-active,
 .fs-swap-enter-active,
 .fs-swap-leave-active {
     transition: opacity var(--motion-base) var(--ease-layout);
 }
-.fs-veil-enter-from,
-.fs-veil-leave-to,
 .fs-swap-enter-from,
 .fs-swap-leave-to {
     opacity: 0;

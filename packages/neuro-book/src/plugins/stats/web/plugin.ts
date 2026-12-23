@@ -80,6 +80,8 @@ const ACTIVITY_DECLARATION: Written<ActivityBarItemDeclaration, "title"> = {icon
 export const TODAY_STATUS_ITEM = "nbook.stats.today";
 export const statsState = definePublicState("nbook.stats", {
     hasToday: {type: "boolean", unready: false, reason: statsText("state.hasToday.reason")},
+    /** 今天全部作品的净增；`hasToday` 为假时没有意义。章节目录的底栏读它（键在 `shared/contracts.ts`）。 */
+    todayAdded: {type: "number", unready: 0},
 });
 const TODAY_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 18, priority: 18, command: {id: SHOW_COMMAND}, when: {requires: [statsState.key("hasToday")]}};
 
@@ -238,7 +240,7 @@ const viewEntry = defineEntry({
             context.onStop(() => globalThis.removeEventListener("focus", today.refresh));
         }
         const hasToday = computed(() => today !== null && today.added.value !== null);
-        const published = bindingsOf(statsState, {hasToday});
+        const published = bindingsOf(statsState, {hasToday, todayAdded: computed(() => today?.added.value ?? 0)});
 
         const projectsRemote = context.remote.use(projectsRemoteContract);
         const names: ProjectNames = async () => {

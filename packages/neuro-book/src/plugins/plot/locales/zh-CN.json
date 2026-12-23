@@ -5,7 +5,7 @@
             "title": "打开剧情画布"
         },
         "open-chapter-cheat": {
-            "title": "打开本章小抄"
+            "title": "打开本章剧情"
         },
         "open-dual-view": {
             "title": "打开全书剧情双视图"
@@ -37,12 +37,12 @@
     },
     "views": {
         "chapter-cheat": {
-            "title": "本章小抄"
+            "title": "本章剧情"
         }
     },
     "titleItems": {
         "canvas": "剧情画布",
-        "cheat": "本章小抄",
+        "cheat": "本章剧情",
         "dualView": "全书剧情双视图"
     },
     "explorerItems": {
@@ -64,24 +64,21 @@
     },
     "cheat": {
         "beatCount": "已写 {{written}} / {{total}} 拍",
-        "pinnedHint": "当前标签不是正文，保留展示最近查看的章节",
-        "noChapterTitle": "尚未打开章节正文",
-        "noChapterHint": "打开任意一章正文后，这里会自动跟随显示本章拍卡与防穿帮提醒。",
+        "noChapterTitle": "选一章",
         "beatsHeading": "本章拍卡",
         "noBeats": "这一章还没有安排拍卡",
         "statusWritten": "已写",
-        "statusPlanned": "计划",
-        "statusLost": "失联",
+        "statusPlanned": "未写",
+        "statusLost": "正文里找不到了",
         "flashback": "插叙",
         "editBeat": "编辑这一拍",
         "locateNet": "在因果网中查看",
         "locateArrange": "在章节编排中查看",
         "causedBy": "承接：{{text}}",
-        "remindersHeading": "保密红线与本章伏笔",
+        "remindersHeading": "要留意的事",
         "reminderOverdue": "到期未定",
         "reminderPremise": "前提已变",
         "reminderGuard": "保密红线",
-        "stageHeading": "此刻舞台态势",
         "stageMisbelieves": "误信",
         "stageKnows": "知道",
         "stageSuspects": "怀疑",
@@ -93,9 +90,31 @@
         "stageReaderUnaware": "角色已知 · 读者尚不知",
         "stageRedline": "保密红线",
         "stageOpenSecrets": "查看谁知道什么",
-        "openCanvas": "展开大画布",
-        "splitArrange": "右分屏编排",
-        "notChapterFile": "所选文件不是活页夹里的章节正文"
+        "openCanvas": "剧情画布",
+        "splitArrange": "并排打开编排",
+        "notChapterFile": "所选文件不是活页夹里的章节正文",
+        "title": "本章剧情",
+        "tabBeats": "细纲与拍卡",
+        "tabForeshadow": "伏笔账本",
+        "tabPeople": "人物与知情",
+        "previousChapter": "上一章",
+        "nextChapter": "下一章",
+        "outlineHeading": "本章细纲",
+        "place": "{{volume}} · 第 {{index}}/{{count}} 章",
+        "placeNoVolume": "第 {{index}}/{{count}} 章",
+        "outlinePerspective": "视角",
+        "outlinePlace": "地点",
+        "outlinePeople": "在场",
+        "noOutline": "还没有安排剧情",
+        "noChapters": "还没有章节",
+        "foreshadowPlanted": "本章埋设",
+        "foreshadowEchoed": "本章呼应",
+        "foreshadowSilent": "久未提起",
+        "noForeshadow": "本章没有要顾的伏笔",
+        "noPeople": "本章的拍里还没有写人物",
+        "nothingToWatch": "没有要留意的",
+        "readFailed": "没有读出来",
+        "openLedger": "打开伏笔账本"
     },
     "sidebarItems": {
         "causal-net": {
@@ -715,11 +734,32 @@
         },
         "arrange": {
             "title": "编排",
-            "description": "整屏把剧情拍排进章节，按需展开本章小抄",
+            "description": "整屏把剧情拍排进章节，按需展开本章剧情",
             "actions": {
                 "dualView": "双屏对照",
-                "cheat": "本章小抄"
+                "cheat": "剧情与拍池"
             }
+        }
+    },
+    "arrange": {
+        "rhythm": {
+            "label": "结构节奏",
+            "noWords": "没有正文",
+            "words": "{{value}} 字",
+            "beats": "{{count}} 拍",
+            "nodes": "{{count}} 处伏笔"
+        },
+        "strands": {
+            "title": "跨章伏笔",
+            "scale": "伏笔用的比例尺",
+            "coaxial": "卷内同轴",
+            "book": "全书压缩",
+            "stale": "久没提"
+        },
+        "island": {
+            "label": "编排右栏",
+            "pool": "未讲拍",
+            "ideas": "伏笔构想"
         }
     }
 }

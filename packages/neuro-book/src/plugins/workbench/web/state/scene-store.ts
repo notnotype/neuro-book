@@ -67,6 +67,10 @@ export interface SceneEphemeralState {
     readonly sidebarView: Readonly<Record<string, string>>;
     /** 右栏按需打开着的视图（键为场景 id，值是场景 `onDemandAuxViews` 里的一个）；没有这一键就是收着。 */
     readonly auxView: Readonly<Record<string, string>>;
+    /** 右栏按需打开的视图画成轻浮窗（键为场景 id）；没有这一键就是右岛。收起再打开时沿用上次的形态。 */
+    readonly auxFloating: Readonly<Record<string, boolean>>;
+    /** 轻浮窗拖到的左上角；没拖过为 null，靠右下角。各场景共用一个。 */
+    readonly auxPosition: CompanionStateRecord["position"];
     /** Agent 景按需打开的对照编辑区。 */
     readonly stageEditorOpen: boolean;
     /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
@@ -80,6 +84,8 @@ export interface SceneEphemeralState {
 const INITIAL_EPHEMERAL: SceneEphemeralState = {
     sidebarView: {},
     auxView: {},
+    auxFloating: {},
+    auxPosition: null,
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -104,6 +110,18 @@ export function sceneSidebarView(scene: SceneEntry, ephemeral: SceneEphemeralSta
 export function sceneAuxView(scene: SceneEntry, ephemeral: SceneEphemeralState): string | null {
     const open = ephemeral.auxView[scene.id];
     return open !== undefined && (scene.declaration.onDemandAuxViews ?? []).includes(open) ? open : null;
+}
+
+/** 窄于这个宽度时没有地方放右岛：按需打开的视图一律画成轻浮窗。 */
+const AUX_FLOAT_ONLY_WIDTH = 640;
+
+/** 右栏按需打开的视图此刻画成轻浮窗的话，是哪个视图；开着没开着看 `open`。画成右岛、或这个场景里还没打开过时为 null。 */
+export function sceneAuxFloat(scene: SceneEntry, ephemeral: SceneEphemeralState, windowWidth: number): {readonly viewId: string; readonly open: boolean} | null {
+    const narrow = windowWidth > 0 && windowWidth < AUX_FLOAT_ONLY_WIDTH;
+    if (!narrow && ephemeral.auxFloating[scene.id] !== true) return null;
+    const open = sceneAuxView(scene, ephemeral);
+    const viewId = open ?? scene.declaration.onDemandAuxViews?.[0];
+    return viewId === undefined ? null : {viewId, open: open !== null};
 }
 
 function defineSceneStore(bound: boolean) {
@@ -251,6 +269,14 @@ function defineSceneStore(bound: boolean) {
                     if (scene === undefined || !(scene.declaration.onDemandAuxViews ?? []).includes(viewId)) return;
                     if (ephemeral.value.auxView[sceneId] !== viewId) ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
                     collapseCompanion();
+                },
+                /** 右岛与轻浮窗之间切换；只换画法，开着的仍开着。 */
+                setAuxFloating(sceneId: string, floating: boolean): void {
+                    if ((ephemeral.value.auxFloating[sceneId] === true) === floating) return;
+                    ephemeral.value = {...ephemeral.value, auxFloating: {...ephemeral.value.auxFloating, [sceneId]: floating}};
+                },
+                setAuxPosition(position: CompanionStateRecord["position"]): void {
+                    ephemeral.value = {...ephemeral.value, auxPosition: position};
                 },
                 setStageEditorOpen(open: boolean): void {
                     if (ephemeral.value.stageEditorOpen === open) return;

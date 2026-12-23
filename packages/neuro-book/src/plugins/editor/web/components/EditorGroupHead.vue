@@ -97,7 +97,9 @@ const tabs = computed((): TabItem[] => {
         root: (scheme) => (scheme === "project" ? t("root.project") : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme))),
         editor: (id) => port.t(props.area.editors.declaration(id)?.title ?? id),
     });
-    return shown.map(({tab, page, label}): TabItem => ({
+    // 场景的首页排在最前（`PanelTabs.fixed`）：只是画的先后，布局文档里的顺序不动，回到 IDE 模式还在原处。
+    const fixed = (id: string): boolean => props.area.groups.fixed(id);
+    const items = shown.map(({tab, page, label}): TabItem => ({
         id: tab.id,
         label,
         title: page === null ? tab.address : label,
@@ -109,7 +111,9 @@ const tabs = computed((): TabItem[] => {
         icon: page === null ? fileIconForName(nameOf(tab.address)) : null,
         iconClass: page === null || tab.kind !== "page" ? null : props.pages?.icon(tab) ?? null,
         hint: hints.get(tab.id) ?? null,
+        fixed: fixed(tab.id),
     }));
+    return [...items.filter((item) => item.fixed), ...items.filter((item) => !item.fixed)];
 });
 
 /** 打开着的标签菜单：被右击的标签、位置与打开时的身份；身份变了（标签关闭、换组、换编辑器）就关上（输出 57）。 */

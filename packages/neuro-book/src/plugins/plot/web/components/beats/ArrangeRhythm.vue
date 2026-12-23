@@ -1,0 +1,161 @@
+<script setup lang="ts">
+/**
+ * 结构节奏带（docs/specs/plot/chapter-arrange.md 输出 27）：章号条与章列之间 36px 的一条，每章一格，与章列同一条横轴。柱是这一章
+ * 正文的字数（以最长的一章为满格），柱右边写字数；柱左边一拍一根短线，伏笔节点一颗菱形。数都来自正文文件与世界，没读到的不画。
+ *
+ * 横向位置由外面写在容器上的 `--sba-x` 带动（`StoryBeatArrange` 的 `syncAxis`），这里不跟滚动。
+ */
+import {computed} from "vue";
+
+import {chaptersInView, centerOf, rhythmColumns} from "../../beats/arrange-axis";
+import type {ArrangeAxis} from "../../beats/arrange-axis";
+import {usePlotText} from "../../text";
+
+const props = defineProps<{
+    axis: ArrangeAxis;
+    /** 正文字数；没读到或没有文件时为 null。 */
+    words: (chapter: string) => number | null;
+    beats: (chapter: string) => number;
+    nodes: (chapter: string) => number;
+    /** 写到哪一章（章 id）；还没到第一章时为 null。 */
+    now: string | null;
+}>();
+
+const text = usePlotText();
+/** 短线与菱形最多画这么多，再多就写成数。 */
+const MARKS_MAX = 18;
+
+const columns = computed(() => {
+    const shown = new Set(chaptersInView(props.axis).map((chapter) => chapter.id));
+    return rhythmColumns(props.axis.chapters, props.words, props.beats, props.nodes).filter((column) => shown.has(column.chapter.id));
+});
+const format = new Intl.NumberFormat();
+const label = (column: (typeof columns.value)[number]): string =>
+    [
+        text("chapter.of", {index: column.chapter.order}),
+        column.words === null ? text("arrange.rhythm.noWords") : text("arrange.rhythm.words", {count: column.words, value: format.format(column.words)}),
+        text("arrange.rhythm.beats", {count: column.beats}),
+        text("arrange.rhythm.nodes", {count: column.nodes}),
+    ].join(" · ");
+</script>
+
+<template>
+    <div class="arh" role="group" :aria-label="text('arrange.rhythm.label')" data-ba-rhythm>
+        <div class="arh-plane">
+            <div
+                v-for="column in columns"
+                :key="column.chapter.id"
+                class="arh-col"
+                :class="{'is-now': column.chapter.id === now}"
+                :style="{left: `${column.chapter.x}px`, width: `${column.chapter.w}px`}"
+                role="img"
+                :aria-label="label(column)"
+                :title="label(column)"
+                :data-ba-rhythm-chapter="column.chapter.id"
+                :data-ba-rhythm-center="centerOf(column.chapter)"
+            >
+                <span class="arh-marks">
+                    <template v-if="column.beats + column.nodes <= MARKS_MAX">
+                        <i v-for="n in column.nodes" :key="`n${n}`" class="arh-node" />
+                        <i v-for="n in column.beats" :key="`b${n}`" class="arh-beat" />
+                    </template>
+                    <span v-else class="arh-num">{{ text("arrange.rhythm.beats", {count: column.beats}) }}</span>
+                </span>
+                <span class="arh-bar" :class="{'is-empty': column.words === null || column.words === 0}">
+                    <i :style="{transform: `scaleY(${column.bar})`}" />
+                </span>
+                <span class="arh-num">{{ column.words === null || column.words === 0 ? "" : format.format(column.words) }}</span>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.arh {
+    /* 写到的那一章用朱砂，口径同伏笔脉络轴。 */
+    --arh-now: var(--status-danger);
+    position: relative;
+    height: 36px;
+    overflow: hidden;
+    border-bottom: var(--border-w) solid var(--divider);
+    background: var(--bg-panel);
+}
+.arh-plane {
+    position: absolute;
+    inset: 0;
+    transform: translateX(var(--sba-x, 0));
+}
+.arh-col {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr);
+    align-items: end;
+    gap: 8px;
+    padding: 5px 0;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    line-height: 12px;
+}
+.arh-marks {
+    display: flex;
+    min-width: 0;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 3px;
+    overflow: hidden;
+    height: 12px;
+}
+.arh-beat {
+    width: 2px;
+    height: 10px;
+    flex-shrink: 0;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--text-main) 34%, transparent);
+}
+.arh-node {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    margin: 0 1px 2px;
+    background: var(--status-warning);
+    transform: rotate(45deg);
+}
+.arh-bar {
+    position: relative;
+    height: 26px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    overflow: hidden;
+}
+.arh-bar > i {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--accent-main) 62%, transparent);
+    transform-origin: bottom;
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+.arh-bar.is-empty {
+    background: none;
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-main) 18%, transparent);
+}
+.arh-num {
+    min-width: 0;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.arh-col.is-now .arh-num {
+    color: var(--arh-now);
+}
+.arh-col.is-now .arh-bar > i {
+    background: var(--arh-now);
+}
+@media (prefers-reduced-motion: reduce) {
+    .arh-bar > i {
+        transition: none;
+    }
+}
+</style>

@@ -6,7 +6,7 @@
 import {ref, shallowRef} from "vue";
 
 import {attachViewHead} from "../../shared/contracts";
-import type {ViewHead, ViewHeadSlots} from "../../shared/contracts";
+import type {ViewHead, ViewHeadAlign, ViewHeadSlots} from "../../shared/contracts";
 import type {ViewContext} from "../contracts";
 
 /** 面板头画出的几个位置：工作台自己按元素用；交给视图时就是共用合同的 `ViewHeadSlots`。 */
@@ -20,13 +20,15 @@ export interface PanelHeadSlots extends ViewHeadSlots {
 /** 外壳持有的一端：面板头画出或拆掉位置时写 `slots`，按下标题时 `press`，自绘头开始、结束时 `setOwnHead`。 */
 export interface ViewHeadControl {
     readonly head: ViewHead;
+    /** 标题居中的三列，还是标题靠左（`ViewHeadAlign`）。 */
+    readonly align: ViewHeadAlign;
     setSlots(slots: PanelHeadSlots | null): void;
     press(): void;
     setOwnHead(own: boolean): void;
 }
 
 /** 每一代上下文一份：实例换代时外壳拿到新的一份；旧的那份的位置被清成 null，之后不再收到位置与按下。 */
-export function createViewHead(context: ViewContext): ViewHeadControl {
+export function createViewHead(context: ViewContext, align: ViewHeadAlign = true): ViewHeadControl {
     const slots = shallowRef<PanelHeadSlots | null>(null);
     const listeners = new Set<() => void>();
     const ownHead = ref(false);
@@ -45,6 +47,7 @@ export function createViewHead(context: ViewContext): ViewHeadControl {
     attachViewHead(context, head);
     return {
         head,
+        align,
         setSlots: (next) => {
             slots.value = next;
         },

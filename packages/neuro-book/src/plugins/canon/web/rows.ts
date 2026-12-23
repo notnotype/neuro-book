@@ -7,6 +7,7 @@ import {displayText} from "@notnotype/nb-canon/schema";
 import type {FieldDeclaration, FieldState, OriginStep, StoryChange} from "@notnotype/nb-canon";
 
 import type {CanonOutputs, OriginItem} from "../shared/contracts";
+import {fallbackFieldName} from "./field-names";
 import {beatLabel, changedMark} from "./positions";
 import type {CanonBoundText, ChapterRef, PlaceLabel} from "./positions";
 
@@ -85,11 +86,11 @@ export function valueText(value: unknown, declaration: FieldDeclaration | undefi
 
 /**
  * 一个字段的值给作者看的那一句：引用的值只存条目 id，写成那个条目在这个位置上的名字（读取时随条目一起给，`refNames`，project.md 的
- * `entry`）；查不到名字时写 id。别的同 `valueText`。字段表与富文本里的取值都用它。
+ * `entry`）；查不到名字时写“一个条目”，不写 id（输出 29）。别的同 `valueText`。字段表与富文本里的取值都用它。
  */
 export function fieldValueText(value: unknown, declaration: FieldDeclaration | undefined, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): string {
     const target = declaration?.kind === "ref" && typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
-    return typeof target === "string" ? (refNames[target] ?? target) : valueText(value, declaration, text);
+    return typeof target === "string" ? (refNames[target] ?? text("names.someEntry")) : valueText(value, declaration, text);
 }
 
 function signed(delta: number): string {
@@ -120,12 +121,12 @@ function stepValue(step: OriginItem | Extract<OriginStep, {kind: "init"}>): {rea
  * 来历的各行，最近的在上，初值一行总在最后（输出 11、验收 13）。加减一步的变化量是它与更早一步的值之差：读到的最早那一步
  * 要等下一页（或读完后的初值）才算得出，还没读到时不写变化量。
  */
-export function originRows(page: Pick<CanonOutputs["origins"], "items" | "initial" | "cursor">, declaration: FieldDeclaration | undefined, place: PlaceLabel, text: CanonBoundText): OriginRow[] {
+export function originRows(page: Pick<CanonOutputs["origins"], "items" | "initial" | "cursor">, declaration: FieldDeclaration | undefined, place: PlaceLabel, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): OriginRow[] {
     const complete = page.cursor === undefined;
     const steps: Array<OriginItem | Extract<OriginStep, {kind: "init"}>> = [...page.items, ...(page.initial !== null ? [page.initial] : [])];
     // 没读完时，读到的最早一步与初值之间还有没读的步，不能拿初值算它的变化量。
     const known = complete ? steps : page.items;
-    const show = (value: unknown): string => valueText(value, declaration, text);
+    const show = (value: unknown): string => fieldValueText(value, declaration, text, refNames);
     return steps.map((step, index): OriginRow => {
         if (step.kind === "init") {
             return {key: "init", where: "", what: text("origin.initial"), result: show(step.value), ...(basisRow(step.basis, text) === undefined ? {} : {basis: basisRow(step.basis, text)!})};
@@ -170,7 +171,7 @@ export function fieldRows(namespace: string, fields: Readonly<Record<string, Fie
         const elementIds = list && Array.isArray(state.value) ? state.value.map((item) => String((item as {id?: unknown}).id ?? "")) : undefined;
         return {
             path: `${namespace}.${field}`,
-            label: declaration?.label ?? state.label ?? field,
+            label: declaration?.label ?? state.label ?? fallbackFieldName(field, text),
             display: list && !unknown ? "" : fieldValueText(state.value, declaration, text, refNames),
             unknown,
             incomplete: state.incomplete !== undefined,

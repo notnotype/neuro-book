@@ -961,7 +961,7 @@ defineExpose({
 :global([data-nb-skin-scene] .workbench-surface__card[data-panel-name="auxiliarybar"]::after) {
     background-position: var(--skin-auxiliary-corner-position, 0 0);
     background-size: var(--skin-auxiliary-corner-size, 0 0);
-    /* 右栏列表与小抄文字会压到下角：收淡到 0.36，在工具面 --shell-tool-surface 上亮暗两套均给次要文字留足 4.5:1 对比度（skins.md 验收 12）。 */
+    /* 右栏列表与剧情面板的文字会压到下角：收淡到 0.36，在工具面 --shell-tool-surface 上亮暗两套均给次要文字留足 4.5:1 对比度（skins.md 验收 12）。 */
     opacity: 0.36;
 }
 

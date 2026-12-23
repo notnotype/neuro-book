@@ -76,7 +76,9 @@ const props = withDefaults(defineProps<{
     look?: string;
     /** 当前分页要宽版心（“全部模块”的两列活页卡）：页头、分页与内容一起放宽到净宽 1160。默认 false。 */
     wide?: boolean;
-}>(), {wide: false, kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
+    /** 正在双章对比：不出分页与“在看”（位置在时光带与对比的下拉里换），内容是对比表。默认 false。 */
+    comparing?: boolean;
+}>(), {comparing: false, wide: false, kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -122,7 +124,7 @@ const blockedReason = computed(() => (props.editReason === "" ? undefined : prop
 /** 页头放头像：有立绘时（输出 6）。放头像时简介单行截断，左栏三行定高，头像才能顶齐名字、底齐别名。 */
 const portraitShown = computed(() => props.portrait !== null);
 /** “在看”有得选才出：有章（不止“最初”一个位置）、作品里有计划，或不止一条线（设计语言“此刻没用的，就不出现”）。 */
-const showViewPoint = computed(() => props.chapters.length > 0 || props.canPlan || props.lineOptions.length > 1);
+const showViewPoint = computed(() => !props.comparing && (props.chapters.length > 0 || props.canPlan || props.lineOptions.length > 1));
 const menuItems = computed(() => [
     ...(props.editable
         ? [
@@ -281,7 +283,9 @@ watch(() => sticky.value.width, (width) => {
     if (width >= RAIL_ENTER) railOn.value = true;
     else if (width < RAIL_LEAVE) railOn.value = false;
 }, {immediate: true});
-const rail = computed(() => railOn.value && props.tabs.length > 0);
+const rail = computed(() => railOn.value && props.tabs.length > 0 && !props.comparing);
+/** 内容面板现在是哪一份：换了就过渡一次。 */
+const panelKey = computed(() => (props.comparing ? "compare" : props.tab));
 const column = computed(() => ["entry-page__column", ...(rail.value ? ["entry-page__column--rail"] : []), ...(props.wide ? ["entry-page__column--wide"] : [])]);
 /** 画得出页头：与模板里 `v-else` 那一支同一判断。 */
 const headed = computed(() => !["loading", "failed", "missing", "deleted"].includes(props.status));
@@ -296,7 +300,12 @@ const tabId = (value: string): string => `${PANEL_ID}-tab-${value}`;
  * 往前切从前方；横排时沿横轴，竖排（`rail`）时沿纵轴。时长取令牌；减弱动效时不挪，只淡入淡出（下面的媒体块）。方向在换内容之前定（`flush: "pre"`）。
  */
 const tabShift = shallowRef({x: 0, y: 0});
-watch(() => props.tab, (now, before) => {
+watch([() => props.tab, () => props.comparing], ([now, comparing], [before, compared]) => {
+    // 进、出对比不是在分页之间移动：从下面升上来，不带左右方向。
+    if (comparing !== compared) {
+        tabShift.value = {x: 0, y: comparing ? 12 : -12};
+        return;
+    }
     const order = props.tabs.map((item) => item.value);
     const distance = 12 * Math.sign(order.indexOf(now) - order.indexOf(before));
     tabShift.value = rail.value ? {x: 0, y: distance} : {x: distance, y: 0};
@@ -449,7 +458,7 @@ watch(rail, async () => {
                     <slot name="band" />
                 </div>
                 <!-- 一个模块一个分页，分页会比一行多：放不下时分页条自己横向滚动，每页照旧写名字（触屏上没有悬停提示，只剩图标认不出是哪一页；author-ui 输出 9）。宽时换成内容左边的竖排。 -->
-                <div v-if="!rail" class="mx-auto mt-3 flex items-end gap-1" :class="column" @contextmenu="onStripContext">
+                <div v-if="!rail && !props.comparing" class="mx-auto mt-3 flex items-end gap-1" :class="column" @contextmenu="onStripContext">
                     <Tabs class="entry-page__tabs min-w-0 flex-[0_1_auto]" size="sm" :baseline="false" :aria-label="text('entry.tabs.label')" :items="tabItems" :model-value="props.tab" @update:model-value="(value: string) => emit('update:tab', value)" @menu="toggleLookMenu" />
                     <!-- “＋”在分页条外面、紧跟着它：分页条里只能是分页（ARIA 的 tablist）。 -->
                     <IconButton
@@ -487,9 +496,9 @@ watch(rail, async () => {
                 />
                 <div class="min-w-0">
                     <slot name="bar" />
-                    <div :id="PANEL_ID" role="tabpanel" :aria-labelledby="tabId(props.tab)" :style="panelStyle">
+                    <div :id="PANEL_ID" :role="props.comparing ? undefined : 'tabpanel'" :aria-labelledby="props.comparing ? undefined : tabId(props.tab)" :style="panelStyle">
                         <Transition name="entry-page-tab" mode="out-in" @before-enter="alignPanel">
-                            <div :key="props.tab" data-tab-content>
+                            <div :key="panelKey" data-tab-content>
                                 <slot />
                             </div>
                         </Transition>

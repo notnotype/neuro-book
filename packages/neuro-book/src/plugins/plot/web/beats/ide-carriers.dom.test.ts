@@ -1,5 +1,5 @@
 /**
- * IDE 模式全书剧情载体（F-1 准全屏沉浸大画布浮层、F-2/F-3 切换）与原生 `nb-layout`「本章剧情小抄」视图
+ * IDE 模式全书剧情载体（F-1 准全屏沉浸大画布浮层、F-2/F-3 切换）与原生 `nb-layout`「本章剧情」视图
  * 在进程内真实世界服务上的 DOM 合同测试。
  */
 
@@ -280,7 +280,7 @@ describe("F-1 准全屏剧情大画布浮层（PlotCanvasOverlay）", () => {
     });
 });
 
-describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）", () => {
+describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () => {
     it("自动跟随活动章节切换同步拍卡与到期决策提醒，支持无正文空态与底条快捷入口", async () => {
         const {reads, client, other} = await setupWorld();
         await seedBeats(other);
@@ -309,12 +309,12 @@ describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）"
         cleanups.push(() => wrapper.unmount());
 
         // 1. 尚未打开正文时显示友好空态与章节快捷选择
-        await waitUntil("小抄空态与快捷章出现", () => wrapper.find("[data-cheat-empty]").exists() && wrapper.find("[data-cheat-pick-chapter='1']").exists(), {timeoutMs: 10_000});
+        await waitUntil("空态与快捷章出现", () => wrapper.find("[data-cheat-empty]").exists() && wrapper.find("[data-cheat-pick-chapter='1']").exists(), {timeoutMs: 10_000});
 
         // 2. 切到第 1 章正文：自动跟随显示第 1 章拍卡
         activeDocument.value = "project://manuscripts.binder/00001-雨夜初遇.md";
         await waitUntil(
-            "小抄跟随第 1 章",
+            "跟随第 1 章",
             () => wrapper.find("[data-cheat-head]").exists() && wrapper.text().includes("星瑕在雨夜收到匿名密信"),
             {timeoutMs: 10_000},
         );
@@ -324,7 +324,7 @@ describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）"
         // 3. 切到第 2 章正文：自动跟随显示第 2 章 2 张拍卡与到期决策提醒
         activeDocument.value = "project://manuscripts.binder/00002-旧信浮现.md";
         await waitUntil(
-            "小抄跟随第 2 章并拉出到期决策提醒",
+            "跟随第 2 章并拉出到期决策提醒",
             () => wrapper.find("[data-plot-chapter-cheat]").attributes("data-cheat-chapter") === "2"
                 && wrapper.findAll("[data-cheat-beat]").length === 2
                 && wrapper.find("[data-cheat-reminders]").exists(),
@@ -339,11 +339,14 @@ describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）"
         await wrapper.find("[data-cheat-split-arrange]").trigger("click");
         expect(canvasCalls).toEqual([{mode: "causal-net", chapterId: "2"}]);
         expect(splitCalls).toEqual(["2"]);
-        // 无秘密数据时舞台态势静默折叠不占空位
-        expect(wrapper.find("[data-cheat-stage]").exists()).toBe(false);
+
+        // 5. 换页签：本章的拍没写人物，人物一页说清楚，不留空白
+        await wrapper.find("[data-tab-value='people']").trigger("click");
+        await waitUntil("人物一页", () => wrapper.find("[data-cheat-pane='people']").exists());
+        expect(wrapper.find("[data-cheat-beats]").exists()).toBe(false);
     });
 
-    it("此刻舞台态势（W-3）：按本章在场人物拉取真实 secrets 呈现误信原句与点击跳转保密表", async () => {
+    it("人物与知情：列本章在场的人，误信的写出相信的是什么；底栏打开“谁知道什么”", async () => {
         const {reads, client, other} = await setupWorld();
         const seeded = await publish(other.canon, [
             {ref: {kind: "entry", id: "tmp:jin"}, after: drafts.person("tmp:jin", "星瑾")},
@@ -395,15 +398,17 @@ describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）"
         });
         cleanups.push(() => wrapper.unmount());
 
+        await waitUntil("拍读出来", () => wrapper.find("[data-tab-value='people']").exists(), {timeoutMs: 12_000});
+        await wrapper.find("[data-tab-value='people']").trigger("click");
         await waitUntil(
-            "此刻舞台态势加载在场人物误信原句",
-            () => wrapper.find("[data-cheat-stage]").exists() && wrapper.find("[data-cheat-misbelief]").exists(),
+            "在场人物误信的原句",
+            () => wrapper.find("[data-cheat-misbelief]").exists(),
             {timeoutMs: 12_000},
         );
         const jinId = seeded["tmp:jin"]!;
         expect(wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists()).toBe(true);
         expect(wrapper.find("[data-cheat-misbelief]").text()).toContain("哥哥那几年只是不想回家");
-        await wrapper.find("[data-cheat-stage-item]").trigger("click");
+        await wrapper.find("[data-cheat-open-secrets]").trigger("click");
         expect(openSecretsCalls).toBe(1);
     });
 });

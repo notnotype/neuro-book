@@ -225,8 +225,8 @@ describe("条目页", () => {
         await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
         await switchTab({wrapper, state}, "text");
-        await waitUntil("书签带", () => wrapper.findAll("[data-timeline-band] [role='radio']").length === 3);
-        const radios = () => wrapper.findAll("[data-timeline-band] [role='radio']");
+        await waitUntil("书签带", () => wrapper.findAll("[data-timeline-band] [data-band-index]").length === 3);
+        const radios = () => wrapper.findAll("[data-timeline-band] [data-band-index]");
         expect(radios().map((radio) => radio.attributes("aria-label"))).toEqual(["最初", "第 1 章，1 处变动，领了工资", "第 2 章，1 处变动，买了书"]);
         expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "false", "true"]);
         await radios()[0]!.trigger("click");
@@ -236,6 +236,36 @@ describe("条目页", () => {
         expect(state.position).toBe("1:end");
         await waitUntil("第 1 章末尾的值", () => valueText(wrapper) === "1,200");
         expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "true", "false"]);
+    });
+
+    it("双章对比：基准缺省是上一章有变动的，点“最初”移基准，点对照的值在抽屉里看来历；换回活页停在对照那一处（输出 65）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
+        const {wrapper, state} = await open(id);
+        await waitUntil("能换到对比", () => wrapper.findAll("[data-compare-modes] button").length === 2);
+        await wrapper.findAll("[data-compare-modes] button")[1]!.trigger("click");
+        await waitUntil("对比表", () => wrapper.find("[data-compare-row$='.存款']").exists());
+        const anchors = () => wrapper.findAll("[data-band-anchor]").map((node) => [node.attributes("data-band-anchor"), node.attributes("data-band-value")]);
+        const money = (): string => cells(wrapper.get("[data-compare-row$='.存款']").element);
+        expect(anchors()).toEqual([["base", "1:end"], ["target", "2:end"]]);
+        expect(money()).toBe("存款 1,200 元 900 元 −300 元");
+        // 只看有变动的：别的行不出。
+        expect(wrapper.findAll("[data-compare-row]")).toHaveLength(1);
+
+        await wrapper.get("[data-band-value='initial']").trigger("click");
+        await waitUntil("基准换成最初", () => money() === "存款 1,000 元 900 元 −100 元");
+        expect(anchors()).toEqual([["base", "initial"], ["target", "2:end"]]);
+        expect(state.position).toBeNull();
+
+        await wrapper.get("[data-compare-row$='.存款'] button[data-value]").trigger("click");
+        await waitUntil("抽屉里的来历", () => document.body.querySelectorAll("[data-edit-drawer] [data-origin-row]").length === 3);
+        expect(document.body.querySelector("[data-drawer-title]")?.textContent).toBe("存款");
+
+        await wrapper.findAll("[data-compare-modes] button")[0]!.trigger("click");
+        await waitUntil("回到活页", () => !wrapper.find("[data-entry-compare]").exists());
+        expect(wrapper.findAll("[data-timeline-band] [data-band-index]").map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "false", "true"]);
     });
 
     it("点值才读来历：从新到旧，估计的依据写“估计”，初值在最后；再点收起", async () => {

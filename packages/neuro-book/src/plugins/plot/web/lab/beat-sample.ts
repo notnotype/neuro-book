@@ -187,8 +187,8 @@ export type BeatSampleKind = "sample" | "empty" | "failed" | "pending" | "stale"
 const STAMP = {version: 1, textDigest: "lab", inputDigest: "lab"} as const;
 const REFUSED: CanonFailure = {code: "external-failed", detail: "Lab 里没有世界可写"};
 
-/** 世界服务的读取结果；只实现共享 store 会调的方法，别的一律拒绝。 */
-function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
+/** 世界服务的读取结果；只实现共享 store 与“本章剧情”会调的方法，别的一律拒绝。 */
+export function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
     const changes = kind === "empty" ? [] : BEATS.map(toChange);
     // 内容不同摘要就不同，同真实服务：图的排版缓存按它区分两份数据。
     const stamp = {...STAMP, inputDigest: `lab-${kind}`};
@@ -217,6 +217,8 @@ function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
         })))),
         records: (input) => page((kind === "empty" ? [] : RECORDS[String(input.kind)] ?? []).map((item) => ({record: item}))),
         decisions: () => page([]),
+        ledger: () => ({...page([]), names: {}}),
+        secrets: () => ({...page([]), main: [], names: {}}),
         entries: () => page([...Object.entries(PEOPLE).map(([id, name]) => ({id, name, kind: "人物", aliases: []})), ...Object.entries(PLACES).map(([id, name]) => ({id, name, kind: "地点", aliases: []}))]),
         time: () => ({...stamp, answer: {calendar: GREGORIAN, dayOne: {year: 1934, month: "m11", day: 3}}}),
         getPlacement: () => ({placement: kind === "empty" ? emptyCanvasPlacement() : {shape: 1, lines: {[MAIN_LINE]: {crossOrder: [], freePositions: {"b-child": {nearBeatId: "b-seal", dCol: 1, dy: 40}}}}}}),

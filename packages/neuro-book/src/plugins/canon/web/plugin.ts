@@ -10,7 +10,7 @@
  */
 
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
-import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {computed, defineComponent, h, inject, shallowRef, watch} from "vue";
@@ -18,15 +18,16 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
+import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {CANON_SCENE_ID, notificationsKey, quickPickKey, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
-import type {ItemDeclaration, OverlayDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import {CANON_SCENE_ID, notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import type {ItemDeclaration, OverlayDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -45,24 +46,27 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, canonReadsKey, canonWorldContract} from "../shared/contracts";
-import type {CanonClient} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
 import {BINDER_DIR, chapterFileName} from "../shared/binder-files";
 import {createChangePage} from "./change-page";
-import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
+import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
 import {MODULE_CONTEXT_KEY} from "./component-views";
 import {ContributionViews} from "./contribution-views";
 import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
+import {createChapterDigests} from "./chapter-digests";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
+import {createEntryForeshadows} from "./entry-foreshadows";
+import {createGalleryPage} from "./gallery-page";
 import {componentIcon} from "./components/entry-page/entry-tabs";
 import {ENTRY_LANGUAGE, ENTRY_LANGUAGE_DECLARATION, entryLanguageDefinition} from "./entry-language";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
@@ -98,7 +102,7 @@ const REVERT_OVERLAY = "nbook.canon.revert";
 const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 /** author-ui.md 的“输入与前置条件”：侧栏，排在文件资源管理器（`order: 0`）之后。标题由约定键补（`views.<id>.title`）。 */
-const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill", actions: [{command: NEW_ENTRY_COMMAND, icon: "i-lucide-plus"}]};
+const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"};
 /** 侧栏“章节”视图：排在文件资源管理器（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
 const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**
@@ -141,6 +145,8 @@ function lineItemText(line: WindowLine) {
 const ENTRY_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: ENTRY_PAGE_ICON, instances: true, restore: true};
 /** 回执页：每次修订一个标签，刷新后恢复。标题由约定键补（`editorPages.receipt.title`）。 */
 const RECEIPT_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-receipt-text", instances: true, restore: true};
+/** 图鉴墙：一份，设定景里总是开着（场景的首页）；别处经设定左栏底部的入口打开。标题由约定键补（`editorPages.gallery.title`）。 */
+const GALLERY_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-layout-grid", restore: true};
 /** 变更详情页：每条剧情变更一个标签，刷新后恢复。标题由约定键补（`editorPages.change.title`）。 */
 const CHANGE_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-milestone", instances: true, restore: true};
 
@@ -203,7 +209,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
-        provides: [canonClientKey, canonReadsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, entryForeshadowsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -218,6 +224,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: ENTRY_PAGE, declaration: ENTRY_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: RECEIPT_PAGE, declaration: RECEIPT_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHANGE_PAGE, declaration: CHANGE_PAGE_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: GALLERY_PAGE, declaration: GALLERY_PAGE_DECLARATION},
             {capability: EDITOR_LANGUAGES_POINT, id: ENTRY_LANGUAGE, declaration: ENTRY_LANGUAGE_DECLARATION},
             {capability: WORKBENCH_OVERLAYS_POINT, id: REVERT_OVERLAY, declaration: REVERT_OVERLAY_DECLARATION},
             // 内置标签的界面（tags.md 输出 7）：贡献 id 与 `canon.tags` 的声明相同；标题补约定键，属性名写在 `tagViews.<名>.attributes` 下。
@@ -426,20 +433,33 @@ export const canonBrowserPlugin: PluginDefinition = {
                     });
                 },
             };
-            // 章节视图的字数服务：第一次挂上时才建（才订阅文件变化），窗口停止时释放；没有文件服务时没有字数。
-            let chapterWords: ChapterWords | null = null;
-            context.signal.addEventListener("abort", () => chapterWords?.dispose(), {once: true});
+            // 各章字数：第一次有人要时才建（才订阅文件变化），窗口停止时释放；没有文件服务时没有字数。建没建要让读的人跟着重算，用 shallowRef。
+            const chapterWords = shallowRef<ChapterWords | null>(null);
+            context.signal.addEventListener("abort", () => chapterWords.value?.dispose(), {once: true});
+            const wordsOf = (): ChapterWords | null => {
+                if (chapterWords.value === null && files.status === "resolved" && !context.signal.aborted) chapterWords.value = createChapterWords({files: files.instance, dialects: BUILTIN_DIALECT_TABLE});
+                return chapterWords.value;
+            };
+            const NO_WORD_COUNTS: ReadonlyMap<string, ChapterWordCount> = new Map();
             const chaptersState = chaptersViewState();
-            const chaptersView: ViewImplementation = {
+            const chapterDigests = createChapterDigests();
+            /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
+            const todayAdded = (): number | null => {
+                if (publicStateService.status !== "resolved") return null;
+                const has = publicStateService.instance.read(STATS_HAS_TODAY_STATE);
+                const added = publicStateService.instance.read(STATS_TODAY_ADDED_STATE);
+                return has.status === "ready" && has.value === true && added.status === "ready" && typeof added.value === "number" ? added.value : null;
+            };
+            const chaptersView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
                 load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
                     world: worldOf(),
                     state: chaptersState,
                     open: openChapter,
-                    words: () => {
-                        if (chapterWords === null && files.status === "resolved" && !context.signal.aborted) chapterWords = createChapterWords({files: files.instance, dialects: BUILTIN_DIALECT_TABLE});
-                        return chapterWords;
-                    },
+                    words: wordsOf,
                     activeAddress: activeDocument,
+                    digests: chapterDigests,
+                    todayAdded,
                     failed: (title, message) => {
                         if (notifications.status === "resolved") notifications.instance.notify({tone: "error", title, message});
                     },
@@ -460,13 +480,18 @@ export const canonBrowserPlugin: PluginDefinition = {
                 // 入口条与面板头上的计数（workbench/views.md 输出 17）：与状态栏的“待处理 N”同一个读取，两处的数一样。
                 badge: () => pendingCount.count.value,
             };
-            const view: ViewImplementation = {
+            const entryForeshadows = createEntryForeshadows();
+            const galleryPage = createGalleryPage({world: worldOf, kinds: entryKinds, foreshadows: entryForeshadows, execute});
+            const view: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
                 load: async () => createEntriesViewHost((await import("./components/entries/EntryTree.vue")).default, {
                     world: worldOf(),
                     state,
                     open: (id) => execute(OPEN_ENTRY_COMMAND, {id}),
                     sidebarItems,
                     activePageType,
+                    foreshadows: entryForeshadows,
+                    gallery: {page: GALLERY_PAGE, open: () => execute(OPEN_PAGE_COMMAND, {id: GALLERY_PAGE})},
                     runCommand: (command) => execute(command, {}),
                     create: {
                         dialog: (await import("./components/entries/NewEntryDialog.vue")).default,
@@ -486,6 +511,12 @@ export const canonBrowserPlugin: PluginDefinition = {
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
+                    provideService(chapterDigestsKey, chapterDigests),
+                    provideService(entryForeshadowsKey, entryForeshadows),
+                    provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
+                        counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
+                        want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),
+                    })),
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
@@ -493,7 +524,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
                     [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
-                    [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage},
+                    [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage, [GALLERY_PAGE]: galleryPage},
                     [EDITOR_LANGUAGES_POINT]: {[ENTRY_LANGUAGE]: {load: () => Promise.resolve(entryLanguageDefinition)}},
                     [WORKBENCH_OVERLAYS_POINT]: {[REVERT_OVERLAY]: overlay},
                     [CANON_TAG_VIEWS_POINT]: {

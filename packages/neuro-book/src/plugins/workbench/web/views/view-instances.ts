@@ -14,7 +14,7 @@ import {createViewHead} from "./view-head";
 import type {ViewHeadControl} from "./view-head";
 import {createViewRail} from "./view-rail";
 import type {ViewRailControl} from "./view-rail";
-import type {ViewRailRequestResult} from "../../shared/contracts";
+import type {ViewHeadAlign, ViewRailRequestResult} from "../../shared/contracts";
 
 export interface ViewInstance {
     generation: number;
@@ -70,7 +70,7 @@ export function useViewInstances(options: {
     /** 申请了标题区的实例这一代的那一份；与 `contexts` 同进同出。 */
     const heads = new Map<string, ViewHeadControl>();
     /** 这一代的实现申请了标题区没有：加载时记下，重试渲染时沿用。 */
-    const wantsHead = new Map<string, boolean>();
+    const wantsHead = new Map<string, ViewHeadAlign>();
     /** 这一代的实现声明的自绘头：同 `wantsHead`。 */
     const ownHeads = new Map<string, {readonly band: number}>();
     /** 声明了视图段的实例这一代的那一份；与 `contexts` 同进同出。 */
@@ -110,7 +110,8 @@ export function useViewInstances(options: {
         contexts.set(viewId, context);
         retireHead(viewId);
         retireRail(viewId);
-        if (wantsHead.get(viewId) === true) heads.set(viewId, createViewHead(context));
+        const align = wantsHead.get(viewId);
+        if (align !== undefined) heads.set(viewId, createViewHead(context, align));
         if (wantsRail.has(viewId)) rails.set(viewId, createViewRail(context, (expanded) => options.requestRail?.(viewId, expanded) ?? "revoked"));
     }
 
@@ -133,7 +134,8 @@ export function useViewInstances(options: {
         if (result.status === "stale") current.status = "waiting";
         else if (result.status === "failed") Object.assign(current, {status: "load-failed", error: describeDiagnosticError(result.error)});
         else {
-            wantsHead.set(viewId, result.head === true);
+            if (result.head === undefined) wantsHead.delete(viewId);
+            else wantsHead.set(viewId, result.head);
             if (result.rail === undefined) wantsRail.delete(viewId);
             else wantsRail.add(viewId);
             if (result.ownHead === undefined) ownHeads.delete(viewId);

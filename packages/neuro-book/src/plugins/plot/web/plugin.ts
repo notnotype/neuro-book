@@ -12,7 +12,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -26,9 +26,9 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import {OPEN_VIEW_COMMAND, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewDeclaration} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewContext, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
@@ -48,23 +48,29 @@ import {
     OPEN_SECRETS_COMMAND,
     SECRETS_PAGE,
 } from "../shared/sidebar";
+import {ARRANGE_SCENE_ID} from "../shared/scenes";
 import {plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
+import {createArrangeIsland} from "./beats/arrange-island";
 import {createPlotCanvasOverlayController} from "./beats/canvas-overlay";
 import type {PlotCanvasMode} from "./beats/canvas-overlay";
 import {firstBinderChapterId} from "./beats/chapter-address";
+import {chapterDigestSource} from "./beats/chapter-digest";
+import {entryForeshadowSource} from "./entry-foreshadows";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {tableTitle} from "./pages";
 import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
 
 export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
+/** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
+const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
 export const GOALS_PAGE = "nbook.plot.goals";
 export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** IDE 全书剧情准全屏沉浸大画布浮层（F-1）命令与浮层 id。 */
 export const OPEN_CANVAS_COMMAND = "nbook.plot.open-canvas";
 export const CANVAS_OVERLAY_ID = "nbook.plot.canvas-overlay";
-/** 原生 nb-layout「本章剧情小抄」视图与呼出命令。 */
+/** 原生 nb-layout「本章剧情」视图与呼出命令。 */
 export const OPEN_CHAPTER_CHEAT_COMMAND = "nbook.plot.open-chapter-cheat";
 /** 资源管理器活页夹章节右键直达命令。 */
 export const REVEAL_IN_ARRANGE_COMMAND = "nbook.plot.reveal-in-arrange";
@@ -256,7 +262,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -284,19 +290,46 @@ export const plotBrowserPlugin: PluginDefinition = {
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
-            // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章小抄共用此单实例）
+            // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章剧情共用此单实例）
             const beatsStore = createPlotBeatsSharedStore(reads, client, {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
+            const chapterDigests = await context.services.resolve(chapterDigestsKey);
+            if (chapterDigests.status === "resolved") {
+                const release = chapterDigests.instance.register(chapterDigestSource(beatsStore));
+                context.signal.addEventListener("abort", release, {once: true});
+            }
+            const entryForeshadows = await context.services.resolve(entryForeshadowsKey);
+            if (entryForeshadows.status === "resolved" && !context.signal.aborted) {
+                const source = entryForeshadowSource(reads, client);
+                const release = entryForeshadows.instance.register(source);
+                context.signal.addEventListener("abort", () => {
+                    release();
+                    source.dispose();
+                }, {once: true});
+            }
             const overlayController = createPlotCanvasOverlayController({
                 onRestoreEditorFocus: () => execute("nbook.editor.focus", {}),
             });
-            const activeDocument = computed(() => {
+            const stateText = (key: string): string => {
                 if (stateService === null) return "";
-                const read = stateService.read("nbook.editor/activeDocument");
+                const read = stateService.read(key);
                 return read.status === "ready" && typeof read.value === "string" ? read.value : "";
+            };
+            const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
+            const wordCounts = await context.services.resolve(chapterWordCountsKey);
+            const chapterWords = wordCounts.status === "resolved" ? wordCounts.instance : null;
+            const arrangeIsland = createArrangeIsland({
+                hosted: () => stateText(WORKBENCH_MODE_STATE) === "scene" && stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID,
+                visible: () => stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW,
+                toggle: () => execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW}),
             });
+            /** 两张画布并排时，窗口窄于这个宽度右岛就收起：再挤，每张画布都露不出两列章。 */
+            const makeRoomForDual = async (): Promise<void> => {
+                const viewId = stateText(SCENE_AUX_VIEW_STATE);
+                if (viewId !== "" && (globalThis as {readonly innerWidth?: number}).innerWidth! < DUAL_VIEW_ISLAND_MIN_WIDTH) await commands?.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId});
+            };
             const publishedState = bindingsOf(plotState, {
                 hasProject: computed(() => reads.connection.value !== "no-project"),
                 canvasOpen: computed(() => overlayController.open.value),
@@ -306,6 +339,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (commands === null) return missing;
                 if (typeof args?.beat === "string" && args.beat.trim() !== "") beatsStore.requestBeatJump(args.beat);
                 if (typeof args?.chapter === "string" && args.chapter.trim() !== "") beatsStore.requestChapterJump(args.chapter);
+                await makeRoomForDual();
                 const left = await commands.execute(OPEN_PAGE_COMMAND, {id: CAUSAL_NET_PAGE});
                 if (!left.ok) return left;
                 return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_ARRANGE_PAGE, group: "side"});
@@ -427,30 +461,49 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
-            const chapterCheatView: ViewImplementation = {
+            const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
                 load: async () => {
-                    const View = (await import("./components/beats/ChapterCheatView.vue")).default;
+                    const [{default: View}, {default: Island}] = await Promise.all([import("./components/beats/ChapterCheatView.vue"), import("./components/beats/ArrangeIsland.vue")]);
                     return defineComponent({
                         name: "ChapterCheatViewHost",
                         inheritAttrs: false,
-                        props: {context: {type: Object, required: false}},
-                        setup: () => () => h(View, {
-                            reads,
-                            client,
-                            beatsStore,
-                            activeDocument,
-                            onOpenCanvas: (opts?: {readonly mode?: "causal-net" | "arrange"; readonly beatId?: string; readonly chapterId?: string}) => {
-                                if (opts?.beatId) beatsStore.requestBeatJump(opts.beatId);
-                                if (opts?.chapterId) beatsStore.requestChapterJump(opts.chapterId);
-                                overlayController.openOverlay(opts?.mode ? {mode: opts.mode} : {});
-                            },
-                            onOpenArrangeSplit: (chapterId?: string) => {
-                                execute(OPEN_ARRANGE_COMMAND, {group: "side", ...(chapterId ? {chapter: chapterId} : {})});
-                            },
-                            onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
-                            onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
-                            onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
-                        }),
+                        props: {context: {type: Object as PropType<ViewContext>, required: true}},
+                        setup(props) {
+                            const actions = {
+                                reads,
+                                client,
+                                beatsStore,
+                                activeDocument,
+                                onOpenCanvas: (opts?: {readonly mode?: "causal-net" | "arrange"; readonly beatId?: string; readonly chapterId?: string}) => {
+                                    if (opts?.beatId) beatsStore.requestBeatJump(opts.beatId);
+                                    if (opts?.chapterId) beatsStore.requestChapterJump(opts.chapterId);
+                                    overlayController.openOverlay(opts?.mode ? {mode: opts.mode} : {});
+                                },
+                                onOpenArrangeSplit: (chapterId?: string) => {
+                                    execute(OPEN_ARRANGE_COMMAND, {group: "side", ...(chapterId ? {chapter: chapterId} : {})});
+                                },
+                                onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                                onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
+                                onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
+                                onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
+                            };
+                            return () => {
+                                const headSlots = viewHeadOf(props.context)?.slots.value ?? null;
+                                if (!arrangeIsland.hosted.value) return h(View, {headSlots, ...actions});
+                                // 编排景：这个视图的位置是三页签的右岛，“本章剧情”是其中一页，跟着编排页当前的章。
+                                const page = arrangeIsland.page.value;
+                                return h(Island, {island: arrangeIsland, headSlots}, () => h(View, {
+                                    ...actions,
+                                    follow: () => page?.chapter() ?? null,
+                                    onOpenChapter: (chapter: string) => page?.goChapter(chapter),
+                                    onOpenCanvas: (opts?: {readonly mode?: "causal-net" | "arrange"; readonly beatId?: string; readonly chapterId?: string}) => {
+                                        if (opts?.mode === "arrange" && opts.chapterId) page?.goChapter(opts.chapterId);
+                                        else actions.onOpenCanvas(opts);
+                                    },
+                                }));
+                            };
+                        },
                     });
                 },
             };
@@ -463,9 +516,13 @@ export const plotBrowserPlugin: PluginDefinition = {
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
                         }),
-                        [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null}), {
+                        [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: true, strandsOpen: null, strandScale: "coaxial"}), {
                             reads,
+                            client,
                             beatsStore,
+                            island: arrangeIsland,
+                            chapterWords,
+                            openEntry: open,
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), () => ({position: "", planned: false, segment: "all", people: null}), {reads, client, open}),

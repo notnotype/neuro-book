@@ -35,7 +35,7 @@ import {usePageNotice} from "../../notices";
 import type {CanonNotices} from "../../notices";
 import {useOriginPagesMap} from "../../origin-pages";
 import type {OriginsPage} from "../../origin-pages";
-import {chapterLabel, chapterLine, changedMark, beatLabel, defaultPosition, positionChapters, positionExists, positionFromValue, positionLabel, positionValue} from "../../positions";
+import {chapterLabel, chapterLine, changedMark, beatLabel, defaultPosition, positionChapters, positionExists, positionFromValue, positionLabel, positionValue, INITIAL_POSITION} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {chapterStartPoint} from "../../appears-point";
 import {useChangePlaces} from "../../change-places";
@@ -50,12 +50,16 @@ import type {TextValueTable} from "../../text-values";
 import {baselineOf} from "../../entry-check";
 import type {EntryField} from "../../entry-chip";
 import {useTextTab} from "../../text-tab";
+import {useEntryCompare} from "../../use-entry-compare";
+import {defaultBase, positionOrder} from "../../entry-compare";
+import {fallbackFieldName, fallbackModuleName} from "../../field-names";
 import {useWorldList, useWorldRead} from "../../use-reads";
 import type {RevertRequests} from "../../revert";
 import {readOnlyNotice, writeBlocked} from "../../writable";
 import {failureText} from "../../failures";
 import type {CanonWorld} from "../../world";
 import ConfirmBar from "../editing/ConfirmBar.vue";
+import EntryCompare from "./EntryCompare.vue";
 import EntryPage from "./EntryPage.vue";
 import type {EntryPageStatus} from "./EntryPage.vue";
 import EntryText from "../text/EntryText.vue";
@@ -219,7 +223,7 @@ const plans = useWorldList(world, "changes", () => ({filter: {certainty: "settle
 const anyChanges = useWorldList(world, "changes", () => ({}), 1);
 const storyStarted = computed(() => (anyChanges.state.value?.data?.total ?? 0) > 0);
 const canPlan = computed(() => (plans.state.value?.data?.total ?? 0) > 0 || state.planned);
-const typeLabel = (type: string): string => componentsRead.value?.data?.items.find((item) => item.id === type)?.label ?? type;
+const typeLabel = (type: string): string => componentsRead.value?.data?.items.find((item) => item.id === type)?.label ?? (componentsRead.value?.data === undefined ? "" : fallbackModuleName(type, text));
 
 /* ---------- 情节分页 ---------- */
 
@@ -228,7 +232,7 @@ const typeLabel = (type: string): string => componentsRead.value?.data?.items.fi
 const plot = useWorldList(world, "changes", () => (chaptersKnown.value && view.value !== null ? {filter: {entry: props.id, before: {position: position.value, mode: mode.value}, order: "desc" as const}} : null), 50);
 const labelOfPath = (path: string): string => {
     const split = path.indexOf(".");
-    return entry.value?.declarations?.[path.slice(0, split)]?.find((item) => item.id === path.slice(split + 1))?.label ?? path;
+    return entry.value?.declarations?.[path.slice(0, split)]?.find((item) => item.id === path.slice(split + 1))?.label ?? fallbackFieldName(path, text);
 };
 const plotState = computed(() => plot.state.value);
 
@@ -353,6 +357,8 @@ watch(() => props.layoutDraft.state.draft?.namespace ?? null, (namespace) => {
         layoutPickedTab = state.tab;
     }
 }, {immediate: true});
+/** 正在双章对比：这一页还是同一个位置，内容换成对比表。没有章时没有可比的。 */
+const comparing = computed(() => state.compare !== null && chapters.value.length > 0);
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
 const virtualType = computed(() => (tab.value.startsWith(VIRTUAL) ? tab.value.slice(VIRTUAL.length) : null));
@@ -418,7 +424,7 @@ const originAddress = computed(() => (state.origin === null ? null : addressKey(
 /** 抽屉里在改的那个值的地址（来历一起读）；由下面的抽屉一节写入：就地改的草稿定义在来历之后。 */
 const drawerLedgerKey = shallowRef<string | null>(null);
 const originKeys = computed(() => {
-    const keys = (tab.value === "text" || tab.value === ALL || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : [];
+    const keys = (comparing.value || tab.value === "text" || tab.value === ALL || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : [];
     const editing = drawerLedgerKey.value;
     return editing !== null && !keys.includes(editing) ? [...keys, editing] : keys;
 });
@@ -438,7 +444,7 @@ const declarationOf = (address: TextAddress): FieldDeclaration | undefined => {
     const split = address.path.indexOf(".");
     return entry.value?.declarations?.[address.path.slice(0, split)]?.find((item) => item.id === address.path.slice(split + 1));
 };
-const labelOfAddress = (address: TextAddress): string => declarationOf(address)?.label ?? address.path;
+const labelOfAddress = (address: TextAddress): string => (address.entry === props.id ? fieldAt(address.path).declaration?.label : undefined) ?? fallbackFieldName(address.path, text);
 const toggleValue = (place: string): void => {
     state.origin = state.origin === place ? null : place;
 };
@@ -578,7 +584,7 @@ const editHere = computed(() => {
     if (draft === null || inlineHere.value) return false;
     // 名字、简介的确认条在哪个分页都显示；字段的只在它那个数据分页显示（切走再回来还在，输出 7）。
     if (HEAD_FIELDS[draft.path] !== undefined) return true;
-    if (tab.value === ALL) return true;
+    if (comparing.value || tab.value === ALL) return true;
     return dataNamespace.value !== null && draft.path.startsWith(`${dataNamespace.value}.`);
 });
 
@@ -1443,7 +1449,7 @@ const passageReference = (anchor: HTMLElement): PopoverReference => {
 };
 const openInline = (path: string, options?: EditOpenOptions): void => {
     // “全部模块”里不在卡片里就地展开（会把下面的卡片推开）：同一份输入改在右侧抽屉里。页头的名字、简介不在卡片里，照旧用浮层（输出 38）。
-    if (tab.value === ALL && HEAD_FIELDS[path] === undefined) {
+    if ((comparing.value || tab.value === ALL) && HEAD_FIELDS[path] === undefined) {
         edit.open(path, {...(options?.value === undefined ? {} : {value: options.value}), ...(options?.intent === undefined ? {} : {intent: options.intent})});
         return;
     }
@@ -1815,6 +1821,7 @@ const band = computed(() => bandNodes({
     changes: bandChanges.state.value?.items ?? [],
     position: positionValue(position.value),
     planned: mode.value === "planned",
+    ...(state.compare?.base === undefined || state.compare.base === null ? {} : {also: state.compare.base}),
 }, text));
 const notAppeared = computed(() => view.value !== null && !view.value.appeared);
 /**
@@ -1849,7 +1856,7 @@ const drawerEditKey = computed(() => (drawerEditing.value && state.edit !== null
 watch(drawerEditKey, (key) => {
     drawerLedgerKey.value = key;
 }, {immediate: true});
-const drawerOrigin = computed(() => (tab.value === ALL && state.origin !== null ? placeAddress(state.origin) : null));
+const drawerOrigin = computed(() => ((comparing.value || tab.value === ALL) && state.origin !== null ? placeAddress(state.origin) : null));
 const drawerAddress = computed<TextAddress | null>(() => (drawerEditKey.value !== null ? {entry: props.id, path: state.edit!.path} : drawerEditing.value ? null : drawerOrigin.value));
 const drawerOpen = computed(() => drawerEditing.value || drawerOrigin.value !== null);
 /** 抽屉收起的过程中留着最后一份标题，随抽屉一起滑走。 */
@@ -1876,7 +1883,7 @@ const drawerValue = computed(() => {
     const address = drawerOrigin.value;
     if (address === null || address.entry !== props.id) return "";
     const field = fieldAt(address.path);
-    return field.state === undefined ? "" : fieldValueText(field.state.value, field.declaration, text);
+    return field.state === undefined ? "" : fieldValueText(field.state.value, field.declaration, text, entry.value?.refNames);
 });
 /** 收起抽屉：在改的放弃（焦点由就地改交回“改”），只看来历的清掉那一处、焦点回到被点的值。 */
 const closeDrawer = (): void => {
@@ -1904,6 +1911,56 @@ const overviewColumns = computed(() => [overviewCards.value.filter((_, index) =>
 const setPosition = (value: string): void => {
     state.position = positionFromValue(value) === null ? null : value;
 };
+
+/* ---------- 双章对比（`use-entry-compare.ts`） ---------- */
+
+const compare = useEntryCompare({
+    world,
+    id: props.id,
+    state,
+    position: () => position.value,
+    mode: () => mode.value,
+    entry: () => entry.value,
+    line: () => windowLine.value,
+    chapters: () => chapters.value,
+    nodes: () => band.value.nodes,
+    moduleName: typeLabel,
+    text,
+    setPosition,
+});
+/** 换看法时收起抽屉、放下看着的来历：它们指着的值换了一处画法。 */
+const setComparing = (on: boolean): void => {
+    if (drawerOpen.value) closeDrawer();
+    state.origin = null;
+    compare.toggle(on);
+};
+/** 页头的头像：切到形象分页（对比着就先回档案活页）。 */
+const openLook = (): void => {
+    if (lookNamespace.value === null) return;
+    if (comparing.value) setComparing(false);
+    state.tab = `${DATA}${lookNamespace.value}`;
+};
+const compareModes = computed(() => [
+    {value: false, label: text("compare.sheet"), iconClass: "i-lucide-notebook-text"},
+    {value: true, label: text("compare.title"), iconClass: "i-lucide-arrow-left-right", disabled: textTab.editing.value},
+]);
+/** 下拉里列每一章的末尾；现在的锚停在某章开头时把那一处也列上，不让下拉显示成没选。 */
+const comparePlaces = computed(() => {
+    const anchors = compare.anchors.value;
+    const starts = [anchors.base, anchors.target].filter((value) => value.endsWith(":start"));
+    return [
+        {value: INITIAL_POSITION, label: text("position.initial")},
+        ...rows.value.flatMap((chapter) => {
+            const name = [text("place.chapter", {index: chapter.index}), chapter.title].filter((part) => part !== "").join(" ");
+            return [...(starts.includes(chapter.start) ? [{value: chapter.start, label: text("compare.chapterStart", {chapter: name})}] : []), {value: chapter.end, label: name}];
+        }),
+    ];
+});
+const compareLatest = computed(() => {
+    const target = compare.anchors.value.target;
+    const base = defaultBase(target, band.value.nodes, chapters.value);
+    return positionOrder(base, chapters.value) < positionOrder(target, chapters.value) ? base : null;
+});
 </script>
 
 <template>
@@ -1926,7 +1983,8 @@ const setPosition = (value: string): void => {
             :read-only="readOnly === null ? '' : port.t(readOnly)"
             :tabs="tabs"
             :tab="tab"
-            :wide="tab === ALL"
+            :wide="tab === ALL || comparing"
+            :comparing="comparing"
             :deletable="blocked === null"
             :line-options="props.windowLine.options.value"
             :line="windowLine"
@@ -1949,7 +2007,7 @@ const setPosition = (value: string): void => {
             @add-component="(type: string) => void addComponent(type)"
             @remove-component="openDialog(); removeOpen = true"
             @properties="(focus: PropertiesFocus) => void openProperties(focus)"
-            @open-look="lookNamespace !== null && (state.tab = DATA + lookNamespace)"
+            @open-look="openLook()"
             @update:line="(value: string) => props.windowLine.set(value)"
             @update:position="setPosition"
             @update:planned="(value: boolean) => (state.planned = value)"
@@ -1964,8 +2022,13 @@ const setPosition = (value: string): void => {
                     :volumes="band.volumes"
                     :model-value="positionValue(position)"
                     :locked="textTab.editing.value ? text('textEdit.locked') : ''"
-                    @update:model-value="setPosition"
-                />
+                    :base="comparing ? compare.anchors.value.base : null"
+                    @update:model-value="(value: string) => (comparing ? compare.pick(value) : setPosition(value))"
+                >
+                    <template #end>
+                        <SegmentedControl size="xs" :aria-label="text('compare.modes')" :options="compareModes" :model-value="comparing" data-compare-modes @update:model-value="(value) => setComparing(value === true)" />
+                    </template>
+                </TimelineBand>
             </template>
             <template #bar>
                 <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
@@ -1987,7 +2050,21 @@ const setPosition = (value: string): void => {
                 </Transition>
             </template>
             <!-- 全部模块：一个模块一张活页卡，值只读，点了在右侧抽屉里看来历、改；宽时左右两列，窄时一列。 -->
-            <div v-if="tab === ALL" class="@container" data-module-overview>
+            <EntryCompare
+                v-if="comparing"
+                :entry="props.id"
+                :anchors="compare.anchors.value"
+                :places="comparePlaces"
+                :latest-base="compareLatest"
+                :result="compare.result.value"
+                :only-changed="compare.onlyChanged.value"
+                :failed="compare.failed.value"
+                @choose="compare.choose"
+                @update:only-changed="compare.setOnlyChanged"
+                @value="toggleValue"
+                @retry="world.retry()"
+            />
+            <div v-else-if="tab === ALL" class="@container" data-module-overview>
                 <div class="grid items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
                 <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-4">
                     <ModuleCard
@@ -2048,7 +2125,7 @@ const setPosition = (value: string): void => {
                     <OriginList
                         v-if="shownOrigin !== undefined"
                         :caption="text('origin.caption', {label: labelOfAddress(address)})"
-                        :rows="originRows(shownOrigin, declarationOf(address), place, text)"
+                        :rows="originRows(shownOrigin, declarationOf(address), place, text, entry?.refNames)"
                         :remaining="shownOrigin.remaining"
                         :loading="shownOrigin.loading"
                         :failed="shownOrigin.failed"
@@ -2135,7 +2212,7 @@ const setPosition = (value: string): void => {
                                     <OriginList
                                         v-if="shownOrigin !== undefined"
                                         :caption="text('origin.caption', {label: labelOfAddress(address)})"
-                                        :rows="originRows(shownOrigin, declarationOf(address), place, text)"
+                                        :rows="originRows(shownOrigin, declarationOf(address), place, text, entry?.refNames)"
                                         :remaining="shownOrigin.remaining"
                                         :loading="shownOrigin.loading"
                                         :failed="shownOrigin.failed"
@@ -2204,7 +2281,7 @@ const setPosition = (value: string): void => {
             <template v-if="drawerAddress !== null" #ledger>
                 <OriginList
                     v-if="drawerLedger !== undefined"
-                    :rows="originRows(drawerLedger, declarationOf(drawerAddress), place, text)"
+                    :rows="originRows(drawerLedger, declarationOf(drawerAddress), place, text, entry?.refNames)"
                     :remaining="drawerLedger.remaining"
                     :loading="drawerLedger.loading"
                     :failed="drawerLedger.failed"
@@ -2219,7 +2296,7 @@ const setPosition = (value: string): void => {
             v-if="elementDraft !== null"
             ref="elementWindow"
             :open="elementOpen"
-            :title="text(elementDraft.mode === 'add' ? 'list.addTitle' : 'list.editTitle', {field: listDeclaration(elementDraft.namespace, elementDraft.field, elementDraft.enableType)?.label ?? elementDraft.field})"
+            :title="text(elementDraft.mode === 'add' ? 'list.addTitle' : 'list.editTitle', {field: listDeclaration(elementDraft.namespace, elementDraft.field, elementDraft.enableType)?.label ?? fallbackFieldName(elementDraft.field, text)})"
             :keyed="elementDraft.keyed"
             :editing="elementDraft.mode === 'edit'"
             :key-value="elementDraft.key"

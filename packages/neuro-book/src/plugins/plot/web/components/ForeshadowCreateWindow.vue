@@ -7,16 +7,9 @@ import {computed, shallowRef, watch} from "vue";
 
 import {Button, Field, FloatingWindow, Input, NumberInput, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
+import type {ForeshadowCreateInput} from "../foreshadow-desk";
 import {FORESHADOW_IMPORTANCE, FORESHADOW_KINDS} from "../foreshadow-writes";
 import {usePlotText} from "../text";
-
-export interface CreateForeshadowInput {
-    readonly name: string;
-    readonly kind: string;
-    readonly importance: string;
-    /** 埋在第几章；null 是先放待排。 */
-    readonly chapter: number | null;
-}
 
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -27,7 +20,7 @@ const props = withDefaults(defineProps<{
     /** 打开时先选“先放待排”（从待排浮笺里新建构想时）。 */
     later?: boolean;
     /** 保存：resolve 失败原因或 null（成功后窗口关上）。 */
-    submit: (input: CreateForeshadowInput) => Promise<string | null>;
+    submit: (input: ForeshadowCreateInput) => Promise<string | null>;
 }>(), {
     later: false,
 });

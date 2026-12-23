@@ -24,6 +24,7 @@ import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
 import type {ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
+import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND} from "../../shared/scenes";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
@@ -35,6 +36,7 @@ import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
+import {sceneAuxFloat, sceneAuxView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
@@ -58,6 +60,7 @@ import {SHELL_TITLEBAR_HEIGHT} from "../shell/sizes";
 import WorkbenchDragFeedback from "./WorkbenchDragFeedback.vue";
 import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
 import type {PanelFrameAction, PanelHeadTab, PanelViewHead} from "./WorkbenchPanelHead.vue";
+import WorkbenchSceneFloat from "./WorkbenchSceneFloat.vue";
 import WorkbenchRegionStrip from "./WorkbenchRegionStrip.vue";
 import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
@@ -165,7 +168,41 @@ const companionDockedWidth = ref(0);
 const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
 /** 让位之后画布至少这么宽（场景侧栏约 280 加稿面 560），不够时停靠的搭子盖在上面。 */
 const COMPANION_YIELD_MIN_CANVAS = 840;
+/** 没拖动过的轻浮窗（右侧视图或搭子）从窗口右边占掉的宽度，写在外壳根的 `--workbench-float-reserve` 上：稿纸有地方时按它让开，字不被盖住。 */
+const FLOAT_RESERVE = 400;
+const floatReserve = computed(() => {
+    if (sceneFloat.value?.open === true) return props.scenes?.state.ephemeral.auxPosition === null ? FLOAT_RESERVE : 0;
+    return companionShown.value && companionMode.value === "float" && props.scenes?.state.companion.position === null ? FLOAT_RESERVE + 28 : 0;
+});
+/** 开着右岛时收着的搭子挪到岛的左边，不盖住岛的底栏；量的是右栏此刻的宽度。 */
+const companionShift = ref(0);
 const companionYield = computed(() => (companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
+
+// ── 场景右侧按需打开的视图（docs/specs/ui/workbench-shell.md 输出 46） ─────────
+
+/** 画成轻浮窗时是哪个视图、开着没有；画成右岛（在布局里）时为 null。 */
+const sceneFloat = computed(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value === null || props.scenes === undefined) return null;
+    const float = sceneAuxFloat(activeScene.value, props.scenes.state.ephemeral, windowWidth.value);
+    // 视图没有登记，或用户在 IDE 模式里自己把它浮出来了：布局里已经有它的窗，不再画一层。
+    const at = float === null ? null : findTab(doc.value, viewKey(float.viewId));
+    return float === null || at === null || !catalog.value.has(float.viewId) || isFloating(doc.value, at.panel) ? null : float;
+});
+/** 右岛里开着的那个视图（画成轻浮窗时没有）。 */
+const sceneIslandView = computed(() => (workbenchMode.value !== "scene" || activeScene.value === null || props.scenes === undefined || sceneFloat.value !== null
+    ? null
+    : sceneAuxView(activeScene.value, props.scenes.state.ephemeral)));
+/** 轻浮窗正文的空位：内容层里那个视图送到这里，实例不换。 */
+const sceneFloatBody = shallowRef<HTMLElement | null>(null);
+const sceneFloatSlots = shallowRef<PanelHeadSlots | null>(null);
+function closeSceneView(): void {
+    const scene = activeScene.value;
+    if (scene === null) return;
+    const inside = document.activeElement?.closest("[data-scene-float]") != null;
+    props.scenes?.actions.setAuxView(scene.id, null);
+    // 关了以后窗不可交互：焦点还给顶栏里打开它的那一枚。
+    if (inside) document.querySelector<HTMLElement>("[data-titlebar-scene-action][aria-pressed]")?.focus();
+}
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
 };
@@ -316,7 +353,11 @@ function editorContextOf(panelId: string): EditorAreaContext {
 
 // ── 视图 ──────────────────────────────────────────────────────────────────
 
-const visibleViews = computed(() => new Set([...state.value.visibleTabs].flatMap((key) => viewIdOf(key) ?? [])));
+const visibleViews = computed(() => {
+    const views = new Set([...state.value.visibleTabs].flatMap((key) => viewIdOf(key) ?? []));
+    if (sceneFloat.value?.open === true) views.add(sceneFloat.value.viewId);
+    return views;
+});
 const placedViews = computed(() => new Set(Object.values(doc.value.panels).flatMap((panel) => panel.tabs.flatMap((tab) => (tab.kind === "view" ? [tab.viewId] : [])))));
 const panelOfView = (viewId: string): string | null => findTab(doc.value, viewKey(viewId))?.panel ?? null;
 /** 隐藏或拖到零的区域此刻显示的那一节、且它的视图声明了视图段（views.md 输出 21 的“借用”）：不可见也加载、挂上（停放着），侧轨一启动就有它的视图段。按已提交的文档算；声明从注册表同步读，不加载视图。 */
@@ -623,6 +664,13 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
     ];
 }
 
+/** 场景里的右岛：头里是“改成浮窗”与“关闭”，一直显示。浮动、最大化是 IDE 布局的事，在这里会改到另一个模式的布局。 */
+const isSceneIsland = (panelId: string): boolean => sceneIslandView.value !== null && renderedDoc.value.panels[panelId]?.active === viewKey(sceneIslandView.value);
+const sceneIslandActions = (): PanelFrameAction[] => [
+    {id: TOGGLE_SCENE_VIEW_FLOAT_COMMAND, icon: "i-lucide-picture-in-picture-2", label: message("shell.sceneFloat.float"), disabled: false},
+    {id: TOGGLE_SCENE_VIEW_COMMAND, icon: "i-lucide-x", label: message("shell.sceneFloat.close"), disabled: false},
+];
+
 /** 面板头的动作区是活动视图的；没有动作的面板不在表里。 */
 const headActions = computed(() => new Map(Object.entries(doc.value.panels).flatMap(([panelId, panel]) => {
     const viewId = viewIdOf(panel.active ?? "");
@@ -650,6 +698,8 @@ function headOfPanel(panelId: string) {
  * 只看布局给的宽度，不看视图送进来的内容，所以不会自己来回翻。按对话视图两侧列的实际宽度定；有第二个接管标题区的视图时改成视图声明。
  */
 const VIEW_HEAD_MIN_PX = 220;
+/** 标题靠左的头（`ViewHeadAlign` 的 `"start"`）只要放得下短标题加三枚按钮。 */
+const VIEW_HEAD_START_MIN_PX = 160;
 /**
  * 面板最近一次不为零的布局宽：区域隐藏、拖到零的那段过渡里它的宽是 0，接管与否照显示着的时候判，头不在收起过程中换画法（同 `stripWidthOf`）。
  * 浮动窗不在呈现尺寸里，按记录的矩形：不读画出来的那份，缩放时它每帧变，所有面板头都要跟着重算。只是缓存，读它的地方同时读了 `presented`；
@@ -674,8 +724,10 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     if (found === null) return null;
     const region = mergedRegionOf(panelId);
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
-    if (room !== null && room - FRAME_BUTTON_PX * 2 - HEAD_PADDING_PX < VIEW_HEAD_MIN_PX) return null;
-    return {key: `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`, popup: found.control.head.titlePopup.value};
+    const start = found.control.align === "start";
+    const frame = start && workbenchMode.value === "scene" ? 0 : FRAME_BUTTON_PX * 2;
+    if (room !== null && room - frame - HEAD_PADDING_PX < (start ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
+    return {key: `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`, popup: found.control.head.titlePopup.value, ...(start ? {align: "start" as const} : {})};
 }
 
 // ── 视图自绘头（docs/specs/workbench/views.md 输出 19 的“自绘头”） ─────────────
@@ -727,6 +779,11 @@ watchEffect(() => {
         const control = instances.headOf(viewId);
         if (control === null) continue;
         const panelId = panelOfView(viewId);
+        if (sceneFloat.value?.viewId === viewId) {
+            control.setSlots(sceneFloatSlots.value);
+            control.setOwnHead(false);
+            continue;
+        }
         const owns = panelId !== null && headOfPanel(panelId)?.control === control;
         control.setSlots(owns ? panelHeadSlots.get(panelId) ?? null : null);
         control.setOwnHead(panelId !== null && ownHeadBands.value.has(panelId) && viewIdOf(doc.value.panels[panelId]?.active ?? "") === viewId);
@@ -739,7 +796,9 @@ watchEffect(() => {
  * 先激活（它会展开）再切换就又收回去了。收没收要在 `activate` 之前记下。
  */
 function activateTab(panelId: string, key: string): void {
-    const control = headOfPanel(panelId)?.control ?? null;
+    const owner = headOfPanel(panelId)?.control ?? null;
+    // 标题靠左的头里标题只是标题，点它和普通头一样。
+    const control = owner?.align === "start" ? null : owner;
     const fold = foldOf(panelId);
     if (fold !== null && !fold.collapsed && control === null && key === doc.value.panels[panelId]?.active) {
         run(SET_PANEL_COLLAPSED_COMMAND, {panelId, collapsed: true});
@@ -774,7 +833,9 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         dragHint: message(fold === null || viewHead !== null ? "shell.drag.hint" : "shell.drag.hintFold"),
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
-        frameActions: frameActionsOf(panelId),
+        // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
+        frameShown: isSceneIsland(panelId),
+        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) ? [] : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -786,7 +847,11 @@ function toolHeadEvents(panelId: string): Record<string, (...args: never[]) => v
         "toggle-fold": () => toggleFold(panelId),
         "head-slots": (slots: PanelHeadSlots | null) => setPanelHeadSlots(panelId, slots),
         reorder: (key: string, delta: -1 | 1) => props.layout.actions.reorderTab(key, delta),
-        action: (action: string) => run(action, {panelId}),
+        action: (action: string) => {
+            if (action === TOGGLE_SCENE_VIEW_FLOAT_COMMAND) run(action);
+            else if (action === TOGGLE_SCENE_VIEW_COMMAND) closeSceneView();
+            else run(action, {panelId});
+        },
         "context-menu": (key: string, at: {readonly x: number; readonly y: number}) => openMoveMenu(key, at),
     };
 }
@@ -901,6 +966,20 @@ const toolEntries = computed((): ToolStripEntry[] => regionEntries(renderedDoc.v
 const stripItems = computed<ToolStripItem[]>(() => (props.chrome?.activityEntries(resolver) ?? []).map((item) => ({id: item.id, title: item.title, icon: item.icon, interactive: item.command !== null, pressed: item.pressed, disabledReason: item.disabledReason})));
 
 const hostEl = ref<HTMLElement | null>(null);
+let islandObserver: ResizeObserver | null = null;
+/** 第一次打开时视图的框晚一步才挂上，所以连实例的状态一起看。 */
+watch([sceneIslandView, () => (sceneIslandView.value === null ? null : instances.instances.get(sceneIslandView.value)?.status)], async ([viewId]) => {
+    islandObserver?.disconnect();
+    islandObserver = null;
+    companionShift.value = 0;
+    if (viewId === null || typeof ResizeObserver === "undefined") return;
+    await nextTick();
+    const frame = hostEl.value?.querySelector<HTMLElement>(`[data-view-frame="${CSS.escape(viewId)}"]`);
+    if (frame == null || sceneIslandView.value !== viewId) return;
+    islandObserver = new ResizeObserver(() => (companionShift.value = frame.offsetWidth));
+    islandObserver.observe(frame);
+}, {immediate: true, flush: "post"});
+onBeforeUnmount(() => islandObserver?.disconnect());
 
 /**
  * 切换容器时卡片不动、里面的内容滚过去（输出 42）：方向跟着入口排的方向，侧栏、右栏的入口竖排在侧轨上，竖着滚；底部面板在入口条下面横着滚。网格同时只有一个交换，
@@ -1325,7 +1404,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <template>
     <div ref="hostEl" class="workbench-shell-host" tabindex="-1" @focusin="onHostFocusIn" @contextmenu="onOwnHeadContextMenu">
-        <div class="workbench-shell" data-workbench-shell :style="{'--workbench-corner-reserve': `${cornerReserve}px`}" :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
+        <div class="workbench-shell" data-workbench-shell :style="{'--workbench-corner-reserve': `${cornerReserve}px`, '--workbench-float-reserve': `${floatReserve}px`}" :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
             <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
@@ -1537,12 +1616,15 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         <span>{{ message("shell.missing.view", {viewId: viewIdOf(contentKey)!}) }}</span>
                         <button type="button" class="workbench-shell__missing-close nb-ui-focus-ring" @click="layout.actions.closeTab(contentKey)">{{ message("shell.missing.close") }}</button>
                     </div>
-                    <WorkbenchViewFrame v-else-if="viewFrameOf(contentKey) !== null" v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
+                    <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例。 -->
+                    <Teleport v-else-if="viewFrameOf(contentKey) !== null" :to="sceneFloatBody" :disabled="sceneFloatBody === null || sceneFloat?.viewId !== viewIdOf(contentKey)">
+                        <WorkbenchViewFrame v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
+                    </Teleport>
                 </template>
             </WorkbenchSurface>
         </div>
         <!-- 搭子是固定定位的浮层，不在网格里：它的形态与位置存在场景 store，停靠时经 dockedWidth 让主画布让位。 -->
-        <div v-if="companionShown && scenes !== undefined" ref="companionLayer" class="contents">
+        <div v-if="companionShown && scenes !== undefined" ref="companionLayer" class="workbench-shell__companion contents" :style="{'--workbench-companion-shift': `${companionShift}px`}">
             <component
                 :is="companionHost"
                 :mode="scenes.state.companion.mode"
@@ -1555,6 +1637,21 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 @expand="scenes.actions.expandCompanion()"
             />
         </div>
+        <WorkbenchSceneFloat
+            v-if="sceneFloat !== null && scenes !== undefined"
+            :open="sceneFloat.open"
+            :label="text(catalog.get(sceneFloat.viewId)!.title)"
+            :view-head="instances.headOf(sceneFloat.viewId) !== null"
+            :dockable="windowWidth >= COMPANION_NARROW_WINDOW"
+            :position="scenes.state.ephemeral.auxPosition"
+            :top-inset="SHELL_TITLEBAR_HEIGHT"
+            :corner-reserve="cornerReserve"
+            @close="closeSceneView"
+            @dock="run(TOGGLE_SCENE_VIEW_FLOAT_COMMAND)"
+            @update:position="(next) => scenes?.actions.setAuxPosition(next)"
+            @body="(element) => (sceneFloatBody = element)"
+            @head-slots="(slots) => (sceneFloatSlots = slots)"
+        />
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />
         <ContextMenu :open="moveMenu !== null" :x="moveMenu?.x ?? 0" :y="moveMenu?.y ?? 0" :items="moveMenuItems" @request-close="closeMoveMenu" />
         <ContextMenu :open="containerMenu !== null" :x="containerMenu?.x ?? 0" :y="containerMenu?.y ?? 0" :items="containerMenuItems" @request-close="closeContainerMenu" />
@@ -1563,6 +1660,12 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 </template>
 
 <style scoped>
+/* 收着的搭子：右岛开着时停在岛的左边（`companionShift`）。 */
+.workbench-shell__companion :deep([data-floating-shell-collapsed]) {
+    translate: calc(var(--workbench-companion-shift, 0px) * -1) 0;
+    transition: translate var(--motion-layout) var(--ease-layout);
+}
+
 /* 卡片的头：跟手的内容上面那一条。 */
 .workbench-shell__card-head {
     display: flex;

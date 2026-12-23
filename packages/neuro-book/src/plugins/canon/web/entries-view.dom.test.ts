@@ -205,9 +205,54 @@ describe("设定视图", () => {
         await waitUntil("条目出现", () => rowTexts(wrapper).includes("星瑕"));
         await venue!.endProject();
         await waitUntil("断开提示", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
-        expect(wrapper.find("button").text()).toBe("重试");
+        expect(wrapper.findAll("button").map((button) => button.text())).toContain("重试");
         expect(rowTexts(wrapper)).toContain("星瑕");
         expect(wrapper.findComponent(EntryTree).props("movable")).toBe(false);
+    });
+
+    it("按分类平铺：子条目也直接列出来；切回目录树，展开的还展开着", async () => {
+        const {other, state, view} = await setup();
+        const star = person("星瑕");
+        const ids = await publish(other.canon, [star, person("学院", {folder: "旧稿"})]);
+        await publish(other.canon, [person("哥哥", {parent: ids[star.id]!})]);
+        state.expanded.value = ["folder:人物", ids[star.id]!];
+        const wrapper = view();
+        await waitUntil("目录树", () => rowTexts(wrapper).join("|") === "人物|星瑕|哥哥|旧稿");
+
+        await wrapper.find("[data-entries-modes]").findAll("button")[1]!.trigger("click");
+        await waitUntil("按分类", () => wrapper.find("[data-entries-panel]").attributes("data-mode") === "kind" && ["星瑕", "哥哥", "学院"].every((name) => rowTexts(wrapper).some((row) => row.startsWith(name))));
+        expect(rowTexts(wrapper)).not.toContain("旧稿");
+        expect(wrapper.findComponent(EntryTree).props("movable")).toBe(false);
+
+        await wrapper.find("[data-entries-modes]").findAll("button")[0]!.trigger("click");
+        await waitUntil("回到目录树", () => rowTexts(wrapper).join("|") === "人物|星瑕|哥哥|旧稿");
+    });
+
+    it("搜索：命中的连上级一起列出来，不看它有没有展开；回车打开第一个；没有命中时写一句；Escape 收起后回到原来的树", async () => {
+        const {other, state, opened, view} = await setup();
+        const star = person("星瑕");
+        const ids = await publish(other.canon, [star, person("白灵")]);
+        const brother = person("哥哥", {parent: ids[star.id]!});
+        const created = await publish(other.canon, [brother]);
+        const wrapper = view();
+        await waitUntil("目录树", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵");
+
+        await wrapper.find("[data-entries-find]").trigger("click");
+        const input = wrapper.find("input[data-entries-find-input], [data-entries-find-input] input");
+        await input.setValue("哥");
+        await waitUntil("命中连上级", () => {
+            const rows = rowTexts(wrapper).join("|");
+            return rows.includes("哥哥") && rows.includes("星瑕") && !rows.includes("白灵");
+        });
+        await input.trigger("keydown", {key: "Enter"});
+        expect(opened).toEqual([created[brother.id]!]);
+
+        await input.setValue("没有这个人");
+        await waitUntil("没有命中", () => wrapper.find("[data-entries-none]").exists());
+
+        await input.trigger("keydown", {key: "Escape"});
+        await waitUntil("回到原来的树", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵");
+        expect(state.finding.value).toBe(false);
     });
 
     it("窗口没有绑定项目：只有一句“打开作品后可用”", () => {

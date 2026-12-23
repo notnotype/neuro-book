@@ -142,6 +142,8 @@ export interface EditorGroups {
     readonly attributes: Readonly<ShallowRef<ReadonlyMap<string, EditorTab>>>;
     /** 活动组的活动标签。 */
     activeTab(): EditorTab | null;
+    /** 场景的首页标签，此刻关不掉（`PanelTabs.fixed`）。响应式。 */
+    fixed(tabId: string): boolean;
     find(tabId: string): {readonly group: EditorGroup; readonly tab: EditorTab} | null;
     /**
      * 在组里打开文件（缺省活动组）：本组有 `reuse` 认可的标签就只激活它（`permanent` 时转正），缺省认可地址与编辑器都相同
@@ -303,8 +305,10 @@ export function createEditorGroups(panels: EditorPanels, initial: TabsSnapshot |
         attributes,
         activeTab: () => {
             const group = groupOf(tree.current.value);
-            return group?.tabs.find((tab) => tab.id === group.active) ?? null;
+            const tab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
+            return tab !== null && panelTabs.visible(tab.id) ? tab : null;
         },
+        fixed: (tabId) => panelTabs.fixed(tabId),
         find: (tabId) => {
             const found = locate(tabId);
             return found === null ? null : {group: found.group, tab: found.tab};

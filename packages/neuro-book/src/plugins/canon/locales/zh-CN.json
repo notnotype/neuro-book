@@ -29,16 +29,7 @@
     "views": {
         "entries": {
             "title": "故事",
-            "overviewLabel": "故事总览",
-            "actions": {
-                "nbook": {
-                    "canon": {
-                        "new-entry": {
-                            "title": "新建条目"
-                        }
-                    }
-                }
-            }
+            "overviewLabel": "故事总览"
         },
         "pending": {
             "title": "待处理"
@@ -68,7 +59,29 @@
         "failed": "章节目录没有读出来",
         "failedNext": "检查作品是否还开着，再点重试",
         "openFailed": "没能打开这一章",
-        "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里"
+        "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里",
+        "find": "查找章节",
+        "findPlaceholder": "章名或第几章",
+        "findEmpty": "没有名字里带“{{query}}”的章",
+        "findClear": "清除查找",
+        "showDigests": "显示细纲",
+        "hideDigests": "收起细纲",
+        "locate": "定位当前章",
+        "locateNone": "现在没有打开章节",
+        "volumeChapters": "{{count}} 章",
+        "volumeStats": "{{chapters}} · {{words}}",
+        "shortScale": "10000",
+    "wordsShort": "{{value}}万字",
+        "beats": "{{written}}/{{beats}} 拍",
+        "outlineOnly": "细纲",
+        "blank": "未写",
+        "progressWritten": "已写",
+        "progressWriting": "正在写",
+        "progressOutline": "只有细纲",
+        "progressBlank": "还没写",
+        "total": "全书 {{words}}",
+        "today": "今日 {{words}}",
+        "todayHint": "今天所有作品的净增字数"
     },
     "entries": {
         "label": "条目树",
@@ -90,7 +103,52 @@
         },
         "moved": "移动“{{name}}”"
     },
+    "entriesPanel": {
+        "tree": "目录树",
+        "byKind": "按分类",
+        "modes": "设定怎么排",
+        "find": "搜索设定",
+        "findClear": "清掉搜索词",
+        "findPlaceholder": "名字、别名或简介",
+        "filter": "筛选",
+        "filterUsed": "筛选（已用 {{count}} 项）",
+        "filterTitle": "筛选设定",
+        "hits": "{{count}} / {{total}}",
+        "kind": "分类",
+        "volume": "卷次",
+        "presence": "出场",
+        "any": "全部",
+        "appeared": "已出场",
+        "foreshadowed": "只看牵着伏笔的",
+        "clear": "清掉条件",
+        "none": "没有找到“{{query}}”",
+        "noneFiltered": "没有符合条件的设定",
+        "unsorted": "未分类",
+        "gallery": "世界观图鉴墙"
+    },
+    "gallery": {
+        "title": "世界观图鉴",
+        "files": "{{count}} 份设定",
+        "changesTotal": "牵涉 {{count}} 处剧情",
+        "all": "全部",
+        "sortLabel": "排序",
+        "sort": {
+            "changes": "按剧情多少",
+            "latest": "按最近出场",
+            "name": "按名字"
+        },
+        "noSummary": "还没写简介",
+        "companion": "常与{{name}}同场",
+        "foreshadows": "{{count}} 条伏笔",
+        "changes": "{{count}} 处剧情",
+        "perVolume": "{{volume}} {{count}} 处",
+        "join": "、",
+        "showAll": "看全部"
+    },
     "editorPages": {
+        "gallery": {
+            "title": "图鉴墙"
+        },
         "entry": {
             "title": "条目"
         },
@@ -442,7 +500,9 @@
     "names": {
         "address": "{{entry}}的{{label}}",
         "someEntry": "一个条目",
-        "someChange": "一条情节"
+        "someChange": "一条情节",
+        "someField": "一个字段",
+        "someModule": "一个模块"
     },
     "impact": {
         "value": "{{label}}：{{before}} → {{after}}",
@@ -1150,6 +1210,34 @@
         "planned": "计划中",
         "back": "往前看",
         "forward": "往后看"
+    },
+    "compare": {
+        "modes": "档案活页或双章对比",
+        "sheet": "档案活页",
+        "title": "双章对比",
+        "base": "基准",
+        "target": "对照",
+        "span": "{{from}} → {{to}}",
+        "chapterStart": "{{chapter}}（开头）",
+        "fromStart": "从最初看起",
+        "latest": "最近一次变动",
+        "onlyChanged": "只看有变动的",
+        "sum": "{{total}} 项里变了 {{changed}} 项",
+        "textChanged": "正文也改过",
+        "none": "这两章之间没有变动",
+        "showAll": "看全部项目",
+        "item": "项目",
+        "difference": "差别",
+        "basic": "名字与简介",
+        "groupChanged": "变了 {{count}} 项",
+        "trace": "{{label}}是怎么来的",
+        "absent": "那时还没有",
+        "empty": "空",
+        "added": "多了 {{count}} 项",
+        "gone": "少了 {{count}} 项",
+        "appeared": "新有了",
+        "lost": "没有了",
+        "changed": "变了"
     },
     "overview": {
         "tab": "全部模块",

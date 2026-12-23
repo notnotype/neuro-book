@@ -58,10 +58,12 @@ export interface EntryPageState {
     extras: Record<string, Record<string, unknown>>;
     /** 开着的确认条与填了一半的输入（输出 16）。 */
     edit: EditDraft | null;
+    /** 双章对比：null 是档案活页；`base` 为 null 时按缺省取（对照之前最近一章有变动的）。对照就是 `position`。 */
+    compare: {readonly base: string | null; readonly onlyChanged: boolean} | null;
 }
 
 export function entryPageState(): EntryPageState {
-    return {position: null, planned: false, tab: null, origin: null, textMode: "rich", showBranches: false, positionGone: false, views: {}, extras: {}, edit: null};
+    return {position: null, planned: false, tab: null, origin: null, textMode: "rich", showBranches: false, positionGone: false, views: {}, extras: {}, edit: null, compare: null};
 }
 
 /** 一个条目最近读到的页头：标签标题与面包屑用。 */

@@ -48,6 +48,7 @@ interface OwnAction {
 const file = (tab: EditorTab): boolean => tab.kind === "file";
 const pinned = (tab: EditorTab): boolean => tab.kind === "file" && tab.pinned === true;
 const FLOAT_KEY = "own:float";
+const CLOSE_KEY = "own:close";
 const always = (): boolean => true;
 const batch = async (result: Promise<BatchCloseResult>): Promise<ActionResult> => {
     const settled = await result;
@@ -57,7 +58,7 @@ const batch = async (result: Promise<BatchCloseResult>): Promise<ActionResult> =
 /** 编辑器自己的项，按节排。 */
 const OWN: ReadonlyArray<ReadonlyArray<OwnAction>> = [
     [
-        {key: "own:close", label: editorText("tabMenu.close"), shown: always, run: async (area, tab) => {
+        {key: CLOSE_KEY, label: editorText("tabMenu.close"), shown: always, run: async (area, tab) => {
             const result = await area.close(tab.id);
             // 用户在询问里取消不是失败。
             return result === "closed" || result === "cancelled" ? {ok: true} : notSaved(tab.address, result);
@@ -121,9 +122,10 @@ export function createEditorTabMenu(options: {
             const found = find(tabId);
             if (found === null) return null;
             const {tab} = found;
-            const own = OWN.map((section) => section.filter((action) => action.shown(tab)).map((action): TabMenuEntry => ({kind: "item", key: action.key, label: text.t(action.label), disabled: false, reason: null, shortcut: null})));
+            const fixed = options.area()?.groups.fixed(tab.id) === true;
+            const own = OWN.map((section) => section.filter((action) => action.shown(tab) && !(fixed && action.key === CLOSE_KEY)).map((action): TabMenuEntry => ({kind: "item", key: action.key, label: text.t(action.label), disabled: false, reason: null, shortcut: null})));
             // “浮动”走工作台的命令：矩形按窗口算。排在复制路径那一节前面；已经独占一个窗的再浮动没有意义。
-            if (!(found.group.floating && found.group.tabs.length === 1)) own.splice(own.length - 1, 0, [{kind: "item", key: FLOAT_KEY, label: text.t(editorText("tabMenu.float")), disabled: false, reason: null, shortcut: null}]);
+            if (!fixed && !(found.group.floating && found.group.tabs.length === 1)) own.splice(own.length - 1, 0, [{kind: "item", key: FLOAT_KEY, label: text.t(editorText("tabMenu.float")), disabled: false, reason: null, shortcut: null}]);
             // “在资源管理器中显示”是资源管理器的命令：可用与否照它自己的 `when`（资源管理器还没就绪时禁用）。
             const reveal = options.commands.get(REVEAL_COMMAND);
             if (file(tab) && reveal.ok) {

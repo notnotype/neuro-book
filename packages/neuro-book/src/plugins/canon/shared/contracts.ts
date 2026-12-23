@@ -602,6 +602,53 @@ export const canonClientKey: ServiceKey<CanonClient> = defineServiceKey<CanonCli
  */
 export const canonReadsKey: ServiceKey<CanonReads> = defineServiceKey<CanonReads>("nbook.canon/reads");
 
+/** 目录里一章的拍：`beats` 是这一章讲的拍数，`written` 是正文里找得到的拍数，`line` 是各拍连成的一行微摘。 */
+export interface ChapterDigest {
+    readonly beats: number;
+    readonly written: number;
+    readonly line: string;
+}
+
+/** 微摘的来源（剧情插件）：`digests()` 按章 id 给，读得到响应式的状态；`want()` 是目录看得见了，来源据此开始读。 */
+export interface ChapterDigestSource {
+    digests(): ReadonlyMap<string, ChapterDigest>;
+    want(): void;
+}
+
+/** 章节目录的微摘登记处：canon 不认识拍，由剧情插件登记。返回撤掉它的函数。 */
+export interface ChapterDigests {
+    register(source: ChapterDigestSource): () => void;
+}
+
+export const chapterDigestsKey: ServiceKey<ChapterDigests> = defineServiceKey<ChapterDigests>("nbook.canon/chapter-digests");
+
+/** 每个条目牵着几条伏笔的来源（剧情插件）：`counts()` 按条目 id 给，没有伏笔的条目不在表里；读法同 `ChapterDigestSource`。 */
+export interface EntryForeshadowSource {
+    /** 还没读到时为 null：界面不写“0 条”。 */
+    counts(): ReadonlyMap<string, number> | null;
+    want(): void;
+}
+
+/** 伏笔计数的登记处：图鉴墙与筛选只读它，canon 不认识伏笔。返回撤掉它的函数。 */
+export interface EntryForeshadows {
+    register(source: EntryForeshadowSource): () => void;
+}
+
+export const entryForeshadowsKey: ServiceKey<EntryForeshadows> = defineServiceKey<EntryForeshadows>("nbook.canon/entry-foreshadows");
+
+/** 一章正文的字数；`unavailable` 是这一章没有文件或读不出来，界面不写数。 */
+export type ChapterWordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
+
+/** 各章正文的字数（磁盘上的文件，口径同编辑器状态栏），canon 的章节目录与别的插件共用一份缓存。 */
+export interface ChapterWordCounts {
+    /** 按章 id，读得到响应式的状态；没有这一项就是还没读到。 */
+    counts(): ReadonlyMap<string, ChapterWordCount>;
+    /** 调用方要字数的章，按先读的次序，替换它上一次给的；不看了给空数组。没有文件服务时什么也不读。 */
+    want(chapters: readonly string[]): void;
+}
+
+export const chapterWordCountsKey: ServiceKey<ChapterWordCounts> = defineServiceKey<ChapterWordCounts>("nbook.canon/chapter-word-counts");
+
 /**
  * canon 给项目里别的插件的项目内服务（docs/specs/canon/model.md “诊断的计算”、project.md 输出 24）：按调用方提供。
  *

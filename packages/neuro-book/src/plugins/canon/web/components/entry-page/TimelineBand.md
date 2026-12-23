@@ -17,6 +17,8 @@
 - 键盘：带子是单选组（`role="radiogroup"`，节点 `role="radio"`），只有选着的节点能 Tab 到；左右（上下）方向键、Home、End 移到相邻、第一个、最后一个节点并选上，焦点跟着走。
 - 滚动：不画滚动条，两头还有没露出来的节点时那一头羽化渐隐、步进按钮可用，放得下时两个按钮都不可用；步进按钮滚过大半个带子宽，不换位置。竖着滚滚轮时带子横着走，到头了把滚轮还给编辑区。
 - 卷次快跳：点一卷把它在带子上的第一个节点滚到中间，不换位置；选着的节点所在的那一卷高亮。
+- 双章对比（给了 `base`）：`modelValue` 是对照、`base` 是基准。基准的珠子是正文色、对照是强调色，两锚之间的脊线是强调色；第一行的合计换成“第 N 章 → 第 M 章”。带子这时是一组按钮（`role="group"`，两锚 `aria-pressed`），方向键只挪焦点，按 Enter 或点一下才发 `update:modelValue`，移哪个锚由宿主定（`moveAnchor`）。节点上 `data-band-anchor="base"`、`"target"`。
+- 插槽 `end`：第一行右端，条目页把“档案活页 | 双章对比”放在这里。
 - 锁着（`locked` 非空，有没提交的主文字）时节点都不可用、悬停写原因，方向键也不换。
 
 ## 数据
@@ -31,6 +33,8 @@ interface TimelineBandProps {
     modelValue: string;
     /** 位置现在不能换的原因；默认空。 */
     locked?: string;
+    /** 双章对比的基准（`positionValue` 的写法）；默认 null，不对比。 */
+    base?: string | null;
 }
 
 interface TimelineBandEmits {
@@ -49,4 +53,4 @@ interface TimelineBandEmits {
 ## 隐藏通道理由
 
 - `state:inject`：经 `useCanonText()` 取宿主注入的翻译端口（命名空间 `nbook.canon`）。
-- `state:local`：两头还有没有没露出来的节点（滚动位置与带子宽度，`ResizeObserver` 量带子）。
+- `state:local`：两头还有没有没露出来的节点（滚动位置与带子宽度，`ResizeObserver` 量带子）；对比时键盘焦点停在哪个节点。

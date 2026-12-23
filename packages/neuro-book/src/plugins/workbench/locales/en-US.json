@@ -175,6 +175,9 @@
                 "toggle-scene-view": {
                     "title": "Toggle Scene View"
                 },
+                "toggle-scene-view-float": {
+                    "title": "Scene Side View: Dock or Float"
+                },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
                 }
@@ -323,6 +326,11 @@
         },
         "regionStrip": {
             "panel": "Panel containers"
+        },
+        "sceneFloat": {
+            "float": "Float",
+            "dock": "Dock to the Right",
+            "close": "Close"
         },
         "drag": {
             "hint": "Press Space to pick up and drag",
@@ -720,10 +728,10 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with the writing assistant, canon reference and scene notes on demand",
+            "description": "Focused prose editor and chapter outline, with the writing assistant, canon reference and chapter plot on demand",
             "actions": {
                 "reference": "Canon reference",
-                "cheat": "Scene notes"
+                "cheat": "Chapter plot"
             }
         },
         "canon": {

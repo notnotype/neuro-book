@@ -55,6 +55,8 @@ type EntryPageProps = {
     /** 这一页按自己的位置实际读的线；默认主线。 */
     resolvedLine?: string;
     /** nb-ui `Tabs` 的项。 */
+    /** 正在双章对比（输出 65）：不出分页与“在看”，内容面板不再是 `tabpanel`；进出对比时内容淡入。默认 false。 */
+    comparing?: boolean;
     /** 分页（`entry-tabs.ts`）；默认空。 */
     tabs?: readonly EntryTab[];
     /** 能加的模块：右键菜单的下一级；空时不出“添加模块”。默认空。 */

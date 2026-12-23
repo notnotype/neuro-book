@@ -116,7 +116,7 @@ describe("窗口在看的线", () => {
         const wrapper = mount(component, {props: {context}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         // 缺省位置是第 2 章末尾，按章节自动读的是主线。
-        await waitUntil("主线上的值", () => wrapper.find("[data-value]").exists() && wrapper.find("[data-value]").text().includes("900"));
+        await waitUntil("主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").exists() && wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));
         expect(page.title!(starId)).toBe("星瑾");
         // 页头的“在看”：按章节自动时写这一页实际读的线。
         expect(wrapper.get("[data-view-point]").text()).toContain("第 2 章末尾 · 主线");
@@ -124,7 +124,7 @@ describe("窗口在看的线", () => {
         used.reads().setLine(line);
         expect(used.state("nbook.canon/line")).toBe(line);
         expect(port.t(item.implementation.text())).toBe("故事线：回溯以后");
-        await waitUntil("子线上的值", () => wrapper.find("[data-value]").text().includes("500"));
+        await waitUntil("子线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("500"));
         expect(wrapper.text()).toContain("星瑾（回溯）");
         // 标签标题按缺省位置、不带窗口的线读。
         expect(page.title!(starId)).toBe("星瑾");
@@ -136,7 +136,7 @@ describe("窗口在看的线", () => {
         await waitUntil("回到按章节自动", () => used.state("nbook.canon/line") === "");
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}]);
         expect(port.t(item.implementation.text())).toBe("故事线：主线");
-        await waitUntil("回到主线上的值", () => wrapper.find("[data-value]").text().includes("900"));
+        await waitUntil("回到主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));
         // 只剩主线：“在看”不提线。
         expect(wrapper.get("[data-view-point]").text()).not.toContain("主线");
     });

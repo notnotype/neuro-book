@@ -78,7 +78,9 @@ async function open(page: Page, project: string): Promise<void> {
 }
 
 const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
-const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
+/** 设定目录里的行：章节目录也是一棵树，停着不显示时它的行还在 DOM 里。 */
+const entryRows = (page: Page) => page.locator("[data-content=\"view:nbook.canon.entries\"] [data-tree-id]");
+const row = (page: Page, name: string): Locator => entryRows(page).filter({hasText: new RegExp(`^${name}`, "u")}).first();
 /** 在前台的条目页：从链接点过去以后，前一个条目的页可能还在 DOM 里，只认看得见的那一个。 */
 const entryPage = (page: Page) => page.locator("[data-entry-page]:visible");
 const tab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
@@ -90,7 +92,7 @@ const readyOf = (block: Locator) => block.locator("[data-referrers-state=\"ready
 
 /** 条目树里把还收着的分组都展开，直到要找的那一行出现。树的第一批行读到之前没有行，先等它们出现。 */
 async function openEntry(page: Page, name: string): Promise<void> {
-    const rows = page.locator("[data-tree-id]");
+    const rows = entryRows(page);
     // 设定视图没显示时点活动栏把它打开（已显示时再点会收起侧栏）；先给它读第一批行的时间。
     if (!(await rows.first().isVisible())) {
         await tree(page).click();
@@ -98,7 +100,7 @@ async function openEntry(page: Page, name: string): Promise<void> {
     await expect(rows.first()).toBeVisible();
     const target = row(page, name);
     for (let round = 0; round < 6 && !(await target.isVisible()); round++) {
-        const closed = page.locator("[data-tree-id][aria-expanded=\"false\"]");
+        const closed = entryRows(page).and(page.locator("[aria-expanded=\"false\"]"));
         const count = await closed.count();
         if (count === 0) break;
         for (let i = count - 1; i >= 0; i--) await closed.nth(i).locator("[data-tree-toggle]").first().click();

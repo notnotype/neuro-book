@@ -8,7 +8,7 @@ import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainer
 import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {regionAnchor, regionSections} from "./containers";
-import {sceneAuxView, sceneSidebarView} from "./scene-store";
+import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
 
 const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
@@ -93,7 +93,8 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
 
     // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
-    const auxView = sceneAuxView(scene, ephemeral);
+    // 画成轻浮窗时视图由外壳另外画（`WorkbenchSceneFloat`），右栏照收着的画。
+    const auxView = sceneAuxFloat(scene, ephemeral, viewportWidth) === null ? sceneAuxView(scene, ephemeral) : null;
     const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {

@@ -88,6 +88,16 @@ describe("WorkbenchPanelHead 的标题区", () => {
         expect(end.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it("标题靠左接管：内容照样送进标题按钮与右列，按钮仍是拖动源、点它仍发 activate", async () => {
+        const {given, activated} = mountHead({key: "nbook.canon.chapters:1", popup: null, align: "start"});
+        await waitUntil("内容送进标题按钮", () => given.length === 1 && shown() === "第三章节奏调整");
+        expect(document.querySelector(".workbench-panel-head--view-start")).not.toBeNull();
+        expect(handle().getAttribute("aria-description")).toBe("按空格拿起");
+        expect(document.querySelector("[data-panel-head-end] [data-probe-more]")).not.toBeNull();
+        handle().click();
+        expect(activated).toEqual([TAB.id]);
+    });
+
     it("内容区的名称来自隐藏的声明标题，与按钮写什么无关", async () => {
         mountHead({key: "nbook.agent.conversation:1", popup: null});
         await waitUntil("视图的字送进按钮", () => shown() === "第三章节奏调整");

@@ -122,7 +122,7 @@ Smoke：应用的合同测试 `stats.test.ts` 里“输出 1、4：三种指标�
 
 ## 实现合同
 
-- **公开入口**：插件 `nbook.stats`（`packages/neuro-book/src/plugins/stats/plugin.ts` 的 `descriptor`）。别的插件只经 `shared/contracts.ts`：指标声明的贡献点 `metricsPoint`（`METRICS_POINT`）、记数服务 `statsKey`、只读服务 `statsReadKey`，远程合同 `statsReadContract`、`statsRecordContract`（送数端用）、`statsAdminContract`（清除）。各位置的定义：服务端 `backend/plugin.ts` 的 `statsBackendPlugin`，项目子进程 `client/project.ts` 的 `statsProjectPlugin`，窗口 `client/browser.ts` 的 `statsBrowserPlugin` 与带视图入口的 `web/plugin.ts` 的 `statsWindowPlugin`（编辑页 `nbook.stats.dashboard`、命令 `nbook.stats.show`、设置页 `nbook.stats`、活动栏条目 `nbook.stats.dashboard`、状态栏条目 `nbook.stats.today` 与它的公开键 `nbook.stats/hasToday`）。
+- **公开入口**：插件 `nbook.stats`（`packages/neuro-book/src/plugins/stats/plugin.ts` 的 `descriptor`）。别的插件只经 `shared/contracts.ts`：指标声明的贡献点 `metricsPoint`（`METRICS_POINT`）、记数服务 `statsKey`、只读服务 `statsReadKey`，公开状态 `STATS_TODAY_ADDED_STATE`（今天的净增，与状态栏“今日”同一个读数）与 `STATS_HAS_TODAY_STATE`（读到过没有），远程合同 `statsReadContract`、`statsRecordContract`（送数端用）、`statsAdminContract`（清除）。各位置的定义：服务端 `backend/plugin.ts` 的 `statsBackendPlugin`，项目子进程 `client/project.ts` 的 `statsProjectPlugin`，窗口 `client/browser.ts` 的 `statsBrowserPlugin` 与带视图入口的 `web/plugin.ts` 的 `statsWindowPlugin`（编辑页 `nbook.stats.dashboard`、命令 `nbook.stats.show`、设置页 `nbook.stats`、活动栏条目 `nbook.stats.dashboard`、状态栏条目 `nbook.stats.today` 与它的公开键 `nbook.stats/hasToday`）。
 - **owner 与依赖方向**：统计插件只依赖内核、存储插件与诊断的本机观察；字数由项目插件、模型用量由模型插件各自声明指标并记数，统计不导入它们的实现。统计源码不导入网络模块与别的插件的非 `shared/contracts.ts` 文件；统计页的图用 ECharts，只在 `web/charts/echarts.ts` 里导入，跟着统计页的块懒加载（`src/architecture.test.ts` 的统计一段）。项目开着时交当天字数挂在项目插件写自己统计记录的那一步上（`projects/project/plugin.ts`）。
 - **关键不变量**：
   - 服务端攒批，至多 5 秒（`FLUSH_DELAY_MS`）写一次；写失败时这一批丢弃、记为少计、服务降级，下一次写成功回到可用（`stats.test.ts`）。

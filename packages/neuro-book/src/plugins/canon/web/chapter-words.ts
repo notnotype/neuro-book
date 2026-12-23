@@ -1,8 +1,8 @@
 /**
- * “章节”视图行尾的字数：只读看得见的章，读到的结果缓存，文件变了再读。
+ * “章节”视图的字数：读视图点名的章，读到的结果缓存，文件变了再读。
  *
- * 一本书可以有几百章、每章几万字，开视图就把全部正文读一遍既慢又占带宽，所以字数是按需的：视图告诉这里“现在看得见哪几章”
- * （`want`），只有这几章没缓存、也没在读的才去读；滚出视野的章留着缓存，滚回来不再读。字数用编辑器状态栏同一个 `countWords`，
+ * 视图用 `want` 按先后给出要字数的章（当前章与展开着的卷在前，卷头与底栏的合计要全部的章），没缓存、也没在读的按这个次序去读，
+ * 同时至多 `CONCURRENCY` 个；不再点名的章留着缓存。字数用编辑器状态栏同一个 `countWords`，
  * 数的是磁盘上的文件，编辑器里还没保存的改动不在里面（保存后文件变了，订阅会补上）。
  *
  * 章 id 到文件的对应与“打开这一章”（`web/plugin.ts` 的 `openChapter`）认同一个规则：列活页夹目录，按编号找 `<五位编号>-…md`。
@@ -20,10 +20,11 @@ import {formatResource} from "nbook/plugins/files/shared/contracts";
 import type {FilesService, WatchMessage} from "nbook/plugins/files/shared/contracts";
 
 import {BINDER_DIR, chapterFileName, chapterOfFile} from "../shared/binder-files";
+import type {ChapterWordCount} from "../shared/contracts";
 
-export type WordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
+export type WordCount = ChapterWordCount;
 
-/** 同时在读的文件数上限：滚动一下带进来十几章时不一口气全发出去。 */
+/** 同时在读的文件数上限：一本书几百章，不一口气全发出去。 */
 const CONCURRENCY = 4;
 
 export interface ChapterWordsOptions {
@@ -34,8 +35,8 @@ export interface ChapterWordsOptions {
 export interface ChapterWords {
     /** 按章 id；没有这一项就是还没读过（读着或不在 `want` 里）。 */
     readonly counts: Readonly<ShallowRef<ReadonlyMap<string, WordCount>>>;
-    /** 现在看得见的章；替换上一次给的。没缓存的开始读。 */
-    want(chapters: readonly string[]): void;
+    /** 要字数的章，按先读的次序；替换同一个 `owner` 上一次给的，几个调用方的合在一起读。没缓存的开始读。 */
+    want(chapters: readonly string[], owner?: string): void;
     /** 作者点“重试”：把读不出来的章再试一次。 */
     retry(): void;
     dispose(): void;
@@ -52,6 +53,7 @@ function binderEntry(path: string): string | null {
 
 export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
     const counts = shallowRef<ReadonlyMap<string, WordCount>>(new Map());
+    const wantedBy = new Map<string, readonly string[]>();
     let wanted: ReadonlySet<string> = new Set();
     /** 在读的章与读它的那一次：读的途中文件又变了，旧的那次作废（结果回来时对不上）。 */
     const inflight = new Map<string, number>();
@@ -163,8 +165,10 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
 
     return {
         counts,
-        want(chapters) {
-            wanted = new Set(chapters);
+        want(chapters, owner = "") {
+            if (chapters.length === 0) wantedBy.delete(owner);
+            else wantedBy.set(owner, chapters);
+            wanted = new Set([...wantedBy.values()].flat());
             schedule();
         },
         retry() {

@@ -360,3 +360,7 @@ export const statsAdminContract = defineRemoteService({
         },
     },
 });
+
+/** 公开状态键：今天有没有字数读数，与今天全部作品的净增（声明在 `web/plugin.ts`）。没有统计插件时读不到。 */
+export const STATS_HAS_TODAY_STATE = "nbook.stats/hasToday";
+export const STATS_TODAY_ADDED_STATE = "nbook.stats/todayAdded";

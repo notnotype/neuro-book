@@ -59,12 +59,15 @@ export const LAUNCH_SCENE_PARAM = "scene";
 const CANON_CHAPTERS_VIEW = "nbook.canon.chapters";
 const CANON_ENTRIES_VIEW = "nbook.canon.entries";
 const CANON_PENDING_VIEW = "nbook.canon.pending";
+const CANON_GALLERY_PAGE = "nbook.canon.gallery";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
 const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
+/** 右栏按需打开的视图在右岛与轻浮窗之间切换。 */
+export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
@@ -132,7 +135,10 @@ export const SceneDeclarationSchema = Type.Object({
      * 与它同一个插件的页面算这个场景的；打开别的东西时换到认领它的场景。
      */
     stageSurface: Type.Optional(Name),
-    /** 进入场景、而它没有记着的标签也没有属于它的标签时，打开这张页面。有 `stageSurface` 时不用写。 */
+    /**
+     * 场景的首页：这张页面在场景里总是开着，排在标签条最前、关不掉。没有别的标签可看时停在它上面；有的时候不抢走活动标签。
+     * 有 `stageSurface` 时不用写。
+     */
     defaultPage: Type.Optional(Name),
     /** 标签条里画哪些标签；缺省 `all`。有 `stageSurface` 时按它的插件算，不看这一项。 */
     tabScope: Type.Optional(Type.Union([Type.Literal("manuscript"), Type.Literal("canon"), Type.Literal("all")])),
@@ -236,6 +242,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             showStatusBar: false,
             agentMode: "floating",
             tabScope: "canon",
+            defaultPage: CANON_GALLERY_PAGE,
             titlebarActions: [
                 {
                     id: "pending",

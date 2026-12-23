@@ -4,6 +4,8 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {ref} from "@vue/reactivity";
+
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {MemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 
@@ -98,6 +100,22 @@ describe("Spec workbench.editor 输出 1、39：同一文件的几个标签", ()
         groups.setCursor(viewer.id, {line: 1, column: 1});
         const tab = groups.find(viewer.id)?.tab;
         expect(tab?.kind === "file" ? tab.cursor : null).toBeUndefined();
+    });
+});
+
+describe("场景里没画出来的活动标签", () => {
+    it("当作没有活动标签：关闭、保存这类不带标签的命令没有作用对象；再画出来又是原来那个", () => {
+        const panels = createMemoryEditorPanels();
+        const hidden = ref(false);
+        const groups = createEditorGroups({...panels, tabs: {...panels.tabs, visible: () => !hidden.value}}, null);
+        groups.open("project://a.md", {mode: "permanent", ...md});
+        expect(active(groups)).toBe("project://a.md");
+        hidden.value = true;
+        expect(groups.activeTab()).toBeNull();
+        // 标签还在：只是这个场景不画它。
+        expect(addresses(groups)).toEqual(["project://a.md"]);
+        hidden.value = false;
+        expect(active(groups)).toBe("project://a.md");
     });
 });
 

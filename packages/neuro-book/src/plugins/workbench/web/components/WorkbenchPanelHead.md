@@ -15,6 +15,8 @@
 
 活动视图接管标题区时（`viewHead`，[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 19）整行改成三列：左列是视图的位置；中列是标题按钮，里面一格是视图的位置；右列是视图的位置、当前视图的动作、框架按钮。两侧至少放得下自己的内容并平分剩下的宽度，所以标题按整行居中；两侧放不下时标题截断，两侧不让。
 
+`viewHead.align` 为 `"start"` 时标题靠左：中列占满两侧之外的宽度，标题与普通标题同一条竖线（有展开标记时在标记后面），右列是视图自己的按钮，左列空着就不占位。点标题按普通标题的规则走，没有悬停底色。
+
 ## 交互
 
 - 点标签、方向键、Home、End 发 `activate`，Alt 加方向键发 `reorder`。选中的标签是 Tab 停靠点，其余靠方向键。
@@ -78,6 +80,8 @@ type Props = {
     titleInEntry?: boolean;
     /** 框架按钮，按给定顺序排；默认无。 */
     frameActions?: ReadonlyArray<PanelFrameAction>;
+    /** 框架按钮一直显示，不随鼠标（场景里按需打开的右岛）；默认 false。 */
+    frameShown?: boolean;
     /** 只写标题时活动视图接管了标题区；默认 null。不是 `titleOnly` 或没有活动标签时不起作用。 */
     viewHead?: PanelViewHead | null;
     /** 这块面板在这里能收成标题行（宿主按已提交的文档、没有最大化时给）；默认 null，不画标记。 */
@@ -95,6 +99,8 @@ type PanelViewHead = {
     key: string;
     /** 标题按钮弹出的东西开着没有；null 是不弹出东西。 */
     popup: {expanded: boolean} | null;
+    /** `"start"`：标题靠左；不给是三列、标题按整行居中。 */
+    align?: "start";
 };
 
 /** 交给视图的位置，都是这个组件渲染的元素。 */

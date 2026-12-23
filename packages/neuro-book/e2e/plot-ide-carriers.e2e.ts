@@ -1,6 +1,6 @@
 /**
- * IDE 模式全书剧情载体（F-1/F-2/F-3）与原生 `nb-layout`「本章剧情小抄」视图在真实 Chrome 与生产构建上的端到端验收：
- * 使用 `scripts/canon-sample.ts --plot` 生成真实星瑕样本，验证正文顶栏快捷入口、本章小抄随正文章节同步、
+ * IDE 模式全书剧情载体（F-1/F-2/F-3）与原生 `nb-layout`「本章剧情」视图在真实 Chrome 与生产构建上的端到端验收：
+ * 使用 `scripts/canon-sample.ts --plot` 生成真实星瑕样本，验证正文顶栏快捷入口、本章剧情随正文章节同步、
  * F-1 准全屏沉浸大画布浮层（因果网 / 章节编排 / 双视图对照联动）、Esc 优先关编辑窗再退回正文光标、
  * 右分屏对照（F-2）与活页夹章节右键直达（0 console errors / 0 page errors）。
  */
@@ -63,28 +63,28 @@ async function openChapterProse(page: Page, prefix: string): Promise<void> {
     await expect(page.locator("[data-editor-group-active] [data-editor-prose]")).toBeVisible({timeout: 15_000});
 }
 
-test("IDE 写正文顶栏入口、本章小抄随章同步、F-1 大画布三视图与 Esc 退回、F-2 右分屏与活页夹右键直达", async ({page}) => {
+test("IDE 写正文顶栏入口、本章剧情随章同步、F-1 大画布三视图与 Esc 退回、F-2 右分屏与活页夹右键直达", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 
-    // 1. 打开第 3 章正文，核对顶栏快捷动作（剧情画布 + 本章小抄）就位
+    // 1. 打开第 3 章正文，核对顶栏快捷动作（剧情画布 + 本章剧情）就位
     await openChapterProse(page, "00003");
     const titleActions = page.locator("[data-editor-group-head-active] [data-editor-title-actions]");
     await expect(titleActions).toBeVisible();
     const canvasBtn = titleActions.getByRole("button", {name: "剧情画布"});
-    const cheatBtn = titleActions.getByRole("button", {name: "本章小抄"});
+    const cheatBtn = titleActions.getByRole("button", {name: "本章剧情"});
     await expect(canvasBtn).toBeVisible();
     await expect(cheatBtn).toBeVisible();
 
-    // 2. 点击「本章小抄」打开原生 nb-layout 视图，核对自动跟随第 3 章真实拍卡
+    // 2. 点击「本章剧情」打开原生 nb-layout 视图，核对自动跟随第 3 章真实拍卡
     await cheatBtn.click();
     const cheatView = page.locator("[data-plot-chapter-cheat]");
     await expect(cheatView).toBeVisible({timeout: 10_000});
     await expect(cheatView).toHaveAttribute("data-cheat-chapter", "3", {timeout: 10_000});
     await expect(cheatView.locator("[data-cheat-beat]").first()).toBeVisible({timeout: 10_000});
 
-    // 切到第 1 章正文：本章小抄应自动同步到第 1 章
+    // 切到第 1 章正文：本章剧情应自动同步到第 1 章
     await openChapterProse(page, "00001");
     await expect(cheatView).toHaveAttribute("data-cheat-chapter", "1", {timeout: 10_000});
 

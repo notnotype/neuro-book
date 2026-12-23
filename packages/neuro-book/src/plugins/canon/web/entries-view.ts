@@ -13,6 +13,8 @@ import type {Component, ShallowRef} from "vue";
 
 import type {ComponentType, EntryOp} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
+
+import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonClient} from "../shared/contracts";
@@ -21,7 +23,13 @@ import type {ChecklistItem, ChecklistPreset} from "./components/entry-page/compo
 import type {EntryMove, EntryPlacement} from "./components/entries/entry-drop";
 import type {EntryTreeItem, EntryTreeLayer} from "./components/entries/entry-tree";
 import {GROUP_ICON} from "./components/entry-page/entry-tabs";
+import EntriesPanel from "./components/entries/EntriesPanel.vue";
+import {FOLDER_PREFIX} from "./components/entries/entry-tree";
+import {catalogKinds, filterCount, hitTree, kindTree, matchCatalog, NO_FILTER} from "./entry-catalog";
+import type {CatalogTree, EntriesMode, EntryFilter} from "./entry-catalog";
+import type {EntryForeshadowRegistry} from "./entry-foreshadows";
 import {failureText} from "./failures";
+import {useEntryCatalog} from "./use-entry-catalog";
 import {foundCandidate, useEntryFind} from "./components/entries/entry-picker";
 import {chapterStartPoint} from "./appears-point";
 import {byKind, emptyDraft, newEntryOp, withKind} from "./new-entry";
@@ -56,10 +64,17 @@ export interface EntriesViewState {
      * 选中的不在树里时为 null。
      */
     readonly near: ShallowRef<NewEntryPlace | null>;
+    /** 目录树，还是按分类平铺（“设定目录”）；树的展开态在换看法时留着。 */
+    readonly mode: ShallowRef<EntriesMode>;
+    /** 按分类时收起的种类。 */
+    readonly collapsedKinds: ShallowRef<readonly string[]>;
+    readonly finding: ShallowRef<boolean>;
+    readonly query: ShallowRef<string>;
+    readonly filter: ShallowRef<EntryFilter>;
 }
 
 export function entriesViewState(): EntriesViewState {
-    return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), raised: shallowRef(0), near: shallowRef(null)};
+    return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), raised: shallowRef(0), near: shallowRef(null), mode: shallowRef("tree"), collapsedKinds: shallowRef([]), finding: shallowRef(false), query: shallowRef(""), filter: shallowRef(NO_FILTER)};
 }
 
 /** 统一「故事」侧栏顶部的无框总览入口项（`canon.sidebar-items`）。 */
@@ -86,6 +101,10 @@ export interface EntriesViewHostOptions {
     readonly activePageType?: () => string | null;
     /** 点击顶部总览入口执行其声明的命令。 */
     readonly runCommand?: (command: string) => void;
+    /** 条目牵着几条伏笔；不给或没有来源时筛选里没有这一项。 */
+    readonly foreshadows?: EntryForeshadowRegistry;
+    /** 图鉴墙：页面类型 id 与打开它；不给时底下没有入口。 */
+    readonly gallery?: {readonly page: string; readonly open: () => void};
     /** 新建条目：对话框组件、世界客户端的读取与本窗口的提示。不给时没有新建（只测树的场景）。 */
     readonly create?: {
         readonly dialog: Component;
@@ -199,9 +218,52 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 }
                 return result;
             });
+
+            /* ---------- 按分类、搜索与筛选：读全了的平铺目录 ---------- */
+
+            // 目录树只按展开的层读；这几样要整本书的条目（连字段与主文字），所以用到时才读，每次写入以后的重读也只在用着时有。
+            const filtering = shallowRef(false);
+            const wholeBook = computed(() => visible.value && (state.mode.value === "kind" || state.finding.value || filtering.value || filterCount(state.filter.value) > 0));
+            const catalog = useEntryCatalog(world, () => wholeBook.value, excludeKinds);
+            watch(() => filtering.value || state.filter.value.foreshadowed, (now) => {
+                if (now) options.foreshadows?.want();
+            }, {immediate: true});
+            const foreshadows = computed(() => options.foreshadows?.counts.value ?? null);
+            const items = computed(() => catalog.items.value ?? []);
+            const registeredKinds = registered.map((kind) => kind.kind);
+            const narrowing = computed(() => (state.finding.value && state.query.value.trim() !== "") || filterCount(state.filter.value) > 0);
+            const hits = computed(() => (narrowing.value && catalog.items.value !== null ? matchCatalog(items.value, state.finding.value ? state.query.value : "", state.filter.value, foreshadows.value) : null));
+            /** 树根这一层读到的分组，按读到的先后：命中的树照它分组与排列。 */
+            const rootFolders = computed(() => new Map((handles.value.get(ROOT)?.list.state.value.items ?? []).map((item) => [item.id, item.folder])));
+            /** 不是原样的目录树时画的那一棵；还没读全时为 null。 */
+            const derived = computed<CatalogTree | null>(() => {
+                if (catalog.items.value === null) return null;
+                if (state.mode.value === "kind") return kindTree(hits.value ?? items.value, registeredKinds, narrowing.value ? [] : state.collapsedKinds.value, text("entriesPanel.unsorted"));
+                return hits.value === null ? null : hitTree(items.value, hits.value, rootFolders.value);
+            });
+            const plainTree = computed(() => state.mode.value === "tree" && !narrowing.value);
+            const shownLayers = computed<Readonly<Record<string, EntryTreeLayer>>>(() => (plainTree.value ? layers.value : (derived.value?.layers ?? {[ROOT]: {items: [], remaining: 0, loading: true}})));
+            const shownExpanded = computed(() => (plainTree.value ? state.expanded.value : (derived.value?.expanded ?? [])));
+            const setExpanded = (value: readonly string[]): void => {
+                if (plainTree.value) {
+                    markExpandedTouched();
+                    state.expanded.value = value;
+                    return;
+                }
+                // 搜索与筛选的结果总是全展开；按分类时记下收起了哪几类。
+                if (state.mode.value !== "kind" || narrowing.value) return;
+                state.collapsedKinds.value = (derived.value?.layers[ROOT]?.items ?? []).map((item) => item.folder).filter((folder, index, all) => all.indexOf(folder) === index && !value.includes(`${FOLDER_PREFIX}${folder}`));
+            };
+            const openEntry = (id: string): void => {
+                state.selected.value = id;
+                options.open(id);
+            };
+
+            const head = props.context === undefined ? null : viewHeadOf(props.context);
+
             const selected = computed(() => {
                 const id = state.selected.value;
-                return id !== undefined && Object.values(layers.value).some((layer) => layer.items.some((item) => item.id === id)) ? id : undefined;
+                return id !== undefined && Object.values(shownLayers.value).some((layer) => layer.items.some((item) => item.id === id)) ? id : undefined;
             });
             // 选中的那一项在哪一层、哪个分组：标题栏的“新建条目”照它预填（startNewEntry）。分组等于它种类的是缺省（作者没改过），
             // 不预填，让新条目的分组照旧跟着新条目的种类；上级的名字从上一层里读到的那一项取。
@@ -255,7 +317,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 if (types.join("\u0000") !== draft.types.join("\u0000")) state.creating.value = {...draft, types: [...types]};
             });
             // 勾选列表的各行与每个登记的种类的模板（输出 4）：新建时没有“已添加”。
-            const items = computed<ChecklistItem[]>(() => components.value.map((type) => ({
+            const checklist = computed<ChecklistItem[]>(() => components.value.map((type) => ({
                 value: type.id,
                 label: type.label,
                 iconClass: create?.iconOf?.(type.id) ?? GROUP_ICON,
@@ -349,6 +411,10 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 create.notices.show({revision: result.value.revision, title});
             };
 
+            const blockedText = (): string => {
+                const blocked = writeBlocked(world);
+                return blocked === null ? "" : port.t(blocked);
+            };
             const overviewNav = () => {
                 const items = options.sidebarItems?.() ?? [];
                 if (items.length === 0) return null;
@@ -382,35 +448,64 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
             return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
                 overviewNav(),
-                h(tree, {
+                h(EntriesPanel, {
                     class: "min-h-0 flex-1",
-                    layers: layers.value,
+                    mode: state.mode.value,
+                    finding: state.finding.value,
+                    query: state.query.value,
+                    filter: state.filter.value,
+                    kinds: catalogKinds(items.value, registeredKinds),
+                    volumes: catalog.volumes.value,
+                    hits: hits.value?.length ?? null,
+                    total: catalog.items.value === null ? null : items.value.length,
+                    linkable: foreshadows.value !== null,
+                    creatable: create !== undefined,
+                    blockedReason: blockedText(),
+                    gallery: options.gallery === undefined ? null : {active: options.activePageType?.() === options.gallery.page},
+                    headSlots: head?.slots.value ?? null,
+                    "onUpdate:mode": (value: EntriesMode) => {
+                        state.mode.value = value;
+                    },
+                    "onUpdate:finding": (value: boolean) => {
+                        state.finding.value = value;
+                        if (!value) state.query.value = "";
+                    },
+                    "onUpdate:query": (value: string) => {
+                        state.query.value = value;
+                    },
+                    "onUpdate:filter": (value: EntryFilter) => {
+                        state.filter.value = value;
+                    },
+                    onCreate: () => startNewEntry(state, null, {nearSelected: true}),
+                    onOpenFirst: () => {
+                        const first = hits.value?.[0];
+                        if (first !== undefined) openEntry(first.id);
+                    },
+                    onFiltering: (open: boolean) => {
+                        filtering.value = open;
+                    },
+                    onOpenGallery: () => options.gallery?.open(),
+                }, {default: () => h(tree, {
+                    class: "min-h-0 flex-1",
+                    layers: shownLayers.value,
                     disconnected: world.connection.value === "ended",
                     onRetry: () => void world.retry(),
-                    expanded: state.expanded.value,
+                    expanded: shownExpanded.value,
                     ...(selected.value === undefined ? {} : {selected: selected.value}),
-                    "onUpdate:expanded": (value: string[]) => {
-                        markExpandedTouched();
-                        state.expanded.value = value;
-                    },
-                    onOpen: (id: string) => {
-                        state.selected.value = id;
-                        options.open(id);
-                    },
+                    "onUpdate:expanded": setExpanded,
+                    onOpen: openEntry,
                     ...(create === undefined ? {} : {
                         creatable: true,
-                        blockedReason: (() => {
-                            const blocked = writeBlocked(world);
-                            return blocked === null ? "" : port.t(blocked);
-                        })(),
+                        blockedReason: blockedText(),
                         onCreate: (parent: string | null) => startNewEntry(state, parent),
-                        movable: writeBlocked(world) === null && !moving.value,
+                        // 位置只在原样的目录树里说得清：按分类与命中的树里缺了同级，放下去算不出真正的先后。
+                        movable: plainTree.value && writeBlocked(world) === null && !moving.value,
                         onMove: (next: EntryMove) => void move(next),
                         // 空状态的“新建人物”只在“人物”这个种类登记了时有（输出 37）。
                         createPerson: registered.some((kind) => kind.kind === ENTRY_KINDS.person),
                         onCreatePerson: () => startNewPerson(state, kindDefaults.value),
                     }),
-                }),
+                })}),
                 create === undefined || state.creating.value === null ? null : h(create.dialog, {
                     ref: creatingWindow,
                     open: true,
@@ -422,7 +517,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     sameAsResults: sameAsFind.results.value,
                     onSearchParent: parentFind.search,
                     onSearchSameAs: sameAsFind.search,
-                    items: items.value,
+                    items: checklist.value,
                     kindPresets: presets.value,
                     chapters: chapters.value?.data?.items ?? [],
                     saving: saving.value,

@@ -8,7 +8,7 @@ import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {nextTick, reactive} from "vue";
+import {nextTick, reactive, shallowReactive, shallowRef} from "vue";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -16,6 +16,7 @@ import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 
 import {definitionAt} from "nbook/manifest";
 import {canonReadsKey} from "nbook/plugins/canon/shared/contracts";
+import type {ChapterWordCount} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import {canonNodeWorld} from "nbook/plugins/canon/testing/node-world";
 import type {CanonNodeWorld} from "nbook/plugins/canon/testing/node-world";
@@ -33,7 +34,9 @@ import {createPlotAuthorClient} from "../author";
 import type {PlotAuthorClient} from "../author";
 import type {ChapterArrangePageState} from "../pages";
 import {plotCatalogs} from "../text";
+import ArrangeIsland from "../components/beats/ArrangeIsland.vue";
 import ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
+import {createArrangeIsland} from "./arrange-island";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -330,5 +333,70 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         // 撤销成对删章：相反顺序恢复活页夹与细纲讲述
         expect(await store.undo("chapter-arrange")).toBe(true);
         await waitUntil("撤销后第 2 章与细纲讲述一并回来", () => (store.beatState(MAIN_LINE)?.chapters.length ?? 0) === 2 && (store.beatState(MAIN_LINE)?.tellings.some((t) => t.beatId === b2 && t.chapterId === "2") ?? false), {timeoutMs: 10_000});
+    });
+
+    it("节奏带写真实字数、拍数与伏笔处数；弦上一条有节点的伏笔一行，点珠子打开那个节点；右岛接过未讲拍与构想，离开编排景时还给侧栏（输出 27 到 29）", async () => {
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), '<binder nextId="4"><chapter id="1" title="入学"/><chapter id="2" title="打工"/><chapter id="3" title="雨夜"/></binder>');
+        const {reads, client, other} = await setupWorld();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:doll"}, after: drafts.foreshadow("tmp:doll", "彗的魔偶")},
+            {ref: {kind: "entry", id: "tmp:egg"}, after: drafts.foreshadow("tmp:egg", "星瑾不吃煎蛋")},
+        ]);
+        const node = {kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:doll"]!, role: "plant"};
+        await publish(other.canon, [
+            {ref: {kind: "change", id: "tmp:plan"}, after: drafts.change("tmp:plan", {kind: "chapter", chapter: "2", key: 1}, {booked: false, told: [{source: "outline", chapter: "2", anchor: "埋下魔偶", marks: [node]}]})},
+            {ref: {kind: "change", id: "tmp:loose"}, after: drafts.change("tmp:loose", {kind: "chapter", chapter: "3", key: 1}, {booked: false, told: []})},
+        ]);
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const counts = shallowReactive(new Map<string, ChapterWordCount>([["1", {kind: "ready", words: 1200}], ["2", {kind: "ready", words: 600}]]));
+        const wanted: string[][] = [];
+        const scene = shallowRef(true);
+        const open = shallowRef(false);
+        const island = createArrangeIsland({hosted: () => scene.value, visible: () => open.value, toggle: () => (open.value = !open.value)});
+        const aside = mount(ArrangeIsland, {props: {island}, slots: {default: "本章剧情的内容"}, global: {provide: provideText(port)}, attachTo: document.body});
+        cleanups.push(() => aside.unmount());
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: true, strandsOpen: true});
+        const wrapper = mount(ChapterArrangePage, {
+            props: {reads, beatsStore: store, state, client, island, chapterWords: {counts: () => counts, want: (chapters: readonly string[]) => wanted.push([...chapters])}},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        const column = (id: string) => wrapper.find(`[data-ba-rhythm-chapter="${id}"]`);
+        await waitUntil("节奏带与弦都出来", () => column("2").exists() && column("2").attributes("title")!.includes("1 处伏笔") && wrapper.findAll("[data-fs-lane]").length === 1, {timeoutMs: 10_000});
+        expect(column("1").attributes("title")).toBe("第 1 章 · 1,200 字 · 0 拍 · 0 处伏笔");
+        expect(column("2").attributes("title")).toBe("第 2 章 · 600 字 · 1 拍 · 1 处伏笔");
+        expect(column("3").attributes("title")).toContain("没有正文");
+        expect(wanted.at(-1)).toEqual(["1", "2", "3"]);
+
+        // 还没排上章的那一条不上弦，在构想里。
+        expect(wrapper.find("[data-fs-lane-name]").text()).toContain("彗的魔偶");
+        const pane = (name: string) => aside.find(`[data-ba-island-pane="${name}"]`);
+        await waitUntil("右岛两页都有内容", () => pane("pool").find("[data-ba-pool-row]").exists() && pane("ideas").text().includes("星瑾不吃煎蛋"));
+        expect(wrapper.find("[data-ba-pool]").exists()).toBe(false);
+        expect(aside.find("[data-ba-island-tabs]").text()).toMatch(/未讲拍\s*1.*伏笔构想\s*[12]/u);
+        expect(pane("cheat").text()).toBe("本章剧情的内容");
+
+        await wrapper.find("[data-fs-bead]").trigger("click");
+        await waitUntil("抽屉打开", () => document.body.querySelector("[data-fs-drawer]") !== null);
+        expect(wrapper.find("[data-fs-lane]").classes()).toContain("is-selected");
+
+        // 关掉节奏带：不再要字数。
+        await wrapper.find("[data-ba-rhythm-toggle]").trigger("click");
+        expect(state.rhythm).toBe(false);
+        await waitUntil("撤掉字数", () => wanted.at(-1)!.length === 0);
+
+        // 离开编排景：侧栏照作者原来的选择回到标签页里。
+        scene.value = false;
+        await waitUntil("侧栏回来", () => wrapper.find("[data-ba-pool]").exists());
+        expect(pane("pool").find("[data-ba-pool]").exists()).toBe(false);
+        expect(state.sideOpen).toBe(true);
+
+        wrapper.unmount();
+        expect(island.page.value).toBeNull();
     });
 });
