@@ -19,6 +19,7 @@ import type {CanonClient, CanonOutputs, Published} from "../shared/contracts";
 import type {ConfirmBarKind, EditIntent} from "./components/editing/confirm-bar";
 import {namespaceField} from "./entry-heads";
 import {failureText} from "./failures";
+import {fallbackFieldName} from "./field-names";
 import {impactIsQuiet, impactLines} from "./impact";
 import {parseDecimal} from "./numbers";
 import type {CanonBoundText} from "./positions";
@@ -204,7 +205,7 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
 
     const labelOf = (path: string): string => {
         const field = options.field(path);
-        return field.declaration?.label ?? field.state?.label ?? path.slice(path.indexOf(".") + 1);
+        return field.declaration?.label ?? field.state?.label ?? fallbackFieldName(path, text);
     };
 
     const resetFeedback = (): void => {
@@ -245,7 +246,7 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         const impact = impactLines(result.revision.impact, {
             values: "follows",
             skip,
-            address: (at) => (at.entry === options.entry ? labelOf(at.path) : namespaceField(at.path).field),
+            address: (at) => (at.entry === options.entry ? labelOf(at.path) : fallbackFieldName(at.path, text)),
         }, text);
         const quiet = impactIsQuiet(result.revision.impact, skip);
         // 没有别的变化时不写（编辑卡里那一行不占地方，输出 16）；写回哪里已经在二选一的写法里。

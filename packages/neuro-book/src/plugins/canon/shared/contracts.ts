@@ -622,6 +622,20 @@ export interface ChapterDigests {
 
 export const chapterDigestsKey: ServiceKey<ChapterDigests> = defineServiceKey<ChapterDigests>("nbook.canon/chapter-digests");
 
+/** 每个条目牵着几条伏笔的来源（剧情插件）：`counts()` 按条目 id 给，没有伏笔的条目不在表里；读法同 `ChapterDigestSource`。 */
+export interface EntryForeshadowSource {
+    /** 还没读到时为 null：界面不写“0 条”。 */
+    counts(): ReadonlyMap<string, number> | null;
+    want(): void;
+}
+
+/** 伏笔计数的登记处：图鉴墙与筛选只读它，canon 不认识伏笔。返回撤掉它的函数。 */
+export interface EntryForeshadows {
+    register(source: EntryForeshadowSource): () => void;
+}
+
+export const entryForeshadowsKey: ServiceKey<EntryForeshadows> = defineServiceKey<EntryForeshadows>("nbook.canon/entry-foreshadows");
+
 /**
  * canon 给项目里别的插件的项目内服务（docs/specs/canon/model.md “诊断的计算”、project.md 输出 24）：按调用方提供。
  *

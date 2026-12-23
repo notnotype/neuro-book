@@ -52,6 +52,7 @@ const CATALOG = buildSceneCatalog([
 const CHAPTER = "project://binder/1.md";
 const NOTES = "project://notes/a.md";
 const ENTRY = "page://nbook.canon.entry?linwan";
+const GALLERY = "page://nbook.canon.gallery";
 const LEDGER = `page://${LEDGER_PAGE}`;
 const CAUSAL = `page://${CAUSAL_NET_PAGE}`;
 const ARRANGE = `page://${CHAPTER_ARRANGE_PAGE}`;
@@ -146,7 +147,7 @@ it("换五个场景再回来、场景与 IDE 来回切：标签一个不少，�
 
     win.scenes.actions.setMode("ide");
     expect(win.seen()).toEqual([ENTRY]);
-    expect(win.opened().sort()).toEqual([NOTES, CHAPTER, ENTRY, CAUSAL, ARRANGE].sort());
+    expect(win.opened().sort()).toEqual([NOTES, CHAPTER, ENTRY, GALLERY, CAUSAL, ARRANGE].sort());
 });
 
 it("标签条只列属于场景的标签；没有属于它的标签时画空态，标签都还开着", async () => {
@@ -158,7 +159,7 @@ it("标签条只列属于场景的标签；没有属于它的标签时画空态�
     expect(win.listed()).toEqual([CHAPTER]);
     expect(win.seen()).toEqual([CHAPTER]);
     win.scenes.actions.selectScene(CANON_SCENE_ID);
-    expect(win.listed()).toEqual([ENTRY]);
+    expect(win.listed().sort()).toEqual([ENTRY, GALLERY].sort());
 
     const bare = await openWindow();
     bare.scenes.actions.setMode("ide");
@@ -247,4 +248,28 @@ it("空着的场景换走再回来仍是空态，不把别处的标签当成自�
     win.scenes.actions.selectScene(WRITING_SCENE_ID);
     expect(win.seen()).toEqual([null]);
     expect(win.listed()).toEqual([]);
+});
+
+it("设定景的首页总是开着、关不掉；补开它不抢走停着的条目，没有条目时停在它上面；IDE 模式里它是普通标签", async () => {
+    const win = await openWindow({pages: false});
+    win.scenes.actions.setMode("ide");
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    expect(win.seen()).toEqual([ENTRY]);
+    expect(win.opened()).toEqual([ENTRY]);
+    // 贡献首页的插件晚到：补开时眼前还是条目。
+    win.pages.value = true;
+    expect(win.opened().sort()).toEqual([ENTRY, GALLERY].sort());
+    expect(win.seen()).toEqual([ENTRY]);
+    expect(win.ops.fixed(win.id(GALLERY))).toBe(true);
+    expect(win.ops.fixed(win.id(ENTRY))).toBe(false);
+
+    win.ops.remove(win.id(ENTRY));
+    expect(win.seen()).toEqual([GALLERY]);
+    win.scenes.actions.setMode("ide");
+    expect(win.ops.fixed(win.id(GALLERY))).toBe(false);
+
+    const bare = await openWindow();
+    bare.scenes.actions.selectScene(CANON_SCENE_ID);
+    expect(bare.seen()).toEqual([GALLERY]);
 });

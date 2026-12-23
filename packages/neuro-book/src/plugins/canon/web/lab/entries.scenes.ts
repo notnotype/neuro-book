@@ -1,4 +1,8 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type EntriesPanel from "nbook/plugins/canon/web/components/entries/EntriesPanel.vue";
+import type GalleryPage from "nbook/plugins/canon/web/components/gallery/GalleryPage.vue";
+import {GALLERY_LOOK} from "nbook/plugins/canon/web/components/gallery/gallery";
+import {NO_FILTER} from "nbook/plugins/canon/web/entry-catalog";
 import type EntryTree from "nbook/plugins/canon/web/components/entries/EntryTree.vue";
 import type EntryPicker from "nbook/plugins/canon/web/components/entries/EntryPicker.vue";
 import type NewEntryDialog from "nbook/plugins/canon/web/components/entries/NewEntryDialog.vue";
@@ -8,6 +12,46 @@ const IDLE = {kind: "idle"} as const;
 
 /** 设定视图的组件（docs/specs/canon/author-ui.md）：场景用星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof EntriesPanel>({
+        component: "EntriesPanel",
+        scenes: (() => {
+            const props = {kinds: [{kind: "人物", count: 6}, {kind: "组织", count: 3}, {kind: "地点", count: 2}, {kind: "", count: 1}], volumes: [{title: "第一卷 伪装日常"}, {title: "第二卷 穹顶之下"}], hits: null as number | null, total: 12, linkable: true, creatable: true, gallery: {active: false}};
+            const model = {mode: "tree" as const, finding: false, query: "", filter: NO_FILTER};
+            return [
+                {id: "sample", label: "目录树：没有搜索与条件", input: {props, model}},
+                {id: "finding", label: "搜索展开着，命中 3 份", input: {props: {...props, hits: 3}, model: {...model, mode: "kind" as const, finding: true, query: "星"}}},
+                {id: "none", label: "筛得一份不剩", input: {props: {...props, hits: 0}, model: {...model, filter: {...NO_FILTER, kind: "地点", foreshadowed: true}}}},
+                {id: "blocked", label: "写不了：新建不可用；图鉴墙在前台", input: {props: {...props, blockedReason: "世界只读：日志损坏", gallery: {active: true}}, model}},
+                {id: "sample-english", label: "英文界面", input: {props, model}},
+            ];
+        })(),
+        load: async () => (await import("./EntriesPanelFixture.vue")).default,
+    }),
+    defineLabFixture<typeof GalleryPage>({
+        component: "GalleryPage",
+        scenes: (() => {
+            const item = (id: string, name: string, kind: string, summary: string, perVolume: readonly number[], extra: {first?: string; companions?: readonly string[]; appeared?: boolean} = {}) => ({id, name, kind, summary, perVolume, aliases: [], parent: null, appeared: extra.appeared ?? true, changes: perVolume.reduce((sum, count) => sum + count, 0), first: extra.first ?? null, latest: extra.first ?? null, volumes: new Set(perVolume.flatMap((count, index) => (count > 0 ? [index] : []))), companions: extra.companions ?? []});
+            const items = [
+                item("e1", "星瑕", "人物", "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住", [18, 7], {first: "c1", companions: ["e2", "e4"]}),
+                item("e2", "星瑾", "人物", "星瑕的妹妹，只认识“哥哥”，还在生他的气", [10, 4], {first: "c1", companions: ["e1"]}),
+                item("e3", "彗", "人物", "星瑕的好友，做魔偶帮她逃出软禁", [2, 0], {first: "c2"}),
+                item("e4", "对策委员会", "组织", "官方部门", [1, 3], {first: "c2"}),
+                item("e5", "旧钟楼", "地点", "", [0, 0], {appeared: false}),
+            ];
+            const props = {status: "ready" as "loading" | "failed" | "ready", items, kinds: [{kind: "人物", count: 3, iconClass: "i-lucide-user-round"}, {kind: "组织", count: 1, iconClass: "i-lucide-building-2"}, {kind: "地点", count: 1, iconClass: "i-lucide-map-pin"}], volumes: ["第一卷", "第二卷"], chapters: [{id: "c1", index: 1}, {id: "c2", index: 2}], counted: true, foreshadows: new Map([["e1", 3], ["e3", 1]]), creatable: true};
+            const model = {look: GALLERY_LOOK};
+            return [
+                {id: "sample", label: "两枚展签加各类一段", input: {props, model}},
+                {id: "kind", label: "只看人物：没有展签", input: {props, model: {look: {...GALLERY_LOOK, kind: "人物"}}}},
+                {id: "none", label: "筛得一份不剩", input: {props, model: {look: {...GALLERY_LOOK, kind: "地点", foreshadowed: true}}}},
+                {id: "empty", label: "还没有条目", input: {props: {...props, items: [], kinds: []}, model}},
+                {id: "loading", label: "读取中", input: {props: {...props, status: "loading" as const, items: [], kinds: []}, model}},
+                {id: "failed", label: "没读出来", input: {props: {...props, status: "failed" as const, items: [], kinds: []}, model}},
+                {id: "sample-english", label: "英文界面", input: {props, model}},
+            ];
+        })(),
+        load: async () => (await import("./GalleryPageFixture.vue")).default,
+    }),
     defineLabFixture<typeof EntryTree>({
         component: "EntryTree",
         scenes: (() => {

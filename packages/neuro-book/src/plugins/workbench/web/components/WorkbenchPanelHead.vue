@@ -547,6 +547,8 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-handle {
+    /* 占满中间：视图把控件放在左端、标题留空时，中间的空白照样能拿起面板。 */
+    width: 100%;
     padding-inline: 0;
     margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1));
 }

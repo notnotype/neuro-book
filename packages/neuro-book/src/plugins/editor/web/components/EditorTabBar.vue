@@ -23,6 +23,8 @@ export interface TabItem {
     readonly dirty: boolean;
     readonly active: boolean;
     readonly pinned: boolean;
+    /** 场景的首页：没有关闭按钮，拖不走。 */
+    readonly fixed?: boolean;
     /** 文件图标；页面标签没有。 */
     readonly icon: CatppuccinIcon | null;
     /** 页面标签的图标：lucide 的类名（输出 53）；文件标签没有。与 `icon` 至多给一个。 */
@@ -76,6 +78,7 @@ const items = computed(() => props.tabs.map((tab) => ({
         ...(tab.preview ? {"data-editor-tab-preview": ""} : {}),
         ...(tab.dirty ? {"data-editor-tab-dirty": ""} : {}),
         ...(tab.pinned ? {"data-editor-tab-pinned": ""} : {}),
+        ...(tab.fixed === true ? {"data-editor-tab-fixed": "", "data-no-drag-start": ""} : {}),
         // 名字显示不全时，没有状态要一直看得见的标签先把关闭的位置让给名字。
         ...(!props.wrap && !tab.dirty && !tab.pinned && row.cut.value.has(editorTabKey(tab.id)) ? {"data-editor-tab-cut": ""} : {}),
     },
@@ -191,7 +194,7 @@ function pick(key: string): void {
                 <span class="i-lucide-pin size-3.5" :class="tabOf(item.id).dirty ? 'editor-tab__reveal' : ''" aria-hidden="true"></span>
             </button>
             <button
-                v-else
+                v-else-if="tabOf(item.id).fixed !== true"
                 type="button"
                 class="editor-tab__action editor-tab__close nb-ui-focus-ring-inset"
                 :aria-label="closeLabel(item.title)"

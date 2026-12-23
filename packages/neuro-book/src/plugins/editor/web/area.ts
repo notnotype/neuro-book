@@ -841,6 +841,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         for (;;) {
             const found = groups.find(tabId);
             if (found === null) return "gone";
+            // 场景的首页关不掉：和用户在询问里取消一样，什么也不发生。
+            if (groups.fixed(tabId)) return "cancelled";
             const document = references.get(tabId)?.document ?? null;
             if (document === null) break;
             documents.settle(document);
@@ -922,7 +924,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             for (const id of targets) {
                 const where = groups.find(id);
                 // 定下之后可能被移走、固定或又有了修改：按此刻的状态再看一次，不合格的跳过、不停下。
-                if (where === null || where.group.id !== groupId || !eligible(where.tab)) continue;
+                if (where === null || where.group.id !== groupId || groups.fixed(id) || !eligible(where.tab)) continue;
                 const outcome = await closeOne(id);
                 if (outcome === "closed") closed += 1;
                 else if (outcome === "cancelled") return {ok: false, closed, reason: editorText("refusal.batchCancelled", {count: closed, address: where.tab.address})};

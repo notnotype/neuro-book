@@ -354,6 +354,11 @@ export interface PanelTabs {
      * 这个标签此刻画不画：场景只画属于它的标签，别的仍开着。活动标签没画出来时，编辑器当作没有活动标签（保存、关闭不作用在看不见的那一个上）。响应式。
      */
     visible(tabId: string): boolean;
+    /**
+     * 场景的首页标签（`defaultPage`，docs/specs/ui/workbench-shell.md 输出 46）：此刻排在标签条最前、关不掉也拖不走。IDE 模式里它是
+     * 普通的页面标签。响应式。
+     */
+    fixed(tabId: string): boolean;
     /** 插到 `index`，成为活动标签，面板成为活动面板。 */
     insert(panel: string, tabId: string, index: number): boolean;
     /** 就地换成另一个标签；原来的是活动标签时新的也是。 */

@@ -12,7 +12,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -55,6 +55,7 @@ import {createPlotCanvasOverlayController} from "./beats/canvas-overlay";
 import type {PlotCanvasMode} from "./beats/canvas-overlay";
 import {firstBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
+import {entryForeshadowSource} from "./entry-foreshadows";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {tableTitle} from "./pages";
 import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
@@ -257,7 +258,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -294,6 +295,15 @@ export const plotBrowserPlugin: PluginDefinition = {
             if (chapterDigests.status === "resolved") {
                 const release = chapterDigests.instance.register(chapterDigestSource(beatsStore));
                 context.signal.addEventListener("abort", release, {once: true});
+            }
+            const entryForeshadows = await context.services.resolve(entryForeshadowsKey);
+            if (entryForeshadows.status === "resolved" && !context.signal.aborted) {
+                const source = entryForeshadowSource(reads, client);
+                const release = entryForeshadows.instance.register(source);
+                context.signal.addEventListener("abort", () => {
+                    release();
+                    source.dispose();
+                }, {once: true});
             }
             const overlayController = createPlotCanvasOverlayController({
                 onRestoreEditorFocus: () => execute("nbook.editor.focus", {}),

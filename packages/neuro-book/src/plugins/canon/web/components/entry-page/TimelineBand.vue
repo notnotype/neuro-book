@@ -19,16 +19,30 @@ const props = withDefaults(defineProps<{
     modelValue: string;
     /** 位置现在不能换的原因（有没提交的主文字）：节点不可点、悬停写它。默认空（能换）。 */
     locked?: string;
-}>(), {volumes: () => [], locked: ""});
+    /** 双章对比的基准（`positionValue` 的写法）：给了时 `modelValue` 是对照，两处都标出来，点一处由宿主决定移哪个。默认没有。 */
+    base?: string | null;
+}>(), {volumes: () => [], locked: "", base: null});
 
 const emit = defineEmits<{
     (event: "update:modelValue", value: string): void;
 }>();
 
+defineSlots<{
+    /** 第一行右端（“档案活页 | 双章对比”）。 */
+    end?(): unknown;
+}>();
+
 const text = useCanonText();
 const active = computed(() => activeNode(props.nodes, props.modelValue));
+const comparing = computed(() => props.base !== null);
+const baseIndex = computed(() => (props.base === null ? -1 : activeNode(props.nodes, props.base)));
+/** 对比时方向键只挪焦点（回车才移锚）：键盘停过的那个节点；没挪过时是对照。 */
+const roving = shallowRef<number | null>(null);
+watch([comparing, () => props.nodes], () => {
+    roving.value = null;
+});
 /** 键盘停在哪个节点（roving tabindex）：选着的那个，没有时第一个。 */
-const focusIndex = computed(() => (active.value >= 0 ? active.value : 0));
+const focusIndex = computed(() => (comparing.value && roving.value !== null ? roving.value : active.value >= 0 ? active.value : 0));
 const changeTotal = computed(() => props.nodes.reduce((sum, node) => sum + (node.planned ? 0 : node.count), 0));
 /** 卷次快跳里高亮的一卷：选着的节点所在的那一卷。 */
 const activeVolume = computed(() => props.nodes[active.value]?.volume ?? -1);
@@ -73,6 +87,16 @@ watch([active, () => props.nodes.length], async ([index]) => {
     measureEdges();
 });
 
+/** 一个节点在带子上的样子：对比时两锚之间是一段连着的线，锚各有各的颜色。 */
+const nodeState = (index: number): Record<string, boolean> => {
+    if (!comparing.value) return {"timeline-band__node--active": index === active.value, "timeline-band__node--past": active.value >= 0 && index < active.value};
+    return {
+        "timeline-band__node--active": index === active.value,
+        "timeline-band__node--base": index === baseIndex.value,
+        "timeline-band__node--past": index > baseIndex.value && index < active.value,
+    };
+};
+
 /** 选着的就是这个节点（选着那一章的开头也算）时不发：点一下不把开头换成末尾。 */
 const pick = (index: number): void => {
     const node = props.nodes[index];
@@ -91,7 +115,8 @@ const onKeydown = (event: KeyboardEvent): void => {
         : null;
     if (to === null) return;
     event.preventDefault();
-    pick(to);
+    if (comparing.value) roving.value = to;
+    else pick(to);
     void nextTick(() => scroller.value?.querySelector<HTMLElement>(`[data-band-index="${String(to)}"]`)?.focus({preventScroll: true}));
 };
 
@@ -118,7 +143,8 @@ const jump = (volume: BandVolume): void => {
 };
 
 const countText = (node: BandNode): string => (node.planned ? text("band.planned") : node.count > 0 ? text("band.count", {count: node.count}) : "");
-const nodeName = (node: BandNode): string => [node.label, countText(node), node.note].filter((part) => part !== "").join("，");
+const anchorName = (index: number): string => (!comparing.value ? "" : index === baseIndex.value ? text("compare.base") : index === active.value ? text("compare.target") : "");
+const nodeName = (node: BandNode, index: number): string => [anchorName(index), node.label, countText(node), node.note].filter((part) => part !== "").join("，");
 </script>
 
 <template>
@@ -138,26 +164,26 @@ const nodeName = (node: BandNode): string => [node.label, countText(node), node.
                     {{ volume.title }}
                 </button>
             </div>
-            <span class="timeline-band__meta" data-band-total>{{ text("band.total", {count: changeTotal}) }}</span>
+            <span v-if="comparing && baseIndex >= 0 && active >= 0" class="timeline-band__meta" data-band-span>{{ text("compare.span", {from: props.nodes[baseIndex]!.label, to: props.nodes[active]!.label}) }}</span>
+            <span v-else class="timeline-band__meta" data-band-total>{{ text("band.total", {count: changeTotal}) }}</span>
+            <div v-if="$slots.end" class="ml-auto"><slot name="end" /></div>
         </div>
         <div class="timeline-band__rail">
             <IconButton size="sm" icon-class="i-lucide-chevron-left" :disabled="!edges.back" :aria-label="text('band.back')" :title="text('band.back')" data-band-back @click="step(-1)" />
             <div class="timeline-band__viewport" :data-fade-back="edges.back ? '' : undefined" :data-fade-forward="edges.forward ? '' : undefined">
-                <div ref="scroller" class="timeline-band__track" role="radiogroup" :aria-label="text('band.label')" :aria-disabled="props.locked === '' ? undefined : 'true'" @wheel="onWheel" @scroll.passive="measureEdges" @keydown="onKeydown">
+                <div ref="scroller" class="timeline-band__track" :role="comparing ? 'group' : 'radiogroup'" :aria-label="text('band.label')" :aria-disabled="props.locked === '' ? undefined : 'true'" @wheel="onWheel" @scroll.passive="measureEdges" @keydown="onKeydown">
                     <TransitionGroup tag="div" name="timeline-band-node" class="timeline-band__row">
                         <button
                             v-for="(node, index) in props.nodes"
                             :key="node.value"
                             type="button"
-                            role="radio"
+                            :role="comparing ? undefined : 'radio'"
                             class="timeline-band__node nb-ui-focus-ring-offset"
-                            :class="{
-                                'timeline-band__node--active': index === active,
-                                'timeline-band__node--past': active >= 0 && index < active,
-                                'timeline-band__node--planned': node.planned,
-                            }"
-                            :aria-checked="index === active ? 'true' : 'false'"
-                            :aria-label="nodeName(node)"
+                            :class="[nodeState(index), node.planned ? 'timeline-band__node--planned' : '']"
+                            :aria-checked="comparing ? undefined : index === active ? 'true' : 'false'"
+                            :aria-pressed="comparing ? (index === active || index === baseIndex ? 'true' : 'false') : undefined"
+                            :data-band-anchor="!comparing ? undefined : index === baseIndex ? 'base' : index === active ? 'target' : undefined"
+                            :aria-label="nodeName(node, index)"
                             :tabindex="index === focusIndex ? 0 : -1"
                             :disabled="props.locked !== ''"
                             :title="props.locked === '' ? (node.note === '' ? undefined : node.note) : props.locked"
@@ -311,6 +337,10 @@ const nodeName = (node: BandNode): string => [node.label, countText(node), node.
 .timeline-band__node--active::before {
     background: var(--accent-main);
 }
+/* 对比：基准右边那半段也在两锚之间。 */
+.timeline-band__node--base::after {
+    background: var(--accent-main);
+}
 .timeline-band__node--planned::before,
 .timeline-band__node--planned::after {
     background: repeating-linear-gradient(to right, var(--status-warning) 0 4px, transparent 4px 8px);
@@ -350,6 +380,16 @@ const nodeName = (node: BandNode): string => [node.label, countText(node), node.
     border-color: var(--status-warning);
     background: var(--status-warning);
     box-shadow: 0 0 0 3px var(--status-warning-bg);
+}
+.timeline-band__node--base .timeline-band__bead {
+    border-color: var(--text-main);
+    background: var(--text-main);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+.timeline-band__node--base,
+.timeline-band__node--base .timeline-band__label {
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
 }
 .timeline-band__label {
     font-size: var(--text-xs);

@@ -31,6 +31,8 @@ export const REVISIONS_VIEW = "nbook.canon.revisions";
 export const ENTRY_PAGE = "nbook.canon.entry";
 export const RECEIPT_PAGE = "nbook.canon.receipt";
 export const CHANGE_PAGE = "nbook.canon.change";
+/** 图鉴墙：不带参数的单例页面，设定景的首页（ui/workbench-shell.md 输出 46）；场景声明里写的是同一个 id。 */
+export const GALLERY_PAGE = "nbook.canon.gallery";
 
 const ID_ARGS = Type.Object({id: Type.String({minLength: 1})}, {additionalProperties: false});
 const CHAPTER_ARGS = Type.Object({chapter: Type.String({minLength: 1})}, {additionalProperties: false});

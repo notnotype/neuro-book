@@ -29,16 +29,7 @@
     "views": {
         "entries": {
             "title": "Story",
-            "overviewLabel": "Story overview",
-            "actions": {
-                "nbook": {
-                    "canon": {
-                        "new-entry": {
-                            "title": "New entry"
-                        }
-                    }
-                }
-            }
+            "overviewLabel": "Story overview"
         },
         "pending": {
             "title": "Pending"
@@ -114,7 +105,52 @@
         },
         "moved": "Move “{{name}}”"
     },
+    "entriesPanel": {
+        "tree": "Tree",
+        "byKind": "By kind",
+        "modes": "Arrange settings",
+        "find": "Search settings",
+        "findClear": "Clear search",
+        "findPlaceholder": "Name, alias or summary",
+        "filter": "Filter",
+        "filterUsed": "Filter ({{count}} in use)",
+        "filterTitle": "Filter settings",
+        "hits": "{{count}} / {{total}}",
+        "kind": "Kind",
+        "volume": "Volume",
+        "presence": "Presence",
+        "any": "All",
+        "appeared": "On stage",
+        "foreshadowed": "Only with foreshadowing",
+        "clear": "Clear filters",
+        "none": "Nothing found for “{{query}}”",
+        "noneFiltered": "No settings match",
+        "unsorted": "Unsorted",
+        "gallery": "World gallery"
+    },
+    "gallery": {
+        "title": "World Gallery",
+        "files": "{{count}} settings",
+        "changesTotal": "{{count}} story links",
+        "all": "All",
+        "sortLabel": "Sort",
+        "sort": {
+            "changes": "Most story links",
+            "latest": "Latest appearance",
+            "name": "Name"
+        },
+        "noSummary": "No summary yet",
+        "companion": "Often appears with {{name}}",
+        "foreshadows": "{{count}} foreshadowing",
+        "changes": "{{count}} in story",
+        "perVolume": "{{volume}}: {{count}}",
+        "join": ", ",
+        "showAll": "Show all"
+    },
     "editorPages": {
+        "gallery": {
+            "title": "Gallery"
+        },
         "entry": {
             "title": "Entry"
         },
@@ -466,7 +502,9 @@
     "names": {
         "address": "{{entry}}'s {{label}}",
         "someEntry": "an entry",
-        "someChange": "a story change"
+        "someChange": "a story change",
+        "someField": "a field",
+        "someModule": "a module"
     },
     "impact": {
         "value": "{{label}}: {{before}} → {{after}}",
@@ -1174,6 +1212,34 @@
         "planned": "Planned",
         "back": "Scroll back",
         "forward": "Scroll forward"
+    },
+    "compare": {
+        "modes": "Sheet or chapter comparison",
+        "sheet": "Sheet",
+        "title": "Compare chapters",
+        "base": "From",
+        "target": "To",
+        "span": "{{from}} → {{to}}",
+        "chapterStart": "{{chapter}} (start)",
+        "fromStart": "From the start",
+        "latest": "Latest change",
+        "onlyChanged": "Only changes",
+        "sum": "{{changed}} of {{total}} changed",
+        "textChanged": "The text changed too",
+        "none": "Nothing changed between these chapters",
+        "showAll": "Show everything",
+        "item": "Item",
+        "difference": "Difference",
+        "basic": "Name and summary",
+        "groupChanged": "{{count}} changed",
+        "trace": "How {{label}} came about",
+        "absent": "not there yet",
+        "empty": "empty",
+        "added": "{{count}} more",
+        "gone": "{{count}} fewer",
+        "appeared": "new",
+        "lost": "gone",
+        "changed": "changed"
     },
     "overview": {
         "tab": "All modules",

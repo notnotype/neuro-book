@@ -64,7 +64,7 @@ const toggle = (path: string): void => {
             <OriginList
                 v-if="openPages !== undefined"
                 :caption="text('origin.caption', {label: rows.find((row) => row.path === path)?.label ?? path})"
-                :rows="originRows(openPages.state.value, declarationOf(path), context.place, text)"
+                :rows="originRows(openPages.state.value, declarationOf(path), context.place, text, context.refNames)"
                 :remaining="openPages.state.value.remaining"
                 :loading="openPages.state.value.loading"
                 :failed="openPages.state.value.failed"

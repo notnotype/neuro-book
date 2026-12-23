@@ -4,6 +4,7 @@ import type EntryPageNav from "nbook/plugins/canon/web/components/entry-page/Ent
 import type ComponentChecklist from "nbook/plugins/canon/web/components/entry-page/ComponentChecklist.vue";
 import type EntryPropertiesDialog from "nbook/plugins/canon/web/components/entry-page/EntryPropertiesDialog.vue";
 import type ViewPointPicker from "nbook/plugins/canon/web/components/entry-page/ViewPointPicker.vue";
+import type EntryCompare from "nbook/plugins/canon/web/components/entry-page/EntryCompare.vue";
 import type TimelineBand from "nbook/plugins/canon/web/components/entry-page/TimelineBand.vue";
 import type PageNotices from "nbook/plugins/canon/web/components/entry-page/PageNotices.vue";
 import type WorldStatus from "nbook/plugins/canon/web/components/entry-page/WorldStatus.vue";
@@ -181,6 +182,7 @@ export const fixtures: LabFixture[] = [
             const english = [{...initial, label: "Initial"}, ...[3, 12, 27].map((index) => ({...at(index, 2, "The clock tower stopped ringing at midnight"), label: `Chapter ${String(index)}`}))];
             return [
                 {id: "sample", label: "长篇：18 个变动节点、三卷，选着第 42 章", input: {props: {nodes: long, volumes}, model: {modelValue: "c42:end"}}},
+                {id: "compare", label: "双章对比：基准第 12 章、对照第 28 章，中间一段连着", input: {props: {nodes: long, volumes, base: "c12:end"}, model: {modelValue: "c28:end"}}},
                 {id: "planned", label: "算上计划：后面多出 4 个计划里的章", input: {props: {nodes: planned, volumes}, model: {modelValue: "c48:end"}}},
                 {id: "few", label: "短篇：放得下，两头的按钮不可用", input: {props: {nodes: long.slice(0, 4)}, model: {modelValue: "c5:end"}}},
                 {id: "locked", label: "有没提交的主文字：锁着", input: {props: {nodes: long, volumes, locked: "先提交或放弃正在写的主文字"}, model: {modelValue: "c42:end"}}},
@@ -188,6 +190,32 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => (await import("./TimelineBandFixture.vue")).default,
+    }),
+    defineLabFixture<typeof EntryCompare>({
+        component: "EntryCompare",
+        scenes: (() => {
+            const value = (given: string, empty = false) => ({text: given, empty});
+            const row = (path: string, label: string, before: ReturnType<typeof value> & {items?: readonly {key: string; text: string; mark: "same" | "gone" | "added" | "changed"}[]}, after: typeof before, note = "", trend: "up" | "down" | "none" = "none") => ({path, label, before, after, changed: note !== "", note, trend});
+            const groups = [
+                {namespace: "", label: "名字与简介", changed: 0, rows: [row("name", "名字", value("星瑕"), value("星瑕")), row("summary", "简介", value("空", true), value("空", true))]},
+                {namespace: "person", label: "人物", changed: 2, rows: [row("person.where", "现在在哪", value("星家"), value("旧钟楼"), "变了"), row("person.state", "现在的状态", value("刚把煎蛋焦边切掉，为不会和妹妹相处发愁"), value("左腕旧伤发作，一边把门反锁，一边盘算怎么不让妹妹知道"), "变了"), row("person.age", "年龄", value("未知", true), value("未知", true))]},
+                {namespace: "panel", label: "数值", changed: 3, rows: [
+                    row("panel.mana", "魔力", value("760"), value("1,080"), "+320", "up"),
+                    row("panel.money", "存款", value("41,800 联邦币"), value("24,500 联邦币"), "−17,300 联邦币", "down"),
+                    row("panel.items", "随身物品", {...value(""), items: [{key: "a", text: "替身魔偶", mark: "gone"}, {key: "b", text: "旧账本", mark: "changed"}]}, {...value(""), items: [{key: "b", text: "旧账本", mark: "changed"}, {key: "c", text: "《如何做个好哥哥》", mark: "added"}]}, "多了 1 项、少了 1 项"),
+                ]},
+            ];
+            const places = [{value: "initial", label: "最初"}, ...Array.from({length: 42}, (_, index) => ({value: `c${String(index + 1)}:end`, label: `第 ${String(index + 1)} 章`}))];
+            const props = {entry: "e1", anchors: {base: "c1:end", target: "c42:end"}, places, latestBase: "c40:end", failed: false, result: {groups, changed: 5, total: 8, textChanged: true}};
+            return [
+                {id: "sample", label: "只看有变动的：数、列表与文字各一种差别", input: {props, model: {onlyChanged: true}}},
+                {id: "all", label: "看全部：没变的行没有差别", input: {props, model: {onlyChanged: false}}},
+                {id: "same", label: "这两章之间没有变动", input: {props: {...props, result: {groups: groups.slice(0, 1), changed: 0, total: 2, textChanged: false}}, model: {onlyChanged: true}}},
+                {id: "loading", label: "基准还没读到", input: {props: {...props, result: null}, model: {onlyChanged: true}}},
+                {id: "failed", label: "基准没读出来", input: {props: {...props, result: null, failed: true}, model: {onlyChanged: true}}},
+            ];
+        })(),
+        load: async () => (await import("./EntryCompareFixture.vue")).default,
     }),
     defineLabFixture<typeof PageNotices>({
         component: "PageNotices",

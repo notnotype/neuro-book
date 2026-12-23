@@ -55,7 +55,7 @@ const label = computed(() => declaration.value?.label ?? props.path);
             <OriginList
                 v-if="page !== undefined"
                 :caption="text('origin.caption', {label})"
-                :rows="originRows(page.state.value, declaration, context.place, text)"
+                :rows="originRows(page.state.value, declaration, context.place, text, context.refNames)"
                 :remaining="page.state.value.remaining"
                 :loading="page.state.value.loading"
                 :failed="page.state.value.failed"
