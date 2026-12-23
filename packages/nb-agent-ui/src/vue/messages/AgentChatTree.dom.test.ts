@@ -38,11 +38,11 @@ async function pick(view: ReturnType<typeof mountTree>, sessionId: string, label
 describe("AgentChatTree 列出什么", () => {
     it("聊天再多也全部列出；主聊天的未读写数字、副聊天的只画一点；开着的那一场是当前", () => {
         const many = Array.from({length: 24}, (_, index) => chat(`s${index}`));
-        const view = mountTree(tree({chats: [MAIN, chat("side", {unread: 2}), ...many]}));
+        const view = mountTree(tree({chats: [MAIN, chat("side", {unread: 87}), ...many]}));
         expect(view.findAll("[data-chat]")).toHaveLength(26);
         expect(view.get("[data-chat='main']").text()).toContain("3");
         expect(view.get("[data-chat='side']").attributes("data-chat-unread")).toBe("");
-        expect(view.get("[data-chat='side']").text()).not.toContain("2 条");
+        expect(view.get("[data-chat='side']").text()).not.toContain("87");
         expect(view.findAll("[aria-current]").map((row) => row.attributes("data-chat"))).toEqual(["side"]);
     });
 
@@ -87,6 +87,7 @@ describe("AgentChatTree 改名与删除", () => {
             await flushPromises();
         };
         await type("第三卷", "Escape");
+        await type("   ", "Enter");
         await type("第二卷大纲", "Enter");
         expect(actionsOf(view)).toEqual([]);
         await type("  第三卷  ", "Enter");
