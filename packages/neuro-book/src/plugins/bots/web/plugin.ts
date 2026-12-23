@@ -13,7 +13,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION_OWNERS_POINT} from "nbook/plugins/agent/shared/contracts";
-import type {OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
+import type {OwnerChat, OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
@@ -26,19 +26,20 @@ import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {avatarUrl, botsContract, mainSessionId, presetsPoint} from "../shared/contracts";
+import {avatarUrl, botsContract, MAIN_CHAT, mainSessionId, presetsPoint} from "../shared/contracts";
+import type {ChatItem} from "../shared/contracts";
 import type zhCN from "../locales/zh-CN.json";
 import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
 import {botReminders} from "./reminders";
 import {createAvatarHttp} from "./avatar-http";
-import {createBotMemoryActions} from "./memory-actions";
+import {botFolderAddress, createBotMemoryActions, personaAddress} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
 import type {CreateResult, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
 import {createSideChats} from "./side-chats";
 import type {SideChats} from "./side-chats";
-import {chatUnavailableText, unavailableText} from "./unavailable-text";
+import {chatFailureText, chatUnavailableText, unavailableText} from "./unavailable-text";
 
 const OWNER_CONTRIBUTION = "nbook.bots.main";
 
@@ -55,6 +56,18 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
     description: botsText("settingsPages.bots.description"),
     keywords: [botsText("keywords.avatar"), botsText("keywords.name"), botsText("keywords.persona"), botsText("keywords.memory"), botsText("keywords.role"), botsText("keywords.approval")],
 };
+
+/** 名单里的一场聊天。整个 bot 不能用的原因写在联系人上，这里只写这一场自己的（chats.md 输出 9）。 */
+const ownerChat = (item: ChatItem, t: BoundText<typeof zhCN>): OwnerChat => ({
+    id: item.chatId,
+    sessionId: item.sessionId,
+    main: item.chatId === MAIN_CHAT,
+    title: item.title,
+    unread: item.unread,
+    at: item.last?.at ?? item.createdAt,
+    activity: item.activity !== "idle" ? item.activity : item.dispatched.waiting > 0 ? "waiting" : item.dispatched.running > 0 ? "running" : "idle",
+    unavailable: item.unavailable?.code === "record-invalid" || item.unavailable?.code === "unsupported-backend" ? chatUnavailableText(item.unavailable.code, t) : null,
+});
 
 /**
  * 交给消息视图的归属插件实现（view.md 输出 2–7）。联系人是 bot 列表的计算值：`botsChanged` 推来新名字或新的头像版本时，读联系人的各处
@@ -89,6 +102,7 @@ export function createOwnerProvider(store: BotsStore, side: SideChats, t: BoundT
             sessionId: item.main.state === "none" ? null : mainSessionId(item.id),
             unavailable: item.main.state === "unavailable" ? unavailableText(item.main, t) : null,
             pinnedAt: item.pinnedAt,
+            chats: {unreadOthers: item.chats.unreadOthers, waiting: item.chats.waiting + item.chats.dispatched.waiting, running: item.chats.dispatched.running},
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
         // 每场聊天按自己取快照时的人设比：列表项里的是主对话的，副聊天的在它自己那一项里。
@@ -121,6 +135,28 @@ export function createOwnerProvider(store: BotsStore, side: SideChats, t: BoundT
             const result = await bots.setPinned({botId: id, pinned});
             return result.ok ? {ok: true} : {ok: false, code: result.code};
         },
+        chats: {
+            // 跟着的不停：聊天的清单很小，收起再展开时不用重读。
+            follow: (ownerId) => {
+                side.follow(ownerId);
+                return () => undefined;
+            },
+            of: (ownerId) => {
+                const {state, items} = side.list(ownerId);
+                return {state, items: items.map((item) => ownerChat(item, t))};
+            },
+            reload: (ownerId) => side.reload(ownerId),
+            create: async (ownerId) => {
+                const created = await side.create(ownerId);
+                if (created.ok) return created;
+                return {ok: false, code: created.code, message: created.bot !== undefined ? unavailableText(created.bot, t) : chatFailureText("create", created.code, t)};
+            },
+            remove: async (ownerId, chatId) => {
+                const removed = await side.remove(ownerId, chatId);
+                return removed.ok ? removed : {ok: false, code: removed.code, message: chatFailureText("remove", removed.code, t)};
+            },
+        },
+        files: (ownerId) => ({persona: personaAddress(ownerId), memory: botFolderAddress(ownerId)}),
         presets: listPresets,
         create: async (presetId) => {
             if (!listed.has(presetId)) {

@@ -14,7 +14,8 @@ import type {MessagesContactSection} from "@notnotype/nb-agent-ui";
 import {contactKey} from "./contact-opener";
 import type {ContactHostPart, ContactOpener, PendingContact} from "./contact-opener";
 import {orderContacts} from "./contact-order";
-import type {OwnerProvider} from "./owner-providers";
+import type {OwnerProvider, ShownContact} from "./owner-providers";
+import type {ChatTrees} from "./chat-trees";
 
 export interface MessagesModelOptions {
     readonly host: ContactHostPart;
@@ -28,6 +29,8 @@ export interface MessagesModelOptions {
      * 不给时都写最近一句。
      */
     readonly statusOf?: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
+    /** 联系人下面那一层（bots/delegates.md“名单的三层”，`chat-trees.ts`）；不给时名单里一位联系人只有一行。 */
+    readonly treeOf?: ChatTrees["treeOf"];
     /** 文字：联系人读不到、置顶或取消置顶失败（`code` 是提供者交回的码）。 */
     readonly texts: {contactsFailed(code: string): string; pinFailed(pinned: boolean, code: string): string};
     /** 发警告通知（置顶失败，输出 53 与失败表）。 */
@@ -36,6 +39,8 @@ export interface MessagesModelOptions {
 
 export interface MessagesModel {
     readonly sections: ComputedRef<MessagesContactSection[]>;
+    /** 聊天区开着的（或正在打开的）会话：名单里展开着的联系人标它下面的那一场。 */
+    readonly selectedSession: ComputedRef<string | null>;
     readonly selected: ComputedRef<{readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null>;
     /** 点了联系人、聊天出现之前；聊天区显示着宿主的对话时为 null。 */
     readonly pending: ShallowRef<PendingContact | null>;
@@ -45,6 +50,8 @@ export interface MessagesModel {
     /** 盖层上的“重试”（`ContactOpener.retry`）。 */
     retry(key: string): Promise<void>;
     openSession(id: string): void;
+    /** 打开联系人名下的一场聊天（名单里点了它）。 */
+    openChat(id: string): Promise<void>;
     /** 别处（“会话”视图）选了会话或新建了：作废还在路上的联系人。 */
     sessionOpened(): void;
     retryContacts(plugin: string): void;
@@ -61,6 +68,12 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
     const {host, opener} = options;
     const {pending} = opener;
 
+    /** 主对话的动静在先；它闲着时写副聊天的（bots/chats.md 输出 8）。 */
+    const activityOf = (contact: ShownContact): "idle" | "running" | "waiting" => {
+        const main = opener.activityOf(contact.sessionId);
+        if (main === "waiting" || (contact.chats?.waiting ?? 0) > 0) return "waiting";
+        return main === "running" || (contact.chats?.running ?? 0) > 0 ? "running" : "idle";
+    };
     const sections = computed((): MessagesContactSection[] => options.providers().map(({plugin, provider}) => {
         const state = provider.state.value;
         return {
@@ -71,7 +84,9 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
                 name: contact.name,
                 ...(contact.avatar === undefined ? {} : {avatar: contact.avatar}),
                 unread: contact.unread,
-                activity: opener.activityOf(contact.sessionId),
+                activity: activityOf(contact),
+                othersUnread: (contact.chats?.unreadOthers ?? 0) > 0,
+                tree: options.treeOf?.(plugin, provider, contact) ?? null,
                 last: contact.last,
                 status: options.statusOf?.(contact.sessionId) ?? null,
                 pinnedAt: contact.pinnedAt,
@@ -86,6 +101,12 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         if (owner) return {kind: "contact" as const, key: contactKey(owner)};
         const id = host.sessionId.value;
         return id === null ? null : {kind: "session" as const, id};
+    });
+
+    const selectedSession = computed(() => {
+        const waiting = pending.value;
+        if (waiting === null) return host.sessionId.value;
+        return waiting.sessionId ?? opener.find(waiting.key)?.sessionId ?? null;
     });
 
     /**
@@ -113,6 +134,7 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
     return {
         sections,
         selected,
+        selectedSession,
         pending,
         pickBot,
         openContact: opener.openContact,
@@ -121,6 +143,7 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
             opener.cancel();
             options.selectSession(id);
         },
+        openChat: (id) => opener.openSession(id),
         sessionOpened: opener.cancel,
         retryContacts: (plugin) => options.providers().find((entry) => entry.plugin === plugin)?.provider.reload(),
         pinContact,

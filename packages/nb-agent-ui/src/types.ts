@@ -935,7 +935,60 @@ export type MessagesContact = {
      * 贡献方不支持置顶时传 false，docs/specs/agent/conversation.md 输出 53）。
      */
     readonly pinnable?: boolean;
+    /** 主对话以外的聊天有新话：头像上画柔和的一点，不并进 `unread` 的数字。 */
+    readonly othersUnread?: boolean;
+    /** 名下的几场聊天（AgentChatTree）；不给或为 null 时这一行没有展开的箭头。 */
+    readonly tree?: MessagesChatTree | null;
 };
+
+/** 名单里一个联系人下面的一层：几场聊天、它们派出去的活、人设与记忆（AgentChatTree.md）。 */
+export type MessagesChatTree = {
+    readonly open: boolean;
+    readonly state: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"};
+    /** 主对话在第一个；全部列出，不截断。 */
+    readonly chats: readonly MessagesChat[];
+    /** 正在新开一场。 */
+    readonly creating: boolean;
+    /** 新开、改名没成的原因；没有为 null。 */
+    readonly problem: string | null;
+    /** 人设与记忆：`open` 是这一组展开着没有，`attention` 是人设改过还没应用或记忆有问题的说明。没有自己的文件时为 null。 */
+    readonly files: {readonly open: boolean; readonly attention: string | null} | null;
+};
+
+export type MessagesChat = {
+    readonly sessionId: string;
+    /** 主对话：不能改名、不能删除。 */
+    readonly main: boolean;
+    /** 宿主写好的名字（没起名的写缺省的）。 */
+    readonly title: string;
+    /** 最近一条消息的时刻（毫秒）；没有为 null。 */
+    readonly at: number | null;
+    /** 未读数；没数完为 null。主对话写数字，副聊天只画一点。 */
+    readonly unread: number | null;
+    readonly activity: "idle" | "running" | "waiting";
+    /** 这一场不能用时的原因；能用为 null。 */
+    readonly unavailable: string | null;
+    /** 派出去的活；还没读到为 null。全部列出，不截断。 */
+    readonly works: readonly AgentWorkView[] | null;
+    /** 派出去的活展开着没有。 */
+    readonly open: boolean;
+};
+
+/** 名单里那一层发出的动作（AgentChatTree）；名单替它带上联系人的 key。 */
+export type MessagesTreeAction =
+    | {readonly type: "tree.toggle"; readonly open: boolean}
+    | {readonly type: "tree.retry"}
+    | {readonly type: "chat.open"; readonly sessionId: string}
+    | {readonly type: "chat.toggle"; readonly sessionId: string; readonly open: boolean}
+    | {readonly type: "chat.create"}
+    | {readonly type: "chat.rename"; readonly sessionId: string; readonly title: string}
+    /** 用户在确认框里点了删除：宿主删完调 `settled`，没成时交回原因，写在框里。 */
+    | {readonly type: "chat.remove"; readonly sessionId: string; readonly settled: (problem: string | null) => void}
+    /** 看派出去的一件活。 */
+    | {readonly type: "work.show"; readonly sessionId: string; readonly id: string}
+    | {readonly type: "work.stop"; readonly sessionId: string; readonly id: string}
+    | {readonly type: "files.toggle"; readonly open: boolean}
+    | {readonly type: "files.open"; readonly file: "persona" | "memory"};
 
 /** 名单顶上的“添一位 Bot”（docs/specs/bots/view.md 输出 10）：浮层开没开、预设读到没有、在建哪一个、哪一个出了问题，都由宿主给。 */
 export type MessagesAddBot = {
@@ -1005,6 +1058,24 @@ export type AgentWorkTrayView = {
     readonly open: boolean;
     readonly detail: AgentWorkDetailView | null;
 };
+
+/** 委托单的一行（AgentDelegates）：一件派出去的活，加上它是哪一场聊天派的。 */
+export type AgentDelegateView = AgentWorkView & {readonly chat: {readonly sessionId: string; readonly title: string}};
+
+/** 委托单（AgentDelegates）：一个联系人全部聊天派出去的活，与正在看的一件。 */
+export type AgentDelegatesView = {
+    readonly state: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"};
+    /** 宿主按最近活动排好；组件按状态分组。 */
+    readonly works: readonly AgentDelegateView[];
+    /** 正在看的一件；`asks` 是它（含它的后代）等用户拍板的事项，画成确认卡。 */
+    readonly detail: (AgentWorkDetailView & {readonly asks: readonly PendingInputView[]}) | null;
+};
+
+/** 委托单发出的动作：看一件、停掉、再试、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
+export type AgentDelegatesAction =
+    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.followUp" | "input.submit"}>
+    | {readonly type: "delegates.openChat"; readonly sessionId: string}
+    | {readonly type: "delegates.retry"};
 
 /** 一个贡献方的联系人：读到没有与读到的联系人。 */
 export type MessagesContactSection = {

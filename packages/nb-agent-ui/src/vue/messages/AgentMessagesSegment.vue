@@ -3,7 +3,7 @@
  * “消息”视图借给侧轨的一段（同名 .md）：收着是一组 bot 头像，展开是名单（一个 bot 一行）；按 `expanded` 换画法，不看宽度。
  * 展开收起按钮是视图段自己的，画在底段（docs/specs/ui/workbench-layout.md 输出 50 的“三段”）：收着与展开是同一个元素、都在底段，焦点跟着它走。
  * 展开时名单的顶行（搜索、加号）送进侧轨给的 `head`（同一份输出 50 的“展开时的版式”），没有 `head`（浮动窗、Lab）时画在名单最上面。
- * 借着常驻视图段（`guest`，当前容器不是消息视图）时只画收着的画法，不画当前 bot 的竖条。
+ * 借着常驻视图段（`guest`，当前容器不是消息视图）时只画收着的画法，不画当前 bot 的圈。
  *
  * 中段与底段各一个 `Teleport`：给了 `targets` 时送进侧轨的 `main`、`foot`，不给时 `disabled`，按顺序画在组件自己的根里（浮动窗的右边缘、Lab）。
  * 两种是同一个实例，换位置时搜索词、当前页这些状态都在；DOM 是被搬过去的（`insertBefore`），焦点与滚动位置在搬完后放回去（见下面 `lastFocus`）。
@@ -13,7 +13,7 @@ import {useLayoutExtent} from "@notnotype/nb-layout/vue";
 import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
-import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesTreeAction} from "../../types";
 import {provideAgentText} from "../text";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import {fitSegment} from "../../messages-segment-fit";
@@ -23,8 +23,10 @@ const props = withDefaults(defineProps<{
     targets?: {readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
+    /** 聊天区开着的会话：名单里展开着的联系人标它下面的那一场。 */
+    selectedSession?: string | null;
     weak?: boolean;
-    /** 借着常驻视图段：当前容器不是消息视图（ui/workbench-layout.md 输出 50 的“常驻的视图段”）。不画当前 bot 的竖条。 */
+    /** 借着常驻视图段：当前容器不是消息视图（ui/workbench-layout.md 输出 50 的“常驻的视图段”）。不画当前 bot 的圈。 */
     guest?: boolean;
     /** “添一位 Bot”的数据（宿主给；不给时不画加号）。 */
     addBot?: MessagesAddBot | null;
@@ -34,8 +36,9 @@ const props = withDefaults(defineProps<{
     width?: number | null;
     now: number;
     locale?: AgentLocale;
-    tooltipSide?: "left" | "right";
-}>(), {targets: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, tooltipSide: "left"});
+    /** 侧轨在聊天区的哪一边（ui/workbench-layout.md 输出 50）：定贴边、提示与按钮图标的朝向。 */
+    side?: "start" | "end";
+}>(), {targets: null, selectedSession: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, side: "end"});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -51,12 +54,19 @@ const emit = defineEmits<{
     "toggle-expanded": [];
     /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，有了结果调 `settled`（同 AgentMessagesList）。 */
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
+    /** 名单里联系人下面那一层的动作（AgentChatTree）。 */
+    tree: [key: string, action: MessagesTreeAction];
 }>();
 
 /** bot 页的搜索词：视图段收起时列表拿掉，宿主绑着它才留得住；不绑时这里记。 */
 const botQuery = defineModel<string>("botQuery", {default: ""});
 
 const {t} = provideAgentText(() => props.locale);
+/** 提示朝聊天区那一边开，不出窗口。 */
+const tooltipSide = computed(() => (props.side === "start" ? "right" as const : "left" as const));
+const toggleIcon = computed(() => (props.side === "start"
+    ? (props.expanded ? "i-lucide-panel-left-close" : "i-lucide-panel-left-open")
+    : (props.expanded ? "i-lucide-panel-right-close" : "i-lucide-panel-right-open")));
 
 // ─── 收着：放几项 ─────────────────────────────────────────────────────────
 
@@ -109,7 +119,8 @@ const contactTip = (contact: MessagesContact): string => (isPinned(contact) ? t(
 function contactLabel(contact: MessagesContact): string {
     const name = contactTip(contact);
     if (contact.activity === "waiting") return t("messages.contactWaiting", {name});
-    return (contact.unread ?? 0) > 0 ? t("messages.contactUnread", {name, count: contact.unread ?? 0}) : name;
+    if ((contact.unread ?? 0) > 0) return t("messages.contactUnread", {name, count: contact.unread ?? 0});
+    return contact.othersUnread === true ? t("messages.chatUnread", {name}) : name;
 }
 
 // ─── 头像的置顶菜单与换位时的焦点（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”） ───
@@ -352,7 +363,7 @@ watch(() => props.expanded, (expanded) => {
 
 /**
  * 离场的那一半（展开时窄列上的项、收起时的列表）淡出时按离场那一刻的位置绝对定位，不占位：进场的那一半照常排在最终位置。
- * 横向锚在不动的那条边上，同列表的贴边：右轨朝左长、右缘不动，按 `right` 锚；画在自己的位置上（浮动窗朝右长）按 `left` 锚。
+ * 横向锚在不动的那条边上，同列表的贴边：右轨朝左长、右缘不动，按 `right` 锚；左轨与画在自己的位置上的（浮动窗）朝右长，按 `left` 锚。
  * 写 `data-messages-leaving`，焦点交接按它认（见上面的 watch）。有位移的过渡里淡出也算在动；离场中途偏好可能变，所以记下算过的那几个，离完只减它们。
  */
 const countedLeaves = new Set<Element>();
@@ -361,7 +372,7 @@ function holdInPlace(element: Element): void {
     const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : null;
     element.style.position = "absolute";
     element.style.top = `${String(element.offsetTop)}px`;
-    if (props.targets !== null && parent !== null) element.style.right = `${String(parent.clientWidth - element.offsetLeft - element.offsetWidth)}px`;
+    if (props.targets !== null && props.side === "end" && parent !== null) element.style.right = `${String(parent.clientWidth - element.offsetLeft - element.offsetWidth)}px`;
     else element.style.left = `${String(element.offsetLeft)}px`;
     element.style.width = `${String(element.offsetWidth)}px`;
     element.style.height = `${String(element.offsetHeight)}px`;
@@ -409,7 +420,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 @focusin="onFocusIn"
                 @focusout="onFocusOut"
                 @scroll.capture="onScroll"
-                :class="`acv-segment__main--${state}`"
+                :class="[`acv-segment__main--${state}`, {'acv-segment__main--start': props.side === 'start'}]"
                 data-messages-segment
                 :data-messages-segment-state="state"
                 :data-rail-weak="props.weak ? '' : undefined"
@@ -419,8 +430,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 <Transition name="acv-strip" @before-leave="holdInPlace" @after-leave="leaveDone" @leave-cancelled="leaveDone">
                 <div v-if="!props.expanded" class="acv-segment__strip">
                     <div v-for="contact in fit.bots" :key="contact.key" class="acv-segment__row">
-                        <span class="acv-segment__bar" :data-shown="contact.key === currentBot && !props.guest ? '' : undefined" aria-hidden="true" />
-                        <Tooltip :text="contactTip(contact)" :side="props.tooltipSide">
+                        <Tooltip :text="contactTip(contact)" :side="tooltipSide">
                             <button
                                 type="button"
                                 class="acv-segment__item acv-segment__item--bot nb-ui-focus-ring"
@@ -436,13 +446,15 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                             >
                                 <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-segment__avatar" @error="markBroken(contact, $event)">
                                 <span v-else class="acv-segment__avatar acv-segment__avatar--initial" aria-hidden="true">{{ initial(contact.name) }}</span>
+                                <span class="acv-segment__ring" :data-shown="contact.key === currentBot && !props.guest ? '' : undefined" aria-hidden="true" />
                                 <span v-if="contact.activity === 'waiting'" class="acv-segment__dot" aria-hidden="true" />
                                 <span v-else-if="(contact.unread ?? 0) > 0" class="acv-segment__count" aria-hidden="true">{{ (contact.unread ?? 0) > 99 ? "99+" : contact.unread }}</span>
+                                <span v-else-if="contact.othersUnread === true" class="acv-segment__dot acv-segment__dot--soft" data-strip-others-unread aria-hidden="true" />
                             </button>
                         </Tooltip>
                     </div>
                     <div v-if="fit.more > 0" class="acv-segment__row">
-                        <Tooltip :text="t('messages.moreBots', {count: fit.more})" :side="props.tooltipSide">
+                        <Tooltip :text="t('messages.moreBots', {count: fit.more})" :side="tooltipSide">
                             <button type="button" class="acv-segment__item acv-segment__item--more nb-ui-focus-ring" :aria-label="moreLabel" data-strip-more data-rail-item @click="openList">
                                 +{{ fit.more }}
                                 <span v-if="hiddenWaiting" class="acv-segment__dot" data-strip-more-waiting aria-hidden="true" />
@@ -459,6 +471,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         v-model:bot-query="botQuery"
                         :sections="props.sections"
                         :selected-contact="currentBot"
+                        :selected-session="props.selectedSession"
                         :now="props.now"
                         :locale="props.locale"
                         :head-target="props.targets?.head ?? null"
@@ -469,6 +482,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         @retry-contacts="emit('retry-contacts', $event)"
                         @escape-search="emit('escape-search')"
                         @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
+                        @tree="(key, action) => emit('tree', key, action)"
                     />
                 </div>
                 </Transition>
@@ -478,8 +492,8 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
             <!-- 底段只有展开收起按钮（输出 50），收着与展开都在。 -->
             <div ref="footRef" class="acv-segment__foot" @focusin="onFocusIn" @focusout="onFocusOut">
                 <!-- 收着与展开是同一个元素（只换类与属性），焦点不经 body；两种状态都在底段、都是侧轨工具条里的一项。 -->
-                <div class="acv-segment__toggle-slot" :class="{'acv-segment__toggle-slot--expanded': props.expanded}">
-                    <Tooltip :text="toggleTip" :side="props.expanded ? 'top' : props.tooltipSide">
+                <div class="acv-segment__toggle-slot" :class="{'acv-segment__toggle-slot--expanded': props.expanded, 'acv-segment__toggle-slot--start': props.side === 'start' && props.targets !== null}">
+                    <Tooltip :text="toggleTip" :side="props.expanded ? 'top' : tooltipSide">
                         <button
                             ref="toggleRef"
                             type="button"
@@ -493,7 +507,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                             data-messages-segment-toggle
                             @click="onToggle"
                         >
-                            <span :class="props.expanded ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'" class="acv-segment__icon" aria-hidden="true" />
+                            <span :class="toggleIcon" class="acv-segment__icon" aria-hidden="true" />
                         </button>
                     </Tooltip>
                 </div>
@@ -539,6 +553,8 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     overflow: hidden;
 }
 
+/* 左轨朝右长，同浮动窗。 */
+.acv-segment__main--expanded.acv-segment__main--start,
 .acv-segment--inline .acv-segment__main--expanded {
     align-items: flex-start;
 }
@@ -580,10 +596,16 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     width: 100%;
 }
 
-/* 展开时按钮在名单右下角（底段横排、靠右，输出 50）：小一号，与名单行的操作按钮同一档。 */
+/* 展开时按钮在名单的外侧下角（底段横排、靠右，输出 50）：小一号，与名单行的操作按钮同一档。 */
 .acv-segment__toggle-slot--expanded {
     justify-content: flex-end;
     padding-inline-end: 4px;
+}
+
+/* 左轨的外侧是左边：按钮收着与展开都贴着窗口外缘，不随宽度跑。 */
+.acv-segment__toggle-slot--expanded.acv-segment__toggle-slot--start {
+    justify-content: flex-start;
+    padding-inline: 11px 0;
 }
 
 .acv-segment__toggle-slot--expanded .acv-segment__toggle {
@@ -604,25 +626,23 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     width: 100%;
 }
 
-/* 当前 bot：头像外侧（侧轨外缘，右边）一条竖条，不随悬停变；换当前 bot 时旧的淡出、新的淡入。 */
-.acv-segment__bar {
+/* 当前 bot：头像外的一圈，不随悬停变；换当前 bot 时旧的淡出、新的淡入。圈不分侧轨在哪边。 */
+.acv-segment__ring {
     position: absolute;
-    top: 8px;
-    bottom: 8px;
-    inset-inline-end: 0;
-    width: 3px;
-    border-radius: 3px 0 0 3px;
-    background: var(--accent-main);
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--accent-main);
     opacity: 0;
-    transition: opacity var(--motion-fast), background-color var(--motion-fast);
+    pointer-events: none;
+    transition: opacity var(--motion-fast), box-shadow var(--motion-fast);
 }
 
-.acv-segment__bar[data-shown] {
+.acv-segment__ring[data-shown] {
     opacity: 1;
 }
 
-[data-rail-weak] .acv-segment__bar {
-    background: var(--border-strong);
+[data-rail-weak] .acv-segment__ring {
+    box-shadow: inset 0 0 0 2px var(--border-strong);
 }
 
 .acv-segment__item {
@@ -708,6 +728,13 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     border-radius: 50%;
     background: var(--status-warning);
     pointer-events: none;
+}
+
+/* 副聊天有新话：同一个位置、柔和的强调色，小一号。 */
+.acv-segment__dot--soft {
+    width: 8px;
+    height: 8px;
+    background: color-mix(in srgb, var(--accent-main) 70%, var(--bg-panel));
 }
 
 .acv-segment__divider {

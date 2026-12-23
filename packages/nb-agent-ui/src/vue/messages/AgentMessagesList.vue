@@ -4,25 +4,28 @@
  * 顶行是多于 8 个时的搜索按钮与加号，给了 `headTarget`（侧轨顶行右端那一格）时送过去，不给时画在名单最上面。纯受控；搜索词宿主不绑时自己记。
  */
 import {computed, nextTick, onBeforeUpdate, onUpdated, ref, shallowRef, watch} from "vue";
-import {Badge, Button, ContextMenu, IconButton, Input, Popover, Tooltip} from "@notnotype/nb-ui/components";
+import {Badge, Button, Collapsible, ContextMenu, IconButton, Input, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../../format";
-import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesTreeAction} from "../../types";
 import {useBrokenAvatars} from "../broken-avatar";
 import {provideAgentText} from "../text";
 import AgentAddBot from "./AgentAddBot.vue";
+import AgentChatTree from "./AgentChatTree.vue";
 
 const props = withDefaults(defineProps<{
     sections: readonly MessagesContactSection[];
     selectedContact: string | null;
+    /** 聊天区开着的会话：展开着的联系人标它下面的那一场。 */
+    selectedSession?: string | null;
     now: number;
     locale?: AgentLocale;
     /** 顶行送去的元素（侧轨顶行右端）；不给时顶行画在名单最上面。 */
     headTarget?: HTMLElement | null;
     /** “添一位 Bot”；不给时没有加号。 */
     addBot?: MessagesAddBot | null;
-}>(), {locale: undefined, headTarget: null, addBot: null});
+}>(), {selectedSession: null, locale: undefined, headTarget: null, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -37,6 +40,8 @@ const emit = defineEmits<{
      * 没有变化）时宿主调 `settled`；成功的，调之前新次序已经交回。
      */
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
+    /** 联系人下面那一层的动作（AgentChatTree）。 */
+    tree: [key: string, action: MessagesTreeAction];
 }>();
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
@@ -239,10 +244,10 @@ function motionMs(token: string): number {
 /** 只滚列表区、贴最近的一边：按布局位置（`offsetTop`，不含移动过渡里的位移）算，过渡走完它就停在那里。 */
 function revealRow(key: string): void {
     const scroller = rowsRef.value;
-    const item = partOf(key, "row")?.parentElement ?? null;
+    const item = partOf(key, "row")?.closest<HTMLElement>(".acv-messages-list__item") ?? null;
     if (scroller === null || item === null) return;
     const top = item.offsetTop;
-    const bottom = top + item.offsetHeight;
+    const bottom = top + (item.firstElementChild as HTMLElement).offsetHeight;
     const padding = Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
     const target = top - padding < scroller.scrollTop ? top - padding : bottom + padding > scroller.scrollTop + scroller.clientHeight ? bottom + padding - scroller.clientHeight : null;
     if (target !== null) scroller.scrollTo({top: target, behavior: motionMs("--motion-move") > 0 ? "smooth" : "auto"});
@@ -321,53 +326,76 @@ onUpdated(() => {
                             v-for="contact in section.contacts"
                             :key="contact.key"
                             class="acv-messages-list__item"
-                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'is-pinnable': canPin(contact)}"
+                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'is-pinnable': canPin(contact), 'has-tree': contact.tree != null}"
                         >
-                            <button
-                                type="button"
-                                class="acv-messages-list__row"
-                                :class="{'is-current': contact.key === props.selectedContact}"
-                                :aria-current="contact.key === props.selectedContact ? 'true' : undefined"
-                                :data-messages-contact="contact.key"
-                                :data-contact-pinned="isPinned(contact) ? '' : undefined"
-                                @click="emit('open-contact', contact.key)"
-                                @contextmenu="onRowContextMenu($event, contact.key)"
-                                @keydown="onRowKeydown($event, contact.key)"
-                            >
-                                <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="brokenAvatars.onError(contact.key, $event)">
-                                <span v-else class="acv-messages-list__avatar acv-messages-list__avatar--initial" aria-hidden="true">{{ initial(contact) }}</span>
-                                <span class="acv-messages-list__body">
-                                    <span class="acv-messages-list__line">
-                                        <span class="acv-messages-list__name">{{ contact.name }}</span>
-                                        <span class="acv-messages-list__meta">
-                                            <Transition name="acv-messages-pin">
-                                                <span v-if="isPinned(contact)" class="i-lucide-pin acv-messages-list__pin" aria-hidden="true" data-messages-pin />
-                                            </Transition>
-                                            <span v-if="isPinned(contact)" class="sr-only">{{ t("messages.pinned") }}</span>
-                                            <span v-if="contact.last !== null" class="acv-messages-list__time">{{ formatListTime(contact.last.at, props.now, locale) }}</span>
+                            <div class="acv-messages-list__own">
+                                <button
+                                    type="button"
+                                    class="acv-messages-list__row"
+                                    :class="{'is-current': contact.key === props.selectedContact && contact.tree?.open !== true, 'is-parent': contact.key === props.selectedContact && contact.tree?.open === true}"
+                                    :aria-current="contact.key === props.selectedContact ? 'true' : undefined"
+                                    :data-messages-contact="contact.key"
+                                    :data-contact-pinned="isPinned(contact) ? '' : undefined"
+                                    @click="emit('open-contact', contact.key)"
+                                    @contextmenu="onRowContextMenu($event, contact.key)"
+                                    @keydown="onRowKeydown($event, contact.key)"
+                                >
+                                    <span class="acv-messages-list__face">
+                                        <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="brokenAvatars.onError(contact.key, $event)">
+                                        <span v-else class="acv-messages-list__avatar acv-messages-list__avatar--initial" aria-hidden="true">{{ initial(contact) }}</span>
+                                        <Transition name="acv-messages-pin">
+                                            <span v-if="contact.othersUnread === true" class="acv-messages-list__others" data-messages-others-unread>
+                                                <span class="sr-only">{{ t("messages.tree.unread") }}</span>
+                                            </span>
+                                        </Transition>
+                                    </span>
+                                    <span class="acv-messages-list__body">
+                                        <span class="acv-messages-list__line">
+                                            <span class="acv-messages-list__name">{{ contact.name }}</span>
+                                            <span class="acv-messages-list__meta">
+                                                <Transition name="acv-messages-pin">
+                                                    <span v-if="isPinned(contact)" class="i-lucide-pin acv-messages-list__pin" aria-hidden="true" data-messages-pin />
+                                                </Transition>
+                                                <span v-if="isPinned(contact)" class="sr-only">{{ t("messages.pinned") }}</span>
+                                                <span v-if="contact.last !== null" class="acv-messages-list__time">{{ formatListTime(contact.last.at, props.now, locale) }}</span>
+                                            </span>
+                                        </span>
+                                        <span class="acv-messages-list__line">
+                                            <span v-if="contact.status != null" class="acv-messages-list__second" :data-activity="contact.status.kind" data-messages-status>{{ contact.status.text }}</span>
+                                            <span v-else-if="contact.last !== null" class="acv-messages-list__second">{{ contact.last.text }}</span>
+                                            <span v-else class="acv-messages-list__second acv-messages-list__second--none">{{ t("messages.noMessage") }}</span>
+                                            <Badge v-if="(contact.unread ?? 0) > 0" size="sm" tone="accent" class="acv-messages-list__unread" data-messages-unread>{{ contact.unread }}</Badge>
                                         </span>
                                     </span>
-                                    <span class="acv-messages-list__line">
-                                        <span v-if="contact.status != null" class="acv-messages-list__second" :data-activity="contact.status.kind" data-messages-status>{{ contact.status.text }}</span>
-                                        <span v-else-if="contact.last !== null" class="acv-messages-list__second">{{ contact.last.text }}</span>
-                                        <span v-else class="acv-messages-list__second acv-messages-list__second--none">{{ t("messages.noMessage") }}</span>
-                                        <Badge v-if="(contact.unread ?? 0) > 0" size="sm" tone="accent" class="acv-messages-list__unread" data-messages-unread>{{ contact.unread }}</Badge>
-                                    </span>
+                                </button>
+                                <!-- 与行并列（按钮里不能套按钮）：悬停或聚焦这一行时露出，占时间的位置。 -->
+                                <span v-if="canPin(contact)" class="acv-messages-list__more">
+                                    <IconButton
+                                        icon-class="i-lucide-ellipsis"
+                                        size="xs"
+                                        :title="t('messages.more')"
+                                        :aria-label="t('messages.more')"
+                                        aria-haspopup="menu"
+                                        :aria-expanded="menuOpen && menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
+                                        :data-messages-contact-more="contact.key"
+                                        @click="onMoreClick($event, contact.key)"
+                                    />
                                 </span>
-                            </button>
-                            <!-- 与行并列（按钮里不能套按钮）：悬停或聚焦这一行时露出，占时间的位置。 -->
-                            <span v-if="canPin(contact)" class="acv-messages-list__more">
                                 <IconButton
-                                    icon-class="i-lucide-ellipsis"
+                                    v-if="contact.tree != null"
+                                    class="acv-messages-list__chevron"
+                                    :class="{'is-open': contact.tree.open}"
+                                    icon-class="i-lucide-chevron-right"
                                     size="xs"
-                                    :title="t('messages.more')"
-                                    :aria-label="t('messages.more')"
-                                    aria-haspopup="menu"
-                                    :aria-expanded="menuOpen && menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
-                                    :data-messages-contact-more="contact.key"
-                                    @click="onMoreClick($event, contact.key)"
+                                    :aria-label="t(contact.tree.open ? 'messages.tree.collapse' : 'messages.tree.expand', {name: contact.name})"
+                                    :aria-expanded="contact.tree.open"
+                                    :data-messages-tree-toggle="contact.key"
+                                    @click="emit('tree', contact.key, {type: 'tree.toggle', open: !contact.tree.open})"
                                 />
-                            </span>
+                            </div>
+                            <Collapsible v-if="contact.tree != null" :open="contact.tree.open">
+                                <AgentChatTree :name="contact.name" :tree="contact.tree" :selected-session="props.selectedSession" :now="props.now" :locale="props.locale" @action="emit('tree', contact.key, $event)" />
+                            </Collapsible>
                         </div>
                     </TransitionGroup>
                 </template>
@@ -466,13 +494,60 @@ onUpdated(() => {
     cursor: pointer;
 }
 
-.acv-messages-list__item:hover .acv-messages-list__row,
+.acv-messages-list__own {
+    position: relative;
+}
+
+.acv-messages-list__own:hover .acv-messages-list__row,
 .acv-messages-list__item.is-menu .acv-messages-list__row {
     background: var(--bg-hover);
 }
 
 .acv-messages-list__row.is-current {
     background: var(--accent-bg);
+}
+
+/* 展开着：底色标在下面开着的那一场上，这一行只加重名字。 */
+.acv-messages-list__row.is-parent .acv-messages-list__name {
+    font-weight: var(--weight-medium);
+}
+
+.has-tree .acv-messages-list__row {
+    padding-inline-end: 32px;
+}
+
+.acv-messages-list__face {
+    position: relative;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+}
+
+/* 副聊天有新话：头像右下柔和的一点，和主对话的数字徽标分开。 */
+.acv-messages-list__others {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--panel-surface, var(--bg-panel));
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent-main) 70%, var(--bg-panel));
+}
+
+.acv-messages-list__chevron {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    margin-top: -12px;
+}
+
+.acv-messages-list__chevron :deep(span) {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.acv-messages-list__chevron.is-open :deep(span) {
+    transform: rotate(90deg);
 }
 
 .acv-messages-list__avatar {
@@ -557,16 +632,20 @@ onUpdated(() => {
     transition: opacity var(--motion-fast);
 }
 
-.acv-messages-list__item:hover .acv-messages-list__more,
-.acv-messages-list__item:focus-within .acv-messages-list__more,
+.has-tree .acv-messages-list__more {
+    right: 30px;
+}
+
+.acv-messages-list__own:hover .acv-messages-list__more,
+.acv-messages-list__own:focus-within .acv-messages-list__more,
 .acv-messages-list__item.is-menu .acv-messages-list__more {
     opacity: 1;
     pointer-events: auto;
 }
 
 /* 没有“更多”按钮（不能置顶）的行，时间不让位。 */
-.acv-messages-list__item.is-pinnable:hover .acv-messages-list__meta,
-.acv-messages-list__item.is-pinnable:focus-within .acv-messages-list__meta,
+.is-pinnable > .acv-messages-list__own:hover .acv-messages-list__meta,
+.is-pinnable > .acv-messages-list__own:focus-within .acv-messages-list__meta,
 .acv-messages-list__item.is-menu .acv-messages-list__meta {
     opacity: 0;
 }

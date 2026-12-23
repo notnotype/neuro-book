@@ -260,6 +260,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile（星璃岗位：系统块各节、书里的会话、bot 主对话的 fork、同 key 升版本）、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）；新建与删除 bot、置顶、预设头像路由（输出 20–26） |
 | bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、同 key 的 Profile 升版本不算换 Profile、归属的后果、打开耗时的指标、未读与看到 |
 | bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6） |
+| bot 的几场聊天与委托单 | [`bots/delegates.md`](bots/delegates.md) | 名单里联系人下面的三层（主聊天与副聊天、派出去的活、人设与记忆），盖在聊天上的委托单：清单、看一件、确认卡、停掉与追问；交办单实体、三类写作确认卡、撤回与 bot 设置页是 planned |
 | bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、给岗位 Profile 读的读取导出、资源管理器与编辑器里看和改 |
 | 官方站：运行与部署 | [`site/operations.md`](site/operations.md) | 进程入口的四个命令、环境变量配置、迁移先于服务、两个健康检查、相邻版本可互换、备份；部署侧的几条要求是 planned |
 | 官方站：统计的写入 | [`site/telemetry-ingest.md`](site/telemetry-ingest.md) | 三个写入口的服务端行为、原始上报留 7 天、聚合、不留来源地址、限流 |

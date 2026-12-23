@@ -160,6 +160,8 @@ export function layoutProjectionOptions(input: {
     readonly hideAuxiliaryRail?: boolean;
     /** 场景给侧栏的窄轨卡片宽（`SceneDeclaration.collapsedRailWidth`）；IDE 模式不给，侧栏收到零。 */
     readonly collapsedRailWidth?: number;
+    /** 场景把右栏升格成主舞台：右栏与它的侧轨排到编辑区前面；IDE 模式恒为 false。 */
+    readonly auxiliaryLeading?: boolean;
 }): LayoutProjectionOptions {
     // 一次投影里每块面板都问一遍，`regionOf` 要从根找祖先：同一份文档只算一次。
     const regions = new Map<string, PanelName | null>();
@@ -184,6 +186,7 @@ export function layoutProjectionOptions(input: {
         ...(input.collapsedRailWidth === undefined ? {} : {
             collapsedRailWidth: input.collapsedRailWidth + cardInsetPx({kind: "inner", occupied: SASH_PX}, "inline", spacing) + (input.doc.hiddenBars.includes("activitybar") ? railInset(spacing) : 0),
         }),
+        ...(input.auxiliaryLeading === true ? {auxiliaryLeading: true} : {}),
         ...(input.regionWidth === undefined ? {} : {regionWidth: {auxiliarybar: input.regionWidth}}),
         ...(input.removed === undefined ? {} : {removed: input.removed}),
     };

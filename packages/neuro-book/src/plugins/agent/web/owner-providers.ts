@@ -9,7 +9,7 @@
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
-import type {OwnedChat, OwnerContact, OwnerPreset, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
+import type {OwnedChat, OwnerChats, OwnerContact, OwnerFiles, OwnerPreset, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
 
 /** 交给消息视图的联系人：`pinnedAt` 必有。 */
 export type ShownContact = OwnerContact & {readonly pinnedAt: number | null};
@@ -32,6 +32,12 @@ export interface OwnerProvider extends SessionOwnerProvider {
     /** 不能添时交回 `unsupported`，停了交回 `provider-stopped`。 */
     presets(): Promise<{readonly ok: true; readonly items: readonly OwnerPreset[]} | {readonly ok: false; readonly code: string}>;
     create(presetId: string): Promise<{readonly ok: true; readonly id: string} | {readonly ok: false; readonly code: string}>;
+    /** 此刻的实现有没有几场聊天；停了为假。 */
+    readonly chatty: boolean;
+    /** 没有这个口子或停了：读到空的、`loading`，新开与删除得 `unsupported` 或 `provider-stopped`（`message` 写码）。 */
+    readonly chats: OwnerChats;
+    /** 没有这个口子或停了为 null。 */
+    files(ownerId: string): OwnerFiles | null;
 }
 
 /**
@@ -52,7 +58,27 @@ function normalized(contacts: readonly OwnerContact[]): readonly ShownContact[] 
 
 export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOwnerProvider>, "published" | "implementation">): OwnerProvider {
     const current = (): SessionOwnerProvider | null => (handle.published ? handle.implementation() : null);
+    const refused = (code: string): {readonly ok: false; readonly code: string; readonly message: string} => ({ok: false, code, message: code});
+    /** 新开与删除：没有口子、停了、在途时停了都不算成。 */
+    const throughChats = async <T extends {readonly ok: true}>(run: (chats: OwnerChats) => Promise<T | {readonly ok: false; readonly code: string; readonly message: string}>): Promise<T | {readonly ok: false; readonly code: string; readonly message: string}> => {
+        const provider = current();
+        if (provider === null) return refused("provider-stopped");
+        if (provider.chats === undefined) return refused("unsupported");
+        const result = await run(provider.chats);
+        return handle.published ? result : refused("provider-stopped");
+    };
     return {
+        get chatty() {
+            return current()?.chats !== undefined;
+        },
+        chats: {
+            follow: (ownerId) => current()?.chats?.follow(ownerId) ?? (() => undefined),
+            of: (ownerId) => current()?.chats?.of(ownerId) ?? {state: {kind: "loading"}, items: []},
+            reload: (ownerId) => current()?.chats?.reload(ownerId),
+            create: (ownerId) => throughChats((chats) => chats.create(ownerId)),
+            remove: (ownerId, chatId) => throughChats((chats) => chats.remove(ownerId, chatId)),
+        },
+        files: (ownerId) => current()?.files?.(ownerId) ?? null,
         contacts: {get value() {
             const provider = current();
             return provider === null ? [] : normalized(provider.contacts.value);

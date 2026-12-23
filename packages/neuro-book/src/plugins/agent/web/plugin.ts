@@ -76,6 +76,10 @@ import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
+import {createChatTrees} from "./chat-trees";
+import {createDelegates} from "./delegates";
+import type {Delegates} from "./delegates";
+import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {externalChatsContract} from "../shared/external-chats";
@@ -156,8 +160,12 @@ const HELP_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration:
     {id: "nbook.agent.menu.connect-model", declaration: {group: "help", section: "1_help", order: 5, command: CONNECT_MODEL_COMMAND, when: {requires: [NEEDS_MODEL_STATE]}}},
     {id: "nbook.agent.menu.learn-agent", declaration: {group: "help", section: "1_help", order: 6, command: LEARN_AGENT_COMMAND, when: {requires: [CAN_LEARN_STATE]}}},
 ];
-/** 别的插件的命令，公开合同：打开编辑器的文件（docs/specs/workbench/editor.md）、打开视图（docs/specs/workbench/views.md 输出 14）。 */
+/**
+ * 别的插件的命令，公开合同：打开编辑器的文件（docs/specs/workbench/editor.md）、打开视图（docs/specs/workbench/views.md 输出 14）、
+ * 在资源管理器里显示（docs/specs/workbench/files-explorer.md）。
+ */
 const EDITOR_OPEN_COMMAND = "nbook.editor.open";
+const FILES_REVEAL_COMMAND = "nbook.files.reveal";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
 
 /**
@@ -676,6 +684,19 @@ export const agentBrowserPlugin: PluginDefinition = {
             }
             /** 主对话的宿主切到 `root` 等多久：联系人的打开要取主对话，慢的时候也不该无限等。 */
             const FOCUS_WORK_WITHIN_MS = 10_000;
+            /** 等一个条件成立，最多 `FOCUS_WORK_WITHIN_MS`；交回等到没有。 */
+            const arrives = (reached: () => boolean): Promise<boolean> => new Promise((resolve) => {
+                const cancel = clock.schedule(() => {
+                    stop();
+                    resolve(false);
+                }, FOCUS_WORK_WITHIN_MS);
+                const stop = watch(reached, (yes) => {
+                    if (!yes) return;
+                    cancel();
+                    queueMicrotask(() => stop());
+                    resolve(true);
+                }, {immediate: true});
+            });
             /**
              * “会话”视图里点了一件活：消息视图打开那个 bot 的主对话（不是开着的那个时经联系人的打开流程），在“派出去的活”里摊开这一件，
              * 再把消息视图带到前面（conversation.md 输出 82）。
@@ -684,19 +705,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const host = hostAt("view");
                 if (host.sessionId.value !== root) {
                     void messagesOpener().openContact(contact);
-                    const arrived = await new Promise<boolean>((resolve) => {
-                        const cancel = clock.schedule(() => {
-                            stop();
-                            resolve(false);
-                        }, FOCUS_WORK_WITHIN_MS);
-                        const stop = watch(host.sessionId, (id) => {
-                            if (id !== root) return;
-                            cancel();
-                            queueMicrotask(() => stop());
-                            resolve(true);
-                        }, {immediate: true});
-                    });
-                    if (!arrived) return;
+                    if (!(await arrives(() => host.sessionId.value === root))) return;
                 }
                 workTrayAt("view", host).handle({type: "work.show", id: workId});
                 await revealMessages();
@@ -1103,6 +1112,73 @@ export const agentBrowserPlugin: PluginDefinition = {
             const positionRegistry = (create: ConversationParts["createAgentViewRegistry"], base: ConversationParts["baseContributions"]) =>
                 computed(() => create([...base, {source: "agent.statusItems", statusItems: statusItems.entries.value}, {source: "agent.toolCards", tools: toolCards.entries.value}]));
 
+            /** 派出去的活写成一行：名单的树、各位置的委托单共用（`work-detail.ts`）。 */
+            const workViews = createWorkViews({
+                remote,
+                results: runResults,
+                errorText: (result) => (result.error === null ? null : text.t(modelErrorText(result.error.kind))),
+                t: agentT,
+                locale: () => (displayLocale(settings) === "en-US" ? "en-US" : "zh-CN"),
+                now: () => clock.now(),
+            });
+            /** 名单里联系人下面的一层（bots/delegates.md“名单的三层”）：插件级一份，视图重挂时展开着的照旧。 */
+            const chatTrees = createChatTrees({providers: () => providers.value, trees: dispatchTrees, remote, views: workViews, t: agentT, newId: () => crypto.randomUUID()});
+            context.signal.addEventListener("abort", () => chatTrees.dispose(), {once: true});
+            /** 各对话位置的委托单（bots/delegates.md）：随宿主建一份、随插件停。 */
+            const delegatesByPosition = new Map<ConversationPosition, Delegates>();
+            const delegatesAt = (position: ConversationPosition, host: SessionHost): Delegates => {
+                let delegates = delegatesByPosition.get(position);
+                if (delegates !== undefined) return delegates;
+                delegates = createDelegates({
+                    host,
+                    providerOf,
+                    trees: dispatchTrees,
+                    remote,
+                    views: workViews,
+                    activity: () => activity.items.value,
+                    profiles: () => profiles.value,
+                    card: approvalCard,
+                    translate: (value) => text.t(value),
+                    rememberRules: (rules) => rulesWriter.append(rules),
+                    t: agentT,
+                    now: () => clock.now(),
+                    newId: () => crypto.randomUUID(),
+                    openChat: (sessionId) => void (position === "view" ? messagesOpener().openSession(sessionId) : host.open(sessionId)),
+                    report: (code, message) => report(code, message),
+                });
+                delegatesByPosition.set(position, delegates);
+                return delegates;
+            };
+            context.signal.addEventListener("abort", () => {
+                for (const delegates of delegatesByPosition.values()) delegates.dispose();
+            }, {once: true});
+            /** 名单里点了一件活：消息视图换到那位 bot（已经是它就不动开着的聊天），委托单盖上、摊开这一件。 */
+            async function showDelegate(contact: string, sessionId: string, workId: string): Promise<void> {
+                const host = hostAt("view");
+                const delegates = delegatesAt("view", host);
+                const owner = host.owner.value;
+                if (owner == null || contactKey(owner) !== contact) {
+                    void messagesOpener().openSession(sessionId);
+                    // 归属比会话 id 晚读到，换 bot 时委托单会收起：等两样都到了再盖。
+                    const arrived = await arrives(() => host.sessionId.value === sessionId && host.owner.value != null && delegates.view.value !== null);
+                    if (!arrived) return;
+                }
+                delegates.showWork(workId);
+                await revealMessages();
+            }
+            const chatTreesHost = {
+                showWork: (contact: string, sessionId: string, workId: string) => void showDelegate(contact, sessionId, workId),
+                stopWork: (sessionId: string, workId: string) => void stopWork(sessionId, workId),
+                openFile: (file: "persona" | "memory", address: string) => {
+                    const run = file === "persona" ? commands.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent"}) : commands.execute(FILES_REVEAL_COMMAND, {address, expand: true});
+                    void run.then((opened) => {
+                        if (opened.ok) return;
+                        report("owner-file-failed", `opening ${address} failed: ${opened.code}`);
+                        void notifications.notify({tone: "warning", message: opened.reason});
+                    });
+                },
+            };
+
             /**
              * 各对话位置的“派出去的活”（conversation.md 输出 83，`work-tray.ts`）：随宿主建一份、随插件停。书房里没有“在会话里看”。
              */
@@ -1151,6 +1227,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 referenceLabel: text.t(agentText("reference.drop")),
                 lesson: position === "view" ? lesson() : null,
                 workTray: workTrayAt(position, host),
+                delegates: position === "desk" ? null : delegatesAt(position, host),
             });
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
@@ -1178,7 +1255,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -1273,7 +1350,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             return () => {
                                 const host = hostAt("view");
                                 return focusable("view", h(WritingCompanion, {
-                                    conversation: conversationProps("view", host, registry.value, services.value, renderers),
+                                    conversation: {...conversationProps("view", host, registry.value, services.value, renderers), delegates: null},
                                     host,
                                     opener: messagesOpener(),
                                     providers: providers.value,

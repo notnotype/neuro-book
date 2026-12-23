@@ -375,6 +375,11 @@ export interface OwnerContact {
      * 提供者可以不给（手写清单也能交实现，t30 设计审查第 10 条）：消息视图的接收边界（`gatedProvider`）把缺的归一成 null。
      */
     readonly pinnedAt?: number | null;
+    /**
+     * 几场聊天的合计（bots/chats.md 输出 8）：`unreadOthers` 是主对话以外各场的未读，`waiting`、`running` 是全部聊天与它们派出去的活里等用户
+     * 的、在跑的。副聊天的动静据此冒到头像上。可选：只有一场聊天的提供者不给。
+     */
+    readonly chats?: {readonly unreadOthers: number; readonly waiting: number; readonly running: number};
 }
 
 /** 联系人列表读到没有。 */
@@ -396,6 +401,52 @@ export interface OwnerReminder {
 export interface OwnedChat {
     readonly ownerId: string;
     readonly sessionId: string;
+}
+
+/** 联系人名下的一场聊天，列在名单里它的下面（bots/delegates.md“名单的三层”）。 */
+export interface OwnerChat {
+    /** 归属插件给的聊天 id（`remove` 用）；和会话 id 分开。 */
+    readonly id: string;
+    readonly sessionId: string;
+    /** 主对话：排在第一个，不能改名、不能删除。 */
+    readonly main: boolean;
+    /** 没起名为 null，名单写缺省的名字。 */
+    readonly title: string | null;
+    /** 还没数完为 null。 */
+    readonly unread: number | null;
+    /** 最后一条消息的时间，没有消息时是新开的时间；都没有为 null。 */
+    readonly at: number | null;
+    /** 含它派出去的子会话。 */
+    readonly activity: "idle" | "running" | "waiting";
+    /** 这一场不能用时的原因文字（按当前语言写好）；能用为 null。 */
+    readonly unavailable: string | null;
+}
+
+/** 联系人名下的几场聊天：看、新开、删除（改名直接改会话的标题）。`of` 是响应式的：在 Vue 的计算里读，变了跟着重画。 */
+export interface OwnerChats {
+    /** 开始跟着这个联系人的聊天，交回停止的函数；没有跟着的联系人 `of` 交回 `loading`。 */
+    follow(ownerId: string): () => void;
+    /** 读失败之后 `items` 留着上一次读到的。 */
+    of(ownerId: string): {readonly state: OwnerContactsState; readonly items: readonly OwnerChat[]};
+    /** 读失败后的“重试”。 */
+    reload(ownerId: string): void;
+    /** 新开一场，交回它的会话 id：交回时 `of` 里已经有它。 */
+    create(ownerId: string): Promise<{readonly ok: true; readonly sessionId: string} | OwnerChatFailure>;
+    /** 删除一场：成功时它与它派出去的活都已停下，`of` 里已经没有它。 */
+    remove(ownerId: string, chatId: string): Promise<{readonly ok: true} | OwnerChatFailure>;
+}
+
+/** 新开、删除没成：`message` 是归属插件按当前语言写好的原因。 */
+export interface OwnerChatFailure {
+    readonly ok: false;
+    readonly code: string;
+    readonly message: string;
+}
+
+/** 联系人自己的文件：`persona` 是一个文件，`memory` 是放着记忆的目录（记忆目录可能还没建，给它的上一层）；地址由宿主去打开。 */
+export interface OwnerFiles {
+    readonly persona: string;
+    readonly memory: string;
 }
 
 /**
@@ -435,7 +486,12 @@ export interface SessionOwnerProvider {
     presets?(): Promise<{readonly ok: true; readonly items: readonly OwnerPreset[]} | {readonly ok: false; readonly code: string}>;
     /** 按预设添一个联系人：交回它的 id；新联系人随后经 `contacts` 推来，调用方等它出现再打开。 */
     create?(presetId: string): Promise<{readonly ok: true; readonly id: string} | {readonly ok: false; readonly code: string}>;
+    /** 联系人名下的几场聊天。可选：没有它的提供者，名单里一个联系人只有一行。 */
+    readonly chats?: OwnerChats;
+    /** 联系人的人设与记忆在哪。可选：没有它的提供者，名单里没有这两行。 */
+    files?(ownerId: string): OwnerFiles | null;
 }
+
 /** 名单加号里的一个预设。 */
 export interface OwnerPreset {
     readonly id: string;

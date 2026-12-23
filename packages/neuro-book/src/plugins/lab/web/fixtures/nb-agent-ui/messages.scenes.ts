@@ -1,10 +1,10 @@
 /**
- * “消息”视图的外框与列表（AgentMessages.md、AgentMessagesList.md）与加号的浮层内容（AgentAddBot.md）。头像是内联的图（产品里是 `nbook.bots` 的头像地址）。
+ * “消息”视图的外框与列表（AgentMessages.md、AgentMessagesList.md）、名单里联系人下面的一层（AgentChatTree.md）与加号的浮层内容（AgentAddBot.md）。头像是内联的图（产品里是 `nbook.bots` 的头像地址）。
  */
 
 import type {AgentAddBot} from "@notnotype/nb-agent-ui/lab";
-import type {AgentMessages, AgentMessagesList, AgentMessagesSegment} from "@notnotype/nb-agent-ui/vue";
-import type {MessagesAddBot, MessagesContactSection} from "@notnotype/nb-agent-ui";
+import type {AgentChatTree, AgentMessages, AgentMessagesList, AgentMessagesSegment} from "@notnotype/nb-agent-ui/vue";
+import type {MessagesAddBot, MessagesChatTree, MessagesContactSection} from "@notnotype/nb-agent-ui";
 
 import type {LabFixtureDefinition} from "../define";
 import {orderContacts, pluginOrderOf, withPinned} from "./messages-host";
@@ -44,6 +44,27 @@ const pinned = (sections: MessagesContactSection[], key: string): MessagesContac
 const PINNED = pinned(SECTIONS, "nbook.bots/vega");
 const PINNED_EN = pinned(SECTIONS_EN, "nbook.bots/vega");
 
+/** 一位 bot 的几场聊天：主聊天派过活，副聊天各有动静。 */
+const TREE: MessagesChatTree = {
+    open: true,
+    state: {kind: "ready"},
+    chats: [
+        {sessionId: "bot-lyra", main: true, title: "主聊天", at: now - 5 * 60_000, unread: 2, activity: "running", unavailable: null, open: false, works: [
+            {id: "t1", title: "查霜降的旧俗", state: "wait", line: "", time: "1 分钟前"},
+            {id: "t2", title: "对一遍第五章的时间线", state: "run", line: "", time: "2:14"},
+            {id: "t3", title: "找三本写节气的散文", state: "fail", line: "", time: "8 分钟前"},
+            {id: "t4", title: "列出第二卷的伏笔", state: "done", line: "", time: "20 分钟前"},
+        ]},
+        {sessionId: "side-1", main: false, title: "第二卷大纲", at: now - 40 * 60_000, unread: 0, activity: "waiting", unavailable: null, open: false, works: [{id: "t5", title: "核对人名用字", state: "wait", line: "", time: "3 分钟前"}]},
+        {sessionId: "side-2", main: false, title: "人名推敲，和星璃一起给第三卷的配角起名", at: now - 26 * 3_600_000, unread: 3, activity: "idle", unavailable: null, open: false, works: []},
+        {sessionId: "side-3", main: false, title: "新聊天", at: now - 60_000, unread: 0, activity: "running", unavailable: null, open: false, works: []},
+    ],
+    creating: false,
+    problem: null,
+    files: {open: false, attention: null},
+};
+const withTree = (sections: MessagesContactSection[], open: boolean): MessagesContactSection[] => sections.map((section) => ({...section, contacts: section.contacts.map((contact, index) => ({...contact, othersUnread: index === 0, tree: {...TREE, open: open && index === 0, chats: TREE.chats.map((chat) => ({...chat, open: chat.main}))}}))}));
+
 type FrameScene = LabFixtureDefinition<typeof AgentMessages>["scenes"][number];
 // 场景名以 docked 开头的挂替身侧轨（AgentMessagesFixture.vue），`placement` 由夹具换成侧轨的两个元素；带 -200、-420 的按那个轨宽展开。
 const frame = {placement: {kind: "none" as const}, sections: SECTIONS, selected: {kind: "contact" as const, key: "nbook.bots/lyra"}, now, locale: "zh-CN" as const, addBot: {open: false, presets: PRESETS, creating: null, problem: null}};
@@ -52,7 +73,7 @@ const shut = {...frame, expanded: false};
 const open = {...frame, expanded: true};
 
 export const agentMessagesScenes: FrameScene[] = [
-    {id: "docked", label: "停靠在右轨，收着：一组 bot 头像，底段是展开按钮；当前 bot 竖条、未读数字、等你处理的圆点", input: {props: shut, model}},
+    {id: "docked", label: "停靠在右轨，收着：一组 bot 头像，底段是展开按钮；当前 bot 描一圈、未读数字、等你处理的圆点", input: {props: shut, model}},
     {id: "docked-session", label: "停靠收着，聊天区开着一个没有归属的会话：没有哪个头像是当前", input: {props: {...shut, selected: {kind: "session", id: "s2"}}, model}},
     {id: "docked-weak", label: "停靠收着，右栏隐藏或拖到零：当前退成弱描边", input: {props: {...shut, weak: true}, model}},
     {id: "docked-short", label: "停靠收着、高度不够：bot 并成“+N”，当前 bot 仍在", input: {props: {...shut, sections: MANY, selected: {kind: "contact", key: "nbook.bots/extra-4"}}, model}},
@@ -60,7 +81,7 @@ export const agentMessagesScenes: FrameScene[] = [
     {id: "docked-expanded-status", label: "停靠展开：第二行写等你点头（警示色）与在做（蓝字）", input: {props: {...open, sections: STATUSED}, model}},
     {id: "docked-expanded-twelve", label: "停靠展开、12 个 bot：顶行出搜索按钮，点了整行换成输入框", input: {props: {...open, sections: TWELVE}, model}},
     {id: "docked-twelve", label: "停靠收着、12 个 bot：头像放不下的并成“+N”", input: {props: {...shut, sections: TWELVE}, model}},
-    {id: "docked-guest", label: "常驻：右栏当前是别的视图，头像还在、没有当前竖条", input: {props: shut, model}},
+    {id: "docked-guest", label: "常驻：右栏当前是别的视图，头像还在、没有当前那一圈", input: {props: shut, model}},
     {id: "docked-expanded-add", label: "加号的浮层：三个预设", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: null, problem: null}}, model}},
     {id: "docked-expanded-add-creating", label: "加号的浮层：正在建“资料员”，别的行不能点", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: "nbook.bots/researcher", problem: null}}, model}},
     {id: "docked-expanded-add-failed", label: "加号的浮层：建失败，原因写在那一行下面", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: null, problem: {presetId: "nbook.bots/editor", message: "没建成（storage-failed）"}}}, model}},
@@ -76,6 +97,10 @@ export const agentMessagesScenes: FrameScene[] = [
     {id: "docked-expanded-390-english-pinned", label: "英文 390 宽、展开，Vega 置顶了：图钉、“更多”与菜单是英文", input: {props: {...open, sections: PINNED_EN, locale: "en-US"}, model}},
     {id: "docked-390-english-pinned", label: "英文 390 宽、收着，Vega 置顶了：悬停提示“Vega, pinned”", input: {props: {...shut, sections: PINNED_EN, locale: "en-US"}, model}},
     // 浮动窗（ui/workbench-layout.md 输出 51）：视图段画在视图自己的右边缘。
+    {id: "docked-tree", label: "停靠收着：副聊天有新话的头像右下一个柔和的点", input: {props: {...shut, sections: withTree(SECTIONS, false)}, model}},
+    {id: "docked-expanded-tree-closed", label: "展开：每位 bot 行尾一个箭头，几场聊天缺省收着", input: {props: {...open, sections: withTree(SECTIONS, false)}, model}},
+    {id: "docked-expanded-tree", label: "展开星璃的几场聊天：当前标在里面那一场，主聊天派出去的活也展开着", input: {props: {...open, sections: withTree(SECTIONS, true), selectedSession: "side-1"}, model}},
+    {id: "docked-expanded-390-english-tree", label: "英文 390 宽、展开几场聊天", input: {props: {...open, sections: withTree(SECTIONS_EN, true), selectedSession: "bot-lyra", locale: "en-US"}, model}},
     {id: "edge", label: "画在右边缘（浮动窗），收着", input: {props: {...shut, placement: {kind: "edge", width: 48}}, model}},
     {id: "edge-expanded", label: "画在右边缘（浮动窗），展开 300", input: {props: {...open, placement: {kind: "edge", width: 300}}, model}},
 ];
@@ -114,4 +139,21 @@ export const agentAddBotScenes: AddBotScene[] = [
     {id: "loading", label: "读预设中（200 毫秒后才显示）", input: {props: {state: addBot({presets: {kind: "loading"}})}}},
     {id: "failed", label: "读不到预设：原因与重试", input: {props: {state: addBot({presets: {kind: "failed", message: "读不到可用的预设（disconnected）。"}})}}},
     {id: "english", label: "英文界面", input: {props: {state: addBot({}), locale: "en-US"}}},
+];
+
+// ─── 名单里联系人下面的一层 ──────────────────────────────────────────────
+
+type TreeScene = LabFixtureDefinition<typeof AgentChatTree>["scenes"][number];
+const TREE_SCENE = {name: "星璃", tree: TREE, selectedSession: "side-1", now, locale: "zh-CN" as const};
+export const agentChatTreeScenes: TreeScene[] = [
+    {id: "chats", label: "主聊天与三场副聊天：未读数字与一点、等你处理、在回复", input: {props: TREE_SCENE}},
+    {id: "works", label: "主聊天派出去的活展开：等你、在做、没成、做完，全部列出", input: {props: {...TREE_SCENE, tree: {...TREE, chats: TREE.chats.map((chat) => ({...chat, open: chat.main}))}}}},
+    {id: "files", label: "人设与记忆展开；人设改过还没应用，行上一个警示色的点", input: {props: {...TREE_SCENE, tree: {...TREE, files: {open: true, attention: "人设已变，应用后生效"}}}}},
+    {id: "unavailable", label: "一场副聊天的记录读不懂：感叹号，只能删", input: {props: {...TREE_SCENE, tree: {...TREE, chats: TREE.chats.map((chat) => (chat.sessionId === "side-3" ? {...chat, activity: "idle" as const, unavailable: "这场聊天的记录读不懂"} : chat))}}}},
+    {id: "many", label: "三十场：全部列出，不收成“再显示 N 个”", input: {props: {...TREE_SCENE, tree: {...TREE, chats: [...TREE.chats, ...Array.from({length: 26}, (_, index) => ({...TREE.chats[2]!, sessionId: `many-${index}`, title: `第 ${index + 1} 次对稿`, unread: 0, works: []}))]}}}},
+    {id: "creating", label: "正在新开一场", input: {props: {...TREE_SCENE, tree: {...TREE, creating: true}}}},
+    {id: "problem", label: "新开没成：原因写在下面", input: {props: {...TREE_SCENE, tree: {...TREE, problem: "聊天已经满 100 场，删掉几场再开。"}}}},
+    {id: "loading", label: "还在读", input: {props: {...TREE_SCENE, tree: {...TREE, state: {kind: "loading"}, chats: []}}}},
+    {id: "failed", label: "读不到：原因与重试", input: {props: {...TREE_SCENE, tree: {...TREE, state: {kind: "failed", message: "读不到聊天（disconnected）。"}, chats: []}}}},
+    {id: "english", label: "英文", input: {props: {...TREE_SCENE, name: "Lyra", locale: "en-US"}}},
 ];

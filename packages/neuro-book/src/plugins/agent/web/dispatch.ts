@@ -44,6 +44,8 @@ export interface Work {
     readonly running: readonly {readonly sessionId: string; readonly runId: string}[];
     /** 整枝等你的事项，按树的次序。 */
     readonly pending: readonly TreePending[];
+    /** 同一批事项，各带它所在的会话（委托单的确认卡答它们、写是谁在问）。 */
+    readonly asks: readonly {readonly from: TreeItem; readonly item: TreePending}[];
 }
 
 const DONE_REASONS = new Set(["completed", "finished"]);
@@ -61,11 +63,12 @@ function branchOf(head: TreeItem, children: ReadonlyMap<string, readonly TreeIte
 }
 
 function workOf(head: TreeItem, branch: readonly TreeItem[]): Work {
-    const pending = branch.flatMap((item) => item.pending ?? []);
+    const asks = branch.flatMap((from) => (from.pending ?? []).map((item) => ({from, item})));
+    const pending = asks.map((ask) => ask.item);
     const running = branch.flatMap((item) => (item.state !== "idle" && item.runId !== undefined ? [{sessionId: item.id, runId: item.runId}] : []));
     const last = head.runs.at(-1);
     const latest = Math.max(0, ...branch.map((item) => Math.max(item.startedAt ?? 0, item.runs.at(-1)?.endedAt ?? 0)));
-    const base = {id: head.id, title: head.name, profile: head.profile, pending, running};
+    const base = {id: head.id, title: head.name, profile: head.profile, pending, asks, running};
     if (pending.length > 0) return {...base, state: "wait", detail: {kind: "pending", pending: pending[0]!}, at: latest};
     if (branch.some((item) => item.state === "waiting")) return {...base, state: "wait", detail: {kind: "waiting"}, at: latest};
     if (branch.some((item) => item.state === "running" || item.state === "question")) {

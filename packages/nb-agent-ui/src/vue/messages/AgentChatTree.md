@@ -1,0 +1,56 @@
+---
+标签: [state:local, state:inject, env:portal]
+别名: ["名单的三层", "副聊天", "Chat tree"]
+---
+
+# AgentChatTree
+
+名单里一个联系人下面的一层（docs/specs/bots/delegates.md“名单的三层”）：主聊天与全部副聊天、每场派出去的活、人设与记忆。画在 `AgentMessagesList` 联系人那一行下面的 `Collapsible` 里。纯受控：聊天、活、哪一层展开着都由宿主给，组件只画、只发 `MessagesTreeAction`。
+
+## 布局与交互
+
+- 一场聊天一行（`data-chat`，按钮）：图标（主聊天是房子，`data-chat-main`；副聊天是气泡）、名字、此刻的状态（等你处理是举手、警示色；在回复是转圈、强调色；这一场不能用是感叹号、危险色，原因写在 `title` 与读屏名里）、未读（主聊天写数字，过 99 写 `99+`；副聊天只画一点，`data-chat-unread`）、最近一条的时间。开着的那一场（`selectedSession`）底色同名单的当前行，`aria-current`。点了发 `chat.open`。全部列出，不收成“再显示 N 个”。
+- 副聊天的行悬停或聚焦时露出“更多”（`data-chat-more`），占时间的位置；没有悬停的设备上一直露着。菜单两项：
+  - “改名”：这一行换成输入框（`data-chat-rename`），原名选中。`Enter` 或焦点离开存下（`chat.rename`），`Esc` 不存；空白或没改过不发。键盘结束的，焦点回到这一行。
+  - “删除聊天…”：先开确认框（nb-ui `AlertDialog`，`data-chat-remove-points` 列出后果）。确认后发 `chat.remove`，宿主删完调 `settled`：交 null 关框，交原因就写在框里、框留着。
+  - 不能用的一场只有“删除聊天…”；主聊天没有菜单。
+- 有派出去的活的一场，行尾多一个箭头（`data-chat-toggle`，`aria-expanded`），点了发 `chat.toggle`。展开后一件一行（`data-tree-work`）：状态图标、标题、时间；点了发 `work.show`。在跑、等你的那几件悬停或聚焦时，时间的位置换成停掉（`data-tree-stop`，发 `work.stop`）。
+- “新聊天”（`data-chat-new`）：发 `chat.create`；`creating` 时转圈、不再发。没成的原因（`problem`）写在它下面。
+- “人设与记忆”（`data-tree-files-toggle`）：点了发 `files.toggle`，展开是“人设”“记忆”两行（`data-tree-file`，发 `files.open`）。有要注意的事（`attention`）时行上一个警示色的点，内容在 `title` 与读屏文字里。`files` 为 null 时没有这一组。
+
+## 数据
+
+```ts
+type AgentChatTreeProps = {
+    /** 联系人的名字：读屏名与删除确认里写它。 */
+    name: string;
+    tree: MessagesChatTree;
+    /** 聊天区开着的会话。 */
+    selectedSession: string | null;
+    /** 时间列按它算。 */
+    now: number;
+    locale?: AgentLocale;
+};
+
+type AgentChatTreeEmits = {
+    (e: "action", action: MessagesTreeAction): void;
+};
+```
+
+类型 `MessagesChatTree`、`MessagesChat`、`MessagesTreeAction` 见 `src/types.ts`。
+
+## 状态
+
+- 加载中写“正在加载…”；读失败写原因与“重试”（`tree.retry`），上次读到的聊天照列。
+- 一场的活还没读到（`works` 为 null）或一件都没有：没有箭头。
+
+过渡：两处展开与收起用 `Collapsible` 的高度过渡；箭头转向、行尾的“更多”与“停掉”露出藏起淡入淡出（`--motion-fast`）。减少动效时令牌为 0。
+
+## 不支持
+
+- 不排序、不筛选、不截断：按宿主给的顺序全部列出。
+- 不画活的经过：点一件由宿主打开委托单（`AgentDelegates`）。
+
+## 隐藏通道理由
+
+`state:inject`：翻译端口（`provideAgentText`）。`state:local`：正在改名的那一行与写到一半的名字；确认框要删的那一场（退场过渡中标题还要用它）。`env:portal`：行的菜单（`DropdownMenu`）与确认框（`AlertDialog`）渲染到 `body`。

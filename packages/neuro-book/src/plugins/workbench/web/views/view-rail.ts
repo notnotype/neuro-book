@@ -11,7 +11,7 @@ import type {ViewContext} from "../contracts";
 
 /** 侧轨给视图段的两个位置：工作台自己按元素用；交给视图时就是共用合同的 `ViewRailPlacement`。 */
 export type RailPlacement =
-    | {readonly kind: "rail"; readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null; readonly guest: boolean; readonly width: number; readonly tooNarrow: boolean}
+    | {readonly kind: "rail"; readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null; readonly guest: boolean; readonly side: "start" | "end"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "window"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "none"};
 
@@ -30,7 +30,7 @@ const NONE: RailPlacement = {kind: "none"};
 function samePlacement(current: RailPlacement, next: RailPlacement): boolean {
     if (current.kind === "none" || next.kind === "none") return current.kind === next.kind;
     if (current.width !== next.width || current.tooNarrow !== next.tooNarrow) return false;
-    if (current.kind === "rail") return next.kind === "rail" && current.main === next.main && current.foot === next.foot && current.head === next.head && current.guest === next.guest;
+    if (current.kind === "rail") return next.kind === "rail" && current.main === next.main && current.foot === next.foot && current.head === next.head && current.guest === next.guest && current.side === next.side;
     return next.kind === "window";
 }
 

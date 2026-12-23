@@ -32,6 +32,8 @@ export interface ProjectedScene {
     readonly hideAuxiliaryRail: boolean;
     /** 允许无编辑区时由右栏自身为侧轨提供展开预算（Agent 纯舞台模式）。 */
     readonly allowStageRailFallback: boolean;
+    /** 右栏是主舞台：它的侧轨（联系人）在最左、舞台居中、对照文档在右，和 IDE 里的次序反过来（只换呈现，不改文档）。 */
+    readonly auxiliaryLeading: boolean;
     /** 场景里 Agent 舞台与编辑区并排对照时，给右栏一个宽敞的呈现宽度（不改 IDE 意图）。 */
     readonly stageAuxiliaryWidth?: number;
     /** 侧栏收起时的窄轨卡片宽；没有声明时不带，侧栏收到零。 */
@@ -180,9 +182,9 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         if (!panelOpen) addRegionPanels(next, "panel", removed);
     }
 
-    // Agent 景打开“对照文档”时，给右栏留出宽敞的 56% 主舞台宽度（同时确保编辑区至少保留 280px）
+    // Agent 景打开“对照文档”时三座岛的配比：舞台占窗口的 52%，剩下的给左边的联系人与右边的对照文档（文档至少 360px，里面含收着的侧轨）
     const stageAuxiliaryWidth = isStage && showEditorWithStage && viewportWidth > 0
-        ? Math.max(460, Math.min(Math.round(viewportWidth * 0.56), Math.max(460, viewportWidth - 360)))
+        ? Math.max(460, Math.min(Math.round(viewportWidth * 0.52), Math.max(460, viewportWidth - 360)))
         : undefined;
 
     return {
@@ -191,6 +193,7 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         unboundedAuxiliaryBar: isStage,
         hideAuxiliaryRail: agentMode === "floating",
         allowStageRailFallback: soloStage,
+        auxiliaryLeading: isStage,
         ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
         ...(decl.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: decl.collapsedRailWidth}),
     };

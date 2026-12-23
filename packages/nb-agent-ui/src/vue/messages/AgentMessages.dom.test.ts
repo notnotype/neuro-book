@@ -109,11 +109,11 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("收着：当前 bot 带 aria-current 与竖条；未读写数字、等你处理是另一种形状的点；名称带未读与等你处理", () => {
+    it("收着：当前 bot 带 aria-current 与一圈；未读写数字、等你处理是另一种形状的点；名称带未读与等你处理", () => {
         const {wrapper} = mountFrame();
         const [lyra, vega, nova] = $$("[data-strip-contact]");
         expect([lyra!.getAttribute("aria-current"), vega!.getAttribute("aria-current")]).toEqual(["true", null]);
-        expect(lyra!.closest(".acv-segment__row")!.querySelector(".acv-segment__bar")!.hasAttribute("data-shown")).toBe(true);
+        expect(lyra!.closest(".acv-segment__row")!.querySelector(".acv-segment__ring")!.hasAttribute("data-shown")).toBe(true);
         expect(lyra!.querySelector(".acv-segment__count")?.textContent).toBe("2");
         expect([vega!.hasAttribute("data-strip-waiting"), vega!.querySelector(".acv-segment__dot") !== null, vega!.querySelector(".acv-segment__count")]).toEqual([true, true, null]);
         expect(nova!.querySelector(".acv-segment__count, .acv-segment__dot")).toBeNull();
@@ -124,7 +124,7 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
     it("常驻（guest，右栏当前是别的视图）：头像照样在、能点，但没有哪个是当前", () => {
         const {wrapper, events} = mountFrame({guest: true});
         expect($$("[data-strip-contact]").map((item) => item.getAttribute("aria-current"))).toEqual([null, null, null]);
-        expect($$(".acv-segment__bar[data-shown]")).toHaveLength(0);
+        expect($$(".acv-segment__ring[data-shown]")).toHaveLength(0);
         $("[data-strip-contact='nbook.bots/vega']")!.click();
         expect(events).toEqual([["open-contact", "nbook.bots/vega"]]);
         wrapper.unmount();

@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -33,9 +33,10 @@ import type {OwnerRoots} from "../shared/owner-roots";
 import {MAIN_PROFILE} from "../shared/contracts";
 import {isSlashEffect} from "../shared/slash-effect";
 import type {SlashEffect} from "../shared/slash-effect";
-import {AGENT_MODE_NAMES, AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shared/permissions";
-import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
-import {rulesToRemember} from "./permission-rules";
+import {AGENT_MODE_NAMES, AGENT_MODES_EXTENSION} from "../shared/permissions";
+import type {AgentMode, Rule} from "../shared/permissions";
+import {fetchApprovalPreview, pendingView, resolvePending} from "./pending-view";
+import type {PendingResolution, PendingViewDeps} from "./pending-view";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
@@ -46,8 +47,7 @@ import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
 import {heldReason} from "./held-reason";
 import {approvalSource} from "./approval-cause";
-import type {ApprovalRequest} from "./approval-view";
-import {approvalPreviewView, approvalView, displayToolName, readChunks} from "./approval-view";
+import {displayToolName, readChunks} from "./approval-view";
 import {toolFailureText} from "./tool-failure-text";
 import {mergeHeld} from "./resume-merge";
 import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
@@ -203,10 +203,6 @@ function changesResolvedModel(event: unknown): boolean {
 }
 
 /**
- * 事项是不是代码里调的工具的（eval 里的 `tool.write`），交回外层工具的 id：本会话的从适配器取（事件上的 `within`）；后代会话的
- * 事项来自会话树，项里不带事件上的字段，只有审批的原文里带着。后代会话里提问的原文没有，取不到，向导不写来源（已知限制）。
- */
-/**
  * 进行中的调用（ctx `activeCalls`，含它们的那一轮不自动收起，conversation.md 输出 33、36）：在跑、等用户或等父 Agent 的后代
  * 跟着的那次调用，在跑或在问的任务，以及结束了而回执还没交进会话的任务。最后一种也要算：子树推送常先于父会话取回执的那次运行
  * 到窗口，不算的话这一轮先收起，那次运行一开始又展开。子代理的任务在两边都有（后代的 `runInvocation` 与任务的 `invocation`
@@ -217,12 +213,6 @@ export function activeCallsOf(tree: readonly TreeItem[], jobs: readonly JobItem[
         ...tree.flatMap((item) => (item.state !== "idle" && item.runInvocation !== undefined ? [item.runInvocation] : [])),
         ...jobs.flatMap((item) => (item.state === "running" || item.state === "question" || item.awaitingReceipt === true ? [item.invocation] : [])),
     ])].sort();
-}
-
-export function pendingWithin(item: {readonly within?: {readonly tool: string}; readonly request: unknown}): string | undefined {
-    if (item.within !== undefined) return item.within.tool;
-    const request = item.request as {within?: {tool?: unknown}} | null | undefined;
-    return typeof request?.within?.tool === "string" ? request.within.tool : undefined;
 }
 
 export interface SessionHostDeps {
@@ -799,7 +789,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     function loadPreview(target: Current, id: string, session: string): void {
         previews.set(id, {state: "loading"});
         void (async () => {
-            const view = await fetchPreview(session, id);
+            const view = await fetchApprovalPreview(remote, session, id);
             if (current !== target) return;
             previews.set(id, view);
             bump();
@@ -1092,12 +1082,6 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const {token} = result.value;
         const text = await readChunks((index) => remote.previewChunk({token, index}));
         return text === null ? null : JSON.parse(text) as PreviewResult;
-    }
-
-    async function fetchPreview(session: string, interactionId: string): Promise<ApprovalPreviewView> {
-        const result = await remote.approvalPreview({sessionId: session, interactionId});
-        if (!result.ok) return {state: "failed"};
-        return approvalPreviewView(result.value, (token, index) => remote.previewChunk({token, index}));
     }
 
     let cancelTick: (() => void) | null = null;
@@ -1888,41 +1872,21 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const remindersOf = (target: Current): readonly OwnerReminder[] => target.owner === null || target.owner === undefined ? [] : remindersFor(target.owner, target.id);
 
     /** `sessionId`：事项所在的会话（停靠区里后代的事项）；缺省是当前会话。 */
-    async function resolveInput(id: string, resolutions: {kind: "approval"; decision: "allow" | "allow-session" | "allow-always" | "deny"; note?: string} | {kind: "mode-switch"; answer: {approved: boolean; approvalMode?: string; note?: string}} | {kind: "question"; answer: {text: string; data: {answers: unknown}}}, sessionId?: string): Promise<void> {
+    async function resolveInput(id: string, resolution: PendingResolution, sessionId?: string): Promise<void> {
         const target = current;
         if (target === null) return;
         const session = sessionId ?? target.id;
-        if (resolutions.kind === "approval" && resolutions.decision === "allow-always") {
-            const request = session === target.id
-                ? target.transcript.pending().find((item) => item.id === id)?.request
-                : target.tree.find((child) => child.id === session)?.pending?.find((item) => item.id === id)?.request;
-            const rules = rulesToRemember((request ?? {}) as {tool?: string; remember?: unknown});
-            // 存不下也批准：用户已经点了同意，这次与本会话不受影响，只是下次还会问（输出 23）。
-            const saved = rules.length === 0 ? null : await deps.rememberRules(rules);
-            await resolveInput(id, {kind: "approval", decision: "allow-session"}, sessionId);
-            if (saved?.ok === false && current === target) {
-                notice = agentText("conversation.reject.ruleNotSaved", {code: saved.code});
-                bump();
-            }
-            return;
-        }
-        const answer = resolutions.kind === "mode-switch"
-            // 内核要求回答有文字，写进日志；工具看的是 `data`。
-            ? {text: resolutions.answer.note ?? deps.text.t(agentText(resolutions.answer.approved ? "conversation.modeSwitch.approved" : "conversation.modeSwitch.declined")), data: resolutions.answer}
-            : resolutions.kind === "question" ? resolutions.answer : null;
-        const result = answer === null && resolutions.kind === "approval"
-            ? await remote.resolve({sessionId: session, commandId: commandId(), id, decision: resolutions.decision, ...(resolutions.note === undefined ? {} : {note: resolutions.note})})
-            : await remote.resolve({sessionId: session, commandId: commandId(), id, decision: "answer", answer: answer as never});
-        // 别的窗口先答了：向导跟着服务端的状态走，不报错（输出 14）。
-        if (!result.ok && result.code !== "already-answered" && result.code !== "unknown-interaction" && current === target) {
-            notice = agentText("conversation.reject.other", {code: result.code});
+        const request = session === target.id
+            ? target.transcript.pending().find((item) => item.id === id)?.request
+            : target.tree.find((child) => child.id === session)?.pending?.find((item) => item.id === id)?.request;
+        const problem = await resolvePending({sessionId: session, id, request}, resolution, {remote, rememberRules: deps.rememberRules, newId: commandId, translate: (ref) => deps.text.t(ref)});
+        if (problem !== null && current === target) {
+            notice = problem;
             bump();
         }
     }
 
     const modeLabel = (mode: string): string => deps.text.t(AGENT_MODE_NAMES[mode as AgentMode]);
-    /** 门的询问写的是问的那一刻、那个会话的模式（`cause.mode`），日志里的可能是这里不认识的：照写 id，不取不存在的文案。 */
-    const gateModeName = (mode: string): string => (MODE_OPTIONS.some((option) => option.key === mode) ? modeLabel(mode) : mode);
     /** 还没有会话时选的模式：建好会话、第一次发送之前提交，这样能先开 `plan` 再发第一条（modes.md 输出 7）。 */
     let draftMode: AgentMode = "normal";
     const modeOfCurrent = (target: Current | null): AgentMode => (target === null ? draftMode : ((target.transcript.meta()?.extensionSettings[AGENT_MODES_EXTENSION]?.mode ?? "normal") as AgentMode));
@@ -2363,7 +2327,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 else await startInterrupted(target);
                 return;
             case "input.submit":
-                await resolveInput(action.batchKey, action.resolutions as never, action.sessionId);
+                await resolveInput(action.batchKey, action.resolutions as PendingResolution, action.sessionId);
                 return;
             case "wizard.state":
                 wizardState = action.state;
@@ -2530,36 +2494,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
     }
 
-    /** 一个等用户的事项换成视图要的样子；`source` 是后代会话的（停靠区标来源），`async` 是异步提问。 */
-    function pendingView(item: {readonly id: string; readonly callId: string; readonly kind: "approval" | "question"; readonly request: unknown; readonly within?: {readonly tool: string}}, extra: {readonly source?: {sessionId: string; name: string; icon: string}; readonly async?: true; readonly approvalMode?: string}): PendingInputView {
-        const request = (item.request ?? {}) as ApprovalRequest & {data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
-        const withinTool = pendingWithin(item);
-        const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool)}})};
-        if (item.kind === "approval") {
-            return approvalView({id: item.id, callId: item.callId, request, preview: previews.get(item.id)}, common, {card: deps.approvalCard, translate: (ref) => deps.text.t(ref), modeName: gateModeName});
-        }
-        const data = request.data;
-        if (data !== undefined && "kind" in data && data.kind === MODE_SWITCH_KIND) {
-            return {
-                ...common,
-                kind: "mode-switch",
-                id: item.id,
-                toolCallId: item.callId,
-                fromLabel: modeLabel(data.from),
-                toLabel: modeLabel(data.to),
-                ...(data.plan === undefined ? {} : {plan: data.plan}),
-                // 后代会话的模式宿主不知道（`tree` 项里没有）：不给，向导就不问。
-                ...(extra.source === undefined ? {approval: {options: [...APPROVAL_OPTIONS], value: extra.approvalMode ?? "ask"}} : {}),
-            };
-        }
-        return {...common, kind: "question", id: item.id, toolCallId: item.callId, questions: (data as {questions?: PendingQuestionView[]} | undefined)?.questions ?? []};
-    }
+    const pendingDeps: PendingViewDeps = {card: deps.approvalCard, translate: (ref) => deps.text.t(ref), preview: (id) => previews.get(id)};
 
     /** 这个会话自己的事项（同步的阻塞、异步的停靠），加上后代等用户的事项（停靠，标来源；conversation.md 输出 34）。 */
     function pendingViews(target: Current): PendingInputView[] {
         const settings = (target.transcript.meta()?.settings ?? {}) as {approvalMode?: string};
-        const own = target.transcript.pending().map((item) => pendingView(item, {...(item.async === true ? {async: true as const} : {}), ...(settings.approvalMode === undefined ? {} : {approvalMode: settings.approvalMode})}));
-        const descendants = target.tree.flatMap((child) => (child.pending ?? []).map((item) => pendingView(item, {source: {sessionId: child.id, name: child.name ?? deps.profiles().find((entry) => entry.key === child.profile)?.name ?? child.id, icon: child.profileIcon ?? "i-lucide-bot"}})));
+        const own = target.transcript.pending().map((item) => pendingView(item, {...(item.async === true ? {async: true as const} : {}), ...(settings.approvalMode === undefined ? {} : {approvalMode: settings.approvalMode})}, pendingDeps));
+        const descendants = target.tree.flatMap((child) => (child.pending ?? []).map((item) => pendingView(item, {source: {sessionId: child.id, name: child.name ?? deps.profiles().find((entry) => entry.key === child.profile)?.name ?? child.id, icon: child.profileIcon ?? "i-lucide-bot"}}, pendingDeps)));
         return [...own, ...descendants];
     }
 

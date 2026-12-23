@@ -18,7 +18,7 @@ owners:
 - 聊天不绑书：记录里留着 `project`，第一版恒为 null，作品照主对话的规则用参数指明。
 - 主聊天不能收起、不能删除，也不能换成别的一场。
 - 不把一场聊天的历史合并、搬到另一场；删掉的聊天没有恢复入口，日志留在会话库里。
-- 界面（聊天清单、入口、派出的会话）不在这里。
+- 界面（聊天清单、入口、派出的会话）在 [`delegates.md`](delegates.md)。
 - 日程发到哪一场不在这里（[`schedule.md`](schedule.md)）。
 - 已知限制：
   - 副聊天的未读按“正常完成、有回复的运行”数，主聊天按最终回复的条数数；一次运行里有几条最终回复时两者差几条。
@@ -122,6 +122,6 @@ Smoke：`packages/neuro-book/src/plugins/bots/chats.test.ts`、`retire.test.ts`�
 ## 证据
 
 - 批准依据：[w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md) 第二、六、八节；第十节四条按开发者的答复，由实现这一片的派工说明转达。
-- 实现入口：[`backend/chats.ts`](../../../packages/neuro-book/src/plugins/bots/backend/chats.ts)（记录、新开、删除、未读与 `chats`）、[`backend/retire.ts`](../../../packages/neuro-book/src/plugins/bots/backend/retire.ts)（退役）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（“看到”）、[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（写授权）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程方法）、[`web/side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)（窗口侧的数据，还没有界面用它）。
+- 实现入口：[`backend/chats.ts`](../../../packages/neuro-book/src/plugins/bots/backend/chats.ts)（记录、新开、删除、未读与 `chats`）、[`backend/retire.ts`](../../../packages/neuro-book/src/plugins/bots/backend/retire.ts)（退役）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（“看到”）、[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（写授权）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程方法）、[`web/side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)（窗口侧的数据，界面见 [`delegates.md`](delegates.md)）。
 - 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（测试名标着验收编号）；删除与退役（输出 11、12，验收 7、8）：[`retire.test.ts`](../../../packages/neuro-book/src/plugins/bots/retire.test.ts)。验收 1 的老状态根由上一版的代码生成，来历见 [`testing/fixtures/pre-chats/README.md`](../../../packages/neuro-book/src/plugins/bots/testing/fixtures/pre-chats/README.md)。
 - Smoke：`chats.test.ts`；内存与耗时的探针（2026-12-22，本机，10 场各 10,014 条事件、日志各 4.36 MB，同一进程里堆回收后读数）：堆 49.7 MB，开一场后 61.6 MB，十场都开着 166.1 MB，每场约 11.6 MB；打开一场 615 毫秒，其余九场同时打开 3,226 毫秒（负载约 370，耗时只作上限参考）。全关着时 `list()` 1.8 毫秒，11 项的 `chats()` 7.8 毫秒。在设计定的 300 MB 之内，不做检查点快照。

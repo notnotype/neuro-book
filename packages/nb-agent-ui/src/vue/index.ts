@@ -14,6 +14,8 @@ export {default as AgentSessionPanel} from "./AgentSessionPanel.vue";
 export {default as AgentMessages} from "./messages/AgentMessages.vue";
 export {default as AgentWorkTray} from "./work/AgentWorkTray.vue";
 export {default as AgentWorkGroups} from "./work/AgentWorkGroups.vue";
+export {default as AgentDelegates} from "./work/AgentDelegates.vue";
+export {default as AgentChatTree} from "./messages/AgentChatTree.vue";
 export {default as AgentMessagesList} from "./messages/AgentMessagesList.vue";
 export {default as AgentMessagesSegment} from "./messages/AgentMessagesSegment.vue";
 export type {MessagesSegmentPlacement} from "./messages/placement";

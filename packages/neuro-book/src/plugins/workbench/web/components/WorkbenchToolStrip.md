@@ -75,6 +75,8 @@ type Props = {
     label: string;
     /** 哪个区域的侧轨；默认 `sidebar`（活动栏）。`auxiliarybar` 是右轨：没有底段，提示朝左开。 */
     region?: "sidebar" | "auxiliarybar";
+    /** 在区域的哪一边；不给时按区域（左轨在前、右轨在后）。右栏是主舞台时右轨排到前面，提示、手柄与贴边跟着换。 */
+    side?: "start" | "end";
     /** 和区域的卡片相连（表面给的）；默认 false。 */
     joined?: boolean;
     /** “更多”按钮的名称。必填。 */

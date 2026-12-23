@@ -11,20 +11,20 @@
 
 ## 布局与交互
 
-- **展开收起按钮**（`data-rail-toggle`、`data-messages-segment-toggle`，可访问名“展开”，`aria-expanded` 写状态，发 `toggle-expanded`）是视图段自己的（docs/specs/ui/workbench-layout.md 输出 50 的“三段”），右轨与浮动窗都是它：在底段，收着时是底段唯一的一项，展开时在名单右下角。两种是同一个元素，都带 `data-rail-item`（进侧轨的工具条），焦点跟着它走，不经 body。收着且 `tooNarrow` 时悬停与读屏描述给“窗口太窄”，按钮带 `data-rail-too-narrow`。
+- **展开收起按钮**（`data-rail-toggle`、`data-messages-segment-toggle`，可访问名“展开”，`aria-expanded` 写状态，发 `toggle-expanded`）是视图段自己的（docs/specs/ui/workbench-layout.md 输出 50 的“三段”），右轨与浮动窗都是它：在底段，收着时是底段唯一的一项，展开时在名单靠窗口外缘的下角。两种是同一个元素，都带 `data-rail-item`（进侧轨的工具条），焦点跟着它走，不经 body。收着且 `tooNarrow` 时悬停与读屏描述给“窗口太窄”，按钮带 `data-rail-too-narrow`。
 - **收着**（中段，从上到下）：
   - 一条短线（和上面的入口带分开）。
-  - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 在头像外侧（侧轨的外缘一侧）有一条竖条，`aria-current`；换当前 bot 时竖条淡出淡入。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。
+  - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 的头像外有一圈强调色，`aria-current`；换当前 bot 时圈淡出淡入。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。副聊天有新话（`othersUnread`）是右下角一个柔和的点（`data-strip-others-unread`），悬停提示与读屏名写“副聊天有新话”。
     放几个按中段量到的高度算（`src/messages-segment-fit.ts`，每格 40）：放不下时最后一个位置换成“+N”（`data-strip-more`），当前 bot 顶替最后一个头像；“+N”上画藏起来的那些的合计：有等你处理的写 warning 圆点（`data-strip-more-waiting`），不然有未读写未读合计（`data-strip-more-unread`）。点“+N”发 `show-list`，宿主请求展开，展开好了调 expose 的 `focusSearch()`。
     置顶的 bot（`pinnedAt` 不为空）头像上不画标记（位置不够），按钮写 `data-contact-pinned`，悬停提示写“<名字>，已置顶”，读屏名多“已置顶”（和未读、等你处理拼在一起）。
     头像上按右键、`ContextMenu` 键或 Shift+F10 出置顶菜单，同 `AgentMessagesList` 的行（一项“置顶”或“取消置顶”，选了发 `pin-contact`，不改本地次序；头像上置顶不滚动任何东西，交出的 `settled` 什么都不做）；菜单因选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像，点到菜单外的不抢；展开时菜单关掉。菜单关掉时有 `ContextMenu` 自己的离场过渡（同 `AgentMessagesList`）。联系人的 `pinnable` 为 false 时头像上没有菜单，右键与按键不拦。
     `sections` 的次序变了（宿主重排）时，焦点在某个头像上的，重排之后仍在这个 bot 的头像上，不滚动；它被收进“+N”时落到“+N”上。头像直接换位，没有移动的过渡：放几个按高度截，又在展开收起的位移过渡里，离场的头像与两套位移会互相干扰。
-  - `weak` 为真（区域隐藏或拖到零）时当前 bot 的竖条换成弱的颜色（`--border-strong`，故意不显眼：读屏仍按 `aria-current`），根上写 `data-rail-weak`。
-  - `guest` 为真（视图段是常驻的、借给了别的容器，docs/specs/ui/workbench-layout.md 输出 50 的“常驻的视图段”）时没有哪个头像是当前：不画竖条、不写 `aria-current`。点头像照常发 `open-contact`，由宿主切回消息视图。
+  - `weak` 为真（区域隐藏或拖到零）时当前 bot 的圈换成弱的颜色（`--border-strong`，故意不显眼：读屏仍按 `aria-current`），根上写 `data-rail-weak`。
+  - `guest` 为真（视图段是常驻的、借给了别的容器，docs/specs/ui/workbench-layout.md 输出 50 的“常驻的视图段”）时没有哪个头像是当前：不画圈、不写 `aria-current`。点头像照常发 `open-contact`，由宿主切回消息视图。
 - **展开**：中段是 `AgentMessagesList`，宽由宿主给，顶行送进 `head`。名单在展开之后淡入，晚于宽度过渡（`--motion-layout`）开始，宽度长出来的过程中不挤着显示名字；减少动效时直接显示。收起时名单直接拿掉，搜索词经 `v-model:botQuery` 留在宿主。
 - 收着时每个可聚焦项带 `data-rail-item`：侧轨把它们和入口排成一条，统一管 Tab 与方向键。不给 `targets` 时没有侧轨来管，每一项照常可 Tab。
 - 换位置（侧轨与右边缘之间、侧轨换了元素）之后放回焦点与滚动位置：浏览器里被搬动的节点会丢焦点、滚动回到顶。平时就记（`focusin` 记最后获得焦点的一项，滚动在捕获阶段记每个滚过的元素），换位置时再取已经晚了：右轨的元素先被拆掉。用户自己把焦点挪出视图段时清掉记下的焦点；被拆掉、藏起来丢的不算，搬完即使工作台已把焦点交给了标签或外壳根也放回来。
-- 悬停提示在左边（`tooltipSide`，缺省 `left`：消息视图只停右轨与右边缘）；展开时底段按钮的提示在上面。
+- `side` 是侧轨在聊天区的哪一边：缺省 `end`（右轨），消息视图升格成主舞台时是 `start`（左轨）。它定三件事：悬停提示朝聊天区开（右轨向左、左轨向右；展开时底段按钮的提示在上面）、展开时名单与底段按钮贴着不动的那条外缘、按钮图标的朝向。
 - 按钮的颜色跟着工作台侧轨的皮肤变量（`--skin-activitybar-foreground`、`-hover`、`-active`、`-surface`），宿主没给时用 nb-ui 的正文与悬停色。
 
 ## 数据
@@ -36,6 +36,8 @@ type AgentMessagesSegmentProps = {
     targets?: {main: HTMLElement; foot: HTMLElement; head?: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
     selected: {kind: "contact"; key: string} | {kind: "session"; id: string} | null;
+    /** 聊天区开着的会话，交给名单（见 AgentMessagesList）。默认 null。 */
+    selectedSession?: string | null;
     /** 搜索词（`v-model:botQuery`）；不绑时组件自己记。 */
     botQuery?: string;
     /** 区域隐藏或拖到零：“当前”退成弱描边。默认 false。 */
@@ -48,7 +50,8 @@ type AgentMessagesSegmentProps = {
     addBot?: MessagesAddBot | null;
     now: number;
     locale?: AgentLocale;
-    tooltipSide?: "left" | "right";
+    /** 侧轨在聊天区的哪一边。默认 "end"。 */
+    side?: "start" | "end";
 };
 
 type AgentMessagesSegmentEmits = {
@@ -65,6 +68,8 @@ type AgentMessagesSegmentEmits = {
     (e: "add-bot", presetId: string): void;
     /** 在头像或名单行的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”；宿主有了结果时调 `settled`（见 AgentMessagesList）。 */
     (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
+    /** 名单里联系人下面那一层的动作（见 AgentMessagesList）。 */
+    (e: "tree", key: string, action: MessagesTreeAction): void;
 };
 ```
 

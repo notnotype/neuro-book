@@ -34,6 +34,14 @@ function problemText(problem: NonNullable<BotUnavailable["problem"]>, t: Text): 
 /** 一场副聊天的记录不能用（chats.md 输出 9）时盖在聊天区上的文字。 */
 export const chatUnavailableText = (code: ChatUnavailableCode, t: Text): string => (code === "record-invalid" ? t("unavailable.chatRecordInvalid") : t("unavailable.chatUnsupportedBackend"));
 
+/** 新开、删除一场聊天没成的原因（chats.md“失败与恢复”）；没有专门说法的写上码。 */
+export function chatFailureText(step: "create" | "remove", code: string, t: Text): string {
+    if (code === "too-many-chats") return t("chats.tooMany");
+    if (code === "unknown-bot") return t("chats.unknownBot");
+    if (code === "storage-failed") return t("chats.storageFailed");
+    return step === "create" ? t("chats.createFailed", {code}) : t("chats.removeFailed", {code});
+}
+
 export function unavailableText(reason: BotUnavailable, t: Text): string {
     const key = reason.profile;
     switch (reason.code) {

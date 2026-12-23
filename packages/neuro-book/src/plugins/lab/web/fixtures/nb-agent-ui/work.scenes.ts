@@ -3,8 +3,8 @@
  * （docs/specs/agent/conversation.md 输出 83、84）。真实宿主怎样从会话树写出这些在 agent 插件的 work-tray.ts。
  */
 
-import type {AgentWorkGroups, AgentWorkTray} from "@notnotype/nb-agent-ui/vue";
-import type {AgentWorkDetailView, AgentWorkGroup, AgentWorkView} from "@notnotype/nb-agent-ui";
+import type {AgentDelegates, AgentWorkGroups, AgentWorkTray} from "@notnotype/nb-agent-ui/vue";
+import type {AgentDelegatesView, AgentDelegateView, AgentWorkDetailView, AgentWorkGroup, AgentWorkView, PendingInputView} from "@notnotype/nb-agent-ui";
 
 import type {LabFixtureDefinition} from "../define";
 
@@ -77,4 +77,48 @@ export const agentWorkGroupsScenes: GroupsScene[] = [
     {id: "highlight", label: "从聊天里点“在会话里看”：那一行标出来，藏在折叠里的整组露出", input: {props: {groups: GROUPS, highlight: {groupKey: "nbook.bots/lyra", workId: "w13"}, locale: "zh-CN"}}},
     {id: "failed", label: "一组读不到：原因与重试", input: {props: {groups: [group({key: "nbook.bots/lyra", name: "星璃", state: {kind: "failed", message: "读不到派出去的会话（disconnected）。"}, works: []})], locale: "zh-CN"}}},
     {id: "english", label: "英文", input: {props: {groups: GROUPS, locale: "en-US"}}},
+];
+
+// ─── 委托单 ──────────────────────────────────────────────────────────────
+
+type DelegatesScene = LabFixtureDefinition<typeof AgentDelegates>["scenes"][number];
+const CHATS = [{sessionId: "bot-lyra", title: "主聊天"}, {sessionId: "side-1", title: "第二卷大纲"}, {sessionId: "side-2", title: "人名推敲"}];
+const DELEGATES: AgentDelegateView[] = FOURTEEN.map((item, index) => ({...item, chat: CHATS[index % CHATS.length]!}));
+const from = {sessionId: "w0", name: "资料员", icon: "i-lucide-search"};
+const APPROVAL: PendingInputView = {
+    kind: "approval", id: "p1", toolCallId: "c1", tool: "edit", title: "修改《第五章》", summary: "把“立秋”改成“霜降”，一处", args: {path: "正文/第五章.md"}, source: from,
+    preview: {state: "ready", files: [{address: "project://正文/第五章.md", kind: "diff", before: "立秋那天，阿竹把伞靠在门边。\n伞尖还在滴水。\n", after: "霜降那天，阿竹把伞靠在门边。\n伞尖还在滴水。\n"}]},
+};
+const QUESTION: PendingInputView = {
+    kind: "question", id: "p2", toolCallId: "c2", source: from,
+    questions: [{header: "时间", question: "第五章的“三天后”从哪一天算起？", options: [{label: "霜降当天", description: "和第四章结尾接得上"}, {label: "阿竹到镇上那天", description: "第六章的月相要跟着改"}]}],
+};
+type DelegateDetail = NonNullable<AgentDelegatesView["detail"]>;
+const waitingDetail: DelegateDetail = {
+    id: "w0",
+    steps: [
+        {id: "s1", kind: "tool", text: "读了《第四章》等 2 篇", now: false, failed: false},
+        {id: "s2", kind: "tool", text: "在上网搜“霜降 旧俗”", now: false, failed: false},
+        {id: "s3", kind: "tool", text: "改《第五章》", now: true, failed: false},
+    ],
+    result: null,
+    actions: {stop: true, again: null, viewInSessions: false, openSession: true},
+    busy: false,
+    problem: null,
+    asks: [APPROVAL],
+};
+const delegates: AgentDelegatesView = {state: {kind: "ready"}, works: DELEGATES, detail: null};
+export const agentDelegatesScenes: DelegatesScene[] = [
+    {id: "list", label: "清单：需要你、进行中（含没成的）、已关闭；每件写明哪一场派的", input: {props: {view: delegates, locale: "zh-CN"}}},
+    {id: "item-waiting", label: "看一件等你拍板的：经过下面是确认卡（批准改《第五章》）", input: {props: {view: {...delegates, detail: waitingDetail}, locale: "zh-CN"}}},
+    {id: "item-question", label: "确认卡：回答它的问题", input: {props: {view: {...delegates, detail: {...waitingDetail, asks: [QUESTION]}}, locale: "zh-CN"}}},
+    {id: "item-many", label: "两件要拍板的：一次一张", input: {props: {view: {...delegates, detail: {...waitingDetail, asks: [APPROVAL, QUESTION]}}, locale: "zh-CN"}}},
+    {id: "item-running", label: "看一件在做的：停掉、追问", input: {props: {view: {...delegates, detail: {...running, asks: []}}, locale: "zh-CN"}}},
+    {id: "item-failed", label: "看一件没成的：原因、再试一次；上一次追问没发出去", input: {props: {view: {...delegates, detail: {...failed, asks: [], problem: "没发出去（disconnected）"}}, locale: "zh-CN"}}},
+    {id: "item-loading", label: "经过还在读", input: {props: {view: {...delegates, detail: {...running, steps: null, asks: []}}, locale: "zh-CN"}}},
+    {id: "empty", label: "一件都没派过", input: {props: {view: {...delegates, works: []}, locale: "zh-CN"}}},
+    {id: "loading", label: "还在读", input: {props: {view: {...delegates, state: {kind: "loading"}, works: []}, locale: "zh-CN"}}},
+    {id: "failed", label: "读不到：原因与重试，已经读到的照列", input: {props: {view: {...delegates, state: {kind: "failed", message: "读不到委托单（disconnected）。"}, works: DELEGATES.slice(0, 2)}, locale: "zh-CN"}}},
+    {id: "list-390-english", label: "英文 390 宽：清单", input: {props: {view: delegates, locale: "en-US"}}},
+    {id: "item-390-english", label: "英文 390 宽：看一件等你拍板的", input: {props: {view: {...delegates, detail: waitingDetail}, locale: "en-US"}}},
 ];
