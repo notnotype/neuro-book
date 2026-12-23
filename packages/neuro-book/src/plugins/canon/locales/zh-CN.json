@@ -71,7 +71,7 @@
         "volumeChapters": "{{count}} 章",
         "volumeStats": "{{chapters}} · {{words}}",
         "shortScale": "10000",
-    "wordsShort": "{{value}}万字",
+        "wordsShort": "{{value}}万字",
         "beats": "{{written}}/{{beats}} 拍",
         "outlineOnly": "细纲",
         "blank": "未写",
@@ -241,7 +241,7 @@
         "tabs": {
             "label": "条目的分页",
             "text": "文字",
-            "plot": "情节"
+            "plot": "涉及情节"
         },
         "writeUnavailable": "这里还不能写",
         "more": "更多",
@@ -285,7 +285,11 @@
             "changesNone": "没有剧情变更改过这个模块",
             "more": "再显示 {{count}} 条",
             "failed": "没有读出来：{{reason}}",
-            "retry": "重试"
+            "retry": "重试",
+            "label": "这一页的看法",
+            "copy": "复制上下文",
+            "copied": "已复制",
+            "copyFailed": "没能复制"
         },
         "addGroup": {
             "search": "搜索模块",
@@ -303,11 +307,16 @@
         "groupAlreadyRemovedNamed": "“{{name}}”模块已经去掉了",
         "groupsAdded": "加上{{names}}这几个模块",
         "menuChangedElsewhere": "这个条目在菜单打开以后被别处改过，再选一次",
-        "portrait": "看形象",
+        "portrait": "看图",
         "kindLabel": "种类",
         "kindNone": "未定",
         "appearsLabel": "出场",
-        "appearsLost": "出场点不在了"
+        "appearsLost": "出场点不在了",
+        "looks": {
+            "card": "用户",
+            "agent": "AI",
+            "raw": "原始"
+        }
     },
     "position": {
         "initial": "最初",
@@ -362,7 +371,10 @@
         "failed": "来历没有读出来",
         "delta": "变化",
         "result": "结果",
-        "dialog": "{{label}}的来历"
+        "dialog": "{{label}}的来历",
+        "kindQuote": "原文引用",
+        "kindEstimate": "估计",
+        "steps": "共 {{count}} 步"
     },
     "fields": {
         "empty": "这个分页还没有字段",
@@ -447,7 +459,10 @@
         "noImpact": "别的都不变",
         "moreImpact": "{{first}}，还有 {{count}} 项",
         "unsupported": "这种字段还不能在这里改",
-        "busy": "上一次保存还没完成，稍后再试。"
+        "busy": "上一次保存还没完成，稍后再试。",
+        "slotWhere": "写入位置",
+        "slotChange": "变动",
+        "slotImpact": "连带"
     },
     "record": {
         "heading": "记一笔",
@@ -1104,10 +1119,6 @@
         "changeImage": "换一张"
     },
     "character": {
-        "portraitOpen": "形象",
-        "addPortrait": "添加立绘",
-        "restoreLook": "恢复形象",
-        "lookFrom": "{{from}}起有形象",
         "hint": {
             "condition": "受伤、被通缉、刚搬家……此刻的处境"
         }
@@ -1158,7 +1169,8 @@
             "rel": "添加关系",
             "members": "添加成员"
         },
-        "noPosition": "什么职位"
+        "noPosition": "什么职位",
+        "cost": "消耗：{{cost}}"
     },
     "referrers": {
         "empty": "还没有",
@@ -1212,8 +1224,6 @@
         "forward": "往后看"
     },
     "compare": {
-        "modes": "档案活页或双章对比",
-        "sheet": "档案活页",
         "title": "双章对比",
         "base": "基准",
         "target": "对照",
@@ -1221,13 +1231,11 @@
         "chapterStart": "{{chapter}}（开头）",
         "fromStart": "从最初看起",
         "latest": "最近一次变动",
-        "onlyChanged": "只看有变动的",
+        "onlyChanged": "仅看变动",
         "sum": "{{total}} 项里变了 {{changed}} 项",
-        "textChanged": "正文也改过",
+        "textChanged": "主文字有变动",
         "none": "这两章之间没有变动",
         "showAll": "看全部项目",
-        "item": "项目",
-        "difference": "差别",
         "basic": "名字与简介",
         "groupChanged": "变了 {{count}} 项",
         "trace": "{{label}}是怎么来的",
@@ -1237,7 +1245,8 @@
         "gone": "少了 {{count}} 项",
         "appeared": "新有了",
         "lost": "没有了",
-        "changed": "变了"
+        "changed": "变了",
+        "exit": "退出对比"
     },
     "overview": {
         "tab": "全部模块",
@@ -1252,5 +1261,25 @@
         "close": "关闭",
         "origin": "演变来历",
         "edit": "改这个值"
+    },
+    "plate": {
+        "caption": "藏书票",
+        "add": "上传立绘"
+    },
+    "telemetry": {
+        "label": "要紧的几项",
+        "people": "在场人物",
+        "peopleUnit": "人",
+        "was": "原来是 {{value}}"
+    },
+    "capsule": {
+        "prev": "往前一章",
+        "next": "往后一章",
+        "changes": "{{count}} 变"
+    },
+    "citation": {
+        "chip": "正文引处 {{index}}",
+        "rest": "另有 {{count}} 处",
+        "dialog": "正文引处"
     }
 }

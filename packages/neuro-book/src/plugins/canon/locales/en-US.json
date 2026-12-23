@@ -73,7 +73,7 @@
         "volumeChapters": "{{count}} ch.",
         "volumeStats": "{{chapters}} · {{words}}",
         "shortScale": "1000",
-    "wordsShort": "{{value}}k words",
+        "wordsShort": "{{value}}k words",
         "beats": "{{written}}/{{beats}} beats",
         "outlineOnly": "Outline",
         "blank": "Empty",
@@ -243,7 +243,7 @@
         "tabs": {
             "label": "Entry tabs",
             "text": "Text",
-            "plot": "Plot"
+            "plot": "Related plot"
         },
         "writeUnavailable": "Cannot write here yet",
         "more": "More",
@@ -287,7 +287,11 @@
             "changesNone": "No story change touches this module",
             "more": "Show {{count}} more",
             "failed": "Couldn’t read it: {{reason}}",
-            "retry": "Retry"
+            "retry": "Retry",
+            "label": "Views of this tab",
+            "copy": "Copy context",
+            "copied": "Copied",
+            "copyFailed": "Couldn’t copy"
         },
         "addGroup": {
             "search": "Search modules",
@@ -305,11 +309,16 @@
         "groupAlreadyRemovedNamed": "The “{{name}}” module was already removed",
         "groupsAdded": "Add the {{names}} modules",
         "menuChangedElsewhere": "This entry was changed elsewhere after the menu opened. Choose again.",
-        "portrait": "Open look",
+        "portrait": "View image",
         "kindLabel": "Kind",
         "kindNone": "Not set",
         "appearsLabel": "First appears",
-        "appearsLost": "Appearance point is gone"
+        "appearsLost": "Appearance point is gone",
+        "looks": {
+            "card": "User",
+            "agent": "AI",
+            "raw": "Raw"
+        }
     },
     "position": {
         "initial": "Initial state",
@@ -364,7 +373,10 @@
         "failed": "Could not read the history",
         "delta": "Change",
         "result": "Result",
-        "dialog": "History of {{label}}"
+        "dialog": "History of {{label}}",
+        "kindQuote": "Quoted",
+        "kindEstimate": "Estimate",
+        "steps": "{{count}} steps"
     },
     "fields": {
         "empty": "No fields on this tab yet",
@@ -449,7 +461,10 @@
         "noImpact": "Nothing else changes",
         "moreImpact": "{{first}}, and {{count}} more",
         "unsupported": "This kind of field cannot be edited here yet",
-        "busy": "The previous save has not finished yet. Try again in a moment."
+        "busy": "The previous save has not finished yet. Try again in a moment.",
+        "slotWhere": "Written to",
+        "slotChange": "Change",
+        "slotImpact": "Also"
     },
     "record": {
         "heading": "Record",
@@ -1106,10 +1121,6 @@
         "changeImage": "Change"
     },
     "character": {
-        "portraitOpen": "Look",
-        "addPortrait": "Add a portrait",
-        "restoreLook": "Restore look",
-        "lookFrom": "Has a look from {{from}}",
         "hint": {
             "condition": "Injured, wanted, just moved… their situation now"
         }
@@ -1160,7 +1171,8 @@
             "rel": "Add relationship",
             "members": "Add member"
         },
-        "noPosition": "What role"
+        "noPosition": "What role",
+        "cost": "Cost: {{cost}}"
     },
     "referrers": {
         "empty": "Nothing yet",
@@ -1214,8 +1226,6 @@
         "forward": "Scroll forward"
     },
     "compare": {
-        "modes": "Sheet or chapter comparison",
-        "sheet": "Sheet",
         "title": "Compare chapters",
         "base": "From",
         "target": "To",
@@ -1223,13 +1233,11 @@
         "chapterStart": "{{chapter}} (start)",
         "fromStart": "From the start",
         "latest": "Latest change",
-        "onlyChanged": "Only changes",
+        "onlyChanged": "Changes only",
         "sum": "{{changed}} of {{total}} changed",
-        "textChanged": "The text changed too",
+        "textChanged": "Main text changed",
         "none": "Nothing changed between these chapters",
         "showAll": "Show everything",
-        "item": "Item",
-        "difference": "Difference",
         "basic": "Name and summary",
         "groupChanged": "{{count}} changed",
         "trace": "How {{label}} came about",
@@ -1239,7 +1247,8 @@
         "gone": "{{count}} fewer",
         "appeared": "new",
         "lost": "gone",
-        "changed": "changed"
+        "changed": "changed",
+        "exit": "Stop comparing"
     },
     "overview": {
         "tab": "All modules",
@@ -1254,5 +1263,25 @@
         "close": "Close",
         "origin": "History",
         "edit": "Edit this value"
+    },
+    "plate": {
+        "caption": "Ex Libris",
+        "add": "Upload portrait"
+    },
+    "telemetry": {
+        "label": "At a glance",
+        "people": "Here now",
+        "peopleUnit": "people",
+        "was": "was {{value}}"
+    },
+    "capsule": {
+        "prev": "Previous chapter",
+        "next": "Next chapter",
+        "changes": "{{count}} changes"
+    },
+    "citation": {
+        "chip": "Source {{index}}",
+        "rest": "{{count}} more",
+        "dialog": "Sources in the text"
     }
 }
