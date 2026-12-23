@@ -118,7 +118,7 @@ owners:
     - 处于 `idle-grace`、`starting`、`stopping` 或没在运行：读记录，为 `stale`（宽限期里最多比实际旧 30 秒）；没有记录为 `none`；
     - 今天的字数只在快照的 `today.date` 是今天时给出（`words - baseline`，可为负），否则为 null；
     - 一部作品的身份文件或记录读不出只影响它自己：作品信息为 null、统计按 `stale` 或 `none`，并记诊断。
-18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 6`：在第 10 条的 `list`、`register` 之外有 `templates`（第 31 条）、`shelf`、`create`（可带 `template`，第 32 条）、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
+18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 7`：在第 10 条的 `list`、`register` 之外有 `templates`（第 31 条）、`shelf`、`create`（可带 `template`，第 32 条；可带 `sections`，第 35 条）、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
 19. **作品目录。** `library()` 返回 `{path, source}`：设置 `nbook.projects/library` 非空时 `source` 为 `setting`，`path` 是展开 `~` 后的设置值；否则 `source` 为 `default`，`path` 是 `<文档目录>/NeuroBook`（文档目录解析不到时 `<主目录>/NeuroBook`）。只算路径，不建目录、不校验；新建作品时按第 14 条建出来。
 20. **列目录。** `browse({path?})` 列一个目录的子目录：`{path, parent, entries: [{name, path, kind, title}]}`，`path` 与每个条目的 `path` 都是解析符号链接后的真实路径，`parent` 已是根目录时为 null；`entries` 按名字排序（数字按数值），隐藏目录（名字以 `.` 开头）不列，指向目录的符号链接按目录列（`name` 是链接名，`path` 是它指向的目录），悬空的不列；`kind` 为 `registered`（真实路径已在登记表）、`project`（有可解析的身份文件，`title` 取身份文件里的书名）或 `directory`。`path` 省略为第 19 条的作品目录，它不存在时为它的上一级。`~` 按主目录展开。目录不存在、不是目录、不可读为 `invalid-parent`（`reason` 同第 1 条）。只读，不改登记表与身份文件。
 21. **封面。** 服务端入口向 `http.routes` 贡献路由，挂在 `/api/nbook.projects/`：
@@ -169,6 +169,8 @@ owners:
     - `nbook.canon.sample-xingxia`：把官方示例书《星瑕》的三章正文、活页夹与世界日志写进作品目录；目录里除 `.nbook/` 外有别的东西时拒绝；身份文件（书名、id）沿用新建时写的。
     两段都在服务端进程里跑，用完关闭世界（世界持锁、开监视）。
 34. **失败与清理。** 初始化中任何一步失败（段抛错、段缺实现、取消）：整个作品目录递归删除，不登记，结果 `template-failed`（带 `detail` 与原目录路径；删不净时 `detail` 写明残留）；取消时清理后以取消原因 reject。这是对输出 14“只删空目录”的有意扩大：目录是本次排他新建的，里面只有身份文件与本次初始化写的东西；登记之后绝不再走这条删除。登记失败仍按输出 14 保留目录与身份文件。
+35. **附加的初始化段。** `create` 可带 `sections`（至多 4 段，各为 `{id, options}`）：在模板自己的段之后按顺序跑，和模板的段是同一次初始化，失败与清理同第 34 条。没有选模板时也能带。某段没有实现时为 `template-unavailable`（带缺的段 id），不建目录。它给界面里收集到的内容用（例如 [`writing.book-opening`](../writing/book-opening.md) 的草稿），不出现在模板的声明里。
+36. **canon 的条目段。** `nbook.canon.entries` 收一个选项 `entries`（JSON 文字）：一组条目（名字、种类、简介、模块字段、正文段落）与它们之间的关系，经与项目实例里同一份世界宿主写入，作者是 `system`。条目可以写明替换哪个占位条目：模板底稿里有同名同种类的条目时改名并写在它身上，没有时新建。JSON 不合形状或关系指向不存在的条目时这一段失败，按第 34 条清理。
 
 ## 状态与转换
 
@@ -256,7 +258,8 @@ owners:
 26. **新建选模板。** 选 `xianxia` 新建：目录里有身份文件（主题色取封面预设）、项目层设置里的历法与示例条目；选 `blank` 得到只有身份文件的作品；未知模板、缺段、选项不合各得到对应的码，且没有留下目录；不带模板的新建与旧版一致。
 27. **初始化失败清理。** 某一段在写了一半文件后失败（返回失败、抛错各一次）：整个作品目录不在、登记表不变、同名作品可以再建；初始化期间取消，清理后以取消原因 reject。
 28. **canon 两段。** `world` 段写出的历法通过 `nb-time` 校验、世界里读得到示例条目；`urban` 不写设置文件；示例书段写出三章正文与世界条目、身份文件不变，目录非空时拒绝且不覆盖已有文件。
-29. **远程合同。** `nbook.projects/projects` 为版本 6，`templates` 返回可用模板的展示声明（不含“初始化段”）。
+29. **远程合同。** `nbook.projects/projects` 为版本 7，`templates` 返回可用模板的展示声明（不含“初始化段”）。
+30. **附加段。** 带 `sections` 新建：模板的段先跑、附加的段后跑；没有实现的段得到 `template-unavailable` 且没有留下目录；附加的段失败时整个目录不在、登记表不变。
 
 Smoke：场景 1 由登记表与身份的合同测试在真实临时目录上运行；场景 2–10 由服务端宿主的合同测试以真实子进程与真实 WebSocket 运行（宽限期与截止用注入时钟或短参数）；场景 2–6、11 另在本机 Chrome 上由 `e2e/projects.e2e.ts` 运行；场景 12 由 `bun run smoke:server` 运行。场景 13–18 由 `identity.test.ts`、`manager.test.ts`、`registry.test.ts`、`projects-capability.test.ts`、`stats-tracker.test.ts`、`stats-writer.test.ts` 与 `projects.test.ts` 以真实临时目录、真实项目子进程与真实 Storage 运行，另在本机 Chrome 上由 `e2e/bookshelf.e2e.ts`（新建、加入、修改信息、移出）与 `e2e/bookshelf-stats.e2e.ts`（统计与继续写作）运行。场景 25 到 29 由 `registry.test.ts`、`templates.test.ts`、`projects.test.ts` 与 `template-sections.test.ts` 以真实临时目录、真实的世界宿主与真实的远程路由运行；选模板的界面不在本能力内，没有 e2e。
 

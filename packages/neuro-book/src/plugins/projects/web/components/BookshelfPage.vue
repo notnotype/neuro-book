@@ -42,7 +42,9 @@ const props = withDefaults(defineProps<{
     companion?: Component | null;
     /** 右上角的账号头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
-}>(), {error: "", settingsOpen: false, companion: null, account: null, sample: false, sampleBusy: false});
+    /** 有插件贡献“一起开书”（`projects.opening`）：工具行多一颗按钮。 */
+    opening?: boolean;
+}>(), {error: "", settingsOpen: false, companion: null, account: null, sample: false, sampleBusy: false, opening: false});
 
 const emit = defineEmits<{
     (event: "update:view", view: ShelfView): void;
@@ -54,6 +56,8 @@ const emit = defineEmits<{
     (event: "edit", id: string): void;
     (event: "remove", id: string): void;
     (event: "create"): void;
+    /** 点了“一起开书”。 */
+    (event: "start-opening"): void;
     (event: "add-existing"): void;
     /** 空书架的“体验样书”：一键装入示例书并打开。 */
     (event: "create-sample"): void;
@@ -103,7 +107,12 @@ function focusShelf(): void {
     }
 }
 
-defineExpose({focusShelf});
+/** 从“一起开书”退回来：焦点还给打开它的按钮。 */
+function focusOpening(): void {
+    root.value?.querySelector<HTMLElement>("[data-shelf-opening]")?.focus();
+}
+
+defineExpose({focusShelf, focusOpening});
 </script>
 
 <template>
@@ -166,6 +175,7 @@ defineExpose({focusShelf});
                             </div>
                             <span class="bookshelf-page__gap" aria-hidden="true"></span>
                             <Button variant="secondary" size="sm" data-shelf-add @click="emit('add-existing')">{{ text('bookshelfPage.addExisting') }}</Button>
+                            <Button v-if="opening" variant="secondary" size="sm" icon-class="i-lucide-moon-star" data-shelf-opening @click="emit('start-opening')">{{ text('bookshelfPage.opening') }}</Button>
                             <Button variant="primary" size="sm" icon-class="i-lucide-plus" data-shelf-create @click="emit('create')">{{ text('bookshelfPage.create') }}</Button>
                         </div>
                     </div>

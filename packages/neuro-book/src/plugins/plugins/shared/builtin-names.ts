@@ -27,6 +27,7 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.models",
     "nbook.network",
     "nbook.onboarding",
+    "nbook.book-opening",
     "nbook.page-agent",
     "nbook.plot",
     "nbook.plugins",

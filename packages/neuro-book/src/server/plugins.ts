@@ -24,6 +24,7 @@ import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {telemetryBackendPlugin} from "nbook/plugins/telemetry/backend/plugin";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "nbook/plugins/telemetry/backend/build";
 import {accountBackendPlugin} from "nbook/plugins/account/backend/plugin";
+import {bookOpeningBackendPlugin} from "nbook/plugins/book-opening/backend/plugin";
 import {onboardingBackendPlugin} from "nbook/plugins/onboarding/backend/plugin";
 import {createFeedbackBackendPlugin} from "nbook/plugins/feedback/backend/plugin";
 import {systemRandom} from "nbook/plugins/feedback/backend/sender";
@@ -85,6 +86,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.feedback": feedbackBackendPlugin,
     "nbook.account": accountBackendPlugin,
     "nbook.onboarding": onboardingBackendPlugin,
+    "nbook.book-opening": bookOpeningBackendPlugin,
     "nbook.network": networkBackendPlugin,
     "nbook.models": modelsBackendPlugin,
     "nbook.inline-ai": inlineAiBackendPlugin,

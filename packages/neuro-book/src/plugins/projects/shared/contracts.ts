@@ -15,11 +15,14 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
 import {defineSetting} from "nbook/shared/settings";
 
-import {TemplateDeclarationSchema} from "./templates";
+import {ExtraSectionSchema, TemplateDeclarationSchema} from "./templates";
 
 /** 书架案头的贡献位（别的插件往看板娘那一格上叠入口），声明在 `./desk`。 */
 export {PROJECTS_DESK_POINT} from "./desk";
 export {PROJECTS_ACCOUNT_POINT} from "./account";
+/** 书架的“一起开书”入口位与交给它的宿主接口，声明在 `./opening`。 */
+export {PROJECTS_OPENING_POINT} from "./opening";
+export type {OpeningCreateInput, OpeningCreateOutcome, OpeningProps} from "./opening";
 
 /**
  * 作品检查的贡献点与实现形状（`./check`，runtime.projects 输出 28）：别的插件跨插件只能引用这个文件，所以从这里再交出。
@@ -32,7 +35,7 @@ export type {CheckContext, CheckDeclaration, CheckImplementation, CheckIssue, Fi
  * 跨插件只能引用这个文件，所以从这里再交出。
  */
 export {availableTemplates, ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATE_SECTIONS_PREFIX, PROJECT_TEMPLATES_POINT, resolveTemplateOptions, sectionsPoint, templatesPoint} from "./templates";
-export type {SectionContext, SectionDeclaration, SectionImplementation, TemplateDeclaration, TemplateOption, TemplateOptionValues} from "./templates";
+export type {ExtraSection, SectionContext, SectionDeclaration, SectionImplementation, TemplateDeclaration, TemplateOption, TemplateOptionValues} from "./templates";
 
 export const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** 回到书架：本窗口整页导航到 `/`（docs/specs/workbench/commands.md 的“命令目录（项目）”）。 */
@@ -213,7 +216,7 @@ export type TemplateInfo = Static<typeof TemplateInfoSchema>;
 
 export const projectsRemoteContract = defineRemoteService({
     id: "nbook.projects/projects",
-    version: 6,
+    version: 7,
     provider: "server",
     callers: ["browser", "tui"],
     methods: {
@@ -268,6 +271,7 @@ export const projectsRemoteContract = defineRemoteService({
         /**
          * 新建作品：建目录（不存在就建）、写身份文件、（有模板时）初始化、登记。`parent` 省略时用作品目录（设置或缺省）。
          * `template` 缺省为不带模板（与空白手稿的区别只是不写主题色）；带了模板时主题色取模板的封面预设。
+         * `sections` 是模板之外再跑的初始化段（输出 35），按给的顺序排在模板的各段之后，和它们同属一次初始化：任何一段失败都整个删掉。
          */
         create: {
             input: Type.Object({
@@ -275,6 +279,7 @@ export const projectsRemoteContract = defineRemoteService({
                 description: Type.Optional(Type.String()),
                 parent: Type.Optional(Type.String({minLength: 1})),
                 template: Type.Optional(Type.Object({id: Type.String({minLength: 1}), options: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false})),
+                sections: Type.Optional(Type.Array(ExtraSectionSchema, {maxItems: 4})),
             }, {additionalProperties: false}),
             output: Type.Object({id: Type.String(), name: Type.String(), path: Type.String()}, {additionalProperties: false}),
             effect: "write",
@@ -288,7 +293,7 @@ export const projectsRemoteContract = defineRemoteService({
                 "write-failed": Detail,
                 /** 模板的 id 不是已声明的模板。什么也没建。 */
                 "unknown-template": Type.Object({id: Type.String()}, {additionalProperties: false}),
-                /** 模板的某一段没有实现（提供它的插件没装或停用）；`missing` 是缺的段 id。什么也没建。 */
+                /** 模板的某一段、或 `sections` 里的某一段没有实现（提供它的插件没装或停用）；`missing` 是缺的段 id。什么也没建。 */
                 "template-unavailable": Type.Object({missing: Type.Array(Type.String())}, {additionalProperties: false}),
                 /** 选项不合声明：不认识的键或不合规的值。什么也没建。 */
                 "invalid-template-options": Type.Object({problems: Type.Array(Type.Object({key: Type.String(), reason: Type.String()}, {additionalProperties: false}))}, {additionalProperties: false}),

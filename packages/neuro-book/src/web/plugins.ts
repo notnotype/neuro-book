@@ -16,6 +16,8 @@ import type {PluginDescriptor} from "nbook/manifest";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
 import {accountBrowserPlugin} from "nbook/plugins/account/web/plugin";
 import {accountCatalogs} from "nbook/plugins/account/web/text";
+import {bookOpeningBrowserPlugin} from "nbook/plugins/book-opening/web/plugin";
+import {bookOpeningCatalogs} from "nbook/plugins/book-opening/web/text";
 import {onboardingBrowserPlugin} from "nbook/plugins/onboarding/web/plugin";
 import {onboardingCatalogs} from "nbook/plugins/onboarding/web/text";
 import {desktopBrowserPlugin} from "nbook/plugins/desktop/web/plugin";
@@ -119,6 +121,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.desktop": desktopBrowserPlugin,
     "nbook.account": accountBrowserPlugin,
     "nbook.onboarding": onboardingBrowserPlugin,
+    "nbook.book-opening": bookOpeningBrowserPlugin,
     "nbook.telemetry": telemetryWindowPlugin,
     "nbook.feedback": feedbackWindowPlugin,
 };
@@ -148,6 +151,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.desktop": desktopCatalogs,
     "nbook.account": accountCatalogs,
     "nbook.onboarding": onboardingCatalogs,
+    "nbook.book-opening": bookOpeningCatalogs,
     "nbook.editor": editorCatalogs,
     "nbook.explorer": explorerCatalogs,
     "nbook.files": filesCatalogs,
