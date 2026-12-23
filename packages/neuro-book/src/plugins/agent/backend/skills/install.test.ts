@@ -95,8 +95,8 @@ describe("初始化", () => {
     test("场景 5：别的进程拿着锁时得 busy、状态是正在初始化；那个进程被杀之后再初始化能成功", async () => {
         const {catalog, installer, locksRoot} = await scene();
         await mkdir(locksRoot, {recursive: true});
-        // 子进程从本目录起，经包名找到同一个锁模块。
-        const holder = Bun.spawn([process.execPath, "-e", `const {tryLock} = await import("@notnotype/nb-flock"); const lock = tryLock(${JSON.stringify(join(locksRoot, "user.epub-export.lock"))}); console.log(lock === null ? "missed" : "held"); await new Promise(() => {});`], {cwd: import.meta.dir, stdout: "pipe", stdin: "ignore"});
+        // 子进程从本目录起，经包名找到同一个锁模块；读开放的 stdin 管道保持存活，避免 Bun 1.5 对永不结算的顶层 await 提前退出。
+        const holder = Bun.spawn([process.execPath, "-e", `const {tryLock} = await import("@notnotype/nb-flock"); const lock = tryLock(${JSON.stringify(join(locksRoot, "user.epub-export.lock"))}); console.log(lock === null ? "missed" : "held"); await Bun.stdin.text();`], {cwd: import.meta.dir, stdout: "pipe", stdin: "pipe"});
         cleanups.push(() => void holder.kill("SIGKILL"));
         const reader = holder.stdout.getReader();
         const line = new TextDecoder().decode((await reader.read()).value);
