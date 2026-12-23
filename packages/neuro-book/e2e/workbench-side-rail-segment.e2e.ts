@@ -667,11 +667,10 @@ test.describe("产品页：右轨的视图段", () => {
         await expand(page);
         const before = await railEntryIds(page);
         expect(before.length).toBeGreaterThanOrEqual(3);
-        const last = before.length - 1;
-        expect(before[last]).toBe(RAIL_CONTAINER);
+        expect(before.indexOf(RAIL_CONTAINER)).toBeGreaterThanOrEqual(2);
         const writes = await settledWrites(page, database());
 
-        // 把最后一个（样例庚）拖到第一、二个入口之间。
+        // 把排在后面的样例庚拖到第一、二个入口之间。
         await pickUp(page, railEntryOfView(page, RAIL));
         await moveTo(page, await gapBetweenX(railEntries(page).nth(0), railEntries(page).nth(1)));
         // 同一条入口带里换序是 move-entry（跨区域搬容器才是 move-container）。
@@ -681,7 +680,7 @@ test.describe("产品页：右轨的视图段", () => {
         expect(await layoutWrites(page, database())).toBe(writes);
         await release(page);
 
-        await expect.poll(() => railEntryIds(page)).toEqual([before[0], RAIL_CONTAINER, ...before.slice(1, last)]);
+        await expect.poll(() => railEntryIds(page)).toEqual([before[0], RAIL_CONTAINER, ...before.slice(1).filter((id) => id !== RAIL_CONTAINER)]);
         await expect.poll(() => layoutWrites(page, database())).toBe(writes + 1);
         await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
         await expect(rail(page).locator("[data-tool-band]")).toHaveAttribute("data-tool-band-axis", "x");

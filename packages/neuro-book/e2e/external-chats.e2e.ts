@@ -73,6 +73,8 @@ async function openCodex(page: Page): Promise<void> {
     await expect(view(page)).toBeVisible();
 }
 async function say(page: Page, text: string): Promise<void> {
+    // 上一轮还在跑时不收新的话：等它答完。
+    await expect(view(page).getByRole("button", {name: "停止", exact: true})).toHaveCount(0);
     await composer(page).click();
     await page.keyboard.insertText(text);
     await page.keyboard.press("Enter");
@@ -135,13 +137,16 @@ test("场景模式里经命令面板打开；没看着时答完的有角标，�
     await page.keyboard.type("和 Codex 说话");
     await page.keyboard.press("Enter");
     await expect(view(page)).toBeVisible();
+    // 角标的数字写在入口的名字里。前面的用例可能留下关页面之后才答完的对话，所以比的是多出来的这一场。
+    const named = (count: number): string => count === 0 ? "Codex" : `Codex ${String(count)}`;
+    const before = Number(/\d+/u.exec(await entry(page).getAttribute("aria-label") ?? "")?.[0] ?? "0");
     await say(page, "你好呀");
     await railEntryOfView(page, "nbook.agent.session-groups").click();
     await expect(view(page)).toBeHidden();
-    await expect(entry(page)).toContainText("1");
+    await expect(entry(page)).toHaveAccessibleName(named(before + 1));
     await entry(page).click();
     await expect(view(page)).toContainText("好的。");
-    await expect(entry(page)).not.toContainText("1");
+    await expect(entry(page)).toHaveAccessibleName(named(before));
 });
 
 test("列表：点标题打开；改名、归档、按需显示、删除要确认", async ({page}) => {
