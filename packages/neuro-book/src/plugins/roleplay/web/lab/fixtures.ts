@@ -1,0 +1,175 @@
+/** “扮演”的组件场景：每个组件的分支各一个场景，样本在 `samples.ts`。 */
+
+import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type CardCover from "nbook/plugins/roleplay/web/components/CardCover.vue";
+import type CardShelf from "nbook/plugins/roleplay/web/components/CardShelf.vue";
+import type DeleteDialog from "nbook/plugins/roleplay/web/components/DeleteDialog.vue";
+import type HarvestDialog from "nbook/plugins/roleplay/web/components/HarvestDialog.vue";
+import type ImportDialog from "nbook/plugins/roleplay/web/components/ImportDialog.vue";
+import type LibraryRail from "nbook/plugins/roleplay/web/components/LibraryRail.vue";
+import type LoreIsland from "nbook/plugins/roleplay/web/components/LoreIsland.vue";
+import type NameDialog from "nbook/plugins/roleplay/web/components/NameDialog.vue";
+import type RoleplayStage from "nbook/plugins/roleplay/web/components/RoleplayStage.vue";
+import type StageComposer from "nbook/plugins/roleplay/web/components/StageComposer.vue";
+import type StageProse from "nbook/plugins/roleplay/web/components/StageProse.vue";
+import type StageTurn from "nbook/plugins/roleplay/web/components/StageTurn.vue";
+import type StartDialog from "nbook/plugins/roleplay/web/components/StartDialog.vue";
+import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue";
+
+import {withRoleplayText} from "./roleplay-text";
+import {CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, OPENING, PICKS, PREVIEW, REPLY, SAID} from "./samples";
+
+const KINDS = ["人物", "地点", "物品", "组织", "物种"];
+const stage = {game: GAME, nodes: GAME.nodes};
+const EMPTY = {cards: [], games: []};
+
+export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof RoleplayStage>({
+        component: "RoleplayStage",
+        scenes: [
+            {id: "playing", label: "演到一半：扉页、几种段、采摘条", input: {model: {compose: "", as: "user"}, props: stage}},
+            {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: ""}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
+            {id: "failed", label: "没有回复：原因与再试一次", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, picks: 0}, nodes: GAME.nodes.slice(0, 2), failure: "网络断开了"}}},
+            {id: "no-model", label: "没有模型", input: {model: {compose: "写好的话留着", as: "director"}, props: {...stage, problem: "还没有选模型"}}},
+            {id: "blank", label: "空白开局，没有段", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, nodes: [], head: null, picks: 0, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}, nodes: []}}},
+            {id: "long", label: "前面还有没带来的段", input: {model: {compose: "", as: "user"}, props: {...stage, earlier: 48}}},
+            {id: "english", label: "英文界面", input: {model: {compose: "", as: "user"}, props: stage}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof RoleplayStage>((await import("nbook/plugins/roleplay/web/components/RoleplayStage.vue")).default, {class: "h-full w-full", events: ["send", "proceed", "stop", "turn", "retry", "fork", "pick", "rewrite", "earlier", "shelf", "lore", "models", "clear-picks", "harvest"]})),
+    }),
+    defineLabFixture<typeof StageTurn>({
+        component: "StageTurn",
+        scenes: [
+            {id: "host", label: "主持的一段：三个版本、已采摘、触发到的词", input: {props: {node: REPLY, speaker: "沈砚", words: ["灯塔", "灯"], here: true}}},
+            {id: "opening", label: "开场", input: {props: {node: OPENING, speaker: "沈砚"}}},
+            {id: "user", label: "玩家的一段", input: {props: {node: SAID, speaker: "林砚"}}},
+            {id: "director", label: "导演旁白", input: {props: {node: DIRECTED, speaker: ""}}},
+            {id: "partial", label: "停下时没写完", input: {props: {node: {...REPLY, partial: true, siblings: 1, picked: false}, speaker: "沈砚", here: true}}},
+            {id: "locked", label: "主持在写：走向的操作停用", input: {props: {node: REPLY, speaker: "沈砚", locked: true}}},
+            {id: "untrusted", label: "带标记与超长串的外来文字：原样当文字", input: {props: {node: {...REPLY, text: `<img src=x onerror=alert(1)> [链接](https://example.com)\n${"长".repeat(40)}${"x".repeat(300)}`}, speaker: "名字特别长特别长特别长特别长特别长的角色"}}},
+            {id: "english", label: "英文界面", input: {props: {node: REPLY, speaker: "Shen Yan"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof StageTurn>((await import("nbook/plugins/roleplay/web/components/StageTurn.vue")).default, {frame: "w-full p-4", events: ["turn", "retry", "fork", "pick", "rewrite"]})),
+    }),
+    defineLabFixture<typeof StageProse>({
+        component: "StageProse",
+        scenes: [
+            {id: "story", label: "正文：触发词与心理活动", input: {props: {text: REPLY.text, words: ["灯"]}}},
+            {id: "note", label: "旁白", input: {props: {text: DIRECTED.text, tone: "note"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof StageProse>((await import("nbook/plugins/roleplay/web/components/StageProse.vue")).default, {class: "w-full"})),
+    }),
+    defineLabFixture<typeof StageComposer>({
+        component: "StageComposer",
+        scenes: [
+            {id: "empty", label: "还没写", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", loreCount: 4, loreChars: 1240}}},
+            {id: "director", label: "导演旁白，写了一段", input: {model: {modelValue: DIRECTED.text, as: "director"}, props: {player: "林砚"}}},
+            {id: "running", label: "主持在写", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", running: true}}},
+            {id: "no-model", label: "没有模型", input: {model: {modelValue: "写好的话留着", as: "user"}, props: {player: "林砚", problem: "还没有选模型"}}},
+            {id: "english", label: "英文界面", input: {model: {modelValue: "", as: "user"}, props: {player: "Lin Yan", loreCount: 4, loreChars: 1240}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof StageComposer>((await import("nbook/plugins/roleplay/web/components/StageComposer.vue")).default, {frame: "w-full p-4", events: ["send", "proceed", "stop", "lore", "models"]})),
+    }),
+    defineLabFixture<typeof CardShelf>({
+        component: "CardShelf",
+        scenes: [
+            {id: "cards", label: "几张卡，一张正在演", input: {props: {library: LIBRARY, current: "c-tide", playing: true}}},
+            {id: "empty", label: "还没有卡", input: {props: {library: EMPTY}}},
+            {id: "loading", label: "在读", input: {props: {library: null}}},
+            {id: "failed", label: "读不到", input: {props: {library: null, error: "unavailable"}}},
+            {id: "english", label: "英文界面", input: {props: {library: LIBRARY, current: "c-tide", playing: true}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof CardShelf>((await import("nbook/plugins/roleplay/web/components/CardShelf.vue")).default, {class: "h-full w-full", events: ["import", "back", "start", "resume", "delete", "retry"]})),
+    }),
+    defineLabFixture<typeof LibraryRail>({
+        component: "LibraryRail",
+        scenes: [
+            {id: "games", label: "正在演的卡展开着", input: {props: {library: LIBRARY, current: "g-1"}}},
+            {id: "empty", label: "还没有卡", input: {props: {library: EMPTY, shelfOpen: true}}},
+            {id: "loading", label: "在读", input: {props: {library: null}}},
+            {id: "failed", label: "读不到", input: {props: {library: null, error: "unavailable"}}},
+            {id: "english", label: "英文界面", input: {props: {library: LIBRARY, current: "g-1"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof LibraryRail>((await import("nbook/plugins/roleplay/web/components/LibraryRail.vue")).default, {class: "h-full w-full", events: ["open-shelf", "import", "open", "start", "rename", "delete-game", "delete-card", "retry"]})),
+    }),
+    defineLabFixture<typeof LoreIsland>({
+        component: "LoreIsland",
+        scenes: [
+            {id: "lore", label: "设定：几种状态，能带上作品的设定", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "星瑕"}}}},
+            {id: "no-lore", label: "卡里没有设定", input: {model: {tab: "lore"}, props: {game: {...GAME, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}}}},
+            {id: "saves", label: "存档与走向", input: {model: {tab: "saves"}, props: {game: GAME}}},
+            {id: "no-saves", label: "还没有存档", input: {model: {tab: "saves"}, props: {game: {...GAME, saves: []}}}},
+            {id: "no-game", label: "还没有局", input: {model: {tab: "lore"}, props: {game: null}}},
+            {id: "english", label: "英文界面", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "Star Flaw"}}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete"]})),
+    }),
+    defineLabFixture<typeof ImportDialog>({
+        component: "ImportDialog",
+        scenes: [
+            {id: "choose", label: "选文件", input: {props: {state: {step: "choose", error: ""}}}},
+            {id: "refused", label: "不是角色卡", input: {props: {state: {step: "choose", error: "这个文件里没有角色卡"}}}},
+            {id: "reading", label: "检查中", input: {props: {state: {step: "reading", name: "雾港守灯人.png"}}}},
+            {id: "review", label: "检查完：带来的与去掉的", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: ""}}}},
+            {id: "clean", label: "纯文字卡，没有去掉的", input: {props: {state: {step: "review", preview: {...PREVIEW, report: {...PREVIEW.report, verdict: "text", removed: [], sample: null, emptyOpenings: 0, disabledEntries: 0, regexEntries: [], unknownFields: []}}, busy: false, error: ""}}}},
+            {id: "failed", label: "没有存下来", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: "没有存下来，请再试一次"}}}},
+            {id: "english", label: "英文界面", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: ""}}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof ImportDialog>((await import("nbook/plugins/roleplay/web/components/ImportDialog.vue")).default, {events: ["close", "confirm"]})),
+    }),
+    defineLabFixture<typeof StartDialog>({
+        component: "StartDialog",
+        scenes: [
+            {id: "openings", label: "几段开场", input: {props: {detail: DETAIL, count: 2}}},
+            {id: "blank", label: "没有开场的卡", input: {props: {detail: {...DETAIL, openings: []}}}},
+            {id: "failed", label: "没有存下来", input: {props: {detail: DETAIL, error: "没有存下来，请再试一次"}}},
+            {id: "english", label: "英文界面", input: {props: {detail: DETAIL}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof StartDialog>((await import("nbook/plugins/roleplay/web/components/StartDialog.vue")).default, {events: ["close", "confirm"]})),
+    }),
+    defineLabFixture<typeof HarvestDialog>({
+        component: "HarvestDialog",
+        scenes: [
+            {id: "draft", label: "来源与正文，还没找设定", input: {props: {picks: PICKS, name: "雾港守灯人", target: "星瑕", kinds: KINDS}}},
+            {id: "candidates", label: "找到两条设定", input: {props: {picks: PICKS, name: "雾港守灯人", target: "星瑕", kinds: KINDS, candidates: CANDIDATES}}},
+            {id: "extracting", label: "正在找设定", input: {props: {picks: PICKS, name: "雾港守灯人", target: "星瑕", kinds: KINDS, extracting: true}}},
+            {id: "nothing-found", label: "没找到设定", input: {props: {picks: PICKS, name: "雾港守灯人", target: "星瑕", kinds: KINDS, candidates: []}}},
+            {id: "half", label: "章写好了，设定没写进去", input: {props: {picks: PICKS, name: "雾港守灯人", target: "星瑕", kinds: KINDS, candidates: CANDIDATES, chapterDone: true, error: "设定没有写进去：连不上本机服务，请稍后再试"}}},
+            {id: "no-project", label: "没有打开作品", input: {props: {picks: PICKS, name: "雾港守灯人", kinds: KINDS}}},
+            {id: "empty", label: "还没有采摘", input: {props: {picks: [], name: "", target: "星瑕"}}},
+            {id: "english", label: "英文界面", input: {props: {picks: PICKS, name: "Lamplighter", target: "Star Flaw", kinds: KINDS, candidates: CANDIDATES}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof HarvestDialog>((await import("nbook/plugins/roleplay/web/components/HarvestDialog.vue")).default, {events: ["close", "extract", "copy", "confirm"]})),
+    }),
+    defineLabFixture<typeof NameDialog>({
+        component: "NameDialog",
+        scenes: [
+            {id: "rename", label: "改名", input: {model: {open: true}, props: {name: "雨夜登岸"}}},
+            {id: "english", label: "英文界面", input: {model: {open: true}, props: {name: "Rainy landing"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof NameDialog>((await import("nbook/plugins/roleplay/web/components/NameDialog.vue")).default, {events: ["confirm"]})),
+    }),
+    defineLabFixture<typeof DeleteDialog>({
+        component: "DeleteDialog",
+        scenes: [
+            {id: "game", label: "删除一局", input: {model: {open: true}, props: {title: "删除“雨夜登岸”？", description: "这一局的全部走向和存档都会删掉，找不回来。"}}},
+            {id: "english", label: "英文界面", input: {model: {open: true}, props: {title: "Delete “Rainy landing”?", description: "Every branch and save in this game will be deleted and cannot be recovered."}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof DeleteDialog>((await import("nbook/plugins/roleplay/web/components/DeleteDialog.vue")).default, {events: ["confirm"]})),
+    }),
+    defineLabFixture<typeof CardCover>({
+        component: "CardCover",
+        scenes: [
+            {id: "seal", label: "没有图：名字的第一个字", input: {props: {card: CARDS[0]!, seal: "round"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof CardCover>((await import("nbook/plugins/roleplay/web/components/CardCover.vue")).default, {class: "h-full w-full"})),
+    }),
+    defineLabFixture<typeof TagFilter>({
+        component: "TagFilter",
+        scenes: [
+            {id: "tags", label: "选中一个", input: {model: {modelValue: "志怪"}, props: {tags: ["轻悬疑", "海港", "志怪", "现代"]}}},
+            {id: "english", label: "英文界面", input: {model: {modelValue: ""}, props: {tags: ["Mystery", "Harbor"]}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof TagFilter>((await import("nbook/plugins/roleplay/web/components/TagFilter.vue")).default, {class: "w-full"})),
+    }),
+];

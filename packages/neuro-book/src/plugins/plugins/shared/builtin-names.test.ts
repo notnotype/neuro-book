@@ -10,9 +10,10 @@ import {BUILTIN_PLUGIN_IDS, builtinPluginTextKey} from "./builtin-names";
 
 const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;
 
-/** 迁到目录之前（`BUILTIN_PLUGIN_NAMES` 表）的中英文字，原样抄下；之后新加的内置插件（`nbook.desktop`、`nbook.bots`、`nbook.stickers`、`nbook.page-agent`、`nbook.stats`、`nbook.telemetry`、`nbook.feedback`、`nbook.account`、`nbook.mcp-server`）也在这里写一份，与目录对照。 */
+/** 迁到目录之前（`BUILTIN_PLUGIN_NAMES` 表）的中英文字，原样抄下；之后新加的内置插件（`nbook.desktop`、`nbook.bots`、`nbook.stickers`、`nbook.page-agent`、`nbook.stats`、`nbook.telemetry`、`nbook.feedback`、`nbook.account`、`nbook.mcp-server`、`nbook.roleplay`）也在这里写一份，与目录对照。 */
 const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; readonly description: Record<string, string>}>> = {
     "nbook.bots": {name: {"zh-CN": "bot", "en-US": "Bots"}, description: {"zh-CN": "常驻的 bot：按插件交出的预设建出来，有自己的目录与一条长期的主对话。", "en-US": "Resident bots: created from presets that plugins provide, each with its own folder and one long-running main conversation."}},
+    "nbook.roleplay": {name: {"zh-CN": "扮演（实验性）", "en-US": "Roleplay (experimental)"}, description: {"zh-CN": "导入酒馆的文字角色卡，和主持一回合一回合地演，再把喜欢的回合收进当前作品。", "en-US": "Import text-only character cards, play scene by scene with a host, then turn the best rounds into chapters or lore in the current book."}},
     "nbook.stickers": {name: {"zh-CN": "表情包", "en-US": "Stickers"}, description: {"zh-CN": "表情包的目录与管理：你自己的、插件带来的与内置的表情包；Agent 回复里的表情按它找图。", "en-US": "Sticker packs: your own, those from plugins and the built-in ones; stickers in Agent replies are looked up here."}},
     "nbook.stats": {name: {"zh-CN": "统计", "en-US": "Statistics"}, description: {"zh-CN": "在本机按天记下的使用统计：各插件声明的指标与它们每天的数；只存在本机，可以清除。", "en-US": "Usage statistics kept on this computer by day: the metrics plugins declare and their daily counts; stored only locally and can be cleared."}},
     "nbook.commands": {name: {"zh-CN": "命令", "en-US": "Commands"}, description: {"zh-CN": "登记与执行命令；命令面板与快捷键执行的都是这里登记的命令。", "en-US": "Registers and runs commands; the command palette and keybindings run the commands registered here."}},

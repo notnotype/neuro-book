@@ -524,6 +524,10 @@
             "name": "作品",
             "description": "书架、作品的新建与打开。"
         },
+        "nbook-roleplay": {
+            "name": "扮演（实验性）",
+            "description": "导入酒馆的文字角色卡，和主持一回合一回合地演，再把喜欢的回合收进当前作品。"
+        },
         "nbook-settings": {
             "name": "设置",
             "description": "设置窗口与设置项的读写。"

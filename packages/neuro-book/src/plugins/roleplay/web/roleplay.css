@@ -1,0 +1,7 @@
+/*
+ * 扮演的两种字体：正文与书名用宋体（主题给了正文字体就跟主题），心理活动用楷体。放在 :root 上，传送到 body 的对话框也取得到。
+ */
+:root {
+    --rp-font-prose: var(--font-prose, "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif);
+    --rp-font-emphasis: var(--font-emphasis, KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif);
+}

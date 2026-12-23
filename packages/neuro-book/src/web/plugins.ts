@@ -37,6 +37,8 @@ import {tasksCatalogs} from "nbook/plugins/tasks/web/text";
 import {mcpServerBrowserPlugin} from "nbook/plugins/mcp-server/web/plugin";
 import {mcpServerCatalogs} from "nbook/plugins/mcp-server/web/text";
 import {agentBrowserPlugin} from "nbook/plugins/agent/web/plugin";
+import {roleplayBrowserPlugin} from "nbook/plugins/roleplay/web/plugin";
+import {roleplayCatalogs} from "nbook/plugins/roleplay/web/text";
 import {stickersBrowserPlugin} from "nbook/plugins/stickers/web/plugin";
 import {botsBrowserPlugin} from "nbook/plugins/bots/web/plugin";
 import {stickersCatalogs} from "nbook/plugins/stickers/web/text";
@@ -112,6 +114,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.tasks": tasksBrowserPlugin,
     "nbook.agent": agentBrowserPlugin,
     "nbook.mcp-server": mcpServerBrowserPlugin,
+    "nbook.roleplay": roleplayBrowserPlugin,
     "nbook.stickers": stickersBrowserPlugin,
     "nbook.bots": botsBrowserPlugin,
     "nbook.desktop": desktopBrowserPlugin,
@@ -160,6 +163,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.projects": projectsCatalogs,
     "nbook.settings": settingsCatalogs,
     "nbook.stats": statsCatalogs,
+    "nbook.roleplay": roleplayCatalogs,
     "nbook.stickers": stickersCatalogs,
     "nbook.telemetry": telemetryCatalogs,
     "nbook.feedback": feedbackCatalogs,

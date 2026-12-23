@@ -1,0 +1,284 @@
+<script setup lang="ts">
+import {Button, IconButton, Textarea} from "@notnotype/nb-ui/components";
+import {computed, nextTick, ref} from "vue";
+
+import {EDIT_MAX} from "../../shared/contracts";
+import type {StageNode} from "../../shared/contracts";
+import {sealOf} from "../prose";
+import {useRoleplayText} from "../text";
+import StageProse from "./StageProse.vue";
+import "../roleplay.css";
+
+/** 舞台上的一段（同名 .md）。 */
+const props = withDefaults(defineProps<{
+    node: StageNode;
+    speaker: string;
+    words?: readonly string[];
+    /** 当前位置就是这一段。 */
+    here?: boolean;
+    /** 主持正在写：走向不能动。 */
+    locked?: boolean;
+}>(), {words: () => [], here: false, locked: false});
+
+const emit = defineEmits<{
+    (e: "turn", node: string): void;
+    (e: "retry"): void;
+    (e: "fork"): void;
+    (e: "pick", picked: boolean): void;
+    (e: "rewrite", text: string): void;
+}>();
+
+const text = useRoleplayText();
+const editing = ref(false);
+const draft = ref("");
+const root = ref<HTMLElement | null>(null);
+/** 改了自己的话，主持要重新回；改主持的话只换这一段。 */
+const replies = computed(() => props.node.kind === "user" || props.node.kind === "director");
+
+function edit(): void {
+    draft.value = props.node.text;
+    editing.value = true;
+    void nextTick(() => root.value?.querySelector("textarea")?.focus());
+}
+
+function leave(): void {
+    editing.value = false;
+    void nextTick(() => root.value?.querySelector<HTMLElement>("[data-rp-edit]")?.focus());
+}
+
+function save(): void {
+    const next = draft.value.trim();
+    if (next === "" || props.locked) return;
+    if (next !== props.node.text) emit("rewrite", next);
+    leave();
+}
+
+function onKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        leave();
+    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        save();
+    }
+}
+</script>
+
+<template>
+    <article ref="root" class="rp-turn" :class="[`is-${node.kind}`, {'is-editing': editing}]" :data-rp-node="node.id" :data-rp-kind="node.kind" :aria-label="node.kind === 'director' ? text('turn.director') : speaker">
+        <header class="rp-turn__head">
+            <span v-if="node.kind !== 'director'" class="rp-turn__seal" aria-hidden="true">{{ sealOf(speaker) }}</span>
+            <span v-else class="rp-turn__note-icon i-lucide-megaphone" aria-hidden="true" />
+            <span class="rp-turn__name">{{ node.kind === "director" ? text("turn.director") : speaker }}</span>
+            <span v-if="node.kind === 'opening'" class="rp-turn__tag">{{ text("turn.opening") }}</span>
+            <span v-if="node.partial" class="rp-turn__tag">{{ text("stage.partial") }}</span>
+            <div v-if="!editing" class="rp-turn__actions" role="group" :aria-label="text('turn.actions')">
+                <span v-if="node.siblings > 1" class="rp-turn__versions" data-rp-versions>
+                    <IconButton size="xs" icon-class="i-lucide-chevron-left" :title="text('turn.previous')" :disabled="locked || node.previous === null" @click="node.previous !== null && emit('turn', node.previous)" />
+                    <span class="rp-turn__place">{{ text("turn.place", {place: node.place, count: node.siblings}) }}</span>
+                    <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('turn.next')" :disabled="locked || node.next === null" @click="node.next !== null && emit('turn', node.next)" />
+                </span>
+                <button v-if="node.kind === 'host'" type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-retry @click="emit('retry')"><span class="i-lucide-rotate-ccw" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.retry") }}</span></button>
+                <button type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-edit @click="edit"><span class="i-lucide-pencil" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.edit") }}</span></button>
+                <button v-if="!here" type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-fork @click="emit('fork')"><span class="i-lucide-git-branch" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.fork") }}</span></button>
+                <button type="button" class="rp-turn__action nb-ui-focus-ring" :class="{'is-on': node.picked}" :aria-pressed="node.picked" data-rp-pick @click="emit('pick', !node.picked)"><span :class="node.picked ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark'" aria-hidden="true" /><span class="rp-turn__label">{{ node.picked ? text("turn.picked") : text("turn.pick") }}</span></button>
+            </div>
+        </header>
+        <div v-if="editing" class="rp-turn__editor" @keydown="onKey">
+            <Textarea v-model="draft" autosize :min-rows="3" :max-rows="18" :maxlength="EDIT_MAX" :aria-label="text('turn.editLabel')" />
+            <div class="rp-turn__editor-foot">
+                <Button size="sm" variant="ghost" @click="leave">{{ text("common.cancel") }}</Button>
+                <Button size="sm" variant="primary" :disabled="draft.trim() === '' || locked" data-rp-save-edit @click="save">{{ replies ? text("turn.saveAndReply") : text("turn.saveEdit") }}</Button>
+            </div>
+        </div>
+        <StageProse v-else :text="node.text" :words="words" :tone="node.kind === 'director' ? 'note' : 'story'" />
+    </article>
+</template>
+
+<style scoped>
+.rp-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.rp-turn.is-user,
+.rp-turn.is-director {
+    padding: 14px 18px 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--bg-subtle) 62%, transparent);
+}
+
+.rp-turn.is-director {
+    gap: 4px;
+    padding-block: 10px 12px;
+}
+
+.rp-turn__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+    min-width: 0;
+}
+
+.rp-turn__seal {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-tag);
+    background: var(--bg-subtle);
+    font-family: var(--rp-font-prose);
+    font-size: 12px;
+    color: var(--accent-text);
+}
+
+.is-user .rp-turn__seal {
+    background: var(--paper-surface);
+    color: var(--text-secondary);
+}
+
+.rp-turn__note-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+}
+
+.rp-turn__name {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.is-director .rp-turn__name {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+}
+
+.rp-turn__tag {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: var(--radius-tag);
+    background: var(--bg-subtle);
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.rp-turn__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+}
+
+.rp-turn__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: var(--radius-tag);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.rp-turn__action > [class^="i-"] {
+    width: 13px;
+    height: 13px;
+}
+
+.rp-turn:hover .rp-turn__action,
+.rp-turn:focus-within .rp-turn__action,
+.rp-turn__action.is-on {
+    opacity: 1;
+}
+
+.rp-turn__action:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.rp-turn__action:disabled {
+    cursor: not-allowed;
+    color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+.rp-turn__action.is-on {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+.rp-turn__versions {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    margin-right: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.rp-turn__place {
+    min-width: 24px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.rp-turn__editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rp-turn__editor :deep(textarea) {
+    font-family: var(--rp-font-prose);
+    font-size: 16px;
+    line-height: 1.8;
+}
+
+.rp-turn__editor-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+@media (hover: none) {
+    .rp-turn__action {
+        opacity: 1;
+    }
+}
+
+@container rp-stage (max-width: 560px) {
+    .rp-turn.is-user,
+    .rp-turn.is-director {
+        padding-inline: 14px;
+    }
+
+    .rp-turn__label {
+        position: absolute;
+        overflow: hidden;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+
+    .rp-turn__action {
+        justify-content: center;
+        width: 28px;
+        padding: 0;
+        opacity: 1;
+    }
+}
+</style>

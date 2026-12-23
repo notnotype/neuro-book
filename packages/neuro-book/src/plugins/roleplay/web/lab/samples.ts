@@ -1,0 +1,64 @@
+/** 扮演场景用的样本：文字全部自造。 */
+
+import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+
+const card = (id: string, name: string, creator: string, tags: string[], openings: number, entries: number, excerpt: string, removed = 0): CardSummary => ({id, name, creator, tags, cover: false, entries, openings, excerpt, removed, importedAt: 1});
+
+export const CARDS: CardSummary[] = [
+    card("c-tide", "雾港守灯人", "半盏", ["轻悬疑", "海港"], 3, 6, "雾从堤外漫上来的时候，灯塔的门是虚掩着的。沈砚没有抬头，只把第二只茶杯推到桌子对面。", 4),
+    card("c-inn", "山寺借宿", "竹里", ["志怪"], 1, 2, "雪落得没有声音，廊下那盏纸灯笼却自己转了半圈。"),
+    card("c-tram", "末班电车", "", ["现代", "轻悬疑"], 2, 0, "车厢里只剩你和一位抱着鱼缸的老人。"),
+];
+export const GAMES: GameSummary[] = [
+    {id: "g-1", cardId: "c-tide", name: "雨夜登岸", player: "林砚", rounds: 3, updatedAt: 3, excerpt: "灯灭了一瞬，又亮起来。", saves: 1},
+    {id: "g-2", cardId: "c-tide", name: "第 2 局", player: "旅人", rounds: 1, updatedAt: 2, excerpt: "你来得比信上说的早。", saves: 0},
+];
+export const LIBRARY: Library = {cards: CARDS, games: GAMES};
+
+const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], ...extra});
+export const OPENING = node("n-1", "opening", "雾从堤外漫上来的时候，灯塔的门是虚掩着的。\n\n沈砚没有抬头，只把第二只茶杯推到桌子对面。“你来得比信上说的早。”");
+export const SAID = node("n-2", "user", "我把滴水的油纸伞倚在门边，没有坐下。“信是谁寄的？”");
+export const DIRECTED = node("n-3", "director", "让灯在这一段里灭一次，先别解释原因。");
+export const REPLY = node("n-4", "host", "灯灭了一瞬，又亮起来。\n\n*他数过，这是今晚的第三次。*\n\n沈砚的手停在茶壶上，像在听堤外的什么。“寄信的人，去年冬天就不在雾港了。”", {place: 2, siblings: 3, previous: "n-4a", next: "n-4c", picked: true, lore: ["雾港灯塔"]});
+
+const lore = (id: string, name: string, state: LoreRow["state"], text: string, words: string[] = []): LoreRow => ({id, name, text, chars: text.length, state, words});
+export const LORE: LoreRow[] = [
+    lore("l-1", "雾港", "constant", "北岸的旧港，一年有两百天起雾，船只靠灯塔的钟声认路。"),
+    lore("l-2", "雾港灯塔", "key", "塔上的灯每夜会灭三次，守灯人从不向外人解释。", ["灯塔", "灯"]),
+    lore("l-3", "寄信人", "pinned", "去年冬天离港的测绘员，留下一箱没寄出的信。", ["信"]),
+    lore("l-4", "堤外沉船", "dropped", "退潮时能看见三根桅杆。", ["堤外"]),
+    lore("l-5", "旧历铺", "idle", "只卖去年的日历。", ["日历", "旧历"]),
+    lore("l-6", "盐税", "off", "港口的旧税。", ["税"]),
+];
+
+export const GAME: GameView = {
+    id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
+    nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4",
+    branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false}],
+    saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
+    picks: 2, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
+};
+
+export const PREVIEW: ImportPreview = {
+    token: "t", fileName: "雾港守灯人.png", spec: "v3", cover: true, name: "雾港守灯人", creator: "半盏", version: "1.2", tags: ["轻悬疑", "海港"],
+    chars: {description: 1840, personality: 220, scenario: 160, examples: 640, instructions: 380},
+    openings: [{title: "雨夜登岸", excerpt: "雾从堤外漫上来的时候"}, {title: "", excerpt: "钟响到第七下"}, {title: "", excerpt: "信封是空的"}],
+    entries: 6, entryNames: ["雾港", "雾港灯塔", "寄信人", "堤外沉船", "旧历铺", "盐税"],
+    report: {
+        verdict: "light",
+        removed: [{group: "variables", count: 3, samples: ["{{setvar::好感::3}}"]}, {group: "markup", count: 1, samples: ["<div class=\"hud\">"]}, {group: "scripts", count: 1, samples: ["<script>"]}],
+        sample: {removed: "<script>renderStatusBar({affection: 12});</script>{{setvar::好感::3}}", kept: "沈砚没有抬头，只把第二只茶杯推到桌子对面。"},
+        emptyOpenings: 1, emptyEntries: 0, disabledEntries: 1, regexEntries: ["盐税"], unknownMacros: [], unknownFields: ["hud_theme"], constantChars: 620, totalChars: 4200,
+    },
+} as ImportPreview;
+
+export const PICKS: PickView[] = [
+    {node: "n-1", kind: "opening", speaker: "雾港守灯人", text: OPENING.text},
+    {node: "n-3", kind: "director", speaker: "", text: DIRECTED.text},
+    {node: "n-4", kind: "host", speaker: "雾港守灯人", text: REPLY.text},
+];
+export const CANDIDATES = [
+    {name: "雾港灯塔", kind: "地点", text: "北岸灯塔，每夜灭灯三次。守灯人沈砚不向外人解释原因。"},
+    {name: "沈砚", kind: "人物", text: "雾港的守灯人，习惯多备一只茶杯。"},
+];
+export const DETAIL = {card: CARDS[0]!, description: "", scenario: "", creatorNotes: "", openings: [{title: "雨夜登岸", text: OPENING.text}, {title: "", text: "钟响到第七下，堤上的人都停住了脚。"}, {title: "", text: "信封是空的，邮戳却是明天的日期。"}]};
