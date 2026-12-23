@@ -164,30 +164,85 @@ describe("OnboardingWizard", () => {
 });
 
 describe("第一步：外观与语言", () => {
-    it("主题与明暗卡片是单选组，点选发 change；方向键移动并选中下一张，Tab 只停在选中的那张", async () => {
+    /** 六个主题：前四个是主推，后两个收在“更多主题”里。 */
+    const SIX: View["themes"] = ["nbook", "xiang", "study", "macos", "moon-gray", "acme.paper"].map((id) => ({id, name: id, thumbnails: id === "acme.paper" ? null : {light: `${id}-light.webp`, dark: `${id}-dark.webp`}}));
+    const cards = (): Array<string | null> => all("[data-theme-card]").map((item) => item.getAttribute("data-theme-card"));
+
+    it("主题卡片是单选组，点选发 change；方向键移动并选中下一张，Tab 只停在选中的那张", async () => {
         const wrapper = open();
         await flushPromises();
         const themes = all("[data-theme-card]");
         expect(themes.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
         expect(themes.map((item) => item.tabIndex)).toEqual([0, -1, -1]);
-        expect(all("[data-theme-card] img").map((image) => image.getAttribute("src"))).toEqual(["nbook-light.webp", "macos-light.webp"]);
         themes[1]!.click();
         expect(wrapper.emitted("change")?.[0]).toEqual([{key: "theme", value: "macos"}]);
-        key(query("[role=radiogroup]"), "ArrowRight");
+        key(themes[0]!, "ArrowRight");
         expect(wrapper.emitted("change")?.[1]).toEqual([{key: "theme", value: "macos"}]);
-
-        all("[data-scheme-card='dark']")[0]!.click();
-        expect(wrapper.emitted("change")?.[2]).toEqual([{key: "appearance", value: "dark"}]);
-        expect(all("[data-scheme-card]").find((item) => item.getAttribute("aria-checked") === "true")?.getAttribute("data-scheme-card")).toBe("system");
+        await flushPromises();
+        expect(document.activeElement).toBe(themes[1]);
+        // 不多于四个主题时没有“更多主题”。
+        expect(document.body.querySelector("[data-more-themes]")).toBeNull();
     });
 
-    it("暗色时缩略图取暗色那张；语言分段控件发 change", async () => {
-        const wrapper = open({dark: true, appearance: "dark"});
+    it("主推四张之外收在“更多主题”里：收起时方向键只在画出来的几张里转；展开后连成一圈，插件的主题没有预览图也在", async () => {
+        const wrapper = open({themes: SIX, theme: "macos"});
         await flushPromises();
-        expect(all("[data-theme-card] img").map((image) => image.getAttribute("src"))).toEqual(["nbook-dark.webp", "macos-dark.webp"]);
-        const english = [...document.body.querySelectorAll<HTMLElement>("[data-first-run-locale] [role=radio], [data-first-run-locale] button")].find((item) => item.textContent?.includes("English"));
-        english?.click();
+        expect(cards()).toEqual(["nbook", "xiang", "study", "macos"]);
+        const more = query("[data-more-themes]");
+        expect(more.getAttribute("aria-expanded")).toBe("false");
+        expect(textOf("[data-more-themes]")).toBe("更多主题");
+        key(query("[data-theme-card='macos']"), "ArrowRight");
+        expect(wrapper.emitted("change")?.at(-1)).toEqual([{key: "theme", value: "nbook"}]);
+
+        more.click();
+        await flushPromises();
+        expect(more.getAttribute("aria-expanded")).toBe("true");
+        expect(document.getElementById(more.getAttribute("aria-controls") ?? "")?.querySelector("[data-theme-card='moon-gray']")).not.toBeNull();
+        expect(cards()).toEqual(SIX.map((item) => item.id));
+        expect(query("[data-theme-card='acme.paper']").querySelector("img")).toBeNull();
+        key(query("[data-theme-card='macos']"), "ArrowRight");
+        expect(wrapper.emitted("change")?.at(-1)).toEqual([{key: "theme", value: "moon-gray"}]);
+        await flushPromises();
+        expect(document.activeElement).toBe(query("[data-theme-card='moon-gray']"));
+        key(query("[data-theme-card='macos']"), "End");
+        expect(wrapper.emitted("change")?.at(-1)).toEqual([{key: "theme", value: "acme.paper"}]);
+    });
+
+    it("选中的在“更多主题”里时直接展开、不给收起；改选主推的一张后仍开着，可以收起", async () => {
+        const wrapper = open({themes: SIX, theme: "moon-gray"});
+        await flushPromises();
+        expect(query("[data-theme-card='moon-gray']").getAttribute("aria-checked")).toBe("true");
+        expect(query("[data-theme-card='moon-gray']").tabIndex).toBe(0);
+        expect(getComputedStyle(query("[data-more-themes]")).visibility).toBe("hidden");
+        await wrapper.setProps({view: {...VIEW, themes: SIX, theme: "nbook"}});
+        await flushPromises();
+        expect(cards()).toHaveLength(6);
+        expect(getComputedStyle(query("[data-more-themes]")).visibility).not.toBe("hidden");
+        query("[data-more-themes]").click();
+        await flushPromises();
+        expect(query("[data-more-themes]").getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("明暗与语言是两个分段控件，当前值选中，点选发 change", async () => {
+        const wrapper = open();
+        await flushPromises();
+        const segment = (group: string, value: string): HTMLElement => query(`[data-first-run-${group}] [data-value='${value}']`);
+        expect(all("[data-first-run-scheme] [role=radio]").map((item) => item.textContent?.trim())).toEqual(["亮色", "暗色", "跟随系统"]);
+        expect(segment("scheme", "system").getAttribute("aria-checked")).toBe("true");
+        segment("scheme", "dark").click();
+        expect(wrapper.emitted("change")?.at(-1)).toEqual([{key: "appearance", value: "dark"}]);
+        segment("locale", "en-US").click();
         expect(wrapper.emitted("change")?.at(-1)).toEqual([{key: "locale", value: "en-US"}]);
+    });
+
+    it("主题卡片的预览随明暗换：暗色那张只在暗色时露出", async () => {
+        const wrapper = open({themes: SIX.slice(0, 4)});
+        await flushPromises();
+        const opacity = (): string[] => all("[data-theme-preview='dark']").map((image) => getComputedStyle(image).opacity);
+        expect(all("[data-theme-card='xiang'] img").map((image) => image.getAttribute("src"))).toEqual(["xiang-light.webp", "xiang-dark.webp"]);
+        expect(opacity()).toEqual(["0", "0", "0", "0"]);
+        await wrapper.setProps({view: {...VIEW, themes: SIX.slice(0, 4), appearance: "dark", dark: true}});
+        expect(opacity()).toEqual(["1", "1", "1", "1"]);
     });
 });
 
