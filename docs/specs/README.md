@@ -285,6 +285,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 
 | 功能域 | 当前规范 | 说明 |
 |---|---|---|
+| 外部对话（Codex） | [`agent/external-sessions.md`](agent/external-sessions.md) | 在 NeuroBook 里和本机的 Codex 对话：进程与线程、自己的记录与列表、停止与续聊、记忆隔离、工具卡与审批的作用域、出错的说法 |
 | 接上模型 | [`models/connect.md`](models/connect.md) | 还没有模型时在右边栏里接上一家：选一家、填密钥与“更多”、选模型、七种接不上的说法、拿密钥的资料与人民币估价；与新手引导共用的接入流程；待晋升 |
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话；可选参数 `project`（写作品的短名读写别的书）：找不到书的回话、作品标注、审批对象；`canon_tags`、`changes`、`writeChanges`、剧情插件追加的方法、插件记录的读写与读取位置的“某一拍之前、之后”；整份 planned、不逐句标，已有实现的是四个工具、`canon` 对象的六个方法与 `project` 参数，`canon_tags` 与按剧情侧第二版写的几项还没有 |

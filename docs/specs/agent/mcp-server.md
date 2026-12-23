@@ -20,7 +20,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 - 不做本机认证：本机的任何进程都能连（同 [`runtime.server-host`](../runtime/server-host.md) 的已知限制）。审批拦的是照规矩用工具的 Agent，不防本机的恶意进程：能在本机跑命令的程序本来就能直接改文件。
 - 不提供撤销：哪些写入能还原见 [`agent.external`](external.md) 的已知限制。
 - 不通知工具清单的变化：插件启停之后，客户端重新列一次才看到。
-- 不让外部 Agent 的对话出现在 NeuroBook 里；会话凭据只留了位置（输出 4）。
+- 不让用户自己在终端里开的外部 Agent 的对话出现在 NeuroBook 里；由 NeuroBook 启动的见 [`agent.external-sessions`](external-sessions.md)。
 
 ## 术语与参与者
 
@@ -41,7 +41,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 1. **每个请求自带身份。** 服务端不保存连接：客户端名与绑定从每个请求的地址读，应用重启之后客户端接着发请求就能用，不必重新连接。客户端名取地址的 `client`，没写就是 `mcp`；不看协议里自报的名字（旧协议的后续请求不带它，换协议版本就会换成另一个外部会话）。只有调用工具才建立外部会话，连接、列清单与 `guide` 不建。
 2. **绑定。** 地址给了 `project` 就绑那一本，与同名客户端经命令行绑同一本书时是同一个外部会话。没给时不绑：带书的工具要写 `project` 参数，文件工具要写 `projects://<短名>/…`，`project://` 得 `no-project`。给了却找不到这本书时，工具清单照常给出，每次调用得失败 `project-not-found`。
 3. **网页连不上。** 请求带 `Origin` 头一律得 403，不论来源是不是应用自己的页面；`Host` 的核对同 [`runtime.server-host`](../runtime/server-host.md)。
-4. **凭据的位置。** 请求带 `Authorization` 头一律得 401，不按普通连接处理。这个头留给以后 NeuroBook 启动外部程序时发的会话凭据：带凭据的请求只按凭据定会话，不看地址参数。
+4. **对话凭据。** `Authorization: Bearer <凭据>` 是 NeuroBook 发给一场外部对话的（[`agent.external-sessions`](external-sessions.md)）：客户端名、作品与外部会话只按凭据定，不看地址参数；请求 `_meta` 里的 `callId` 用来对上那场对话里的工具卡。认不出或已作废的凭据、别的写法一律得 401，不按普通连接处理。
 5. **工具清单。** 列出全部开放工具与一个 `guide`。名字用工具的对外名，`.` 换成 `_`（`canon.edit` 列成 `canon_edit`）；换完同名的几个都不列，写诊断 `mcp-tool-name-conflict`。说明原样；参数 schema 是这条连接实际校验用的那一份：没绑书时，带书的工具的 `project` 列为必填。效果固定为读的标只读。总开关关着时照样列出。
 6. **`guide`。** 没有参数，交回绑定的作品、作品的规则文件正文与作品、写作两份指引（[`agent.external`](external.md) 输出 14）。不写任何东西，不受总开关影响。
 7. **连接时的说明。** 服务端的说明文字写绑了哪本书（或没绑）、地址写法、写入可能要等用户批准、先调 `guide`。
@@ -68,7 +68,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 | # | 情形 | 表现 |
 |---|---|---|
 | 1 | 带 `Origin` | HTTP 403，`origin-not-allowed` |
-| 2 | 带 `Authorization` | HTTP 401，`credential-not-supported` |
+| 2 | 带认不出或已作废的 `Authorization` | HTTP 401，`credential-invalid` |
 | 3 | 正文不是 JSON、过大 | HTTP 415 或 JSON-RPC 错误、413 |
 | 4 | 没有这个工具 | `isError`，`not-external-tool` |
 | 5 | 总开关关着 | `isError`，`external-disabled`，文字请用户在设置里打开 |
@@ -90,7 +90,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 3. 没绑书：清单里 `canon_read` 的 `project` 是必填，不写得 `invalid-arguments`；`read projects://<短名>/…` 成功。
 4. 新旧两代协议各走一遍验收 1、2。
 5. 带 `Origin`（含应用自己的页面来源）得 403，工具没有执行；没有 `Origin` 的照常。
-6. 带 `Authorization` 得 401。
+6. 带认不出的 `Authorization` 得 401；带对话凭据时，地址里写别的客户端名与作品也不起作用。
 7. 写入弹审批卡；拒绝并写附言，客户端得 `user-denied` 与附言，文件没变。
 8. 等批准时客户端取消或断开，卡片消失；之后再点批准不会执行。两个旧协议客户端用同一个请求号各有一次在途调用，一个取消不影响另一个。
 9. 等批准时带进度标识的客户端收到进度；不带进度标识的请求也先收到响应头与保活。
