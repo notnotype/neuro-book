@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {selectTab, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
@@ -77,7 +77,7 @@ const valueOf = (page: Page, path: string) => entryPage(page).locator(`[data-edi
 const editorOf = (page: Page, path: string) => page.locator(`[data-field-editor="${path}"]`);
 /** 版式里一个值所在的段落块（最近的 `[data-block]`）：三段文字不再是人物卡里的成段文字，而是版式里“小标题加值”各占的块。 */
 const blockOf = (page: Page, path: string): Locator => entryPage(page).locator("[data-block]").filter({has: page.locator(`[data-edit="${path}"]`)});
-/** 页头的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置。 */
+/** 时光胶囊里的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置；胶囊收着时也挂着，只是点不到。 */
 const positionSelect = (page: Page) => entryPage(page).locator("[data-view-point]");
 
 async function openEntry(page: Page, name: string): Promise<void> {
@@ -85,7 +85,7 @@ async function openEntry(page: Page, name: string): Promise<void> {
     const folder = row(page, "人物");
     if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.locator("[data-tree-toggle]").click();
     await row(page, name).click();
-    await expect(positionSelect(page)).toBeVisible();
+    await expect(timeCapsule(page)).toBeVisible();
 }
 
 test("验收 17 的前一半：空作品里新建人物，先看“全部模块”，切到人物分页；短项在编辑卡里改、别的内容与保存按钮不动、看着最初时没有意图一行；成段的文字在原文下方的浮层里、盖住下一节而下一节不动，贴着底边打开时翻到原文上方、比窗口还高时贴着露出来的第一行，保存都在窗口里；成段的按 Escape、短项点外面都不存；加一项资料排在短资料末尾；上传立绘以后人物分页换成这张图", async ({page}) => {
@@ -108,7 +108,9 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     await selectTab(tab(page, "人物"));
     const card = entryPage(page).locator("[data-character-card]");
     await expect(card.locator("[data-fact='性别']")).toContainText("填写");
-    await expect(card.locator("[data-portrait]")).toHaveAttribute("data-portrait", "no-image");
+    // 没有立绘：页头的藏书票写名字的代表字，资料卡里不留一格空位。
+    await expect(entryPage(page).locator("[data-entry-portrait]")).toHaveAttribute("data-entry-portrait", "glyph");
+    await expect(card.locator("[data-canon-image]")).toHaveCount(0);
 
     // 性别：编辑卡里点建议值“女”、保存；别的内容没有移动（输出 51）。空作品没有章，看着的是最初：没有意图那一行、预览没有别的变化时不写。
     const background = blockOf(page, "character.背景");
@@ -217,14 +219,18 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     await last.getByRole("textbox").press("Escape");
     await expect(last).toHaveCount(0);
 
-    // 年龄：短项浮在值旁边，左缘不越过值的起点（不盖住左边的标签列）；预览中与预览回来（没有别的变化时不占行）时保存按钮在
+    // 年龄：短项浮在值旁边，不盖住左边的标签（靠近窗口右缘时会往左让几像素，让的是标签与值之间的空）；预览中与预览回来（没有别的变化时不占行）时保存按钮在
     // 同一个位置；点编辑卡外面放弃。
     await valueOf(page, "character.年龄").click();
     const age = editorOf(page, "character.年龄");
     await expect(age).toBeVisible();
-    // 量浮层的外框（内边距与边框外面），不量里面的编辑卡：差的十几像素正是会盖住标签列的那一段。
-    const valueLeft = (await valueOf(page, "character.年龄").boundingBox())!.x;
-    expect((await page.locator(".nb-ui-popover-surface").filter({has: age}).boundingBox())!.x).toBeGreaterThanOrEqual(valueLeft);
+    // 量浮层的外框（内边距与边框外面），不量里面的编辑卡：差的十几像素正是会盖住标签的那一段。
+    const labelRight = await card.locator("[data-fact='年龄'] dt").evaluate((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect().right;
+    });
+    expect((await page.locator(".nb-ui-popover-surface").filter({has: age}).boundingBox())!.x).toBeGreaterThanOrEqual(labelRight);
     await expect(age.locator("[data-edit-intent]")).toHaveCount(0);
     await expect(age).not.toContainText("改最初的值");
     await age.getByRole("textbox").fill("十七");
@@ -273,8 +279,10 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     expect(await wearing.boundingBox()).toEqual(wearingBefore);
     await appearance.getByRole("textbox").press("Escape");
     await expect(appearance).toHaveCount(0);
+    // 立绘画在页头的藏书票里，每个分页都看得到；资料卡里不重复画。
     await selectTab(tab(page, "人物"));
-    await expect(card.locator("[data-portrait='image'] [data-canon-image='插图/星瑾.png']")).toBeVisible();
+    await expect(entryPage(page).locator("[data-entry-portrait='image'] [data-canon-image='插图/星瑾.png']")).toBeVisible();
+    await expect(card.locator("[data-canon-image]")).toHaveCount(0);
 });
 
 test("验收 17 的后一半：衣柜里加一套“学院制服”，在第 3 章末尾点它的“换上”：现在穿的填好、预选“从第 3 章起”，保存以后穿着它、写“第 3 章改过”，提示写“现在穿的变成 学院制服”", async ({page}) => {
@@ -303,33 +311,33 @@ test("验收 17 的后一半：衣柜里加一套“学院制服”，在第 3 �
     await expect(page.locator("[data-notice-bar]")).toContainText("现在穿的变成 学院制服");
 });
 
-test("输出 9、54 与 38：数值分页再点一下开看法菜单，换成“AI视图”“原始视图”、分页上写着，换分页回到用户视图；“＋”开条目属性（输出 41）：Escape 回到“＋”，有人物的模板，搜到已有的一个模块回车是切换去不去掉，勾两个模块 Ctrl 加回车一次加上、一条修订并切到先勾的，再取消勾选其中一个保存是去掉", async ({page}) => {
+test("输出 9、54 与 38：轻轨右端的“用户、AI、原始”换数值分页的看法，换分页回到用户视图；“＋”开条目属性（输出 41）：Escape 回到“＋”，有人物的模板，搜到已有的一个模块回车是切换去不去掉，勾两个模块 Ctrl 加回车一次加上、一条修订并切到先勾的，再取消勾选其中一个保存是去掉", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑕");
     await selectTab(tab(page, "数值"));
-    // 选中的分页再点一下开看法菜单；选了以后菜单收起、焦点回到分页，分页上写着现在的看法。
+    // 三种看法是轻轨右端常在的一组分段；换看法时分页不动，焦点留在分段上。
+    const looks = entryPage(page).locator("[data-entry-looks]");
     const chooseLook = async (name: string): Promise<void> => {
-        await tab(page, "数值").click();
-        await page.getByRole("menuitemradio", {name}).click();
-        await expect(page.getByRole("menuitemradio")).toHaveCount(0);
-        await expect(tab(page, "数值")).toBeFocused();
+        await looks.getByRole("radio", {name, exact: true}).click();
+        await expect(looks.getByRole("radio", {name, exact: true})).toBeChecked();
+        await expect(tab(page, "数值")).toHaveAttribute("aria-selected", "true");
     };
-    await chooseLook("AI视图");
-    await expect(tab(page, "数值")).toContainText("AI视图");
+    await expect(looks.getByRole("radio")).toHaveText(["用户", "AI", "原始"]);
+    await chooseLook("AI");
     const agent = entryPage(page).locator("[data-agent-text]");
     await expect(agent).toContainText("【数值】");
     await expect(agent).toContainText("- 存款 = ");
     await expect(entryPage(page).locator("[data-agent-view]")).toContainText("在看：第 3 章末尾");
-    await chooseLook("原始视图");
-    await expect(tab(page, "数值")).toContainText("原始视图");
+    await chooseLook("原始");
     await expect(entryPage(page).locator("[data-raw-head]")).toHaveText("存下来的原样，不随“在看”变");
     await expect(entryPage(page).locator("[data-raw-initial]")).toContainText("存款");
     await expect(entryPage(page).locator("[data-raw-changes]")).toContainText(/剧情变更（[1-9]\d* 条）/u);
+    // 换到别的分页回到用户视图；再回来也是。
     await selectTab(tab(page, "人物"));
     await expect(entryPage(page).locator("[data-character-card]")).toBeVisible();
-    await expect(tab(page, "人物")).not.toContainText("视图");
+    await expect(looks.getByRole("radio", {name: "用户"})).toBeChecked();
     await selectTab(tab(page, "数值"));
-    await expect(tab(page, "数值")).not.toContainText("视图");
+    await expect(looks.getByRole("radio", {name: "用户"})).toBeChecked();
 
     const add = entryPage(page).locator("[data-add-component]").first();
     await expect(add).toHaveAccessibleName("管理模块");

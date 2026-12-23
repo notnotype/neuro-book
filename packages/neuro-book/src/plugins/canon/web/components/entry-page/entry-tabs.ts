@@ -1,5 +1,5 @@
 /**
- * 条目页的一个分页（docs/specs/canon/author-ui.md 输出 9）：横排的 `Tabs` 与竖排的 `EntryPageNav` 读同一份，切换排法只换外形。
+ * 条目页的一个分页（docs/specs/canon/author-ui.md 输出 9）：模块轻轨（`EntryRail`）与右键菜单读同一份。
  */
 export interface EntryTab {
     readonly value: string;

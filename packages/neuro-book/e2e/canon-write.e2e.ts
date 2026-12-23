@@ -304,14 +304,14 @@ test("主文字的稿（验收 16）：加一段，刷新以后标签带圆点�
     await expect(entryPage(page).locator("[data-entry-text]")).not.toContainText("她住在旧城区。");
 });
 
-test("进编辑不改版面（author-ui 输出 39、48）：没有预览栏，内容列不放宽，左侧分页的排法与阅读时相同", async ({page}) => {
-    // 取几种窗口宽度：旧版编辑要排两栏预览，放得下时内容列放宽、放不下时分页换成横排，新版阅读与编辑应当一样。
+test("进编辑不改版面（author-ui 输出 39、48）：没有预览栏，内容列不放宽，分页的排法与阅读时相同", async ({page}) => {
+    // 取几种窗口宽度：旧版编辑要排两栏预览，放得下时内容列放宽、新版阅读与编辑应当一样。
     const widths = [1440, 1680, 1920];
     await open(page);
     await openEntry(page, "人物", "星瑕");
     await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
     await expect(entryPage(page).locator("[data-entry-text]")).toBeVisible();
-    // 分页条排成竖排还是横排看第一、第二个分页的相对位置；内容列看分页内容的宽度。
+    // 分页条是不是排成一行看第一、第二个分页的相对位置；内容列看分页内容的宽度。
     const layout = async () => {
         const tabs = entryPage(page).getByRole("tab");
         const [first, second, panel, list] = [
@@ -863,10 +863,10 @@ test("稿开始的那一章被删以后刷新（输出 46）：页面照常读�
     await page.keyboard.type("（第 1 章里改的）");
     await expect(entryPage(page).locator('[data-text-saved="saved"]')).toBeVisible();
     // 有没提交的主文字时“在看”锁着：根上有标记、按钮与前后一步都不可用（输出 46）。
-    await expect(entryPage(page).locator("[data-view-point-locked]")).toHaveCount(1);
+    await expect(entryPage(page).locator("[data-time-locked]")).toHaveCount(1);
     await expect(position).toBeDisabled();
-    await expect(entryPage(page).locator("[data-view-point-prev]")).toBeDisabled();
-    await expect(entryPage(page).locator("[data-view-point-next]")).toBeDisabled();
+    await expect(entryPage(page).locator("[data-time-prev]")).toBeDisabled();
+    await expect(entryPage(page).locator("[data-time-next]")).toBeDisabled();
 
     // 活页夹里拿掉这一章；等世界看到（没有章了，只剩“最初”一个位置，“在看”不再出）再刷新。
     await writeFile(join(binder, "binder.xml"), '<binder nextId="2"></binder>');

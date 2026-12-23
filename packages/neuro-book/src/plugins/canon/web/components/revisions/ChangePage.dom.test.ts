@@ -23,7 +23,7 @@ const model: ChangeModel = {
     quotes: [{key: "t1", quote: "钱包不见了", source: "第 3 章正文", chapter: "3"}, {key: "t2", quote: "大概三百", source: "细纲", chapter: null}],
     involved: [{id: "xingxia", name: "星瑕"}],
     patches: [
-        {index: 0, line: "星瑕的存款 −300", basis: {text: "估计：大概三百", estimate: true}, editable: true, label: "星瑕的存款"},
+        {index: 0, line: "星瑕的存款 −300", basis: {text: "估计：大概三百", estimate: true, kind: "estimate", label: "估计"}, editable: true, label: "星瑕的存款"},
         {index: 1, line: "星瑕的样子 → 狼狈", editable: false, label: "星瑕的样子"},
     ],
 };

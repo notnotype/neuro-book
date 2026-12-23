@@ -1,6 +1,9 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
-import type EntryPageNav from "nbook/plugins/canon/web/components/entry-page/EntryPageNav.vue";
+import type Bookplate from "nbook/plugins/canon/web/components/entry-page/Bookplate.vue";
+import type EntryRail from "nbook/plugins/canon/web/components/entry-page/EntryRail.vue";
+import type TelemetryBand from "nbook/plugins/canon/web/components/entry-page/TelemetryBand.vue";
+import type TimeCapsule from "nbook/plugins/canon/web/components/entry-page/TimeCapsule.vue";
 import type ComponentChecklist from "nbook/plugins/canon/web/components/entry-page/ComponentChecklist.vue";
 import type EntryPropertiesDialog from "nbook/plugins/canon/web/components/entry-page/EntryPropertiesDialog.vue";
 import type ViewPointPicker from "nbook/plugins/canon/web/components/entry-page/ViewPointPicker.vue";
@@ -15,9 +18,24 @@ const tabs = [
     {value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own" as const, removable: true},
     {value: "text", label: "文字", iconClass: "i-lucide-file-text", segment: "own" as const},
     {value: "data:panel", label: "数值", iconClass: "i-lucide-gauge", segment: "own" as const, removable: true},
-    {value: "plot", label: "情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 4},
+    {value: "plot", label: "涉及情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 4},
 ];
 const page = {props: {status: "normal" as const, name: "星瑕", summary: "第三魔法学院一年级，靠打工交学费", sameAs: null, chapters, tabs, kind: "人物", appears: "一开始就在"}, model: {position: "2:end", planned: false, tab: "text"}};
+
+const cell = (key: string, label: string, kind: "gauge" | "pips" | "number" | "text", shown: string, extra: Record<string, unknown> = {}) => ({key, label, kind, value: shown, suffix: "", sub: "", ratio: null, filled: 0, total: 0, amount: null, path: key, ...extra});
+const panelCells = [
+    cell("panel.mana", "魔力", "gauge", "760", {suffix: "/ 1,080", ratio: 0.7, amount: 760}),
+    cell("panel.rewind", "回溯次数", "pips", "2", {suffix: "/ 3", filled: 2, total: 3, amount: 2}),
+    cell("panel.money", "存款", "number", "24,500", {suffix: "联邦币", amount: 24500}),
+    cell("character.现在的状态", "处境", "text", "左腕旧伤发作，把门反锁着", {sub: "旧钟楼"}),
+];
+const moodCells = [
+    cell("attitude.态度", "现在的态度", "text", "粘着哥哥，不肯说在学院里被欺负的事"),
+    cell("character.现在在哪", "现在在哪", "text", "星家"),
+    cell("attitude.目标", "目标", "text", "学会做布丁"),
+];
+const change = (before: string, delta: string, trend: "up" | "down" | "none", ratio: number | null = null, filled = 0) => ({before, delta, trend, ratio, filled});
+const panelChanges = {"panel.mana": change("1,000", "−240", "down", 0.92), "panel.rewind": change("3", "−1", "down", 1, 3), "panel.money": change("7,200", "+17,300", "up")};
 
 /** 条目页外壳的组件（docs/specs/canon/author-ui.md）：场景用星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
@@ -35,44 +53,79 @@ export const fixtures: LabFixture[] = [
             {id: "editable-blocked", label: "页头可编辑但算着计划：入口禁用", input: {props: {...page.props, editable: true, editReason: "先不算计划", aliases: ["小瑕"]}, model: {...page.model, planned: true}}},
             {id: "deleted-restorable", label: "已删除、可以恢复", input: {props: {status: "deleted" as const, name: "旧设定", editable: true}, model: {position: "", planned: false, tab: ""}}},
             {id: "blank", label: "刚新建的普通条目：没有简介、别名、种类，没有章（右栏写“未定”与“一开始就在”）", input: {props: {status: "normal" as const, name: "新条目", summary: "", sameAs: null, chapters: [], tabs: tabs.filter((item) => item.value === "text"), kind: "", appears: "一开始就在", editable: true}, model: {position: "", planned: false, tab: "text"}}},
-            {id: "portrait", label: "有立绘：头像顶齐名字、底齐别名，简介单行截断", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], summary: "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住，魔力还没恢复到能变身的程度", appears: "第 2 章开头", portrait: {path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}}, model: page.model}},
+            {id: "portrait", label: "有立绘：藏书票里画图", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], summary: "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住，魔力还没恢复到能变身的程度", appears: "第 2 章开头", portrait: {path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}, plateAction: "open" as const}, model: page.model}},
+            {id: "sheet", label: "人物的档案头：单字藏书票、四格仪带、时光胶囊与双章对比", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], plateAction: "add" as const, cells: panelCells, changeCount: 5, canCompare: true}, model: page.model}},
+            {id: "sheet-compare", label: "双章对比：仪带叠着基准那一侧", input: {props: {...page.props, cells: panelCells, cellChanges: panelChanges, changeCount: 5, canCompare: true}, model: {...page.model, comparing: true}}},
             {id: "editable-english", label: "页头可编辑（英文界面）", input: {props: {...page.props, editable: true, aliases: ["Xia"]}, model: page.model}},
-            // 看法菜单（输出 9、54）：模块分页留箭头格，选中的显出；选中的再点开菜单。不在缺省看法时分页上写看法名。
-            ...(() => {
-                const lookTabs = tabs.map((tab) => (tab.removable === true ? {...tab, looks: true} : tab));
-                const looks = [{value: "card", label: "用户视图"}, {value: "agent", label: "AI视图"}, {value: "raw", label: "原始视图"}];
-                const looksEnglish = [{value: "card", label: "User view"}, {value: "agent", label: "AI view"}, {value: "raw", label: "Raw view"}];
-                return [
-                    {id: "looks", label: "看法菜单：选中的模块分页上有箭头，再点开菜单", input: {props: {...page.props, editable: true, tabs: lookTabs, looks}, model: {...page.model, tab: "data:character", look: "card"}}},
-                    {id: "looks-agent", label: "看法菜单：在 AI视图，分页上写着", input: {props: {...page.props, editable: true, tabs: lookTabs, looks}, model: {...page.model, tab: "data:panel", look: "agent"}}},
-                ];
-            })(),
+            {id: "looks", label: "轻轨右端的三种看法", input: {props: {...page.props, editable: true, looks: [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}]}, model: {...page.model, tab: "data:character", look: "card"}}},
         ],
         load: async () => (await import("./EntryPageFixture.vue")).default,
     }),
-    defineLabFixture<typeof EntryPageNav>({
-        component: "EntryPageNav",
+    defineLabFixture<typeof Bookplate>({
+        component: "Bookplate",
+        scenes: [
+            {id: "person", label: "没有图的人物：单字与“人”印，悬停浮出“上传立绘”", input: {props: {name: "星瑕", kind: "人物", action: "add" as const}}},
+            {id: "place", label: "地点", input: {props: {name: "星家", kind: "地点"}}},
+            {id: "org", label: "组织", input: {props: {name: "对策委员会", kind: "组织"}}},
+            {id: "image", label: "有图：点了看图", input: {props: {name: "星瑕", kind: "人物", action: "open" as const, portrait: {path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}}}},
+            {id: "blocked", label: "现在加不了", input: {props: {name: "星瑕", kind: "人物", action: "add" as const, reason: "世界只读"}}},
+            {id: "sample-english", label: "英文名字与界面", input: {props: {name: "Xia", kind: "Person", action: "add" as const}}},
+        ],
+        load: async () => (await import("./BookplateFixture.vue")).default,
+    }),
+    defineLabFixture<typeof TelemetryBand>({
+        component: "TelemetryBand",
+        scenes: [
+            {id: "panel", label: "有数值的人物：刻度条、次数点、货币与处境", input: {props: {cells: panelCells, open: "panel.money"}}},
+            {id: "compare", label: "双章对比：幽灵刻度、用掉的次数点与差额", input: {props: {cells: panelCells, changes: panelChanges}}},
+            {id: "mood", label: "没有数值的人物：态度、所在、目标", input: {props: {cells: moodCells}}},
+            {id: "one", label: "只有一项有值", input: {props: {cells: moodCells.slice(1, 2)}}},
+            {id: "panel-english", label: "英文、较长的标签与单位", input: {props: {cells: [cell("panel.mana", "Arcane reserve remaining", "gauge", "12,760", {suffix: "/ 18,080", ratio: 0.7}), cell("panel.rewind", "Rewinds", "pips", "2", {suffix: "/ 8", filled: 2, total: 8}), cell("panel.money", "Savings", "number", "24,500", {suffix: "federation credits"}), cell("person.where", "Whereabouts", "text", "The attic of the old clock tower in the south district")]}}},
+        ],
+        load: async () => (await import("./TelemetryBandFixture.vue")).default,
+    }),
+    defineLabFixture<typeof TimeCapsule>({
+        component: "TimeCapsule",
         scenes: (() => {
-            const items = [
+            const lineOptions = [{id: "main", name: null, depth: 0}, {id: "l1", name: "重来的那个晚上", depth: 1}];
+            const base = {chapters, controls: "lab-time", changes: 5, resolvedLine: "main"};
+            return [
+                {id: "sample", label: "第 2 章：下一章不可用", input: {props: base, model: {position: "2:end", open: false}}},
+                {id: "open", label: "展开着", input: {props: base, model: {position: "1:end", open: true}}},
+                {id: "initial", label: "在最初", input: {props: base, model: {position: "initial", open: false}}},
+                {id: "branch", label: "看着一条分支线，还没出场", input: {props: {...base, lineOptions, line: "l1", notAppeared: true}, model: {position: "2:end", open: false}}},
+                {id: "locked", label: "有没提交的主文字：两边不可用", input: {props: {...base, locked: "先提交或放弃正在写的主文字"}, model: {position: "1:end", open: false}}},
+                {id: "sample-english", label: "英文、长线名", input: {props: {...base, lineOptions: [lineOptions[0]!, {id: "l1", name: "The Night Everything Was Undone Again", depth: 1}], line: "l1"}, model: {position: "2:end", open: false}}},
+            ];
+        })(),
+        load: async () => (await import("./TimeCapsuleFixture.vue")).default,
+    }),
+    defineLabFixture<typeof EntryRail>({
+        component: "EntryRail",
+        scenes: (() => {
+            const many = [
+                {value: "all", label: "全部模块", iconClass: "i-lucide-layout-dashboard", segment: "own" as const},
                 {value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own" as const, removable: true},
                 {value: "data:look", label: "形象", iconClass: "i-lucide-shirt", segment: "own" as const, removable: true},
                 {value: "text", label: "文字", iconClass: "i-lucide-file-text", segment: "own" as const},
                 {value: "data:panel", label: "数值", iconClass: "i-lucide-gauge", segment: "own" as const, removable: true},
                 {value: "data:knowing", label: "知道什么", iconClass: "i-lucide-key-round", segment: "own" as const, removable: true},
                 {value: "data:attitude", label: "目标与态度", iconClass: "i-lucide-target", segment: "own" as const, removable: true},
+                {value: "data:realm", label: "境界", iconClass: "i-lucide-mountain", segment: "own" as const, removable: true},
                 {value: "extra:experience", label: "经历", iconClass: "i-lucide-footprints", segment: "view" as const},
-                {value: "plot", label: "情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 12},
+                {value: "plot", label: "涉及情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 12},
             ];
+            const looks = [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}];
+            const menu = [{id: "properties", label: "条目属性…", iconClass: "i-lucide-sliders-horizontal"}, {id: "delete", label: "删除条目", iconClass: "i-lucide-trash-2", tone: "danger" as const}];
+            const base = {tabs: many, panelId: "lab-panel", canManage: true, menu, looks};
             return [
-                {id: "sample", label: "人物：模块、文字与看法两段，末尾“添加模块”", input: {props: {items, canAdd: true, panelId: "lab-panel"}, model: {modelValue: "data:character"}}},
-                {id: "new", label: "空作品里刚新建：没有看法一段", input: {props: {items: items.slice(0, 3), canAdd: true, panelId: "lab-panel"}, model: {modelValue: "data:character"}}},
-                {id: "blocked", label: "写不了：添加不可用", input: {props: {items, canAdd: true, addReason: "先不算计划", panelId: "lab-panel"}, model: {modelValue: "plot"}}},
-                // 看法：模块的行留箭头格、选中的显出；看法名单独一格，名字长时标题先截（168 像素一栏）。
-                {id: "looks", label: "看法：选中的行写着 AI视图，标题长时先截标题", input: {props: {items: items.map((item) => (item.removable === true ? {...item, looks: true} : item)), canAdd: true, panelId: "lab-panel", menus: true, note: "AI视图"}, model: {modelValue: "data:attitude"}}},
-                {id: "looks-english", label: "看法（英文界面）", input: {props: {items: [{value: "data:character", label: "Person", iconClass: "i-lucide-user-round", segment: "own" as const, removable: true, looks: true}, {value: "data:attitude", label: "Goals and attitudes", iconClass: "i-lucide-target", segment: "own" as const, removable: true, looks: true}, {value: "text", label: "Text", iconClass: "i-lucide-file-text", segment: "own" as const}], canAdd: true, panelId: "lab-panel", menus: true, note: "Raw view"}, model: {modelValue: "data:attitude"}}},
+                {id: "sample", label: "十个分页：放不下时横滑", input: {props: base, model: {modelValue: "all", look: "card"}}},
+                {id: "few", label: "两个分页，这一页没有看法", input: {props: {...base, tabs: many.slice(2, 4), looks: []}, model: {modelValue: "text", look: ""}}},
+                {id: "blocked", label: "写不了：管理模块不可用", input: {props: {...base, reason: "世界只读"}, model: {modelValue: "data:panel", look: "raw"}}},
+                {id: "sample-english", label: "英文界面", input: {props: {...base, tabs: [{...many[0]!, label: "All modules"}, {...many[1]!, label: "Person"}, {...many[6]!, label: "Goals and attitudes"}, {...many[9]!, label: "Related plot"}], looks: [{value: "card", label: "Reader"}, {value: "agent", label: "AI"}, {value: "raw", label: "Raw"}]}, model: {modelValue: "all", look: "card"}}},
             ];
         })(),
-        load: async () => (await import("./EntryPageNavFixture.vue")).default,
+        load: async () => (await import("./EntryRailFixture.vue")).default,
     }),
     ...(() => {
         type Group = "canon" | "plot" | "other";
@@ -197,9 +250,9 @@ export const fixtures: LabFixture[] = [
             const value = (given: string, empty = false) => ({text: given, empty});
             const row = (path: string, label: string, before: ReturnType<typeof value> & {items?: readonly {key: string; text: string; mark: "same" | "gone" | "added" | "changed"}[]}, after: typeof before, note = "", trend: "up" | "down" | "none" = "none") => ({path, label, before, after, changed: note !== "", note, trend});
             const groups = [
-                {namespace: "", label: "名字与简介", changed: 0, rows: [row("name", "名字", value("星瑕"), value("星瑕")), row("summary", "简介", value("空", true), value("空", true))]},
-                {namespace: "person", label: "人物", changed: 2, rows: [row("person.where", "现在在哪", value("星家"), value("旧钟楼"), "变了"), row("person.state", "现在的状态", value("刚把煎蛋焦边切掉，为不会和妹妹相处发愁"), value("左腕旧伤发作，一边把门反锁，一边盘算怎么不让妹妹知道"), "变了"), row("person.age", "年龄", value("未知", true), value("未知", true))]},
-                {namespace: "panel", label: "数值", changed: 3, rows: [
+                {namespace: "", type: "", label: "名字与简介", changed: 0, rows: [row("name", "名字", value("星瑕"), value("星瑕")), row("summary", "简介", value("空", true), value("空", true))]},
+                {namespace: "person", type: "nbook.canon.person", label: "人物", changed: 2, rows: [row("person.where", "现在在哪", value("星家"), value("旧钟楼"), "变了"), row("person.state", "现在的状态", value("刚把煎蛋焦边切掉，为不会和妹妹相处发愁"), value("左腕旧伤发作，一边把门反锁，一边盘算怎么不让妹妹知道"), "变了"), row("person.age", "年龄", value("未知", true), value("未知", true))]},
+                {namespace: "panel", type: "nbook.canon.panel", label: "数值", changed: 3, rows: [
                     row("panel.mana", "魔力", value("760"), value("1,080"), "+320", "up"),
                     row("panel.money", "存款", value("41,800 联邦币"), value("24,500 联邦币"), "−17,300 联邦币", "down"),
                     row("panel.items", "随身物品", {...value(""), items: [{key: "a", text: "替身魔偶", mark: "gone"}, {key: "b", text: "旧账本", mark: "changed"}]}, {...value(""), items: [{key: "b", text: "旧账本", mark: "changed"}, {key: "c", text: "《如何做个好哥哥》", mark: "added"}]}, "多了 1 项、少了 1 项"),

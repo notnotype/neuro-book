@@ -1,5 +1,5 @@
 /**
- * CharacterCard 与 LookCard（同名 .md，docs/specs/canon/author-ui.md 输出 49、50、52）：立绘那一格的几种样子与点了发的事件；值是
+ * CharacterCard 与 LookCard（同名 .md，docs/specs/canon/author-ui.md 输出 49、50、52）：值是
  * 按钮，点了带着按钮发 edit，未知时写“填写”，读屏名带上是哪一项，写不了时不可用；短资料、成段的文字与外貌、立绘的“第 N 章改过”
  * 是按钮、发 origins，现在的状态的那个展开细节；添加一项资料发 add-preset、restore、add-own；衣柜的“换上”带着套名与按钮发
  * put-on，穿着的那一套写“穿着”。
@@ -14,7 +14,6 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
 import CharacterCard from "./CharacterCard.vue";
-import type {CardPortrait} from "./character-card";
 import LookCard from "./LookCard.vue";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
@@ -26,25 +25,12 @@ afterEach(() => {
 
 const FACTS = [{id: "性别", label: "性别", text: "女"}, {id: "现在在哪", label: "现在在哪", text: "老宅", link: true, mark: "第 2 章改过"}, {id: "年龄", label: "年龄", text: null}, {id: "种族", label: "种族", text: "人类", own: true}];
 function card(props: Record<string, unknown> = {}): VueWrapper {
-    const wrapper = mount(CharacterCard, {props: {facts: FACTS, portrait: {status: "no-image"}, namespace: "character", ...props}, global: {provide: provideText(port)}, attachTo: document.body});
+    const wrapper = mount(CharacterCard, {props: {facts: FACTS, namespace: "character", ...props}, global: {provide: provideText(port)}, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
 
 describe("CharacterCard", () => {
-    it("立绘那一格：有图、添加立绘（有形象没图与没有形象两种都是）、恢复形象、第 N 章起有形象（不可点）；类型不可用时不画；点了发 portrait", async () => {
-        const cases: Array<[CardPortrait, string]> = [[{status: "no-image"}, "添加立绘"], [{status: "absent"}, "添加立绘"], [{status: "removed"}, "恢复形象"], [{status: "later", from: "第 3 章"}, "第 3 章起有形象"]];
-        for (const [portrait, label] of cases) {
-            const wrapper = card({portrait});
-            expect(wrapper.get("[data-portrait]").text()).toContain(label);
-            await wrapper.get("[data-portrait]").trigger("click");
-            expect(wrapper.emitted("portrait")?.length ?? 0).toBe(portrait.status === "later" ? 0 : 1);
-            wrapper.unmount();
-        }
-        expect(card({portrait: {status: "unavailable"}}).find("[data-portrait]").exists()).toBe(false);
-        expect(card({portrait: {status: "image", path: "插图/星瑕.png", alt: "星瑕"}}).find("[data-canon-image='插图/星瑕.png']").exists()).toBe(true);
-    });
-
     it("值是按钮：带着按钮发 edit，data-edit 写完整路径，未知写“填写”；“第 N 章改过”发 origins；写不了时不可用、悬停写原因", async () => {
         const wrapper = card();
         expect(wrapper.get("[data-fact='年龄']").text()).toContain("填写");
@@ -78,11 +64,10 @@ describe("CharacterCard", () => {
     });
 
     it("本模块的图（组织、地点、物品、物种）：有图画在左边、悬停写“换一张”；没有图时左边不占格，短资料下面一个“添加图片”；点了都带着按钮发 edit；写不了时不可用、悬停写原因", async () => {
-        const own = (image: Record<string, unknown>, extra: Record<string, unknown> = {}) => card({namespace: "org", variant: "facts", portrait: {status: "unavailable"}, image: {field: "徽记", label: "徽记", ...image}, ...extra});
+        const own = (image: Record<string, unknown>, extra: Record<string, unknown> = {}) => card({namespace: "org", variant: "facts", image: {field: "徽记", label: "徽记", ...image}, ...extra});
         const shown = own({status: "image", path: "插图/徽.png", alt: "徽", mark: "第 2 章改过"});
         expect(shown.find("[data-character-card]").exists()).toBe(false);
         expect(shown.get("[data-facts-card]").attributes("data-facts-card")).toBe("org");
-        expect(shown.find("[data-portrait]").exists()).toBe(false);
         expect(shown.get("[data-own-image]").attributes("data-own-image")).toBe("image");
         expect(shown.get("[data-own-image]").text()).toContain("换一张");
         expect(shown.get("[data-origins='徽记']").text()).toBe("第 2 章改过");
@@ -102,14 +87,6 @@ describe("CharacterCard", () => {
             expect(button.attributes("disabled")).toBeDefined();
             expect(button.attributes("title")).toBe("先不算计划");
         }
-    });
-
-    it("加上形象被拒：原因写在立绘下面；在途时那一格不可用", async () => {
-        const wrapper = card({portrait: {status: "absent"}, portraitBusy: true});
-        expect(wrapper.get("[data-portrait]").attributes("disabled")).toBeDefined();
-        await wrapper.setProps({portraitBusy: false, portraitError: "这部作品此刻只读"});
-        expect(wrapper.get("[data-portrait]").attributes("disabled")).toBeUndefined();
-        expect(wrapper.get("[role='alert']").text()).toBe("这部作品此刻只读");
     });
 
     it("添加一项资料：点预设发 add-preset，点去掉过的发 restore，自己写名字发 add-own；被拒的原因写在下面", async () => {

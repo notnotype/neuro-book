@@ -15,7 +15,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {fieldsText} from "../../../shared/agent-fields";
-import {LOOK_COMPONENT, PERSON_COMPONENT, REL_COMPONENT} from "../../../shared/components";
+import {LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REL_COMPONENT} from "../../../shared/components";
 import {canonText} from "../../../shared/text";
 import {RENDER_SOURCE_MAX} from "../../../shared/contracts";
 import type {CanonClient, CanonFailure, CanonOutputs, FoundEntry} from "../../../shared/contracts";
@@ -39,7 +39,7 @@ import {chapterLabel, chapterLine, changedMark, beatLabel, defaultPosition, posi
 import type {ChapterRef} from "../../positions";
 import {chapterStartPoint} from "../../appears-point";
 import {useChangePlaces} from "../../change-places";
-import {fieldValueText, originRows, plotRows} from "../../rows";
+import {fieldValueText, originRows, plotRows, signed} from "../../rows";
 import {useCanonText} from "../../text";
 import type {TextDraftSession} from "../../text-drafts";
 import type {LayoutDraftSession} from "../../layout-drafts";
@@ -51,6 +51,9 @@ import {baselineOf} from "../../entry-check";
 import type {EntryField} from "../../entry-chip";
 import {useTextTab} from "../../text-tab";
 import {useEntryCompare} from "../../use-entry-compare";
+import {panelLeftovers, plateSource, telemetryCells, telemetryChanges} from "../../telemetry";
+import type {TelemetryInput} from "../../telemetry";
+import {REFERRER_SHAPES} from "../groups/referrer-shapes";
 import {defaultBase, positionOrder} from "../../entry-compare";
 import {fallbackFieldName, fallbackModuleName} from "../../field-names";
 import {useWorldList, useWorldRead} from "../../use-reads";
@@ -75,9 +78,10 @@ import FieldsDataView from "../groups/FieldsDataView.vue";
 import PageNotices from "./PageNotices.vue";
 import TimelineBand from "./TimelineBand.vue";
 import ModuleCard from "./ModuleCard.vue";
+import {CITATIONS_KEY, citationsByPath} from "../../citations";
+import {overviewSides} from "./overview-columns";
 import EditDrawer from "../editing/EditDrawer.vue";
 import {bandNodes} from "./timeline-band";
-import {LOOK_PICK_KEY} from "../../look-handoff";
 import {checklistGroup} from "./component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
 import {EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
@@ -330,7 +334,7 @@ const tabs = computed<EntryTab[]>(() => {
         for (const d of data) if (!d.leading) pushWithAnchored(d.type, d.item);
     }
     for (const item of unanchored) items.push(toExtraTab(item, "view"));
-    if (data.length >= 2) items.unshift({value: ALL, label: text("overview.tab"), iconClass: "i-lucide-layout-grid", segment: "own", count: data.length});
+    if (data.length >= 2) items.unshift({value: ALL, label: text("overview.tab"), iconClass: "i-lucide-layout-grid", segment: "own", count: data.length, looks: true});
     const total = plot.state.value?.data?.total;
     if (storyStarted.value || (total ?? 0) > 0) items.push({value: "plot", label: text("entry.tabs.plot"), iconClass: PLOT_ICON, segment: "view", ...(total === undefined || total === 0 ? {} : {count: total})});
     return items;
@@ -424,7 +428,7 @@ const originAddress = computed(() => (state.origin === null ? null : addressKey(
 /** 抽屉里在改的那个值的地址（来历一起读）；由下面的抽屉一节写入：就地改的草稿定义在来历之后。 */
 const drawerLedgerKey = shallowRef<string | null>(null);
 const originKeys = computed(() => {
-    const keys = (comparing.value || tab.value === "text" || tab.value === ALL || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : [];
+    const keys = originAddress.value !== null ? [originAddress.value] : [];
     const editing = drawerLedgerKey.value;
     return editing !== null && !keys.includes(editing) ? [...keys, editing] : keys;
 });
@@ -507,7 +511,8 @@ const edit = useInPlaceEdit({
     saved: (published, title, where) => props.notices.show({revision: published.revision, title, ...(where === undefined ? {} : {where})}),
     refocus: (path) => {
         // 确认条关掉以后再找：按钮在数据分页里，确认条关掉不会卸载它。
-        void nextTick(() => document.querySelector<HTMLElement>(`[data-edit="${CSS.escape(path)}"]`)?.focus());
+        // 从页头仪带打开的：那个字段在这一页上可能没有自己的“改”，回到仪带的那一格。
+        void nextTick(() => (document.querySelector<HTMLElement>(`[data-edit="${CSS.escape(path)}"]`) ?? hostRoot.value?.querySelector<HTMLElement>(`button[data-telemetry-cell="${CSS.escape(path)}"]`))?.focus());
     },
     accumulated: (path) => {
         // 累出来的数：展开它的来历（字段表展开那一行，面板选中那张卡，专门界面看它的细节）。
@@ -578,13 +583,20 @@ const holdInline = (path: string): (() => void) => {
         add(-1);
     };
 };
+/** 从仪带点开的字段（完整路径）：来历记成不带“哪一处”的地址，不与正文里的浮层混；哪个分页都在抽屉里看、改。 */
+const bandOrigin = computed(() => (state.origin === null || state.origin.includes("#") || placeAddress(state.origin).entry !== props.id ? null : placeAddress(state.origin).path));
+/** 从仪带、藏书票改着的字段：不论在哪个分页都在抽屉里改；改完或放弃就清掉。 */
+const drawerField = shallowRef<string | null>(null);
+watch(() => state.edit, (draft) => {
+    if (draft === null) drawerField.value = null;
+});
 const inlineHere = computed(() => state.edit?.inline === true && (inlineEditors.value.get(state.edit.path) ?? 0) > 0);
 const editHere = computed(() => {
     const draft = state.edit;
     if (draft === null || inlineHere.value) return false;
     // 名字、简介的确认条在哪个分页都显示；字段的只在它那个数据分页显示（切走再回来还在，输出 7）。
     if (HEAD_FIELDS[draft.path] !== undefined) return true;
-    if (comparing.value || tab.value === ALL) return true;
+    if (comparing.value || tab.value === ALL || bandOrigin.value === draft.path || drawerField.value === draft.path) return true;
     return dataNamespace.value !== null && draft.path.startsWith(`${dataNamespace.value}.`);
 });
 
@@ -722,15 +734,9 @@ watch([pendingTab, namespaces], ([pending, present]) => {
         pendingTab.value = null;
     }
 });
-// 人物分页的“添加立绘”交给形象分页的一次性标记（输出 49，`look-handoff.ts`）。
-const lookPick = shallowRef(false);
-provide(LOOK_PICK_KEY, lookPick);
-// 作者自己换了分页：等着切过去的那个模块不再切（它也许一直不出现，不能等到以后别处加上时突然跳过去）；换到的不是形象分页时，
-// 交接标记也放倒，否则以后作者自己点形象分页会莫名打开选图。
-watch(() => state.tab, (tab) => {
+// 作者自己换了分页：等着切过去的那个模块不再切（它也许一直不出现，不能等到以后别处加上时突然跳过去）。
+watch(() => state.tab, () => {
     pendingTab.value = null;
-    const namespace = tab?.startsWith(DATA) === true ? tab.slice(DATA.length) : null;
-    if (namespace === null || view.value?.namespaces[namespace]?.type !== LOOK_COMPONENT) lookPick.value = false;
 });
 /**
  * 打开以后别处已经加上（或去掉）了其中一个模块：内核按那一项（`ops[i]`）报 `id-taken`（`element-missing`）拒收整批，写成作者看得懂、
@@ -1557,7 +1563,7 @@ const fieldEditorOf = (namespace: string): Component<FieldEditorProps> => {
                         side: shown.value?.kind === "image" ? "right" : "bottom",
                         align: "start",
                         collisionBoundary: anchor?.closest("[data-entry-page]") ?? null,
-                        contentClass: passage ? "max-w-[calc(100vw-32px)] max-h-[var(--reka-popper-available-height)] overflow-y-auto select-text" : "max-w-[calc(100vw-32px)] select-text",
+                        contentClass: passage ? "canon-sheet-tone max-w-[calc(100vw-32px)] max-h-[var(--reka-popper-available-height)] overflow-y-auto select-text" : "canon-sheet-tone max-w-[calc(100vw-32px)] select-text",
                         "onUpdate:open": (open: boolean) => {
                             if (!open && !passage) dismiss();
                         },
@@ -1767,35 +1773,36 @@ const extraView = computed<{readonly component: Component | null; readonly loadi
 /* ---------- 模块的三种看法（输出 54） ---------- */
 
 type DataLook = "card" | "agent" | "raw";
-/** 看法菜单的几项（`dataLook` 在前面声明）：切换的入口在选中的分页上（`EntryPage` 的看法菜单，输出 9）。 */
-const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.views.${value}`))})));
+/** 三种看法（`dataLook` 在前面声明）：切换的入口在轻轨右端（`EntryRail`，输出 9）。 */
+const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.looks.${value}`))})));
 /**
  * “AI视图”：后端 `canon_read` 用的同一个函数写这个模块的那一节；条目视图是按“在看”的位置与模式读到的那份。节头的显示名与
  * “可以加字段”来自模块类型列表：还没读到或读失败时写读取中、失败，不拿空列表写出一段与模型所见不同的字。
  */
 const agentView = computed(() => {
     const namespace = dataNamespace.value;
+    const whole = tab.value === ALL;
     const types = componentsRead.value?.data?.items;
-    if (dataLook.value !== "agent" || namespace === null || view.value === null) return {text: "", loading: false, failed: null};
+    if (dataLook.value !== "agent" || (namespace === null && !whole) || view.value === null) return {text: "", loading: false, failed: null};
     if (types === undefined) {
         const failure = componentsRead.value?.error ?? null;
         return {text: "", loading: failure === null, failed: failure === null ? null : port.t(failureText(failure).text)};
     }
-    return {text: fieldsText(view.value, entry.value?.declarations ?? {}, types, {namespace}), loading: false, failed: null};
+    return {text: fieldsText(view.value, entry.value?.declarations ?? {}, types, namespace === null ? {} : {namespace}), loading: false, failed: null};
 });
-/** “原始视图”：存下来的条目（取初值）与按这个模块筛的剧情变更；不跟“在看”走，只在看它时读。 */
+/** “原始视图”：存下来的条目（取初值）与剧情变更，模块分页只要这个模块的，“全部模块”是整个条目的；不跟“在看”走，只在看它时读。 */
 const rawEntry = useWorldRead(world, "object", () => (dataLook.value === "raw" ? {ref: {kind: "entry" as const, id: props.id}} : null));
-const rawChanges = useWorldList(world, "changes", () => (dataLook.value === "raw" && dataNamespace.value !== null ? {filter: {entry: props.id, namespace: dataNamespace.value}} : null), 20);
+const rawChanges = useWorldList(world, "changes", () => (dataLook.value !== "raw" ? null : dataNamespace.value !== null ? {filter: {entry: props.id, namespace: dataNamespace.value}} : tab.value === ALL ? {filter: {entry: props.id}} : null), 20);
 const rawView = computed(() => {
-    const namespace = dataNamespace.value ?? "";
+    const namespace = dataNamespace.value;
     const stored = rawEntry.value?.data?.object as Entry | null | undefined;
     const list = rawChanges.state.value;
     const failure = rawEntry.value?.error ?? list?.error ?? null;
     const total = list?.data?.total ?? 0;
     return {
-        initial: stored?.init.data[namespace],
+        initial: namespace === null ? stored?.init.data : stored?.init.data[namespace],
         // 每条只留落在这个条目这个模块下的改动：同一条变更里别的条目、别的模块的改动与这一页无关。
-        changes: (list?.items ?? []).map(({change}) => ({...change, patches: change.patches.filter((patch) => patch.at.entry === props.id && patch.at.path.startsWith(`${namespace}.`))})),
+        changes: (list?.items ?? []).map(({change}) => ({...change, patches: change.patches.filter((patch) => patch.at.entry === props.id && (namespace === null || patch.at.path.startsWith(`${namespace}.`)))})),
         total,
         remaining: Math.max(0, total - (list?.items.length ?? 0)),
         initialLoading: rawEntry.value?.loading ?? true,
@@ -1839,12 +1846,69 @@ const appearsLost = computed(() => {
     const appears = entry.value?.appears ?? null;
     return appears !== null && appears.kind !== "initial" && places.lost(appears);
 });
-/** 页头的头像（输出 6）：形象模块在这个位置上的立绘，有图才给（与人物分页的立绘那一格同一个读法 `portraitImage`）。 */
-const lookNamespace = computed(() => Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === LOOK_COMPONENT)?.[0] ?? null);
+/* ---------- 藏书票与仪带（输出 6，`telemetry.ts`） ---------- */
+
+/** 藏书票上的图在哪个字段：人物是形象的立绘，别的种类是自己的图；人物还没有形象时为 null，点了先加上。 */
+const plateField = computed(() => (view.value === null ? null : plateSource(view.value)));
 const portrait = computed(() => {
-    const namespace = lookNamespace.value;
-    return namespace === null ? null : portraitImage(view.value!.namespaces[namespace]!.fields["立绘"]?.value);
+    const source = plateField.value;
+    return source === null ? null : portraitImage(view.value!.namespaces[source.namespace]?.fields[source.field]?.value);
 });
+/** 能给这个条目加形象：是人物（种类是，或有人物模块）、作品里登记了形象，并且不是以后才启用（那时加不上）。 */
+const canAddLook = computed(() => {
+    const type = registeredType(LOOK_COMPONENT);
+    return (isPersonEntry.value || Object.values(view.value?.namespaces ?? {}).some((data) => data.type === PERSON_COMPONENT)) && type !== undefined && !(view.value?.upcoming ?? []).some((item) => item.namespace === type.namespace);
+});
+const plateAction = computed<"open" | "add" | "none">(() => (portrait.value !== null ? "open" : plateField.value !== null || canAddLook.value ? "add" : "none"));
+/** 地点上现在有哪些人：仪带写人数，读法同 `<PeopleHere />`。 */
+const placePeople = useWorldList(world, "referrers", () => (chaptersKnown.value && Object.values(view.value?.namespaces ?? {}).some((data) => data.type === PLACE_COMPONENT) ? {entry: props.id, via: REFERRER_SHAPES.peopleHere.via, detail: REFERRER_SHAPES.peopleHere.detail, position: position.value, mode: mode.value} : null), 50);
+const telemetryInput = (read: CanonOutputs["entry"] | undefined, people?: TelemetryInput["people"]): TelemetryInput | null => (read?.view == null ? null : {view: read.view, declarations: read.declarations ?? {}, refNames: read.refNames ?? {}, place, text, ...(people === undefined ? {} : {people})});
+const cells = computed(() => {
+    const list = placePeople.state.value;
+    const input = telemetryInput(entry.value, list?.data === undefined ? undefined : {total: list.data.total, names: list.items.map((item) => item.name)});
+    return input === null ? [] : telemetryCells(input);
+});
+/** 抽屉里直接改一个字段：分页不用切过去，来历在下半。 */
+const editInDrawer = (path: string): void => {
+    state.origin = null;
+    drawerField.value = path;
+    edit.open(path);
+};
+/** 点了仪带的一格：在抽屉里改它；此刻写不了、或这个字段不能这样改时只看来历，再点一次收起。 */
+const pickCell = (path: string): void => {
+    const kind = fieldAt(path).declaration?.kind;
+    if (editBlocked.value === null && kind !== undefined && kind !== "list") {
+        editInDrawer(path);
+        return;
+    }
+    toggleValue(addressKey({entry: props.id, path}));
+};
+/** 改藏书票上的图：抽屉里打开那个字段。加上形象以后要等读到新版本才有这个字段，先记着，字段出现了再打开。 */
+const pendingPlate = shallowRef(false);
+const editPlate = (source: {readonly namespace: string; readonly field: string}): void => {
+    pendingPlate.value = false;
+    editInDrawer(`${source.namespace}.${source.field}`);
+};
+watch(plateField, (source) => {
+    if (pendingPlate.value && source !== null) editPlate(source);
+});
+const openPlate = async (): Promise<void> => {
+    const source = plateField.value;
+    if (portrait.value !== null && source !== null) {
+        if (comparing.value) setComparing(false);
+        state.tab = `${DATA}${source.namespace}`;
+        return;
+    }
+    if (editBlocked.value !== null) return;
+    if (source !== null) {
+        editPlate(source);
+        return;
+    }
+    pendingPlate.value = await runEntries([{op: "component", entry: props.id, type: LOOK_COMPONENT, action: "add"}], port.t(text("entry.groupAdded", {name: typeLabel(LOOK_COMPONENT)})), "creative", "head");
+    if (pendingPlate.value && plateField.value !== null) editPlate(plateField.value);
+};
+/** 这个条目一共变过几处：没有章时胶囊上不写。 */
+const changeCount = computed(() => (chapters.value.length === 0 || bandChanges.state.value?.data === undefined ? null : band.value.nodes.reduce((sum, node) => sum + (node.planned ? 0 : node.count), 0)));
 /* ---------- 右侧的编辑与溯源抽屉（`EditDrawer`） ---------- */
 
 /**
@@ -1856,7 +1920,7 @@ const drawerEditKey = computed(() => (drawerEditing.value && state.edit !== null
 watch(drawerEditKey, (key) => {
     drawerLedgerKey.value = key;
 }, {immediate: true});
-const drawerOrigin = computed(() => ((comparing.value || tab.value === ALL) && state.origin !== null ? placeAddress(state.origin) : null));
+const drawerOrigin = computed(() => ((comparing.value || tab.value === ALL || bandOrigin.value !== null) && state.origin !== null ? placeAddress(state.origin) : null));
 const drawerAddress = computed<TextAddress | null>(() => (drawerEditKey.value !== null ? {entry: props.id, path: state.edit!.path} : drawerEditing.value ? null : drawerOrigin.value));
 const drawerOpen = computed(() => drawerEditing.value || drawerOrigin.value !== null);
 /** 抽屉收起的过程中留着最后一份标题，随抽屉一起滑走。 */
@@ -1867,11 +1931,27 @@ watch([drawerEditing, drawerAddress, () => edit.bar.value?.label], () => {
     const title = drawerEditing.value ? edit.bar.value!.label : address === null ? "" : labelOfAddress(address);
     const namespace = address !== null && address.entry === props.id ? address.path.slice(0, address.path.indexOf(".")) : "";
     const type = view.value?.namespaces[namespace]?.type;
-    drawerShown.value = {title, kicker: type === undefined ? "" : typeLabel(type)};
+    const owner = address === null || address.entry === props.id ? view.value?.name : entry.value?.refNames?.[address.entry];
+    drawerShown.value = {title, kicker: [owner, type === undefined ? undefined : typeLabel(type)].filter((part) => part !== undefined && part !== "").join(" · ")};
 }, {immediate: true});
 const drawerLedger = computed(() => {
     const key = drawerAddress.value === null ? null : addressKey(drawerAddress.value);
     return key === null ? undefined : origins.value.get(key)?.state.value;
+});
+/** 来历一共几步：读到的加上还没读的。 */
+const drawerSteps = computed(() => (drawerLedger.value === undefined || drawerLedger.value.loading || drawerLedger.value.failed ? null : drawerLedger.value.items.length + (drawerLedger.value.initial === null ? 0 : 1) + drawerLedger.value.remaining));
+/** 预览槽里的“变动”：这个值现在的与填的；图片、名字与简介、填得不成形、没有改时不写。 */
+const drawerChange = computed(() => {
+    const bar = edit.bar.value;
+    const path = state.edit?.path;
+    if (bar === null || path === undefined || HEAD_FIELDS[path] !== undefined || bar.kind === "image" || bar.pristine) return null;
+    const field = fieldAt(path);
+    const next = parsed(bar.value, bar.kind);
+    if (next === undefined) return null;
+    const show = (value: unknown): string => (value === undefined || value === null || value === "" ? text("value.unknown") : fieldValueText(value, field.declaration, text, entry.value?.refNames));
+    const before = field.state?.value;
+    const after = bar.kind === "ref" && next !== null ? (refName.value ?? show(next)) : show(next);
+    return {before: show(before), after, ...(typeof before === "number" && typeof next === "number" ? {delta: signed(next - before)} : {})};
 });
 /** 只看来历时能不能改：这个条目自己模块的值（列表的一项改在模块的分页里），写得了时。 */
 const drawerEditable = computed(() => {
@@ -1892,8 +1972,9 @@ const closeDrawer = (): void => {
         return;
     }
     const key = drawerOrigin.value === null ? null : addressKey(drawerOrigin.value);
+    const path = drawerOrigin.value?.path ?? "";
     state.origin = null;
-    if (key !== null) void nextTick(() => hostRoot.value?.querySelector<HTMLElement>(`[data-value="${CSS.escape(key)}"]`)?.focus());
+    if (key !== null) void nextTick(() => (hostRoot.value?.querySelector<HTMLElement>(`[data-value="${CSS.escape(key)}"]`) ?? hostRoot.value?.querySelector<HTMLElement>(`button[data-telemetry-cell="${CSS.escape(path)}"]`))?.focus({preventScroll: true}));
 };
 /** 卡片上的“版式”：切到那个模块的分页，进编辑版式。 */
 const layoutFromCard = async (namespace: string): Promise<void> => {
@@ -1901,12 +1982,28 @@ const layoutFromCard = async (namespace: string): Promise<void> => {
     await nextTick();
     await startLayout();
 };
-/** “全部模块”里的卡片：按分页的次序，一个模块一张；宽时排成左右两列（左列放单数位的卡）。 */
-const overviewCards = computed(() => tabs.value.filter((item) => item.value.startsWith(DATA)).map((item) => {
+/** 数值里没进仪带的字段：总览的数值一节只列它们，都进了仪带时这一节不出（它有自己的分页）。 */
+const leftovers = computed(() => {
+    const input = telemetryInput(entry.value);
+    return input === null ? [] : panelLeftovers(input, cells.value);
+});
+/** “全部模块”里的各节：按分页的次序，一个模块一节；宽时排成左右两栏（`overview-columns.ts`）。 */
+const overviewColumns = computed(() => overviewSides(tabs.value.filter((item) => item.value.startsWith(DATA)).flatMap((item) => {
     const namespace = item.value.slice(DATA.length);
-    return {namespace, label: item.label, iconClass: item.iconClass, fields: Object.keys(view.value?.namespaces[namespace]?.fields ?? {}).length};
-}));
-const overviewColumns = computed(() => [overviewCards.value.filter((_, index) => index % 2 === 0), overviewCards.value.filter((_, index) => index % 2 === 1)]);
+    const type = view.value?.namespaces[namespace]?.type ?? "";
+    const partial = type === PANEL_COMPONENT && cells.value.some((cell) => cell.path?.startsWith(`${namespace}.`) === true);
+    if (partial && leftovers.value.length === 0) return [];
+    return [{namespace, type, label: item.label, partial, fields: partial ? leftovers.value.length : Object.keys(view.value?.namespaces[namespace]?.fields ?? {}).length}];
+})));
+/* ---------- 正文引处（输出 49，`citations.ts`） ---------- */
+
+/** 初值的依据在存下的条目里，视图里没有：只在看得到字段的分页读。 */
+const citedEntry = useWorldRead(world, "object", () => (dataLook.value === "card" && (tab.value === ALL || dataNamespace.value !== null) ? {ref: {kind: "entry" as const, id: props.id}} : null));
+const citations = computed(() => {
+    const initBasis = (citedEntry.value?.data?.object as Entry | null | undefined)?.initBasis;
+    return citationsByPath({entry: props.id, changes: bandChanges.state.value?.items ?? [], chapters: chapters.value, position: position.value, ...(initBasis === undefined ? {} : {initBasis})}, text);
+});
+provide(CITATIONS_KEY, (path) => citations.value.get(path) ?? []);
 
 const setPosition = (value: string): void => {
     state.position = positionFromValue(value) === null ? null : value;
@@ -1934,16 +2031,11 @@ const setComparing = (on: boolean): void => {
     state.origin = null;
     compare.toggle(on);
 };
-/** 页头的头像：切到形象分页（对比着就先回档案活页）。 */
-const openLook = (): void => {
-    if (lookNamespace.value === null) return;
-    if (comparing.value) setComparing(false);
-    state.tab = `${DATA}${lookNamespace.value}`;
-};
-const compareModes = computed(() => [
-    {value: false, label: text("compare.sheet"), iconClass: "i-lucide-notebook-text"},
-    {value: true, label: text("compare.title"), iconClass: "i-lucide-arrow-left-right", disabled: textTab.editing.value},
-]);
+/** 仪带各格与基准的差别；不在对比、基准还没读到时没有。 */
+const cellChanges = computed(() => {
+    const before = telemetryInput(compare.before.value);
+    return before === null ? {} : telemetryChanges(telemetryCells(before), cells.value, text);
+});
 /** 下拉里列每一章的末尾；现在的锚停在某章开头时把那一处也列上，不让下拉显示成没选。 */
 const comparePlaces = computed(() => {
     const anchors = compare.anchors.value;
@@ -1974,6 +2066,13 @@ const compareLatest = computed(() => {
             :appears="appearsText"
             :appears-lost="appearsLost"
             :portrait="portrait"
+            :plate-action="plateAction"
+            :cells="cells"
+            :cell-changes="cellChanges"
+            :open-path="drawerOpen && drawerAddress?.entry === props.id ? drawerAddress.path : null"
+            :change-count="changeCount"
+            :can-compare="chapters.length > 0"
+            :compare-reason="textTab.editing.value ? text('textEdit.locked') : ''"
             :chapters="rows"
             :position="positionValue(position)"
             :planned="mode === 'planned'"
@@ -2007,7 +2106,9 @@ const compareLatest = computed(() => {
             @add-component="(type: string) => void addComponent(type)"
             @remove-component="openDialog(); removeOpen = true"
             @properties="(focus: PropertiesFocus) => void openProperties(focus)"
-            @open-look="openLook()"
+            @open-look="void openPlate()"
+            @pick="pickCell"
+            @update:comparing="setComparing"
             @update:line="(value: string) => props.windowLine.set(value)"
             @update:position="setPosition"
             @update:planned="(value: boolean) => (state.planned = value)"
@@ -2024,11 +2125,7 @@ const compareLatest = computed(() => {
                     :locked="textTab.editing.value ? text('textEdit.locked') : ''"
                     :base="comparing ? compare.anchors.value.base : null"
                     @update:model-value="(value: string) => (comparing ? compare.pick(value) : setPosition(value))"
-                >
-                    <template #end>
-                        <SegmentedControl size="xs" :aria-label="text('compare.modes')" :options="compareModes" :model-value="comparing" data-compare-modes @update:model-value="(value) => setComparing(value === true)" />
-                    </template>
-                </TimelineBand>
+                />
             </template>
             <template #bar>
                 <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
@@ -2049,7 +2146,7 @@ const compareLatest = computed(() => {
                     </div>
                 </Transition>
             </template>
-            <!-- 全部模块：一个模块一张活页卡，值只读，点了在右侧抽屉里看来历、改；宽时左右两列，窄时一列。 -->
+            <!-- 全部模块：一个模块一节，点一个值在右侧抽屉里看来历、改；宽时左右两栏，窄时一列。 -->
             <EntryCompare
                 v-if="comparing"
                 :entry="props.id"
@@ -2063,10 +2160,13 @@ const compareLatest = computed(() => {
                 @update:only-changed="compare.setOnlyChanged"
                 @value="toggleValue"
                 @retry="world.retry()"
+                @exit="setComparing(false)"
             />
+            <ComponentAgentView v-else-if="tab === ALL && dataLook === 'agent'" v-bind="agentView" :position="positionLabel(position, chapters, text)" @retry="world.retry()" />
+            <ComponentRawView v-else-if="tab === ALL && dataLook === 'raw'" v-bind="rawView" @more="rawChanges.more()" @retry="world.retry()" />
             <div v-else-if="tab === ALL" class="@container" data-module-overview>
-                <div class="grid items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-                <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-4">
+                <div class="grid items-start gap-x-10 gap-y-7" :class="overviewColumns.length > 1 ? '@min-[50rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''">
+                <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-7">
                     <ModuleCard
                         v-for="card in column"
                         :key="card.namespace"
@@ -2074,7 +2174,6 @@ const compareLatest = computed(() => {
                         :entry="props.id"
                         :namespace="card.namespace"
                         :label="card.label"
-                        :icon-class="card.iconClass"
                         :fields="card.fields"
                         :position="position"
                         :mode="mode"
@@ -2087,7 +2186,11 @@ const compareLatest = computed(() => {
                         @focus="state.tab = DATA + card.namespace"
                         @layout="void layoutFromCard(card.namespace)"
                         @retry="world.retry()"
-                    />
+                    >
+                        <template v-if="card.partial" #default>
+                            <component :is="fieldTableOf(card.namespace)" :fields="leftovers" />
+                        </template>
+                    </ModuleCard>
                 </div>
                 </div>
             </div>
@@ -2250,11 +2353,12 @@ const compareLatest = computed(() => {
                 <component :is="extraView.component" v-else-if="extraView.component !== null" :key="extraTab" :context="tabContextFor(extraTab)" />
             </template>
         </EntryPage>
-        <EditDrawer :open="drawerOpen" :title="drawerShown.title" :kicker="drawerShown.kicker" :dirty="drawerEditing && edit.bar.value?.pristine === false" @close="closeDrawer">
+        <EditDrawer :open="drawerOpen" :title="drawerShown.title" :kicker="drawerShown.kicker" :steps="drawerSteps" :dirty="drawerEditing && edit.bar.value?.pristine === false" @close="closeDrawer">
             <ConfirmBar
                 v-if="drawerEditing"
                 v-bind="edit.bar.value!"
                 variant="drawer"
+                :change="drawerChange"
                 :ref-results="refFind.results.value"
                 :ref-name="refName"
                 @search-ref="refFind.search"
@@ -2266,7 +2370,7 @@ const compareLatest = computed(() => {
                 @cancel="edit.cancel()"
             />
             <div v-else-if="drawerOrigin !== null" class="flex flex-col items-start gap-3" data-drawer-value>
-                <p class="m-0 text-[length:var(--text-lg)] text-[var(--text-main)]">{{ drawerValue === "" ? text("value.unknown") : drawerValue }}</p>
+                <p class="m-0 font-[family-name:var(--font-display)] text-[length:var(--text-lg)] text-[var(--text-main)]">{{ drawerValue === "" ? text("value.unknown") : drawerValue }}</p>
                 <Button
                     v-if="drawerEditable"
                     size="sm"

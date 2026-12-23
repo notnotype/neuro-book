@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {openTime, selectTab, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 宽屏：编辑区要宽过 640 像素才画成表格（输出 6）；当前左右栏默认 340 + 400 + 双活动栏 96，1440 宽时编辑区约 592 < 640，用 1600 宽测表格版式。窄的版式由验收 6 量。
@@ -67,9 +67,10 @@ const activeTabLabel = (page: Page) => page.locator("[data-editor-tab][aria-sele
 const statusBar = (page: Page) => page.locator("[data-workbench-surface] > [data-grid-scope] > [data-leaf='statusbar']");
 /** 状态栏的“故事线：……”。状态栏另有一份量宽度用的副本（aria-hidden），按按钮的角色找只找到看得见的那一个。 */
 const lineItem = (page: Page) => statusBar(page).getByRole("button").filter({hasText: /^故事线：/u});
-/** 页头的“在看”按钮与它的菜单（菜单传送到 body）。 */
+/** 时光胶囊展开后的“在看”按钮与它的菜单（菜单传送到 body），以及同一行的故事线分段。 */
 const viewPoint = (page: Page) => entryPage(page).locator("[data-view-point]");
 const viewMenu = (page: Page) => page.locator("[data-view-point-menu]");
+const lineChoice = (page: Page) => entryPage(page).locator("[data-line-choice]");
 const secretRow = (page: Page, name: string) => plotPage(page, "secrets").locator("[data-secret-row]", {hasText: name});
 /** 表里一个人的那一格（按表头的名字取列）。 */
 async function personCell(page: Page, secret: string, person: string): Promise<Locator> {
@@ -100,7 +101,7 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
     }
     await row(name).click();
     await expect(activeTabLabel(page)).toHaveText(name);
-    await expect(viewPoint(page)).toBeVisible();
+    await expect(timeCapsule(page)).toBeVisible();
 }
 
 const entryTab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
@@ -187,6 +188,7 @@ test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目�
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", {name: "取消"}).click();
     await expect(confirm).toHaveCount(0);
+    await openTime(page);
     await viewPoint(page).click();
     await viewMenu(page).getByRole("radio", {name: /第 1 章末尾/u}).click();
     await expect(viewMenu(page)).toHaveCount(0);
@@ -257,45 +259,37 @@ test("验收 5：状态栏选回溯线，状态栏写线名，谁知道什么与
     expect(await busy()).toBe(false);
 });
 
-test("验收 5 的页头：作品有两条线时，在“在看”里选一条线，按钮写线名且固定看它，状态栏跟着；选“按章节自动”回来", async ({page}) => {
+test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条线，胶囊写线名，状态栏跟着；选“按章节自动”回来", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
-    const view = viewPoint(page);
-    // 有两条线时按钮在位置后面写线名；缺省按章节自动，不是固定看一条线。
-    await expect(view).toContainText("主线");
-    await expect(view).not.toHaveAttribute("data-pinned");
+    const capsule = timeCapsule(page);
+    // 有两条线时胶囊在位置后面写线名；缺省按章节自动，不是固定看一条线。
+    await expect(capsule).toContainText("主线");
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 
-    await view.click();
-    const menu = viewMenu(page);
-    await expect(menu.locator("[data-line-option='']")).toHaveAttribute("aria-checked", "true");
-    await menu.locator("[data-line-option]").filter({hasText: "重来的那个晚上"}).click();
-    await expect(viewMenu(page)).toHaveCount(0);
-    await expect(view).toContainText("重来的那个晚上");
-    await expect(view).toHaveAttribute("data-pinned", "");
+    await openTime(page);
+    await expect(lineChoice(page).getByRole("radio", {name: "按章节自动"})).toBeChecked();
+    await lineChoice(page).getByRole("radio", {name: "重来的那个晚上"}).click();
+    await expect(capsule).toContainText("重来的那个晚上");
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
 
-    await view.click();
-    await viewMenu(page).locator("[data-line-option='']").click();
-    await expect(viewMenu(page)).toHaveCount(0);
-    await expect(view).not.toHaveAttribute("data-pinned");
+    await lineChoice(page).getByRole("radio", {name: "按章节自动"}).click();
+    await expect(capsule).toContainText("主线");
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 });
 
-test("验收 5 的页头：作品里有还没发生的情节时，“在看”菜单里有“算上还没发生的情节”开关，拨开时菜单不关、按钮写“含未发生”，拨回去不再写", async ({page}) => {
+test("验收 5 的页头：作品里有还没发生的情节时，展开的时光胶囊里有“算上还没发生的情节”开关，拨开时胶囊的说明写“含未发生”，拨回去不再写", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
-    const view = viewPoint(page);
-    await expect(view).not.toContainText("含未发生");
-    await view.click();
-    const plan = viewMenu(page).locator("[data-view-point-plan]");
-    await expect(plan).toBeVisible();
-    await plan.getByRole("switch").click();
-    await expect(view).toContainText("含未发生");
-    await expect(viewMenu(page)).toBeVisible();
-    await plan.getByRole("switch").click();
-    await expect(view).not.toContainText("含未发生");
-    await expect(viewMenu(page)).toBeVisible();
+    const capsule = timeCapsule(page);
+    await expect(capsule).toHaveAttribute("title", /^(?!.*含未发生)/u);
+    await openTime(page);
+    const plan = entryPage(page).locator("[data-view-point-plan]").getByRole("switch");
+    await plan.click();
+    await expect(capsule).toHaveAttribute("title", /含未发生/u);
+    await expect(capsule).toHaveAttribute("aria-expanded", "true");
+    await plan.click();
+    await expect(capsule).toHaveAttribute("title", /^(?!.*含未发生)/u);
 });
 
 /**

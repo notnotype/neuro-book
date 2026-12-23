@@ -28,7 +28,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** 第一行右端（“档案活页 | 双章对比”）。 */
+    /** 第一行右端（故事线、按计划、“在看”）。 */
     end?(): unknown;
 }>();
 
@@ -206,16 +206,13 @@ const nodeName = (node: BandNode, index: number): string => [anchorName(index), 
 
 <style scoped>
 /*
- * 带子压在页头的面上（层级轴，不另起一层面）：上面一条发丝线与身份栏分开，不画框。节点等宽、四行定高（条数、珠子、章、一句话），
+ * 带子自己不画框，压在展开的那一块面上（`EntryPage`）。节点等宽、四行定高（条数、珠子、章、一句话），
  * 没有的那一行照样留着，一排节点一样高（开发规范第 3 节第 5 条）。
  */
 .timeline-band {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 12px;
-    border-top: var(--border-w) solid var(--divider);
-    padding-top: 10px;
 }
 .timeline-band__head {
     display: flex;
@@ -310,22 +307,25 @@ const nodeName = (node: BandNode, index: number): string => [anchorName(index), 
 .timeline-band__node:disabled {
     cursor: not-allowed;
 }
-/* 脊线：每个节点画自己左半与右半两段，选着的节点之前的那些段是强调色；第一个节点不画左段、最后一个不画右段。 */
+/*
+ * 脊线：每个节点画自己左半与右半两段，停在珠子外缘（珠宽 10、节点宽 92，中线两侧各让 5），不穿过珠心；选着的节点之前的那些段是强调色；
+ * 第一个节点不画左段、最后一个不画右段，两头不出头。都是整数像素，缩放时不糊。
+ */
 .timeline-band__node::before,
 .timeline-band__node::after {
     content: "";
     position: absolute;
     top: 25px;
-    height: 1.5px;
+    height: 2px;
     background: var(--border-strong);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .timeline-band__node::before {
     left: 0;
-    right: calc(50% + 6px);
+    right: calc(50% + 5px);
 }
 .timeline-band__node::after {
-    left: calc(50% + 6px);
+    left: calc(50% + 5px);
     right: 0;
 }
 .timeline-band__node:first-child::before,
@@ -357,9 +357,9 @@ const nodeName = (node: BandNode, index: number): string => [anchorName(index), 
     justify-content: center;
 }
 .timeline-band__bead {
-    width: 9px;
-    height: 9px;
-    border: 1.5px solid var(--border-strong);
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--border-strong);
     border-radius: var(--radius-pill);
     background: var(--panel-surface);
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);

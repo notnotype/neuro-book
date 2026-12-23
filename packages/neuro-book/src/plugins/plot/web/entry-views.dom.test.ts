@@ -111,7 +111,7 @@ describe("人物页", () => {
     it("知道什么：两组，程度写文字、来处写章；默认版式直接摆视图标签（不再拼末尾冗余字段表）", async () => {
         const {ids, open} = await setup();
         const wrapper = open(ids["tmp:xia"]!);
-        await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
+        await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("涉及情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
         // 两个以上模块时最前面是“全部模块”（canon/author-ui 输出 9），后面跟着的是模块的个数。
         expect(names.slice(0, 6)).toEqual([expect.stringMatching(/^全部模块/u), "人物", "关系", "目标", "知道什么", "经历"]);

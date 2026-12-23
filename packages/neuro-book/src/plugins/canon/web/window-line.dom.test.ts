@@ -118,8 +118,8 @@ describe("窗口在看的线", () => {
         // 缺省位置是第 2 章末尾，按章节自动读的是主线。
         await waitUntil("主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").exists() && wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));
         expect(page.title!(starId)).toBe("星瑾");
-        // 页头的“在看”：按章节自动时写这一页实际读的线。
-        expect(wrapper.get("[data-view-point]").text()).toContain("第 2 章末尾 · 主线");
+        // 页头的时光胶囊：按章节自动时写这一页实际读的线。
+        expect(wrapper.get("[data-time-capsule]").text()).toContain("第 2 章 · 主线");
 
         used.reads().setLine(line);
         expect(used.state("nbook.canon/line")).toBe(line);
@@ -137,8 +137,8 @@ describe("窗口在看的线", () => {
         expect(used.reads().lineOptions.value).toEqual([{id: "main", name: null, depth: 0}]);
         expect(port.t(item.implementation.text())).toBe("故事线：主线");
         await waitUntil("回到主线上的值", () => wrapper.find("button[data-value]:not([role=radio])").text().includes("900"));
-        // 只剩主线：“在看”不提线。
-        expect(wrapper.get("[data-view-point]").text()).not.toContain("主线");
+        // 只剩主线：时光胶囊不提线。
+        expect(wrapper.get("[data-time-capsule]").text()).not.toContain("主线");
     });
 
     it("别的插件经服务拿到的页头与位置：标题与“在看”；位置的值换成读取位置时带上窗口的线", async () => {

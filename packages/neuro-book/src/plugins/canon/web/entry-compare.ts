@@ -77,6 +77,8 @@ export interface CompareRow {
 
 export interface CompareGroup {
     readonly namespace: string;
+    /** 模块类型 id；名字与简介那一组是空串。 */
+    readonly type: string;
     readonly label: string;
     readonly changed: number;
     readonly rows: readonly CompareRow[];
@@ -143,6 +145,7 @@ const BASIC = {name: "entry.nameLabel", aliases: "entry.aliases", summary: "entr
 export function compareGroups(diff: EntryDiff, names: CompareNames, text: CanonBoundText): readonly CompareGroup[] {
     return diff.groups.map((group) => ({
         namespace: group.namespace,
+        type: group.namespace === "" ? "" : group.type,
         label: group.namespace === "" ? text("compare.basic") : names.module(group.type),
         changed: group.rows.filter((row) => row.changed).length,
         rows: group.rows.map((row) => {

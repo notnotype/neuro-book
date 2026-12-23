@@ -180,7 +180,7 @@ export const fixtures: LabFixture[] = [
                 quotes: [{key: "t1", quote: "她摸了摸口袋，钱包不见了", source: "第 3 章正文", chapter: "3"}, {key: "t2", quote: "被偷了大概三百", source: "细纲", chapter: null}],
                 involved: [{id: "xingxia", name: "星瑕"}, {id: "pickpocket", name: "扒手"}],
                 patches: [
-                    {index: 0, line: "星瑕的存款 −300", basis: {text: "估计：大概三百", estimate: true}, editable: true, label: "星瑕的存款"},
+                    {index: 0, line: "星瑕的存款 −300", basis: {text: "估计：大概三百", estimate: true, kind: "estimate", label: "估计", note: "大概三百"}, editable: true, label: "星瑕的存款"},
                     {index: 1, line: "星瑕的样子 → 狼狈", editable: false, label: "星瑕的样子"},
                 ],
             };
@@ -193,7 +193,7 @@ export const fixtures: LabFixture[] = [
                 {id: "activation-invalid", label: "改成生效：校验不过", input: {props: {status: "normal" as const, model: held, activation: {preview: null, previewing: false, error: "没有通过检查：quote does not contain 300", recheck: false, saving: false, locked: true}}}},
                 {id: "blocked", label: "写不了：“改”不可用，章节文件没找到", input: {props: {status: "normal" as const, model, blocked: "第 3 章记账正在写，写完以后才能改", chapterMissing: "3"}}},
                 {id: "missing", label: "找不到", input: {props: {status: "missing" as const}}},
-                {id: "active-english", label: "英文界面", input: {props: {status: "normal" as const, model: {...model, text: "Pickpocketed", place: "Chapter 3", kind: "happened", statusText: "in effect", quotes: [{key: "t1", quote: "Her wallet was gone", source: "Chapter 3 text", chapter: "3"}], involved: [{id: "xingxia", name: "Xingxia"}], patches: [{index: 0, line: "Xingxia's Savings −300", basis: {text: "estimate: about 300", estimate: true}, editable: true, label: "Xingxia's Savings"}]}}}},
+                {id: "active-english", label: "英文界面", input: {props: {status: "normal" as const, model: {...model, text: "Pickpocketed", place: "Chapter 3", kind: "happened", statusText: "in effect", quotes: [{key: "t1", quote: "Her wallet was gone", source: "Chapter 3 text", chapter: "3"}], involved: [{id: "xingxia", name: "Xingxia"}], patches: [{index: 0, line: "Xingxia's Savings −300", basis: {text: "estimate: about 300", estimate: true, kind: "estimate", label: "Estimate", note: "about 300"}, editable: true, label: "Xingxia's Savings"}]}}}},
             ];
         })(),
         load: async () => (await import("./ChangePageFixture.vue")).default,

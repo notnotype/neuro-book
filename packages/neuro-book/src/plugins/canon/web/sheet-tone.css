@@ -1,0 +1,18 @@
+/*
+ * 档案页的器物配色：条目页、它的抽屉与浮层里，强调色一律换成古铜。全局的强调色是青黛，落在宣纸与朱印之间会跳出来（w00066 t17）。
+ * 只在这几处改写强调色这一组变量，里面的 nb-ui 组件（开关、分段、主按钮、焦点环）跟着变；全局主题不动。
+ * 古铜取主题的警示色阶：它就是这套配色里的暖棕，明暗两档都压得住字。
+ */
+.canon-sheet-tone {
+    --accent-main: var(--status-warning);
+    --accent-text: var(--status-warning);
+    --accent-bg: var(--status-warning-bg);
+    --border-accent: var(--status-warning-border);
+    /* 焦点环在 :root 上就按全局的强调色算好了，不会跟着上面几个变，这里照同样的配方再算一遍。 */
+    --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--control-outline, var(--border-color)));
+    --focus-ring:
+        0 0 0 2px var(--focus-outline),
+        0 0 0 3.5px color-mix(in srgb, var(--accent-main) 18%, transparent),
+        0 1px 6px color-mix(in srgb, var(--accent-main) 22%, transparent);
+    --selection-bg: color-mix(in srgb, var(--status-warning) 24%, transparent);
+}

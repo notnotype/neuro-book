@@ -112,7 +112,7 @@ test("人物分页按默认版式画：整块的 PersonFacts 在上（不是按�
 
     const facts = blockTag(page, "PersonFacts");
     await expectBlockNotInButton(facts);
-    // 资料卡是这个整块里的界面（立绘、短资料、现在的状态）；三段文字不在卡里，在版式里。
+    // 资料卡是这个整块里的界面（短资料、现在的状态）；三段文字不在卡里，在版式里。
     await expect(facts.locator("[data-character-card]")).toBeVisible();
     await expect(facts.locator("[data-passage]")).toHaveCount(0);
 

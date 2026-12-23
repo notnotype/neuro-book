@@ -25,15 +25,6 @@ export interface CardPassage {
     readonly mark?: string;
 }
 
-/** 立绘那一格（输出 49）：按同一条目上形象模块的情况。 */
-export type CardPortrait =
-    | {readonly status: "image"; readonly path: string; readonly alt: string}
-    | {readonly status: "no-image"}
-    | {readonly status: "absent"}
-    | {readonly status: "removed"}
-    | {readonly status: "later"; readonly from: string}
-    | {readonly status: "unavailable"};
-
 /** 衣柜里的一套（输出 50）。 */
 export interface CardOutfit {
     /** 元素 id。 */

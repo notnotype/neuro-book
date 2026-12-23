@@ -12,7 +12,7 @@
 - 输入控件（`FieldInput`：数加单位、文字、有建议值的文字、选项、是否、引用、图片）；`inline` 时建议值嵌在输入框下面（`SuggestInput` 的 `inline`），成段的文字按内容长高、字号与行高同卡片上的原文、长到 8 行封顶（`FieldInput` 的 `prose`）。
 - 选着剧情里变了时下面一行“发生了什么”（`note` 为 null 时不出），占位写不填时用的那一句（`noteFallback`）。`inline`、`drawer` 时只要意图里有剧情里变了，这一行就一直占着位置（`data-edit-note-slot`），选改设定时藏起来（`visibility` 加 `inert`，淡出淡入），两种意图卡片一样高；看得见时才有 `data-edit-note`。`bar` 照旧按需出现。
 - `bar`：贴在分页顶上（`sticky`），外框用强调色，最上面写标题“改某某”；输入下面一行“这次改的是”加意图二选一（`SegmentedControl` 小号，只有一项时不出）；再下面是预览：预览在途写“正在预览…”，回来以后写写回哪里（`preview.route`）与逐条列出的变化（`data-edit-impact`），或者原因（危险色，`role="alert"`）与结局不明时的“再查一次”；最下面取消、保存靠右。
-- `drawer`：没有标题（标题在抽屉头上）、外框与吸顶。输入下面一块浅槽（`data-confirm-well`，`--bg-subtle`，不画框）：意图二选一（`SegmentedControl` 撑满一行）、“发生了什么”（位置一直留着）、定高一行的影响（`data-confirm-preview`）：依次是原因（危险色，`role="alert"`，结局不明时带“再查一次”）、“正在预览…”、别的变化（收成“某某，还有 N 项”、整句在悬停提示里，`data-edit-impact`）、写回哪里；放不下的截断、悬停看全文。切换意图、预览回来、出错时槽的高度不变。槽外取消与保存靠右，保存同 `inline` 写快捷键。
+- `drawer`：没有标题（标题在抽屉头上）、外框与吸顶。输入下面依次是意图二选一（上面一行小字“这次改的是”，`SegmentedControl` 撑满一行）、“发生了什么”（位置一直留着）与预览槽（`data-confirm-preview`，`--bg-subtle`，不画框）。槽里三行：写入位置（`data-edit-route`）、变动（`data-edit-change`：旧值划掉 → 新值，数另写差额；宿主没给 `change` 时一道横线）、连带（别的变化，收成“某某，还有 N 项”、整句在悬停提示里，`data-edit-impact`；没有时写“别的都不变”）。预览在途时写“正在预览…”，有原因时换成原因（危险色浅底，`role="alert"`，最多三行，结局不明时带“再查一次”）。切换意图、预览回来、出错时槽的高度不变。最下面取消与保存靠右，保存同 `inline` 写快捷键。
 - `inline`：没有标题、外框与吸顶，放进宿主给的浮层或原处的编辑卡。提示：有原因时只写原因；没有原因、预览有别的变化（宿主在没有别的变化时给空的 `impact`）时一条警告色浅底的提示，收成“某某，还有 N 项”、整句在悬停提示里；不写写回哪里（落点在二选一里）。最下面一行：意图二选一（`SegmentedControl` 的 `raised`），结局不明时“再查一次”，右边取消与保存。保存是这张卡唯一的主色；单行的输入在保存旁写“↵”，成段的文字写“Ctrl ↵”（Mac 上写 ⌘），提示画在伪元素里，按钮另给 `aria-label`，读屏名只是“保存”。
 - 两种样子的意图项名都是宿主给的 `intentLabels`（如“从最初起 | 从第 3 章起”），没给时写“改设定 | 剧情里变了”。出现、换内容按 `nb-ui-switch` 过渡。根上 `data-previewed` 表示预览回来了（测试等它）。
 - `rows` 为 1 时文字是单行的输入框，短文字、有建议值的文字与数在输入框里按回车就是保存：预览回来以后发 `save`；预览还在途时也发（宿主等预览回来，除了正在改的这一项没有别的变化才存，有就停在预览上，见 `in-place-edit.ts`）；建议值的列表接走回车时不算。成段的文字回车换行，Ctrl（或 ⌘）加回车保存。
@@ -47,8 +47,10 @@ type ConfirmBarProps = {
     note?: string | null;
     /** 不填时用的那一句；缺省空串。 */
     noteFallback?: string;
-    /** `impact` 为空表示没有别的变化（不写提示）；`route` 只给宿主自己用，卡上不写。 */
+    /** `impact` 为空表示没有别的变化（不写提示）；`route` 写在 `bar` 与 `drawer` 里，`inline` 不写。 */
     preview?: {readonly route: string; readonly impact: readonly string[]} | null;
+    /** 抽屉里“变动”一行；默认 null。 */
+    change?: {readonly before: string; readonly after: string; readonly delta?: string} | null;
     previewing?: boolean;
     /** 原因（`role="alert"`）；默认空。 */
     error?: string;

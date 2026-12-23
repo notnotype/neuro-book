@@ -9,7 +9,7 @@ import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
 import EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
 import CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 
-import {CONDITION, FACTS, PASSAGES, PORTRAIT} from "./person";
+import {CONDITION, FACTS, PASSAGES} from "./person";
 
 const props = withDefaults(defineProps<{
     /** 哪一块是悬停或选中的样子：没有、人物卡悬停、人物卡选中、“性格”的值悬停、空着的“说话方式”悬停。 */
@@ -42,7 +42,7 @@ const valueState = (id: string): string => ((props.focus === "value-hover" && id
             <div class="layout-edit__surface" data-layout-draft>
                 <div class="layout-block" :data-state="cardState()">
                     <span class="layout-label">人物资料</span>
-                    <CharacterCard :facts="FACTS" :condition="CONDITION" :portrait="PORTRAIT" edit-reason="编辑版式时不能改值" />
+                    <CharacterCard :facts="FACTS" :condition="CONDITION" edit-reason="编辑版式时不能改值" />
                 </div>
                 <template v-for="passage in PASSAGES" :key="passage.id">
                     <h3 class="layout-edit__heading">{{ passage.label }}</h3>

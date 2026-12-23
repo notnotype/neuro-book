@@ -14,6 +14,8 @@
 - 按钮左边一格是标记，同时只写一样：原来选的那一章已经不在了（读屏念出），或这时还没出场。可以收窄、文字截断（整句在悬停提示里）。
 - 根元素按内容定宽；宿主给它 `w-full`（窄屏的页头）时按钮撑满、下拉箭头靠右。
 
+`positionOnly` 时只管位置：没有往前往后、标记、故事线与“算上还没发生的情节”，结论只写位置。条目页把它放在时光胶囊展开的那一块里，线与计划在旁边另有控件。
+
 ## 菜单
 
 `Popover`（宽 22rem）锚在按钮上：
@@ -37,6 +39,8 @@
 type ViewPointPickerProps = {
     /** 作品的章（`positions.ts` 的 `positionChapters`，按章序）；没有章时剧情进度只有“最初”。 */
     chapters: readonly PositionChapter[];
+    /** 只管位置（见“布局”）；默认 false。 */
+    positionOnly?: boolean;
     /** 这一页的位置（`positionValue` 的写法）；必填。 */
     position: string;
     planned?: boolean;          // 默认 false

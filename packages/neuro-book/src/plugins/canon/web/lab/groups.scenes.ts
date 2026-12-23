@@ -2,6 +2,7 @@ import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit
 import type CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 import type LookCard from "nbook/plugins/canon/web/components/groups/LookCard.vue";
 import type ModuleList from "nbook/plugins/canon/web/components/groups/ModuleList.vue";
+import type FieldCitations from "nbook/plugins/canon/web/components/groups/FieldCitations.vue";
 import type ReferrerList from "nbook/plugins/canon/web/components/groups/ReferrerList.vue";
 import {moduleListRows} from "nbook/plugins/canon/web/components/groups/module-list";
 import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImage.vue";
@@ -14,10 +15,10 @@ import type ComponentAgentView from "nbook/plugins/canon/web/components/groups/C
 import type ComponentRawView from "nbook/plugins/canon/web/components/groups/ComponentRawView.vue";
 
 const origins = [
-    {key: "p3", where: "第 3 章", what: "被扒手偷了", basis: {text: "估计：大概三百", estimate: true}, delta: "−300", result: "2,400 元", change: "c3"},
+    {key: "p3", where: "第 3 章", what: "被扒手偷了", basis: {text: "估计：大概三百", estimate: true, kind: "estimate", label: "估计", note: "大概三百"}, delta: "−300", result: "2,400 元", change: "c3"},
     {key: "k2", where: "第 2 章", what: "核对：正文写 2,800，对不上", result: "", check: "mismatch" as const},
-    {key: "p2", where: "第 2 章", what: "领了打工的工资", basis: {text: "原文：“店长塞给她三千”", estimate: false}, delta: "+3,000", result: "2,700 元", change: "c2"},
-    {key: "p1", where: "第 1 章", what: "交了学费", basis: {text: "作者给的", estimate: false}, delta: "−800", result: "−300 元", change: "c1"},
+    {key: "p2", where: "第 2 章", what: "领了打工的工资", basis: {text: "原文：“店长塞给她三千”", estimate: false, kind: "quote", label: "原文引用", quote: "店长塞给她三千"}, delta: "+3,000", result: "2,700 元", change: "c2"},
+    {key: "p1", where: "第 1 章", what: "交了学费", basis: {text: "作者给的", estimate: false, kind: "author", label: "作者给的"}, delta: "−800", result: "−300 元", change: "c1"},
     {key: "init", where: "", what: "初值", result: "500 元"},
 ];
 const row = (path: string, label: string, display: string, extra: Record<string, unknown> = {}) => ({path, label, display, unknown: false, incomplete: false, mark: null as string | null, ...extra});
@@ -63,12 +64,11 @@ export const fixtures: LabFixture[] = [
                 {id: "说话方式", label: "说话方式", text: null, hint: "口头禅、语气、对不同的人怎么称呼"},
                 {id: "背景", label: "背景", text: "六岁那年的城市大灾难里失去了父母。之后觉醒了时间系的天赋，被对策委员会带进魔法少女部，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。", hint: "从哪里来，经历过什么"},
             ];
-            const filled = {facts, condition, passages, portrait: {status: "image" as const, path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}, canAdd: true, presets: [{id: "生日", label: "生日"}, {id: "弱点", label: "弱点"}, {id: "动机", label: "动机"}, {id: "初次登场", label: "初次登场"}], removed: [{id: "身高", label: "身高"}]};
-            const empty = {...filled, facts: blank, condition: {...condition, text: null}, passages: passages.map((passage) => ({...passage, text: null})), portrait: {status: "no-image" as const}, removed: []};
+            const filled = {facts, condition, passages, canAdd: true, presets: [{id: "生日", label: "生日"}, {id: "弱点", label: "弱点"}, {id: "动机", label: "动机"}, {id: "初次登场", label: "初次登场"}], removed: [{id: "身高", label: "身高"}]};
+            const empty = {...filled, facts: blank, condition: {...condition, text: null}, passages: passages.map((passage) => ({...passage, text: null})), removed: []};
             const org = (extra: Record<string, unknown>) => ({
                 facts: [{id: "性质", label: "性质", text: "秘密结社"}, {id: "首领", label: "首领", text: null, link: true}, {id: "据点", label: "据点", text: null, link: true}, {id: "存续", label: "存续", text: "活跃"}],
                 condition: {id: "现状", label: "现状", text: "人手不够，正在找新人", hint: "此刻的处境：扩张、内斗、被围剿……"},
-                portrait: {status: "unavailable" as const},
                 namespace: "org",
                 variant: "facts" as const,
                 canAdd: true,
@@ -78,12 +78,10 @@ export const fixtures: LabFixture[] = [
             return [
                 {id: "filled", label: "填好的人物", input: {props: filled, model: {addOpen: false}}},
                 {id: "empty", label: "刚新建的人物", input: {props: empty, model: {addOpen: false}}},
-                {id: "no-look", label: "没登记形象模块：立绘那一格不画", input: {props: {...filled, portrait: {status: "unavailable" as const}}, model: {addOpen: false}}},
-                {id: "later-look", label: "所选位置上形象还没启用", input: {props: {...filled, portrait: {status: "later" as const, from: "第 3 章"}}, model: {addOpen: false}}},
                 {id: "add-field", label: "添加一项资料", input: {props: filled, model: {addOpen: true}}},
                 {id: "add-refused", label: "自己写的名字被拒", input: {props: {...filled, addError: "这个模块里已经有叫“喜好”的一项"}, model: {addOpen: true}}},
                 {id: "condition-open", label: "现在的状态展开着", input: {props: {...filled, conditionOpen: true}, model: {addOpen: false}}},
-                {id: "blocked", label: "写不了：值按钮与“恢复形象”不可用", input: {props: {...filled, editReason: "先不算还没发生的情节", portrait: {status: "removed" as const}}, model: {addOpen: false}}},
+                {id: "blocked", label: "写不了：值按钮不可用", input: {props: {...filled, editReason: "先不算还没发生的情节"}, model: {addOpen: false}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled, model: {addOpen: false}}},
                 // 组织、地点、物品、物种的资料卡（author-ui 输出 59）：图在本模块里，没有图时只有“添加图片”。
                 {id: "org-empty", label: "刚新建的组织：没有徽记", input: {props: org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), model: {addOpen: false}}},
@@ -94,6 +92,16 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => (await import("./CharacterCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof FieldCitations>({
+        component: "FieldCitations",
+        scenes: [
+            {id: "one", label: "一处原文", input: {props: {path: "one"}}},
+            {id: "many", label: "四处：先排两枚，其余收进最后一枚", input: {props: {path: "many"}}},
+            {id: "compact", label: "短资料的一行里：只占一个图标", input: {props: {path: "many", compact: true}}},
+            {id: "many-english", label: "英文界面", input: {props: {path: "many"}}},
+        ],
+        load: async () => (await import("./FieldCitationsFixture.vue")).default,
     }),
     defineLabFixture<typeof ReferrerList>({
         component: "ReferrerList",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 人物分页的展示层（同名 .md，docs/specs/canon/author-ui.md 输出 49、52），也是组织、地点、物品、物种的资料卡（输出 59，给 `image`）：
- * 立绘或本模块的图、短资料、现在的状态与几段文字。只收属性、发事件；就地改的编辑器、来历与细节由绑定层经插槽放进来（`CharacterView.vue`）。
+ * 本模块的图、短资料、现在的状态与几段文字。人物的立绘在页头的藏书票上（`Bookplate`），这里不画。只收属性、发事件；就地改的编辑器、来历与细节由绑定层经插槽放进来（`CharacterView.vue`）。
  */
 import {ref, shallowRef} from "vue";
 
@@ -9,13 +9,13 @@ import {Button, DropdownMenu, IconButton, Input, Popover} from "@notnotype/nb-ui
 
 import {useCanonText} from "../../text";
 import CanonImage from "./CanonImage.vue";
-import type {CardAddable, CardFact, CardOwnImage, CardPassage, CardPortrait} from "./character-card";
+import FieldCitations from "./FieldCitations.vue";
+import type {CardAddable, CardFact, CardOwnImage, CardPassage} from "./character-card";
 
 const props = withDefaults(defineProps<{
     facts: readonly CardFact[];
     condition?: CardPassage | null;
     passages?: readonly CardPassage[];
-    portrait: CardPortrait;
     /** 写不了的原因：值按钮不可用、悬停写它；可以写时为空。 */
     editReason?: string;
     /** 值按钮的 `data-edit` 写完整路径（`<命名空间>.<字段>`），宿主保存或放弃以后按它把焦点还回来；缺省只写字段名。 */
@@ -31,17 +31,13 @@ const props = withDefaults(defineProps<{
     adding?: boolean;
     /** “添加一项资料”的浮层开着。 */
     addOpen?: boolean;
-    /** 立绘那一格加上（恢复）形象的写入在途：这一格不可用。 */
-    portraitBusy?: boolean;
-    /** 加上形象被拒的原因，写在立绘下面。 */
-    portraitError?: string;
-    /** 本模块里的图（组织、地点、物品、物种）：给了就不画立绘那一格；点了发 `edit`，原地改。 */
+    /** 本模块里的图（组织、地点、物品、物种）：点了发 `edit`，原地改。 */
     image?: CardOwnImage | null;
     /** 本模块的图的比例：方形（徽记、物品）或横版（地点）。 */
     imageShape?: "square" | "wide";
     /** 人物的卡还是组织、地点、物品、物种的资料卡：资料卡根上不写 `data-character-card`。 */
     variant?: "person" | "facts";
-}>(), {variant: "person", condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, portraitBusy: false, portraitError: "", image: null, imageShape: "square"});
+}>(), {variant: "person", condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, image: null, imageShape: "square"});
 
 const emit = defineEmits<{
     /** 点了一个值：就地改它；`anchor` 是值按钮（浮层贴着它）。 */
@@ -49,8 +45,6 @@ const emit = defineEmits<{
     /** 点了“第 N 章改过”：看来历。 */
     (event: "origins", id: string, anchor: HTMLElement): void;
     (event: "toggle-condition"): void;
-    /** 点了立绘那一格。 */
-    (event: "portrait"): void;
     (event: "add-preset", id: string): void;
     (event: "restore", id: string): void;
     (event: "add-own", label: string): void;
@@ -113,27 +107,6 @@ defineExpose({clearOwn: () => (own.value = "")});
                     <button v-if="props.image.mark !== undefined" type="button" class="character-card__mark character-card__mark--button character-card__mark--under nb-ui-focus-ring self-start" :title="props.image.mark" :data-origins="props.image.field" @click="emit('origins', props.image!.field, $event.currentTarget as HTMLElement)">{{ props.image.mark }}</button>
                 </div>
             </Transition>
-            <div v-if="props.image === null && props.portrait.status !== 'unavailable'" class="character-card__portrait-slot">
-                <button
-                    type="button"
-                    class="character-card__portrait nb-ui-focus-ring"
-                    :class="{'character-card__portrait--empty': props.portrait.status !== 'image'}"
-                    :disabled="props.portrait.status === 'later' || (props.portrait.status !== 'image' && props.portrait.status !== 'no-image' && (blocked() || props.portraitBusy))"
-                    :data-portrait="props.portrait.status"
-                    @click="emit('portrait')"
-                >
-                    <template v-if="props.portrait.status === 'image'">
-                        <CanonImage :path="props.portrait.path" :alt="props.portrait.alt" />
-                        <span class="character-card__portrait-action">{{ text("character.portraitOpen") }}<span class="i-lucide-arrow-up-right size-3.5" aria-hidden="true" /></span>
-                    </template>
-                    <template v-else>
-                        <span :class="props.portrait.status === 'no-image' || props.portrait.status === 'absent' ? 'i-lucide-image-plus' : props.portrait.status === 'removed' ? 'i-lucide-rotate-ccw' : 'i-lucide-shirt'" class="size-6" aria-hidden="true" />
-                        <span>{{ props.portrait.status === "no-image" || props.portrait.status === "absent" ? text("character.addPortrait") : props.portrait.status === "removed" ? text("character.restoreLook") : text("character.lookFrom", {from: props.portrait.from}) }}</span>
-                    </template>
-                </button>
-                <p v-if="props.portraitError !== ''" role="alert" class="character-card__portrait-error">{{ props.portraitError }}</p>
-            </div>
-
             <div class="character-card__main min-w-0 flex-1">
                 <TransitionGroup tag="dl" name="character-card-row" class="character-card__facts">
                     <div v-for="fact in props.facts" :key="fact.id" class="character-card__fact" :data-fact="fact.id">
@@ -153,6 +126,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                                 <Transition name="nb-ui-switch" mode="out-in"><span :key="fact.text ?? ''">{{ fact.text ?? text("card.fill") }}</span></Transition>
                             </button>
                             <slot name="editor" :id="fact.id" :anchor="anchors[fact.id] ?? null" />
+                            <FieldCitations compact :path="editKey(fact.id)" />
                             <button v-if="fact.mark !== undefined && fact.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :title="fact.mark" :data-origins="fact.id" @click="emit('origins', fact.id, $event.currentTarget as HTMLElement)">{{ fact.mark }}</button>
                             <DropdownMenu
                                 v-if="fact.own === true"
@@ -167,7 +141,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                     </div>
                 </TransitionGroup>
                 <div v-if="props.canAdd || props.image?.status === 'empty'" class="character-card__actions">
-                <Popover v-if="props.canAdd" :open="props.addOpen" side="bottom" align="start" content-class="w-[19rem]" @update:open="(next: boolean) => emit('update:addOpen', next)">
+                <Popover v-if="props.canAdd" :open="props.addOpen" side="bottom" align="start" content-class="canon-sheet-tone w-[19rem]" @update:open="(next: boolean) => emit('update:addOpen', next)">
                     <template #trigger>
                         <Button size="sm" variant="ghost" :disabled="blocked()" data-add-field><span class="i-lucide-plus size-3.5" aria-hidden="true" />{{ text("card.addField") }}</Button>
                     </template>
@@ -208,6 +182,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                         <button :ref="keep(props.condition.id)" type="button" class="character-card__value character-card__value--wrap nb-ui-focus-ring" :class="{'character-card__value--empty': props.condition.text === null}" :aria-expanded="props.conditionOpen" :aria-label="valueLabel(props.condition.label, props.condition.text)" :data-condition="props.condition.id" @click="emit('toggle-condition')">
                             <Transition name="nb-ui-switch" mode="out-in"><span :key="props.condition.text ?? ''">{{ props.condition.text ?? props.condition.hint }}</span></Transition>
                         </button>
+                        <FieldCitations :path="editKey(props.condition.id)" />
                         <slot name="passage-editor" :id="props.condition.id" :anchor="anchors[props.condition.id] ?? null" />
                     </div>
                     <!-- 语义档的来历就在它的细节里（起点与之后记下的各句）：“第 N 章改过”展开细节。 -->
@@ -239,6 +214,7 @@ defineExpose({clearOwn: () => (own.value = "")});
             >
                 <Transition name="nb-ui-switch" mode="out-in"><span :key="passage.text ?? ''">{{ passage.text ?? passage.hint }}</span></Transition>
             </button>
+            <FieldCitations :path="editKey(passage.id)" />
             <slot name="passage-editor" :id="passage.id" :anchor="anchors[passage.id] ?? null" />
         </section>
     </div>
@@ -271,7 +247,7 @@ defineExpose({clearOwn: () => (own.value = "")});
 .character-card-fade-leave-to {
     opacity: 0;
 }
-/* 立绘是这一页唯一用力的地方：其余都是字。宽度固定，宽窗口里不随窗口变大。 */
+/* 本模块的图：宽度固定，宽窗口里不随窗口变大。 */
 .character-card__portrait {
     position: relative;
     flex-shrink: 0;
@@ -309,32 +285,14 @@ defineExpose({clearOwn: () => (own.value = "")});
 .character-card__portrait:focus-visible .character-card__portrait-action {
     opacity: 1;
 }
-.character-card__portrait--empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    border: 1px dashed var(--divider);
-    box-shadow: none;
-    background: transparent;
-    color: var(--text-muted);
-    text-align: center;
-    transition: color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
-}
-.character-card__portrait--empty:not(:disabled):hover {
-    border-color: var(--accent-main);
-    color: var(--accent-text);
-}
-/* 短资料排几列看右边这一栏有多宽（立绘占去一块以后），不看整张卡：条目页两侧栏都开着时这一栏只有三百多像素。 */
+/* 短资料排几列看右边这一栏有多宽（图占去一块以后），不看整张卡：条目页两侧栏都开着时这一栏只有三百多像素。 */
 .character-card__main {
     container-type: inline-size;
 }
 .character-card__facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.25rem 1.5rem;
+    gap: 0 1.5rem;
     margin: 0;
 }
 /* 一项一行、行高固定：换成“填写”、多出“第 N 章改过”或行尾的按钮都不改变行的高度。 */
@@ -344,7 +302,8 @@ defineExpose({clearOwn: () => (own.value = "")});
     align-items: center;
     gap: 0.75rem;
     min-width: 0;
-    min-height: 1.75rem;
+    min-height: 2.125rem;
+    border-bottom: var(--border-w) solid var(--divider);
 }
 .character-card__fact dt,
 .character-card__label {
@@ -388,11 +347,6 @@ defineExpose({clearOwn: () => (own.value = "")});
     flex-direction: column;
     gap: 0.375rem;
 }
-.character-card__portrait-error {
-    max-width: 11rem;
-    font-size: var(--text-xs);
-    color: var(--status-danger);
-}
 /* 标记可以是“「一句话」改过”（一句话最多 16 字），在 390 宽的条目页放不下：它比值、标题更愿意让出宽度（flex-shrink 大），放不下时单行截断，全文在悬停提示与按钮读屏名里。 */
 .character-card__mark {
     flex: 0 100 auto;
@@ -403,7 +357,7 @@ defineExpose({clearOwn: () => (own.value = "")});
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
-/* 立绘下面的标记：宽度跟立绘（0 宽进内容宽度的计算、再撑满），不能把立绘这一栏撑宽。 */
+/* 图下面的标记：宽度跟图（0 宽进内容宽度的计算、再撑满），不能把图这一栏撑宽。 */
 .character-card__mark--under {
     width: 0;
     min-width: 100%;
@@ -447,8 +401,6 @@ defineExpose({clearOwn: () => (own.value = "")});
     align-items: baseline;
     gap: 0.75rem;
     margin-top: 0.75rem;
-    padding-top: 0.875rem;
-    border-top: 1px solid var(--divider);
 }
 /* 细节挂在这一行的下面、浮着，后面的内容不动。 */
 .character-card__detail {
@@ -516,7 +468,7 @@ defineExpose({clearOwn: () => (own.value = "")});
 .character-card-row-move {
     transition: transform var(--motion-move) var(--ease-layout);
 }
-/* 窄处立绘放到上面、缩小。资料这一栏要撑满整行：竖排时它按内容定宽，而它是尺寸容器、内容宽度算作 0，会被挤成一字宽。 */
+/* 窄处图放到上面、缩小。资料这一栏要撑满整行：竖排时它按内容定宽，而它是尺寸容器、内容宽度算作 0，会被挤成一字宽。 */
 @container (max-width: 520px) {
     .character-card__top {
         flex-direction: column;

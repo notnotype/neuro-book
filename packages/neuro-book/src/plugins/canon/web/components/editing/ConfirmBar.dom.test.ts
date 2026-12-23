@@ -160,7 +160,7 @@ describe("ConfirmBar", () => {
         expect(passage.emitted("save")).toHaveLength(2);
     });
 
-    it("抽屉排法：意图、“发生了什么”与影响在一块浅槽里；“发生了什么”的位置一直留着，切换意图时只换看不看得见；影响一行里依次是原因、正在预览、别的变化、写回哪里", async () => {
+    it("抽屉排法：意图、“发生了什么”，下面是预览槽；“发生了什么”的位置一直留着，切换意图时只换看不看得见；槽里写写到哪里、旧值与新值、别的变化，在途与有原因时换成那一句", async () => {
         const wrapper = bar({variant: "drawer", note: "", noteFallback: "存款变成 800 元", preview: {route: "改最初的值", impact: []}});
         const well = () => wrapper.get("[data-confirm-well]");
         expect(well().find("[data-edit-intent]").exists()).toBe(true);
@@ -170,7 +170,11 @@ describe("ConfirmBar", () => {
         expect(well().get("[data-edit-note-slot]").attributes("inert")).toBeDefined();
         await wrapper.setProps({intent: "story"});
         expect(well().find("[data-edit-note]").exists()).toBe(true);
-        expect(wrapper.get("[data-confirm-preview]").text()).toBe("改最初的值");
+        expect(wrapper.get("[data-edit-route]").text()).toBe("改最初的值");
+        expect(wrapper.get("[data-confirm-preview]").text()).toContain("别的都不变");
+        await wrapper.setProps({change: {before: "900 元", after: "800 元", delta: "−100"}});
+        expect(wrapper.get("[data-edit-change]").findAll("del, ins").map((part) => part.text())).toEqual(["900 元", "800 元"]);
+        expect(wrapper.get("[data-edit-change]").text()).toContain("−100");
         expect(wrapper.find("[data-edit-impact]").exists()).toBe(false);
         await wrapper.setProps({preview: {route: "改最初的值", impact: ["多了一条待处理", "存款上限跟着变"]}});
         expect(wrapper.get("[data-edit-impact]").text()).toContain("多了一条待处理");

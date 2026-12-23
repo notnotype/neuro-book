@@ -22,8 +22,8 @@ const value = shallowRef("南城旧钟楼顶层钟亭暗室");
 const intent = shallowRef<"creative" | "story">("story");
 const note = shallowRef("");
 const rows = [
-    {key: "c28", where: "第 28 章", what: "拆穿假印泥后暴露行踪，由守钟人接引暂避三层阁楼", delta: "", result: "南城旧钟楼", change: "c28"},
-    {key: "c8", where: "第 8 章", what: "旧钟楼突发停摆并遭封锁，为避巡夜搜查暂迁灰巷", delta: "", result: "灰巷修表铺", change: "c8"},
+    {key: "c28", where: "第 28 章", what: "拆穿假印泥后暴露行踪，由守钟人接引暂避三层阁楼", basis: {text: "原文：“先上三层，别点灯。”", estimate: false, kind: "quote", label: "原文引用", quote: "先上三层，别点灯。"}, result: "南城旧钟楼", change: "c28"},
+    {key: "c8", where: "第 8 章", what: "旧钟楼突发停摆并遭封锁，为避巡夜搜查暂迁灰巷", basis: {text: "估计：大概当晚就搬了", estimate: true, kind: "estimate", label: "估计", note: "大概当晚就搬了"}, result: "灰巷修表铺", change: "c8"},
     {key: "init", where: "", what: "初值", result: "城西老钟铺"},
 ];
 </script>
@@ -42,6 +42,7 @@ const rows = [
                 :intent-labels="{creative: '从最初起', story: '从第 42 章起'}"
                 :note="note"
                 note-fallback="现在在哪变了"
+                :change="{before: '灰巷修表铺', after: value}"
                 :preview="{route: '在第 42 章末尾记一条变更', impact: props.scene === 'impact' ? ['少了 1 条待处理', '“在这里的人”跟着变'] : []}"
                 @update:value="(next: unknown) => (value = String(next))"
                 @update:intent="(next) => (intent = next)"

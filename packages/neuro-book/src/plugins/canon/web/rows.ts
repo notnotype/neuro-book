@@ -17,8 +17,8 @@ export interface OriginRow {
     /** 位置；初值一行为空。 */
     readonly where: string;
     readonly what: string;
-    /** 依据；估计的用警告色。 */
-    readonly basis?: {readonly text: string; readonly estimate: boolean};
+    /** 依据：`text` 是连着原文、说明写成的一句；`label` 是它的种类（“原文引用”“估计”），后面分开的是引文与说明。估计的用警告色。 */
+    readonly basis?: {readonly text: string; readonly estimate: boolean; readonly kind: string; readonly label: string; readonly quote?: string; readonly note?: string};
     /** 加减的变化量，带正负号；不是加减的步没有。 */
     readonly delta?: string;
     readonly result: string;
@@ -93,7 +93,7 @@ export function fieldValueText(value: unknown, declaration: FieldDeclaration | u
     return typeof target === "string" ? (refNames[target] ?? text("names.someEntry")) : valueText(value, declaration, text);
 }
 
-function signed(delta: number): string {
+export function signed(delta: number): string {
     const shown = Math.abs(delta).toLocaleString("en-US", {maximumFractionDigits: 4});
     return delta < 0 ? `−${shown}` : `+${shown}`;
 }
@@ -102,10 +102,10 @@ function signed(delta: number): string {
 export function basisRow(basis: unknown, text: CanonBoundText): OriginRow["basis"] {
     if (typeof basis !== "object" || basis === null) return undefined;
     const given = basis as {kind?: string; quote?: string; note?: string};
-    if (given.kind === "quote") return {text: text("origin.basisQuote", {quote: given.quote ?? ""}), estimate: false};
-    if (given.kind === "estimate") return {text: text("origin.basisEstimate", {note: given.note ?? ""}), estimate: true};
-    if (given.kind === "author") return {text: text("origin.basisAuthor"), estimate: false};
-    if (given.kind === "derived") return {text: text("origin.basisDerived"), estimate: false};
+    if (given.kind === "quote") return {text: text("origin.basisQuote", {quote: given.quote ?? ""}), estimate: false, kind: "quote", label: text("origin.kindQuote"), ...(given.quote === undefined || given.quote === "" ? {} : {quote: given.quote})};
+    if (given.kind === "estimate") return {text: text("origin.basisEstimate", {note: given.note ?? ""}), estimate: true, kind: "estimate", label: text("origin.kindEstimate"), ...(given.note === undefined || given.note === "" ? {} : {note: given.note})};
+    if (given.kind === "author") return {text: text("origin.basisAuthor"), estimate: false, kind: "author", label: text("origin.basisAuthor")};
+    if (given.kind === "derived") return {text: text("origin.basisDerived"), estimate: false, kind: "derived", label: text("origin.basisDerived")};
     return undefined;
 }
 

@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const rows: OriginRow[] = [
-    {key: "p2", where: "第 2 章", what: "买了书", basis: {text: "估计：书大概三百", estimate: true}, delta: "−300", result: "900 元", change: "c2"},
+    {key: "p2", where: "第 2 章", what: "买了书", basis: {text: "估计：书大概三百", estimate: true, kind: "estimate", label: "估计", note: "书大概三百"}, delta: "−300", result: "900 元", change: "c2"},
     {key: "k1", where: "第 1 章", what: "核对：正文写 1,200，对得上", result: "", check: "ok"},
     {key: "init", where: "", what: "最初", result: "1,000 元"},
 ];
@@ -31,15 +31,15 @@ function list(props: Record<string, unknown>) {
 }
 
 describe("OriginList", () => {
-    it("一步一项、没有表头；变化与结果前有只给读屏的“变化”“结果”；初值一项写“最初”一次；估计的依据用警告色；只有变更给出的行有“改这一笔”，点了发 change", async () => {
+    it("一步一项、没有表头；变化与结果前有只给读屏的“变化”“结果”；初值一项写“最初”一次；依据写种类与说明；只有变更给出的行有“改这一笔”，点了发 change", async () => {
         const wrapper = list({caption: "存款是怎么来的"});
         expect(wrapper.text()).toContain("存款是怎么来的");
         expect(wrapper.text()).not.toContain("发生了什么");
         const lines = wrapper.findAll("[data-origin-row]");
         expect(lines).toHaveLength(3);
-        expect(lines[0]!.text()).toBe("第 2 章变化−300结果900 元改这一笔买了书估计：书大概三百");
+        expect(lines[0]!.text()).toBe("第 2 章变化−300结果900 元买了书书大概三百估计改这一笔");
         expect(lines[2]!.text()).toBe("最初结果1,000 元");
-        expect(lines[0]!.find(".text-\\[var\\(--status-warning\\)\\]").text()).toBe("估计：书大概三百");
+        expect(lines[0]!.get("[data-basis='estimate']").text()).toBe("估计");
         expect(lines.map((line) => line.findAll("button").length)).toEqual([1, 0, 0]);
         await lines[0]!.get("button").trigger("click");
         expect(wrapper.emitted("change")).toEqual([["c2"]]);

@@ -14,4 +14,3 @@ export const PASSAGES = [
     {id: "说话方式", label: "说话方式", text: null, hint: "口头禅、语气、对不同的人怎么称呼"},
     {id: "背景", label: "背景", text: "六岁那年的城市大灾难里失去了父母。之后觉醒了时间系的天赋，被对策委员会带进魔法少女部，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。", hint: "从哪里来，经历过什么"},
 ];
-export const PORTRAIT = {status: "image" as const, path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"};
