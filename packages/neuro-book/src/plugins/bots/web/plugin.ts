@@ -36,7 +36,9 @@ import type {BotMemoryActions} from "./memory-actions";
 import type {CreateResult, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
-import {unavailableText} from "./unavailable-text";
+import {createSideChats} from "./side-chats";
+import type {SideChats} from "./side-chats";
+import {chatUnavailableText, unavailableText} from "./unavailable-text";
 
 const OWNER_CONTRIBUTION = "nbook.bots.main";
 
@@ -61,10 +63,12 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
  *
  * 置顶（view.md 输出 8）直接调远程、不经 `store`：不先改本地，`pinnedAt` 等 `botsChanged` 推来再变。
  *
+ * 联系人说的都是主聊天；会话 id 不是主聊天的那几个口子走副聊天的一份（`side`，chats.md 输出 5、6）。
+ *
  * 名单的加号（view.md 输出 10）：`presets` 列此刻的预设，`create` 用预设的显示名建 bot（取最近一次列出的名字；没列过时先列一次）。
  * 建好后远程已推出新列表，联系人随 `store` 到，调用方等它出现再打开。
  */
-export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>, bots: Pick<RemoteClient<typeof botsContract>, "setPinned" | "presets" | "create">): SessionOwnerProvider {
+export function createOwnerProvider(store: BotsStore, side: SideChats, t: BoundText<typeof zhCN>, bots: Pick<RemoteClient<typeof botsContract>, "setPinned" | "presets" | "create">): SessionOwnerProvider {
     let listed = new Map<string, string>();
     const listPresets = async (): Promise<{ok: true; items: {id: string; name: string}[]} | {ok: false; code: string}> => {
         const result = await bots.presets({});
@@ -86,17 +90,32 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>,
             pinnedAt: item.pinnedAt,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
-        reminders: (id) => {
-            const item = store.items.value.find((candidate) => candidate.id === id);
-            return item === undefined ? [] : botReminders(item.health, t);
+        // 每场聊天按自己取快照时的人设比：列表项里的是主对话的，副聊天的在它自己那一项里。
+        reminders: ({ownerId, sessionId}) => {
+            const health = sessionId === mainSessionId(ownerId) ? store.items.value.find((candidate) => candidate.id === ownerId)?.health : side.healthOf(ownerId, sessionId);
+            return health === undefined || health === null ? [] : botReminders(health, t);
         },
         reload: () => store.reload(),
-        open: async (id) => {
+        open: async (id, sessionId) => {
+            if (sessionId !== undefined && sessionId !== mainSessionId(id)) {
+                const chat = await side.open(id, sessionId);
+                if (chat.ok) return chat;
+                const reason = chat.bot !== undefined ? unavailableText(chat.bot, t) : chat.chat !== undefined ? chatUnavailableText(chat.chat, t) : undefined;
+                return reason === undefined ? {ok: false, code: chat.code} : {ok: false, code: chat.code, unavailable: reason};
+            }
             const opened = await store.ensureMain(id);
             if (opened.ok) return opened;
             return opened.unavailable === undefined ? {ok: false, code: opened.code} : {ok: false, code: opened.code, unavailable: unavailableText(opened.unavailable, t)};
         },
-        seen: (id, seq) => store.markSeen(id, seq),
+        seen: ({ownerId, sessionId}, seq) => {
+            if (sessionId === mainSessionId(ownerId)) store.markSeen(ownerId, seq);
+            else side.markSeen(ownerId, sessionId, seq);
+        },
+        seenOf: ({ownerId, sessionId}) => {
+            if (sessionId !== mainSessionId(ownerId)) return side.seenOf(ownerId, sessionId);
+            const item = store.items.value.find((candidate) => candidate.id === ownerId);
+            return item === undefined || item.unread === null ? null : item.seenSeq;
+        },
         setPinned: async (id, pinned) => {
             const result = await bots.setPinned({botId: id, pinned});
             return result.ok ? {ok: true} : {ok: false, code: result.code};
@@ -136,7 +155,7 @@ export const botsBrowserPlugin: PluginDefinition = {
             const store = createBotsStore({bots, report, signal: context.signal});
             // 不能用的原因按窗口的界面语言写。没有窗口翻译引擎的测试场地里文字引用只显示键名，退回哪种语言都一样，写源语言。
             const port = await windowTextPort(context.services, () => "zh-CN");
-            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store, boundText<typeof zhCN>(port, BOTS_TEXT_NAMESPACE), bots)}}};
+            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store, createSideChats({bots, report, signal: context.signal}), boundText<typeof zhCN>(port, BOTS_TEXT_NAMESPACE), bots)}}};
         },
     }), defineEntry({
         // 只给设置页用的入口：对 `nbook.agent` 提供的审批模式控件做可选依赖。服务依赖按入口算，上面的入口给 `nbook.agent` 当归属插件，

@@ -9,7 +9,7 @@ import type {EditApplyOutcome, EditPolicy, EditUrlResolution, EditWriteRequest, 
 import type {ToolResult} from "../../kernel/contracts.js";
 import {failed, failure, schemeOf, shown, shownText} from "../files/index.js";
 import type {Baseline, SessionFiles} from "../files/index.js";
-import type {SessionEditStores} from "./snapshot.js";
+import type {SessionEdits, SessionEditStores} from "./snapshot.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
 
 type Mode = "hashline" | "replace";
@@ -75,17 +75,24 @@ function editTool(mode: Mode, stores: SessionEditStores): KitToolImplementation 
             const held = stores.acquire(context.sessionId);
             return {
                 dispose: () => held.release(),
-                execute: (args, call) => run(mode, args, files, held.store, call),
+                execute: (args, call) => run(mode, args, files, held, call),
             };
         },
     };
+}
+
+/** 改之前读到的：写回核对的基线、内容与真实路径。 */
+interface Before {
+    readonly baseline: Baseline;
+    readonly bytes: Uint8Array;
+    readonly path: string;
 }
 
 /**
  * 预检目标、读基线、跑引擎。引擎只算新内容，落盘交给 `save`：工具写回并核对基线，审批预览只记下算出来的内容。
  * `save` 抛错就是这个文件写失败，引擎按部分失败收口。
  */
-async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, store: EditStore, signal: AbortSignal, save: (address: string, content: string, baseline: Baseline) => Promise<void>): Promise<{readonly ok: true; readonly outcome: EditApplyOutcome} | {readonly ok: false; readonly failure: ToolResult}> {
+async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, store: EditStore, signal: AbortSignal, save: (address: string, content: string, before: Before) => Promise<void>): Promise<{readonly ok: true; readonly outcome: EditApplyOutcome} | {readonly ok: false; readonly failure: ToolResult}> {
     const inspection = editInspect(mode, JSON.stringify(args));
     if (inspection.fileOps.length > 0) return {ok: false, failure: failed("unsupported-capability", `unsupported-capability: edit 不删除、不移动文件（${inspection.fileOps.map((op) => `${op.kind} ${op.path}`).join("，")}），什么都没有改`)};
 
@@ -96,11 +103,11 @@ async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, fi
         expanded.set(path, address.address);
     }
 
-    const baselines = new Map<string, Baseline>();
+    const originals = new Map<string, Omit<Before, "path">>();
     for (const address of new Set(expanded.values())) {
         const read = await files.read(address, {signal});
         if (!read.ok) return {ok: false, failure: read.code === "not-found" ? failed("not-found", `not-found: ${address} 不存在，新建要用 write`) : failure(read)};
-        baselines.set(address, read.value.baseline);
+        originals.set(address, read.value);
     }
 
     // 引擎按真实路径登记快照、交写入请求；写回要换回地址。
@@ -131,10 +138,10 @@ async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, fi
     const writer = async (error: Error | null, request: EditWriteRequest): Promise<EditWriteResponse> => {
         if (error !== null) throw error;
         const address = addressOf.get(request.path);
-        const baseline = address === undefined ? undefined : baselines.get(address);
+        const original = address === undefined ? undefined : originals.get(address);
         // 预检已挡住删除与移动，地址也都读过：走到这里说明预检与引擎对目标的理解不一致，不写。
-        if (address === undefined || baseline === undefined || request.op !== "update" || request.content === undefined) throw new Error(`edit engine asked for an unexpected ${request.op} of ${request.displayPath}`);
-        await save(address, request.content, baseline);
+        if (address === undefined || original === undefined || request.op !== "update" || request.content === undefined) throw new Error(`edit engine asked for an unexpected ${request.op} of ${request.displayPath}`);
+        await save(address, request.content, {...original, path: request.path});
         return {written: request.content};
     };
 
@@ -148,19 +155,21 @@ async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, fi
     }
 }
 
-async function run(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, store: EditStore, call: {readonly invocation: string; readonly signal: AbortSignal}): Promise<ToolResult> {
+async function run(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, edits: SessionEdits, call: {readonly invocation: string; readonly signal: AbortSignal}): Promise<ToolResult> {
     const scoped = files.call(call);
     const outcomes: FileOutcome[] = [];
     let writeFailure: string | null = null;
     // 引擎与写回全用全局地址（基线、写回与预览按它对账）；交出的逐文件结果与文件头行换成会话写法（docs/specs/agent/builtin-tools.md
     // 输出 1）。失败的文字由 `builtinTools` 的失败层整段换。
-    const ran = await runEngine(mode, args, files, store, call.signal, async (address, content, baseline) => {
-        const saved = await scoped.write(address, content, {expect: baseline});
+    const ran = await runEngine(mode, args, files, edits.store, call.signal, async (address, content, before) => {
+        const saved = await scoped.write(address, content, {expect: before.baseline});
         if (!saved.ok) {
             writeFailure = saved.code;
             outcomes.push({address: shown(files, address), status: "failed", code: saved.code});
             throw new Error(`${saved.code}: ${saved.detail}`);
         }
+        // 改的是见过的那一版，改完的也算见过；不是的话，别处的改动会话还没见过，不能算（输出 9）。
+        if (edits.seen.matches(before.path, before.bytes)) edits.seen.saw(before.path, content);
         outcomes.push({address: shown(files, address), status: "written"});
     });
     if (!ran.ok) return ran.failure;

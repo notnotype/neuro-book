@@ -264,6 +264,7 @@
             "inputTooLarge": "The message is too long.",
             "inputRejected": "A rule stopped this message.",
             "readOnly": "This session is read-only right now.",
+            "sessionRetired": "This chat has been deleted and can't continue.",
             "other": "Not sent ({{code}}).",
             "ruleNotSaved": "Approved, but the rule was not saved, so you will be asked again ({{code}}).",
             "stopFailed": "Could not stop it; it may still be running ({{code}})."
@@ -1210,6 +1211,7 @@
         },
         "unknown": "No reply from the session",
         "blocked": {
+            "sessionRetired": "This chat has been deleted",
             "unknownProfile": "The session's Profile is gone, so the session is read-only",
             "toolsMissing": "The session is missing required tools, so it is read-only",
             "dependencyMissing": "An extension the session depends on is missing, so it is read-only",

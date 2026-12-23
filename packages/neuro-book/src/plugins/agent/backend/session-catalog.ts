@@ -32,7 +32,7 @@ const shown = (entry: SessionIndexEntry): string => JSON.stringify([entry.title,
 export class SessionCatalog {
     readonly #entries = new Map<string, SessionIndexEntry>();
     readonly #stale = new Set<string>();
-    readonly #listeners = new Set<() => void>();
+    readonly #listeners = new Set<(sessionId: string) => void>();
     #loaded = false;
     #revision = 0;
     /** 重读排成一队：两个同时来的取用，后一个要看到前一个正在读的那几个。 */
@@ -50,11 +50,11 @@ export class SessionCatalog {
 
     written(sessionId: string): void {
         this.#stale.add(sessionId);
-        for (const listener of [...this.#listeners]) listener();
+        for (const listener of [...this.#listeners]) listener(sessionId);
     }
 
     /** 有会话写过时调用；变没变用 `revision` 看。 */
-    onWritten(listener: () => void): () => void {
+    onWritten(listener: (sessionId: string) => void): () => void {
         this.#listeners.add(listener);
         return () => {
             this.#listeners.delete(listener);

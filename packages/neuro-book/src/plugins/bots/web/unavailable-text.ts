@@ -6,7 +6,7 @@
 import type {BoundText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../locales/zh-CN.json";
-import type {BotUnavailable} from "../shared/contracts";
+import type {BotUnavailable, ChatUnavailableCode} from "../shared/contracts";
 
 type Text = BoundText<typeof zhCN>;
 
@@ -31,11 +31,18 @@ function problemText(problem: NonNullable<BotUnavailable["problem"]>, t: Text): 
     return problem.code;
 }
 
+/** 一场副聊天的记录不能用（chats.md 输出 9）时盖在聊天区上的文字。 */
+export const chatUnavailableText = (code: ChatUnavailableCode, t: Text): string => (code === "record-invalid" ? t("unavailable.chatRecordInvalid") : t("unavailable.chatUnsupportedBackend"));
+
 export function unavailableText(reason: BotUnavailable, t: Text): string {
     const key = reason.profile;
     switch (reason.code) {
         case "unknown-profile":
             return t("unavailable.unknownProfile", {key});
+        case "record-invalid":
+            return t("unavailable.recordInvalid");
+        case "unsupported-runtime":
+            return t("unavailable.unsupportedRuntime");
         case "profile-invalid":
             return t("unavailable.profileInvalid", {key});
         case "profile-unavailable":

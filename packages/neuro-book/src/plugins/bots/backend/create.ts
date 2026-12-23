@@ -112,8 +112,8 @@ export async function entomb(root: string, botId: string): Promise<void> {
 /** 删除之后 bot 目录改成的墓碑名（bots.md 输出 23）：以 `.` 开头，启动时不当成 bot 目录；名字能反推出用过的 id（输出 22）。 */
 export const tombstoneName = (botId: string): string => `.removed-${botId}`;
 
-/** 读会话头得这几个码时这个 id 用过（bots.md 输出 22）：日志在，只是读不懂或要迁移、只建了一半。 */
-const HEADER_TAKEN = new Set(["log-corrupt", "needs-migration", "session-incomplete"]);
+/** 读会话头得这几个码时这个 id 用过（bots.md 输出 22，副聊天的序号同此，chats.md 输出 3）：日志在，只是读不懂或要迁移、只建了一半。 */
+export const HEADER_TAKEN: ReadonlySet<string> = new Set(["log-corrupt", "needs-migration", "session-incomplete"]);
 
 export type AllocatedId = {readonly ok: true; readonly botId: string} | {readonly ok: false; readonly code: "create-failed"; readonly detail: string} | {readonly ok: false; readonly code: "unavailable"};
 
@@ -169,10 +169,10 @@ export const errnoText = (error: unknown): string => (error as NodeJS.ErrnoExcep
  * 照常往下：头像写入等后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
  *
  * 有删除标记的 bot 目录（bots.md 输出 23 的最后一段）先于别的处理：记录里还有就删记录，删不掉写 `bots.remove-failed`、这次照样不交出它
- * （目录留着，下次再收拾）；删掉了或本来没有就改成墓碑，写 `bots.removed-recovered`（`inform`，info）。查不清有没有删除标记的目录写
+ * （目录留着，下次再收拾）；删掉了或本来没有就经 `retire` 让它的会话都退役，没做完同样留到下次；做完了改成墓碑，写 `bots.removed-recovered`（`inform`，info）。查不清有没有删除标记的目录写
  * `bots.remove-mark-unreadable`，只跳过这一个：已登记的照旧交出，未登记的不登记。
  */
-export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[], inform: BotFilesOptions["report"]): Promise<ReadBots> {
+export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[], inform: BotFilesOptions["report"], retire: (botId: string) => Promise<boolean>): Promise<ReadBots> {
     let current: ReadBots = {ok: true, bots};
     /** 有删除标记、记录没删掉的：补写别的记录时读回的整份里还有它们，最后一并拿掉。 */
     const removed = new Set<string>();
@@ -212,6 +212,10 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
                 continue;
             }
             if (listed) current = {ok: true, bots: current.bots.filter((bot) => bot.id !== name)};
+            if (!(await retire(name))) {
+                options.report("remove-failed", `bot ${name} was removed, but some of its sessions are not retired`, {bot: name, step: "retire"});
+                continue;
+            }
             try {
                 await entomb(options.root, name);
             } catch (error) {

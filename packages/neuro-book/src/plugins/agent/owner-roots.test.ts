@@ -259,7 +259,7 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
     });
 
     test("改写先校验路径再拼接：带 .. 的路径得 invalid-address，不拼成别的 owner.id 下的地址", () => {
-        const roots: OwnerRoots = new Map([["box", {name: "box", plugin: "nbook.test-box", scheme: "boxes", except: ["lock.md"]}]]);
+        const roots: OwnerRoots = new Map([["box", {name: "box", plugin: "nbook.test-box", scheme: "boxes", except: ["lock.md"], shared: false}]]);
         const owner = {plugin: "nbook.test-box", id: "b1"};
         expect(ownerRootAddress("box", "a.md", owner, roots)).toEqual({ok: true, address: "boxes://b1/a.md"});
         expect(ownerRootAddress("box", "../b2/a.md", owner, roots)).toMatchObject({ok: false, code: "invalid-address"});
@@ -267,6 +267,22 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect(ownerRootAddress("other", "a.md", owner, roots)).toBeNull();
         // owner.id 不是合法的一段时不拼：得 no-owner-root，不交出 boxes://.. 这类地址。
         for (const id of [".", "..", "", "b1/b2"]) expect(ownerRootAddress("box", "a.md", {plugin: "nbook.test-box", id}, roots)).toMatchObject({ok: false, code: "no-owner-root"});
+    });
+
+    test("声明带 shared：write 覆盖没读过的已有文件得 stale-write，读过再写成功；没带的、没有归属的会话照旧整份覆盖", async () => {
+        for (const shared of [true, false]) {
+            const s = await scene({box: {declaration: {...BOX_ROOT, ...(shared ? {shared: true as const} : {})}}});
+            await mkdir(join(s.container, "b1"), {recursive: true});
+            const file = join(s.container, "b1", "a.md");
+            await writeFile(file, "原来");
+            const owned = await session(s, {by: s.box});
+            expect(await callTool(owned, "write", {path: "box://a.md", content: "新"})).toMatchObject(shared ? {status: "error", code: "stale-write"} : {status: "ok"});
+            expect(await readFile(file, "utf8")).toBe(shared ? "原来" : "新");
+            await callTool(owned, "read", {path: "box://a.md"});
+            expect((await callTool(owned, "write", {path: "box://a.md", content: "再新"})).status).toBe("ok");
+            const plain = await session(s, {approval: "yolo"});
+            expect((await callTool(plain, "write", {path: "boxes://b1/a.md", content: "别处写的"})).status).toBe("ok");
+        }
     });
 
     test("owner.id 是 .. 的会话：box:// 得 no-owner-root，不读到别处；session:// 仍是自有目录", async () => {

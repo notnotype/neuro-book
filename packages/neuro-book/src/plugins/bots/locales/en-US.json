@@ -93,6 +93,10 @@
         "toolsMissingBare": "missing tools",
         "extensionsMissing": "missing extensions {{ids}}",
         "extensionsMissingBare": "missing extensions",
+        "recordInvalid": "This bot's record can't be read",
+        "unsupportedRuntime": "This version can't run this kind of bot",
+        "chatRecordInvalid": "This chat's record can't be read",
+        "chatUnsupportedBackend": "This version can't open this kind of chat",
         "separator": ", "
     },
     "reminders": {

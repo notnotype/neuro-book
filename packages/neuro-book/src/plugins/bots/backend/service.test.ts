@@ -32,12 +32,15 @@ import type {BotRecord, ReadBots, StoredRename} from "./store";
 import type {UnreadTracker} from "./unread";
 import {memoryRecord} from "./testing/memory-record";
 import type {MemoryRecord} from "./testing/memory-record";
+import {NO_CHATS} from "./testing/no-chats";
 
 /**
  * 会话库里没有任何会话：`header` 照 `AgentService` 的合同交回 `session-not-found`，`running()` 是空的；没有运行时删除不取会话视图
  * （真实的会话库由 `bots.test.ts` 测）。
  */
-const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session"> = {
+const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session" | "retire" | "stopDescendants"> = {
+    retire: async () => ({ok: false, code: "session-not-found"}),
+    stopDescendants: async () => ({ok: false, code: "session-not-found"}),
     header: async () => ({ok: false, code: "session-not-found"}),
     running: () => [],
     session: (id) => {
@@ -99,7 +102,7 @@ describe("bot 服务的启动先后", () => {
         } as unknown as MainConversations;
         const root = join(tmp, "user-bots");
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, chats: NO_CHATS, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[][] = [];
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
         // `bots://` 的根跟着它推（memory.md 输出 1）：记下读到的（空的）记录、建出 bot、改名各一次。
@@ -128,7 +131,7 @@ describe("bot 服务的启动先后", () => {
         expect(await renaming).toEqual({ok: true, name: "小璃"});
         expect(recordsPushed).toBe(3);
         // 预设头像不是图片（这里只写了一个字）：路由给不出图，版本为 null。
-        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}}]);
+        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}}]);
         expect(pushed.at(-1)).toEqual(["lyra"]);
         expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
         expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
@@ -146,7 +149,7 @@ describe("bot 服务的启动先后", () => {
         const store = {read: async (): Promise<ReadBots> => ({ok: true, bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]})} as unknown as BotStore;
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, chats: NO_CHATS, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const seen: (string | null)[][] = [];
         const look = (): void => {
             const items = service.list();
@@ -208,7 +211,7 @@ describe("bot 服务的启动先后", () => {
         const presets = new PresetTable({report: () => undefined, locate: async () => null});
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, chats: NO_CHATS, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[] = [];
         service.onChanged(() => pushed.push(service.list()[0]?.name ?? ""));
         service.start();
@@ -245,7 +248,7 @@ describe("bot 服务的启动先后", () => {
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
         const reported: string[] = [];
-        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
+        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, chats: NO_CHATS, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
         service.start();
         await service.loaded();
         expect(reported).toEqual(["start-failed"]);
@@ -291,7 +294,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
     function service(store: BotStore, root: string, presets = new PresetTable({report: () => undefined, locate: async () => null})): BotService {
         const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        return new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        return new BotService({store, root, presets, main, unread, chats: NO_CHATS, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
     }
 
     test("先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推", async () => {
@@ -379,6 +382,7 @@ describe("Profile 目录变化时重判（main-conversation.md 输出 10）", ()
             presets: new PresetTable({report: () => undefined, locate: async () => null}),
             main,
             unread,
+            chats: NO_CHATS,
             pinned: pinsOn(),
             agent: NO_SESSIONS,
             avatarWrites: new AvatarWrites(),
@@ -516,6 +520,7 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
             presets: options.presets,
             main,
             unread,
+            chats: NO_CHATS,
             pinned: pinsOn(),
             agent: {...NO_SESSIONS, header: options.header ?? NO_SESSIONS.header},
             avatarWrites: new AvatarWrites(),
@@ -876,7 +881,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
      * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启），
      * 等后台任务读完记录再交回；`{loaded: false}` 时开始后台任务就交回。
      */
-    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
+    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly retired?: () => boolean; readonly signal?: AbortSignal} = {}) {
         const root = join(tmp, name);
         for (const id of ["lyra", "nova", "vega"]) {
             await mkdir(join(root, id, "memory"), {recursive: true});
@@ -891,7 +896,12 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         const running = {current: options.running ?? []};
         const run = {current: "run-1"};
         const agent = {
-            header: NO_SESSIONS.header,
+            ...NO_SESSIONS,
+            retire: async (id: string) => {
+                order.push(`agent-retire:${id}`);
+                return options.retired?.() === false ? {ok: false, code: "log-broken"} : {ok: true};
+            },
+            stopDescendants: async () => ({ok: true, stopped: [], left: []}),
             running: () => running.current,
             session: (id: string, view?: {readonly asUser?: boolean}) => ({
                 snapshot: async () => ({status: {state: "running", runId: run.current}}),
@@ -906,13 +916,14 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
                     return answer;
                 },
             }),
-        } as unknown as Pick<AgentService, "header" | "running" | "session">;
+        } as unknown as typeof NO_SESSIONS;
         const main = {
             state: () => ({state: "none"}),
             ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`}),
             retire: async (bot: BotRecord) => {
                 order.push(`retire:${bot.id}`);
                 await options.retire?.();
+                return options.retired?.() ?? true;
             },
         } as unknown as MainConversations;
         const unread = {
@@ -932,6 +943,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
                 presets: new PresetTable({report: () => undefined, locate: async () => null}),
                 main,
                 unread,
+            chats: NO_CHATS,
                 pinned: pinsOn(pinRecord),
                 agent,
                 avatarWrites: writes,
@@ -1394,6 +1406,7 @@ describe("置顶记录的读取先后（bots.md 输出 24、“时序与寿命�
             presets: new PresetTable({report: () => undefined, locate: async () => null}),
             main,
             unread,
+            chats: NO_CHATS,
             pinned: new PinnedBots({storage, clock, report: () => undefined}),
             agent: NO_SESSIONS,
             avatarWrites: new AvatarWrites(),
@@ -1432,6 +1445,7 @@ describe("置顶记录的读取先后（bots.md 输出 24、“时序与寿命�
             presets: new PresetTable({report: () => undefined, locate: async () => null}),
             main: {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations,
             unread: {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker,
+            chats: NO_CHATS,
             pinned: new PinnedBots({storage: unopened, clock, report: () => undefined}),
             agent: NO_SESSIONS,
             avatarWrites: new AvatarWrites(),

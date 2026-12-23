@@ -42,8 +42,8 @@ const UNITS: Readonly<Record<string, UnitRule>> = {
     files: {dependsOn: ["shapes"], packages: [], builtins: [], kernel: "types"},
     "files/local": {dependsOn: ["files"], packages: [], builtins: ["node:fs/promises", "node:path", "node:crypto"], kernel: "none"},
     commands: {dependsOn: [], packages: ["unbash"], builtins: [], kernel: "types"},
-    // nb-form 只许根说明符（核心入口）：子路径另由“对 nb-form 只用核心入口”那条拦。
-    tools: {dependsOn: ["files", "commands", "shapes"], packages: ["@oh-my-pi/pi-natives", "@notnotype/nb-form"], builtins: ["node:fs", "node:fs/promises", "node:os", "node:path"], kernel: "types"},
+    // nb-form 只许根说明符（核心入口）：子路径另由“对 nb-form 只用核心入口”那条拦。`node:crypto` 给会话见过的内容取摘要。
+    tools: {dependsOn: ["files", "commands", "shapes"], packages: ["@oh-my-pi/pi-natives", "@notnotype/nb-form"], builtins: ["node:crypto", "node:fs", "node:fs/promises", "node:os", "node:path"], kernel: "types"},
     // 审批模型读内核的对话记录（值导入 `coreHistory`）。
     approval: {dependsOn: ["files", "commands", "shapes"], packages: ["typebox"], builtins: [], kernel: "values"},
     // 方法要用内核的估算（值导入 `kernel/index.js`）；放回自己读文件（只读）。

@@ -28,6 +28,8 @@ export const OwnerRootDeclarationSchema = Type.Object({
     scheme: Type.String(),
     /** 给了就是自有根；`except` 是根下不算自有目录的相对路径。 */
     own: Type.Optional(Type.Object({except: Type.Optional(Type.Array(Type.String()))}, {additionalProperties: false})),
+    /** 同一个 `owner.id` 的几个会话都写这个根：`write` 覆盖已有文件前先核对会话见过的内容。 */
+    shared: Type.Optional(Type.Literal(true)),
 }, {additionalProperties: false});
 export type AgentOwnerRootDeclaration = Static<typeof OwnerRootDeclarationSchema>;
 
@@ -42,6 +44,7 @@ export interface OwnerRoot {
     readonly scheme: string;
     /** 自有根的例外（相对根）；不是自有根为 null。 */
     readonly except: readonly string[] | null;
+    readonly shared: boolean;
 }
 
 /** 生效的登记，按名字。 */
@@ -90,7 +93,7 @@ export function validOwnerRoots(declarations: ContributionDeclarations, report?:
             continue;
         }
         const list = byName.get(declaration.name) ?? [];
-        list.push({name: declaration.name, plugin, scheme: declaration.scheme, except: declaration.own === undefined ? null : [...(declaration.own.except ?? [])]});
+        list.push({name: declaration.name, plugin, scheme: declaration.scheme, except: declaration.own === undefined ? null : [...(declaration.own.except ?? [])], shared: declaration.shared === true});
         byName.set(declaration.name, list);
     }
     const valid = new Map<string, OwnerRoot>();
@@ -130,11 +133,16 @@ export function ownerRootAddress(name: string, path: string, owner: SessionOwner
 }
 
 /**
- * 这个会话的自有根与例外（单数写法，宿主布局的 `own`，permissions.md 输出 26）。只给改写得了的：归属的插件就是登记的插件、`owner.id`
+ * 这个会话的自有根与例外、几个会话共用的根（单数写法，宿主布局的 `own` 与 `sharedWrites`，permissions.md 输出 26）。只给改写得了的：归属的插件就是登记的插件、`owner.id`
  * 是合法的一段。改写不了的根进了布局会让整份自有目录展开失败（host-kit.md 输出 10），所以不满足条件的会话不加。按名字排，结果不随
  * 登记先后变。
  */
-export function ownLayoutOf(owner: SessionOwner | undefined, roots: OwnerRoots): {readonly roots: readonly string[]; readonly except: readonly string[]} {
-    const mine = [...roots.values()].filter((root) => root.except !== null && rewritable(owner, root)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return {roots: mine.map((root) => `${root.name}://`), except: mine.flatMap((root) => root.except!.map((item) => `${root.name}://${item}`))};
+export function ownLayoutOf(owner: SessionOwner | undefined, roots: OwnerRoots): {readonly roots: readonly string[]; readonly except: readonly string[]; readonly shared: readonly string[]} {
+    const usable = [...roots.values()].filter((root) => rewritable(owner, root)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const own = usable.filter((root) => root.except !== null);
+    return {
+        roots: own.map((root) => `${root.name}://`),
+        except: own.flatMap((root) => root.except!.map((item) => `${root.name}://${item}`)),
+        shared: usable.filter((root) => root.shared).map((root) => `${root.name}://`),
+    };
 }

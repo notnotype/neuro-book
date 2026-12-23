@@ -428,7 +428,7 @@ const exceeded = (collected: Collected): string => (collected.total > RESIDENT_L
 const GUIDE = `<memory_guide>
 你的人设在 bot://persona.md，记忆在 bot://memory/ 下（Markdown 文件，可以分子目录）。
 frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放在这里，常驻部分合计上限 ${LIMIT_TEXT}。其余记忆不在这里，需要时用 read、grep、glob 在 bot://memory/ 里找。
-要记下的事写进 bot://memory/。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
+要记下的事写进 bot://memory/。几场聊天共用这些文件，改已有的用 edit。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
 </memory_guide>`;
 
 /**
@@ -469,6 +469,8 @@ export interface MemoryExtensionOptions {
     readonly report: MemoryReport;
     /** 登记每个会话取快照时的人设指纹（输出 11）；不给时不登记（只测取快照的测试）。 */
     readonly fingerprints?: PersonaFingerprints;
+    /** 归属 bot 的会话装上了，交回摘下时要调的：副聊天开着时才有状态（输出 11）。 */
+    readonly mounted?: (botId: string, sessionId: string) => () => void;
 }
 
 /** 交槽的扩展 `nbook.bots.memory`（输出 5）。 */
@@ -495,10 +497,15 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
         },
         // 重启后打开已有会话：取快照的四个时刻都没有发生，指纹表是空的，按日志里的片补登记（输出 11）。刚取过快照的会话已经有了，`adopt` 不盖它。
         mount: (ctx) => {
-            if (options.fingerprints === undefined || botRoot(ctx.resources) === null) return;
+            const root = botRoot(ctx.resources);
+            if (options.fingerprints === undefined || root === null) return;
             const {sessionId} = ctx.session;
             options.fingerprints.adopt(sessionId, ctx.state.snapshot?.persona ?? null);
-            return () => options.fingerprints?.forget(sessionId);
+            const unmounted = options.mounted?.(root.slice(SCHEME.length), sessionId);
+            return () => {
+                unmounted?.();
+                options.fingerprints?.forget(sessionId);
+            };
         },
         // 键序就是缺省布局里两块的先后：人设在前。两个槽都不写 shared：官方槽位只由这里交，别人也交时内核报 slot-collision。
         contribute: {
@@ -520,22 +527,29 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
  */
 const WRITE_TOOLS: ReadonlySet<string> = new Set([BUILTIN_WRITE_TOOLS.write, ...BUILTIN_WRITE_TOOLS.edits]);
 
-/** 结果里有没有写成这个 bot 的人设或 `memory/` 下的文件（`write`、`edit` 的 `details.files`）。 */
-function wroteResident(result: ToolResult, root: string): boolean {
+/** 这一次写成的、这个 bot 的人设与 `memory/` 下的文件的全局地址（`write`、`edit` 的 `details.files`）。 */
+function writtenIn(result: ToolResult, root: string): string[] {
     const files = (result.details as {readonly files?: unknown} | null | undefined)?.files;
-    if (!Array.isArray(files)) return false;
-    return files.some((file: unknown) => {
-        if (typeof file !== "object" || file === null) return false;
+    if (!Array.isArray(files)) return [];
+    return files.flatMap((file: unknown) => {
+        if (typeof file !== "object" || file === null) return [];
         const {address, status} = file as {readonly address?: unknown; readonly status?: unknown};
-        return status === "written" && typeof address === "string" && (address === `${root}/${PERSONA}` || address.startsWith(`${root}/${MEMORY}/`));
+        return status === "written" && typeof address === "string" && (address === `${root}/${PERSONA}` || address.startsWith(`${root}/${MEMORY}/`)) ? [address] : [];
     });
 }
 
 /** 超限提示的上限（输出 8）：过了就不加提示。 */
 export const LIMIT_TIMEOUT_MS = 3000;
 
-/** 写入时提示超出的扩展 `nbook.bots.memory-limit`（输出 8）。 */
-export function memoryLimitExtension(options: MemoryExtensionOptions): AgentExtensionImplementation {
+export interface MemoryLimitExtensionOptions {
+    readonly files: WorkspaceFiles;
+    readonly report: MemoryReport;
+    /** 会话 `sessionId` 写成了 bot 目录 `root` 里的这几个文件（输出 12）：立即交回，不占这次调用的时限，也不抛错。 */
+    readonly wrote: (sessionId: string, root: string, addresses: readonly string[]) => void;
+}
+
+/** 写入时提示超出的扩展 `nbook.bots.memory-limit`（输出 8）；写成的文件同时交给 `wrote`，由它提醒别的聊天。 */
+export function memoryLimitExtension(options: MemoryLimitExtensionOptions): AgentExtensionImplementation {
     return defineExtension({
         id: MEMORY_LIMIT_EXTENSION,
         version: "1",
@@ -547,7 +561,10 @@ export function memoryLimitExtension(options: MemoryExtensionOptions): AgentExte
                 const result = await next(call);
                 if (!WRITE_TOOLS.has(call.tool)) return result;
                 const root = botRoot(ctx.resources);
-                if (root === null || !wroteResident(result, root)) return result;
+                if (root === null) return result;
+                const written = writtenIn(result, root);
+                if (written.length === 0) return result;
+                if (ctx.session !== undefined) options.wrote(ctx.session.sessionId, root, written);
                 // 抛出交给内核：记 extensionFailed 与诊断，结果用里层的。
                 const notice = limitNotice(await collect(options.files, root, ctx.signal, options.report, "sizes"));
                 return notice === null ? result : {...result, text: result.text + notice};

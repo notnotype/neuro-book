@@ -21,7 +21,7 @@ import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactio
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
 import {gateDraft} from "../run/wake.js";
-import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, clearCommand, editCommand, enqueueCommand, noticeCommand, wakeIfDue, releaseCommand, reloadCommand, removeCommand, removeNoticeCommand, resumeCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
+import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, clearCommand, editCommand, enqueueCommand, noticeCommand, wakeIfDue, releaseCommand, reloadCommand, removeCommand, removeNoticeCommand, resumeCommand, retireCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
 import {compact, compactionCuts, estimateContext, triggerPoint} from "../compaction/compact.js";
 import {requestEffort} from "../api/reasoning.js";
 import {resolveCommand} from "../run/interaction.js";
@@ -225,6 +225,7 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
             closed: () => state.closed,
             reassemblyPending: () => state.pendingReassembly !== null || state.reassembling !== null,
             startProblem: () => {
+                if (core.session.kernel.retired) return "session-retired";
                 if (state.readOnly !== null) return "read-only";
                 const resolution = env.models.resolve({settings: core.session.kernel.core, purpose: "turn", profile: core.assembly.profile.id});
                 return resolution.ok ? null : resolution.code;
@@ -412,6 +413,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
         setTitle: (args) => closedGuard(() => setTitleCommand(host, args)),
         archive: (args) => closedGuard(() => archiveCommand(host, args)),
         setGeneratedMeta: (args) => closedGuard(() => setGeneratedMetaCommand(host, args)),
+        retire: (args) => closedGuard(() => retireCommand(host, issuer, args)),
         async snapshot(): Promise<SessionSnapshot> {
             const kernel = core.session.kernel;
             const errors = core.diagnostics.all().filter((item) => item.level === "error").length;
@@ -440,7 +442,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                 title: kernel.title,
                 description: kernel.description,
                 archived: kernel.archived,
-                readOnly: state.readOnly === null ? null : {code: state.readOnly as "unknown-profile"},
+                readOnly: kernel.retired ? {code: "session-retired"} : state.readOnly === null ? null : {code: state.readOnly as "unknown-profile"},
                 // 句柄坏了之后不再重新装配（runtime.md 输出 129）：停在解析上的那次还挂在 `reassembling` 上，要撤的已经摘下，不报待做。
                 pendingReassembly: core.broken || (state.pendingReassembly === null && state.reassembling === null) ? null : (() => {
                     const pending = mergePending(state.reassembling?.change, state.pendingReassembly);
@@ -720,14 +722,16 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         core.load(handle.events);
         core.reportOpenNotices();
         reportAssemblyWarnings(core);
-        if (readOnly === null) {
+        // 已退役的只供查询与复制（runtime.md 输出 145）：不记装配的变化，也不装上扩展。
+        const {retired} = core.session.kernel;
+        if (readOnly === null && !retired) {
             const previous = core.session.kernel.profile;
             const drafts: EventDraft[] = [];
             if (previous?.hash !== assembly.hash) {
                 drafts.push({type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: assembly.profile.id, hash: assembly.hash, from: previous?.hash ?? null, reason: "code-updated", manifest: assembly.manifest as unknown as JsonValue}});
             }
             await core.queue.run(() => core.write(drafts));
-        } else {
+        } else if (readOnly !== null) {
             core.diagnostics.add({code: "unknown-profile", entry: "host", params: {profile: profileId, reason: readOnly}, message: `profile ${profileId} could not be assembled; the session is read-only`}, core.head);
         }
         // 上次没收口的运行：只读打开也在这里收口（session.md 输出 15）。恢复批只有内核事件、不派发反应，用不到解析不到的 Profile；
@@ -737,7 +741,7 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         const api = buildApi(env, core, readOnly, {kind: "user"});
         const state = internals.get(api)!;
         owned.state = state;
-        if (readOnly === null) {
+        if (readOnly === null && !retired) {
             await state.mounts.mountAll(state.environment);
             await core.queue.drain();
             throwIfMountBroke(core);
@@ -885,7 +889,7 @@ function detachOnBroken(state: Internals): void {
 }
 
 /**
- * 坏会话上摘下扩展（runtime.md 输出 129）：先记为已撤回，快照报 revoked，与运行中撤回的一样（输出 128 不另加“失效”）；
+ * 坏会话与已退役的会话上摘下扩展（runtime.md 输出 129、145）：先记为已撤回，快照报 revoked，与运行中撤回的一样（输出 128 不另加“失效”）；
  * 坏了之后 `inactive` 对所有扩展都为真，这一笔不改变派发。再交给 `detach` 调清理，交回的 Promise 只 resolve。
  */
 function detachBroken(state: Internals, ids: Iterable<string>): Promise<void> {
@@ -900,6 +904,12 @@ function scheduleReassembly(state: Internals, env: SessionEnv): void {
     if (state.reassembling !== null || state.pendingReassembly === null || state.closed || state.core.broken) return;
     const change = state.pendingReassembly;
     state.pendingReassembly = null;
+    // 已退役（输出 145）：不再重新装配，要撤的直接摘下。
+    if (state.core.session.kernel.retired) {
+        void detachBroken(state, change.removed);
+        releaseSettledWaiters(state, change.removed);
+        return;
+    }
     const promise = reassembleNow(state, env, change).finally(() => {
         state.reassembling = null;
         scheduleReassembly(state, env);
@@ -978,6 +988,11 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     await core.queue.run(async () => {
         // 排队期间前面的写入坏了句柄：同上，不换装配、不摘下其余扩展。
         if (core.broken) return;
+        // 排队期间会话退役了（输出 145）：同样不写、不换，要撤的摘下；等撤回的在这次重新装配结束时放行。
+        if (core.session.kernel.retired) {
+            void detachBroken(state, pending.removed);
+            return;
+        }
         // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里），它的装上可能还在跑：这次的结果作废，
         // 按现在的 Profile 再来一次（下一次开头先等那次装上做完）。
         if (core.assembly.profile.id !== key || state.mounts.busy()) {

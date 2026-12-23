@@ -84,7 +84,7 @@ export class JobLedger {
     }
 
     /**
-     * 启动时补发：每项给它的启动方发一条不带唤起的回执。发完（或会话已不在）就从账本去掉；暂时送不了的留到下次启动。先 `follow` 再补发：
+     * 启动时补发：每项给它的启动方发一条不带唤起的回执。发完（或会话已不在、已退役）就从账本去掉；暂时送不了的留到下次启动。先 `follow` 再补发：
      * 补发期间新起的任务照样进账本（审查第 1 条）。
      */
     async replay(table: SessionTable): Promise<void> {
@@ -104,7 +104,7 @@ export class JobLedger {
                 code = "threw";
                 this.options.report("job-ledger-replay-failed", `sending the restart receipt for ${entry.id} threw`, {session: entry.owner, job: entry.id, message: error instanceof Error ? error.message : String(error)});
             }
-            if (code === null || code === "session-not-found") this.#carried.delete(entry.id);
+            if (code === null || code === "session-not-found" || code === "session-retired") this.#carried.delete(entry.id);
             else if (code !== "threw") this.options.report("job-ledger-replay-failed", `the restart receipt for ${entry.id} could not be sent: ${code}`, {session: entry.owner, job: entry.id, code});
         }
         this.#write();

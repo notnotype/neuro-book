@@ -215,7 +215,24 @@ export class JobCenter {
 
     /** 派发的检查没过：退回名额，任务从未出现过。 */
     release(job: Job): void {
-        if (job.state === "starting") this.#jobs.delete(job.id);
+        if (job.state !== "starting") return;
+        this.#jobs.delete(job.id);
+        this.#notify();
+    }
+
+    /** 等 `done()` 成立：每次有任务开始、变化、收口或退回名额都再看一次；`signal` 触发就不等了。 */
+    until(done: () => boolean, signal: AbortSignal): Promise<void> {
+        return new Promise((resolve) => {
+            const check = (): void => {
+                if (!done() && !signal.aborted) return;
+                this.#listeners.delete(check);
+                signal.removeEventListener("abort", check);
+                resolve();
+            };
+            this.#listeners.add(check);
+            signal.addEventListener("abort", check);
+            check();
+        });
     }
 
     get(id: string): Job | undefined {
@@ -527,6 +544,7 @@ export class JobCenter {
         return [...this.#jobs.values()];
     }
 
+    /** 还没收口的，`starting` 的也在内。 */
     live(): readonly Job[] {
         return [...this.#jobs.values()].filter((job) => isLive(job.state));
     }

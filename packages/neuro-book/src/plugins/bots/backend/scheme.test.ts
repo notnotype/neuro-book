@@ -93,6 +93,8 @@ async function scene(): Promise<Scene> {
                 container,
                 bots: () => records,
                 has: (id) => records.some((bot) => bot.id === id),
+                // 聊天记录里只有 lyra 的 c1 在用。
+                sideChat: (id, session) => id === "lyra" && session === "bot-lyra.c1",
                 onRecordsChanged: (listener) => {
                     listeners.add(listener);
                     return () => listeners.delete(listener);
@@ -185,9 +187,17 @@ describe("谁能写（memory.md 输出 2）", () => {
         expect(await s.server.create("bots://lyra", "directory", asSession(main))).toMatchObject({ok: false});
     });
 
-    test("别的 Agent 会话（子代理、fork 出的、别的 bot 的主对话）：读得到，写这个 bot 的哪里都是 permission-denied；别的 bot 的主对话写它自己的目录照常", async () => {
+    test("这个 bot 在用的副聊天（聊天记录里有的）：同主对话，只写两项；写不了别的 bot 的", async () => {
         const s = await scene();
-        for (const session of ["child-of-bot-lyra", "bot-mira", "lyra", "bot-lyra-2"]) {
+        expect(await writeCode(s.server, "bots://lyra/memory/a.md", "bot-lyra.c1")).toBe("ok");
+        expect(await writeCode(s.server, "bots://lyra/persona.md", "bot-lyra.c1")).toBe("ok");
+        expect(await writeCode(s.server, "bots://lyra/avatar.webp", "bot-lyra.c1")).toBe("permission-denied");
+        expect(await writeCode(s.server, "bots://mira/memory/a.md", "bot-lyra.c1")).toBe("permission-denied");
+    });
+
+    test("别的 Agent 会话（子代理、fork 出的、别的 bot 的主对话、id 像副聊天但记录里没有的）：读得到，写这个 bot 的哪里都是 permission-denied；别的 bot 的主对话写它自己的目录照常", async () => {
+        const s = await scene();
+        for (const session of ["child-of-bot-lyra", "bot-mira", "lyra", "bot-lyra-2", "bot-lyra.c9", "bot-lyra.c1.c1"]) {
             expect(await text(s.server, "bots://lyra/persona.md", session)).toBe("lyra 的人设");
             expect([session, await writeCode(s.server, "bots://lyra/memory/a.md", session)]).toEqual([session, "permission-denied"]);
             expect([session, await writeCode(s.server, "bots://lyra/persona.md", session)]).toEqual([session, "permission-denied"]);
@@ -269,7 +279,7 @@ describe("拒绝写出原因（permissions.md 输出 30，验收 22）", () => {
         const s = await scene();
         const lyra = join(s.container, "lyra");
         await symlink(join(lyra, "avatar.webp"), join(lyra, "memory", "face.webp"));
-        const own = "只有 bot lyra 自己的主对话能写它的目录，当前会话只能读";
+        const own = "只有 bot lyra 自己的聊天能写它的目录，当前会话只能读";
         const shape = "bot 的目录里只能写 persona.md 与 memory/ 下的文件，头像在设置页“Bot”里改";
 
         // 单条写：覆盖头像（#run）。
@@ -278,10 +288,10 @@ describe("拒绝写出原因（permissions.md 输出 30，验收 22）", () => {
         // 别的会话写能写的位置：原因是调用方的身份，换成主对话就能写。
         const other = await s.server.write("bots://lyra/memory/a.md", "新", {expect: "any", ...asSession("bot-mira")});
         expect(detailOf(other)).toContain(`permission-denied（${own}）`);
-        // 别的会话写头像：换成主对话也不能写，原因说头像在设置页改，不说“只有主对话能写”。
+        // 别的会话写头像：换成它的聊天也不能写，原因说头像在设置页改，不说“只有它自己的聊天能写”。
         const otherAvatar = await s.server.write("bots://lyra/avatar.webp", "新", {expect: "any", ...asSession("bot-mira")});
         expect(detailOf(otherAvatar)).toContain(`permission-denied（${shape}）`);
-        expect(detailOf(otherAvatar)).not.toContain("主对话");
+        expect(detailOf(otherAvatar)).not.toContain("自己的聊天");
         // 根下新建文件：只有 persona.md 与 memory/ 下能写（#run，新建）。
         const created = await s.server.write("bots://lyra/new.md", "新", {expect: "absent", ...asSession("bot-lyra")});
         expect(detailOf(created)).toContain(`permission-denied（${shape}）`);

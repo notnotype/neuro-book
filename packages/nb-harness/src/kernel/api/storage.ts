@@ -16,6 +16,8 @@ export interface IndexedRun {
     readonly endedAt: number;
     /** 那次运行交给调用方的一行（`runLine`：最后一条回复的首句，没有文字时取结构化结果），至多 120 个字符；都没有的没有它（session.md 输出 22）。 */
     readonly line?: string;
+    /** 那次运行最后一条回复在日志里的 seq；没有回复的没有它，加它之前写的索引也没有、打开会话时补上（session.md 输出 22）。 */
+    readonly seq?: number;
 }
 
 /** 会话列表用的小索引；`list` 只读它，崩溃后到下次打开之前可能略旧。 */
@@ -40,6 +42,8 @@ export interface SessionIndexEntry {
     readonly createdAt: number;
     readonly lastActivityAt: number;
     readonly turns: number;
+    /** 会话已退役（session.md 输出 33）；没退役的与加这一项之前写的索引没有。 */
+    readonly retired?: true;
     readonly throughSeq: number;
 }
 

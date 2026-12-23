@@ -57,7 +57,7 @@ export interface AgentTaskRowsSources {
     /** 程序自己开的会话（起标题与说明）：不出行。 */
     readonly internal: ReadonlySet<string>;
     /** 有归属的根会话（bot 的主对话等，sessions.md 输出 23、25）：它们的树不出会话的行，起的后台任务照常出行。 */
-    readonly owned: ReadonlySet<string>;
+    readonly owned: {has(sessionId: string): boolean};
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 

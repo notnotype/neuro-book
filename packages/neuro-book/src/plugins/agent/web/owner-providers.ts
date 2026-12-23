@@ -9,7 +9,7 @@
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
-import type {OwnerContact, OwnerPreset, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
+import type {OwnedChat, OwnerContact, OwnerPreset, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
 
 /** 交给消息视图的联系人：`pinnedAt` 必有。 */
 export type ShownContact = OwnerContact & {readonly pinnedAt: number | null};
@@ -22,7 +22,9 @@ export interface OwnerProvider extends SessionOwnerProvider {
     /** 此刻的实现有没有 `setPinned`；停了为假。 */
     readonly pinnable: boolean;
     /** 此刻的提醒；提供者停了或没有这个口子时是空的。 */
-    reminders(ownerId: string): readonly OwnerReminder[];
+    reminders(chat: OwnedChat): readonly OwnerReminder[];
+    /** 这一场“看到”的位置：提供者没有这个口子时，主对话取联系人的 `seenSeq`，别的场为 null。 */
+    seenOf(chat: OwnedChat): number | null;
     /** 不能置顶时交回 `unsupported`，停了交回 `provider-stopped`。 */
     setPinned(id: string, pinned: boolean): Promise<PinResult>;
     /** 此刻的实现能不能添联系人（`presets` 与 `create` 都有）；停了为假。 */
@@ -62,14 +64,21 @@ export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOw
             return current()?.setPinned !== undefined;
         },
         reload: () => current()?.reload(),
-        reminders: (ownerId) => current()?.reminders?.(ownerId) ?? [],
-        open: async (id) => {
+        reminders: (chat) => current()?.reminders?.(chat) ?? [],
+        open: async (id, sessionId) => {
             const provider = current();
             if (provider === null) return {ok: false, code: "provider-stopped"};
-            const opened = await provider.open(id);
+            const opened = await provider.open(id, sessionId);
             return handle.published ? opened : {ok: false, code: "provider-stopped"};
         },
-        seen: (id, seq) => current()?.seen(id, seq),
+        seen: (chat, seq) => current()?.seen(chat, seq),
+        seenOf: (chat) => {
+            const provider = current();
+            if (provider === null) return null;
+            if (provider.seenOf !== undefined) return provider.seenOf(chat);
+            const contact = provider.contacts.value.find((candidate) => candidate.id === chat.ownerId);
+            return contact !== undefined && contact.sessionId === chat.sessionId ? contact.seenSeq : null;
+        },
         setPinned: async (id, pinned) => {
             const provider = current();
             if (provider === null) return {ok: false, code: "provider-stopped"};

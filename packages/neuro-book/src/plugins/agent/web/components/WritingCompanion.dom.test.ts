@@ -66,7 +66,7 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
             opens.push(id);
             return answer(id);
         },
-        seen: (id, seq) => void seen.push([id, seq]),
+        seen: ({ownerId}, seq) => void seen.push([ownerId, seq]),
     };
     const providers = shallowRef([{plugin: "nbook.bots", provider: gatedProvider({published: true, implementation: () => raw})}]);
     const activity = shallowRef<readonly ActivityItem[]>([]);

@@ -202,6 +202,8 @@ describe.each(stores)("%s 存储", (_name, makeStore) => {
         const entry = await store.entry(id);
         if (!entry.ok) throw new Error(entry.code);
         expect(entry.value.runs!.map((run) => run.line)).toEqual(["找到 4 处称谓前后不一致。", undefined, '{"title":"雨夜"}', undefined, undefined, `${"长".repeat(119)}😀…`]);
+        // 最后一条回复的 seq：r2 没有回复；r3、r4 取最后那条（没有文字也算回复）；r5 接着跑之前的不算；r6 跨批、跨重开。
+        expect(entry.value.runs!.map((run) => run.seq)).toEqual([2, undefined, 8, 12, undefined, 19]);
     });
 
     test("session.md 输出 23：entry 只读一个会话的索引，与 list 的条目相同；没有的得 session-not-found", async () => {
@@ -889,6 +891,23 @@ describe("JSONL 存储的文件", () => {
         expect(opened.value.notices.map((notice) => notice.code)).toEqual(["index-rebuilt"]);
         expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({runs: [{runId: "r1", line: "改好了。"}]});
         await store().close(opened.value);
+    });
+
+    test("session.md 输出 22：加回复 seq 之前写下的索引读作没有 seq，不算读不懂；打开时按日志补上", async () => {
+        const id = nextId();
+        const parent = {last: null as string | null};
+        const usage = {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 0};
+        await writeSession(store(), id, [eventsFrom(1, [{type: "runStarted", data: {runId: "r1", kind: "chat"}}, {type: "assistant", kind: "conv", data: {request: 1, content: [{kind: "text", text: "改好了。"}], toolCalls: [], stopReason: "stop", usage}}, {type: "runEnded", data: {runId: "r1", reason: "completed"}}], parent)]);
+        const path = join(root, id, "index.json");
+        const stored = JSON.parse(await readFile(path, "utf8")) as {runs: {seq?: number}[]};
+        await writeFile(path, JSON.stringify({...stored, runs: stored.runs.map(({seq: _seq, ...run}) => run)}));
+        const before = await store().entry(id);
+        expect(before.ok && before.value.runs).toEqual([{runId: "r1", reason: "completed", endedAt: expect.any(Number), line: "改好了。"}]);
+        const opened = await store().open(id);
+        if (!opened.ok) throw new Error(opened.code);
+        await store().close(opened.value);
+        const after = await store().entry(id);
+        expect(after.ok && after.value.runs![0]!.seq).toBe(2);
     });
 
     test("场景 3、输出 11：别的进程持有时得 session-busy（带持有者）；持有者被 kill -9 后立即能打开", async () => {

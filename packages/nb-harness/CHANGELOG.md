@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 宿主可以让会话退役（`retire` 指令）：各指令的失败码与快照的 `readOnly.code` 多了 `session-retired`，`hostOnlyCommands` 多了 `retire`，日志多了会话级事件 `retired`。穷举这些码的代码要补一项；旧版本读到退役过的日志得 `log-corrupt`。
+
+### 新增
+
+- `SessionApi.retire`：让会话从此不再开运行，不能撤销。在跑的运行停下、收口后才交回；之后别的指令、提醒与唤起都得 `session-retired`，读日志与 `fork` 照常。
+- 会话索引（`SessionIndexEntry`）多了可选的 `retired`；`runs` 的每一项多了可选的 `seq`，是那次运行最后一条回复的序号。
+- 会话布局 `SessionLayout` 多了可选的 `sharedWrites`：几个会话共用的根。`write` 覆盖其中已有的文件时，内容要与这个会话上次见到的一样，否则得新的失败码 `stale-write`、不写。不给时行为不变。
+- 会话表的 `opened` 回调的载荷多了 `notices`（打开时还没取走的提醒）；回调里同步发给这个会话的指令，排在引起这次打开的那条指令之前。
+
 ## [0.3.0] - 2026-12-23
 
 ### 不兼容的改动

@@ -65,6 +65,7 @@ import {orderContacts} from "nbook/plugins/agent/web/contact-order";
 import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
 
 import {createOwnerProvider} from "./web/plugin";
+import {createSideChats} from "./web/side-chats";
 import {createBotsStore} from "./web/store";
 import {botsCatalogs} from "./web/text";
 import {BOTS_TEXT_NAMESPACE} from "./shared/text";
@@ -107,6 +108,7 @@ const LEGACY_MEMORY = "---\nalwaysLoad: true\n---\n旧版记忆：唯一标记 l
 
 const useBots = (context: ActivationContext) => context.remote.use(botsContract);
 type BotsClient = ReturnType<typeof useBots>;
+const sideOf = (bots: BotsClient) => createSideChats({bots, report: () => undefined, signal: new AbortController().signal});
 
 /** 起一个世界，交回它与一个窗口里的 `nbook.bots/bots` 客户端。`path` 相同就是同一个状态根（重启）。 */
 /**
@@ -212,7 +214,7 @@ describe("bot 与主对话", () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
-        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}}]);
+        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}}]);
         // 没有记忆种子也建空的 memory/（bot 输出 5、验收 1）。
         expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
         expect(await readdir(join(first.bots, "lyra", "memory"))).toEqual([]);
@@ -723,7 +725,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 7，按版本 5 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 8，按版本 7 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -731,9 +733,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 7 比 5 多了新建与删除的方法、list 项的 health：旧窗口按自己那份合同整个得 version-changed。
-        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 5}));
-        expect(botsContract.version).toBe(7);
+        // 版本 8 比 7 多了几场聊天的方法、list 项的 chats：旧窗口按自己那份合同整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 7}));
+        expect(botsContract.version).toBe(8);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 
@@ -973,7 +975,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
     };
     const mainLog = (path: string, botId: string): string => join(path, "state", "agent", "sessions", `bot-${botId}`, "session.jsonl");
 
-    test("验收 5（删除）、输出 22、23：删掉没开过主对话的 lyra-3 再新建不得 lyra-3；删掉开过主对话的 lyra-2：交回时推送已出，list 与 bots:// 里没有，目录成了墓碑，主对话日志的字节不变，ensureMain、rename、markSeen、头像都认不出它；删到只剩一个得 last-bot；重启后不复活", async () => {
+    test("验收 5（删除）、输出 22、23：删掉没开过主对话的 lyra-3 再新建不得 lyra-3；删掉开过主对话的 lyra-2：交回时推送已出，list 与 bots:// 里没有，目录成了墓碑，主对话日志原来的字节不变，ensureMain、rename、markSeen、头像都认不出它；删到只剩一个得 last-bot；重启后不复活", async () => {
         const http = httpRoutes();
         const path = fresh();
         const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
@@ -990,7 +992,10 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
 
         expect(await client.remove({botId: "lyra-2"}).then((result) => [result, pushed.at(-1)?.map((item) => item.id)])).toEqual([{ok: true, value: {}}, ["lyra", "lyra-4"]]);
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra", "lyra-4"]);
-        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+        // 原来的字节一个不动，只在后面多了退役（输出 23 第 5 步）。
+        const after = await readFile(mainLog(path, "lyra-2"));
+        expect(after.subarray(0, log.length)).toEqual(log);
+        expect(after.subarray(log.length).toString("utf8").trimEnd().split("\n").map((line) => (JSON.parse(line) as {type: string}).type).filter((type) => type !== "commandAccepted")).toEqual(["retired"]);
         expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra", "lyra-4"]);
         expect((await readdir(join(bots, ".removed-lyra-2"))).sort()).toEqual([".removed.json", "avatar.webp", "memory", "persona.md"]);
         expect(recorded(path)).toEqual(["lyra", "lyra-4"]);
@@ -1018,7 +1023,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(ok(await again.client.list({})).map((item) => item.id)).toEqual(["lyra"]);
         expect(events(again.w, "bots.removed-recovered")).toEqual([]);
         expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", ".removed-lyra-4", "lyra"]);
-        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(after);
     });
 
     test("memory.md 输出 1：删除 bot 之后订阅 bots:// 根的收到一次 changed，重列时没有它", async () => {
@@ -1069,7 +1074,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const logged = (await readFile(mainLog(path, botId), "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type: string; data: Record<string, unknown>});
         expect(logged.filter((event) => event.type === "runEnded").map((event) => [event.data.reason, event.data.stoppedBy])).toEqual([["aborted", {kind: "user"}]]);
         expect(logged.filter((event) => event.type === "inputRemoved").map((event) => event.data.reason)).toEqual(["aborted"]);
-        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(events(w, "bots.main-retire-failed")).toEqual([]);
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
     });
 
@@ -1096,12 +1101,12 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(logged.filter((event) => event.type === "interactionResolved").map((event) => (event.data as {id: string}).id)).toEqual(requested);
         expect(logged.filter((event) => event.type === "toolResult").map((event) => event.data.status)).not.toContain("ok");
         expect(await readFile(join(bots, `.removed-${botId}`, "persona.md"), "utf8")).toBe(persona);
-        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(events(w, "bots.main-retire-failed")).toEqual([]);
         expect(await client.ensureMain({botId})).toMatchObject({ok: false, code: "unknown-bot"});
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
     });
 
-    test("输出 23 第 3 步：主对话没在跑、没打开时删除不打开它：删完会话没被打开，日志的字节不变", async () => {
+    test("输出 23 第 3、5 步：主对话没在跑、没打开、Profile 也不在了：照样退役，日志里只多退役的那一条，没有新的运行", async () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
@@ -1115,8 +1120,9 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         await waitUntil("lyra 不可用", async () => ok(await second.client.list({}))[0]?.main.state === "unavailable");
         expect(await locked(second.w, "bot-lyra")).toBe(false);
         expect(await second.client.remove({botId: "lyra"})).toEqual({ok: true, value: {}});
-        expect(await locked(second.w, "bot-lyra")).toBe(false);
-        expect(await readFile(mainLog(path, "lyra"))).toEqual(log);
+        const after = (await readFile(mainLog(path, "lyra"), "utf8"));
+        expect(after.startsWith(log.toString("utf8"))).toBe(true);
+        expect(after.slice(log.toString("utf8").length).trimEnd().split("\n").map((line) => (JSON.parse(line) as {type: string}).type).filter((type) => type !== "commandAccepted")).toEqual(["retired"]);
         expect(ok(await second.client.list({})).map((item) => item.id)).toEqual(["lyra-2"]);
     });
 
@@ -1158,7 +1164,11 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect((await readdir(first.bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra"]);
         expect(recorded(path)).toEqual(["lyra"]);
         expect(await second.client.ensureMain({botId: "lyra-2"})).toMatchObject({ok: false, code: "unknown-bot"});
-        expect(await locked(second.w, "bot-lyra-2")).toBe(false);
+        // 收拾时为了退役打开过它；没有人持有，空闲之后关上。
+        await waitUntil("空闲后关上", async () => {
+            second.w.settings.clock.advance(IDLE_CLOSE_MS);
+            return !(await locked(second.w, "bot-lyra-2"));
+        });
         expect(await rootNames(second.w)).toEqual(["lyra"]);
         expect(events(second.w, "bots.directory-unknown")).toEqual([]);
     });
@@ -1869,7 +1879,7 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         const world = await open(fresh(), undefined, {plugins: [http.plugin]});
         await waitUntil("建出 lyra", async () => ok(await world.client.list({})).length === 1);
         const {store, stop} = storeOf(world.client);
-        const provider = createOwnerProvider(store, textIn("zh-CN"), world.client);
+        const provider = createOwnerProvider(store, sideOf(world.client), textIn("zh-CN"), world.client);
         const presetVersion = ok(await world.client.list({}))[0]!.avatar.version;
         expect(presetVersion).not.toBeNull();
         await waitUntil("联系人到了", () => provider.contacts.value.length === 1);
@@ -1907,8 +1917,8 @@ describe("bot 视图的不可用（bots/view.md 输出 2、3、7）", () => {
 
         const {w, client} = await open(path);
         const {store, stop} = storeOf(client);
-        const zh = createOwnerProvider(store, textIn("zh-CN"), client);
-        const en = createOwnerProvider(store, textIn("en-US"), client);
+        const zh = createOwnerProvider(store, sideOf(client), textIn("zh-CN"), client);
+        const en = createOwnerProvider(store, sideOf(client), textIn("en-US"), client);
         await waitUntil("联系人不能用", () => typeof zh.contacts.value[0]?.unavailable === "string");
         expect(zh.contacts.value[0]?.unavailable).toBe("找不到岗位 Profile user.writer");
         expect(en.contacts.value[0]?.unavailable).toBe("Can't find the role Profile user.writer");
@@ -1926,7 +1936,7 @@ describe("bot 视图的不可用（bots/view.md 输出 2、3、7）", () => {
     test("输出 3：普通的打开失败（不认识的 bot）照原样交回，不带原因", async () => {
         const {client} = await open(fresh());
         const {store, stop} = storeOf(client);
-        const zh = createOwnerProvider(store, textIn("zh-CN"), client);
+        const zh = createOwnerProvider(store, sideOf(client), textIn("zh-CN"), client);
         await waitUntil("联系人到了", () => zh.contacts.value.length === 1);
         expect(zh.contacts.value[0]?.unavailable).toBeNull();
         expect(await zh.open("nova")).toEqual({ok: false, code: "unknown-bot"});
@@ -2009,7 +2019,7 @@ describe("置顶（bots.md 输出 24、25，bots/view.md 输出 2、6、8、验�
             const bots = await clientIn(w);
             const controller = new AbortController();
             const store = createBotsStore({bots, report: () => undefined, signal: controller.signal});
-            const implementation = createOwnerProvider(store, textIn("zh-CN"), bots);
+            const implementation = createOwnerProvider(store, sideOf(bots), textIn("zh-CN"), bots);
             const provider = gatedProvider({published: true, implementation: () => implementation});
             return {provider, order: () => orderContacts(provider.contacts.value).map((contact) => contact.id), stop: () => controller.abort()};
         };
@@ -2239,25 +2249,26 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const {w, client, dir, main} = await botWith({"persona.md": "甲\n"});
         const controller = new AbortController();
         const store = createBotsStore({bots: client, report: () => undefined, signal: controller.signal});
-        const provider = createOwnerProvider(store, boundText<typeof zhCN>(testTextPort("zh-CN", {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE), client);
+        const provider = createOwnerProvider(store, sideOf(client), boundText<typeof zhCN>(testTextPort("zh-CN", {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE), client);
         await waitUntil("联系人到了", () => store.items.value.length === 1);
-        expect(provider.reminders?.("lyra")).toEqual([]);
-        expect(provider.reminders?.("nobody")).toEqual([]);
+        const mainChat = {ownerId: "lyra", sessionId: "bot-lyra"};
+        expect(provider.reminders?.(mainChat)).toEqual([]);
+        expect(provider.reminders?.({ownerId: "nobody", sessionId: "bot-nobody"})).toEqual([]);
 
         await writeFile(join(dir, "persona.md"), "乙\n");
         await writeFile(join(dir, "memory", "x.md"), "---\nalwaysLoad: [\n---\n");
         await waitUntil("推来了状态", () => {
             w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
-            return (provider.reminders?.("lyra") ?? []).length === 2;
+            return (provider.reminders?.(mainChat) ?? []).length === 2;
         });
-        expect(provider.reminders?.("lyra")).toEqual([
+        expect(provider.reminders?.(mainChat)).toEqual([
             {id: "persona-changed", text: "人设改过了", action: {kind: "reload", label: "应用"}},
             {id: "memory-problem", text: "记忆文件头写坏了"},
         ]);
         expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
         await waitUntil("应用之后人设提醒消失", () => {
             w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
-            return provider.reminders?.("lyra")?.map((item) => item.id).join() === "memory-problem";
+            return provider.reminders?.(mainChat)?.map((item) => item.id).join() === "memory-problem";
         });
         controller.abort();
     });
@@ -2325,7 +2336,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(await readFile(join(dir, "memory", "c.md"), "utf8")).toBe(front(edited));
 
         const written = front("e".repeat(16 * 1024));
-        await say(main, "用代码写 b", {tool: "eval", args: {code: `await tool.write({path: 'bot://memory/b.md', content: ${JSON.stringify(written)}})`}}, "好");
+        await say(main, "用代码写 b", {tool: "eval", args: {code: `await tool.read({path: 'bot://memory/b.md'}); await tool.write({path: 'bot://memory/b.md', content: ${JSON.stringify(written)}})`}}, "好");
         const evalResult = await lastResult(main);
         expect(evalResult).toMatchObject({tool: "nbook.agent.eval", status: "ok"});
         expect(evalResult.text).toContain(notice);
@@ -2333,7 +2344,8 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         // 范围条件（输出 8）：常驻部分仍超限时，写人设有提示；写 bot 目录之外的文件没有提示。
         const rewritten = "q".repeat(4 * 1024);
-        await say(main, "改人设", {tool: "write", args: {path: "bot://persona.md", content: rewritten}}, "好");
+        // 整份覆盖已有的文件之前先读（输出 13）。
+        await say(main, "改人设", {tool: "read", args: {path: "bot://persona.md"}}, {tool: "write", args: {path: "bot://persona.md", content: rewritten}}, "好");
         const personaResult = await lastResult(main);
         expect(personaResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
         expect(personaResult.text).toContain("常驻记忆超出上限");
@@ -2345,7 +2357,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         // a 不再常驻：合计 24 KiB，写入不提示。
         const plain = "a".repeat(16 * 1024);
-        await say(main, "写 a", {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
+        await say(main, "写 a", {tool: "read", args: {path: "bot://memory/a.md"}}, {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
         const writeResult = await lastResult(main);
         expect(writeResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
         expect(writeResult.text).not.toContain("常驻记忆超出上限");

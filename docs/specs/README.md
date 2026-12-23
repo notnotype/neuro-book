@@ -312,6 +312,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 剧情：两个标签共用的选中、撤销与编辑窗口 | [`plot/beat-editor.md`](plot/beat-editor.md) | 因果网图与章节编排共用的状态、选中与撤销栈，编辑一拍与编辑视角两个窗口、时间栏 |
 | 剧情：因果网图 | [`plot/causal-net.md`](plot/causal-net.md) | 一条线里按先后排开的拍与前因线、一场戏的竖排块、引用节点、标尺、查找与侧栏、检查与修正、全书轨与落点、换线、画布上的编辑与拖动改先后、键盘与窄版、长书速度 |
 | 剧情：章节编排 | [`plot/chapter-arrange.md`](plot/chapter-arrange.md) | 每章一列的讲述卡、写没写与补叙、分场、拖动讲进与挪讲述、因果浮条、侧栏的还没讲的拍与视角、多视角与视角线、按标签穿线、章与卷、章号条、长书速度 |
+| 一个 bot 的几场聊天 | [`bots/chats.md`](bots/chats.md) | 主聊天与副聊天的身份、聊天记录、新开（中途被杀接着做）、收起、打开与空闲关闭、按索引数的未读与各自的“看到”、删除、bot 一层的合计、写记忆的授权、与删除 bot 的先后；待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
 | 工作流宿主 | [`workflow/host.md`](workflow/host.md) | `nbook.workflow`：别的服务端插件登记的分步流程怎样持久运行、等人回答、停下与接着做、重启与版本对不上、花费上限、后台任务里的行。草案，待批准 |
 | 一起开书 | [`writing/book-start.md`](writing/book-start.md) | `nbook.book-start`：一句想法到世界观与人物、大纲、第一章草稿，三段各自确认后写进作品，重来与接着做、三档协助程度、对话里的入口。草案，待批准 |

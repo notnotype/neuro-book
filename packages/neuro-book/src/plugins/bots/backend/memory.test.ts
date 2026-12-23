@@ -82,6 +82,7 @@ async function scene(layout: Readonly<Record<string, string | Uint8Array>>, bots
                     container,
                     bots: () => bots.map((id) => ({id, name: id})),
                     has: (id) => bots.includes(id),
+                    sideChat: () => false,
                     onRecordsChanged: () => () => undefined,
                 })}}};
             },

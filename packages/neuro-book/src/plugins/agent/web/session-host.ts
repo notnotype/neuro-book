@@ -87,21 +87,25 @@ const REJECT_KEYS = {
     "input-too-large": "conversation.reject.inputTooLarge",
     "input-rejected": "conversation.reject.inputRejected",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /** `compact` 被拒的码（runtime.md 输出 52）。 */
 const COMPACT_REJECT_KEYS = {
     "nothing-to-compact": "conversation.compact.nothingToCompact",
     "no-compaction-model": "conversation.compact.noModel",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /** `reload`、`clear` 被拒的码（agent/conversation.md 输出 65、66）；别的码走 `conversation.history.failed`：这两个命令没有发送任何话，不说“发送失败”。 */
 const RELOAD_REJECT_KEYS = {
     running: "conversation.reload.running",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 const CLEAR_REJECT_KEYS = {
     running: "conversation.clear.running",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /**
  * 内置命令在输入框里的先后。`new`、`model` 在浏览器里执行，其余是 `nbook.agent` 登记的宿主命令，在服务端执行（agent/conversation.md
@@ -301,10 +305,10 @@ export interface SessionOwners {
     ownerOf(id: string): Promise<SessionOwner | null | "unreadable" | "missing">;
     /** 归属插件给的身份（名字与头像）；归属插件不在或没有这个联系人时为 null，头回落到会话标题与 Profile 图标。读的是响应式数据。 */
     identity(owner: SessionOwner): {readonly name: string; readonly avatar?: string} | null;
-    /** 这个联系人“看到”的位置；归属插件不在、没有这个联系人、未读还没数完时为 null。读的是响应式数据。 */
-    seenOf(owner: SessionOwner): number | null;
-    /** 归属插件给这个联系人的会话挂的提醒（conversation.md 输出 74）；归属插件不在或没有这个口子时为空。读的是响应式数据。可选：不给等于没有。 */
-    reminders?(owner: SessionOwner): readonly OwnerReminder[];
+    /** 这一场聊天“看到”的位置；归属插件不在、没有这个联系人、未读还没数完时为 null。读的是响应式数据。 */
+    seenOf(owner: SessionOwner, sessionId: string): number | null;
+    /** 归属插件给这一场聊天挂的提醒（conversation.md 输出 74）；归属插件不在或没有这个口子时为空。读的是响应式数据。可选：不给等于没有。 */
+    reminders?(owner: SessionOwner, sessionId: string): readonly OwnerReminder[];
     /**
      * 只有编辑区页面的宿主给：有归属的会话不在这里开，交给它（打开到消息视图），等它打开完或失败。页面没有联系人列表，也不记“看到”。
      */
@@ -466,10 +470,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * 路径读完之后算一次：`undefined` 是还没算，算出来（消息 id 或 null）就不再变，之后到的回复不画线。
      */
     let unreadMark: {readonly sessionId: string; baseline: number | null; from: string | null | undefined} | null = null;
-    /** 联系人的“看到”。归属插件是别的插件，读它出错时记诊断、当作没读到：这次不画未读线，聊天照常打开。 */
-    const seenOf = (owner: SessionOwner): number | null => {
+    /** 这一场的“看到”。归属插件是别的插件，读它出错时记诊断、当作没读到：这次不画未读线，聊天照常打开。 */
+    const seenOf = (owner: SessionOwner, sessionId: string): number | null => {
         try {
-            return deps.owners?.seenOf(owner) ?? null;
+            return deps.owners?.seenOf(owner, sessionId) ?? null;
         } catch (error) {
             deps.report("conversation-owner-failed", `seen of ${owner.plugin}/${owner.id}: ${error instanceof Error ? error.message : String(error)}`);
             return null;
@@ -478,7 +482,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const captureUnread = (target: Current): void => {
         const mark = unreadMark;
         if (mark === null || mark.sessionId !== target.id || current !== target) return;
-        if (mark.baseline === null && target.owner !== null && target.owner !== undefined) mark.baseline = seenOf(target.owner);
+        if (mark.baseline === null && target.owner !== null && target.owner !== undefined) mark.baseline = seenOf(target.owner, target.id);
         if (mark.baseline === null || mark.from !== undefined || target.loading) return;
         const baseline = mark.baseline;
         mark.from = target.transcript.messages().find((message) => (target.transcript.countedSeq(message.id) ?? 0) > baseline)?.id ?? null;
@@ -1839,7 +1843,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (target === null || target.owner === null || target.owner === undefined) return;
         const key = busyKey(target.id, id);
         if (reminderBusy.has(key)) return;
-        const reminder = remindersFor(target.owner).find((item) => item.id === id);
+        const reminder = remindersFor(target.owner, target.id).find((item) => item.id === id);
         if (reminder?.action === undefined) return;
         const entry: ReminderBusy = {session: target.id, owner: target.owner, id, cancel: null};
         reminderBusy.set(key, entry);
@@ -1864,12 +1868,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
     /** 同一个提供者的同一个错误只记一次诊断（`remindersFor` 在计算里调用，流式输出每一块都会重算）；提供者恢复后再出错再记。 */
     const reportedReminderFailure = new Map<string, string>();
-    /** 这个归属的提醒此刻有哪些；提供者抛错时记诊断、当作没有（提醒只是提示，不让对话打不开）。 */
-    function remindersFor(owner: SessionOwner): readonly OwnerReminder[] {
+    /** 这一场聊天的提醒此刻有哪些；提供者抛错时记诊断、当作没有（提醒只是提示，不让对话打不开）。 */
+    function remindersFor(owner: SessionOwner, sessionId: string): readonly OwnerReminder[] {
         if (deps.owners?.reminders === undefined) return [];
-        const ownerKey = `${owner.plugin}\u0000${owner.id}`;
+        const ownerKey = `${owner.plugin}\u0000${owner.id}\u0000${sessionId}`;
         try {
-            const reminders = deps.owners.reminders(owner);
+            const reminders = deps.owners.reminders(owner, sessionId);
             reportedReminderFailure.delete(ownerKey);
             return reminders;
         } catch (error) {
@@ -1881,7 +1885,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return [];
         }
     }
-    const remindersOf = (target: Current): readonly OwnerReminder[] => target.owner === null || target.owner === undefined ? [] : remindersFor(target.owner);
+    const remindersOf = (target: Current): readonly OwnerReminder[] => target.owner === null || target.owner === undefined ? [] : remindersFor(target.owner, target.id);
 
     /** `sessionId`：事项所在的会话（停靠区里后代的事项）；缺省是当前会话。 */
     async function resolveInput(id: string, resolutions: {kind: "approval"; decision: "allow" | "allow-session" | "allow-always" | "deny"; note?: string} | {kind: "mode-switch"; answer: {approved: boolean; approvalMode?: string; note?: string}} | {kind: "question"; answer: {text: string; data: {answers: unknown}}}, sessionId?: string): Promise<void> {
@@ -2741,7 +2745,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     // 联系人的“看到”晚到（开会话时联系人还没读到、未读还没数完）：读到的那一刻同步拍下基线，不等下一次重算 ctx（见 `unreadMark`）。
     const stopWatchingSeen = watch(() => {
         const value = owner.value;
-        return value === null || value === undefined ? null : seenOf(value);
+        const id = sessionId.value;
+        return value === null || value === undefined || id === null ? null : seenOf(value, id);
     }, () => {
         if (current !== null) captureUnread(current);
     }, {flush: "sync"});
@@ -2749,7 +2754,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     // 提醒从归属插件的数组里消失（重新读取之后人设对上了、检查结果回来）：那一块的忙碌到此为止。提醒消失再出现算新的一次，不带着旧的忙碌。
     const stopWatchingReminders = watch(() => {
         void busyEpoch.value;
-        return [...reminderBusy.values()].filter((entry) => !remindersFor(entry.owner).some((item) => item.id === entry.id)).map((entry) => busyKey(entry.session, entry.id)).join("\u0001");
+        return [...reminderBusy.values()].filter((entry) => !remindersFor(entry.owner, entry.session).some((item) => item.id === entry.id)).map((entry) => busyKey(entry.session, entry.id)).join("\u0001");
     }, (gone) => {
         if (gone === "") return;
         for (const key of gone.split("\u0001")) {

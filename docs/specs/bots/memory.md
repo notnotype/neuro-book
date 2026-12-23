@@ -31,6 +31,8 @@ owners:
   - `memory/` 里单层目录项很多时，文件服务仍整层列出那一层（输出 6 的 1,000 项只限制看多少项，不限制这一层的列出）。
   - 这个版本之前建出的主对话，提示词里没有人设与记忆，到下一次压缩、`/reload` 或 `/clear` 才有。
   - 两个扩展（输出 5、8）装在每个会话里：普通会话里每次建立、压缩、`/reload`、`/clear` 与每次写入工具调用，各多一次单数地址的改写判断，不读盘、不写日志、不写诊断。装上它们的这个版本第一次打开每个已有会话时，日志里多一条装配变化（`profileChanged`，原因 `code-updated`）。之后 `nbook.bots` 单独停止、重启或更新时，每个打开着的会话都重新装配，日志各多一条 `profileChanged`（`plugin-removed`，回来时 `plugin-added`），`nbook.bots` 的停止要等正在跑的运行结束（[`harness/runtime.md`](../harness/runtime.md) 输出 57）。
+  - 几场聊天同写时，经 `shell` 写的既不核对（输出 13）也不提醒别的聊天（输出 12），用户在编辑器里改的不提醒。
+  - 聊天空闲关闭之后重新打开的，之前读过的不算：覆盖已有文件前要再读一次，文件其实没变时也一样（输出 13）。
 
 ## 术语与参与者
 
@@ -88,11 +90,11 @@ owners:
 
    | 调用方 | 读、列出、取真实路径、复制的源 | 写、新建（浏览器另有删除、改名、移动） |
    |---|---|---|
-   | 这个 bot 的主对话：会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>` | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
-   | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的主对话） | 可以 | `permission-denied` |
+   | 这个 bot 在用的聊天（[`chats.md`](chats.md)）：主对话，会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>`；与在用的副聊天，会话 id 以聊天记录为准 | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
+   | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的聊天，与这个 bot 正在新开的、删除了的、不能用的副聊天） | 可以 | `permission-denied` |
    | 浏览器（用户）、服务端插件（不代表会话） | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
 
-   - 判断主对话只看会话 id 与 bot 记录，不读会话头的 `owner`。
+   - 判断只看会话 id、bot 记录与聊天记录，不读会话头的 `owner`。
    - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
    - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
    - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
@@ -112,7 +114,7 @@ owners:
    - 只在 `bot://` 可用的会话（归属某个 bot 的会话，输出 3）里有内容。这样的会话里，会话建立、每次压缩之后、`reloaded` 与 `contextCleared` 之后各读一次，得到快照。别的会话里两个槽没有内容：不读盘，不写日志，也不因为模板没摆而诊断（没有内容的槽不算，[`harness/profile.md`](../harness/profile.md) 输出 15、16）。
    - `persona` 的内容：`<persona source="bot://persona.md">` 包着的人设正文。人设不在或为空时没有内容。
    - `memory` 的内容依次是：
-     1. 一段说明：人设在 `bot://persona.md`，记忆在 `bot://memory/`；frontmatter 写 `alwaysLoad: true` 的文件常驻，常驻部分合计上限 32 KiB；其余记忆按需用 `read`、`grep`、`glob` 找；改了要到下一次压缩、`/reload` 或 `/clear` 才进提示词。
+     1. 一段说明：人设在 `bot://persona.md`，记忆在 `bot://memory/`；frontmatter 写 `alwaysLoad: true` 的文件常驻，常驻部分合计上限 32 KiB；其余记忆按需用 `read`、`grep`、`glob` 找；改了要到下一次压缩、`/reload` 或 `/clear` 才进提示词；几场聊天共用这些文件，改已有的用 `edit`。
      2. 每个常驻文件一个 `<memory source="bot://memory/<路径>">` 包着的正文（经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。`source` 的值按提示词标签的属性规则转义（[`harness/profile.md`](../harness/profile.md) 输出 3），`persona` 同样。
      3. 超出上限时的末行（输出 7）。
 
@@ -137,7 +139,16 @@ owners:
 11. **人设与记忆的提醒。** bot 的主对话的状态栏上出现下面两种提醒（没事时不出现，主对话没被持有时也没有；人设为空或缺不算问题，回落岗位默认是设计）：
     - **人设已变**（文字“人设改过了”）：磁盘上的人设文件渲染出的内容与这个会话的快照不同。带动作“应用”，等价 `/reload`（[`agent/conversation.md`](../agent/conversation.md) 输出 65、74）。只看人设，不看记忆：bot 自己写记忆，不催用户重新载入（重载让提示词缓存失效）。人设读不了（成了目录、正文不是合法的 UTF-8）时不报“已变”，只报下一条的“读不了”。
     - **记忆有问题**：人设或记忆读不到（含不是合法的 UTF-8）、frontmatter 写坏没加载、常驻部分放不全（超出输出 7 的上限或标签上限）、或扫描被截断。没有动作（重新读取也修不好），文件修好之后状态变了才消失。只有一种问题时写具体的（“记忆或人设读不了”“记忆文件头写坏了”“常驻记忆放不全”），几种同时有时合成一块写“记忆有问题”。
-    两种可以同时有。状态由服务端现读磁盘算出，回答“现在重新读取会发生什么”。检查读到的问题不另写诊断（取快照时已经写过）；检查自己失败（读盘出了意外的错误）写诊断 `bots.health-check-failed`，监视 bot 目录失败写 `bots.health-watch-failed`（都是 warning，带 bot id），检查失败时提醒保持上一次的状态。同一 bot 的检查不并发：触发之后等约 0.2 秒再读盘，这段时间里的触发并成一次；检查在途时又来的触发，在这次结束后重查一次。`/reload`、`/clear`、压缩、一轮结束与 bot 目录里人设与 `memory/` 下的文件变动（头像等不算）之后刷新。会话的人设指纹在取快照时登记；重启进程后打开已有的主对话，按这个会话日志里的快照补登记，不看打开时的磁盘，所以进程停着时改的人设也提醒，重启后再改同样提醒。回退与分叉的会话，人设指纹跟最近一次取快照。
+    两种可以同时有。状态由服务端现读磁盘算出，回答“现在重新读取会发生什么”。检查读到的问题不另写诊断（取快照时已经写过）；检查自己失败（读盘出了意外的错误）写诊断 `bots.health-check-failed`，监视 bot 目录失败写 `bots.health-watch-failed`（都是 warning，带 bot id），检查失败时提醒保持上一次的状态。同一场聊天的检查不并发：触发之后等约 0.2 秒再读盘，这段时间里的触发并成一次；检查在途时又来的触发，在这次结束后重查一次。`/reload`、`/clear`、压缩、一轮结束与 bot 目录里人设与 `memory/` 下的文件变动（头像等不算）之后刷新。会话的人设指纹在取快照时登记；重启进程后打开已有的主对话，按这个会话日志里的快照补登记，不看打开时的磁盘，所以进程停着时改的人设也提醒，重启后再改同样提醒。回退与分叉的会话，人设指纹跟最近一次取快照。
+    副聊天同样有这两种提醒，各按自己取快照时的人设比，互不影响：在一场里“应用”只重取那一场。副聊天开着时才检查，关着时没有提醒；它的状态在 `chats` 那一项的 `health` 里（[`chats.md`](chats.md) 输出 2）。
+12. **别的聊天改了记忆。** 一场聊天用 `write`、`edit`（`eval` 里调的同样算）写成功 `memory/` 下的文件之后，同一个 bot 其余在用的聊天各收到一条提醒：`聊天「<标题>」改了记忆：<地址>`，每个文件一行，地址写 `bot://memory/<路径>`。
+    - 按真实位置判：用全局地址写的、经链接写的都算，地址写真实位置的那个；经 `memory/` 里的链接改到人设的不算，那由输出 11 提醒。
+    - 标题没有时写“未命名”，主聊天写“主聊天”；标题超过 80 个字符的只写开头。
+    - 提醒由宿主发，不唤起（[`harness/runtime.md`](../harness/runtime.md) 输出 112、113）：开着的聊天下一次请求的末尾带上它，之前的提示词不变，在被取走之前再改的并进同一条，同一行不重复。至多列 50 行、合计 16 KiB，更多的写“另有改动没有列出”。
+    - 没打开的聊天不为它打开，这几行记进 `nbook.bots` 的存储，下一次打开后的第一次请求带上；进程重启之间不丢。聊天删除后不再记。
+    - 还没建出主对话的 bot 不记：它建出时取的快照就是新的。
+    - 提醒发不出去不影响写记忆的那次调用，写诊断 `bots.memory-news-failed`。
+13. **不盖掉别的聊天刚写的。** bot 目录是几个会话共用的根（[`agent/resources.md`](../agent/resources.md) 输出 22 的 `shared`）：聊天用 `write` 覆盖 `persona.md` 或 `memory/` 下已有的文件时，内容要与它上一次见到的一样，否则得 `stale-write`、不写（[`agent/builtin-tools.md`](../agent/builtin-tools.md) 输出 9）。别的聊天写的、用户在编辑器里改的都算改过。`edit` 照旧自己核对（同一份输出 11、12）。
 
 ## 状态与转换
 
@@ -162,6 +173,7 @@ owners:
 ## 副作用与数据
 
 - 不新增文件与记录：人设与记忆就是 bot 目录里的文件（[`bots.md`](bots.md) 的“副作用与数据”）；快照存在主对话的会话日志里（扩展的 path 片），随日志的寿命。
+- 没打开的聊天要补发的提醒存在 `nbook.bots` 插件存储的 `bot-memory-news` 里，补发之后删掉（输出 12）。
 - 诊断：`bots.memory-unreadable`、`bots.memory-frontmatter-invalid`、`bots.memory-scan-truncated`（都是 warning，带 bot id）；（planned）另有 `bots.health-check-failed`、`bots.health-watch-failed`（输出 11）。
 
 ## 失败与恢复
@@ -180,6 +192,8 @@ owners:
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |
 | `bots.health-check-failed`（诊断） | 检查人设与记忆的状态时出了意外的错误（输出 11），状态栏的提醒保持上一次的样子 | 按诊断里的原因查，下一次触发会重查 |
 | `bots.health-watch-failed`（诊断） | 监视 bot 目录失败（目录不在或平台不支持），提醒只靠别的触发刷新（`/reload`、一轮结束等） | 按诊断里的原因查 |
+| `stale-write` | 要整份覆盖的人设或记忆在别处改过了，或这一场还没读过它现在的内容（输出 13） | 先 `read` 再写，或用 `edit` |
+| `bots.memory-news-failed`（诊断） | 记忆改动的提醒没发出去或没存下（输出 12） | 按诊断里的聊天与原因查；记忆文件本身不受影响 |
 | `slot-unplaced`（内核诊断） | Profile 的模板没摆 `persona` 或 `memory` | Profile 作者摆上，或写 `drop` 表示不要 |
 | `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照；或写入后重算超过 3 秒、重算出错，这一次不提示（工具结果照原样） | 按诊断查 bot 目录，再 `/reload` |
 
@@ -200,6 +214,10 @@ owners:
 6. 摆放交给 Profile：测试插件交三个 Profile，bot `lyra` 的记录依次指向它们（每次用新的状态根）：不写模板的，第一次请求的系统块在 Profile 的 `system` 之后有两个槽；自写模板只摆 `persona`、写了 `<Slot name="memory" drop>` 的，请求里只有人设、没有 `slot-unplaced`；自写模板两个都不摆、也没有通配槽的，请求里两个都没有，`persona`、`memory` 各一条 `slot-unplaced`。三种 `ensureMain` 都成功、主对话是 `held`。同一进程里一个主创的普通会话：请求里没有这两个槽、没有它们的 `slot-unplaced`，日志里没有 `nbook.bots.memory` 的状态事件，写 `project://a.md` 的结果文字与不装 `nbook.bots` 时相同。
 7. **搬迁之后照常。** 状态根是 bot 目录还在 `user/bots/` 的旧布局（含缺省 bot、改过的人设与常驻记忆文件、一个墓碑）：迁移 0001 之后，`bots://lyra/persona.md` 与 `memory/` 里的文件读得到且与旧位置逐字节相同，墓碑不挂 `bots://`；主对话建立时的两个槽读到的是搬过来的人设与常驻记忆；资源管理器里这批文件只在 Agent 组的“Bot”根下出现一次；`user://bots` 不存在（[`runtime/state-migrations.md`](../runtime/state-migrations.md) 验收 1）。
 8. 真实内核、真实 `nbook.agent`：主对话开着，改 `persona.md`：提醒“人设已变”出现且带动作，点动作后消失、对话里出“已重新读取”线；改 `INDEX.md` 的正文不出现提醒；把 `persona.md` 换成目录或写成非 UTF-8（不出“人设已变”，只出记忆提醒）、把一个常驻文件写成非 UTF-8、把 frontmatter 写坏、常驻部分写超上限：记忆提醒出现、没有动作，修好后消失；检查之后诊断条数不变；重启进程后打开已有主对话再改人设，提醒出现；运行中动作禁用。
+9. 两场聊天都开着，A 写 `bot://memory/x.md`：B 没有被唤起，它的下一次请求在末尾带“聊天「A」改了记忆：bot://memory/x.md”，之前的提示词逐块不变；A 改用 `bots://lyra/memory/x.md` 写，结果相同。A 连写三次，B 只收到一条，每个文件一行。
+10. B 关着时 A 写记忆：B 没有被打开；重启进程之后给 B 发话，第一次请求就带上这条提醒，之后不再重复。
+11. B 读过 `x.md`，A 改了它，B `write` 它得 `stale-write`、文件是 A 写的样子；重读之后写成功。用户在编辑器里改过之后、经指向它的链接写，同样得 `stale-write`。
+12. 副聊天开着时改人设：它与主聊天都出“人设已变”；在副聊天里“应用”之后它的消失，主聊天的还在。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）；验收 5 在 `packages/neuro-book/e2e/bots-chat.e2e.ts`。
 
@@ -221,4 +239,7 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核�
 - 批准依据：输出 11、失败表的 `bots.health-check-failed`、`bots.health-watch-failed` 与验收 8依据开发者 2026-12-13 在 [w00043 t36](../../../.agents/works/w00043-neurobot/tasks/t36-bot-health-and-approval/README.md) 的决定 1–4 与两轮实现审查的处理。
 - 实现入口：[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（方案 `bots`、写授权）、[`backend/memory.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.ts)（两个扩展：快照、额度与提示）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（登记方案与扩展、建容器）、[`plugin.ts`](../../../packages/neuro-book/src/plugins/bots/plugin.ts)（`agent.ownerRoots` 声明）、[`backend/profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/profile.ts)（岗位 Profile 的模板）、[`backend/create.ts`](../../../packages/neuro-book/src/plugins/bots/backend/create.ts)（建出空的 `memory/`）、[`backend/memory-contract.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory-contract.ts)（读取导出的契约）；`bot://` 的改写与自有根在 [`agent/shared/owner-roots.ts`](../../../packages/neuro-book/src/plugins/agent/shared/owner-roots.ts)；[`health.ts`](../../../packages/neuro-book/src/plugins/bots/backend/health.ts)
 - 合同测试：[`backend/scheme.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.test.ts)（输出 1、2，验收 4 的方案部分）、[`backend/memory.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.test.ts)（输出 5–9）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（根的变化）、[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（“bots:// 与 bot://”输出 1–4 与验收 1，“新建与删除 bot”里删除后根的 `changed` 与墓碑不挂 `bots://`，“人设与常驻记忆”验收 1–4、6，“读取导出”用例与“星璃岗位”里的 fork 用例守输出 5 的读取导出与 fork 一句）、[`agent/owner-roots.test.ts`](../../../packages/neuro-book/src/plugins/agent/owner-roots.test.ts) 与 [`agent/permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（自有根与审批）；验收 5：[`e2e/bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)、[`e2e/files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)（“Bot”根）；[`bots-health.e2e.ts`](../../../packages/neuro-book/e2e/bots-health.e2e.ts)
+- 批准依据：按在用的聊天授权写入（输出 2）、几场聊天同写一份记忆（输出 11 的副聊天一段、输出 12、13，验收 9–12）见 [`chats.md`](chats.md)。
+- 实现入口：[`backend/memory-news.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory-news.ts)（输出 12 的提醒与补发）；输出 13 的核对在 nb-harness 的 [`kit/tools/write.ts`](../../../packages/nb-harness/src/kit/tools/write.ts)。
+- 合同测试：输出 2：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（验收 2、3、6）与 `backend/scheme.test.ts`；输出 11 的副聊天一段、输出 12、13 与验收 9–12：[`memory-reminders.test.ts`](../../../packages/neuro-book/src/plugins/bots/memory-reminders.test.ts)（真实内核、真实 `nbook.agent`）。
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）

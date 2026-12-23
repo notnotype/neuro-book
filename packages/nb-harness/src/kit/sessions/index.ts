@@ -4,6 +4,6 @@
  */
 
 export {IDLE_CLOSE_MS, REFUSABLE_COMMANDS, SessionTable, SessionTableStopping, SessionUnavailable} from "./table.js";
-export type {RefusableCommand, SessionActivity, SessionHold, SessionTableClock, SessionTableOptions} from "./table.js";
+export type {RefusableCommand, SessionActivity, SessionHold, SessionOpened, SessionTableClock, SessionTableOptions} from "./table.js";
 export {isTitleSessionId, SessionMeta, sessionMetaExtension, titleSessionId} from "./meta.js";
 export type {MetaTrigger, SessionMetaOptions} from "./meta.js";

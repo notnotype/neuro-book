@@ -437,12 +437,12 @@ const events = {
 /**
  * 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。版本 3：打开、查询与指令会得 `session-incomplete`
  * （只有会话头的日志，sessions.md 输出 32）。版本 4：`changeProfile` 会得 `owned-session`（有归属的会话不换 Profile，sessions.md
- * 输出 26）。调用方按自己那份合同核对失败码，没刷新的窗口会把这些新码报成 `provider-error`；升版本让它整个得 `version-changed`、提示刷新。
+ * 输出 26）。版本 5：各指令会得 `session-retired`（已退役的会话，sessions.md 输出 38）。调用方按自己那份合同核对失败码，没刷新的窗口会把这些新码报成 `provider-error`；升版本让它整个得 `version-changed`、提示刷新。
  *
  * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）、加方法与快照字段（`runSlashCommand` 与 `slashCommands`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
  * 是不按事件类型校验的对象，旧窗口的适配器把不认识的事件记进 `problems()`、跳过（nb-agent-ui 的 `kernel-transcript.ts`），不会失败。
  */
-export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 4, provider: "server", callers: ["browser"], methods, events});
+export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 5, provider: "server", callers: ["browser"], methods, events});
 
 /**
  * 远程合同与内核的对照，内核改了这里编译不过：每条指令的参数字段相同、校验过的输入能交给内核（输入方向）；内核交出的
