@@ -28,6 +28,8 @@ type PageHeadProps = {
     wide?: boolean;
     /** 不封顶，优先于 wide。 */
     fluid?: boolean;
+    /** 只画“在看”与世界状态，没有页头的框、标题与工具条：页面自己另有一条岛头（因果景的枢纽）。 */
+    bare?: boolean;
 };
 ```
 

@@ -3,7 +3,8 @@
  * “谁知道什么”可写页（docs/specs/plot/author-ui.md 输出 12–13）：
  * canon 交的页头、分段筛选、选要看的人、`+ 新建秘密`、矩阵（点击角色格与揭示列打开快照绑定的 `KnowingCellPopover`）。
  */
-import {computed, shallowRef} from "vue";
+import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
+import type {Component} from "vue";
 
 import {Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -15,14 +16,16 @@ import type {SecretRow, SecretSegment} from "../../core/author/secrets";
 import {COMPONENT_IDS, ENTRY_TYPES, SECRECY} from "../../shared/declarations";
 import type {Secrecy} from "../../shared/declarations";
 import type {AuthorOutputs, PlotAuthorClient} from "../author";
-import {chapterIndex, secrecyLabel} from "../labels";
+import {chapterIndex, degreeLabel, secrecyLabel} from "../labels";
 import {NARROW_WIDTH, pagedNames, useContainerWidth} from "../page-shell";
 import type {SecretsPageState} from "../pages";
 import {usePlotText} from "../text";
 import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
+import HubBar from "./HubBar.vue";
 import KnowingCellPopover from "./KnowingCellPopover.vue";
 import type {KnowingPopoverTarget} from "./KnowingCellPopover.vue";
+import KnowingMark from "./KnowingMark.vue";
 import PeoplePicker from "./PeoplePicker.vue";
 import ReadFailure from "./ReadFailure.vue";
 import SecretsMatrix from "./SecretsMatrix.vue";
@@ -32,6 +35,10 @@ const props = defineProps<{
     client: PlotAuthorClient;
     state: SecretsPageState;
     open: (id: string) => void;
+    /** 在因果景的枢纽里：工具在岛头，“在看”在正文上面，不画页头。 */
+    hub?: boolean;
+    /** 从别处跳到这个秘密：滚到那一行、亮一下。`token` 变了就再来一次。 */
+    reveal?: {readonly point: string; readonly token: number} | null;
 }>();
 
 const text = usePlotText();
@@ -70,6 +77,42 @@ const remaining = computed(() => {
 
 const root = shallowRef<HTMLElement | null>(null);
 const width = useContainerWidth(root);
+const compact = computed(() => width.value < NARROW_WIDTH);
+const LEGEND = ["knows", "misbelieves", "suspects", "forgot"] as const;
+const setPosition = (value: string): void => {
+    state.position = value;
+};
+const setPlanned = (value: boolean): void => {
+    state.planned = value;
+};
+/** 枢纽里是岛头，单独一页是 canon 的页头；工具条插槽两边一样。 */
+const head = computed<{readonly is: Component; readonly props: Record<string, unknown>}>(() => props.hub
+    ? {is: HubBar, props: {label: text("hub.tabs.secrets")}}
+    : {is: PageHead, props: {title: text("editorPages.secrets.title"), position: state.position, planned: state.planned, wide: true, "onUpdate:position": setPosition, "onUpdate:planned": setPlanned}});
+
+/* ---------- 从目标表跳过来 ---------- */
+const highlight = shallowRef<string | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+/** 还没处理的跳转：表还在读，或那一行被分段筛掉了要等重读。 */
+const pendingReveal = shallowRef<string | null>(null);
+watch(() => props.reveal?.token, () => {
+    if (props.reveal == null) return;
+    pendingReveal.value = props.reveal.point;
+    if (state.segment !== "all" && !rows.value.some((row) => row.point === props.reveal?.point)) state.segment = "all";
+}, {immediate: true});
+watch([pendingReveal, rows], async () => {
+    const point = pendingReveal.value;
+    if (point === null || !rows.value.some((row) => row.point === point)) return;
+    pendingReveal.value = null;
+    await nextTick();
+    root.value?.querySelector(`[data-secret-id="${CSS.escape(point)}"]`)?.scrollIntoView({block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    highlight.value = point;
+    if (highlightTimer !== null) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => (highlight.value = null), 2200);
+}, {immediate: true, flush: "post"});
+onBeforeUnmount(() => {
+    if (highlightTimer !== null) clearTimeout(highlightTimer);
+});
 
 const blockedReason = computed(() => {
     if (state.planned) return text("secrets.plannedReadOnly");
@@ -217,42 +260,52 @@ const submitCreate = async (): Promise<void> => {
 </script>
 
 <template>
-    <div ref="root" class="min-h-full" data-plot-page="secrets">
-        <PageHead :title="text('editorPages.secrets.title')" :position="state.position" :planned="state.planned" wide @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
-        <div class="mx-auto max-w-[1100px] px-8 py-5 max-[480px]:px-4">
-            <p v-if="props.reads.connection.value === 'no-project'" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
-            <template v-else>
-                <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
-                <template v-else-if="list.state.value.data !== undefined">
-                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                        <SegmentedControl size="sm" wrap :aria-label="text('secrets.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as SecretSegment)" />
-                        <div class="flex flex-wrap items-center gap-2">
-                            <PeoplePicker :candidates="candidates" :model-value="people" @update:model-value="(value: string[]) => (state.people = value)" />
-                            <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-secrets-create @click="openCreate">
-                                <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                                <span>{{ text("secrets.create") }}</span>
-                            </Button>
-                        </div>
-                    </div>
-                    <p v-if="rows.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("secrets.empty") }}</p>
-                    <SecretsMatrix
-                        v-else
-                        :rows="rows"
-                        :people="people"
-                        :names="names"
-                        :chapters="chapters"
-                        :now="now"
-                        :compact="width < NARROW_WIDTH"
-                        interactive
-                        @open="props.open"
-                        @edit-cell="openCell"
-                        @edit-plan="openPlan"
-                    />
-                    <Button v-if="list.state.value.more" class="mt-3" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
-                </template>
-                <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
-                <ReadFailure v-if="failure !== null" class="mt-4" :failure="failure" @retry="props.reads.retry()" />
+    <div ref="root" class="sp" :class="props.hub ? 'is-hub' : 'min-h-full'" data-plot-page="secrets">
+        <component :is="head.is" v-bind="head.props">
+            <template #toolbar>
+                <div v-if="data !== undefined" class="sp-tools">
+                    <SegmentedControl size="sm" :wrap="width < 560" :aria-label="text('secrets.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as SecretSegment)" />
+                    <span class="sp-tools-end">
+                        <PeoplePicker :candidates="candidates" :model-value="people" @update:model-value="(value: string[]) => (state.people = value)" />
+                        <Button size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="!canWrite" :title="blockedReason || undefined" data-secrets-create @click="openCreate">{{ text("secrets.create") }}</Button>
+                    </span>
+                </div>
             </template>
+        </component>
+        <div class="sp-body" :class="{'is-list': compact}">
+            <div class="sp-column">
+                <p v-if="props.reads.connection.value === 'no-project'" class="sp-note">{{ text("page.unbound") }}</p>
+                <template v-else>
+                    <div v-if="props.hub || rows.length > 0" class="sp-meta">
+                        <PageHead v-if="props.hub" bare :title="text('hub.tabs.secrets')" :position="state.position" :planned="state.planned" @update:position="setPosition" @update:planned="setPlanned" />
+                        <ul v-if="rows.length > 0 && !compact" class="sp-legend" :aria-label="text('secrets.legend')">
+                            <li v-for="degree in LEGEND" :key="degree"><KnowingMark quiet :degree="degree" :label="degreeLabel(degree, true, text)" /></li>
+                        </ul>
+                    </div>
+                    <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="sp-note">{{ text("page.loading") }}</p>
+                    <template v-else-if="list.state.value.data !== undefined">
+                        <p v-if="rows.length === 0" class="sp-note">{{ text("secrets.empty") }}</p>
+                        <SecretsMatrix
+                            v-else
+                            class="sp-matrix"
+                            :rows="rows"
+                            :people="people"
+                            :names="names"
+                            :chapters="chapters"
+                            :now="now"
+                            :compact="compact"
+                            :highlight="highlight"
+                            interactive
+                            @open="props.open"
+                            @edit-cell="openCell"
+                            @edit-plan="openPlan"
+                        />
+                        <Button v-if="list.state.value.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
+                    </template>
+                    <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+                    <ReadFailure v-if="failure !== null" :failure="failure" @retry="props.reads.retry()" />
+                </template>
+            </div>
         </div>
 
         <KnowingCellPopover
@@ -316,3 +369,84 @@ const submitCreate = async (): Promise<void> => {
         </FloatingWindow>
     </div>
 </template>
+
+<style scoped>
+.sp {
+    background: var(--bg-main);
+}
+/* 因果景里：岛头不动，表格在自己的纸里滚，列表在下面整块滚 */
+.sp.is-hub {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+}
+.sp-tools,
+.sp-tools-end {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+}
+.sp-tools {
+    flex: 1 1 auto;
+    justify-content: space-between;
+}
+.is-hub .sp-tools {
+    justify-content: flex-end;
+}
+.sp-body {
+    padding: 20px 28px 28px;
+}
+.is-hub .sp-body {
+    min-height: 0;
+    flex: 1 1 auto;
+}
+.is-hub .sp-body.is-list {
+    overflow: hidden auto;
+}
+.sp-column {
+    display: flex;
+    max-width: 1280px;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0 auto;
+}
+.is-hub .sp-body:not(.is-list) .sp-column {
+    height: 100%;
+    min-height: 0;
+}
+.sp-matrix {
+    min-height: 0;
+}
+.sp:not(.is-hub) .sp-matrix[data-secrets-table] {
+    max-height: 72vh;
+}
+.sp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+.sp-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+}
+.sp-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+@media (width <= 480px) {
+    .sp-body {
+        padding: 14px 16px 24px;
+    }
+}
+</style>

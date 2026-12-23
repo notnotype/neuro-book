@@ -20,7 +20,7 @@ import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contr
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
@@ -48,7 +48,7 @@ import {
     OPEN_SECRETS_COMMAND,
     SECRETS_PAGE,
 } from "../shared/sidebar";
-import {ARRANGE_SCENE_ID} from "../shared/scenes";
+import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import {plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
@@ -59,8 +59,9 @@ import {firstBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
-import {tableTitle} from "./pages";
-import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
+import {createCausalHub} from "./beats/causal-hub";
+import {newGoalsState, newLedgerState, newSecretsState, tableTitle} from "./pages";
+import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
 
 export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
@@ -325,6 +326,14 @@ export const plotBrowserPlugin: PluginDefinition = {
                 visible: () => stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW,
                 toggle: () => execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW}),
             });
+            const causalHub = createCausalHub({
+                hosted: () => stateText(WORKBENCH_MODE_STATE) === "scene" && stateText(WORKBENCH_ACTIVE_SCENE_STATE) === CAUSAL_SCENE_ID,
+            });
+            /** 打开一张总览：在因果景里是换到主画布的那个页签（主画布不在前面时先回到它），别处照常打开单独的页。 */
+            const openTable = async (tab: CausalHubTab, page: string): Promise<CommandResult<unknown>> => {
+                if (commands === null) return missing;
+                return commands.execute(OPEN_PAGE_COMMAND, {id: causalHub.show(tab) ? CAUSAL_NET_PAGE : page});
+            };
             /** 两张画布并排时，窗口窄于这个宽度右岛就收起：再挤，每张画布都露不出两列章。 */
             const makeRoomForDual = async (): Promise<void> => {
                 const viewId = stateText(SCENE_AUX_VIEW_STATE);
@@ -340,6 +349,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (typeof args?.beat === "string" && args.beat.trim() !== "") beatsStore.requestBeatJump(args.beat);
                 if (typeof args?.chapter === "string" && args.chapter.trim() !== "") beatsStore.requestChapterJump(args.chapter);
                 await makeRoomForDual();
+                causalHub.show("net");
                 const left = await commands.execute(OPEN_PAGE_COMMAND, {id: CAUSAL_NET_PAGE});
                 if (!left.ok) return left;
                 return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_ARRANGE_PAGE, group: "side"});
@@ -402,6 +412,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         if (chapterId === null) return {ok: false, code: "unavailable", reason: plotText("cheat.notChapterFile")};
                         const beatId = await resolveFirstBeatOfChapter(chapterId);
                         if (beatId !== null) beatsStore.requestBeatJump(beatId);
+                        causalHub.show("net");
                         return commands.execute(OPEN_PAGE_COMMAND, {id: CAUSAL_NET_PAGE});
                     },
                 },
@@ -412,6 +423,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         if (typeof args?.beat === "string" && args.beat.trim() !== "") {
                             beatsStore.requestBeatJump(args.beat);
                         }
+                        causalHub.show("net");
                         return commands.execute(OPEN_PAGE_COMMAND, {id: CAUSAL_NET_PAGE, ...(args?.group === undefined ? {} : {group: args.group})});
                     },
                 },
@@ -425,10 +437,17 @@ export const plotBrowserPlugin: PluginDefinition = {
                         return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_ARRANGE_PAGE, ...(args?.group === undefined ? {} : {group: args.group})});
                     },
                 },
-                [OPEN_SECRETS_COMMAND]: {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: SECRETS_PAGE}))},
-                [OPEN_LEDGER_COMMAND]: {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: LEDGER_PAGE}))},
-                [OPEN_DECISIONS_COMMAND]: {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: DECISIONS_PAGE}))},
-                [OPEN_GOALS_COMMAND]: {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: GOALS_PAGE}))},
+                [OPEN_SECRETS_COMMAND]: {run: async () => openTable("secrets", SECRETS_PAGE)},
+                [OPEN_LEDGER_COMMAND]: {run: async () => openTable("ledger", LEDGER_PAGE)},
+                [OPEN_DECISIONS_COMMAND]: {
+                    run: async () => {
+                        if (commands === null) return missing;
+                        // 因果景不画标签条，顶栏这一枚是进出同一个入口：待定页已经在前面时再点一次就回到主画布。
+                        const back = causalHub.hosted.value && stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY) === DECISIONS_PAGE;
+                        return commands.execute(OPEN_PAGE_COMMAND, {id: back ? CAUSAL_NET_PAGE : DECISIONS_PAGE});
+                    },
+                },
+                [OPEN_GOALS_COMMAND]: {run: async () => openTable("goals", GOALS_PAGE)},
             };
 
             const canvasOverlay: WorkbenchOverlayImplementation = {
@@ -511,8 +530,11 @@ export const plotBrowserPlugin: PluginDefinition = {
             return {
                 contributions: {
                     [EDITOR_PAGES_POINT]: {
-                        [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalNetPage.vue"), () => ({worldId: "", direction: "auto"}), {
+                        [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalHubPage.vue"), () => ({worldId: "", direction: "auto"}), {
                             reads,
+                            client,
+                            hub: causalHub,
+                            open,
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
                         }),
@@ -525,15 +547,15 @@ export const plotBrowserPlugin: PluginDefinition = {
                             openEntry: open,
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
-                        [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), () => ({position: "", planned: false, segment: "all", people: null}), {reads, client, open}),
-                        [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), () => ({position: "", planned: false, lens: "volume", attention: false, query: "", volume: null}), {
+                        [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open}),
+                        [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), newLedgerState, {
                             reads,
                             client,
                             open,
                             openChapter: (chapter: string) => execute(OPEN_ARRANGE_COMMAND, {chapter}),
                         }),
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending"}), {reads, client, open}),
-                        [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), () => ({position: "", planned: false, holder: null, finished: false, collapsed: []}), {reads, client, open}),
+                        [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [WORKBENCH_VIEWS_POINT]: {[CHAPTER_CHEAT_VIEW]: chapterCheatView},
                     [WORKBENCH_OVERLAYS_POINT]: {[CANVAS_OVERLAY_ID]: canvasOverlay},

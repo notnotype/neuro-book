@@ -41,11 +41,25 @@ describe("保密表（输出 14）", () => {
         const table = secretsTable(w.view(), "actual", end("ch2"), [xia, jin]);
         expect(table.rows.map((row) => row.point)).toEqual([loose, brother, prisoned, alive]);
         const byPoint = Object.fromEntries(table.rows.map((row) => [row.point, row]));
-        expect(byPoint[prisoned]!.people).toEqual({[xia]: {degree: "none", belief: null}, [jin]: {degree: "misbelieves", belief: "哥哥不想回家"}});
+        expect(byPoint[prisoned]!.people).toMatchObject({[xia]: {degree: "none", belief: null, turns: []}, [jin]: {degree: "misbelieves", belief: "哥哥不想回家"}});
         expect(byPoint[brother]!.others).toEqual([{person: hui, degree: "knows"}]);
         expect(byPoint[loose]!.others).toEqual([{person: hui, degree: "forgot"}]);
         expect(byPoint[alive]!).toMatchObject({secrecy: "topSecret", others: [{person: committee, degree: "suspects"}], othersTotal: 1});
         expect(table.candidates).toEqual([xia, jin, hui, committee].sort());
+    });
+
+    test("点名的人每一次变化都记着是哪一拍、在哪一章；只到读取位置为止；读者问题照条目写的给", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const xia = w.person("星瑕");
+        const jin = w.person("星瑾");
+        const point = w.point("那几年是被软禁", xia, {读者问题: "哥哥那几年去了哪"});
+        const wrong = w.change(chapter("ch1"), {told: [{source: "outline", chapter: "ch1", anchor: "a"}], patches: [addRow(jin, point, {程度: "misbelieves", 他以为的: "哥哥不想回家"})]});
+        const learned = w.change(chapter("ch3"), {told: [{source: "outline", chapter: "ch3", anchor: "b"}], patches: [setSub(jin, point, "程度", "knows")]});
+        const cellAt = (at: string) => secretsTable(w.view(), "actual", end(at), [jin, xia]).rows[0]!;
+        expect(cellAt("ch2").people[jin]!.turns).toEqual([{change: wrong, chapter: "ch1", degree: "misbelieves", belief: "哥哥不想回家"}]);
+        expect(cellAt("ch3").people[jin]!.turns!.map((turn) => [turn.change, turn.chapter, turn.degree])).toEqual([[wrong, "ch1", "misbelieves"], [learned, "ch3", "knows"]]);
+        expect(cellAt("ch3").people[xia]!.turns).toEqual([]);
+        expect(cellAt("ch1").question).toBe("哥哥那几年去了哪");
     });
 
     test("分段只筛行，条数按全表：只有读者知道、读者还不知道、没打算怎么揭", () => {

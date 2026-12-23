@@ -69,7 +69,7 @@ const volumeOptions = computed(() => [
                     @update:model-value="(value: string) => emit('update:volume', value === 'all' ? null : Number(value))"
                 />
             </div>
-            <div class="flex min-w-0 flex-wrap items-center gap-2 @max-[480px]:w-full">
+            <div class="flex min-w-0 grow flex-wrap items-center justify-end gap-2 @max-[480px]:w-full">
                 <button
                     v-if="attentionCount > 0"
                     type="button"
@@ -84,7 +84,7 @@ const volumeOptions = computed(() => [
                     <span class="fs-attention-count tabular-nums">{{ attentionCount }}</span>
                 </button>
                 <Input
-                    class="w-52 @max-[480px]:order-last @max-[480px]:w-full @max-[480px]:basis-full"
+                    class="w-40 max-w-52 grow @max-[480px]:order-last @max-[480px]:w-full @max-[480px]:max-w-none @max-[480px]:basis-full"
                     size="sm"
                     icon-class="i-lucide-search"
                     clearable

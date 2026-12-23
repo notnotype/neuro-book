@@ -7,6 +7,7 @@ import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {LineOption} from "nbook/plugins/canon/shared/contracts";
 
 import type {AuthorDecision, AuthorDegree, AuthorKnowing, KnowingOrigin} from "../core/author/knowing";
+import type {How} from "../shared/declarations";
 import type {usePlotText} from "./text";
 
 type PlotText = ReturnType<typeof usePlotText>;
@@ -48,6 +49,11 @@ export function listOf(items: readonly string[], text: PlotText): string {
 }
 
 const HOW = {witnessed: "knowing.how.witnessed", read: "knowing.how.read", inferred: "knowing.how.inferred", other: "knowing.how.other"} as const;
+
+/** 怎么知道的，几个字（知情表的格子）；别人告诉的只写“听说”，是谁说的在人物页里。 */
+export function howLabel(how: How, text: PlotText): string {
+    return how === "told" ? text("knowing.how.told") : text(HOW[how]);
+}
 
 /** 怎么知道或他以为的那句（输出 16、19）：信错了写他以为的那句，别人告诉的写“听某某说”。 */
 export function knowingDetail(row: AuthorKnowing, nameOf: (id: string | null) => string, text: PlotText): string {

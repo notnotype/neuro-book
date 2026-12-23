@@ -10,6 +10,7 @@
 ## 布局与交互
 
 - canon 交的页头（`fluid`，与下面的画布同宽）：标题、“在看”，`toolbar` 插槽里整行的 `ForeshadowToolbar`（不与“在看”抢一行的宽度）。
+- 在因果景的枢纽里（`hub`）不画页头：工具条与“在看”都在岛头 `HubBar` 里。
 - 下面整块是 `ForeshadowBoard`：脉络轴、待排浮笺、悬浮抽屉与新建窗口，见它的说明。
 - 读的是一次 `nbook.plot/author` 的 `ledger`（分段取“全部”，有下一页就接着读完）与 canon 的章表（含活页夹分组）。写入经 `foreshadow-writes.ts`，走窗口 `world.write` 协调层。“到这一章”打开章节编排并定位到那一章。
 
@@ -31,6 +32,8 @@ type LedgerPageProps = {
     state: LedgerPageState;
     open: (id: string) => void;
     openChapter: (chapter: string) => void;
+    /** 在因果景的枢纽里；默认 false。 */
+    hub?: boolean;
 };
 ```
 

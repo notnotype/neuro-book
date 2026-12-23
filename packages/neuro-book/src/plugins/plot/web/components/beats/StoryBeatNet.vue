@@ -41,6 +41,7 @@ import {
     type SuggestionMenuGroup,
 } from "@notnotype/nb-ui/components";
 
+import type {ActorMarks, ActorSecret, BeatActorNote} from "../../beats/actor-lens";
 import {
     composeAddCause,
     composeCreateBeat,
@@ -221,6 +222,12 @@ const props = withDefaults(
         readonlyReason?: string | null;
         /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
         embedded?: boolean;
+        /** 因果景的枢纽里：岛头左边留给四个页签（`--hub-start-pad`），工具按宽度收进“更多”，右边另给 `hub-tools` 插槽。 */
+        hub?: boolean;
+        /** 窗口当前的世界线（顶栏的胶囊）：变了图跟着换；图上自己换线时发 `update:world`，由宿主写回去。 */
+        line?: string | null;
+        /** 演员视角：选中的人与他在有关的拍上知道多少（`beats/actor-lens.ts`）；没选为 null。 */
+        actor?: {readonly name: string; readonly marks: ActorMarks; readonly note: (marks: readonly ActorSecret[]) => BeatActorNote | null; readonly describe: (mark: ActorSecret) => {readonly name: string; readonly label: string}} | null;
         /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
         compactHead?: boolean;
     }>(),
@@ -249,6 +256,9 @@ const props = withDefaults(
         readonlyReason: null,
         embedded: false,
         compactHead: false,
+        hub: false,
+        line: null,
+        actor: null,
     },
 );
 
@@ -269,7 +279,9 @@ const WORLD_ROW = 20;
 const RAIL = {size: 46, thin: 12} as const;
 const SELROW = {h: 40, narrow: 70} as const;
 /** 侧栏贴右边时的宽度；窄画布（`narrow`）里改成从下往上拉的抽屉。 */
-const SIDE_W = 340;
+const SIDE_W = 348;
+/** 抽屉浮在画布上，四边留的空。 */
+const SIDE_GAP = 12;
 /**
  * 缩放范围：卡上 13 像素的字缩到 0.6 是 8 像素，再小就读不清了。打开时不低于 `readable`（标题 11 像素、正文 9 像素多，第二段
  * 走查看到 0.6 打开时字读不清）：放不下就让视野停在选中的拍附近，不为了全放下而缩小。横向打开用原大，纵向用 `readable`。
@@ -451,13 +463,14 @@ const directionOptions: SegmentedControlOption[] = [
     {value: "horizontal", label: "横向"},
     {value: "vertical", label: "纵向"},
 ];
+const hubDirectionOptions: SegmentedControlOption[] = directionOptions.slice(1);
 const narrow = computed(() => rootW.value < 760);
 
 const sideOpen = ref(Boolean(props.initialSide) || !isQueryEmpty(findQuery.value) || Boolean(props.initialCheck) || Boolean(props.initialChainTo));
 const sideTab = ref<SideTab>(props.initialSide ?? (props.initialCheck ? "checks" : props.initialChainTo ? "beat" : "results"));
 const drawerH = ref(380);
 /** 侧栏占掉画布右边（贴右边时）或下边（抽屉时）多少。 */
-const sideRight = computed(() => (sideOpen.value && !narrow.value ? SIDE_W : 0));
+const sideRight = computed(() => (sideOpen.value && !narrow.value ? SIDE_W + SIDE_GAP * 2 : 0));
 const sideBottom = computed(() => (sideOpen.value && narrow.value ? drawerH.value : 0));
 /** 编辑一拍的窗口（第九段）开着时占掉画布的一条：宽画布在右边（窗口宽加两边的空），窄画布在下面一截。见“编辑（第九段）”。 */
 const EDIT = {w: 432, gap: 12} as const;
@@ -1719,6 +1732,9 @@ const worldMenuItems = computed<DropdownMenuItemData[]>(() => {
     };
     return beatState.value.worlds.map((w) => ({id: w.id, type: "radio", group: "world", label: `${"　".repeat(depthOf(w.id))}${w.name}`, description: `${"　".repeat(depthOf(w.id))}${worldMenuMeta(w)}`, checked: w.id === worldId.value}));
 });
+watch(() => props.line, (line) => {
+    if (line !== null && line !== worldId.value && beatState.value.worlds.some((w) => w.id === line)) goToWorld(line, null);
+});
 const activeWorld = computed(() => idx.value.worldById.get(worldId.value) ?? null);
 const worldMenuOpen = ref(false);
 
@@ -2148,9 +2164,11 @@ const beatPanel = computed<BeatPanel | null>(() => {
         const item = [...problemItems.value.values()].find((i) => i.problem === p && (i.beatId === id || i.conflict?.beatIds.includes(id)));
         return {key: item?.key ?? `${p}:${id}`, label: PROBLEM_LABEL[p], hint: PROBLEM_HINT[p]};
     });
+    const actorMarksHere = props.actor?.marks.get(id) ?? [];
     return {
         beatId: id,
         text: b.text,
+        actor: props.actor && actorMarksHere.length > 0 ? {name: props.actor.name, secrets: actorMarksHere.map((mark) => ({point: mark.point, degree: mark.degree, belief: mark.belief, ...props.actor!.describe(mark)}))} : null,
         opening: Boolean(b.opening),
         sceneTitle: scene?.title ?? null,
         scene: scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : b.at === null ? "没排先后" : "没归场",
@@ -2491,6 +2509,12 @@ const kbdMode = ref(props.initialKeyboard);
 /** 有 DOM 焦点的那一拍（块里的一行或拍卡）。 */
 const focusedBeat = ref<string | null>(null);
 
+/** 演员视角：这一拍上写的一条；没选人、与秘密无关的拍为 null，照常画。 */
+function actorOf(id: string): BeatActorNote | null {
+    const marks = props.actor?.marks.get(id);
+    return marks === undefined || marks.length === 0 ? null : props.actor!.note(marks);
+}
+
 /** 一拍会变的显示状态（选中、点亮、淡化、命中、路过、警示、层数、停靠点、焦点环）：块按它判断要不要换一份行。 */
 function flagsOf(id: string) {
     const f = {
@@ -2507,15 +2531,16 @@ function flagsOf(id: string) {
         // 先比焦点：只有焦点那一拍才读键盘模式，按键切换模式时别的块不重算
         kbd: focusedBeat.value === id && kbdMode.value,
         recent: recent.value.pulse.has(id),
+        actor: actorOf(id),
     };
-    const key = `${+f.selected}${+f.lit}${+f.dimmed}${+f.hit}${+f.maybe}${+f.passing}${+f.warn}${+f.tabStop}${+f.kbd}${+f.touched}${+f.recent}${f.layerMark}`;
+    const key = `${f.actor?.title ?? ""}/${+f.selected}${+f.lit}${+f.dimmed}${+f.hit}${+f.maybe}${+f.passing}${+f.warn}${+f.tabStop}${+f.kbd}${+f.touched}${+f.recent}${f.layerMark}`;
     return {f, key};
 }
 
 /** 每个块里一行一行不随选中、查找变的部分（一句话、样子、时间、讲述、问题……），跟着排版与模型算一次。 */
 const staticRows = computed(() => {
     const s = drawing.value;
-    const out = new Map<string, Omit<SceneBlockRow, "selected" | "lit" | "dimmed" | "hit" | "maybe" | "passing" | "warn" | "layerMark" | "touched" | "tabStop" | "kbd" | "recent">[]>();
+    const out = new Map<string, Omit<SceneBlockRow, "selected" | "lit" | "dimmed" | "hit" | "maybe" | "passing" | "warn" | "layerMark" | "touched" | "tabStop" | "kbd" | "recent" | "actor">[]>();
     if (!s) return out;
     for (const n of s.layout.nodes.values()) {
         if (!n.rows) continue;
@@ -3523,6 +3548,8 @@ const moreMenuOpen = ref(false);
 const moreMenuItems = computed<DropdownMenuItemData[]>(() => [
     {id: "undo", label: "撤销", shortcut: "Ctrl+Z", disabled: past.value.length === 0},
     {id: "redo", label: "重做", shortcut: "Ctrl+Shift+Z", disabled: future.value.length === 0},
+    ...(props.hub && worldMenuItems.value.length > 1 ? [{id: "world", label: `世界线：${activeWorld.value?.name ?? worldId.value}`, children: worldMenuItems.value.map((item): DropdownMenuItemData => ({...item, id: `world:${item.id}`}))}] : []),
+    ...(props.hub ? [{id: "back", label: "返回上一处", shortcut: "Alt+←", disabled: backStack.value.length === 0}] : []),
     {id: "sep-dir", label: "", separator: true},
     {
         id: "dir",
@@ -3539,6 +3566,8 @@ const moreMenuItems = computed<DropdownMenuItemData[]>(() => [
 ]);
 function onMoreSelect(id: string) {
     if (id === "undo") undo();
+    else if (id === "back") goBack();
+    else if (id.startsWith("world:")) goToWorld(id.slice(6), null);
     else if (id === "redo") redo();
     else if (id === "legend") legendOpen.value = true;
     else if (id === "zoom-in") zoomBy(1.2);
@@ -3991,6 +4020,17 @@ function createFirstBeat() {
     if (props.readonly) return;
     const res = createBeat(beatState.value, {text: "", worldId: worldId.value, placement: {kind: "free", canvasPos: null}});
     beginDraft(res, null, "free", {x: 80, y: 80, w: CARD.w, h: CARD.h, size: "card"}, {canvasPos: null});
+}
+
+/** 枢纽岛头的「记一拍」：空线上是第一拍，否则在看得见的画布正中建一拍，不接到任何拍上（与双击空白处同一条路）。 */
+function recordBeat() {
+    if (props.readonly) return;
+    if (isEmptyLine.value || !drawing.value) {
+        createFirstBeat();
+        return;
+    }
+    const a = availableArea();
+    createFreeAt(((a.x0 + a.x1) / 2 - vp.value.x) / vp.value.z, ((a.y0 + a.y1) / 2 - vp.value.y) / vp.value.z, []);
 }
 
 /** 世界坐标里一张卡的左上角 `(x, y)` 换成“在哪一拍附近”：离它最近的节点，先后轴上隔几列、横轴上离那个节点的上边（左边）多远。 */
@@ -4948,13 +4988,14 @@ function openCheckOf(beatId: string) {
 }
 
 /** “这一拍”页签上的编辑入口。 */
-function onSideEdit(action: "edit" | "rename" | "opening" | "pick-cause" | "pick-effect" | "pick-scene" | "take-out") {
+function onSideEdit(action: "edit" | "rename" | "opening" | "pick-cause" | "pick-effect" | "pick-scene" | "take-out" | "create-effect") {
     const id = selectedId.value;
     if (!id) return;
     if (action === "edit") openEdit(id);
     else if (action === "rename") startRename(id);
     else if (action === "opening") toggleOpening(id);
     else if (action === "take-out") takeOut(id);
+    else if (action === "create-effect") startCreate("effect", id);
     else startPick(action.slice(5) as PickKind, id);
 }
 
@@ -5857,7 +5898,82 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         @keydown="onRootKeydown"
         @pointerdown.capture="onRootPointerDown"
     >
-        <header class="bn-head" data-bn-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
+        <!-- 因果景枢纽里的岛头：左边留给四个页签，其余按宽度收进“更多”；世界线跟着顶栏的胶囊，只在“更多”里再给一份 -->
+        <header v-if="props.hub" class="bn-head is-hub" data-bn-region="head">
+            <div class="bn-head-group is-start">
+                <div class="bn-find-slot" data-bn-region="find">
+                    <StoryBeatNetFind
+                        ref="findRef"
+                        :idx="idx"
+                        :index="findIndex"
+                        :query="findQuery"
+                        :count="hasFind ? findMatch.ids.length : null"
+                        :maybe="hasFind ? findMatch.maybe.size : 0"
+                        :selected-id="selectedId"
+                        :pick="pick?.where === 'find' ? pickView : null"
+                        @update:query="setQuery"
+                        @walk="stepResults"
+                        @leave="leaveFind"
+                        @pick-text="(t: string) => (pickText = t)"
+                        @pick-move="onPickMove"
+                        @pick-choose="choosePick"
+                        @pick-highlight="(id: string) => (pickActive = id)"
+                        @pick-cancel="endPick(true)"
+                    />
+                </div>
+            </div>
+            <div class="bn-head-group is-end">
+                <slot name="hub-tools" :compact="rootW < 1120" />
+                <SegmentedControl
+                    v-if="rootW >= 1240"
+                    :model-value="drawing?.layout.dir ?? dir"
+                    :options="hubDirectionOptions"
+                    size="sm"
+                    aria-label="排法"
+                    data-bn-direction
+                    @update:model-value="(v) => (dirChoice = v as DirectionChoice)"
+                />
+                <button
+                    type="button"
+                    class="bn-checks nb-ui-focus-ring-offset"
+                    :class="{'is-warn': checkTotal > 0}"
+                    :aria-pressed="sideOpen && sideTab === 'checks'"
+                    :title="`检查：要处理 ${checkTotal} 处 (F8 走下一处)`"
+                    data-bn-checks-trigger
+                    @click="sideOpen && sideTab === 'checks' ? closeSide() : openSide('checks')"
+                >
+                    <span class="bn-checks-dot" aria-hidden="true" />
+                    <span>检查</span>
+                    <span class="bn-checks-num" data-check-total>{{ checkTotal }}</span>
+                </button>
+                <Button
+                    v-if="rootW >= 1000"
+                    size="sm"
+                    :variant="sideOpen && sideTab === 'beat' ? 'secondary' : 'ghost'"
+                    focus-ring="inset"
+                    icon-class="i-lucide-panel-right"
+                    :aria-pressed="sideOpen && sideTab === 'beat'"
+                    data-bn-side-toggle
+                    @click="sideOpen && sideTab === 'beat' ? closeSide() : openSide('beat')"
+                >这一拍</Button>
+                <IconButton v-else size="sm" focus-ring="inset" icon-class="i-lucide-panel-right" :aria-label="sideOpen ? '收起抽屉' : '打开抽屉'" :title="sideOpen ? '收起抽屉' : '打开抽屉'" :aria-pressed="sideOpen" data-bn-side-toggle @click="toggleSide" />
+                <template v-if="rootW >= 1120">
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" aria-label="撤销" title="撤销 (Ctrl+Z)" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" aria-label="重做" title="重做 (Ctrl+Shift+Z)" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
+                </template>
+                <span ref="moreAnchor" class="bn-legend-anchor">
+                    <DropdownMenu v-model:open="moreMenuOpen" :items="moreMenuItems" align="end" @select="onMoreSelect">
+                        <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" aria-label="更多" title="更多：排法、世界线、缩放、图例与按键" data-bn-more />
+                    </DropdownMenu>
+                </span>
+                <!-- 空线上“建第一拍”已经是主按钮，这里不再放一颗 -->
+                <template v-if="!isEmptyLine">
+                    <Button v-if="!narrow" size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="props.readonly" :title="props.readonlyReason ?? undefined" data-bn-record @click="recordBeat">记一拍</Button>
+                    <IconButton v-else size="sm" variant="primary" icon-class="i-lucide-plus" aria-label="记一拍" :title="props.readonlyReason ?? '记一拍'" :disabled="props.readonly" data-bn-record @click="recordBeat" />
+                </template>
+            </div>
+        </header>
+        <header v-else class="bn-head" data-bn-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
             <div class="bn-head-group is-start">
                 <template v-if="$slots['head-start']">
                     <slot name="head-start" />
@@ -6152,6 +6268,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                             :tab-stop="n.id === selectedId"
                             :kbd="focusedBeat === n.id && kbdMode"
                             :people="peopleText(drawnBeat(n.id))"
+                            :actor="actorOf(n.id)"
                             :touched="hoverEnds.has(n.id)"
                             :recent="recent.pulse.has(n.id)"
                             @click.stop="(ev: MouseEvent) => onBeatClick(n.id, ev)"
@@ -6383,7 +6500,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                 <div
                     v-if="selectedBeat"
                     class="bn-selbar"
-                    :class="[`is-${drawing?.layout.dir ?? dir}`, {'is-narrow': narrow}]"
+                    :class="[`is-${drawing?.layout.dir ?? dir}`, {'is-narrow': narrow, 'is-corner': sideRight === 0 && !editOpen}]"
                     :style="sideVars"
                     data-bn-control
                     data-bn-selbar
@@ -6466,6 +6583,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             :tab="sideTab"
             :drawer="narrow"
             :width="SIDE_W"
+            :top="rulerSize.h + SIDE_GAP"
+            :readonly="props.readonly"
             :drawer-h="drawerH"
             :results="resultsData"
             :outline="outlineData"
@@ -6560,7 +6679,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         </div>
 
         <!-- 图例与按键 -->
-        <Popover :open="legendOpen" :anchor="narrow ? moreAnchor : legendAnchor" side="bottom" align="end" label="图例与按键" @update:open="(v) => (legendOpen = v)">
+        <Popover :open="legendOpen" :anchor="narrow || props.hub ? moreAnchor : legendAnchor" side="bottom" align="end" label="图例与按键" @update:open="(v) => (legendOpen = v)">
             <StoryBeatNetLegend :tags="legendTags" @tag="onLegendTag" />
         </Popover>
 
@@ -6687,6 +6806,76 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     padding: 0 10px;
     background: transparent;
     border-bottom-color: color-mix(in srgb, var(--divider) 70%, transparent);
+}
+
+/* 因果景的枢纽：岛头与页签同一条 46px，底线两端缩进（不像工具栏那样通到边） */
+.bn-head.is-hub {
+    position: relative;
+    height: 46px;
+    min-height: 46px;
+    padding-left: var(--hub-start-pad, 12px);
+    border-bottom: 0;
+    background: transparent;
+}
+
+.bn-head.is-hub::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    bottom: 0;
+    left: 14px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.bn-head.is-hub .bn-find-slot {
+    max-width: 320px;
+}
+
+.bn-checks {
+    display: inline-flex;
+    height: var(--control-h-sm);
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.bn-checks:hover,
+.bn-checks[aria-pressed="true"] {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.bn-checks.is-warn {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+}
+
+.bn-checks.is-warn:hover,
+.bn-checks.is-warn[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--status-warning) 20%, transparent);
+}
+
+.bn-checks-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: currentcolor;
+}
+
+.bn-checks:not(.is-warn) .bn-checks-dot {
+    display: none;
+}
+
+.bn-checks-num {
+    font-variant-numeric: tabular-nums;
 }
 
 .bn.is-narrow .bn-head {
@@ -7578,6 +7767,11 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     background: var(--bg-panel);
     border-top: var(--border-w) solid var(--divider);
     cursor: default;
+}
+
+/* 右端贴着画布边时，关闭键让开右下角收着的写作搭子 */
+.bn-selbar.is-corner {
+    padding-right: max(8px, var(--workbench-corner-reserve, 0px));
 }
 
 .bn-selbar.is-horizontal {

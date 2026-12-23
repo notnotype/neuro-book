@@ -10,7 +10,7 @@ import {join} from "node:path";
 import {promisify} from "node:util";
 
 import {expect, test} from "@playwright/test";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
@@ -178,4 +178,73 @@ test("星瑕样本加载因果网图，选中并经编辑一拍修改，Tab 建�
     await expect(beatNet(page)).toHaveAttribute("data-find-count", "1", {timeout: 10_000});
     await findInput.fill("伏笔灵感");
     await expect(beatNet(page)).toHaveAttribute("data-find-count", "1", {timeout: 10_000});
+});
+
+test("因果景：没有左栏，四个页签来回切不丢选中；选中一场最底一拍时描边与外框底角同心；视角只改绑着秘密的拍；目标表点冲突与基于跳到对应的行", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(new URL("/?project=book", server.url).href);
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
+    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.causal"]').click();
+    const hub = page.locator("[data-causal-hub]");
+    await expect(hub).toHaveAttribute("data-causal-hub", "net");
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+    await expect(sidebarNav(page)).toBeHidden();
+    const tab = (name: string) => page.locator("[data-causal-hub-tabs]").getByRole("radio", {name, exact: true});
+    const pane = (name: string) => page.locator(`[data-causal-hub-pane="${name}"]`);
+
+    /** 沿全书轨一段一段点过去，直到画布上出现要找的那一样。 */
+    const seek = async (target: Locator): Promise<void> => {
+        const rail = (await beatNet(page).locator("[data-bn-rail]").boundingBox())!;
+        for (let part = 1; part < 16; part += 1) {
+            await page.mouse.click(rail.x + (rail.width - 160) * part / 16, rail.y + rail.height - 10);
+            if (await target.first().waitFor({timeout: 700}).then(() => true, () => false)) return;
+        }
+        await expect(target.first()).toBeVisible();
+    };
+    const rows = beatNet(page).locator("[data-scene-row]");
+    await seek(rows);
+    const last = rows.last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    const gaps = await last.evaluate((row) => {
+        const block = row.closest(".bns")!;
+        const ring = getComputedStyle(row, "::after");
+        const box = row.getBoundingClientRect();
+        const outer = block.getBoundingClientRect();
+        const border = Number.parseFloat(getComputedStyle(block).borderBottomWidth);
+        // 画布是缩放着的：外框之差先换回未缩放的像素，再和样式里的数比。
+        const scale = box.width / (row as HTMLElement).offsetWidth;
+        const side = (box.left - outer.left) / scale + Number.parseFloat(ring.left) - border;
+        return {side, bottom: (outer.bottom - box.bottom) / scale - border + Number.parseFloat(ring.bottom), inner: Number.parseFloat(ring.borderBottomLeftRadius), outer: Number.parseFloat(getComputedStyle(block).borderBottomLeftRadius) - border};
+    });
+    expect(gaps.side).toBeGreaterThan(0);
+    expect(gaps.bottom).toBeCloseTo(gaps.side, 0);
+    expect(gaps.inner).toBeCloseTo(gaps.outer - gaps.side, 0);
+
+    // 换到别的页签再回来，选中还在；收起来的那一块不接键盘。
+    const selected = await last.getAttribute("data-scene-row");
+    await tab("知情表").click();
+    await expect(pane("secrets").locator("[data-secret-row]").first()).toBeVisible();
+    await expect(pane("net")).toHaveAttribute("inert", "");
+    await tab("因果网").click();
+    await expect(beatNet(page).locator(`[data-scene-row="${selected!}"]`)).toHaveAttribute("aria-pressed", "true");
+
+    // 视角：星瑾此刻信错了那几年的事；没绑秘密的拍照旧写人物。
+    await page.locator("[data-causal-actor]").click();
+    await page.getByRole("menuitemradio", {name: "星瑾", exact: true}).click();
+    const marks = beatNet(page).locator("[data-card-actor], [data-row-actor]");
+    const misled = marks.filter({hasText: "那几年哥哥是被软禁"});
+    await seek(misled);
+    await expect(misled.first()).toContainText("信错了");
+
+    await tab("目标表").click();
+    const goals = pane("goals");
+    await goals.locator("[data-goal-conflict]").first().click();
+    await expect(goals.locator("[data-goal].is-highlight")).toHaveCount(1);
+    await goals.locator("[data-goal-based-on]").first().click();
+    await expect(hub).toHaveAttribute("data-causal-hub", "secrets");
+    await expect(pane("secrets").locator("[data-secret-row].is-highlight")).toContainText("那几年哥哥是被软禁");
+
+    await tab("伏笔轴").click();
+    await expect(pane("ledger").locator("[data-fs-lane]").first()).toBeVisible();
 });

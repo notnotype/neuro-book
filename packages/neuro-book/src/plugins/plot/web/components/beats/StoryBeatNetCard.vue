@@ -8,7 +8,9 @@
  */
 import {computed} from "vue";
 
+import type {BeatActorNote} from "../../beats/actor-lens";
 import {layerMarkParts, type BeatLook} from "../../beats/story-beat-model";
+import KnowingMark from "../KnowingMark.vue";
 
 export interface BeatCardTag {
     readonly id: string;
@@ -57,6 +59,8 @@ const props = withDefaults(
         touched?: boolean;
         /** 刚建、刚挪、刚改过（第八段）：亮一下再退。 */
         recent?: boolean;
+        /** 演员视角：这一拍与秘密有关时那个人知道多少，占人物那一格；没有就照常写人物。 */
+        actor?: BeatActorNote | null;
     }>(),
     {
         description: "",
@@ -83,6 +87,7 @@ const props = withDefaults(
         people: "",
         touched: false,
         recent: false,
+        actor: null,
     },
 );
 
@@ -169,8 +174,9 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
                 </span>
                 <span v-if="props.tags.length > 1" class="bnc-tag-more" :title="props.tags.slice(1).map((t) => t.name).join('、')">+{{ props.tags.length - 1 }}</span>
             </div>
-            <div v-if="props.people || props.look !== 'written' || props.tellNote" class="bnc-foot-right">
-                <span v-if="props.people" class="bnc-people" data-card-people>{{ props.people }}</span>
+            <div v-if="props.actor || props.people || props.look !== 'written' || props.tellNote" class="bnc-foot-right">
+                <span v-if="props.actor" class="bnc-actor" :title="props.actor.title" data-card-actor><KnowingMark quiet :degree="props.actor.degree" :label="props.actor.label" /></span>
+                <span v-else-if="props.people" class="bnc-people" data-card-people>{{ props.people }}</span>
                 <span v-if="props.look !== 'written'" class="bnc-look-word" :class="`is-${props.look}`" data-card-look>{{ LOOK_TEXT[props.look] }}</span>
                 <span v-if="props.tellNote" class="bnc-told" :class="{'is-untold': props.tellNote === '未讲'}" data-card-told>{{ props.tellNote }}</span>
             </div>
@@ -520,6 +526,13 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
     min-width: 0;
     padding-left: 6px;
     border-left: var(--border-w) solid var(--divider);
+}
+
+.bnc-actor {
+    display: inline-flex;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--text-2xs);
 }
 
 .bnc-people {

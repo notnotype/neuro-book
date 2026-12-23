@@ -241,16 +241,20 @@ export interface BeatSampleReads {
     readonly connection: Ref<WorldConnection>;
 }
 
-/** 共享 store 与两张页面用到的那几项读取状态；页面不经它读世界（读取走 `sampleClient`），别的方法在 Lab 里不该被调到。 */
-export function sampleReads(connection: WorldConnection = "online", blocked: CanonReads["writeBlocked"]["value"] = null): BeatSampleReads {
+/** 共享 store 与两张页面用到的那几项读取状态；页面不经它读世界（读取走 `sampleClient`），别的方法由用到它的夹具经 `extra` 给，没给就报错。 */
+export function sampleReads(connection: WorldConnection = "online", blocked: CanonReads["writeBlocked"]["value"] = null, extra: Partial<CanonReads> = {}): BeatSampleReads {
     const state = ref<WorldConnection>(connection);
+    const line = shallowRef("");
     const provided: Partial<CanonReads> = {
         connection: state,
         version: computed(() => (state.value === "no-project" ? null : STAMP.version)),
         writeBlocked: computed(() => blocked),
-        line: shallowRef(""),
+        line,
+        setLine: (next) => (line.value = next),
+        lineOptions: computed(() => []),
         retry: async () => undefined,
         write: async () => ({ok: false, failure: REFUSED}),
+        ...extra,
     };
     const reads = new Proxy(provided as CanonReads, {
         get: (target, key) => {

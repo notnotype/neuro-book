@@ -1,0 +1,53 @@
+<script setup lang="ts">
+/**
+ * 因果景的枢纽：四个页签的内容都是真页面，读取层换成样本（网图走 `beat-sample.ts`，伏笔走 `foreshadow-sample.ts`，两张表走
+ * `tables-sample.ts`）。写入一律被拒，能看到拒绝的原因。“在看”由 canon 给，这里放一句占位。
+ */
+import {computed, h, onUnmounted, reactive} from "vue";
+
+import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+
+import type {PlotAuthorClient} from "../author";
+import {createCausalHub} from "../beats/causal-hub";
+import CausalHubPage from "../components/beats/CausalHubPage.vue";
+import {CAUSAL_HUB_TABS} from "../pages";
+import type {CausalHubTab, CausalNetPageState} from "../pages";
+import {sampleBeatsStore, sampleReads} from "./beat-sample";
+import {longSample} from "./foreshadow-sample";
+import {providePlotText} from "./plot-text";
+import {attitudes, candidates, goals, names, people, rows} from "./tables-sample";
+
+const props = defineProps<LabFixtureProps>();
+providePlotText(props.scene);
+
+const base = props.scene.replace(/-english$/u, "");
+const tab: CausalHubTab = CAUSAL_HUB_TABS.find((item) => item === base) ?? "net";
+const foreshadows = longSample();
+const chapters = tab === "ledger" ? foreshadows.chapters : Array.from({length: 40}, (_, index) => ({id: String(index + 1), index: index + 1, title: null, lines: []}));
+const stamp = {version: 1, inputDigest: "lab", line: "main"};
+/** 各张表的那一次读取：方法名到结果。 */
+const pages: Readonly<Record<string, unknown>> = {
+    ledger: {...stamp, names: foreshadows.names, items: foreshadows.rows, counts: {}},
+    secrets: {...stamp, names, items: rows, counts: {all: rows.length, readerOnly: 1, readerUnaware: 1, noPlan: 1}, candidates: candidates.map((item) => item.id), main: people, people},
+    goals: {...stamp, names, items: [{holder: "xia", goals, attitudes}]},
+};
+const settled = (data: unknown) => ({data, error: null, loading: false, stale: false});
+const extra = {
+    usePosition: () => computed(() => ({position: {kind: "initial"}, line: "main"})),
+    useRead: () => computed(() => settled({...stamp, items: chapters, binder: foreshadows.binder})),
+    useExternalList: (method: string) => ({state: computed(() => ({...settled(pages[method]), items: (pages[method] as {items: unknown[]}).items, more: false, pages: [pages[method]]})), more: () => undefined}),
+    PageHead: () => h("span", {class: "text-[length:var(--text-xs)] text-[var(--text-muted)]"}, props.scene.endsWith("-english") ? "Viewing: end of the latest chapter" : "在看：最新一章末尾"),
+} as unknown as Partial<CanonReads>;
+const {reads} = sampleReads("online", null, extra);
+const store = sampleBeatsStore("sample", reads);
+onUnmounted(() => store.dispose());
+const refused = async () => ({ok: false as const, failure: {code: "read-only"}});
+const client: PlotAuthorClient = {call: refused, canonRead: refused, beats: refused};
+const hub = createCausalHub({hosted: () => base !== "outside"});
+const state = reactive<CausalNetPageState>({worldId: "", direction: "auto", tab});
+</script>
+
+<template>
+    <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" />
+</template>

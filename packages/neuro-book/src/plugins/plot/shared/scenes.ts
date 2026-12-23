@@ -6,11 +6,14 @@
 import {SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 import type {SceneDeclaration} from "nbook/plugins/workbench/shared/contracts";
 
-import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND} from "./sidebar";
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND} from "./sidebar";
 import {plotText} from "./text";
 
 export const CAUSAL_SCENE_ID = "nbook.scene.causal";
 export const ARRANGE_SCENE_ID = "nbook.scene.arrange";
+
+/** 编辑区前面是哪一页（`nbook.editor` 的公开状态）：动作的按下态读它。 */
+const ACTIVE_PAGE_STATE = "nbook.editor/activePageType";
 
 /** 设定插件的“故事”视图：剧情页的入口在它顶部（`canon.sidebar-items`），设定景里不画那几条。 */
 const STORY_VIEW = "nbook.canon.entries";
@@ -29,6 +32,9 @@ const PLOT_SCENE = {
 export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
     [CAUSAL_SCENE_ID]: {
         ...PLOT_SCENE,
+        // 网图、伏笔轴、知情表、目标表都在主画布顶上的页签里，左栏没有要放的东西：画布占满。
+        sidebarContainer: null,
+        visibleViews: [],
         title: plotText("scenes.causal.title"),
         description: plotText("scenes.causal.description"),
         icon: "i-lucide-network",
@@ -36,7 +42,7 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         stageSurface: CAUSAL_NET_PAGE,
         titlebarActions: [
             {id: "dual-view", title: plotText("scenes.causal.actions.dualView"), icon: "i-lucide-columns-2", command: {id: OPEN_DUAL_VIEW_COMMAND}},
-            {id: "decisions", title: plotText("scenes.causal.actions.decisions"), icon: "i-lucide-circle-help", command: {id: OPEN_DECISIONS_COMMAND}},
+            {id: "decisions", title: plotText("scenes.causal.actions.decisions"), icon: "i-lucide-circle-help", command: {id: OPEN_DECISIONS_COMMAND}, toggled: {key: ACTIVE_PAGE_STATE, value: DECISIONS_PAGE}},
         ],
     },
     [ARRANGE_SCENE_ID]: {

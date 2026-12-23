@@ -9,6 +9,7 @@ import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ArrangeIsland from "../components/beats/ArrangeIsland.vue";
 import type ArrangeRhythm from "../components/beats/ArrangeRhythm.vue";
 import type ArrangeStrands from "../components/beats/ArrangeStrands.vue";
+import type CausalHubPage from "../components/beats/CausalHubPage.vue";
 import type CausalNetPage from "../components/beats/CausalNetPage.vue";
 import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
@@ -90,6 +91,19 @@ export const beatFixtures: LabFixture[] = [
             ];
         })(),
         load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/CausalNetPage.vue")).default, "openArrange"),
+    }),
+    defineLabFixture<BeatPartOf<typeof CausalHubPage, "reads" | "client" | "beatsStore" | "state" | "hub" | "open" | "openArrange">>({
+        component: "CausalHubPage",
+        noInput: "各页签的状态由枢纽自己建，读取与共享 store 由夹具给；场景只决定停在哪个页签",
+        scenes: [
+            {id: "net", label: "因果网"},
+            {id: "ledger", label: "伏笔轴"},
+            {id: "secrets", label: "知情表"},
+            {id: "goals", label: "目标表"},
+            {id: "outside", label: "不在因果景里：只有网图，没有页签"},
+            {id: "secrets-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./CausalHubFixture.vue")).default,
     }),
     defineLabFixture<BeatPartOf<typeof ChapterArrangePage, "reads" | "beatsStore" | "openCausalNet">>({
         component: "ChapterArrangePage",
@@ -354,6 +368,7 @@ export const beatFixtures: LabFixture[] = [
                 {id: "hit", label: "查找命中", input: {props: {...base, hit: true}}},
                 {id: "maybe", label: "可能命中（时间只在范围里）", input: {props: {...base, hit: true, maybe: true, timeLabel: "十二年前的夏天", timeIsQuote: true}}},
                 {id: "dimmed", label: "淡化其余时", input: {props: {...base, dimmed: true}}},
+                {id: "actor", label: "演员视角：他此刻信错了", input: {props: {...base, actor: {degree: "misbelieves" as const, label: "信错了", title: "信的是谁写的：信错了，以为是父亲写的"}}}},
             ];
         })(),
         load: async () => {
@@ -373,6 +388,8 @@ export const beatFixtures: LabFixture[] = [
             return [
                 {id: "written", label: "一场三拍，后两拍连着", input: {props: {title: "钟楼夜谈", place: "钟楼", rows}}},
                 {id: "selected", label: "选中其中一拍，键盘焦点在它上面", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(1, {selected: true, kbd: true, tabStop: true})}}},
+                {id: "selected-last", label: "选中最底下那一拍：描边与外框的底角同心", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(2, {selected: true})}}},
+                {id: "actor", label: "演员视角：两拍绑着他的秘密，一拍没有", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: rows.map((row, index) => (index === 0 ? {...row, actor: {degree: "misbelieves" as const, label: "信错了", title: "信的是谁写的：信错了，以为是父亲写的"}} : index === 1 ? {...row, actor: {degree: "knows" as const, label: "知道", title: "钟为什么停：知道"}} : row))}}},
                 {id: "upstream", label: "上游两层亮着", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(1, {lit: true, layerMark: "↑1"}).map((row, index) => (index === 0 ? {...row, lit: true, layerMark: "↑2"} : row))}}},
                 {id: "problem", label: "时间打架、没下文、没写", input: {props: {title: "没有寄出的信", place: "旧码头的雨棚下", rows: [
                     {beatId: "b-meet", text: "沈砚约陆停到旧码头见面", look: "unwritten", tagHue: HUE.old, timeLabel: "第 9 天", tellNote: "", timeConflict: true, warn: true, linkedNext: true},

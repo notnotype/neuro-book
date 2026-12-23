@@ -5,7 +5,8 @@
  * 按主要角色分组列出进行/受挫目标（含隐秘标记、对称冲突、前提知识点与动过章数），支持“也列达成与放弃的”开关、
  * 按持有者筛选、`+ 新建目标` 对话框与快照绑定的锚定浮层就地编辑。
  */
-import {computed, shallowRef} from "vue";
+import {computed, nextTick, onBeforeUnmount, shallowRef} from "vue";
+import type {Component} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
 import {Button, FloatingWindow, Field, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
@@ -24,6 +25,7 @@ import {usePlotText} from "../text";
 import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
 import GoalGroup from "./GoalGroup.vue";
+import HubBar from "./HubBar.vue";
 import ReadFailure from "./ReadFailure.vue";
 
 const props = defineProps<{
@@ -31,6 +33,13 @@ const props = defineProps<{
     client: PlotAuthorClient;
     state: GoalsPageState;
     open: (id: string) => void;
+    /** 在因果景的枢纽里：工具在岛头，“在看”在正文上面，不画页头。 */
+    hub?: boolean;
+}>();
+
+const emit = defineEmits<{
+    /** 枢纽里点“基于某个秘密”：由枢纽换到知情表那一行；单独一页时直接打开条目。 */
+    (event: "reveal-secret", point: string): void;
 }>();
 
 const text = usePlotText();
@@ -61,6 +70,40 @@ const collapsed = (id: string): boolean => state.collapsed.includes(id);
 const toggle = (id: string): void => {
     state.collapsed = collapsed(id) ? state.collapsed.filter((item) => item !== id) : [...state.collapsed, id];
 };
+const goalCount = computed(() => groups.value.reduce((sum, group) => sum + group.goals.length, 0));
+const setPosition = (value: string): void => {
+    state.position = value;
+};
+const setPlanned = (value: boolean): void => {
+    state.planned = value;
+};
+/** 枢纽里是岛头，单独一页是 canon 的页头；工具条插槽两边一样。 */
+const head = computed<{readonly is: Component; readonly props: Record<string, unknown>}>(() => props.hub
+    ? {is: HubBar, props: {label: text("hub.tabs.goals")}}
+    : {is: PageHead, props: {title: text("editorPages.goals.title"), position: state.position, planned: state.planned, wide: true, "onUpdate:position": setPosition, "onUpdate:planned": setPlanned}});
+
+/* ---------- 冲突：跳到对方那个目标 ---------- */
+const root = shallowRef<HTMLElement | null>(null);
+const highlight = shallowRef<string | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+/** 对方在这张表上（可能被“看谁”筛掉了或那一组收着）就滚过去、亮一下；不在（达成了没列出来、持有者不是主要角色）时打开它的条目。 */
+const jumpTo = async (id: string): Promise<void> => {
+    const target = allGroups.value.find((group) => group.goals.some((goal) => goal.id === id));
+    if (target === undefined) {
+        props.open(id);
+        return;
+    }
+    if (holder.value !== null && holder.value !== target.holder) state.holder = null;
+    if (collapsed(target.holder)) toggle(target.holder);
+    await nextTick();
+    root.value?.querySelector(`[data-goal-id="${CSS.escape(id)}"]`)?.scrollIntoView({block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    highlight.value = id;
+    if (highlightTimer !== null) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => (highlight.value = null), 2200);
+};
+onBeforeUnmount(() => {
+    if (highlightTimer !== null) clearTimeout(highlightTimer);
+});
 const failure = computed(() => list.state.value?.error ?? null);
 
 const blockedReason = computed(() => {
@@ -265,38 +308,54 @@ const submitCreate = async (): Promise<void> => {
 </script>
 
 <template>
-    <div class="min-h-full" data-plot-page="goals">
-        <PageHead :title="text('editorPages.goals.title')" :position="state.position" :planned="state.planned" @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)" />
-        <div class="mx-auto max-w-[760px] px-8 py-5 max-[480px]:px-4">
-            <p v-if="props.reads.connection.value === 'no-project'" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
-            <template v-else>
-                <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
-                <template v-else-if="list.state.value.data !== undefined">
-                    <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
-                        <div class="flex min-w-0 max-w-full flex-wrap items-center gap-3">
-                            <Select class="w-48 min-w-0 max-w-full" size="sm" :aria-label="text('goals.holderLabel')" :options="holders" :model-value="holder ?? ALL" @update:model-value="(value: string) => (state.holder = value === ALL ? null : value)" />
-                            <label class="flex min-w-0 flex-wrap items-center gap-1.5 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                                <Switch size="sm" :model-value="state.finished" :aria-label="text('goals.finished')" @update:model-value="(value: boolean) => (state.finished = value)" />{{ text("goals.finished") }}
-                            </label>
-                        </div>
-                        <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-goals-create @click="openCreate">
-                            <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                            <span>{{ text("goals.add") }}</span>
-                        </Button>
-                    </div>
-                    <p v-if="groups.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("goals.empty") }}</p>
-                    <section v-for="group in groups" :key="group.holder" class="mb-6" data-goal-group>
-                        <h2 class="flex items-center gap-2 text-[length:var(--text-md)] font-semibold">
-                            <button type="button" class="i-lucide-chevron-down size-4 text-[var(--text-muted)] transition-transform motion-reduce:transition-none" :class="collapsed(group.holder) ? '-rotate-90' : ''" :aria-expanded="!collapsed(group.holder)" :aria-label="text(collapsed(group.holder) ? 'goals.expand' : 'goals.collapse', {name: nameOf(group.holder)})" @click="toggle(group.holder)" />
-                            <button type="button" class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring" @click="props.open(group.holder)">{{ nameOf(group.holder) }}</button>
-                        </h2>
-                        <GoalGroup v-if="!collapsed(group.holder)" class="mt-2" :goals="group.goals" :attitudes="group.attitudes" :names="names" :chapters="chapters" interactive @open="props.open" @edit-goal="openEditGoal" />
-                    </section>
-                    <Button v-if="list.state.value.more" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
-                </template>
-                <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
-                <ReadFailure v-if="failure !== null" class="mt-4" :failure="failure" @retry="props.reads.retry()" />
+    <div ref="root" class="gp" :class="props.hub ? 'is-hub' : 'min-h-full'" data-plot-page="goals">
+        <component :is="head.is" v-bind="head.props">
+            <template #toolbar>
+                <div v-if="data !== undefined" class="gp-tools">
+                    <Select size="sm" width="11rem" :aria-label="text('goals.holderLabel')" :options="holders" :model-value="holder ?? ALL" @update:model-value="(value: string) => (state.holder = value === ALL ? null : value)" />
+                    <label class="gp-finished">
+                        <Switch size="sm" :model-value="state.finished" :aria-label="text('goals.finished')" @update:model-value="(value: boolean) => (state.finished = value)" />{{ text("goals.finished") }}
+                    </label>
+                    <Button class="gp-create" size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="!canWrite" :title="blockedReason || undefined" data-goals-create @click="openCreate">{{ text("goals.add") }}</Button>
+                </div>
             </template>
+        </component>
+        <div class="gp-body">
+            <div class="gp-column">
+                <p v-if="props.reads.connection.value === 'no-project'" class="gp-note">{{ text("page.unbound") }}</p>
+                <template v-else>
+                    <div v-if="props.hub || groups.length > 0" class="gp-meta">
+                        <PageHead v-if="props.hub" bare :title="text('hub.tabs.goals')" :position="state.position" :planned="state.planned" @update:position="setPosition" @update:planned="setPlanned" />
+                        <span v-if="groups.length > 0" class="gp-total" data-goals-total>{{ text("goals.total", {people: groups.length, goals: goalCount}) }}</span>
+                    </div>
+                    <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="gp-note">{{ text("page.loading") }}</p>
+                    <template v-else-if="list.state.value.data !== undefined">
+                        <p v-if="groups.length === 0" class="gp-note">{{ text("goals.empty") }}</p>
+                        <div v-else class="gp-sheet">
+                            <GoalGroup
+                                v-for="group in groups"
+                                :key="group.holder"
+                                :holder="group.holder"
+                                :goals="group.goals"
+                                :attitudes="group.attitudes"
+                                :names="names"
+                                :chapters="chapters"
+                                :collapsed="collapsed(group.holder)"
+                                :highlight="highlight"
+                                interactive
+                                @toggle="toggle(group.holder)"
+                                @open="props.open"
+                                @conflict="jumpTo"
+                                @based-on="(point: string) => (props.hub ? emit('reveal-secret', point) : props.open(point))"
+                                @edit-goal="openEditGoal"
+                            />
+                        </div>
+                        <Button v-if="list.state.value.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
+                    </template>
+                    <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+                    <ReadFailure v-if="failure !== null" :failure="failure" @retry="props.reads.retry()" />
+                </template>
+            </div>
         </div>
 
         <Popover
@@ -368,3 +427,90 @@ const submitCreate = async (): Promise<void> => {
         </FloatingWindow>
     </div>
 </template>
+
+<style scoped>
+.gp {
+    background: var(--bg-main);
+}
+.gp.is-hub {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+}
+.gp-tools {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+.is-hub .gp-tools {
+    justify-content: flex-end;
+}
+.gp:not(.is-hub) .gp-create {
+    margin-left: auto;
+}
+.gp-finished {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+.gp-body {
+    padding: 20px 28px 40px;
+}
+.is-hub .gp-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: hidden auto;
+}
+.gp-column {
+    display: flex;
+    max-width: 980px;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0 auto;
+}
+.gp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+.gp-total,
+.gp-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+.gp-total {
+    margin-left: auto;
+}
+.gp-note {
+    font-size: var(--text-sm);
+}
+/* 所有角色在同一张纸上，靠空与缩进分开，不一人一张卡 */
+.gp-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding: 20px 22px 24px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-panel);
+    background: var(--bg-panel);
+}
+@media (width <= 480px) {
+    .gp-body {
+        padding: 14px 12px 24px;
+    }
+    .gp-sheet {
+        padding: 14px 10px 16px;
+    }
+}
+</style>

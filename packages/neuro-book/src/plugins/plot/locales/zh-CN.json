@@ -232,11 +232,11 @@
             "reader": "读者",
             "plan": "打算怎么揭"
         },
-        "about": "关于{{name}}",
+        "about": "关于「{{name}}」",
         "other": "别的",
         "noOne": "没有人知道",
         "andMore": "{{list}} 等 {{count}} 人",
-        "readerFrom": "{{degree}}，{{place}}起",
+        "readerFrom": "{{place}}起",
         "revealExplicit": "{{chapter}}明说",
         "revealHint": "{{chapter}}暗示",
         "written": "已写",
@@ -296,7 +296,8 @@
         "createdTitle": "新建秘密「{{name}}」",
         "knowingUpdatedTitle": "更新{{person}}对「{{secret}}」的知情",
         "revealCreatedTitle": "为「{{secret}}」添加揭示",
-        "decisionCreatedTitle": "为「{{secret}}」挂接待定决策"
+        "decisionCreatedTitle": "为「{{secret}}」挂接待定决策",
+        "legend": "图例"
     },
     "ledger": {
         "segments": {
@@ -556,7 +557,12 @@
         "add": "新建目标",
         "holderSelectLabel": "持有者",
         "edit": "编辑",
-        "quickStatus": "状态"
+        "quickStatus": "状态",
+        "count": "{{count}} 条目标",
+        "total": "{{people}} 位角色 · {{goals}} 条目标",
+        "toward": "对{{object}}：",
+        "conflictWith": "冲突 · {{holder}}「{{name}}」",
+        "basedOnPoint": "基于 · {{name}}"
     },
     "attitudes": {
         "title": "态度",
@@ -569,6 +575,7 @@
         "secrets": "保密的事",
         "others": "别的事",
         "how": {
+            "told": "听说",
             "witnessed": "当时在场",
             "read": "读到的",
             "inferred": "推断的",
@@ -726,7 +733,7 @@
     "scenes": {
         "causal": {
             "title": "因果",
-            "description": "整屏看剧情的前因后果，伏笔、知情与待定在左侧",
+            "description": "整屏看剧情的前因后果，伏笔、知情与目标在同一张画布上换着看",
             "actions": {
                 "dualView": "对照编排",
                 "decisions": "待定与约束"
@@ -760,6 +767,22 @@
             "label": "编排右栏",
             "pool": "未讲拍",
             "ideas": "伏笔构想"
+        }
+    },
+    "hub": {
+        "label": "因果景",
+        "tabs": {
+            "net": "因果网",
+            "ledger": "伏笔轴",
+            "secrets": "知情表",
+            "goals": "目标表"
+        },
+        "actor": {
+            "label": "演员视角",
+            "short": "视角",
+            "nobody": "不选人",
+            "empty": "还没有人与秘密有关",
+            "mark": "{{degree}} · {{secret}}"
         }
     }
 }

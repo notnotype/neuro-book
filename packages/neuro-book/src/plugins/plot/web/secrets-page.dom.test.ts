@@ -92,17 +92,19 @@ describe("谁知道什么", () => {
         await waitUntil("表出来", () => wrapper.findAll("[data-secret-row]").length === 3, {timeoutMs: 10_000});
 
         const groups = wrapper.findAll('th[scope="rowgroup"]').map((th) => th.text());
-        expect(groups).toEqual(["关于星瑕", "关于父母"]);
+        expect(groups).toEqual(["关于「星瑕」", "关于「父母」"]);
         // 缺省点名主要角色（持有进行的目标的星瑕）。
         expect(wrapper.findAll('thead th[scope="col"]').map((th) => th.text())).toEqual(["秘密", "星瑕", "别的人", "读者", "打算怎么揭"]);
         const brother = wrapper.findAll("[data-secret-row]").find((row) => row.text().includes("哥哥就是星瑕"))!;
-        expect(brother.find(`[data-cell="${ids["tmp:xia"]!}"]`).text()).toBe("知道");
+        expect(brother.find(`[data-cell="${ids["tmp:xia"]!}"]`).text()).toBe("知道第 1 章");
         expect(brother.text()).toContain("彗（知道）");
         const prisoned = wrapper.findAll("[data-secret-row]").find((row) => row.text().includes("那几年是被软禁"))!;
         expect(prisoned.text()).toContain("星瑾（信错了）");
         expect(prisoned.text()).toContain("没有打算");
         expect(context.state.people).toBeNull();
 
+        // 分段筛选在页头里，页头是异步加载的。
+        await waitUntil("分段筛选出来", () => wrapper.findAll('[role="radio"]').length === 4);
         const noPlan = wrapper.findAll('[role="radio"]').find((radio) => radio.text().startsWith("没打算怎么揭"))!;
         expect(noPlan.text()).toBe("没打算怎么揭2");
         await noPlan.trigger("click");

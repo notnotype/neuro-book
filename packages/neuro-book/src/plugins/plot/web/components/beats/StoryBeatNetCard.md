@@ -37,4 +37,4 @@
 
 ## Props
 
-`text`、`description`、`look`、`tags`（`{id, name, hue}[]`）、`tellNote`（`""`、`"未讲"`、`"讲 N 次"`）、`timeLabel`、`timeIsQuote`、`timeConflict`、`standalone`、`opening`、`people`、`unplaced`、`selected`、`lit`、`dimmed`、`hit`、`maybe`、`touched`、`passing`、`warn`、`layerMark`、`problems`、`tabStop`、`kbd`、`dragHandle`、`recent`。事件：`click`、`dblclick`、`keydown`、`mouseenter`、`mouseleave`、`pointerdown`、`focus`、`problem`。
+`text`、`description`、`look`、`tags`（`{id, name, hue}[]`）、`tellNote`（`""`、`"未讲"`、`"讲 N 次"`）、`timeLabel`、`timeIsQuote`、`timeConflict`、`standalone`、`opening`、`people`、`actor`（演员视角：`{degree, label, title}`，占人物那一格）、`unplaced`、`selected`、`lit`、`dimmed`、`hit`、`maybe`、`touched`、`passing`、`warn`、`layerMark`、`problems`、`tabStop`、`kbd`、`dragHandle`、`recent`。事件：`click`、`dblclick`、`keydown`、`mouseenter`、`mouseleave`、`pointerdown`、`focus`、`problem`。
