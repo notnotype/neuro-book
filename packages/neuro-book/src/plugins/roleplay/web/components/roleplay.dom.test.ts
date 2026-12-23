@@ -1,7 +1,7 @@
 /** 扮演的界面零件（docs/specs/roleplay/trial.md 输出 1、6、7、10、14）：外来文字只当文字画，以及发出、改写、收拢时交出去的内容。 */
 
 import {mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick} from "vue";
 import type {Component} from "vue";
 
@@ -109,6 +109,22 @@ describe("收拢入书", () => {
         const [plan] = dialog.emitted("confirm")![0] as [{chapter: {title: string; text: string}; entries: Array<{name: string}>}];
         expect(plan.chapter).toEqual({title: "沈砚 · 选段", text: "改过的正文"});
         expect(plan.entries.map((entry) => entry.name)).toEqual(["雾港灯塔"]);
+    });
+
+    it("没动过直接关；有候选或改过时先问，放弃了才关", async () => {
+        const untouched = show(HarvestDialog, {picks: PICKS, name: "沈砚", target: "星瑕"});
+        await nextTick();
+        await confirm("取消");
+        expect(untouched.emitted("close")).toHaveLength(1);
+        opened.pop()!.unmount();
+
+        const dialog = show(HarvestDialog, {picks: PICKS, name: "沈砚", target: "星瑕", candidates: CANDIDATES});
+        await nextTick();
+        await confirm("取消");
+        expect(dialog.emitted("close")).toBeUndefined();
+        await vi.waitFor(() => expect(document.querySelector("[role=alertdialog]")).not.toBeNull());
+        [...document.querySelectorAll<HTMLElement>("[role=alertdialog] button")].find((button) => button.textContent?.trim() === "放弃")!.click();
+        await vi.waitFor(() => expect(dialog.emitted("close")).toHaveLength(1));
     });
 
     it("没有打开作品时只能复制正文", async () => {

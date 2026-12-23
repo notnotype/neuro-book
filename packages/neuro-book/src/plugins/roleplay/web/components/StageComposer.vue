@@ -155,6 +155,11 @@ function onKey(event: KeyboardEvent): void {
         justify-content: flex-end;
     }
 
+    /* 窄屏上写作搭子收成的头像缺省停在右下角，正好在“发送”上面：给它让出一格。 */
+    .rp-composer__buttons {
+        padding-right: 48px;
+    }
+
     .rp-composer__input {
         flex-basis: 100%;
     }

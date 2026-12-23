@@ -66,6 +66,7 @@ function onDrop(event: DragEvent): void {
 </script>
 
 <template>
+    <!-- 挡页面：确认，陌生文件先看检查结果再决定导不导入 -->
     <ModalDialog
         open
         :title="text('import.title')"
@@ -76,6 +77,7 @@ function onDrop(event: DragEvent): void {
         :busy="state.step === 'review' && state.busy"
         :status="state.step === 'review' ? state.error : ''"
         :confirm-label="text('import.confirm')"
+        show-cancel
         :cancel-label="text('common.cancel')"
         data-rp-import-dialog
         @request-close="emit('close')"

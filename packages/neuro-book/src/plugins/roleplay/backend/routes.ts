@@ -18,7 +18,8 @@ const SAFE_HEADERS = {"Content-Security-Policy": "sandbox", "X-Content-Type-Opti
 const IDLE_MS = 30_000;
 /** 读体与解析都占内存，同时至多两份。 */
 const ACTIVE_MAX = 2;
-const STATUS: Readonly<Record<ImportFailureCode, number>> = {"not-a-card": 422, "unsupported-spec": 422, "corrupt": 422, "limit-exceeded": 413, "too-large": 413, "busy": 429, "cross-site": 403, "timeout": 408, "unavailable": 503};
+/** 文件读得到而不是能用的卡，是检查的正常结论，照 200 答：用非 2xx 时浏览器控制台会记成出错。 */
+const STATUS: Readonly<Record<ImportFailureCode, number>> = {"not-a-card": 200, "unsupported-spec": 200, "corrupt": 200, "limit-exceeded": 200, "too-large": 413, "busy": 429, "cross-site": 403, "timeout": 408, "unavailable": 503};
 
 const refuse = (code: ImportFailureCode, detail: string): Response => Response.json({ok: false, code, detail} satisfies ImportAnswer, {status: STATUS[code], headers: SAFE_HEADERS});
 

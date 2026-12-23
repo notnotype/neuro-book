@@ -39,8 +39,7 @@ const groups = computed(() => [
 ].filter((group) => group.rows.length > 0 || group.id === "active"));
 const noteOf = (row: LoreRow): string => (row.state === "constant" ? text("island.constant") : row.state === "pinned" ? text("island.pinned") : row.words.length > 0 ? text("island.words", {words: row.words.slice(0, 6).join("、")}) : "");
 const share = computed(() => (props.game === null || props.game.lore.limit === 0 ? 0 : Math.min(1, props.game.lore.chars / props.game.lore.limit)));
-const rounds = computed(() => props.game?.branches.find((branch) => branch.current)?.rounds ?? 0);
-const defaultName = computed(() => text("island.defaultSave", {count: rounds.value}));
+const defaultName = computed(() => text("island.defaultSave", {count: props.game?.rounds ?? 0}));
 const locked = computed(() => props.game?.run !== null);
 const at = computed(() => (props.tabsAt instanceof HTMLElement ? props.tabsAt : null));
 

@@ -248,7 +248,6 @@ export class RoleplayService {
         });
         const world = await this.#worldHits(game, path);
         const ends = leaves(game);
-        const current = game.head === null ? null : latestLeaf(game, game.head);
         return done({
             id,
             name: game.name,
@@ -257,7 +256,8 @@ export class RoleplayService {
             nodes,
             earlier: from,
             head: game.head,
-            branches: ends.slice(0, BRANCHES_MAX).map((leaf) => ({node: leaf.id, excerpt: excerptOf(leaf.text), rounds: roundsOf(pathTo(game, leaf.id)), at: leaf.at, current: leaf.id === current})),
+            rounds: roundsOf(path),
+            branches: ends.slice(0, BRANCHES_MAX).map((leaf) => ({node: leaf.id, excerpt: excerptOf(leaf.text), rounds: roundsOf(pathTo(game, leaf.id)), at: leaf.at, current: leaf.id === game.head})),
             saves: [...game.saves],
             picks: game.picks.length,
             lore: loreView(stored.card, game, path, budgetFor(model), world),

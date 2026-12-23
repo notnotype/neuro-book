@@ -350,6 +350,8 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .rp-stage__latest {
     align-self: center;
+    background: var(--bg-panel);
+    box-shadow: var(--shadow-float);
 }
 
 .rp-picks {

@@ -12,7 +12,7 @@ import type {RoleplayRemote} from "./store";
 const node = (id: string): StageNode => ({id, kind: "host", text: id, at: 0, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: []});
 const view = (id: string, ids: readonly string[], earlier = 0): GameView => ({
     id, name: id, card: {id: "c", name: "灯塔", creator: "", tags: [], cover: false, entries: 0, openings: 1, excerpt: "", removed: 0, importedAt: 0},
-    player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, branches: [], saves: [], picks: 0,
+    player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, rounds: 0, branches: [], saves: [], picks: 0,
     lore: {chars: 0, limit: 10, rows: [], more: 0}, project: null, run: null, failure: null, model: {name: "m", problem: null},
 });
 const ok = <T>(value: T) => ({ok: true as const, value});

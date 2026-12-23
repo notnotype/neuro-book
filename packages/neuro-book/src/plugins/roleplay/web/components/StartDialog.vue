@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Field, Input, ModalDialog, Textarea} from "@notnotype/nb-ui/components";
+import {Field, FloatingWindow, Input, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref, useId} from "vue";
 
 import {NAME_MAX, PLAYER_NOTE_MAX} from "../../shared/contracts";
@@ -25,22 +25,22 @@ function confirm(): void {
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
         open
         :title="text('start.title')"
         :width="600"
         :dirty="name !== '' || player !== '' || note !== ''"
-        :close-on-request="false"
         :busy="busy"
         :status="error"
         :confirm-label="text('start.confirm')"
+        show-cancel
         :cancel-label="text('common.cancel')"
         data-rp-start-dialog
-        @request-close="emit('close')"
+        @update:open="(value: boolean) => value || emit('close')"
         @confirm="confirm"
     >
-        <template #description>{{ detail.card.name }}</template>
         <form class="rp-start" @submit.prevent="confirm">
+            <p class="rp-start__card">{{ detail.card.name }}</p>
             <div class="rp-start__names">
                 <Field :label="text('start.name')"><Input v-model="name" :maxlength="NAME_MAX" :placeholder="defaultName" data-rp-game-name /></Field>
                 <Field :label="text('start.player')"><Input v-model="player" :maxlength="NAME_MAX" :placeholder="text('start.defaultPlayer')" data-rp-player-name /></Field>
@@ -56,7 +56,7 @@ function confirm(): void {
             </fieldset>
             <button type="submit" hidden />
         </form>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>
@@ -64,6 +64,13 @@ function confirm(): void {
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+.rp-start__card {
+    margin: 0;
+    font-family: var(--rp-font-prose);
+    font-size: var(--text-lg);
+    overflow-wrap: anywhere;
 }
 
 .rp-start__names {

@@ -33,7 +33,7 @@ export const LORE: LoreRow[] = [
 
 export const GAME: GameView = {
     id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
-    nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4",
+    nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4", rounds: 1,
     branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
     picks: 2, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},

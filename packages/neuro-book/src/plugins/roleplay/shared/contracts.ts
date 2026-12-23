@@ -136,6 +136,9 @@ const GameViewSchema = Type.Object({
     nodes: Type.Array(StageNodeSchema),
     earlier: Type.Integer(),
     head: Nullable(Id),
+    /** 当前位置之前主持回复了几段。 */
+    rounds: Type.Integer(),
+    /** 各条走向的末尾；停在半路时没有一条是 `current`，选回去就能接着演。 */
     branches: Type.Array(BranchSchema),
     saves: Type.Array(SaveSchema),
     picks: Type.Integer(),

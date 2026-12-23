@@ -62,7 +62,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
                 </div>
             </Teleport>
             <Input v-model="query" size="sm" icon-class="i-lucide-search" clearable :placeholder="text('library.search')" :aria-label="text('library.search')" />
-            <TagFilter v-model="tag" :tags="tags" />
+            <TagFilter v-model="tag" :tags="tags" class="rp-rail__tags" />
         </div>
         <div ref="scroller" class="rp-rail__scroll" tabindex="-1">
             <p v-if="library === null && error === ''" class="rp-rail__note" role="status">{{ text("common.loading") }}</p>
@@ -136,6 +136,10 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
     padding: 8px 12px;
 }
 
+.rp-rail__tags {
+    margin: -4px;
+}
+
 .rp-rail__actions {
     display: flex;
     justify-content: flex-end;
@@ -146,7 +150,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
     flex: 1;
     overflow: hidden auto;
     min-height: 0;
-    padding: 0 8px 12px;
+    padding: 4px 8px 12px;
     outline: none;
     scrollbar-width: none;
 }
@@ -276,6 +280,27 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
 .rp-row:hover :deep(.rp-row__menu),
 .rp-row:focus-within :deep(.rp-row__menu) {
     opacity: 1;
+}
+
+/* 有指针时菜单盖在箭头与轮数上，不占位；触屏上一直可见，照常排。 */
+@media (hover: hover) {
+    .rp-row :deep(.rp-row__menu) {
+        position: absolute;
+        right: 6px;
+        margin: 0;
+    }
+
+    .rp-row__chevron,
+    .rp-row__rounds {
+        transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+    }
+
+    .rp-row:hover .rp-row__chevron,
+    .rp-row:focus-within .rp-row__chevron,
+    .rp-row:hover .rp-row__rounds,
+    .rp-row:focus-within .rp-row__rounds {
+        opacity: 0;
+    }
 }
 
 @media (hover: none) {

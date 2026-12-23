@@ -17,9 +17,11 @@ const text = useRoleplayText();
 .rp-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
+    gap: 6px 2px;
     overflow: hidden;
-    max-height: 54px;
+    /* 两行；四周留出聚焦光晕的位置，免得被自己裁掉。 */
+    max-height: 66px;
+    padding: 4px;
     min-width: 0;
 }
 

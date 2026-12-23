@@ -117,7 +117,9 @@ function onKey(event: KeyboardEvent): void {
     padding-block: 10px 12px;
 }
 
+/* 自己当容器：动作收不收成图标看这一行够不够宽，不靠外面是谁。 */
 .rp-turn__head {
+    container: rp-turn / inline-size;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -265,7 +267,9 @@ function onKey(event: KeyboardEvent): void {
     .rp-turn.is-director {
         padding-inline: 14px;
     }
+}
 
+@container rp-turn (max-width: 500px) {
     .rp-turn__label {
         position: absolute;
         overflow: hidden;

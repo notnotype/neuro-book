@@ -61,7 +61,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
                 </div>
                 <template v-else>
                     <div class="rp-shelf__filter">
-                        <TagFilter v-model="tag" :tags="tags" />
+                        <TagFilter v-model="tag" :tags="tags" class="rp-shelf__tags" />
                         <span class="rp-shelf__count">{{ text("shelf.count", {count: library.cards.length}) }}</span>
                     </div>
                     <ul class="rp-shelf__grid">
@@ -151,6 +151,10 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
     display: flex;
     align-items: flex-start;
     gap: 16px;
+}
+
+.rp-shelf__tags {
+    margin: -4px;
 }
 
 .rp-shelf__count {

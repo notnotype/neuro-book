@@ -79,7 +79,7 @@ export function stageHost(desk: Desk): Component {
                     onPick: (node: string, picked: boolean) => void store.act((remote, id) => remote.pick({game: id, node, picked})),
                     onRewrite: (node: string, value: string) => void store.act((remote, id) => remote.rewrite({game: id, node, text: value})),
                     onEarlier: () => void store.showEarlier(),
-                    shelfOpen: () => store.showShelf(),
+                    onShelf: () => store.showShelf(),
                     onLore: () => desk.showLore(),
                     onModels: () => desk.openModels(),
                     onClearPicks: () => void store.act((remote, id) => remote.clearPicks({game: id})),

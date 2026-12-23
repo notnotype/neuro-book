@@ -35,6 +35,8 @@ const withChapter = ref(props.picks.some(inDraft));
 const edited = ref<string | null>(null);
 const body = computed(() => edited.value ?? draftText(props.picks, chosen.value));
 const lore = ref<LoreDraft[]>([]);
+/** 候选关掉就没了，再要得重新请求模型，所以也算没保存的。 */
+const dirty = computed(() => edited.value !== null || title.value !== text("harvest.defaultTitle", {name: props.name}) || lore.value.length > 0);
 const editing = ref<number | null>(null);
 watch(() => props.candidates, (found) => {
     lore.value = (found ?? []).map((item, index) => ({id: index, name: item.name, kind: item.kind, text: item.text, checked: true}));
@@ -66,20 +68,21 @@ function change(id: number, patch: Partial<LoreDraft>): void {
 </script>
 
 <template>
+    <!-- 挡页面：确认，写进作品前先看、先改，点头才写；框里是写什么的预览，要与页面隔开 -->
     <ModalDialog
         open
         :title="text('harvest.title')"
         :width="picks.length === 0 ? 420 : 920"
         :show-footer="picks.length > 0"
-        :dirty="edited !== null || lore.length > 0"
-        :close-on-request="false"
+        :dirty="dirty"
         :busy="busy"
         :status="error"
         :confirm-label="target === '' ? text('harvest.copy') : text('harvest.confirm', {title: target})"
+        show-cancel
         :cancel-label="text('common.cancel')"
         :confirm-disabled="target === '' ? body.trim() === '' : blocked"
         data-rp-harvest-dialog
-        @request-close="emit('close')"
+        @update:open="(value: boolean) => value || emit('close')"
         @confirm="target === '' ? emit('copy', body) : emit('confirm', plan)"
     >
         <template #description>{{ target === "" ? text("harvest.noProject") : text("harvest.target", {title: target}) }}</template>
@@ -140,8 +143,8 @@ function change(id: number, patch: Partial<LoreDraft>): void {
                 </section>
             </div>
         </div>
-        <template #footer-leading>
-            <span class="rp-harvest__will" role="status" data-rp-will-write>{{ target === "" ? "" : willWrite }}</span>
+        <template #footer-leading="{fillsRow}">
+            <span class="rp-harvest__will" :class="{'rp-harvest__will--row': fillsRow}" role="status" data-rp-will-write>{{ target === "" ? "" : willWrite }}</span>
         </template>
     </ModalDialog>
 </template>
@@ -151,6 +154,7 @@ function change(id: number, patch: Partial<LoreDraft>): void {
     display: grid;
     grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr);
     gap: 28px;
+    padding-top: 14px;
 }
 
 .rp-harvest ul {
@@ -325,6 +329,12 @@ textarea.rp-harvest__draft {
     margin: 0;
     font-size: var(--text-sm);
     color: var(--text-secondary);
+}
+
+/* 页脚按钮平分整行时（窄屏），这句话自己占一行，不和按钮挤。 */
+.rp-harvest__will--row {
+    flex: 1 0 100%;
+    padding-bottom: 8px;
 }
 
 @media (width < 720px) {
