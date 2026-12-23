@@ -7,7 +7,7 @@ import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, sh
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {createMarkdownEditorExtensions, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
+import {closeInlineDraft, createMarkdownEditorExtensions, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -446,6 +446,8 @@ const leave = (binding: TextEditorBinding): void => {
         // 控件卸载（拆分、移动标签）时批注层来不及清：编辑器卸载后它已经读不了 `editor.view`，所以在这里一并清。
         releaseSelection(editor);
         markShownComment(editor, null);
+        // 没采纳的 AI 改稿只是画在正文上的，换回来不续：它盖着的原文可能已经被别处改了。
+        closeInlineDraft(editor);
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
     }
@@ -596,7 +598,7 @@ const requestNewProperty = (): void => {
 const onBodyKeydown = (event: KeyboardEvent): void => {
     if (event.key !== "ArrowUp" || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const current = editor;
-    if (current === null || properties.value === null || !current.state.selection.empty) return;
+    if (current === null || properties.value === null || !current.state.selection.empty || !current.isFocused) return;
     if (current.state.selection.from !== Selection.atStart(current.state.doc).from) return;
     event.preventDefault();
     properties.value.focusLast();
@@ -805,7 +807,7 @@ onBeforeUnmount(() => {
                 <div ref="root" @keydown="onBodyKeydown"></div>
             </div>
         </div>
-        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :media="media" />
+        <MarkdownMenus v-if="menus !== null" ref="menuLayer" :editor="currentEditor" :scroller="scroller" :editing="editing" :menus="menus" :readonly="props.readonly" :binding="props.visible ? props.binding?.token ?? null : null" :margin-drawn="marginDrawn" :sheet="sheet" :base="viewHost.base" :address="props.visible ? props.binding?.address.value ?? null : null" :media="media" />
         <ImagePreviewDialog
             v-if="stickerPreview !== null"
             v-model:open="stickerPreviewOpen"

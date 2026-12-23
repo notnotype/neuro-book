@@ -218,6 +218,8 @@ export interface EditorMenus {
     shortcut(action: EditingActionId): string | null;
     /** 这个键盘事件是不是该动作目录里写的快捷键（按物理键位、按平台映射 Mod；AltGr、组字中不算）。 */
     matches(action: EditingActionId, event: KeyEventLike): boolean;
+    /** 这个键盘事件是不是写着的键位（不在动作目录里的，例如正文里 AI 的键）。规则同 `matches`。 */
+    keyMatches(keybinding: string, event: KeyEventLike): boolean;
     /** 这条命令此刻在目录里：t09 登记 `nbook.edit.link` 之前，链接按钮不出现。 */
     has(command: string): boolean;
     /** 经命令服务执行编辑动作。 */

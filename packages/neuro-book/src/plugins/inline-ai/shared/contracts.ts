@@ -1,0 +1,126 @@
+/**
+ * `nbook.inline-ai` 的合同（docs/specs/workbench/inline-ai.md）：正文里按选区改写、接着写。服务端只做一件事：收下这次要的原文、前后文与
+ * 作者勾选的参考，调一次模型，把文字流回来；它不建会话、不记历史、不读作品文件。浏览器服务 `inlineAiKey` 给正文编辑器用，剧情插件把
+ * “这一章的拍、知情与伏笔”登记进来，两边互不认识。两端共用，不碰 DOM、Bun 与 Node API。
+ */
+
+import type {Ref} from "@vue/reactivity";
+import {Type} from "typebox";
+import type {Static} from "typebox";
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+
+import type {AiAssist} from "nbook/plugins/onboarding/shared/contracts";
+
+export type {AiAssist};
+
+export const INLINE_AI_PLUGIN = "nbook.inline-ai";
+
+/** 一次最多改这么多字：再长就该交给写作助手，逐字对照也看不过来。 */
+export const INLINE_SELECTION_MAX = 4000;
+/** 带给模型的前文与后文各多少字。 */
+export const INLINE_BEFORE_CHARS = 3000;
+export const INLINE_AFTER_CHARS = 800;
+export const INLINE_INSTRUCTION_MAX = 1000;
+
+const NOTES = {maxItems: 40};
+const InlineRequestSchema = Type.Object({
+    /** `rewrite` 改写 `selection`；`continue` 接在 `before` 后面写一段；`beat` 按 `beat` 这一拍写。 */
+    task: Type.Union([Type.Literal("rewrite"), Type.Literal("continue"), Type.Literal("beat")]),
+    /** 作者写的要求；可以为空。 */
+    instruction: Type.String({maxLength: INLINE_INSTRUCTION_MAX}),
+    selection: Type.String({maxLength: INLINE_SELECTION_MAX}),
+    before: Type.String({maxLength: INLINE_BEFORE_CHARS}),
+    after: Type.String({maxLength: INLINE_AFTER_CHARS}),
+    beat: Type.String({maxLength: 1000}),
+    /** 作者勾选的参考：本章的拍、在场人物各知道什么、伏笔。没勾的是空数组。 */
+    beats: Type.Array(Type.String({maxLength: 400}), NOTES),
+    knowing: Type.Array(Type.String({maxLength: 400}), NOTES),
+    foreshadows: Type.Array(Type.String({maxLength: 400}), NOTES),
+    /** 上一版；第一次写时为空。 */
+    previous: Type.String({maxLength: INLINE_SELECTION_MAX * 3}),
+    /** 为真是在上一版上按 `instruction` 接着改（“继续微调”），为假是照原来的要求另写一版。 */
+    refine: Type.Boolean(),
+}, {additionalProperties: false});
+export type InlineRequest = Static<typeof InlineRequestSchema>;
+
+/**
+ * 没写成的几类原因：`unconfigured` 是还没有能用的模型（没选、没密钥、角色没绑），界面引导去设置；`auth`、`quota`、`rate-limit`、`network` 各自有
+ * 不同的下一步；其余归 `provider`。
+ */
+const FailureSchema = Type.Union([Type.Literal("unconfigured"), Type.Literal("auth"), Type.Literal("quota"), Type.Literal("rate-limit"), Type.Literal("network"), Type.Literal("provider")]);
+export type InlineFailure = Static<typeof FailureSchema>;
+
+const InlineResultSchema = Type.Union([
+    /** `cut`：撞上输出上限，文字停在半截。 */
+    Type.Object({outcome: Type.Literal("text"), text: Type.String(), cut: Type.Boolean()}, {additionalProperties: false}),
+    Type.Object({outcome: Type.Literal("failed"), reason: FailureSchema}, {additionalProperties: false}),
+    Type.Object({outcome: Type.Literal("aborted")}, {additionalProperties: false}),
+]);
+export type InlineResult = Static<typeof InlineResultSchema>;
+
+/** 认一次生成：窗口自己取，方法与事件用同一个。 */
+const GenerationId = Type.String({pattern: "^[A-Za-z0-9-]{8,64}$"});
+
+export const inlineAiContract = defineRemoteService({
+    id: "nbook.inline-ai/writer",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        /** 写一次。返回的 `text` 是完整的稿，事件只是边写边看；断线重连后事件可能缺一截，以返回的为准。取消经调用的 `signal`。 */
+        generate: {input: Type.Object({id: GenerationId, request: InlineRequestSchema}, {additionalProperties: false}), output: InlineResultSchema, effect: "write"},
+    },
+    events: {
+        /** 新来的一截；`at` 是它在全文里从第几个字符开始，对不上的（漏过一截）丢掉。 */
+        delta: {filter: Type.Object({id: GenerationId}, {additionalProperties: false}), payload: Type.Object({id: GenerationId, at: Type.Integer({minimum: 0}), text: Type.String()}, {additionalProperties: false})},
+    },
+});
+
+// ── 浏览器服务 ──
+
+/** 本章的一拍，作者给起稿菜单与续写用。 */
+export interface InlineBeat {
+    readonly id: string;
+    /** 在本章里第几拍，从 1 起。 */
+    readonly order: number;
+    readonly text: string;
+    /** 交给模型的完整说法（带人物、地点、说明）。 */
+    readonly detail: string;
+    readonly written: boolean;
+}
+
+/** 在场的某人还不知道（或误信、起疑）的一件事：写的时候不能让他露出知道的样子。 */
+export interface InlineKnowing {
+    readonly id: string;
+    /** 一句给作者看的话，例如“林汐还不知道灯塔是谁点的”。 */
+    readonly text: string;
+    /** 作者标了保密的排在前面，提醒那一行优先写它。 */
+    readonly guarded: boolean;
+}
+
+/** 正在写的这一章的参考；不是一章、作品没有剧情数据时各项为空。 */
+export interface InlineChapter {
+    readonly beats: Readonly<Ref<readonly InlineBeat[]>>;
+    readonly knowing: Readonly<Ref<readonly InlineKnowing[]>>;
+    readonly foreshadows: Readonly<Ref<readonly string[]>>;
+}
+
+/** 剧情插件登记的一份来源：`open` 在组件的 `setup`（或 effect 作用域）里调用，监听跟着它一起停。 */
+export interface InlineChapterSource {
+    open(address: Readonly<Ref<string | null>>): InlineChapter;
+}
+
+export interface InlineAiService {
+    /** 作者选的 AI 辅助程度；没装引导插件时是缺省的“轻量协作”。 */
+    readonly assist: Readonly<Ref<AiAssist>>;
+    readonly chapterSource: Readonly<Ref<InlineChapterSource | null>>;
+    /** 登记章的参考来源，返回撤下它的函数；只认最后登记的一份。 */
+    registerChapterSource(source: InlineChapterSource): () => void;
+    /** 写一次；`onText` 收到此刻为止的全文。连不上服务端时算 `network`。 */
+    generate(request: InlineRequest, options: {readonly signal: AbortSignal; readonly onText: (text: string) => void}): Promise<InlineResult>;
+}
+
+export const inlineAiKey: ServiceKey<InlineAiService> = defineServiceKey<InlineAiService>("nbook.inline-ai/inline-ai");

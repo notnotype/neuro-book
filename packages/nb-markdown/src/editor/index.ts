@@ -15,6 +15,8 @@ export type {EditingAction, EditingArgs} from "./editing-actions";
 export {addBlockComment, canCommentBlockAt, commentsAt, commentsAtPos, commentsEndingAt, findComment, gotoComment, listComments, markShownComment, MarkdownCommentMarkers, MarkdownShownComment, matchComment, nextTerritory, refOf, removeComment, SHOWN_COMMENT_CLASS, setCommentBody, territoryAt, territoryOf} from "./comments";
 export type {CommentInfo, CommentRef} from "./comments";
 export {holdBlock, holdCaret, holdSelection, releaseSelection} from "./held-selection";
+export {applyInlineDraft, closeInlineDraft, DRAFT_ATOM, inlineDraft, inlineDraftSource, openInlineDraft, resetInlineDraft, reviewInlineDraft, streamInlineDraft} from "./inline-draft";
+export type {InlineDraftKind, InlineDraftLabels, InlineDraftSource, InlineDraftView} from "./inline-draft";
 export {selectRubyAt, selectedRubyText} from "./ruby-text";
 export {createMarkdownEditorExtensions} from "./markdown-editor-extensions";
 export type {MarkdownEditorExtensionOptions} from "./markdown-editor-extensions";

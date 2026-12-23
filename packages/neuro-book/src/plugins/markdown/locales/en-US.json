@@ -1,5 +1,61 @@
 {
     "image": {
         "missing": "{{name}} (not in the work, not shown)"
+    },
+    "ai": {
+        "region": "Rewrite request",
+        "regionInsert": "Continue writing",
+        "rewrite": "Rewrite",
+        "expand": "Expand",
+        "tone": "Change tone",
+        "handoff": "Hand to companion",
+        "expandPreset": "Expand this with action, expression and sensory detail; keep the plot",
+        "tonePreset": "Change the tone to: ",
+        "placeholder": "How should this passage change?",
+        "placeholderInsert": "What happens next?",
+        "placeholderBeat": "Anything to add for this beat?",
+        "generate": "Rewrite",
+        "generateInsert": "Write",
+        "cancel": "Cancel",
+        "stop": "Stop",
+        "contexts": "Include while writing",
+        "context": {
+            "beats": "Chapter beats",
+            "knowing": "Who knows what",
+            "foreshadows": "Foreshadowing"
+        },
+        "caution": "Keep in mind: {{text}}",
+        "tooLong": "Select at most {{count}} characters at a time",
+        "writing": "Writing",
+        "review": "Rewrite comparison",
+        "reviewInsert": "New draft",
+        "stat": "{{accepted}} of {{total}} changes kept",
+        "statOne": "1 change",
+        "statInsert": "{{count}} characters",
+        "same": "Same as the original",
+        "cut": "Stopped partway",
+        "accept": "Accept",
+        "reject": "Reject",
+        "again": "Try again",
+        "refine": "Refine further",
+        "refineSend": "Revise with this request",
+        "previous": "Previous version",
+        "next": "Next version",
+        "version": "Version {{at}} of {{total}}",
+        "hunkAccept": "Accept this change",
+        "hunkReject": "Keep the original",
+        "applied": "Rewrite accepted",
+        "appliedInsert": "Draft added to the text",
+        "undo": "Undo",
+        "dismiss": "Dismiss",
+        "settings": "Open settings",
+        "failure": {
+            "unconfigured": "No writing model is set up yet",
+            "auth": "The model service rejected this key",
+            "quota": "The model service is out of quota",
+            "rate-limit": "Too many requests; try again shortly",
+            "network": "Can't reach the model service",
+            "provider": "The model returned nothing this time; try again"
+        }
     }
 }

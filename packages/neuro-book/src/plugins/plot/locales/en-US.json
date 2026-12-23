@@ -796,5 +796,11 @@
         "guard": "Watch",
         "foreshadow": "Foreshadowing",
         "beat": "Beat {{index}}"
+    },
+    "inline": {
+        "unaware": "{{person}} doesn't know yet: {{point}}",
+        "suspects": "{{person}} only suspects: {{point}}",
+        "misbelieves": "{{person}} is wrong about: {{point}}",
+        "believes": "{{person}} believes {{belief}}; the truth is {{point}}"
     }
 }

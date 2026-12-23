@@ -10,6 +10,7 @@ import type {StickerPickerItem} from "nbook/plugins/stickers/shared/contracts";
 
 import {nbookTargets} from "../../host";
 import type {MarkdownMedia} from "../../media";
+import {markdownInlineAiKey} from "../../parts/inline-ai";
 import {markdownStickerPickerKey} from "../../parts/stickers";
 
 import MarkdownCommentLayer from "./comments/MarkdownCommentLayer.vue";
@@ -21,6 +22,8 @@ import MarkdownSlashMenu from "./MarkdownSlashMenu.vue";
 import MarkdownStickerCard from "./MarkdownStickerCard.vue";
 import MarkdownStickerMenu from "./MarkdownStickerMenu.vue";
 import MarkdownTextPrompt from "./MarkdownTextPrompt.vue";
+import {HANDOFF_COMMAND, INLINE_AI_KEY} from "./inline-ai/entries";
+import MarkdownInlineAi from "./inline-ai/MarkdownInlineAi.vue";
 import {altOfName, altOfUrl} from "./image-card-text";
 import {linkRequest} from "./link-input";
 import {selectionAnchor} from "./selection-anchor";
@@ -38,6 +41,8 @@ const props = defineProps<{
     sheet: EditorMarginSheet | null;
     /** 此刻正在编辑的文件的地址：链接与图片写成相对它的地址（输出 57）。按函数取，换文档不重建。 */
     base: () => string | null;
+    /** 同一个地址，响应式的：正文里的 AI 按它读这一章的剧情。控件藏着时为 null。 */
+    address: string | null;
     /** 插图能力（输出 54、58）：null 是宿主没有提供，插图卡片只能插入网址的图片。 */
     media: MarkdownMedia | null;
 }>();
@@ -51,6 +56,11 @@ const picker = inject(markdownStickerPickerKey, null);
 const stickerOpen = ref(false);
 /** 卡片与选择器开着：选区菜单不显示，批注浮层不弹。 */
 const cardOpen = computed(() => prompting.value !== null || imageOpen.value || stickerOpen.value);
+/** 正文里的 AI（docs/specs/workbench/inline-ai.md）：没装那个插件、作者选了“纯手搓”时没有任何入口。 */
+const inlineAi = inject(markdownInlineAiKey, null);
+const aiLayer = useTemplateRef<InstanceType<typeof MarkdownInlineAi>>("aiLayer");
+const aiActive = ref(false);
+const aiEntries = computed(() => (inlineAi === null || inlineAi.assist.value === "manual" ? null : {shortcut: props.menus.keyLabel(INLINE_AI_KEY), handoff: props.menus.has(HANDOFF_COMMAND)}));
 /** 光标在链接里的卡片：有没有“去掉链接”、碰到的几条地址是否不同（不同时不预填、不能确认）。 */
 const linkMixed = ref(false);
 const commentLayer = useTemplateRef<InstanceType<typeof MarkdownCommentLayer>>("commentLayer");
@@ -164,11 +174,19 @@ function onPointerDown(event: PointerEvent): void {
  */
 function onKeyDown(event: KeyboardEvent): void {
     const editor = props.editor;
-    if (editor === null || props.readonly || event.isComposing || !props.menus.matches("link", event)) return;
-    if (!(event.target instanceof Node) || !editor.view.dom.contains(event.target) || !props.editing.enabled("link")) return;
+    if (editor === null || props.readonly || event.isComposing) return;
+    if (!(event.target instanceof Node) || !editor.view.dom.contains(event.target)) return;
+    // 改写与续写（Ctrl+J）：开着时再按是回到输入框，所以焦点在草稿的界面里也算。开不了（代码块里、已在审阅）时不拦。
+    if (aiEntries.value !== null && props.menus.keyMatches(INLINE_AI_KEY, event)) {
+        if (aiLayer.value?.open({task: editor.state.selection.empty ? "continue" : "rewrite"}) === true) event.preventDefault();
+        return;
+    }
+    // 草稿的输入框也在编辑器的 DOM 里，但不是正文。
+    if (!props.menus.matches("link", event) || inlineDraftHostOf(event.target) || !props.editing.enabled("link")) return;
     event.preventDefault();
     openPrompt("link");
 }
+const inlineDraftHostOf = (target: Node): boolean => (target instanceof Element ? target : target.parentElement)?.closest("[data-inline-draft-host]") != null;
 let detach: (() => void) | null = null;
 watch(() => props.scroller, (scroller) => {
     detach?.();
@@ -286,7 +304,9 @@ defineExpose({
         :menus="props.menus"
         :readonly="props.readonly"
         :binding="props.binding"
-        :suspended="cardOpen || commentWriting"
+        :suspended="cardOpen || commentWriting || aiActive"
+        :ai="aiEntries"
+        @ai="(action) => aiLayer?.act(action)"
         @prompt="(action) => (action === 'comment' ? commentLayer?.beginAdd() : openPrompt(action))"
     />
     <MarkdownSlashMenu
@@ -335,7 +355,7 @@ defineExpose({
         :menus="props.menus"
         :readonly="props.readonly"
         :binding="props.binding"
-        :blocked="cardOpen || contextOpen"
+        :blocked="cardOpen || contextOpen || aiActive"
         :margin-drawn="props.marginDrawn"
         :sheet="props.sheet"
         @writing="(writing) => { commentWriting = writing; }"
@@ -375,5 +395,16 @@ defineExpose({
         :picker="picker"
         @pick="pickSticker"
         @close="closeSticker"
+    />
+    <MarkdownInlineAi
+        v-if="inlineAi !== null"
+        ref="aiLayer"
+        :editor="props.editor"
+        :menus="props.menus"
+        :service="inlineAi"
+        :readonly="props.readonly"
+        :binding="props.binding"
+        :address="props.address"
+        @active="(active) => { aiActive = active; }"
     />
 </template>

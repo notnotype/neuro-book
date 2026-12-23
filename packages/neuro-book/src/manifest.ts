@@ -20,6 +20,7 @@ import {descriptor as files} from "./plugins/files/plugin";
 import {descriptor as htmlPreview} from "./plugins/html-preview/plugin";
 import {descriptor as http} from "./plugins/http/plugin";
 import {descriptor as imageViewer} from "./plugins/image-viewer/plugin";
+import {descriptor as inlineAi} from "./plugins/inline-ai/plugin";
 import {descriptor as markdown} from "./plugins/markdown/plugin";
 import {descriptor as plugins} from "./plugins/plugins/plugin";
 import {descriptor as projects} from "./plugins/projects/plugin";
@@ -48,7 +49,7 @@ import {descriptor as workbench} from "./plugins/workbench/plugin";
  */
 export type {PluginDescriptor};
 
-export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, markdown, editor, imageViewer, htmlPreview, canon, plot, themeStudy, desktop, telemetry, feedback, account, onboarding];
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, themeStudy, desktop, telemetry, feedback, account, onboarding];
 
 export {definitionAt, pluginsAt, thirdPartyDefinition, thirdPartyDefinitionAt} from "./plugin-platform/shared/definitions";
 export type {EntryLoader} from "./plugin-platform/shared/definitions";

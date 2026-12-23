@@ -31,6 +31,7 @@ export function createSiteEditorMenus(area: EditorArea, text: TextPort, options:
             const keybinding = (EDITING_ACTIONS[action] as EditingActionInfo).keybinding;
             return keybinding !== undefined && keyEventMatches(keybinding, "other", event);
         },
+        keyMatches: (keybinding, event) => keyEventMatches(keybinding, "other", event),
         has: () => false,
         run: (action, args) => void editing()?.run(action, args),
         execute: (command, args) => {

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 编辑器入口多一套正文里的改稿草稿：`openInlineDraft`、`streamInlineDraft`、`reviewInlineDraft`、`resetInlineDraft`、`closeInlineDraft`、`applyInlineDraft`、`inlineDraft` 与 `inlineDraftSource`。新稿与逐字对照以装饰画在正文里，收下之前文档不变；收下是撤销历史里单独的一步。扩展 `MarkdownInlineDraft` 已在 `markdownEditorExtensions` 里；宿主的界面放在打开时交进去的元素里。
+
 ### 改动
 
 - `package.json` 声明了 `sideEffects`（样式文件与登记缺省文案的 `src/host/text.ts`），打包器可以摇掉没用到的模块。

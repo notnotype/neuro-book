@@ -1,0 +1,44 @@
+/** 正文里的 AI 拿到的本章参考（docs/specs/workbench/inline-ai.md 输出 11）：哪些拍算没写、哪些知情要提醒。 */
+
+import {describe, expect, it} from "bun:test";
+
+import {boundText} from "nbook/shared/use-plugin-text";
+import {testTextPort} from "nbook/shared/testing/text-port";
+
+import type zhCN from "../../locales/zh-CN.json";
+import {plotCatalogs} from "../text";
+import type {CheatBeat, StageKnowing, StagePerson} from "./chapter-cheat";
+import {inlineBeats, inlineKnowing} from "./inline-chapter";
+
+const text = boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.plot": plotCatalogs}), "nbook.plot");
+const beat = (id: string, orderIndex: number, status: CheatBeat["status"], more: object = {}): CheatBeat =>
+    ({beat: {id, text: `${id} 的一句话`, participants: [], ...more}, telling: {id: `${id}-t`}, orderIndex, status, sceneTitle: "钟楼"} as unknown as CheatBeat);
+const knowing = (pointName: string, more: Partial<StageKnowing>): StageKnowing => ({pointId: pointName, pointName, degree: "knows", belief: null, gap: null, redline: false, ...more});
+const person = (name: string, items: readonly StageKnowing[]): StagePerson => ({id: name, name, present: true, knowing: items});
+
+describe("本章的拍", () => {
+    it("只有排了还没写的算没写：写过、正文挪走了的再起稿会写重", () => {
+        expect(inlineBeats([beat("a", 1, "written"), beat("b", 2, "planned"), beat("c", 3, "lost")], text).map((item) => [item.order, item.written])).toEqual([[1, true], [2, false], [3, true]]);
+    });
+
+    it("交给模型的说法带说明、人物与地点；拍没写地点时用它那一场的", () => {
+        const [plain, full] = inlineBeats([beat("a", 1, "planned"), beat("b", 2, "planned", {description: "他先看见灯", participants: ["星瑕", "星瑾"], place: "码头"})], text);
+        expect(plain!.detail).toBe("a 的一句话 · 钟楼");
+        expect(full!.detail).toBe("b 的一句话 · 他先看见灯 · 星瑕、星瑾 · 码头");
+    });
+});
+
+describe("在场的人还不知道的事", () => {
+    it("知道的不提醒；不知道、忘了、起疑、信错的各有说法，标了保密的在最前", () => {
+        const items = inlineKnowing([
+            person("星瑾", [knowing("灯塔是谁点的", {degree: "unaware"}), knowing("旧信", {degree: "suspects"}), knowing("人人都知道的事", {})]),
+            person("林汐", [knowing("哥哥的下落", {degree: "misbelieves", belief: "他出海了"}), knowing("星瑕的身世", {degree: "forgot", redline: true})]),
+        ], text);
+        expect(items.map((item) => [item.text, item.guarded])).toEqual([
+            ["林汐还不知道星瑕的身世", true],
+            ["星瑾还不知道灯塔是谁点的", false],
+            ["星瑾只是起疑：旧信", false],
+            ["林汐以为他出海了，其实是哥哥的下落", false],
+        ]);
+    });
+});

@@ -1,5 +1,61 @@
 {
     "image": {
         "missing": "{{name}}（不在作品里，不显示）"
+    },
+    "ai": {
+        "region": "改稿要求",
+        "regionInsert": "续写要求",
+        "rewrite": "改写",
+        "expand": "扩写",
+        "tone": "换语气",
+        "handoff": "转交写作搭子",
+        "expandPreset": "写得更展开，补上动作、神态与感官，情节不变",
+        "tonePreset": "换一种语气：",
+        "placeholder": "想怎么改这一段",
+        "placeholderInsert": "接下来写什么",
+        "placeholderBeat": "这一拍有什么要求",
+        "generate": "生成改稿",
+        "generateInsert": "开始写",
+        "cancel": "取消",
+        "stop": "停下",
+        "contexts": "写的时候带上",
+        "context": {
+            "beats": "本章拍卡",
+            "knowing": "人物知情",
+            "foreshadows": "伏笔"
+        },
+        "caution": "留意：{{text}}",
+        "tooLong": "一次最多改 {{count}} 字，少选一些再试",
+        "writing": "正在写",
+        "review": "改稿对照",
+        "reviewInsert": "新稿",
+        "stat": "采纳 {{accepted}}/{{total}} 处",
+        "statOne": "改了一处",
+        "statInsert": "新写 {{count}} 字",
+        "same": "和原文一样，没有改动",
+        "cut": "没写完，停在半截",
+        "accept": "采纳",
+        "reject": "拒绝",
+        "again": "换一版",
+        "refine": "继续微调",
+        "refineSend": "按这个要求再改",
+        "previous": "上一版",
+        "next": "下一版",
+        "version": "第 {{at}} 版，共 {{total}} 版",
+        "hunkAccept": "采纳这一处",
+        "hunkReject": "保留原文",
+        "applied": "已采纳改稿",
+        "appliedInsert": "新稿已写进正文",
+        "undo": "撤回",
+        "dismiss": "关闭提示",
+        "settings": "去设置",
+        "failure": {
+            "unconfigured": "还没有选好写作用的模型",
+            "auth": "模型服务不认这个密钥",
+            "quota": "模型服务的额度用完了",
+            "rate-limit": "请求太频繁，过一会儿再试",
+            "network": "连不上模型服务",
+            "provider": "模型这次没写出来，再试一次"
+        }
     }
 }

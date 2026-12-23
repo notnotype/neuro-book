@@ -25,12 +25,15 @@ import type {EditorPageDeclaration, EditorTitleItemDeclaration} from "nbook/plug
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
+import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
+import {boundText} from "nbook/shared/use-plugin-text";
+import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
 import {VIEW_TAG_IDS} from "../shared/declarations";
@@ -50,7 +53,8 @@ import {
     SECRETS_PAGE,
 } from "../shared/sidebar";
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
-import {plotText} from "../shared/text";
+import type zhCN from "../locales/zh-CN.json";
+import {PLOT_TEXT_NAMESPACE, plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
 import {createArrangeIsland} from "./beats/arrange-island";
@@ -58,6 +62,7 @@ import {createPlotCanvasOverlayController} from "./beats/canvas-overlay";
 import type {PlotCanvasMode} from "./beats/canvas-overlay";
 import {firstBinderChapterId} from "./beats/chapter-address";
 import {chapterDigestSource} from "./beats/chapter-digest";
+import {inlineChapterSource} from "./beats/inline-chapter";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
@@ -264,7 +269,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -311,6 +316,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                     release();
                     source.dispose();
                 }, {once: true});
+            }
+            const inlineAi = await context.services.resolve(inlineAiKey);
+            const text = boundText<typeof zhCN>(await windowTextPort(context.services, () => "zh-CN"), PLOT_TEXT_NAMESPACE);
+            if (inlineAi.status === "resolved" && !context.signal.aborted) {
+                const release = inlineAi.instance.registerChapterSource(inlineChapterSource({reads, client, beatsStore, text}));
+                context.signal.addEventListener("abort", release, {once: true});
             }
             const overlayController = createPlotCanvasOverlayController({
                 onRestoreEditorFocus: () => execute("nbook.editor.focus", {}),
