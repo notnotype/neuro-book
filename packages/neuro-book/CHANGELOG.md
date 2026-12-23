@@ -4,6 +4,13 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 世界日志换了格式：0.20 及更早版本建的世界，升级后第一次打开前要先关掉作品、运行 `nbook project convert-world <作品目录>` 转换。转换过的世界旧版本打不开；想退回旧版本，用转换时留下的备份。
+- 插件 SDK 不再转出 nb-ui 的 `Banner` 组件与类型 `BannerTone`（组件已从 nb-ui 删除）。用到它的插件要换成自己的状态条或通知后重新构建。
+- 插件 SDK：Agent 工具的 `services.resources.call(...)` 认的是这次调用的 `invocation`（跨回复唯一），不再收 `{callId, signal}`；直接把工具的上下文传进去（`resources.call(context)`）。写入的来源按它记条目，撤回 AI 的改动靠它认出是哪一次调用。
+- `nbook … --json` 失败时的 `message` 从中文改成英文诊断；`code` 不变，脚本与 Agent 请按 `code` 分支。需要确认时 `message` 不再带预览全文，看 `preview` 字段。终端里给人看的说明仍是中文。
+
 ### 新增
 
 - 消息与 Bot：
@@ -96,13 +103,6 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 插件市场里关掉从外部链接打开的“添加市场”、马上自己再点开时，不再带着“来自外部链接”的提示。
 - 窄窗口里的几处排版：过长的卡片标题截断、不再撑出卡片；物品栏的长备注不再把数量挤出行。
 - 统计页“模型用量”的缓存命中不再超过 100%：改成缓存读占全部输入的比例，和对话状态栏一致，以前记下的日子也按新算法显示；关键数“Token”注明不含缓存。
-
-### 不兼容的改动
-
-- 世界日志换了格式：0.20 及更早版本建的世界，升级后第一次打开前要先关掉作品、运行 `nbook project convert-world <作品目录>` 转换。转换过的世界旧版本打不开；想退回旧版本，用转换时留下的备份。
-- 插件 SDK 不再转出 nb-ui 的 `Banner` 组件与类型 `BannerTone`（组件已从 nb-ui 删除）。用到它的插件要换成自己的状态条或通知后重新构建。
-- 插件 SDK：Agent 工具的 `services.resources.call(...)` 认的是这次调用的 `invocation`（跨回复唯一），不再收 `{callId, signal}`；直接把工具的上下文传进去（`resources.call(context)`）。写入的来源按它记条目，撤回 AI 的改动靠它认出是哪一次调用。
-- `nbook … --json` 失败时的 `message` 从中文改成英文诊断；`code` 不变，脚本与 Agent 请按 `code` 分支。需要确认时 `message` 不再带预览全文，看 `preview` 字段。终端里给人看的说明仍是中文。
 
 ## [0.20.1] - 2026-12-15
 
