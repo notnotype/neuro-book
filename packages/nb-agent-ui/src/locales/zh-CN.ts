@@ -22,6 +22,7 @@ export default {
     welcome: {
         title: "开始一段对话",
         withRecent: "从最近对话继续写，或试试下面的指令",
+        recentOnly: "从最近对话继续写，或在下面输入",
         withStarters: "在下面输入，或试试下面的指令",
         plain: "在下面输入，开始一段对话",
         recent: "最近对话",
@@ -599,6 +600,7 @@ export default {
         create: "新建会话",
         showArchived: "显示已归档的",
         archivedTag: "已归档",
+        unread: "有没看过的回复",
         clearFilters: "清除过滤条件",
         children_other: "{{count}} 个子代理",
         childWaiting: "子代理等你处理",
@@ -609,6 +611,7 @@ export default {
         loading: "正在加载…",
         rename: "改名",
         archive: "归档",
+        delete: "删除…",
         restore: "恢复",
         more: "更多",
         state: {

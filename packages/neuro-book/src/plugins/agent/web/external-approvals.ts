@@ -33,6 +33,8 @@ export interface ExternalApprovalsDeps {
     /** 用户点了却没成的：告诉用户。 */
     readonly notify: (message: TextRef) => void;
     readonly report: (message: string) => void;
+    /** 这个窗口正画着哪一场外部对话：它的事项画在对话里，不进页面底部的卡。 */
+    readonly shownChat: () => string | null;
 }
 
 /** 向导交来的决定。`allow-always` 先写用户规则，再按“本次运行期间都批准”应答。 */
@@ -42,7 +44,10 @@ export interface ExternalAnswer {
 }
 
 export interface ExternalApprovals {
+    /** 页面底部的卡要画的：不含正画着的那场外部对话的。 */
     readonly items: ComputedRef<readonly PendingApprovalView[]>;
+    /** 这场外部对话在等的，放在对话的输入框位置（external-sessions.md 输出 13）。 */
+    forChat(chat: string): readonly PendingApprovalView[];
     answer(id: string, answer: ExternalAnswer): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
 }
@@ -112,7 +117,8 @@ export function createExternalApprovals(deps: ExternalApprovalsDeps): ExternalAp
         // 外部会话没有 Agent 模式，“为什么问”里不会出现模式名。
         modeName: (mode) => mode,
     };
-    const items = computed(() => raw.value.filter((item) => !answering.value.has(item.id)).map((item) => approvalView({id: item.id, callId: item.id, request: item, preview: previews.value.get(item.id)}, {
+    const waiting = computed(() => raw.value.filter((item) => !answering.value.has(item.id)));
+    const items = computed(() => waiting.value.filter((item) => item.chat === undefined || item.chat.id !== deps.shownChat()).map((item) => approvalView({id: item.id, callId: item.id, request: item, preview: previews.value.get(item.id)}, {
         source: {
             // 同一个客户端在同一本作品上就是同一个来源；向导不用它打开什么。
             sessionId: `${item.client}\n${item.project?.id ?? ""}`,
@@ -132,6 +138,8 @@ export function createExternalApprovals(deps: ExternalApprovalsDeps): ExternalAp
 
     return {
         items,
+        // 不带 `source`：它就是眼前这场对话的，向导按对话自己的事项画（“本会话都批准”）。
+        forChat: (chat) => waiting.value.filter((item) => item.chat?.id === chat).map((item) => approvalView({id: item.id, callId: item.chat?.item ?? item.id, request: item, preview: previews.value.get(item.id)}, {}, viewDeps)),
         async answer(id, {decision, note}) {
             const item = raw.value.find((candidate) => candidate.id === id);
             if (item === undefined || answering.value.has(id)) return;

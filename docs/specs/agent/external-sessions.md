@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: agent.external-sessions
 owners:
   - nbook.agent
@@ -56,6 +56,9 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 16. **删除。** 删掉 NeuroBook 里的记录，找不回；Codex 自己历史里的那一份不动，确认框里写明。
 17. **读记录。** `read` 按 `seq` 分页交回，一页不超过 256 KiB（单条超过时单独成页）；订阅 `log` 从订阅起收到之后的每一条，断线重连后按最后的 `seq` 补读，不重不漏。
 18. **在跑的工作。** 在跑的外部对话报给宿主（[`runtime.server-host`](../runtime/server-host.md) 的“在跑的工作”），关应用前会问。
+19. **入口。** 视图“Codex”（`nbook.agent.external-chats`）默认在右栏、自己一个容器；命令“和 Codex 说话”（`nbook.agent.open-codex`）在两种模式里都能打开它，场景模式画不出它时切到 IDE 模式。有没看过的回复时入口带角标，写有几场。
+20. **视图。** 标题区写当前对话的标题，点开是列表：搜索、按作品或全部、显示已归档的，行菜单有改名、归档或恢复、删除。新对话在发出第一句时才建立，绑定窗口开着的作品。没发出去的字按对话存着；重新打开页面回到上次开着的那一场。
+21. **用不了时。** 视图打开时先核对能不能用；没装、没登录、没启动成功时输入框锁住，上方一张卡写原因和怎么办，带“重试”；没装时另有官方安装说明与“填写程序位置”（打开设置里的那一项）。已有的对话照样能看。
 
 ## 状态与转换
 
@@ -123,7 +126,20 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 
 Smoke：生产构建、真实 Chrome 与假的 `codex app-server` 走完验收 1、4、5；本机登录的真 Codex 走一次“列出文件、改一句、批准”。
 
+## 实现合同
+
+- **公开入口**：`nbook/plugins/agent/shared/external-chats`（远程合同 `nbook.agent/external-chats`、记录与列表的形状、失败码）；`nbook/plugins/agent/shared/contracts` 的服务 `externalAgentKey`（MCP 入口按凭据认出对话）。
+- **owner 与依赖方向**：`nbook.agent` 持有 Codex 进程、线程、记录与合同的提供方（`backend/external-chats/`）和视图（`web/external-chats.ts`）；工具执行与审批复用[外部会话](external.md)的那一套，`nbook.mcp-server` 只依赖 `externalAgentKey`，不知道 Codex。对话画面用 `@notnotype/nb-agent-ui`，它不知道 Codex。
+- **关键不变量**：
+  - 关掉线程的记忆成功之前不交给 Codex 任何话（输出 9，`chats.test.ts`“每次开线程先关掉它的记忆再交话”“记忆关不掉就不发话”）。
+  - 用户的话先落记录再开线程，任何失败都不丢它（输出 3，`chats.test.ts`“先记用户的话再记回复”“失败各有说法”）。
+  - 只收自己线程的条目与收口（输出 5，`chats.test.ts`“子代理线程的回复与它的一轮结束都不进来”）。
+  - 审批与“本会话都批准”的作用域是一场对话，不是客户端名（输出 12，`external-chats.test.ts`“本会话都批准只对这一场有效”）。
+  - 应用停止后没有残留的 Codex 进程（验收 11，`external-chats.test.ts`“重启应用”）。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-22 的四条决定（独立的对话、照官方原版直接启动并隔离记忆、放开经审批改正文、界面复用），设计见 [w00074 t01](../../../.agents/works/w00074-external-agent-sessions/tasks/t01-eval-and-prototype/design.md)。
-- 协议核对（codex-cli 0.166.0，不调模型）：一个 `codex app-server` 进程能开多个线程，每个线程经 `thread/start` 的 `config.mcp_servers` 各带自己的 `Authorization`；正常线程接受 `thread/memoryMode/set`；`required: true` 的 MCP 起不来时 `thread/start` 失败；续一个不存在的线程得 `no rollout found`。
+- 实现入口：[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/shared/external-chats.ts)、[`chats.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.ts)、[`codex.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/codex.ts)、[`process.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/process.ts)、[`rpc.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/rpc.ts)、[`store.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/store.ts)、[`remote.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/remote.ts)、[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chats.ts)、[`external-chat-messages.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.ts)、[`ExternalChatsHost.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsHost.vue)、[`ExternalChatsPanel.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsPanel.vue)
+- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.test.ts)、[`external-chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats.test.ts)、[`external-chats-view.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats-view.test.ts)、[`external-chat-messages.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.test.ts)
+- Smoke：[`external-chats.e2e.ts`](../../../packages/neuro-book/e2e/external-chats.e2e.ts)（生产构建、真实 Chrome 与假的 `codex app-server`）。本机登录的 codex-cli 0.166.0 于 2026-12-23 在服务端一层走过一次：列出文件、改一句、批准后文件改变，进程重开后续聊记得前文。

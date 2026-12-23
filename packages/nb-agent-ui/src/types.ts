@@ -757,6 +757,8 @@ export type BuiltinAgentViewAction =
     | {type: "session.rename"; sessionId: string; title: string}
     | {type: "session.archive"; sessionId: string}
     | {type: "session.restore"; sessionId: string}
+    // 会话面板给了 `deletable` 才有；确认由宿主问。
+    | {type: "session.delete"; sessionId: string}
     | {type: "sessions.query"; query: string}
     | {type: "sessions.refresh"}
     | {type: "view.close"}
@@ -888,6 +890,8 @@ export type AgentSessionListItem = {
     /** 图标的悬停提示（Profile 的名字）。 */
     iconTitle?: string;
     archived?: boolean;
+    /** 会话面板：有没看过的回复，标题前画一个点。 */
+    unread?: boolean;
     /** 需要注意的一句，提醒色另起一行，例如“读到 38.12，早于你现在的位置”；图标缺省 i-lucide-circle-alert。 */
     note?: {text: string; icon?: string};
     /** 会话面板：父会话的 id。父会话也在条目里时，这一行挂在它下面；父会话不在条目里的不列出。 */

@@ -338,6 +338,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "panel.empty": {"zh-CN": "没有会话", "en-US": "No sessions"},
     "panel.loading": {"zh-CN": "正在加载…", "en-US": "Loading…"},
     "panel.rename": {"zh-CN": "改名", "en-US": "Rename"},
+    "panel.unread": {"zh-CN": "有没看过的回复", "en-US": "Unread reply"},
+    "panel.delete": {"zh-CN": "删除…", "en-US": "Delete…"},
     "panel.archive": {"zh-CN": "归档", "en-US": "Archive"},
     "panel.restore": {"zh-CN": "恢复", "en-US": "Restore"},
     "panel.more": {"zh-CN": "更多", "en-US": "More"},

@@ -105,7 +105,7 @@ describe("外部 Agent 的审批卡", () => {
     it("浮层第一次有事项时才加载组件，应答转给数据层", async () => {
         const items = shallowRef<readonly PendingApprovalView[]>([]);
         const answers: Array<[string, ExternalAnswer]> = [];
-        const overlay = externalApprovalsOverlay({items: computed(() => items.value), answer: async (id, answer) => void answers.push([id, answer]), start: async () => undefined}, (message) => {
+        const overlay = externalApprovalsOverlay({items: computed(() => items.value), answer: async (id, answer) => void answers.push([id, answer]), forChat: () => [], start: async () => undefined}, (message) => {
             throw new Error(message);
         });
         const Overlay = await overlay.load();

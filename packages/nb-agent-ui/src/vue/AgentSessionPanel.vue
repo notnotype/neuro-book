@@ -40,6 +40,8 @@ const props = withDefaults(defineProps<{
     expandFor?: readonly string[];
     /** 列表上面的小标题（“会话”视图里写“自己开的”）；不给时没有。 */
     listTitle?: string | null;
+    /** 行菜单里有“删除…”：宿主收到 `session.delete` 后自己问一次再删。 */
+    deletable?: boolean;
 }>(), {
     listTitle: null,
     query: "",
@@ -152,6 +154,7 @@ function rowMenu(item: AgentSessionListItem): DropdownMenuItemData[] {
         item.archived === true
             ? {id: "restore", label: t("panel.restore"), iconClass: "i-lucide-archive-restore"}
             : {id: "archive", label: t("panel.archive"), iconClass: "i-lucide-archive"},
+        ...(props.deletable ? [{id: "separator-delete", label: "", separator: true}, {id: "delete", label: t("panel.delete"), iconClass: "i-lucide-trash-2", tone: "danger" as const}] : []),
     ];
 }
 
@@ -159,6 +162,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     if (id === "rename") emit("action", {type: "session.rename", sessionId: item.id, title: item.title});
     else if (id === "archive") emit("action", {type: "session.archive", sessionId: item.id});
     else if (id === "restore") emit("action", {type: "session.restore", sessionId: item.id});
+    else if (id === "delete") emit("action", {type: "session.delete", sessionId: item.id});
 }
 </script>
 
@@ -189,6 +193,9 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
                         <span :class="[item.icon ?? 'i-lucide-bot', 'acv-panel__icon']" :title="item.iconTitle" aria-hidden="true" />
                         <span class="acv-panel__body">
                             <span class="acv-panel__line">
+                                <Transition name="acv-panel-dot">
+                                    <span v-if="item.unread === true" class="acv-panel__unread" data-panel-unread><span class="sr-only">{{ t("panel.unread") }}</span></span>
+                                </Transition>
                                 <span class="acv-panel__title">{{ item.title || t("header.untitled") }}</span>
                                 <span class="acv-panel__time">{{ formatListTime(item.updatedAt, props.now, locale) }}</span>
                             </span>
@@ -401,6 +408,24 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
 .acv-panel__line--second {
     min-height: 16px;
     font-size: var(--text-xs);
+}
+
+.acv-panel__unread {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-main);
+}
+
+.acv-panel-dot-enter-active,
+.acv-panel-dot-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.acv-panel-dot-enter-from,
+.acv-panel-dot-leave-to {
+    opacity: 0;
 }
 
 .acv-panel__title {

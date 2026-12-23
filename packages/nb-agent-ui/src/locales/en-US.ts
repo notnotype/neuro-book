@@ -16,6 +16,7 @@ export default {
     welcome: {
         title: "Start a conversation",
         withRecent: "Pick up a recent conversation, or try one of these",
+        recentOnly: "Pick up a recent conversation, or type below",
         withStarters: "Type below, or try one of these",
         plain: "Type below to start",
         recent: "Recent conversations",
@@ -608,6 +609,7 @@ export default {
         create: "New session",
         showArchived: "Show archived",
         archivedTag: "Archived",
+        unread: "Unread reply",
         clearFilters: "Clear filters",
         children_one: "{{count}} sub-agent",
         children_other: "{{count}} sub-agents",
@@ -619,6 +621,7 @@ export default {
         loading: "Loading…",
         rename: "Rename",
         archive: "Archive",
+        delete: "Delete…",
         restore: "Restore",
         more: "More",
         state: {

@@ -1,7 +1,7 @@
 /**
  * 右侧栏的侧轨（右轨）在真实 Chrome 中的验收：停靠在右栏的部分（docs/specs/ui/workbench-layout.md 输出 50 的“在不在”“三段”“落点”“相连与外观”
  * “焦点与读屏”，输出 22、45、18 在右轨上的指引；docs/specs/workbench/views.md 输出 22 的位置限制）。生产构建的 e2e 测试外壳与宿主测试入口：
- * 右栏是产品的消息视图（`nbook.agent.conversation`）、测试插件 `test.sample-views` 的样例丁与产品的“会话”视图三个容器，侧栏是“项目”加样例甲乙丙。
+ * 右栏是产品的消息视图（`nbook.agent.conversation`）、测试插件 `test.sample-views` 的样例丁、产品的“会话”与“Codex”视图四个容器，侧栏是“项目”加样例甲乙丙。
  *
  * 只按元素标记约定定位（`.agents/works/w00043-neurobot/tasks/t19-messages-view-ui-polish/plan.md` 的“测试分工”）：`data-rail`、
  * `data-rail-state`、`data-rail-joined`、`data-tool-band`、`data-rail-segment`、`data-tool-entry`。视图段里画什么属于消息视图，不在这里。
@@ -68,6 +68,9 @@ const DELTA_CONTAINER = `view:${D}`;
 /** 产品的“会话”视图（conversation.md 输出 82）：缺省也在右栏、自己一个容器，排在样例丁后面。 */
 const GROUPS = "nbook.agent.session-groups";
 const GROUPS_CONTAINER = `view:${GROUPS}`;
+/** 产品的“Codex”视图（agent/external-sessions.md）：同样自己一个容器，排在“会话”后面。 */
+const CHATS = "nbook.agent.external-chats";
+const CHATS_CONTAINER = `view:${CHATS}`;
 
 test.describe("产品页：右轨", () => {
     let tmp = "";
@@ -142,13 +145,13 @@ test.describe("产品页：右轨", () => {
 
     // 覆盖 ui/workbench-layout 输出 50“在不在”“三段”“相连与外观”：右栏有成员容器且显示着，右轨在右栏外侧、是 `navigation`、卡片宽 48，
     // 和右栏卡片相连（相连的两个角不圆、不留缝）；入口带里每个容器一个入口，按下的恰一项。
-    test("右栏显示着：右轨在右栏外侧，和右栏卡片相连，入口带里右栏的三个容器各一项、按下的恰一项（输出 50）", async ({page}) => {
+    test("右栏显示着：右轨在右栏外侧，和右栏卡片相连，入口带里右栏的四个容器各一项、按下的恰一项（输出 50）", async ({page}) => {
         await open(page);
         await expect(page.getByRole("navigation").and(rail(page))).toHaveCount(1);
         await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
         await expect(page.locator('[data-rail="auxiliarybar"][data-rail-joined]')).toHaveCount(1);
-        // 入口带里每个有成员的容器一项：对话、样例丁与“会话”；按下的是右栏当前容器（对话）。
-        await expect(railEntries(page)).toHaveCount(3);
+        // 入口带里每个有成员的容器一项：对话、样例丁、“会话”与“Codex”；按下的是右栏当前容器（对话）。
+        await expect(railEntries(page)).toHaveCount(4);
         await expect(railEntryOfView(page, GROUPS)).toHaveAttribute("aria-pressed", "false");
         await expect(railEntryOfView(page, CONVERSATION)).toHaveAttribute("aria-pressed", "true");
         await expect(railEntryOfView(page, D)).toHaveAttribute("aria-pressed", "false");
@@ -197,6 +200,7 @@ test.describe("产品页：右轨", () => {
         await open(page);
         await floatView(page, D);
         await floatView(page, GROUPS);
+        await floatView(page, CHATS);
         await expect(rail(page)).toHaveCount(1);
         await expect(railEntries(page)).toHaveCount(1);
         await expect(railEntryOfView(page, CONVERSATION)).toHaveAttribute("aria-pressed", "true");
@@ -212,6 +216,7 @@ test.describe("产品页：右轨", () => {
         await open(page);
         await floatView(page, D);
         await floatView(page, GROUPS);
+        await floatView(page, CHATS);
         await floatView(page, CONVERSATION);
         await expect(rail(page)).toHaveCount(0);
         // 右栏拖空后隐藏；开关把它作为空区域打开，写着提示。
@@ -296,7 +301,7 @@ test.describe("产品页：右轨", () => {
     test("拖一个工具视图到右轨两个入口之间：右栏多一个只含它的容器并切到它，预览里零写入（输出 50、45）", async ({page}) => {
         await open(page);
         const before = await railEntryIds(page);
-        expect(before).toEqual([before[0], DELTA_CONTAINER, GROUPS_CONTAINER]);
+        expect(before).toEqual([before[0], DELTA_CONTAINER, GROUPS_CONTAINER, CHATS_CONTAINER]);
         const writes = await settledWrites(page, database());
         const gap = await gapBetween(railEntries(page).nth(0), railEntries(page).nth(1));
         await pickUp(page, tab(page, EXPLORER));
@@ -307,7 +312,7 @@ test.describe("产品页：右轨", () => {
         expect(await layoutWrites(page, database())).toBe(writes);
         await release(page);
 
-        await expect.poll(() => railEntryIds(page)).toEqual([before[0], "custom", DELTA_CONTAINER, GROUPS_CONTAINER]);
+        await expect.poll(() => railEntryIds(page)).toEqual([before[0], "custom", DELTA_CONTAINER, GROUPS_CONTAINER, CHATS_CONTAINER]);
         await expect.poll(() => layoutWrites(page, database())).toBe(writes + 1);
         const created = railEntries(page).nth(1);
         await expect(created).toHaveAttribute("aria-pressed", "true");
@@ -335,7 +340,7 @@ test.describe("产品页：右轨", () => {
 
         await expect.poll(() => layoutWrites(page, database())).toBe(writes + 1);
         await expect(page.locator("[data-tool-merge]")).toHaveCount(0);
-        await expect(railEntries(page)).toHaveCount(3);
+        await expect(railEntries(page)).toHaveCount(4);
         await expect(railEntry(page, DELTA_CONTAINER)).toHaveAttribute("aria-pressed", "true");
         await expect(content(page, EXPLORER)).toBeVisible();
         await expect(sample(page, D)).toBeVisible();
@@ -398,7 +403,7 @@ test.describe("产品页：右轨", () => {
         await expect(windows(page)).toHaveCount(0);
         expect(await layoutWrites(page, database())).toBe(writes);
         await expect(tab(page, EXPLORER)).toBeVisible();
-        await expect(railEntries(page)).toHaveCount(3);
+        await expect(railEntries(page)).toHaveCount(4);
     });
 
     // 覆盖 workbench/views.md 输出 22“位置限制”：消息视图只停右栏，拖到左侧栏（活动栏的入口之间、侧栏的分节上）或底部面板（入口条上、分节上）
@@ -521,7 +526,7 @@ test.describe("产品页：右轨", () => {
         expect(after.panels[explorerSection]).toEqual(before.panels[explorerSection]);
         expect(after.panels.auxiliarybar).toEqual(before.panels.auxiliarybar);
         await expect(railEntryOfView(page, CONVERSATION)).toHaveCount(1);
-        await expect(railEntries(page)).toHaveCount(3);
+        await expect(railEntries(page)).toHaveCount(4);
         await expect(tab(page, EXPLORER)).toBeVisible();
     });
 });
