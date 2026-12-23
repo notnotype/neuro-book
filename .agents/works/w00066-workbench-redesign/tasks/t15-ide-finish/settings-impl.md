@@ -1,6 +1,6 @@
 # 设置窗口实装：差异核对与切片计划
 
-分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `11e993327`（含 w00072 的 MCP 接入、t18 的五景、w00074 的 Codex 视图与 w00075 的 ChatGPT 登录）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
+分支 `notnotype/w66-t15-settings-impl`，原基线 `0b8379c09`，2026-12-23 变基到 `a779639b0`（v0.21.0 之后；含 w00072 的 MCP 接入、t18 的五景、w00074 的 Codex 视图与 w00075 的 ChatGPT 登录）。定稿是 [`set-4`](artifacts/settings/set-4/index.html) 与 [`set-rest`](artifacts/settings/set-rest/index.html)，主人 2026-12-22 答复（`20261222T075927688Z-a5113a59`）：八页通过、去掉岗位自己的松紧、外部 Agent 单独一页。
 
 ## 结构
 
