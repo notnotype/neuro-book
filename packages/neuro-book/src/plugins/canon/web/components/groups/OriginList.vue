@@ -54,24 +54,26 @@ watch(() => [props.remaining, props.loading] as const, ([remaining, loading]) =>
         </p>
         <p v-if="props.loading && props.rows.length === 0" class="py-1 text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
         <!--
-            一步两行，不要表头：第一行是位置、变化、结果与“改这一笔”，第二行是发生了什么（与依据）。变化、结果、按钮各占固定宽的一列，
-            各行的数对得齐；发生了什么独占第二行整行，窄的流水（面板分页右边一栏）里也不挤成几个字一行。初值一行没有位置：第一行左边
-            写“最初”这一句，第二行只剩依据。
+            一步一段，左边一根竖轴、一步一颗珠子：第一行是位置、变化与结果，下面是发生了什么、原文、依据与“改这一笔”。初值没有位置：
+            第一行左边写“最初”这一句。
         -->
         <ol v-else-if="props.rows.length > 0" class="origin-list__rows m-0 list-none p-0">
-            <li v-for="row in props.rows" :key="row.key" class="origin-list__row border-t border-[var(--divider)] py-1.5" data-origin-row>
-                <span class="origin-list__where" :class="row.where === '' ? 'text-[var(--text-main)]' : 'text-[length:var(--text-xs)] text-[var(--text-muted)]'">{{ row.where === "" ? row.what : row.where }}</span>
-                <span class="origin-list__delta font-mono text-[var(--text-secondary)]"><span v-if="row.delta !== undefined" class="sr-only">{{ text("origin.delta") }}</span>{{ row.delta ?? "" }}</span>
-                <span class="origin-list__result font-mono" :class="row.check === 'mismatch' ? 'text-[var(--status-danger)]' : 'text-[var(--text-main)]'">
+            <li v-for="row in props.rows" :key="row.key" class="origin-list__row" :data-first-step="row.where === '' ? '' : undefined" data-origin-row>
+                <span class="origin-list__bead" aria-hidden="true" />
+                <span class="origin-list__where" :class="row.where === '' ? 'text-[var(--text-main)]' : 'font-semibold text-[var(--text-main)]'">{{ row.where === "" ? row.what : row.where }}</span>
+                <span class="origin-list__delta" :data-trend="row.delta === undefined ? undefined : row.delta.startsWith('−') ? 'down' : 'up'"><span v-if="row.delta !== undefined" class="sr-only">{{ text("origin.delta") }}</span>{{ row.delta ?? "" }}</span>
+                <span class="origin-list__result" :class="row.check === 'mismatch' ? 'text-[var(--status-danger)]' : 'text-[var(--text-main)]'">
                     <span v-if="row.delta !== undefined" class="i-lucide-arrow-right mr-1 size-3 align-[-1px] text-[var(--text-muted)]" aria-hidden="true" />
                     <span v-if="row.result !== ''" class="sr-only">{{ text("origin.result") }}</span>{{ row.result }}
                 </span>
-                <span class="origin-list__action">
-                    <Button v-if="row.change !== undefined" size="sm" variant="ghost" @click="emit('change', row.change)">{{ text("origin.editStep") }}</Button>
-                </span>
                 <span v-if="row.where !== '' || row.basis !== undefined" class="origin-list__what">
-                    <span v-if="row.where !== ''" class="text-[var(--text-main)]">{{ row.what }}</span>
-                    <span v-if="row.basis !== undefined" class="block text-[length:var(--text-xs)]" :class="row.basis.estimate ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'">{{ row.basis.text }}</span>
+                    <span v-if="row.where !== ''" class="text-[var(--text-secondary)]">{{ row.what }}</span>
+                    <span v-if="row.basis?.quote !== undefined" class="origin-list__quote">{{ row.basis.quote }}</span>
+                    <span v-else-if="row.basis?.note !== undefined && row.basis.note !== ''" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ row.basis.note }}</span>
+                    <span v-if="row.basis !== undefined || row.change !== undefined" class="origin-list__tags">
+                        <span v-if="row.basis !== undefined" class="origin-list__basis" :data-basis="row.basis.kind">{{ row.basis.label }}</span>
+                        <Button v-if="row.change !== undefined" class="-ml-1" size="sm" variant="ghost" @click="emit('change', row.change)">{{ text("origin.editStep") }}</Button>
+                    </span>
                 </span>
             </li>
         </ol>
@@ -80,45 +82,111 @@ watch(() => [props.remaining, props.loading] as const, ([remaining, loading]) =>
 </template>
 
 <style scoped>
-/*
- * 列定在整张表上，每行用 subgrid 接过去：变化、结果、按钮三列按所有行里最宽的那格定宽，各行的数上下对齐；位置一列拿剩下的。
- * 不写死三列的宽：窄屏（390）上写死的宽占掉大半行，位置只剩 40 像素、折成几行，英文的按钮又放不下。发生了什么从第二行起占满整行。
- */
+/* 列定在整张表上，每行用 subgrid 接过去：变化与结果按所有行里最宽的那格定宽，各行的数上下对齐；第一列是竖轴。 */
 .origin-list__rows {
     display: grid;
-    grid-template-columns: minmax(4em, 1fr) auto auto auto;
-    column-gap: 0.75rem;
-}
-/* 手机宽时放在“全部模块”的活页卡里（外面的查询容器窄于 18rem）：卡片的内边距占掉一截，四列按原来的间距放不下，会把页面撑出横向滚动。 */
-@container (max-width: 18rem) {
-    .origin-list__rows {
-        column-gap: 0.375rem;
-    }
+    grid-template-columns: 11px minmax(4em, 1fr) auto auto;
+    column-gap: 10px;
 }
 .origin-list__row {
-    grid-column: 1 / -1;
+    position: relative;
     display: grid;
-    grid-template-columns: subgrid;
-    row-gap: 0.125rem;
     align-items: baseline;
+    padding-block: 9px;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    row-gap: 3px;
+}
+.origin-list__row + .origin-list__row::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 21px;
+    height: 1px;
+    background: var(--divider);
+}
+/*
+ * 竖轴都用整数像素，缩放时不糊：珠子宽 11、中心在这一步第一行字的中线上（行距 20、上边距 9，珠顶 9 + 4 = 13）；连线宽 1、在珠子正中（左 5），
+ * 从这颗珠子的下缘接到下一颗的上缘（下一步的珠顶同样是 13）。最后一步不画连线，两头不出头。
+ */
+.origin-list__bead {
+    position: absolute;
+    top: 13px;
+    left: 0;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--accent-main);
+    border-radius: var(--radius-pill);
+}
+.origin-list__row[data-first-step] .origin-list__bead {
+    border-color: var(--border-strong);
+}
+.origin-list__row:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 24px;
+    bottom: -13px;
+    left: 5px;
+    width: 1px;
+    background: var(--border-strong);
 }
 .origin-list__where {
-    grid-area: 1 / 1;
     min-width: 0;
+    grid-area: 1 / 2;
+    line-height: 20px;
+}
+.origin-list__delta,
+.origin-list__result {
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+    text-align: right;
 }
 .origin-list__delta {
-    grid-area: 1 / 2;
-    text-align: right;
+    grid-area: 1 / 3;
+    font-weight: var(--weight-strong);
+}
+.origin-list__delta[data-trend="up"] {
+    color: var(--status-success);
+}
+.origin-list__delta[data-trend="down"] {
+    color: var(--status-danger);
 }
 .origin-list__result {
-    grid-area: 1 / 3;
-    text-align: right;
-}
-.origin-list__action {
+    min-width: 0;
     grid-area: 1 / 4;
-    text-align: right;
+    overflow-wrap: anywhere;
 }
 .origin-list__what {
-    grid-area: 2 / 1 / 3 / 5;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+    grid-area: 2 / 2 / 3 / 5;
+}
+/* 原文是引文：楷体，不用斜体。 */
+.origin-list__quote {
+    color: var(--text-secondary);
+    font-family: var(--font-emphasis);
+    font-size: 15px;
+    line-height: 1.6;
+}
+.origin-list__tags {
+    display: flex;
+    min-height: 28px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.origin-list__basis {
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    padding: 2px 7px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+.origin-list__basis[data-basis="estimate"] {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
 }
 </style>

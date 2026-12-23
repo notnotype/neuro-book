@@ -12,11 +12,13 @@ const props = withDefaults(defineProps<{
     open: boolean;
     /** 字段的显示名：抽屉的标题与读屏名。 */
     title: string;
-    /** 标题上面一行：这个值属于哪个模块（“人物”）；空时不写。 */
+    /** 标题上面一行：这个值属于哪个条目的哪个模块（“星瑕 · 人物”）；空时不写。 */
     kicker?: string;
     /** 有没保存的改动：标题后一个警告色圆点。 */
     dirty?: boolean;
-}>(), {kicker: "", dirty: false});
+    /** 来历一共几步；还没读完、没有来历时为 null，不写。 */
+    steps?: number | null;
+}>(), {kicker: "", dirty: false, steps: null});
 
 const emit = defineEmits<{
     /** 点了“关闭”或在抽屉里按 Esc（编辑器自己处理过的 Esc 不算）：宿主决定放弃编辑、收起。 */
@@ -42,7 +44,7 @@ const text = useCanonText();
         floating
         width="460px"
         :inset="12"
-        content-class="edit-drawer"
+        content-class="edit-drawer canon-sheet-tone"
         data-edit-drawer
         @update:open="(value: boolean) => value || emit('close')"
         @closed="emit('closed')"
@@ -62,7 +64,7 @@ const text = useCanonText();
                 <slot />
             </div>
             <section v-if="$slots.ledger" class="edit-drawer__ledger" :aria-label="text('drawer.origin')" data-drawer-ledger>
-                <h3 class="edit-drawer__ledger-title">{{ text("drawer.origin") }}</h3>
+                <h3 class="edit-drawer__ledger-title">{{ text("drawer.origin") }}<span v-if="props.steps !== null" class="edit-drawer__steps">{{ text("origin.steps", {count: props.steps}) }}</span></h3>
                 <slot name="ledger" />
             </section>
         </div>
@@ -71,15 +73,16 @@ const text = useCanonText();
 
 <style scoped>
 /*
- * 抽屉的面由 SidePanel 的悬浮外观给（材质层，主题决定玻璃还是实心）；里面上下两块不画线：编辑在面上，来历是往上叠一层的浅纸
- * （层级轴，`--bg-subtle` 混进面里），靠明度分开。
+ * 抽屉的面由 SidePanel 的悬浮外观给（材质层，主题决定玻璃还是实心）；页头下一条发丝线；编辑在面上，来历是往上叠一层的
+ * 浅纸（层级轴，`--bg-subtle` 混进面里），靠明度分开。
  */
 .edit-drawer__head {
     display: flex;
     flex: 0 0 auto;
     align-items: flex-start;
     gap: 12px;
-    padding: 20px 20px 8px 24px;
+    border-bottom: var(--border-w) solid var(--divider);
+    padding: 18px 20px 12px 24px;
 }
 .edit-drawer__kicker {
     margin: 0 0 2px;
@@ -90,8 +93,10 @@ const text = useCanonText();
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    font-size: var(--text-lg);
+    font-family: var(--font-display);
+    font-size: 20px;
     font-weight: var(--weight-strong);
+    line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-main);
@@ -125,7 +130,7 @@ const text = useCanonText();
 }
 .edit-drawer__edit {
     flex: 0 0 auto;
-    padding: 4px 24px 20px;
+    padding: 16px 24px 20px;
 }
 .edit-drawer__ledger {
     flex: 1 0 auto;
@@ -133,9 +138,21 @@ const text = useCanonText();
     background: color-mix(in srgb, var(--bg-subtle) 70%, transparent);
 }
 .edit-drawer__ledger-title {
-    margin: 0 0 8px;
-    font-size: var(--text-xs);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 4px;
+    font-family: var(--font-display);
+    font-size: var(--text-md);
     font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+.edit-drawer__steps {
     color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    font-variant-numeric: tabular-nums;
 }
 </style>

@@ -36,6 +36,8 @@ const props = withDefaults(defineProps<{
     noteFallback?: string;
     /** 预览：写回哪里与带来的变化（没有别的变化时宿主给空的 `impact`）；没有预览（还没填、正在预览、预览失败）时为 null。 */
     preview?: {readonly route: string; readonly impact: readonly string[]} | null;
+    /** 抽屉的预览槽里“变动”一行：旧值、新值与差额；说不出（图片、还没填成形）时为 null，这一行写横线。 */
+    change?: {readonly before: string; readonly after: string; readonly delta?: string} | null;
     previewing?: boolean;
     /** 失败或说明（`role="alert"`）；没有时为空。 */
     error?: string;
@@ -51,7 +53,7 @@ const props = withDefaults(defineProps<{
     rows?: number;
     /** 填的值与打开时一样（宿主算）：保存不可用，回车也不保存（输出 16）。 */
     pristine?: boolean;
-}>(), {options: () => [], unit: "", refResults: () => ({kind: "idle"}), refName: undefined, intentLabels: null, note: null, noteFallback: "", preview: null, previewing: false, error: "", recheck: false, saving: false, locked: false, variant: "bar", rows: 2, pristine: false});
+}>(), {options: () => [], unit: "", refResults: () => ({kind: "idle"}), refName: undefined, intentLabels: null, note: null, noteFallback: "", preview: null, change: null, previewing: false, error: "", recheck: false, saving: false, locked: false, variant: "bar", rows: 2, pristine: false});
 
 const emit = defineEmits<{
     (event: "update:value", value: unknown): void;
@@ -152,29 +154,41 @@ const onKeydown = (event: KeyboardEvent): void => {
             <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
         </div>
         <!--
-            抽屉：输入下面一块浅槽，放意图二选一、“发生了什么”与一行影响；“发生了什么”的位置一直留着、影响只占一行，切换意图与预览回来时
-            槽的高度不变（nb-ui 开发规范“几何、排版与动效”第 4 条）。槽外是取消与保存。
+            抽屉：输入下面是意图二选一、“发生了什么”与一块预览槽（写入位置、变动、连带三行）。“发生了什么”的位置一直留着、槽里的行数
+            不变，切换意图与预览回来时高度不变（nb-ui 开发规范“几何、排版与动效”第 4 条）。
         -->
         <div v-if="props.variant === 'drawer'" class="confirm-bar__well" data-confirm-well>
             <div v-if="intentOptions.length > 1" data-edit-intent @click="onIntentClick">
+                <p class="confirm-bar__caption" aria-hidden="true">{{ text("edit.intent") }}</p>
                 <SegmentedControl full-width size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
             </div>
             <div v-if="noteReserved" class="confirm-bar__note" :class="noteShown ? '' : 'confirm-bar__note--hidden'" :inert="!noteShown" :data-edit-note="noteShown ? '' : undefined" data-edit-note-slot>
                 <Input size="sm" :model-value="props.note ?? ''" :aria-label="text('edit.note')" :placeholder="text('edit.notePlaceholder', {fallback: props.noteFallback})" @update:model-value="(value: string) => emit('update:note', value)" />
             </div>
-            <div class="confirm-bar__line" data-confirm-preview>
+            <div class="confirm-bar__slot" :data-tone="props.error !== '' ? 'danger' : undefined" data-confirm-preview>
                 <Transition name="nb-ui-switch" mode="out-in">
-                    <p v-if="props.error !== ''" key="error" class="confirm-bar__line-text text-[var(--status-danger)]" role="alert" :title="props.error">
-                        <span class="i-lucide-circle-alert size-3.5 shrink-0" aria-hidden="true" /><span class="min-w-0 truncate">{{ props.error }}</span>
+                    <p v-if="props.error !== ''" key="error" class="confirm-bar__reason" role="alert" :title="props.error">
+                        <span class="i-lucide-circle-alert mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span class="confirm-bar__reason-text">{{ props.error }}</span>
                         <Button v-if="props.recheck" size="sm" variant="ghost" @click="emit('recheck')">{{ text("failure.recheck") }}</Button>
                     </p>
-                    <p v-else-if="props.previewing" key="previewing" class="confirm-bar__line-text text-[var(--text-muted)]">{{ text("edit.previewing") }}</p>
-                    <p v-else-if="impact.length > 0" key="impact" class="confirm-bar__line-text" :title="impact.join('\n')" data-edit-impact>
-                        <span class="i-lucide-triangle-alert size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" /><span class="min-w-0 truncate">{{ impactText }}</span>
-                    </p>
-                    <p v-else-if="props.preview !== null" key="route" class="confirm-bar__line-text text-[var(--text-secondary)]" :title="props.preview.route">
-                        <span class="i-lucide-pen-line size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" /><span class="min-w-0 truncate">{{ props.preview.route }}</span>
-                    </p>
+                    <p v-else-if="props.previewing" key="previewing" class="confirm-bar__reason text-[var(--text-muted)]">{{ text("edit.previewing") }}</p>
+                    <dl v-else-if="props.preview !== null" key="preview" class="confirm-bar__lines">
+                        <dt>{{ text("edit.slotWhere") }}</dt>
+                        <dd class="truncate" :title="props.preview.route" data-edit-route>{{ props.preview.route }}</dd>
+                        <dt>{{ text("edit.slotChange") }}</dt>
+                        <dd class="confirm-bar__change" data-edit-change>
+                            <template v-if="props.change !== null">
+                                <del class="min-w-0 truncate" :title="props.change.before">{{ props.change.before }}</del>
+                                <span class="i-lucide-arrow-right size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                <ins class="min-w-0 truncate" :title="props.change.after">{{ props.change.after }}</ins>
+                                <span v-if="props.change.delta !== undefined" class="shrink-0" :class="props.change.delta.startsWith('−') ? 'text-[var(--status-danger)]' : 'text-[var(--status-success)]'">{{ props.change.delta }}</span>
+                            </template>
+                            <span v-else class="text-[var(--text-muted)]" aria-hidden="true">—</span>
+                        </dd>
+                        <dt>{{ text("edit.slotImpact") }}</dt>
+                        <dd v-if="impact.length > 0" class="truncate text-[var(--status-warning)]" :title="impact.join('\n')" data-edit-impact>{{ impactText }}</dd>
+                        <dd v-else class="truncate text-[var(--text-muted)]">{{ text("edit.noImpact") }}</dd>
+                    </dl>
                 </Transition>
             </div>
         </div>
@@ -261,27 +275,73 @@ const onKeydown = (event: KeyboardEvent): void => {
     background: color-mix(in srgb, var(--status-danger) 10%, transparent);
     color: var(--status-danger);
 }
-/* 抽屉里的浅槽：往上叠一层的浅纸（层级轴），不画框；影响那一行定高一行，几种状态换字不换高。 */
 .confirm-bar__well {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 12px;
-    padding: 8px;
-    border-radius: var(--radius-panel);
+    gap: 10px;
+    margin-top: 14px;
+}
+.confirm-bar__caption {
+    margin: 0 0 6px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+/* 预览槽：往下压一层的浅纸，不画框；三行的高度一直留着，等预览、出原因时换字不换高。 */
+.confirm-bar__slot {
+    min-height: 92px;
+    border-radius: var(--radius-control);
     background: var(--bg-subtle);
+    padding: 10px 12px;
+    font-size: var(--text-xs);
 }
-.confirm-bar__line {
-    min-height: 28px;
-    padding-inline: 4px;
+.confirm-bar__slot[data-tone="danger"] {
+    background: var(--status-danger-bg);
 }
-.confirm-bar__line-text {
+.confirm-bar__lines {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 12px;
+    margin: 0;
+    line-height: 24px;
+}
+.confirm-bar__lines dt {
+    color: var(--text-muted);
+}
+.confirm-bar__lines dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-main);
+}
+.confirm-bar__change {
     display: flex;
-    min-height: 28px;
     align-items: center;
     gap: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.confirm-bar__change del {
+    color: var(--text-muted);
+}
+.confirm-bar__change ins {
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+}
+.confirm-bar__reason {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
     margin: 0;
-    font-size: var(--text-xs);
+    line-height: 1.6;
+}
+.confirm-bar__slot[data-tone="danger"] .confirm-bar__reason {
+    color: var(--status-danger);
+}
+.confirm-bar__reason-text {
+    display: -webkit-box;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
 }
 .confirm-bar__save[data-shortcut]::after {
     content: attr(data-shortcut);
