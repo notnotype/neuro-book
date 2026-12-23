@@ -158,6 +158,7 @@ read omp://sdk.md               # 读某一篇
 15. **import 期装上 SIGINT 处理**（2026-10-16 w00024 t05 实测）：`@oh-my-pi/pi-utils` 的 postmortem 在主线程顶层注册 SIGINT，跑完 `postmortem.register` 登记的清理（最多 10 秒）就以 130 退出。宿主自己的 `process.on("SIGINT")` 照样被调用，却拦不住退出，回调里异步的收尾会丢。要在中断时收尾，经 nb-harness 的 `onProcessInterrupt` 登记。
 16. **多余的工具参数被悄悄删掉**：工具参数 schema 写了 `additionalProperties: false` 时，OMP 在调用 `execute` 之前删掉模型多写的字段，不报错；要让模型知道哪个参数写错了，schema 不写这一项，由 `execute` 或下游的严格校验报错。
 17. **事件是异步投递的**（2026-10-16 w00024 t05 实测）：循环把事件推进流里就往下走，`Agent.subscribe` 的订阅者异步收到。同一批并行工具里最后完成的那条结果，它的 `message_end` 可能晚于下一次请求前的 `addBeforeModelCallHook`；按订阅到的消息渲染上下文时会漏掉它，真实服务会因为工具调用没有结果而拒绝请求。`transformContext` 拿到的是循环自己的完整上下文，在那里等落后的消息。
+18. **内嵌 shell 的内建命令写满管道会死锁**（2026-12-23 实测，`pi-natives` 18.14.0 到 18.16.0）：`echo`、`printf` 这类内建命令在 tokio 的工作线程上做阻塞写，输出超过管道容量（Linux 上 64 KB）又赶上读管道的任务排在同一条线程上时，命令永远不返回，占住的线程也不还，后面的命令跟着卡。循环里大量 `echo` 就会碰上（8 核缺省配置十次左右出一次，2 核更常见；`TOKIO_WORKER_THREADS=1` 每次都出），与 Bun 版本无关，加线程数治不了；`seq`、`cat`、`sed` 与外部程序的大输出实测没有出现。18.17.0 换了 shell 引擎，同样的压测不再出现。升到它时另有 3 条测试要处理：进程信号的接管（`takeOverOmpProcessHandlers` 两条）与服务商认证分类表。
 
 ## 8. 本仓库的使用位置
 
