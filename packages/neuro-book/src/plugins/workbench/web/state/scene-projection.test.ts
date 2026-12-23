@@ -23,6 +23,7 @@ import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, INITIAL_EDITOR_PANEL} from "./default-tree";
 import {layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
 import {effectiveVisibleTabs} from "./layout-present";
+import {sceneAuxFloat} from "./scene-store";
 import {projectSceneLayout} from "./scene-projection";
 import {buildSceneCatalog} from "./scene-store";
 import type {SceneEphemeralState} from "./scene-store";
@@ -36,7 +37,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"}],
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
-    ["nbook.plot.chapter-cheat", {title: "本章小抄", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
+    ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     ["nbook.agent.conversation", {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -47,6 +48,8 @@ const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
 const BASE_EPHEMERAL: SceneEphemeralState = {
     sidebarView: {},
     auxView: {},
+    auxFloating: {},
+    auxPosition: null,
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -123,6 +126,23 @@ describe("单树非破坏场景投影", () => {
 
         const refused = projectSceneLayout(doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, auxView: {[CANON_SCENE_ID]: cheat}}}, 1440);
         expect(refused.doc.panels.auxiliarybar?.hidden).toBe(true);
+    });
+
+    it("右侧视图画成轻浮窗：右栏收着、不留窄轨，正文不让宽；窄屏不管选没选浮窗都这样", () => {
+        const doc = makeProductDoc();
+        const cheat = "nbook.plot.chapter-cheat";
+        const scene = sceneById(WRITING_SCENE_ID);
+        const open = {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}};
+        const floating = {...open, auxFloating: {[WRITING_SCENE_ID]: true}};
+
+        const projected = projectSceneLayout(doc, {scene, ephemeral: floating}, 1440);
+        expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
+        expect(projected.hideAuxiliaryRail).toBe(true);
+        expect(projectSceneLayout(doc, {scene, ephemeral: open}, 600).doc.panels.auxiliarybar?.hidden).toBe(true);
+
+        expect(sceneAuxFloat(scene, open, 1440)).toBeNull();
+        expect(sceneAuxFloat(scene, floating, 1440)).toEqual({viewId: cheat, open: true});
+        expect(sceneAuxFloat(scene, open, 600)).toEqual({viewId: cheat, open: true});
     });
 
     it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {

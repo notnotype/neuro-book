@@ -350,6 +350,10 @@ export interface PanelTabs {
     readonly panels: Readonly<Ref<ReadonlyArray<PanelEntry>>>;
     /** 画出来的编辑组：拖动中可能是实时布局的预览。只有头读它，结构操作都按 `panels`。 */
     readonly shownPanels: Readonly<Ref<ReadonlyArray<PanelEntry>>>;
+    /**
+     * 这个标签此刻画不画：场景只画属于它的标签，别的仍开着。活动标签没画出来时，编辑器当作没有活动标签（保存、关闭不作用在看不见的那一个上）。响应式。
+     */
+    visible(tabId: string): boolean;
     /** 插到 `index`，成为活动标签，面板成为活动面板。 */
     insert(panel: string, tabId: string, index: number): boolean;
     /** 就地换成另一个标签；原来的是活动标签时新的也是。 */
@@ -482,8 +486,14 @@ export const WORKBENCH_REFERENCE_DROP = defineDropKind<WorkbenchReferenceDropHos
  */
 export const VIEW_HEAD: unique symbol = Symbol("nbook.workbench/view-head");
 
+/**
+ * `true` 是三列、标题按整行居中（对话视图）；`"start"` 是标题靠左、右端放视图自己的几枚按钮，和普通标题在同一条竖线上：
+ * 点标题照普通头的规则走（能收起就收起），不通知视图；场景模式里这种头不画“浮动”“最大化”，右端留给视图，它们仍在标题的右键菜单与命令面板里。
+ */
+export type ViewHeadAlign = true | "start";
+
 export interface ViewHeadOptIn {
-    readonly [VIEW_HEAD]: true;
+    readonly [VIEW_HEAD]: ViewHeadAlign;
 }
 
 /**

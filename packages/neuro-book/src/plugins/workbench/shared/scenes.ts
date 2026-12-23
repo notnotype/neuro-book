@@ -65,6 +65,8 @@ const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 
 /** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
 export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
+/** 右栏按需打开的视图在右岛与轻浮窗之间切换。 */
+export const TOGGLE_SCENE_VIEW_FLOAT_COMMAND = "nbook.view.toggle-scene-view-float";
 export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
 const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 /** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */

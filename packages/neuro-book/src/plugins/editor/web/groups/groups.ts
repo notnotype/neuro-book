@@ -303,7 +303,8 @@ export function createEditorGroups(panels: EditorPanels, initial: TabsSnapshot |
         attributes,
         activeTab: () => {
             const group = groupOf(tree.current.value);
-            return group?.tabs.find((tab) => tab.id === group.active) ?? null;
+            const tab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
+            return tab !== null && panelTabs.visible(tab.id) ? tab : null;
         },
         find: (tabId) => {
             const found = locate(tabId);

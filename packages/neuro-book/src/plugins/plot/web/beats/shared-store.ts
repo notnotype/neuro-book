@@ -37,7 +37,7 @@ export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-chea
 export const ORIGIN_LABEL: Readonly<Record<BeatSurfaceOrigin, string>> = {
     "causal-net": "因果网",
     "chapter-arrange": "章节编排",
-    "chapter-cheat": "本章小抄",
+    "chapter-cheat": "本章剧情",
 };
 
 /** 共用选中（plot.beat-editor 术语与输出 1、9）。 */

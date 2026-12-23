@@ -13,6 +13,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {workbenchState} from "../state/public-state";
+import {sceneAuxView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 
 export const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
@@ -74,7 +75,10 @@ export function partCommands(
                     part = TOGGLEABLE_PARTS.find((id) => id === picked.id);
                     if (part === undefined) return DONE;
                 }
-                const nextHidden = given.hidden ?? store.actions.partVisible(part);
+                // 画成轻浮窗的按需视图不在右栏里，右栏的可见性说明不了它开没开着。
+                const auxOpen = part === "auxiliarybar" && scenes != null && scenes.state.mode === "scene" && scenes.state.activeScene !== null
+                    && sceneAuxView(scenes.state.activeScene, scenes.state.ephemeral) !== null;
+                const nextHidden = given.hidden ?? (auxOpen || store.actions.partVisible(part));
                 // 场景模式下，用户点状态栏“显示/隐藏面板”或切换侧栏时，改场景内的临时覆写而不破坏底层 IDE 布局记录。
                 if (scenes != null && scenes.state.mode === "scene") {
                     const sceneId = scenes.state.activeSceneId;

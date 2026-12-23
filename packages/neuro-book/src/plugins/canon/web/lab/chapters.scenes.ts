@@ -19,7 +19,17 @@ const counts = {
     "4": {kind: "unavailable" as const},
 };
 
-const sample = {props: {status: "ready" as const, outline: volumes, counts, active: "2"}, model: {collapsed: [] as string[]}};
+/** 各章的拍：第 2 章还有拍没写进正文，第 5 章只有细纲。 */
+const digests = {
+    "1": {beats: 2, written: 2, line: "店长多给了一张；她在巷口数了三遍"},
+    "2": {beats: 4, written: 2, line: "第一天就打碎盘子；老板没扣钱；隔壁桌认出了她"},
+    "5": {beats: 3, written: 0, line: "信封里只有一张车票；她决定回去"},
+};
+/** 全部读到：卷头与底栏有合计。 */
+const allCounts = {...counts, "4": {kind: "ready" as const, words: 3010}, "5": {kind: "ready" as const, words: 0}, "6": {kind: "ready" as const, words: 0}};
+
+const sample = {props: {status: "ready" as const, outline: volumes, counts, digests, active: "2"}, model: {collapsed: [] as string[], outlined: false}};
+const full = {status: "ready" as const, outline: volumes, counts: allCounts, digests, active: "2", todayAdded: 2480};
 
 /** 长英文章名：窄画布上截断而不撑破，序号与字数留着。 */
 const english = [
@@ -30,7 +40,7 @@ const english = [
     ]),
 ];
 
-/** 三百章：只画看得见的行，滚动时登记的章跟着变。 */
+/** 三百章：没进视野的行不排版。 */
 const long = Array.from({length: 300}, (_, at) => chapter(at + 1, `第 ${String(at + 1)} 回`));
 
 export const fixtures: LabFixture[] = [
@@ -38,15 +48,17 @@ export const fixtures: LabFixture[] = [
         component: "ChaptersView",
         scenes: [
             {id: "sample", label: "两卷与一章：当前在第 2 章；字数读到了、读不出来、还没读", input: sample},
-            {id: "collapsed", label: "卷二折叠", input: {props: sample.props, model: {collapsed: ["group:/卷二"]}}},
-            {id: "flat", label: "没有卷：平铺的章", input: {props: {status: "ready", outline: [chapter(1, "入学"), chapter(2, "打工"), chapter(3, null)], counts, active: null}, model: {collapsed: []}}},
-            {id: "loading", label: "读取中", input: {props: {status: "loading", outline: [], counts: {}}, model: {collapsed: []}}},
-            {id: "empty", label: "还没有章节", input: {props: {status: "empty", outline: [], counts: {}}, model: {collapsed: []}}},
-            {id: "failed", label: "读取失败：说明下一步、带重试", input: {props: {status: "failed", outline: [], counts: {}}, model: {collapsed: []}}},
+            {id: "compact", label: "紧凑：全部读到，只有当前章带微摘，底栏有全书与今日", input: {props: full, model: {collapsed: [], outlined: false}}},
+            {id: "outlined", label: "显示细纲：每章一行微摘", input: {props: full, model: {collapsed: [], outlined: true}}},
+            {id: "collapsed", label: "卷二折叠", input: {props: sample.props, model: {collapsed: ["group:/卷二"], outlined: false}}},
+            {id: "flat", label: "没有卷：平铺的章", input: {props: {status: "ready", outline: [chapter(1, "入学"), chapter(2, "打工"), chapter(3, null)], counts, active: null}, model: {collapsed: [], outlined: false}}},
+            {id: "loading", label: "读取中", input: {props: {status: "loading", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},
+            {id: "empty", label: "还没有章节", input: {props: {status: "empty", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},
+            {id: "failed", label: "读取失败：说明下一步、带重试", input: {props: {status: "failed", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},
             {id: "disconnected", label: "世界已断开：底部叠一条提示", input: {props: {...sample.props, disconnected: true}, model: sample.model}},
-            {id: "long-english", label: "长英文章名与卷名（390 宽不溢出）", input: {props: {status: "ready", outline: english, counts: {"1": {kind: "ready", words: 123_456}, "2": {kind: "ready", words: 8}}, active: "1"}, model: {collapsed: []}}},
+            {id: "long-english", label: "长英文章名与卷名（390 宽不溢出）", input: {props: {status: "ready", outline: english, counts: {"1": {kind: "ready", words: 123_456}, "2": {kind: "ready", words: 8}}, active: "1"}, model: {collapsed: [], outlined: false}}},
             {id: "sample-english", label: "英文界面", input: sample},
-            {id: "long", label: "三百章：滚动", input: {props: {status: "ready", outline: long, counts: {"1": {kind: "ready", words: 3200}}, active: "150"}, model: {collapsed: []}}},
+            {id: "long", label: "三百章：滚动", input: {props: {status: "ready", outline: long, counts: {"1": {kind: "ready", words: 3200}}, active: "150"}, model: {collapsed: [], outlined: false}}},
         ],
         load: async () => (await import("./ChaptersViewFixture.vue")).default,
     }),

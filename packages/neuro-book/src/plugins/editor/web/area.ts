@@ -593,7 +593,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         stops.push(watch(() => groups.attributes.value, () => persist(groups.snapshot())));
     }
 
-    const activeDocument = computed(() => documentOf(groups.activeGroup.value));
+    // 活动标签在当前场景里没画出来时两者都是 null（`PanelTabs.visible`）：保存、撤销不作用在看不见的文档上。
+    const activeDocument = computed(() => (groups.activeTab() === null ? null : documentOf(groups.activeGroup.value)));
     // 文档在标签打开时同步取得（`acquire`），所以跟着组与标签的变化重算就够了。
     const openDocuments = computed(() => {
         const open = new Set<TextDocument>();
@@ -612,7 +613,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         const tab = group?.tabs.find((candidate) => candidate.id === group.active);
         return tab === undefined || tab.kind === "page" ? null : handles.value.get(slotKey(tab.id, tab.editor)) ?? null;
     };
-    const activeHandle = computed(() => handleOf(groups.activeGroup.value));
+    const activeHandle = computed(() => (groups.activeTab() === null ? null : handleOf(groups.activeGroup.value)));
     const breadcrumbFocus = shallowRef<{readonly group: string; readonly seq: number} | null>(null);
 
     /**

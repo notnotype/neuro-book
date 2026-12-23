@@ -23,6 +23,7 @@ import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
     TOGGLE_SCENE_VIEW_COMMAND,
+    TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     BUILTIN_SCENE_CONTRIBUTIONS,
     CANON_SCENE_ID,
     WRITING_SCENE_ID,
@@ -31,7 +32,7 @@ import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
-import {buildSceneCatalog, sceneStoreFor} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneStoreFor} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
@@ -65,7 +66,7 @@ const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill"}],
     ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
-    ["nbook.plot.chapter-cheat", {title: "本章小抄", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
+    ["nbook.plot.chapter-cheat", {title: "本章剧情", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -207,7 +208,7 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("scene");
         expect(scenes.state.companion.mode).toBe("float");
-        // 场景备着的视图：设定参考换进左岛，本场速查展开成右岛并让搭子收起；IDE 的布局不动。
+        // 场景备着的视图：设定参考换进左岛，本章剧情展开成右岛并让搭子收起；IDE 的布局不动。
         const before = layout.actions.document();
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.entries"})).toEqual({ok: true, value: null});
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.chapter-cheat"})).toEqual({ok: true, value: null});
@@ -242,6 +243,15 @@ describe("场景与双维命令与 Storage 持久化", () => {
         await commands[TOGGLE_COMPANION_COMMAND].run({});
         expect(scenes.state.companion.mode).toBe("float");
         expect(scenes.state.ephemeral.auxView).toEqual({});
+
+        // 右岛与轻浮窗之间换形态：没开着时换不了；收起再打开时还是上次的形态。
+        expect(await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(await commands[TOGGLE_SCENE_VIEW_FLOAT_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(sceneAuxFloat(scenes.state.activeScene!, scenes.state.ephemeral, 1440)).toEqual({viewId: cheat.viewId, open: true});
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
+        expect(sceneAuxFloat(scenes.state.activeScene!, scenes.state.ephemeral, 1440)).toEqual({viewId: cheat.viewId, open: false});
 
         const entries = {viewId: "nbook.canon.entries"};
         await commands[TOGGLE_SCENE_VIEW_COMMAND].run(entries);

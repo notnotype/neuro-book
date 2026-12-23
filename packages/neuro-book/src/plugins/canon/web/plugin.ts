@@ -10,7 +10,7 @@
  */
 
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
-import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {computed, defineComponent, h, inject, shallowRef, watch} from "vue";
@@ -24,9 +24,10 @@ import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/sha
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
+import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {CANON_SCENE_ID, notificationsKey, quickPickKey, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
-import type {ItemDeclaration, OverlayDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import {CANON_SCENE_ID, notificationsKey, quickPickKey, VIEW_HEAD, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import type {ItemDeclaration, OverlayDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -45,7 +46,7 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, canonReadsKey, canonWorldContract} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, canonReadsKey, canonWorldContract} from "../shared/contracts";
 import type {CanonClient} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -58,6 +59,7 @@ import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
+import {createChapterDigests} from "./chapter-digests";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
@@ -203,7 +205,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
-        provides: [canonClientKey, canonReadsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -430,7 +432,16 @@ export const canonBrowserPlugin: PluginDefinition = {
             let chapterWords: ChapterWords | null = null;
             context.signal.addEventListener("abort", () => chapterWords?.dispose(), {once: true});
             const chaptersState = chaptersViewState();
-            const chaptersView: ViewImplementation = {
+            const chapterDigests = createChapterDigests();
+            /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
+            const todayAdded = (): number | null => {
+                if (publicStateService.status !== "resolved") return null;
+                const has = publicStateService.instance.read(STATS_HAS_TODAY_STATE);
+                const added = publicStateService.instance.read(STATS_TODAY_ADDED_STATE);
+                return has.status === "ready" && has.value === true && added.status === "ready" && typeof added.value === "number" ? added.value : null;
+            };
+            const chaptersView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
                 load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
                     world: worldOf(),
                     state: chaptersState,
@@ -440,6 +451,8 @@ export const canonBrowserPlugin: PluginDefinition = {
                         return chapterWords;
                     },
                     activeAddress: activeDocument,
+                    digests: chapterDigests,
+                    todayAdded,
                     failed: (title, message) => {
                         if (notifications.status === "resolved") notifications.instance.notify({tone: "error", title, message});
                     },
@@ -483,6 +496,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             };
             return {
                 services: [
+                    provideService(chapterDigestsKey, chapterDigests),
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),

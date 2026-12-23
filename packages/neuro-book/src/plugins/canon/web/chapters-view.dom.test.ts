@@ -1,7 +1,6 @@
 /**
  * “章节”视图的宿主（chapters-view.ts；视图的同名 `components/chapters/ChaptersView.md`）接在进程内的真实世界服务上：章与卷
- * 来自世界的 `chapters` 读取与活页夹清单；点一章走打开的回调、打不开时给一条错误通知；折叠状态记在窗口里；字数只为画出来的章读
- * 正文文件；当前章跟着编辑器的活动文档；没有章、读取失败、世界断开、没绑定项目几种状态；视图不可见时不占读取。
+ * 来自世界的 `chapters` 读取与活页夹清单；点一章走打开的回调、打不开时给一条错误通知；折叠状态记在窗口里；字数读全部的章，看得见的先读；当前章跟着编辑器的活动文档；没有章、读取失败、世界断开、没绑定项目几种状态；视图不可见时不占读取。
  * 文件服务在这里是只含目录与正文的小替身（真实文件服务与字数服务的对照在 `chapter-words.test.ts`）。
  */
 
@@ -10,7 +9,7 @@ import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {nextTick, ref} from "vue";
+import {nextTick, ref, shallowRef} from "vue";
 import type {Ref} from "vue";
 
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
@@ -24,6 +23,9 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {countedClient} from "../testing/counted-client";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
+import type {ChapterDigest} from "../shared/contracts";
+import {createChapterDigests} from "./chapter-digests";
+import type {ChapterDigestRegistry} from "./chapter-digests";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import ChaptersView from "./components/chapters/ChaptersView.vue";
@@ -98,6 +100,8 @@ interface Setup {
     readonly failures: string[][];
     readonly reads: string[];
     readonly active: Ref<string>;
+    readonly digests: ChapterDigestRegistry;
+    readonly today: Ref<number | null>;
     readonly calls: () => string[];
     view(visible?: Ref<boolean>): ReturnType<typeof mount>;
 }
@@ -116,6 +120,8 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
     let words: ChapterWords | null = null;
     cleanups.push(() => words?.dispose());
     const active = ref("");
+    const digests = createChapterDigests();
+    const today = ref<number | null>(null);
     const host = createChaptersViewHost(ChaptersView, {
         world,
         state,
@@ -128,10 +134,12 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
             return words;
         },
         activeAddress: () => (active.value === "" ? null : active.value),
+        digests,
+        todayAdded: () => today.value,
         failed: (title, message) => failures.push([title, message]),
     });
     return {
-        world, other, state, opened, failures, reads, active,
+        world, other, state, opened, failures, reads, active, digests, today,
         calls: () => calls.map((call) => call.method),
         view: (visible) => {
             const context: ViewContext | undefined = visible === undefined ? undefined : {id: "nbook.canon.chapters", generation: 1, visible, location: ref("sidebar")};
@@ -150,7 +158,7 @@ const wordsOf = (wrapper: ReturnType<typeof mount>, chapter: string): string => 
 };
 
 /** 正文对应的行尾字数（与编辑器状态栏同一个数法）。 */
-const wordsText = (name: string): string => `${String(countWords(TEXTS[name]!, BUILTIN_DIALECT_TABLE))} 字`;
+const wordsText = (name: string): string => `${String(countWords(TEXTS[name]!, BUILTIN_DIALECT_TABLE))}`;
 
 describe("章节视图", () => {
     it("按活页夹列出卷与章：章名来自清单，没有标题的写“第 N 章”，字数读到后写在行尾", async () => {
@@ -187,38 +195,44 @@ describe("章节视图", () => {
         expect(titles.of("project://notes/00001-入学.md")).toBeNull();
     });
 
-    it("只为画出来的章读正文：折叠的卷里的章不读，展开才读；重新挂上不再读已缓存的", async () => {
+    it("字数读全部的章，当前章最先、收起的卷里的最后；重新挂上不再读已缓存的", async () => {
         await binder(BOOK);
-        const {state, reads, view} = await setup();
-        state.collapsed.value = ["group:/卷二"];
+        const {state, reads, active, view} = await setup();
+        state.collapsed.value = ["group:/卷一"];
+        active.value = "project://manuscripts.binder/00005-后记.md";
         const wrapper = view();
-        await waitUntil("卷一与后记的字数", () => wordsOf(wrapper, "1") === wordsText("00001-入学.md") && wordsOf(wrapper, "5") === wordsText("00005-后记.md"));
-        expect(rowIds(wrapper)).toEqual(["group:/卷一", "chapter:1", "chapter:2", "group:/卷二", "chapter:5"]);
-        expect(reads.some((address) => address.includes("00003") || address.includes("00004"))).toBe(false);
-
-        await wrapper.get('[data-tree-id="group:/卷二"] [data-tree-toggle]').trigger("click");
-        expect(state.collapsed.value).toEqual([]);
-        await waitUntil("卷二的字数", () => wordsOf(wrapper, "3") === wordsText("00003-回家.md"));
-        expect(reads).toHaveLength(5);
+        await waitUntil("全书的字数", () => wrapper.find("[data-chapters-total]").exists());
+        const order = reads.map((address) => address.slice(address.lastIndexOf("/") + 1, address.lastIndexOf("/") + 6));
+        expect(order).toEqual(["00005", "00003", "00004", "00001", "00002"]);
 
         wrapper.unmount();
         const again = view();
-        await waitUntil("再次挂上", () => rowIds(again).length === 7);
-        await waitUntil("字数仍在", () => wordsOf(again, "3") === wordsText("00003-回家.md"));
+        await waitUntil("再次挂上", () => again.find("[data-chapters-total]").exists());
         expect(reads).toHaveLength(5);
     });
 
-    it("很长的目录只读画出来的那一段，不是整本书", async () => {
-        await binder(`<binder nextId="301">${Array.from({length: 300}, (_, at) => `<chapter id="${String(at + 1)}"/>`).join("")}</binder>`, []);
-        const texts = Object.fromEntries(Array.from({length: 300}, (_, at) => [`${String(at + 1).padStart(5, "0")}-x.md`, "字"]));
-        const {reads, view} = await setup({texts});
-        const wrapper = view();
-        await waitUntil("目录", () => wrapper.findAll("[role='treeitem']").length > 0);
-        const drawn = wrapper.findAll("[role='treeitem']").length;
-        expect(drawn).toBeLessThan(300);
-        await waitUntil("画出来的章都读到字数", () => wrapper.findAll("[data-chapter-words]").every((cell) => cell.text() === "1 字"));
-        expect(reads).toHaveLength(drawn);
-        expect(wrapper.get("header").text()).toContain("300 章");
+    it("微摘与今日字数：目录看得见才让来源开始读；来源的数变了，目录跟着变；没有今日读数时不写", async () => {
+        await binder(BOOK);
+        const {digests, today, view} = await setup();
+        const table = shallowRef(new Map<string, ChapterDigest>());
+        let wanted = 0;
+        digests.register({digests: () => table.value, want: () => void (wanted += 1)});
+        const visible = ref(false);
+        const wrapper = view(visible);
+        await nextTick();
+        expect(wanted).toBe(0);
+        visible.value = true;
+        await waitUntil("目录", () => rowIds(wrapper).length === 7);
+        expect(wanted).toBe(1);
+        expect(wrapper.find("[data-chapter-digest]").exists()).toBe(false);
+        table.value = new Map([["1", {beats: 2, written: 0, line: "领钱"}]]);
+        await nextTick();
+        await wrapper.get("[data-chapters-density]").trigger("click");
+        expect(wrapper.get('[data-chapter="1"] [data-chapter-digest]').text()).toBe("0/2 拍领钱");
+        expect(wrapper.find("[data-chapters-today]").exists()).toBe(false);
+        today.value = 30;
+        await nextTick();
+        expect(wrapper.get("[data-chapters-today]").text()).toBe("今日 30 字");
     });
 
     it("点一章走打开的回调（章 id）；打不开时有一条错误通知", async () => {

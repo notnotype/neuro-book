@@ -13,7 +13,7 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
-import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
+import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
@@ -57,6 +57,14 @@ export const SCENE_COMMAND_DECLARATIONS = {
         effect: "write",
         // 要给视图 id，命令面板里选不了：由场景动作与快捷键带参数执行。
         expose: {agent: "never", human: false},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [TOGGLE_SCENE_VIEW_FLOAT_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In scene mode, switch the view opened on demand beside the canvas between a docked right panel and a light floating window.",
+        args: Type.Object({}, {additionalProperties: false}),
+        effect: "write",
+        expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
     [TOGGLE_STAGE_EDITOR_COMMAND]: {
@@ -160,6 +168,15 @@ export function sceneCommands(
                     return DONE;
                 }
                 return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+            },
+        },
+        [TOGGLE_SCENE_VIEW_FLOAT_COMMAND]: {
+            run: () => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+                if (scene === null || sceneAuxView(scene, scenes.state.ephemeral) === null) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+                scenes.actions.setAuxFloating(scene.id, scenes.state.ephemeral.auxFloating[scene.id] !== true);
+                return DONE;
             },
         },
         [TOGGLE_STAGE_EDITOR_COMMAND]: {

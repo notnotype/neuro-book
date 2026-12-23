@@ -320,6 +320,7 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
                 ...inner,
                 tabs: {
                     ...tabs,
+                    visible: (tabId) => shownIn(scene.value, editorTabKey(tabId)),
                     insert: (panel, tabId, index) => then(tabs.insert(panel, tabId, index), () => opened(tabId)),
                     replace: (tabId, next) => then(tabs.replace(tabId, next), () => opened(next)),
                     activate: (tabId) => then(tabs.activate(tabId), () => opened(tabId)),

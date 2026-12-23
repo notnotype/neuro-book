@@ -6,7 +6,7 @@ import {describe, expect, it} from "bun:test";
 
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 
-import {buildOutline, chapterOfAddress, chapterRowId, countChapters, formatWordCount, outlineRows} from "./chapters-outline";
+import {buildOutline, chapterOfAddress, chapterRowId, chaptersToRead, countChapters, formatCount, outlineRows, shortCount} from "./chapters-outline";
 
 const item = (id: string, index: number, title: string | null = null): ChapterItem => ({id, index, title, lines: []});
 const chapter = (id: string): BinderNode => ({kind: "chapter", id});
@@ -83,18 +83,20 @@ describe("chapterOfAddress", () => {
     });
 });
 
-describe("formatWordCount", () => {
-    it("不到一万写完整数字，千位用逗号分隔", () => {
-        expect(formatWordCount(0)).toBe("0");
-        expect(formatWordCount(999)).toBe("999");
-        expect(formatWordCount(4210)).toBe("4,210");
-        expect(formatWordCount(9999)).toBe("9,999");
+describe("字数的写法", () => {
+    it("完整的数用千位分隔；合计一万起按大单位写一位小数，整数不带 .0，不到一万不缩写", () => {
+        expect([0, 999, 4210, 1_234_567].map(formatCount)).toEqual(["0", "999", "4,210", "1,234,567"]);
+        expect(shortCount(9999, 10_000)).toBeNull();
+        expect([10_000, 12_345, 114_000].map((words) => shortCount(words, 10_000))).toEqual(["1", "1.2", "11.4"]);
+        expect([10_000, 12_345].map((words) => shortCount(words, 1000))).toEqual(["10", "12.3"]);
     });
+});
 
-    it("一万起写成 k，一位小数，整数不带 .0", () => {
-        expect(formatWordCount(10_000)).toBe("10k");
-        expect(formatWordCount(12_345)).toBe("12.3k");
-        expect(formatWordCount(12_350)).toBe("12.4k");
-        expect(formatWordCount(100_000)).toBe("100k");
+describe("chaptersToRead", () => {
+    it("每一章恰好一次：当前章最先，展开的卷次之，收起的卷里的最后", () => {
+        const outline = buildOutline([item("1", 1), item("2", 2), item("3", 3), item("4", 4)], [group("卷一", [chapter("1"), chapter("2")]), group("卷二", [chapter("3")])]);
+        expect(chaptersToRead(outline, ["group:/卷一"], null)).toEqual(["3", "4", "1", "2"]);
+        expect(chaptersToRead(outline, ["group:/卷一"], "2")).toEqual(["2", "3", "4", "1"]);
+        expect(chaptersToRead(outline, [], "不在书里")).toEqual(["1", "2", "3", "4"]);
     });
 });

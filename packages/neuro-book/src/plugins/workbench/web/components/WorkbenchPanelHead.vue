@@ -24,6 +24,8 @@ export interface PanelViewHead {
     readonly key: string;
     /** 标题按钮弹出的东西开着没有；null 是不弹出东西。 */
     readonly popup: {readonly expanded: boolean} | null;
+    /** 标题靠左、右端是视图自己的按钮（`ViewHeadAlign` 的 `"start"`）；不给是三列、标题居中。 */
+    readonly align?: "start";
 }
 
 export interface PanelFrameAction {
@@ -58,6 +60,8 @@ const props = withDefaults(defineProps<{
      */
     titleInEntry?: boolean;
     frameActions?: ReadonlyArray<PanelFrameAction>;
+    /** 框架按钮一直显示，不随鼠标：场景里按需打开的右岛，“关闭”要一眼看得见。 */
+    frameShown?: boolean;
     /** 只写标题时活动视图接管了标题区：整行改成三列，左、中、右的位置交给视图（`head-slots`）。 */
     viewHead?: PanelViewHead | null;
     /**
@@ -74,7 +78,7 @@ const props = withDefaults(defineProps<{
     ownHead?: {readonly band: number} | null;
     /** 自绘头时视图动作与框架按钮该不该显示：指针或焦点在这块窗的内容上（宿主算，同卡片的 `data-hover-actions-active`）。 */
     actionsShown?: boolean;
-}>(), {draggingTab: null, idPrefix: "workbench-panel", dragHint: "", titleOnly: false, titleInEntry: false, frameActions: () => [], viewHead: null, fold: null, foldLabel: "", ownHead: null, actionsShown: false});
+}>(), {draggingTab: null, idPrefix: "workbench-panel", dragHint: "", titleOnly: false, titleInEntry: false, frameActions: () => [], frameShown: false, viewHead: null, fold: null, foldLabel: "", ownHead: null, actionsShown: false});
 
 const emit = defineEmits<{
     (event: "activate", id: string): void;
@@ -179,7 +183,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     <!-- 自绘头时这一条本身就是悬停范围：它不在卡片里，指针在内容上时由宿主给 `actionsShown`。 -->
     <header
         class="workbench-panel-head"
-        :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--own': ownHeadShown}"
+        :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--own': ownHeadShown}"
         :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
         :data-panel-head="panelId"
         :data-own-head="ownHeadShown ? '' : undefined"
@@ -293,7 +297,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                 <slot name="actions"></slot>
             </div>
             <!-- 框架按钮和视图动作同一个显示范围（悬停才出）；按下的（最大化着时的还原）一直显示，豁免只给这个容器（hover-actions.css）。 -->
-            <div v-if="frameActions.length > 0" class="workbench-panel-head__actions" data-no-drag data-hover-actions="frame">
+            <div v-if="frameActions.length > 0" class="workbench-panel-head__actions" data-no-drag :data-hover-actions="frameShown ? undefined : 'frame'">
                 <IconButton
                     v-for="action in frameActions"
                     :key="action.id"
@@ -526,6 +530,33 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     align-items: center;
     gap: var(--space-1);
     justify-self: start;
+}
+
+/*
+ * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题占满中间，右端是视图的按钮。标题文字与普通标题同一条竖线
+ * （有展开标记时从标记后面起），点它按普通头走，所以没有悬停底色。
+ */
+.workbench-panel-head--view-start {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0;
+    padding-inline: var(--space-1) var(--space-2);
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-start:empty {
+    display: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-handle {
+    padding-inline: 0;
+    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1));
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-side:has(.workbench-panel-head__fold) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
+    margin-inline-start: var(--space-1);
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-handle:hover {
+    background: transparent;
 }
 
 /* 接管标题区时单独的展开标记。 */

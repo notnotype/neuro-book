@@ -119,7 +119,8 @@ async function openWindow(options: {readonly pages?: boolean} = {}) {
     };
     const opened = (): string[] => memory.tabs.panels.value.flatMap((entry) => entry.tabs).map((id) => addresses.get(id)!);
     const listed = (): string[] => memory.tabs.panels.value.flatMap((entry) => entry.tabs).filter((id) => tabs.shown(editorTabKey(id))).map((id) => addresses.get(id)!);
-    return {scenes, tabs, ops, tree, pages, open, seen, opened, listed, active: () => addresses.get(memory.tabs.panels.value.find((entry) => entry.id === memory.tree.current.value)?.active ?? "") ?? null};
+    const id = (address: string): string => [...addresses].find(([, known]) => known === address)![0];
+    return {scenes, tabs, ops, tree, pages, open, id, seen, opened, listed, active: () => addresses.get(memory.tabs.panels.value.find((entry) => entry.id === memory.tree.current.value)?.active ?? "") ?? null};
 }
 
 it("换五个场景再回来、场景与 IDE 来回切：标签一个不少，每处都停在离开时的那一个", async () => {
@@ -165,9 +166,12 @@ it("标签条只列属于场景的标签；没有属于它的标签时画空态�
     bare.scenes.actions.selectScene(WRITING_SCENE_ID);
     expect(bare.seen()).toEqual([null]);
     expect(bare.opened()).toEqual([LEDGER]);
+    // 看不见的活动标签不算编辑器的活动标签：空态里按 Mod+W 关不掉它。
+    expect(bare.ops.visible(bare.id(LEDGER))).toBe(false);
     // 在空态里再打开同一张页面：它本来就是活动标签，也要显示出来。
     bare.open(LEDGER);
     expect(bare.seen()).toEqual([LEDGER]);
+    expect(bare.ops.visible(bare.id(LEDGER))).toBe(true);
 });
 
 it("因果、编排每次进入都落在自己的画布；同插件的页面就地看，正文与设定换到认领它的场景", async () => {

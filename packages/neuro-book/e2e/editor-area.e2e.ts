@@ -2068,7 +2068,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
         // 作品第一次在本窗口打开时欢迎页也自动打开（workbench.bookshelf 输出 20）：只认 a.md 的标签。
         await expect(tabs(page).filter({hasText: "a.md"})).toHaveCount(1);
         const active = page.locator("[data-editor-group-head-active] [data-editor-title-actions]");
-        // Markdown 的控件提供批注页边（own:comment-margin），plot 插件额外贡献剧情画布/本章小抄；按钮上限 4 个，其余收进“⋯”。
+        // Markdown 的控件提供批注页边（own:comment-margin），plot 插件额外贡献剧情画布/本章剧情；按钮上限 4 个，其余收进“⋯”。
         await expect(active.locator("[data-title-action-key]")).toHaveCount(4);
         expect(await active.locator("[data-title-action-key], [data-title-actions-more]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-title-action-key") ?? "more"))).toEqual(["own:split-right", "own:comment-margin", "test.menus.editor-md", "nbook.plot.title.canvas", "more"]);
         await active.locator("[data-title-actions-more]").click();
@@ -2171,7 +2171,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await more.click();
         const menu = page.getByRole("menu");
-        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "剧情画布", "本章小抄", "全书剧情双视图"]);
+        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "剧情画布", "本章剧情", "全书剧情双视图"]);
         await menu.getByRole("menuitem", {name: "测试编辑区按钮"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({address: "project://a.md"})}`)).toBeVisible();
     });

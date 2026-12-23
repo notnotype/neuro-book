@@ -175,6 +175,9 @@
                 "toggle-scene-view": {
                     "title": "展开或收起场景视图"
                 },
+                "toggle-scene-view-float": {
+                    "title": "场景右侧视图：右岛或浮窗"
+                },
                 "toggle-stage-editor": {
                     "title": "展开或收起对照文档"
                 }
@@ -323,6 +326,11 @@
         },
         "regionStrip": {
             "panel": "底部面板的视图容器"
+        },
+        "sceneFloat": {
+            "float": "改成浮窗",
+            "dock": "停靠到右侧",
+            "close": "关闭"
         },
         "drag": {
             "hint": "按空格拿起并拖动",
@@ -720,10 +728,10 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与章节目录，按需唤出写作助手、设定参考与本场速查",
+            "description": "专注正文写作与章节目录，按需唤出写作助手、设定参考与本章剧情",
             "actions": {
                 "reference": "设定参考",
-                "cheat": "本场速查"
+                "cheat": "本章剧情"
             }
         },
         "canon": {

@@ -784,7 +784,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined">
+    <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -827,6 +827,17 @@ onBeforeUnmount(() => {
 }
 
 /*
+ * 沉浸的稿纸（写作景，`editorImmersiveKey`）：缺省换成宋体，一行 34 字，行距在设置的数上再放 0.07（缺省 1.95 成 2.02）、字距略松。
+ * 字体、字号、行距仍以设置为准：用户填了字体就用用户的，版心跟着字号走。强调与引文的楷体由 `nb-markdown` 给，两处相同。
+ */
+.markdown-control-root[data-manuscript-paper] {
+    --markdown-measure: calc(var(--markdown-font-size) * 34 + var(--markdown-padding-inline) * 2);
+    --markdown-paper-font: var(--font-display);
+    --markdown-paper-leading: 0.07;
+    --markdown-paper-tracking: 0.02em;
+}
+
+/*
  * 正文两侧的场景图（docs/specs/theme/skins.md 输出 5）：和滚动容器同级，所以不随正文滚；工具栏传送到外面，所以从工具栏以下开始。
  * 一侧不足 120px 不画，靠容器查询：拆分后每组各自判断。变量名见 src/ui/theme/skin-vars.ts。
  */
@@ -840,6 +851,11 @@ onBeforeUnmount(() => {
  */
 .markdown-control__scroller {
     transition: padding-inline-end var(--motion-layout) var(--ease-layout);
+}
+
+/* 右边开着没拖动过的轻浮窗时稿纸让开它（外壳根的 `--workbench-float-reserve`）；编辑区放不下就不让，窗盖在上面。 */
+.markdown-control-root[data-manuscript-paper] .markdown-control__scroller {
+    padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-measure)));
 }
 
 .markdown-control__margin {
@@ -906,13 +922,13 @@ onBeforeUnmount(() => {
 }
 
 .markdown-control :deep(.markdown-control__prose) {
-    font-family: var(--markdown-user-font, var(--font-prose, inherit));
+    font-family: var(--markdown-user-font, var(--font-prose, var(--markdown-paper-font, inherit)));
     min-height: 60vh;
     outline: none;
     color: var(--text-main);
     font-size: var(--markdown-font-size);
-    line-height: var(--markdown-line-height);
-    letter-spacing: 0.01em;
+    line-height: calc(var(--markdown-line-height) + var(--markdown-paper-leading, 0));
+    letter-spacing: var(--markdown-paper-tracking, 0.01em);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }

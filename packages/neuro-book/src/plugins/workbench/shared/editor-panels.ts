@@ -82,6 +82,7 @@ export function createEditorPanels(host: EditorLayoutHost): EditorPanels {
     const tabs: PanelTabs = {
         panels,
         shownPanels,
+        visible: () => true,
         insert: (panel, tabId, index) => ok((doc) => (isEditor(doc, panel) ? insertTab(doc, {panel, tab: refOf(tabId), index}) : notFound(panel))),
         replace: (tabId, next) => ok((doc) => replaceTab(doc, {tab: editorTabKey(tabId), next: refOf(next)})),
         remove: (tabId) => ok((doc) => removeTab(doc, editorTabKey(tabId))),

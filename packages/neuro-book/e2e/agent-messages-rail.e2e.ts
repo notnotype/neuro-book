@@ -422,7 +422,7 @@ test("展开时的版式：顶行左边入口带、右边加号；只剩消息�
     const head = railSegment(page, "head");
     await expect(band(page)).toBeVisible();
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "y");
-    // 消息、本章小抄与“会话”三个容器。
+    // 消息、本章剧情与“会话”三个容器。
     await expect(entries).toHaveCount(3);
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");

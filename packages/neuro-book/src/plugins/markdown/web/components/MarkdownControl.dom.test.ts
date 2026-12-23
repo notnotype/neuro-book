@@ -119,6 +119,15 @@ function endOfBlock(editor: Editor, index: number): number {
 }
 
 describe("沉浸写作（workbench-shell 输出 46）", () => {
+    it("沉浸时正文画成稿纸，退出沉浸后换回平常的版式", async () => {
+        const immersive = ref(true);
+        await opened("甲\n", undefined, undefined, {immersive});
+        expect(document.querySelector("[data-manuscript-paper]")).not.toBeNull();
+        immersive.value = false;
+        await nextTick();
+        expect(document.querySelector("[data-manuscript-paper]")).toBeNull();
+    });
+
     it("沉浸时不画工具条，退出沉浸后画回来", async () => {
         const immersive = ref(true);
         await opened("甲\n", undefined, undefined, {menus: true, immersive});

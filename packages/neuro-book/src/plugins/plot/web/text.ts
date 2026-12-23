@@ -13,3 +13,5 @@ export const plotCatalogs: PluginCatalogs = {source: "zh-CN", catalogs: {"zh-CN"
 
 /** 组件里取文字：`const text = usePlotText();`，之后用 `text(键, 参数)`。 */
 export const usePlotText = (): ReturnType<typeof usePluginText<typeof zhCN>> => usePluginText<typeof zhCN>(PLOT_TEXT_NAMESPACE);
+
+export type PlotText = ReturnType<typeof usePlotText>;

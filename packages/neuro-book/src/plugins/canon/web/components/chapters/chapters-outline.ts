@@ -1,6 +1,6 @@
 /**
- * “章节”视图的目录（同名视图的 `ChaptersView.md`）：把读取层给的章表（`items`）与活页夹的卷（`groups`）折成树，再拍成共用树
- * `VirtualTree` 要的扁平行。纯函数，不碰世界与 DOM。
+ * “章节”视图的目录（同名视图的 `ChaptersView.md`）：把读取层给的章表（`items`）与活页夹的卷（`groups`）折成树，再拍成键盘
+ * 走的扁平行。纯函数，不碰世界与 DOM。
  *
  * 行 id 是展开状态的键：卷用“上级的键加卷名”（同一层里重名的卷按出现先后加 `#n`），章用章 id。卷名不是稳定标识，作者改卷名后
  * 这一卷的收起状态就不跟着走了；换来的是不必让内核给卷发 id，收起状态只存在窗口里，丢一次不伤数据。
@@ -10,6 +10,8 @@ import type {TreeRow} from "@notnotype/nb-tree";
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 
 import {BINDER_DIR, chapterOfFile} from "../../../shared/binder-files";
+import type {ChapterDigest} from "../../../shared/contracts";
+import type {WordCount} from "../../chapter-words";
 import {parseResource} from "nbook/plugins/files/shared/contracts";
 
 export interface OutlineChapter {
@@ -119,10 +121,84 @@ export function binderFileOf(address: string): string | null {
     return name.includes("/") ? null : name;
 }
 
-/**
- * 一章的字数写在行尾：不到一万写完整数字（千位分隔），一万起写成 `12.3k`（一位小数，整数不带 `.0`）。单位“字”由视图的文案加。
- */
-export function formatWordCount(words: number): string {
-    if (words < 10_000) return String(words).replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
-    return `${Math.round(words / 100) / 10}k`;
+/** 查找：章名或序号含有 `query`、或所在的卷名含有它的章留下，空了的卷去掉；空查找原样返回。没有标题的章按 `untitled` 给的名字找。 */
+export function filterOutline(nodes: readonly OutlineNode[], query: string, untitled: (index: number) => string): readonly OutlineNode[] {
+    const needle = query.trim().toLowerCase();
+    if (needle === "") return nodes;
+    const keep = (list: readonly OutlineNode[]): OutlineNode[] => list.flatMap((node): OutlineNode[] => {
+        if (node.kind === "chapter") {
+            const name = (node.title ?? untitled(node.index)).toLowerCase();
+            return name.includes(needle) || String(node.index) === needle ? [node] : [];
+        }
+        if (node.title.toLowerCase().includes(needle)) return [node];
+        const children = keep(node.children);
+        return children.length === 0 ? [] : [{...node, children, chapters: countChapters(children)}];
+    });
+    return keep(nodes);
+}
+
+/** 目录里的章 id，按书里的次序；当前章与展开着的卷里的章排在前面：字数先读看得见的。 */
+export function chaptersToRead(nodes: readonly OutlineNode[], collapsed: readonly string[], active: string | null): string[] {
+    const closed = new Set(collapsed);
+    const shown: string[] = [];
+    const hidden: string[] = [];
+    const walk = (list: readonly OutlineNode[], open: boolean): void => {
+        for (const node of list) {
+            if (node.kind === "chapter") (open ? shown : hidden).push(node.chapter);
+            else walk(node.children, open && !closed.has(node.key));
+        }
+    };
+    walk(nodes, true);
+    const all = [...shown, ...hidden];
+    return active === null || !all.includes(active) ? all : [active, ...all.filter((chapter) => chapter !== active)];
+}
+
+export interface OutlineTotals {
+    /** 有正文（字数大于 0）的章数。 */
+    readonly drafted: number;
+    /** 这些章的字数之和。 */
+    readonly words: number;
+    /** 每一章都有了结果；为假时 `words` 只是已读到的一部分，不当总数写出来。 */
+    readonly complete: boolean;
+}
+
+/** 一段目录的字数合计。读不出来的章不算进合计，也不让合计一直等它。 */
+export function outlineTotals(nodes: readonly OutlineNode[], counts: Readonly<Record<string, WordCount>>): OutlineTotals {
+    let drafted = 0;
+    let words = 0;
+    let complete = true;
+    const walk = (list: readonly OutlineNode[]): void => {
+        for (const node of list) {
+            if (node.kind === "group") {
+                walk(node.children);
+                continue;
+            }
+            const count = counts[node.chapter];
+            if (count === undefined) complete = false;
+            else if (count.kind === "ready" && count.words > 0) {
+                drafted += 1;
+                words += count.words;
+            }
+        }
+    };
+    walk(nodes);
+    return {drafted, words, complete};
+}
+
+/** 一章写到哪了。`pending` 是字数还没读到，或文件读不出来：不猜。 */
+export type ChapterProgress = "pending" | "written" | "writing" | "outline" | "blank";
+
+/** 有正文、细纲里还有没落进正文的拍是“正在写”；没有正文的按有没有拍分“只有细纲”与“还没写”。 */
+export function chapterProgress(count: WordCount | undefined, digest: ChapterDigest | undefined): ChapterProgress {
+    if (count === undefined || count.kind === "unavailable") return "pending";
+    if (count.words > 0) return digest !== undefined && digest.written < digest.beats ? "writing" : "written";
+    return digest !== undefined && digest.beats > 0 ? "outline" : "blank";
+}
+
+/** 完整的数，千位分隔。 */
+export const formatCount = (words: number): string => String(words).replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
+
+/** 合计用的短写法：以 `scale`（中文一万、英文一千）计的一位小数；不到一万为 null，写完整的数。单位由文案加。 */
+export function shortCount(words: number, scale: number): string | null {
+    return words < 10_000 ? null : String(Math.round((words * 10) / scale) / 10);
 }

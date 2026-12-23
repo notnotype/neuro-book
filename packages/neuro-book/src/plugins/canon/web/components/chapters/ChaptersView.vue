@@ -1,160 +1,236 @@
 <script setup lang="ts">
 /**
- * 侧栏“章节”目录（同名 .md）：共用树 `VirtualTree` 加卷与章的行。章表、折叠、字数、当前章都由宿主给，这里只管键盘焦点
- * 与“画出来的是哪几章”。
+ * 侧栏“章节”目录（同名 .md）：卷与章的树。章表、折叠、字数、微摘、当前章都由宿主给，这里只管键盘焦点、查找与定位。
+ *
+ * 不用共用的 `VirtualTree`：它要求行高相同，而这里卷头、带微摘的章、不带微摘的章三种高度，微摘还要展开收起。几百章全画出来，
+ * 没进视野的行由 `content-visibility` 免掉排版。
  */
-import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
-import type {Directive} from "vue";
+import {computed, nextTick, provide, shallowRef, toRef, useId, watch} from "vue";
 
-import {Button} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import {useDelayedVisibility} from "@notnotype/nb-ui/composables";
-import {navigate, prune, rowIndent} from "@notnotype/nb-tree";
+import {navigate, prune} from "@notnotype/nb-tree";
 import type {TreeKey} from "@notnotype/nb-tree";
-import {VirtualTree} from "@notnotype/nb-tree/vue";
 
+import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import {useCanonText} from "../../text";
-import {chapterRowId, countChapters, formatWordCount, outlineRows} from "./chapters-outline";
-import type {OutlineNode, OutlineRow} from "./chapters-outline";
+import ChaptersBranch from "./ChaptersBranch.vue";
+import {chapterRowId, countChapters, filterOutline, formatCount, outlineRows, outlineTotals} from "./chapters-outline";
+import type {OutlineNode} from "./chapters-outline";
+import {chaptersTreeKey, wordsSum} from "./chapters-tree";
 
 const props = withDefaults(defineProps<{
     status: "loading" | "ready" | "empty" | "failed";
     outline: readonly OutlineNode[];
     collapsed: readonly string[];
     counts: Readonly<Record<string, WordCount>>;
+    digests?: Readonly<Record<string, ChapterDigest>>;
+    outlined?: boolean;
     active?: string | null;
+    todayAdded?: number | null;
     disconnected?: boolean;
-}>(), {active: null, disconnected: false});
+    /** 面板头给的位置；没有时头画在自己里面。 */
+    headSlots?: {readonly title: HTMLElement; readonly end: HTMLElement} | null;
+}>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, headSlots: null});
 
 const emit = defineEmits<{
     (event: "open", chapter: string): void;
     (event: "update:collapsed", value: string[]): void;
-    (event: "visible", chapters: string[]): void;
+    (event: "update:outlined", value: boolean): void;
     (event: "retry"): void;
 }>();
 
 const text = useCanonText();
+const uid = useId();
 
-const rows = computed(() => outlineRows(props.outline, props.collapsed));
+/* ---------- 查找：命中的章所在的卷一律展开，不改作者自己收起的状态。 ---------- */
+
+const finding = shallowRef(false);
+const query = shallowRef("");
+const searching = computed(() => finding.value && query.value.trim() !== "");
+const shown = computed(() => (searching.value ? filterOutline(props.outline, query.value, (index) => text("chapterOutline.untitled", {index})) : props.outline));
+const closed = computed<readonly string[]>(() => (searching.value ? [] : props.collapsed));
+
+const rows = computed(() => outlineRows(shown.value, closed.value));
 const rowById = computed(() => new Map(rows.value.map((row) => [row.id, row])));
 const total = computed(() => countChapters(props.outline));
-const selected = computed(() => (props.active === null ? [] : [chapterRowId(props.active)]));
 
 /* ---------- 加载指示：读得快的不闪（延迟出现、至少停留）；根上的 aria-busy 不延迟。 ---------- */
 
 const loading = computed(() => props.status === "loading");
 const showLoading = useDelayedVisibility(loading);
 
-/* ---------- 画出来的章：行挂载与卸载时登记，同一帧的变化合成一次 `visible`。 ---------- */
+/* ---------- 底栏：全书与今日。全书要等每一章都读完，不把读到一半的数当总数。 ---------- */
 
-const seen = new Map<Element, string>();
-let lastSent = "";
-let queued = false;
-const flush = (): void => {
-    queued = false;
-    const chapters = [...new Set(seen.values())];
-    const key = chapters.join("\u0000");
-    if (key === lastSent) return;
-    lastSent = key;
-    emit("visible", chapters);
-};
-const touch = (): void => {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(flush);
-};
-const vSeen: Directive<Element, string | null> = {
-    mounted(el, binding) {
-        if (binding.value !== null) seen.set(el, binding.value);
-        touch();
-    },
-    updated(el, binding) {
-        if (binding.value === binding.oldValue) return;
-        if (binding.value === null) seen.delete(el);
-        else seen.set(el, binding.value);
-        touch();
-    },
-    unmounted(el) {
-        seen.delete(el);
-        touch();
-    },
-};
-onBeforeUnmount(() => seen.clear());
+const bookWords = computed(() => {
+    const {words, complete} = outlineTotals(props.outline, props.counts);
+    return complete ? text("chapterOutline.total", {words: wordsSum(text, words)}) : null;
+});
+const today = computed(() => {
+    const added = props.todayAdded;
+    if (added === null) return null;
+    const size = Math.abs(added);
+    return text("chapterOutline.today", {words: text("chapterOutline.words", {count: size, value: `${added < 0 ? "−" : ""}${formatCount(size)}`})});
+});
 
 /* ---------- 焦点：键盘焦点所在的行归这里；行没了回到最近的仍在的上级。 ---------- */
 
+const scroller = shallowRef<HTMLElement | null>(null);
 const focus = shallowRef<string | null>(null);
 watch(rows, (next, previous) => {
     if (focus.value === null) return;
     const parents = new Map(previous.map((row) => [row.id, row.parent]));
     focus.value = prune({selected: [], focus: focus.value, anchor: null}, next, previous, (id) => parents.get(id) ?? null).focus;
 });
+
+const domId = (row: string): string => `${uid}-${encodeURIComponent(row)}`;
+/** 把一行滚进视野：已经看得见就不动。用键盘移动、换当前章时直接到位，不带滚动动画。 */
+function reveal(row: string, block: "nearest" | "center" = "nearest"): void {
+    const box = scroller.value;
+    const el = box?.querySelector<HTMLElement>(`[id="${CSS.escape(domId(row))}"]`);
+    if (box == null || el == null) return;
+    const outer = box.getBoundingClientRect();
+    const inner = el.getBoundingClientRect();
+    if (block === "center") box.scrollTop += inner.top - outer.top - (outer.height - inner.height) / 2;
+    else if (inner.top < outer.top) box.scrollTop += inner.top - outer.top - 8;
+    else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom + 8;
+}
+
 // 当前章换了：焦点跟过去，用 Tab 进树时从它开始；它在收起的卷里时焦点不动。
 const activeRow = computed(() => {
     if (props.active === null) return null;
     const id = chapterRowId(props.active);
     return rowById.value.has(id) ? id : null;
 });
-watch(activeRow, (id) => {
-    if (id !== null) focus.value = id;
-}, {immediate: true});
-const onFocusChange = (focused: boolean): void => {
-    if (focused && focus.value === null) focus.value = rows.value[0]?.id ?? null;
+watch([activeRow, scroller], ([id, box], [previous]) => {
+    if (id === null) return;
+    if (id !== previous || focus.value === null) focus.value = id;
+    if (box !== null) reveal(id);
+}, {immediate: true, flush: "post"});
+const onFocus = (): void => {
+    if (focus.value === null) focus.value = rows.value[0]?.id ?? null;
 };
 
 const toggle = (id: string): void => {
+    if (searching.value) return;
     emit("update:collapsed", props.collapsed.includes(id) ? props.collapsed.filter((key) => key !== id) : [...props.collapsed, id]);
 };
-const activate = (row: OutlineRow): void => {
-    if (row.kind === "chapter") emit("open", row.chapter);
-    else toggle(row.id);
-};
-const onPress = (id: string, _modifiers: unknown, part: "twisty" | "row"): void => {
+const press = (id: string): void => {
     const row = rowById.value.get(id);
     if (row === undefined) return;
     focus.value = id;
-    if (part === "twisty" && row.kind === "group") toggle(id);
-    else activate(row);
+    if (row.kind === "chapter") emit("open", row.chapter);
+    else toggle(id);
 };
 
 /** 方向键只移焦点（单选、不跟着选中），左右收起展开卷，Enter、Space 打开章或开合卷。 */
-const handleKey = (key: TreeKey, page: number): "none" | "handled" => {
-    const current = focus.value === null ? undefined : rowById.value.get(focus.value);
-    // Space 同 Enter：不接住它浏览器会翻一页、焦点行不动。
+function onKeydown(event: KeyboardEvent): void {
+    const key: TreeKey = {key: event.key, shift: event.shiftKey, alt: event.altKey, toggle: event.ctrlKey || event.metaKey};
+    const current = focus.value;
     if ((key.key === "Enter" || (key.key === " " && !key.shift)) && !key.alt && !key.toggle) {
-        if (current === undefined) return "none";
-        activate(current);
-        return "handled";
+        if (current === null) return;
+        event.preventDefault();
+        press(current);
+        return;
     }
-    const effect = navigate(rows.value, {selected: selected.value, focus: focus.value, anchor: null}, key, page, {selectOnMove: false, multiple: false});
-    if (effect === null) return "none";
-    switch (effect.kind) {
-        case "none":
-        case "menu": return "handled";
-        case "select":
-            focus.value = effect.selection.focus;
-            return "handled";
-        case "expand":
-        case "collapse":
-            toggle(effect.id);
-            return "handled";
-    }
-};
+    const page = Math.max(1, Math.floor((scroller.value?.clientHeight ?? 0) / 32) - 1);
+    const effect = navigate(rows.value, {selected: activeRow.value === null ? [] : [activeRow.value], focus: current, anchor: null}, key, page, {selectOnMove: false, multiple: false});
+    if (effect === null) return;
+    event.preventDefault();
+    if (effect.kind === "select") {
+        focus.value = effect.selection.focus;
+        if (focus.value !== null) reveal(focus.value);
+    } else if (effect.kind === "expand" || effect.kind === "collapse") toggle(effect.id);
+}
 
-const titleOf = (row: Extract<OutlineRow, {kind: "chapter"}>): string => row.title ?? text("chapterOutline.untitled", {index: row.index});
-/** 行尾字数的三种样子：读到了（`label` 是写好的字）、读不出来、还没读。 */
-const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: "ready" | "unavailable" | "pending"; readonly label: string} => {
-    const count = props.counts[row.chapter];
-    if (count === undefined) return {state: "pending", label: ""};
-    return count.kind === "ready" ? {state: "ready", label: text("chapterOutline.words", {count: count.words, value: formatWordCount(count.words)})} : {state: "unavailable", label: ""};
-};
+/* ---------- 查找与定位 ---------- */
+
+const findInput = shallowRef<HTMLElement | null>(null);
+function setFinding(open: boolean): void {
+    finding.value = open;
+    if (open) void nextTick(() => findInput.value?.querySelector("input")?.focus());
+    else query.value = "";
+}
+function closeFind(): void {
+    setFinding(false);
+    scroller.value?.focus({preventScroll: true});
+}
+/** 查找框里回车打开第一个命中的章。 */
+function openFirst(): void {
+    const first = rows.value.find((row) => row.kind === "chapter");
+    if (searching.value && first?.kind === "chapter") emit("open", first.chapter);
+}
+
+/** 当前章所在的每一层卷；不在目录里为 null。 */
+function volumesOf(nodes: readonly OutlineNode[], chapter: string): string[] | null {
+    for (const node of nodes) {
+        if (node.kind === "chapter") {
+            if (node.chapter === chapter) return [];
+            continue;
+        }
+        const inside = volumesOf(node.children, chapter);
+        if (inside !== null) return [node.key, ...inside];
+    }
+    return null;
+}
+const locatable = computed(() => props.status === "ready" && props.active !== null && volumesOf(props.outline, props.active) !== null);
+async function locate(): Promise<void> {
+    const chapter = props.active;
+    if (chapter === null) return;
+    const volumes = volumesOf(props.outline, chapter);
+    if (volumes === null) return;
+    if (finding.value) setFinding(false);
+    if (volumes.some((key) => props.collapsed.includes(key))) emit("update:collapsed", props.collapsed.filter((key) => !volumes.includes(key)));
+    await nextTick();
+    focus.value = chapterRowId(chapter);
+    reveal(chapterRowId(chapter), "center");
+    scroller.value?.focus({preventScroll: true});
+}
+
+provide(chaptersTreeKey, {
+    counts: toRef(props, "counts"),
+    digests: toRef(props, "digests"),
+    active: toRef(props, "active"),
+    outlined: toRef(props, "outlined"),
+    focus,
+    expanded: (key) => !closed.value.includes(key),
+    domId,
+    press,
+});
 </script>
 
 <template>
-    <div class="chapters-view" :aria-busy="loading ? 'true' : undefined" data-chapters-view>
-        <header class="chapters-view__head">
-            <span class="chapters-view__title">{{ text("chapterOutline.title") }}</span>
-            <span v-if="props.status === 'ready'" class="chapters-view__count" data-chapters-count>{{ text("chapterOutline.count", {count: total}) }}</span>
+    <div class="chapters-view" :aria-busy="loading ? 'true' : undefined" data-chapters-view :data-outlined="props.outlined ? '' : undefined">
+        <!-- 面板头给了位置就送进去，没有（并成标签条、Lab）时画在自己顶上；同一份内容，两处不会同时在。 -->
+        <header v-show="props.headSlots === null" class="chapters-view__head">
+            <Teleport :to="props.headSlots?.title ?? 'body'" :disabled="props.headSlots === null">
+                <span class="chapters-view__title" data-chapters-title>{{ text("chapterOutline.title") }}</span>
+                <span v-if="props.status === 'ready'" class="chapters-view__count" data-chapters-count>{{ text("chapterOutline.count", {count: total}) }}</span>
+            </Teleport>
+            <span class="flex-1"></span>
+            <Teleport :to="props.headSlots?.end ?? 'body'" :disabled="props.headSlots === null">
+                <template v-if="props.status === 'ready'">
+                    <IconButton
+                        size="xs"
+                        icon-class="i-lucide-text"
+                        :aria-pressed="props.outlined"
+                        :aria-label="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
+                        :title="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
+                        data-chapters-density
+                        @click="emit('update:outlined', !props.outlined)"
+                    />
+                    <IconButton
+                        size="xs"
+                        icon-class="i-lucide-search"
+                        :aria-pressed="finding"
+                        :aria-label="text('chapterOutline.find')"
+                        :title="text('chapterOutline.find')"
+                        data-chapters-find
+                        @click="finding ? closeFind() : setFinding(true)"
+                    />
+                </template>
+            </Teleport>
         </header>
 
         <div v-if="props.status === 'loading'" class="chapters-view__state">
@@ -180,59 +256,59 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
         <div v-else-if="props.status === 'empty'" class="chapters-view__state" data-chapters-empty>
             <p class="chapters-view__line">{{ text("chapterOutline.empty") }}</p>
         </div>
-        <VirtualTree
-            v-else
-            class="min-h-0 flex-1"
-            :rows="rows"
-            :selected="selected"
-            :focus="focus"
-            :label="text('chapterOutline.label')"
-            :multiple="false"
-            :handle-key="handleKey"
-            indent-guides="none"
-            @row-press="onPress"
-            @focus-change="onFocusChange"
-        >
-            <template #row="slot">
-                <div
-                    v-bind="slot.bind"
-                    :id="slot.domId"
-                    v-seen="slot.row.kind === 'chapter' ? slot.row.chapter : null"
-                    role="treeitem"
-                    class="chapters-row"
-                    :class="slot.row.kind === 'group' ? 'chapters-row--group' : 'chapters-row--chapter'"
-                    :style="{height: `${slot.height}px`, paddingLeft: `${rowIndent(slot.row.depth)}px`}"
-                    :aria-level="slot.row.depth + 1"
-                    :aria-setsize="slot.row.setsize"
-                    :aria-posinset="slot.row.posinset"
-                    :aria-selected="slot.selected"
-                    :aria-expanded="slot.row.kind === 'group' ? slot.row.expanded : undefined"
-                    :aria-current="slot.row.kind === 'chapter' && slot.row.chapter === props.active ? 'true' : undefined"
-                    :data-tree-id="slot.row.id"
-                    :data-chapter="slot.row.kind === 'chapter' ? slot.row.chapter : undefined"
-                    :data-group="slot.row.kind === 'group' ? slot.row.title : undefined"
-                    :data-active="slot.active ? 'true' : undefined"
-                    @click="slot.press($event, 'row')"
-                >
-                    <template v-if="slot.row.kind === 'group'">
-                        <span class="chapters-row__twisty" data-tree-twisty data-tree-toggle @click.stop="slot.press($event, 'twisty')">
-                            <span class="i-lucide-chevron-right size-3.5" :class="slot.row.expanded ? 'rotate-90' : ''" aria-hidden="true"></span>
-                        </span>
-                        <span class="min-w-0 truncate">{{ slot.row.title }}</span>
-                        <span class="chapters-row__number chapters-row__end">{{ slot.row.chapters }}</span>
-                    </template>
-                    <template v-else>
-                        <span class="chapters-row__number chapters-row__index">{{ slot.row.index }}</span>
-                        <span class="min-w-0 truncate chapters-row__name">{{ titleOf(slot.row) }}</span>
-                        <span class="chapters-row__end chapters-row__words" data-chapter-words>
-                            <template v-if="wordsOf(slot.row).state === 'ready'">{{ wordsOf(slot.row).label }}</template>
-                            <span v-else-if="wordsOf(slot.row).state === 'unavailable'" :title="text('chapterOutline.wordsUnavailable')" :aria-label="text('chapterOutline.wordsUnavailable')">—</span>
-                            <span v-else class="chapters-row__pending nb-shimmer" aria-hidden="true"></span>
-                        </span>
-                    </template>
+        <template v-else>
+            <Transition name="nb-ui-expand">
+                <div v-if="finding" class="nb-ui-expand flex-none">
+                    <div>
+                        <div ref="findInput" class="chapters-view__find" @keydown.esc.stop.prevent="closeFind" @keydown.enter.prevent="openFirst">
+                            <Input
+                                v-model="query"
+                                type="text"
+                                size="sm"
+                                clearable
+                                icon-class="i-lucide-search"
+                                :clear-label="text('chapterOutline.findClear')"
+                                :placeholder="text('chapterOutline.findPlaceholder')"
+                                :aria-label="text('chapterOutline.find')"
+                                data-chapters-find-input
+                            />
+                        </div>
+                    </div>
                 </div>
-            </template>
-        </VirtualTree>
+            </Transition>
+            <div class="chapters-view__main">
+                <div
+                    ref="scroller"
+                    class="chapters-view__scroll"
+                    role="tree"
+                    tabindex="0"
+                    :aria-label="text('chapterOutline.label')"
+                    :aria-activedescendant="focus !== null && rowById.has(focus) ? domId(focus) : undefined"
+                    data-tree
+                    @focus="onFocus"
+                    @keydown="onKeydown"
+                >
+                    <ChaptersBranch :nodes="shown" :depth="0" />
+                </div>
+                <p v-if="rows.length === 0" class="chapters-view__none" role="status" data-chapters-none>{{ text("chapterOutline.findEmpty", {query: query.trim()}) }}</p>
+                <OverlayScrollbar :target="scroller" />
+            </div>
+            <footer class="chapters-view__foot" data-chapters-foot>
+                <span class="chapters-view__sums">
+                    <span v-if="bookWords !== null" data-chapters-total>{{ bookWords }}</span>
+                    <span v-if="today !== null" :title="text('chapterOutline.todayHint')" data-chapters-today>{{ today }}</span>
+                </span>
+                <IconButton
+                    size="sm"
+                    icon-class="i-lucide-locate"
+                    :disabled="!locatable"
+                    :aria-label="text('chapterOutline.locate')"
+                    :title="text(locatable ? 'chapterOutline.locate' : 'chapterOutline.locateNone')"
+                    data-chapters-locate
+                    @click="locate"
+                />
+            </footer>
+        </template>
 
         <!-- 断开的提示叠在底部边缘，不进文档流：出现与消失不顶动目录。 -->
         <Transition name="chapters-edge">
@@ -258,21 +334,74 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
 .chapters-view__head {
     display: flex;
     flex-shrink: 0;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) var(--view-inset-inline, 6px) var(--space-1) calc(var(--view-inset-inline, 6px) + var(--space-2));
-    color: var(--text-muted);
-    font-size: var(--text-xs);
+    padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
 }
 
 .chapters-view__title {
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
 }
 
 .chapters-view__count {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal, 400);
     font-variant-numeric: tabular-nums;
+}
+
+.chapters-view__find {
+    padding: 3px var(--space-3) var(--space-2);
+}
+
+.chapters-view__main {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.chapters-view__scroll {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px var(--space-2) var(--space-4);
+    outline: none;
+}
+
+.chapters-view__none {
+    position: absolute;
+    inset: var(--space-2) var(--space-4) auto;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.chapters-view__foot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 40px;
+    margin-inline: var(--space-3);
+    /* 读数与卷头的文字、面板头的标题同一条竖线。 */
+    padding: var(--space-1) 0 var(--space-1) 9px;
+    border-top: var(--border-w) solid var(--divider);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.chapters-view__sums {
+    display: flex;
+    min-width: 0;
+    gap: var(--space-3);
+    overflow: hidden;
+    white-space: nowrap;
 }
 
 .chapters-view__state {
@@ -344,114 +473,5 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
 .chapters-edge-leave-to {
     opacity: 0;
     transform: translateY(var(--space-2));
-}
-
-/* 行：圆角底色，当前章强调色浅底；树没有焦点时当前章改灰底（同设定树），键盘焦点画四边内嵌环。
-   不写 position：行由树绝对定位（`nb-virtual-tree__row`），盖掉它会让行距翻倍。 */
-.chapters-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    padding-right: var(--space-2);
-    border-radius: var(--radius-control);
-    color: var(--text-main);
-    font-size: var(--text-sm);
-    cursor: default;
-    user-select: none;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.chapters-row:hover {
-    background: var(--bg-hover);
-}
-
-.chapters-row[aria-selected="true"] {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-}
-
-[data-tree]:not(:focus-within) .chapters-row[aria-selected="true"] {
-    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
-    color: var(--text-main);
-}
-
-[data-tree]:focus-visible .chapters-row[data-active="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--focus-outline);
-}
-
-/* 当前章靠底色与字重表达，不画左缘竖线（设计语言“归属不靠贴色”的禁条）：章名加重，换章时字重随底色一起渐变。 */
-.chapters-row--chapter .chapters-row__name {
-    transition: font-weight var(--motion-fast) var(--ease-layout);
-}
-
-.chapters-row--chapter[aria-selected="true"] .chapters-row__name {
-    font-weight: var(--weight-medium);
-}
-
-/* 卷：分节标题的样子，中等字重。 */
-.chapters-row--group {
-    gap: var(--space-1);
-    font-weight: var(--weight-medium);
-}
-
-.chapters-row__twisty {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 20px;
-    border-radius: 4px;
-    color: var(--text-muted);
-}
-
-.chapters-row__twisty:hover {
-    background: var(--bg-subtle);
-}
-
-.chapters-row__twisty > span {
-    transition: rotate var(--motion-move) var(--ease-layout);
-}
-
-.chapters-row__number {
-    flex-shrink: 0;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-}
-
-/* 序号列留够三位数的宽，章名左缘对齐。 */
-.chapters-row__index {
-    min-width: 3ch;
-    text-align: right;
-}
-
-.chapters-row__end {
-    flex-shrink: 0;
-    margin-left: auto;
-}
-
-.chapters-row__words {
-    display: inline-flex;
-    align-items: center;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-}
-
-.chapters-row__pending {
-    display: block;
-    width: 2.5rem;
-    height: var(--space-2);
-    border-radius: var(--radius-control);
-    background: var(--bg-subtle);
-}
-
-/* 选中行的底色深，次级色的序号与字数在上面不够 4.5:1：随行的文字色。 */
-.chapters-row[aria-selected="true"] .chapters-row__number,
-.chapters-row[aria-selected="true"] .chapters-row__words,
-.chapters-row[aria-selected="true"] .chapters-row__twisty {
-    color: inherit;
 }
 </style>

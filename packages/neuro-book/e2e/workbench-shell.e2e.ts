@@ -291,7 +291,7 @@ test.describe("产品页", () => {
         await expect(leaf(page, "sidebar")).toHaveCount(0);
         await expect(leaf(page, "auxiliarybar")).toHaveCount(0);
         const toggle = regionToggle(page, "auxiliarybar");
-        // 剧情插件的“本章小抄”默认也在右栏：先把它挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
+        // 剧情插件的“本章剧情”默认也在右栏：先把它挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
         const cheatEntry = page.locator(`[data-rail="auxiliarybar"] [data-tool-entry="view:${CHAPTER_CHEAT}"]`);
         if (await cheatEntry.isVisible()) {
             await cheatEntry.click();

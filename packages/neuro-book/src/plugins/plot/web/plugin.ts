@@ -12,7 +12,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -26,9 +26,9 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import {OPEN_VIEW_COMMAND, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewDeclaration} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import {OPEN_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewContext, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
@@ -54,6 +54,7 @@ import type {PlotAuthorClient} from "./author";
 import {createPlotCanvasOverlayController} from "./beats/canvas-overlay";
 import type {PlotCanvasMode} from "./beats/canvas-overlay";
 import {firstBinderChapterId} from "./beats/chapter-address";
+import {chapterDigestSource} from "./beats/chapter-digest";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {tableTitle} from "./pages";
 import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
@@ -64,7 +65,7 @@ export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** IDE 全书剧情准全屏沉浸大画布浮层（F-1）命令与浮层 id。 */
 export const OPEN_CANVAS_COMMAND = "nbook.plot.open-canvas";
 export const CANVAS_OVERLAY_ID = "nbook.plot.canvas-overlay";
-/** 原生 nb-layout「本章剧情小抄」视图与呼出命令。 */
+/** 原生 nb-layout「本章剧情」视图与呼出命令。 */
 export const OPEN_CHAPTER_CHEAT_COMMAND = "nbook.plot.open-chapter-cheat";
 /** 资源管理器活页夹章节右键直达命令。 */
 export const REVEAL_IN_ARRANGE_COMMAND = "nbook.plot.reveal-in-arrange";
@@ -256,7 +257,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -284,11 +285,16 @@ export const plotBrowserPlugin: PluginDefinition = {
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
-            // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章小抄共用此单实例）
+            // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章剧情共用此单实例）
             const beatsStore = createPlotBeatsSharedStore(reads, client, {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
             });
             context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
+            const chapterDigests = await context.services.resolve(chapterDigestsKey);
+            if (chapterDigests.status === "resolved") {
+                const release = chapterDigests.instance.register(chapterDigestSource(beatsStore));
+                context.signal.addEventListener("abort", release, {once: true});
+            }
             const overlayController = createPlotCanvasOverlayController({
                 onRestoreEditorFocus: () => execute("nbook.editor.focus", {}),
             });
@@ -427,14 +433,22 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
-            const chapterCheatView: ViewImplementation = {
+            /** 面板头交来的位置；面板成了标签条、还没画出来时为 null，视图把章号画在自己顶上。 */
+            const headSlotsOf = (view: ViewContext): {readonly title: HTMLElement; readonly end: HTMLElement} | null => {
+                const slots = viewHeadOf(view)?.slots.value ?? null;
+                return slots !== null && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
+            };
+
+            const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
+                [VIEW_HEAD]: "start",
                 load: async () => {
                     const View = (await import("./components/beats/ChapterCheatView.vue")).default;
                     return defineComponent({
                         name: "ChapterCheatViewHost",
                         inheritAttrs: false,
-                        props: {context: {type: Object, required: false}},
-                        setup: () => () => h(View, {
+                        props: {context: {type: Object as PropType<ViewContext>, required: true}},
+                        setup: (props) => () => h(View, {
+                            headSlots: headSlotsOf(props.context),
                             reads,
                             client,
                             beatsStore,
@@ -447,6 +461,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             onOpenArrangeSplit: (chapterId?: string) => {
                                 execute(OPEN_ARRANGE_COMMAND, {group: "side", ...(chapterId ? {chapter: chapterId} : {})});
                             },
+                            onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
                             onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                             onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                             onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
