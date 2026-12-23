@@ -784,5 +784,17 @@
             "empty": "No one is tied to a secret yet",
             "mark": "{{degree}} · {{secret}}"
         }
+    },
+    "vellum": {
+        "title": "Vellum",
+        "titleOf": "Vellum · {{chapter}}",
+        "close": "Lift the vellum",
+        "people": "Only what concerns",
+        "everyone": "All",
+        "redline": "Keep secret",
+        "gap": "Reader and character differ",
+        "guard": "Watch",
+        "foreshadow": "Foreshadowing",
+        "beat": "Beat {{index}}"
     }
 }

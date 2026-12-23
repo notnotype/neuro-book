@@ -173,6 +173,17 @@ export const editorToolbarSlotKey: InjectionKey<Readonly<Ref<object | null>>> = 
 export const editorImmersiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("nbook.editor/immersive");
 
 /**
+ * 别的插件交来、盖在稿面右缘的一张只读薄纸（docs/specs/workbench/markdown-editing.md 输出 63）：编辑器区从工作台的 `context.marginSheet` 转成注入，
+ * Markdown 控件放在页边里。`component` 发 `close`；没有注入或为 null 时这里没有薄纸。只有活动的编辑组里 `open` 会为真。
+ */
+export interface EditorMarginSheet {
+    readonly component: Component;
+    readonly open: boolean;
+    close(): void;
+}
+export const editorMarginSheetKey: InjectionKey<Readonly<Ref<EditorMarginSheet | null>>> = Symbol("nbook.editor/margin-sheet");
+
+/**
  * Markdown 编辑器纸面的排版（`nbook.editor` 的“Markdown 正文”设置，docs/specs/workbench/editor.md 输出 52）：编辑器区从配置读成一份
  * 响应式的值，经注入交给 Markdown 控件（它在 markdown 插件里，跨插件只经这个文件）。没有注入时（Lab）控件用自己样式里的缺省。
  */

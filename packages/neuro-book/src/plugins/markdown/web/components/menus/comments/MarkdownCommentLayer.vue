@@ -8,7 +8,7 @@ import type {Node as PMNode} from "@tiptap/pm/model";
 import type {Transaction} from "@tiptap/pm/state";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
-import type {EditorEditing, EditorMenus} from "nbook/plugins/editor/shared/contracts";
+import type {EditorEditing, EditorMarginSheet, EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
 import {blockAnchor, commentLineAnchor, selectionAnchor} from "../selection-anchor";
 import MarkdownCommentCard from "./MarkdownCommentCard.vue";
@@ -28,9 +28,11 @@ const props = withDefaults(defineProps<{
     blocked: boolean;
     /** 页边此刻画得出来（开关开着、控件够宽，`MarkdownControl` 算出）：卡片在页边里，不出浮层（输出 33）。 */
     marginDrawn: boolean;
+    /** 盖在稿面右缘的薄纸（输出 63）：和批注卡片用同一个页边，开着时 `marginDrawn` 恒为假。 */
+    sheet?: EditorMarginSheet | null;
     /** 按住 Ctrl 悬停出来的卡片：指针离开批注文字、又没进卡片多久（毫秒）收起；测试传小值，不用假计时器。 */
     closeDelay?: number;
-}>(), {closeDelay: 250});
+}>(), {sheet: null, closeDelay: 250});
 const emit = defineEmits<{(event: "writing", writing: boolean): void}>();
 
 /** 每次选区或文档变化加一：列表与光标处的批注都是现算的，不缓存（缓存会让卡片上的序号对着旧文档）。 */
@@ -657,7 +659,9 @@ defineExpose({
     <Teleport v-if="props.editor !== null && props.scroller !== null" :to="props.scroller">
         <Transition name="markdown-comment-margin">
             <MarkdownCommentMargin
-                v-if="props.marginDrawn"
+                v-if="props.marginDrawn || props.sheet !== null"
+                :drawn="props.marginDrawn"
+                :sheet-open="props.sheet?.open === true"
                 :editor="props.editor"
                 :scroller="props.scroller"
                 :slots="marginSlots"
@@ -674,7 +678,12 @@ defineExpose({
                 @submit="submit"
                 @cancel="endWriting(true)"
                 @dismiss="endWriting(false)"
-            />
+                @close-sheet="props.sheet?.close()"
+            >
+                <template #sheet>
+                    <component :is="props.sheet.component" v-if="props.sheet !== null" @close="props.sheet.close()" />
+                </template>
+            </MarkdownCommentMargin>
         </Transition>
     </Teleport>
 </template>

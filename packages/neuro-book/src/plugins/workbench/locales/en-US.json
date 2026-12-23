@@ -178,6 +178,9 @@
                 "toggle-scene-view-float": {
                     "title": "Scene Side View: Dock or Float"
                 },
+                "toggle-margin-sheet": {
+                    "title": "Lay or Lift the Margin Sheet"
+                },
                 "toggle-stage-editor": {
                     "title": "Toggle Documents Beside Conversation"
                 }
@@ -728,9 +731,10 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with the writing assistant, canon reference and chapter plot on demand",
+            "description": "Focused prose editor and chapter outline, with the writing assistant, margin vellum and chapter plot on demand",
             "actions": {
-                "reference": "Canon reference",
+                "vellum": "Vellum",
+                "vellumNeeds": "Open a chapter first",
                 "cheat": "Chapter plot"
             }
         },

@@ -13,6 +13,7 @@ import type CausalHubPage from "../components/beats/CausalHubPage.vue";
 import type CausalNetPage from "../components/beats/CausalNetPage.vue";
 import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import type ChapterVellum from "../components/beats/ChapterVellum.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
 import type StoryBeatArrangeDock from "../components/beats/StoryBeatArrangeDock.vue";
@@ -194,6 +195,18 @@ export const beatFixtures: LabFixture[] = [
             {id: "sample-english", label: "英文界面"},
         ],
         load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterVellum, "reads" | "client" | "beatsStore" | "activeDocument">>({
+        component: "ChapterVellum",
+        noInput: "内容全部来自共享 store 与世界的读取",
+        scenes: [
+            {id: "sample", label: "第 1 章：保密、伏笔与拍"},
+            {id: "not-chapter", label: "编辑的不是章"},
+            {id: "loading", label: "读取中"},
+            {id: "failed", label: "读不出来，可以重试"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ChapterVellumFixture.vue")).default,
     }),
 
     defineLabFixture<BeatPartOf<typeof StoryBeatArrangeCard, CardRuntime>>({

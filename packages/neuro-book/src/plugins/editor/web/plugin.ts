@@ -432,7 +432,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 provideToChildren(editorMenusKey, menus);
                                 return () => {
                                     if (session.area.value === null) return null;
-                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
+                                    return h(EditorGroup, {area: session.area.value, groupId: props.panelId, tabId: props.tabId, control, pages: pageSource, emptyTips: tips(), breadcrumbs: settings.get(breadcrumbsSetting), focus: props.context.focus?.value === true, marginSheet: props.context.marginSheet?.value ?? null, workTitle: project?.title ?? null, onRunTip: execute, onIntent});
                                 };
                             },
                         }),

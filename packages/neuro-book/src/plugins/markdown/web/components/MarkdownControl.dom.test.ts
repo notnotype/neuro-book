@@ -26,8 +26,8 @@ import {editorCatalogs} from "nbook/plugins/editor/web/text";
 
 import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb-markdown/editor";
 
-import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, markdownEditorOptionsKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
-import type {EditorControlHandle, EditorMenus, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
+import {EDITING_ACTIONS, editorImmersiveKey, editorMarginSheetKey, editorMenusKey, markdownEditorOptionsKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
+import type {EditorMarginSheet, EditorControlHandle, EditorMenus, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {EditorArea} from "nbook/plugins/editor/web/area";
@@ -71,7 +71,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver; readonly sheet?: Ref<EditorMarginSheet | null>} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -98,7 +98,7 @@ async function opened(text: string, area?: {readonly area: EditorArea; readonly 
     const wrapper = mount(MarkdownControl, {props: {binding, host, readonly: false, visible: true, label: "a.md", onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
         editorArea.registerTabHandle(tabId, MARKDOWN_EDITOR, ready);
-    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
+    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.sheet === undefined ? {} : {[editorMarginSheetKey as symbol]: options.sheet}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
     cleanups.push(() => wrapper.unmount());
     const editor = (host.state as {editor: Editor}).editor;
     return {area: editorArea, memory, binding, editor, handle: handle as unknown as EditorControlHandle, groupId, text: windowText, wrapper, propertiesOpen};
@@ -1020,6 +1020,37 @@ describe("批注页边（workbench.markdown-editing 输出 33）", () => {
         expect(items()[1]?.textContent).not.toContain("共 2 条");
         expect(popover()).toBeNull();
         expect(editor.view.dom.querySelector(".nb-comment-current")?.textContent).toBe("己庚");
+    });
+
+    it("页边的薄纸：开着才挂上、盖在滚动容器外面，批注退回浮层；Esc 请宿主掀开，掀开以后批注页边回来", async () => {
+        const asked: string[] = [];
+        const paper = defineComponent({emits: ["close"], setup: (_props, {emit: send}) => () => h("button", {"data-test-paper": "", onClick: () => send("close")}, "这一章的事")});
+        const sheet = shallowRef<EditorMarginSheet | null>({component: paper, open: false, close: () => asked.push("close")});
+        const {editor, wrapper} = await opened(TWO, undefined, undefined, {menus: true, margin: true, sheet});
+        await resize(1100);
+        const inPaper = (): HTMLElement | null => document.querySelector("[data-margin-sheet] [data-test-paper]");
+        expect(inPaper()).toBeNull();
+        expect(items()).toHaveLength(2);
+
+        sheet.value = {...sheet.value!, open: true};
+        await nextTick();
+        await nextTick();
+        expect(inPaper()?.textContent).toBe("这一章的事");
+        // 不随正文滚：不在滚动容器里。
+        expect(wrapper.get(".markdown-control__scroller").element.contains(inPaper())).toBe(false);
+        expect(margin()).toBeNull();
+        expect(items()).toHaveLength(0);
+        expect(wrapper.get(".markdown-control-root").attributes("data-sheet-open")).toBeDefined();
+        editor.view.focus();
+        moveOver(commentElement(editor, "乙丙"), {ctrlKey: true});
+        await vi.waitFor(() => expect(popover()?.textContent).toContain("第一条"), {timeout: 3000});
+
+        inPaper()!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        inPaper()!.click();
+        expect(asked).toEqual(["close", "close"]);
+        sheet.value = {...sheet.value!, open: false};
+        await vi.waitFor(() => expect(inPaper()).toBeNull(), {timeout: 3000});
+        expect(items()).toHaveLength(2);
     });
 
     it("宽度的迟滞：1032 起画、窄于 1000 才收起，之间不闪；收起后退回浮层，开关不变", async () => {

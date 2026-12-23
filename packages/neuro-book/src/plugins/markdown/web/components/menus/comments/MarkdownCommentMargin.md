@@ -17,6 +17,16 @@
 - 横向：页边的左边在稿纸右边缘外一个空（16px），宽 264px（`margin-layout.ts`）；稿纸让出的宽度由 `MarkdownControl` 给滚动容器加右内边距。
 - 卡片面的外观：当前的、写着的与展开的（`current`、`write`、`expanded`）是浮层（会盖住后面的槽位），卡片面加浮层基座 `.nb-ui-popover-surface`，面色、描边、阴影与磨砂都来自它，和浮层里的批注卡片是同一种材质；其余（`idle`）是实心淡底，不开模糊。两种都带一圈同宽的透明或实色描边与同一档圆角，所以切换时外框不变。没有左边框一类的侧边色条；皮肤的浮层画框（`theme/skins.md` 输出 13）不画在它上面（描边内 4px 的线会贴着文字与按钮）。
 
+## 页边的薄纸
+
+页边也收一张别处来的只读薄纸（插槽 `sheet`，输出 63）：`sheetOpen` 为真时挂上插槽内容，Teleport 到滚动容器的父元素里，盖在稿面右缘、自己滚动，不随正文滚。与批注卡片不同时画：盖着薄纸时宿主把 `drawn` 给成假，不给槽位，批注退回浮层。
+
+- 半透的一层，靠底色与稿面分开，没有外框与阴影；宽度是 `--markdown-sheet-width`（268px，窄时不超过稿面），稿纸让出同样宽。滚动条留在它右边。
+- 稿纸让不开时（`data-covering`）底色换成不透的，字不叠着字。
+- 底边留出 `--workbench-corner-reserve`，不和右下角收着的搭子叠在一起。
+- 纸里按 Escape 发 `close-sheet`，不冒到外面。
+- 进出是从右缘滑入滑出加透明度（`--motion-layout`、`--motion-base`），与稿纸让位同一段时间。
+
 ## 动画
 
 只消费动效令牌（减少动态效果时有位移的为 0，透明度照常）：槽位首次排好位置之前不显示、也不过渡（透明且不接收指针，位置与高度先落下，下一帧才显示；不用 `visibility: hidden`，隐藏的元素拿不到焦点，待写的卡片一出来就要把焦点给输入框），所以换文档、第一次打开时不从顶上滑下来；显示时一次入场（透明度加向左约 8px 的位移，`--motion-move`）；已显示的槽位 `top` 变了（别的槽位增减、段落高度变）滑到新位置（`--motion-move`），卡片面的高度变了（意见变长、展开与收回）高度过渡（`--motion-move`），收起时意见晚一个 `--motion-move` 才限行（框在往回收，文字先保持全文被框裁着，收完才截成几行加省略号；展开时立刻放开；只对已显示的槽位开，第一次显示时限行一步到位。延后挂在限行的样式上，所以已显示的槽位里限的行数变了——窗口缩放使段落重新折行、打字使段高变——也晚一个过渡才生效，不处理；`allow-discrete` 在 Firefox 129 以前不认，退化成立刻限行）；当前与非当前之间底色、描边、阴影与按钮渐变（`--motion-fast`）；同一段里切换条目时直接换文字，没有动画；槽位移除时淡出（`--motion-fast`，绝对定位不挤别的）；整个页边移除时淡出。稿纸在 `padding-inline-end` 的过渡里平移时，页边每帧重排，槽位跟着稿纸走（`transitionrun`、`transitionend` 之间）。
@@ -39,10 +49,10 @@ interface MarginSlot {
     expanded: boolean;
 }
 
-type MarkdownCommentMarginProps = {editor: Editor; scroller: HTMLElement; slots: ReadonlyArray<MarginSlot>; total: number; readonly: boolean; labels: CommentCardLabels; session: number; version: number; draft: string | null /* 写着的字，宿主存 */};
+type MarkdownCommentMarginProps = {editor: Editor; scroller: HTMLElement; slots: ReadonlyArray<MarginSlot>; total: number; readonly: boolean; labels: CommentCardLabels; session: number; version: number; draft: string | null /* 写着的字，宿主存 */; drawn?: boolean /* 批注卡片画着，缺省 true */; sheetOpen?: boolean /* 薄纸盖着，缺省 false */};
 ```
 
-事件：`edit(info)`、`remove(info)`、`select(info, expand)`（点卡片空白时 `expand` 为真，点同段的箭头为假）、`submit`、`update:draft`、`cancel`、`dismiss`。`expose` 一个 `layout()`：立刻排一次。
+事件：`edit(info)`、`remove(info)`、`select(info, expand)`（点卡片空白时 `expand` 为真，点同段的箭头为假）、`submit`、`update:draft`、`cancel`、`dismiss`、`close-sheet`。插槽 `sheet`：薄纸的内容。`expose` 一个 `layout()`：立刻排一次。
 
 ## 不支持
 

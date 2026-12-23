@@ -29,6 +29,7 @@ export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORK
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
 export {WORKBENCH_COMPANIONS_POINT} from "./companions";
+export {WORKBENCH_MARGIN_SHEETS_POINT} from "./margin-sheets";
 export type {CompanionMode, CompanionPosition} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";

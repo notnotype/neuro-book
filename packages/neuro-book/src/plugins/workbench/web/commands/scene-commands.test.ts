@@ -22,6 +22,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
+    TOGGLE_MARGIN_SHEET_COMMAND,
     TOGGLE_SCENE_VIEW_COMMAND,
     TOGGLE_SCENE_VIEW_FLOAT_COMMAND,
     BUILTIN_SCENE_CONTRIBUTIONS,
@@ -32,7 +33,7 @@ import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
-import {buildSceneCatalog, sceneAuxFloat, sceneStoreFor} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneMarginSheet, sceneStoreFor} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
@@ -261,6 +262,40 @@ describe("场景与双维命令与 Storage 持久化", () => {
 
         await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID});
         expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
+    });
+
+    it("右缘的三样互斥：薄纸、右岛与展开的搭子，开一样就收起另外两样；没有这张纸时说明原因", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        layout.actions.acceptSceneProjection({scene: scenes.state.activeScene!, ephemeral: scenes.state.ephemeral});
+        const cheat = {viewId: "nbook.plot.chapter-cheat"};
+        const sheet = {sheetId: "nbook.plot.chapter-vellum"};
+        /** 右缘此刻开着哪几样。 */
+        const open = (): string[] => [
+            ...(sceneMarginSheet(scenes.state.activeScene!, scenes.state.ephemeral) === null ? [] : ["sheet"]),
+            ...(scenes.state.ephemeral.auxView[WRITING_SCENE_ID] === undefined ? [] : ["aux"]),
+            ...(scenes.state.companion.mode === "collapsed" ? [] : ["companion"]),
+        ];
+        expect(open()).toEqual([]);
+        const steps = [
+            ["sheet", () => commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)],
+            ["aux", () => commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)],
+            ["companion", () => commands[TOGGLE_COMPANION_COMMAND].run({})],
+        ] as const;
+        // 六种先后都走到：每一样都从另外两样各接手过一次。
+        for (const at of [0, 1, 2, 0, 2, 1, 0]) {
+            const [name, toggle] = steps[at]!;
+            expect(await toggle()).toEqual({ok: true, value: null});
+            expect(open()).toEqual([name]);
+        }
+        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toEqual({ok: true, value: null});
+        expect(open()).toEqual([]);
+
+        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run({sheetId: "nbook.plot.other"})).toMatchObject({ok: false, code: "unavailable"});
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: CANON_SCENE_ID});
+        expect(await commands[TOGGLE_MARGIN_SHEET_COMMAND].run(sheet)).toMatchObject({ok: false, code: "unavailable"});
     });
 
     it("引导里选的写作偏好只是缺省：没有记录时按它开模式与搭子，用户自己动过之后不再被它改", async () => {

@@ -784,5 +784,17 @@
             "empty": "还没有人与秘密有关",
             "mark": "{{degree}} · {{secret}}"
         }
+    },
+    "vellum": {
+        "title": "硫酸纸",
+        "titleOf": "硫酸纸 · {{chapter}}",
+        "close": "掀开硫酸纸",
+        "people": "只看与谁有关的",
+        "everyone": "全部",
+        "redline": "保密红线",
+        "gap": "知情不一",
+        "guard": "要留意",
+        "foreshadow": "伏笔",
+        "beat": "第 {{index}} 拍"
     }
 }

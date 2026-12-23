@@ -36,7 +36,8 @@ import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
-import {sceneAuxFloat, sceneAuxView} from "../state/scene-store";
+import type {MarginSheetSource} from "../margin-sheets";
+import {sceneAuxFloat, sceneAuxView, sceneMarginSheet} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
@@ -52,7 +53,7 @@ import {dropKeyOf} from "../entry-drop";
 import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
-import type {EditorAreaContext, EditorTabDrag, PanelFrameControl} from "../contracts";
+import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, PanelFrameControl} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
@@ -91,6 +92,8 @@ const props = defineProps<{
     companions?: CompanionSource;
     /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
     companionHost?: Component;
+    /** 页边薄纸（`workbench.margin-sheets`）：场景声明了 `marginSheet` 时交给编辑区盖在稿面右缘。 */
+    marginSheets?: MarginSheetSource;
     /** 收起的搭子在右下角占的高度（含离底边的距离，没有时为 0）变了时交出：页面根上的通知整列抬到它上面，不盖住胶囊。 */
     reportCompanionCorner?: (reserve: number) => void;
     commands: CommandService;
@@ -203,10 +206,12 @@ const sceneFloatSlots = shallowRef<PanelHeadSlots | null>(null);
 function closeSceneView(): void {
     const scene = activeScene.value;
     if (scene === null) return;
-    const inside = document.activeElement?.closest("[data-scene-float]") != null;
+    refocusSceneAction("[data-scene-float]");
     props.scenes?.actions.setAuxView(scene.id, null);
-    // 关了以后窗不可交互：焦点还给顶栏里打开它的那一枚。
-    if (inside) document.querySelector<HTMLElement>("[data-titlebar-scene-action][aria-pressed]")?.focus();
+}
+/** 场景右侧的东西要关了，关了以后不可交互：焦点在它里面（`within`）时还给顶栏里打开它的那一枚。要在关之前调用，那一枚此刻还按下着。 */
+function refocusSceneAction(within: string): void {
+    if (document.activeElement?.closest(within) != null) document.querySelector<HTMLElement>('[data-titlebar-scene-action][aria-pressed="true"]')?.focus();
 }
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
@@ -313,7 +318,7 @@ watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scene
 onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
 /** 当前场景在顶栏右侧的动作；IDE 模式里没有。 */
 const sceneActionDecls = computed(() => (workbenchMode.value === "scene" ? (activeScene.value?.declaration.titlebarActions ?? []) : []));
-const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (viewId) => catalog.value.has(viewId)) ?? []);
+const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (kind, id) => (kind === "view" ? catalog.value.has(id) : props.marginSheets?.component(id) != null)) ?? []);
 const sceneSidebarState = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
     if (activeScene.value.declaration.sidebarContainer == null) return null;
@@ -344,13 +349,25 @@ function attachEditorDrag(next: EditorTabDrag | null): void {
     props.layout.actions.acceptEditorDrag(next);
 }
 
+/** 当前场景的页边薄纸；场景没有声明、贡献它的插件不在或已出错时为 null。 */
+const marginSheet = computed<MarginSheetSlot | null>(() => {
+    const scene = activeScene.value;
+    const scenes = props.scenes;
+    if (workbenchMode.value !== "scene" || scene === null || scenes === undefined || scene.declaration.marginSheet === undefined) return null;
+    const component = props.marginSheets?.component(scene.declaration.marginSheet) ?? null;
+    return component === null ? null : {component, open: sceneMarginSheet(scene, scenes.state.ephemeral) !== null, close: () => {
+        refocusSceneAction("[data-margin-sheet]");
+        scenes.actions.setMarginSheet(scene.id, false);
+    }};
+});
+
 /** 每块编辑组一份：别的面板最大化时盖住它，对提供者就是不可见。 */
 const editorContexts = new Map<string, EditorAreaContext>();
 function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId)};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId), marginSheet};
         editorContexts.set(panelId, context);
     }
     return context;

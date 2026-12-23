@@ -3,7 +3,7 @@
  * “本章剧情”（同名 .md）：登记成 `workbench.views`，场景里是右岛或轻浮窗，IDE 模式里停靠或浮动。跟着正在编辑的章走，
  * 三个页签：细纲与拍卡、伏笔账本、人物与知情。数据怎么算见 `beats/chapter-cheat.ts`。
  */
-import {computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
@@ -19,8 +19,9 @@ import type {Role} from "../../../core/foreshadowing";
 import type {PlotAuthorClient} from "../../author";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {parseBinderChapterId} from "../../beats/chapter-address";
-import {castOf, chapterBeats, chapterForeshadows, chapterGuards, chapterOutline, chapterPlace, stagePeople} from "../../beats/chapter-cheat";
-import type {CheatBeat, CheatForeshadow, CheatGuard, ForeshadowGroup, StagePerson} from "../../beats/chapter-cheat";
+import {chapterBeats, chapterOutline, chapterPlace} from "../../beats/chapter-cheat";
+import type {CheatBeat, ForeshadowGroup} from "../../beats/chapter-cheat";
+import {useChapterReads} from "../../beats/chapter-reads";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes, type BeatState} from "../../beats/story-beat-model";
 import {usePlotText} from "../../text";
@@ -106,10 +107,8 @@ function goChapter(id: string | null): void {
 }
 
 watch(() => props.reads.connection.value, (connection) => {
-    if (connection === "no-project") {
-        pinned.value = null;
-        resetReads();
-    } else if (connection === "online" && !loaded.value) void props.beatsStore.ensureLoaded();
+    if (connection === "no-project") pinned.value = null;
+    else if (connection === "online" && !loaded.value) void props.beatsStore.ensureLoaded();
 });
 onMounted(() => {
     if (props.reads.connection.value !== "no-project") void props.beatsStore.ensureLoaded();
@@ -131,62 +130,7 @@ const STATUS_KEY = {written: "cheat.statusWritten", planned: "cheat.statusPlanne
 
 // ── 伏笔、要留意的事、人物与知情：按章从剧情服务读 ──
 
-const foreshadows = shallowRef<readonly CheatForeshadow[]>([]);
-const guards = shallowRef<readonly CheatGuard[]>([]);
-const people = shallowRef<readonly StagePerson[]>([]);
-/** 上一次读成的是哪一章；换了章还没读到时不拿上一章的数当这一章的。 */
-const readFor = ref<string | null>(null);
-const readFailed = ref(false);
-let readSeq = 0;
-
-function resetReads(): void {
-    readSeq += 1;
-    foreshadows.value = [];
-    guards.value = [];
-    people.value = [];
-    readFor.value = null;
-    readFailed.value = false;
-}
-
-function nameOfRef(target: {readonly kind: string; readonly id: string}): string | null {
-    const snapshot = props.beatsStore.snapshot.value;
-    if (target.kind === "entry") return snapshot?.entryById.get(target.id)?.name ?? null;
-    if (target.kind === "change") return snapshot?.changes.find((item) => item.id === target.id)?.text ?? null;
-    return target.kind === "decision" ? (snapshot?.decisions.find((item) => item.id === target.id)?.text ?? null) : null;
-}
-
-async function readChapter(id: string | null): Promise<void> {
-    if (id === null) return resetReads();
-    // 断开时留着读到过的，连上再重读。
-    if (props.reads.connection.value !== "online") return;
-    const seq = ++readSeq;
-    if (readFor.value !== id) {
-        foreshadows.value = [];
-        guards.value = [];
-        people.value = [];
-        readFor.value = null;
-    }
-    const position = {kind: "chapter" as const, chapter: id, edge: "end" as const};
-    const present = castOf(props.beatsStore.snapshot.value?.changes ?? [], beats.value);
-    try {
-        const [ledger, before, secrets] = await Promise.all([
-            props.client.call("ledger", {position, mode: "planned", segment: "all", limit: 200}),
-            props.client.beforeWriting ? props.client.beforeWriting(id) : null,
-            props.client.call("secrets", {position, mode: "planned", segment: "all", ...(present.length > 0 ? {people: [...present]} : {}), limit: 50}),
-        ]);
-        if (seq !== readSeq) return;
-        foreshadows.value = ledger.ok ? chapterForeshadows(id, ledger.value.items, ledger.value.names) : [];
-        guards.value = before !== null && before.ok ? chapterGuards(before.value, nameOfRef, text) : [];
-        people.value = secrets.ok ? stagePeople(secrets.value, present, (entry) => nameOfRef({kind: "entry", id: entry}), text) : [];
-        readFailed.value = !ledger.ok || !secrets.ok;
-        readFor.value = id;
-    } catch {
-        if (seq !== readSeq) return;
-        readFailed.value = true;
-    }
-}
-watch(() => [chapterId.value, props.beatsStore.dataRevision.value, props.reads.connection.value] as const, ([id]) => void readChapter(id), {immediate: true});
-const read = computed(() => readFor.value !== null && readFor.value === chapterId.value);
+const {foreshadows, guards, people, read, failed: readFailed} = useChapterReads({reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, beats, text});
 
 const GROUPS = [["planted", "cheat.foreshadowPlanted"], ["echoed", "cheat.foreshadowEchoed"], ["silent", "cheat.foreshadowSilent"]] as const satisfies ReadonlyArray<readonly [ForeshadowGroup, string]>;
 const foreshadowGroups = computed(() => GROUPS.map(([group, title]) => ({group, title: text(title), items: foreshadows.value.filter((item) => item.group === group)})).filter((item) => item.items.length > 0));

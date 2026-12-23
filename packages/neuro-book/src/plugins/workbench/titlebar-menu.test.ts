@@ -210,20 +210,22 @@ describe("标题栏菜单的贡献", () => {
         expect(label.value).toBeNull();
     });
 
-    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图没有登记的不画（workbench-shell 输出 46）", async () => {
+    it("场景动作：按下态跟着公开状态，命令不可用时写原因；命令不在目录里、或参数指的视图或薄纸没有登记的不画（workbench-shell 输出 46）", async () => {
         const commands = control();
         const {chrome} = await start([commandPlugin([], commands)]);
         const actions: ReadonlyArray<SceneActionDecl> = [
             {id: "toggle", title: title("开关"), icon: "i-lucide-x", command: {id: "test.menu.toggle"}, toggled: "test.menu/on", dot: "test.menu/on"},
+            {id: "needs", title: title("要有稿面"), icon: "i-lucide-x", command: {id: "test.menu.open"}, needs: {key: "test.menu/on", reason: title("先打开一章")}},
             {id: "later", title: title("稍后"), icon: "i-lucide-x", command: {id: "test.menu.later"}},
             {id: "nope", title: title("没有命令"), icon: "i-lucide-x", command: {id: "test.menu.nope"}},
             {id: "view", title: title("没有视图"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {viewId: "test.view"}}},
+            {id: "sheet", title: title("没有薄纸"), icon: "i-lucide-x", command: {id: "test.menu.open", args: {sheetId: "test.sheet"}}},
         ];
         const shown = computed(() => chrome.sceneActions(actions, workbenchTestText("zh-CN"), () => false).map((action) => [action.id, action.pressed, action.dot, action.disabledReason]));
-        expect(shown.value).toEqual([["toggle", false, false, null], ["later", null, false, "还没准备好"]]);
+        expect(shown.value).toEqual([["toggle", false, false, null], ["needs", null, false, "先打开一章"], ["later", null, false, "还没准备好"]]);
         commands.on.value = true;
         commands.ready.value = true;
-        expect(shown.value).toEqual([["toggle", true, true, null], ["later", null, false, null]]);
+        expect(shown.value).toEqual([["toggle", true, true, null], ["needs", null, false, null], ["later", null, false, null]]);
     });
 
     it("只接受浏览器入口的贡献；id 在自己的命名空间里；组不认识、位置没有的字段都被拒", async () => {

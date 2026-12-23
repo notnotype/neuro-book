@@ -50,6 +50,7 @@ const BASE_EPHEMERAL: SceneEphemeralState = {
     auxView: {},
     auxFloating: {},
     auxPosition: null,
+    marginSheet: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},

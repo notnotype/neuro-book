@@ -26,9 +26,9 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
-import type {ViewContext, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
@@ -38,6 +38,7 @@ import {
     CAUSAL_NET_PAGE,
     CHAPTER_ARRANGE_PAGE,
     CHAPTER_CHEAT_VIEW,
+    CHAPTER_VELLUM_SHEET,
     DECISIONS_PAGE,
     LEDGER_PAGE,
     OPEN_ARRANGE_COMMAND,
@@ -272,6 +273,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: DECISIONS_PAGE, declaration: DECISIONS_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: GOALS_PAGE, declaration: TABLE_PAGE},
             {capability: WORKBENCH_VIEWS_POINT, id: CHAPTER_CHEAT_VIEW, declaration: CHAPTER_CHEAT_VIEW_DECLARATION},
+            {capability: WORKBENCH_MARGIN_SHEETS_POINT, id: CHAPTER_VELLUM_SHEET, declaration: {}},
             {capability: WORKBENCH_OVERLAYS_POINT, id: CANVAS_OVERLAY_ID, declaration: {}},
             ...plotState.contributions,
             ...EDITOR_TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
@@ -480,6 +482,18 @@ export const plotBrowserPlugin: PluginDefinition = {
                 },
             };
 
+            /** 写作景的硫酸纸：盖在稿面右缘，跟着正在编辑的章。 */
+            const chapterVellum: WorkbenchMarginSheetImplementation = {
+                load: async () => {
+                    const {default: Vellum} = await import("./components/beats/ChapterVellum.vue");
+                    return defineComponent({
+                        name: "ChapterVellumHost",
+                        emits: ["close"],
+                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, onClose: () => emit("close")}),
+                    });
+                },
+            };
+
             const chapterCheatView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: "start",
                 load: async () => {
@@ -558,6 +572,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [WORKBENCH_VIEWS_POINT]: {[CHAPTER_CHEAT_VIEW]: chapterCheatView},
+                    [WORKBENCH_MARGIN_SHEETS_POINT]: {[CHAPTER_VELLUM_SHEET]: chapterVellum},
                     [WORKBENCH_OVERLAYS_POINT]: {[CANVAS_OVERLAY_ID]: canvasOverlay},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publishedState.bindings),
                     [EDITOR_TITLE_POINT]: menuImplementations(EDITOR_TITLE_ITEMS),
