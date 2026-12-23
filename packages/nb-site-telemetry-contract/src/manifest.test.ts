@@ -384,9 +384,8 @@ describe("收集清单：使用档 2（名单加账号与首次引导）", () =>
         return errors;
     }
 
-    it("相对版本 1 只在 owner 的名单里多了两个自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
+    it("相对版本 1 只在 owner 的名单里多了自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
         expect(U2.change).toBe("values");
-        expect(LATEST_USAGE_MANIFEST.version).toBe(2);
         const [first, second] = [errorsOf(U1), errorsOf(U2)];
         expect(valuesOf(second.item.fields.owner)).toEqual(sorted([...OWNERS_V1, "nbook.account", "nbook.onboarding", "nbook.history", "nbook.inline-ai", "nbook.mcp-server"]));
         const code = dependentField(second.item.fields.code);
@@ -422,6 +421,55 @@ describe("收集清单：使用档 2（名单加账号与首次引导）", () =>
         });
         expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U2), report(2))).toBe(true);
         expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U1), report(1))).toBe(false);
+    });
+});
+
+describe("收集清单：使用档 3（名单加一起开书与扮演）", () => {
+    const U3 = USAGE_MANIFESTS.get(3)!;
+
+    function errorsOf(manifest: UsageManifest): ListField {
+        const errors = manifest.usage.fields.errors;
+        if (errors?.kind !== "list") throw new Error("errors is not a list");
+        return errors;
+    }
+
+    it("相对版本 2 只在 owner 的名单里多了两个自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
+        expect(U3.change).toBe("values");
+        expect(LATEST_USAGE_MANIFEST.version).toBe(3);
+        const [second, third] = [errorsOf(U2), errorsOf(U3)];
+        expect(valuesOf(third.item.fields.owner)).toEqual(sorted([...valuesOf(second.item.fields.owner), "nbook.book-opening", "nbook.roleplay"]));
+        const code = dependentField(third.item.fields.code);
+        expect(Object.fromEntries(Object.entries(code.valuesBy).map(([owner, values]) => [owner, Object.keys(values)]))).toEqual(
+            Object.fromEntries(valuesOf(third.item.fields.owner).map((owner) => [owner, ["other"]])),
+        );
+        const rest = (errors: ListField) => ({
+            ...errors,
+            item: {...errors.item, fields: {...errors.item.fields, owner: valueField(errors.item.fields.owner).description, code: dependentField(errors.item.fields.code).description}},
+        });
+        expect(rest(third)).toEqual(rest(second));
+        expect({...U3.usage.fields, errors: null}).toEqual({...U2.usage.fields, errors: null});
+        expect([U3.countBuckets, U3.event]).toEqual([U2.countBuckets, U2.event]);
+    });
+
+    it("两个新拥有者的错误过版本 3、不过版本 2", () => {
+        const report = (usage: number) => ({
+            manifest: {anonymous: 2, usage},
+            reportId: "r8fQx2_kLm9-Zp4Tq7Wv1a",
+            appVersion: "0.21.2",
+            channel: "canary",
+            form: "desktop",
+            osVersion: "windows-11",
+            arch: "x64",
+            locale: "zh-CN",
+            region: "east-asia",
+            daysSinceLast: 3,
+            installWeek: "2026-W51",
+            noticeSeen: "wizard",
+            usageEnabled: true,
+            usage: {errors: [{owner: "nbook.book-opening", code: "other", count: "1"}, {owner: "nbook.roleplay", code: "other", count: "1"}], crashes: "0", upgrade: "none"},
+        });
+        expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U3), report(3))).toBe(true);
+        expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U2), report(2))).toBe(false);
     });
 });
 

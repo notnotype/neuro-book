@@ -14,7 +14,8 @@
  *   应用里的错误码分散在各插件的失败类型、诊断事件名与文字目录里，没有一处能列全（w00037 t06 第 1 片的调查）；什么算错误码
  *   由 w00053 定，定下来以后具体的码按“只加取值”进以后的版本。
  * - 第 2 版（2026-12-19，w00070 t06）：第 1 版已随 0.19.2 发出，应用新带的 `nbook.account`、`nbook.onboarding` 只能进新版本。
- *   2026-12-22（w00048 t01）在第 2 版上补了 `nbook.history`、2026-12-22（w00072 t01）补了 `nbook.mcp-server`：第 2 版还没有发行版发过。
+ *   2026-12-22（w00048 t01）在第 2 版上补了 `nbook.history`、2026-12-22（w00072 t01）补了 `nbook.mcp-server`、2026-12-23 补了 `nbook.inline-ai`：已随 0.21.1 发出，之后冻结不改。
+ * - 第 3 版（2026-12-23）：第 2 版已随 0.21.1 发出，新带的一起开书（`nbook.book-opening`）与扮演（`nbook.roleplay`）进第 3 版（变更种类 `values`）。
  */
 
 import {deepFreeze, dependentField, enumField, groupField, listField} from "./fields";
@@ -216,5 +217,26 @@ const USAGE_V2: UsageManifest = deepFreeze({
     usage: {...USAGE_V1.usage, fields: {...USAGE_V1.usage.fields, errors: errorsWithOwners(USAGE_V1.usage.fields.errors, OWNERS_V2, ERROR_CODES_V2)}},
 });
 
+/** 应用随发行构建带的插件（第 3 版）：第 2 版的名单加上一起开书与扮演。 */
+const {other: UNLISTED_OWNER_V2, ...BUILT_IN_OWNERS_V2} = OWNERS_V2;
+const OWNERS_V3: ValueTable = {
+    ...BUILT_IN_OWNERS_V2,
+    "nbook.book-opening": {"zh-CN": "一起开书", "en-US": "Book opening"},
+    "nbook.roleplay": {"zh-CN": "扮演", "en-US": "Roleplay"},
+    // 表外的一项留在最后：收集项说明按这里的顺序列。
+    other: UNLISTED_OWNER_V2!,
+};
+
+/** 第 3 版的码表：与第 2 版一样，每个 `owner` 名下只有 `other`。 */
+const ERROR_CODES_V3: Readonly<Record<string, ValueTable>> = Object.fromEntries(Object.keys(OWNERS_V3).map((owner) => [owner, {other: UNLISTED_CODE}]));
+
+/** 版本 3：`owner` 的名单加了一起开书与扮演（变更种类 `values`，应用升级后照发、不再次告知）。收集的内容与第 2 版相同。 */
+const USAGE_V3: UsageManifest = deepFreeze({
+    ...USAGE_V2,
+    version: 3,
+    change: "values",
+    usage: {...USAGE_V2.usage, fields: {...USAGE_V2.usage.fields, errors: errorsWithOwners(USAGE_V2.usage.fields.errors, OWNERS_V3, ERROR_CODES_V3)}},
+});
+
 /** 按版本从旧到新排列；`index.ts` 由它建版本表。 */
-export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1, USAGE_V2];
+export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1, USAGE_V2, USAGE_V3];
