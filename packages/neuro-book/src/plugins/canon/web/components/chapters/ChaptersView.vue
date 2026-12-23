@@ -12,6 +12,8 @@ import {useDelayedVisibility} from "@notnotype/nb-ui/composables";
 import {navigate, prune} from "@notnotype/nb-tree";
 import type {TreeKey} from "@notnotype/nb-tree";
 
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
+
 import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import {useCanonText} from "../../text";
@@ -31,7 +33,7 @@ const props = withDefaults(defineProps<{
     todayAdded?: number | null;
     disconnected?: boolean;
     /** 面板头给的位置；没有时头画在自己里面。 */
-    headSlots?: {readonly title: HTMLElement; readonly end: HTMLElement} | null;
+    headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
 }>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, headSlots: null});
 
 const emit = defineEmits<{
@@ -198,18 +200,24 @@ provide(chaptersTreeKey, {
     domId,
     press,
 });
+
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
+});
 </script>
 
 <template>
     <div class="chapters-view" :aria-busy="loading ? 'true' : undefined" data-chapters-view :data-outlined="props.outlined ? '' : undefined">
         <!-- 面板头给了位置就送进去，没有（并成标签条、Lab）时画在自己顶上；同一份内容，两处不会同时在。 -->
-        <header v-show="props.headSlots === null" class="chapters-view__head">
-            <Teleport :to="props.headSlots?.title ?? 'body'" :disabled="props.headSlots === null">
+        <header v-show="headAt === null" class="chapters-view__head">
+            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
                 <span class="chapters-view__title" data-chapters-title>{{ text("chapterOutline.title") }}</span>
                 <span v-if="props.status === 'ready'" class="chapters-view__count" data-chapters-count>{{ text("chapterOutline.count", {count: total}) }}</span>
             </Teleport>
             <span class="flex-1"></span>
-            <Teleport :to="props.headSlots?.end ?? 'body'" :disabled="props.headSlots === null">
+            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <template v-if="props.status === 'ready'">
                     <IconButton
                         size="xs"

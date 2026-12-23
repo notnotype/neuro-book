@@ -250,6 +250,13 @@ watch(() => props.look, () => {
     .gallery__column {
         padding: 18px 16px 72px;
     }
+
+    /* 折成几行时排成等宽的格子，不按字宽参差着排。 */
+    .gallery__kinds.gallery__kinds {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    }
 }
 
 .gallery__ghost {

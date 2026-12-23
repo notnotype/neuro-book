@@ -115,6 +115,9 @@ export function catalogKinds(items: readonly Pick<CatalogItem, "kind">[], regist
 
 /* ---------- 搜索与筛选 ---------- */
 
+/** 设定目录的两种看法：作者的文件夹、条目的种类。 */
+export type EntriesMode = "tree" | "kind";
+
 export interface EntryFilter {
     /** null 是不限。 */
     readonly kind: string | null;

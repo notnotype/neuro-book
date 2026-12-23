@@ -220,4 +220,11 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
     background: var(--accent-bg);
     color: var(--accent-text);
 }
+
+/* 图鉴墙只有一条窄栏那么宽时，藏书票会把名字挤没。 */
+@container (max-width: 320px) {
+    .gallery-plate__book {
+        display: none;
+    }
+}
 </style>

@@ -115,6 +115,23 @@ describe("字数按需读取", () => {
         expect(words.counts.value.get("1")).toMatchObject({kind: "ready"});
     });
 
+    it("两个调用方各要各的：一方换掉或撤掉自己的，另一方要的照读，文件变了也照样更新", async () => {
+        const {scene, words, reads, listening} = await setup({[chapterFile(1, "入学")]: TEXT_ONE, [chapterFile(2, "打工")]: TEXT_ONE});
+        words.want(["1"]);
+        words.want(["1", "2"], "nbook.plot");
+        words.want([]);
+        await ready(words, "2");
+        await ready(words, "1");
+        expect(reads).toHaveLength(2);
+        await listening;
+        await writeFile(join(scene.project, chapterFile(1, "入学")), TEXT_TWO);
+        await waitUntil("字数更新", () => {
+            scene.world.clock.advance(BATCH_DELAY_MS);
+            const count = words.counts.value.get("1");
+            return count?.kind === "ready" && count.words === WORDS_TWO;
+        });
+    });
+
     it("一次带进很多章时，同时在读的文件不超过四个", async () => {
         const layout: Record<string, string> = {};
         const ids: string[] = [];

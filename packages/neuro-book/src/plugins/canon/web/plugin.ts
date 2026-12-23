@@ -46,8 +46,8 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, canonReadsKey, canonWorldContract, entryForeshadowsKey} from "../shared/contracts";
-import type {CanonClient} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
 import {BINDER_DIR, chapterFileName} from "../shared/binder-files";
@@ -209,7 +209,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
-        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, entryForeshadowsKey],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, entryForeshadowsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -433,9 +433,14 @@ export const canonBrowserPlugin: PluginDefinition = {
                     });
                 },
             };
-            // 章节视图的字数服务：第一次挂上时才建（才订阅文件变化），窗口停止时释放；没有文件服务时没有字数。
-            let chapterWords: ChapterWords | null = null;
-            context.signal.addEventListener("abort", () => chapterWords?.dispose(), {once: true});
+            // 各章字数：第一次有人要时才建（才订阅文件变化），窗口停止时释放；没有文件服务时没有字数。建没建要让读的人跟着重算，用 shallowRef。
+            const chapterWords = shallowRef<ChapterWords | null>(null);
+            context.signal.addEventListener("abort", () => chapterWords.value?.dispose(), {once: true});
+            const wordsOf = (): ChapterWords | null => {
+                if (chapterWords.value === null && files.status === "resolved" && !context.signal.aborted) chapterWords.value = createChapterWords({files: files.instance, dialects: BUILTIN_DIALECT_TABLE});
+                return chapterWords.value;
+            };
+            const NO_WORD_COUNTS: ReadonlyMap<string, ChapterWordCount> = new Map();
             const chaptersState = chaptersViewState();
             const chapterDigests = createChapterDigests();
             /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
@@ -451,10 +456,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state: chaptersState,
                     open: openChapter,
-                    words: () => {
-                        if (chapterWords === null && files.status === "resolved" && !context.signal.aborted) chapterWords = createChapterWords({files: files.instance, dialects: BUILTIN_DIALECT_TABLE});
-                        return chapterWords;
-                    },
+                    words: wordsOf,
                     activeAddress: activeDocument,
                     digests: chapterDigests,
                     todayAdded,
@@ -506,11 +508,15 @@ export const canonBrowserPlugin: PluginDefinition = {
             };
             return {
                 services: [
-                    provideService(chapterDigestsKey, chapterDigests),
-                    provideService(entryForeshadowsKey, entryForeshadows),
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
+                    provideService(chapterDigestsKey, chapterDigests),
+                    provideService(entryForeshadowsKey, entryForeshadows),
+                    provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
+                        counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,
+                        want: (chapters) => wordsOf()?.want(chapters, consumer.plugin ?? "unknown"),
+                    })),
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {

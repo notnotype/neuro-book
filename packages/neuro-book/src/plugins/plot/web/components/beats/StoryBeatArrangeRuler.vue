@@ -2,15 +2,15 @@
 /**
  * 章节编排的全书章号条（w00039 t54 第十段之三）。
  *
- * 位置与外形向因果网 `StoryBeatNetRail` 看齐：
- * - 横排贴画布下沿（46px 高），纵排贴画布右边（46px 宽）；窄画布收成 12px 细轨，悬停、聚焦或拖动时原地展开覆盖画布边缘不重排。
+ * 外形向因果网 `StoryBeatNetRail` 看齐：
+ * - 横排贴画布上沿（46px 高），与它下面的节奏带、章列挨着读，纵排贴画布右边（46px 宽）；窄画布收成 12px 细轨，悬停、聚焦或拖动时原地展开覆盖画布边缘不重排。
  * - 60 章以内按卷分组直印章号，每卷只在段首印一次卷名（落在外侧标签层，与轨道内连续章号对齐）；
  * - 超过 60 章切成比例尺，按卷章数画交替浅带并印卷名与起止章，视野框保底 18px，选中拍的落点画强调标；
- * - 支持点章跳章、按住视野框拖动、键盘步进与向画布内侧弹出的悬停气泡。
+ * - 卷名是按钮，点了跳到这一卷；支持点章跳章、按住视野框拖动、键盘步进与向画布内侧弹出的悬停气泡。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-import type {BeatChapter} from "../../beats/story-beat-model";
+import type {BeatChapter, BeatVolume} from "../../beats/story-beat-model";
 import type {VolumeGroup} from "../../beats/story-beat-telling";
 
 const PROPORTIONAL_THRESHOLD = 60;
@@ -36,6 +36,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     (event: "jump", chapterId: string): void;
+    (event: "jump-volume", volumeId: string): void;
     (event: "scrub", ratio: number): void;
 }>();
 
@@ -43,6 +44,7 @@ const isVert = computed(() => props.orientation === "vertical");
 const proportional = computed(() => props.chapters.length > PROPORTIONAL_THRESHOLD);
 const chapterIndexById = computed(() => new Map(props.chapters.map((c, i) => [c.id, i])));
 
+const volumeName = (volume: BeatVolume): string => [volume.label, volume.title].filter(Boolean).join(" ");
 const nonEmptyGroups = computed(() => props.groups.filter((g) => g.chapters.length > 0));
 
 /** 比例尺每卷的数据（起止章号、起止比例与占比）。 */
@@ -57,6 +59,7 @@ const volumeBands = computed(() => {
         acc += frac;
         return {
             key: g.volume?.id ?? `loose-${gi}`,
+            volumeId: g.volume?.id ?? null,
             label: g.volume?.label ?? "",
             title: g.volume?.title ?? "",
             range: first.order === last.order ? `${first.order}` : `${first.order}–${last.order}`,
@@ -473,7 +476,7 @@ watch(
         <div ref="scrollRef" class="sbar-scroll">
             <div class="sbar-body" :class="{'is-fill': proportional || collapsedThin || discreteFill, 'is-compact': discreteCompact}">
                 <!-- 外侧标签层（横排在轨道上方，纵排在轨道左侧）：每卷印一次卷名，与 StoryBeatNetRail 刻度层同高同位 -->
-                <div v-if="!collapsedThin" class="sbar-labels" aria-hidden="true">
+                <div v-if="!collapsedThin" class="sbar-labels">
                     <template v-if="!proportional">
                         <div
                             v-for="(g, gi) in nonEmptyGroups"
@@ -481,13 +484,25 @@ watch(
                             class="sbar-lbl-group"
                             :style="discreteFill ? {flexGrow: g.chapters.length, flexBasis: 0} : isVert ? {height: `${g.chapters.length * discreteCellPx}px`} : {width: `${g.chapters.length * discreteCellPx}px`}"
                         >
-                            <span v-if="g.volume" class="sbar-vol-lbl">{{ g.volume.label }}</span>
+                            <button v-if="g.volume" type="button" class="sbar-vol-btn nb-ui-focus-ring-inset" :title="volumeName(g.volume)" :aria-label="`跳到${volumeName(g.volume)}`" :data-sbar-volume="g.volume.id" @click="emit('jump-volume', g.volume.id)">
+                                <span class="sbar-vol-lbl">{{ g.volume.label }}</span>
+                            </button>
                         </div>
                     </template>
                     <template v-else>
                         <div v-for="band in volumeBands" :key="band.key" class="sbar-lbl-band" :style="{flexGrow: band.flex}">
-                            <span v-if="band.frac >= 0.08" class="sbar-vol-lbl" :class="{'is-occluded': isBandLabelOccluded(band, 'label')}">{{ band.label }}</span>
-                            <span v-if="!isVert && band.frac >= 0.11 && trackAxis >= 720" class="sbar-band-range" :class="{'is-occluded': isBandLabelOccluded(band, 'label') || isBandLabelOccluded(band, 'range')}">{{ band.range }}</span>
+                            <component
+                                :is="band.volumeId === null ? 'span' : 'button'"
+                                :type="band.volumeId === null ? undefined : 'button'"
+                                class="sbar-vol-btn nb-ui-focus-ring-inset"
+                                :title="[band.label, band.title].filter(Boolean).join(' ') || undefined"
+                                :aria-label="band.volumeId === null ? undefined : `跳到${band.label} ${band.title}`.trim()"
+                                :data-sbar-volume="band.volumeId ?? undefined"
+                                @click="band.volumeId !== null && emit('jump-volume', band.volumeId)"
+                            >
+                                <span v-if="band.frac >= 0.08" class="sbar-vol-lbl" :class="{'is-occluded': isBandLabelOccluded(band, 'label')}">{{ band.label }}</span>
+                                <span v-if="!isVert && band.frac >= 0.11 && trackAxis >= 720" class="sbar-band-range" :class="{'is-occluded': isBandLabelOccluded(band, 'label') || isBandLabelOccluded(band, 'range')}">{{ band.range }}</span>
+                            </component>
                         </div>
                         <span v-if="!isVert && viewportRangeLabel" class="sbar-here" :style="propHereStyle">{{ viewportRangeLabel }}</span>
                     </template>
@@ -571,7 +586,7 @@ watch(
             </div>
         </div>
 
-        <!-- 悬停气泡（横排向上弹、纵排向左弹，不贴边裁切） -->
+        <!-- 悬停气泡（横排向下弹、纵排向左弹，不贴边裁切） -->
         <Transition name="sbar-tip">
             <div
                 v-if="hoverTip && expanded"
@@ -603,14 +618,14 @@ watch(
         box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-/* ---- 横排贴底边（与 StoryBeatNetRail 同高 46px、同底色、同顶边细线） ---- */
+/* ---- 横排贴上边（与 StoryBeatNetRail 同高 46px、同底色） ---- */
 .sbar.is-horizontal {
     left: 0;
     right: 0;
-    bottom: 0;
+    top: 0;
     height: 46px;
     padding: 0 14px;
-    border-top: var(--border-w) solid var(--divider);
+    border-bottom: var(--border-w) solid var(--divider);
     align-items: center;
 }
 .sbar.is-horizontal.is-thin {
@@ -621,7 +636,7 @@ watch(
     z-index: 30;
     height: 46px;
     padding: 0 14px;
-    box-shadow: 0 -6px 16px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+    box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
 /* ---- 纵排贴右边（与 StoryBeatNetRail 同宽 46px、同底色、同左边细线） ---- */
@@ -717,12 +732,11 @@ watch(
     position: relative;
     display: flex;
     flex-shrink: 0;
-    pointer-events: none;
 }
 .sbar.is-horizontal .sbar-labels {
     flex-direction: row;
-    align-items: flex-end;
-    height: 18px;
+    align-items: stretch;
+    height: 20px;
     padding-bottom: 2px;
 }
 .sbar.is-vertical .sbar-labels {
@@ -748,7 +762,7 @@ watch(
 }
 .sbar.is-horizontal .sbar-lbl-group,
 .sbar.is-horizontal .sbar-lbl-band {
-    padding-left: 4px;
+    padding-inline: 1px;
 }
 .sbar.is-horizontal .sbar-lbl-group + .sbar-lbl-group::before,
 .sbar.is-horizontal .sbar-lbl-band + .sbar-lbl-band::before {
@@ -765,7 +779,6 @@ watch(
 .sbar.is-vertical .sbar-lbl-band {
     flex-direction: column;
     align-items: center;
-    padding-top: 3px;
 }
 .sbar.is-vertical .sbar-lbl-group + .sbar-lbl-group::before,
 .sbar.is-vertical .sbar-lbl-band + .sbar-lbl-band::before {
@@ -778,6 +791,31 @@ watch(
     background: color-mix(in srgb, var(--text-muted) 26%, transparent);
 }
 
+/* 卷名按钮铺满这一卷在轨道上的那一段：章少的卷也有点得到的宽度，指上去时淡底标出它管哪几章。 */
+.sbar-vol-btn {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 5px;
+    padding: 0 4px;
+    border-radius: var(--radius-inline);
+    text-align: left;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+button.sbar-vol-btn {
+    cursor: pointer;
+}
+button.sbar-vol-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+button.sbar-vol-btn:hover .sbar-vol-lbl {
+    color: var(--text-main);
+}
+.sbar.is-vertical .sbar-vol-btn {
+    flex-direction: column;
+    padding: 3px 0;
+}
 .sbar-vol-lbl {
     font-size: var(--text-2xs);
     font-weight: var(--weight-medium);
@@ -809,9 +847,10 @@ watch(
 /* 比例尺视野正上方的当前章范围（实底 + 柔和遮边盖住底下刻度字，避免撞字，与 .bnrail-here 同款） */
 .sbar-here {
     position: absolute;
-    bottom: 1px;
+    bottom: 2px;
     z-index: 3;
     padding: 0 7px;
+    pointer-events: none;
     border-radius: var(--radius-inline);
     background: var(--bg-panel);
     box-shadow: 0 0 6px 4px var(--bg-panel);
@@ -1056,7 +1095,7 @@ watch(
     background: color-mix(in srgb, var(--accent-main) 18%, transparent);
 }
 
-/* ---- 悬停气泡（横排向上、纵排向左） ---- */
+/* ---- 悬停气泡（横排向下、纵排向左） ---- */
 .sbar-tip {
     position: absolute;
     z-index: 32;
@@ -1072,7 +1111,7 @@ watch(
     pointer-events: none;
 }
 .sbar.is-horizontal .sbar-tip {
-    bottom: calc(100% + 6px);
+    top: calc(100% + 6px);
     transform: translateX(-50%);
 }
 .sbar.is-vertical .sbar-tip {
@@ -1105,7 +1144,7 @@ watch(
 .sbar.is-horizontal .sbar-tip-enter-from,
 .sbar.is-horizontal .sbar-tip-leave-to {
     opacity: 0;
-    transform: translateX(-50%) translateY(4px);
+    transform: translateX(-50%) translateY(-4px);
 }
 .sbar.is-vertical .sbar-tip-enter-from,
 .sbar.is-vertical .sbar-tip-leave-to {
@@ -1117,6 +1156,7 @@ watch(
     .sbar,
     .sbar-viewport,
     .sbar-ch,
+    .sbar-vol-btn,
     .sbar-tip-enter-active,
     .sbar-tip-leave-active {
         transition: none;

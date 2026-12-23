@@ -52,7 +52,7 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
             {
                 id: "cheat",
                 title: plotText("scenes.arrange.actions.cheat"),
-                icon: "i-lucide-scroll-text",
+                icon: "i-lucide-panel-right",
                 command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
                 toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
             },

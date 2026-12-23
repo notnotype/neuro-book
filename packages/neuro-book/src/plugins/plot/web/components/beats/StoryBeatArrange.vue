@@ -21,7 +21,8 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} 
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
-import {layoutMotionMs, Splitter, useDragSession, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
+import type {DragEnd} from "@notnotype/nb-layout";
+import {layoutMotionMs, Splitter, useDragSession, type DragQuery, type DragSessionOptions, type DragState, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {
     Button,
     ContextMenu,
@@ -37,6 +38,7 @@ import {
     type SegmentedControlOption,
     type SuggestionMenuGroup,
 } from "@notnotype/nb-ui/components";
+import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 
 import {
     composeCreatePerspective,
@@ -56,6 +58,8 @@ import {
 } from "../../../core/beats/tellings";
 import type {PerspectiveLink} from "../../../core/beats/types";
 import {ENTRY_TYPES} from "../../../shared/declarations";
+import type {ArrangeAxis, AxisChapter} from "../../beats/arrange-axis";
+import type {ArrangeIslandController} from "../../beats/arrange-island";
 import {arrangeDirectionFor, arrangeSideFits, NARROW_WIDTH, SIDE_WIDTH} from "../../beats/arrange-defaults";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {ORIGIN_LABEL, type PlotBeatsSharedStore, type UndoStep} from "../../beats/shared-store";
@@ -142,6 +146,10 @@ const props = withDefaults(
         embedded?: boolean;
         /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
         compactHead?: boolean;
+        /** 节奏带开着没有；画什么由 `#rhythm` 插槽给，没给插槽时没有这一条，也没有开关。 */
+        rhythmOpen?: boolean;
+        /** 编排景的右岛（`beats/arrange-island.ts`）：`hosted` 时侧栏的内容放进右岛，自己不留侧栏。 */
+        island?: ArrangeIslandController | null;
     }>(),
     {
         initialDirection: "auto",
@@ -157,6 +165,8 @@ const props = withDefaults(
         readonlyReason: null,
         embedded: false,
         compactHead: false,
+        rhythmOpen: false,
+        island: null,
     },
 );
 
@@ -166,6 +176,16 @@ const emit = defineEmits<{
     /** 侧栏被打开或收起（不含挂载时按宽度定的那一次），宿主存下来，下次挂载经 `initialSideOpen` 交回。 */
     (event: "update:side-open", open: boolean): void;
     (event: "open-causal-net", beatId: string | null): void;
+    (event: "update:rhythm-open", open: boolean): void;
+}>();
+
+const slots = defineSlots<{
+    "head-start"?(): unknown;
+    "head-end"?(): unknown;
+    /** 章号条与章列之间的一条（节奏带），只在横排有章时画。 */
+    rhythm?(scope: {readonly axis: ArrangeAxis; readonly beats: (chapter: string) => number}): unknown;
+    /** 画布底边（跨章伏笔）。 */
+    strands?(scope: {readonly axis: ArrangeAxis}): unknown;
 }>();
 
 const uid = Math.random().toString(36).slice(2, 8);
@@ -237,6 +257,20 @@ const canvasRef = ref<HTMLElement | null>(null);
 const scrollRef = ref<HTMLElement | null>(null);
 const hLanesRef = ref<InstanceType<typeof StoryBeatArrangeHLanes> | null>(null);
 const sideRef = ref<InstanceType<typeof StoryBeatArrangeSide> | null>(null);
+/** 侧栏放进右岛时包着它的元素：它不在根里面，拖动与按键另接一份。 */
+const islandSideRef = ref<HTMLElement | null>(null);
+const sideRoot = (): HTMLElement | null => islandSideRef.value ?? rootRef.value;
+/** 侧栏画出来以后再做；右岛刚打开时要等它挂上，不止一次刷新。没等到就换了主意（收起、卸载）时不做。 */
+function withSide(run: (side: InstanceType<typeof StoryBeatArrangeSide>) => void) {
+    void nextTick(() => {
+        if (sideRef.value) return run(sideRef.value);
+        const stop = watch(sideRef, (side) => {
+            if (!side) return;
+            stop();
+            void nextTick(() => sideRef.value && run(sideRef.value));
+        });
+    });
+}
 const ghostRef = ref<HTMLElement | null>(null);
 
 const rootW = ref(1280);
@@ -309,9 +343,20 @@ const narrowTopbar = computed(() => rootW.value < 1080);
 const sideChoice = ref<boolean | null>(props.initialSideOpen);
 /** 缺省开不开，挂载时量到尺寸定一次：开着编排时窗口或旁边的栏变宽变窄，侧栏不自己开合。 */
 const sideFits = ref(true);
+/** 侧栏的内容在编排景的右岛里：这时“侧栏开着”就是右岛开着、停在未讲拍。 */
+const sideHosted = computed(() => props.island?.hosted.value === true);
+const poolHost = computed(() => {
+    const host = sideHosted.value ? props.island?.poolHost.value : null;
+    return host instanceof HTMLElement ? host : null;
+});
 const sideOpen = computed<boolean>({
-    get: () => sideChoice.value ?? sideFits.value,
+    get: () => (sideHosted.value ? props.island!.visible.value && props.island!.tab.value === "pool" : (sideChoice.value ?? sideFits.value)),
     set: (open) => {
+        if (sideHosted.value) {
+            if (open) props.island!.show("pool");
+            else props.island!.close();
+            return;
+        }
         if (open === sideOpen.value) return;
         sideChoice.value = open;
         emit("update:side-open", open);
@@ -320,10 +365,10 @@ const sideOpen = computed<boolean>({
 const splitMotion = ref(false);
 const panels = computed<SplitterPanelConfig[]>(() => [
     {id: "canvas", label: "章节", sizing: "weight", minSizePx: narrow.value ? 200 : 320, defaultSizePx: 1000},
-    {id: "side", label: "编排侧栏", sizing: "fixed", minSizePx: 236, maxSizePx: 440, defaultSizePx: SIDE_WIDTH, collapse: {collapsed: !sideOpen.value, collapsedSize: 0}},
+    {id: "side", label: "编排侧栏", sizing: "fixed", minSizePx: 236, maxSizePx: 440, defaultSizePx: SIDE_WIDTH, collapse: {collapsed: sideHosted.value || !sideOpen.value, collapsedSize: 0}},
 ]);
 function onSplitEnd(collapsed: Readonly<Record<string, boolean>> | undefined) {
-    if (collapsed && "side" in collapsed) sideOpen.value = !collapsed.side;
+    if (!sideHosted.value && collapsed && "side" in collapsed) sideOpen.value = !collapsed.side;
 }
 
 const viewPopoverOpen = ref(false);
@@ -445,7 +490,7 @@ interface Preview {
 
 let dragMemo: {readonly key: string; readonly value: {readonly src: DragSrc; readonly drop: DragDrop | null}} | null = null;
 const drag = computed(() => {
-    const s = dragHandle.state.value;
+    const s = dragState.value;
     const next = s ? {src: s.source, drop: s.drop} : null;
     if (!next) {
         dragMemo = null;
@@ -617,7 +662,8 @@ const causalDock = computed(() => {
 });
 const rulerThin = computed(() => narrow.value);
 const rulerInset = computed(() => (hasChapters.value ? (rulerThin.value ? RULER.thin : RULER.size) : 0));
-const rulerBottom = computed(() => (dir.value === "horizontal" ? rulerInset.value : 0));
+/** 横排时章号条在章列上面，紧挨着与它同一条横轴的节奏带与章列；纵排贴右边。 */
+const rulerTop = computed(() => (dir.value === "horizontal" ? rulerInset.value : 0));
 const rulerRight = computed(() => (dir.value === "vertical" ? rulerInset.value : 0));
 const dockCompact = computed(() => canvasW.value - rulerRight.value - (anyEditOpen.value && dockSide.value === "right" ? editInset.value : 0) <= 820);
 const measuredDockH = ref(0);
@@ -682,6 +728,43 @@ const hBoard = computed(() => {
 
     return {slots, byChapter, totalW: Math.max(x + BOARD_PAD_X, 320)};
 });
+
+/** 多视角左边吸住的视角名一列的宽，与 `StoryBeatArrangeHLanes` 的行头一致。 */
+const LANE_HEAD_W = 216;
+const axis = computed<ArrangeAxis>(() => ({
+    chapters:
+        dir.value !== "horizontal"
+            ? []
+            : shownData.value.chapters.flatMap((chapter): AxisChapter[] => {
+                  const box = isLanes.value ? (hLanesRef.value?.chapterBounds(chapter.id) ?? null) : (hBoard.value.byChapter.get(chapter.id) ?? null);
+                  return box === null ? [] : [{id: chapter.id, order: chapter.order, title: chapter.title, volumeId: chapter.volumeId, x: box.x, w: box.w}];
+              }),
+    scrollX: scrollX.value,
+    viewW: viewW.value,
+    coveredLeft: isLanes.value ? LANE_HEAD_W : 0,
+    horizontal: dir.value === "horizontal",
+}));
+const hasRhythm = computed(() => slots.rhythm !== undefined && hasChapters.value && dir.value === "horizontal");
+const rhythmShown = computed(() => props.rhythmOpen && hasRhythm.value);
+const rhythmRef = ref<HTMLElement | null>(null);
+const strandsRef = ref<HTMLElement | null>(null);
+/**
+ * 节奏带与跨章伏笔各在自己的容器里，靠 `--sba-x` 与章列平移同样的量。在滚动事件里直接写样式：滚动事件与这一帧的绘制之间只隔着
+ * 它，等 Vue 刷新才写会晚一帧。只写在这两个小容器上，不写在画布上，免得几百张卡跟着重算继承样式。
+ */
+function syncAxis() {
+    const offset = `${-(scrollRef.value?.scrollLeft ?? 0)}px`;
+    rhythmRef.value?.style.setProperty("--sba-x", offset);
+    strandsRef.value?.style.setProperty("--sba-x", offset);
+}
+watch([rhythmRef, strandsRef], syncAxis);
+/** 在节奏带、伏笔弦上横着滚（或按住 Shift 滚），滚的是章列。 */
+function onAxisWheel(e: WheelEvent) {
+    const delta = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+    if (dir.value !== "horizontal" || !scrollRef.value || delta === 0 || (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return;
+    e.preventDefault();
+    scrollRef.value.scrollLeft += delta;
+}
 
 const EMPTY_CARDS: readonly TellCard[] = [];
 const EMPTY_UNTOLD: readonly Beat[] = [];
@@ -884,7 +967,7 @@ function popReturn() {
     restoreScrolls(top.snap);
     if (top.snap.sel?.kind === "pool") {
         sideOpen.value = true;
-        void nextTick(() => sideRef.value?.scrollTo(top.snap.sel!.id));
+        withSide((side) => side.scrollTo(top.snap.sel!.id));
     }
     focusSelSoon();
 }
@@ -1112,7 +1195,7 @@ function selectAndReveal(next: Sel, focus = true, smooth = true, center = false)
     else if (next?.kind === "volume") scrollToVolume(next.id, smooth);
     else if (next?.kind === "pool") {
         sideOpen.value = true;
-        void nextTick(() => sideRef.value?.scrollTo(next.id));
+        withSide((side) => side.scrollTo(next.id));
     }
     if (focus) focusSelSoon();
 }
@@ -1122,11 +1205,19 @@ function onBoardScroll() {
     if (!sc) return;
     scrollX.value = sc.scrollLeft;
     scrollY.value = sc.scrollTop;
+    syncAxis();
     if (dir.value === "vertical") updateVerticalVisible();
 }
 
 function onRulerJump(chapterId: string) {
     scrollToChapter(chapterId, true);
+}
+
+/** 卷名：跳到这一卷的第一章；空卷没有章，滚到它的占位。 */
+function onRulerJumpVolume(volumeId: string) {
+    const first = data.value.chapters.find((chapter) => chapter.volumeId === volumeId);
+    if (first) scrollToChapter(first.id, true);
+    else scrollToVolume(volumeId, true);
 }
 
 function onRulerScrub(ratio: number) {
@@ -1162,9 +1253,20 @@ function stepChapterNav(delta: -1 | 1) {
     const i = curId ? chs.findIndex((c) => c.id === curId) : 0;
     const next = chs[Math.max(0, Math.min(chs.length - 1, i + delta))];
     if (!next) return;
-    sel.value = {kind: "chapter", id: next.id};
-    scrollToChapter(next.id, true);
+    goChapter(next.id);
 }
+
+/** 选中一章并滚过去；右岛里的“本章剧情”换章也走它。 */
+function goChapter(chapterId: string) {
+    sel.value = {kind: "chapter", id: chapterId};
+    scrollToChapter(chapterId, true);
+}
+
+const activeChapterId = computed<string | null>(() => activeNavChapter.value?.id ?? null);
+/** 一章里讲了几拍（同一拍讲两次算两次），节奏带用。 */
+const beatsIn = (chapterId: string): number => (data.value.cards.get(chapterId) ?? []).reduce((sum, card) => sum + card.rows.length, 0);
+const untoldCount = computed(() => data.value.untold.length);
+defineExpose({goChapter, scrollToChapter, activeChapterId, untoldCount});
 
 // ---------------------------------------------------------------------------
 // 写入、撤销/重做、状态提示、跨标签同步
@@ -1743,9 +1845,9 @@ function onDockJump(item: CausalDockItem) {
     } else {
         sideOpen.value = true;
         sel.value = {kind: "pool", id: item.beatId};
-        void nextTick(() => {
-            sideRef.value?.scrollTo(item.beatId);
-            sideRef.value?.focusRow(item.beatId);
+        withSide((side) => {
+            side.scrollTo(item.beatId);
+            side.focusRow(item.beatId);
         });
     }
 }
@@ -1860,9 +1962,14 @@ function touchedChaptersFor(src: DragSrc, curDrop: DragDrop | null, nextDrop: Dr
     return out;
 }
 
+/** 影子的坐标原点：平时是根；侧栏在右岛里时影子要跨过根的边，挂在 body 上按视口算。 */
+function ghostOrigin(): {readonly left: number; readonly top: number} | null {
+    return sideHosted.value ? {left: 0, top: 0} : (rootRef.value?.getBoundingClientRect() ?? null);
+}
+
 function placeGhost(p: {x: number; y: number}) {
     const g = ghostRef.value;
-    const root = rootRef.value?.getBoundingClientRect();
+    const root = ghostOrigin();
     if (!g || !root) return;
     g.style.transform = `translate3d(${Math.round(p.x - root.left - grab.x)}px, ${Math.round(p.y - root.top - grab.y)}px, 0)`;
 }
@@ -1872,7 +1979,7 @@ function dragActivate(source: DragSrc, keyboard: boolean, at: {readonly pressed:
     closeTransient();
     const el =
         source.kind === "pool"
-            ? rootRef.value?.querySelector<HTMLElement>(`[data-ba-pool-row="${CSS.escape(source.ids[0]!)}"]`)
+            ? sideRoot()?.querySelector<HTMLElement>(`[data-ba-pool-row="${CSS.escape(source.ids[0]!)}"]`)
             : rootRef.value?.querySelector<HTMLElement>(source.card ? `[data-ba-card="${CSS.escape(data.value.cardOf.get(source.ids[0]!)?.key ?? "")}"]` : `[data-ba-row="${CSS.escape(source.ids[0]!)}"]`);
     const r = el?.getBoundingClientRect();
     grab = r ? {x: Math.min(at.pressed.x - r.left, 280), y: Math.max(8, Math.min(at.pressed.y - r.top, 44))} : {x: 20, y: 12};
@@ -1915,7 +2022,7 @@ function hoveredChapterIdAt(p: {x: number; y: number}): string | null {
 function judgeDrop(src: DragSrc, p: {x: number; y: number}, top: Element | null): DragDrop | null {
     // 落到侧栏“还没讲的拍”是不讲了（仅画布上的行/卡；按住 Alt 再讲一次时不进侧栏）
     if (src.kind === "rows" && !altHeld.value) {
-        const poolEl = rootRef.value?.querySelector<HTMLElement>("[data-ba-pool]");
+        const poolEl = sideRoot()?.querySelector<HTMLElement>("[data-ba-pool]");
         const pr = poolEl?.getBoundingClientRect();
         if (top?.closest("[data-ba-pool]") || (pr && p.x >= pr.left && p.x <= pr.right && p.y >= pr.top && p.y <= pr.bottom)) {
             return {kind: "untell"};
@@ -2043,7 +2150,7 @@ function judgeDrop(src: DragSrc, p: {x: number; y: number}, top: Element | null)
 
 function dragResolve(src: DragSrc, p: {x: number; y: number}, top: Element | null): DragDrop | null {
     lastPointer = p;
-    const curDrop = dragHandle.state.value?.drop ?? null;
+    const curDrop = dragState.value?.drop ?? null;
     const nextDrop = judgeDrop(src, p, top);
     const nextKey = `${nextDrop ? (nextDrop.kind === "untell" ? "untell" : `${nextDrop.chapterId}:${nextDrop.beforeId ?? ""}:${nextDrop.perspectiveId ?? ""}`) : "none"}|${altHeld.value ? "1" : "0"}`;
     if (nextKey !== lastFlipKey) {
@@ -2091,13 +2198,13 @@ function dragEnded(committed: boolean, src: DragSrc) {
     focusSelSoon();
     void nextTick(() => {
         const g = ghostRef.value;
-        const root = rootRef.value?.getBoundingClientRect();
+        const root = ghostOrigin();
         const target = committed
             ? sel.value && (sel.value.kind === "telling" || sel.value.kind === "card")
                 ? rowEl(sel.value.id)
                 : null
             : src.kind === "pool"
-              ? rootRef.value?.querySelector<HTMLElement>(`[data-ba-pool-row="${CSS.escape(src.ids[0]!)}"]`)
+              ? sideRoot()?.querySelector<HTMLElement>(`[data-ba-pool-row="${CSS.escape(src.ids[0]!)}"]`)
               : rowEl(src.ids[0]!);
         const r = target?.getBoundingClientRect();
         const ms = motionMs();
@@ -2114,18 +2221,18 @@ function dragEnded(committed: boolean, src: DragSrc) {
     });
 }
 
-const dragHandle = useDragSession<DragSrc, DragDrop>(rootRef, () => ({
+const dragOptions = () => ({
     sourceAt: dragSourceAt,
     activate: dragActivate,
     commitsUnderPointer: () => true,
-    resolve: (q) => dragResolve(q.source, q.point, q.top),
-    actionKey: (d) => (d.kind === "untell" ? "untell" : `tell:${d.chapterId}:${d.beforeId ?? ""}:${d.perspectiveId ?? ""}`),
-    commit: (drop, source) => dragCommit(source, drop),
-    onActiveChange: (active) => {
+    resolve: (q: DragQuery<DragSrc, never>) => dragResolve(q.source, q.point, q.top),
+    actionKey: (d: DragDrop) => (d.kind === "untell" ? "untell" : `tell:${d.chapterId}:${d.beforeId ?? ""}:${d.perspectiveId ?? ""}`),
+    commit: (drop: DragDrop, source: DragSrc) => dragCommit(source, drop),
+    onActiveChange: (active: boolean) => {
         dragActive.value = active;
         if (!active) stopModifierWatch();
     },
-    onEnd: (end, last) => dragEnded(end.kind === "committed", last.source),
+    onEnd: (end: DragEnd, last: DragState<DragSrc, DragDrop>) => dragEnded(end.kind === "committed", last.source),
     autoScroll: {
         edgePx: 54,
         maxStepPx: 22,
@@ -2144,7 +2251,11 @@ const dragHandle = useDragSession<DragSrc, DragDrop>(rootRef, () => ({
             return list;
         },
     },
-}));
+} satisfies Omit<DragSessionOptions<DragSrc, DragDrop, never>, "root">);
+const canvasDrag = useDragSession<DragSrc, DragDrop>(rootRef, dragOptions);
+/** 会话只认根里面的来源；侧栏在右岛里时不在根里，给它单独一场，判定与提交是同一套。两场不会同时在拖。 */
+const islandDrag = useDragSession<DragSrc, DragDrop>(islandSideRef, dragOptions);
+const dragState = computed(() => canvasDrag.state.value ?? islandDrag.state.value);
 
 const previewSig = computed(() => {
     const d = drag.value;
@@ -2166,7 +2277,7 @@ let watchingMod = false;
 function onModifierEvent(ev: KeyboardEvent | PointerEvent) {
     const nextAlt = ev.altKey || ev.ctrlKey;
     if (nextAlt !== altHeld.value) {
-        const s = dragHandle.state.value;
+        const s = dragState.value;
         if (s) captureFlipRects(touchedChaptersFor(s.source, s.drop, s.drop));
         altHeld.value = nextAlt;
     }
@@ -2345,7 +2456,7 @@ function cycleRegion(reverse: boolean) {
     const head = root.querySelector<HTMLElement>("[data-ba-region='head']");
     const canvas = root.querySelector<HTMLElement>("[data-ba-region='canvas']");
     const ruler = hasChapters.value ? root.querySelector<HTMLElement>("[data-ba-region='ruler']") : null;
-    const side = sideOpen.value ? root.querySelector<HTMLElement>("[data-ba-region='side']") : null;
+    const side = sideOpen.value ? (sideRoot()?.querySelector<HTMLElement>("[data-ba-region='side']") ?? null) : null;
     if (head) regions.push(head);
     if (canvas) regions.push(canvas);
     if (ruler) regions.push(ruler);
@@ -2443,7 +2554,7 @@ function onRootKeydown(e: KeyboardEvent) {
     // 子控件已处理、或改名/输入框/弹窗/侧栏聚焦时不抢单键快捷键
     if (e.defaultPrevented) return;
     if (isTypingTarget(e.target) || renaming.value || editOpen.value || povEditOpen.value || chapterPick.value || colAddChapterId.value || ctxMenu.value) return;
-    if (rootRef.value?.querySelector("[data-ba-region='side']")?.contains(e.target as Node)) return;
+    if (sideRoot()?.querySelector("[data-ba-region='side']")?.contains(e.target as Node)) return;
 
     if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
         e.preventDefault();
@@ -2927,18 +3038,19 @@ const editWorldView = computed(() => buildWorldView(idx.value, editWorldId.value
 const editTimes = computed(() => timesOfWorld(idx.value, editWorldId.value));
 const dockSide = computed<"right" | "bottom">(() => (canvasW.value >= 980 ? "right" : "bottom"));
 const editInset = computed(() =>
-    anyEditOpen.value ? (dockSide.value === "right" ? EDIT.w + EDIT.gap * 2 : Math.round(Math.max(240, canvasH.value - rulerBottom.value) * 0.52)) : 0,
+    anyEditOpen.value ? (dockSide.value === "right" ? EDIT.w + EDIT.gap * 2 : Math.round(Math.max(240, canvasH.value - rulerTop.value) * 0.52)) : 0,
 );
 const dockStyle = computed(() =>
     dockSide.value === "right"
-        ? {top: "0px", right: `${rulerRight.value}px`, bottom: `${rulerBottom.value}px`, width: `${editInset.value}px`}
-        : {left: "0px", right: `${rulerRight.value}px`, bottom: `${rulerBottom.value}px`, height: `${editInset.value}px`},
+        ? {top: `${rulerTop.value}px`, right: `${rulerRight.value}px`, bottom: "0px", width: `${editInset.value}px`}
+        : {left: "0px", right: `${rulerRight.value}px`, bottom: "0px", height: `${editInset.value}px`},
 );
 const stageStyle = computed(() => ({
     marginRight: `${rulerRight.value + (dockSide.value === "right" ? editInset.value : 0)}px`,
-    marginBottom: `${rulerBottom.value + (dockSide.value === "bottom" ? editInset.value : 0)}px`,
+    marginTop: `${rulerTop.value}px`,
+    marginBottom: `${dockSide.value === "bottom" ? editInset.value : 0}px`,
 }));
-const editMaxH = computed(() => Math.max(240, (dockSide.value === "right" ? canvasH.value - rulerBottom.value : editInset.value) - 2 * EDIT.gap));
+const editMaxH = computed(() => Math.max(240, (dockSide.value === "right" ? canvasH.value - rulerTop.value : editInset.value) - 2 * EDIT.gap));
 
 type EditPickKind = "cause" | "effect" | "scene" | "after" | "before" | "same";
 const editPick = shallowRef<{readonly kind: EditPickKind; readonly beatId: string} | null>(null);
@@ -3268,7 +3380,7 @@ function followSelection(beatId: string | null, tellingId: string | null) {
         if (!D.untold.some((b) => b.id === beatId)) return;
         sel.value = {kind: "pool", id: beatId};
         sideOpen.value = true;
-        void nextTick(() => sideRef.value?.scrollTo(beatId));
+        withSide((side) => side.scrollTo(beatId));
         return;
     }
     let pick = tellingId ? list.find((t) => t.id === tellingId) : undefined;
@@ -3314,8 +3426,8 @@ function onPoolTell(beatId: string) {
         return;
     }
     const keep = document.activeElement;
-    const inSide = keep instanceof HTMLElement && Boolean(rootRef.value?.querySelector("[data-ba-region='side']")?.contains(keep));
-    const listed = [...(rootRef.value?.querySelectorAll<HTMLElement>("[data-ba-pool] [data-ba-pool-row]") ?? [])].map((el) => el.getAttribute("data-ba-pool-row")!);
+    const inSide = keep instanceof HTMLElement && Boolean(sideRoot()?.querySelector("[data-ba-region='side']")?.contains(keep));
+    const listed = [...(sideRoot()?.querySelectorAll<HTMLElement>("[data-ba-pool] [data-ba-pool-row]") ?? [])].map((el) => el.getAttribute("data-ba-pool-row")!);
     const at = listed.indexOf(beatId);
     tellAt(beatId, spot, {keepFocus: inSide});
     if (inSide) {
@@ -3327,9 +3439,36 @@ function onPoolTell(beatId: string) {
 }
 
 const poolSelected = computed(() => (sel.value?.kind === "pool" ? sel.value.id : null));
-const poolOver = computed(() => dragHandle.state.value?.drop?.kind === "untell");
+const poolOver = computed(() => dragState.value?.drop?.kind === "untell");
 const poolDropping = computed(() => drag.value?.src.kind === "rows" && !altHeld.value);
 const liftedPool = computed(() => (drag.value?.src.kind === "pool" ? drag.value.src.ids[0]! : null));
+
+/** 侧栏画在自己的分栏里还是右岛里，属性与监听是同一份。 */
+const sideProps = computed(() => ({
+    idx: idx.value,
+    untold: data.value.untold,
+    info: poolInfo,
+    perspectives: povSummaries.value,
+    currentChapterShort: currentChapterShort.value,
+    selectedId: poolSelected.value,
+    dropping: poolDropping.value,
+    over: poolOver.value,
+    recent: recent.value,
+    lifted: liftedPool.value,
+    editingPovId: povEditOpen.value ? povEditId.value : null,
+    onSelect: (id: string) => (sel.value = {kind: "pool", id}),
+    onOpen: (id: string) => {
+        sel.value = {kind: "pool", id};
+        openEdit();
+    },
+    onTell: onPoolTell,
+    onPick: (id: string) => openPick("tell", [id]),
+    onMenu: onPoolMenu,
+    onJumpPov: onPovJump,
+    onNewPov: openNewPov,
+    onEditPov: openEditPov,
+    onMovePov: (povId: string, delta: -1 | 1) => void onMovePov(povId, delta),
+}));
 
 const activeNotice = computed(() => store.notice.value ?? (status.value ? {id: status.value.token, text: status.value.text, tone: "info" as const} : null));
 
@@ -3406,6 +3545,7 @@ function measureLayout() {
         viewH.value = sc.clientHeight;
     }
     measureCausalDockHeight();
+    syncAxis();
 }
 
 function onRootPointerDown(ev: PointerEvent) {
@@ -3698,6 +3838,18 @@ function onChapterHeadClick(chapterId: string) {
                         @click="showPovLine = !showPovLine"
                         >视角线</Button
                     >
+                    <Button
+                        v-if="hasRhythm"
+                        size="xs"
+                        :variant="props.rhythmOpen ? 'secondary' : 'ghost'"
+                        focus-ring="inset"
+                        icon-class="i-lucide-chart-column"
+                        :aria-pressed="props.rhythmOpen"
+                        title="每章的字数、拍与伏笔"
+                        data-ba-rhythm-toggle
+                        @click="emit('update:rhythm-open', !props.rhythmOpen)"
+                        >节奏带</Button
+                    >
                     <span v-if="hasChapters && tagSummaries.length > 0" class="sba-thread-ctrl">
                         <DropdownMenu :items="threadMenuItems" align="center" @select="onThreadSelect">
                             <Button
@@ -3784,6 +3936,19 @@ function onChapterHeadClick(chapterId: string) {
                                     >{{ showPovLine ? "已开启" : "开启" }}</Button
                                 >
                             </div>
+                            <div v-if="hasRhythm" class="sba-view-row">
+                                <span class="sba-view-label">节奏带</span>
+                                <Button
+                                    size="xs"
+                                    :variant="props.rhythmOpen ? 'secondary' : 'ghost'"
+                                    focus-ring="inset"
+                                    icon-class="i-lucide-chart-column"
+                                    :aria-pressed="props.rhythmOpen"
+                                    data-ba-rhythm-toggle
+                                    @click="emit('update:rhythm-open', !props.rhythmOpen)"
+                                    >{{ props.rhythmOpen ? "已开启" : "开启" }}</Button
+                                >
+                            </div>
                             <div v-if="hasChapters && tagSummaries.length > 0" class="sba-view-row">
                                 <span class="sba-view-label">按标签穿线</span>
                                 <span class="sba-thread-ctrl">
@@ -3855,6 +4020,7 @@ function onChapterHeadClick(chapterId: string) {
                     <Button size="xs" variant="secondary" focus-ring="inset" icon-class="i-lucide-plus" :disabled="props.readonly" :aria-label="narrow ? '新建' : undefined" data-ba-new>{{ narrow ? "" : "新建" }}</Button>
                 </DropdownMenu>
                 <IconButton
+                    v-if="!sideHosted"
                     size="xs"
                     focus-ring="inset"
                     :icon-class="narrow ? 'i-lucide-panel-bottom' : 'i-lucide-panel-right'"
@@ -3891,8 +4057,14 @@ function onChapterHeadClick(chapterId: string) {
         >
             <template #panel-canvas>
                 <div ref="canvasRef" class="sba-canvas" data-ba-canvas>
-                    <!-- 画布舞台：扣掉底/右章号条与编辑窗停靠位，因果浮条与滚动区都不被章号条或编辑窗遮挡 -->
+                    <!-- 画布舞台：扣掉上/右章号条与编辑窗停靠位，因果浮条与滚动区都不被章号条或编辑窗遮挡 -->
                     <div class="sba-stage" :style="stageStyle" data-ba-region="canvas">
+                        <Transition name="nb-ui-expand">
+                            <div v-if="rhythmShown" class="nb-ui-expand sba-rhythm-slot">
+                                <div ref="rhythmRef" class="sba-axis-clip" @wheel="onAxisWheel"><slot name="rhythm" :axis="axis" :beats="beatsIn" /></div>
+                            </div>
+                        </Transition>
+                        <div class="sba-board">
                         <div
                             v-if="hasChapters"
                             ref="scrollRef"
@@ -4592,12 +4764,14 @@ function onChapterHeadClick(chapterId: string) {
                                 >{{ activeNotice.action.label }}</Button
                             >
                         </div>
+                        </div>
+                        <div v-if="hasChapters && $slots.strands" ref="strandsRef" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
                     </div>
 
                     <!-- 编辑窗停靠位 -->
                     <div :id="editDockId" class="sba-edit-dock" :class="`is-${dockSide}`" :style="dockStyle" data-ba-edit-dock />
 
-                    <!-- 全书章号条：横排贴画布下沿、纵排贴画布右边、窄画布收成 12px 细轨（与因果网全书轨同位同形） -->
+                    <!-- 全书章号条：横排贴画布上沿、纵排贴画布右边、窄画布收成 12px 细轨 -->
                     <StoryBeatArrangeRuler
                         v-if="hasChapters"
                         :orientation="dir"
@@ -4611,51 +4785,38 @@ function onChapterHeadClick(chapterId: string) {
                         :viewport-span-ratio="viewportRange.spanRatio"
                         :selected-beat-chapters="selectedBeatChapters"
                         @jump="onRulerJump"
+                        @jump-volume="onRulerJumpVolume"
                         @scrub="onRulerScrub"
                     />
                 </div>
             </template>
 
             <template #panel-side>
-                <StoryBeatArrangeSide
-                    v-show="sideOpen || splitMotion"
-                    ref="sideRef"
-                    :idx="idx"
-                    :untold="data.untold"
-                    :info="poolInfo"
-                    :perspectives="povSummaries"
-                    :current-chapter-short="currentChapterShort"
-                    :selected-id="poolSelected"
-                    :dropping="poolDropping"
-                    :over="poolOver"
-                    :recent="recent"
-                    :lifted="liftedPool"
-                    :editing-pov-id="povEditOpen ? povEditId : null"
-                    @select="(id: string) => (sel = {kind: 'pool', id})"
-                    @open="(id: string) => ((sel = {kind: 'pool', id}), openEdit())"
-                    @tell="onPoolTell"
-                    @pick="(id: string) => openPick('tell', [id])"
-                    @menu="onPoolMenu"
-                    @jump-pov="onPovJump"
-                    @new-pov="openNewPov"
-                    @edit-pov="openEditPov"
-                    @move-pov="onMovePov"
-                />
+                <StoryBeatArrangeSide v-if="!sideHosted" v-show="sideOpen || splitMotion" ref="sideRef" v-bind="sideProps" />
             </template>
         </Splitter>
 
-        <!-- 拖动虚影 + 动作胶囊 -->
-        <div v-if="drag || ghostSettle" ref="ghostRef" class="sba-ghost" :class="[`is-${dragKind ?? 'none'}`]" data-drag-feedback aria-hidden="true">
-            <div class="sba-ghost-card">
-                <div class="sba-ghost-line">
-                    <span v-if="dragKind === 'retell'" class="i-lucide-plus sba-ghost-plus" />
-                    <span class="sba-ghost-text">{{ (drag ?? ghostSettle)!.src.texts[0] }}</span>
-                </div>
-                <span v-for="(t, i) in (drag ?? ghostSettle)!.src.texts.slice(1, 3)" :key="i" class="sba-ghost-text">{{ t }}</span>
-                <span v-if="(drag ?? ghostSettle)!.src.texts.length > 3" class="sba-ghost-more">等 {{ (drag ?? ghostSettle)!.src.texts.length }} 段</span>
+        <!-- 编排景里侧栏的内容在右岛；目标元素由右岛给，右岛收着时没有，也就不画 -->
+        <Teleport v-if="poolHost !== null" :to="poolHost">
+            <div ref="islandSideRef" class="sba-island-side" @keydown="onRootKeydown" @pointerdown.capture="onRootPointerDown">
+                <StoryBeatArrangeSide ref="sideRef" v-bind="sideProps" />
             </div>
-            <span v-if="drag" class="sba-ghost-label" :class="{'is-refused': Boolean(preview?.refusal)}" data-ba-drag-label>{{ dragLabel }}</span>
-        </div>
+        </Teleport>
+
+        <!-- 拖动虚影 + 动作胶囊 -->
+        <Teleport to="body" :disabled="!sideHosted">
+            <div v-if="drag || ghostSettle" ref="ghostRef" class="sba-ghost" :class="[`is-${dragKind ?? 'none'}`, {'is-floating': sideHosted}]" :style="sideHosted ? {zIndex: NB_Z_INDEX.dragFeedback} : undefined" data-drag-feedback aria-hidden="true">
+                <div class="sba-ghost-card">
+                    <div class="sba-ghost-line">
+                        <span v-if="dragKind === 'retell'" class="i-lucide-plus sba-ghost-plus" />
+                        <span class="sba-ghost-text">{{ (drag ?? ghostSettle)!.src.texts[0] }}</span>
+                    </div>
+                    <span v-for="(t, i) in (drag ?? ghostSettle)!.src.texts.slice(1, 3)" :key="i" class="sba-ghost-text">{{ t }}</span>
+                    <span v-if="(drag ?? ghostSettle)!.src.texts.length > 3" class="sba-ghost-more">等 {{ (drag ?? ghostSettle)!.src.texts.length }} 段</span>
+                </div>
+                <span v-if="drag" class="sba-ghost-label" :class="{'is-refused': Boolean(preview?.refusal)}" data-ba-drag-label>{{ dragLabel }}</span>
+            </div>
+        </Teleport>
         <div v-if="dragActive" class="sba-drag-shield" data-drag-feedback />
 
         <!-- 编辑一拍窗口（与因果网共用 StoryBeatNetEdit） -->
@@ -5055,9 +5216,33 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba-stage {
     position: relative;
+    display: flex;
+    flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
+}
+/* 章列与浮在它上面的东西（穿线、因果浮条、状态行）；节奏带在它上面、跨章伏笔在它下面，不互相遮挡。 */
+.sba-board {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.sba-rhythm-slot,
+.sba-strands-slot {
+    flex-shrink: 0;
+}
+.sba-axis-clip,
+.sba-strands-slot {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+}
+.sba-island-side {
+    height: 100%;
+    min-height: 0;
+    outline: none;
 }
 .sba-scroll {
     position: absolute;
@@ -5716,6 +5901,10 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba-ghost-label.is-refused {
     background: var(--status-danger);
+}
+/* 跨出编辑区拖（侧栏在右岛里）：挂在 body 上，压过岛与浮窗。 */
+.sba-ghost.is-floating {
+    position: fixed;
 }
 .sba-drag-shield {
     position: absolute;

@@ -23,7 +23,7 @@ export function positionOrder(value: string, chapters: readonly ChapterRef[]): n
     const picked = positionFromValue(value);
     if (picked === null || picked.kind === "initial") return -1;
     const index = chapters.findIndex((chapter) => chapter.id === picked.chapter);
-    return index < 0 ? -1 : index * 2 + (picked.at === "start" ? 0 : 1);
+    return index < 0 ? -1 : index * 2 + (picked.edge === "start" ? 0 : 1);
 }
 
 /** 缺省的基准：对照之前最近一章有变动的，没有就是“最初”。打开对比先看到的就是最近那一次变了什么。 */

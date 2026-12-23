@@ -14,3 +14,6 @@
 - **停靠窗口**：画布右缘/底缘停靠槽 `.sba-edit-dock` 互斥停靠「编辑一拍」共用窗口（`StoryBeatNetEdit`）与「编辑视角」窗口（`StoryBeatArrangePovEdit`）。
 - **成对写与非空保护**：章与卷的新建/改名/调序走活页夹写入并同步世界服务；删章先检正文与生效正文讲述（`chapter-not-empty`）、先删世界细纲/失联讲述再删活页夹；删非空卷拒收 `volume-not-empty`；一边失败在画布顶上显示可关闭横幅，撤销按相反顺序补偿。
 - **双页联动**：挂载时登记 `store.setArrangeOpen(true)`，卸载时复位 `false`；讲述修改与章卷写均标记 `shapeSafe: true` 不触发因果网重排；选中拍与因果网双向跟随但不抢焦点、不污染返回栈。
+- **横轴上的两条**：章号条横排贴画布上沿、纵排贴右边。`#rhythm`（作用域 `axis`、`beats(章 id)`）画在章号条与章列之间，只在横排、`rhythmOpen` 为真时有，开关发 `update:rhythm-open`；`#strands`（作用域 `axis`）画在画布底边。两处各在自己的裁切容器里，滚动事件里直接写 `--sba-x`，与章列同一帧平移；在它们上面横着滚，滚的是章列。`axis` 是章列在画布内容坐标里的位置（`beats/arrange-axis.ts`）。
+- **侧栏放进右岛**：`island.hosted` 为真时标签页不留侧栏与它的开关，`StoryBeatArrangeSide` 经 `Teleport` 放进 `island.poolHost`，拖动另起一场会话、影子挂到 `body` 上；`side-open` 在这时读写的是右岛，不改作者存下的侧栏选择。
+- **expose**：`goChapter(章 id)`、`scrollToChapter(章 id)`、`activeChapterId`、`untoldCount`，页面用来登记右岛与响应弦上的跳转。

@@ -737,8 +737,29 @@
             "description": "整屏把剧情拍排进章节，按需展开本章剧情",
             "actions": {
                 "dualView": "双屏对照",
-                "cheat": "本章剧情"
+                "cheat": "剧情与拍池"
             }
+        }
+    },
+    "arrange": {
+        "rhythm": {
+            "label": "结构节奏",
+            "noWords": "没有正文",
+            "words": "{{value}} 字",
+            "beats": "{{count}} 拍",
+            "nodes": "{{count}} 处伏笔"
+        },
+        "strands": {
+            "title": "跨章伏笔",
+            "scale": "伏笔用的比例尺",
+            "coaxial": "卷内同轴",
+            "book": "全书压缩",
+            "stale": "久没提"
+        },
+        "island": {
+            "label": "编排右栏",
+            "pool": "未讲拍",
+            "ideas": "伏笔构想"
         }
     }
 }

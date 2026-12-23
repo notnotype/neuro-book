@@ -12,11 +12,11 @@
 import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import type {AuthorName} from "../../core/author/knowing";
-import type {Role} from "../../core/foreshadowing";
 import type {LaneBead, TimelineGroup, TimelineLane, TimelineLens, TimelineVolume} from "../foreshadow-timeline";
 import {tickStep, ticksOf} from "../foreshadow-timeline";
 import {useContainerWidth} from "../page-shell";
 import {usePlotText} from "../text";
+import ForeshadowBead from "./ForeshadowBead.vue";
 
 const props = withDefaults(defineProps<{
     groups: readonly TimelineGroup[];
@@ -113,7 +113,6 @@ const segment = (from: number, to: number): {readonly left: string; readonly wid
     return {left: `${String(left)}px`, width: `${String(clampX(to) - left)}px`};
 };
 
-const ROLE_CLASS: Readonly<Record<Role, string>> = {plant: "fs-bead--plant", echo: "fs-bead--echo", mislead: "fs-bead--mislead", partial: "fs-bead--partial", payoff: "fs-bead--payoff"};
 
 /* ---------- 键盘 ---------- */
 const laneButtons = (): HTMLElement[] => [...(scroller.value?.querySelectorAll<HTMLElement>("[data-fs-lane-name]") ?? [])];
@@ -281,10 +280,7 @@ watch(
                                 @click.stop="emit('select', lane.id, item.bead.key)"
                                 @keydown="onBeadKey"
                             >
-                                <span class="fs-bead" :class="[ROLE_CLASS[item.bead.role], item.bead.written ? '' : 'fs-bead--planned']">
-                                    <span v-if="item.bead.role === 'payoff'" class="i-lucide-check size-2.5" aria-hidden="true" />
-                                    <span v-if="item.bead.derived" class="fs-bead-derived" aria-hidden="true" />
-                                </span>
+                                <ForeshadowBead :role="item.bead.role" :written="item.bead.written" :derived="item.bead.derived" :dropped="lane.tone === 'dropped'" />
                                 <span v-if="item.showLabel" class="fs-bead-label tabular-nums" aria-hidden="true">{{ item.bead.index }}</span>
                             </button>
                         </div>
@@ -655,67 +651,12 @@ watch(
 .fs-bead-btn:focus-visible {
     outline-color: var(--accent-main);
 }
-.fs-bead {
-    position: relative;
-    display: inline-flex;
-    width: 12px;
-    height: 12px;
-    align-items: center;
-    justify-content: center;
-    border: 2px solid var(--accent-main);
-    border-radius: var(--radius-pill);
-    background: var(--panel-surface);
-    color: var(--text-inverse);
-    transition:
-        transform var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
-}
 .fs-bead-btn:hover .fs-bead {
     transform: scale(1.28);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-main) 16%, transparent);
 }
-.fs-bead--plant {
-    background: var(--accent-main);
-}
-.fs-bead--mislead {
-    width: 10px;
-    height: 10px;
-    border-color: var(--status-warning);
-    border-radius: 2px;
-    background: var(--status-warning);
-    transform: rotate(45deg);
-}
 .fs-bead-btn:hover .fs-bead--mislead {
     transform: rotate(45deg) scale(1.26);
-}
-.fs-bead--partial {
-    background: linear-gradient(90deg, var(--accent-main) 50%, var(--panel-surface) 50%);
-}
-.fs-bead--payoff {
-    width: 14px;
-    height: 14px;
-    border-color: var(--status-success);
-    background: var(--status-success);
-}
-.fs-bead--planned {
-    border-style: dashed;
-    background: var(--panel-surface);
-}
-.fs-bead--planned.fs-bead--payoff {
-    color: var(--status-success);
-}
-.fs-bead--planned.fs-bead--mislead {
-    background: var(--panel-surface);
-}
-.fs-bead-derived {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-    width: 5px;
-    height: 5px;
-    border-radius: var(--radius-pill);
-    background: var(--status-info);
-    box-shadow: 0 0 0 1.5px var(--panel-surface);
 }
 .fs-bead-label {
     position: absolute;
@@ -730,13 +671,6 @@ watch(
 }
 .fs-bead-btn:hover .fs-bead-label {
     color: var(--text-main);
-}
-.is-dropped .fs-bead {
-    border-color: var(--text-muted);
-    background: var(--panel-surface);
-}
-.is-dropped .fs-bead--plant {
-    background: var(--text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

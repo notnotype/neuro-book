@@ -20,8 +20,9 @@ import {formatResource} from "nbook/plugins/files/shared/contracts";
 import type {FilesService, WatchMessage} from "nbook/plugins/files/shared/contracts";
 
 import {BINDER_DIR, chapterFileName, chapterOfFile} from "../shared/binder-files";
+import type {ChapterWordCount} from "../shared/contracts";
 
-export type WordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
+export type WordCount = ChapterWordCount;
 
 /** 同时在读的文件数上限：一本书几百章，不一口气全发出去。 */
 const CONCURRENCY = 4;
@@ -34,8 +35,8 @@ export interface ChapterWordsOptions {
 export interface ChapterWords {
     /** 按章 id；没有这一项就是还没读过（读着或不在 `want` 里）。 */
     readonly counts: Readonly<ShallowRef<ReadonlyMap<string, WordCount>>>;
-    /** 要字数的章，按先读的次序；替换上一次给的。没缓存的开始读。 */
-    want(chapters: readonly string[]): void;
+    /** 要字数的章，按先读的次序；替换同一个 `owner` 上一次给的，几个调用方的合在一起读。没缓存的开始读。 */
+    want(chapters: readonly string[], owner?: string): void;
     /** 作者点“重试”：把读不出来的章再试一次。 */
     retry(): void;
     dispose(): void;
@@ -52,6 +53,7 @@ function binderEntry(path: string): string | null {
 
 export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
     const counts = shallowRef<ReadonlyMap<string, WordCount>>(new Map());
+    const wantedBy = new Map<string, readonly string[]>();
     let wanted: ReadonlySet<string> = new Set();
     /** 在读的章与读它的那一次：读的途中文件又变了，旧的那次作废（结果回来时对不上）。 */
     const inflight = new Map<string, number>();
@@ -163,8 +165,10 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
 
     return {
         counts,
-        want(chapters) {
-            wanted = new Set(chapters);
+        want(chapters, owner = "") {
+            if (chapters.length === 0) wantedBy.delete(owner);
+            else wantedBy.set(owner, chapters);
+            wanted = new Set([...wantedBy.values()].flat());
             schedule();
         },
         retry() {

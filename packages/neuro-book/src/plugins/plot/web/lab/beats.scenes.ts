@@ -6,8 +6,12 @@
 import {defineLabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
 
+import type ArrangeIsland from "../components/beats/ArrangeIsland.vue";
+import type ArrangeRhythm from "../components/beats/ArrangeRhythm.vue";
+import type ArrangeStrands from "../components/beats/ArrangeStrands.vue";
 import type CausalNetPage from "../components/beats/CausalNetPage.vue";
 import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
+import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
 import type StoryBeatArrangeDock from "../components/beats/StoryBeatArrangeDock.vue";
@@ -31,6 +35,7 @@ import type StoryBeatNetSide from "../components/beats/StoryBeatNetSide.vue";
 import type {CheckRow} from "../components/beats/StoryBeatNetSide.vue";
 import type StoryBeatNetTimeField from "../components/beats/StoryBeatNetTimeField.vue";
 import type {Beat} from "../beats/story-beat-model";
+import {sampleAxis, sampleStrands} from "./arrange-sample";
 import type {BeatPartOf} from "./beat-fixtures";
 import {BEAT_PANEL, CHECKS, NO_RESULTS, OUTLINE, QUICK_RESULTS, RESULTS} from "./net-side-sample";
 
@@ -121,15 +126,60 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof StoryBeatArrange, "store">>({
         component: "StoryBeatArrange",
         scenes: [
-            {id: "horizontal", label: "横向：一章一列，侧栏是还没讲的拍与视角", input: {props: {initialDirection: "horizontal", initialSideOpen: true}}},
-            {id: "vertical", label: "纵向，视角线开着", input: {props: {initialDirection: "vertical", initialShowPovLine: true}}},
-            {id: "lanes", label: "多视角：一个视角一道", input: {props: {initialDirection: "horizontal", initialLayout: "lanes", initialLanesExpanded: true}}},
-            {id: "thread", label: "按标签“旧情”穿线", input: {props: {initialDirection: "horizontal", initialThreadTag: "l-old"}}},
-            {id: "selected", label: "选中一段：底部的因果浮条", input: {props: {initialDirection: "horizontal", initialSelected: "b-fire-t1"}}},
-            {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}}},
-            {id: "empty", label: "还没有章", input: {props: {initialDirection: "horizontal"}}},
+            {id: "horizontal", label: "横向：一章一列，侧栏是还没讲的拍与视角", input: {props: {initialDirection: "horizontal", initialSideOpen: true}, model: {}}},
+            {id: "vertical", label: "纵向，视角线开着", input: {props: {initialDirection: "vertical", initialShowPovLine: true}, model: {}}},
+            {id: "lanes", label: "多视角：一个视角一道", input: {props: {initialDirection: "horizontal", initialLayout: "lanes", initialLanesExpanded: true}, model: {}}},
+            {id: "thread", label: "按标签“旧情”穿线", input: {props: {initialDirection: "horizontal", initialThreadTag: "l-old"}, model: {}}},
+            {id: "selected", label: "选中一段：底部的因果浮条", input: {props: {initialDirection: "horizontal", initialSelected: "b-fire-t1"}, model: {}}},
+            {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}, model: {}}},
+            {id: "empty", label: "还没有章", input: {props: {initialDirection: "horizontal"}, model: {}}},
         ],
         load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "update:side-open", "open-causal-net"]),
+    }),
+
+    defineLabFixture<BeatPartOf<typeof ArrangeRhythm, "words" | "beats" | "nodes">>({
+        component: "ArrangeRhythm",
+        scenes: [
+            {id: "sample", label: "写到第 42 章：有长有短、一章没读到、后面还没写", input: {props: {axis: sampleAxis(39, 1280), now: "ch-42"}}},
+            {id: "dense", label: "一章里拍很多：改写数", input: {props: {axis: sampleAxis(1, 1280), now: null}}},
+            {id: "sample-english", label: "英文界面", input: {props: {axis: sampleAxis(39, 1280), now: "ch-42"}}},
+        ],
+        load: async () => (await import("./ArrangeRhythmFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ArrangeStrands, "status" | "chapters" | "nameOf">>({
+        component: "ArrangeStrands",
+        scenes: [
+            {id: "coaxial", label: "卷内同轴：停在第 39 章，两头有看不见的珠子", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "coaxial", open: true}}},
+            {id: "edge", label: "写到的章在右边视野外：朱砂章签停在边上", input: {props: {...sampleStrands(), axis: sampleAxis(12, 1280)}, model: {scale: "coaxial", open: true}}},
+            {id: "book", label: "全书压缩", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "book", open: true}}},
+            {id: "vertical", label: "画布纵排：只有全书压缩", input: {props: {...sampleStrands(), axis: sampleAxis(1, 560, false)}, model: {scale: "coaxial", open: true}}},
+            {id: "folded", label: "收起剩标题条", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "coaxial", open: false}}},
+            {id: "empty", label: "还没有伏笔，不能写", input: {props: {...sampleStrands(), lanes: [], axis: sampleAxis(1, 1280), blockedReason: "别的窗口正在改这个世界"}, model: {scale: "coaxial", open: true}}},
+            {id: "book-english", label: "英文界面", input: {props: {...sampleStrands(), axis: sampleAxis(39, 1280)}, model: {scale: "book", open: true}}},
+        ],
+        load: async () => (await import("./ArrangeStrandsFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ArrangeIsland, "island" | "headSlots">>({
+        component: "ArrangeIsland",
+        noInput: "停在哪一页与页签上的数由右岛的调度给，不是 JSON 输入",
+        scenes: [
+            {id: "pool", label: "停在未讲拍"},
+            {id: "closed", label: "编排页关着：页签上没有数"},
+            {id: "pool-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ArrangeIslandFixture.vue")).default,
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow">>({
+        component: "ChapterCheatView",
+        noInput: "内容全部来自共享 store 与世界的读取",
+        scenes: [
+            {id: "sample", label: "第 1 章的细纲与拍"},
+            {id: "pick", label: "编辑的不是章：列前几章供选"},
+            {id: "loading", label: "读取中"},
+            {id: "failed", label: "读不出来，可以重试"},
+            {id: "sample-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
     }),
 
     defineLabFixture<BeatPartOf<typeof StoryBeatArrangeCard, CardRuntime>>({

@@ -91,10 +91,6 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             }, {immediate: true});
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
-            const headSlots = computed(() => {
-                const slots = head?.slots.value ?? null;
-                return slots !== null && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
-            });
 
             const open = async (chapter: string): Promise<void> => {
                 if (await options.open(chapter)) return;
@@ -114,7 +110,7 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 outlined: state.outlined.value,
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,
-                headSlots: headSlots.value,
+                headSlots: head?.slots.value ?? null,
                 // 世界断开但还有旧的可显示：目录照常，底部边缘叠一条“重试”；没有旧的则是失败状态自己带重试。
                 disconnected: world.connection.value === "ended" && status.value !== "failed",
                 "onUpdate:collapsed": (value: string[]) => {

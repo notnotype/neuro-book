@@ -30,6 +30,11 @@ describe("两个锚", () => {
         expect(moveAnchor({base: "c1:end", target: "c5:end"}, "c2:end", chapters)).toEqual({base: "c2:end", target: "c5:end"});
         expect(moveAnchor({base: "c1:end", target: "c5:end"}, "c4:end", chapters)).toEqual({base: "c1:end", target: "c4:end"});
     });
+    test("同一章里开头在末尾之前：基准能停在这一章开头，选反了照样对调", () => {
+        const nodes = [node("c2:end", 1), node("c3:start", 1), node("c3:end", 1)];
+        expect(defaultBase("c3:end", nodes, chapters)).toBe("c3:start");
+        expect(chooseAnchors({base: "c1:end", target: "c3:start"}, {base: "c3:end"}, chapters)).toEqual({base: "c3:start", target: "c3:end"});
+    });
     test("下拉里选反了对调，选成同一处不动", () => {
         const anchors = {base: "c2:end", target: "c4:end"};
         expect(chooseAnchors(anchors, {base: "c5:end"}, chapters)).toEqual({base: "c4:end", target: "c5:end"});

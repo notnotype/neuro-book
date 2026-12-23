@@ -30,7 +30,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof GalleryPage>({
         component: "GalleryPage",
         scenes: (() => {
-            const item = (id: string, name: string, kind: string, summary: string, perVolume: readonly number[], extra: {first?: string; companions?: readonly string[]; appeared?: boolean} = {}) => ({id, name, kind, summary, perVolume, aliases: [], parent: null, appeared: extra.appeared ?? true, changes: perVolume.reduce((sum, count) => sum + count, 0), first: extra.first ?? null, latest: extra.first ?? null, volumes: new Set(perVolume.flatMap((count, index) => (count > 0 ? [index] : []))), companions: extra.companions ?? []});
+            const item = (id: string, name: string, kind: string, summary: string, perVolume: readonly number[], extra: {first?: string; companions?: readonly string[]; appeared?: boolean} = {}) => ({id, name, kind, summary, perVolume, aliases: [], parent: null, appeared: extra.appeared ?? true, changes: perVolume.reduce((sum, count) => sum + count, 0), first: extra.first ?? null, latest: extra.first ?? null, companions: extra.companions ?? []});
             const items = [
                 item("e1", "星瑕", "人物", "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住", [18, 7], {first: "c1", companions: ["e2", "e4"]}),
                 item("e2", "星瑾", "人物", "星瑕的妹妹，只认识“哥哥”，还在生他的气", [10, 4], {first: "c1", companions: ["e1"]}),
@@ -38,7 +38,7 @@ export const fixtures: LabFixture[] = [
                 item("e4", "对策委员会", "组织", "官方部门", [1, 3], {first: "c2"}),
                 item("e5", "旧钟楼", "地点", "", [0, 0], {appeared: false}),
             ];
-            const props = {status: "ready" as "loading" | "failed" | "ready", items, kinds: [{kind: "人物", count: 3, iconClass: "i-lucide-user-round"}, {kind: "组织", count: 1, iconClass: "i-lucide-building-2"}, {kind: "地点", count: 1, iconClass: "i-lucide-map-pin"}], volumes: ["第一卷", "第二卷"], chapters: [{id: "c1", index: 1}, {id: "c2", index: 2}], counted: true, foreshadows: new Map([["e1", 3], ["e3", 1]]), creatable: true};
+            const props = {status: "ready" as "loading" | "failed" | "ready", items, kinds: [{kind: "人物", count: 3, iconClass: "i-lucide-user-round"}, {kind: "组织", count: 1, iconClass: "i-lucide-building-2"}, {kind: "地点", count: 1, iconClass: "i-lucide-map-pin"}], volumes: ["第一卷", "第二卷"], chapters: [{id: "c1", index: 1, title: "早餐"}, {id: "c2", index: 2, title: "钟楼"}], counted: true, foreshadows: null, creatable: true};
             const model = {look: GALLERY_LOOK};
             return [
                 {id: "sample", label: "两枚展签加各类一段", input: {props, model}},

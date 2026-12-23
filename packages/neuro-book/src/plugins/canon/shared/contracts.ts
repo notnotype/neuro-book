@@ -636,6 +636,19 @@ export interface EntryForeshadows {
 
 export const entryForeshadowsKey: ServiceKey<EntryForeshadows> = defineServiceKey<EntryForeshadows>("nbook.canon/entry-foreshadows");
 
+/** 一章正文的字数；`unavailable` 是这一章没有文件或读不出来，界面不写数。 */
+export type ChapterWordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
+
+/** 各章正文的字数（磁盘上的文件，口径同编辑器状态栏），canon 的章节目录与别的插件共用一份缓存。 */
+export interface ChapterWordCounts {
+    /** 按章 id，读得到响应式的状态；没有这一项就是还没读到。 */
+    counts(): ReadonlyMap<string, ChapterWordCount>;
+    /** 调用方要字数的章，按先读的次序，替换它上一次给的；不看了给空数组。没有文件服务时什么也不读。 */
+    want(chapters: readonly string[]): void;
+}
+
+export const chapterWordCountsKey: ServiceKey<ChapterWordCounts> = defineServiceKey<ChapterWordCounts>("nbook.canon/chapter-word-counts");
+
 /**
  * canon 给项目里别的插件的项目内服务（docs/specs/canon/model.md “诊断的计算”、project.md 输出 24）：按调用方提供。
  *

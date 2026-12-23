@@ -62,3 +62,11 @@ interface ForeshadowBoardExpose {
 
 - `state:inject`：界面文字经注入的文字端口取。
 - `state:local`：抽屉的目标与快照、候选条目、新建窗口的开关、刚建的伏笔名字（下一次读到前用）。
+
+## 与章节编排共用的三件
+
+状态归 `foreshadow-desk.ts`（摆成丝弦、状态文字、抽屉打开着哪一条、待排与新建），读取归 `foreshadow-ledger.ts`。章节编排的跨章伏笔用同一份。
+
+- `ForeshadowEditing`：抽屉、背衬与新建窗口。属性 `desk`；发 `open-entry(id)`、`open-chapter(章 id)`。放进 `position: relative` 的容器，背衬铺满那个容器。
+- `ForeshadowIdeaList`：待排构想的列表与“落轴”（行为见 [`ForeshadowIdeas`](ForeshadowIdeas.md)）。给了 `open` 时名字是按钮，点了打开抽屉。
+- `ForeshadowBead`：一颗珠子的样子。属性 `role`、`written`、`derived`、`dropped`，没有事件。

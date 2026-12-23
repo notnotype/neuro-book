@@ -6,6 +6,7 @@
 import type {AuthorDecisionSegment} from "../core/author/decisions";
 import type {SecretSegment} from "../core/author/secrets";
 import {plotText} from "../shared/text";
+import type {StrandScale} from "./beats/arrange-axis";
 import type {TimelineLens} from "./foreshadow-timeline";
 
 export type PlotTable = "causalNet" | "arrange" | "secrets" | "ledger" | "decisions" | "goals";
@@ -79,4 +80,10 @@ export interface ChapterArrangePageState {
     layout: "single" | "lanes";
     /** 侧栏开着还是收着；null 是作者还没动过，打开时按可用宽度定。 */
     sideOpen: boolean | null;
+    /** 节奏带开着没有。旧版本存下的状态没有这三项，页面按缺省补。 */
+    rhythm?: boolean;
+    /** 跨章伏笔展开着没有；null 是作者还没动过，按画布的高定。 */
+    strandsOpen?: boolean | null;
+    /** 跨章伏笔用哪把尺。 */
+    strandScale?: StrandScale;
 }

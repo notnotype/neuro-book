@@ -6,11 +6,11 @@ import {Button, IconButton, Input, Popover, SegmentedControl, Switch} from "@not
 import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
-import {filterCount, NO_FILTER} from "../../entry-catalog";
-import type {EntryFilter} from "../../entry-catalog";
-import {useCanonText} from "../../text";
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
-export type EntriesMode = "tree" | "kind";
+import {filterCount, NO_FILTER} from "../../entry-catalog";
+import type {EntriesMode, EntryFilter} from "../../entry-catalog";
+import {useCanonText} from "../../text";
 
 const props = withDefaults(defineProps<{
     mode: EntriesMode;
@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
     creatable?: boolean;
     blockedReason?: string;
     gallery?: {readonly active: boolean} | null;
-    headSlots?: {readonly start: HTMLElement; readonly title: HTMLElement; readonly end: HTMLElement} | null;
+    headSlots?: Pick<ViewHeadSlots, "start" | "title" | "end"> | null;
 }>(), {linkable: false, creatable: false, blockedReason: "", gallery: null, headSlots: null});
 
 const emit = defineEmits<{
@@ -85,20 +85,26 @@ const appearedOptions = computed<SegmentedControlOption[]>(() => [
     {value: false, label: text("entries.unappeared")},
 ]);
 const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter") : text("entriesPanel.filterUsed", {count: used.value})));
+
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.start instanceof HTMLElement && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {start: slots.start, title: slots.title, end: slots.end} : null;
+});
 </script>
 
 <template>
     <div class="entries-panel" data-entries-panel :data-mode="props.mode">
         <!-- 面板头给了位置就送进去，没有时画在自己顶上；同一份内容，两处不会同时在。 -->
-        <header v-show="props.headSlots === null" class="entries-panel__head">
-            <Teleport :to="props.headSlots?.start ?? 'body'" :disabled="props.headSlots === null">
+        <header v-show="headAt === null" class="entries-panel__head">
+            <Teleport :to="headAt?.start ?? 'body'" :disabled="headAt === null">
                 <SegmentedControl class="entries-panel__modes" size="xs" :aria-label="text('entriesPanel.modes')" :options="modes" :model-value="props.mode" data-entries-modes @update:model-value="(value) => emit('update:mode', value as EntriesMode)" />
             </Teleport>
-            <Teleport :to="props.headSlots?.title ?? 'body'" :disabled="props.headSlots === null">
+            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
                 <span class="sr-only">{{ text("views.entries.title") }}</span>
             </Teleport>
             <span class="flex-1"></span>
-            <Teleport :to="props.headSlots?.end ?? 'body'" :disabled="props.headSlots === null">
+            <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" data-entries-find @click="toggleFind" />
                 <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[22rem]">
                     <template #trigger>
@@ -110,7 +116,7 @@ const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter
                     <div class="entries-panel__filters" data-entries-filters>
                         <div class="entries-panel__group">
                             <span class="entries-panel__label">{{ text("entriesPanel.kind") }}</span>
-                            <SegmentedControl wrap :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
+                            <SegmentedControl wrap class="entries-panel__kinds" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.filter.kind" data-filter="kind" @update:model-value="(value) => change({kind: value as string | null})" />
                         </div>
                         <div v-if="props.volumes.length > 1" class="entries-panel__group">
                             <span class="entries-panel__label">{{ text("entriesPanel.volume") }}</span>
@@ -177,6 +183,8 @@ const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter
 
 .entries-panel__head {
     display: flex;
+    /* 栏很窄（390 宽的屏上约 156 像素）时按钮换到第二行，两种看法的字不截断。 */
+    flex-wrap: wrap;
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-1);
@@ -185,6 +193,7 @@ const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter
 
 /* 送进面板头时它前面没有别的东西：与下面条目树的行首留一样的边。 */
 .entries-panel__modes {
+    flex-shrink: 0;
     margin-inline-start: var(--space-2);
 }
 
@@ -225,6 +234,13 @@ const filterTitle = computed(() => (used.value === 0 ? text("entriesPanel.filter
 .entries-panel__label {
     color: var(--text-muted);
     font-size: var(--text-xs);
+}
+
+/* 种类有十来个、要折行：`wrap` 的各段按自己的字宽排，折下来参差不齐，这里排成等宽的格子。 */
+.entries-panel__kinds.entries-panel__kinds {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
 }
 
 .entries-panel__foot {

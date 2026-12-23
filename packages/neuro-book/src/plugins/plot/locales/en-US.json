@@ -737,8 +737,29 @@
             "description": "Place story beats into chapters across the whole screen, with the chapter plot panel on demand",
             "actions": {
                 "dualView": "Side by side",
-                "cheat": "Chapter plot"
+                "cheat": "Plot and beats"
             }
+        }
+    },
+    "arrange": {
+        "rhythm": {
+            "label": "Structure rhythm",
+            "noWords": "No text yet",
+            "words": "{{value}} words",
+            "beats": "Beats: {{count}}",
+            "nodes": "Foreshadowing: {{count}}"
+        },
+        "strands": {
+            "title": "Foreshadowing across chapters",
+            "scale": "Scale for foreshadowing",
+            "coaxial": "Aligned",
+            "book": "Whole book",
+            "stale": "Not mentioned lately"
+        },
+        "island": {
+            "label": "Arrange side panel",
+            "pool": "Untold beats",
+            "ideas": "Ideas"
         }
     }
 }

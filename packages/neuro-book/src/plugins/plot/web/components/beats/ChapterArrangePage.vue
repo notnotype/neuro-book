@@ -3,26 +3,45 @@
  * 章节编排工作台编辑页壳组件（docs/specs/plot/chapter-arrange.md）：
  * 承接工作台编辑器页生命周期、未开作品/初次读取失败/断线降级只读态与页签状态持久化，
  * 内部渲染真实数据驱动的 `StoryBeatArrange` 并与因果网共用窗口级 `PlotBeatsSharedStore`。
+ *
+ * 画布上沿的结构节奏带与底边的跨章伏笔也在这里配上数据：拍归画布，字数来自 canon 的共用缓存，伏笔来自作者账本（与伏笔页同一份
+ * 读法与编辑抽屉）。没有账本客户端时只画画布。编排景里把“未讲拍”“伏笔构想”两页的内容交给右岛（`beats/arrange-island.ts`）。
  */
-import {computed, onMounted, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch} from "vue";
 
 import {Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
+import type {ChapterWordCounts} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
+import type {PlotAuthorClient} from "../../author";
+import {nodesPerChapter} from "../../beats/arrange-axis";
+import type {ArrangeIslandController, ArrangeIslandPage} from "../../beats/arrange-island";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import {useForeshadowDesk} from "../../foreshadow-desk";
+import {useForeshadowLedger} from "../../foreshadow-ledger";
 import type {ChapterArrangePageState} from "../../pages";
 import {usePlotText} from "../../text";
+import ForeshadowEditing from "../ForeshadowEditing.vue";
+import ForeshadowIdeaList from "../ForeshadowIdeaList.vue";
 import ReadFailure from "../ReadFailure.vue";
+import ArrangeRhythm from "./ArrangeRhythm.vue";
+import ArrangeStrands from "./ArrangeStrands.vue";
 import StoryBeatArrange from "./StoryBeatArrange.vue";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     reads: CanonReads;
     beatsStore: PlotBeatsSharedStore;
     state: ChapterArrangePageState;
+    /** 作者账本的客户端；没有时不读伏笔、不画跨章伏笔。 */
+    client?: PlotAuthorClient | null;
+    /** 各章正文字数；没有时节奏带不画字数柱。 */
+    chapterWords?: ChapterWordCounts | null;
+    island?: ArrangeIslandController | null;
+    openEntry?: ((id: string) => void) | undefined;
     openCausalNet?: (beatId: string | null) => void;
-}>();
+}>(), {client: null, chapterWords: null, island: null, openEntry: undefined, openCausalNet: undefined});
 
 const text = usePlotText();
 const port = useText();
@@ -51,6 +70,68 @@ const readonlyReason = computed(() => {
 
 const isReadonly = computed(() => readonlyReason.value !== null);
 
+/* ---------- 跨章伏笔 ---------- */
+// 读取跟着组件走，只在挂载时决定一次；客户端在一页的一生里不换。
+const ledger = props.client === null ? null : useForeshadowLedger({reads: props.reads, client: props.client, position: () => "", planned: () => false});
+const desk = ledger === null
+    ? null
+    : useForeshadowDesk({
+          rows: () => ledger.rows.value,
+          names: () => ledger.names.value,
+          chapters: () => ledger.chapters.value,
+          now: () => ledger.now.value,
+          snapshot: () => ledger.snapshot.value,
+          blockedReason: () => ledger.blockedReason.value,
+          writer: () => ledger.writer,
+          loadEntries: ledger.loadEntries,
+      });
+const nodeCounts = computed(() => nodesPerChapter(desk?.lanes.value ?? []));
+const nowChapter = computed(() => ledger?.chapters.value.find((chapter) => chapter.index === ledger.now.value)?.id ?? null);
+
+const canvas = useTemplateRef<HTMLElement>("canvas");
+/** 量到之前当作放得下：先收着再展开，打开页面会看到弦顶上来。 */
+const roomy = shallowRef(true);
+/** 展开的弦占 200 多像素：画布矮于这个高，或窄到只放得下一列章时，缺省收成标题条。 */
+const STRANDS_MIN_HEIGHT = 620;
+const STRANDS_MIN_WIDTH = 720;
+const strandsOpen = computed(() => props.state.strandsOpen ?? roomy.value);
+// 画布要等第一次读到才有；在它画出来的同一次刷新里量，首屏就是对的。
+watch(canvas, (element) => {
+    if (element !== null) roomy.value = element.clientHeight >= STRANDS_MIN_HEIGHT && element.clientWidth >= STRANDS_MIN_WIDTH;
+}, {flush: "post"});
+
+/* ---------- 节奏带 ---------- */
+const rhythmOpen = computed(() => props.state.rhythm ?? true);
+const wordsOf = (chapter: string): number | null => {
+    const count = props.chapterWords?.counts().get(chapter);
+    return count?.kind === "ready" ? count.words : null;
+};
+watch(
+    () => (rhythmOpen.value ? (props.beatsStore.snapshot.value?.chapters ?? []).map((chapter) => chapter.id) : []),
+    (chapters) => props.chapterWords?.want(chapters),
+    {immediate: true},
+);
+
+/* ---------- 编排景的右岛 ---------- */
+const arrange = useTemplateRef<InstanceType<typeof StoryBeatArrange>>("arrange");
+const islandPage: ArrangeIslandPage = {
+    chapter: () => arrange.value?.activeChapterId ?? null,
+    goChapter: (chapter) => arrange.value?.goChapter(chapter),
+    untold: () => arrange.value?.untoldCount ?? 0,
+    ideas: () => desk?.unplaced.value.length ?? 0,
+};
+const ideasHost = computed(() => {
+    const host = props.island?.hosted.value === true && desk !== null ? props.island.ideasHost.value : null;
+    return host instanceof HTMLElement ? host : null;
+});
+onMounted(() => {
+    if (props.island !== null) props.island.page.value = islandPage;
+});
+onBeforeUnmount(() => {
+    if (props.island?.page.value === islandPage) props.island.page.value = null;
+    props.chapterWords?.want([]);
+});
+
 function handleOpenCausalNet(beatId: string | null) {
     props.openCausalNet?.(beatId);
 }
@@ -78,19 +159,62 @@ function handleOpenCausalNet(beatId: string | null) {
                 </span>
                 <Button v-if="props.beatsStore.error.value !== null" size="xs" variant="secondary" @click="props.beatsStore.retry()">{{ text("page.retry") }}</Button>
             </div>
-            <div class="cap-canvas">
+            <div ref="canvas" class="cap-canvas">
                 <StoryBeatArrange
+                    ref="arrange"
                     :store="props.beatsStore"
                     :initial-direction="props.state.direction"
                     :initial-layout="props.state.layout"
                     :initial-side-open="props.state.sideOpen"
                     :readonly="isReadonly"
                     :readonly-reason="readonlyReason"
+                    :rhythm-open="rhythmOpen"
+                    :island="props.island"
                     @update:direction="(d) => (props.state.direction = d)"
                     @update:layout="(l) => (props.state.layout = l)"
                     @update:side-open="(open) => (props.state.sideOpen = open)"
+                    @update:rhythm-open="(open) => (props.state.rhythm = open)"
                     @open-causal-net="handleOpenCausalNet"
-                />
+                >
+                    <template #rhythm="{axis, beats}">
+                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="(chapter) => nodeCounts.get(chapter) ?? 0" :now="nowChapter" />
+                    </template>
+                    <template v-if="ledger !== null && desk !== null" #strands="{axis}">
+                        <ArrangeStrands
+                            :axis="axis"
+                            :lanes="desk.lanes.value"
+                            :chapters="desk.index.value"
+                            :now="ledger.now.value"
+                            :scale="props.state.strandScale ?? 'coaxial'"
+                            :open="strandsOpen"
+                            :name-of="desk.nameOf"
+                            :status="desk.status"
+                            :selected="desk.drawer.target.value?.row ?? null"
+                            :loading="ledger.loading.value"
+                            :blocked-reason="ledger.blockedReason.value"
+                            @update:scale="(value) => (props.state.strandScale = value)"
+                            @update:open="(open) => (props.state.strandsOpen = open)"
+                            @select="desk.select"
+                            @jump="(chapter) => arrange?.goChapter(chapter)"
+                            @create="desk.openCreate(false)"
+                        />
+                    </template>
+                </StoryBeatArrange>
+                <ForeshadowEditing v-if="desk !== null" :desk="desk" @open-entry="(id) => props.openEntry?.(id)" @open-chapter="(chapter) => arrange?.goChapter(chapter)" />
+                <Teleport v-if="ideasHost !== null && desk !== null && ledger !== null" :to="ideasHost">
+                    <ForeshadowIdeaList
+                        :items="desk.unplaced.value"
+                        :names="ledger.names.value"
+                        :total="desk.total.value"
+                        :blocked-reason="ledger.blockedReason.value"
+                        :place="desk.place"
+                        :open="(id: string) => desk?.select(id, null)"
+                    />
+                    <Button size="sm" variant="ghost" class="cap-idea-new" :disabled="ledger.blockedReason.value !== ''" :title="ledger.blockedReason.value || undefined" data-ba-ideas-new @click="desk.openCreate(true)">
+                        <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                        <span>{{ text("timeline.unplaced.newIdea") }}</span>
+                    </Button>
+                </Teleport>
             </div>
         </template>
     </div>
@@ -144,6 +268,10 @@ function handleOpenCausalNet(beatId: string | null) {
 .cap-banner-text {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.cap-idea-new {
+    margin: 4px 0 0 -10px;
 }
 
 .cap-canvas {

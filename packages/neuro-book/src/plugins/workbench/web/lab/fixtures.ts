@@ -11,6 +11,8 @@ import type ThemeSettingsPage from "nbook/plugins/workbench/web/components/theme
 import type WorkbenchNotificationsView from "nbook/plugins/workbench/web/components/WorkbenchNotificationsView.vue";
 import type WorkbenchStatusBar from "nbook/plugins/workbench/web/components/WorkbenchStatusBar.vue";
 import type WorkbenchTitleBar from "nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue";
+import type WorkbenchSceneBar from "nbook/plugins/workbench/web/components/WorkbenchSceneBar.vue";
+import type WorkbenchSceneFloat from "nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue";
 import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/WorkbenchItemStrip.vue";
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
@@ -222,6 +224,39 @@ export const fixtures: LabFixture[] = [
         })(),
         // 场景 `long` 一直是英文界面，id 被 e2e 引用，所以点名。
         load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchTitleBar>((await import("nbook/plugins/workbench/web/components/WorkbenchTitleBar.vue")).default, {events: ["run", "search", "toggle-part", "open-project", "run-item", "back-to-shelf", "select-scene", "set-mode", "run-scene-action", "set-appearance"], class: "w-full"}), ["long"]),
+    }),
+    defineLabFixture<typeof WorkbenchSceneBar>({
+        component: "WorkbenchSceneBar",
+        scenes: (() => {
+            const base = {
+                width: 1440, project: "雾港" as string | null, activeSceneId: "nbook.scene.canon", sidebar: {open: true, disabled: false}, appearance: "light" as const, menuItems: [{id: "back", label: "回到书架"}],
+                scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}],
+                actions: [{id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: true, badge: 12, dot: false, disabledReason: null}, {id: "history", title: "改动记录", icon: "i-lucide-history", pressed: false, badge: null, dot: true, disabledReason: null}],
+                leading: [{id: "test.items.line", text: "如果她没有上船", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "warning" as const, disabledReason: null, icon: null, hover: null}],
+            };
+            return [
+                {id: "wide", label: "宽屏：支线胶囊、计数与提醒点", input: {props: base}},
+                {id: "medium", label: "中等宽：1000", input: {props: {...base, width: 1000}}},
+                {id: "narrow", label: "窄屏：390，场景与动作收进菜单", input: {props: {...base, width: 390}}},
+                {id: "no-sidebar", label: "没有左岛的场景、没有打开项目", input: {props: {...base, project: null, sidebar: null, leading: []}}},
+                {id: "wide-english", label: "英文界面", input: {props: base}},
+            ];
+        })(),
+        load: async () => withWorkbenchText((await import("./WorkbenchSceneBarFixture.vue")).default),
+    }),
+    defineLabFixture<typeof WorkbenchSceneFloat>({
+        component: "WorkbenchSceneFloat",
+        scenes: (() => {
+            const base = {open: true, label: "本章剧情", viewHead: false, dockable: true, topInset: 0, cornerReserve: 0};
+            const model = {position: null};
+            return [
+                {id: "open", label: "开着，停在右下角", input: {props: base, model}},
+                {id: "narrow", label: "窄屏：没有“停靠到右侧”", input: {props: {...base, dockable: false}, model}},
+                {id: "closed", label: "关着", input: {props: {...base, open: false}, model}},
+                {id: "open-english", label: "英文界面", input: {props: base, model}},
+            ];
+        })(),
+        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchSceneFloat>((await import("nbook/plugins/workbench/web/components/WorkbenchSceneFloat.vue")).default, {events: ["close", "dock"]})),
     }),
     defineLabFixture<typeof WorkbenchItemStrip>({
         component: "WorkbenchItemStrip",

@@ -13,7 +13,8 @@ export interface SourceSlot<S extends {want(): void}> {
 }
 
 export function createSourceSlot<S extends {want(): void}>(): SourceSlot<S> {
-    const source = shallowRef<S | null>(null);
+    // `shallowRef` 的返回类型是按参数类型分支的条件类型，S 还没定时算不出来；null 与来源都不是 ref，就是普通的 ShallowRef。
+    const source = shallowRef(null) as ShallowRef<S | null>;
     let wanted = false;
     return {
         source,

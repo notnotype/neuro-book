@@ -13,6 +13,7 @@ import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
 import type {Role} from "../../../core/foreshadowing";
 import type {PlotAuthorClient} from "../../author";
@@ -47,8 +48,10 @@ const props = withDefaults(defineProps<{
     /** 打开「谁知道什么」保密表。 */
     onOpenSecrets?: () => void;
     /** 面板头给的位置；没有时章号画在自己顶上。 */
-    headSlots?: {readonly title: HTMLElement; readonly end: HTMLElement} | null;
-}>(), {onOpenChapter: undefined, onOpenSecrets: undefined, headSlots: null});
+    headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
+    /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器），不画自己的头，章号写在章名前面。 */
+    follow?: (() => string | null) | null;
+}>(), {onOpenChapter: undefined, onOpenSecrets: undefined, headSlots: null, follow: null});
 
 const text = usePlotText();
 const port = useText();
@@ -70,7 +73,7 @@ const EMPTY_BEAT_STATE: BeatState = {
 // ── 看哪一章：正在编辑的章；编辑的不是章时留着上一次的，或跟着别处选中的那一拍 ──
 
 const pinned = ref<string | null>(null);
-const activeChapter = computed(() => parseBinderChapterId(props.activeDocument.value));
+const activeChapter = computed(() => (props.follow === null ? parseBinderChapterId(props.activeDocument.value) : props.follow()));
 watch(activeChapter, (next) => {
     if (next !== null) pinned.value = next;
 }, {immediate: true});
@@ -287,13 +290,19 @@ const openCanvas = (): void => props.onOpenCanvas({mode: "causal-net", ...(chapt
 
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
+
+/** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
+const headAt = computed(() => {
+    const slots = props.headSlots;
+    return slots && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {title: slots.title, end: slots.end} : null;
+});
 </script>
 
 <template>
     <div class="ccv-root" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''">
         <!-- 面板头给了位置就送进去；没有（几个视图叠成标签）时画在自己顶上。 -->
-        <header v-show="props.headSlots === null && chapter !== null" class="ccv-head">
-            <Teleport :to="props.headSlots?.title ?? 'body'" :disabled="props.headSlots === null">
+        <header v-if="props.follow === null" v-show="headAt === null && chapter !== null" class="ccv-head">
+            <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
                 <span class="ccv-head__title">{{ text("cheat.title") }}</span>
                 <span v-if="chapter !== null" class="ccv-head__chapter" :data-synced="synced ? '' : undefined" data-cheat-label @animationend="synced = false">{{ chapter.label }}</span>
             </Teleport>
@@ -323,7 +332,7 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
 
         <template v-else>
             <div class="ccv-context" data-cheat-head>
-                <span class="ccv-context__name" :title="chapter.title">{{ chapter.title || chapter.label }}</span>
+                <span class="ccv-context__name" :title="chapter.title"><span v-if="props.follow !== null" class="ccv-num" data-cheat-label>{{ chapter.label }}</span> {{ chapter.title || (props.follow === null ? chapter.label : "") }}</span>
                 <span class="ccv-context__nav">
                     <IconButton size="xs" icon-class="i-lucide-chevron-left" :disabled="place?.previous == null" :aria-label="text('cheat.previousChapter')" :title="text('cheat.previousChapter')" data-cheat-previous @click="goChapter(place?.previous ?? null)" />
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :disabled="place?.next == null" :aria-label="text('cheat.nextChapter')" :title="text('cheat.nextChapter')" data-cheat-next @click="goChapter(place?.next ?? null)" />
@@ -461,7 +470,8 @@ const quickChapters = computed(() => beatState.value.chapters.filter((item) => i
             <footer class="ccv-foot" data-cheat-footer>
                 <Button v-if="pane === 'foreshadow'" size="xs" variant="ghost" data-cheat-open-ledger @click="props.onOpenLedger()">{{ text("cheat.openLedger") }}</Button>
                 <Button v-else-if="pane === 'people' && props.onOpenSecrets !== undefined" size="xs" variant="ghost" data-cheat-open-secrets @click="props.onOpenSecrets()">{{ text("cheat.stageOpenSecrets") }}</Button>
-                <Button v-else size="xs" variant="ghost" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)">{{ text("cheat.splitArrange") }}</Button>
+                <Button v-else-if="props.follow === null" size="xs" variant="ghost" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)">{{ text("cheat.splitArrange") }}</Button>
+                <span v-else />
                 <Button size="xs" variant="ghost" data-cheat-open-canvas @click="openCanvas">{{ text("cheat.openCanvas") }}</Button>
             </footer>
 

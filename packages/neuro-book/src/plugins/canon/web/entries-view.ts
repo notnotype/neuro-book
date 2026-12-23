@@ -24,10 +24,9 @@ import type {EntryMove, EntryPlacement} from "./components/entries/entry-drop";
 import type {EntryTreeItem, EntryTreeLayer} from "./components/entries/entry-tree";
 import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import EntriesPanel from "./components/entries/EntriesPanel.vue";
-import type {EntriesMode} from "./components/entries/EntriesPanel.vue";
 import {FOLDER_PREFIX} from "./components/entries/entry-tree";
 import {catalogKinds, filterCount, hitTree, kindTree, matchCatalog, NO_FILTER} from "./entry-catalog";
-import type {CatalogTree, EntryFilter} from "./entry-catalog";
+import type {CatalogTree, EntriesMode, EntryFilter} from "./entry-catalog";
 import type {EntryForeshadowRegistry} from "./entry-foreshadows";
 import {failureText} from "./failures";
 import {useEntryCatalog} from "./use-entry-catalog";
@@ -261,10 +260,6 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             };
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
-            const headSlots = computed(() => {
-                const slots = head?.slots.value ?? null;
-                return slots !== null && slots.start instanceof HTMLElement && slots.title instanceof HTMLElement && slots.end instanceof HTMLElement ? {start: slots.start, title: slots.title, end: slots.end} : null;
-            });
 
             const selected = computed(() => {
                 const id = state.selected.value;
@@ -467,7 +462,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     creatable: create !== undefined,
                     blockedReason: blockedText(),
                     gallery: options.gallery === undefined ? null : {active: options.activePageType?.() === options.gallery.page},
-                    headSlots: headSlots.value,
+                    headSlots: head?.slots.value ?? null,
                     "onUpdate:mode": (value: EntriesMode) => {
                         state.mode.value = value;
                     },

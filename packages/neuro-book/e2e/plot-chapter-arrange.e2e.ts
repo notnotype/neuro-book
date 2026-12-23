@@ -241,3 +241,79 @@ test("第一次打开：1600 宽时横排、侧栏收着，点开侧栏方向不
     await toggle.click();
     await expectLook("horizontal", false);
 });
+
+test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对齐；全书压缩不跟着滚；抽屉不挤画布；拍从右岛拖进章里；双屏对照时右岛让位（输出 27 到 29）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.goto(new URL("/?project=book", server.url).href);
+    await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
+    const root = arrangeRoot(page);
+    await expect(root).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+    await expect(page.locator("[data-fs-bead]").first()).toBeVisible();
+    // 右岛缺省收着；这个场景里标签页没有自己的侧栏。
+    await expect(page.locator("[data-ba-island]")).toHaveCount(0);
+    await expect(root.locator("[data-ba-pool]")).toHaveCount(0);
+
+    /** 看得见的章里，柱与珠子的中心离章列中心最远差多少像素。 */
+    const drift = () => page.evaluate(() => {
+        const center = (el: Element) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2; };
+        const columns = new Map([...document.querySelectorAll("[data-ba-chapter-col]")].map((el) => [el.getAttribute("data-ba-chapter-col")!, center(el)]));
+        const marks = [
+            ...[...document.querySelectorAll("[data-ba-rhythm-chapter]")].map((el) => [el.getAttribute("data-ba-rhythm-chapter")!, center(el)] as const),
+            ...[...document.querySelectorAll("[data-ba-strand-chapter]")].map((el) => [el.getAttribute("data-ba-strand-chapter")!, center(el)] as const),
+        ].filter(([id]) => columns.has(id));
+        return {compared: marks.length, worst: Math.max(...marks.map(([id, x]) => Math.abs(x - columns.get(id)!)))};
+    });
+    const aligned = async () => {
+        const {compared, worst} = await drift();
+        expect(compared).toBeGreaterThan(4);
+        expect(worst).toBeLessThan(0.01);
+    };
+    await aligned();
+
+    // 写到的是最后一章，1440 宽时看得全；收窄后它在视野外（高也收矮，不让画布自动改成纵排）：朱砂章签停在边上，点了滚过去。
+    await expect(page.locator("[data-ba-strands-now]")).toBeVisible();
+    await page.setViewportSize({width: 1000, height: 640});
+    await page.locator("[data-ba-strands-now-edge]").click();
+    await expect(page.locator("[data-ba-strands-now-edge]")).toHaveCount(0);
+    await expect.poll(() => page.locator("[data-ba-scroll]").evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    await aligned();
+    await page.setViewportSize({width: 1440, height: 900});
+
+    await page.locator("[data-ba-strands-scale-choice]").getByText("全书压缩").click();
+    const bead = page.locator("[data-fs-bead]").first();
+    const before = await bead.boundingBox();
+    await page.locator("[data-ba-scroll]").evaluate((el) => { el.scrollLeft = 0; });
+    await expect(page.locator("[data-ba-rhythm-chapter]").first()).toBeInViewport();
+    expect(await bead.boundingBox()).toEqual(before);
+
+    const column = page.locator("[data-ba-chapter-col]").first();
+    const columnBox = await column.boundingBox();
+    await bead.click();
+    await expect(page.locator("[data-fs-drawer]")).toBeVisible();
+    expect(await column.boundingBox()).toEqual(columnBox);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-fs-drawer]")).toHaveCount(0);
+
+    await page.getByRole("button", {name: "剧情与拍池", exact: true}).click();
+    const island = page.locator("[data-ba-island]");
+    await expect(island).toBeVisible();
+    const row = island.locator("[data-ba-pool-row]").first();
+    const beat = (await row.getAttribute("data-ba-pool-row"))!;
+    const target = page.locator("[data-ba-chapter-col]").nth(1);
+    const rows = await target.locator("[data-ba-row]").count();
+    const from = (await row.boundingBox())!;
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + 14);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 20, from.y + 30, {steps: 5});
+    await page.mouse.move(to.x + to.width / 2, to.y + 200, {steps: 12});
+    await page.mouse.up();
+    await expect(island.locator(`[data-ba-pool-row="${beat}"]`)).toHaveCount(0, {timeout: 10_000});
+    await expect(target.locator("[data-ba-row]")).toHaveCount(rows + 1);
+
+    await page.getByRole("button", {name: "双屏对照", exact: true}).click();
+    await expect(page.locator("[data-beat-net]")).toBeVisible();
+    await expect(root).toBeVisible();
+    // 收起的视图停放在 DOM 里，不销毁。
+    await expect(island).toBeHidden();
+});
