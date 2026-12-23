@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### 不兼容的改动
 
 - 宿主可以让会话退役（`retire` 指令）：各指令的失败码与快照的 `readOnly.code` 多了 `session-retired`，`hostOnlyCommands` 多了 `retire`，日志多了会话级事件 `retired`。穷举这些码的代码要补一项；旧版本读到退役过的日志得 `log-corrupt`。
