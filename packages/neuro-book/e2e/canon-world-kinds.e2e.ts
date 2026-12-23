@@ -277,9 +277,10 @@ test("物种页：类别写“智慧种族”，“习性与能力”一节写�
     await openOn(page, "species", "精灵（物种）", "物种");
     await expect(cardOf(page, "species").locator("[data-edit=\"species.类别\"]")).toHaveText("智慧种族");
     await expect(entryPage(page).getByText("习性与能力", {exact: true}).first()).toBeVisible();
-    await expect(entryPage(page).getByText("和魔法少女订契约，借给她们魔力")).toBeVisible();
+    await expect(entryPage(page).locator("[data-edit=\"species.习性与能力\"]")).toHaveText("和魔法少女订契约，借给她们魔力");
 
     await openEntry(page, "星瑕");
     await selectTab(tab(page, "境界"));
-    await expect(entryPage(page).getByText("退役的蓝星第一")).toBeVisible();
+    // 页头的仪带上也有这一句（输出 6），这里只看分页里的。
+    await expect(entryPage(page).getByRole("tabpanel").getByText("退役的蓝星第一")).toBeVisible();
 });

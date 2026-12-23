@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {openTime, selectTab, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 
@@ -79,7 +79,7 @@ const inlineEditor = (page: Page, path: string) => page.locator(`[data-field-edi
 const textTab = (page: Page) => selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
 /** 条目页各分页的名字：只剩图标时取可访问名（`aria-label`），条数不算。 */
 const tabNames = (page: Page): Promise<string[]> => entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
-/** 页头的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置，点开是故事线与剧情进度的菜单。 */
+/** 时光胶囊展开后的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置，点开是剧情进度的菜单；胶囊收着时点不到。 */
 const positionSelect = (page: Page) => entryPage(page).locator("[data-view-point]");
 /** “在看”的菜单（传送到 body）。 */
 const viewMenu = (page: Page) => page.locator("[data-view-point-menu]");
@@ -103,10 +103,11 @@ async function openEntry(page: Page, name: string, parents: readonly string[] = 
     await row(page, name).click();
     await expect(activeTabLabel(page)).toHaveText(name);
     // 读到了条目：页头的位置选择出现（文字分页里不一定有带值写法的值）。
-    await expect(positionSelect(page)).toBeVisible();
+    await expect(timeCapsule(page)).toBeVisible();
 }
 
 async function choosePosition(page: Page, label: RegExp): Promise<void> {
+    await openTime(page);
     await positionSelect(page).click();
     await viewMenu(page).getByRole("radio", {name: label}).click();
     // 选了位置，菜单就关上。
@@ -136,7 +137,7 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText("全部模块");
     await expect(entryPage(page).locator("[data-module-card='character'] [data-character-card]")).toBeVisible();
     // 编辑区窄时没选中的分页只剩图标（author-ui 输出 9），名字在可访问名里。
-    await expect.poll(() => tabNames(page)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "情节"]);
+    await expect.poll(() => tabNames(page)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "涉及情节"]);
     await textTab(page);
 
     const latest = await value(page, "panel.存款").innerText();
@@ -367,30 +368,41 @@ test("验收 7：页头的“在看”按钮写位置，只有主线时不写线
     await open(page);
     await openEntry(page, "星瑕");
     await textTab(page);
+    // 时光胶囊缺省收着，只写停在哪一章；展开以后“在看”写全（开头还是末尾）。
+    const capsule = timeCapsule(page);
     const view = positionSelect(page);
-    const prev = entryPage(page).locator("[data-view-point-prev]");
-    const next = entryPage(page).locator("[data-view-point-next]");
+    const prev = entryPage(page).locator("[data-time-prev]");
+    const next = entryPage(page).locator("[data-time-next]");
+    await expect(capsule).toHaveAttribute("aria-expanded", "false");
+    await expect(capsule).toContainText("第 3 章");
     await expect(view).toHaveText(/^在看\s*第 3 章末尾$/u);
     const latest = await value(page, "panel.存款").innerText();
 
-    // 末尾是最后一处：往后不可用，悬停写“已经是最后”；往前写要去哪。
+    // 最新一章是最后一站：往后不可用，悬停写“已经是最后”；往前写要去哪。
     await expect(next).toBeDisabled();
     await expect(next).toHaveAttribute("title", "已经是最后");
-    await expect(prev).toHaveAttribute("title", "往前一处：第 3 章开头");
+    await expect(prev).toHaveAttribute("title", "往前一处：第 2 章");
 
-    // 一处是一章的开头或末尾：往前依次是第 3 章开头、第 2 章末尾、第 2 章开头、第 1 章末尾，按钮跟着写。
-    for (const label of ["第 3 章开头", "第 2 章末尾", "第 2 章开头", "第 1 章末尾"]) {
+    // 一站一章，停在一章的末尾：往前依次是第 2 章、第 1 章，胶囊与“在看”跟着写，时光书签带不用展开。
+    for (const chapter of ["第 2 章", "第 1 章"]) {
         await prev.click();
-        await expect(view).toHaveText(new RegExp(`${label}$`, "u"));
+        await expect(capsule).toContainText(chapter);
+        await expect(view).toHaveText(new RegExp(`${chapter}末尾$`, "u"));
     }
+    await expect(capsule).toHaveAttribute("aria-expanded", "false");
     // 页面上的值是第 1 章末尾那时的（与换位置得到的同一个数）。
     await expect(value(page, "panel.存款")).toHaveText("41,800");
     expect(latest).not.toBe("41,800");
+    // 第 1 章再往前是“最初”，那里是第一站。
+    await prev.click();
+    await expect(capsule).toContainText("最初");
+    await expect(prev).toBeDisabled();
+    await expect(prev).toHaveAttribute("title", "已经是最初");
 
-    // 往后一处回来：往前不再被拦，回到第 3 章末尾时值也回来。
-    for (const label of ["第 2 章开头", "第 2 章末尾", "第 3 章开头", "第 3 章末尾"]) {
+    // 往后一站一站回来：回到第 3 章时值也回来。
+    for (const chapter of ["第 1 章", "第 2 章", "第 3 章"]) {
         await next.click();
-        await expect(view).toHaveText(new RegExp(`${label}$`, "u"));
+        await expect(capsule).toContainText(chapter);
     }
     await expect(value(page, "panel.存款")).toHaveText(latest);
     await expect(next).toBeDisabled();
@@ -400,6 +412,7 @@ test("验收 7：点开“在看”，剧情进度里一章一行、开头末尾
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     await openEntry(page, "星瑕");
+    await openTime(page);
     const view = positionSelect(page);
     await view.click();
     const menu = viewMenu(page);
@@ -438,7 +451,7 @@ test("验收 51：在第 3 章末尾改一个只在最初设过的短项，选�
     const happened = "她开始打工还债";
     await open(page);
     await openEntry(page, "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "情节"}));
+    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
     await expect(entryPage(page).getByRole("tabpanel").getByText(happened)).toHaveCount(0);
     await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
     const before = await fieldValue(page, "character.身份").innerText();
@@ -465,7 +478,7 @@ test("验收 51：在第 3 章末尾改一个只在最初设过的短项，选�
     const notice = page.locator("[data-notice-bar]");
     await expect(notice).toContainText(happened);
     await expect(notice.locator("[data-notice-where]")).toContainText("第 3 章");
-    await selectTab(entryPage(page).getByRole("tab", {name: "情节"}));
+    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
     await expect(entryPage(page).getByRole("tabpanel").getByText(happened).first()).toBeVisible();
 
     await revertNewest(page);
@@ -489,7 +502,7 @@ test("验收 51：选“从第 3 章起”不填“发生了什么”：修订�
     await bar.getByRole("button", {name: "保存"}).click();
     await expect(fieldValue(page, "character.身份")).toHaveText("兼职");
     await expect(page.locator("[data-notice-bar]")).toContainText("身份变成 兼职");
-    await selectTab(entryPage(page).getByRole("tab", {name: "情节"}));
+    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
     await expect(entryPage(page).getByRole("tabpanel").getByText("身份变成 兼职").first()).toBeVisible();
     await revertNewest(page);
     // 还原以后回到人物分页看值。
@@ -543,28 +556,30 @@ async function horizontalScrolls(root: Locator): Promise<string[]> {
 }
 
 // 设定视图不在这里量：390 宽时工作台把侧栏让给编辑区，点活动栏也不出来。
-test("分页的排法（author-ui 输出 9）：编辑区够宽时在内容左边竖排、不横向滚动，窄了换回页头下面的横排；两种排法选中同一页，焦点在分页上的跟过去；名字一行写得下时不折行；标签带人物图标", async ({page}) => {
+test("分页的排法（author-ui 输出 9）：分页在内容上面横排一行，宽窄都不在左边占一栏、不横向滚动；换宽度时选中的分页与焦点不变；名字一行写得下时不折行；标签带人物图标", async ({page}) => {
     await page.setViewportSize({width: 1920, height: 1000});
     await open(page);
     await openEntry(page, "星瑕");
-    const nav = entryPage(page).locator("[data-entry-page-nav]");
-    await expect(nav).toBeVisible();
-    await expect(nav.getByRole("tab")).not.toHaveCount(0);
-    await selectTab(nav.getByRole("tab", {name: /^数值/u}));
-    await expect(nav.getByRole("tab", {name: /^数值/u})).toHaveAttribute("aria-selected", "true");
-    expect(await horizontalScrolls(entryPage(page))).toEqual([]);
+    const strip = entryPage(page).getByRole("tablist", {name: "条目的分页"});
+    const panelTab = strip.getByRole("tab", {name: /^数值/u});
     // 页头的名字（按钮带负外边距的浅底）一行写得下就是一行（workbench/editor 输出 53 的标签图标也在这一页上看）。
     const nameHeight = async () => (await entryPage(page).locator("[data-edit='entry.name']").boundingBox())!.height;
-    expect(await nameHeight()).toBeLessThan(40);
+    // 分页在内容上面排成一行，内容从分页条的左缘开始：没有竖栏占走左边的宽度。
+    const layout = async () => {
+        const [first, second, list, panel] = [await strip.getByRole("tab").nth(0).boundingBox(), await strip.getByRole("tab").nth(1).boundingBox(), await strip.boundingBox(), await entryPage(page).getByRole("tabpanel").boundingBox()];
+        return {oneRow: Math.abs(first!.y - second!.y) < 1, above: list!.y + list!.height <= panel!.y + 1, sameLeft: Math.abs(list!.x - panel!.x) < 1};
+    };
+    await selectTab(panelTab);
+    await panelTab.focus();
+    for (const size of [{width: 1920, height: 1000}, {width: 1440, height: 900}]) {
+        await page.setViewportSize(size);
+        await expect.poll(layout).toEqual({oneRow: true, above: true, sameLeft: true});
+        await expect(panelTab).toHaveAttribute("aria-selected", "true");
+        await expect(panelTab).toBeFocused();
+        expect(await horizontalScrolls(entryPage(page))).toEqual([]);
+        expect(await nameHeight()).toBeLessThan(40);
+    }
     await expect(page.locator("[data-editor-tab-icon].i-lucide-user-round")).toBeVisible();
-
-    await nav.getByRole("tab", {name: /^数值/u}).focus();
-    await page.setViewportSize({width: 1440, height: 900});
-    await expect(nav).toHaveCount(0);
-    const panelTab = entryPage(page).getByRole("tab", {name: /^数值/u});
-    await expect(panelTab).toHaveAttribute("aria-selected", "true");
-    await expect(panelTab).toBeFocused();
-    expect(await nameHeight()).toBeLessThan(40);
 
     // 编辑区的滚动条叠在内容上（OverlayScrollbar）：原生滚动条不画、不占宽度，内容在要滚与不要滚之间变时宽度不跳（nb-ui 界面开发规范“滚动条”）。
     const host = page.locator("[data-editor-page]");
@@ -578,17 +593,17 @@ test("分页的排法（author-ui 输出 9）：编辑区够宽时在内容左�
             for (const record of records) if (record.target instanceof Element) for (const name of record.target.classList) if (name.startsWith("entry-page-tab-")) seen.add(name);
         }).observe(panel, {subtree: true, attributes: true, attributeFilter: ["class"], childList: true});
     });
-    // 滚过分页条以后换分页：新的一页从吸顶的页头下沿开始，不停在半中间。
-    await selectTab(entryPage(page).getByRole("tab", {name: /^情节/u}));
-    await expect(entryPage(page).getByRole("tab", {name: /^情节/u})).toHaveAttribute("aria-selected", "true");
+    // 滚过分页条以后换分页：新的一页从吸顶的分页条下沿开始，不停在半中间。
+    await selectTab(entryPage(page).getByRole("tab", {name: /^涉及情节/u}));
+    await expect(entryPage(page).getByRole("tab", {name: /^涉及情节/u})).toHaveAttribute("aria-selected", "true");
     await host.evaluate((element) => element.scrollTo({top: element.scrollHeight}));
     await selectTab(entryPage(page).getByRole("tab", {name: /^人物/u}));
     await expect.poll(() => page.evaluate(() => [...(window as unknown as {tabTransitions: Set<string>}).tabTransitions].sort())).toEqual(expect.arrayContaining(["entry-page-tab-enter-active", "entry-page-tab-leave-active"]));
     await expect(entryPage(page).locator("[data-character-card]")).toBeVisible();
     const gap = () => entryPage(page).evaluate((root) => {
         const panel = root.querySelector("[role='tabpanel']")!.getBoundingClientRect().top;
-        const header = root.querySelector("header")!.getBoundingClientRect().bottom;
-        return Math.round(panel - header);
+        const strip = root.querySelector("[role='tablist']")!.getBoundingClientRect().bottom;
+        return Math.round(panel - strip);
     });
     await expect.poll(gap).toBeGreaterThanOrEqual(0);
     expect(await gap()).toBeLessThan(40);
@@ -602,11 +617,11 @@ test("验收 14：390 像素宽时，条目页、回执页、变更详情页与�
         expect(await horizontalScrolls(root)).toEqual([]);
         await page.setViewportSize({width: 1440, height: 900});
     };
-    // 在宽屏上走到每一处，再换成 390 宽量。条目页的分页横排、放不下时在分页条里滑动：每页照旧写名字，选中的一页（最后的“情节”也是）
+    // 在宽屏上走到每一处，再换成 390 宽量。条目页的分页横排、放不下时在分页条里滑动：每页照旧写名字，选中的一页（最后的“涉及情节”也是）
     // 变窄以后仍在看得见的范围里（中心点上是它自己；click 会先把它滚进来，看不出来）。
     await openEntry(page, "星瑕");
     const strip = entryPage(page).getByRole("tablist", {name: "条目的分页"});
-    for (const tab of ["全部模块", "文字", "人物", "形象", "数值", "情节"]) {
+    for (const tab of ["全部模块", "文字", "人物", "形象", "数值", "涉及情节"]) {
         await selectTab(entryPage(page).getByRole("tab", {name: new RegExp(`^${tab}`, "u")}));
         await page.setViewportSize({width: 390, height: 844});
         const selected = strip.getByRole("tab", {selected: true});

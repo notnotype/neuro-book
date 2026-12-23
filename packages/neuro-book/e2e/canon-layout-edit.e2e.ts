@@ -88,7 +88,6 @@ const layoutOf = (page: Page) => entryPage(page).locator("[data-entry-text]");
 const moduleValue = (page: Page, path: string) => layoutOf(page).locator(`[data-module-value="${path}"]`);
 const headings = (page: Page) => layoutOf(page).getByRole("heading");
 
-const layoutEdit = (page: Page) => entryPage(page).locator("[data-layout-edit]");
 const layoutMore = (page: Page) => entryPage(page).locator("[data-layout-more]");
 const layoutEditor = (page: Page) => entryPage(page).locator("[data-layout-editor]");
 const submitButton = (page: Page) => entryPage(page).getByRole("button", {name: "提交", exact: true});
@@ -108,6 +107,12 @@ async function openEntry(page: Page): Promise<void> {
     await selectTab(tab(page, "人物"));
 }
 
+/** 进编辑版式：入口在版式右上的“…”菜单里（author-ui 输出 55；版式空着时才是单独的按钮）。 */
+async function startLayoutEdit(page: Page): Promise<void> {
+    await layoutMore(page).click();
+    await page.getByRole("menu").getByRole("menuitem").filter({has: page.locator("[data-layout-edit]")}).click();
+}
+
 /** 切到源文字模式并等输入框建好。 */
 async function useSourceMode(page: Page): Promise<void> {
     if ((await modeSwitch(page).getAttribute("data-text-mode")) !== "source") await modeSwitch(page).getByText("源文字", {exact: true}).click();
@@ -121,7 +126,7 @@ const sourceNormalized = (page: Page) => sourceText(page).evaluate((element) => 
 /** 点“编辑版式”进编辑视图（源文字模式），把整篇换成 `text`（空串是删空）；不提交。 */
 async function writeLayout(page: Page, text: string): Promise<void> {
     if ((await layoutEditor(page).count()) === 0) {
-        await layoutEdit(page).click();
+        await startLayoutEdit(page);
         await expect(layoutEditor(page)).toBeVisible();
     }
     await useSourceMode(page);
@@ -179,7 +184,7 @@ test("场景 1：新建人物、给“说话方式”填个值；编辑版式删
     await expect(moduleValue(page, "character.说话方式")).toHaveText("爱说“哼”。");
 
     // 编辑版式：编辑视图里的源文字就是默认版式；删掉“说话方式”的小标题与它的值。
-    await layoutEdit(page).click();
+    await startLayoutEdit(page);
     await expect(layoutEditor(page)).toBeVisible();
     await useSourceMode(page);
     expect(await sourceNormalized(page)).toBe(DEFAULT_LAYOUT);
@@ -191,10 +196,8 @@ test("场景 1：新建人物、给“说话方式”填个值；编辑版式删
     await expect(headings(page)).toHaveText(["性格", "背景"]);
     await expect(entryPage(page).locator("[data-edit=\"character.说话方式\"]")).toHaveCount(0);
 
-    // 值没丢：原始视图（点选中的分页开看法菜单）里还是“说话方式”的值。
-    await tab(page, "人物").click();
-    await page.getByRole("menuitemradio", {name: "原始视图"}).click();
-    await expect(tab(page, "人物")).toContainText("原始视图");
+    // 值没丢：原始视图（轻轨右端的“原始”）里还是“说话方式”的值。
+    await entryPage(page).locator("[data-entry-looks]").getByRole("radio", {name: "原始"}).click();
     await expect(entryPage(page).locator("[data-raw-initial]")).toContainText("爱说“哼”。");
 });
 
@@ -293,7 +296,7 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
     await expect(layoutEditor(page)).toHaveCount(0);
     const notice = entryPage(page).getByRole("alert").filter({hasText: "先提交或放弃“人物”的版式改动"});
     await expect(notice).toHaveCount(0);
-    await layoutEdit(page).click();
+    await startLayoutEdit(page);
     await expect(notice).toBeVisible();
     await expect(layoutEditor(page)).toHaveCount(0);
 
@@ -303,7 +306,7 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
     await discardLayoutDraft(page);
     await selectTab(tab(page, "形象"));
     await expect(notice).toHaveCount(0);
-    await layoutEdit(page).click();
+    await startLayoutEdit(page);
     await expect(layoutEditor(page)).toBeVisible();
     await expect(notice).toHaveCount(0);
     // 没有改动：按钮写“取消”，回到阅读视图。
@@ -356,7 +359,7 @@ test("场景 8：只有版式稿时刷新页面，直接回到人物分页的编
 test("场景 9：富文本里照用户视图画——人物资料是真的资料卡，没填的背景写字段的提示、填了的说话方式写值；悬停块出名字（author-ui.md 输出 55）", async ({page}) => {
     await openEntry(page);
     await tab(page, "人物").click();
-    await layoutEdit(page).click();
+    await startLayoutEdit(page);
     await expect(layoutEditor(page)).toBeVisible();
     if ((await modeSwitch(page).getAttribute("data-text-mode")) !== "rich") await modeSwitch(page).getByText("富文本", {exact: true}).click();
     await expect(modeSwitch(page)).toHaveAttribute("data-text-mode", "rich");
