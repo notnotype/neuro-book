@@ -14,6 +14,8 @@ import {DEFAULT_CLIENT} from "../shared/contracts";
 import {LegacyCancels, SESSION_HEADER} from "./cancels";
 import {failed, GUIDE_TOOL, guideText, instructionsFor, namedTools, toolList, toolResult} from "./tools";
 
+/** 外部对话的客户端名：审批卡写它。 */
+const CHAT_CLIENT = "Codex";
 /** 等用户批准时隔多久发一条进度。 */
 const PROGRESS_MS = 10_000;
 /** 一次写整章或整卷正文放得下；SDK 缺省 4 MiB。 */
@@ -29,12 +31,18 @@ const refused = (status: number, code: string, message: string): Response => Res
 
 /**
  * 进 SDK 之前的核对。带 `Origin` 的只可能是网页：宿主的分发层放行本应用页面的来源，这里不放，应用里显示的第三方网页内容也发不进来。
- * `Authorization` 留给以后由 NeuroBook 启动的外部 Agent 的会话凭据，现在就拒绝：不然启用那天之前，带着凭据的请求会被当成普通连接。
+ * `Authorization` 只认 NeuroBook 发给外部对话的凭据：认不出就拒绝，不退成普通连接，否则作废的凭据会换一个会话接着写。
  */
-function gate(request: Request): Response | null {
+function gate(request: Request, agent: ExternalAgentService): Response | null {
     if (request.headers.has("origin")) return refused(403, "origin-not-allowed", "Web pages cannot use this endpoint.");
-    if (request.headers.has("authorization")) return refused(401, "credential-not-supported", "This endpoint does not take credentials.");
+    if (request.headers.has("authorization") && chatOf(request, agent) === null) return refused(401, "credential-invalid", "This credential is not valid here.");
     return null;
+}
+
+/** 请求带的凭据属于哪场外部对话；没带或认不出为 null。 */
+function chatOf(request: Request, agent: ExternalAgentService): ReturnType<ExternalAgentService["chat"]> {
+    const token = /^Bearer (\S+)$/iu.exec(request.headers.get("authorization") ?? "")?.[1];
+    return token === undefined ? null : agent.chat(token);
 }
 
 export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (request: Request) => Promise<Response> {
@@ -44,8 +52,10 @@ export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (
     const handler = createMcpHandler(async ({requestInfo}) => {
         const url = new URL(requestInfo!.url);
         const session = requestInfo!.headers.get(SESSION_HEADER);
-        const client = url.searchParams.get("client") ?? DEFAULT_CLIENT;
-        const reference = url.searchParams.get("project");
+        // 带凭据的连接是哪个客户端、哪本作品只看那场对话，不看地址。
+        const chat = chatOf(requestInfo!, agent);
+        const client = chat === null ? url.searchParams.get("client") ?? DEFAULT_CLIENT : CHAT_CLIENT;
+        const reference = chat === null ? url.searchParams.get("project") : chat.project;
         const project = reference === null ? null : await agent.project(reference);
         const missing = reference !== null && project === null && !url.searchParams.has("discovered") ? reference : null;
 
@@ -72,7 +82,9 @@ export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (
                 const tool = (await tools()).tools.get(params.name);
                 if (tool === undefined) return failed("not-external-tool", `没有 ${params.name} 这个工具，或它没有开放给外部 Agent。`);
                 const token = params._meta?.progressToken;
-                const result = await agent.call({client, project: project?.id ?? null, tool: tool.id, args: params.arguments ?? {}}, {signal, onWaiting: () => {
+                // Codex 把自己的条目 id 放在这里，工具卡与审批卡据此对上同一个条目。
+                const item = params._meta?.["callId"];
+                const result = await agent.call({client, project: project?.id ?? null, tool: tool.id, args: params.arguments ?? {}, ...(chat === null ? {} : {chat: {id: chat.id, item: typeof item === "string" ? item : null}})}, {signal, onWaiting: () => {
                     if (token === undefined) return;
                     let progress = 0;
                     const tick = (): void => {
@@ -99,7 +111,7 @@ export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (
     });
 
     return async (request) => {
-        const stopped = gate(request);
+        const stopped = gate(request, agent);
         if (stopped !== null) return stopped;
         const response = await handler.fetch(request);
         if (!needsSession(request, response)) return response;

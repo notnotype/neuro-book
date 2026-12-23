@@ -16,6 +16,8 @@ const ItemSchema = Type.Object({
     id: Type.String({minLength: 1}),
     /** 调用方自报的客户端名；查不到时为空串。 */
     client: Type.String(),
+    /** 来自哪场外部对话、它的哪个条目；对话开着的窗口据此把卡放在对话里。 */
+    chat: Type.Optional(Type.Object({id: Type.String(), item: Type.Union([Type.Null(), Type.String()])}, {additionalProperties: false})),
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.String(), /** 书名；没有起书名、身份文件读不出时为 null，界面写短名。 */ title: Type.Union([Type.Null(), Type.String()])}, {additionalProperties: false})]),
     /** 工具 id。 */
     tool: Type.String({minLength: 1}),

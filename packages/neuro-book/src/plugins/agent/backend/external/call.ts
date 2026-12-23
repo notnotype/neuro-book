@@ -12,6 +12,7 @@ import {normalizeToolResult, toolArgumentProblems, toolEffect, toolInfo} from "@
 import type {SettingsService} from "nbook/shared/settings";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
+import type {ExternalCallChat} from "../../shared/contracts";
 import {CALL_ID_PATTERN, externalProblem, RESULT_HEAD_BYTES, RESULT_LIMIT_BYTES} from "../../shared/external";
 import {agentSettings} from "../../shared/settings";
 import {sessionArtifacts} from "../resources";
@@ -43,6 +44,7 @@ export interface CallInput {
     readonly args: Readonly<Record<string, unknown>>;
     /** 用同一个调用号再发一次：上一次可能已经执行过。 */
     readonly resend?: true;
+    readonly chat?: ExternalCallChat;
 }
 
 export interface CallOutput {
@@ -65,6 +67,8 @@ export interface CallOptions {
     readonly signal: AbortSignal;
     /** 开始等用户批准时调一次。 */
     readonly onWaiting?: () => void;
+    /** 等到了结局时调一次，在执行（或交回失败）之前。`tool` 是工具 id。 */
+    readonly onApprovalEnded?: (tool: string, end: ApprovalEnd) => void;
 }
 
 /** 一轮（取锁到放锁）的结局：有了结果，或要先问用户。 */
@@ -115,6 +119,7 @@ export class ExternalCalls {
         if (first.kind === "done") return first.outcome;
         options.onWaiting?.();
         const end = await this.options.approvals.request(first.request, options.signal);
+        options.onApprovalEnded?.(first.request.tool, end);
         if (end.kind !== "allowed") return this.#notApproved(first.request, input, end);
         const second = await this.#round(input, options.signal, true);
         if (second.kind === "ask") throw new Error("an approved external call asked again");
@@ -220,6 +225,7 @@ export class ExternalCalls {
             return {kind: "ask", request: {
                 session,
                 client: this.options.sessions.clientOf(session) ?? "",
+                ...(input.chat === undefined ? {} : {chat: input.chat}),
                 project: context.project === undefined ? null : await this.options.sessions.project(context.project),
                 callId: input.callId,
                 tool: declaration.id,

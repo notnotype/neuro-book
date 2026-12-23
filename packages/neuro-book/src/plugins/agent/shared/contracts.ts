@@ -265,12 +265,17 @@ export interface ExternalCallResult {
     readonly details?: unknown;
 }
 
+/** 一次调用来自哪场外部对话；`item` 是 Codex 的条目 id，请求没带时为 null。 */
+export interface ExternalCallChat {
+    readonly id: string;
+    readonly item: string | null;
+}
+
 /**
  * 外部 Agent 的调用（docs/specs/agent/external.md），给同进程的入口用（MCP 服务端）：与远程合同 `nbook.agent/external` 同一份实现、
  * 同一套会话、审批与并发规则；多出来的是远程合同带不了的图片与“在等用户批准”的回告。
  *
- * 入口只负责说清是哪个客户端、哪本作品，不碰会话：以后 NeuroBook 启动的外部 Agent 把调用写进它自己的对话时，换的是这里的会话，
- * 入口不用改。
+ * 入口只负责说清是哪个客户端、哪本作品，不碰会话；NeuroBook 自己启动的外部对话带着凭据来，入口用 `chat` 认出是哪一场。
  */
 export interface ExternalAgentService {
     /** 按 id、短名或目录找已登记的作品。 */
@@ -278,8 +283,10 @@ export interface ExternalAgentService {
     /** 能调的工具；`project` 是作品 id，没有作品时为 null。 */
     tools(project: string | null): Promise<readonly ExternalToolItem[]>;
     guide(project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide>;
-    /** 在（客户端名、作品）的外部会话里调一次工具，会话没有就建。每次都是新的调用，没有重发。`onWaiting`：开始等用户批准。 */
-    call(input: {readonly client: string; readonly project: string | null; readonly tool: string; readonly args: Readonly<Record<string, unknown>>}, options: {readonly signal: AbortSignal; readonly onWaiting?: () => void}): Promise<ExternalCallResult>;
+    /** 凭据属于哪场外部对话（external-sessions.md 输出 10）；认不出或已作废为 null。`project` 是它绑定的作品 id。 */
+    chat(credential: string): {readonly id: string; readonly project: string | null} | null;
+    /** 在（客户端名、作品）的外部会话里调一次工具，会话没有就建；带 `chat` 时用那场对话自己的外部会话。每次都是新的调用，没有重发。`onWaiting`：开始等用户批准。 */
+    call(input: {readonly client: string; readonly project: string | null; readonly tool: string; readonly args: Readonly<Record<string, unknown>>; readonly chat?: ExternalCallChat}, options: {readonly signal: AbortSignal; readonly onWaiting?: () => void}): Promise<ExternalCallResult>;
 }
 
 export const externalAgentKey: ServiceKey<ExternalAgentService> = defineServiceKey<ExternalAgentService>("nbook.agent/external-agent");

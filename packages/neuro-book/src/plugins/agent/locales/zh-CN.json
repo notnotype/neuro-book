@@ -190,6 +190,10 @@
         "requestTraceHeaders": {
             "title": "记录请求头",
             "description": "记下每次发出的请求头，凭据类的值换成 [REDACTED]。自定义网关把凭据放在别的头里时遮不住，所以缺省关着。"
+        },
+        "codexPath": {
+            "title": "Codex 程序的位置",
+            "description": "和 Codex 说话时用哪个 Codex。留空时用电脑上装好的那个；找不到时在这里写 codex 可执行文件的完整路径。"
         }
     },
     "settingsSections": {
@@ -211,6 +215,9 @@
                 },
                 "resume": {
                     "title": "继续"
+                },
+                "codex": {
+                    "title": "Codex"
                 }
             }
         },
@@ -704,6 +711,9 @@
         },
         "session-groups": {
             "title": "会话"
+        },
+        "external-chats": {
+            "title": "Codex"
         }
     },
     "editorPages": {
@@ -748,6 +758,9 @@
                     "category": "帮助"
                 }
             }
+        },
+        "open-codex": {
+            "title": "和 Codex 说话"
         }
     },
     "state": {
@@ -1142,6 +1155,9 @@
             "shell": "后台命令「{{command}}」正在运行",
             "plugin": "{{label}}「{{name}}」正在运行",
             "agent": "子代理「{{name}}」正在运行"
+        },
+        "chat": {
+            "running": "Codex 对话「{{title}}」正在运行"
         }
     },
     "tasks": {
@@ -1200,5 +1216,75 @@
             "unreachable": "连不上会话，稍后重新打开这一页再试",
             "other": "打不开这个会话（{{code}}）"
         }
+    },
+    "externalChats": {
+        "welcome": "和 Codex 说话",
+        "starters": {
+            "read": "读一下最近写的一章，说说节奏",
+            "fix": "找出最近一章里前后不一致的地方",
+            "list": "列出这本书里还没收回的伏笔"
+        },
+        "loadFailed": "这场对话没有读出来",
+        "listFailed": "对话列表没有取到（{{code}}）",
+        "sendFailed": "没有发出去（{{code}}）",
+        "actionFailed": "没有成功（{{code}}）",
+        "stopping": "NeuroBook 正在关闭",
+        "projectGone": "这部作品已经不在书架上",
+        "otherProject": "这场对话属于另一部作品，在那边才能打开这个文件",
+        "archived": "已归档",
+        "restore": "恢复",
+        "removeTitle": "删除「{{title}}」？",
+        "removeDescription": "删掉之后找不回来。Codex 自己的历史里还留着这场对话。",
+        "remove": "删除",
+        "retry": "重试",
+        "guide": "查看安装说明",
+        "locate": "填写程序位置",
+        "approval": {
+            "expired": "没等到批准，没有执行",
+            "disabled": "外部 Agent 的调用已关掉，没有执行"
+        },
+        "failure": {
+            "not-installed": {
+                "title": "没找到 Codex",
+                "message": "装好 Codex 并登录一次，再回来重试。装在别处的，可以填写它的位置。"
+            },
+            "not-logged-in": {
+                "title": "Codex 还没有登录",
+                "message": "在终端运行 codex login，登录后重试。"
+            },
+            "usage-limit": {
+                "title": "Codex 的额度用完了",
+                "message": "等额度恢复后再试。"
+            },
+            "model-unavailable": {
+                "title": "你的账号用不了这个模型",
+                "message": "在 Codex 里换一个模型再试。"
+            },
+            "tools-unavailable": {
+                "title": "NeuroBook 的工具没有接上",
+                "message": "再发一次试试；还不行就重启 NeuroBook。"
+            },
+            "memory-not-isolated": {
+                "title": "这一版 Codex 不能单独关掉记忆",
+                "message": "更新 Codex 后再试。"
+            },
+            "thread-gone": {
+                "title": "Codex 那边已经没有这场对话了",
+                "message": "请新开一场。"
+            },
+            "network": {
+                "title": "连不上 Codex 的服务",
+                "message": "检查网络后再发一次。"
+            },
+            "start-failed": {
+                "title": "Codex 没有启动成功",
+                "message": "重试一次；还不行就更新 Codex。"
+            },
+            "failed": {
+                "title": "Codex 出错了",
+                "message": "再发一次试试。"
+            }
+        },
+        "resetsAt": "{{time}} 恢复。"
     }
 }

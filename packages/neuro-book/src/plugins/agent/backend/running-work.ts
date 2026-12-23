@@ -78,3 +78,8 @@ export function agentRunningWork(sources: AgentRunningWorkSources): ReadonlyArra
     }
     return items;
 }
+
+/** 在跑的外部对话（external-sessions.md 输出 18），每场一项。 */
+export function chatsRunningWork(titles: readonly string[]): readonly RunningWorkItem[] {
+    return titles.map((title) => ({text: agentText("work.chat.running", {title})}));
+}

@@ -8,7 +8,7 @@ import {randomUUID} from "node:crypto";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {JsonValue, ToolEffect} from "@notnotype/nb-harness/kernel/contracts";
 
-import type {ExternalProject} from "../../shared/contracts";
+import type {ExternalCallChat, ExternalProject} from "../../shared/contracts";
 
 /** 没有人应答时等多久。外部 Agent 的超时要比它长（设置页生成的配置按它写）。 */
 export const APPROVAL_WAIT_MS = 5 * 60_000;
@@ -17,6 +17,8 @@ export const APPROVAL_WAIT_MS = 5 * 60_000;
 export interface ApprovalRequest {
     readonly session: string;
     readonly client: string;
+    /** 来自哪场外部对话、它的哪个条目（external-sessions.md 输出 11 到 13）；别的外部调用没有。 */
+    readonly chat?: ExternalCallChat;
     readonly project: ExternalProject | null;
     readonly callId: string;
     /** 工具 id。 */
@@ -121,6 +123,11 @@ export class ExternalApprovals {
             if (other.item.session === session && other.item.tool === tool && JSON.stringify(other.item.remember) === same) other.end({kind: "allowed"});
         }
         return "ok";
+    }
+
+    /** 撤下一场外部对话在等的事项：它停了，或它的 Codex 没了。 */
+    cancelChat(chat: string): void {
+        for (const entry of [...this.#pending.values()]) if (entry.item.chat?.id === chat) entry.end({kind: "cancelled"});
     }
 
     /** 总开关关掉：在等的都不执行。 */

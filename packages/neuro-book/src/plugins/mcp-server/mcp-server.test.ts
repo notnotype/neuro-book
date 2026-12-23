@@ -254,10 +254,10 @@ describe("入口的核对", () => {
         expect((await post({})).status).toBe(200);
     });
 
-    test("带凭据的得 401，不当成普通连接", async () => {
+    test("带着认不出的凭据得 401，不当成普通连接", async () => {
         const response = await post({authorization: "Bearer x"});
         expect(response.status).toBe(401);
-        expect(await response.json()).toMatchObject({code: "credential-not-supported"});
+        expect(await response.json()).toMatchObject({code: "credential-invalid"});
     });
 
     test("正文不是 JSON：类型不对得 415，写坏了得 JSON-RPC 的解析错误；过大得 413", async () => {

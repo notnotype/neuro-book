@@ -30,6 +30,7 @@ function endpoint(tools: readonly ExternalToolItem[], result: ExternalCallResult
         project: async () => null,
         tools: async () => tools,
         guide: async () => ({project: null, rules: [], guide: {work: "", writing: ""}}),
+        chat: () => null,
         call: async (input) => {
             calls.push(input.tool);
             return result;
