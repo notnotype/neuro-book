@@ -28,7 +28,7 @@ export interface EditorLayoutHost {
     /** 画出来的文档：拖动中可能是预览；缺省就是 `document`。 */
     rendered?(): LayoutDoc;
     /** `flush`：立刻存（手势）；缺省合并着存（打开、关闭、切标签）。 */
-    apply(operation: (current: LayoutDoc) => LayoutResult, options?: {readonly flush?: boolean}): LayoutResult;
+    apply(operation: (current: LayoutDoc) => LayoutResult, options?: {readonly flush?: boolean; readonly rebase?: boolean}): LayoutResult;
     readonly policy: LayoutPolicy;
 }
 
@@ -77,7 +77,7 @@ export function createEditorPanels(host: EditorLayoutHost): EditorPanels {
         // 文档校验保证有编辑组；活动编辑组没记下时（新文档）取树序第一个。
         return doc.currentEditor !== null && isEditor(doc, doc.currentEditor) ? doc.currentEditor : (panels.value[0]?.id ?? "");
     });
-    const ok = (operation: (doc: LayoutDoc) => LayoutResult, options?: {readonly flush?: boolean}): boolean => host.apply(operation, options).ok;
+    const ok = (operation: (doc: LayoutDoc) => LayoutResult, options?: {readonly flush?: boolean; readonly rebase?: boolean}): boolean => host.apply(operation, options).ok;
 
     const tabs: PanelTabs = {
         panels,
@@ -85,7 +85,8 @@ export function createEditorPanels(host: EditorLayoutHost): EditorPanels {
         insert: (panel, tabId, index) => ok((doc) => (isEditor(doc, panel) ? insertTab(doc, {panel, tab: refOf(tabId), index}) : notFound(panel))),
         replace: (tabId, next) => ok((doc) => replaceTab(doc, {tab: editorTabKey(tabId), next: refOf(next)})),
         remove: (tabId) => ok((doc) => removeTab(doc, editorTabKey(tabId))),
-        activate: (tabId) => ok((doc) => activateTab(doc, editorTabKey(tabId))),
+        // 换活动标签不动树，不写回尺寸意图：换场景时紧跟着要激活标签，那一刻量到的尺寸还是上一个场景的。
+        activate: (tabId) => ok((doc) => activateTab(doc, editorTabKey(tabId)), {rebase: false}),
         move: (tabId, panel, index, options) => ok((doc) => (isEditor(doc, panel) ? moveTabToStrip(doc, {tab: editorTabKey(tabId), panel, index, ...(options?.activate === undefined ? {} : {activate: options.activate})}, host.policy) : notFound(panel)), {flush: true}),
         moveToEdge: (tabId, target) => {
             const key = editorTabKey(tabId);
@@ -105,7 +106,7 @@ export function createEditorPanels(host: EditorLayoutHost): EditorPanels {
     };
     const tree: PanelTree = {
         current,
-        setCurrent: (panel) => ok((doc) => setCurrentEditor(doc, panel)),
+        setCurrent: (panel) => ok((doc) => setCurrentEditor(doc, panel), {rebase: false}),
         openAtEdge: (panel, edge) => {
             const id = host.policy.newId("panel");
             return ok((doc) => {
@@ -170,5 +171,5 @@ export function createMemoryEditorPanels(seed: LayoutDoc = firstDoc()): MemoryEd
         return result;
     };
     const panels = createEditorPanels({document: () => doc.value, apply, policy});
-    return {...panels, ready: shallowRef(true), acceptSaveGate: () => undefined, flush: () => undefined, document: () => doc.value, apply};
+    return {...panels, ready: shallowRef(true), acceptSaveGate: () => undefined, acceptTabInfo: () => undefined, flush: () => undefined, document: () => doc.value, apply};
 }

@@ -601,12 +601,23 @@
             "named": "故事线：{{name}}"
         }
     },
+    "titlebarItems": {
+        "line": {
+            "title": "故事线",
+            "main": "主线",
+            "follow": "按章节自动",
+            "tooltip": "选正在看的故事线"
+        }
+    },
     "state": {
         "hasPending": {
             "reason": "没有待处理的问题"
         },
         "lineReady": {
             "reason": "还没读到线表"
+        },
+        "multiLine": {
+            "reason": "作品只有一条故事线"
         }
     },
     "revisions": {

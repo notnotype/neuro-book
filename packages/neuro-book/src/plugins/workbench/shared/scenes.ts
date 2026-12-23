@@ -34,10 +34,19 @@ export type ScenePanelMode = "hidden" | "collapsed-on-demand" | "visible";
 /** Agent 在该场景下的呈现方式：`floating` 按需浮动窗唤出；`stage` 升格为主舞台；`docked` 停靠右栏。 */
 export type SceneAgentMode = "floating" | "stage" | "docked";
 
+/**
+ * 编辑区里哪些标签算这个场景的：`manuscript` 是文件（正文与资料），`canon` 是设定的页面，`all` 不筛。
+ * 筛掉的标签只是这个场景里不画，仍开着、仍保活。
+ */
+export type SceneTabScope = "manuscript" | "canon" | "all";
+
+/** 设定页面的 id 都以它开头：`tabScope: "canon"` 按它认。 */
+export const CANON_PAGE_PREFIX = "nbook.canon.";
+
 export const SCENE_ID_MAX_LENGTH = 128;
 const SCENE_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/u;
 
-/** 首批三个内置场景的贡献 id（`order`: 写作 10、设定 20、Agent 30）。 */
+/** 工作台自带的三个场景（`order`: 写作 10、设定 20、Agent 30）；因果 25、编排 28 由剧情插件贡献（`plot/shared/scenes.ts`）。 */
 export const WRITING_SCENE_ID = "nbook.scene.writing";
 export const CANON_SCENE_ID = "nbook.scene.canon";
 export const AGENT_SCENE_ID = "nbook.scene.agent";
@@ -52,6 +61,42 @@ const CANON_ENTRIES_VIEW = "nbook.canon.entries";
 const CANON_PENDING_VIEW = "nbook.canon.pending";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
 const AGENT_CONVERSATION_VIEW = "nbook.agent.conversation";
+const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
+
+/** 场景动作用到的工作台命令；实现在 `web/commands/`。 */
+export const TOGGLE_SCENE_VIEW_COMMAND = "nbook.view.toggle-scene-view";
+export const TOGGLE_STAGE_EDITOR_COMMAND = "nbook.view.toggle-stage-editor";
+const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
+/** 别的插件与场景声明要读的工作台公开状态（`web/state/public-state.ts`）。 */
+export const WORKBENCH_MODE_STATE = "nbook.workbench/mode";
+export const WORKBENCH_ACTIVE_SCENE_STATE = "nbook.workbench/activeScene";
+export const SCENE_SIDEBAR_VIEW_STATE = "nbook.workbench/sceneSidebarView";
+export const SCENE_AUX_VIEW_STATE = "nbook.workbench/sceneAuxView";
+
+const Name = Type.String({pattern: "\\S"});
+
+/** 顶栏右侧一个场景最多几枚动作：再多就该进菜单或岛头。 */
+export const SCENE_ACTIONS_MAX = 2;
+
+/**
+ * 场景在顶栏右侧的一枚高频动作：点了执行命令，其余都是读公开状态画出来的样子，动作自己不带逻辑。
+ * 命令不在目录里（贡献它的插件没启用），或 `args.viewId` 指的视图没有登记时，这一枚不画。
+ */
+export const SceneActionSchema = Type.Object({
+    /** 场景内唯一；`data-titlebar-scene-action` 写它。 */
+    id: Type.String({pattern: "^[a-z][a-z0-9-]*$", maxLength: 64}),
+    title: TextSchema,
+    icon: Name,
+    command: Type.Object({id: Name, args: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false}),
+    /** 按下态：布尔键为真，或字符串键等于 `value`。不写就是普通按钮，没有按下态。 */
+    toggled: Type.Optional(Type.Union([Name, Type.Object({key: Name, value: Type.String()}, {additionalProperties: false})])),
+    /** 计数：数字键，大于 0 才画。 */
+    badge: Type.Optional(Name),
+    /** 提醒微点：布尔键为真时画；有计数时只画计数。 */
+    dot: Type.Optional(Name),
+}, {additionalProperties: false});
+
+export type SceneActionDecl = DeepReadonly<Static<typeof SceneActionSchema>>;
 
 export const SceneDeclarationSchema = Type.Object({
     /** 场景显示名（界面文字值，未填时登记补约定键 `scenes.<本地 id>.title`）。 */
@@ -82,6 +127,23 @@ export const SceneDeclarationSchema = Type.Object({
     agentMode: Type.Optional(Type.Union([Type.Literal("floating"), Type.Literal("stage"), Type.Literal("docked")])),
     /** 当 `primaryRegion` 为 `auxiliarybar` 时，默认是否同时显示编辑区作为对照；默认 false，可按需展开。 */
     showEditorWithStage: Type.Optional(Type.Boolean()),
+    /**
+     * 场景的主画布是编辑区里的这张页面（页面 id，不带参数的单例页面）：每次进入都落到它，不看上次停在哪。
+     * 与它同一个插件的页面算这个场景的；打开别的东西时换到认领它的场景。
+     */
+    stageSurface: Type.Optional(Name),
+    /** 进入场景、而它没有记着的标签也没有属于它的标签时，打开这张页面。有 `stageSurface` 时不用写。 */
+    defaultPage: Type.Optional(Name),
+    /** 标签条里画哪些标签；缺省 `all`。有 `stageSurface` 时按它的插件算，不看这一项。 */
+    tabScope: Type.Optional(Type.Union([Type.Literal("manuscript"), Type.Literal("canon"), Type.Literal("all")])),
+    /** 主画布那一组不画标签条与面包屑。并排打开的另一组仍有标签条，不然关不掉。 */
+    hideEditorTabs: Type.Optional(Type.Boolean()),
+    /** 右栏里可以按需打开的视图：平时右栏收着，`nbook.view.toggle-scene-view` 或打开视图的命令把它展开成右岛。 */
+    onDemandAuxViews: Type.Optional(Type.Array(Name, {maxItems: 8})),
+    /** 左岛可以换着看的侧栏视图；第一个是缺省的那个，应当在 `sidebarContainer` 里。 */
+    sidebarTabs: Type.Optional(Type.Array(Name, {maxItems: 8})),
+    /** 顶栏右侧的高频动作。 */
+    titlebarActions: Type.Optional(Type.Array(SceneActionSchema, {maxItems: SCENE_ACTIONS_MAX})),
 }, {additionalProperties: false});
 
 export type SceneDeclaration = DeepReadonly<Static<typeof SceneDeclarationSchema>>;
@@ -99,6 +161,8 @@ export function validateSceneContribution(descriptor: ContributionDescriptor): s
         const first = [...Value.Errors(SceneDeclarationSchema, descriptor.declaration)][0];
         return `场景 ${id} 的声明不合格：${first === undefined ? "" : `${first.instancePath === "" ? "/" : first.instancePath}：${first.message}`}`;
     }
+    const actions = (descriptor.declaration as SceneDeclaration).titlebarActions ?? [];
+    if (new Set(actions.map((action) => action.id)).size !== actions.length) return `场景 ${id} 的声明不合格：titlebarActions 里有重复的 id`;
     return null;
 }
 
@@ -116,7 +180,7 @@ export const scenesPoint: ContributionPointDefinition = {
     validate: validateSceneContribution,
 };
 
-/** 首批三个内置场景：写作、设定、Agent。 */
+/** 工作台自带的三个场景：写作、设定、Agent。 */
 export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: typeof WORKBENCH_SCENES_POINT; readonly id: string; readonly declaration: SceneDeclaration}> = [
     {
         capability: WORKBENCH_SCENES_POINT,
@@ -134,6 +198,25 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             showStatusBar: false,
             focusEditor: true,
             agentMode: "floating",
+            tabScope: "manuscript",
+            sidebarTabs: [CANON_CHAPTERS_VIEW, CANON_ENTRIES_VIEW],
+            onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
+            titlebarActions: [
+                {
+                    id: "reference",
+                    title: workbenchText("scenes.writing.actions.reference"),
+                    icon: "i-lucide-book-marked",
+                    command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CANON_ENTRIES_VIEW}},
+                    toggled: {key: SCENE_SIDEBAR_VIEW_STATE, value: CANON_ENTRIES_VIEW},
+                },
+                {
+                    id: "cheat",
+                    title: workbenchText("scenes.writing.actions.cheat"),
+                    icon: "i-lucide-scroll-text",
+                    command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
+                    toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
+                },
+            ],
         },
     },
     {
@@ -152,6 +235,17 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             showActivityBar: false,
             showStatusBar: false,
             agentMode: "floating",
+            tabScope: "canon",
+            titlebarActions: [
+                {
+                    id: "pending",
+                    title: workbenchText("scenes.canon.actions.pending"),
+                    icon: "i-lucide-circle-alert",
+                    command: {id: SET_PART_HIDDEN_COMMAND, args: {part: "panel"}},
+                    toggled: "nbook.workbench/panelVisible",
+                    badge: "nbook.canon/pendingCount",
+                },
+            ],
         },
     },
     {
@@ -170,6 +264,16 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             showStatusBar: false,
             agentMode: "stage",
             showEditorWithStage: false,
+            tabScope: "all",
+            titlebarActions: [
+                {
+                    id: "stage-editor",
+                    title: workbenchText("scenes.agent.actions.stageEditor"),
+                    icon: "i-lucide-columns-2",
+                    command: {id: TOGGLE_STAGE_EDITOR_COMMAND},
+                    toggled: "nbook.workbench/stageEditorOpen",
+                },
+            ],
         },
     },
 ];

@@ -24,7 +24,7 @@ test.beforeAll(async () => {
     const projectDir = join(tmp, "Book");
     const stateRoot = join(tmp, "state");
     const id = randomUUID();
-    const files: Record<string, string> = {".nbook/project.json": JSON.stringify({schema: 1, id}), "notes/a.md": "第一章\n"};
+    const files: Record<string, string> = {".nbook/project.json": JSON.stringify({schema: 1, id}), "notes/a.md": "第一章\n", "notes/b.md": "第二份\n第二行\n"};
     for (const [path, text] of Object.entries(files)) {
         await mkdir(dirname(join(projectDir, path)), {recursive: true});
         await writeFile(join(projectDir, path), text);
@@ -43,8 +43,16 @@ test.afterAll(async () => {
 const shell = (page: Page) => page.locator("[data-workbench-shell]");
 const titlebar = (page: Page) => page.locator("[data-workbench-titlebar]");
 const capsule = (page: Page) => page.locator("[data-companion-capsule]");
-const companionToggle = (page: Page) => titlebar(page).locator("[data-titlebar-companion]:visible");
-const stageEditorToggle = (page: Page) => titlebar(page).locator("[data-titlebar-stage-editor]:visible");
+const companionWindow = (page: Page) => page.locator("[data-writing-companion]");
+const stageEditorToggle = (page: Page) => titlebar(page).locator('[data-titlebar-scene-action="stage-editor"]');
+const editorTab = (page: Page, name: string) => page.locator("[data-editor-tab]").filter({hasText: `${name}.md`});
+const SCENES = ["writing", "canon", "causal", "arrange", "agent"];
+
+/** 点场景条里的一段，等外壳换过去。 */
+async function selectScene(page: Page, name: string): Promise<void> {
+    await titlebar(page).locator(`[data-titlebar-scene-switch] [data-value="nbook.scene.${name}"]`).click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", `nbook.scene.${name}`);
+}
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
@@ -71,7 +79,7 @@ test("默认进写作景：没有状态栏；写作助手收起成右下角的�
     await expect(page.locator("[data-chapters-view]")).toBeVisible();
 
     await expect(capsule(page)).toBeVisible();
-    await expect(companionToggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(companionWindow(page)).toHaveAttribute("data-mode", "collapsed");
 
     const notice = page.locator("[data-notification-stack] [role='status']").filter({hasText: NOTICE_TITLE});
     await expect(notice).toBeVisible();
@@ -83,14 +91,13 @@ test("默认进写作景：没有状态栏；写作助手收起成右下角的�
     }).toBe(true);
 
     await capsule(page).click();
-    await expect(companionToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(companionWindow(page)).toHaveAttribute("data-mode", "float");
     await expect(capsule(page)).toHaveCount(0);
 });
 
 test("Agent 景：右栏仅展示 Bot 列表且无底部“Bot / 会话”切换导航、默认直达主 Bot；别处在编辑区打开对话时对照文档自动展开（输出 48）", async ({page}) => {
     await open(page);
-    await titlebar(page).locator('[data-titlebar-scene-switch] [data-value="nbook.scene.agent"]').click();
-    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
+    await selectScene(page, "agent");
     await expect(page.locator("[data-messages-page=bot]")).toBeVisible();
     await expect(page.locator("[data-messages-nav]")).toHaveCount(0);
     await expect(page.locator('[data-messages-contact][aria-current="true"]')).toBeVisible();
@@ -111,4 +118,60 @@ test("写作景里用命令打开文件视图：场景画不出它，换到 IDE 
     await page.getByRole("option", {name: /^文件$/}).first().click();
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
     await expect(page.locator('[data-explorer-row="project://notes"]')).toBeVisible();
+});
+
+test("五个场景来回换：顶栏三段都不移动，写作景仍停在第二份、标签一个不少；因果与编排直接是画布、没有标签条（输出 46）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page);
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    for (const name of ["a", "b"]) {
+        const row = page.locator(`[data-explorer-row="project://notes/${name}.md"]`);
+        if (await row.count() === 0) await page.locator('[data-explorer-row="project://notes"]').click();
+        await row.dblclick();
+        await expect(editorTab(page, name)).toHaveAttribute("aria-selected", "true");
+    }
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
+    // 写作景记着自己停在哪（刚打开时是欢迎页），不跟着 IDE 模式走：在这里换到第二份。
+    await editorTab(page, "b").click();
+    await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
+
+    const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));
+    const before = await boxes();
+    expect(before[1]!.x + before[1]!.width / 2).toBeCloseTo(720, 0);
+    for (const name of [...SCENES.slice(1), "writing"]) {
+        await selectScene(page, name);
+        expect(await boxes(), name).toEqual(before);
+        if (name === "causal" || name === "arrange") {
+            await expect(page.locator(name === "causal" ? "[data-beat-net]" : "[data-story-beat-arrange]")).toBeVisible();
+            await expect(page.locator("[data-editor-tab]:visible")).toHaveCount(0);
+        }
+    }
+    await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
+    await expect(editorTab(page, "a")).toBeVisible();
+});
+
+test("390 宽：场景条是一枚下拉、右端是 IDE 按钮，页面不横向滚动；场景动作在作品菜单里点得到；明暗按钮换整页（输出 46）", async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await open(page);
+    await expect(titlebar(page).locator("[data-titlebar-scene-switch]")).toHaveCount(0);
+    const dropdown = titlebar(page).locator("[data-titlebar-scene-dropdown]");
+    await dropdown.click();
+    await expect(page.getByRole("menuitemcheckbox")).toHaveCount(SCENES.length);
+    await page.getByRole("menuitemcheckbox", {name: "Agent"}).click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+    await titlebar(page).locator("[data-titlebar-project]").click();
+    const action = page.getByRole("menuitemcheckbox", {name: "对照文档"});
+    await expect(action).toHaveAttribute("aria-checked", "false");
+    await action.click();
+    await expect(page.locator("[data-editor-group-active]")).toBeVisible();
+
+    const root = page.locator("html");
+    const appearance = await root.getAttribute("data-nb-appearance");
+    await titlebar(page).locator("[data-titlebar-appearance]").click();
+    await expect(root).toHaveAttribute("data-nb-appearance", appearance === "dark" ? "light" : "dark");
+    await titlebar(page).locator("button[data-titlebar-mode-switch]").click();
+    await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
 });

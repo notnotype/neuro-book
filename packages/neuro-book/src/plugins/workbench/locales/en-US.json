@@ -98,12 +98,6 @@
         "nativeEditing": "The focused input handles undo itself",
         "scenesLabel": "Workbench scenes",
         "moreScenes": "More scenes",
-        "companion": "Writing Assistant",
-        "companionTitle": "Expand or collapse the writing assistant",
-        "writingReference": "Canon Ref",
-        "writingReferenceTitle": "Toggle canon entries in the sidebar",
-        "stageEditor": "Split Doc",
-        "stageEditorTitle": "Toggle side-by-side document reference",
         "modes": {
             "label": "Workbench mode",
             "scene": "Scene",
@@ -112,6 +106,11 @@
             "ideTitle": "IDE mode",
             "switchToIde": "Switch to full IDE mode",
             "switchToScene": "Switch to Scene mode"
+        },
+        "noSidebar": "This scene has no sidebar",
+        "appearance": {
+            "toLight": "Switch to light",
+            "toDark": "Switch to dark"
         }
     },
     "categories": {
@@ -172,6 +171,12 @@
                 },
                 "toggle-companion": {
                     "title": "Expand or Collapse Writing Assistant"
+                },
+                "toggle-scene-view": {
+                    "title": "Toggle Scene View"
+                },
+                "toggle-stage-editor": {
+                    "title": "Toggle Documents Beside Conversation"
                 }
             },
             "settings": {
@@ -435,6 +440,9 @@
         },
         "hasNotifications": {
             "reason": "There are no notifications"
+        },
+        "sceneStage": {
+            "reason": "The current scene is not built around the conversation"
         }
     },
     "themes": {
@@ -712,21 +720,33 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with the floating writing assistant and canon reference on demand"
+            "description": "Focused prose editor and chapter outline, with the writing assistant, canon reference and scene notes on demand",
+            "actions": {
+                "reference": "Canon reference",
+                "cheat": "Scene notes"
+            }
         },
         "canon": {
             "title": "Canon",
-            "description": "Browse and edit world entries, with pending items and revisions on demand"
+            "description": "Browse and edit world entries, with pending items and revisions on demand",
+            "actions": {
+                "pending": "Pending"
+            }
         },
         "agent": {
             "title": "Agent",
-            "description": "Spacious conversation and bot stage, with side-by-side document reference on demand"
+            "description": "Spacious conversation and bot stage, with side-by-side document reference on demand",
+            "actions": {
+                "stageEditor": "Documents"
+            }
         }
     },
     "sceneCommands": {
         "pickScene": "Select Workbench Scene",
         "pickPlaceholder": "Type a scene name to switch",
         "noScenes": "No workbench scenes available",
-        "unknownScene": "No such workbench scene: {{sceneId}}"
+        "unknownScene": "No such workbench scene: {{sceneId}}",
+        "viewNotOffered": "The current scene does not offer this view",
+        "noCompanion": "No writing assistant available"
     }
 }

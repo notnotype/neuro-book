@@ -603,12 +603,23 @@
             "named": "Story line: {{name}}"
         }
     },
+    "titlebarItems": {
+        "line": {
+            "title": "Story line",
+            "main": "Main line",
+            "follow": "By chapter",
+            "tooltip": "Choose the storyline you are viewing"
+        }
+    },
     "state": {
         "hasPending": {
             "reason": "Nothing is pending"
         },
         "lineReady": {
             "reason": "The line table is not read yet"
+        },
+        "multiLine": {
+            "reason": "The work has a single storyline"
         }
     },
     "revisions": {

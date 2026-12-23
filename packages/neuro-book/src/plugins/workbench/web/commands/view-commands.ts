@@ -153,6 +153,15 @@ function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | n
         const hit = findTab(doc, viewKey(viewId));
         if (hit !== null && !isFloating(doc, hit.panel)) {
             const region = regionOf(doc, hit.panel);
+            // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
+            if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
+                scenes.actions.showSidebarView(scene.id, viewId);
+                return DONE;
+            }
+            if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
+                scenes.actions.setAuxView(scene.id, viewId);
+                return DONE;
+            }
             if (region === "panel") {
                 scenes.actions.setScenePanelOpen(scene.id, true);
             } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (scene.declaration.agentMode ?? "floating") === "floating" && (companionAvailable?.() ?? true)) {

@@ -57,7 +57,7 @@ const ITEM_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/u;
 
 /**
  * 两个条目贡献点的登记校验：只看这一条声明本身。id 的前缀由内核按贡献点的 `idPrefix` 核对（同视图）；同 id 的两条由内核
- * 一起拒绝。标题栏的条目只放在右侧操作区。
+ * 一起拒绝。标题栏的 `left` 是作品名右边的胶囊，只在场景模式里画；`right` 是 IDE 模式右侧的条目区。
  */
 export function itemValidator(point: WorkbenchItemsPoint): (descriptor: ContributionDescriptor) => string | null {
     return (descriptor) => {
@@ -68,7 +68,6 @@ export function itemValidator(point: WorkbenchItemsPoint): (descriptor: Contribu
             const first = [...Value.Errors(ItemDeclarationSchema, descriptor.declaration)][0];
             return `条目 ${id} 的声明不合格：${first === undefined ? "" : `${first.instancePath === "" ? "/" : first.instancePath}：${first.message}`}`;
         }
-        if (point === WORKBENCH_TITLEBAR_ITEMS_POINT && (descriptor.declaration as ItemDeclaration).alignment !== "right") return `标题栏的条目只放在右侧：${id}`;
         return null;
     };
 }

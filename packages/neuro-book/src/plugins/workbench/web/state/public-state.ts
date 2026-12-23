@@ -11,6 +11,7 @@ import type {PublicBindings} from "nbook/shared/store/public";
 
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "./layout-doc-store";
+import {sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneStore} from "./scene-store";
 
 export const workbenchState = definePublicState("nbook.workbench", {
@@ -28,6 +29,12 @@ export const workbenchState = definePublicState("nbook.workbench", {
     mode: {type: "string", unready: "scene"},
     /** 当前激活的场景 id。 */
     activeScene: {type: "string", unready: ""},
+    /** 场景模式里左岛此刻看的视图（场景声明了 `sidebarTabs` 时）与右栏按需打开着的视图；没有或在 IDE 模式里是空串。 */
+    sceneSidebarView: {type: "string", unready: ""},
+    sceneAuxView: {type: "string", unready: ""},
+    /** 当前场景以对话为主舞台（Agent 景）；它旁边的对照文档开着没有。 */
+    sceneStage: {type: "boolean", unready: false, reason: workbenchText("state.sceneStage.reason")},
+    stageEditorOpen: {type: "boolean", unready: false},
 });
 
 export function workbenchStateBindings(
@@ -51,6 +58,8 @@ export function workbenchStateBindings(
         const id = store?.state.currentPanel ?? null;
         return id !== null && store !== null && store !== undefined && store.state.doc.floats.some((float) => float.panel === id);
     });
+    const scene = computed(() => (scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null));
+    const stage = computed(() => scene.value?.declaration.primaryRegion === "auxiliarybar");
     return {
         layoutReady: ready,
         nonPhone: computed(() => ready.value),
@@ -64,5 +73,9 @@ export function workbenchStateBindings(
         focusedPart: computed(() => (panelIsFloating.value ? "float" : (region.value ?? (current.value?.role === "tool" ? "tool" : "editor")))),
         mode: computed(() => scenes?.state.mode ?? "ide"),
         activeScene: computed(() => scenes?.state.activeSceneId ?? ""),
+        sceneSidebarView: computed(() => (scene.value === null ? "" : (sceneSidebarView(scene.value, scenes!.state.ephemeral) ?? ""))),
+        sceneAuxView: computed(() => (scene.value === null ? "" : (sceneAuxView(scene.value, scenes!.state.ephemeral) ?? ""))),
+        sceneStage: stage,
+        stageEditorOpen: computed(() => stage.value && scenes!.state.ephemeral.stageEditorOpen),
     };
 }

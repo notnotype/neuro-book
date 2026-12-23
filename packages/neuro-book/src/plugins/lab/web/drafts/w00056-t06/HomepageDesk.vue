@@ -206,6 +206,7 @@ const editorPanels: EditorPanelsService = {
     ...createEditorPanels({document: () => doc.value, apply: (operation) => apply(operation), policy: POLICY}),
     ready: shallowRef(true),
     acceptSaveGate: () => undefined,
+    acceptTabInfo: () => undefined,
     flush: () => undefined,
 };
 const area = createEditorArea({

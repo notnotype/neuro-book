@@ -703,5 +703,23 @@
         "droppedTitle": "放弃待定：{{text}}",
         "reopenedTitle": "重开决策：{{text}}",
         "supersededTitle": "以新决策取代：{{text}}"
+    },
+    "scenes": {
+        "causal": {
+            "title": "因果",
+            "description": "整屏看剧情的前因后果，伏笔、知情与待定在左侧",
+            "actions": {
+                "dualView": "对照编排",
+                "decisions": "待定与约束"
+            }
+        },
+        "arrange": {
+            "title": "编排",
+            "description": "整屏把剧情拍排进章节，按需展开本章小抄",
+            "actions": {
+                "dualView": "双屏对照",
+                "cheat": "本章小抄"
+            }
+        }
     }
 }

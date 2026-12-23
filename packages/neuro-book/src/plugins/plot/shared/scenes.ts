@@ -1,0 +1,61 @@
+/**
+ * 剧情插件的两个工作场景：因果、编排（docs/specs/ui/workbench-shell.md 输出 46）。声明写在插件描述（`../plugin.ts`）的顶层贡献里，
+ * 工作台的场景目录只收顶层声明。id 用工作台约定的 `nbook.scene.*`，与自带的三个场景排在一条场景条上；标题因此写明，补不了约定键。
+ */
+
+import {SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
+import type {SceneDeclaration} from "nbook/plugins/workbench/shared/contracts";
+
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND} from "./sidebar";
+import {plotText} from "./text";
+
+export const CAUSAL_SCENE_ID = "nbook.scene.causal";
+export const ARRANGE_SCENE_ID = "nbook.scene.arrange";
+
+/** 设定插件的“故事”视图：剧情页的入口在它顶部（`canon.sidebar-items`），设定景里不画那几条。 */
+const STORY_VIEW = "nbook.canon.entries";
+
+const PLOT_SCENE = {
+    primaryRegion: "editor",
+    sidebarContainer: `view:${STORY_VIEW}`,
+    visibleViews: [STORY_VIEW],
+    panel: "hidden",
+    showActivityBar: false,
+    showStatusBar: false,
+    agentMode: "floating",
+    hideEditorTabs: true,
+} as const satisfies Partial<SceneDeclaration>;
+
+export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
+    [CAUSAL_SCENE_ID]: {
+        ...PLOT_SCENE,
+        title: plotText("scenes.causal.title"),
+        description: plotText("scenes.causal.description"),
+        icon: "i-lucide-network",
+        order: 25,
+        stageSurface: CAUSAL_NET_PAGE,
+        titlebarActions: [
+            {id: "dual-view", title: plotText("scenes.causal.actions.dualView"), icon: "i-lucide-columns-2", command: {id: OPEN_DUAL_VIEW_COMMAND}},
+            {id: "decisions", title: plotText("scenes.causal.actions.decisions"), icon: "i-lucide-circle-help", command: {id: OPEN_DECISIONS_COMMAND}},
+        ],
+    },
+    [ARRANGE_SCENE_ID]: {
+        ...PLOT_SCENE,
+        title: plotText("scenes.arrange.title"),
+        description: plotText("scenes.arrange.description"),
+        icon: "i-lucide-columns-3",
+        order: 28,
+        stageSurface: CHAPTER_ARRANGE_PAGE,
+        onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
+        titlebarActions: [
+            {id: "dual-view", title: plotText("scenes.arrange.actions.dualView"), icon: "i-lucide-columns-2", command: {id: OPEN_DUAL_VIEW_COMMAND}},
+            {
+                id: "cheat",
+                title: plotText("scenes.arrange.actions.cheat"),
+                icon: "i-lucide-scroll-text",
+                command: {id: TOGGLE_SCENE_VIEW_COMMAND, args: {viewId: CHAPTER_CHEAT_VIEW}},
+                toggled: {key: SCENE_AUX_VIEW_STATE, value: CHAPTER_CHEAT_VIEW},
+            },
+        ],
+    },
+};

@@ -22,8 +22,8 @@ import {workbenchText} from "./text";
 
 export {OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
 export type {ViewContainerDeclaration, ViewDeclaration, ViewLocation} from "./views";
-export {AGENT_SCENE_ID, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID} from "./scenes";
-export type {SceneAgentMode, SceneDeclaration, ScenePanelMode, ScenePrimaryRegion, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
+export {AGENT_SCENE_ID, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID} from "./scenes";
+export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, ScenePanelMode, ScenePrimaryRegion, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
 // 条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层与无项目首页贡献点：定义与校验在各自的模块，其它插件只从这里引用（跨插件运行时导入只能指向 shared/contracts）。
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
@@ -401,11 +401,28 @@ export interface EditorSaveGate {
 export const editorTabKey = (tabId: string): string => `tab:${tabId}`;
 
 /** 编辑器要的工作台服务：结构操作，加上“文档读到了没有”与存盘前的关卡。 */
+/**
+ * 编辑器交给工作台的标签信息：布局文档里只有标签 id，场景要按标签开着什么决定画不画、停在哪（docs/specs/ui/workbench-shell.md 输出 46）。
+ * 三个读取都是响应式的。
+ */
+export interface EditorTabInfo {
+    /** 标签的地址：文件地址，或 `page://<页面 id>`；没有这个标签时是 null。 */
+    address(tabId: string): string | null;
+    /** 激活标签，走编辑器自己的结算（未裁决的输入先交给文档）；被拒绝时是 false。 */
+    activate(tabId: string): boolean;
+    /** 页面此刻能不能打开：贡献它的插件交付了实现。 */
+    pageAvailable(pageId: string): boolean;
+    /** 打开单例页面，已开着的就激活；被拒绝时是 false。 */
+    openPage(pageId: string): boolean;
+}
+
 export interface EditorPanelsService extends EditorPanels {
     /** 布局文档读完了；在此之前结构操作没有文档可改。 */
     readonly ready: Readonly<Ref<boolean>>;
     /** 存盘前的关卡（“副作用与数据”）：先写 `editor.tabs`，它失败时布局不写。 */
     acceptSaveGate(gate: EditorSaveGate | null): void;
+    /** 编辑器区建好时交出标签信息，拆掉时交 null。没交之前场景不筛标签。 */
+    acceptTabInfo(info: EditorTabInfo | null): void;
     /** 让布局现在走一次保存（连同关卡）。 */
     flush(): void;
 }

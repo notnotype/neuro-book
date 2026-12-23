@@ -36,6 +36,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"}],
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
+    ["nbook.plot.chapter-cheat", {title: "本章小抄", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     ["nbook.agent.conversation", {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -44,7 +45,8 @@ const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
 ]);
 
 const BASE_EPHEMERAL: SceneEphemeralState = {
-    referenceOpen: false,
+    sidebarView: {},
+    auxView: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
@@ -104,9 +106,23 @@ describe("单树非破坏场景投影", () => {
         expect(projected.doc.panels[INITIAL_EDITOR_PANEL]?.tabs).toEqual(doc.panels[INITIAL_EDITOR_PANEL]?.tabs);
 
         // 打开写作景“设定参考”后侧栏无缝切到设定条目树，不修改原文档
-        const withRef = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, referenceOpen: true}}, 1600);
+        const withRef = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}}}, 1600);
         expect(withRef.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.entries");
         expect(withRef.removedPanels.has("section:nbook.canon.entries")).toBe(false);
+    });
+
+    it("写作景按需打开右栏的视图：右岛只有它，消息视图不出现、右侧不留窄轨；场景没有备着的视图打不开", () => {
+        const doc = makeProductDoc();
+        const cheat = "nbook.plot.chapter-cheat";
+        const projected = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, auxView: {[WRITING_SCENE_ID]: cheat}}}, 1440);
+        expect(projected.doc.panels.auxiliarybar?.hidden).toBeFalsy();
+        expect(projected.doc.panels.auxiliarybar?.activeContainer).toBe(`view:${cheat}`);
+        expect(projected.hideAuxiliaryRail).toBe(true);
+        const visible = effectiveVisibleTabs(projected.doc, {sizes: {}, preview: null, removed: projected.removedPanels, maximized: null, fillers: new Set()});
+        expect(visible.has("view:nbook.agent.conversation")).toBe(false);
+
+        const refused = projectSceneLayout(doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, auxView: {[CANON_SCENE_ID]: cheat}}}, 1440);
+        expect(refused.doc.panels.auxiliarybar?.hidden).toBe(true);
     });
 
     it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {

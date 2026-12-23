@@ -202,6 +202,20 @@ export const editorBrowserPlugin: PluginDefinition = {
                 report,
             });
             context.signal.addEventListener("abort", () => session.dispose(), {once: true});
+            // 场景按标签开着什么决定画不画、停在哪：布局文档里只有标签 id，地址由这里给。
+            const panels = context.services.require(editorPanelsKey);
+            const stopTabInfo = watch(session.area, (area) => {
+                panels.acceptTabInfo(area === null ? null : {
+                    address: (tabId) => area.groups.attributes.value.get(tabId)?.address ?? null,
+                    activate: (tabId) => area.activate(tabId).ok,
+                    pageAvailable: (id) => pages.available(id),
+                    openPage: (id) => area.openPage(id, {restore: pages.declaration(id)?.restore === true}).ok,
+                });
+            }, {immediate: true, flush: "sync"});
+            context.signal.addEventListener("abort", () => {
+                stopTabInfo();
+                panels.acceptTabInfo(null);
+            }, {once: true});
 
             // 页面标签（输出 33）：把页面此刻给的标题记到要恢复的标签上（刷新后还没点开的标签靠它显示名字）；标签关掉了就丢掉
             // 它的 `state`。两件事都跟着“现在有哪些页面标签”走，放在一个副作用里。
@@ -424,7 +438,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                         }),
                         head: defineComponent({
                             name: "EditorGroupHeadPart",
-                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}},
+                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}, strip: {type: Boolean, default: true}, tabShown: {type: Function as PropType<(tabId: string) => boolean>, default: undefined}},
                             setup: (props) => () => {
                                 const currentArea = session.area.value;
                                 if (currentArea === null) return null;
@@ -433,7 +447,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {

@@ -1476,7 +1476,8 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     justify-content: space-between;
     gap: 6px;
     min-width: 0;
-    padding: var(--space-2) var(--space-3);
+    /* 右岛的底条到窗口右下角：收着的写作搭子占着那里时让开它。 */
+    padding: var(--space-2) max(var(--space-3), var(--workbench-corner-reserve, 0px)) var(--space-2) var(--space-3);
     border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 65%, transparent);
     background: transparent;
 }

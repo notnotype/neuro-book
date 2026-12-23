@@ -86,6 +86,12 @@ export function partCommands(
                         scenes.actions.setSceneSidebarHidden(sceneId, nextHidden);
                         return DONE;
                     }
+                    // 右栏在浮动 Agent 的场景里只放按需打开的视图：显示就是打开第一个，藏起就是收起。没有这样的视图时照旧改 IDE 的布局。
+                    const onDemand = scenes.state.activeScene?.declaration.onDemandAuxViews ?? [];
+                    if (part === "auxiliarybar" && onDemand[0] !== undefined) {
+                        scenes.actions.setAuxView(sceneId, nextHidden ? null : onDemand[0]);
+                        return DONE;
+                    }
                 }
                 // 选择期间布局可能换了：按执行这一刻的可见性切换。
                 store.actions.setPartHidden(part, nextHidden);

@@ -177,23 +177,23 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
     await page.keyboard.press("Escape");
     await expect(wizard(page)).toHaveCount(0);
 
-    // 选的偏好是新作品的缺省（输出 6）：没打开过的作品以 IDE 模式开始，纯手搓时没有写作助手，标题栏里也没有它的入口。
+    // 选的偏好是新作品的缺省（输出 6）：没打开过的作品以 IDE 模式开始，纯手搓时没有写作助手。
     const shell = page.locator("[data-workbench-shell]");
-    const companionToggle = page.locator("[data-workbench-titlebar] [data-titlebar-companion]:visible");
+    const companionWindow = page.locator("[data-writing-companion]");
     await page.goto(new URL(`/?project=${encodeURIComponent("长夜行")}`, url).href);
     await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
     await expect(shell).toHaveAttribute("data-workbench-mode", "ide");
-    await expect(companionToggle).toHaveCount(0);
+    await expect(companionWindow).toHaveCount(0);
     await expect(page.locator("[data-companion-capsule]")).toHaveCount(0);
     // 作品还没有自己的记录：改设置当场跟随。换成场景模式与深度共创，写作助手的浮窗展开；换成轻量协作，收成胶囊。
     const writePreferences = async (defaultMode: string, aiAssist: string): Promise<void> =>
         writeFile(join(stateRoot, "settings.json"), JSON.stringify({...await readSettings(), "nbook.onboarding/defaultMode": defaultMode, "nbook.onboarding/aiAssist": aiAssist}));
     await writePreferences("scene", "deep");
     await expect(shell).toHaveAttribute("data-workbench-mode", "scene");
-    await expect(companionToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(companionWindow).toHaveAttribute("data-mode", "float");
     await writePreferences("scene", "light");
     await expect(page.locator("[data-companion-capsule]")).toBeVisible();
-    await expect(companionToggle).toHaveAttribute("aria-pressed", "false");
+    await expect(companionWindow).toHaveAttribute("data-mode", "collapsed");
 });
 
 test("填写自己的密钥：真的建服务商、设密钥、向本机端点发一次请求测连通，连通后设为默认写作帮手；重测不重复建", async ({page}) => {

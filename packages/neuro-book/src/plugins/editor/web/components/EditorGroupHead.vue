@@ -3,7 +3,7 @@
 import {Button, ContextMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 import TitleActions from "nbook/ui/menus/TitleActions.vue";
@@ -59,7 +59,11 @@ const props = withDefaults(defineProps<{
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
-}>(), {pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, frameActions: () => [], toolbarToggle: null});
+    /** 画不画标签条那一行；场景的主画布不画（docs/specs/ui/workbench-shell.md 输出 46），提示条照样有。 */
+    strip?: boolean;
+    /** 这个标签列不列进标签条：场景只列属于它的。不给时全都列。 */
+    tabShown?: ((tabId: string) => boolean) | undefined;
+}>(), {strip: true, tabShown: undefined, pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, frameActions: () => [], toolbarToggle: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -87,7 +91,7 @@ const group = computed(() => props.area.groups.shown.value.find((candidate) => c
 const active = computed(() => props.area.groups.activeGroup.value === props.groupId);
 
 const tabs = computed((): TabItem[] => {
-    const shown = (group.value?.tabs ?? []).map((tab) => ({tab, page: pageIdOf(tab.address), label: tabLabel(props.area, tab, port, props.pages), detail: tab.kind === "file" ? fileDetail(props.area, tab.address, port) : null}));
+    const shown = (group.value?.tabs ?? []).filter((tab) => props.tabShown?.(tab.id) ?? true).map((tab) => ({tab, page: pageIdOf(tab.address), label: tabLabel(props.area, tab, port, props.pages), detail: tab.kind === "file" ? fileDetail(props.area, tab.address, port) : null}));
     // 同名提示只看文件标签（输出 56）。
     const hints = tabHints(shown.flatMap(({tab, page, label, detail}) => (page === null && tab.kind === "file" ? [{id: tab.id, label, detail, address: tab.address, editor: tab.editor}] : [])), {
         root: (scheme) => (scheme === "project" ? t("root.project") : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme))),
@@ -135,14 +139,16 @@ const tabMenuItems = computed((): ContextMenuItem[] => {
 const stripRow = ref<HTMLElement | null>(null);
 const stripWidth = ref<number | null>(null);
 let observer: ResizeObserver | null = null;
-onMounted(() => {
-    const element = stripRow.value;
+// 这一行随场景出现与消失，跟着元素换。
+watch(stripRow, (element) => {
+    observer?.disconnect();
+    observer = null;
     if (element === null || typeof ResizeObserver !== "function") return;
     observer = new ResizeObserver(() => {
         stripWidth.value = element.clientWidth > 0 ? element.clientWidth : null;
     });
     observer.observe(element);
-});
+}, {flush: "post"});
 onBeforeUnmount(() => observer?.disconnect());
 
 /** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
@@ -172,7 +178,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             <span class="editor-group-head__notice-text">{{ port.t(area.notice.value) }}</span>
             <Button size="sm" variant="ghost" @click="area.dismissNotice()">{{ t("area.dismiss") }}</Button>
         </p>
-        <div ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId">
+        <div v-if="strip" ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId">
             <EditorTabBar
                 class="editor-group-head__tabs"
                 :tabs="tabs"

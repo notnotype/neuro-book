@@ -37,11 +37,13 @@ import {VIEW_TAG_IDS} from "../shared/declarations";
 import {
     CAUSAL_NET_PAGE,
     CHAPTER_ARRANGE_PAGE,
+    CHAPTER_CHEAT_VIEW,
     DECISIONS_PAGE,
     LEDGER_PAGE,
     OPEN_ARRANGE_COMMAND,
     OPEN_CAUSAL_NET_COMMAND,
     OPEN_DECISIONS_COMMAND,
+    OPEN_DUAL_VIEW_COMMAND,
     OPEN_LEDGER_COMMAND,
     OPEN_SECRETS_COMMAND,
     SECRETS_PAGE,
@@ -56,17 +58,14 @@ import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {tableTitle} from "./pages";
 import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
 
-export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
+export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
 export const GOALS_PAGE = "nbook.plot.goals";
 export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** IDE 全书剧情准全屏沉浸大画布浮层（F-1）命令与浮层 id。 */
 export const OPEN_CANVAS_COMMAND = "nbook.plot.open-canvas";
 export const CANVAS_OVERLAY_ID = "nbook.plot.canvas-overlay";
 /** 原生 nb-layout「本章剧情小抄」视图与呼出命令。 */
-export const CHAPTER_CHEAT_VIEW = "nbook.plot.chapter-cheat";
 export const OPEN_CHAPTER_CHEAT_COMMAND = "nbook.plot.open-chapter-cheat";
-/** F-3：原生 nb-layout 全书双视图分屏联动命令（左因果网 + 右章节编排）。 */
-export const OPEN_DUAL_VIEW_COMMAND = "nbook.plot.open-dual-view";
 /** 资源管理器活页夹章节右键直达命令。 */
 export const REVEAL_IN_ARRANGE_COMMAND = "nbook.plot.reveal-in-arrange";
 export const REVEAL_IN_CAUSAL_NET_COMMAND = "nbook.plot.reveal-in-causal-net";

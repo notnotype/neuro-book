@@ -527,6 +527,8 @@ const valueNow = computed(() => (props.window ? Math.round(((props.window.from +
 
 <style scoped>
 .bnrail {
+    /* 缩放在轨的末端，正是窗口右下角：场景里收着的写作搭子占着那里时让开它（`--workbench-corner-reserve`，IDE 模式里没有）。 */
+    --bnrail-tail: max(6px, var(--workbench-corner-reserve, 0px));
     position: absolute;
     z-index: 5;
     display: flex;
@@ -545,7 +547,7 @@ const valueNow = computed(() => (props.window ? Math.round(((props.window.from +
     flex-direction: row;
     align-items: stretch;
     height: 46px;
-    padding: 0 6px 0 14px;
+    padding: 0 var(--bnrail-tail) 0 14px;
     border-top: var(--border-w) solid var(--divider);
 }
 
@@ -553,7 +555,7 @@ const valueNow = computed(() => (props.window ? Math.round(((props.window.from +
 .bnrail.is-v {
     flex-direction: column;
     width: 46px;
-    padding: 12px 0 6px;
+    padding: 12px 0 var(--bnrail-tail);
     border-left: var(--border-w) solid var(--divider);
 }
 
@@ -568,13 +570,13 @@ const valueNow = computed(() => (props.window ? Math.round(((props.window.from +
 
 .bnrail.is-thin.is-expanded.is-h {
     height: 46px;
-    padding: 0 6px 0 14px;
+    padding: 0 var(--bnrail-tail) 0 14px;
     box-shadow: 0 -6px 16px -8px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
 .bnrail.is-thin.is-expanded.is-v {
     width: 46px;
-    padding: 12px 0 6px;
+    padding: 12px 0 var(--bnrail-tail);
     box-shadow: -6px 0 16px -8px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 

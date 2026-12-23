@@ -1,0 +1,246 @@
+/**
+ * 每个场景停在哪个编辑器标签（docs/specs/ui/workbench-shell.md 输出 46）：来回换场景与 IDE 模式不丢标签、各回各的；场景只画属于它的标签；
+ * 在场景里明确打开的东西一定看得见。场景 store 用真实 Storage，布局文档与编辑组操作用内存实现（与工作台的是同一份操作），
+ * 编辑器一侧只有“标签 id 到地址”的表：真实的编辑器由 `e2e/workbench-scenes.e2e.ts` 覆盖。
+ */
+
+import {afterAll, afterEach, beforeAll, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
+import {join} from "node:path";
+
+import {shallowRef} from "@vue/reactivity";
+
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID, PLOT_SCENES} from "nbook/plugins/plot/shared/scenes";
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, LEDGER_PAGE} from "nbook/plugins/plot/shared/sidebar";
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {storageWorld} from "nbook/plugins/storage/testing/world";
+import type {StorageWorld} from "nbook/plugins/storage/testing/world";
+
+import {editorTabKey} from "../../shared/contracts";
+import type {EditorTabInfo, PanelTabs} from "../../shared/contracts";
+import {createMemoryEditorPanels} from "../../shared/editor-panels";
+import {AGENT_SCENE_ID, BUILTIN_SCENE_CONTRIBUTIONS, CANON_SCENE_ID, WRITING_SCENE_ID} from "../../shared/scenes";
+import {projectSceneLayout} from "./scene-projection";
+import {buildSceneCatalog, sceneStoreFor} from "./scene-store";
+import type {SceneStore} from "./scene-store";
+import {createSceneTabs} from "./scene-tabs";
+
+let tmp = "";
+let counter = 0;
+const worlds: StorageWorld[] = [];
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-workbench", "scene-tabs");
+});
+afterEach(async () => {
+    for (const world of worlds.splice(0)) for (const result of await world.close()) expect(result).toMatchObject({status: "closed"});
+});
+afterAll(async () => {
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+const CATALOG = buildSceneCatalog([
+    ...BUILTIN_SCENE_CONTRIBUTIONS.map(({capability, id, declaration}) => ({capability, id, plugin: "nbook.workbench", entry: null, location: "browser" as const, declaration})),
+    ...Object.entries(PLOT_SCENES).map(([id, declaration]) => ({capability: "workbench.scenes", id, plugin: "nbook.plot", entry: null, location: "browser" as const, declaration})),
+]);
+
+const CHAPTER = "project://binder/1.md";
+const NOTES = "project://notes/a.md";
+const ENTRY = "page://nbook.canon.entry?linwan";
+const LEDGER = `page://${LEDGER_PAGE}`;
+const CAUSAL = `page://${CAUSAL_NET_PAGE}`;
+const ARRANGE = `page://${CHAPTER_ARRANGE_PAGE}`;
+
+/** 一个窗口：`open` 是用户或别的插件打开一个地址，`split` 在右边另开一组。 */
+async function openWindow(options: {readonly pages?: boolean} = {}) {
+    counter += 1;
+    const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+    worlds.push(world);
+    const hosted: {scenes: SceneStore | null; signal: AbortSignal | null} = {scenes: null, signal: null};
+    const plugin: PluginDefinition = {
+        id: "nbook.workbench",
+        entries: [{
+            id: "browser",
+            location: "browser",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: diagnosticsKey}, {key: storageKey}],
+            activate: (context) => {
+                const scenes = sceneStoreFor(false).create(context, {storage: context.services.require(storageKey), diagnostics: context.services.require(diagnosticsKey)});
+                scenes.actions.acceptScenes(CATALOG);
+                hosted.scenes = scenes;
+                hosted.signal = context.signal;
+                return {};
+            },
+        }],
+    };
+    await world.window("w1", "c1", [plugin], {bound: false});
+    const scenes = hosted.scenes!;
+    await waitUntil("场景记录就绪", () => scenes.state.ready);
+
+    const memory = createMemoryEditorPanels();
+    const addresses = new Map<string, string>();
+    const pages = shallowRef(options.pages ?? true);
+    const info = shallowRef<EditorTabInfo | null>(null);
+    const tabs = createSceneTabs({scenes, document: () => memory.document(), info, signal: hosted.signal!});
+    const {tabs: ops, tree}: {tabs: PanelTabs; tree: typeof memory.tree} = tabs.wrap(memory);
+
+    const open = (address: string, panel = memory.tree.current.value): string => {
+        const existing = [...addresses].find(([, known]) => known === address)?.[0];
+        if (existing !== undefined && memory.tabs.panels.value.some((entry) => entry.tabs.includes(existing))) {
+            ops.activate(existing);
+            return existing;
+        }
+        const id = `t${String(addresses.size + 1)}`;
+        addresses.set(id, address);
+        ops.insert(panel, id, memory.tabs.panels.value.find((entry) => entry.id === panel)!.tabs.length);
+        return id;
+    };
+    info.value = {
+        address: (tabId) => addresses.get(tabId) ?? null,
+        activate: (tabId) => ops.activate(tabId),
+        pageAvailable: () => pages.value,
+        openPage: (id) => open(`page://${id}`) !== "",
+    };
+
+    /** 用户看得见的：每块画出来的编辑组开着什么；空态是 null。 */
+    const seen = (): Array<string | null> => {
+        const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+        const doc = memory.document();
+        const projected = scene === null ? {doc, removedPanels: new Set<string>()} : projectSceneLayout(doc, {scene, ephemeral: scenes.state.ephemeral, tabShown: tabs.shown}, 1440);
+        return memory.tabs.panels.value.filter((entry) => !projected.removedPanels.has(entry.id)).map((entry) => {
+            const active = projected.doc.panels[entry.id]!.active;
+            return active === null ? null : (addresses.get(active.slice("tab:".length)) ?? "?");
+        });
+    };
+    const opened = (): string[] => memory.tabs.panels.value.flatMap((entry) => entry.tabs).map((id) => addresses.get(id)!);
+    const listed = (): string[] => memory.tabs.panels.value.flatMap((entry) => entry.tabs).filter((id) => tabs.shown(editorTabKey(id))).map((id) => addresses.get(id)!);
+    return {scenes, tabs, ops, tree, pages, open, seen, opened, listed, active: () => addresses.get(memory.tabs.panels.value.find((entry) => entry.id === memory.tree.current.value)?.active ?? "") ?? null};
+}
+
+it("换五个场景再回来、场景与 IDE 来回切：标签一个不少，每处都停在离开时的那一个", async () => {
+    const win = await openWindow();
+    win.scenes.actions.setMode("ide");
+    for (const address of [NOTES, ENTRY, CHAPTER]) win.open(address);
+    win.open(ENTRY);
+    expect(win.seen()).toEqual([ENTRY]);
+
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    win.open(CHAPTER);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    expect(win.seen()).toEqual([ENTRY]);
+    win.scenes.actions.selectScene(CAUSAL_SCENE_ID);
+    expect(win.seen()).toEqual([CAUSAL]);
+    win.scenes.actions.selectScene(ARRANGE_SCENE_ID);
+    expect(win.seen()).toEqual([ARRANGE]);
+    win.scenes.actions.selectScene(AGENT_SCENE_ID);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([CHAPTER]);
+    // 命令认的是文档里的活动标签：它就是眼前这一个。
+    expect(win.active()).toBe(CHAPTER);
+
+    win.scenes.actions.setMode("ide");
+    expect(win.seen()).toEqual([ENTRY]);
+    expect(win.opened().sort()).toEqual([NOTES, CHAPTER, ENTRY, CAUSAL, ARRANGE].sort());
+});
+
+it("标签条只列属于场景的标签；没有属于它的标签时画空态，标签都还开着", async () => {
+    const win = await openWindow();
+    win.scenes.actions.setMode("ide");
+    win.open(CHAPTER);
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.listed()).toEqual([CHAPTER]);
+    expect(win.seen()).toEqual([CHAPTER]);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    expect(win.listed()).toEqual([ENTRY]);
+
+    const bare = await openWindow();
+    bare.scenes.actions.setMode("ide");
+    bare.open(LEDGER);
+    bare.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(bare.seen()).toEqual([null]);
+    expect(bare.opened()).toEqual([LEDGER]);
+    // 在空态里再打开同一张页面：它本来就是活动标签，也要显示出来。
+    bare.open(LEDGER);
+    expect(bare.seen()).toEqual([LEDGER]);
+});
+
+it("因果、编排每次进入都落在自己的画布；同插件的页面就地看，正文与设定换到认领它的场景", async () => {
+    const win = await openWindow();
+    win.open(CHAPTER);
+    win.scenes.actions.selectScene(CAUSAL_SCENE_ID);
+    expect(win.tabs.stagePanel()).not.toBeNull();
+    win.open(LEDGER);
+    expect(win.seen()).toEqual([LEDGER]);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    win.scenes.actions.selectScene(CAUSAL_SCENE_ID);
+    expect(win.seen()).toEqual([CAUSAL]);
+
+    win.open(ENTRY);
+    await waitUntil("换到设定景", () => win.scenes.state.activeSceneId === CANON_SCENE_ID);
+    expect(win.seen()).toEqual([ENTRY]);
+    win.scenes.actions.selectScene(ARRANGE_SCENE_ID);
+    win.open(NOTES);
+    await waitUntil("换到写作景", () => win.scenes.state.activeSceneId === WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([NOTES]);
+    win.open(ARRANGE);
+    await waitUntil("换到编排景", () => win.scenes.state.activeSceneId === ARRANGE_SCENE_ID);
+    expect(win.seen()).toEqual([ARRANGE]);
+});
+
+it("编排景里双屏对照先开因果再开编排：留在编排景，两张画布并排，只有主画布那一组没有标签条；关掉主画布会再打开", async () => {
+    const win = await openWindow();
+    win.scenes.actions.selectScene(ARRANGE_SCENE_ID);
+    const arrange = win.open(ARRANGE);
+    // 与 `nbook.plot.open-dual-view` 同样的先后：因果开在当前组，编排挪到右边一组。
+    win.open(CAUSAL);
+    win.ops.moveToEdge(arrange, {kind: "split", panel: win.tree.current.value, edge: "right"});
+    win.ops.activate(arrange);
+    // 决定推迟一个宏任务：等它跑过，再断言没有换场景。
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(win.scenes.state.activeSceneId).toBe(ARRANGE_SCENE_ID);
+    expect(win.seen()).toEqual([CAUSAL, ARRANGE]);
+    expect(win.tabs.stagePanel()).toBe(win.tree.current.value);
+
+    win.ops.remove(arrange);
+    expect(win.seen()).toContain(ARRANGE);
+});
+
+it("主画布的插件还没交付页面时先等着，交付后打开；期间换走了就不再打开", async () => {
+    const win = await openWindow({pages: false});
+    win.open(CHAPTER);
+    win.scenes.actions.selectScene(CAUSAL_SCENE_ID);
+    expect(win.opened()).toEqual([CHAPTER]);
+    win.scenes.actions.selectScene(ARRANGE_SCENE_ID);
+    win.pages.value = true;
+    expect(win.seen()).toEqual([ARRANGE]);
+    expect(win.opened()).not.toContain(CAUSAL);
+});
+
+it("关掉场景里最后一个属于它的标签：不露出别的场景的标签", async () => {
+    const win = await openWindow();
+    win.scenes.actions.setMode("ide");
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    const chapter = win.open(CHAPTER);
+    win.ops.remove(chapter);
+    expect(win.seen()).toEqual([null]);
+    expect(win.opened()).toEqual([ENTRY]);
+});
+
+it("空着的场景换走再回来仍是空态，不把别处的标签当成自己的", async () => {
+    const win = await openWindow();
+    win.scenes.actions.setMode("ide");
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([null]);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([null]);
+    expect(win.listed()).toEqual([]);
+});
