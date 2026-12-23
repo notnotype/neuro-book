@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 新增名单三层展开组件 `AgentChatTree`（一个联系人名下的全部聊天、派出去的活与人设/记忆入口）与类型 `MessagesChat`、`MessagesChatTree`、`MessagesTreeAction`；`MessagesContact` 新增可选字段 `othersUnread` 与 `tree`。
+- 新增委托单组件 `AgentDelegates`（按「需要你 / 进行中 / 已关闭」分组展示全部聊天的派活与确认卡）与类型 `AgentDelegateView`、`AgentDelegatesView`、`AgentDelegatesAction`。
+
+### 改动
+
+- `AgentConversationView`、`AgentMessages`、`AgentMessagesList` 与 `AgentMessagesSegment` 适配名单三层展开、委托单盖层与三岛布局。
+- 升级对 `@notnotype/nb-ui` 的依赖范围至 `^0.6.1`。
+
 ## [0.5.0] - 2026-12-23
 
 ### 不兼容的改动
