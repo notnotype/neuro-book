@@ -4,7 +4,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue";
 
-import {AgentConversationView} from "@notnotype/nb-agent-ui/vue";
+import {AgentConversationView, AgentDelegates} from "@notnotype/nb-agent-ui/vue";
 import type {AgentConversationServices, AgentViewAction, AgentViewRegistry, AgentWelcomeView, StatusLineSetting} from "@notnotype/nb-agent-ui";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
 
@@ -24,8 +24,12 @@ import type {RunResults, SeenErrors} from "./subagents-panel";
 import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 import {useDropTarget} from "@notnotype/nb-layout/vue";
+import {SegmentedControl} from "@notnotype/nb-ui/components";
+import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {referenceText} from "./mentions";
 import type {WorkTray} from "./work-tray";
+import type {Delegates} from "./delegates";
+import {useAgentPageText} from "./text";
 
 const props = defineProps<{
     host: SessionHost;
@@ -70,7 +74,27 @@ const props = defineProps<{
     lesson?: Lesson | null;
     /** “派出去的活”（conversation.md 输出 83，`work-tray.ts`）：bot 的主对话里画在输入框上面，并取代顶栏的子代理入口（输出 43）。 */
     workTray?: WorkTray | null;
+    /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。写作搭子与书房不给。 */
+    delegates?: Delegates | null;
 }>();
+
+const t = useAgentPageText();
+
+// ─── 委托单 ──────────────────────────────────────────────────────────────
+
+const delegatesView = computed(() => props.delegates?.view.value ?? null);
+const delegatesShown = computed(() => props.delegates?.shown.value === true);
+const faces = computed(() => {
+    const waiting = props.delegates?.waiting.value ?? 0;
+    return [
+        {value: "chat", label: t("conversation.delegates.chat")},
+        {value: "delegates", label: t("conversation.delegates.delegates"), ...(waiting > 0 ? {count: waiting} : {})},
+    ];
+});
+function showFace(face: SegmentedControlValue): void {
+    if (face === "delegates") props.delegates?.show();
+    else props.delegates?.hide();
+}
 
 /** bot 的主对话（开着的会话有归属）：子代理入口不画，派出去的活在输入框上面管（输出 43、83）。 */
 const ownedChat = computed(() => props.workTray != null && props.host.owner.value != null);
@@ -221,6 +245,7 @@ defineExpose({
         :attention="props.lesson?.attention.value ?? null"
         :tray="props.workTray?.tray.value ?? null"
         :follow-up="props.workTray?.followUp.value ?? null"
+        :covered="delegatesShown"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
@@ -240,8 +265,17 @@ defineExpose({
                 />
             </Transition>
         </template>
-        <template v-if="!ownedChat" #head-trailing>
+        <template v-if="delegatesView !== null" #cover>
+            <Transition name="delegates-fade">
+                <div v-if="delegatesShown" class="delegates-cover">
+                    <AgentDelegates :view="delegatesView" :renderers="props.renderers" @action="(action) => props.delegates?.handle(action)" />
+                </div>
+            </Transition>
+        </template>
+        <template v-if="!ownedChat || delegatesView !== null" #head-trailing>
+            <SegmentedControl v-if="delegatesView !== null" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
             <SubagentsEntry
+                v-else
                 :profiles="props.subagents.profiles"
                 :seen="props.subagents.seen"
                 :results="props.subagents.results"
@@ -261,6 +295,23 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 委托单盖在聊天上，交叠淡入淡出：聊天不卸载，切回来滚动位置与草稿都在。 */
+.delegates-cover {
+    position: absolute;
+    inset: 0;
+    background: var(--panel-surface, var(--bg-panel));
+}
+.delegates-fade-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+.delegates-fade-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+.delegates-fade-enter-from,
+.delegates-fade-leave-to {
+    opacity: 0;
+}
+
 /* 教学那一条：从下往上浮出（它贴着输入框，来处在下面），收起只淡出。 */
 .lesson-rise-enter-active {
     transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);

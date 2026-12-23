@@ -6,7 +6,7 @@
  */
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-import type {AgentLocale, MessagesAddBot, MessagesContactSection} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContactSection, MessagesTreeAction} from "../../types";
 import type {MessagesSegmentPlacement} from "./placement";
 import AgentMessagesSegment from "./AgentMessagesSegment.vue";
 
@@ -15,12 +15,14 @@ const props = withDefaults(defineProps<{
     expanded: boolean;
     sections: readonly MessagesContactSection[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
+    /** 聊天区开着的会话：名单里展开着的联系人标它下面的那一场。 */
+    selectedSession?: string | null;
     weak?: boolean;
     now: number;
     locale?: AgentLocale;
     /** “添一位 Bot”（AgentAddBot.md）；不给时名单上没有加号。 */
     addBot?: MessagesAddBot | null;
-}>(), {weak: false, locale: undefined, addBot: null});
+}>(), {selectedSession: null, weak: false, locale: undefined, addBot: null});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -32,6 +34,8 @@ const emit = defineEmits<{
     "toggle-expanded": [];
     /** 置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，不先改本地；有了结果调 `settled`（同 AgentMessagesList）。 */
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
+    /** 名单里联系人下面那一层的动作（AgentChatTree）。 */
+    tree: [key: string, action: MessagesTreeAction];
 }>();
 
 defineSlots<{default(): unknown}>();
@@ -159,6 +163,7 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
                     :expanded="props.expanded"
                     :sections="props.sections"
                     :selected="props.selected"
+                    :selected-session="props.selectedSession"
                     :weak="props.weak"
                     :guest="guest"
                     :side="side"
@@ -175,6 +180,7 @@ defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
                     @escape-search="emit('escape-search')"
                     @toggle-expanded="emit('toggle-expanded')"
                     @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
+                    @tree="(key, action) => emit('tree', key, action)"
                 />
             </div>
         </aside>

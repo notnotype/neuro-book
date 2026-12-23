@@ -83,6 +83,8 @@ const props = withDefaults(defineProps<{
     tray?: AgentWorkTrayView | null;
     /** 输入框在追问一件活（标题）：只发文字、发出走 `work.followUp`（AgentConversationComposer）。 */
     followUp?: {readonly title: string} | null;
+    /** `cover` 插槽里有一页盖着头以下的整块：下面的消息流、停靠区与输入框设成 `inert`。 */
+    covered?: boolean;
 }>(), {
     viewMode: undefined,
     teleportTarget: false,
@@ -111,6 +113,8 @@ const slots = defineSlots<{
     "head-trailing"?: () => unknown;
     /** 停靠区与输入框之间，宿主放的一条（操作引导）。随输入框一起：等用户回答、输入框藏起来时也还在。 */
     "composer-top"?: () => unknown;
+    /** 盖在头以下整块上的一页（委托单），宿主自己写 `position: absolute; inset: 0` 与进出场；盖着时同时给 `covered`。 */
+    cover?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -553,139 +557,145 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             </template>
         </AgentConversationHead>
 
-        <div class="acv-body">
-            <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
-            <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
-                <div ref="contentRef" class="acv-stream__content" :class="{'acv-stream__content--welcome': showWelcome}">
-                    <!-- 其余 availability 的说明与恢复动作在输入框上方的横幅里，这里不重复 -->
-                    <p v-if="props.ctx.messages.length === 0 && props.ctx.availability.status === 'loading'" class="acv-stream__empty" role="status">
-                        <Spinner size="sm" :label="t('stream.loading')" />{{ t("stream.loading") }}
-                    </p>
-                    <AgentWelcome
-                        v-else-if="showWelcome"
-                        :welcome="props.welcome!"
-                        :now="props.ctx.now"
-                        :can-open-sessions="slots.sessions !== undefined"
-                        :identity="props.ctx.session?.identity"
-                        :blocked="welcomeBlocked"
-                        @select="selectSession"
-                        @open-sessions="setSessionsOpen(true)"
-                        @starter="fillComposer"
-                        @act="emit('action', {type: 'availability.act', action: $event})"
-                    />
-                    <p v-else-if="props.ctx.messages.length === 0" class="acv-stream__empty">
-                        {{ t("stream.empty") }}
-                    </p>
-
-                    <template v-else>
-                        <!-- 更早的内容：也是开头不完整的第一轮的开头标记 -->
-                        <div v-if="historyRow" class="acv-history" :data-history="historyRow">
-                            <p v-if="historyRow === 'error'" class="acv-history__error" role="alert">
-                                <span class="i-lucide-circle-alert acv-history__icon" aria-hidden="true" />
-                                <span>{{ props.ctx.history.error }}</span>
-                                <Button size="sm" variant="subtle" icon-class="i-lucide-rotate-cw" @click="requestHistory(true)">
-                                    {{ t("history.retry") }}
-                                </Button>
+        <div class="acv-stack">
+            <!-- 盖着时下面整块不可用，不卸载：滚动位置、草稿与向导填到一半的都留着。 -->
+            <div class="acv-main" :inert="props.covered">
+                <div class="acv-body">
+                    <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
+                    <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
+                        <div ref="contentRef" class="acv-stream__content" :class="{'acv-stream__content--welcome': showWelcome}">
+                            <!-- 其余 availability 的说明与恢复动作在输入框上方的横幅里，这里不重复 -->
+                            <p v-if="props.ctx.messages.length === 0 && props.ctx.availability.status === 'loading'" class="acv-stream__empty" role="status">
+                                <Spinner size="sm" :label="t('stream.loading')" />{{ t("stream.loading") }}
                             </p>
-                            <p v-else-if="historyRow === 'loading'" class="acv-history__loading" role="status">
-                                <Spinner size="sm" :label="t('history.loading')" />{{ t("history.loading") }}
+                            <AgentWelcome
+                                v-else-if="showWelcome"
+                                :welcome="props.welcome!"
+                                :now="props.ctx.now"
+                                :can-open-sessions="slots.sessions !== undefined"
+                                :identity="props.ctx.session?.identity"
+                                :blocked="welcomeBlocked"
+                                @select="selectSession"
+                                @open-sessions="setSessionsOpen(true)"
+                                @starter="fillComposer"
+                                @act="emit('action', {type: 'availability.act', action: $event})"
+                            />
+                            <p v-else-if="props.ctx.messages.length === 0" class="acv-stream__empty">
+                                {{ t("stream.empty") }}
                             </p>
-                            <button v-else type="button" class="acv-history__more" @click="requestHistory(true)">
-                                {{ t("history.more") }}
-                            </button>
-                        </div>
 
-                        <!-- 分轮视图 -->
-                        <!-- 线与轮次是内容列的直接子元素（吃到封顶宽度）。线的 v-for 编译成固定在轮次前面的一个片段，线出现或消失时轮次不重新挂载。 -->
-                        <template v-if="currentViewMode === 'turns'">
-                            <template v-for="(group, index) in turnGroups" :key="`${props.ctx.session?.id ?? ''}:${turnKeys.get(group[0]!.id)}`">
-                                <AgentStreamDivider
-                                    v-for="divider in streamDividers.get(group[0]!.id) ?? []"
-                                    :key="divider.kind"
-                                    :kind="divider.kind"
-                                    :at="divider.kind === 'day' ? divider.at : undefined"
-                                    :today="today"
-                                />
-                                <AgentConversationTurn
-                                    :messages="group"
+                            <template v-else>
+                                <!-- 更早的内容：也是开头不完整的第一轮的开头标记 -->
+                                <div v-if="historyRow" class="acv-history" :data-history="historyRow">
+                                    <p v-if="historyRow === 'error'" class="acv-history__error" role="alert">
+                                        <span class="i-lucide-circle-alert acv-history__icon" aria-hidden="true" />
+                                        <span>{{ props.ctx.history.error }}</span>
+                                        <Button size="sm" variant="subtle" icon-class="i-lucide-rotate-cw" @click="requestHistory(true)">
+                                            {{ t("history.retry") }}
+                                        </Button>
+                                    </p>
+                                    <p v-else-if="historyRow === 'loading'" class="acv-history__loading" role="status">
+                                        <Spinner size="sm" :label="t('history.loading')" />{{ t("history.loading") }}
+                                    </p>
+                                    <button v-else type="button" class="acv-history__more" @click="requestHistory(true)">
+                                        {{ t("history.more") }}
+                                    </button>
+                                </div>
+
+                                <!-- 分轮视图 -->
+                                <!-- 线与轮次是内容列的直接子元素（吃到封顶宽度）。线的 v-for 编译成固定在轮次前面的一个片段，线出现或消失时轮次不重新挂载。 -->
+                                <template v-if="currentViewMode === 'turns'">
+                                    <template v-for="(group, index) in turnGroups" :key="`${props.ctx.session?.id ?? ''}:${turnKeys.get(group[0]!.id)}`">
+                                        <AgentStreamDivider
+                                            v-for="divider in streamDividers.get(group[0]!.id) ?? []"
+                                            :key="divider.kind"
+                                            :kind="divider.kind"
+                                            :at="divider.kind === 'day' ? divider.at : undefined"
+                                            :today="today"
+                                        />
+                                        <AgentConversationTurn
+                                            :messages="group"
+                                            :ctx="props.ctx"
+                                            :services="props.services"
+                                            :registry="props.registry"
+                                            :latest="index === turnGroups.length - 1"
+                                            :latest-spoken="index >= latestSpoken"
+                                            :first="index === 0"
+                                            :process-disclosure="props.processDisclosure"
+                                            @action="onAction"
+                                        />
+                                    </template>
+                                </template>
+
+                                <!-- 原始视图：一条消息一个块，系统条目全部可见 -->
+                                <AgentRawView
+                                    v-else
+                                    :messages="props.ctx.messages"
                                     :ctx="props.ctx"
                                     :services="props.services"
                                     :registry="props.registry"
-                                    :latest="index === turnGroups.length - 1"
-                                    :latest-spoken="index >= latestSpoken"
-                                    :first="index === 0"
-                                    :process-disclosure="props.processDisclosure"
                                     @action="onAction"
                                 />
                             </template>
-                        </template>
+                            <AgentWizard v-if="waitingForUser" :pending="blockingInputs" :state="props.ctx.wizardState" @action="onAction" />
+                        </div>
+                    </div>
 
-                        <!-- 原始视图：一条消息一个块，系统条目全部可见 -->
-                        <AgentRawView
-                            v-else
-                            :messages="props.ctx.messages"
-                            :ctx="props.ctx"
-                            :services="props.services"
-                            :registry="props.registry"
-                            @action="onAction"
-                        />
-                    </template>
-                    <AgentWizard v-if="waitingForUser" :pending="blockingInputs" :state="props.ctx.wizardState" @action="onAction" />
+                    <Transition name="acv-fade">
+                        <!-- 按钮浮在消息上：secondary 的底色是半透明的，垫一层不透明的浮层底，下面的字不透出来。 -->
+                        <span v-if="!following && props.ctx.messages.length > 0" class="acv-jump">
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                icon-class="i-lucide-arrow-down"
+                                data-jump-latest
+                                @click="scrollToLatest"
+                            >
+                                {{ t("stream.jumpToLatest") }}
+                            </Button>
+                        </span>
+                    </Transition>
+                    <!-- 叠加的滚动条不占宽度：气泡、输入框、状态栏的右边才对得齐，内容变长时也不重排（docs/specs/workbench/views.md 输出 12）。 -->
+                    <OverlayScrollbar :target="streamRef" />
                 </div>
+
+                <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；同步向导在时收成一条，排在它下面。 -->
+                <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
+                <!-- 有派出去的活时（bot 的主对话，conversation.md 输出 83）停靠区整块画在“派出去的活”那一条的汇总下面；没有时照旧单独画。 -->
+                <AgentWorkTray v-if="trayShown" :key="`tray:${props.ctx.session?.id ?? ''}`" :tray="props.tray!" :locale="props.locale" @action="onAction">
+                    <template #dock>
+                        <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                    </template>
+                </AgentWorkTray>
+                <AgentDock v-else-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
+                <slot name="composer-top" />
+                <AgentConversationComposer
+                    v-show="!waitingForUser"
+                    ref="composerRef"
+                    @escape="emit('escape')"
+                    :ctx="props.ctx"
+                    :services="props.services"
+                    :registry="props.registry"
+                    :layout="props.composerLayout"
+                    :follow-up="props.followUp"
+                    v-bind="{inert: waitingForUser}"
+                    @action="onAction"
+                />
+                <AgentStatusBar
+                    v-if="props.statusBar"
+                    :ctx="props.ctx"
+                    :registry="props.registry"
+                    v-bind="props.statusLine === undefined ? {} : {statusLine: props.statusLine}"
+                    @inspect="openInspector"
+                    @toggle="(id: string) => emit('action', {type: 'statusLine.toggle', id})"
+                    @open-settings="emit('action', {type: 'statusLine.openSettings'})"
+                    @act-reminder="(id: string) => emit('action', {type: 'reminder.act', id})"
+                    @focus-composer="focusComposer"
+                />
             </div>
-
-            <Transition name="acv-fade">
-                <!-- 按钮浮在消息上：secondary 的底色是半透明的，垫一层不透明的浮层底，下面的字不透出来。 -->
-                <span v-if="!following && props.ctx.messages.length > 0" class="acv-jump">
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        icon-class="i-lucide-arrow-down"
-                        data-jump-latest
-                        @click="scrollToLatest"
-                    >
-                        {{ t("stream.jumpToLatest") }}
-                    </Button>
-                </span>
-            </Transition>
-            <!-- 叠加的滚动条不占宽度：气泡、输入框、状态栏的右边才对得齐，内容变长时也不重排（docs/specs/workbench/views.md 输出 12）。 -->
-            <OverlayScrollbar :target="streamRef" />
+            <slot name="cover" />
         </div>
-
-        <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；同步向导在时收成一条，排在它下面。 -->
-        <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
-        <!-- 有派出去的活时（bot 的主对话，conversation.md 输出 83）停靠区整块画在“派出去的活”那一条的汇总下面；没有时照旧单独画。 -->
-        <AgentWorkTray v-if="trayShown" :key="`tray:${props.ctx.session?.id ?? ''}`" :tray="props.tray!" :locale="props.locale" @action="onAction">
-            <template #dock>
-                <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
-            </template>
-        </AgentWorkTray>
-        <AgentDock v-else-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
-        <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
-        <slot name="composer-top" />
-        <AgentConversationComposer
-            v-show="!waitingForUser"
-            ref="composerRef"
-            @escape="emit('escape')"
-            :ctx="props.ctx"
-            :services="props.services"
-            :registry="props.registry"
-            :layout="props.composerLayout"
-            :follow-up="props.followUp"
-            v-bind="{inert: waitingForUser}"
-            @action="onAction"
-        />
-        <AgentStatusBar
-            v-if="props.statusBar"
-            :ctx="props.ctx"
-            :registry="props.registry"
-            v-bind="props.statusLine === undefined ? {} : {statusLine: props.statusLine}"
-            @inspect="openInspector"
-            @toggle="(id: string) => emit('action', {type: 'statusLine.toggle', id})"
-            @open-settings="emit('action', {type: 'statusLine.openSettings'})"
-            @act-reminder="(id: string) => emit('action', {type: 'reminder.act', id})"
-            @focus-composer="focusComposer"
-        />
         <FloatingWindow
             ref="inspectorWindow"
             :open="inspectorOpen"
@@ -750,6 +760,22 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     min-width: 0;
     color: var(--text-main);
     font-size: var(--text-sm);
+}
+
+.acv-stack {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.acv-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* 向导的 60cqh 相对这里。 */

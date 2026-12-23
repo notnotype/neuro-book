@@ -571,4 +571,34 @@ describe("窗口一侧（agent/conversation.md 输出 53）", () => {
         expect(reports).toEqual([]);
         stop.abort();
     });
+
+    test("名单跟着一个 bot 的聊天（输出 2、3、11）：没跟着时是在读；新开、删除交回时名单里已经有它、没有它；别的窗口新开的随事件到；读不到留着上一次的", async () => {
+        const at = await withMain();
+        const stop = new AbortController();
+        const side = createSideChats({bots: at.client, report: () => undefined, signal: stop.signal});
+        const ids = (): string[] => side.list("lyra").items.map((item) => item.chatId);
+        expect(side.list("lyra")).toEqual({state: {kind: "loading"}, items: []});
+        side.follow("lyra");
+        await waitUntil("读到主聊天", () => side.list("lyra").state.kind === "ready");
+        expect(ids()).toEqual(["main"]);
+
+        expect(await side.create("lyra")).toEqual({ok: true, sessionId: "bot-lyra.c1"});
+        expect(ids()).toEqual(["main", "c1"]);
+        ok(await at.client.createChat({botId: "lyra"}));
+        await waitUntil("别的窗口新开的到了", () => {
+            at.w.settings.clock.advance(CHATS_PUSH_MS);
+            return ids().includes("c2");
+        });
+
+        expect(await side.remove("lyra", "c1")).toEqual({ok: true});
+        expect(ids()).toEqual(["main", "c2"]);
+        // 再删一次（两个窗口同时删）：它确实不在了，算成。
+        expect(await side.remove("lyra", "c1")).toEqual({ok: true});
+        expect(await side.create("nobody")).toEqual({ok: false, code: "unknown-bot"});
+
+        side.reload("nobody");
+        await waitUntil("读不到写上码", () => side.list("nobody").state.kind === "failed");
+        expect(side.list("nobody").state).toEqual({kind: "failed", code: "unknown-bot"});
+        stop.abort();
+    });
 });

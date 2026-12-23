@@ -84,6 +84,13 @@
         "openFailed": "人设没有打开",
         "revealFailed": "记忆没有在资源管理器中显示"
     },
+    "chats": {
+        "tooMany": "副聊天满了 100 场，先删一场",
+        "unknownBot": "这个 bot 已经不在了",
+        "storageFailed": "聊天清单存不下来",
+        "createFailed": "没能新开聊天（{{code}}）",
+        "removeFailed": "没能删除这场聊天（{{code}}），什么都没变"
+    },
     "unavailable": {
         "unknownProfile": "找不到岗位 Profile {{key}}",
         "profileUnavailable": "岗位 Profile {{key}} 不可用",

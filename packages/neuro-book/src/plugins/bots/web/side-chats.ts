@@ -1,9 +1,9 @@
 /**
- * 副聊天在窗口里的数据（docs/specs/bots/chats.md 输出 2、5、6、7）：按会话 id 打开一场、它的“看到”、报“看到”。只跟打开过的 bot：第一次
- * 打开某个 bot 的副聊天时才订阅 `chatsChanged`（先订阅再取 `chats`，`onResync` 重取），没开过副聊天的窗口不多取一份。
+ * 几场聊天在窗口里的数据（docs/specs/bots/chats.md 输出 2、3、5、6、7、11）：按会话 id 打开一场、它的“看到”、报“看到”。只跟打开过的 bot：第一次
+ * 打开某个 bot 的副聊天时才订阅 `chatsChanged`（先订阅再取 `chats`，`onResync` 重取），没开过副聊天的窗口不多取一份。名单里展开的 bot 也经这里跟着它的聊天（`list`），新开与删除同样。
  */
 
-import {shallowRef} from "vue";
+import {ref, shallowRef} from "vue";
 
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
@@ -13,7 +13,19 @@ export type OpenSideResult =
     | {readonly ok: true; readonly sessionId: string}
     | {readonly ok: false; readonly code: string; readonly bot?: BotUnavailable; readonly chat?: ChatUnavailableCode};
 
+/** 一个 bot 的几场聊天读到没有；读失败时 `items` 留着上一次读到的。 */
+export type ChatList = {readonly state: {readonly kind: "loading"} | {readonly kind: "ready"} | {readonly kind: "failed"; readonly code: string}; readonly items: readonly ChatItem[]};
+
 export interface SideChats {
+    /** 名单里展开了这个 bot：开始跟着它的聊天。一直跟到入口停止（同打开过副聊天的 bot），收起再展开时手上就有。 */
+    follow(botId: string): void;
+    /** 响应式；没跟着的 bot 是 `loading`。 */
+    list(botId: string): ChatList;
+    reload(botId: string): void;
+    /** 新开一场（chats.md 输出 3）；成了以后 `list` 里已经有它。 */
+    create(botId: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly bot?: BotUnavailable}>;
+    /** 删除一场（输出 11）；成了以后 `list` 里已经没有它。 */
+    remove(botId: string, chatId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
     /** 打开这个 bot 的一场副聊天；这个 bot 没有这一场时得 `unknown-chat`。 */
     open(botId: string, sessionId: string): Promise<OpenSideResult>;
     /** 这一场“看到”的位置，响应式；还没读到、或未读数不出时为 null。 */
@@ -25,7 +37,7 @@ export interface SideChats {
 }
 
 export interface SideChatsOptions {
-    readonly bots: Pick<RemoteClient<typeof botsContract>, "chats" | "openChat" | "markSeen" | "events">;
+    readonly bots: Pick<RemoteClient<typeof botsContract>, "chats" | "openChat" | "createChat" | "removeChat" | "markSeen" | "events">;
     readonly report: (code: string, message: string) => void;
     readonly signal: AbortSignal;
 }
@@ -34,6 +46,15 @@ export function createSideChats(options: SideChatsOptions): SideChats {
     /** 打开过的 bot 的聊天；读到之前没有它的项。 */
     const chats = shallowRef<ReadonlyMap<string, readonly ChatItem[]>>(new Map());
     const followed = new Set<string>();
+    /** 最近一次读失败的码；读到了就拿掉。 */
+    const failures = ref<ReadonlyMap<string, string>>(new Map());
+    const setFailure = (botId: string, code: string | null): void => {
+        if ((failures.value.get(botId) ?? null) === code) return;
+        const next = new Map(failures.value);
+        if (code === null) next.delete(botId);
+        else next.set(botId, code);
+        failures.value = next;
+    };
     const find = (botId: string, sessionId: string): ChatItem | undefined => chats.value.get(botId)?.find((item) => item.sessionId === sessionId && item.chatId !== "main");
 
     /**
@@ -63,6 +84,7 @@ export function createSideChats(options: SideChatsOptions): SideChats {
         reads.set(botId, round);
         const listed = await options.bots.chats({botId});
         if (reads.get(botId) !== round) return;
+        setFailure(botId, listed.ok ? null : listed.code);
         if (!listed.ok) {
             if (listed.code !== "unknown-bot") options.report("chats-failed", listed.code);
             return;
@@ -87,13 +109,39 @@ export function createSideChats(options: SideChatsOptions): SideChats {
         return true;
     };
 
+    /** 跟着这个 bot 并取一份。没订上的不留着：下次再订。这一次照样取，聊天打得开，只是不跟着变。 */
+    const track = async (botId: string): Promise<void> => {
+        followed.add(botId);
+        subscribed ??= subscribe();
+        if (!(await subscribed)) subscribed = null;
+        await refresh(botId);
+    };
+
     return {
-        open: async (botId, sessionId) => {
-            followed.add(botId);
-            subscribed ??= subscribe();
-            // 没订上的不留着：下次打开再订。这一次照样取一份，聊天打得开，只是计数不跟着变。
-            if (!(await subscribed)) subscribed = null;
+        follow: (botId) => {
+            if (!followed.has(botId) || failures.value.has(botId)) void track(botId);
+        },
+        list: (botId) => {
+            const items = chats.value.get(botId);
+            const failure = failures.value.get(botId);
+            return {state: failure !== undefined ? {kind: "failed", code: failure} : {kind: items === undefined ? "loading" : "ready"}, items: items ?? []};
+        },
+        reload: (botId) => void track(botId),
+        create: async (botId) => {
+            const created = await options.bots.createChat({botId});
+            if (!created.ok) return {ok: false, code: created.code, ...(created.code === "bot-unavailable" ? {bot: created.detail} : {})};
             await refresh(botId);
+            return {ok: true, sessionId: created.value.sessionId};
+        },
+        remove: async (botId, chatId) => {
+            const removed = await options.bots.removeChat({botId, chatId});
+            // 别的窗口先删了：这一场确实不在了，同删成。
+            if (!removed.ok && removed.code !== "unknown-chat") return {ok: false, code: removed.code};
+            await refresh(botId);
+            return {ok: true};
+        },
+        open: async (botId, sessionId) => {
+            await track(botId);
             const item = find(botId, sessionId);
             if (item === undefined) return {ok: false, code: "unknown-chat"};
             const opened = await options.bots.openChat({botId, chatId: item.chatId});

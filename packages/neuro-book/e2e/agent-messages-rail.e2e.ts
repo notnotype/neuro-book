@@ -267,7 +267,7 @@ test("“会话”视图：右栏隐藏时点它的入口先显示右栏；点�
     await entryOf(page, SESSIONS_VIEW).click();
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(groupsView(page)).toBeVisible();
-    // 消息视图被盖住时 bot 头像照样在侧轨上（常驻的视图段），不画当前的竖条。
+    // 消息视图被盖住时 bot 头像照样在侧轨上（常驻的视图段），不画当前那一圈。
     await expect(contact(page)).toBeVisible();
     await expect(contact(page)).not.toHaveAttribute("aria-current");
     await ownRow(page, "揭示用的会话").click();

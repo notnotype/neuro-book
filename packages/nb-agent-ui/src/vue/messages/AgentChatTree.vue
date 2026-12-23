@@ -1,0 +1,462 @@
+<script setup lang="ts">
+/**
+ * 名单里一个联系人下面的一层（同名 .md，docs/specs/bots/delegates.md“名单的三层”）：主聊天与全部副聊天、每场派出去的活、人设与记忆。
+ * 纯受控：哪一层展开着、聊天与活都由宿主给，这里只画、只发 `MessagesTreeAction`；正在改名的那一行与要删的那一场是本地状态。
+ */
+import {computed, nextTick, ref} from "vue";
+import {AlertDialog, Button, Collapsible, DropdownMenu, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
+
+import {formatListTime} from "../../format";
+import type {AgentLocale, AgentWorkState, AgentWorkView, MessagesChat, MessagesChatTree, MessagesTreeAction} from "../../types";
+import {provideAgentText} from "../text";
+
+const props = withDefaults(defineProps<{
+    /** 联系人的名字：读屏名与删除确认里写它。 */
+    name: string;
+    tree: MessagesChatTree;
+    /** 聊天区开着的会话。 */
+    selectedSession: string | null;
+    now: number;
+    locale?: AgentLocale;
+}>(), {locale: undefined});
+
+const emit = defineEmits<{action: [action: MessagesTreeAction]}>();
+
+const {t, locale} = provideAgentText(() => props.locale);
+
+const WORK_ICON: Readonly<Record<AgentWorkState, string>> = {
+    wait: "i-lucide-hand",
+    run: "i-lucide-loader-circle animate-spin",
+    fail: "i-lucide-circle-alert",
+    stop: "i-lucide-circle-pause",
+    done: "i-lucide-circle-check",
+};
+
+const timeOf = (chat: MessagesChat): string => (chat.at === null ? "" : formatListTime(chat.at, props.now, locale.value));
+const unreadCount = (chat: MessagesChat): number => chat.unread ?? 0;
+/** 读屏名：名字后面接它此刻最要紧的一样；看得见的那一点与图标不单独念。 */
+function chatLabel(chat: MessagesChat): string {
+    const parts = [chat.title];
+    if (chat.unavailable !== null) parts.push(chat.unavailable);
+    else if (chat.activity !== "idle") parts.push(t(`messages.tree.${chat.activity}`));
+    if (unreadCount(chat) > 0) parts.push(chat.main ? t("messages.tree.unreadCount", {count: unreadCount(chat)}) : t("messages.tree.unread"));
+    return parts.join(locale.value === "en-US" ? ", " : "，");
+}
+
+const rootRef = ref<HTMLElement | null>(null);
+const rowOf = (sessionId: string): HTMLElement | null => rootRef.value?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(sessionId)}"]`) ?? null;
+
+// ─── 改名 ────────────────────────────────────────────────────────────────
+
+const renaming = ref<{readonly sessionId: string; readonly before: string} | null>(null);
+const draft = ref("");
+function startRename(chat: MessagesChat): void {
+    renaming.value = {sessionId: chat.sessionId, before: chat.title};
+    draft.value = chat.title;
+    void nextTick(() => {
+        const input = rootRef.value?.querySelector<HTMLInputElement>("[data-chat-rename] input, input[data-chat-rename]");
+        input?.focus();
+        input?.select();
+    });
+}
+/** `back`：键盘结束的把焦点放回这一行；点到别处结束的不抢。 */
+function endRename(save: boolean, back: boolean): void {
+    const current = renaming.value;
+    if (current === null) return;
+    renaming.value = null;
+    const title = draft.value.trim();
+    if (save && title !== "" && title !== current.before) emit("action", {type: "chat.rename", sessionId: current.sessionId, title});
+    if (back) void nextTick(() => rowOf(current.sessionId)?.focus());
+}
+function onRenameKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    endRename(event.key === "Enter", true);
+}
+
+// ─── 删除 ────────────────────────────────────────────────────────────────
+
+/** 关上之后标题还要留到退场播完，所以开关与目标分开记。 */
+const removing = ref<MessagesChat | null>(null);
+const removeOpen = ref(false);
+const removePoints = computed(() => [t("messages.tree.removeStops"), t("messages.tree.removeAsks"), t("messages.tree.removeKeeps", {name: props.name}), t("messages.tree.removeForever")]);
+function askRemove(chat: MessagesChat): void {
+    removing.value = chat;
+    removeOpen.value = true;
+}
+const runRemove = (): Promise<string | null> => new Promise((settled) => {
+    if (removing.value === null) settled(null);
+    else emit("action", {type: "chat.remove", sessionId: removing.value.sessionId, settled});
+});
+
+const menuItems = computed((): DropdownMenuItemData[] => [
+    {id: "rename", label: t("messages.tree.rename"), iconClass: "i-lucide-pencil"},
+    {id: "remove", label: t("messages.tree.remove"), iconClass: "i-lucide-trash-2", tone: "danger"},
+]);
+/** 读不懂的一场改不了名，仍能删（docs/specs/bots/chats.md 输出 9）。 */
+const itemsOf = (chat: MessagesChat): DropdownMenuItemData[] => (chat.unavailable === null ? menuItems.value : menuItems.value.filter((item) => "id" in item && item.id === "remove"));
+function onMenu(id: string, chat: MessagesChat): void {
+    if (id === "rename") startRename(chat);
+    else askRemove(chat);
+}
+
+const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work.state === "wait";
+</script>
+
+<template>
+    <div ref="rootRef" class="acv-tree" role="group" :aria-label="t('messages.tree.label', {name: props.name})" data-chat-tree>
+        <p v-if="props.tree.state.kind === 'loading'" class="acv-tree__note" data-chat-tree-loading>{{ t("messages.loading") }}</p>
+        <div v-else-if="props.tree.state.kind === 'failed'" class="acv-tree__note acv-tree__note--failed" role="alert" data-chat-tree-failed>
+            <span>{{ props.tree.state.message }}</span>
+            <Button size="sm" variant="secondary" @click="emit('action', {type: 'tree.retry'})">{{ t("messages.retry") }}</Button>
+        </div>
+        <ul v-if="props.tree.chats.length > 0" class="acv-tree__list">
+            <li v-for="chat in props.tree.chats" :key="chat.sessionId">
+                <div class="acv-tree__line" :class="{'is-current': chat.sessionId === props.selectedSession, 'has-menu': !chat.main, 'has-works': (chat.works?.length ?? 0) > 0}">
+                    <div v-if="renaming?.sessionId === chat.sessionId" class="acv-tree__rename" @keydown="onRenameKeydown" @focusout="endRename(true, false)">
+                        <Input v-model="draft" size="sm" :maxlength="200" :aria-label="t('messages.tree.renameLabel')" data-chat-rename />
+                    </div>
+                    <template v-else>
+                        <button
+                            type="button"
+                            class="acv-tree__row nb-ui-focus-ring-inset"
+                            :class="{'is-unavailable': chat.unavailable !== null}"
+                            :aria-label="chatLabel(chat)"
+                            :aria-current="chat.sessionId === props.selectedSession ? 'true' : undefined"
+                            :title="chat.unavailable ?? undefined"
+                            :data-chat="chat.sessionId"
+                            :data-chat-main="chat.main ? '' : undefined"
+                            :data-chat-activity="chat.activity"
+                            :data-chat-unread="unreadCount(chat) > 0 ? '' : undefined"
+                            @click="emit('action', {type: 'chat.open', sessionId: chat.sessionId})"
+                        >
+                            <span :class="chat.main ? 'i-lucide-house' : 'i-lucide-message-square'" class="acv-tree__icon" aria-hidden="true" />
+                            <span class="acv-tree__title">{{ chat.title }}</span>
+                            <span v-if="chat.unavailable !== null" class="i-lucide-circle-alert acv-tree__state acv-tree__state--fail" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'waiting'" class="i-lucide-hand acv-tree__state acv-tree__state--wait" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'running'" class="i-lucide-loader-circle animate-spin acv-tree__state acv-tree__state--run" aria-hidden="true" />
+                            <span v-if="chat.main && unreadCount(chat) > 0" class="acv-tree__count" aria-hidden="true">{{ unreadCount(chat) > 99 ? "99+" : unreadCount(chat) }}</span>
+                            <span v-else-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
+                            <span class="acv-tree__time" aria-hidden="true">{{ timeOf(chat) }}</span>
+                        </button>
+                        <span v-if="!chat.main" class="acv-tree__menu">
+                            <DropdownMenu :items="itemsOf(chat)" align="end" @select="(id: string) => onMenu(id, chat)">
+                                <IconButton icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
+                            </DropdownMenu>
+                        </span>
+                        <IconButton
+                            v-if="(chat.works?.length ?? 0) > 0"
+                            class="acv-tree__chevron"
+                            :class="{'is-open': chat.open}"
+                            icon-class="i-lucide-chevron-right"
+                            size="xs"
+                            :aria-label="chat.open ? t('messages.tree.collapseWorks', {title: chat.title}) : t('messages.tree.expandWorks', {title: chat.title, count: chat.works!.length})"
+                            :aria-expanded="chat.open"
+                            :data-chat-toggle="chat.sessionId"
+                            @click="emit('action', {type: 'chat.toggle', sessionId: chat.sessionId, open: !chat.open})"
+                        />
+                    </template>
+                </div>
+                <Collapsible v-if="(chat.works?.length ?? 0) > 0" :open="chat.open">
+                    <ul class="acv-tree__list" :aria-label="t('messages.tree.works', {title: chat.title})" :data-chat-works="chat.sessionId">
+                        <li v-for="work in chat.works" :key="work.id" class="acv-tree__line acv-tree__line--work" :class="{'can-stop': stoppable(work)}">
+                            <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :title="work.title" :data-tree-work="work.id" :data-work-state="work.state" @click="emit('action', {type: 'work.show', sessionId: chat.sessionId, id: work.id})">
+                                <span :class="WORK_ICON[work.state]" class="acv-tree__state" :data-tone="work.state" aria-hidden="true" />
+                                <span class="sr-only">{{ t(`work.states.${work.state}`) }}</span>
+                                <span class="acv-tree__title">{{ work.title }}</span>
+                                <span class="acv-tree__time">{{ work.time }}</span>
+                            </button>
+                            <span v-if="stoppable(work)" class="acv-tree__stop">
+                                <Tooltip :text="t('work.stop')" side="right">
+                                    <IconButton icon-class="i-lucide-square" size="xs" :aria-label="t('messages.tree.stop', {title: work.title})" :data-tree-stop="work.id" @click="emit('action', {type: 'work.stop', sessionId: chat.sessionId, id: work.id})" />
+                                </Tooltip>
+                            </span>
+                        </li>
+                    </ul>
+                </Collapsible>
+            </li>
+        </ul>
+        <button v-if="props.tree.state.kind === 'ready'" type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-disabled="props.tree.creating" data-chat-new @click="props.tree.creating || emit('action', {type: 'chat.create'})">
+            <span :class="props.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plus'" class="acv-tree__icon" aria-hidden="true" />
+            <span class="acv-tree__title">{{ props.tree.creating ? t("messages.tree.creating") : t("messages.tree.newChat") }}</span>
+        </button>
+        <p v-if="props.tree.problem !== null" class="acv-tree__note acv-tree__note--failed" role="alert" data-chat-tree-problem>{{ props.tree.problem }}</p>
+        <template v-if="props.tree.files !== null">
+            <button type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.open" :title="props.tree.files.attention ?? undefined" data-tree-files-toggle @click="emit('action', {type: 'files.toggle', open: !props.tree.files.open})">
+                <span class="i-lucide-notebook-text acv-tree__icon" aria-hidden="true" />
+                <span class="acv-tree__title">{{ t("messages.tree.files") }}</span>
+                <span v-if="props.tree.files.attention !== null" class="acv-tree__dot acv-tree__dot--warning" data-tree-files-attention aria-hidden="true" />
+                <span v-if="props.tree.files.attention !== null" class="sr-only">{{ props.tree.files.attention }}</span>
+                <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.open}" aria-hidden="true" />
+            </button>
+            <Collapsible :open="props.tree.files.open">
+                <button v-for="file in (['persona', 'memory'] as const)" :key="file" type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :data-tree-file="file" @click="emit('action', {type: 'files.open', file})">
+                    <span :class="file === 'persona' ? 'i-lucide-file-text' : 'i-lucide-folder'" class="acv-tree__icon" aria-hidden="true" />
+                    <span class="acv-tree__title">{{ t(`messages.tree.${file}`) }}</span>
+                </button>
+            </Collapsible>
+        </template>
+        <AlertDialog
+            :open="removeOpen"
+            :title="t('messages.tree.removeTitle', {title: removing?.title ?? ''})"
+            :confirm-label="t('messages.tree.removeConfirm')"
+            :run="runRemove"
+            @update:open="(open: boolean) => (removeOpen = open)"
+        >
+            <template #description>
+                <ul class="acv-tree__points" data-chat-remove-points>
+                    <li v-for="point in removePoints" :key="point">{{ point }}</li>
+                </ul>
+            </template>
+        </AlertDialog>
+    </div>
+</template>
+
+<style scoped>
+.acv-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 2px 0 var(--space-2);
+    font-size: var(--text-xs);
+}
+
+.acv-tree__list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* 一行：整行是按钮，右端的箭头、“更多”与停掉和它并列（按钮里不能套按钮）。 */
+.acv-tree__line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-tree__line:hover {
+    background: var(--bg-hover);
+}
+
+.acv-tree__line.is-current {
+    background: var(--accent-bg);
+}
+
+.acv-tree__row {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px 0 20px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+/* 聊天一行右端总留着箭头的位置：没有派出去的活的那几场，时间也对在同一条线上。 */
+.acv-tree__line:not(.acv-tree__line--work) > .acv-tree__row {
+    padding-inline-end: 32px;
+}
+
+.acv-tree__line.is-current .acv-tree__row {
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
+}
+
+.acv-tree__row--work {
+    padding-inline-start: 40px;
+}
+
+.acv-tree__row--quiet {
+    color: var(--text-muted);
+}
+
+.acv-tree__row--quiet:hover,
+.acv-tree > :deep([data-state]) .acv-tree__row:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.acv-tree__row.is-unavailable {
+    color: var(--text-muted);
+}
+
+.acv-tree__icon,
+.acv-tree__state {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+}
+
+.acv-tree__state--wait,
+.acv-tree__state[data-tone="wait"] {
+    color: var(--status-warning);
+}
+
+.acv-tree__state--run,
+.acv-tree__state[data-tone="run"] {
+    color: var(--accent-text);
+}
+
+.acv-tree__state--fail,
+.acv-tree__state[data-tone="fail"] {
+    color: var(--status-danger);
+}
+
+.acv-tree__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 一行右端的固定槽：时间与“更多”、停掉在同一处交叉淡换，换的时候名字不跟着挪。 */
+.acv-tree__time {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: normal;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.acv-tree__count {
+    flex-shrink: 0;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--accent-main);
+    color: var(--text-inverse);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    text-align: center;
+}
+
+.acv-tree__dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent-main) 70%, transparent);
+}
+
+.acv-tree__dot--warning {
+    background: var(--status-warning);
+}
+
+.acv-tree__chevron {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+}
+
+.acv-tree__chevron :deep(span) {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.acv-tree__chevron.is-open :deep(span),
+.acv-tree__turn.is-open {
+    transform: rotate(90deg);
+}
+
+.acv-tree__turn {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.acv-tree__menu,
+.acv-tree__stop {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: inline-flex;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%) scale(0.86);
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.acv-tree__menu {
+    right: 30px;
+}
+
+.acv-tree__line:hover .acv-tree__menu,
+.acv-tree__line:focus-within .acv-tree__menu,
+.acv-tree__menu:has([data-state="open"]),
+.acv-tree__line:hover .acv-tree__stop,
+.acv-tree__line:focus-within .acv-tree__stop {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%) scale(1);
+}
+
+.acv-tree__line.has-menu:hover .acv-tree__time,
+.acv-tree__line.has-menu:focus-within .acv-tree__time,
+.acv-tree__line.has-menu:has(.acv-tree__menu [data-state="open"]) .acv-tree__time,
+.acv-tree__line.can-stop:hover .acv-tree__time,
+.acv-tree__line.can-stop:focus-within .acv-tree__time {
+    opacity: 0;
+}
+
+/* 没有悬停的设备上入口一直露着，时间让位。 */
+@media (hover: none) {
+    .acv-tree__menu,
+    .acv-tree__stop {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(-50%) scale(1);
+    }
+
+    .acv-tree__line.has-menu .acv-tree__time,
+    .acv-tree__line.can-stop .acv-tree__time {
+        opacity: 0;
+    }
+}
+
+.acv-tree__rename {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px 0 16px;
+}
+
+.acv-tree__note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 4px 8px 4px 20px;
+    color: var(--text-muted);
+}
+
+.acv-tree__note--failed {
+    color: var(--status-danger);
+}
+
+.acv-tree__points {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding-inline-start: 1.2em;
+    list-style: disc;
+}
+</style>

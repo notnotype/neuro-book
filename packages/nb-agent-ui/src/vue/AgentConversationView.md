@@ -101,6 +101,8 @@ type AgentConversationViewProps = {
     tray?: AgentWorkTrayView | null;
     /** 输入框在追问一件活：给标题时输入框换成追问（见 AgentConversationComposer 的“追问一件活”）。默认 null。 */
     followUp?: {readonly title: string} | null;
+    /** `cover` 插槽里有一页盖着头以下的整块：下面的消息流、停靠区、输入框与状态栏设成 `inert`，不卸载。默认 false。 */
+    covered?: boolean;
 };
 
 type AgentConversationViewEmits = {
@@ -123,6 +125,8 @@ type AgentConversationViewSlots = {
     "head-trailing"?: () => unknown;
     /** 停靠区与输入框之间宿主放的一条（操作引导）；输入框因等用户回答藏起来时它还在。 */
     "composer-top"?: () => unknown;
+    /** 盖在头以下整块上的一页（bot 聊天的委托单）。宿主自己写 `position: absolute; inset: 0`、底色与进出场，盖着时同时给 `covered`。 */
+    cover?: () => unknown;
 };
 
 type AgentConversationViewExpose = {
@@ -136,7 +140,7 @@ type AgentConversationViewExpose = {
 };
 ```
 
-除上面两个插槽外，扩展一律通过注册表。渲染组件与翻译端口经 `provideAgentView` 交给子组件（`state:inject`）；单独挂载零件时调用方自己调用它。未声明的 attribute、`class` 与 `style` 落到根节点。
+除上面的插槽外，扩展一律通过注册表。渲染组件与翻译端口经 `provideAgentView` 交给子组件（`state:inject`）；单独挂载零件时调用方自己调用它。未声明的 attribute、`class` 与 `style` 落到根节点。
 
 `ctx.messages` 的语义约束：按时间顺序排列；同一 `id` 只出现一次；运行中尚未落盘的内容也在其中。`ctx.now` 是宿主提供的当前时间，运行中的用时与线上的今天、昨天按它计算，视图不自己计时，所以 Lab 可以确定性回放。`ctx.runSpans` 是各次运行在跑的时间区间（`{from, to}`，还在跑的 `to` 为 null）：一轮的用时只算落在区间里的部分，出错、被停止、被进程重启打断之后到继续之间的空档不计；宿主不给时整轮都算，区间没变时不换引用。
 
@@ -149,7 +153,7 @@ type AgentConversationViewExpose = {
 ## 不支持
 
 - 不订阅 SSE、不调用接口、不读写浏览器存储与剪贴板；复制、上传、草稿持久化都通过 action 交给宿主。
-- 不提供插槽替换任何区域；两个插槽只往头的固定位置里放东西。
+- 不提供插槽替换任何区域：插槽只往固定的位置里放东西，`cover` 盖着时原来的区域也还在。
 - 不画面包屑：子会话只经返回一级一级回到祖先。
 
 ## 隐藏通道理由

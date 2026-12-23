@@ -591,6 +591,18 @@
                 "replying": "Replying…"
             }
         },
+        "chats": {
+            "main": "Main chat",
+            "untitled": "New chat",
+            "failed": "Could not load the chats ({{code}}).",
+            "renameFailed": "Could not rename ({{code}})"
+        },
+        "delegates": {
+            "chat": "Chat",
+            "delegates": "Delegated",
+            "switch": "Chat and delegated work",
+            "failed": "Could not load the delegated work ({{code}})."
+        },
         "lesson": {
             "label": "Learn the basics, step {{index}} of {{total}}",
             "steps": {

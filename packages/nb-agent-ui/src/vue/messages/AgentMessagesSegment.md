@@ -14,7 +14,7 @@
 - **展开收起按钮**（`data-rail-toggle`、`data-messages-segment-toggle`，可访问名“展开”，`aria-expanded` 写状态，发 `toggle-expanded`）是视图段自己的（docs/specs/ui/workbench-layout.md 输出 50 的“三段”），右轨与浮动窗都是它：在底段，收着时是底段唯一的一项，展开时在名单靠窗口外缘的下角。两种是同一个元素，都带 `data-rail-item`（进侧轨的工具条），焦点跟着它走，不经 body。收着且 `tooNarrow` 时悬停与读屏描述给“窗口太窄”，按钮带 `data-rail-too-narrow`。
 - **收着**（中段，从上到下）：
   - 一条短线（和上面的入口带分开）。
-  - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 的头像外有一圈强调色，`aria-current`；换当前 bot 时圈淡出淡入。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。
+  - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 的头像外有一圈强调色，`aria-current`；换当前 bot 时圈淡出淡入。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。副聊天有新话（`othersUnread`）是右下角一个柔和的点（`data-strip-others-unread`），悬停提示与读屏名写“副聊天有新话”。
     放几个按中段量到的高度算（`src/messages-segment-fit.ts`，每格 40）：放不下时最后一个位置换成“+N”（`data-strip-more`），当前 bot 顶替最后一个头像；“+N”上画藏起来的那些的合计：有等你处理的写 warning 圆点（`data-strip-more-waiting`），不然有未读写未读合计（`data-strip-more-unread`）。点“+N”发 `show-list`，宿主请求展开，展开好了调 expose 的 `focusSearch()`。
     置顶的 bot（`pinnedAt` 不为空）头像上不画标记（位置不够），按钮写 `data-contact-pinned`，悬停提示写“<名字>，已置顶”，读屏名多“已置顶”（和未读、等你处理拼在一起）。
     头像上按右键、`ContextMenu` 键或 Shift+F10 出置顶菜单，同 `AgentMessagesList` 的行（一项“置顶”或“取消置顶”，选了发 `pin-contact`，不改本地次序；头像上置顶不滚动任何东西，交出的 `settled` 什么都不做）；菜单因选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像，点到菜单外的不抢；展开时菜单关掉。菜单关掉时有 `ContextMenu` 自己的离场过渡（同 `AgentMessagesList`）。联系人的 `pinnable` 为 false 时头像上没有菜单，右键与按键不拦。
@@ -36,6 +36,8 @@ type AgentMessagesSegmentProps = {
     targets?: {main: HTMLElement; foot: HTMLElement; head?: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
     selected: {kind: "contact"; key: string} | {kind: "session"; id: string} | null;
+    /** 聊天区开着的会话，交给名单（见 AgentMessagesList）。默认 null。 */
+    selectedSession?: string | null;
     /** 搜索词（`v-model:botQuery`）；不绑时组件自己记。 */
     botQuery?: string;
     /** 区域隐藏或拖到零：“当前”退成弱描边。默认 false。 */
@@ -66,6 +68,8 @@ type AgentMessagesSegmentEmits = {
     (e: "add-bot", presetId: string): void;
     /** 在头像或名单行的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”；宿主有了结果时调 `settled`（见 AgentMessagesList）。 */
     (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
+    /** 名单里联系人下面那一层的动作（见 AgentMessagesList）。 */
+    (e: "tree", key: string, action: MessagesTreeAction): void;
 };
 ```
 

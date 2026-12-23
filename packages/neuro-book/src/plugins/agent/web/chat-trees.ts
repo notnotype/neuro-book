@@ -1,0 +1,231 @@
+/**
+ * 名单里联系人下面那一层的宿主一半（docs/specs/bots/delegates.md“名单的三层”）：哪几层展开着、几场聊天、它们派出去的活、人设与记忆，
+ * 以及新开、改名、删除。随插件一份，视图段收起、视图重挂时展开着的照旧；刷新页面后回到全部收起。
+ */
+
+import {computed, effectScope, ref, watch} from "vue";
+import type {EffectScope} from "vue";
+
+import type {MessagesChat, MessagesChatTree, MessagesTreeAction} from "@notnotype/nb-agent-ui";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+
+import type {OwnerChat} from "../shared/contracts";
+import type {agentSessionsContract} from "../shared/remote";
+import {contactKey} from "./contact-opener";
+import {worksOf} from "./dispatch";
+import type {DispatchTrees} from "./dispatch";
+import type {OwnerProvider, ShownContact} from "./owner-providers";
+import type {WorkViews} from "./work-detail";
+import type {AgentT} from "./work-text";
+
+/** 没起名的聊天写什么：主对话是“主聊天”，别的是“新聊天”。委托单里写“哪一场派的”也用它。 */
+export const chatTitle = (chat: Pick<OwnerChat, "main" | "title">, t: AgentT): string => chat.title?.trim() || t(chat.main ? "conversation.chats.main" : "conversation.chats.untitled");
+
+export interface ChatTreesDeps {
+    readonly providers: () => readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    readonly trees: DispatchTrees;
+    readonly remote: Pick<RemoteClient<typeof agentSessionsContract>, "setTitle">;
+    readonly views: WorkViews;
+    readonly t: AgentT;
+    readonly newId: () => string;
+}
+
+/** 要视图配合的几样：打开对话、看一件活、停一件、打开文件。 */
+export interface ChatTreesHost {
+    openChat(sessionId: string): void;
+    /** 删掉的那一场（或它派出去的活）正开着时，聊天区换回主对话。 */
+    chatRemoved(contact: string, sessionId: string): void;
+    showWork(contact: string, sessionId: string, workId: string): void;
+    stopWork(sessionId: string, workId: string): void;
+    openFile(file: "persona" | "memory", address: string): void;
+}
+
+export interface ChatTrees {
+    /** 归属插件没有几场聊天时为 null（名单里没有展开的箭头）。响应式。 */
+    treeOf(plugin: string, provider: OwnerProvider, contact: ShownContact): MessagesChatTree | null;
+    handle(contact: string, action: MessagesTreeAction, host: ChatTreesHost): void;
+    dispose(): void;
+}
+
+export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
+    const scope: EffectScope = effectScope(true);
+    const {t, views} = deps;
+    return scope.run(() => {
+        const open = ref<ReadonlySet<string>>(new Set());
+        const openChats = ref<ReadonlySet<string>>(new Set());
+        const openFiles = ref<ReadonlySet<string>>(new Set());
+        const creating = ref<ReadonlySet<string>>(new Set());
+        const problems = ref<ReadonlyMap<string, string>>(new Map());
+        const put = (set: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> => {
+            const next = new Set(set);
+            if (present) next.add(key);
+            else next.delete(key);
+            return next;
+        };
+        const setProblem = (key: string, text: string | null): void => {
+            const next = new Map(problems.value);
+            if (text === null) next.delete(key);
+            else next.set(key, text);
+            problems.value = next;
+        };
+
+        const find = (key: string): {readonly plugin: string; readonly provider: OwnerProvider; readonly id: string} | null => {
+            for (const {plugin, provider} of deps.providers()) {
+                const contact = provider.contacts.value.find((candidate) => contactKey({plugin, id: candidate.id}) === key);
+                if (contact !== undefined) return {plugin, provider, id: contact.id};
+            }
+            return null;
+        };
+
+        // 展开着的联系人：跟着它的聊天，借每一场的树。同一批根按内容比，聊天的未读变了不重借。
+        const following = new Map<string, () => void>();
+        watch(() => [...open.value].filter((key) => find(key)?.provider.chatty === true).join("\n"), (joined) => {
+            const wanted = new Set(joined === "" ? [] : joined.split("\n"));
+            for (const [key, stop] of [...following]) {
+                if (wanted.has(key)) continue;
+                stop();
+                following.delete(key);
+            }
+            for (const key of wanted) {
+                const found = find(key);
+                if (found !== null && !following.has(key)) following.set(key, found.provider.chats.follow(found.id));
+            }
+        }, {immediate: true});
+        const roots = computed(() => [...open.value].flatMap((key) => {
+            const found = find(key);
+            return found === null ? [] : found.provider.chats.of(found.id).items.map((chat) => chat.sessionId);
+        }).join("\n"));
+        const borrowed = new Map<string, () => void>();
+        watch(roots, (joined) => {
+            const wanted = new Set(joined === "" ? [] : joined.split("\n"));
+            for (const [root, release] of [...borrowed]) {
+                if (wanted.has(root)) continue;
+                release();
+                borrowed.delete(root);
+            }
+            for (const root of wanted) if (!borrowed.has(root)) borrowed.set(root, deps.trees.borrow(root));
+        }, {immediate: true});
+        // 没成的原因：展开着的几场里算到时取。
+        watch(() => [...borrowed.keys()].flatMap((root) => {
+            const items = deps.trees.trees.value.get(root)?.items;
+            return items == null ? [] : worksOf(root, items);
+        }), (works) => views.load(works));
+
+        const chatView = (chat: OwnerChat): MessagesChat => {
+            const items = deps.trees.trees.value.get(chat.sessionId)?.items ?? null;
+            return {
+                sessionId: chat.sessionId,
+                main: chat.main,
+                title: chatTitle(chat, t),
+                at: chat.at,
+                unread: chat.unread,
+                activity: chat.activity,
+                unavailable: chat.unavailable,
+                works: items === null ? null : worksOf(chat.sessionId, items).map(views.view),
+                open: openChats.value.has(chat.sessionId),
+            };
+        };
+
+        async function create(key: string, host: ChatTreesHost): Promise<void> {
+            const found = find(key);
+            if (found === null || creating.value.has(key)) return;
+            creating.value = put(creating.value, key, true);
+            setProblem(key, null);
+            const created = await found.provider.chats.create(found.id);
+            creating.value = put(creating.value, key, false);
+            if (created.ok) host.openChat(created.sessionId);
+            else setProblem(key, created.message);
+        }
+        async function rename(key: string, sessionId: string, title: string): Promise<void> {
+            setProblem(key, null);
+            const renamed = await deps.remote.setTitle({sessionId, commandId: deps.newId(), title});
+            if (!renamed.ok) setProblem(key, t("conversation.chats.renameFailed", {code: renamed.code}));
+        }
+        async function remove(key: string, sessionId: string, settled: (problem: string | null) => void, host: ChatTreesHost): Promise<void> {
+            const found = find(key);
+            const chat = found?.provider.chats.of(found.id).items.find((item) => item.sessionId === sessionId);
+            // 途中没了（别的窗口先删了、bot 被删了）：要的结果已经是这样。
+            if (found === null || chat === undefined) {
+                settled(null);
+                return;
+            }
+            const removed = await found.provider.chats.remove(found.id, chat.id);
+            if (!removed.ok) {
+                settled(removed.message);
+                return;
+            }
+            openChats.value = put(openChats.value, sessionId, false);
+            settled(null);
+            host.chatRemoved(key, sessionId);
+        }
+
+        return {
+            treeOf: (plugin, provider, contact) => {
+                if (!provider.chatty) return null;
+                const key = contactKey({plugin, id: contact.id});
+                const isOpen = open.value.has(key);
+                // 收着时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
+                if (!isOpen) return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
+                const {state, items} = provider.chats.of(contact.id);
+                const attention = contact.sessionId === null ? [] : provider.reminders({ownerId: contact.id, sessionId: contact.sessionId});
+                return {
+                    open: true,
+                    state: state.kind === "failed" ? {kind: "failed", message: t("conversation.chats.failed", {code: state.code})} : state,
+                    chats: items.map(chatView),
+                    creating: creating.value.has(key),
+                    problem: problems.value.get(key) ?? null,
+                    files: provider.files(contact.id) === null ? null : {open: openFiles.value.has(key), attention: attention.length === 0 ? null : attention.map((item) => item.text).join(" · ")},
+                };
+            },
+            handle: (key, action, host) => {
+                switch (action.type) {
+                    case "tree.toggle":
+                        open.value = put(open.value, key, action.open);
+                        if (!action.open) setProblem(key, null);
+                        return;
+                    case "tree.retry": {
+                        const found = find(key);
+                        found?.provider.chats.reload(found.id);
+                        return;
+                    }
+                    case "chat.open":
+                        host.openChat(action.sessionId);
+                        return;
+                    case "chat.toggle":
+                        openChats.value = put(openChats.value, action.sessionId, action.open);
+                        return;
+                    case "chat.create":
+                        void create(key, host);
+                        return;
+                    case "chat.rename":
+                        void rename(key, action.sessionId, action.title);
+                        return;
+                    case "chat.remove":
+                        void remove(key, action.sessionId, action.settled, host);
+                        return;
+                    case "work.show":
+                        host.showWork(key, action.sessionId, action.id);
+                        return;
+                    case "work.stop":
+                        host.stopWork(action.sessionId, action.id);
+                        return;
+                    case "files.toggle":
+                        openFiles.value = put(openFiles.value, key, action.open);
+                        return;
+                    case "files.open": {
+                        const found = find(key);
+                        const files = found?.provider.files(found.id) ?? null;
+                        if (files !== null) host.openFile(action.file, files[action.file]);
+                        return;
+                    }
+                }
+            },
+            dispose: () => {
+                for (const stop of [...following.values(), ...borrowed.values()]) stop();
+                following.clear();
+                borrowed.clear();
+                scope.stop();
+            },
+        };
+    })!;
+}

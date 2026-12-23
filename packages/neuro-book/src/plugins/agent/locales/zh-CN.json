@@ -591,6 +591,18 @@
                 "replying": "正在回复…"
             }
         },
+        "chats": {
+            "main": "主聊天",
+            "untitled": "新聊天",
+            "failed": "读不到聊天（{{code}}）。",
+            "renameFailed": "没改成名字（{{code}}）"
+        },
+        "delegates": {
+            "chat": "聊天",
+            "delegates": "委托单",
+            "switch": "聊天与委托单",
+            "failed": "读不到委托单（{{code}}）。"
+        },
         "lesson": {
             "label": "学一遍，第 {{index}} 步，共 {{total}} 步",
             "steps": {

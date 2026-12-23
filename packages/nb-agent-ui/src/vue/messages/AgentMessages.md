@@ -28,6 +28,8 @@ type AgentMessagesProps = {
     expanded: boolean;
     sections: readonly MessagesContactSection[];
     selected: {kind: "contact"; key: string} | {kind: "session"; id: string} | null;
+    /** 聊天区开着的会话，交给名单（见 AgentMessagesList）。默认 null。 */
+    selectedSession?: string | null;
     /** 搜索词（`v-model:botQuery`）：视图段收起时名单拿掉，搜索词留在宿主。 */
     botQuery?: string;
     /** 区域隐藏或拖到零：“当前”退成弱描边。默认 false。 */
@@ -52,6 +54,8 @@ type AgentMessagesEmits = {
     (e: "add-bot", presetId: string): void;
     /** 在名单行或收着的头像上的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”：宿主调置顶，按新次序交回 `sections`，不先改本地；这次置顶有了结果时调 `settled`（成功的先交回新次序，见 AgentMessagesList）。 */
     (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
+    /** 名单里联系人下面那一层的动作（见 AgentMessagesList）。 */
+    (e: "tree", key: string, action: MessagesTreeAction): void;
 };
 
 type AgentMessagesSlots = {

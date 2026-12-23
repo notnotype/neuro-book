@@ -618,4 +618,27 @@ describe("开着的联系人从列表里消失（conversation.md 输出 53）", 
         expect(other.host.sessionId.value).toBe("bot-vega");
         expect(other.model.pending.value).toBeNull();
     });
+
+    it("副聊天的动静冒到联系人上（bots/chats.md 输出 8）：等你处理先于在跑，主对话的在先；未读只是一点、不进数字；选中的聊天在打开途中就标到那一场", async () => {
+        const {model, bots, activity, host} = setup();
+        const row = () => model.sections.value[0]!.contacts[0]!;
+        expect([row().activity, row().othersUnread, row().unread]).toEqual(["idle", false, 2]);
+        bots.change("lyra", {chats: {unreadOthers: 4, waiting: 0, running: 1}});
+        expect([row().activity, row().othersUnread, row().unread]).toEqual(["running", true, 2]);
+        activity.value = [{id: "bot-lyra", root: "bot-lyra", state: "running"} as ActivityItem];
+        bots.change("lyra", {chats: {unreadOthers: 0, waiting: 1, running: 0}});
+        expect(row().activity).toBe("waiting");
+
+        await model.openContact("nbook.bots/lyra");
+        expect(model.selectedSession.value).toBe("bot-lyra");
+        const gate = deferred<OpenResult>();
+        bots.answer(() => gate.promise);
+        const opening = model.openChat("bot-lyra.c1");
+        await nextTick();
+        await Promise.resolve();
+        expect([model.selectedSession.value, host.sessionId.value]).toEqual(["bot-lyra.c1", "bot-lyra"]);
+        gate.resolve({ok: true, sessionId: "bot-lyra.c1"});
+        await opening;
+        expect([model.selectedSession.value, host.sessionId.value]).toEqual(["bot-lyra.c1", "bot-lyra.c1"]);
+    });
 });

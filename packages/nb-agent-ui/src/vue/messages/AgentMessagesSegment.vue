@@ -13,7 +13,7 @@ import {useLayoutExtent} from "@notnotype/nb-layout/vue";
 import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
-import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection, MessagesTreeAction} from "../../types";
 import {provideAgentText} from "../text";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import {fitSegment} from "../../messages-segment-fit";
@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
     targets?: {readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
+    /** 聊天区开着的会话：名单里展开着的联系人标它下面的那一场。 */
+    selectedSession?: string | null;
     weak?: boolean;
     /** 借着常驻视图段：当前容器不是消息视图（ui/workbench-layout.md 输出 50 的“常驻的视图段”）。不画当前 bot 的圈。 */
     guest?: boolean;
@@ -36,7 +38,7 @@ const props = withDefaults(defineProps<{
     locale?: AgentLocale;
     /** 侧轨在聊天区的哪一边（ui/workbench-layout.md 输出 50）：定贴边、提示与按钮图标的朝向。 */
     side?: "start" | "end";
-}>(), {targets: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, side: "end"});
+}>(), {targets: null, selectedSession: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, side: "end"});
 
 const emit = defineEmits<{
     "open-contact": [key: string];
@@ -52,6 +54,8 @@ const emit = defineEmits<{
     "toggle-expanded": [];
     /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，有了结果调 `settled`（同 AgentMessagesList）。 */
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
+    /** 名单里联系人下面那一层的动作（AgentChatTree）。 */
+    tree: [key: string, action: MessagesTreeAction];
 }>();
 
 /** bot 页的搜索词：视图段收起时列表拿掉，宿主绑着它才留得住；不绑时这里记。 */
@@ -115,7 +119,8 @@ const contactTip = (contact: MessagesContact): string => (isPinned(contact) ? t(
 function contactLabel(contact: MessagesContact): string {
     const name = contactTip(contact);
     if (contact.activity === "waiting") return t("messages.contactWaiting", {name});
-    return (contact.unread ?? 0) > 0 ? t("messages.contactUnread", {name, count: contact.unread ?? 0}) : name;
+    if ((contact.unread ?? 0) > 0) return t("messages.contactUnread", {name, count: contact.unread ?? 0});
+    return contact.othersUnread === true ? t("messages.chatUnread", {name}) : name;
 }
 
 // ─── 头像的置顶菜单与换位时的焦点（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”） ───
@@ -444,6 +449,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                                 <span class="acv-segment__ring" :data-shown="contact.key === currentBot && !props.guest ? '' : undefined" aria-hidden="true" />
                                 <span v-if="contact.activity === 'waiting'" class="acv-segment__dot" aria-hidden="true" />
                                 <span v-else-if="(contact.unread ?? 0) > 0" class="acv-segment__count" aria-hidden="true">{{ (contact.unread ?? 0) > 99 ? "99+" : contact.unread }}</span>
+                                <span v-else-if="contact.othersUnread === true" class="acv-segment__dot acv-segment__dot--soft" data-strip-others-unread aria-hidden="true" />
                             </button>
                         </Tooltip>
                     </div>
@@ -465,6 +471,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         v-model:bot-query="botQuery"
                         :sections="props.sections"
                         :selected-contact="currentBot"
+                        :selected-session="props.selectedSession"
                         :now="props.now"
                         :locale="props.locale"
                         :head-target="props.targets?.head ?? null"
@@ -475,6 +482,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         @retry-contacts="emit('retry-contacts', $event)"
                         @escape-search="emit('escape-search')"
                         @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
+                        @tree="(key, action) => emit('tree', key, action)"
                     />
                 </div>
                 </Transition>
@@ -720,6 +728,13 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     border-radius: 50%;
     background: var(--status-warning);
     pointer-events: none;
+}
+
+/* 副聊天有新话：同一个位置、柔和的强调色，小一号。 */
+.acv-segment__dot--soft {
+    width: 8px;
+    height: 8px;
+    background: color-mix(in srgb, var(--accent-main) 70%, var(--bg-panel));
 }
 
 .acv-segment__divider {

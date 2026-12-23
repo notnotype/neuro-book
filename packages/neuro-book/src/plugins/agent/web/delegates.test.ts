@@ -1,0 +1,298 @@
+/**
+ * 名单的三层与委托单的宿主一半（docs/specs/bots/delegates.md）：几场聊天缺省收着、展开后跟着并借树；新开、改名、删除经归属插件与会话远程；
+ * 委托单合起一位 bot 全部聊天的活、写明哪一场派的，在这里答的事项发给它所在的会话；换聊天、换 bot 就收起。
+ * 远程与归属插件是记录调用的替身，树由测试直接推；真实的后端走法在 e2e bots-delegates。
+ */
+
+import {describe, expect, test} from "bun:test";
+import {nextTick, ref, shallowRef} from "vue";
+
+import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
+import {testTextPort} from "nbook/shared/testing/text-port";
+import {boundText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../locales/zh-CN.json";
+import type {OwnerChat, OwnerContactsState, SessionOwnerProvider} from "../shared/contracts";
+import type {TreeItem, TreePending} from "../shared/subagents";
+import {AGENT_TEXT_NAMESPACE} from "../shared/text";
+import {createChatTrees} from "./chat-trees";
+import type {ChatTreesHost} from "./chat-trees";
+import {createDelegates} from "./delegates";
+import type {DispatchTrees, RootTree} from "./dispatch";
+import {gatedProvider} from "./owner-providers";
+import {createRunResults} from "./subagents-panel";
+import {agentCatalogs} from "./text";
+import {createWorkViews} from "./work-detail";
+
+const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+const t = boundText<typeof zhCN>(port, AGENT_TEXT_NAMESPACE);
+const KEY = "nbook.bots/lyra";
+const MAIN = "bot-lyra";
+const SIDE = "bot-lyra.c1";
+
+const chat = (id: string, patch: Partial<OwnerChat> = {}): OwnerChat => ({id, sessionId: id === "main" ? MAIN : `${MAIN}.${id}`, main: id === "main", title: null, unread: 0, at: 1_000, activity: "idle", unavailable: null, ...patch});
+const item = (id: string, parent: string, patch: Partial<TreeItem> = {}): TreeItem => ({id, parent, callId: null, invocation: null, forked: false, profile: null, name: id, state: "idle", runs: [{runId: `r-${id}`, reason: "completed", endedAt: 5_000}], ...patch});
+const approval = (id: string): TreePending => ({id, kind: "approval", callId: `call-${id}`, request: {tool: "nbook.agent.write", args: {path: "project://第一章.md"}}});
+const waiting = (id: string, parent: string, ask: string): TreeItem => item(id, parent, {state: "waiting", runId: `live-${id}`, runs: [], pending: [approval(ask)]});
+
+function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
+    const items = shallowRef<readonly OwnerChat[]>(options.items ?? [chat("main"), chat("c1", {title: "第二卷大纲"})]);
+    const state = shallowRef<OwnerContactsState>({kind: "ready"});
+    const chatCalls: string[] = [];
+    const removal: {answer: {ok: true} | {ok: false; code: string; message: string}} = {answer: {ok: true}};
+    const creation: {answer: {ok: true; sessionId: string} | {ok: false; code: string; message: string}} = {answer: {ok: true, sessionId: `${MAIN}.c2`}};
+    const provider: SessionOwnerProvider = {
+        contacts: shallowRef([{id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: MAIN, unavailable: null}]),
+        state: shallowRef({kind: "ready" as const}),
+        reload: () => undefined,
+        open: async () => ({ok: true, sessionId: MAIN}),
+        seen: () => undefined,
+        reminders: () => [{id: "persona-changed", text: "人设已变"}],
+        files: (id) => ({persona: `bots://${id}/persona.md`, memory: `bots://${id}`}),
+        ...(options.chatty === false ? {} : {chats: {
+            follow: (id) => {
+                chatCalls.push(`follow ${id}`);
+                return () => void chatCalls.push(`leave ${id}`);
+            },
+            of: () => ({state: state.value, items: items.value}),
+            reload: (id) => void chatCalls.push(`reload ${id}`),
+            create: async () => creation.answer,
+            remove: async (_, chatId) => {
+                chatCalls.push(`remove ${chatId}`);
+                if (removal.answer.ok) items.value = items.value.filter((entry) => entry.id !== chatId);
+                return removal.answer;
+            },
+        }}),
+    };
+    const gated = gatedProvider({published: true, implementation: () => provider});
+    const trees = shallowRef<ReadonlyMap<string, RootTree>>(new Map());
+    const push = (root: string, list: readonly TreeItem[] | null, failed = false): void => {
+        trees.value = new Map(trees.value).set(root, {items: list, failed});
+    };
+    const borrowed: string[] = [];
+    const fakeTrees: DispatchTrees = {trees, borrow: (root) => {
+        borrowed.push(root);
+        return () => void borrowed.splice(borrowed.indexOf(root), 1);
+    }, reload: (root) => void chatCalls.push(`tree ${root}`), dispose: () => undefined};
+    const calls: [string, Record<string, unknown>][] = [];
+    let refuse: string | null = null;
+    const command = (name: string) => async (input: unknown) => {
+        calls.push([name, input as Record<string, unknown>]);
+        return refuse === null ? {ok: true as const, value: {}} : {ok: false as const, code: refuse};
+    };
+    const remote = {
+        setTitle: command("setTitle"), abort: command("abort"), start: command("start"), resume: command("resume"), send: command("send"), resolve: command("resolve"),
+        path: async () => ({ok: true as const, value: {items: [], more: false, next: 0}}),
+        runResult: async () => ({ok: true as const, value: null}),
+        approvalPreview: async () => ({ok: true as const, value: {kind: "inline", preview: {files: []}}}),
+        previewChunk: async () => ({ok: false as const, code: "missing"}),
+    } as never;
+    const views = createWorkViews({remote, results: createRunResults(() => undefined), errorText: () => null, t, locale: () => "zh-CN", now: () => 10_000});
+    const sessionId = shallowRef<string | null>(MAIN);
+    const owner = ref<SessionOwner | null | undefined>({plugin: "nbook.bots", id: "lyra"});
+    const openedChats: string[] = [];
+    const selected: unknown[] = [];
+    let ids = 0;
+    const newId = (): string => `c${++ids}`;
+    return {
+        items, state, trees, push, borrowed, calls, chatCalls, removal, creation, sessionId, owner, openedChats, selected,
+        refuse: (code: string | null) => {
+            refuse = code;
+        },
+        chatTrees: () => {
+            const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, t, newId});
+            const did: string[] = [];
+            const host: ChatTreesHost = {
+                openChat: (id) => void did.push(`open ${id}`),
+                chatRemoved: (_, id) => void did.push(`removed ${id}`),
+                showWork: (_, id, work) => void did.push(`work ${id} ${work}`),
+                stopWork: (id, work) => void did.push(`stop ${id} ${work}`),
+                openFile: (file, address) => void did.push(`${file} ${address}`),
+            };
+            return {did, tree: () => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!)!, handle: (action: Parameters<typeof made.handle>[1]) => made.handle(KEY, action, host), dispose: made.dispose};
+        },
+        delegates: () => createDelegates({
+            host: {sessionId, owner: owner as never, act: (action) => void selected.push(action)},
+            providerOf: () => gated,
+            trees: fakeTrees,
+            remote,
+            views,
+            activity: () => [],
+            profiles: () => [],
+            card: undefined,
+            translate: (value) => port.t(value),
+            rememberRules: async () => ({ok: true}) as never,
+            t,
+            now: () => 10_000,
+            newId,
+            openChat: (id) => void openedChats.push(id),
+            report: () => undefined,
+        }),
+    };
+}
+const settle = async (): Promise<void> => {
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe("名单的三层", () => {
+    test("缺省收着，不跟聊天也不借树；展开后几场都在、没起名的写缺省的名字、各场的活在它下面；收起就还回去", async () => {
+        const world = setup();
+        const {tree, handle} = world.chatTrees();
+        expect([tree().open, tree().chats, world.chatCalls, world.borrowed]).toEqual([false, [], [], []]);
+        handle({type: "tree.toggle", open: true});
+        await settle();
+        expect([world.chatCalls, world.borrowed]).toEqual([["follow lyra"], [MAIN, SIDE]]);
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        expect(tree().chats.map((entry) => [entry.title, entry.main, entry.works?.map((work) => work.title) ?? null])).toEqual([["主聊天", true, ["查旧俗"]], ["第二卷大纲", false, null]]);
+        expect(tree().files).toEqual({open: false, attention: "人设已变"});
+        handle({type: "tree.toggle", open: false});
+        await settle();
+        expect([world.chatCalls.at(-1), world.borrowed]).toEqual(["leave lyra", []]);
+        expect(setup({chatty: false}).chatTrees().tree()).toBeNull();
+    });
+
+    test("新开成了就打开它，没成把原因写在名单里；改名改的是会话的标题，没成同样写出来", async () => {
+        const world = setup();
+        const {tree, handle, did} = world.chatTrees();
+        handle({type: "tree.toggle", open: true});
+        handle({type: "chat.create"});
+        expect(tree().creating).toBe(true);
+        await settle();
+        expect([tree().creating, did]).toEqual([false, [`open ${MAIN}.c2`]]);
+        world.creation.answer = {ok: false, code: "too-many-chats", message: "聊天已经满了"};
+        handle({type: "chat.create"});
+        await settle();
+        expect([tree().problem, did.length]).toEqual(["聊天已经满了", 1]);
+        handle({type: "chat.rename", sessionId: SIDE, title: "第三卷"});
+        await settle();
+        expect(world.calls).toEqual([["setTitle", {sessionId: SIDE, commandId: "c1", title: "第三卷"}]]);
+        expect(tree().problem).toBeNull();
+        world.refuse("session-not-found");
+        handle({type: "chat.rename", sessionId: SIDE, title: "第四卷"});
+        await settle();
+        expect(tree().problem).toContain("session-not-found");
+    });
+
+    test("删除：没成把原因交回确认框、不动聊天区；成了才说删掉了哪一场；途中已经没了算成", async () => {
+        const world = setup();
+        const {handle, did} = world.chatTrees();
+        const remove = async (): Promise<string | null> => {
+            const answered = Promise.withResolvers<string | null>();
+            handle({type: "chat.remove", sessionId: SIDE, settled: answered.resolve});
+            return answered.promise;
+        };
+        world.removal.answer = {ok: false, code: "storage-failed", message: "没有保存成功"};
+        expect([await remove(), did]).toEqual(["没有保存成功", []]);
+        world.removal.answer = {ok: true};
+        expect(await remove()).toBeNull();
+        await settle();
+        expect(did).toEqual([`removed ${SIDE}`]);
+        expect(await remove()).toBeNull();
+        expect(world.chatCalls.filter((call) => call.startsWith("remove"))).toEqual(["remove c1", "remove c1"]);
+    });
+
+    test("人设开那个文件、记忆开 bot 的目录；看一件活、停一件带着是哪一场派的", () => {
+        const {handle, did} = setup().chatTrees();
+        handle({type: "files.open", file: "persona"});
+        handle({type: "files.open", file: "memory"});
+        handle({type: "work.show", sessionId: SIDE, id: "w"});
+        handle({type: "work.stop", sessionId: SIDE, id: "w"});
+        expect(did).toEqual(["persona bots://lyra/persona.md", "memory bots://lyra", `work ${SIDE} w`, `stop ${SIDE} w`]);
+    });
+});
+
+describe("委托单", () => {
+    test("合起全部聊天的活、等你的在最前、写明哪一场派的；没打开时只借有动静的几场，也数得出等你的几件", async () => {
+        const world = setup({items: [chat("main"), chat("c1", {title: "第二卷大纲", activity: "waiting"}), chat("c2")]});
+        const delegates = world.delegates();
+        expect(world.borrowed).toEqual([MAIN, SIDE]);
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        world.push(SIDE, [waiting("改人名", SIDE, "p1")]);
+        expect([delegates.waiting.value, delegates.shown.value]).toEqual([1, false]);
+        delegates.show();
+        await settle();
+        expect(world.borrowed).toEqual([MAIN, SIDE, `${MAIN}.c2`]);
+        world.push(`${MAIN}.c2`, []);
+        expect(delegates.view.value?.state).toEqual({kind: "ready"});
+        expect(delegates.view.value?.works.map((work) => [work.title, work.state, work.chat.title])).toEqual([["改人名", "wait", "第二卷大纲"], ["查旧俗", "done", "主聊天"]]);
+    });
+
+    test("确认卡：答复发给事项所在的会话（更深的后代也一样）；被拒时原因写在这一件上；停掉把整枝在跑的都停", async () => {
+        const world = setup();
+        const delegates = world.delegates();
+        world.push(MAIN, [item("对时间线", MAIN, {state: "running", runId: "live", runs: []}), waiting("孙", "对时间线", "p9")]);
+        world.push(SIDE, []);
+        delegates.showWork("对时间线");
+        await settle();
+        const detail = () => delegates.view.value!.detail!;
+        expect(detail().asks.map((ask) => [ask.kind, ask.id, ask.source?.sessionId])).toEqual([["approval", "p9", "孙"]]);
+        delegates.handle({type: "input.submit", batchKey: "p9", sessionId: "孙", resolutions: {kind: "approval", decision: "deny", note: "先别动"}} as never);
+        await settle();
+        expect(world.calls).toEqual([["resolve", {sessionId: "孙", commandId: "c1", id: "p9", decision: "deny", note: "先别动"}]]);
+        world.refuse("disconnected");
+        delegates.handle({type: "input.submit", batchKey: "p9", sessionId: "孙", resolutions: {kind: "approval", decision: "allow"}} as never);
+        await settle();
+        expect(detail().problem).toContain("disconnected");
+        world.refuse(null);
+        expect(detail().actions.stop).toBe(true);
+        delegates.handle({type: "work.stop", id: "对时间线"});
+        await settle();
+        expect(world.calls.filter(([name]) => name === "abort").map(([, input]) => [input.sessionId, input.runId])).toEqual([["对时间线", "live"], ["孙", "live-孙"]]);
+        expect(detail().problem).toBeNull();
+    });
+
+    test("换聊天、换 bot 都收起；去那场聊天先收起再换；普通会话没有委托单", async () => {
+        const world = setup();
+        const delegates = world.delegates();
+        world.push(SIDE, [item("查旧俗", SIDE)]);
+        delegates.showWork("查旧俗");
+        expect([delegates.shown.value, delegates.view.value?.detail?.id]).toEqual([true, "查旧俗"]);
+        delegates.handle({type: "delegates.openChat", sessionId: SIDE});
+        expect([delegates.shown.value, world.openedChats]).toEqual([false, [SIDE]]);
+        // 已经开着的那一场不再开一次。
+        delegates.show();
+        delegates.handle({type: "delegates.openChat", sessionId: MAIN});
+        expect([delegates.shown.value, world.openedChats]).toEqual([false, [SIDE]]);
+        delegates.show();
+        world.sessionId.value = SIDE;
+        expect(delegates.shown.value).toBe(false);
+        delegates.show();
+        world.owner.value = {plugin: "nbook.bots", id: "vega"};
+        expect(delegates.shown.value).toBe(false);
+        world.owner.value = null;
+        expect(delegates.view.value).toBeNull();
+        delegates.show();
+        expect(delegates.shown.value).toBe(false);
+    });
+
+    test("一场的树读不到：写出来并能重读，读到的照列；看着的一件在树读到之前不算没了", async () => {
+        const world = setup();
+        const delegates = world.delegates();
+        world.push(MAIN, null);
+        world.push(SIDE, null);
+        delegates.showWork("查旧俗");
+        await settle();
+        expect([delegates.view.value?.state.kind, delegates.view.value?.detail]).toEqual(["loading", null]);
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        world.push(SIDE, null, true);
+        await settle();
+        expect([delegates.view.value?.state.kind, delegates.view.value?.detail?.id]).toEqual(["failed", "查旧俗"]);
+        delegates.handle({type: "delegates.retry"});
+        expect(world.chatCalls.slice(-2)).toEqual(["reload lyra", `tree ${SIDE}`]);
+        world.push(MAIN, []);
+        world.push(SIDE, []);
+        await settle();
+        expect(delegates.view.value?.detail).toBeNull();
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        await settle();
+        expect(delegates.view.value?.detail).toBeNull();
+    });
+
+    test("归属插件没有几场聊天时，只有开着的这一场", () => {
+        const world = setup({chatty: false});
+        const delegates = world.delegates();
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        expect(delegates.view.value?.works.map((work) => [work.title, work.chat.title])).toEqual([["查旧俗", "主聊天"]]);
+    });
+});

@@ -14,7 +14,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {MessagesAddBot} from "@notnotype/nb-agent-ui";
+import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
@@ -26,6 +26,7 @@ import ContactCover from "./components/ContactCover.vue";
 import type {ContactCoverState} from "./components/ContactCover.vue";
 import ConversationHost from "./ConversationHost.vue";
 import type {ContactOpener} from "./contact-opener";
+import type {ChatTrees, ChatTreesHost} from "./chat-trees";
 import {MESSAGES_HEAD_BAND} from "./messages-head";
 import {contactKey} from "./contact-opener";
 import {createMessagesModel} from "./messages-model";
@@ -57,6 +58,9 @@ const props = defineProps<{
     listRequest: ShallowRef<boolean>;
     /** 联系人第二行的状态（`dispatch.ts` 的 `contactStatusOf` 写成文字）。 */
     statusOf: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
+    /** 名单里联系人下面的一层（`chat-trees.ts`，插件级一份），与它要工作台做的两样。 */
+    trees: ChatTrees;
+    treesHost: Pick<ChatTreesHost, "showWork" | "stopWork" | "openFile">;
     /** 插件的诊断出口（`plugin.ts` 的 `report`）。 */
     report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /** 发警告通知（置顶失败）。 */
@@ -112,10 +116,11 @@ const model = createMessagesModel({
     providers: () => props.providers,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
     statusOf: (sessionId) => props.statusOf(sessionId),
+    treeOf: (plugin, provider, contact) => props.trees.treeOf(plugin, provider, contact),
     texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
 });
-const {sections, selected, pending, pickBot} = model;
+const {sections, selected, selectedSession, pending, pickBot} = model;
 // 场景把消息视图升格成主舞台（Agent 景）：没有打开会话时自动直达第一位主 Bot。
 // 切离 Agent 景回到 IDE 模式时，如果还没有真正进入会话且仅停留在自动打开的无模型盖层上，撤回该盖层，回到“选一个 bot”。
 const isStage = computed(() => props.context.stage?.value === true);
@@ -211,8 +216,27 @@ watch([focusWanted, cover], ([wanted, current]) => {
 
 function openContact(key: string): void {
     stageAutoOpened = null;
+    // 盖着委托单时点它就是要看聊天，已经开着那一场也一样。
+    props.conversation.delegates?.hide();
     void model.openContact(key);
     void revealAndFocus();
+}
+
+/** 名单里联系人下面那一层的动作：打开一场走同一条揭示通道，别的交给 `chat-trees.ts`。 */
+function openChat(sessionId: string): void {
+    stageAutoOpened = null;
+    props.conversation.delegates?.hide();
+    void model.openChat(sessionId);
+    void revealAndFocus();
+}
+function onTree(key: string, action: MessagesTreeAction): void {
+    props.trees.handle(key, action, {
+        ...props.treesHost,
+        openChat,
+        chatRemoved: (contact, sessionId) => {
+            if (selectedSession.value === sessionId) void model.openContact(contact);
+        },
+    });
 }
 
 // ─── 名单的加号（bots/view.md 输出 10） ─────────────────────────────────
@@ -301,9 +325,11 @@ defineExpose({
             :weak="weak"
             :sections="sections"
             :selected="selected"
+            :selected-session="selectedSession"
             :add-bot="addBot"
             :now="props.list.now.value"
             @open-contact="openContact"
+            @tree="onTree"
             @retry-contacts="model.retryContacts"
             @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
             @show-list="() => void showList()"
