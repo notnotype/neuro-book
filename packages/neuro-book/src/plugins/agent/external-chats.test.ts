@@ -3,7 +3,7 @@
  * 应答审批，假的 `codex app-server` 带着凭据真的经 HTTP 调 MCP 入口，改的是盘上真的文件。
  */
 
-import {afterAll, beforeAll, expect, test} from "bun:test";
+import {afterAll, afterEach, beforeAll, expect, test} from "bun:test";
 import {EventEmitter} from "node:events";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -66,6 +66,7 @@ beforeAll(async () => {
     book = {path: registered.project.path, id: registered.project.id, name: registered.project.name};
     await start();
 }, 60_000);
+afterEach(() => codex.behave({}));
 afterAll(async () => {
     await stop();
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
@@ -162,7 +163,8 @@ test("本会话都批准只对这一场有效：同一本书的另一场照问",
     expect(await readFile(join(book.path, "scope.md"), "utf8")).toBe("林小满关上了窗。\n");
 }, 60_000);
 
-test("审批在等时停止：卡撤下，文件不变，结局是已停止", async () => {
+test("审批在等时停止：Codex 不理中断，卡也撤下；文件不变，结局是已停止", async () => {
+    await codex.behave({ignoreInterrupt: true});
     const file = await chapter("stop.md");
     const chat = await create();
     await send(chat, "改 stop.md：推开门→推开了窗");
