@@ -1,6 +1,7 @@
 /**
  * 状态迁移运行器（docs/specs/runtime/state-migrations.md）：按清单把状态根整理成本版本认得的布局，跑过的记在账本里。
- * 只由启动序列（`../state-startup.ts`）在认领之后、插件准备之前调用一次；成功时交回 `startServer` 要的类型令牌。
+ * 由启动序列（`../state-startup.ts`）在认领之后、插件准备之前调用一次，或由 `nbook migrate --state`（`offline.ts`）认领后单独
+ * 调用；成功时交回 `startServer` 要的类型令牌。
  *
  * 写入次序是这里最要紧的约束（Spec 输出 2、6 与“时序与寿命”）：
  * 1. 每条迁移先往迁移日志追加“开始”，再把账本里这一项原子写成 `running`，然后才调 `run`：被杀之后账本留着 `running`，
@@ -19,8 +20,8 @@ import {join} from "node:path";
 import {describe, errno} from "@notnotype/nb-file-lock";
 
 import {MigrationError} from "./migration-error";
-import {EMPTY_LEDGER, ledgerPath, readLedger, withEntry, writeLedger} from "./ledger";
-import type {Ledger} from "./ledger";
+import {judgeLedger, ledgerPath, readLedger, withEntry, writeLedger} from "./ledger";
+import type {Ledger, LedgerRefusal} from "./ledger";
 import {STATE_MIGRATIONS} from "./migrations";
 import {mintMigratedStateRoot} from "./token";
 import type {MigratedStateRoot} from "./token";
@@ -52,12 +53,7 @@ export type MigrationOutcome =
     | {readonly ok: true; readonly migrated: MigratedStateRoot; readonly applied: ReadonlyArray<string>; readonly leftData: ReadonlyArray<LeftData>}
     /** 一条迁移失败（`migration` 为 null：没有要跑的迁移、只是第一次写出账本时失败）。 */
     | {readonly ok: false; readonly reason: "failed"; readonly migration: string | null; readonly code: string; readonly detail: string}
-    | {readonly ok: false; readonly reason: "ledger-unreadable"; readonly detail: string}
-    /**
-     * 状态根被更新的版本整理过：账本里有本版本不认识的迁移（`unknown` 非空），或 `schema` 更高（`unknown` 为空）。
-     * `writtenBy` 是账本记的写出它的产品版本。
-     */
-    | {readonly ok: false; readonly reason: "newer"; readonly schema: number; readonly writtenBy: string | null; readonly unknown: ReadonlyArray<{readonly id: string; readonly version: string | null}>};
+    | LedgerRefusal;
 
 export interface MigrateOptions {
     readonly stateRoot: string;
@@ -108,24 +104,13 @@ export async function migrateStateRoot(options: MigrateOptions): Promise<Migrati
         }
     };
 
-    const read = await readLedger(stateRoot);
-    if (read.kind === "unreadable") {
-        logAfterFailure("ledger-unreadable", {ledger: ledgerPath(stateRoot), detail: read.detail});
-        return {ok: false, reason: "ledger-unreadable", detail: read.detail};
+    const judged = judgeLedger(await readLedger(stateRoot), migrations.map((migration) => migration.id));
+    if (!judged.ok) {
+        const {ok: _ok, reason, ...fields} = judged;
+        logAfterFailure(reason, {ledger: ledgerPath(stateRoot), ...fields});
+        return judged;
     }
-    if (read.kind === "newer-schema") {
-        logAfterFailure("newer", {ledger: ledgerPath(stateRoot), schema: read.schema, writtenBy: read.writtenBy});
-        return {ok: false, reason: "newer", schema: read.schema, writtenBy: read.writtenBy, unknown: []};
-    }
-    let ledger: Ledger = read.kind === "ok" ? read.ledger : EMPTY_LEDGER;
-    const known = new Set(migrations.map((migration) => migration.id));
-    // 不认识的 `running` 也拒绝：更新的版本迁到一半，数据是半迁移的形状。
-    const unknown = ledger.entries.filter((entry) => !known.has(entry.id)).map(({id, version: entryVersion}) => ({id, version: entryVersion}));
-    if (unknown.length > 0) {
-        const writtenBy = typeof ledger.top.writtenBy === "string" ? ledger.top.writtenBy : null;
-        logAfterFailure("newer", {ledger: ledgerPath(stateRoot), unknown, writtenBy});
-        return {ok: false, reason: "newer", schema: 1, writtenBy, unknown};
-    }
+    let ledger: Ledger = judged.ledger;
 
     const failed = (migration: string | null, code: string, detail: string): MigrationOutcome => {
         logAfterFailure("failed", {migration, code, detail});
@@ -140,7 +125,7 @@ export async function migrateStateRoot(options: MigrateOptions): Promise<Migrati
     const pending = migrations.filter((migration) => ledger.entries.find((existing) => existing.id === migration.id)?.state !== "applied");
     if (pending.length === 0) {
         // 没有账本时，即使没有要跑的迁移也写出账本（Spec 输出 3）：装回更早的、带本机制的版本时它据此判断。
-        if (read.kind === "missing") {
+        if (judged.missing) {
             const problem = await save(ledger);
             if (problem !== null) return failed(null, "ledger-write-failed", problem);
         }

@@ -114,7 +114,7 @@ async function registrySchemaOf(root: string): Promise<string | null> {
 }
 
 /**
- * 登记表是更早的格式时，命令行不读也不写它：迁移只在服务端启动时跑（docs/specs/runtime/state-migrations.md），命令行改写 v1
+ * 登记表是更早的格式时，命令行不读也不写它：迁移由服务端启动或 `nbook migrate --state` 跑（docs/specs/runtime/state-migrations.md），命令行改写 v1
  * 会让迁移与它互相覆盖。只有登记表文件存在、`schema` 不是本版本的才拦；没有登记表的状态根（全新的、`plugin list` 不建的）
  * 照常可用，命令行直接写本版本的格式，之后迁移是空操作。
  *
@@ -140,7 +140,7 @@ async function assertRegistryMigrated(context: PluginContext, root: string): Pro
         if (ledger.kind === "ok" && ledger.ledger.entries.some((entry) => entry.id === REGISTRY_MIGRATION_ID)) {
             throw new CliFailure("registry-failed", {zh: "插件登记表的格式认不出，启动时的数据整理跳过了它：按日志目录里数据整理的说明（left-data）改成新格式，或删掉 plugins/plugins.json 后重新安装插件", en: "The format of the plugin registry is unknown and the migration skipped it; follow the left-data note in the log directory, or delete plugins/plugins.json and install the plugins again"}, 1, {stateRoot: context.stateRoot});
         }
-        throw new CliFailure("state-not-migrated", {zh: "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start 或打开桌面版，再用 nbook plugin", en: "The plugin registry still has the old format; run nbook start once or open the desktop app, then use nbook plugin"}, 1, {stateRoot: context.stateRoot});
+        throw new CliFailure("state-not-migrated", {zh: "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start、打开桌面版，或运行 nbook migrate --state，再用 nbook plugin", en: "The plugin registry still has the old format; run nbook start once, open the desktop app, or run nbook migrate --state, then use nbook plugin"}, 1, {stateRoot: context.stateRoot});
     }
 }
 

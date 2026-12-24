@@ -164,7 +164,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 运行时诊断 | [`runtime/diagnostics.md`](runtime/diagnostics.md) | 有界记录与查询、脱敏、早期缓冲补写、日志位置授予与冲突降级、关闭未完成与显式恢复；**组合 smoke 仍是旧应用的 `--services`** |
 | 服务端宿主 | [`runtime/server-host.md`](runtime/server-host.md) | 内核拥有进程、启动与停止序列、停止来源汇合、退出码、开发模式重启与停止、内核 RPC 端口与项目子进程、HTTP 端口的 `Host` 与写请求来源核对；看门狗属 `runtime.stall-watchdog` |
 | `nbook` 命令行 | [`runtime/cli.md`](runtime/cli.md) | 随应用发布的命令行：前台 `start`、已有实例时打开它、状态根缺省；离线的插件管理子命令。服务端的认领与停止属 `runtime.server-host`，安装语义属 `runtime.plugin-install` |
-| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/`；0002：插件登记表 v1 升 v2 |
+| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/`；0002：插件登记表 v1 升 v2；不启动服务端的 `nbook migrate --state` |
+| 作品数据的统一迁移 | [`runtime/project-migrations.md`](runtime/project-migrations.md) | 作品目录里的迁移账本与清单、由数据判定要不要做、查看与预演不改盘、执行的次序与互斥、账本读不懂与装回旧版本；0001 是世界日志格式 2 换 3 |
 | 插件包、安装来源与检查更新 | [`runtime/plugin-sources.md`](runtime/plugin-sources.md) | `nbooke pack` 的插件包与包说明；从插件包、GitHub Release 与 git 安装；来源记录、选版本、下载与镜像、解包规则；每天检查更新、固定与一键更新 |
 | 插件市场客户端 | [`runtime/plugin-marketplace.md`](runtime/plugin-marketplace.md) | 市场索引格式、第三方市场与官方市场、索引签名、从市场安装与更新、封禁与下架、搜索 |
 | 平台文件 | [`platform/files.md`](platform/files.md) | 受根约束的 I/O、授予隔离、watch 与锁、关闭门禁，不是业务文件树服务；**实现迁移中** |
@@ -245,7 +246,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 世界引擎：渲染与带值写法 | [`canon/rendering.md`](canon/rendering.md) | 主文字的写法与白名单、切块与按块解析、给作者的渲染、给 Agent 的带值写法与装饰、交回时去值（换成标签写法：planned） |
 | 世界引擎：登记的标签 | [`canon/tags.md`](canon/tags.md) | 插件经 `canon.tags`、`canon.tag-views` 登记主文字里的展示标签：声明的形状与校验、撞名、描述模板与参数、世界交出登记表、内置的进度条与次数点 |
 | 世界引擎：作品里的世界 | [`canon/project.md`](canon/project.md) | 分段的世界日志、打开与写一半的恢复、单写者与跨进程锁、世界服务的方法与事件、独占写入、归纳的补算与缓存、三百万字的速度要求、绑定线与位置上限的视图、正文变了的通知 |
-| 世界引擎：旧格式世界的转换 | [`canon/conversion.md`](canon/conversion.md) | `nbook project convert-world`：把 0.13 到 0.20 写的世界日志换成这一版的格式，备份、兑现链合并、先后与讲述换算、报告、核对后换上、中途失败与重跑 |
+| 世界引擎：旧格式世界的转换 | [`canon/conversion.md`](canon/conversion.md) | 作品迁移 0001（`nbook migrate`）：把 0.13 到 0.20 写的世界日志换成这一版的格式，备份、兑现链合并、先后与讲述换算、报告、核对后换上、中途失败与重跑 |
 | 世界引擎：世界线 | [`canon/worldlines.md`](canon/worldlines.md) | 分叉与线的存在、每条线一份线性视图、越界、计划跨线、带过去的值、写入以后与从头重建一致、常驻与淘汰、章讲的线、改分叉的波及面与跨线的还原依赖 |
 | 世界引擎：故事时间 | [`canon/time.md`](canon/time.md) | `nb-time` 的历法与模糊词表、时间说法、按线的约束网络、打架与局部降级、安放与时间对不上、回溯的时间下界、查询 |
 | 世界引擎：作者界面（设定侧） | [`canon/author-ui.md`](canon/author-ui.md) | 条目树、条目页（位置与按计划、文字与数据分页、来历、情节）、数据分页的贡献点、就地改与记一笔、新建与删除、回执页、变更详情页、待处理与改动记录、状态栏计数、读取的新鲜度与失败的呈现 |

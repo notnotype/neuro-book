@@ -15,8 +15,8 @@ owners:
 
 不承诺：
 
-- 不做 down 迁移与回滚命令；第一版没有 `nbook migrate` 命令，迁移只在服务端启动时跑。
-- 不迁项目目录里的数据：项目随目录移动，要迁时应在打开项目时迁，不在服务端启动时。
+- 不做 down 迁移与回滚命令。
+- 不迁项目目录里的数据：项目随目录移动，不在服务端启动时迁，见 [`runtime.project-migrations`](project-migrations.md)。
 - 不迁旧应用的状态根；各存储自己的格式版本（会话日志的 `needs-migration`、存储分区的 `format`）仍由各存储自己处理，不在这里。
 - 不承诺断电后一致，只承诺进程被杀后重跑收敛（输出 8）；不做协作式中止（输出 9）。
 - 旧位置是链接或在另一块磁盘上时，不退回逐个复制，失败并说明怎么修（输出 10）。
@@ -39,7 +39,7 @@ owners:
 
 ## 输入与前置条件
 
-- **触发**：每个认领了状态根的服务端进程在启动时跑一次（产品入口、`nbook start`、桌面壳拉起的托管入口、开发入口与测试入口）；没有别的触发方式。
+- **触发**：每个认领了状态根的服务端进程在启动时跑一次（产品入口、`nbook start`、桌面壳拉起的托管入口、开发入口与测试入口）；另可用 `nbook migrate --state` 不启动服务端就跑一次（输出 14）。
 - **账本**：`<状态根>/state-migrations.json`，一个 JSON 对象：
 
   ```json
@@ -116,6 +116,10 @@ owners:
 
     **锁。** 读、改、写都在登记表的写入锁里做，与 `nbook plugin` 是同一把（输出 7 的第 7 条）；等锁至多 30 秒，仍拿不到失败 `io-failed`。拿到锁之后重新读一次登记表，以这一次为准。
 13. **0002 做完之后。** 登记表原来是 v1 时：每个插件仍在、版本、待切换版本与状态都不变，每项补全了字段；安装目录与插件的私有数据不动；原件在备份目录里，字节不变；跑第二遍不改一个字节。同一次启动里，升级后的启动序列照常处理待生效的变化（待切换版本切过去、卸载中的移除），迁移来的项两个指纹仍是 `null`，不报本地改动。
+14. **不启动服务端就迁移。** `nbook migrate --state`（命令行的目标、方式与结果对象见 [`runtime.cli`](cli.md) 输出 29）与服务端启动走同一份清单、账本与运行器：
+    - **查看与预演**（`--status`、`--dry-run`）只读账本，不认领、不写日志，也不建状态根。每条是 `applied`、`pending`（账本里没有）或 `interrupted`（账本里是 `running`）。迁移不提供只读的检查，所以 `pending` 的数据可能本来就是新布局，执行时只记账。
+    - **执行**：都已 `applied`、或状态根的目录不存在时不认领、不写任何文件。否则认领状态根，按输出 2 逐条执行，成功或失败都放下认领；不处理插件的待生效变化，不监听端口。执行期间认领应答的 `status` 是 `starting`，这时 `nbook start` 照常等它。
+    - **失败**：同样的失败码与账本状态，修好后再运行、或启动服务端都从失败的那条接着做；进程以 1 退出，不是 78、79。“留下的数据”写进迁移日志，并进结果对象的 `warnings`；诊断存储里没有这次的记录（输出 5 只属于服务端启动）。
 
 ## 状态与转换
 
@@ -199,12 +203,13 @@ owners:
 9. **插件登记表 v1 升 v2。** 状态根里的 `plugins/plugins.json` 是上一版真实写出的 v1 夹具（有已启用、已禁用、待切换版本、卸载中各一项）：起一次，账本里 0002 是 `applied`；登记表读得回，每项的版本、待切换版本、状态不变，补全的字段是输出 12 写的值（来源本地、不固定、两个指纹 `null`）；原件逐字节备份在 `migration-backups/0002-plugin-registry-origin/`；安装目录一个字节不动；同一次启动里待切换版本已切过去、卸载中的已移除；停止后再起一次，状态根里（含账本与迁移日志）的每个字节都不变。没有登记表的状态根（全新、或插件目录里没有 `plugins.json`）起一次，不建 `plugins/` 与备份目录；登记表已是 v2 时不改、不建备份。
 10. **读不懂的登记表留着。** 不是合法 JSON、`schema` 不认识、形状不是 v1（多出顶层字段、某一项字段不对）各一例：登记表与目录原样，没有备份，诊断里有对应的留下的数据（`registry-unreadable`、`registry-schema-unknown`、`registry-shape-unknown`），说明写出 v2 的字段；0002 记为 `applied`，服务端照常启动。
 11. **备份与并发。** 备份文件已在且内容相同（备份后、替换前被杀）：跳过备份、接着做完；备份写到一半（原件的一段前缀）：重写后做完；备份已在而内容不同：失败 `backup-conflict`、退出 78，登记表与备份都不动。`nbook plugin` 占着登记表的写入锁超过 30 秒：失败 `io-failed`、登记表不动，锁放开后重试成功；命令行只占一小会儿：迁移等到锁，照常迁完。
+12. **命令行迁移。** 旧布局的状态根上 `nbook migrate --state --status` 与 `--dry-run` 之后逐字节不变；`nbook migrate --state` 之后数据在新位置、账本都是 `applied`、认领已放下，再运行一次逐字节不变；有实例在运行而有要执行的迁移时拒绝，账本不写。
 
 Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态根的升级、`user/bots` 与非空 `bots` 并存的 78、账本里有未知 `id` 的 79，场景 1、3、4；v1 登记表夹具起两次的升级与重跑，场景 9）；发布流水线里的 `upgrade-from-previous`（`desktop/scripts/smoke-update.ts --previous`）在上一版装好、启动并关闭之后，往缺省 bot 的 `memory/` 写一个带随机标记的文件，换上本次的版本启动后核对账本、bot 目录新位置与这个标记文件字节相同（上一版已含 0001 时只验数据保留，不算跨过 0001 的证据）。
 
 ## 实现合同
 
-- **公开入口**：`packages/neuro-book/src/server/state-migrations/runner.ts` 的 `migrateStateRoot` 与 `STATE_MIGRATIONS`（清单在 `migrations.ts`）；`src/server/state-startup.ts` 的 `claimMigratePrepare`（认领、迁移、插件准备三步，产品入口与测试入口共用）；退出码常量 `exit-codes.ts`；令牌类型 `token.ts` 的 `MigratedStateRoot`（`startServer` 的选项 `migrated` 必填）。
+- **公开入口**：`packages/neuro-book/src/server/state-migrations/runner.ts` 的 `migrateStateRoot` 与 `STATE_MIGRATIONS`（清单在 `migrations.ts`）；`src/server/state-startup.ts` 的 `claimMigratePrepare`（认领、迁移、插件准备三步，产品入口与测试入口共用）；不启动服务端的 `inspectStateMigrations` 与 `runStateMigrations`（`offline.ts`）；退出码常量 `exit-codes.ts`；令牌类型 `token.ts` 的 `MigratedStateRoot`（`startServer` 的选项 `migrated` 必填）。
 - **owner 与依赖方向**：application-runtime。迁移只依赖 Node 文件系统与 `nb-file-lock`，不 import 任何插件；桌面壳与 `nbook start` 只凭退出码 78、79 与结果对象的字段呈现，不读服务端输出的文字。
 - **关键不变量**（各有测试锁定）：
   - 一条迁移的 `running` 在它第一次改动数据之前就已原子落盘；失败或被杀后账本里它仍是 `running`，下次启动重跑（`runner.test.ts`、`startup-process.test.ts`）。
@@ -216,6 +221,7 @@ Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态�
 ## 证据
 
 - 批准依据：开发者 2026-12-01 在 [w00043 t09 的设计](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md)里的决定（兼容旧设计的迁移不写进业务代码，要么直接不兼容，要么统一做一个迁移脚本；选统一的迁移脚本）；[w00043 t27 的“决定”](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)1 至 3 是开发者的：2026-12-03 的答复（失败不启动并说明、账本里有不认识的迁移时拒绝启动、备份规则、夹具取法）与按推荐的其余几项，2026-12-07 取消第二条迁移。同一处的决定 4 是主会话 2026-12-07 接受的计划做法（退出码分 78 与 79、第二份夹具取自删除 bot 之后的 master 提交），尚无开发者的单独确认。
-- 实现入口：[`runner.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.ts)、[`ledger.ts`](../../../packages/neuro-book/src/server/state-migrations/ledger.ts)、[`migrations.ts`](../../../packages/neuro-book/src/server/state-migrations/migrations.ts)、[`0001-bots-out-of-user.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.ts)、[`0002-plugin-registry-origin.ts`](../../../packages/neuro-book/src/server/state-migrations/0002-plugin-registry-origin.ts)、[`exit-codes.ts`](../../../packages/neuro-book/src/server/state-migrations/exit-codes.ts)、[`token.ts`](../../../packages/neuro-book/src/server/state-migrations/token.ts)、[`state-startup.ts`](../../../packages/neuro-book/src/server/state-startup.ts)、桌面壳的失败说明 [`owned-server.ts`](../../../packages/neuro-book/src/desktop/owned-server.ts)
-- 合同测试：[`runner.test.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.test.ts)、[`0001-bots-out-of-user.test.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.test.ts)、[`0002-plugin-registry-origin.test.ts`](../../../packages/neuro-book/src/server/state-migrations/0002-plugin-registry-origin.test.ts)、[`upgrade-fixtures.test.ts`](../../../packages/neuro-book/src/server/state-migrations/upgrade-fixtures.test.ts)、[`startup-process.test.ts`](../../../packages/neuro-book/src/server/state-migrations/startup-process.test.ts)、[`state-startup.test.ts`](../../../packages/neuro-book/src/server/state-startup.test.ts)、[`architecture.test.ts`](../../../packages/neuro-book/src/architecture.test.ts)、[`owned-server.test.ts`](../../../packages/neuro-book/src/desktop/owned-server.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
+- 批准依据：输出 14 依据开发者 2026-12-24 的决定（统一 `nbook migrate`，覆盖状态根与作品）。
+- 实现入口：[`offline.ts`](../../../packages/neuro-book/src/server/state-migrations/offline.ts)、[`runner.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.ts)、[`ledger.ts`](../../../packages/neuro-book/src/server/state-migrations/ledger.ts)、[`migrations.ts`](../../../packages/neuro-book/src/server/state-migrations/migrations.ts)、[`0001-bots-out-of-user.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.ts)、[`0002-plugin-registry-origin.ts`](../../../packages/neuro-book/src/server/state-migrations/0002-plugin-registry-origin.ts)、[`exit-codes.ts`](../../../packages/neuro-book/src/server/state-migrations/exit-codes.ts)、[`token.ts`](../../../packages/neuro-book/src/server/state-migrations/token.ts)、[`state-startup.ts`](../../../packages/neuro-book/src/server/state-startup.ts)、桌面壳的失败说明 [`owned-server.ts`](../../../packages/neuro-book/src/desktop/owned-server.ts)
+- 合同测试：[`migrate.test.ts`](../../../packages/neuro-book/src/cli/migrate.test.ts)（输出 14）、[`runner.test.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.test.ts)、[`0001-bots-out-of-user.test.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.test.ts)、[`0002-plugin-registry-origin.test.ts`](../../../packages/neuro-book/src/server/state-migrations/0002-plugin-registry-origin.test.ts)、[`upgrade-fixtures.test.ts`](../../../packages/neuro-book/src/server/state-migrations/upgrade-fixtures.test.ts)、[`startup-process.test.ts`](../../../packages/neuro-book/src/server/state-migrations/startup-process.test.ts)、[`state-startup.test.ts`](../../../packages/neuro-book/src/server/state-startup.test.ts)、[`architecture.test.ts`](../../../packages/neuro-book/src/architecture.test.ts)、[`owned-server.test.ts`](../../../packages/neuro-book/src/desktop/owned-server.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
 - Smoke：[`smoke-server.ts`](../../../packages/neuro-book/scripts/smoke-server.ts)（`bun run smoke:server` 的 S11：夹具状态根的升级属于 0001，插件登记表 v1 夹具起两次的升级与重跑属于 0002）；发布流水线 `upgrade-from-previous` 调用的 [`smoke-update.ts`](../../../packages/neuro-book/desktop/scripts/smoke-update.ts)

@@ -7,7 +7,7 @@
 ## 目录约定
 
 - `src/manifest.ts`：产品清单，列出本应用加载的全部插件，是“加载了什么”的唯一入口；只引用各插件的 `plugin.ts` 描述。`src/development-manifest.ts` 是开发清单（Component Lab），只由后端开发入口 `src/server/development-main.ts`、项目子进程的开发入口 `src/project/development-main.ts` 与前端的 `src/web/development-plugins.ts` 引用，后者只在 `import.meta.env.DEV` 分支里动态加载；生产构建不含它们，`check:dist` 检查。
-- `src/server/`：后端宿主的装配（进程入口、启动参数与 `NBOOK_*`、NeuroBook 的认领档案、按清单装配插件，交 `@notnotype/nb-host/server` 的 `startHostServer` 启动与停止；回环与来源、停止来源、排空与退出码都在 nb-host。`src/server/projects/` 是项目管理：身份、登记表、项目子进程与租约）；`src/project/`：项目宿主（项目子进程的入口，建立 `project` 位置的运行实例，见 [`runtime.projects`](../../docs/specs/runtime/projects.md)）；`src/web/`：前端宿主（Vite 入口、浏览器宿主、根组件）。
+- `src/server/`：后端宿主的装配（进程入口、启动参数与 `NBOOK_*`、NeuroBook 的认领档案、按清单装配插件，交 `@notnotype/nb-host/server` 的 `startHostServer` 启动与停止；回环与来源、停止来源、排空与退出码都在 nb-host。`src/server/projects/` 是项目管理：身份、登记表、项目子进程与租约；`src/server/state-migrations/` 与 `src/server/project-migrations/` 是状态根与作品数据的迁移，换数据格式时在清单末尾加一条，不在业务代码里兼容旧格式）；`src/project/`：项目宿主（项目子进程的入口，建立 `project` 位置的运行实例，见 [`runtime.projects`](../../docs/specs/runtime/projects.md)）；`src/web/`：前端宿主（Vite 入口、浏览器宿主、根组件）。
 - `src/site/web/`：官方宣传站（`https://neurobook.net/`）的独立静态前端源码，经 `vite.site.config.ts` 与 `scripts/site/prerender.ts` 构建到 `dist/site/`，与产品前端 `dist/web/` 双向隔离（`src/web/tailwind.product.css` 排除 `../site`，`check:dist` 与 `check:site` 各自守门）；不引用 `plugins/lab/` 与各插件的 `web/lab/`，首屏经 `DeskFacade.vue` 延迟按需加载真实活工作台。
 - `src/backend/`：服务端与项目子进程共用、不属于某个插件的后端工具（例如暂存文件的提交 `staged-commit.ts`；加锁替换与跨进程锁在 `@notnotype/nb-file-lock`），可用 Node 与 Bun API；只由后端代码（宿主与插件的 `backend/`）引用，不引用插件。
 - `src/ui/`：宿主与插件共用的前端组件（同名 `.md` 文档并列，Lab 自动收录），只引用前端库、`ui/` 与 `shared/`；只属于某个插件的界面组件放在插件的 `web/components/`。

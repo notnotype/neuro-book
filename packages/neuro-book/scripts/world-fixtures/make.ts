@@ -1,6 +1,6 @@
 /**
  * 生成旧格式世界的转换样本（docs/specs/canon/conversion.md 验收 1 到 4）：在旧代码里真的跑旧的世界宿主写出日志，连同旧引擎读出的
- * 各章末尾的值，放进 `src/cli/convert-world/testing/fixtures/<名字>/`。日志不手写：手写的只会是我们以为旧版会写的样子。
+ * 各章末尾的值，放进 `src/server/project-migrations/convert-world/testing/fixtures/<名字>/`。日志不手写：手写的只会是我们以为旧版会写的样子。
  * 怎么跑见同目录的 README.md。
  *
  * 每次生成的时间戳与随机 id 不同，重新生成后样本整份替换。
@@ -12,7 +12,7 @@ import {parseArgs} from "node:util";
 
 import {packageRoot, REF, withOldCode} from "./old-code";
 
-const fixtures = join(packageRoot, "src", "cli", "convert-world", "testing", "fixtures");
+const fixtures = join(packageRoot, "src", "server", "project-migrations", "convert-world", "testing", "fixtures");
 const DRIVER = `driver.${REF}.txt`;
 
 const {values} = parseArgs({options: {scale: {type: "string"}, only: {type: "string"}}});

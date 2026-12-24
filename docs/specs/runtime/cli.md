@@ -16,7 +16,7 @@ owners:
 不承诺：
 
 - 不在后台运行：`nbook start` 在前台运行，终端拥有服务的寿命；要后台常驻只能注册成用户级系统服务（`nbook service …`，输出 25，仅 Linux）。
-- 没有停止与配置的子命令；查询状态（`status`）与作品管理（`project …`）见输出 19、23。
+- 没有停止与配置的子命令；查询状态（`status`）、作品管理（`project …`）与数据迁移（`migrate`）见输出 19、23、29。
 - 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 npm tarball 安装；插件包、GitHub、git 与市场来源见输出 16，市场命令与搜索见输出 17。
 - 不替用户选状态根之外的目录（作品目录见 [`runtime.projects`](projects.md)）。
 - 已知限制：Windows 与 macOS 上未实测（状态根缺省由单元测试覆盖）；Windows 没有 SIGTERM 与 SIGHUP，`nbook start` 只能在它自己的控制台里按 Ctrl-C 有序停止，关掉控制台窗口不保证有序停止；Bun 低于最低版本时入口拦下，但 `npm` 与 `bun add` 安装时都不拦。
@@ -56,7 +56,7 @@ owners:
 | `restart` | `--yes` | 重启状态根上运行的服务端 |
 | `status` | 无 | 报告状态根上的实例，不要求实例（输出 19） |
 | `project list`、`project info <引用或目录>`、`project create <书名>`、`project add <目录>`、`project check [<引用或目录>]` | `create` 有 `--parent <目录> --description --color`；`check` 有 `--fix` | 作品管理（输出 23） |
-| `project convert-world [<引用或目录>]` | `--dry-run`、`--yes` | 把旧格式的世界日志转换成这一版的格式；不要求实例（[`canon.conversion`](../canon/conversion.md)） |
+| `migrate [<引用或目录>]` | `--state`、`--all`、`--status`、`--dry-run`、`--yes` | 把旧版本写的作品数据与状态根整理成这一版的格式；不要求实例（输出 29） |
 | `tool list`、`tool describe <工具>`、`tool call <工具> [<JSON>]` | `list` 有 `--group`；`call` 有 `--args-file <文件或 ->`、`--call-id`、`--timeout` | 调用开放的工具（输出 21） |
 | `session`、`context`、`path <地址>`、`docs [<地址>]` | 连接类命令共用 `--project`、`--session`、`--client`（输出 20） | 外部会话与资源地址（输出 22） |
 | `integrate <claude\|codex>` | `--dir <目录>`、`--force` | 把随包 Skill 装进外部 Agent 的 Skill 目录（输出 24） |
@@ -129,6 +129,13 @@ owners:
     - `notifications/cancelled` 与标准输入结束都中止对应的转发（标准输入结束后进程以 0 退出）。
     - 已知限制：桌面版装的 `nbook` 运行期间算在用这份安装（输出 26），外部 Agent 开着时桌面更新会推迟；桌面版用户用地址连接没有这个问题。
 28. **外部写入的批准。** 写入类的工具调用按 [`agent.external`](../agent/external.md) 输出 18 可能要等用户在 NeuroBook 里批准，`tool call` 与 `project create`、`add`、`check --fix` 都算；等待超过 2 秒时标准错误写一行说明在等什么。没批准时以 1 退出，码是 `user-denied`、`rule-denied`、`approval-expired` 等。自动重发与显式给出的 `--call-id` 都标明是重发；遇到 `external: "once"` 的工具（`write`、`edit`）重发不执行，以 1 退出、码 `resend-refused`，提示先读回、确实没写进去再去掉 `--call-id` 重新调用；没得到批准的重发以 1 退出、码 `unknown-outcome`（上一次可能已经写了）。随包的 Skill 按工具分开教这两种。
+29. **migrate。** `nbook migrate [<引用或目录>] [--state] [--all] [--status] [--dry-run] [--yes]`：把旧版本写的数据整理成这一版的格式，是状态根迁移（[`runtime.state-migrations`](state-migrations.md)）与作品迁移（[`runtime.project-migrations`](project-migrations.md)）共同的命令行入口。不要求实例在运行。
+    - **目标。** 作品、`--state`、`--all` 至多给一个，多给以 2 退出、码 `usage`。作品参数的解析同 `project check`（输出 23）：短名、id、作品目录或里面的子目录；登记表读不出时给目录照样能用。没登记的目录里既没有 `.nbook/project.json` 也没有 `.nbook/world` 时码 `not-a-project`，不往里写任何东西。`--state` 是状态根；`--all` 先状态根、再依次是登记表里的每一部作品。三样都没给时，只有当前目录自己就有 `.nbook/project.json` 才以它为目标，不向上找，也不认外层登记的作品；否则以 2 退出、码 `usage`，说明里列出三种用法。
+    - **方式。** 缺省是执行；`--status` 只列出每条迁移做过没有、要不要做；`--dry-run` 预演要做的并给出报告。后两种不改任何文件，一起给以 2 退出、码 `usage`。
+    - **确认。** 执行命令本身就算确认；只有迁移写明要先问的事（现在只有 [`canon.conversion`](../canon/conversion.md) 输出 17）才停下，以 2 退出、码 `confirmation-required`，加 `--yes` 再运行。
+    - **状态根。** 没有要执行的、或状态根的目录还不存在时不认领、不写文件，以 0 退出，所以应用开着时也能运行。有要执行的时先认领，做完就放下；有实例在运行时以 1 退出、码 `instance-running`。失败以 1 退出，不用 78、79。
+    - **全部。** 状态根没有整理好就停下，作品都不动。一部作品失败不影响后面的；登记着而目录不在的跳过，`warnings` 里加 `project-missing`。有失败时按第一个失败的码与退出码结束，失败对象照样带全部 `targets`。
+    - **结果对象。** `{ok: true, mode, targets}`，`mode` 是 `run`、`dry-run` 或 `status`。`targets` 每个目标一项：`kind`（`state` 或 `project`）、`path`、登记过的作品另有 `id` 与 `name`、`state`（`migrated`、`up-to-date`、`pending`、`blocked`，`--all` 时另有 `failed` 与 `missing`）与 `migrations`。`migrations` 每条迁移一项：`id`、`state`（两份 Spec 各自定义的状态）、记账的 `version` 与 `at`，执行时另有 `ran`，执行或预演过的作品迁移另有 `result`。单个目标失败时，失败对象带 `kind`、`project` 或 `stateRoot`、`migration`、`detail` 与失败码自己的字段；`message` 是英文诊断，`detail` 是给人看的完整说明。`warnings` 另有 `leftover`（世界已换好、暂存文件没删干净）与 `left-data`（状态根迁移留下了没处理的数据）。
 
 ## 状态与转换
 
@@ -167,9 +174,9 @@ owners:
 | `claim-failed` | 认领的其它失败 | 看说明 |
 | `config-<码>` | 服务端配置不合法（以 2 退出） | 按说明改端口或环境变量 |
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
-| `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行；例外见输出 16 | 先运行一次 `nbook start` |
-| `confirmation-required` | 降级、有插件会受阻或有输出 16 列的要提醒的事，没有 `--yes`（以 2 退出）；只写 id 而要装第三方市场的插件没有 `--yes`；`plugin market add` 没有 `--yes`；`restart` 时有在跑的工作；`service install` 遇到内容不同、指向的文件都在的已有单元没有 `--yes`（输出 25） | 确认后加 `--yes` |
-| `no-instance` | `restart` 与所有要实例的连接类命令（`status`、`project convert-world` 与离线的 `project check` 除外）时状态根上没有运行的实例 | 先 `nbook start` |
+| `state-not-migrated` | 登记表还是旧格式，状态根还没迁移；例外见输出 16 | 先运行一次 `nbook start` 或 `nbook migrate --state` |
+| `confirmation-required` | 降级、有插件会受阻或有输出 16 列的要提醒的事，没有 `--yes`（以 2 退出）；只写 id 而要装第三方市场的插件没有 `--yes`；`plugin market add` 没有 `--yes`；`migrate` 遇到转换后不能再整次还原的改动（输出 29）；`restart` 时有在跑的工作；`service install` 遇到内容不同、指向的文件都在的已有单元没有 `--yes`（输出 25） | 确认后加 `--yes` |
+| `no-instance` | `restart` 与所有要实例的连接类命令（`status` 与离线的 `project check` 除外）时状态根上没有运行的实例 | 先 `nbook start` |
 | `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行 | 手动停掉再启动 |
 | `restart-timeout` | `restart` 请求通过后 60 秒内没有出现新的就绪实例（planned） | 看日志目录；用 `nbook start` 起 |
 | `not-external-tool`、`not-external-session`、`external-disabled`、`session-busy`、`session-incomplete`、`call-cancelled` | 外部调用合同的失败，含义见 [`agent.external`](../agent/external.md) 的失败表（`invalid-call-id` 与 `missing-key` 在命令行换成 `usage`，`agent-stopping` 换成 `agent-unavailable`，见输出 18） | 同那里的恢复栏 |
@@ -177,6 +184,10 @@ owners:
 | `unknown-outcome` | 调用发出后没有拿到结果：链路断开重发一次仍失败、通道 `timeout`、`--timeout` 到点；结果对象带调用号 | 先读回确认，要再试带同一个 `--call-id` |
 | `agent-unavailable`、`instance-error`、`denied` | 实例上没有提供外部调用合同；实例端的内部错误；实例拒绝这次调用 | 看实例的日志，或请用户检查 NeuroBook |
 | `instance-version-differs` | 调用返回 `version-changed` 或 `wire-version`：命令行与实例的合同版本对不上 | 升级命令行或重启实例到同一版本 |
+| `instance-running` | `migrate --state` 有要执行的迁移，而状态根上有实例在运行 | 关掉它再运行 |
+| `ledger-unreadable`、`newer` | `migrate` 的目标：迁移账本读不懂；已被更新的版本整理过。没有执行任何迁移 | 从备份或 Git 恢复账本，不要删它；装回不低于 `writtenBy` 的版本 |
+| `not-a-project`、`project-missing` | `migrate` 给的目录不是作品；登记过的作品目录不在了 | 给作品的根目录或短名；目录移动过就 `nbook project add <新目录>` |
+| 迁移的失败码 | `migrate` 里原样给出：状态根的见 [`runtime.state-migrations`](state-migrations.md)，作品的见 [`runtime.project-migrations`](project-migrations.md) 与 [`canon.conversion`](../canon/conversion.md) | 见那里 |
 | `check-failed` | `project check` 报出 `error` 级问题；`--fix` 修完仍有 `error` 级问题 | 按问题逐条改，可修的加 `--fix` |
 | `desktop-updating` | 桌面版正在安装更新 | 稍后重试 |
 | `unsupported-platform` | `service` 在非 Linux 平台 | 在前台用 `nbook start` |
@@ -189,7 +200,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口是命令、选项、退出码、失败码与结果对象的字段；字段只加不改。文本模式的措辞不是接口。警告码（`warnings` 里）也属于接口：`version-differs`、`install-lock-failed`、`instance-unavailable`（`project check` 在实例不应答时退到离线）。
+- 公开接口是命令、选项、退出码、失败码与结果对象的字段；字段只加不改。文本模式的措辞不是接口。警告码（`warnings` 里）也属于接口：`version-differs`、`install-lock-failed`、`instance-unavailable`（`project check` 在实例不应答时退到离线）、`project-missing`、`leftover`、`left-data`（输出 29）。
 - 认领套接字上的 `hello` 应答是 [`runtime.server-host`](server-host.md) 的接口，`nbook` 只读它。
 - 信任边界：插件以完全信任运行（[`runtime.plugin-install`](plugin-install.md)），`plugin install` 打印这一点；执行命令就算用户确认。
 
@@ -214,6 +225,7 @@ owners:
 16. **integrate。** 缺省目标不存在时装好（`installed`），再装一次得 `unchanged`；改动其中一个文件后不带 `--force` 以 2 退出、码 `skill-exists`，带 `--force` 得 `replaced`；`--dir` 装到 `<目录>/neuro-book`。`SKILL.md` 的头字段只有 `name` 与 `description`。
 17. **service。** Linux 上 `service install` 写出的单元启用后，`service status` 报它在运行；删掉单元里指向的可执行文件后 `status` 的 `unit.stale` 为真；`uninstall` 后单元不在。macOS 与 Windows 上得 `unsupported-platform`。
 18. **桌面更新的锁。** 桌面壳持有安装锁时，连接类命令与 `start` 以 1 退出、码 `desktop-updating` 且不留锁；锁打不开时命令照常运行并带 `install-lock-failed` 警告；`start` 运行期间桌面壳取不到安装锁，更新被推迟（见 [`runtime.desktop-update`](desktop-update.md) 验收 8）。
+19. **migrate。** 旧格式世界的作品：`--status` 与 `--dry-run` 之后作品逐字节不变，执行后应用打得开，再执行是 `up-to-date`；没给目标而当前目录不是作品以 2 退出、什么都不动；`--state` 在旧布局的状态根上整理数据、写账本并放下认领；`--all` 里一部作品失败不影响后面的，状态根没整理好时作品都不动；`nbook project convert-world` 是不认识的命令，以 2 退出。
 
 Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，用真实进程运行场景 1 到 7（场景 7 用临时目录里只有清单的插件，以重启后的实例应答核对登记）；`e2e/app-package.e2e.ts` 用 `scripts/pack-app.ts` 打出的 tarball `bun add -g` 装上 `nbook`，在本机 Chrome 上跑场景 1 的启动与打开作品、场景 7 的安装与重启生效。`bun run release:smoke`（仓库根）用发布前打好的 tarball，在仓库外的临时 `BUN_INSTALL` 下装上应用，跑场景 1 的启动与打开书架、场景 8 的托管入口（装好的包与组装出的桌面载荷各一次），再用 `bunx -p` 装 SDK 生成插件，跑场景 7 的安装与重启生效；发布后 `--from registry` 对 registry 上的版本再跑一遍。
 
@@ -233,6 +245,7 @@ Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，�
 - 批准依据：开发者 2026-10-24、2026-10-25 与 2026-10-27 的决定，见 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md) 的 Context（D1 到 D4）；[ADR 0033](../../adr/0033-app-delivered-as-built-npm-package.md)。；`start` 的父进程监管与立即重启（输出 14、场景 10）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。`restart` 依据开发者 2026-12-08 的决定（[w00038 t05 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t05-author-docs-and-examples/plan.md) 第 0 节第 5 条），实现审查见同一 Task 的 `evidences/impl-review-s3-r1.txt`。
 - 批准依据：连接类命令、`tool`、`session`、`context`、`path`、`docs`、作品管理别名、`integrate`、`service`、桌面版终端里的 `nbook` 与更新锁（输出 18 到 26、验收 12 到 18）依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
 - 批准依据：输出 27（`nbook mcp`）与 28（外部写入的批准）依据 [w00072 t01 计划](../../../.agents/works/w00072-mcp-server/tasks/t01-design-and-impl/plan.md)（开发者 2026-12-20 的答复）。
-- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)、插件来源的出口与镜像表 [`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)；外部 Agent 调用的连接类命令（输出 18 到 26）：[`instance.ts`](../../../packages/neuro-book/src/cli/instance.ts)、[`status.ts`](../../../packages/neuro-book/src/cli/status.ts)、[`tool.ts`](../../../packages/neuro-book/src/cli/tool.ts)、[`session.ts`](../../../packages/neuro-book/src/cli/session.ts)、[`docs.ts`](../../../packages/neuro-book/src/cli/docs.ts)、[`project.ts`](../../../packages/neuro-book/src/cli/project.ts)、[`project-check.ts`](../../../packages/neuro-book/src/cli/project-check.ts)、[`integrate.ts`](../../../packages/neuro-book/src/cli/integrate.ts)、[`skill-install.ts`](../../../packages/neuro-book/src/cli/skill-install.ts)、[`service.ts`](../../../packages/neuro-book/src/cli/service.ts)、[`install-use.ts`](../../../packages/neuro-book/src/cli/install-use.ts)、[`external.ts`](../../../packages/neuro-book/src/cli/external.ts)、[`mcp.ts`](../../../packages/neuro-book/src/cli/mcp.ts)
-- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)、[`external.test.ts`](../../../packages/neuro-book/src/cli/external.test.ts)、[`instance.test.ts`](../../../packages/neuro-book/src/cli/instance.test.ts)、[`service.test.ts`](../../../packages/neuro-book/src/cli/service.test.ts)、[`skill-install.test.ts`](../../../packages/neuro-book/src/cli/skill-install.test.ts)、[`install-use.test.ts`](../../../packages/neuro-book/src/cli/install-use.test.ts)、[`mcp.test.ts`](../../../packages/neuro-book/src/cli/mcp.test.ts)
+- 批准依据：输出 29（`nbook migrate`，同时去掉 `project convert-world`、不留别名）依据开发者 2026-12-24 的决定。
+- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)、插件来源的出口与镜像表 [`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)；外部 Agent 调用的连接类命令（输出 18 到 26）：[`instance.ts`](../../../packages/neuro-book/src/cli/instance.ts)、[`status.ts`](../../../packages/neuro-book/src/cli/status.ts)、[`tool.ts`](../../../packages/neuro-book/src/cli/tool.ts)、[`session.ts`](../../../packages/neuro-book/src/cli/session.ts)、[`docs.ts`](../../../packages/neuro-book/src/cli/docs.ts)、[`project.ts`](../../../packages/neuro-book/src/cli/project.ts)、[`project-check.ts`](../../../packages/neuro-book/src/cli/project-check.ts)、[`integrate.ts`](../../../packages/neuro-book/src/cli/integrate.ts)、[`skill-install.ts`](../../../packages/neuro-book/src/cli/skill-install.ts)、[`service.ts`](../../../packages/neuro-book/src/cli/service.ts)、[`install-use.ts`](../../../packages/neuro-book/src/cli/install-use.ts)、[`external.ts`](../../../packages/neuro-book/src/cli/external.ts)、[`mcp.ts`](../../../packages/neuro-book/src/cli/mcp.ts)、[`migrate.ts`](../../../packages/neuro-book/src/cli/migrate.ts)
+- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)、[`external.test.ts`](../../../packages/neuro-book/src/cli/external.test.ts)、[`instance.test.ts`](../../../packages/neuro-book/src/cli/instance.test.ts)、[`service.test.ts`](../../../packages/neuro-book/src/cli/service.test.ts)、[`skill-install.test.ts`](../../../packages/neuro-book/src/cli/skill-install.test.ts)、[`install-use.test.ts`](../../../packages/neuro-book/src/cli/install-use.test.ts)、[`mcp.test.ts`](../../../packages/neuro-book/src/cli/mcp.test.ts)、[`migrate.test.ts`](../../../packages/neuro-book/src/cli/migrate.test.ts)
 - Smoke：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)（`bun test src/cli`）、[`app-package.e2e.ts`](../../../packages/neuro-book/e2e/app-package.e2e.ts)（`bun run test:e2e`）、[`pack-smoke.ts`](../../../scripts/release/pack-smoke.ts)（`bun run release:smoke`）

@@ -21,8 +21,8 @@ import {parseArgs} from "node:util";
 import {compareRanks} from "@notnotype/nb-canon";
 import type {Rank} from "@notnotype/nb-canon";
 
-import {convertWorld} from "nbook/cli/convert-world/index";
-import {withWorld} from "nbook/cli/convert-world/testing/worlds";
+import {convertWorld} from "nbook/server/project-migrations/convert-world/index";
+import {withWorld} from "nbook/server/project-migrations/convert-world/testing/worlds";
 
 import {REF, withOldCode} from "./old-code";
 
