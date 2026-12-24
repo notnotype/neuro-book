@@ -35,6 +35,8 @@ export default {
             "assets/neurobook.ico": "neurobook.ico",
             // 产品窗口最小尺寸的窗口过程，主进程运行时用 bun:ffi 的 cc 编译（`win32.ts`、源码开头）。
             "src/bun/min-size.c": "min-size.c",
+            // 托盘图标的窗口过程，同样在运行时编译（`tray-menu.ts`）。
+            "src/bun/tray-menu.c": "tray-menu.c",
         },
         // 嵌进 launcher.exe、bun.exe 与安装程序。来源是 brand/logo/06-production/desktop/windows/neurobook.ico（16–256，
         // 每个尺寸都从不带边框的应用图标 SVG 渲染），不在这里手工编辑。

@@ -480,6 +480,32 @@ describe("托盘与后台（输出 29 到 31）", () => {
         expect(h.coordinator.stopping).toBe(false);
     });
 
+    it("托盘退出在等哪个窗口作答：页面接下询问之后才算，取最近获得焦点的；没有响应的、答完的、不是应用级退出的都不算", () => {
+        const h = harness({mode: "tray"});
+        const a = h.coordinator.openWindow();
+        const b = h.coordinator.openWindow();
+        h.coordinator.focused(a);
+        const ack = (id: WindowId) => h.coordinator.pageAcked(id, h.lastAsk(id)?.[2] ?? 0);
+
+        h.coordinator.closeRequested(a);
+        ack(a);
+        expect(h.coordinator.quitAwaiting).toBeNull();
+        answer(h, a, "deny");
+
+        expect(h.coordinator.quitFromTray()).toBe("quitting");
+        expect(h.coordinator.quitAwaiting).toBeNull();
+        ack(b);
+        expect(h.coordinator.quitAwaiting).toBe(b);
+        ack(a);
+        expect(h.coordinator.quitAwaiting).toBe(a);
+        // 又关了一次 a，弹着“没有响应”对话框：由对话框问用户，不再置前页面。
+        h.coordinator.closeRequested(a);
+        expect(h.did("showNotResponding", a)).toBe(true);
+        expect(h.coordinator.quitAwaiting).toBe(b);
+        answer(h, b, "deny");
+        expect(h.coordinator.quitAwaiting).toBeNull();
+    });
+
     it("设置是 tray 而托盘图标没显示出来：按没有托盘，以 quit 询问、停止", () => {
         const h = harness({mode: "tray", trayShown: false});
         const a = h.coordinator.openWindow();

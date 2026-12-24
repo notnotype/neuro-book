@@ -143,14 +143,29 @@ const MIN_SIZE_IMPORTS = ["CallWindowProcW", "DefWindowProcW", "GetPropW", "Remo
  */
 let minSizeHook: {readonly lib: {close(): void}; readonly proc: bigint} | {readonly failed: string; reported: boolean} | null = null;
 
-const wide = (text: string): Buffer => Buffer.from(`${text}\0`, "utf16le");
+/** 以 NUL 结尾的 UTF-16 文字（Win32 的 LPCWSTR）。 */
+export const wide = (text: string): Buffer => Buffer.from(`${text}\0`, "utf16le");
 
-function compileMinSize(source: string): {readonly lib: {close(): void}; readonly proc: bigint} | string {
-    if (process.arch !== "x64") return `min-size needs Windows x64 (this is ${process.arch})`;
+/** 窗口过程的 C 源码都导出的两个函数：`nb_init` 收 user32 的函数表，`nb_window_proc_address` 交回过程的地址。 */
+export const WINDOW_PROC_SYMBOLS = {
+    nb_init: {args: [FFIType.ptr, FFIType.u32], returns: FFIType.i32},
+    nb_window_proc_address: {args: [], returns: FFIType.ptr},
+} as const;
+
+interface WindowProcLibrary {
+    readonly symbols: {nb_init(table: Pointer, count: number): number; nb_window_proc_address(): Pointer | null};
+}
+
+/**
+ * 编译一份窗口过程的 C 源码（`min-size.c`、`tray-menu.c`）并交进 user32 的函数表。`compile` 用 `cc` 编译交给它的路径，声明至少含
+ * `WINDOW_PROC_SYMBOLS`；`what` 用在失败原因里。交回的 `lib` 管着编译出的代码，过程装上窗口之后不能 `close()`、也不能丢掉引用。
+ */
+export function compileWindowProc<Lib extends WindowProcLibrary>(what: string, source: string, imports: readonly string[], compile: (path: string) => Lib): {readonly lib: Lib; readonly proc: bigint} | string {
+    if (process.arch !== "x64") return `${what} needs Windows x64 (this is ${process.arch})`;
     // TinyCC 打不开含非 ASCII 字符的路径（中文用户名下的安装目录就是这样）；相对当前目录（安装里的 app\bin）的路径只剩 ASCII，
     // 由系统按宽字符的当前目录解析（w00046 t18 的 min-size-probe-r1 第 5、6 条）。
     const path = relative(process.cwd(), source);
-    if (!/^[\x20-\x7e]+$/u.test(path)) return `min-size source path is not ASCII relative to the working directory: ${path}`;
+    if (!/^[\x20-\x7e]+$/u.test(path)) return `${what} source path is not ASCII relative to the working directory: ${path}`;
     try {
         const kernel32 = dlopen("kernel32.dll", {
             LoadLibraryW: {args: [FFIType.ptr], returns: FFIType.ptr},
@@ -158,20 +173,20 @@ function compileMinSize(source: string): {readonly lib: {close(): void}; readonl
         }).symbols;
         const user32Module = kernel32.LoadLibraryW(ptr(wide("user32.dll")));
         if (user32Module === null) return "LoadLibraryW(user32.dll) failed";
-        const table = new BigUint64Array(MIN_SIZE_IMPORTS.length);
-        for (const [index, name] of MIN_SIZE_IMPORTS.entries()) {
+        const table = new BigUint64Array(imports.length);
+        for (const [index, name] of imports.entries()) {
             const address = kernel32.GetProcAddress(user32Module, ptr(Buffer.from(`${name}\0`, "latin1")));
             if (address === null) return `GetProcAddress(${name}) failed`;
             table[index] = BigInt(address);
         }
-        const lib = cc({source: path, symbols: {nb_init: {args: [FFIType.ptr, FFIType.u32], returns: FFIType.i32}, nb_window_proc_address: {returns: FFIType.ptr}}});
+        const lib = compile(path);
         // C 在 nb_init 里把地址抄进自己的函数表，之后 `table` 可以回收；项数对不上时它不抄，我们也不装。
-        if (lib.symbols.nb_init(ptr(table), MIN_SIZE_IMPORTS.length) !== 1) return "min-size function table does not match min-size.c";
+        if (lib.symbols.nb_init(ptr(table), imports.length) !== 1) return `${what} function table does not match its source`;
         const proc = lib.symbols.nb_window_proc_address();
-        if (proc === null) return "min-size window procedure address is null";
+        if (proc === null) return `${what} window procedure address is null`;
         return {lib, proc: BigInt(proc)};
     } catch (error) {
-        return `min-size compile failed: ${error instanceof Error ? error.message : String(error)}`;
+        return `${what} compile failed: ${error instanceof Error ? error.message : String(error)}`;
     }
 }
 
@@ -186,7 +201,7 @@ export function setMinimumSize(hwnd: Pointer | null, size: {readonly width: numb
     const lib = library();
     if (typeof lib === "string") return [lib];
     if (minSizeHook === null) {
-        const compiled = compileMinSize(source);
+        const compiled = compileWindowProc("min-size", source, MIN_SIZE_IMPORTS, (path) => cc({source: path, symbols: WINDOW_PROC_SYMBOLS}));
         minSizeHook = typeof compiled === "string" ? {failed: compiled, reported: false} : compiled;
     }
     const hook = minSizeHook;

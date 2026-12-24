@@ -32,6 +32,29 @@ export function trayView(inputs: TrayInputs): TrayView {
     return {visible, tooltip};
 }
 
+/** 托盘菜单两项的文字（输出 30）。 */
+export const TRAY_LABELS = {open: "打开 NeuroBook", quit: "退出 NeuroBook"} as const;
+
+/** 用户对托盘图标做了什么：左键点图标，菜单里选了一项、没选就收起，或菜单没弹出来。 */
+export type TraySignal = "icon" | "menu-open" | "menu-quit" | "menu-dismissed" | "menu-failed";
+
+/** `desktop/src/bun/tray-menu.c` 报来的数；不认识的当作菜单没弹出来。 */
+export function traySignal(code: number): TraySignal {
+    switch (code) {
+        case 0: return "menu-dismissed";
+        case 1: return "icon";
+        case 2: return "menu-open";
+        case 3: return "menu-quit";
+        default: return "menu-failed";
+    }
+}
+
+/** 这个信号要壳做什么：左键与“打开”相同（输出 30）。 */
+export function trayCommand(signal: TraySignal): "open" | "quit" | null {
+    if (signal === "icon" || signal === "menu-open") return "open";
+    return signal === "menu-quit" ? "quit" : null;
+}
+
 /** 取在跑的工作的结果：`count` 是取到的项数；`uncertain` 为真是有取不到的部分，或整个取不到。 */
 export interface WorkCheck {
     readonly count: number;

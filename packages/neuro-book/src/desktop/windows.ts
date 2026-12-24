@@ -309,6 +309,22 @@ export class WindowCoordinator {
         return "quitting";
     }
 
+    /**
+     * 应用级退出在等用户在哪个窗口里作答（例如“有未保存的内容”）：页面已接下询问、还没回答。多个时取最近获得焦点的；没有为 null。
+     * 页面没接下的不算，那由“没有响应”对话框处理。
+     */
+    get quitAwaiting(): WindowId | null {
+        if (!this.#appQuit || this.#stopping) return null;
+        let best: WindowId | null = null;
+        let bestFocus = -1;
+        for (const [id, state] of this.#windows) {
+            if (state.ask?.acked !== true || state.dialogOpen || state.focusedAt < bestFocus) continue;
+            best = id;
+            bestFocus = state.focusedAt;
+        }
+        return best;
+    }
+
     pageAcked(id: WindowId, generation: number): void {
         const ask = this.#windows.get(id)?.ask;
         if (ask === null || ask === undefined || ask.generation !== generation || ask.acked) return;

@@ -131,6 +131,8 @@ export interface ShellUpdates {
 /** 等待已有实例或旧壳的截止（输出 3、4）。 */
 const WAIT_MS = 60_000;
 const POLL_MS = 1_000;
+/** 托盘“退出”之后页面还没回答，过多久把那个窗口置前（输出 30）。 */
+const SURFACE_QUIT_MS = 1_000;
 /** “没有正常停止”的记录（输出 19）。 */
 const UNCLEAN_MARKER = "unclean-stop.json";
 
@@ -168,6 +170,8 @@ export class DesktopShell {
     #serverUrl: string | null = null;
     #windowCount = 0;
     #trayQuit: TrayQuit | null = null;
+    /** 取消还没到时的“把等回答的窗口置前”（`#surfaceQuitQuestion`）。 */
+    #cancelSurface: () => void = () => undefined;
     /** 上一次交给适配层的托盘视图，相同就不再交。 */
     #lastTrayView: TrayView | null = null;
     /**
@@ -224,30 +228,51 @@ export class DesktopShell {
         this.#options.report("desktop.link.dropped", `reason=${reason} length=${String(link.length)}`);
     }
 
-    /** 托盘菜单的“打开”（输出 30）：作废进行中的托盘退出，再置前或开窗。 */
+    /** 托盘的“打开”（左键点图标或菜单项，输出 30）：作废进行中的托盘退出，再置前或开窗。每次都记结果，真机上据此看卡在哪一步。 */
     trayOpen(): void {
         this.#voidTrayQuit();
         const result = this.#coordinator.openFromTray();
+        this.#options.report("desktop.tray.open", result === null ? `refused stopping=${String(this.#coordinator.stopping)} windows=${String(this.#windowCount)}` : "focus" in result ? `focus window=${String(result.focus)}` : `opened window=${String(result.opened)}`);
         if (result !== null && "focus" in result) this.#options.ports.focusWindow(result.focus);
     }
 
     /**
      * 托盘菜单的“退出”（输出 30）：有窗口时是应用级退出；没有窗口、服务端已意外退出时直接退出；否则先取在跑的工作。取的
-     * 过程中再点不理，对话框开着时再点把它置前。
+     * 过程中再点不理，对话框开着时再点把它置前。每次都记走了哪一支。
      */
     trayQuit(): void {
+        const branch = (name: string): void => this.#options.report("desktop.tray.quit", `${name} windows=${String(this.#windowCount)}`);
         const current = this.#trayQuit;
-        if (current?.phase === "checking") return;
+        if (current?.phase === "checking") return branch("already-checking");
         if (current?.phase === "dialog") {
+            branch("dialog-open");
             this.#options.ports.showQuitWork(current.work);
             return;
         }
-        if (this.#coordinator.quitFromTray() !== "check-work") return;
+        const result = this.#coordinator.quitFromTray();
+        if (result === "quitting") this.#surfaceQuitQuestion();
+        if (result !== "check-work") return branch(result);
         if (this.#server === null || this.#serverUrl === null) {
+            branch("server-gone");
             this.#coordinator.quitRequested();
             return;
         }
+        branch("check-work");
         void this.#checkWorkThenQuit(this.#serverUrl);
+    }
+
+    /**
+     * 托盘“退出”之后页面要问用户（未保存的内容、在跑的工作）时，窗口可能最小化着或被别的程序挡着，用户只看到“点了退出没反应”：
+     * 过一会儿还没回答就把它置前。不立刻置前，免得不用问的窗口在关掉之前闪一下。
+     */
+    #surfaceQuitQuestion(): void {
+        this.#cancelSurface();
+        this.#cancelSurface = at(this.#options.clock, this.#options.clock.now() + SURFACE_QUIT_MS, () => {
+            const waiting = this.#coordinator.quitAwaiting;
+            if (waiting === null) return;
+            this.#options.report("desktop.tray.quit", `waiting-for-answer window=${String(waiting)}`);
+            this.#options.ports.focusWindow(waiting);
+        });
     }
 
     /** “有工作在跑”对话框里的选择；对话框已因作废关掉时不理。 */
@@ -265,6 +290,7 @@ export class DesktopShell {
         this.#refreshTray();
         const runningWork = this.#options.runningWork ?? ((url: string) => checkRunningWork(url, {clock: this.#options.clock, report: this.#options.report}));
         const work = await runningWork(serverUrl);
+        this.#options.report("desktop.tray.quit-check", `count=${String(work.count)} uncertain=${String(work.uncertain)} voided=${String(this.#trayQuit !== checking)}`);
         // 取的过程中点了“打开”、开窗转交开出了窗口或进入了停止中：这次退出已作废。
         if (this.#trayQuit !== checking) return;
         this.#trayQuit = null;
@@ -660,6 +686,7 @@ export class DesktopShell {
     async #stopAndExit(): Promise<void> {
         if (this.#finishing) return;
         this.#finishing = true;
+        this.#cancelSurface();
         void this.#closeShortcuts();
         this.#voidTrayQuit();
         this.#refreshTray();

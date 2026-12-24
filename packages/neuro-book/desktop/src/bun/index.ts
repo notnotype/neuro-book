@@ -14,9 +14,10 @@
  *   用 CSS `app-region` 标拖动区域，拖动、双击最大化、贴边分屏由 WebView2 与系统处理；这里补窗口样式与图标（`win32.ts`），
  *   接页面的 `window-control`，并把是否最大化推给页面。
  * - 托盘（输出 28 到 30）：要显示时新建一个 `Tray`（id 为 0 就是没建出来，丢掉、记诊断，核心按没有托盘处理），菜单与点击只在
- *   建成时设一次；要隐藏时 `remove()` 并丢掉对象，下次要显示再新建。没用 `setVisible`（2.0.6 隐藏后再显示也沿用 id 与菜单，2.0.8 的 `setVisible` 逻辑没变）：
+ *   建成时设一次。Windows 上菜单与点击由我们自己的窗口过程处理（`tray-menu.ts`：Electrobun 2.0.8 的托盘菜单点了没有反应），装不上时
+ *   把图标删掉、同样按没有托盘处理，不留一个点不动的图标；要隐藏时 `remove()` 并丢掉对象，下次要显示再新建。没用 `setVisible`（2.0.6 隐藏后再显示也沿用 id 与菜单，2.0.8 的 `setVisible` 逻辑没变）：
  *   删掉再建让“有对象”与“图标显示着”始终是一回事，核心的 `trayShown` 直接读它。建不出来之后只在托盘视图下一次变化时再试
- *   （例如开机自启时任务栏还没就绪），这一点要在 Windows 上验收（t13 切片 6）。左键、右键都弹菜单是它的 Windows 实现（已知限制）。
+ *   （例如开机自启时任务栏还没就绪），这一点要在 Windows 上验收（t13 切片 6）。
  * - 更新（docs/specs/runtime/desktop-update.md）：`UpdaterPort` 接 Electrobun 2.0.8 的 `Updater`，规则都在核心
  *   （`src/desktop/update.ts`、`update-install.ts`）。更新器的事件不用来判断结果（`error` 是检查、下载、换上共用的通道），每次调用
  *   之后读它的状态；`before-quit` 在取桌面锁之前放行（`DesktopShell.acceptsQuit`），换上要经它结束进程。
@@ -45,7 +46,8 @@ import {EMPTY_LOCAL_INFO, parseLocalInfo} from "../../../src/desktop/local-info"
 import type {LocalInfo} from "../../../src/desktop/local-info";
 import {createManifestOnlyUpdater, MANIFEST_LIMIT_BYTES, parseBaseUrl, updateManifestUrl} from "../../../src/desktop/portable-update";
 import {resolveDesktopStateRoot} from "../../../src/desktop/state-root";
-import type {TrayView} from "../../../src/desktop/tray";
+import {TRAY_LABELS, trayCommand, traySignal} from "../../../src/desktop/tray";
+import type {TraySignal, TrayView} from "../../../src/desktop/tray";
 import {createTerminalCommandSync, expandEnvironment, launcherScripts, terminalCommandPlan, terminalCommandUnsupported} from "../../../src/desktop/terminal-command";
 import type {TerminalCommandFacts, TerminalCommandSync} from "../../../src/desktop/terminal-command";
 import {registersUrlScheme} from "../../../src/desktop/url-scheme";
@@ -64,6 +66,7 @@ import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
 import {changeLoginItem, readLoginItem} from "./login-item";
 import {createWindowsTerminalCommandPort, realPathOr} from "./terminal-command";
+import {adoptTrayWindow, prepareTrayMenu, trayWindows} from "./tray-menu";
 import {registerUrlScheme} from "./url-scheme";
 import {adoptCustomFrame, applyBackdrop, processCommandLine, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
 
@@ -82,7 +85,9 @@ const payload = join(PATHS.RESOURCES_FOLDER, "app", "neurobook");
 const launcherExe = join(dirname(process.execPath), "launcher.exe");
 /** 应用图标（`electrobun.config.ts` 的 `build.copy`）：窗口图标按 DPI 从这里加载，托盘图标也用它（Windows 上必须是 .ico）。 */
 const iconFile = join(PATHS.RESOURCES_FOLDER, "app", "neurobook.ico");
-/** 托盘菜单两项的动作名（输出 30）。 */
+/** 托盘图标的窗口过程（`tray-menu.ts` 运行时编译它，见源码开头）。 */
+const trayMenuSource = join(PATHS.RESOURCES_FOLDER, "app", "tray-menu.c");
+/** 托盘菜单两项的动作名（输出 30）；只有 Windows 以外的平台用 Electrobun 的菜单。 */
 const TRAY_OPEN = "nbook.tray.open";
 const TRAY_QUIT = "nbook.tray.quit";
 /** 托盘图标在 100% 缩放下的边长；按建图标那一刻主显示器的缩放比例放大，之后不随缩放重建（已知限制）。 */
@@ -617,7 +622,7 @@ async function main(): Promise<void> {
         const existing = dialogs.get(key);
         if (existing !== undefined) {
             render(existing, state);
-            existing.activate();
+            bringToFront(existing);
             return;
         }
         const win = new BrowserWindow({title: "NeuroBook", url: SHELL_VIEW, frame: centered({width: 480, height: 260}), sandbox: true});
@@ -647,11 +652,13 @@ async function main(): Promise<void> {
     };
 
     /** 置前窗口：Electrobun（2.0.6、2.0.8 都）的 activate 不还原最小化的窗口，所以先还原。 */
+    const bringToFront = (win: BrowserWindow): void => {
+        if (win.isMinimized()) win.unminimize();
+        win.activate();
+    };
     const focusManaged = (id: WindowId): void => {
         const managed = windows.get(id);
-        if (managed === undefined) return;
-        if (managed.win.isMinimized()) managed.win.unminimize();
-        managed.win.activate();
+        if (managed !== undefined) bringToFront(managed.win);
     };
 
     const windowPort: WindowPort = {
@@ -707,6 +714,55 @@ async function main(): Promise<void> {
     let trayTooltip = "";
     /** macOS 没有托盘图标：留在后台就是应用留在 Dock 里（没有窗口、点 Dock 图标回来），这里记它此刻该不该这样。 */
     let dockResident = false;
+    /**
+     * 托盘上的一次操作：先记日志再做。在原生回调里同步执行，不能抛错；开窗、开对话框放到下一轮事件循环，不在回调里操作窗口。
+     */
+    const onTraySignal = (signal: TraySignal): void => {
+        const command = trayCommand(signal);
+        log(`desktop.tray.signal ${signal} shown=${String(tray !== null)}`);
+        // 菜单开着时图标被删掉（设置改了、开始停止）：之后选的不算。
+        if (command === null || tray === null) return;
+        setImmediate(() => {
+            try {
+                if (command === "open") shell.trayOpen();
+                else shell.trayQuit();
+            } catch (error) {
+                log(`desktop.tray.${command}-failed`, error);
+            }
+        });
+    };
+    /** 建一个能点的托盘图标；建不出来、或 Windows 上装不上菜单时记诊断、交回 null。 */
+    const createTray = (tooltip: string): Tray | null => {
+        const windowsMenu = process.platform === "win32";
+        const unavailable = windowsMenu ? prepareTrayMenu(trayMenuSource, TRAY_LABELS, (code) => onTraySignal(traySignal(code))) : null;
+        if (unavailable !== null) {
+            log(`desktop.tray.menu-unavailable ${unavailable}`);
+            return null;
+        }
+        const before = trayWindows();
+        const size = Math.round(TRAY_ICON_PX * (Screen.getPrimaryDisplay().scaleFactor || 1));
+        const created = new Tray({title: tooltip, image: iconFile, template: false, width: size, height: size});
+        if (created.id === 0) {
+            log(`desktop.tray.create-failed icon=${iconFile}`);
+            return null;
+        }
+        if (windowsMenu) {
+            const problem = adoptTrayWindow(before);
+            if (problem !== null) {
+                created.remove();
+                log(`desktop.tray.menu-unavailable ${problem}`);
+                return null;
+            }
+        } else {
+            created.setMenu([{type: "normal", label: TRAY_LABELS.open, action: TRAY_OPEN}, {type: "divider"}, {type: "normal", label: TRAY_LABELS.quit, action: TRAY_QUIT}]);
+            created.on("tray-clicked", (event: unknown) => {
+                const action = (event as {data?: {action?: unknown}}).data?.action;
+                onTraySignal(action === TRAY_OPEN ? "menu-open" : action === TRAY_QUIT ? "menu-quit" : "icon");
+            });
+        }
+        log(`desktop.tray.created size=${String(size)}`);
+        return created;
+    };
     const setTray = (next: TrayView): void => {
         if (process.platform === "darwin") {
             if (dockResident !== next.visible) log(next.visible ? "desktop.dock.resident" : "desktop.dock.resident-ended");
@@ -725,22 +781,8 @@ async function main(): Promise<void> {
             trayTooltip = next.tooltip;
             return;
         }
-        const size = Math.round(TRAY_ICON_PX * (Screen.getPrimaryDisplay().scaleFactor || 1));
-        const created = new Tray({title: next.tooltip, image: iconFile, template: false, width: size, height: size});
-        if (created.id === 0) {
-            log(`desktop.tray.create-failed icon=${iconFile}`);
-            return;
-        }
-        created.setMenu([{type: "normal", label: "打开 NeuroBook", action: TRAY_OPEN}, {type: "divider"}, {type: "normal", label: "退出 NeuroBook", action: TRAY_QUIT}]);
-        // 回调在 Electrobun 的原生回调里同步执行：开窗、开对话框放到下一轮事件循环，不在原生的菜单流程里操作窗口。
-        created.on("tray-clicked", (event: unknown) => {
-            const action = (event as {data?: {action?: unknown}}).data?.action;
-            if (action === TRAY_OPEN) setImmediate(() => shell.trayOpen());
-            else if (action === TRAY_QUIT) setImmediate(() => shell.trayQuit());
-        });
-        tray = created;
+        tray = createTray(next.tooltip);
         trayTooltip = next.tooltip;
-        log(`desktop.tray.created size=${String(size)}`);
     };
 
     let pendingRestartFailure: {readonly detail: string; readonly planned: boolean} | null = null;

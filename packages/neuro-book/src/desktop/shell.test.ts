@@ -650,8 +650,43 @@ describe("托盘与后台（输出 28 到 31）", () => {
         expect(a.quitWork).toEqual([]);
         expect(lastTray(a)?.visible).toBe(false);
         expect(a.facts).toContain("desktop.server.stopped forced=false exitCode=0");
+        expect(a.facts.filter((fact) => fact.startsWith("desktop.tray."))).toEqual(["desktop.tray.quit check-work windows=0", "desktop.tray.quit-check count=0 uncertain=false voided=false"]);
         expect((await queryNeuroBook(root)).state).toBe("none");
     }, 90_000);
+
+    it("有窗口时托盘退出：页面要问用户就把那个窗口置前，用户不同意则照常运行、还能再退出；日志写明每次点击走到哪一步", async () => {
+        const a = fakeShell(nextRoot(), {entry: SCRIPTED, closeLastWindow: "tray"});
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        const trayFacts = () => a.facts.filter((fact) => fact.startsWith("desktop.tray."));
+
+        a.shell.trayQuit();
+        const [id, generation, reason] = a.asks.at(-1)!;
+        expect(reason).toBe("quit");
+        a.shell.windows.pageAcked(id, generation);
+        expect(a.focused).toEqual([]);
+        await waitUntil("等回答的窗口被置前", () => a.focused.length === 1, {timeoutMs: 10_000, intervalMs: 50});
+        expect(a.focused).toEqual([id]);
+        // 问着的时候点“打开”仍能找到这个窗口。
+        a.shell.trayOpen();
+        expect(a.focused).toEqual([id, id]);
+        expect(trayFacts()).toEqual([
+            "desktop.tray.quit quitting windows=1",
+            `desktop.tray.quit waiting-for-answer window=${String(id)}`,
+            `desktop.tray.open focus window=${String(id)}`,
+        ]);
+
+        a.shell.windows.pageAnswered(id, generation, "deny");
+        expect(a.shell.windows.stopping).toBe(false);
+        a.shell.trayQuit();
+        const again = a.asks.at(-1)!;
+        a.shell.windows.pageAcked(again[0], again[1]);
+        a.shell.windows.pageAnswered(again[0], again[1], "allow");
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+        a.shell.trayOpen();
+        expect(trayFacts().at(-1)).toBe("desktop.tray.open refused stopping=true windows=0");
+        expect(a.focused).toHaveLength(2);
+    }, 60_000);
 
     it("托盘退出遇到在跑的工作：取的过程中再点不理；对话框的取消、打开、仍然退出各走一遍，开出窗口时对话框关掉、退出作废", async () => {
         const root = nextRoot();
