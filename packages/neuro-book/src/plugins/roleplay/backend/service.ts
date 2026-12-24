@@ -7,22 +7,26 @@
 
 import {randomUUID} from "node:crypto";
 
-import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResolution, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
+import type {CoreSettings, ModelPort, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import {fillUser, LORE_BUDGET, matchLore} from "@notnotype/nb-tavern-card";
-import type {LoreBudget, LoreMatch, TavernCard} from "@notnotype/nb-tavern-card";
+import {fillUser, LORE_BUDGET} from "@notnotype/nb-tavern-card";
+import type {LoreBudget, TavernCard} from "@notnotype/nb-tavern-card";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
 import type {EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
-import {CANDIDATES_MAX, EXTRACT_CHARS_MAX, NAME_MAX, PICK_CHARS_MAX, ROLEPLAY_PLUGIN, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
-import type {Candidate, CardDetail, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RoundFailure, StageNode} from "../shared/contracts";
+import {CANDIDATES_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, ROLEPLAY_PLUGIN, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
+import type {Candidate, CardDetail, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
+import {digest, foldCount, RECAP_MAX, spanOf, watermarksFor} from "./epochs";
+import type {Span} from "./epochs";
 import {PendingImports} from "./imports";
-import {EXTRACT_RULES, extractMessage, HOST_RULES, hostMessages, scanText, speakerOf} from "./prompt";
-import type {PromptMessage} from "./prompt";
-import type {Game, GameNode, Report, RoleplayStore, StoredCard} from "./store";
+import {chooseLore} from "./lore";
+import {answerText, answerTool, callModel, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
+import type {Resolved} from "./model-call";
+import {EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, speakerOf} from "./prompt";
+import type {Epoch, Game, GameNode, Report, RoleplayStore, StoredCard} from "./store";
 import {excerptOf, latestLeaf, leaves, pathTo, roundsOf, siblingsOf} from "./tree";
 import {matchWorld} from "./world-notes";
 import type {ReadWorld, WorldHit} from "./world-notes";
@@ -49,16 +53,14 @@ const missing = (what: "card" | "game" | "node" | "save"): Failed<"not-found"> =
 const BUSY: Failed<"busy"> = {ok: false, code: "busy", detail: {}};
 
 const SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: true};
-const ORIGIN = {kind: "fixed", by: "kernel"} as const;
 const EXTRACT_TOOL = "roleplay.answer";
-/** 思考型模型的思考也算在里面，给短了会只思考、没有正文。 */
-const REPLY_TOKENS = 16_000;
 /** 流式文字至多这么频繁地推给窗口：再快人眼看不出，白占链路。 */
 const STREAM_MS = 80;
 /** 历史之外给资料与规则留的字数。 */
 const MATERIAL_CHARS = 45_000;
 const HISTORY_MIN = 8000;
-const HISTORY_MAX = 120_000;
+/** 折前情不能一直拖着这一轮：到时按没摘成处理。 */
+const RECAP_MS = 90_000;
 /** 人物、性格、场景每项至多带这么多字。 */
 const FIELD_CHARS = 30_000;
 const IDLE_ROWS_MAX = 100;
@@ -78,6 +80,8 @@ interface Run {
     /** 回复接在哪一段后面；生成期间显示的走向停在它。 */
     parent: string | null;
     text: string;
+    /** 正在折前情，还没开始写。 */
+    folding: boolean;
     readonly controller: AbortController;
 }
 
@@ -88,8 +92,6 @@ export interface RoleplayServiceOptions {
     readonly world: ReadWorld;
     readonly report: Report;
 }
-
-type Resolved = Extract<ModelResolution, {ok: true}>;
 
 export class RoleplayService {
     readonly imports: PendingImports;
@@ -262,9 +264,10 @@ export class RoleplayService {
             picks: game.picks.length,
             lore: loreView(stored.card, game, path, budgetFor(model), world),
             project: game.project,
-            run: run === undefined ? null : {kind: run.kind, text: run.text},
+            run: run === undefined ? null : {kind: run.kind, text: run.text, folding: run.folding},
             failure: this.#failures.get(id) ?? null,
             model: model === null ? {name: null, problem: "no-model"} : model.ok ? {name: model.info.id, problem: null} : {name: null, problem: model.code},
+            cache: cacheView(game, path),
         });
     }
 
@@ -379,23 +382,13 @@ export class RoleplayService {
         if (parts.length === 0) return missing("node");
         const model = this.#resolve();
         if (model === null || !model.ok) return unavailable(model);
-        const tool: ToolDeclaration = {
-            id: EXTRACT_TOOL,
-            description: "交回整理出来的设定。",
-            parameters: {
-                type: "object",
-                properties: {items: {type: "array", items: {type: "object", properties: {name: {type: "string"}, kind: {type: "string", enum: [...KINDS]}, text: {type: "string"}}, required: ["name", "kind", "text"], additionalProperties: false}}},
-                required: ["items"],
-                additionalProperties: false,
-            } as unknown as {readonly [key: string]: JsonValue},
-            provider: ROLEPLAY_PLUGIN,
-            version: "1",
-            finish: true,
-            concurrency: "exclusive",
-            strict: false,
-            effect: "read",
-        };
-        const response = await call(model, EXTRACT_RULES, [{role: "user", text: extractMessage([parts.join("\n\n").slice(0, EXTRACT_CHARS_MAX)])}], AbortSignal.any([signal, this.#stopping.signal]), () => undefined, tool);
+        const tool = answerTool(EXTRACT_TOOL, "交回整理出来的设定。", {
+            type: "object",
+            properties: {items: {type: "array", items: {type: "object", properties: {name: {type: "string"}, kind: {type: "string", enum: [...KINDS]}, text: {type: "string"}}, required: ["name", "kind", "text"], additionalProperties: false}}},
+            required: ["items"],
+            additionalProperties: false,
+        });
+        const response = await callModel(model, {system: EXTRACT_RULES, messages: [{role: "user", text: extractMessage([parts.join("\n\n").slice(0, EXTRACT_CHARS_MAX)])}], cacheKey: scribeKey(id), signal: AbortSignal.any([signal, this.#stopping.signal]), tool});
         if (response.stopReason === "error" || response.stopReason === "aborted") return {ok: false, code: "round-failed", detail: failureOf(response)};
         const answer = response.toolCalls.find((item) => item.tool === EXTRACT_TOOL)?.args;
         if (!Value.Check(CandidatesSchema, answer)) return {ok: false, code: "round-failed", detail: {code: "empty-answer", detail: ""}};
@@ -472,7 +465,7 @@ export class RoleplayService {
         if (this.#runs.has(id) || this.#stopping.signal.aborted) return BUSY;
         const model = this.#resolve();
         if (model === null || !model.ok) return unavailable(model);
-        const run: Run = {kind, parent: this.#store.games.get(id)!.head, text: "", controller: new AbortController()};
+        const run: Run = {kind, parent: this.#store.games.get(id)!.head, text: "", folding: false, controller: new AbortController()};
         this.#runs.set(id, run);
         const stored = await this.#change(id, (game) => {
             const prepared = prepare(game);
@@ -494,6 +487,7 @@ export class RoleplayService {
     async #round(id: string, run: Run, model: Resolved): Promise<void> {
         let failure: RoundFailure | null = null;
         let lore: string[] = [];
+        let usage: TurnUsage | null = null;
         let partial = false;
         let cancelPush: (() => void) | null = null;
         const push = (): void => {
@@ -503,26 +497,21 @@ export class RoleplayService {
         try {
             const game = this.#store.games.get(id)!;
             const card = clipped(this.#store.cards.get(game.cardId)!.card);
-            const history = pathTo(game, run.parent);
-            const budget = budgetFor(model);
-            const match = matchLore(card.entries, scanText(history), budget, game.switches);
-            const world = await this.#worldHits(game, history);
-            lore = match.hits.slice(0, NODE_LORE_MAX).map((hit) => hit.entry.id);
-            const last = history.at(-1);
-            const messages = hostMessages({
-                card,
-                player: game.player,
-                history,
-                lore: match,
-                world,
-                proceed: last !== undefined && (last.kind === "host" || last.kind === "opening"),
-                historyChars: Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, model.info.contextWindow - REPLY_TOKENS - MATERIAL_CHARS)),
-            });
-            const response = await call(model, HOST_RULES, messages, run.controller.signal, (text) => {
+            const path = pathTo(game, run.parent);
+            const span = await this.#fold(id, run, model, path);
+            if (span === null) throw new Aborted();
+            const choice = chooseLore(card, scanText(path), budgetFor(model), game.switches);
+            const world = await this.#worldHits(game, path);
+            lore = [...choice.steady, ...choice.moving].slice(0, NODE_LORE_MAX).map((hit) => hit.entry.id);
+            const epoch = span.epoch?.id ?? 0;
+            const {messages, zones} = hostPrompt({card, player: game.player, steady: choice.steady, moving: choice.moving, world, recap: span.epoch?.text ?? "", history: span.rest});
+            const response = await callModel(model, {system: HOST_RULES, messages, cacheKey: hostKey(id, epoch), signal: run.controller.signal, onText: (text) => {
                 run.text += text;
                 cancelPush ??= this.#options.clock.schedule(push, STREAM_MS);
-            });
-            const answer = response.content.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("");
+            }});
+            const {input, output, cacheRead, cacheWrite, complete} = response.usage;
+            usage = {input, output, cacheRead, cacheWrite, complete, epoch, zones};
+            const answer = answerText(response);
             // 出错或停下的回复里不一定带着已经流出来的文字。
             if (answer.trim() !== "") run.text = answer;
             partial = response.stopReason !== "stop" && response.stopReason !== "tool";
@@ -530,14 +519,16 @@ export class RoleplayService {
             else if (response.stopReason !== "aborted" && run.text.trim() === "") failure = {code: "empty-answer", detail: ""};
         } catch (error) {
             partial = true;
-            failure = {code: "provider", detail: ""};
-            this.#options.report("round-failed", "这一轮没有完成", {detail: String(error)});
+            if (!(error instanceof Aborted)) {
+                failure = {code: "provider", detail: ""};
+                this.#options.report("round-failed", "这一轮没有完成", {detail: String(error)});
+            }
         }
         (cancelPush as (() => void) | null)?.();
         const text = run.text.trim();
         // 出错时丢掉半截文字：重试会从头再写，留着像一段写完的回复。用户自己停下的才留。
         if (failure === null && text !== "") {
-            const node: GameNode = {id: randomUUID(), parent: run.parent, kind: "host", text, at: this.#options.clock.now(), ...(partial ? {partial: true} : {}), ...(lore.length === 0 ? {} : {lore})};
+            const node: GameNode = {id: randomUUID(), parent: run.parent, kind: "host", text, at: this.#options.clock.now(), ...(partial ? {partial: true} : {}), ...(lore.length === 0 ? {} : {lore}), ...(usage === null ? {} : {usage})};
             const stored = await this.#change(id, (game) => ({...game, nodes: [...game.nodes, node], head: node.id}));
             if (!stored.ok) failure = {code: stored.code, detail: ""};
         }
@@ -545,6 +536,40 @@ export class RoleplayService {
         this.#runs.delete(id);
         if (failure !== null) this.#failures.set(id, failure);
         this.#notify(id);
+    }
+
+    /**
+     * 这一轮用哪份前情、带哪些原文；历史到了高水位就先折一次。折好的先存下再用：以后每轮都从同一份字节开始。用户停下时交回 null，
+     * 摘要请求没成时用各段的头一句代替，不挡住这一轮，原来的段都还在局里。
+     */
+    async #fold(id: string, run: Run, model: Resolved, path: readonly GameNode[]): Promise<Span | null> {
+        const game = this.#store.games.get(id)!;
+        const span = spanOf(game, path);
+        const count = foldCount(span.rest, (node) => messageOf(node).text.length, watermarksFor(Math.max(HISTORY_MIN, model.info.contextWindow - REPLY_TOKENS - MATERIAL_CHARS)));
+        if (count === 0) return span;
+        const folded = span.rest.slice(0, count);
+        const previous = span.epoch?.text ?? "";
+        run.folding = true;
+        this.#notify(id);
+        let text = "";
+        try {
+            const response = await callModel(model, {system: RECAP_RULES, messages: [{role: "user", text: recapMessage(previous, folded, game.player.name)}], cacheKey: scribeKey(id), signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(RECAP_MS)])});
+            if (response.stopReason === "stop") text = answerText(response).trim().slice(0, RECAP_MAX);
+            else this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {code: response.error?.kind ?? response.stopReason});
+        } catch (error) {
+            this.#options.report("recap-failed", "更早的情节没有摘成，改用各段的头一句", {detail: String(error)});
+        }
+        run.folding = false;
+        if (run.controller.signal.aborted) return null;
+        const degraded = text === "";
+        const upTo = folded.at(-1)!.id;
+        const stored = await this.#change(id, (now) => {
+            const epoch: Epoch = {id: Math.max(0, ...(now.epochs ?? []).map((item) => item.id)) + 1, upTo, text: degraded ? digest(previous, folded) : text, at: this.#options.clock.now(), ...(degraded ? {degraded} : {})};
+            return {...now, epochs: [...(now.epochs ?? []), epoch]};
+        });
+        // 没存下也照用这一份，免得这一轮超长；下一轮再折。
+        if (!stored.ok) return {epoch: {id: (span.epoch?.id ?? 0) + 1, upTo, text: degraded ? digest(previous, folded) : text, at: 0}, rest: span.rest.slice(count)};
+        return spanOf(this.#store.games.get(id)!, path);
     }
 
     async #worldHits(game: Game, path: readonly GameNode[]): Promise<WorldHit[]> {
@@ -564,8 +589,8 @@ const summaryOf = ({id, card, cover, removed, importedAt}: StoredCard): CardSumm
 
 const unavailable = (model: ModelResolution | null): Failed<"model-unavailable"> => ({ok: false, code: "model-unavailable", detail: {code: model === null || model.ok ? "no-model" : model.code}});
 
-/** 只交类别与已遮盖过密钥的短说明。 */
-const failureOf = (response: ModelResponse): RoundFailure => ({code: response.stopReason === "aborted" ? "aborted" : (response.error?.kind ?? "provider"), detail: (response.error?.message ?? "").slice(0, 300)});
+/** 用户在开始写之前停下。 */
+class Aborted extends Error {}
 
 const clipped = (card: TavernCard): TavernCard => ({...card, description: card.description.slice(0, FIELD_CHARS), personality: card.personality.slice(0, FIELD_CHARS), scenario: card.scenario.slice(0, FIELD_CHARS)});
 
@@ -576,9 +601,10 @@ function budgetFor(model: ModelResolution | null): LoreBudget {
 }
 
 function loreView(card: TavernCard, game: Game, path: readonly GameNode[], budget: LoreBudget, world: readonly WorldHit[]): LoreView {
-    const match: LoreMatch = matchLore(card.entries, scanText(path), budget, game.switches);
+    const match = chooseLore(card, scanText(path), budget, game.switches);
+    const hits = [...match.steady, ...match.moving];
     const row = (entry: TavernCard["entries"][number], state: LoreRow["state"], words: readonly string[]): LoreRow => ({id: entry.id, name: entry.name, text: excerptOf(entry.text, ROW_CHARS), chars: entry.text.length, state, words: words.slice(0, 8).map((word) => word.slice(0, 60))});
-    const listed = new Set([...match.hits, ...match.dropped].map((hit) => hit.entry.id));
+    const listed = new Set([...hits, ...match.dropped].map((hit) => hit.entry.id));
     const idle = card.entries.filter((entry) => !listed.has(entry.id) && entry.text.trim() !== "");
     // 用户停用的排在没触发的前面：要能找回来。
     const off = idle.filter((entry) => game.switches[entry.id] === "off");
@@ -587,7 +613,7 @@ function loreView(card: TavernCard, game: Game, path: readonly GameNode[], budge
         chars: match.chars + world.reduce((sum, hit) => sum + hit.text.length, 0),
         limit: budget.constant + budget.triggered,
         rows: [
-            ...match.hits.map((hit) => row(hit.entry, hit.reason, hit.matched)),
+            ...hits.map((hit) => row(hit.entry, hit.reason, hit.matched)),
             ...world.map((hit): LoreRow => ({id: hit.id, name: hit.name, text: excerptOf(hit.text, ROW_CHARS), chars: hit.text.length, state: "project", words: [...hit.words]})),
             ...match.dropped.map((hit) => row(hit.entry, "dropped", hit.matched)),
             ...off.map((entry) => row(entry, "off", entry.keys)),
@@ -597,19 +623,13 @@ function loreView(card: TavernCard, game: Game, path: readonly GameNode[], budge
     };
 }
 
-/** 发一次请求。除整理的 `answer` 外没有任何工具（输出 16）。 */
-function call(model: Resolved, system: string, messages: readonly PromptMessage[], signal: AbortSignal, onText: (text: string) => void, tool?: ToolDeclaration): Promise<ModelResponse> {
-    const request: ModelRequest = {
-        purpose: "background",
-        model: model.info.id,
-        params: {maxTokens: Math.min(REPLY_TOKENS, model.info.maxOutput ?? REPLY_TOKENS)},
-        headers: {},
-        system: [{kind: "text", text: system, origin: ORIGIN}],
-        messages: messages.map(({role, text}) => ({role, content: [{kind: "text", text, origin: ORIGIN}]})),
-        tools: tool === undefined ? [] : [tool],
-        ...(tool === undefined ? {} : {toolChoice: {tool: tool.id}}),
+function cacheView(game: Game, path: readonly GameNode[]): GameView["cache"] {
+    const {epoch, rest} = spanOf(game, path);
+    const used = path.flatMap((node) => (node.usage === undefined ? [] : [node.usage]));
+    const sum = (key: "input" | "cacheRead" | "cacheWrite"): number => used.reduce((total, usage) => total + usage[key], 0);
+    return {
+        last: used.at(-1) ?? null,
+        average: hitRateOf({input: sum("input"), cacheRead: sum("cacheRead"), cacheWrite: sum("cacheWrite")}),
+        epoch: {id: epoch?.id ?? 0, folded: path.length - rest.length, degraded: epoch?.degraded === true},
     };
-    return model.call(request, signal, (delta) => {
-        if (delta.part === "text") onText(delta.text);
-    });
 }

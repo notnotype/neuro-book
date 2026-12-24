@@ -1,6 +1,7 @@
 /** “扮演”的组件场景：每个组件的分支各一个场景，样本在 `samples.ts`。 */
 
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type CacheMeter from "nbook/plugins/roleplay/web/components/CacheMeter.vue";
 import type CardCover from "nbook/plugins/roleplay/web/components/CardCover.vue";
 import type CardShelf from "nbook/plugins/roleplay/web/components/CardShelf.vue";
 import type DeleteDialog from "nbook/plugins/roleplay/web/components/DeleteDialog.vue";
@@ -17,7 +18,7 @@ import type StartDialog from "nbook/plugins/roleplay/web/components/StartDialog.
 import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue";
 
 import {withRoleplayText} from "./roleplay-text";
-import {CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, OPENING, PICKS, PREVIEW, REPLY, SAID} from "./samples";
+import {CACHE, CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, OPENING, PICKS, PREVIEW, REPLY, SAID} from "./samples";
 
 const KINDS = ["人物", "地点", "物品", "组织", "物种"];
 const stage = {game: GAME, nodes: GAME.nodes};
@@ -28,7 +29,7 @@ export const fixtures: LabFixture[] = [
         component: "RoleplayStage",
         scenes: [
             {id: "playing", label: "演到一半：扉页、几种段、采摘条", input: {model: {compose: "", as: "user"}, props: stage}},
-            {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: ""}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
+            {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: "", folding: false}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
             {id: "failed", label: "没有回复：原因与再试一次", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, picks: 0}, nodes: GAME.nodes.slice(0, 2), failure: "网络断开了"}}},
             {id: "no-model", label: "没有模型", input: {model: {compose: "写好的话留着", as: "director"}, props: {...stage, problem: "还没有选模型"}}},
             {id: "blank", label: "空白开局，没有段", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, nodes: [], head: null, picks: 0, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}, nodes: []}}},
@@ -103,6 +104,16 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "Star Flaw"}}}},
         ],
         load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete"]})),
+    }),
+    defineLabFixture<typeof CacheMeter>({
+        component: "CacheMeter",
+        scenes: [
+            {id: "used", label: "有用量，收过一次前情", input: {props: {cache: CACHE}}},
+            {id: "degraded", label: "前情只留了头一句，没有命中", input: {props: {cache: {last: {...CACHE.last!, input: 7420, cacheRead: 0}, average: 0, epoch: {...CACHE.epoch, degraded: true}}}}},
+            {id: "none", label: "还没有用量", input: {props: {cache: {last: null, average: null, epoch: {id: 0, folded: 0, degraded: false}}}}},
+            {id: "english", label: "英文界面", input: {props: {cache: CACHE}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof CacheMeter>((await import("nbook/plugins/roleplay/web/components/CacheMeter.vue")).default, {frame: "w-full p-4"})),
     }),
     defineLabFixture<typeof ImportDialog>({
         component: "ImportDialog",

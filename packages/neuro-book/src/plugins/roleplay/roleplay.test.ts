@@ -39,16 +39,18 @@ const USAGE = {input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: null, com
 const says = (text: string): ModelResponse => ({content: [{kind: "text", text}], toolCalls: [], stopReason: "stop", usage: USAGE, model: "p/m"});
 type Reply = string | Partial<ModelResponse> | ((signal: AbortSignal, onText: (text: string) => void) => Promise<ModelResponse>);
 
-/** 按次序回话的模型端口。 */
+/** 按次序回话的模型端口；`keys` 是各次请求带的缓存键。 */
 function scripted(...replies: Reply[]) {
     const requests: ModelRequest[] = [];
-    const port: ModelPort = {resolve: () => ({ok: true, info: {id: "p/m", contextWindow: 200_000, maxOutput: 8000, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta) => {
+    const keys: Array<string | undefined> = [];
+    const port: ModelPort = {resolve: () => ({ok: true, info: {id: "p/m", contextWindow: 200_000, maxOutput: 8000, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta, meta) => {
         requests.push(request);
+        keys.push(meta?.session);
         const reply = replies.shift() ?? "（没有脚本了）";
         if (typeof reply === "function") return reply(signal, (text) => onDelta({part: "text", text}));
         return typeof reply === "string" ? says(reply) : {...says(""), content: [], ...reply};
     }})};
-    return {port, requests, push: (...more: Reply[]) => replies.push(...more)};
+    return {port, requests, keys, push: (...more: Reply[]) => replies.push(...more)};
 }
 
 function open(options: {readonly root?: string; readonly port?: ModelPort | null; readonly world?: ReadWorld} = {}) {
@@ -102,6 +104,9 @@ async function play(scene: Scene, game: string, text: string): Promise<GameView>
     return settled(scene, game);
 }
 const texts = (game: GameView): string[] => game.nodes.map((node) => node.text);
+/** 请求里除最后一条之外的全部字节：服务商按它找缓存。 */
+const prefixOf = (request: ModelRequest): string => JSON.stringify([request.system, request.messages.slice(0, -1)]);
+const tailOf = (request: ModelRequest): string => textOf({...request, messages: request.messages.slice(-1)});
 const textOf = (request: ModelRequest): string => request.messages.map((message) => message.content.map((block) => (block.kind === "text" ? block.text : "")).join("")).join("\n");
 
 describe("导入（输出 1 到 3）", () => {
@@ -233,6 +238,118 @@ describe("一轮（输出 4 到 8、13）", () => {
         const other = await begin(bare);
         expect(await bare.service.say(other, "user", "在吗？")).toMatchObject({ok: false, code: "model-unavailable"});
         expect((await view(bare, other)).nodes).toHaveLength(1);
+    });
+});
+
+describe("四区与前情（输出 19、20）", () => {
+    /** 一张卡：一条常驻、一条按“灯塔”触发的设定。 */
+    const CARD = {spec: "chara_card_v3", spec_version: "3.0", data: {name: "沈砚", description: "守灯人。", first_mes: "雾起来了。", character_book: {entries: [
+        {id: 1, name: "雾港", keys: ["雾港"], content: "一年两百天起雾。", constant: true, enabled: true},
+        {id: 2, name: "灯塔", keys: ["灯塔"], content: "每夜灭灯三次。", constant: false, enabled: true},
+    ]}}};
+    async function start(scene: Scene): Promise<string> {
+        const started = await scene.service.start({card: await bring(scene, buildCardPng({ccv3: CARD})), opening: 0, name: "局", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        return started.value.game;
+    }
+
+    test("重来与下一轮的前缀逐字节不变；触发的设定只在最后一条里，不留进历史", async () => {
+        const model = scripted("甲", "乙", "丙");
+        const scene = open({port: model.port});
+        const game = await start(scene);
+        const first = await play(scene, game, "我去灯塔。");
+        await scene.service.retry(game, first.nodes.at(-1)!.id);
+        await settled(scene, game);
+        await play(scene, game, "门开着吗？");
+        const [say, retry, next] = model.requests;
+        expect(JSON.stringify(retry)).toBe(JSON.stringify(say));
+        expect(prefixOf(say!)).toContain("一年两百天起雾。");
+        expect(prefixOf(say!)).not.toContain("每夜灭灯三次。");
+        expect(tailOf(say!)).toContain("每夜灭灯三次。");
+        expect(prefixOf(next!)).toStartWith(prefixOf(say!).slice(0, -2));
+        expect(prefixOf(next!)).toContain("我去灯塔。");
+        expect(prefixOf(next!)).not.toContain("每夜灭灯三次。");
+        expect(model.keys).toEqual(Array(3).fill(`nb:rp:host:${game}:0`));
+    });
+
+    test("用量、命中率与四区大小跟着那一段存下", async () => {
+        const model = scripted({content: [{kind: "text", text: "好。"}], usage: {...USAGE, input: 100, output: 20, cacheRead: 300}});
+        const scene = open({port: model.port});
+        const game = await start(scene);
+        const {cache} = await play(scene, game, "在吗？");
+        expect(cache.last).toMatchObject({input: 100, output: 20, cacheRead: 300, cacheWrite: 0, epoch: 0, zones: {recap: {chars: 0}, history: {chars: "雾起来了。".length}, tail: {chars: "在吗？".length}}});
+        expect(cache.average).toBe(0.75);
+        await scene.service.close();
+        expect((await view(open({root: scene.root}), game)).cache).toEqual(cache);
+    });
+
+    const LONG = "雾".repeat(7900);
+    /** 每轮约一万字，历史到高水位（五万六千字）要五轮多。 */
+    async function playLong(scene: Scene, game: string, rounds: number): Promise<GameView> {
+        let last = await view(scene, game);
+        for (let index = 0; index < rounds; index += 1) last = await play(scene, game, `${index}：${LONG}`);
+        return last;
+    }
+
+    test("到高水位才折一次：之前一段不丢，折完换缓存键，之后前情不再变；没折到的走向不受影响", async () => {
+        const model = scripted(...Array.from({length: 7}, (_, index) => `回${index}`), "他们在灯塔见了面。", "回7", "回8", "另一条");
+        const scene = open({port: model.port});
+        const game = await start(scene);
+        const before = await playLong(scene, game, 7);
+        expect(before.cache.epoch).toEqual({id: 0, folded: 0, degraded: false});
+        expect(textOf(model.requests[6]!)).toContain("0：雾");
+        const folded = await play(scene, game, LONG);
+        expect(model.requests).toHaveLength(9);
+        expect(textOf(model.requests[7]!)).toContain("0：雾");
+        expect(model.keys[7]).toBe(`nb:rp:scribe:${game}`);
+        expect(model.keys[8]).toBe(`nb:rp:host:${game}:1`);
+        const [, , round] = model.requests.slice(6);
+        expect(textOf(round!)).toContain("<前情>\n他们在灯塔见了面。\n</前情>");
+        expect(textOf(round!)).not.toContain("0：雾");
+        expect(folded.cache.epoch.id).toBe(1);
+        expect(folded.nodes[1]!.text).toStartWith("0：雾");
+        await play(scene, game, "短句。");
+        expect(prefixOf(model.requests[9]!)).toStartWith(prefixOf(round!).slice(0, -2));
+        // 前情收到的段还没走到：这条走向不用它。
+        await scene.service.goTo(game, folded.nodes[2]!.id);
+        await play(scene, game, "回头。");
+        expect(model.keys.at(-1)).toBe(`nb:rp:host:${game}:0`);
+        expect(textOf(model.requests.at(-1)!)).not.toContain("<前情>");
+    });
+
+    test("摘要没成：用各段的头一句代替，这一轮照常", async () => {
+        const model = scripted(...Array.from({length: 7}, (_, index) => `回${index}`), {stopReason: "error", error: {kind: "network", message: ""}}, "照常。");
+        const scene = open({port: model.port});
+        const game = await start(scene);
+        await playLong(scene, game, 7);
+        const after = await play(scene, game, LONG);
+        expect(after.nodes.at(-1)!.text).toBe("照常。");
+        expect(after.failure).toBeNull();
+        expect(after.cache.epoch).toMatchObject({id: 1, degraded: true});
+        expect(scene.reports).toEqual(["recap-failed"]);
+        expect(textOf(model.requests.at(-1)!)).toContain("雾起来了。\n0：雾");
+    });
+
+    test("折前情时停下：不留前情、不留半段，发言还在", async () => {
+        const model = scripted(...Array.from({length: 7}, (_, index) => `回${index}`));
+        const scene = open({port: model.port});
+        const game = await start(scene);
+        await playLong(scene, game, 7);
+        let started!: () => void;
+        const running = new Promise<void>((resolve) => (started = resolve));
+        model.push((signal) => new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve({...says(""), content: [], stopReason: "aborted"}), {once: true});
+            started();
+        }));
+        await scene.service.say(game, "user", LONG);
+        await running;
+        expect((await view(scene, game)).run?.folding).toBe(true);
+        await scene.service.stop(game);
+        const after = await settled(scene, game);
+        expect(after.cache.epoch.id).toBe(0);
+        expect(after.nodes.at(-1)).toMatchObject({kind: "user", text: LONG});
+        expect(after.failure).toBeNull();
+        expect(model.requests).toHaveLength(8);
     });
 });
 

@@ -128,7 +128,7 @@ onBeforeUnmount(() => observer?.disconnect());
                     @rewrite="(value: string) => emit('rewrite', node.id, value)"
                 />
                 <article v-if="running" class="rp-writing" data-rp-writing>
-                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ text("stage.writing") }}</span></header>
+                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ game.run?.folding ? text("stage.folding") : text("stage.writing") }}</span></header>
                     <StageProse v-if="streaming !== ''" :text="streaming" />
                 </article>
                 <div v-else-if="failure !== '' || unanswered" class="rp-stage__failed" :role="failure === '' ? 'status' : 'alert'" data-rp-failure>

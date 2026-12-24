@@ -80,7 +80,8 @@
         "toLatest": "Back to latest",
         "failed": "The host did not reply: {{reason}}",
         "tryAgain": "Try again",
-        "waiting": "The host has not replied yet"
+        "waiting": "The host has not replied yet",
+        "folding": "Folding earlier parts…"
     },
     "turn": {
         "opening": "Opening",
@@ -147,6 +148,19 @@
         "branches": "Branches",
         "current": "Playing",
         "defaultSave": "Round {{count}}"
+    },
+    "cache": {
+        "title": "Cache",
+        "none": "No usage yet",
+        "average": "Game average {{rate}}",
+        "fixed": "Fixed",
+        "recap": "Recap",
+        "history": "History",
+        "tail": "This round",
+        "tokens": "≈ {{count}}",
+        "usage": "{{input}} in · {{output}} out tokens",
+        "folded": "First {{count}} parts are folded into a recap",
+        "foldedShort": "Only the first lines of {{count}} parts are kept"
     },
     "import": {
         "title": "Import a card",

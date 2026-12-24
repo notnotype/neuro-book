@@ -5,6 +5,7 @@ import {computed, ref} from "vue";
 import {NAME_MAX} from "../../shared/contracts";
 import type {GameView, LoreRow, SaveView} from "../../shared/contracts";
 import {useRoleplayText} from "../text";
+import CacheMeter from "./CacheMeter.vue";
 import "../roleplay.css";
 
 /** 右侧岛（同名 .md）。 */
@@ -80,6 +81,7 @@ function save(): void {
                     </ul>
                     <p v-if="group.id === 'idle' && game.lore.more > 0" class="rp-island__note">{{ text("island.moreIdle", {count: game.lore.more}) }}</p>
                 </section>
+                <CacheMeter :cache="game.cache" />
             </div>
             <div v-else class="rp-island__page" role="tabpanel" :aria-label="text('island.saves')">
                 <form class="rp-save" @submit.prevent="save">

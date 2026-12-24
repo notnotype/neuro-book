@@ -31,12 +31,19 @@ export const LORE: LoreRow[] = [
     lore("l-6", "盐税", "off", "港口的旧税。", ["税"]),
 ];
 
+export const CACHE: GameView["cache"] = {
+    last: {input: 940, output: 412, cacheRead: 6480, cacheWrite: 0, complete: true, epoch: 1, zones: {fixed: {chars: 3900, tokens: 3710}, recap: {chars: 820, tokens: 790}, history: {chars: 2300, tokens: 2180}, tail: {chars: 760, tokens: 740}}},
+    average: 0.81,
+    epoch: {id: 1, folded: 24, degraded: false},
+};
+
 export const GAME: GameView = {
     id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
     nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4", rounds: 1,
     branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
     picks: 2, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
+    cache: CACHE,
 };
 
 export const PREVIEW: ImportPreview = {

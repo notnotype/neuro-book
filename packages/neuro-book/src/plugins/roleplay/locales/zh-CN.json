@@ -80,7 +80,8 @@
         "toLatest": "回到最新",
         "failed": "主持没有回复：{{reason}}",
         "tryAgain": "再试一次",
-        "waiting": "主持还没有回复"
+        "waiting": "主持还没有回复",
+        "folding": "正在收拢前情…"
     },
     "turn": {
         "opening": "开场",
@@ -147,6 +148,19 @@
         "branches": "走向",
         "current": "正在演",
         "defaultSave": "第 {{count}} 轮"
+    },
+    "cache": {
+        "title": "缓存",
+        "none": "还没有用量",
+        "average": "这一局平均 {{rate}}",
+        "fixed": "固定资料",
+        "recap": "前情",
+        "history": "历史",
+        "tail": "本轮",
+        "tokens": "约 {{count}}",
+        "usage": "输入 {{input}} · 输出 {{output}} token",
+        "folded": "前 {{count}} 段已收成前情",
+        "foldedShort": "前 {{count}} 段只留了头一句"
     },
     "import": {
         "title": "导入角色卡",

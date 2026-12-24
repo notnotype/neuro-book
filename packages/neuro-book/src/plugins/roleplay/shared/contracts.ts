@@ -37,6 +37,30 @@ export const LoreSwitchSchema = Type.Union([Type.Literal("on"), Type.Literal("of
 export const PlayerSchema = Type.Object({name: Name, description: Type.String({maxLength: PLAYER_NOTE_MAX})}, strict);
 export type Player = Static<typeof PlayerSchema>;
 
+const ZoneSchema = Type.Object({chars: Type.Integer(), tokens: Type.Integer()}, strict);
+/** 一次请求四区各有多大；`tokens` 是粗估。 */
+export const ZonesSchema = Type.Object({fixed: ZoneSchema, recap: ZoneSchema, history: ZoneSchema, tail: ZoneSchema}, strict);
+export type Zones = Static<typeof ZonesSchema>;
+export const TurnUsageSchema = Type.Object({
+    /** 没有命中缓存的输入；命中与写入缓存的另计。 */
+    input: Type.Number(),
+    output: Type.Number(),
+    cacheRead: Type.Number(),
+    cacheWrite: Type.Number(),
+    /** 请求中途断开时用量不全。 */
+    complete: Type.Boolean(),
+    /** 用的是第几份前情；0 是没有折过。 */
+    epoch: Type.Integer({minimum: 0}),
+    zones: ZonesSchema,
+}, strict);
+export type TurnUsage = Static<typeof TurnUsageSchema>;
+
+/** 输入里命中缓存的份额（0 到 1）；没有用量时是 null。 */
+export function hitRateOf(usage: Pick<TurnUsage, "input" | "cacheRead" | "cacheWrite">): number | null {
+    const total = usage.input + usage.cacheRead + usage.cacheWrite;
+    return total <= 0 ? null : usage.cacheRead / total;
+}
+
 const CardSummarySchema = Type.Object({
     id: Id,
     name: Type.String(),
@@ -123,7 +147,7 @@ export type SaveView = Static<typeof SaveSchema>;
 const BranchSchema = Type.Object({node: Id, excerpt: Type.String(), rounds: Type.Integer(), at: Type.Integer(), current: Type.Boolean()}, strict);
 export type BranchView = Static<typeof BranchSchema>;
 
-const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String()}, strict);
+const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String(), /** 正在把更早的情节折成前情，还没开始写。 */ folding: Type.Boolean()}, strict);
 export const RoundFailureSchema = Type.Object({code: Type.String(), detail: Type.String()}, strict);
 export type RoundFailure = Static<typeof RoundFailureSchema>;
 
@@ -149,6 +173,14 @@ const GameViewSchema = Type.Object({
     /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
     failure: Nullable(RoundFailureSchema),
     model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
+    cache: Type.Object({
+        /** 当前走向上最近一次回复的用量。 */
+        last: Nullable(TurnUsageSchema),
+        /** 当前走向上全部回复合起来的命中份额。 */
+        average: Nullable(Type.Number()),
+        /** 前情收了几段、是不是没摘成。 */
+        epoch: Type.Object({id: Type.Integer(), folded: Type.Integer(), degraded: Type.Boolean()}, strict),
+    }, strict),
 }, strict);
 export type GameView = Static<typeof GameViewSchema>;
 

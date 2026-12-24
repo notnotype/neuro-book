@@ -15,7 +15,7 @@ import {Value} from "typebox/value";
 
 import type {TavernCard} from "@notnotype/nb-tavern-card";
 
-import {LoreSwitchSchema, NodeKindSchema, PlayerSchema} from "../shared/contracts";
+import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
 
 const FORMAT = 1;
 const Text = Type.String();
@@ -28,8 +28,21 @@ const NodeSchema = Type.Object({
     at: Type.Integer(),
     partial: Type.Optional(Type.Boolean()),
     lore: Type.Optional(Type.Array(Text)),
+    /** 生成这一段的那次请求用了多少。 */
+    usage: Type.Optional(TurnUsageSchema),
 });
 export type GameNode = Static<typeof NodeSchema>;
+
+const EpochSchema = Type.Object({
+    id: Type.Integer({minimum: 1}),
+    /** 收到这一段为止（含）。 */
+    upTo: Text,
+    text: Text,
+    /** 摘要请求没成，用各段的头一句代替的。 */
+    degraded: Type.Optional(Type.Boolean()),
+    at: Type.Integer(),
+});
+export type Epoch = Static<typeof EpochSchema>;
 
 const GameSchema = Type.Object({
     version: Type.Literal(FORMAT),
@@ -46,6 +59,8 @@ const GameSchema = Type.Object({
     saves: Type.Array(Type.Object({id: Text, name: Text, node: Text, at: Type.Integer()})),
     picks: Type.Array(Text),
     project: Type.Union([Text, Type.Null()]),
+    // 下面几项是后加的：没有它们的局照样读，格式版本不变。
+    epochs: Type.Optional(Type.Array(EpochSchema)),
 });
 export type Game = Static<typeof GameSchema>;
 
