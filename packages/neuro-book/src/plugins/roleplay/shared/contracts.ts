@@ -8,6 +8,9 @@ import type {Static, TSchema} from "typebox";
 
 import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
+import {PATTERN_MAX, REPLACE_MAX, RollSchema, RuleProblemSchema, RulesSchema, SAMPLE_MAX} from "./rules";
+import {StateChangeSchema, StateTargetSchema, StateViewSchema} from "./state";
+
 export const ROLEPLAY_PLUGIN = "nbook.roleplay";
 export const ROLEPLAY_ROUTE_PREFIX = `/api/${ROLEPLAY_PLUGIN}`;
 
@@ -16,11 +19,14 @@ export const NAME_MAX = 80;
 export const PLAYER_NOTE_MAX = 2000;
 /** 改写主持的一段与生成的一段都可能比发言长。 */
 export const EDIT_MAX = 40_000;
+/** 重来时带的一句要求。 */
+export const HINT_MAX = 200;
 /** 一次带来的走向至多这么多字：远程一条消息至多 1 MiB，中文一字三字节，另留设定与外壳的余量。更早的按页取。 */
 export const VIEW_CHARS_MAX = 160_000;
 export const VIEW_NODES_MAX = 120;
 /** 采摘的原文合计至多这么多字：整理时一次全带给窗口。 */
 export const PICK_CHARS_MAX = 160_000;
+export const PICK_ROWS_MAX = 200;
 export const CANDIDATES_MAX = 20;
 /** 一批交给模型提炼设定的原文至多这么多字。 */
 export const EXTRACT_CHARS_MAX = 60_000;
@@ -36,6 +42,30 @@ export type NodeKind = Static<typeof NodeKindSchema>;
 export const LoreSwitchSchema = Type.Union([Type.Literal("on"), Type.Literal("off")]);
 export const PlayerSchema = Type.Object({name: Name, description: Type.String({maxLength: PLAYER_NOTE_MAX})}, strict);
 export type Player = Static<typeof PlayerSchema>;
+
+const ZoneSchema = Type.Object({chars: Type.Integer(), tokens: Type.Integer()}, strict);
+/** 一次请求四区各有多大；`tokens` 是粗估。 */
+export const ZonesSchema = Type.Object({fixed: ZoneSchema, recap: ZoneSchema, history: ZoneSchema, tail: ZoneSchema}, strict);
+export type Zones = Static<typeof ZonesSchema>;
+export const TurnUsageSchema = Type.Object({
+    /** 没有命中缓存的输入；命中与写入缓存的另计。 */
+    input: Type.Number(),
+    output: Type.Number(),
+    cacheRead: Type.Number(),
+    cacheWrite: Type.Number(),
+    /** 请求中途断开时用量不全。 */
+    complete: Type.Boolean(),
+    /** 用的是第几份前情；0 是没有折过。 */
+    epoch: Type.Integer({minimum: 0}),
+    zones: ZonesSchema,
+}, strict);
+export type TurnUsage = Static<typeof TurnUsageSchema>;
+
+/** 输入里命中缓存的份额（0 到 1）；没有用量时是 null。 */
+export function hitRateOf(usage: Pick<TurnUsage, "input" | "cacheRead" | "cacheWrite">): number | null {
+    const total = usage.input + usage.cacheRead + usage.cacheWrite;
+    return total <= 0 ? null : usage.cacheRead / total;
+}
 
 const CardSummarySchema = Type.Object({
     id: Id,
@@ -81,6 +111,7 @@ export type CardDetail = Static<typeof CardDetailSchema>;
 
 const StageNodeSchema = Type.Object({
     id: Id,
+    parent: Nullable(Id),
     kind: NodeKindSchema,
     text: Type.String(),
     at: Type.Integer(),
@@ -94,6 +125,12 @@ const StageNodeSchema = Type.Object({
     picked: Type.Boolean(),
     /** 当时带上的设定的名字。 */
     lore: Type.Array(Type.String()),
+    /** 主持的思考；没有是空串。 */
+    thought: Type.String(),
+    /** 这一段里掷的骰子。 */
+    rolls: Type.Array(RollSchema),
+    /** 用户的显示规则改过的样子；没有改是 null。存下的 `text` 不变。 */
+    shown: Nullable(Type.String()),
 }, strict);
 export type StageNode = Static<typeof StageNodeSchema>;
 
@@ -120,10 +157,10 @@ export type LoreView = Static<typeof LoreViewSchema>;
 
 const SaveSchema = Type.Object({id: Id, name: Type.String(), node: Id, at: Type.Integer()}, strict);
 export type SaveView = Static<typeof SaveSchema>;
-const BranchSchema = Type.Object({node: Id, excerpt: Type.String(), rounds: Type.Integer(), at: Type.Integer(), current: Type.Boolean()}, strict);
+const BranchSchema = Type.Object({node: Id, excerpt: Type.String(), rounds: Type.Integer(), at: Type.Integer(), current: Type.Boolean(), /** 在主持的第几段之后和当前走向分开；0 是一开始就不同。 */ forkedAfter: Type.Integer()}, strict);
 export type BranchView = Static<typeof BranchSchema>;
 
-const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String()}, strict);
+const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String(), /** 正在把更早的情节折成前情，还没开始写。 */ folding: Type.Boolean()}, strict);
 export const RoundFailureSchema = Type.Object({code: Type.String(), detail: Type.String()}, strict);
 export type RoundFailure = Static<typeof RoundFailureSchema>;
 
@@ -142,13 +179,25 @@ const GameViewSchema = Type.Object({
     branches: Type.Array(BranchSchema),
     saves: Type.Array(SaveSchema),
     picks: Type.Integer(),
+    /** 采摘的段，按发生的先后；至多列 `PICK_ROWS_MAX` 段。 */
+    picked: Type.Array(Type.Object({node: Id, kind: NodeKindSchema, excerpt: Type.String()}, strict)),
+    state: StateViewSchema,
     lore: LoreViewSchema,
     /** 带上哪部作品的设定（项目 id）；没开是 null。 */
     project: Nullable(Type.String()),
     run: Nullable(RunSchema),
     /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
     failure: Nullable(RoundFailureSchema),
+    rules: RulesSchema,
     model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
+    cache: Type.Object({
+        /** 当前走向上最近一次回复的用量。 */
+        last: Nullable(TurnUsageSchema),
+        /** 当前走向上全部回复合起来的命中份额。 */
+        average: Nullable(Type.Number()),
+        /** 前情收了几段、是不是没摘成。 */
+        epoch: Type.Object({id: Type.Integer(), folded: Type.Integer(), degraded: Type.Boolean()}, strict),
+    }, strict),
 }, strict);
 export type GameView = Static<typeof GameViewSchema>;
 
@@ -157,6 +206,9 @@ export type PickView = Static<typeof PickSchema>;
 
 const CandidateSchema = Type.Object({name: Type.String(), kind: Type.String(), text: Type.String()}, strict);
 export type Candidate = Static<typeof CandidateSchema>;
+
+const RuleTrialSchema = Type.Object({text: Type.String(), hits: Type.Integer(), problem: Nullable(RuleProblemSchema)}, strict);
+export type RuleTrial = Static<typeof RuleTrialSchema>;
 
 const NotFound = Type.Object({what: Type.Union([Type.Literal("card"), Type.Literal("game"), Type.Literal("node"), Type.Literal("save")])}, strict);
 const errors = {
@@ -191,9 +243,10 @@ export const roleplayContract = defineRemoteService({
         say: round(Type.Object({game: Id, as: Type.Union([Type.Literal("user"), Type.Literal("director")]), text: Type.String({minLength: 1, maxLength: SAY_MAX, pattern: "\\S"})}, strict), Empty),
         /** 从当前位置接着演：末尾是发言时补上主持的回复，末尾是主持时再写一段。 */
         proceed: round(Type.Object({game: Id}, strict), Empty),
-        retry: round(At, Empty),
+        /** `hint` 是只给这一次的要求，不留在局里。 */
+        retry: round(Type.Object({game: Id, node: Id, hint: Type.Optional(Type.String({maxLength: HINT_MAX}))}, strict), Empty),
         rewrite: round(Type.Object({game: Id, node: Id, text: Type.String({minLength: 1, maxLength: EDIT_MAX, pattern: "\\S"})}, strict), Empty),
-        /** 切到并列的一段：落在那一支最近的末尾。 */
+        /** 切到并列的一段：回到那一支上次演到的地方。 */
         turnTo: round(At, Empty),
         /** 停在这一段本身：分叉与读档。 */
         goTo: round(At, Empty),
@@ -207,6 +260,17 @@ export const roleplayContract = defineRemoteService({
         /** `state` 为 null 时回到按触发词。 */
         switchLore: write(Type.Object({game: Id, entry: Type.String({minLength: 1, maxLength: 200}), state: Nullable(LoreSwitchSchema)}, strict), Empty),
         useProject: write(Type.Object({game: Id, project: Nullable(Type.String({minLength: 1, maxLength: 200}))}, strict), Empty),
+        /** 换掉这一局的整份规则；有一条自写的规则用不了时整份不收。 */
+        setRules: {input: Type.Object({game: Id, rules: RulesSchema}, strict), output: Empty, effect: "write", errors: {...errors, "bad-rule": Type.Object({rule: Type.String(), problem: RuleProblemSchema}, strict)}},
+        /** 改当前这一段的一项状态；数值超出精确范围是 `bad-value`。 */
+        editState: {input: Type.Object({game: Id, change: StateChangeSchema}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty, "bad-value": Empty}},
+        /** 去掉这一段给某一项带来的变化，回到这一段之前的样子。 */
+        revertState: {input: Type.Object({game: Id, target: StateTargetSchema}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
+        /** 重新记当前这一段的状态；在后台做，结果经 `changed` 看到。 */
+        resettle: {input: Type.Object({game: Id}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
+        setAutoState: write(Type.Object({game: Id, on: Type.Boolean()}, strict), Empty),
+        /** 拿一段样文试一条规则：不存、不碰局。 */
+        tryRule: read(Type.Object({pattern: Type.String({maxLength: PATTERN_MAX}), replace: Type.String({maxLength: REPLACE_MAX}), ignoreCase: Type.Boolean(), sample: Type.String({maxLength: SAMPLE_MAX})}, strict), RuleTrialSchema),
         /** 请模型从这几段里提出设定候选（输出 15）；只交回候选，不写任何东西。 */
         extract: {
             input: Type.Object({game: Id, nodes: Type.Array(Id, {minItems: 1, maxItems: 200})}, strict),

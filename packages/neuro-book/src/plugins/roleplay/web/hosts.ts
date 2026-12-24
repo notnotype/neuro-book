@@ -11,6 +11,8 @@ import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
 import type {CardSummary, GameSummary, Player, SaveView} from "../shared/contracts";
+import type {CustomRule, Rules} from "../shared/rules";
+import type {StateChange, StateTarget} from "../shared/state";
 import CardShelf from "./components/CardShelf.vue";
 import DeleteDialog from "./components/DeleteDialog.vue";
 import HarvestDialog from "./components/HarvestDialog.vue";
@@ -19,9 +21,10 @@ import LibraryRail from "./components/LibraryRail.vue";
 import LoreIsland from "./components/LoreIsland.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoleplayStage from "./components/RoleplayStage.vue";
+import RulesDialog from "./components/RulesDialog.vue";
 import StartDialog from "./components/StartDialog.vue";
 import {errorText} from "./desk";
-import type {Desk} from "./desk";
+import type {Desk, IslandTab} from "./desk";
 import type {BookOutcome} from "./book";
 import type {HarvestPlan} from "./draft";
 import type {CardFile} from "./http";
@@ -74,7 +77,7 @@ export function stageHost(desk: Desk): Component {
                     onProceed: () => void store.act((remote, id) => remote.proceed({game: id})),
                     onStop: () => void store.act((remote, id) => remote.stop({game: id})),
                     onTurn: (node: string) => void store.act((remote, id) => remote.turnTo({game: id, node})),
-                    onRetry: (node: string) => void store.act((remote, id) => remote.retry({game: id, node})),
+                    onRetry: (node: string, hint: string) => void store.act((remote, id) => remote.retry({game: id, node, ...(hint === "" ? {} : {hint})})),
                     onFork: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                     onPick: (node: string, picked: boolean) => void store.act((remote, id) => remote.pick({game: id, node, picked})),
                     onRewrite: (node: string, value: string) => void store.act((remote, id) => remote.rewrite({game: id, node, text: value})),
@@ -134,20 +137,31 @@ export function radarHost(desk: Desk): Component {
         props: viewProps,
         setup(props) {
             const head = props.context === undefined ? null : viewHeadOf(props.context);
+            const text = useRoleplayText();
             return () => h(LoreIsland, {
                 tab: desk.islandTab.value,
                 game: store.game.value,
                 project: desk.project,
+                stateProblem: errorText(text, store.game.value?.state.code || "unknown"),
                 tabsAt: head?.slots.value?.title ?? null,
-                "onUpdate:tab": (value: "lore" | "saves") => {
+                "onUpdate:tab": (value: IslandTab) => {
                     desk.islandTab.value = value;
                 },
+                onEdit: (change: StateChange) => void store.act((remote, id) => remote.editState({game: id, change})),
+                onRevert: (target: StateTarget) => void store.act((remote, id) => remote.revertState({game: id, target})),
+                onResettle: () => void store.act((remote, id) => remote.resettle({game: id})),
+                onAuto: (on: boolean) => void store.act((remote, id) => remote.setAutoState({game: id, on})),
+                onUnpick: (node: string) => void store.act((remote, id) => remote.pick({game: id, node, picked: false})),
+                onHarvest: () => void store.openHarvest(),
                 onSwitch: (entry: string, state: "on" | "off" | null) => void store.act((remote, id) => remote.switchLore({game: id, entry, state})),
                 onUseProject: (on: boolean) => void store.act((remote, id) => remote.useProject({game: id, project: on ? desk.project?.id ?? null : null})),
                 onSave: (name: string) => void store.act((remote, id) => remote.save({game: id, name})),
                 onLoad: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                 onRename: (save: SaveView) => desk.ask({kind: "rename-save", save}),
                 onDelete: (save: SaveView) => desk.ask({kind: "delete-save", save}),
+                onRules: () => {
+                    desk.rulesOpen.value = true;
+                },
             });
         },
     });
@@ -196,6 +210,23 @@ export function dialogsHost(desk: Desk): Component {
             const copy = async (value: string): Promise<void> => {
                 const ok = await desk.copy(value);
                 desk.notify(ok ? text("harvest.copied") : text("errors.unknown", {code: "clipboard"}), ok ? "success" : "error");
+            };
+
+            const rulesDialog = () => {
+                const game = store.game.value;
+                if (game === null) return null;
+                return h(RulesDialog, {
+                    // 一局一份规则：换局就是另一个窗口。
+                    key: `rules:${game.id}`,
+                    open: desk.rulesOpen.value,
+                    rules: game.rules,
+                    sample: game.nodes.findLast((node) => node.kind === "host" || node.kind === "opening")?.text ?? "",
+                    save: (rules: Rules) => store.act((remote, id) => remote.setRules({game: id, rules})),
+                    attempt: (rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string) => store.tryRule(rule, sample),
+                    "onUpdate:open": (open: boolean) => {
+                        desk.rulesOpen.value = open;
+                    },
+                });
             };
 
             const promptDialog = () => {
@@ -267,6 +298,7 @@ export function dialogsHost(desk: Desk): Component {
                         onCopy: (value: string) => void copy(value),
                         onConfirm: (plan: HarvestPlan) => void harvested(plan),
                     }),
+                    rulesDialog(),
                     promptDialog(),
                 ];
             };

@@ -4,7 +4,7 @@
             "title": "Roleplay",
             "description": "Play a scene with a host, then bring the best rounds into your book (experimental)",
             "actions": {
-                "radar": "Lore and saves",
+                "radar": "Now and lore",
                 "harvest": "Gather into book"
             }
         }
@@ -19,7 +19,7 @@
             "title": "Cards and games"
         },
         "radar": {
-            "title": "Lore and saves"
+            "title": "Now and lore"
         }
     },
     "commands": {
@@ -80,7 +80,9 @@
         "toLatest": "Back to latest",
         "failed": "The host did not reply: {{reason}}",
         "tryAgain": "Try again",
-        "waiting": "The host has not replied yet"
+        "waiting": "The host has not replied yet",
+        "folding": "Folding earlier parts…",
+        "secret": "Spoiler, select to show"
     },
     "turn": {
         "opening": "Opening",
@@ -97,7 +99,12 @@
         "saveEdit": "Save as another version",
         "saveAndReply": "Save and get a new reply",
         "editLabel": "Rewrite this part",
-        "actions": "Actions for this part"
+        "actions": "Actions for this part",
+        "retryWith": "Redo with a note",
+        "hint": "For example: make him colder",
+        "hintLabel": "Note for the redo",
+        "thought": "Thinking, {{count}} chars",
+        "rolls": "Roll results"
     },
     "composer": {
         "user": "In character",
@@ -118,8 +125,12 @@
         "label": "Write this round"
     },
     "island": {
-        "lore": "Lore",
-        "saves": "Saves",
+        "now": "Now",
+        "lore": "Lore & cache",
+        "saves": "Branches & saves",
+        "forked": "Splits after {{at}} · {{count}} rounds",
+        "picked": "Picked",
+        "unpick": "Unpick “{{text}}”",
         "tabs": "Side panel",
         "budget": "{{chars}} / {{limit}} chars",
         "active": "Used in the next round",
@@ -147,6 +158,100 @@
         "branches": "Branches",
         "current": "Playing",
         "defaultSave": "Round {{count}}"
+    },
+    "state": {
+        "time": "Time",
+        "place": "Place",
+        "mood": "Mood",
+        "empty": "Nothing recorded yet",
+        "none": "none",
+        "edit": "Change {{name}}",
+        "editNow": "Change {{name}}, now {{value}}",
+        "of": "{{who}} · {{key}}",
+        "max": "Max",
+        "save": "Record",
+        "revert": "Undo",
+        "remove": "Remove",
+        "gone": "Gone",
+        "arrived": "Arrived",
+        "left": "Left",
+        "away": "Away",
+        "sendAway": "Send {{name}} away",
+        "bringBack": "Bring {{name}} back",
+        "revertMove": "Undo the move of {{name}}",
+        "add": "Add",
+        "who": "Who",
+        "kind": "Kind",
+        "key": "What",
+        "value": "Value",
+        "group": {
+            "vital": "Bar",
+            "number": "Number",
+            "item": "Item",
+            "relation": "Attitude",
+            "text": "Text"
+        },
+        "resettle": "Record again",
+        "running": "Recording",
+        "failed": "Not recorded: {{reason}}",
+        "auto": "Record after each reply"
+    },
+    "cache": {
+        "title": "Cache",
+        "none": "No usage yet",
+        "average": "Game average {{rate}}",
+        "fixed": "Fixed",
+        "recap": "Recap",
+        "history": "History",
+        "tail": "This round",
+        "tokens": "≈ {{count}}",
+        "usage": "{{input}} in · {{output}} out tokens",
+        "folded": "First {{count}} parts are folded into a recap",
+        "foldedShort": "Only the first lines of {{count}} parts are kept"
+    },
+    "rules": {
+        "title": "Regex and layout",
+        "open": "Regex and layout",
+        "presets": "Presets",
+        "preset": {
+            "think": "Fold thinking",
+            "ooc": "Out-of-character notes",
+            "status": "Drop status blocks",
+            "layout": "Speech, actions, notices",
+            "tail": "Drop closing prompts",
+            "names": "Fill in names",
+            "spoiler": "Hide spoilers",
+            "dice": "Dice rolls"
+        },
+        "tailExample": "What do you do next?",
+        "aliases": "Name fixes",
+        "aliasFrom": "The host writes",
+        "aliasTo": "Change to",
+        "add": "Add",
+        "nothing": "(removed)",
+        "removeAlias": "Delete name fix {{name}}",
+        "custom": "My rules",
+        "new": "New rule",
+        "none": "No rules of your own yet",
+        "edit": "Edit rule {{name}}",
+        "remove": "Delete rule {{name}}",
+        "name": "Name",
+        "when": "When",
+        "stage": {
+            "input": "Before sending",
+            "reply": "On reply",
+            "display": "Display only"
+        },
+        "pattern": "Find (regex)",
+        "replace": "Replace with",
+        "ignoreCase": "Ignore case",
+        "sample": "Sample",
+        "result": "Result · {{count}} matches",
+        "problem": {
+            "syntax": "Invalid, or uses look-around or back-references",
+            "too-complex": "The rule expands too much",
+            "too-long": "The result is too long"
+        }
     },
     "import": {
         "title": "Import a card",
@@ -257,6 +362,9 @@
         "nameLabel": "New name"
     },
     "errors": {
+        "bad-value": "The number is too large or has too many decimals",
+        "model-unavailable": "No usable model",
+        "bad-rule":"One rule cannot be used. Nothing was saved",
         "not-found": "It is gone. The list was refreshed",
         "busy": "The host is still writing. Wait or stop it first",
         "write-failed": "It was not saved. Try again",

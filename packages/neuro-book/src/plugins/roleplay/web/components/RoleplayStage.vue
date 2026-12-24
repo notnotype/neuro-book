@@ -32,7 +32,7 @@ const emit = defineEmits<{
     (e: "proceed"): void;
     (e: "stop"): void;
     (e: "turn", node: string): void;
-    (e: "retry", node: string): void;
+    (e: "retry", node: string, hint: string): void;
     (e: "fork", node: string): void;
     (e: "pick", node: string, picked: boolean): void;
     (e: "rewrite", node: string, text: string): void;
@@ -68,6 +68,25 @@ function toEnd(): void {
     atEnd.value = true;
 }
 
+/**
+ * ← → 翻末尾那一段的版本：焦点在正文里，或执笔台还空着时。只翻已有的，不发请求；写着字、在别的控件里时方向键照旧归它们。
+ */
+function onKey(event: KeyboardEvent): void {
+    if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || running.value) return;
+    const target = event.target as HTMLElement;
+    const box = target.closest("textarea, input");
+    if (box !== null ? props.compose !== "" || box.closest("[data-rp-composer]") === null : target.closest("[data-rp-composer]") !== null) return;
+    const to = event.key === "ArrowLeft" ? last.value?.previous : last.value?.next;
+    if (to === null || to === undefined) return;
+    event.preventDefault();
+    emit("turn", to);
+}
+/** 翻到头时刚按的按钮停用、焦点丢掉：交给正文，方向键接着能用。 */
+watch(() => last.value?.id, () => void nextTick(() => {
+    const at = document.activeElement;
+    if (at instanceof HTMLButtonElement && at.disabled && scroller.value?.contains(at) === true) scroller.value.focus({preventScroll: true});
+}));
+
 watch([() => props.game.id, () => last.value?.id], ([game, end], [previousGame, previousEnd]) => {
     if (game !== previousGame || end !== previousEnd) void nextTick(toEnd);
 });
@@ -96,7 +115,7 @@ onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
-    <div class="rp-stage" data-rp-stage>
+    <div class="rp-stage" data-rp-stage @keydown="onKey">
         <div ref="scroller" class="rp-stage__scroll" tabindex="-1" @scroll.passive="onScroll">
             <div class="rp-stage__column" :style="{paddingBottom: `${dockHeight + 40}px`}">
                 <header class="rp-title">
@@ -115,21 +134,22 @@ onBeforeUnmount(() => observer?.disconnect());
                 <p v-if="nodes.length === 0 && !running" class="rp-stage__blank">{{ text("stage.blank") }}</p>
                 <StageTurn
                     v-for="node in nodes"
-                    :key="node.id"
+                    :key="`after:${node.parent}`"
                     :node="node"
                     :speaker="speakerOf(node)"
                     :words="node.kind === 'director' ? [] : words"
                     :here="node.id === game.head"
                     :locked="running"
+                    :off="game.rules.off"
                     @turn="(id: string) => emit('turn', id)"
-                    @retry="emit('retry', node.id)"
+                    @retry="(hint: string) => emit('retry', node.id, hint)"
                     @fork="emit('fork', node.id)"
                     @pick="(picked: boolean) => emit('pick', node.id, picked)"
                     @rewrite="(value: string) => emit('rewrite', node.id, value)"
                 />
                 <article v-if="running" class="rp-writing" data-rp-writing>
-                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ text("stage.writing") }}</span></header>
-                    <StageProse v-if="streaming !== ''" :text="streaming" />
+                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ game.run?.folding ? text("stage.folding") : text("stage.writing") }}</span></header>
+                    <StageProse v-if="streaming !== ''" :text="streaming" :off="game.rules.off" />
                 </article>
                 <div v-else-if="failure !== '' || unanswered" class="rp-stage__failed" :role="failure === '' ? 'status' : 'alert'" data-rp-failure>
                     <span>{{ failure === "" ? text("stage.waiting") : text("stage.failed", {reason: failure}) }}</span>

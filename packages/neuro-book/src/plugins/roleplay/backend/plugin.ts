@@ -1,5 +1,6 @@
 /** `nbook.roleplay` 的服务端入口（docs/specs/roleplay/trial.md）：数据在状态根的 `roleplay/` 下，第一次用到才读。 */
 
+import {randomInt} from "node:crypto";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -14,6 +15,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
 import {createRoleplayRoutes} from "./routes";
+import {runRule} from "./rules";
 import {RoleplayService} from "./service";
 import {RoleplayStore} from "./store";
 import type {Report} from "./store";
@@ -41,6 +43,7 @@ export const roleplayBackendPlugin: PluginDefinition = {
                 port: models.status === "resolved" ? models.instance.port() : null,
                 world: worldReader(context.remote, report),
                 report,
+                roll: (sides) => randomInt(1, sides + 1),
             });
             context.onStop(() => service.close());
             return {
@@ -60,7 +63,7 @@ export const roleplayBackendPlugin: PluginDefinition = {
                         game: ({game, before}) => service.game(game, before),
                         say: ({game, as, text}) => service.say(game, as, text),
                         proceed: ({game}) => service.proceed(game),
-                        retry: ({game, node}) => service.retry(game, node),
+                        retry: ({game, node, hint}) => service.retry(game, node, hint),
                         rewrite: ({game, node, text}) => service.rewrite(game, node, text),
                         turnTo: ({game, node}) => service.turnTo(game, node),
                         goTo: ({game, node}) => service.goTo(game, node),
@@ -73,6 +76,12 @@ export const roleplayBackendPlugin: PluginDefinition = {
                         clearPicks: ({game}) => service.clearPicks(game),
                         switchLore: ({game, entry, state}) => service.switchLore(game, entry, state),
                         useProject: ({game, project}) => service.useProject(game, project),
+                        setRules: ({game, rules}) => service.setRules(game, rules),
+                        editState: ({game, change}) => service.editState(game, change),
+                        revertState: ({game, target}) => service.revertState(game, target),
+                        resettle: ({game}) => service.resettle(game),
+                        setAutoState: ({game, on}) => service.setAutoState(game, on),
+                        tryRule:({sample, ...rule}) => ({ok: true as const, value: runRule(sample, rule)}),
                         extract: ({game, nodes}, call) => service.extract(game, nodes, call.signal),
                     },
                     events: {

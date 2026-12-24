@@ -4,32 +4,45 @@ import {computed, ref} from "vue";
 
 import {NAME_MAX} from "../../shared/contracts";
 import type {GameView, LoreRow, SaveView} from "../../shared/contracts";
+import type {StateChange, StateTarget} from "../../shared/state";
+import type {IslandTab} from "../desk";
 import {useRoleplayText} from "../text";
+import CacheMeter from "./CacheMeter.vue";
+import StatePanel from "./StatePanel.vue";
 import "../roleplay.css";
 
 /** 右侧岛（同名 .md）。 */
 const props = withDefaults(defineProps<{
-    tab: "lore" | "saves";
+    tab: IslandTab;
+    /** 状态没记成的原因。 */
+    stateProblem?: string;
     game: GameView | null;
     project?: {readonly id: string; readonly title: string} | null;
     /** 面板头标题的位置。 */
     tabsAt?: object | null;
-}>(), {project: null, tabsAt: null});
+}>(), {project: null, tabsAt: null, stateProblem: ""});
 
 const emit = defineEmits<{
-    (e: "update:tab", value: "lore" | "saves"): void;
+    (e: "update:tab", value: IslandTab): void;
+    (e: "edit", change: StateChange): void;
+    (e: "revert", target: StateTarget): void;
+    (e: "resettle"): void;
+    (e: "auto", on: boolean): void;
+    (e: "unpick", node: string): void;
+    (e: "harvest"): void;
     (e: "switch", entry: string, state: "on" | "off" | null): void;
     (e: "use-project", on: boolean): void;
     (e: "save", name: string): void;
     (e: "load", node: string): void;
     (e: "rename", save: SaveView): void;
     (e: "delete", save: SaveView): void;
+    (e: "rules"): void;
 }>();
 
 const text = useRoleplayText();
 const scroller = ref<HTMLElement | null>(null);
 const saveName = ref("");
-const items = computed(() => [{value: "lore", label: text("island.lore")}, {value: "saves", label: text("island.saves")}]);
+const items = computed(() => [{value: "now", label: text("island.now")}, {value: "lore", label: text("island.lore")}, {value: "saves", label: text("island.saves")}]);
 const rows = (...states: LoreRow["state"][]): LoreRow[] => (props.game?.lore.rows ?? []).filter((row) => states.includes(row.state));
 const groups = computed(() => [
     {id: "active", title: text("island.active"), rows: rows("constant", "pinned", "key", "project")},
@@ -53,11 +66,14 @@ function save(): void {
     <div class="rp-island" data-rp-island>
         <div v-show="at === null" class="rp-island__tabs">
             <Teleport :to="at ?? 'body'" :disabled="at === null">
-                <Tabs :model-value="tab" :items="items" size="sm" flush :baseline="false" :aria-label="text('island.tabs')" data-rp-island-tabs @update:model-value="(value: string) => emit('update:tab', value as 'lore' | 'saves')" />
+                <Tabs :model-value="tab" :items="items" size="sm" flush :baseline="false" :aria-label="text('island.tabs')" data-rp-island-tabs @update:model-value="(value: string) => emit('update:tab', value as IslandTab)" />
             </Teleport>
         </div>
         <div ref="scroller" class="rp-island__scroll" tabindex="-1">
             <p v-if="game === null" class="rp-island__note">{{ text("island.noGame") }}</p>
+            <div v-else-if="tab === 'now'" class="rp-island__page" role="tabpanel" :aria-label="text('island.now')">
+                <StatePanel :state="game.state" :problem="stateProblem" :locked="locked" @edit="(change) => emit('edit', change)" @revert="(target) => emit('revert', target)" @resettle="emit('resettle')" @auto="(on) => emit('auto', on)" />
+            </div>
             <div v-else-if="tab === 'lore'" class="rp-island__page" role="tabpanel" :aria-label="text('island.lore')">
                 <div class="rp-budget">
                     <span class="rp-budget__text">{{ text("island.budget", {chars: game.lore.chars, limit: game.lore.limit}) }}</span>
@@ -80,6 +96,8 @@ function save(): void {
                     </ul>
                     <p v-if="group.id === 'idle' && game.lore.more > 0" class="rp-island__note">{{ text("island.moreIdle", {count: game.lore.more}) }}</p>
                 </section>
+                <CacheMeter :cache="game.cache" />
+                <Button size="sm" variant="ghost" icon-class="i-lucide-regex" class="rp-island__rules" data-rp-open-rules @click="emit('rules')">{{ text("rules.open") }}</Button>
             </div>
             <div v-else class="rp-island__page" role="tabpanel" :aria-label="text('island.saves')">
                 <form class="rp-save" @submit.prevent="save">
@@ -101,8 +119,17 @@ function save(): void {
                         <li v-for="branch in game.branches" :key="branch.node">
                             <button type="button" class="rp-branch nb-ui-focus-ring" :class="{'is-current': branch.current}" :aria-current="branch.current ? 'true' : undefined" :disabled="locked || branch.current" :data-rp-branch="branch.node" @click="emit('load', branch.node)">
                                 <span class="rp-branch__text">{{ branch.excerpt }}</span>
-                                <span class="rp-branch__meta">{{ branch.current ? text("island.current") : text("library.rounds", {count: branch.rounds}) }}</span>
+                                <span class="rp-branch__meta">{{ branch.current ? text("island.current") : text("island.forked", {at: branch.forkedAfter, count: branch.rounds}) }}</span>
                             </button>
+                        </li>
+                    </ul>
+                </section>
+                <section v-if="game.picked.length > 0" class="rp-group" data-rp-picked>
+                    <h3 class="rp-group__title">{{ text("island.picked") }}<span class="rp-group__count">{{ game.picks }}</span><Button size="xs" variant="ghost" class="rp-picked__harvest" data-rp-island-harvest @click="emit('harvest')">{{ text("composer.preview") }}</Button></h3>
+                    <ul>
+                        <li v-for="item in game.picked" :key="item.node" class="rp-picked" :class="{'is-note': item.kind === 'director'}">
+                            <span class="rp-picked__text">{{ item.excerpt }}</span>
+                            <IconButton size="xs" icon-class="i-lucide-x" :title="text('island.unpick', {text: item.excerpt.slice(0, 12)})" @click="emit('unpick', item.node)" />
                         </li>
                     </ul>
                 </section>
@@ -179,6 +206,11 @@ function save(): void {
     border-radius: 2px;
     background: var(--status-warning);
     transition: width var(--motion-base) var(--ease-layout);
+}
+
+.rp-island__rules {
+    align-self: flex-start;
+    margin-left: -8px;
 }
 
 .rp-island__project {
@@ -308,6 +340,31 @@ function save(): void {
     font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.rp-picked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+}
+
+.rp-picked__text {
+    flex: 1;
+    overflow: hidden;
+    font-family: var(--rp-font-prose);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rp-picked.is-note .rp-picked__text {
+    font-family: var(--rp-font-emphasis);
+    color: var(--text-secondary);
+}
+
+.rp-picked__harvest {
+    margin-left: auto;
 }
 
 .rp-branch__meta {

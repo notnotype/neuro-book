@@ -1,6 +1,8 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
 import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+import type {Rules} from "nbook/plugins/roleplay/shared/rules";
+import type {FieldView, StateView} from "nbook/plugins/roleplay/shared/state";
 
 const card = (id: string, name: string, creator: string, tags: string[], openings: number, entries: number, excerpt: string, removed = 0): CardSummary => ({id, name, creator, tags, cover: false, entries, openings, excerpt, removed, importedAt: 1});
 
@@ -15,7 +17,7 @@ export const GAMES: GameSummary[] = [
 ];
 export const LIBRARY: Library = {cards: CARDS, games: GAMES};
 
-const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], ...extra});
+const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], thought: "", rolls: [], shown: null, ...extra});
 export const OPENING = node("n-1", "opening", "雾从堤外漫上来的时候，灯塔的门是虚掩着的。\n\n沈砚没有抬头，只把第二只茶杯推到桌子对面。“你来得比信上说的早。”");
 export const SAID = node("n-2", "user", "我把滴水的油纸伞倚在门边，没有坐下。“信是谁寄的？”");
 export const DIRECTED = node("n-3", "director", "让灯在这一段里灭一次，先别解释原因。");
@@ -31,12 +33,43 @@ export const LORE: LoreRow[] = [
     lore("l-6", "盐税", "off", "港口的旧税。", ["税"]),
 ];
 
+export const CACHE: GameView["cache"] = {
+    last: {input: 940, output: 412, cacheRead: 6480, cacheWrite: 0, complete: true, epoch: 1, zones: {fixed: {chars: 3900, tokens: 3710}, recap: {chars: 820, tokens: 790}, history: {chars: 2300, tokens: 2180}, tail: {chars: 760, tokens: 740}}},
+    average: 0.81,
+    epoch: {id: 1, folded: 24, degraded: false},
+};
+
+export const RULES: Rules = {
+    off: ["dice"],
+    aliases: [{from: "旅者", to: "林砚"}],
+    custom: [
+        {id: "r-1", name: "统一省略号", pattern: "\\.{3,}|。{3,}", replace: "……", ignoreCase: false, stage: "reply", on: true},
+        {id: "r-2", name: "时间不显示秒", pattern: "(\\d{2}:\\d{2}):\\d{2}", replace: "$1", ignoreCase: false, stage: "display", on: false},
+    ],
+};
+/** 一段里各种文字都有：思考、对白、动作、播报、剧透。 */
+export const RICH = node("n-5", "host", "【钟声：第七下】\n\n灯塔的灯又暗了一截。*他把手笼在灯芯旁边。*\n\n“堤外那条船，”沈砚说，“不是来接人的。”\n\n他压低了声音：||船上的人去年就写好了自己的讣告。||", {place: 2, siblings: 3, previous: "n-5a", next: "n-5c", thought: "玩家在追问船。先不揭底，让灯再暗一次。\n剧透放在遮罩里。"});
+export const ROLLED = node("n-6", "user", "我顺着石阶往上摸。((节奏慢一点)) /r 2d6+3", {rolls: [{text: "2d6+3", dice: [4, 5], bonus: 3, total: 12}]});
+
+const field = (key: string, group: FieldView["group"], value: FieldView["value"], extra: Partial<FieldView> = {}): FieldView => ({key, group, value, max: null, was: null, ...extra});
+export const STATE: StateView = {
+    scene: {time: {value: "入夜，钟响第七下", was: "傍晚"}, place: {value: "旧灯塔二层", was: null}, mood: {value: "雾压得很低", was: ""}},
+    cast: [
+        {who: "林砚", present: true, moved: false, fields: [field("生命", "vital", 8, {max: 10, was: 10}), field("体力", "vital", 5, {max: 10}), field("银元", "number", 12.5), field("空信封", "item", 1, {was: ""}), field("火柴", "item", null, {was: 1})]},
+        {who: "沈砚", present: true, moved: false, fields: [field("对你的态度", "relation", "戒备松了一点", {was: "戒备"}), field("左手", "text", "旧烫伤")]},
+        {who: "送信的孩子", present: false, moved: true, fields: []},
+    ],
+    status: "ready", code: "", canSettle: true, auto: true,
+};
+export const NO_STATE: StateView = {scene: {time: {value: "", was: null}, place: {value: "", was: null}, mood: {value: "", was: null}}, cast: [], status: "idle", code: "", canSettle: true, auto: true};
+
 export const GAME: GameView = {
     id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
     nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4", rounds: 1,
-    branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false}],
+    branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true, forkedAfter: 3}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false, forkedAfter: 2}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
-    picks: 2, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
+    picks: 2, picked: [{node: "n-3", kind: "director", excerpt: DIRECTED.text}, {node: "n-4", kind: "host", excerpt: "灯灭了一瞬，又亮起来。"}], state: STATE, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
+    cache: CACHE, rules: RULES,
 };
 
 export const PREVIEW: ImportPreview = {

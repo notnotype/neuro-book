@@ -9,11 +9,15 @@ import {roleplayCatalogs} from "nbook/plugins/roleplay/web/text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
-import {CANDIDATES, PICKS, PREVIEW, REPLY, SAID} from "../lab/samples";
+import type {Rules} from "../../shared/rules";
+import {CANDIDATES, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, STATE} from "../lab/samples";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
+import RoleplayStage from "./RoleplayStage.vue";
+import RulesDialog from "./RulesDialog.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
+import StatePanel from "./StatePanel.vue";
 
 const opened: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -80,6 +84,151 @@ describe("改写一段", () => {
         await edit("我坐下。", {key: "Enter", ctrlKey: true});
         expect(turn.emitted("rewrite")).toEqual([["我坐下。"]]);
         expect(turn.find("textarea").exists()).toBe(false);
+    });
+});
+
+describe("换版本", () => {
+    const stage = (props: Record<string, unknown> = {}) => show(RoleplayStage, {game: GAME, nodes: GAME.nodes, compose: "", as: "user", ...props});
+
+    it("← → 翻末尾那一段；写着字、按着组合键、主持在写时不翻", async () => {
+        const free = stage();
+        await free.find("[data-rp-node]").trigger("keydown", {key: "ArrowLeft"});
+        await free.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowRight"});
+        await free.find("[data-rp-node]").trigger("keydown", {key: "ArrowRight", ctrlKey: true});
+        expect(free.emitted("turn")).toEqual([[REPLY.previous], [REPLY.next]]);
+        const typing = stage({compose: "我推门。"});
+        await typing.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowLeft"});
+        const writing = stage({game: {...GAME, run: {kind: "retry", text: "", folding: false}}});
+        await writing.find("[data-rp-node]").trigger("keydown", {key: "ArrowLeft"});
+        expect([typing.emitted("turn"), writing.emitted("turn")]).toEqual([undefined, undefined]);
+    });
+
+    it("带一句要求重来：交出要求，空着不能交", async () => {
+        const turn = show(StageTurn, {node: REPLY, speaker: "沈砚", here: true});
+        await turn.find("[data-rp-retry]").trigger("click");
+        await turn.find("[data-rp-retry-with]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-hint]")).not.toBeNull());
+        const box = document.querySelector<HTMLInputElement>("input[data-rp-hint], [data-rp-hint] input")!;
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-retry-hinted]")!.disabled).toBe(true);
+        box.value = "他更冷淡一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        document.querySelector<HTMLElement>("[data-rp-retry-hinted]")!.click();
+        await nextTick();
+        expect(turn.emitted("retry")).toEqual([[""], ["他更冷淡一点"]]);
+    });
+});
+
+describe("此刻", () => {
+    const type = async (selector: string, value: string): Promise<void> => {
+        const box = document.querySelector<HTMLInputElement>(`input${selector}, ${selector} input`)!;
+        box.value = value;
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+    };
+    const press = async (selector: string): Promise<void> => {
+        document.querySelector<HTMLElement>(selector)!.click();
+        await nextTick();
+    };
+
+    it("这一段变过的才标出来，旧值也在；点开就地改，数以外的不收；变过的能撤回", async () => {
+        const panel = show(StatePanel, {state: STATE});
+        expect(panel.findAll("[data-changed]").map((cell) => cell.attributes("data-rp-cell"))).toEqual(["时间", "气氛", "林砚的生命", "林砚的空信封", "林砚的火柴", "沈砚的对你的态度"]);
+        expect(panel.find("[data-rp-field=生命]").text()).toContain("10");
+        await panel.find("[data-rp-cell=林砚的生命]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-value]")).not.toBeNull());
+        await type("[data-rp-cell-value]", "很多");
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-cell-save]")!.disabled).toBe(true);
+        await type("[data-rp-cell-value]", "6.5");
+        await press("[data-rp-cell-save]");
+        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 6.5, max: 10}]]);
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-value]")).toBeNull());
+        await panel.find("[data-rp-cell=时间]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-revert]")).not.toBeNull());
+        await press("[data-rp-cell-revert]");
+        expect(panel.emitted("revert")).toEqual([[{field: "time"}]]);
+    });
+
+    it("记一项：四格都要有；没记成时说原因、能重新结算；主持在写时不能改", async () => {
+        const panel = show(StatePanel, {state: {...NO_STATE, status: "failed", code: "quota"}, problem: "额度用完了"});
+        expect(panel.find("[data-rp-state-failed]").text()).toContain("额度用完了");
+        await panel.find("[data-rp-resettle]").trigger("click");
+        expect(panel.emitted("resettle")).toHaveLength(1);
+        await panel.find("[data-rp-state-add]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-add-who]")).not.toBeNull());
+        await type("[data-rp-add-who]", "林砚");
+        await type("[data-rp-add-key]", "生命");
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-add-save]")!.disabled).toBe(true);
+        await type("[data-rp-add-value]", "10");
+        await press("[data-rp-add-save]");
+        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 10}]]);
+        const locked = show(StatePanel, {state: STATE, locked: true});
+        expect(locked.findAll("[data-rp-cell]").every((cell) => cell.attributes("disabled") !== undefined)).toBe(true);
+    });
+});
+
+describe("清洗与排版", () => {
+    it("思考折着、点开才看；剧透遮着、点一下露出再点盖回；没有斜体", async () => {
+        const turn = show(StageTurn, {node: RICH, speaker: "沈砚", here: true});
+        expect(turn.find("[data-rp-thought-text]").exists()).toBe(false);
+        await turn.find("[data-rp-thought]").trigger("click");
+        await vi.waitFor(() => expect(turn.find("[data-rp-thought-text]").text()).toContain("先不揭底"));
+        const secret = turn.find("[data-rp-secret]");
+        expect(secret.attributes()).toMatchObject({"aria-expanded": "false", "aria-label": "剧透，点开看"});
+        await secret.trigger("click");
+        expect(secret.attributes("aria-expanded")).toBe("true");
+        expect(secret.attributes("aria-label")).toBeUndefined();
+        await secret.trigger("click");
+        expect(secret.attributes("aria-expanded")).toBe("false");
+        expect(turn.element.querySelectorAll("em, i, blockquote")).toHaveLength(0);
+    });
+
+    const find = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
+    const type = async (selector: string, value: string): Promise<void> => {
+        const box = find<HTMLInputElement>(`input${selector}, ${selector} input, textarea${selector}, ${selector} textarea`);
+        box.value = value;
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+    };
+
+    it("连着拨两个预设，后一次带着前一次；没存成就退回原样", async () => {
+        const saved: Rules[] = [];
+        let ok = true;
+        show(RulesDialog, {open: true, rules: {off: [], aliases: [], custom: []}, attempt: async () => null, save: async (rules: Rules) => {
+            saved.push(rules);
+            return ok;
+        }});
+        await nextTick();
+        const flip = async (id: string): Promise<void> => {
+            find(`[data-rp-preset='${id}'] [role=switch]`).click();
+            await nextTick();
+        };
+        await flip("dice");
+        await flip("spoiler");
+        expect(saved.map((rules) => rules.off)).toEqual([["dice"], ["dice", "spoiler"]]);
+        ok = false;
+        await flip("think");
+        await vi.waitFor(() => expect(find("[data-rp-preset='think'] [role=switch]").getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("新建规则：边写边试，写错时说明原因、存不了；存的是整份规则", async () => {
+        const saved: Rules[] = [];
+        show(RulesDialog, {open: true, rules: RULES, sample: "灯灭了...", newId: () => "new", attempt: async (rule: {pattern: string}, sample: string) => (rule.pattern === "(" ? {text: sample, hits: 0, problem: "syntax"} : {text: "灯灭了……", hits: 1, problem: null}), save: async (rules: Rules) => {
+            saved.push(rules);
+            return true;
+        }});
+        await nextTick();
+        find("[data-rp-rule-new]").click();
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-editor]")).not.toBeNull());
+        await type("[data-rp-rule-name]", "省略号");
+        await type("[data-rp-rule-pattern]", "(");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-problem]")?.textContent).toContain("写法不对"));
+        expect(find<HTMLButtonElement>("[data-rp-rule-save]").disabled).toBe(true);
+        await type("[data-rp-rule-pattern]", "\\.{3}");
+        await vi.waitFor(() => expect(find("[data-rp-rule-result]").textContent).toBe("灯灭了……"));
+        find("[data-rp-rule-save]").click();
+        await vi.waitFor(() => expect(saved).toHaveLength(1));
+        expect(saved[0]!.custom.map((rule) => [rule.id, rule.pattern])).toEqual([...RULES.custom.map((rule) => [rule.id, rule.pattern]), ["new", "\\.{3}"]]);
     });
 });
 

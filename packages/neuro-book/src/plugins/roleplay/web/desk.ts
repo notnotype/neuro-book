@@ -21,11 +21,15 @@ export type Prompt =
     | {readonly kind: "rename-game"; readonly game: GameSummary}
     | {readonly kind: "rename-save"; readonly save: SaveView};
 
+export type IslandTab = "now" | "lore" | "saves";
+
 export interface Desk {
     readonly store: RoleplayStore;
     readonly project: {readonly id: string; readonly title: string} | null;
-    readonly islandTab: Ref<"lore" | "saves">;
+    readonly islandTab: Ref<IslandTab>;
     readonly prompt: ShallowRef<Prompt | null>;
+    /** 规则窗口开着。 */
+    readonly rulesOpen: Ref<boolean>;
     readonly as: Ref<"user" | "director">;
     readonly compose: Ref<string>;
     readonly sending: Ref<boolean>;
@@ -52,7 +56,7 @@ export function createDesk(store: RoleplayStore, project: Desk["project"], ports
     const drafts = ref<Readonly<Record<string, string>>>({});
     const as = ref<"user" | "director">("user");
     const sending = ref(false);
-    const islandTab = ref<"lore" | "saves">("lore");
+    const islandTab = ref<IslandTab>("now");
     const prompt = shallowRef<Prompt | null>(null);
     const draftOf = (game: string): string => drafts.value[game] ?? "";
     const setDraft = (game: string, value: string): void => {
@@ -66,6 +70,7 @@ export function createDesk(store: RoleplayStore, project: Desk["project"], ports
         sending,
         islandTab,
         prompt,
+        rulesOpen: ref(false),
         compose: computed({
             get: () => draftOf(store.game.value?.id ?? ""),
             set: (value) => setDraft(store.game.value?.id ?? "", value),
