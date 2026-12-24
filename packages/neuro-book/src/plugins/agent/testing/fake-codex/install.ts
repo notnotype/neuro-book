@@ -12,6 +12,13 @@ export interface FakeCodexBehavior {
     readonly loggedOut?: boolean;
     /** 用户 Codex 配置里写的模型。 */
     readonly configuredModel?: string;
+    readonly configuredEffort?: string;
+    /** 用 API 密钥登录的账号：没有套餐额度。 */
+    readonly apiKey?: boolean;
+    /** `account/rateLimits/read` 交回的 `rateLimits`；缺省 5 小时窗口用满、每周用了三成。 */
+    readonly limits?: Readonly<Record<string, unknown>>;
+    /** `account/rateLimits/read` 报错。 */
+    readonly limitsFail?: boolean;
     /** `thread/memoryMode/set` 报错。 */
     readonly memoryModeFails?: boolean;
     /** 收到中断也不收口。 */

@@ -29,6 +29,7 @@ import type NewProfileDialog from "nbook/plugins/agent/web/components/NewProfile
 import type SkillsSettingsPage from "nbook/plugins/agent/web/components/SkillsSettingsPage.vue";
 import type {SkillEntry} from "nbook/plugins/agent/shared/skills";
 import type SkillInitDialog from "nbook/plugins/agent/web/components/SkillInitDialog.vue";
+import type CodexPageFixture from "./CodexPageFixture.vue";
 import {externalApprovalSamples} from "./external-approval-samples";
 import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
 
@@ -71,6 +72,33 @@ export const fixtures: LabFixture[] = [
                 "off-english": {user: {values: {[agentSettings.settings.requestTrace.key]: false}}},
             },
             events: ["onOpen"],
+        }),
+    }),
+    defineLabFixture<SettingsPageSubject<typeof CodexPageFixture>>({
+        component: "CodexPage",
+        scenes: [
+            {id: "ready", label: "能用：两个额度窗口，一个快用完", input: {props: {sample: "ready"}}},
+            {id: "full", label: "5 小时的额度用满了", input: {props: {sample: "full"}}},
+            {id: "several", label: "30 天的窗口，另有一个模型单独算", input: {props: {sample: "several"}}},
+            {id: "chosen", label: "默认模型用不了了，说明实际用哪个", input: {props: {sample: "ready"}}},
+            {id: "no-effort", label: "默认模型不能调思考等级", input: {props: {sample: "ready"}}},
+            {id: "checking", label: "正在检查", input: {props: {sample: "checking"}}},
+            {id: "logged-out", label: "没有登录", input: {props: {sample: "logged-out"}}},
+            {id: "not-installed", label: "没找到程序", input: {props: {sample: "not-installed"}}},
+            {id: "usage-failed", label: "额度没有取到", input: {props: {sample: "usage-failed"}}},
+            {id: "api-key", label: "API 密钥账号：没有套餐额度", input: {props: {sample: "api-key"}}},
+            {id: "english", label: "英文界面（按 390 宽看换行）", input: {props: {sample: "several"}}},
+            {id: "logged-out-english", label: "英文界面：没有登录", input: {props: {sample: "logged-out"}}},
+        ],
+        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("./CodexPageFixture.vue")).default, {
+            plugin: "nbook.agent",
+            catalogs: agentCatalogs,
+            settings: Object.values(agentSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
+            layers: {
+                chosen: {user: {values: {[agentSettings.settings.codexModel.key]: "gpt-5-codex"}}},
+                "no-effort": {user: {values: {[agentSettings.settings.codexModel.key]: "gpt-6-mini", [agentSettings.settings.codexEffort.key]: "high"}}},
+            },
+            events: ["onGuide"],
         }),
     }),
     defineLabFixture<typeof StatusLinePage>({

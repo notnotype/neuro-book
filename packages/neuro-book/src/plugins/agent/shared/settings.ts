@@ -95,7 +95,22 @@ export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     category: "ai",
     place: "external",
     order: 10,
+    groups: [{id: "access"}],
     keywords: [agentText("settingsSections.external.keywords.calls")],
+};
+
+/** 能不能用、账号、默认模型与额度：“外部 Agent”页最上面一段，页面自己画（`CodexPage.vue`）。 */
+export const CODEX_SECTION = "nbook.agent.codex";
+export const CODEX_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.codex.description"),
+    icon: "i-lucide-square-terminal",
+    category: "ai",
+    place: "external",
+    order: 5,
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [agentText("settingsPages.codex.keywords.usage"), agentText("settingsPages.codex.keywords.model"), agentText("settingsPages.codex.keywords.account")],
 };
 
 /** 模型请求记录与重复调用的阈值：页面自己画（`RequestTracePage.vue`），放在“高级”页。 */
@@ -257,7 +272,24 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.codexPath.title"),
         description: agentText("settings.codexPath.description"),
         layers: ["user"],
-        section: EXTERNAL_SECTION,
+        section: CODEX_SECTION,
+        order: 10,
+    },
+    /** 新对话默认用的模型与思考等级（external-sessions.md 输出 6）：值是 Codex 清单里的名字，空串是没有定。由“外部 Agent”页的 Codex 一段画。 */
+    codexModel: {
+        schema: Type.String({maxLength: 200}),
+        default: "",
+        title: agentText("settings.codexModel.title"),
+        layers: ["user"],
+        section: CODEX_SECTION,
+        order: 20,
+    },
+    codexEffort: {
+        schema: Type.String({maxLength: 200}),
+        default: "",
+        title: agentText("settings.codexEffort.title"),
+        layers: ["user"],
+        section: CODEX_SECTION,
         order: 30,
     },
     // 子代理与任务中心的上限（subagents.md、jobs.md）：缺省值与硬上限是 t14 第 27 条定的。
@@ -312,6 +344,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.externalCalls.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
+        group: "access",
         order: 10,
     },
     // 外部会话的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以不给 `auto`；`yolo` 连用户设置都不问，也不给。
@@ -322,6 +355,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.externalApprovalMode.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
+        group: "access",
         order: 20,
         choices: [{value: "ask"}, {value: "allow-writes"}],
     },
