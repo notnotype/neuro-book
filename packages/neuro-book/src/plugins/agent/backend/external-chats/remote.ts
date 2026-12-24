@@ -15,15 +15,20 @@ export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOpt
     return {
         methods: {
             prepare: async (_input, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare())),
+            overview: async ({reconnect}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect))),
             list: async (_input, context) => context.ok({items: await chats.list()}),
-            create: async ({project}, context) => {
+            create: async ({project, pick}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
                 const id = project === null ? null : await findProject(project);
                 if (project !== null && id === null) return context.fail("project-not-found");
-                return context.ok({chat: await chats.create(id)});
+                return context.ok({chat: await chats.create(id, pick)});
             },
             send: async ({chat, text}, context) => {
                 const result = await chats.send(chat, text);
+                return result.ok ? context.ok({}) : context.fail(result.code);
+            },
+            configure: async ({chat, pick}, context) => {
+                const result = await chats.configure(chat, pick);
                 return result.ok ? context.ok({}) : context.fail(result.code);
             },
             stop: async ({chat}, context) => {

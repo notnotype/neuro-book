@@ -15,9 +15,11 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {CHAT_TEXT_LIMIT} from "../shared/external-chats";
-import type {ChatFailure, ChatItem, ChatRecordItem, externalChatsContract} from "../shared/external-chats";
+import {CHAT_TEXT_LIMIT, resolveRuntime} from "../shared/external-chats";
+import type {ChatFailure, ChatItem, ChatRecordItem, externalChatsContract, RuntimePick} from "../shared/external-chats";
 import {agentText} from "../shared/text";
+import {createCodexStatus} from "./codex-status";
+import type {CodexStatus} from "./codex-status";
 import type {ExternalAnswer, ExternalApprovals} from "./external-approvals";
 import {createChatTranscript} from "./external-chat-messages";
 import type {ChatTranscript} from "./external-chat-messages";
@@ -25,7 +27,7 @@ import type {ChatTranscript} from "./external-chat-messages";
 export const CODEX_NAME = "Codex";
 export const CODEX_ICON = "i-lucide-square-terminal";
 /** 官方的安装与登录说明。 */
-const GUIDE_URL = "https://developers.openai.com/codex/cli";
+export const GUIDE_URL = "https://developers.openai.com/codex/cli";
 
 const TICK_MS = 1000;
 const DRAFT_SAVE_DELAY_MS = 500;
@@ -33,6 +35,7 @@ const RECENT_LIMIT = 3;
 const RECALL_LIMIT = 50;
 /** 还没有对话时写的草稿存在这个名字下。 */
 const NEW_DRAFT = "chat-new";
+const NO_PICK: RuntimePick = {model: null, effort: null};
 
 export interface ExternalChatsDeps {
     readonly remote: RemoteClient<typeof externalChatsContract>;
@@ -49,8 +52,10 @@ export interface ExternalChatsDeps {
     readonly copy: (text: string) => void;
     readonly openLink: (href: string) => void;
     readonly openAddress: (address: string) => void;
-    /** 打开填 Codex 位置的那一项设置。 */
-    readonly openLocation: () => void;
+    /** 打开设置里的 Codex 一段：程序的位置、默认的模型与额度都在那里。 */
+    readonly openManager: () => void;
+    /** 设置里新对话默认用的模型与思考等级；响应式。 */
+    readonly defaults: () => RuntimePick;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
 }
@@ -70,6 +75,8 @@ export interface ExternalChats {
         readonly loading: Readonly<ShallowRef<boolean>>;
         readonly error: Readonly<ShallowRef<string | null>>;
     };
+    /** 能不能用、模型清单、账号与额度；设置页与额度弹层也看它。 */
+    readonly codex: CodexStatus;
     /** 有几场有没看过的回复：视图入口的角标。 */
     readonly unread: ComputedRef<number>;
     /** 视图正画着哪一场；没画着时为 null。底部的审批卡据此让开。 */
@@ -146,17 +153,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     // ─── 能不能用 ───────────────────────────────────────────────────────
 
+    const codex = createCodexStatus(remote, deps.report);
     /** null 是还没问过或能用。没问完时照常能写能发：发出去还会再核对一次。 */
-    const blocked = shallowRef<ChatFailure | null>(null);
-    let prepared: "no" | "asking" | "yes" = "no";
-    const prepare = async (): Promise<void> => {
-        if (prepared === "asking") return;
-        prepared = "asking";
-        const result = await remote.prepare({});
-        prepared = result.ok && result.value.ok ? "yes" : "no";
-        if (result.ok) blocked.value = result.value.ok ? null : result.value.failure;
-        else deps.report("external-chats-prepare-failed", result.code);
-    };
+    const blocked = codex.failure;
 
     const failureTitle = (failure: ChatFailure): string => say(`externalChats.failure.${failure.code}.title`);
     const failureMessage = (failure: ChatFailure): string => (failure.code === "usage-limit" && failure.resetsAt !== undefined
@@ -286,6 +285,35 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     });
     const approvals = computed(() => (selected.value === null ? [] : deps.approvals.forChat(selected.value)));
 
+    // ─── 模型与思考等级 ─────────────────────────────────────────────────
+
+    /** 新对话还没建时选的；建的时候带过去。 */
+    const draftPick = shallowRef<RuntimePick>(NO_PICK);
+    /** 刚换、列表里还没看到的：先按新的显示，接着再换也从它算起。 */
+    const changing = shallowRef<{readonly chat: string; readonly pick: RuntimePick} | null>(null);
+    const pick = computed((): RuntimePick => {
+        if (selected.value === null) return draftPick.value;
+        return changing.value?.chat === selected.value ? changing.value.pick : item.value?.pick ?? NO_PICK;
+    });
+    /** 下一轮实际用的，和服务端同一份算法。 */
+    const runtime = computed(() => (codex.catalog.value === null ? NO_PICK : resolveRuntime(codex.catalog.value, [pick.value, deps.defaults()])));
+    const models = computed(() => codex.catalog.value?.models ?? []);
+    const choose = async (patch: Partial<RuntimePick>): Promise<void> => {
+        touched = true;
+        const next = {...pick.value, ...patch};
+        const chat = selected.value;
+        if (chat === null) {
+            draftPick.value = next;
+            return;
+        }
+        const mine = {chat, pick: next};
+        changing.value = mine;
+        const result = await remote.configure(mine);
+        if (result.ok) await refresh();
+        else deps.notify(failed("externalChats.actionFailed", result.code));
+        if (changing.value === mine) changing.value = null;
+    };
+
     // ─── 动作 ───────────────────────────────────────────────────────────
 
     const failed = (key: "externalChats.sendFailed" | "externalChats.actionFailed", code: string): TextRef => {
@@ -306,12 +334,14 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             const before = open.value;
             let chat = selected.value;
             if (chat === null) {
-                const created = await remote.create({project: deps.project});
+                const chosen = draftPick.value;
+                const created = await remote.create({project: deps.project, pick: chosen});
                 if (!created.ok) {
                     notice.value = failed("externalChats.sendFailed", created.code);
                     return;
                 }
                 chat = created.value.chat;
+                if (draftPick.value === chosen) draftPick.value = NO_PICK;
                 // 建的时候用户换到了别的对话：话照发，眼前的不动。
                 if (open.value === before) {
                     await refresh();
@@ -381,11 +411,14 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             case "availability.act":
                 if (action.action === "retry") {
                     if (open.value?.state.value === "failed") void load(open.value);
-                    else void prepare();
+                    else void codex.prepare();
                 } else if (action.action === "guide") deps.openLink(GUIDE_URL);
-                else if (action.action === "locate") deps.openLocation();
+                else if (action.action === "locate") deps.openManager();
                 else if (action.action === "restore" && selected.value !== null) act({type: "session.restore", sessionId: selected.value});
                 return;
+            case "model.set": void choose({model: action.modelKey}); return;
+            case "thinking.set": void choose({effort: action.level}); return;
+            case "model.manage": deps.openManager(); return;
             case "message.copy": deps.copy(messageText(action.messageId)); return;
             case "tool.copy": deps.copy(toolText(action.toolCallId)); return;
             case "reference.open": openAddress(action.target); return;
@@ -432,14 +465,22 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             session: target === null ? null : {id: target.id, title: item.value?.title ?? "", summary: "", profileName: CODEX_NAME, profileIcon: CODEX_ICON, archived: item.value?.archived === true, summaryState: "idle"},
             availability: availability.value,
             // 触发菜单、命令都不给：`@`、`$`、`/` 照原样发给 Codex。
-            interaction: {canSend: true, canStop: true, canAnswer: true, triggers: [], commands: [], placement: "wizard", canCreate: true},
+            interaction: {canSend: true, canStop: true, canAnswer: true, triggers: [], commands: [], placement: "wizard", canCreate: true, canChangeRuntime: true, canManageModels: true},
             run: idle ? {} : {status: stopRequestedAt.value !== null ? "stopping" : waiting ? "waiting" : "running", phase: phaseText.value, startedAt: since},
             messages: messages.value,
             ...(target === null ? {} : {runSpans: target.transcript.runSpans()}),
             pendingInputs: [...approvals.value],
             wizardState: wizardState.value,
             ...(stopRequestedAt.value === null ? {} : {stopRequestedAt: stopRequestedAt.value}),
-            composer: {draft: draft.value, recall: [...seen], ...(notice.value === null ? {} : {notice: notice.value})},
+            composer: {
+                draft: draft.value,
+                recall: [...seen],
+                models: models.value.map(({id, name}) => ({key: id, label: name, supportsImages: true})),
+                modelKey: runtime.value.model,
+                thinkingLevels: [...models.value.find(({id}) => id === runtime.value.model)?.efforts ?? []],
+                thinking: runtime.value.effort,
+                ...(notice.value === null ? {} : {notice: notice.value}),
+            },
             now: now.value,
         });
     });
@@ -462,7 +503,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     let restoring = false;
     /** 视图第一次画出来：问一次能不能用，回到上次开着的那一场。 */
     const enter = async (): Promise<void> => {
-        if (prepared === "no") void prepare();
+        codex.ensure();
         if (restoring) return;
         restoring = true;
         const [last, saved] = await Promise.all([deps.recent.read(), deps.drafts.read(NEW_DRAFT), refresh()]);
@@ -482,6 +523,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 scope.value = value;
             },
         },
+        codex,
         unread: computed(() => inScope.value.filter((chat) => chat.unread && !chat.archived && chat.id !== shown.value).length),
         shown,
         setVisible(state) {
