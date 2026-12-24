@@ -29,7 +29,7 @@ import type {FakeCodex} from "./testing/fake-codex/install";
 import {createExternalApprovals} from "./web/external-approvals";
 import type {ExternalApprovals} from "./web/external-approvals";
 import {createExternalChats} from "./web/external-chats";
-import type {ExternalChats} from "./web/external-chats";
+import type {ExternalChats, ExternalChatsDeps} from "./web/external-chats";
 
 let tmp = "";
 let server: RunningServer;
@@ -74,9 +74,30 @@ interface TestWindow {
     readonly opened: string[];
     close(): void;
 }
+/** 读列表的应答一直扣到窗口又读了一次才交出：慢机器上 `changed` 连着来就是这个次序。`release` 之后照常。 */
+function overtakenLists() {
+    let held: (() => void)[] = [];
+    let released = false;
+    return {
+        waiting: () => held.length > 0,
+        release: () => {
+            released = true;
+            for (const pass of held.splice(0)) pass();
+        },
+        wrap: (remote: ExternalChatsDeps["remote"]): ExternalChatsDeps["remote"] => ({...remote, list: async (...args) => {
+            const earlier = held;
+            held = [];
+            for (const pass of earlier) pass();
+            const overtaken = released ? Promise.resolve() : new Promise<void>((resolve) => void held.push(resolve));
+            const result = await remote.list(...args);
+            await overtaken;
+            return result;
+        }}),
+    };
+}
 let windows = 0;
 const live: TestWindow[] = [];
-async function openWindow(memory: Memory = {drafts: new Map(), recent: null}): Promise<TestWindow> {
+async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wrap: (remote: ExternalChatsDeps["remote"]) => ExternalChatsDeps["remote"] = (remote) => remote): Promise<TestWindow> {
     windows += 1;
     const page: TestWindowClient = await openTestWindow(`${new URL(server.url!).origin}/`, `view-${String(windows)}`);
     const notices: string[] = [];
@@ -96,7 +117,7 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}): P
         shownChat: () => chats.shown.value,
     });
     const chats = createExternalChats({
-        remote: page.remote.use(externalChatsContract),
+        remote: wrap(page.remote.use(externalChatsContract)),
         approvals,
         project: book.id,
         now: () => Date.now(),
@@ -198,7 +219,7 @@ describe("对话", () => {
         expect(chats.ctx.value.stopRequestedAt).toBeUndefined();
     }, 60_000);
 
-    test("重新打开页面回到上次那一场，消息一样，存着的草稿还在", async () => {
+    test("重新打开页面回到上次那一场，消息一样，存着的草稿还在；打开时别的窗口一直在改列表也一样", async () => {
         const memory: Memory = {drafts: new Map(), recent: null};
         const first = await openWindow(memory);
         first.chats.setVisible(SEEN);
@@ -208,11 +229,20 @@ describe("对话", () => {
         const before = first.chats.ctx.value.messages;
         first.close();
 
-        const second = await openWindow(memory);
+        const other = await openWindow();
+        const rename = (title: string): void => other.chats.act({type: "session.rename", sessionId: memory.recent!, title});
+        const lists = overtakenLists();
+        const opening = openWindow(memory, lists.wrap);
+        await until("启动时在读列表", lists.waiting);
+        rename("改一次");
+        const second = await opening;
         second.chats.setVisible(SEEN);
+        rename("再改一次");
         await until("消息读回来了", () => second.chats.ctx.value.messages.length === before.length);
         expect(second.chats.ctx.value.messages).toEqual(before);
         await until("草稿读回来了", () => second.chats.ctx.value.composer.draft.text === "写了一半");
+        lists.release();
+        await until("列表是最新的", () => row(second.chats)?.title === "再改一次");
         say(second.chats, "接着说");
         await answered(second.chats, 2);
         expect(replies(second.chats)[1]!.text).toContain("第 2 句");
