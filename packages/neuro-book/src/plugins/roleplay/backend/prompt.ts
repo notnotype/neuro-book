@@ -10,6 +10,8 @@ import {fillUser} from "@notnotype/nb-tavern-card";
 import type {LoreHit, TavernCard} from "@notnotype/nb-tavern-card";
 
 import type {Player, Zones} from "../shared/contracts";
+import type {Outcome} from "../shared/dice";
+import type {Roll} from "../shared/rules";
 import type {Game, GameNode} from "./store";
 
 export interface PromptMessage {
@@ -34,7 +36,8 @@ export const HOST_RULES = `你是一场文字扮演的主持。你演旁白和�
 - 只写旁白和玩家以外的人物。不替玩家说话、不替玩家做决定，不写玩家没说出口的心理。
 - 接着上一段的时间、地点和语气写，一次写一小段情节，停在玩家可以回应的地方。
 - <旁白>里的话是作者以导演身份给你的要求：照着安排情节，不要在正文里提到它。
-- <检定结果>是程序掷出的真骰子：照它写成败的轻重，不改数字，也不另外掷。
+- <检定结果>是程序掷出的真骰子：照它写成败的轻重，不改数字。点数只能来自这里：没有给你的检定，不编造点数，也不自己掷。
+- 检定结果里标着“暗骰”的，玩家不知道结果：只写人物察觉得到的，不写出点数与成败。
 - <此刻>是程序记下的时间、地点、在场的人和各人的状况：情节和它对得上，不要在正文里罗列它。
 - 只写故事正文：不写解释、选项列表、状态栏、标签或代码。`;
 
@@ -94,8 +97,19 @@ export function messageOf(node: GameNode): PromptMessage {
     return {role: "user", text: join([
         node.kind === "director" ? block("旁白", said.text) : neutral(said.text),
         ...said.asides.map((aside) => block("旁白", aside)),
-        block("检定结果", said.rolls.map((roll) => `${roll.text}：掷出 ${roll.dice.join("、")}${roll.bonus === 0 ? "" : `，${roll.bonus > 0 ? "加" : "减"} ${Math.abs(roll.bonus)}`}，共 ${roll.total}`).join("\n")),
+        block("检定结果", said.rolls.map(rollText).join("\n")),
     ])};
+}
+
+export const OUTCOMES: Readonly<Record<Outcome, string>> = {critical: "大成功", success: "成功", tie: "不分胜负", failure: "失败", fumble: "大失败"};
+const HIDDEN = {public: "", blind: "暗骰", whisper: "只有玩家知道", dm_only: "暗骰，玩家不知道掷过"} as const;
+
+/** 一次掷骰写给模型的样子；编号与校验值让它和记录对得上。 */
+export function rollText(roll: Roll): string {
+    const dropped = new Set(roll.dropped);
+    const kept = roll.dice.filter((_value, index) => !dropped.has(index));
+    const hidden = HIDDEN[roll.visibility ?? "public"];
+    return `${roll.text}：掷出 ${roll.dice.join("、")}${dropped.size === 0 ? "" : `，取 ${kept.join("、")}`}${roll.bonus === 0 ? "" : `，${roll.bonus > 0 ? "加" : "减"} ${Math.abs(roll.bonus)}`}，共 ${roll.total}${roll.against === undefined ? "" : `，对方 ${roll.against}`}${roll.outcome === undefined ? "" : `，${OUTCOMES[roll.outcome]}`}${hidden === "" ? "" : `（${hidden}）`}${roll.id === undefined ? "" : `（编号 ${roll.id.slice(0, 8)}，校验 ${(roll.hash ?? "").slice(0, 12)}）`}`;
 }
 
 const supply = (texts: readonly string[] = []): string[] => texts.map((text) => block("补充", text));

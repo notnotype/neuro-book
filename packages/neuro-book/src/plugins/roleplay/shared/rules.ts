@@ -68,6 +68,8 @@ export const RollSchema = Type.Object({
     /** 这一局骰子记录里的编号与校验值。 */
     id: Type.Optional(Type.String()),
     hash: Type.Optional(Type.String()),
+    /** 只在给窗口时有：和骰子记录对不上，被改过。 */
+    forged: Type.Optional(Type.Boolean()),
 }, strict);
 /** 程序掷出的一次检定；`text` 是写法，例如 `2d6+3`。 */
 export type Roll = Static<typeof RollSchema>;

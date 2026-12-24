@@ -16,7 +16,7 @@ import {Value} from "typebox/value";
 import type {TavernCard} from "@notnotype/nb-tavern-card";
 
 import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
-import {RollSchema, RulesSchema} from "../shared/rules";
+import {OutcomeSchema, RollSchema, RulesSchema, VisibilitySchema} from "../shared/rules";
 import {StateChangeSchema} from "../shared/state";
 import {VarSpecSchema} from "../shared/vars";
 import {TextSchema} from "nbook/shared/text";
@@ -65,6 +65,12 @@ const SupplySchema = Type.Array(Type.Object({id: Text, text: Text}));
 const RulesetCopySchema = Type.Object({id: Text, title: TextSchema, dice: Text, guidance: Text, spec: VarSpecSchema});
 export type RulesetCopy = Static<typeof RulesetCopySchema>;
 
+const RollRecordSchema = Type.Object({
+    rollId: Text, gameId: Text, seq: Type.Integer({minimum: 1}), rollerId: Text, expr: Text, rawDice: Type.Array(Type.Integer()), dropped: Type.Array(Type.Integer()), bonus: Type.Integer(), total: Type.Integer(),
+    against: Type.Union([Type.Integer(), Type.Null()]), outcome: Type.Union([OutcomeSchema, Type.Null()]), visibility: VisibilitySchema, timestamp: Type.Integer(), hash: Text,
+});
+export type RollRecord = Static<typeof RollRecordSchema>;
+
 const GameSchema = Type.Object({
     version: Type.Literal(FORMAT),
     id: Text,
@@ -90,6 +96,9 @@ const GameSchema = Type.Object({
     /** 回复完成后自动记状态；没有是开着。 */
     autoState: Type.Optional(Type.Boolean()),
     ruleset: Type.Optional(RulesetCopySchema),
+    /** 骰子记录与算校验值的密钥：密钥不出这个文件。 */
+    rolls: Type.Optional(Type.Array(RollRecordSchema)),
+    secret: Type.Optional(Type.String({pattern: "^[0-9a-f]{64}$"})),
     /** 别的插件给前两区补充的资料，按前情的编号冻结；`from` 是当时问过哪几个，换了才重问。 */
     supplies: Type.Optional(Type.Record(Text, Type.Object({from: Type.Array(Text), fixed: SupplySchema, recap: SupplySchema}))),
 });

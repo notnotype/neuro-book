@@ -408,5 +408,18 @@
     },
     "widgets": {
         "broken": "“{{title}}”出错了，重新装上它再试"
+    },
+    "roll": {
+        "blind": "暗骰，结果只有主持知道",
+        "whisper": "只有你知道",
+        "against": "对方 {{total}}",
+        "forged": "和骰子记录对不上，被改过",
+        "outcome": {
+            "critical": "大成功",
+            "success": "成功",
+            "tie": "不分胜负",
+            "failure": "失败",
+            "fumble": "大失败"
+        }
     }
 }

@@ -408,5 +408,18 @@
     },
     "widgets": {
         "broken": "“{{title}}” failed. Reinstall it to try again"
+    },
+    "roll": {
+        "blind": "Blind roll, only the host knows",
+        "whisper": "Only you know",
+        "against": "vs {{total}}",
+        "forged": "Does not match the dice log",
+        "outcome": {
+            "critical": "Critical success",
+            "success": "Success",
+            "tie": "Tie",
+            "failure": "Failure",
+            "fumble": "Fumble"
+        }
     }
 }

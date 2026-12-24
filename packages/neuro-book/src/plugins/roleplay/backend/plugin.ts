@@ -4,7 +4,7 @@ import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
@@ -13,7 +13,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
-import {contextPoint, dicePoint, hooksPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, rulesetsPoint} from "../shared/points";
+import {contextPoint, dicePoint, hooksPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, roleplayKey, rulesetsPoint} from "../shared/points";
 import {checkedRegexPoint, Extensions} from "./extensions";
 import {createRoleplayRoutes} from "./routes";
 import {runRule} from "./rules";
@@ -30,6 +30,7 @@ export const roleplayBackendPlugin: PluginDefinition = {
         location: "server",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: modelsKey, required: false}],
+        provides: [roleplayKey],
         remoteProvides: [roleplayContract],
         receives: [ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
@@ -54,6 +55,11 @@ export const roleplayBackendPlugin: PluginDefinition = {
             context.onStop(() => service.close());
             return {
                 receivers: extensions.receivers(),
+                services: [provideService(roleplayKey, {
+                    roll: (input) => service.roll(input),
+                    verify: (game, roll) => service.verifyRoll(game, roll),
+                    variables: (game) => service.variables(game),
+                })],
                 remote: [provideRemote(roleplayContract, () => ({
                     methods: {
                         library: () => service.library(),

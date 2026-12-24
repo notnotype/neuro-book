@@ -4,9 +4,10 @@ import {computed, nextTick, ref, watch} from "vue";
 
 import {EDIT_MAX, HINT_MAX} from "../../shared/contracts";
 import type {StageNode} from "../../shared/contracts";
-import type {PresetId, Roll} from "../../shared/rules";
+import type {PresetId} from "../../shared/rules";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
+import RollLine from "./RollLine.vue";
 import StageProse from "./StageProse.vue";
 import "../roleplay.css";
 
@@ -47,8 +48,6 @@ watch(() => props.node, (now, before) => {
 });
 
 const thinking = ref(false);
-/** 一颗一颗的点数；太多颗时只写前面几颗。 */
-const facesOf = (roll: Roll): string => `${roll.dice.slice(0, 12).join(" + ")}${roll.dice.length > 12 ? " …" : ""}${roll.bonus === 0 ? "" : roll.bonus > 0 ? ` + ${roll.bonus}` : ` − ${-roll.bonus}`}`;
 
 const hinting = ref(false);
 const hint = ref("");
@@ -131,7 +130,7 @@ function onKey(event: KeyboardEvent): void {
             </Collapsible>
             <StageProse :text="node.shown ?? node.text" :words="words" :off="off" :tone="node.kind === 'director' ? 'note' : 'story'" />
             <ul v-if="node.rolls.length > 0" class="rp-turn__rolls" :aria-label="text('turn.rolls')">
-                <li v-for="(roll, index) in node.rolls" :key="index" data-rp-roll><span class="i-lucide-dices" aria-hidden="true" />{{ roll.text }}<strong>{{ roll.total }}</strong><span v-if="roll.dice.length > 1 || roll.bonus !== 0" class="rp-turn__faces">{{ facesOf(roll) }}</span></li>
+                <RollLine v-for="(roll, index) in node.rolls" :key="roll.id ?? index" tag="li" :roll="roll" />
             </ul>
         </div>
     </article>
@@ -334,33 +333,7 @@ function onKey(event: KeyboardEvent): void {
     gap: 4px 16px;
     margin: 0;
     padding: 0;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
     list-style: none;
-    color: var(--text-secondary);
-}
-
-.rp-turn__rolls li {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.rp-turn__rolls li > [class^="i-"] {
-    align-self: center;
-    width: 13px;
-    height: 13px;
-    color: var(--text-muted);
-}
-
-.rp-turn__rolls strong {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--text-main);
-}
-
-.rp-turn__faces {
-    color: var(--text-muted);
 }
 
 .rp-turn__prose.is-next,

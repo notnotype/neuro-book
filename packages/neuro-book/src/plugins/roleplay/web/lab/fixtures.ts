@@ -15,6 +15,7 @@ import type LoreIsland from "nbook/plugins/roleplay/web/components/LoreIsland.vu
 import type NameDialog from "nbook/plugins/roleplay/web/components/NameDialog.vue";
 import type RoleplayStage from "nbook/plugins/roleplay/web/components/RoleplayStage.vue";
 import type RulesDialog from "nbook/plugins/roleplay/web/components/RulesDialog.vue";
+import type RollLine from "nbook/plugins/roleplay/web/components/RollLine.vue";
 import type StageComposer from "nbook/plugins/roleplay/web/components/StageComposer.vue";
 import type StageProse from "nbook/plugins/roleplay/web/components/StageProse.vue";
 import type StageTurn from "nbook/plugins/roleplay/web/components/StageTurn.vue";
@@ -41,6 +42,20 @@ const widget = (id: string) => ({id, placement: "side" as const, title: "罗盘"
 const WIDGET_CONTEXT = {game: "g-1", name: "雨夜登岸", player: "林砚", rounds: 3, vars: {}};
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof RollLine>({
+        component: "RollLine",
+        scenes: [
+            {id: "plain", label: "只有总数与点数", input: {props: {roll: {text: "2d6+3", dice: [4, 5], bonus: 3, total: 12}}}},
+            {id: "kept", label: "取高的一颗，成功", input: {props: {roll: {text: "2d20kh1+2>=15", dice: [7, 16], dropped: [0], bonus: 2, total: 18, outcome: "success"}}}},
+            {id: "opposed", label: "对抗，失败", input: {props: {roll: {text: "1d20+3 vs 1d20+5", dice: [8], bonus: 3, total: 11, against: 19, outcome: "failure"}}}},
+            {id: "critical", label: "大成功", input: {props: {roll: {text: "1d20>=20", dice: [20], bonus: 0, total: 20, outcome: "critical"}}}},
+            {id: "many", label: "很多颗", input: {props: {roll: {text: "30d6", dice: Array.from({length: 30}, (_item, index) => (index % 6) + 1), bonus: 0, total: 105}}}},
+            {id: "blind", label: "暗骰", input: {props: {roll: {text: "1d100<=40", dice: [], bonus: 0, total: 0, visibility: "blind"}}}},
+            {id: "forged", label: "和记录对不上", input: {props: {roll: {text: "1d20", dice: [20], bonus: 0, total: 20, forged: true}}}},
+            {id: "english", label: "英文界面", input: {props: {roll: {text: "1d20+3 vs 1d20+5", dice: [8], bonus: 3, total: 11, against: 19, outcome: "failure"}}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof RollLine>((await import("nbook/plugins/roleplay/web/components/RollLine.vue")).default)),
+    }),
     defineLabFixture<typeof WidgetSlot>({
         component: "WidgetSlot",
         scenes: [

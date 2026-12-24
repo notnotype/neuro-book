@@ -19,13 +19,17 @@ import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
 import {CANDIDATES_MAX, EDIT_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, PICK_ROWS_MAX, ROLEPLAY_PLUGIN, SAY_MAX, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
 import type {Candidate, CardDetail, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
+import {parseDice, rollDice} from "../shared/dice";
+import type {DicePlan, DiceResult} from "../shared/dice";
+import type {RollFacts} from "../shared/points";
 import {NO_RULES} from "../shared/rules";
-import type {RuleProblem, Rules} from "../shared/rules";
+import type {Roll, RuleProblem, Rules, Visibility} from "../shared/rules";
 import type {StateChange, StateTarget, StateView} from "../shared/state";
 import type {Extensions, Supplement} from "./extensions";
 import {digest, foldCount, RECAP_MAX, spanOf, watermarksFor} from "./epochs";
 import type {Span} from "./epochs";
 import {PendingImports} from "./imports";
+import {recordRoll, rollsForPlayer, verifyRecord} from "./ledger";
 import {chooseLore} from "./lore";
 import {answerText, answerTool, callModel, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
 import type {Resolved} from "./model-call";
@@ -282,7 +286,7 @@ export class RoleplayService {
         const nodes = path.slice(from, end).map((node): StageNode => {
             const siblings = siblingsOf(game, node);
             const at = siblings.findIndex((other) => other.id === node.id);
-            return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? []), thought: node.thought ?? "", rolls: node.input?.rolls ?? [], shown: hasDisplay ? this.#shown(node, rules) : null};
+            return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? []), thought: node.thought ?? "", rolls: rollsForPlayer(game, node.input?.rolls ?? []), shown: hasDisplay ? this.#shown(node, rules) : null};
         });
         const world = await this.#worldHits(game, path);
         const ends = leaves(game);
@@ -349,6 +353,32 @@ export class RoleplayService {
             const {title, dice, guidance, spec} = declaration;
             return {...rest, ruleset: structuredClone({id: ruleset, title, dice, guidance, spec})};
         });
+    }
+
+    // 骰子（别的插件经 `roleplayKey` 用）
+
+    async roll({game: id, expr, roller, visibility = "public"}: {readonly game: string; readonly expr: string; readonly roller: string; readonly visibility?: Visibility}): Promise<RollFacts | null> {
+        const plan = parseDice(expr);
+        if (plan === null) return null;
+        let made: RollFacts | null = null;
+        const stored = await this.#change(id, (game) => {
+            const {game: next, roll} = this.#record(game, this.#throw(plan), visibility, roller.trim().slice(0, NAME_MAX));
+            made = {id: roll.id, expr: roll.text, dice: roll.dice, total: roll.total, outcome: roll.outcome ?? null, visibility};
+            return next;
+        });
+        return stored.ok ? made : null;
+    }
+
+    async verifyRoll(id: string, roll: string): Promise<boolean> {
+        await this.#store.load();
+        const game = this.#store.games.get(id);
+        return game !== undefined && verifyRecord(game, roll);
+    }
+
+    /** 当前这一段之后的规则变量；没有这一局是 null。 */
+    async variables(id: string): Promise<Readonly<Record<string, never>> | null> {
+        await this.#store.load();
+        return this.#store.games.has(id) ? {} : null;
     }
 
     // 状态
@@ -531,8 +561,9 @@ export class RoleplayService {
         const said = await this.#beforeInput(id, as, text);
         return this.#begin(id, "reply", (game) => {
             const {game: claimed, carry} = claimHead(game);
-            const node = {...this.#said(game, game.head, as, said), ...carried(carry)};
-            return {parent: node.id, game: {...claimed, nodes: [...claimed.nodes, node], head: node.id}};
+            const spoken = this.#said(claimed, game.head, as, said);
+            const node = {...spoken.node, ...carried(carry)};
+            return {parent: node.id, game: {...spoken.game, nodes: [...claimed.nodes, node], head: node.id}};
         });
     }
 
@@ -554,13 +585,18 @@ export class RoleplayService {
         await this.#store.load();
         const target = this.#store.games.get(id)?.nodes.find((item) => item.id === node);
         if (target === undefined) return missing(this.#store.games.has(id) ? "node" : "game");
-        const said = target.kind === "user" || target.kind === "director";
-        const words = target.kind === "user" || target.kind === "director" ? await this.#beforeInput(id, target.kind, text) : text;
-        const twin: GameNode = {...(said ? this.#said(this.#store.games.get(id)!, target.parent, target.kind, words) : {id: randomUUID(), parent: target.parent, kind: target.kind, text: text.trim(), at: this.#options.clock.now()}), ...carried(target.carry)};
-        const next = (game: Game): Game => ({...game, nodes: [...game.nodes, twin], head: twin.id});
-        if (said) return this.#begin(id, "reply", (game) => ({parent: twin.id, game: next(game)}));
+        const next = (game: Game, node: GameNode): Game => ({...game, nodes: [...game.nodes, {...node, ...carried(target.carry)}], head: node.id});
+        if (target.kind === "user" || target.kind === "director") {
+            const {kind} = target;
+            const words = await this.#beforeInput(id, kind, text);
+            return this.#begin(id, "reply", (game) => {
+                const spoken = this.#said(game, target.parent, kind, words);
+                return {parent: spoken.node.id, game: next(spoken.game, spoken.node)};
+            });
+        }
+        const twin: GameNode = {id: randomUUID(), parent: target.parent, kind: target.kind, text: text.trim(), at: this.#options.clock.now()};
         if (this.#runs.has(id)) return BUSY;
-        const stored = await this.#change(id, next);
+        const stored = await this.#change(id, (game) => next(game, twin));
         if (stored.ok) this.#autoSettle(id, twin.id);
         return stored;
     }
@@ -609,10 +645,26 @@ export class RoleplayService {
     // 内部
 
     /** 玩家或导演的一段：清洗的结果当场冻结，骰子也在这时掷，之后重来用的是同一个点数。 */
-    #said(game: Game, parent: string | null, kind: GameNode["kind"], text: string): GameNode {
-        const input = cleanInput(text, this.#names(game), this.#rules(game), this.#options.roll);
+    #said(before: Game, parent: string | null, kind: GameNode["kind"], text: string): {readonly node: GameNode; readonly game: Game} {
+        const clean = cleanInput(text, this.#names(before), this.#rules(before), this.#options.roll);
+        let game = before;
+        const rolls = clean.rolls.map(({result, visibility}) => {
+            const recorded = this.#record(game, result, visibility, before.player.name);
+            game = recorded.game;
+            return recorded.roll;
+        });
+        const input = {...clean, rolls};
         const plain = input.text === text.trim() && input.asides.length === 0 && input.rolls.length === 0;
-        return {id: randomUUID(), parent, kind, text: text.trim(), at: this.#options.clock.now(), ...(plain ? {} : {input})};
+        return {game, node: {id: randomUUID(), parent, kind, text: text.trim(), at: this.#options.clock.now(), ...(plain ? {} : {input})}};
+    }
+
+    /** 判成败、记进骰子记录；所有掷骰都从这里过。 */
+    #record(game: Game, result: DiceResult, visibility: Visibility, roller: string): {readonly game: Game; readonly roll: Roll & {readonly id: string}} {
+        return recordRoll(game, {result: {...result, outcome: this.#options.extensions.judge(result)}, visibility, roller, at: this.#options.clock.now()});
+    }
+
+    #throw(plan: DicePlan): DiceResult {
+        return rollDice(plan, this.#options.roll);
     }
 
     /** 用户的规则加上没有关掉的规则包。 */

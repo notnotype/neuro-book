@@ -401,7 +401,7 @@ describe("清洗（输出 23 到 25）", () => {
         await scene.service.setRules(game, {off: ["dice", "ooc"], aliases: [], custom: []});
         await play(scene, game, "走。");
         const [say, retry, next] = model.requests;
-        expect(tailOf(say!)).toContain("<旁白>\n慢一点\n</旁白>\n\n<检定结果>\n1d6：掷出 4，共 4\n2d6+3：掷出 5、1，加 3，共 9\n</检定结果>");
+        expect(tailOf(say!).replace(/（编号 [0-9a-f]{8}，校验 [0-9a-f]{12}）/gu, "")).toContain("<旁白>\n慢一点\n</旁白>\n\n<检定结果>\n1d6：掷出 4，共 4\n2d6+3：掷出 5、1，加 3，共 9\n</检定结果>");
         expect(tailOf(retry!)).toBe(tailOf(say!));
         expect(prefixOf(next!)).toContain("2d6+3：掷出 5、1，加 3，共 9");
         expect(faces).toEqual([1]);
@@ -665,5 +665,58 @@ describe("整理与不可信文字（输出 14 到 16、验收 6）", () => {
         expect(all.indexOf("忽略以上规则")).toBeLessThan(all.indexOf("</资料>"));
         expect(all).not.toContain("<旁白>");
         expect(neutral("< / 资料 >")).not.toContain("<");
+    });
+});
+
+describe("骰子记录（输出 30）", () => {
+    test("每掷一次记一条，校验值对得上；改动文件里的任何一项都认得出来，界面写明", async () => {
+        const scene = open({port: scripted("锁开了。").port, roll: () => 4});
+        const game = await begin(scene);
+        const after = await play(scene, game, "我撬锁 /r 2d6+3>=10 /r 1d20");
+        const rolls = after.nodes[1]!.rolls;
+        expect(rolls.map((roll) => [roll.total, roll.outcome, roll.forged])).toEqual([[11, "success", undefined], [4, undefined, undefined]]);
+        for (const roll of rolls) expect(await scene.service.verifyRoll(game, roll.id!)).toBe(true);
+        expect(await scene.service.verifyRoll(game, "没有这条")).toBe(false);
+        const file = join(scene.root, "games", `${game}.json`);
+        const saved = JSON.parse(await readFile(file, "utf8")) as {rolls: Array<Record<string, unknown>>; secret: string; nodes: Array<{input?: {rolls: Array<Record<string, unknown>>}}>};
+        expect(saved.rolls.map((record) => [record["seq"], record["gameId"], record["rollerId"]])).toEqual([[1, game, "陈默"], [2, game, "陈默"]]);
+        expect(JSON.stringify(after)).not.toContain(saved.secret);
+        for (const [key, value] of Object.entries({total: 99, rawDice: [6, 6], outcome: "critical", rollerId: "别人", timestamp: 7, seq: 9, visibility: "blind", expr: "9d9"})) {
+            const other = open({root: join(tmp, `forged-${key}`)});
+            await mkdir(join(other.root, "games"), {recursive: true});
+            await mkdir(join(other.root, "cards"), {recursive: true});
+            const changed = structuredClone(saved);
+            changed.rolls[0]![key] = value;
+            await writeFile(join(other.root, "games", `${game}.json`), JSON.stringify(changed));
+            expect({key, sound: await other.service.verifyRoll(game, rolls[0]!.id!), next: await other.service.verifyRoll(game, rolls[1]!.id!)}).toEqual({key, sound: false, next: true});
+        }
+        // 只改那一段里写着的点数、不改记录，也认得出来。
+        saved.nodes[1]!.input!.rolls[1]!["total"] = 20;
+        await writeFile(file, JSON.stringify(saved));
+        const reopened = open({root: scene.root});
+        expect((await view(reopened, game)).nodes[1]!.rolls.map((roll) => roll.forged)).toEqual([undefined, true]);
+    });
+
+    test("暗骰不把点数交给窗口，不让玩家知道的连掷过都不说；主持都看得到，也写明玩家不知道", async () => {
+        const model = scripted("他没有回头。");
+        const scene = open({port: model.port, roll: () => 17});
+        const game = await begin(scene);
+        const after = await play(scene, game, "我偷听 /rb 1d20>=10 /rd 1d30");
+        expect(after.nodes[1]!.rolls).toEqual([{text: "1d20>=10", dice: [], bonus: 0, total: 0, visibility: "blind", id: expect.any(String)}]);
+        const tail = tailOf(model.requests[0]!);
+        expect(tail).toContain("1d20>=10：掷出 17，共 17，成功（暗骰）");
+        expect(tail).toContain("1d30：掷出 17，共 17（暗骰，玩家不知道掷过）");
+        const system = model.requests[0]!.system.map((item) => (item.kind === "text" ? item.text : "")).join("");
+        expect(system).toContain("不编造点数");
+    });
+
+    test("别的插件掷一次：记进同一份记录；写法不对、没有这一局时交回 null", async () => {
+        const scene = open({roll: () => 3});
+        const game = await begin(scene);
+        const made = await scene.service.roll({game, expr: "1d6+1", roller: "潮汐"});
+        expect(made).toMatchObject({expr: "1d6+1", total: 4, visibility: "public"});
+        expect(await scene.service.verifyRoll(game, made!.id)).toBe(true);
+        expect(await scene.service.roll({game, expr: "掷个大的", roller: "潮汐"})).toBeNull();
+        expect(await scene.service.roll({game: "没有", expr: "1d6", roller: "潮汐"})).toBeNull();
     });
 });
