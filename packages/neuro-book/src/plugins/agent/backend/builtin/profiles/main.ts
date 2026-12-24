@@ -49,6 +49,14 @@ export const WRITING = `- 用这本书已有的语言和文风；还没有定下
 - 重大的剧情走向由作者定：有几种走法时给出选择和推荐。
 - 发现设定或前文互相矛盾时指出来，不悄悄改一边。`;
 
+/**
+ * 剧情账什么时候用。不并进 `WRITING`：外部 Agent 的说明也用那一段，它没有 `eval`。各方法怎么写、体检要等多久在 docs://eval/canon.md。
+ */
+const PLOT_NOTE = ` 里的对象 canon 读写这本书的剧情账：伏笔、秘密与谁知道、人物目标、有前因的一拍拍剧情。用法在 docs://eval/canon.md，第一次用之前读。
+- 起草一章前先取它的写前简报（canon.brief），照简报里的知情、场景条件与伏笔写。
+- 拿不准某个人物此刻知道什么，按那个人的视角查（canon.viewpoint），不拿你知道的全貌去推。
+- 写完一章，把新发生的拍、变了的知情与伏笔记进账里，再做章节体检（canon.runCheck）。体检报的是线索：对过原句，属实才改，拿不准的告诉作者。`;
+
 const ADDRESSES = `文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
 回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，作者点了就在编辑器里打开。`;
 
@@ -69,7 +77,7 @@ const EVAL_NOTE = "：一件事要调很多次工具时（读一批章节做统�
 export function mainProfile(rules: AgentExtensionImplementation): AgentProfileImplementation {
     return defineProfile({
         id: MAIN_PROFILE,
-        version: "7",
+        version: "8",
         name: NAME,
         description: DESCRIPTION,
         tools: TOOLS,
@@ -77,7 +85,7 @@ export function mainProfile(rules: AgentExtensionImplementation): AgentProfileIm
         system: [
             Tag({name: "role", children: ROLE}),
             Tag({name: "work", children: WORK}),
-            Tag({name: "writing", children: WRITING}),
+            Tag({name: "writing", children: [WRITING, If({tool: EVAL, children: ["\n\n", ToolName({id: EVAL}), PLOT_NOTE]})]}),
             Tag({name: "addresses", children: ADDRESSES}),
             If({tool: SHELL, children: Tag({name: "shell", children: [ToolName({id: SHELL}), SHELL_NOTE]})}),
             If({tool: EVAL, children: Tag({name: "eval", children: [ToolName({id: EVAL}), EVAL_NOTE]})}),

@@ -151,6 +151,7 @@ describe("主创", () => {
         for (const section of SECTIONS) expect(request.system).toContain(`<${section}>`);
         expect(request.system).toContain("<shell>");
         expect(request.system).toContain("<eval>");
+        expect(request.system).toContain("docs://eval/canon.md");
         expect([...request.tools].sort()).toEqual(["agent_answer", "agent_send", "agent_spawn", "ask", "edit", "eval", "glob", "grep", "jobs", "kill", "read", "shell", "switch_mode", "wait", "write"]);
     });
 
@@ -192,6 +193,7 @@ describe("主创", () => {
         const request = await turn(session, "开始");
         expect(request.system).not.toContain("<shell>");
         expect(request.system).not.toContain("<eval>");
+        expect(request.system).not.toContain("docs://eval/canon.md");
         expect([...request.tools].sort()).toEqual(["agent_answer", "agent_send", "agent_spawn", "ask", "edit", "glob", "grep", "jobs", "kill", "read", "switch_mode", "wait", "write"]);
         expect(await editedBy(w, session, {input: "不是合法的 hashline"})).toBe("nbook.agent.edit");
     });
