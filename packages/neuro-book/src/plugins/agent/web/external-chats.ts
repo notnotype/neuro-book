@@ -108,13 +108,16 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const scope = shallowRef<"project" | "all">(deps.project === null ? "all" : "project");
     const inScope = computed(() => (scope.value === "all" ? chats.value : chats.value.filter((chat) => chat.project?.id === deps.project)));
 
-    // 只有最后发出的那次读取算数：`changed` 连着来时先发的可能后到。
-    let turn = 0;
+    // `changed` 连着来时先发的可能后到：比已采用的那次更早发出的不要。后面又发了一次不是丢掉这次的理由：等 `refresh` 的调用方
+    // 接着就要看列表（回到上次那一场、刚建的那一场），读成功后 `chats` 至少和发出时一样新。
+    let asked = 0;
+    let adopted = 0;
     const refresh = async (): Promise<void> => {
-        turn += 1;
-        const mine = turn;
+        asked += 1;
+        const mine = asked;
         const result = await remote.list({});
-        if (mine !== turn) return;
+        if (mine < adopted) return;
+        adopted = mine;
         loading.value = false;
         listError.value = result.ok ? null : say("externalChats.listFailed", {code: result.code});
         if (!result.ok) return;
