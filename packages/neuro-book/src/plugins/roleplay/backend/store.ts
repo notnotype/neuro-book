@@ -16,6 +16,7 @@ import {Value} from "typebox/value";
 import type {TavernCard} from "@notnotype/nb-tavern-card";
 
 import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
+import {RollSchema, RulesSchema} from "../shared/rules";
 
 const FORMAT = 1;
 const Text = Type.String();
@@ -30,6 +31,12 @@ const NodeSchema = Type.Object({
     lore: Type.Optional(Type.Array(Text)),
     /** 生成这一段的那次请求用了多少。 */
     usage: Type.Optional(TurnUsageSchema),
+    /** 主持的原文；与 `text` 一样时不存。 */
+    rawText: Type.Optional(Text),
+    /** 主持的思考，从正文里拿出来的或模型另给的。不发给主持。 */
+    thought: Type.Optional(Text),
+    /** 说出这句话那一刻清洗过的样子：发给主持的一直是它，以后改规则不改写历史。 */
+    input: Type.Optional(Type.Object({text: Text, asides: Type.Array(Text), rolls: Type.Array(RollSchema)})),
 });
 export type GameNode = Static<typeof NodeSchema>;
 
@@ -61,6 +68,7 @@ const GameSchema = Type.Object({
     project: Type.Union([Text, Type.Null()]),
     // 下面几项是后加的：没有它们的局照样读，格式版本不变。
     epochs: Type.Optional(Type.Array(EpochSchema)),
+    rules: Type.Optional(RulesSchema),
     /** 每一段上次选中的后续；键是父段的 id，最早一段的键是空串。 */
     activeChildByParent: Type.Optional(Type.Record(Text, Text)),
 });

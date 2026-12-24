@@ -11,6 +11,7 @@ import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
 import type {CardSummary, GameSummary, Player, SaveView} from "../shared/contracts";
+import type {CustomRule, Rules} from "../shared/rules";
 import CardShelf from "./components/CardShelf.vue";
 import DeleteDialog from "./components/DeleteDialog.vue";
 import HarvestDialog from "./components/HarvestDialog.vue";
@@ -19,6 +20,7 @@ import LibraryRail from "./components/LibraryRail.vue";
 import LoreIsland from "./components/LoreIsland.vue";
 import NameDialog from "./components/NameDialog.vue";
 import RoleplayStage from "./components/RoleplayStage.vue";
+import RulesDialog from "./components/RulesDialog.vue";
 import StartDialog from "./components/StartDialog.vue";
 import {errorText} from "./desk";
 import type {Desk} from "./desk";
@@ -148,6 +150,9 @@ export function radarHost(desk: Desk): Component {
                 onLoad: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                 onRename: (save: SaveView) => desk.ask({kind: "rename-save", save}),
                 onDelete: (save: SaveView) => desk.ask({kind: "delete-save", save}),
+                onRules: () => {
+                    desk.rulesOpen.value = true;
+                },
             });
         },
     });
@@ -196,6 +201,23 @@ export function dialogsHost(desk: Desk): Component {
             const copy = async (value: string): Promise<void> => {
                 const ok = await desk.copy(value);
                 desk.notify(ok ? text("harvest.copied") : text("errors.unknown", {code: "clipboard"}), ok ? "success" : "error");
+            };
+
+            const rulesDialog = () => {
+                const game = store.game.value;
+                if (game === null) return null;
+                return h(RulesDialog, {
+                    // 一局一份规则：换局就是另一个窗口。
+                    key: `rules:${game.id}`,
+                    open: desk.rulesOpen.value,
+                    rules: game.rules,
+                    sample: game.nodes.findLast((node) => node.kind === "host" || node.kind === "opening")?.text ?? "",
+                    save: (rules: Rules) => store.act((remote, id) => remote.setRules({game: id, rules})),
+                    attempt: (rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string) => store.tryRule(rule, sample),
+                    "onUpdate:open": (open: boolean) => {
+                        desk.rulesOpen.value = open;
+                    },
+                });
             };
 
             const promptDialog = () => {
@@ -267,6 +289,7 @@ export function dialogsHost(desk: Desk): Component {
                         onCopy: (value: string) => void copy(value),
                         onConfirm: (plan: HarvestPlan) => void harvested(plan),
                     }),
+                    rulesDialog(),
                     promptDialog(),
                 ];
             };

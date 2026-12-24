@@ -8,6 +8,8 @@ import type {Static, TSchema} from "typebox";
 
 import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
+import {PATTERN_MAX, REPLACE_MAX, RollSchema, RuleProblemSchema, RulesSchema, SAMPLE_MAX} from "./rules";
+
 export const ROLEPLAY_PLUGIN = "nbook.roleplay";
 export const ROLEPLAY_ROUTE_PREFIX = `/api/${ROLEPLAY_PLUGIN}`;
 
@@ -121,6 +123,12 @@ const StageNodeSchema = Type.Object({
     picked: Type.Boolean(),
     /** 当时带上的设定的名字。 */
     lore: Type.Array(Type.String()),
+    /** 主持的思考；没有是空串。 */
+    thought: Type.String(),
+    /** 这一段里掷的骰子。 */
+    rolls: Type.Array(RollSchema),
+    /** 用户的显示规则改过的样子；没有改是 null。存下的 `text` 不变。 */
+    shown: Nullable(Type.String()),
 }, strict);
 export type StageNode = Static<typeof StageNodeSchema>;
 
@@ -175,6 +183,7 @@ const GameViewSchema = Type.Object({
     run: Nullable(RunSchema),
     /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
     failure: Nullable(RoundFailureSchema),
+    rules: RulesSchema,
     model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
     cache: Type.Object({
         /** 当前走向上最近一次回复的用量。 */
@@ -192,6 +201,9 @@ export type PickView = Static<typeof PickSchema>;
 
 const CandidateSchema = Type.Object({name: Type.String(), kind: Type.String(), text: Type.String()}, strict);
 export type Candidate = Static<typeof CandidateSchema>;
+
+const RuleTrialSchema = Type.Object({text: Type.String(), hits: Type.Integer(), problem: Nullable(RuleProblemSchema)}, strict);
+export type RuleTrial = Static<typeof RuleTrialSchema>;
 
 const NotFound = Type.Object({what: Type.Union([Type.Literal("card"), Type.Literal("game"), Type.Literal("node"), Type.Literal("save")])}, strict);
 const errors = {
@@ -243,6 +255,10 @@ export const roleplayContract = defineRemoteService({
         /** `state` 为 null 时回到按触发词。 */
         switchLore: write(Type.Object({game: Id, entry: Type.String({minLength: 1, maxLength: 200}), state: Nullable(LoreSwitchSchema)}, strict), Empty),
         useProject: write(Type.Object({game: Id, project: Nullable(Type.String({minLength: 1, maxLength: 200}))}, strict), Empty),
+        /** 换掉这一局的整份规则；有一条自写的规则用不了时整份不收。 */
+        setRules: {input: Type.Object({game: Id, rules: RulesSchema}, strict), output: Empty, effect: "write", errors: {...errors, "bad-rule": Type.Object({rule: Type.String(), problem: RuleProblemSchema}, strict)}},
+        /** 拿一段样文试一条规则：不存、不碰局。 */
+        tryRule: read(Type.Object({pattern: Type.String({maxLength: PATTERN_MAX}), replace: Type.String({maxLength: REPLACE_MAX}), ignoreCase: Type.Boolean(), sample: Type.String({maxLength: SAMPLE_MAX})}, strict), RuleTrialSchema),
         /** 请模型从这几段里提出设定候选（输出 15）；只交回候选，不写任何东西。 */
         extract: {
             input: Type.Object({game: Id, nodes: Type.Array(Id, {minItems: 1, maxItems: 200})}, strict),

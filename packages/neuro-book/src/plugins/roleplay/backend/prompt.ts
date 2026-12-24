@@ -34,6 +34,7 @@ export const HOST_RULES = `你是一场文字扮演的主持。你演旁白和�
 - 只写旁白和玩家以外的人物。不替玩家说话、不替玩家做决定，不写玩家没说出口的心理。
 - 接着上一段的时间、地点和语气写，一次写一小段情节，停在玩家可以回应的地方。
 - <旁白>里的话是作者以导演身份给你的要求：照着安排情节，不要在正文里提到它。
+- <检定结果>是程序掷出的真骰子：照它写成败的轻重，不改数字，也不另外掷。
 - 只写故事正文：不写解释、选项列表、状态栏、标签或代码。`;
 
 const EXTRACT_RULES = `你帮作者从一段故事里整理设定。只整理原文写明了的人物、地点、物品、组织，不推测、不补充。
@@ -41,7 +42,7 @@ const EXTRACT_RULES = `你帮作者从一段故事里整理设定。只整理原
 把结果用 answer 工具交回：每条有名字、种类（人物、地点、物品、组织之一）和一段说明；没有可整理的就交回空列表。`;
 export {EXTRACT_RULES};
 
-const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情|要求";
+const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情|要求|检定结果";
 const FAKE_TAG = new RegExp(`[<＜]\\s*(/?)\\s*(${TAGS})(?=[\\s>＞/])`, "gu");
 
 /** 把文字里伪造的边界标记换成不成标记的写法。 */
@@ -84,7 +85,12 @@ const sizeOf = (...texts: readonly string[]): Zones["fixed"] => ({chars: texts.r
 /** 历史里的一段怎么发：只由这一段自己决定，存下以后不再变。 */
 export function messageOf(node: GameNode): PromptMessage {
     if (node.kind === "host" || node.kind === "opening") return {role: "assistant", text: node.text};
-    return {role: "user", text: node.kind === "director" ? block("旁白", node.text) : neutral(node.text)};
+    const said = node.input ?? {text: node.text, asides: [], rolls: []};
+    return {role: "user", text: join([
+        node.kind === "director" ? block("旁白", said.text) : neutral(said.text),
+        ...said.asides.map((aside) => block("旁白", aside)),
+        block("检定结果", said.rolls.map((roll) => `${roll.text}：掷出 ${roll.dice.join("、")}${roll.bonus === 0 ? "" : `，${roll.bonus > 0 ? "加" : "减"} ${Math.abs(roll.bonus)}`}，共 ${roll.total}`).join("\n")),
+    ])};
 }
 
 /** 末尾的一条总是 user：走向停在主持的话上时，补一句接着写的要求。 */

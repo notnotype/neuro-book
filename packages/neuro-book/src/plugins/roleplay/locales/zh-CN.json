@@ -81,7 +81,8 @@
         "failed": "主持没有回复：{{reason}}",
         "tryAgain": "再试一次",
         "waiting": "主持还没有回复",
-        "folding": "正在收拢前情…"
+        "folding": "正在收拢前情…",
+        "secret": "剧透，点开看"
     },
     "turn": {
         "opening": "开场",
@@ -101,7 +102,9 @@
         "actions": "这一段的操作",
         "retryWith": "带一句要求重来",
         "hint": "例如：他更冷淡一点",
-        "hintLabel": "重来的要求"
+        "hintLabel": "重来的要求",
+        "thought": "思考 {{count}} 字",
+        "rolls": "检定结果"
     },
     "composer": {
         "user": "角色发言",
@@ -164,6 +167,50 @@
         "usage": "输入 {{input}} · 输出 {{output}} token",
         "folded": "前 {{count}} 段已收成前情",
         "foldedShort": "前 {{count}} 段只留了头一句"
+    },
+    "rules": {
+        "title": "正则与排版",
+        "open": "正则与排版",
+        "presets": "预设",
+        "preset": {
+            "think": "收起思考",
+            "ooc": "场外话",
+            "status": "去掉状态块",
+            "layout": "对白、动作与播报",
+            "tail": "去掉末尾的招呼",
+            "names": "占位换成名字",
+            "spoiler": "遮住剧透",
+            "dice": "掷骰"
+        },
+        "tailExample": "接下来你打算怎么做？",
+        "aliases": "称呼替换",
+        "aliasFrom": "主持写的",
+        "aliasTo": "换成",
+        "add": "添加",
+        "nothing": "（去掉）",
+        "removeAlias": "删除称呼 {{name}}",
+        "custom": "我的规则",
+        "new": "新建规则",
+        "none": "还没有自己的规则",
+        "edit": "编辑规则 {{name}}",
+        "remove": "删除规则 {{name}}",
+        "name": "名字",
+        "when": "时机",
+        "stage": {
+            "input": "发出前",
+            "reply": "收到后",
+            "display": "只改显示"
+        },
+        "pattern": "查找（正则）",
+        "replace": "换成",
+        "ignoreCase": "不分大小写",
+        "sample": "样文",
+        "result": "结果 · 命中 {{count}} 处",
+        "problem": {
+            "syntax": "写法不对，或用了不支持的环视、反向引用",
+            "too-complex": "规则展开后太大",
+            "too-long": "换出来的字太多"
+        }
     },
     "import": {
         "title": "导入角色卡",
@@ -274,6 +321,7 @@
         "nameLabel": "新名字"
     },
     "errors": {
+        "bad-rule": "有一条规则用不了，没有存下",
         "not-found": "已经不在了，列表已更新",
         "busy": "主持还在写，等它写完或先停下",
         "write-failed": "没有存下来，请再试一次",

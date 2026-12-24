@@ -26,6 +26,8 @@ export interface Desk {
     readonly project: {readonly id: string; readonly title: string} | null;
     readonly islandTab: Ref<"lore" | "saves">;
     readonly prompt: ShallowRef<Prompt | null>;
+    /** 规则窗口开着。 */
+    readonly rulesOpen: Ref<boolean>;
     readonly as: Ref<"user" | "director">;
     readonly compose: Ref<string>;
     readonly sending: Ref<boolean>;
@@ -66,6 +68,7 @@ export function createDesk(store: RoleplayStore, project: Desk["project"], ports
         sending,
         islandTab,
         prompt,
+        rulesOpen: ref(false),
         compose: computed({
             get: () => draftOf(store.game.value?.id ?? ""),
             set: (value) => setDraft(store.game.value?.id ?? "", value),

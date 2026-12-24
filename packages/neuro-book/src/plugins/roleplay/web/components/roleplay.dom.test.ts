@@ -9,10 +9,12 @@ import {roleplayCatalogs} from "nbook/plugins/roleplay/web/text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
-import {CANDIDATES, GAME, PICKS, PREVIEW, REPLY, SAID} from "../lab/samples";
+import type {Rules} from "../../shared/rules";
+import {CANDIDATES, GAME, PICKS, PREVIEW, REPLY, RICH, RULES, SAID} from "../lab/samples";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
 import RoleplayStage from "./RoleplayStage.vue";
+import RulesDialog from "./RulesDialog.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
 
@@ -113,6 +115,71 @@ describe("换版本", () => {
         document.querySelector<HTMLElement>("[data-rp-retry-hinted]")!.click();
         await nextTick();
         expect(turn.emitted("retry")).toEqual([[""], ["他更冷淡一点"]]);
+    });
+});
+
+describe("清洗与排版", () => {
+    it("思考折着、点开才看；剧透遮着、点一下露出再点盖回；没有斜体", async () => {
+        const turn = show(StageTurn, {node: RICH, speaker: "沈砚", here: true});
+        expect(turn.find("[data-rp-thought-text]").exists()).toBe(false);
+        await turn.find("[data-rp-thought]").trigger("click");
+        await vi.waitFor(() => expect(turn.find("[data-rp-thought-text]").text()).toContain("先不揭底"));
+        const secret = turn.find("[data-rp-secret]");
+        expect(secret.attributes()).toMatchObject({"aria-expanded": "false", "aria-label": "剧透，点开看"});
+        await secret.trigger("click");
+        expect(secret.attributes("aria-expanded")).toBe("true");
+        expect(secret.attributes("aria-label")).toBeUndefined();
+        await secret.trigger("click");
+        expect(secret.attributes("aria-expanded")).toBe("false");
+        expect(turn.element.querySelectorAll("em, i, blockquote")).toHaveLength(0);
+    });
+
+    const find = <T extends HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
+    const type = async (selector: string, value: string): Promise<void> => {
+        const box = find<HTMLInputElement>(`input${selector}, ${selector} input, textarea${selector}, ${selector} textarea`);
+        box.value = value;
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+    };
+
+    it("连着拨两个预设，后一次带着前一次；没存成就退回原样", async () => {
+        const saved: Rules[] = [];
+        let ok = true;
+        show(RulesDialog, {open: true, rules: {off: [], aliases: [], custom: []}, attempt: async () => null, save: async (rules: Rules) => {
+            saved.push(rules);
+            return ok;
+        }});
+        await nextTick();
+        const flip = async (id: string): Promise<void> => {
+            find(`[data-rp-preset='${id}'] [role=switch]`).click();
+            await nextTick();
+        };
+        await flip("dice");
+        await flip("spoiler");
+        expect(saved.map((rules) => rules.off)).toEqual([["dice"], ["dice", "spoiler"]]);
+        ok = false;
+        await flip("think");
+        await vi.waitFor(() => expect(find("[data-rp-preset='think'] [role=switch]").getAttribute("aria-checked")).toBe("true"));
+    });
+
+    it("新建规则：边写边试，写错时说明原因、存不了；存的是整份规则", async () => {
+        const saved: Rules[] = [];
+        show(RulesDialog, {open: true, rules: RULES, sample: "灯灭了...", newId: () => "new", attempt: async (rule: {pattern: string}, sample: string) => (rule.pattern === "(" ? {text: sample, hits: 0, problem: "syntax"} : {text: "灯灭了……", hits: 1, problem: null}), save: async (rules: Rules) => {
+            saved.push(rules);
+            return true;
+        }});
+        await nextTick();
+        find("[data-rp-rule-new]").click();
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-editor]")).not.toBeNull());
+        await type("[data-rp-rule-name]", "省略号");
+        await type("[data-rp-rule-pattern]", "(");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-problem]")?.textContent).toContain("写法不对"));
+        expect(find<HTMLButtonElement>("[data-rp-rule-save]").disabled).toBe(true);
+        await type("[data-rp-rule-pattern]", "\\.{3}");
+        await vi.waitFor(() => expect(find("[data-rp-rule-result]").textContent).toBe("灯灭了……"));
+        find("[data-rp-rule-save]").click();
+        await vi.waitFor(() => expect(saved).toHaveLength(1));
+        expect(saved[0]!.custom.map((rule) => [rule.id, rule.pattern])).toEqual([...RULES.custom.map((rule) => [rule.id, rule.pattern]), ["new", "\\.{3}"]]);
     });
 });
 

@@ -140,6 +140,7 @@ onBeforeUnmount(() => observer?.disconnect());
                     :words="node.kind === 'director' ? [] : words"
                     :here="node.id === game.head"
                     :locked="running"
+                    :off="game.rules.off"
                     @turn="(id: string) => emit('turn', id)"
                     @retry="(hint: string) => emit('retry', node.id, hint)"
                     @fork="emit('fork', node.id)"
@@ -148,7 +149,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 />
                 <article v-if="running" class="rp-writing" data-rp-writing>
                     <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ game.run?.folding ? text("stage.folding") : text("stage.writing") }}</span></header>
-                    <StageProse v-if="streaming !== ''" :text="streaming" />
+                    <StageProse v-if="streaming !== ''" :text="streaming" :off="game.rules.off" />
                 </article>
                 <div v-else-if="failure !== '' || unanswered" class="rp-stage__failed" :role="failure === '' ? 'status' : 'alert'" data-rp-failure>
                     <span>{{ failure === "" ? text("stage.waiting") : text("stage.failed", {reason: failure}) }}</span>

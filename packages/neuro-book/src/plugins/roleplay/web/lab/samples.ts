@@ -1,6 +1,7 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
 import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+import type {Rules} from "nbook/plugins/roleplay/shared/rules";
 
 const card = (id: string, name: string, creator: string, tags: string[], openings: number, entries: number, excerpt: string, removed = 0): CardSummary => ({id, name, creator, tags, cover: false, entries, openings, excerpt, removed, importedAt: 1});
 
@@ -15,7 +16,7 @@ export const GAMES: GameSummary[] = [
 ];
 export const LIBRARY: Library = {cards: CARDS, games: GAMES};
 
-const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], ...extra});
+const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], thought: "", rolls: [], shown: null, ...extra});
 export const OPENING = node("n-1", "opening", "雾从堤外漫上来的时候，灯塔的门是虚掩着的。\n\n沈砚没有抬头，只把第二只茶杯推到桌子对面。“你来得比信上说的早。”");
 export const SAID = node("n-2", "user", "我把滴水的油纸伞倚在门边，没有坐下。“信是谁寄的？”");
 export const DIRECTED = node("n-3", "director", "让灯在这一段里灭一次，先别解释原因。");
@@ -37,13 +38,25 @@ export const CACHE: GameView["cache"] = {
     epoch: {id: 1, folded: 24, degraded: false},
 };
 
+export const RULES: Rules = {
+    off: ["dice"],
+    aliases: [{from: "旅者", to: "林砚"}],
+    custom: [
+        {id: "r-1", name: "统一省略号", pattern: "\\.{3,}|。{3,}", replace: "……", ignoreCase: false, stage: "reply", on: true},
+        {id: "r-2", name: "时间不显示秒", pattern: "(\\d{2}:\\d{2}):\\d{2}", replace: "$1", ignoreCase: false, stage: "display", on: false},
+    ],
+};
+/** 一段里各种文字都有：思考、对白、动作、播报、剧透。 */
+export const RICH = node("n-5", "host", "【钟声：第七下】\n\n灯塔的灯又暗了一截。*他把手笼在灯芯旁边。*\n\n“堤外那条船，”沈砚说，“不是来接人的。”\n\n他压低了声音：||船上的人去年就写好了自己的讣告。||", {place: 2, siblings: 3, previous: "n-5a", next: "n-5c", thought: "玩家在追问船。先不揭底，让灯再暗一次。\n剧透放在遮罩里。"});
+export const ROLLED = node("n-6", "user", "我顺着石阶往上摸。((节奏慢一点)) /r 2d6+3", {rolls: [{text: "2d6+3", dice: [4, 5], bonus: 3, total: 12}]});
+
 export const GAME: GameView = {
     id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
     nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4", rounds: 1,
     branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
     picks: 2, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
-    cache: CACHE,
+    cache: CACHE, rules: RULES,
 };
 
 export const PREVIEW: ImportPreview = {

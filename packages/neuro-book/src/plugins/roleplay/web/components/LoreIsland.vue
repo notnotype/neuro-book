@@ -25,6 +25,7 @@ const emit = defineEmits<{
     (e: "load", node: string): void;
     (e: "rename", save: SaveView): void;
     (e: "delete", save: SaveView): void;
+    (e: "rules"): void;
 }>();
 
 const text = useRoleplayText();
@@ -82,6 +83,7 @@ function save(): void {
                     <p v-if="group.id === 'idle' && game.lore.more > 0" class="rp-island__note">{{ text("island.moreIdle", {count: game.lore.more}) }}</p>
                 </section>
                 <CacheMeter :cache="game.cache" />
+                <Button size="sm" variant="ghost" icon-class="i-lucide-regex" class="rp-island__rules" data-rp-open-rules @click="emit('rules')">{{ text("rules.open") }}</Button>
             </div>
             <div v-else class="rp-island__page" role="tabpanel" :aria-label="text('island.saves')">
                 <form class="rp-save" @submit.prevent="save">
@@ -181,6 +183,11 @@ function save(): void {
     border-radius: 2px;
     background: var(--status-warning);
     transition: width var(--motion-base) var(--ease-layout);
+}
+
+.rp-island__rules {
+    align-self: flex-start;
+    margin-left: -8px;
 }
 
 .rp-island__project {

@@ -53,13 +53,13 @@ function scripted(...replies: Reply[]) {
     return {port, requests, keys, push: (...more: Reply[]) => replies.push(...more)};
 }
 
-function open(options: {readonly root?: string; readonly port?: ModelPort | null; readonly world?: ReadWorld} = {}) {
+function open(options: {readonly root?: string; readonly port?: ModelPort | null; readonly world?: ReadWorld; readonly roll?: (sides: number) => number} = {}) {
     const root = options.root ?? join(tmp, `case-${counter += 1}`);
     const clock = new ManualClock();
     const reports: string[] = [];
     const report = (code: string): void => void reports.push(code);
     const store = new RoleplayStore(root, report);
-    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report});
+    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, roll: options.roll ?? (() => 1)});
     services.push(service);
     const routes = createRoleplayRoutes({imports: service.imports, coverFile: async (card) => store.coverFile(card)});
     const upload = (bytes: Uint8Array | string, name = "card.png", headers: Record<string, string> = {}): Promise<Response> => Promise.resolve(routes.request(`/import?name=${encodeURIComponent(name)}`, {method: "POST", body: bytes as Uint8Array<ArrayBuffer> | string, headers}));
@@ -350,6 +350,64 @@ describe("四区与前情（输出 19、20）", () => {
         expect(after.nodes.at(-1)).toMatchObject({kind: "user", text: LONG});
         expect(after.failure).toBeNull();
         expect(model.requests).toHaveLength(8);
+    });
+});
+
+describe("清洗（输出 23 到 25）", () => {
+    test("思考、状态块与招呼不进正文也不再发给主持；原文与思考留着，流出来的字也先藏起思考", async () => {
+        const raw = "<think>让他沉默</think>他没回头。\n<status>好感 3</status>\n\n接下来你打算怎么做？";
+        const streamed: string[] = [];
+        const model = scripted(async (_signal, onText) => {
+            onText("<think>让他");
+            scene.clock.advance(100);
+            onText("沉默</think>他没");
+            scene.clock.advance(100);
+            return {...says(raw), content: [{kind: "thinking", text: "先看气氛"}, {kind: "text", text: raw}]};
+        }, "好。");
+        const scene: Scene = open({port: model.port});
+        scene.service.onStreaming((_id, text) => streamed.push(text));
+        const game = await begin(scene);
+        const after = await play(scene, game, "在吗？");
+        expect(after.nodes.at(-1)).toMatchObject({text: "他没回头。", thought: "先看气氛\n\n让他沉默"});
+        expect(streamed).toEqual(["", "他没"]);
+        await play(scene, game, "喂？");
+        const sent = textOf(model.requests[1]!);
+        expect(sent).toContain("他没回头。");
+        for (const part of ["让他沉默", "好感 3", "接下来你"]) expect(sent).not.toContain(part);
+        await scene.service.close();
+        expect(await readFile(join(scene.root, "games", `${game}.json`), "utf8")).toContain(JSON.stringify(raw).slice(1, -1));
+    });
+
+    test("骰子由程序掷，结果交给主持；重来还是同一个点数，改规则也不改写已经说过的话", async () => {
+        const faces = [4, 5, 1, 1];
+        const model = scripted("撬开了。", "又一种。", "好。");
+        const scene = open({port: model.port, roll: () => faces.shift()!});
+        const game = await begin(scene);
+        const after = await play(scene, game, "我撬锁。/r 1d6 ((慢一点)) /r 2d6+3");
+        expect(after.nodes[1]).toMatchObject({text: "我撬锁。/r 1d6 ((慢一点)) /r 2d6+3", rolls: [{text: "1d6", total: 4}, {text: "2d6+3", dice: [5, 1], total: 9}]});
+        await scene.service.retry(game, after.nodes.at(-1)!.id);
+        await settled(scene, game);
+        await scene.service.setRules(game, {off: ["dice", "ooc"], aliases: [], custom: []});
+        await play(scene, game, "走。");
+        const [say, retry, next] = model.requests;
+        expect(tailOf(say!)).toContain("<旁白>\n慢一点\n</旁白>\n\n<检定结果>\n1d6：掷出 4，共 4\n2d6+3：掷出 5、1，加 3，共 9\n</检定结果>");
+        expect(tailOf(retry!)).toBe(tailOf(say!));
+        expect(prefixOf(next!)).toContain("2d6+3：掷出 5、1，加 3，共 9");
+        expect(faces).toEqual([1]);
+    });
+
+    test("显示规则只换样子，存下的字与发出去的都不变；写错的规则整份不收", async () => {
+        const model = scripted("沈砚没说话。", "好。");
+        const scene = open({port: model.port});
+        const game = await begin(scene);
+        await play(scene, game, "在吗？");
+        const shows = {id: "a", name: "改名", pattern: "沈砚", replace: "守灯人", ignoreCase: false, stage: "display" as const, on: true};
+        expect(await scene.service.setRules(game, {off: [], aliases: [], custom: [shows]})).toMatchObject({ok: true});
+        expect((await view(scene, game)).nodes.at(-1)).toMatchObject({text: "沈砚没说话。", shown: "守灯人没说话。"});
+        await play(scene, game, "喂？");
+        expect(textOf(model.requests[1]!)).toContain("沈砚没说话。");
+        expect(await scene.service.setRules(game, {off: [], aliases: [], custom: [{...shows, id: "b", pattern: "("}]})).toEqual({ok: false, code: "bad-rule", detail: {rule: "b", problem: "syntax"}});
+        expect((await view(scene, game)).rules.custom).toEqual([shows]);
     });
 });
 

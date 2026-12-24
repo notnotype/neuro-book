@@ -9,7 +9,8 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {roleplayContract} from "../shared/contracts";
-import type {Candidate, CardDetail, GameView, ImportPreview, Library, PickView, Player, StageNode} from "../shared/contracts";
+import type {Candidate, CardDetail, GameView, ImportPreview, Library, PickView, Player, RuleTrial, StageNode} from "../shared/contracts";
+import type {CustomRule} from "../shared/rules";
 import type {Book, BookOutcome} from "./book";
 import type {HarvestPlan} from "./draft";
 import type {CardFile, ReadCardFile} from "./http";
@@ -78,6 +79,8 @@ export interface RoleplayStore {
     showEarlier(): Promise<void>;
     /** 发出一次改动；失败时告诉用户，交回成没成。 */
     act(work: (remote: RoleplayRemote, game: string) => Promise<{readonly ok: boolean}>): Promise<boolean>;
+    /** 拿样文试一条规则；连不上时是 null，不打断正在写的规则。 */
+    tryRule(rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string): Promise<RuleTrial | null>;
     deleteCard(card: string): Promise<boolean>;
     deleteGame(game: string): Promise<boolean>;
     renameGame(game: string, name: string): Promise<boolean>;
@@ -223,6 +226,10 @@ export function createRoleplayStore(ports: RoleplayStorePorts): RoleplayStore {
         async act(work) {
             const id = game.value?.id;
             return id === undefined ? false : (await run(work(remote, id))).ok;
+        },
+        async tryRule(rule, sample) {
+            const result = await remote.tryRule({...rule, sample});
+            return result.ok ? result.value : null;
         },
         async deleteCard(card) {
             return (await run(remote.deleteCard({card}))).ok;

@@ -17,8 +17,10 @@ import {Value} from "typebox/value";
 import type {EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
-import {CANDIDATES_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, ROLEPLAY_PLUGIN, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
+import {CANDIDATES_MAX, EDIT_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, ROLEPLAY_PLUGIN, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
 import type {Candidate, CardDetail, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
+import {NO_RULES} from "../shared/rules";
+import type {RuleProblem, Rules} from "../shared/rules";
 import {digest, foldCount, RECAP_MAX, spanOf, watermarksFor} from "./epochs";
 import type {Span} from "./epochs";
 import {PendingImports} from "./imports";
@@ -26,6 +28,8 @@ import {chooseLore} from "./lore";
 import {answerText, answerTool, callModel, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
 import type {Resolved} from "./model-call";
 import {EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, speakerOf} from "./prompt";
+import {cleanInput, cleanReply, cleanStream, ruleProblem, runCustom, THOUGHT_MAX} from "./rules";
+import type {Names} from "./rules";
 import type {Epoch, Game, GameNode, Report, RoleplayStore, StoredCard} from "./store";
 import {excerptOf, leaves, pathTo, remember, restoredLeaf, roundsOf, siblingsOf} from "./tree";
 import {matchWorld} from "./world-notes";
@@ -38,6 +42,7 @@ interface Details {
     readonly "write-failed": {detail: string};
     readonly "import-expired": Empty;
     readonly "picks-full": Empty;
+    readonly "bad-rule": {rule: string; problem: RuleProblem};
     readonly "round-failed": RoundFailure;
 }
 type Code = keyof Details;
@@ -97,6 +102,8 @@ export interface RoleplayServiceOptions {
     readonly port: ModelPort | null;
     readonly world: ReadWorld;
     readonly report: Report;
+    /** 掷一颗骰子：交回 1 到 `sides`。 */
+    readonly roll: (sides: number) => number;
 }
 
 export class RoleplayService {
@@ -110,6 +117,7 @@ export class RoleplayService {
     readonly #changed = new Set<(game: string | null) => void>();
     readonly #streaming = new Set<(game: string, text: string) => void>();
     readonly #world = new Map<string, {readonly at: number; readonly items: Promise<readonly EntriesItem[] | null>}>();
+    readonly #display = new WeakMap<GameNode, {readonly rules: Rules; readonly text: string | null}>();
     readonly #stopping = new AbortController();
 
     constructor(options: RoleplayServiceOptions) {
@@ -243,9 +251,12 @@ export class RoleplayService {
         const path = pathTo(game, run === undefined ? game.head : run.parent);
         const end = before === undefined ? path.length : path.findIndex((node) => node.id === before);
         if (end < 0) return missing("node");
+        const rules = game.rules ?? NO_RULES;
+        const hasDisplay = rules.custom.some((rule) => rule.on && rule.stage === "display");
         let from = end;
         for (let chars = 0; from > 0 && end - from < VIEW_NODES_MAX; from -= 1) {
-            chars += path[from - 1]!.text.length;
+            const node = path[from - 1]!;
+            chars += node.text.length + (node.thought?.length ?? 0) + (hasDisplay ? this.#shown(node, rules)?.length ?? 0 : 0);
             if (chars > VIEW_CHARS_MAX && from < end) break;
         }
         const picks = new Set(game.picks);
@@ -253,7 +264,7 @@ export class RoleplayService {
         const nodes = path.slice(from, end).map((node): StageNode => {
             const siblings = siblingsOf(game, node);
             const at = siblings.findIndex((other) => other.id === node.id);
-            return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? [])};
+            return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? []), thought: node.thought ?? "", rolls: node.input?.rolls ?? [], shown: hasDisplay ? this.#shown(node, rules) : null};
         });
         const world = await this.#worldHits(game, path);
         const ends = leaves(game);
@@ -271,10 +282,32 @@ export class RoleplayService {
             picks: game.picks.length,
             lore: loreView(stored.card, game, path, budgetFor(model), world),
             project: game.project,
-            run: run === undefined ? null : {kind: run.kind, text: run.text, folding: run.folding},
+            run: run === undefined ? null : {kind: run.kind, text: cleanStream(run.text, rules), folding: run.folding},
             failure: failure === undefined ? null : {code: failure.code, detail: failure.detail},
             model: model === null ? {name: null, problem: "no-model"} : model.ok ? {name: model.info.id, problem: null} : {name: null, problem: model.code},
+            rules,
             cache: cacheView(game, path),
+        });
+    }
+
+    /** 用户的显示规则跑过的样子。段与规则都是换新不改旧的对象，同一段配同一份规则只算一次。 */
+    #shown(node: GameNode, rules: Rules): string | null {
+        let kept = this.#display.get(node);
+        if (kept?.rules !== rules) {
+            const text = runCustom(node.text, rules, "display");
+            kept = {rules, text: text === node.text ? null : text.slice(0, EDIT_MAX)};
+            this.#display.set(node, kept);
+        }
+        return kept.text;
+    }
+
+    setRules(id: string, rules: Rules): Promise<Done<Empty, Common | "bad-rule">> {
+        return this.#change<"bad-rule">(id, (game) => {
+            for (const rule of rules.custom) {
+                const problem = ruleProblem(rule);
+                if (problem !== null) return {ok: false, code: "bad-rule", detail: {rule: rule.id, problem}};
+            }
+            return {...game, rules};
         });
     }
 
@@ -344,7 +377,7 @@ export class RoleplayService {
 
     say(id: string, as: "user" | "director", text: string): Promise<Done<Empty, Round>> {
         return this.#begin(id, "reply", (game) => {
-            const node: GameNode = {id: randomUUID(), parent: game.head, kind: as, text: text.trim(), at: this.#options.clock.now()};
+            const node = this.#said(game, game.head, as, text);
             return {parent: node.id, game: {...game, nodes: [...game.nodes, node], head: node.id}};
         });
     }
@@ -367,9 +400,10 @@ export class RoleplayService {
         await this.#store.load();
         const target = this.#store.games.get(id)?.nodes.find((item) => item.id === node);
         if (target === undefined) return missing(this.#store.games.has(id) ? "node" : "game");
-        const twin: GameNode = {id: randomUUID(), parent: target.parent, kind: target.kind, text: text.trim(), at: this.#options.clock.now()};
+        const said = target.kind === "user" || target.kind === "director";
+        const twin: GameNode = said ? this.#said(this.#store.games.get(id)!, target.parent, target.kind, text) : {id: randomUUID(), parent: target.parent, kind: target.kind, text: text.trim(), at: this.#options.clock.now()};
         const next = (game: Game): Game => ({...game, nodes: [...game.nodes, twin], head: twin.id});
-        if (target.kind === "user" || target.kind === "director") return this.#begin(id, "reply", (game) => ({parent: twin.id, game: next(game)}));
+        if (said) return this.#begin(id, "reply", (game) => ({parent: twin.id, game: next(game)}));
         if (this.#runs.has(id)) return BUSY;
         return this.#change(id, next);
     }
@@ -416,6 +450,17 @@ export class RoleplayService {
     }
 
     // 内部
+
+    /** 玩家或导演的一段：清洗的结果当场冻结，骰子也在这时掷，之后重来用的是同一个点数。 */
+    #said(game: Game, parent: string | null, kind: GameNode["kind"], text: string): GameNode {
+        const input = cleanInput(text, this.#names(game), game.rules ?? NO_RULES, this.#options.roll);
+        const plain = input.text === text.trim() && input.asides.length === 0 && input.rolls.length === 0;
+        return {id: randomUUID(), parent, kind, text: text.trim(), at: this.#options.clock.now(), ...(plain ? {} : {input})};
+    }
+
+    #names(game: Game): Names {
+        return {user: game.player.name, char: this.#store.cards.get(game.cardId)?.card.name ?? ""};
+    }
 
     #notify(game: string | null): void {
         for (const listener of this.#changed) listener(game);
@@ -499,10 +544,11 @@ export class RoleplayService {
         let lore: string[] = [];
         let usage: TurnUsage | null = null;
         let partial = false;
+        let thought = "";
         let cancelPush: (() => void) | null = null;
         const push = (): void => {
             cancelPush = null;
-            for (const listener of this.#streaming) listener(id, run.text);
+            for (const listener of this.#streaming) listener(id, cleanStream(run.text, this.#store.games.get(id)?.rules ?? NO_RULES));
         };
         try {
             const game = this.#store.games.get(id)!;
@@ -524,9 +570,9 @@ export class RoleplayService {
             const answer = answerText(response);
             // 出错或停下的回复里不一定带着已经流出来的文字。
             if (answer.trim() !== "") run.text = answer;
+            thought = response.content.flatMap((block) => (block.kind === "thinking" && block.redacted !== true ? [block.text.trim()] : [])).join("\n\n");
             partial = response.stopReason !== "stop" && response.stopReason !== "tool";
             if (response.stopReason === "error") failure = failureOf(response);
-            else if (response.stopReason !== "aborted" && run.text.trim() === "") failure = {code: "empty-answer", detail: ""};
         } catch (error) {
             partial = true;
             if (!(error instanceof Aborted)) {
@@ -535,10 +581,15 @@ export class RoleplayService {
             }
         }
         (cancelPush as (() => void) | null)?.();
-        const text = run.text.trim();
+        const raw = run.text.trim();
+        const now = this.#store.games.get(id)!;
+        const clean = cleanReply(raw, this.#names(now), now.rules ?? NO_RULES);
+        const {text} = clean;
+        thought = [thought, clean.thought].filter((part) => part !== "").join("\n\n").slice(0, THOUGHT_MAX);
+        if (failure === null && text === "" && !run.controller.signal.aborted) failure = {code: "empty-answer", detail: ""};
         // 出错时丢掉半截文字：重试会从头再写，留着像一段写完的回复。用户自己停下的才留。
         if (failure === null && text !== "") {
-            const node: GameNode = {id: randomUUID(), parent: run.parent, kind: "host", text, at: this.#options.clock.now(), ...(partial ? {partial: true} : {}), ...(lore.length === 0 ? {} : {lore}), ...(usage === null ? {} : {usage})};
+            const node: GameNode = {id: randomUUID(), parent: run.parent, kind: "host", text, at: this.#options.clock.now(), ...(partial ? {partial: true} : {}), ...(lore.length === 0 ? {} : {lore}), ...(usage === null ? {} : {usage}), ...(raw === text ? {} : {rawText: raw}), ...(thought === "" ? {} : {thought})};
             const stored = await this.#change(id, (game) => ({...game, nodes: [...game.nodes, node], head: node.id}));
             if (!stored.ok) failure = {code: stored.code, detail: ""};
         }

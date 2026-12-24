@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import {Button, IconButton, Input, Popover, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, IconButton, Input, Popover, Textarea} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {EDIT_MAX, HINT_MAX} from "../../shared/contracts";
 import type {StageNode} from "../../shared/contracts";
+import type {PresetId, Roll} from "../../shared/rules";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
 import StageProse from "./StageProse.vue";
@@ -18,7 +19,9 @@ const props = withDefaults(defineProps<{
     here?: boolean;
     /** 主持正在写：走向不能动。 */
     locked?: boolean;
-}>(), {words: () => [], here: false, locked: false});
+    /** 关掉的预设。 */
+    off?: readonly PresetId[];
+}>(), {words: () => [], here: false, locked: false, off: () => []});
 
 const emit = defineEmits<{
     (e: "turn", node: string): void;
@@ -42,6 +45,10 @@ watch(() => props.node, (now, before) => {
     flip.value = now.place > before.place ? "next" : "previous";
     editing.value = false;
 });
+
+const thinking = ref(false);
+/** 一颗一颗的点数；太多颗时只写前面几颗。 */
+const facesOf = (roll: Roll): string => `${roll.dice.slice(0, 12).join(" + ")}${roll.dice.length > 12 ? " …" : ""}${roll.bonus === 0 ? "" : roll.bonus > 0 ? ` + ${roll.bonus}` : ` − ${-roll.bonus}`}`;
 
 const hinting = ref(false);
 const hint = ref("");
@@ -117,7 +124,16 @@ function onKey(event: KeyboardEvent): void {
                 <Button size="sm" variant="primary" :disabled="draft.trim() === '' || locked" data-rp-save-edit @click="save">{{ replies ? text("turn.saveAndReply") : text("turn.saveEdit") }}</Button>
             </div>
         </div>
-        <StageProse v-else :key="node.id" class="rp-turn__prose" :class="flip === '' ? '' : `is-${flip}`" :text="node.text" :words="words" :tone="node.kind === 'director' ? 'note' : 'story'" />
+        <div v-else :key="node.id" class="rp-turn__prose" :class="flip === '' ? '' : `is-${flip}`">
+            <Collapsible v-if="node.thought !== ''" v-model:open="thinking" class="rp-turn__thought">
+                <template #trigger><button type="button" class="rp-turn__thought-toggle nb-ui-focus-ring" data-rp-thought><span class="i-lucide-chevron-right" :class="{'is-open': thinking}" aria-hidden="true" />{{ text("turn.thought", {count: node.thought.length}) }}</button></template>
+                <p class="rp-turn__thought-text" data-rp-thought-text>{{ node.thought }}</p>
+            </Collapsible>
+            <StageProse :text="node.shown ?? node.text" :words="words" :off="off" :tone="node.kind === 'director' ? 'note' : 'story'" />
+            <ul v-if="node.rolls.length > 0" class="rp-turn__rolls" :aria-label="text('turn.rolls')">
+                <li v-for="(roll, index) in node.rolls" :key="index" data-rp-roll><span class="i-lucide-dices" aria-hidden="true" />{{ roll.text }}<strong>{{ roll.total }}</strong><span v-if="roll.dice.length > 1 || roll.bonus !== 0" class="rp-turn__faces">{{ facesOf(roll) }}</span></li>
+            </ul>
+        </div>
     </article>
 </template>
 
@@ -263,6 +279,88 @@ function onKey(event: KeyboardEvent): void {
 .rp-turn__hint > :first-child {
     flex: 1;
     min-width: 0;
+}
+
+.rp-turn__prose {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.rp-turn__thought-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 6px 0 2px;
+    border-radius: var(--radius-tag);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.rp-turn__thought-toggle:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.rp-turn__thought-toggle > span {
+    width: 13px;
+    height: 13px;
+    transition: transform var(--motion-fast) var(--ease-layout);
+}
+
+.rp-turn__thought-toggle > .is-open {
+    transform: rotate(90deg);
+}
+
+.rp-turn__thought-text {
+    margin: 6px 0 4px;
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 62%, transparent);
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.rp-turn__rolls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    list-style: none;
+    color: var(--text-secondary);
+}
+
+.rp-turn__rolls li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.rp-turn__rolls li > [class^="i-"] {
+    align-self: center;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+}
+
+.rp-turn__rolls strong {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+
+.rp-turn__faces {
+    color: var(--text-muted);
 }
 
 .rp-turn__prose.is-next,
