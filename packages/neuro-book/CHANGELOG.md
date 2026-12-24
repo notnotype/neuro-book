@@ -4,6 +4,8 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-24
+
 ### 不兼容的改动
 
 - 去掉了 `nbook project convert-world`，改用 `nbook migrate <作品目录>`，`--dry-run` 与 `--yes` 的意思不变。脚本里读 `--json` 结果的，转换结果现在在 `targets[0].migrations[0].result` 里；不给作品时，当前目录要是作品的根目录。
