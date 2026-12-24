@@ -19,10 +19,12 @@ import type StageComposer from "nbook/plugins/roleplay/web/components/StageCompo
 import type StageProse from "nbook/plugins/roleplay/web/components/StageProse.vue";
 import type StageTurn from "nbook/plugins/roleplay/web/components/StageTurn.vue";
 import type StartDialog from "nbook/plugins/roleplay/web/components/StartDialog.vue";
+import type StateCell from "nbook/plugins/roleplay/web/components/StateCell.vue";
+import type StatePanel from "nbook/plugins/roleplay/web/components/StatePanel.vue";
 import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue";
 
 import {withRoleplayText} from "./roleplay-text";
-import {CACHE, CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID} from "./samples";
+import {CACHE, CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, STATE} from "./samples";
 
 const KINDS = ["人物", "地点", "物品", "组织", "物种"];
 const stage = {game: GAME, nodes: GAME.nodes};
@@ -104,6 +106,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof LoreIsland>({
         component: "LoreIsland",
         scenes: [
+            {id: "now", label: "此刻", input: {model: {tab: "now"}, props: {game: GAME}}},
             {id: "lore", label: "设定：几种状态，能带上作品的设定", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "星瑕"}}}},
             {id: "no-lore", label: "卡里没有设定", input: {model: {tab: "lore"}, props: {game: {...GAME, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}}}},
             {id: "saves", label: "存档与走向", input: {model: {tab: "saves"}, props: {game: GAME}}},
@@ -111,7 +114,32 @@ export const fixtures: LabFixture[] = [
             {id: "no-game", label: "还没有局", input: {model: {tab: "lore"}, props: {game: null}}},
             {id: "english", label: "英文界面", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "Star Flaw"}}}},
         ],
-        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules"]})),
+        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules", "edit", "revert", "resettle", "auto", "unpick", "harvest"]})),
+    }),
+    defineLabFixture<typeof StatePanel>({
+        component: "StatePanel",
+        scenes: [
+            {id: "changed", label: "这一段带来了变化：改、添、没了、走了", input: {props: {state: STATE}}},
+            {id: "empty", label: "还没有记过", input: {props: {state: NO_STATE}}},
+            {id: "running", label: "正在记", input: {props: {state: {...STATE, status: "running", canSettle: false}}}},
+            {id: "failed", label: "没有记成", input: {props: {state: {...NO_STATE, status: "failed", code: "quota"}, problem: "额度用完了"}}},
+            {id: "locked", label: "主持在写：不能改", input: {props: {state: {...STATE, canSettle: false}, locked: true}}},
+            {id: "english", label: "英文界面", input: {props: {state: STATE}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof StatePanel>((await import("nbook/plugins/roleplay/web/components/StatePanel.vue")).default, {frame: "w-full p-4", events: ["edit", "revert", "resettle", "auto"]})),
+    }),
+    defineLabFixture<typeof StateCell>({
+        component: "StateCell",
+        scenes: [
+            {id: "vital", label: "有上限的条，变过，能去掉", input: {props: {label: "林砚的生命", value: 8, max: 10, numeric: true, limited: true, changed: true, removable: true}}},
+            {id: "english", label: "英文界面", input: {props: {label: "Place", value: "Lighthouse"}}},
+        ],
+        load: async () => {
+            const subject = (await import("nbook/plugins/roleplay/web/components/StateCell.vue")).default;
+            // 插槽平时由 `StatePanel` 给，这里直接画值。
+            const bound = defineComponent({name: "StateCellFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, attrs, {default: () => String(attrs.value)})});
+            return withRoleplayText(createSubjectFixture<typeof StateCell>(bound as unknown as typeof StateCell, {events: ["save", "revert", "remove"]}));
+        },
     }),
     defineLabFixture<typeof CacheMeter>({
         component: "CacheMeter",

@@ -1,11 +1,10 @@
-/** 写进作品之前的转义与舞台正文的切分（docs/specs/roleplay/trial.md 输出 2、7、14、15）：用世界引擎真实的写入检查与解析核对。 */
+/** 写进作品之前的转义（docs/specs/roleplay/trial.md 输出 2、14、15）：用世界引擎真实的写入检查与解析核对。 */
 
 import {describe, expect, test} from "bun:test";
 
 import {analyzeBlock, blockProblem, splitBlocks} from "@notnotype/nb-canon";
 
 import {draftText, entryBlocks, safeText} from "./draft";
-import {proseParagraphs} from "./prose";
 
 const HOSTILE = [
     "<script>alert(1)</script>",
@@ -49,17 +48,5 @@ describe("写进作品的文字", () => {
         const pick = (node: string, kind: "host" | "user" | "director", text: string) => ({node, kind, speaker: "", text});
         const picks = [pick("a", "host", "雨停了。\n"), pick("b", "director", "加快节奏"), pick("c", "user", "我推门。"), pick("d", "host", "灯灭了。")];
         expect(draftText(picks, new Set(["a", "b", "c"]))).toBe("雨停了。\n\n我推门。");
-    });
-});
-
-describe("舞台正文", () => {
-    test("分段、标出触发词、认出心理活动，标记原样当文字", () => {
-        const [first, second] = proseParagraphs("她走进灯塔。*不该来的*\n\n<b>灯塔</b>", ["灯塔"]);
-        expect(first).toEqual([{text: "她走进", hit: false, aside: false}, {text: "灯塔", hit: true, aside: false}, {text: "。", hit: false, aside: false}, {text: "不该来的", hit: false, aside: true}]);
-        expect(second!.map((run) => run.text).join("")).toBe("<b>灯塔</b>");
-    });
-
-    test("触发词里的正则记号只当字面", () => {
-        expect(proseParagraphs("a.c abc", ["a.c"])[0]!.filter((run) => run.hit).map((run) => run.text)).toEqual(["a.c"]);
     });
 });

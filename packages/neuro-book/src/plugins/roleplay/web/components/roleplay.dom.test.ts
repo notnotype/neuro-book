@@ -10,13 +10,14 @@ import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {Rules} from "../../shared/rules";
-import {CANDIDATES, GAME, PICKS, PREVIEW, REPLY, RICH, RULES, SAID} from "../lab/samples";
+import {CANDIDATES, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, STATE} from "../lab/samples";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
 import RoleplayStage from "./RoleplayStage.vue";
 import RulesDialog from "./RulesDialog.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
+import StatePanel from "./StatePanel.vue";
 
 const opened: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -115,6 +116,54 @@ describe("换版本", () => {
         document.querySelector<HTMLElement>("[data-rp-retry-hinted]")!.click();
         await nextTick();
         expect(turn.emitted("retry")).toEqual([[""], ["他更冷淡一点"]]);
+    });
+});
+
+describe("此刻", () => {
+    const type = async (selector: string, value: string): Promise<void> => {
+        const box = document.querySelector<HTMLInputElement>(`input${selector}, ${selector} input`)!;
+        box.value = value;
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+    };
+    const press = async (selector: string): Promise<void> => {
+        document.querySelector<HTMLElement>(selector)!.click();
+        await nextTick();
+    };
+
+    it("这一段变过的才标出来，旧值也在；点开就地改，数以外的不收；变过的能撤回", async () => {
+        const panel = show(StatePanel, {state: STATE});
+        expect(panel.findAll("[data-changed]").map((cell) => cell.attributes("data-rp-cell"))).toEqual(["时间", "气氛", "林砚的生命", "林砚的空信封", "林砚的火柴", "沈砚的对你的态度"]);
+        expect(panel.find("[data-rp-field=生命]").text()).toContain("10");
+        await panel.find("[data-rp-cell=林砚的生命]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-value]")).not.toBeNull());
+        await type("[data-rp-cell-value]", "很多");
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-cell-save]")!.disabled).toBe(true);
+        await type("[data-rp-cell-value]", "6.5");
+        await press("[data-rp-cell-save]");
+        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 6.5, max: 10}]]);
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-value]")).toBeNull());
+        await panel.find("[data-rp-cell=时间]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-revert]")).not.toBeNull());
+        await press("[data-rp-cell-revert]");
+        expect(panel.emitted("revert")).toEqual([[{field: "time"}]]);
+    });
+
+    it("记一项：四格都要有；没记成时说原因、能重新结算；主持在写时不能改", async () => {
+        const panel = show(StatePanel, {state: {...NO_STATE, status: "failed", code: "quota"}, problem: "额度用完了"});
+        expect(panel.find("[data-rp-state-failed]").text()).toContain("额度用完了");
+        await panel.find("[data-rp-resettle]").trigger("click");
+        expect(panel.emitted("resettle")).toHaveLength(1);
+        await panel.find("[data-rp-state-add]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-add-who]")).not.toBeNull());
+        await type("[data-rp-add-who]", "林砚");
+        await type("[data-rp-add-key]", "生命");
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-add-save]")!.disabled).toBe(true);
+        await type("[data-rp-add-value]", "10");
+        await press("[data-rp-add-save]");
+        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 10}]]);
+        const locked = show(StatePanel, {state: STATE, locked: true});
+        expect(locked.findAll("[data-rp-cell]").every((cell) => cell.attributes("disabled") !== undefined)).toBe(true);
     });
 });
 

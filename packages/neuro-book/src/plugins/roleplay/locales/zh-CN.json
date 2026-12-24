@@ -4,7 +4,7 @@
             "title": "扮演",
             "description": "和主持演一场，再把喜欢的回合收进书里（实验性）",
             "actions": {
-                "radar": "设定与存档",
+                "radar": "此刻与设定",
                 "harvest": "收拢入书"
             }
         }
@@ -19,7 +19,7 @@
             "title": "卡库与局"
         },
         "radar": {
-            "title": "设定与存档"
+            "title": "此刻与设定"
         }
     },
     "commands": {
@@ -125,8 +125,12 @@
         "label": "写下这一轮"
     },
     "island": {
-        "lore": "设定",
-        "saves": "存档",
+        "now": "此刻",
+        "lore": "设定与缓存",
+        "saves": "分支与存档",
+        "forked": "第 {{at}} 轮后分开 · {{count}} 轮",
+        "picked": "采摘",
+        "unpick": "不再采摘“{{text}}”",
         "tabs": "右侧内容",
         "budget": "{{chars}} / {{limit}} 字",
         "active": "这一轮会带",
@@ -154,6 +158,43 @@
         "branches": "走向",
         "current": "正在演",
         "defaultSave": "第 {{count}} 轮"
+    },
+    "state": {
+        "time": "时间",
+        "place": "地点",
+        "mood": "气氛",
+        "empty": "还没有记下什么",
+        "none": "没有",
+        "edit": "改{{name}}",
+        "editNow": "改{{name}}，现在是 {{value}}",
+        "of": "{{who}}的{{key}}",
+        "max": "上限",
+        "save": "记下",
+        "revert": "撤回",
+        "remove": "去掉",
+        "gone": "没有了",
+        "arrived": "来了",
+        "left": "走了",
+        "away": "不在场",
+        "sendAway": "让 {{name}} 离场",
+        "bringBack": "让 {{name}} 回来",
+        "revertMove": "撤回 {{name}} 的来去",
+        "add": "记一项",
+        "who": "谁",
+        "kind": "种类",
+        "key": "哪一项",
+        "value": "是多少",
+        "group": {
+            "vital": "条",
+            "number": "数",
+            "item": "物品",
+            "relation": "态度",
+            "text": "文字"
+        },
+        "resettle": "重新结算",
+        "running": "正在记",
+        "failed": "没有记成：{{reason}}",
+        "auto": "回复后自动记下"
     },
     "cache": {
         "title": "缓存",
@@ -321,7 +362,9 @@
         "nameLabel": "新名字"
     },
     "errors": {
-        "bad-rule": "有一条规则用不了，没有存下",
+        "bad-value": "这个数太大或小数太多，没有记下",
+        "model-unavailable": "没有能用的模型",
+        "bad-rule":"有一条规则用不了，没有存下",
         "not-found": "已经不在了，列表已更新",
         "busy": "主持还在写，等它写完或先停下",
         "write-failed": "没有存下来，请再试一次",

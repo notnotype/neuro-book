@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t02-rp-v2a
 status: active
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # RP 模式二期 2A：缓存、换版本、正则与状态栏
@@ -27,8 +27,33 @@ updated: 2026-12-23
 
 ## 当前状态
 
-提案已写，切片进行中。
+四个切片都已实现、提交在分支上，等合入。
+
+| 切片 | 提交 |
+|---|---|
+| 提案与登记 | `2abd67cf9` |
+| 四区、前情、用量 | `6fde4c0df` |
+| 换版本与重来的要求 | `cd3c50d8f` |
+| 三阶段正则 | `5893bcdcd` |
+| 状态与右侧三页 | 本记录所在的提交 |
+
+## 证据
+
+- `bun test`：`src/architecture.test.ts` 与扮演的五个文件 122 条过；`locales`、`scenes`、`builtin-names`、`attribution`、`server.test.ts` 43 条过。
+- `bunx vitest run src/plugins/roleplay src/plugins/lab/web/fixtures/index.dom.test.ts`：25 条过。
+- `npx playwright test -c e2e/playwright.config.ts roleplay.e2e.ts`：2 条过（生产构建）。
+- `bun run typecheck` 三段都过；`governance:check` 与 `docs:check` 没有失败。
+- 开发构建、不减弱动效走了一遍：方向键翻三种写法、思考展开收起、改一项再撤回、记一项，没有停在半路的过渡，控制台没有报错。
+- 1440 亮暗、390 宽共 16 张截图逐张看过，在主工作区 `.local/w71-t02-rp-v2a-shots/`。扮演界面的元素里斜体、左侧色条、标签上边框都是 0，页面没有横向溢出，操作期间控制台没有报错。
+
+## 已知限制
+
+- 没有用真实模型验过：记状态准不准、缓存实际省多少都还没有数据，测试里的命中率来自假端点。
+- 状态还没记完就往下演时，主持那一轮看到的是上一次的状态，结果随后补进原来那一段。
+- 自写的规则不支持前后断言与反向引用；显示规则在回复写完后才套用，生成中的文字不套。
+- 主持的原文另存，界面上还没有地方看。
+- 关掉页面时工作台的布局 store 会在控制台报“已开始停止”，来自工作台的收尾；没有在 master 上对照过。
 
 ## 下一步
 
-按切片实现并验证。
+开发者用真实模型试演；合入时把本记录带回主工作区。

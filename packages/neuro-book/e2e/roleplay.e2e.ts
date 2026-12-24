@@ -32,7 +32,10 @@ async function control(path: string, body?: unknown): Promise<unknown> {
     return response.json();
 }
 const script = (...replies: unknown[]) => control("/script", replies);
-const requests = async () => await control("/requests") as {messages: unknown[]; system: string; tools: string[]}[];
+/** 记状态的请求和主持的同时在路上，按第一条消息里的标记单排一队，免得取走主持的脚本。 */
+const books = (...answers: object[]) => control("/scriptFor", {text: "主持的人物：", replies: answers.map((args) => ({tool: "roleplay__state", args: {time: "", place: "", mood: "", cast: [], changes: [], ...args}}))});
+/** 发给主持的请求（不算记状态的）。 */
+const requests = async () => (await control("/requests") as {messages: unknown[]; system: string; tools: string[]}[]).filter((request) => !request.tools.includes("roleplay__state"));
 
 test.beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "roleplay");
@@ -113,7 +116,9 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     await expect(turns(page).first()).not.toContainText("script");
 
     // 一回合：设定按触发词带给主持，回复写到台上。
-    await script("沈栖把灯放低。「钟声停的时候，你就该走了。」");
+    const life = {op: "set", who: "林砚", key: "生命", group: "vital", value: "8", max: 10};
+    await books({time: "入夜", place: "旧邮局二层", changes: [life]}, {}, {time: "天亮"}, ...Array.from({length: 20}, () => ({})));
+    await script("<think>先不揭底。</think>沈栖把灯放低。「钟声停的时候，你就该走了。」");
     await input(page).fill("我问她灯塔的石阶为什么松。");
     await input(page).press("Enter");
     await expect(turns(page)).toHaveCount(3);
@@ -125,19 +130,40 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     expect(sent).not.toContain("setvar");
     expect(sent).not.toContain("回收令");
     expect(seen.tools).toEqual([]);
+    // 思考不在正文里，折着，点开才看。
+    await expect(turns(page).last()).not.toContainText("先不揭底");
+    await turns(page).last().locator("[data-rp-thought]").click();
+    await expect(turns(page).last().locator("[data-rp-thought-text]")).toHaveText("先不揭底。");
 
-    // 存档；再演一回合；读档回到存档的那一段，后面的走向还在。
+    // 此刻：记下的状态自己出现，就地改一项。
     await page.locator('[data-titlebar-scene-action="radar"]').click();
     const island = page.locator("[data-rp-island]");
+    const islandTab = (name: string) => page.locator("[data-rp-island-tabs]").getByRole("tab", {name});
+    await expect(island.locator("[data-rp-cell='地点']")).toHaveText("旧邮局二层");
+    await expect(island.locator("[data-rp-field='生命']")).toContainText("8/10");
+    await island.locator("[data-rp-cell='林砚的生命']").click();
+    await page.locator("[data-rp-cell-value]").fill("6");
+    await page.locator("[data-rp-cell-value]").press("Enter");
+    await expect(island.locator("[data-rp-field='生命']")).toContainText("6/10");
+
+    // 设定与缓存：带上的设定、命中率与四区。
+    await islandTab("设定与缓存").click();
     await expect(island.locator("[data-rp-lore-group='active'] [data-rp-lore='灯塔']")).toBeVisible();
-    await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: "存档"}).click();
+    await expect(island.locator("[data-rp-zone]")).toHaveCount(4);
+
+    // 存档；再演一回合；读档回到存档的那一段，后面的走向还在。
+    await islandTab("分支与存档").click();
     await island.locator("[data-rp-save-name]").fill("石阶之前");
     await island.locator("[data-rp-save]").click();
     await expect(island.locator("[data-rp-save-row='石阶之前']")).toBeVisible();
     await script("第七级石阶翻了过来，露出一只铁盒。");
-    await input(page).fill("我伸手去掀那块石头。");
+    await input(page).fill("我伸手去掀那块石头。/r 1d6");
     await composer(page).locator("[data-rp-send]").click();
     await expect(turns(page)).toHaveCount(5);
+    // 改过的状态与程序掷的点数都交给了主持。
+    const next = JSON.stringify((await requests()).at(-1)!.messages.at(-1));
+    expect(next).toContain("生命 6/10");
+    expect(next).toMatch(/1d6：掷出 [1-6]，共 [1-6]/u);
     await island.locator("[data-rp-save-row='石阶之前'] [data-rp-load]").click();
     await expect(turns(page)).toHaveCount(3);
     // 原来演到的地方还在走向里，能点回去。
@@ -154,9 +180,13 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     await turns(page).last().locator("[data-rp-retry]").click();
     await expect(turns(page).last()).toContainText("把窗推开了一条缝");
     await expect(turns(page).last().locator("[data-rp-versions]")).toContainText("2/2");
+    // 每一种各带各的状态：换过去就换成那一种的。
+    await islandTab("此刻").click();
+    await expect(island.locator("[data-rp-cell='时间']")).toHaveText("天亮");
     await turns(page).last().getByRole("button", {name: "前一种"}).click();
-    // 前一种后面有演过的一回合：停在那一支最近的末尾。
+    // 前一种后面有演过的一回合：停在那一支上次演到的末尾。
     await expect(turns(page)).toHaveCount(5);
+    await expect(island.locator("[data-rp-cell='时间']")).toHaveText("入夜");
 
     // 刷新以后还是这一局、这条走向。
     await page.reload();

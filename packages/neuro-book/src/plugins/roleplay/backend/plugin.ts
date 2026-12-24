@@ -77,7 +77,11 @@ export const roleplayBackendPlugin: PluginDefinition = {
                         switchLore: ({game, entry, state}) => service.switchLore(game, entry, state),
                         useProject: ({game, project}) => service.useProject(game, project),
                         setRules: ({game, rules}) => service.setRules(game, rules),
-                        tryRule: ({sample, ...rule}) => ({ok: true as const, value: runRule(sample, rule)}),
+                        editState: ({game, change}) => service.editState(game, change),
+                        revertState: ({game, target}) => service.revertState(game, target),
+                        resettle: ({game}) => service.resettle(game),
+                        setAutoState: ({game, on}) => service.setAutoState(game, on),
+                        tryRule:({sample, ...rule}) => ({ok: true as const, value: runRule(sample, rule)}),
                         extract: ({game, nodes}, call) => service.extract(game, nodes, call.signal),
                     },
                     events: {

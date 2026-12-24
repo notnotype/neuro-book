@@ -16,6 +16,11 @@ describe("正文的切分", () => {
         expect(shape("看<secret>底牌</secret>。")).toEqual([["plain:看", "secret:底牌", "plain:。"]]);
     });
 
+    test("外来的标记原样当文字，触发词里的正则记号只当字面", () => {
+        expect(shape("<b>灯塔</b>", ["灯塔"])).toEqual([["plain:<b>", "plain!:灯塔", "plain:</b>"]]);
+        expect(shape("a.c abc", ["a.c"])).toEqual([["plain!:a.c", "plain: abc"]]);
+    });
+
     test("整行的系统播报单独成段，句子里的方头括号不算", () => {
         expect(shape("【任务更新：找到灯油】\n系统提示：潮水退了\n他念出【灯塔】二字。").map((runs) => runs[0])).toEqual(["notice", "notice", "plain:他念出【灯塔】二字。"]);
     });

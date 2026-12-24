@@ -4,7 +4,7 @@
             "title": "Roleplay",
             "description": "Play a scene with a host, then bring the best rounds into your book (experimental)",
             "actions": {
-                "radar": "Lore and saves",
+                "radar": "Now and lore",
                 "harvest": "Gather into book"
             }
         }
@@ -19,7 +19,7 @@
             "title": "Cards and games"
         },
         "radar": {
-            "title": "Lore and saves"
+            "title": "Now and lore"
         }
     },
     "commands": {
@@ -125,8 +125,12 @@
         "label": "Write this round"
     },
     "island": {
-        "lore": "Lore",
-        "saves": "Saves",
+        "now": "Now",
+        "lore": "Lore & cache",
+        "saves": "Branches & saves",
+        "forked": "Splits after {{at}} · {{count}} rounds",
+        "picked": "Picked",
+        "unpick": "Unpick “{{text}}”",
         "tabs": "Side panel",
         "budget": "{{chars}} / {{limit}} chars",
         "active": "Used in the next round",
@@ -154,6 +158,43 @@
         "branches": "Branches",
         "current": "Playing",
         "defaultSave": "Round {{count}}"
+    },
+    "state": {
+        "time": "Time",
+        "place": "Place",
+        "mood": "Mood",
+        "empty": "Nothing recorded yet",
+        "none": "none",
+        "edit": "Change {{name}}",
+        "editNow": "Change {{name}}, now {{value}}",
+        "of": "{{who}} · {{key}}",
+        "max": "Max",
+        "save": "Record",
+        "revert": "Undo",
+        "remove": "Remove",
+        "gone": "Gone",
+        "arrived": "Arrived",
+        "left": "Left",
+        "away": "Away",
+        "sendAway": "Send {{name}} away",
+        "bringBack": "Bring {{name}} back",
+        "revertMove": "Undo the move of {{name}}",
+        "add": "Add",
+        "who": "Who",
+        "kind": "Kind",
+        "key": "What",
+        "value": "Value",
+        "group": {
+            "vital": "Bar",
+            "number": "Number",
+            "item": "Item",
+            "relation": "Attitude",
+            "text": "Text"
+        },
+        "resettle": "Record again",
+        "running": "Recording",
+        "failed": "Not recorded: {{reason}}",
+        "auto": "Record after each reply"
     },
     "cache": {
         "title": "Cache",
@@ -321,7 +362,9 @@
         "nameLabel": "New name"
     },
     "errors": {
-        "bad-rule": "One rule cannot be used. Nothing was saved",
+        "bad-value": "The number is too large or has too many decimals",
+        "model-unavailable": "No usable model",
+        "bad-rule":"One rule cannot be used. Nothing was saved",
         "not-found": "It is gone. The list was refreshed",
         "busy": "The host is still writing. Wait or stop it first",
         "write-failed": "It was not saved. Try again",

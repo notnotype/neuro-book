@@ -17,6 +17,7 @@ import type {TavernCard} from "@notnotype/nb-tavern-card";
 
 import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
 import {RollSchema, RulesSchema} from "../shared/rules";
+import {StateChangeSchema} from "../shared/state";
 
 const FORMAT = 1;
 const Text = Type.String();
@@ -37,6 +38,12 @@ const NodeSchema = Type.Object({
     thought: Type.Optional(Text),
     /** 说出这句话那一刻清洗过的样子：发给主持的一直是它，以后改规则不改写历史。 */
     input: Type.Optional(Type.Object({text: Text, asides: Type.Array(Text), rolls: Type.Array(RollSchema)})),
+    /** 这一版带来的状态变化，各版各存各的；用户从它往下演时才认进 `settled`。 */
+    pendingState: Type.Optional(Type.Object({status: Type.Union([Type.Literal("ready"), Type.Literal("failed")]), changes: Type.Array(StateChangeSchema), code: Type.Optional(Text), at: Type.Integer()})),
+    /** 认下的状态变化；有这一项（哪怕是空的）就是已经从它往下演过。 */
+    settled: Type.Optional(Type.Array(StateChangeSchema)),
+    /** 在一段已经认过的后面分叉时，用户在分叉处改的几项：只算在这条走向上。 */
+    carry: Type.Optional(Type.Array(StateChangeSchema)),
 });
 export type GameNode = Static<typeof NodeSchema>;
 
@@ -71,6 +78,10 @@ const GameSchema = Type.Object({
     rules: Type.Optional(RulesSchema),
     /** 每一段上次选中的后续；键是父段的 id，最早一段的键是空串。 */
     activeChildByParent: Type.Optional(Type.Record(Text, Text)),
+    /** 用户停在某一段时改的状态，还没往下演；键是那一段的 id。 */
+    headEdits: Type.Optional(Type.Record(Text, Type.Array(StateChangeSchema))),
+    /** 回复完成后自动记状态；没有是开着。 */
+    autoState: Type.Optional(Type.Boolean()),
 });
 export type Game = Static<typeof GameSchema>;
 
