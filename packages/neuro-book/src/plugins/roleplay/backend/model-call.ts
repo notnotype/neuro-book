@@ -23,18 +23,21 @@ export interface Call {
     readonly signal: AbortSignal;
     readonly onText?: (text: string) => void;
     readonly tool?: ToolDeclaration;
+    /** 比缺省更短的输出上限。 */
+    readonly maxTokens?: number;
 }
 
 export const hostKey = (game: string, epoch: number): string => `nb:rp:host:${game}:${epoch}`;
 /** 推演另用一条：它的系统提示词不同，和主持混用会互相挤掉缓存。 */
 export const arbiterKey = (game: string): string => `nb:rp:arbiter:${game}`;
+export const cardKey = (game: string): string => `nb:rp:card:${game}`;
 export const scribeKey = (game: string): string => `nb:rp:scribe:${game}`;
 
-export function callModel(model: Resolved, {system, messages, cacheKey, signal, onText, tool}: Call): Promise<ModelResponse> {
+export function callModel(model: Resolved, {system, messages, cacheKey, signal, onText, tool, maxTokens = REPLY_TOKENS}: Call): Promise<ModelResponse> {
     const request: ModelRequest = {
         purpose: "background",
         model: model.info.id,
-        params: {maxTokens: Math.min(REPLY_TOKENS, model.info.maxOutput ?? REPLY_TOKENS)},
+        params: {maxTokens: Math.min(maxTokens, model.info.maxOutput ?? maxTokens)},
         headers: {},
         system: [{kind: "text", text: system, origin: ORIGIN}],
         messages: messages.map(({role, text}) => ({role, content: [{kind: "text", text, origin: ORIGIN}]})),

@@ -6,6 +6,7 @@
 import {addExact, exactProblem} from "@notnotype/nb-canon";
 
 import {KNOWING, SECRECY, SECRET_TEXT_MAX, STATE_NAME_MAX, STATE_TEXT_MAX} from "../shared/state";
+import type {VarOp} from "../shared/card-client";
 import type {ActorView, FieldView, Knowing, SceneField, Secrecy, SecretView, StateChange, StateGroup, StateTarget, StateValue, StateView, VarView} from "../shared/state";
 import {coerceVar, deriveVars, displayOf, initialVars, NO_VARS, VAR_KEY_MAX} from "../shared/vars";
 import type {VarDef, VarSpec, VarValue} from "../shared/vars";
@@ -83,10 +84,11 @@ export function foldState(changes: Iterable<StateChange>, spec: VarSpec = NO_VAR
 /** 一条走向上已经认下的变化。 */
 export const settledOn = (path: readonly GameNode[]): StateChange[] => path.flatMap((node) => [...(node.carry ?? []), ...(node.settled ?? [])]);
 
-/** 当前这一段还没认下的：主持这一版带来的，加上用户在这里改的。 */
+/** 当前这一段还没认下的：主持这一版带来的，用户在这里改的，再加上卡片界面改的（用户改一个变量时会撤掉卡片改它的那几条）。 */
 export function looseAt(game: Game, head: GameNode | undefined): StateChange[] {
     if (head === undefined) return [];
-    return [...(head.settled === undefined ? head.pendingState?.changes ?? [] : []), ...(game.headEdits?.[head.id] ?? [])];
+    const own = head.settled === undefined ? head.pendingState : undefined;
+    return [...(own?.changes ?? []), ...(game.headEdits?.[head.id] ?? []), ...(own?.card ?? [])];
 }
 
 /**
@@ -126,6 +128,32 @@ export function replaceEdit(edits: readonly StateChange[], change: StateChange):
     if (change.kind !== "secret") return [...dropTarget(edits, targetOf(change)), change];
     const at = edits.findIndex((old) => old.kind === "secret" && old.secret === change.secret);
     return at < 0 ? [...edits, change] : edits.with(at, change);
+}
+
+/**
+ * 卡片界面改几个变量：有一条不对就一条都不改。加减先按此刻的值夹进范围，再记成实际变了多少，以后重记正文带来的变化时两边都算数。
+ * 不对时交回一句话。
+ */
+export function patchCard(before: readonly StateChange[], now: ReadonlyMap<string, VarValue>, ops: readonly VarOp[], spec: VarSpec): {readonly card: StateChange[]; readonly vars: Map<string, VarValue>} | string {
+    const vars = new Map(now);
+    let card = [...before];
+    for (const {op, key, value} of ops) {
+        const def = spec.vars.find((item) => item.key === key);
+        if (def === undefined) return `没有变量 ${key.slice(0, 40)}`;
+        const from = vars.get(key) ?? def.initial;
+        const sum = op === "set" ? value : typeof from === "number" ? addExact(from, value) : null;
+        const next = sum === null ? null : coerceVar(def, sum);
+        if (next === null) return `变量 ${key.slice(0, 40)} 不收这个值`;
+        vars.set(key, next);
+        const last = card.findLast((change) => (change.kind === "var" || change.kind === "varAdd") && change.var === key);
+        card = dropTarget(card, {var: key});
+        if (op === "set" || last?.kind === "var") card.push({kind: "var", var: key, value: next});
+        else {
+            const amount = addExact(addExact(next as number, -(from as number)) ?? 0, last?.kind === "varAdd" ? last.amount : 0) ?? 0;
+            if (amount !== 0) card.push({kind: "varAdd", var: key, amount});
+        }
+    }
+    return {card, vars};
 }
 
 const number = (value: unknown): number | null => {

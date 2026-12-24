@@ -1,10 +1,10 @@
 /**
- * `nbook.roleplay` 的贡献助手（docs/specs/runtime/plugin-api.md 的“作者 API”）：要实现的四个贡献点。只有声明的两个（`ruleset`、
+ * `nbook.roleplay` 的贡献助手（docs/specs/runtime/plugin-api.md 的“作者 API”）：要实现的五个贡献点。只有声明的两个（`ruleset`、
  * `regexRules`）是顶层贡献，写法在 `roleplay/shared/points`。
  */
 
-import {ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_WIDGETS_POINT} from "nbook/plugins/roleplay/shared/points";
-import type {ContextContributorDeclaration, ContextContributorImplementation, DiceProviderDeclaration, DiceProviderImplementation, StageWidgetDeclaration, StageWidgetImplementation, TurnHooksDeclaration, TurnHooksImplementation} from "nbook/plugins/roleplay/shared/points";
+import {ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_WIDGETS_POINT} from "nbook/plugins/roleplay/shared/points";
+import type {CardServicesDeclaration, CardServicesImplementation, ContextContributorDeclaration, ContextContributorImplementation, DiceProviderDeclaration, DiceProviderImplementation, StageWidgetDeclaration, StageWidgetImplementation, TurnHooksDeclaration, TurnHooksImplementation} from "nbook/plugins/roleplay/shared/points";
 
 import {bound, contributionId} from "./plugin";
 import type {BoundImplementation, ContributionHelper, PluginBuilder, ShortNameRule} from "./plugin";
@@ -27,5 +27,7 @@ export const contextContributor = helper<ContextContributorDeclaration, ContextC
 export const turnHooks = helper<TurnHooksDeclaration, TurnHooksImplementation>()(ROLEPLAY_HOOKS_POINT, "扮演时机", "anywhere");
 /** 骰子的来源与判法；写进服务端入口。 */
 export const diceProvider = helper<DiceProviderDeclaration, DiceProviderImplementation>()(ROLEPLAY_DICE_POINT, "骰子来源", "anywhere");
+/** 开放给卡片界面调用的方法；只有写明 `cardCallable: true` 的调得到。写进服务端入口。 */
+export const cardServices = helper<CardServicesDeclaration, CardServicesImplementation>()(ROLEPLAY_CARD_SERVICES_POINT, "卡片服务", "anywhere");
 /** 舞台上的一块界面；写进浏览器入口。 */
 export const stageWidget = helper<StageWidgetDeclaration, StageWidgetImplementation>()(ROLEPLAY_WIDGETS_POINT, "舞台界面", "browser");

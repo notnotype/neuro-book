@@ -13,7 +13,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
-import {contextPoint, dicePoint, hooksPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, roleplayKey, rulesetsPoint} from "../shared/points";
+import {cardServicesPoint, contextPoint, dicePoint, hooksPoint, ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, roleplayKey, rulesetsPoint} from "../shared/points";
 import {checkedRegexPoint, Extensions} from "./extensions";
 import {createRoleplayRoutes} from "./routes";
 import {runRule} from "./rules";
@@ -24,7 +24,7 @@ import {worldReader} from "./world-notes";
 
 export const roleplayBackendPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [contextPoint, dicePoint, hooksPoint, checkedRegexPoint, rulesetsPoint],
+    contributionPoints: [cardServicesPoint, contextPoint, dicePoint, hooksPoint, checkedRegexPoint, rulesetsPoint],
     entries: [defineEntry({
         id: "server",
         location: "server",
@@ -32,7 +32,7 @@ export const roleplayBackendPlugin: PluginDefinition = {
         dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: modelsKey, required: false}],
         provides: [roleplayKey],
         remoteProvides: [roleplayContract],
-        receives: [ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT],
+        receives: [ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -99,6 +99,12 @@ export const roleplayBackendPlugin: PluginDefinition = {
                         resettle: ({game}) => service.resettle(game),
                         setAutoState: ({game, on}) => service.setAutoState(game, on),
                         tryRule:({sample, ...rule}) => ({ok: true as const, value: runRule(sample, rule)}),
+                        setFrontend: ({game, ...change}) => service.setFrontend(game, change),
+                        cardCall: async ({game, method, params, gesture}) => ({ok: true as const, value: await service.cards.call(game, method, params, gesture)}),
+                        cardReport: async ({game, items}) => {
+                            await service.cards.report(game, items);
+                            return {ok: true as const, value: {}};
+                        },
                         extract: ({game, nodes}, call) => service.extract(game, nodes, call.signal),
                     },
                     events: {
