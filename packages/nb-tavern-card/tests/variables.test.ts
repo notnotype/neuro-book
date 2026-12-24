@@ -62,6 +62,18 @@ describe("读出变量", () => {
         expect(read([])).toEqual([]);
     });
 
+    test("`[initvar]` 条目不算设定，记进去掉的变量脚本；旁边的条目照收", () => {
+        const names = (entries: readonly object[]) => {
+            const result = readCard(new TextEncoder().encode(JSON.stringify({...SAMPLE_CARD, data: {...SAMPLE_CARD.data, character_book: {entries}}})));
+            if (!result.ok) throw new Error(result.code);
+            return {lore: result.card.entries.map((entry) => entry.name), removed: result.report.removed.find((item) => item.group === "variables")?.count ?? 0};
+        };
+        const plainEntry = {keys: ["灯塔"], comment: "灯塔", content: "塔顶的灯七年没亮过。"};
+        const before = names([plainEntry]);
+        expect(before.lore).toEqual(["灯塔"]);
+        expect(names([init("金币: 3"), plainEntry])).toEqual({lore: ["灯塔"], removed: before.removed + 1});
+    });
+
     test("数量、深度与长度有上限，很大的一份也很快读完", () => {
         expect(read([init(Array.from({length: 500}, (_v, index) => `v${index}: ${index}`).join("\n"))])).toHaveLength(VARIABLES_MAX);
         const started = performance.now();

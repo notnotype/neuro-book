@@ -6,6 +6,7 @@ import type {Component} from "vue";
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type CacheMeter from "nbook/plugins/roleplay/web/components/CacheMeter.vue";
 import type CardCover from "nbook/plugins/roleplay/web/components/CardCover.vue";
+import type CheckCard from "nbook/plugins/roleplay/web/components/CheckCard.vue";
 import type CardShelf from "nbook/plugins/roleplay/web/components/CardShelf.vue";
 import type DeleteDialog from "nbook/plugins/roleplay/web/components/DeleteDialog.vue";
 import type HarvestDialog from "nbook/plugins/roleplay/web/components/HarvestDialog.vue";
@@ -13,6 +14,10 @@ import type ImportDialog from "nbook/plugins/roleplay/web/components/ImportDialo
 import type LibraryRail from "nbook/plugins/roleplay/web/components/LibraryRail.vue";
 import type LoreIsland from "nbook/plugins/roleplay/web/components/LoreIsland.vue";
 import type NameDialog from "nbook/plugins/roleplay/web/components/NameDialog.vue";
+import type PanelSection from "nbook/plugins/roleplay/web/components/PanelSection.vue";
+import type PlayMode from "nbook/plugins/roleplay/web/components/PlayMode.vue";
+import type SecretsPanel from "nbook/plugins/roleplay/web/components/SecretsPanel.vue";
+import type VarsPanel from "nbook/plugins/roleplay/web/components/VarsPanel.vue";
 import type RoleplayStage from "nbook/plugins/roleplay/web/components/RoleplayStage.vue";
 import type RulesDialog from "nbook/plugins/roleplay/web/components/RulesDialog.vue";
 import type RollLine from "nbook/plugins/roleplay/web/components/RollLine.vue";
@@ -26,7 +31,7 @@ import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue"
 import type WidgetSlot from "nbook/plugins/roleplay/web/components/WidgetSlot.vue";
 
 import {withRoleplayText} from "./roleplay-text";
-import {CACHE, CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, STATE} from "./samples";
+import {CACHE, CANDIDATES, CARDS, CHECK, CHECKED, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, SECRETS, STATE, VARS} from "./samples";
 
 const KINDS = ["人物", "地点", "物品", "组织", "物种"];
 const stage = {game: GAME, nodes: GAME.nodes};
@@ -56,6 +61,61 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withRoleplayText(createSubjectFixture<typeof RollLine>((await import("nbook/plugins/roleplay/web/components/RollLine.vue")).default)),
     }),
+    defineLabFixture<typeof CheckCard>({
+        component: "CheckCard",
+        scenes: [
+            {id: "waiting", label: "等玩家掷：难度、有利、成败各会怎样", input: {props: {check: CHECK}}},
+            {id: "blind", label: "暗骰，不利", input: {props: {check: {...CHECK, label: "听出他在撒谎", expr: "2d20kl1>=12", stakes: "", visibility: "blind"}}}},
+            {id: "opposed", label: "对抗，正在掷", input: {props: {check: {...CHECK, label: "扳手腕", expr: "1d20+3 vs 1d20+5"}, busy: true}}},
+            {id: "success", label: "掷完：成功", input: {props: {check: CHECK, roll: CHECKED.roll}}},
+            {id: "failure", label: "掷完：失败", input: {props: {check: CHECK, roll: {...CHECKED.roll, dice: [3, 5], total: 7, outcome: "failure"}}}},
+            {id: "blind-done", label: "暗骰掷完：不说结果", input: {props: {check: {...CHECK, visibility: "blind"}, roll: {text: CHECK.expr, dice: [], bonus: 0, total: 0, visibility: "blind"}}}},
+            {id: "no-model", label: "没有模型：掷不了", input: {props: {check: CHECK, problem: "还没有选模型"}}},
+            {id: "english", label: "英文界面", input: {props: {check: {...CHECK, label: "Pick the lock", who: "Lin Yan", stakes: "On a failure the noise carries downstairs."}}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof CheckCard>((await import("nbook/plugins/roleplay/web/components/CheckCard.vue")).default, {frame: "w-full p-4", events: ["roll", "skip"]})),
+    }),
+    defineLabFixture<typeof PlayMode>({
+        component: "PlayMode",
+        scenes: [
+            {id: "simulate", label: "推演优先", input: {props: {mode: "simulate"}}},
+            {id: "locked", label: "主持在写：不能换", input: {props: {mode: "narrate", locked: true}}},
+            {id: "english", label: "英文界面", input: {props: {mode: "narrate"}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof PlayMode>((await import("nbook/plugins/roleplay/web/components/PlayMode.vue")).default, {class: "w-72", events: ["mode"]})),
+    }),
+    defineLabFixture<typeof PanelSection>({
+        component: "PanelSection",
+        scenes: [
+            {id: "open", label: "展开着，带数目", input: {props: {title: "规则变量", count: 7}}},
+            {id: "english", label: "英文界面", input: {props: {title: "Rule variables"}}},
+        ],
+        load: async () => {
+            const subject = (await import("nbook/plugins/roleplay/web/components/PanelSection.vue")).default;
+            const bound = defineComponent({name: "PanelSectionFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, attrs, {default: () => h("p", {style: "margin: 0"}, "生命 14/20")})});
+            return withRoleplayText(createSubjectFixture<typeof PanelSection>(bound as unknown as typeof PanelSection, {class: "w-72"}));
+        },
+    }),
+    defineLabFixture<typeof VarsPanel>({
+        component: "VarsPanel",
+        scenes: [
+            {id: "changed", label: "几种样式，这一段变了几项", input: {props: {vars: VARS, ruleset: {id: "nbook.roleplay.d20", title: "通用二十面骰"}, rulesets: GAME.rulesets}}},
+            {id: "none", label: "没有选规则包", input: {props: {vars: [], ruleset: null, rulesets: GAME.rulesets}}},
+            {id: "gone", label: "在用的规则包插件停了；主持在写", input: {props: {vars: VARS.slice(0, 3), ruleset: {id: "acme.tide", title: "潮汐规则"}, rulesets: GAME.rulesets, locked: true}}},
+            {id: "english", label: "英文界面", input: {props: {vars: VARS, ruleset: null, rulesets: GAME.rulesets}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof VarsPanel>((await import("nbook/plugins/roleplay/web/components/VarsPanel.vue")).default, {class: "w-72", events: ["edit", "revert", "ruleset"]})),
+    }),
+    defineLabFixture<typeof SecretsPanel>({
+        component: "SecretsPanel",
+        scenes: [
+            {id: "secrets", label: "一条误信的，一条绝密盖着", input: {props: {secrets: SECRETS}}},
+            {id: "empty", label: "还没有秘密", input: {props: {secrets: []}}},
+            {id: "locked", label: "主持在写：不能改", input: {props: {secrets: SECRETS, locked: true}}},
+            {id: "english", label: "英文界面", input: {props: {secrets: SECRETS}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof SecretsPanel>((await import("nbook/plugins/roleplay/web/components/SecretsPanel.vue")).default, {class: "w-72", events: ["edit", "revert"]})),
+    }),
     defineLabFixture<typeof WidgetSlot>({
         component: "WidgetSlot",
         scenes: [
@@ -74,13 +134,16 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "playing", label: "演到一半：扉页、几种段、采摘条", input: {model: {compose: "", as: "user"}, props: stage}},
             {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: "", folding: false, simulating: false, check: null}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
+            {id: "check", label: "推演优先：停在检定上等玩家掷", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, mode: "simulate", check: CHECK, picks: 0}, nodes: GAME.nodes.slice(0, 2)}}},
+            {id: "rolled", label: "掷完了，正文还没来", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, mode: "simulate", run: {kind: "reply", text: "", folding: false, simulating: false, check: CHECKED}, picks: 0}, nodes: GAME.nodes.slice(0, 2)}}},
+            {id: "simulating", label: "正在推演", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, mode: "simulate", run: {kind: "reply", text: "", folding: false, simulating: true, check: null}, picks: 0}, nodes: GAME.nodes.slice(0, 2)}}},
             {id: "failed", label: "没有回复：原因与再试一次", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, picks: 0}, nodes: GAME.nodes.slice(0, 2), failure: "网络断开了"}}},
             {id: "no-model", label: "没有模型", input: {model: {compose: "写好的话留着", as: "director"}, props: {...stage, problem: "还没有选模型"}}},
             {id: "blank", label: "空白开局，没有段", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, nodes: [], head: null, picks: 0, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}, nodes: []}}},
             {id: "long", label: "前面还有没带来的段", input: {model: {compose: "", as: "user"}, props: {...stage, earlier: 48}}},
             {id: "english", label: "英文界面", input: {model: {compose: "", as: "user"}, props: stage}},
         ],
-        load: async () => withRoleplayText(createSubjectFixture<typeof RoleplayStage>((await import("nbook/plugins/roleplay/web/components/RoleplayStage.vue")).default, {class: "h-full w-full", events: ["send", "proceed", "stop", "turn", "retry", "fork", "pick", "rewrite", "earlier", "shelf", "lore", "models", "clear-picks", "harvest"]})),
+        load: async () => withRoleplayText(createSubjectFixture<typeof RoleplayStage>((await import("nbook/plugins/roleplay/web/components/RoleplayStage.vue")).default, {class: "h-full w-full", events: ["send", "proceed", "stop", "turn", "retry", "fork", "pick", "rewrite", "earlier", "shelf", "lore", "models", "clear-picks", "harvest", "roll-check", "skip-check"]})),
     }),
     defineLabFixture<typeof StageTurn>({
         component: "StageTurn",
@@ -93,6 +156,7 @@ export const fixtures: LabFixture[] = [
             {id: "locked", label: "主持在写：走向的操作停用", input: {props: {node: REPLY, speaker: "沈砚", locked: true}}},
             {id: "rich", label: "思考折着，对白、动作、播报与遮住的剧透", input: {props: {node: RICH, speaker: "沈砚", here: true}}},
             {id: "rolled", label: "掷了骰子、带一句场外话", input: {props: {node: ROLLED, speaker: "林砚"}}},
+            {id: "checked", label: "照推演写的：检定结果在上，重来有两种", input: {props: {node: {...REPLY, simulated: true, check: CHECKED}, speaker: "沈砚", here: true}}},
             {id: "untrusted", label: "带标记与超长串的外来文字：原样当文字", input: {props: {node: {...REPLY, text: `<img src=x onerror=alert(1)> [链接](https://example.com)\n${"长".repeat(40)}${"x".repeat(300)}`}, speaker: "名字特别长特别长特别长特别长特别长的角色"}}},
             {id: "english", label: "英文界面", input: {props: {node: REPLY, speaker: "Shen Yan"}}},
         ],
@@ -114,6 +178,7 @@ export const fixtures: LabFixture[] = [
             {id: "empty", label: "还没写", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", loreCount: 4, loreChars: 1240}}},
             {id: "director", label: "导演旁白，写了一段", input: {model: {modelValue: DIRECTED.text, as: "director"}, props: {player: "林砚"}}},
             {id: "running", label: "主持在写", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", running: true}}},
+            {id: "waiting", label: "停在检定上", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", waiting: true}}},
             {id: "no-model", label: "没有模型", input: {model: {modelValue: "写好的话留着", as: "user"}, props: {player: "林砚", problem: "还没有选模型"}}},
             {id: "english", label: "英文界面", input: {model: {modelValue: "", as: "user"}, props: {player: "Lin Yan", loreCount: 4, loreChars: 1240}}},
         ],
@@ -152,7 +217,7 @@ export const fixtures: LabFixture[] = [
             {id: "no-game", label: "还没有局", input: {model: {tab: "lore"}, props: {game: null}}},
             {id: "english", label: "英文界面", input: {model: {tab: "lore"}, props: {game: GAME, project: {id: "p", title: "Star Flaw"}}}},
         ],
-        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules", "edit", "revert", "resettle", "auto", "unpick", "harvest"]})),
+        load: async () => withRoleplayText(createSubjectFixture<typeof LoreIsland>((await import("nbook/plugins/roleplay/web/components/LoreIsland.vue")).default, {class: "h-full w-full", events: ["switch", "use-project", "save", "load", "rename", "delete", "rules", "edit", "revert", "resettle", "auto", "unpick", "harvest", "mode", "ruleset"]})),
     }),
     defineLabFixture<typeof StatePanel>({
         component: "StatePanel",

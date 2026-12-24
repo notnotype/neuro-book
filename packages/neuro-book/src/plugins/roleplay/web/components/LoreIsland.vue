@@ -3,12 +3,15 @@ import {Button, IconButton, Input, OverlayScrollbar, Switch, Tabs} from "@notnot
 import {computed, ref} from "vue";
 
 import {NAME_MAX} from "../../shared/contracts";
-import type {GameView, LoreRow, SaveView} from "../../shared/contracts";
+import type {GameView, LoreRow, Mode, SaveView} from "../../shared/contracts";
 import type {StateChange, StateTarget} from "../../shared/state";
 import type {IslandTab} from "../desk";
 import {useRoleplayText} from "../text";
 import CacheMeter from "./CacheMeter.vue";
+import PlayMode from "./PlayMode.vue";
+import SecretsPanel from "./SecretsPanel.vue";
 import StatePanel from "./StatePanel.vue";
+import VarsPanel from "./VarsPanel.vue";
 import WidgetSlot from "./WidgetSlot.vue";
 import {widgetContext} from "../widgets";
 import type {StageWidget} from "../widgets";
@@ -42,6 +45,8 @@ const emit = defineEmits<{
     (e: "rename", save: SaveView): void;
     (e: "delete", save: SaveView): void;
     (e: "rules"): void;
+    (e: "mode", mode: Mode): void;
+    (e: "ruleset", id: string | null): void;
 }>();
 
 const text = useRoleplayText();
@@ -58,7 +63,7 @@ const groups = computed(() => [
 const noteOf = (row: LoreRow): string => (row.state === "constant" ? text("island.constant") : row.state === "pinned" ? text("island.pinned") : row.words.length > 0 ? text("island.words", {words: row.words.slice(0, 6).join("、")}) : "");
 const share = computed(() => (props.game === null || props.game.lore.limit === 0 ? 0 : Math.min(1, props.game.lore.chars / props.game.lore.limit)));
 const defaultName = computed(() => text("island.defaultSave", {count: props.game?.rounds ?? 0}));
-const locked = computed(() => props.game?.run !== null);
+const locked = computed(() => props.game === null || props.game.run !== null || props.game.check !== null);
 const at = computed(() => (props.tabsAt instanceof HTMLElement ? props.tabsAt : null));
 
 function save(): void {
@@ -77,7 +82,10 @@ function save(): void {
         <div ref="scroller" class="rp-island__scroll" tabindex="-1">
             <p v-if="game === null" class="rp-island__note">{{ text("island.noGame") }}</p>
             <div v-else-if="tab === 'now'" class="rp-island__page" role="tabpanel" :aria-label="text('island.now')">
+                <PlayMode :mode="game.mode" :locked="locked" @mode="(mode) => emit('mode', mode)" />
                 <StatePanel :state="game.state" :problem="stateProblem" :locked="locked" @edit="(change) => emit('edit', change)" @revert="(target) => emit('revert', target)" @resettle="emit('resettle')" @auto="(on) => emit('auto', on)" />
+                <VarsPanel :vars="game.state.vars" :ruleset="game.ruleset" :rulesets="game.rulesets" :locked="locked" @edit="(change) => emit('edit', change)" @revert="(target) => emit('revert', target)" @ruleset="(id) => emit('ruleset', id)" />
+                <SecretsPanel :secrets="game.state.secrets" :locked="locked" @edit="(change) => emit('edit', change)" @revert="(target) => emit('revert', target)" />
                 <WidgetSlot v-for="widget in widgets.filter((item) => item.placement === 'side')" :key="widget.id" :widget="widget" :context="widgetContext(game)" />
             </div>
             <div v-else-if="tab === 'lore'" class="rp-island__page" role="tabpanel" :aria-label="text('island.lore')">

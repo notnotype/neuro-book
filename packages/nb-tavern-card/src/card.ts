@@ -8,7 +8,7 @@ import type {Removed, RemovedGroup} from "./clean";
 import {CARD_LIMITS} from "./limits";
 import type {CardLimits} from "./limits";
 import type {LoreEntry, LoreLogic} from "./lore";
-import {readVariables} from "./variables";
+import {isInitialValues, readVariables} from "./variables";
 import type {CardVariable} from "./variables";
 import {isPng, readCardChunks} from "./png";
 
@@ -162,6 +162,10 @@ function readEntries(raw: unknown, cleaner: Cleaner): {entries: LoreEntry[]; emp
     let disabled = 0;
     list.forEach((item, index) => {
         if (!isObject(item)) return;
+        if (isInitialValues(item)) {
+            cleaner.add("variables", text(item["content"]));
+            return;
+        }
         const extensions = isObject(item["extensions"]) ? item["extensions"] : {};
         const words = [...(Array.isArray(item["keys"]) ? strings(item["keys"]) : strings(item["key"]))];
         const second = Array.isArray(item["secondary_keys"]) ? strings(item["secondary_keys"]) : strings(item["keysecondary"]);

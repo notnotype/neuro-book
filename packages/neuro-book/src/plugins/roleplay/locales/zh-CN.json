@@ -82,7 +82,8 @@
         "tryAgain": "再试一次",
         "waiting": "主持还没有回复",
         "folding": "正在收拢前情…",
-        "secret": "剧透，点开看"
+        "secret": "剧透，点开看",
+        "simulating": "正在推演…"
     },
     "turn": {
         "opening": "开场",
@@ -104,7 +105,11 @@
         "hint": "例如：他更冷淡一点",
         "hintLabel": "重来的要求",
         "thought": "思考 {{count}} 字",
-        "rolls": "检定结果"
+        "rolls": "检定结果",
+        "restyle": "换写法",
+        "restyleHint": "结局与点数不变",
+        "resimulate": "重新推演",
+        "resimulateHint": "重新决定发生什么"
     },
     "composer": {
         "user": "角色发言",
@@ -122,7 +127,8 @@
         "picks": "已采摘 {{count}} 段",
         "clear": "清空",
         "preview": "收拢入书",
-        "label": "写下这一轮"
+        "label": "写下这一轮",
+        "waiting": "先掷骰，或放下这次检定"
     },
     "island": {
         "now": "此刻",
@@ -424,5 +430,60 @@
             "failure": "失败",
             "fumble": "大失败"
         }
+    },
+    "mode": {
+        "title": "叙事方式",
+        "narrate": "叙事优先",
+        "narrateHint": "叙事优先：先写正文，写完再记变化",
+        "simulate": "推演优先",
+        "simulateHint": "推演优先：先按规则推演、掷检定，再写正文"
+    },
+    "check": {
+        "title": "检定：{{name}}",
+        "who": "{{name}} 的检定",
+        "atLeast": "难度 {{value}}",
+        "atMost": "不超过 {{value}}",
+        "against": "对抗 {{dice}}",
+        "advantage": "有利",
+        "disadvantage": "不利",
+        "blind": "暗骰",
+        "whisper": "只有你知道",
+        "roll": "掷骰",
+        "rollHidden": "掷暗骰",
+        "skip": "放下"
+    },
+    "vars": {
+        "title": "规则变量",
+        "ruleset": "规则包",
+        "noRules": "不用规则包",
+        "unknown": "算不出",
+        "yes": "是",
+        "no": "否"
+    },
+    "secrets": {
+        "title": "秘密与知情",
+        "empty": "还没有记下秘密",
+        "add": "记一条秘密",
+        "name": "标题",
+        "text": "真相是什么",
+        "levelLabel": "保密程度",
+        "level": {
+            "common": "常识",
+            "trade": "行内",
+            "secret": "保密",
+            "topSecret": "绝密"
+        },
+        "state": {
+            "knows": "知道",
+            "believes_false": "误信",
+            "unaware": "不知道"
+        },
+        "turn": "{{name}}：{{now}}，点一下改成{{next}}",
+        "edit": "改“{{name}}”",
+        "revert": "撤回“{{name}}”",
+        "show": "绝密，点开看",
+        "belief": "{{name}}以为的",
+        "addBelief": "写下此人以为的",
+        "believes": "以为：{{text}}"
     }
 }

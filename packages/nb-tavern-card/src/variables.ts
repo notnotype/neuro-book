@@ -258,6 +258,11 @@ function collect(value: unknown, path: readonly string[], found: Map<string, Car
     found.set(key, {key, label: path.slice(-2).join(" · ").slice(0, LABEL_MAX), ...kind, ...(note === "" ? {} : {note})});
 }
 
+/** 名字里带 `[initvar]` 的条目：正文是变量的初值，不是给主持看的设定。 */
+export function isInitialValues(entry: Json): boolean {
+    return /\[initvar\]/iu.test(`${text(entry["comment"])} ${text(entry["name"])}`);
+}
+
 /** `data` 是卡、`book` 是其中的世界书：都是清洗之前的原文。 */
 export function readVariables(data: Json, book: Json): CardVariable[] {
     const raw = book["entries"];
@@ -267,7 +272,7 @@ export function readVariables(data: Json, book: Json): CardVariable[] {
         const body = text(entry["content"]);
         const inner = blocksOf(body);
         if (inner.length > 0) sources.push(...inner);
-        else if (/\[initvar\]/iu.test(`${text(entry["comment"])} ${text(entry["name"])}`)) sources.push(body);
+        else if (isInitialValues(entry)) sources.push(body);
     }
     for (const field of ["first_mes", "description", "scenario"]) sources.push(...blocksOf(text(data[field])));
     const found = new Map<string, CardVariable>();

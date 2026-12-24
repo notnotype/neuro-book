@@ -6,12 +6,14 @@ import {coverUrl} from "../../shared/contracts";
 import type {GameView, StageNode} from "../../shared/contracts";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
+import CheckCard from "./CheckCard.vue";
 import StageComposer from "./StageComposer.vue";
 import StageProse from "./StageProse.vue";
 import StageTurn from "./StageTurn.vue";
 import WidgetSlot from "./WidgetSlot.vue";
 import {widgetContext} from "../widgets";
 import type {StageWidget} from "../widgets";
+import type {RetryMode} from "../desk";
 import "../roleplay.css";
 
 /** 剧场（同名 .md）。 */
@@ -37,7 +39,9 @@ const emit = defineEmits<{
     (e: "proceed"): void;
     (e: "stop"): void;
     (e: "turn", node: string): void;
-    (e: "retry", node: string, hint: string): void;
+    (e: "retry", node: string, hint: string, mode?: RetryMode): void;
+    (e: "roll-check"): void;
+    (e: "skip-check"): void;
     (e: "fork", node: string): void;
     (e: "pick", node: string, picked: boolean): void;
     (e: "rewrite", node: string, text: string): void;
@@ -56,10 +60,18 @@ const dockHeight = ref(140);
 const atEnd = ref(true);
 const running = computed(() => props.game.run !== null);
 const active = computed(() => props.game.lore.rows.filter((row) => row.state === "constant" || row.state === "pinned" || row.state === "key" || row.state === "project"));
+const waiting = computed(() => !running.value && props.game.check !== null);
+/** 走向不能动：主持在写，或停在一次检定上。 */
+const held = computed(() => running.value || waiting.value);
+/** 掷骰的按钮随卡片换掉：焦点先交给正文，不落到页面上。 */
+function rollCheck(): void {
+    emit("roll-check");
+    scroller.value?.focus({preventScroll: true});
+}
 const words = computed(() => active.value.flatMap((row) => row.words));
 const last = computed(() => props.nodes.at(-1) ?? null);
 /** 末尾是玩家的话，没有人在写：上次没有得到回复。 */
-const unanswered = computed(() => !running.value && last.value !== null && (last.value.kind === "user" || last.value.kind === "director"));
+const unanswered = computed(() => !held.value && last.value !== null && (last.value.kind === "user" || last.value.kind === "director"));
 const speakerOf = (node: StageNode): string => (node.kind === "user" ? props.game.player.name : props.game.card.name);
 
 const FOLLOW_PX = 80;
@@ -77,7 +89,7 @@ function toEnd(): void {
  * ← → 翻末尾那一段的版本：焦点在正文里，或执笔台还空着时。只翻已有的，不发请求；写着字、在别的控件里时方向键照旧归它们。
  */
 function onKey(event: KeyboardEvent): void {
-    if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || running.value) return;
+    if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || held.value) return;
     const target = event.target as HTMLElement;
     const box = target.closest("textarea, input");
     if (box !== null ? props.compose !== "" || box.closest("[data-rp-composer]") === null : target.closest("[data-rp-composer]") !== null) return;
@@ -95,7 +107,7 @@ watch(() => last.value?.id, () => void nextTick(() => {
 watch([() => props.game.id, () => last.value?.id], ([game, end], [previousGame, previousEnd]) => {
     if (game !== previousGame || end !== previousEnd) void nextTick(toEnd);
 });
-watch([() => props.streaming, running, () => props.failure], () => {
+watch([() => props.streaming, running, waiting, () => props.game.run?.check ?? null, () => props.failure], () => {
     if (atEnd.value) void nextTick(toEnd);
 });
 /** 前面接上更早的段时，按长出来的高度把滚动位置往下挪，眼前的字不动。 */
@@ -144,19 +156,21 @@ onBeforeUnmount(() => observer?.disconnect());
                     :speaker="speakerOf(node)"
                     :words="node.kind === 'director' ? [] : words"
                     :here="node.id === game.head"
-                    :locked="running"
+                    :locked="held"
                     :off="game.rules.off"
                     @turn="(id: string) => emit('turn', id)"
-                    @retry="(hint: string) => emit('retry', node.id, hint)"
+                    @retry="(hint: string, mode?: RetryMode) => emit('retry', node.id, hint, mode)"
                     @fork="emit('fork', node.id)"
                     @pick="(picked: boolean) => emit('pick', node.id, picked)"
                     @rewrite="(value: string) => emit('rewrite', node.id, value)"
                 />
+                <CheckCard v-if="waiting && game.check !== null" :check="game.check" :busy="sending" :problem="problem" @roll="rollCheck" @skip="emit('skip-check')" />
                 <article v-if="running" class="rp-writing" data-rp-writing>
-                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ game.run?.folding ? text("stage.folding") : text("stage.writing") }}</span></header>
+                    <CheckCard v-if="game.run !== null && game.run.check !== null" :check="game.run.check" :roll="game.run.check.roll" />
+                    <header class="rp-writing__head"><span class="rp-writing__dot" aria-hidden="true" /><span role="status">{{ game.run?.folding ? text("stage.folding") : game.run?.simulating ? text("stage.simulating") : text("stage.writing") }}</span></header>
                     <StageProse v-if="streaming !== ''" :text="streaming" :off="game.rules.off" />
                 </article>
-                <div v-else-if="failure !== '' || unanswered" class="rp-stage__failed" :role="failure === '' ? 'status' : 'alert'" data-rp-failure>
+                <div v-else-if="!waiting && (failure !== '' || unanswered)" class="rp-stage__failed" :role="failure === '' ? 'status' : 'alert'" data-rp-failure>
                     <span>{{ failure === "" ? text("stage.waiting") : text("stage.failed", {reason: failure}) }}</span>
                     <Button size="sm" variant="secondary" data-rp-again @click="emit('proceed')">{{ text("stage.tryAgain") }}</Button>
                 </div>
@@ -184,6 +198,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 :lore-count="active.length"
                 :lore-chars="game.lore.chars"
                 :running="running"
+                :waiting="waiting"
                 :sending="sending"
                 :problem="problem"
                 @update:model-value="(value: string) => emit('update:compose', value)"

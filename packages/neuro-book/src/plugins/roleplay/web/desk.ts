@@ -22,6 +22,8 @@ export type Prompt =
     | {readonly kind: "rename-game"; readonly game: GameSummary}
     | {readonly kind: "rename-save"; readonly save: SaveView};
 
+/** 重来时只换写法，还是重新推演。 */
+export type RetryMode = "restyle" | "resimulate";
 export type IslandTab = "now" | "lore" | "saves";
 
 export interface Desk {

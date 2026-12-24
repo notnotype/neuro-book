@@ -5,7 +5,7 @@ import type {Roll} from "../../shared/rules";
 import {useRoleplayText} from "../text";
 
 /** 一次掷骰写成一行（同名 .md）。 */
-const props = withDefaults(defineProps<{roll: Roll; tag?: string}>(), {tag: "div"});
+const props = withDefaults(defineProps<{roll: Roll; tag?: string; /** 旁边已经写了成败，这一行不再写。 */ told?: boolean}>(), {tag: "div", told: false});
 
 const text = useRoleplayText();
 const FACES_MAX = 12;
@@ -24,7 +24,7 @@ const bonus = computed(() => (props.roll.bonus === 0 ? "" : props.roll.bonus > 0
         <template v-else>
             <strong>{{ roll.total }}</strong>
             <span v-if="roll.against !== undefined" class="rp-roll__note">{{ text("roll.against", {total: roll.against}) }}</span>
-            <span v-if="roll.outcome !== undefined" class="rp-roll__outcome">{{ text(`roll.outcome.${roll.outcome}`) }}</span>
+            <span v-if="roll.outcome !== undefined && !told" class="rp-roll__outcome">{{ text(`roll.outcome.${roll.outcome}`) }}</span>
             <span v-if="faces.length > 0" class="rp-roll__faces"><template v-for="(face, index) in faces" :key="index"><component :is="face.out ? 's' : 'span'">{{ face.value }}</component>{{ " " }}</template>{{ roll.dice.length > FACES_MAX ? "… " : "" }}{{ bonus }}</span>
             <span v-if="roll.visibility === 'whisper'" class="rp-roll__note">{{ text("roll.whisper") }}</span>
         </template>

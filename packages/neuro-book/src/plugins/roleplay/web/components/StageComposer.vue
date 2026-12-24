@@ -14,9 +14,11 @@ const props = withDefaults(defineProps<{
     loreChars?: number;
     running?: boolean;
     sending?: boolean;
+    /** 停在一次检定上：先掷完或放下才能接着说。 */
+    waiting?: boolean;
     /** 没有可用的模型时的原因；空是有。 */
     problem?: string;
-}>(), {loreCount: 0, loreChars: 0, running: false, sending: false, problem: ""});
+}>(), {loreCount: 0, loreChars: 0, running: false, sending: false, waiting: false, problem: ""});
 
 const emit = defineEmits<{
     (e: "update:modelValue", value: string): void;
@@ -33,7 +35,7 @@ const root = ref<HTMLElement | null>(null);
 defineExpose({focus: () => root.value?.querySelector("textarea")?.focus()});
 const modes = computed(() => [{value: "user", label: text("composer.user")}, {value: "director", label: text("composer.director")}]);
 const empty = computed(() => props.modelValue.trim() === "");
-const blocked = computed(() => props.running || props.sending || props.problem !== "");
+const blocked = computed(() => props.running || props.waiting || props.sending || props.problem !== "");
 
 function onKey(event: KeyboardEvent): void {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -57,6 +59,7 @@ function onKey(event: KeyboardEvent): void {
                     <Button size="sm" variant="secondary" data-rp-open-models @click="emit('models')">{{ text("composer.openModels") }}</Button>
                 </template>
                 <Button v-else-if="running" size="sm" variant="secondary" icon-class="i-lucide-square" data-rp-stop @click="emit('stop')">{{ text("composer.stop") }}</Button>
+                <span v-else-if="waiting" class="rp-composer__problem" data-rp-waiting>{{ text("composer.waiting") }}</span>
                 <template v-else>
                     <Button size="sm" variant="ghost" :disabled="blocked" data-rp-proceed @click="emit('proceed')">{{ text("composer.proceed") }}</Button>
                     <Button size="sm" variant="primary" :disabled="blocked || empty" data-rp-send @click="emit('send')">{{ text("composer.send") }}</Button>

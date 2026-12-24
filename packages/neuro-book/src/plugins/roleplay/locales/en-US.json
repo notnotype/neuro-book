@@ -82,7 +82,8 @@
         "tryAgain": "Try again",
         "waiting": "The host has not replied yet",
         "folding": "Folding earlier parts…",
-        "secret": "Spoiler, select to show"
+        "secret": "Spoiler, select to show",
+        "simulating": "Working out what happens…"
     },
     "turn": {
         "opening": "Opening",
@@ -104,7 +105,11 @@
         "hint": "For example: make him colder",
         "hintLabel": "Note for the redo",
         "thought": "Thinking, {{count}} chars",
-        "rolls": "Roll results"
+        "rolls": "Roll results",
+        "restyle": "Rewrite only",
+        "restyleHint": "Same outcome and dice",
+        "resimulate": "Replay events",
+        "resimulateHint": "Decide again what happens"
     },
     "composer": {
         "user": "In character",
@@ -122,7 +127,8 @@
         "picks": "{{count}} picked",
         "clear": "Clear",
         "preview": "Gather into book",
-        "label": "Write this round"
+        "label": "Write this round",
+        "waiting": "Roll first, or set this check aside"
     },
     "island": {
         "now": "Now",
@@ -424,5 +430,60 @@
             "failure": "Failure",
             "fumble": "Fumble"
         }
+    },
+    "mode": {
+        "title": "Story mode",
+        "narrate": "Narrate first",
+        "narrateHint": "Narrate first: Write the scene, then record changes",
+        "simulate": "Simulate first",
+        "simulateHint": "Simulate first: Apply rules and checks, then write the scene"
+    },
+    "check": {
+        "title": "Check: {{name}}",
+        "who": "{{name}}’s check",
+        "atLeast": "Difficulty {{value}}",
+        "atMost": "{{value}} or less",
+        "against": "Against {{dice}}",
+        "advantage": "Advantage",
+        "disadvantage": "Disadvantage",
+        "blind": "Hidden roll",
+        "whisper": "Only you know",
+        "roll": "Roll",
+        "rollHidden": "Roll hidden",
+        "skip": "Set aside"
+    },
+    "vars": {
+        "title": "Rule variables",
+        "ruleset": "Ruleset",
+        "noRules": "No ruleset",
+        "unknown": "Unknown",
+        "yes": "Yes",
+        "no": "No"
+    },
+    "secrets": {
+        "title": "Secrets and who knows",
+        "empty": "No secrets recorded yet",
+        "add": "Add a secret",
+        "name": "Title",
+        "text": "The truth",
+        "levelLabel": "Secrecy",
+        "level": {
+            "common": "Common",
+            "trade": "Insider",
+            "secret": "Secret",
+            "topSecret": "Top secret"
+        },
+        "state": {
+            "knows": "Knows",
+            "believes_false": "Misled",
+            "unaware": "Unaware"
+        },
+        "turn": "{{name}}: {{now}}, click to set {{next}}",
+        "edit": "Edit “{{name}}”",
+        "revert": "Undo “{{name}}”",
+        "show": "Top secret, click to read",
+        "belief": "What {{name}} believes",
+        "addBelief": "Add what they believe",
+        "believes": "Believes: {{text}}"
     }
 }

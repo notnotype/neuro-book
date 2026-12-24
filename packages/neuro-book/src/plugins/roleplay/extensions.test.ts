@@ -103,7 +103,13 @@ async function stage(...plugins: readonly PluginDefinition[]) {
     const application = await run("server", [owner, ...plugins]);
     const requests: ModelRequest[] = [];
     const replies: string[] = [];
+    const rulings: ModelRequest[] = [];
+    const answers: object[] = [];
     const port: ModelPort = {resolve: () => ({ok: true, info: {id: "p/m", contextWindow: 200_000, maxOutput: 8000, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request): Promise<ModelResponse> => {
+        if (request.tools[0]?.id === "roleplay.arbiter") {
+            rulings.push(request);
+            return {content: [], toolCalls: [{id: "a", tool: "roleplay.arbiter", args: (answers.shift() ?? {}) as never}], stopReason: "tool", usage: {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: null, complete: true}, model: "p/m"};
+        }
         requests.push(request);
         return {content: [{kind: "text", text: replies.shift() ?? "灯灭了。"}], toolCalls: [], stopReason: "stop", usage: {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: null, complete: true}, model: "p/m"};
     }})};
@@ -128,7 +134,7 @@ async function stage(...plugins: readonly PluginDefinition[]) {
         await waitUntil("这一轮写完", async () => (await view()).run === null);
         return view();
     };
-    return {application, service, clock, reports, requests, replies, game, view, play};
+    return {application, service, clock, reports, requests, replies, rulings, answers, game, view, play};
 }
 const textOf = (request: ModelRequest, from = 0, to?: number): string => request.messages.slice(from, to).flatMap((message) => message.content.map((block) => (block.kind === "text" ? block.text : ""))).join("\n");
 
@@ -210,6 +216,37 @@ describe("第三方插件的六个贡献点", () => {
         await table.service.goTo(table.game, after.nodes[0]!.id);
         await waitUntil("回退的通知", () => seen.length > 1);
         expect(seen).toEqual(["commit:灯灭了。", `rewind:${after.nodes[0]!.id}`]);
+    });
+
+    test("推演前后的时机：推演前看得到这一局的变量、留话给裁判；推演后看得到结论与检定、留话给主持；规则包与骰子来源一起用上", async () => {
+        const seen: unknown[] = [];
+        const table = await stage(almanac({dice: {face: () => 7}, hooks: {
+            beforeSimulate: ({vars}) => {
+                seen.push(vars);
+                return {note: "潮水正往上走。"};
+            },
+            afterSimulate: ({brief, check}) => {
+                seen.push([brief, check]);
+                return {note: "写慢一点。"};
+            },
+        }}));
+        expect((await table.service.setRuleset(table.game, "acme.almanac.tide")).ok).toBe(true);
+        expect((await table.service.setMode(table.game, "simulate")).ok).toBe(true);
+        table.answers.push({sceneBrief: "水漫过第一级石阶。", worldClockDelta: "", offscreenEvents: [], statePatch: {time: "", place: "", mood: "", cast: [], changes: []}, varPatch: [{op: "add", key: "潮位", value: "2"}], knowledgeEvents: [], checkRequest: {who: "陈默", label: "涉水", expr: "1d12", dc: 6, stakes: "", visibility: "public"}});
+        const waiting = await table.play("我下水。");
+        expect(waiting.check?.label).toBe("涉水");
+        expect(seen).toEqual([{潮位: 3}, ["水漫过第一级石阶。", "1d12>=6"]]);
+        const asked = textOf(table.rulings[0]!, -1);
+        expect(asked).toContain("潮水正往上走。");
+        expect(asked).toContain("涨潮时更难。");
+        expect(asked).not.toContain("写慢一点。");
+        expect((await table.service.rollCheck(table.game)).ok).toBe(true);
+        await waitUntil("掷完写好", async () => (await table.view()).run === null);
+        const after = await table.view();
+        expect(after.nodes.at(-1)!.check?.roll).toMatchObject({dice: [7], outcome: "success"});
+        expect(after.state.vars.find((item) => item.key === "潮位")).toMatchObject({value: 5, was: 3});
+        expect(textOf(table.requests[0]!, -1)).toContain("写慢一点。");
+        expect(table.rulings).toHaveLength(1);
     });
 
     test("抛错与不答的插件都只跳过自己：到时继续，这一轮照样写完", async () => {

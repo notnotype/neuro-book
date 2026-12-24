@@ -10,14 +10,17 @@ import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {Rules} from "../../shared/rules";
-import {CANDIDATES, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, STATE} from "../lab/samples";
+import {CANDIDATES, CHECK, CHECKED, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, SECRETS, STATE, VARS} from "../lab/samples";
+import CheckCard from "./CheckCard.vue";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
 import RoleplayStage from "./RoleplayStage.vue";
 import RulesDialog from "./RulesDialog.vue";
+import SecretsPanel from "./SecretsPanel.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
 import StatePanel from "./StatePanel.vue";
+import VarsPanel from "./VarsPanel.vue";
 
 const opened: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -282,5 +285,70 @@ describe("收拢入书", () => {
         await confirm("复制正文");
         expect(dialog.emitted("copy")![0]![0]).toContain("灯灭了一瞬");
         expect(dialog.emitted("confirm")).toBeUndefined();
+    });
+});
+
+describe("检定、变量与秘密", () => {
+    it("等掷的卡片写明难度、有利与代价；掷完写成败；暗骰不写；停在检定上时执笔台与走向都不能动", async () => {
+        const card = show(CheckCard, {check: CHECK});
+        for (const word of ["林砚", "撬开灯室的旧锁", "2d20kh1+2", "难度 15", "有利", "锁芯的响动"]) expect(card.text()).toContain(word);
+        await card.find("[data-rp-roll-check]").trigger("click");
+        await card.find("[data-rp-skip-check]").trigger("click");
+        expect([card.emitted("roll"), card.emitted("skip")]).toEqual([[[]], [[]]]);
+        expect(show(CheckCard, {check: CHECK, roll: CHECKED.roll}).find("[data-rp-check-outcome]").text()).toBe("成功");
+        const blind = show(CheckCard, {check: {...CHECK, visibility: "blind"}, roll: {text: CHECK.expr, dice: [], bonus: 0, total: 0, visibility: "blind"}});
+        expect(blind.text()).toContain("暗骰");
+        expect(blind.find("[data-rp-check-outcome]").exists()).toBe(false);
+
+        const stage = show(RoleplayStage, {game: {...GAME, mode: "simulate", check: CHECK}, nodes: GAME.nodes, compose: "我推门。", as: "user"});
+        expect(stage.find("[data-rp-waiting]").exists()).toBe(true);
+        expect(stage.find("[data-rp-send]").exists()).toBe(false);
+        expect(stage.findAll("[data-rp-edit]").every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+        await stage.find("textarea").trigger("keydown", {key: "Enter"});
+        expect(stage.emitted("send")).toBeUndefined();
+        await stage.find("[data-rp-roll-check]").trigger("click");
+        expect(stage.emitted("roll-check")).toHaveLength(1);
+    });
+
+    it("照推演写的一段重来有两种，没有推演的只有一种", async () => {
+        expect(show(StageTurn, {node: REPLY, speaker: "沈砚", here: true}).find("[data-rp-retry]").exists()).toBe(true);
+        const turn = show(StageTurn, {node: {...REPLY, simulated: true, check: CHECKED}, speaker: "沈砚", here: true});
+        expect(turn.find("[data-rp-retry]").exists()).toBe(false);
+        expect(turn.find("[data-rp-check][data-rolled]").exists()).toBe(true);
+        await turn.find("[data-rp-retry-ways]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelectorAll("[role=menuitem]")).toHaveLength(2));
+        document.querySelectorAll<HTMLElement>("[role=menuitem]")[1]!.click();
+        await vi.waitFor(() => expect(turn.emitted("retry")).toEqual([["", "resimulate"]]));
+    });
+
+    it("变量：变过的标出来、旧值也在；数能就地改，算出来的不能；换规则包", async () => {
+        const panel = show(VarsPanel, {vars: VARS, ruleset: null, rulesets: GAME.rulesets});
+        expect(panel.findAll("[data-rp-var][data-changed]").map((row) => row.attributes("data-rp-var"))).toEqual(["生命", "灵感", "灯还亮着", "伤势"]);
+        expect(panel.find("[data-rp-var=生命]").text()).toContain("20");
+        expect(panel.find("[data-rp-var=伤势] button").exists()).toBe(false);
+        await panel.find("[data-rp-cell=生命]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cell-value]")).not.toBeNull());
+        const box = document.querySelector<HTMLInputElement>("input[data-rp-cell-value], [data-rp-cell-value] input")!;
+        box.value = "9";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        document.querySelector<HTMLElement>("[data-rp-cell-save]")!.click();
+        await nextTick();
+        expect(panel.emitted("edit")).toEqual([[{kind: "var", var: "生命", value: 9}]]);
+    });
+
+    it("秘密：绝密的先盖着；点一个人换到下一种；外来文字原样当文字", async () => {
+        const panel = show(SecretsPanel, {secrets: [{...SECRETS[0]!, text: HOSTILE}, SECRETS[1]!]});
+        expect(panel.html()).not.toContain("<img");
+        expect(panel.text()).toContain(HOSTILE);
+        expect(panel.text()).not.toContain("灭了灯");
+        await panel.find("[data-rp-secret-show]").trigger("click");
+        expect(panel.text()).toContain("灭了灯");
+        const secret = panel.find("[data-rp-secret-item=沉船那一夜]");
+        expect(secret.find("[data-rp-knower=林砚]").text()).toContain("不知道");
+        await secret.find("[data-rp-knower=林砚]").trigger("click");
+        await panel.find("[data-rp-secret-item=信是谁写的] [data-rp-knower=沈砚]").trigger("click");
+        expect(panel.emitted("edit")).toEqual([[{kind: "know", secret: "沉船那一夜", who: "林砚", state: "knows"}], [{kind: "know", secret: "信是谁写的", who: "沈砚", state: "believes_false"}]]);
+        expect(show(SecretsPanel, {secrets: SECRETS, locked: true}).findAll("[data-rp-knower]").every((button) => button.attributes("disabled") !== undefined)).toBe(true);
     });
 });
