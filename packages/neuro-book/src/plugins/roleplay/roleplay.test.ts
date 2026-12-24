@@ -815,6 +815,21 @@ describe("推演优先（输出 34、35）", () => {
         expect(faces).toEqual([20]);
     });
 
+    test("重新推演后正文没写成，再试用的是新的那份推演，不再推演一次", async () => {
+        const model = scripted("第一版。", {stopReason: "error", error: {kind: "network", message: "断了", retryable: true}} as unknown as Partial<ModelResponse>, "第二版。");
+        model.rule(ruling(), ruling({varPatch: [{op: "add", key: "体力", value: "-5"}]}), ruling({varPatch: [{op: "add", key: "体力", value: "-9"}]}));
+        const scene = open({port: model.port});
+        const game = await simulating(scene);
+        const first = await play(scene, game, "我推门。");
+        await scene.service.retry(game, first.nodes.at(-1)!.id, "", "resimulate");
+        expect((await settled(scene, game)).failure?.code).toBe("network");
+        await scene.service.proceed(game);
+        const after = await settled(scene, game);
+        expect(after.nodes.at(-1)).toMatchObject({text: "第二版。", place: 2});
+        expect(varOf(after, "体力")).toMatchObject({value: 5, was: 10});
+        expect(model.rulings).toHaveLength(2);
+    });
+
     test("换写法用同一份推演与点数；重新推演会再要检定，放下它就回到原来那一版，撤下的一版状态不留", async () => {
         const model = scripted("第一版。", "第二版。", "第三版。");
         model.rule(ruling({checkRequest: CHECK, varPatch: [{op: "add", key: "体力", value: "-1"}]}), ruling({checkRequest: {...CHECK, label: "说服看守"}}), ruling({varPatch: [{op: "add", key: "体力", value: "-5"}]}));
@@ -954,7 +969,7 @@ describe("秘密与谁知道（输出 36）", () => {
         await play(scene, game, "把信给我。");
         const host = tailOf(model.requests[1]!);
         expect(host).toContain("“信是假的”（保密）：那封信是老吴写的。\n  知道的：沈栖\n  误信的：陈默（以为：信是父亲写的）");
-        expect(host).toContain("“沉船”（绝密）：内容不给你");
+        expect(host).toMatch(/“沉船”（绝密）：内容不给你.*\n {2}知道的：沈栖\n {2}不知道的：陈默/u);
         expect(host).not.toContain("沉船那晚沈栖在场");
         expect(host.slice(host.indexOf("<知情>"), host.indexOf("</知情>"))).not.toContain("老吴、");
         expect(tailOf(model.rulings[1]!.request)).toContain("沉船那晚沈栖在场");

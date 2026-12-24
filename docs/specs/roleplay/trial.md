@@ -22,8 +22,10 @@ owners:
 
 不承诺：
 
-- 兼容酒馆的变量系统、脚本、正则与网页界面；它们在导入时去掉。用户自己写的替换规则不支持前后断言与反向引用。
+- 兼容酒馆的变量系统、脚本、正则与网页界面；它们在导入时去掉，只把写成数据的变量初值读成规则变量（输出 33）。用户自己写的替换规则不支持前后断言与反向引用。
 - 状态记得完全准确：它由模型从文字里读出来，用户能改。
+- 骰子记录能防住改动本机文件的人：校验用的密钥和记录都在同一台机器上，它只查得出事后改过的内容。
+- 秘密一定不漏：提示词要求主持不说破，模型仍可能说漏；只有绝密的内容不发给主持。
 - 读 CHARX 与没有 `spec` 字段的第一代卡。
 - 导入酒馆的聊天记录或提示词预设，导出成酒馆卡。
 - 几个窗口同时在一局里打字时合并输入：先到的先跑，后到的得到 `busy`。
@@ -37,6 +39,10 @@ owners:
 - **当前走向**：从最早一段到当前位置的一条路；界面只显示它。
 - **导演旁白**：作者对主持说的话，不是故事里的内容。
 - **采摘**：把一段标记为整理的来源。
+- **推演**：写正文之前先由裁判（另一次模型请求）决定发生什么，交回结论、要不要检定、带来的变化。
+- **检定**：由程序掷骰决定成败的一件事，有掷法、难度与成败各自的后果。
+- **规则变量**：一局里有名字、类型与初值的数、是否、短词或文字；来自规则包与导入的卡。
+- **规则包**：一套变量、算出来的值、缺省的骰子与给裁判看的规则。
 
 ## 输入与前置条件
 
@@ -80,6 +86,44 @@ owners:
 28. **自动记下**：主持的回复存下以后，另发一次请求把变化记下来；它不占这一局，记的时候照样能往下演。迟到的结果补进它自己那一段，用户改过的几项不被盖掉。没记成时说明原因、不影响演下去，能“重新结算”；能关掉自动。优先用 `fast` 角色，没有绑定时用 `main`。
 29. **右侧三页**：“此刻”“设定与缓存”“分支与存档”；最后一页列出存档、各条走向从第几轮后分开，以及采摘的段。
 
+以下是二期第二批（2B）加的：
+
+30. **骰子由程序掷，留下记录**：
+    - 写法：`3d6+2`、取高取低 `2d20kh1`/`2d20kl1`、加掷 `1d6!`、百分骰的奖励与惩罚 `1d100b1`/`1d100p1`、命运骰 `4dF`、数成功 `5d10>=8`、比难度 `1d20+5>=15`（或 `dc 15`）与 `1d100<=55`、对抗 `1d20+5 vs 1d20+3`。一次至多 100 颗、每颗至多 1000 面；写不对的不掷，原样留在话里。
+    - 每次掷骰记下谁掷的、写法、每颗点数、总数与成败，并带校验值；内容被改过的在界面上标明，不当真。
+    - 公开（`/r`、`/roll`）人人看得到；`/rb` 是暗骰，只告诉玩家掷过了；`/rw` 是玩家自己看的，主持知道但不当众说破；`/rd` 只有主持知道，界面上不出现。玩家看不到的点数不发给窗口。
+    - 主持只收到程序掷出的点数，规则禁止它自己编点数或改成败。
+31. **别的插件能接进来**：六个贡献点，都由插件声明、宿主核对；插件抛错、超时、停用时只少它那一份，这一轮照常写完并留下诊断。
+
+    | 贡献点 | 用途 | 位置 |
+    |---|---|---|
+    | `roleplay.contextContributors` | 给主持补资料，声明放在固定资料、前情还是本轮，至多占多少 token | 服务端 |
+    | `roleplay.diceProviders` | 换点数来源与成败判法；点数不对时改用内置的 | 服务端 |
+    | `roleplay.regexRules` | 一份清洗规则，一局里能整份关掉 | 只有声明 |
+    | `roleplay.rulesets` | 一套规则包 | 只有声明 |
+    | `roleplay.stageWidgets` | “此刻”页末尾或输入框上方的一块界面 | 浏览器 |
+    | `roleplay.turnHooks` | 一轮里的六个时机：玩家的话存下前、推演前后、写正文前、存下后、回退后 | 服务端 |
+
+    前两区的资料每份前情只问一次，存进局里照用，所以不会让缓存失效。
+32. **SDK 与公开服务**：作者从 SDK 的 `/roleplay` 取以上贡献点的写法与类型。服务 `nbook.roleplay/roleplay` 给别的服务端插件在一局里掷骰、核对一条记录、读规则变量；不交出卡与局的正文。内置两套规则包：通用二十面骰、百分骰调查。
+33. **规则变量**：
+    - 一局的变量是规则包的加上卡里带来的；选用时抄进局里，之后插件停用这一局照旧。换规则包后，同名的变量沿用原来的变化。
+    - 数夹在上下限里，不在选项里的值不收；另有从别的变量算出来的值，和条件成立时启用设定的触发。
+    - 算式只有算术、比较、逻辑、三元与几个数学函数，由自带的解析器计算，不执行 JavaScript；太长、太深或写错的不算。
+    - 导入酒馆卡时，`[initvar]` 条目与 `<initvar>` 块里写成 JSON 或 YAML 的初值读成变量，至多 60 个；导入报告写出读到几个、是哪些。脚本从不执行，写成脚本的初值与数组不读。`[initvar]` 条目不算设定。
+    - “此刻”页的“规则变量”列出它们，这一段改了的标出旧值，能就地改与撤回；变化和别的状态一样跟着各版走（输出 27）。
+34. **先写还是先推演**：每一局能选“叙事优先”（缺省，写完再记变化）或“推演优先”。推演优先时，每一轮先由裁判决定发生什么：结论、过了多久、别处的事、检定、状态与变量的变化、谁知道了什么；主持再据此写正文。结论只放在本轮这一区，不影响前面的缓存；裁判用自己的缓存标识。推演没成时这一轮改按叙事优先写。裁判优先用 `fast` 角色，没有绑定或装不下时用 `main`。
+35. **检定**：
+    - 推演要检定时停下，台上出现检定卡片：谁、做什么、掷法、难度、有利或不利、成败各会怎样。玩家点“掷骰”由程序掷，掷完接着写正文，不再推演一次；也能“放下”，这一轮就不写。
+    - 等着掷的时候，说话、换规则、改状态得到 `busy`；退出应用再打开还停在这里；回到别的段就放下它。
+    - 暗骰的卡片掷完只说掷过了；只有主持知道的检定不停下，当场掷。
+    - 掷过的检定留在那一段正文上方。
+    - 重来分两种：“换写法”用同一份推演与同一个点数，只重写文字；“重新推演”从头来，可能有新的检定与变化。
+36. **秘密与谁知道**：
+    - 一条秘密有标题、内容与四档：常识 `common`、行内 `trade`、保密 `secret`、绝密 `topSecret`。每个人对它是知道 `knows`、误信 `believes_false`（能写他以为的是什么）或不知道 `unaware`。
+    - 每一轮的末尾告诉主持在场的人各知道什么：不知道的人不能说破，误信的人照他以为的来。绝密的内容不发给主持，只说有这么一件事；裁判能看到全部。
+    - 秘密由推演、记状态或用户记下；“此刻”页的“秘密与知情”能加、改、去掉，点一个人换他的知情，绝密的内容点开才看。它们和别的状态一样跟着各版走。
+
 ## 状态与转换
 
 - 一局同一时刻至多有一轮在生成；这时再发言、重来、改写、切换走向得到 `busy`，停下与采摘不受影响。
@@ -87,13 +131,14 @@ owners:
 - 切换到并列的一段时，落到那一支上次演到的末尾，没有记录时落到最近生成的末尾；分叉与读档落在指定的那一段本身。
 - 一段的状态有四种：没记过、正在记、记好了还没认下、已认下（没记成算没记过，另说原因）。从它往下演时认下，与新的一段在同一次存盘里写成；认下以后不能再重新结算。
 - 主持在写时改状态得到 `busy`；正在记状态不算在写。
+- 推演的结论先存下再写正文：正文没写成时再试一次用同一份推演与点数。
 - 重来与改写失败时当前位置不动。
 - 导入的检查结果保留 10 分钟、至多 3 份；过期后确认得到 `import-expired`，要重新选文件。同一份文件可以导入两次，得到两张卡。
 
 ## 副作用与数据
 
 - 卡、原文件与局存在状态根的扮演目录里，不在用户文件与作品目录里，Agent 与 Bot 的文件工具读不到。
-- 模型请求只在发言、接着写、重来、改写发言与整理成设定时发出，内容是卡、这一局的文字与命中的设定；打开作品设定的开关后另含命中的条目。历史到高水位的那一轮多发一次摘要；主持的回复或改写存下后多发一次记状态的请求（能关），“重新结算”也发一次。
+- 模型请求只在发言、接着写、重来、改写发言与整理成设定时发出，内容是卡、这一局的文字与命中的设定；打开作品设定的开关后另含命中的条目。历史到高水位的那一轮多发一次摘要；主持的回复或改写存下后多发一次记状态的请求（能关），“重新结算”也发一次。推演优先时每一轮多发一次推演；没有检定的那一轮不再请模型记状态。
 - 整理只在作者确认后写作品：章经活页夹新建，设定记成作者的一次修订，两者都能按作品已有的方式撤回。
 - 局的格式版本 1；不认识的版本与坏掉的文件不改写、不删除，不列出来并记诊断。
 
@@ -113,12 +158,13 @@ owners:
 | F10 | `bad-rule` | 自写的规则写错、太复杂或太长 | 整份规则没有存下，指出是哪一条 |
 | F11 | `bad-value` | 改状态时数太大或小数超过四位 | 这一项没有改 |
 | F12 | 记状态或摘要的请求失败 | 网络、额度、服务商出错，没有模型 | 不影响这一轮；状态能重新结算，前情用各段的头一句 |
+| F13 | 推演的请求失败或交回的读不懂 | 网络、额度、服务商出错 | 这一轮改按叙事优先写，记诊断 |
 
 整理时章已建好而正文没写进去，界面说明章已建在哪里、正文没有写入，草稿留着能复制，不重复建章。
 
 ## 边界与兼容
 
-- 不改对话、Bot 与设置的合同；不给别的插件公开服务。
+- 不改对话、Bot 与设置的合同；对别的插件只公开输出 31 的贡献点与输出 32 的服务。
 - 导入与封面的 HTTP 地址只接受本应用页面的请求，封面不能当网页打开。
 - 远程调用只对浏览器窗口开放。
 
@@ -134,22 +180,26 @@ owners:
 8. 两种回复各记了不同的状态：来回切换时“此刻”跟着换，往下演以后主持收到的是选中那一种的状态，另一种不变。
 9. 发言里带 `/r 1d6`：主持收到程序掷出的点数，重来点数不变。
 10. 记状态的请求失败或关掉自动：照样能演，重新结算能补上。
+11. 推演优先时要一次检定：正文不写，重启后还停着；掷了才写，主持收到的是程序掷的点数与编号；换写法点数不变，重新推演后变量与检定换成新的，翻回去还是原来的。
+12. 导入带 `[initvar]` 的卡：报告写出读到的变量，开局后在“此刻”里；卡里的脚本没有执行。
+13. 保密的事只有一个人知道：主持收到谁不能说破；把玩家改成知道以后，下一轮随之改变。绝密的内容不在发给主持的请求里。
+14. 装上一个只用 SDK 写的插件，六个贡献点各用一次都生效；让它抛错、不答、停用，一轮照常写完。
 
 Smoke：`packages/neuro-book/e2e/roleplay.e2e.ts`。
 
 ## 实现合同
 
 - 公开入口：内置插件 `nbook.roleplay`，场景 `nbook.scene.roleplay`，命令 `nbook.roleplay.harvest`；读卡在包 `@notnotype/nb-tavern-card` 的主入口。
-- 依赖方向：插件依赖模型端口、世界与剧情的公开合同和工作台的贡献点；没有别的插件依赖它。读卡包是纯函数，不依赖应用。
+- 依赖方向：插件依赖模型端口、世界与剧情的公开合同和工作台的贡献点；没有内置插件依赖它，第三方插件经 SDK 的 `/roleplay` 依赖它的贡献点与服务。读卡包是纯函数，不依赖应用。
 - 内部不变量：
   - 局的段只增不删，文字不改；重来、改写、分叉与读档只移动当前位置，记状态只补这一段自己的状态。
   - 状态从走向上各段认下的变化算出来，不另存一份总数。
-  - 发给主持的请求没有工具；整理成设定与记状态时各只有一个收答案的工具，它不执行任何事。
+  - 发给主持的请求没有工具；整理成设定、记状态与推演时各只有一个收答案的工具，它不执行任何事。
   - 导入检查不写盘，确认以后写的是同一份清洗结果。
 
 ## 证据
 
-- 批准依据：开发者 2026-12-23 决定“先定稿，作为测试的不稳定功能上线”，范围与偏离记在 [w00071 t01 的计划](../../../.agents/works/w00071-rp-mode-plugin/tasks/t01-rp-mode-design/plan.md)；输出 19 到 29 按同日定下的 [RP 模式二期](../../proposals/rp-mode-v2.md)，记在 [w00071 t02](../../../.agents/works/w00071-rp-mode-plugin/tasks/t02-rp-v2a/README.md)。
-- 实现入口：[`state.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/state.ts)、[`rules.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/rules.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/plugin.ts)、[`service.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/service.ts)、[`prompt.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/prompt.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/plugin.ts)、[`nb-tavern-card`](../../../packages/nb-tavern-card/src/index.ts)。
-- 合同测试：[`rules.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/rules.test.ts)、[`prose.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/prose.test.ts)、[`roleplay.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/roleplay.test.ts)、[`store.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/store.test.ts)、[`draft.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/draft.test.ts)、[`roleplay.dom.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/components/roleplay.dom.test.ts)、[`card.test.ts`](../../../packages/nb-tavern-card/tests/card.test.ts)、[`lore.test.ts`](../../../packages/nb-tavern-card/tests/lore.test.ts)。
+- 批准依据：开发者 2026-12-23 决定“先定稿，作为测试的不稳定功能上线”，范围与偏离记在 [w00071 t01 的计划](../../../.agents/works/w00071-rp-mode-plugin/tasks/t01-rp-mode-design/plan.md)；输出 19 到 29 按同日定下的 [RP 模式二期](../../proposals/rp-mode-v2.md)，记在 [w00071 t02](../../../.agents/works/w00071-rp-mode-plugin/tasks/t02-rp-v2a/README.md)；输出 30 到 36 按同一份提案的 2B，记在 [w00071 t03](../../../.agents/works/w00071-rp-mode-plugin/tasks/t03-rp-v2b/README.md)。
+- 实现入口：[`points.ts`](../../../packages/neuro-book/src/plugins/roleplay/shared/points.ts)、[`dice.ts`](../../../packages/neuro-book/src/plugins/roleplay/shared/dice.ts)、[`expr.ts`](../../../packages/neuro-book/src/plugins/roleplay/shared/expr.ts)、[`simulate.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/simulate.ts)、[`ledger.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/ledger.ts)、[`state.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/state.ts)、[`rules.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/rules.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/plugin.ts)、[`service.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/service.ts)、[`prompt.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/prompt.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/plugin.ts)、[`nb-tavern-card`](../../../packages/nb-tavern-card/src/index.ts)。
+- 合同测试：[`engine.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/shared/engine.test.ts)、[`extensions.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/extensions.test.ts)、[`variables.test.ts`](../../../packages/nb-tavern-card/tests/variables.test.ts)、[`rules.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/backend/rules.test.ts)、[`prose.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/prose.test.ts)、[`roleplay.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/roleplay.test.ts)、[`store.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/store.test.ts)、[`draft.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/draft.test.ts)、[`roleplay.dom.test.ts`](../../../packages/neuro-book/src/plugins/roleplay/web/components/roleplay.dom.test.ts)、[`card.test.ts`](../../../packages/nb-tavern-card/tests/card.test.ts)、[`lore.test.ts`](../../../packages/nb-tavern-card/tests/lore.test.ts)。
 - Smoke：[`roleplay.e2e.ts`](../../../packages/neuro-book/e2e/roleplay.e2e.ts)。

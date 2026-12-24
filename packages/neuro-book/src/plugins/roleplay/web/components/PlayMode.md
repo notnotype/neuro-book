@@ -1,5 +1,5 @@
 ---
-标签: []
+标签: ["state:inject"]
 ---
 
 # PlayMode

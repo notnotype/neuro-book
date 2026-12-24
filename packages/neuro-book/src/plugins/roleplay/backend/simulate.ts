@@ -57,7 +57,7 @@ export const ARBITER_RULES = `你是一场文字扮演的裁判。你不写正�
 - checkRequest 的 expr 照“规则”里的写法，没有规则时掷 1d20；dc 是难度，写法里已经有目标值时不写。visibility：public 玩家看得到，blind 玩家只知道掷了，dm_only 玩家不该知道有这次检定。
 - statePatch、varPatch：和检定成败无关、这一段里一定会发生的变化；要看成败的不写，掷完以后会另记。varPatch 的 key 只能用“变量”里列出的，不写范围以外的值。
 - knowledgeEvents：op 用 secret 记一件不是人人都知道的事（title 短标题、text 真相、level 保密程度），用 know 记谁对它知道了、误信了还是不知道（误信时 belief 写此人以为的是什么）。
-- “知情”写着在场的人各知道什么：不知道的人不会说出来、也不会照它行动；误信的人照他以为的行动。`;
+- “知情”写着在场的人各知道什么：不知道的人不会说出来、也不会照它行动；误信的人照他以为的行动。标着绝密的，内容只写进 knowledgeEvents，不写进 sceneBrief、stakes 与 offscreenEvents：主持看得到这几处，它不该知道真相。`;
 
 const Text = {type: "string"} as const;
 const {vars: _vars, knowledge: _knowledge, ...PATCH} = STATE_ANSWER.properties;

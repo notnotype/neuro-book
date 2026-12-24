@@ -1,5 +1,5 @@
 /**
- * 读出变量脚本（MVU，MagVarUpdate）在卡里声明的变量与初值（docs/specs/roleplay/card-import.md）。只读它写成数据的部分：世界书里名字带
+ * 读出变量脚本（MVU，MagVarUpdate）在卡里声明的变量与初值（docs/specs/roleplay/trial.md 输出 33）。只读它写成数据的部分：世界书里名字带
  * `[initvar]` 的条目与 `<initvar>` 块，JSON 或 YAML；从不执行卡里的脚本，写成脚本的初值读不出就当没有。
  *
  * 输入是陌生人写的：YAML 只认缩进的键值、列表与普通标量，锚点、标签、多行文字都不认；行数、深度、变量数都有上限，逐行扫一遍，不回溯。

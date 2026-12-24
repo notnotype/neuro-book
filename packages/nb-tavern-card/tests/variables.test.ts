@@ -1,4 +1,4 @@
-/** 从变量脚本的声明里读变量（docs/specs/roleplay/card-import.md）：只读数据，读不懂就当没有，写成什么样都很快结束。 */
+/** 从变量脚本的声明里读变量（docs/specs/roleplay/trial.md 输出 33）：只读数据，读不懂就当没有，写成什么样都很快结束。 */
 
 import {describe, expect, test} from "bun:test";
 

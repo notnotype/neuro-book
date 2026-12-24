@@ -1,3 +1,7 @@
+---
+标签: ["state:inject"]
+---
+
 # WidgetSlot
 
 别的插件经 `roleplay.stageWidgets` 贡献的一块界面：在右侧“此刻”页的末尾，或舞台底部、输入框上方。宿主只给位置与 `context`，里面画什么由插件决定。
