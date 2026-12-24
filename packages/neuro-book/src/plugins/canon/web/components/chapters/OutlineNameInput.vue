@@ -61,25 +61,41 @@ function onFocusout(event: FocusEvent): void {
     min-width: 0;
 }
 
-/* 与行里的文字同一行高、同一条左边线：换成输入框时行不跳。左边只伸出 3px，焦点框不压住章号；内边距小，圆角跟着收。 */
+/*
+ * 在行里直接改字，不像一格表单：字号、字重、行高与左边线都是行里原来的，框紧贴着字，不压住章号。一条细边加一圈淡光晕，不用表单控件那道
+ * 2px 的实线环（`--focus-ring`，带 `!important`，所以这里也要带）；焦点另有光标与全选的底色看得出。
+ */
 .outline-name :deep(input[data-outline-name]) {
-    height: 22px;
+    display: block;
+    height: 24px;
     min-height: 0;
-    margin-block: -1px;
+    margin-block: -2px;
     margin-inline-start: -3px;
     width: calc(100% + 3px);
-    padding-inline: 2px;
+    padding: 0 2px;
+    border: 1px solid color-mix(in srgb, var(--accent-main) 65%, var(--border-color));
     border-radius: min(var(--radius-control), 5px);
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 16%, transparent) !important;
+    color: var(--text-main);
     font-size: inherit;
+    font-weight: inherit;
+    line-height: 20px;
+}
+
+.outline-name :deep(input[data-outline-name]::selection) {
+    background: color-mix(in srgb, var(--accent-main) 24%, transparent);
+    color: inherit;
 }
 
 .outline-name :deep(input[data-outline-name][aria-invalid="true"]) {
-    border-color: var(--status-danger);
+    border-color: color-mix(in srgb, var(--status-danger) 75%, var(--border-color));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-danger) 15%, transparent) !important;
 }
 
 .outline-name__error {
     display: block;
-    padding-top: 3px;
+    padding-top: 5px;
     color: var(--status-danger);
     font-size: var(--text-xs);
     font-weight: var(--weight-normal, 400);

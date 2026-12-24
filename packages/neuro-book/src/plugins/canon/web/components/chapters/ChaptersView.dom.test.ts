@@ -289,7 +289,10 @@ describe("ChaptersView 的改动", () => {
         expect(wrapper.find("[data-chapters-create]").exists()).toBe(false);
         await row("chapter:1").trigger("contextmenu", {button: 2});
         expect(menuLabels()).toHaveLength(2);
+        // 指针进了菜单，仍看得出菜单说的是哪一行；选完就撤掉。
+        expect(row("chapter:1").attributes("data-menu-open")).toBe("");
         await pick("打开");
+        expect(wrapper.find("[data-menu-open]").exists()).toBe(false);
         expect(wrapper.emitted("open")).toEqual([["1"]]);
         await wrapper.get("[role='tree']").trigger("keydown", {key: "F2"});
         expect(wrapper.find("[data-outline-name]").exists()).toBe(false);

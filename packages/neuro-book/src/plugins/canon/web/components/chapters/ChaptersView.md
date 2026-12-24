@@ -34,7 +34,7 @@
 
 键盘：目录是一个 Tab 停靠点，方向键、Home、End、翻页只移动焦点；Enter、Space 在章上打开，在卷上展开或收起；右方向键展开、左方向键收起卷（已收起时跳回上级卷）。没有当前章时从第一行开始。
 
-动效：卷的展开收起与微摘的出现消失按 `nb-ui-expand`（`grid-template-rows`），箭头按 `--motion-move`，微线长度按 `--motion-layout`，行底色按 `--motion-fast`。次序变了以后，还在的行从原位滑到新位（`--motion-move`，`outline-motion.ts`），刚放下、刚建好的那一行亮一下再淡去；拖影淡入。系统减少动态效果时不滑动。
+动效：卷的展开收起与微摘的出现消失按 `nb-ui-expand`（`grid-template-rows`），箭头按 `--motion-move`，微线长度按 `--motion-layout`，行底色按 `--motion-fast`；悬停、右键菜单开着的那一行（菜单收起前一直亮着）、选中的三档底色，行与行之间留 4px 的缝，缝仍算在行上。次序变了以后，还在的行从原位滑到新位（`--motion-move`，`outline-motion.ts`），刚放下、刚建好的那一行亮一下再淡去；拖影淡入。系统减少动态效果时不滑动。
 
 宽 390 像素时结构不变，章名截断，序号与字数保留。
 

@@ -86,6 +86,7 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
                     :data-focused="tree.focus.value === node.key ? '' : undefined"
                     :data-dragged="tree.dragged.value === node.key ? '' : undefined"
                     :data-landed="tree.landed.value === node.key ? '' : undefined"
+                    :data-menu-open="tree.menuFor.value === node.key ? '' : undefined"
                     @click="tree.press(node.key)"
                 >
                     <span class="chapters-volume__twisty i-lucide-chevron-right" data-tree-toggle aria-hidden="true"></span>
@@ -117,6 +118,7 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
                 :data-focused="tree.focus.value === chapterRowId(node.chapter) ? '' : undefined"
                 :data-dragged="tree.dragged.value === chapterRowId(node.chapter) ? '' : undefined"
                 :data-landed="tree.landed.value === chapterRowId(node.chapter) ? '' : undefined"
+                :data-menu-open="tree.menuFor.value === chapterRowId(node.chapter) ? '' : undefined"
                 @click="tree.press(chapterRowId(node.chapter))"
             >
                 <span class="chapters-row__glyph" :role="progressText(progressOf(node)) === undefined ? undefined : 'img'" :aria-label="progressText(progressOf(node))" :title="progressText(progressOf(node))"></span>
@@ -144,22 +146,34 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
     margin-top: var(--space-2);
 }
 
+/*
+ * 行与行的底色之间留 4px，选中的与相邻悬停的不粘在一起。这道缝是行自己的透明边：点按、右键、拖动经过缝里仍算在行上，落点不闪。
+ * 圆角加上边宽，底色画在边里面，看到的仍是 --radius-control；左右用负外边距补回来，底色与原来一样宽。
+ */
+.chapters-volume__head,
+.chapters-row {
+    margin-inline: -2px;
+    border: 2px solid transparent;
+    border-radius: calc(var(--radius-control) + 2px);
+    background-clip: padding-box;
+}
+
 /* 卷头：卷名与章数字数一行，下面一条已写章数的比例微线。 */
 .chapters-volume__head {
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 5px var(--space-2) 5px calc(6px + var(--depth) * 12px);
-    border-radius: var(--radius-control);
+    padding: 4px var(--space-2) 4px calc(6px + var(--depth) * 12px);
     color: var(--text-secondary);
     cursor: default;
     user-select: none;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+/* 悬停比右键菜单开着的那一行浅一档，都是中性色；选中的带主题色，三者挨着也分得开。 */
 .chapters-volume__head:hover {
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 60%, transparent);
     color: var(--text-main);
 }
 
@@ -231,8 +245,7 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
     grid-template-columns: 11px minmax(20px, auto) minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 6px var(--space-2) 6px calc(4px + max(var(--depth), 1) * 9px);
-    border-radius: var(--radius-control);
+    padding: 5px var(--space-2) 5px calc(4px + max(var(--depth), 1) * 9px);
     color: var(--text-main);
     cursor: default;
     user-select: none;
@@ -242,11 +255,21 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
 }
 
 .chapters-row:hover {
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 60%, transparent);
 }
 
-.chapters-row[aria-selected="true"] {
-    background: var(--accent-bg);
+:is(.chapters-volume__head, .chapters-row)[data-menu-open] {
+    background-color: var(--bg-hover);
+}
+
+/* 起名时这一行只留输入框，不再叠悬停的底色。 */
+:is(.chapters-volume__head:has(.chapters-volume__naming), .chapters-row:has(.chapters-row__naming)):hover {
+    background-color: transparent;
+}
+
+.chapters-row[aria-selected="true"],
+.chapters-row[aria-selected="true"]:hover {
+    background-color: var(--accent-bg);
     color: var(--accent-text);
 }
 
@@ -352,6 +375,12 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
 
 .chapters-volume__naming {
     font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.chapters-volume__head[data-holds-active] .chapters-volume__naming,
+.chapters-row[aria-selected="true"] .chapters-row__naming {
+    font-weight: var(--weight-strong);
 }
 
 .chapters-row__naming,

@@ -179,7 +179,7 @@ slideRows(scroller, () => props.outline);
 
 /* ---------- 右键菜单与“新建”按钮的菜单：同一个浮层 ---------- */
 
-const menu = shallowRef<{readonly x: number; readonly y: number; readonly items: ContextMenuItem[]; readonly anchor: Element | null} | null>(null);
+const menu = shallowRef<{readonly x: number; readonly y: number; readonly items: ContextMenuItem[]; readonly anchor: Element | null; readonly row: string | null} | null>(null);
 /**
  * 菜单里选的事等菜单收起、焦点回到目录以后再做：起名的输入框与确认框要自己拿焦点，确认框关掉时也要把焦点还给目录，而不是还给
  * 已经不在的菜单项。
@@ -192,7 +192,7 @@ const later = (items: readonly ContextMenuItem[]): ContextMenuItem[] => items.ma
 }));
 function openMenu(id: string | null, x: number, y: number, anchor: Element | null = null): void {
     const items = later(editing.menuItems(id));
-    menu.value = items.length === 0 ? null : {x, y, items, anchor};
+    menu.value = items.length === 0 ? null : {x, y, items, anchor, row: id};
 }
 function closeMenu(reason: "select" | "outside" | "escape" | "tab"): void {
     menu.value = null;
@@ -331,6 +331,7 @@ provide(chaptersTreeKey, {
     placeholder: editing.placeholder,
     renamed: editing.renamed,
     landed: editing.landed,
+    menuFor: computed(() => menu.value?.row ?? null),
     dragged: drag.dragged,
     commitName: (via) => void editing.commitName(via),
     cancelName: editing.cancelName,

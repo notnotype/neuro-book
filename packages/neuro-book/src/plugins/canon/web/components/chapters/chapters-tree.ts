@@ -34,6 +34,8 @@ export interface ChaptersTree {
     readonly dragged: Readonly<Ref<string | null>>;
     /** 刚放下、刚建好的那一项：亮一下。 */
     readonly landed: Readonly<Ref<string | null>>;
+    /** 右键菜单开着时它针对的那一行：指针进了菜单，这一行仍亮着。 */
+    readonly menuFor: Readonly<Ref<string | null>>;
     /** `enter` 是按了 Enter，`blur` 是点到了别处。 */
     commitName(via: "enter" | "blur"): void;
     cancelName(): void;
