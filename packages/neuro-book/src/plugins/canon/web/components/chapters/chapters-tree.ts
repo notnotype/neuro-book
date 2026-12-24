@@ -7,6 +7,12 @@ import type {WordCount} from "../../chapter-words";
 import type {useCanonText} from "../../text";
 import {formatCount, shortCount} from "./chapters-outline";
 
+/** 正在起名的那一处：改一项的名字，或新建时插在目录里的一行。 */
+export type OutlineEdit =
+    | {readonly mode: "rename"; readonly kind: "chapter" | "volume"; readonly id: string; readonly title: string}
+    /** `parent` 是放在哪一卷里（null 是根），`after` 是紧跟在哪一项后面（null 是这一层的末尾）。 */
+    | {readonly mode: "create"; readonly kind: "chapter" | "volume"; readonly parent: string | null; readonly after: string | null};
+
 export interface ChaptersTree {
     readonly counts: Readonly<Ref<Readonly<Record<string, WordCount>>>>;
     readonly digests: Readonly<Ref<Readonly<Record<string, ChapterDigest>>>>;
@@ -15,6 +21,22 @@ export interface ChaptersTree {
     readonly outlined: Readonly<Ref<boolean>>;
     /** 键盘焦点所在的行 id。 */
     readonly focus: Readonly<Ref<string | null>>;
+    readonly edit: Readonly<Ref<OutlineEdit | null>>;
+    /** 起名输入框里的字、当前的毛病与是否在提交。 */
+    readonly name: Ref<string>;
+    readonly nameError: Readonly<Ref<string | null>>;
+    readonly naming: Readonly<Ref<boolean>>;
+    /** 新建时空着会得到的名字。 */
+    readonly placeholder: Readonly<Ref<string>>;
+    /** 刚改好名字、新目录还没读回来的那一项：先显示新名字，不闪回旧的。 */
+    readonly renamed: Readonly<Ref<{readonly id: string; readonly title: string} | null>>;
+    /** 正在拖的那一项的 id。 */
+    readonly dragged: Readonly<Ref<string | null>>;
+    /** 刚放下、刚建好的那一项：亮一下。 */
+    readonly landed: Readonly<Ref<string | null>>;
+    /** `enter` 是按了 Enter，`blur` 是点到了别处。 */
+    commitName(via: "enter" | "blur"): void;
+    cancelName(): void;
     expanded(key: string): boolean;
     domId(row: string): string;
     press(row: string): void;

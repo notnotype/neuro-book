@@ -32,12 +32,13 @@ import {
 } from "./canon-bridge";
 import type {BeatState} from "./story-beat-model";
 
-export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-cheat";
+export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-cheat" | "chapter-outline";
 
 export const ORIGIN_LABEL: Readonly<Record<BeatSurfaceOrigin, string>> = {
     "causal-net": "因果网",
     "chapter-arrange": "章节编排",
     "chapter-cheat": "本章剧情",
+    "chapter-outline": "章节目录",
 };
 
 /** 共用选中（plot.beat-editor 术语与输出 1、9）。 */

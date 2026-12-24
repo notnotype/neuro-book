@@ -18,7 +18,7 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -46,7 +46,7 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsKey, canonReadsKey, canonWorldContract, chapterWordCountsKey, entryForeshadowsKey} from "../shared/contracts";
 import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -60,6 +60,7 @@ import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
 import {createChapterDigests} from "./chapter-digests";
+import {createChapterEdits} from "./chapter-edits";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import {createChapterFileTitles} from "./chapter-file-titles";
@@ -208,9 +209,10 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 文件服务可选：变更详情页的“打开这一章”要列活页夹目录找章节文件，没有时找不到。
         // 选线可选：没有工作台的窗口里没有快速选择，选线命令得到 `unavailable`。
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
+        // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
-        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
-        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, entryForeshadowsKey, chapterWordCountsKey],
+        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
+        provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
@@ -331,6 +333,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             const state = entriesViewState();
             const storage = await context.services.resolve(storageKey);
             const editorComponents = await context.services.resolve(editorComponentsKey);
+            const documents = await context.services.resolve(documentCoordinatorKey);
             // 编辑器标签上的章名（docs/specs/workbench/editor.md 输出 78）。
             const fileTitles = await context.services.resolve(editorFileTitlesKey);
             if (fileTitles.status === "resolved" && !context.signal.aborted) {
@@ -406,12 +409,16 @@ export const canonBrowserPlugin: PluginDefinition = {
             });
             const receiptPage = createReceiptPage({world: worldOf, notices, revert, execute, entriesView: ENTRIES_VIEW_ID, revisionsView: REVISIONS_VIEW_ID});
             // “打开这一章”：章节文件名里带标题，按编号在活页夹目录里找（与项目实例读正文认同一个文件）。
-            const openChapter = async (chapter: string): Promise<boolean> => {
-                if (files.status !== "resolved") return false;
+            const chapterAddress = async (chapter: string): Promise<string | null> => {
+                if (files.status !== "resolved") return null;
                 const listed = await files.instance.list(formatResource({scheme: "project", path: BINDER_DIR}));
                 const name = listed.ok ? chapterFileName(listed.value.entries.filter((entry) => entry.kind === "file").map((entry) => entry.name), chapter) : undefined;
-                if (name === undefined) return false;
-                execute(EDITOR_OPEN_COMMAND, {address: formatResource({scheme: "project", path: `${BINDER_DIR}/${name}`}), mode: "permanent"});
+                return name === undefined ? null : formatResource({scheme: "project", path: `${BINDER_DIR}/${name}`});
+            };
+            const openChapter = async (chapter: string, aside = false): Promise<boolean> => {
+                const address = await chapterAddress(chapter);
+                if (address === null) return false;
+                execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(aside ? {group: "side"} : {})});
                 return true;
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
@@ -444,6 +451,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             const NO_WORD_COUNTS: ReadonlyMap<string, ChapterWordCount> = new Map();
             const chaptersState = chaptersViewState();
             const chapterDigests = createChapterDigests();
+            const chapterEdits = createChapterEdits();
             /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
             const todayAdded = (): number | null => {
                 if (publicStateService.status !== "resolved") return null;
@@ -457,6 +465,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state: chaptersState,
                     open: openChapter,
+                    addressOf: chapterAddress,
+                    edits: chapterEdits,
+                    documents: documents.status === "resolved" ? documents.instance : null,
                     words: wordsOf,
                     activeAddress: activeDocument,
                     digests: chapterDigests,
@@ -513,6 +524,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
                     provideService(chapterDigestsKey, chapterDigests),
+                    provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),
                     provideServicePerConsumer(chapterWordCountsKey, (consumer) => ({
                         counts: () => chapterWords.value?.counts.value ?? NO_WORD_COUNTS,

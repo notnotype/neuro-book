@@ -622,6 +622,43 @@ export interface ChapterDigests {
 
 export const chapterDigestsKey: ServiceKey<ChapterDigests> = defineServiceKey<ChapterDigests>("nbook.canon/chapter-digests");
 
+/** 章节目录里一次改动的结果：`chapter`、`volume` 是新建或改动的那一项；被拒时 `reason` 是给作者看的原因。 */
+export type ChapterEditOutcome =
+    | {readonly ok: true; readonly chapter?: string; readonly volume?: number}
+    | {readonly ok: false; readonly reason: string};
+
+/** 一章放在哪：某一章的前面或后面，或某一卷的末尾。卷用 `volume`，即活页夹里从上到下（含嵌套）数的第几卷，从 0 起。 */
+export type ChapterPlace = {readonly before: string} | {readonly after: string} | {readonly volume: number};
+
+/** 一卷紧挨着哪一卷（同一层），序号的数法同 `ChapterPlace`；null 是全书末尾。 */
+export type VolumePlace = {readonly before: number} | {readonly after: number} | null;
+
+/**
+ * 改活页夹里的章与卷（剧情插件）。每个方法是一次写入，返回时世界已经按新的清单重排；名字不给或为空时用缺省的“第 N 章”“第 N 卷”。
+ * 只改活页夹与世界，不管编辑器里开着的标签：调用方自己跟着改名、关掉。
+ */
+export interface ChapterEditSource {
+    want(): void;
+    /** 不给位置时放在最后一卷的末尾。 */
+    createChapter(title: string, place: ChapterPlace | null): Promise<ChapterEditOutcome>;
+    renameChapter(chapter: string, title: string): Promise<ChapterEditOutcome>;
+    moveChapter(chapter: string, place: ChapterPlace): Promise<ChapterEditOutcome>;
+    /** 有正文、或有写进正文的拍时拒绝。 */
+    deleteChapter(chapter: string): Promise<ChapterEditOutcome>;
+    createVolume(title: string, place: VolumePlace): Promise<ChapterEditOutcome>;
+    renameVolume(volume: number, title: string): Promise<ChapterEditOutcome>;
+    moveVolume(volume: number, place: VolumePlace): Promise<ChapterEditOutcome>;
+    /** 卷里还有章时拒绝。 */
+    deleteVolume(volume: number): Promise<ChapterEditOutcome>;
+}
+
+/** 章卷改动的登记处：canon 只读活页夹，没有来源时目录是只读的。返回撤掉它的函数。 */
+export interface ChapterEdits {
+    register(source: ChapterEditSource): () => void;
+}
+
+export const chapterEditsKey: ServiceKey<ChapterEdits> = defineServiceKey<ChapterEdits>("nbook.canon/chapter-edits");
+
 /** 每个条目牵着几条伏笔的来源（剧情插件）：`counts()` 按条目 id 给，没有伏笔的条目不在表里；读法同 `ChapterDigestSource`。 */
 export interface EntryForeshadowSource {
     /** 还没读到时为 null：界面不写“0 条”。 */

@@ -3,11 +3,11 @@ import type ChaptersView from "nbook/plugins/canon/web/components/chapters/Chapt
 
 /** 章节目录（docs/specs/canon/author-ui.md，组件文档 `ChaptersView.md`）：场景手写一本小书的卷与章。 */
 const chapter = (index: number, title: string | null) => ({kind: "chapter" as const, chapter: String(index), index, title});
-const group = (title: string, children: ReturnType<typeof chapter>[]) => ({kind: "group" as const, key: `group:/${title}`, title, children, chapters: children.length});
+const group = (title: string, volume: number, children: ReturnType<typeof chapter>[]) => ({kind: "group" as const, key: `group:/${title}`, volume, title, children, chapters: children.length});
 
 const volumes = [
-    group("卷一 入学", [chapter(1, "店长塞给她两百块"), chapter(2, "第一次打工"), chapter(3, null)]),
-    group("卷二 回家", [chapter(4, "天黑以后"), chapter(5, "回信")]),
+    group("卷一 入学", 0, [chapter(1, "店长塞给她两百块"), chapter(2, "第一次打工"), chapter(3, null)]),
+    group("卷二 回家", 1, [chapter(4, "天黑以后"), chapter(5, "回信")]),
     chapter(6, "后记"),
 ];
 
@@ -33,7 +33,7 @@ const full = {status: "ready" as const, outline: volumes, counts: allCounts, dig
 
 /** 长英文章名：窄画布上截断而不撑破，序号与字数留着。 */
 const english = [
-    group("Volume One: A Considerably Longer Title For The First Part Of The Book", [
+    group("Volume One: A Considerably Longer Title For The First Part Of The Book", 0, [
         chapter(1, "An Unreasonably Long Chapter Title That Keeps Going Past The Edge Of The Sidebar"),
         chapter(2, "Supercalifragilisticexpialidocious_without_any_break_opportunities"),
         chapter(3, null),
@@ -50,7 +50,10 @@ export const fixtures: LabFixture[] = [
             {id: "sample", label: "两卷与一章：当前在第 2 章；字数读到了、读不出来、还没读", input: sample},
             {id: "compact", label: "紧凑：全部读到，只有当前章带微摘，底栏有全书与今日", input: {props: full, model: {collapsed: [], outlined: false}}},
             {id: "outlined", label: "显示细纲：每章一行微摘", input: {props: full, model: {collapsed: [], outlined: true}}},
-            {id: "collapsed", label: "卷二折叠", input: {props: sample.props, model: {collapsed: ["group:/卷二"], outlined: false}}},
+            {id: "collapsed", label: "卷二折叠", input: {props: sample.props, model: {collapsed: ["group:/卷二 回家"], outlined: false}}},
+            {id: "editable", label: "能改：新建、右键菜单、F2 改名、拖动、删除第 6 章", input: {props: full, model: {collapsed: [], outlined: false}}},
+            {id: "editable-blocked", label: "世界只读：改动的入口不可用，悬停写原因", input: {props: full, model: {collapsed: [], outlined: false}}},
+            {id: "empty-editable", label: "还没有章节，能新建", input: {props: {status: "empty", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},
             {id: "flat", label: "没有卷：平铺的章", input: {props: {status: "ready", outline: [chapter(1, "入学"), chapter(2, "打工"), chapter(3, null)], counts, active: null}, model: {collapsed: [], outlined: false}}},
             {id: "loading", label: "读取中", input: {props: {status: "loading", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},
             {id: "empty", label: "还没有章节", input: {props: {status: "empty", outline: [], counts: {}}, model: {collapsed: [], outlined: false}}},

@@ -1,0 +1,336 @@
+/**
+ * 章节目录的改动（`ChaptersView.md` 的“改动”）：起名、新建、挪动、删除与右键菜单。目录的数据由宿主给，这里不自己改：每一次改动
+ * 交给 `ChaptersEditor`，新目录读回来以后画面才变。
+ *
+ * 一次改动的结果与新目录谁先到不一定，所以要等新目录的那几样（焦点落到哪、亮哪一行、卷改名后的收起状态）记在 `landing` 里，
+ * 结果到了与目录变了时各试一次。
+ */
+
+import {computed, nextTick, shallowRef, watch} from "vue";
+import type {ComputedRef, Ref, ShallowRef} from "vue";
+
+import type {ContextMenuItem} from "@notnotype/nb-ui/components";
+
+import type {ChapterDigest, ChapterEditOutcome, ChapterPlace, VolumePlace} from "../../../shared/contracts";
+import type {WordCount} from "../../chapter-words";
+import type {useCanonText} from "../../text";
+import {nameProblem, spotOf, stepMove, volumesIn} from "./chapters-edit";
+import type {ChaptersEditor, OutlineMove, Spot} from "./chapters-edit";
+import {chapterRowId, countChapters} from "./chapters-outline";
+import type {OutlineNode} from "./chapters-outline";
+import type {OutlineEdit} from "./chapters-tree";
+
+export interface OutlineEditOptions {
+    readonly text: ReturnType<typeof useCanonText>;
+    readonly editor: () => ChaptersEditor | null;
+    readonly outline: () => readonly OutlineNode[];
+    readonly counts: () => Readonly<Record<string, WordCount>>;
+    readonly digests: () => Readonly<Record<string, ChapterDigest>>;
+    readonly collapsed: () => readonly string[];
+    readonly setCollapsed: (keys: string[]) => void;
+    readonly searching: ComputedRef<boolean>;
+    readonly closeFind: () => void;
+    readonly focus: ShallowRef<string | null>;
+    readonly focusTree: () => void;
+    readonly reveal: (id: string) => void;
+    readonly open: (chapter: string, aside: boolean) => void;
+    /** 没有做成：标题与原因。 */
+    readonly refused: (title: string, message: string) => void;
+}
+
+/** 亮一下的动画走完以后撤掉标记：行重新挂上（卷收起再展开）时不再亮。 */
+const LANDED_MS = 1500;
+
+type Landing = {readonly chapter: string; readonly reveal: boolean} | {readonly volume: number; readonly title: string; readonly from: string | null};
+
+export function useOutlineEdit(options: OutlineEditOptions) {
+    const {text, focus} = options;
+    const edit = shallowRef<OutlineEdit | null>(null);
+    const name = shallowRef("");
+    const nameError = shallowRef<string | null>(null);
+    const renamed = shallowRef<{readonly id: string; readonly title: string} | null>(null);
+    const landed = shallowRef<string | null>(null);
+    /** 有一次改动在路上：目录里的卷按序号认，新目录没回来之前不接着改。 */
+    const working = shallowRef(false);
+    let submit: (title: string) => Promise<ChapterEditOutcome> = () => Promise.resolve({ok: false, reason: ""});
+    let landing: Landing | null = null;
+    let landedTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const spot = (id: string): Spot | null => spotOf(options.outline(), id);
+    const nameOf = (node: OutlineNode): string => (node.kind === "group" ? node.title : node.title ?? text("chapterOutline.untitled", {index: node.index}));
+    /** 现在能不能改；`blocked` 是不能的原因。没有写入来源时目录是只读的。 */
+    const editable = computed(() => options.editor() !== null);
+    const blocked = computed(() => options.editor()?.blocked ?? null);
+    const writable = (): ChaptersEditor | null => {
+        const editor = options.editor();
+        return editor === null || editor.blocked !== null || working.value ? null : editor;
+    };
+
+    async function run(work: () => Promise<ChapterEditOutcome>): Promise<ChapterEditOutcome> {
+        working.value = true;
+        try {
+            return await work();
+        } catch {
+            return {ok: false, reason: text("chapterOutline.unexpected")};
+        } finally {
+            working.value = false;
+        }
+    }
+
+    /* ---------- 改完以后：焦点与亮一下 ---------- */
+
+    function show(id: string): void {
+        focus.value = id;
+        landed.value = id;
+        if (landedTimer !== null) clearTimeout(landedTimer);
+        landedTimer = setTimeout(() => {
+            landed.value = null;
+        }, LANDED_MS);
+        void nextTick(() => options.reveal(id));
+    }
+    const expand = (keys: readonly string[]): void => {
+        if (keys.some((key) => options.collapsed().includes(key))) options.setCollapsed(options.collapsed().filter((key) => !keys.includes(key)));
+    };
+    /** 一项所在的每一层卷的键。 */
+    function ancestors(id: string): string[] {
+        const parent = spot(id)?.parent ?? null;
+        return parent === null ? [] : [...ancestors(parent.key), parent.key];
+    }
+    function settle(): void {
+        const target = landing;
+        if (target === null) return;
+        if ("chapter" in target) {
+            const id = chapterRowId(target.chapter);
+            if (spot(id) === null) return;
+            landing = null;
+            const closed = ancestors(id).find((key) => options.collapsed().includes(key));
+            if (closed !== undefined && !target.reveal) {
+                show(closed);
+                return;
+            }
+            expand(ancestors(id));
+            show(id);
+            return;
+        }
+        const group = volumesIn(options.outline()).find((item) => item.volume === target.volume && item.title === target.title);
+        if (group === undefined) return;
+        landing = null;
+        // 收起状态按“上级加卷名”记：改了名字，它与里面各卷的键都换了，跟着搬过去。
+        const {from} = target;
+        if (from !== null && from !== group.key) {
+            const carried = options.collapsed().map((key) => (key === from || key.startsWith(`${from}/`) ? group.key + key.slice(from.length) : key));
+            if (carried.some((key, at) => key !== options.collapsed()[at])) options.setCollapsed(carried);
+        }
+        show(group.key);
+    }
+    watch(options.outline, () => {
+        renamed.value = null;
+        settle();
+        // 正在改名的那一项、要插在它后面的那一项没了（别处删掉、挪走）：收起输入框。
+        const current = edit.value;
+        const anchor = current?.mode === "rename" ? current.id : current?.after ?? current?.parent ?? null;
+        if (anchor !== null && !working.value && spot(anchor) === null) edit.value = null;
+    }, {flush: "post"});
+    function land(next: Landing): void {
+        landing = next;
+        settle();
+    }
+
+    /* ---------- 起名：改名与新建共用一个输入框 ---------- */
+
+    const placeholder = computed(() => {
+        const outline = options.outline();
+        if (edit.value?.kind !== "volume") return text("chapterOutline.untitled", {index: countChapters(outline) + 1});
+        const volumes = volumesIn(outline).length;
+        // 只有散章时，建卷会先把它们收进一卷（docs/specs/plot/beats.md 输出 17），新的是第二卷。
+        return text("chapterOutline.untitledVolume", {index: volumes === 0 && outline.length > 0 ? 2 : volumes + 1});
+    });
+    function startName(next: OutlineEdit, title: string, commit: (title: string) => Promise<ChapterEditOutcome>): void {
+        name.value = title;
+        nameError.value = null;
+        submit = commit;
+        edit.value = next;
+    }
+    function rename(id: string): void {
+        const editor = writable();
+        const node = spot(id)?.node;
+        if (editor === null || node === undefined) return;
+        focus.value = id;
+        const title = nameOf(node);
+        if (node.kind === "chapter") startName({mode: "rename", kind: "chapter", id, title}, title, (next) => editor.renameChapter(node.chapter, next));
+        else startName({mode: "rename", kind: "volume", id, title}, title, (next) => editor.renameVolume(node.volume, next));
+    }
+    /** 新建一章：跟在 `after` 这一项后面，或放进它这一卷的末尾；不给时放在全书末尾。 */
+    function createChapter(at: string | null): void {
+        const editor = writable();
+        if (editor === null) return;
+        if (options.searching.value) options.closeFind();
+        const found = at === null ? null : spot(at);
+        const into = found === null ? volumesIn(options.outline()).at(-1) ?? null : found.node.kind === "group" ? found.node : null;
+        const place: ChapterPlace | null = into !== null ? {volume: into.volume} : found?.node.kind === "chapter" ? {after: found.node.chapter} : null;
+        const parent = into?.key ?? found?.parent?.key ?? null;
+        if (parent !== null) expand([...ancestors(parent), parent]);
+        startName({mode: "create", kind: "chapter", parent, after: into === null && at !== null ? at : null}, "", (title) => editor.createChapter(title, place));
+    }
+    /** 新建一卷：跟在 `after` 这一卷后面（给的是章时跟在它所在的卷后面）；不给、或是散章时放在全书末尾。 */
+    function createVolume(at: string | null): void {
+        const editor = writable();
+        if (editor === null) return;
+        if (options.searching.value) options.closeFind();
+        const found = at === null ? null : spot(at);
+        const beside = found === null ? null : found.node.kind === "group" ? found.node : found.parent;
+        const place: VolumePlace = beside === null ? null : {after: beside.volume};
+        const parent = beside === null ? null : spot(beside.key)?.parent?.key ?? null;
+        startName({mode: "create", kind: "volume", parent, after: beside?.key ?? null}, "", (title) => editor.createVolume(title, place));
+    }
+
+    function closeName(via: "enter" | "blur"): void {
+        edit.value = null;
+        if (via === "enter") options.focusTree();
+    }
+    function cancelName(): void {
+        if (!working.value) closeName("enter");
+    }
+    async function commitName(via: "enter" | "blur"): Promise<void> {
+        const current = edit.value;
+        if (current === null || working.value) return;
+        const typed = name.value.trim();
+        const creating = current.mode === "create";
+        if (current.mode === "rename" ? typed === current.title : typed === "" && via === "blur") {
+            closeName(via);
+            return;
+        }
+        const title = creating && typed === "" ? placeholder.value : typed;
+        const problem = nameProblem(current.kind, title);
+        if (problem !== null) {
+            // 点到别处时不留着一个写错的输入框。
+            if (via === "blur") closeName(via);
+            else nameError.value = text(`chapterOutline.${problem}`);
+            return;
+        }
+        nameError.value = null;
+        const result = await run(() => submit(title));
+        if (!result.ok) {
+            if (edit.value === current) nameError.value = result.reason;
+            else options.refused(text("chapterOutline.saveFailed", {name: title}), result.reason);
+            return;
+        }
+        if (edit.value === current) closeName(via);
+        if (current.mode === "rename") {
+            const node = spot(current.id)?.node;
+            // 新目录先到了就不用盖：`renamed` 只在下一次目录变化时撤。
+            if (node !== undefined && nameOf(node) !== title) renamed.value = {id: current.id, title};
+        }
+        if (result.volume !== undefined) land({volume: result.volume, title, from: current.mode === "rename" ? current.id : null});
+        else if (creating && result.chapter !== undefined) land({chapter: result.chapter, reveal: true});
+    }
+
+    /* ---------- 挪动 ---------- */
+
+    async function move(next: OutlineMove, id: string, reveal: boolean): Promise<void> {
+        const editor = writable();
+        const node = spot(id)?.node;
+        if (editor === null || node === undefined) return;
+        const result = await run(() => (next.kind === "chapter" ? editor.moveChapter(next.chapter, next.place) : editor.moveVolume(next.volume, next.place)));
+        if (!result.ok) options.refused(text("chapterOutline.moveFailed", {name: nameOf(node)}), result.reason);
+        else if (node.kind === "chapter") land({chapter: node.chapter, reveal});
+        else if (result.volume !== undefined) land({volume: result.volume, title: node.title, from: null});
+    }
+    function step(id: string, direction: -1 | 1): void {
+        const next = stepMove(options.outline(), id, direction);
+        if (next !== null) void move(next, id, true);
+    }
+
+    /* ---------- 删除：只删空章与空卷，先问一次 ---------- */
+
+    const deleting = shallowRef<OutlineNode | null>(null);
+    const deleteOpen = shallowRef(false);
+    /** 不能删的原因；能删（或要等后端看过才知道）为 null。 */
+    function undeletable(node: OutlineNode): string | null {
+        if (node.kind === "group") return node.chapters > 0 ? text("chapterOutline.volumeNotEmpty") : null;
+        const count = options.counts()[node.chapter];
+        return count?.kind === "ready" && count.words > 0 ? text("chapterOutline.chapterNotEmpty") : null;
+    }
+    function remove(id: string): void {
+        const node = spot(id)?.node;
+        if (writable() === null || node === undefined) return;
+        const reason = undeletable(node);
+        if (reason !== null) {
+            options.refused(text("chapterOutline.deleteFailed", {name: nameOf(node)}), reason);
+            return;
+        }
+        deleting.value = node;
+        deleteOpen.value = true;
+    }
+    const deleteDialog = computed(() => {
+        const node = deleting.value;
+        if (node === null) return {title: "", description: ""};
+        const beats = node.kind === "chapter" ? options.digests()[node.chapter]?.beats ?? 0 : 0;
+        return {
+            title: text(node.kind === "chapter" ? "chapterOutline.deleteChapter" : "chapterOutline.deleteVolume", {name: nameOf(node)}),
+            description: beats === 0 ? "" : text("chapterOutline.deleteBeats", {count: beats}),
+        };
+    });
+    async function confirmDelete(): Promise<string | null> {
+        const node = deleting.value;
+        const editor = writable();
+        if (node === null || editor === null) return blocked.value ?? text("chapterOutline.unexpected");
+        const result = await run(() => (node.kind === "chapter" ? editor.deleteChapter(node.chapter) : editor.deleteVolume(node.volume)));
+        return result.ok ? null : result.reason;
+    }
+
+    /* ---------- 菜单 ---------- */
+
+    function menuItems(id: string | null): ContextMenuItem[] {
+        const reason = blocked.value;
+        const locked = reason === null ? {} : {disabled: true, title: reason};
+        const item = (key: Parameters<typeof text>[0], iconClass: string, action: () => void, more: Partial<ContextMenuItem> = {}): ContextMenuItem => ({label: text(key), iconClass, action, ...more, ...locked});
+        const found = id === null ? null : spot(id);
+        if (id === null || found === null) {
+            return editable.value
+                ? [item("chapterOutline.newChapter", "i-lucide-file-plus", () => createChapter(null)), item("chapterOutline.newVolume", "i-lucide-folder-plus", () => createVolume(null))]
+                : [];
+        }
+        const {node, parent} = found;
+        const opening: ContextMenuItem[] = node.kind === "group" ? [] : [
+            {label: text("chapterOutline.open"), iconClass: "i-lucide-book-open", shortcut: "Enter", action: () => options.open(node.chapter, false)},
+            {label: text("chapterOutline.openAside"), iconClass: "i-lucide-columns-2", shortcut: "Ctrl+Enter", action: () => options.open(node.chapter, true)},
+        ];
+        if (!editable.value) return opening;
+        const stuck = undeletable(node);
+        const step1 = (direction: -1 | 1): Partial<ContextMenuItem> => ({disabled: stepMove(options.outline(), id, direction) === null, shortcut: direction < 0 ? "Alt+↑" : "Alt+↓"});
+        const others = node.kind === "chapter" ? volumesIn(options.outline()).filter((group) => group.key !== parent?.key) : [];
+        const separator: ContextMenuItem = {separator: true};
+        return [
+            ...opening,
+            ...(opening.length === 0 ? [] : [separator]),
+            item(node.kind === "group" ? "chapterOutline.newChapterIn" : "chapterOutline.newChapterAfter", "i-lucide-file-plus", () => createChapter(id)),
+            // 章上不放“新建卷”：多这一项菜单就过了 8 项，“删除”会落到滚动区外面。
+            ...(node.kind === "group" ? [item("chapterOutline.newVolumeAfter", "i-lucide-folder-plus", () => createVolume(id))] : []),
+            separator,
+            item("chapterOutline.rename", "i-lucide-pencil", () => rename(id), {shortcut: "F2"}),
+            // 查找时目录里只剩命中的，挪动看不出落在哪。
+            ...(options.searching.value ? [] : [
+                item("chapterOutline.moveUp", "i-lucide-arrow-up", () => step(id, -1), step1(-1)),
+                item("chapterOutline.moveDown", "i-lucide-arrow-down", () => step(id, 1), step1(1)),
+                ...(others.length === 0 || node.kind !== "chapter" ? [] : [{
+                    label: text("chapterOutline.moveTo"),
+                    iconClass: "i-lucide-folder-input",
+                    children: others.map((group) => ({label: group.title, action: () => void move({kind: "chapter", chapter: node.chapter, place: {volume: group.volume}}, id, true)})),
+                    ...locked,
+                }]),
+            ]),
+            separator,
+            item("chapterOutline.delete", "i-lucide-trash-2", () => remove(id), {tone: "danger", shortcut: "Delete", ...(stuck === null ? {} : {disabled: true, title: stuck})}),
+        ];
+    }
+
+    return {
+        edit, name, nameError, naming: working as Readonly<Ref<boolean>>, placeholder, renamed, landed, editable, blocked,
+        writable, rename, createChapter, createVolume, commitName, cancelName, move, step, remove, menuItems, nameOf,
+        deleteOpen, deleteDialog, confirmDelete,
+        dispose: () => {
+            if (landedTimer !== null) clearTimeout(landedTimer);
+        },
+    };
+}

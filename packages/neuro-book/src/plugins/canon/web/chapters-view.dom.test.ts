@@ -23,7 +23,9 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {countedClient} from "../testing/counted-client";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
-import type {ChapterDigest} from "../shared/contracts";
+import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
+import type {ChapterDigest, ChapterEditSource} from "../shared/contracts";
+import {createChapterEdits} from "./chapter-edits";
 import {createChapterDigests} from "./chapter-digests";
 import type {ChapterDigestRegistry} from "./chapter-digests";
 import {createChapterWords} from "./chapter-words";
@@ -106,7 +108,7 @@ interface Setup {
     view(visible?: Ref<boolean>): ReturnType<typeof mount>;
 }
 
-async function setup(options: {readonly texts?: Record<string, string>; readonly openResult?: boolean} = {}): Promise<Setup> {
+async function setup(options: {readonly texts?: Record<string, string>; readonly openResult?: boolean; readonly edits?: ChapterEditSource; readonly documents?: DocumentCoordinator; readonly addressOf?: (chapter: string) => Promise<string | null>} = {}): Promise<Setup> {
     venue = await canonNodeWorld(tmp);
     const mine = await venue.window("mine");
     const other = await venue.window("other");
@@ -122,7 +124,12 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
     const active = ref("");
     const digests = createChapterDigests();
     const today = ref<number | null>(null);
+    const edits = createChapterEdits();
+    if (options.edits !== undefined) edits.register(options.edits);
     const host = createChaptersViewHost(ChaptersView, {
+        edits,
+        documents: options.documents ?? null,
+        ...(options.addressOf === undefined ? {} : {addressOf: options.addressOf}),
         world,
         state,
         open: (chapter) => {
@@ -326,4 +333,118 @@ describe("章节视图", () => {
         cleanups.push(() => wrapper.unmount());
         expect(wrapper.text()).toBe("打开作品后可用");
     });
+});
+
+/** 只认得改名与删章的写入来源，记下写的那一刻。 */
+function source(log: string[], result: Awaited<ReturnType<ChapterEditSource["deleteChapter"]>> = {ok: true}): ChapterEditSource {
+    const refuse = () => Promise.resolve({ok: false as const, reason: "用例没有用到"});
+    const write = (name: string) => () => {
+        log.push(name);
+        return Promise.resolve(result);
+    };
+    return {want: () => undefined, createChapter: refuse, moveChapter: refuse, createVolume: refuse, renameVolume: refuse, moveVolume: refuse, deleteVolume: refuse, renameChapter: write("改名"), deleteChapter: write("删章")};
+}
+/** 编辑器的文档协调器：只记先后。真的那一个在 e2e 里验（`e2e/chapter-outline-edit.e2e.ts`）。 */
+function documents(log: string[], blocked = false): DocumentCoordinator {
+    return {
+        affected: () => [],
+        begin: (addresses) => {
+            if (blocked) return Promise.resolve({ok: false, reason: "blocked", documents: addresses.map((address) => ({address, state: "conflict"}))});
+            log.push("让开");
+            return Promise.resolve({ok: true, lease: {end: (end) => log.push(`放开 ${JSON.stringify(end.kind === "done" ? end.moved : end.kind)}`)}});
+        },
+        save: () => {
+            log.push("存下");
+            return Promise.resolve([]);
+        },
+        translate: (_, token) => token,
+        close: (addresses) => log.push(`关掉 ${addresses.join()}`),
+    };
+}
+
+describe("改名、删章与编辑器里开着的那一份", () => {
+    const press = async (wrapper: ReturnType<typeof mount>, key: string): Promise<void> => {
+        await wrapper.get("[role='tree']").trigger("keydown", {key});
+    };
+    const confirm = (): void => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].at(-1)!.click();
+
+    it("改名：先存下、让开旧文件，写完把标签带到新文件；写入被拒时不带", async () => {
+        await binder(BOOK);
+        const log: string[] = [];
+        let name = "00004-.md";
+        const {view, active} = await setup({
+            edits: {...source(log), renameChapter: () => {
+                log.push("改名");
+                name = "00004-夜里.md";
+                return Promise.resolve({ok: true});
+            }},
+            documents: documents(log),
+            addressOf: () => Promise.resolve(`project://manuscripts.binder/${name}`),
+        });
+        active.value = "project://manuscripts.binder/00004-.md";
+        const wrapper = view();
+        await waitUntil("目录", () => rowIds(wrapper).length === 7);
+        await press(wrapper, "F2");
+        await wrapper.get("[data-outline-name]").setValue("夜里");
+        await wrapper.get("[data-outline-name]").trigger("keydown", {key: "Enter"});
+        await waitUntil("改完", () => log.length === 4);
+        expect(log).toEqual(["存下", "让开", "改名", '放开 [{"from":"project://manuscripts.binder/00004-.md","to":"project://manuscripts.binder/00004-夜里.md"}]']);
+    });
+
+    it("编辑器里有解决不了的改动：不写，原因写在输入框下面", async () => {
+        await binder(BOOK);
+        const log: string[] = [];
+        const {view, active} = await setup({edits: source(log), documents: documents(log, true), addressOf: () => Promise.resolve("project://manuscripts.binder/00001-入学.md")});
+        active.value = "project://manuscripts.binder/00001-入学.md";
+        const wrapper = view();
+        await waitUntil("目录", () => rowIds(wrapper).length === 7);
+        await press(wrapper, "F2");
+        await wrapper.get("[data-outline-name]").setValue("夜里");
+        await wrapper.get("[data-outline-name]").trigger("keydown", {key: "Enter"});
+        await waitUntil("原因", () => wrapper.find("[data-outline-name-error]").exists());
+        expect(wrapper.get("[data-outline-name-error]").text()).toContain("没处理完的改动");
+        expect(log).toEqual(["存下"]);
+    });
+
+    it("删掉正开着的章：关掉它，打开下一章；删掉最后一章时打开前一章；被拒时标签留着", async () => {
+        const empty = {"00001-入学.md": "", "00002-打工.md": ""};
+        await binder('<binder nextId="3"><chapter id="1"/><chapter id="2"/></binder>', Object.keys(empty));
+        const log: string[] = [];
+        let result: Awaited<ReturnType<ChapterEditSource["deleteChapter"]>> = {ok: true};
+        const {view, active, opened} = await setup({
+            texts: empty,
+            edits: {...source(log), deleteChapter: (chapter) => source(log, result).deleteChapter(chapter)},
+            documents: documents(log),
+            addressOf: (chapter) => Promise.resolve(`project://manuscripts.binder/0000${chapter}`),
+        });
+        const wrapper = view();
+        await waitUntil("目录", () => rowIds(wrapper).length === 2);
+        for (const [chapter, name, neighbour] of [["1", "入学", "2"], ["2", "打工", "1"]] as const) {
+            log.length = 0;
+            active.value = `project://manuscripts.binder/0000${chapter}-${name}.md`;
+            await waitUntil("当前章", () => wrapper.find(`[data-chapter="${chapter}"][data-focused]`).exists());
+            await press(wrapper, "Delete");
+            await waitUntil("确认框", () => document.querySelector("[role='alertdialog']") !== null);
+            confirm();
+            await waitUntil("换到相邻的一章", () => opened.at(-1) === neighbour);
+            expect(log).toEqual(["存下", "让开", "删章", "放开 []", `关掉 project://manuscripts.binder/0000${chapter}`]);
+            await waitUntil("确认框收起", () => document.querySelector("[role='alertdialog']") === null);
+        }
+        log.length = 0;
+        result = {ok: false, reason: "这一章已有正文，不能删除"};
+        await press(wrapper, "Delete");
+        await waitUntil("确认框", () => document.querySelector("[role='alertdialog']") !== null);
+        confirm();
+        await waitUntil("原因", () => document.querySelector("[role='alertdialog']")!.textContent!.includes("已有正文"));
+        expect(log).toEqual(["存下", "让开", "删章", "放开 []"]);
+        expect(opened).toHaveLength(2);
+    });
+});
+
+it("只有空卷、没有章：照样列出卷", async () => {
+    await binder('<binder nextId="1"><group title="卷一"/></binder>', []);
+    const {view} = await setup({texts: {}});
+    const wrapper = view();
+    await waitUntil("空卷", () => rowIds(wrapper).length === 1);
+    expect(wrapper.get("[data-volume-stats]").text()).toBe("0 章");
 });

@@ -251,6 +251,7 @@ const methods = {
             chapterId: Type.String({minLength: 1}),
             volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
             beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+            afterChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
         }, {additionalProperties: false}),
         output: BinderMutationResultSchema,
         effect: "write",
@@ -268,6 +269,7 @@ const methods = {
         input: Type.Object({
             title: Type.Optional(Type.String()),
             beforeVolumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
+            afterVolumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
         }, {additionalProperties: false}),
         output: BinderMutationResultSchema,
         effect: "write",
@@ -288,6 +290,7 @@ const methods = {
         input: Type.Object({
             volumeIndex: Type.Integer({minimum: 0}),
             beforeVolumeIndex: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+            afterVolumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
         }, {additionalProperties: false}),
         output: BinderMutationResultSchema,
         effect: "write",

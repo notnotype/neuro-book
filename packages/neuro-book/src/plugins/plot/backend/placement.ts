@@ -239,7 +239,7 @@ export function remoteBeatsPlacement(store: PlacementStore, binder?: BinderManag
             },
             moveVolume: async (input) => {
                 const mgr = requireBinder();
-                return mgr === null ? missingBinder() : fromBinder(await mgr.moveVolume(input.volumeIndex, input.beforeVolumeIndex));
+                return mgr === null ? missingBinder() : fromBinder(await mgr.moveVolume(input.volumeIndex, input.beforeVolumeIndex, input.afterVolumeIndex ?? null));
             },
             deleteVolume: async (input) => {
                 const mgr = requireBinder();
