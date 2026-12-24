@@ -35,11 +35,11 @@ const tool = (id: string, name?: string): DeedTool => ({id, ...(name === undefin
 const WRITE_TOOLS = [tool("nbook.agent.write", "write"), tool("nbook.agent.edit", "edit"), tool("nbook.agent.edit-replace", "edit")];
 /** 在代码里能做的不比命令少：只管 `shell` 的话，不许跑命令时换成写代码就绕过去了。 */
 const COMMAND_TOOLS = [tool("nbook.agent.shell", "shell"), tool("nbook.agent.eval", "eval")];
-/** 剧情插件的几个写入工具改的也是设定，一起管。 */
+/** 剧情插件的几个写入工具改的也是设定，一起管；体检（`runCheck`）存一条检查记录、要花模型费用，同样归这一项。 */
 const CANON_TOOLS = [
     tool("nbook.canon.write", "canon_write"),
     ...["edit", "revert", "writeChanges", "writeDecisions"].map((name) => tool(`nbook.canon.${name}`)),
-    ...["writeGoal", "writeForeshadow", "writeSecret"].map((name) => tool(`nbook.plot.agent.${name}`)),
+    ...["writeGoal", "writeForeshadow", "writeSecret", "runCheck"].map((name) => tool(`nbook.plot.agent.${name}`)),
 ];
 
 /**

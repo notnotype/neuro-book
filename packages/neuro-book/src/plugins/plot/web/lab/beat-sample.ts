@@ -6,7 +6,7 @@
  * 样本里特意有：写了与没写的拍、设想、没先后的拍、讲过两次的拍、补叙、日常拍、写了没下文的拍、一处时间和先后对不上、一条回溯的
  * 世界线与跨线的前因。Lab 没有世界可写，写入一律拒绝，界面上能看到拒绝的样子。
  */
-import {computed, ref, shallowRef} from "vue";
+import {computed, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
@@ -14,7 +14,7 @@ import type {PluginRecord, StoryChange} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
 
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
-import type {CanonReads, WorldConnection} from "nbook/plugins/canon/shared/reads";
+import type {CanonReads, ExternalFetch, ReadState, WorldConnection} from "nbook/plugins/canon/shared/reads";
 import type {PlotAuthorClient} from "nbook/plugins/plot/web/author";
 import {createPlotBeatsSharedStore} from "nbook/plugins/plot/web/beats/shared-store";
 import type {PlotBeatsSharedStore} from "nbook/plugins/plot/web/beats/shared-store";
@@ -252,6 +252,19 @@ export function sampleReads(connection: WorldConnection = "online", blocked: Can
         line,
         setLine: (next) => (line.value = next),
         lineOptions: computed(() => []),
+        // 场景里世界不变：输入变了才再读，读到之前留着旧的，同真的读取层。
+        useExternal: <I, T>(_method: string, input: () => I | null, fetch: ExternalFetch<I, T>) => {
+            const read = shallowRef<ReadState<T>>({data: undefined, error: null, loading: true, stale: true});
+            const wanted = computed(() => JSON.stringify(input()));
+            watch(wanted, async (asked) => {
+                const given = input();
+                if (given === null) return;
+                const result = await fetch(given);
+                if (wanted.value !== asked) return;
+                read.value = result.ok ? {data: result.value, error: null, loading: false, stale: false} : {data: read.value.data, error: result.failure, loading: false, stale: true};
+            }, {immediate: true});
+            return computed(() => (input() === null ? null : read.value));
+        },
         retry: async () => undefined,
         write: async () => ({ok: false, failure: REFUSED}),
         ...extra,

@@ -78,7 +78,7 @@ owners:
 
    - **身份与声明。** key 仍是 `nbook.bots.companion`（key 一经发布不换，提示词与名字的改动靠升 `version`，见“同 key 升版本”一段）；名字“星璃”；不标 `hidden`，书里的普通会话也能选它，新建会话先选时它与别的 Profile 同列（次序见 [`agent/conversation.md`](../agent/conversation.md) 输出 1），Profile 设置页里它排在可选的那一组、不在“后台”一组（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 2）。工具与 Agent 模式同主创；子代理的允许与推荐都是 `nbook.agent.adhoc`；Skill 白名单 `all`，表情包白名单只有 `builtin.lyra`；声明里按 id 引用规则文件扩展 `nbook.agent.rules`（[`agent/builtin-profiles.md`](../agent/builtin-profiles.md) 输出 20）。（planned）规则文件进开场的规则照 [`agent/builtin-profiles.md`](../agent/builtin-profiles.md) 输出 4、5，bot 的主对话（没有书）里也读用户的 `user://AGENTS.md`。
    - **系统块的节。** 星璃岗位的系统提示词自己写，不与主创共用节，由这些节（提示词标签名）组成：思考与输出 `meta_thinking`（真典只在思考与工具调用里，对外开口的只有星璃）、记忆与回想 `meta_memory`、日常与创作 `meta_daily`、对话格式 `meta_format`、`lyra_persona`（只在人设槽里没有人设时出现）、`role`、`work`、`writing`、产品规矩（含标签 `addresses`，写明文件写成 `方案://路径`、中间产物放 `session://`、不熟悉的方案读 `docs://agent/addresses.md`，工具的用法说明与主创一样只在生效工具集里有对应工具时渲染）。结构测试只锁标签名、槽的位置与工具，不锁措辞；产品规矩的措辞可以与主创不同，但上面三处写法两边都要有。提示词里不点名 bot 的记忆目录里不一定存在的具体文件（`INDEX.md`、`master.md`、编号手记、`diary/`）。
-   - **哪些节出现，按槽的内容与会话头的主项目定。** `lyra_persona`（内容是缺省预设的人设文件，输出 2）只在人设槽没有内容时出现；`meta_memory` 只在记忆槽有内容时出现；两者都看槽此刻有没有内容，不看会话有没有归属。`role` 在会话有主项目时写陪 Master 写这本书、书的文件在 `project://`，没有主项目时写不绑定某一本书、没有 `project://`；`work` 里“在书里写作时先读相关设定与前文”一条与整节 `writing` 只在有主项目时出现。结果，三种会话：
+   - **哪些节出现，按槽的内容与会话头的主项目定。** `lyra_persona`（内容是缺省预设的人设文件，输出 2）只在人设槽没有内容时出现；`meta_memory` 只在记忆槽有内容时出现；两者都看槽此刻有没有内容，不看会话有没有归属。`role` 在会话有主项目时写陪 Master 写这本书、书的文件在 `project://`，没有主项目时写不绑定某一本书、没有 `project://`；`work` 里“在书里写作时先读相关设定与前文”一条与整节 `writing`（含剧情账什么时候用，只在生效工具集里有 `eval` 时）只在有主项目时出现。结果，三种会话：
 
      | 会话 | 人设槽 | 记忆槽 | `lyra_persona` | `meta_memory` |
      |---|---|---|---|---|

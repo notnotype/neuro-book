@@ -10,7 +10,7 @@ import {join} from "node:path";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
-import type {ToolContext, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {ToolContext, ToolImplementation, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import {Type} from "typebox";
 import {buildMarkRegistry, buildRegistry} from "@notnotype/nb-canon";
@@ -33,6 +33,7 @@ import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {startupEnvKey} from "nbook/shared/host";
 
+import {PLOT_OBJECT_TOOL_IDS} from "./backend/agent-plot";
 import {plotServerPlugin} from "./backend/server";
 import {plotChecksContract} from "./shared/checks";
 import {plotWorldContract} from "./shared/contracts";
@@ -50,6 +51,60 @@ function plotCaller(): {readonly plugin: PluginDefinition; readonly plot: () => 
         }})]},
         plot: () => use!,
     };
+}
+
+/**
+ * 服务端里的测试插件：替 Agent 插件收下各插件声明的工具，按 id 调用（首次用到时触发它的激活）。`session` 是一个绑了那本书的会话；
+ * 调用号缺省各不相同，写同一个就是重发同一次调用。
+ */
+function toolsHost() {
+    const published = new Map<string, AgentToolImplementation>();
+    let trigger: ((event: string) => Promise<void>) | null = null;
+    const plugin: PluginDefinition = {
+        id: "test.tools-host",
+        contributionPoints: [
+            {id: TOOLS_POINT, implementation: "required", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
+            {id: "agent.evalObjects", implementation: "none", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
+        ],
+        activationEventPrefixes: ["onAgentTool"],
+        entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            receives: [TOOLS_POINT],
+            activate: (context) => {
+                trigger = async (event) => {
+                    await context.activation.trigger(event, {signal: context.signal});
+                };
+                const receiver: ContributionReceiver<Record<string, unknown>, AgentToolImplementation> = {
+                    published: (handle: ContributionHandle<Record<string, unknown>, AgentToolImplementation>) => {
+                        published.set(handle.id, handle.implementation());
+                    },
+                    revoke: (handle) => {
+                        published.delete(handle.id);
+                    },
+                };
+                return {receivers: {[TOOLS_POINT]: receiver}};
+            },
+        })],
+    };
+    let seq = 0;
+    const session = (project: string) => {
+        const bound = {sessionId: "s-tools", profile: "p", project} as ToolSessionContext;
+        const instances = new Map<string, ToolImplementation>();
+        return async (id: string, args: Readonly<Record<string, unknown>>, options: {readonly invocation?: string; readonly signal?: AbortSignal} = {}): Promise<ToolResult> => {
+            seq += 1;
+            if (!instances.has(id)) {
+                await trigger!(`onAgentTool:${id}`);
+                const implementation = published.get(id);
+                if (implementation === undefined) throw new Error(`missing tool ${id}`);
+                instances.set(id, await implementation.create(bound, {} as never));
+            }
+            const ctx = {signal: options.signal ?? new AbortController().signal, callId: `c-${String(seq)}`, invocation: options.invocation ?? `inv-${String(seq)}`, sessionId: bound.sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext;
+            return (await instances.get(id)!.execute(args, ctx)) as ToolResult;
+        };
+    };
+    return {plugin, session};
 }
 
 let tmp = "";
@@ -334,6 +389,7 @@ describe("写完以后的检查：真实的项目子进程、服务端入口与�
     /** 服务端带上配置、`nbook.models` 与剧情的服务端入口；窗口能配模型、调检查。 */
     async function checkWorld(answerOf: Parameters<typeof fakeEndpoint>[0], text: string) {
         const endpoint = fakeEndpoint(answerOf);
+        const tools = toolsHost();
         let models: RemoteUse<typeof modelsSettingsContract> | null = null;
         let checks: RemoteUse<typeof plotChecksContract> | null = null;
         const caller: PluginDefinition = {id: "test.checks-caller", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -342,7 +398,7 @@ describe("写完以后的检查：真实的项目子进程、服务端入口与�
             return {};
         }})]};
         const h = await projectHarness(tmp, {
-            plugins: [...serverPlugins(), definitionAt("server", settingsDescriptor, settingsBackendPlugin), definitionAt("server", networkDescriptor, networkBackendPlugin), definitionAt("server", modelsDescriptor, modelsBackendPlugin), plotServerPlugin],
+            plugins: [...serverPlugins(), definitionAt("server", settingsDescriptor, settingsBackendPlugin), definitionAt("server", networkDescriptor, networkBackendPlugin), definitionAt("server", modelsDescriptor, modelsBackendPlugin), tools.plugin, plotServerPlugin],
             // 模型服务不取在线目录：测试不出本机。
             capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => Object.freeze({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
             prepare: async (paths) => {
@@ -360,7 +416,7 @@ describe("写完以后的检查：真实的项目子进程、服务端入口与�
             const status = await window.canon.call("status", {});
             return status.ok && status.value.version >= 1;
         });
-        return {h, keep, window, endpoint, models: models!, checks: checks!};
+        return {h, keep, window, endpoint, models: models!, checks: checks!, callTool: tools.session(h.project.id)};
     }
 
     async function bindModels(models: RemoteUse<typeof modelsSettingsContract>, base: string) {
@@ -493,6 +549,124 @@ describe("写完以后的检查：真实的项目子进程、服务端入口与�
             w.endpoint.stop();
         }
     }, 60_000);
+
+    /** 第 2 章：卫兵在场，正文是 `SLIP`；勇者的疤是秘密，卫兵不知道，勇者自己知道。 */
+    async function slipScene(w: Awaited<ReturnType<typeof checkWorld>>) {
+        const entries = await publish(w.window.canon, {requestId: "p", by: {kind: "author"}, what: "edit", title: "人", baseVersion: 1, puts: [
+            {ref: {kind: "entry", id: "tmp:hero"}, after: drafts.person("tmp:hero", "勇者")},
+            {ref: {kind: "entry", id: "tmp:guard"}, after: drafts.person("tmp:guard", "卫兵")},
+        ]});
+        if (!entries.ok) throw new Error(JSON.stringify(entries));
+        const [hero, guard] = [entries.value.ids["tmp:hero"]!, entries.value.ids["tmp:guard"]!];
+        const placed = await publish(w.window.canon, {requestId: "q", by: {kind: "author"}, what: "edit", title: "事", baseVersion: 2, puts: [
+            {ref: {kind: "entry", id: "tmp:k"}, after: drafts.point("tmp:k", "勇者左手有星形的疤", hero, {保密: "secret"})},
+            {ref: {kind: "change", id: "tmp:c"}, after: drafts.change("tmp:c", {kind: "chapter", chapter: "2", key: 0}, {cast: [{who: guard, role: "present"}], told: [{source: "chapter", chapter: "2", quote: SLIP}]})},
+            {ref: {kind: "change", id: "tmp:own"}, after: drafts.change("tmp:own", {kind: "chapter", chapter: "1", key: 0}, {cast: [{who: hero, role: "present"}], patches: [{op: "listAdd", at: {entry: hero, path: "know.知情"}, value: {id: "tmp:k", 程度: "knows", 怎么知道: "witnessed"}}]})},
+        ]});
+        if (!placed.ok) throw new Error(JSON.stringify(placed));
+        return {hero, guard, point: placed.value.ids["tmp:k"]!};
+    }
+    const slipAnswers = (user: string) => {
+        if (user.includes("规则项")) return {items: [], newFacts: []};
+        if (user.includes("把这件事当真")) return {answer: "yes", quotes: [SLIP]};
+        return {answer: "no", quotes: []};
+    };
+
+    it("canon/agent-tools 输出 23h：Agent 取写前简报；按视角读时他不知道的秘密只给占位、按名字也找不到，知道的人读得到；没有看的人时要经历报 no-viewer", async () => {
+        const w = await checkWorld(slipAnswers, `${SLIP}。\n`);
+        try {
+            const {hero, guard, point} = await slipScene(w);
+            const brief = await w.callTool(PLOT_OBJECT_TOOL_IDS.brief, {chapter: 2, outline: "卫兵盘问旅人", targetWords: 1500});
+            expect(brief.status, brief.text).not.toBe("error");
+            const details = brief.details as {chapter: string; version: string; text: string; hints: unknown[]; omitted: unknown[]; inputs: {targetWords: number}};
+            expect(details.chapter).toBe("2");
+            expect(details.text).toContain("## 细纲\n卫兵盘问旅人");
+            expect(details.text).toContain("卫兵");
+            expect(details.inputs.targetWords).toBe(1500);
+            expect(details.version).toMatch(/^\d+·[0-9a-f]{12}$/u);
+            expect(details.omitted).toEqual([]);
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.brief, {chapter: 9})).toMatchObject({status: "error", code: "chapter-not-found"});
+
+            const secret = "勇者左手有星形的疤";
+            const guardView = await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: "卫兵", at: {chapter: 2}, entries: ["勇者", point, secret, "没这个人"], names: [secret, "勇者"], includeExperience: true, knowingWho: ["卫兵"]});
+            expect(guardView.status, guardView.text).not.toBe("error");
+            const seen = guardView.details as {viewer: string; entries: Record<string, unknown>[]; names: Record<string, string[]>; experience: {items: {text: string}[]; more: boolean}; knowing: {who: string; items: unknown[]}[]};
+            expect(seen.viewer).toBe(guard);
+            expect(seen.entries.map((item) => item.kind ?? item.error)).toEqual(["entry", "placeholder", "not-found", "not-found"]);
+            expect(seen.names).toEqual({[secret]: [], 勇者: [hero]});
+            expect(seen.experience.items.map((item) => item.text)).toEqual(["tmp:c"]);
+            expect(seen.knowing).toEqual([{ref: "卫兵", who: guard, items: [], more: false}] as never);
+            // 除了调用方自己写的名字，整份结果里没有这个秘密的内容。
+            expect(JSON.stringify(seen.entries.slice(0, 2))).not.toContain("星形");
+
+            const heroView = await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: hero, entries: [secret], knowingWho: [hero]});
+            expect(heroView.details).toMatchObject({entries: [{kind: "entry"}], knowing: [{items: [{point, 程度: "knows"}]}]});
+
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: null, includeExperience: true})).toMatchObject({status: "error", code: "no-viewer"});
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: null, entries: [point]})).details).toMatchObject({entries: [{kind: "placeholder"}]});
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: "卫兵", at: {chapter: 2, line: "main"}, line: "l9"})).toMatchObject({status: "error", code: "bad-position"});
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: "卫兵", at: {chapter: 2}, line: "l404"})).toMatchObject({status: "error"});
+            await w.window.close();
+            w.keep.release();
+        } finally {
+            w.endpoint.stop();
+        }
+    }, 60_000);
+
+    it("canon/agent-tools 输出 23h：没绑模型时体检回 plot-check-unavailable 与怎么办；绑了以后带原句报出穿帮，同一次调用重发不再花钱；正文改了只说过期、不报旧结论", async () => {
+        const w = await checkWorld(slipAnswers, `${SLIP}。\n`);
+        try {
+            const {guard, point} = await slipScene(w);
+            const unbound = await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2});
+            expect(unbound).toMatchObject({status: "error", code: "plot-check-unavailable", details: {code: "plot-check-unavailable", resolution: "role-unbound"}});
+            expect(unbound.text).toContain("模型");
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: 2})).details).toMatchObject({status: "none", running: false, lastFailure: {code: "plot-check-unavailable"}});
+
+            await bindModels(w.models, w.endpoint.base);
+            const ran = await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2}, {invocation: "once"});
+            expect(ran.status, ran.text).not.toBe("error");
+            const slip = {diagnostic: CHECK_DIAGNOSTIC_IDS.possibleSlip, level: "pending", quotes: [SLIP]};
+            expect(ran.details).toMatchObject({chapter: "2", status: "valid", counts: {pending: 1, handled: 0}, usage: {calls: 3}, unasked: [], findings: [slip]});
+            const spent = w.endpoint.requests.length;
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2}, {invocation: "once"})).toEqual(ran);
+            expect(w.endpoint.requests.length).toBe(spent);
+
+            const read = await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: "2"});
+            const [finding] = (read.details as {findings: {objects: {id: string; name: string}[]}[]}).findings;
+            expect(finding!.objects.map((item) => [item.id, item.name])).toEqual([[point, "勇者左手有星形的疤"], [guard, "卫兵"]]);
+
+            await writeFile(join(w.h.project.path, "manuscripts.binder", "00002-二.md"), "卫兵例行盘问，放勇者进了城。\n");
+            await until(async () => ((await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: 2})).details as {status: string}).status === "stale");
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: 2})).details).toMatchObject({status: "stale", findings: [], counts: {pending: 0}});
+            await w.window.close();
+            w.keep.release();
+        } finally {
+            w.endpoint.stop();
+        }
+    }, 60_000);
+
+    it("canon/agent-tools 输出 23h：调用方中止只是不再等，体检照跑；同一章再跑回 plot-check-busy；cancel 取消，没在跑时说没有", async () => {
+        const w = await checkWorld(slipAnswers, "一段正文。\n");
+        try {
+            await bindModels(w.models, w.endpoint.base);
+            const release = w.endpoint.hold();
+            const caller = new AbortController();
+            const waiting = w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2}, {signal: caller.signal});
+            await until(() => Promise.resolve(w.endpoint.requests.some((request) => request.user === "（卡住）")));
+            caller.abort();
+            expect(await waiting).toMatchObject({status: "error", code: "cancelled"});
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: 2})).details).toMatchObject({running: true});
+            expect(await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2})).toMatchObject({status: "error", code: "plot-check-busy"});
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2, action: "cancel"})).details).toEqual({chapter: "2", cancelled: true});
+            release();
+            await until(async () => (await w.callTool(PLOT_OBJECT_TOOL_IDS.checkRecord, {chapter: 2})).text.includes("plot-check-cancelled"));
+            expect((await w.callTool(PLOT_OBJECT_TOOL_IDS.runCheck, {chapter: 2, action: "cancel"})).details).toEqual({chapter: "2", cancelled: false});
+            await w.window.close();
+            w.keep.release();
+        } finally {
+            w.endpoint.stop();
+        }
+    }, 60_000);
 });
 
 describe("剧情插件的存储读不出来", () => {
@@ -586,38 +760,9 @@ describe("剧情插件的目标表与冲突经远程合同", () => {
 
 describe("plot.beats 输出 19、20 与 canon.changes({causal})：真实 server + project 双实例装配", () => {
     it("canonServerPlugin + plotServerPlugin 经贡献点联动真实项目子进程：causal 三种筛选精准返回、Agent 打破一场戏跨度报 spanBroken", async () => {
-        const publishedTools = new Map<string, AgentToolImplementation>();
-        let triggerTool: ((event: string) => Promise<void>) | null = null;
-        const toolsHost: PluginDefinition = {
-            id: "test.tools-host",
-            contributionPoints: [
-                {id: TOOLS_POINT, implementation: "required", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
-                {id: "agent.evalObjects", implementation: "none", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
-            ],
-            activationEventPrefixes: ["onAgentTool"],
-            entries: [defineEntry({
-                id: "server",
-                location: "server",
-                activationEvents: ["onStartup"],
-                receives: [TOOLS_POINT],
-                activate: (context) => {
-                    triggerTool = async (event) => {
-                        await context.activation.trigger(event, {signal: context.signal});
-                    };
-                    const receiver: ContributionReceiver<Record<string, unknown>, AgentToolImplementation> = {
-                        published: (handle: ContributionHandle<Record<string, unknown>, AgentToolImplementation>) => {
-                            publishedTools.set(handle.id, handle.implementation());
-                        },
-                        revoke: (handle) => {
-                            publishedTools.delete(handle.id);
-                        },
-                    };
-                    return {receivers: {[TOOLS_POINT]: receiver}};
-                },
-            })],
-        };
+        const host = toolsHost();
         const h = await projectHarness(tmp, {
-            plugins: [...serverPlugins(), toolsHost, canonServerPlugin, plotServerPlugin],
+            plugins: [...serverPlugins(), host.plugin, canonServerPlugin, plotServerPlugin],
             prepare: async (paths) => {
                 const dir = join(paths.project.path, "manuscripts.binder");
                 await mkdir(dir, {recursive: true});
@@ -635,18 +780,7 @@ describe("plot.beats 输出 19、20 与 canon.changes({causal})：真实 server 
                 return status.ok && status.value.version >= 1;
             });
 
-            await triggerTool!(`onAgentTool:${ORCHESTRATION_TOOL_IDS.writeChanges}`);
-            await triggerTool!(`onAgentTool:${ORCHESTRATION_TOOL_IDS.changes}`);
-
-            const session = {sessionId: "s-causal", profile: "p", project: h.project.id} as ToolSessionContext;
-            let seq = 0;
-            const callTool = async (id: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult> => {
-                const impl = publishedTools.get(id);
-                if (impl === undefined) throw new Error(`missing tool ${id}`);
-                const inst = await impl.create(session, {} as never);
-                const ctx = {signal: new AbortController().signal, callId: `c-${String(++seq)}`, invocation: `inv-${String(seq)}`, sessionId: "s-causal", initial: undefined, read: () => undefined} as unknown as ToolContext;
-                return (await inst.execute(args, ctx)) as ToolResult;
-            };
+            const callTool = host.session(h.project.id);
 
             const status = await window.canon.call("status", {});
             if (!status.ok) throw new Error(JSON.stringify(status));

@@ -30,19 +30,27 @@ const joined = (items: readonly string[]) => [...new Set(items)].join("、");
 
 type Findings = Map<string, Finding[]>;
 
+export interface CollectedFinding {
+    readonly id: string;
+    readonly finding: Finding;
+    readonly quotes: readonly string[];
+}
+
 /** 按键合并：文字的参数各自成列表，去重后用顿号连起来；数只留第一个（合并的几条是同一章同一段）。 */
-class Collector {
-    readonly #byKey = new Map<string, {id: string; finding: Finding; texts: Map<string, string[]>}>();
-    add(id: string, finding: Finding): void {
+export class Collector {
+    readonly #byKey = new Map<string, {id: string; finding: Finding; texts: Map<string, string[]>; quotes: string[]}>();
+    /** `quotes` 是这条发现的引文，逐条留着：`params.quotes` 是连成一句的，拆不回来。 */
+    add(id: string, finding: Finding, quotes: readonly string[] = []): void {
         const key = `${id}\u0000${JSON.stringify(finding.key)}`;
         let held = this.#byKey.get(key);
         if (held === undefined) {
-            held = {id, finding: {...finding, objects: [...finding.objects]}, texts: new Map()};
+            held = {id, finding: {...finding, objects: [...finding.objects]}, texts: new Map(), quotes: []};
             this.#byKey.set(key, held);
         } else {
             const objects = held.finding.objects as ObjectRef[];
             for (const object of finding.objects) if (!objects.some((other) => other.kind === object.kind && other.id === object.id)) objects.push(object);
         }
+        for (const quote of quotes) if (!held.quotes.includes(quote)) held.quotes.push(quote);
         for (const [name, value] of Object.entries(finding.params)) {
             if (typeof value !== "string") continue;
             const list = held.texts.get(name) ?? [];
@@ -50,13 +58,13 @@ class Collector {
             held.texts.set(name, list);
         }
     }
+    /** 按加进来的先后，每个键一条。 */
+    list(): readonly CollectedFinding[] {
+        return [...this.#byKey.values()].map(({id, finding, texts, quotes}) => ({id, quotes, finding: {...finding, params: {...finding.params, ...Object.fromEntries([...texts].map(([name, list]) => [name, list.join("、")]))}}}));
+    }
     done(): Findings {
         const out: Findings = new Map();
-        for (const {id, finding, texts} of this.#byKey.values()) {
-            const params = {...finding.params};
-            for (const [name, list] of texts) params[name] = list.join("、");
-            out.set(id, [...(out.get(id) ?? []), {...finding, params}]);
-        }
+        for (const {id, finding} of this.list()) out.set(id, [...(out.get(id) ?? []), finding]);
         return out;
     }
 }
@@ -76,7 +84,8 @@ const hasFork = (view: CanonReadView, chapter: string) =>
 /** 本章有没有改了这个物件的已记账变更（有就是 `objectTouched` 的事，不算“世界里没记”）。 */
 const touchedInWorld = (view: CanonReadView, chapter: string, object: string) => view.changes({chapter, booked: true, status: "active", discarded: false}).some((change: StoryChange) => change.patches.some((patch) => patch.at.entry === object));
 
-function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest, out: Collector): void {
+/** 一条有效的记录在这条线的视图上报什么。 */
+export function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest, out: Collector): void {
     const {chapter} = record;
     const segments = new Map(record.segments.map((segment) => [segment.id, segment]));
     const onHere = (segment: string | undefined) => segment !== undefined && segments.get(segment)?.line === view.line;
@@ -91,13 +100,13 @@ function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest,
                     key: {objects: [entry(call.point!)], line: view.line, range: range(chapter), detail: call.segment!},
                     objects: [entry(call.point!), ...(call.person === undefined ? [] : [entry(call.person)]), ...decisionsOn(view, chapter, [call.point!, ...(call.person === undefined ? [] : [call.person])])],
                     params: {chapter, layers: call.layer === "presence" ? "在场层" : "叙述层", people: call.personName ?? "", quotes: joined(answer.quotes), fromParagraph: segments.get(call.segment!)!.from},
-                });
+                }, answer.quotes);
                 break;
             }
             case "time": {
                 const answer = call.answer as YesNoAnswer;
                 if (answer.answer !== "yes" || !onHere(call.segment) || hasFork(view, chapter)) break;
-                out.add(CHECK_DIAGNOSTIC_IDS.forkSuspected, {key: {line: view.line, range: range(chapter), detail: call.segment!}, objects: [], params: {chapter, quotes: joined(answer.quotes), fromParagraph: segments.get(call.segment!)!.from}});
+                out.add(CHECK_DIAGNOSTIC_IDS.forkSuspected, {key: {line: view.line, range: range(chapter), detail: call.segment!}, objects: [], params: {chapter, quotes: joined(answer.quotes), fromParagraph: segments.get(call.segment!)!.from}}, answer.quotes);
                 break;
             }
             case "object": {
@@ -105,7 +114,7 @@ function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest,
                 if (answer.moved !== "yes" || !onHere(call.segment) || touchedInWorld(view, chapter, call.object!)) break;
                 // 依赖这个物件、已埋未回收的伏笔各一条：圈候选时定的，记在记录里，不在这里重新推导。
                 for (const foreshadow of call.foreshadows ?? []) {
-                    out.add(FS_DIAGNOSTIC_IDS.objectTouchedInText, {key: {objects: [entry(foreshadow), entry(call.object!)], line: view.line, range: range(chapter), detail: digest(answer.quotes[0] ?? "")}, objects: [entry(foreshadow), entry(call.object!)], params: {chapter, before: answer.before, after: answer.after, who: answer.who, quotes: joined(answer.quotes)}});
+                    out.add(FS_DIAGNOSTIC_IDS.objectTouchedInText, {key: {objects: [entry(foreshadow), entry(call.object!)], line: view.line, range: range(chapter), detail: digest(answer.quotes[0] ?? "")}, objects: [entry(foreshadow), entry(call.object!)], params: {chapter, before: answer.before, after: answer.after, who: answer.who, quotes: joined(answer.quotes)}}, answer.quotes);
                 }
                 break;
             }
@@ -114,7 +123,7 @@ function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest,
                 const judged = record.calls.find((other) => other.id === `judge:${call.point!}`)?.answer as JudgeAnswer | undefined;
                 if (judged === undefined || judged.verdict === "inconsistent") break;
                 if (trial.confidence !== "certain" && trial.confidence !== "strong") break;
-                out.add(CHECK_DIAGNOSTIC_IDS.earlyReveal, {key: {objects: [entry(call.point!)], range: range(chapter)}, objects: [entry(call.point!), ...decisionsOn(view, chapter, [call.point!])], params: {chapter, guess: trial.guess, confidence: trial.confidence, verdict: judged.verdict, quotes: joined(trial.quotes)}});
+                out.add(CHECK_DIAGNOSTIC_IDS.earlyReveal, {key: {objects: [entry(call.point!)], range: range(chapter)}, objects: [entry(call.point!), ...decisionsOn(view, chapter, [call.point!])], params: {chapter, guess: trial.guess, confidence: trial.confidence, verdict: judged.verdict, quotes: joined(trial.quotes)}}, trial.quotes);
                 break;
             }
             case "fixed": {
@@ -125,8 +134,8 @@ function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest,
                     const params = {chapter, rule: rule.text, quotes: joined(item.quotes)};
                     if (rule.decision !== undefined) {
                         const id = rule.item.startsWith("pending:") ? DECISION_DIAGNOSTIC_IDS.decidedInText : DECISION_DIAGNOSTIC_IDS.constraintViolated;
-                        out.add(id, {key: {objects: [{kind: "decision", id: rule.decision}], range: range(chapter)}, objects: [{kind: "decision", id: rule.decision}], params});
-                    } else out.add(CHECK_DIAGNOSTIC_IDS.instructionViolated, {key: {range: range(chapter), detail: rule.item}, objects: decisionsOn(view, chapter, []), params});
+                        out.add(id, {key: {objects: [{kind: "decision", id: rule.decision}], range: range(chapter)}, objects: [{kind: "decision", id: rule.decision}], params}, item.quotes);
+                    } else out.add(CHECK_DIAGNOSTIC_IDS.instructionViolated, {key: {range: range(chapter), detail: rule.item}, objects: decisionsOn(view, chapter, []), params}, item.quotes);
                 }
                 break;
             }
@@ -138,7 +147,7 @@ function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest,
     for (const fact of record.newFacts) {
         if (fact.line !== view.line) continue;
         const id = fact.kind === "knowing" ? CHECK_DIAGNOSTIC_IDS.unrecordedKnowing : CHECK_DIAGNOSTIC_IDS.unreportedInvention;
-        out.add(id, {key: {line: view.line, range: range(chapter), detail: digest(fact.quotes[0] ?? fact.text)}, objects: [], params: {chapter, text: fact.text, quotes: joined(fact.quotes), segment: fact.segment}});
+        out.add(id, {key: {line: view.line, range: range(chapter), detail: digest(fact.quotes[0] ?? fact.text)}, objects: [], params: {chapter, text: fact.text, quotes: joined(fact.quotes), segment: fact.segment}}, fact.quotes);
     }
 
     const unasked = record.unasked.length;

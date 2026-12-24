@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 页边的硫酸纸（同名 .md）：盖在稿面右缘的一张薄纸，写这一章的保密、要留意的事、伏笔与拍，能只看与某个人有关的。只读，只到章为止。
+ * 页边的硫酸纸（同名 .md）：盖在稿面右缘的一张薄纸，写这一章的保密、要留意的事、伏笔与拍，能只看与某个人有关的，只到章为止；最上面是写前简报
+ * 与章节体检。
  * 纸的底色、位置与进出由放它的页边管（`MarkdownCommentMargin` 的 `sheet` 插槽），这里只画纸上的字。
  */
 import {computed, nextTick, onMounted, ref, useTemplateRef, watch} from "vue";
@@ -15,8 +16,8 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {Role} from "../../../core/foreshadowing";
 import type {PlotAuthorClient} from "../../author";
 import {parseBinderChapterId} from "../../beats/chapter-address";
-import {chapterBeats} from "../../beats/chapter-cheat";
-import {useChapterReads} from "../../beats/chapter-reads";
+import {chapterBeats, chapterOutline} from "../../beats/chapter-cheat";
+import {snapshotName, useChapterReads} from "../../beats/chapter-reads";
 import {vellumNotes} from "../../beats/chapter-vellum";
 import type {VellumNote} from "../../beats/chapter-vellum";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
@@ -24,6 +25,7 @@ import {buildBeatIndex} from "../../beats/story-beat-model";
 import {usePlotText} from "../../text";
 import KnowingMark from "../KnowingMark.vue";
 import ReadFailure from "../ReadFailure.vue";
+import ChapterLoop from "./ChapterLoop.vue";
 
 defineOptions({name: "ChapterVellum"});
 
@@ -33,6 +35,8 @@ const props = defineProps<{
     beatsStore: PlotBeatsSharedStore;
     /** 当前活动编辑器文件地址（来自 `nbook.editor/activeDocument`）。 */
     activeDocument: Readonly<Ref<string>>;
+    /** 去设置里配模型（章节体检没有可用的模型时）。 */
+    onOpenModels: () => void;
 }>();
 const emit = defineEmits<{(event: "close"): void}>();
 
@@ -51,6 +55,7 @@ const chapter = computed(() => {
 });
 const chapterId = computed(() => chapter.value?.id ?? null);
 const beats = computed(() => (state.value === null || index.value === null || chapterId.value === null ? [] : chapterBeats(state.value, index.value, chapterId.value)));
+const outline = computed(() => (index.value === null ? [] : chapterOutline(beats.value, index.value).lines));
 
 watch(() => props.reads.connection.value, (connection) => {
     if (connection === "online" && state.value === null) void props.beatsStore.ensureLoaded();
@@ -111,6 +116,15 @@ watch([chapterId, who], () => void nextTick(() => {
             <div class="cv-main">
                 <div ref="scroller" class="cv-scroll" tabindex="-1">
                     <div ref="content" class="cv-content">
+                        <ChapterLoop
+                            class="cv-loop"
+                            :reads="props.reads"
+                            :client="props.client"
+                            :chapter-id="chapter.id"
+                            :outline="outline"
+                            :name-of="(target) => snapshotName(props.beatsStore, target)"
+                            :on-open-models="props.onOpenModels"
+                        />
                         <p v-if="!read" class="cv-state" role="status" :aria-busy="!failed">{{ text(failed ? "cheat.readFailed" : "page.loading") }}</p>
                         <p v-else-if="notes.length === 0" class="cv-state" data-vellum-nothing>{{ text("cheat.nothingToWatch") }}</p>
                         <ul v-else class="cv-notes">
@@ -203,6 +217,9 @@ watch([chapterId, who], () => void nextTick(() => {
 }
 .cv-scroll::-webkit-scrollbar {
     display: none;
+}
+.cv-loop {
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 80%, transparent);
 }
 .cv-note {
     padding: 14px 0;

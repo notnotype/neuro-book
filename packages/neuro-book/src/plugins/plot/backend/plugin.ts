@@ -39,6 +39,7 @@ import {plotAuthorContract} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
 import {plotWorldContract} from "../shared/contracts";
 import {checkDiagnostics} from "../core/checks/diagnostics";
+import {recordFindings} from "../core/checks/findings";
 import {readerKnown, revealDependencies, secretLedger} from "../core/checks/ledgers";
 import {createCheckSource} from "../core/checks/source";
 import {CheckDependenciesSchema, CheckRecordSchema, plotChecksContract, SelfReportSchema, type CheckDependencies, type CheckRecord, type SelfReport} from "../shared/checks";
@@ -301,10 +302,11 @@ export const plotProjectPlugin: PluginDefinition = {
                         // 读不出来时不能回“没跑过”：不知道有没有。
                         if (!usable) return fail("storage-unavailable");
                         const record = records.get(input.chapter);
-                        if (record === undefined) return {ok: true as const, value: {status: "none" as const, record: null}};
+                        if (record === undefined) return {ok: true as const, value: {status: "none" as const, record: null, findings: []}};
                         const snapshot = await canon.snapshot();
                         if ("code" in snapshot) return fail(snapshot.code);
-                        return fitted({status: source.valid(snapshot.view, record) ? ("valid" as const) : ("stale" as const), record});
+                        if (!source.valid(snapshot.view, record)) return fitted({status: "stale" as const, record, findings: []});
+                        return fitted({status: "valid" as const, record, findings: recordFindings(snapshot.view, record, digest)});
                     },
                     secretLedger: async (input) => {
                         const snapshot = await canon.snapshot();

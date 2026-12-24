@@ -3,7 +3,7 @@
  * 零件从样本算（`beat-sample.ts`、`beat-parts.ts`），只收现成文字的小零件在这里直接写它们的数据。界面文字目前只有中文，除了页面
  * 的读取状态（走文案目录）不另登记英文场景。
  */
-import {defineLabFixture} from "nbook/plugins/lab/web/scene-kit";
+import {defineLabFixture, defineSubjectFixture} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
 
 import type ArrangeIsland from "../components/beats/ArrangeIsland.vue";
@@ -12,7 +12,11 @@ import type ArrangeStrands from "../components/beats/ArrangeStrands.vue";
 import type CausalHubPage from "../components/beats/CausalHubPage.vue";
 import type CausalNetPage from "../components/beats/CausalNetPage.vue";
 import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
+import type ChapterBrief from "../components/beats/ChapterBrief.vue";
 import type ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import type ChapterCheck from "../components/beats/ChapterCheck.vue";
+import type ChapterLoop from "../components/beats/ChapterLoop.vue";
+import type ChapterLoopRow from "../components/beats/ChapterLoopRow.vue";
 import type ChapterVellum from "../components/beats/ChapterVellum.vue";
 import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
 import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
@@ -39,6 +43,7 @@ import type StoryBeatNetTimeField from "../components/beats/StoryBeatNetTimeFiel
 import type {Beat} from "../beats/story-beat-model";
 import {sampleAxis, sampleStrands} from "./arrange-sample";
 import type {BeatPartOf} from "./beat-fixtures";
+import {SAMPLE_BRIEF_VIEW, SAMPLE_OUTLINE, SAMPLE_REPORT} from "./loop-sample";
 import {BEAT_PANEL, CHECKS, NO_RESULTS, OUTLINE, QUICK_RESULTS, RESULTS} from "./net-side-sample";
 
 const HUE = {case: "oklch(0.51 0.12 252)", old: "oklch(0.53 0.12 352)", tide: "oklch(0.51 0.11 162)"} as const;
@@ -61,6 +66,10 @@ const ruler = {viewportFirst: 1, viewportLast: 2, viewportStartRatio: 0.25, view
 const pool = {currentChapterShort: "第 4 章", selectedId: null, dropping: false, over: false, lifted: null};
 const pov = {open: true, peopleOptions: ["沈砚", "陆停", "老周", "阿芜"], placeOptions: ["旧码头", "钟楼", "档案馆"]};
 const edit = {open: true, pickAt: null};
+const loopRow = {label: "章节体检", status: "2 项待处理", tone: "warning", busy: false, expandable: true} as const;
+const brief = {view: null, outdated: false, busy: false, failure: null};
+const briefModel = {outline: SAMPLE_OUTLINE, targetWords: 3000, open: false};
+const check = {phase: "none", report: null, failure: null, cancelling: false} as const;
 
 type CardRuntime = "card" | "decor" | "rowDecors" | "indexInChapter" | "holeIds" | "liftedIds" | "recentIds" | "prevLink" | "nextLink" | "sceneUntold";
 type LanesRuntime = "idx" | "data" | "decor" | "lanes" | "lifecycles" | "continuations" | "sceneUntoldMap" | "expandedUntoldCards" | "chapterCounts" | "holeIds" | "liftedIds" | "recentIds" | "expandedCards" | "collapsedCards" | "threadCardKeys" | "scrollX" | "scrollY" | "viewW" | "viewH" | "pendingChapterOps";
@@ -184,7 +193,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ArrangeIslandFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow">>({
+    defineLabFixture<BeatPartOf<typeof ChapterCheatView, "reads" | "client" | "beatsStore" | "activeDocument" | "headSlots" | "follow" | "onOpenModels">>({
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
@@ -196,7 +205,63 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ChapterCheatViewFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterVellum, "reads" | "client" | "beatsStore" | "activeDocument">>({
+    defineLabFixture<BeatPartOf<typeof ChapterLoop, "reads" | "client" | "nameOf" | "onOpenModels" | "chapterId" | "outline">>({
+        component: "ChapterLoop",
+        noInput: "读取与远程调用由夹具按场景给，两行的样子在 ChapterBrief 与 ChapterCheck 的场景里改",
+        scenes: [
+            {id: "none", label: "都还没做：生成与体检都能点"},
+            {id: "findings", label: "体检过，有几项待处理"},
+            {id: "stale", label: "正文改过：结果过期"},
+            {id: "running", label: "别处在体检，可以取消"},
+            {id: "no-model", label: "没有可用的模型"},
+            {id: "failed", label: "读不出来"},
+            {id: "none-english", label: "英文界面"},
+        ],
+        load: async () => (await import("./ChapterLoopFixture.vue")).default,
+    }),
+    defineSubjectFixture<typeof ChapterLoopRow>({
+        component: "ChapterLoopRow",
+        subject: () => import("../components/beats/ChapterLoopRow.vue"),
+        class: "max-w-[300px]",
+        slotPresets: {default: () => "展开的内容"},
+        scenes: [
+            {id: "closed", label: "收起", input: {props: loopRow, model: {open: false}, slots: {default: true}}},
+            {id: "open", label: "展开", input: {props: loopRow, model: {open: true}, slots: {default: true}}},
+            {id: "busy", label: "进行中，没有内容可展开", input: {props: {...loopRow, status: "正在体检，通常要几分钟", tone: "info", busy: true, expandable: false}, model: {open: false}}},
+        ],
+    }),
+    defineLabFixture<typeof ChapterBrief>({
+        component: "ChapterBrief",
+        scenes: [
+            {id: "none", label: "还没有生成", input: {props: brief, model: briefModel}},
+            {id: "inputs", label: "没生成过时展开：细纲与字数", input: {props: {...brief}, model: {...briefModel, open: true}}},
+            {id: "ready", label: "拼好了，展开", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW}, model: {...briefModel, open: true}}},
+            {id: "outdated", label: "剧情改过", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW, outdated: true}, model: {...briefModel, open: true}}},
+            {id: "busy", label: "正在整理", input: {props: {...brief, busy: true}, model: briefModel}},
+            {id: "failed", label: "没拼成", input: {props: {...brief, failure: {code: "external-failed", detail: "世界服务还没启动"}}, model: briefModel}},
+            {id: "ready-english", label: "英文界面", input: {props: {...brief, view: SAMPLE_BRIEF_VIEW}, model: {...briefModel, open: true}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/ChapterBrief.vue")).default, {events: ["generate"], class: "max-w-[300px]"}),
+    }),
+    defineLabFixture<typeof ChapterCheck>({
+        component: "ChapterCheck",
+        scenes: [
+            {id: "loading", label: "读取中", input: {props: {...check, phase: "loading"}, model: {open: false}}},
+            {id: "none", label: "还没有体检", input: {props: check, model: {open: false}}},
+            {id: "running", label: "体检中", input: {props: {...check, phase: "running"}, model: {open: false}}},
+            {id: "cancelling", label: "正在取消", input: {props: {...check, phase: "running", cancelling: true}, model: {open: false}}},
+            {id: "findings", label: "每一类各有发现", input: {props: {...check, phase: "valid", report: SAMPLE_REPORT}, model: {open: true}}},
+            {id: "passed", label: "体检通过", input: {props: {...check, phase: "valid", report: {...SAMPLE_REPORT, findings: []}}, model: {open: true}}},
+            {id: "stale", label: "过期", input: {props: {...check, phase: "stale"}, model: {open: false}}},
+            {id: "no-model", label: "没有可用的模型", input: {props: {...check, failure: {code: "plot-check-unavailable"}}, model: {open: false}}},
+            {id: "failed", label: "模型没有答完，上一次的结果还在", input: {props: {...check, phase: "valid", report: SAMPLE_REPORT, failure: {code: "plot-check-failed"}}, model: {open: false}}},
+            {id: "unread", label: "读不出来", input: {props: {...check, phase: "unread", failure: {code: "external-failed", detail: "世界服务还没启动"}}, model: {open: false}}},
+            {id: "findings-english", label: "英文界面", input: {props: {...check, phase: "valid", report: SAMPLE_REPORT}, model: {open: true}}},
+            {id: "no-model-english", label: "英文界面：没有可用的模型", input: {props: {...check, failure: {code: "plot-check-unavailable"}}, model: {open: false}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/ChapterCheck.vue")).default, {events: ["run", "cancel", "openModels"], class: "max-w-[300px]"}),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterVellum, "reads" | "client" | "beatsStore" | "activeDocument" | "onOpenModels">>({
         component: "ChapterVellum",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [

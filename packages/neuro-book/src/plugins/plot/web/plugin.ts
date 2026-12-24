@@ -26,6 +26,8 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
+import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
@@ -298,6 +300,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
+            const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
             // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章剧情共用此单实例）
             const beatsStore = createPlotBeatsSharedStore(reads, client, {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
@@ -500,7 +503,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                     return defineComponent({
                         name: "ChapterVellumHost",
                         emits: ["close"],
-                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, onClose: () => emit("close")}),
+                        setup: (_props, {emit}) => () => h(Vellum, {reads, client, beatsStore, activeDocument, onOpenModels: openModels, onClose: () => emit("close")}),
                     });
                 },
             };
@@ -531,6 +534,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                                 onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                                 onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
                                 onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
+                                onOpenModels: openModels,
                             };
                             return () => {
                                 const headSlots = viewHeadOf(props.context)?.slots.value ?? null;

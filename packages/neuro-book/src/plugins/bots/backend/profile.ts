@@ -87,6 +87,12 @@ const WRITING = `- 用这本书已有的语言和文风；还没有定下时先�
 - 重大的剧情走向由 Master 定：有几种走法时给出选择和推荐。
 - 发现设定或前文互相矛盾时指出来，不悄悄改一边。`;
 
+/** 剧情账什么时候用：同主创的 `PLOT_NOTE`，只改称呼；只在有主项目的会话里出现。 */
+const PLOT_NOTE = ` 里的对象 canon 读写这本书的剧情账：伏笔、秘密与谁知道、人物目标、有前因的一拍拍剧情。用法在 docs://eval/canon.md，第一次用之前读。
+- 起草一章前先取它的写前简报（canon.brief），照简报里的知情、场景条件与伏笔写。
+- 拿不准某个人物此刻知道什么，按那个人的视角查（canon.viewpoint），不拿你知道的全貌去推。
+- 写完一章，把新发生的拍、变了的知情与伏笔记进账里，再做章节体检（canon.runCheck）。体检报的是线索：对过原句，属实才改，拿不准的告诉 Master。`;
+
 // 产品规矩：对所有 Profile 的统一要求，照写作助手（agent/backend/builtin/profiles/main.ts）的原话抄一份，只改称呼。两份各抄一遍，改一边时
 // 要同改另一边；bots.test.ts 的结构测试锁标签与地址写法（`<addresses>`、docs://agent/addresses.md、session://），不锁措辞。
 const ADDRESSES = `文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
@@ -104,12 +110,12 @@ const DELEGATE_NOTE = `派子代理：一件事能独立交出去、不用和 Ma
 - 小事自己做，派出去反而慢。`;
 
 /**
- * 星璃岗位 Profile 的 `version` 是手升的整数字符串：已发布过 "1"（首版）、"2"（v0.18.0 至 v0.19.1）、"3"（v0.19.2），这里接着往上，
+ * 星璃岗位 Profile 的 `version` 是手升的整数字符串：已发布过 "1"（首版）、"2"（v0.18.0 至 v0.19.1）、"3"（v0.19.2）、"4"（至 v0.21.2），这里接着往上，
  * 新值不能与任何已发布的值相同。改了星璃自己的文字（元指令、各节、产品规矩、模板、声明里影响提示词的字段，含以后加的工具）就升一；人设文件
  * 的内容不进 `version`。忘升时内核比的 Profile 哈希没变、不写 `code-updated`，已提交的轮不按新 Profile 重新渲染；系统块每次请求现算，所以新
  * 文字照样生效，本 Profile 又不写 `render`、`turn`、`commit`，重新渲染得出同样的消息，实际无害。
  */
-const VERSION = "4";
+const VERSION = "5";
 
 /** 读 `nbook.bots.memory` 的导出：没装上时读到 undefined，按“槽没有内容”渲染。 */
 const memoryExports = optional(memoryContract);
@@ -140,7 +146,7 @@ export function companionProfile(options: CompanionOptions): AgentProfileImpleme
                 slots?.persona !== true && options.persona !== null ? Tag({name: "lyra_persona", children: options.persona}) : null,
                 Tag({name: "role", children: hasProject ? ROLE_BOOK : ROLE_FREE}),
                 Tag({name: "work", children: hasProject ? `${WORK}\n${WORK_BOOK}` : WORK}),
-                hasProject ? Tag({name: "writing", children: WRITING}) : null,
+                hasProject ? Tag({name: "writing", children: [WRITING, If({tool: EVAL, children: ["\n\n", ToolName({id: EVAL}), PLOT_NOTE]})]}) : null,
                 Tag({name: "addresses", children: ADDRESSES}),
                 If({tool: SHELL, children: Tag({name: "shell", children: [ToolName({id: SHELL}), SHELL_NOTE]})}),
                 If({tool: EVAL, children: Tag({name: "eval", children: [ToolName({id: EVAL}), EVAL_NOTE]})}),

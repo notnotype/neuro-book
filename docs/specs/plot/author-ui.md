@@ -15,7 +15,8 @@ owners:
 
 不承诺：
 
-- 写手上下文与简报界面（[`plot.brief`](brief.md)）、写完后的自动检查与记账流程（[`plot.checks`](checks.md)）：后续各期再加。
+- 写完自动开始体检、在体检结果上直接记账或放过：体检由作者或 Agent 发起（输出 26），处理发现仍走已有的拍、知情与决策编辑，或交给 Agent。
+- 在界面上按某个人物的视角读世界（[`plot.knowledge`](knowledge.md) 输出 9）：现在只给 Agent（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23h）。
 - 故事时间轴与世界线分叉编辑界面（底层内核字段原样保留）。
 - 在故事编排页里增删改活页夹的卷或章结构：卷与章的结构管理仍归活页夹域，故事编排只复用卷章承载树并提供跳往正文编辑器的入口。（planned：删除；章与卷在章节编排里增删改，[`plot.beats`](beats.md) 输出 17）
 - 自动推断因果关系或拦截时间倒置写入：因果连线由作者或 Agent 维护，早于前因只给非阻断提示与行内修正浮层。（planned：删除；因只能早于果是内核的写入规则，[`canon.model`](../canon/model.md) 输出 39）
@@ -169,6 +170,21 @@ owners:
 23. **键盘与读屏。** 故事编排大纲支持 `Enter` / `Tab` / `Shift+Tab` / 方向键导航（planned：这一句删除，键盘见 [`plot.causal-net`](causal-net.md) 输出 26、[`plot.chapter-arrange`](chapter-arrange.md) 输出 22）；分段筛选用左右方向键切换；表格主按钮与操作键均 Tab 可达；程度、阶段、到期、未接因与倒置均有明确文字说明，不单靠颜色或图标（planned：“未接因与倒置”删除）。
 24. **界面文字。** 界面文字均经 [`ui.i18n`](../ui/i18n.md) 输出；作品内容原样显示。
 
+### 写前简报与章节体检
+
+“本章剧情”（“拍”那一页）与页边的硫酸纸内容最上面都有这两行，做法相同；不另开标签页或场景。每行有名字、一句现状与行尾动作，内容在原处展开；换章时两行都收起。
+
+25. **写前简报。** 点“生成”拼好这一章的上下文（[`plot.brief`](brief.md)）并展开。
+    - 没拼过时展开能先改“本章细纲”（缺省是本章各拍连起来，一拍一行）与“目标字数”（缺省 3000，收 1 到 100000 的整数）；不改也能直接生成。拼好以后这两项收在“调整细纲与字数”里。
+    - 展开后先列要留意的：缺在人前的表现、缺场景条件、回收方式没有写进去、补叙的先后对不上、因篇幅省略了哪些；再按段列秘密、在场的人、场景条件、称谓、伏笔、决策与读者已知，空的段不列。给写手的通则不在这里列，复制的全文里有。
+    - 拼好以后行尾是“复制全文”，复制的是给写手的整份文字。剧情、细纲或字数变了写“剧情或细纲已改动”，动作换成“重新生成”，不自动重拼。没拼成时写原因，上一份仍在。
+    - 每章拼过的简报与改过的细纲、字数只留到这个面板关掉，不存盘。
+26. **章节体检。** 点“体检本章”开始一次检查（[`plot.checks`](checks.md)）；它调用模型，没体检过时写明会计费。
+    - 跑着时动作换成“取消体检”。取消不算失败。体检在项目进程里跑，关掉面板照跑；回来或在别处（Agent、另一个窗口）开始的，写“正在体检”，跑完自己换成结果，不替作者展开；在这里点的跑完就展开。
+    - 结果有效时写“N 项待处理”“体检通过”，没有发现但没查全时单独写明。展开后按类列发现：穿帮、提前泄底、违反指示、新事实、疑似回溯、动了物件没记；每条写是什么，下面是正文原句。再写没查全的地方、已按决策处理的条数、模型调用次数与用量。
+    - 正文或剧情变过的旧结果写“需要重新体检”，不能展开。
+    - 没有可用的模型时写明原因，并多一个“去设置”，打开设置窗口的模型服务页。这一章没有正文、模型没有答完时各写各的原因；上一次有效的结果仍能展开。
+
 ## 状态与转换
 
 全局页状态同 [`canon.author-ui`](../canon/author-ui.md)（加载中、正常、断开、读不出来）。
@@ -181,7 +197,7 @@ owners:
 
 ## 副作用与数据
 
-界面不存自有真相源；所有剧情编排写入均经 `nbook.canon/world` 以原子修订落进世界日志。页面开启与活动标签由编辑器记，模式与右栏展开状态随标签 `state` 存。`nbook.plot/author` 只读。
+界面不存自有真相源；所有剧情编排写入均经 `nbook.canon/world` 以原子修订落进世界日志。页面开启与活动标签由编辑器记，模式与右栏展开状态随标签 `state` 存。`nbook.plot/author` 只读。生成简报不写数据；体检的结果由 [`plot.checks`](checks.md) 存，不发布世界修订。
 
 ## 失败与恢复
 
@@ -192,6 +208,7 @@ owners:
 | `author-source-required`、`author-source-invalid` | 决策受保护转换缺少或未通过作者来源校验 | 浏览器确认操作重试签发；非浏览器入口提示需作者拍板 |
 | `not-found` | `point`、`person` 指向的条目不存在或种类不对 | 界面写“找不到” |
 | `external-failed` | 窗口读取层取数抛错 | 界面按输出 4，“重试”再取 |
+| `plot-check-unavailable`、`chapter-empty`、`plot-check-failed` | 没有可用的模型、这一章没有正文、模型没有答完（[`plot.checks`](checks.md)） | 体检一行写原因（输出 26），配好、写完或再点一次重来 |
 
 ## 边界与兼容
 
@@ -205,17 +222,19 @@ owners:
 3. **双树故事编排。**（planned：删除，由 [`plot.causal-net`](causal-net.md) 与 [`plot.chapter-arrange`](chapter-arrange.md) 的验收取代）When 打开“故事编排”，Then 左栏展示前史、卷→章承载树（可点图标直达章节正文）与未排章池；写章编排新建章内拍默认中性未接因，右栏“局部因果”按本章是否存在跨章因果/未接因自动展开或收起；切到“因果梳理”，左抽屉含未接因与已写章节“悬尾未接”拍，大纲支持 `Tab`/`Shift+Tab`/`Enter` 建因生果并可切到 SVG 画布；制造早于前因倒置后呈现危险色提示，点击行内浮层修正后倒置消失。
 4. **三张可写总览页与决策授权。** When 在“伏笔账本”新建伏笔并排进第 N 章，Then 脉络轴上多一行，第 N 章有一颗打算写的珠子；打开抽屉改名并保存，脉络轴不让宽、收起后显示新名字；删掉它的节点后这一条进“待排章”，落轴到另一章后离开待排，刷新后仍是写进去的样子；在“谁知道什么”点击格子修改角色知情并刷新保持一致；在“待定与约束”新建待定后由作者拍板定稿，宿主签发浏览器来源并成功转为已定约束，改动记录可追溯授权。
 5. **换线与响应式。** Given 样本含回溯分叉，When 切换故事线，Then 故事编排（planned：去掉“故事编排”）、总览表与人物页按新线无缝刷新；在窄宽度下常规表页无横向滚动，伏笔账本只有脉络轴自己横向滚动。
+6. **写前简报与章节体检。** Given 星瑕样本、没有配模型，When 在第 2 章的“本章剧情”里生成简报，Then 原处展开这一章的秘密并能复制全文；点“体检本章”，Then 写明没有可用的模型，“去设置”打开模型服务页。Given 配好了模型，When 在硫酸纸里体检，Then 列出带正文原句的发现；改动正文后写“需要重新体检”，旧发现不再显示。
 
-Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`（涵盖验收 1 到 5）与 `e2e/canon-write.e2e.ts`（涵盖 Agent `eval` `canon` 扩展编排）。
+Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`（涵盖验收 1 到 5）、`e2e/plot-chapter-loop.e2e.ts`（验收 6，模型是本机假端点）与 `e2e/canon-write.e2e.ts`（涵盖 Agent `eval` `canon` 扩展编排）。
 
 ## 实现合同
 
 - **公开入口**：`nbook.plot` 浏览器入口（侧栏项、五个页面、两个附加分页、两个视图标签、五个命令）、项目入口（`nbook.plot/author` 远程服务）与服务端入口（向 `eval` `canon` 贡献 `foreshadowing`、`secrets`、`goals`、`writeGoal`、`writeForeshadow`、`writeSecret`）。
 - **owner 与依赖方向**：`plot` 的核心计算（`core/author/`）只依赖 `CanonReadView` 与 `@notnotype/nb-canon/schema`；浏览器入口依赖 `canonReadsKey` 与 `canonWorldContract`；服务端入口依赖 `projectsKey`、`canonWorldContract` 与 `plotAuthorContract`。`nbook.canon` 绝不依赖 `nbook.plot`。
+- **输出 25、26 的所有权**：两个载体共用组件 `ChapterLoop`；取数与状态在 `web/beats/chapter-loop.ts`，经 `web/author.ts` 调 `nbook.plot/world` 的 `brief` 与 `nbook.plot/checks`。界面不重判发现的种类与级别。
 
 ## 证据
 
 - 批准依据：w00039/t48 三轮设计评审最终批准记录（`.agents/works/w00039-novel-writing-plugins/tasks/t48-plot-unify/artifacts/review/index.html` v1–v7，开发者 2026-12-03/12-04 确认范围、目标方案 B、统一侧栏、五核心分页、可写总览表与双树故事编排工作台）；原有 t16/t31 记录；输出 10、11 的脉络轴、抽屉、待排与新建：w00066/t17 `review` 评审板 v7 定稿，实装后的视觉与交互由开发者 2026-12-22 在事项 #87 批准（[Task 记录](../../../.agents/works/w00066-workbench-redesign/tasks/t17-ui-kit-and-plot-forms/README.md)）。
 - 实现入口：[`plot/web/plugin.ts`](../../../packages/neuro-book/src/plugins/plot/web/plugin.ts)、[`plot/backend/author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)、[`plot/backend/server.ts`](../../../packages/neuro-book/src/plugins/plot/backend/server.ts)、[`plot/shared/author.ts`](../../../packages/neuro-book/src/plugins/plot/shared/author.ts)、[`plot/core/author/`](../../../packages/neuro-book/src/plugins/plot/core/author/)、[`ForeshadowBoard.vue`](../../../packages/neuro-book/src/plugins/plot/web/components/ForeshadowBoard.vue)、[`foreshadow-timeline.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.ts)、[`foreshadow-writes.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-writes.ts)
-- 合同测试：[`foreshadow-timeline.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.test.ts)、[`decisions-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/decisions-page.dom.test.ts)、[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)
-- Smoke：[`plot-author.e2e.ts`](../../../packages/neuro-book/e2e/plot-author.e2e.ts)
+- 合同测试：[`foreshadow-timeline.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.test.ts)、[`decisions-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/decisions-page.dom.test.ts)、[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)；输出 25、26：[`ChapterLoop.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/components/beats/ChapterLoop.dom.test.ts)、[`ide-carriers.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/beats/ide-carriers.dom.test.ts)
+- Smoke：[`plot-author.e2e.ts`](../../../packages/neuro-book/e2e/plot-author.e2e.ts)、[`plot-chapter-loop.e2e.ts`](../../../packages/neuro-book/e2e/plot-chapter-loop.e2e.ts)

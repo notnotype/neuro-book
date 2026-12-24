@@ -5,7 +5,7 @@
 
 # ChapterVellum
 
-页边的硫酸纸：盖在稿面右缘的一张薄纸，写这一章的保密、知情、要留意的事、伏笔与拍。登记成页边薄纸 `nbook.plot.chapter-vellum`（贡献点 `workbench.margin-sheets`），写作景用顶栏的“硫酸纸”开合。只读，跟着正在编辑的章走。
+页边的硫酸纸：盖在稿面右缘的一张薄纸，写这一章的保密、知情、要留意的事、伏笔与拍。登记成页边薄纸 `nbook.plot.chapter-vellum`（贡献点 `workbench.margin-sheets`），写作景用顶栏的“硫酸纸”开合。跟着正在编辑的章走。
 
 纸的底色、宽度、位置与进出由放它的页边管（[`MarkdownCommentMargin`](../../../../markdown/web/components/menus/comments/MarkdownCommentMargin.md) 的 `sheet` 插槽），这里只画纸上的字，铺满给它的地方。
 
@@ -15,6 +15,7 @@
 
 - **头**：“硫酸纸 · 第 2 章”与关闭按钮（发 `close`）。
 - **只看与谁有关**：“全部”和这一章在场的人，排成一行页签；一个人都没有时不画。选了人时，秘密只留他知道多少，拍只留有他的；伏笔与要留意的事说的是整章，一直在。换到没有这个人的章时按全部看，换回来仍是他。
+- **写前简报与章节体检**（[`ChapterLoop`](ChapterLoop.md)）：与“本章剧情”里的同一块，和条目之间一道细线，跟条目一起滚；选了人也一直在。
 - **条目**：一列，之间一道细线，没有卡片底色，也没有左侧色条。次序是：
   1. **保密**：有保密要求的秘密，每人一行写他知道、怀疑、误信还是蒙在鼓里，误信的写出他相信的是什么（楷体）；
   2. **知情不一**：读者与人物知道得不一样的秘密，写法同上；人人知道得一样的不列；
@@ -35,6 +36,8 @@ type Props = {
     beatsStore: PlotBeatsSharedStore;
     /** 正在编辑的文档地址。 */
     activeDocument: Readonly<Ref<string>>;
+    /** 去设置里配模型（章节体检没有可用的模型时）。 */
+    onOpenModels: () => void;
 };
 type Emits = {(event: "close"): void};
 ```

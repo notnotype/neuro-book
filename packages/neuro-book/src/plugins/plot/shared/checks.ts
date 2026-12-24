@@ -130,6 +130,23 @@ export const CheckRecordSchema = Type.Object({
 });
 export type CheckRecord = Static<typeof CheckRecordSchema>;
 
+/**
+ * 一条有效记录现在报出的一条发现（checks.md 输出 8），与待处理里的同一份判定：按本章讲的每条线算、按稳定键合并。界面与 Agent 都读它，
+ * 不各自从 `calls` 里推。`handledBy` 是作者处理它的那条已定决策。
+ */
+export const CheckFindingSchema = Type.Object({
+    diagnostic: Type.String(),
+    label: Type.String(),
+    level: Type.Union([Type.Literal("pending"), Type.Literal("hint")]),
+    /** 只在一条线上成立的发现带线；整章的没有。 */
+    line: Type.Optional(Type.String()),
+    objects: Type.Array(Type.Object({kind: Type.String(), id: Type.String(), name: Type.String()})),
+    params: Type.Record(Type.String(), Type.Union([Type.String(), Type.Number()])),
+    quotes: Quotes,
+    handledBy: Type.Optional(Type.String()),
+});
+export type CheckFinding = Static<typeof CheckFindingSchema>;
+
 /** `kind` 是错误类别，`resolution` 是模型解析失败的码（配哪个角色），`usage` 是到此为止的用量（失败的检查不存记录，用量只有这里）。 */
 const errors = {plot: Type.Object({code: Type.String(), kind: Type.Optional(Type.String()), resolution: Type.Optional(Type.String()), usage: Type.Optional(UsageSchema)})};
 const Page = {cursor: Type.Optional(Type.String()), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200}))};
@@ -146,8 +163,8 @@ const methods = {
     cancel: {input: Type.Object({chapter: Type.String()}), output: Type.Null(), effect: "write", errors},
     /** 是否在跑、最近一次失败（只在内存：失败的检查不存记录，用量只有这里记）。 */
     status: {input: Type.Object({chapter: Type.String()}), output: Type.Object({running: Type.Boolean(), lastFailure: Type.Union([Type.Null(), Type.Object({code: Type.String(), kind: Type.Optional(Type.String()), resolution: Type.Optional(Type.String()), usage: UsageSchema})])}), effect: "read", errors},
-    /** 这一章的检查记录与它现在有效不有效。 */
-    record: {input: Type.Object({chapter: Type.String()}), output: Type.Object({status: Type.Union([Type.Literal("none"), Type.Literal("valid"), Type.Literal("stale")]), record: Type.Union([CheckRecordSchema, Type.Null()])}), effect: "read", errors},
+    /** 这一章的检查记录、它现在有效不有效，与有效时报出的发现（过期时没有：旧结论不能当现在的，输出 8）。 */
+    record: {input: Type.Object({chapter: Type.String()}), output: Type.Object({status: Type.Union([Type.Literal("none"), Type.Literal("valid"), Type.Literal("stale")]), record: Type.Union([CheckRecordSchema, Type.Null()]), findings: Type.Array(CheckFindingSchema)}), effect: "read", errors},
     /** 保密账本（输出 9）：每个保密以上的知识点，在给定的线与位置上谁知道、谁误信、谁怀疑，读者从哪一段起怀疑、知道。 */
     secretLedger: {input: Type.Object({position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Type.Union([Type.Literal("actual"), Type.Literal("planned")])), ...Page}), output: Type.Unknown(), effect: "read", errors},
     /** 读者现在知道什么（输出 9）：最新一章末尾读者的程度不是 `unaware` 的知识点。 */
@@ -157,3 +174,7 @@ const methods = {
 } as const;
 
 export const plotChecksContract = defineRemoteService({id: "nbook.plot/checks", version: 1, provider: "project", callers: ["browser", "tui", "server"], methods, events: {}});
+
+export type PlotChecksMethod = keyof typeof methods;
+export type PlotChecksInput<M extends PlotChecksMethod> = Static<(typeof methods)[M]["input"]>;
+export type PlotChecksOutputs = {readonly [M in PlotChecksMethod]: Static<(typeof methods)[M]["output"]>};

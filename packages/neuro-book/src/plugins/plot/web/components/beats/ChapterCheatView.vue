@@ -21,11 +21,12 @@ import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {parseBinderChapterId} from "../../beats/chapter-address";
 import {chapterBeats, chapterOutline, chapterPlace} from "../../beats/chapter-cheat";
 import type {CheatBeat, ForeshadowGroup} from "../../beats/chapter-cheat";
-import {useChapterReads} from "../../beats/chapter-reads";
+import {snapshotName, useChapterReads} from "../../beats/chapter-reads";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
 import {buildBeatIndex, buildWorldView, solveBeatTimes, type BeatState} from "../../beats/story-beat-model";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
+import ChapterLoop from "./ChapterLoop.vue";
 import StoryBeatNetEdit from "./StoryBeatNetEdit.vue";
 
 defineOptions({name: "ChapterCheatView"});
@@ -48,6 +49,8 @@ const props = withDefaults(defineProps<{
     onOpenDecisions: () => void;
     /** 打开「谁知道什么」保密表。 */
     onOpenSecrets?: () => void;
+    /** 去设置里配模型（章节体检没有可用的模型时）。 */
+    onOpenModels: () => void;
     /** 面板头给的位置；没有时章号画在自己顶上。 */
     headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
     /** 放在编排景的右岛里：跟着编排页当前的章走（不看编辑器），不画自己的头，章号写在章名前面。 */
@@ -289,6 +292,17 @@ const headAt = computed(() => {
             <div class="ccv-main">
                 <div ref="scroller" class="ccv-scroll" tabindex="-1">
                     <div ref="content" class="ccv-content" role="tabpanel" :aria-label="tabs.find((item) => item.value === pane)?.label" :data-cheat-pane="pane">
+                        <!-- 换页签时只藏不拆：拼过的简报、等着的体检留着。 -->
+                        <ChapterLoop
+                            v-show="pane === 'beats'"
+                            :reads="props.reads"
+                            :client="props.client"
+                            :chapter-id="chapter.id"
+                            :outline="outline.lines"
+                            :name-of="(target) => snapshotName(props.beatsStore, target)"
+                            :on-open-models="props.onOpenModels"
+                        />
+
                         <!-- 细纲与拍卡 -->
                         <template v-if="pane === 'beats'">
                             <section class="ccv-section" data-cheat-outline>

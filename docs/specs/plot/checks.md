@@ -115,7 +115,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：“对第 N 章跑一次检查”的入口与它的结果、检查记录的形状（插件的项目记录，带版本）、诊断的 id 与键、账本视图的结果形状。远程合同 `nbook.plot/checks`（项目实例提供）：`run`（等到完成才返回；调用方断开或中止不影响检查，结果照存）、`cancel`、`status`（是否在跑、最近一次失败）、`record`、`putSelfReport`、三个账本。模型调用经 `nbook.models`（[`models.service`](../models/service.md)），模型角色由实现定，失败码按它的解析结果。
+- 公开接口：“对第 N 章跑一次检查”的入口与它的结果、检查记录的形状（插件的项目记录，带版本）、诊断的 id 与键、账本视图的结果形状。远程合同 `nbook.plot/checks`（项目实例提供）：`run`（等到完成才返回；调用方断开或中止不影响检查，结果照存）、`cancel`、`status`（是否在跑、最近一次失败）、`record`（记录、它有效不有效，与有效时报出的发现：同输出 8 的判定，按本章讲的每条线算、按稳定键合并，每条带诊断的级别、对象的名字、逐条引文、作者处理它的已定决策；过期时没有发现）、`putSelfReport`、三个账本。模型调用经 `nbook.models`（[`models.service`](../models/service.md)），模型角色由实现定，失败码按它的解析结果。
 - 检查记录的形状变了时升版本；旧版本的记录不读，按“没有”处理。
 - 插件停用时，检查记录照常存着，诊断不可用（[`canon.model`](../canon/model.md) 输出 34）。
 
@@ -137,6 +137,7 @@ Smoke：不适用——由剧情插件的包测试（记账 Agent 与试读模�
   - 记录有效当且仅当按现在的世界与正文重算、调用集合与输入摘要都相同（输出 7）：[`run.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/run.test.ts)“本章之后的世界变了，记录仍有效；条件变了才过期；检查进行中世界变了，记录照存、判过期”。
   - 走摘要的结论等于全量重拼的结论（输出 7）：[`source.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/source.test.ts)“任何序列上，走摘要的结论等于全量重拼的结论，记录跨步留存”。
   - 引文由程序核对，对不上的按看不出处理（输出 6）：[`run.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/run.test.ts)“引的原句不在正文里：按看不出，提示；空引文、太短的引文同样；含换行的逐行核对”。
+  - 给界面与 Agent 的发现和待处理里的是同一份判定，作者处理过的带那条决策（输出 7、8）：[`findings.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/findings.test.ts)“引文逐条给、对象带名字、要处理的在提示前面；同一处的几件新事合成一条”。
   - 窄问题每章最多 20 个，按价值排（输出 5）：[`candidates.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/candidates.test.ts)“25 个候选问 20 个，按价值排，其余记没问；补问清单里仍是候选的不占预算，不是候选的忽略”。
   - 试读只给与问题有关的原文、不给真相（输出 4）：[`trial.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/checks/trial.test.ts)“材料是悬念的全部节点所在的段（含误导）加上一章与本章全文，按章序；题面是读者问题；请求里没有命题、id、伏笔名”。
 
