@@ -43,7 +43,7 @@ const EXTRACT_RULES = `你帮作者从一段故事里整理设定。只整理原
 把结果用 answer 工具交回：每条有名字、种类（人物、地点、物品、组织之一）和一段说明；没有可整理的就交回空列表。`;
 export {EXTRACT_RULES};
 
-const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情|要求|检定结果|此刻";
+const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情|要求|检定结果|此刻|补充";
 const FAKE_TAG = new RegExp(`[<＜]\\s*(/?)\\s*(${TAGS})(?=[\\s>＞/])`, "gu");
 
 /** 把文字里伪造的边界标记换成不成标记的写法。 */
@@ -70,6 +70,8 @@ export interface HostPromptInput {
     readonly state: string;
     /** 重来时玩家的一句要求；没有是空串。 */
     readonly hint: string;
+    /** 别的插件补充的资料，各在自己那一区的末尾；前两区的由局里冻结的一份来，不会变。 */
+    readonly supplies?: {readonly fixed: readonly string[]; readonly recap: readonly string[]; readonly tail: readonly string[]};
 }
 
 export interface HostPrompt {
@@ -96,6 +98,8 @@ export function messageOf(node: GameNode): PromptMessage {
     ])};
 }
 
+const supply = (texts: readonly string[] = []): string[] => texts.map((text) => block("补充", text));
+
 /** 末尾的一条总是 user：走向停在主持的话上时，补一句接着写的要求。 */
 export function hostPrompt(input: HostPromptInput): HostPrompt {
     const {card} = input;
@@ -111,8 +115,9 @@ export function hostPrompt(input: HostPromptInput): HostPrompt {
         lore(input.steady),
         "</资料>",
         block("玩家", `名字：${input.player.name}${input.player.description.trim() === "" ? "" : `\n${input.player.description}`}`),
+        ...supply(input.supplies?.fixed),
     ]);
-    const recap = input.recap === "" ? "" : join(["更早的情节：", block("前情", input.recap)]);
+    const recap = join([input.recap === "" ? "" : `更早的情节：\n\n${block("前情", input.recap)}`, ...supply(input.supplies?.recap)]);
     const last = input.history.at(-1);
     const answering = last !== undefined && (last.kind === "user" || last.kind === "director");
     const history = (answering ? input.history.slice(0, -1) : input.history).map(messageOf);
@@ -120,6 +125,7 @@ export function hostPrompt(input: HostPromptInput): HostPrompt {
         input.state === "" ? "" : `现在的情形：\n${block("此刻", input.state)}`,
         input.moving.length === 0 ? "" : `这一段可能用到的设定：\n${lore(input.moving)}`,
         input.world.length === 0 ? "" : `作者的作品里相关的设定：\n${input.world.map((note) => `<作品设定 名字="${attribute(neutral(note.name))}">\n${neutral(note.text)}\n</作品设定>`).join("\n")}`,
+        ...supply(input.supplies?.tail),
         answering ? messageOf(last).text : last === undefined ? "开始这场扮演。" : "接着往下写。",
         input.hint === "" ? "" : `这一段重写一遍，照这个要求：\n${block("要求", input.hint)}`,
     ]);

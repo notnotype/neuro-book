@@ -18,6 +18,8 @@ import type {TavernCard} from "@notnotype/nb-tavern-card";
 import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
 import {RollSchema, RulesSchema} from "../shared/rules";
 import {StateChangeSchema} from "../shared/state";
+import {VarSpecSchema} from "../shared/vars";
+import {TextSchema} from "nbook/shared/text";
 
 const FORMAT = 1;
 const Text = Type.String();
@@ -58,6 +60,11 @@ const EpochSchema = Type.Object({
 });
 export type Epoch = Static<typeof EpochSchema>;
 
+const SupplySchema = Type.Array(Type.Object({id: Text, text: Text}));
+/** 选用的规则包，整份抄下来：插件停了、换了版本，这一局照旧。 */
+const RulesetCopySchema = Type.Object({id: Text, title: TextSchema, dice: Text, guidance: Text, spec: VarSpecSchema});
+export type RulesetCopy = Static<typeof RulesetCopySchema>;
+
 const GameSchema = Type.Object({
     version: Type.Literal(FORMAT),
     id: Text,
@@ -82,6 +89,9 @@ const GameSchema = Type.Object({
     headEdits: Type.Optional(Type.Record(Text, Type.Array(StateChangeSchema))),
     /** 回复完成后自动记状态；没有是开着。 */
     autoState: Type.Optional(Type.Boolean()),
+    ruleset: Type.Optional(RulesetCopySchema),
+    /** 别的插件给前两区补充的资料，按前情的编号冻结；`from` 是当时问过哪几个，换了才重问。 */
+    supplies: Type.Optional(Type.Record(Text, Type.Object({from: Type.Array(Text), fixed: SupplySchema, recap: SupplySchema}))),
 });
 export type Game = Static<typeof GameSchema>;
 

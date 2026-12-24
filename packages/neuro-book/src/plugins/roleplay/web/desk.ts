@@ -11,6 +11,7 @@ import type {BoundText} from "nbook/shared/use-plugin-text";
 import zhCN from "../locales/zh-CN.json";
 import type {CardSummary, GameSummary, SaveView} from "../shared/contracts";
 import type {RoleplayStore} from "./store";
+import type {StageWidget} from "./widgets";
 
 export type RoleplayText = BoundText<typeof zhCN>;
 
@@ -26,6 +27,8 @@ export type IslandTab = "now" | "lore" | "saves";
 export interface Desk {
     readonly store: RoleplayStore;
     readonly project: {readonly id: string; readonly title: string} | null;
+    /** 别的插件贡献的界面。 */
+    readonly widgets: Readonly<ShallowRef<readonly StageWidget[]>>;
     readonly islandTab: Ref<IslandTab>;
     readonly prompt: ShallowRef<Prompt | null>;
     /** 规则窗口开着。 */
@@ -51,7 +54,7 @@ export interface DeskPorts {
     readonly notify: (message: string, tone?: "success" | "error") => void;
 }
 
-export function createDesk(store: RoleplayStore, project: Desk["project"], ports: DeskPorts): Desk {
+export function createDesk(store: RoleplayStore, project: Desk["project"], ports: DeskPorts, widgets: Desk["widgets"] = shallowRef([])): Desk {
     /** 每局各留一份没发出去的话，换局再回来还在。 */
     const drafts = ref<Readonly<Record<string, string>>>({});
     const as = ref<"user" | "director">("user");
@@ -66,6 +69,7 @@ export function createDesk(store: RoleplayStore, project: Desk["project"], ports
         ...ports,
         store,
         project,
+        widgets,
         as,
         sending,
         islandTab,

@@ -12,6 +12,7 @@ import {buildCardPng, SAMPLE_CARD} from "@notnotype/nb-tavern-card/testing";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {Extensions} from "./backend/extensions";
 import {IMPORT_TTL_MS} from "./backend/imports";
 import {neutral} from "./backend/prompt";
 import {createRoleplayRoutes} from "./backend/routes";
@@ -66,7 +67,7 @@ function open(options: {readonly root?: string; readonly port?: ModelPort | null
     const reports: string[] = [];
     const report = (code: string): void => void reports.push(code);
     const store = new RoleplayStore(root, report);
-    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, roll: options.roll ?? (() => 1)});
+    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, extensions: new Extensions(clock, report), roll: options.roll ?? (() => 1)});
     services.push(service);
     const routes = createRoleplayRoutes({imports: service.imports, coverFile: async (card) => store.coverFile(card)});
     const upload = (bytes: Uint8Array | string, name = "card.png", headers: Record<string, string> = {}): Promise<Response> => Promise.resolve(routes.request(`/import?name=${encodeURIComponent(name)}`, {method: "POST", body: bytes as Uint8Array<ArrayBuffer> | string, headers}));

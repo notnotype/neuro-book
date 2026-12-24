@@ -22,6 +22,7 @@ import type StartDialog from "nbook/plugins/roleplay/web/components/StartDialog.
 import type StateCell from "nbook/plugins/roleplay/web/components/StateCell.vue";
 import type StatePanel from "nbook/plugins/roleplay/web/components/StatePanel.vue";
 import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue";
+import type WidgetSlot from "nbook/plugins/roleplay/web/components/WidgetSlot.vue";
 
 import {withRoleplayText} from "./roleplay-text";
 import {CACHE, CANDIDATES, CARDS, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, STATE} from "./samples";
@@ -30,7 +31,29 @@ const KINDS = ["人物", "地点", "物品", "组织", "物种"];
 const stage = {game: GAME, nodes: GAME.nodes};
 const EMPTY = {cards: [], games: []};
 
+/** 一个插件会带来的界面：读 `context` 里的局。 */
+const Compass = defineComponent({name: "Compass", props: {context: {type: Object, required: true}}, setup: (props) => () => h("p", {style: "margin: 0"}, `罗盘指着北堤 · 第 ${String(props.context["rounds"])} 轮`)});
+const Broken = defineComponent({name: "Broken", setup: () => () => {
+    throw new Error("插件坏了");
+}});
+/** 场景输入只收 JSON：组件在 `load` 里按编号补上。 */
+const widget = (id: string) => ({id, placement: "side" as const, title: "罗盘", order: 100, component: {}});
+const WIDGET_CONTEXT = {game: "g-1", name: "雨夜登岸", player: "林砚", rounds: 3, vars: {}};
+
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof WidgetSlot>({
+        component: "WidgetSlot",
+        scenes: [
+            {id: "ready", label: "插件的一块界面", input: {props: {widget: widget("acme.compass"), context: WIDGET_CONTEXT}}},
+            {id: "broken", label: "插件的组件出错：只收起这一块", input: {props: {widget: widget("acme.broken"), context: WIDGET_CONTEXT}}},
+            {id: "english", label: "英文界面", input: {props: {widget: widget("acme.broken"), context: WIDGET_CONTEXT}}},
+        ],
+        load: async () => {
+            const subject = (await import("nbook/plugins/roleplay/web/components/WidgetSlot.vue")).default;
+            const bound = defineComponent({name: "WidgetSlotFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, {...attrs, widget: {...attrs["widget"] as object, component: (attrs["widget"] as {id: string}).id === "acme.broken" ? Broken : Compass}})});
+            return withRoleplayText(createSubjectFixture<typeof WidgetSlot>(bound as unknown as typeof WidgetSlot, {class: "w-80", events: ["broken"]}));
+        },
+    }),
     defineLabFixture<typeof RoleplayStage>({
         component: "RoleplayStage",
         scenes: [
@@ -191,7 +214,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof RulesDialog>({
         component: "RulesDialog",
         scenes: [
-            {id: "rules", label: "预设关了一个，有称呼与自写规则", input: {model: {open: true}, props: {rules: RULES, sample: RICH.text}}},
+            {id: "rules", label: "预设关了一个，有称呼与自写规则", input: {model: {open: true}, props: {rules: RULES, sample: RICH.text, packs: [...GAME.packs]}}},
             {id: "empty", label: "全是缺省", input: {model: {open: true}, props: {rules: {off: [], aliases: [], custom: []}}}},
             {id: "english", label: "英文界面", input: {model: {open: true}, props: {rules: RULES}}},
         ],

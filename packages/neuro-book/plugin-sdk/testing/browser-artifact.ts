@@ -26,6 +26,7 @@ export async function browserHostModules(): Promise<Readonly<Record<BrowserShare
         "@notnotype/nb-plugin-sdk/text/browser": () => import("../../src/sdk/text-browser"),
         "@notnotype/nb-plugin-sdk/state": () => import("../../src/sdk/state"),
         "@notnotype/nb-plugin-sdk/storage": () => import("../../src/sdk/storage"),
+        "@notnotype/nb-plugin-sdk/roleplay": () => import("../../src/sdk/roleplay"),
         "@notnotype/nb-plugin-sdk/settings": () => import("../../src/sdk/settings"),
         "@notnotype/nb-plugin-sdk/settings/browser": () => import("../../src/sdk/settings-browser"),
         "@notnotype/nb-plugin-sdk/commands": () => import("../../src/sdk/commands"),

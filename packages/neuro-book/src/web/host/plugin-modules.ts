@@ -15,6 +15,7 @@ import * as vue from "vue";
 import * as sdkCommands from "nbook/sdk/commands";
 import * as sdkComponents from "nbook/sdk/components";
 import * as sdk from "nbook/sdk/index";
+import * as sdkRoleplay from "nbook/sdk/roleplay";
 import * as sdkSettings from "nbook/sdk/settings";
 import * as sdkSettingsBrowser from "nbook/sdk/settings-browser";
 import * as sdkState from "nbook/sdk/state";
@@ -36,6 +37,7 @@ export function hostModules(): Readonly<Record<BrowserSharedModule, unknown>> {
         "@notnotype/nb-plugin-sdk/text/browser": sdkTextBrowser,
         "@notnotype/nb-plugin-sdk/state": sdkState,
         "@notnotype/nb-plugin-sdk/storage": sdkStorage,
+        "@notnotype/nb-plugin-sdk/roleplay": sdkRoleplay,
         "@notnotype/nb-plugin-sdk/settings": sdkSettings,
         "@notnotype/nb-plugin-sdk/settings/browser": sdkSettingsBrowser,
         "@notnotype/nb-plugin-sdk/commands": sdkCommands,

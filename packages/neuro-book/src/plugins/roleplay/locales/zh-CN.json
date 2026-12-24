@@ -251,7 +251,9 @@
             "syntax": "写法不对，或用了不支持的环视、反向引用",
             "too-complex": "规则展开后太大",
             "too-long": "换出来的字太多"
-        }
+        },
+        "packs": "插件带来的规则",
+        "packCount": "{{count}} 条"
     },
     "import": {
         "title": "导入角色卡",
@@ -364,7 +366,7 @@
     "errors": {
         "bad-value": "这个数太大或小数太多，没有记下",
         "model-unavailable": "没有能用的模型",
-        "bad-rule":"有一条规则用不了，没有存下",
+        "bad-rule": "有一条规则用不了，没有存下",
         "not-found": "已经不在了，列表已更新",
         "busy": "主持还在写，等它写完或先停下",
         "write-failed": "没有存下来，请再试一次",
@@ -393,5 +395,18 @@
         "empty-answer": "模型没有给出文字",
         "aborted": "已停下",
         "unknown": "出错了（{{code}}）"
+    },
+    "rulesets": {
+        "d20": {
+            "title": "通用二十面骰",
+            "description": "生命、体力与灵感；掷 1d20 对难度"
+        },
+        "investigator": {
+            "title": "调查员",
+            "description": "生命、理智与线索；百分骰往低里掷"
+        }
+    },
+    "widgets": {
+        "broken": "“{{title}}”出错了，重新装上它再试"
     }
 }

@@ -71,6 +71,7 @@ const CLOSURES: Readonly<Record<string, ReadonlyArray<string>>> = {
     "./storage": ["plugins/storage/shared/contracts.ts", "shared/storage.ts"],
     "./files": ["plugins/files/shared/workspace-files.ts"],
     "./bots": ["plugins/bots/shared/preset.ts"],
+    "./roleplay": ["plugin-platform/shared/descriptor-check.ts", "plugins/roleplay/shared/dice.ts", "plugins/roleplay/shared/expr.ts", "plugins/roleplay/shared/points.ts", "plugins/roleplay/shared/rules.ts", "plugins/roleplay/shared/vars.ts", "shared/text.ts"],
     "./settings": ["plugin-platform/shared/descriptor-check.ts", "plugins/settings/shared/contracts.ts", "plugins/settings/shared/layer-text-problems.ts", "plugins/settings/shared/sections.ts", "plugins/settings/shared/text.ts", "shared/convention-keys.ts", "shared/host-locales.ts", "shared/plugin-text.ts", "shared/settings-failure-text.ts", "shared/settings.ts", "shared/text.ts"],
     "./settings/browser": [
         "plugin-platform/shared/descriptor-check.ts",

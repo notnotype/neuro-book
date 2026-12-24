@@ -14,7 +14,7 @@ const view = (id: string, ids: readonly string[], earlier = 0): GameView => ({
     id, name: id, card: {id: "c", name: "灯塔", creator: "", tags: [], cover: false, entries: 0, openings: 1, excerpt: "", removed: 0, importedAt: 0},
     player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, rounds: 0, branches: [], saves: [], picks: 0, picked: [],
     state: {scene: {time: {value: "", was: null}, place: {value: "", was: null}, mood: {value: "", was: null}}, cast: [], status: "idle", code: "", canSettle: true, auto: true},
-    lore: {chars: 0, limit: 10, rows: [], more: 0}, project: null, run: null, failure: null, model: {name: "m", problem: null}, rules: {off: [], aliases: [], custom: []}, cache: {last: null, average: null, epoch: {id: 0, folded: 0, degraded: false}},
+    lore: {chars: 0, limit: 10, rows: [], more: 0}, project: null, run: null, failure: null, model: {name: "m", problem: null}, rules: {off: [], aliases: [], custom: []}, packs: [], rulesets: [], ruleset: null, cache: {last: null, average: null, epoch: {id: 0, folded: 0, degraded: false}},
 });
 const ok = <T>(value: T) => ({ok: true as const, value});
 

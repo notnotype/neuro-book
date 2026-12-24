@@ -251,7 +251,9 @@
             "syntax": "Invalid, or uses look-around or back-references",
             "too-complex": "The rule expands too much",
             "too-long": "The result is too long"
-        }
+        },
+        "packs": "From plugins",
+        "packCount": "{{count}} rules"
     },
     "import": {
         "title": "Import a card",
@@ -364,7 +366,7 @@
     "errors": {
         "bad-value": "The number is too large or has too many decimals",
         "model-unavailable": "No usable model",
-        "bad-rule":"One rule cannot be used. Nothing was saved",
+        "bad-rule": "One rule cannot be used. Nothing was saved",
         "not-found": "It is gone. The list was refreshed",
         "busy": "The host is still writing. Wait or stop it first",
         "write-failed": "It was not saved. Try again",
@@ -393,5 +395,18 @@
         "empty-answer": "The model gave no text",
         "aborted": "Stopped",
         "unknown": "Something went wrong ({{code}})"
+    },
+    "rulesets": {
+        "d20": {
+            "title": "Generic d20",
+            "description": "Health, stamina and inspiration; roll 1d20 against a difficulty"
+        },
+        "investigator": {
+            "title": "Investigator",
+            "description": "Health, sanity and clues; roll percentile dice low"
+        }
+    },
+    "widgets": {
+        "broken": "“{{title}}” failed. Reinstall it to try again"
     }
 }

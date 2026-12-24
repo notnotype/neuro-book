@@ -1,6 +1,5 @@
 /** `nbook.roleplay` 的服务端入口（docs/specs/roleplay/trial.md）：数据在状态根的 `roleplay/` 下，第一次用到才读。 */
 
-import {randomInt} from "node:crypto";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -14,6 +13,8 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
+import {contextPoint, dicePoint, hooksPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, rulesetsPoint} from "../shared/points";
+import {checkedRegexPoint, Extensions} from "./extensions";
 import {createRoleplayRoutes} from "./routes";
 import {runRule} from "./rules";
 import {RoleplayService} from "./service";
@@ -23,12 +24,14 @@ import {worldReader} from "./world-notes";
 
 export const roleplayBackendPlugin: PluginDefinition = {
     id: descriptor.id,
+    contributionPoints: [contextPoint, dicePoint, hooksPoint, checkedRegexPoint, rulesetsPoint],
     entries: [defineEntry({
         id: "server",
         location: "server",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: modelsKey, required: false}],
         remoteProvides: [roleplayContract],
+        receives: [ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -37,16 +40,20 @@ export const roleplayBackendPlugin: PluginDefinition = {
             };
             const models = await context.services.resolve(modelsKey);
             const store = new RoleplayStore(join(context.services.require(stateRootKey).path, "roleplay"), report);
+            const clock = context.services.require(clockKey);
+            const extensions = new Extensions(clock, report);
             const service = new RoleplayService({
                 store,
-                clock: context.services.require(clockKey),
+                clock,
+                extensions,
                 port: models.status === "resolved" ? models.instance.port() : null,
                 world: worldReader(context.remote, report),
                 report,
-                roll: (sides) => randomInt(1, sides + 1),
+                roll: extensions.face,
             });
             context.onStop(() => service.close());
             return {
+                receivers: extensions.receivers(),
                 remote: [provideRemote(roleplayContract, () => ({
                     methods: {
                         library: () => service.library(),
@@ -77,6 +84,7 @@ export const roleplayBackendPlugin: PluginDefinition = {
                         switchLore: ({game, entry, state}) => service.switchLore(game, entry, state),
                         useProject: ({game, project}) => service.useProject(game, project),
                         setRules: ({game, rules}) => service.setRules(game, rules),
+                        setRuleset: ({game, ruleset}) => service.setRuleset(game, ruleset),
                         editState: ({game, change}) => service.editState(game, change),
                         revertState: ({game, target}) => service.revertState(game, target),
                         resettle: ({game}) => service.resettle(game),

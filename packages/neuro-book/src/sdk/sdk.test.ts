@@ -32,6 +32,7 @@ describe("SDK 的导出面", () => {
         "storage": ["defineRecord", "storageKey"],
         "files": ["baselineOf", "workspaceFilesKey"],
         "bots": ["BOT_PRESETS_POINT", "botPreset"],
+        "roleplay": ["ROLEPLAY_CONTEXT_POINT", "ROLEPLAY_DICE_POINT", "ROLEPLAY_HOOKS_POINT", "ROLEPLAY_REGEX_POINT", "ROLEPLAY_RULESETS_POINT", "ROLEPLAY_WIDGETS_POINT", "contextContributor", "diceProvider", "regexRules", "roleplayKey", "ruleset", "stageWidget", "turnHooks"],
         "settings": ["SETTINGS_CHOICES_POINT", "SETTINGS_PAGES_POINT", "SETTINGS_SECTIONS_POINT", "defineSetting", "displayLocale", "section", "setting", "settingsChoicesEvent", "settingsKey"],
         "settings-browser": ["SettingsPageActions", "SettingsPageList", "SettingsRow", "SettingsSaveBar", "choices", "settingsPage"],
         "commands": ["COMMANDS_POINT", "command", "commandServiceKey"],

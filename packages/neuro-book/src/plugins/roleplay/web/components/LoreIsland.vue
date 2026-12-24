@@ -9,6 +9,9 @@ import type {IslandTab} from "../desk";
 import {useRoleplayText} from "../text";
 import CacheMeter from "./CacheMeter.vue";
 import StatePanel from "./StatePanel.vue";
+import WidgetSlot from "./WidgetSlot.vue";
+import {widgetContext} from "../widgets";
+import type {StageWidget} from "../widgets";
 import "../roleplay.css";
 
 /** 右侧岛（同名 .md）。 */
@@ -20,7 +23,9 @@ const props = withDefaults(defineProps<{
     project?: {readonly id: string; readonly title: string} | null;
     /** 面板头标题的位置。 */
     tabsAt?: object | null;
-}>(), {project: null, tabsAt: null, stateProblem: ""});
+    /** 别的插件贡献的界面；这里只画放在右侧的。 */
+    widgets?: readonly StageWidget[];
+}>(), {widgets: () => [], project: null, tabsAt: null, stateProblem: ""});
 
 const emit = defineEmits<{
     (e: "update:tab", value: IslandTab): void;
@@ -73,6 +78,7 @@ function save(): void {
             <p v-if="game === null" class="rp-island__note">{{ text("island.noGame") }}</p>
             <div v-else-if="tab === 'now'" class="rp-island__page" role="tabpanel" :aria-label="text('island.now')">
                 <StatePanel :state="game.state" :problem="stateProblem" :locked="locked" @edit="(change) => emit('edit', change)" @revert="(target) => emit('revert', target)" @resettle="emit('resettle')" @auto="(on) => emit('auto', on)" />
+                <WidgetSlot v-for="widget in widgets.filter((item) => item.placement === 'side')" :key="widget.id" :widget="widget" :context="widgetContext(game)" />
             </div>
             <div v-else-if="tab === 'lore'" class="rp-island__page" role="tabpanel" :aria-label="text('island.lore')">
                 <div class="rp-budget">

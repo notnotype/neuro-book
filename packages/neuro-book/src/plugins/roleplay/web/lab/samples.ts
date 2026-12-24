@@ -70,6 +70,8 @@ export const GAME: GameView = {
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
     picks: 2, picked: [{node: "n-3", kind: "director", excerpt: DIRECTED.text}, {node: "n-4", kind: "host", excerpt: "灯灭了一瞬，又亮起来。"}], state: STATE, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
     cache: CACHE, rules: RULES,
+    packs: [{id: "acme.punctuation.quotes", title: "统一引号", rules: 4}], ruleset: null,
+    rulesets: [{id: "nbook.roleplay.d20", title: "通用二十面骰", description: "生命、体力与灵感，1d20 对难度"}, {id: "nbook.roleplay.investigator", title: "调查员", description: "生命、理智与线索，百分骰往低里掷"}],
 };
 
 export const PREVIEW: ImportPreview = {

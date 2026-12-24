@@ -2,7 +2,8 @@
 import {Button, Checkbox, Collapsible, Field, FloatingWindow, IconButton, Input, SegmentedControl, Switch, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
-import type {RuleTrial} from "../../shared/contracts";
+import {useText} from "@notnotype/nb-ui/text-port";
+import type {GameView, RuleTrial} from "../../shared/contracts";
 import {ALIASES_MAX, PATTERN_MAX, PRESETS, REPLACE_MAX, RULES_MAX, SAMPLE_MAX} from "../../shared/rules";
 import type {CustomRule, PresetId, Rules, RuleStage} from "../../shared/rules";
 import {useRoleplayText} from "../text";
@@ -16,10 +17,13 @@ const props = withDefaults(defineProps<{
     /** 试一试的样文初值，通常是最近一段主持的话。 */
     sample?: string;
     newId?: () => string;
-}>(), {sample: "", newId: () => crypto.randomUUID()});
+    /** 别的插件带来的规则包。 */
+    packs?: GameView["packs"];
+}>(), {packs: () => [], sample: "", newId: () => crypto.randomUUID()});
 const emit = defineEmits<{(e: "update:open", value: boolean): void}>();
 
 const text = useRoleplayText();
+const port = useText();
 /** 各预设认的写法。写在这里不进文案目录：`{{user}}` 在目录里会被当成要填的占位。 */
 const EXAMPLES: Readonly<Record<Exclude<PresetId, "tail">, string>> = {think: "<think>…</think>", ooc: "((…))　[OOC: …]", status: "<status>…</status>", layout: "“…”　*…*　【…】", names: "{{user}}　{{char}}", spoiler: "||…||　<secret>…</secret>", dice: "/r 2d6+3"};
 /** 先换上再存：连着拨两个开关时，后一个建立在前一个之上。 */
@@ -33,6 +37,12 @@ async function commit(rules: Rules): Promise<boolean> {
 }
 
 const setPreset = (id: PresetId, on: boolean): void => void commit({...now.value, off: on ? now.value.off.filter((item) => item !== id) : [...now.value.off.filter((item) => item !== id), id]});
+
+const packOn = (id: string): boolean => now.value.offPacks?.includes(id) !== true;
+const setPack = (id: string, on: boolean): void => {
+    const rest = (now.value.offPacks ?? []).filter((item) => item !== id);
+    void commit({...now.value, offPacks: on ? rest : [...rest, id]});
+};
 
 const from = ref("");
 const to = ref("");
@@ -100,6 +110,15 @@ watch(() => props.open, (open) => {
                     <li v-for="id in PRESETS" :key="id" :data-rp-preset="id">
                         <div class="rp-rules__what"><span>{{ text(`rules.preset.${id}`) }}</span><code>{{ id === "tail" ? text("rules.tailExample") : EXAMPLES[id] }}</code></div>
                         <Switch size="sm" :model-value="!now.off.includes(id)" :aria-label="text(`rules.preset.${id}`)" @update:model-value="(on: boolean) => setPreset(id, on)" />
+                    </li>
+                </ul>
+            </section>
+            <section v-if="packs.length > 0">
+                <h3>{{ text("rules.packs") }}</h3>
+                <ul class="rp-rules__presets">
+                    <li v-for="pack in packs" :key="pack.id" :data-rp-pack="pack.id">
+                        <div class="rp-rules__what"><span>{{ port.t(pack.title) }}<small>{{ text("rules.packCount", {count: pack.rules}) }}</small></span></div>
+                        <Switch size="sm" :model-value="packOn(pack.id)" :aria-label="port.t(pack.title)" @update:model-value="(on: boolean) => setPack(pack.id, on)" />
                     </li>
                 </ul>
             </section>

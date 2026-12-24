@@ -9,6 +9,9 @@ import {useRoleplayText} from "../text";
 import StageComposer from "./StageComposer.vue";
 import StageProse from "./StageProse.vue";
 import StageTurn from "./StageTurn.vue";
+import WidgetSlot from "./WidgetSlot.vue";
+import {widgetContext} from "../widgets";
+import type {StageWidget} from "../widgets";
 import "../roleplay.css";
 
 /** 剧场（同名 .md）。 */
@@ -23,7 +26,9 @@ const props = withDefaults(defineProps<{
     /** 失败与没有模型的原因，已翻成文字。 */
     failure?: string;
     problem?: string;
-}>(), {earlier: 0, streaming: "", sending: false, failure: "", problem: ""});
+    /** 别的插件贡献的界面；这里只画放在舞台底部的。 */
+    widgets?: readonly StageWidget[];
+}>(), {widgets: () => [], earlier: 0, streaming: "", sending: false, failure: "", problem: ""});
 
 const emit = defineEmits<{
     (e: "update:compose", value: string): void;
@@ -171,6 +176,7 @@ onBeforeUnmount(() => observer?.disconnect());
                     <Button size="xs" variant="accent" data-rp-harvest @click="emit('harvest')">{{ text("composer.preview") }}</Button>
                 </div>
             </Transition>
+            <WidgetSlot v-for="widget in widgets.filter((item) => item.placement === 'stage')" :key="widget.id" :widget="widget" :context="widgetContext(game)" />
             <StageComposer
                 :model-value="compose"
                 :as="as"

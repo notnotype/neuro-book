@@ -5,6 +5,8 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import type {Outcome} from "./dice";
+
 const strict = {additionalProperties: false} as const;
 
 export const PRESETS = ["think", "ooc", "status", "layout", "tail", "names", "spoiler", "dice"] as const;
@@ -39,12 +41,34 @@ export const RulesSchema = Type.Object({
     /** 主持叫错的称呼换成对的。 */
     aliases: Type.Array(Type.Object({from: Type.String({minLength: 1, maxLength: 40, pattern: "\\S"}), to: Type.String({maxLength: 40})}, strict), {maxItems: ALIASES_MAX}),
     custom: Type.Array(CustomRuleSchema, {maxItems: RULES_MAX}),
+    /** 这一局关掉的规则包（别的插件带来的，缺省都开）；是贡献 id。 */
+    offPacks: Type.Optional(Type.Array(Type.String({minLength: 1, maxLength: 200}), {maxItems: 100})),
 }, strict);
 export type Rules = Static<typeof RulesSchema>;
 
 export const NO_RULES: Rules = {off: [], aliases: [], custom: []};
 
-export const RollSchema = Type.Object({text: Type.String(), dice: Type.Array(Type.Integer()), bonus: Type.Integer(), total: Type.Integer()}, strict);
+/** `public` 都看得到；`blind` 玩家只知道掷了一次；`whisper` 只有掷的人知道；`dm_only` 玩家不知道掷过。主持总是知道。 */
+export const VisibilitySchema = Type.Union([Type.Literal("public"), Type.Literal("blind"), Type.Literal("whisper"), Type.Literal("dm_only")]);
+export type Visibility = Static<typeof VisibilitySchema>;
+export const OutcomeSchema = Type.Unsafe<Outcome>(Type.Union((["critical", "success", "tie", "failure", "fumble"] as const).map((outcome) => Type.Literal(outcome))));
+
+export const RollSchema = Type.Object({
+    text: Type.String(),
+    dice: Type.Array(Type.Integer()),
+    bonus: Type.Integer(),
+    total: Type.Integer(),
+    // 下面几项是后加的，旧局的骰子没有。
+    /** `dice` 里没有取的是第几颗。 */
+    dropped: Type.Optional(Type.Array(Type.Integer())),
+    /** 对抗时对方的总数。 */
+    against: Type.Optional(Type.Integer()),
+    outcome: Type.Optional(OutcomeSchema),
+    visibility: Type.Optional(VisibilitySchema),
+    /** 这一局骰子记录里的编号与校验值。 */
+    id: Type.Optional(Type.String()),
+    hash: Type.Optional(Type.String()),
+}, strict);
 /** 程序掷出的一次检定；`text` 是写法，例如 `2d6+3`。 */
 export type Roll = Static<typeof RollSchema>;
 

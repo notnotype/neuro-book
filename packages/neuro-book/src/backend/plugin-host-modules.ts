@@ -8,7 +8,7 @@
 import type {ServerSharedModule} from "nbook/plugin-platform-profile";
 
 export async function serverHostModules(): Promise<Readonly<Record<ServerSharedModule, object>>> {
-    const [reactivity, typebox, typeboxValue, typeboxCompile, sdk, text, state, storage, files, bots, settings, commands, agent, agentJsx] = await Promise.all([
+    const [reactivity, typebox, typeboxValue, typeboxCompile, sdk, text, state, storage, files, bots, roleplay, settings, commands, agent, agentJsx] = await Promise.all([
         import("@vue/reactivity"),
         import("typebox"),
         import("typebox/value"),
@@ -19,6 +19,7 @@ export async function serverHostModules(): Promise<Readonly<Record<ServerSharedM
         import("nbook/sdk/storage"),
         import("nbook/sdk/files"),
         import("nbook/sdk/bots"),
+        import("nbook/sdk/roleplay"),
         import("nbook/sdk/settings"),
         import("nbook/sdk/commands"),
         import("nbook/sdk/agent"),
@@ -35,6 +36,7 @@ export async function serverHostModules(): Promise<Readonly<Record<ServerSharedM
         "@notnotype/nb-plugin-sdk/storage": storage,
         "@notnotype/nb-plugin-sdk/files": files,
         "@notnotype/nb-plugin-sdk/bots": bots,
+        "@notnotype/nb-plugin-sdk/roleplay": roleplay,
         "@notnotype/nb-plugin-sdk/settings": settings,
         "@notnotype/nb-plugin-sdk/commands": commands,
         "@notnotype/nb-plugin-sdk/agent": agent,

@@ -66,6 +66,7 @@ export function stageHost(desk: Desk): Component {
                     as: desk.as.value,
                     sending: desk.sending.value,
                     failure: game.failure === null ? "" : errorText(text, game.failure.code),
+                    widgets: desk.widgets.value,
                     problem: problem === null ? "" : errorText(text, problem),
                     "onUpdate:compose": (value: string) => {
                         desk.compose.value = value;
@@ -142,6 +143,7 @@ export function radarHost(desk: Desk): Component {
                 tab: desk.islandTab.value,
                 game: store.game.value,
                 project: desk.project,
+                widgets: desk.widgets.value,
                 stateProblem: errorText(text, store.game.value?.state.code || "unknown"),
                 tabsAt: head?.slots.value?.title ?? null,
                 "onUpdate:tab": (value: IslandTab) => {
@@ -220,6 +222,7 @@ export function dialogsHost(desk: Desk): Component {
                     key: `rules:${game.id}`,
                     open: desk.rulesOpen.value,
                     rules: game.rules,
+                    packs: game.packs,
                     sample: game.nodes.findLast((node) => node.kind === "host" || node.kind === "opening")?.text ?? "",
                     save: (rules: Rules) => store.act((remote, id) => remote.setRules({game: id, rules})),
                     attempt: (rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string) => store.tryRule(rule, sample),

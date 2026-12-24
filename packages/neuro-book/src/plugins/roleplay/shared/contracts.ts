@@ -8,6 +8,8 @@ import type {Static, TSchema} from "typebox";
 
 import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
+import {TextSchema} from "nbook/shared/text";
+
 import {PATTERN_MAX, REPLACE_MAX, RollSchema, RuleProblemSchema, RulesSchema, SAMPLE_MAX} from "./rules";
 import {StateChangeSchema, StateTargetSchema, StateViewSchema} from "./state";
 
@@ -189,6 +191,11 @@ const GameViewSchema = Type.Object({
     /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
     failure: Nullable(RoundFailureSchema),
     rules: RulesSchema,
+    /** 别的插件带来的清洗规则包；关掉的在 `rules.offPacks` 里。 */
+    packs: Type.Array(Type.Object({id: Type.String(), title: TextSchema, rules: Type.Integer()}, strict)),
+    /** 可以选的规则包，与这一局在用的（插件停了也还在）。 */
+    rulesets: Type.Array(Type.Object({id: Type.String(), title: TextSchema, description: TextSchema}, strict)),
+    ruleset: Nullable(Type.Object({id: Type.String(), title: TextSchema}, strict)),
     model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
     cache: Type.Object({
         /** 当前走向上最近一次回复的用量。 */
@@ -210,7 +217,7 @@ export type Candidate = Static<typeof CandidateSchema>;
 const RuleTrialSchema = Type.Object({text: Type.String(), hits: Type.Integer(), problem: Nullable(RuleProblemSchema)}, strict);
 export type RuleTrial = Static<typeof RuleTrialSchema>;
 
-const NotFound = Type.Object({what: Type.Union([Type.Literal("card"), Type.Literal("game"), Type.Literal("node"), Type.Literal("save")])}, strict);
+const NotFound = Type.Object({what: Type.Union([Type.Literal("card"), Type.Literal("game"), Type.Literal("node"), Type.Literal("save"), Type.Literal("ruleset")])}, strict);
 const errors = {
     "not-found": NotFound,
     "write-failed": Type.Object({detail: Type.String()}, strict),
@@ -262,6 +269,8 @@ export const roleplayContract = defineRemoteService({
         useProject: write(Type.Object({game: Id, project: Nullable(Type.String({minLength: 1, maxLength: 200}))}, strict), Empty),
         /** 换掉这一局的整份规则；有一条自写的规则用不了时整份不收。 */
         setRules: {input: Type.Object({game: Id, rules: RulesSchema}, strict), output: Empty, effect: "write", errors: {...errors, "bad-rule": Type.Object({rule: Type.String(), problem: RuleProblemSchema}, strict)}},
+        /** 换规则包；`null` 是不用。正在生成时是 `busy`。 */
+        setRuleset: {input: Type.Object({game: Id, ruleset: Nullable(Type.String({minLength: 1, maxLength: 200}))}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
         /** 改当前这一段的一项状态；数值超出精确范围是 `bad-value`。 */
         editState: {input: Type.Object({game: Id, change: StateChangeSchema}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty, "bad-value": Empty}},
         /** 去掉这一段给某一项带来的变化，回到这一段之前的样子。 */
