@@ -135,12 +135,17 @@ export class WorldStore {
         if (sha256(await this.files.read(path)) !== sha256(bytes)) throw new Error(`${path} 写下的内容与原来的不同`);
     }
 
+    /** 以前留下的暂存目录的名字。 */
+    async leftovers(): Promise<string[]> {
+        return (await this.files.list(this.world)).filter((name) => name.startsWith(STAGING) && RUN_NAME.test(name.slice(STAGING.length)));
+    }
+
     /**
      * 清掉以前留下的暂存目录，返回有没有清过。没有 `conversion.json` 时才调用：备份与报告也先写在暂存目录里、写全了才改名到
      * `conversions/`，所以这里删掉的都没有人在用。
      */
     async sweep(): Promise<boolean> {
-        const names = (await this.files.list(this.world)).filter((name) => name.startsWith(STAGING) && RUN_NAME.test(name.slice(STAGING.length)));
+        const names = await this.leftovers();
         for (const name of names) await this.files.remove(join(this.world, name));
         return names.length > 0;
     }

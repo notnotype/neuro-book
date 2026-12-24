@@ -102,7 +102,7 @@ owners:
 19. **插件页。** 安装输入框收全部来源写法；非本地来源取得期间按钮写“正在获取…”，可以取消（中止请求、删掉暂存）。拖入单个 `.nbook.zip` 按插件包安装。“装着的插件”一个一行：名字、版本与来源、主状态的标记、启用开关、“更多”；有问题的在前、可更新的其后。内置插件收在最后一行里，只列名字与说明；出了问题的单独成行。点名字就地展开详情，一次一个：写来源；有更新时写“可更新到 <版本>”并给“更新”；只有不兼容的新版本时写“<版本> 要求更新的 NeuroBook”（已知限制：检查更新只记下最新不兼容的版本号、不记原因，不兼容是因为缺宿主特性时也这样写，命令行 `plugin outdated` 同样）；固定的在属性里写“固定在 <版本>”并给“取消固定”，固定不算状态；检查失败的写原因。“更新”一组有自动检查的开关、上次检查的时刻与“现在检查”，有可更新的插件时有“全部更新”：逐个进行，遇到要确认的停在确认框，确认后接着做剩下的，取消就停止。“更多”里有“固定在此版本”“取消固定”“卸载”。
     - “下载镜像”一组改镜像表：一条一行，写原地址的开头与换成的地址。有一条只填了一格或地址不合规时整张表先不写，并在那一行说明。列表读不到时这两组设置照样能改。
 20. **命令行。** `plugin install <来源写法> [--yes]` 先打印与确认框相同的信息，执行命令即算确认，首次安装不需要 `--yes`；降级、有受阻插件或第 11 条的提醒时要 `--yes`。`plugin outdated`、`plugin update [id…] [--yes]`、`plugin pin <id>`、`plugin unpin <id>`。命令格式与输出见 [`runtime.cli`](cli.md)。
-21. **登记表未迁移。** 状态根里的登记表还是 v1（升级后还没启动过服务端）时，`plugin` 的子命令以 1 退出、码 `state-not-migrated`，提示先运行一次 `nbook start` 或打开桌面版；没有登记表的状态根照常可用。迁移已记为完成、登记表却仍是 v1 时是 `registry-failed`；状态根已被更新的 NeuroBook 整理过时是 `startup-failed`（原因 `newer`），见 [`runtime.cli`](cli.md)。
+21. **登记表未迁移。** 状态根里的登记表还是 v1（升级后还没启动过服务端）时，`plugin` 的子命令以 1 退出、码 `state-not-migrated`，提示先运行一次 `nbook start`、`nbook migrate --state` 或打开桌面版；没有登记表的状态根照常可用。迁移已记为完成、登记表却仍是 v1 时是 `registry-failed`；状态根已被更新的 NeuroBook 整理过时是 `startup-failed`（原因 `newer`），见 [`runtime.cli`](cli.md)。
 
 ### 外部链接
 
@@ -163,7 +163,7 @@ owners:
 | `git-unavailable` | 本机没有 git | 装 git，或改用 GitHub、插件包 |
 | `git-failed` | git 命令失败（含需要凭据、服务不允许按提交取） | 看说明 |
 | `source-not-built` | 所选提交里没有构建产物 | 请作者提交构建产物或发 Release |
-| `state-not-migrated` | 登记表还是 v1 | 先启动一次服务端 |
+| `state-not-migrated` | 登记表还是 v1 | 先启动一次服务端，或运行 `nbook migrate --state` |
 | `upload-busy`、`upload-failed` | 暂存时上传暂存区已满或写盘失败（码的含义见 [`runtime.plugin-install`](plugin-install.md)） | 稍后再试，或排除原因后重试 |
 
 ## 边界与兼容

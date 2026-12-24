@@ -12,14 +12,14 @@ owners:
 
 ## 目标与非目标
 
-0.13.0 到 0.20.1 写的世界日志是格式 2，这一版的世界引擎只读格式 3，遇到旧格式拒绝打开（[`canon.project`](project.md) 输出 36）。本能力是一个独立命令：先备份，把设定与剧情一起换成格式 3，出一份转换报告，校验过新日志以后才换上。依据是[剧情侧第二版提案](../../proposals/world-engine-plot-beats.md)第五节的新旧对应表、待定项 9 与 [ADR 0073](../../adr/0073-plot-beat-order-is-a-per-line-key.md)、[ADR 0074](../../adr/0074-plot-beat-certainty-replaces-plan-and-written.md)。
+0.13.0 到 0.20.1 写的世界日志是格式 2，这一版的世界引擎只读格式 3，遇到旧格式拒绝打开（[`canon.project`](project.md) 输出 36）。本能力是第 1 条作品迁移 `0001-world-log-v3`（[`runtime.project-migrations`](../runtime/project-migrations.md)），经 `nbook migrate` 运行：先备份，把设定与剧情一起换成格式 3，出一份转换报告，校验过新日志以后才换上。依据是[剧情侧第二版提案](../../proposals/world-engine-plot-beats.md)第五节的新旧对应表、待定项 9 与 [ADR 0073](../../adr/0073-plot-beat-order-is-a-per-line-key.md)、[ADR 0074](../../adr/0074-plot-beat-certainty-replaces-plan-and-written.md)。
 
 不承诺：
 
-- 打开作品时自动转换，或在应用界面里转换：只有命令行这一个入口。
+- 打开作品时自动转换：要用户自己运行 `nbook migrate`。应用界面里现在没有入口。
 - 格式 1：它只在 2026-11-02 到 11-05 的开发期出现过，没有随任何版本发布，命令说明原因后拒绝。
 - 把格式 3 换回格式 2。要回到旧版本，用备份里的日志配旧版本的应用。
-- 项目数据的通用迁移机制：另立。
+- 作品数据的通用迁移机制（账本、清单、查看与预演）：见 [`runtime.project-migrations`](../runtime/project-migrations.md)。
 
 ## 术语与参与者
 
@@ -30,13 +30,13 @@ owners:
 
 ## 输入与前置条件
 
-- 命令 `nbook project convert-world [<引用或目录>] [--dry-run] [--yes]`；参数的解析同 `project check`（[`runtime.cli`](../runtime/cli.md) 输出 23），缺省是当前目录。不要求实例在运行。
+- 命令 `nbook migrate [<引用或目录>] [--dry-run] [--yes]`，目标的解析见 [`runtime.cli`](../runtime/cli.md) 输出 29。不要求实例在运行。下文的“命令”指它执行这条迁移。
 - 章序与各章正文取自作品的活页夹；活页夹没有清单、但日志里记过章序时，用日志里最近一次记下的章序；清单在、一章也没有时按没有章算。清单读不出时拒绝转换（`binder-invalid`）：先后与讲述的编号都靠它，用错了要整本重来。
 
 ## 输出与可观察行为
 
 1. **步骤。** 全程持有世界日志的锁：读旧日志并逐行校验；在内存里转换；把旧日志逐字节复制进转换目录并核对摘要；写出新日志；用这一版的内核真的打开新日志并核对（输出 12）；写报告；换上新日志。写下的每个文件（备份、新日志、报告、换上期间的记录、还原用的临时文件）都读回来核对过才用。换上之前任何一步失败，旧日志的字节不变，这次写下的新日志删掉。
-2. **不需要转换。** 没有世界日志、日志是空的、或全是格式 3 时不写任何文件，结果是 `nothing-to-do`，以 0 退出。转换过的作品再运行一次就是这种情形。
+2. **不需要转换。** 没有世界日志、日志是空的、或全是格式 3 时不动世界目录，迁移账本记为 `applied`，以 0 退出。转换过的作品再运行一次就是这种情形。
 3. **改动记录照留。** 每次旧修订换成一次新修订，版本、id、时间、写入者、标题、理由、请求 id 都不变，修订的条数不变；里面的改动换成新形状。对象的 id 不变，新建的只有标签记录与补上的讲述；旧版发过的 id（含变成标签的剧情线、并掉的计划）不再发给别的对象。段的划分不变，只有半行的末段去掉。每一段换上的内容与它原来任何一行的末尾都不一样长（不够时在最后一行末尾补空格）：旧版应用还开着时，它下一次写入看得出日志被换过，转成只读，不会往新日志里接着写旧格式的行。
 4. **剧情变更。** 已写的是定了、已记账的拍；计划是定了、没记账的拍。生效状态、性质、参与者、涉及的条目、补丁、标注、时间说法、日常标记照留。旧描述的第一句是新的一句话，多于一句时原文另存为描述；第一句超过 200 个码元时截断，报告列出。旧日志里有与新版字段重名、旧版又不认识的字段时（别的程序多写的）去掉，不当成新版的意思，报告列出原值。
 5. **先后。** 安放按旧全序换成先后键，未排章的没有键。安放所在的章已经不在章序里的没有键，报告列出（旧版里它们也不参与计算）。
@@ -67,8 +67,8 @@ owners:
     - 子线原来按计划读得到、现在看不到的父线计划，按线列出，支线的支线也列：新版只继承切口以前的拍；切口以前的计划在切口以后兑现的，并进了子线看不到的那一拍。
     - 跨世界线的取代与兑现没有合并时，写明哪几条线上原来不算的计划现在又算进来。
 14. **写了一半的末行。** 旧日志最后一段末尾没有换行的半行不转换（旧版打开时也会截掉），原样留在备份里，报告写明。
-15. **试运行。** `--dry-run` 做完核对就停：不换上、不留备份与新日志，报告写到标准输出。有输出 17 的情形时也照样出报告，不停下。
-16. **结果。** 文本模式打印转换了多少、备份与报告在哪、有几处要核对，并提醒 NeuroBook 正开着这部作品时关掉重开。`--json` 的结果对象另带 `state`（`converted`、`nothing-to-do`、`dry-run`）、`backup`、`report`、`counts` 与 `review`（每类要核对的条数）。
+15. **试运行。** `--dry-run` 做完核对就停：不换上、不留备份与新日志，报告写到标准输出，作品里的文件一个字节也不改、不多出文件。上一次停在换上期间、或留下了暂存目录时，只说明执行时会先收拾好，不给转换报告（`state` 是 `unfinished`）。有输出 17 的情形时也照样出报告，不停下。
+16. **结果。** 文本模式打印转换了多少、备份与报告在哪、有几处要核对，并提醒 NeuroBook 正开着这部作品时关掉重开。`--json` 时这条迁移的 `result` 带 `state`（`converted`、`nothing-to-do`、`dry-run`、`unfinished`）；`converted` 另有 `backup`、`report`、`counts` 与 `review`（每类要核对的条数），`dry-run` 另有 `counts` 与 `review`。
 17. **还原不了的先问。** 还原一次修订是一次写入，受新版一次最多 2000 个对象、一行最多 4 MiB 的上限约束。旧版没有前一条上限；合并兑现链会把计划的全文写进兑现那次修订，让一行变长。所以旧版收得下的修订，转换后可能再也不能整次还原，内容本身不少。有这样的修订而没有加 `--yes` 时，在写任何文件以前停下（`confirmation-required`），逐条列出是哪次修订、超了什么，并说明可以先在旧版里还原它们再转换；加了 `--yes` 才照常转换，报告里再列一遍。已经被后面的修订还原掉的、本身就是一次还原的不拦，只在报告里列：照提示先还原再来就转得过去。
 
 ## 状态与转换
@@ -79,7 +79,7 @@ owners:
 |---|---|
 | 换上之前 | 从头转换；旧日志没动过 |
 | 记录写了、一段也没换（有 `conversion.json`、各段都是格式 2） | 去掉记录，从头转换 |
-| 换到一半（有 `conversion.json`、第一段是格式 2、后面有格式 3 或去掉了的段） | 先用备份还原旧日志，再从头转换；试运行也先还原 |
+| 换到一半（有 `conversion.json`、第一段是格式 2、后面有格式 3 或去掉了的段） | 先用备份还原旧日志，再从头转换；试运行不还原（输出 15） |
 | 换完、没收尾（有 `conversion.json`、第一段已是格式 3、换上的段都在） | 只收尾，按 `nothing-to-do` 结束；不管日志在那以后有没有写过，都不动它 |
 | 记录里该在的段不见了 | `restore-failed`：停下，记录、备份与剩下的段都不动。把那一段放回去再运行就接着收拾 |
 | `conversion.json` 读不懂，或不是本命令写下的样子 | `restore-failed`：停下，什么都不动 |
@@ -92,18 +92,18 @@ owners:
 
 ## 副作用与数据
 
+- `<项目>/.nbook/migrations.json`：迁移账本。第一次改动世界目录之前写成 `running`，换完写成 `applied`；在那之前就停下的（读不懂、锁被占、要先确认、试运行）不写它。
 - `<项目>/.nbook/world/log/*.jsonl`：换成格式 3。目录里不合段命名的文件不动。
 - `<项目>/.nbook/world/conversions/<时间>/`：备份与报告，写全了才出现；同一时刻已经有一份时另加序号，不覆盖以前的。作者确认转换无误后可以删。
 - `<项目>/.nbook/world/conversion.json`：换上期间的记录（备份位置与各段前后的摘要），换完就删。
 - `<项目>/.nbook/world/converting-<时间>/`：等换上的新日志，与没写全的备份和报告；结束时删。换上期间的记录与还原的临时文件也写在这里，别的转换命令碰不到。没删掉的（例如进程中途没了），下一次运行命令时清掉，试运行不清；名字不完全合乎这个写法的不碰。
-- `<项目>/.nbook/locks/`：没有时建出来；试运行只可能多出它。
+- `<项目>/.nbook/locks/`：没有时建出来；试运行不建。
 - 不改正文、活页夹、设置与状态根。
 
 ## 失败与恢复
 
 | 码 | 情形 | 恢复 |
 |---|---|---|
-| `project-not-found` | 找不到作品，参数也不是存在的目录 | 改参数 |
 | `format-unsupported` | 日志里有格式 1、比 3 大的格式，或新旧格式混着而没有 `conversion.json` | 格式 1 没有随版本发布过；混着的用备份还原 |
 | `log-invalid` | 旧日志有读不懂的行、版本不连续或对象形状不对（带段与行） | 这样的日志旧版也只读；从 Git 或备份恢复日志 |
 | `binder-invalid` | 活页夹清单读不出 | 修好清单（`nbook project check`）再运行 |
@@ -119,7 +119,7 @@ owners:
 ## 边界与兼容
 
 - 旧格式的读取只在这个命令里，内核与插件不引用它。
-- 命令的名字、结果对象的字段与失败码是公开接口；报告的文字不是。
+- 迁移的 `id`、结果对象的字段与失败码是公开接口；报告的文字不是。
 - 修订里记的引用按应用内置的登记重新列；用户自装插件登记的模块与标注，这个命令不加载它们，它们带来的引用照旧修订里存的留着。
 - 转换过来的旧修订能还原，与旧版有这些不同：
   - 被拒绝、世界不变的：会带回因晚于果或因果绕圈的；会让分叉的切口回到已经删除的章、没有先后的（`invalid-fork`）；超过一次写入上限的（输出 17，连同依赖它的修订一起还原、合起来超过上限的也在内，这一种转换前算不出来，不预先列）。连带到作者定下的决策时要作者授权（`author-source-required`）。
@@ -136,7 +136,7 @@ owners:
 2. **就地改。** v0.20.1 里在第 2 章把存款改成 500（没有讲述的变更）：转换后第 1 章末尾是旧值，第 2 章末尾是 500。
 3. **兑现链。** 计划、兑现、取代、拆分、兑现被撤销各一例：照输出 6 合并，报告逐条列出。
 4. **分叉。** 主线上一条分支线、一条回溯线：转换后两条线都能建，各章末尾的值与 v0.20.1 只差新规则必然带来的：子线不再带着父线切口之后的计划（报告列出），回溯带过去的值从切口讲到的下一章起可见。
-5. **半行与重复运行。** 最后一段末尾带半行的日志能转换，半行在备份里；再运行一次得到 `nothing-to-do`，日志一个字节不变。
+5. **半行与重复运行。** 最后一段末尾带半行的日志能转换，半行在备份里；再运行一次不用转换，日志一个字节不变。
 6. **中途失败。** 在每一次写盘、改名处各注入一次失败：日志要么与转换前逐字节相同，要么仍被拒绝打开且再运行一次能完成；从不出现能打开的残缺世界。
 7. **规模。** 200 章、5000 条剧情变更的世界能转换，用时与内存记进证据。
 8. **返工。** 有因果与时间说法的计划不按先后写成、写成又重写；与前面某一章同时、就地写下的拍；写过的章里没兑现的计划；出场的章已删或未排章的条目：能转换，各章末尾的值与 v0.20.1 只差报告列出的。
@@ -148,20 +148,20 @@ owners:
 
 ## 实现合同
 
-- **公开入口**：`nbook project convert-world`；`@notnotype/nb-canon` 为它导出的 `lineTable`、`changeLine`、`referencesOf`、`newReferences`。
-- **owner 与依赖方向**：旧格式的形状、读取与换算只在应用的命令行目录里，单向依赖 `nb-canon` 与 canon、plot 两个插件的 `shared/` 声明；旧版每条线看得到什么由 `old-lines.ts` 按 v0.20.1 的规则重算，只给报告用；核对用产品的内核真的打开。文件操作经可注入的窄接口，锁是世界日志的跨进程锁。
+- **公开入口**：作品迁移 `0001-world-log-v3`（`src/server/project-migrations/0001-world-log-v3.ts`），经 `nbook migrate` 与 `runProjectMigrations` 运行；`@notnotype/nb-canon` 为它导出的 `lineTable`、`changeLine`、`referencesOf`、`newReferences`。
+- **owner 与依赖方向**：旧格式的形状、读取与换算只在应用的 `src/server/project-migrations/convert-world/` 里，单向依赖 `nb-canon` 与 canon、plot 两个插件的 `shared/` 声明；旧版每条线看得到什么由 `old-lines.ts` 按 v0.20.1 的规则重算，只给报告用；核对用产品的内核真的打开。文件操作经可注入的窄接口，锁是世界日志的跨进程锁。
 - **关键不变量**：
-  - 逐条修订的换算最后与整份换算逐字核对，不同就以 `verify-failed` 停下，不会把算漏的结果换上：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“不按先后写成、写成又重写：前因与时间说法跟到此刻写成的那一拍”。
-  - 段从最后一段往第一段换，第一段是格式 2 就打不开：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“日志要么原样，要么仍打不开；再运行一次都能完成”。
-  - 换完以后的日志归应用，命令不再用备份覆盖：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“再运行只收尾，转换之后写的还在”“换到一半、某一段又被别的程序改过：停下来报错，不用备份盖掉它”。
-  - 撤销一拍不牵连别的拍：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“转换以后再撤销、还原（验收 13）”一组；随机旧世界逐条撤销再比由 [`random.ts`](../../../packages/neuro-book/scripts/world-fixtures/random.ts) 手动跑。
-  - 不持锁就不动日志：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“记录写下以后被接管：不再动日志，别人写的还在；再运行连它一起转换”“换到一半被接管：停在那里，再运行先还原”。
-  - 写下的文件核对过才用，记录里的段缺了就停：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“写下的每一个文件都读回来核对：不会换上残缺的日志、备份、报告或恢复记录”“还原时写残：不换上残缺的段，下一次运行再还原”，与“日志被不守锁的程序动过”一组。
-  - 旧版应用看得出日志被换过：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“旧版应用还开着：末段的长短一定变了，它下一次写入时看得出日志被换过”。
+  - 逐条修订的换算最后与整份换算逐字核对，不同就以 `verify-failed` 停下，不会把算漏的结果换上：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“不按先后写成、写成又重写：前因与时间说法跟到此刻写成的那一拍”。
+  - 段从最后一段往第一段换，第一段是格式 2 就打不开：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“日志要么原样，要么仍打不开；再运行一次都能完成”。
+  - 换完以后的日志归应用，命令不再用备份覆盖：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“再运行只收尾，转换之后写的还在”“换到一半、某一段又被别的程序改过：停下来报错，不用备份盖掉它”。
+  - 撤销一拍不牵连别的拍：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“转换以后再撤销、还原（验收 13）”一组；随机旧世界逐条撤销再比由 [`random.ts`](../../../packages/neuro-book/scripts/world-fixtures/random.ts) 手动跑。
+  - 不持锁就不动日志：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“记录写下以后被接管：不再动日志，别人写的还在；再运行连它一起转换”“换到一半被接管：停在那里，再运行先还原”。
+  - 写下的文件核对过才用，记录里的段缺了就停：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“写下的每一个文件都读回来核对：不会换上残缺的日志、备份、报告或恢复记录”“还原时写残：不换上残缺的段，下一次运行再还原”，与“日志被不守锁的程序动过”一组。
+  - 旧版应用看得出日志被换过：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“旧版应用还开着：末段的长短一定变了，它下一次写入时看得出日志被换过”。
 
 ## 证据
 
-- 批准依据：[剧情侧第二版提案](../../proposals/world-engine-plot-beats.md)第五节与待定项 9（2026-12-16 接受）；[ADR 0073](../../adr/0073-plot-beat-order-is-a-per-line-key.md)；[ADR 0074](../../adr/0074-plot-beat-certainty-replaces-plan-and-written.md)；开发者 2026-12-20 的派工：独立命令，先备份，校验新日志后才换上，推断逐条列进报告；开发者 2026-12-20 同意提案没定的八处取舍：没有讲述的旧变更按旧安放补讲述（输出 10）、计划并进已写的拍时另带伏笔节点与不倒置的前因（输出 6）、拆出它的兑现已撤销的计划转成设想（输出 6）、跨世界线的兑现不合并（输出 6）、没有挂靠且章已删的核对点去掉（输出 11）、格式 1 拒绝（非目标）、一直算没出场的条目放在哪里（输出 11）、离得远的“同时”换写法（输出 10）；同日由协调者按开发者的原意定，补讲述从“每章只补最晚的一拍”改成每一拍各补各的，这样撤销一拍不会让别的拍的改动消失（输出 10）；同日定只有命令行入口，界面里不做转换按钮。
-- 实现入口：[`project-convert.ts`](../../../packages/neuro-book/src/cli/project-convert.ts)、[`convert-world/index.ts`](../../../packages/neuro-book/src/cli/convert-world/index.ts)、[`convert.ts`](../../../packages/neuro-book/src/cli/convert-world/convert.ts)、[`project.ts`](../../../packages/neuro-book/src/cli/convert-world/project.ts)、[`store.ts`](../../../packages/neuro-book/src/cli/convert-world/store.ts)
-- 合同测试：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)（v0.20.1 的代码真实写出的世界、真实文件与产品的世界宿主）、[`sentence.test.ts`](../../../packages/neuro-book/src/cli/convert-world/sentence.test.ts)
-- Smoke：[`convert-world.test.ts`](../../../packages/neuro-book/src/cli/convert-world/convert-world.test.ts)“命令行”一组（子进程跑 `nbook project convert-world`）；规模样本由 [`make.ts`](../../../packages/neuro-book/scripts/world-fixtures/make.ts) `--scale` 生成，200 章、5000 条变更、402 次修订转换 3.1 秒、峰值内存 318 MB，转换后打开 0.2 秒（2026-12-20，8 核 15 GB，负载约 3，连测三次取最大）
+- 批准依据：[剧情侧第二版提案](../../proposals/world-engine-plot-beats.md)第五节与待定项 9（2026-12-16 接受）；[ADR 0073](../../adr/0073-plot-beat-order-is-a-per-line-key.md)；[ADR 0074](../../adr/0074-plot-beat-certainty-replaces-plan-and-written.md)；开发者 2026-12-20 的派工：独立命令，先备份，校验新日志后才换上，推断逐条列进报告；开发者 2026-12-20 同意提案没定的八处取舍：没有讲述的旧变更按旧安放补讲述（输出 10）、计划并进已写的拍时另带伏笔节点与不倒置的前因（输出 6）、拆出它的兑现已撤销的计划转成设想（输出 6）、跨世界线的兑现不合并（输出 6）、没有挂靠且章已删的核对点去掉（输出 11）、格式 1 拒绝（非目标）、一直算没出场的条目放在哪里（输出 11）、离得远的“同时”换写法（输出 10）；同日由协调者按开发者的原意定，补讲述从“每章只补最晚的一拍”改成每一拍各补各的，这样撤销一拍不会让别的拍的改动消失（输出 10）；同日定只有命令行入口，界面里不做转换按钮；开发者 2026-12-24 把它收编成第 1 条作品迁移、入口统一为 `nbook migrate`，去掉 `nbook project convert-world`，并留出界面以后能调用的函数。
+- 实现入口：[`0001-world-log-v3.ts`](../../../packages/neuro-book/src/server/project-migrations/0001-world-log-v3.ts)、[`convert-world/index.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/index.ts)、[`convert.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert.ts)、[`project.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/project.ts)、[`store.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/store.ts)
+- 合同测试：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)（v0.20.1 的代码真实写出的世界、真实文件与产品的世界宿主）、[`runner.test.ts`](../../../packages/neuro-book/src/server/project-migrations/runner.test.ts)“0001”一组（账本、试运行不改盘、没收尾）、[`sentence.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/sentence.test.ts)
+- Smoke：[`convert-world.test.ts`](../../../packages/neuro-book/src/server/project-migrations/convert-world/convert-world.test.ts)“命令行”一组（子进程跑 `nbook migrate`）；规模样本由 [`make.ts`](../../../packages/neuro-book/scripts/world-fixtures/make.ts) `--scale` 生成，200 章、5000 条变更、402 次修订转换 3.1 秒、峰值内存 318 MB，转换后打开 0.2 秒（2026-12-20，8 核 15 GB，负载约 3，连测三次取最大）

@@ -58,6 +58,22 @@ NeuroBook 提供两个独立命令行工具，均运行在 **Bun** 上：
 | `nbook plugin market refresh [key]` | 无 | 刷新指定或全部已启用且开放的市场索引 |
 | `nbook plugin market enable\|disable official` | 无 | 启用或停用官方市场（其他 key 报 `usage`） |
 
+#### 数据迁移
+
+升级后，旧版本写的数据有时要整理成新格式。`nbook migrate` 是唯一入口，不要求实例在运行；迁移作品前先关掉正开着它的 NeuroBook。
+
+| 命令 | 作用 |
+|---|---|
+| `nbook migrate <引用或目录>` | 迁移一部作品，例如把 0.20 及更早版本写的世界日志换成现行格式（先备份，另写报告）。当前目录就是作品时可以不写目标 |
+| `nbook migrate --state` | 迁移状态根（应用自己的数据）；`nbook start` 启动时也会自动做 |
+| `nbook migrate --all` | 先状态根，再依次迁移书架上的全部作品 |
+
+| 选项 | 作用 |
+|---|---|
+| `--status` | 只看哪些已执行、待执行、无需执行，不改任何文件 |
+| `--dry-run` | 预演并打印报告，不改任何文件 |
+| `--yes` | 不再停下来确认；没加而有要确认的事时以退出码 `2`（`confirmation-required`）停下 |
+
 #### 作品管理与外部 Agent 连接类命令
 
 连接类命令共用选项：`--project <引用或目录>`（或 `NBOOK_PROJECT`，否则向上找已登记 `.nbook/project.json`）、`--session <外部会话 id>`（或 `NBOOK_SESSION`）、`--client <名>`（或 `NBOOK_CLIENT`，自动识别 Claude Code / Codex，其余记 `shell`）。
@@ -69,7 +85,6 @@ NeuroBook 提供两个独立命令行工具，均运行在 **Bun** 上：
 | `nbook project create <书名>` | `--parent <目录>`、`--description <字>`、`--color <色>` | 新建作品（`--parent` 须为路径，当前目录下子目录写 `./docs`） |
 | `nbook project add <目录>` | 公共连接选项 | 将已有目录登记进书架 |
 | `nbook project check [<引用或目录>]` | `--fix` | 检查作品结构；**可离线运行**（无实例仅跑内置检查，插件检查标 `skipped`）；`--fix` 要求运行中实例且作品已登记；存在 `error` 级问题以 `1`（`check-failed`）退出 |
-| `nbook project convert-world [<引用或目录>]` | `--dry-run`、`--yes` | 离线将旧格式世界日志转换为现行格式（不要求实例） |
 | `nbook tool list` | `--group <组>` | 列出开放给外部调用的 `external: true` 工具 |
 | `nbook tool describe <工具>` | 公共连接选项 | 输出工具说明、参数 schema 与 `--args-file -` 调用示例 |
 | `nbook tool call <工具> [<JSON>]` | `--args-file <文件或 ->`、`--call-id <8-64位>`、`--timeout <秒>` | 执行工具；链路断开/通道 `timeout`/`unknown-outcome` 自动以同一 `--call-id` 重发一次（写操作靠调用号去重）；`--timeout` 到点取消不重发 |
@@ -81,7 +96,7 @@ NeuroBook 提供两个独立命令行工具，均运行在 **Bun** 上：
 
 ### 3. `--json` 输出合同与退出码
 
-- **`--json`**：标准输出仅写单个 JSON 对象——成功 `{ok: true, ...}`，失败 `{ok: false, code, message, ...}`；人类提示与诊断写标准错误。`warnings` 稳定警告码包括：`version-differs`、`install-lock-failed`、`instance-unavailable`。
+- **`--json`**：标准输出仅写单个 JSON 对象——成功 `{ok: true, ...}`，失败 `{ok: false, code, message, ...}`；人类提示与诊断写标准错误。`warnings` 稳定警告码包括：`version-differs`、`install-lock-failed`、`instance-unavailable`、`project-missing`、`leftover`、`left-data`。
 - **退出码表**：
 
 | 退出码 | 含义 |
@@ -98,7 +113,7 @@ NeuroBook 提供两个独立命令行工具，均运行在 **Bun** 上：
 | 失败码 | 触发场景与处置 |
 |---|---|
 | `usage` / `bun-too-old` / `config-<码>` | 参数/选项/端口非法或 Bun 版本不足（退出 `2`） |
-| `confirmation-required` | 降级、受阻、风险来源、添加市场、有工作重启、覆盖不同 systemd 单元缺 `--yes`（退出 `2`） |
+| `confirmation-required` | 降级、受阻、风险来源、添加市场、有工作重启、覆盖不同 systemd 单元、迁移后有改动不能再整次还原，缺 `--yes`（退出 `2`） |
 | `no-instance` / `instance-busy` / `instance-unresponsive` | 无运行实例 / 60s 内未就绪或未停完 / 实例无应答 |
 | `development-instance` / `version-mismatch` / `instance-version-differs` | 状态根被开发服占用 / `start`/`restart` 版本不符 / 连接类命令 RPC 合同版本不匹配 |
 | `startup-failed` / `state-not-migrated` / `state-root-unwritable` / `claim-failed` | 服务端启动失败（`causes` 列根因）/ 登记表未迁移 / 目录无权 / 认领失败 |
@@ -106,6 +121,9 @@ NeuroBook 提供两个独立命令行工具，均运行在 **Bun** 上：
 | `agent-unavailable` / `instance-error` / `denied` / `unknown-outcome` | RPC 通道映射失败码；`unknown-outcome` 带 `callId`，重试须复传 `--call-id` |
 | `not-external-tool` / `not-external-session` / `external-disabled` / `session-busy` / `session-incomplete` / `call-cancelled` | 外部调用合同业务失败 |
 | `invalid-address` / `no-project` / `not-found` / `address-denied` | `path` 地址解析失败 |
+| `ledger-unreadable` / `newer` | `migrate` 的迁移账本读不懂（从备份恢复，不要删）/ 数据已被更新版本整理过（装回不低于它的版本） |
+| `instance-running` / `project-locked` / `world-locked` | `migrate` 时状态根上有实例在运行 / 另一个迁移命令在处理这部作品 / 作品正开着；关掉或等它结束再运行 |
+| `not-a-project` / `project-missing` | `migrate` 给的目录不是作品 / 登记的作品目录不在了 |
 | `check-failed` | `project check`（含 `--fix` 后）仍有 `error` 级问题 |
 | `desktop-updating` | 桌面版正在执行更新，稍后重试 |
 | `skill-exists` / `skill-target-invalid` / `skill-install-failed` | `integrate` 目标已存在（退出 `2`）/ 非目录（退出 `2`）/ 写入失败（退出 `1`） |

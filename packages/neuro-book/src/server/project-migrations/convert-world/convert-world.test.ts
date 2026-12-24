@@ -798,7 +798,7 @@ describe("重复运行与残缺的日志（验收 5）", () => {
         expect(await readdir(root)).toEqual([]);
     });
 
-    test("试运行：报告照给，磁盘上只可能多出锁目录", async () => {
+    test("试运行：报告照给，作品里什么都不多", async () => {
         const root = await placeSample(tmp, "chains");
         const bytes = await logBytes(root);
         const result = await convertWorld(root, {dryRun: true});
@@ -806,6 +806,7 @@ describe("重复运行与残缺的日志（验收 5）", () => {
         expect(section(result, "merged")).toHaveLength(5);
         expect(await logBytes(root)).toEqual(bytes);
         expect(await readdir(join(root, ".nbook", "world"))).toEqual(["log"]);
+        expect((await readdir(join(root, ".nbook"))).sort()).toEqual(["project.json", "world"]);
     });
 });
 
@@ -1208,35 +1209,38 @@ describe("没收尾时应用已经写过", () => {
 
 describe("命令行", () => {
     const nbook = async (args: readonly string[], cwd = tmp): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> => {
-        const child = Bun.spawn([process.execPath, join(import.meta.dir, "..", "main.ts"), "--state-root", join(tmp, "state"), ...args], {cwd, env: {...process.env, NBOOK_STATE_ROOT: undefined}, stdin: "ignore", stdout: "pipe", stderr: "pipe"});
+        const child = Bun.spawn([process.execPath, join(import.meta.dir, "..", "..", "..", "cli", "main.ts"), "--state-root", join(tmp, "state"), ...args], {cwd, env: {...process.env, NBOOK_STATE_ROOT: undefined}, stdin: "ignore", stdout: "pipe", stderr: "pipe"});
         const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
         return {exit, stdout, stderr};
     };
 
-    test("没有实例、目录没登记也能转换：结果对象给出备份、报告与要核对的条数；再运行是 nothing-to-do", async () => {
+    test("没有实例、目录没登记也能转换：结果对象给出备份、报告与要核对的条数；再运行不用迁移，日志一个字节不变", async () => {
         const root = await placeSample(tmp, "chains");
         const before = await logBytes(root);
-        const run = await nbook(["--json", "project", "convert-world", root]);
-        const result = JSON.parse(run.stdout) as {ok: boolean; state: string; backup: string; report: string; review: Record<string, number>};
-        expect([run.exit, result.ok, result.state, result.review.merged]).toEqual([0, true, "converted", 5]);
+        const run = await nbook(["--json", "migrate", root]);
+        const output = JSON.parse(run.stdout) as {ok: boolean; targets: Array<{migrations: Array<{result: {state: string; backup: string; report: string; review: Record<string, number>}}>}>};
+        const {result} = output.targets[0]!.migrations[0]!;
+        expect([run.exit, output.ok, result.state, result.review.merged]).toEqual([0, true, "converted", 5]);
         expect(await readFile(join(result.backup, "000001.jsonl"), "latin1")).toBe(before["000001.jsonl"]!);
         expect(await readFile(result.report, "utf8")).toContain("## 要你核对的");
         // 不给参数时转换当前目录。
-        const again = await nbook(["--json", "project", "convert-world"], root);
-        expect([again.exit, (JSON.parse(again.stdout) as {state: string}).state]).toEqual([0, "nothing-to-do"]);
+        const converted = await logBytes(root);
+        const again = await nbook(["--json", "migrate"], root);
+        expect([again.exit, (JSON.parse(again.stdout) as {targets: Array<{state: string}>}).targets[0]!.state]).toEqual([0, "up-to-date"]);
+        expect(await logBytes(root)).toEqual(converted);
     }, 60_000);
 
     test("失败以 1 退出并给稳定的码", async () => {
         const root = await placeSample(tmp, "chains");
         await writeFile(join(root, "manuscripts.binder", "binder.xml"), "<binder><chapter");
-        const broken = await nbook(["--json", "project", "convert-world", root]);
+        const broken = await nbook(["--json", "migrate", root]);
         expect([broken.exit, (JSON.parse(broken.stdout) as {code: string}).code]).toEqual([1, "binder-invalid"]);
         // `message` 是英文诊断，具体说明在 `detail`；终端里是中文。
         const failed = JSON.parse(broken.stdout) as {message: string; detail: string};
         expect(failed.message).toMatch(/^[\x20-\x7e]+$/u);
         expect(failed.detail).toContain("活页夹清单");
-        expect((await nbook(["project", "convert-world", root])).stderr).toContain("活页夹清单");
-        const missing = await nbook(["--json", "project", "convert-world", join(tmp, "nowhere")]);
+        expect((await nbook(["migrate", root])).stderr).toContain("活页夹清单");
+        const missing = await nbook(["--json", "migrate", join(tmp, "nowhere")]);
         expect([missing.exit, (JSON.parse(missing.stdout) as {code: string}).code]).toEqual([1, "project-not-found"]);
     }, 60_000);
 });

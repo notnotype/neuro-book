@@ -28,6 +28,7 @@ owners:
 | 关闭前询问 | 桌面壳关一个窗口之前问页面能不能关，原因是 `window` 或 `quit`；页面跑本窗口的关闭参与方后回答。代替原生窗口关闭时不触发的 `beforeunload`。 | [`runtime.desktop-shell`](desktop-shell.md#输出与可观察行为)、[`runtime.browser-host`](browser-host.md#输出与可观察行为) |
 | 状态迁移 | 一条有编号的操作，把状态根里某处旧布局整理成本版本认得的新布局；认领之后、启动序列之前按清单顺序跑，幂等，只向前。 | [`runtime.state-migrations`](state-migrations.md#术语与参与者)、[`runtime.server-host`](server-host.md#输出与可观察行为) |
 | 账本 | 状态根里记录已经跑过哪些状态迁移的文件 `state-migrations.json`；账本读不懂或记着本版本不认识的迁移时进程不启动。 | [`runtime.state-migrations`](state-migrations.md#术语与参与者) |
+| 作品迁移 | 一条有编号的操作，把作品目录里某处旧格式整理成本版本认得的格式；由 `nbook migrate` 执行，记在作品的 `.nbook/migrations.json` 里。 | [`runtime.project-migrations`](project-migrations.md#术语与参与者) |
 
 ## 作用域与收口
 

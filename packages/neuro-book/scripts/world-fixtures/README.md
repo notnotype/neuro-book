@@ -1,12 +1,12 @@
 # 旧格式世界：样本与随机比对
 
-给转换命令 `nbook project convert-world`（[`canon.conversion`](../../../../docs/specs/canon/conversion.md)）准备旧世界。两个脚本都从标签 `v0.20.1` 取出旧代码，在系统临时目录里真的跑旧的世界宿主，结束后自己清掉。本地没有这个标签时先 `git fetch --tags`。
+给转换命令 `nbook migrate`（作品迁移 0001，[`canon.conversion`](../../../../docs/specs/canon/conversion.md)）准备旧世界。两个脚本都从标签 `v0.20.1` 取出旧代码，在系统临时目录里真的跑旧的世界宿主，结束后自己清掉。本地没有这个标签时先 `git fetch --tags`。
 
 下面的命令在 `packages/neuro-book` 里运行。
 
 ## 固定样本
 
-测试用的十部作品，生成后提交进 `src/cli/convert-world/testing/fixtures/`。
+测试用的十部作品，生成后提交进 `src/server/project-migrations/convert-world/testing/fixtures/`。
 
 ```bash
 bun scripts/world-fixtures/make.ts                      # 全部样本
@@ -18,7 +18,7 @@ bun scripts/world-fixtures/make.ts --scale <输出目录>    # 规模样本：20
 
 ## 随机比对
 
-按种子随机写出旧世界，逐部转换，再和旧版的读数比。不是测试，`bun test` 不会跑它；改了 `src/cli/convert-world/` 的换算以后手动跑。
+按种子随机写出旧世界，逐部转换，再和旧版的读数比。不是测试，`bun test` 不会跑它；改了 `src/server/project-migrations/convert-world/` 的换算以后手动跑。
 
 ```bash
 bun scripts/world-fixtures/random.ts                        # 种子 0 到 19

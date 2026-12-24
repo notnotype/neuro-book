@@ -1937,7 +1937,7 @@ describe("世界日志是旧格式（project.md 输出 36）", () => {
 
         const {open} = await setup();
         const {wrapper} = await open(id);
-        await waitUntil("横幅写旧格式与那一行的位置", () => /世界日志还是旧格式（格式 2，.+ 第 \d+ 行）。.*nbook project convert-world <作品目录>/u.test(wrapper.text()));
+        await waitUntil("横幅写旧格式与那一行的位置", () => /世界日志还是旧格式（格式 2，.+ 第 \d+ 行）。.*nbook migrate <作品目录>/u.test(wrapper.text()));
         expect(wrapper.text()).not.toContain("世界只读");
     });
 });

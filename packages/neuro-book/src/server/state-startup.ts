@@ -27,7 +27,7 @@ import type {ServerConfig} from "./config";
 import {claimNeuroBook} from "./instance";
 import type {ClaimResult, StateRootClaim} from "./instance";
 import {STATE_MIGRATION_EXIT} from "./state-migrations/exit-codes";
-import {ledgerPath} from "./state-migrations/ledger";
+import {ledgerPath, newerText} from "./state-migrations/ledger";
 import {migrateStateRoot, migrationLogPath} from "./state-migrations/runner";
 import type {MigrationOutcome, StateMigration} from "./state-migrations/runner";
 import type {MigratedStateRoot} from "./state-migrations/token";
@@ -109,15 +109,11 @@ function reportMigrationFailure(outcome: Exclude<MigrationOutcome, {ok: true}>, 
             message = `迁移账本读不懂：${outcome.detail}；不要删除账本，详情见 ${paths.log}`;
             fatal("runtime.state-migration.ledger-unreadable", {message, detail: outcome.detail, ...paths});
             break;
-        case "newer": {
+        case "newer":
             reason = "newer";
-            const by = outcome.writtenBy ?? "未知版本";
-            message = outcome.unknown.length > 0
-                ? `状态根已被更新的版本（${by}）整理过，账本里有本版本不认识的迁移 ${outcome.unknown.map((entry) => entry.id).join("、")}；请装回不低于该版本的 NeuroBook`
-                : `状态根已被更新的版本（${by}）整理过，账本格式 ${String(outcome.schema)} 本版本不认得；请装回不低于该版本的 NeuroBook`;
+            message = newerText("状态根", outcome);
             fatal("runtime.state-migration.newer", {message, unknown: outcome.unknown, schema: outcome.schema, writtenBy: outcome.writtenBy, ...paths});
             break;
-        }
     }
     return {message, causes: [{source: "state-migration", reason, message}]};
 }

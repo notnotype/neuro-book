@@ -1,5 +1,5 @@
 /**
- * 把一部作品的世界日志从格式 2 换成格式 3（docs/specs/canon/conversion.md）。命令行的参数与输出在 `../project-convert.ts`。
+ * 把一部作品的世界日志从格式 2 换成格式 3（docs/specs/canon/conversion.md）。作为第 1 条作品迁移由 `../0001-world-log-v3.ts` 调用。
  */
 
 import {existsSync} from "node:fs";
@@ -36,6 +36,8 @@ export interface ConvertOptions {
     readonly dryRun?: boolean;
     /** 作者已经知道有几次改动转换后不能再整次还原，照样转换；不给时遇到这种改动就停下，什么也不写。 */
     readonly acceptUnrevertable?: boolean;
+    /** 第一次改动世界目录之前等它完成；它抛出的错原样往外抛，世界没有改动。试运行不调用。 */
+    readonly beforeWrite?: () => Promise<void>;
     readonly files?: ConvertFiles;
     readonly now?: () => Date;
 }
@@ -47,6 +49,30 @@ export type ConvertResult =
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+export type WorldInspection =
+    | {readonly state: "empty" | "current" | "old"}
+    /** 上一次停在换上期间，或留下了暂存目录：再转换一次会收拾。 */
+    | {readonly state: "unfinished"}
+    | {readonly state: "unreadable"; readonly code: ConvertFailureCode; readonly detail: string};
+
+/** 只读：世界日志要不要转换。不取锁，所以应用开着这部作品时也能看。 */
+export async function inspectWorld(root: string): Promise<WorldInspection> {
+    const store = new WorldStore(diskFiles, join(root, ".nbook", "world"), () => Promise.resolve("只读"));
+    try {
+        if (await store.hasRecord()) return {state: "unfinished"};
+        const segments = await readSegments(store);
+        if (segments.length === 0) return {state: "empty"};
+        if ((await store.leftovers()).length > 0) return {state: "unfinished"};
+        return {state: parse(segments).state};
+    } catch (error) {
+        if (error instanceof ConvertFailure) return {state: "unreadable", code: error.code, detail: error.message};
+        return {state: "unreadable", code: "read-failed", detail: `读不出世界目录 ${store.world}：${messageOf(error)}`};
+    }
+}
+
+/** 试运行时锁目录不存在：没有谁能持着锁，不为预演建目录。 */
+const NO_LOCK: HeldLock = {stillHeld: () => Promise.resolve(null), release: () => Promise.resolve()};
+
 export async function convertWorld(root: string, options: ConvertOptions = {}): Promise<ConvertResult> {
     const files = options.files ?? diskFiles;
     let lock: HeldLock | null = null;
@@ -57,6 +83,7 @@ export async function convertWorld(root: string, options: ConvertOptions = {}): 
     });
     if (empty) return {state: "nothing-to-do", recovered: false, log: "empty"};
     const locks = join(root, ".nbook", "locks");
+    if (options.dryRun === true && !existsSync(locks) && !await store.hasRecord()) return convertHeld(root, store, NO_LOCK, options);
     try {
         // 从别处复制来的作品没有锁目录，它不随作品走。
         await files.mkdirp(locks);
@@ -74,6 +101,11 @@ export async function convertWorld(root: string, options: ConvertOptions = {}): 
 }
 
 async function convertHeld(root: string, store: WorldStore, lock: HeldLock, options: ConvertOptions): Promise<ConvertResult> {
+    const beforeWrite = async (): Promise<void> => {
+        if (options.dryRun !== true) await options.beforeWrite?.();
+    };
+    // 问不出来时按有算：收拾它们也是改动。
+    if (await store.hasRecord().catch(() => true) || await store.leftovers().then((names) => names.length > 0, () => true)) await beforeWrite();
     let recovered = await recover(store);
     // 清暂存目录只是打扫，清不掉不碍事。
     if (options.dryRun !== true) recovered = await store.sweep().catch(() => false) || recovered;
@@ -132,6 +164,7 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
     };
     const report = buildReport(converted, log, titles, join(".nbook", "world", directory));
     const text = reportText(report);
+    await beforeWrite();
     let kept = false;
     try {
         const staging = join(store.world, record.staging);
