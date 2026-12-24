@@ -5,18 +5,23 @@
 
 import {randomInt} from "node:crypto";
 
+import type {TSchema} from "typebox";
+import {Value} from "typebox/value";
+
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {ContributionHandle, ContributionPointDefinition, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 
 import type {DiceResult, Outcome} from "../shared/dice";
-import {HOOK_MS, HOOK_NOTE_MAX, regexRulesPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT} from "../shared/points";
-import type {CacheTier, ContextContributorDeclaration, ContextContributorImplementation, ContextInput, DiceProviderDeclaration, DiceProviderImplementation, RegexRulesDeclaration, RulesetDeclaration, TurnHook, TurnHooksDeclaration, TurnHooksImplementation} from "../shared/points";
+import {CARD_SERVICE_BYTES_MAX, HOOK_MS, HOOK_NOTE_MAX, regexRulesPoint, ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT} from "../shared/points";
+import type {CacheTier, CardServicesDeclaration, CardServicesImplementation, ContextContributorDeclaration, ContextContributorImplementation, ContextInput, DiceProviderDeclaration, DiceProviderImplementation, RegexRulesDeclaration, RulesetDeclaration, TurnHook, TurnHooksDeclaration, TurnHooksImplementation} from "../shared/points";
 import type {CustomRule, Rules} from "../shared/rules";
+import type {StageResult} from "./card-gateway";
 import {estimateTokens} from "./prompt";
 import {ruleProblem} from "./rules";
 import type {Report} from "./store";
 
 const CONTEXT_MS = 3000;
+const CARD_SERVICE_MS = 10_000;
 
 /** 声明里的规则能不能编译在登记时核对：RE2 没有回溯，过大的程序不收，所以别的插件带来的规则也不会卡住一轮。 */
 export const checkedRegexPoint: ContributionPointDefinition<RegexRulesDeclaration> = {
@@ -68,6 +73,7 @@ export class Extensions {
     readonly #packs: Received<RegexRulesDeclaration>;
     readonly #rulesets: Received<RulesetDeclaration>;
     readonly #dice: Received<DiceProviderDeclaration, DiceProviderImplementation>;
+    readonly #services: Received<CardServicesDeclaration, CardServicesImplementation>;
     readonly #listeners = new Set<() => void>();
     /** 同一份规则合上规则包以后总是同一个对象：显示阶段按对象认要不要重算。 */
     #merged = new WeakMap<Rules, Rules>();
@@ -82,10 +88,12 @@ export class Extensions {
         this.#packs = new Received(changed);
         this.#rulesets = new Received(changed);
         this.#dice = new Received(changed);
+        this.#services = new Received(changed);
     }
 
     receivers() {
         return {
+            [ROLEPLAY_CARD_SERVICES_POINT]: this.#services.receiver(),
             [ROLEPLAY_CONTEXT_POINT]: this.#contexts.receiver(),
             [ROLEPLAY_DICE_POINT]: this.#dice.receiver(),
             [ROLEPLAY_HOOKS_POINT]: this.#hooks.receiver(),
@@ -180,6 +188,28 @@ export class Extensions {
             this.report("extension-failed", "一个骰子来源判成败时出错了，照内置的判", {contribution: handle.id, detail: String(error)});
             return result.outcome;
         }
+    }
+
+    /**
+     * 卡片调用一个插件方法。没有这个方法与没写明 `cardCallable` 的说法一样：不告诉卡片装了什么。回答写成 JSON 再交出，函数、引用都带不走。
+     */
+    async callService(game: string, service: string, method: string, args: unknown, signal: AbortSignal): Promise<StageResult<unknown>> {
+        const handle = this.#services.list().find((item) => item.id === service);
+        const declared = handle?.declaration.methods.find((item) => item.name === method);
+        if (handle === undefined || declared?.cardCallable !== true) return {ok: false, reason: "forbidden", message: "没有开放给卡片的这个方法"};
+        let sound = false;
+        try {
+            sound = declared.args === undefined ? args === undefined : Value.Check(declared.args as TSchema, args);
+        } catch (error) {
+            this.report("extension-failed", "一个方法声明的参数形状用不了", {contribution: handle.id, step: method, detail: String(error)});
+        }
+        if (!sound) return {ok: false, reason: "schema", message: "参数的形状不对"};
+        const answer = await this.#limited(handle, `call:${method}`, CARD_SERVICE_MS, signal, async (inner) => {
+            const text = JSON.stringify((await handle.implementation().call(method, args, {game, signal: inner})) ?? null);
+            if (text.length > CARD_SERVICE_BYTES_MAX) throw new Error("回答太大");
+            return {value: JSON.parse(text) as unknown};
+        }) as {readonly value: unknown} | null;
+        return answer === null ? {ok: false, reason: "busy", message: "这个方法没有答上来"} : {ok: true, value: answer.value};
     }
 
     /** 限时调用插件：到时、停下、抛错都交回 null。到时以后它自己还在跑也没人等它。 */

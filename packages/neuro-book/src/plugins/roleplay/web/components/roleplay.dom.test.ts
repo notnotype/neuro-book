@@ -10,7 +10,10 @@ import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {Rules} from "../../shared/rules";
-import {CANDIDATES, CHECK, CHECKED, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, SECRETS, STATE, VARS} from "../lab/samples";
+import {CANDIDATES, CARD_AUDIT, CARD_FRONTEND, CHECK, CHECKED, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, SECRETS, STATE, VARS} from "../lab/samples";
+import CardPermissions from "./CardPermissions.vue";
+import CardPlayPanel from "./CardPlayPanel.vue";
+import CardSettings from "./CardSettings.vue";
 import CheckCard from "./CheckCard.vue";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
@@ -350,5 +353,62 @@ describe("检定、变量与秘密", () => {
         await panel.find("[data-rp-secret-item=信是谁写的] [data-rp-knower=沈砚]").trigger("click");
         expect(panel.emitted("edit")).toEqual([[{kind: "know", secret: "沉船那一夜", who: "林砚", state: "knows"}], [{kind: "know", secret: "信是谁写的", who: "沈砚", state: "believes_false"}]]);
         expect(show(SecretsPanel, {secrets: SECRETS, locked: true}).findAll("[data-rp-knower]").every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+    });
+});
+
+describe("卡片界面", () => {
+    const panel = (props: Record<string, unknown>) => show(CardPlayPanel, {view: CARD_FRONTEND, phase: "running", html: "<p>案头</p>", call: async () => ({ok: true, value: null}), ...props});
+
+    it("首次开启先问，卡片的代码还不跑；只替用户勾上收得回的几项，点了才交出去", async () => {
+        const first = panel({view: {...CARD_FRONTEND, grants: {}}, asking: CARD_FRONTEND.wants});
+        expect(first.find("iframe").exists()).toBe(false);
+        const card = first.findComponent(CardPermissions);
+        await card.find("[data-rp-permit]").trigger("click");
+        expect(first.emitted("decide")).toEqual([[{draft: true, dice: true, vars: true, submit: false, generate: false}, false]]);
+        await card.find("[data-rp-permit-none]").trigger("click");
+        expect(first.emitted("dismiss")).toHaveLength(1);
+    });
+
+    it("沙箱只给执行脚本这一项；收起时网页还在，不从头开始", async () => {
+        const running = panel({});
+        await nextTick();
+        const frame = running.find("iframe");
+        expect(frame.attributes("sandbox")).toBe("allow-scripts");
+        expect(frame.attributes("srcdoc")).toContain("connect-src 'none'");
+        expect(running.find("[data-rp-card-status]").text()).toContain("零外网");
+        const folded = panel({expanded: false, view: {...CARD_FRONTEND, audit: CARD_AUDIT}});
+        expect(folded.find("iframe").exists()).toBe(true);
+        expect(folded.find("[data-rp-card-status]").text()).toContain("13");
+    });
+
+    it("刚点出来的一项单独问；关掉后只剩一行入口；停用后能重新运行", async () => {
+        const again = panel({asking: ["generate"]});
+        await again.find("[data-rp-permit]").trigger("click");
+        expect(again.emitted("decide")).toEqual([[{generate: true}, false]]);
+        const closed = panel({view: {...CARD_FRONTEND, on: false}});
+        expect(closed.find("iframe").exists()).toBe(false);
+        await closed.find("[data-rp-card-open]").trigger("click");
+        expect(closed.emitted("open")).toHaveLength(1);
+        const stopped = panel({phase: "stopped"});
+        expect(stopped.find("iframe").exists()).toBe(false);
+        await stopped.find("[data-rp-card-restart]").trigger("click");
+        expect(stopped.emitted("restart")).toHaveLength(1);
+    });
+
+    it("右侧收回一项只交那一项；拦截明细里的外来文字只当文字画", async () => {
+        const settings = show(CardSettings, {view: {...CARD_FRONTEND, audit: {blocked: 1, rows: [{at: 0, action: HOSTILE, reason: "network", times: 1}]}}});
+        await settings.find("[data-rp-grant=dice] [role=switch], [role=switch][data-rp-grant=dice]").trigger("click");
+        expect(settings.emitted("grant")).toEqual([[{dice: false}]]);
+        expect(settings.text()).toContain(HOSTILE);
+        expect(settings.element.querySelectorAll("img, script, a")).toHaveLength(0);
+    });
+
+    it("导入带网页的卡：按层列出要的能力，写明剥离了多少", async () => {
+        show(ImportDialog, {state: {step: "review", busy: false, error: "", preview: {...PREVIEW, frontend: {title: HOSTILE, capabilities: ["snapshot", "vars", "generate"], stCompatDetected: false, strippedLinks: 4, strippedScripts: 1, remoteInScripts: 0, assets: 0}}}});
+        await nextTick();
+        const dialog = document.querySelector("[role=dialog]")!;
+        expect([...dialog.querySelectorAll("[data-rp-want-level]")].map((item) => [item.getAttribute("data-rp-want-level"), item.querySelector("dd")!.textContent])).toEqual([["0", "读取本局状态"], ["1", "修改规则变量"], ["2", "请模型额外写一段"]]);
+        expect(dialog.querySelector("[data-rp-stripped]")!.textContent).toBe("剥离了 4 处外部链接剥离了 1 段外部脚本");
+        expect(dialog.querySelectorAll("img, script, a")).toHaveLength(0);
     });
 });

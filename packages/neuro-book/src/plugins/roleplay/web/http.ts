@@ -1,6 +1,6 @@
-/** 导入路由的浏览器一侧（`roleplay/backend/routes.ts`）：交出文件字节，拿回检查报告。 */
+/** 扮演路由的浏览器一侧（`roleplay/backend/routes.ts`）：交出文件字节、拿回检查报告，以及取卡带来的网页。 */
 
-import {ROLEPLAY_ROUTE_PREFIX} from "../shared/contracts";
+import {frontendUrl, ROLEPLAY_ROUTE_PREFIX} from "../shared/contracts";
 import type {ImportAnswer} from "../shared/contracts";
 
 /** 选好以后又被移走的文件，读它时 fetch 失败：和连不上服务分开说。 */
@@ -18,3 +18,13 @@ export const readCardFile: ReadCardFile = async (file, signal) => {
         return {ok: false, code: unreadable(error) ? "file-unreadable" : "unavailable", detail: ""};
     }
 };
+
+/** 卡带来的整页文字，交给沙箱运行；取不到是 null。 */
+export async function readCardFrontend(card: string, signal: AbortSignal): Promise<string | null> {
+    try {
+        const response = await fetch(frontendUrl(card), {signal});
+        return response.ok ? await response.text() : null;
+    } catch {
+        return null;
+    }
+}

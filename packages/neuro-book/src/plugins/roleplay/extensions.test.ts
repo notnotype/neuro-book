@@ -1,5 +1,5 @@
 /**
- * 别的插件经六个贡献点接进扮演（docs/specs/roleplay/trial.md 输出 31、32）：真实内核里装上一个只用 SDK 写的插件，服务端一局、浏览器
+ * 别的插件经七个贡献点接进扮演（docs/specs/roleplay/trial.md 输出 31、32、41）：真实内核里装上一个只用 SDK 写的插件，服务端一局、浏览器
  * 一窗，看它带来的东西真的到了请求、规则、骰子与界面上；它坏掉、停掉时一轮照常。
  */
 
@@ -15,8 +15,8 @@ import type {ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {defineEntry, definePlugin} from "@notnotype/nb-plugin-sdk";
-import {contextContributor, diceProvider, regexRules, ruleset, stageWidget, turnHooks} from "@notnotype/nb-plugin-sdk/roleplay";
-import type {ContextInput, DiceProviderImplementation, TurnHooksImplementation} from "@notnotype/nb-plugin-sdk/roleplay";
+import {cardServices, contextContributor, diceProvider, regexRules, ruleset, stageWidget, turnHooks} from "@notnotype/nb-plugin-sdk/roleplay";
+import type {CardServicesImplementation, ContextInput, DiceProviderImplementation, TurnHooksImplementation} from "@notnotype/nb-plugin-sdk/roleplay";
 
 import {createApplication} from "nbook/application";
 
@@ -24,7 +24,7 @@ import {checkedRegexPoint, Extensions} from "./backend/extensions";
 import {RoleplayService} from "./backend/service";
 import {RoleplayStore} from "./backend/store";
 import type {GameView} from "./shared/contracts";
-import {contextPoint, dicePoint, hooksPoint, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, ROLEPLAY_WIDGETS_POINT, rulesetsPoint, widgetsPoint} from "./shared/points";
+import {cardServicesPoint, contextPoint, dicePoint, hooksPoint, ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT, ROLEPLAY_WIDGETS_POINT, rulesetsPoint, widgetsPoint} from "./shared/points";
 import {createStageWidgets} from "./web/widgets";
 import type {StageWidgets} from "./web/widgets";
 
@@ -43,11 +43,11 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-const SERVER_POINTS = [ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT] as const;
+const SERVER_POINTS = [ROLEPLAY_CARD_SERVICES_POINT, ROLEPLAY_CONTEXT_POINT, ROLEPLAY_DICE_POINT, ROLEPLAY_HOOKS_POINT, ROLEPLAY_REGEX_POINT, ROLEPLAY_RULESETS_POINT] as const;
 const LORE = {title: "雾港年鉴", rules: [{pattern: "骰子", replace: "命", stage: "reply" as const}, {pattern: "钟声", replace: "鐘聲", stage: "display" as const}]};
 
-/** 一个完整的第三方插件：只从 SDK 导入，六个贡献点各用一次。 */
-function almanac(options: {readonly contribute?: (input: ContextInput) => string | Promise<string>; readonly hooks?: TurnHooksImplementation; readonly dice?: DiceProviderImplementation; readonly rules?: typeof LORE; readonly widget?: () => Promise<object>} = {}): PluginDefinition {
+/** 一个完整的第三方插件：只从 SDK 导入，七个贡献点各用一次。 */
+function almanac(options: {readonly contribute?: (input: ContextInput) => string | Promise<string>; readonly hooks?: TurnHooksImplementation; readonly dice?: DiceProviderImplementation; readonly rules?: typeof LORE; readonly widget?: () => Promise<object>; readonly tide?: CardServicesImplementation["call"]} = {}): PluginDefinition {
     const plugin = definePlugin({id: "acme.almanac", version: "1.0.0", locations: ["server", "browser"]});
     const tides = contextContributor(plugin, {name: "tides", title: "潮汐", cacheTier: "static", tokens: 40});
     const gossip = contextContributor(plugin, {name: "gossip", title: "传闻", cacheTier: "epoch", tokens: 200});
@@ -55,6 +55,12 @@ function almanac(options: {readonly contribute?: (input: ContextInput) => string
     const hooks = turnHooks(plugin, {name: "hooks", title: "时机", timeoutMs: 100});
     const dice = diceProvider(plugin, {name: "dice", title: "铜骰"});
     const widget = stageWidget(plugin, {name: "compass", title: "罗盘", placement: "side"});
+    const tide = cardServices(plugin, {name: "tide", title: "潮位", methods: [
+        {name: "next", title: "下一次涨潮", cardCallable: true, args: {type: "object", properties: {hours: {type: "number", minimum: 0}}, required: ["hours"], additionalProperties: false}},
+        {name: "ping", title: "在不在", cardCallable: true},
+        {name: "drain", title: "放水"},
+        {name: "seal", title: "封港", cardCallable: false},
+    ]});
     const contribute = options.contribute ?? ((input: ContextInput) => (input.tier === "volatile" ? `雾更浓了，近处写着：${input.recent.slice(-6)}` : `${input.card}的${input.tier}资料`));
     const provider = {contribute};
     return {
@@ -66,10 +72,11 @@ function almanac(options: {readonly contribute?: (input: ContextInput) => string
         entries: [
             defineEntry({
                 id: "server", location: "server", activationEvents: ["onStartup"],
-                contributions: [tides.contribution, gossip.contribution, weather.contribution, hooks.contribution, dice.contribution],
+                contributions: [tides.contribution, gossip.contribution, weather.contribution, hooks.contribution, dice.contribution, tide.contribution],
                 activate: () => ({contributions: {
                     [ROLEPLAY_CONTEXT_POINT]: {[tides.id]: tides.implement(provider).implementation, [gossip.id]: gossip.implement(provider).implementation, [weather.id]: weather.implement(provider).implementation},
                     [ROLEPLAY_HOOKS_POINT]: {[hooks.id]: options.hooks ?? {}},
+                    [ROLEPLAY_CARD_SERVICES_POINT]: {[tide.id]: {call: options.tide ?? ((method: string, args: unknown) => ({method, args}))}},
                     [ROLEPLAY_DICE_POINT]: {[dice.id]: options.dice ?? {face: () => 2}},
                 } as never}),
             }),
@@ -97,7 +104,7 @@ async function stage(...plugins: readonly PluginDefinition[]) {
     const extensions = new Extensions(clock, report);
     const owner: PluginDefinition = {
         id: "nbook.roleplay",
-        contributionPoints: [contextPoint, dicePoint, hooksPoint, checkedRegexPoint, rulesetsPoint],
+        contributionPoints: [cardServicesPoint, contextPoint, dicePoint, hooksPoint, checkedRegexPoint, rulesetsPoint],
         entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], receives: SERVER_POINTS, activate: () => ({receivers: extensions.receivers()})})],
     };
     const application = await run("server", [owner, ...plugins]);
@@ -138,7 +145,7 @@ async function stage(...plugins: readonly PluginDefinition[]) {
 }
 const textOf = (request: ModelRequest, from = 0, to?: number): string => request.messages.slice(from, to).flatMap((message) => message.content.map((block) => (block.kind === "text" ? block.text : ""))).join("\n");
 
-describe("第三方插件的六个贡献点", () => {
+describe("第三方插件的七个贡献点", () => {
     test("资料进各自的区：前两区几轮不变，会变的只在末尾", async () => {
         let asked = 0;
         const table = await stage(almanac({contribute: (input) => {
@@ -164,6 +171,39 @@ describe("第三方插件的六个贡献点", () => {
         expect(fixed.match(/潮/gu)!.length).toBeLessThanOrEqual(40);
         expect(fixed.match(/潮/gu)!.length).toBeGreaterThan(30);
         expect(fixed.match(/<\/资料>/gu)).toHaveLength(1);
+    });
+
+    test("开放给卡片的方法：只有写明 cardCallable 的调得到，参数先照声明核对，坏掉或太大都不带出去", async () => {
+        const calls: string[] = [];
+        let answer: () => unknown = () => ({at: "丑时"});
+        const table = await stage(almanac({tide: (method) => {
+            calls.push(method);
+            return answer();
+        }}));
+        const frontend = {...SAMPLE_CARD, data: {...SAMPLE_CARD.data, extensions: {neurobook: {frontend: {title: "潮汐表", html: "<p>潮</p>", capabilities: ["services"]}}}}};
+        const read = table.service.imports.read(new TextEncoder().encode(JSON.stringify(frontend)), "card.json");
+        if (!read.ok) throw new Error(read.code);
+        const card = await table.service.confirmImport(read.preview.token);
+        if (!card.ok) throw new Error(card.code);
+        const started = await table.service.start({card: card.value.card, opening: 0, name: "潮", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        const {game} = started.value;
+        await table.service.setFrontend(game, {on: true, grants: {services: true}});
+        const call = (method: string, args?: unknown, service = "acme.almanac.tide") => table.service.cards.call(game, "callPluginService", {service, method, ...(args === undefined ? {} : {args})}, false);
+        expect(await call("next", {hours: 2})).toEqual({ok: true, value: {at: "丑时"}});
+        expect(calls).toEqual(["next"]);
+        for (const [method, args, service] of [["drain"], ["seal"], ["没有的"], ["next", {hours: 2}, "acme.none"]] as const) expect(await call(method, args, service)).toMatchObject({ok: false, kind: "PermissionDenied"});
+        for (const args of [undefined, {hours: -1}, {hours: 1, extra: 1}]) expect(await call("next", args)).toMatchObject({ok: false, kind: "SchemaRejected"});
+        expect(await call("ping", {})).toMatchObject({ok: false, kind: "SchemaRejected"});
+        expect(calls).toEqual(["next"]);
+        answer = () => {
+            throw new Error("内部路径 /home/x");
+        };
+        const broken = await call("ping");
+        expect(broken).toMatchObject({ok: false, kind: "Unavailable"});
+        expect(JSON.stringify(broken)).not.toContain("/home/x");
+        answer = () => "潮".repeat(70_000);
+        expect(await call("ping")).toMatchObject({ok: false, kind: "Unavailable"});
     });
 
     test("规则包：落盘前与显示时都用上，这一局关掉就不用", async () => {

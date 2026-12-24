@@ -83,7 +83,7 @@ function open(options: {readonly root?: string; readonly port?: ModelPort | null
     for (const {id, ...declaration} of options.rulesets ?? []) published({id, declaration});
     const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, extensions, roll: options.roll ?? (() => 1)});
     services.push(service);
-    const routes = createRoleplayRoutes({imports: service.imports, coverFile: async (card) => store.coverFile(card)});
+    const routes = createRoleplayRoutes({imports: service.imports, coverFile: async (card) => store.coverFile(card), frontendFile: async (card) => store.frontendFile(card)});
     const upload = (bytes: Uint8Array | string, name = "card.png", headers: Record<string, string> = {}): Promise<Response> => Promise.resolve(routes.request(`/import?name=${encodeURIComponent(name)}`, {method: "POST", body: bytes as Uint8Array<ArrayBuffer> | string, headers}));
     return {root, clock, reports, service, routes, upload};
 }
@@ -149,6 +149,29 @@ describe("导入（输出 1 到 3）", () => {
         expect(new Uint8Array(await cover.arrayBuffer())).toEqual(png);
         expect(cover.headers.get("content-security-policy")).toBe("sandbox");
         expect(await scene.service.confirmImport(answer.preview.token)).toMatchObject({ok: false, code: "import-expired"});
+    });
+
+    test("带网页的卡：预览说清要什么、去掉了什么；整页另存、按纯文字交出，别的网页读不到；没有网页的卡没有", async () => {
+        const scene = open();
+        const html = "<p>行动台</p><img src=\"https://evil.example/a.png\">";
+        const data = {...SAMPLE_CARD.data, extensions: {neurobook: {frontend: {title: "行动台", html, js: "NBCard.patchVars([])"}}}};
+        const answer = (await (await scene.upload(JSON.stringify({...SAMPLE_CARD, data}), "card.json")).json()) as Extract<ImportAnswer, {ok: true}>;
+        expect(answer.preview.frontend).toEqual({title: "行动台", capabilities: ["theme", "snapshot", "turns", "resize", "vars"], stCompatDetected: false, strippedLinks: 1, strippedScripts: 0, remoteInScripts: 0, assets: 0});
+        const confirmed = await scene.service.confirmImport(answer.preview.token);
+        if (!confirmed.ok) throw new Error(confirmed.code);
+        const {card} = confirmed.value;
+        const page = await scene.routes.request(`/frontend/${card}`, {headers: {"sec-fetch-site": "same-origin"}});
+        expect(page.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+        expect(page.headers.get("content-security-policy")).toBe("sandbox");
+        expect(await page.text()).toBe("<p>行动台</p><img><script>NBCard.patchVars([])</script>");
+        for (const site of ["cross-site", "same-site", "none"]) expect((await scene.routes.request(`/frontend/${card}`, {headers: {"sec-fetch-site": site}})).status).toBe(403);
+        // 重开以后还认得；卡的文件里不带整页。
+        const file = JSON.parse(await readFile(join(scene.root, "cards", card, "card.json"), "utf8"));
+        expect(JSON.stringify(file)).not.toContain("<p>");
+        const again = open({root: scene.root});
+        await again.service.library();
+        expect((await again.routes.request(`/frontend/${card}`)).status).toBe(200);
+        expect((await scene.routes.request(`/frontend/${await bring(scene)}`)).status).toBe(404);
     });
 
     test("十分钟后过期；别的网页导入与读封面都拒绝；不是卡的文件说明原因", async () => {

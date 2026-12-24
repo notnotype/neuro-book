@@ -17,8 +17,10 @@ import {Value} from "typebox/value";
 import type {EntriesItem} from "nbook/plugins/canon/shared/contracts";
 import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
+import {CARD_GRANTS} from "../shared/card-client";
+import type {CardGrant, CardRoll, CardSnapshot, VarOp} from "../shared/card-client";
 import {CANDIDATES_MAX, EDIT_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, PICK_ROWS_MAX, ROLEPLAY_PLUGIN, SAY_MAX, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
-import type {Candidate, CardDetail, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RolledCheck, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
+import type {Candidate, CardDetail, CardFrontendView, CardGrants, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RolledCheck, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
 import {parseDice, rollDice} from "../shared/dice";
 import type {DicePlan, DiceResult} from "../shared/dice";
 import type {RollFacts} from "../shared/points";
@@ -27,23 +29,25 @@ import type {Roll, RuleProblem, Rules, Visibility} from "../shared/rules";
 import type {StateChange, StateTarget, StateView} from "../shared/state";
 import {activeTriggers, coerceVar, mergeSpecs, NO_VARS} from "../shared/vars";
 import type {VarSpec, VarValue} from "../shared/vars";
+import {CardGateway} from "./card-gateway";
+import type {CardAccess, StageRefusal, StageResult} from "./card-gateway";
 import type {Extensions, Supplement} from "./extensions";
 import {digest, foldCount, RECAP_MAX, spanOf, watermarksFor} from "./epochs";
 import type {Span} from "./epochs";
 import {PendingImports} from "./imports";
 import {recordRoll, rollsForPlayer, verifyRecord} from "./ledger";
 import {chooseLore} from "./lore";
-import {answerText, answerTool, arbiterKey, callModel, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
+import {answerText, answerTool, arbiterKey, callModel, cardKey, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
 import type {Resolved} from "./model-call";
-import {arbiterPrompt, EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, speakerOf, STATE_ANSWER, STATE_RULES, stateMessage} from "./prompt";
+import {arbiterPrompt, EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, SLOT_RULES, slotMessage, speakerOf, STATE_ANSWER, STATE_RULES, stateMessage} from "./prompt";
 import type {HostPrompt} from "./prompt";
 import {cleanInput, cleanReply, cleanStream, ruleProblem, runCustom, THOUGHT_MAX} from "./rules";
 import type {Names} from "./rules";
-import {changesText, claimHead, compareState, dropTarget, foldState, knowledgeText, looseAt, readChanges, replaceEdit, settledOn, soundChange, stateText, varGuide} from "./state";
+import {changesText, claimHead, compareState, dropTarget, foldState, knowledgeText, looseAt, patchCard, readChanges, replaceEdit, settledOn, soundChange, stateText, varGuide} from "./state";
 import type {StageState} from "./state";
 import {ARBITER_ANSWER, ARBITER_RULES, awaiting, DEFAULT_DICE, readSim, simText} from "./simulate";
 import type {Sim} from "./simulate";
-import type {Again, Epoch, Game, GameNode, Report, RetryMode, RoleplayStore, StoredCard} from "./store";
+import type {Again, Epoch, Game, GameNode, Report, RetryMode, RoleplayStore, StoredCard, StoredFrontend} from "./store";
 import {excerptOf, leaves, pathTo, remember, restoredLeaf, roundsOf, siblingsOf} from "./tree";
 import {matchWorld} from "./world-notes";
 import type {ReadWorld, WorldHit} from "./world-notes";
@@ -132,6 +136,8 @@ export interface RoleplayServiceOptions {
 
 export class RoleplayService {
     readonly imports: PendingImports;
+    /** 卡片界面要做的事都从这里过。 */
+    readonly cards: CardGateway;
     readonly #options: RoleplayServiceOptions;
     readonly #store: RoleplayStore;
     readonly #runs = new Map<string, Run>();
@@ -150,6 +156,18 @@ export class RoleplayService {
         this.#options = options;
         this.#store = options.store;
         this.imports = new PendingImports(options.clock);
+        this.cards = new CardGateway(options.clock, {
+            access: (game) => this.#cardAccess(game),
+            snapshot: (game) => this.#cardSnapshot(game),
+            roll: (game, expr, label) => this.#cardRoll(game, expr, label),
+            patch: (game, ops) => this.#cardPatch(game, ops),
+            say: async (game, text) => {
+                const said = await this.say(game, "user", text);
+                return said.ok ? {ok: true, value: null} : unable(said.code);
+            },
+            generate: (game, slot, vars) => this.#cardGenerate(game, slot, vars),
+            service: (game, service, method, args) => options.extensions.callService(game, service, method, args, this.#stopping.signal),
+        }, (game) => this.#notify(game));
         options.extensions.onChanged(() => {
             for (const id of this.#store.games.keys()) this.#notify(id);
         });
@@ -203,9 +221,11 @@ export class RoleplayService {
         await this.#store.load();
         const pending = this.imports.take(token);
         if (pending === null) return {ok: false, code: "import-expired", detail: {}};
-        const card: StoredCard = {version: 1, id: randomUUID(), fileName: pending.fileName, importedAt: this.#options.clock.now(), cover: pending.card.format === "png", removed: pending.removed, card: pending.card};
+        const {frontend, ...plain} = pending.card;
+        const {entry = null, ...manifest} = frontend ?? {};
+        const card: StoredCard = {version: 1, id: randomUUID(), fileName: pending.fileName, importedAt: this.#options.clock.now(), cover: pending.card.format === "png", removed: pending.removed, card: plain, ...(frontend === undefined ? {} : {frontend: manifest as StoredFrontend})};
         try {
-            await this.#store.addCard(card, pending.bytes);
+            await this.#store.addCard(card, pending.bytes, entry);
         } catch (error) {
             this.imports.putBack(token, pending);
             return this.#writeFailed(error);
@@ -264,6 +284,7 @@ export class RoleplayService {
                 return this.#writeFailed(error);
             }
             this.#failures.delete(id);
+            this.cards.forget(id);
             for (const scribe of this.#scribes.values()) if (scribe.game === id) scribe.controller.abort();
             this.#notify(id);
             return DONE;
@@ -330,7 +351,115 @@ export class RoleplayService {
             rulesets: this.#options.extensions.rulesets().map(({id: pack, declaration}) => ({id: pack, title: declaration.title, description: declaration.description ?? ""})),
             ruleset: game.ruleset === undefined ? null : {id: game.ruleset.id, title: game.ruleset.title},
             cache: cacheView(game, path),
+            frontend: this.#frontendView(game, stored),
         });
+    }
+
+    // 卡片界面
+
+    #frontendView(game: Game, {frontend}: StoredCard): CardFrontendView | null {
+        if (frontend === undefined) return null;
+        const {on, compat, grants} = game.frontend ?? NO_FRONTEND;
+        return {title: frontend.title, wants: wantsOf(frontend), slots: frontend.slots.map((slot) => slot.title), tavern: frontend.stCompatDetected, on, compat, grants, audit: this.cards.audit(game.id), usage: game.cardUsage ?? {calls: 0, input: 0, output: 0}};
+    }
+
+    /** 只收卡声明过的能力：别的键存下来也没有用，反而让人以为给过。 */
+    setFrontend(id: string, change: {readonly on?: boolean; readonly compat?: boolean; readonly grants?: CardGrants}): Promise<Done<Empty, Common>> {
+        return this.#change(id, (game) => {
+            const frontend = this.#store.cards.get(game.cardId)?.frontend;
+            if (frontend === undefined) return missing("card");
+            const before = game.frontend ?? NO_FRONTEND;
+            const wants = wantsOf(frontend);
+            const grants = Object.fromEntries(Object.entries({...before.grants, ...change.grants}).filter(([name]) => wants.includes(name as CardGrant)));
+            return {...game, frontend: {on: change.on ?? before.on, compat: change.compat ?? before.compat, grants}};
+        });
+    }
+
+    async #cardAccess(id: string): Promise<CardAccess | null> {
+        await this.#store.load();
+        const game = this.#store.games.get(id);
+        const frontend = game === undefined ? undefined : this.#store.cards.get(game.cardId)?.frontend;
+        return game === undefined || frontend === undefined ? null : {on: game.frontend?.on === true, declared: wantsOf(frontend), grants: game.frontend?.grants ?? {}, head: game.head};
+    }
+
+    /**
+     * 给卡片的快照从给窗口的样子里挑，不另从局里取：玩家看不到的（暗骰、绝密的检定）本来就不在里面。秘密整栏不给；玩家不知道的秘密，
+     * 原文碰巧写在别处的也盖掉。
+     */
+    async #cardSnapshot(id: string): Promise<CardSnapshot | null> {
+        const read = await this.game(id);
+        const game = this.#store.games.get(id);
+        if (!read.ok || game === undefined) return null;
+        const {value: view} = read;
+        const head = game.nodes.find((node) => node.id === game.head);
+        const tip = view.nodes.at(-1);
+        const hidden = view.state.secrets.filter((secret) => secret.level === "topSecret" || (secret.level !== "common" && secret.people.find((person) => person.who === view.player.name)?.state !== "knows")).map((secret) => secret.text).filter((text) => text.length >= SECRET_MATCH_MIN);
+        const snapshot: CardSnapshot = {
+            game: {name: view.name, card: view.card.name, player: view.player.name, rounds: view.rounds},
+            turn: {node: view.head, place: tip?.place ?? 1, siblings: tip?.siblings ?? 1, settled: head !== undefined && passed(game, head), busy: this.#engaged(game)},
+            scene: {time: view.state.scene.time.value, place: view.state.scene.place.value, mood: view.state.scene.mood.value},
+            cast: view.state.cast.map(({who, present, fields}) => ({who, present, fields: fields.filter((field) => field.value !== null).map(({key, group, value, max}) => ({key, group, value, max}))})),
+            vars: Object.fromEntries(view.state.vars.map((item) => [item.key, item.value])),
+            turns: view.nodes.flatMap((node) => (node.kind === "director" ? [] : [{id: node.id, kind: node.kind, speaker: node.kind === "user" ? view.player.name : view.card.name, text: (node.shown ?? node.text).replace(/\|\|[^|]{1,4000}\|\|/gu, "〔遮住了〕").replace(/[（(]{2}[\s\S]{0,2000}?[)）]{2}/gu, "").slice(0, CARD_TURN_CHARS)}])).slice(-CARD_TURNS),
+            grants: CARD_GRANTS.filter((grant) => view.frontend?.grants[grant] === true),
+        };
+        return hidden.length === 0 ? snapshot : covered(snapshot, hidden) as CardSnapshot;
+    }
+
+    async #cardRoll(id: string, expr: string, label: string): Promise<StageResult<CardRoll>> {
+        if (parseDice(expr) === null) return {ok: false, reason: "schema", message: "不是一条骰子的写法"};
+        const player = this.#store.games.get(id)?.player.name ?? "";
+        const roll = await this.roll({game: id, expr, roller: label.trim() === "" ? player : `${player}（${label.trim()}）`});
+        if (roll === null) return {ok: false, reason: "busy", message: "没有掷成"};
+        const {visibility: _public, ...facts} = roll;
+        return {ok: true, value: facts};
+    }
+
+    /** 只写进当前这一段还没认下的状态：换版本、回退时跟着那一段走；已经往下演过的一段是历史，不改。 */
+    async #cardPatch(id: string, ops: readonly VarOp[]): Promise<StageResult<Readonly<Record<string, VarValue>>>> {
+        let refused: StageResult<never> | null = null;
+        let vars: Readonly<Record<string, VarValue>> = {};
+        const stored = await this.#change<"busy" | "bad-value">(id, (game) => {
+            const no = (reason: "schema" | "claimed", message: string): Failed<"bad-value"> => {
+                refused = {ok: false, reason, message};
+                return {ok: false, code: "bad-value", detail: {}};
+            };
+            if (this.#engaged(game)) return BUSY;
+            const head = game.nodes.find((node) => node.id === game.head);
+            if (head === undefined) return missing("node");
+            if (passed(game, head)) return no("claimed", "这一段已经往下演过，不能再改");
+            const path = pathTo(game, head.id);
+            const patched = patchCard(head.pendingState?.card ?? [], new Map(Object.entries(this.#moment(game, path, looseAt(game, head)).vars)), ops, this.#spec(game));
+            if (typeof patched === "string") return no("schema", patched);
+            vars = Object.fromEntries(patched.vars);
+            const pendingState = {...(head.pendingState ?? {status: "idle" as const, changes: [], at: this.#options.clock.now()}), card: patched.card};
+            return {...game, nodes: game.nodes.map((node) => (node === head ? {...node, pendingState} : node))};
+        });
+        return refused ?? (stored.ok ? {ok: true, value: vars} : unable(stored.code));
+    }
+
+    /** 照卡里写好的一处提示词写一小段：没有工具，不带走向与设定，用量记在局里。 */
+    async #cardGenerate(id: string, slot: string, vars: Readonly<Record<string, string | number | boolean>>): Promise<StageResult<{text: string}>> {
+        const game = this.#store.games.get(id);
+        const prompt = game === undefined ? undefined : slot === TAVERN_SLOT && game.frontend?.compat === true ? "{{prompt}}" : this.#store.cards.get(game.cardId)?.frontend?.slots.find((item) => item.id === slot)?.prompt;
+        if (game === undefined || prompt === undefined) return {ok: false, reason: "schema", message: "卡里没有写这一处提示词"};
+        const fast = this.#resolve("fast", "card");
+        const model = fast?.ok === true ? fast : this.#resolve("main", "card");
+        if (model === null || !model.ok) return {ok: false, reason: "busy", message: "没有能用的模型"};
+        try {
+            const response = await callModel(model, {system: SLOT_RULES, messages: [{role: "user", text: slotMessage(prompt, vars)}], cacheKey: cardKey(id), maxTokens: CARD_TOKENS, signal: AbortSignal.any([this.#stopping.signal, AbortSignal.timeout(CARD_MS)])});
+            const {input, output, cacheRead, cacheWrite} = response.usage;
+            await this.#change(id, (now) => {
+                const {calls, input: sent, output: written} = now.cardUsage ?? {calls: 0, input: 0, output: 0};
+                return {...now, cardUsage: {calls: calls + 1, input: sent + input + cacheRead + cacheWrite, output: written + output}};
+            });
+            const text = answerText(response).trim().slice(0, CARD_TEXT_CHARS);
+            if (text !== "" && response.stopReason !== "error" && response.stopReason !== "aborted") return {ok: true, value: {text}};
+            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {code: response.error?.kind ?? response.stopReason});
+        } catch (error) {
+            this.#options.report("card-generate-failed", "卡片界面请模型写的一段没有写成", {detail: String(error)});
+        }
+        return {ok: false, reason: "busy", message: "没有写成"};
     }
 
     /** 用户的显示规则跑过的样子。段与规则都是换新不改旧的对象，同一段配同一份规则只算一次。 */
@@ -441,7 +570,9 @@ export class RoleplayService {
             if (this.#engaged(game)) return BUSY;
             if (game.head === null) return missing("node");
             const edits = replaceEdit(game.headEdits?.[game.head] ?? [], sound).slice(-HEAD_EDITS_MAX);
-            return {...game, headEdits: {...game.headEdits, [game.head]: edits}};
+            // 用户定的值算数：卡片先前改它的几条不再压在上面。
+            const nodes = sound.kind !== "var" ? game.nodes : game.nodes.map((node) => (node.id === game.head && node.pendingState?.card !== undefined ? {...node, pendingState: {...node.pendingState, card: dropTarget(node.pendingState.card, {var: sound.var})}} : node));
+            return {...game, nodes, headEdits: {...game.headEdits, [game.head]: edits}};
         });
     }
 
@@ -455,7 +586,7 @@ export class RoleplayService {
             return {
                 ...game,
                 headEdits: {...game.headEdits, [head]: drop(game.headEdits?.[head] ?? [])},
-                nodes: game.nodes.map((node) => (node.id === head && node.settled === undefined && node.pendingState !== undefined ? {...node, pendingState: {...node.pendingState, changes: drop(node.pendingState.changes)}} : node)),
+                nodes: game.nodes.map((node) => (node.id === head && node.settled === undefined && node.pendingState !== undefined ? {...node, pendingState: {...node.pendingState, changes: drop(node.pendingState.changes), ...(node.pendingState.card === undefined ? {} : {card: drop(node.pendingState.card)})}} : node)),
             };
         });
     }
@@ -549,8 +680,9 @@ export class RoleplayService {
                 const whole = {...kept, changes: [...before.changes, ...added]};
                 return node.settled === undefined ? {...node, pendingState: whole} : {...node, pendingState: whole, settled: [...node.settled.slice(0, before.changes.length), ...added, ...node.settled.slice(before.changes.length)]};
             }
-            if (changes === null) return node.pendingState?.status === "ready" ? node : {...node, pendingState: {status: "failed", changes: [], code, at}};
-            if (node.settled === undefined) return {...node, pendingState: {status: "ready", changes: [...counted, ...changes], at}};
+            const card = before?.card === undefined ? {} : {card: before.card};
+            if (changes === null) return node.pendingState?.status === "ready" ? node : {...node, pendingState: {status: "failed", changes: [], code, at, ...card}};
+            if (node.settled === undefined) return {...node, pendingState: {status: "ready", changes: [...counted, ...changes], at, ...card}};
             // 认下时已经记好过一份（这是重记的）：历史以认下的为准，不能再加一遍。
             return node.pendingState?.status === "ready" ? node : {...node, pendingState: {status: "ready", changes, at}, settled: [...changes, ...node.settled]};
         })}));
@@ -1110,6 +1242,33 @@ const unavailable = (model: ModelResolution | null): Failed<"model-unavailable">
 
 const canSettle = (node: GameNode): boolean => (node.kind === "host" || node.kind === "opening") && node.settled === undefined;
 const carried = (carry: readonly StateChange[] | undefined): Pick<GameNode, "carry"> => (carry === undefined || carry.length === 0 ? {} : {carry: [...carry]});
+
+/** 已经从这一段往下演过：它的状态认下了，或后面接着别的段。 */
+const passed = (game: Game, node: GameNode): boolean => node.settled !== undefined || game.nodes.some((other) => other.parent === node.id);
+
+/** 酒馆的“直接生成”：提示词是卡片当场写的，只在用户开了兼容时有。 */
+export const TAVERN_SLOT = "tavern.raw";
+const NO_FRONTEND: {readonly on: boolean; readonly compat: boolean; readonly grants: CardGrants} = {on: false, compat: false, grants: {}};
+const CARD_TOKENS = 2000;
+const CARD_MS = 60_000;
+const CARD_TEXT_CHARS = 8000;
+const CARD_TURNS = 12;
+const CARD_TURN_CHARS = 1200;
+/** 太短的秘密原文（一个名字、一个字）盖掉会把平常的话也盖花。 */
+const SECRET_MATCH_MIN = 4;
+
+const wantsOf = ({capabilities}: StoredFrontend): CardGrant[] => CARD_GRANTS.filter((grant) => capabilities.includes(grant));
+
+/** 整份里出现的这几段原文都换掉。 */
+function covered(value: unknown, hidden: readonly string[]): unknown {
+    if (typeof value === "string") return hidden.reduce((text, secret) => text.replaceAll(secret, "〔不知道〕"), value);
+    if (Array.isArray(value)) return value.map((item) => covered(item, hidden));
+    if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, covered(item, hidden)]));
+    return value;
+}
+
+const REFUSED: Readonly<Partial<Record<Code, string>>> = {"busy": "主持还在写", "model-unavailable": "没有能用的模型", "write-failed": "没有存下来"};
+const unable = (code: Code): StageRefusal => ({ok: false, reason: "busy", message: REFUSED[code] ?? "这会儿做不了"});
 
 /** 用户在开始写之前停下。 */
 class Aborted extends Error {}

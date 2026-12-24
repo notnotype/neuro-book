@@ -288,7 +288,8 @@
         "verdict": {
             "heavy": "This card needs scripts to be complete. Only its text comes along",
             "light": "Only display parts are removed. All text is kept",
-            "text": "Text-only card"
+            "text": "Text-only card",
+            "frontend": "Includes an interface that runs in an isolated sandbox"
         },
         "group": {
             "variables": "Status bars and variables",
@@ -307,7 +308,12 @@
         "done": "Imported “{{name}}”",
         "variables": "Variables",
         "count2": "{{count}}",
-        "translated": "{{count}} structured variables now live in the native status panel; other scripts were safely removed"
+        "translated": "{{count}} structured variables now live in the native status panel; other scripts were safely removed",
+        "frontend": "Interface: {{title}}",
+        "frontendTavern": "It was written for SillyTavern; turn on “Tavern card compatibility” after starting",
+        "frontendLinks": "Removed {{count}} external links",
+        "frontendScripts": "Removed {{count}} external scripts",
+        "frontendRemote": "{{count}} more web addresses inside scripts; they cannot connect"
     },
     "start": {
         "title": "New game",
@@ -485,5 +491,71 @@
         "belief": "What {{name}} believes",
         "addBelief": "Add what they believe",
         "believes": "Believes: {{text}}"
+    },
+    "card": {
+        "section": "Card interface",
+        "open": "Open card interface",
+        "close": "Close the card interface and return to text",
+        "manage": "Permissions",
+        "safe": "Sandboxed · no network",
+        "blocked": "{{count}} requests blocked",
+        "ask": "“{{title}}” asks for these. Which do you allow?",
+        "askAgain": "“{{title}}” wants to: {{what}}",
+        "confirm": "Apply",
+        "denyAll": "Allow none",
+        "notNow": "Not now",
+        "failed": "The card interface could not be loaded",
+        "stopped": "The card interface kept overstepping and was stopped",
+        "restart": "Run again",
+        "compat": "Tavern card compatibility",
+        "compatNote": "Cards written for SillyTavern need it to read variables and messages",
+        "level": {
+            "0": "Available once opened",
+            "1": "Works with this game",
+            "2": "Spends or acts for you"
+        },
+        "can": {
+            "theme": "Match the app's colours",
+            "snapshot": "Read this game's state",
+            "turns": "Know when the turn changes",
+            "resize": "Set its own height",
+            "draft": "Fill in the message box",
+            "dice": "Roll the host's dice",
+            "vars": "Change rule variables",
+            "submit": "Send a line for you",
+            "generate": "Ask the model for extra text",
+            "services": "Use other plugins' features"
+        },
+        "note": {
+            "draft": "Fills only; you decide whether to send",
+            "dice": "Results go into this game's roll log",
+            "vars": "Changes the current turn only; switching versions undoes it",
+            "submit": "Only right after you click it; sends at once",
+            "generate": "Up to twice per turn, billed as usual",
+            "generateSlots": "For {{names}}; up to twice per turn, billed as usual",
+            "services": "Only those a plugin opens to cards"
+        },
+        "audit": {
+            "title": "Blocked requests",
+            "none": "Nothing blocked yet",
+            "times": "{{count}} times",
+            "yesterday": "Yesterday",
+            "usage": "The card asked the model {{count}} times: {{input}} tokens in, {{output}} out",
+            "reason": {
+                "undeclared": "The card never declared this ability",
+                "denied": "You did not allow this",
+                "unasked": "You have not been asked yet",
+                "forbidden": "Never available to cards",
+                "gesture": "Tried to speak for you without a click",
+                "quota": "Over the limit",
+                "schema": "Malformed request",
+                "claimed": "Tried to change a turn already played past",
+                "network": "Tried to reach the network",
+                "host": "Tried to touch the app's page",
+                "storage": "Tried to use browser storage",
+                "navigation": "Tried to replace the whole page",
+                "flood": "Would not stop calling"
+            }
+        }
     }
 }

@@ -35,7 +35,7 @@ import {HARVEST_COMMAND, LIBRARY_VIEW, RADAR_VIEW, ROLEPLAY_SCENE_ID, STAGE_PAGE
 import {ROLEPLAY_TEXT_NAMESPACE, roleplayText} from "../shared/text";
 import {createBook} from "./book";
 import {createDesk, errorText} from "./desk";
-import {readCardFile} from "./http";
+import {readCardFile, readCardFrontend} from "./http";
 import {createRoleplayStore} from "./store";
 import {createStageWidgets} from "./widgets";
 
@@ -121,6 +121,7 @@ export const roleplayBrowserPlugin: PluginDefinition = {
                         return false;
                     }
                 },
+                readPage: readCardFrontend,
                 notify: (message, tone) => void notifications.notify({...(tone === undefined ? {} : {tone}), message}),
             }, widgets.widgets);
             void store.start(context.signal).catch((error: unknown) => report(`starting failed: ${String(error)}`));

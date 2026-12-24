@@ -6,10 +6,11 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
-import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
+import type {CardCapability, CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
 import {TextSchema} from "nbook/shared/text";
 
+import {CardAnswerSchema, CardBlockSchema, CardReportSchema} from "./card-client";
 import {CheckSchema} from "./check";
 import {PATTERN_MAX, REPLACE_MAX, RollSchema, RuleProblemSchema, RulesSchema, SAMPLE_MAX} from "./rules";
 import {StateChangeSchema, StateTargetSchema, StateViewSchema} from "./state";
@@ -177,6 +178,35 @@ export type RoundFailure = Static<typeof RoundFailureSchema>;
 export const ModeSchema = Type.Union([Type.Literal("narrate"), Type.Literal("simulate")]);
 export type Mode = Static<typeof ModeSchema>;
 
+const GrantSchema = Type.Union([Type.Literal("draft"), Type.Literal("dice"), Type.Literal("vars"), Type.Literal("submit"), Type.Literal("generate"), Type.Literal("services")]);
+/** 每项允许还是拒绝；没有写的是还没有决定。 */
+export const GrantsSchema = Type.Partial(Type.Object({draft: Type.Boolean(), dice: Type.Boolean(), vars: Type.Boolean(), submit: Type.Boolean(), generate: Type.Boolean(), services: Type.Boolean()}, strict));
+export type CardGrants = Static<typeof GrantsSchema>;
+export const CardUsageSchema = Type.Object({calls: Type.Integer(), input: Type.Number(), output: Type.Number()}, strict);
+export type CardUsage = Static<typeof CardUsageSchema>;
+const CardAuditSchema = Type.Object({
+    /** 一共挡下几次；`rows` 里同一件事合成一行，新近的在前。 */
+    blocked: Type.Integer(),
+    rows: Type.Array(Type.Object({at: Type.Integer(), action: Type.String(), reason: CardBlockSchema, times: Type.Integer()}, strict)),
+}, strict);
+export type CardAuditView = Static<typeof CardAuditSchema>;
+const CardFrontendSchema = Type.Object({
+    title: Type.String(),
+    /** 卡要的、需要用户允许的能力。 */
+    wants: Type.Array(GrantSchema),
+    /** 能请模型写的几处，给用户看它们叫什么。 */
+    slots: Type.Array(Type.String()),
+    /** 用到了酒馆的接口；`compat` 是用户开了兼容。 */
+    tavern: Type.Boolean(),
+    compat: Type.Boolean(),
+    on: Type.Boolean(),
+    grants: GrantsSchema,
+    audit: CardAuditSchema,
+    /** 这一局里卡片界面额外请模型写了几次、用了多少。 */
+    usage: CardUsageSchema,
+}, strict);
+export type CardFrontendView = Static<typeof CardFrontendSchema>;
+
 const GameViewSchema = Type.Object({
     id: Id,
     name: Type.String(),
@@ -212,6 +242,8 @@ const GameViewSchema = Type.Object({
     rulesets: Type.Array(Type.Object({id: Type.String(), title: TextSchema, description: TextSchema}, strict)),
     ruleset: Nullable(Type.Object({id: Type.String(), title: TextSchema}, strict)),
     model: Type.Object({name: Nullable(Type.String()), problem: Nullable(Type.String())}, strict),
+    /** 卡带来的网页；没有是 null。 */
+    frontend: Nullable(CardFrontendSchema),
     cache: Type.Object({
         /** 当前走向上最近一次回复的用量。 */
         last: Nullable(TurnUsageSchema),
@@ -298,6 +330,12 @@ export const roleplayContract = defineRemoteService({
         /** 重新记当前这一段的状态；在后台做，结果经 `changed` 看到。 */
         resettle: {input: Type.Object({game: Id}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
         setAutoState: write(Type.Object({game: Id, on: Type.Boolean()}, strict), Empty),
+        /** 开关卡带来的网页、它的能力与酒馆接口的兼容；只改给出的几项。 */
+        setFrontend: write(Type.Object({game: Id, on: Type.Optional(Type.Boolean()), compat: Type.Optional(Type.Boolean()), grants: Type.Optional(GrantsSchema)}, strict), Empty),
+        /** 卡片要做的一件事：服务端判。被挡下是正常的回答，不是失败。`gesture` 由窗口从沙箱的外框问来。 */
+        cardCall: write(Type.Object({game: Id, method: Type.String({maxLength: 80}), params: Type.Unknown(), gesture: Type.Boolean()}, strict), CardAnswerSchema),
+        /** 沙箱自己挡下的事。 */
+        cardReport: write(Type.Object({game: Id, items: Type.Array(CardReportSchema, {maxItems: 20})}, strict), Empty),
         /** 拿一段样文试一条规则：不存、不碰局。 */
         tryRule: read(Type.Object({pattern: Type.String({maxLength: PATTERN_MAX}), replace: Type.String({maxLength: REPLACE_MAX}), ignoreCase: Type.Boolean(), sample: Type.String({maxLength: SAMPLE_MAX})}, strict), RuleTrialSchema),
         /** 请模型从这几段里提出设定候选（输出 15）；只交回候选，不写任何东西。 */
@@ -333,10 +371,23 @@ export interface ImportPreview {
     readonly entryNames: readonly string[];
     /** 从变量脚本的声明转成的规则变量。 */
     readonly variables: readonly {readonly label: string; readonly initial: string}[];
+    /** 卡带来的网页要用哪些能力、去掉了什么；没有网页是 null。 */
+    readonly frontend: CardFrontendPreview | null;
     readonly report: CardReport;
+}
+export interface CardFrontendPreview {
+    readonly title: string;
+    readonly capabilities: readonly CardCapability[];
+    readonly stCompatDetected: boolean;
+    readonly strippedLinks: number;
+    readonly strippedScripts: number;
+    readonly remoteInScripts: number;
+    readonly assets: number;
 }
 
 export type ImportFailureCode = CardFailureCode | "too-large" | "busy" | "cross-site" | "timeout" | "unavailable";
 export type ImportAnswer = {readonly ok: true; readonly preview: ImportPreview} | {readonly ok: false; readonly code: ImportFailureCode; readonly detail: string};
 
+/** 沙箱要的整页；太大，不走一条至多 1 MiB 的远程消息。 */
+export const frontendUrl = (card: string): string => `${ROLEPLAY_ROUTE_PREFIX}/frontend/${encodeURIComponent(card)}`;
 export const coverUrl = (card: string): string => `${ROLEPLAY_ROUTE_PREFIX}/cover/${encodeURIComponent(card)}`;

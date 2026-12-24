@@ -1,6 +1,6 @@
 /**
  * 卡库与局的存盘（docs/specs/roleplay/trial.md 的“副作用与数据”）：状态根的 `roleplay/` 下，`cards/<id>/card.json` 与原文件
- * `source.png`/`source.json`，`games/<id>.json`。第一次用到时全部读进内存，之后内存里的是真相，每次改动先写盘再换内存。
+ * `source.png`/`source.json`、带来的网页 `frontend.html`，`games/<id>.json`。第一次用到时全部读进内存，之后内存里的是真相，每次改动先写盘再换内存。
  *
  * 不放进 `user://`：那里 Agent 与 Bot 的文件工具读得到，而卡与局的文字不可信。状态根由一个服务端进程认领，所以不用跨进程锁。
  */
@@ -13,9 +13,10 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
-import type {TavernCard} from "@notnotype/nb-tavern-card";
+import {CARD_CAPABILITIES} from "@notnotype/nb-tavern-card";
+import type {CardFrontendManifest, TavernCard} from "@notnotype/nb-tavern-card";
 
-import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
+import {CardUsageSchema, GrantsSchema, LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
 import {OutcomeSchema, RollSchema, RulesSchema, VisibilitySchema} from "../shared/rules";
 import {StateChangeSchema} from "../shared/state";
 import {VarDefSchema, VarSpecSchema, VARS_MAX} from "../shared/vars";
@@ -23,6 +24,7 @@ import {SimSchema} from "./simulate";
 import {TextSchema} from "nbook/shared/text";
 
 const FORMAT = 1;
+const FRONTEND_FILE = "frontend.html";
 const Text = Type.String();
 
 /** 重来的是哪一段、带了什么要求、换写法还是重新推演。 */
@@ -48,7 +50,7 @@ const NodeSchema = Type.Object({
     /** 说出这句话那一刻清洗过的样子：发给主持的一直是它，以后改规则不改写历史。 */
     input: Type.Optional(Type.Object({text: Text, asides: Type.Array(Text), rolls: Type.Array(RollSchema)})),
     /** 这一版带来的状态变化，各版各存各的；用户从它往下演时才认进 `settled`。 */
-    pendingState: Type.Optional(Type.Object({status: Type.Union([Type.Literal("ready"), Type.Literal("failed")]), changes: Type.Array(StateChangeSchema), code: Type.Optional(Text), at: Type.Integer(), /** 只有推演定下的，检定带来的还没补记。 */ more: Type.Optional(Type.Boolean())})),
+    pendingState: Type.Optional(Type.Object({status: Type.Union([Type.Literal("ready"), Type.Literal("failed"), /** 还没记过，只有卡片改的。 */ Type.Literal("idle")]), changes: Type.Array(StateChangeSchema), /** 卡片界面在这一段上改的变量；重记时留着。 */ card: Type.Optional(Type.Array(StateChangeSchema)), code: Type.Optional(Text), at: Type.Integer(), /** 只有推演定下的，检定带来的还没补记。 */ more: Type.Optional(Type.Boolean())})),
     /** 推演优先时，这一段照哪份推演写的；换写法照用它。 */
     sim: Type.Optional(SimSchema),
     /** 认下的状态变化；有这一项（哪怕是空的）就是已经从它往下演过。 */
@@ -112,6 +114,9 @@ const GameSchema = Type.Object({
     /** 骰子记录与算校验值的密钥：密钥不出这个文件。 */
     rolls: Type.Optional(Type.Array(RollRecordSchema)),
     secret: Type.Optional(Type.String({pattern: "^[0-9a-f]{64}$"})),
+    /** 卡带来的网页：开没开、允许了哪几项、兼不兼容酒馆的接口。没有是从没开过。 */
+    frontend: Type.Optional(Type.Object({on: Type.Boolean(), compat: Type.Boolean(), grants: GrantsSchema})),
+    cardUsage: Type.Optional(CardUsageSchema),
     /** 别的插件给前两区补充的资料，按前情的编号冻结；`from` 是当时问过哪几个，换了才重问。 */
     supplies: Type.Optional(Type.Record(Text, Type.Object({from: Type.Array(Text), fixed: SupplySchema, recap: SupplySchema}))),
 });
@@ -133,7 +138,13 @@ const CardFileSchema = Type.Object({
         /** 从卡里转成的规则变量；后加的，旧卡没有。 */
         variables: Type.Optional(Type.Array(VarDefSchema, {maxItems: VARS_MAX})),
     }),
+    /** 卡带来的网页；整页另存在 `frontend.html`，用到才读。 */
+    frontend: Type.Optional(Type.Object({
+        source: Type.Union([Type.Literal("native"), Type.Literal("tavern")]), title: Text, capabilities: Type.Array(Type.Union(CARD_CAPABILITIES.map((name) => Type.Literal(name)))), stCompatDetected: Type.Boolean(),
+        strippedLinks: Type.Integer(), strippedScripts: Type.Integer(), remoteInScripts: Type.Integer(), assets: Type.Array(Type.Object({type: Text, bytes: Type.Integer()})), slots: Type.Array(Type.Object({id: Text, title: Text, prompt: Text})),
+    })),
 });
+export type StoredFrontend = Omit<CardFrontendManifest, "entry">;
 export interface StoredCard {
     readonly version: 1;
     readonly id: string;
@@ -141,7 +152,8 @@ export interface StoredCard {
     readonly importedAt: number;
     readonly cover: boolean;
     readonly removed: number;
-    readonly card: TavernCard;
+    readonly card: Omit<TavernCard, "frontend">;
+    readonly frontend?: StoredFrontend;
 }
 
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -208,10 +220,11 @@ export class RoleplayStore {
     }
 
     /** 先写原文件再写 `card.json`：列出一张卡以 `card.json` 为准，半途失败的不会列出来。 */
-    async addCard(card: StoredCard, source: Uint8Array): Promise<void> {
+    async addCard(card: StoredCard, source: Uint8Array, entry: string | null = null): Promise<void> {
         const directory = join(this.root, "cards", card.id);
         try {
             await replace(join(directory, card.cover ? "source.png" : "source.json"), source);
+            if (entry !== null) await replace(join(directory, FRONTEND_FILE), entry);
             await replace(join(directory, "card.json"), JSON.stringify(card));
         } catch (error) {
             await rm(directory, {recursive: true, force: true}).catch(() => undefined);
@@ -222,6 +235,10 @@ export class RoleplayStore {
 
     coverFile(id: string): string | null {
         return this.cards.get(id)?.cover === true ? join(this.root, "cards", id, "source.png") : null;
+    }
+
+    frontendFile(id: string): string | null {
+        return this.cards.get(id)?.frontend === undefined ? null : join(this.root, "cards", id, FRONTEND_FILE);
     }
 
     async deleteCard(id: string): Promise<void> {

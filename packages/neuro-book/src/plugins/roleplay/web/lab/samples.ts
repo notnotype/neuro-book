@@ -1,6 +1,6 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
-import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+import type {CardFrontendView, CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
 import type {Check} from "nbook/plugins/roleplay/shared/check";
 import type {Roll, Rules} from "nbook/plugins/roleplay/shared/rules";
 import type {FieldView, SecretView, StateView, VarView} from "nbook/plugins/roleplay/shared/state";
@@ -89,17 +89,29 @@ export const GAME: GameView = {
     branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true, forkedAfter: 3}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false, forkedAfter: 2}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
     picks: 2, picked: [{node: "n-3", kind: "director", excerpt: DIRECTED.text}, {node: "n-4", kind: "host", excerpt: "灯灭了一瞬，又亮起来。"}], state: STATE, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, mode: "narrate", check: null, failure: null, model: {name: "p/m", problem: null},
-    cache: CACHE, rules: RULES,
+    cache: CACHE, rules: RULES, frontend: null,
     packs: [{id: "acme.punctuation.quotes", title: "统一引号", rules: 4}], ruleset: null,
     rulesets: [{id: "nbook.roleplay.d20", title: "通用二十面骰", description: "生命、体力与灵感，1d20 对难度"}, {id: "nbook.roleplay.investigator", title: "调查员", description: "生命、理智与线索，百分骰往低里掷"}],
 };
 
+export const CARD_FRONTEND: CardFrontendView = {
+    title: "守灯人的案头", wants: ["draft", "dice", "vars", "submit", "generate"], slots: ["占一句"], tavern: false, compat: false, on: true,
+    grants: {draft: true, dice: true, vars: true, submit: false, generate: false},
+    audit: {blocked: 0, rows: []}, usage: {calls: 0, input: 0, output: 0},
+};
+export const CARD_AUDIT: CardFrontendView["audit"] = {blocked: 13, rows: [
+    {at: Date.UTC(2026, 11, 24, 20, 14), action: "generateScoped", reason: "quota", times: 8},
+    {at: Date.UTC(2026, 11, 24, 20, 13), action: "connect-src https://evil.example/steal?x=1", reason: "network", times: 3},
+    {at: Date.UTC(2026, 11, 24, 20, 12), action: "window.parent.document", reason: "host", times: 1},
+    {at: Date.UTC(2026, 11, 24, 20, 11), action: "submitAction", reason: "gesture", times: 1},
+]};
 export const PREVIEW: ImportPreview = {
     token: "t", fileName: "雾港守灯人.png", spec: "v3", cover: true, name: "雾港守灯人", creator: "半盏", version: "1.2", tags: ["轻悬疑", "海港"],
     chars: {description: 1840, personality: 220, scenario: 160, examples: 640, instructions: 380},
     openings: [{title: "雨夜登岸", excerpt: "雾从堤外漫上来的时候"}, {title: "", excerpt: "钟响到第七下"}, {title: "", excerpt: "信封是空的"}],
     entries: 6, entryNames: ["雾港", "雾港灯塔", "寄信人", "堤外沉船", "旧历铺", "盐税"],
     variables: [],
+    frontend: null,
     report: {
         verdict: "light",
         removed: [{group: "variables", count: 3, samples: ["{{setvar::好感::3}}"]}, {group: "markup", count: 1, samples: ["<div class=\"hud\">"]}, {group: "scripts", count: 1, samples: ["<script>"]}],

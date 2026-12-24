@@ -6,9 +6,9 @@ import {randomUUID} from "node:crypto";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {readCard} from "@notnotype/nb-tavern-card";
-import type {CardReport, TavernCard} from "@notnotype/nb-tavern-card";
+import type {CardFrontendManifest, CardReport, TavernCard} from "@notnotype/nb-tavern-card";
 
-import type {ImportAnswer, ImportPreview} from "../shared/contracts";
+import type {CardFrontendPreview, ImportAnswer, ImportPreview} from "../shared/contracts";
 import {excerptOf} from "./tree";
 
 export const IMPORT_TTL_MS = 10 * 60_000;
@@ -30,6 +30,8 @@ const trimmed = (report: CardReport): CardReport => ({
     removed: report.removed.map((group) => ({...group, samples: group.samples.map((sample) => sample.slice(0, SAMPLE_MAX))})),
     sample: report.sample === null ? null : {removed: report.sample.removed.slice(0, SAMPLE_MAX), kept: report.sample.kept.slice(0, SAMPLE_MAX)},
 });
+
+const previewOf = ({title, capabilities, stCompatDetected, strippedLinks, strippedScripts, remoteInScripts, assets}: CardFrontendManifest): CardFrontendPreview => ({title, capabilities, stCompatDetected, strippedLinks, strippedScripts, remoteInScripts, assets: assets.length});
 
 export class PendingImports {
     readonly #items = new Map<string, PendingImport>();
@@ -59,6 +61,7 @@ export class PendingImports {
             entries: card.entries.length,
             entryNames: card.entries.slice(0, ENTRY_NAMES_MAX).map((entry) => entry.name),
             variables: (card.variables ?? []).map(({label, initial}) => ({label, initial: String(initial)})),
+            frontend: card.frontend === undefined ? null : previewOf(card.frontend),
             report: trimmed(report),
         };
         return {ok: true, preview};

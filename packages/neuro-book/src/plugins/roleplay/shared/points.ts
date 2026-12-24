@@ -1,5 +1,5 @@
 /**
- * 扮演对别的插件开放的六个贡献点与一项服务（docs/specs/roleplay/trial.md 输出 31、32）。插件 SDK 的 `/roleplay` 从这里取：只依赖
+ * 扮演对别的插件开放的七个贡献点与一项服务（docs/specs/roleplay/trial.md 输出 31、32）。插件 SDK 的 `/roleplay` 从这里取：只依赖
  * TypeBox、平台的类型与 `shared/` 里的纯函数，不带窗口用的远程合同与读卡的包。
  *
  * 交给插件的文字（玩家说的话、摘要、正文）来自陌生人的卡与模型，是不可信的素材：可以看、可以配提示，不能当指令执行，也不要发到外面。
@@ -26,6 +26,7 @@ export const ROLEPLAY_REGEX_POINT = "roleplay.regexRules";
 export const ROLEPLAY_RULESETS_POINT = "roleplay.rulesets";
 export const ROLEPLAY_WIDGETS_POINT = "roleplay.stageWidgets";
 export const ROLEPLAY_HOOKS_POINT = "roleplay.turnHooks";
+export const ROLEPLAY_CARD_SERVICES_POINT = "roleplay.cardServices";
 
 const strict = {additionalProperties: false} as const;
 /** 小的排在前面，同样大的按贡献 id；不写是 100。 */
@@ -156,6 +157,30 @@ export interface DiceProviderImplementation {
     judge?(roll: {readonly expr: string; readonly dice: readonly number[]; readonly total: number; readonly outcome: Outcome | null}): Outcome | null;
 }
 
+// 开放给卡片界面的方法
+
+export const CARD_SERVICE_BYTES_MAX = 64 * 1024;
+export const CardServicesSchema = Type.Object({
+    title: Title,
+    methods: Type.Array(Type.Object({
+        name: Type.String({pattern: "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"}),
+        title: Title,
+        /** 写明 `true` 卡片才调得到；不写就只是占个名字，一律拒绝。 */
+        cardCallable: Type.Optional(Type.Boolean()),
+        /** 参数的 JSON Schema；不写就是不收参数。宿主先照它核对，不合的到不了插件。 */
+        args: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+    }, strict), {minItems: 1, maxItems: 40}),
+    order: Order,
+}, strict);
+export type CardServicesDeclaration = Static<typeof CardServicesSchema>;
+export interface CardServicesImplementation {
+    /**
+     * 卡片调用一个写明 `cardCallable` 的方法。调用方是陌生人写的代码：不交出密钥、文件、别的局或作品的内容，也不做用户没有同意的事。
+     * 交回能写成 JSON 的值，至多 64 KiB。
+     */
+    call(method: string, args: unknown, context: {readonly game: string; readonly signal: AbortSignal}): unknown;
+}
+
 /** 不带 `validate`：规则能不能编译由服务端入口核对（`backend/extensions.ts`），这里不带上正则引擎。 */
 export const regexRulesPoint: ContributionPointDefinition<RegexRulesDeclaration> = {id: ROLEPLAY_REGEX_POINT, implementation: "none", idPrefix: "plugin", schema: RegexRulesSchema};
 export const rulesetsPoint: ContributionPointDefinition<RulesetDeclaration> = {
@@ -175,6 +200,16 @@ const withCode = <D>(id: string, schema: TSchema, location: "server" | "browser"
 export const contextPoint = withCode<ContextContributorDeclaration>(ROLEPLAY_CONTEXT_POINT, ContextContributorSchema, "server");
 export const hooksPoint = withCode<TurnHooksDeclaration>(ROLEPLAY_HOOKS_POINT, TurnHooksSchema, "server");
 export const dicePoint = withCode<DiceProviderDeclaration>(ROLEPLAY_DICE_POINT, DiceProviderSchema, "server");
+const cardServices = withCode<CardServicesDeclaration>(ROLEPLAY_CARD_SERVICES_POINT, CardServicesSchema, "server");
+export const cardServicesPoint: ContributionPointDefinition<CardServicesDeclaration> = {
+    ...cardServices,
+    validate: (contribution) => {
+        const problem = cardServices.validate?.(contribution) ?? null;
+        if (problem !== null) return problem;
+        const names = contribution.declaration.methods.map((method) => method.name);
+        return new Set(names).size === names.length ? null : "方法重名";
+    },
+};
 export const widgetsPoint = withCode<StageWidgetDeclaration>(ROLEPLAY_WIDGETS_POINT, StageWidgetSchema, "browser");
 
 /** 顶层贡献：只有声明，装好就在规则包的列表里。`id` 要以插件 id 加 `.` 开头。 */

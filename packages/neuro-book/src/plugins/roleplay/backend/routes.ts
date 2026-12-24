@@ -1,6 +1,7 @@
 /**
  * 导入与封面的路由（docs/specs/roleplay/trial.md 输出 1、3 与“边界与兼容”）：`POST /import?name=<文件名>` 收卡的字节、交回检查报告，不存
- * 任何东西；`GET /cover/<卡 id>` 交回原图。封面是外来文件：沙箱、不猜类型，别的网页读不到。
+ * 任何东西；`GET /cover/<卡 id>` 交回原图，`GET /frontend/<卡 id>` 交回卡带来的网页的文字。两样都是外来文件：沙箱、不猜类型，别的
+ * 网页读不到。网页按纯文字交出：直接在地址栏打开它也不会执行，只有窗口取来放进自己的沙箱才运行。
  */
 
 import {readFile} from "node:fs/promises";
@@ -63,6 +64,7 @@ async function readBody(request: Request, max: number, idleMs: number): Promise<
 export interface RoleplayRoutesOptions {
     readonly imports: PendingImports;
     readonly coverFile: (card: string) => Promise<string | null>;
+    readonly frontendFile: (card: string) => Promise<string | null>;
     readonly idleMs?: number;
 }
 
@@ -95,6 +97,14 @@ export function createRoleplayRoutes(options: RoleplayRoutesOptions): Hono<{Bind
         if (bytes === null) return new Response(null, {status: 404, headers: SAFE_HEADERS});
         // 一张卡的原图不会变，卡 id 也不复用。
         return new Response(bytes, {headers: {...SAFE_HEADERS, "Content-Type": "image/png", "Cache-Control": "private, max-age=31536000, immutable"}});
+    });
+    app.get("/frontend/:card", async (c) => {
+        const site = c.req.raw.headers.get("sec-fetch-site");
+        if (site !== null && site !== "same-origin") return refuse("cross-site", "不接受别的网页读取卡片界面");
+        const file = await options.frontendFile(c.req.param("card"));
+        const bytes = file === null ? null : await readFile(file).catch(() => null);
+        if (bytes === null) return new Response(null, {status: 404, headers: SAFE_HEADERS});
+        return new Response(bytes, {headers: {...SAFE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"}});
     });
     return app;
 }

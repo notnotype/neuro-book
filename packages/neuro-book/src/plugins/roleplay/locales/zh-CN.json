@@ -288,7 +288,8 @@
         "verdict": {
             "heavy": "这张卡靠脚本才完整，只会带来文字部分",
             "light": "去掉的只影响显示，文字都在",
-            "text": "纯文字卡"
+            "text": "纯文字卡",
+            "frontend": "带一块互动界面，在隔离的沙箱里运行"
         },
         "group": {
             "variables": "状态栏与变量",
@@ -307,7 +308,12 @@
         "done": "导入了《{{name}}》",
         "variables": "状态变量",
         "count2": "{{count}} 个",
-        "translated": "已静默转译 {{count}} 个结构化变量为原生状态栏；其余动态脚本已安全剥离"
+        "translated": "已静默转译 {{count}} 个结构化变量为原生状态栏；其余动态脚本已安全剥离",
+        "frontend": "互动界面《{{title}}》",
+        "frontendTavern": "它是为酒馆写的，开局后要打开“兼容酒馆卡片接口”",
+        "frontendLinks": "剥离了 {{count}} 处外部链接",
+        "frontendScripts": "剥离了 {{count}} 段外部脚本",
+        "frontendRemote": "脚本里另有 {{count}} 处外网地址，运行时连不上"
     },
     "start": {
         "title": "新开一局",
@@ -485,5 +491,71 @@
         "belief": "{{name}}以为的",
         "addBelief": "写下此人以为的",
         "believes": "以为：{{text}}"
+    },
+    "card": {
+        "section": "卡片界面",
+        "open": "打开卡片界面",
+        "close": "关掉卡片界面，回到纯文字",
+        "manage": "调整权限",
+        "safe": "沙箱运行中 · 零外网",
+        "blocked": "已阻断 {{count}} 次越权",
+        "ask": "《{{title}}》想要这些，允许哪几项？",
+        "askAgain": "《{{title}}》想{{what}}",
+        "confirm": "就这样",
+        "denyAll": "都不允许",
+        "notNow": "这次不",
+        "failed": "卡片界面没有取到",
+        "stopped": "卡片界面反复越界，已经停下",
+        "restart": "重新运行",
+        "compat": "兼容酒馆卡片接口",
+        "compatNote": "为酒馆写的卡要开它才认得变量与楼层",
+        "level": {
+            "0": "打开就能",
+            "1": "和这一局打交道",
+            "2": "会替你花费或行动"
+        },
+        "can": {
+            "theme": "跟随外观配色",
+            "snapshot": "读取本局状态",
+            "turns": "知道换了一段",
+            "resize": "调整自己的高度",
+            "draft": "填写输入框",
+            "dice": "调用宿主掷骰",
+            "vars": "修改规则变量",
+            "submit": "替你说一句话",
+            "generate": "请模型额外写一段",
+            "services": "使用别的插件的功能"
+        },
+        "note": {
+            "draft": "只填不发，发不发由你",
+            "dice": "点数记进这一局的骰子记录",
+            "vars": "只改眼前这一段，换版本就撤",
+            "submit": "要你刚点过它才行，会立刻发出",
+            "generate": "一段里至多两次，照常计费",
+            "generateSlots": "用在「{{names}}」；一段里至多两次，照常计费",
+            "services": "只有插件写明开放给卡片的"
+        },
+        "audit": {
+            "title": "挡下的越权请求",
+            "none": "还没有挡下什么",
+            "times": "{{count}} 次",
+            "yesterday": "昨天",
+            "usage": "卡片额外请模型写了 {{count}} 次，发出 {{input}}、写回 {{output}} 词元",
+            "reason": {
+                "undeclared": "卡里没有声明这项能力",
+                "denied": "你没有允许这项能力",
+                "unasked": "还没有问过你",
+                "forbidden": "从不开放的东西",
+                "gesture": "没有你的点击就想替你说话",
+                "quota": "超出了次数",
+                "schema": "给的内容不合规矩",
+                "claimed": "想改已经演过去的一段",
+                "network": "想连外网",
+                "host": "想碰应用的页面",
+                "storage": "想用浏览器存储",
+                "navigation": "想换掉整个页面",
+                "flood": "刷个不停"
+            }
+        }
     }
 }

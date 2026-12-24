@@ -5,6 +5,8 @@
 
 import {cleanText, plainName} from "./clean";
 import type {Removed, RemovedGroup} from "./clean";
+import {readFrontend} from "./frontend";
+import type {CardFrontendManifest} from "./frontend";
 import {CARD_LIMITS} from "./limits";
 import type {CardLimits} from "./limits";
 import type {LoreEntry, LoreLogic} from "./lore";
@@ -38,6 +40,8 @@ export interface TavernCard {
     readonly entries: readonly LoreEntry[];
     /** 从变量脚本（MVU）的声明里读出的变量；以前读的卡没有这一项。 */
     readonly variables?: readonly CardVariable[];
+    /** 卡带来的网页，已经去掉外网的东西；没有的卡没有这一项。 */
+    readonly frontend?: CardFrontendManifest;
 }
 
 export interface RemovedSummary {
@@ -249,6 +253,7 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
     const lore = readEntries(book["entries"], cleaner);
     if (spec !== "world-book") readExtensions(data, cleaner);
     const field = (key: string): string => (spec === "world-book" ? "" : cleaner.clean(text(data[key])));
+    const frontend = spec === "world-book" ? null : readFrontend(data);
     const card: TavernCard = {
         format,
         spec,
@@ -266,6 +271,7 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
         tags: [...new Set(strings(data["tags"]).map((tag) => plainName(tag, 24)).filter((tag) => tag !== ""))].slice(0, LIST_MAX),
         entries: lore.entries,
         variables: readVariables(data, book),
+        ...(frontend === null ? {} : {frontend}),
     };
     const placeholders = openings.length - kept.length;
     const removed = cleaner.summary();

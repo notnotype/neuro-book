@@ -12,7 +12,7 @@ import type {RoleplayRemote} from "./store";
 const node = (id: string): StageNode => ({id, parent: null, kind: "host", text: id, at: 0, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], thought: "", rolls: [], shown: null, simulated: false, check: null});
 const view = (id: string, ids: readonly string[], earlier = 0): GameView => ({
     id, name: id, card: {id: "c", name: "灯塔", creator: "", tags: [], cover: false, entries: 0, openings: 1, excerpt: "", removed: 0, importedAt: 0},
-    player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, rounds: 0, branches: [], saves: [], picks: 0, picked: [],
+    frontend: null, player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, rounds: 0, branches: [], saves: [], picks: 0, picked: [],
     state: {scene: {time: {value: "", was: null}, place: {value: "", was: null}, mood: {value: "", was: null}}, cast: [], vars: [], secrets: [], status: "idle", code: "", canSettle: true, auto: true},
     lore: {chars: 0, limit: 10, rows: [], more: 0}, project: null, run: null, mode: "narrate", check: null, failure: null, model: {name: "m", problem: null}, rules: {off: [], aliases: [], custom: []}, packs: [], rulesets: [], ruleset: null, cache: {last: null, average: null, epoch: {id: 0, folded: 0, degraded: false}},
 });
@@ -84,7 +84,7 @@ describe("取回来的局", () => {
 });
 
 describe("发出一句话", () => {
-    const deskOf = (store: ReturnType<typeof rig>["store"]) => createDesk(store, null, {showLore: () => undefined, openModels: () => undefined, showStage: () => undefined, copy: async () => true, notify: () => undefined});
+    const deskOf = (store: ReturnType<typeof rig>["store"]) => createDesk(store, null, {showLore: () => undefined, openModels: () => undefined, showStage: () => undefined, copy: async () => true, notify: () => undefined, readPage: async () => null});
 
     test("成了才清空，没成原文还在并说明原因", async () => {
         let answer: unknown = {ok: false, code: "busy", detail: {}};
