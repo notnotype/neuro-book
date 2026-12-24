@@ -26,6 +26,8 @@ export interface Call {
 }
 
 export const hostKey = (game: string, epoch: number): string => `nb:rp:host:${game}:${epoch}`;
+/** 推演另用一条：它的系统提示词不同，和主持混用会互相挤掉缓存。 */
+export const arbiterKey = (game: string): string => `nb:rp:arbiter:${game}`;
 export const scribeKey = (game: string): string => `nb:rp:scribe:${game}`;
 
 export function callModel(model: Resolved, {system, messages, cacheKey, signal, onText, tool}: Call): Promise<ModelResponse> {

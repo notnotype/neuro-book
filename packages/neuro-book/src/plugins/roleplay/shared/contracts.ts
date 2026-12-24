@@ -10,6 +10,7 @@ import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-c
 
 import {TextSchema} from "nbook/shared/text";
 
+import {CheckSchema} from "./check";
 import {PATTERN_MAX, REPLACE_MAX, RollSchema, RuleProblemSchema, RulesSchema, SAMPLE_MAX} from "./rules";
 import {StateChangeSchema, StateTargetSchema, StateViewSchema} from "./state";
 
@@ -111,6 +112,9 @@ const CardDetailSchema = Type.Object({
 }, strict);
 export type CardDetail = Static<typeof CardDetailSchema>;
 
+const RolledCheckSchema = Type.Object({...CheckSchema.properties, roll: RollSchema}, strict);
+export type RolledCheck = Static<typeof RolledCheckSchema>;
+
 const StageNodeSchema = Type.Object({
     id: Id,
     parent: Nullable(Id),
@@ -133,6 +137,10 @@ const StageNodeSchema = Type.Object({
     rolls: Type.Array(RollSchema),
     /** 用户的显示规则改过的样子；没有改是 null。存下的 `text` 不变。 */
     shown: Nullable(Type.String()),
+    /** 照推演写的：重来时能选只换写法或重新推演。 */
+    simulated: Type.Boolean(),
+    /** 这一段里的检定与结果；玩家不该知道的不交出来。 */
+    check: Nullable(RolledCheckSchema),
 }, strict);
 export type StageNode = Static<typeof StageNodeSchema>;
 
@@ -162,9 +170,12 @@ export type SaveView = Static<typeof SaveSchema>;
 const BranchSchema = Type.Object({node: Id, excerpt: Type.String(), rounds: Type.Integer(), at: Type.Integer(), current: Type.Boolean(), /** 在主持的第几段之后和当前走向分开；0 是一开始就不同。 */ forkedAfter: Type.Integer()}, strict);
 export type BranchView = Static<typeof BranchSchema>;
 
-const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String(), /** 正在把更早的情节折成前情，还没开始写。 */ folding: Type.Boolean()}, strict);
+const RunSchema = Type.Object({kind: Type.Union([Type.Literal("reply"), Type.Literal("retry"), Type.Literal("continue")]), text: Type.String(), /** 正在把更早的情节折成前情，还没开始写。 */ folding: Type.Boolean(), /** 正在推演，还没开始写。 */ simulating: Type.Boolean(), /** 这一轮照哪次检定写：骰子落定后先给玩家看，正文随后。 */ check: Nullable(RolledCheckSchema)}, strict);
 export const RoundFailureSchema = Type.Object({code: Type.String(), detail: Type.String()}, strict);
 export type RoundFailure = Static<typeof RoundFailureSchema>;
+
+export const ModeSchema = Type.Union([Type.Literal("narrate"), Type.Literal("simulate")]);
+export type Mode = Static<typeof ModeSchema>;
 
 const GameViewSchema = Type.Object({
     id: Id,
@@ -188,6 +199,10 @@ const GameViewSchema = Type.Object({
     /** 带上哪部作品的设定（项目 id）；没开是 null。 */
     project: Nullable(Type.String()),
     run: Nullable(RunSchema),
+    /** `narrate` 先写正文、事后记账；`simulate` 先推演、掷完检定再写。 */
+    mode: ModeSchema,
+    /** 停在这次检定上，等玩家掷。 */
+    check: Nullable(CheckSchema),
     /** 上一轮没有成功的原因；下一轮开始时清掉，不存盘。 */
     failure: Nullable(RoundFailureSchema),
     rules: RulesSchema,
@@ -250,8 +265,13 @@ export const roleplayContract = defineRemoteService({
         say: round(Type.Object({game: Id, as: Type.Union([Type.Literal("user"), Type.Literal("director")]), text: Type.String({minLength: 1, maxLength: SAY_MAX, pattern: "\\S"})}, strict), Empty),
         /** 从当前位置接着演：末尾是发言时补上主持的回复，末尾是主持时再写一段。 */
         proceed: round(Type.Object({game: Id}, strict), Empty),
-        /** `hint` 是只给这一次的要求，不留在局里。 */
-        retry: round(Type.Object({game: Id, node: Id, hint: Type.Optional(Type.String({maxLength: HINT_MAX}))}, strict), Empty),
+        /** `hint` 是只给这一次的要求，不留在局里。照推演写的一段缺省 `restyle`：同一份推演、同样的点数；`resimulate` 重新推演。 */
+        retry: round(Type.Object({game: Id, node: Id, hint: Type.Optional(Type.String({maxLength: HINT_MAX})), mode: Type.Optional(Type.Union([Type.Literal("restyle"), Type.Literal("resimulate")]))}, strict), Empty),
+        /** 掷推演要的检定，接着写正文；没有在等的是 `not-found`。 */
+        rollCheck: round(Type.Object({game: Id}, strict), Empty),
+        /** 放下这次检定，不往下写。 */
+        skipCheck: {input: Type.Object({game: Id}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
+        setMode: {input: Type.Object({game: Id, mode: ModeSchema}, strict), output: Empty, effect: "write", errors: {...errors, "busy": Empty}},
         rewrite: round(Type.Object({game: Id, node: Id, text: Type.String({minLength: 1, maxLength: EDIT_MAX, pattern: "\\S"})}, strict), Empty),
         /** 切到并列的一段：回到那一支上次演到的地方。 */
         turnTo: round(At, Empty),
@@ -311,6 +331,8 @@ export interface ImportPreview {
     readonly openings: readonly {readonly title: string; readonly excerpt: string}[];
     readonly entries: number;
     readonly entryNames: readonly string[];
+    /** 从变量脚本的声明转成的规则变量。 */
+    readonly variables: readonly {readonly label: string; readonly initial: string}[];
     readonly report: CardReport;
 }
 

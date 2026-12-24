@@ -298,7 +298,10 @@
         "regex": "{{count}} entries use regex triggers and will not fire",
         "emptyParts": "{{count}} parts have no text left and are skipped",
         "unknown": "Unknown fields: {{names}}",
-        "done": "Imported “{{name}}”"
+        "done": "Imported “{{name}}”",
+        "variables": "Variables",
+        "count2": "{{count}}",
+        "translated": "{{count}} structured variables now live in the native status panel; other scripts were safely removed"
     },
     "start": {
         "title": "New game",

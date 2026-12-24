@@ -298,7 +298,10 @@
         "regex": "{{count}} 条的触发词是正则，不会触发",
         "emptyParts": "{{count}} 段清理后没有文字，不导入",
         "unknown": "不认识的字段：{{names}}",
-        "done": "导入了《{{name}}》"
+        "done": "导入了《{{name}}》",
+        "variables": "状态变量",
+        "count2": "{{count}} 个",
+        "translated": "已静默转译 {{count}} 个结构化变量为原生状态栏；其余动态脚本已安全剥离"
     },
     "start": {
         "title": "新开一局",

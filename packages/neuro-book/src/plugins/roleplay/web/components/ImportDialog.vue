@@ -27,6 +27,7 @@ const parts = computed(() => {
         ...chars("scenario", text("import.scenario")),
         ...(card.openings.length === 0 ? [] : [{label: text("import.openings"), value: text("import.segments", {count: card.openings.length}), note: ""}]),
         ...(card.entries === 0 ? [] : [{label: text("import.entries"), value: text("import.items", {count: card.entries}), note: card.entryNames.slice(0, 8).join("、")}]),
+        ...(card.variables.length === 0 ? [] : [{label: text("import.variables"), value: text("import.count2", {count: card.variables.length}), note: card.variables.slice(0, 8).map((item) => item.label).join("、")}]),
         ...chars("examples", text("import.examples")),
         ...chars("instructions", text("import.instructions"), text("import.instructionsNote")),
     ];
@@ -114,6 +115,7 @@ function onDrop(event: DragEvent): void {
             </section>
             <section class="rp-check__side" :aria-label="text('import.removes')" data-rp-removed>
                 <p class="rp-check__verdict" :class="`is-${preview.report.verdict}`"><span :class="preview.report.verdict === 'text' ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'" aria-hidden="true" />{{ text(`import.verdict.${preview.report.verdict}`) }}</p>
+                <p v-if="preview.variables.length > 0" class="rp-check__translated" data-rp-translated>{{ text("import.translated", {count: preview.variables.length}) }}</p>
                 <h4 class="rp-check__title">{{ text("import.removes") }}</h4>
                 <p v-if="removed.length === 0" class="rp-check__note">{{ text("import.nothingRemoved") }}</p>
                 <dl v-else class="rp-check__list">
@@ -285,6 +287,13 @@ function onDrop(event: DragEvent): void {
     width: 16px;
     height: 16px;
     color: var(--status-warning);
+}
+
+.rp-check__translated {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.7;
+    color: var(--text-secondary);
 }
 
 .rp-check__verdict.is-text > span {

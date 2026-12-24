@@ -73,7 +73,7 @@ export const fixtures: LabFixture[] = [
         component: "RoleplayStage",
         scenes: [
             {id: "playing", label: "演到一半：扉页、几种段、采摘条", input: {model: {compose: "", as: "user"}, props: stage}},
-            {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: "", folding: false}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
+            {id: "writing", label: "主持正在写", input: {model: {compose: "我等他说完。", as: "user"}, props: {game: {...GAME, run: {kind: "reply", text: "", folding: false, simulating: false, check: null}, picks: 0}, nodes: GAME.nodes.slice(0, 2), streaming: "他把茶杯转了半圈，杯底在桌面上"}}},
             {id: "failed", label: "没有回复：原因与再试一次", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, picks: 0}, nodes: GAME.nodes.slice(0, 2), failure: "网络断开了"}}},
             {id: "no-model", label: "没有模型", input: {model: {compose: "写好的话留着", as: "director"}, props: {...stage, problem: "还没有选模型"}}},
             {id: "blank", label: "空白开局，没有段", input: {model: {compose: "", as: "user"}, props: {game: {...GAME, nodes: [], head: null, picks: 0, card: CARDS[2]!, lore: {chars: 0, limit: 8000, rows: [], more: 0}}, nodes: []}}},
@@ -197,6 +197,7 @@ export const fixtures: LabFixture[] = [
             {id: "reading", label: "检查中", input: {props: {state: {step: "reading", name: "雾港守灯人.png"}}}},
             {id: "review", label: "检查完：带来的与去掉的", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: ""}}}},
             {id: "clean", label: "纯文字卡，没有去掉的", input: {props: {state: {step: "review", preview: {...PREVIEW, report: {...PREVIEW.report, verdict: "text", removed: [], sample: null, emptyOpenings: 0, disabledEntries: 0, regexEntries: [], unknownFields: []}}, busy: false, error: ""}}}},
+            {id: "variables", label: "变量脚本的卡：转成了状态变量", input: {props: {state: {step: "review", preview: {...PREVIEW, variables: [{label: "沈砚 · 好感度", initial: "12"}, {label: "沈砚 · 在场", initial: "true"}, {label: "玩家 · 生命", initial: "80"}], report: {...PREVIEW.report, verdict: "heavy"}}, busy: false, error: ""}}}},
             {id: "failed", label: "没有存下来", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: "没有存下来，请再试一次"}}}},
             {id: "english", label: "英文界面", input: {props: {state: {step: "review", preview: PREVIEW, busy: false, error: ""}}}},
         ],

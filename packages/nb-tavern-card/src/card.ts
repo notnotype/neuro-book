@@ -8,6 +8,8 @@ import type {Removed, RemovedGroup} from "./clean";
 import {CARD_LIMITS} from "./limits";
 import type {CardLimits} from "./limits";
 import type {LoreEntry, LoreLogic} from "./lore";
+import {readVariables} from "./variables";
+import type {CardVariable} from "./variables";
 import {isPng, readCardChunks} from "./png";
 
 export type CardSpec = "v2" | "v3" | "world-book";
@@ -34,6 +36,8 @@ export interface TavernCard {
     readonly version: string;
     readonly tags: readonly string[];
     readonly entries: readonly LoreEntry[];
+    /** 从变量脚本（MVU）的声明里读出的变量；以前读的卡没有这一项。 */
+    readonly variables?: readonly CardVariable[];
 }
 
 export interface RemovedSummary {
@@ -257,6 +261,7 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
         version: plainName(text(data["character_version"])),
         tags: [...new Set(strings(data["tags"]).map((tag) => plainName(tag, 24)).filter((tag) => tag !== ""))].slice(0, LIST_MAX),
         entries: lore.entries,
+        variables: readVariables(data, book),
     };
     const placeholders = openings.length - kept.length;
     const removed = cleaner.summary();

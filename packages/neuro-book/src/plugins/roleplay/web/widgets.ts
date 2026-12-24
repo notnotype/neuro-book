@@ -48,4 +48,4 @@ export function createStageWidgets(report: (message: string) => void): StageWidg
     };
 }
 
-export const widgetContext = (game: GameView): StageWidgetContext => ({game: game.id, name: game.name, player: game.player.name, rounds: game.rounds, vars: {}});
+export const widgetContext = (game: GameView): StageWidgetContext => ({game: game.id, name: game.name, player: game.player.name, rounds: game.rounds, vars: Object.fromEntries(game.state.vars.flatMap((item) => (item.type === "derived" || item.value === null ? [] : [[item.key, item.value]])))});
