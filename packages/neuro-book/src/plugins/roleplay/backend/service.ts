@@ -43,7 +43,7 @@ import {changesText, claimHead, compareState, dropTarget, foldState, knowledgeTe
 import type {StageState} from "./state";
 import {ARBITER_ANSWER, ARBITER_RULES, awaiting, DEFAULT_DICE, readSim, simText} from "./simulate";
 import type {Sim} from "./simulate";
-import type {Again, Epoch, Game, GameNode, Report, RetryMode, RoleplayStore, StoredCard} from "./store";
+import type {Again, Epoch, Game, GameNode, Report, RetryMode, RoleplayStore, StoredCard, StoredFrontend} from "./store";
 import {excerptOf, leaves, pathTo, remember, restoredLeaf, roundsOf, siblingsOf} from "./tree";
 import {matchWorld} from "./world-notes";
 import type {ReadWorld, WorldHit} from "./world-notes";
@@ -203,9 +203,11 @@ export class RoleplayService {
         await this.#store.load();
         const pending = this.imports.take(token);
         if (pending === null) return {ok: false, code: "import-expired", detail: {}};
-        const card: StoredCard = {version: 1, id: randomUUID(), fileName: pending.fileName, importedAt: this.#options.clock.now(), cover: pending.card.format === "png", removed: pending.removed, card: pending.card};
+        const {frontend, ...plain} = pending.card;
+        const {entry = null, ...manifest} = frontend ?? {};
+        const card: StoredCard = {version: 1, id: randomUUID(), fileName: pending.fileName, importedAt: this.#options.clock.now(), cover: pending.card.format === "png", removed: pending.removed, card: plain, ...(frontend === undefined ? {} : {frontend: manifest as StoredFrontend})};
         try {
-            await this.#store.addCard(card, pending.bytes);
+            await this.#store.addCard(card, pending.bytes, entry);
         } catch (error) {
             this.imports.putBack(token, pending);
             return this.#writeFailed(error);

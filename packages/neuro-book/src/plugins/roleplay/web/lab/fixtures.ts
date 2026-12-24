@@ -7,6 +7,7 @@ import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plu
 import type CacheMeter from "nbook/plugins/roleplay/web/components/CacheMeter.vue";
 import type CardCover from "nbook/plugins/roleplay/web/components/CardCover.vue";
 import type CheckCard from "nbook/plugins/roleplay/web/components/CheckCard.vue";
+import type CardSandboxFrame from "nbook/plugins/roleplay/web/components/CardSandboxFrame.vue";
 import type CardShelf from "nbook/plugins/roleplay/web/components/CardShelf.vue";
 import type DeleteDialog from "nbook/plugins/roleplay/web/components/DeleteDialog.vue";
 import type HarvestDialog from "nbook/plugins/roleplay/web/components/HarvestDialog.vue";
@@ -32,6 +33,7 @@ import type WidgetSlot from "nbook/plugins/roleplay/web/components/WidgetSlot.vu
 
 import {withRoleplayText} from "./roleplay-text";
 import {CACHE, CANDIDATES, CARDS, CHECK, CHECKED, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, SECRETS, STATE, VARS} from "./samples";
+import {answerCard, DESK_HTML} from "./card-frontend";
 
 const KINDS = ["人物", "地点", "物品", "组织", "物种"];
 const stage = {game: GAME, nodes: GAME.nodes};
@@ -253,6 +255,20 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {cache: CACHE}}},
         ],
         load: async () => withRoleplayText(createSubjectFixture<typeof CacheMeter>((await import("nbook/plugins/roleplay/web/components/CacheMeter.vue")).default, {frame: "w-full p-4"})),
+    }),
+    defineLabFixture<typeof CardSandboxFrame>({
+        component: "CardSandboxFrame",
+        scenes: [
+            {id: "desk", label: "一张行动台：读本局、填输入框、掷骰", input: {props: {html: DESK_HTML, title: "守灯人的案头", maxHeight: 560}}},
+            {id: "tall", label: "内容很长：到上限以后在里面滚", input: {props: {html: "<p>雾从堤外漫上来。</p>".repeat(40), title: "长文", maxHeight: 240}}},
+            {id: "english", label: "英文界面", input: {props: {html: "<h3>Action desk</h3><button>Light the lamp</button>", title: "Action desk"}}},
+        ],
+        load: async () => {
+            const subject = (await import("nbook/plugins/roleplay/web/components/CardSandboxFrame.vue")).default;
+            // 场景输入只收 JSON：答卡片的函数在这里补上。
+            const bound = defineComponent({name: "CardSandboxFrameFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, {...attrs, call: answerCard})});
+            return withRoleplayText(createSubjectFixture<typeof CardSandboxFrame>(bound as unknown as typeof CardSandboxFrame, {frame: "w-full max-w-2xl p-4", events: ["report", "stop"]}));
+        },
     }),
     defineLabFixture<typeof ImportDialog>({
         component: "ImportDialog",

@@ -127,6 +127,10 @@ export const roleplayBackendPlugin: PluginDefinition = {
                             await store.load();
                             return store.coverFile(card);
                         },
+                        frontendFile: async (card) => {
+                            await store.load();
+                            return store.frontendFile(card);
+                        },
                     })},
                 },
             };

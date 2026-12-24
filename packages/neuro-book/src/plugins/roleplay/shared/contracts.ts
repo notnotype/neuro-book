@@ -6,7 +6,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
-import type {CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
+import type {CardCapability, CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
 import {TextSchema} from "nbook/shared/text";
 
@@ -333,10 +333,23 @@ export interface ImportPreview {
     readonly entryNames: readonly string[];
     /** 从变量脚本的声明转成的规则变量。 */
     readonly variables: readonly {readonly label: string; readonly initial: string}[];
+    /** 卡带来的网页要用哪些能力、去掉了什么；没有网页是 null。 */
+    readonly frontend: CardFrontendPreview | null;
     readonly report: CardReport;
+}
+export interface CardFrontendPreview {
+    readonly title: string;
+    readonly capabilities: readonly CardCapability[];
+    readonly stCompatDetected: boolean;
+    readonly strippedLinks: number;
+    readonly strippedScripts: number;
+    readonly remoteInScripts: number;
+    readonly assets: number;
 }
 
 export type ImportFailureCode = CardFailureCode | "too-large" | "busy" | "cross-site" | "timeout" | "unavailable";
 export type ImportAnswer = {readonly ok: true; readonly preview: ImportPreview} | {readonly ok: false; readonly code: ImportFailureCode; readonly detail: string};
 
+/** 沙箱要的整页；太大，不走一条至多 1 MiB 的远程消息。 */
+export const frontendUrl = (card: string): string => `${ROLEPLAY_ROUTE_PREFIX}/frontend/${encodeURIComponent(card)}`;
 export const coverUrl = (card: string): string => `${ROLEPLAY_ROUTE_PREFIX}/cover/${encodeURIComponent(card)}`;

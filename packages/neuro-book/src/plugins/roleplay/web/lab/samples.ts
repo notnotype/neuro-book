@@ -100,6 +100,7 @@ export const PREVIEW: ImportPreview = {
     openings: [{title: "雨夜登岸", excerpt: "雾从堤外漫上来的时候"}, {title: "", excerpt: "钟响到第七下"}, {title: "", excerpt: "信封是空的"}],
     entries: 6, entryNames: ["雾港", "雾港灯塔", "寄信人", "堤外沉船", "旧历铺", "盐税"],
     variables: [],
+    frontend: null,
     report: {
         verdict: "light",
         removed: [{group: "variables", count: 3, samples: ["{{setvar::好感::3}}"]}, {group: "markup", count: 1, samples: ["<div class=\"hud\">"]}, {group: "scripts", count: 1, samples: ["<script>"]}],
