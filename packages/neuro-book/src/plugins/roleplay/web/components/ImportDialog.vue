@@ -2,6 +2,8 @@
 import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
+import {CARD_CAPABILITY_LEVELS} from "@notnotype/nb-tavern-card";
+
 import type {ImportPreview} from "../../shared/contracts";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
@@ -32,6 +34,22 @@ const parts = computed(() => {
         ...chars("instructions", text("import.instructions"), text("import.instructionsNote")),
     ];
 });
+/** 卡带来的网页要什么，按要不要用户点头分三层。 */
+const wants = computed(() => {
+    const frontend = preview.value?.frontend ?? null;
+    if (frontend === null) return [];
+    return ([0, 1, 2] as const).map((level) => ({level, names: frontend.capabilities.filter((item) => CARD_CAPABILITY_LEVELS[item] === level).map((item) => text(`card.can.${item}`))})).filter((group) => group.names.length > 0);
+});
+const stripped = computed(() => {
+    const frontend = preview.value?.frontend ?? null;
+    if (frontend === null) return [];
+    return [
+        ...(frontend.strippedLinks > 0 ? [text("import.frontendLinks", {count: frontend.strippedLinks})] : []),
+        ...(frontend.strippedScripts > 0 ? [text("import.frontendScripts", {count: frontend.strippedScripts})] : []),
+        ...(frontend.remoteInScripts > 0 ? [text("import.frontendRemote", {count: frontend.remoteInScripts})] : []),
+    ];
+});
+const verdict = computed(() => (preview.value === null ? "text" : preview.value.frontend === null ? preview.value.report.verdict : "frontend"));
 const removed = computed(() => preview.value?.report.removed.filter((group) => group.count > 0) ?? []);
 const notes = computed(() => {
     const report = preview.value?.report;
@@ -112,9 +130,20 @@ function onDrop(event: DragEvent): void {
                         <dd v-if="part.note !== ''" class="rp-check__note">{{ part.note }}</dd>
                     </div>
                 </dl>
+                <div v-if="preview.frontend !== null" data-rp-frontend>
+                    <h4 class="rp-check__title">{{ text("import.frontend", {title: preview.frontend.title}) }}</h4>
+                    <dl class="rp-check__list">
+                        <div v-for="group in wants" :key="group.level" class="rp-check__want" :data-rp-want-level="group.level">
+                            <dt>{{ text(`card.level.${group.level}`) }}</dt>
+                            <dd>{{ group.names.join("、") }}</dd>
+                        </div>
+                    </dl>
+                    <p v-if="preview.frontend.stCompatDetected" class="rp-check__note">{{ text("import.frontendTavern") }}</p>
+                </div>
             </section>
             <section class="rp-check__side" :aria-label="text('import.removes')" data-rp-removed>
-                <p class="rp-check__verdict" :class="`is-${preview.report.verdict}`"><span :class="preview.report.verdict === 'text' ? 'i-lucide-circle-check' : 'i-lucide-triangle-alert'" aria-hidden="true" />{{ text(`import.verdict.${preview.report.verdict}`) }}</p>
+                <p class="rp-check__verdict" :class="`is-${verdict}`"><span :class="verdict === 'text' ? 'i-lucide-circle-check' : verdict === 'frontend' ? 'i-lucide-shield-check' : 'i-lucide-triangle-alert'" aria-hidden="true" />{{ text(`import.verdict.${verdict}`) }}</p>
+                <ul v-if="stripped.length > 0" class="rp-check__stripped" data-rp-stripped><li v-for="line in stripped" :key="line">{{ line }}</li></ul>
                 <p v-if="preview.variables.length > 0" class="rp-check__translated" data-rp-translated>{{ text("import.translated", {count: preview.variables.length}) }}</p>
                 <h4 class="rp-check__title">{{ text("import.removes") }}</h4>
                 <p v-if="removed.length === 0" class="rp-check__note">{{ text("import.nothingRemoved") }}</p>
@@ -296,6 +325,39 @@ function onDrop(event: DragEvent): void {
     color: var(--text-secondary);
 }
 
+.rp-check__want {
+    padding: 8px 0;
+    border-bottom: var(--border-w) solid var(--divider);
+    font-size: var(--text-sm);
+}
+
+.rp-check__want:last-child {
+    border-bottom: 0;
+}
+
+.rp-check__want dt {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.rp-check__want dd {
+    margin: 2px 0 0;
+    line-height: 1.7;
+}
+
+.rp-check__stripped {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    font-size: var(--text-xs);
+    line-height: 1.7;
+    color: var(--text-secondary);
+    list-style: none;
+}
+
+.rp-check__verdict.is-frontend > span,
 .rp-check__verdict.is-text > span {
     color: var(--status-success);
 }

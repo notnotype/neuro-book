@@ -69,6 +69,8 @@ function link(options: {readonly answer?: (method: string, params: unknown, gest
         },
     });
     bridges.push(bridge);
+    // 外框照实答；缺省没有点过。
+    guard.port2.onmessage = ({data}) => guard.port2.postMessage({type: "gesture", id: data.id, active: false});
     const got: Array<Readonly<Record<string, unknown>>> = [];
     calls.port2.onmessage = ({data}) => void got.push(data);
     const send = (message: object, nonce = "n"): void => calls.port2.postMessage({jsonrpc: "2.0", nonce, ...message});
@@ -104,7 +106,7 @@ describe("桥", () => {
         expect(table.got.map((item) => (item["error"] as {data: {kind: string}}).data.kind)).toEqual(["PermissionDenied", "Unavailable"]);
     });
 
-    test("替玩家说话之前问外框用户刚点过没有；卡片自己说点过不算", async () => {
+    test("要用户允许的事先问外框用户刚点过没有；卡片自己说点过不算", async () => {
         const table = link();
         let active = false;
         table.guard.onmessage = ({data}) => table.guard.postMessage({type: "gesture", id: data.id, active});
@@ -112,8 +114,9 @@ describe("桥", () => {
         await waitUntil("第一次问完", () => table.asked.length === 1);
         active = true;
         table.send({id: 2, method: "submitAction", params: {text: "走"}});
-        await waitUntil("第二次问完", () => table.asked.length === 2);
-        expect(table.asked.map(([, , gesture]) => gesture)).toEqual([false, true]);
+        table.send({id: 3, method: "generateScoped", params: {slot: "omen"}});
+        await waitUntil("后两次问完", () => table.asked.length === 3);
+        expect(table.asked.map(([, , gesture]) => gesture)).toEqual([false, true, true]);
     });
 
     test("高度攒一小会儿只改一次，取最后的；不是数的不理", async () => {

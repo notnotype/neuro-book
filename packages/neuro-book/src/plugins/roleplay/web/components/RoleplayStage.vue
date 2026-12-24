@@ -57,6 +57,9 @@ const text = useRoleplayText();
 const scroller = ref<HTMLElement | null>(null);
 const dock = ref<HTMLElement | null>(null);
 const dockHeight = ref(140);
+const stageHeight = ref(0);
+/** 卡片面板至多占舞台的四成半：再高正文就没地方了。 */
+const cardMax = computed(() => Math.max(160, Math.round(stageHeight.value * 0.45)));
 const atEnd = ref(true);
 const running = computed(() => props.game.run !== null);
 const active = computed(() => props.game.lore.rows.filter((row) => row.state === "constant" || row.state === "pinned" || row.state === "key" || row.state === "project"));
@@ -124,9 +127,11 @@ onMounted(() => {
     toEnd();
     observer = new ResizeObserver(() => {
         dockHeight.value = dock.value?.offsetHeight ?? 140;
+        stageHeight.value = scroller.value?.clientHeight ?? 0;
         if (atEnd.value) void nextTick(toEnd);
     });
     if (dock.value !== null) observer.observe(dock.value);
+    if (scroller.value !== null) observer.observe(scroller.value);
 });
 onBeforeUnmount(() => observer?.disconnect());
 </script>
@@ -191,6 +196,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 </div>
             </Transition>
             <WidgetSlot v-for="widget in widgets.filter((item) => item.placement === 'stage')" :key="widget.id" :widget="widget" :context="widgetContext(game)" />
+            <slot name="card" :max-height="cardMax" />
             <StageComposer
                 :model-value="compose"
                 :as="as"

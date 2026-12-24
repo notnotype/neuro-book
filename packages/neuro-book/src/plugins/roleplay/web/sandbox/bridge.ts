@@ -3,7 +3,8 @@
  * 端口另一头是陌生人的代码，所以先核对外壳、限住频率，再往下走。
  */
 
-import type {CardAnswer, CardErrorKind, CardReport, CardTheme} from "../../shared/card-client";
+import {CARD_CALLS} from "../../shared/card-client";
+import type {CardAnswer, CardCall, CardErrorKind, CardReport, CardTheme} from "../../shared/card-client";
 
 /** 端口里用到的部分；真的 `MessagePort` 满足它。 */
 export interface BridgePort {
@@ -135,7 +136,8 @@ export class CardBridge {
             this.#refuse(id, "SchemaRejected", "参数太大或不是 JSON");
             return;
         }
-        const gesture = method === "submitAction" && await this.#gesture();
+        // 要用户允许的每一项都问：说话凭它放行，别的凭它决定要不要当场再问用户一次。
+        const gesture = Object.hasOwn(CARD_CALLS, method) && CARD_CALLS[method as CardCall].grant !== null && await this.#gesture();
         const answer = await this.options.call(method, params, gesture).catch((): CardAnswer => ({ok: false, kind: "Unavailable", message: "连不上本机服务"}));
         if (answer.ok) this.#send({jsonrpc: "2.0", id, result: answer.value});
         else this.#refuse(id, answer.kind, answer.message);

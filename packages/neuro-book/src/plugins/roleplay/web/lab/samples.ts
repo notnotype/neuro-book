@@ -1,6 +1,6 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
-import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+import type {CardFrontendView, CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
 import type {Check} from "nbook/plugins/roleplay/shared/check";
 import type {Roll, Rules} from "nbook/plugins/roleplay/shared/rules";
 import type {FieldView, SecretView, StateView, VarView} from "nbook/plugins/roleplay/shared/state";
@@ -94,6 +94,17 @@ export const GAME: GameView = {
     rulesets: [{id: "nbook.roleplay.d20", title: "通用二十面骰", description: "生命、体力与灵感，1d20 对难度"}, {id: "nbook.roleplay.investigator", title: "调查员", description: "生命、理智与线索，百分骰往低里掷"}],
 };
 
+export const CARD_FRONTEND: CardFrontendView = {
+    title: "守灯人的案头", wants: ["draft", "dice", "vars", "submit", "generate"], slots: ["占一句"], tavern: false, compat: false, on: true,
+    grants: {draft: true, dice: true, vars: true, submit: false, generate: false},
+    audit: {blocked: 0, rows: []}, usage: {calls: 0, input: 0, output: 0},
+};
+export const CARD_AUDIT: CardFrontendView["audit"] = {blocked: 13, rows: [
+    {at: Date.UTC(2026, 11, 24, 20, 14), action: "generateScoped", reason: "quota", times: 8},
+    {at: Date.UTC(2026, 11, 24, 20, 13), action: "connect-src https://evil.example/steal?x=1", reason: "network", times: 3},
+    {at: Date.UTC(2026, 11, 24, 20, 12), action: "window.parent.document", reason: "host", times: 1},
+    {at: Date.UTC(2026, 11, 24, 20, 11), action: "submitAction", reason: "gesture", times: 1},
+]};
 export const PREVIEW: ImportPreview = {
     token: "t", fileName: "雾港守灯人.png", spec: "v3", cover: true, name: "雾港守灯人", creator: "半盏", version: "1.2", tags: ["轻悬疑", "海港"],
     chars: {description: 1840, personality: 220, scenario: 160, examples: 640, instructions: 380},

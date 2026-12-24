@@ -3,11 +3,12 @@ import {Button, IconButton, Input, OverlayScrollbar, Switch, Tabs} from "@notnot
 import {computed, ref} from "vue";
 
 import {NAME_MAX} from "../../shared/contracts";
-import type {GameView, LoreRow, Mode, SaveView} from "../../shared/contracts";
+import type {CardGrants, GameView, LoreRow, Mode, SaveView} from "../../shared/contracts";
 import type {StateChange, StateTarget} from "../../shared/state";
 import type {IslandTab} from "../desk";
 import {useRoleplayText} from "../text";
 import CacheMeter from "./CacheMeter.vue";
+import CardSettings from "./CardSettings.vue";
 import PlayMode from "./PlayMode.vue";
 import SecretsPanel from "./SecretsPanel.vue";
 import StatePanel from "./StatePanel.vue";
@@ -45,6 +46,9 @@ const emit = defineEmits<{
     (e: "rename", save: SaveView): void;
     (e: "delete", save: SaveView): void;
     (e: "rules"): void;
+    (e: "card", on: boolean): void;
+    (e: "card-grant", grants: CardGrants): void;
+    (e: "card-compat", on: boolean): void;
     (e: "mode", mode: Mode): void;
     (e: "ruleset", id: string | null): void;
 }>();
@@ -89,6 +93,7 @@ function save(): void {
                 <WidgetSlot v-for="widget in widgets.filter((item) => item.placement === 'side')" :key="widget.id" :widget="widget" :context="widgetContext(game)" />
             </div>
             <div v-else-if="tab === 'lore'" class="rp-island__page" role="tabpanel" :aria-label="text('island.lore')">
+                <CardSettings v-if="game.frontend !== null" :view="game.frontend" @toggle="(on) => emit('card', on)" @grant="(grants) => emit('card-grant', grants)" @compat="(on) => emit('card-compat', on)" />
                 <div class="rp-budget">
                     <span class="rp-budget__text">{{ text("island.budget", {chars: game.lore.chars, limit: game.lore.limit}) }}</span>
                     <span class="rp-budget__track" aria-hidden="true"><span class="rp-budget__fill" :style="{width: `${share * 100}%`}" /></span>

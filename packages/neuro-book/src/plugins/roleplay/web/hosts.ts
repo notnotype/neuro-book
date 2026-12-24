@@ -10,9 +10,11 @@ import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
-import type {CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
+import type {CardReport} from "../shared/card-client";
+import type {CardGrants, CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
 import type {CustomRule, Rules} from "../shared/rules";
 import type {StateChange, StateTarget} from "../shared/state";
+import CardPlayPanel from "./components/CardPlayPanel.vue";
 import CardShelf from "./components/CardShelf.vue";
 import DeleteDialog from "./components/DeleteDialog.vue";
 import HarvestDialog from "./components/HarvestDialog.vue";
@@ -90,9 +92,40 @@ export function stageHost(desk: Desk): Component {
                     onModels: () => desk.openModels(),
                     onClearPicks: () => void store.act((remote, id) => remote.clearPicks({game: id})),
                     onHarvest: () => void store.openHarvest(),
-                });
+                }, {card: ({maxHeight}: {readonly maxHeight: number}) => cardPanel(desk, maxHeight)});
             };
         },
+    });
+}
+
+function cardPanel(desk: Desk, maxHeight: number) {
+    const {card, store} = desk;
+    const view = card.view.value;
+    if (view === null) return null;
+    return h(CardPlayPanel, {
+        // 一局一块：换局就从头开始。
+        key: store.game.value?.id ?? "",
+        view, maxHeight,
+        phase: card.phase.value,
+        html: card.html.value,
+        compat: "",
+        seed: card.seed.value,
+        run: card.run.value,
+        revision: card.revision.value,
+        asking: card.asking.value,
+        expanded: card.expanded.value,
+        call: card.call,
+        onOpen: () => card.open(),
+        onClose: () => card.close(),
+        "onUpdate:expanded": (value: boolean) => {
+            card.expanded.value = value;
+        },
+        onDecide: (grants: CardGrants, compat: boolean) => card.setGrants(grants, compat),
+        onDismiss: () => card.dismiss(),
+        onRestart: () => card.restart(),
+        onReport: (items: CardReport[]) => card.report(items),
+        onStop: () => card.stopped(),
+        onManage: () => desk.showLore(),
     });
 }
 
@@ -165,6 +198,9 @@ export function radarHost(desk: Desk): Component {
                 onDelete: (save: SaveView) => desk.ask({kind: "delete-save", save}),
                 onMode: (mode: Mode) => void store.act((remote, id) => remote.setMode({game: id, mode})),
                 onRuleset: (ruleset: string | null) => void store.act((remote, id) => remote.setRuleset({game: id, ruleset})),
+                onCard: (on: boolean) => (on ? desk.card.open() : desk.card.close()),
+                onCardGrant: (grants: CardGrants) => desk.card.setGrants(grants),
+                onCardCompat: (on: boolean) => desk.card.setCompat(on),
                 onRules: () => {
                     desk.rulesOpen.value = true;
                 },

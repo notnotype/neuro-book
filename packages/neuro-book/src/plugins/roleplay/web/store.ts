@@ -81,6 +81,11 @@ export interface RoleplayStore {
     act(work: (remote: RoleplayRemote, game: string) => Promise<{readonly ok: boolean}>): Promise<boolean>;
     /** 拿样文试一条规则；连不上时是 null，不打断正在写的规则。 */
     tryRule(rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string): Promise<RuleTrial | null>;
+    /** 卡片界面的调用与拦截报告：被挡下是平常的回答，连不上也只告诉卡片，不弹提示。 */
+    readonly cards: {
+        call(input: Parameters<RoleplayRemote["cardCall"]>[0]): ReturnType<RoleplayRemote["cardCall"]>;
+        report(input: Parameters<RoleplayRemote["cardReport"]>[0]): ReturnType<RoleplayRemote["cardReport"]>;
+    };
     deleteCard(card: string): Promise<boolean>;
     deleteGame(game: string): Promise<boolean>;
     renameGame(game: string, name: string): Promise<boolean>;
@@ -230,6 +235,11 @@ export function createRoleplayStore(ports: RoleplayStorePorts): RoleplayStore {
         async tryRule(rule, sample) {
             const result = await remote.tryRule({...rule, sample});
             return result.ok ? result.value : null;
+        },
+        cards: {
+            // 请模型写的那一项服务端自己限时一分钟，这里等得比它久一点。
+            call: (input) => remote.cardCall(input, {timeout: 90_000}),
+            report: (input) => remote.cardReport(input),
         },
         async deleteCard(card) {
             return (await run(remote.deleteCard({card}))).ok;

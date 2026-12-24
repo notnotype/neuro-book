@@ -10,6 +10,8 @@ import type {BoundText} from "nbook/shared/use-plugin-text";
 
 import zhCN from "../locales/zh-CN.json";
 import type {CardSummary, GameSummary, SaveView} from "../shared/contracts";
+import {createCardDesk} from "./card-desk";
+import type {CardDesk} from "./card-desk";
 import type {RoleplayStore} from "./store";
 import type {StageWidget} from "./widgets";
 
@@ -31,6 +33,8 @@ export interface Desk {
     readonly project: {readonly id: string; readonly title: string} | null;
     /** 别的插件贡献的界面。 */
     readonly widgets: Readonly<ShallowRef<readonly StageWidget[]>>;
+    /** 卡带来的网页。 */
+    readonly card: CardDesk;
     readonly islandTab: Ref<IslandTab>;
     readonly prompt: ShallowRef<Prompt | null>;
     /** 规则窗口开着。 */
@@ -54,6 +58,7 @@ export interface DeskPorts {
     readonly showStage: () => void;
     readonly copy: (text: string) => Promise<boolean>;
     readonly notify: (message: string, tone?: "success" | "error") => void;
+    readonly readPage: (card: string, signal: AbortSignal) => Promise<string | null>;
 }
 
 export function createDesk(store: RoleplayStore, project: Desk["project"], ports: DeskPorts, widgets: Desk["widgets"] = shallowRef([])): Desk {
@@ -67,8 +72,20 @@ export function createDesk(store: RoleplayStore, project: Desk["project"], ports
     const setDraft = (game: string, value: string): void => {
         drafts.value = {...drafts.value, [game]: value};
     };
+    /** 卡片填进去的最后一句：它再填一句时换掉这一句；玩家自己写的字不动，接在后面。 */
+    const filled = new Map<string, string>();
+    const card = createCardDesk(store, {
+        readPage: ports.readPage,
+        fill: (game, value) => {
+            const now = draftOf(game);
+            const fresh = now.trim() === "" || now === filled.get(game);
+            if (fresh) filled.set(game, value);
+            setDraft(game, fresh ? value : `${now}\n${value}`);
+        },
+    });
     return {
         ...ports,
+        card,
         store,
         project,
         widgets,
