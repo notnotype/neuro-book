@@ -5,7 +5,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {watch} from "node:fs";
-import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -661,6 +661,20 @@ describe("Spec workbench.editor 输出 22–25：文档协调与抢救", () => {
         result.lease.end({kind: "done", moved: [{from: "project://dir", to: "project://moved"}]});
         expect(await later).toEqual({ok: true});
         expect(await disk(at, "moved/c.md")).toBe("C2");
+    });
+
+    it("别的写入方在租约期间直接在磁盘上改名：监视先报旧文件没了，租约结束改到新地址后照常可写、可存", async () => {
+        const at = await world();
+        const document = await opened(at, "project://a.md");
+        const begun = await at.store.coordinator.begin(["project://a.md"]);
+        if (!begun.ok) throw new Error("没有取得租约");
+        await rename(join(at.scene.project, "a.md"), join(at.scene.project, "新名.md"));
+        await until(at, "旧文件没了", () => document.status.value === "deleted");
+        begun.lease.end({kind: "done", moved: [{from: "project://a.md", to: "project://新名.md"}]});
+        await until(at, "回到可写", () => document.writable.value);
+        at.store.commit(document, "v", document.revision.value, "接着写");
+        expect(await at.store.save(document)).toEqual({ok: true});
+        expect(await disk(at, "新名.md")).toBe("接着写");
     });
 
     it("未裁决输入或磁盘冲突的文档：租约被拒并列出", async () => {
