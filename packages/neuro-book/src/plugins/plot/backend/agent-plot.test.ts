@@ -1,5 +1,5 @@
 /**
- * eval 全局对象 `canon` 的 5 个内核编排方法 + 6 个剧情高阶方法集成测试（S3）：
+ * eval 全局对象 `canon` 的 5 个内核编排方法 + 10 个剧情高阶方法集成测试（S3）：
  * 覆盖项目租约获取与 finally 释放、`tmp:` 互引、因果筛选、非作者决策拒收（author-source-required）、
  * `requestId` 幂等重放与冲突（request-id-reused）、`write-unknown` 可恢复提示、以及目标/伏笔/秘密批写与懒启用 `know`。
  */
@@ -22,6 +22,8 @@ import type {ProjectsService} from "nbook/shared/projects";
 
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../shared/declarations";
 import {plotAuthorContract} from "../shared/author";
+import {plotChecksContract} from "../shared/checks";
+import {plotWorldContract} from "../shared/contracts";
 import {PLOT_OBJECT_CONTRIBUTIONS, PLOT_OBJECT_TOOL_IDS, plotObjectMethods} from "./agent-plot";
 import {remoteAuthor} from "./author";
 
@@ -34,6 +36,34 @@ const serverConsumer: RemoteConsumer = {
     generation: 1,
     via: null,
 };
+
+/**
+ * 视角句柄的替身：只记开了几个、关了几个，读条目时照 `onRead` 出事。读到的内容由 `plot.test.ts` 的真实合同测；开与关带没带调用方的信号
+ * 也记下来——带了的话，调用中止时链路会把“关掉”一起中止。
+ */
+function viewpointProbe() {
+    const open = new Set<string>();
+    const signals: (AbortSignal | undefined)[] = [];
+    let onRead: () => unknown = () => ({ok: true, value: {kind: "placeholder", id: "e1", text: "（一件他不知道的事）"}});
+    let sequence = 0;
+    const client = {
+        openViewpoint: async (_input: unknown, options: {signal?: AbortSignal}) => {
+            signals.push(options.signal);
+            const handle = `h${String(++sequence)}`;
+            open.add(handle);
+            return {ok: true, value: {handle}};
+        },
+        closeViewpoint: async ({handle}: {handle: string}, options: {signal?: AbortSignal}) => {
+            signals.push(options.signal);
+            open.delete(handle);
+            return {ok: true, value: null};
+        },
+        viewpointEntry: async () => onRead(),
+    };
+    return {client, open, signals, opened: () => sequence, onRead: (run: () => unknown) => {
+        onRead = run;
+    }};
+}
 
 function makeCtx() {
     return {
@@ -49,12 +79,14 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
     let service: WorldService;
     let acquired = 0;
     let released = 0;
+    let viewpoints: ReturnType<typeof viewpointProbe>;
     let injectWriteUnknown = false;
     let seq = 0;
-    let runTool: (id: string, args: Readonly<Record<string, unknown>>, invocation?: string) => Promise<ToolResult>;
+    let runTool: (id: string, args: Readonly<Record<string, unknown>>, invocation?: string, signal?: AbortSignal) => Promise<ToolResult>;
 
     beforeEach(async () => {
         tmp = await createTestTmpRoot("neuro-book-s3", "agent-plot");
+        viewpoints = viewpointProbe();
         acquired = 0;
         released = 0;
         injectWriteUnknown = false;
@@ -101,6 +133,9 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
                     if (contract.id === plotAuthorContract.id) {
                         return wrapMethods(authorImpl.methods as Record<string, (inp: unknown, ctx: RemoteMethodContext<never>) => Promise<unknown>>, false);
                     }
+                    if (contract.id === plotWorldContract.id) return viewpoints.client;
+                    // 体检的行为在真实的项目子进程里测（plot.test.ts），这里不会调到。
+                    if (contract.id === plotChecksContract.id) return {};
                     throw new Error(`unexpected contract ${contract.id}`);
                 },
             }),
@@ -132,9 +167,9 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
             allTools[id] = await def.create(session, {} as never);
         }
 
-        runTool = async (id, args, inv) => {
+        runTool = async (id, args, inv, signal) => {
             const ctx = {
-                signal: new AbortController().signal,
+                signal: signal ?? new AbortController().signal,
                 callId: `call-${String(++seq)}`,
                 invocation: inv ?? `inv-${String(seq)}`,
                 sessionId: "s1",
@@ -150,7 +185,7 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
         if (tmp !== "") await rm(tmp, {recursive: true, force: true});
     });
 
-    it("plot 声明的 6 个方法均挂载在 canon 且 defaultForAll 为 true，写方法 exclusive", () => {
+    it("plot 声明的 10 个方法均挂载在 canon 且 defaultForAll 为 true，写方法 exclusive", () => {
         const rows = PLOT_OBJECT_CONTRIBUTIONS.map((item) => {
             const decl = item.declaration as {global: {object: string; method: string}; effect: string; concurrency: string; defaultForAll: boolean};
             return [item.id, decl.global.object, decl.global.method, decl.effect, decl.concurrency, decl.defaultForAll];
@@ -162,9 +197,34 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
             [PLOT_OBJECT_TOOL_IDS.writeGoal, "canon", "writeGoal", "write", "exclusive", true],
             [PLOT_OBJECT_TOOL_IDS.writeForeshadow, "canon", "writeForeshadow", "write", "exclusive", true],
             [PLOT_OBJECT_TOOL_IDS.writeSecret, "canon", "writeSecret", "write", "exclusive", true],
+            [PLOT_OBJECT_TOOL_IDS.brief, "canon", "brief", "read", "shared", true],
+            [PLOT_OBJECT_TOOL_IDS.viewpoint, "canon", "viewpoint", "read", "shared", true],
+            [PLOT_OBJECT_TOOL_IDS.checkRecord, "canon", "checkRecord", "read", "shared", true],
+            [PLOT_OBJECT_TOOL_IDS.runCheck, "canon", "runCheck", "write", "exclusive", true],
         ]);
         // 没有所属作品的会话里 project 必填靠这个标记（permissions.md 输出 29）。
-        expect(PLOT_OBJECT_CONTRIBUTIONS.map((item) => (item.declaration as {book?: true}).book)).toEqual(Array(6).fill(true));
+        expect(PLOT_OBJECT_CONTRIBUTIONS.map((item) => (item.declaration as {book?: true}).book)).toEqual(Array(10).fill(true));
+    });
+
+    it("viewpoint：读成功、读失败、读时抛错、读到一半调用中止，视角句柄都关掉，租约都还掉；开与关不带调用方的信号", async () => {
+        const caller = new AbortController();
+        const read = (signal?: AbortSignal) => runTool(PLOT_OBJECT_TOOL_IDS.viewpoint, {viewer: null, entries: ["e1"]}, undefined, signal);
+        expect((await read()).status).toBeUndefined();
+        viewpoints.onRead(() => ({ok: false, code: "plot", detail: {code: "view-denied"}}));
+        expect(await read()).toMatchObject({status: "error", code: "view-denied"});
+        viewpoints.onRead(() => {
+            throw new Error("链路断了");
+        });
+        await expect(read()).rejects.toThrow("链路断了");
+        viewpoints.onRead(() => {
+            caller.abort();
+            return {ok: false, code: "unavailable", cause: "cancelled"};
+        });
+        expect((await read(caller.signal)).status).toBe("error");
+        expect(viewpoints.opened()).toBe(4);
+        expect(viewpoints.open.size).toBe(0);
+        expect(viewpoints.signals).toEqual(Array(8).fill(undefined));
+        expect(acquired).toBe(released);
     });
 
     it("chapters / writeChanges / changes：支持卷分组、tmp: 互引、standalone、requestId 幂等与冲突、以及 write-unknown 提示", async () => {

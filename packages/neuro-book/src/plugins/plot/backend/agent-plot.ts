@@ -1,35 +1,28 @@
 /**
- * `nbook.plot` 向 eval 全局对象 `canon` 追加的 6 个高阶剧情编排方法（docs/specs/canon/agent-tools.md 输出 23f）。
- *
- * 严格遵守跨插件单向边界（ADR 0041 / architecture.test.ts）：不深导入 `canon/backend/*`，只经 `canon/shared/contracts`、
- * `plot/shared/author` 与 `projectsKey` 取得会话项目租约并按 `{project: lease.id}` 路由远程调用，在 `finally` 释放租约。
+ * `nbook.plot` 向 eval 全局对象 `canon` 追加的高阶剧情方法（docs/specs/canon/agent-tools.md 输出 23f、23h）：账本与批写在这里，写前简报、视角
+ * 与章节体检在 `agent-plot-loop.ts`，两边共用的租约、失败与解析在 `agent-plot-common.ts`。
  * - 3 个读方法（`foreshadowing`、`secrets`、`goals`）设 `defaultForAll: true`；
  * - 3 个写方法（`writeGoal`、`writeForeshadow`、`writeSecret`）走常规写审批（`effect: "write"`），支持 `version` 与可选 `requestId` 幂等恢复。
  */
 
 import {Type} from "typebox";
-import type {TSchema} from "typebox";
 
-import {agentTool} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
-import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {Entry, Mark, Patch, ReadPosition, RelativeAt, Revision, StoryChange, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
-import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
-import type {CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
-import {BookParameter, bookSubjects, withBook} from "nbook/shared/book-ref";
-import type {BookRef, BookSession} from "nbook/shared/book-ref";
-import type {ProjectsService} from "nbook/shared/projects";
+import {BookParameter} from "nbook/shared/book-ref";
 
-import {plotAuthorContract} from "../shared/author";
-import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
+import type {PlotAuthorInput} from "../shared/author";
 import {COMPONENT_IDS, ENTRY_TYPES, MARK_IDS, PLOT_PLUGIN_ID} from "../shared/declarations";
+import {AnyRecord, At, failed, failureResult, json, latestPosition, makeMethod, Mode, parseAt, plotObjectTool, READ_CODES, resolveChapter, resolveEntryId, stampText, WRITE_CODES} from "./agent-plot-common";
+import type {PlotAgentServices, WorldCall} from "./agent-plot-common";
+import {LOOP_ACTIVATION, LOOP_CONTRIBUTIONS, LOOP_TOOL_IDS, loopMethods} from "./agent-plot-loop";
 
-const CANON_OBJECT = "canon";
+export type {PlotAgentServices} from "./agent-plot-common";
+
 const OPS_MAX = 50;
-const PROBLEMS_MAX = 20;
 const IMPACT_VALUES_MAX = 20;
 
 export const PLOT_OBJECT_TOOL_IDS = {
@@ -39,63 +32,14 @@ export const PLOT_OBJECT_TOOL_IDS = {
     writeGoal: `${PLOT_PLUGIN_ID}.agent.writeGoal`,
     writeForeshadow: `${PLOT_PLUGIN_ID}.agent.writeForeshadow`,
     writeSecret: `${PLOT_PLUGIN_ID}.agent.writeSecret`,
+    ...LOOP_TOOL_IDS,
 } as const;
-
-export interface PlotAgentServices {
-    readonly projects: ProjectsService | null;
-    readonly remote: ActivationContext["remote"];
-}
-
-type WorldCall = <M extends CanonMethod>(method: M, input: CanonInput<M>) => Promise<CanonResult<CanonOutputs[M]>>;
-type AuthorCall = <M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>) => Promise<CanonResult<Record<string, unknown>>>;
-
-const json = <T>(value: T): Record<string, JsonValue> => JSON.parse(JSON.stringify(value)) as Record<string, JsonValue>;
-
-const failed = (code: string, text: string, details: Record<string, JsonValue> = {}): ToolResult => ({
-    text,
-    status: "error",
-    code,
-    details: {code, ...details},
-});
 
 function parseBaseVersion(raw: unknown): number | null {
     if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0) return raw;
     if (typeof raw !== "string") return null;
     const match = /^\s*(\d+)(?:\s*[·.:]\s*[0-9a-f]{4,})?\s*$/u.exec(raw);
     return match === null ? null : Number(match[1]);
-}
-
-const stampText = (version: number, inputDigest?: string): string => (inputDigest === undefined ? String(version) : `${String(version)}·${inputDigest.slice(0, 12)}`);
-
-function parseAt(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string | undefined {
-    if (at === undefined || at === null) return undefined;
-    if (at === "initial") return {kind: "initial"};
-    if (typeof at === "object") {
-        const record = at as {chapter?: unknown; edge?: unknown; before?: unknown; after?: unknown; line?: unknown};
-        const line = typeof record.line === "string" && record.line !== "" ? {line: record.line} : {};
-        if (typeof record.before === "string" && record.before !== "") {
-            return {kind: "before", change: record.before, ...line};
-        }
-        if (typeof record.after === "string" && record.after !== "") {
-            return {kind: "after", change: record.after, ...line};
-        }
-        if (record.chapter !== undefined) {
-            const found = resolveChapter(record.chapter, chapters);
-            if (found === null) return `没有这一章：${String(record.chapter)}。章写 id 或从 1 数的序号，共 ${String(chapters.length)} 章。`;
-            return {kind: "chapter", chapter: found, edge: record.edge === "start" ? "start" : "end", ...line};
-        }
-    }
-    return "at 写 \"initial\"、{chapter, edge?, line?}、{before, line?} 或 {after, line?}。";
-}
-
-function resolveChapter(raw: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): string | null {
-    if (typeof raw === "number" && Number.isInteger(raw) && raw >= 1) return chapters[raw - 1]?.id ?? null;
-    if (typeof raw === "string") {
-        const direct = chapters.find((item) => item.id === raw);
-        if (direct !== undefined) return direct.id;
-        if (/^\d+$/u.test(raw)) return chapters[Number(raw) - 1]?.id ?? null;
-    }
-    return null;
 }
 
 function parseRelativeAt(raw: unknown): RelativeAt | string | undefined {
@@ -110,96 +54,6 @@ function parseRelativeAt(raw: unknown): RelativeAt | string | undefined {
 
 const isStoryTellingDraft = (telling: TellingDraft): boolean =>
     telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline");
-
-function fromAuthorRemote(raw: RemoteRaw): CanonResult<Record<string, unknown>> {
-    if (raw.ok) return {ok: true, value: raw.value as Record<string, unknown>};
-    const detail = raw.detail;
-    const code = detail !== null && typeof detail === "object" && typeof (detail as {code?: unknown}).code === "string"
-        ? (detail as {code: string}).code
-        : raw.code;
-    return {ok: false, failure: {code, ...(detail !== null && typeof detail === "object" ? (detail as Record<string, unknown>) : {})}};
-}
-
-function failureResult(failure: CanonFailure, requestId?: string): ToolResult {
-    const rawProblems = Array.isArray(failure.problems) ? failure.problems : [];
-    const problems = rawProblems.slice(0, PROBLEMS_MAX).flatMap((item): JsonValue[] => {
-        if (item === null || typeof item !== "object") return [];
-        const record = item as {code?: unknown; message?: unknown; path?: unknown};
-        return [{
-            code: typeof record.code === "string" ? record.code : failure.code,
-            message: typeof record.message === "string" ? record.message : "",
-            ...(typeof record.path === "string" ? {path: record.path} : {}),
-        }];
-    });
-    const extra = rawProblems.length > PROBLEMS_MAX ? `（另有 ${String(rawProblems.length - PROBLEMS_MAX)} 条）` : "";
-    const detailText = problems.slice(0, 5).map((item) => {
-        const rec = item as {code: string; message: string; path?: string};
-        return `${rec.path === undefined ? "" : `${rec.path}: `}${rec.message || rec.code}`;
-    }).join("；");
-    const recovery = failure.code === "write-unknown" && requestId !== undefined
-        ? `（结局不明，可用同一 requestId "${requestId}" 重试或调 canon.history 核对）`
-        : "";
-    const text = `操作失败（${failure.code}）${detailText === "" ? "" : `：${detailText}`}${extra}${recovery}`;
-    return failed(failure.code, text, {
-        ...(problems.length === 0 ? {} : {problems}),
-        ...(failure.code === "write-unknown" && requestId !== undefined ? {requestId} : {}),
-    });
-}
-
-/** 结果文字行首标“作品：<短名>｜”（agent-tools.md 输出 29）：写入总标，读取只在显式写了 `project` 的成功结果上标。 */
-function marked(book: BookRef, effect: "read" | "write", result: ToolResult): ToolResult {
-    if (effect === "read" && (result.status === "error" || !book.explicit)) return result;
-    return {...result, text: `作品：${book.name}｜${result.text}`};
-}
-
-/** 经 `book-ref` 取得项目租约并按租约路由远程调用，`finally` 保证归还租约（agent-tools.md 输出 1、23f、27–29）。 */
-async function withProject(
-    services: PlotAgentServices,
-    session: BookSession,
-    args: Readonly<Record<string, unknown>>,
-    signal: AbortSignal,
-    effect: "read" | "write",
-    run: (world: WorldCall, author: AuthorCall) => Promise<ToolResult>,
-): Promise<ToolResult> {
-    return withBook<ToolResult>(services.projects, session, args["project"], signal, async (book, lease) => {
-        const worldClient = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
-        const authorClient = services.remote.use(plotAuthorContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
-        const world: WorldCall = async (method, input) => fromRemote(await worldClient[method]!(input, {signal}));
-        const author: AuthorCall = async (method, input) => fromAuthorRemote(await authorClient[method]!(input, {signal}));
-        return marked(book, effect, await run(world, author));
-    }, (code, text) => failed(code, text));
-}
-
-const ENTRY_ID = /^e\d+$/u;
-
-async function resolveEntryId(
-    world: WorldCall,
-    raw: string,
-    position: ReadPosition,
-    keys: ReadonlyMap<string, string>,
-    expectedKinds?: readonly string[],
-): Promise<{readonly id: string} | {readonly error: string}> {
-    if (raw.startsWith("tmp:")) return {id: raw};
-    if (raw.startsWith("$")) {
-        const mapped = keys.get(raw.slice(1));
-        return mapped === undefined ? {error: `没有同批代号 ${raw}。`} : {id: mapped};
-    }
-    if (ENTRY_ID.test(raw)) {
-        const read = await world("object", {ref: {kind: "entry", id: raw}});
-        if (read.ok && read.value.object !== null) {
-            const entry = read.value.object as Entry;
-            if (entry.deleted === true) return {error: `条目 ${raw} 已删除。`};
-            if (expectedKinds !== undefined && !expectedKinds.includes(entry.type)) return {error: `条目 ${raw} 的种类是“${entry.type}”，不是 ${expectedKinds.join("/") }。`};
-            return {id: raw};
-        }
-    }
-    const found = await world("findEntries", {query: raw, ...(expectedKinds === undefined ? {} : {kinds: [...expectedKinds]}), position, limit: 10});
-    if (!found.ok) return {error: `查找条目“${raw}”失败：${found.failure.code}`};
-    const exact = found.value.items.filter((item) => item.name === raw || item.matchedAlias === raw);
-    if (exact.length === 1) return {id: exact[0]!.id};
-    if (exact.length > 1) return {error: `“${raw}”对应多个条目：${exact.map((item) => `${item.id} ${item.name}`).join("；")}，请写 id。`};
-    return {error: `没有找到叫“${raw}”的条目。`};
-}
 
 function summarizeImpact(revision: Revision | null, reason?: string): JsonValue {
     if (revision === null) {
@@ -304,39 +158,6 @@ function refKey(raw: string): string {
 
 /* ---------- Schema 与工具声明 ---------- */
 
-const At = Type.Optional(Type.Union([
-    Type.Literal("initial"),
-    Type.Object({
-        chapter: Type.Union([Type.String(), Type.Integer()]),
-        edge: Type.Optional(Type.Union([Type.Literal("start"), Type.Literal("end")])),
-        line: Type.Optional(Type.String()),
-    }, {additionalProperties: false}),
-    Type.Object({
-        before: Type.String({minLength: 1}),
-        line: Type.Optional(Type.String()),
-    }, {additionalProperties: false}),
-    Type.Object({
-        after: Type.String({minLength: 1}),
-        line: Type.Optional(Type.String()),
-    }, {additionalProperties: false}),
-]));
-const Mode = Type.Optional(Type.Union([Type.Literal("actual"), Type.Literal("planned")]));
-
-const FailureDetails: Record<string, unknown> = {...Type.Object({
-    code: Type.String(),
-    item: Type.Optional(Type.Integer()),
-    requestId: Type.Optional(Type.String()),
-    problems: Type.Optional(Type.Array(Type.Object({
-        code: Type.String(),
-        message: Type.String(),
-        path: Type.Optional(Type.String()),
-    }, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
-}, {additionalProperties: false})};
-
-const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "cancelled", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "stopping"] as const;
-const WRITE_CODES = [...READ_CODES, "no-version", "bad-version", "bad-edit", "no-edits", "too-large", "stale-read", "version-conflict", "validation-failed", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "request-id-reused", "author-source-required", "author-source-invalid"] as const;
-const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
-
 const ImpactSummary = Type.Object({
     available: Type.Boolean(),
     complete: Type.Boolean(),
@@ -357,31 +178,6 @@ const WriteReturns = Type.Object({
     ids: Type.Record(Type.String(), Type.String()),
     impact: ImpactSummary,
 }, {additionalProperties: false});
-
-const plotObjectTool = (
-    id: string,
-    method: string,
-    description: string,
-    effect: "read" | "write",
-    parameters: TSchema,
-    returns: TSchema,
-    codes: readonly string[],
-    defaultForAll: boolean,
-) => agentTool(id, {
-    description,
-    parameters: {...parameters},
-    returns: {...returns},
-    errors: errorsFor(codes),
-    global: {object: CANON_OBJECT, method},
-    version: "1",
-    book: true,
-    effect,
-    concurrency: effect === "read" ? "shared" : "exclusive",
-    group: "剧情",
-    defaultForAll,
-    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
-    external: true,
-});
 
 const ForeshadowingArgs = Type.Object({
     at: At,
@@ -423,8 +219,6 @@ const WriteBatchArgs = (opsDesc: string) => Type.Object({
     ops: Type.Array(Type.Object({op: Type.String()}, {additionalProperties: true}), {minItems: 1, maxItems: OPS_MAX, description: opsDesc}),
     project: BookParameter,
 }, {additionalProperties: false});
-
-const AnyRecord = Type.Record(Type.String(), Type.Unknown());
 
 const foreshadowingDecl = plotObjectTool(
     PLOT_OBJECT_TOOL_IDS.foreshadowing,
@@ -494,6 +288,7 @@ export const PLOT_OBJECT_CONTRIBUTIONS = [
     writeGoalDecl.contribution,
     writeForeshadowDecl.contribution,
     writeSecretDecl.contribution,
+    ...LOOP_CONTRIBUTIONS,
 ] as const;
 
 export const PLOT_OBJECT_ACTIVATION = [
@@ -503,27 +298,10 @@ export const PLOT_OBJECT_ACTIVATION = [
     writeGoalDecl.activationEvent,
     writeForeshadowDecl.activationEvent,
     writeSecretDecl.activationEvent,
+    ...LOOP_ACTIVATION,
 ] as const;
 
 /* ---------- 读方法实现 ---------- */
-
-function latestPosition(chapters: readonly {readonly id: string}[]): ReadPosition {
-    const last = chapters.at(-1);
-    return last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last.id, edge: "end"};
-}
-
-function makeMethod(
-    services: PlotAgentServices,
-    effect: "read" | "write",
-    run: (world: WorldCall, author: AuthorCall, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>,
-): AgentToolImplementation {
-    return {
-        subjects: bookSubjects,
-        create: (session) => ({
-            execute: async (args, ctx) => withProject(services, session, args, ctx.signal, effect, (world, author) => run(world, author, args, session, ctx.invocation)),
-        }),
-    };
-}
 
 function foreshadowingMethod(services: PlotAgentServices): AgentToolImplementation {
     return makeMethod(services, "read", async (world, author, args) => {
@@ -1331,5 +1109,6 @@ export function plotObjectMethods(services: PlotAgentServices): Readonly<Record<
         [PLOT_OBJECT_TOOL_IDS.writeGoal]: writeGoalMethod(services),
         [PLOT_OBJECT_TOOL_IDS.writeForeshadow]: writeForeshadowMethod(services),
         [PLOT_OBJECT_TOOL_IDS.writeSecret]: writeSecretMethod(services),
+        ...loopMethods(services),
     };
 }
