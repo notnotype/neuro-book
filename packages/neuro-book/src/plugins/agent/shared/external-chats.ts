@@ -25,6 +25,65 @@ const FailureSchema = Type.Object({
 }, {additionalProperties: false});
 export type ChatFailure = {readonly code: ChatFailureCode; readonly detail?: string; readonly resetsAt?: number};
 
+const Nullable = Type.Union([Type.Null(), Type.String()]);
+
+/** 账号用得了的一个模型。`efforts` 是它支持的思考等级（照 Codex 给的次序），不支持思考等级的是空数组。 */
+const CodexModelSchema = Type.Object({id: Type.String(), name: Type.String(), efforts: Type.Array(Type.String()), defaultEffort: Nullable, isDefault: Type.Boolean()}, {additionalProperties: false});
+export type CodexModel = Static<typeof CodexModelSchema>;
+
+/** 选了哪个模型、哪一档思考等级；null 是没有选，跟着后面的来源。 */
+const RuntimePickSchema = Type.Object({model: Nullable, effort: Nullable}, {additionalProperties: false});
+export type RuntimePick = Static<typeof RuntimePickSchema>;
+
+/** Codex 给的模型清单与用户在 Codex 自己的配置里写的那一份。用自己的服务商（不是 OpenAI 账号）时清单为空。 */
+const CodexCatalogSchema = Type.Object({models: Type.Array(CodexModelSchema), configured: RuntimePickSchema}, {additionalProperties: false});
+export type CodexCatalog = Static<typeof CodexCatalogSchema>;
+
+/**
+ * 实际用哪个模型与思考等级：`picks` 从最优先的来源排起（这场对话选的、设置里的默认），最后是 Codex 自己的配置与清单的缺省项。
+ * 清单里没有的模型、所选模型不支持的等级跳过，接着看下一个来源，所以交给 Codex 的总是账号用得了的。清单为空时没有东西可核对，
+ * 照 Codex 自己的配置来。服务端发话与界面显示用同一份算法。
+ */
+export function resolveRuntime({models, configured}: CodexCatalog, picks: readonly RuntimePick[]): RuntimePick {
+    if (models.length === 0) return {model: configured.model, effort: null};
+    const sources = [...picks, configured];
+    const model = sources.map((pick) => models.find(({id}) => id === pick.model)).find((found) => found !== undefined) ?? models.find(({isDefault}) => isDefault) ?? models[0]!;
+    return {model: model.id, effort: sources.map(({effort}) => effort).find((effort) => effort !== null && model.efforts.includes(effort)) ?? model.defaultEffort};
+}
+
+/**
+ * 套餐额度：`limits` 一项是一组限额，第一项是 Codex 的主限额（没有名字），其余是个别模型另算的。窗口多长由 `minutes` 说（300 是 5 小时，
+ * 10080 是一周），各套餐不一样，不能写死。`none`：这个账号没有套餐额度（按 API 用量计费等）；`failed`：这次没有取到。
+ */
+const CodexUsageSchema = Type.Union([
+    Type.Object({
+        state: Type.Literal("ready"),
+        limits: Type.Array(Type.Object({
+            name: Nullable,
+            windows: Type.Array(Type.Object({minutes: Type.Union([Type.Null(), Type.Number()]), usedPercent: Type.Number(), resetsAt: Type.Union([Type.Null(), Type.Number()])}, {additionalProperties: false})),
+        }, {additionalProperties: false})),
+    }, {additionalProperties: false}),
+    Type.Object({state: Type.Literal("none")}, {additionalProperties: false}),
+    Type.Object({state: Type.Literal("failed"), detail: Type.String()}, {additionalProperties: false}),
+]);
+export type CodexUsage = Static<typeof CodexUsageSchema>;
+export type CodexUsageWindow = Extract<CodexUsage, {state: "ready"}>["limits"][number]["windows"][number];
+
+const CodexOverviewSchema = Type.Object({
+    /** 找到的程序；没找到为 null。 */
+    executable: Nullable,
+    version: Nullable,
+    /** 用不了的原因；能用时为 null。用不了时下面几项都是空的。 */
+    failure: Type.Union([Type.Null(), FailureSchema]),
+    /** `email` 与 `plan` 是 Codex 报的，只给用户自己看，不存盘、不进诊断。 */
+    account: Type.Union([Type.Null(), Type.Object({kind: Type.Union([Type.Literal("chatgpt"), Type.Literal("api-key"), Type.Literal("other")]), email: Nullable, plan: Nullable}, {additionalProperties: false})]),
+    catalog: CodexCatalogSchema,
+    usage: CodexUsageSchema,
+    /** 什么时候取的（毫秒）。 */
+    at: Type.Number(),
+}, {additionalProperties: false});
+export type CodexOverview = Static<typeof CodexOverviewSchema>;
+
 export type TurnOutcome = "completed" | "stopped" | "failed" | "interrupted";
 export type ApprovalOutcome = "allowed" | "denied" | "expired" | "cancelled" | "stopping" | "disabled";
 
@@ -67,6 +126,8 @@ const ChatItemSchema = Type.Object({
     unread: Type.Boolean(),
     archived: Type.Boolean(),
     updatedAt: Type.Number(),
+    /** 这场对话选的模型与思考等级；还没有定下时为 null。 */
+    pick: RuntimePickSchema,
 }, {additionalProperties: false});
 export type ChatItem = Static<typeof ChatItemSchema>;
 
@@ -76,19 +137,24 @@ const Chat = {chat: Type.String({pattern: CHAT_ID_PATTERN})};
 const ById = Type.Object(Chat, {additionalProperties: false});
 const NotFound = {"not-found": NoDetail} as const;
 const Stopping = {"agent-stopping": NoDetail} as const;
+/** 模型与等级的名字以后会有新的，只限长度；有没有、支不支持在用的时候按清单核对。 */
+const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 200})]);
+const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
 const methods = {
     /** 找到并启动 Codex、核对登录。失败也是结果，不是合同失败。 */
     prepare: {
         input: None,
-        output: Type.Union([Type.Object({ok: Type.Literal(true), model: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
+        output: Type.Union([Type.Object({ok: Type.Literal(true), catalog: CodexCatalogSchema}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
         effect: "write",
         errors: Stopping,
     },
+    /** 设置页与额度弹层看的全貌。`reconnect`：没有对话在跑时先重启 Codex，刚装的版本、刚换的账号才认得到。 */
+    overview: {input: Type.Object({reconnect: Type.Boolean()}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})])}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
         errors: {...Stopping, "project-not-found": NoDetail},
@@ -99,6 +165,8 @@ const methods = {
         effect: "write",
         errors: {...NotFound, ...Stopping, running: NoDetail, archived: NoDetail},
     },
+    /** 换这场对话的模型与思考等级，下一轮起用；在跑时也能换。 */
+    configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: NotFound},
     stop: {input: ById, output: None, effect: "write", errors: NotFound},
     rename: {input: Type.Object({...Chat, title: Type.String({maxLength: 2000})}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, "invalid-title": NoDetail}},
     archive: {input: Type.Object({...Chat, archived: Type.Boolean()}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, running: NoDetail}},

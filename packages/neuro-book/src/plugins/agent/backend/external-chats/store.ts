@@ -13,7 +13,7 @@ import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
 import {CHAT_ID_PATTERN} from "../../shared/external-chats";
-import type {ChatEvent, ChatRecordItem} from "../../shared/external-chats";
+import type {ChatEvent, ChatRecordItem, RuntimePick} from "../../shared/external-chats";
 
 const HeaderSchema = Type.Object({
     schema: Type.Literal(1),
@@ -24,6 +24,9 @@ const HeaderSchema = Type.Object({
     project: Type.Union([Type.String(), Type.Null()]),
     /** 派出它的会话 id。第一版没有入口写它，留给以后挂到 Bot 或聊天下面。 */
     caller: Type.Optional(Type.String()),
+    /** 这场对话选的模型与思考等级；没有这两项的是还没定下（包括加这两项之前建的）。 */
+    model: Type.Optional(Type.String()),
+    effort: Type.Optional(Type.String()),
     title: Type.String(),
     createdAt: Type.Number(),
     updatedAt: Type.Number(),
@@ -140,9 +143,12 @@ export async function loadChats(root: string, report: Report): Promise<ChatRecor
     return chats.filter((chat) => chat !== null);
 }
 
-export function createChat(root: string, options: {readonly project: string | null; readonly now: number}, report: Report): ChatRecord {
+/** 会话头里没有选的写成没有这个键。 */
+export const pickPatch = ({model, effort}: RuntimePick): Pick<ChatHeader, "model" | "effort"> => ({model: model ?? undefined, effort: effort ?? undefined});
+
+export function createChat(root: string, options: {readonly project: string | null; readonly pick: RuntimePick; readonly now: number}, report: Report): ChatRecord {
     const id = `chat-${crypto.randomUUID()}`;
-    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: "codex", thread: null, project: options.project, title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
+    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: "codex", thread: null, project: options.project, ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
     chat.update({});
     return chat;
 }

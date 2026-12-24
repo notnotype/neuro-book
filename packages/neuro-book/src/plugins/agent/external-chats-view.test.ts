@@ -10,6 +10,7 @@ import {join} from "node:path";
 
 import type {AssistantMessageView} from "@notnotype/nb-agent-ui";
 import type {TextRef} from "@notnotype/nb-ui/text";
+import {shallowRef} from "vue";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -23,6 +24,7 @@ import type {TestWindowClient} from "nbook/server/testing/window-client";
 
 import {externalApprovalsContract} from "./shared/external-approvals";
 import {externalChatsContract} from "./shared/external-chats";
+import type {RuntimePick} from "./shared/external-chats";
 import {agentSessionsContract} from "./shared/remote";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
@@ -35,6 +37,8 @@ let tmp = "";
 let server: RunningServer;
 let codex: FakeCodex;
 let book = {id: "", path: ""};
+/** 窗口读到的设置默认；响应式，同产品里的设置服务。 */
+const defaults = shallowRef<RuntimePick>({model: null, effort: null});
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-external-chats", "view");
@@ -132,7 +136,8 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         copy: () => undefined,
         openLink: (href) => void opened.push(href),
         openAddress: (address) => void opened.push(address),
-        openLocation: () => void opened.push("location"),
+        openManager: () => void opened.push("manager"),
+        defaults: () => defaults.value,
         notify: (message) => void notices.push(message.key),
         report: (code, message) => fail(`${code}: ${message}`),
     });
@@ -145,7 +150,10 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
     return window;
 }
 
-beforeEach(async () => await codex.behave({}));
+beforeEach(async () => {
+    await codex.behave({});
+    defaults.value = {model: null, effort: null};
+});
 afterEach(() => {
     for (const window of live.splice(0)) window.close();
 });
@@ -272,6 +280,80 @@ describe("能不能用", () => {
         say(chats, "你好");
         await answered(chats, 2);
         expect(replies(chats).at(-1)!.status).toBe("done");
+    }, 60_000);
+});
+
+describe("模型与思考等级", () => {
+    const composer = (chats: ExternalChats) => {
+        const {modelKey, thinking, thinkingLevels} = chats.ctx.value.composer;
+        return {modelKey, thinking, thinkingLevels};
+    };
+    const lastTurn = async () => {
+        const params = (await codex.requests("turn/start")).at(-1)!.params;
+        return [params["model"], params["effort"]];
+    };
+
+    test("新对话里先选好，第一句就用它；换了下一句起用；重新打开、另一个窗口看到的都是它", async () => {
+        const memory: Memory = {drafts: new Map(), recent: null};
+        const {chats, close} = await openWindow(memory);
+        chats.setVisible(SEEN);
+        await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
+        expect(composer(chats)).toEqual({modelKey: "fake-large", thinking: "medium", thinkingLevels: ["low", "medium", "high", "xhigh"]});
+        chats.act({type: "model.set", modelKey: "fake-quick"});
+        chats.act({type: "thinking.set", level: "low"});
+        expect(composer(chats)).toEqual({modelKey: "fake-quick", thinking: "low", thinkingLevels: ["low", "medium"]});
+        say(chats, "你好");
+        await answered(chats, 1);
+        expect(await lastTurn()).toEqual(["fake-quick", "low"]);
+
+        chats.act({type: "model.set", modelKey: "fake-large"});
+        chats.act({type: "thinking.set", level: "xhigh"});
+        expect(composer(chats)).toMatchObject({modelKey: "fake-large", thinking: "xhigh"});
+        say(chats, "再来");
+        await answered(chats, 2);
+        expect(await lastTurn()).toEqual(["fake-large", "xhigh"]);
+
+        // 下一场新对话不带着上一场选的。
+        chats.act({type: "session.create"});
+        expect(composer(chats)).toMatchObject({modelKey: "fake-large", thinking: "medium"});
+        close();
+        const again = await openWindow(memory);
+        again.chats.setVisible(SEEN);
+        const id = again.chats.list.items.value[0]!.id;
+        again.chats.act({type: "session.select", sessionId: id});
+        await until("读回来了", () => again.chats.ctx.value.messages.length > 0 && again.chats.ctx.value.composer.thinking === "xhigh");
+        expect(composer(again.chats)).toMatchObject({modelKey: "fake-large"});
+    }, 60_000);
+
+    test("没有思考等级的模型不给档位；设置里的默认只管新对话", async () => {
+        const {chats, opened} = await openWindow();
+        chats.setVisible(SEEN);
+        await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
+        chats.act({type: "model.set", modelKey: "fake-small"});
+        expect(composer(chats)).toEqual({modelKey: "fake-small", thinking: null, thinkingLevels: []});
+        say(chats, "你好");
+        await answered(chats, 1);
+        expect(await lastTurn()).toEqual(["fake-small", undefined]);
+        await until("定下来了", () => composer(chats).modelKey === "fake-small");
+        defaults.value = {model: "fake-quick", effort: "low"};
+        expect(composer(chats)).toMatchObject({modelKey: "fake-small"});
+        chats.act({type: "session.create"});
+        expect(composer(chats)).toMatchObject({modelKey: "fake-quick", thinking: "low"});
+        chats.act({type: "model.manage"});
+        expect(opened).toEqual(["manager"]);
+    }, 60_000);
+
+    test("设置里查到能用了：对话里的提示收起、有模型可选；额度取不到不影响说话", async () => {
+        await codex.behave({loggedOut: true});
+        const {chats} = await openWindow();
+        chats.setVisible(SEEN);
+        await until("提示卡", () => chats.ctx.value.availability.status === "profile-unavailable");
+        expect(chats.ctx.value.composer.models).toEqual([]);
+        await codex.behave({limitsFail: true});
+        await chats.codex.load({reconnect: true});
+        expect(chats.codex.overview.value).toMatchObject({failure: null, usage: {state: "failed"}});
+        expect(chats.ctx.value.availability.status).toBe("ready");
+        expect(chats.ctx.value.composer.models).toHaveLength(3);
     }, 60_000);
 });
 

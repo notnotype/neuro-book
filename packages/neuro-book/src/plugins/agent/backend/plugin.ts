@@ -258,6 +258,7 @@ export const agentBackendPlugin: PluginDefinition = {
                 clock,
                 env: process.env,
                 executable: () => settings.get(agentSettings.settings.codexPath),
+                defaults: () => ({model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
                 endpoint: () => {
                     const origin = address.status === "resolved" ? address.instance.origin() : null;
                     return origin === null ? null : mcpUrl(origin);
