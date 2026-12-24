@@ -61,6 +61,8 @@ const GameSchema = Type.Object({
     project: Type.Union([Text, Type.Null()]),
     // 下面几项是后加的：没有它们的局照样读，格式版本不变。
     epochs: Type.Optional(Type.Array(EpochSchema)),
+    /** 每一段上次选中的后续；键是父段的 id，最早一段的键是空串。 */
+    activeChildByParent: Type.Optional(Type.Record(Text, Text)),
 });
 export type Game = Static<typeof GameSchema>;
 

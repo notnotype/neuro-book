@@ -41,7 +41,7 @@ const EXTRACT_RULES = `你帮作者从一段故事里整理设定。只整理原
 把结果用 answer 工具交回：每条有名字、种类（人物、地点、物品、组织之一）和一段说明；没有可整理的就交回空列表。`;
 export {EXTRACT_RULES};
 
-const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情";
+const TAGS = "资料|人物|性格|场景|范例|玩家|设定|作品设定|旁白|原文|前情|要求";
 const FAKE_TAG = new RegExp(`[<＜]\\s*(/?)\\s*(${TAGS})(?=[\\s>＞/])`, "gu");
 
 /** 把文字里伪造的边界标记换成不成标记的写法。 */
@@ -64,6 +64,8 @@ export interface HostPromptInput {
     readonly recap: string;
     /** 前情之后的走向，含这一轮的发言。 */
     readonly history: readonly GameNode[];
+    /** 重来时玩家的一句要求；没有是空串。 */
+    readonly hint: string;
 }
 
 export interface HostPrompt {
@@ -109,6 +111,7 @@ export function hostPrompt(input: HostPromptInput): HostPrompt {
         input.moving.length === 0 ? "" : `这一段可能用到的设定：\n${lore(input.moving)}`,
         input.world.length === 0 ? "" : `作者的作品里相关的设定：\n${input.world.map((note) => `<作品设定 名字="${attribute(neutral(note.name))}">\n${neutral(note.text)}\n</作品设定>`).join("\n")}`,
         answering ? messageOf(last).text : last === undefined ? "开始这场扮演。" : "接着往下写。",
+        input.hint === "" ? "" : `这一段重写一遍，照这个要求：\n${block("要求", input.hint)}`,
     ]);
     return {
         messages: [{role: "user", text: fixed}, ...(recap === "" ? [] : [{role: "user" as const, text: recap}]), ...history, {role: "user", text: tail}],

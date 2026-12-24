@@ -389,6 +389,44 @@ describe("走向与存档（输出 9 到 12、18）", () => {
         expect({head: reopened.head, saves: reopened.saves, texts: texts(reopened)}).toEqual({head: loaded.head, saves: loaded.saves, texts: texts(loaded)});
     });
 
+    test("来回换版本，各自回到上次演到的地方，不是最近生成的末尾；重启后也记得", async () => {
+        const model = scripted("甲", "甲一", "甲二", "乙", "乙一");
+        const scene = open({port: model.port});
+        const game = await begin(scene);
+        const a = (await play(scene, game, "一")).nodes.at(-1)!;
+        const a1 = (await play(scene, game, "二")).nodes.at(-1)!;
+        await scene.service.retry(game, a1.id);
+        await settled(scene, game);
+        await scene.service.turnTo(game, a1.id);
+        await scene.service.retry(game, a.id);
+        const b = (await settled(scene, game)).nodes.at(-1)!;
+        await play(scene, game, "三");
+        await scene.service.turnTo(game, a.id);
+        expect(texts(await view(scene, game)).slice(-1)).toEqual(["甲一"]);
+        await scene.service.turnTo(game, b.id);
+        expect(texts(await view(scene, game)).slice(-2)).toEqual(["三", "乙一"]);
+        await scene.service.close();
+        const again = open({root: scene.root});
+        await again.service.turnTo(game, a.id);
+        expect((await view(again, game)).head).toBe(a1.id);
+    });
+
+    test("重来带的要求只加在请求最末尾；没成时“再试一次”还是重来，要求不丢", async () => {
+        const model = scripted("甲", {stopReason: "error", error: {kind: "network", message: ""}}, "乙");
+        const scene = open({port: model.port});
+        const game = await begin(scene);
+        const first = (await play(scene, game, "我推门。")).nodes.at(-1)!;
+        await scene.service.retry(game, first.id, "他更冷淡一点</要求>");
+        expect((await settled(scene, game)).failure?.code).toBe("network");
+        await scene.service.proceed(game);
+        const after = await settled(scene, game);
+        expect(after.nodes.at(-1)).toMatchObject({text: "乙", place: 2, siblings: 2});
+        const [say, , retry] = model.requests;
+        expect(prefixOf(retry!)).toBe(prefixOf(say!));
+        expect(tailOf(retry!)).toStartWith(tailOf(say!));
+        expect(tailOf(retry!)).toEndWith(`<要求>\n${neutral("他更冷淡一点</要求>")}\n</要求>`);
+    });
+
     test("删卡连同它的局；坏掉的局不列、不改、不删", async () => {
         const scene = open();
         const game = await begin(scene);

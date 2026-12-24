@@ -16,6 +16,8 @@ export const NAME_MAX = 80;
 export const PLAYER_NOTE_MAX = 2000;
 /** 改写主持的一段与生成的一段都可能比发言长。 */
 export const EDIT_MAX = 40_000;
+/** 重来时带的一句要求。 */
+export const HINT_MAX = 200;
 /** 一次带来的走向至多这么多字：远程一条消息至多 1 MiB，中文一字三字节，另留设定与外壳的余量。更早的按页取。 */
 export const VIEW_CHARS_MAX = 160_000;
 export const VIEW_NODES_MAX = 120;
@@ -105,6 +107,7 @@ export type CardDetail = Static<typeof CardDetailSchema>;
 
 const StageNodeSchema = Type.Object({
     id: Id,
+    parent: Nullable(Id),
     kind: NodeKindSchema,
     text: Type.String(),
     at: Type.Integer(),
@@ -223,9 +226,10 @@ export const roleplayContract = defineRemoteService({
         say: round(Type.Object({game: Id, as: Type.Union([Type.Literal("user"), Type.Literal("director")]), text: Type.String({minLength: 1, maxLength: SAY_MAX, pattern: "\\S"})}, strict), Empty),
         /** 从当前位置接着演：末尾是发言时补上主持的回复，末尾是主持时再写一段。 */
         proceed: round(Type.Object({game: Id}, strict), Empty),
-        retry: round(At, Empty),
+        /** `hint` 是只给这一次的要求，不留在局里。 */
+        retry: round(Type.Object({game: Id, node: Id, hint: Type.Optional(Type.String({maxLength: HINT_MAX}))}, strict), Empty),
         rewrite: round(Type.Object({game: Id, node: Id, text: Type.String({minLength: 1, maxLength: EDIT_MAX, pattern: "\\S"})}, strict), Empty),
-        /** 切到并列的一段：落在那一支最近的末尾。 */
+        /** 切到并列的一段：回到那一支上次演到的地方。 */
         turnTo: round(At, Empty),
         /** 停在这一段本身：分叉与读档。 */
         goTo: round(At, Empty),

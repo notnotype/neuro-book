@@ -98,7 +98,10 @@
         "saveEdit": "Save as another version",
         "saveAndReply": "Save and get a new reply",
         "editLabel": "Rewrite this part",
-        "actions": "Actions for this part"
+        "actions": "Actions for this part",
+        "retryWith": "Redo with a note",
+        "hint": "For example: make him colder",
+        "hintLabel": "Note for the redo"
     },
     "composer": {
         "user": "In character",

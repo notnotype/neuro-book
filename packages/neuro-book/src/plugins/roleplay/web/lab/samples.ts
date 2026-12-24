@@ -15,7 +15,7 @@ export const GAMES: GameSummary[] = [
 ];
 export const LIBRARY: Library = {cards: CARDS, games: GAMES};
 
-const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], ...extra});
+const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], ...extra});
 export const OPENING = node("n-1", "opening", "雾从堤外漫上来的时候，灯塔的门是虚掩着的。\n\n沈砚没有抬头，只把第二只茶杯推到桌子对面。“你来得比信上说的早。”");
 export const SAID = node("n-2", "user", "我把滴水的油纸伞倚在门边，没有坐下。“信是谁寄的？”");
 export const DIRECTED = node("n-3", "director", "让灯在这一段里灭一次，先别解释原因。");

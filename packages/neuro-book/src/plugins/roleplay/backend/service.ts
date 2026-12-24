@@ -27,7 +27,7 @@ import {answerText, answerTool, callModel, failureOf, hostKey, REPLY_TOKENS, scr
 import type {Resolved} from "./model-call";
 import {EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, speakerOf} from "./prompt";
 import type {Epoch, Game, GameNode, Report, RoleplayStore, StoredCard} from "./store";
-import {excerptOf, latestLeaf, leaves, pathTo, roundsOf, siblingsOf} from "./tree";
+import {excerptOf, leaves, pathTo, remember, restoredLeaf, roundsOf, siblingsOf} from "./tree";
 import {matchWorld} from "./world-notes";
 import type {ReadWorld, WorldHit} from "./world-notes";
 
@@ -75,6 +75,10 @@ const CandidatesSchema = Type.Object({items: Type.Array(Type.Object({name: Type.
 const KINDS: readonly string[] = [ENTRY_KINDS.person, ENTRY_KINDS.place, ENTRY_KINDS.item, ENTRY_KINDS.organization];
 
 type RunKind = "reply" | "retry" | "continue";
+interface Again {
+    readonly node: string;
+    readonly hint: string;
+}
 interface Run {
     readonly kind: RunKind;
     /** 回复接在哪一段后面；生成期间显示的走向停在它。 */
@@ -82,6 +86,8 @@ interface Run {
     text: string;
     /** 正在折前情，还没开始写。 */
     folding: boolean;
+    /** 重来的是哪一段、带了什么要求：没成时“再试一次”照原样重来，不接着往下写。 */
+    readonly again: Again | null;
     readonly controller: AbortController;
 }
 
@@ -98,7 +104,7 @@ export class RoleplayService {
     readonly #options: RoleplayServiceOptions;
     readonly #store: RoleplayStore;
     readonly #runs = new Map<string, Run>();
-    readonly #failures = new Map<string, RoundFailure>();
+    readonly #failures = new Map<string, RoundFailure & {readonly again: Again | null}>();
     readonly #queues = new Map<string, Promise<unknown>>();
     readonly #rounds = new Set<Promise<void>>();
     readonly #changed = new Set<(game: string | null) => void>();
@@ -232,6 +238,7 @@ export class RoleplayService {
         const stored = game === undefined ? undefined : this.#store.cards.get(game.cardId);
         if (game === undefined || stored === undefined) return missing("game");
         const run = this.#runs.get(id);
+        const failure = this.#failures.get(id);
         const model = this.#resolve();
         const path = pathTo(game, run === undefined ? game.head : run.parent);
         const end = before === undefined ? path.length : path.findIndex((node) => node.id === before);
@@ -246,7 +253,7 @@ export class RoleplayService {
         const nodes = path.slice(from, end).map((node): StageNode => {
             const siblings = siblingsOf(game, node);
             const at = siblings.findIndex((other) => other.id === node.id);
-            return {id: node.id, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? [])};
+            return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? [])};
         });
         const world = await this.#worldHits(game, path);
         const ends = leaves(game);
@@ -265,7 +272,7 @@ export class RoleplayService {
             lore: loreView(stored.card, game, path, budgetFor(model), world),
             project: game.project,
             run: run === undefined ? null : {kind: run.kind, text: run.text, folding: run.folding},
-            failure: this.#failures.get(id) ?? null,
+            failure: failure === undefined ? null : {code: failure.code, detail: failure.detail},
             model: model === null ? {name: null, problem: "no-model"} : model.ok ? {name: model.info.id, problem: null} : {name: null, problem: model.code},
             cache: cacheView(game, path),
         });
@@ -328,7 +335,7 @@ export class RoleplayService {
     // 走向
 
     turnTo(id: string, node: string): Promise<Done<Empty, Common | "busy">> {
-        return this.#move(id, node, (game) => latestLeaf(game, node));
+        return this.#move(id, node, (game) => restoredLeaf(game, node));
     }
 
     goTo(id: string, node: string): Promise<Done<Empty, Common | "busy">> {
@@ -343,14 +350,17 @@ export class RoleplayService {
     }
 
     proceed(id: string): Promise<Done<Empty, Round>> {
+        const again = this.#failures.get(id)?.again ?? null;
+        if (again !== null) return this.retry(id, again.node, again.hint);
         return this.#begin(id, "continue", (game) => ({parent: game.head, game}));
     }
 
-    retry(id: string, node: string): Promise<Done<Empty, Round>> {
+    /** `hint` 是只给这一次的要求，加在请求最末尾，不留在局里。 */
+    retry(id: string, node: string, hint = ""): Promise<Done<Empty, Round>> {
         return this.#begin(id, "retry", (game) => {
             const target = game.nodes.find((item) => item.id === node && item.kind === "host");
             return target === undefined ? missing("node") : {parent: target.parent, game};
-        });
+        }, {node, hint: hint.trim()});
     }
 
     async rewrite(id: string, node: string, text: string): Promise<Done<Empty, Round>> {
@@ -439,7 +449,7 @@ export class RoleplayService {
             const changed = next(game);
             if ("ok" in changed) return changed;
             try {
-                await this.#store.putGame({...changed, updatedAt: this.#options.clock.now()});
+                await this.#store.putGame({...changed, ...(changed.head === game.head ? {} : {activeChildByParent: remember(changed)}), updatedAt: this.#options.clock.now()});
             } catch (error) {
                 return this.#writeFailed(error);
             }
@@ -459,13 +469,13 @@ export class RoleplayService {
     }
 
     /** 开始一轮：先认模型、占住这一局、存下发言，再放回调用方；回复在后台生成。 */
-    async #begin(id: string, kind: RunKind, prepare: (game: Game) => {readonly parent: string | null; readonly game: Game} | Failed<"not-found">): Promise<Done<Empty, Round>> {
+    async #begin(id: string, kind: RunKind, prepare: (game: Game) => {readonly parent: string | null; readonly game: Game} | Failed<"not-found">, again: Again | null = null): Promise<Done<Empty, Round>> {
         await this.#store.load();
         if (!this.#store.games.has(id)) return missing("game");
         if (this.#runs.has(id) || this.#stopping.signal.aborted) return BUSY;
         const model = this.#resolve();
         if (model === null || !model.ok) return unavailable(model);
-        const run: Run = {kind, parent: this.#store.games.get(id)!.head, text: "", folding: false, controller: new AbortController()};
+        const run: Run = {kind, parent: this.#store.games.get(id)!.head, text: "", folding: false, again, controller: new AbortController()};
         this.#runs.set(id, run);
         const stored = await this.#change(id, (game) => {
             const prepared = prepare(game);
@@ -504,7 +514,7 @@ export class RoleplayService {
             const world = await this.#worldHits(game, path);
             lore = [...choice.steady, ...choice.moving].slice(0, NODE_LORE_MAX).map((hit) => hit.entry.id);
             const epoch = span.epoch?.id ?? 0;
-            const {messages, zones} = hostPrompt({card, player: game.player, steady: choice.steady, moving: choice.moving, world, recap: span.epoch?.text ?? "", history: span.rest});
+            const {messages, zones} = hostPrompt({card, player: game.player, steady: choice.steady, moving: choice.moving, world, recap: span.epoch?.text ?? "", history: span.rest, hint: run.again?.hint ?? ""});
             const response = await callModel(model, {system: HOST_RULES, messages, cacheKey: hostKey(id, epoch), signal: run.controller.signal, onText: (text) => {
                 run.text += text;
                 cancelPush ??= this.#options.clock.schedule(push, STREAM_MS);
@@ -534,7 +544,7 @@ export class RoleplayService {
         }
         // 存完再放开：窗口取到的不会是既没有正在写、也没有新的一段。
         this.#runs.delete(id);
-        if (failure !== null) this.#failures.set(id, failure);
+        if (failure !== null) this.#failures.set(id, {...failure, again: run.again});
         this.#notify(id);
     }
 

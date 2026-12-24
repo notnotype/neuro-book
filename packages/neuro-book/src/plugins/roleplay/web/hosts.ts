@@ -74,7 +74,7 @@ export function stageHost(desk: Desk): Component {
                     onProceed: () => void store.act((remote, id) => remote.proceed({game: id})),
                     onStop: () => void store.act((remote, id) => remote.stop({game: id})),
                     onTurn: (node: string) => void store.act((remote, id) => remote.turnTo({game: id, node})),
-                    onRetry: (node: string) => void store.act((remote, id) => remote.retry({game: id, node})),
+                    onRetry: (node: string, hint: string) => void store.act((remote, id) => remote.retry({game: id, node, ...(hint === "" ? {} : {hint})})),
                     onFork: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                     onPick: (node: string, picked: boolean) => void store.act((remote, id) => remote.pick({game: id, node, picked})),
                     onRewrite: (node: string, value: string) => void store.act((remote, id) => remote.rewrite({game: id, node, text: value})),

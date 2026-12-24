@@ -9,9 +9,10 @@ import {roleplayCatalogs} from "nbook/plugins/roleplay/web/text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
-import {CANDIDATES, PICKS, PREVIEW, REPLY, SAID} from "../lab/samples";
+import {CANDIDATES, GAME, PICKS, PREVIEW, REPLY, SAID} from "../lab/samples";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
+import RoleplayStage from "./RoleplayStage.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
 
@@ -80,6 +81,38 @@ describe("改写一段", () => {
         await edit("我坐下。", {key: "Enter", ctrlKey: true});
         expect(turn.emitted("rewrite")).toEqual([["我坐下。"]]);
         expect(turn.find("textarea").exists()).toBe(false);
+    });
+});
+
+describe("换版本", () => {
+    const stage = (props: Record<string, unknown> = {}) => show(RoleplayStage, {game: GAME, nodes: GAME.nodes, compose: "", as: "user", ...props});
+
+    it("← → 翻末尾那一段；写着字、按着组合键、主持在写时不翻", async () => {
+        const free = stage();
+        await free.find("[data-rp-node]").trigger("keydown", {key: "ArrowLeft"});
+        await free.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowRight"});
+        await free.find("[data-rp-node]").trigger("keydown", {key: "ArrowRight", ctrlKey: true});
+        expect(free.emitted("turn")).toEqual([[REPLY.previous], [REPLY.next]]);
+        const typing = stage({compose: "我推门。"});
+        await typing.find("[data-rp-composer] textarea").trigger("keydown", {key: "ArrowLeft"});
+        const writing = stage({game: {...GAME, run: {kind: "retry", text: "", folding: false}}});
+        await writing.find("[data-rp-node]").trigger("keydown", {key: "ArrowLeft"});
+        expect([typing.emitted("turn"), writing.emitted("turn")]).toEqual([undefined, undefined]);
+    });
+
+    it("带一句要求重来：交出要求，空着不能交", async () => {
+        const turn = show(StageTurn, {node: REPLY, speaker: "沈砚", here: true});
+        await turn.find("[data-rp-retry]").trigger("click");
+        await turn.find("[data-rp-retry-with]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-hint]")).not.toBeNull());
+        const box = document.querySelector<HTMLInputElement>("input[data-rp-hint], [data-rp-hint] input")!;
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-retry-hinted]")!.disabled).toBe(true);
+        box.value = "他更冷淡一点";
+        box.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        document.querySelector<HTMLElement>("[data-rp-retry-hinted]")!.click();
+        await nextTick();
+        expect(turn.emitted("retry")).toEqual([[""], ["他更冷淡一点"]]);
     });
 });
 

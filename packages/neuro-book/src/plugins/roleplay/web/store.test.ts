@@ -9,7 +9,7 @@ import type {HarvestPlan} from "./draft";
 import {createRoleplayStore} from "./store";
 import type {RoleplayRemote} from "./store";
 
-const node = (id: string): StageNode => ({id, kind: "host", text: id, at: 0, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: []});
+const node = (id: string): StageNode => ({id, parent: null, kind: "host", text: id, at: 0, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: []});
 const view = (id: string, ids: readonly string[], earlier = 0): GameView => ({
     id, name: id, card: {id: "c", name: "灯塔", creator: "", tags: [], cover: false, entries: 0, openings: 1, excerpt: "", removed: 0, importedAt: 0},
     player: {name: "旅人", description: ""}, nodes: ids.map(node), earlier, head: ids.at(-1) ?? null, rounds: 0, branches: [], saves: [], picks: 0,

@@ -98,7 +98,10 @@
         "saveEdit": "存成另一种",
         "saveAndReply": "存下并重新回复",
         "editLabel": "改写这一段",
-        "actions": "这一段的操作"
+        "actions": "这一段的操作",
+        "retryWith": "带一句要求重来",
+        "hint": "例如：他更冷淡一点",
+        "hintLabel": "重来的要求"
     },
     "composer": {
         "user": "角色发言",

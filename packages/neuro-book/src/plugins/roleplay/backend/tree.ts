@@ -31,6 +31,26 @@ export function latestLeaf(game: Game, id: string): string {
     return last;
 }
 
+const ROOT = "";
+
+/** 记下当前走向上每一段选中的后续：以后切回来时顺着它回到原来演到的地方。别的走向记着的不动。 */
+export function remember(game: Game): Record<string, string> {
+    const cursor = {...game.activeChildByParent};
+    for (const node of pathTo(game, game.head)) cursor[node.parent ?? ROOT] = node.id;
+    return cursor;
+}
+
+/** 从 `id` 顺着记下的后续走到底；记不全的地方（旧局、没走过的）落到最近生成的末尾。 */
+export function restoredLeaf(game: Game, id: string): string {
+    const nodes = byId(game);
+    let at = id;
+    for (;;) {
+        const next = game.activeChildByParent?.[at];
+        if (next === undefined || nodes.get(next)?.parent !== at) return latestLeaf(game, at);
+        at = next;
+    }
+}
+
 /** 各走向的末尾，新的在前。 */
 export function leaves(game: Game): GameNode[] {
     const parents = new Set(game.nodes.map((node) => node.parent));
