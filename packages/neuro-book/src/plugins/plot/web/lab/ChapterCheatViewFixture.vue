@@ -7,13 +7,14 @@ import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import {sampleBeatsStore, sampleClient, sampleReads} from "./beat-sample";
 import type {BeatSampleKind} from "./beat-sample";
+import {sampleLoop} from "./loop-sample";
 import {providePlotText} from "./plot-text";
 
 const props = defineProps<LabFixtureProps>();
 providePlotText(props.scene);
 const kind: BeatSampleKind = props.scene === "loading" ? "pending" : props.scene === "failed" ? "failed" : "sample";
 const {reads} = sampleReads();
-const client = sampleClient(kind);
+const client = {...sampleClient(kind), ...sampleLoop("findings")};
 const store = sampleBeatsStore(kind, reads);
 onUnmounted(() => store.dispose());
 const chapter = shallowRef<string | null>(props.scene === "pick" ? null : "c1");
@@ -35,6 +36,7 @@ const nothing = (): void => undefined;
             :on-open-ledger="nothing"
             :on-open-decisions="nothing"
             :on-open-secrets="nothing"
+            :on-open-models="nothing"
         />
     </div>
 </template>

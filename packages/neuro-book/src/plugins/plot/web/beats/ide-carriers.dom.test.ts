@@ -303,6 +303,7 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
                 onOpenArrangeSplit: (ch) => splitCalls.push(ch),
                 onOpenLedger: () => undefined,
                 onOpenDecisions: () => undefined,
+                onOpenModels: () => undefined,
             },
             global: {provide: provideText(port)},
             attachTo: document.body,
@@ -390,6 +391,7 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
                 onOpenArrangeSplit: () => undefined,
                 onOpenLedger: () => undefined,
                 onOpenDecisions: () => undefined,
+                onOpenModels: () => undefined,
                 onOpenSecrets: () => {
                     openSecretsCalls += 1;
                 },
@@ -451,7 +453,7 @@ describe("页边的硫酸纸（ChapterVellum）", () => {
         const store = createPlotBeatsSharedStore(reads, client);
         cleanups.push(() => store.dispose());
         const activeDocument = ref("project://manuscripts.binder/00001-雨夜初遇.md");
-        const wrapper = mount(ChapterVellum, {props: {reads, client, beatsStore: store, activeDocument}, global: {provide: provideText(port)}, attachTo: document.body});
+        const wrapper = mount(ChapterVellum, {props: {reads, client, beatsStore: store, activeDocument, onOpenModels: () => undefined}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         const beatsShown = (): string[] => wrapper.findAll("[data-vellum-note='beat'] .cv-name").map((item) => item.text());
 
@@ -473,5 +475,56 @@ describe("页边的硫酸纸（ChapterVellum）", () => {
         expect(wrapper.find("[data-vellum-note]").exists()).toBe(false);
         await wrapper.get("[data-vellum-close]").trigger("click");
         expect(wrapper.emitted("close")).toHaveLength(1);
+    });
+
+    it("写前简报：真实的剧情服务拼好这一章的秘密与在场的人，换页签还在，剧情改了标成不是最新的；没有正文的一章体检写明原因", async () => {
+        const {reads, client, other} = await setupWorld();
+        const seeded = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:jin"}, after: drafts.person("tmp:jin", "星瑾")},
+            {ref: {kind: "entry", id: "tmp:xia"}, after: drafts.person("tmp:xia", "星瑕")},
+            {ref: {kind: "entry", id: "tmp:secret1"}, after: drafts.point("tmp:secret1", "星瑕入狱真相", "tmp:xia", {保密: "secret"})},
+            {
+                ref: {kind: "change", id: "tmp:ch1"},
+                after: drafts.change("tmp:ch1", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "星瑾在家中枯等多年",
+                    booked: false,
+                    cast: [{who: "tmp:jin", role: "present"}, {who: "tmp:xia", role: "present"}],
+                    patches: [{op: "listAdd", at: {entry: "tmp:jin", path: "know.知情"}, value: {id: "tmp:secret1", 程度: "suspects"}}],
+                    told: [{source: "outline", chapter: "1", order: 1, anchor: "枯等"}],
+                }),
+            },
+        ]);
+        expect(seeded["tmp:ch1"]).toBeTruthy();
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const wrapper = mount(ChapterCheatView, {
+            props: {reads, client, beatsStore: store, activeDocument: ref("project://manuscripts.binder/00001-雨夜初遇.md"), onOpenCanvas: () => undefined, onOpenArrangeSplit: () => undefined, onOpenLedger: () => undefined, onOpenDecisions: () => undefined, onOpenModels: () => undefined},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+        await waitUntil("两行出现", () => wrapper.find("[data-brief-generate]").exists(), {timeoutMs: 12_000});
+        const state = (): string | undefined => wrapper.get("[data-chapter-brief]").attributes("data-brief-state");
+        await wrapper.get("[data-brief-generate]").trigger("click");
+        await waitUntil("简报拼好", () => state() === "ready", {timeoutMs: 12_000});
+        expect(wrapper.get("[data-brief-block='secrets']").text()).toContain("星瑕入狱真相");
+        expect(wrapper.get("[data-brief-block='people']").text()).toContain("星瑾");
+        // 写给写手的说明不列给作者看。
+        expect(wrapper.get("[data-brief-block='people']").text()).not.toContain("以下是动机");
+
+        await wrapper.get("[data-cheat-tabs] [data-tab-value='people']").trigger("click");
+        await wrapper.get("[data-cheat-tabs] [data-tab-value='beats']").trigger("click");
+        expect(wrapper.find("[data-brief-block='secrets']").exists()).toBe(true);
+
+        await publish(other.canon, [{ref: {kind: "entry", id: "tmp:new"}, after: drafts.person("tmp:new", "老周")}]);
+        await waitUntil("剧情改过", () => state() === "outdated", {timeoutMs: 12_000});
+        expect(wrapper.find("[data-brief-block='secrets']").exists()).toBe(true);
+
+        const check = wrapper.get("[data-chapter-check]");
+        await waitUntil("读到还没体检", () => check.attributes("data-check-phase") === "none", {timeoutMs: 12_000});
+        await wrapper.get("[data-check-run]").trigger("click");
+        // 场地里第 1 章没有正文：服务拒绝，不调模型。
+        await waitUntil("写明原因", () => check.attributes("data-check-failure") === "chapter-empty", {timeoutMs: 12_000});
+        expect(wrapper.get("[data-chapter-check] [data-loop-status]").text()).toBe("这一章还没有正文，写完再体检");
     });
 });

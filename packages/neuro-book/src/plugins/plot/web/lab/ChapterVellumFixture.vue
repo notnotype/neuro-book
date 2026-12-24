@@ -11,6 +11,7 @@ import {createPlotBeatsSharedStore} from "nbook/plugins/plot/web/beats/shared-st
 
 import ChapterVellum from "../components/beats/ChapterVellum.vue";
 import {sampleClient, sampleReads} from "./beat-sample";
+import {sampleLoop} from "./loop-sample";
 import {providePlotText} from "./plot-text";
 
 const props = defineProps<LabFixtureProps>();
@@ -43,6 +44,7 @@ const read = async (method: string, answer: Promise<{readonly ok: boolean}>): Pr
     return (result.ok && EXTRA[method] !== undefined ? {ok: true, value: EXTRA[method]} : numbered(result)) as never;
 };
 const client: PlotAuthorClient = {
+    ...sampleLoop("findings"),
     call: (method, input) => read(method, base.call(method, input)),
     canonRead: (method, input) => read(method, base.canonRead(method, input)),
     beats: (method, input) => read(method, base.beats(method, input)),
@@ -58,7 +60,7 @@ const nothing = (): void => undefined;
 <template>
     <div class="flex h-full w-full justify-end">
         <div class="h-full" style="width: 268px">
-            <ChapterVellum data-lab-subject :reads="reads" :client="client" :beats-store="store" :active-document="documents.active" @close="nothing" />
+            <ChapterVellum data-lab-subject :reads="reads" :client="client" :beats-store="store" :active-document="documents.active" :on-open-models="nothing" @close="nothing" />
         </div>
     </div>
 </template>

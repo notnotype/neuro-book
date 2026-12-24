@@ -23,6 +23,14 @@ export interface ChapterReads {
     readonly failed: Readonly<Ref<boolean>>;
 }
 
+/** 条目、拍与决策在共享快照里的名字。 */
+export function snapshotName(beatsStore: PlotBeatsSharedStore, target: {readonly kind: string; readonly id: string}): string | null {
+    const snapshot = beatsStore.snapshot.value;
+    if (target.kind === "entry") return snapshot?.entryById.get(target.id)?.name ?? null;
+    if (target.kind === "change") return snapshot?.changes.find((item) => item.id === target.id)?.text ?? null;
+    return target.kind === "decision" ? (snapshot?.decisions.find((item) => item.id === target.id)?.text ?? null) : null;
+}
+
 /** 在组件的 `setup` 里调用：监听跟着组件一起停。 */
 export function useChapterReads(options: {
     readonly reads: CanonReads;
@@ -49,12 +57,7 @@ export function useChapterReads(options: {
         failed.value = false;
     }
 
-    function nameOfRef(target: {readonly kind: string; readonly id: string}): string | null {
-        const snapshot = beatsStore.snapshot.value;
-        if (target.kind === "entry") return snapshot?.entryById.get(target.id)?.name ?? null;
-        if (target.kind === "change") return snapshot?.changes.find((item) => item.id === target.id)?.text ?? null;
-        return target.kind === "decision" ? (snapshot?.decisions.find((item) => item.id === target.id)?.text ?? null) : null;
-    }
+    const nameOfRef = (target: {readonly kind: string; readonly id: string}): string | null => snapshotName(beatsStore, target);
 
     async function readChapter(id: string | null): Promise<void> {
         const connection = reads.connection.value;
