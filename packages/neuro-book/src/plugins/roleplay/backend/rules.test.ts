@@ -54,9 +54,16 @@ describe("入模前", () => {
 
     test("掷骰用给的点数、加上修正；超出范围的不掷", () => {
         const got = input("我撬锁 /r 2d6+3，再听动静 /r d20 - 1", NO_RULES, dice(4, 5, 17));
-        expect(got.rolls).toEqual([{text: "2d6+3", dice: [4, 5], bonus: 3, total: 12}, {text: "1d20-1", dice: [17], bonus: -1, total: 16}]);
+        expect(got.rolls.map((item) => [item.result.text, item.result.dice, item.result.total, item.visibility])).toEqual([["2d6+3", [4, 5], 12, "public"], ["1d20-1", [17], 16, "public"]]);
         expect(got.text).toBe("我撬锁 ，再听动静");
         for (const bad of ["/r 0d6", "/r 101d6", "/r 1d1", "/r 1d1001", "/r 1d6abc", "C:/r 1d6"]) expect(input(bad)).toEqual({text: bad, asides: [], rolls: []});
+    });
+
+    test("各种写法都认；暗骰、私下掷与不让玩家知道的各记各的", () => {
+        const got = input("/r 2d20kh1+2>=15 闪开 /rb 1d100<=40 /rw 4dF /rd 1d6!", NO_RULES, dice(9, 16, 77, 3, 3, 3, 1, 2));
+        expect(got.rolls.map((item) => [item.result.text, item.result.total, item.result.outcome, item.visibility])).toEqual([["2d20kh1+2>=15", 18, "success", "public"], ["1d100<=40", 77, "failure", "blind"], ["4dF", 2, null, "whisper"], ["1d6!", 2, null, "dm_only"]]);
+        expect(got.text.replace(/\s+/gu, " ")).toBe("闪开");
+        expect(input("/rx 1d6").rolls).toEqual([]);
     });
 
     test("一条把整句去掉的规则：照原话发", () => {

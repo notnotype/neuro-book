@@ -4,5 +4,7 @@ export {cleanText, fillUser, plainName, REMOVED_GROUPS, USER_MACRO} from "./clea
 export type {Cleaned, Removed, RemovedGroup} from "./clean";
 export {CARD_LIMITS} from "./limits";
 export type {CardLimits} from "./limits";
+export {parseYaml, VARIABLES_MAX} from "./variables";
+export type {CardVariable} from "./variables";
 export {LORE_BUDGET, matchLore} from "./lore";
 export type {LoreBudget, LoreEntry, LoreHit, LoreLogic, LoreMatch, LoreSwitch} from "./lore";

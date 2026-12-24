@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import {Button, Collapsible, IconButton, Input, Popover, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, DropdownMenu, IconButton, Input, Popover, Textarea} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {EDIT_MAX, HINT_MAX} from "../../shared/contracts";
 import type {StageNode} from "../../shared/contracts";
-import type {PresetId, Roll} from "../../shared/rules";
+import type {RetryMode} from "../desk";
+import type {PresetId} from "../../shared/rules";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
+import CheckCard from "./CheckCard.vue";
+import RollLine from "./RollLine.vue";
 import StageProse from "./StageProse.vue";
 import "../roleplay.css";
 
@@ -25,7 +28,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (e: "turn", node: string): void;
-    (e: "retry", hint: string): void;
+    (e: "retry", hint: string, mode?: RetryMode): void;
     (e: "fork"): void;
     (e: "pick", picked: boolean): void;
     (e: "rewrite", text: string): void;
@@ -47,8 +50,9 @@ watch(() => props.node, (now, before) => {
 });
 
 const thinking = ref(false);
-/** 一颗一颗的点数；太多颗时只写前面几颗。 */
-const facesOf = (roll: Roll): string => `${roll.dice.slice(0, 12).join(" + ")}${roll.dice.length > 12 ? " …" : ""}${roll.bonus === 0 ? "" : roll.bonus > 0 ? ` + ${roll.bonus}` : ` − ${-roll.bonus}`}`;
+
+/** 照推演写的一段：只换写法，还是连发生了什么一起重来。 */
+const ways = computed(() => (["restyle", "resimulate"] as const).map((id) => ({id, label: text(`turn.${id}`), description: text(`turn.${id}Hint`), iconClass: id === "restyle" ? "i-lucide-pen-line" : "i-lucide-dices"})));
 
 const hinting = ref(false);
 const hint = ref("");
@@ -104,7 +108,10 @@ function onKey(event: KeyboardEvent): void {
                     <span class="rp-turn__place">{{ text("turn.place", {place: node.place, count: node.siblings}) }}</span>
                     <IconButton size="xs" icon-class="i-lucide-chevron-right" :title="text('turn.next')" :disabled="locked || node.next === null" @click="node.next !== null && emit('turn', node.next)" />
                 </span>
-                <button v-if="node.kind === 'host'" type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-retry @click="emit('retry', '')"><span class="i-lucide-rotate-ccw" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.retry") }}</span></button>
+                <DropdownMenu v-if="node.kind === 'host' && node.simulated" :items="ways" align="end" :disabled="locked" @select="(id: string) => emit('retry', '', id as RetryMode)">
+                    <button type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-retry-ways><span class="i-lucide-rotate-ccw" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.retry") }}</span><span class="rp-turn__more i-lucide-chevron-down" aria-hidden="true" /></button>
+                </DropdownMenu>
+                <button v-else-if="node.kind === 'host'" type="button" class="rp-turn__action nb-ui-focus-ring" :disabled="locked" data-rp-retry @click="emit('retry', '')"><span class="i-lucide-rotate-ccw" aria-hidden="true" /><span class="rp-turn__label">{{ text("turn.retry") }}</span></button>
                 <Popover v-if="node.kind === 'host' && here" v-model:open="hinting" align="end" :label="text('turn.retryWith')">
                     <template #trigger><button type="button" class="rp-turn__action is-icon nb-ui-focus-ring" :class="{'is-open': hinting}" :disabled="locked" :title="text('turn.retryWith')" :aria-label="text('turn.retryWith')" data-rp-retry-with><span class="i-lucide-message-square-plus" aria-hidden="true" /></button></template>
                     <form class="rp-turn__hint" @submit.prevent="retryWithHint">
@@ -129,9 +136,10 @@ function onKey(event: KeyboardEvent): void {
                 <template #trigger><button type="button" class="rp-turn__thought-toggle nb-ui-focus-ring" data-rp-thought><span class="i-lucide-chevron-right" :class="{'is-open': thinking}" aria-hidden="true" />{{ text("turn.thought", {count: node.thought.length}) }}</button></template>
                 <p class="rp-turn__thought-text" data-rp-thought-text>{{ node.thought }}</p>
             </Collapsible>
+            <CheckCard v-if="node.check !== null" :check="node.check" :roll="node.check.roll" />
             <StageProse :text="node.shown ?? node.text" :words="words" :off="off" :tone="node.kind === 'director' ? 'note' : 'story'" />
             <ul v-if="node.rolls.length > 0" class="rp-turn__rolls" :aria-label="text('turn.rolls')">
-                <li v-for="(roll, index) in node.rolls" :key="index" data-rp-roll><span class="i-lucide-dices" aria-hidden="true" />{{ roll.text }}<strong>{{ roll.total }}</strong><span v-if="roll.dice.length > 1 || roll.bonus !== 0" class="rp-turn__faces">{{ facesOf(roll) }}</span></li>
+                <RollLine v-for="(roll, index) in node.rolls" :key="roll.id ?? index" tag="li" :roll="roll" />
             </ul>
         </div>
     </article>
@@ -334,33 +342,7 @@ function onKey(event: KeyboardEvent): void {
     gap: 4px 16px;
     margin: 0;
     padding: 0;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
     list-style: none;
-    color: var(--text-secondary);
-}
-
-.rp-turn__rolls li {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.rp-turn__rolls li > [class^="i-"] {
-    align-self: center;
-    width: 13px;
-    height: 13px;
-    color: var(--text-muted);
-}
-
-.rp-turn__rolls strong {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    color: var(--text-main);
-}
-
-.rp-turn__faces {
-    color: var(--text-muted);
 }
 
 .rp-turn__prose.is-next,
@@ -442,6 +424,10 @@ function onKey(event: KeyboardEvent): void {
         width: 1px;
         height: 1px;
         clip-path: inset(50%);
+    }
+
+    .rp-turn__more {
+        display: none;
     }
 
     .rp-turn__action {

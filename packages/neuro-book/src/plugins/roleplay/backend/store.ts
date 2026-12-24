@@ -16,11 +16,20 @@ import {Value} from "typebox/value";
 import type {TavernCard} from "@notnotype/nb-tavern-card";
 
 import {LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
-import {RollSchema, RulesSchema} from "../shared/rules";
+import {OutcomeSchema, RollSchema, RulesSchema, VisibilitySchema} from "../shared/rules";
 import {StateChangeSchema} from "../shared/state";
+import {VarDefSchema, VarSpecSchema, VARS_MAX} from "../shared/vars";
+import {SimSchema} from "./simulate";
+import {TextSchema} from "nbook/shared/text";
 
 const FORMAT = 1;
 const Text = Type.String();
+
+/** 重来的是哪一段、带了什么要求、换写法还是重新推演。 */
+export const RetryModeSchema = Type.Union([Type.Literal("restyle"), Type.Literal("resimulate")]);
+export type RetryMode = Static<typeof RetryModeSchema>;
+const AgainSchema = Type.Object({node: Text, hint: Text, mode: Type.Optional(RetryModeSchema)});
+export type Again = Static<typeof AgainSchema>;
 
 const NodeSchema = Type.Object({
     id: Text,
@@ -39,7 +48,9 @@ const NodeSchema = Type.Object({
     /** 说出这句话那一刻清洗过的样子：发给主持的一直是它，以后改规则不改写历史。 */
     input: Type.Optional(Type.Object({text: Text, asides: Type.Array(Text), rolls: Type.Array(RollSchema)})),
     /** 这一版带来的状态变化，各版各存各的；用户从它往下演时才认进 `settled`。 */
-    pendingState: Type.Optional(Type.Object({status: Type.Union([Type.Literal("ready"), Type.Literal("failed")]), changes: Type.Array(StateChangeSchema), code: Type.Optional(Text), at: Type.Integer()})),
+    pendingState: Type.Optional(Type.Object({status: Type.Union([Type.Literal("ready"), Type.Literal("failed")]), changes: Type.Array(StateChangeSchema), code: Type.Optional(Text), at: Type.Integer(), /** 只有推演定下的，检定带来的还没补记。 */ more: Type.Optional(Type.Boolean())})),
+    /** 推演优先时，这一段照哪份推演写的；换写法照用它。 */
+    sim: Type.Optional(SimSchema),
     /** 认下的状态变化；有这一项（哪怕是空的）就是已经从它往下演过。 */
     settled: Type.Optional(Type.Array(StateChangeSchema)),
     /** 在一段已经认过的后面分叉时，用户在分叉处改的几项：只算在这条走向上。 */
@@ -57,6 +68,17 @@ const EpochSchema = Type.Object({
     at: Type.Integer(),
 });
 export type Epoch = Static<typeof EpochSchema>;
+
+const SupplySchema = Type.Array(Type.Object({id: Text, text: Text}));
+/** 选用的规则包，整份抄下来：插件停了、换了版本，这一局照旧。 */
+const RulesetCopySchema = Type.Object({id: Text, title: TextSchema, dice: Text, guidance: Text, spec: VarSpecSchema});
+export type RulesetCopy = Static<typeof RulesetCopySchema>;
+
+const RollRecordSchema = Type.Object({
+    rollId: Text, gameId: Text, seq: Type.Integer({minimum: 1}), rollerId: Text, expr: Text, rawDice: Type.Array(Type.Integer()), dropped: Type.Array(Type.Integer()), bonus: Type.Integer(), total: Type.Integer(),
+    against: Type.Union([Type.Integer(), Type.Null()]), outcome: Type.Union([OutcomeSchema, Type.Null()]), visibility: VisibilitySchema, timestamp: Type.Integer(), hash: Text,
+});
+export type RollRecord = Static<typeof RollRecordSchema>;
 
 const GameSchema = Type.Object({
     version: Type.Literal(FORMAT),
@@ -82,6 +104,16 @@ const GameSchema = Type.Object({
     headEdits: Type.Optional(Type.Record(Text, Type.Array(StateChangeSchema))),
     /** 回复完成后自动记状态；没有是开着。 */
     autoState: Type.Optional(Type.Boolean()),
+    ruleset: Type.Optional(RulesetCopySchema),
+    /** 先推演再写正文；没有是叙事优先。 */
+    mode: Type.Optional(Type.Literal("simulate")),
+    /** 推演完、正文还没写成的一份：等玩家掷骰，或写正文时失败了等着再试。重启应用后还在。 */
+    pendingSim: Type.Optional(Type.Object({parent: Type.Union([Text, Type.Null()]), again: Type.Union([AgainSchema, Type.Null()]), sim: SimSchema})),
+    /** 骰子记录与算校验值的密钥：密钥不出这个文件。 */
+    rolls: Type.Optional(Type.Array(RollRecordSchema)),
+    secret: Type.Optional(Type.String({pattern: "^[0-9a-f]{64}$"})),
+    /** 别的插件给前两区补充的资料，按前情的编号冻结；`from` 是当时问过哪几个，换了才重问。 */
+    supplies: Type.Optional(Type.Record(Text, Type.Object({from: Type.Array(Text), fixed: SupplySchema, recap: SupplySchema}))),
 });
 export type Game = Static<typeof GameSchema>;
 
@@ -98,6 +130,8 @@ const CardFileSchema = Type.Object({
         tags: Strings,
         openings: Type.Array(Type.Object({title: Text, text: Text})),
         entries: Type.Array(Type.Object({id: Text, name: Text, keys: Strings, secondary: Strings, logic: Text, constant: Type.Boolean(), enabled: Type.Boolean(), priority: Type.Number(), text: Text})),
+        /** 从卡里转成的规则变量；后加的，旧卡没有。 */
+        variables: Type.Optional(Type.Array(VarDefSchema, {maxItems: VARS_MAX})),
     }),
 });
 export interface StoredCard {
@@ -213,5 +247,7 @@ function whole(game: Game): boolean {
         if (seen.has(node.id) || (node.parent !== null && !seen.has(node.parent))) return false;
         seen.add(node.id);
     }
+    const {pendingSim} = game;
+    if (pendingSim !== undefined && pendingSim.parent !== null && !seen.has(pendingSim.parent)) return false;
     return (game.head === null || seen.has(game.head)) && game.saves.every((save) => seen.has(save.node));
 }

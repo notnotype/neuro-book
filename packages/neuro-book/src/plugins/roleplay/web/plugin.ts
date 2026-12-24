@@ -7,7 +7,7 @@ import {Type} from "typebox";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {canonReadsKey} from "nbook/plugins/canon/shared/contracts";
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
@@ -30,12 +30,14 @@ import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import type zhCN from "../locales/zh-CN.json";
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
+import {ROLEPLAY_WIDGETS_POINT, widgetsPoint} from "../shared/points";
 import {HARVEST_COMMAND, LIBRARY_VIEW, RADAR_VIEW, ROLEPLAY_SCENE_ID, STAGE_PAGE} from "../shared/scenes";
 import {ROLEPLAY_TEXT_NAMESPACE, roleplayText} from "../shared/text";
 import {createBook} from "./book";
 import {createDesk, errorText} from "./desk";
 import {readCardFile} from "./http";
 import {createRoleplayStore} from "./store";
+import {createStageWidgets} from "./widgets";
 
 const DIALOGS_OVERLAY = "nbook.roleplay.dialogs";
 
@@ -55,10 +57,12 @@ const browser = globalThis as {readonly navigator?: {readonly clipboard?: {write
 
 export const roleplayBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
+    contributionPoints: [widgetsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
+        receives: [ROLEPLAY_WIDGETS_POINT],
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: canonReadsKey}, {key: windowProjectKey}, {key: notificationsKey}, {key: settingsKey}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: STAGE_PAGE, declaration: PAGE},
@@ -99,6 +103,7 @@ export const roleplayBrowserPlugin: PluginDefinition = {
                 report,
                 newId: () => crypto.randomUUID(),
             });
+            const widgets = createStageWidgets(report);
             const desk = createDesk(store, project, {
                 showLore: () => {
                     if (!inScene()) execute(OPEN_VIEW_COMMAND, {viewId: RADAR_VIEW});
@@ -117,7 +122,7 @@ export const roleplayBrowserPlugin: PluginDefinition = {
                     }
                 },
                 notify: (message, tone) => void notifications.notify({...(tone === undefined ? {} : {tone}), message}),
-            });
+            }, widgets.widgets);
             void store.start(context.signal).catch((error: unknown) => report(`starting failed: ${String(error)}`));
 
             const hosts = () => import("./hosts");
@@ -130,6 +135,7 @@ export const roleplayBrowserPlugin: PluginDefinition = {
                 return {ok: true, value: {}};
             }};
             return {
+                receivers: {[ROLEPLAY_WIDGETS_POINT]: widgets.receiver as ContributionReceiver},
                 contributions: {
                     [EDITOR_PAGES_POINT]: {[STAGE_PAGE]: page},
                     [WORKBENCH_VIEWS_POINT]: {[LIBRARY_VIEW]: library, [RADAR_VIEW]: radar},

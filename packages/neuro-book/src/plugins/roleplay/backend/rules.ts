@@ -9,7 +9,9 @@
 import {RE2JS} from "re2js";
 
 import {EDIT_MAX} from "../shared/contracts";
-import type {CustomRule, PresetId, Roll, RuleProblem, Rules, RuleStage} from "../shared/rules";
+import {DICE_TEXT_MAX, readDice, rollDice} from "../shared/dice";
+import type {DiceResult} from "../shared/dice";
+import type {CustomRule, PresetId, RuleProblem, Rules, RuleStage, Visibility} from "../shared/rules";
 
 /** 编译后的指令数：`(a{1000}){1000}` 这类写法很短、展开极大。 */
 const PROGRAM_MAX = 5000;
@@ -187,27 +189,46 @@ export interface CleanInput {
     readonly text: string;
     /** 写给主持的场外话。 */
     readonly asides: string[];
-    readonly rolls: Roll[];
+    readonly rolls: ThrownDice[];
 }
 
-/** `/r 2d6+3`：一次至多 100 颗、2 到 1000 面；超出的不掷，原样留着。`roll(n)` 交回 1 到 n。 */
-const DICE = /(^|[\s，。；！？（(])\/r(?:oll)?[ \t]{1,4}(\d{0,3})d(\d{1,4})(?:[ \t]{0,2}([+-])[ \t]{0,2}(\d{1,4}))?(?![\da-z])/giu;
+export interface ThrownDice {
+    readonly result: DiceResult;
+    readonly visibility: Visibility;
+}
+
+/** `/r 2d6+3`（写法见 `shared/dice.ts`）；认不出、超出范围的不掷，原样留着。`/rb` 暗骰、`/rw` 只有自己知道、`/rd` 不让玩家知道。 */
+const DICE = /(^|[\s，。；！？（(])\/r(oll|b|w|d)?[ \t]{1,4}(?=[\dd])/giu;
+const SEEN: Readonly<Record<string, Visibility>> = {b: "blind", w: "whisper", d: "dm_only"};
 const OOC = /\(\(([^()\n]{1,1000})\)\)|（（([^（）\n]{1,1000})）））?|[[【](?:OOC|场外)[:：]([^\]】\n]{1,1000})[\]】]/giu;
+
+/** 写法到哪里为止由 `readDice` 说了算，下一条命令从那之后接着找：一句里可以连着写几条。 */
+function throwDice(text: string, take: (source: string, kind: string) => number): string {
+    const kept: string[] = [];
+    let at = 0;
+    DICE.lastIndex = 0;
+    for (let match = DICE.exec(text); match !== null; match = DICE.exec(text)) {
+        const from = DICE.lastIndex;
+        const length = take(text.slice(from, from + DICE_TEXT_MAX), match[2]?.toLowerCase() ?? "");
+        if (length === 0) continue;
+        kept.push(text.slice(at, match.index), match[1]!);
+        at = from + length;
+        DICE.lastIndex = at;
+    }
+    return kept.join("") + text.slice(at);
+}
 
 /** 入模前：只在说出这句话时跑一次，结果冻结在那一段上。 */
 export function cleanInput(raw: string, names: Names, rules: Rules, roll: (sides: number) => number): CleanInput {
     let text = raw.trim();
-    const rolls: Roll[] = [];
+    const rolls: ThrownDice[] = [];
     const asides: string[] = [];
     if (on(rules, "names")) text = fillNames(text, names, rules);
-    if (on(rules, "dice")) text = text.replace(DICE, (all: string, lead: string, count: string, sides: string, sign: string | undefined, plus: string | undefined) => {
-        const dice = count === "" ? 1 : Number(count);
-        const faces = Number(sides);
-        if (dice < 1 || dice > 100 || faces < 2 || faces > 1000 || rolls.length >= ROLLS_MAX) return all;
-        const bonus = plus === undefined ? 0 : Number(plus) * (sign === "-" ? -1 : 1);
-        const got = Array.from({length: dice}, () => roll(faces));
-        rolls.push({text: `${dice}d${faces}${bonus === 0 ? "" : bonus > 0 ? `+${bonus}` : String(bonus)}`, dice: got, bonus, total: got.reduce((sum, value) => sum + value, bonus)});
-        return lead;
+    if (on(rules, "dice")) text = throwDice(text, (source, kind) => {
+        const read = rolls.length >= ROLLS_MAX ? null : readDice(source);
+        if (read === null) return 0;
+        rolls.push({result: rollDice(read.plan, roll), visibility: SEEN[kind] ?? "public"});
+        return read.length;
     });
     if (on(rules, "ooc")) text = text.replace(OOC, (all: string, ...found: Array<string | undefined>) => {
         if (asides.length >= ASIDES_MAX) return all;

@@ -1,8 +1,9 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
 import type {CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
-import type {Rules} from "nbook/plugins/roleplay/shared/rules";
-import type {FieldView, StateView} from "nbook/plugins/roleplay/shared/state";
+import type {Check} from "nbook/plugins/roleplay/shared/check";
+import type {Roll, Rules} from "nbook/plugins/roleplay/shared/rules";
+import type {FieldView, SecretView, StateView, VarView} from "nbook/plugins/roleplay/shared/state";
 
 const card = (id: string, name: string, creator: string, tags: string[], openings: number, entries: number, excerpt: string, removed = 0): CardSummary => ({id, name, creator, tags, cover: false, entries, openings, excerpt, removed, importedAt: 1});
 
@@ -17,7 +18,7 @@ export const GAMES: GameSummary[] = [
 ];
 export const LIBRARY: Library = {cards: CARDS, games: GAMES};
 
-const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], thought: "", rolls: [], shown: null, ...extra});
+const node = (id: string, kind: StageNode["kind"], text: string, extra: Partial<StageNode> = {}): StageNode => ({id, parent: `before-${id}`, kind, text, at: 1, partial: false, place: 1, siblings: 1, previous: null, next: null, picked: false, lore: [], thought: "", rolls: [], shown: null, simulated: false, check: null, ...extra});
 export const OPENING = node("n-1", "opening", "雾从堤外漫上来的时候，灯塔的门是虚掩着的。\n\n沈砚没有抬头，只把第二只茶杯推到桌子对面。“你来得比信上说的早。”");
 export const SAID = node("n-2", "user", "我把滴水的油纸伞倚在门边，没有坐下。“信是谁寄的？”");
 export const DIRECTED = node("n-3", "director", "让灯在这一段里灭一次，先别解释原因。");
@@ -52,6 +53,23 @@ export const RICH = node("n-5", "host", "【钟声：第七下】\n\n灯塔的�
 export const ROLLED = node("n-6", "user", "我顺着石阶往上摸。((节奏慢一点)) /r 2d6+3", {rolls: [{text: "2d6+3", dice: [4, 5], bonus: 3, total: 12}]});
 
 const field = (key: string, group: FieldView["group"], value: FieldView["value"], extra: Partial<FieldView> = {}): FieldView => ({key, group, value, max: null, was: null, ...extra});
+const variable = (key: string, extra: Partial<VarView>): VarView => ({key, label: key, type: "number", display: "counter", value: 0, was: null, min: null, max: null, options: [], ...extra});
+export const VARS: VarView[] = [
+    variable("生命", {display: "gauge", value: 14, was: 20, min: 0, max: 20}),
+    variable("体力", {display: "gauge", value: 8, min: 0, max: 10}),
+    variable("灵感", {value: 1, was: 0, min: 0, max: 5}),
+    variable("沈砚.信任", {label: "沈砚 · 信任", type: "enum", display: "tag", value: "观望", options: ["戒备", "观望", "信任"]}),
+    variable("灯还亮着", {type: "boolean", display: "tag", value: false, was: true}),
+    variable("线索", {type: "string", display: "text", value: "信封里只有一张空白的潮汐表"}),
+    variable("伤势", {type: "derived", display: "tag", value: "带伤", was: "无伤"}),
+];
+export const SECRETS: SecretView[] = [
+    {title: "信是谁写的", text: "写信的人就是沈砚自己，邮戳是他在旧历铺补盖的。", level: "secret", changed: true, people: [{who: "沈砚", state: "knows", belief: "", was: null}, {who: "林砚", state: "believes_false", belief: "信是去年冬天离港的测绘员寄的", was: "unaware"}, {who: "送信的孩子", state: "unaware", belief: "", was: null}]},
+    {title: "沉船那一夜", text: "沈砚灭了灯，船才撞上堤外的礁石。", level: "topSecret", changed: false, people: [{who: "沈砚", state: "knows", belief: "", was: null}, {who: "林砚", state: "unaware", belief: "", was: null}, {who: "送信的孩子", state: "unaware", belief: "", was: null}]},
+];
+export const CHECK: Check = {label: "撬开灯室的旧锁", who: "林砚", expr: "2d20kh1+2>=15", stakes: "成了门悄悄开；不成，锁芯的响动会传到楼下。", visibility: "public"};
+export const CHECKED = {...CHECK, roll: {text: CHECK.expr, dice: [7, 16], dropped: [0], bonus: 2, total: 18, outcome: "success", id: "r", hash: "h"} satisfies Roll};
+
 export const STATE: StateView = {
     scene: {time: {value: "入夜，钟响第七下", was: "傍晚"}, place: {value: "旧灯塔二层", was: null}, mood: {value: "雾压得很低", was: ""}},
     cast: [
@@ -59,17 +77,21 @@ export const STATE: StateView = {
         {who: "沈砚", present: true, moved: false, fields: [field("对你的态度", "relation", "戒备松了一点", {was: "戒备"}), field("左手", "text", "旧烫伤")]},
         {who: "送信的孩子", present: false, moved: true, fields: []},
     ],
+    vars: VARS,
+    secrets: SECRETS,
     status: "ready", code: "", canSettle: true, auto: true,
 };
-export const NO_STATE: StateView = {scene: {time: {value: "", was: null}, place: {value: "", was: null}, mood: {value: "", was: null}}, cast: [], status: "idle", code: "", canSettle: true, auto: true};
+export const NO_STATE: StateView = {scene: {time: {value: "", was: null}, place: {value: "", was: null}, mood: {value: "", was: null}}, cast: [], vars: [], secrets: [], status: "idle", code: "", canSettle: true, auto: true};
 
 export const GAME: GameView = {
     id: "g-1", name: "雨夜登岸", card: CARDS[0]!, player: {name: "林砚", description: "刚到港口的记者"},
     nodes: [OPENING, SAID, DIRECTED, REPLY], earlier: 0, head: "n-4", rounds: 1,
     branches: [{node: "n-4", excerpt: "灯灭了一瞬，又亮起来。", rounds: 3, at: 3, current: true, forkedAfter: 3}, {node: "n-4a", excerpt: "他终于抬起头。", rounds: 3, at: 2, current: false, forkedAfter: 2}],
     saves: [{id: "s-1", name: "登岸之前", node: "n-1", at: 1}, {id: "s-2", name: "第一次灭灯，名字写得特别长的一个存档看看会不会截断", node: "n-4", at: 2}],
-    picks: 2, picked: [{node: "n-3", kind: "director", excerpt: DIRECTED.text}, {node: "n-4", kind: "host", excerpt: "灯灭了一瞬，又亮起来。"}], state: STATE, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, failure: null, model: {name: "p/m", problem: null},
+    picks: 2, picked: [{node: "n-3", kind: "director", excerpt: DIRECTED.text}, {node: "n-4", kind: "host", excerpt: "灯灭了一瞬，又亮起来。"}], state: STATE, lore: {chars: 1240, limit: 8000, rows: LORE, more: 3}, project: null, run: null, mode: "narrate", check: null, failure: null, model: {name: "p/m", problem: null},
     cache: CACHE, rules: RULES,
+    packs: [{id: "acme.punctuation.quotes", title: "统一引号", rules: 4}], ruleset: null,
+    rulesets: [{id: "nbook.roleplay.d20", title: "通用二十面骰", description: "生命、体力与灵感，1d20 对难度"}, {id: "nbook.roleplay.investigator", title: "调查员", description: "生命、理智与线索，百分骰往低里掷"}],
 };
 
 export const PREVIEW: ImportPreview = {
@@ -77,6 +99,7 @@ export const PREVIEW: ImportPreview = {
     chars: {description: 1840, personality: 220, scenario: 160, examples: 640, instructions: 380},
     openings: [{title: "雨夜登岸", excerpt: "雾从堤外漫上来的时候"}, {title: "", excerpt: "钟响到第七下"}, {title: "", excerpt: "信封是空的"}],
     entries: 6, entryNames: ["雾港", "雾港灯塔", "寄信人", "堤外沉船", "旧历铺", "盐税"],
+    variables: [],
     report: {
         verdict: "light",
         removed: [{group: "variables", count: 3, samples: ["{{setvar::好感::3}}"]}, {group: "markup", count: 1, samples: ["<div class=\"hud\">"]}, {group: "scripts", count: 1, samples: ["<script>"]}],

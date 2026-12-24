@@ -231,13 +231,120 @@ test("导入文字卡并清洗，开局演一回合，存档、读档、重来�
     expect(errors).toEqual([]);
 });
 
+/** 带变量脚本的卡：世界书里一条停用的 `[initvar]`。 */
+const VARIABLE_CARD = {...SAMPLE_CARD, data: {...SAMPLE_CARD.data, name: "潮汐档案", character_book: {entries: [...SAMPLE_CARD.data.character_book.entries, {keys: [], comment: "[initvar]变量初始化", enabled: false, content: "沈栖:\n  好感度: [12, \"聊得来就加\"]\n  在场: true\n"}]}}};
+const ruling = (more: object = {}) => ({tool: "roleplay__arbiter", args: {sceneBrief: "看守拦住去路。", worldClockDelta: "", offscreenEvents: [], statePatch: {time: "", place: "", mood: "", cast: [], changes: []}, varPatch: [], knowledgeEvents: [], ...more}});
+
+test("推演优先：转译卡里的变量，停在检定上掷骰再写，换写法点数不变、重新推演变量跟着换，秘密一键切换", async ({page}) => {
+    test.setTimeout(120_000);
+    // 前一条多排的记账答案还在队里。
+    await control("/reset", {});
+    const errors: string[] = [];
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.setViewportSize({width: 1440, height: 900});
+    await openScene(page);
+    await page.locator("[data-rp-change-card]").click();
+    await page.locator("[data-rp-shelf] [data-rp-import]").click();
+    await page.locator("[data-rp-file]").setInputFiles({name: "潮汐档案.png", mimeType: "image/png", buffer: Buffer.from(buildCardPng({ccv3: VARIABLE_CARD}))});
+    await expect(dialog(page).locator("[data-rp-translated]")).toContainText("已静默转译 2 个结构化变量为原生状态栏");
+    await dialog(page).getByRole("button", {name: "导入", exact: true}).click();
+    await page.locator("[data-rp-player-name]").fill("林砚");
+    await dialog(page).getByRole("button", {name: "开始"}).click();
+    await expect(turns(page)).toHaveCount(1);
+
+    // 换成推演优先，选一份规则包：规则包与卡里的变量都在。
+    const island = page.locator("[data-rp-island]");
+    const showNow = async (): Promise<void> => {
+        if (!await island.isVisible()) await page.locator('[data-titlebar-scene-action="radar"]').click();
+        await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: "此刻"}).click();
+    };
+    await showNow();
+    const variable = (key: string) => island.locator(`[data-rp-var="${key}"]`);
+    await expect(variable("沈栖.好感度")).toContainText("12");
+    await island.getByRole("radio", {name: "推演优先"}).click();
+    await expect(island.getByRole("radio", {name: "推演优先"})).toBeChecked();
+    await island.getByRole("combobox", {name: "规则包"}).click();
+    await page.getByRole("option", {name: "通用二十面骰"}).click();
+    await expect(variable("体力")).toContainText("10/10");
+
+    // 推演要一次检定：正文不写，先等玩家掷。
+    await books({vars: [{op: "add", key: "灵感", value: "1"}]});
+    await script(ruling({
+        checkRequest: {who: "林砚", label: "撬开灯室的旧锁", expr: "1d20+20", dc: 5, stakes: "成了门悄悄开。", visibility: "public"},
+        varPatch: [{op: "add", key: "体力", value: "-3"}],
+        knowledgeEvents: [{op: "secret", title: "信是谁写的", text: "写信的人就是沈栖。", level: "secret"}, {op: "know", title: "信是谁写的", who: "沈栖", state: "knows"}],
+    }));
+    await input(page).fill("我撬锁。");
+    await input(page).press("Enter");
+    const check = page.locator("[data-rp-check]");
+    await expect(check).toContainText("撬开灯室的旧锁");
+    await expect(check).toContainText("难度 5");
+    await expect(composer(page).locator("[data-rp-send]")).toHaveCount(0);
+    await expect(turns(page)).toHaveCount(2);
+
+    // 刷新以后还停在这里；掷了才写，主持拿到的是程序掷的点数。
+    await page.reload();
+    await expect(check.locator("[data-rp-roll-check]")).toBeEnabled();
+    await script("锁簧弹开，门缝里漏出一线灯光。");
+    await check.locator("[data-rp-roll-check]").click();
+    await expect(turns(page)).toHaveCount(3);
+    await expect(turns(page).last()).toContainText("锁簧弹开");
+    await expect(turns(page).last().locator("[data-rp-check-outcome]")).toHaveText(/成功/u);
+    const told = JSON.stringify((await requests()).at(-1)!.messages.at(-1));
+    expect(told).toMatch(/1d20\+20>=5：掷出 \d+，加 20，共 \d+，(?:大)?成功（编号 [0-9a-f]{8}，校验 [0-9a-f]{12}）/u);
+    const total = await turns(page).last().locator("[data-rp-roll] strong").textContent();
+    await showNow();
+    await expect(variable("体力")).toContainText("7/10");
+    await expect(variable("灵感")).toHaveAttribute("data-changed", "true");
+
+    // 换写法：同样的点数。
+    await script("门开了一条缝，冷风先进来。");
+    await turns(page).last().hover();
+    await turns(page).last().locator("[data-rp-retry-ways]").click();
+    await page.getByRole("menuitem", {name: "换写法"}).click();
+    await expect(turns(page).last()).toContainText("冷风先进来");
+    await expect(turns(page).last().locator("[data-rp-versions]")).toContainText("2/2");
+    await expect(turns(page).last().locator("[data-rp-roll] strong")).toHaveText(total!);
+    await expect(variable("体力")).toContainText("7/10");
+
+    // 重新推演：这次不要检定，变量换成新的；翻回去又是原来的。
+    await script(ruling({varPatch: [{op: "add", key: "体力", value: "-8"}]}), "看守把他推了回去。");
+    await turns(page).last().hover();
+    await turns(page).last().locator("[data-rp-retry-ways]").click();
+    await page.getByRole("menuitem", {name: "重新推演"}).click();
+    await expect(turns(page).last()).toContainText("推了回去");
+    await expect(turns(page).last().locator("[data-rp-check]")).toHaveCount(0);
+    await expect(variable("体力")).toContainText("2/10");
+    await expect(island.locator("[data-rp-secret-item]")).toHaveCount(0);
+    await turns(page).last().getByRole("button", {name: "前一种"}).click();
+    await expect(variable("体力")).toContainText("7/10");
+
+    // 秘密跟着回来；点一下玩家就知道了，下一轮主持据此写。
+    const secret = island.locator("[data-rp-secret-item='信是谁写的']");
+    await expect(secret.locator("[data-rp-knower='沈栖']")).toHaveAttribute("data-state", "knows");
+    await secret.locator("[data-rp-knower='林砚']").click();
+    await expect(secret.locator("[data-rp-knower='林砚']")).toHaveAttribute("data-state", "knows");
+    await script(ruling(), "沈栖点了点头。");
+    await input(page).fill("信是你写的。");
+    await input(page).press("Enter");
+    await expect(turns(page).last()).toContainText("沈栖点了点头");
+    const last = JSON.stringify((await requests()).at(-1)!.messages.at(-1));
+    expect(last).toContain("“信是谁写的”（保密）");
+    expect(last).toMatch(/知道的：林砚|知道的：[^\\]*林砚/u);
+    expect(errors).toEqual([]);
+});
+
 test("390 宽：能发话，页面没有横向溢出", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await openScene(page);
     await expect(page.locator("[data-rp-stage]")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     const count = await turns(page).count();
-    await script("雨停了。");
+    // 接着前一条的局：还是推演优先，先裁判再写。
+    await script(ruling(), "雨停了。");
     await input(page).fill("我抬头看天。");
     await composer(page).locator("[data-rp-send]").click();
     await expect(turns(page)).toHaveCount(count + 2);

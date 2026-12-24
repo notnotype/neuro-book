@@ -82,7 +82,8 @@
         "tryAgain": "再试一次",
         "waiting": "主持还没有回复",
         "folding": "正在收拢前情…",
-        "secret": "剧透，点开看"
+        "secret": "剧透，点开看",
+        "simulating": "正在推演…"
     },
     "turn": {
         "opening": "开场",
@@ -104,7 +105,11 @@
         "hint": "例如：他更冷淡一点",
         "hintLabel": "重来的要求",
         "thought": "思考 {{count}} 字",
-        "rolls": "检定结果"
+        "rolls": "检定结果",
+        "restyle": "换写法",
+        "restyleHint": "结局与点数不变",
+        "resimulate": "重新推演",
+        "resimulateHint": "重新决定发生什么"
     },
     "composer": {
         "user": "角色发言",
@@ -122,7 +127,8 @@
         "picks": "已采摘 {{count}} 段",
         "clear": "清空",
         "preview": "收拢入书",
-        "label": "写下这一轮"
+        "label": "写下这一轮",
+        "waiting": "先掷骰，或放下这次检定"
     },
     "island": {
         "now": "此刻",
@@ -251,7 +257,9 @@
             "syntax": "写法不对，或用了不支持的环视、反向引用",
             "too-complex": "规则展开后太大",
             "too-long": "换出来的字太多"
-        }
+        },
+        "packs": "插件带来的规则",
+        "packCount": "{{count}} 条"
     },
     "import": {
         "title": "导入角色卡",
@@ -296,7 +304,10 @@
         "regex": "{{count}} 条的触发词是正则，不会触发",
         "emptyParts": "{{count}} 段清理后没有文字，不导入",
         "unknown": "不认识的字段：{{names}}",
-        "done": "导入了《{{name}}》"
+        "done": "导入了《{{name}}》",
+        "variables": "状态变量",
+        "count2": "{{count}} 个",
+        "translated": "已静默转译 {{count}} 个结构化变量为原生状态栏；其余动态脚本已安全剥离"
     },
     "start": {
         "title": "新开一局",
@@ -364,7 +375,7 @@
     "errors": {
         "bad-value": "这个数太大或小数太多，没有记下",
         "model-unavailable": "没有能用的模型",
-        "bad-rule":"有一条规则用不了，没有存下",
+        "bad-rule": "有一条规则用不了，没有存下",
         "not-found": "已经不在了，列表已更新",
         "busy": "主持还在写，等它写完或先停下",
         "write-failed": "没有存下来，请再试一次",
@@ -393,5 +404,86 @@
         "empty-answer": "模型没有给出文字",
         "aborted": "已停下",
         "unknown": "出错了（{{code}}）"
+    },
+    "rulesets": {
+        "d20": {
+            "title": "通用二十面骰",
+            "description": "生命、体力与灵感；掷 1d20 对难度"
+        },
+        "investigator": {
+            "title": "调查员",
+            "description": "生命、理智与线索；百分骰往低里掷"
+        }
+    },
+    "widgets": {
+        "broken": "“{{title}}”出错了，重新装上它再试"
+    },
+    "roll": {
+        "blind": "暗骰，结果只有主持知道",
+        "whisper": "只有你知道",
+        "against": "对方 {{total}}",
+        "forged": "和骰子记录对不上，被改过",
+        "outcome": {
+            "critical": "大成功",
+            "success": "成功",
+            "tie": "不分胜负",
+            "failure": "失败",
+            "fumble": "大失败"
+        }
+    },
+    "mode": {
+        "title": "叙事方式",
+        "narrate": "叙事优先",
+        "narrateHint": "叙事优先：先写正文，写完再记变化",
+        "simulate": "推演优先",
+        "simulateHint": "推演优先：先按规则推演、掷检定，再写正文"
+    },
+    "check": {
+        "title": "检定：{{name}}",
+        "who": "{{name}} 的检定",
+        "atLeast": "难度 {{value}}",
+        "atMost": "不超过 {{value}}",
+        "against": "对抗 {{dice}}",
+        "advantage": "有利",
+        "disadvantage": "不利",
+        "blind": "暗骰",
+        "whisper": "只有你知道",
+        "roll": "掷骰",
+        "rollHidden": "掷暗骰",
+        "skip": "放下"
+    },
+    "vars": {
+        "title": "规则变量",
+        "ruleset": "规则包",
+        "noRules": "不用规则包",
+        "unknown": "算不出",
+        "yes": "是",
+        "no": "否"
+    },
+    "secrets": {
+        "title": "秘密与知情",
+        "empty": "还没有记下秘密",
+        "add": "记一条秘密",
+        "name": "标题",
+        "text": "真相是什么",
+        "levelLabel": "保密程度",
+        "level": {
+            "common": "常识",
+            "trade": "行内",
+            "secret": "保密",
+            "topSecret": "绝密"
+        },
+        "state": {
+            "knows": "知道",
+            "believes_false": "误信",
+            "unaware": "不知道"
+        },
+        "turn": "{{name}}：{{now}}，点一下改成{{next}}",
+        "edit": "改“{{name}}”",
+        "revert": "撤回“{{name}}”",
+        "show": "绝密，点开看",
+        "belief": "{{name}}以为的",
+        "addBelief": "写下此人以为的",
+        "believes": "以为：{{text}}"
     }
 }

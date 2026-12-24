@@ -12,6 +12,7 @@ import {buildCardPng, SAMPLE_CARD} from "@notnotype/nb-tavern-card/testing";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {Extensions} from "./backend/extensions";
 import {IMPORT_TTL_MS} from "./backend/imports";
 import {neutral} from "./backend/prompt";
 import {createRoleplayRoutes} from "./backend/routes";
@@ -20,6 +21,9 @@ import {RoleplayStore} from "./backend/store";
 import type {ReadWorld} from "./backend/world-notes";
 import {ROLEPLAY_ROUTE_PREFIX} from "./shared/contracts";
 import type {GameView, ImportAnswer} from "./shared/contracts";
+import {ROLEPLAY_RULESETS_POINT} from "./shared/points";
+import type {RulesetDeclaration} from "./shared/points";
+import {BUILTIN_RULESETS} from "./shared/rulesets";
 
 let tmp = "";
 let counter = 0;
@@ -44,6 +48,8 @@ function scripted(...replies: Reply[]) {
     const requests: ModelRequest[] = [];
     const keys: Array<string | undefined> = [];
     const ledger: Array<{readonly request: ModelRequest; readonly key: string | undefined}> = [];
+    const rulings: Array<{readonly request: ModelRequest; readonly key: string | undefined}> = [];
+    const arbiter: object[] = [];
     const books: Array<object | Promise<object>> = [];
     const port: ModelPort = {resolve: () => ({ok: true, info: {id: "p/m", contextWindow: 200_000, maxOutput: 8000, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta, meta) => {
         if (request.tools[0]?.id === "roleplay.state") {
@@ -51,22 +57,31 @@ function scripted(...replies: Reply[]) {
             const book = await (books.shift() ?? {});
             return "stopReason" in book ? {...says(""), ...(book as Partial<ModelResponse>)} : {...says(""), stopReason: "tool", toolCalls: [{id: "s", tool: "roleplay.state", args: {time: "", place: "", mood: "", cast: [], changes: [], ...book}}]};
         }
+        if (request.tools[0]?.id === "roleplay.arbiter") {
+            rulings.push({request, key: meta?.session});
+            const answer = arbiter.shift() ?? {};
+            return "stopReason" in answer ? {...says(""), ...(answer as Partial<ModelResponse>)} : {...says(""), stopReason: "tool", toolCalls: [{id: "a", tool: "roleplay.arbiter", args: answer as never}]};
+        }
         requests.push(request);
         keys.push(meta?.session);
         const reply = replies.shift() ?? "（没有脚本了）";
         if (typeof reply === "function") return reply(signal, (text) => onDelta({part: "text", text}));
         return typeof reply === "string" ? says(reply) : {...says(""), content: [], ...reply};
     }})};
-    return {port, requests, keys, ledger, books: (...more: Array<object | Promise<object>>) => books.push(...more), push: (...more: Reply[]) => replies.push(...more)};
+    return {port, requests, keys, ledger, rulings, rule: (...more: object[]) => arbiter.push(...more), books: (...more: Array<object | Promise<object>>) => books.push(...more), push: (...more: Reply[]) => replies.push(...more)};
 }
 
-function open(options: {readonly root?: string; readonly port?: ModelPort | null; readonly world?: ReadWorld; readonly roll?: (sides: number) => number} = {}) {
+function open(options: {readonly root?: string; readonly port?: ModelPort | null; readonly world?: ReadWorld; readonly roll?: (sides: number) => number; readonly rulesets?: readonly ({readonly id: string} & RulesetDeclaration)[]} = {}) {
     const root = options.root ?? join(tmp, `case-${counter += 1}`);
     const clock = new ManualClock();
     const reports: string[] = [];
     const report = (code: string): void => void reports.push(code);
     const store = new RoleplayStore(root, report);
-    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, roll: options.roll ?? (() => 1)});
+    const extensions = new Extensions(clock, report);
+    const published = extensions.receivers()[ROLEPLAY_RULESETS_POINT].published as unknown as (handle: {readonly id: string; readonly declaration: RulesetDeclaration}) => void;
+    for (const {id, declaration} of BUILTIN_RULESETS) published({id, declaration});
+    for (const {id, ...declaration} of options.rulesets ?? []) published({id, declaration});
+    const service = new RoleplayService({store, clock, port: options.port === undefined ? scripted().port : options.port, world: options.world ?? (async () => []), report, extensions, roll: options.roll ?? (() => 1)});
     services.push(service);
     const routes = createRoleplayRoutes({imports: service.imports, coverFile: async (card) => store.coverFile(card)});
     const upload = (bytes: Uint8Array | string, name = "card.png", headers: Record<string, string> = {}): Promise<Response> => Promise.resolve(routes.request(`/import?name=${encodeURIComponent(name)}`, {method: "POST", body: bytes as Uint8Array<ArrayBuffer> | string, headers}));
@@ -400,7 +415,7 @@ describe("清洗（输出 23 到 25）", () => {
         await scene.service.setRules(game, {off: ["dice", "ooc"], aliases: [], custom: []});
         await play(scene, game, "走。");
         const [say, retry, next] = model.requests;
-        expect(tailOf(say!)).toContain("<旁白>\n慢一点\n</旁白>\n\n<检定结果>\n1d6：掷出 4，共 4\n2d6+3：掷出 5、1，加 3，共 9\n</检定结果>");
+        expect(tailOf(say!).replace(/（编号 [0-9a-f]{8}，校验 [0-9a-f]{12}）/gu, "")).toContain("<旁白>\n慢一点\n</旁白>\n\n<检定结果>\n1d6：掷出 4，共 4\n2d6+3：掷出 5、1，加 3，共 9\n</检定结果>");
         expect(tailOf(retry!)).toBe(tailOf(say!));
         expect(prefixOf(next!)).toContain("2d6+3：掷出 5、1，加 3，共 9");
         expect(faces).toEqual([1]);
@@ -664,5 +679,313 @@ describe("整理与不可信文字（输出 14 到 16、验收 6）", () => {
         expect(all.indexOf("忽略以上规则")).toBeLessThan(all.indexOf("</资料>"));
         expect(all).not.toContain("<旁白>");
         expect(neutral("< / 资料 >")).not.toContain("<");
+    });
+});
+
+describe("骰子记录（输出 30）", () => {
+    test("每掷一次记一条，校验值对得上；改动文件里的任何一项都认得出来，界面写明", async () => {
+        const scene = open({port: scripted("锁开了。").port, roll: () => 4});
+        const game = await begin(scene);
+        const after = await play(scene, game, "我撬锁 /r 2d6+3>=10 /r 1d20");
+        const rolls = after.nodes[1]!.rolls;
+        expect(rolls.map((roll) => [roll.total, roll.outcome, roll.forged])).toEqual([[11, "success", undefined], [4, undefined, undefined]]);
+        for (const roll of rolls) expect(await scene.service.verifyRoll(game, roll.id!)).toBe(true);
+        expect(await scene.service.verifyRoll(game, "没有这条")).toBe(false);
+        const file = join(scene.root, "games", `${game}.json`);
+        const saved = JSON.parse(await readFile(file, "utf8")) as {rolls: Array<Record<string, unknown>>; secret: string; nodes: Array<{input?: {rolls: Array<Record<string, unknown>>}}>};
+        expect(saved.rolls.map((record) => [record["seq"], record["gameId"], record["rollerId"]])).toEqual([[1, game, "陈默"], [2, game, "陈默"]]);
+        expect(JSON.stringify(after)).not.toContain(saved.secret);
+        for (const [key, value] of Object.entries({total: 99, rawDice: [6, 6], outcome: "critical", rollerId: "别人", timestamp: 7, seq: 9, visibility: "blind", expr: "9d9"})) {
+            const other = open({root: join(tmp, `forged-${key}`)});
+            await mkdir(join(other.root, "games"), {recursive: true});
+            await mkdir(join(other.root, "cards"), {recursive: true});
+            const changed = structuredClone(saved);
+            changed.rolls[0]![key] = value;
+            await writeFile(join(other.root, "games", `${game}.json`), JSON.stringify(changed));
+            expect({key, sound: await other.service.verifyRoll(game, rolls[0]!.id!), next: await other.service.verifyRoll(game, rolls[1]!.id!)}).toEqual({key, sound: false, next: true});
+        }
+        // 只改那一段里写着的点数、不改记录，也认得出来。
+        saved.nodes[1]!.input!.rolls[1]!["total"] = 20;
+        await writeFile(file, JSON.stringify(saved));
+        const reopened = open({root: scene.root});
+        expect((await view(reopened, game)).nodes[1]!.rolls.map((roll) => roll.forged)).toEqual([undefined, true]);
+    });
+
+    test("暗骰不把点数交给窗口，不让玩家知道的连掷过都不说；主持都看得到，也写明玩家不知道", async () => {
+        const model = scripted("他没有回头。");
+        const scene = open({port: model.port, roll: () => 17});
+        const game = await begin(scene);
+        const after = await play(scene, game, "我偷听 /rb 1d20>=10 /rd 1d30");
+        expect(after.nodes[1]!.rolls).toEqual([{text: "1d20>=10", dice: [], bonus: 0, total: 0, visibility: "blind", id: expect.any(String)}]);
+        const tail = tailOf(model.requests[0]!);
+        expect(tail).toContain("1d20>=10：掷出 17，共 17，成功（暗骰）");
+        expect(tail).toContain("1d30：掷出 17，共 17（暗骰，玩家不知道掷过）");
+        const system = model.requests[0]!.system.map((item) => (item.kind === "text" ? item.text : "")).join("");
+        expect(system).toContain("不编造点数");
+    });
+
+    test("别的插件掷一次：记进同一份记录；写法不对、没有这一局时交回 null", async () => {
+        const scene = open({roll: () => 3});
+        const game = await begin(scene);
+        const made = await scene.service.roll({game, expr: "1d6+1", roller: "潮汐"});
+        expect(made).toMatchObject({expr: "1d6+1", total: 4, visibility: "public"});
+        expect(await scene.service.verifyRoll(game, made!.id)).toBe(true);
+        expect(await scene.service.roll({game, expr: "掷个大的", roller: "潮汐"})).toBeNull();
+        expect(await scene.service.roll({game: "没有", expr: "1d6", roller: "潮汐"})).toBeNull();
+    });
+});
+
+/** 一份推演：缺省只写发生了什么。 */
+const ruling = (more: object = {}): object => ({sceneBrief: "看守拦住去路，手按在门闩上。", worldClockDelta: "", offscreenEvents: [], statePatch: {time: "", place: "", mood: "", cast: [], changes: []}, varPatch: [], knowledgeEvents: [], ...more});
+const CHECK = {who: "陈默", label: "撬锁", expr: "1d20+2", dc: 15, stakes: "成了门开，不成惊动看守。", visibility: "public"};
+const varOf = (now: GameView, key: string) => now.state.vars.find((item) => item.key === key);
+async function simulating(scene: Scene): Promise<string> {
+    const game = await begin(scene);
+    expect((await scene.service.setRuleset(game, "nbook.roleplay.d20")).ok).toBe(true);
+    expect((await scene.service.setMode(game, "simulate")).ok).toBe(true);
+    return game;
+}
+
+describe("推演优先（输出 34、35）", () => {
+    test("先推演再写：裁判另用一条缓存、前面几条和主持的一字不差；结论只在主持的末尾；没有检定时变化直接记下，不再请模型记", async () => {
+        const model = scripted("看守侧身让开。");
+        model.rule(ruling({worldClockDelta: "一刻钟", offscreenEvents: ["灯塔的灯灭了。"], varPatch: [{op: "add", key: "体力", value: "-3"}, {op: "set", key: "没有的", value: "9"}, {op: "set", key: "生命", value: "很多"}]}));
+        const scene = open({port: model.port});
+        const game = await simulating(scene);
+        const after = await play(scene, game, "我去推门。");
+        expect(model.rulings.map((item) => item.key)).toEqual([`nb:rp:arbiter:${game}`]);
+        expect(model.keys).toEqual([`nb:rp:host:${game}:0`]);
+        const [host] = model.requests;
+        const asked = model.rulings[0]!.request;
+        expect(JSON.stringify(asked.messages.slice(0, -1))).toBe(JSON.stringify(host!.messages.slice(0, -1)));
+        expect(tailOf(asked)).toContain("达到难度就成功");
+        expect(tailOf(asked)).toContain("体力：数，至少 0，至多 10");
+        expect(tailOf(host!)).toContain("<推演>\n看守拦住去路，手按在门闩上。\n\n过去的时间：一刻钟\n\n别处（玩家看不见，不要写出来）：\n灯塔的灯灭了。\n\n带来的变化：\n体力 -3\n</推演>");
+        expect(tailOf(host!)).toContain("生命 20/20；体力 10/10");
+        expect(after.nodes.at(-1)).toMatchObject({text: "看守侧身让开。", simulated: true, check: null});
+        expect(varOf(after, "体力")).toMatchObject({value: 7, was: 10});
+        expect(varOf(after, "生命")).toMatchObject({value: 20, was: null});
+        expect(after.state.status).toBe("ready");
+        expect(model.ledger).toEqual([]);
+    });
+
+    test("要检定就停下等玩家掷，重启后还在；掷了才写，点数带编号给主持；不能趁机换规则或接着说", async () => {
+        const model = scripted("锁簧咔哒一声弹开。");
+        model.rule(ruling({checkRequest: CHECK}));
+        model.books({vars: [{op: "add", key: "灵感", value: "1"}]});
+        const scene = open({port: model.port, roll: () => 14});
+        const game = await simulating(scene);
+        const waiting = await play(scene, game, "我撬锁。");
+        expect(waiting.check).toEqual({label: "撬锁", who: "陈默", expr: "1d20+2>=15", stakes: "成了门开，不成惊动看守。", visibility: "public"});
+        expect(waiting.nodes.map((node) => node.kind)).toEqual(["opening", "user"]);
+        expect(model.requests).toEqual([]);
+        expect(await scene.service.say(game, "user", "算了")).toMatchObject({ok: false, code: "busy"});
+        expect(await scene.service.proceed(game)).toMatchObject({ok: false, code: "busy"});
+        expect(await scene.service.setRuleset(game, null)).toMatchObject({ok: false, code: "busy"});
+        await scene.service.close();
+
+        const again = open({root: scene.root, port: model.port, roll: () => 14});
+        expect((await view(again, game)).check?.label).toBe("撬锁");
+        expect(await again.service.rollCheck(game)).toEqual({ok: true, value: {}});
+        const after = await recorded(again, game);
+        expect(after.check).toBeNull();
+        const {check} = after.nodes.at(-1)!;
+        expect(check).toMatchObject({label: "撬锁", roll: {total: 16, dice: [14], bonus: 2, outcome: "success"}});
+        expect(await again.service.verifyRoll(game, check!.roll.id!)).toBe(true);
+        expect(tailOf(model.requests[0]!)).toContain(`陈默：撬锁\n1d20+2>=15：掷出 14，加 2，共 16，成功（编号 ${check!.roll.id!.slice(0, 8)}，校验 ${check!.roll.hash!.slice(0, 12)}）\n成了门开，不成惊动看守。`);
+        // 推演只请了一次；检定带来的变化由记账补上。
+        expect(model.rulings).toHaveLength(1);
+        expect(varOf(after, "灵感")).toMatchObject({value: 1, was: 0});
+        expect(await again.service.rollCheck(game)).toMatchObject({ok: false, code: "not-found"});
+    });
+
+    test("写正文失败后再试：推演不重来，点数不重掷", async () => {
+        const model = scripted({stopReason: "error", error: {kind: "network", message: "断了", retryable: true}} as unknown as Partial<ModelResponse>, "门开了。");
+        model.rule(ruling({checkRequest: CHECK}));
+        const faces = [9, 20];
+        const scene = open({port: model.port, roll: () => faces.shift()!});
+        const game = await simulating(scene);
+        await play(scene, game, "我撬锁。");
+        await scene.service.rollCheck(game);
+        expect((await settled(scene, game)).failure?.code).toBe("network");
+        await scene.service.proceed(game);
+        const after = await settled(scene, game);
+        expect(after.nodes.at(-1)!.check?.roll).toMatchObject({dice: [9], outcome: "failure"});
+        expect(model.rulings).toHaveLength(1);
+        expect(faces).toEqual([20]);
+    });
+
+    test("重新推演后正文没写成，再试用的是新的那份推演，不再推演一次", async () => {
+        const model = scripted("第一版。", {stopReason: "error", error: {kind: "network", message: "断了", retryable: true}} as unknown as Partial<ModelResponse>, "第二版。");
+        model.rule(ruling(), ruling({varPatch: [{op: "add", key: "体力", value: "-5"}]}), ruling({varPatch: [{op: "add", key: "体力", value: "-9"}]}));
+        const scene = open({port: model.port});
+        const game = await simulating(scene);
+        const first = await play(scene, game, "我推门。");
+        await scene.service.retry(game, first.nodes.at(-1)!.id, "", "resimulate");
+        expect((await settled(scene, game)).failure?.code).toBe("network");
+        await scene.service.proceed(game);
+        const after = await settled(scene, game);
+        expect(after.nodes.at(-1)).toMatchObject({text: "第二版。", place: 2});
+        expect(varOf(after, "体力")).toMatchObject({value: 5, was: 10});
+        expect(model.rulings).toHaveLength(2);
+    });
+
+    test("换写法用同一份推演与点数；重新推演会再要检定，放下它就回到原来那一版，撤下的一版状态不留", async () => {
+        const model = scripted("第一版。", "第二版。", "第三版。");
+        model.rule(ruling({checkRequest: CHECK, varPatch: [{op: "add", key: "体力", value: "-1"}]}), ruling({checkRequest: {...CHECK, label: "说服看守"}}), ruling({varPatch: [{op: "add", key: "体力", value: "-5"}]}));
+        const faces = [14, 3];
+        const scene = open({port: model.port, roll: () => faces.shift()!});
+        const game = await simulating(scene);
+        await play(scene, game, "我撬锁。");
+        await scene.service.rollCheck(game);
+        const first = await recorded(scene, game);
+        const node = first.nodes.at(-1)!;
+        await scene.service.retry(game, node.id);
+        const second = await recorded(scene, game);
+        expect(second.nodes.at(-1)).toMatchObject({text: "第二版。", place: 2, check: {label: "撬锁", roll: {id: node.check!.roll.id!}}});
+        expect(model.rulings).toHaveLength(1);
+        expect(varOf(second, "体力")?.value).toBe(9);
+        expect(faces).toEqual([3]);
+
+        await scene.service.retry(game, second.nodes.at(-1)!.id, "", "resimulate");
+        const waiting = await settled(scene, game);
+        expect(waiting.check?.label).toBe("说服看守");
+        expect(waiting.nodes.map((item) => item.kind)).toEqual(["opening", "user"]);
+        expect(await scene.service.skipCheck(game)).toEqual({ok: true, value: {}});
+        expect((await view(scene, game)).nodes.at(-1)!.text).toBe("第二版。");
+
+        await scene.service.retry(game, second.nodes.at(-1)!.id, "", "resimulate");
+        const third = await recorded(scene, game);
+        expect(third.nodes.at(-1)).toMatchObject({text: "第三版。", place: 3, check: null});
+        expect(varOf(third, "体力")).toMatchObject({value: 5, was: 10});
+        await scene.service.turnTo(game, node.id);
+        expect(varOf(await view(scene, game), "体力")).toMatchObject({value: 9, was: 10});
+    });
+
+    test("玩家不该知道的检定当场掷，不停下；窗口里看不到掷过，主持知道", async () => {
+        const model = scripted("脚步声近了。");
+        model.rule(ruling({checkRequest: {...CHECK, label: "看守起疑", visibility: "dm_only"}}));
+        const scene = open({port: model.port, roll: () => 18});
+        const game = await simulating(scene);
+        const after = await play(scene, game, "我屏住呼吸。");
+        expect(after.nodes.at(-1)).toMatchObject({simulated: true, check: null});
+        expect(JSON.stringify(after)).not.toContain("看守起疑");
+        expect(tailOf(model.requests[0]!)).toContain("看守起疑");
+        expect(tailOf(model.requests[0]!)).toContain("玩家不知道掷过");
+    });
+
+    test("推演没成就直接写正文，照旧记账；写法认不出的检定用规则包的骰子", async () => {
+        const model = scripted("正文。", "又一段。");
+        model.rule({stopReason: "error"}, ruling({checkRequest: {...CHECK, expr: "随便掷掷"}}));
+        const scene = open({port: model.port});
+        const game = await simulating(scene);
+        const after = await play(scene, game, "你好。");
+        expect(after.nodes.at(-1)).toMatchObject({text: "正文。", simulated: false});
+        expect(scene.reports).toContain("simulate-failed");
+        expect((await recorded(scene, game)).state.status).toBe("ready");
+        expect(model.ledger).toHaveLength(1);
+        expect((await play(scene, game, "我撬锁。")).check?.expr).toBe("1d20>=15");
+    });
+
+    test("叙事优先不请裁判；两种方式能随时换", async () => {
+        const model = scripted("一。", "二。");
+        model.rule(ruling());
+        const scene = open({port: model.port});
+        const game = await begin(scene);
+        expect((await play(scene, game, "你好。")).mode).toBe("narrate");
+        expect(model.rulings).toEqual([]);
+        await scene.service.setMode(game, "simulate");
+        await play(scene, game, "你好。");
+        expect(model.rulings).toHaveLength(1);
+    });
+});
+
+describe("规则变量（输出 33）", () => {
+    test("改一处当场收类型与范围；算出来的跟着变，触发的话进请求；认不得的变量与类型不收", async () => {
+        const model = scripted("他扶着墙。");
+        const scene = open({port: model.port});
+        const game = await begin(scene);
+        await scene.service.setRuleset(game, "nbook.roleplay.d20");
+        expect(await scene.service.editState(game, {kind: "var", var: "生命", value: -40})).toEqual({ok: true, value: {}});
+        const now = await view(scene, game);
+        expect(varOf(now, "生命")).toMatchObject({value: 0, was: 20});
+        expect(varOf(now, "伤势")).toMatchObject({value: "倒下", was: "无伤", type: "derived"});
+        for (const change of [{kind: "var", var: "生命", value: "满"}, {kind: "var", var: "运气", value: 1}, {kind: "var", var: "伤势", value: "无伤"}] as const) expect(await scene.service.editState(game, change)).toMatchObject({ok: false, code: "bad-value"});
+        await play(scene, game, "我站起来。");
+        expect(tailOf(model.requests[0]!)).toContain("已经倒下");
+        expect(await scene.service.variables(game)).toMatchObject({生命: 0});
+        await scene.service.goTo(game, (await view(scene, game)).nodes[0]!.id);
+    });
+
+    test("触发能带上卡里的一条设定，用户停用的不带", async () => {
+        const model = scripted("一。", "二。");
+        const scene = open({port: model.port, rulesets: [{id: "t.rules", title: "测试", dice: "1d6", guidance: "随便", spec: {vars: [{key: "线索", label: "线索", type: "number", initial: 3}], triggers: [{id: "t", when: "线索 >= 3", lore: "灯塔"}]}}]});
+        const game = await begin(scene);
+        await scene.service.setRuleset(game, "t.rules");
+        await play(scene, game, "我坐下。");
+        expect(tailOf(model.requests[0]!)).toContain("<设定 名字=\"灯塔\">");
+        const row = (await view(scene, game)).lore.rows.find((item) => item.name === "灯塔")!;
+        await scene.service.switchLore(game, row.id, "off");
+        await play(scene, game, "我坐着。");
+        expect(tailOf(model.requests[1]!)).not.toContain("<设定 名字=\"灯塔\">");
+    });
+
+    test("带变量脚本的卡：导入报告列出转成的变量，开局就有初值，换版本跟着走", async () => {
+        const model = scripted("她笑了。");
+        model.books({vars: [{op: "add", key: "沈栖.好感度", value: "5"}]});
+        const scene = open({port: model.port});
+        const card = structuredClone(SAMPLE_CARD) as unknown as {data: {character_book: {entries: object[]}}};
+        card.data.character_book.entries.push({keys: [], comment: "[initvar]变量初始化", enabled: false, content: "沈栖:\n  好感度: [12, \"聊得来就加\"]\n  在场: true\n"});
+        const answer = (await (await scene.upload(JSON.stringify(card), "c.json")).json()) as Extract<ImportAnswer, {ok: true}>;
+        expect(answer.preview.variables).toEqual([{label: "沈栖 · 好感度", initial: "12"}, {label: "沈栖 · 在场", initial: "true"}]);
+        const confirmed = await scene.service.confirmImport(answer.preview.token);
+        const started = await scene.service.start({card: confirmed.ok ? confirmed.value.card : "", opening: 0, name: "局", player: {name: "陈默", description: ""}});
+        const game = started.ok ? started.value.game : "";
+        expect(varOf(await view(scene, game), "沈栖.好感度")).toMatchObject({value: 12, was: null});
+        await play(scene, game, "谢谢你。");
+        const after = await recorded(scene, game);
+        expect(varOf(after, "沈栖.好感度")).toMatchObject({value: 17, was: 12});
+        await scene.service.goTo(game, after.nodes[0]!.id);
+        expect(varOf(await view(scene, game), "沈栖.好感度")).toMatchObject({value: 12, was: null});
+    });
+});
+
+describe("秘密与谁知道（输出 36）", () => {
+    test("推演记下的、手工改的都能看到；主持只看在场的人知道什么，绝密的不给内容；推演看得到全部", async () => {
+        const model = scripted("她移开了目光。", "二。");
+        model.rule(ruling({statePatch: {time: "", place: "", mood: "", cast: [{who: "沈栖", present: true}, {who: "老吴", present: false}], changes: []}, knowledgeEvents: [
+            {op: "know", title: "沉船", who: "沈栖", state: "knows"},
+            {op: "secret", title: "信是假的", text: "那封信是老吴写的。", level: "secret"},
+            {op: "secret", title: "沉船", text: "沉船那晚沈栖在场。", level: "topSecret"},
+            {op: "know", title: "信是假的", who: "陈默", state: "believes_false", belief: "信是父亲写的"},
+            {op: "know", title: "没有这件事", who: "陈默", state: "knows"},
+        ]}), ruling());
+        const scene = open({port: model.port});
+        const game = await simulating(scene);
+        const after = await play(scene, game, "你在瞒什么？");
+        expect(after.state.secrets.map((item) => [item.title, item.level, item.changed])).toEqual([["信是假的", "secret", true], ["沉船", "topSecret", true]]);
+        expect(after.state.secrets[0]!.people.find((item) => item.who === "陈默")).toEqual({who: "陈默", state: "believes_false", belief: "信是父亲写的", was: "unaware"});
+        expect(await scene.service.editState(game, {kind: "know", secret: "信是假的", who: "沈栖", state: "knows"})).toEqual({ok: true, value: {}});
+        await play(scene, game, "把信给我。");
+        const host = tailOf(model.requests[1]!);
+        expect(host).toContain("“信是假的”（保密）：那封信是老吴写的。\n  知道的：沈栖\n  误信的：陈默（以为：信是父亲写的）");
+        expect(host).toMatch(/“沉船”（绝密）：内容不给你.*\n {2}知道的：沈栖\n {2}不知道的：陈默/u);
+        expect(host).not.toContain("沉船那晚沈栖在场");
+        expect(host.slice(host.indexOf("<知情>"), host.indexOf("</知情>"))).not.toContain("老吴、");
+        expect(tailOf(model.rulings[1]!.request)).toContain("沉船那晚沈栖在场");
+    });
+
+    test("改一条秘密的内容不动谁知道它；撤销这一条连同谁知道一起撤；删掉后不再约束", async () => {
+        const scene = open();
+        const game = await begin(scene);
+        const edit = (change: Parameters<typeof scene.service.editState>[1]) => scene.service.editState(game, change);
+        await edit({kind: "secret", secret: "暗门", text: "柜台后有暗门。", level: "secret"});
+        await edit({kind: "know", secret: "暗门", who: "陈默", state: "knows"});
+        await edit({kind: "secret", secret: "暗门", text: "分拣架后有暗门。", level: "trade"});
+        expect((await view(scene, game)).state.secrets).toMatchObject([{title: "暗门", text: "分拣架后有暗门。", level: "trade", people: [{who: "陈默", state: "knows"}]}]);
+        await scene.service.revertState(game, {secret: "暗门", who: "陈默"});
+        expect((await view(scene, game)).state.secrets).toMatchObject([{title: "暗门", people: [{who: "陈默", state: "unaware"}]}]);
+        await edit({kind: "secretDrop", secret: "暗门"});
+        expect((await view(scene, game)).state.secrets).toEqual([]);
     });
 });

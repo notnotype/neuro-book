@@ -10,7 +10,7 @@ import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
-import type {CardSummary, GameSummary, Player, SaveView} from "../shared/contracts";
+import type {CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
 import type {CustomRule, Rules} from "../shared/rules";
 import type {StateChange, StateTarget} from "../shared/state";
 import CardShelf from "./components/CardShelf.vue";
@@ -24,7 +24,7 @@ import RoleplayStage from "./components/RoleplayStage.vue";
 import RulesDialog from "./components/RulesDialog.vue";
 import StartDialog from "./components/StartDialog.vue";
 import {errorText} from "./desk";
-import type {Desk, IslandTab} from "./desk";
+import type {Desk, IslandTab, RetryMode} from "./desk";
 import type {BookOutcome} from "./book";
 import type {HarvestPlan} from "./draft";
 import type {CardFile} from "./http";
@@ -66,6 +66,7 @@ export function stageHost(desk: Desk): Component {
                     as: desk.as.value,
                     sending: desk.sending.value,
                     failure: game.failure === null ? "" : errorText(text, game.failure.code),
+                    widgets: desk.widgets.value,
                     problem: problem === null ? "" : errorText(text, problem),
                     "onUpdate:compose": (value: string) => {
                         desk.compose.value = value;
@@ -77,7 +78,9 @@ export function stageHost(desk: Desk): Component {
                     onProceed: () => void store.act((remote, id) => remote.proceed({game: id})),
                     onStop: () => void store.act((remote, id) => remote.stop({game: id})),
                     onTurn: (node: string) => void store.act((remote, id) => remote.turnTo({game: id, node})),
-                    onRetry: (node: string, hint: string) => void store.act((remote, id) => remote.retry({game: id, node, ...(hint === "" ? {} : {hint})})),
+                    onRetry: (node: string, hint: string, mode?: RetryMode) => void store.act((remote, id) => remote.retry({game: id, node, ...(hint === "" ? {} : {hint}), ...(mode === undefined ? {} : {mode})})),
+                    onRollCheck: () => void store.act((remote, id) => remote.rollCheck({game: id})),
+                    onSkipCheck: () => void store.act((remote, id) => remote.skipCheck({game: id})),
                     onFork: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                     onPick: (node: string, picked: boolean) => void store.act((remote, id) => remote.pick({game: id, node, picked})),
                     onRewrite: (node: string, value: string) => void store.act((remote, id) => remote.rewrite({game: id, node, text: value})),
@@ -142,6 +145,7 @@ export function radarHost(desk: Desk): Component {
                 tab: desk.islandTab.value,
                 game: store.game.value,
                 project: desk.project,
+                widgets: desk.widgets.value,
                 stateProblem: errorText(text, store.game.value?.state.code || "unknown"),
                 tabsAt: head?.slots.value?.title ?? null,
                 "onUpdate:tab": (value: IslandTab) => {
@@ -159,6 +163,8 @@ export function radarHost(desk: Desk): Component {
                 onLoad: (node: string) => void store.act((remote, id) => remote.goTo({game: id, node})),
                 onRename: (save: SaveView) => desk.ask({kind: "rename-save", save}),
                 onDelete: (save: SaveView) => desk.ask({kind: "delete-save", save}),
+                onMode: (mode: Mode) => void store.act((remote, id) => remote.setMode({game: id, mode})),
+                onRuleset: (ruleset: string | null) => void store.act((remote, id) => remote.setRuleset({game: id, ruleset})),
                 onRules: () => {
                     desk.rulesOpen.value = true;
                 },
@@ -220,6 +226,7 @@ export function dialogsHost(desk: Desk): Component {
                     key: `rules:${game.id}`,
                     open: desk.rulesOpen.value,
                     rules: game.rules,
+                    packs: game.packs,
                     sample: game.nodes.findLast((node) => node.kind === "host" || node.kind === "opening")?.text ?? "",
                     save: (rules: Rules) => store.act((remote, id) => remote.setRules({game: id, rules})),
                     attempt: (rule: Pick<CustomRule, "pattern" | "replace" | "ignoreCase">, sample: string) => store.tryRule(rule, sample),

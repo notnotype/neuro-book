@@ -58,6 +58,7 @@ export class PendingImports {
             openings: card.openings.map((opening) => ({title: opening.title, excerpt: excerptOf(opening.text, 80)})),
             entries: card.entries.length,
             entryNames: card.entries.slice(0, ENTRY_NAMES_MAX).map((entry) => entry.name),
+            variables: (card.variables ?? []).map(({label, initial}) => ({label, initial: String(initial)})),
             report: trimmed(report),
         };
         return {ok: true, preview};

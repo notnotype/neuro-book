@@ -22,6 +22,7 @@
 | `@notnotype/nb-plugin-sdk/settings/browser` | 设置页 `settingsPage`、选项来源 `choices`、设置页组件 `SettingsRow` 等 | 只在浏览器入口 |
 | `@notnotype/nb-plugin-sdk/agent` | 内置插件 `nbook.agent`：Profile、扩展、工具、Skill 的声明与定义写法，斜杠命令的效果构造函数 | 服务端入口与插件描述 |
 | `@notnotype/nb-plugin-sdk/bots` | 内置插件 `nbook.bots`：bot 预设 `botPreset` | 插件描述 |
+| `@notnotype/nb-plugin-sdk/roleplay` | 内置插件 `nbook.roleplay`：规则包 `ruleset`、清洗规则 `regexRules`（插件描述），补充资料 `contextContributor`、一轮的时机 `turnHooks`、骰子来源 `diceProvider`（服务端入口），舞台界面 `stageWidget`（浏览器入口），服务键 `roleplayKey` | 插件描述与两端入口 |
 | `@notnotype/nb-plugin-sdk/commands` | 内置插件 `nbook.commands`：命令 `command`、从代码执行命令的 `commandServiceKey` | 各运行位置 |
 | `@notnotype/nb-plugin-sdk/workbench` | 内置插件 `nbook.workbench`：视图 `view`、状态栏条目 `statusItem` | 只在浏览器入口 |
 | `@notnotype/nb-plugin-sdk/components` | 界面组件（见 `docs/components.md`） | 只在浏览器入口 |

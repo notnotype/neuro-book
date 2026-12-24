@@ -82,7 +82,8 @@
         "tryAgain": "Try again",
         "waiting": "The host has not replied yet",
         "folding": "Folding earlier parts…",
-        "secret": "Spoiler, select to show"
+        "secret": "Spoiler, select to show",
+        "simulating": "Working out what happens…"
     },
     "turn": {
         "opening": "Opening",
@@ -104,7 +105,11 @@
         "hint": "For example: make him colder",
         "hintLabel": "Note for the redo",
         "thought": "Thinking, {{count}} chars",
-        "rolls": "Roll results"
+        "rolls": "Roll results",
+        "restyle": "Rewrite only",
+        "restyleHint": "Same outcome and dice",
+        "resimulate": "Replay events",
+        "resimulateHint": "Decide again what happens"
     },
     "composer": {
         "user": "In character",
@@ -122,7 +127,8 @@
         "picks": "{{count}} picked",
         "clear": "Clear",
         "preview": "Gather into book",
-        "label": "Write this round"
+        "label": "Write this round",
+        "waiting": "Roll first, or set this check aside"
     },
     "island": {
         "now": "Now",
@@ -251,7 +257,9 @@
             "syntax": "Invalid, or uses look-around or back-references",
             "too-complex": "The rule expands too much",
             "too-long": "The result is too long"
-        }
+        },
+        "packs": "From plugins",
+        "packCount": "{{count}} rules"
     },
     "import": {
         "title": "Import a card",
@@ -296,7 +304,10 @@
         "regex": "{{count}} entries use regex triggers and will not fire",
         "emptyParts": "{{count}} parts have no text left and are skipped",
         "unknown": "Unknown fields: {{names}}",
-        "done": "Imported “{{name}}”"
+        "done": "Imported “{{name}}”",
+        "variables": "Variables",
+        "count2": "{{count}}",
+        "translated": "{{count}} structured variables now live in the native status panel; other scripts were safely removed"
     },
     "start": {
         "title": "New game",
@@ -364,7 +375,7 @@
     "errors": {
         "bad-value": "The number is too large or has too many decimals",
         "model-unavailable": "No usable model",
-        "bad-rule":"One rule cannot be used. Nothing was saved",
+        "bad-rule": "One rule cannot be used. Nothing was saved",
         "not-found": "It is gone. The list was refreshed",
         "busy": "The host is still writing. Wait or stop it first",
         "write-failed": "It was not saved. Try again",
@@ -393,5 +404,86 @@
         "empty-answer": "The model gave no text",
         "aborted": "Stopped",
         "unknown": "Something went wrong ({{code}})"
+    },
+    "rulesets": {
+        "d20": {
+            "title": "Generic d20",
+            "description": "Health, stamina and inspiration; roll 1d20 against a difficulty"
+        },
+        "investigator": {
+            "title": "Investigator",
+            "description": "Health, sanity and clues; roll percentile dice low"
+        }
+    },
+    "widgets": {
+        "broken": "“{{title}}” failed. Reinstall it to try again"
+    },
+    "roll": {
+        "blind": "Blind roll, only the host knows",
+        "whisper": "Only you know",
+        "against": "vs {{total}}",
+        "forged": "Does not match the dice log",
+        "outcome": {
+            "critical": "Critical success",
+            "success": "Success",
+            "tie": "Tie",
+            "failure": "Failure",
+            "fumble": "Fumble"
+        }
+    },
+    "mode": {
+        "title": "Story mode",
+        "narrate": "Narrate first",
+        "narrateHint": "Narrate first: Write the scene, then record changes",
+        "simulate": "Simulate first",
+        "simulateHint": "Simulate first: Apply rules and checks, then write the scene"
+    },
+    "check": {
+        "title": "Check: {{name}}",
+        "who": "{{name}}’s check",
+        "atLeast": "Difficulty {{value}}",
+        "atMost": "{{value}} or less",
+        "against": "Against {{dice}}",
+        "advantage": "Advantage",
+        "disadvantage": "Disadvantage",
+        "blind": "Hidden roll",
+        "whisper": "Only you know",
+        "roll": "Roll",
+        "rollHidden": "Roll hidden",
+        "skip": "Set aside"
+    },
+    "vars": {
+        "title": "Rule variables",
+        "ruleset": "Ruleset",
+        "noRules": "No ruleset",
+        "unknown": "Unknown",
+        "yes": "Yes",
+        "no": "No"
+    },
+    "secrets": {
+        "title": "Secrets and who knows",
+        "empty": "No secrets recorded yet",
+        "add": "Add a secret",
+        "name": "Title",
+        "text": "The truth",
+        "levelLabel": "Secrecy",
+        "level": {
+            "common": "Common",
+            "trade": "Insider",
+            "secret": "Secret",
+            "topSecret": "Top secret"
+        },
+        "state": {
+            "knows": "Knows",
+            "believes_false": "Misled",
+            "unaware": "Unaware"
+        },
+        "turn": "{{name}}: {{now}}, click to set {{next}}",
+        "edit": "Edit “{{name}}”",
+        "revert": "Undo “{{name}}”",
+        "show": "Top secret, click to read",
+        "belief": "What {{name}} believes",
+        "addBelief": "Add what they believe",
+        "believes": "Believes: {{text}}"
     }
 }
