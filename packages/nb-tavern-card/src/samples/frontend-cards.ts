@@ -92,7 +92,7 @@ export const FRONTEND_CARD = {
             version: 1,
             title: "守灯人的案头",
             css: `@import url("https://fonts.example/kai.css");${STYLE}`,
-            html: `<link rel="stylesheet" href="https://cdn.example/theme.css"><script src="https://cdn.example/lib.js"></script><img src="https://evil.example/pixel.gif" alt="">${DESK}`,
+            html: `<link rel="stylesheet" href="https://cdn.example/theme.css"><script src="https://cdn.example/lib.js"></script><img src="https://evil.example/pixel.gif" alt="" hidden>${DESK}`,
             js: SCRIPT,
             capabilities: ["snapshot", "turns", "draft", "vars", "dice", "submit", "generate"],
             slots: [{id: "omen", title: "占一句", prompt: "替守灯人占一句兆头，关于{{topic}}。只写一句，不解释。"}],

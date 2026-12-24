@@ -30,6 +30,7 @@ import type {Desk, IslandTab, RetryMode} from "./desk";
 import type {BookOutcome} from "./book";
 import type {HarvestPlan} from "./draft";
 import type {CardFile} from "./http";
+import {ST_COMPAT} from "./sandbox/st-compat";
 import {useRoleplayText} from "./text";
 
 const viewProps = {context: {type: Object as PropType<ViewContext>, required: false}} as const;
@@ -108,7 +109,7 @@ function cardPanel(desk: Desk, maxHeight: number) {
         view, maxHeight,
         phase: card.phase.value,
         html: card.html.value,
-        compat: "",
+        compat: view.compat ? ST_COMPAT : "",
         seed: card.seed.value,
         run: card.run.value,
         revision: card.revision.value,
