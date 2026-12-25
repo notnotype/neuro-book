@@ -666,6 +666,7 @@ describe("审批阶段的结论什么时候还算数", () => {
     test("输出 79：用户拒绝过的，设置放宽了也不执行", async () => {
         const {began, held, ran, tools} = twoWrites();
         await using session = await createTestSession({approve: async (call, info) => (info.mode === "yolo" ? {verdict: "allow", by: "mode"} : call.tool === "lab.second" ? {verdict: "ask"} : {verdict: "allow", by: "rule"}), tools});
+        await session.raw.changeSettings({commandId: "strict", patch: {core: {approvalMode: "ask"}}});
         session.model.script({tools: [{tool: "lab.first"}, {tool: "lab.second"}]}, "完成");
         const runId = await sendRaw(session, "写两个");
         const asked = gate<string>();

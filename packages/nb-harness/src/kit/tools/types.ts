@@ -27,6 +27,8 @@ export interface KitToolImplementation {
 export interface BuiltinToolTexts {
     /** `read`、`write` 的 `path` 参数说明（例如“资源地址，例如 project://正文/第一章.md、session://plan.md”）。 */
     readonly pathParameter: string;
+    /** `grep`、`glob` 的搜索根收哪几种写法，缺省“资源地址”；宿主收本机绝对路径时写明。 */
+    readonly searchRoot?: string;
     /** `edit` 两种写法的说明末尾的一段（地址怎么写、能改什么）。 */
     readonly editNote: string;
     /** `shell` 的整段说明（工作目录、地址替换、环境变量、全文存哪里都是宿主的事实）。 */

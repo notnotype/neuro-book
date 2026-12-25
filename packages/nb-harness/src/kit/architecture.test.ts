@@ -7,7 +7,7 @@
  *   `import type` 自 `kernel/contracts.js`。
  * - 对 nb-form 只用核心入口：整个 `src/` 不导入它的子路径、nb-ui 与 vue（含 `import type`），`package.json` 也不依赖后两者。
  * - 工具、压缩、审批不自己写盘（ADR 0040 在 harness 这一侧的不变量）：`node:fs` 只许具名导入只读函数，源码不出现写盘与起进程的写法；
- *   写盘只在 `files/local.ts`，`tools/shell.ts` 的输出暂存与执行入口按文件名单独放行。
+ *   写盘只在 `files/local.ts` 与 `files/absolute.ts`，`tools/shell.ts` 的输出暂存与执行入口按文件名单独放行。
  * - `package.json` 的 `./kit/*` 只列已建的入口。
  *
  * 测试文件不受单元表约束（它们要搭真实存储），但同样不能引禁止的包、不能用 CommonJS。
@@ -34,7 +34,7 @@ interface UnitRule {
 }
 
 /**
- * 单元：`shapes.ts` 是单文件单元，`files/local.ts` 从 `files/` 里单列（只有它碰磁盘），其余按 `kit/` 下第一层目录。
+ * 单元：`shapes.ts` 是单文件单元，`files/local.ts` 从 `files/` 里单列（它与 `files/absolute.ts` 同属一个单元，只有它们碰磁盘），其余按 `kit/` 下第一层目录。
  * 新建单元先在这里登记，否则“每个文件都属于登记过的单元”失败。
  */
 const UNITS: Readonly<Record<string, UnitRule>> = {
@@ -137,7 +137,7 @@ function importsOf(absolute: string): ImportUse[] {
 /** kit 内路径所属的单元；不属于任何可登记单元的（`kit/` 根上 `shapes.ts` 以外的文件）返回 null。 */
 function unitOf(pathInKit: string): string | null {
     if (pathInKit === "shapes.ts") return "shapes";
-    if (pathInKit === "files/local.ts") return "files/local";
+    if (pathInKit === "files/local.ts" || pathInKit === "files/absolute.ts") return "files/local";
     return pathInKit.includes("/") ? (pathInKit.split("/")[0] ?? null) : null;
 }
 

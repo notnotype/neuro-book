@@ -26,15 +26,16 @@ const GLOB_CANDIDATES = 5_000;
 /** 原生的回调不等异步核对，匹配比核对来得快时攒在这里；超过就停下，内存有界。 */
 const GREP_MAX_PENDING = 10_000;
 
-const PATH_PARAMETER = {type: "string", description: "搜索根：资源地址，可以是链接；缺省是 shell 的工作目录。虚拟根不能搜，根下面的目录链接不进（要搜就把链接本身当根）"};
+/** `kinds`：宿主收哪几种写法（`BuiltinToolTexts.searchRoot`）。 */
+const pathParameter = (kinds: string) => ({type: "string", description: `搜索根：${kinds}，可以是链接；缺省是 shell 的工作目录。虚拟根不能搜，根下面的目录链接不进（要搜就把链接本身当根）`});
 
-export const grepDeclaration: KitToolDeclaration = {
+export const grepDeclaration = (kinds: string): KitToolDeclaration => ({
     description: "在文件内容里搜索正则（pi-natives 的语法；不合法的模式不报错，按字面搜或得到零条）。隐藏文件也搜，按 .gitignore 过滤。结果的地址都是全局地址。",
     parameters: {
         type: "object",
         properties: {
             pattern: {type: "string"},
-            path: PATH_PARAMETER,
+            path: pathParameter(kinds),
             glob: {type: "string", description: "只搜匹配这个 glob 的文件，例如 *.md"},
             ignoreCase: {type: "boolean"},
             context: {type: "integer", minimum: 0, maximum: MAX_CONTEXT, description: "前后各带几行上下文"},
@@ -45,15 +46,15 @@ export const grepDeclaration: KitToolDeclaration = {
     version: "1",
     concurrency: "shared",
     effect: "read",
-};
+});
 
-export const globDeclaration: KitToolDeclaration = {
+export const globDeclaration = (kinds: string): KitToolDeclaration => ({
     description: "按 glob 模式列文件，例如 **/*.md。隐藏文件也列，按 .gitignore 过滤。结果的地址都是全局地址。",
     parameters: {
         type: "object",
         properties: {
             pattern: {type: "string"},
-            path: PATH_PARAMETER,
+            path: pathParameter(kinds),
             limit: {type: "integer", minimum: 1, maximum: GLOB_MAX_LIMIT, description: `最多多少项，缺省 ${String(GLOB_DEFAULT_LIMIT)}`},
         },
         required: ["pattern"],
@@ -61,7 +62,7 @@ export const globDeclaration: KitToolDeclaration = {
     version: "1",
     concurrency: "shared",
     effect: "read",
-};
+});
 
 /** 核对一个文件能不能给 Agent 看。`protected-path` 这类只是丢掉这个文件，路由层的失败要结束这次搜索。 */
 const DROP = new Set(["protected-path", "outside-root", "not-found", "not-a-file", "not-a-directory", "permission-denied"]);

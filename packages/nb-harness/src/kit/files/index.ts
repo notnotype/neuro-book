@@ -209,6 +209,12 @@ export function shownText(files: Pick<SessionFiles, "present">, text: string): s
     return result + text.slice(from);
 }
 
+/**
+ * 是不是本机绝对路径的写法（host-kit.md 输出 15）：POSIX 的 `/a`，Windows 的盘符（`C:\\a`、`C:/a`）与 UNC。只看形状、不看平台：
+ * 这台机器认不认由 `kit/files/absolute` 判。
+ */
+export const isLocalPath = (address: string): boolean => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u.test(address);
+
 /** 在地址后接一段相对路径；`base` 可以是方案的根（`x://`）。只拼接，不校验。 */
 export const joinAddress = (base: string, relative: string): string => (base.endsWith("://") || base.endsWith("/") ? `${base}${relative}` : `${base}/${relative}`);
 

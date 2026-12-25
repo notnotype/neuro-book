@@ -151,7 +151,7 @@ export interface SessionKernelState {
     readonly leafMoves: number;
 }
 
-export const DEFAULT_CORE_SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: false};
+export const DEFAULT_CORE_SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "yolo", readOnly: false};
 
 export function initialSessionKernel(core: CoreSettings = DEFAULT_CORE_SETTINGS): SessionKernelState {
     return {buffer: [], notices: [], wakeGate: {open: false, cause: null}, core, settings: {}, title: null, titleBy: null, description: null, archived: false, retired: false, remembered: [], rememberedRules: [], profile: null, leafMoves: 0};

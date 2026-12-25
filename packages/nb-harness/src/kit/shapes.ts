@@ -61,7 +61,7 @@ export const MODEL_ROLES = {compaction: "compaction"} as const;
 
 /** 工具交给审批规则看的东西：路径、命令、别的（docs/specs/agent/permissions.md）。路径可以写单数地址，判定时展开。 */
 export type ToolSubject =
-    | {readonly kind: "command"; readonly dialect: string; readonly text: string}
+    | {readonly kind: "command"; readonly dialect: string; readonly text: string; /** 命令从哪个目录起步（地址或本机绝对路径）；没有时是布局的工作目录。 */ readonly cwd?: string}
     | {readonly kind: "path"; readonly access: "read" | "write"; readonly address: string}
     | {readonly kind: string; readonly value: string};
 

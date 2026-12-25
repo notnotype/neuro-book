@@ -10,6 +10,7 @@ export {systemClock} from "./session/clock.js";
 export {closeSession, createSession, openSession} from "./session/session.js";
 export {complete} from "./session/complete.js";
 export {estimateImageTokens, estimateTokens} from "./compaction/compact.js";
+export {DEFAULT_CORE_SETTINGS} from "./state/kernel-state.js";
 export {createAgentHost, ExtensionRejected} from "./session/agent-host.js";
 export {PreviewUnavailable} from "./session/preview.js";
 export {KeyUnavailable, ompCall, ompModelInfo, proxySecrets, type NetworkRoute, type OmpFetchFailure, type OmpIdentity, type OmpTarget, type OmpTransport} from "./model/omp.js";
