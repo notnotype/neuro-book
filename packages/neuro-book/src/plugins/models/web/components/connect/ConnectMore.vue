@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, useId} from "vue";
 
 import {Select, Switch} from "@notnotype/nb-ui/components";
 
@@ -33,6 +33,8 @@ const emit = defineEmits<{
     (e: "detect"): void;
 }>();
 const text = useModelsText();
+const modelNameId = useId();
+const modelWindowId = useId();
 const windowBad = computed(() => props.draft.modelWindow.trim() !== "" && parseWindow(props.draft.modelWindow) === null);
 
 const API_NAMES: Readonly<Record<string, string>> = {"openai-completions": "Chat Completions", "openai-responses": "Responses", "anthropic-messages": "Anthropic", "google-generative-ai": "Gemini"};
@@ -86,13 +88,13 @@ const detectText = computed(() => {
             <HeadersEditor class="more__wide-col" :headers="headers" @commit="emit('set', 'headers', $event)" />
         </div>
         <div class="more__row">
-            <label class="more__label" for="connect-model-name">{{ text("connect.more.model") }}</label>
-            <input id="connect-model-name" class="connect-field" :value="draft.modelName" :placeholder="text('connect.more.modelPlaceholder')" spellcheck="false" data-connect-more="model" @input="emit('set', 'modelName', ($event.target as HTMLInputElement).value)">
+            <label class="more__label" :for="modelNameId">{{ text("connect.more.model") }}</label>
+            <input :id="modelNameId" class="connect-field" :value="draft.modelName" :placeholder="text('connect.more.modelPlaceholder')" spellcheck="false" data-connect-more="model" @input="emit('set', 'modelName', ($event.target as HTMLInputElement).value)">
         </div>
         <div class="more__row">
-            <label class="more__label" for="connect-model-window">{{ text("connect.more.window") }}</label>
+            <label class="more__label" :for="modelWindowId">{{ text("connect.more.window") }}</label>
             <input
-                id="connect-model-window"
+                :id="modelWindowId"
                 class="connect-field"
                 :class="{'connect-field--bad': windowBad}"
                 :value="draft.modelWindow"

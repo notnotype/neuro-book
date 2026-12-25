@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, useId} from "vue";
 
 import {SearchSelect} from "@notnotype/nb-ui/components";
 
@@ -36,6 +36,7 @@ const emit = defineEmits<{
     (e: "update:modelWindow", value: string): void;
 }>();
 const text = useModelsText();
+const windowHintId = useId();
 
 const modelOptions = computed(() => props.incomplete.map((id) => ({value: id, label: id})));
 /** 填了却读不懂：空着不算错，只是还没填。 */
@@ -86,14 +87,14 @@ const link = computed((): {readonly href: string; readonly label: string} | null
                 :value="modelWindow"
                 :aria-label="text('connect.more.window')"
                 :aria-invalid="windowBad || undefined"
-                aria-describedby="connect-window-hint"
+                :aria-describedby="windowHintId"
                 autocomplete="off"
                 spellcheck="false"
                 data-connect-failure-window
                 @input="emit('update:modelWindow', ($event.target as HTMLInputElement).value)"
             >
             <!-- 提示与出错同一行换字，出错时不推动下面的按钮。 -->
-            <p id="connect-window-hint" class="note__hint" :class="{'note__hint--bad': windowBad}">{{ text(windowBad ? "connect.failure.window.invalid" : "connect.failure.window.hint") }}</p>
+            <p :id="windowHintId" class="note__hint" :class="{'note__hint--bad': windowBad}">{{ text(windowBad ? "connect.failure.window.invalid" : "connect.failure.window.hint") }}</p>
         </div>
         <div v-if="link !== null || (raw !== null && raw !== '')" class="note__end">
             <a v-if="link !== null" class="note__link nb-focus-ring" :href="link.href" target="_blank" rel="noopener noreferrer">{{ link.label }}<span class="i-lucide-arrow-up-right size-3" aria-hidden="true" /></a>
