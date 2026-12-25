@@ -377,7 +377,8 @@ function readDate(body: string, context: Context): {readonly parts: DateParts; r
 
 /**
  * “〈某件事〉之后三天”“〈某件事〉三天后”“〈某件事〉结束以后”：每一处“后”“前”都试一遍，因为事件的名字里可能本来就有这些字
- * （“最后的晚餐之后三天”）。后面要么是空的、要么是一段间隔；间隔写在“后”前面时从最长的事件名试起。
+ * （“最后的晚餐之后三天”）。后面要么是空的、要么是一段间隔；间隔写在“后”前面时从最长的间隔（最短的事件名）试起，免得“敲门十三天后”
+ * 读成“敲门十”之后三天。“三天前敲门”不读：它既可以是敲门在三天前，也可以是敲门的三天前，两种读法正好相反。
  */
 function readAnchored(body: string, context: Context, findEvents: (text: string) => readonly string[]): {readonly statement: Unbased; readonly rule: ReadingRule}[] {
     for (const match of body.matchAll(/之后|以后|过后|之前|以前|后|前/gu)) {

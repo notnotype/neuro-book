@@ -148,4 +148,16 @@ describe("canon.time 输出 24：换一份历法会怎样", () => {
             expect(compileCalendar(short).monthDays(2025)[2]).toBe(20);
         });
     });
+
+    test("换成没有纪年的公历：写着纪年的说法全部列出来，原因是没有这个纪；没写纪年的不受影响", async () => {
+        const royal: Calendar = {...GREGORIAN, eras: [{id: "royal", name: "王历", start: 1}, {id: "star", name: "星纪", start: 601}]};
+        await open("preview-eras", async (service, put) => {
+            await service.setTime({calendar: royal});
+            const dated = (era: string, year: number): Statement => ({kind: "date", era, year, month: "m3", day: 5, basis: {kind: "author"}});
+            const {old, young} = await put({old: [chapter("ch1", 0), [dated("royal", 12)]], young: [chapter("ch1", 10), [dated("star", 21)]], plain: [chapter("ch1", 20), [on(3, 9)]]});
+            const preview = service.previewTime({calendar: GREGORIAN});
+            if (!preview.ok) throw new Error("valid calendar expected");
+            expect(preview.lines.flatMap((line) => line.added.items.map((item) => [item.kind, "change" in item ? item.change : "", "reason" in item ? item.reason : ""])).sort()).toEqual([["time-invalid", old!, "era-missing"], ["time-invalid", young!, "era-missing"]].sort());
+        });
+    });
 });

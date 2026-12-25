@@ -72,4 +72,12 @@ describe("canon.time 输出 20：跨零点的时段在历法写法与第 N 天�
         expect(dayNumbers(night, first, at(1, 0), at(4, 2) - 1)).toEqual({first: 1, last: 3, text: "第 1 天到第 3 天"});
         expect(dayNumbers(night, first, at(1, 0), at(4, 3) - 1)).toEqual({first: 1, last: 4, text: "第 1 天到第 4 天"});
     });
+
+    test("几天的范围停在深夜结束的那一刻：历法写法也写到前一天；只有晚端时同样；后半夜自己的一段仍写它所在的日子", () => {
+        expect(formatRange(night, (dateRange(night, {year: 2024, month: "m12", day: 30}) as {lo: number}).lo, at(4, 2) - 1).text).toBe("公元2024年12月30日至公元2025年3月3日");
+        expect(formatRange(night, Number.NEGATIVE_INFINITY, at(4, 2) - 1).text).toBe("公元2025年3月3日之前");
+        expect(formatRange(night, at(3, 10), at(4, 2) - 1)).toMatchObject({level: "day", from: {day: 3}, to: {day: 3}});
+        expect(formatRange(night, at(3, 10), at(4, 3) - 1)).toMatchObject({level: "month"});
+        expect(formatRange(night, at(4, 1), at(4, 2) - 1)).toMatchObject({from: {day: 4}, to: {day: 4}});
+    });
 });

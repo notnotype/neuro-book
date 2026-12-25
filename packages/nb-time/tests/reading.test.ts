@@ -351,5 +351,9 @@ describe("canon.time 输出 19：持续、年龄与写明是哪件事的（作�
         expect(author("文化祭三天后")).toEqual([{kind: "after", of: "c4", gap: day(3)}] as never);
         expect(author("深夜敲门之后")).toEqual([{kind: "after", of: "c2"}, {kind: "after", of: "c3"}] as never);
         expect(author("期末考之后三天")).toEqual([]);
+        // 间隔与“前”写在那件事前面：是它在三天前，还是它的三天前，读法正好相反
+        expect(author("三天前文化祭")).toEqual([]);
+        expect(author("三天前，文化祭")).toEqual([]);
+        expect(author("文化祭三天前")).toEqual([{kind: "before", of: "c4", gap: day(3)}] as never);
     });
 });
