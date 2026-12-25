@@ -4,6 +4,7 @@
  * 窗口焦点带来的刷新。模型由 `bookshelf-home.ts` 按挂载创建。
  */
 import {AlertDialog} from "@notnotype/nb-ui/components";
+import {useOpenOverlay} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {textOf} from "nbook/shared/localized-text";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
@@ -72,6 +73,8 @@ const sampleTemplate = computed(() => templates.value?.find((template) => templa
 
 /** “一起开书”铺满窗口：开着时书架不可交互（`inert`），键盘焦点与读屏都不会落到后面去。 */
 const openingShown = ref(false);
+// 开书页铺满窗口、自己不是对话框组件：登记它，已有的通知才会让位，不盖住它底部的按钮。
+useOpenOverlay(() => openingShown.value);
 
 type PickerState = {readonly mode: "project"} | {readonly mode: "directory"; readonly initialPath: string | null};
 const picker = ref<PickerState | null>(null);

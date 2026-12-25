@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- `NB_Z_INDEX.notification` 从 9050 降到 57：平时的通知低于页面里的下拉、窗口与对话框。`NotificationStack` 给后来打开的对话框、浮动窗口让位，不再盖住它们底部的按钮；它们开着时才发出的通知仍画在最上面（新档 `notificationRaised`）。拿 `NB_Z_INDEX.notification` 当“压在模态之上”用的地方改取 `notificationRaised`。
+
+### 新增
+
+- 通知队列的 `notify` 加 `background`：不是用户刚才的操作引起的通知，对话框开着时发出也不盖在它上面。
+- `useOpenOverlay(open)`（`@notnotype/nb-ui/composables`）：不用 nb-ui 的对话框组件、自己铺满窗口的页面登记一次，通知就会给它让位。
+
+### 改动
+
+- `DropdownMenu`、`ContextMenu`、`Menubar` 与各级子菜单不再超过 8 项就截断：窗口放得下就全部展开，超过 20 项才截在第 21 项的中间。`Select`、`SuggestionMenu`、`QuickPick` 不变。
+
 ## [0.6.1] - 2026-12-23
 
 ### 修复

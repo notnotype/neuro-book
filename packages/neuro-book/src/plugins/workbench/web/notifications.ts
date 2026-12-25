@@ -210,6 +210,7 @@ export function createNotifications(report: (message: string) => void, text: Pic
                     ...(input.detail === undefined ? {} : {detail: input.detail, ...(input.detailTruncated === undefined ? {} : {detailTruncated: input.detailTruncated})}),
                     ...(action === undefined ? {} : {action}),
                     ...(input.progress === undefined ? {} : {progress: input.progress}),
+                    ...(input.background === true ? {background: true} : {}),
                     ...(input.onClose === undefined ? {} : {onDismiss: () => closedByUser(id)}),
                 }));
             }

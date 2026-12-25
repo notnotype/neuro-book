@@ -2,7 +2,7 @@ import type {Locator, Page} from "@playwright/test";
 import {test, expect} from "./fixtures";
 
 /**
- * 弹出列表的滚动（w00029 t04 决定 5）：项超过 8 个时视口截在第 9 项的中点，不超过时取自然高度，空间不够时按可用空间收矮；
+ * 弹出列表的滚动（w00029 t04 决定 5）：选项超过 8 个、菜单项超过 20 个时视口截在再下一项的中点，不超过时取自然高度，空间不够时按可用空间收矮；
  * 悬浮滑块可拖，Lab 画布这类 CSS `zoom` 下也跟手；键盘移到看不见的项时滚过去，静止的指针不抢高亮；级联菜单的父级一滚动，
  * 它展开的子菜单收起。全部要真实布局与真实指针。
  */
@@ -23,26 +23,26 @@ async function settled(surface: Locator): Promise<void> {
     });
 }
 
-/** 视口下沿与第 9 项中点的距离（视觉像素）；视口未滚动时量。 */
-async function cutOffset(viewport: Locator): Promise<number> {
-    return viewport.evaluate((element, selector) => {
-        const items = element.querySelectorAll(selector);
-        const ninth = items[8]!.getBoundingClientRect();
-        return element.getBoundingClientRect().bottom - (ninth.top + ninth.height / 2);
-    }, ITEM);
+/** 视口下沿与第 `nth` 项中点的距离（视觉像素）；视口未滚动时量。 */
+async function cutOffset(viewport: Locator, nth: number): Promise<number> {
+    return viewport.evaluate((element, {selector, index}) => {
+        const item = element.querySelectorAll(selector)[index]!.getBoundingClientRect();
+        return element.getBoundingClientRect().bottom - (item.top + item.height / 2);
+    }, {selector: ITEM, index: nth - 1});
 }
 
 const scrollState = (viewport: Locator): Promise<{top: number; max: number}> =>
     viewport.evaluate((element) => ({top: element.scrollTop, max: element.scrollHeight - element.clientHeight}));
 
-test("项超过 8 个时截在第 9 项中点（菜单含分隔线、选择器含带说明的项）；8 项时取自然高度、没有滑块", async ({page}) => {
+test("菜单超过 20 项截在第 21 项中点、选择器超过 8 项截在第 9 项中点；不超过时取自然高度、没有滑块", async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 1000});
     await gotoLong(page);
 
     await page.locator("[data-fixture-long-dropdown-trigger]").click();
     const dropdown = page.locator("[data-fixture-long-dropdown]");
     await settled(dropdown);
     const dropdownViewport = dropdown.locator(".nb-ui-popover-scroll");
-    expect(Math.abs(await cutOffset(dropdownViewport)), "下拉菜单截在第 9 项中点").toBeLessThanOrEqual(1);
+    expect(Math.abs(await cutOffset(dropdownViewport, 21)), "下拉菜单截在第 21 项中点").toBeLessThanOrEqual(1);
     await expect(dropdown.locator("[data-popup-scrollbar-thumb]")).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -65,7 +65,7 @@ test("项超过 8 个时截在第 9 项中点（菜单含分隔线、选择器�
     await selectViewport.evaluate((element) => {
         element.scrollTop = 0;
     });
-    expect(Math.abs(await cutOffset(selectViewport)), "带说明的项混排时同样截在第 9 项中点").toBeLessThanOrEqual(1);
+    expect(Math.abs(await cutOffset(selectViewport, 9)), "带说明的项混排时同样截在第 9 项中点").toBeLessThanOrEqual(1);
 });
 
 test("空间不够时按可用空间收矮，不越出窗口", async ({page}) => {
@@ -167,7 +167,7 @@ test("级联：父级滚轮或拖滑块时收起它展开的子菜单；同级�
     await expect(levels).toHaveCount(1);
     await settled(levels.first());
     const levelViewport = levels.first().locator(".nb-menu-level-viewport");
-    expect(Math.abs(await cutOffset(levelViewport)), "子菜单同样截在第 9 项中点").toBeLessThanOrEqual(1);
+    expect(Math.abs(await cutOffset(levelViewport, 21)), "子菜单同样截在第 21 项中点").toBeLessThanOrEqual(1);
     const longHeight = (await levels.first().boundingBox())!.height;
 
     // 再展开一级，然后在第一级上滚轮：第二级收起，第一级留着。

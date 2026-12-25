@@ -13,7 +13,9 @@ import {NB_UI_CATALOGS, NB_UI_NAMESPACE} from "../../locales";
 import {TEXT_PORT_KEY} from "../../text-port";
 import type {TextPort} from "../../text-port";
 import {createMinimalTranslator} from "../../text/minimal";
+import {NB_Z_INDEX} from "../../theme/z-index";
 import {captureDialogOrigin} from "./dialog-origin";
+import ModalDialog from "./ModalDialog.vue";
 import NotificationStack from "./NotificationStack.vue";
 
 const mounted: Array<{unmount(): void}> = [];
@@ -41,6 +43,42 @@ function pressEscape(): void {
 }
 
 describe("NotificationStack", () => {
+    it("后来打开的对话框压住已有的通知；它开着时发出的画在它上面，background 的除外；关掉后全部回来", async () => {
+        const {queue} = mountStack();
+        const modal = mount(ModalDialog, {props: {open: false, title: "新建作品"}, attachTo: document.body});
+        mounted.push(modal);
+        queue.notify({message: "基础统计", duration: 0});
+        await flushPromises();
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notification));
+
+        await modal.setProps({open: true});
+        await flushPromises();
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notificationYielded));
+        expect(shownMessages()).toHaveLength(1);
+        queue.notify({message: "问卷邀请", duration: 0, background: true});
+        await flushPromises();
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notificationYielded));
+
+        const failure = queue.notify({message: "创建失败", duration: 0});
+        await vi.waitFor(() => expect(shownMessages().join()).toBe("创建失败"));
+        expect(Number(stack().style.zIndex)).toBeGreaterThan(Number(dialog()!.style.zIndex));
+
+        // 再叠一层：失败那条也让位；关掉这一层它又升上来。
+        const confirm = mount(ModalDialog, {props: {open: true, title: "放弃修改"}, attachTo: document.body});
+        mounted.push(confirm);
+        await flushPromises();
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notificationYielded));
+        await confirm.setProps({open: false});
+        await flushPromises();
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notificationRaised));
+
+        queue.remove(failure);
+        await modal.setProps({open: false});
+        await vi.waitFor(() => expect(shownMessages().join()).toMatch(/基础统计.*问卷邀请/u));
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notification));
+        queue.clearAll();
+    });
+
     it("动作抛错时通知仍移除，错误交给 Vue 的错误处理", async () => {
         const queue = createNotificationQueue();
         const errors: unknown[] = [];
@@ -196,7 +234,7 @@ describe("NotificationStack", () => {
         await flushPromises();
         await vi.waitFor(() => expect(dialog()).toBeNull());
         expect(stack().hasAttribute("inert")).toBe(false);
-        expect(Number(stack().style.zIndex)).toBeGreaterThan(9000);
+        expect(stack().style.zIndex).toBe(String(NB_Z_INDEX.notification));
         await vi.waitFor(() => expect(document.activeElement).toBe(opener));
         queue.clearAll();
     });

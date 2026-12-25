@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, shallowRef, useId, watch} from "vue";
 import {NB_Z_INDEX} from "../../theme/z-index";
+import {openOverlays} from "../../composables/open-overlays";
 import {hasNotificationDetail, useNotification, type NotificationItem, type NotificationQueue} from "../../composables/useNotification";
 import type {Text} from "../../text";
 import {useText, useUiText} from "../../text-port";
@@ -41,9 +42,33 @@ const listId = useId();
 /** 上限的边界归一化：不是有限数取缺省 4，否则向下取整、至少 1。 */
 const cap = computed(() => (Number.isFinite(props.maxVisible) ? Math.max(1, Math.floor(props.maxVisible)) : 4));
 const expanded = ref(false);
-const foldedCount = computed(() => Math.max(0, notifications.value.length - cap.value));
+
+/**
+ * 通知给它之后打开的对话框与窗口让位：每个打开的那一刻记下队列里已有哪几条，它关掉之前这几条不升到它上面。所以先到的通知
+ * 不挡后开的对话框的按钮，而对话框里的操作失败、它开着时才发出的通知仍看得见。`background` 的通知总是让位。
+ * 用同步的 watch：打开与发通知可能在同一拍里先后发生，晚一拍记就分不清先后。
+ */
+const yielded = shallowRef<ReadonlyMap<symbol, ReadonlySet<string>>>(new Map());
+watch(openOverlays, (overlays) => {
+    const present = new Set(notifications.value.map((item) => item.id));
+    yielded.value = new Map(overlays.map((overlay) => [overlay, yielded.value.get(overlay) ?? present]));
+}, {immediate: true, flush: "sync"});
+const raised = computed(() => {
+    const snapshots = [...yielded.value.values()];
+    if (snapshots.length === 0) return [];
+    return notifications.value.filter((item) => item.background !== true && !snapshots.some((ids) => ids.has(item.id)));
+});
+/** 三档：平时；有对话框开着、列里只剩让位的；有它开着时才发出的。 */
+const layer = computed(() => {
+    if (raised.value.length > 0) return NB_Z_INDEX.notificationRaised;
+    return yielded.value.size > 0 ? NB_Z_INDEX.notificationYielded : NB_Z_INDEX.notification;
+});
+/** 一列只有一个层级：有要升上去的就只画它们，让位的那些等对话框关掉再回来（计时照走，常驻的一条不少）。 */
+const listed = computed(() => (raised.value.length > 0 ? raised.value : notifications.value));
+
+const foldedCount = computed(() => Math.max(0, listed.value.length - cap.value));
 // 所有位置都是最早的在上，所以折起来的是列表开头那几条，小条也就在列顶。
-const shown = computed(() => (expanded.value ? notifications.value : notifications.value.slice(foldedCount.value)));
+const shown = computed(() => (expanded.value ? listed.value : listed.value.slice(foldedCount.value)));
 const foldLabel = computed(() => (expanded.value ? uiText("notification.collapse") : uiText("notification.folded", {count: foldedCount.value})));
 
 watch(foldedCount, (count) => {
@@ -58,7 +83,7 @@ function scrollToNewest(): void {
     });
 }
 // 只在条数变多时滚：关掉一条较早的、限时的到时消失，都不该把正在看的位置拽到底。
-watch(() => notifications.value.length, (count, previous) => {
+watch(() => listed.value.length, (count, previous) => {
     if (expanded.value && count > previous) scrollToNewest();
 });
 
@@ -150,7 +175,7 @@ function dismiss(item: NotificationItem): void {
     <div
         ref="root"
         class="pointer-events-none fixed flex w-full max-w-md flex-col gap-2 px-4 outline-none"
-        :style="[edgeStyle, {zIndex: detailOpen ? NB_Z_INDEX.dialog - 1 : NB_Z_INDEX.notification}]"
+        :style="[edgeStyle, {zIndex: layer}]"
         :class="positionClass"
         role="region"
         :aria-label="uiText('notification.region')"
@@ -158,8 +183,7 @@ function dismiss(item: NotificationItem): void {
         :inert="detailOpen"
         data-notification-stack
     >
-        <!-- 详情对话框打开期间：整块 inert（不能点、读屏读不到），层级降到模态之下，让遮罩盖住它。只 inert 不降层级的话，
-             通知（9050）仍画在对话框（9000）上面，与“模态”矛盾（NotificationStack.md 的“交互”）。
+        <!-- 详情对话框打开期间：整块 inert（不能点、读屏读不到）。层级不用另管：详情也是对话框，已有的通知照上面的规则给它让位。
              不另加 aria-hidden：inert 已经把它从无障碍树里拿掉，焦点还在里面时再加 aria-hidden 会被 Chrome 拦下并报错。 -->
         <!-- 展开时这一层自己纵向滚动（外层是 pointer-events-none，所以它要接指针），四周留 4px 给阴影与焦点环。
              折叠小条也在这一层里、展开时贴顶：与卡片同在一个内容盒里，滚动条出现时两者一样宽。 -->

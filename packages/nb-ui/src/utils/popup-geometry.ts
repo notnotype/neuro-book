@@ -6,8 +6,12 @@
 /** 算作“列表项”的元素：分组标题、分隔线不算，禁用项算。 */
 export const POPUP_ITEM_SELECTOR = "[role^='menuitem'], [role='option']";
 
-/** 最多完整显示的项数；第 9 项截在中间。 */
-export const POPUP_VISIBLE_ITEMS = 8;
+/**
+ * 最多完整显示几项，再多一项截在中间。选项列表（`Select`、候选、命令面板）是在一长串同类里挑一个，留 8 项，不盖住触发它的
+ * 内容；菜单的每一项是不同的动作，要能一眼看全，窗口放得下就全部展开，只防几十项的长名单（分支、模型）撑满整屏。
+ */
+const VISIBLE_OPTIONS = 8;
+const VISIBLE_MENU_ITEMS = 20;
 
 /** 可滚动时视口右侧让出的宽度（CSS 像素）：滑块 4px，离外框 3px。 */
 export const POPUP_SCROLLBAR_GUTTER = 6;
@@ -27,14 +31,15 @@ function cssZoom(element: HTMLElement): number {
 }
 
 /**
- * 视口截在第 9 项中点时的高度（CSS 像素，含视口自己的内边距）；项不超过 8 个时返回 null，视口取自然高度。
+ * 项太多时视口截在半项处的高度（CSS 像素，含视口自己的内边距）：选项列表截在第 9 项的中点，菜单截在第 21 项的中点；没超过时
+ * 返回 null，视口取自然高度。窗口放不下时由外框夹紧，不归这里管。
  * 按真实盒子量，分组标题、分隔线、两行项与换行项照实计入，不按固定行高乘。
  */
 export function measurePopupTruncation(viewport: HTMLElement): number | null {
     const items = viewport.querySelectorAll<HTMLElement>(POPUP_ITEM_SELECTOR);
-    const ninth = items[POPUP_VISIBLE_ITEMS];
-    if (ninth === undefined) return null;
-    const rect = ninth.getBoundingClientRect();
+    const cut = items[items[0]?.getAttribute("role") === "option" ? VISIBLE_OPTIONS : VISIBLE_MENU_ITEMS];
+    if (cut === undefined) return null;
+    const rect = cut.getBoundingClientRect();
     // 还没有布局（隐藏、未插入文档）时量到的全是 0，返回的高度会是 0；等观察器在有布局后再量。
     if (rect.height === 0) return null;
     const scale = rectScale(viewport);
@@ -133,7 +138,7 @@ export function computeCascadePosition(
 /**
  * 量出子面板相对父项的位置和含内边距、边框的尺寸（面板所在坐标系的 CSS 像素）。三个菜单入口共用。
  *
- * 高度与主菜单同一条规则：项超过 8 个时截在第 9 项中间（量这一级的滚动视口），再夹进窗口；截断了就在右侧给滑块让出位置。
+ * 高度与主菜单同一条规则：项超过 20 个时截在第 21 项中间（量这一级的滚动视口），再夹进窗口；截断了就在右侧给滑块让出位置。
  * 父项取它此刻的真实盒子：父级滚动过，量到的就是滚动后的位置（父级一滚动宿主就收起子菜单，不会拿到过期的位置）。
  *
  * `getBoundingClientRect` 量到的是窗口像素，写回面板的 `top`、`left`、`width`、`height` 是 CSS 像素；页面或祖先有 CSS

@@ -72,6 +72,39 @@ test("全新状态根第一次打开工作台：出现不自动消失的告知�
     await expect(notice).toBeVisible();
 });
 
+for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+    test(`告知通知给后来打开的窗口让位：书架上的“新建作品”“一起开书”与设置都压在它上面，关掉后它还在（${String(viewport.width)} 宽）`, async ({page}) => {
+        await page.setViewportSize(viewport);
+        const {url} = await start(TELEMETRY_ON);
+        await page.goto(new URL("/", url).href);
+        await expect(telemetryNotice(page)).toBeVisible();
+        /** 通知占着的那块里，最上面画的是不是它。 */
+        const noticeOnTop = (): Promise<boolean> => telemetryNotice(page).evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            const points = [[rect.left + 24, rect.top + 12], [rect.right - 60, rect.top + rect.height / 2], [rect.left + 24, rect.bottom - 8]] as const;
+            return points.some(([x, y]) => element.contains(document.elementFromPoint(x, y)));
+        });
+        await expect.poll(noticeOnTop).toBe(true);
+
+        await page.getByRole("button", {name: "新建作品", exact: true}).first().click();
+        const next = page.getByRole("dialog").getByRole("button", {name: "下一步"});
+        await expect(next).toBeVisible();
+        // `trial` 只查能不能点到：被通知盖住时等到超时失败。
+        await next.click({trial: true});
+        await page.keyboard.press("Escape");
+        await expect(next).toHaveCount(0);
+
+        await page.getByRole("button", {name: "一起开书"}).click();
+        await expect(page.locator("[data-book-opening]")).toBeVisible();
+        await expect.poll(noticeOnTop).toBe(false);
+        await page.locator("[data-opening-back]").click();
+        await expect(page.locator("[data-book-opening]")).toHaveCount(0);
+
+        await expect(telemetryNotice(page)).toBeVisible();
+        await expect.poll(noticeOnTop).toBe(true);
+    });
+}
+
 test("点“打开设置”：设置窗口打开并到“统计与隐私”页；告知记下了，刷新后不再出现", async ({page, browser}) => {
     const {url} = await start(TELEMETRY_ON);
     await openWorkbench(page, url);

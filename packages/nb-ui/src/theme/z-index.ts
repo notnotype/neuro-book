@@ -7,11 +7,15 @@
 import type {ComputedRef, InjectionKey} from "vue";
 
 export const NB_Z_INDEX = {
+    /** 给后来打开的对话框、窗口与全屏页让位的通知（`NotificationStack`）：低于全屏页（业务里的取 50）与侧面板，不挡它们的按钮 */
+    notificationYielded: 45,
     /** 贴窗口一边的非模态面板（`SidePanel`）：压在页面内容上，低于页面里的下拉，面板里的下拉取 `popover` 压在它上面 */
     sidePanel: 55,
     /** DropdownMenu / Select 等局部浮层（不在对话框里时） */
     popover: 60,
     tooltip: 70,
+    /** 没有对话框、窗口、全屏页开着时的通知：压在页面内容与侧面板（写作助手）上，低于页面里的下拉 */
+    notification: 57,
     /** 落点分区（`DropSectorsOverlay`）：压在内容上，提交后的矩形与提示要压在它上面 */
     dropSectors: 59,
     /** 拖放落点提示（`DropFeedbackOverlay`），与局部浮层同档：拖放时不会同时开着下拉 */
@@ -22,8 +26,8 @@ export const NB_Z_INDEX = {
     dialogWindow: 8900,
     /** 模态对话框的第一层；同时打开的模态按打开顺序往上，见 NB_MODAL_Z_STEP */
     dialog: 9000,
-    /** 右下角的通知：高于所有模态层，模态开着时出的通知也看得见 */
-    notification: 9050,
+    /** 对话框或窗口开着时发出的通知（多半是在说里面那次操作的结果）：高于所有模态层 */
+    notificationRaised: 9050,
     /** 右键菜单；子菜单用 contextMenu + 1 */
     contextMenu: 9100,
     /** 全局命令面板角色：QuickPick 的遮罩与面板同档，面板在后绘制 */

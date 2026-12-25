@@ -17,7 +17,7 @@ import {elementOf} from "../../utils/element-of";
 import {toPopoverReference} from "./popover-anchor";
 import type {DropdownMenuItemData} from "./dropdown-menu.types";
 /**
- * 下拉菜单。浮层外观由 `.nb-ui-popover-surface` 与 `.nb-ui-menu-surface` 给出，滚动（截在第 9 项中间、悬浮滑块、
+ * 下拉菜单。浮层外观由 `.nb-ui-popover-surface` 与 `.nb-ui-menu-surface` 给出，滚动（超过 20 项时截在第 21 项中间、悬浮滑块、
  * 顶底渐隐）由 `usePopupScroll` 给出；外框按 reka 给的可用高度夹紧，视口在里面收缩。
  *
  * 结构覆盖平面项、分隔线、任意层级子菜单与受控 radio / checkbox；
