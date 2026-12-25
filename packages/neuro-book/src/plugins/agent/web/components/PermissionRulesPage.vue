@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
     initialEdit?: number | "new" | null;
 }>(), {projectRules: null, hasBots: false, initialEdit: null});
 
-const emit = defineEmits<{change: [rules: Rule[]]; "open-bots": []; "open-project-rules": []}>();
+const emit = defineEmits<{change: [rules: Rule[]]; "open-bots": []}>();
 
 const t = useAgentPageText();
 const {approvalMode, modeWriteAction, permissionRules} = agentSettings.settings;
@@ -219,12 +219,10 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
         </SettingsGroup>
 
         <SettingsGroup v-if="projectRules !== null && (typeof projectRules === 'string' || projectList.length > 0)" :title="t('permissions.project.title', {title: projectTitle})" data-permission-project>
-            <template #actions>
-                <Button v-if="projectRules !== 'unavailable'" size="sm" variant="subtle" icon-class="i-lucide-file-pen-line" data-permission-project-open @click="emit('open-project-rules')">{{ t("permissions.project.open") }}</Button>
-            </template>
             <p v-if="projectRules === 'invalid' || projectRules === 'unavailable'" class="permission-rules__invalid" role="status">{{ t(`permissions.project.${projectRules}`) }}</p>
             <template v-else>
                 <PermissionRuleLine v-for="(rule, index) in projectList" :key="index" readonly :rule="rule" />
+                <p class="permission-rules__none" data-permission-project-where>{{ t("permissions.project.where") }}</p>
             </template>
         </SettingsGroup>
 

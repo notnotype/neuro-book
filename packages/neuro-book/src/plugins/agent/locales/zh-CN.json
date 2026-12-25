@@ -107,7 +107,7 @@
         "project": {
             "title": "《{{title}}》自己带的规矩",
             "invalid": "作品里的 .nbook/permissions.json 读不了：在这本书里改东西、跑命令都会先问你。",
-            "open": "打开规则文件",
+            "where": "写在作品的 .nbook/permissions.json 里，这里只能看。",
             "allowIgnored": "作品里写的“直接做”不算数：别人给的作品不能替你答应。",
             "unavailable": "没读到这本书的规矩，它们仍然算数。"
         },

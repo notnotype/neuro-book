@@ -107,7 +107,7 @@
         "project": {
             "title": "Rules that come with “{{title}}”",
             "invalid": "The book's .nbook/permissions.json can't be read, so edits and commands in this book will ask.",
-            "open": "Open the rules file",
+            "where": "They are in the book's .nbook/permissions.json, and are read-only here.",
             "allowIgnored": "Allow has no effect here: a book someone gave you can't allow things on your behalf.",
             "unavailable": "This book's rules could not be loaded. They still apply when calls are judged."
         },

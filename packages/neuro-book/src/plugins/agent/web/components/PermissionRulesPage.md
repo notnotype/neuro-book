@@ -19,7 +19,7 @@
 - 在矩阵里挑一格写成对这类工具的规则；挑的就是这一档本来的做法时不留规则，以后换一档它照样跟着变。矩阵表达得了的规则不在下面再列一遍。
 - “说死的规矩”里第一条命中的算数；新加的放在矩阵写的那些前面，不然轮不到它。加的时候先出一行空的，填了内容才写。
 - “别的情况”与行里改不了的规则在 `FloatingWindow` 里填（页面仍可操作，可对照列表）：有没保存的改动时关窗先问“放弃没保存的修改？”；窗口开着时再点同一条只把窗口提到最上，点别的条时有改动就先问，选“放弃”才换。条件认不出来的显示成“自定义条件”，编辑时是 JSON。
-- 这本书自己带了规矩才有那一组；“打开规则文件”发 `open-project-rules`。
+- 这本书自己带了规矩才有那一组，末尾一行写明规矩在哪个文件里。
 - 看着一本书时矩阵只读，把这本书自己的规则算进去：只能更严，放行不生效。这本书的规则写在作品的文件里，只读列出；文件坏了、没有读到时写明后果。
 
 ## 数据
@@ -35,10 +35,10 @@ type Props = {
     /** Lab 用：打开时就在编辑第几条。 */
     initialEdit?: number | "new" | null;
 };
-type Emits = {change: [rules: Rule[]]; "open-bots": []; "open-project-rules": []};
+type Emits = {change: [rules: Rule[]]; "open-bots": []};
 ```
 
-根带 `data-permission-rules`；松紧 `data-approval-mode`，矩阵下的说明 `data-permission-note`，去 Bot 页 `data-permission-bots`，说死的规矩 `data-permission-own`、添加 `data-permission-add`、没有时 `data-permission-none`，这本书的 `data-permission-project`、打开它的文件 `data-permission-project-open`；编辑窗口 `data-permission-dialog`，里面的字段 `data-permission-field`。
+根带 `data-permission-rules`；松紧 `data-approval-mode`，矩阵下的说明 `data-permission-note`，去 Bot 页 `data-permission-bots`，说死的规矩 `data-permission-own`、添加 `data-permission-add`、没有时 `data-permission-none`，这本书的 `data-permission-project`、写明在哪个文件的 `data-permission-project-where`；编辑窗口 `data-permission-dialog`，里面的字段 `data-permission-field`。
 
 ## 隐藏通道理由
 
