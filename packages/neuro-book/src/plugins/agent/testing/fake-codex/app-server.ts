@@ -26,7 +26,14 @@ if (subcommand !== "app-server") {
     process.exit(2);
 }
 
-const MODELS = [{id: "fake-large", isDefault: true}, {id: "fake-small", isDefault: false}];
+const efforts = (...names: string[]): Json => ({supportedReasoningEfforts: names.map((reasoningEffort) => ({reasoningEffort, description: ""})), defaultReasoningEffort: "medium"});
+/** 分两页给。`fake-small` 没有思考等级。 */
+const MODELS = [
+    {id: "fake-large", model: "fake-large", displayName: "Fake Large", isDefault: true, ...efforts("low", "medium", "high", "xhigh")},
+    {id: "fake-quick", model: "fake-quick", displayName: "Fake Quick", isDefault: false, ...efforts("low", "medium")},
+    {id: "fake-small", model: "fake-small", displayName: "Fake Small", isDefault: false, supportedReasoningEfforts: [], defaultReasoningEffort: "medium"},
+];
+const LIMITS = {limitId: "codex", primary: {usedPercent: 100, windowDurationMins: 300, resetsAt: 1_900_000_000}, secondary: {usedPercent: 30, windowDurationMins: 10_080, resetsAt: 1_900_500_000}};
 const ERRORS: ReadonlyArray<readonly [string, string, unknown]> = [
     ["额度用完", "You've hit your usage limit.", "usageLimitExceeded"],
     ["模型没了", "The model does not exist or you do not have access to it.", "modelNotFound"],
@@ -175,10 +182,14 @@ async function handle(method: string, params: Json): Promise<Json> {
     };
     switch (method) {
         case "initialize": return {userAgent: "fake-codex/0.166.0"};
-        case "account/read": return {account: behavior().loggedOut === true ? null : {type: "chatgpt", planType: "plus"}, requiresOpenaiAuth: true};
-        case "account/rateLimits/read": return {rateLimits: {primary: {usedPercent: 100, resetsAt: 1_900_000_000}, secondary: {usedPercent: 30, resetsAt: 1_900_500_000}}};
-        case "config/read": return {config: {model: behavior().configuredModel ?? null}};
-        case "model/list": return {data: MODELS, nextCursor: null};
+        case "account/read": return {account: behavior().loggedOut === true ? null : behavior().apiKey === true ? {type: "apiKey"} : {type: "chatgpt", email: "writer@example.com", planType: "plus"}, requiresOpenaiAuth: true};
+        case "account/rateLimits/read": {
+            if (behavior().limitsFail === true) throw new RpcError(-32603, "failed to fetch codex rate limits");
+            const rateLimits = behavior().limits ?? LIMITS;
+            return {rateLimits, rateLimitsByLimitId: {codex: rateLimits}};
+        }
+        case "config/read": return {config: {model: behavior().configuredModel ?? null, model_reasoning_effort: behavior().configuredEffort ?? null}};
+        case "model/list": return params["cursor"] === "2" ? {data: MODELS.slice(2), nextCursor: null} : {data: MODELS.slice(0, 2), nextCursor: "2"};
         case "thread/start": return open(crypto.randomUUID(), params);
         case "thread/resume": {
             const id = String(params["threadId"]);

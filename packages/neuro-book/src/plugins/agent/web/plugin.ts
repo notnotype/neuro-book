@@ -50,14 +50,14 @@ import {settingsFailureText} from "nbook/ui/settings/setting-text";
 
 import {Type} from "typebox";
 
-import type {AgentConversationServices, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
+import type {AgentConversationServices, AgentViewContribution, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
 import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, stickerAllowlistUsageKey} from "../shared/contracts";
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, EXTERNAL_SECTION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, CODEX_SECTION, CODEX_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -84,7 +84,8 @@ import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {externalChatsContract} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
-import {CODEX_ICON, createExternalChats} from "./external-chats";
+import {codexUsagePopover} from "./codex-usage-popover";
+import {CODEX_ICON, createExternalChats, GUIDE_URL} from "./external-chats";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -267,6 +268,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
+            {capability: SETTINGS_PAGES_POINT, id: CODEX_SECTION, declaration: CODEX_SECTION_DECLARATION},
             ...agentState.contributions,
         ],
         activate: async (context) => {
@@ -759,6 +761,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 report: (message) => report("external-approvals-failed", message),
                 shownChat: () => externalChats.shown.value,
             });
+            const formatMoment = (at: number): string => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
+            const openLink = (href: string): void => void browser.open?.(href, "_blank", "noopener");
             const externalChats = createExternalChats({
                 remote: context.remote.use(externalChatsContract),
                 approvals: externalApprovals,
@@ -766,7 +770,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 now: () => clock.now(),
                 schedule: (run, delay) => clock.schedule(run, delay),
                 text,
-                formatTime: (at) => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at),
+                formatTime: formatMoment,
                 drafts: {read: readDraft, write: writeDraft},
                 recent: {
                     read: async () => {
@@ -778,9 +782,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                     },
                 },
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
-                openLink: (href) => void browser.open?.(href, "_blank", "noopener"),
+                openLink,
                 openAddress,
-                openLocation: () => openSettings({section: EXTERNAL_SECTION, layer: "user"}),
+                openManager: () => openSettings({section: CODEX_SECTION, layer: "user"}),
+                defaults: () => ({model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             });
@@ -1404,6 +1409,11 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
 
+            /** 输入框旁看额度的按钮（external-sessions.md 输出 23）。 */
+            const usageButton: AgentViewContribution = {
+                source: "nbook.agent.codex",
+                toolbarButtons: [{id: "codex-usage", icon: "i-lucide-gauge", label: agentText("externalChats.usage.title"), placement: "after-add", popover: async () => codexUsagePopover((await import("./components/CodexUsagePopover.vue")).default, externalChats.codex, formatMoment)}],
+            };
             /** “Codex”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单。 */
             const externalChatsView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: true,
@@ -1415,7 +1425,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object, required: true}},
                         setup(props) {
-                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}]));
+                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}, usageButton]));
                             return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: {}});
                         },
                     });
@@ -1709,7 +1719,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openAddress, notify: (input) => void notifications.notify(input), report});
-                    }), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
                         settings,
                         // 设置窗口盖着编辑区，先关掉它，再打开那一页。
                         onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),

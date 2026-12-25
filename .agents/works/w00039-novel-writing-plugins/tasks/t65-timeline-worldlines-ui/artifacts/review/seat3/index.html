@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>故事时间轴 · 折行的历书</title>
+<link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+<div class="app" id="app">
+    <header class="titlebar" id="title"></header>
+    <div class="desk">
+        <aside class="island side" id="side" aria-label="故事"></aside>
+        <main class="island editor">
+            <div class="tabs" id="tabs"></div>
+            <div class="sheet" id="sheet">
+                <div class="toolbar" id="tool" role="toolbar" aria-label="时间轴工具"></div>
+                <div class="body" id="body">
+                    <div class="pagewrap" id="pagewrap">
+                        <div class="now" id="now" aria-hidden="true"></div>
+                        <div class="page scroll" id="page" tabindex="0" role="region" aria-label="时间轴"><div class="canvas" id="canvas"></div></div>
+                    </div>
+                    <section class="panel" id="panel" aria-label="这一拍与未定的时间"></section>
+                </div>
+                <div id="other" hidden></div>
+                <div id="ledger"></div>
+                <div id="rail"></div>
+                <div id="toast" aria-live="polite"></div>
+            </div>
+        </main>
+        <aside class="island right" id="right" aria-hidden="true"></aside>
+    </div>
+    <footer class="status" id="status"></footer>
+</div>
+<div id="menu"></div>
+<script src="./assets/sample-data.js"></script>
+<script src="./assets/nb-time.js"></script>
+<script src="./assets/icons.js"></script>
+<script src="./assets/engine.js"></script>
+<script src="./assets/words.js"></script>
+<script src="./assets/page.js"></script>
+<script src="./assets/app.js"></script>
+<script src="./assets/panels.js"></script>
+<script src="./assets/calendar.js"></script>
+<script>App.start();</script>
+</body>
+</html>

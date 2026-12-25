@@ -285,7 +285,7 @@
         "recent": "Recent",
         "noRecent": "No files opened yet",
         "intro": "Getting Started",
-        "tipFiles": "Chapters are Markdown files in the work's folder: pick one in the outline on the left of the Writing scene to keep writing; create, rename and drag them in the explorer in IDE mode.",
+        "tipFiles": "Chapters are Markdown files in the work's folder: pick one in the outline on the left of the Writing scene to keep writing, and create, rename and reorder them there too.",
         "tipCommands": "opens the command palette, where every action can be found.",
         "tipCommandsPlain": "Every action can be found in the command palette.",
         "tipLayout": "Switch between the Writing, Canon, Causality, Arrange and Agent scenes in the middle of the title bar; “Scene | IDE” at the top right opens the full IDE layout with the sidebar, the bottom panel and plugin views."

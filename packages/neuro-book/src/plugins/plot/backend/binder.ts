@@ -550,6 +550,8 @@ export class BinderManager {
         readonly chapterId: string;
         readonly volumeIndex?: number | null;
         readonly beforeChapterId?: string | null;
+        /** 放到这一章后面；下一个兄弟是卷时 `beforeChapterId` 说不出这个位置。这一章不在时拒绝，不落到别处。 */
+        readonly afterChapterId?: string | null;
     }): Promise<BinderResult<BinderMutationResult>> {
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
@@ -569,6 +571,10 @@ export class BinderManager {
                 } else {
                     doc.items.push(node);
                 }
+            } else if (input.afterChapterId) {
+                const target = findChapterLocation(doc.items, input.afterChapterId);
+                if (target === null) return {ok: false, code: "not-found", detail: `找不到第 ${input.afterChapterId} 章`};
+                target.list.splice(target.index + 1, 0, node);
             } else if (input.volumeIndex !== undefined && input.volumeIndex !== null) {
                 const groups = collectGroups(doc.items);
                 const group = groups[input.volumeIndex];
@@ -627,7 +633,8 @@ export class BinderManager {
         });
     }
 
-    async createVolume(input: {readonly title?: string; readonly beforeVolumeIndex?: number | null}): Promise<BinderResult<BinderMutationResult>> {
+    /** `afterVolumeIndex` 是紧跟在哪一卷后面；两个位置都不给时放在全书末尾（根级的散章之后）。 */
+    async createVolume(input: {readonly title?: string; readonly beforeVolumeIndex?: number | null; readonly afterVolumeIndex?: number | null}): Promise<BinderResult<BinderMutationResult>> {
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
@@ -644,6 +651,11 @@ export class BinderManager {
                 const parent = findGroupParent(doc.items, targetGroup);
                 if (parent !== null) parent.list.splice(parent.index, 0, groupNode);
                 else doc.items.push(groupNode);
+            } else if (input.afterVolumeIndex !== undefined && input.afterVolumeIndex !== null) {
+                const targetGroup = groups[input.afterVolumeIndex];
+                const parent = targetGroup === undefined ? null : findGroupParent(doc.items, targetGroup);
+                if (parent === null) return {ok: false, code: "not-found", detail: `找不到第 ${String(input.afterVolumeIndex + 1)} 卷`};
+                parent.list.splice(parent.index + 1, 0, groupNode);
             } else {
                 doc.items.push(groupNode);
             }
@@ -680,7 +692,8 @@ export class BinderManager {
         });
     }
 
-    async moveVolume(volumeIndex: number, beforeVolumeIndex: number | null): Promise<BinderResult<BinderMutationResult>> {
+    /** `afterVolumeIndex` 给了就紧跟在那一卷后面（包括嵌套的卷与后面还有散章的最后一卷），这时不看 `beforeVolumeIndex`。 */
+    async moveVolume(volumeIndex: number, beforeVolumeIndex: number | null, afterVolumeIndex: number | null = null): Promise<BinderResult<BinderMutationResult>> {
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
@@ -691,7 +704,9 @@ export class BinderManager {
             const groups = ensureExplicitGroups(doc);
             const source = groups[volumeIndex];
             if (source === undefined) return {ok: false, code: "not-found", detail: `找不到第 ${String(volumeIndex + 1)} 卷`};
-            const target = beforeVolumeIndex === null ? null : (groups[beforeVolumeIndex] ?? null);
+            const targetIndex = afterVolumeIndex ?? beforeVolumeIndex;
+            const target = targetIndex === null ? null : (groups[targetIndex] ?? null);
+            if (afterVolumeIndex !== null && target === null) return {ok: false, code: "not-found", detail: `找不到第 ${String(afterVolumeIndex + 1)} 卷`};
             if (target === source) return {ok: true, value: {volumeId: `vol-${String(volumeIndex + 1)}`, beforeXml: raw.value, afterXml: serializeDoc(doc)}};
 
             const srcParent = findGroupParent(doc.items, source);
@@ -700,7 +715,7 @@ export class BinderManager {
 
             if (target !== null) {
                 const dstParent = findGroupParent(doc.items, target);
-                if (dstParent !== null) dstParent.list.splice(dstParent.index, 0, source);
+                if (dstParent !== null) dstParent.list.splice(dstParent.index + (afterVolumeIndex === null ? 0 : 1), 0, source);
                 else doc.items.push(source);
             } else {
                 doc.items.push(source);

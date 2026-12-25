@@ -186,6 +186,33 @@ describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () =>
         expect(fx.service.chapters().groups).toHaveLength(1);
     });
 
+    test("放在某一章、某一卷后面：下一个是卷、后面还有散章、嵌套的卷里都落在说的位置；说的那一项不在时拒绝，清单不变", async () => {
+        const xml = '<binder nextId="5"><chapter id="1"/><group title="上部"><group title="甲"><chapter id="2"/></group><group title="乙"/></group><group title="下部"><chapter id="3"/></group><chapter id="4"/></binder>';
+        const fx = await openBinderFixture("after", xml, {"00001-序.md": "", "00002-一.md": "", "00003-二.md": "", "00004-后记.md": ""});
+        const shape = () => {
+            type Node = ReturnType<typeof fx.service.chapters>["groups"][number];
+            const walk = (nodes: readonly Node[]): unknown[] => nodes.map((node) => (node.kind === "chapter" ? node.id : [node.title, ...walk(node.children)]));
+            return walk(fx.service.chapters().groups);
+        };
+
+        expect((await fx.manager.moveChapter({chapterId: "3", afterChapterId: "1"})).ok).toBe(true);
+        expect(shape()).toEqual(["1", "3", ["上部", ["甲", "2"], ["乙"]], ["下部"], "4"]);
+        // 上部放到最后一卷后面：不越过后面的散章。
+        expect((await fx.manager.moveVolume(0, null, 3)).ok).toBe(true);
+        expect(shape()).toEqual(["1", "3", ["下部"], ["上部", ["甲", "2"], ["乙"]], "4"]);
+        expect((await fx.manager.moveVolume(2, null, 3)).ok).toBe(true);
+        expect(shape()).toEqual(["1", "3", ["下部"], ["上部", ["乙"], ["甲", "2"]], "4"]);
+        const made = await fx.manager.createVolume({title: "中部", afterVolumeIndex: 0});
+        expect(made.ok ? made.value.volumeId : null).toBe("vol-2");
+        expect(shape()).toEqual(["1", "3", ["下部"], ["中部"], ["上部", ["乙"], ["甲", "2"]], "4"]);
+
+        const before = await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8");
+        for (const refused of [await fx.manager.moveChapter({chapterId: "3", afterChapterId: "99"}), await fx.manager.moveVolume(0, null, 99), await fx.manager.createVolume({afterVolumeIndex: 99})]) {
+            expect(refused.ok ? null : refused.code).toBe("not-found");
+        }
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(before);
+    });
+
     test("验收 6 & 验收 9：有正文或生效正文讲述拒收 chapter-not-empty；仅细纲或失联正文讲述可成对删章并按相反顺序撤销回来", async () => {
         const xml = `<binder nextId="4">
   <chapter id="1" title="有正文"/>

@@ -126,6 +126,12 @@
         "codexPath": {
             "title": "Codex program location",
             "description": "Used when you chat with Codex; leave it empty to use the one installed on this computer"
+        },
+        "codexModel": {
+            "title": "Model"
+        },
+        "codexEffort": {
+            "title": "Thinking level"
         }
     },
     "settingsSections": {
@@ -167,6 +173,11 @@
         "external": {
             "title": "External agents",
             "description": "Whether programs such as Codex and Claude Code can read and write your books",
+            "groups": {
+                "access": {
+                    "title": "Access to your books"
+                }
+            },
             "keywords": {
                 "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription"
             }
@@ -735,6 +746,35 @@
         }
     },
     "settingsPages": {
+        "codex": {
+            "title": "Codex",
+            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "keywords": {
+                "usage": "usage, quota, limits, reset",
+                "model": "default model, thinking level",
+                "account": "sign in, account, plan, version"
+            },
+            "checking": "Checking",
+            "ready": "Ready",
+            "version": "Version {{version}}",
+            "recheck": "Check again",
+            "unreachable": "Couldn't check the status ({{code}})",
+            "account": "Account",
+            "accountKinds": {
+                "chatgpt": "ChatGPT",
+                "api-key": "API key",
+                "other": "Custom provider"
+            },
+            "defaults": "Defaults for new chats",
+            "follow": "Same as Codex",
+            "followNamed": "Same as Codex ({{name}})",
+            "missingModel": "Your account can't use this model right now; new chats use {{name}}",
+            "missingEffort": "{{name}} doesn't have this level; new chats use {{effort}}",
+            "noEffort": "{{name}} has no thinking levels",
+            "needsCodex": "Available once Codex is ready",
+            "program": "Program",
+            "unavailable": "Unknown"
+        },
         "status-line": {
             "title": "The line under the composer",
             "description": "What it shows, and in what order",
@@ -1228,7 +1268,7 @@
             },
             "model-unavailable": {
                 "title": "Your account can't use this model",
-                "message": "Choose another model in Codex, then try again."
+                "message": "Pick another model in the message box and try again."
             },
             "tools-unavailable": {
                 "title": "NeuroBook's tools did not connect",
@@ -1255,6 +1295,30 @@
                 "message": "Try sending it again."
             }
         },
-        "resetsAt": "It resets at {{time}}."
+        "resetsAt": "It resets at {{time}}.",
+        "usage": {
+            "title": "Codex usage",
+            "refresh": "Refresh usage",
+            "loading": "Loading usage",
+            "updatedAt": "Updated {{time}}",
+            "used": "{{percent}}% used",
+            "none": "Codex didn't report any limits for this account",
+            "failed": "Couldn't load your usage. Refresh to try again",
+            "window": {
+                "hours": "{{count}} h",
+                "days": "{{count}} days",
+                "week": "Weekly",
+                "day": "Daily",
+                "minutes": "{{count}} min",
+                "unknown": "Limit"
+            },
+            "resets": {
+                "days": "Resets in {{days}}d {{hours}}h",
+                "hours": "Resets in {{hours}}h {{minutes}}m",
+                "minutes": "Resets in {{minutes}}m",
+                "now": "Resetting now"
+            },
+            "noneApiKey": "API keys are billed by usage; there are no plan limits"
+        }
     }
 }

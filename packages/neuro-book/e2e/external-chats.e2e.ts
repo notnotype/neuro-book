@@ -1,5 +1,5 @@
 /**
- * “Codex”视图在真实 Chrome 与生产构建上的验收（docs/specs/agent/external-sessions.md 验收 1、2、4、5、7、9、10）：服务端照常启动一个假的
+ * “Codex”视图在真实 Chrome 与生产构建上的验收（docs/specs/agent/external-sessions.md 验收 1、2、4、5、7、9、10、12 到 14）：服务端照常启动一个假的
  * `codex app-server`，它带着对话凭据真的经 HTTP 调 MCP 入口，改的是盘上真的文件。
  */
 
@@ -82,7 +82,6 @@ async function say(page: Page, text: string): Promise<void> {
     await expect(view(page).locator("[data-agent-stream]")).toContainText(text);
 }
 
-// 排在最前：开着的 Codex 进程会一直用到空闲才关，那之前不会重新找程序。收在“还没有登录”，也就不留下进程。
 test("位置填错：写着没找到，“填写程序位置”落到设置的“外部 Agent”页；填对再重试就找到了", async ({page}) => {
     await codex.behave({loggedOut: true});
     const location = settingsWindow(page).locator("[data-settings-row='nbook.agent/codexPath']").getByRole("textbox");
@@ -206,4 +205,108 @@ test("列表：点标题打开；改名、归档、按需显示、删除要确�
     await expect(dialog).toContainText("Codex 自己的历史里还留着");
     await dialog.getByRole("button", {name: "删除", exact: true}).click();
     await expect(row("第三章的钟声")).toHaveCount(0);
+});
+
+const picker = (page: Page) => view(page).locator("[data-model-picker]");
+async function pickModel(page: Page, name: string): Promise<void> {
+    await picker(page).click();
+    await page.getByRole("menuitemradio", {name}).click();
+    await expect(picker(page)).toContainText(name);
+}
+async function pickEffort(page: Page, name: string): Promise<void> {
+    await picker(page).click();
+    await page.getByRole("menuitem", {name: /思考/u}).press("ArrowRight");
+    await page.getByRole("menuitemradio", {name, exact: true}).click();
+    await expect(picker(page)).toContainText(name);
+}
+/** 最近一轮交给 Codex 的模型与思考等级。 */
+const handed = async (): Promise<unknown[]> => {
+    const {params} = (await codex.requests("turn/start")).at(-1)!;
+    return [params["model"], params["effort"]];
+};
+
+test("选模型与思考等级：新对话先选好就用它，中途换了下一句起用；没有思考等级的不列；重新打开还在", async ({page}) => {
+    // 每条用例是一个新浏览器，没有上次开着的那一场：这里就是新对话。
+    await openCodex(page);
+    await pickModel(page, "Fake Quick");
+    await pickEffort(page, "低");
+    await say(page, "先选好的");
+    await expect(view(page)).toContainText("第 1 句");
+    expect(await handed()).toEqual(["fake-quick", "low"]);
+
+    await pickModel(page, "Fake Small");
+    await picker(page).click();
+    await expect(page.getByRole("menuitemradio", {name: "Fake Small"})).toBeVisible();
+    await expect(page.getByRole("menuitem", {name: /思考/u})).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await say(page, "换了模型");
+    await expect(view(page)).toContainText("第 2 句");
+    expect(await handed()).toEqual(["fake-small", undefined]);
+
+    await pickModel(page, "Fake Large");
+    await pickEffort(page, "极高");
+    await page.reload();
+    await enterIdeMode(page);
+    await expect(picker(page)).toContainText("Fake Large");
+    await expect(picker(page)).toContainText("极高");
+});
+
+test("额度弹层：每个窗口用了多少、什么时候重置；刷新拿到新的数；取不到时照实说；Esc 关上、焦点回输入框", async ({page}) => {
+    const limits = (usedPercent: number) => ({limitId: "codex", primary: {usedPercent, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 7_260}, secondary: {usedPercent: 12, windowDurationMins: 43_200, resetsAt: Math.floor(Date.now() / 1000) + 900_000}});
+    await codex.behave({limits: limits(42)});
+    await openCodex(page);
+    await view(page).locator("[data-composer-toolbar='codex-usage']").click();
+    const popover = page.locator("[data-codex-usage-popover]");
+    const meters = popover.locator("[data-codex-usage-window]");
+    await expect(meters).toHaveCount(2);
+    await expect(meters.first()).toContainText("5 小时");
+    await expect(meters.first()).toContainText("已用 42%");
+    await expect(meters.first()).toContainText(/2 小时 \d+ 分后重置/u);
+    await expect(meters.last()).toContainText("30 天");
+    await codex.behave({limits: limits(91)});
+    await popover.locator("[data-codex-usage-refresh]").click();
+    await expect(meters.first()).toContainText("已用 91%");
+    await codex.behave({limitsFail: true});
+    await popover.locator("[data-codex-usage-refresh]").click();
+    await expect(popover).toContainText("这次没有取到额度");
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(composer(page)).toBeFocused();
+});
+
+test("设置里的 Codex 一段：账号、版本与额度；默认模型写进设置、新对话用它；退出登录后写怎么办，登录后重新检查就好", async ({page}) => {
+    await openCodex(page);
+    await picker(page).click();
+    await page.getByRole("menuitem", {name: "管理模型…"}).click();
+    const section = settingsWindow(page).locator("[data-codex-page]");
+    await expect(section.locator("[data-codex-state]")).toHaveText("可以使用");
+    await expect(section.locator("[data-codex-program]")).toContainText("0.166.0");
+    await expect(section.locator("[data-codex-account]")).toContainText("ChatGPT Plus");
+    await expect(section.locator("[data-codex-usage-window]")).toHaveCount(2);
+
+    const stored = async (): Promise<unknown> => JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8"));
+    await section.locator("[data-codex-model]").click();
+    await page.getByRole("option", {name: "Fake Quick", exact: true}).click();
+    await expect.poll(stored).toMatchObject({"nbook.agent/codexModel": "fake-quick"});
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await section.locator("[data-codex-effort]").click();
+    await expect(page.getByRole("option")).toHaveCount(3);
+    await page.getByRole("option", {name: "低", exact: true}).click();
+    await expect.poll(stored).toMatchObject({"nbook.agent/codexEffort": "low"});
+
+    await codex.behave({loggedOut: true});
+    await section.locator("[data-codex-recheck]").click();
+    await expect(section.locator("[data-codex-state]")).toHaveText("Codex 还没有登录");
+    await expect(section).toContainText("codex login");
+    await expect(section.locator("[data-codex-usage]")).toHaveCount(0);
+    await codex.behave({});
+    await section.locator("[data-codex-recheck]").click();
+    await expect(section.locator("[data-codex-state]")).toHaveText("可以使用");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(settingsWindow(page)).toBeHidden();
+
+    await expect(view(page).locator("[data-notice-card]")).toHaveCount(0);
+    await say(page, "用默认的");
+    await expect.poll(handed).toEqual(["fake-quick", "low"]);
 });

@@ -126,6 +126,12 @@
         "codexPath": {
             "title": "Codex 程序的位置",
             "description": "和 Codex 说话时用；空着就用电脑上装好的那个"
+        },
+        "codexModel": {
+            "title": "模型"
+        },
+        "codexEffort": {
+            "title": "思考等级"
         }
     },
     "settingsSections": {
@@ -167,6 +173,11 @@
         "external": {
             "title": "外部 Agent",
             "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "groups": {
+                "access": {
+                    "title": "读写权限"
+                }
+            },
             "keywords": {
                 "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
             }
@@ -735,6 +746,35 @@
         }
     },
     "settingsPages": {
+        "codex": {
+            "title": "Codex",
+            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "keywords": {
+                "usage": "额度、用量、限额、重置",
+                "model": "默认模型、思考等级",
+                "account": "登录、账号、套餐、版本"
+            },
+            "checking": "正在检查",
+            "ready": "可以使用",
+            "version": "版本 {{version}}",
+            "recheck": "重新检查",
+            "unreachable": "没有查到状态（{{code}}）",
+            "account": "账号",
+            "accountKinds": {
+                "chatgpt": "ChatGPT",
+                "api-key": "API 密钥",
+                "other": "自己配置的模型服务"
+            },
+            "defaults": "新对话默认",
+            "follow": "跟随 Codex",
+            "followNamed": "跟随 Codex（{{name}}）",
+            "missingModel": "你的账号现在用不了这个模型，新对话会用 {{name}}",
+            "missingEffort": "{{name}} 没有这一档，新对话会用“{{effort}}”",
+            "noEffort": "{{name}} 不能调思考等级",
+            "needsCodex": "Codex 能用之后才能选",
+            "program": "程序",
+            "unavailable": "没有查到"
+        },
         "status-line": {
             "title": "输入框下面那一行",
             "description": "那一行显示什么、按什么顺序",
@@ -1228,7 +1268,7 @@
             },
             "model-unavailable": {
                 "title": "你的账号用不了这个模型",
-                "message": "在 Codex 里换一个模型再试。"
+                "message": "在输入框里换一个模型再试。"
             },
             "tools-unavailable": {
                 "title": "NeuroBook 的工具没有接上",
@@ -1255,6 +1295,30 @@
                 "message": "再发一次试试。"
             }
         },
-        "resetsAt": "{{time}} 恢复。"
+        "resetsAt": "{{time}} 恢复。",
+        "usage": {
+            "title": "Codex 额度",
+            "refresh": "刷新额度",
+            "loading": "正在取额度",
+            "updatedAt": "{{time}} 更新",
+            "used": "已用 {{percent}}%",
+            "none": "Codex 没有给出这个账号的额度",
+            "failed": "这次没有取到额度，刷新再试",
+            "window": {
+                "hours": "{{count}} 小时",
+                "days": "{{count}} 天",
+                "week": "每周",
+                "day": "每天",
+                "minutes": "{{count}} 分钟",
+                "unknown": "额度"
+            },
+            "resets": {
+                "days": "{{days}} 天 {{hours}} 小时后重置",
+                "hours": "{{hours}} 小时 {{minutes}} 分后重置",
+                "minutes": "{{minutes}} 分后重置",
+                "now": "正在重置"
+            },
+            "noneApiKey": "API 密钥按用量计费，没有套餐额度"
+        }
     }
 }

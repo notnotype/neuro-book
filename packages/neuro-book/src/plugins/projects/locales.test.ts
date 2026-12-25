@@ -205,7 +205,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "welcomePage.recent": {"zh-CN": "最近打开", "en-US": "Recent"},
     "welcomePage.noRecent": {"zh-CN": "还没有打开过文件", "en-US": "No files opened yet"},
     "welcomePage.intro": {"zh-CN": "入门", "en-US": "Getting Started"},
-    "welcomePage.tipFiles": {"zh-CN": "章节就是作品目录里的 Markdown 文件：写作景左边的目录里点一章就能接着写，新建、改名与拖动在 IDE 模式的资源管理器里。", "en-US": "Chapters are Markdown files in the work's folder: pick one in the outline on the left of the Writing scene to keep writing; create, rename and drag them in the explorer in IDE mode."},
+    "welcomePage.tipFiles": {"zh-CN": "章节就是作品目录里的 Markdown 文件：写作景左边的目录里点一章就能接着写，新建、改名、拖动排顺序也在那里。", "en-US": "Chapters are Markdown files in the work's folder: pick one in the outline on the left of the Writing scene to keep writing, and create, rename and reorder them there too."},
     "welcomePage.tipCommands": {"zh-CN": "打开命令面板，所有操作都能在这里搜到。", "en-US": "opens the command palette, where every action can be found."},
     "welcomePage.tipCommandsPlain": {"zh-CN": "命令面板里能搜到所有操作。", "en-US": "Every action can be found in the command palette."},
     "welcomePage.tipLayout": {"zh-CN": "标题栏中间切换写作、设定、因果、编排与 Agent 五个场景，右上角的“场景 | IDE”换到完整的 IDE 布局，侧栏、底部面板与插件的视图都在那里。", "en-US": "Switch between the Writing, Canon, Causality, Arrange and Agent scenes in the middle of the title bar; “Scene | IDE” at the top right opens the full IDE layout with the sidebar, the bottom panel and plugin views."},

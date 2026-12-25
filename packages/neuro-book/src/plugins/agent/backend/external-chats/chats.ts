@@ -12,17 +12,17 @@ import {homedir} from "node:os";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT} from "../../shared/external-chats";
-import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatItem, ChatRecordItem, TurnOutcome} from "../../shared/external-chats";
+import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT, resolveRuntime} from "../../shared/external-chats";
+import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatItem, ChatRecordItem, CodexCatalog, CodexOverview, CodexUsage, RuntimePick, TurnOutcome} from "../../shared/external-chats";
 import type {ExternalCallResult} from "../../shared/contracts";
 import {headOf} from "../external/text";
-import {answer, bounded, itemCompleted, itemStarted, limitResetsAt, MCP_SERVER, requestFailure, threadParams, TOOL_TEXT_BYTES, turnFailure} from "./codex";
+import {accountOf, answer, bounded, catalogModel, configuredPick, itemCompleted, itemStarted, limitResetsAt, MCP_SERVER, requestFailure, threadParams, TOOL_TEXT_BYTES, turnFailure, usageOf} from "./codex";
 import {locateCodex, startCodex} from "./process";
 import type {CodexProcess} from "./process";
 import {asObject} from "./rpc";
 import type {JsonObject} from "./rpc";
-import {createChat, loadChats} from "./store";
-import type {ChatRecord} from "./store";
+import {createChat, loadChats, pickPatch} from "./store";
+import type {ChatHeader, ChatRecord} from "./store";
 
 /** 没有一场在跑满这么久就关掉 Codex。 */
 export const IDLE_MS = 10 * 60_000;
@@ -34,6 +34,9 @@ const FLUSH_MS = 100;
 const THREAD_MS = 90_000;
 const REQUEST_MS = 30_000;
 const TITLE_FROM_TEXT = 40;
+/** 模型清单至多翻这么多页：对方一直给下一页时不会没完。 */
+const MODEL_PAGES = 10;
+const NO_PICK: RuntimePick = {model: null, effort: null};
 
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
@@ -44,6 +47,8 @@ export interface ExternalChatsOptions {
     readonly env: NodeJS.ProcessEnv;
     /** 设置里写的可执行文件，没写为空串。 */
     readonly executable: () => string;
+    /** 设置里新对话默认用的模型与思考等级。 */
+    readonly defaults: () => RuntimePick;
     /** NeuroBook 的 MCP 入口此刻的地址；服务端还没在听时为 null。 */
     readonly endpoint: () => string | null;
     readonly toolTimeoutSeconds: number;
@@ -59,7 +64,9 @@ export interface ExternalChatsOptions {
 
 interface Connection {
     readonly process: CodexProcess;
-    readonly model: string | null;
+    readonly executable: string;
+    /** 启动时读一次，看全貌时重读。 */
+    catalog: CodexCatalog;
     /** 线程 id → 对话 id。 */
     readonly threads: Map<string, string>;
 }
@@ -90,11 +97,11 @@ type Done<Code extends string> = {readonly ok: true} | Refusal<Code>;
 const NOT_FOUND = {ok: false, code: "not-found"} as const;
 const DONE = {ok: true} as const;
 
-/** `missing`：要登录而没登录。用自己的模型服务、不需要登录的配置两样都不是。 */
-async function readAccount(codex: CodexProcess): Promise<{readonly present: boolean; readonly missing: boolean}> {
-    const account = await codex.rpc.request("account/read", {refreshToken: false}, REQUEST_MS);
-    const present = account["account"] != null;
-    return {present, missing: !present && account["requiresOpenaiAuth"] === true};
+/** `missing`：要登录而没登录。用自己的模型服务、不需要登录的配置没有账号，也不算没登录。 */
+async function readAccount(codex: CodexProcess): Promise<{readonly account: CodexOverview["account"]; readonly missing: boolean}> {
+    const response = await codex.rpc.request("account/read", {refreshToken: false}, REQUEST_MS);
+    const account = accountOf(response);
+    return {account, missing: account === null && response["requiresOpenaiAuth"] === true};
 }
 
 export class ExternalChats {
@@ -104,6 +111,8 @@ export class ExternalChats {
     readonly #log = new Map<string, Set<(item: ChatRecordItem) => void>>();
     #connecting: Promise<Prepared> | null = null;
     #connection: Connection | null = null;
+    /** 最近一次起来的那个程序是什么版本：没登录时进程已经关了，设置页照样写得出。 */
+    #version: {readonly executable: string; readonly version: string | null} | null = null;
     #cancelIdle: () => void = () => undefined;
     #stopped: Promise<void> | null = null;
 
@@ -141,12 +150,13 @@ export class ExternalChats {
             unread: header.finished > header.seen,
             archived: header.archived,
             updatedAt: header.updatedAt,
+            pick: pickOf(header),
         }));
     }
 
     /** `project` 是已登记作品的 id。 */
-    async create(project: string | null): Promise<string> {
-        const record = createChat(this.options.root, {project, now: this.options.clock.now()}, this.options.report);
+    async create(project: string | null, pick: RuntimePick = NO_PICK): Promise<string> {
+        const record = createChat(this.options.root, {project, pick, now: this.options.clock.now()}, this.options.report);
         this.#add(record);
         await record.flush();
         this.#notify();
@@ -159,6 +169,12 @@ export class ExternalChats {
         const trimmed = title.trim();
         if (trimmed === "" || trimmed.length > CHAT_TITLE_LIMIT) return {ok: false, code: "invalid-title"};
         return this.#update(live, {title: trimmed});
+    }
+
+    /** 在跑的那一轮不受影响：模型与思考等级随下一句话交给 Codex。 */
+    async configure(chat: string, pick: RuntimePick): Promise<Done<"not-found">> {
+        const live = this.#live.get(chat);
+        return live === undefined ? NOT_FOUND : this.#update(live, pickPatch(pick));
     }
 
     async archive(chat: string, archived: boolean): Promise<Done<"not-found" | "running">> {
@@ -224,16 +240,47 @@ export class ExternalChats {
 
     // ─── 一轮 ───────────────────────────────────────────────────────────
 
-    async prepare(): Promise<{readonly ok: true; readonly model: string | null} | {readonly ok: false; readonly failure: ChatFailure}> {
+    async prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
+        const prepared = await this.#ready();
+        return prepared.ok ? {ok: true, catalog: prepared.connection.catalog} : prepared;
+    }
+
+    /** 程序、账号、模型清单与额度，都现问 Codex。额度走它自己的 `account/rateLimits/read`，NeuroBook 不碰登录凭据。 */
+    async overview(reconnect: boolean): Promise<CodexOverview> {
+        if (reconnect) this.#closeWhenIdle();
+        const prepared = await this.#ready();
+        const executable = prepared.ok ? prepared.connection.executable : await locateCodex(this.options.executable(), this.options.env);
+        const at = this.options.clock.now();
+        const unusable = (failure: ChatFailure): CodexOverview => ({
+            executable, version: this.#version?.executable === executable ? this.#version.version : null,
+            failure, account: null, catalog: {models: [], configured: NO_PICK}, usage: {state: "none"}, at,
+        });
+        if (!prepared.ok) return unusable(prepared.failure);
+        const {connection} = prepared;
+        try {
+            const {account} = await readAccount(connection.process);
+            const [catalog, usage] = await Promise.all([readCatalog(connection.process, account !== null), readUsage(connection.process, account)]);
+            // 清单这次没取到时留着上次的，免得选好的模型一下子没了。
+            if (catalog.models.length > 0 || account === null) connection.catalog = catalog;
+            return {executable, version: connection.process.version, failure: null, account, catalog: connection.catalog, usage, at};
+        } catch (error) {
+            return unusable({code: "start-failed", detail: error instanceof Error ? error.message : String(error)});
+        }
+    }
+
+    /** 现在能不能用。开着的进程也要核对：启动之后用户可能退出了登录，或在设置里换了程序的位置。 */
+    async #ready(): Promise<Prepared> {
         const running = this.#connection;
-        if (running !== null && (await readAccount(running.process).catch(() => null))?.missing === true) {
-            // 启动之后用户在终端里退出了登录。关掉它：登录回来之后要新起的进程才认。
-            this.#closeWhenIdle();
-            return {ok: false, failure: {code: "not-logged-in"}};
+        if (running !== null) {
+            const [login, executable] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
+            const missing = login?.missing === true;
+            // 退出了登录的也关：登录回来之后要新起的进程才认。
+            if (this.#connection === running && (missing || executable !== running.executable)) this.#closeWhenIdle();
+            if (missing) return {ok: false, failure: {code: "not-logged-in"}};
         }
         const prepared = await this.#connect();
         if (prepared.ok) this.#scheduleIdle();
-        return prepared.ok ? {ok: true, model: prepared.connection.model} : prepared;
+        return prepared;
     }
 
     async send(chat: string, text: string): Promise<Done<"not-found" | "running" | "archived" | "agent-stopping">> {
@@ -288,9 +335,13 @@ export class ExternalChats {
             if (gone()) return;
             if (typeof thread !== "string") return await this.#finish(live, "failed", thread);
             if (turn.stopping) return await this.#finish(live, "stopped");
-            await this.#append(live, {type: "turn-started", model: connection.model});
+            const {model, effort} = this.#runtime(live, connection);
+            // 第一次用上的就定下来：之后改默认值只影响新对话。清单为空时没有核对过，不定。
+            if (connection.catalog.models.length > 0) live.record.update(pickPatch({model: live.record.header.model ?? model, effort: live.record.header.effort ?? effort}));
+            await this.#append(live, {type: "turn-started", model});
             step = "turn";
-            const started = await connection.process.rpc.request("turn/start", {threadId: thread, input: [{type: "text", text, text_elements: []}]}, REQUEST_MS);
+            // 模型与等级每一轮都写：Codex 把它们当作“这一轮与之后”的值，不写就是沿用上一轮的。
+            const started = await connection.process.rpc.request("turn/start", {threadId: thread, input: [{type: "text", text, text_elements: []}], ...(model === null ? {} : {model}), ...(effort === null ? {} : {effort})}, REQUEST_MS);
             if (gone()) return;
             const id = asObject(started["turn"])["id"];
             if (typeof id === "string") turn.id = id;
@@ -299,6 +350,11 @@ export class ExternalChats {
             if (gone()) return;
             await this.#finish(live, turn.stopping ? "stopped" : "failed", turn.stopping ? undefined : requestFailure(error, step));
         }
+    }
+
+    /** 这场对话的下一轮用什么。 */
+    #runtime(live: Live, connection: Connection): RuntimePick {
+        return resolveRuntime(connection.catalog, [pickOf(live.record.header), this.options.defaults()]);
     }
 
     /** 这场对话的线程：已经开着就用它，否则开或续一个并关掉它的记忆。 */
@@ -313,7 +369,7 @@ export class ExternalChats {
         this.#credentials.set(credential, header.id);
         // 在作品目录里干活，没有作品的在用户主目录（external-sessions.md 输出 4）。每次开或续都重算：作品可能搬过地方。
         const cwd = (header.project === null ? null : await this.options.projectPath(header.project)) ?? homedir();
-        const params = threadParams({cwd, model: connection.model, endpoint, credential, toolTimeoutSeconds: this.options.toolTimeoutSeconds});
+        const params = threadParams({cwd, model: this.#runtime(live, connection).model, endpoint, credential, toolTimeoutSeconds: this.options.toolTimeoutSeconds});
         const start = (): Promise<JsonObject> => rpc.request("thread/start", params, THREAD_MS);
         const opened = header.thread === null ? await start() : await rpc.request("thread/resume", {...params, threadId: header.thread, excludeTurns: true}, THREAD_MS).catch(async (error: unknown) => {
             // Codex 一句话都没说过的线程可能还没存盘：续不上也没丢什么，开一个新的。
@@ -378,14 +434,15 @@ export class ExternalChats {
             this.options.report("codex-start-failed", "the Codex process did not start", {message: detail});
             return failed({code: "start-failed", detail});
         }
+        this.#version = {executable, version: codex.version};
         let connection: Connection;
         try {
-            const account = await readAccount(codex);
-            if (account.missing) {
+            const {account, missing} = await readAccount(codex);
+            if (missing) {
                 await codex.terminate();
                 return failed({code: "not-logged-in"});
             }
-            connection = {process: codex, model: await pickModel(codex, account.present), threads};
+            connection = {process: codex, executable, catalog: await readCatalog(codex, account !== null), threads};
         } catch (error) {
             await codex.terminate();
             return failed({code: "start-failed", detail: error instanceof Error ? error.message : String(error)});
@@ -585,14 +642,24 @@ function titleOf(text: string): string {
     return characters.length <= TITLE_FROM_TEXT ? line : `${characters.slice(0, TITLE_FROM_TEXT).join("")}…`;
 }
 
-/** 用户 Codex 配置里的模型账号用得了就用它，否则用清单的缺省项。不是 OpenAI 账号（自己配的服务商）时没有清单可核对，照配置的来。 */
-async function pickModel(codex: CodexProcess, account: boolean): Promise<string | null> {
-    const configured = asObject((await codex.rpc.request("config/read", {includeLayers: false}, REQUEST_MS).catch((): JsonObject => ({})))["config"])["model"];
-    const wanted = typeof configured === "string" ? configured : null;
-    if (!account) return wanted;
-    const listed = (await codex.rpc.request("model/list", {}, REQUEST_MS).catch((): JsonObject => ({})))["data"];
-    const models = Array.isArray(listed) ? listed.map(asObject) : [];
-    if (models.length === 0 || models.some((model) => model["id"] === wanted)) return wanted;
-    const fallback = models.find((model) => model["isDefault"] === true) ?? models[0];
-    return typeof fallback?.["id"] === "string" ? fallback["id"] : null;
+const pickOf = ({model, effort}: ChatHeader): RuntimePick => ({model: model ?? null, effort: effort ?? null});
+
+/** 模型清单与用户 Codex 配置里写的那一份。不是 OpenAI 账号（自己配的服务商）时没有清单可核对。 */
+async function readCatalog(codex: CodexProcess, account: boolean): Promise<CodexCatalog> {
+    const configured = configuredPick(await codex.rpc.request("config/read", {includeLayers: false}, REQUEST_MS).catch((): JsonObject => ({})));
+    const models: CodexCatalog["models"] = [];
+    let cursor: string | null = null;
+    for (let page = 0; account && page < MODEL_PAGES; page += 1) {
+        const listed: JsonObject = await codex.rpc.request("model/list", cursor === null ? {} : {cursor}, REQUEST_MS).catch((): JsonObject => ({}));
+        if (Array.isArray(listed["data"])) models.push(...listed["data"].map(catalogModel).filter((model) => model !== null));
+        cursor = typeof listed["nextCursor"] === "string" ? listed["nextCursor"] : null;
+        if (cursor === null) break;
+    }
+    return {models, configured};
+}
+
+/** 只有 ChatGPT 账号有套餐额度；取不到不影响别的，照实说没取到。 */
+async function readUsage(codex: CodexProcess, account: CodexOverview["account"]): Promise<CodexUsage> {
+    if (account?.kind !== "chatgpt") return {state: "none"};
+    return codex.rpc.request("account/rateLimits/read", {}, REQUEST_MS).then(usageOf, (error: unknown) => ({state: "failed", detail: headOf(error instanceof Error ? error.message : String(error), 2048)}));
 }

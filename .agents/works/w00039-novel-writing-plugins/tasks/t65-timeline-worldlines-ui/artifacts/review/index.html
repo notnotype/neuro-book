@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>世界引擎：故事时间轴 × 历法 × 世界线 · 3 席自由设计盲评（R1）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tab:hover { color: var(--text-main, #1f1d1a); }
+  .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
+  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
+  .btn:hover { background: var(--bg-hover, #e6e1d7); }
+  .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
+  .seat-pane[hidden] { display: none; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
+  .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
+  .card[data-selected="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
+  .thumbs img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .card .meta { display: block; padding: 12px 14px 14px; }
+  .card .name { display: block; font-size: 14.5px; font-weight: 600; }
+  .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
+  .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">故事时间轴 × 历法 × 世界线 · 3 席自由设计盲评（R1）</h1>
+      <p class="text-sm mt-1 opacity-75">基于真实 <code>nb-time</code> / <code>nb-canon</code> 星瑕样本（42 拍、自定义星纪历法、时间打架环、回溯双第 66 天与 IF 线），3 套独立方案均可直接点玩（含缩放、解冲突撤销、写中文时间、查年龄、改历法预览、建分叉、亮暗与 600 窄宽）。</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <a class="btn" href="seat1/index.html" data-nbdev-skip onclick="event.preventDefault();full('seat1/index.html','甲 · 经折')">全屏 · 甲</a>
+      <a class="btn" href="seat2/index.html" data-nbdev-skip onclick="event.preventDefault();full('seat2/index.html','乙 · 历纸')">全屏 · 乙</a>
+      <a class="btn" href="seat3/index.html" data-nbdev-skip onclick="event.preventDefault();full('seat3/index.html','丙 · 折行的历书')">全屏 · 丙</a>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <div class="tabs" role="tablist" aria-label="切换 3 席自由设计">
+        <button type="button" class="tab" data-seat="seat1" aria-current="true" onclick="switchSeat('seat1')">甲 · 经折</button>
+        <button type="button" class="tab" data-seat="seat2" aria-current="false" onclick="switchSeat('seat2')">乙 · 历纸</button>
+        <button type="button" class="tab" data-seat="seat3" aria-current="false" onclick="switchSeat('seat3')">丙 · 折行的历书</button>
+      </div>
+      <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
+    </div>
+    <div class="stage-wrap">
+      <div class="seat-pane" data-pane="seat1" data-nbdev-embed="seat1/index.html" data-height="860" data-title="甲 · 经折"></div>
+      <div class="seat-pane" data-pane="seat2" data-nbdev-embed="seat2/index.html" data-height="860" data-title="乙 · 历纸" hidden></div>
+      <div class="seat-pane" data-pane="seat3" data-nbdev-embed="seat3/index.html" data-height="860" data-title="丙 · 折行的历书" hidden></div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="timeline-ui-pick" data-q="timeline-ui-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 三套方案里，你更倾向选哪一席作底子（或点名融合）？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="seat1" data-nbdev-label="甲 · 经折" onclick="pick(this,'seat1')">
+        <span class="thumbs">
+          <img src="seat1/thumb1.png" alt="甲 · 经折 月视图" />
+          <img src="seat1/thumb2.png" alt="甲 · 经折 文化祭双第66天" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 经折</span>
+          <span class="desc">把时间做成可折叠长纸，空年月折成细褶、有事摊开竖写；回溯折出靛青纸背上下重写同一天，底栏挂世界线轨。</span>
+        </span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="seat2" data-nbdev-label="乙 · 历纸" onclick="pick(this,'seat2')">
+        <span class="thumbs">
+          <img src="seat2/thumb1.png" alt="乙 · 历纸 年张总览" />
+          <img src="seat2/thumb2.png" alt="乙 · 历纸 文化祭双栏回溯" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 历纸</span>
+          <span class="desc">不画轴，直接以作品历法为稿纸版面（一天一格、一月一行、一年一张）；历纸/世界线/历法同纸三切，双第 66 天并排双栏带回折矢线。</span>
+        </span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="seat3" data-nbdev-label="丙 · 折行的历书" onclick="pick(this,'seat3')">
+        <span class="thumbs">
+          <img src="seat3/thumb1.png" alt="丙 · 折行的历书 日历排布" />
+          <img src="seat3/thumb2.png" alt="丙 · 折行的历书 文化祭时段" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 折行的历书</span>
+          <span class="desc">像书页文字一样折行排布历法格，放大一格即展成一行；右栏专放未定与打架对账，底轨一体展示世界线与章节线提示。</span>
+        </span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多席（下方点名各取哪块）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合多席（点名各取哪块）</span>
+          <span class="desc">例如「乙的历纸年/月主版面 + 甲的靛青回溯折页 + 丙的底部世界线轨与章节线提示」，在下方意见框点名即可。</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对三席方案的意见或融合要求" placeholder="可选：点名喜欢哪席的哪一块、想保留或去掉的细节（如竖排 vs 横排、世界线放底轨还是顶切）"></textarea>
+  </section>
+
+  <section data-nbdev-question="rollback-display" data-q="rollback-display" data-nbdev-type="single" data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">2. 回溯到新线后，原线「被抹掉的那几拍」怎么展示更顺手？</h2>
+    <div class="choice-row">
+      <button type="button" class="card" data-nbdev-option="strikethrough-keep" data-nbdev-label="保留在原位置并画删除线/变淡（推荐）" onclick="pick(this)"><span class="meta"><span class="name">保留在原位置并画删除线 / 变淡（推荐）</span><span class="desc">一眼看清“第一遍发生了什么、第二遍改写了什么”，且注明只有回溯者记得。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="collapse-note" data-nbdev-label="默认收起成一条可展开的「原线被抹掉 N 拍」提示" onclick="pick(this)"><span class="meta"><span class="name">默认收起成可展开的提示条</span><span class="desc">版面更干净，只在需要回看旧时间线记忆时点开对比。</span></span></button>
+    </div>
+    <textarea class="note" rows="1" aria-label="回溯展示备注" placeholder="可选备注（如对历法撤销、世界线位置或进入哪个场景有额外想法）"></textarea>
+  </section>
+</main>
+<script>
+const QS = ['timeline-ui-pick', 'rollback-display'];
+const SEATS = {
+  seat1: { url: 'seat1/index.html', title: '甲 · 经折' },
+  seat2: { url: 'seat2/index.html', title: '乙 · 历纸' },
+  seat3: { url: 'seat3/index.html', title: '丙 · 折行的历书' }
+};
+let curSeat = 'seat1';
+function switchSeat(key) {
+  if (!SEATS[key]) return;
+  curSeat = key;
+  document.querySelectorAll('.seat-pane[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== key; });
+  document.querySelectorAll('.tab[data-seat]').forEach(el => { el.setAttribute('aria-current', el.dataset.seat === key ? 'true' : 'false'); });
+}
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b, seat) {
+  const q = b.closest('[data-q]').getAttribute('data-q');
+  const val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+  if (seat && SEATS[seat]) switchSeat(seat);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+QS.forEach(q => {
+  const ta = document.querySelector(`[data-q="${q}"] .note`);
+  if (ta) ta.addEventListener('input', e => note(q, e.target.value));
+});
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.draft && window.nbdev.draft.onChange) {
+    window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  }
+});
+</script>
+</body>
+</html>

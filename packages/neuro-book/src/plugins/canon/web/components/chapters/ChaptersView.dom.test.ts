@@ -1,9 +1,9 @@
 /**
  * ChaptersView（同名 .md）：卷与章的目录、折叠、点一章发什么事件、键盘、当前章、字数的三种样子与合计，
- * 微摘、查找、定位，以及加载中、空、失败、断开几种状态。
+ * 微摘、查找、定位，加载中、空、失败、断开几种状态，以及改动：新建、改名、挪动、删除与右键菜单。
  */
 
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -12,6 +12,8 @@ import {canonCatalogs} from "../../text";
 import ChaptersView from "./ChaptersView.vue";
 import {buildOutline} from "./chapters-outline";
 import type {WordCount} from "../../chapter-words";
+import type {ChapterEditOutcome} from "../../../shared/contracts";
+import type {ChaptersEditor} from "./chapters-edit";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
 const portEn = testTextPort("en-US", {"nbook.canon": canonCatalogs});
@@ -255,5 +257,214 @@ describe("ChaptersView", () => {
         // 提示与目录并列（叠在边缘的绝对定位在样式里），不在目录或标题栏里。
         expect(wrapper.get("[role='tree']").element.contains(edge.element)).toBe(false);
         expect(wrapper.get("header").element.contains(edge.element)).toBe(false);
+    });
+});
+
+/** 记下收到的改动、按 `answer` 答复的写入口；拖动与写进活页夹在 e2e 里验（`e2e/chapter-outline-edit.e2e.ts`）。 */
+function editor(answer: (call: string) => ChapterEditOutcome = () => ({ok: true}), blocked: string | null = null) {
+    const calls: unknown[][] = [];
+    const record = (name: string) => (...args: unknown[]): Promise<ChapterEditOutcome> => {
+        calls.push([name, ...args]);
+        return Promise.resolve(answer(name));
+    };
+    const given: ChaptersEditor = {
+        blocked,
+        createChapter: record("createChapter"), renameChapter: record("renameChapter"), moveChapter: record("moveChapter"), deleteChapter: record("deleteChapter"),
+        createVolume: record("createVolume"), renameVolume: record("renameVolume"), moveVolume: record("moveVolume"), deleteVolume: record("deleteVolume"),
+    };
+    return {calls, given};
+}
+const menuLabels = (): string[] => [...document.querySelectorAll("[role='menu'] [role='menuitem']")].map((item) => (item.querySelector(".nb-ui-menu-item__label") ?? item).textContent!.trim());
+async function pick(label: string): Promise<void> {
+    const item = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].find((element) => element.textContent!.includes(label));
+    if (item === undefined) throw new Error(`菜单里没有“${label}”：${menuLabels().join("、")}`);
+    item.click();
+    await flushPromises();
+}
+const nameInput = (wrapper: ReturnType<typeof view>["wrapper"]) => wrapper.get<HTMLInputElement>("[data-outline-name]");
+
+describe("ChaptersView 的改动", () => {
+    it("没有写入口时是只读的：没有新建按钮，章的菜单只有打开的两项，F2 与 Delete 没有反应", async () => {
+        const {wrapper, row} = view();
+        expect(wrapper.find("[data-chapters-create]").exists()).toBe(false);
+        await row("chapter:1").trigger("contextmenu", {button: 2});
+        expect(menuLabels()).toHaveLength(2);
+        // 指针进了菜单，仍看得出菜单说的是哪一行；选完就撤掉。
+        expect(row("chapter:1").attributes("data-menu-open")).toBe("");
+        await pick("打开");
+        expect(wrapper.find("[data-menu-open]").exists()).toBe(false);
+        expect(wrapper.emitted("open")).toEqual([["1"]]);
+        await wrapper.get("[role='tree']").trigger("keydown", {key: "F2"});
+        expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
+    });
+
+    it("F2 改章名：输入框里是原来的名字，Enter 存下、焦点回目录；新目录回来之前先显示新名字", async () => {
+        const {calls, given} = editor();
+        const {wrapper, row} = view({editor: given, active: "2"});
+        const tree = wrapper.get("[role='tree']");
+        await tree.trigger("keydown", {key: "F2"});
+        expect(nameInput(wrapper).element.value).toBe("第2回");
+        expect(document.activeElement).toBe(nameInput(wrapper).element);
+        await nameInput(wrapper).setValue(" 打工 ");
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        expect(calls).toEqual([["renameChapter", "2", "打工"]]);
+        expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
+        expect(row("chapter:2").text()).toContain("打工");
+        expect(document.activeElement).toBe(tree.element);
+        expect(wrapper.emitted("open")).toBeUndefined();
+    });
+
+    it("改名时 Escape 放弃；名字没变时不写；空着或有写不进文件名的字符时当场说，不写", async () => {
+        const {calls, given} = editor();
+        const {wrapper} = view({editor: given, active: "2"});
+        const tree = wrapper.get("[role='tree']");
+        await tree.trigger("keydown", {key: "F2"});
+        await nameInput(wrapper).setValue("别的");
+        await nameInput(wrapper).trigger("keydown", {key: "Escape"});
+        expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
+        await tree.trigger("keydown", {key: "F2"});
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
+        await tree.trigger("keydown", {key: "F2"});
+        for (const [typed, problem] of [["  ", "名字不能空着"], ["上/下", "章名里不能有"]] as const) {
+            await nameInput(wrapper).setValue(typed);
+            await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+            expect(wrapper.get("[data-outline-name-error]").text()).toContain(problem);
+            expect(nameInput(wrapper).attributes("aria-invalid")).toBe("true");
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it("存不下时输入框留着、写出原因；组字中的 Enter 不提交", async () => {
+        const {calls, given} = editor(() => ({ok: false, reason: "活页夹正被占用"}));
+        const {wrapper} = view({editor: given, active: "2"});
+        await wrapper.get("[role='tree']").trigger("keydown", {key: "F2"});
+        await nameInput(wrapper).setValue("打工");
+        nameInput(wrapper).element.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", isComposing: true, bubbles: true}));
+        await flushPromises();
+        expect(calls).toEqual([]);
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        expect(nameInput(wrapper).element.value).toBe("打工");
+        expect(wrapper.get("[data-outline-name-error]").text()).toBe("活页夹正被占用");
+    });
+
+    it("在一章后面新建：输入框插在它下面，空着按 Enter 用缺省的名字；在收起的卷里新建时先展开它", async () => {
+        const {calls, given} = editor();
+        const {wrapper, row} = view({editor: given});
+        await row("chapter:1").trigger("contextmenu", {button: 2});
+        await pick("在后面新建章");
+        const draft = wrapper.get("[data-outline-draft]");
+        expect(draft.element.previousElementSibling).toBe(row("chapter:1").element.parentElement);
+        expect(nameInput(wrapper).attributes("placeholder")).toBe("第 4 章");
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        expect(calls).toEqual([["createChapter", "第 4 章", {after: "1"}]]);
+
+        await wrapper.setProps({collapsed: ["group:/卷一"]});
+        await row("group:/卷一").trigger("contextmenu", {button: 2});
+        await pick("在卷里新建章");
+        expect(wrapper.emitted("update:collapsed")).toEqual([[[]]]);
+    });
+
+    it("新建按钮打开“新建章、新建卷”；新建卷空着点到别处就算了", async () => {
+        const {calls, given} = editor();
+        const {wrapper} = view({editor: given});
+        await wrapper.get("[data-chapters-create]").trigger("click");
+        expect(menuLabels()).toEqual(["新建章", "新建卷"]);
+        await pick("新建卷");
+        expect(nameInput(wrapper).attributes("placeholder")).toBe("第 2 卷");
+        nameInput(wrapper).element.blur();
+        await flushPromises();
+        expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it("一本空书：空状态里有“新建章”，点了直接起名", async () => {
+        const {calls, given} = editor();
+        const {wrapper} = view({status: "empty", outline: [], editor: given});
+        await wrapper.get("[data-chapters-create-first]").trigger("click");
+        await flushPromises();
+        await nameInput(wrapper).setValue("开头");
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        expect(calls).toEqual([["createChapter", "开头", null]]);
+    });
+
+    it("卷改了名字：新目录回来以后，收起的状态与焦点跟着这一卷", async () => {
+        const {given} = editor(() => ({ok: true, volume: 0}));
+        const {wrapper, row} = view({editor: given, collapsed: ["group:/卷一"]});
+        await row("group:/卷一").trigger("contextmenu", {button: 2});
+        await pick("重命名");
+        await nameInput(wrapper).setValue("启程");
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        await wrapper.setProps({outline: buildOutline(chapters(3), [{kind: "group", title: "启程", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}]}, {kind: "chapter", id: "3"}])});
+        expect(wrapper.emitted("update:collapsed")?.at(-1)).toEqual([["group:/启程"]]);
+        expect(row("group:/启程").attributes("data-focused")).toBe("");
+    });
+
+    it("Alt+↓ 挪一格；被拒时发 refused，写出是哪一章与原因", async () => {
+        const {calls, given} = editor(() => ({ok: false, reason: "活页夹正被占用"}));
+        const {wrapper} = view({editor: given, active: "1"});
+        await wrapper.get("[role='tree']").trigger("keydown", {key: "ArrowDown", altKey: true});
+        await flushPromises();
+        expect(calls).toEqual([["moveChapter", "1", {after: "2"}]]);
+        expect(wrapper.emitted("refused")).toEqual([["没能移动“第1回”", "活页夹正被占用"]]);
+    });
+
+    it("删除先问一次：写明拍会怎样；取消不删；确认后删，被拒时原因写在确认框里", async () => {
+        let reply: ChapterEditOutcome = {ok: false, reason: "这一章已有正文，不能删除"};
+        const {calls, given} = editor(() => reply);
+        const {wrapper} = view({editor: given, active: "2", digests: {"2": {beats: 3, written: 0, line: ""}}});
+        const tree = wrapper.get("[role='tree']");
+        const dialog = () => document.querySelector<HTMLElement>("[role='alertdialog']");
+        const press = async (label: string): Promise<void> => {
+            [...dialog()!.querySelectorAll("button")].find((button) => button.textContent!.trim() === label)!.click();
+            await flushPromises();
+        };
+        await tree.trigger("keydown", {key: "Delete"});
+        await flushPromises();
+        expect(dialog()!.textContent).toContain("删除“第2回”？");
+        expect(dialog()!.textContent).toContain("这一章安排的 3 拍会回到还没讲的拍里。");
+        await press("取消");
+        expect(calls).toEqual([]);
+        await tree.trigger("keydown", {key: "Delete"});
+        await flushPromises();
+        await press("删除");
+        expect(calls).toEqual([["deleteChapter", "2"]]);
+        expect(dialog()!.textContent).toContain("这一章已有正文，不能删除");
+        reply = {ok: true};
+        await press("删除");
+        expect(calls).toHaveLength(2);
+        expect(dialog()?.dataset["state"] ?? "closed").toBe("closed");
+    });
+
+    it("有正文的章、还有章的卷不能删：菜单里不可用并写明原因，按 Delete 时说出原因，不弹确认", async () => {
+        const {calls, given} = editor();
+        const {wrapper, row} = view({editor: given, active: "1", counts: {"1": {kind: "ready", words: 12}}});
+        for (const [id, reason] of [["chapter:1", "清空正文以后才能删除"], ["group:/卷一", "先把章移走或删掉"]] as const) {
+            await row(id).trigger("contextmenu", {button: 2});
+            const item = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].at(-1)!;
+            expect(item.textContent).toContain("删除");
+            expect(item.disabled || item.getAttribute("aria-disabled") === "true").toBe(true);
+            expect(item.title).toContain(reason);
+            document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+            await flushPromises();
+            await wrapper.get("[role='tree']").trigger("keydown", {key: "Delete"});
+            expect(wrapper.emitted("refused")?.at(-1)?.[1]).toContain(reason);
+        }
+        expect(document.querySelector("[role='alertdialog']")).toBeNull();
+        expect(calls).toEqual([]);
+    });
+
+    it("世界此刻不能写：新建不可用、写明原因，菜单里只有打开能用", async () => {
+        const {given} = editor(undefined, "世界只读");
+        const {wrapper, row} = view({editor: given});
+        expect(wrapper.get("[data-chapters-create]").attributes("title")).toBe("世界只读");
+        await row("chapter:1").trigger("contextmenu", {button: 2});
+        const usable = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].filter((item) => !item.disabled && item.getAttribute("aria-disabled") !== "true");
+        expect(usable.map((item) => item.textContent!.trim().slice(0, 2))).toEqual(["打开", "在侧"]);
     });
 });

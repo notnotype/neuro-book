@@ -15,11 +15,11 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createMcpEndpoint} from "nbook/plugins/mcp-server/backend/handler";
 
-import type {ChatEvent, ChatFailureCode} from "../../shared/external-chats";
+import type {ChatEvent, ChatFailureCode, RuntimePick} from "../../shared/external-chats";
 import {installFakeCodex} from "../../testing/fake-codex/install";
 import type {FakeCodex} from "../../testing/fake-codex/install";
 import {ExternalChats, IDLE_MS, STOP_WAIT_MS} from "./chats";
-import {answer} from "./codex";
+import {answer, usageOf} from "./codex";
 
 let root = "";
 let clock: ManualClock;
@@ -27,6 +27,7 @@ let codex: FakeCodex;
 let chats: ExternalChats;
 let endpoint: string | null = null;
 let executable = "";
+let defaults: RuntimePick = {model: null, effort: null};
 let mcp: ReturnType<typeof Bun.serve>;
 const reports: string[] = [];
 
@@ -35,6 +36,7 @@ const open = (): Promise<ExternalChats> => ExternalChats.open({
     clock,
     env: process.env,
     executable: () => executable,
+    defaults: () => defaults,
     endpoint: () => endpoint,
     toolTimeoutSeconds: 360,
     projectNames: async () => new Map([["p1", "长夜"]]),
@@ -51,6 +53,7 @@ beforeEach(async () => {
     codex = await installFakeCodex(join(root, "codex"), process.execPath);
     await codex.behave({delayMs: 1});
     executable = codex.executable;
+    defaults = {model: null, effort: null};
     // 真的 MCP 入口，凭据由被测的对话服务认；工具不在这一层测。
     const handle = createMcpEndpoint({clock: systemClock, report: () => undefined, agent: {
         project: async () => null,
@@ -148,7 +151,8 @@ describe("一轮", () => {
         const opened = [...await codex.requests("thread/start"), ...await codex.requests("thread/resume")].map(({params}) => params as {cwd: string; sandbox: string; approvalPolicy: string; developerInstructions: string; config: Record<string, unknown>});
         expect(opened.map(({cwd, sandbox, approvalPolicy}) => ({cwd, sandbox, approvalPolicy}))).toEqual([join(root, "book"), homedir(), homedir(), join(root, "book")].map((cwd) => ({cwd, sandbox: "danger-full-access", approvalPolicy: "never"})));
         for (const {developerInstructions, config} of opened) {
-            expect(developerInstructions).not.toMatch(/不要|不提|不写代码/u);
+            expect(developerInstructions).not.toMatch(/不要提|不提|不写代码|不要写代码|不要运行/u);
+            expect(developerInstructions).toContain("不要直接修改作品的 `.nbook/` 目录");
             expect(config).toMatchObject({"memories.use_memories": false, "memories.generate_memories": false});
         }
         // 每条线程都关一次记忆，在第一句话之前。
@@ -281,7 +285,7 @@ describe("失败各有说法", () => {
         expect(await say(chat, "你好")).toMatchObject({failure: {code: "not-logged-in"}});
         expect(await codex.requests("thread/start")).toEqual([]);
         await codex.behave({delayMs: 1});
-        expect(await chats.prepare()).toEqual({ok: true, model: "fake-large"});
+        expect(await chats.prepare()).toMatchObject({ok: true, catalog: {configured: {model: null}}});
         expect(await say(chat, "你好")).toMatchObject({outcome: "completed"});
         // 进程开着时在终端里退出了登录：不拿启动那会儿的结果作数。
         await codex.behave({loggedOut: true});
@@ -319,14 +323,115 @@ describe("失败各有说法", () => {
     }, 30_000);
 });
 
-test("模型：配置里的在清单里就用它，否则用清单的缺省项", async () => {
-    await codex.behave({configuredModel: "fake-small"});
-    expect(await chats.prepare()).toEqual({ok: true, model: "fake-small"});
-    await chats.stopAll();
-    chats = await open();
-    await codex.behave({configuredModel: "没有这个"});
-    expect(await chats.prepare()).toEqual({ok: true, model: "fake-large"});
-}, 30_000);
+/** 每一轮交给 Codex 的模型与思考等级，按先后。 */
+const handed = async (): Promise<unknown[]> => (await codex.requests("turn/start")).map(({params}) => [params["model"], params["effort"]]);
+
+describe("模型与思考等级", () => {
+    test("先看这场选的，再看设置的默认、Codex 自己的配置、清单的缺省项；用不了的跳过，不支持思考等级的不带", async () => {
+        const chat = await chats.create(null);
+        await say(chat, "清单缺省");
+        await codex.behave({delayMs: 1, configuredModel: "fake-quick", configuredEffort: "low"});
+        await chats.stopAll();
+        chats = await open();
+        await say(await chats.create(null), "Codex 的配置");
+        defaults = {model: "fake-large", effort: "xhigh"};
+        await say(await chats.create(null), "设置的默认");
+        await say(await chats.create(null, {model: "fake-quick", effort: null}), "这场选的：默认的等级它没有，落到 Codex 配置的那一档");
+        await say(await chats.create(null, {model: "没有这个", effort: "没有这档"}), "清单里没有的");
+        await say(await chats.create(null, {model: "fake-small", effort: "high"}), "没有思考等级");
+        expect(await handed()).toEqual([["fake-large", "medium"], ["fake-quick", "low"], ["fake-large", "xhigh"], ["fake-quick", "low"], ["fake-large", "xhigh"], ["fake-small", undefined]]);
+    }, 40_000);
+
+    test("第一次说话就定下来，改默认只影响新对话；换了从下一轮起用，在跑时也能换，重启后还在", async () => {
+        const chat = await chats.create(null);
+        await say(chat, "你好");
+        expect((await item(chat)).pick).toEqual({model: "fake-large", effort: "medium"});
+        defaults = {model: "fake-quick", effort: "low"};
+        await speaking(chat);
+        expect(await chats.configure(chat, {model: "fake-large", effort: "high"})).toEqual({ok: true});
+        await chats.stop(chat);
+        await ended(chat, (await events(chat)).length - 1);
+        await chats.stopAll();
+        chats = await open();
+        expect((await item(chat)).pick).toEqual({model: "fake-large", effort: "high"});
+        await say(chat, "换好了");
+        expect(await handed()).toEqual([["fake-large", "medium"], ["fake-large", "medium"], ["fake-large", "high"]]);
+        expect((await events(chat)).filter((event) => event.type === "turn-started").map((event) => event.model)).toEqual(["fake-large", "fake-large", "fake-large"]);
+        expect(await chats.configure("chat-没有", {model: null, effort: null})).toEqual({ok: false, code: "not-found"});
+    }, 40_000);
+
+    test("加这两项之前建的对话照样读得出、接着聊", async () => {
+        const chat = await chats.create(null);
+        await say(chat, "你好");
+        await chats.stopAll();
+        const file = join(root, "chats", chat, "header.json");
+        const {model: _model, effort: _effort, ...old} = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+        await writeFile(file, JSON.stringify(old));
+        chats = await open();
+        expect((await item(chat)).pick).toEqual({model: null, effort: null});
+        expect(await say(chat, "还在吗")).toMatchObject({outcome: "completed"});
+    }, 30_000);
+});
+
+describe("全貌与额度", () => {
+    test("程序、版本、账号、翻完页的清单与额度窗口；窗口多长照 Codex 说的", async () => {
+        expect(await chats.overview(false)).toEqual({
+            executable: codex.executable,
+            version: "0.166.0",
+            failure: null,
+            account: {kind: "chatgpt", email: "writer@example.com", plan: "plus"},
+            catalog: {
+                models: [
+                    {id: "fake-large", name: "Fake Large", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "medium", isDefault: true},
+                    {id: "fake-quick", name: "Fake Quick", efforts: ["low", "medium"], defaultEffort: "medium", isDefault: false},
+                    {id: "fake-small", name: "Fake Small", efforts: [], defaultEffort: null, isDefault: false},
+                ],
+                configured: {model: null, effort: null},
+            },
+            usage: {state: "ready", limits: [{name: null, windows: [{minutes: 300, usedPercent: 100, resetsAt: 1_900_000_000_000}, {minutes: 10_080, usedPercent: 30, resetsAt: 1_900_500_000_000}]}]},
+            at: clock.now(),
+        });
+    }, 30_000);
+
+    test("额度取不到、账号没有套餐额度：各照实说，别的照常", async () => {
+        await codex.behave({limitsFail: true});
+        expect(await chats.overview(false)).toMatchObject({failure: null, account: {plan: "plus"}, usage: {state: "failed", detail: "failed to fetch codex rate limits"}});
+        await codex.behave({apiKey: true});
+        const asked = (await codex.requests("account/rateLimits/read")).length;
+        expect(await chats.overview(false)).toMatchObject({failure: null, account: {kind: "api-key", email: null, plan: null}, usage: {state: "none"}});
+        expect(await codex.requests("account/rateLimits/read")).toHaveLength(asked);
+    }, 30_000);
+
+    test("没登录时写得出版本；没找到时什么都没有；换了程序的位置，不等空闲就用新的", async () => {
+        await codex.behave({loggedOut: true});
+        expect(await chats.overview(false)).toMatchObject({executable: codex.executable, version: "0.166.0", failure: {code: "not-logged-in"}, account: null, usage: {state: "none"}});
+        await codex.behave({});
+        expect(await chats.overview(false)).toMatchObject({failure: null});
+        executable = join(root, "没有这个");
+        expect(await chats.overview(false)).toMatchObject({executable: null, version: null, failure: {code: "not-installed"}});
+    }, 30_000);
+
+    test("重新连接时重启 Codex；有对话在跑时不打断它", async () => {
+        const chat = await chats.create(null);
+        await chats.overview(false);
+        await chats.overview(true);
+        expect(await codex.pids()).toHaveLength(2);
+        await speaking(chat);
+        expect(await chats.overview(true)).toMatchObject({failure: null});
+        expect(await codex.pids()).toHaveLength(2);
+        expect((await item(chat)).running).toBe(true);
+    }, 30_000);
+});
+
+test("额度的解析：个别模型另算的跟在主限额后面，缺字段的窗口不列，超界的收进 0 到 100", () => {
+    const main = {limitId: "codex", primary: {usedPercent: 7, windowDurationMins: 43_200, resetsAt: 1}, secondary: null};
+    const review = {limitId: "review", limitName: "Code Review", primary: {usedPercent: 130, windowDurationMins: null, resetsAt: null}, secondary: {windowDurationMins: 300}};
+    expect(usageOf({rateLimits: main, rateLimitsByLimitId: {review, codex: main, empty: {}}})).toEqual({state: "ready", limits: [
+        {name: null, windows: [{minutes: 43_200, usedPercent: 7, resetsAt: 1000}]},
+        {name: "Code Review", windows: [{minutes: null, usedPercent: 100, resetsAt: null}]},
+    ]});
+    expect(usageOf({})).toEqual({state: "none"});
+});
 
 test("订阅只收之后的，与分页读回的按编号接得上；看到哪里只进不退", async () => {
     const chat = await chats.create(null);

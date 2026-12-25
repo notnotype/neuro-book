@@ -17,6 +17,8 @@ const HANDSHAKE_MS = 30_000;
 
 export interface CodexProcess {
     readonly rpc: CodexRpc;
+    /** Codex 的版本，取自握手的 `userAgent`（`<客户端>/<版本> (…)`）；看不出为 null。 */
+    readonly version: string | null;
     /** 进程树已经结束；不会 reject。 */
     readonly ended: Promise<void>;
     terminate(): Promise<void>;
@@ -53,13 +55,15 @@ export async function startCodex(executable: string, options: {readonly cwd: str
         await lease.terminate("shutdown").catch(() => undefined);
         await ended;
     };
+    let version: string | null;
     try {
         // `thread/memoryMode/set` 要声明实验接口才有。
-        await rpc.request("initialize", {clientInfo: {name: "neurobook", title: "NeuroBook", version: PRODUCT_VERSION}, capabilities: {experimentalApi: true, requestAttestation: false}}, HANDSHAKE_MS);
+        const {userAgent} = await rpc.request("initialize", {clientInfo: {name: "neurobook", title: "NeuroBook", version: PRODUCT_VERSION}, capabilities: {experimentalApi: true, requestAttestation: false}}, HANDSHAKE_MS);
+        version = typeof userAgent === "string" ? /^[^/]*\/(\S+)/u.exec(userAgent)?.[1] ?? null : null;
         rpc.notify("initialized");
     } catch (error) {
         await terminate();
         throw error;
     }
-    return {rpc, ended, terminate};
+    return {rpc, version, ended, terminate};
 }

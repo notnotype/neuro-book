@@ -554,7 +554,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
     /**
      * 改名或移动：from 之下的文档改到新地址。目标地址上已经有一份文档时（磁盘上没有这个文件，它是外部删除后保留着的，
      * 或还没读到），地址只能归一份：那份文档要结算时它留在原地并核对磁盘（会看到文件又出现了），移过来的这份留在旧
-     * 地址、标为已删除，两份正文都不丢；不用结算时关掉它，移过来的这份照常改地址。
+     * 地址、标为已删除，两份正文都不丢；不用结算时关掉它，移过来的这份照常改地址。已经标为已删除的文本到了新地址重新核对磁盘。
      */
     const rebind = (from: string, to: string): void => {
         if (from === to) return;
@@ -589,6 +589,9 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             entry.address = next;
             entry.target.value = {...entry.target.value, path: next};
             entries.set(next, entry);
+            // 移动的消息可能晚于磁盘的变化：别的写入方直接在磁盘上改名时，监视先报旧文件删了、新文件出现，那时还没有条目在新地址上，
+            // 等租约结束才改过来的这份已经标成“已删除”，没有别的事件会让它回到可写。
+            if (entry.status.value === "deleted") recheck(entry);
         }
         if (moved.length > 0) emit({kind: "rebound", from, to, kept: kept.map((entry) => entry.address)});
     };

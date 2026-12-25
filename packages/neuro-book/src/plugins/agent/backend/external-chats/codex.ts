@@ -3,7 +3,7 @@
  * “失败与恢复”）。都是纯函数；字段名照 codex-cli 0.166.0 的 `app-server generate-ts`，对方发来的每个字段都当可能缺。
  */
 
-import type {ChatEvent, ChatFailure, ChatFailureCode} from "../../shared/external-chats";
+import type {ChatEvent, ChatFailure, ChatFailureCode, CodexCatalog, CodexModel, CodexOverview, CodexUsage} from "../../shared/external-chats";
 import {headOf} from "../external/text";
 import {asObject, CodexRpcError} from "./rpc";
 import type {JsonObject} from "./rpc";
@@ -20,6 +20,7 @@ const INSTRUCTIONS = [
     "你在 NeuroBook 里和作者对话，用中文回答。帮他写小说，也帮他做别的事：写代码、给出并运行终端命令、操作这台电脑、读写作品里的文件，都直接做。",
     "开工前先调一次 neurobook 的 guide。对话绑定了作品时，工作目录就是作品目录；没有绑定时是用户主目录。",
     "世界设定与剧情账是结构化的数据，优先用 neurobook 这组工具读写，账本才前后一致，改动的来源也记得下来。",
+    "不要直接修改作品的 `.nbook/` 目录：里面是 NeuroBook 的控制数据，改坏了作品可能打不开。",
 ].join("\n");
 
 export interface ThreadOptions {
@@ -121,6 +122,49 @@ export function requestFailure(error: unknown, step: "thread" | "turn"): ChatFai
     if (/no rollout found|thread not found/iu.test(detail)) return {code: "thread-gone", detail};
     if (step === "thread" && /required MCP servers? failed/iu.test(detail)) return {code: "tools-unavailable", detail};
     return {code: "failed", detail};
+}
+
+const name = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+const number = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+/** `model/list` 的一项；认不出名字的不列。 */
+export function catalogModel(value: unknown): CodexModel | null {
+    const model = asObject(value);
+    // 交给 `turn/start` 的是 `model`；`id` 是这条预设的名字，两者通常相同。
+    const id = name(model["model"]) ?? name(model["id"]);
+    if (id === null) return null;
+    const efforts = list(model["supportedReasoningEfforts"]).map((option) => name(asObject(option)["reasoningEffort"])).filter((effort) => effort !== null);
+    const preferred = name(model["defaultReasoningEffort"]);
+    return {id, name: name(model["displayName"]) ?? id, efforts, defaultEffort: preferred !== null && efforts.includes(preferred) ? preferred : null, isDefault: model["isDefault"] === true};
+}
+
+/** `config/read` 里用户自己写的模型与思考等级。 */
+export function configuredPick(response: JsonObject): CodexCatalog["configured"] {
+    const config = asObject(response["config"]);
+    return {model: name(config["model"]), effort: name(config["model_reasoning_effort"])};
+}
+
+/** `account/read` 里的账号；没有登录为 null。 */
+export function accountOf(response: JsonObject): CodexOverview["account"] {
+    if (response["account"] == null) return null;
+    const account = asObject(response["account"]);
+    return {kind: account["type"] === "chatgpt" ? "chatgpt" : account["type"] === "apiKey" ? "api-key" : "other", email: name(account["email"]), plan: name(account["planType"])};
+}
+
+/** `account/rateLimits/read`：主限额在前，个别模型另算的跟在后面。没有窗口的一组不列。 */
+export function usageOf(response: JsonObject): CodexUsage {
+    const main = asObject(response["rateLimits"]);
+    const others = Object.entries(asObject(response["rateLimitsByLimitId"])).filter(([id]) => id !== (main["limitId"] ?? "codex"));
+    const windows = (limits: JsonObject) => [limits["primary"], limits["secondary"]].map(asObject).flatMap((window) => {
+        const usedPercent = number(window["usedPercent"]);
+        const resetsAt = number(window["resetsAt"]);
+        return usedPercent === null ? [] : [{minutes: number(window["windowDurationMins"]), usedPercent: Math.min(100, Math.max(0, usedPercent)), resetsAt: resetsAt === null ? null : resetsAt * 1000}];
+    });
+    const limits = [
+        {name: null, windows: windows(main)},
+        ...others.map(([id, value]) => ({name: name(asObject(value)["limitName"]) ?? id, windows: windows(asObject(value))})),
+    ].filter((limit) => limit.windows.length > 0);
+    return limits.length === 0 ? {state: "none"} : {state: "ready", limits};
 }
 
 /** 限额的恢复时刻（毫秒）：取已经用满的那几个窗口里最晚的；看不出为 null。 */

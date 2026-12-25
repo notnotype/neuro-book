@@ -5,9 +5,10 @@
  * 不用共用的 `VirtualTree`：它要求行高相同，而这里卷头、带微摘的章、不带微摘的章三种高度，微摘还要展开收起。几百章全画出来，
  * 没进视野的行由 `content-visibility` 免掉排版。
  */
-import {computed, nextTick, provide, shallowRef, toRef, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, shallowRef, toRef, useId, watch} from "vue";
 
-import {Button, IconButton, Input, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ContextMenu, IconButton, Input, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useDelayedVisibility} from "@notnotype/nb-ui/composables";
 import {navigate, prune} from "@notnotype/nb-tree";
 import type {TreeKey} from "@notnotype/nb-tree";
@@ -18,9 +19,14 @@ import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import {useCanonText} from "../../text";
 import ChaptersBranch from "./ChaptersBranch.vue";
+import {spotOf} from "./chapters-edit";
+import type {ChaptersEditor, OutlineDrop} from "./chapters-edit";
 import {chapterRowId, countChapters, filterOutline, formatCount, outlineRows, outlineTotals} from "./chapters-outline";
 import type {OutlineNode} from "./chapters-outline";
 import {chaptersTreeKey, wordsSum} from "./chapters-tree";
+import {slideRows} from "./outline-motion";
+import {useOutlineDrag} from "./use-outline-drag";
+import {useOutlineEdit} from "./use-outline-edit";
 
 const props = withDefaults(defineProps<{
     status: "loading" | "ready" | "empty" | "failed";
@@ -32,12 +38,17 @@ const props = withDefaults(defineProps<{
     active?: string | null;
     todayAdded?: number | null;
     disconnected?: boolean;
+    /** 改章与卷的入口；没有时目录只读：没有新建、菜单里只有打开、不能拖。 */
+    editor?: ChaptersEditor | null;
     /** 面板头给的位置；没有时头画在自己里面。 */
     headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
-}>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, headSlots: null});
+}>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, editor: null, headSlots: null});
 
 const emit = defineEmits<{
     (event: "open", chapter: string): void;
+    (event: "open-aside", chapter: string): void;
+    /** 改动没有做成：标题与原因，由宿主发通知。起名与删除的原因写在输入框下、确认框里，不经这里。 */
+    (event: "refused", title: string, message: string): void;
     (event: "update:collapsed", value: string[]): void;
     (event: "update:outlined", value: boolean): void;
     (event: "retry"): void;
@@ -126,10 +137,124 @@ const press = (id: string): void => {
     else toggle(id);
 };
 
+/* ---------- 改动：起名、新建、挪动、删除（use-outline-edit.ts），拖动（use-outline-drag.ts） ---------- */
+
+const focusTree = (): void => scroller.value?.focus({preventScroll: true});
+const editing = useOutlineEdit({
+    text,
+    editor: () => props.editor,
+    outline: () => props.outline,
+    counts: () => props.counts,
+    digests: () => props.digests,
+    collapsed: () => props.collapsed,
+    setCollapsed: (keys) => emit("update:collapsed", keys),
+    searching,
+    closeFind: () => setFinding(false),
+    focus,
+    focusTree,
+    reveal: (id) => reveal(id),
+    open: (chapter, aside) => (aside ? emit("open-aside", chapter) : emit("open", chapter)),
+    refused: (title, message) => emit("refused", title, message),
+});
+const {edit, deleteOpen, deleteDialog, confirmDelete} = editing;
+onBeforeUnmount(editing.dispose);
+
+const drag = useOutlineDrag({
+    scroller,
+    outline: () => props.outline,
+    movable: () => !searching.value && edit.value === null && editing.writable() !== null,
+    collapsed: (key) => closed.value.includes(key),
+    expand: (key) => toggle(key),
+    commit: (drop, source) => void editing.move(drop.move, source, false),
+});
+/** 一项的名字；不在目录里时为空串。 */
+const nameAt = (id: string): string => {
+    const node = spotOf(props.outline, id)?.node;
+    return node === undefined ? "" : editing.nameOf(node);
+};
+const DROP_TEXT = {into: "chapterOutline.dropInto", before: "chapterOutline.dropBefore", after: "chapterOutline.dropAfter"} as const;
+const dropText = (drop: OutlineDrop): string => text(DROP_TEXT[drop.how], {name: nameAt(drop.target)});
+
+slideRows(scroller, () => props.outline);
+
+/* ---------- 右键菜单与“新建”按钮的菜单：同一个浮层 ---------- */
+
+const menu = shallowRef<{readonly x: number; readonly y: number; readonly items: ContextMenuItem[]; readonly anchor: Element | null; readonly row: string | null} | null>(null);
+/**
+ * 菜单里选的事等菜单收起、焦点回到目录以后再做：起名的输入框与确认框要自己拿焦点，确认框关掉时也要把焦点还给目录，而不是还给
+ * 已经不在的菜单项。
+ */
+let picked: (() => void) | null = null;
+const later = (items: readonly ContextMenuItem[]): ContextMenuItem[] => items.map((item) => ({
+    ...item,
+    ...(item.children === undefined ? {} : {children: later(item.children)}),
+    ...(item.action === undefined ? {} : {action: () => { picked = item.action!; }}),
+}));
+function openMenu(id: string | null, x: number, y: number, anchor: Element | null = null): void {
+    const items = later(editing.menuItems(id));
+    menu.value = items.length === 0 ? null : {x, y, items, anchor, row: id};
+}
+function closeMenu(reason: "select" | "outside" | "escape" | "tab"): void {
+    menu.value = null;
+    const next = picked;
+    picked = null;
+    if (reason !== "outside") focusTree();
+    if (next !== null) void nextTick(next);
+}
+/** 键盘打开的菜单（菜单键、Shift+F10）也走这里：那时事件落在目录自己身上，按焦点所在的行开，贴着那一行。 */
+function onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    const target = event.target as Element;
+    const pressed = target.closest<HTMLElement>("[data-tree-id]")?.dataset["treeId"] ?? null;
+    if (pressed !== null) {
+        focus.value = pressed;
+        openMenu(pressed, event.clientX, event.clientY);
+        return;
+    }
+    const keyboard = event.button !== 2;
+    const row = keyboard && focus.value !== null ? scroller.value?.querySelector(`[id="${CSS.escape(domId(focus.value))}"]`) ?? null : null;
+    if (row === null) {
+        openMenu(null, event.clientX, event.clientY);
+        return;
+    }
+    const box = row.getBoundingClientRect();
+    openMenu(focus.value, box.left + 24, box.bottom);
+}
+function toggleCreate(event: MouseEvent): void {
+    if (menu.value !== null) {
+        menu.value = null;
+        return;
+    }
+    const button = event.currentTarget as HTMLElement;
+    const box = button.getBoundingClientRect();
+    openMenu(null, box.left, box.bottom + 4, button);
+}
+
+/** 改动的按键，同资源管理器：F2 改名、Delete 删除、Alt+↑ 与 Alt+↓ 挪一格、Ctrl+Enter 在侧边打开。认得就返回 true。 */
+function editKey(event: KeyboardEvent, id: string): boolean {
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    const row = rowById.value.get(id);
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && row?.kind === "chapter") {
+        emit("open-aside", row.chapter);
+        return true;
+    }
+    if (props.editor === null) return false;
+    if (plain && event.key === "F2") editing.rename(id);
+    else if (plain && event.key === "Delete") editing.remove(id);
+    else if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        if (!searching.value) editing.step(id, event.key === "ArrowUp" ? -1 : 1);
+    } else return false;
+    return true;
+}
+
 /** 方向键只移焦点（单选、不跟着选中），左右收起展开卷，Enter、Space 打开章或开合卷。 */
 function onKeydown(event: KeyboardEvent): void {
     const key: TreeKey = {key: event.key, shift: event.shiftKey, alt: event.altKey, toggle: event.ctrlKey || event.metaKey};
     const current = focus.value;
+    if (current !== null && editKey(event, current)) {
+        event.preventDefault();
+        return;
+    }
     if ((key.key === "Enter" || (key.key === " " && !key.shift)) && !key.alt && !key.toggle) {
         if (current === null) return;
         event.preventDefault();
@@ -199,6 +324,17 @@ provide(chaptersTreeKey, {
     expanded: (key) => !closed.value.includes(key),
     domId,
     press,
+    edit,
+    name: editing.name,
+    nameError: editing.nameError,
+    naming: editing.naming,
+    placeholder: editing.placeholder,
+    renamed: editing.renamed,
+    landed: editing.landed,
+    menuFor: computed(() => menu.value?.row ?? null),
+    dragged: drag.dragged,
+    commitName: (via) => void editing.commitName(via),
+    cancelName: editing.cancelName,
 });
 
 /** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
@@ -219,6 +355,18 @@ const headAt = computed(() => {
             <span class="flex-1"></span>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
                 <template v-if="props.status === 'ready'">
+                    <IconButton
+                        v-if="editing.editable.value"
+                        size="xs"
+                        icon-class="i-lucide-plus"
+                        aria-haspopup="menu"
+                        :aria-expanded="menu !== null && menu.anchor !== null"
+                        :disabled="editing.blocked.value !== null"
+                        :aria-label="text('chapterOutline.create')"
+                        :title="editing.blocked.value ?? text('chapterOutline.create')"
+                        data-chapters-create
+                        @click="toggleCreate"
+                    />
                     <IconButton
                         size="xs"
                         icon-class="i-lucide-text"
@@ -261,8 +409,9 @@ const headAt = computed(() => {
             <p class="chapters-view__line">{{ text("chapterOutline.failedNext") }}</p>
             <div><Button variant="secondary" size="sm" @click="emit('retry')">{{ text("world.retry") }}</Button></div>
         </div>
-        <div v-else-if="props.status === 'empty'" class="chapters-view__state" data-chapters-empty>
+        <div v-else-if="props.status === 'empty' && edit === null" class="chapters-view__state" data-chapters-empty>
             <p class="chapters-view__line">{{ text("chapterOutline.empty") }}</p>
+            <div v-if="editing.editable.value"><Button variant="secondary" size="sm" :disabled="editing.blocked.value !== null" :title="editing.blocked.value ?? undefined" data-chapters-create-first @click="editing.createChapter(null)">{{ text("chapterOutline.newChapter") }}</Button></div>
         </div>
         <template v-else>
             <Transition name="nb-ui-expand">
@@ -295,10 +444,15 @@ const headAt = computed(() => {
                     data-tree
                     @focus="onFocus"
                     @keydown="onKeydown"
+                    @contextmenu="onContextMenu"
                 >
-                    <ChaptersBranch :nodes="shown" :depth="0" />
+                    <div role="none" data-outline-rows><ChaptersBranch :nodes="shown" :depth="0" :parent="null" /></div>
+                    <div v-if="drag.mark.value !== null" class="chapters-drop" aria-hidden="true" :data-outline-drop="drag.mark.value.drop.how">
+                        <div v-if="drag.mark.value.band !== null" class="chapters-drop__band" :style="{top: `${drag.mark.value.band.top}px`, height: `${drag.mark.value.band.height}px`}"></div>
+                        <div v-if="drag.mark.value.line !== null" class="chapters-drop__line" :style="{top: `${drag.mark.value.line.top - 1}px`, left: `${drag.mark.value.line.left}px`}"></div>
+                    </div>
                 </div>
-                <p v-if="rows.length === 0" class="chapters-view__none" role="status" data-chapters-none>{{ text("chapterOutline.findEmpty", {query: query.trim()}) }}</p>
+                <p v-if="rows.length === 0 && searching" class="chapters-view__none" role="status" data-chapters-none>{{ text("chapterOutline.findEmpty", {query: query.trim()}) }}</p>
                 <OverlayScrollbar :target="scroller" />
             </div>
             <footer class="chapters-view__foot" data-chapters-foot>
@@ -317,6 +471,23 @@ const headAt = computed(() => {
                 />
             </footer>
         </template>
+
+        <ContextMenu v-if="menu !== null" :open="true" :x="menu.x" :y="menu.y" :items="menu.items" :anchor="menu.anchor" @request-close="closeMenu" />
+        <AlertDialog
+            v-model:open="deleteOpen"
+            :title="deleteDialog.title"
+            :description="deleteDialog.description"
+            :confirm-label="text('chapterOutline.deleteConfirm')"
+            :run="confirmDelete"
+            data-chapters-delete
+        />
+        <Teleport to="body">
+            <div v-if="drag.dragged.value !== null && drag.point.value !== null" class="chapters-ghost" aria-hidden="true" data-drag-feedback data-outline-ghost :style="{left: `${drag.point.value.x + 12}px`, top: `${drag.point.value.y + 4}px`}">
+                <div class="chapters-ghost__name">{{ nameAt(drag.dragged.value) }}</div>
+                <div v-if="drag.mark.value !== null" class="chapters-ghost__action">{{ dropText(drag.mark.value.drop) }}</div>
+            </div>
+            <span class="chapters-live" aria-live="polite" aria-atomic="true" data-outline-live>{{ drag.mark.value === null ? "" : dropText(drag.mark.value.drop) }}</span>
+        </Teleport>
 
         <!-- 断开的提示叠在底部边缘，不进文档流：出现与消失不顶动目录。 -->
         <Transition name="chapters-edge">
@@ -373,12 +544,102 @@ const headAt = computed(() => {
 }
 
 .chapters-view__scroll {
+    position: relative;
+    /* 落点反馈与行的层级只在目录里比，不盖住菜单。 */
+    isolation: isolate;
     min-height: 0;
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 2px var(--space-2) var(--space-4);
     outline: none;
+}
+
+.chapters-view__scroll[data-outline-dragging] {
+    cursor: grabbing;
+}
+
+/* 落点：插入线左端一个空心圆标出层级，放进一卷时铺浅底；画法同设定树（nb-tree 的 VirtualTree）。 */
+.chapters-drop {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    pointer-events: none;
+}
+
+.chapters-drop__band {
+    position: absolute;
+    right: var(--space-2);
+    left: var(--space-2);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--accent-main) 9%, transparent);
+}
+
+.chapters-drop__line {
+    position: absolute;
+    right: var(--space-2);
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
+}
+
+.chapters-drop__line::before {
+    content: "";
+    position: absolute;
+    top: -3px;
+    left: -7px;
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--accent-main);
+    border-radius: 50%;
+    background: var(--bg-panel);
+}
+
+.chapters-ghost {
+    position: fixed;
+    z-index: 9500;
+    max-width: 260px;
+    padding: 4px 8px;
+    border: var(--border-w) solid var(--panel-outline);
+    border-radius: var(--radius-control);
+    background: var(--bg-panel);
+    box-shadow: var(--elevation-menu, var(--elevation-popover));
+    color: var(--text-main);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    pointer-events: none;
+    animation: chapters-ghost-in var(--motion-fast) var(--ease-layout);
+}
+
+.chapters-ghost__name,
+.chapters-ghost__action {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chapters-ghost__name {
+    font-weight: var(--weight-medium);
+}
+
+.chapters-ghost__action {
+    color: var(--text-muted);
+}
+
+@keyframes chapters-ghost-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.chapters-live {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .chapters-view__none {

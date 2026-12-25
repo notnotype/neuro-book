@@ -28,6 +28,8 @@ export interface OutlineGroup {
     readonly kind: "group";
     /** 展开状态的键，见文件头。 */
     readonly key: string;
+    /** 活页夹里从上到下（含嵌套）数的第几卷，从 0 起；写入按它认卷（`canon/shared/contracts.ts` 的 `VolumePlace`）。 */
+    readonly volume: number;
     readonly title: string;
     readonly children: readonly OutlineNode[];
     /** 这一卷里的章数，含嵌套的卷。 */
@@ -39,6 +41,9 @@ export type OutlineNode = OutlineChapter | OutlineGroup;
 /** 章行的 id。 */
 export const chapterRowId = (chapter: string): string => `chapter:${chapter}`;
 
+/** 一项在目录里的 id：卷是它的键，章是章行的 id。 */
+export const nodeId = (node: OutlineNode): string => (node.kind === "chapter" ? chapterRowId(node.chapter) : node.key);
+
 /**
  * 章表加活页夹的卷折成树。活页夹里点名了但章表里没有的章不画（章表是读取层的结果，以它为准）；章表里有、活页夹没点名的章
  * 补在根的末尾：不让一章从目录里消失。没有卷时是平铺的章。
@@ -46,6 +51,7 @@ export const chapterRowId = (chapter: string): string => `chapter:${chapter}`;
 export function buildOutline(items: readonly ChapterItem[], groups: readonly BinderNode[]): OutlineNode[] {
     const byId = new Map(items.map((item) => [item.id, item]));
     const placed = new Set<string>();
+    let volumes = 0;
     const fold = (nodes: readonly BinderNode[], parent: string): OutlineNode[] => {
         const seen = new Map<string, number>();
         const out: OutlineNode[] = [];
@@ -60,8 +66,9 @@ export function buildOutline(items: readonly ChapterItem[], groups: readonly Bin
             const nth = (seen.get(node.title) ?? 0) + 1;
             seen.set(node.title, nth);
             const key = `group:${parent}/${node.title}${nth > 1 ? `#${nth}` : ""}`;
+            const volume = volumes++;
             const children = fold(node.children, key);
-            out.push({kind: "group", key, title: node.title, children, chapters: countChapters(children)});
+            out.push({kind: "group", key, volume, title: node.title, children, chapters: countChapters(children)});
         }
         return out;
     };

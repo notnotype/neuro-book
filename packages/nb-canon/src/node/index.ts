@@ -4,7 +4,7 @@
  * 不带本目录的磁盘实现（文档站在页面里用内存文件重放样书时引它）。
  */
 
-export {nodeFiles, type LogFiles} from "./files";
+export {createNodeFiles, nodeFiles, syncDir, type FileHost, type LogFiles} from "./files";
 export {appendRevision, LINE_LIMIT, openLog, readNew, SEGMENT_LIMIT, segmentName, type AppendFailure, type LogDiagnostic, type LogLock, type Opened, type OutdatedLog, type Tail} from "./log";
 export {appendReduction, loadReductions, type ReductionCache} from "./cache";
 export * from "../service/index";

@@ -3,21 +3,34 @@
  * 章节目录的一层（`ChaptersView.md`）：卷与章的行，卷里再画一层自己。只管画；焦点、键盘、开合与读数都从 `ChaptersView`
  * 注入，点击也交回它。
  */
-import {inject} from "vue";
+import {computed, inject} from "vue";
 
 import {useCanonText} from "../../text";
-import {chapterRowId, chapterProgress, formatCount, outlineTotals} from "./chapters-outline";
+import {chapterRowId, chapterProgress, formatCount, nodeId, outlineTotals} from "./chapters-outline";
 import type {ChapterProgress, OutlineChapter, OutlineGroup, OutlineNode} from "./chapters-outline";
 import {chaptersTreeKey, wordsSum} from "./chapters-tree";
+import OutlineNameInput from "./OutlineNameInput.vue";
 
 defineOptions({name: "ChaptersBranch"});
 
-const props = defineProps<{nodes: readonly OutlineNode[]; depth: number}>();
+/** `parent` 是这一层所在的卷的键，根为 null：新建的那一行按它认自己插在哪一层。 */
+const props = defineProps<{nodes: readonly OutlineNode[]; depth: number; parent: string | null}>();
 
 const tree = inject(chaptersTreeKey)!;
 const text = useCanonText();
 
-const titleOf = (node: OutlineChapter): string => node.title ?? text("chapterOutline.untitled", {index: node.index});
+const renamedTo = (node: OutlineNode): string | null => (tree.renamed.value?.id === nodeId(node) ? tree.renamed.value.title : null);
+const renaming = (node: OutlineNode): boolean => tree.edit.value?.mode === "rename" && tree.edit.value.id === nodeId(node);
+type Item = OutlineNode | {readonly kind: "draft"; readonly of: "chapter" | "volume"};
+/** 这一层要画的：卷与章，正在新建时在它的位置插一行输入框。 */
+const items = computed((): readonly Item[] => {
+    const edit = tree.edit.value;
+    if (edit?.mode !== "create" || edit.parent !== props.parent) return props.nodes;
+    const at = edit.after === null ? -1 : props.nodes.findIndex((node) => nodeId(node) === edit.after);
+    const end = at < 0 ? props.nodes.length : at + 1;
+    return [...props.nodes.slice(0, end), {kind: "draft", of: edit.kind}, ...props.nodes.slice(end)];
+});
+const titleOf = (node: OutlineChapter): string => renamedTo(node) ?? node.title ?? text("chapterOutline.untitled", {index: node.index});
 const progressOf = (node: OutlineChapter): ChapterProgress => chapterProgress(tree.counts.value[node.chapter], tree.digests.value[node.chapter]);
 const PROGRESS_TEXT = {written: "chapterOutline.progressWritten", writing: "chapterOutline.progressWriting", outline: "chapterOutline.progressOutline", blank: "chapterOutline.progressBlank"} as const;
 const progressText = (progress: ChapterProgress): string | undefined => (progress === "pending" ? undefined : text(PROGRESS_TEXT[progress]));
@@ -50,66 +63,80 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
 </script>
 
 <template>
-    <div v-for="(node, at) in props.nodes" :key="node.kind === 'chapter' ? node.chapter : node.key" role="none" :class="node.kind === 'group' ? 'chapters-volume' : 'chapters-item'">
-        <template v-if="node.kind === 'group'">
+    <template v-for="(node, at) in items" :key="node.kind === 'draft' ? 'draft' : nodeId(node)">
+        <div v-if="node.kind === 'draft'" role="none" :class="node.of === 'volume' ? 'chapters-volume__head' : 'chapters-row'" :style="{'--depth': props.depth}" data-outline-draft>
+            <span aria-hidden="true"></span><span v-if="node.of === 'chapter'" aria-hidden="true"></span>
+            <OutlineNameInput :kind="node.of" :creating="true" class="chapters-draft__name" />
+        </div>
+        <div v-else role="none" :class="node.kind === 'group' ? 'chapters-volume' : 'chapters-item'" :data-outline-node="nodeId(node)">
+            <template v-if="node.kind === 'group'">
+                <div
+                    :id="tree.domId(node.key)"
+                    role="treeitem"
+                    class="chapters-volume__head"
+                    :style="{'--depth': props.depth}"
+                    :aria-level="props.depth + 1"
+                    :aria-setsize="items.length"
+                    :aria-posinset="at + 1"
+                    aria-selected="false"
+                    :aria-expanded="tree.expanded(node.key)"
+                    :data-tree-id="node.key"
+                    :data-group="node.title"
+                    :data-holds-active="holdsActive(node.children) ? '' : undefined"
+                    :data-focused="tree.focus.value === node.key ? '' : undefined"
+                    :data-dragged="tree.dragged.value === node.key ? '' : undefined"
+                    :data-landed="tree.landed.value === node.key ? '' : undefined"
+                    :data-menu-open="tree.menuFor.value === node.key ? '' : undefined"
+                    @click="tree.press(node.key)"
+                >
+                    <span class="chapters-volume__twisty i-lucide-chevron-right" data-tree-toggle aria-hidden="true"></span>
+                    <OutlineNameInput v-if="renaming(node)" class="chapters-volume__naming" kind="volume" :creating="false" />
+                    <span v-else class="chapters-volume__name" :title="renamedTo(node) ?? node.title">{{ renamedTo(node) ?? node.title }}</span>
+                    <span class="chapters-volume__stats" data-volume-stats>{{ statsOf(node) }}</span>
+                    <span class="chapters-volume__bar" aria-hidden="true"><span class="chapters-volume__fill" :style="{transform: `scaleX(${String(draftedOf(node))})`}" data-volume-drafted></span></span>
+                </div>
+                <Transition name="nb-ui-expand">
+                    <div v-if="tree.expanded(node.key)" class="nb-ui-expand" role="group">
+                        <div class="chapters-volume__body"><ChaptersBranch :nodes="node.children" :depth="props.depth + 1" :parent="node.key" /></div>
+                    </div>
+                </Transition>
+            </template>
             <div
-                :id="tree.domId(node.key)"
+                v-else
+                :id="tree.domId(chapterRowId(node.chapter))"
                 role="treeitem"
-                class="chapters-volume__head"
+                class="chapters-row"
                 :style="{'--depth': props.depth}"
                 :aria-level="props.depth + 1"
-                :aria-setsize="props.nodes.length"
+                :aria-setsize="items.length"
                 :aria-posinset="at + 1"
-                aria-selected="false"
-                :aria-expanded="tree.expanded(node.key)"
-                :data-tree-id="node.key"
-                :data-group="node.title"
-                :data-holds-active="holdsActive(node.children) ? '' : undefined"
-                :data-focused="tree.focus.value === node.key ? '' : undefined"
-                @click="tree.press(node.key)"
+                :aria-selected="node.chapter === tree.active.value"
+                :aria-current="node.chapter === tree.active.value ? 'true' : undefined"
+                :data-tree-id="chapterRowId(node.chapter)"
+                :data-chapter="node.chapter"
+                :data-progress="progressOf(node)"
+                :data-focused="tree.focus.value === chapterRowId(node.chapter) ? '' : undefined"
+                :data-dragged="tree.dragged.value === chapterRowId(node.chapter) ? '' : undefined"
+                :data-landed="tree.landed.value === chapterRowId(node.chapter) ? '' : undefined"
+                :data-menu-open="tree.menuFor.value === chapterRowId(node.chapter) ? '' : undefined"
+                @click="tree.press(chapterRowId(node.chapter))"
             >
-                <span class="chapters-volume__twisty i-lucide-chevron-right" data-tree-toggle aria-hidden="true"></span>
-                <span class="chapters-volume__name" :title="node.title">{{ node.title }}</span>
-                <span class="chapters-volume__stats" data-volume-stats>{{ statsOf(node) }}</span>
-                <span class="chapters-volume__bar" aria-hidden="true"><span class="chapters-volume__fill" :style="{transform: `scaleX(${String(draftedOf(node))})`}" data-volume-drafted></span></span>
-            </div>
-            <Transition name="nb-ui-expand">
-                <div v-if="tree.expanded(node.key)" class="nb-ui-expand" role="group">
-                    <div class="chapters-volume__body"><ChaptersBranch :nodes="node.children" :depth="props.depth + 1" /></div>
-                </div>
-            </Transition>
-        </template>
-        <div
-            v-else
-            :id="tree.domId(chapterRowId(node.chapter))"
-            role="treeitem"
-            class="chapters-row"
-            :style="{'--depth': props.depth}"
-            :aria-level="props.depth + 1"
-            :aria-setsize="props.nodes.length"
-            :aria-posinset="at + 1"
-            :aria-selected="node.chapter === tree.active.value"
-            :aria-current="node.chapter === tree.active.value ? 'true' : undefined"
-            :data-tree-id="chapterRowId(node.chapter)"
-            :data-chapter="node.chapter"
-            :data-progress="progressOf(node)"
-            :data-focused="tree.focus.value === chapterRowId(node.chapter) ? '' : undefined"
-            @click="tree.press(chapterRowId(node.chapter))"
-        >
-            <span class="chapters-row__glyph" :role="progressText(progressOf(node)) === undefined ? undefined : 'img'" :aria-label="progressText(progressOf(node))" :title="progressText(progressOf(node))"></span>
-            <span class="chapters-row__index">{{ node.index }}</span>
-            <span class="chapters-row__name" :title="titleOf(node)">{{ titleOf(node) }}</span>
-            <span class="chapters-row__words" :title="endOf(node).hint" data-chapter-words>
-                <span v-if="endOf(node).state === 'pending'" class="chapters-row__pending nb-shimmer" aria-hidden="true"></span>
-                <template v-else>{{ endOf(node).label }}</template>
-            </span>
-            <Transition name="nb-ui-expand">
-                <span v-if="digestOf(node) !== null && digestShown(node)" class="nb-ui-expand chapters-row__digest" data-chapter-digest>
-                    <span class="chapters-row__digest-line"><span class="chapters-row__beats">{{ text("chapterOutline.beats", {written: digestOf(node)!.written, beats: digestOf(node)!.beats}) }}</span>{{ digestOf(node)!.line }}</span>
+                <span class="chapters-row__glyph" :role="progressText(progressOf(node)) === undefined ? undefined : 'img'" :aria-label="progressText(progressOf(node))" :title="progressText(progressOf(node))"></span>
+                <span class="chapters-row__index">{{ node.index }}</span>
+                <OutlineNameInput v-if="renaming(node)" class="chapters-row__naming" kind="chapter" :creating="false" />
+                <span v-else class="chapters-row__name" :title="titleOf(node)">{{ titleOf(node) }}</span>
+                <span class="chapters-row__words" :title="endOf(node).hint" data-chapter-words>
+                    <span v-if="endOf(node).state === 'pending'" class="chapters-row__pending nb-shimmer" aria-hidden="true"></span>
+                    <template v-else>{{ endOf(node).label }}</template>
                 </span>
-            </Transition>
+                <Transition name="nb-ui-expand">
+                    <span v-if="digestOf(node) !== null && digestShown(node)" class="nb-ui-expand chapters-row__digest" data-chapter-digest>
+                        <span class="chapters-row__digest-line"><span class="chapters-row__beats">{{ text("chapterOutline.beats", {written: digestOf(node)!.written, beats: digestOf(node)!.beats}) }}</span>{{ digestOf(node)!.line }}</span>
+                    </span>
+                </Transition>
+            </div>
         </div>
-    </div>
+    </template>
 </template>
 
 <style scoped>
@@ -119,22 +146,34 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
     margin-top: var(--space-2);
 }
 
+/*
+ * 行与行的底色之间留 4px，选中的与相邻悬停的不粘在一起。这道缝是行自己的透明边：点按、右键、拖动经过缝里仍算在行上，落点不闪。
+ * 圆角加上边宽，底色画在边里面，看到的仍是 --radius-control；左右用负外边距补回来，底色与原来一样宽。
+ */
+.chapters-volume__head,
+.chapters-row {
+    margin-inline: -2px;
+    border: 2px solid transparent;
+    border-radius: calc(var(--radius-control) + 2px);
+    background-clip: padding-box;
+}
+
 /* 卷头：卷名与章数字数一行，下面一条已写章数的比例微线。 */
 .chapters-volume__head {
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 5px var(--space-2) 5px calc(6px + var(--depth) * 12px);
-    border-radius: var(--radius-control);
+    padding: 4px var(--space-2) 4px calc(6px + var(--depth) * 12px);
     color: var(--text-secondary);
     cursor: default;
     user-select: none;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+/* 悬停比右键菜单开着的那一行浅一档，都是中性色；选中的带主题色，三者挨着也分得开。 */
 .chapters-volume__head:hover {
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 60%, transparent);
     color: var(--text-main);
 }
 
@@ -206,8 +245,7 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
     grid-template-columns: 11px minmax(20px, auto) minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 6px var(--space-2) 6px calc(4px + max(var(--depth), 1) * 9px);
-    border-radius: var(--radius-control);
+    padding: 5px var(--space-2) 5px calc(4px + max(var(--depth), 1) * 9px);
     color: var(--text-main);
     cursor: default;
     user-select: none;
@@ -217,11 +255,21 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
 }
 
 .chapters-row:hover {
-    background: var(--bg-hover);
+    background-color: color-mix(in srgb, var(--bg-hover) 60%, transparent);
 }
 
-.chapters-row[aria-selected="true"] {
-    background: var(--accent-bg);
+:is(.chapters-volume__head, .chapters-row)[data-menu-open] {
+    background-color: var(--bg-hover);
+}
+
+/* 起名时这一行只留输入框，不再叠悬停的底色。 */
+:is(.chapters-volume__head:has(.chapters-volume__naming), .chapters-row:has(.chapters-row__naming)):hover {
+    background-color: transparent;
+}
+
+.chapters-row[aria-selected="true"],
+.chapters-row[aria-selected="true"]:hover {
+    background-color: var(--accent-bg);
     color: var(--accent-text);
 }
 
@@ -314,7 +362,93 @@ const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node
     color: inherit;
 }
 
-[role="tree"]:focus-visible :is(.chapters-row, .chapters-volume__head)[data-focused] {
+/* 起名时输入框占到行尾：窄侧栏里给名字最多的地方。 */
+.chapters-volume__naming,
+.chapters-draft__name {
+    grid-column: 2 / -1;
+}
+
+.chapters-row__naming,
+.chapters-row > .chapters-draft__name {
+    grid-column: 3 / -1;
+}
+
+.chapters-volume__naming {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.chapters-volume__head[data-holds-active] .chapters-volume__naming,
+.chapters-row[aria-selected="true"] .chapters-row__naming {
+    font-weight: var(--weight-strong);
+}
+
+.chapters-row__naming,
+.chapters-draft__name {
+    font-size: var(--text-md);
+}
+
+.chapters-volume__naming ~ .chapters-volume__stats,
+.chapters-row__naming ~ .chapters-row__words {
+    display: none;
+}
+
+.chapters-volume__head,
+.chapters-row {
+    position: relative;
+}
+
+/* 起名、出错时的说明会撑高这一行，按内容排，不套估计的高度。 */
+.chapters-row:is([data-outline-draft], :has(.chapters-row__naming)) {
+    content-visibility: visible;
+}
+
+/* 下面多出说明时，标记与章号留在输入框那一行。 */
+:is(.chapters-volume__head:has(.chapters-volume__naming), .chapters-row:has(.chapters-row__naming)) {
+    align-items: start;
+}
+
+.chapters-row:has(.chapters-row__naming) > .chapters-row__index {
+    line-height: 20px;
+}
+
+.chapters-row:has(.chapters-row__naming) > .chapters-row__glyph {
+    align-self: start;
+    /* 微标大小不一：在 20px 的行高里按自己的高度居中。 */
+    margin-block: calc((20px - 9px) / 2);
+}
+
+.chapters-row[data-progress="written"]:has(.chapters-row__naming) > .chapters-row__glyph {
+    margin-block: calc((20px - 5px) / 2);
+}
+
+.chapters-volume__head:has(.chapters-volume__naming) > .chapters-volume__twisty {
+    margin-top: 3.5px;
+}
+
+:is(.chapters-volume__head, .chapters-row)[data-dragged] > * {
+    opacity: 0.45;
+}
+
+/* 刚放下、刚建好的一项亮一下再淡去，不动行自己的底色。 */
+:is(.chapters-volume__head, .chapters-row)[data-landed]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    animation: chapters-landed calc(var(--motion-base) * 3) var(--ease-layout);
+}
+
+@keyframes chapters-landed {
+    from {
+        opacity: 1;
+    }
+}
+
+[role="tree"]:focus-visible:not([data-outline-dragging]) :is(.chapters-row, .chapters-volume__head)[data-focused] {
     box-shadow: inset 0 0 0 1.5px var(--focus-outline);
 }
 </style>
