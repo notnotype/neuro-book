@@ -7,6 +7,8 @@ import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {watch} from "vue";
+
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -202,6 +204,85 @@ describe("读不出来", () => {
         words.retry();
         // 目录仍然没有：再试的结果还是 unavailable，不抛错。
         await waitUntil("再试后仍是读不出来", () => words.counts.value.get("1")?.kind === "unavailable");
+    });
+});
+
+describe("合批交出", () => {
+    /** 只有目录与正文的文件服务与手动的计时：这里数交出几次，文件服务的行为在上面用真实的测。 */
+    function manual(count: number, hold = false) {
+        let run: (() => void) | null = null;
+        const reads: string[] = [];
+        const held: Array<() => void> = [];
+        const names = Array.from({length: count}, (_, at) => chapterFile(at + 1, "章").split("/")[1]!);
+        const words = createChapterWords({
+            dialects: BUILTIN_DIALECT_TABLE,
+            after: (callback) => {
+                run = callback;
+                return () => (run = null);
+            },
+            files: {
+                list: () => Promise.resolve({ok: true, value: {folder: "binder", contentRoot: null, entries: names.map((name) => ({name, kind: "file" as const}))}}),
+                read: async (address) => {
+                    reads.push(address);
+                    if (hold) await new Promise<void>((resolve) => held.push(resolve));
+                    return {ok: true, value: {text: "字".repeat(Number(/(\d{5})-/u.exec(address)![1]))}} as Awaited<ReturnType<FilesService["read"]>>;
+                },
+                watch: () => () => undefined,
+            },
+        });
+        let published = 0;
+        const stop = watch(words.counts, () => (published += 1), {flush: "sync"});
+        closers.push(async () => {
+            stop();
+            words.dispose();
+        });
+        return {
+            words, reads,
+            published: () => published,
+            waiting: () => run !== null,
+            /** 间隔到了。 */
+            elapse: () => {
+                const due = run;
+                run = null;
+                due?.();
+            },
+            release: () => held.splice(0).forEach((resolve) => resolve()),
+        };
+    }
+
+    it("500 章接连读到：第一章立刻交出，其余攒到间隔到了一次交出；还没交出的不会再读一遍", async () => {
+        const ids = Array.from({length: 500}, (_, at) => String(at + 1));
+        const {words, reads, published, elapse, waiting} = manual(500);
+        words.want(ids);
+        await waitUntil("都读过了", () => reads.length === 500);
+        await waitUntil("第一章交出", () => published() === 1);
+        expect(words.counts.value.size).toBe(1);
+        words.want([...ids].reverse());
+        // 最后几章的结果还在微任务里：间隔到一次交一批，攒齐为止。
+        await waitUntil("全部交出", () => {
+            elapse();
+            return words.counts.value.size === 500;
+        });
+        expect(reads).toHaveLength(500);
+        expect(published()).toBeLessThanOrEqual(4);
+        expect(words.counts.value.get("321")).toEqual({kind: "ready", words: 321});
+        elapse();
+        expect(waiting()).toBe(false);
+    });
+
+    it("停掉以后撤掉计时，途中读到的不再写回；另一部作品的字数不受影响", async () => {
+        const old = manual(3, true);
+        old.words.want(["1", "2", "3"]);
+        await waitUntil("旧作品在读", () => old.reads.length === 3);
+        old.words.dispose();
+        old.release();
+        const next = manual(1);
+        next.words.want(["1"]);
+        await waitUntil("新作品读到", () => next.words.counts.value.size === 1);
+        expect(old.published()).toBe(0);
+        expect(next.waiting()).toBe(true);
+        next.words.dispose();
+        expect(next.waiting()).toBe(false);
     });
 });
 

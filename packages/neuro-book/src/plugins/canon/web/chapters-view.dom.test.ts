@@ -168,6 +168,25 @@ const wordsOf = (wrapper: ReturnType<typeof mount>, chapter: string): string => 
 const wordsText = (name: string): string => `${String(countWords(TEXTS[name]!, BUILTIN_DIALECT_TABLE))}`;
 
 describe("章节视图", () => {
+    it("停放期间读到的字数不重画目录；回到前台时是最新的", async () => {
+        await binder(BOOK);
+        const {digests, view} = await setup();
+        const table = shallowRef<ReadonlyMap<string, ChapterDigest>>(new Map());
+        digests.register({digests: () => table.value, want: () => undefined});
+        const visible = ref(true);
+        const wrapper = view(visible);
+        await waitUntil("字数", () => wordsOf(wrapper, "1") === wordsText("00001-入学.md"));
+        visible.value = false;
+        await nextTick();
+        const shown = wrapper.getComponent(ChaptersView).props("digests");
+        table.value = new Map([["1", {beats: 1, written: 0, line: "停放时改的"}]]);
+        await nextTick();
+        expect(wrapper.getComponent(ChaptersView).props("digests")).toBe(shown);
+        visible.value = true;
+        await nextTick();
+        expect(wrapper.getComponent(ChaptersView).props("digests")).toEqual({"1": {beats: 1, written: 0, line: "停放时改的"}});
+    });
+
     it("按活页夹列出卷与章：章名来自清单，没有标题的写“第 N 章”，字数读到后写在行尾", async () => {
         await binder(BOOK);
         const {view} = await setup();
