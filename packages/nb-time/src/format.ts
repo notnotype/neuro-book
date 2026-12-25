@@ -3,7 +3,7 @@
  * 各写到日；无穷的一端写“之前”“之后”。同时给结构化的各级，界面可以自己排。文字固定用中文（年、月、日、时、分、天）。
  */
 
-import {timeParts, type CompiledCalendar} from "./calendar";
+import {timeParts, type CalendarPeriod, type CompiledCalendar} from "./calendar";
 
 export type Level = "year" | "month" | "day" | "hour" | "minute";
 
@@ -24,6 +24,30 @@ export interface FormattedRange {
     /** 两端的各级，精度与 `text` 相同（跨年时写到日）；无穷的一端没有。 */
     readonly from?: TimeLevels;
     readonly to?: TimeLevels;
+    /** 范围正好是某一天的一个时段，或落在一个跨零点的时段里时，那个时段；`from`、`to` 这时都写时段开头的那一天。 */
+    readonly period?: {readonly id: string; readonly name: string};
+}
+
+/**
+ * 一个范围所属的时段与它开头的那一天（日序号）。“3 日深夜”（23 时到次日 3 时）跨过零点，按两端各在哪一天写会变成“3 日到 4 日”，
+ * 历法写法与“第 N 天”都要按时段开头的那一天说，所以两处共用这一条判断。只认两种：范围正好是一个时段；范围跨过零点、整个落在
+ * 一个跨零点的时段里（几个都装得下时取最短的）。
+ */
+export function periodOfRange(compiled: CompiledCalendar, lo: number, hi: number): {readonly period: CalendarPeriod; readonly day: number} | null {
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || compiled.ticksPerHour === 0) return null;
+    const {ticksPerDay: tpd, ticksPerHour: tph} = compiled;
+    const day = Math.floor(lo / tpd);
+    const crosses = Math.floor(hi / tpd) > day;
+    let best: {period: CalendarPeriod; day: number; length: number} | null = null;
+    for (const period of compiled.calendar.periods ?? []) {
+        const start = day * tpd + period.from * tph;
+        const length = (period.to > period.from ? period.to - period.from : period.to + compiled.calendar.hoursPerDay - period.from) * tph;
+        const end = start + length - 1;
+        const exact = lo === start && hi === end;
+        if (!exact && !(crosses && lo >= start && hi <= end)) continue;
+        if (best === null || length < best.length) best = {period, day, length};
+    }
+    return best === null ? null : {period: best.period, day: best.day};
 }
 
 const DEPTH: Readonly<Record<Level, number>> = {year: 0, month: 1, day: 2, hour: 3, minute: 4};
@@ -62,6 +86,12 @@ export function formatRange(compiled: CompiledCalendar, lo: number, hi: number):
     if (!Number.isFinite(lo) && !Number.isFinite(hi)) return {text: "不知道", level: null};
     if (!Number.isFinite(lo)) return {text: `${formatTick(compiled, hi, "day")}之前`, level: null, to: levelsOf(compiled, hi, "day")};
     if (!Number.isFinite(hi)) return {text: `${formatTick(compiled, lo, "day")}之后`, level: null, from: levelsOf(compiled, lo, "day")};
+    const within = periodOfRange(compiled, lo, hi);
+    if (within !== null) {
+        const start = within.day * compiled.ticksPerDay;
+        const day = levelsOf(compiled, start, "day");
+        return {text: `${formatTick(compiled, start, "day")}${within.period.name}`, level: "day", from: day, to: day, period: {id: within.period.id, name: within.period.name}};
+    }
     const a = timeParts(compiled, lo);
     const b = timeParts(compiled, hi);
     let level: Level | null = null;

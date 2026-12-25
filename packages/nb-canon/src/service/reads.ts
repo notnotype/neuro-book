@@ -16,7 +16,7 @@ import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {compareIds} from "../core/ids";
 import {changeRank, compareRanks, defaultPosition, type ChapterOrder, type Rank} from "../core/position";
-import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Point, PluginRecord, ReadPosition, StoryChange, Telling} from "../core/schema";
+import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, Fork, ObjectRef, Point, PluginRecord, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PositionFailure, WorldData} from "../engine/types";
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
@@ -220,6 +220,11 @@ export interface LineSummary {
     readonly who?: string;
     readonly cut: string;
     readonly trigger?: string;
+    /** 回溯往回多久、带回去的字段、这条线怎么收（canon/worldlines.md 输入表）；分叉没写的不带。 */
+    readonly back?: Fork["back"];
+    readonly carry?: Fork["carry"];
+    readonly end?: Fork["end"];
+    readonly endAt?: string;
     readonly exists: boolean;
     /** 不可建的原因（canon/worldlines.md 输出 18）；可建时为 null。 */
     readonly unbuildable: string | null;
@@ -228,7 +233,7 @@ export interface LineSummary {
 export function lineSummaries(world: World): LineSummary[] {
     return [...lineTable(world.data, world.options.order).lines.values()].map((entry) => {
         const {fork} = entry.fork;
-        return {id: entry.id, name: fork.name, parent: entry.parent, fork: entry.fork.id, type: fork.type, ...(fork.who === undefined ? {} : {who: fork.who}), cut: fork.cut, ...(fork.trigger === undefined ? {} : {trigger: fork.trigger}), exists: entry.exists, unbuildable: entry.unbuildable};
+        return {id: entry.id, name: fork.name, parent: entry.parent, fork: entry.fork.id, type: fork.type, ...(fork.who === undefined ? {} : {who: fork.who}), cut: fork.cut, ...(fork.trigger === undefined ? {} : {trigger: fork.trigger}), ...(fork.back === undefined ? {} : {back: fork.back}), ...(fork.carry === undefined ? {} : {carry: fork.carry}), ...(fork.end === undefined ? {} : {end: fork.end}), ...(fork.endAt === undefined ? {} : {endAt: fork.endAt}), exists: entry.exists, unbuildable: entry.unbuildable};
     }).sort((a, b) => compareIds(a.id, b.id));
 }
 

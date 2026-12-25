@@ -97,7 +97,8 @@ export function blastRadius(before: World, after: World, ops: readonly Op[]): Bl
         const cut = now.point(entry.fork.fork.cut)!;
         const found: {id: string; point: OrderPoint}[] = [];
         for (const change of after.data.changes.values()) {
-            if (!now.visible(entry.parent, change.id) || change.id === entry.fork.id) continue;
+            // 分叉记录（这次新建的与父线上别的）不是能带到子线上的拍。
+            if (change.nature === "fork" || !now.visible(entry.parent, change.id)) continue;
             const point = now.point(change.id);
             if (point === null || compareOrder(point, cut) <= 0) continue;
             if (change.told.some((telling) => telling.chapter !== undefined)) continue;
