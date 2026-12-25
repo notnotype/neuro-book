@@ -319,7 +319,8 @@
         "untitledSession": "未命名对话",
         "temps": "临时文件",
         "justNow": "刚刚",
-        "loadingSession": "正在加载"
+        "loadingSession": "正在加载",
+        "childSessions": "子会话"
     },
     "view": {
         "openProject": "打开项目",

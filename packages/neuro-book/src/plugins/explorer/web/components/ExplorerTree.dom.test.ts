@@ -14,7 +14,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {KeyOutcome} from "../controller";
 import type {DirectorySlot, RootState} from "../tree/model";
-import {projectRows} from "../tree/rows";
+import {projectRows, projectSessionRows} from "../tree/rows";
 import {explorerCatalogs} from "../text";
 import ExplorerTree from "./ExplorerTree.vue";
 
@@ -207,6 +207,26 @@ describe("ExplorerTree", () => {
         expect(wrapper.emitted("row-press")).toBeUndefined();
         expect(wrapper.emitted("row-activate")).toBeUndefined();
         expect(wrapper.emitted("row-context")).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it("会话视图的“子会话”分组：树行的角色与展开状态齐全，不说选中、没有地址提示；按下交给宿主，双击与右键不交", async () => {
+        const root = (scheme: string, focus: string | null): RootState => ({scheme, address: `${scheme}://`, kind: "mounted", group: "agent", readOnly: false, focus, mounts: "session", status: {kind: "live"}});
+        const leaf = {updatedAt: null, hasTemps: false, open: false, current: false};
+        const rows = projectSessionRows({roots: [root("sessions", "home"), root("temps", null)], slots: new Map(), expanded: new Set(["sessions://a", "sessions://a#children"]), showManifests: false, showLog: false, query: "", sessions: [{...leaf, id: "a", title: "主", children: [{...leaf, id: "b", title: "子"}]}]});
+        const wrapper = mount(ExplorerTree, {props: {rows, selected: [], focus: null, label: "会话", handleKey}, attachTo: document.body, global: {provide: provideText(port)}});
+        const group = wrapper.get("[data-explorer-session-group]");
+        expect(group.get("[data-explorer-label]").text()).toBe("子会话");
+        expect(group.attributes()).toMatchObject({role: "treeitem", "aria-level": "2", "aria-expanded": "true", "aria-posinset": "1", "aria-setsize": "1"});
+        expect(group.attributes("aria-selected")).toBeUndefined();
+        expect(group.attributes("title")).toBeUndefined();
+        expect(wrapper.get("[data-explorer-row=\"sessions://b\"]").attributes("aria-level")).toBe("3");
+        await group.trigger("dblclick");
+        await group.trigger("contextmenu");
+        await group.trigger("click");
+        expect(wrapper.emitted("row-activate")).toBeUndefined();
+        expect(wrapper.emitted("row-context")).toBeUndefined();
+        expect(wrapper.emitted("row-press")).toEqual([["sessions://a#children", {toggle: false, range: false}, "row"]]);
         wrapper.unmount();
     });
 

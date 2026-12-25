@@ -82,7 +82,7 @@ interface AgentOwnerRootDeclaration {
 11. **宿主写全文**：`artifacts/` 只有宿主能写。工具工厂的 `services.artifacts.save(label, write)` 以宿主身份（来源是 `nbook.agent`，不代表会话）在这个会话的 `artifacts/` 下新建一份全文：文件名由它生成（`<label>-<uuid>.log`），写入函数正常结束即提交，交回全局地址；`label` 只收单段、不含路径分隔符，否则 `invalid-address`。它不收工具调用的取消信号，入口停止时才丢弃。
 
 12. `home/jobs/` 只有宿主能写：后台命令的输出（[`jobs.md`](jobs.md) 输出 7）写在这里，Agent 经资源视图写 `jobs/` 下得 `permission-denied`，读照常。
-13. `sessions://` 的根先列有关的会话：读它的会话的父会话、子会话、兄弟会话排在前面，各带状态（运行中、等用户、空闲），子会话另列派它的调用 id（子会话的标题是 `name` 或 `prompt` 的开头）；状态不靠打开会话取得；之后按最近使用，合计仍至多 200 个，不重复，不列后台会话。
+13. `sessions://` 的根是平铺的一层，子会话与别的会话并列，地址不带层级（会话视图按主会话分组是界面自己的画法，[workbench.files-explorer](../workbench/files-explorer.md) 的“会话视图”）。它先列有关的会话：读它的会话的父会话、子会话、兄弟会话排在前面，各带状态（运行中、等用户、空闲），子会话另列派它的调用 id（子会话的标题是 `name` 或 `prompt` 的开头）；状态不靠打开会话取得；之后按最近使用，合计仍至多 200 个，不重复，不列后台会话。
 14. `profiles://` 的根每项多一列“可派”或“不可派”：按读它的会话的 Profile 的白名单（[`subagents.md`](subagents.md)）。
 15. `skills://` 的根列出 Skill 目录，挂载点 `<Skill id>` 是那个 Skill 的目录：能读、能列、能取真实路径，Agent 不可写；根与挂载点的细则见 [`skills.md`](skills.md) 输出 23、24。
 16. 全局对象的文档：`docs://` 的根多一个条目 `eval`；`docs://eval/<对象名>.md` 读到这个对象的说明：一行摘要、插件写的说明、每个方法由参数与 `returns` 生成的 TypeScript 签名加方法的说明（[`eval.md`](eval.md)）。列出 `docs://eval` 得到已登记的对象。只读；对象没登记为 `not-found`。

@@ -34,7 +34,7 @@ import type {OpenFolderResult} from "./skills/folder";
 import type {SkillInstaller} from "./skills/install";
 import {HOST_SLASH_NAMES} from "./slash-commands";
 import type {SessionRelations} from "./subagents/relations";
-import {sessionPage, sessionsById, type PagedSession, type SessionCatalog} from "./session-catalog";
+import {sessionPage, sessionsById, sessionTree, type PagedSession, type SessionCatalog} from "./session-catalog";
 import {fitTree, TREE_PUSH_MS, type SubagentTree} from "./subagents/tree";
 
 type Contract = typeof agentSessionsContract;
@@ -243,12 +243,12 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const listed = await service.list(filter);
             return listed.ok ? context.ok(listed.value.map(listedSession)) : context.fail(listed.code, listed.detail as undefined);
         },
-        page: async ({project, query, cursor, limit, ids}, context) => {
+        page: async ({project, query, cursor, limit, ids, tree: treeOf}, context) => {
             const all = await options.catalog.entries();
             if (!all.ok) return context.fail(all.code, all.detail as undefined);
             let found: {readonly items: readonly PagedSession[]; readonly nextCursor: string | null; readonly total: number};
-            if (ids !== undefined) {
-                const items = sessionsById(all.value, ids);
+            if (ids !== undefined || treeOf !== undefined) {
+                const items = ids !== undefined ? sessionsById(all.value, ids) : sessionTree(all.value, treeOf!);
                 found = {items, nextCursor: null, total: items.length};
             } else {
                 const paged = sessionPage(all.value, {...(project === undefined ? {} : {project}), ...(query === undefined ? {} : {query}), ...(cursor === undefined ? {} : {cursor}), limit: limit ?? SESSION_PAGE_DEFAULT});

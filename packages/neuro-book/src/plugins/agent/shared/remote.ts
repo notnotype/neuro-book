@@ -257,7 +257,7 @@ const methods = {
         effect: "read",
         errors: errorsOf(storageErrors),
     },
-    /** 一批顶层会话，或按 `ids` 取摘要（sessions.md 输出 34）。给 `ids` 时别的字段不起作用。 */
+    /** 一批顶层会话，或按 `ids` 取摘要，或取 `tree` 所在的会话树（sessions.md 输出 34）。给 `ids`、`tree` 时别的字段不起作用，都给时按 `ids`。 */
     page: {
         input: Type.Object({
             project: Type.Optional(Type.String()),
@@ -265,6 +265,7 @@ const methods = {
             cursor: Type.Optional(Type.String({maxLength: 400})),
             limit: Type.Optional(Type.Integer({minimum: 1, maximum: SESSION_PAGE_MAX})),
             ids: Type.Optional(Type.Array(SessionId, {maxItems: SESSION_PAGE_MAX})),
+            tree: Type.Optional(SessionId),
         }, {additionalProperties: false}),
         output: Type.Unsafe<SessionPage>(Type.Object({}, {additionalProperties: true})),
         effect: "read",
