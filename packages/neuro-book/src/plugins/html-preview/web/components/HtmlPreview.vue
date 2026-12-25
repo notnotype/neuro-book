@@ -8,9 +8,10 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {EditorControlHandle, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 
 import type {PreviewAccess, PreviewDenial} from "../access";
-import {composePreview, PREVIEW_DELAY_MS} from "../compose";
+import {composePreview, paperColor, paperMessage, PREVIEW_DELAY_MS} from "../compose";
 import {useHtmlPreviewText} from "../text";
 import type {HtmlPreviewTextKey} from "../text";
+import {useAppDark} from "../use-dark";
 
 const props = defineProps<{binding: TextEditorBinding | null; host: ViewStateSlot; readonly: boolean; visible: boolean; label: string; access: PreviewAccess; clock: RuntimeClock; network: (address: string) => boolean}>();
 const emit = defineEmits<{(event: "ready", handle: EditorControlHandle | null): void; (event: "focus", focused: boolean): void}>();
@@ -25,6 +26,7 @@ const DENIAL_KEYS = {
 } as const satisfies Record<PreviewDenial, HtmlPreviewTextKey>;
 
 const frame = ref<HTMLIFrameElement | null>(null);
+const dark = useAppDark();
 /** 当前绑定的令牌与它放不放行外网；换绑定、不可见、切换联网时作废。 */
 const grant = shallowRef<{readonly binding: TextEditorBinding; readonly token: string; readonly base: string; readonly network: boolean} | null>(null);
 const problem = ref<string | null>(null);
@@ -42,7 +44,7 @@ const compose = (): string | null => {
     if (binding === null || current === null || current.binding !== binding) return null;
     const path = pathOf(binding.address.value);
     if (path === null) return null;
-    return composePreview(binding.text.value, {base: current.base, path, network: current.network});
+    return composePreview(binding.text.value, {base: current.base, path, network: current.network, dark: dark.value});
 };
 
 const release = (): void => {
@@ -125,6 +127,10 @@ watch(() => (props.binding === null ? null : props.network(props.binding.address
     void acquire(binding);
 });
 
+// 换明暗：只换纸色，不重载。页面装好时再说一遍：拼好之后、它的脚本跑起来之前换的那一次，页面没听见。
+const tellPaper = (): void => frame.value?.contentWindow?.postMessage(paperMessage(dark.value), "*");
+watch(dark, tellPaper);
+
 const handle: EditorControlHandle = {
     focus: () => frame.value?.focus(),
     flushPendingChange: () => undefined,
@@ -158,6 +164,8 @@ const showRetry = computed(() => problem.value !== null && props.binding !== nul
             referrerpolicy="no-referrer"
             :title="label"
             :srcdoc="page"
+            :style="{backgroundColor: paperColor(dark)}"
+            @load="tellPaper"
             data-html-preview-frame
         ></iframe>
         <div v-else-if="problem !== null" class="flex flex-col items-start gap-2 p-6 text-sm" role="alert" data-html-preview-failure>
@@ -168,12 +176,10 @@ const showRetry = computed(() => problem.value !== null && props.binding !== nul
 </template>
 
 <style scoped>
-/* 预览的是一张普通网页：它自己不设背景时浏览器的缺省是白底，与在浏览器里直接打开一样。 */
 .html-preview__frame {
     display: block;
     height: 100%;
     width: 100%;
     border: 0;
-    background: #fff;
 }
 </style>

@@ -7,7 +7,7 @@ import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, ref} from "vue";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import type {DisplayLocale} from "nbook/shared/localized-text";
@@ -40,6 +40,31 @@ async function show(address: string, denial: PreviewDenial, locale: DisplayLocal
     await flushPromises();
     return wrapper;
 }
+
+describe("HtmlPreview 的纸底", () => {
+    afterEach(() => {
+        delete document.documentElement.dataset.nbAppearance;
+    });
+
+    it("跟应用的明暗；开着时切换只换纸，不重建页面", async () => {
+        const root = document.documentElement;
+        root.dataset.nbAppearance = "dark";
+        const wrapper = mount(HtmlPreview, {
+            props: {binding: binding("project://site/index.html"), host: {state: null, dispose: null}, readonly: true, visible: true, label: "index.html", access: {open: async () => ({ok: true, token: "t", base: "http://127.0.0.1:1/preview/t/"}), close: () => undefined}, clock: systemClock, network: () => true},
+            global: {provide: provideText(testTextPort("zh-CN", {"nbook.html-preview": htmlPreviewCatalogs}))},
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        const frame = wrapper.get("[data-html-preview-frame]").element as HTMLIFrameElement;
+        const page = frame.getAttribute("srcdoc");
+        const dark = frame.style.backgroundColor;
+        expect(page).toContain('data-nb-paper media="all"');
+        root.dataset.nbAppearance = "light";
+        await vi.waitFor(() => expect(frame.style.backgroundColor).not.toBe(dark));
+        expect(wrapper.get("[data-html-preview-frame]").element).toBe(frame);
+        expect(frame.getAttribute("srcdoc")).toBe(page);
+    });
+});
 
 describe("HtmlPreview 的说明文字", () => {
     it.each([

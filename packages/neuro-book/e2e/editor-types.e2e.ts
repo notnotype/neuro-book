@@ -74,6 +74,7 @@ test.beforeAll(async () => {
         "site/other.html": "<!doctype html><html><body><script>document.addEventListener(\"securitypolicyviolation\", function (e) { if (e.blockedURI.indexOf(\"net.example\") >= 0) document.body.dataset.net = \"blocked\"; }); fetch(\"https://net.example/y\").then(function () { document.body.dataset.net = \"ok\"; }, function () { if (!document.body.dataset.net) document.body.dataset.net = \"failed\"; });</script></body></html>\n",
         "site/img/a.png": PNG_3X2,
         "code/a.py": "def hello():\n    return 1\n",
+        "site/plain.html": "<!doctype html><html><body><p>没有写背景的页</p></body></html>\n",
         "code/a.html": "<p>x</p>\n<script>\nconst answer = 42;\n</script>\n",
         "code/b.md": "# 标题\n\n```ts\nconst n: number = 1;\n```\n",
     };
@@ -286,6 +287,49 @@ test("HTML 预览：标题栏打开预览；相对引用的样式、图片、字
     }
     await expect(page.locator("[data-html-preview-frame]")).toHaveCount(0);
     await expect.poll(async () => (await fetch(new URL("data.json", restoredBase))).status).toBe(404);
+});
+
+test("HTML 预览的纸底跟应用的外观走，不看系统：系统亮暗与应用亮暗的四种组合都对；开着时切换不重载页面", async ({page}) => {
+    const settings = join(stateRoot, "settings.json");
+    const appearance = async (value: "light" | "dark"): Promise<void> => {
+        await writeFile(settings, JSON.stringify({"nbook.workbench/appearance": value}));
+        await expect(page.locator("html")).toHaveAttribute("data-nb-appearance", value);
+    };
+    const frame = page.locator("[data-html-preview-frame]");
+    /** 画出来的颜色：预览正中的一个像素，那里没有字。 */
+    const painted = async (): Promise<string> => {
+        const box = (await frame.boundingBox())!;
+        const png = (await page.screenshot({clip: {x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), width: 1, height: 1}})).toString("base64");
+        return page.evaluate(async (data) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const context = Object.assign(document.createElement("canvas"), {width: 1, height: 1}).getContext("2d")!;
+            context.drawImage(image, 0, 0);
+            return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(",");
+        }, png);
+    };
+    const PAPER = {light: "255,255,255", dark: "213,209,199"} as const;
+    try {
+        for (const system of ["light", "dark"] as const) {
+            await page.emulateMedia({colorScheme: system});
+            await open(page);
+            await appearance(system === "light" ? "dark" : "light");
+            await expand(page, "project://site");
+            await item(page, "project://site/plain.html").dblclick();
+            await activeHead(page).getByRole("button", {name: "打开预览"}).click();
+            await expect((await previewFrame(page)).locator("p")).toHaveText("没有写背景的页");
+            await expect.poll(painted).toBe(PAPER[system === "light" ? "dark" : "light"]);
+            await (await previewFrame(page)).evaluate(() => {
+                document.body.dataset.kept = "yes";
+            });
+            await appearance(system);
+            await expect.poll(painted).toBe(PAPER[system]);
+            await expect((await previewFrame(page)).locator("body")).toHaveAttribute("data-kept", "yes");
+        }
+    } finally {
+        await rm(settings, {force: true});
+    }
 });
 
 test("语言：py、html 里的 script、Markdown 的 ts 代码块都有着色，状态栏显示语言名；换成纯文本后着色消失，刷新后仍是纯文本", async ({page}) => {

@@ -19,6 +19,8 @@ export interface ComposeOptions {
     readonly path: string;
     /** 放行外网（“允许联网”开着，默认开）。 */
     readonly network: boolean;
+    /** 应用此刻是暗色。由宿主给：沙箱里的 `prefers-color-scheme` 跟的是系统，与应用里选的明暗可以相反。 */
+    readonly dark: boolean;
 }
 
 /** 文件所在目录在令牌下的地址：各段按 URL 编码，以 `/` 结尾。 */
@@ -38,10 +40,21 @@ const ANCHOR_SCRIPT = `document.addEventListener("click",function(e){var t=e.tar
  * `body`，含后来由脚本或样式表换上的）、或声明了 `color-scheme`（自己管明暗）时撤掉，按页面的来；亮色界面里不起作用。
  *
  * 判断放在页面里做：样式可能来自外链的样式表，从正文的文字里看不出来。先铺上再撤：反过来会先闪一下白。
+ *
+ * 应用换明暗时宿主发 {@link paperMessage}，只换这张纸、不重载：页面里的脚本、滚动位置与填了一半的表单都留着。这条消息在页面自己的
+ * 监听之前截下，页面收不到。
  */
 const DIM_PAPER = "#d5d1c7";
-const PAPER_STYLE = `<style data-nb-paper>@media (prefers-color-scheme:dark){:where(html){background-color:${DIM_PAPER}}}</style>`;
-const PAPER_SCRIPT = `(function(){var paper=document.querySelector("style[data-nb-paper]");var root=document.documentElement;function own(el){if(!el)return false;var s=getComputedStyle(el);return s.backgroundImage!=="none"||!/^(transparent|rgba\\(.*, 0\\))$/.test(s.backgroundColor);}function check(){paper.disabled=true;paper.disabled=own(root)||own(document.body)||getComputedStyle(root).colorScheme!=="normal";}document.addEventListener("DOMContentLoaded",function(){check();new MutationObserver(check).observe(root,{attributes:true,attributeFilter:["class","style"]});new MutationObserver(check).observe(document.body,{attributes:true,attributeFilter:["class","style"]});});addEventListener("load",check);})();`;
+const WHITE_PAPER = "#ffffff";
+const paperMedia = (dark: boolean): string => (dark ? "all" : "not all");
+const paperStyle = (dark: boolean): string => `<style data-nb-paper media="${paperMedia(dark)}">:where(html){background-color:${DIM_PAPER}}</style>`;
+const PAPER_SCRIPT = `(function(){var paper=document.querySelector("style[data-nb-paper]");var root=document.documentElement;function own(el){if(!el)return false;var s=getComputedStyle(el);return s.backgroundImage!=="none"||!/^(transparent|rgba\\(.*, 0\\))$/.test(s.backgroundColor);}function check(){paper.disabled=true;paper.disabled=own(root)||own(document.body)||getComputedStyle(root).colorScheme!=="normal";}addEventListener("message",function(e){if(e.source!==parent||!e.data||typeof e.data.nbPaper!=="string")return;e.stopImmediatePropagation();paper.media=e.data.nbPaper;},true);document.addEventListener("DOMContentLoaded",function(){check();new MutationObserver(check).observe(root,{attributes:true,attributeFilter:["class","style"]});new MutationObserver(check).observe(document.body,{attributes:true,attributeFilter:["class","style"]});});addEventListener("load",check);})();`;
+
+/** 页面画出来之前与页面透明时露出的底：iframe 自己的背景，和页内那张纸同色。 */
+export const paperColor = (dark: boolean): string => (dark ? DIM_PAPER : WHITE_PAPER);
+
+/** 告诉已经打开的预览页应用换了明暗。 */
+export const paperMessage = (dark: boolean): {readonly nbPaper: string} => ({nbPaper: paperMedia(dark)});
 
 const escapeAttribute = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;");
 
@@ -49,7 +62,7 @@ const escapeAttribute = (value: string): string => value.replaceAll("&", "&amp;"
 const LEADING_DOCTYPE = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/iu;
 
 export function composePreview(html: string, options: ComposeOptions): string {
-    const injected = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewContentSecurityPolicy(options.base, options.network))}"><meta name="referrer" content="no-referrer"><base href="${escapeAttribute(directoryUrl(options.base, options.path))}">${PAPER_STYLE}<script>${ANCHOR_SCRIPT}${PAPER_SCRIPT}</script>`;
+    const injected = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewContentSecurityPolicy(options.base, options.network))}"><meta name="referrer" content="no-referrer"><base href="${escapeAttribute(directoryUrl(options.base, options.path))}">${paperStyle(options.dark)}<script>${ANCHOR_SCRIPT}${PAPER_SCRIPT}</script>`;
     const doctype = LEADING_DOCTYPE.exec(html);
     const at = doctype === null ? 0 : doctype[0].length;
     return html.slice(0, at) + injected + html.slice(at);
