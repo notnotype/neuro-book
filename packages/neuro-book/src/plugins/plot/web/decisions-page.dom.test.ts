@@ -98,25 +98,28 @@ describe("待定与约束可写页", () => {
 
         const conclusionInput = document.querySelector<HTMLInputElement>("[data-decision-conclusion] input, input[data-decision-conclusion]")!;
         setInputValue(conclusionInput, "先埋暗示，第 3 章再明说");
-        const checkbox = document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!;
-        checkbox.checked = true;
-        checkbox.dispatchEvent(new Event("change", {bubbles: true}));
+        const checkbox = () => document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox] input")!;
+        const submit = () => document.querySelector<HTMLButtonElement>("[data-decision-submit]")!;
+        const confirmBox = document.querySelector("[data-decision-author-confirm]")!;
+        expect(confirmBox.textContent).toContain("我想好了，就这么定");
+        expect(confirmBox.textContent).not.toMatch(/宿主|签发|受保护|转换/u);
+        expect(submit().disabled).toBe(true);
+        expect(submit().title).toBe("先勾选上面的确认");
+        checkbox().click();
+        await waitUntil("勾选后能提交", () => !submit().disabled);
 
         // 别处发布修订 -> 触发 stale 与重置确认
         await publish(other.canon, [{ref: {kind: "entry", id: "tmp:p"}, after: drafts.person("tmp:p", "路人甲")}]);
         await waitUntil("出现重新核对提示", () => document.querySelector("[data-decision-confirm-stale]") !== null, {timeoutMs: 10_000});
-        expect(document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!.checked).toBe(false);
+        expect(checkbox().checked).toBe(false);
 
         // 点击重新核对 -> 重新勾选 -> 提交拍板
         const recheckBtn = document.querySelector<HTMLButtonElement>("[data-decision-confirm-stale] button")!;
         recheckBtn.click();
         await waitUntil("过期提示消除", () => document.querySelector("[data-decision-confirm-stale]") === null);
-        const checkbox2 = document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!;
-        checkbox2.checked = true;
-        checkbox2.dispatchEvent(new Event("change", {bubbles: true}));
-        const submitBtn = document.querySelector<HTMLButtonElement>("[data-decision-submit]")!;
-        await waitUntil("提交按钮可用", () => !submitBtn.disabled);
-        submitBtn.click();
+        checkbox().click();
+        await waitUntil("提交按钮可用", () => !submit().disabled);
+        submit().click();
 
         // 3. 切到已定分段核对结论与来源
         await waitUntil("浮层关闭", () => {
@@ -266,6 +269,62 @@ describe("伏笔账本与秘密矩阵写入", () => {
         await waitUntil("知情浮层再次打开", () => document.querySelector("[data-knowing-save]") !== null);
         document.querySelector<HTMLButtonElement>("[data-knowing-save]")!.click();
         await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道"), {timeoutMs: 10_000});
+    });
+
+    it("还没有人记过知情、也没有主要角色：缺省就有人的列；记一条、清除、编辑秘密、删除秘密，刷新后仍是写进去的样子", async () => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:alice"}, after: drafts.person("tmp:alice", "爱丽丝")},
+            {ref: {kind: "entry", id: "tmp:sec"}, after: drafts.point("tmp:sec", "塔顶的钥匙", "tmp:alice")},
+        ]);
+        const alice = ids["tmp:alice"]!;
+        const sec = ids["tmp:sec"]!;
+        const {wrapper, state} = await open<SecretsPageState>(SECRETS_PAGE);
+        state.position = "1:end";
+        const cell = () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`);
+        const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+        await waitUntil("有爱丽丝的一格", () => cell().exists(), {timeoutMs: 10_000});
+        await waitUntil("选要看的人写 1 / 1", () => wrapper.find("[data-people-picker]").exists() && wrapper.find("[data-people-picker]").text().includes("1 / 1"));
+
+        // 记一条，再清除。
+        const openCell = async (): Promise<void> => {
+            await cell().trigger("click");
+            await waitUntil("能保存", () => button("[data-knowing-save]")?.disabled === false);
+        };
+        await openCell();
+        expect(button("[data-knowing-clear]")).toBeNull();
+        button("[data-knowing-save]")!.click();
+        await waitUntil("记成知道", () => cell().text().includes("知道第 1 章"), {timeoutMs: 10_000});
+        await waitUntil("浮层收起", () => button("[data-knowing-save]") === null);
+        await openCell();
+        button("[data-knowing-clear]")!.click();
+        await waitUntil("回到没有记录", () => cell().text() === "不知道", {timeoutMs: 10_000});
+
+        // “更多”菜单：编辑名字，再删除。
+        const menu = async (label: string): Promise<void> => {
+            const trigger = wrapper.get(`[data-secret-more="${sec}"]`).element as HTMLElement;
+            trigger.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            trigger.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+            const item = () => [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((found) => found.textContent?.trim() === label);
+            await waitUntil(`菜单里有${label}`, () => item() !== undefined);
+            item()!.click();
+        };
+        await menu("编辑秘密");
+        const name = () => document.querySelector<HTMLInputElement>("[data-secrets-create-name] input, input[data-secrets-create-name]");
+        await waitUntil("窗口里填着原来的名字", () => name()?.value === "塔顶的钥匙", {timeoutMs: 10_000});
+        setInputValue(name()!, "塔底的钥匙");
+        button("[data-secrets-create-submit]")!.click();
+        await waitUntil("改了名", () => wrapper.find(`[data-secret-id="${sec}"]`).text().includes("塔底的钥匙"), {timeoutMs: 10_000});
+        const stored = await other.canon.call("object", {ref: {kind: "entry", id: sec}});
+        expect(stored).toMatchObject({ok: true, value: {object: {parent: alice, init: {name: "塔底的钥匙"}}}});
+
+        await menu("删除秘密");
+        const confirm = () => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((found) => found.textContent?.trim() === "删除秘密");
+        await waitUntil("先问一句", () => confirm() !== undefined);
+        expect(wrapper.find(`[data-secret-id="${sec}"]`).exists()).toBe(true);
+        confirm()!.click();
+        await waitUntil("表里没有了", () => wrapper.text().includes("还没有秘密"), {timeoutMs: 10_000});
+        expect(await other.canon.call("object", {ref: {kind: "entry", id: sec}})).toMatchObject({ok: true, value: {object: {deleted: true}}});
     });
 });
 

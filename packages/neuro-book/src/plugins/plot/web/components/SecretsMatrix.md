@@ -18,6 +18,7 @@
 - 打算怎么揭：揭示计划一行一个（“第 N 章明说”“第 N 章暗示”，兑现了的后面写“已写”，没排章的写“还没排章”）；决策一行一个（已定写结论，待定写“还没定”与“第 N 章到期”，到期章不晚于所选位置的用警告色）；都没有时写“没有打算”。决策不可点。
 - 列表版式：一条一个秘密，同在一张纸上，之间一道细线，条目与格子都不各画一张卡：名字与保密档、读者问题、选中的人各自的程度（两列小格）、别的人、读者、打算怎么揭。
 - 秘密、人的名字是按钮，点了发 `open`（页面打开它的条目页）。
+- 秘密名字旁边有“更多”按钮（`data-secret-more`），菜单里是编辑、打开条目页、删除，发 `row-action`；写不了时编辑与删除停用，原因（`blockedReason`）写在提示里。宽窄两版都有。
 
 ## 数据
 
@@ -37,6 +38,8 @@ type SecretsMatrixProps = {
     compact?: boolean;
     /** 格子能点；默认 false。 */
     interactive?: boolean;
+    /** 现在写不了的原因；有字时菜单里的编辑与删除停用。 */
+    blockedReason?: string;
     /** 从别处跳过来的那个秘密。 */
     highlight?: string | null;
 };
@@ -46,6 +49,8 @@ type SecretsMatrixEmits = {
     (event: "open", id: string): void;
     (event: "edit-cell", row: SecretRow, person: string, anchor: HTMLElement | null): void;
     (event: "edit-plan", row: SecretRow, anchor: HTMLElement | null): void;
+    /** 点了“更多”菜单里的一项。 */
+    (event: "row-action", row: SecretRow, action: SecretRowAction): void;
 };
 ```
 

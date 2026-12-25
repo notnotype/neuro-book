@@ -300,6 +300,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             const stateService = resolvedState.status === "resolved" ? resolvedState.instance : null;
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
+            const newEntry = (): void => execute("nbook.canon.new-entry", {});
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
             const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
             // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章剧情共用此单实例）
@@ -572,6 +573,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             open,
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
+                            newEntry,
                         }),
                         [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: true, strandsOpen: null, strandScale: "coaxial"}), {
                             reads,
@@ -582,7 +584,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             openEntry: open,
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
-                        [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open}),
+                        [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open, newEntry}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), newLedgerState, {
                             reads,
                             client,

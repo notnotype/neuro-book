@@ -413,6 +413,22 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(wrapper.find("[data-cheat-misbelief]").text()).toContain("哥哥那几年只是不想回家");
         await wrapper.find("[data-cheat-open-secrets]").trigger("click");
         expect(openSecretsCalls).toBe(1);
+
+        // 换成一个人的眼睛：不在场的也能选，只列他一个，不知道的事也列出来。
+        const xiaId = seeded["tmp:xia"]!;
+        const choose = async (label: string): Promise<void> => {
+            const trigger = wrapper.get("[data-cheat-actor]").element as HTMLElement;
+            trigger.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            trigger.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+            await waitUntil(`菜单里有${label}`, () => [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].some((item) => item.textContent?.trim() === label));
+            [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((item) => item.textContent?.trim() === label)!.click();
+        };
+        await choose("星瑕");
+        await waitUntil("只剩星瑕", () => wrapper.findAll("[data-cheat-stage-person]").map((item) => item.attributes("data-cheat-stage-person")).join() === xiaId, {timeoutMs: 12_000});
+        expect(wrapper.get("[data-cheat-stage-item]").attributes("data-cheat-stage-degree")).toBe("unaware");
+        expect(wrapper.get("[data-cheat-actor]").text()).toBe("星瑕");
+        await choose("在场的人");
+        await waitUntil("在场的人回来", () => wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists(), {timeoutMs: 12_000});
     });
 });
 

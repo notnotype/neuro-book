@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * “谁知道什么”可写页（docs/specs/plot/author-ui.md 输出 12–13）：
- * canon 交的页头、分段筛选、选要看的人、`+ 新建秘密`、矩阵（点击角色格与揭示列打开快照绑定的 `KnowingCellPopover`）。
+ * canon 交的页头、分段筛选、选要看的人、`+ 新建秘密`、编辑与删除秘密、矩阵（点击角色格与揭示列打开快照绑定的 `KnowingCellPopover`）。
  */
 import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 
-import {Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
+import type {Entry, EntryOp} from "@notnotype/nb-canon/schema";
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
@@ -16,11 +17,11 @@ import type {SecretRow, SecretSegment} from "../../core/author/secrets";
 import {COMPONENT_IDS, ENTRY_TYPES, SECRECY} from "../../shared/declarations";
 import type {Secrecy} from "../../shared/declarations";
 import type {AuthorOutputs, PlotAuthorClient} from "../author";
-import {chapterIndex, degreeLabel, secrecyLabel} from "../labels";
+import {chapterIndex, degreeLabel, peopleOptions, secrecyLabel} from "../labels";
 import {NARROW_WIDTH, pagedNames, useContainerWidth} from "../page-shell";
 import type {SecretsPageState} from "../pages";
 import {usePlotText} from "../text";
-import {formatCanonFailure, useBoundPopover} from "../write-queue";
+import {useBoundPopover, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
 import HubBar from "./HubBar.vue";
 import KnowingCellPopover from "./KnowingCellPopover.vue";
@@ -29,12 +30,15 @@ import KnowingMark from "./KnowingMark.vue";
 import PeoplePicker from "./PeoplePicker.vue";
 import ReadFailure from "./ReadFailure.vue";
 import SecretsMatrix from "./SecretsMatrix.vue";
+import type {SecretRowAction} from "./SecretsMatrix.vue";
 
 const props = defineProps<{
     reads: CanonReads;
     client: PlotAuthorClient;
     state: SecretsPageState;
     open: (id: string) => void;
+    /** 打开新建条目的窗口：一个人都没有时从“选要看的人”里用。 */
+    newEntry?: () => void;
     /** 在因果景的枢纽里：工具在岛头，“在看”在正文上面，不画页头。 */
     hub?: boolean;
     /** 从别处跳到这个秘密：滚到那一行、亮一下。`token` 变了就再来一次。 */
@@ -62,7 +66,7 @@ const data = computed(() => list.state.value?.data);
 const rows = computed(() => list.state.value?.items ?? []);
 const people = computed(() => state.people ?? [...(data.value?.people ?? [])]);
 const names = computed(() => pagedNames(list.state.value));
-const candidates = computed(() => (data.value?.candidates ?? []).map((id) => ({id, name: names.value[id]?.name ?? id})).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+const candidates = computed(() => peopleOptions(data.value?.candidates ?? [], names.value));
 const SEGMENT_LABELS = {all: "secrets.segments.all", readerOnly: "secrets.segments.readerOnly", readerUnaware: "secrets.segments.readerUnaware", noPlan: "secrets.segments.noPlan"} as const;
 const segments = computed(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({value, label: text(SEGMENT_LABELS[value]), count: data.value?.counts[value] ?? 0})));
 const now = computed(() => {
@@ -164,9 +168,11 @@ const recheckPopover = (): void => {
     popover.rebind(snap, {...prev, row: found});
 };
 
-/* ---------- 新建秘密窗口 ---------- */
+/* ---------- 新建与编辑秘密窗口 ---------- */
 const NONE = "__none__";
 const createOpen = shallowRef(false);
+/** 正在编辑的秘密；null 是新建。 */
+const editing = shallowRef<string | null>(null);
 const createSaving = shallowRef(false);
 const createError = shallowRef("");
 const createName = shallowRef("");
@@ -177,28 +183,78 @@ const createRules = shallowRef("");
 const createManifest = shallowRef("");
 const subjectEntries = shallowRef<readonly {readonly id: string; readonly name: string; readonly kind: string}[]>([]);
 
-const createWindow = shallowRef<{raise: () => void} | null>(null);
+const createWindow = shallowRef<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
+interface SecretForm {
+    readonly name: string;
+    readonly secrecy: Secrecy;
+    readonly subject: string;
+    readonly question: string;
+    readonly rules: string;
+    readonly manifest: string;
+}
+const BLANK: SecretForm = {name: "", secrecy: "secret", subject: NONE, question: "", rules: "", manifest: ""};
+/** 打开时的样子：改没改过、编辑时写哪几项都与它比。 */
+const formStart = shallowRef<SecretForm>(BLANK);
+/** 编辑的秘密打开时读到的世界版本。 */
+let editVersion = 0;
+const formNow = (): SecretForm => ({name: createName.value, secrecy: createSecrecy.value, subject: createSubject.value, question: createQuestion.value, rules: createRules.value, manifest: createManifest.value});
+const fillForm = (form: SecretForm): void => {
+    formStart.value = form;
+    createName.value = form.name;
+    createSecrecy.value = form.secrecy;
+    createSubject.value = form.subject;
+    createQuestion.value = form.question;
+    createRules.value = form.rules;
+    createManifest.value = form.manifest;
+    createError.value = "";
+};
 
 /** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
-const createDirty = computed(
-    () => createName.value !== "" || createSecrecy.value !== "secret" || createSubject.value !== NONE
-        || createQuestion.value !== "" || createRules.value !== "" || createManifest.value !== "",
-);
+const createDirty = computed(() => JSON.stringify(formNow()) !== JSON.stringify(formStart.value));
 
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
     if (createOpen.value) {
         createWindow.value?.raise();
-        return;
+        if (editing.value === null || await createWindow.value?.confirmDiscard() === false) return;
     }
-    createName.value = "";
-    createSecrecy.value = "secret";
-    createSubject.value = NONE;
-    createQuestion.value = "";
-    createRules.value = "";
-    createManifest.value = "";
-    createError.value = "";
+    editing.value = null;
+    fillForm(BLANK);
     createOpen.value = true;
+    await loadSubjects();
+};
+
+const openEdit = async (point: string): Promise<void> => {
+    if (!canWrite.value || position.value === null) return;
+    if (createOpen.value) {
+        createWindow.value?.raise();
+        if (editing.value === point || await createWindow.value?.confirmDiscard() === false) return;
+    }
+    const [view, stored] = await Promise.all([
+        props.client.canonRead("entry", {id: point, position: position.value.position, mode: "actual"}),
+        props.client.canonRead("object", {ref: {kind: "entry", id: point}}),
+        loadSubjects(),
+    ]);
+    const shown = view.ok ? view.value.view : null;
+    // 读不出来（刚被别处删了、断开了）：不开一个填着空白的编辑窗口；页面自己会重读并写出原因。
+    if (!view.ok || shown === null || !stored.ok || stored.value.object === null) return;
+    const fields = shown.namespaces.point?.fields ?? {};
+    const textOf = (field: string): string => (typeof fields[field]?.value === "string" ? fields[field].value : "");
+    const level = fields.保密?.value;
+    editVersion = view.value.version;
+    editing.value = point;
+    fillForm({
+        name: shown.name,
+        secrecy: (SECRECY as readonly unknown[]).includes(level) ? (level as Secrecy) : "secret",
+        subject: (stored.value.object as Entry).parent ?? NONE,
+        question: textOf("读者问题"),
+        rules: textOf("规则"),
+        manifest: textOf("表现"),
+    });
+    createOpen.value = true;
+};
+
+const loadSubjects = async (): Promise<void> => {
     const res = await props.client.canonRead("findEntries", {query: "", limit: 200, ...(position.value === null ? {} : {position: position.value.position})});
     if (res.ok) subjectEntries.value = res.value.items.map((item) => ({id: item.id, name: item.name, kind: item.kind}));
 };
@@ -206,14 +262,63 @@ const openCreate = async (): Promise<void> => {
 const secrecyOptions = computed(() => SECRECY.map((value) => ({value, label: secrecyLabel(value, text)})));
 const subjectOptions = computed(() => [
     {value: NONE, label: text("secrets.subjectNone")},
-    ...subjectEntries.value.map((item) => ({value: item.id, label: `${item.name} (${item.kind})`})),
+    // 主体不能是它自己。
+    ...subjectEntries.value.filter((item) => item.id !== editing.value).map((item) => ({value: item.id, label: `${item.name} (${item.kind})`})),
 ]);
+
+const orNull = (value: string): string | null => (value.trim() === "" ? null : value.trim());
+
+/** 只写改过的几项；改的是设定（不记成剧情里的变化）。 */
+const submitEdit = async (point: string, name: string): Promise<void> => {
+    const start = formStart.value;
+    const now = formNow();
+    const set = (path: string, value: string | null): EntryOp => ({op: "set", at: {entry: point, path}, value});
+    const ops: EntryOp[] = [
+        ...(name === start.name ? [] : [set("entry.name", name)]),
+        ...(now.secrecy === start.secrecy ? [] : [set("point.保密", now.secrecy)]),
+        ...(orNull(now.question) === orNull(start.question) ? [] : [set("point.读者问题", orNull(now.question))]),
+        ...(orNull(now.rules) === orNull(start.rules) ? [] : [set("point.规则", orNull(now.rules))]),
+        ...(orNull(now.manifest) === orNull(start.manifest) ? [] : [set("point.表现", orNull(now.manifest))]),
+        ...(now.subject === start.subject ? [] : [{op: "place" as const, entry: point, parent: now.subject === NONE ? null : now.subject}]),
+    ];
+    if (ops.length === 0) {
+        createOpen.value = false;
+        return;
+    }
+    createSaving.value = true;
+    createError.value = "";
+    try {
+        const res = await props.reads.write("editEntries", {
+            input: {
+                requestId: `secret-edit-${crypto.randomUUID()}`,
+                by: {kind: "author"},
+                what: "edit",
+                baseVersion: editVersion,
+                title: text("secrets.editedTitle", {name}),
+                intent: "creative",
+                position: position.value?.position ?? {kind: "initial"},
+                ops,
+            },
+        });
+        if (!res.ok) {
+            createError.value = writeFailureText(res.failure, text);
+            return;
+        }
+        createOpen.value = false;
+    } finally {
+        createSaving.value = false;
+    }
+};
 
 const submitCreate = async (): Promise<void> => {
     if (createSaving.value || !canWrite.value) return;
     const trimmed = createName.value.trim();
     if (trimmed === "") {
         createError.value = text("secrets.nameRequired");
+        return;
+    }
+    if (editing.value !== null) {
+        await submitEdit(editing.value, trimmed);
         return;
     }
     createSaving.value = true;
@@ -238,10 +343,10 @@ const submitCreate = async (): Promise<void> => {
                             type: COMPONENT_IDS.point,
                             fields: {
                                 保密: createSecrecy.value,
-                                规则: createRules.value.trim() === "" ? null : createRules.value.trim(),
-                                表现: createManifest.value.trim() === "" ? null : createManifest.value.trim(),
+                                规则: orNull(createRules.value),
+                                表现: orNull(createManifest.value),
                                 揭穿: null,
-                                读者问题: createQuestion.value.trim() === "" ? null : createQuestion.value.trim(),
+                                读者问题: orNull(createQuestion.value),
                             },
                         }],
                     },
@@ -249,13 +354,47 @@ const submitCreate = async (): Promise<void> => {
             },
         });
         if (!res.ok) {
-            createError.value = formatCanonFailure(res.failure);
+            createError.value = writeFailureText(res.failure, text);
             return;
         }
         createOpen.value = false;
     } finally {
         createSaving.value = false;
     }
+};
+
+/* ---------- 删除秘密 ---------- */
+const deleting = shallowRef<{readonly point: string; readonly name: string} | null>(null);
+/** 与 `deleting` 分开：确认框退场时还要写着原来的名字。 */
+const deleteOpen = shallowRef(false);
+const onRowAction = (row: SecretRow, action: SecretRowAction): void => {
+    if (action === "open") props.open(row.point);
+    else if (!canWrite.value) return;
+    else if (action === "edit") void openEdit(row.point);
+    else {
+        deleting.value = {point: row.point, name: names.value[row.point]?.name ?? row.point};
+        deleteOpen.value = true;
+    }
+};
+/** 确认框的 `run`：删掉了交回 null，没删成交回原因，写在框里。 */
+const confirmDelete = async (): Promise<string | null> => {
+    const target = deleting.value;
+    const baseVersion = props.reads.version.value ?? data.value?.version;
+    if (target === null || baseVersion === undefined) return null;
+    const res = await props.reads.write("editEntries", {
+        input: {
+            requestId: `secret-delete-${crypto.randomUUID()}`,
+            by: {kind: "author"},
+            what: "edit",
+            // 按确认这一刻看到的世界删：别处又改了什么，作者要删的还是它。
+            baseVersion,
+            title: text("secrets.deletedTitle", {name: target.name}),
+            intent: "creative",
+            position: position.value?.position ?? {kind: "initial"},
+            ops: [{op: "delete", entry: target.point}],
+        },
+    });
+    return res.ok ? null : writeFailureText(res.failure, text);
 };
 </script>
 
@@ -266,7 +405,7 @@ const submitCreate = async (): Promise<void> => {
                 <div v-if="data !== undefined" class="sp-tools">
                     <SegmentedControl size="sm" :wrap="width < 560" :aria-label="text('secrets.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as SecretSegment)" />
                     <span class="sp-tools-end">
-                        <PeoplePicker :candidates="candidates" :model-value="people" @update:model-value="(value: string[]) => (state.people = value)" />
+                        <PeoplePicker :candidates="candidates" :model-value="people" :creatable="canWrite && props.newEntry !== undefined" @create="props.newEntry?.()" @update:model-value="(value: string[]) => (state.people = value)" />
                         <Button size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="!canWrite" :title="blockedReason || undefined" data-secrets-create @click="openCreate">{{ text("secrets.create") }}</Button>
                     </span>
                 </div>
@@ -284,7 +423,7 @@ const submitCreate = async (): Promise<void> => {
                     </div>
                     <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="sp-note">{{ text("page.loading") }}</p>
                     <template v-else-if="list.state.value.data !== undefined">
-                        <p v-if="rows.length === 0" class="sp-note">{{ text("secrets.empty") }}</p>
+                        <p v-if="rows.length === 0" class="sp-note">{{ text((data?.counts.all ?? 0) === 0 ? "secrets.empty" : "secrets.segmentEmpty") }}</p>
                         <SecretsMatrix
                             v-else
                             class="sp-matrix"
@@ -296,9 +435,11 @@ const submitCreate = async (): Promise<void> => {
                             :compact="compact"
                             :highlight="highlight"
                             interactive
+                            :blocked-reason="blockedReason"
                             @open="props.open"
                             @edit-cell="openCell"
                             @edit-plan="openPlan"
+                            @row-action="onRowAction"
                         />
                         <Button v-if="list.state.value.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
                     </template>
@@ -332,7 +473,7 @@ const submitCreate = async (): Promise<void> => {
             ref="createWindow"
             :open="createOpen"
             size="md"
-            :title="text('secrets.createTitle')"
+            :title="text(editing === null ? 'secrets.createTitle' : 'secrets.editTitle')"
             :busy="createSaving"
             :dirty="createDirty"
             @update:open="(v: boolean) => (createOpen = v)"
@@ -367,6 +508,18 @@ const submitCreate = async (): Promise<void> => {
                 <Button :disabled="createSaving" data-secrets-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
         </FloatingWindow>
+
+        <AlertDialog
+            :open="deleteOpen"
+            tone="danger"
+            :title="text('secrets.deleteTitle', {name: deleting?.name ?? ''})"
+            :description="text('secrets.deleteDescription')"
+            :confirm-label="text('secrets.deleteConfirm')"
+            :cancel-label="text('decisions.cancel')"
+            :run="confirmDelete"
+            data-secret-delete-dialog
+            @update:open="(value: boolean) => (deleteOpen = value)"
+        />
     </div>
 </template>
 

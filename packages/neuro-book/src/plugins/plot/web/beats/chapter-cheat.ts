@@ -187,7 +187,8 @@ export interface StagePerson {
     readonly knowing: readonly StageKnowing[];
 }
 
-const STAGE_PEOPLE_MAX = 8;
+/** 一章至多列几个在场的人；点名读取也按它，服务一次至多点 12 个。 */
+export const STAGE_PEOPLE_MAX = 8;
 const KNOWING_MAX = 6;
 
 const GAP_KEY = {
@@ -206,10 +207,12 @@ const DEGREE_WEIGHT: Readonly<Record<StageDegree, number>> = {misbelieves: 60, s
 const weightOf = (item: StageKnowing): number => DEGREE_WEIGHT[item.degree] + (item.redline ? 100 : 0) + (item.gap === null ? 0 : 15) + (item.belief === null ? 0 : 10);
 
 /**
- * 在场的每个人对各个秘密知道多少。`present` 是本章拍里的人物 id（按出现先后）；一个都没有时列主要人物。双方都不知道、又没有保密红线的不列。
+ * 在场的每个人对各个秘密知道多少。`present` 是本章拍里的人物 id（按出现先后）；一个都没有时列服务缺省点名的人（主要角色，没有时按知情
+ * 记录与名字挑几个）。双方都不知道、又没有保密红线的不列。给了 `only` 时只列这一个人，他不知道的也列出来：换成他的眼睛看，要紧的正是
+ * 哪些事他还不能说。
  */
-export function stagePeople(output: AuthorOutputs["secrets"], present: readonly string[], nameOfEntry: (id: string) => string | null, text: PlotText): readonly StagePerson[] {
-    const people = present.length > 0 ? present : output.main.slice(0, 3);
+export function stagePeople(output: AuthorOutputs["secrets"], present: readonly string[], nameOfEntry: (id: string) => string | null, text: PlotText, only: string | null = null): readonly StagePerson[] {
+    const people = only !== null ? [only] : present.length > 0 ? present : output.people;
     return people.slice(0, STAGE_PEOPLE_MAX).map((id): StagePerson => {
         const knowing = output.items.flatMap((row): StageKnowing[] => {
             const cell = row.people[id];
@@ -217,15 +220,15 @@ export function stagePeople(output: AuthorOutputs["secrets"], present: readonly 
             const degree: StageDegree = raw === "misbelieves" || raw === "suspects" || raw === "knows" || raw === "forgot" ? raw : "unaware";
             const gap = gapOf(degree, row.reader.degree, text);
             const redline = row.guards.length > 0;
-            if (degree === "unaware" && gap === null && !redline) return [];
+            if (only === null && degree === "unaware" && gap === null && !redline) return [];
             const belief = degree === "misbelieves" ? (cell?.belief?.trim() ?? "") : "";
             return [{pointId: row.point, pointName: output.names[row.point]?.name ?? nameOfEntry(row.point) ?? row.point, degree, belief: belief === "" ? null : belief, gap, redline}];
         });
         return {
             id,
             name: output.names[id]?.name ?? nameOfEntry(id) ?? id,
-            present: present.length > 0,
-            knowing: knowing.sort((a, b) => weightOf(b) - weightOf(a)).slice(0, KNOWING_MAX),
+            present: present.includes(id),
+            knowing: knowing.sort((a, b) => weightOf(b) - weightOf(a)).slice(0, only === null ? KNOWING_MAX : undefined),
         };
     });
 }

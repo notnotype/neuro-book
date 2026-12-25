@@ -218,7 +218,7 @@ export function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
         records: (input) => page((kind === "empty" ? [] : RECORDS[String(input.kind)] ?? []).map((item) => ({record: item}))),
         decisions: () => page([]),
         ledger: () => ({...page([]), names: {}}),
-        secrets: () => ({...page([]), main: [], names: {}}),
+        secrets: () => ({...page([]), counts: {all: 0, readerOnly: 0, readerUnaware: 0, noPlan: 0}, candidates: [], main: [], people: [], names: {}}),
         entries: () => page([...Object.entries(PEOPLE).map(([id, name]) => ({id, name, kind: "人物", aliases: []})), ...Object.entries(PLACES).map(([id, name]) => ({id, name, kind: "地点", aliases: []}))]),
         time: () => ({...stamp, answer: {calendar: GREGORIAN, dayOne: {year: 1934, month: "m11", day: 3}}}),
         getPlacement: () => ({placement: kind === "empty" ? emptyCanvasPlacement() : {shape: 1, lines: {[MAIN_LINE]: {crossOrder: [], freePositions: {"b-child": {nearBeatId: "b-seal", dCol: 1, dy: 40}}}}}}),

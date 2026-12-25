@@ -11,14 +11,14 @@
 import {computed, shallowRef, watch} from "vue";
 
 import type {ChapterItem, Decision} from "@notnotype/nb-canon/schema";
-import {Button, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {AuthorDecisionItem} from "../../core/author/decisions";
 import type {PlotAuthorClient} from "../author";
 import {usePlotText} from "../text";
-import {cloneJson, formatCanonFailure, rebuildAndPublish} from "../write-queue";
+import {cloneJson, rebuildAndPublish, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
 
 export type DecisionAction = "edit-pending" | "decide" | "drop" | "edit-decided" | "reopen" | "supersede";
@@ -94,6 +94,15 @@ const availableActions = computed<{value: DecisionAction; label: string}[]>(() =
 });
 
 const needsAuthorConfirm = computed(() => action.value !== "edit-pending");
+/** 勾选框写的是这一次要做的事，不是一句通用的“我确认”。 */
+const CONFIRM_TEXTS = {
+    decide: "decisions.confirmDecide",
+    "edit-decided": "decisions.confirmEditDecided",
+    drop: "decisions.confirmDrop",
+    reopen: "decisions.confirmReopen",
+    supersede: "decisions.confirmSupersede",
+} as const;
+const confirmLabel = computed(() => (action.value === "edit-pending" ? "" : text(CONFIRM_TEXTS[action.value])));
 const hasGroups = computed(() => (props.target?.item.groups.length ?? 0) > 0);
 const groupOptions = computed(() => [
     {value: NONE, label: text("decisions.chosenGroupRequired")},
@@ -101,6 +110,12 @@ const groupOptions = computed(() => [
 ]);
 const readOnly = computed(() => props.blockedReason !== "");
 const isStale = computed(() => props.stale || confirmStale.value);
+/** 提交按钮为什么点不了；没停用（或正在保存）时为空。 */
+const submitBlocked = computed(() => {
+    if (readOnly.value) return props.blockedReason;
+    if (isStale.value) return text("decisions.recheckFirst");
+    return needsAuthorConfirm.value && !confirmed.value ? text("decisions.confirmFirst") : "";
+});
 
 const syncFromTarget = (): void => {
     error.value = "";
@@ -270,7 +285,7 @@ const submit = async (): Promise<void> => {
                 confirmed.value = false;
                 confirmStale.value = true;
             }
-            error.value = formatCanonFailure(res.failure);
+            error.value = writeFailureText(res.failure, text);
             return;
         }
         emit("update:open", false);
@@ -381,18 +396,18 @@ const submit = async (): Promise<void> => {
                 </Field>
             </template>
 
-            <div v-if="needsAuthorConfirm" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] p-2" data-decision-author-confirm>
+            <div v-if="needsAuthorConfirm" class="flex flex-col gap-1 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-1.5" data-decision-author-confirm>
+                <!-- 整行都能点，行高够 24px。 -->
+                <Checkbox
+                    size="sm"
+                    class="w-full py-1"
+                    :label="confirmLabel"
+                    :model-value="confirmed"
+                    :disabled="readOnly || saving || isStale"
+                    data-decision-confirm-checkbox
+                    @update:model-value="(value: boolean) => (confirmed = value)"
+                />
                 <p class="text-[var(--text-secondary)]">{{ text("decisions.authorConfirmNotice") }}</p>
-                <label class="flex cursor-pointer items-center gap-2 text-[var(--text-main)]">
-                    <input
-                        type="checkbox"
-                        :checked="confirmed"
-                        :disabled="readOnly || saving || isStale"
-                        data-decision-confirm-checkbox
-                        @change="confirmed = ($event.target as HTMLInputElement).checked"
-                    >
-                    <span>{{ text("decisions.authorConfirmCheck") }}</span>
-                </label>
             </div>
 
             <p v-if="error !== ''" role="alert" class="text-[var(--status-danger)]">{{ error }}</p>
@@ -402,7 +417,8 @@ const submit = async (): Promise<void> => {
                 <Button
                     v-if="availableActions.length > 0"
                     size="sm"
-                    :disabled="readOnly || saving || isStale || (needsAuthorConfirm && !confirmed)"
+                    :disabled="saving || submitBlocked !== ''"
+                    :title="submitBlocked || undefined"
                     data-decision-submit
                     @click="submit"
                 >{{ text(needsAuthorConfirm ? "decisions.confirm" : "decisions.save") }}</Button>

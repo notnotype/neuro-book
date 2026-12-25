@@ -31,6 +31,8 @@ const props = defineProps<{
     hub: CausalHubController;
     open: (id: string) => void;
     openArrange: (chapterId?: string) => void;
+    /** 打开新建条目的窗口。 */
+    newEntry?: () => void;
 }>();
 
 const text = usePlotText();
@@ -104,7 +106,7 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": stacked.value ? 
                     <LedgerPage hub :reads="props.reads" :client="props.client" :state="state.ledger!" :open="props.open" :open-chapter="props.openArrange" />
                 </section>
                 <section v-if="visited.has('secrets')" class="chp-pane" :class="{'is-on': tab === 'secrets'}" :inert="tab !== 'secrets'" :aria-label="text('hub.tabs.secrets')" data-causal-hub-pane="secrets">
-                    <SecretsPage hub :reads="props.reads" :client="props.client" :state="state.secrets!" :open="props.open" :reveal="reveal" />
+                    <SecretsPage hub :reads="props.reads" :client="props.client" :state="state.secrets!" :open="props.open" :new-entry="props.newEntry" :reveal="reveal" />
                 </section>
                 <section v-if="visited.has('goals')" class="chp-pane" :class="{'is-on': tab === 'goals'}" :inert="tab !== 'goals'" :aria-label="text('hub.tabs.goals')" data-causal-hub-pane="goals">
                     <GoalsPage hub :reads="props.reads" :client="props.client" :state="state.goals!" :open="props.open" @reveal-secret="revealSecret" />
