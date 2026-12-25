@@ -188,6 +188,150 @@ describe("导入（输出 1 到 3）", () => {
     });
 });
 
+const cardJson = (data: object): string => JSON.stringify({spec: "chara_card_v2", spec_version: "2.0", data: {name: "苏晚晴", first_mes: "开场。", ...data}});
+const DRAFT = {name: "守灯人", creator: "作者", tags: ["海"], description: "{{char}}看守灯塔。", personality: "沉默", scenario: "雨夜", examples: "", openings: ["灯亮了。", "灯灭了，{{user}}。"], entries: [{id: null, name: "灯塔", keys: ["灯塔"], constant: false, enabled: true, text: "灯塔建在北堤。"}]};
+
+describe("自己写的卡与改卡（输出 44）", () => {
+    test("从零写一张：能开局、触发到自己的设定；改过以后下一轮用新的，演过的不变；重启后还在", async () => {
+        const model = scripted("嗯。", "嗯嗯。");
+        const scene = open({port: model.port});
+        const created = await scene.service.createCard(DRAFT);
+        if (!created.ok) throw new Error(created.code);
+        const {card} = created.value;
+        const started = await scene.service.start({card, opening: 0, name: "一", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        const {game} = started.value;
+        await play(scene, game, "灯塔在哪？");
+        expect(textOf(model.requests[0]!)).toContain("守灯人看守灯塔。");
+        expect(textOf(model.requests[0]!)).toContain("灯塔建在北堤。");
+
+        const read = await scene.service.cardText(card);
+        if (!read.ok) throw new Error(read.code);
+        expect(read.value).toMatchObject({...DRAFT, description: "守灯人看守灯塔。", entries: [{...DRAFT.entries[0], id: expect.any(String)}]});
+        expect(await scene.service.updateCard(card, {...read.value, description: "他早就走了。", openings: ["换过的开场。"]})).toEqual({ok: true, value: {}});
+        const after = await play(scene, game, "喂？");
+        expect(textOf(model.requests[1]!)).toContain("他早就走了。");
+        expect(after.nodes[0]!.text).toBe("灯亮了。");
+
+        const again = open({root: scene.root});
+        const reopened = await again.service.cardText(card);
+        expect(reopened.ok && [reopened.value.description, reopened.value.openings]).toEqual(["他早就走了。", ["换过的开场。"]]);
+        expect(await again.service.updateCard("没有", DRAFT)).toMatchObject({ok: false, code: "not-found"});
+    });
+
+    test("改导入的卡：表单上没有的（次要词、优先级、变量、网页）照旧", async () => {
+        const scene = open();
+        const card = await bring(scene, cardJson({character_book: {entries: [{keys: ["灯"], secondary_keys: ["塔"], selectiveLogic: 3, insertion_order: 7, content: "旧的。"}]}, extensions: {neurobook: {frontend: {title: "行动台", html: "<p>台</p>"}}}}));
+        const read = await scene.service.cardText(card);
+        if (!read.ok) throw new Error(read.code);
+        await scene.service.updateCard(card, {...read.value, entries: read.value.entries!.map((entry) => ({...entry, text: "新的。"}))});
+        const file = JSON.parse(await readFile(join(scene.root, "cards", card, "card.json"), "utf8"));
+        expect(file.card.entries).toMatchObject([{keys: ["灯"], secondary: ["塔"], logic: "all", priority: 7, text: "新的。"}]);
+        expect(file.frontend.title).toBe("行动台");
+    });
+
+    test("设定太多的卡只改别的几项，设定原样留着；文字太大的读不出来，说明原因", async () => {
+        const scene = open();
+        const card = await bring(scene, cardJson({character_book: {entries: Array.from({length: 400}, (_item, index) => ({keys: [`词${index}`], content: "甲"}))}}));
+        const read = await scene.service.cardText(card);
+        if (!read.ok) throw new Error(read.code);
+        expect(read.value.entries).toBeNull();
+        await scene.service.updateCard(card, {...read.value, personality: "改过"});
+        const library = await scene.service.library();
+        expect(library.ok && library.value.cards[0]!.entries).toBe(400);
+        const big = await bring(scene, cardJson({alternate_greetings: Array.from({length: 4}, () => "长".repeat(100_000))}));
+        expect(await scene.service.cardText(big)).toEqual({ok: false, code: "limit-exceeded", detail: {}});
+    });
+});
+
+describe("开场（输出 4、23 到 25、45）", () => {
+    const opening = "他抬头。<think>先试探</think>\n<status>HP 100</status>\n林墨点头。/r 2d6+3\n\n接下来你打算怎么做？";
+
+    test("几段开场并列，从选中的一段开始，左右都能翻；没往下演过的不列成走向", async () => {
+        const model = scripted("好。");
+        const scene = open({port: model.port});
+        const card = await bring(scene, cardJson({first_mes: "甲", alternate_greetings: ["乙，{{user}}", "丙"]}));
+        const started = await scene.service.start({card, opening: 1, name: "一", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        const {game} = started.value;
+        const now = await view(scene, game);
+        expect(now.nodes).toMatchObject([{text: "乙，陈默", place: 2, siblings: 3}]);
+        expect(now.branches).toHaveLength(1);
+        await scene.service.turnTo(game, now.nodes[0]!.next!);
+        expect((await view(scene, game)).nodes).toMatchObject([{text: "丙", place: 3, siblings: 3, next: null}]);
+        const played = await play(scene, game, "在吗？");
+        expect(textOf(model.requests[0]!)).not.toContain("乙，陈默");
+        expect(played.branches.map((branch) => branch.node)).toEqual([played.head!]);
+        await scene.service.turnTo(game, now.nodes[0]!.id);
+        expect((await view(scene, game)).branches).toHaveLength(2);
+    });
+
+    test("开场也过清洗：思考收起、状态块与招呼去掉、骰子掷出；加一条称呼马上换，演过以后不再改", async () => {
+        const model = scripted("好。");
+        const scene = open({port: model.port, roll: () => 4});
+        const started = await scene.service.start({card: await bring(scene, cardJson({first_mes: opening})), opening: 0, name: "一", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        const {game} = started.value;
+        const [first] = (await view(scene, game)).nodes;
+        expect(first).toMatchObject({text: "他抬头。\n\n林墨点头。", thought: "先试探", rolls: [{text: "2d6+3", total: 11}]});
+        const alias = {off: [], aliases: [{from: "林墨", to: "林调查员"}], custom: []};
+        await scene.service.setRules(game, alias);
+        expect((await view(scene, game)).nodes).toMatchObject([{text: "他抬头。\n\n林调查员点头。", rolls: [{id: first!.rolls[0]!.id}]}]);
+        await scene.service.setRules(game, {...alias, off: ["think", "dice"]});
+        expect((await view(scene, game)).nodes).toMatchObject([{text: "他抬头。<think>先试探</think>\n\n林调查员点头。/r 2d6+3", thought: "", rolls: []}]);
+        await scene.service.setRules(game, alias);
+        await play(scene, game, "在吗？");
+        expect(textOf(model.requests[0]!)).toContain("2d6+3：掷出 4、4，加 3，共 11");
+        await scene.service.setRules(game, {off: [], aliases: [], custom: []});
+        expect((await view(scene, game)).nodes[0]!.text).toContain("林调查员");
+    });
+
+    test("卡附带的正则进这一局自己的规则，开场也用；跑不了的在检查报告里写明，不算去掉的", async () => {
+        const scene = open();
+        const extensions = {regex_scripts: [
+            {scriptName: "隐藏标记", findRegex: "/\\[DEBUG:.*?\\]/g", replaceString: "", placement: [2]},
+            {scriptName: "称呼", findRegex: "旅人", replaceString: "{{user}}", placement: [2], markdownOnly: true},
+            {scriptName: "环视", findRegex: "/(?<=a)b/g", replaceString: "", placement: [2]},
+        ]};
+        const answer = (await (await scene.upload(cardJson({first_mes: "旅人来了。[DEBUG: 1]", extensions}))).json()) as Extract<ImportAnswer, {ok: true}>;
+        expect(answer.preview).toMatchObject({regexRules: ["隐藏标记", "称呼"], report: {removed: [], regexSkipped: ["环视"]}});
+        const confirmed = await scene.service.confirmImport(answer.preview.token);
+        if (!confirmed.ok) throw new Error(confirmed.code);
+        const started = await scene.service.start({card: confirmed.value.card, opening: 0, name: "一", player: {name: "陈默", description: ""}});
+        if (!started.ok) throw new Error(started.code);
+        const now = await view(scene, started.value.game);
+        expect(now.nodes).toMatchObject([{text: "旅人来了。", shown: "陈默来了。"}]);
+        expect(now.rules.custom.map((rule) => [rule.name, rule.stage, rule.on])).toEqual([["隐藏标记", "reply", true], ["称呼", "display", true]]);
+        expect(now.card.removed).toBe(0);
+        // 抄出来的规则照样能存回去。
+        expect(await scene.service.setRules(started.value.game, now.rules)).toMatchObject({ok: true});
+    });
+
+    test("清理了什么随时能再看：分组、处数与原文", async () => {
+        const scene = open();
+        const cleaned = await scene.service.cardCleaned(await bring(scene));
+        if (!cleaned.ok) throw new Error(cleaned.code);
+        expect(cleaned.value.groups.map((group) => String(group.group)).sort()).toEqual(["markup", "scripts", "variables"]);
+        expect(cleaned.value.groups.find((group) => group.group === "scripts")!.samples.join()).toContain("renderStatusBar");
+        expect(await scene.service.cardCleaned("没有")).toMatchObject({ok: false, code: "not-found"});
+    });
+});
+
+describe("没有模型（输出 46）", () => {
+    test("只有骰子的一句照样掷，记进走向；带话的、旁白、关掉骰子时照旧说明没有模型", async () => {
+        const scene = open({port: null, roll: () => 2});
+        const game = await begin(scene);
+        expect(await scene.service.say(game, "user", "/r 2d6+3")).toEqual({ok: true, value: {}});
+        const now = await view(scene, game);
+        expect(now.nodes.at(-1)).toMatchObject({kind: "user", text: "/r 2d6+3", rolls: [{total: 7}]});
+        expect(now.run).toBeNull();
+        for (const [as, text] of [["user", "我撬锁 /r 1d6"], ["director", "/r 1d6"], ["user", "/r 不是骰子"]] as const) expect(await scene.service.say(game, as, text)).toMatchObject({ok: false, code: "model-unavailable"});
+        await scene.service.setRules(game, {off: ["dice"], aliases: [], custom: []});
+        expect(await scene.service.say(game, "user", "/r 2d6")).toMatchObject({ok: false, code: "model-unavailable"});
+        expect((await view(scene, game)).nodes).toHaveLength(2);
+    });
+});
+
 describe("一轮（输出 4 到 8、13）", () => {
     test("发言存下再请求：资料在前、规则在系统提示词、没有工具，触发到的设定带上，回复接在后面", async () => {
         const model = scripted("船工朝你点了点头。");
@@ -728,7 +872,7 @@ describe("骰子记录（输出 30）", () => {
             expect({key, sound: await other.service.verifyRoll(game, rolls[0]!.id!), next: await other.service.verifyRoll(game, rolls[1]!.id!)}).toEqual({key, sound: false, next: true});
         }
         // 只改那一段里写着的点数、不改记录，也认得出来。
-        saved.nodes[1]!.input!.rolls[1]!["total"] = 20;
+        saved.nodes.find((node) => node.input !== undefined)!.input!.rolls[1]!["total"] = 20;
         await writeFile(file, JSON.stringify(saved));
         const reopened = open({root: scene.root});
         expect((await view(reopened, game)).nodes[1]!.rolls.map((roll) => roll.forged)).toEqual([undefined, true]);

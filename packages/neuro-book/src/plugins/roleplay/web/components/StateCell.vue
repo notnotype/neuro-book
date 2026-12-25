@@ -32,7 +32,12 @@ const value = ref("");
 const max = ref("");
 // 和服务端收的一样：至多十一位整数、四位小数。
 const NUMBER = /^[+-]?\d{1,11}(?:\.\d{1,4})?$/u;
-const valid = computed(() => (!props.numeric || NUMBER.test(value.value.trim())) && (max.value.trim() === "" || NUMBER.test(max.value.trim())));
+/** 有上限的一项也认 `65/100` 这样连着写的。 */
+const typed = computed(() => {
+    const [now = "", most] = props.limited ? value.value.split(/[/／]/u) : [value.value];
+    return {value: now.trim(), max: (most ?? max.value).trim()};
+});
+const valid = computed(() => (!props.numeric || NUMBER.test(typed.value.value)) && (typed.value.max === "" || (NUMBER.test(typed.value.max) && Number(typed.value.max) > 0)));
 watch(open, (now) => {
     if (!now) return;
     value.value = props.value === null ? "" : String(props.value);
@@ -42,7 +47,7 @@ watch(open, (now) => {
 function save(): void {
     if (!valid.value || props.locked) return;
     open.value = false;
-    emit("save", value.value.trim(), max.value.trim());
+    emit("save", typed.value.value, typed.value.max);
 }
 function leave(event: "revert" | "remove"): void {
     open.value = false;

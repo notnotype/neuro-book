@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 
 import type {CoreSettings, ModelPort, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import {fillUser, LORE_BUDGET} from "@notnotype/nb-tavern-card";
+import {fillUser, LORE_BUDGET, plainName} from "@notnotype/nb-tavern-card";
 import type {LoreBudget, LoreHit, TavernCard} from "@notnotype/nb-tavern-card";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
@@ -19,9 +19,9 @@ import {ENTRY_KINDS} from "nbook/plugins/canon/shared/contracts";
 
 import {CARD_GRANTS} from "../shared/card-client";
 import type {CardGrant, CardRoll, CardSnapshot, VarOp} from "../shared/card-client";
-import {CANDIDATES_MAX, EDIT_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, PICK_CHARS_MAX, PICK_ROWS_MAX, ROLEPLAY_PLUGIN, SAY_MAX, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
-import type {Candidate, CardDetail, CardFrontendView, CardGrants, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RolledCheck, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
-import {parseDice, rollDice} from "../shared/dice";
+import {CANDIDATES_MAX, CARD_ENTRIES_MAX, CARD_FIELD_MAX, CARD_TEXT_BYTES, EDIT_MAX, EXTRACT_CHARS_MAX, hitRateOf, NAME_MAX, OPENINGS_MAX, PICK_CHARS_MAX, PICK_ROWS_MAX, ROLEPLAY_PLUGIN, SAY_MAX, VIEW_CHARS_MAX, VIEW_NODES_MAX} from "../shared/contracts";
+import type {Candidate, CardCleaned, CardDetail, CardDraft, CardFrontendView, CardGrants, CardSummary, GameView, Library, LoreRow, LoreView, PickView, Player, RolledCheck, RoundFailure, StageNode, TurnUsage} from "../shared/contracts";
+import {onlyDice, parseDice, rollDice} from "../shared/dice";
 import type {DicePlan, DiceResult} from "../shared/dice";
 import type {RollFacts} from "../shared/points";
 import {NO_RULES} from "../shared/rules";
@@ -34,15 +34,15 @@ import type {CardAccess, StageRefusal, StageResult} from "./card-gateway";
 import type {Extensions, Supplement} from "./extensions";
 import {digest, foldCount, RECAP_MAX, spanOf, watermarksFor} from "./epochs";
 import type {Span} from "./epochs";
-import {PendingImports} from "./imports";
+import {PendingImports, readChecked, trimmed} from "./imports";
 import {recordRoll, rollsForPlayer, verifyRecord} from "./ledger";
 import {chooseLore} from "./lore";
 import {answerText, answerTool, arbiterKey, callModel, cardKey, failureOf, hostKey, REPLY_TOKENS, scribeKey} from "./model-call";
 import type {Resolved} from "./model-call";
 import {arbiterPrompt, EXTRACT_RULES, extractMessage, HOST_RULES, hostPrompt, messageOf, RECAP_RULES, recapMessage, scanText, SLOT_RULES, slotMessage, speakerOf, STATE_ANSWER, STATE_RULES, stateMessage} from "./prompt";
 import type {HostPrompt} from "./prompt";
-import {cleanInput, cleanReply, cleanStream, ruleProblem, runCustom, THOUGHT_MAX} from "./rules";
-import type {Names} from "./rules";
+import {cleanInput, cleanOpening, cleanReply, cleanStream, ruleProblem, rulesOfCard, runCustom, THOUGHT_MAX} from "./rules";
+import type {Names, ThrownDice} from "./rules";
 import {changesText, claimHead, compareState, dropTarget, foldState, knowledgeText, looseAt, patchCard, readChanges, replaceEdit, settledOn, soundChange, stateText, varGuide} from "./state";
 import type {StageState} from "./state";
 import {ARBITER_ANSWER, ARBITER_RULES, awaiting, DEFAULT_DICE, readSim, simText} from "./simulate";
@@ -58,6 +58,7 @@ interface Details {
     readonly "model-unavailable": {code: string};
     readonly "write-failed": {detail: string};
     readonly "import-expired": Empty;
+    readonly "limit-exceeded": Empty;
     readonly "picks-full": Empty;
     readonly "bad-rule": {rule: string; problem: RuleProblem};
     readonly "bad-value": Empty;
@@ -92,8 +93,6 @@ const MATERIAL_CHARS = 45_000;
 const HISTORY_MIN = 8000;
 /** 折前情不能一直拖着这一轮：到时按没摘成处理。 */
 const RECAP_MS = 90_000;
-/** 人物、性格、场景每项至多带这么多字。 */
-const FIELD_CHARS = 30_000;
 const IDLE_ROWS_MAX = 100;
 const ROW_CHARS = 300;
 const BRANCHES_MAX = 50;
@@ -213,7 +212,7 @@ export class RoleplayService {
             description: card.description.slice(0, 4000),
             scenario: card.scenario.slice(0, 2000),
             creatorNotes: card.creatorNotes.slice(0, 4000),
-            openings: card.openings.slice(0, 50).map((opening) => ({title: opening.title.slice(0, 200), text: opening.text.slice(0, 3000)})),
+            openings: card.openings.slice(0, OPENINGS_MAX).map((opening) => ({title: opening.title.slice(0, 200), text: opening.text.slice(0, 3000)})),
         });
     }
 
@@ -232,6 +231,61 @@ export class RoleplayService {
         }
         this.#notify(null);
         return done({card: card.id});
+    }
+
+    /** 设定太多时先不带它们，还是太大就读不出来：一条远程消息装不下。 */
+    async cardText(id: string): Promise<Done<CardDraft, "not-found" | "limit-exceeded">> {
+        await this.#store.load();
+        const card = this.#store.cards.get(id)?.card;
+        if (card === undefined) return missing("card");
+        const {name, creator, tags, description, personality, scenario, examples, openings, entries} = card;
+        const draft: CardDraft = {name, creator, tags: [...tags], description, personality, scenario, examples, openings: openings.map((opening) => opening.text), entries: null};
+        const whole: CardDraft = {...draft, entries: entries.map((entry) => ({id: entry.id, name: entry.name, keys: [...entry.keys], constant: entry.constant, enabled: entry.enabled, text: entry.text}))};
+        const fits = (value: CardDraft): boolean => Buffer.byteLength(JSON.stringify(value)) <= CARD_TEXT_BYTES;
+        if (entries.length <= CARD_ENTRIES_MAX && fits(whole)) return done(whole);
+        return fits(draft) ? done(draft) : {ok: false, code: "limit-exceeded", detail: {}};
+    }
+
+    async createCard(draft: CardDraft): Promise<Done<{card: string}, "write-failed">> {
+        await this.#store.load();
+        const card: StoredCard = {version: 1, id: randomUUID(), fileName: "", importedAt: this.#options.clock.now(), cover: false, removed: 0, card: written(BLANK_CARD, draft)};
+        // 原文件的位置放一份酒馆认得的卡：和导入的一样，这张卡离开本应用也读得出。
+        const {name, creator, tags, description, personality, scenario, examples, openings, entries} = card.card;
+        const source = {spec: "chara_card_v2", spec_version: "2.0", data: {name, creator, tags, description, personality, scenario, mes_example: examples, first_mes: openings[0]?.text ?? "", alternate_greetings: openings.slice(1).map((opening) => opening.text), character_book: {entries: entries.map((entry) => ({keys: entry.keys, comment: entry.name, content: entry.text, constant: entry.constant, enabled: entry.enabled}))}}};
+        try {
+            await this.#store.addCard(card, new TextEncoder().encode(JSON.stringify(source)));
+        } catch (error) {
+            return this.#writeFailed(error);
+        }
+        this.#notify(null);
+        return done({card: card.id});
+    }
+
+    async updateCard(id: string, draft: CardDraft): Promise<Done<Empty, Common>> {
+        await this.#store.load();
+        return this.#queued<Done<Empty, Common>>(`card:${id}`, async () => {
+            const stored = this.#store.cards.get(id);
+            if (stored === undefined) return missing("card");
+            try {
+                await this.#store.putCard({...stored, card: written(stored.card, draft)});
+            } catch (error) {
+                return this.#writeFailed(error);
+            }
+            this.#notify(null);
+            // 开着的局里也有它的名字与设定。
+            for (const game of this.#store.games.values()) if (game.cardId === id) this.#notify(game.id);
+            return DONE;
+        });
+    }
+
+    async cardCleaned(id: string): Promise<Done<CardCleaned, "not-found">> {
+        await this.#store.load();
+        const stored = this.#store.cards.get(id);
+        if (stored === undefined) return missing("card");
+        const result = await this.#store.readSource(stored).then((bytes) => readChecked(bytes, stored.fileName), () => null);
+        if (result?.ok !== true) return missing("card");
+        const {removed, regexSkipped} = trimmed(result.report);
+        return done({groups: removed.filter((group) => group.count > 0).map(({group, count, samples}) => ({group, count, samples: [...samples]})), regexSkipped: [...regexSkipped]});
     }
 
     async deleteCard(id: string): Promise<Done<Empty, Common | "busy">> {
@@ -261,9 +315,15 @@ export class RoleplayService {
         if (stored === undefined) return missing("card");
         const now = this.#options.clock.now();
         const player = {name: input.player.name.trim(), description: input.player.description};
-        const opening = input.opening === null ? undefined : stored.card.openings[input.opening];
-        const node: GameNode | null = opening === undefined ? null : {id: randomUUID(), parent: null, kind: "opening", text: fillUser(opening.text, player.name), at: now};
-        const game: Game = {version: 1, id: randomUUID(), cardId: stored.id, name: input.name.trim(), player, createdAt: now, updatedAt: now, nodes: node === null ? [] : [node], head: node?.id ?? null, switches: {}, saves: [], picks: [], project: null};
+        const names = {user: player.name, char: stored.card.name};
+        const custom = rulesOfCard(stored.card.regexScripts ?? [], names);
+        let game: Game = {version: 1, id: randomUUID(), cardId: stored.id, name: input.name.trim(), player, createdAt: now, updatedAt: now, nodes: [], head: null, switches: {}, saves: [], picks: [], project: null, ...(custom.length === 0 ? {} : {rules: {...NO_RULES, custom}})};
+        // 几段开场并列放好，和重来的几版一样能左右翻；从选中的那一段开始。
+        if (input.opening !== null) for (const opening of stored.card.openings.slice(0, OPENINGS_MAX)) {
+            const opened = this.#opened(game, {id: randomUUID(), parent: null, kind: "opening", text: "", rawText: fillUser(opening.text, player.name), at: now}, names);
+            game = {...opened.game, nodes: [...opened.game.nodes, opened.node]};
+        }
+        if (input.opening !== null) game = {...game, head: game.nodes[input.opening]?.id ?? game.nodes[0]?.id ?? null};
         try {
             await this.#store.putGame(game);
         } catch (error) {
@@ -320,7 +380,8 @@ export class RoleplayService {
             return {id: node.id, parent: node.parent, kind: node.kind, text: node.text, at: node.at, partial: node.partial === true, place: at + 1, siblings: siblings.length, previous: siblings[at - 1]?.id ?? null, next: siblings[at + 1]?.id ?? null, picked: picks.has(node.id), lore: (node.lore ?? []).flatMap((entry) => names.get(entry) ?? []), thought: node.thought ?? "", rolls: rollsForPlayer(game, node.input?.rolls ?? []), shown: hasDisplay ? this.#shown(node, rules) : null, simulated: node.sim !== undefined, check: checkedFor(game, node.sim)};
         });
         const world = await this.#worldHits(game, path);
-        const ends = leaves(game);
+        // 没有往下演过的开场不算一条走向：在开场那里左右翻就能换。
+        const ends = leaves(game).filter((leaf) => leaf.kind !== "opening" || leaf.id === game.head);
         const here = new Set(path.map((node) => node.id));
         return done({
             id,
@@ -479,8 +540,22 @@ export class RoleplayService {
                 const problem = ruleProblem(rule);
                 if (problem !== null) return {ok: false, code: "bad-rule", detail: {rule: rule.id, problem}};
             }
-            return {...game, rules};
+            // 还没往下演的开场照新规则重新清洗；演过的是历史，和说过的话一样不改。
+            let next: Game = {...game, rules};
+            for (const node of game.nodes) {
+                if (node.kind !== "opening" || node.rawText === undefined || passed(game, node)) continue;
+                const opened = this.#opened(next, node, this.#names(game));
+                next = {...opened.game, nodes: opened.game.nodes.map((item) => (item.id === node.id ? opened.node : item))};
+            }
+            return next;
         });
+    }
+
+    /** 把一段开场的原文按这一局现在的规则清洗出来；掷过的骰子不重掷。 */
+    #opened(before: Game, {input, thought: _old, ...node}: GameNode, names: Names): {readonly node: GameNode; readonly game: Game} {
+        const {text, thought, rolls} = cleanOpening(node.rawText ?? node.text, names, this.#rules(before), this.#options.roll);
+        const recorded = rolls.length > 0 && input?.rolls.length !== rolls.length ? this.#recordAll(before, rolls) : {game: before, rolls: input?.rolls ?? []};
+        return {game: recorded.game, node: {...node, text, ...(thought === "" ? {} : {thought}), ...(rolls.length === 0 ? {} : {input: {text, asides: [], rolls: recorded.rolls}})}};
     }
 
     /** 换规则包：整份抄进局里；`null` 是不用。 */
@@ -754,12 +829,19 @@ export class RoleplayService {
 
     async say(id: string, as: "user" | "director", text: string): Promise<Done<Empty, Round>> {
         const said = await this.#beforeInput(id, as, text);
-        return this.#begin(id, "reply", (game) => {
+        const spoken = (game: Game): {readonly parent: string; readonly game: Game} => {
             const {game: claimed, carry} = claimHead(game);
-            const spoken = this.#said(claimed, game.head, as, said);
-            const node = {...spoken.node, ...carried(carry)};
-            return {parent: node.id, game: {...spoken.game, nodes: [...claimed.nodes, node], head: node.id}};
+            const one = this.#said(claimed, game.head, as, said);
+            const node = {...one.node, ...carried(carry)};
+            return {parent: node.id, game: {...one.game, nodes: [...claimed.nodes, node], head: node.id}};
+        };
+        // 没有模型时，只有骰子的一句照样掷：结果由程序给，不用等主持。
+        if (as === "user" && this.#resolve()?.ok !== true && onlyDice(said) && !this.#rules(this.#store.games.get(id)).off.includes("dice")) return this.#change<"busy">(id, ({pendingSim: _left, ...game}) => {
+            if (this.#engaged(game)) return BUSY;
+            this.#failures.delete(id);
+            return spoken(game).game;
         });
+        return this.#begin(id, "reply", spoken);
     }
 
     proceed(id: string): Promise<Done<Empty, Round>> {
@@ -877,15 +959,20 @@ export class RoleplayService {
     /** 玩家或导演的一段：清洗的结果当场冻结，骰子也在这时掷，之后重来用的是同一个点数。 */
     #said(before: Game, parent: string | null, kind: GameNode["kind"], text: string): {readonly node: GameNode; readonly game: Game} {
         const clean = cleanInput(text, this.#names(before), this.#rules(before), this.#options.roll);
+        const {game, rolls} = this.#recordAll(before, clean.rolls);
+        const input = {...clean, rolls};
+        const plain = input.text === text.trim() && input.asides.length === 0 && input.rolls.length === 0;
+        return {game, node: {id: randomUUID(), parent, kind, text: text.trim(), at: this.#options.clock.now(), ...(plain ? {} : {input})}};
+    }
+
+    #recordAll(before: Game, thrown: readonly ThrownDice[]): {readonly game: Game; readonly rolls: Roll[]} {
         let game = before;
-        const rolls = clean.rolls.map(({result, visibility}) => {
+        const rolls = thrown.map(({result, visibility}) => {
             const recorded = this.#record(game, result, visibility, before.player.name);
             game = recorded.game;
             return recorded.roll;
         });
-        const input = {...clean, rolls};
-        const plain = input.text === text.trim() && input.asides.length === 0 && input.rolls.length === 0;
-        return {game, node: {id: randomUUID(), parent, kind, text: text.trim(), at: this.#options.clock.now(), ...(plain ? {} : {input})}};
+        return {game, rolls};
     }
 
     /** 判成败、记进骰子记录；所有掷骰都从这里过。 */
@@ -1217,6 +1304,30 @@ export class RoleplayService {
     }
 }
 
+const BLANK_CARD: StoredCard["card"] = {format: "json", spec: "v2", name: "", nickname: "", description: "", personality: "", scenario: "", openings: [], examples: "", instructions: "", creatorNotes: "", creator: "", version: "", tags: [], entries: []};
+
+/** 把作者改过的文字写回卡里：表单上没有的（触发关系、优先级、带来的正则与变量）照旧。文字照原样存，只把 `{{char}}` 换成名字。 */
+function written(before: StoredCard["card"], draft: CardDraft): StoredCard["card"] {
+    const name = plainName(draft.name) || before.name || "未命名";
+    const prose = (text: string): string => text.replace(/\r\n?/gu, "\n").replace(/\{\{char\}\}/giu, name).trim();
+    const known = new Map(before.entries.map((entry) => [entry.id, entry]));
+    return {
+        ...before,
+        name,
+        creator: plainName(draft.creator),
+        tags: [...new Set(draft.tags.map((tag) => plainName(tag, 24)).filter((tag) => tag !== ""))],
+        description: prose(draft.description),
+        personality: prose(draft.personality),
+        scenario: prose(draft.scenario),
+        examples: prose(draft.examples),
+        openings: draft.openings.map(prose).map((text) => ({title: plainName(text.split("\n").find((line) => line.trim() !== "") ?? "", 24), text})),
+        entries: draft.entries === null ? before.entries : draft.entries.map(({id, constant, enabled, ...entry}) => ({
+            ...(known.get(id ?? "") ?? {id: `lore-${randomUUID()}`, secondary: [], logic: "any" as const, priority: 0}),
+            name: plainName(entry.name), keys: [...new Set(entry.keys.map((key) => plainName(key)).filter((key) => key !== ""))], constant, enabled, text: prose(entry.text),
+        })),
+    };
+}
+
 const summaryOf = ({id, card, cover, removed, importedAt}: StoredCard): CardSummary => ({id, name: card.name, creator: card.creator, tags: card.tags.slice(0, 20), cover, entries: card.entries.length, openings: card.openings.length, excerpt: excerptOf(card.openings[0]?.text ?? card.description, 90), removed, importedAt});
 
 interface Moment {
@@ -1273,7 +1384,7 @@ const unable = (code: Code): StageRefusal => ({ok: false, reason: "busy", messag
 /** 用户在开始写之前停下。 */
 class Aborted extends Error {}
 
-const clipped = (card: TavernCard): TavernCard => ({...card, description: card.description.slice(0, FIELD_CHARS), personality: card.personality.slice(0, FIELD_CHARS), scenario: card.scenario.slice(0, FIELD_CHARS)});
+const clipped = (card: TavernCard): TavernCard => ({...card, description: card.description.slice(0, CARD_FIELD_MAX), personality: card.personality.slice(0, CARD_FIELD_MAX), scenario: card.scenario.slice(0, CARD_FIELD_MAX)});
 
 /** 小窗口的模型按比例少带设定；一个汉字约一个 token。 */
 function budgetFor(model: ModelResolution | null): LoreBudget {

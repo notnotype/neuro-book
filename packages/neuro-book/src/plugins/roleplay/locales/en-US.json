@@ -26,6 +26,12 @@
         "category": "Roleplay",
         "harvest": {
             "title": "Gather into book"
+        },
+        "import-card": {
+            "title": "Import a character card"
+        },
+        "new-card": {
+            "title": "New character card"
         }
     },
     "common": {
@@ -54,7 +60,9 @@
         "deleteGame": "Delete this game…",
         "deleteCard": "Delete this card…",
         "cardMenu": "More actions for {{name}}",
-        "gameMenu": "More actions for {{name}}"
+        "gameMenu": "More actions for {{name}}",
+        "create": "New card",
+        "editCard": "View and edit…"
     },
     "shelf": {
         "title": "Card shelf",
@@ -64,13 +72,13 @@
         "entries": "{{count}} lore entries",
         "start": "Start",
         "resume": "Resume",
-        "cleaned": "{{count}} scripts removed",
-        "emptyTitle": "Import a character card to start playing",
+        "cleaned": "{{count}} parts removed",
+        "emptyTitle": "Import or write a character card to start playing",
         "emptyHint": "PNG or JSON text cards from SillyTavern",
         "delete": "Delete {{name}}"
     },
     "stage": {
-        "cleaned": "{{count}} scripts removed",
+        "cleaned": "{{count}} parts removed",
         "changeCard": "Change card",
         "blank": "This game has no opening. Write the first line",
         "earlier": "Show {{count}} earlier parts",
@@ -200,7 +208,10 @@
         "resettle": "Record again",
         "running": "Recording",
         "failed": "Not recorded: {{reason}}",
-        "auto": "Record after each reply"
+        "auto": "Record after each reply",
+        "current": "Now",
+        "needNumber": "Enter a number",
+        "needMax": "The max must be above 0"
     },
     "cache": {
         "title": "Cache",
@@ -313,7 +324,9 @@
         "frontendTavern": "It was written for SillyTavern; turn on “Tavern card compatibility” after starting",
         "frontendLinks": "Removed {{count}} external links",
         "frontendScripts": "Removed {{count}} external scripts",
-        "frontendRemote": "{{count}} more web addresses inside scripts; they cannot connect"
+        "frontendRemote": "{{count}} more web addresses inside scripts; they cannot connect",
+        "regexRules": "Regex rules",
+        "regexSkipped": "{{count}} regex rules cannot come along: {{names}}"
     },
     "start": {
         "title": "New game",
@@ -557,5 +570,38 @@
                 "flood": "Would not stop calling"
             }
         }
+    },
+    "cleaned": {
+        "title": "Removed on import",
+        "none": "Nothing to remove under the current rules",
+        "failed": "Could not read the original file",
+        "regex": "Regex rules left out"
+    },
+    "editor": {
+        "newTitle": "New character card",
+        "title": "Edit character card",
+        "create": "Add to cards",
+        "name": "Name",
+        "creator": "Author",
+        "tags": "Tags",
+        "tagsHint": "Separate with commas",
+        "descriptionHint": "Looks, history, ways of speaking",
+        "opening": "Opening",
+        "openingHint": "The scene the story opens on",
+        "alternate": "Alternate opening {{count}}",
+        "addAlternate": "Add an opening",
+        "removeOpening": "Remove this opening",
+        "removeAlternate": "Remove alternate opening {{count}}",
+        "manyEntries": "Too many lore entries to edit here",
+        "untitled": "Untitled",
+        "entryName": "Title",
+        "keys": "Trigger words",
+        "keysHint": "Used when they appear, separate with commas",
+        "entryText": "Text",
+        "enabled": "On",
+        "addEntry": "Add a lore entry",
+        "removeEntry": "Remove lore entry “{{name}}”",
+        "needName": "Enter a name first",
+        "needEntry": "A lore entry is missing its title or text"
     }
 }

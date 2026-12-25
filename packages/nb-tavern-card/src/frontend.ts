@@ -240,17 +240,28 @@ function readTag(source: string, head: number): {readonly name: string; readonly
     return {name, attributes, end: source.length};
 }
 
-/** 一段文字里的整页 HTML：代码围栏里的，或直接写着的。 */
-function pagesIn(source: string, loose: boolean): string[] {
+/** 一段文字里的整页 HTML（代码围栏里的，或直接写着的），以及去掉它们以后剩下的文字。 */
+export function splitPages(source: string, loose: boolean): {readonly text: string; readonly pages: string[]} {
     const isPage = (body: string): boolean => PAGE.test(body) || (loose && /<script\b/iu.test(body) && /<(?:div|section|main|style)\b/iu.test(body));
     const parts = source.split("```");
     // 围栏总在奇数段；第一行是语言名。
-    const fenced = parts.filter((_part, index) => index % 2 === 1).map((part) => part.slice(part.indexOf("\n") + 1)).filter(isPage);
-    if (fenced.length > 0) return fenced;
-    if (!isPage(source)) return [];
+    const pages: string[] = [];
+    const rest = parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        const body = part.slice(part.indexOf("\n") + 1);
+        if (isPage(body)) {
+            pages.push(body);
+            return "";
+        }
+        // 最后一段没有收尾的围栏。
+        return `\`\`\`${part}${index === parts.length - 1 ? "" : "```"}`;
+    }).join("");
+    if (pages.length > 0) return {text: rest, pages};
+    if (!isPage(source)) return {text: source, pages};
     const start = Math.max(0, source.search(PAGE));
     const end = source.toLowerCase().lastIndexOf("</html>");
-    return [source.slice(start, end < start ? source.length : end + 7)];
+    const stop = end < start ? source.length : end + 7;
+    return {text: source.slice(0, start) + source.slice(stop), pages: [source.slice(start, stop)]};
 }
 
 function finish(source: "native" | "tavern", title: string, html: string, options: {readonly packed?: ReadonlyMap<string, string>; readonly declared?: readonly CardCapability[] | null; readonly slots?: readonly CardSlot[]}): CardFrontendManifest | null {
@@ -294,9 +305,9 @@ export function readFrontend(data: Json): CardFrontendManifest | null {
     const extensions = isObject(data["extensions"]) ? data["extensions"] : {};
     const own = isObject(extensions["neurobook"]) ? extensions["neurobook"]["frontend"] : extensions["neurobook.frontend"];
     if (isObject(own)) return native(data, own);
-    const pages = [text(data["first_mes"]), ...list(data["alternate_greetings"]).map(text)].flatMap((item) => pagesIn(item, false).map((html) => ({title: "", html})));
+    const pages = [text(data["first_mes"]), ...list(data["alternate_greetings"]).map(text)].flatMap((item) => splitPages(item, false).pages.map((html) => ({title: "", html})));
     for (const item of list(extensions["regex_scripts"])) {
-        if (isObject(item) && item["disabled"] !== true) pages.push(...pagesIn(text(item["replaceString"]), true).map((html) => ({title: plainName(text(item["scriptName"]), 40), html})));
+        if (isObject(item) && item["disabled"] !== true) pages.push(...splitPages(text(item["replaceString"]), true).pages.map((html) => ({title: plainName(text(item["scriptName"]), 40), html})));
     }
     const [first] = pages.sort((a, b) => b.html.length - a.html.length);
     return first === undefined ? null : finish("tavern", first.title, first.html, {});

@@ -20,6 +20,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (e: "import"): void;
+    (e: "create"): void;
+    (e: "edit", card: string): void;
     (e: "back"): void;
     (e: "start", card: string): void;
     (e: "resume", game: string): void;
@@ -33,6 +35,7 @@ const scroller = ref<HTMLElement | null>(null);
 const tags = computed(() => tagsOf(props.library?.cards ?? []));
 const shown = computed(() => (props.library?.cards ?? []).filter((card) => tag.value === "" || !tags.value.includes(tag.value) || card.tags.includes(tag.value)));
 /** 局按最近演过的在前，所以找到的第一局就是最近的。 */
+const menu = computed(() => [{id: "edit", label: text("library.editCard"), iconClass: "i-lucide-pencil"}, {id: "delete", label: text("library.deleteCard"), iconClass: "i-lucide-trash-2", tone: "danger" as const}]);
 const latest = (card: string): GameSummary | undefined => props.library?.games.find((game) => game.cardId === card);
 const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(0, 2)].filter((part) => part !== "").join(" · ");
 </script>
@@ -46,6 +49,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
                     <span class="rp-shelf__mark" data-rp-experimental>{{ text("common.experimental") }}</span>
                     <div class="rp-shelf__tools">
                         <Button v-if="playing" size="md" variant="secondary" data-rp-back @click="emit('back')">{{ text("shelf.back") }}</Button>
+                        <Button size="md" variant="secondary" data-rp-create @click="emit('create')">{{ text("library.create") }}</Button>
                         <Button size="md" variant="primary" data-rp-import @click="emit('import')">{{ text("library.import") }}</Button>
                     </div>
                 </header>
@@ -70,7 +74,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
                                 <CardCover :card="card" seal="round" class="rp-plate__cover" />
                                 <div class="rp-plate__title">
                                     <h2 class="rp-plate__name">{{ card.name }}</h2>
-                                    <DropdownMenu align="end" :items="[{id: 'delete', label: text('library.deleteCard'), iconClass: 'i-lucide-trash-2', tone: 'danger'}]" @select="emit('delete', card)">
+                                    <DropdownMenu align="end" :items="menu" @select="(id: string) => (id === 'edit' ? emit('edit', card.id) : emit('delete', card))">
                                         <IconButton size="xs" icon-class="i-lucide-ellipsis" :title="text('library.cardMenu', {name: card.name})" />
                                     </DropdownMenu>
                                 </div>

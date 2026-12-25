@@ -17,7 +17,7 @@ import {CARD_CAPABILITIES} from "@notnotype/nb-tavern-card";
 import type {CardFrontendManifest, TavernCard} from "@notnotype/nb-tavern-card";
 
 import {CardUsageSchema, GrantsSchema, LoreSwitchSchema, NodeKindSchema, PlayerSchema, TurnUsageSchema} from "../shared/contracts";
-import {OutcomeSchema, RollSchema, RulesSchema, VisibilitySchema} from "../shared/rules";
+import {OutcomeSchema, RollSchema, RulesSchema, RuleStageSchema, VisibilitySchema} from "../shared/rules";
 import {StateChangeSchema} from "../shared/state";
 import {VarDefSchema, VarSpecSchema, VARS_MAX} from "../shared/vars";
 import {SimSchema} from "./simulate";
@@ -43,7 +43,7 @@ const NodeSchema = Type.Object({
     lore: Type.Optional(Type.Array(Text)),
     /** 生成这一段的那次请求用了多少。 */
     usage: Type.Optional(TurnUsageSchema),
-    /** 主持的原文；与 `text` 一样时不存。 */
+    /** 主持的原文，与 `text` 一样时不存；卡里的开场总有，还没往下演时换规则从它重新清洗。 */
     rawText: Type.Optional(Text),
     /** 主持的思考，从正文里拿出来的或模型另给的。不发给主持。 */
     thought: Type.Optional(Text),
@@ -137,6 +137,8 @@ const CardFileSchema = Type.Object({
         entries: Type.Array(Type.Object({id: Text, name: Text, keys: Strings, secondary: Strings, logic: Text, constant: Type.Boolean(), enabled: Type.Boolean(), priority: Type.Number(), text: Text})),
         /** 从卡里转成的规则变量；后加的，旧卡没有。 */
         variables: Type.Optional(Type.Array(VarDefSchema, {maxItems: VARS_MAX})),
+        /** 卡附带、已经换成这里写法的正则；开局时抄进局里。后加的，旧卡没有。 */
+        regexScripts: Type.Optional(Type.Array(Type.Object({name: Text, pattern: Text, ignoreCase: Type.Boolean(), replace: Text, stage: RuleStageSchema, on: Type.Boolean()}))),
     }),
     /** 卡带来的网页；整页另存在 `frontend.html`，用到才读。 */
     frontend: Type.Optional(Type.Object({
@@ -231,6 +233,16 @@ export class RoleplayStore {
             throw error;
         }
         this.cards.set(card.id, card);
+    }
+
+    /** 只换文字：原文件与带来的网页不动。 */
+    async putCard(card: StoredCard): Promise<void> {
+        await replace(join(this.root, "cards", card.id, "card.json"), JSON.stringify(card));
+        this.cards.set(card.id, card);
+    }
+
+    async readSource(card: StoredCard): Promise<Uint8Array> {
+        return await readFile(join(this.root, "cards", card.id, card.cover ? "source.png" : "source.json"));
     }
 
     coverFile(id: string): string | null {

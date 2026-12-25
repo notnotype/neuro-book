@@ -12,10 +12,11 @@ const strict = {additionalProperties: false} as const;
 export const PRESETS = ["think", "ooc", "status", "layout", "tail", "names", "spoiler", "dice"] as const;
 export type PresetId = (typeof PRESETS)[number];
 
-export const RULES_MAX = 20;
+/** 一张酒馆卡常带十几到几十条，长的一条上千字；会不会太慢由引擎按展开后的大小判，不靠字数。 */
+export const RULES_MAX = 50;
 export const ALIASES_MAX = 20;
-export const PATTERN_MAX = 300;
-export const REPLACE_MAX = 300;
+export const PATTERN_MAX = 2000;
+export const REPLACE_MAX = 2000;
 export const SAMPLE_MAX = 2000;
 
 const PresetSchema = Type.Unsafe<PresetId>(Type.Union(PRESETS.map((id) => Type.Literal(id))));

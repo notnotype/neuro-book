@@ -39,19 +39,31 @@ const saveField = (actor: ActorView, field: FieldView, value: string, max: strin
 };
 
 const adding = ref(false);
-const draft = ref({who: "", key: "", value: "", group: "vital"});
+const draft = ref({who: "", key: "", value: "", max: "", group: "vital"});
 const groups = computed(() => (["vital", "number", "item", "relation", "text"] as const).map((value) => ({value, label: text(`state.group.${value}`)})));
-const ready = computed(() => [draft.value.who, draft.value.key, draft.value.value].every((part) => part.trim() !== "") && (!NUMERIC.includes(draft.value.group as StateGroup) || hasNumber(draft.value.value.trim())));
+const vital = computed(() => draft.value.group === "vital");
+/** 条要有上限才画得出进度；在“是多少”里写 `65/100` 也认。 */
+const amount = computed(() => {
+    const [value = "", max] = vital.value ? draft.value.value.split(/[/／]/u) : [draft.value.value];
+    return {value: value.trim(), max: vital.value ? (max ?? draft.value.max).trim() : ""};
+});
+const wrong = computed((): "" | "needNumber" | "needMax" => {
+    const {value, max} = amount.value;
+    if (value !== "" && NUMERIC.includes(draft.value.group as StateGroup) && !hasNumber(value)) return "needNumber";
+    return max !== "" && !(hasNumber(max) && Number(max) > 0) ? "needMax" : "";
+});
+const ready = computed(() => wrong.value === "" && [draft.value.who, draft.value.key, amount.value.value, ...(vital.value ? [amount.value.max] : [])].every((part) => part.trim() !== ""));
 function openAdd(open: boolean): void {
     adding.value = open;
-    if (open) draft.value = {who: props.state.cast[0]?.who ?? "", key: "", value: "", group: "vital"};
+    if (open) draft.value = {who: props.state.cast[0]?.who ?? "", key: "", value: "", max: "", group: "vital"};
 }
 function add(): void {
     if (!ready.value) return;
     adding.value = false;
-    const {who, key, value} = draft.value;
+    const {who, key} = draft.value;
+    const {value, max} = amount.value;
     const group = draft.value.group as StateGroup;
-    emit("edit", {kind: "set", who: who.trim(), key: key.trim(), group, value: read(value.trim(), group)});
+    emit("edit", {kind: "set", who: who.trim(), key: key.trim(), group, value: read(value, group), ...(max === "" ? {} : {max: Number(max)})});
 }
 </script>
 
@@ -100,7 +112,11 @@ function add(): void {
                     <Input v-model="draft.who" size="sm" :maxlength="STATE_NAME_MAX" :placeholder="text('state.who')" :aria-label="text('state.who')" data-rp-add-who />
                     <Select v-model="draft.group" size="sm" :options="groups" :aria-label="text('state.kind')" />
                     <Input v-model="draft.key" size="sm" :maxlength="STATE_NAME_MAX" :placeholder="text('state.key')" :aria-label="text('state.key')" data-rp-add-key />
-                    <Input v-model="draft.value" size="sm" :maxlength="STATE_TEXT_MAX" :placeholder="text('state.value')" :aria-label="text('state.value')" data-rp-add-value />
+                    <div class="rp-state__amount">
+                        <Input v-model="draft.value" size="sm" :maxlength="STATE_TEXT_MAX" :placeholder="text(vital ? 'state.current' : 'state.value')" :aria-label="text(vital ? 'state.current' : 'state.value')" :invalid="wrong === 'needNumber'" data-rp-add-value />
+                        <template v-if="vital"><span aria-hidden="true">/</span><Input v-model="draft.max" size="sm" :maxlength="16" :placeholder="text('state.max')" :aria-label="text('state.max')" :invalid="wrong === 'needMax'" data-rp-add-max /></template>
+                    </div>
+                    <p v-if="wrong !== ''" class="rp-state__problem" role="status">{{ text(`state.${wrong}`) }}</p>
                     <Button size="sm" variant="primary" type="submit" :disabled="!ready" data-rp-add-save>{{ text("state.save") }}</Button>
                 </form>
             </Popover>
@@ -266,8 +282,27 @@ function add(): void {
     width: min(280px, 80vw);
 }
 
-.rp-state__form > :last-child {
+.rp-state__form > :last-child,
+.rp-state__problem {
     grid-column: 1 / -1;
+}
+
+.rp-state__amount {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.rp-state__amount > :not(span) {
+    flex: 1;
+    min-width: 0;
+}
+
+.rp-state__problem {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--status-danger);
 }
 
 .rp-state__auto {

@@ -12,6 +12,8 @@ export const STAGE_PAGE = "nbook.roleplay.stage";
 export const LIBRARY_VIEW = "nbook.roleplay.library";
 export const RADAR_VIEW = "nbook.roleplay.radar";
 export const HARVEST_COMMAND = "nbook.roleplay.harvest";
+export const IMPORT_COMMAND = "nbook.roleplay.import-card";
+export const CREATE_COMMAND = "nbook.roleplay.new-card";
 
 export const ROLEPLAY_SCENES: Readonly<Record<string, SceneDeclaration>> = {
     [ROLEPLAY_SCENE_ID]: {

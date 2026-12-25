@@ -11,9 +11,10 @@ import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
 import type {CardReport} from "../shared/card-client";
-import type {CardGrants, CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
+import type {CardDraft, CardGrants, CardSummary, GameSummary, Mode, Player, SaveView} from "../shared/contracts";
 import type {CustomRule, Rules} from "../shared/rules";
 import type {StateChange, StateTarget} from "../shared/state";
+import CardEditor from "./components/CardEditor.vue";
 import CardPlayPanel from "./components/CardPlayPanel.vue";
 import CardShelf from "./components/CardShelf.vue";
 import DeleteDialog from "./components/DeleteDialog.vue";
@@ -51,6 +52,8 @@ export function stageHost(desk: Desk): Component {
                     current: game?.card.id ?? null,
                     playing: game !== null,
                     onImport: () => store.openImport(),
+                    onCreate: () => store.openCreate(),
+                    onEdit: (card: string) => void store.openEdit(card),
                     onBack: () => {
                         store.page.value = "stage";
                     },
@@ -71,6 +74,7 @@ export function stageHost(desk: Desk): Component {
                     failure: game.failure === null ? "" : errorText(text, game.failure.code),
                     widgets: desk.widgets.value,
                     problem: problem === null ? "" : errorText(text, problem),
+                    cleaned: () => store.cardCleaned(game.card.id),
                     "onUpdate:compose": (value: string) => {
                         desk.compose.value = value;
                     },
@@ -148,6 +152,8 @@ export function libraryHost(desk: Desk): Component {
                 actionsAt: head?.slots.value?.end ?? null,
                 onRetry: () => void store.reload(),
                 onImport: () => store.openImport(),
+                onCreate: () => store.openCreate(),
+                onEditCard: (card: string) => void store.openEdit(card),
                 onStart: (card: string) => void store.openStart(card),
                 onOpen: (game: string) => void store.openGame(game).then(() => desk.showStage()),
                 onRename: (game: GameSummary) => desk.ask({kind: "rename-game", game}),
@@ -230,6 +236,12 @@ export function dialogsHost(desk: Desk): Component {
                 desk.showStage();
                 await store.openStart(card);
             };
+            const saveCard = async (draft: CardDraft): Promise<void> => {
+                const card = await store.confirmEdit(draft);
+                if (card === null) return;
+                desk.showStage();
+                await store.openStart(card);
+            };
             const harvested = async (plan: HarvestPlan): Promise<void> => {
                 const title = desk.project?.title ?? "";
                 const outcome = await store.confirmHarvest(plan);
@@ -307,6 +319,7 @@ export function dialogsHost(desk: Desk): Component {
 
             return () => {
                 const start = store.starting.value;
+                const editing = store.editing.value;
                 const harvest = store.harvest.value;
                 return [
                     importing.value === null ? null : h(ImportDialog, {
@@ -315,6 +328,15 @@ export function dialogsHost(desk: Desk): Component {
                         onClose: () => store.closeImport(),
                         onFile: (file: CardFile) => void store.readCard(file),
                         onConfirm: () => void confirmImport(),
+                    }),
+                    editing === null ? null : h(CardEditor, {
+                        key: `edit:${editing.card ?? ""}`,
+                        draft: editing.draft,
+                        fresh: editing.card === null,
+                        busy: editing.busy,
+                        error: editing.error === "" ? "" : errorText(text, editing.error),
+                        onClose: () => store.closeEdit(),
+                        onSave: (draft: CardDraft) => void saveCard(draft),
                     }),
                     start === null ? null : h(StartDialog, {
                         key: `start:${start.detail.card.id}`,

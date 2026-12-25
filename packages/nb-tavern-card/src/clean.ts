@@ -89,6 +89,45 @@ function stripDelimited(text: string, open: string, close: string, group: Remove
     }
 }
 
+const TAG_CHARS_MAX = 4000;
+
+/** 从标签名后面走到它的 `>`：写在引号里的 `>`（例如 `onclick="fetch(x).catch(e => 1)"`）不算结束。不是一个写完的标签时是 -1。 */
+function endOfTag(text: string, from: number): number {
+    const stop = Math.min(text.length, from + TAG_CHARS_MAX);
+    let afterEquals = false;
+    let at = from;
+    while (at < stop) {
+        const char = text[at]!;
+        if (char === ">") return at + 1;
+        if (char === "<") return -1;
+        if (afterEquals && (char === "\"" || char === "'")) {
+            const close = text.slice(at + 1, stop).indexOf(char);
+            // 引号没有收尾：当普通字符，照旧到第一个 `>` 为止。
+            if (close >= 0) at += close + 1;
+        }
+        if (!/\s/u.test(char)) afterEquals = char === "=";
+        at += 1;
+    }
+    return -1;
+}
+
+/** 逐个处理标签；`replace` 交回 null 时原样留着。 */
+function replaceTags(text: string, replace: (name: string, closing: boolean, raw: string) => string | null): string {
+    let result = "";
+    let from = 0;
+    for (const match of text.matchAll(/<(\/?)([a-z][a-z0-9_-]{0,40})(?=[\s/>])/giu)) {
+        if (match.index < from) continue;
+        const end = endOfTag(text, match.index + match[0].length);
+        if (end < 0) continue;
+        const raw = text.slice(match.index, end);
+        const kept = replace(match[2]!.toLowerCase(), match[1] === "/", raw);
+        if (kept === null) continue;
+        result += text.slice(from, match.index) + kept;
+        from = end;
+    }
+    return result + text.slice(from);
+}
+
 function options(body: string): string {
     const list = body.includes("::") ? body.split("::") : body.split(",");
     return list.map((item) => item.trim()).filter((item) => item !== "").join("、");
@@ -139,17 +178,16 @@ function cleanOnce(source: string, charName: string, removed: Removed[], unknown
         removed.push({group: "images", source: raw.slice(0, SAMPLE_MAX)});
         return alt;
     });
-    text = text.replace(/<(\/?)([a-z][a-z0-9_-]{0,40})(\s[^<>]{0,4000})?\/?>/giu, (raw, closing: string, tag: string) => {
-        const name = tag.toLowerCase();
+    text = replaceTags(text, (name, closing, raw) => {
         if (name === "user") return USER_MACRO;
         if (name === "char" || name === "bot") return charName;
         if (name === "img") {
             removed.push({group: "images", source: raw.slice(0, SAMPLE_MAX)});
             return "";
         }
-        if (!HTML_TAGS.has(name)) return raw;
+        if (!HTML_TAGS.has(name)) return null;
         // 一对标签记一次。
-        if (closing === "") removed.push({group: "markup", source: raw.slice(0, SAMPLE_MAX)});
+        if (!closing) removed.push({group: "markup", source: raw.slice(0, SAMPLE_MAX)});
         return LINE_BREAK_TAGS.has(name) ? "\n" : "";
     });
     return replaceMacros(text, charName, removed, unknown);
@@ -169,8 +207,9 @@ export function cleanText(source: string, charName: string): Cleaned {
     text = text
         .replace(/\u0001user\u0002/gu, USER_MACRO)
         .replace(/\u0001\{([^\u0002]*)\}\u0002/gu, "{{$1}}")
-        // 界面代码常放在代码围栏里，里面去空以后围栏也不留。
+        // 界面代码常放在代码围栏里，里面去空以后围栏也不留；网页的围栏去掉标签以后只剩文字，围栏同样不留。
         .replace(/```[a-z]{0,12}[ \t]*\n\s{0,2000}```/giu, "")
+        .replace(/```html[ \t]*\n([^`]{0,20000})```/giu, "$1")
         .replace(/[ \t]+$/gmu, "")
         .replace(/\n{3,}/gu, "\n\n")
         .trim();

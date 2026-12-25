@@ -40,8 +40,32 @@ describe("读卡（roleplay.card-import）", () => {
     it("整体判断：只有正则或 HTML 是轻前端，都没有是文字卡（输出 4）", () => {
         expect(read(v2({})).report.verdict).toBe("text");
         expect(read(v2({description: "<b>粗</b>"})).report.verdict).toBe("light");
-        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x"}]}})).report.verdict).toBe("light");
+        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x", findRegex: "/a/g", promptOnly: true}]}})).report.verdict).toBe("light");
+        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x", findRegex: "/a/g"}]}})).report.verdict).toBe("text");
         expect(read(v2({extensions: {tavern_helper: {scripts: [{name: "x"}]}}})).report.verdict).toBe("heavy");
+    });
+
+    it("附带的正则换成这里的写法带进来，不算去掉的；带不进来的写出名字", () => {
+        const {card, report} = read(v2({extensions: {regex_scripts: [
+            {scriptName: "隐藏调试标记", findRegex: "/\\[DEBUG:[^]*?\\]/gi", replaceString: "", placement: [2], markdownOnly: true},
+            {scriptName: "两头都改", findRegex: "/^(喂)$/s", replaceString: "【{{match}}】$1 要价 $$", placement: [1, 2], disabled: true},
+            {scriptName: "加粗", findRegex: "重点", replaceString: "<b style=\"color:red\">$0</b>，{{user}}"},
+            {scriptName: "多行", findRegex: "/^\\s+$/gm", replaceString: "", placement: [2]},
+            {scriptName: "只改提示词", findRegex: "/x/g", placement: [2], promptOnly: true},
+            {scriptName: "状态栏网页", findRegex: "/<bar>/g", placement: [2], replaceString: "```html\n<html><body>1</body></html>\n```"},
+            {scriptName: "裁掉一截", findRegex: "/y/g", placement: [2], trimStrings: ["y"]},
+            {scriptName: "空的"},
+        ]}}));
+        expect(card.regexScripts).toEqual([
+            {name: "隐藏调试标记", pattern: "\\[DEBUG:[\\s\\S]*?\\]", ignoreCase: true, replace: "", stage: "display", on: true},
+            {name: "两头都改", pattern: "(?s-m)^(喂)$", ignoreCase: false, replace: "【$&】$1 要价 $$$$", stage: "input", on: false},
+            {name: "两头都改", pattern: "(?s-m)^(喂)$", ignoreCase: false, replace: "【$&】$1 要价 $$$$", stage: "reply", on: false},
+            {name: "加粗", pattern: "重点", ignoreCase: false, replace: "$&，{{user}}", stage: "reply", on: true},
+            {name: "多行", pattern: "^\\s+$", ignoreCase: false, replace: "", stage: "reply", on: true},
+        ]);
+        expect(report.regexSkipped).toEqual(["只改提示词", "状态栏网页", "裁掉一截", "空的"]);
+        expect(report.removed).toEqual([]);
+        expect("regexScripts" in read(v2({})).card).toBe(false);
     });
 
     it("独立世界书也能读，名字取文件名", () => {
@@ -103,7 +127,7 @@ describe("清洗", () => {
 
     it("恶意的长输入在上限内做完，不随长度平方增长", () => {
         const started = performance.now();
-        for (const piece of ["<script", "<!--", "{{", "<%", "<a ", "![", "@@a", "```\n"]) clean(piece.repeat(Math.floor(CARD_LIMITS.textChars / piece.length)));
+        for (const piece of ["<a x=\"", "<a x='\"' ", "```html\n", "<script", "<!--", "{{", "<%", "<a ", "![", "@@a", "```\n"]) clean(piece.repeat(Math.floor(CARD_LIMITS.textChars / piece.length)));
         expect(performance.now() - started).toBeLessThan(5000);
     });
 

@@ -4,6 +4,7 @@ export {cleanText, fillUser, plainName, REMOVED_GROUPS, USER_MACRO} from "./clea
 export type {Cleaned, Removed, RemovedGroup} from "./clean";
 export {CARD_CAPABILITIES, CARD_CAPABILITY_LEVELS} from "./frontend";
 export type {CardCapability, CardFrontendManifest, CardSlot} from "./frontend";
+export type {CardRegexScript, CardRegexStage} from "./regex";
 export {CARD_LIMITS} from "./limits";
 export type {CardLimits} from "./limits";
 export {parseYaml, VARIABLES_MAX} from "./variables";

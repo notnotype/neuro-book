@@ -64,6 +64,10 @@ export const roleplayBackendPlugin: PluginDefinition = {
                     methods: {
                         library: () => service.library(),
                         card: ({card}) => service.card(card),
+                        cardText: ({card}) => service.cardText(card),
+                        createCard: ({draft}) => service.createCard(draft),
+                        updateCard: ({card, draft}) => service.updateCard(card, draft),
+                        cardCleaned: ({card}) => service.cardCleaned(card),
                         confirmImport: ({token}) => service.confirmImport(token),
                         discardImport: ({token}) => {
                             service.imports.take(token);
