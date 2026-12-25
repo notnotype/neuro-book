@@ -107,6 +107,7 @@
             "switchToScene": "Switch to Scene mode"
         },
         "noSidebar": "This scene has no sidebar",
+        "settings": "Settings",
         "appearance": {
             "toLight": "Switch to light",
             "toDark": "Switch to dark"

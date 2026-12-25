@@ -7,8 +7,9 @@ export type SceneBarTier = "wide" | "medium" | "compact" | "narrow";
 export function sceneBarTier(width: number): SceneBarTier {
     // 还没量到（首帧、没有布局的测试环境）按宽屏画。
     if (width <= 0 || width >= 1180) return "wide";
-    if (width >= 780) return "medium";
-    return width >= 640 ? "compact" : "narrow";
+    // 右边是两枚动作、明暗、设置与模式开关，约 235px；五景加“更多场景”约 380px，三景约 215px，中间那组居中。
+    if (width >= 880) return "medium";
+    return width >= 720 ? "compact" : "narrow";
 }
 
 /** 收进作品菜单的场景动作、标题栏条目：菜单项的 id 前缀。 */

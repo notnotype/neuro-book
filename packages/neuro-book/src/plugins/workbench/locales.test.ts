@@ -458,6 +458,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "titlebar.modes.switchToIde": {"zh-CN": "切换到 IDE 全功能模式", "en-US": "Switch to full IDE mode"},
     "titlebar.modes.switchToScene": {"zh-CN": "切换回场景模式", "en-US": "Switch to Scene mode"},
     "titlebar.noSidebar": {"zh-CN": "这个场景没有侧栏", "en-US": "This scene has no sidebar"},
+    "titlebar.settings": {"zh-CN": "设置", "en-US": "Settings"},
     "titlebar.appearance.toLight": {"zh-CN": "切换到亮色", "en-US": "Switch to light"},
     "titlebar.appearance.toDark": {"zh-CN": "切换到暗色", "en-US": "Switch to dark"},
     "commands.nbook.view.set-mode.title": {"zh-CN": "切换场景 / IDE 模式", "en-US": "Switch Scene / IDE Mode"},

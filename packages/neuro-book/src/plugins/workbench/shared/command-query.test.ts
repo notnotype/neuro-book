@@ -67,12 +67,11 @@ describe("searchCommands", () => {
         command("nbook.app.edit-everything", "Edit Everything"),
     ];
 
-    it("命中项带上显示语言的标题与分类、英文描述、默认键位与标亮片段", () => {
+    it("命中项带上显示语言的标题与分类、默认键位与标亮片段；写给 Agent 的英文说明不带出来", () => {
         const items = searchCommands(commands, "撤", [], textIn("zh-CN"));
         expect(items).toEqual([{
             id: "nbook.edit.undo",
             label: "撤销",
-            description: "run nbook.edit.undo",
             category: "编辑",
             shortcut: "Mod+Z",
             labelMatches: [[0, 1]],
@@ -89,6 +88,19 @@ describe("searchCommands", () => {
         const items = searchCommands(commands, "open-line", [], textIn("zh-CN"));
         expect(items.map((item) => item.id)).toEqual(["nbook.quick-open.open-line"]);
         expect(items[0]?.labelMatches).toBeUndefined();
+    });
+
+    it("看不见的 id 与别的语言的标题只认词开头的连续命中；英文说明不参与匹配", () => {
+        const list = [
+            command("nbook.view.set-mode", "切换场景与 IDE 模式", {title: {"zh-CN": "切换场景与 IDE 模式", "en-US": "Toggle Scene / IDE Mode"}}),
+            command("nbook.view.toggle-sidebar", "显示或隐藏侧栏", {title: {"zh-CN": "显示或隐藏侧栏", "en-US": "Toggle Side Bar"}}),
+            command("nbook.agent.codex-prompt", "和 Codex 说话", {title: {"zh-CN": "和 Codex 说话", "en-US": "Talk to Codex"}, description: "Open the IDE side chat { layer: \"user\" }"}),
+        ];
+        expect(searchCommands(list, "IDE", [], textIn("zh-CN")).map((item) => item.id)).toEqual(["nbook.view.set-mode"]);
+        expect(searchCommands(list, "layer", [], textIn("zh-CN"))).toEqual([]);
+        // 词开头仍然命中：按英文名或 id 找得到。
+        expect(searchCommands(list, "side", [], textIn("zh-CN")).map((item) => item.id)).toEqual(["nbook.view.toggle-sidebar"]);
+        expect(searchCommands(list, "toggle side bar", [], textIn("zh-CN")).map((item) => item.id)).toEqual(["nbook.view.toggle-sidebar"]);
     });
 
     it("匹配分为主、MRU 为次、同分按 id；空查询只按 MRU 与 id", () => {
