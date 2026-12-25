@@ -108,18 +108,20 @@ describe("接上（输出 4、6、8）", () => {
         const {client, connector} = await open();
         const login = await client.addProvider({template: "chatgpt"});
         if (!login.ok) throw new Error(login.code);
-        // 不给密钥：停在 auth，不会真的请求 OpenAI。
-        const result = await run(connector, {template: "openai", key: ""});
-        expect(result).toMatchObject({ok: false, failure: "auth"});
+        // 只建出那一家，不拉列表、不检测：不会真的请求 OpenAI。
+        const result = await connector.prepare({template: "openai", key: KEY}, {signal: new AbortController().signal});
+        if (result?.ok !== true) throw new Error("expected a provider");
         const providers = (await snapshotOf(client)).providers;
-        expect(providers.map((provider) => [provider.template, provider.key.kind])).toEqual([["openai", "login"], ["openai", "none"]]);
-        expect(result?.provider).toBe(providers[1]!.id);
+        expect(providers.map((provider) => [provider.template, provider.key.kind])).toEqual([["openai", "login"], ["openai", "stored"]]);
+        expect(result.provider).toBe(providers[1]!.id);
+        await result.discard();
+        expect((await snapshotOf(client)).providers.map((provider) => provider.id)).toEqual([login.value.id]);
     });
 
-    it("要密钥却没填也没存过：不发请求，直接是 auth；已经建好的那家留着（输出 13）", async () => {
+    it("要密钥却没填也没存过：不发请求，直接是 auth，设置里不留这一家（输出 13）", async () => {
         const {client, connector} = await open();
         expect(await run(connector, relay({key: ""}))).toMatchObject({ok: false, failure: "auth"});
-        expect((await snapshotOf(client)).providers).toHaveLength(1);
+        expect((await snapshotOf(client)).providers).toEqual([]);
     });
 
     it("只写用户改过、而且与现在不同的项：请求头写进去，没给的协议仍跟随缺省", async () => {
@@ -147,18 +149,21 @@ describe("接不上（输出 10 到 13）", () => {
         ["402", "quota"],
         ["429", "busy"],
     ] as const)("服务商回 %s：%s，原话带回来", async (status, failure) => {
-        const {connector} = await open();
+        const {client, connector} = await open();
         chat = status;
         const result = await run(connector, relay());
-        expect(result).toMatchObject({ok: false, failure, provider: expect.any(String)});
+        expect(result).toMatchObject({ok: false, failure, provider: null, keySaved: false});
+        expect((await snapshotOf(client)).providers).toEqual([]);
         expect(result?.ok === false && result.raw).toBeTruthy();
     });
 
     it("手填的模型名服务商说没有：model，这次加进去的那一行去掉；原来就有的不动（输出 12）", async () => {
         const {client, connector} = await open();
+        const first = await run(connector, relay());
+        if (first?.ok !== true) throw new Error("expected a provider");
         chat = "404-model";
-        const result = await run(connector, relay({model: {id: "mine", contextWindow: 16_000}}));
-        expect(result).toMatchObject({ok: false, failure: "model", model: "mine"});
+        const result = await run(connector, relay({key: "", model: {id: "mine", contextWindow: 16_000}}));
+        expect(result).toMatchObject({ok: false, failure: "model", model: "mine", provider: first.provider});
         if (result?.ok !== false || result.provider === null) throw new Error("expected a provider");
         const gone = await client.modelsByReference({references: [`${result.provider}/mine`]});
         expect(gone.ok && gone.value[0]!.row).toBeNull();
@@ -169,11 +174,38 @@ describe("接不上（输出 10 到 13）", () => {
         expect(kept.ok && kept.value[0]!.row).not.toBeNull();
     });
 
-    it("修好以后不重贴密钥就能接上（验收 2 的后半）", async () => {
-        const {connector} = await open();
+    it("没接上的不留：同样的内容再接一次就成，设置里只有一家；原来就接好的那一家出了错还在", async () => {
+        const {client, connector} = await open();
         chat = "429";
         expect(await run(connector, relay())).toMatchObject({ok: false, failure: "busy"});
-        expect(await run(connector, relay({key: ""}))).toMatchObject({ok: true});
+        expect((await snapshotOf(client)).providers).toEqual([]);
+        expect(await run(connector, relay())).toMatchObject({ok: true});
+        chat = "429";
+        expect(await run(connector, relay({key: ""}))).toMatchObject({ok: false, failure: "busy", provider: expect.any(String)});
+        expect((await snapshotOf(client)).providers).toHaveLength(1);
+    });
+
+    it("接到一半作废：新建的那一家收回；马上又接同一家时，作废的那次不会把后一次正在用的删掉", async () => {
+        const {client, connector} = await open();
+        const first = new AbortController();
+        const listed = Promise.withResolvers<void>();
+        const abandoned = connector.connect(relay(), {signal: first.signal, progress: ({phase}) => {
+            if (phase === "checking") listed.resolve();
+        }});
+        await listed.promise;
+        first.abort();
+        const [gone, second] = await Promise.all([abandoned, run(connector, relay())]);
+        expect(gone).toBeNull();
+        expect(second).toMatchObject({ok: true});
+        expect((await snapshotOf(client)).providers).toHaveLength(1);
+
+        const {client: other, connector: again} = await open();
+        const only = new AbortController();
+        const alone = again.connect(relay(), {signal: only.signal, progress: ({phase}) => {
+            if (phase === "checking") only.abort();
+        }});
+        expect(await alone).toBeNull();
+        expect((await snapshotOf(other)).providers).toEqual([]);
     });
 
     it("拒绝连接：network；本机服务连不上是 local", async () => {

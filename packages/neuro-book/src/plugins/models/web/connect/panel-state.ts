@@ -3,7 +3,7 @@
  * 填到一半的内容还在；刷新不保留。纯逻辑加 `shallowRef`，组件只读 `view` 与调方法，Lab 与测试都直接建它。
  *
  * - 一次只有一次连接在途：换一家、返回、再点一次都让旧的作废（`AbortController`），迟到的结果不改界面。已写下的设置留着。
- * - 密钥只在内存里；共用流程报告已经存下后清掉。
+ * - 密钥只在内存里；共用流程报告已经存下后清掉。没接上时留在框里，用户改一处就能再试。
  * - 接好了没有不由这里说：“开始用”只把主力绑上，宿主看快照里主力绑上了才拿掉面板（输出 7 与“时序与寿命”）。
  */
 
@@ -286,6 +286,13 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         };
     }
 
+    /** 中转站与本机：再接时沿用这个面板建过、还在设置里的那一家。 */
+    function remember(target: string, provider: string | null): void {
+        if (target !== LOCAL_TARGET && target !== RELAY_TARGET) return;
+        if (provider === null) created.delete(target);
+        else created.set(target, provider);
+    }
+
     async function connect(): Promise<void> {
         const current = view.value;
         if (current.target === null || current.phase !== "idle") return;
@@ -304,10 +311,12 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }});
         if (result === null || mine.signal.aborted) return;
         inflight = null;
-        if (result.provider !== null && (target === LOCAL_TARGET || target === RELAY_TARGET)) created.set(target, result.provider);
+        remember(target, result.provider);
         if (!result.ok) {
-            const keySaved = view.value.keySaved || result.keySaved;
-            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
+            // 密钥不对时框里留着刚贴的那一把，也不写“已经填过”：存着的就是这一把错的。
+            const wrongKey = result.failure === "auth";
+            const keySaved = !wrongKey && (result.provider === null ? false : view.value.keySaved || result.keySaved);
+            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, keySaved, ...(result.keySaved && !wrongKey ? {draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
         patch({phase: "idle", page: "pick-model", direction: "forward", connected: {provider: result.provider, row: result.model}, chosen: result.model, keySaved: true, draft: {...view.value.draft, key: ""}, bindFailed: false});
@@ -326,17 +335,33 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         inflight = mine;
         patch({detect: {state: "running"}});
         const prepared = await connector.prepare(request, {signal: mine.signal});
-        if (prepared === null || mine.signal.aborted) return;
+        if (prepared === null) return;
+        if (mine.signal.aborted) {
+            if (prepared.ok) await prepared.discard();
+            return;
+        }
         if (!prepared.ok) {
             patch({detect: null, failure: prepared.failure, raw: prepared.raw, ...(prepared.keySaved ? {keySaved: true, draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
-        if (prepared.provider !== null && (current.target === LOCAL_TARGET || current.target === RELAY_TARGET)) created.set(current.target, prepared.provider);
+        const target = current.target;
+        remember(target, prepared.provider);
+        /** 四种格式都不通、或试到一半作废：新建的那一家不留。 */
+        const discard = async (): Promise<void> => {
+            await prepared.discard();
+            const kept = (await snapshot())?.providers.some((provider) => provider.id === prepared.provider) === true;
+            if (!kept && created.get(target) === prepared.provider) created.delete(target);
+        };
         const modelId = current.draft.modelName.trim();
         const result = await remote.detectApi({provider: prepared.provider, ...(modelId === "" ? {} : {model: modelId})});
-        if (mine.signal.aborted) return;
-        inflight = null;
+        if (mine.signal.aborted) {
+            await discard();
+            return;
+        }
         if (!result.ok) {
+            await discard();
+            if (mine.signal.aborted) return;
+            inflight = null;
             patch({detect: {state: "none", reason: result.code}});
             return;
         }
@@ -347,6 +372,9 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }
         const working = result.value.results.find((row) => row.ok);
         if (working === undefined) {
+            await discard();
+            if (mine.signal.aborted) return;
+            inflight = null;
             const first = result.value.results.find((row) => row.api === api) ?? result.value.results[0];
             patch({detect: {state: "none", reason: first === undefined ? "" : first.status === null ? first.code ?? first.message : `${String(first.status)} ${first.message}`.trim()}});
             return;
