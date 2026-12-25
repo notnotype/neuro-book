@@ -7,7 +7,7 @@ import {describe, expect, test} from "bun:test";
 
 import type {SessionIndexEntry} from "@notnotype/nb-harness/kernel/contracts";
 
-import {sessionPage, sessionsById} from "./session-catalog";
+import {SESSION_TREE_MAX, sessionPage, sessionsById, sessionTree} from "./session-catalog";
 
 function entry(id: string, at: number, over: Partial<SessionIndexEntry> = {}): SessionIndexEntry {
     return {id, profile: "writer", project: "book", title: `标题 ${id}`, description: null, archived: false, background: false, createdAt: at, lastActivityAt: at, turns: 0, throughSeq: 1, ...over};
@@ -89,5 +89,46 @@ describe("一批顶层会话（输出 34）", () => {
         const started = performance.now();
         sessionPage(entries, {project: "book", query: "标题", limit: 50});
         expect(performance.now() - started).toBeLessThan(50);
+    });
+});
+
+describe("一个会话所在的树（输出 34）", () => {
+    const shape = (entries: readonly SessionIndexEntry[], id: string, limit?: number) => sessionTree(entries, id, limit).map((item) => [item.entry.id, item.updatedAt]);
+
+    test("从树里任一个会话取到的都是整棵：根排第一，其余按自己与后代的最近活动倒序；归档、后台的与它们以下的不在", () => {
+        const entries = [
+            entry("a", 10), entry("b", 90),
+            child("a1", 20, "a"), child("a2", 30, "a"), child("a11", 40, "a1"),
+            child("gone", 50, "a", {archived: true}), child("below-gone", 60, "gone"), child("hidden", 70, "a", {background: true}),
+        ];
+        const whole = [["a", 40], ["a11", 40], ["a1", 40], ["a2", 30]];
+        expect(shape(entries, "a")).toEqual(whole);
+        expect(shape(entries, "a11")).toEqual(whole);
+        expect(shape(entries, "missing")).toEqual([]);
+    });
+
+    test("父会话归档了：断开处当根，不把它挂到更上面；自己归档的会话照样取得到自己", () => {
+        const entries = [entry("a", 1), child("a1", 2, "a", {archived: true}), child("a11", 3, "a1"), child("a111", 4, "a11")];
+        expect(shape(entries, "a11")).toEqual([["a11", 4], ["a111", 4]]);
+        expect(shape(entries, "a1")[0]).toEqual(["a", 4]);
+    });
+
+    test("超过上限：近的先留，留下的每一个都能走到根；请求的旧会话与它的祖先总在", () => {
+        const recent = Array.from({length: SESSION_TREE_MAX}, (_, index) => child(`n${String(index)}`, 1000 + index, "root"));
+        // 最近的一个挂在很旧的中间会话下面：要留它，中间的也得留。
+        const entries = [entry("root", 1), child("old", 2, "root"), child("deep", 5000, "old"), child("stale", 3, "root"), child("asked", 4, "stale"), ...recent];
+        const found = sessionTree(entries, "asked");
+        const ids = new Set(found.map((item) => item.entry.id));
+        expect(found).toHaveLength(SESSION_TREE_MAX);
+        expect(["root", "stale", "asked", "old", "deep", "n199"].every((id) => ids.has(id))).toBe(true);
+        expect(ids.has("n0")).toBe(false);
+        expect(found.slice(1).every((item) => item.entry.caller?.kind === "session" && ids.has(item.entry.caller.id))).toBe(true);
+        // 只剩一个位置时，要两个位置的跳过，换下一个放得下的。
+        expect(shape([entry("r", 1), child("mid", 2, "r"), child("leaf", 9, "mid"), child("near", 5, "r")], "r", 2).map(([id]) => id)).toEqual(["r", "near"]);
+    });
+
+    test("记录里的派出关系成环时不死循环", () => {
+        const entries = [child("a", 1, "b"), child("b", 2, "a")];
+        expect(sessionTree(entries, "a").map((item) => item.entry.id).sort()).toEqual(["a", "b"]);
     });
 });

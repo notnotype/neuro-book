@@ -16,15 +16,18 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - Codex 视图：输入框旁能选模型与思考等级，只列你的账号用得了的；每场对话各记各的，换了从下一句起用。
 - Codex 视图：输入框旁的“Codex 额度”按钮，随手看每个额度窗口用了多少、什么时候重置。
 - 设置的“外部 Agent”页多了 Codex 一段：能不能用、版本、登录的账号与套餐、新对话默认的模型与思考等级、剩余额度。额度由你电脑上的 Codex 自己去取，NeuroBook 不读它的登录凭据。
+- 资源管理器的“会话”里能看到子会话了：展开派过子会话的主会话，第一行是收着的“子会话”，点开逐级看各个子会话和它们的文件。对话切到某个子会话时，列表会自动展开并定位到它（[#277](https://github.com/notnotype/neuro-book/issues/277)，参考 [@Danieldexter](https://github.com/Danieldexter) 的实现）。
 
 ### 改动
 
 - Codex 视图：Codex 直接在作品目录里干活（没绑作品时在用户主目录），能用自己的工具写代码、运行命令、改文件，不再是只读沙箱。它与你的 Codex 记忆仍然互相隔离。
 - 作品的世界是旧格式时，Agent 会说明先关闭、备份再用 `nbook migrate` 转换，你让它做时它也可以直接运行。
 - 写用户目录里的文件、运行代码的审批都能选“本会话都批准”和“以后都允许”。
+- 打开很长的对话快多了：先显示最近几轮，其余在后台补齐，更早的往上翻时再接着出，正在读的位置不动。补齐之前先不能发送、答复或改写历史，免得漏掉更早的待答事项（[#276](https://github.com/notnotype/neuro-book/issues/276)，参考 [@Danieldexter](https://github.com/Danieldexter) 的实现）。
 
 ### 修复
 
+- 手机宽度下，点活动栏或入口能打开放不下而被自动收起的侧栏与对话：它临时盖住编辑区，选中文件或点“返回正文”就回到编辑器，窗口放宽后恢复原来的布局（[#283](https://github.com/notnotype/neuro-book/issues/283), [#284](https://github.com/notnotype/neuro-book/pull/284) by [@Danieldexter](https://github.com/Danieldexter)）。
 - Windows 上用 `nbook migrate` 转换旧世界不再报“EPERM: operation not permitted, fsync”而中断。（[#285](https://github.com/notnotype/neuro-book/issues/285)）
 - 一两千拍的作品能打开整张因果图了：不再报栈溢出，排版也快了几倍。这样的大图连线交叉会多一些。（[#286](https://github.com/notnotype/neuro-book/issues/286)）
 - 设定目录：一层超过 100 项时，点“再显示”没有反应，后面的设定看不到。现在点了就接着列，滚到接近末尾也会自己接着列；子条目那一层同样能点。（[#287](https://github.com/notnotype/neuro-book/issues/287)）

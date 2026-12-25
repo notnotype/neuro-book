@@ -182,6 +182,46 @@ export function sessionPage(entries: readonly SessionIndexEntry[], query: Sessio
     return {items, nextCursor: rest.length > items.length && last !== undefined ? encodeCursor(last.updatedAt, last.entry.id) : null, total: matched.length};
 }
 
+/** 一棵会话树至多交回几个会话（输出 34）。 */
+export const SESSION_TREE_MAX = 200;
+
+/**
+ * 一个会话所在的树（输出 34）：沿 `caller` 往上找到根，交回根与它各级可见的后代，根排第一，其余按 `updatedAt` 倒序。归档、后台、没有
+ * 索引的父会话让链在那里断开，断开处以下的那一个当根。超过 `limit` 时先留根、请求的会话与两者之间的祖先，再按自己的最近活动补；
+ * 补一个就连它缺的祖先一起补，放不下的跳过，所以交回的每一个都能从根走到。请求的会话没有索引时是空的。
+ */
+export function sessionTree(entries: readonly SessionIndexEntry[], id: string, limit: number = SESSION_TREE_MAX): readonly PagedSession[] {
+    const asked = entries.find((entry) => entry.id === id);
+    if (asked === undefined) return [];
+    const visible = entries.filter((entry) => entry === asked || (!entry.archived && !entry.background));
+    const byId = new Map(visible.map((entry) => [entry.id, entry]));
+    /** 从 `entry` 往上到 `until` 认的会话为止（不含它），近的在前；断链或成环时走到头。 */
+    const upTo = (entry: SessionIndexEntry, until: (id: string) => boolean): {readonly chain: readonly SessionIndexEntry[]; readonly reached: boolean} => {
+        const chain = [entry];
+        const seen = new Set([entry.id]);
+        for (let parent = parentOf(entry); parent !== undefined && !seen.has(parent); parent = parentOf(chain.at(-1)!)) {
+            if (until(parent)) return {chain, reached: true};
+            const next = byId.get(parent);
+            if (next === undefined) break;
+            seen.add(parent);
+            chain.push(next);
+        }
+        return {chain, reached: false};
+    };
+    const path = upTo(asked, () => false).chain;
+    const root = path.at(-1)!;
+    const kept = new Map(path.map((entry) => [entry.id, entry]));
+    for (const entry of [...visible].sort((a, b) => b.lastActivityAt - a.lastActivityAt || (a.id < b.id ? 1 : -1))) {
+        if (kept.size >= limit) break;
+        if (kept.has(entry.id)) continue;
+        const {chain, reached} = upTo(entry, (parent) => kept.has(parent));
+        if (reached && kept.size + chain.length <= limit) for (const item of chain) kept.set(item.id, item);
+    }
+    const latest = latestActivity(visible);
+    const rest = [...kept.values()].filter((entry) => entry !== root).map((entry): PagedSession => ({entry, updatedAt: latest.get(entry.id)!}));
+    return [{entry: root, updatedAt: latest.get(root.id)!}, ...rest.sort((a, b) => b.updatedAt - a.updatedAt || (a.entry.id < b.entry.id ? 1 : -1))];
+}
+
 /** 按 id 取（输出 34）：不受分页范围限制，没有索引的略过。 */
 export function sessionsById(entries: readonly SessionIndexEntry[], ids: readonly string[]): readonly PagedSession[] {
     const latest = latestActivity(entries.filter((entry) => !entry.archived && !entry.background));

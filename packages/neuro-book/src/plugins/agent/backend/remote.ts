@@ -33,7 +33,7 @@ import type {OpenFolderResult} from "./skills/folder";
 import type {SkillInstaller} from "./skills/install";
 import {HOST_SLASH_NAMES} from "./slash-commands";
 import type {SessionRelations} from "./subagents/relations";
-import {sessionPage, sessionsById, type PagedSession, type SessionCatalog} from "./session-catalog";
+import {sessionPage, sessionsById, sessionTree, type PagedSession, type SessionCatalog} from "./session-catalog";
 import {fitTree, TREE_PUSH_MS, type SubagentTree} from "./subagents/tree";
 
 type Contract = typeof agentSessionsContract;
@@ -241,12 +241,12 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const listed = await service.list(filter);
             return listed.ok ? context.ok(listed.value.map(listedSession)) : context.fail(listed.code, listed.detail as undefined);
         },
-        page: async ({project, query, cursor, limit, ids}, context) => {
+        page: async ({project, query, cursor, limit, ids, tree: treeOf}, context) => {
             const all = await options.catalog.entries();
             if (!all.ok) return context.fail(all.code, all.detail as undefined);
             let found: {readonly items: readonly PagedSession[]; readonly nextCursor: string | null; readonly total: number};
-            if (ids !== undefined) {
-                const items = sessionsById(all.value, ids);
+            if (ids !== undefined || treeOf !== undefined) {
+                const items = ids !== undefined ? sessionsById(all.value, ids) : sessionTree(all.value, treeOf!);
                 found = {items, nextCursor: null, total: items.length};
             } else {
                 const paged = sessionPage(all.value, {...(project === undefined ? {} : {project}), ...(query === undefined ? {} : {query}), ...(cursor === undefined ? {} : {cursor}), limit: limit ?? SESSION_PAGE_DEFAULT});
@@ -318,6 +318,19 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const {items, cut} = pageOfItems(events.slice(from));
             return {items, more: cut, next: from + items.length};
         }, (code) => context.fail(code as "open-failed")) as never,
+        pathPage: async ({sessionId, leaf, limit}, context) => {
+            try {
+                const page = await view(sessionId).pathPage({...(leaf === undefined ? {} : {leaf}), ...(limit === undefined ? {} : {limit})});
+                if (page === null) return context.fail("unknown-node");
+                // 从最近的事件开始按字节取，不能先截掉页尾。字节截断时沿最早保留事件的父节点接着读。
+                const {items, cut} = pageOfItems([...page.events].reverse());
+                const next = cut ? page.events[page.events.length - items.length]!.parent : page.next;
+                return context.ok({items: items.reverse(), next});
+            } catch (error) {
+                if (error instanceof SessionUnavailable) return context.fail(error.code as "open-failed");
+                throw error;
+            }
+        },
         treeNodes: ({sessionId, afterSeq}, context) => whole(async () => {
             const page = await view(sessionId).treeNodes(afterSeq === undefined ? undefined : {afterSeq});
             // 内核按个数分页，通道按字节：中文标签 2,000 个节点就超了。多出来的放下一页，游标跟着往回收。
