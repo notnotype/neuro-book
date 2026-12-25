@@ -11,6 +11,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - Codex 视图：输入框旁的“Codex 额度”按钮，随手看每个额度窗口用了多少、什么时候重置。
 - 设置的“外部 Agent”页多了 Codex 一段：能不能用、版本、登录的账号与套餐、新对话默认的模型与思考等级、剩余额度。额度由你电脑上的 Codex 自己去取，NeuroBook 不读它的登录凭据。
 
+### 修复
+
+- 手机宽度下，点活动栏或入口能打开放不下而被自动收起的侧栏与对话：它临时盖住编辑区，选中文件或点“返回正文”就回到编辑器，窗口放宽后恢复原来的布局（[#283](https://github.com/notnotype/neuro-book/issues/283), [#284](https://github.com/notnotype/neuro-book/pull/284) by [@Danieldexter](https://github.com/Danieldexter)）。
+
 ## [0.21.3] - 2026-12-24
 
 ### 不兼容的改动

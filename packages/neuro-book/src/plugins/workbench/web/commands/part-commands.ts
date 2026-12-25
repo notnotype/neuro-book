@@ -4,7 +4,9 @@
  * （命令面板对普通候选执行 `{}`），`hidden` 省略时按“可见”切换。
  */
 
+import type {PanelName} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
+import {nextTick} from "vue";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
@@ -52,6 +54,12 @@ const TEXT = {
 
 const DONE: CommandResult<null> = {ok: true, value: null};
 
+/** 场景的临时状态改完后显示这个区域：窄窗口里放不下时临时展示（docs/specs/ui/workbench-layout.md 输出 10）。场景投影由监听在下一次刷新时交给 store，先等它。 */
+export async function presentInScene(store: LayoutDocStore, region: PanelName): Promise<void> {
+    await nextTick();
+    store.actions.presentRegion(region);
+}
+
 export function partCommands(
     layout: () => LayoutDocStore | null,
     quickPick: QuickPick,
@@ -84,10 +92,12 @@ export function partCommands(
                     const sceneId = scenes.state.activeSceneId;
                     if (part === "panel") {
                         scenes.actions.setScenePanelOpen(sceneId, !nextHidden);
+                        if (!nextHidden) await presentInScene(store, part);
                         return DONE;
                     }
                     if (part === "sidebar") {
                         scenes.actions.setSceneSidebarHidden(sceneId, nextHidden);
+                        if (!nextHidden) await presentInScene(store, part);
                         return DONE;
                     }
                     // 右栏在浮动 Agent 的场景里只放按需打开的视图：显示就是打开第一个，藏起就是收起。没有这样的视图时照旧改 IDE 的布局。
