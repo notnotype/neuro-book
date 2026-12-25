@@ -3,7 +3,7 @@
  * 交回归一并清洗过的卡、报告或失败码；同一份字节两次得到相同的结果。报告只给码与数据，文字由界面写。
  */
 
-import {cleanText, plainName} from "./clean";
+import {cleanText, openingTitle, plainName} from "./clean";
 import type {Removed, RemovedGroup} from "./clean";
 import {readFrontend, splitPages} from "./frontend";
 import type {CardFrontendManifest} from "./frontend";
@@ -277,7 +277,7 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
         description: field("description"),
         personality: field("personality"),
         scenario: field("scenario"),
-        openings: kept.map((item) => ({title: plainName(item.split("\n").find((line) => line.trim() !== "") ?? "", 24), text: item})),
+        openings: kept.map((item) => ({title: openingTitle(item), text: item})),
         examples: field("mes_example"),
         instructions: [field("system_prompt"), field("post_history_instructions")].filter((item) => item !== "").join("\n\n"),
         creatorNotes: field("creator_notes"),

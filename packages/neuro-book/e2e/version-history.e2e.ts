@@ -55,9 +55,16 @@ test("改过的章：右键打开版本历史，旧版与现在对照着看，�
     await page.keyboard.press("ControlOrMeta+s");
     await expect.poll(() => readFile(manuscript, "utf8")).toContain("她把伞留在了门口。");
 
+    // 正文工具栏缺省不显示：标题右端的“⋯”里就有，不用先知道右键。
+    const dialog = page.locator("[data-version-dialog]");
+    await page.locator("[data-editor-group-head-active]").getByRole("button", {name: "更多操作"}).click();
+    await page.getByRole("menuitem", {name: "版本历史"}).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
     await chapter.click({button: "right"});
     await page.getByRole("menuitem", {name: "版本历史"}).click();
-    const dialog = page.locator("[data-version-dialog]");
     const rows = dialog.locator("[data-version-row]");
     // 改之前的样子与刚存下的一版。
     await expect(rows).toHaveCount(2);
@@ -72,6 +79,10 @@ test("改过的章：右键打开版本历史，旧版与现在对照着看，�
 
     // 恢复也记一版：恢复前的那一版还在，再点它就换回来。
     await expect(rows).toHaveCount(3);
+    // 恢复成的内容与最初那版相同，“现在”只写在最新的一版，最初那版照样有字数。
+    await expect(rows.filter({hasText: "现在"})).toHaveCount(1);
+    await expect(rows.first()).toContainText("现在");
+    await expect(rows.last()).toContainText("3 字");
     await rows.nth(1).click();
     await dialog.locator("[data-version-restore]").click();
     await expect.poll(() => readFile(manuscript, "utf8")).toContain("她把伞留在了门口。");

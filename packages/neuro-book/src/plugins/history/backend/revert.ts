@@ -130,6 +130,7 @@ export class Reverter {
 
     /**
      * 这份文件的版本，新的在前。改名之前的也在（时间线跟着改名走）。内容没存的、删除之后的、与上一版内容相同的不列。
+     * 磁盘上现在的正文与几版都相同时（恢复回早先的一版），只有最新的那一版算“现在”。
      */
     async versions(path: string, dialects: DialectTable): Promise<FileVersions> {
         const timeline = await this.#history.timeline(path, {followRenames: true, limit: VERSION_ENTRIES});
@@ -154,7 +155,7 @@ export class Reverter {
         for (const item of kept.toReversed()) {
             if (versions.length === MAX_VERSIONS) break;
             const text = textOf(await this.#history.snapshotBody(item.hash));
-            if (text !== null) versions.push({ref: item.ref, at: item.at, source: item.source, words: countWords(text, dialects), current: item.hash === now});
+            if (text !== null) versions.push({ref: item.ref, at: item.at, source: item.source, words: countWords(text, dialects), current: item.hash === now && !versions.some((version) => version.current)});
         }
         return {available: true, versions};
     }

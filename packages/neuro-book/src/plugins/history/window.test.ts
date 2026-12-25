@@ -273,6 +273,10 @@ describe("版本历史", () => {
 
         expect(await at.revert.restore("project://章.md", first.ref)).toEqual({status: "restored"});
         expect(await disk(at, "章.md")).toBe(original);
+        // 内容与最初那版相同，只有最新的一版算“现在”；最初那版照样有字数。
+        const all = await at.versions("章.md");
+        expect(all.map((version) => version.current)).toEqual(all.map((_, index) => index === 0));
+        expect(all.at(-1)!.words).toBe(15);
         await until(at, "编辑器显示恢复后的正文", () => document.text.value === original);
         expect(document.dirty.value).toBe(false);
 

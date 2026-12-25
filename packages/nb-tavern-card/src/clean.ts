@@ -170,6 +170,10 @@ function cleanOnce(source: string, charName: string, removed: Removed[], unknown
         for (const [tag, group] of BLOCK_TAGS) text = stripBlocks(text, tag, group, removed);
         if (text === before) break;
     }
+    text = text.replace(/<!doctype(?=[\s>])[^<>]{0,400}>/giu, (raw) => {
+        removed.push({group: "markup", source: raw});
+        return "";
+    });
     text = text.replace(/^[ \t]*@@[a-z_][^\n]{0,2000}$/gimu, (raw) => {
         removed.push({group: "scripts", source: raw.slice(0, SAMPLE_MAX)});
         return "";
@@ -222,6 +226,21 @@ export function fillUser(text: string, user: string): string {
 }
 
 const BIDI_AND_CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu;
+
+/** 一段开场的标题：头一个有字的行，至多这么多字。 */
+const OPENING_TITLE_MAX = 24;
+
+/** 拆成一个个字，`{{user}}` 整个算一个：截短时不会从它中间断开，半截的占位符换不成名字，会原样露给人看。 */
+export function lettersOf(text: string): string[] {
+    return text.match(/\{\{user\}\}|./gsu) ?? [];
+}
+
+export function openingTitle(opening: string): string {
+    const line = opening.split("\n").find((item) => item.trim() !== "") ?? "";
+    const whole = plainName(line, Number.POSITIVE_INFINITY);
+    const parts = lettersOf(whole);
+    return parts.length <= OPENING_TITLE_MAX ? whole : `${parts.slice(0, OPENING_TITLE_MAX - 1).join("")}…`;
+}
 
 /** 卡给的名字：单行，去掉控制字符与改变书写方向的字符，超长截短（docs/specs/roleplay/untrusted-text.md 输出 13）。 */
 export function plainName(raw: string, max = 80): string {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {Button, DropdownMenu, IconButton, OverlayScrollbar} from "@notnotype/nb-ui/components";
+import {fillUser} from "@notnotype/nb-tavern-card";
 import {computed, ref} from "vue";
 
 import type {CardSummary, GameSummary, Library} from "../../shared/contracts";
@@ -79,7 +80,7 @@ const byline = (card: CardSummary): string => [card.creator, ...card.tags.slice(
                                     </DropdownMenu>
                                 </div>
                                 <p class="rp-plate__byline">{{ byline(card) }}</p>
-                                <p class="rp-plate__excerpt">{{ card.excerpt }}</p>
+                                <p class="rp-plate__excerpt">{{ fillUser(card.excerpt, text("start.defaultPlayer")) }}</p>
                                 <p class="rp-plate__facts">{{ text("shelf.openings", {count: card.openings}) }} · {{ text("shelf.entries", {count: card.entries}) }}</p>
                                 <div class="rp-plate__foot">
                                     <Button v-if="latest(card.id)" size="sm" variant="accent" data-rp-resume @click="emit('resume', latest(card.id)!.id)">{{ text("shelf.resume") }}</Button>

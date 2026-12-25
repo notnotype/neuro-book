@@ -2,6 +2,8 @@
  * 一局的段树：当前走向、并列的几段、各走向的末尾（docs/specs/roleplay/trial.md 的“术语与参与者”“状态与转换”）。纯函数。
  */
 
+import {lettersOf, USER_MACRO} from "@notnotype/nb-tavern-card";
+
 import type {Game, GameNode} from "./store";
 
 const byId = (game: Game): Map<string, GameNode> => new Map(game.nodes.map((node) => [node.id, node]));
@@ -61,6 +63,6 @@ export const roundsOf = (path: readonly GameNode[]): number => path.filter((node
 
 export function excerptOf(text: string, max = 48): string {
     const line = text.replace(/\s+/gu, " ").trim();
-    const letters = [...line.slice(0, max * 2 + 2)];
+    const letters = lettersOf(line.slice(0, (max + 1) * USER_MACRO.length));
     return letters.length <= max ? letters.join("") : `${letters.slice(0, max).join("")}…`;
 }

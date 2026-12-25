@@ -66,7 +66,9 @@ export function memoryVersions(options: {readonly english?: boolean; readonly em
         versions: async () => {
             await pause();
             if (options.broken === true) return null;
-            const versions = kept.map((item): FileVersion => ({ref: item.ref, at: item.at, source: item.source, words: item.text.slice(HEAD.length).replace(/\s/gu, "").length, current: item.text === now()}));
+            // 内容相同的几版里只有最新的一版是“现在”，同真实的来源。
+            const current = kept.findLast((item) => item.text === now());
+            const versions = kept.map((item): FileVersion => ({ref: item.ref, at: item.at, source: item.source, words: item.text.slice(HEAD.length).replace(/\s/gu, "").length, current: item === current}));
             return {available: options.available !== false, versions: options.available === false ? [] : versions.toReversed()};
         },
         text: async (_address, ref) => {

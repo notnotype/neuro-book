@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {CARD_LIMITS, cleanText, plainName, readCard} from "../src";
+import {CARD_LIMITS, cleanText, fillUser, openingTitle, plainName, readCard} from "../src";
 import type {CardResult} from "../src";
 import {buildCardPng, SAMPLE_CARD} from "../src/testing/build-card";
 
@@ -113,6 +113,23 @@ describe("清洗", () => {
         const result = clean("{{char}}与{{user}}{{// 注释}}{{setvar::a::1}}，{{random::红::蓝}}，{{roll 1d6}}，{{time}}");
         expect(result.text).toBe("沈栖与{{user}}，（任选其一：红、蓝），（掷骰：1d6），{{time}}");
         expect(result.unknownMacros).toEqual(["{{time}}"]);
+    });
+
+    it("整页 HTML 写的开场：文档声明与标签一起去掉，只留正文；只是提到它的句子不动", () => {
+        const page = '<!DOCTYPE html>\n<html><head><style>p{}</style></head><body><p>灯亮了。</p></body></html>';
+        expect(clean(page).text.trim()).toBe("灯亮了。");
+        expect(clean('<!doctype HTML PUBLIC "-//W3C//DTD XHTML 1.0//EN"\n "http://www.w3.org/TR/xhtml1.dtd"><p>灯亮了。</p>').text.trim()).toBe("灯亮了。");
+        expect(clean("先写 <!doctype 再写别的").text).toBe("先写 <!doctype 再写别的");
+        expect(read(v2({first_mes: page})).card.openings).toEqual([{title: "灯亮了。", text: "灯亮了。"}]);
+    });
+
+    it("开场标题至多 24 字，`{{user}}` 算一个字，不从它中间断开", () => {
+        for (let lead = 15; lead <= 26; lead += 1) {
+            const title = openingTitle(`\n${"长".repeat(lead)}{{user}}推开了那扇很久没有人碰过的门。`);
+            expect(title.replaceAll("{{user}}", "").includes("{")).toBe(false);
+            expect([...fillUser(title, "林")].length).toBe(24);
+        }
+        expect(openingTitle("{{user}}来了。\n第二行")).toBe("{{user}}来了。");
     });
 
     it("拼接出来的标签与宏也去掉；没有结束标签的脚本去到末尾", () => {

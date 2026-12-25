@@ -42,8 +42,8 @@ describe("版本历史窗口", () => {
     it("按天列版本，写时刻、来源与字数；停在上一版，写出与现在差的字", async () => {
         await render();
         expect(words(one("[data-version-document]"))).toBe("雨夜");
-        expect(rows().map((row) => words(row.children[1] as HTMLElement))).toEqual(["保存", "AI 改动", "保存", "保存", "最初的样子"]);
-        expect(words(rows()[0]!)).toContain("现在");
+        expect(rows().map((row) => words(row.children[1] as HTMLElement))).toEqual(["保存 · 现在", "AI 改动", "保存", "保存", "最初的样子"]);
+        for (const row of rows()) expect(words(row.children[2] as HTMLElement)).toMatch(/^\d+ 字$/u);
         expect(rows()[1]!.getAttribute("aria-selected")).toBe("true");
         expect(all("[data-side='left'] del").map(words).join("")).not.toBe("");
         // AI 加的那一段后来删掉了：整段只在“那时”一侧。
@@ -75,8 +75,18 @@ describe("版本历史窗口", () => {
         await render();
         one("[data-version-restore]").click();
         await flushPromises();
-        expect(rows().map((row) => words(row.children[1] as HTMLElement))).toEqual(["恢复", "保存", "AI 改动", "保存", "保存", "最初的样子"]);
+        expect(rows().map((row) => words(row.children[1] as HTMLElement))).toEqual(["恢复 · 现在", "保存", "AI 改动", "保存", "保存", "最初的样子"]);
         expect(words(one("[data-version-restored]"))).toBe("已恢复，恢复前的样子也在列表里");
+    });
+
+    it("恢复回最初的样子：两版内容相同，“现在”只写在最新的一版，最初那版照样有字数", async () => {
+        await render();
+        rows().at(-1)!.click();
+        await flushPromises();
+        one("[data-version-restore]").click();
+        await flushPromises();
+        expect(rows().map((row) => words(row.children[1] as HTMLElement)).filter((source) => source.includes("现在"))).toEqual(["恢复 · 现在"]);
+        expect(words(rows().at(-1)!.children[2] as HTMLElement)).toBe(words(rows()[0]!.children[2] as HTMLElement));
     });
 
     it("恢复不成：页脚写原因，列表不变，还能再试", async () => {

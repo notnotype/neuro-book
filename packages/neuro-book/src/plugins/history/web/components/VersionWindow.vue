@@ -120,8 +120,8 @@ function onKeydown(event: KeyboardEvent): void {
                             @click="choose(version)"
                         >
                             <span class="version-window__time">{{ timeOf(version) }}</span>
-                            <span class="version-window__source">{{ sourceOf(version) }}</span>
-                            <span class="version-window__words">{{ version.current ? text("window.current") : text("window.words", {count: version.words}) }}</span>
+                            <span class="version-window__source">{{ sourceOf(version) }}<template v-if="version.current"> · {{ text("window.current") }}</template></span>
+                            <span class="version-window__words">{{ text("window.words", {count: version.words}) }}</span>
                         </button>
                     </div>
                 </div>
@@ -204,7 +204,7 @@ function onKeydown(event: KeyboardEvent): void {
 .version-window__panes {
     display: grid;
     flex: 1;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: 248px minmax(0, 1fr);
     min-height: 0;
 }
 

@@ -1,6 +1,6 @@
 /**
  * `nbook.history` 的浏览器入口（docs/specs/workspace/history.md 输出 14–21）：提供撤回与恢复服务 `historyRevertKey`，先结算编辑器里
- * 开着的文档再请项目实例写；另有版本历史窗口（工作台页的浮层）与打开它的命令，命令挂在正文工具栏、编辑器标签与资源管理器的右键。
+ * 开着的文档再请项目实例写；另有版本历史窗口（工作台页的浮层）与打开它的命令，命令挂在编辑区标题的“⋯”、正文工具栏、编辑器标签与资源管理器的右键。
  *
  * 编辑器是可选依赖：没有编辑器的窗口（测试场地、只装了部分插件）里没有要结算的文档，直接撤回。
  */
@@ -12,7 +12,7 @@ import {defineComponent, h, onBeforeUnmount} from "vue";
 
 import {COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {MenuItemDeclaration, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_TAB_CONTEXT_POINT, EDITOR_TOOLBAR_POINT, editorFileTitlesKey} from "nbook/plugins/editor/shared/contracts";
+import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, EDITOR_TOOLBAR_POINT, editorFileTitlesKey} from "nbook/plugins/editor/shared/contracts";
 import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
 import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
@@ -45,6 +45,8 @@ const OPEN_DECLARATION: WrittenCommandDeclaration = {
 
 const item = (declaration: Omit<MenuItemDeclaration, "command" | "label">): MenuItemDeclaration => ({...declaration, command: OPEN_VERSIONS_COMMAND, label: historyText("menu.versions")});
 const TOOLBAR_ITEMS = [{id: "nbook.history.toolbar.versions", declaration: item({section: "history", order: 10, icon: "i-lucide-history", context: "resource"})}];
+/** 正文工具栏缺省不显示，标题右端的“⋯”一直在：收进菜单，不占标题上有限的按钮位。 */
+const TITLE_ITEMS = [{id: "nbook.history.title.versions", declaration: item({section: "history", order: 10, icon: "i-lucide-history", placement: "menu", context: "resource", extensions: [".md"]})}];
 const TAB_ITEMS = [{id: "nbook.history.tab.versions", declaration: item({section: "history", order: 10, context: "resource", extensions: [".md"]})}];
 const EXPLORER_ITEMS = [{id: "nbook.history.explorer.versions", declaration: item({section: "history", order: 10, context: "selection", extensions: [".md"]})}];
 
@@ -60,6 +62,7 @@ export const historyBrowserPlugin: PluginDefinition = {
         contributions: [
             {capability: COMMANDS_POINT, id: OPEN_VERSIONS_COMMAND, declaration: OPEN_DECLARATION},
             ...TOOLBAR_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TOOLBAR_POINT, id, declaration})),
+            ...TITLE_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TITLE_POINT, id, declaration})),
             ...TAB_ITEMS.map(({id, declaration}) => ({capability: EDITOR_TAB_CONTEXT_POINT, id, declaration})),
             ...EXPLORER_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
             {capability: WORKBENCH_OVERLAYS_POINT, id: VERSIONS_OVERLAY, declaration: {}},
@@ -123,6 +126,7 @@ export const historyBrowserPlugin: PluginDefinition = {
                         return {ok: true, value: null};
                     }}},
                     [EDITOR_TOOLBAR_POINT]: menuImplementations(TOOLBAR_ITEMS),
+                    [EDITOR_TITLE_POINT]: menuImplementations(TITLE_ITEMS),
                     [EDITOR_TAB_CONTEXT_POINT]: menuImplementations(TAB_ITEMS),
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(EXPLORER_ITEMS),
                     [WORKBENCH_OVERLAYS_POINT]: {[VERSIONS_OVERLAY]: overlay},

@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 
 import type {CoreSettings, ModelPort, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import {fillUser, LORE_BUDGET, plainName} from "@notnotype/nb-tavern-card";
+import {fillUser, LORE_BUDGET, openingTitle, plainName} from "@notnotype/nb-tavern-card";
 import type {LoreBudget, LoreHit, TavernCard} from "@notnotype/nb-tavern-card";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
@@ -212,7 +212,7 @@ export class RoleplayService {
             description: card.description.slice(0, 4000),
             scenario: card.scenario.slice(0, 2000),
             creatorNotes: card.creatorNotes.slice(0, 4000),
-            openings: card.openings.slice(0, OPENINGS_MAX).map((opening) => ({title: opening.title.slice(0, 200), text: opening.text.slice(0, 3000)})),
+            openings: card.openings.slice(0, OPENINGS_MAX).map((opening) => ({title: openingTitle(opening.text), text: opening.text.slice(0, 3000)})),
         });
     }
 
@@ -1320,7 +1320,7 @@ function written(before: StoredCard["card"], draft: CardDraft): StoredCard["card
         personality: prose(draft.personality),
         scenario: prose(draft.scenario),
         examples: prose(draft.examples),
-        openings: draft.openings.map(prose).map((text) => ({title: plainName(text.split("\n").find((line) => line.trim() !== "") ?? "", 24), text})),
+        openings: draft.openings.map(prose).map((text) => ({title: openingTitle(text), text})),
         entries: draft.entries === null ? before.entries : draft.entries.map(({id, constant, enabled, ...entry}) => ({
             ...(known.get(id ?? "") ?? {id: `lore-${randomUUID()}`, secondary: [], logic: "any" as const, priority: 0}),
             name: plainName(entry.name), keys: [...new Set(entry.keys.map((key) => plainName(key)).filter((key) => key !== ""))], constant, enabled, text: prose(entry.text),
