@@ -33,8 +33,11 @@
         "commands": "Show All Commands",
         "newFile": "New File",
         "newFileWhere": "“New File” in the Explorer title bar",
+        "newChapter": "New Chapter",
+        "newChapterWhere": "“+” in the chapter list header",
         "welcome": "Open Welcome Page",
-        "welcomeWhere": "Help › Welcome"
+        "welcomeWhere": "Help › Welcome",
+        "welcomeInScene": "Work menu › Help › Welcome"
     },
     "page": {
         "missing": "This page is no longer available: the plugin that provided it has stopped",

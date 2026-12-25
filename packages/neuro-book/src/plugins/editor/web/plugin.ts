@@ -23,7 +23,7 @@ import {settingsPage} from "nbook/ui/settings/settings-page";
 import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl, RightEdge} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowCloseKey, windowDesktopKey, windowNavigationKey, windowRescueKey} from "nbook/shared/host";
 import type {SettingDefinition} from "nbook/shared/settings";
@@ -338,9 +338,11 @@ export const editorBrowserPlugin: PluginDefinition = {
             });
             context.signal.addEventListener("abort", stopCommands, {once: true});
             const platform = currentKeyPlatform();
+            const publicState = context.services.require(publicStateKey);
             const tips = () => {
                 void commandsVersion.value;
-                return emptyTips(commands, text, platform);
+                const mode = publicState.read(WORKBENCH_MODE_STATE);
+                return emptyTips(commands, text, platform, mode.status === "ready" && mode.value === "scene" ? "scene" : "ide");
             };
             const titleItems = new MenuItemRegistry(context.declarations.list<EditorTitleItemDeclaration>(EDITOR_TITLE_POINT), context.signal);
             const tabMenuItems = new MenuItemRegistry(context.declarations.list<EditorTabContextItemDeclaration>(EDITOR_TAB_CONTEXT_POINT), context.signal);

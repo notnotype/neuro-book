@@ -33,8 +33,11 @@
         "commands": "显示所有命令",
         "newFile": "新建文件",
         "newFileWhere": "资源管理器标题行的“新建文件”",
+        "newChapter": "新建章节",
+        "newChapterWhere": "章节目录标题行的“+”",
         "welcome": "打开欢迎页",
-        "welcomeWhere": "帮助 › 欢迎"
+        "welcomeWhere": "帮助 › 欢迎",
+        "welcomeInScene": "作品菜单 › 帮助 › 欢迎"
     },
     "page": {
         "missing": "这个页面已经不在了：贡献它的插件停止了",
