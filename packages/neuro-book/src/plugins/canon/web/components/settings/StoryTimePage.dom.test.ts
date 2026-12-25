@@ -25,6 +25,18 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
+async function shown<T extends HTMLElement>(selector: string): Promise<T> {
+    return await vi.waitFor(() => {
+        const found = document.querySelector<T>(selector);
+        expect(found, selector).not.toBeNull();
+        return found!;
+    });
+}
+const click = async (selector: string): Promise<void> => {
+    (await shown<HTMLElement>(selector)).click();
+    await flushPromises();
+};
+
 async function open(values: Record<string, unknown> = {}) {
     const scene = createSettingsPageScene({plugin: "nbook.canon", settings: [calendar, dayOne, fuzzyWords] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, layer: "project", project: {values}, projectTitle: "雾港"});
     const wrapper = mount(StoryTimePage, {props: {context: scene.context, settings: scene.settings}, global: {provide: provideText(port)}, attachTo: document.body});
@@ -45,17 +57,19 @@ async function open(values: Record<string, unknown> = {}) {
             day().blur();
             await flushPromises();
         },
-        /** 打开的窗口里的原文框；窗口传送到 `body`。 */
-        async editSource(entry: string, value: string): Promise<void> {
+        /** 打开编辑窗口、换到源文字；窗口传送到 `body`。 */
+        async openSource(entry: string): Promise<HTMLTextAreaElement> {
             await wrapper.get(entry).trigger("click");
-            await vi.waitFor(() => expect(document.querySelector("textarea[data-story-time-source]")).not.toBeNull());
-            const source = document.querySelector<HTMLTextAreaElement>("textarea[data-story-time-source]")!;
-            source.value = value;
+            await click('[data-testid="cal-source"]');
+            return await shown<HTMLTextAreaElement>("textarea[data-story-time-source]");
+        },
+        async write(source: HTMLTextAreaElement, value: unknown): Promise<void> {
+            source.value = typeof value === "string" ? value : JSON.stringify(value);
             source.dispatchEvent(new Event("input", {bubbles: true}));
             await flushPromises();
         },
         async save(): Promise<void> {
-            [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "保存")!.click();
+            await click("[data-cal-save]");
             await flushPromises();
         },
     };
@@ -84,23 +98,26 @@ describe("StoryTimePage", () => {
         expect(page.book()[dayOne.key]).toMatchObject({year: 1999});
     });
 
-    it("改历法：写错时窗口留着并写原因、不存；写对就存、行上写几个月", async () => {
+    it("改历法：源文字写错时说出原因、存不了；写对就存、行上写几个月，还能改回上一份", async () => {
         const page = await open();
-        await page.editSource("[data-story-calendar-edit]", "{");
-        await page.save();
-        expect(page.book()).toEqual({});
-        expect(document.querySelector("[data-story-time-window]")?.textContent ?? document.body.textContent).toContain("写得不对");
+        const source = await page.openSource("[data-story-calendar-edit]");
+        await page.write(source, "{");
+        expect((await shown("[data-cal-status]")).textContent).toContain("写得不对");
+        expect((await shown<HTMLButtonElement>("[data-cal-save]")).disabled).toBe(true);
         const own = {...GREGORIAN, months: Array.from({length: 10}, (_, index) => ({id: `x${String(index + 1)}`, name: `${String(index + 1)}月`, days: 36})), leap: []};
-        await page.editSource("[data-story-calendar-edit]", JSON.stringify(own));
+        await page.write(source, {calendar: own, dayOne: null, fuzzyWords: null});
         await page.save();
         expect(page.book()).toEqual({[calendar.key]: own});
         expect(page.wrapper.get("[data-story-calendar]").text()).toContain("10 个月");
+        await page.wrapper.get("[data-story-time-undo] button").trigger("click");
+        await flushPromises();
+        expect(page.book()).toEqual({});
     });
 
-    it("改词表：存下后行上写改了几个词", async () => {
+    it("改词表：和历法在同一个窗口里改，存下后行上写改了几个词", async () => {
         const page = await open();
         const own = {words: {几天: {min: 3, max: 5, unit: "day"}}};
-        await page.editSource("[data-story-words-edit]", JSON.stringify(own));
+        await page.write(await page.openSource("[data-story-words-edit]"), {calendar: null, dayOne: null, fuzzyWords: own});
         await page.save();
         expect(page.book()).toEqual({[fuzzyWords.key]: own});
         expect(page.wrapper.get("[data-story-words]").text()).toBe("改了 1 个词");

@@ -10,7 +10,7 @@
  *   所以补上以后不必重建引擎。
  */
 
-import {dayOneProblem, GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type DayOne, type FuzzyProblem} from "@notnotype/nb-time";
+import {dayOneProblem, GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type DayOne, type FuzzyProblem, type Statement} from "@notnotype/nb-time";
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
@@ -38,7 +38,8 @@ import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
 import {canonHints, changePosition, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
 import {boundRank, chapterWithin, changeWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ResolvePosition, type ViewedReads, type ViewGrant} from "./views";
-import {compiledOf, DEFAULT_TIME} from "../time/network";
+import {previewTime, previewWhen, timelineRows, timeRepairs, type PreviewTime, type PreviewWhen, type RawTime, type TimelineRow, type TimeProblems, type TimeRepairRow} from "../time/author";
+import {compiledOf, DEFAULT_TIME, type CalendarSource} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
@@ -80,8 +81,8 @@ export type ServiceEvent =
     | {readonly kind: "reduced"}
     /** 宿主通知某一章（`null` 是全部）的正文变了，正文快照随之更新，版本不变（project.md 输出 25）。 */
     | {readonly kind: "textChanged"; readonly chapter: string | null}
-    /** 章表、登记的 Component 类型、插件诊断的登记、标注种类或登记的标签变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"};
+    /** 章表、登记的 Component 类型、插件诊断的登记、标注种类、登记的标签或时间的设置变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags" | "time"};
 
 /** 诊断声明的完整内容（按 id 排，含所属插件、版本、级别、显示名、键与输入），比较登记前后是否变了用。 */
 function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): string {
@@ -132,7 +133,7 @@ export class WorldFormatOutdatedError extends Error {
  * - `passive`：照常或什么也不做（`status` 带状态与详情；宿主通知章序、正文与登记变了时不发修订、不读文件；停止与订阅照常）。
  */
 export const OUTDATED_STATE_METHODS = {
-    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
+    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "timeline", "previewWhen", "timeRepairs", "previewTime", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
     writes: {sync: ["preview", "previewEntries", "previewEdit"], async: ["publish", "editInPlace", "recordDelta", "recordNote", "editEntries", "revert"]},
     codes: ["outcome", "acquireExclusive"],
     passive: ["world", "outdated", "status", "subscribe", "closeView", "denyView", "auditView", "registerDiagnostics", "reportDataVersion", "externalChanged", "textChanged", "setChapters", "setTime", "setRegistries", "renewExclusive", "releaseExclusive", "breakExclusive", "idle", "stop"],
@@ -833,6 +834,51 @@ export class WorldService {
         const on = line ?? world.positionLine(defaultPosition(world.options.order));
         if (world.lineAt({...defaultPosition(world.options.order), line: on}) === undefined) return "line-not-found";
         return this.#pagedTime(this.#stampOf(world), answerTime(world.time(mode, on), world.options.time ?? DEFAULT_TIME, world.data, query), cursor, limit, {method: "time", query, mode, line: on});
+    }
+
+    /** 作者界面的时间读取落在哪条线上：缺省当前线；这条线读不到时没有。 */
+    #timeLine(world: World, line: string | undefined): string | undefined {
+        const on = line ?? world.positionLine(defaultPosition(world.options.order));
+        return world.lineAt({...defaultPosition(world.options.order), line: on}) === undefined ? undefined : on;
+    }
+
+    /**
+     * 整条线的时间（canon.time 输出 21）：每一拍的起止、第几天、依据与点名的人几岁，分页；整条线的时间待处理只在第一页给。
+     * 只算这一页的依据与年龄。
+     */
+    timeline(query: {readonly line?: string; readonly mode?: Mode; readonly who?: readonly string[]} = {}, cursor?: string, limit = 200): (ReadStamp & {readonly line: string; readonly items: readonly TimelineRow[]; readonly total: number; readonly problems?: TimeProblems; readonly cursor?: string}) | "cursor-stale" | "line-not-found" {
+        const world = this.#world;
+        const [mode, who, line] = [query.mode ?? "actual", query.who ?? [], this.#timeLine(world, query.line)];
+        if (line === undefined) return "line-not-found";
+        const stamp = this.#stampOf(world);
+        const read = timelineRows(world, line, mode, who);
+        const page = this.#page(stamp, read.changes, cursor, limit, {method: "timeline", line, mode, who});
+        if (page === "cursor-stale") return page;
+        return {...stamp, line, items: page.items.map(read.row), total: read.changes.length, ...(cursor === undefined ? {problems: read.problems} : {}), ...(page.next === undefined ? {} : {cursor: page.next})};
+    }
+
+    /** 某一拍的说法换成 `when` 会落在哪、多出与消失哪些时间待处理（canon.time 输出 22）；不写世界。 */
+    previewWhen(input: {readonly change: string; readonly when: readonly Statement[]; readonly line?: string; readonly mode?: Mode}): (ReadStamp & PreviewWhen) | "line-not-found" | "not-found" {
+        const world = this.#world;
+        const line = this.#timeLine(world, input.line);
+        if (line === undefined) return "line-not-found";
+        const result = previewWhen(world, line, input.mode ?? "actual", input.change, input.when);
+        return result === "not-found" ? result : {...this.#stampOf(world), ...result};
+    }
+
+    /** 几条说法各自改成多少能解开打架（canon.time 输出 23）；`statements` 是说法的键，照待处理项里的给。 */
+    timeRepairs(input: {readonly statements: readonly string[]; readonly line?: string; readonly mode?: Mode}): (ReadStamp & {readonly items: readonly TimeRepairRow[]}) | "line-not-found" {
+        const world = this.#world;
+        const line = this.#timeLine(world, input.line);
+        if (line === undefined) return "line-not-found";
+        return {...this.#stampOf(world), items: timeRepairs(world, line, input.mode ?? "actual", input.statements)};
+    }
+
+    /** 换上这份历法、词表与第 1 天会怎样（canon.time 输出 24）：不合法给问题，合法给各条线多出与消失的待处理；不保存。 */
+    previewTime(raw: RawTime, mode: Mode = "actual"): ReadStamp & PreviewTime {
+        const world = this.#world;
+        const lines = [MAIN_LINE, ...lineSummaries(world).filter((line) => line.exists && line.unbuildable === null).map((line) => line.id)];
+        return {...this.#stampOf(world), ...previewTime(world, mode, raw, lines)};
     }
 
     /**
@@ -1818,17 +1864,21 @@ export class WorldService {
             const checked = raw.calendar === undefined ? null : validateCalendar(raw.calendar);
             const diagnostics: ServiceDiagnostic[] = [];
             let calendar: Calendar;
+            let source: CalendarSource;
             if (checked === null) {
                 // 设置里没有历法：用内置公历（设置说明写“不填时用公历”）。“最近一次合法的”只给写了却不合法的时候用，清空以后从头算。
                 this.#lastValidCalendar = null;
                 calendar = GREGORIAN;
+                source = "builtin";
             } else if (checked.ok) {
                 calendar = checked.calendar;
                 this.#lastValidCalendar = calendar;
+                source = "settings";
             } else {
                 if (raw.previous !== undefined && this.#lastValidCalendar === null && validateCalendar(raw.previous).ok) this.#lastValidCalendar = raw.previous;
                 calendar = this.#lastValidCalendar ?? GREGORIAN;
-                diagnostics.push({code: "calendar-invalid", problems: checked.problems, using: this.#lastValidCalendar === null ? "builtin" : "previous"});
+                source = this.#lastValidCalendar === null ? "builtin" : "previous";
+                diagnostics.push({code: "calendar-invalid", problems: checked.problems, using: source});
             }
             // 第 1 天按生效的那份历法校验（设置里的历法不合法时是上一份合法的）；不合法就作废、按没给算（canon.time 输出 20）。
             let dayOne: DayOne | undefined;
@@ -1840,7 +1890,11 @@ export class WorldService {
             const fuzzy = resolveFuzzy(raw.fuzzy, calendar);
             if (fuzzy.problems.length > 0) diagnostics.push({code: "fuzzy-word-invalid", problems: fuzzy.problems});
             this.#timeDiagnostics = diagnostics;
-            this.#world = this.#world.withOptions({...this.#world.options, time: {calendar, fuzzy: fuzzy.table, ...(dayOne === undefined ? {} : {dayOne})}});
+            const time = {calendar, fuzzy: fuzzy.table, source, ...(dayOne === undefined ? {} : {dayOne})};
+            const changed = canonicalJson(time) !== canonicalJson({source: "builtin", ...(this.#world.options.time ?? DEFAULT_TIME)});
+            this.#world = this.#world.withOptions({...this.#world.options, time});
+            // 版本不动，调用方靠这个事件知道范围与诊断要重读（project.md 输出 34）；内容没变时不发。
+            if (changed) this.#emit({kind: "inputChanged", what: "time"});
             return {calendar, valid: checked === null || checked.ok};
         };
         const next = this.#queue.then(run, run);

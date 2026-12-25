@@ -10,7 +10,7 @@ export {lowerStatement, MAX_STATEMENT_QUOTE, validateStatements} from "./stateme
 export type {Basis, ConstraintTemplate, Edge, Endpoint, Lowered, Statement, StatementInvalid, StatementProblem} from "./statements";
 export {assembleNetwork, MAX_CYCLES_PER_COMPONENT, solveNetwork} from "./network";
 export type {AssembledNetwork, Between, Conflict, EndpointInvalid, EventBounds, EventRange, NetworkConstraint, NetworkEventInput, NodeRef, RangeBasis, TimeNetwork} from "./network";
-export {formatRange, formatSpan, formatTick, levelsOf} from "./format";
+export {formatRange, formatSpan, formatTick, lastDayOf, levelsOf, periodOfRange} from "./format";
 export type {FormattedRange, Level, TimeLevels} from "./format";
 export {placementMismatches} from "./mismatch";
 export type {PlacementMismatch} from "./mismatch";
@@ -18,5 +18,7 @@ export {ageAt, browse, BROWSE_LIMIT, calendarSummary, chapterHull, during} from 
 export type {AgeAnswer, BrowsePath, BrowseResult, BrowseUnit} from "./queries";
 export {dateOfDayNumber, dayNumbers, dayOneProblem, dayOneTick} from "./dayone";
 export type {DayNumbers, DayOne} from "./dayone";
+export {repairStatement} from "./repairs";
+export type {StatementRepair} from "./repairs";
 export {readChineseTime, readNumber} from "./reading";
 export type {ChineseReading, ChineseReadingOptions, ReadingRule} from "./reading";

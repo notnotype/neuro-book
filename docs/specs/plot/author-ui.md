@@ -17,7 +17,7 @@ owners:
 
 - 写完自动开始体检、在体检结果上直接记账或放过：体检由作者或 Agent 发起（输出 26），处理发现仍走已有的拍、知情与决策编辑，或交给 Agent。
 - 在界面上按某个人物的视角读世界（[`plot.knowledge`](knowledge.md) 输出 9）：现在只给 Agent（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23h）。
-- 故事时间轴与世界线分叉编辑界面（底层内核字段原样保留）。
+- 故事时间轴、历法编辑与世界线分叉编辑：见 [`plot.timeline-worldlines-ui`](timeline-worldlines-ui.md)。
 - 在故事编排页里增删改活页夹的卷或章结构：卷与章的结构管理仍归活页夹域，故事编排只复用卷章承载树并提供跳往正文编辑器的入口。（planned：删除；章与卷在章节编排里增删改，[`plot.beats`](beats.md) 输出 17）
 - 自动推断因果关系或拦截时间倒置写入：因果连线由作者或 Agent 维护，早于前因只给非阻断提示与行内修正浮层。（planned：删除；因只能早于果是内核的写入规则，[`canon.model`](../canon/model.md) 输出 39）
 - 区分同名的人：两个同名的人在表头写同一个名字。
@@ -62,7 +62,7 @@ owners:
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.ledger` | “伏笔账本”，`order: 20`，图标 `i-lucide-bookmark`，触发 `nbook.plot.open-ledger`，对应 `nbook.plot.ledger` |
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.secrets` | “谁知道什么”，`order: 30`，图标 `i-lucide-eye-off`，触发 `nbook.plot.open-secrets`，对应 `nbook.plot.secrets` |
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.decisions` | “待定与约束”，`order: 40`，图标 `i-lucide-scale`，触发 `nbook.plot.open-decisions`，对应 `nbook.plot.decisions` |
-| 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.workshop` | 故事编排，刷新后恢复（planned：删除，由 `nbook.plot.causalNet` 与 `nbook.plot.arrange` 取代，[`plot.causal-net`](causal-net.md)、[`plot.chapter-arrange`](chapter-arrange.md)） |
+| 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.workshop` | 故事编排，刷新后恢复（planned：删除，由 `nbook.plot.causal-net` 与 `nbook.plot.arrange` 取代，[`plot.causal-net`](causal-net.md)、[`plot.chapter-arrange`](chapter-arrange.md)） |
 | 页面 | `nbook.plot.ledger` | 伏笔账本，刷新后恢复 |
 | 页面 | `nbook.plot.secrets` | 谁知道什么，刷新后恢复 |
 | 页面 | `nbook.plot.decisions` | 待定与约束，刷新后恢复 |

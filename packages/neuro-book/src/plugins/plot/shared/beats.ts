@@ -230,7 +230,16 @@ const methods = {
             volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
             afterChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
             beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+            /** 讲哪条世界线（输出 26）；不给是主线，线不存在时拒绝 `line-not-found`。 */
+            line: Type.Optional(Type.String({minLength: 1})),
         }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 改一章讲哪条世界线（输出 26）；`main` 是主线，线不存在时拒绝 `line-not-found`。 */
+    setChapterLine: {
+        input: Type.Object({chapterId: Type.String({minLength: 1}), line: Type.String({minLength: 1})}, {additionalProperties: false}),
         output: BinderMutationResultSchema,
         effect: "write",
         errors,
@@ -317,7 +326,7 @@ const methods = {
 
 export const plotBeatsContract = defineRemoteService({
     id: "nbook.plot/beats",
-    version: 1,
+    version: 2,
     provider: "project",
     callers: ["browser", "server"],
     methods,

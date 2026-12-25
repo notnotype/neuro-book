@@ -27,7 +27,7 @@ import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
 import {BAG_COMPONENT, BUILTIN_COMPONENTS, componentsPoint, ITEM_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REALM_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT, type ComponentContribution} from "./shared/components";
 import {BUILTIN_VIEW_TAGS, tagsPoint, tagViewsPoint} from "./shared/tags";
-import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, canonWorldContract, RENDER_SOURCE_MAX} from "./shared/contracts";
+import {calendarAnswerOf, CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, canonWorldContract, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
 import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_RECORD, PROBE_TAG} from "./testing/probe-plugin";
@@ -609,6 +609,75 @@ describe("canon.time 输出 4、8、16：作品设置里的历法", () => {
         await writeFile(join(book, ".nbook", "settings.json"), JSON.stringify({}));
         await until(async () => !existsSync(stored));
         expect(await eras()).toEqual(["ad"]);
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.time 输出 8、21 到 24：整条线的时间与几种试算经真实远程", () => {
+    it("历法查询给出完整历法；整线时间分页、第一页带问题；试算改说法、对账与改历法都不写盘；改设置后别的窗口收到 time 的输入变化", async () => {
+        const royal = {version: 1, unit: "hour", hoursPerDay: 48, minutesPerHour: 60, months: [{id: "frost", name: "霜月", days: 30}, {id: "snow", name: "雪月", days: 30}], eras: [{id: "royal", name: "王历", start: 1}]};
+        const first = {era: "royal", year: 612, month: "frost", day: 1};
+        let book = "";
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: async (paths) => {
+            book = paths.project.path;
+            await threeChapters(paths);
+            await mkdir(join(paths.project.path, ".nbook"), {recursive: true});
+            await writeFile(join(paths.project.path, ".nbook", "settings.json"), JSON.stringify({"nbook.canon/calendar": royal, "nbook.canon/dayOne": first}));
+        }});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-1", "profile-1");
+        const calendar = async () => {
+            const read = await window.canon.call("time", {query: {kind: "calendar"}});
+            return read.ok ? calendarAnswerOf(read.value.answer) : null;
+        };
+        await until(async () => (await calendar())?.source === "settings");
+        expect(await calendar()).toMatchObject({calendar: royal, dayOne: first, source: "settings"});
+
+        const basis = {kind: "author"};
+        const date = (day: number) => ({kind: "date", ...first, day, basis});
+        const beat = (id: string, when: readonly object[]) => ({ref: {kind: "change" as const, id: `tmp:${id}`}, after: {id: `tmp:${id}`, text: id, booked: true, at: {edge: "end"}, told: [], involves: [], patches: [], status: "active", by: basis, when}});
+        const made = await publish(window.canon, {requestId: "beats", by: {kind: "author"}, what: "edit", title: "几拍", baseVersion: await version(window.canon), puts: [
+            beat("晚宴", [date(3)]),
+            beat("敲门", [date(5), {kind: "after", of: "tmp:晚宴", gap: {min: 4, max: 4, unit: "day"}, quote: "四天后", basis}]),
+            beat("没写", []),
+        ] as never});
+        if (!made.ok) throw new Error(JSON.stringify(made.failure));
+        const [dinner, knock, bare] = ["晚宴", "敲门", "没写"].map((id) => made.value.ids[`tmp:${id}`]!) as [string, string, string];
+        const before = await version(window.canon);
+
+        const page = await window.canon.call("timeline", {limit: 2});
+        if (!page.ok) throw new Error(JSON.stringify(page.failure));
+        expect(page.value).toMatchObject({line: "main", total: 3, items: [{change: dinner, start: {state: "conflict"}, problems: [0]}, {change: knock, problems: [0]}]});
+        expect(page.value.problems?.items.map((item) => item.kind)).toEqual(["time-conflict"]);
+        const rest = await window.canon.call("timeline", {limit: 2, cursor: page.value.cursor!});
+        expect(rest.ok && rest.value).toMatchObject({items: [{change: bare}], total: 3});
+        expect(rest.ok && "problems" in rest.value).toBe(false);
+
+        const statements = Object.keys(page.value.problems!.statements);
+        const repairs = await window.canon.call("timeRepairs", {statements});
+        expect(repairs.ok && repairs.value.items.find((item) => (item.statement as {quote?: string}).quote === "四天后")?.repair).toMatchObject({kind: "gap", unit: "day"});
+
+        const fixed = await window.canon.call("previewWhen", {change: knock, when: [date(5) as never]});
+        expect(fixed.ok && fixed.value).toMatchObject({ok: true, start: {days: {first: 5}}, added: {items: []}, removed: {items: [{kind: "time-conflict"}]}, remaining: {items: []}});
+        expect(await window.canon.call("previewWhen", {change: "chg_none", when: []})).toMatchObject({ok: false, failure: {code: "not-found"}});
+
+        const shorter = await window.canon.call("previewTime", {calendar: {...royal, months: [{id: "frost", name: "霜月", days: 4}, royal.months[1]]}, dayOne: first});
+        expect(shorter.ok && shorter.value).toMatchObject({ok: true});
+        expect(shorter.ok && JSON.stringify(shorter.value)).toContain("time-invalid");
+        const broken = await window.canon.call("previewTime", {calendar: {...royal, months: []}, dayOne: first});
+        expect(broken.ok && broken.value).toMatchObject({ok: false, problems: [{setting: "calendar"}]});
+        expect(await version(window.canon)).toBe(before);
+        expect((await calendar())?.calendar).toEqual(royal as never);
+
+        const changed: unknown[] = [];
+        const subscribed = await window.canon.subscribe((event) => void changed.push(event));
+        if (!subscribed.ok) throw new Error(JSON.stringify(subscribed.failure));
+        await writeFile(join(book, ".nbook", "settings.json"), JSON.stringify({"nbook.canon/calendar": {...royal, hoursPerDay: 24}, "nbook.canon/dayOne": first}));
+        await until(async () => (await calendar())?.calendar.hoursPerDay === 24);
+        await until(async () => changed.some((event) => JSON.stringify(event).includes('"time"')));
+        subscribed.value.release();
         await window.close();
         keep.release();
     }, 30_000);

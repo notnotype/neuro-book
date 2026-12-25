@@ -3,7 +3,7 @@
  * 字，再把写的字换回去。合不合法一律问 nb-time，与项目端读设置时用的是同一套检查。
  */
 
-import {compileCalendar, dayOneProblem, GREGORIAN, resolveFuzzy, validateCalendar} from "@notnotype/nb-time";
+import {compileCalendar, dayOneProblem, GREGORIAN, validateCalendar} from "@notnotype/nb-time";
 import type {Calendar} from "@notnotype/nb-time";
 
 /** 存着的历法：没填是公历；`broken` 是填了但不合法，项目端会沿用上一份合法的。 */
@@ -50,31 +50,4 @@ export function readDayOne(text: string, calendar: Calendar): Record<string, unk
 export function ownWords(value: unknown): number {
     const words = value === null || typeof value !== "object" ? null : (value as {readonly words?: unknown}).words;
     return words === null || words === undefined || typeof words !== "object" ? 0 : Object.keys(words).length;
-}
-
-/** 窗口里写的一段 JSON：读得出、也合法时给出要存的值，否则给出哪里不对。 */
-export type SourceReading = {readonly ok: true; readonly value: Record<string, unknown>} | {readonly ok: false; readonly problem: string};
-
-function readObject(source: string): SourceReading {
-    let value: unknown;
-    try {
-        value = JSON.parse(source);
-    } catch (error) {
-        return {ok: false, problem: error instanceof Error ? error.message : String(error)};
-    }
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? {ok: true, value: value as Record<string, unknown>} : {ok: false, problem: "expected {…}"};
-}
-
-export function readCalendarSource(source: string): SourceReading {
-    const read = readObject(source);
-    if (!read.ok) return read;
-    const checked = validateCalendar(read.value);
-    return checked.ok ? read : {ok: false, problem: problemLine(checked.problems[0])};
-}
-
-export function readWordsSource(source: string, calendar: Calendar): SourceReading {
-    const read = readObject(source);
-    if (!read.ok) return read;
-    const problem = resolveFuzzy(read.value, calendar).problems[0];
-    return problem === undefined ? read : {ok: false, problem: problemLine(problem)};
 }

@@ -8,13 +8,14 @@
  * - 只改字或只改讲述的写入标记 `shapeSafe: true`，复用因果网上一版的 ELK 排版不重排。
  */
 
-import {computed, shallowRef, watch} from "vue";
+import {computed, effectScope, shallowRef, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import {calendarAnswerOf} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
@@ -32,13 +33,14 @@ import {
 } from "./canon-bridge";
 import type {BeatState} from "./story-beat-model";
 
-export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-cheat" | "chapter-outline";
+export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-cheat" | "chapter-outline" | "timeline";
 
 export const ORIGIN_LABEL: Readonly<Record<BeatSurfaceOrigin, string>> = {
     "causal-net": "因果网",
     "chapter-arrange": "章节编排",
     "chapter-cheat": "本章剧情",
     "chapter-outline": "章节目录",
+    timeline: "时间轴",
 };
 
 /** 共用选中（plot.beat-editor 术语与输出 1、9）。 */
@@ -64,6 +66,8 @@ export type UndoStep =
         readonly label: string;
         readonly origin: BeatSurfaceOrigin;
         readonly shapeSafe: boolean;
+        /** 写在哪条线上：重做时在这条线的视图上重新组合。 */
+        readonly line: string;
         readonly revisionId: string;
         readonly detail?: unknown;
         /** 重做：在当前最新版本上重放同一编辑意图。 */
@@ -229,6 +233,9 @@ export interface PlotBeatsSharedStore {
 
 const MAX_UNDO_STEPS = 100;
 
+/** 历法、第 1 天与词表的内容：两份快照里它们相同，算出的时间就相同。 */
+export const timeKeyOf = (value: Pick<WorldBeatsSnapshot, "calendar" | "dayOne" | "fuzzy">): string => JSON.stringify([value.calendar, value.dayOne ?? null, value.fuzzy]);
+
 export function createPlotBeatsSharedStore(
     reads: CanonReads,
     client: PlotAuthorClient,
@@ -360,6 +367,7 @@ export function createPlotBeatsSharedStore(
                     return res;
                 }
                 const prevVersion = snapshot.value?.version ?? null;
+                const timeChanged = snapshot.value !== null && timeKeyOf(snapshot.value) !== timeKeyOf(res.value);
                 snapshot.value = res.value;
                 error.value = null;
                 dataRevision.value += 1;
@@ -369,6 +377,9 @@ export function createPlotBeatsSharedStore(
                     } else {
                         shapeVersion.value += 1;
                     }
+                } else if (timeChanged) {
+                    // 改历法不产生修订、版本不变，但每一拍算出的时间都可能变
+                    shapeVersion.value += 1;
                 }
                 reconcileSelectionAfterSnapshot(res.value);
                 return res;
@@ -402,6 +413,21 @@ export function createPlotBeatsSharedStore(
             }
         },
     );
+    // 历法、第 1 天与词表是作品设置，改了不产生修订、版本不变：另读一份，内容与快照里的不同就重读
+    const calendarScope = effectScope(true);
+    calendarScope.run(() => {
+        const calendar = reads.useRead("time", () => (snapshot.value === null ? null : {query: {kind: "calendar"}}));
+        watch(
+            () => {
+                const read = calendar.value;
+                const answer = read === null || read.stale || read.data === undefined ? null : calendarAnswerOf(read.data.answer);
+                return answer === null ? null : timeKeyOf({calendar: answer.calendar, ...(answer.dayOne === undefined ? {} : {dayOne: answer.dayOne}), fuzzy: {words: answer.words, approx: answer.approx}});
+            },
+            (key) => {
+                if (key !== null && snapshot.value !== null && key !== timeKeyOf(snapshot.value)) void ensureLoaded(true);
+            },
+        );
+    });
     const stopConnWatch = watch(
         () => reads.connection.value,
         (conn, prev) => {
@@ -509,6 +535,7 @@ export function createPlotBeatsSharedStore(
                 label: req.label,
                 origin: req.origin,
                 shapeSafe: req.shapeSafe === true,
+                line: req.line,
                 revisionId: published.value.revision,
                 detail: req.detail,
                 replay: req.compose,
@@ -886,7 +913,7 @@ export function createPlotBeatsSharedStore(
                 showNotice(`无法重做「${step.label}」：${formatBeatFailure(loaded.failure, snapshot.value)}`, {tone: "warn"});
                 return false;
             }
-            const line = (step.detail as {readonly worldId?: string} | undefined)?.worldId ?? MAIN_LINE;
+            const line = step.line;
             const view = createBrowserCanonReadView(loaded.value, line);
             const composed = await step.replay({view, chapters: loaded.value.chapters.map((c) => c.id), by: {kind: "author"}, baseVersion: loaded.value.version}, createPreviewer());
             if (!composed.ok) {
@@ -1015,6 +1042,7 @@ export function createPlotBeatsSharedStore(
         dispose: () => {
             stopVersionWatch();
             stopConnWatch();
+            calendarScope.stop();
             clearNoticeTimer();
             historyListeners.clear();
         },
