@@ -11,7 +11,7 @@ import {regionAnchor, regionSections} from "./containers";
 import {sceneAuxFloat, sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
 
-const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
+export const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 export interface SceneProjectionSpec {
@@ -111,7 +111,9 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         } else {
             next = applyResult(next, setPanelHidden(next, auxAnchor, false));
             if (agentMode === "stage" && next.panels[auxAnchor]?.entries?.includes(AGENT_CONVERSATION_CONTAINER) === true) {
-                next = applyResult(next, setActiveContainer(next, auxAnchor, AGENT_CONVERSATION_CONTAINER));
+                const chosen = ephemeral.stageContainer[scene.id];
+                const container = chosen !== undefined && next.panels[auxAnchor]?.entries?.includes(chosen) === true ? chosen : AGENT_CONVERSATION_CONTAINER;
+                next = applyResult(next, setActiveContainer(next, auxAnchor, container));
                 // Agent 景默认展开右轨（联系人与会话列表），除非用户主动收起。
                 if (!ephemeral.agentRailCollapsed) {
                     const existing = next.panels[auxAnchor]?.rail?.[AGENT_CONVERSATION_CONTAINER];
