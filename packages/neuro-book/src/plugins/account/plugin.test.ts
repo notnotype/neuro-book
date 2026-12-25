@@ -183,7 +183,7 @@ describe("窗口里的账号状态（web/account-model.ts）：真实的服务�
         clock.advance(POLL_INTERVAL_MS * 3);
         await model.login();
         expect(opened).toHaveLength(1);
-        expect(model.view.value).toMatchObject({starting: false, blockedUrl: null, startError: null, status: {phase: "pending"}});
+        expect(model.view.value).toMatchObject({starting: false, loginUrl: opened[0], blocked: false, startError: null, status: {phase: "pending"}});
 
         const {code, state} = site.authorize(opened[0]!);
         expect((await get(`/api/nbook.account/callback?code=${code}&state=${state}&iss=${encodeURIComponent(site.origin)}`)).status).toBe(200);
@@ -200,10 +200,11 @@ describe("窗口里的账号状态（web/account-model.ts）：真实的服务�
         const {account} = await setup(CLIENT_ID);
         const model = createAccountModel({remote: account, clock: new ManualClock(), origin: () => "http://127.0.0.1:4217", openExternal: () => "blocked", report: () => undefined});
         await model.login();
-        expect(model.view.value.blockedUrl).toContain("/authorize");
+        expect(model.view.value.blocked).toBe(true);
+        expect(model.view.value.loginUrl).toContain("/authorize");
         expect(model.view.value.status?.phase).toBe("pending");
         await model.cancel();
-        expect(model.view.value).toMatchObject({blockedUrl: null, status: {phase: "signed-out"}});
+        expect(model.view.value).toMatchObject({loginUrl: null, blocked: false, status: {phase: "signed-out"}});
         model.stop();
     });
 

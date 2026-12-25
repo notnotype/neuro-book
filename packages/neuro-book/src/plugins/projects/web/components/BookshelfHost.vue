@@ -9,6 +9,7 @@ import {textOf} from "nbook/shared/localized-text";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 import type {Component} from "vue";
 
+import {ONBOARDING_COMMAND} from "nbook/plugins/onboarding/shared/contracts";
 import {TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 
 import {projectCoverUrl} from "../../shared/cover";
@@ -211,8 +212,8 @@ async function submitStudio(values: StudioSubmit): Promise<void> {
 }
 
 /**
- * 示例书一键装入（零表单）：书名取模板里的书名，建在作品目录下，成功后直接打开。没有字段可标红，所有失败都发通知：
- * 同名目录已存在（已经装过一次）时通知里说明去处。从建书台与空书架的卡进来共用这条。
+ * 示例书一键装入（零表单）：书名与简介取模板的声明，建在作品目录下，成功后直接打开；已经装过时打开已有的那一部
+ * （`ShelfPage.installSample`）。没有字段可标红，所有失败都发通知。从建书台与空书架的卡进来共用这条。
  */
 async function installSample(choice: ProjectTemplateChoice, title: string, template: TemplateInfo | null): Promise<void> {
     if (sampleBusy.value || studioBusy.value) return;
@@ -222,7 +223,7 @@ async function installSample(choice: ProjectTemplateChoice, title: string, templ
     try {
         const current = await loadLibrary();
         const parent = current?.path ?? library.value?.path ?? "";
-        const outcome: ProjectActionOutcome = await props.page.create({title, description: "", color: null}, parent, choice);
+        const outcome: ProjectActionOutcome = await props.page.installSample({title, description: template?.description === undefined ? "" : textOf(template.description, port.locale.value), color: null}, parent, choice);
         if (!outcome.ok) {
             if (outcome.field !== null) props.page.announceFailure(outcome.message);
             else if (studioOpen.value) studioStatus.value = outcome.message;
@@ -326,6 +327,7 @@ async function confirmRemove(): Promise<void> {
             @add-existing="startAddExisting"
             @create-sample="onSampleCard"
             @retry="page.refresh(true)"
+            @guide="page.runCommand(ONBOARDING_COMMAND)"
             @open-settings="page.runCommand(TOGGLE_SETTINGS_COMMAND)"
         />
     </div>

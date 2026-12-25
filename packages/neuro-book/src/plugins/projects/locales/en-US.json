@@ -111,7 +111,7 @@
         "createUnknown": "The outcome is unknown; the shelf was reloaded. Try again if the book is missing",
         "updateFailed": "Not saved: {{reason}}",
         "updateUnknown": "The outcome is unknown; the shelf was reloaded. Try again if the old values are still shown",
-        "removeRunning": "This book is open, or still within the grace period after closing; close all its windows and try again in a few minutes",
+        "removeRunning": "This book is still open; close its windows, then remove it",
         "removeFailed": "Not removed from the shelf: {{reason}}",
         "fields": {
             "title": "The title",
@@ -200,6 +200,7 @@
         "directoryTitle": "Choose the Library Folder",
         "directoryHint": "New books are created inside this folder; it is created on first use if missing.",
         "typePath": "Type a path",
+        "go": "Go",
         "pathPlaceholder": "Directory path, Enter to go; ~ is accepted",
         "registered": "Already on the shelf",
         "project": "Book",
@@ -360,7 +361,7 @@
             },
             "world": {
                 "title": "Browse the world first",
-                "text": "Open the world scene to look over the calendar and example entries."
+                "text": "Open the world scene, starting from the gallery."
             },
             "agent": {
                 "title": "Start with the AI",
@@ -377,6 +378,7 @@
         "createTemplateFailed": "Setting up the template failed, so no work was created",
         "sampleInstalling": "Installing…",
         "empty": {
+            "guide": "First-run guide",
             "create": {
                 "title": "New work",
                 "text": "Pick a genre template, a blank manuscript or an extension, and set its cover and starting setup.",

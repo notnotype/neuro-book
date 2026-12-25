@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `./application`：`ChildInstances` 多了 `stopIdle(key)`，不等宽限期满就结束没有使用者的那一代，等它真正退出后交回状态；还有使用者的不动。自己实现 `ChildInstances` 的代码（例如测试替身）要补上它。
+
 ## [0.5.1] - 2026-12-23
 
 ### 改动

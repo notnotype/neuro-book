@@ -159,6 +159,31 @@ describe("Spec application 子实例与租约：状态表", () => {
         expect(host.events).toEqual(["create:P#1", "stop:P#1"]);
     });
 
+    it("stopIdle：没有使用者的一代不等宽限期满就停，等真正退出才返回；已在停止的等它结束；有使用者的不动；没有过的为 null", async () => {
+        const clock = new ManualClock();
+        const host = controlledHost(clock, {stop: true});
+        const children = createChildInstances(await parentApplication(), host.options);
+        expect(await children.stopIdle("P")).toBeNull();
+        const lease = leaseOf(await children.acquire("P", "a"));
+        expect(await children.stopIdle("P")).toMatchObject({state: "available", leases: 1});
+        expect(host.events).toEqual(["create:P#1"]);
+
+        lease.release();
+        const settled: string[] = [];
+        const first = children.stopIdle("P").then((status) => void settled.push(`first:${String(status?.state)}`));
+        const second = children.stopIdle("P").then((status) => void settled.push(`second:${String(status?.state)}`));
+        await drain();
+        expect(children.state("P")?.state).toBe("stopping");
+        expect(settled).toEqual([]);
+        host.stops[0]!.settle.resolve("closed");
+        await Promise.all([first, second]);
+        expect(settled.sort()).toEqual(["first:terminated", "second:terminated"]);
+        // 宽限计时已取消：到点不会再停一次。
+        clock.advance(GRACE_MS);
+        await drain();
+        expect(host.events).toEqual(["create:P#1", "stop:P#1"]);
+    });
+
     it("stopping 中的新 acquire 不复活这一代：等它结束后以新代次创建，代次不复用", async () => {
         const clock = new ManualClock();
         const host = controlledHost(clock, {stop: true});

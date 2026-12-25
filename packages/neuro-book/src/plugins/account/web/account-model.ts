@@ -34,7 +34,7 @@ export interface AccountModel extends AccountWindowService {
     stop(): void;
 }
 
-const INITIAL: AccountView = {status: null, unavailable: false, starting: false, blockedUrl: null, startError: null};
+const INITIAL: AccountView = {status: null, unavailable: false, starting: false, loginUrl: null, blocked: false, startError: null};
 
 export function createAccountModel(options: AccountModelOptions): AccountModel {
     const {remote, clock} = options;
@@ -61,8 +61,8 @@ export function createAccountModel(options: AccountModelOptions): AccountModel {
             options.report("account.status-unavailable", "the window could not read the account status", {failure: result.code});
             return;
         }
-        // 授权结束后不再需要“打不开时的链接”。
-        set({status: result.value, unavailable: false, ...(result.value.phase === "pending" ? {} : {blockedUrl: null})});
+        // 授权结束后不再需要登录页的链接。
+        set({status: result.value, unavailable: false, ...(result.value.phase === "pending" ? {} : {loginUrl: null, blocked: false})});
         if (result.value.phase === "pending") schedulePoll();
     }
 
@@ -82,16 +82,16 @@ export function createAccountModel(options: AccountModelOptions): AccountModel {
         refresh,
         async login() {
             if (view.value.starting) return;
-            set({starting: true, startError: null, blockedUrl: null});
+            set({starting: true, startError: null, loginUrl: null, blocked: false});
             const result = await remote.login({origin: options.origin()});
             if (!result.ok) {
                 const code = result.code as string;
                 set({starting: false, startError: START_ERRORS.includes(code as LoginStartError) ? (code as LoginStartError) : "unavailable"});
                 return;
             }
-            // 地址要在这次点击之后尽快打开：拿到就开，被拦下时把地址交给界面显示成链接。
+            // 地址要在这次点击之后尽快打开：拿到就开；地址一直留在界面上，被拦下时由用户自己点。
             const opened = options.openExternal(result.value.url);
-            set({starting: false, blockedUrl: opened === "blocked" ? result.value.url : null});
+            set({starting: false, loginUrl: result.value.url, blocked: opened === "blocked"});
             await refresh();
         },
         cancel: () => act(() => remote.cancel({})),

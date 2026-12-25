@@ -6,7 +6,7 @@ import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {projectDisplayName} from "../shared/shelf";
 import type {ShelfItem, ShelfStats} from "../shared/shelf";
-import {autoBookColor, BOOK_PALETTE, bookColorStyle, bookPaletteIndex, continueTarget, formatToday, formatWhen, formatWords, lightColor, recentPieces, shelfTotals, sortShelf} from "./shelf-format";
+import {autoBookColor, BOOK_PALETTE, bookColorStyle, bookIsOpen, bookPaletteIndex, continueTarget, formatToday, formatWhen, formatWords, lightColor, recentPieces, shelfTotals, sortShelf} from "./shelf-format";
 import {projectsCatalogs} from "./text";
 
 /** 按给定语言的翻译端口（与窗口同一个引擎，严格模式）。 */
@@ -20,6 +20,12 @@ function item(id: string, title: string | null, stats: Partial<ShelfStats> = {})
 }
 
 const at = (iso: string) => ({address: "project://a.md", label: "a", at: iso, excerpt: ""});
+
+describe("已打开", () => {
+    it("正在打开与开着的算；窗口都关了、进程还在宽限期或正在退出的不算", () => {
+        expect((["starting", "running", "idle-grace", "stopping", "stopped"] as const).filter((state) => bookIsOpen({state}))).toEqual(["starting", "running"]);
+    });
+});
 
 describe("显示名", () => {
     it("有书名用书名；没有时用目录原名（中文目录的短名是 project，不显示它），两种路径分隔符与末尾的分隔符都认", () => {

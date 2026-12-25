@@ -13,7 +13,7 @@ import {shallowRef} from "vue";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 
-import {createModelConnector, guideOf} from "nbook/plugins/models/shared/contracts";
+import {createModelConnector, guideOf, isBlankTemplate, reusableFor} from "nbook/plugins/models/shared/contracts";
 import type {ConnectFailureCode, modelsSettingsContract, ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
 
 export type ProviderId = "deepseek" | "openai" | "anthropic" | "google" | "ollama" | "custom";
@@ -42,8 +42,8 @@ export const PROVIDER_OPTIONS: ReadonlyArray<ProviderOption> = [
     {id: "custom", template: "blank-openai", logo: null, keyless: false, address: "required", prefer: []},
 ];
 
-/** 界面按它说人话；对应 `ai.failures.<码>`。由共用流程的失败码换来（`FAILURES`），另加引导自己的“先填好名称与地址”。 */
-export type ConnectFailure = "auth" | "network" | "address" | "quota" | "busy" | "model" | "noModel" | "needsWindow" | "address-required" | "unavailable" | "other";
+/** 界面按它说人话；对应 `ai.failures.<码>`。由共用流程的失败码换来（`FAILURES`），另加引导自己的“先填好名称与地址”“先粘贴密钥”。 */
+export type ConnectFailure = "auth" | "network" | "address" | "quota" | "busy" | "model" | "noModel" | "needsWindow" | "address-required" | "key-required" | "unavailable" | "other";
 
 export interface ConnectView {
     /** `choose` 是三张卡片，`form` 是六格服务商加填写区。 */
@@ -118,6 +118,15 @@ export function createConnectAi(options: ConnectAiOptions): ConnectAi {
     };
     const optionOf = (id: ProviderId): ProviderOption => PROVIDER_OPTIONS.find((item) => item.id === id)!;
 
+    /** 这一家在设置里已经有密钥（或本来就不要密钥）：留空可以重测；读不到状态时为 null。 */
+    async function hasSavedKey(option: ProviderOption, known: string | undefined, address: string): Promise<boolean | null> {
+        const now = await remote.snapshot({});
+        if (!now.ok) return null;
+        const provider = now.value.providers.find((item) => (isBlankTemplate(option.template) ? item.id === known || (item.template === option.template && item.baseUrl === address) : reusableFor(item, option.template)));
+        if (provider === undefined) return false;
+        return provider.auth === "none" || provider.key.kind === "keyless" || provider.key.kind === "stored" || (provider.key.kind === "env" && provider.key.found);
+    }
+
     async function connect(): Promise<void> {
         const current = view.value;
         if (current.provider === null || current.phase === "working") return;
@@ -133,6 +142,15 @@ export function createConnectAi(options: ConnectAiOptions): ConnectAi {
             return;
         }
         const known = created.get(option.id);
+        if (!option.keyless && current.secret.trim() === "") {
+            const saved = await hasSavedKey(option, known, address);
+            if (mine.signal.aborted) return;
+            // 没填、以前也没存过：不建服务商、不发请求，直接说要先粘贴。读不到状态时照常往下走，由共用流程说连不上。
+            if (saved === false) {
+                set({phase: "failed", failure: "key-required"});
+                return;
+            }
+        }
         const result = await connector.connect({
             template: option.template,
             ...(known === undefined ? {} : {provider: known}),

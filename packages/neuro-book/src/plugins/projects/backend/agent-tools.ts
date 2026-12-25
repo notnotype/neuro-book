@@ -35,6 +35,7 @@ const PROJECT_DESCRIPTION = "哪本作品：短名或项目 id（project_list �
 
 const list = agentTool(PROJECT_TOOL_IDS.list, {
     providerName: "project_list",
+    summary: {"zh-CN": "列出书架上的作品", "en-US": "Lists the books on the shelf."},
     description: "列出已登记的作品：短名、书名、目录路径、是否在运行。短名是其它工具 project 参数的写法。",
     parameters: {type: "object", properties: {}, additionalProperties: false},
     version: "1",
@@ -47,6 +48,7 @@ const list = agentTool(PROJECT_TOOL_IDS.list, {
 
 const info = agentTool(PROJECT_TOOL_IDS.info, {
     providerName: "project_info",
+    summary: {"zh-CN": "看一本作品的信息", "en-US": "Shows a book's details."},
     description: "查一本作品的身份与作品信息：短名、id、书名、简介、主题色、目录路径、是否在运行。不会打开它。",
     parameters: {type: "object", properties: {project: {type: "string", minLength: 1, description: PROJECT_DESCRIPTION}}, required: ["project"], additionalProperties: false},
     version: "1",
@@ -61,6 +63,7 @@ const OPTIONAL_PROJECT = {type: "string", minLength: 1, description: `${PROJECT_
 
 const check = agentTool(PROJECT_TOOL_IDS.check, {
     providerName: "project_check",
+    summary: {"zh-CN": "检查一本作品的文件有没有问题", "en-US": "Checks a book's files for problems."},
     description: [
         "检查一本作品：身份文件与登记表对不对得上，内容文件夹的清单（content.xml）合不合法、与磁盘上的文件一不一致，以及别的插件加进来的检查。只读，不改任何东西。",
         "结果按严重度列出问题，每项带路径、说明与“可修”标记；有错误级的问题时状态是 error、码 check-failed（问题列表仍在结果里）。可修的用 project_fix。改动内容文件夹或活页夹里的文件之后跑一遍。",
@@ -78,6 +81,7 @@ const check = agentTool(PROJECT_TOOL_IDS.check, {
 
 const fix = agentTool(PROJECT_TOOL_IDS.fix, {
     providerName: "project_fix",
+    summary: {"zh-CN": "修复检查出的问题", "en-US": "Repairs the problems a check found."},
     description: [
         "修复 project_check 查出的、标了“可修”的问题：把磁盘上有而清单没列的文件加入清单，把清单里列了而磁盘上没有的条目移出清单。不动磁盘上的文件，别的问题照报。",
         "只能修已登记的作品。修完再跑一遍只剩修不了的项；同一次调用重发是安全的。",
@@ -92,6 +96,7 @@ const fix = agentTool(PROJECT_TOOL_IDS.fix, {
 
 const create = agentTool(PROJECT_TOOL_IDS.create, {
     providerName: "project_create",
+    summary: {"zh-CN": "新建一本作品", "en-US": "Creates a new book."},
     description: [
         "新建一本作品：在父目录下按书名建一个目录、写身份文件并登记。",
         "parent 是放它的目录的绝对路径，不写就放进用户设置的作品目录。目录已存在得 exists：可能是上一次同样的调用已经建好，先 project_list 核对。",
@@ -115,6 +120,7 @@ const create = agentTool(PROJECT_TOOL_IDS.create, {
 
 const add = agentTool(PROJECT_TOOL_IDS.add, {
     providerName: "project_add",
+    summary: {"zh-CN": "把已有的文件夹加进书架", "en-US": "Adds an existing folder to the shelf."},
     description: "把一个已有的目录登记成作品（目录里没有身份文件时会创建）。登记即把这个目录交给文件工具读写，只在用户要你登记它时用。同一目录再登记得到同一本作品。",
     parameters: {type: "object", properties: {path: {type: "string", minLength: 1, description: "作品目录的绝对路径。"}}, required: ["path"], additionalProperties: false},
     version: "1",

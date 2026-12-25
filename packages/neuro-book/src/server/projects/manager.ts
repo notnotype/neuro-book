@@ -347,8 +347,10 @@ class ProjectManagerImpl implements ProjectManager {
 
     unregister(id: string): Promise<ProjectUnregisterResult> {
         return this.#serialized(id, async () => {
+            // 宽限期只是为了重连快，没有使用者：不让用户等它，现在就关、等子进程真正退出再改登记表。
+            await this.#children.stopIdle(id);
             const running = this.running(id);
-            if (running !== null) return {ok: false, reason: "project-running", state: running.state, detail: `项目正在运行（${running.state}），关掉全部窗口、等宽限期结束后再移出`};
+            if (running !== null) return {ok: false, reason: "project-running", state: running.state, detail: `项目正在使用（${running.state}），关掉打开它的窗口后再移出`};
             return this.registry.unregister(id);
         });
     }

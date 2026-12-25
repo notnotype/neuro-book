@@ -7,7 +7,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {projectDisplayName} from "../../shared/shelf";
 import type {ShelfItem} from "../../shared/shelf";
 import {useProjectsText} from "../text";
-import {formatFiles, formatWhen, formatWords} from "../shelf-format";
+import {bookIsOpen, formatFiles, formatWhen, formatWords} from "../shelf-format";
 import BookCover from "./BookCover.vue";
 
 defineOptions({name: "ShelfList"});
@@ -44,7 +44,7 @@ function when(item: ShelfItem): string {
     if (stats.last !== null) parts.push(formatWhen(stats.last.at, props.now, port));
     if (stats.freshness === "counting") parts.push(text("shelfList.counting"));
     else if (stats.freshness === "stale" && stats.computedAt !== null) parts.push(text("shelfList.stale", {when: formatWhen(stats.computedAt, props.now, port)}));
-    if (item.state !== "stopped") parts.push(text("shelfList.running"));
+    if (bookIsOpen(item)) parts.push(text("shelfList.running"));
     return parts.length === 0 ? "—" : parts.join(" · ");
 }
 
@@ -69,11 +69,11 @@ function onMenu(item: ShelfItem, value: string): void {
             <button type="button" class="shelf-list__main" @click="emit('open', item.id)">
                 <BookCover :id="item.id" :title="projectDisplayName(item)" :color="item.color" :src="coverSrc(item)" :width="30" class="shelf-list__cover" />
                 <span class="shelf-list__text">
-                    <span class="shelf-list__title">{{ projectDisplayName(item) }}</span>
+                    <span class="shelf-list__title" :title="projectDisplayName(item)">{{ projectDisplayName(item) }}</span>
                     <span v-if="item.description !== null && item.description !== ''" class="shelf-list__description">{{ item.description }}</span>
                 </span>
                 <span class="shelf-list__counts">{{ counts(item) }}</span>
-                <span class="shelf-list__when" :class="{'shelf-list__when--running': item.state !== 'stopped'}">{{ when(item) }}</span>
+                <span class="shelf-list__when" :class="{'shelf-list__when--running': bookIsOpen(item)}">{{ when(item) }}</span>
             </button>
             <DropdownMenu :items="menu()" align="end" root-class="shelf-list__more" @select="onMenu(item, $event)">
                 <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('shelfList.more')" />
@@ -142,10 +142,12 @@ function onMenu(item: ShelfItem, value: string): void {
 }
 
 .shelf-list__title {
+    overflow: hidden;
     font-family: var(--font-display);
     font-size: 16px;
     font-weight: var(--weight-strong);
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .shelf-list__description {

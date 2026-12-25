@@ -52,6 +52,10 @@ function fakePage(results: {cover: boolean; library: boolean}, created: ProjectA
             calls.push(template === undefined ? "create" : `create:${template.id}`);
             return created;
         },
+        installSample: async (values: {title: string; description: string}, _parent: string, template: {id: string}) => {
+            calls.push(`sample:${template.id}:${values.title}:${values.description === "" ? "没有简介" : "有简介"}`);
+            return created;
+        },
         update: async () => created,
         setCover: async () => {
             calls.push("cover");
@@ -166,18 +170,19 @@ describe("BookshelfHost 的新建", () => {
         expect(wrapper.findComponent(TemplateStudioDialog).props("status")).toBe("同名目录已存在");
     });
 
-    it("空书架的样书卡：零表单带示例模板新建并打开；已经装过（同名目录已在）时发通知、留在书架上", async () => {
+    it("空书架的样书卡：零表单按模板的书名与简介装入并打开；没装成时发通知、留在书架上", async () => {
         const {page, calls} = fakePage({cover: true, library: true});
         const wrapper = await mountHost(page);
         wrapper.findComponent(BookshelfPage).vm.$emit("create-sample");
         await flushPromises();
-        expect(calls).toEqual(["create:nbook.projects.sample-xingxia", "open:new-book:writing"]);
+        expect(calls).toEqual(["sample:nbook.projects.sample-xingxia:星瑕:有简介", "open:new-book:writing"]);
 
-        const exists = fakePage({cover: true, library: true}, {ok: false, field: "title", message: "同名目录已存在"});
-        const again = await mountHost(exists.page);
+        const failed = fakePage({cover: true, library: true}, {ok: false, field: "title", message: "磁盘已满"});
+        const again = await mountHost(failed.page);
         again.findComponent(BookshelfPage).vm.$emit("create-sample");
         await flushPromises();
-        expect(exists.calls).toEqual(["create:nbook.projects.sample-xingxia", "announce:同名目录已存在"]);
+        expect(failed.calls.at(-1)).toBe("announce:磁盘已满");
+        expect(failed.calls.some((call) => call.startsWith("open:"))).toBe(false);
     });
 });
 

@@ -10,7 +10,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
-import {computed, defineComponent, h, ref} from "vue";
+import {computed, defineComponent, h, ref, watch} from "vue";
 
 import {accountWindowKey} from "nbook/plugins/account/shared/contracts";
 import {commandServiceKey, COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
@@ -20,8 +20,8 @@ import {modelsSettingsContract} from "nbook/plugins/models/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {telemetryWindowKey} from "nbook/plugins/telemetry/shared/contracts";
-import {WORKBENCH_OVERLAYS_POINT, WORKBENCH_THEMES_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {ThemeDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, WORKBENCH_OVERLAYS_POINT, WORKBENCH_THEMES_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationHandle, ThemeDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import {createComponentSlot} from "nbook/web/component-slot";
 import {clockKey} from "nbook/shared/host";
@@ -62,7 +62,7 @@ export const onboardingBrowserPlugin: PluginDefinition = {
         receives: [ONBOARDING_ACCOUNT_POINT],
         dependencies: [
             {key: diagnosticsKey}, {key: settingsKey}, {key: commandServiceKey}, {key: storageKey}, {key: clockKey},
-            {key: windowTextKey, required: false}, {key: accountWindowKey, required: false}, {key: desktopOnboardingKey, required: false}, {key: telemetryWindowKey, required: false},
+            {key: windowTextKey, required: false}, {key: accountWindowKey, required: false}, {key: desktopOnboardingKey, required: false}, {key: telemetryWindowKey, required: false}, {key: notificationsKey, required: false},
         ],
         contributions: [
             {capability: COMMANDS_POINT, id: ONBOARDING_COMMAND, declaration: COMMAND_DECLARATION},
@@ -77,10 +77,11 @@ export const onboardingBrowserPlugin: PluginDefinition = {
                 diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
             };
             const text = await windowTextPort(context.services, () => displayLocale(settings));
-            const [accountResolved, desktopResolved, telemetryResolved, config] = await Promise.all([
+            const [accountResolved, desktopResolved, telemetryResolved, notificationsResolved, config] = await Promise.all([
                 context.services.resolve(accountWindowKey, {signal: context.signal}),
                 context.services.resolve(desktopOnboardingKey, {signal: context.signal}),
                 context.services.resolve(telemetryWindowKey, {signal: context.signal}),
+                context.services.resolve(notificationsKey, {signal: context.signal}),
                 context.remote.use(onboardingRemoteContract).config({}),
             ]);
             const account = accountResolved.status === "resolved" ? accountResolved.instance : null;
@@ -140,6 +141,19 @@ export const onboardingBrowserPlugin: PluginDefinition = {
                 },
             });
 
+            // 按 Esc 收起之后留一条通知，点“继续”回到刚才那一步；引导从别处打开了就收回它。
+            const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
+            let paused: NotificationHandle | null = null;
+            const postpone = (): void => {
+                if (!onboarding.postpone()) return;
+                paused = notifications?.notify({message: onboardingText("postponed.message"), action: {label: onboardingText("postponed.resume"), run: () => onboarding.resume()}}) ?? null;
+            };
+            context.onStop(watch(() => onboarding.view.value.open, (open) => {
+                if (!open) return;
+                paused?.dismiss();
+                paused = null;
+            }));
+
             const overlay: WorkbenchOverlayImplementation = {
                 // `.vue` 只在 load() 里动态导入：插件的合同测试在 bun test 里导入本文件，bun 不能加载 `.vue`。
                 load: async () => {
@@ -165,6 +179,7 @@ export const onboardingBrowserPlugin: PluginDefinition = {
                                 onNext: onboarding.next,
                                 onBack: onboarding.back,
                                 onSkip: onboarding.close,
+                                onPostpone: postpone,
                                 onFinish: onboarding.finish,
                                 onRevealAi: onboarding.revealAi,
                                 onAiEnter: connect.enter,

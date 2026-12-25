@@ -7,7 +7,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {projectDisplayName} from "../../shared/shelf";
 import type {ShelfItem} from "../../shared/shelf";
 import {useProjectsText} from "../text";
-import {formatFiles, formatWhen, formatWords} from "../shelf-format";
+import {bookIsOpen, formatFiles, formatWhen, formatWords} from "../shelf-format";
 import BookCover from "./BookCover.vue";
 
 defineOptions({name: "BookCard"});
@@ -81,11 +81,11 @@ function onMenu(value: string): void {
     >
         <BookCover :id="item.id" :title="projectDisplayName(item)" :color="item.color" :src="coverSrc" :width="84" class="book-card__cover" />
         <div class="book-card__text">
-            <h3 class="book-card__title">{{ projectDisplayName(item) }}</h3>
+            <h3 class="book-card__title" :title="projectDisplayName(item)">{{ projectDisplayName(item) }}</h3>
             <p class="book-card__blurb" :class="{'book-card__blurb--empty': item.description === null || item.description === ''}">{{ item.description === null || item.description === "" ? text('bookCard.noDescription') : item.description }}</p>
             <div class="book-card__foot">
                 <span>{{ counts() }}</span>
-                <span v-if="item.state !== 'stopped'" class="book-card__running">{{ when() === null ? text('bookCard.running') : `${when() ?? ""} · ${text('bookCard.running')}` }}</span>
+                <span v-if="bookIsOpen(item)" class="book-card__running">{{ when() === null ? text('bookCard.running') : `${when() ?? ""} · ${text('bookCard.running')}` }}</span>
                 <span v-else-if="when() !== null">{{ when() }}</span>
             </div>
         </div>
@@ -109,6 +109,11 @@ function onMenu(value: string): void {
     transition: transform var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
+/* 书名和简介再长，封面也保持自己的比例，不跟着行高拉伸。 */
+.book-card__cover {
+    align-self: flex-start;
+}
+
 .book-card:hover {
     transform: translateY(-2px);
     box-shadow: var(--page-lift, var(--elevation-flat));
@@ -127,13 +132,17 @@ function onMenu(value: string): void {
 }
 
 .book-card__title {
-    margin: 2px 0 0;
-    padding-right: var(--space-7);
+    display: -webkit-box;
+    overflow: hidden;
+    /* 给右上角的“更多”让位用外边距：内边距算在裁切盒里，省略号会画进让位的那一条。 */
+    margin: 2px var(--space-7) 0 0;
     font-family: var(--font-display);
     font-size: 18px;
     font-weight: var(--weight-strong);
     line-height: 1.25;
     overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 .book-card__blurb {

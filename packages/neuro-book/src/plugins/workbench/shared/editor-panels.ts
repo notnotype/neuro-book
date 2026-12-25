@@ -173,5 +173,5 @@ export function createMemoryEditorPanels(seed: LayoutDoc = firstDoc()): MemoryEd
         return result;
     };
     const panels = createEditorPanels({document: () => doc.value, apply, policy});
-    return {...panels, ready: shallowRef(true), acceptSaveGate: () => undefined, acceptTabInfo: () => undefined, flush: () => undefined, document: () => doc.value, apply};
+    return {...panels, ready: shallowRef(true), sceneHasHome: shallowRef(false), acceptSaveGate: () => undefined, acceptTabInfo: () => undefined, flush: () => undefined, document: () => doc.value, apply};
 }

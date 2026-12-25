@@ -66,7 +66,7 @@ owners:
 | `creating` | 创建失败 | `terminated`；等待者得到 `create-failed` |
 | `available` | 最后一个租约释放 | `idle-grace`，按注入时钟开始宽限计时 |
 | `idle-grace` | 新 `acquire` | 取消关闭，回到 `available` 并取得租约 |
-| `idle-grace` | 宽限期满 | `stopping`；宿主回调停止 |
+| `idle-grace` | 宽限期满，或父实例要求现在就关（`stopIdle`） | `stopping`；宿主回调停止 |
 | `stopping` | 新 `acquire` | 不复活本代次；等它进入 `terminated` 后以新代次创建（父实例已在停止则 `admission-closed`） |
 | `creating`、`stopping`、`terminated`，或不是当前代次 | 按代次 `acquire` | 立即 `generation-gone`，不等待、不创建 |
 | `stopping` | 子实例退出或到截止强制结束 | `terminated`；强制结束带标记与诊断 |

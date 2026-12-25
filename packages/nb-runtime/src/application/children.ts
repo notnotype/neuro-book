@@ -75,6 +75,11 @@ export interface ChildInstances {
     list(): ReadonlyArray<ChildStatus>;
     /** 某持有者是否持有该键该代次的有效租约（路由核对 `{project}` 目标时使用）。 */
     holds(key: string, generation: number, holder: string): boolean;
+    /**
+     * 不等宽限期满，现在就结束没有使用者的这一代，等它真正退出后返回该键的状态（从未创建过为 null）。只动 `idle-grace`；
+     * 已在 `stopping` 的等它结束；`creating`、`available` 不动，原样返回，由调用方决定要不要拒绝。
+     */
+    stopIdle(key: string): Promise<ChildStatus | null>;
     /** 宿主报告子实例意外退出：这一代立即结束，租约失效。 */
     exited(key: string, generation: number): void;
     diagnostics(): ReadonlyArray<ChildDiagnostic>;
@@ -198,6 +203,15 @@ class ChildInstancesImpl<Handle> implements ChildInstances {
     holds(key: string, generation: number, holder: string): boolean {
         const current = this.#current.get(key);
         return current !== undefined && current.generation === generation && current.phase.state !== "terminated" && [...current.leases.values()].includes(holder);
+    }
+
+    async stopIdle(key: string): Promise<ChildStatus | null> {
+        const current = this.#current.get(key);
+        if (current === undefined) return null;
+        const phase = current.phase;
+        if (phase.state === "idle-grace") await this.#stop(current, phase.handle);
+        else if (phase.state === "stopping") await current.terminated.promise;
+        return this.#status(current);
     }
 
     exited(key: string, generation: number): void {

@@ -36,6 +36,8 @@ const emit = defineEmits<{
     (event: "next"): void;
     (event: "back"): void;
     (event: "skip"): void;
+    /** Esc：先收起来，不算跳过。 */
+    (event: "postpone"): void;
     (event: "finish"): void;
     (event: "reveal-ai"): void;
     (event: "ai-enter"): void;
@@ -68,9 +70,9 @@ const onBack = (): void => {
     else emit("back");
 };
 
-/** Esc 当作跳过引导；点遮罩已关掉，别的原因不会来。 */
+/** Esc 只是先收起来；点遮罩已关掉，别的原因不会来。 */
 const onRequestClose = (reason: string): void => {
-    if (reason === "escape") emit("skip");
+    if (reason === "escape") emit("postpone");
 };
 
 /**

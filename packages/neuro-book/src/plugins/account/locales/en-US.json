@@ -14,10 +14,16 @@
         "starting": "Opening the sign-in page",
         "pending": {
             "title": "Waiting for sign-in to finish",
-            "detail": "Finish signing in on the page that opened; this updates by itself."
+            "detail": "Finish signing in on the page that opened; this updates by itself.",
+            "reopen": "No sign-in page? Open it again",
+            "restart": "Open the sign-in page again"
         },
         "cancel": "Cancel sign-in",
-        "blocked": "The browser did not open the sign-in page. Open it here",
+        "blocked": {
+            "title": "The sign-in page did not open",
+            "detail": "The browser blocked the new tab.",
+            "open": "Open the sign-in page"
+        },
         "signedIn": {
             "title": "Signed in"
         },

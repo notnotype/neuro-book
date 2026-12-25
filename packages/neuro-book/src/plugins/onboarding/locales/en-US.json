@@ -10,6 +10,14 @@
         }
     },
     "title": "Welcome to NeuroBook",
+    "postponed": {
+        "message": "The guide is put away for now and will show again next time",
+        "resume": "Continue the guide"
+    },
+    "settingsRow": {
+        "title": "First-run guide",
+        "open": "Open again"
+    },
     "progress": "Step {{step}} of {{total}}: {{name}}",
     "progressShort": "{{step}} / {{total}}",
     "steps": {
@@ -152,6 +160,7 @@
             "noModel": "Connected, but no usable model was found. Add one under Providers and models in Settings, then make it the default.",
             "needsWindow": "Connected, but the provider did not say how long a text the model can read. Fill it in under Providers and models in Settings, then make it the default.",
             "address-required": "Enter a name and an endpoint address first.",
+            "key-required": "Paste a key first, then test the connection.",
             "unavailable": "Cannot reach the local service right now. Try again later.",
             "other": "The connection did not work. Try again in a moment."
         },

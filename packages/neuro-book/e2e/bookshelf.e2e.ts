@@ -128,9 +128,9 @@ test("打开已有作品：经选择器输入路径进入并加入；编辑作�
     await page.locator("[data-path-picker-type]").click();
     await page.locator("input[data-path-picker-input], [data-path-picker-input] input").fill(join(tmp, "nowhere"));
     await page.keyboard.press("Enter");
-    await expect(picker.locator("[data-file-browser-error]")).toContainText("不存在");
-    // 进入场地根，选中 Old Draft，加入。
-    await page.locator("[data-path-picker-type]").click();
+    await expect(page.locator("[data-dialog-status]")).toContainText("不存在");
+    // 上一次的列表与输入框都留着：接着改输入，进入场地根，选中 Old Draft，加入。
+    await expect(picker.locator("[data-file-browser-up]")).toBeVisible();
     await page.locator("input[data-path-picker-input], [data-path-picker-input] input").fill(tmp);
     await page.keyboard.press("Enter");
     await picker.locator(`[data-file-browser-entry="${oldDir}"]`).click();
@@ -154,6 +154,12 @@ test("打开已有作品：经选择器输入路径进入并加入；编辑作�
     const identity = JSON.parse(await readFile(join(oldDir, ".nbook", "project.json"), "utf8")) as {title?: string; description?: string};
     expect(identity).toMatchObject({title: "北方以北", description: "一部旧稿。"});
 
+    // 打开它再回到书架：窗口没了就不算“已打开”，不用等宽限期，马上能移除。
+    await card(page, "北方以北").click();
+    await page.waitForURL(/[?&]project=/u);
+    await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
+    await openShelf(page);
+    await expect(card(page, "北方以北")).not.toContainText("已打开");
     await more(page, "北方以北", "从书架移除");
     await expect(page.getByRole("alertdialog")).toContainText("北方以北");
     await page.getByRole("button", {name: "移除", exact: true}).click();

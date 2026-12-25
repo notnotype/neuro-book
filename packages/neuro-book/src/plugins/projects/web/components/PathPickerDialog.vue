@@ -52,28 +52,33 @@ const listing = ref<PathPickerListing | null>(null);
 const loading = ref(false);
 const loadError = ref("");
 const selectedId = ref<string | null>(null);
+/** 用户自己走进去的目录（双击进入或输入路径）：选作品时没选条目也能把它加入书架。起点与回上级得到的目录不算，免得一开就把整个作品目录登记成一部作品。 */
+const entered = ref<string | null>(null);
 const typing = ref(false);
 const typed = ref("");
 const inputId = useId();
 let loadSequence = 0;
 
-async function load(path: string | null): Promise<void> {
+/** 列一个目录并交回成没成功；失败时上一次列出的内容留着，用户还能从那里接着走。 */
+async function load(path: string | null, walkedIn = false): Promise<boolean> {
     loadSequence += 1;
     const sequence = loadSequence;
     loading.value = true;
     loadError.value = "";
     const outcome = await props.source.list(path);
-    if (sequence !== loadSequence) return;
+    if (sequence !== loadSequence) return false;
     loading.value = false;
     if (outcome.ok) {
         listing.value = outcome.value;
         selectedId.value = null;
+        entered.value = walkedIn ? outcome.value.path : null;
         // 列表加载完才出现：对话框打开时初始焦点先落在面板上，列好了再交给列表（别落在说明图标上，它一聚焦就弹提示）。
         await nextTick();
         if (props.open) document.querySelector<HTMLElement>("[data-path-picker] [role='listbox']")?.focus({preventScroll: true});
-    } else {
-        loadError.value = outcome.message;
+        return true;
     }
+    loadError.value = outcome.message;
+    return false;
 }
 
 watch(() => props.open, (open) => {
@@ -115,17 +120,13 @@ const entries = computed<FileBrowserEntry[]>(() => (listing.value?.entries ?? []
 
 const selectedEntry = computed(() => listing.value?.entries.find((entry) => entry.path === selectedId.value) ?? null);
 /** 确认时交出的路径：选了条目是它，没选就是当前目录（选目录模式下“就用这一层”）。 */
-const chosenPath = computed(() => selectedEntry.value?.path ?? (props.mode === "directory" ? listing.value?.path ?? null : null));
+const chosenPath = computed(() => selectedEntry.value?.path ?? (props.mode === "directory" ? listing.value?.path ?? null : entered.value));
 const summary = computed(() => {
     const entry = selectedEntry.value;
     if (entry !== null) return entry.kind === "project" && entry.title !== null ? text("pathPicker.selectedProject", {name: entry.name, title: entry.title}) : text("pathPicker.selected", {name: entry.name});
-    if (props.mode === "directory" && listing.value !== null) return text("pathPicker.current", {path: listing.value.path});
+    if (chosenPath.value !== null) return text("pathPicker.current", {path: chosenPath.value});
     return text("pathPicker.none");
 });
-
-function navigate(path: string): void {
-    void load(path);
-}
 
 function up(): void {
     const parent = listing.value?.parent;
@@ -140,11 +141,17 @@ async function startTyping(): Promise<void> {
     document.getElementById(inputId)?.focus();
 }
 
-function submitTyped(): void {
+/** 去到了才收起输入框；去不了时输入与上一次的列表都留着，原因写在页脚，改一个字再回车就行。 */
+async function submitTyped(): Promise<void> {
     const value = typed.value.trim();
-    if (value === "") return;
+    if (value === "" || loading.value) return;
+    if (await load(value, true)) typing.value = false;
+    else if (typing.value) document.getElementById(inputId)?.focus();
+}
+
+function closeTyping(): void {
     typing.value = false;
-    void load(value);
+    loadError.value = "";
 }
 
 function confirm(): void {
@@ -160,7 +167,7 @@ function activate(path: string): void {
         confirm();
         return;
     }
-    navigate(path);
+    void load(path, entry !== undefined);
 }
 </script>
 
@@ -174,7 +181,7 @@ function activate(path: string): void {
         :busy="busy"
         :close-on-overlay="false"
         :dirty="false"
-        :status="error"
+        :status="error !== '' ? error : listing === null ? '' : loadError"
         initial-focus="[data-path-picker] [role='listbox']"
         @request-close="emit('cancel')"
     >
@@ -183,15 +190,15 @@ function activate(path: string): void {
         </template>
         <div class="path-picker" data-path-picker>
             <div v-if="typing" class="path-picker__typing">
-                <Input :id="inputId" v-model="typed" size="sm" :placeholder="text('pathPicker.pathPlaceholder')" data-path-picker-input @keydown.enter.prevent="submitTyped" @keydown.esc.prevent="typing = false" />
-                <Button size="sm" variant="secondary" @click="submitTyped">{{ text('pathPicker.typePath') }}</Button>
+                <Input :id="inputId" v-model="typed" size="sm" :placeholder="text('pathPicker.pathPlaceholder')" data-path-picker-input @keydown.enter.prevent="submitTyped" :invalid="loadError !== ''" @keydown.esc.prevent="closeTyping" />
+                <Button size="sm" variant="secondary" data-path-picker-go @click="submitTyped">{{ text('pathPicker.go') }}</Button>
             </div>
             <FileBrowser
                 v-model:selected-id="selectedId"
                 :segments="segments"
                 :entries="entries"
                 :loading="loading"
-                :error="loadError"
+                :error="listing === null ? loadError : ''"
                 :empty-text="text('pathPicker.empty')"
                 :up-label="text('pathPicker.up')"
                 :label="text(mode === 'project' ? 'pathPicker.projectTitle' : 'pathPicker.directoryTitle')"

@@ -74,7 +74,7 @@ const DESKTOP: NonNullable<OnboardingView["desktop"]> = {
     message: null,
 };
 
-const SIGNED_OUT: AccountView = {status: {phase: "signed-out", configured: true, skipped: false, account: null, expiresAt: null, lastError: null, quota: null}, unavailable: false, starting: false, blockedUrl: null, startError: null};
+const SIGNED_OUT: AccountView = {status: {phase: "signed-out", configured: true, skipped: false, account: null, expiresAt: null, lastError: null, quota: null}, unavailable: false, starting: false, loginUrl: null, blocked: false, startError: null};
 
 function scenes() {
     return [

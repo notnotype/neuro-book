@@ -53,6 +53,8 @@ export const TEMPLATE_SCENES = ["writing", "world", "plot"] as const;
 export const TemplateDeclarationSchema = Type.Object({
     title: LocalizedTextSchema,
     summary: LocalizedTextSchema,
+    /** 一键装入时写进作品信息的简介（示例书用）；`summary` 说的是模板带什么，不是这本书讲什么。 */
+    description: Type.Optional(LocalizedTextSchema),
     group: Type.Union([Type.Literal("novel"), Type.Literal("sample"), Type.Literal("extension")]),
     /** 封面预设：主题色（`#rrggbb` 小写，也写进身份文件）与一句气质。 */
     accent: Type.Object({color: Type.String({pattern: "^#[0-9a-f]{6}$"}), mood: LocalizedTextSchema}, {additionalProperties: false}),

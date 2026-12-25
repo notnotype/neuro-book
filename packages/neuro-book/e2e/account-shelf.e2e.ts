@@ -87,6 +87,8 @@ test("等待授权时可以取消；取消后回到未登录，授权地址作�
     await page.locator("[data-account-login]").click();
     await (await popup).close();
     await expect(page.locator("[data-account-phase='pending']")).toBeVisible();
+    // 登录页被关了或没弹出来：等待时一直留着能点的地址。
+    await expect(page.locator("[data-account-login-link]")).toHaveAttribute("href", /oauth2\/authorize/u);
     await page.locator("[data-account-cancel]").click();
     await expect(page.locator("[data-account-phase='signed-out']")).toBeVisible();
 });

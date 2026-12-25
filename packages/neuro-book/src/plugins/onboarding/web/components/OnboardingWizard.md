@@ -20,7 +20,7 @@ nb-ui `ModalDialog`，不显示标题区与页脚，`flush` 让正文贴满面�
 ## 交互
 
 - 打开时焦点在前进按钮（`[data-first-run-primary]`）。前进发 `next`（最后一步发 `finish`），左按钮在第一步发 `skip`、其余发 `back`。
-- Esc 发 `skip`（`request-close("escape")`，组件不自己关）；点遮罩不关，没有关闭按钮。连接 AI 一步里开着的二级对话框在最上层时，Esc 先关它。
+- Esc 发 `postpone`（先收起，不算跳过；`request-close("escape")`，组件不自己关）；点遮罩不关，没有关闭按钮。连接 AI 一步里开着的二级对话框在最上层时，Esc 先关它。
 - 宿主写入中（`busy`，收尾写桌面与遥测时）前进按钮是加载态、左按钮停用；结束时焦点若因按钮停用落到了 body，放回前进按钮。
 - 换步：内容用 nb-ui 的 `.nb-ui-switch`（`out-in`，淡入加 6px 横移，方向固定）；系统要求减少动态效果时没有位移。
 - 根上带 `data-first-run-wizard`、`data-step`（从 1 起）、`data-step-key`（`appearance`、`account`、`preferences`、`ai`、`finish`），e2e 与冒烟脚本按它们定位。
@@ -36,7 +36,7 @@ type Props = {
 type Emits = {
     change: [OnboardingChange];
     "open-place": ["state-root" | "library"];
-    next: []; back: []; skip: []; finish: [];
+    next: []; back: []; skip: []; postpone: []; finish: [];
     "reveal-ai": []; "ai-enter": []; "ai-choose": [ProviderId]; "ai-leave": [];
     "ai-set": ["secret" | "name" | "address", string]; "ai-connect": []; "ai-bind-main": [];
 };

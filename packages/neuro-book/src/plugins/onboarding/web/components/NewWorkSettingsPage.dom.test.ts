@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("NewWorkSettingsPage", () => {
-    it("换成 IDE、纯手搓：写进设置，小样跟着换", async () => {
+    it("换成 IDE、纯手搓：写进设置，小样跟着换；“重新打开”发 guide", async () => {
         const scene = createSettingsPageScene({plugin: "nbook.onboarding", settings: [defaultMode, aiAssist] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true});
         const wrapper = mount(NewWorkSettingsPage, {props: {context: scene.context, settings: scene.settings}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanup.push(() => {
@@ -43,5 +43,7 @@ describe("NewWorkSettingsPage", () => {
         await choose(aiAssist.key, "纯手搓");
         expect(scene.host.user.values()).toEqual({[defaultMode.key]: "ide", [aiAssist.key]: "manual"});
         expect(sample()).toEqual({mode: "ide", assist: "manual"});
+        await wrapper.get("[data-open-onboarding]").trigger("click");
+        expect(wrapper.emitted("guide")).toHaveLength(1);
     });
 });

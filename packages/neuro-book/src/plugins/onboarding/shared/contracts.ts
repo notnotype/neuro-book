@@ -33,7 +33,7 @@ export const ONBOARDING_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     layers: ["user"],
     settingRows: true,
     // 首次引导里仍叫写作偏好、工作台模式与 AI 辅助程度，照那些名字也找得到。
-    keywords: [{"zh-CN": "写作偏好", "en-US": "Writing preferences"}, {"zh-CN": "工作台模式", "en-US": "Workbench mode"}, {"zh-CN": "AI 辅助程度", "en-US": "AI assistance"}],
+    keywords: [{"zh-CN": "写作偏好", "en-US": "Writing preferences"}, {"zh-CN": "工作台模式", "en-US": "Workbench mode"}, {"zh-CN": "AI 辅助程度", "en-US": "AI assistance"}, {"zh-CN": "新手引导", "en-US": "First-run guide"}],
 };
 
 export type DefaultMode = "scene" | "ide";

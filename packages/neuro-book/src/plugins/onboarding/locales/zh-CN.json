@@ -10,6 +10,14 @@
         }
     },
     "title": "欢迎使用 NeuroBook",
+    "postponed": {
+        "message": "新手引导先收起来了，下次打开时还会出现",
+        "resume": "继续引导"
+    },
+    "settingsRow": {
+        "title": "新手引导",
+        "open": "重新打开"
+    },
     "progress": "第 {{step}} 步，共 {{total}} 步：{{name}}",
     "progressShort": "{{step}} / {{total}}",
     "steps": {
@@ -152,6 +160,7 @@
             "noModel": "已连上，但没有找到能用的模型。到设置里的“服务商与模型”添加模型后再设为默认。",
             "needsWindow": "已连上，但服务商没有说明模型能读多长的文章。到设置里的“服务商与模型”补上后再设为默认。",
             "address-required": "先填好名称和接口地址。",
+            "key-required": "先粘贴密钥，再测试连接。",
             "unavailable": "暂时连不上本机服务，稍后再试。",
             "other": "没有连通，稍后再测一次。"
         },

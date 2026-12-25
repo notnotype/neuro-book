@@ -207,21 +207,21 @@ describe("Spec projects 输出 11：服务端停止", () => {
 });
 
 describe("Spec projects 输出 15：移出书架与打开串行", () => {
-    it("running、idle-grace、stopping 的项目被拒为 project-running（带状态）；结束后移出成功，登记表少一项、目录不动，再打开为 unknown-project", async () => {
+    it("有窗口开着时被拒为 project-running（带状态）；窗口都关了就不等宽限期：等子进程退出后移出，登记表少一项、目录不动，再打开为 unknown-project", async () => {
         const h = await projectHarness(tmp, {fault: "stop-hangs"});
         const lease = leaseOf(await h.manager.acquire("book", "window-1"));
         await h.ready(1);
         expect(await h.manager.unregister(h.project.id)).toEqual({ok: false, reason: "project-running", state: "running", detail: expect.any(String)});
 
         lease.release();
-        expect(await h.manager.unregister(h.project.id)).toMatchObject({ok: false, reason: "project-running", state: "idle-grace"});
-        h.clock.advance(GRACE_MS);
+        const removing = h.manager.unregister(h.project.id);
         await settle(() => h.manager.running(h.project.id)?.state === "stopping");
-        expect(await h.manager.unregister(h.project.id)).toMatchObject({ok: false, reason: "project-running", state: "stopping"});
+        // 子进程还没退出：登记表先不动。
+        expect(await h.manager.registry.resolve(h.project.id)).toEqual({ok: true, value: h.project});
         h.clock.advance(STOP_MS);
         await revoked(lease);
 
-        expect(await h.manager.unregister(h.project.id)).toEqual({ok: true, project: h.project});
+        expect(await removing).toEqual({ok: true, project: h.project});
         expect(await h.manager.list()).toEqual({ok: true, value: []});
         expect(await readProjectIdentity(h.project.path)).toMatchObject({status: "found", id: h.project.id});
         expect(await h.manager.acquire("book", "window-1")).toMatchObject({status: "rejected", reason: "unknown-project"});
