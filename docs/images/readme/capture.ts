@@ -28,6 +28,8 @@ interface World {
     readonly url: string;
     /** 排模型的回复：第一条用户消息里含 `text` 的会话取这一队。 */
     reply(text: string, ...replies: readonly unknown[]): void;
+    /** 不挑会话，下一个请求就取它：第一条用户消息由应用自己拼时（扮演的主持）用。 */
+    replyNext(reply: unknown): void;
     /** 时间轴样本里各拍的 id；`--app` 指的检出还没有时间轴时是 null。 */
     readonly timeline: Readonly<Record<string, string>> | null;
 }
@@ -209,7 +211,7 @@ const SHOTS: readonly Shot[] = [
             }
             await page.locator("[data-telemetry-cell]").filter({hasText: "存款"}).click();
             // 浮层上半截是改数的表单，这里要看的是下面那几笔来历。
-            await page.getByText("演变来历", {exact: true}).evaluate((heading) => heading.scrollIntoView({block: "start"}));
+            await page.getByRole("heading", {name: /^演变来历/u}).evaluate((heading) => heading.scrollIntoView({block: "start"}));
             await frame(3);
         },
     },
@@ -229,6 +231,8 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "causal-net",
+        // 横排的网高不过三四行卡片，画面矮一些才不空。
+        size: {width: 1440, height: 640},
         async run(page, world) {
             await open(page, world);
             await scene(page, "causal");
@@ -275,7 +279,8 @@ const SHOTS: readonly Shot[] = [
             await open(page, world);
             await scene(page, "agent");
             const question = "第 4 章的家长会，星瑾这时候知道姐姐的事吗？";
-            world.reply(question, {tool: "canon_lookup", args: {query: "星瑾"}}, LYRA_ANSWER);
+            // 星璃的对话不绑定哪一本书，工具调用要写明作品的短名。
+            world.reply(question, {tool: "canon_lookup", args: {names: ["星瑾"], project: "xingxia"}}, LYRA_ANSWER);
             await say(page, page.locator("[data-messages-chat]"), question, "她还不知道");
         },
     },
@@ -308,7 +313,7 @@ const SHOTS: readonly Shot[] = [
             const dialog = page.getByRole("dialog");
             await page.locator("[data-rp-shelf] [data-rp-import]").click();
             const {buildCardPng, SAMPLE_CARD} = await import(join(APP, "../nb-tavern-card/src/testing/build-card.ts")) as typeof import("../../../packages/nb-tavern-card/src/testing/build-card");
-            await page.locator("[data-rp-file]").setInputFiles({name: "雾港来信.png", mimeType: "image/png", buffer: Buffer.from(buildCardPng({ccv3: SAMPLE_CARD}))});
+            await page.locator("[data-rp-file]").setInputFiles({name: "雾港来信.png", mimeType: "image/png", buffer: Buffer.from(buildCardPng({ccv3: SAMPLE_CARD}, await cardArt(page)))});
             await dialog.locator("[data-rp-preview-name]").waitFor();
             await dialog.getByRole("button", {name: "导入", exact: true}).click();
             await page.locator("[data-rp-game-name]").fill("雨夜登岸");
@@ -320,7 +325,7 @@ const SHOTS: readonly Shot[] = [
                 time: "入夜，雨未停", place: "旧邮局二层", mood: "压着声音说话", cast: ["沈栖", "林砚"],
                 changes: [{op: "set", who: "林砚", key: "生命", group: "vital", value: "8", max: 10}],
             }});
-            world.reply(action, "沈栖没有立刻去拿那封信。她先把灯放低，光从她手背上滑下去，落在信封的火漆上。\n\n「第七级是松的，」她说，「不是年久失修，是有人撬开过。」\n\n窗外的钟敲到一半，停了。她抬起眼看你。\n\n「钟声停的时候，你就该走了。」");
+            world.replyNext("沈栖没有立刻去拿那封信。她先把灯放低，光从她手背上滑下去，落在信封的火漆上。\n\n「第七级是松的，」她说，「不是年久失修，是有人撬开过。」\n\n窗外的钟敲到一半，停了。她抬起眼看你。\n\n「钟声停的时候，你就该走了。」");
             await page.locator("[data-rp-composer]").getByRole("textbox", {name: "写下这一轮"}).fill(action);
             await page.keyboard.press("Enter");
             await page.locator("[data-rp-stage]").getByText("你就该走了").waitFor();
@@ -330,7 +335,7 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "bookshelf",
-        size: {width: 1440, height: 700},
+        size: {width: 1440, height: 520},
         async run(page, world) {
             // 接着写几句，案头才有今日字数与“最近写到”。
             await open(page, world);
@@ -343,7 +348,7 @@ const SHOTS: readonly Shot[] = [
             await page.locator("[data-workbench-shell]").getByText(/今日 [1-9]\d* 字/u).first().waitFor();
             await page.goto(world.url);
             await page.locator("[data-shelf-cards] [data-book-card]").first().waitFor();
-            await page.getByText("绕在手指上").first().waitFor();
+            await page.getByText("继续写作《星瑕》").first().waitFor();
             // 临时目录名换成用户机器上会看到的样子。
             await page.locator("[data-shelf-create-card]").evaluate((card) => {
                 const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
@@ -352,6 +357,22 @@ const SHOTS: readonly Shot[] = [
         },
     },
 ];
+
+/** 角色卡的图：测试样卡只有一个像素，这里画一张雾夜灯塔。 */
+async function cardArt(page: Page): Promise<Uint8Array> {
+    const canvas = await page.context().newPage();
+    try {
+        await canvas.setViewportSize({width: 320, height: 320});
+        await canvas.setContent(`<style>body{margin:0}</style><svg width="320" height="320" viewBox="0 0 320 320">
+            <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1d2f45"/><stop offset="1" stop-color="#8fa3ad"/></linearGradient></defs>
+            <rect width="320" height="320" fill="url(#sky)"/><path d="M160 92 L0 40 V150Z" fill="#f6dfa4" opacity=".55"/><path d="M160 92 L320 60 V128Z" fill="#f6dfa4" opacity=".35"/>
+            <path d="M138 112h44l14 148h-72z" fill="#efe9dc"/><path d="M134 156h52l4 34h-60z" fill="#8f2233"/><rect x="142" y="78" width="36" height="34" rx="3" fill="#ffd77a"/><path d="M134 78 160 54 186 78z" fill="#8f2233"/>
+            <path d="M0 262q80-24 160-4t160-6v68H0z" fill="#16222f"/></svg>`);
+        return await canvas.screenshot({type: "png"});
+    } finally {
+        await canvas.close();
+    }
+}
 
 const LYRA_ANSWER = "她还不知道。账上写着的是：\n\n- 她以为哥哥那几年**是不想回家**，这是误信，第 3 章才起疑；\n- 淡金色的头发她只在帽檐下见过一次，没有问出口。\n\n所以家长会上，旧部下那句话要说得她**听见了、却接不上**。建议让她先注意到星瑕的沉默，把追问留到第 5 章。";
 const CODEX_ANSWER = "对得上。这一章办卡存进两万，账上同一笔也是两万；正文没有写存款余额，读者看不出还剩多少。要不要在她合上存折那一句补上余额？";
@@ -367,13 +388,15 @@ async function installCodex(directory: string): Promise<string> {
     await writeFile(filter, `
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
-const child = spawn(${JSON.stringify(fake.executable)}, process.argv.slice(2), {stdio: ["inherit", "pipe", "inherit"]});
+const child = spawn(${JSON.stringify(fake.executable)}, process.argv.slice(2), {stdio: ["pipe", "pipe", "inherit"]});
+// 模型 id 也印在回复上方：往外换成 codex-large，应用带着它发回来时再换回去。
+process.stdin.setEncoding("utf8").on("data", (part) => child.stdin.write(part.replaceAll("codex-large", "fake-large"))).on("end", () => child.stdin.end());
 for await (const line of createInterface({input: child.stdout})) {
     const message = JSON.parse(line);
     for (const model of message.result?.data ?? []) if (typeof model.displayName === "string") model.displayName = model.displayName.replace("Fake Large", "Codex").replace("Fake Quick", "Codex Quick").replace("Fake Small", "Codex Mini");
     if (message.method === "item/agentMessage/delta") continue;
     if (message.method === "item/completed" && message.params.item.type === "agentMessage") message.params.item.text = ${JSON.stringify(CODEX_ANSWER)};
-    process.stdout.write(JSON.stringify(message) + "\\n");
+    process.stdout.write(JSON.stringify(message).replaceAll("fake-large", "codex-large") + "\\n");
 }
 `);
     const executable = join(directory, "codex-display");
@@ -428,7 +451,8 @@ async function withWorld(samples: string, info: Samples, theme: Theme, work: (wo
     const projects = info.projects.map(({id, name, directory}) => ({id, name, path: join(books, directory)}));
     await writeFile(join(state, "projects.json"), JSON.stringify({schema: 1, projects}));
     await writeFile(join(state, "settings.json"), JSON.stringify({
-        ...localModelSettings(endpoint.baseUrl),
+        // 测试里的模型叫 m，会印在回复上方，换成读得懂的占位名。
+        ...JSON.parse(JSON.stringify(localModelSettings(endpoint.baseUrl)).replaceAll('"local/m"', '"local/my-model"').replaceAll('"id":"m"', '"id":"my-model"')) as object,
         "nbook.workbench/appearance": theme,
         "nbook.agent/codexPath": await installCodex(join(root, "codex")),
     }));
@@ -454,7 +478,7 @@ async function withWorld(samples: string, info: Samples, theme: Theme, work: (wo
             server.stderr.on("data", read);
             server.on("exit", () => fail(new Error(`后端没起来：${log}`)));
         });
-        await work({url, timeline: info.timeline, reply: (text, ...replies) => endpoint.scriptFor(text, ...replies as Parameters<typeof endpoint.scriptFor>[1][])});
+        await work({url, timeline: info.timeline, replyNext: (reply) => endpoint.script(reply as Parameters<typeof endpoint.script>[0]), reply: (text, ...replies) => endpoint.scriptFor(text, ...replies as Parameters<typeof endpoint.scriptFor>[1][])});
     } finally {
         server.stdin.end("stop\n");
         await Promise.race([exited, Bun.sleep(15_000).then(() => server.kill("SIGKILL"))]);

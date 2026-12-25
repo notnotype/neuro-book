@@ -35,12 +35,12 @@ bun docs/images/readme/hero/render.ts    # 四张 Hero，用上一步的 workben
 | `scenes` | GIF，1280×760 | 写作、设定、因果、编排、Agent 五景依次切换，再换到 IDE | “五景”一节 |
 | `world-engine-timeline` | GIF，1280×760 | 人物档案卡从最早一处逐章往后换，再点开“存款”的来历 | “世界引擎”一节 |
 | `story-timeline` | WebP，3200×1920 | 自定义历法的时间轴，选中一拍看原话与推算范围 | “故事时间”一节 |
-| `causal-net` | WebP，2880×1720 | 因果景的因果网 | “因果、伏笔与知情”一节 |
+| `causal-net` | WebP，2880×1280 | 因果景的因果网 | “因果、伏笔与知情”一节 |
 | `foreshadowing`、`knowledge` | WebP，2240×1520 | 因果景的伏笔轴与知情表 | 同上，左右并排 |
 | `inline-ai` | WebP，2880×1720 | 写作景里改一句，新旧逐字对照 | “写前简报、稿上改写、写后体检”一节 |
 | `agent`、`codex` | WebP，2240×1520 与 2480×1680 | Agent 景里和星璃聊剧情；Codex 视图读一章 | “能动手的 Agent”一节，左右并排 |
 | `roleplay` | WebP，2880×1720 | 扮演场景与右侧“此刻” | “扮演剧场”一节 |
-| `bookshelf` | WebP，2880×1400 | 书房：今日字数、最近写到、作品卡片（“放在”一行的临时目录换成 `~/NeuroBook`） | “书房与开书”一节 |
+| `bookshelf` | WebP，2880×1040 | 书房：今日字数、最近写到、作品卡片（“放在”一行的临时目录换成 `~/NeuroBook`） | “书房与开书”一节 |
 | `workbench`、`world-engine` | WebP，2880×1720 | 写作景加“本章剧情”；人物档案卡 | 只给 Hero 用 |
 
 其余图片：
