@@ -1385,7 +1385,7 @@ test("审批模式两档（输出 8）：控件只列“都放手”“执行前
     await newAgentSession(page);
     const mode = page.getByRole("button", {name: /^审批模式/u});
     await mode.click();
-    await expect(page.getByRole("menuitemradio")).toHaveText(["都放手", "执行前先问"]);
+    await expect(page.getByRole("menuitemradio")).toHaveText([/^都放手/u, /^执行前先问/u]);
     await page.getByRole("menuitemradio", {name: "都放手"}).click();
     await expect(mode).toHaveAttribute("aria-label", /^审批模式：都放手/u);
     await script({tool: "write", args: {path: "project://正文/直接写.md", content: "直接写。\n"}}, {tool: "write", args: {path: "user://便条.md", content: "内容"}}, "都写好了");

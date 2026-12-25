@@ -509,8 +509,9 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
     await page.mouse.move(4, 4);
     const options = listbox.getByRole("option");
     const target = options.filter({hasText: "不指定作品"});
-    const other = options.filter({hasNotText: "不指定作品"}).last();
-    const otherPoint = await cornerOf(other);
+    // 说明框与目标之间留着一条缝，下一项只露出上沿，其余被说明框盖住：在它的上沿取样。
+    const otherBox = (await options.nth(1).boundingBox())!;
+    const otherPoint = [Math.round(otherBox.x + otherBox.width - 8), Math.round(otherBox.y + 4)] as const;
     // 描边收在目标项里面、跟着项的圆角走，靠近角的点会落在描边上：取右侧中线上的一点。
     const targetBox = (await target.boundingBox())!;
     const targetPoint = [Math.round(targetBox.x + targetBox.width - 10), Math.round(targetBox.y + targetBox.height / 2)] as const;
@@ -518,6 +519,7 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
     await openGate(page);
     await expect(guidePart(page, "callout")).toContainText("选这个。");
     await guideSettled(page);
+    expect((await guidePart(page, "callout").boundingBox())!.y, "取样点没被说明框盖住").toBeGreaterThan(otherPoint[1] + 1);
     const dimmed = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
     expect(luminance(dimmed.other)).toBeLessThan(luminance(plain.other) - 20);
     expect(Math.abs(luminance(dimmed.target) - luminance(plain.target))).toBeLessThan(8);
