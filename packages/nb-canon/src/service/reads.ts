@@ -216,7 +216,7 @@ export interface LineSummary {
     readonly parent: string;
     /** 定义它的分叉。 */
     readonly fork: string;
-    readonly type: string;
+    readonly type: Fork["type"];
     readonly who?: string;
     readonly cut: string;
     readonly trigger?: string;
