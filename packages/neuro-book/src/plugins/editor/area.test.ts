@@ -1131,6 +1131,30 @@ describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字
         expect(at.area.early.textOf(activeTabId(at))).toBe("");
     });
 
+    it("文件还在建时（hold）作者去别处打字：标签照样打开、先敲的字归它，不抢焦点；随后又离开那里的照常交焦点", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        const release = at.area.early.hold();
+        at.area.early.write(NO_TAB, "先");
+        at.area.focusLeft(true);
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        release();
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls));
+        await ready(at);
+        at.clock.advance(0);
+        expect(calls).toEqual(["先"]);
+
+        const next = at.area.early.hold();
+        at.area.focusLeft(true);
+        at.area.focusLeft(false);
+        at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
+        next();
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls, "b "));
+        await ready(at);
+        at.clock.advance(0);
+        expect(calls).toEqual(["先", "b focus"]);
+    });
+
     it("等的时候又去了别的标签：字仍写进它自己的那一章，不抢焦点；标签关了就跟着丢", async () => {
         const at = await world();
         const calls: string[] = [];

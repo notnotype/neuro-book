@@ -41,7 +41,7 @@ function fakeArea() {
         findElsewhere: shallowRef(false),
         dialog,
         windowDialog,
-        focusLeft: () => undefined,
+        focusLeft: (typing = false) => area.early.movedOut(typing),
         fileTitle: (address: string) => (address.endsWith("00003-.md") ? {title: "第 3 章"} : null),
         answer: (choice: CloseChoice) => {
             if (dialog.value === null) return;
@@ -118,6 +118,35 @@ describe("EditorHost：正文还没读出来就先敲的字", () => {
         area.early.hold();
         await nextTick();
         expect(document.activeElement).toBe(search);
+    });
+});
+
+describe("EditorHost：文件还在建时作者去了别处", () => {
+    it("去页面上的输入框打字算让出焦点；去按钮、对话框里的输入框不算；没有在等的时候也不算", async () => {
+        const {area} = fakeArea();
+        const naming = document.createElement("input");
+        const tree = document.createElement("button");
+        const palette = document.createElement("div");
+        palette.setAttribute("role", "dialog");
+        const query = document.createElement("input");
+        palette.append(query);
+        document.body.append(naming, tree, palette);
+        naming.focus();
+        expect(area.early.yielded.value).toBe(false);
+        tree.focus();
+        const release = area.early.hold();
+        await nextTick();
+        expect(area.early.yielded.value).toBe(false);
+        naming.focus();
+        expect(area.early.yielded.value).toBe(true);
+        tree.focus();
+        expect(area.early.yielded.value).toBe(false);
+        naming.focus();
+        query.focus();
+        expect(area.early.yielded.value).toBe(false);
+        naming.focus();
+        release();
+        expect(area.early.yielded.value).toBe(false);
     });
 });
 

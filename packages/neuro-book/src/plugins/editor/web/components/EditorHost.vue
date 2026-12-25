@@ -29,10 +29,12 @@ const port = useText();
 onMounted(() => props.attachTabDrag?.(createEditorTabDrag({area: () => props.area, pages: () => props.pages, wrapTabs: () => props.wrapTabs, text: port})));
 onBeforeUnmount(() => props.attachTabDrag?.(null));
 
+/** 页面上能打字的地方；对话框里的不算：命令面板关掉之后焦点会离开它，从那里打开文件照样要把焦点交给正文。 */
+const typesInPage = (target: Element): boolean => ((target instanceof HTMLElement && target.isContentEditable) || target.matches("input, textarea, select")) && target.closest("[role='dialog'], [role='alertdialog']") === null;
 // 新焦点落在编辑器区之外才算用户离开：控件重挂时焦点暂时落到页面根，页面根不触发 focusin，不撤销等待中的焦点交接。
 // 焦点也可能从页面根直接去资源管理器（关闭标签拿下了原来的焦点），编辑组收不到 focusout，所以在 document 上看。
 const onDocumentFocusIn = (event: FocusEvent): void => {
-    if (event.target instanceof Element && event.target.closest(EDITOR_GROUP_ROOTS) === null) props.area.focusLeft();
+    if (event.target instanceof Element && event.target.closest(EDITOR_GROUP_ROOTS) === null) props.area.focusLeft(event.target !== early.value && typesInPage(event.target));
 };
 /** 对话框与自己有查找的画布（`data-own-find`）里，Ctrl+F 是它们的；编辑组里的焦点总是正文的，浮动窗口里的编辑组也是。 */
 const OWN_FIND = "[role='dialog'], [role='alertdialog'], [data-own-find]";

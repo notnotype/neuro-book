@@ -79,6 +79,19 @@ test("空间不够时按可用空间收矮，不越出窗口", async ({page}) =>
     expect((await scrollState(dropdown.locator(".nb-ui-popover-scroll"))).max, "收矮后仍能滚动").toBeGreaterThan(0);
 });
 
+test("右键菜单在窗口底边打开：整块往上收进窗口，入场的缩放不算进去", async ({page}) => {
+    await page.setViewportSize({width: 900, height: 500});
+    await gotoLong(page);
+    const area = page.locator("[data-fixture-context-area]");
+    const box = (await area.boundingBox())!;
+    await area.click({button: "right", position: {x: 10, y: box.height - 5}});
+    const panel = page.locator("[data-menu-panel]");
+    await settled(panel);
+    const menu = (await panel.boundingBox())!;
+    expect(menu.y, "上边留 8px").toBeGreaterThanOrEqual(8);
+    expect(menu.y + menu.height, "下边留 8px").toBeLessThanOrEqual(500 - 8 + 1);
+});
+
 test("拖动滑块到两端：页面 CSS zoom 下也一一对应", async ({page}) => {
     await gotoLong(page);
     await page.evaluate(() => {

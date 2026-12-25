@@ -31,6 +31,15 @@ function cssZoom(element: HTMLElement): number {
 }
 
 /**
+ * 面板占窗口多大（窗口像素）。不直接用 `getBoundingClientRect` 的宽高：打开那一刻入场的缩放还没放完，量到的比最后画出来的小，
+ * 拿它夹窗口会让最下面一截落在窗口外。
+ */
+export function settledSize(element: HTMLElement): MenuSize {
+    const zoom = cssZoom(element);
+    return {width: element.offsetWidth * zoom, height: element.offsetHeight * zoom};
+}
+
+/**
  * 项太多时视口截在半项处的高度（CSS 像素，含视口自己的内边距）：选项列表截在第 9 项的中点，菜单截在第 21 项的中点；没超过时
  * 返回 null，视口取自然高度。窗口放不下时由外框夹紧，不归这里管。
  * 按真实盒子量，分组标题、分隔线、两行项与换行项照实计入，不按固定行高乘。

@@ -440,7 +440,7 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     await closeAll(page);
 });
 
-test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作悬停时显示；固定标签排在最前并随刷新保留", async ({page}) => {
+test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
     // 四个标签都要露面。
     await page.setViewportSize({width: 1920, height: 900});
     await open(page);
@@ -481,7 +481,10 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     // 鼠标离开编辑组、焦点也不在组里：标题动作照样看得见。
     await item(page, "project://notes").hover();
     await page.locator("[data-explorer-row=\"project://notes\"]").focus();
-    await page.waitForTimeout(400);
+    // 淡出要是还在，它的过渡就在此刻的动画里：等它们放完再看。
+    await page.locator("[data-editor-group-head-active] [data-editor-title-actions]").evaluate(async (element) => {
+        await Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished));
+    });
     expect((await style()).actions).toBe("1");
 
     // 固定：右键 c 选“固定”，c 排到最前；刷新后仍在最前。

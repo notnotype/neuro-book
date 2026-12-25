@@ -28,6 +28,12 @@ export interface EarlyTyping {
     /** 每取走一次加一：输入框据此清空，焦点还没移走时接着敲的字不会连着取走的再交一遍。 */
     readonly taken: ShallowRef<number>;
     hold(): () => void;
+    /**
+     * 焦点落到了编辑器区之外，`typing` 是落在能打字的地方（目录的起名框、搜索框）。`hold` 期间去了那里，随后打开的标签不再要焦点
+     * （`yielded`）：作者正在那边敲字，这时把焦点抢回来会让字落错地方，起名框还会因为失焦而关掉。最后一次说了算。
+     */
+    movedOut(typing: boolean): void;
+    readonly yielded: ComputedRef<boolean>;
     /** 一个标签开始等焦点：`hold` 期间收着的字归它。 */
     adopt(tabId: string): void;
 }
@@ -35,6 +41,7 @@ export interface EarlyTyping {
 export function createEarlyTyping(pendingTab: () => string | null): EarlyTyping {
     const typed = shallowRef<ReadonlyMap<string, string>>(new Map());
     const holds = shallowRef(0);
+    const away = shallowRef(false);
     const composing = shallowRef(false);
     const taken = shallowRef(0);
     const set = (target: string, text: string): void => {
@@ -66,14 +73,21 @@ export function createEarlyTyping(pendingTab: () => string | null): EarlyTyping 
             if (text !== "") taken.value += 1;
             return text;
         },
+        movedOut: (typing) => {
+            away.value = typing && holds.value > 0;
+        },
+        yielded: computed(() => away.value),
         hold: () => {
+            if (holds.value === 0) away.value = false;
             holds.value += 1;
             let released = false;
             return () => {
                 if (released) return;
                 released = true;
                 holds.value -= 1;
-                if (holds.value === 0) set(NO_TAB, "");
+                if (holds.value > 0) return;
+                set(NO_TAB, "");
+                away.value = false;
             };
         },
         adopt: (tabId) => {

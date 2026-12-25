@@ -12,8 +12,8 @@ import type {ChangesMessage} from "nbook/plugins/files/shared/contracts";
 import type {BinderFileChange, BinderManager} from "./binder";
 
 /**
- * 变化之后等多久再跟。跟的时候可能给文件补编号（改名）：资源管理器新建文件后紧接着按原名打开它，等它开好了再改名，标签跟着换过去；
- * 立即改名会让它打开一个已经不在的地址。
+ * 变化之后等多久再跟。跟的时候可能给文件补编号（改名）：作者新建文件后常常立刻按原名双击它，等它开好了再改名，标签跟着换过去；
+ * 立即改名会让那一下打开一个已经不在的地址。
  */
 export const FOLLOW_DELAY_MS = 400;
 

@@ -17,6 +17,10 @@
 
 - `DropdownMenu`、`ContextMenu`、`Menubar` 与各级子菜单不再超过 8 项就截断：窗口放得下就全部展开，超过 20 项才截在第 21 项的中间。`Select`、`SuggestionMenu`、`QuickPick` 不变。
 
+### 修复
+
+- `ContextMenu` 靠窗口底边打开时，最下面一截落在窗口外：原来拿入场缩放途中的高度去夹窗口，量小了。
+
 ## [0.6.1] - 2026-12-23
 
 ### 修复

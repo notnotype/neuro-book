@@ -277,8 +277,8 @@ export interface EditorArea {
     locate(groupId: string): void;
     /** 写不出的视图选了“采用当前正文”：丢弃这个视图的输入，控件按文档的正文重载。 */
     unblock(groupId: string): void;
-    /** 焦点落到了编辑器区之外（用户去了资源管理器等）：撤销还在等控件就绪的焦点交接。 */
-    focusLeft(): void;
+    /** 焦点落到了编辑器区之外（用户去了资源管理器等）：撤销还在等控件就绪的焦点交接。`typing`：落在能打字的地方（`EarlyTyping.movedOut`）。 */
+    focusLeft(typing?: boolean): void;
     /** 用户的焦点离开了这个标签的视图（控件的 `leave`）：自动保存的“失焦时”据此保存（输出 63）。 */
     viewLeft(tabId: string): void;
     /** 窗口失去焦点或页面被隐藏（输出 63）。 */
@@ -1091,7 +1091,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (!before.has(tab.id) && request.reveal !== "end") restorePosition(tab);
         // 收着的字先归这个标签，再让它等焦点：反过来时输入框会先按空的内容换一次。
         if (request.reveal !== undefined) early.adopt(tab.id);
-        pendingReveal.value = request.reveal === undefined ? null : {tabId: tab.id, address, reveal: request.reveal};
+        // 文件还在建的时候作者已经去别处打字：标签照样打开，焦点留在那边。
+        pendingReveal.value = request.reveal === undefined || early.yielded.value ? null : {tabId: tab.id, address, reveal: request.reveal};
         options.opened?.(address);
         return {ok: true, tabId: tab.id};
     };
@@ -1397,8 +1398,9 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         viewLeft: (tabId) => autoSave.viewLeft(references.get(tabId)?.document ?? null),
         windowBlurred: () => autoSave.windowBlurred(),
         leaving: () => autoSave.leaving(),
-        focusLeft: () => {
+        focusLeft: (typing = false) => {
             leaves += 1;
+            early.movedOut(typing);
             focused.value = false;
             // 用户已去了别处：继续写作迟到的就绪不把焦点抢回来。
             pendingReveal.value = null;
