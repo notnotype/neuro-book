@@ -33,6 +33,12 @@
         },
         "open-goals": {
             "title": "Open Goals"
+        },
+        "open-timeline": {
+            "title": "Open Timeline"
+        },
+        "open-worldlines": {
+            "title": "Open Worldlines"
         }
     },
     "views": {
@@ -131,6 +137,9 @@
         },
         "decisions": {
             "title": "Decisions & Constraints"
+        },
+        "timeline": {
+            "title": "Timeline"
         }
     },
     "editorPages": {
@@ -151,6 +160,9 @@
         },
         "goals": {
             "title": "Goals"
+        },
+        "timeline": {
+            "title": "Timeline"
         }
     },
     "tagViews": {
@@ -775,7 +787,8 @@
             "net": "Causal net",
             "ledger": "Foreshadowing",
             "secrets": "Who knows",
-            "goals": "Goals"
+            "goals": "Goals",
+            "timeline": "Timeline"
         },
         "actor": {
             "label": "Character's view",
@@ -866,5 +879,410 @@
         "suspects": "{{person}} only suspects: {{point}}",
         "misbelieves": "{{person}} is wrong about: {{point}}",
         "believes": "{{person}} believes {{belief}}; the truth is {{point}}"
+    },
+    "time": {
+        "comma": ", ",
+        "offline": "The world service is unreachable, read-only for now",
+        "cancel": "Cancel",
+        "unknown": "Unknown",
+        "canvas": "Timeline",
+        "unwritten": "unwritten",
+        "ghost": "{{beat}} (never happened on this line)",
+        "hidden": "{{count}} more",
+        "beatGone": "a removed beat",
+        "beatMissing": "That beat was not found",
+        "personGone": "a removed person",
+        "year": "Year {{year}}",
+        "eraYear": "{{era}} {{year}}",
+        "beforeEra": "{{year}} before {{era}}",
+        "yearMonth": "{{year}}, {{month}}",
+        "monthDay": "{{month}} {{day}}",
+        "monthDays": "{{month}} {{from}}–{{to}}",
+        "dayN": "Day {{n}}",
+        "daysN": "Days {{from}}–{{to}}",
+        "span": "{{from}} to {{to}}",
+        "spanNextDay": "{{from}} to {{to}} next day",
+        "onOrAfter": "{{time}} or later",
+        "onOrBefore": "{{time}} or earlier",
+        "withClock": "{{day}}, {{clock}}",
+        "decade": "{{from}} to {{to}}",
+        "eraBefore": "Before the eras",
+        "units": {
+            "minute": "{{count}} min",
+            "hour": "{{count}} h",
+            "day": "{{count}} days",
+            "month": "{{count}} months",
+            "year": "{{count}} years"
+        },
+        "unitName": {
+            "minute": "minutes",
+            "hour": "hours",
+            "day": "days",
+            "month": "months",
+            "year": "years"
+        },
+        "atLeast": "{{amount}} or more",
+        "word": "{{word}} ({{amount}})",
+        "wordMissing": "{{word}} (not in the word list)",
+        "quoted": "“{{text}}”",
+        "quoteOnly": "Quote only",
+        "birth": "{{name}} is born",
+        "age": "{{name}} is {{age}}",
+        "years": "{{n}}",
+        "yearsRange": "{{from}}–{{to}}",
+        "yearsAtLeast": "at least {{n}}",
+        "notBorn": "not born yet",
+        "ageConflict": "age unclear, times clash",
+        "ageAmbiguous": "several births",
+        "ageUnknown": "age unknown",
+        "lasts": "Lasts {{gap}}",
+        "endOf": "the end of {{beat}}",
+        "after": "{{gap}} after {{beat}}",
+        "before": "{{gap}} before {{beat}}",
+        "afterAny": "After {{beat}}",
+        "beforeAny": "Before {{beat}}",
+        "together": "Same time as {{beat}}",
+        "about": "about {{time}}",
+        "uncertain": "{{time}}, unsure",
+        "invalid": {
+            "dayInMonth": "{{month}} has only {{days}} days that year",
+            "era": "the calendar has no such era",
+            "month": "the calendar has no such month",
+            "period": "the calendar has no such period",
+            "word": "the word is not in the list",
+            "birthAmbiguous": "this person has several births",
+            "ageDisagree": "it disagrees with an age given elsewhere",
+            "target": "the beat it refers to was removed",
+            "clock": "the day has no such hour",
+            "unit": "the calendar is not that fine",
+            "other": "it does not read as a time"
+        },
+        "problem": {
+            "conflict": "{{count}} statements clash",
+            "invalid": "{{beat}} says {{statement}}, but {{reason}}",
+            "order": "{{beat}} and {{partner}} are ordered against their times",
+            "orderBy": "{{beat}} and {{partner}} are out of order by {{late}}",
+            "forkLate": "{{line}} rewinds to before {{cut}}",
+            "forkWord": "{{line}} rewinds by a word that is not in the list",
+            "forkUndetermined": "Where {{line}} rewinds to is unclear"
+        },
+        "problemKind": {
+            "time-conflict": "Clash",
+            "time-invalid": "Not in the calendar",
+            "time-placement-mismatch": "Out of order",
+            "fork-time-mismatch": "Rewinds too far"
+        },
+        "problems": {
+            "count": "{{count}} problems"
+        },
+        "bound": {
+            "none": "No time known yet",
+            "reference": "Other beats count from this one, which has no date yet",
+            "conflict": "Unclear, statements clash",
+            "earlier": "{{gap}} before {{beat}}",
+            "later": "{{gap}} after {{beat}}"
+        },
+        "cell": {
+            "sure": "{{count}} beats",
+            "maybe": "maybe {{count}} more"
+        },
+        "fold": {
+            "year": "{{count}} years later",
+            "month": "{{count}} months later",
+            "decade": "{{count}} years later",
+            "crossing": "{{beat}} spans this"
+        },
+        "empty": {
+            "none": "No beats yet. Write the first one and it will appear here in time order",
+            "loose": "{{count}} beats have no date yet",
+            "show": "Add times"
+        },
+        "scale": {
+            "label": "One cell is",
+            "era": "Era",
+            "year": "Year",
+            "month": "Month",
+            "day": "Day",
+            "hour": "Hours"
+        },
+        "naming": {
+            "label": "How days are written",
+            "date": "Calendar",
+            "n": "Day N",
+            "noDayOne": "Set day 1 in the calendar first"
+        },
+        "ages": {
+            "title": "Show ages",
+            "short": "Ages",
+            "count": "Ages of {{count}}",
+            "find": "Find a character",
+            "none": "No characters found"
+        },
+        "calendar": {
+            "open": "Edit calendar and time words",
+            "short": "Calendar",
+            "saved": "Calendar saved",
+            "undo": "Restore the previous one",
+            "undone": "Restored"
+        },
+        "undo": "Undo {{label}}",
+        "redo": "Redo {{label}}",
+        "side": {
+            "label": "Beat and problems",
+            "open": "Open side panel",
+            "close": "Close side panel",
+            "beat": "Beat",
+            "loose": "Undated",
+            "problems": "Problems",
+            "allPlaced": "Every beat has a date",
+            "noProblems": "All times agree"
+        },
+        "loose": {
+            "conflict": "Times clash",
+            "invalid": "Unreadable dates",
+            "relative": "Only a distance known",
+            "quote": "Quote only",
+            "none": "No time written",
+            "unplaced": "Not in order yet",
+            "idea": "Ideas"
+        },
+        "between": {
+            "both": "Between {{before}} and {{after}}",
+            "first": "Before {{after}}",
+            "last": "After {{before}}"
+        },
+        "line": {
+            "main": "Main line",
+            "gone": "a removed line",
+            "vanished": "That line is gone, back on the main line",
+            "beatElsewhere": "That beat is not on {{line}}",
+            "chapterMoved": "Chapter now tells {{line}}",
+            "chapterMade": "New chapter telling {{line}}",
+            "unbuildable": "The beat it forks from is gone, so this line cannot be shown",
+            "pick": "Choose a line, now on {{line}}",
+            "switchTo": "Switch to {{line}}"
+        },
+        "openChapter": {
+            "on": "The open chapter {{index}} tells {{line}}",
+            "switch": "Switch to that line",
+            "set": "Make it tell this line"
+        },
+        "day": {
+            "region": "Hours of {{day}}",
+            "nextHour": "{{hour}}:00 next day",
+            "passes": "This day happens {{count}} times",
+            "previous": "Previous eventful day",
+            "next": "Next eventful day"
+        },
+        "pass": {
+            "first": "First time",
+            "second": "Second time",
+            "third": "Third time",
+            "nth": "Time {{n}}"
+        },
+        "loop": {
+            "landing": "Lands at {{range}}",
+            "whoOnly": "Only {{name}} remembers",
+            "carries": "{{name}} brings back {{what}}",
+            "back": "Rewinds {{gap}}"
+        },
+        "when": {
+            "mode": "How to write it",
+            "text": "One phrase",
+            "form": "Fields",
+            "label": "When",
+            "placeholder": "第十天下午、三天后、她十四岁那年",
+            "readings": "Readings",
+            "unread": "Cannot tell when that is",
+            "quoteOnly": "Keep quote only",
+            "add": "Add",
+            "change": "Update"
+        },
+        "preview": {
+            "wrong": "The calendar has no such time",
+            "until": "{{start}}, until {{end}}",
+            "added": "adds {{count}} problems",
+            "removed": "settles {{count}} problems"
+        },
+        "kind": {
+            "date": "Date",
+            "after": "After a beat",
+            "before": "Before a beat",
+            "same": "Same time as a beat",
+            "lasts": "How long it lasts",
+            "age": "Someone's age",
+            "birth": "Someone is born",
+            "quote": "Quote only"
+        },
+        "form": {
+            "kind": "Kind",
+            "none": "Leave out",
+            "noEra": "No era",
+            "number": "Use numbers",
+            "era": "Era",
+            "year": "Year",
+            "yearUnit": "year",
+            "month": "Month",
+            "day": "Day",
+            "dayUnit": "day",
+            "period": "Period",
+            "hour": "Hour",
+            "hourUnit": "h",
+            "approx": "About",
+            "uncertain": "Unsure",
+            "of": "Choose a beat",
+            "noBeat": "No such beat",
+            "edge": "Counted from",
+            "edgeStart": "From its start",
+            "edgeEnd": "From its end",
+            "word": "How long",
+            "min": "At least",
+            "max": "At most",
+            "open": "any",
+            "unit": "Unit",
+            "who": "Choose a character",
+            "ageMin": "Age at least",
+            "ageMax": "Age at most",
+            "ageUnit": "years old",
+            "quote": "Quote",
+            "missing": {
+                "year": "Give the year",
+                "month": "A day needs a month",
+                "day": "An hour needs a day",
+                "of": "Choose a beat to count from",
+                "gap": "Give how long",
+                "who": "Choose who",
+                "age": "Give the age",
+                "quote": "Write the quote",
+                "clock": "There is no such hour"
+            }
+        },
+        "beat": {
+            "inherited": "Shared with {{line}}: editing it here changes it there too",
+            "wiped": "Never happened on {{line}}",
+            "until": "until {{time}}",
+            "together": "Same time as {{beats}}",
+            "births": "{{count}} births",
+            "agesDisagree": "Ages given elsewhere disagree",
+            "noBirth": "No birth written",
+            "said": "Written times",
+            "none": "Choose a beat on the canvas",
+            "more": "More",
+            "moreOf": "More for {{statement}}",
+            "write": "Add a time",
+            "add": "Add another",
+            "change": "Change",
+            "quoteOnly": "Keep quote only",
+            "noQuote": "This one has no quote",
+            "remove": "Remove",
+            "why": "How this was worked out",
+            "earliest": "Earliest from",
+            "latest": "Latest from",
+            "moreReasons": "and {{count}} more",
+            "go": "Open in",
+            "causal": "Causal net",
+            "arrange": "Chapter {{index}} in Arrange",
+            "chapter": "Chapter {{index}} text",
+            "notTold": "Not told in a chapter yet",
+            "ledger": "Foreshadowing ledger",
+            "fork": "Fork",
+            "forkFrom": "Fork from here",
+            "rewindFrom": "Rewind from here"
+        },
+        "basis": {
+            "telling": "From the text",
+            "author": "By the author",
+            "inferred": "Inferred"
+        },
+        "ledger": {
+            "back": "Timeline",
+            "position": "{{at}} / {{total}}",
+            "previous": "Previous",
+            "next": "Next",
+            "loading": "Working out which change settles it…",
+            "conflict": "{{count}} statements clash",
+            "conflictBy": "{{count}} statements clash by {{late}}",
+            "orderBy": "The later beat is {{late}} too early",
+            "title": {
+                "time-conflict": "Statements clash",
+                "time-invalid": "The calendar has no such time",
+                "time-placement-mismatch": "Order and time disagree",
+                "fork-time-mismatch": "The rewind does not fit"
+            },
+            "rulers": "What this one says against what the others allow",
+            "said": "This one says {{time}}",
+            "allowed": "The others only allow {{time}}",
+            "alone": "Changing this alone does not settle it",
+            "feasible": "Settled at {{range}}",
+            "changeTo": "Change to {{value}}",
+            "order": "Current order",
+            "move": "Move {{beat}} before {{other}}",
+            "editFork": "Change the rewind"
+        },
+        "receipt": {
+            "fewer": "Settled {{count}} problems",
+            "more": "Added {{count}} problems",
+            "both": "Added {{more}} problems, settled {{fewer}}"
+        },
+        "write": {
+            "label": "the time of {{beat}}",
+            "reorder": "the order of {{beat}}"
+        },
+        "rail": {
+            "label": "Worldlines",
+            "cut": "Forks after {{beat}}",
+            "trigger": "Rewinds at {{beat}}",
+            "back": "by {{gap}}",
+            "carry": "{{name}} keeps {{fields}}",
+            "return": "Rejoins at {{beat}}",
+            "stop": "Ends at {{beat}}",
+            "chapter": "Told in chapter {{index}}",
+            "noChapter": "No chapter tells it yet",
+            "chapters": "{{count}} chapters ({{first}}–{{last}})",
+            "newChapter": "New chapter for it"
+        },
+        "fork": {
+            "create": "New fork",
+            "edit": "Edit fork",
+            "short": "Fork",
+            "kind": "Kind",
+            "type": {
+                "rollback": "Rewind",
+                "branch": "Branch",
+                "dream": "Dream",
+                "if": "What if"
+            },
+            "name": "Name",
+            "cut": "Forks after",
+            "trigger": "Rewinds at",
+            "back": "Rewinds by",
+            "who": "Who remembers",
+            "nobody": "No one",
+            "carry": "What they bring back",
+            "landing": "Lands at {{time}}",
+            "landingLate": "Lands at {{time}}, before {{beat}}",
+            "landingUnknown": "That beat has no date, so the landing is unknown",
+            "untold": "{{count}} beats on the original line are untold; checked ones are copied here as ideas",
+            "refused": "It cannot fork like this, try another beat",
+            "ending": "How it ends",
+            "end": {
+                "continue": "Goes on",
+                "return": "Rejoins",
+                "stop": "Stops"
+            },
+            "endAt": "Stops at",
+            "submit": "Create fork",
+            "save": "Update",
+            "made": "fork {{name}}",
+            "changed": "changes to fork {{name}}",
+            "text": "{{type}}: {{name}}",
+            "missing": {
+                "name": "Give it a name",
+                "cut": "Choose where it forks",
+                "trigger": "Choose where it rewinds",
+                "back": "Use whole numbers, at least no more than at most",
+                "endAt": "Choose where it stops"
+            }
+        }
     }
 }

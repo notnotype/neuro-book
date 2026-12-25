@@ -9,7 +9,7 @@ import {Type} from "typebox";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {computed, defineComponent, h} from "vue";
+import {computed, defineComponent, h, shallowRef, watch} from "vue";
 import type {PropType} from "vue";
 
 import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, chapterDigestsKey, chapterEditsKey, chapterWordCountsKey, entryForeshadowsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
@@ -38,7 +38,7 @@ import {boundText} from "nbook/shared/use-plugin-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
-import {VIEW_TAG_IDS} from "../shared/declarations";
+import {MARK_IDS, VIEW_TAG_IDS} from "../shared/declarations";
 import {
     CAUSAL_NET_PAGE,
     CHAPTER_ARRANGE_PAGE,
@@ -52,7 +52,10 @@ import {
     OPEN_DUAL_VIEW_COMMAND,
     OPEN_LEDGER_COMMAND,
     OPEN_SECRETS_COMMAND,
+    OPEN_TIMELINE_COMMAND,
+    OPEN_WORLDLINES_COMMAND,
     SECRETS_PAGE,
+    TIMELINE_PAGE,
 } from "../shared/sidebar";
 import {ARRANGE_SCENE_ID, CAUSAL_SCENE_ID} from "../shared/scenes";
 import type zhCN from "../locales/zh-CN.json";
@@ -69,10 +72,11 @@ import {inlineChapterSource} from "./beats/inline-chapter";
 import {entryForeshadowSource} from "./entry-foreshadows";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
-import {newGoalsState, newLedgerState, newSecretsState, tableTitle} from "./pages";
-import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
+import {newGoalsState, newLedgerState, newSecretsState, newTimelineState, tableTitle} from "./pages";
+import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, TimelinePageState} from "./pages";
+import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
-export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
+export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, SECRETS_PAGE, TIMELINE_PAGE};
 /** 窗口不窄于这个宽度时，因果网与章节编排并排还放得下右岛。 */
 const DUAL_VIEW_ISLAND_MIN_WIDTH = 1520;
 export const GOALS_PAGE = "nbook.plot.goals";
@@ -173,6 +177,7 @@ const EXPLORER_CONTEXT_ITEMS: ReadonlyArray<{readonly id: string; readonly decla
 const TABLE_PAGE: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-table-2", restore: true};
 const CAUSAL_NET_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-network", restore: true};
 const CHAPTER_ARRANGE_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-columns-3", restore: true};
+const TIMELINE_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-calendar-days", restore: true};
 const DECISIONS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-circle-help", restore: true};
 
 /** 人物页“目标”分页：紧跟 `nbook.canon.rel`（含空态分页）。 */
@@ -189,6 +194,8 @@ const OPEN_ARRANGE_ARGS = Type.Object({
     chapter: Type.Optional(Type.String()),
     group: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
+const OPEN_TIMELINE_ARGS = Type.Object({beat: Type.Optional(Type.String())}, {additionalProperties: false});
+const OPEN_WORLDLINES_ARGS = Type.Object({line: Type.Optional(Type.String())}, {additionalProperties: false});
 const OPEN_CANVAS_ARGS = Type.Object({
     mode: Type.Optional(Type.Union([Type.Literal("causal-net"), Type.Literal("arrange"), Type.Literal("dual")])),
     beat: Type.Optional(Type.String()),
@@ -212,6 +219,8 @@ const COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> 
     [REVEAL_IN_CAUSAL_NET_COMMAND]: {category: plotText("commands.category"), description: "Reveal the selected binder chapter in Causal Net.", args: REVEAL_CHAPTER_ARGS, effect: "write", when: {requires: [plotState.key("hasProject")]}, expose: {human: false, agent: "never"}},
     [OPEN_CAUSAL_NET_COMMAND]: {category: plotText("commands.category"), description: "Open the Causal Net canvas of story beats, scenes, causes and worldlines.", args: OPEN_CAUSAL_NET_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_ARRANGE_COMMAND]: {category: plotText("commands.category"), description: "Open the Chapter Arrange canvas to place story beats into chapters, volumes and perspectives.", args: OPEN_ARRANGE_ARGS, effect: "write", expose: {agent: "never"}},
+    [OPEN_TIMELINE_COMMAND]: {category: plotText("commands.category"), description: "Open the story timeline: when each beat happens in the book's own calendar, with statements that clash.", args: OPEN_TIMELINE_ARGS, effect: "write", expose: {agent: "never"}},
+    [OPEN_WORLDLINES_COMMAND]: {category: plotText("commands.category"), description: "Open the story timeline with its worldline tracks shown, optionally switching to one line.", args: OPEN_WORLDLINES_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_SECRETS_COMMAND]: {category: plotText("commands.category"), description: "Open the Who Knows What table: each secret, who knows it, what the reader knows, and how it will be revealed.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_LEDGER_COMMAND]: {category: plotText("commands.category"), description: "Open the foreshadowing ledger: each foreshadowing thread, its stage, when it was last mentioned and what is planned next.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_DECISIONS_COMMAND]: {category: plotText("commands.category"), description: "Open the pending decisions and constraints table.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
@@ -276,6 +285,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: TIMELINE_PAGE, declaration: TIMELINE_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: SECRETS_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: LEDGER_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: DECISIONS_PAGE, declaration: DECISIONS_PAGE_DECLARATION},
@@ -341,6 +351,20 @@ export const plotBrowserPlugin: PluginDefinition = {
                 return read.status === "ready" && typeof read.value === "string" ? read.value : "";
             };
             const activeDocument = computed(() => stateText("nbook.editor/activeDocument"));
+            // 时间轴在前面时编辑器没有开着的文件：记住最近开着的那一篇，才说得出它讲的是哪条线。
+            const lastDocument = shallowRef("");
+            context.signal.addEventListener("abort", watch(activeDocument, (address) => {
+                if (address !== "") lastDocument.value = address;
+            }, {immediate: true, flush: "sync"}), {once: true});
+            const timelineAsk = shallowRef<TimelineAsk | null>(null);
+            const timelineJumps: TimelineJumps = {
+                openCausalNet: (beat) => execute(OPEN_CAUSAL_NET_COMMAND, {beat}),
+                openArrange: (chapter) => execute(OPEN_ARRANGE_COMMAND, chapter === null ? {} : {chapter}),
+                openChapter: (chapter) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),
+                openEntry: open,
+                openLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
+                hasForeshadow: (beat) => beatsStore.snapshot.value?.changes.find((change) => change.id === beat)?.marks?.some((mark) => mark.kind === MARK_IDS.node) === true,
+            };
             const wordCounts = await context.services.resolve(chapterWordCountsKey);
             const chapterWords = wordCounts.status === "resolved" ? wordCounts.instance : null;
             const arrangeIsland = createArrangeIsland({
@@ -459,6 +483,23 @@ export const plotBrowserPlugin: PluginDefinition = {
                         return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_ARRANGE_PAGE, ...(args?.group === undefined ? {} : {group: args.group})});
                     },
                 },
+                [OPEN_TIMELINE_COMMAND]: {
+                    run: async (rawArgs) => {
+                        if (commands === null) return missing;
+                        const beat = (rawArgs as {readonly beat?: string} | undefined)?.beat?.trim() ?? "";
+                        if (beat !== "") timelineAsk.value = {beat};
+                        return openTable("timeline", TIMELINE_PAGE);
+                    },
+                },
+                [OPEN_WORLDLINES_COMMAND]: {
+                    run: async (rawArgs) => {
+                        if (commands === null) return missing;
+                        const line = (rawArgs as {readonly line?: string} | undefined)?.line?.trim() ?? "";
+                        if (line !== "") reads.setLine(line);
+                        timelineAsk.value = {rail: true};
+                        return openTable("timeline", TIMELINE_PAGE);
+                    },
+                },
                 [OPEN_SECRETS_COMMAND]: {run: async () => openTable("secrets", SECRETS_PAGE)},
                 [OPEN_LEDGER_COMMAND]: {run: async () => openTable("ledger", LEDGER_PAGE)},
                 [OPEN_DECISIONS_COMMAND]: {
@@ -569,6 +610,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             reads,
                             client,
                             hub: causalHub,
+                            timeline: {jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk},
                             open,
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
@@ -582,6 +624,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             openEntry: open,
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
+                        [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk}),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), newLedgerState, {
                             reads,

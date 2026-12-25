@@ -11,7 +11,7 @@ import type {Ref} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {PluginRecord, StoryChange} from "@notnotype/nb-canon/schema";
-import {GREGORIAN} from "@notnotype/nb-time";
+import {calendarSummary, DEFAULT_FUZZY, GREGORIAN} from "@notnotype/nb-time";
 
 import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads, ExternalFetch, ReadState, WorldConnection} from "nbook/plugins/canon/shared/reads";
@@ -187,8 +187,8 @@ export type BeatSampleKind = "sample" | "empty" | "failed" | "pending" | "stale"
 const STAMP = {version: 1, textDigest: "lab", inputDigest: "lab"} as const;
 const REFUSED: CanonFailure = {code: "external-failed", detail: "Lab 里没有世界可写"};
 
-/** 世界服务的读取结果；只实现共享 store 与“本章剧情”会调的方法，别的一律拒绝。 */
-export function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
+/** 世界服务的读取结果；只实现共享 store 与“本章剧情”会调的方法，别的一律拒绝。`extra` 补上别的页面要的读取。 */
+export function sampleClient(kind: BeatSampleKind, extra: (changes: readonly StoryChange[], stamp: typeof STAMP) => Readonly<Record<string, (input: Record<string, unknown>) => unknown>> = () => ({})): PlotAuthorClient {
     const changes = kind === "empty" ? [] : BEATS.map(toChange);
     // 内容不同摘要就不同，同真实服务：图的排版缓存按它区分两份数据。
     const stamp = {...STAMP, inputDigest: `lab-${kind}`};
@@ -198,7 +198,7 @@ export function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
         status: () => stamp,
         lines: () => ({
             ...stamp,
-            lines: kind === "empty" ? [] : [{id: REWIND_LINE, name: "重来的那一晚", parent: MAIN_LINE, fork: "fork-rewind", type: "rewind", cut: "b-chart", exists: true, unbuildable: null, built: true, resident: false}],
+            lines: kind === "empty" ? [] : [{id: REWIND_LINE, name: "重来的那一晚", parent: MAIN_LINE, fork: "fork-rewind", type: "rollback", cut: "b-chart", trigger: "b-name", who: "shen", back: {min: 2, max: 2, unit: "day"}, carry: [], exists: true, unbuildable: null, built: true, resident: false}],
         }),
         chapters: () => ({
             ...page(kind === "empty" ? [] : CHAPTERS.map(([id, title], index) => ({id, index: index + 1, title, lines: []}))),
@@ -220,8 +220,9 @@ export function sampleClient(kind: BeatSampleKind): PlotAuthorClient {
         ledger: () => ({...page([]), names: {}}),
         secrets: () => ({...page([]), main: [], names: {}}),
         entries: () => page([...Object.entries(PEOPLE).map(([id, name]) => ({id, name, kind: "人物", aliases: []})), ...Object.entries(PLACES).map(([id, name]) => ({id, name, kind: "地点", aliases: []}))]),
-        time: () => ({...stamp, answer: {calendar: GREGORIAN, dayOne: {year: 1934, month: "m11", day: 3}}}),
+        time: () => ({...stamp, answer: {kind: "calendar", ...calendarSummary(GREGORIAN, DEFAULT_FUZZY), source: "builtin", dayOne: {year: 1934, month: "m11", day: 3}}}),
         getPlacement: () => ({placement: kind === "empty" ? emptyCanvasPlacement() : {shape: 1, lines: {[MAIN_LINE]: {crossOrder: [], freePositions: {"b-child": {nearBeatId: "b-seal", dCol: 1, dy: 40}}}}}}),
+        ...extra(changes, STAMP),
     };
     const asked = new Set<string>();
     const answer = (method: string, input: unknown): Promise<CanonResult<never>> => {
@@ -279,6 +280,6 @@ export function sampleReads(connection: WorldConnection = "online", blocked: Can
 }
 
 /** 接在样本上的共享 store；`dispose` 由使用它的夹具在卸载时调。 */
-export function sampleBeatsStore(kind: BeatSampleKind = "sample", reads: CanonReads = sampleReads().reads): PlotBeatsSharedStore {
-    return createPlotBeatsSharedStore(reads, sampleClient(kind));
+export function sampleBeatsStore(kind: BeatSampleKind = "sample", reads: CanonReads = sampleReads().reads, client: PlotAuthorClient = sampleClient(kind)): PlotBeatsSharedStore {
+    return createPlotBeatsSharedStore(reads, client);
 }

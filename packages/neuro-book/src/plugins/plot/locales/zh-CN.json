@@ -33,6 +33,12 @@
         },
         "open-goals": {
             "title": "打开目标表"
+        },
+        "open-timeline": {
+            "title": "打开时间轴"
+        },
+        "open-worldlines": {
+            "title": "打开世界线"
         }
     },
     "views": {
@@ -131,6 +137,9 @@
         },
         "decisions": {
             "title": "待定与约束"
+        },
+        "timeline": {
+            "title": "时间轴"
         }
     },
     "editorPages": {
@@ -151,6 +160,9 @@
         },
         "goals": {
             "title": "目标表"
+        },
+        "timeline": {
+            "title": "时间轴"
         }
     },
     "tagViews": {
@@ -775,7 +787,8 @@
             "net": "因果网",
             "ledger": "伏笔轴",
             "secrets": "知情表",
-            "goals": "目标表"
+            "goals": "目标表",
+            "timeline": "时间轴"
         },
         "actor": {
             "label": "演员视角",
@@ -866,5 +879,410 @@
         "suspects": "{{person}}只是起疑：{{point}}",
         "misbelieves": "{{person}}对“{{point}}”信错了",
         "believes": "{{person}}以为{{belief}}，其实是{{point}}"
+    },
+    "time": {
+        "comma": "，",
+        "offline": "连不上世界服务，现在只能看",
+        "cancel": "取消",
+        "unknown": "不知道什么时候",
+        "canvas": "时间轴",
+        "unwritten": "没写",
+        "ghost": "{{beat}}（这条线上没发生过）",
+        "hidden": "还有 {{count}} 拍",
+        "beatGone": "已经去掉的拍",
+        "beatMissing": "找不到这一拍",
+        "personGone": "已经去掉的人",
+        "year": "{{year}} 年",
+        "eraYear": "{{era}} {{year}} 年",
+        "beforeEra": "{{era}}前 {{year}} 年",
+        "yearMonth": "{{year}}{{month}}",
+        "monthDay": "{{month}} {{day}} 日",
+        "monthDays": "{{month}} {{from}} 到 {{to}} 日",
+        "dayN": "第 {{n}} 天",
+        "daysN": "第 {{from}} 到 {{to}} 天",
+        "span": "{{from}} 到 {{to}}",
+        "spanNextDay": "{{from}} 到次日 {{to}}",
+        "onOrAfter": "{{time}}或更晚",
+        "onOrBefore": "{{time}}或更早",
+        "withClock": "{{day}} {{clock}}",
+        "decade": "{{from}} 到 {{to}}",
+        "eraBefore": "纪年以前",
+        "units": {
+            "minute": "{{count}} 分钟",
+            "hour": "{{count}} 小时",
+            "day": "{{count}} 天",
+            "month": "{{count}} 个月",
+            "year": "{{count}} 年"
+        },
+        "unitName": {
+            "minute": "分钟",
+            "hour": "小时",
+            "day": "天",
+            "month": "个月",
+            "year": "年"
+        },
+        "atLeast": "{{amount}}以上",
+        "word": "{{word}}（{{amount}}）",
+        "wordMissing": "{{word}}（词表里没有）",
+        "quoted": "「{{text}}」",
+        "quoteOnly": "只留着原话",
+        "birth": "{{name}}出生",
+        "age": "{{name}} {{age}}",
+        "years": "{{n}} 岁",
+        "yearsRange": "{{from}} 到 {{to}} 岁",
+        "yearsAtLeast": "至少 {{n}} 岁",
+        "notBorn": "还没出生",
+        "ageConflict": "年龄算不出，时间对不上",
+        "ageAmbiguous": "有几条出生",
+        "ageUnknown": "不知道几岁",
+        "lasts": "持续 {{gap}}",
+        "endOf": "{{beat}}结束",
+        "after": "{{beat}}之后 {{gap}}",
+        "before": "{{beat}}之前 {{gap}}",
+        "afterAny": "{{beat}}之后",
+        "beforeAny": "{{beat}}之前",
+        "together": "和{{beat}}同时",
+        "about": "约{{time}}",
+        "uncertain": "{{time}}，没把握",
+        "invalid": {
+            "dayInMonth": "{{month}}在这一年只有 {{days}} 天",
+            "era": "历法里没有这个纪年",
+            "month": "历法里没有这个月",
+            "period": "历法里没有这个时段",
+            "word": "词表里没有这个词",
+            "birthAmbiguous": "这个人写了几条出生",
+            "ageDisagree": "和别处写的年龄不一致",
+            "target": "它参照的那一拍已经去掉了",
+            "clock": "一天里没有这个钟点",
+            "unit": "历法记不到这么细",
+            "other": "读不成一个时间"
+        },
+        "problem": {
+            "conflict": "{{count}} 句话对不上",
+            "invalid": "{{beat}}写着{{statement}}，{{reason}}",
+            "order": "{{beat}}和{{partner}}的先后与时间对不上",
+            "orderBy": "{{beat}}和{{partner}}的先后与时间差了 {{late}}",
+            "forkLate": "{{line}}倒回以后落在{{cut}}之前",
+            "forkWord": "{{line}}倒回多久用的词不在词表里",
+            "forkUndetermined": "{{line}}倒回到什么时候还算不出"
+        },
+        "problemKind": {
+            "time-conflict": "对不上",
+            "time-invalid": "历法里没有",
+            "time-placement-mismatch": "先后不合",
+            "fork-time-mismatch": "倒回太久"
+        },
+        "problems": {
+            "count": "{{count}} 处问题"
+        },
+        "bound": {
+            "none": "还不知道什么时候",
+            "reference": "别的拍照它算，它自己还没有日子",
+            "conflict": "几句话对不上，算不出",
+            "earlier": "{{beat}}之前 {{gap}}",
+            "later": "{{beat}}之后 {{gap}}"
+        },
+        "cell": {
+            "sure": "{{count}} 拍",
+            "maybe": "可能还有 {{count}} 拍"
+        },
+        "fold": {
+            "year": "隔 {{count}} 年",
+            "month": "隔 {{count}} 个月",
+            "decade": "隔 {{count}} 年",
+            "crossing": "{{beat}}跨在这中间"
+        },
+        "empty": {
+            "none": "还没有拍。写下第一拍，它就会按时间排在这里",
+            "loose": "{{count}} 拍都还没有日子",
+            "show": "去写时间"
+        },
+        "scale": {
+            "label": "一格是",
+            "era": "纪",
+            "year": "年",
+            "month": "月",
+            "day": "日",
+            "hour": "时段"
+        },
+        "naming": {
+            "label": "日子的写法",
+            "date": "按历法",
+            "n": "第 N 天",
+            "noDayOne": "先在历法里设第 1 天"
+        },
+        "ages": {
+            "title": "标出年龄",
+            "short": "年龄",
+            "count": "{{count}} 人的年龄",
+            "find": "找人物",
+            "none": "没有找到人物"
+        },
+        "calendar": {
+            "open": "改历法与时间词",
+            "short": "历法",
+            "saved": "历法存好了",
+            "undo": "改回上一份",
+            "undone": "改回去了"
+        },
+        "undo": "撤销{{label}}",
+        "redo": "重做{{label}}",
+        "side": {
+            "label": "这一拍与问题",
+            "open": "打开右栏",
+            "close": "收起右栏",
+            "beat": "拍",
+            "loose": "没落格",
+            "problems": "问题",
+            "allPlaced": "每一拍都有日子",
+            "noProblems": "时间都对得上"
+        },
+        "loose": {
+            "conflict": "时间对不上",
+            "invalid": "日子读不成",
+            "relative": "只知道隔多久",
+            "quote": "只有原话",
+            "none": "没写时间",
+            "unplaced": "没排先后",
+            "idea": "设想"
+        },
+        "between": {
+            "both": "在{{before}}和{{after}}之间",
+            "first": "在{{after}}之前",
+            "last": "在{{before}}之后"
+        },
+        "line": {
+            "main": "主线",
+            "gone": "已经去掉的线",
+            "vanished": "在看的线没有了，回到主线",
+            "beatElsewhere": "刚才那一拍不在{{line}}里",
+            "chapterMoved": "这一章改成讲{{line}}",
+            "chapterMade": "新建讲{{line}}的章",
+            "unbuildable": "切口不在了，这条线看不了",
+            "pick": "换一条线看，现在是{{line}}",
+            "switchTo": "换到{{line}}"
+        },
+        "openChapter": {
+            "on": "打开着的第 {{index}} 章讲的是{{line}}",
+            "switch": "换到那条线",
+            "set": "改成讲这条线"
+        },
+        "day": {
+            "region": "{{day}}的钟点",
+            "nextHour": "次日 {{hour}} 点",
+            "passes": "这一天过了 {{count}} 遍",
+            "previous": "上一个有事的日子",
+            "next": "下一个有事的日子"
+        },
+        "pass": {
+            "first": "第一遍",
+            "second": "第二遍",
+            "third": "第三遍",
+            "nth": "第 {{n}} 遍"
+        },
+        "loop": {
+            "landing": "落在 {{range}}",
+            "whoOnly": "只有{{name}}记得",
+            "carries": "{{name}}带着{{what}}回来",
+            "back": "倒回 {{gap}}"
+        },
+        "when": {
+            "mode": "写法",
+            "text": "一句话",
+            "form": "逐项填",
+            "label": "什么时候",
+            "placeholder": "第十天下午、三天后、她十四岁那年",
+            "readings": "几种读法",
+            "unread": "读不出是什么时候",
+            "quoteOnly": "只留原话",
+            "add": "写上",
+            "change": "改好"
+        },
+        "preview": {
+            "wrong": "历法里没有这样的时间",
+            "until": "{{start}}，到{{end}}",
+            "added": "多出 {{count}} 处问题",
+            "removed": "解开 {{count}} 处问题"
+        },
+        "kind": {
+            "date": "日期",
+            "after": "在哪一拍之后",
+            "before": "在哪一拍之前",
+            "same": "和哪一拍同时",
+            "lasts": "持续多久",
+            "age": "谁几岁",
+            "birth": "谁出生",
+            "quote": "只留原话"
+        },
+        "form": {
+            "kind": "哪一种",
+            "none": "不写",
+            "noEra": "不写纪年",
+            "number": "写数字",
+            "era": "纪年",
+            "year": "年",
+            "yearUnit": "年",
+            "month": "月",
+            "day": "日",
+            "dayUnit": "日",
+            "period": "时段",
+            "hour": "几点",
+            "hourUnit": "点",
+            "approx": "大约",
+            "uncertain": "没把握",
+            "of": "选一拍",
+            "noBeat": "没有找到这一拍",
+            "edge": "从它的哪一头算",
+            "edgeStart": "从开始算",
+            "edgeEnd": "从结束算",
+            "word": "隔多久",
+            "min": "至少",
+            "max": "至多",
+            "open": "不限",
+            "unit": "单位",
+            "who": "选人物",
+            "ageMin": "至少几岁",
+            "ageMax": "至多几岁",
+            "ageUnit": "岁",
+            "quote": "原话",
+            "missing": {
+                "year": "写哪一年",
+                "month": "选了日就要选月",
+                "day": "写了钟点就要写哪一日",
+                "of": "选一拍作参照",
+                "gap": "写隔多久",
+                "who": "选是谁",
+                "age": "写几岁",
+                "quote": "写下原话",
+                "clock": "没有这个钟点"
+            }
+        },
+        "beat": {
+            "inherited": "从{{line}}来的，在这里改，那边也跟着变",
+            "wiped": "在{{line}}上没发生过",
+            "until": "到{{time}}",
+            "together": "和{{beats}}同时",
+            "births": "{{count}} 条出生",
+            "agesDisagree": "各处写的年龄不一致",
+            "noBirth": "还没写出生",
+            "said": "写着的时间",
+            "none": "在画布上选一拍",
+            "more": "更多操作",
+            "moreOf": "{{statement}}的更多操作",
+            "write": "写时间",
+            "add": "再加一句",
+            "change": "改",
+            "quoteOnly": "只留原话",
+            "noQuote": "这一句没有原话",
+            "remove": "去掉",
+            "why": "怎么算出来的",
+            "earliest": "最早由",
+            "latest": "最晚由",
+            "moreReasons": "等 {{count}} 句",
+            "go": "去别处看",
+            "causal": "因果网",
+            "arrange": "第 {{index}} 章的编排",
+            "chapter": "第 {{index}} 章正文",
+            "notTold": "还没讲进章里",
+            "ledger": "伏笔账本",
+            "fork": "分叉",
+            "forkFrom": "从这里分叉",
+            "rewindFrom": "从这里倒回去"
+        },
+        "basis": {
+            "telling": "来自正文",
+            "author": "作者写的",
+            "inferred": "推出来的"
+        },
+        "ledger": {
+            "back": "时间轴",
+            "position": "{{at}} / {{total}}",
+            "previous": "上一处",
+            "next": "下一处",
+            "loading": "正在算哪一句改了能解开…",
+            "conflict": "{{count}} 句话对不上",
+            "conflictBy": "{{count}} 句话对不上，差 {{late}}",
+            "orderBy": "排在后面的早了 {{late}}",
+            "title": {
+                "time-conflict": "几句话对不上",
+                "time-invalid": "这个日子历法里没有",
+                "time-placement-mismatch": "先后与时间不合",
+                "fork-time-mismatch": "倒回的时间不合"
+            },
+            "rulers": "这一句与别的几句各说多久",
+            "said": "这一句说 {{time}}",
+            "allowed": "照别的几句只能是 {{time}}",
+            "alone": "只改这一句解不开",
+            "feasible": "改成 {{range}} 就对得上",
+            "changeTo": "改成 {{value}}",
+            "order": "现在的先后",
+            "move": "把{{beat}}挪到{{other}}前面",
+            "editFork": "改倒回多久"
+        },
+        "receipt": {
+            "fewer": "解开了 {{count}} 处问题",
+            "more": "多出 {{count}} 处问题",
+            "both": "多出 {{more}} 处问题，解开 {{fewer}} 处"
+        },
+        "write": {
+            "label": "改{{beat}}的时间",
+            "reorder": "挪{{beat}}的先后"
+        },
+        "rail": {
+            "label": "世界线",
+            "cut": "从{{beat}}分出",
+            "trigger": "在{{beat}}倒回",
+            "back": "倒回 {{gap}}",
+            "carry": "{{name}}带着{{fields}}",
+            "return": "到{{beat}}回到原来的线",
+            "stop": "到{{beat}}为止",
+            "chapter": "第 {{index}} 章在讲",
+            "noChapter": "还没有章讲它",
+            "chapters": "{{count}} 章在讲（第 {{first}} 到 {{last}} 章）",
+            "newChapter": "新建一章讲它"
+        },
+        "fork": {
+            "create": "建分叉",
+            "edit": "改分叉",
+            "short": "分叉",
+            "kind": "哪一种",
+            "type": {
+                "rollback": "回溯",
+                "branch": "分支",
+                "dream": "梦境",
+                "if": "IF"
+            },
+            "name": "名字",
+            "cut": "从哪一拍之后分出",
+            "trigger": "在哪一拍倒回去",
+            "back": "倒回多久",
+            "who": "谁记得",
+            "nobody": "没有人",
+            "carry": "带着什么回去",
+            "landing": "落在{{time}}",
+            "landingLate": "落在{{time}}，比{{beat}}还早",
+            "landingUnknown": "那一拍还没有日子，算不出落在哪里",
+            "untold": "原来的线上还有 {{count}} 拍没讲，勾上的抄一份过来当设想",
+            "refused": "这样分不出来，换一拍试试",
+            "ending": "怎么收尾",
+            "end": {
+                "continue": "接着讲",
+                "return": "回到原来的线",
+                "stop": "到此为止"
+            },
+            "endAt": "停在哪一拍",
+            "submit": "建分叉",
+            "save": "改好",
+            "made": "建分叉{{name}}",
+            "changed": "改分叉{{name}}",
+            "text": "{{type}}：{{name}}",
+            "missing": {
+                "name": "给它起个名字",
+                "cut": "选从哪一拍分出",
+                "trigger": "选在哪一拍倒回去",
+                "back": "倒回多久要是整数，至少的不比至多的大",
+                "endAt": "选停在哪一拍"
+            }
+        }
     }
 }
