@@ -17,6 +17,7 @@ export const SESSION_META_TAG = "session-meta";
 export const SESSION_TITLE_DECLARATION: AgentProfileDeclaration = {
     name: NAME,
     description: DESCRIPTION,
+    display: {name: {"zh-CN": NAME, "en-US": "Conversation titles"}, description: {"zh-CN": DESCRIPTION, "en-US": "Gives a conversation a title and a one-line summary."}},
     tools: {required: [], optional: []},
     role: "tiny",
     hidden: true,

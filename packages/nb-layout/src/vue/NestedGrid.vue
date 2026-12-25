@@ -482,7 +482,7 @@ watch([layers, () => props.lifted?.key ?? null] as const, ([next, liftedKey], ol
         if (released.size === 0) clearReleased();
     }
     const items = placement.value?.items ?? [];
-    parking.update(items, preview.value !== null);
+    parking.update(items, preview.value !== null, usableExtent(placementExtent.value));
     contentLayer.update();
     if (props.maximized != null) raisedLeaf.value = props.maximized.leaf;
     const before = old?.[1] ?? null;

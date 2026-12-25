@@ -97,6 +97,8 @@ export type EditorFileTitleSource = (address: string) => EditorFileTitle | null;
 export interface EditorFileTitles {
     /** 登记一个来源，先登记的先问；返回撤掉它的函数，撤掉以后它给过名字的标签回到文件名。 */
     register(source: EditorFileTitleSource): () => void;
+    /** 登记的来源给这个文件的名字；都不认得时为 null。同标签上写的一样，别处要写出一份文件时用它。 */
+    of(address: string): EditorFileTitle | null;
 }
 
 export const editorFileTitlesKey: ServiceKey<EditorFileTitles> = defineServiceKey<EditorFileTitles>("nbook.editor/file-titles");

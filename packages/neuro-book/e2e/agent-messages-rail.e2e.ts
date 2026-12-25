@@ -71,6 +71,8 @@ test.use({viewport: {width: 1440, height: 900}});
 const CONVERSATION_VIEW = "nbook.agent.conversation";
 const SESSIONS_VIEW = "nbook.agent.session-groups";
 const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
+/** “扮演”的设定与存档视图：缺省也在右栏，排在最后。 */
+const ROLEPLAY_RADAR_VIEW = "nbook.roleplay.radar";
 const EXPLORER = "nbook.explorer";
 const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 const LYRA = "nbook.bots/lyra";
@@ -423,8 +425,8 @@ test("展开时的版式：顶行左边入口带、右边加号；只剩消息�
     const head = railSegment(page, "head");
     await expect(band(page)).toBeVisible();
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "y");
-    // 消息、本章剧情、“会话”与“Codex”四个容器。
-    await expect(entries).toHaveCount(4);
+    // 消息、本章剧情、“会话”、“Codex”与“扮演”的视图，五个容器。
+    await expect(entries).toHaveCount(5);
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "x");
@@ -438,7 +440,7 @@ test("展开时的版式：顶行左边入口带、右边加号；只剩消息�
     await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
 
     // 布局按客户端存，每个用例是新的客户端：移走它们不影响别的用例。
-    for (const view of [CHAPTER_CHEAT, SESSIONS_VIEW, EXTERNAL_CHATS_VIEW]) {
+    for (const view of [CHAPTER_CHEAT, SESSIONS_VIEW, EXTERNAL_CHATS_VIEW, ROLEPLAY_RADAR_VIEW]) {
         await entryOf(page, view).click({button: "right"});
         await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
     }

@@ -355,6 +355,28 @@ describe("输出 18、19、9：入口、下一步与预览", () => {
         expect((await world.drafts())?.drafts.find((draft) => draft.id === "agent-draft-0000000000")?.owner).toBe("user");
     });
 
+    it("打开窗口备下的空白草稿不列进草稿页，写下字才出现；写过又删空的离开时一并删掉", async () => {
+        const window = await world.window("w");
+        const {session} = await openSession(window);
+        await session.enter({kind: "new"});
+        const id = session.buffer.value?.id;
+        await waitUntil("the blank draft is stored", async () => (await world.drafts())?.drafts.length === 1);
+        expect([session.drafts.value, session.draftCount.value]).toEqual([[], 0]);
+
+        session.edit({title: "写了一半"});
+        pause();
+        expect(await session.flush()).toBe(true);
+        await waitUntil("the written draft is listed", () => session.drafts.value.some((draft) => draft.id === id));
+        expect(await session.leaveBuffer()).toBe(true);
+        expect((await world.drafts())?.drafts).toHaveLength(1);
+
+        session.edit({title: "  "});
+        pause();
+        expect(await session.leaveBuffer()).toBe(true);
+        await waitUntil("the emptied draft is gone", async () => (await world.drafts())?.drafts.length === 0);
+        await waitUntil("the list follows", () => session.drafts.value.length === 0);
+    });
+
     it("用户的草稿满 20 份：新建不了，缓冲为空、draftsFull 为真", async () => {
         const window = await world.window("w");
         await world.writeDrafts(() => ({drafts: Array.from({length: 20}, (_, index) => ({id: `d${String(index).padStart(21, "0")}`, origin: "user" as const, owner: "user" as const, sessionId: null, category: "other" as const, title: "t", body: "b", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null}))}));

@@ -137,14 +137,14 @@ test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点�
     await closeButton(page).click();
     await expect(feedbackWindow(page)).toHaveCount(0);
 
-    // 再开：编辑过的那份不是“空白草稿”，所以另开一份新的；旧的在草稿页。
+    // 再开：编辑过的那份不是“空白草稿”，所以另开一份新的；旧的在草稿页，新开的那份还没写字，不列出来。
     await openFeedbackFromHelp(page);
     await openFeedbackTab(page, "drafts");
-    await expect(draftRow(page)).toHaveCount(2);
+    await expect(draftRow(page)).toHaveCount(1);
     const written = draftRow(page).filter({hasText: "写到一半的标题"});
     await expect(written).toHaveCount(1);
-    await expect(draftRow(page).filter({hasText: "无标题草稿"})).toHaveCount(1);
-    await expect(feedbackTab(page, "drafts")).toContainText("2");
+    await expect(draftRow(page).filter({hasText: "无标题草稿"})).toHaveCount(0);
+    await expect(feedbackTab(page, "drafts")).toContainText("1");
     await written.click();
     await expect(feedbackTab(page, "compose")).toHaveAttribute("aria-selected", "true");
     await expect(composeField(page, "title")).toHaveValue("写到一半的标题");
@@ -156,7 +156,7 @@ test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点�
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await openFeedbackFromHelp(page);
     await openFeedbackTab(page, "drafts");
-    await expect(draftRow(page)).toHaveCount(2);
+    await expect(draftRow(page)).toHaveCount(1);
     await draftMenu(page, draftRow(page).filter({hasText: "写到一半的标题"}), "打开");
     await expect(composeField(page, "body")).toHaveValue("还没写完的正文");
 
@@ -172,7 +172,7 @@ test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点�
     await draftMenu(page, target, "删除草稿");
     await page.getByRole("alertdialog").getByRole("button", {name: "删除草稿"}).click();
     await expect(target).toHaveCount(0);
-    await expect(draftRow(page)).toHaveCount(1);
+    await expect(draftRow(page)).toHaveCount(0);
 });
 
 const agentCard = (page: Page): Locator => page.locator("[data-feedback-card='draft']");

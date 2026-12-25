@@ -134,7 +134,13 @@ export class FeedbackSession {
     readonly tab: Ref<FeedbackTab> = ref("compose");
     readonly step: Ref<ComposeStep> = ref("edit");
     readonly result: Ref<ResultKind | null> = ref(null);
-    readonly drafts = shallowRef<readonly DraftSummary[]>([]);
+    /** 服务端的全部草稿，含还没动过的空白草稿。 */
+    readonly #all = shallowRef<readonly DraftSummary[]>([]);
+    /**
+     * 列给人看的草稿：打开窗口就建的那份空白草稿不算（服务端留着它复用），写下第一个字才出现；只是打开看一眼不会在草稿页留下
+     * “无标题草稿”。
+     */
+    readonly drafts: ComputedRef<readonly DraftSummary[]> = computed(() => this.#all.value.filter((draft) => draft.edited || draft.origin !== "user" || draft.returnedReason !== null));
     readonly outbox = shallowRef<OutboxView>({pending: [], sent: []});
     readonly network: Ref<MessageIndex["network"]> = ref("ok");
     readonly buffer = shallowRef<DraftBuffer | null>(null);
@@ -315,10 +321,23 @@ export class FeedbackSession {
      * 冲突时没有本地改动（别处改了而自己没动过）直接放行；放行之后调用方换缓冲或关窗，不在这里清缓冲（关窗的过渡里不该闪出空白）。
      */
     async leaveBuffer(): Promise<boolean> {
-        if (await this.flush()) return true;
+        if (await this.flush()) {
+            this.#dropEmptied();
+            return true;
+        }
         if (!this.unsaved.value) return true;
         const prompt = this.#discardPrompt;
         return prompt === null ? false : prompt();
+    }
+
+    /** 写过又全删空了的那份离开时一并删掉：里面什么都没有，留着只是一条“无标题草稿”。删不掉就留着，不打扰。 */
+    #dropEmptied(): void {
+        const buffer = this.buffer.value;
+        if (buffer === null || buffer.origin !== "user" || [buffer.title, buffer.body, buffer.contact].some((value) => value.trim() !== "")) return;
+        if (!this.drafts.value.some((draft) => draft.id === buffer.id)) return;
+        void this.#options.api.deleteDraft(buffer.id).catch((error: unknown) => {
+            this.#options.warn?.("feedback.window-delete-failed", "the emptied draft could not be deleted", {error: error instanceof Error ? error.message : String(error)});
+        });
     }
 
     /** 输入：立即改缓冲，合并进待存的改动，输入停下来之后存。 */
@@ -432,7 +451,7 @@ export class FeedbackSession {
             this.actionFailure.value = "delete-draft";
             return;
         }
-        this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.#all.value = this.#all.value.filter((draft) => draft.id !== id);
         this.draftsFull.value = false;
         if (active) this.#clearBuffer();
     }
@@ -596,8 +615,8 @@ export class FeedbackSession {
     }
 
     #onDraftChanged(summary: DraftSummary): void {
-        const rest = this.drafts.value.filter((draft) => draft.id !== summary.id);
-        this.drafts.value = [...rest, summary];
+        const rest = this.#all.value.filter((draft) => draft.id !== summary.id);
+        this.#all.value = [...rest, summary];
         const buffer = this.buffer.value;
         if (buffer?.id !== summary.id || this.#inflight !== null) return;
         // 自己的保存引起的回声（版本不高于最近一次回复）与归属变化（版本不变）不算；高了就是别处改过。
@@ -605,7 +624,7 @@ export class FeedbackSession {
     }
 
     #onDraftRemoved(id: string): void {
-        this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.#all.value = this.#all.value.filter((draft) => draft.id !== id);
         this.draftsFull.value = false;
         if (this.buffer.value?.id === id) this.#clearBuffer();
     }
@@ -627,7 +646,7 @@ export class FeedbackSession {
     async #readIndex(): Promise<void> {
         try {
             const index = await this.#options.api.index();
-            this.drafts.value = index.drafts;
+            this.#all.value = index.drafts;
             this.draftsFull.value = false;
             this.outbox.value = index.outbox;
             this.network.value = index.network;

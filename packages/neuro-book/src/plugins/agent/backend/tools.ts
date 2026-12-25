@@ -177,6 +177,7 @@ export class AgentTools {
             providerName: providerToolName({id: descriptor.id, ...(descriptor.declaration.providerName === undefined ? {} : {providerName: descriptor.declaration.providerName})}),
             effect: descriptor.declaration.effect,
             plugin: descriptor.plugin,
+            ...(descriptor.declaration.summary === undefined ? {} : {summary: descriptor.declaration.summary}),
             ...(descriptor.declaration.defaultForAll === true ? {defaultForAll: true as const} : {}),
             ...(object === undefined ? {} : {object: {name: object.name, method: descriptor.declaration.global!.method, description: object.description ?? object.summary, owner: object.plugin}}),
         }));

@@ -20,6 +20,7 @@ import type {AgentDraftFailure, MessageService} from "./messages";
 /** 不是 `defaultForAll`：由主创与 bot 主对话的 Profile 放进 `optional`（`agent.builtin-profiles`）。 */
 export const draftTool = agentTool(FEEDBACK_DRAFT_TOOL, {
     providerName: "feedback_draft",
+    summary: {"zh-CN": "把反馈存成草稿，由你审阅后发送", "en-US": "Drafts feedback for you to review and send."},
     description: "用户要你帮忙反馈、提建议或报 bug 时调用，把整理好的反馈存成草稿，由用户审阅后发送；你不能替用户发送。改你在这次对话里写的草稿时带上它的编号。",
     parameters: {
         type: "object",
@@ -67,6 +68,7 @@ export function draftImplementation(service: () => MessageService | null): Agent
  */
 export const reportTool = agentTool(FEEDBACK_REPORT_TOOL, {
     providerName: "report_issue",
+    summary: {"zh-CN": "记一份工具出错的报告", "en-US": "Files a report when a tool misbehaves."},
     description: "工具的结果与它的说明对不上、或某个能力用不了又说不清原因时调用，给开发者记一份报告。误报没关系，调完接着做原来的事。不要写进作品正文、设定与对话原文。",
     parameters: {
         type: "object",

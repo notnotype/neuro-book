@@ -79,8 +79,8 @@ test.describe("产品页：右轨", () => {
     test.beforeAll(async () => {
         tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-side-rail");
         await mkdir(join(tmp, "state"), {recursive: true});
-        // 同 workbench-containers：样例插件自己贡献编辑区的内容，和产品的编辑器只能留一个；canon 与剧情插件会改变按样例插件假定的容器。
-        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot"}});
+        // 同 workbench-containers：样例插件自己贡献编辑区的内容，和产品的编辑器只能留一个；canon、剧情与扮演插件会改变按样例插件假定的容器。
+        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot,nbook.roleplay"}});
     });
 
     test.afterAll(async () => {

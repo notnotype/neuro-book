@@ -1,0 +1,57 @@
+{
+    "commands": {
+        "category": "历史",
+        "open-versions": {
+            "title": "版本历史",
+            "noDocument": "先打开一份文稿",
+            "unmounted": "这个窗口里打不开版本历史"
+        }
+    },
+    "menu": {
+        "versions": "版本历史"
+    },
+    "window": {
+        "title": "版本历史",
+        "list": "版本",
+        "loading": "正在读取版本…",
+        "failed": "没能读取版本",
+        "retry": "重试",
+        "empty": "还没有版本",
+        "emptyHint": "保存一次以后，这里会留下一版。",
+        "unavailable": "这本书在另一个窗口里也开着，它的版本由那边记录",
+        "today": "今天",
+        "yesterday": "昨天",
+        "original": "最初的样子",
+        "words": "{{count}} 字",
+        "current": "现在",
+        "source": {
+            "user": "保存",
+            "restore": "恢复",
+            "agent": "AI 改动",
+            "system": "自动写入",
+            "external": "在别处改动"
+        },
+        "view": "看法",
+        "compare": "与现在对照",
+        "read": "只看这一版",
+        "removed": "后来删去",
+        "added": "后来写的",
+        "same": "与现在一样",
+        "folded": "{{count}} 段没有变",
+        "foldedChars": "{{count}} 字没有变",
+        "textLoading": "正在读取这一版…",
+        "textFailed": "没能读取这一版",
+        "back": "返回列表",
+        "restore": "恢复到这一版",
+        "restored": "已恢复，恢复前的样子也在列表里",
+        "isCurrent": "现在就是这一版"
+    },
+    "errors": {
+        "documents-blocked": "文稿还有没保存好的修改，先处理再恢复",
+        "history-unavailable": "版本由另一个窗口记录，在那边恢复",
+        "not-found": "这一版已经不在了",
+        "conflict": "文稿正在别处改动，过一会儿再试",
+        "other": "没能恢复，再试一次",
+        "content-missing": "这一版的内容没有留下"
+    }
+}

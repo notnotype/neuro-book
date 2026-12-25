@@ -115,6 +115,23 @@ export interface ProfileEntry {
     readonly stickers?: AgentProfileDeclaration["stickers"];
     /** 开场指令（contributions.md 输出 21）；用户级的没有声明，所以没有。 */
     readonly starters?: AgentProfileDeclaration["starters"];
+    /** 界面上按语言写的名字、说明与开场指令；界面经 `shownProfile` 取，不直接读。 */
+    readonly display?: AgentProfileDeclaration["display"];
+}
+
+/** 界面里用的那一份：名字、说明与开场指令换成此刻语言的写法。`resolve` 是翻译端口的 `t`。 */
+export function shownProfile(entry: ProfileEntry, resolve: (text: Text) => string): ProfileEntry {
+    const {display} = entry;
+    if (display === undefined) return entry;
+    return {
+        ...entry,
+        name: resolve(display.name),
+        description: resolve(display.description),
+        ...(entry.starters === undefined ? {} : {starters: entry.starters.map((starter, index) => {
+            const shown = display.starters?.[index];
+            return shown === undefined ? starter : {...starter, text: resolve(shown)};
+        })}),
+    };
 }
 
 /** 工具目录的一项（contributions.md 输出 17）。 */
@@ -122,6 +139,8 @@ export interface ToolCatalogEntry {
     readonly id: string;
     /** 写给模型的说明：可能很长、不是界面语言。 */
     readonly description: string;
+    /** 给人看的一句话说明，按界面语言解析；没有时取 `description` 的第一行。 */
+    readonly summary?: Text;
     /** 换算后交给模型的名字：相同的只有先出现的进工具集。 */
     readonly providerName: string;
     readonly effect: AgentToolDeclaration["effect"];

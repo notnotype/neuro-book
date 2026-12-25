@@ -24,7 +24,7 @@ const PROJECT = "project://";
 const SETTLE_ATTEMPTS = 3;
 
 export interface RevertOptions {
-    readonly client: Pick<RemoteClient<typeof historyProjectContract>, "changes" | "latest" | "revert">;
+    readonly client: Pick<RemoteClient<typeof historyProjectContract>, "changes" | "latest" | "revert" | "restore">;
     /** 编辑器的文档协调服务；窗口里没有编辑器时为 null，直接撤回。 */
     readonly documents: DocumentCoordinator | null;
 }
@@ -54,6 +54,17 @@ export function createHistoryRevert(options: RevertOptions): HistoryRevert {
             if (!address.startsWith(PROJECT)) return null;
             const found = await client.latest({path: address.slice(PROJECT.length)});
             return found.ok ? found.value.groups[0] ?? null : null;
+        },
+        restore: async (address, ref) => {
+            if (!address.startsWith(PROJECT)) return {status: "failed", code: "not-found"};
+            const settled = await settle([address]);
+            if (!settled.ok) return {status: "documents-blocked", documents: settled.documents};
+            try {
+                const restored = await client.restore({path: address.slice(PROJECT.length), ref});
+                return restored.ok ? restored.value : {status: "failed", code: restored.code};
+            } finally {
+                settled.lease?.end({kind: "done"});
+            }
         },
         revert: async (selector: RevertSelector): Promise<RevertOutcome> => {
             const listed = await client.changes({selector: "groups" in selector ? {groups: [...selector.groups]} : {session: selector.session, entries: [...selector.entries]}});

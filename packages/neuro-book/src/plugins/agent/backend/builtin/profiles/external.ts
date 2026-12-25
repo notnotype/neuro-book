@@ -12,7 +12,7 @@ import type {AgentProfileDeclaration, AgentProfileImplementation} from "../../..
 const NAME = "外部调用";
 const DESCRIPTION = "外部 Agent 调用 NeuroBook 工具时用的会话，不能在这里对话。";
 
-export const EXTERNAL_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, tools: {required: [], optional: []}, hidden: true, defaultTools: false};
+export const EXTERNAL_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, display: {name: {"zh-CN": NAME, "en-US": "External calls"}, description: {"zh-CN": DESCRIPTION, "en-US": "The conversation external Agents use to call NeuroBook tools. You can't chat in it."}}, tools: {required: [], optional: []}, hidden: true, defaultTools: false};
 
 const SYSTEM = "这是外部 Agent 调用 NeuroBook 工具时用的会话，没有工具，也不能在这里完成任务。要继续请回到那个 Agent。";
 

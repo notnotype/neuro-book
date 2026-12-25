@@ -50,6 +50,8 @@ const EffectSchema = Type.Union([Type.Literal("read"), Type.Literal("write"), Ty
  */
 const ToolDeclarationSchema = Type.Object({
     description: Type.String({minLength: 1}),
+    /** 给人看的一句话说明，设置页的工具列表用；不写时取 `description` 的第一行。不交给模型。 */
+    summary: Type.Optional(TextSchema),
     parameters: Type.Record(Type.String(), Type.Unknown()),
     providerName: Type.Optional(Type.String({minLength: 1})),
     version: Type.String({minLength: 1}),
@@ -127,6 +129,16 @@ const ProfileDeclarationSchema = Type.Object({
     /** 提示词里列哪些表情包（表情包 id），`"all"` 是表情目录里的全部；不写就是空白名单（contributions.md 输出 23）。 */
     stickers: Type.Optional(Type.Object({
         allowed: Type.Union([Type.Array(Type.String({minLength: 1})), Type.Literal("all")]),
+    }, {additionalProperties: false})),
+    /**
+     * 界面上按语言写的名字、说明与开场指令；不写时界面用 `name`、`description`、`starters` 原文。给模型看的（派子代理的清单等）始终是
+     * 原文，换界面语言不改提示词。
+     */
+    display: Type.Optional(Type.Object({
+        name: TextSchema,
+        description: TextSchema,
+        /** 与 `starters` 按位置对应，少写的用原文。 */
+        starters: Type.Optional(Type.Array(TextSchema)),
     }, {additionalProperties: false})),
     /**
      * 开场指令：对话第一屏“试试这些”，点了填进输入框（contributions.md 输出 21）。只显示前 3 条；不设条数上限，多写的不显示，

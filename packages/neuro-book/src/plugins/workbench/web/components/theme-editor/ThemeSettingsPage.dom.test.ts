@@ -58,7 +58,7 @@ describe("ThemeSettingsPage", () => {
         const page = await open({user: {values: {[appearanceSetting.key]: "system"}}});
         const layers =() => page.tile("nbook").findAll("[data-appearance]").map((layer) => layer.attributes("data-appearance"));
         expect(layers()).toEqual(["light", "dark"]);
-        const dark = page.wrapper.get(`[data-settings-row="${appearanceSetting.key}"]`).findAll("[role='radio']").find((item) => item.text() === "深色")!;
+        const dark = page.wrapper.get(`[data-settings-row="${appearanceSetting.key}"]`).findAll("[role='radio']").find((item) => item.text() === "暗色")!;
         await dark.trigger("click");
         await flushPromises();
         expect(page.host.user.values()).toEqual({[appearanceSetting.key]: "dark"});

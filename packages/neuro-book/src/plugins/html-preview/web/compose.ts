@@ -33,13 +33,23 @@ export function directoryUrl(base: string, path: string): string {
  */
 const ANCHOR_SCRIPT = `document.addEventListener("click",function(e){var t=e.target;var a=t&&t.closest?t.closest("a[href^='#']"):null;if(!a)return;e.preventDefault();var id=decodeURIComponent(a.getAttribute("href").slice(1));var el=id===""?document.documentElement:(document.getElementById(id)||document.getElementsByName(id)[0]);if(el)el.scrollIntoView();},true);`;
 
+/**
+ * 暗色界面里没给自己背景的页面：浏览器缺省的纯白画布太刺眼，换成一张暗一些的纸，字仍是深色、照样读得清。页面自己设了背景（根或
+ * `body`，含后来由脚本或样式表换上的）、或声明了 `color-scheme`（自己管明暗）时撤掉，按页面的来；亮色界面里不起作用。
+ *
+ * 判断放在页面里做：样式可能来自外链的样式表，从正文的文字里看不出来。先铺上再撤：反过来会先闪一下白。
+ */
+const DIM_PAPER = "#d5d1c7";
+const PAPER_STYLE = `<style data-nb-paper>@media (prefers-color-scheme:dark){:where(html){background-color:${DIM_PAPER}}}</style>`;
+const PAPER_SCRIPT = `(function(){var paper=document.querySelector("style[data-nb-paper]");var root=document.documentElement;function own(el){if(!el)return false;var s=getComputedStyle(el);return s.backgroundImage!=="none"||!/^(transparent|rgba\\(.*, 0\\))$/.test(s.backgroundColor);}function check(){paper.disabled=true;paper.disabled=own(root)||own(document.body)||getComputedStyle(root).colorScheme!=="normal";}document.addEventListener("DOMContentLoaded",function(){check();new MutationObserver(check).observe(root,{attributes:true,attributeFilter:["class","style"]});new MutationObserver(check).observe(document.body,{attributes:true,attributeFilter:["class","style"]});});addEventListener("load",check);})();`;
+
 const escapeAttribute = (value: string): string => value.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;");
 
 /** 文档开头的 doctype：前面只有 BOM、空白与注释（注释到第一个 `-->` 为止，与 HTML 的规则相同）。 */
 const LEADING_DOCTYPE = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/iu;
 
 export function composePreview(html: string, options: ComposeOptions): string {
-    const injected = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewContentSecurityPolicy(options.base, options.network))}"><meta name="referrer" content="no-referrer"><base href="${escapeAttribute(directoryUrl(options.base, options.path))}"><script>${ANCHOR_SCRIPT}</script>`;
+    const injected = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewContentSecurityPolicy(options.base, options.network))}"><meta name="referrer" content="no-referrer"><base href="${escapeAttribute(directoryUrl(options.base, options.path))}">${PAPER_STYLE}<script>${ANCHOR_SCRIPT}${PAPER_SCRIPT}</script>`;
     const doctype = LEADING_DOCTYPE.exec(html);
     const at = doctype === null ? 0 : doctype[0].length;
     return html.slice(0, at) + injected + html.slice(at);

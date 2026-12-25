@@ -33,6 +33,15 @@ describe("Spec workbench.html-preview 输出 3、5：拼出预览页", () => {
         }
     });
 
+    it("暗色外观下的纸底只在页面没有自己写背景时起作用：排在页面内容之前、优先级为零、亮色不带", () => {
+        const page = "<style>html{background:#123}</style><p>x</p>";
+        const composed = composePreview(page, {base: BASE, path: "site/a.html", network: false});
+        const paper = /@media \(prefers-color-scheme:\s*dark\)\s*\{:where\(html\)\{background-color:/u.exec(composed);
+        expect(paper).not.toBeNull();
+        expect(paper!.index).toBeLessThan(composed.indexOf(page));
+        expect(composed.endsWith(page)).toBe(true);
+    });
+
     it("base 指向文件所在目录在令牌下的地址，各段按 URL 编码", () => {
         expect(directoryUrl(BASE, "index.html")).toBe(BASE);
         expect(directoryUrl(BASE, "第 1 卷/site/a.html")).toBe(`${BASE}${encodeURIComponent("第 1 卷")}/site/`);

@@ -321,6 +321,12 @@ describe("工具一节", () => {
         expect(rows?.find((row) => row.id === "alpha.tool")).toMatchObject({summary: "alpha.tool 的说明", detail: "alpha.tool 的说明\n第二行"});
     });
 
+    test("说明：别的插件给了 summary 的按界面语言写它，不把写给模型的话摆出来", () => {
+        const catalog = CATALOG.map((tool) => (tool.id === "alpha.tool" ? {...tool, summary: {"zh-CN": "一句话", "en-US": "One line."}} : tool));
+        const field = view({catalog, entry: entry({tools: {required: [], optional: []}}), binding: {added: ["alpha.tool"], removed: []}}).tools;
+        expect(field?.groups.flatMap((group) => group.tools).find((row) => row.id === "alpha.tool")).toMatchObject({summary: "一句话", detail: "一句话"});
+    });
+
     test("从未成功的没有这一节；什么都没有的后台 Profile 也没有", () => {
         const {tools: _tools, ...rest} = entry();
         expect(view({entry: rest as ProfileEntry, catalog: CATALOG}).tools).toBeNull();

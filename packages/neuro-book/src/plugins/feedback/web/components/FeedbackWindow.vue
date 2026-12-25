@@ -382,6 +382,8 @@ function resetScroll(): void {
 :global(.fb-win-surface) {
     --fb-pad-x: 20px;
     --nb-dialog-pad-inline: var(--fb-pad-x);
+    /* 这里要写要读长段的字，面用实的：暗色下半透的面会让背后的亮图透进输入框。 */
+    --dialog-surface: var(--bg-panel);
     container-type: inline-size;
 }
 

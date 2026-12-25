@@ -215,6 +215,11 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     min-height: 40px;
 }
 
+/* 四段等分一格宽，缺省的左右内边距会把英文的“Theme”挤出省略号。 */
+.typography-page__stack :deep([role="radio"]) {
+    padding-inline: var(--space-1);
+}
+
 .typography-page__stack {
     display: grid;
     grid-auto-rows: 40px;

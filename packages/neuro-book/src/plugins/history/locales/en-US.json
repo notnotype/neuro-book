@@ -1,0 +1,60 @@
+{
+    "commands": {
+        "category": "History",
+        "open-versions": {
+            "title": "Version History",
+            "noDocument": "Open a document first",
+            "unmounted": "Version history can't open in this window"
+        }
+    },
+    "menu": {
+        "versions": "Version History"
+    },
+    "window": {
+        "title": "Version History",
+        "list": "Versions",
+        "loading": "Loading versions…",
+        "failed": "Couldn't load the versions",
+        "retry": "Try Again",
+        "empty": "No versions yet",
+        "emptyHint": "Save once and a version appears here.",
+        "unavailable": "This book is also open in another window, which records its versions",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "original": "As it began",
+        "words_one": "{{count}} word",
+        "words_other": "{{count}} words",
+        "current": "Now",
+        "source": {
+            "user": "Saved",
+            "restore": "Restored",
+            "agent": "AI edit",
+            "system": "Automatic",
+            "external": "Edited elsewhere"
+        },
+        "view": "View",
+        "compare": "Compare with Now",
+        "read": "Read This Version",
+        "removed": "Removed since",
+        "added": "Added since",
+        "same": "Same as now",
+        "folded_one": "{{count}} unchanged paragraph",
+        "folded_other": "{{count}} unchanged paragraphs",
+        "foldedChars_one": "{{count}} unchanged character",
+        "foldedChars_other": "{{count}} unchanged characters",
+        "textLoading": "Loading this version…",
+        "textFailed": "Couldn't load this version",
+        "back": "Back to List",
+        "restore": "Restore This Version",
+        "restored": "Restored. The text before restoring is in the list too",
+        "isCurrent": "This is the current version"
+    },
+    "errors": {
+        "documents-blocked": "The document has edits that couldn't be saved. Resolve them first",
+        "history-unavailable": "Another window records the versions. Restore it there",
+        "not-found": "This version no longer exists",
+        "conflict": "The document is being changed elsewhere. Try again in a moment",
+        "other": "Couldn't restore it. Try again",
+        "content-missing": "The text of this version wasn't kept"
+    }
+}
