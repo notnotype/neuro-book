@@ -23,94 +23,208 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-zh-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/hero-zh.webp" />
-  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：面向长篇小说的创意写作 IDE，包含 Markdown 工作台、事件溯源世界引擎、剧情秘密矩阵与 Agent 审稿协助" />
+  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：写长篇小说的创作 IDE。写作景里的稿纸，旁边是随章节演变的人物档案与因果网" />
 </picture>
 
 </div>
 
-NeuroBook 是面向长篇小说的创意写作 IDE，在一个窗口里管理 Markdown 正文、随章节演化的世界设定、剧情线索和 Agent 协作。Agent 可以协助构思、整理设定、查证资料、打磨初稿与审稿校对，正文决定权归你；作品存放在普通的 Markdown 文件夹里，随时可带走。
+NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在同一部作品里：在哪一章改了一条设定或剧情，后面的人物状态、伏笔和“谁知道什么”跟着重算，AI 动笔前读的也是这份账。
+
+作品是你电脑上的一个文件夹，正文是普通的 Markdown，随时能带走。
+
+| | Markdown 编辑器 | AI 聊天框 | NeuroBook |
+| --- | --- | --- | --- |
+| **设定** | 静态文档，改了剧情要自己回去改 | 塞进提示词，写长了就挤掉 | 随剧情演变，选任意一章就看到那时的样子 |
+| **前后一致** | 靠搜索和记性 | 靠模型猜 | 因果、伏笔、时间、知情都有账，矛盾会标出来 |
+| **AI 能做什么** | 通常没有 | 给一段文字，自己粘贴 | 读写正文与设定、查账、跑命令、派子代理 |
+| **作品在哪** | 你的硬盘 | 服务商的对话记录里 | 你的硬盘 |
 
 > [!NOTE]
-> **canary 阶段（0.19.x）。** 核心功能与桌面版已可用，但接口和细节仍会变动，详见[路线图](#路线图)。
+> **canary 阶段（0.21.x）。** 日常写作已经可用，界面与接口仍会变，升级前请留一份作品备份。接下来做什么见[路线图](#路线图)。
 
 ## 核心能力
 
-### 工作台与审稿
+### 五景，一键换到完整 IDE
 
-侧栏、多分组编辑区和底部面板可自由拖拽并记住布局（命令面板 `Ctrl/Cmd+Shift+P`）。支持 `.binder` 活页夹与普通目录；Markdown 编辑器可切换富文本与源码，带文档属性、边栏批注和外部改动同步。右侧常驻内置同伴「星璃 · Lyra」与自定义 Agent，支持多模型服务商、角色分层、Skill 与内联选区协助，写入类敏感操作需你确认。
+写作、设定、因果、编排、Agent，五个场景各把一件事摆到最前。写作景只有一张稿纸和章节目录；想要文件树、分栏和底部面板，点顶栏的 IDE，开着的标签和光标都还在原处。主题有米黄、缃黄、书房、macOS 等多套，亮暗都有。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/workbench-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/workbench.webp" />
-  <img src="docs/images/readme/workbench.webp" width="100%" alt="工作台：左侧资源管理器与活页夹，中间 Markdown 正文编辑区，右侧星璃针对第一章给出审稿建议" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/scenes-dark.gif" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/scenes.gif" />
+  <img src="docs/images/readme/scenes.gif" width="100%" alt="在写作、设定、因果、编排、Agent 五个场景之间切换，最后换到完整 IDE，打开的标签保持不变" />
 </picture>
 
-### 世界引擎
+### 世界引擎：设定跟着剧情走
 
-设定变更记录在故事时间线上，而不是写死在静态文档里。切到任意章节节点，角色的外貌、数值、持有物和关系会自动推算为当时状态；点击带下划线的变动值可查看出处与修订历史，支持原地编辑和撤销。
+你记下的是“第 2 章，她花掉了一笔钱”这样的变化，人物此刻的样子由变化推算。换到任意一章，外貌、数值、持有物和关系就回到那时；点一个值能看到它从哪一句正文来，也能就地改、撤销。人物与地点各有一张档案卡，两章可以并排对比。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/world-engine-timeline.gif" />
-  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="世界引擎动态演示：在最初、第 1 章末尾、第 2 章末尾之间切换时间点，实时重算角色状态并点击存款数值查看变更来历" />
+  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="人物档案卡：从故事最初换到第 1 章末、第 2 章末，数值随章节重算，点开存款查看每一笔变动的来历" />
 </picture>
 
-*在最初、第 1 章末尾、第 2 章末尾间切换，点击 `24,500` 查看变更来历。*
+### 故事时间：历法、模糊说法与世界线
 
-### 剧情追踪
-
-内置**谁知道什么**（角色与读者认知矩阵）、**伏笔账本**与**目标表**三张表，随当前章节时间点联动，方便核对信息差与揭示计划。
+时间照小说里的说法写：“霜月 5 日清晨”“三天后”“她十四岁那年”。能确定的落在历纸上，只有范围的画成一段，不替你编一个日期；两句话对不上时，写明差多少、改哪一句能对上。历法可以自定义，回溯、分支、梦境和 IF 各成一条世界线，重来的那一天能与原来的并排看。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/plot-secrets-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/plot-secrets.webp" />
-  <img src="docs/images/readme/plot-secrets.webp" width="100%" alt="剧情追踪：谁知道什么矩阵，对比角色与读者在当前章节对各项秘密的认知与揭示计划" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/story-timeline-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/story-timeline.webp" />
+  <img src="docs/images/readme/story-timeline.webp" width="100%" alt="故事时间轴：按自定义历法铺开的历纸，一拍的原话与推算范围列在右侧，底部画出从主线分出的世界线" />
 </picture>
 
-### 书房与书架
+### 因果、伏笔与知情
 
-未打开作品时展示作品卡片、今日净增与总字数、写作与模型用量统计（热力图和趋势），以及最近写到的段落，点击即可续写。
+剧情拆成一拍一拍，用前因后果连成因果网，再排进章节；同一批拍，可以按发生的先后看，也可以按讲述的顺序看。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/causal-net-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/causal-net.webp" />
+  <img src="docs/images/readme/causal-net.webp" width="100%" alt="因果网：一拍一张卡，按先后分列排开，箭头连着前因与后果" />
+</picture>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/foreshadowing-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/foreshadowing.webp" />
+  <img src="docs/images/readme/foreshadowing.webp" width="100%" alt="伏笔轴：每条伏笔一行，在同一条章节坐标上标出埋下、呼应与收回" />
+</picture>
+
+**伏笔轴**：每条伏笔在哪一章埋下、呼应、收回，多久没提了。
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/knowledge-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/knowledge.webp" />
+  <img src="docs/images/readme/knowledge.webp" width="100%" alt="知情表：每个秘密下面列出各个人物从哪一章起、怎样知道的，以及读者知道多少" />
+</picture>
+
+**知情表**：谁从哪一章起知道、谁误信、读者知道多少。
+
+</td>
+</tr>
+</table>
+
+### 写前简报、稿上改写、写后体检
+
+- **动笔前**：一键整理本章的在场人物、秘密、称谓、伏笔与约束，交给自己或 AI。
+- **写的时候**：选中一段按 `Ctrl/Cmd+J`，新稿直接出现在稿纸上，逐处对照，收下或拒绝。
+- **写完后**：AI 对着剧情账查一遍，把可能的穿帮、提前泄底和漏记的新事实列出来，并附正文原句。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/inline-ai-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/inline-ai.webp" />
+  <img src="docs/images/readme/inline-ai.webp" width="100%" alt="稿纸上的行内改写：选中的一句下面写着改稿要求，新旧文字逐字对照，可以逐处收下或拒绝" />
+</picture>
+
+### 能动手的 Agent、Bot 与 Codex
+
+内置写作助手和 Bot 读得到你的正文、设定和剧情，也能写代码、操作本机文件、运行终端命令。默认放手去做，想先看再动，在输入框旁切到“执行前先问”。同伴「星璃 · Lyra」和你自建的 Bot 有各自的人设与记忆，能同时开几场聊天，把活派给子代理。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/agent-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/agent.webp" />
+  <img src="docs/images/readme/agent.webp" width="100%" alt="Agent 景：左侧是 Bot 名单，中间是与星璃的对话，她查过剧情账后给出下一章的建议" />
+</picture>
+
+**Agent 景**：和星璃聊剧情，她先查账再回答。
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/codex-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/codex.webp" />
+  <img src="docs/images/readme/codex.webp" width="100%" alt="Codex 视图：在 NeuroBook 里与官方 Codex 对话，它读取当前作品，输入框旁可选模型与思考等级" />
+</picture>
+
+**Codex 视图**：用你自己的官方 Codex，选模型、看额度。
+
+</td>
+</tr>
+</table>
+
+- **模型自选**：DeepSeek、Anthropic、OpenRouter 等服务商，兼容 OpenAI 接口的中转站，Ollama、LM Studio 等本机模型；也可以试用 ChatGPT 账号登录。
+- **接外部 Agent**：Codex、Claude Code 等可以经 MCP 或 `nbook` 命令读写同一部作品。
+
+> [!IMPORTANT]
+> Agent 与 Codex 以你的系统用户身份运行，默认不逐次询问。Codex 自带的命令和改文件不经过 NeuroBook 的审批。重要作品请用 Git 或备份保护。
+
+### 扮演剧场（实验性）
+
+导入 SillyTavern 文字卡，和主持一回合一回合地演：重来、改写、分叉、存档，掷骰交给程序。时间、在场的人和各人状态记在右侧，不知道秘密的人不会说破。演到喜欢的段落，收成当前作品的一章或几条设定。卡里的外部链接和脚本会先剥离并告诉你；自带的互动界面只在断网沙箱里运行，能做什么由你逐项允许。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/roleplay-dark.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/roleplay.webp" />
+  <img src="docs/images/readme/roleplay.webp" width="100%" alt="扮演场景：中间是与主持的回合，右侧“此刻”列出时间、地点、在场的人与各人状态" />
+</picture>
+
+### 书房与开书
+
+不开作品时是书房：今天写了多少、最近停在哪一段，点一下接着写。想开新书，可以从模板起步，也可以在题材星海里挑一颗星，和星璃一起定下书名、世界与人物（试行）。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/bookshelf.webp" />
-  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="书房与书架：今日字数统计、最近写到、快捷继续写作与作品卡片" />
+  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="书房：今日字数、最近写到的段落、写作热力图与作品卡片" />
 </picture>
 
 ## 为什么这么设计
 
-几个核心模块对应的工程概念与写作方法：
+长篇小说和大型软件有同一个难处：改动一处，影响散在各处。NeuroBook 把软件工程里管这件事的办法，对到写作早就有的概念上。
 
-| NeuroBook 功能  | 软件工程血统                              | 创意写作血统                                   |
-| --------------- | ----------------------------------------- | ---------------------------------------------- |
-| World Engine    | 事件溯源（Event Sourcing，Martin Fowler） | 设定圣经（Story Bible）                        |
-| 伏笔与承诺账本  | 技术债追踪（Ward Cunningham）             | 契诃夫之枪、桑德森「承诺 / 推进 / 兑现」三法则 |
-| 章节信息控制    | 最小权限 / 信息隔离                       | 希区柯克「桌下炸弹」悬念理论                   |
-| 承载树 / 因果树 | 关注点分离                                | fabula / sjuzhet（故事与叙述分离）             |
-| 创作决策记录    | ADR（Michael Nygard）                     | 金圣叹、脂砚斋的评点传统                       |
-| 模式切换与审批  | Code Review、plan / apply                 | 编辑部三审制                                   |
+| NeuroBook 功能 | 软件工程里的办法 | 创意写作里的概念 |
+| --- | --- | --- |
+| 世界引擎 | 事件溯源（Event Sourcing，Martin Fowler） | 设定圣经（Story Bible） |
+| 拍、先后键与章节编排 | 数据与视图分离 | fabula / sjuzhet（故事与叙述分离） |
+| 因果网 | 依赖图：因只能早于果 | 福斯特的“故事”与“情节”之分：情节重在因果 |
+| 故事时间与自定义历法 | 时间约束网络（Simple Temporal Network） | 年表，以及“那年冬天”式的模糊时间 |
+| 世界线 | 分支：共同的过去只存一份 | 时间循环、平行世界与 IF 线 |
+| 伏笔轴 | 技术债追踪（Ward Cunningham） | 契诃夫之枪、桑德森“承诺 / 推进 / 兑现” |
+| 知情与保密分档 | 最小权限 / 信息隔离 | 希区柯克“桌下的炸弹” |
+| 待定与约束 | 架构决策记录（ADR，Michael Nygard） | 金圣叹、脂砚斋的评点传统 |
+| 写前简报与章节体检 | 规格先行、持续集成检查 | 编辑部三审制 |
 
 ## 快速开始
 
 | 方式 | 适用平台 | 获取与启动 |
 | --- | --- | --- |
-| **Windows 桌面版** | Windows x64 | 从 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `Setup.zip`（安装版）或 `portable.zip`（便携版），内置运行时 |
+| **Windows 桌面版** | Windows 10 / 11 x64 | 从 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `Setup.zip`（安装版，自动更新）或 `portable.zip`（便携版，提示新版本、手动替换） |
 | **macOS 桌面版（预览）** | Apple Silicon | 从 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `macos-arm64.dmg` |
-| **CLI（`nbook`）** | Linux / macOS / Windows | 需 [Bun](https://bun.sh) 1.4.4+，全局安装后运行 |
+| **命令行 `nbook`** | Linux / macOS / Windows | 先装 [Bun](https://bun.sh) 1.4.4+，再运行下面两行，在浏览器里使用 |
 
 ```sh
 bun add -g @notnotype/neuro-book
 nbook
 ```
 
-> 桌面版暂未签名，首次运行请按 Release 说明放行系统提示。
-> 桌面版与 `nbook` 共用数据目录（Linux 默认 `~/.local/share/neuro-book`），作品默认在文档目录的 `NeuroBook`（无文档目录时为 `~/NeuroBook`）。`nbook` 仅监听回环地址，远程访问可用 `ssh -L 4217:127.0.0.1:4217 <机器>` 转发。更多说明见[应用包文档](packages/neuro-book/scripts/app-package/README.md)。
+第一次打开会带你选主题、写作偏好和 AI 协助程度，并接上模型；每一步都能跳过，不接模型也能写。桌面版暂未签名，首次运行请按 Release 说明放行系统提示。
+
+**从 0.20 或更早版本升级**：世界数据换过格式。先关掉 NeuroBook，看一遍报告，再迁移；转换前会自动备份原来的世界。
+
+```sh
+nbook migrate --all --dry-run   # 只看报告，不改文件
+nbook migrate --all             # 迁移应用数据与书架上的全部作品
+```
+
+桌面版与 `nbook` 共用数据目录。数据位置、远程访问和更多参数见[应用包文档](packages/neuro-book/scripts/app-package/README.md)。
 
 ## 写插件
 
 <img src="docs/images/readme/mood-write.webp" align="right" width="64" alt="" />
 
-视图、命令、菜单、状态栏、设置分区与编辑器都通过插件注册，内置功能也走同一套接口。插件用 TypeScript 和 Vue 编写：
+视图、命令、设置页、编辑器、主题、Agent 工具和 Bot 预设都由插件注册，内置功能也走同一套接口。插件用 TypeScript 和 Vue 编写：
 
 ```sh
 bunx -p @notnotype/nb-plugin-sdk nbooke create my-plugin
@@ -119,16 +233,16 @@ bun run build
 nbook plugin install dist
 ```
 
-脚手架会生成一个包含侧栏视图、命令和设置项的最小插件，API 与示例见 [SDK 作者文档](packages/neuro-book/plugin-sdk/README.md)。插件拥有与宿主相同的作品和本机访问权限，只安装信任来源。
+写好的插件可以发到 GitHub Release，或上架[官方插件市场](https://market.neurobook.net)。API 与示例见 [SDK 作者文档](packages/neuro-book/plugin-sdk/README.md)。插件拥有与宿主相同的作品和本机访问权限，只安装信任来源。
 
 ## 路线图
 
 <img src="docs/images/readme/mood-idea.webp" align="right" width="64" alt="" />
 
-- **剧情工坊补全**：章节工作表、交互式时间线、承载树 / 因果树视图、表格原地编辑、创作决策记录（ADR）。
-- **同伴长期记忆与周期任务**：为星璃与自定义同伴增加跨会话记忆和定期回顾。
-- **图像生成与视觉资产**：面向角色立绘与场景插图的配方工作台、标签库和资产管理（[提案](docs/proposals/image-generation-v1.md)）。
-- **打包与生态**：桌面端代码签名、Linux 桌面安装包与插件生态。
+- **联机跑团**：扮演剧场的第三期，独立的跑团场景，由房主主持的多人联机（[方案](docs/proposals/rp-mode-v2.md)）。
+- **创作便签与文风生态**：全书与本章两级便签，区分“给 AI 遵循”和“仅自己看”；文风可以试写、锁定版本与分享（[提案](docs/proposals/book-genesis-notes-and-style-ecosystem.md)）。
+- **图像生成与视觉资产**：给立绘与插图用的配方工作台、标签库和图片管理（[提案](docs/proposals/image-generation-v1.md)）。
+- **桌面端**：代码签名与 Linux 桌面安装包。
 
 另有可单独使用的剧情图谱工具 `nbstory`，能按阅读位置查询小说设定且不剧透，带 CLI、网页查看器、问答与外部 Agent Skill（`bun add -g @notnotype/nb-story`，见 [nb-story](packages/nb-story/README.md)）。
 
@@ -141,16 +255,17 @@ nbook plugin install dist
 
 从源码运行：仓库根执行 `bun install`，然后进入 `packages/neuro-book` 执行 `bun run dev`。各包职责与依赖方向见 [Monorepo Module 边界](docs/modules/monorepo-boundaries.md)，开发流程见[贡献指南](CONTRIBUTING.md)，仓库现状见 [PROJECT-STATUS.md](PROJECT-STATUS.md)。
 
-- **应用与宿主**：[NeuroBook](packages/neuro-book/README.md) · [内核 nb-runtime](packages/nb-runtime/README.md) · [nb-host](packages/nb-host/README.md) · [旧应用（只作参照）](packages/neuro-book-legacy/AGENTS.md)
-- **前端与布局**：[nb-ui](packages/nb-ui/README.md) · [nb-layout](packages/nb-layout/README.md) · [nb-workbench-layout](packages/nb-workbench-layout/README.md) · [nb-form](packages/nb-form/README.md) · [nb-markdown-core](packages/nb-markdown-core/README.md) · [nb-markdown](packages/nb-markdown/README.md) · [nb-agent-ui](packages/nb-agent-ui/README.md)
-- **Agent 与模型**：[nb-harness](packages/nb-harness/README.md) · [nb-profile](packages/nb-profile/README.md) · [nb-session](packages/nb-session/README.md) · [nb-models](packages/nb-models/README.md) · [nb-page-agent](packages/nb-page-agent/README.md)
-- **领域包**：[nb-canon](packages/nb-canon/README.md) · [nb-time](packages/nb-time/README.md) · [nb-story](packages/nb-story/README.md) · [nb-history](packages/nb-history/README.md) · [nb-workflow](packages/nb-workflow/README.md) · [nb-memory](packages/nb-memory/README.md)
+- **应用与宿主**：[NeuroBook](packages/neuro-book/README.md) · [Cosmos 个人情报工作台](packages/cosmos/AGENTS.md) · [内核 nb-runtime](packages/nb-runtime/README.md) · [两端宿主 nb-host](packages/nb-host/README.md) · [旧应用（只作参照）](packages/neuro-book-legacy/AGENTS.md)
+- **界面与布局**：[nb-ui](packages/nb-ui/README.md) · [nb-layout](packages/nb-layout/README.md) · [nb-workbench-layout](packages/nb-workbench-layout/README.md) · [nb-tree](packages/nb-tree/AGENTS.md) · [nb-form](packages/nb-form/README.md) · [nb-markdown-core](packages/nb-markdown-core/README.md) · [nb-markdown](packages/nb-markdown/README.md) · [nb-agent-ui](packages/nb-agent-ui/README.md) · [nb-reader](packages/nb-reader/README.md)
+- **Agent 与模型**：[nb-harness](packages/nb-harness/README.md) · [nb-models](packages/nb-models/README.md) · [nb-page-agent](packages/nb-page-agent/README.md) · [nb-workflow](packages/nb-workflow/README.md) · [nb-profile（已停更）](packages/nb-profile/README.md) · [nb-session（已停更）](packages/nb-session/README.md)
+- **世界与剧情**：[nb-canon](packages/nb-canon/README.md) · [nb-time](packages/nb-time/README.md) · [nb-tavern-card](packages/nb-tavern-card/README.md) · [nb-story](packages/nb-story/README.md) · [nb-history](packages/nb-history/README.md) · [nb-memory](packages/nb-memory/README.md)
+- **插件分发与官方站**：[插件 SDK](packages/neuro-book/plugin-sdk/README.md) · [nb-plugin-format](packages/nb-plugin-format/README.md) · [官方站各包（nb-site-*）](packages/nb-site-server/AGENTS.md) · [文档站 docs-site](packages/docs-site/README.md)
 - **基础与工具**：[owned-process](packages/owned-process/README.md) · [file-snapshot-cache](packages/file-snapshot-cache/README.md) · [nb-flock](packages/nb-flock/README.md) · [nb-file-lock](packages/nb-file-lock/README.md) · [neuro-book-contracts](packages/neuro-book-contracts/README.md) · [neuro-book-test-support](packages/neuro-book-test-support/README.md) · [dev-panel（nbdev）](packages/dev-panel/README.md)
 
 </details>
 
 <details>
-<summary><strong>npm 包（<code>@notnotype</code>，已发布 13 个，另 1 个待首发）</strong></summary>
+<summary><strong>npm 包（<code>@notnotype</code>，已发布 14 个）</strong></summary>
 
 <br />
 
@@ -169,7 +284,7 @@ nbook plugin install dist
 | [`@notnotype/nb-ui`](packages/nb-ui/README.md) | Vue 基础组件与主题（宿主用 Vite 与 Tailwind v4 编译） |
 | [`@notnotype/nb-agent-ui`](packages/nb-agent-ui/README.md) | Agent 对话视图 |
 | [`@notnotype/nb-form`](packages/nb-form/README.md) | 按数据 schema 画表单 |
-| [`@notnotype/nb-markdown-core`](packages/nb-markdown-core/README.md) | Markdown 方言纯 TS 判据、词法底座与写作字数（待首发） |
+| [`@notnotype/nb-markdown-core`](packages/nb-markdown-core/README.md) | Markdown 方言纯 TS 判据、词法底座与写作字数 |
 | [`@notnotype/nb-markdown`](packages/nb-markdown/README.md) | Markdown 的语言、编解码器与组件 |
 | [`@notnotype/nb-layout`](packages/nb-layout/README.md) | 布局：嵌套网格、尺寸求解、拖放落点与 Vue 组件（MIT，发编译产物，见 [ADR 0054](docs/adr/0054-nb-layout-general-library.md)） |
 

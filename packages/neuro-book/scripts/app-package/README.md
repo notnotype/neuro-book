@@ -2,9 +2,17 @@
 
 # NeuroBook
 
-面向长篇小说的创意写作 IDE：作品保存在你自己的文件夹中，章节以 Markdown 文件存放，随时可以带走。这个包是 NeuroBook 应用本身，带命令 `nbook`。
+写长篇小说的创作 IDE。正文、设定、剧情和 AI 在同一部作品里：在哪一章改了一条设定或剧情，后面的人物状态、伏笔和“谁知道什么”跟着重算，AI 动笔前读的也是这份账。作品是你电脑上的一个文件夹，正文是普通的 Markdown，随时能带走。这个包是 NeuroBook 应用本身，带命令 `nbook`。
 
-当前处于 canary 阶段：工作台、Markdown 编辑器、世界引擎、剧情追踪、Agent 协助与插件平台均已可用，并在持续演进，见[仓库首页的路线图](https://github.com/notnotype/neuro-book#路线图)。不想先装 Bun 的话，也可以直接从 [Releases](https://github.com/notnotype/neuro-book/releases) 下载 Windows 或 macOS（Apple Silicon）桌面版，与 `nbook` 共用数据目录。
+<img src="https://raw.githubusercontent.com/notnotype/neuro-book/master/docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：写作景里的稿纸，旁边是随章节演变的人物档案与因果网" />
+
+- **五景与完整 IDE**：写作、设定、因果、编排、Agent 五个场景，一键换到带文件树与分栏的 IDE。
+- **世界引擎**：选任意一章，看人物、物品与关系那时的样子；故事时间支持自定义历法、模糊说法与多条世界线。
+- **剧情账**：因果网、章节编排、伏笔轴与知情表；动笔前出简报，写完后查穿帮。
+- **Agent、Bot 与 Codex**：读写作品，也能写代码、操作本机文件、运行命令；外部 Agent 可以经 MCP 或 `nbook` 接入。
+- **扮演剧场（实验性）**：导入 SillyTavern 文字卡，把演出来的段落收成章节或设定。
+
+当前处于 canary 阶段（0.21.x），界面与接口仍会变。截图与路线图见[仓库首页](https://github.com/notnotype/neuro-book#readme)。不想先装 Bun 的话，可以直接从 [Releases](https://github.com/notnotype/neuro-book/releases) 下载 Windows 或 macOS（Apple Silicon，预览）桌面版，与 `nbook` 共用数据目录。
 
 ## 安装
 
@@ -31,6 +39,16 @@ nbook
 
 服务只监听本机回环地址。在远程机器上运行时，用 `ssh -L 4217:127.0.0.1:4217 <机器>` 转发后在本机打开。
 
+Agent 默认以你的系统用户身份直接执行，不逐次询问；想先看再动，在对话输入框旁切到“执行前先问”。
+
+## 接入外部 Agent
+
+```sh
+nbook integrate codex    # 或 nbook integrate claude
+```
+
+把随包的 Skill 装进 Codex 或 Claude Code，让它们知道怎样用 `nbook` 读写作品。用 MCP 连接的配置在设置窗口的“外部 Agent”页，可以直接复制。
+
 ## 数据放在哪里
 
 状态（设置、日志、插件、作品登记）放在平台的数据目录：Linux 是 `~/.local/share/neuro-book`（遵守 `XDG_DATA_HOME`），macOS 是 `~/Library/Application Support/NeuroBook`，Windows 是 `%LOCALAPPDATA%\NeuroBook`。用 `--state-root <目录>` 或环境变量 `NBOOK_STATE_ROOT` 换一个；一个状态根同一时间只跑一个 NeuroBook。作品目录缺省在你的文档目录下的 `NeuroBook`（系统没有文档目录时在主目录下，即 `~/NeuroBook`），设置窗口的“作品”分区里可以改。
@@ -49,6 +67,15 @@ nbook plugin uninstall <id>
 ## 升级
 
 先停掉运行中的 NeuroBook（在它的终端按 Ctrl-C），再 `bun add -g @notnotype/neuro-book@latest`。运行中升级会在它脚下换掉文件：已经在运行的那个打不开新的作品，`nbook` 也会提示版本不同。
+
+从 0.20 或更早版本升级时，世界数据换过格式，旧世界要先迁移才能打开：
+
+```sh
+nbook migrate --all --dry-run
+nbook migrate --all
+```
+
+第一条只看报告、不改文件；第二条迁移应用数据与书架上的全部作品，转换前自动备份原来的世界。只迁移一部作品用 `nbook migrate <作品目录>`，看哪些做过用 `--status`。
 
 ## 许可
 
