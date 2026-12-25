@@ -376,35 +376,47 @@ export function createCanonWorld(client: CanonClient): CanonWorld {
             next: async () => {
                 if (paging) return;
                 paging = true;
+                // 正在重读（世界刚变过）：等它换上，再按新的游标翻。直接返回的话这一次“再显示”就没有下文了。
                 try {
-                    // 正在重读（世界刚变过）：等它换上，再按新的游标翻。直接返回的话这一次“再显示”就没有下文了。
                     while (slot.busy && running !== null) await running;
-                    await nextPage();
                 } finally {
                     paging = false;
                 }
+                await nextPage(true);
             },
         };
-        /** 一次只翻一页：上一次还没回来时再点不算。 */
+        /** 一次只翻一页：正等着重读或上一页还没回来时再点不算。 */
         let paging = false;
-        const nextPage = async (): Promise<void> => {
+        /** `again`：游标过期、从头重读之后，再按新的游标把这一页翻出来，只试一次。 */
+        const nextPage = async (again: boolean): Promise<void> => {
             const cursor = state.value.data?.cursor;
             if (cursor === undefined || slot.busy) return;
             slot.busy = true;
+            paging = true;
+            let commit: () => void;
+            let expired = false;
             try {
                 const result = await settled(() => call(cursor, pageSize));
                 if (result.ok) {
-                    state.value = {...state.value, data: result.value, error: null, loading: false, items: [...state.value.items, ...(result.value.items as readonly ListItem<M>[])], more: result.value.cursor !== undefined};
+                    commit = () => {
+                        state.value = {...state.value, data: result.value, error: null, loading: false, items: [...state.value.items, ...(result.value.items as readonly ListItem<M>[])], more: result.value.cursor !== undefined};
+                    };
                 } else if (result.failure.code === "cursor-stale") {
-                    const commit = await fromStart();
+                    expired = true;
+                    commit = await fromStart();
                     slot.generation = generation;
-                    commit();
                 } else {
-                    state.value = {...state.value, error: result.failure};
+                    commit = () => {
+                        state.value = {...state.value, error: result.failure};
+                    };
                 }
             } finally {
                 slot.busy = false;
+                paging = false;
             }
+            // 先放开再换上结果：界面一看到新的一页就可能接着要下一页，那时还占着的话，那一次会被当成重复的丢掉，自动接着读从此停住。
+            commit();
+            if (expired && again) return nextPage(false);
             // 翻页期间世界变了：那一轮重读跳过了正忙的这一份，这里补上。
             if (slot.generation < generation) void run();
         };

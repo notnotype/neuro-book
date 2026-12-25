@@ -9,9 +9,10 @@ import {rm} from "node:fs/promises";
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
 import {nextTick, ref} from "vue";
-import type {Ref} from "vue";
+import type {Component, Ref} from "vue";
 
 import type {Entry, WriteRequest} from "@notnotype/nb-canon";
+import {VirtualTree} from "@notnotype/nb-tree/vue";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -65,11 +66,12 @@ async function publish(canon: CanonClient, entries: Entry[]): Promise<Record<str
     return result.value.ids;
 }
 
-async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; failures: string[][]; notices: ReturnType<typeof createNotices>; parents: () => Array<string | null>; view: (visible?: Ref<boolean>) => ReturnType<typeof mount>}> {
+/** `broken` 为真的读取当场出错，同调用途中断了一样。 */
+async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), broken: (method: string, input: unknown) => boolean = () => false): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; failures: string[][]; notices: ReturnType<typeof createNotices>; parents: () => Array<string | null>; view: (visible?: Ref<boolean>) => ReturnType<typeof mount>}> {
     venue = await canonNodeWorld(tmp);
     const mine = await venue.window("mine");
     const other = await venue.window("other");
-    const {client, calls} = countedClient(mine.canon);
+    const {client, calls} = countedClient({...mine.canon, call: (method, input) => (broken(method, input) ? Promise.reject(new Error("读取出错")) : mine.canon.call(method, input))});
     /** `tree` 读取各读了哪个父条目。 */
     const parents = (): Array<string | null> => calls.filter((call) => call.method === "tree").map((call) => (call.input as {parent: string | null}).parent);
     const world = createCanonWorld(client);
@@ -149,6 +151,53 @@ describe("设定视图", () => {
         await waitUntil("子条目读完", () => read(parent) === 120);
         expect(tree().props("layers")[parent]!.remaining).toBe(0);
         expect(read("")).toBe(150);
+    });
+
+    it("滚到底自动接着读：读失败就停住、不反复重试；点了从那里接着读完（输出 2）", async () => {
+        let broken = false;
+        const {other, parents, view} = await setup(undefined, (method, input) => broken && method === "tree" && (input as {cursor?: string}).cursor !== undefined);
+        await publish(other.canon, Array.from({length: 350}, (_, at) => person(`地方${String(at)}`, {folder: "地点", order: at})));
+
+        /** happy-dom 没有布局，共用树不报距离：替它报。 */
+        const reachEnd = (wrapper: ReturnType<typeof mount>): void => {
+            wrapper.findComponent(VirtualTree as Component).vm.$emit("end-distance", 0);
+        };
+        const read = (wrapper: ReturnType<typeof mount>): number => wrapper.getComponent(EntryTree).props("layers")[""]?.items.length ?? 0;
+
+        const wrapper = view();
+        await waitUntil("第一页", () => read(wrapper) === 100);
+        expect(rowTexts(wrapper)).toEqual(["地点", "再显示（还有 250 项）"]);
+        // 第一次就失败：停在原处，滚动再报多少次都不重发。
+        broken = true;
+        const before = parents().length;
+        reachEnd(wrapper);
+        await waitUntil("发了一次", () => parents().length === before + 1);
+        for (let at = 0; at < 5; at += 1) {
+            await nextTick();
+            reachEnd(wrapper);
+        }
+        expect(parents()).toHaveLength(before + 1);
+        expect(read(wrapper)).toBe(100);
+
+        broken = false;
+        await wrapper.get('[data-tree-id="more:"]').trigger("click");
+        await waitUntil("点一次，后面的自己读完", () => read(wrapper) === 350);
+        expect(parents()).toHaveLength(before + 4);
+        wrapper.unmount();
+    });
+
+    it("滚到底只报一次距离，350 条全在收起的分组里也自动读完（输出 2）", async () => {
+        const {other, parents, view} = await setup();
+        await publish(other.canon, Array.from({length: 350}, (_, at) => person(`地方${String(at)}`, {folder: "地点", order: at})));
+        const wrapper = view();
+        const read = (): number => wrapper.getComponent(EntryTree).props("layers")[""]?.items.length ?? 0;
+        await waitUntil("第一页", () => read() === 100);
+        const before = parents().length;
+        wrapper.findComponent(VirtualTree as Component).vm.$emit("end-distance", 0);
+        await waitUntil("全部读完", () => read() === 350);
+        await nextTick();
+        expect(rowTexts(wrapper)).toEqual(["地点"]);
+        expect(parents()).toHaveLength(before + 3);
     });
 
     it("视图停放时别处发布不重读；回到前台先显示留着的，同时重读（输出 26）", async () => {

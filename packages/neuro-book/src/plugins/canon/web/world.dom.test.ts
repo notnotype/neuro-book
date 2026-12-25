@@ -238,6 +238,58 @@ describe("读取层", () => {
         tree.release();
     });
 
+    it("新的一页刚换上就要下一页（界面自动接着读）：不丢；同时要几次只翻一页", async () => {
+        const {world, other, calls} = await setup();
+        for (const name of ["甲", "乙", "丙", "丁"]) await create(other, name);
+        await settled(world);
+        const tree = world.list("tree", {parent: null}, 1);
+        await waitUntil("第一页", () => tree.state.value.items.length === 1);
+        const before = calls.filter((method) => method === "tree").length;
+        await Promise.all([tree.more(), tree.more(), tree.more()]);
+        expect(tree.state.value.items).toHaveLength(2);
+        expect(calls.filter((method) => method === "tree")).toHaveLength(before + 1);
+
+        const stop = watch(tree.state, (state) => {
+            if (state.more) void tree.more();
+        }, {flush: "sync"});
+        await tree.more();
+        await waitUntil("接着读完", () => !tree.state.value.more);
+        stop();
+        expect(tree.state.value.items.map((item) => item.name)).toEqual(["甲", "乙", "丙", "丁"]);
+        tree.release();
+    });
+
+    it("翻页时游标过期：按已读的条数重读以后，要的那一页照样翻出来", async () => {
+        venue = await canonNodeWorld(tmp);
+        const mine = await venue.window("mine");
+        const other = await venue.window("other");
+        for (const name of ["甲", "乙", "丙"]) await create(other, name);
+        let interrupt = false;
+        const world = createCanonWorld({
+            ...counted(mine.canon).client,
+            call: async (method, input) => {
+                // 请求还没到，世界先变了：服务拿旧游标回“过期”。
+                if (interrupt && method === "tree" && (input as {cursor?: string}).cursor !== undefined) {
+                    interrupt = false;
+                    await create(other, "丁");
+                    const result = await mine.canon.call(method, input);
+                    expect(result.ok ? null : result.failure.code).toBe("cursor-stale");
+                    return result;
+                }
+                return mine.canon.call(method, input);
+            },
+        });
+        worlds.push(world);
+        const tree = world.list("tree", {parent: null}, 1);
+        await waitUntil("第一页", () => tree.state.value.items.length === 1);
+        await settled(world);
+        interrupt = true;
+        await tree.more();
+        await settled(world);
+        expect(tree.state.value.items).toHaveLength(2);
+        tree.release();
+    });
+
     it("断线期间别处发布了：重连以后按当前版本重读", async () => {
         venue = await canonNodeWorld(tmp);
         const mine = await venue.window("mine");
