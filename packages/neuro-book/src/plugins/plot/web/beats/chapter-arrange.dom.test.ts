@@ -400,7 +400,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         expect(island.page.value).toBeNull();
     });
 
-    /** 30 章、一条从第 1 章埋到第 25 章的伏笔、第 1 章有一位视角的一拍；`updates` 数画布根组件重画了几次。 */
+    /** 30 章、一条从第 1 章埋到第 25 章的伏笔、第 1 章有一位视角的一拍；`updated` 记下重画过的组件。 */
     async function longBook(state: ChapterArrangePageState) {
         const chapters = Array.from({length: 30}, (_, at) => String(at + 1));
         await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
@@ -424,13 +424,13 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await tell("1", "25");
         const store = createPlotBeatsSharedStore(reads, client);
         cleanups.push(() => store.dispose());
-        let updates = 0;
+        const updated: (string | undefined)[] = [];
         const wrapper = mount(ChapterArrangePage, {
             props: {reads, beatsStore: store, state: reactive(state), client},
             global: {
                 provide: provideText(port),
                 mixins: [{updated(this: {$options: {__name?: string}}) {
-                    if (this.$options.__name === "StoryBeatArrange") updates += 1;
+                    updated.push(this.$options.__name);
                 }}],
             },
             attachTo: document.body,
@@ -445,19 +445,21 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const moved = () => [...new Set(wrapper.findAll<HTMLElement>(".ast-plane, .arh-plane").map((plane) => plane.element.style.transform))];
         const beadX = () => wrapper.findAll<HTMLElement>("[data-fs-bead]").map((item) => Number.parseFloat(item.element.style.left));
         const rhythmX = (id: string) => Number.parseFloat((wrapper.get(`[data-ba-rhythm-chapter="${id}"]`).element as HTMLElement).style.left);
-        return {wrapper, tell, scrollTo, moved, beadX, rhythmX, updates: () => updates};
+        return {wrapper, tell, scrollTo, moved, beadX, rhythmX, updated};
     }
 
     it("单轴横滚：节奏带与弦跟着平移，当前章跟着变；画布自己不必每一帧重画（输出 27、28）", async () => {
-        const {wrapper, scrollTo, moved, beadX, updates} = await longBook({direction: "horizontal", layout: "single", sideOpen: false, strandsOpen: true});
+        const {wrapper, scrollTo, moved, beadX, updated} = await longBook({direction: "horizontal", layout: "single", sideOpen: false, strandsOpen: true});
         const beads = beadX();
         await scrollTo(40);
-        const before = updates();
+        updated.length = 0;
         for (const x of [80, 120, 160, 200, 240, 280]) {
             await scrollTo(x);
             expect(moved()).toEqual([`translate3d(-${String(x)}px, 0, 0)`]);
         }
-        expect(updates()).toBe(before);
+        // 画布的模板大多在分栏的插槽里，由 Splitter 画：它也不能动。
+        expect(updated).not.toContain("StoryBeatArrange");
+        expect(updated).not.toContain("Splitter");
         const frame = () => wrapper.get("[data-ba-ruler-track]").attributes("aria-valuetext");
         const at = frame();
         await scrollTo(318 * 20);
