@@ -11,6 +11,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - Codex 视图：输入框旁的“Codex 额度”按钮，随手看每个额度窗口用了多少、什么时候重置。
 - 设置的“外部 Agent”页多了 Codex 一段：能不能用、版本、登录的账号与套餐、新对话默认的模型与思考等级、剩余额度。额度由你电脑上的 Codex 自己去取，NeuroBook 不读它的登录凭据。
 
+### 修复
+
+- Windows 上用 `nbook migrate` 转换旧世界不再报“EPERM: operation not permitted, fsync”而中断。（[#285](https://github.com/notnotype/neuro-book/issues/285)）
+
 ## [0.21.3] - 2026-12-24
 
 ### 不兼容的改动

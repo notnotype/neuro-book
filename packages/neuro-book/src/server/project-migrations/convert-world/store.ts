@@ -6,13 +6,12 @@
  */
 
 import {createHash} from "node:crypto";
-import {constants} from "node:fs";
-import {open, rename, rm} from "node:fs/promises";
+import {rename, rm} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {schemaProblems} from "@notnotype/nb-canon";
-import {nodeFiles} from "@notnotype/nb-canon/node";
-import type {LogFiles} from "@notnotype/nb-canon/node";
+import {createNodeFiles, syncDir} from "@notnotype/nb-canon/node";
+import type {FileHost, LogFiles} from "@notnotype/nb-canon/node";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
@@ -24,27 +23,20 @@ export interface ConvertFiles extends LogFiles {
     remove(path: string): Promise<void>;
 }
 
-async function syncDir(path: string): Promise<void> {
-    // Windows 打不开目录的句柄，改名由文件系统自己的日志保证。
-    if (process.platform === "win32") return;
-    const handle = await open(path, constants.O_RDONLY);
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
+export function createDiskFiles(host: FileHost = {}): ConvertFiles {
+    return {
+        ...createNodeFiles(host),
+        async rename(from, to) {
+            await rename(from, to);
+            await syncDir(dirname(to), host);
+        },
+        async remove(path) {
+            await rm(path, {recursive: true, force: true});
+        },
+    };
 }
 
-export const diskFiles: ConvertFiles = {
-    ...nodeFiles,
-    async rename(from, to) {
-        await rename(from, to);
-        await syncDir(dirname(to));
-    },
-    async remove(path) {
-        await rm(path, {recursive: true, force: true});
-    },
-};
+export const diskFiles: ConvertFiles = createDiskFiles();
 
 export interface Segment {
     readonly name: string;
