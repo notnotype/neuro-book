@@ -62,7 +62,7 @@ owners:
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.ledger` | “伏笔账本”，`order: 20`，图标 `i-lucide-bookmark`，触发 `nbook.plot.open-ledger`，对应 `nbook.plot.ledger` |
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.secrets` | “谁知道什么”，`order: 30`，图标 `i-lucide-eye-off`，触发 `nbook.plot.open-secrets`，对应 `nbook.plot.secrets` |
 | 侧栏入口（`canon.sidebar-items`） | `nbook.plot.nav.decisions` | “待定与约束”，`order: 40`，图标 `i-lucide-scale`，触发 `nbook.plot.open-decisions`，对应 `nbook.plot.decisions` |
-| 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.workshop` | 故事编排，刷新后恢复（planned：删除，由 `nbook.plot.causalNet` 与 `nbook.plot.arrange` 取代，[`plot.causal-net`](causal-net.md)、[`plot.chapter-arrange`](chapter-arrange.md)） |
+| 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.workshop` | 故事编排，刷新后恢复（planned：删除，由 `nbook.plot.causal-net` 与 `nbook.plot.arrange` 取代，[`plot.causal-net`](causal-net.md)、[`plot.chapter-arrange`](chapter-arrange.md)） |
 | 页面 | `nbook.plot.ledger` | 伏笔账本，刷新后恢复 |
 | 页面 | `nbook.plot.secrets` | 谁知道什么，刷新后恢复 |
 | 页面 | `nbook.plot.decisions` | 待定与约束，刷新后恢复 |

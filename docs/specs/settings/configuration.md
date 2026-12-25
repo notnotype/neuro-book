@@ -175,6 +175,8 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 
 25. **`update` 的 `expect`**：`update(setting, value, {expect: {value: v}})` 只在目标层里这个键当前的值等于 `v` 时写（按规范化的 JSON 文本比，对象的键序不算；`v` 为 `undefined` 表示期望这一层还没有这个键），否则为 `conflict`、文件与快照不变。比较在拥有者的写入队列与写入锁里、以磁盘上的当前文本做，所以期间从设置文件视图、外部编辑或另一个实例写入的内容不会被盖掉；调用方重读后在新值上再改。核对顺序在输出 11 的各项之后、写盘之前；不给 `expect` 时行为不变。远程合同的 `set`、`remove` 只加可选字段，版本不变。
 
+26. **几项一起写**：`updateAll(changes, {layer})` 把同一层里同一个声明者的几项在一次写入里写完，每项的 `value` 为 `undefined` 时是清除，`expect` 同输出 25；任何一项不合法、不许写或 `expect` 对不上时一项都不写，失败写明是哪一类。快照只换一次，订阅者看不到只换了一半的样子。
+
 ## 状态与转换
 
 一层（拥有者看到的）：
