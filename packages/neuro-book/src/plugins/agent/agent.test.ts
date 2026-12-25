@@ -385,7 +385,7 @@ describe("贡献", () => {
         const w = await world([], {"nbook.agent/approvalMode": "allow-writes", "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
         const session = await createSession(w, MAIN_PROFILE);
         const mode = async () => (await session.snapshot()).settings.approvalMode;
-        expect((await (await createSession(await world(), MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("yolo");
+        expect((await (await createSession(await world([]), MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("yolo");
         expect(await mode()).toBe("allow-writes");
         expect((await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
         expect((await (await createSession(w, MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("allow-writes");

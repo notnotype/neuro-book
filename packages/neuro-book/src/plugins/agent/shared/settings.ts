@@ -31,7 +31,7 @@ const ProfileToolBindingSchema = Type.Object({
     objects: Type.Optional(ToolBindingSchema),
 }, {additionalProperties: false});
 
-const ApprovalModeSchema = Type.Union([Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto"), Type.Literal("yolo")]);
+const ApprovalModeSchema = Type.Union([Type.Literal("yolo"), Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto")]);
 export type ApprovalMode = Static<typeof ApprovalModeSchema>;
 
 const ProfileSettingSchema = Type.Object({
@@ -317,7 +317,7 @@ export const agentSettings = defineSettings("nbook.agent", {
     },
     // 外部 Agent 调用 NeuroBook 工具时的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以没有 `auto`；`allow-writes` 是旧值。
     externalApprovalMode: {
-        schema: Type.Union([Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("yolo")]),
+        schema: Type.Union([Type.Literal("yolo"), Type.Literal("ask"), Type.Literal("allow-writes")]),
         default: "yolo",
         title: agentText("settings.externalApprovalMode.title"),
         description: agentText("settings.externalApprovalMode.description"),
