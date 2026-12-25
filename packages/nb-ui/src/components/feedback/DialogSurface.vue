@@ -109,6 +109,7 @@ function syncBodyScroll(): void {
 }
 
 // 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。宽度也在这里量。
+// 正文另看一份：面板已经满高时，开着时才给的页脚只挤矮正文，面板的尺寸不变。
 function syncPanelSize(): void {
     syncBodyScroll();
     const width = panel.value?.offsetWidth ?? 0;
@@ -126,6 +127,7 @@ watch(panel, (element) => {
     if (typeof ResizeObserver !== "undefined") {
         panelResizeObserver = new ResizeObserver(syncPanelSize);
         panelResizeObserver.observe(element);
+        if (body.value !== null) panelResizeObserver.observe(body.value);
     }
 });
 onBeforeUnmount(() => panelResizeObserver?.disconnect());

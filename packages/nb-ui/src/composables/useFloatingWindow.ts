@@ -333,7 +333,8 @@ export function useFloatingWindow(options: FloatingWindowOptions) {
     let knownHeight = 0;
     watch(panelHeight, () => {
         const before = knownHeight;
-        const height = measured().height;
+        // 面板卸掉时归零：量不到的高度会退成声明的尺寸，留到下次打开就成了“之前有这么高”。
+        const height = options.windowRef.value === null ? 0 : measured().height;
         knownHeight = height;
         if (!options.open() || !positioned.value || draftHeight.value !== null || height <= before) return;
         const container = containerSize.value.height;

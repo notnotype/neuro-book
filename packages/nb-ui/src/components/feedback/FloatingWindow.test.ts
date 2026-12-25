@@ -112,6 +112,37 @@ describe("FloatingWindow 的位置：内容变高", () => {
 });
 
 describe("FloatingWindow 的页脚", () => {
+    it("满高时才给的页脚把正文挤矮：页脚上沿画出“下面还有”的线", async () => {
+        const observed: {readonly run: () => void; readonly targets: Element[]}[] = [];
+        // test-lint-allow module-mock: happy-dom 的 ResizeObserver 不会回调；替身在正文尺寸变了之后回调一次
+        vi.stubGlobal("ResizeObserver", class {
+            readonly #targets: Element[] = [];
+            constructor(callback: ResizeObserverCallback) {
+                observed.push({targets: this.#targets, run: () => callback([], {} as ResizeObserver)});
+            }
+            observe(target: Element): void { this.#targets.push(target); }
+            unobserve(): void { this.#targets.length = 0; }
+            disconnect(): void { this.#targets.length = 0; }
+        });
+        try {
+            const editing = ref(false);
+            const Host = defineComponent(() => () => h(FloatingWindow, {open: true, title: "窗口", teleportTarget: false}, {default: () => "正文", ...(editing.value ? {footer: () => h("button", "保存")} : {})}));
+            mounted.push(mount(Host, {attachTo: document.body}));
+            await flushPromises();
+            const body = surface().querySelector<HTMLElement>("[data-dialog-body]")!;
+            Object.defineProperty(body, "scrollHeight", {configurable: true, value: 400});
+            Object.defineProperty(body, "clientHeight", {configurable: true, get: () => (surface().querySelector("footer") === null ? 400 : 340)});
+            editing.value = true;
+            await nextTick();
+            // 面板满高、尺寸没变：只有看着正文的观察器会收到。
+            for (const {targets, run} of observed) if (targets.includes(body)) run();
+            await nextTick();
+            expect(surface().querySelector<HTMLElement>("footer")!.style.boxShadow).toContain("var(--divider)");
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it("开着时才给的 footer 插槽画得出来，拿掉以后不留空页脚", async () => {
         const editing = ref(false);
         const Host = defineComponent(() => () => h(FloatingWindow, {open: true, title: "窗口", teleportTarget: false}, {default: () => "正文", ...(editing.value ? {footer: () => h("button", {id: "keep"}, "保存")} : {})}));
