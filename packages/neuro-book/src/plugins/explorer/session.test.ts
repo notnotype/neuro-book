@@ -247,6 +247,28 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         await waitUntil("目录被选中", () => current.controller.value?.selection.value.selected[0] === "project://plain");
     });
 
+    it("还没打开过时揭示挂载方案的地址：等方案表到了才认得出它归哪个视图，把那个视图也打开", async () => {
+        const bots = join(tmp, `bots-${String(counter + 1)}`);
+        await mkdir(join(bots, "lyra"), {recursive: true});
+        const at = await worlds([mountedSchemePlugin("nbook.test-bots", "bots", bots, {
+            root: () => ({description: "测试用的 bot 目录", entries: [{name: "lyra", title: "星璃"}]}),
+            mount: () => ({create: false}),
+            presentation: {group: "agent", order: 4},
+        })]);
+        const current = session(at, await storeFactory(at.storage, "w", "c"));
+        const commands = registry(current);
+        const opened: string[] = [];
+        commands.register({id: "nbook.view.open", source: "nbook.workbench", declaration: {title: "打开视图", description: "打开视图", args: Type.Object({viewId: Type.String()}, {additionalProperties: false}), effect: "write"}, run: (args) => {
+            opened.push((args as {viewId: string}).viewId);
+            current.attach(view);
+            return {ok: true, value: null};
+        }});
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra", expand: true})).toEqual({ok: true, value: null});
+        expect(opened).toEqual(["nbook.explorer", "nbook.explorer.agent"]);
+        await listed(at, current, "bots://lyra");
+        await waitUntil("挂载点被选中", () => current.controller.value?.selection.value.selected[0] === "bots://lyra");
+    });
+
     it("需要界面输入的命令要求视图可见；可见时按选择核对，不合格的原因说明", async () => {
         const at = await worlds();
         const current = session(at, await storeFactory(at.storage, "w", "c"));

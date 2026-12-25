@@ -127,7 +127,7 @@ export class BotStore {
         return this.#change(botId, "name", name);
     }
 
-    /** 换岗位（bots.md 输出 27）。`profile` 能不能用由调用方核对。 */
+    /** 换岗位（bots.md 输出 33）。`profile` 能不能用由调用方核对。 */
     setProfile(botId: string, profile: string): Promise<StoredChange> {
         return this.#change(botId, "profile", profile);
     }

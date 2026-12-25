@@ -309,10 +309,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     padding-inline-start: 60px;
 }
 
-.acv-tree__note--memory {
-    padding-inline-start: 60px;
-}
-
 /* 直接排在竖着的一列里：不让 `flex: 1` 改掉高度。 */
 .acv-tree__row--quiet {
     flex: none;
@@ -478,6 +474,10 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     margin: 0;
     padding: 4px 8px 4px 20px;
     color: var(--text-muted);
+}
+
+.acv-tree__note--memory {
+    padding-inline-start: 60px;
 }
 
 .acv-tree__note--failed {

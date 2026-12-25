@@ -187,7 +187,7 @@ const ChatUnavailableDetail = Type.Object({code: ChatUnavailableCodeSchema}, {ad
  * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建、删除与置顶的方法，`list` 的项多了必有的 `pinnedAt`（bots.md 输出
  * 20–24）。版本 7：`list` 的项多了必有的 `health`（memory.md 输出 11）；版本 6 的窗口读不了它，升版本让它得 `version-changed`。版本 8：
  * 多了几场聊天的方法与事件（chats.md），`markSeen` 收 `chatId`，`list` 的项多了必有的 `chats`，不可用的原因多了两种。版本 9：多了
- * `setProfile`（bots.md 输出 27）。
+ * `setProfile`（bots.md 输出 33）。
  *
  * 停止中在途的 `create`、`remove`、`setProfile`、`setPinned`、`createChat`、`setFolded`、`removeChat` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
  */
@@ -284,7 +284,7 @@ export const botsContract = defineRemoteService({
         },
         /** 置顶或取消（bots.md 输出 24）：交回此刻的置顶值；值变了的话交回时 `list()` 已是新值、`botsChanged` 已推出。 */
         /**
-         * 换岗位（bots.md 输出 27）：交回时 `list` 已是新岗位、`botsChanged` 已推出。`busy` 是有一场聊天正在回复或等审批；`bot-unavailable`
+         * 换岗位（bots.md 输出 33）：交回时 `list` 已是新岗位、`botsChanged` 已推出。`busy` 是有一场聊天正在回复或等审批；`bot-unavailable`
          * 是要换的岗位不能用。除了 `storage-failed` 之外的失败都什么都没变。
          */
         setProfile: {

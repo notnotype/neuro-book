@@ -62,7 +62,10 @@ export interface ExplorerSession {
     view(viewId: string): AttachedView | null;
     /** 偏好记录此刻的问题（读不到、损坏、没保存上），给视图显示一条提示；没有为 null。 */
     readonly problem: ComputedRef<FieldProblem | null>;
-    /** 等控制器建好（视图挂上、记录首读完）；过了 `ms` 还没有、或窗口拆掉时交回 null。 */
+    /**
+     * 等控制器建好（视图挂上、记录首读完）、方案表取过一次：在这之前分不出一个挂载方案的地址归哪个视图。过了 `ms` 还没有控制器、或窗口拆掉时
+     * 交回 null。
+     */
     whenReady(ms: number): Promise<ExplorerController | null>;
     /** 打开偏好记录、开始首读；不建控制器。入口激活时调用，重复调用无事。 */
     prepare(): void;
@@ -185,7 +188,8 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             return null;
         }),
         whenReady: (ms) => new Promise((resolve) => {
-            if (controller.value !== null || disposed) {
+            const ready = (): boolean => controller.value?.model.schemesLoaded.value === true;
+            if (ready() || disposed) {
                 resolve(controller.value);
                 return;
             }
@@ -195,7 +199,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
                 waiting.delete(settle);
                 resolve(controller.value);
             };
-            const stop = watch(controller, settle);
+            const stop = watch(ready, settle);
             const timer = setTimeout(settle, ms);
             waiting.add(settle);
         }),

@@ -1,5 +1,5 @@
 /**
- * bot 换岗位（docs/specs/bots/bots.md 输出 27，main-conversation.md 输出 11）：真实服务端内核、真实 `nbook.agent` 与插件存储、经 JSON
+ * bot 换岗位（docs/specs/bots/bots.md 输出 33，main-conversation.md 输出 11）：真实服务端内核、真实 `nbook.agent` 与插件存储、经 JSON
  * 编解码的远程链路，模型是本机的假端点。
  */
 
@@ -31,7 +31,7 @@ async function writeProfile({w}: Opened): Promise<string> {
     return file;
 }
 
-describe("换岗位（输出 27）", () => {
+describe("换岗位（输出 33）", () => {
     test("主聊天、开着的副聊天当场换，关着的下次打开时在第一条指令之前换；历史与名字不动，下一句用新岗位的提示词", async () => {
         const at = await withMain();
         const {client, w} = at;

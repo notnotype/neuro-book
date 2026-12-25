@@ -19,6 +19,7 @@ import {choosePickedProfile, openConversationAt, openSessionsView, sessionIdsIn}
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {openProfile, openProfiles, profileRow} from "./support/profiles";
+import {openSettingsAt} from "./support/settings";
 
 let tmp = "";
 let stateRoot = "";
@@ -59,16 +60,24 @@ test.afterAll(async () => {
 const settingsFile = async () => parseJsonc(await readFile(join(stateRoot, "settings.json"), "utf8")) as Record<string, Record<string, {added?: string[]; removed?: string[]; model?: string}> | undefined>;
 const profileFile = (name: string) => join(stateRoot, "user", "profiles", `${name}.profile.tsx`);
 
-test("验收：新建、去掉工具、绑模型；改坏时标有错误，修好恢复；删除后焦点到补位的一行，不替用户点开它", async ({page}) => {
+test("验收：用中文名新建，点“打开文件”才离开设置；去掉工具、绑模型；改坏时标有错误，修好恢复；删除后焦点到补位的一行，不替用户点开它", async ({page}) => {
     await openProfiles(page, server.url);
 
-    // 新建：文件打开在编辑器里，新的那一行点开着。
+    // 新建：新的那一行点开着，设置窗口还在，不在它背后打开文件。
     await page.locator("[data-profile-create]").click();
     await page.locator("[data-profile-new] input").fill("lore-check");
-    await page.getByRole("button", {name: "新建并打开"}).click();
+    await page.getByRole("button", {name: "新建", exact: true}).click();
     await expect(page.locator("[data-profile-detail='user.lore-check']")).toBeVisible();
     expect(await readFile(profileFile("lore-check"), "utf8")).toContain("defineProfile");
-    await expect(page.getByRole("tab", {name: /lore-check\.profile\.tsx/u})).toBeVisible();
+    const tab = page.getByRole("tab", {name: /lore-check\.profile\.tsx/u});
+    await expect(page.locator("[data-settings-window]")).toBeVisible();
+    await expect(tab).toHaveCount(0);
+    // “打开文件”：设置窗口关上，文件就在眼前。
+    await page.locator("[data-profile-open-file]").click();
+    await expect(page.locator("[data-settings-window]")).toHaveCount(0);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await openSettingsAt(page, "bots");
+    await openProfile(page, "user.lore-check");
     await expect(page.locator("[data-profile-notice]")).toHaveCount(0);
 
     // 去掉一个工具：写进绑定，页面不再列。
@@ -109,7 +118,7 @@ test("验收：新建的 Profile 给新会话用，去掉的工具不在请求�
     await openProfiles(page, server.url);
     await page.locator("[data-profile-create]").click();
     await page.locator("[data-profile-new] input").fill("for-session");
-    await page.getByRole("button", {name: "新建并打开"}).click();
+    await page.getByRole("button", {name: "新建", exact: true}).click();
     await expect(page.locator("[data-profile-detail='user.for-session']")).toBeVisible();
     await page.locator("[data-profile-tool='nbook.agent.glob'] [data-profile-tool-remove]").click();
     await expect.poll(async () => (await settingsFile())["nbook.agent/toolBindings"]?.["user.for-session"]?.removed).toEqual(["nbook.agent.glob"]);

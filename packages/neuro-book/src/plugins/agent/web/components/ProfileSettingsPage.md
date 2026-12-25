@@ -14,7 +14,7 @@
 
 - 进来时都收着；同时只开一个，点开着的那行收起。点开的那个没了（删了、重载后没了）时别的不替它开。
 - 打开时定位（[`agent/profile-settings.md`](../../../../../../../docs/specs/agent/profile-settings.md) 输出 30）：`focus` 非空且列表到了（`state` 为 `ready`）时经 `takeFocus` 取走；是某个 Profile 的 key 就点开它、滚到眼前，后台的照样；认不出的忽略。页面开着时来的 `focus` 同样生效。
-- “新建岗位”打开 [`NewProfileDialog`](NewProfileDialog.md)：成功后点开新的那一行（打开文件由包装做）；失败留在对话框。
+- “新建岗位”打开 [`NewProfileDialog`](NewProfileDialog.md)：成功后点开新的那一行，不自动打开文件；失败留在对话框。
 - “删除”先确认（`AlertDialog`），确认文字写明不能恢复、用它的会话变只读；删掉后焦点落在补位的那一行（下一行，没有就上一行）。
 - 其余事件原样交给包装。
 

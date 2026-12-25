@@ -22,9 +22,9 @@ owners:
 - 主对话能不能写（只读、日志损坏）以会话自己的快照为准，bot 服务不另报（bot 的 Profile 不能用除外，见输出 10）；只读解除时没有推送，要重取快照才知道。持有中日志写失败（`log-broken`）后，要重启服务端才能恢复。
 - 界面（bot 视图、头像）不在这里，见 [`view.md`](view.md)；这里只给未读数与“看到”的位置（输出 7）。
 - 删除 bot 不删主对话的日志：日志与它派出的子会话原样留在会话库里，仍不进会话列表（[`agent/sessions.md`](../agent/sessions.md) 输出 25）；新建的 bot 不会接手它（[`bots.md`](bots.md) 输出 22），从会话 id 进它的入口盖“找不到这个 bot”（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
-- bot 不换 Profile：主对话一直用 bot 记录里的 Profile，Profile 不能用时 bot 不可用（输出 10），不换成别的 Profile 兜底；改 bot 记录里的 Profile 不在第一版。同一个 key 的 Profile 升版本不算换 Profile（输出 10）。
+- 主对话一直用 bot 记录里的 Profile，用户在“Bot”页换岗位时才换（输出 11）。Profile 不能用时 bot 不可用（输出 10），不自动换成别的兜底。同一个 key 的 Profile 升版本不算换 Profile（输出 10）。
 - 已知限制：
-  - 判定里“目录里”的几行按 bot 记录里的 Profile 看，“持有后”的几行看会话实际用的 Profile：这个版本之前经 `changeProfile` 换过 Profile 的主对话，打开后照日志用换后的 Profile，两者可能不同。
+  - 持有时会话换不到记录里的 Profile（写不进日志等，输出 11）时，“持有后”的几行看的是会话实际用的那个，与“目录里”的几行可能不同，到下一次持有再换。
   - 持有后的只读是会话此刻的状态：Profile 回来时会话若还开着（不可用之后还没空闲关闭），内核重新装配做完之前读到的快照仍是只读，bot 仍记不可用；要重开才恢复的（打开时就解析不到、缺工具）要等会话空闲关闭。两种都到下一次目录变化、`ensureMain`（聊天区的“重试”、“Bot”页）才重判，不为它定时重试。
   - 岗位 Profile 把一个声明为 `foreground` 的工具列为必需时，bot 的主对话永远拿不到它（[`agent/contributions.md`](../agent/contributions.md) 输出 4），这个 bot 实际用不了：目录照样是 `ok`，第一次运行得 `tools-missing` 后记不可用；会话空闲关闭后 `ensureMain` 重开得到不是只读的快照，会再推 `held`，下一次运行又变回不可用。不为这种配错的 Profile 另算工具集。
   - 目录没有变化而解析从失败变成成功（例如提供方第一次激活失败、第二次成功）时不自动恢复，到下一次目录变化或 `ensureMain` 才恢复。
@@ -69,7 +69,7 @@ owners:
    - 远程方法 `markSeen({botId, through})` → `{seenSeq}`：`through` 截到 `latestSeq`，比已存的小时不动；`unknown-bot`；存储写不了得 `storage-failed`，记录读不懂时重写它；
    - 按 seq 算：有归属的会话不改写历史（[`agent/sessions.md`](../agent/sessions.md) 输出 26），seq 在当前路径上只增不减。
 8. （planned）**等用户的期限。** 主对话缺省 30 分钟（[`agent/sessions.md`](../agent/sessions.md) 输出 31）：每次持有成功（含刚建出来的），以固定的 `commandId` `bot-pending-timeout-<bot id>` 经主对话的 `changeSettings` 写 `{core: {pendingTimeoutMs: 1800000}}`。第一次真的写下；之后同一个 `commandId` 只交回第一次的结果（[`harness/session.md`](../harness/session.md) 输出 17），所以用户之后改的值不会被盖掉，这个版本之前建的主对话在下一次持有时补上。写不进（只读、日志损坏等）时写诊断 `bots.pending-timeout-failed`（带码），持有照样成功，下一次持有再试。期限在设置页里怎样改不在这里。
-9. **主对话只有会话头。** 持有得 `session-incomplete`（上次建到一半留下的旧日志，[`agent/sessions.md`](../agent/sessions.md) 输出 32）时，`ensureMain` 照第 3 步用 bot 记录的参数建一次：与会话头对上就补成完整的会话，再去持有；对不上（例如 bot 的 Profile 改过）或这次建仍得 `session-incomplete` 时交回 `session-incomplete`，不再循环，文件不动。后台持有得到它时记 `failed{code: "session-incomplete"}`，下一次 `ensureMain` 再试。
+9. **主对话只有会话头。** 持有得 `session-incomplete`（上次建到一半留下的旧日志，[`agent/sessions.md`](../agent/sessions.md) 输出 32）时，`ensureMain` 照第 3 步建一次，Profile 用会话头里写着的那个（bot 可能换过岗位）：与会话头对上就补成完整的会话，再去持有，持有后按输出 11 换成记录里的；对不上、会话头里的 Profile 已经没有了，或这次建仍得 `session-incomplete` 时交回 `session-incomplete`，不再循环，文件不动。后台持有得到它时记 `failed{code: "session-incomplete"}`，下一次 `ensureMain` 再试。
 10. **bot 必须能用它的 Profile。** 主对话只用 bot 的 Profile；它解析不到或装配不了时 bot 不可用，主对话不打开，`nbook.bots` 也不替主对话换 Profile。Profile 摆不摆人设与记忆的槽不影响能不能用（[`memory.md`](memory.md) 输出 5）。
     - 判定：按表的顺序取第一个符合的，`code` 是原因。“目录里”只看 Profile 目录（`agentKey.profiles()`，[`agent/contributions.md`](../agent/contributions.md) 输出 7、8），在读会话头之前判；目录里状态是 `error` 的（用户级 Profile 这次打包失败、继续用上一次的包）算能用。“建”看建主对话的结果。“持有后”指每次持有成功之后读一次主对话的快照：实际打开的、复用已经开着的、刚建出来的都算。
 
@@ -86,8 +86,9 @@ owners:
     - 持有中：`nbook.bots` 订阅主对话的帧，收到上表三种只读原因的诊断帧时重读快照、照表再判；所以持有中运行发现缺工具、Profile 热更新后装配不了，同样变成不可用。
     - 已持有时变成不可用（目录变了，或上一条）：放掉持有，退订帧，不再跟主对话的日志数未读，`unread`、`latestSeq`、`last` 停在放掉之前的值，恢复持有后新一轮补数完成之前也照旧显示这份；正在补的未读这一轮作废，结果不再计入；会话按空闲规则关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）。
     - 重判：`nbook.bots` 经 `agentKey.onProfilesChanged`（[`agent/sessions.md`](../agent/sessions.md) 输出 33）在目录每次变化之后对每个 bot 重判一次，与 `ensureMain` 排在同一条链上（输出 1）：不可用的变成能用时照输出 2 去持有已有的主对话（还没建的回到 `none`，等 `ensureMain`），持有之后照输出 7 重新补数；已持有的变成不可用时照上一条放掉；只重判不可用的与已持有的，别的状态（`none`、`opening`、`failed`）不因目录变化重试（目录通知也来自工具与扩展的发布、撤回，`failed` 的主对话每次重试都要整份回放日志），等下一次 `ensureMain`。`ensureMain` 每次都重判，不沿用上一次的结论。持有后与持有中重判时读快照失败，这一次按能用算，写诊断 `bots.main-snapshot-unreadable`（带 bot id 与码）。
-    - 不换 Profile：主对话的 `changeProfile` 得 `owned-session`（输出 5）。
+    - 别处换不了 Profile：主对话的 `changeProfile` 得 `owned-session`（输出 5），只有 `nbook.bots` 自己能换（输出 11）。
     - 同一个 key 的 Profile 升了版本不算换 Profile：打开主对话时内核发现装配变了，自己写一条 `profileChanged`（原因 `code-updated`）换上新版本，`nbook.bots` 不参与，bot 记录、会话头与持有状态不变；这不是 `changeProfile`，不受 `owned-session` 拦。历史、压缩摘要与人设、记忆槽的快照不因此变（[`bots.md`](bots.md) 输出 3 的“同 key 升版本”）。
+11. **岗位以 bot 记录为准。** 换岗位（[`bots.md`](bots.md) 输出 33）时已持有的主对话当场换。每次持有成功之后，快照里会话用的 Profile 与 bot 记录的不同，就先换成记录里的（[`agent/sessions.md`](../agent/sessions.md) 输出 40），再按输出 10 判：记录里的 Profile 没有了是 `unknown-profile`，装不起来是 `profile-invalid`。别的原因没换成（正在回复、日志写不进去）时写诊断 `bots.main-profile-not-switched`，照会话现在的样子持有，下次持有再换。会话头里的 Profile 仍是建它那时的，不改。
 
 ## 状态与转换
 

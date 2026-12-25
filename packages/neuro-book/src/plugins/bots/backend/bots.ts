@@ -201,7 +201,7 @@ export class BotService {
     }
 
     /**
-     * 换岗位（bots.md 输出 27）：排进写入链。先换开着的主对话，换不了就什么都没变；再写记录，记录是提交点；之后开着的副聊天跟着换。
+     * 换岗位（bots.md 输出 33）：排进写入链。先换开着的主对话，换不了就什么都没变；再写记录，记录是提交点；之后开着的副聊天跟着换。
      * 关着的会话下次打开时按记录换，所以在哪一步崩溃都不用收拾。
      */
     setProfile(botId: string, profile: string): Promise<SetProfileResult> {

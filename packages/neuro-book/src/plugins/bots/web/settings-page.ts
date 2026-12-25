@@ -94,7 +94,7 @@ export interface BotSettingsDeps {
     profiles(): Promise<readonly ProfileOption[]>;
     /** 目录变了（新建、改了、删了岗位）；交回退订。 */
     onProfilesChanged(listener: () => void): () => void;
-    /** 远程 `setProfile`（输出 27），失败码同合同。 */
+    /** 远程 `setProfile`（输出 33），失败码同合同。 */
     setProfile(botId: string, profile: string): Promise<SetProfileOutcome>;
     /** `nbook.agent` 交出的审批模式控件；`nbook.agent` 的入口不可用时为 null。 */
     approvalControl(): Promise<Component | null>;
@@ -152,7 +152,7 @@ export interface BotSettingsModel {
     readonly profile: ComputedRef<string>;
     /** 正在换，或 bot 记录里的这一项不能用：不能再选。 */
     readonly profileLocked: ComputedRef<boolean>;
-    /** 换岗位（输出 27）：与现在的相同时不发请求。 */
+    /** 换岗位（输出 33）：与现在的相同时不发请求。 */
     setProfile(key: string): Promise<void>;
     retryMain(): void;
 

@@ -624,7 +624,7 @@ export class BotChats {
         return this.#book(botId).chats.filter((chat) => chat.phase !== "removing" && !this.#retired(chat) && chat.problem === null).map((chat) => chat.sessionId);
     }
 
-    /** bot 换了岗位（bots.md 输出 27）：开着的几场当场换；关着的到下次打开时换（`#opened`）。 */
+    /** bot 换了岗位（bots.md 输出 33）：开着的几场当场换；关着的到下次打开时换（`#opened`）。 */
     async profileSwitched(bot: BotRecord): Promise<void> {
         await Promise.all(this.sessionIds(bot.id).filter((id) => this.options.agent.isOpen(id)).map((id) => this.#align(bot, id)));
     }
