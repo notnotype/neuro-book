@@ -20,7 +20,7 @@ import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {SettingLayer, SettingsFailure, WrittenSettingDeclaration} from "nbook/shared/settings";
 
 import {canonical, expectationHolds, sameContent, userEditProblem, writeProblem} from "../shared/layers";
-import type {DeclaredSetting, LayerContent, LayerEdit, LayerProblem, LayerSnapshot, LayerTextRead, LayerTextWrite, LayerWriteResult, WriteProblem} from "../shared/layers";
+import type {DeclaredSetting, KeyedEdit, LayerContent, LayerEdit, LayerProblem, LayerSnapshot, LayerTextRead, LayerTextWrite, LayerWriteResult, WriteProblem} from "../shared/layers";
 import {readLayerFile, writeLayerFile} from "./layer-file";
 import {editLayerText, parseLayerText} from "../shared/layer-text";
 import {watchLayer} from "./layer-watch";
@@ -67,6 +67,8 @@ export interface LayerOwner {
     subscribe(listener: (snapshot: LayerSnapshot) => void): () => void;
     /** 声明者的写入：只写调用方插件自己声明的项（输出 11）。 */
     write(consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<OwnerWriteResult>;
+    /** 同上，几项一起写：要么全写、要么都不写（输出 26）。 */
+    writeAll(consumer: ConsumerIdentity, edits: readonly KeyedEdit[]): Promise<OwnerWriteResult>;
     /** 用户编辑：写任何已声明项，调用方必须是 `source` 插件自己、没有经过代理（输出 19）。 */
     userEdit(consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<OwnerWriteResult>;
     /** 整份读这一层的文件（输出 24）；调用方的核对同用户编辑。 */
@@ -177,9 +179,15 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
     /** 串行队列的尾：第一次读完之前接纳的写入排在它后面。 */
     let tail: Promise<unknown> = ready.catch(() => undefined);
 
-    const write = async (consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<OwnerWriteResult> => {
-        const result = await admitAndWrite(key, edit, () => writeProblem(consumer.plugin, key, options.declarations().get(key), edit, options.layer));
-        record(result.ok ? "info" : "warn", "settings.write", "Setting written", {key, layer: options.layer, plugin: consumer.plugin, via: consumer.via?.plugin ?? null, code: result.ok ? "ok" : result.code});
+    const writeAll = async (consumer: ConsumerIdentity, edits: readonly KeyedEdit[]): Promise<OwnerWriteResult> => {
+        const result = await admitAndWrite(edits, () => {
+            for (const {key, edit} of edits) {
+                const problem = writeProblem(consumer.plugin, key, options.declarations().get(key), edit, options.layer);
+                if (problem !== null) return problem;
+            }
+            return null;
+        });
+        record(result.ok ? "info" : "warn", "settings.write", "Setting written", {key: edits.map((item) => item.key).join(" "), layer: options.layer, plugin: consumer.plugin, via: consumer.via?.plugin ?? null, code: result.ok ? "ok" : result.code});
         return result;
     };
 
@@ -190,12 +198,12 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
     };
 
     const userEdit = async (consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<OwnerWriteResult> => {
-        const result = await admitAndWrite(key, edit, () => userEditDenied(consumer) ?? userEditProblem(key, options.declarations().get(key), edit, options.layer));
+        const result = await admitAndWrite([{key, edit}], () => userEditDenied(consumer) ?? userEditProblem(key, options.declarations().get(key), edit, options.layer));
         record(result.ok ? "info" : "warn", "settings.write", "Setting written (user edit)", {key, layer: options.layer, plugin: consumer.plugin, via: consumer.via?.plugin ?? null, code: result.ok ? "ok" : result.code, userEdit: true});
         return result;
     };
 
-    const admitAndWrite = (key: string, edit: LayerEdit, admission: () => WriteProblem | null): Promise<OwnerWriteResult> | OwnerWriteResult => {
+    const admitAndWrite = (edits: readonly KeyedEdit[], admission: () => WriteProblem | null): Promise<OwnerWriteResult> | OwnerWriteResult => {
         if (closed) return {ok: false, code: "unavailable", detail: "The owner of the settings layer has stopped"};
         const problem = admission();
         if (problem !== null) return {ok: false, ...problem};
@@ -205,9 +213,15 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
                 // 以磁盘上的当前文本为准：层快照可能还没跟上刚修好或刚改坏的文件。
                 const parsed = parseLayerText(text, keysOf(options.declarations()), options.layer);
                 if (parsed.status === "invalid") return {ok: false, code: "layer-invalid", detail: `The settings file is invalid. ${parsed.detail}`};
-                if (!expectationHolds(edit.expect, parsed.values, key)) return {ok: false, code: "conflict", detail: `The current value of ${key} is not the expected one`};
-                const edited = editLayerText(text, key, edit);
-                return edited.ok ? edited : {ok: false, code: "write-failed", detail: edited.detail};
+                // 期望全部对着动手之前的值比；有一项对不上就整批不写。
+                for (const {key, edit} of edits) if (!expectationHolds(edit.expect, parsed.values, key)) return {ok: false, code: "conflict", detail: `The current value of ${key} is not the expected one`};
+                let next = text;
+                for (const {key, edit} of edits) {
+                    const edited = editLayerText(next, key, edit);
+                    if (!edited.ok) return {ok: false, code: "write-failed", detail: edited.detail};
+                    next = edited.text;
+                }
+                return {ok: true, text: next};
             }, report);
             if (!written.ok) {
                 // 写入前读到的文件可能与快照不同（例如刚被改坏）：按它更新快照，免得别处还以为能写。
@@ -261,7 +275,8 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
                 listeners.delete(listener);
             };
         },
-        write,
+        write: (consumer, key, edit) => writeAll(consumer, [{key, edit}]),
+        writeAll,
         userEdit,
         readText,
         writeText,

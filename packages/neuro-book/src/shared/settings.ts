@@ -427,6 +427,13 @@ export interface SettingUpdateOptions {
     readonly expect?: {readonly value: unknown};
 }
 
+/** `updateAll` 里的一项：同 `update` 的参数。 */
+export interface SettingChange<T = unknown> {
+    readonly setting: SettingDefinition<T>;
+    readonly value: T | undefined;
+    readonly expect?: {readonly value: unknown};
+}
+
 /** 配置服务（`settingsKey`，按调用方生成）：所有已声明的项都可读，只写调用方插件自己声明的项。 */
 export interface SettingsService {
     /** 同步、不失败；值深冻结。在 `@vue/reactivity` 的 computed 或 effect 里读，值变化时重新求值。 */
@@ -445,4 +452,9 @@ export interface SettingsService {
      * 放宽成 `string`，写错的值也能编译。
      */
     update<T>(setting: SettingDefinition<T>, value: NoInfer<T> | undefined, options?: SettingUpdateOptions): Promise<SettingWriteResult>;
+    /**
+     * 把几项写进同一层，要么全写、要么都不写：文件只替换一次，订阅方只看到一次变化。任何一项不合格或期望对不上都整批不写，
+     * 结果是第一处问题。彼此牵制的几项（历法与故事的第 1 天）用它，免得先写下的那一项让还没写的那一项不合法。
+     */
+    updateAll(changes: ReadonlyArray<SettingChange<never> | SettingChange<unknown>>, options: {readonly layer: SettingLayer}): Promise<SettingWriteResult>;
 }

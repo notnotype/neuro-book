@@ -680,6 +680,8 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
             const target = update.layer === undefined || update.layer === "auto" ? layer.value : update.layer;
             return value === undefined ? source.unset(setting.key, target) : source.edit(setting.key, target, value);
         },
+        // 用户编辑只有逐项写；几项一起写是声明者的事，设置页用自己插件的配置服务。这里照转，按调用方核对会得 `denied`。
+        updateAll: (changes, update) => options.settings.updateAll(changes, update),
     };
 
     // ── page 分区 ──────────────────────────────────────────────────────────
