@@ -51,7 +51,7 @@ const requests = async () => await control("/requests") as {messages: SeenMessag
 async function startWorld(name: string, options: {readonly allowEval: boolean}): Promise<World> {
     const stateRoot = join(tmp, `state-${name}`);
     await mkdir(join(stateRoot, "user"), {recursive: true});
-    const settings = localModelSettings(modelBaseUrl) as Record<string, unknown>;
+    const settings: Record<string, unknown> = {...localModelSettings(modelBaseUrl), "nbook.agent/approvalMode": "ask"};
     (settings["nbook.models/providers"] as {models: {vision?: boolean}[]}[])[0]!.models[0]!.vision = true;
     if (options.allowEval) settings["nbook.agent/permissionRules"] = [{tool: "nbook.agent.eval", action: "allow"}];
     await writeFile(join(stateRoot, "settings.json"), JSON.stringify(settings));

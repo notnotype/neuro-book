@@ -42,7 +42,7 @@ async function prepareState(root: string, baseUrl: string): Promise<string> {
     await writeFile(join(projectDir, "第一章.md"), "开头。\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(baseUrl)));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl), "nbook.agent/approvalMode": "ask"}));
     return stateRoot;
 }
 

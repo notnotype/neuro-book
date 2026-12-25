@@ -21,7 +21,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
-import {openSettingsAt} from "./support/settings";
+import {openSettingsAt, openSettingsWindow, settingsWindow} from "./support/settings";
 
 let tmp = "";
 let projectDir = "";
@@ -52,7 +52,7 @@ test.beforeAll(async () => {
     const handle = track(child);
     const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
     endpoint = {...handle, control: controlUrl!, child};
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!, {compactionRole: true}), "nbook.agent/modelRetries": 1}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!, {compactionRole: true}), "nbook.agent/approvalMode": "ask", "nbook.agent/modelRetries": 1}));
     server = await startProductServer(stateRoot);
 });
 
@@ -1175,9 +1175,9 @@ test("方案认得、挂载点不存在的地址（resources 切片 3）：点�
     await expect(openTabs(page)).toHaveCount(opened);
 });
 
-test("权限规则：以后都允许写进用户规则；设置页列出我的规则与这本书的规则，能删", async ({page}) => {
-    const rulesFile = join(projectDir, ".nbook/permissions.json");
-    await writeFile(rulesFile, JSON.stringify([{tool: "nbook.agent.shell", when: {type: "command", pattern: "git push *"}, action: "deny", reason: "先问我"}, {tool: "nbook.agent.write", action: "allow"}]));
+test("权限规则：以后都允许写进用户规则，同一批两条都存下，之后同类命令不再问；设置窗口没有“动手前先问”页", async ({page}) => {
+    const file = join(stateRoot, "settings.json");
+    const original = await readFile(file, "utf8");
     try {
         await openConversation(page);
         await newAgentSession(page);
@@ -1188,28 +1188,19 @@ test("权限规则：以后都允许写进用户规则；设置页列出我的�
         await page.locator('[data-approval-decision="allow-always"]').click();
         await page.locator("[data-approval-submit]").click();
         await expect(page.getByText("建好了")).toBeVisible();
-        const file = join(stateRoot, "settings.json");
         const remembered = ["mkdir *", "touch *"].map((pattern) => ({tool: "nbook.agent.shell", when: {type: "command", pattern}, action: "allow"}));
         await expect.poll(async () => (JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>)["nbook.agent/permissionRules"]).toEqual(remembered);
 
-        await openSettingsAt(page, "ask");
-        // 我的规则一行一条，内容就在行里的输入框里改。
-        const rules = page.locator("[data-permission-own] [data-permission-rule]");
-        await expect(rules).toHaveCount(2);
-        await expect(rules.first().getByRole("textbox")).toHaveValue("mkdir *");
-        const project = page.locator("[data-permission-project]");
-        await expect(project).toContainText("git push *");
-        await expect(project).toContainText("先问我");
-        // 项目层的放行不生效，页面要写明。
-        await expect(project.locator(".is-ignored")).toHaveCount(1);
+        await script({tool: "shell", args: {command: "touch 新目录/二"}}, "又建好了");
+        await send(page, "再建一个");
+        await expect(page.getByText("又建好了")).toBeVisible();
+        await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
 
-        // 连点两下：第二下在第一下的结果上算。
-        await rules.first().locator("[data-permission-remove]").click();
-        await rules.first().locator("[data-permission-remove]").click();
-        await expect(rules).toHaveCount(0);
-        await expect.poll(async () => (JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>)["nbook.agent/permissionRules"] ?? []).toEqual([]);
+        await openSettingsWindow(page);
+        await expect(settingsWindow(page).locator("[data-settings-nav]")).not.toHaveCount(0);
+        await expect(settingsWindow(page).getByText("动手前先问")).toHaveCount(0);
     } finally {
-        await rm(rulesFile, {force: true});
+        await writeFile(file, original);
     }
 });
 
@@ -1351,7 +1342,7 @@ const approvalReason = (page: Page) => page.locator("[data-agent-wizard] [data-a
 const rememberButtons = (page: Page, decision: "allow-session" | "allow-always") => page.locator(`[data-agent-wizard] [data-approval-decision='${decision}']`);
 
 // 覆盖 conversation.md 验收 15（permissions.md 输出 26、27）的前两段：写会话自己的目录不问，写作品问并写明为什么问；批准后详情写放行来源。
-test("验收 15（审批来源）：审批模式“每次先问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
+test("验收 15（审批来源）：审批模式“执行前先问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     await script({tool: "write", args: {path: "session://plan.md", content: "# 计划\n"}}, "会话里写好了");
@@ -1362,7 +1353,7 @@ test("验收 15（审批来源）：审批模式“每次先问”下写 session
 
     await script({tool: "write", args: {path: "project://正文/新稿一.md", content: "新稿。\n"}}, "作品里写好了");
     await send(page, "写进作品");
-    await expect(approvalReason(page)).toHaveText("审批模式是“每次先问”");
+    await expect(approvalReason(page)).toHaveText("审批模式是“执行前先问”");
     await expect(rememberButtons(page, "allow-session")).toHaveCount(1);
     await expect(rememberButtons(page, "allow-always")).toHaveCount(1);
     await page.locator("[data-agent-wizard] [data-approval-decision='allow']").click();
@@ -1376,7 +1367,7 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
     await newAgentSession(page);
     await script({tool: "write", args: {path: "project://正文/新稿二.md", content: "二。\n"}}, "第一份好了");
     await send(page, "写第一份");
-    await expect(approvalReason(page)).toHaveText("审批模式是“每次先问”");
+    await expect(approvalReason(page)).toHaveText("审批模式是“执行前先问”");
     await rememberButtons(page, "allow-session").click();
     await expect(page.getByText("第一份好了")).toBeVisible();
 
@@ -1389,22 +1380,32 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
     await expect(await approvedByOf(page, "project://正文/新稿三.md")).toHaveText("放行：本会话批准过");
 });
 
-test("验收 15（改用户设置总要问）：写 user:// 时第一行是“改用户设置总要问”，两个记住类按钮都没有", async ({page}) => {
+test("审批模式两档（输出 8）：控件只列“都放手”“执行前先问”；换成都放手后写作品与用户文件都不弹向导，详情写放行来源；换回先问又弹", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
-    await script({tool: "write", args: {path: "user://便条.md", content: "内容"}}, "没有写");
-    await send(page, "写用户设置");
-    await expect(approvalReason(page)).toHaveText("改用户设置总要问");
-    // 向导已经画全：下面的“没有”不是因为按钮区还没出来。
-    await expect(page.locator("[data-agent-wizard] [data-approval-decision='allow']")).toBeVisible();
-    await expect(rememberButtons(page, "allow-session")).toHaveCount(0);
-    await expect(rememberButtons(page, "allow-always")).toHaveCount(0);
+    const mode = page.getByRole("button", {name: /^审批模式/u});
+    await mode.click();
+    await expect(page.getByRole("menuitemradio")).toHaveText(["都放手", "执行前先问"]);
+    await page.getByRole("menuitemradio", {name: "都放手"}).click();
+    await expect(mode).toHaveAttribute("aria-label", /^审批模式：都放手/u);
+    await script({tool: "write", args: {path: "project://正文/直接写.md", content: "直接写。\n"}}, {tool: "write", args: {path: "user://便条.md", content: "内容"}}, "都写好了");
+    await send(page, "写两处");
+    await expect(page.getByText("都写好了")).toBeVisible();
+    await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
+    expect(await readFile(join(projectDir, "正文/直接写.md"), "utf8")).toBe("直接写。\n");
+
+    await mode.click();
+    await page.getByRole("menuitemradio", {name: "执行前先问"}).click();
+    await expect(mode).toHaveAttribute("aria-label", /^审批模式：执行前先问/u);
+    await script({tool: "write", args: {path: "user://便条.md", content: "改了"}}, "没有写");
+    await send(page, "改便条");
+    await expect(approvalReason(page)).toHaveText("审批模式是“执行前先问”");
     await page.locator("[data-agent-wizard] [data-approval-decision='deny']").click();
     await expect(page.getByText("没有写")).toBeVisible();
 });
 
 // 用户层的规则与计划模式的闸门动作都在 settings.json 里：一次写入、两个询问各验一遍，写完恢复原内容。服务端按文件变化重读设置，
-// 先在权限规则页等到规则出现，才算它生效了。
+// 先在设置窗口的“高级”页等到规则那一项变成改过的，才算它生效了。
 test("验收 15（规则与闸门的第一行）：用户层有 touch * 的询问规则时第一行是“你的规则要求询问”加说明、没有“以后都允许”；计划模式下闸门动作是询问时第一行写计划模式、没有记住类按钮", async ({page}) => {
     const file = join(stateRoot, "settings.json");
     const original = await readFile(file, "utf8");
@@ -1413,8 +1414,8 @@ test("验收 15（规则与闸门的第一行）：用户层有 touch * 的询�
         await writeFile(file, JSON.stringify({...JSON.parse(original) as Record<string, unknown>, "nbook.agent/permissionRules": [rule], "nbook.agent/modeWriteAction": "ask"}));
         await openConversation(page);
         await newAgentSession(page);
-        await openSettingsAt(page, "ask");
-        await expect(page.locator("[data-permission-own] [data-permission-rule]")).toHaveCount(1, {timeout: 30_000});
+        await openSettingsAt(page, "advanced");
+        await expect(page.locator("[data-settings-row='nbook.agent/permissionRules']")).toHaveAttribute("data-settings-row-modified", "", {timeout: 30_000});
         await page.keyboard.press("Escape");
         await expect(page.locator("[data-settings-window]")).toHaveCount(0);
 
