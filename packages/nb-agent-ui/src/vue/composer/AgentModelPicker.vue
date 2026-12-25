@@ -12,12 +12,15 @@ const props = withDefaults(defineProps<{
     thinkingLevels: readonly string[];
     thinking: string | null;
     disabled?: boolean;
+    /** 停用的原因，写在悬停提示里。 */
+    disabledReason?: string | null;
     /** 不支持图片的模型标不标图标；宿主收不了附件时标了只是噪声。 */
     showImageSupport?: boolean;
     /** 末尾有“管理模型…”。 */
     canManage?: boolean;
 }>(), {
     disabled: false,
+    disabledReason: null,
     showImageSupport: true,
     canManage: false,
 });
@@ -45,6 +48,9 @@ const noImageValues = computed(() => new Set(props.showImageSupport ? props.mode
 
 const currentModel = computed(() => props.models.find((model) => model.key === props.modelKey) ?? null);
 const currentThinking = computed(() => props.thinking === null ? null : thinkingLabel(props.thinking));
+
+/** 停用时没有清单（那个 Agent 用不了）：不说“未选择”，用户可能选过。 */
+const modelText = computed(() => currentModel.value?.label ?? t(props.disabled ? "composer.model.unavailable" : "composer.model.none"));
 
 const items = computed<DropdownMenuItemData[]>(() => {
     const models: DropdownMenuItemData[] = props.models.map((model) => ({
@@ -101,11 +107,11 @@ function onSelect(value: string): void {
             type="button"
             class="acv-model-picker__trigger"
             :disabled="props.disabled"
-            :title="currentModel?.label ?? t('composer.model.none')"
+            :title="props.disabled && props.disabledReason !== null ? props.disabledReason : modelText"
             v-bind="$attrs"
             data-model-picker
         >
-            <span class="acv-model-picker__model">{{ currentModel?.label ?? t("composer.model.none") }}</span>
+            <span class="acv-model-picker__model">{{ modelText }}</span>
             <span v-if="currentThinking !== null" class="acv-model-picker__thinking">· <b>{{ currentThinking }}</b></span>
             <span class="i-lucide-chevron-down acv-model-picker__chevron" aria-hidden="true" />
         </button>

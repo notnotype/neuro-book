@@ -62,6 +62,8 @@ export interface ExplorerSession {
     view(viewId: string): AttachedView | null;
     /** 偏好记录此刻的问题（读不到、损坏、没保存上），给视图显示一条提示；没有为 null。 */
     readonly problem: ComputedRef<FieldProblem | null>;
+    /** 等控制器建好（视图挂上、记录首读完）；过了 `ms` 还没有、或窗口拆掉时交回 null。 */
+    whenReady(ms: number): Promise<ExplorerController | null>;
     /** 打开偏好记录、开始首读；不建控制器。入口激活时调用，重复调用无事。 */
     prepare(): void;
     attach(view: AttachedView): () => void;
@@ -82,6 +84,8 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
     const views = shallowRef<ReadonlyMap<string, AttachedView>>(new Map());
     let stopWaiting: (() => void) | null = null;
     let disposed = false;
+    /** `whenReady` 里还在等的几处。 */
+    const waiting = new Set<() => void>();
     /** 视图挂上过：控制器在这之后才建（Spec：入口在视图第一次挂上时建控制器）。 */
     const attachedOnce = shallowRef(false);
 
@@ -180,6 +184,21 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             }
             return null;
         }),
+        whenReady: (ms) => new Promise((resolve) => {
+            if (controller.value !== null || disposed) {
+                resolve(controller.value);
+                return;
+            }
+            const settle = (): void => {
+                stop();
+                clearTimeout(timer);
+                waiting.delete(settle);
+                resolve(controller.value);
+            };
+            const stop = watch(controller, settle);
+            const timer = setTimeout(settle, ms);
+            waiting.add(settle);
+        }),
         prepare: acquire,
         attach: (attached) => {
             acquire();
@@ -211,6 +230,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
         dispose: () => {
             disposed = true;
             stopWaiting?.();
+            for (const settle of [...waiting]) settle();
             controller.value?.dispose();
             controller.value = null;
             list?.dispose();

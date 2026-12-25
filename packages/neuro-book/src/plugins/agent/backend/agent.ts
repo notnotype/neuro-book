@@ -510,9 +510,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return tools.catalog();
         },
-        createUser: (name, texts) => {
+        createUser: (title, texts) => {
             table.gate();
-            return userProfiles.create(name, texts);
+            return userProfiles.create(title, texts, () => profiles.list().map((profile) => profile.name));
         },
         deleteUser: (key) => {
             table.gate();
@@ -729,6 +729,10 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         stopDescendants: async (id) => {
             check();
             return await own.stopDescendants(id);
+        },
+        changeProfile: async (id, profile) => {
+            check();
+            return await own.changeProfile(id, profile);
         },
         onSessionsChanged: (listener) => tracked(() => own.onSessionsChanged(listener)),
         activity: () => {

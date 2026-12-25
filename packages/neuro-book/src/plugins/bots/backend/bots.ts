@@ -11,7 +11,7 @@
  * 头像版本（bots.md 输出 7）：记录读到、建好之后先算出每个 bot 的，再交出列表，`list()` 不会交出没算过的版本；之后只在头像写入完成时
  * （`avatarWritten`）重算那一个 bot。不经头像路由改了文件的，到下次启动才跟上（已知限制）。
  *
- * 新建、删除、置顶排成一条写入链（bots.md 输出 25，`#serial`）：前一个交回之后才开始下一个，所以两处同时新建分到不同的 id，删除之后到的
+ * 新建、删除、换岗位、置顶排成一条写入链（bots.md 输出 25，`#serial`）：前一个交回之后才开始下一个，所以两处同时新建分到不同的 id，删除之后到的
  * 置顶得 `unknown-bot`、不会把删掉的 bot 写回置顶记录。改名不进这条链，走存储的条件保存；链上的任务只增减自己那一个 bot、不拿读回的整份
  * 记录替换 `#bots`，所以不会盖掉同时完成的改名。
  *
@@ -26,7 +26,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 
 import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, MAIN_CHAT, mainSessionId, normalizeBotName} from "../shared/contracts";
-import type {BotAvatar, BotHealth, BotItem, BotNameProblem, ChatItem} from "../shared/contracts";
+import type {BotAvatar, BotHealth, BotItem, BotNameProblem, BotUnavailable, ChatItem} from "../shared/contracts";
 import {avatarState} from "./avatar";
 import type {AvatarWrites} from "./avatar";
 import type {BotChats, CreateChatResult, OpenChatResult, RemoveChatResult, SetFoldedResult} from "./chats";
@@ -50,7 +50,7 @@ export interface BotServiceOptions {
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
     /** 几场聊天（chats.md）：改记录的方法只经写入链调。 */
-    readonly chats: Pick<BotChats, "load" | "stop" | "idle" | "touch" | "summary" | "items" | "create" | "open" | "setFolded" | "remove" | "removeAll" | "recover" | "unfinished" | "markSeen">;
+    readonly chats: Pick<BotChats, "load" | "stop" | "idle" | "touch" | "summary" | "items" | "create" | "open" | "setFolded" | "remove" | "removeAll" | "recover" | "unfinished" | "markSeen" | "sessionIds" | "profileSwitched">;
     /** 人设与记忆的状态（memory.md 输出 11）；不给时都是“没有问题”。 */
     readonly health?: {item(botId: string): BotHealth};
     /** 置顶记录（bots.md 输出 24）：后台任务读完 bot 记录后由这里读一次，之后只经写入链写。 */
@@ -73,6 +73,16 @@ export type RenameResult =
     | {readonly ok: false; readonly code: "unknown-bot"}
     | {readonly ok: false; readonly code: "invalid-name"; readonly problem: BotNameProblem; readonly detail: string}
     | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string};
+
+export type SetProfileResult =
+    | {readonly ok: true; readonly profile: string}
+    /** `busy`：主聊天或某一场副聊天正在回复、等审批。 */
+    | {readonly ok: false; readonly code: "unknown-bot" | "busy" | "unavailable"}
+    /** 目标岗位不能用，或 bot 记录里的这一项不能用。 */
+    | {readonly ok: false; readonly code: "bot-unavailable"; readonly reason: BotUnavailable}
+    | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string}
+    /** 主对话换不过去；`step` 是内核或打开会话的码。 */
+    | {readonly ok: false; readonly code: "switch-failed"; readonly step: string};
 
 export type CreateResult =
     | {readonly ok: true; readonly botId: string}
@@ -188,6 +198,43 @@ export class BotService {
         this.#bots = this.#bots.map((bot) => (bot.id === botId ? {...bot, name} : bot));
         this.changed();
         this.#recordsChanged();
+    }
+
+    /**
+     * 换岗位（bots.md 输出 27）：排进写入链。先换开着的主对话，换不了就什么都没变；再写记录，记录是提交点；之后开着的副聊天跟着换。
+     * 关着的会话下次打开时按记录换，所以在哪一步崩溃都不用收拾。
+     */
+    setProfile(botId: string, profile: string): Promise<SetProfileResult> {
+        return this.#serial<SetProfileResult>(async () => {
+            const {store, main, chats, agent, signal} = this.options;
+            if (store === null || this.#unreadable !== null) return {ok: false, code: "storage-failed", detail: this.#unreadable ?? "打不开 bot 记录"};
+            const bot = this.#bot(botId);
+            if (bot === undefined) return UNKNOWN_BOT;
+            if (bot.profile === profile && bot.problem === undefined) return {ok: true, profile};
+            const reason = main.availability({...bot, profile});
+            if (reason !== null) return {ok: false, code: "bot-unavailable", reason};
+            const running = new Set(agent.running());
+            if ([mainSessionId(botId), ...chats.sessionIds(botId)].some((id) => running.has(id))) return {ok: false, code: "busy"};
+            const failed = await main.switchHeld(botId, profile);
+            if (signal.aborted) return STOPPED;
+            if (failed === "running") return {ok: false, code: "busy"};
+            if (failed !== null) return {ok: false, code: "switch-failed", step: failed};
+            const stored = await store.setProfile(botId, profile);
+            if (!stored.ok) {
+                // 主对话已经换了、记录没写下：换回记录里的。换不回的，下次打开时按记录换。
+                const kept = stored.code === "storage-failed" ? stored.current ?? bot.profile : bot.profile;
+                await main.switchHeld(botId, kept).catch(() => undefined);
+                return stored.code === "unknown-bot" ? UNKNOWN_BOT : {ok: false, code: "storage-failed", detail: stored.detail};
+            }
+            this.#bots = this.#bots.map((item) => (item.id === botId ? {...item, profile} : item));
+            const switched = {...bot, profile};
+            await main.profileSwitched(switched);
+            await chats.profileSwitched(switched);
+            this.changed();
+            // 旧岗位不能用时留着的新开，换到能用的岗位之后补做。
+            if (chats.unfinished()) this.#recoverChats(false);
+            return {ok: true, profile};
+        });
     }
 
     /** 此刻可用的预设（bots.md 输出 20）：现取，不等后台任务。 */

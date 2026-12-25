@@ -19,7 +19,7 @@ owners:
 - 新的检索工具：不常驻的记忆由模型用现有的 `read`、`grep`、`glob` 在 `bot://` 里找。
 - 快照不跟着文件即时变：对话中改了人设或常驻记忆（主对话自己、用户在编辑器里、`shell`），到下一次压缩、`/reload` 或 `/clear` 才进提示词。换 Profile 之后不重取。
 - 不保证每个 Profile 都把人设与记忆放进提示词：两个槽摆在哪、摆不摆由 Profile 作者定。内置岗位 Profile 两个都摆（[`bots.md`](bots.md) 输出 3）；不写模板的 Profile 经缺省布局收进系统块（输出 5）；自写模板没摆、写了 `drop`，或经 `pluginExtensions` 不装 `nbook.bots` 的扩展的，这个 bot 的主对话里就没有那一项。这是 Profile 作者的选择，bot 照样可用：bot 能不能用只看它的 Profile 能否解析与装配（[`main-conversation.md`](main-conversation.md) 输出 10）。主对话不换 Profile（同一份输出 10）。
-- bot 视图里没有单独的记忆查看；看与改都在资源管理器与编辑器里。经资源管理器不能换头像：头像只经“Bot”页（[`bots.md`](bots.md) 输出 15、16）。
+- bot 视图里没有单独的记忆查看；名单里能列出并打开记忆文件（[`delegates.md`](delegates.md) 输出 5），看与改都在资源管理器与编辑器里。经资源管理器不能换头像：头像只经“Bot”页（[`bots.md`](bots.md) 输出 15、16）。
 - 已知限制：
   - 写授权只在文件服务的入口按调用方判：Agent 的 `shell` 直接写磁盘不受它约束；子代理的结果文字回到主对话后，主对话照样能把它写进记忆。外部内容因此可能经主对话进常驻记忆，变成长期生效的指令（见“边界与兼容”的信任边界）；第一版靠写记忆的调用在对话流里可见、用户随时能在资源管理器里看。
   - bot 目录搬出 `user://`、到状态根下的 `bots/` 之后，`user://bots/<bot id>/…` 不再是这批文件的别名，资源管理器里它们只出现在 Agent 组的“Bot”根下，墓碑 `.removed-<bot id>/` 也不再出现在用户资产根下。搬迁之前按 `user://bots/…` 记下的引用会静默失效：资源管理器的展开记录、用户写的 `user://bots/**` 权限规则、编辑器里开着的标签（`bots://` 的写授权照常），要用户自己改成 `bots://…`（已知限制，迁移见 [`runtime/state-migrations.md`](../runtime/state-migrations.md)）。

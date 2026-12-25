@@ -103,13 +103,15 @@ describe("写入队列（别处抢先写了）", () => {
     });
 });
 
-function open(options: {readonly rules?: readonly Rule[]; readonly project?: string | null; readonly projectResult?: unknown; readonly writable?: boolean; readonly layer?: "user" | "project"; readonly openBots?: () => void} = {}) {
+function open(options: {readonly rules?: readonly Rule[]; readonly project?: string | null; readonly projectResult?: unknown; readonly writable?: boolean; readonly layer?: "user" | "project"; readonly openBots?: () => void; readonly opens?: boolean} = {}) {
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
     text.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);
     text.register("nbook.settings", settingsCatalogs.catalogs, settingsCatalogs.source);
     const settings = settingsWith(options.rules ?? []);
     const failures: string[] = [];
     const reports: string[] = [];
+    const files: string[] = [];
+    let left = 0;
     const page = permissionsPage(PermissionRulesPage, {
         settings,
         remote: {projectPermissionRules: async () => (options.projectResult ?? {ok: true, value: []}) as never},
@@ -119,6 +121,10 @@ function open(options: {readonly rules?: readonly Rule[]; readonly project?: str
         report: (code) => void reports.push(code),
         hasBots: () => options.openBots !== undefined,
         openBots: () => options.openBots?.(),
+        openFile: async (address) => {
+            files.push(address);
+            return options.opens !== false;
+        },
     });
     const context = {
         id: "nbook.agent.permissions",
@@ -127,10 +133,11 @@ function open(options: {readonly rules?: readonly Rule[]; readonly project?: str
         writable: readonly(ref(options.writable ?? true)),
         options: {},
         reportWriteFailure: (subject: string) => void failures.push(subject),
+        leave: () => void (left += 1),
     } as unknown as SettingsPageContext;
     const wrapper = mount(page, {global: {provide: provideText(text.port)}, props: {context}, attachTo: document.body});
     cleanup.push(() => wrapper.unmount());
-    return {settings, wrapper, failures, reports};
+    return {settings, wrapper, failures, reports, files, left: () => left};
 }
 const stored = (settings: ReturnType<typeof settingsWith>) => settings.get(agentSettings.settings.permissionRules);
 
@@ -317,7 +324,16 @@ describe("动手前先问页", () => {
         const section = listed.wrapper.get("[data-permission-project]");
         expect(section.text()).toContain("git push *");
         expect(section.findAll(".is-ignored")).toHaveLength(1);
-        expect(section.findAll("button")).toHaveLength(0);
+        // 规则在作品的文件里，这里只列出；要改就去打开那个文件，设置窗口让开。
+        expect(section.findAll("[data-permission-rule] button")).toHaveLength(0);
+        await section.get("[data-permission-project-open]").trigger("click");
+        await flushPromises();
+        expect(listed.files).toEqual(["projects://p/.nbook/permissions.json"]);
+        expect(listed.left()).toBe(1);
+
+        const empty = open({project: "p", projectResult: {ok: true, value: []}});
+        await flushPromises();
+        expect(empty.wrapper.find("[data-permission-project]").exists()).toBe(false);
 
         const invalid = open({project: "p", projectResult: {ok: true, value: "invalid"}});
         await flushPromises();

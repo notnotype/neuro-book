@@ -5,7 +5,7 @@ import type {CodexOverview} from "../../shared/external-chats";
 const AT = Date.UTC(2026, 11, 24, 6, 30);
 const HOUR = 3_600_000;
 
-export type CodexSample = "ready" | "logged-out" | "not-installed" | "start-failed" | "usage-failed" | "api-key" | "no-limits" | "full" | "several";
+export type CodexSample = "ready" | "logged-out" | "not-installed" | "invalid-path" | "start-failed" | "usage-failed" | "api-key" | "no-limits" | "full" | "several";
 
 const READY: CodexOverview = {
     executable: "/usr/local/bin/codex",
@@ -30,6 +30,7 @@ export function codexOverviewSample(sample: CodexSample = "ready"): CodexOvervie
         case "ready": return READY;
         case "logged-out": return unusable({failure: {code: "not-logged-in"}});
         case "not-installed": return unusable({executable: null, version: null, failure: {code: "not-installed"}});
+        case "invalid-path": return unusable({executable: null, version: null, failure: {code: "invalid-path"}});
         case "start-failed": return unusable({version: null, failure: {code: "start-failed"}});
         case "usage-failed": return {...READY, usage: {state: "failed", detail: "timeout"}};
         case "api-key": return {...READY, account: {kind: "api-key", email: null, plan: null}, usage: {state: "none"}};

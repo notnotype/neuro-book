@@ -1,13 +1,13 @@
 /**
  * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14–17、26）：选中哪个 bot、名字字段的草稿与提交、失败原因一行、头像写入中、主对话与岗位、
- * 新建与删除。
+ * 换岗位、新建与删除。
  * 组件只做呈现；这里不碰 DOM、不取文字，失败原因交出码，由组件按当前语言翻。
  *
  * 所有监听都是同步的（`flush: "sync"`）：列表一换（`botsChanged`），选中、名字字段与主对话当场跟上，不等下一轮渲染；这样测试不挂组件
  * 也能断言先后。模型自己持有一个 effect scope，`dispose` 时停掉。
  */
 
-import {computed, effectScope, shallowRef, watch} from "vue";
+import {computed, effectScope, onScopeDispose, shallowRef, watch} from "vue";
 import type {Component, ComputedRef, Ref, ShallowRef} from "vue";
 
 import {normalizeBotName} from "../shared/contracts";
@@ -23,7 +23,7 @@ export interface BotFailure {
 
 /** 失败原因一行写什么（输出 15）：哪个动作没做成、为什么。 */
 export interface FailureLine {
-    readonly action: "name" | "upload" | "reset" | "remove";
+    readonly action: "name" | "upload" | "reset" | "remove" | "profile";
     readonly reason: BotFailure;
 }
 
@@ -40,6 +40,16 @@ export type MainView =
     | {readonly state: "failed"; readonly code: string}
     | {readonly state: "unavailable"; readonly reason: BotUnavailable}
     | {readonly state: "ready"; readonly sessionId: string};
+
+/** 目录里的一个岗位。`selectable` 为假的只用来写名字：不给人选的，与现在不能用的。 */
+export interface ProfileOption {
+    readonly key: string;
+    readonly name: string;
+    readonly description: string;
+    readonly selectable: boolean;
+}
+
+export type SetProfileOutcome = {readonly ok: true} | {readonly ok: false; readonly failure: BotFailure};
 
 /** 一个可用的预设（`presets()` 的项，输出 20）。 */
 export interface PresetOption {
@@ -80,8 +90,12 @@ export interface BotSettingsDeps {
     rename(botId: string, name: string): Promise<RenameOutcome>;
     uploadAvatar(botId: string, image: Blob): Promise<AvatarWriteResult>;
     resetAvatar(botId: string): Promise<AvatarWriteResult>;
-    /** Profile 的 key 到名字；取不到时交回空表。 */
-    profileNames(): Promise<ReadonlyMap<string, string>>;
+    /** 岗位目录；取不到时交回空表。 */
+    profiles(): Promise<readonly ProfileOption[]>;
+    /** 目录变了（新建、改了、删了岗位）；交回退订。 */
+    onProfilesChanged(listener: () => void): () => void;
+    /** 远程 `setProfile`（输出 27），失败码同合同。 */
+    setProfile(botId: string, profile: string): Promise<SetProfileOutcome>;
     /** `nbook.agent` 交出的审批模式控件；`nbook.agent` 的入口不可用时为 null。 */
     approvalControl(): Promise<Component | null>;
     /** 写一条诊断（页面入口的 `bots.<code>` 警告）：上面几个调用意外抛错时，界面写失败与重试，原因进这里。 */
@@ -130,8 +144,16 @@ export interface BotSettingsModel {
     readonly main: Readonly<ShallowRef<MainView>>;
     /** 嵌进“审批模式”一行的控件；`main` 是 `ready` 时一定不是 null。 */
     readonly approvalControl: Readonly<ShallowRef<Component | null>>;
-    /** “岗位”一行的说明：岗位 Profile 的名字，解析不到时是 key；还没取到 Profile 列表时为 null。 */
-    readonly profileLabel: ComputedRef<string | null>;
+    /**
+     * “岗位”一行能选的：目录里可选的，加上此刻用着的（不在目录里时名字写 key，`selectable` 为假）；还没取到目录时为 null。
+     */
+    readonly profileOptions: ComputedRef<readonly ProfileOption[] | null>;
+    /** 选中的 bot 此刻的岗位；正在换时是要换成的那个。 */
+    readonly profile: ComputedRef<string>;
+    /** 正在换，或 bot 记录里的这一项不能用：不能再选。 */
+    readonly profileLocked: ComputedRef<boolean>;
+    /** 换岗位（输出 27）：与现在的相同时不发请求。 */
+    setProfile(key: string): Promise<void>;
     retryMain(): void;
 
     /** 新建对话框的预设；`loadPresets` 之前是 loading。 */
@@ -179,13 +201,14 @@ interface Receipt<T> {
 interface Receipts {
     readonly name?: Receipt<string>;
     readonly avatar?: Receipt<BotAvatar>;
+    readonly profile?: Receipt<string>;
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {readonly cancel: () => void} {
     // ---- 回执 ----
-    // 改名与换头像的回执说“现在是什么”，`botsChanged` 随后才把列表换掉。两条通道（RPC 回执与推送、HTTP 回包与推送）谁先到没有保证：回执
+    // 改名、换头像与换岗位的回执说“现在是什么”，`botsChanged` 随后才把列表换掉。两条通道（RPC 回执与推送、HTTP 回包与推送）谁先到没有保证：回执
     // 先到时，列表里还是写入之前的值，读列表的地方（名字框、头像状态、“恢复预设头像”）会先退回旧值再前进，名字框还会在失焦时把旧名
     // 提交回去。所以回执先到时用回执里的值盖住列表里的那个字段，直到列表里这个字段变了（推送到了，或别处又改了）就不再盖、以列表为准。
     // 写入期间列表已经变了（推送先到，或别处同时在改）的不记：那时列表比回执新或一样新。
@@ -202,7 +225,8 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
             if (item === undefined) continue;
             const name = receipt.name !== undefined && item.name === receipt.name.base ? receipt.name : undefined;
             const avatar = receipt.avatar !== undefined && sameAvatar(item.avatar, receipt.avatar.base) ? receipt.avatar : undefined;
-            if (name !== undefined || avatar !== undefined) kept.set(botId, {...(name === undefined ? {} : {name}), ...(avatar === undefined ? {} : {avatar})});
+            const profile = receipt.profile !== undefined && item.profile === receipt.profile.base ? receipt.profile : undefined;
+            if (name !== undefined || avatar !== undefined || profile !== undefined) kept.set(botId, {...(name === undefined ? {} : {name}), ...(avatar === undefined ? {} : {avatar}), ...(profile === undefined ? {} : {profile})});
         }
         receipts.value = kept;
     }, {flush: "sync"});
@@ -213,7 +237,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         return deps.items.value.map((item) => {
             const receipt = pending.get(item.id);
             if (receipt === undefined) return item;
-            return {...item, ...(receipt.name === undefined ? {} : {name: receipt.name.value}), ...(receipt.avatar === undefined ? {} : {avatar: receipt.avatar.value})};
+            return {...item, ...(receipt.name === undefined ? {} : {name: receipt.name.value}), ...(receipt.avatar === undefined ? {} : {avatar: receipt.avatar.value}), ...(receipt.profile === undefined ? {} : {profile: receipt.profile.value})};
         });
     });
 
@@ -421,22 +445,60 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         if (main.value.state === "unavailable") void openMain();
     }, {flush: "sync"});
 
-    const profileNames = shallowRef<ReadonlyMap<string, string> | null>(null);
+    // ---- 岗位 ----
+    const profiles = shallowRef<readonly ProfileOption[] | null>(null);
+    let profilesGeneration = 0;
     // 取不到时交回空表（岗位写 key，输出 17），原因进诊断。
-    void (async () => {
+    async function loadProfiles(): Promise<void> {
+        const mine = (profilesGeneration += 1);
+        let listing: readonly ProfileOption[];
         try {
-            profileNames.value = await deps.profileNames();
+            listing = await deps.profiles();
         } catch (error) {
             deps.report("profile-names-failed", `取不到 Profile 列表：${describe(error)}`);
-            profileNames.value = new Map();
+            listing = [];
         }
-    })();
-    const profileLabel = computed(() => {
+        if (mine === profilesGeneration) profiles.value = listing;
+    }
+    onScopeDispose(deps.onProfilesChanged(() => void loadProfiles()));
+    void loadProfiles();
+    /** 正在换岗位的 bot 与要换成的。 */
+    const switching = shallowRef<ReadonlyMap<string, string>>(new Map());
+    const profile = computed(() => {
         const bot = current.value;
-        const names = profileNames.value;
-        if (bot === null || names === null) return null;
-        return names.get(bot.profile) ?? bot.profile;
+        return bot === null ? "" : switching.value.get(bot.id) ?? bot.profile;
     });
+    const profileOptions = computed((): readonly ProfileOption[] | null => {
+        const listing = profiles.value;
+        if (listing === null) return null;
+        const selectable = listing.filter((item) => item.selectable);
+        const key = profile.value;
+        if (key === "" || selectable.some((item) => item.key === key)) return selectable;
+        return [listing.find((item) => item.key === key) ?? {key, name: key, description: "", selectable: false}, ...selectable];
+    });
+    const profileLocked = computed(() => {
+        const bot = current.value;
+        if (bot === null || switching.value.has(bot.id)) return true;
+        return bot.main.state === "unavailable" && (bot.main.code === "record-invalid" || bot.main.code === "unsupported-runtime");
+    });
+    async function setProfile(key: string): Promise<void> {
+        const bot = current.value;
+        if (bot === null || profileLocked.value || removingIds.value.has(bot.id) || bot.profile === key) return;
+        begin();
+        const base = listed(bot.id)?.profile;
+        switching.value = new Map([...switching.value, [bot.id, key]]);
+        let result: SetProfileOutcome;
+        try {
+            result = await deps.setProfile(bot.id, key);
+        } catch (error) {
+            deps.report("set-profile-failed", `换岗位失败：${describe(error)}`);
+            result = {ok: false, failure: {code: "unavailable"}};
+        }
+        // 先记回执再放下“正在换”：列表还没跟上时不闪回旧岗位。
+        if (!result.ok) fail(bot.id, "profile", result.failure);
+        else if (base !== undefined && base !== key && listed(bot.id)?.profile === base) remember(bot.id, {profile: {base, value: key}});
+        switching.value = new Map([...switching.value].filter(([id]) => id !== bot.id));
+    }
 
     // ---- 新建与删除 ----
     const presets = shallowRef<PresetsView>({state: "loading"});
@@ -589,7 +651,10 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         avatarRejected: (botId, reason) => fail(botId, "upload", reason),
         main,
         approvalControl: control,
-        profileLabel,
+        profileOptions,
+        profile,
+        profileLocked,
+        setProfile,
         retryMain: () => void openMain(),
         presets,
         loadPresets: () => void loadPresets(),

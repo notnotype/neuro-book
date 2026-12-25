@@ -19,16 +19,18 @@ const FILES_REVEAL_COMMAND = "nbook.files.reveal";
 
 /** bot 目录的全局地址：不带末尾的 `/`（files-explorer.md 命令表里 `reveal` 的地址写法）。 */
 export const botFolderAddress = (botId: string): string => `bots://${botId}`;
+export const memoriesAddress = (botId: string): string => `${botFolderAddress(botId)}/memory`;
 export const personaAddress = (botId: string): string => `${botFolderAddress(botId)}/persona.md`;
 
+/** 交回做成了没有：做成了页面让设置窗口让开，它盖着编辑区与资源管理器。 */
 export interface BotMemoryActions {
     /** “人设”一行的“打开”：以正式标签打开这个 bot 的 `persona.md`。 */
-    openPersona(botId: string): Promise<void>;
+    openPersona(botId: string): Promise<boolean>;
     /**
      * “记忆”一行的“在资源管理器中显示”：定位并展开这个 bot 的目录。不直接定位 `memory/`：旧版本建出的 bot 与用户删过的没有它，
      * 展开 bot 目录后 `persona.md` 与 `memory/` 都在下面。
      */
-    revealMemory(botId: string): Promise<void>;
+    revealMemory(botId: string): Promise<boolean>;
 }
 
 export interface BotMemoryDeps {
@@ -40,10 +42,10 @@ export interface BotMemoryDeps {
 }
 
 export function createBotMemoryActions(deps: BotMemoryDeps): BotMemoryActions {
-    const run = async (id: string, args: Record<string, unknown>, title: NotificationInput["title"]): Promise<void> => {
+    const run = async (id: string, args: Record<string, unknown>, title: NotificationInput["title"]): Promise<boolean> => {
         const result = await deps.execute(id, args);
-        if (result.ok) return;
-        failed(id, result, title);
+        if (!result.ok) failed(id, result, title);
+        return result.ok;
     };
     const failed = (id: string, failure: CommandFailure, title: NotificationInput["title"]): void => {
         // 有诊断原文时排在原因前面：诊断按条截断，原因用户在通知里看得到（同 `failureDiagnostic`）。

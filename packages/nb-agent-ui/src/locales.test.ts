@@ -142,6 +142,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "composer.collapse": {"zh-CN": "收起输入框", "en-US": "Collapse input"},
     "composer.mode": {"zh-CN": "模式：{mode}（Shift+Tab 切换）", "en-US": "Mode: {mode} (Shift+Tab to switch)"},
     "composer.model.none": {"zh-CN": "未选择模型", "en-US": "No model selected"},
+    "composer.model.unavailable": {"zh-CN": "模型不可用", "en-US": "Models unavailable"},
     "composer.model.noImages": {"zh-CN": "不支持图片", "en-US": "No image support"},
     "composer.model.thinking": {"zh-CN": "思考", "en-US": "Thinking"},
     "catalog.title": {"zh-CN": "添加模型", "en-US": "Add models"},

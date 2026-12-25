@@ -6,7 +6,7 @@
 import {AlertDialog, Button, FloatingWindow} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, toValue, watch} from "vue";
 
 import {createPageChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
@@ -59,7 +59,11 @@ const MAX_HEIGHT = "calc(100cqh - 48px)";
 const current = computed(() => model.current.value);
 
 // 标题区的通道（`page-chrome.ts`）：页面里的 `SettingsPageActions`、`SettingsPageList` 经它与标题区说话。
-const chrome = createPageChrome(model.writable, model.bound.value ? (key) => model.showProject(key) : null);
+const chrome = createPageChrome(model.writable, model.bound.value ? (key) => model.showProject(key) : null, (provider, value) => {
+    const source = toValue(model.options()[provider]);
+    const item = source?.status === "ready" ? source.items.find((candidate) => candidate.value === value) : undefined;
+    return item === undefined ? null : port.t(item.label);
+});
 provide(SETTINGS_PAGE_CHROME, chrome);
 
 // ── 标题区 ──

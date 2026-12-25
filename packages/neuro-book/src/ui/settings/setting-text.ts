@@ -40,10 +40,15 @@ export function settingChoices(declaration: WrittenSettingDeclaration, text: Tex
     });
 }
 
-/** 值的一行摘要：沿用提示、覆盖提示与只读显示用。 */
-export function settingValueText(declaration: WrittenSettingDeclaration, value: unknown, text: TextResolver): string {
+/** 动态选项（`choices: {from}`）里这个值的名字；提供者没就绪、没有这一项时为 null。 */
+export type SettingOptionLabel = (provider: string, value: unknown) => string | null;
+
+/** 值的一行摘要：沿用提示、覆盖提示与只读显示用。动态选项的名字经 `optionLabel` 查，查不到才写值本身。 */
+export function settingValueText(declaration: WrittenSettingDeclaration, value: unknown, text: TextResolver, optionLabel: SettingOptionLabel | null = null): string {
     const choice = settingChoices(declaration, text)?.find((candidate) => candidate.value === value);
     if (choice !== undefined) return choice.label;
+    const named = declaration.choices === undefined || !("from" in declaration.choices) ? null : optionLabel?.(declaration.choices.from, value) ?? null;
+    if (named !== null) return named;
     if (typeof value === "boolean") return text.t(settingsUiText(value ? "value.on" : "value.off"));
     if (typeof value === "number") return String(value);
     if (typeof value === "string") return value === "" ? text.t(settingsUiText("value.empty")) : abbreviate(value);

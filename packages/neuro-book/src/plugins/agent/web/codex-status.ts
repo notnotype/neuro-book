@@ -13,7 +13,7 @@ import type {ChatFailure, CodexCatalog, CodexOverview, externalChatsContract} fr
 export interface CodexStatus {
     /** 用不了的原因；null 是还没问过或能用。 */
     readonly failure: Readonly<ShallowRef<ChatFailure | null>>;
-    /** 还没问到为 null。 */
+    /** 还没问到、或用不了时为 null：用不了的那个 Codex 的清单不留着，界面上不再写它的模型名。 */
     readonly catalog: Readonly<ShallowRef<CodexCatalog | null>>;
     /** 最近一次取到的全貌；重取时留着旧的，取到再换。 */
     readonly overview: Readonly<ShallowRef<CodexOverview | null>>;
@@ -24,6 +24,8 @@ export interface CodexStatus {
     prepare(): Promise<void>;
     /** 同上，已经知道能用时不再问。 */
     ensure(): void;
+    /** 这个窗口问过没有（对话视图或设置页打开过）。 */
+    asked(): boolean;
     load(options?: {readonly reconnect?: boolean}): Promise<void>;
 }
 
@@ -40,7 +42,7 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
     const adopt = (problem: ChatFailure | null, next: CodexCatalog): void => {
         usable = problem === null ? "yes" : "no";
         failure.value = problem;
-        if (problem === null) catalog.value = next;
+        catalog.value = problem === null ? next : null;
     };
     const prepare = async (): Promise<void> => {
         if (usable === "asking") return;
@@ -65,6 +67,7 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
         ensure: () => {
             if (usable === "no") void prepare();
         },
+        asked: () => asked > 0,
         async load({reconnect = false} = {}) {
             asked += 1;
             const mine = asked;

@@ -229,10 +229,11 @@ function nudge(event: KeyboardEvent): void {
     color: var(--text-secondary);
 }
 
+/* 名字是分辨“没事的命令”与“拿不准的命令”的唯一依据：放不下时折成两行，不截成残片。 */
 .permission-matrix__name > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
 /* 样子同设置行标题后的“还原”；前面的圆点说明这一类单独定过。 */
@@ -426,7 +427,7 @@ function nudge(event: KeyboardEvent): void {
     white-space: nowrap;
 }
 
-@container (max-width: 440px) {
+@container permission-board (max-width: 440px) {
     .permission-matrix {
         --matrix-col: 54px;
     }

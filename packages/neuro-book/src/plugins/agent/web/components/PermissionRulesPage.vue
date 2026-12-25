@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
     initialEdit?: number | "new" | null;
 }>(), {projectRules: null, hasBots: false, initialEdit: null});
 
-const emit = defineEmits<{change: [rules: Rule[]]; "open-bots": []}>();
+const emit = defineEmits<{change: [rules: Rule[]]; "open-bots": []; "open-project-rules": []}>();
 
 const t = useAgentPageText();
 const {approvalMode, modeWriteAction, permissionRules} = agentSettings.settings;
@@ -158,7 +158,7 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
 
 <template>
     <div class="permission-rules" data-permission-rules>
-        <section>
+        <section class="permission-rules__pace">
             <SettingsFieldRow v-slot="row" :context="context" :settings="settings" :setting="approvalMode" variant="heading">
                 <SegmentedControl
                     :model-value="mode"
@@ -218,9 +218,11 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
             <p v-if="listed.length === 0 && adding === null" class="permission-rules__none" data-permission-none>{{ t("permissions.none") }}</p>
         </SettingsGroup>
 
-        <SettingsGroup v-if="projectRules !== null" :title="t('permissions.project.title', {title: projectTitle})" data-permission-project>
+        <SettingsGroup v-if="projectRules !== null && (typeof projectRules === 'string' || projectList.length > 0)" :title="t('permissions.project.title', {title: projectTitle})" data-permission-project>
+            <template #actions>
+                <Button v-if="projectRules !== 'unavailable'" size="sm" variant="subtle" icon-class="i-lucide-file-pen-line" data-permission-project-open @click="emit('open-project-rules')">{{ t("permissions.project.open") }}</Button>
+            </template>
             <p v-if="projectRules === 'invalid' || projectRules === 'unavailable'" class="permission-rules__invalid" role="status">{{ t(`permissions.project.${projectRules}`) }}</p>
-            <p v-else-if="projectList.length === 0" class="permission-rules__none">{{ t("permissions.project.empty") }}</p>
             <template v-else>
                 <PermissionRuleLine v-for="(rule, index) in projectList" :key="index" readonly :rule="rule" />
             </template>
@@ -293,6 +295,11 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
     margin-top: 12px;
 }
 
+/* 上下排的判据按这一页自己的宽：不写容器时查到的是整个设置窗口，左栏占掉的宽也算进去了。 */
+.permission-rules__pace {
+    container: permission-pace / inline-size;
+}
+
 .permission-rules__pair {
     display: grid;
     grid-template-columns: minmax(0, 478fr) minmax(0, 268fr);
@@ -300,7 +307,7 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
 }
 
 .permission-rules__board {
-    container-type: inline-size;
+    container: permission-board / inline-size;
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
     box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
@@ -341,7 +348,7 @@ const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((v
     font-size: var(--text-xs);
 }
 
-@container (max-width: 640px) {
+@container permission-pace (max-width: 680px) {
     .permission-rules__pair {
         grid-template-columns: minmax(0, 1fr);
     }

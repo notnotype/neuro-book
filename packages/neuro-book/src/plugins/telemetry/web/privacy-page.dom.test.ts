@@ -105,7 +105,7 @@ async function open(): Promise<Opened> {
         dirty: () => undefined,
         reportWriteFailure: () => undefined,
         focus: ref(null),
-        takeFocus: () => null,
+        takeFocus: () => null, leave: () => undefined,
     };
     await waitUntil("the notice entry has read the status", () => reads(tap, "status") >= 1);
     const before = {status: reads(tap, "status"), preview: reads(tap, "preview")};

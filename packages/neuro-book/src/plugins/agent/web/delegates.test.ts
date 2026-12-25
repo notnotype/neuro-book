@@ -7,6 +7,7 @@
 import {describe, expect, test} from "bun:test";
 import {nextTick, ref, shallowRef} from "vue";
 
+import type {DirectoryEntry, FilesService, WatchMessage} from "nbook/plugins/files/shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {testTextPort} from "nbook/shared/testing/text-port";
 import {boundText} from "nbook/shared/use-plugin-text";
@@ -48,7 +49,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
         open: async () => ({ok: true, sessionId: MAIN}),
         seen: () => undefined,
         reminders: () => [{id: "persona-changed", text: "人设已变"}],
-        files: (id) => ({persona: `bots://${id}/persona.md`, memory: `bots://${id}`}),
+        files: (id) => ({persona: `bots://${id}/persona.md`, memory: `bots://${id}`, memories: `bots://${id}/memory`}),
         ...(options.chatty === false ? {} : {chats: {
             follow: (id) => {
                 chatCalls.push(`follow ${id}`);
@@ -74,6 +75,19 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
         borrowed.push(root);
         return () => void borrowed.splice(borrowed.indexOf(root), 1);
     }, reload: (root) => void chatCalls.push(`tree ${root}`), dispose: () => undefined};
+    /** 记忆目录：地址到这一层的列出结果；没有这一项是还没建。 */
+    const folders = new Map<string, readonly DirectoryEntry[]>();
+    const listing: {failure: string | null} = {failure: null};
+    const list = (async (address: string) => {
+        if (listing.failure !== null) return {ok: false, code: listing.failure, detail: ""};
+        const entries = folders.get(address);
+        return entries === undefined ? {ok: false, code: "not-found", detail: ""} : {ok: true, value: {folder: "plain", contentRoot: null, entries}};
+    }) as unknown as FilesService["list"];
+    const watchers = new Set<(message: WatchMessage) => void>();
+    const watch: FilesService["watch"] = (_, listener) => {
+        watchers.add(listener);
+        return () => void watchers.delete(listener);
+    };
     const calls: [string, Record<string, unknown>][] = [];
     let refuse: string | null = null;
     const command = (name: string) => async (input: unknown) => {
@@ -95,12 +109,12 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
     let ids = 0;
     const newId = (): string => `c${++ids}`;
     return {
-        items, state, trees, push, borrowed, calls, chatCalls, removal, creation, sessionId, owner, openedChats, selected,
+        folders, listing, watchers, items, state, trees, push, borrowed, calls, chatCalls, removal, creation, sessionId, owner, openedChats, selected,
         refuse: (code: string | null) => {
             refuse = code;
         },
         chatTrees: () => {
-            const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, t, newId});
+            const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, files: {list, watch}, t, newId});
             const did: string[] = [];
             const host: ChatTreesHost = {
                 openChat: (id) => void did.push(`open ${id}`),
@@ -145,7 +159,7 @@ describe("名单的三层", () => {
         expect([world.chatCalls, world.borrowed]).toEqual([["follow lyra"], [MAIN, SIDE]]);
         world.push(MAIN, [item("查旧俗", MAIN)]);
         expect(tree().chats.map((entry) => [entry.title, entry.main, entry.works?.map((work) => work.title) ?? null])).toEqual([["主聊天", true, ["查旧俗"]], ["第二卷大纲", false, null]]);
-        expect(tree().files).toEqual({open: false, attention: "人设已变"});
+        expect(tree().files).toEqual({open: false, attention: "人设已变", memory: {open: false, state: {kind: "loading"}}});
         handle({type: "tree.toggle", open: false});
         await settle();
         expect([world.chatCalls.at(-1), world.borrowed]).toEqual(["leave lyra", []]);
@@ -190,6 +204,41 @@ describe("名单的三层", () => {
         expect(did).toEqual([`removed ${SIDE}`]);
         expect(await remove()).toBeNull();
         expect(world.chatCalls.filter((call) => call.startsWith("remove"))).toEqual(["remove c1", "remove c1"]);
+    });
+
+    test("记忆就地列出，含子目录里的；文件变了跟着变，收起就不再跟；还没建是没有记忆，读不到写原因、能重试", async () => {
+        const world = setup();
+        const {tree, handle, did} = world.chatTrees();
+        const file = (name: string): DirectoryEntry => ({name, kind: "file"});
+        world.folders.set("bots://lyra/memory", [file("偏好.md"), file("头像.png"), {name: "第一卷", kind: "directory"}]);
+        world.folders.set("bots://lyra/memory/第一卷", [file("伏笔.md")]);
+        handle({type: "tree.toggle", open: true});
+        handle({type: "files.toggle", open: true});
+        handle({type: "memory.toggle", open: true});
+        await settle();
+        expect(tree().files?.memory).toEqual({open: true, state: {kind: "ready", files: ["偏好.md", "第一卷/伏笔.md"]}});
+        handle({type: "memory.open", path: "第一卷/伏笔.md"});
+        expect(did).toEqual(["memory-file bots://lyra/memory/第一卷/伏笔.md"]);
+
+        world.folders.delete("bots://lyra/memory");
+        for (const watcher of world.watchers) watcher({kind: "resync"});
+        await settle();
+        expect(tree().files?.memory.state).toEqual({kind: "ready", files: []});
+
+        world.listing.failure = "disconnected";
+        for (const watcher of world.watchers) watcher({kind: "resync"});
+        await settle();
+        expect(tree().files?.memory.state).toMatchObject({kind: "failed", message: expect.stringContaining("disconnected")});
+        world.listing.failure = null;
+        world.folders.set("bots://lyra/memory", [file("新的.md")]);
+        handle({type: "memory.retry"});
+        await settle();
+        expect(tree().files?.memory.state).toEqual({kind: "ready", files: ["新的.md"]});
+
+        expect(world.watchers.size).toBe(1);
+        handle({type: "files.toggle", open: false});
+        await settle();
+        expect(world.watchers.size).toBe(0);
     });
 
     test("人设开那个文件、记忆开 bot 的目录；看一件活、停一件带着是哪一场派的", () => {

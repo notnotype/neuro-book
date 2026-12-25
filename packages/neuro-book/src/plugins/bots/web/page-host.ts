@@ -26,7 +26,9 @@ export interface BotsPageDeps {
     readonly store: BotsStore;
     readonly rename: BotSettingsDeps["rename"];
     readonly http: AvatarHttp;
-    readonly profileNames: BotSettingsDeps["profileNames"];
+    readonly profiles: BotSettingsDeps["profiles"];
+    readonly onProfilesChanged: BotSettingsDeps["onProfilesChanged"];
+    readonly setProfile: BotSettingsDeps["setProfile"];
     readonly approvalControl: BotSettingsDeps["approvalControl"];
     /** “在 Profile 中打开”：执行 `nbook.settings.open`。 */
     readonly openProfile: (key: string) => void;
@@ -57,7 +59,9 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
                 rename: deps.rename,
                 uploadAvatar: (botId, image) => deps.http.upload(botId, image),
                 resetAvatar: (botId) => deps.http.reset(botId),
-                profileNames: deps.profileNames,
+                profiles: deps.profiles,
+                onProfilesChanged: deps.onProfilesChanged,
+                setProfile: deps.setProfile,
                 approvalControl: deps.approvalControl,
                 report: deps.report,
                 presets: deps.presets,
@@ -82,6 +86,7 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
                 ...(deps.memory === null ? {} : {memory: deps.memory}),
                 reportWriteFailure: (subject: string, failure: SettingsPageWriteFailure) => props.context.reportWriteFailure(subject, failure),
                 onOpenProfile: (key: string) => deps.openProfile(key),
+                onLeave: () => props.context.leave(),
             });
         },
     });

@@ -112,6 +112,14 @@ function onCloseAutoFocus(event: Event): void {
     }, 0);
 }
 
+/**
+ * 收起动画播着的时候菜单还在页面上，指针从条目上移开或划过，Reka 仍会把焦点放回菜单，把宿主刚打开的窗口的焦点抢走（窗口盖到
+ * 指针底下就会触发一次）。收起之后的指针事件不再交给条目。pointerleave 不冒泡，所以在捕获阶段拦。
+ */
+function ignoreWhileClosing(event: Event): void {
+    if (!isOpen.value) event.stopPropagation();
+}
+
 const triggerRef = ref<HTMLElement | null>(null);
 function setTriggerRef(element: unknown): void {
     triggerRef.value = elementOf(element);
@@ -160,7 +168,7 @@ function scheduleSubmenu(item: DropdownMenuItemData | null, trigger: HTMLElement
                 class="nb-ui-popover-surface nb-ui-menu-surface nb-ui-popover-motion relative flex max-h-[var(--reka-popper-available-height)] flex-col overflow-hidden"
                 :class="resolvedMenuClass"
                 :style="{zIndex, ...props.popoverStyle}"
-                v-bind="mergeProps(props.contentProps, {onKeydownCapture: cascade.rootKeydown})"
+                v-bind="mergeProps(props.contentProps, {onKeydownCapture: cascade.rootKeydown, onPointermoveCapture: ignoreWhileClosing, onPointerleaveCapture: ignoreWhileClosing})"
                 @interact-outside="onInteractOutside"
                 @close-auto-focus="onCloseAutoFocus"
             >

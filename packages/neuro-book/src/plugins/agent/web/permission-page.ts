@@ -29,6 +29,8 @@ export function permissionsPage(component: Component, deps: {
     /** 装着 Bot 插件时才有“每个 Bot 的档位”一行；渲染时现读，插件晚激活或停用都跟着变。 */
     readonly hasBots: () => boolean;
     readonly openBots: () => void;
+    /** 在编辑区打开这本书的规则文件；交回打没打开。 */
+    readonly openFile: (address: string) => Promise<boolean>;
 }): Component {
     return defineComponent({
         name: "PermissionsSettingsPage",
@@ -68,6 +70,12 @@ export function permissionsPage(component: Component, deps: {
                 hasBots: deps.hasBots(),
                 onChange: writeRules,
                 onOpenBots: deps.openBots,
+                // 文件在编辑区里，设置窗口盖着它：打开了就让开。
+                onOpenProjectRules: () => {
+                    if (deps.project !== null) void deps.openFile(`projects://${deps.project}/.nbook/permissions.json`).then((opened) => {
+                        if (opened) props.context.leave();
+                    });
+                },
             });
         },
     });

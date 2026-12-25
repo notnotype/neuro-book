@@ -16,5 +16,7 @@ export const NO_CHATS: BotServiceOptions["chats"] = {
     removeAll: async () => true,
     recover: async () => undefined,
     unfinished: () => false,
+    sessionIds: () => [],
+    profileSwitched: async () => undefined,
     markSeen: async () => ({ok: false, code: "unknown-chat"}),
 };

@@ -47,9 +47,9 @@ function manualClock(): RuntimeClock & {advance(ms: number): void; pending(): nu
 type Header = {readonly ok: true; readonly value: {readonly owner?: {readonly plugin: string; readonly id: string}}} | {readonly ok: false; readonly code: string};
 const OWNED: Header = {ok: true, value: {owner: {plugin: "nbook.bots", id: "lyra"}}};
 
-type Snapshot = {readonly head: number; readonly readOnly: {readonly code: string} | null; readonly pendingReassembly: null; readonly status?: {readonly state: "running"; readonly runId: string}};
+type Snapshot = {readonly head: number; readonly profile: {readonly id: string}; readonly readOnly: {readonly code: string} | null; readonly pendingReassembly: null; readonly status?: {readonly state: "running"; readonly runId: string}};
 /** 快照里的运行状态只有删除停运行时读（`stopMainRun`）。 */
-const SNAPSHOT: Snapshot = {head: 42, readOnly: null, pendingReassembly: null, status: {state: "running", runId: "run-1"}};
+const SNAPSHOT: Snapshot = {head: 42, profile: {id: "nbook.bots.companion"}, readOnly: null, pendingReassembly: null, status: {state: "running", runId: "run-1"}};
 const COMPANION_ENTRY = {key: "nbook.bots.companion", name: "陪伴", description: "", source: "nbook.bots", status: "ok"} as const satisfies ProfileEntry;
 
 /**
@@ -333,7 +333,7 @@ describe("bot 能不能用（输出 10）", () => {
         for (const [readOnly, reason] of cases) {
             for (const opened of [120, null]) {
                 const released: string[] = [];
-                const fake = agent([held(opened, released)], {snapshots: [{head: 7, readOnly: {code: readOnly}, pendingReassembly: null}]});
+                const fake = agent([held(opened, released)], {snapshots: [{head: 7, profile: SNAPSHOT.profile, readOnly: {code: readOnly}, pendingReassembly: null}]});
                 const {main, states, heldCalls, releasedCalls, reports} = observe(fake.service);
                 expect(await main.ensure(BOT)).toEqual({ok: false, code: "bot-unavailable", detail: reason});
                 expect(main.state("lyra")).toEqual({state: "unavailable", ...reason});
@@ -350,7 +350,7 @@ describe("bot 能不能用（输出 10）", () => {
 
     test("持有后：reassembly-failed 不算不能用，照常 held；快照读不到时这一次按能用算（打开的事件数为 null）", async () => {
         const released: string[] = [];
-        const reassembly = agent([held(null, released)], {snapshots: [{head: 7, readOnly: {code: "reassembly-failed"}, pendingReassembly: null}]});
+        const reassembly = agent([held(null, released)], {snapshots: [{head: 7, profile: SNAPSHOT.profile, readOnly: {code: "reassembly-failed"}, pendingReassembly: null}]});
         const kept = observe(reassembly.service);
         expect(await kept.main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
         expect(kept.main.state("lyra")).toEqual({state: "held"});
@@ -373,7 +373,7 @@ describe("bot 能不能用（输出 10）", () => {
             answer = resolve;
         });
         const released: string[] = [];
-        const fake = agent([held(null, released)], {snapshots: [reading, {head: 7, readOnly: {code: "unknown-profile"}, pendingReassembly: null}]});
+        const fake = agent([held(null, released)], {snapshots: [reading, {head: 7, profile: SNAPSHOT.profile, readOnly: {code: "unknown-profile"}, pendingReassembly: null}]});
         const {main, states, heldCalls, releasedCalls} = observe(fake.service);
         const ensuring = main.ensure(BOT);
         await settle();
@@ -394,7 +394,7 @@ describe("bot 能不能用（输出 10）", () => {
 
     test("持有中：三种诊断帧之一到了就重读快照再判，不可用时放掉持有、退订帧、调 released；别的诊断帧不重判", async () => {
         const released: string[] = [];
-        const fake = agent([held(null, released)], {snapshots: [SNAPSHOT, {head: 7, readOnly: {code: "dependency-missing"}, pendingReassembly: null}, {head: 7, readOnly: {code: "tools-missing"}, pendingReassembly: null}]});
+        const fake = agent([held(null, released)], {snapshots: [SNAPSHOT, {head: 7, profile: SNAPSHOT.profile, readOnly: {code: "dependency-missing"}, pendingReassembly: null}, {head: 7, profile: SNAPSHOT.profile, readOnly: {code: "tools-missing"}, pendingReassembly: null}]});
         const {main, releasedCalls} = observe(fake.service);
         expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
         expect(fake.listeners.size).toBe(1);
@@ -429,7 +429,7 @@ describe("bot 能不能用（输出 10）", () => {
 
     test("已持有的 bot 再 ensure 时只判目录、不读快照（快照的变化由帧触发）", async () => {
         const released: string[] = [];
-        const fake = agent([held(null, released)], {snapshots: [SNAPSHOT, {head: 7, readOnly: {code: "unknown-profile"}, pendingReassembly: null}]});
+        const fake = agent([held(null, released)], {snapshots: [SNAPSHOT, {head: 7, profile: SNAPSHOT.profile, readOnly: {code: "unknown-profile"}, pendingReassembly: null}]});
         const {main} = observe(fake.service);
         expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
         expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});

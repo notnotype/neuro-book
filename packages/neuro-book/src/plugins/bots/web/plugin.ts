@@ -32,9 +32,9 @@ import type zhCN from "../locales/zh-CN.json";
 import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
 import {botReminders} from "./reminders";
 import {createAvatarHttp} from "./avatar-http";
-import {botFolderAddress, createBotMemoryActions, personaAddress} from "./memory-actions";
+import {botFolderAddress, createBotMemoryActions, memoriesAddress, personaAddress} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
-import type {CreateResult, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
+import type {CreateResult, PresetsResult, ProfileOption, RemoveResult, RenameOutcome, SetProfileOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
 import {createSideChats} from "./side-chats";
@@ -156,7 +156,7 @@ export function createOwnerProvider(store: BotsStore, side: SideChats, t: BoundT
                 return removed.ok ? removed : {ok: false, code: removed.code, message: chatFailureText("remove", removed.code, t)};
             },
         },
-        files: (ownerId) => ({persona: personaAddress(ownerId), memory: botFolderAddress(ownerId)}),
+        files: (ownerId) => ({persona: personaAddress(ownerId), memory: botFolderAddress(ownerId), memories: memoriesAddress(ownerId)}),
         presets: listPresets,
         create: async (presetId) => {
             if (!listed.has(presetId)) {
@@ -238,13 +238,35 @@ export const botsBrowserPlugin: PluginDefinition = {
             };
             // 通知在入口激活时就开始解析，不放在人设与记忆一组的分支里：书房与没绑作品的窗口那里提前交回 null，删别的 bot 失败照样要发通知。
             const notifications = context.services.resolve(notificationsKey).then((resolved) => (resolved.status === "resolved" ? (input: NotificationInput) => void resolved.instance.notify(input) : null));
-            const profileNames = async (): Promise<ReadonlyMap<string, string>> => {
+            const profiles = async (): Promise<readonly ProfileOption[]> => {
                 const listed = await sessions.profiles({});
                 if (!listed.ok) {
                     report("profile-names-failed", `取不到 Profile 列表：${listed.code}`);
-                    return new Map();
+                    return [];
                 }
-                return new Map(listed.value.map((profile) => [profile.key, profile.name] as const));
+                return listed.value.map(({key, name, description, hidden, status}) => ({key, name, description, selectable: hidden !== true && status !== "unavailable"}));
+            };
+            // 入口里共用一份订阅，第一次打开页面时才订阅；断线重连后也当作变了。
+            const profileListeners = new Set<() => void>();
+            let followingProfiles = false;
+            const onProfilesChanged = (listener: () => void): (() => void) => {
+                profileListeners.add(listener);
+                if (!followingProfiles) {
+                    followingProfiles = true;
+                    const changed = (): void => {
+                        for (const notify of [...profileListeners]) notify();
+                    };
+                    void sessions.events.profileCatalogChanged.subscribe({}, changed, {onResync: changed}).then((subscribed) => {
+                        if (subscribed.ok) return;
+                        followingProfiles = false;
+                        report("profile-catalog-failed", `订阅岗位目录失败：${subscribed.code}`);
+                    });
+                }
+                return () => void profileListeners.delete(listener);
+            };
+            const setProfile = async (botId: string, profile: string): Promise<SetProfileOutcome> => {
+                const switched = await bots.setProfile({botId, profile});
+                return switched.ok ? {ok: true} : {ok: false, failure: {code: switched.code}};
             };
             // 第一次要时才解析：设置页分区不等 `nbook.agent` 的入口激活；解析不到（那个入口起不来）交回 null，页面写“审批模式现在用不了”。
             // `load()` 是按需加载，取不到新块时 reject，同样落到“审批模式现在用不了”（页面模型接住并写诊断）。
@@ -280,7 +302,7 @@ export const botsBrowserPlugin: PluginDefinition = {
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {[BOTS_SECTION]: settingsPage(async () => {
                         const [{botsPage}, {default: page}, memory, notify] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue"), memoryActions(), notifications]);
-                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report, memory, presets, create, remove, notify});
+                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profiles, onProfilesChanged, setProfile, approvalControl, openProfile: (key) => void openProfile(key), report, memory, presets, create, remove, notify});
                     })},
                 },
             };

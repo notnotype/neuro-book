@@ -6,7 +6,7 @@
 import {Badge, Button, Select} from "@notnotype/nb-ui/components";
 import {agentRef} from "@notnotype/nb-agent-ui";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, onMounted, watch} from "vue";
+import {computed, onMounted} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
@@ -38,9 +38,8 @@ const text = useAgentPageText();
 const port = useText();
 const {codexPath, codexModel, codexEffort} = agentSettings.settings;
 
+// 之后换了程序的位置，由窗口那一份状态自己重问（external-chats.ts）。
 onMounted(() => void props.codex.load());
-// 换了程序的位置：接着就看新的那个能不能用。
-watch(() => props.settings.get(codexPath), () => void props.codex.load());
 
 const overview = computed(() => props.codex.overview.value);
 const loading = computed(() => props.codex.loading.value);
