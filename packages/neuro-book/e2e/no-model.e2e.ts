@@ -142,6 +142,8 @@ test("验收 2：七种接不上各有说法与主按钮；修好之后不重贴
         const page = await openBook(browser, w);
         await toRelay(page, w.fake.baseUrl);
         const failure = panel(page).locator("[data-connect-page]");
+        /** 没接上的不留在设置里（输出 13）。 */
+        const providers = async (): Promise<unknown[]> => ((await settingsOf(w))["nbook.models/providers"] as unknown[] | undefined) ?? [];
         const note = panel(page).locator("[data-connect-failure-note]");
         const expectFailure = async (code: string, title: string | RegExp, action: string): Promise<void> => {
             await expect(failure).toHaveAttribute("data-connect-failure", code, {timeout: 30_000});
@@ -152,6 +154,7 @@ test("验收 2：七种接不上各有说法与主按钮；修好之后不重贴
         w.fake.failNext.push({status: 401, body: {error: {message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key"}}});
         await submit(page).click();
         await expectFailure("auth", "密钥不对", "重新贴一次");
+        expect(await providers()).toEqual([]);
         await panel(page).locator("[data-connect-key]").fill("sk-test-2");
 
         w.fake.failNext.push({status: 402, body: {error: {message: "Insufficient Balance"}}});
@@ -173,7 +176,42 @@ test("验收 2：七种接不上各有说法与主按钮；修好之后不重贴
         // 修好了（假服务商正常回话）：不重贴密钥，按主按钮（从能用的里挑）就接上。
         await submit(page).click();
         await expect(panel(page).locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
+        expect(await providers()).toHaveLength(1);
         await page.context().close();
+    } finally {
+        await closeWorld(w);
+    }
+});
+
+test("没有模型时从正文转交写作搭子：先带去接模型，接好后引用与写的要求都在输入框里", async ({browser}) => {
+    const w = await world("handoff");
+    try {
+        const context = await browser.newContext({reducedMotion: "reduce", viewport: {width: 1440, height: 900}});
+        const page = await context.newPage();
+        await page.goto(new URL("/?project=book", w.server.url).href);
+        await enterIdeMode(page);
+        await page.locator("[data-explorer-row='project://第一章.md']").dblclick();
+        const prose = page.locator("[data-editor-prose]:visible").first();
+        await expect(prose).toContainText("开头。");
+        await prose.locator("p").first().click({clickCount: 3});
+        await page.keyboard.press("Control+j");
+        await expect(page.locator("[data-inline-ai-prompt]").getByRole("textbox")).toBeFocused();
+        await page.keyboard.type("写得更紧张");
+        await page.locator("[data-inline-ai-handoff]").click();
+        await expect(panel(page)).toBeVisible();
+        await expect(page.getByText("没有插入引用")).toHaveCount(0);
+
+        await panel(page).locator("[data-connect-others]").click();
+        await panel(page).locator("[data-connect-provider='relay']").click();
+        await panel(page).locator("[data-connect-url]").fill(w.fake.baseUrl);
+        await panel(page).locator("[data-connect-key]").fill("sk-test");
+        await submit(page).click();
+        await expect(panel(page).locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
+        await panel(page).locator("[data-connect-use]").click();
+        const input = chat(page).getByRole("textbox", {name: "消息输入框"});
+        await expect(input).toContainText("第一章.md");
+        await expect(input).toContainText("写得更紧张");
+        await context.close();
     } finally {
         await closeWorld(w);
     }
