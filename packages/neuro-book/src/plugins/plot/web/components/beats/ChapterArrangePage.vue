@@ -86,6 +86,7 @@ const desk = ledger === null
           loadEntries: ledger.loadEntries,
       });
 const nodeCounts = computed(() => nodesPerChapter(desk?.lanes.value ?? []));
+const nodesOf = (chapter: string): number => nodeCounts.value.get(chapter) ?? 0;
 const nowChapter = computed(() => ledger?.chapters.value.find((chapter) => chapter.index === ledger.now.value)?.id ?? null);
 
 const canvas = useTemplateRef<HTMLElement>("canvas");
@@ -177,7 +178,7 @@ function handleOpenCausalNet(beatId: string | null) {
                     @open-causal-net="handleOpenCausalNet"
                 >
                     <template #rhythm="{axis, beats}">
-                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="(chapter) => nodeCounts.get(chapter) ?? 0" :now="nowChapter" />
+                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="nodesOf" :now="nowChapter" />
                     </template>
                     <template v-if="ledger !== null && desk !== null" #strands="{axis}">
                         <ArrangeStrands

@@ -23,7 +23,7 @@ const status = (lane: TimelineLane) => {
 </script>
 
 <template>
-    <div class="flex h-full flex-col justify-end" :style="{'--sba-x': `${-subject.bindings.value.axis.scrollX}px`}">
+    <div class="flex h-full flex-col justify-end">
         <ArrangeStrands data-lab-subject v-bind="subject.bindings.value" :status="status" :chapters="chapters" :name-of="nameOf" />
     </div>
 </template>

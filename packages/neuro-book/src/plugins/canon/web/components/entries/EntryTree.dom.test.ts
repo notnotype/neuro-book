@@ -200,6 +200,59 @@ describe("EntryTree", () => {
         expect(active()).toBe("a2");
     });
 
+    describe("滚到底自动接着读", () => {
+        const page = (from: number, count: number) => Array.from({length: count}, (_, at) => item(`e${String(from + at)}`, `条目${String(from + at)}`));
+        /** happy-dom 没有布局，共用树不报距离：替它报。 */
+        const endAt = (wrapper: ReturnType<typeof mount>, distance: number) => wrapper.findComponent(VirtualTree as Component).vm.$emit("end-distance", distance);
+
+        it("离底不到 120 像素读一页；读失败（条数没变）不再自动读，点了仍会读；读成了到底再读下一页", async () => {
+            const {wrapper, row} = tree({"": layer(page(0, 5), 20)});
+            endAt(wrapper, 120);
+            expect(wrapper.emitted("more")).toBeUndefined();
+            endAt(wrapper, 119);
+            expect(wrapper.emitted("more")).toEqual([[null]]);
+            // 失败：宿主给的层没有变，滚动还在报距离。
+            for (const distance of [80, 0, 40]) endAt(wrapper, distance);
+            await wrapper.setProps({layers: {"": layer(page(0, 5), 20)}});
+            endAt(wrapper, 0);
+            expect(wrapper.emitted("more")).toHaveLength(1);
+            await row("more:").trigger("click");
+            expect(wrapper.emitted("more")).toHaveLength(2);
+
+            // 读成了：旧的距离作废，不接着多读一页，等新的距离。
+            await wrapper.setProps({layers: {"": layer(page(0, 10), 15)}});
+            expect(wrapper.emitted("more")).toHaveLength(2);
+            endAt(wrapper, 30);
+            expect(wrapper.emitted("more")).toHaveLength(3);
+        });
+
+        it("新的一页全在收起的分组里、行数没变：还没填满就接着读，读完为止", async () => {
+            const hidden = (count: number) => page(0, count).map((entry) => ({...entry, folder: "地点"}));
+            const {wrapper} = tree({"": layer(hidden(5), 10)});
+            endAt(wrapper, 0);
+            await wrapper.setProps({layers: {"": layer(hidden(10), 5)}});
+            expect(wrapper.emitted("more")).toEqual([[null], [null]]);
+            await wrapper.setProps({layers: {"": layer(hidden(15), 0)}});
+            endAt(wrapper, 0);
+            expect(wrapper.emitted("more")).toHaveLength(2);
+        });
+
+        it("末行是展开的条目那一层的“再显示”时读那一层；夹在中间的不自动读；世界断开时不读", async () => {
+            const layers = {"": layer([item("a", "星瑕", {hasChildren: true})]), a: layer(page(0, 3), 4)};
+            const {wrapper} = tree(layers, ["a"]);
+            await wrapper.setProps({disconnected: true});
+            endAt(wrapper, 0);
+            expect(wrapper.emitted("more")).toBeUndefined();
+            await wrapper.setProps({disconnected: false});
+            endAt(wrapper, 0);
+            expect(wrapper.emitted("more")).toEqual([["a"]]);
+
+            const middle = tree({...layers, "": layer([item("a", "星瑕", {hasChildren: true}), item("b", "白灵")])}, ["a"]);
+            endAt(middle.wrapper, 0);
+            expect(middle.wrapper.emitted("more")).toBeUndefined();
+        });
+    });
+
     it("不能新建时行上的右键照浏览器的；能新建时接住、出自己的菜单", async () => {
         const contextOn = (wrapper: ReturnType<typeof mount>, id: string): boolean => {
             const event = new MouseEvent("contextmenu", {bubbles: true, cancelable: true});

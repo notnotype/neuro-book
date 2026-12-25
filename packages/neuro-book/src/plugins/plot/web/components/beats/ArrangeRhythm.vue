@@ -3,12 +3,13 @@
  * 结构节奏带（docs/specs/plot/chapter-arrange.md 输出 27）：章号条与章列之间 36px 的一条，每章一格，与章列同一条横轴。柱是这一章
  * 正文的字数（以最长的一章为满格），柱右边写字数；柱左边一拍一根短线，伏笔节点一颗菱形。数都来自正文文件与世界，没读到的不画。
  *
- * 横向位置由外面写在容器上的 `--sba-x` 带动（`StoryBeatArrange` 的 `syncAxis`），这里不跟滚动。
+ * 横向位置由 `axis-planes.ts` 带动；横滚满一步才换画哪几章。
  */
 import {computed} from "vue";
 
 import {chaptersInView, centerOf, rhythmColumns} from "../../beats/arrange-axis";
 import type {ArrangeAxis} from "../../beats/arrange-axis";
+import {useAxisPlanes} from "../../beats/axis-planes";
 import {usePlotText} from "../../text";
 
 const props = defineProps<{
@@ -25,10 +26,16 @@ const text = usePlotText();
 /** 短线与菱形最多画这么多，再多就写成数。 */
 const MARKS_MAX = 18;
 
+/** 横滚这么多像素换一次窗口；窗口两侧各宽出一步，步子中间看得见的章都已经画着。 */
+const STEP = 360;
+const axisChapters = computed(() => props.axis.chapters);
+const step = computed(() => Math.floor(props.axis.scrollX / STEP));
+const all = computed(() => rhythmColumns(axisChapters.value, props.words, props.beats, props.nodes));
 const columns = computed(() => {
-    const shown = new Set(chaptersInView(props.axis).map((chapter) => chapter.id));
-    return rhythmColumns(props.axis.chapters, props.words, props.beats, props.nodes).filter((column) => shown.has(column.chapter.id));
+    const shown = new Set(chaptersInView({chapters: axisChapters.value, scrollX: step.value * STEP, viewW: props.axis.viewW}, STEP * 2).map((chapter) => chapter.id));
+    return all.value.filter((column) => shown.has(column.chapter.id));
 });
+const vPlane = useAxisPlanes(() => -props.axis.scrollX);
 const format = new Intl.NumberFormat();
 const label = (column: (typeof columns.value)[number]): string =>
     [
@@ -41,7 +48,7 @@ const label = (column: (typeof columns.value)[number]): string =>
 
 <template>
     <div class="arh" role="group" :aria-label="text('arrange.rhythm.label')" data-ba-rhythm>
-        <div class="arh-plane">
+        <div v-plane class="arh-plane">
             <div
                 v-for="column in columns"
                 :key="column.chapter.id"
@@ -83,7 +90,6 @@ const label = (column: (typeof columns.value)[number]): string =>
 .arh-plane {
     position: absolute;
     inset: 0;
-    transform: translateX(var(--sba-x, 0));
 }
 .arh-col {
     position: absolute;
