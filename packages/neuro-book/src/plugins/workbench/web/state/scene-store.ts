@@ -149,6 +149,8 @@ function defineSceneStore(bound: boolean) {
         const local = shallowRef<SceneStateRecord | null>(null);
         const current = computed<SceneStateRecord>(() => local.value ?? {mode: defaults.value.mode, activeSceneId: DEFAULT_SCENE_ID});
         const ephemeral = shallowRef<SceneEphemeralState>(INITIAL_EPHEMERAL);
+        /** 最近一次换场景或换模式是怎么来的：按“场景 | IDE”（`mode`）还是点名去某个场景（`scene`）。只在内存里，`scene-tabs.ts` 读它。 */
+        const arrivedBy = shallowRef<"mode" | "scene">("scene");
 
         // 首次从持久化记录读入一次（同 layout-doc-store：不在打开后被别的窗口强行拉走）。
         let opened = false;
@@ -231,7 +233,7 @@ function defineSceneStore(bound: boolean) {
         }
 
         return {
-            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion, companionHidden, rightEdgeTaken},
+            state: {mode, activeSceneId, activeScene, arrivedBy, scenes, ready, ephemeral, field, companion, companionHidden, rightEdgeTaken},
             actions: {
                 /** 引导里选的两项写作偏好变了：只影响还没有记录的缺省。 */
                 setDefaults(next: SceneDefaults): void {
@@ -256,15 +258,18 @@ function defineSceneStore(bound: boolean) {
                     custom.value = custom.value.filter((item) => item.id !== id);
                 },
                 setMode(nextMode: WorkbenchMode): void {
+                    arrivedBy.value = "mode";
                     commitState({mode: nextMode, activeSceneId: activeSceneId.value});
                 },
                 toggleMode(): WorkbenchMode {
                     const nextMode: WorkbenchMode = current.value.mode === "scene" ? "ide" : "scene";
+                    arrivedBy.value = "mode";
                     commitState({mode: nextMode, activeSceneId: activeSceneId.value});
                     return nextMode;
                 },
                 selectScene(sceneId: string): boolean {
                     if (!scenes.value.some((entry) => entry.id === sceneId)) return false;
+                    arrivedBy.value = "scene";
                     commitState({mode: "scene", activeSceneId: sceneId});
                     return true;
                 },
