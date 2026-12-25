@@ -1,6 +1,6 @@
 /**
  * 从空作品起把“谁知道什么”与“待定与约束”走通（docs/specs/plot/author-ui.md 输出 7 到 15、causal-net.md 演员视角）：两个人物都不是主要角色，
- * 作品里一条知情都没有。真实 Chrome 与生产构建，写入都经界面，刷新以后再看一遍。
+ * 作品里一条知情都没有；没有章的与有两章的作品各走一遍。真实 Chrome 与生产构建，写入都经界面，刷新以后再看一遍。
  */
 
 import {randomUUID} from "node:crypto";
@@ -33,8 +33,14 @@ test.beforeAll(async () => {
     const id = randomUUID();
     await mkdir(join(projectDir, ".nbook"), {recursive: true});
     await writeFile(join(projectDir, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
+    const storyDir = join(tmp, "Story");
+    const storyId = randomUUID();
+    await mkdir(join(storyDir, ".nbook"), {recursive: true});
+    await writeFile(join(storyDir, ".nbook/project.json"), JSON.stringify({schema: 1, id: storyId}));
+    await mkdir(join(storyDir, "manuscripts.binder"), {recursive: true});
+    await writeFile(join(storyDir, "manuscripts.binder", "binder.xml"), '<binder nextId="3"><chapter id="1" title="入学"/><chapter id="2" title="雨夜"/></binder>');
     await mkdir(join(stateRoot, "user"), {recursive: true});
-    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}, {id: storyId, name: "story", path: storyDir}]}));
     server = await startProductServer(stateRoot);
 });
 
@@ -59,8 +65,8 @@ const scene = (page: Page, id: string) => page.locator(`[data-titlebar-scene-swi
 const pane = (page: Page, name: string) => page.locator(`[data-causal-hub-pane="${name}"]`);
 const secretRow = (page: Page, name: string) => pane(page, "secrets").locator("[data-secret-row]", {hasText: name});
 
-async function openCausal(page: Page, tab: string): Promise<void> {
-    await page.goto(new URL("/?project=book", server.url).href);
+async function openCausal(page: Page, tab: string, project = "book"): Promise<void> {
+    await page.goto(new URL(`/?project=${project}`, server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", OPENING);
     await scene(page, "causal").click();
     await page.locator("[data-causal-hub-tabs]").getByRole("radio", {name: tab, exact: true}).click();
@@ -195,4 +201,63 @@ test("拍板：确认框看得见、点得到，勾上才能提交；定下以�
     await page.getByRole("button", {name: /^待定与约束/u}).first().click();
     await decided.click();
     await expect(list.locator("[data-decision-conclusion-text]")).toHaveText("第三卷塌");
+});
+
+test("有两章的作品：在缺省的第 2 章末尾头一次记知情，最初与第 1 章仍不知道；改、清除，刷新后都在", async ({page}) => {
+    await page.goto(new URL("/?project=story", server.url).href);
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true", OPENING);
+    await scene(page, "canon").click();
+    await createPerson(page, "沈栖");
+    await openCausal(page, "知情表", "story");
+    const secrets = pane(page, "secrets");
+    await secrets.locator("[data-secrets-create]").click();
+    await page.locator("[data-secrets-create-name] input, input[data-secrets-create-name]").first().fill("灯塔的钥匙");
+    await page.locator("[data-secrets-create-submit]").click();
+
+    const cell = secrets.locator("[data-secret-cell]");
+    const viewPoint = secrets.locator("[data-view-point]");
+    const save = page.locator("[data-knowing-save]");
+    const popover = page.locator("[data-knowing-popover]");
+    const degree = page.locator("[data-knowing-degree]");
+    /** 选好一处菜单就自己关上；换没换成看按钮上写的位置。 */
+    const lookAt = async (position: string, label: string): Promise<void> => {
+        await viewPoint.click();
+        await page.locator(`[data-position-value="${position}"]`).click();
+        await expect(page.locator("[data-view-point-menu]")).toHaveCount(0);
+        await expect(viewPoint).toContainText(label);
+    };
+
+    await expect(viewPoint).toContainText("第 2 章");
+    await expect(cell).toHaveText("不知道");
+    await cell.click();
+    await expect(page.locator("[data-knowing-scope]")).toContainText("在当前位置记变化");
+    await expect(page.locator("[data-knowing-clear]")).toHaveCount(0);
+    await save.click();
+    await expect(popover).toHaveCount(0);
+    await expect(cell).toContainText(/知道\s*第 2 章/u);
+
+    await openCausal(page, "知情表", "story");
+    await lookAt("1:end", "第 1 章末尾");
+    await expect(cell).toHaveText("不知道");
+    await lookAt("initial", "最初");
+    await expect(cell).toHaveText("不知道");
+    await lookAt("2:end", "第 2 章末尾");
+    await expect(cell).toContainText(/知道\s*第 2 章/u);
+
+    await cell.click();
+    await expect(save).toBeEnabled();
+    await choose(page, degree, "怀疑");
+    await save.click();
+    await expect(popover).toHaveCount(0);
+    await openCausal(page, "知情表", "story");
+    await lookAt("2:end", "第 2 章末尾");
+    await expect(cell).toContainText("怀疑");
+
+    await cell.click();
+    await page.locator("[data-knowing-clear]").click();
+    await expect(popover).toHaveCount(0);
+    await expect(cell).toHaveText("不知道");
+    await openCausal(page, "知情表", "story");
+    await lookAt("2:end", "第 2 章末尾");
+    await expect(cell).toHaveText("不知道");
 });

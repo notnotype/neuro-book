@@ -17,12 +17,15 @@ import type {Component} from "vue";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import type {ReadPosition} from "@notnotype/nb-canon/schema";
+
 import {definitionAt} from "nbook/manifest";
 import {canonNodeWorld} from "nbook/plugins/canon/testing/node-world";
 import type {CanonNodeWorld} from "nbook/plugins/canon/testing/node-world";
 import {pageStandIn} from "nbook/plugins/canon/testing/page-stand-in";
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {descriptor as storageDescriptor} from "nbook/plugins/storage/plugin";
@@ -31,7 +34,9 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {plotProjectPlugin} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {drafts} from "../testing/world";
+import type {PlotAuthorClient} from "./author";
 import type {DecisionsPageState, LedgerPageState, SecretsPageState} from "./pages";
+import SecretsPage from "./components/SecretsPage.vue";
 import {DECISIONS_PAGE, LEDGER_PAGE, plotBrowserPlugin, SECRETS_PAGE} from "./plugin";
 import {plotCatalogs} from "./text";
 import {createIntentQueue} from "./write-queue";
@@ -70,6 +75,18 @@ async function setup() {
         return {wrapper, state: context.state};
     };
     return {other, open};
+}
+
+/** 点开一个下拉、选里面的一项；已经选着的照样能点。 */
+async function pick(trigger: string, label: string): Promise<void> {
+    const root = document.querySelector<HTMLElement>(trigger)!;
+    const box = root.matches("[role='combobox']") ? root : root.querySelector<HTMLElement>("[role='combobox']")!;
+    box.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+    const option = () => [...document.querySelectorAll<HTMLElement>("[role='option']")].find((found) => found.textContent?.trim() === label);
+    await waitUntil(`下拉里有${label}`, () => option() !== undefined);
+    option()!.focus();
+    option()!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+    await waitUntil("下拉收起", () => option() === undefined);
 }
 
 function setInputValue(el: HTMLInputElement, value: string): void {
@@ -267,8 +284,63 @@ describe("伏笔账本与秘密矩阵写入", () => {
         // 重新打开并保存（原子启用 know + 记第 1 章知情）
         await wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).trigger("click");
         await waitUntil("知情浮层再次打开", () => document.querySelector("[data-knowing-save]") !== null);
-        document.querySelector<HTMLButtonElement>("[data-knowing-save]")!.click();
-        await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道"), {timeoutMs: 10_000});
+        const save = () => document.querySelector<HTMLButtonElement>("[data-knowing-save]");
+        await waitUntil("能保存", () => save()?.disabled === false);
+        save()!.click();
+        // “不知道”里也有“知道”两个字，连着章一起认。
+        await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道第 1 章"), {timeoutMs: 10_000});
+    });
+
+    const know = (extra: object, rows: readonly object[] = []) => ({know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: rows, 听过的说法: null}, ...extra}});
+    it.each([
+        {name: "没有模块", data: () => ({}), before: "none"},
+        {name: "模块停用着，留着一行", data: (sec: string) => know({enabled: false}, [{id: sec, 程度: "suspects", 备注: "旧的"}]), before: "suspects"},
+        {name: "模块去掉过，留着一行", data: (sec: string) => know({removed: true}, [{id: sec, 程度: "suspects", 备注: "旧的"}]), before: "suspects"},
+        {name: "模块去掉过又停用着，没有行", data: () => know({removed: true, enabled: false}), before: "none"},
+    ])("有章的作品，$name：在第 2 章记知道，前面的章与最初不变；第二次写没写成时照实报错，再点保存接着写成", async ({data, before}) => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:sec"}, after: drafts.point("tmp:sec", "塔顶的钥匙", null)},
+            {ref: {kind: "entry", id: "tmp:bob"}, after: drafts.person("tmp:bob", "鲍勃")},
+        ]);
+        const sec = ids["tmp:sec"]!;
+        const alice = (await publish(other.canon, [{ref: {kind: "entry", id: "tmp:alice"}, after: {...drafts.person("tmp:alice", "爱丽丝"), init: {name: "爱丽丝", aliases: [], summary: "", text: [], data: data(sec)}}}]))["tmp:alice"]!;
+        const page = await open<SecretsPageState>(SECRETS_PAGE);
+        const Page = page.wrapper.findComponent({name: "SecretsPage"});
+        // 第二次写在发出之前丢掉一次；第一次与其余的都是真的。
+        let lost = 0;
+        const given = Page.props() as {readonly reads: CanonReads; readonly client: PlotAuthorClient; readonly open: (id: string) => void};
+        const write = (async (method: string, input: unknown) => {
+            if (method !== "editEntries" || lost > 0) return (given.reads.write as (method: string, input: unknown) => Promise<unknown>)(method, input);
+            lost += 1;
+            return {ok: false, failure: {code: "write-failed"}};
+        }) as CanonReads["write"];
+        const reads = new Proxy(given.reads, {get: (target, key) => (key === "write" ? write : (Reflect.get(target, key) as unknown))});
+        const state = reactive<SecretsPageState>({...page.state, people: [alice], position: "2:end"});
+        const wrapper = mount(SecretsPage, {props: {reads, client: given.client, open: given.open, state}, global: {provide: provideText(port)}, attachTo: document.body});
+        cleanups.push(() => wrapper.unmount());
+        const cell = () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`);
+        const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+        const degreeAt = async (position: ReadPosition): Promise<unknown> => {
+            const read = await other.canon.call("entry", {id: alice, position, mode: "actual"});
+            if (!read.ok) throw new Error(JSON.stringify(read.failure));
+            const rows = read.value.view?.namespaces.know?.fields["知情"]?.value as Array<{id: string; 程度: string}> | null | undefined;
+            return rows?.find((row) => row.id === sec)?.程度 ?? "none";
+        };
+        await waitUntil("有爱丽丝的一格", () => cell().exists(), {timeoutMs: 10_000});
+
+        await cell().trigger("click");
+        await waitUntil("能保存", () => button("[data-knowing-save]")?.disabled === false);
+        // 留着的那一行会先填进“程度”，选成知道再存。
+        await pick("[data-knowing-degree]", "知道");
+        button("[data-knowing-save]")!.click();
+        await waitUntil("写明没有写进去", () => document.querySelector("[data-knowing-popover] [role='alert']")?.textContent?.includes("没有写进去") === true, {timeoutMs: 10_000});
+        expect(lost).toBe(1);
+        expect(await degreeAt({kind: "chapter", chapter: "2", edge: "end"})).toBe(before);
+        await waitUntil("不用先核对就能再保存", () => button("[data-knowing-save]")?.disabled === false, {timeoutMs: 10_000});
+        button("[data-knowing-save]")!.click();
+        await waitUntil("从第 2 章起知道", () => cell().text().includes("知道第 2 章"), {timeoutMs: 10_000});
+        expect([await degreeAt({kind: "initial"}), await degreeAt({kind: "chapter", chapter: "1", edge: "end"}), await degreeAt({kind: "chapter", chapter: "2", edge: "end"})]).toEqual([before, before, "knows"]);
     });
 
     it("还没有人记过知情、也没有主要角色：缺省就有人的列；记一条、清除、编辑秘密、删除秘密，刷新后仍是写进去的样子", async () => {

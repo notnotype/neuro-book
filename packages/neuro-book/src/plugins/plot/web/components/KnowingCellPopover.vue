@@ -2,15 +2,16 @@
 /**
  * “谁知道什么”矩阵的锚定浮层（docs/specs/plot/author-ui.md 输出 12–13）：
  * - `cell`：就地设置角色对某秘密的初始知情或在所选读取位置上新增知情变更；
- *   已有的一行只写改过的字段，“清除记录”去掉这一行（剧情里记成从这里起不再有，初始的从初值里拿掉）；若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时原子补建模块/行（经 `editEntries` 同修订落盘）；
+ *   已有的一行只写改过的字段，“清除记录”去掉这一行（剧情里记成从这里起不再有，初始的从初值里拿掉）；若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时先补上空模块、再从所选位置记这一条（两条修订）；
  * - `plan`：为该秘密新建揭示讲述（细纲讲述）或挂接待定决策。
  */
 import {computed, shallowRef, watch} from "vue";
 
-import type {ChapterItem, Decision, Entry, EntryOp, Mark, ReadPosition, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {ChapterItem, Decision, Entry, EntryOp, Mark, ReadPosition, StoryChangeDraft, TellingDraft} from "@notnotype/nb-canon/schema";
 import {Button, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
+import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {AuthorName} from "../../core/author/knowing";
@@ -263,9 +264,17 @@ const clearCell = async (): Promise<void> => {
     }
 };
 
+type Know = Entry["init"]["data"][string];
+/** 能写的“知道什么”模块：没有就是空的，停用或去掉过的开回来，原有的行、声明与版式都留着。 */
+const openKnow = (existing: Know | undefined, fields: Readonly<Record<string, unknown>> = {}): Know => {
+    const {removed: _removed, ...rest} = existing ?? {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {}};
+    return {...rest, enabled: true, fields: {知情: [], 听过的说法: null, ...rest.fields, ...fields}};
+};
+
 const saveCell = async (): Promise<void> => {
     if (props.target?.kind !== "cell" || saving.value || readOnly.value || props.stale || !ready.value) return;
     const {row, person} = props.target;
+    const position = props.position;
     setSaving(true);
     error.value = "";
     try {
@@ -280,20 +289,41 @@ const saveCell = async (): Promise<void> => {
         }
         const entry = cloneJson(read.value.object as Entry);
         const existingKnow = entry.init.data.know;
-        const prevRows = Array.isArray(existingKnow?.fields?.["知情"])
-            ? [...(existingKnow.fields["知情"] as Record<string, unknown>[])]
-            : [];
         const newRow = buildRow(row.point);
-        const puts: WriteRequest["puts"] = [];
-        const baseVersion = read.value.version;
-        const asStory = writeScope.value === "story" && props.position.kind === "chapter";
+        const title = text("secrets.knowingUpdatedTitle", {person: nameOf(person), secret: nameOf(row.point)});
+        const publishKnow = (know: Know, name: string) => props.reads.write("publish", {
+            request: {
+                requestId: `secret-know-${crypto.randomUUID()}`,
+                by: {kind: "author"},
+                what: "creative",
+                baseVersion: read.value.version,
+                title: name,
+                puts: [{ref: {kind: "entry", id: person}, after: {...entry, init: {...entry.init, data: {...entry.init.data, know}}}}],
+            },
+        });
 
-        if (asStory && props.position.kind === "chapter") {
-            const ops: EntryOp[] = [];
-            if (existingKnow === undefined || existingKnow.removed === true) {
-                ops.push({op: "component", entry: person, type: COMPONENT_IDS.knowing, action: "add", fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null}});
+        if (writeScope.value === "story" && position.kind === "chapter") {
+            let baseVersion = read.value.version;
+            let before = currentRow.value;
+            // 模块还不能写时分两次写：这一条不能跟着模块写进初值，那样从一开始、前面的每一章都成了知道；内核也不收同一批里新加的模块上的剧情变化
+            // （docs/specs/canon/revisions.md 输出 25 的 `created-in-batch`）。第二次没写成时留下的是空模块，再保存就只剩第二次。
+            const prepare = existingKnow === undefined || existingKnow.removed === true || !existingKnow.enabled;
+            if (prepare) {
+                const prepared = await publishKnow(openKnow(existingKnow), text("secrets.knowingPreparedTitle", {person: nameOf(person)}));
+                if (!prepared.ok) {
+                    error.value = writeFailureText(prepared.failure, text);
+                    return;
+                }
+                baseVersion = prepared.value.version;
+                // 开回来的模块可能早有这个秘密的一行，那就是改它，不是再加一行。
+                const now = await props.client.canonRead("entry", {id: person, position, mode: "actual"});
+                if (!now.ok) {
+                    failPrepared(baseVersion, now.failure);
+                    return;
+                }
+                before = rowOf(now.value.view?.namespaces.know?.fields?.["知情"]?.value, row.point) ?? null;
             }
-            const before = currentRow.value;
+            const ops: EntryOp[] = [];
             if (before !== null) {
                 // 只写改过的；选回空的写 null，不然旧的“他以为的”“谁告诉的”会留在新的程度后面。
                 for (const field of ROW_FIELDS) {
@@ -308,51 +338,21 @@ const saveCell = async (): Promise<void> => {
                 ops.push({op: "listAdd", at: {entry: person, path: "know.知情"}, element: newRow});
             }
             const res = await props.reads.write("editEntries", {
-                input: {
-                    requestId: `secret-know-${crypto.randomUUID()}`,
-                    by: {kind: "author"},
-                    what: "edit",
-                    baseVersion,
-                    title: text("secrets.knowingUpdatedTitle", {person: nameOf(person), secret: nameOf(row.point)}),
-                    intent: "story",
-                    position: props.position,
-                    ops,
-                },
+                input: {requestId: `secret-know-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", baseVersion, title, intent: "story", position, ops},
             });
             if (!res.ok) {
-                error.value = writeFailureText(res.failure, text);
+                if (prepare) failPrepared(baseVersion, res.failure);
+                else error.value = writeFailureText(res.failure, text);
                 return;
             }
             emit("update:open", false);
             return;
         }
-        const idx = prevRows.findIndex((item) => item.id === row.point);
-        if (idx >= 0) prevRows[idx] = newRow;
-        else prevRows.push(newRow);
-        entry.init = {
-            ...entry.init,
-            data: {
-                ...entry.init.data,
-                know: {
-                    type: COMPONENT_IDS.knowing,
-                    version: 1,
-                    enabled: true,
-                    fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null},
-                },
-            },
-        };
-        puts.push({ref: {kind: "entry", id: person}, after: entry});
-
-        const res = await props.reads.write("publish", {
-            request: {
-                requestId: `secret-know-${crypto.randomUUID()}`,
-                by: {kind: "author"},
-                what: "creative",
-                baseVersion,
-                title: text("secrets.knowingUpdatedTitle", {person: nameOf(person), secret: nameOf(row.point)}),
-                puts,
-            },
-        });
+        const rows = Array.isArray(existingKnow?.fields["知情"]) ? [...(existingKnow.fields["知情"] as Record<string, unknown>[])] : [];
+        const idx = rows.findIndex((item) => item.id === row.point);
+        if (idx >= 0) rows[idx] = newRow;
+        else rows.push(newRow);
+        const res = await publishKnow(openKnow(existingKnow, {知情: rows}), title);
         if (!res.ok) {
             error.value = writeFailureText(res.failure, text);
             return;
@@ -361,6 +361,12 @@ const saveCell = async (): Promise<void> => {
     } finally {
         setSaving(false);
     }
+};
+
+/** 模块写好了、这一条没写成。世界停在我们刚写的那一版时换上新快照，作者能直接再点保存；别处也改过的照旧先请他看一遍。 */
+const failPrepared = (version: number, failure: CanonFailure): void => {
+    if (props.reads.version.value === version) emit("recheck");
+    error.value = writeFailureText(failure, text);
 };
 
 const savePlan = async (): Promise<void> => {

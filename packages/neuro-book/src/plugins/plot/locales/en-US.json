@@ -295,6 +295,7 @@
         "decisionDueNone": "No due chapter",
         "decisionCandidatesLabel": "Candidates (one per line)",
         "createdTitle": "Create secret \"{{name}}\"",
+        "knowingPreparedTitle": "Start tracking what {{person}} knows",
         "knowingUpdatedTitle": "Update {{person}}'s knowledge of \"{{secret}}\"",
         "revealCreatedTitle": "Add reveal for \"{{secret}}\"",
         "decisionCreatedTitle": "Attach pending decision to \"{{secret}}\"",

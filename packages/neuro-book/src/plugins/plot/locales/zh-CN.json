@@ -295,6 +295,7 @@
         "decisionDueNone": "不设到期章",
         "decisionCandidatesLabel": "候选项（每行一条）",
         "createdTitle": "新建秘密「{{name}}」",
+        "knowingPreparedTitle": "给{{person}}开启“知道什么”",
         "knowingUpdatedTitle": "更新{{person}}对「{{secret}}」的知情",
         "revealCreatedTitle": "为「{{secret}}」添加揭示",
         "decisionCreatedTitle": "为「{{secret}}」挂接待定决策",
