@@ -4,6 +4,7 @@
         "tabsLabel": "打开的编辑器",
         "moreActions": "更多操作",
         "loading": "正在读取…",
+        "earlyTyping": "正文正在打开，现在敲的字会接到正文里",
         "dismiss": "关闭提示"
     },
     "tab": {

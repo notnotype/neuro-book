@@ -24,6 +24,7 @@ import type {LinkTap} from "nbook/plugins/files/testing/tap";
 import {CODE_EDITOR, MARKDOWN_EDITOR} from "./shared/contracts";
 import {editorText} from "./shared/text";
 import {editorTestText, reasonText} from "./testing/text";
+import {NO_TAB} from "./web/early-typing";
 import {createEditorArea} from "./web/area";
 import {BINARY_TAB_EDITOR, completedBuiltinEditors, catalogOf} from "./web/editors";
 import type {EditorCatalog} from "./web/editors";
@@ -1081,6 +1082,93 @@ describe("Spec workbench.editor 输出 29：继续写作", () => {
         at.area.notify(editorText("notice.continueOutsideProject", {address: "user://x.md"}));
         expect(noticeText(at.area)).toBe("不能打开 user://x.md：继续写作只能打开项目里的文件");
         expect(noticeText(at.area, "en-US")).toBe("Cannot open user://x.md: only files in the project can be opened to continue writing");
+    });
+});
+
+describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字", () => {
+    /** 记下聚焦与写进来的字的控件。 */
+    const typist = (calls: string[], name = ""): EditorControlHandle => ({focus: () => void calls.push(`${name}focus`), insertText: (text) => void calls.push(`${name}${text}`), flushPendingChange: () => undefined});
+
+    it("打开一章等正文时敲的字收着，正文与控件到了先聚焦再写进去，只写一次", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        const tab = activeTabId(at);
+        expect(at.area.early.target.value).toBe(tab);
+        at.area.early.write(tab, "抢先");
+        at.area.registerTabHandle(tab, MARKDOWN_EDITOR, typist(calls));
+        at.clock.advance(0);
+        expect(calls).toEqual([]);
+        await ready(at);
+        at.clock.advance(0);
+        expect(calls).toEqual(["focus", "抢先"]);
+        expect(at.area.early.target.value).toBeNull();
+        at.clock.advance(1000);
+        expect(calls).toHaveLength(2);
+    });
+
+    it("还在查地址时（hold）敲的字归随后打开的标签；没打开成就丢掉，不串到以后打开的标签", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        const release = at.area.early.hold();
+        expect(at.area.early.target.value).toBe(NO_TAB);
+        at.area.early.write(NO_TAB, "先");
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        const tab = activeTabId(at);
+        release();
+        expect(at.area.early.textOf(tab)).toBe("先");
+        at.area.early.write(tab, "先敲");
+        at.area.registerTabHandle(tab, MARKDOWN_EDITOR, typist(calls));
+        await ready(at);
+        at.clock.advance(0);
+        expect(calls).toEqual(["focus", "先敲"]);
+
+        const abandoned = at.area.early.hold();
+        at.area.early.write(NO_TAB, "没人要");
+        abandoned();
+        expect(at.area.early.target.value).toBeNull();
+        at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
+        expect(at.area.early.textOf(activeTabId(at))).toBe("");
+    });
+
+    it("等的时候又去了别的标签：字仍写进它自己的那一章，不抢焦点；标签关了就跟着丢", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        const first = activeTabId(at);
+        at.area.early.write(first, "给 a 的");
+        at.area.registerTabHandle(first, MARKDOWN_EDITOR, typist(calls, "a:"));
+        at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
+        const second = activeTabId(at);
+        at.area.registerTabHandle(second, MARKDOWN_EDITOR, typist(calls, "b:"));
+        await ready(at);
+        at.clock.advance(0);
+        await until(at, "a 收到字", () => calls.includes("a:给 a 的"));
+        expect(calls.toSorted()).toEqual(["a:给 a 的", "b:focus"]);
+
+        at.area.open("project://c.md", {mode: "permanent", reveal: "cursor"});
+        const third = activeTabId(at);
+        at.area.early.write(third, "丢");
+        await at.area.close(third);
+        at.clock.advance(0);
+        expect(at.area.early.textOf(third)).toBe("");
+    });
+
+    it("输入法正在组字时不拿走焦点，这个词落下来再交", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        const tab = activeTabId(at);
+        at.area.registerTabHandle(tab, MARKDOWN_EDITOR, typist(calls));
+        at.area.early.composing.value = true;
+        at.area.early.write(tab, "yu");
+        await ready(at);
+        at.clock.advance(100);
+        expect(calls).toEqual([]);
+        at.area.early.write(tab, "雨");
+        at.area.early.composing.value = false;
+        at.clock.advance(0);
+        expect(calls).toEqual(["focus", "雨"]);
     });
 });
 

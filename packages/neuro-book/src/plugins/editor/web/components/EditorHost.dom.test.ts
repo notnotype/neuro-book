@@ -7,7 +7,7 @@
 
 import {mount} from "@vue/test-utils";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import {shallowRef} from "vue";
+import {nextTick, shallowRef} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
@@ -18,6 +18,7 @@ import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {CloseChoice, CloseDialog, EditorArea, WindowCloseChoice, WindowCloseDialog} from "../area";
 import {editorText} from "../../shared/text";
+import {createEarlyTyping, NO_TAB} from "../early-typing";
 import {saveFailureText} from "../documents/save-outcome";
 import {editorCatalogs} from "../text";
 import EditorHost from "./EditorHost.vue";
@@ -33,7 +34,10 @@ function fakeArea() {
     const dialog = shallowRef<CloseDialog | null>(null);
     const windowDialog = shallowRef<WindowCloseDialog | null>(null);
     const answers: Array<CloseChoice | WindowCloseChoice> = [];
+    const pending = shallowRef<string | null>(null);
     const area = {
+        early: createEarlyTyping(() => pending.value),
+        focused: shallowRef(false),
         dialog,
         windowDialog,
         focusLeft: () => undefined,
@@ -54,7 +58,7 @@ function fakeArea() {
     text.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     const wrapper = mount(EditorHost, {props: {area: area as unknown as EditorArea}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: text.port}}});
     cleanups.push(() => wrapper.unmount());
-    return {area, answers, text: (value: Text): string => text.port.t(value)};
+    return {area, pending, answers, text: (value: Text): string => text.port.t(value)};
 }
 
 const buttonsIn = (selector: string): string[] => [...document.body.querySelectorAll<HTMLButtonElement>(`${selector} button`)].map((button) => button.textContent?.trim() ?? "");
@@ -69,6 +73,52 @@ const askTab = (area: ReturnType<typeof fakeArea>["area"], saveable = true) => {
 const askWindow = (area: ReturnType<typeof fakeArea>["area"], value: Partial<WindowCloseDialog> = {}) => {
     area.windowDialog.value = {kind: "ask", documents: [{path: "project://notes/a.md", problem: null, conflict: false}], unconfirmed: false, more: 0, saveable: true, ...value};
 };
+
+describe("EditorHost：正文还没读出来就先敲的字", () => {
+    const box = (): HTMLTextAreaElement => document.querySelector("[data-editor-early-typing]")!;
+    const type = (text: string): void => {
+        box().value += text;
+        box().dispatchEvent(new Event("input"));
+    };
+
+    it("要收的时候焦点进输入框，敲的字归等着的标签；换成标签时不清掉正在敲的，取走以后清空", async () => {
+        const {area, pending} = fakeArea();
+        const release = area.early.hold();
+        await nextTick();
+        expect(document.activeElement).toBe(box());
+        type("先");
+        area.early.adopt("t1");
+        pending.value = "t1";
+        release();
+        await nextTick();
+        expect(box().value).toBe("先");
+        type("敲");
+        expect(area.early.textOf("t1")).toBe("先敲");
+        expect(area.early.textOf(NO_TAB)).toBe("");
+        expect(area.early.take("t1")).toBe("先敲");
+        expect(box().value).toBe("");
+        type("还在敲");
+        expect(area.early.textOf("t1")).toBe("还在敲");
+    });
+
+    it("没打开成时焦点还给原来的地方；作者正在别处的输入框里打字时不抢", async () => {
+        const {area} = fakeArea();
+        const tree = document.createElement("button");
+        const search = document.createElement("input");
+        document.body.append(tree, search);
+        tree.focus();
+        const release = area.early.hold();
+        await nextTick();
+        expect(document.activeElement).toBe(box());
+        release();
+        await nextTick();
+        expect(document.activeElement).toBe(tree);
+        search.focus();
+        area.early.hold();
+        await nextTick();
+        expect(document.activeElement).toBe(search);
+    });
+});
 
 describe("EditorHost：关标签的询问", () => {
     it("取消、不保存、保存各答各的；“不保存”是第三个出口，按钮依次是取消、不保存、保存", async () => {

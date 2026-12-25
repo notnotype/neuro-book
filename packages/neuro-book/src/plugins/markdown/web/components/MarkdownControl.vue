@@ -686,12 +686,31 @@ const handle: EditorControlHandle = {
     outline,
     revealHeading,
     // 不滚动：Tiptap 缺省聚焦后滚到光标，会把切回、重新打开时恢复好的视野拉走（输出 10、74）。
-    focus: () => editor?.commands.focus(null, {scrollIntoView: false}),
+    // Tiptap 的 `focus` 下一帧才真的聚焦，这中间敲的字会丢，所以先直接聚焦视图。
+    focus: () => {
+        editor?.view.focus();
+        editor?.commands.focus(null, {scrollIntoView: false});
+    },
+    insertText: (text) => {
+        if (editor === null || bound === null || props.readonly) return;
+        const chain = editor.chain();
+        text.split("\n").forEach((line, index) => {
+            if (index > 0) chain.splitBlock();
+            if (line !== "") chain.command(({tr}) => {
+                tr.insertText(line);
+                return true;
+            });
+        });
+        chain.run();
+    },
     undo: () => editor?.commands.undo(),
     redo: () => editor?.commands.redo(),
     flushPendingChange: commitNow,
     rememberCursor,
-    revealEnd: () => editor?.commands.focus("end"),
+    revealEnd: () => {
+        editor?.view.focus();
+        editor?.commands.focus("end");
+    },
     revealRange: (from, to) => {
         if (editor === null) return;
         const doc = editor.state.doc;

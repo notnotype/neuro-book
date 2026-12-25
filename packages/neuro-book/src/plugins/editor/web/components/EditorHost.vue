@@ -2,12 +2,13 @@
 /** 编辑器区级的东西（同名 .md）：无布局，工作台挂一次。关闭询问、标签的拖动，以及看焦点有没有离开编辑器区。组的键位、提示条在 `EditorGroup`。 */
 import {AlertDialog, Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, onBeforeUnmount, onMounted} from "vue";
+import {computed, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
 
 import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
 
 import type {EditorArea} from "../area";
 import {saveProblemLine} from "../documents/save-outcome";
+import {NO_TAB} from "../early-typing";
 import {fileLabel} from "../tab-label";
 import type {EditorPageSource} from "../pages";
 import {createEditorTabDrag} from "../tab-drag";
@@ -36,6 +37,45 @@ const onDocumentFocusIn = (event: FocusEvent): void => {
 onMounted(() => document.addEventListener("focusin", onDocumentFocusIn));
 onBeforeUnmount(() => document.removeEventListener("focusin", onDocumentFocusIn));
 
+/**
+ * 先敲的字（`../early-typing.ts`）：编辑器区说要收时把焦点放进看不见的输入框。作者正在别处打字（对话框、搜索框、改名）时不抢；
+ * 正文到了由编辑器区把焦点交给控件，这里不用收。
+ */
+const early = useTemplateRef<HTMLTextAreaElement>("early");
+let earlyTarget: string | null = null;
+let returnTo: HTMLElement | null = null;
+const typingElsewhere = (): boolean => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active.closest(EDITOR_GROUP_ROOTS) !== null || !active.checkVisibility()) return false;
+    return active.isContentEditable || active.matches("input, textarea, select") || active.closest("[role='dialog'], [role='alertdialog'], [role='menu']") !== null;
+};
+watch(() => props.area.early.target.value, (target, previous) => {
+    const box = early.value;
+    if (box === null) return;
+    if (target === null) {
+        // 没打开成（`hold` 放掉、没有标签接手）：焦点还给原来的地方。
+        if (previous === NO_TAB && document.activeElement === box) returnTo?.focus({preventScroll: true});
+        returnTo = null;
+        return;
+    }
+    // 还没有标签时敲的字已经归了这个标签，输入框里的内容不用换（换了会打断组字）。
+    if (!(earlyTarget === NO_TAB && previous === NO_TAB)) box.value = props.area.early.textOf(target);
+    earlyTarget = target;
+    if (document.activeElement === box || typingElsewhere()) return;
+    if (previous === null) returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    box.focus({preventScroll: true});
+}, {flush: "post"});
+watch(() => props.area.early.taken.value, () => {
+    if (early.value !== null) early.value.value = "";
+}, {flush: "sync"});
+const onEarlyInput = (): void => {
+    if (earlyTarget !== null && early.value !== null) props.area.early.write(earlyTarget, early.value.value);
+};
+const onEarlyComposition = (composing: boolean): void => {
+    onEarlyInput();
+    props.area.early.composing.value = composing;
+};
+
 const dialog = computed(() => props.area.dialog.value);
 // 桌面窗口关闭前的询问（输出 66）：与关标签的询问分开，两者不会同时开着（关窗询问开始时先收掉关标签的）。
 const windowDialog = computed(() => props.area.windowDialog.value);
@@ -45,6 +85,21 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
 </script>
 
 <template>
+    <!-- 替还没读出来的正文收字：要能聚焦、能用输入法，所以是真的输入框，只是看不见，也不在 Tab 序里。 -->
+    <textarea
+        ref="early"
+        class="sr-only"
+        tabindex="-1"
+        autocomplete="off"
+        spellcheck="false"
+        :aria-label="t('area.earlyTyping')"
+        data-editor-early-typing
+        @focus="area.focused.value = true"
+        @input="onEarlyInput"
+        @compositionstart="onEarlyComposition(true)"
+        @compositionend="onEarlyComposition(false)"
+        @blur="area.early.composing.value = false"
+    ></textarea>
     <!-- 关标签的询问：取消、不保存、保存三个出口；没有“保存”（`saveable === false`）时“不保存”顶上确认的位置 -->
     <AlertDialog
         :open="dialog !== null"

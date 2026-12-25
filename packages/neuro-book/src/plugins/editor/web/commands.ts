@@ -60,8 +60,8 @@ const OPEN_ARGS = Type.Object({
     mode: Type.Union([Type.Literal("preview"), Type.Literal("permanent")]),
     /** 编辑器 id（docs/specs/workbench/editor.md 输出 38）；缺省按输出 37 的顺序选。 */
     editor: Type.Optional(Type.String({minLength: 1})),
-    /** 打开后把光标放到末尾（docs/specs/workbench/editor.md 输出 29）。 */
-    reveal: Type.Optional(Type.Literal("end")),
+    /** 打开后把焦点交给正文（docs/specs/workbench/editor.md 输出 29）：`end` 光标放到末尾，`cursor` 放回这个标签记着的位置。 */
+    reveal: Type.Optional(Type.Union([Type.Literal("end"), Type.Literal("cursor")])),
     /** 在哪一组打开：组 id，或 `side`（活动组右侧）；缺省活动组（输出 35）。 */
     group: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});

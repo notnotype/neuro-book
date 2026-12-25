@@ -27,6 +27,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "area.label": {"zh-CN": "编辑器", "en-US": "Editor"},
     "area.tabsLabel": {"zh-CN": "打开的编辑器", "en-US": "Open editors"},
     "area.moreActions": {"zh-CN": "更多操作", "en-US": "More Actions"},
+    "area.earlyTyping": {"zh-CN": "正文正在打开，现在敲的字会接到正文里", "en-US": "The text is still opening; what you type now goes into it"},
     "tab.close": {"zh-CN": "关闭 {name}", "en-US": "Close {name}"},
     "tab.unpin": {"zh-CN": "取消固定 {name}", "en-US": "Unpin {name}"},
     "tab.all": {"zh-CN": "全部标签", "en-US": "All Tabs"},

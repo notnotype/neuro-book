@@ -4,6 +4,7 @@
         "tabsLabel": "Open editors",
         "moreActions": "More Actions",
         "loading": "Reading…",
+        "earlyTyping": "The text is still opening; what you type now goes into it",
         "dismiss": "Dismiss"
     },
     "tab": {

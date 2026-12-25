@@ -244,6 +244,7 @@ const handle: EditorControlHandle = {
     position,
     language,
     focus: () => editor?.focus(),
+    insertText: (text) => editor?.trigger("nbook", "type", {text}),
     undo: () => editor?.trigger("nbook", "undo", null),
     redo: () => editor?.trigger("nbook", "redo", null),
     flushPendingChange: () => undefined,

@@ -18,7 +18,7 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, editorTypingKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -214,7 +214,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
-        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
+        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: editorTypingKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
         provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
@@ -417,11 +417,19 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const path = chapterFileName(await listBinder(files.instance) ?? [], chapter);
                 return path === undefined ? null : binderAddress(path);
             };
-            const openChapter = async (chapter: string, aside = false): Promise<boolean> => {
-                const address = await chapterAddress(chapter);
-                if (address === null) return false;
-                execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(aside ? {group: "side"} : {})});
-                return true;
+            // 打开一章就是要写它：焦点交给正文。查地址、建文件、读正文都要一会儿，从点下去起敲的字由编辑器收着，正文到了接上。
+            const typing = await context.services.resolve(editorTypingKey);
+            const holdTyping = (): (() => void) => (typing.status === "resolved" ? typing.instance.hold() : () => undefined);
+            const openChapter = async (chapter: string, aside = false, focus = true): Promise<boolean> => {
+                const release = focus ? holdTyping() : () => undefined;
+                try {
+                    const address = await chapterAddress(chapter);
+                    if (address === null) return false;
+                    const opened = await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(focus ? {reveal: "cursor"} : {}), ...(aside ? {group: "side"} : {})});
+                    return opened?.ok !== false;
+                } finally {
+                    release();
+                }
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
             // 还原的对话框：第一次有人要还原时才挂上（才建读取层），之后留着，关的时候有收起的动画。
@@ -466,10 +474,15 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const untitled = (index: number): string => textPort.t(canonText("chapterOutline.untitled", {index}));
                 // 读不到章表时不给名字，由写入的一方取缺省的。
                 const title = read.ok ? freeOrdinalName(read.value.items.length + 1, read.value.items.map((item) => item.title ?? untitled(item.index)), untitled) : "";
-                const created = await source.createChapter(title, null);
-                if (!created.ok) return {ok: false, code: "execution-error", reason: created.reason};
-                if (created.chapter !== undefined && !(await openChapter(created.chapter))) return {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
-                return {ok: true, value: {chapter: created.chapter ?? null}};
+                const release = holdTyping();
+                try {
+                    const created = await source.createChapter(title, null);
+                    if (!created.ok) return {ok: false, code: "execution-error", reason: created.reason};
+                    if (created.chapter !== undefined && !(await openChapter(created.chapter))) return {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
+                    return {ok: true, value: {chapter: created.chapter ?? null}};
+                } finally {
+                    release();
+                }
             };
             /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
             const todayAdded = (): number | null => {
