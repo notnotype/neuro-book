@@ -13,8 +13,9 @@ import {contextTable} from "nbook/plugins/commands/shared/context-keys";
 import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
 
 import {CODE_EDITOR, MARKDOWN_EDITOR} from "./shared/contracts";
-import type {EditorTitleItemDeclaration} from "./shared/contracts";
+import type {EditorControlHandle, EditorTitleItemDeclaration} from "./shared/contracts";
 import {REOPEN_WITH_COMMAND, SPLIT_RIGHT_COMMAND} from "./web/commands";
+import {BUILTIN_CATALOG} from "./web/editors";
 import {createEditorGroups} from "./web/groups/groups";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {TOGGLE_COMMENT_MARGIN_COMMAND} from "./web/editing-commands";
@@ -22,6 +23,7 @@ import {createEditorTitleActions} from "./web/title-actions";
 import {BADGE_EXTRA_PX, titleModelFor} from "nbook/ui/menus/title-actions";
 import {testTextPort} from "nbook/shared/testing/text-port";
 import {editorCatalogs} from "./web/text";
+import {editorText} from "./shared/text";
 
 /** 窗口同款的翻译端口，登记了编辑器的目录（严格模式：缺键直接抛错）。 */
 const zh = testTextPort("zh-CN", {"nbook.editor": editorCatalogs});
@@ -44,8 +46,10 @@ function setup(items: ReadonlyArray<{readonly id: string; readonly declaration: 
         if (!registered.ok) throw new Error(registered.reason);
     }
     const groups = createEditorGroups(createMemoryEditorPanels());
-    const titles = createEditorTitleActions({area: () => ({groups}), commands, state: {read: () => ({status: "undeclared"})}, items: () => items, platform: "other"});
-    return {titles, groups, calls};
+    const comments = new Set<string>();
+    const area = {groups, editors: BUILTIN_CATALOG, handleOf: (group: string) => (comments.has(group) ? {comments: {count: ref(3)}} as unknown as EditorControlHandle : null)};
+    const titles = createEditorTitleActions({area: () => area, commands, state: {read: () => ({status: "undeclared"})}, items: () => items, platform: "other"});
+    return {titles, groups, calls, comments};
 }
 
 const keys = (entries: ReadonlyArray<{readonly key: string}>) => entries.map((entry) => entry.key);
@@ -67,6 +71,25 @@ describe("编辑区标题的动作（editor.md 输出 34）", () => {
         expect(keys(titles.current(zh)!.model(4).buttons)).toEqual(["own:split-right"]);
         groups.openPage("page://nbook.projects.welcome");
         expect(keys(titles.current(zh)!.model(4).buttons)).toEqual(["own:split-right"]);
+    });
+
+    it("不活动的组有自己的按钮，按它自己的活动标签决定；页面标签上拆分不可用，说的是页面拆不了", () => {
+        const {titles, groups} = setup([preview()]);
+        groups.open("project://a.md", {mode: "permanent", editor: MARKDOWN_EDITOR});
+        const left = groups.activeGroup.value;
+        const right = groups.split(groups.activeTab()!.id, "right")!;
+        groups.openPage("page://nbook.projects.welcome");
+        expect(groups.activeGroup.value).not.toBe(left);
+        expect(titles.current(zh, left)!.group).toBe(left);
+        expect(keys(titles.current(zh, left)!.model(4).buttons)).toEqual(["own:split-right", "acme.preview.button"]);
+        expect(titles.current(zh, left)!.model(4).buttons.map((entry) => entry.disabledReason)).toEqual([null, null]);
+        // 活动组此刻是欢迎页。
+        const active = titles.current(zh, groups.activeGroup.value)!.model(4);
+        expect(keys(active.buttons)).toEqual(["own:split-right"]);
+        expect(active.buttons[0]!.disabledReason).toBe(zh.t(editorText("refusal.pageSplit")));
+        expect(right).toBeDefined();
+        // 预览里新拆出的组还不在布局里。
+        expect(titles.current(zh, "ghost")).toBeNull();
     });
 
     it("context resource 的项收到点下去时活动标签的地址；活动标签不是文件时不执行；编辑器自己的动作参数是 {}", async () => {
@@ -112,11 +135,9 @@ describe("批注页边的开关（markdown-editing.md 输出 33）", () => {
             if (!registered.ok) throw new Error(registered.reason);
         }
         const groups = createEditorGroups(createMemoryEditorPanels());
-        const activeHandle = {get value() {
-            return hasComments.value ? {comments: {count}} : {};
-        }};
+        const handleOf = (): unknown => (hasComments.value ? {comments: {count}} : {});
         const titles = createEditorTitleActions({
-            area: () => ({groups, activeHandle} as never),
+            area: () => ({groups, handleOf} as never),
             commands,
             state: {read: (key: string) => (key === "nbook.editor/commentMargin" ? {status: "ready", value: margin.value} : {status: "undeclared"})} as never,
             items: () => [],

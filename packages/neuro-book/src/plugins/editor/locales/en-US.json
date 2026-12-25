@@ -520,7 +520,7 @@
             "reason": "The active tab has no breadcrumbs"
         },
         "active": {
-            "reason": "There is no active editor"
+            "reason": "No file is open in the current tab"
         },
         "writable": {
             "reason": "The active editor is read-only"

@@ -35,6 +35,8 @@ const props = withDefaults(defineProps<{
     label: string;
     /** 分区，按给定顺序一行一个。缺省一个分区，放不下时按 `overflow`。 */
     partitions?: ReadonlyArray<TabStripPartition>;
+    /** 几个分区接着排、一起折行，不各占一行；每个分区的 `layout` 不再起作用。缺省关。 */
+    flow?: boolean;
     overflow?: "scroll" | "wrap" | "adapt";
     /** `adapt` 的截断宽度。 */
     maxItemWidth?: number;
@@ -54,7 +56,7 @@ const props = withDefaults(defineProps<{
     animateMoves?: boolean;
     /** 宿主自己算每个标签多宽（像素，含 `action`）；不给的标签按内容。 */
     widthOf?: (id: string) => number | undefined;
-}>(), {widthOf: undefined, placeholder: null, animateMoves: false, partitions: undefined, overflow: "scroll", maxItemWidth: 96, moreLabel: "", moreIconClass: "", dragHint: "", tabIdOf: undefined, panelIdOf: undefined});
+}>(), {widthOf: undefined, placeholder: null, animateMoves: false, flow: false, partitions: undefined, overflow: "scroll", maxItemWidth: 96, moreLabel: "", moreIconClass: "", dragHint: "", tabIdOf: undefined, panelIdOf: undefined});
 
 const emit = defineEmits<{
     (event: "activate", id: string): void;
@@ -110,7 +112,7 @@ const rows = computed(() => {
         return props.partitions.map((partition) => ({
             id: partition.id,
             partition: partition.id,
-            layout: partition.layout,
+            layout: props.flow ? ("wrap" as const) : partition.layout,
             items: props.items.filter((item) => (item.partition ?? first) === partition.id),
         }));
     }
@@ -304,7 +306,7 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus(), reveal});
 </script>
 
 <template>
-    <div ref="rootEl" class="nb-tab-strip" data-tab-strip @pointerenter="emit('hover', true)" @pointerleave="emit('hover', false)" :data-tabs-level="adaptive ? adapt.level : undefined">
+    <div ref="rootEl" class="nb-tab-strip" data-tab-strip :data-tab-flow="flow ? '' : undefined" @pointerenter="emit('hover', true)" @pointerleave="emit('hover', false)" :data-tabs-level="adaptive ? adapt.level : undefined">
         <div ref="listEl" role="tablist" :aria-label="label" class="nb-tab-strip__list" @keydown="onKeydown" @wheel="onWheel" @scroll.capture.passive="markEdges">
             <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout" @enter="onEnter">
                 <div
@@ -413,6 +415,17 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus(), reveal});
 .nb-tab-strip__row[data-layout="wrap"] {
     flex-wrap: wrap;
     overflow-x: hidden;
+}
+
+/* 接着排：每个分区的盒子不占位，标签直接排在标签区里折行。分区还在 DOM 里，插入位照样按分区算。 */
+.nb-tab-strip[data-tab-flow] .nb-tab-strip__list {
+    flex-flow: row wrap;
+    align-content: flex-start;
+    isolation: isolate;
+}
+
+.nb-tab-strip[data-tab-flow] .nb-tab-strip__row {
+    display: contents;
 }
 
 .nb-tab-frame {

@@ -138,11 +138,12 @@ describe("EditorTabBar", () => {
         expect(tab(wrapper, "p1").text()).toBe("大纲.md（已固定）");
     });
 
-    it("多行：固定标签单独一行；没有固定标签时只有普通的一行；关闭、图钉与键盘照旧", async () => {
+    it("多行：固定标签排在最前、普通标签接着排；没有固定标签时只有普通的；关闭、图钉与键盘照旧", async () => {
         const tabs = [item("p1", "大纲.md", {pinned: true}), item("t1", "a.md", {active: true}), item("t2", "b.md")];
         const wrapper = bar(tabs, true);
         const rows = () => wrapper.findAll("[data-tab-row]").map((row) => [row.attributes("data-tab-row"), row.findAll("[data-editor-tab]").map((node) => node.attributes("data-editor-tab"))]);
         expect(rows()).toEqual([["pinned", ["p1"]], ["normal", ["t1", "t2"]]]);
+        expect(wrapper.attributes("data-tab-flow")).toBe("");
         await wrapper.get("[data-editor-tab-unpin=\"p1\"]").trigger("click");
         await wrapper.get("[data-editor-tab-close=\"t2\"]").trigger("click");
         await tab(wrapper, "t1").trigger("keydown", {key: "ArrowRight"});

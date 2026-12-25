@@ -377,9 +377,9 @@ export const editorBrowserPlugin: PluginDefinition = {
             };
             const titles = createEditorTitleActions({area: () => session.area.value, commands, state: context.services.require(publicStateKey), items: () => titleItems.items(), platform});
             // 命令增减不经响应式通知：标题动作在渲染与组的 computed 里求值时都读一次版本号。
-            const titleActions = () => {
+            const titleActions = (groupId: string) => {
                 void commandsVersion.value;
-                const current = titles.current(text);
+                const current = titles.current(text, groupId);
                 return current === null ? null : {...current, model: (maxButtons: number) => {
                     void commandsVersion.value;
                     return current.model(maxButtons);
@@ -448,12 +448,12 @@ export const editorBrowserPlugin: PluginDefinition = {
                             setup: (props) => () => {
                                 const currentArea = session.area.value;
                                 if (currentArea === null) return null;
-                                const title = titleActions();
+                                const title = titleActions(props.panelId);
                                 const group = currentArea.groups.shown.value.find((candidate) => candidate.id === props.panelId);
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {

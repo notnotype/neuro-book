@@ -16,7 +16,7 @@ import {applyLayoutDrop, enumerateDropCandidates, findTab, isFloating, isPanelSh
 import type {GridDropPoint, GridDropRect, GridExtent, GridFloatInput, GridOrientation, GridRect} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutDropAction, LayoutDropCandidate, LayoutDropInput, LayoutDropPanelGeometry, LayoutDropSector, LayoutDropSectorId, LayoutDropSource, LayoutFloatRect, LayoutPolicy, LayoutProjectionOptions, LayoutSource, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createLiveDragSession} from "@notnotype/nb-layout/vue";
-import {measureTabStrip, scrolledTabStrip, tabStripInsertionIn, tabStripStopInsertions} from "@notnotype/nb-workbench-layout/vue";
+import {measureTabStrip, scrolledTabStrip, tabRowRect, tabStripInsertionIn, tabStripStopInsertions} from "@notnotype/nb-workbench-layout/vue";
 import type {DragSession, LiveDrag, LiveDragHost, LiveDragState, LiveGrid} from "@notnotype/nb-layout/vue";
 import type {TabStripHeld, TabStripSnapshot} from "@notnotype/nb-workbench-layout/vue";
 
@@ -408,7 +408,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         const container = tabHeadOf(at.panel, options.doc().panels[at.panel]?.role === "editor");
         const element = container?.querySelector<HTMLElement>(`[data-panel-tab="${escape(tab)}"]`) ?? null;
         const frame = element?.parentElement ?? null;
-        const bounds = rectOf(element?.closest("[data-tab-row]"));
+        const bounds = element === null ? null : tabRowRect(element);
         return frame === null || bounds === null ? null : {frame, bounds, vertical: false};
     }
     function releaseSorted(frame: HTMLElement): void {

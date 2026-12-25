@@ -520,7 +520,7 @@
             "reason": "活动标签没有面包屑"
         },
         "active": {
-            "reason": "没有活动的编辑器"
+            "reason": "当前没有打开着的文件"
         },
         "writable": {
             "reason": "活动的编辑器是只读的"
