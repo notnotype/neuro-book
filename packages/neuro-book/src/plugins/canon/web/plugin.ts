@@ -22,7 +22,7 @@ import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_T
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
-import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -419,16 +419,24 @@ export const canonBrowserPlugin: PluginDefinition = {
             };
             // 打开一章就是要写它：焦点交给正文。查地址、建文件、读正文都要一会儿，从点下去起敲的字由编辑器收着，正文到了接上。
             const typing = await context.services.resolve(editorTypingKey);
-            const holdTyping = (): (() => void) => (typing.status === "resolved" ? typing.instance.hold() : () => undefined);
-            const openChapter = async (chapter: string, aside = false, focus = true): Promise<boolean> => {
-                const release = focus ? holdTyping() : () => undefined;
+            const holdTyping = (): EditorTypingHold => (typing.status === "resolved" ? typing.instance.hold() : {expect: () => undefined, release: () => undefined});
+            /** 上一次要焦点的打开。连着点两章时按点的先后打开：地址谁先查到不一定，最后停在后点的那一章。 */
+            let opening: Promise<unknown> = Promise.resolve();
+            const openChapter = async (chapter: string, aside = false, focus = true, held: EditorTypingHold | null = null): Promise<boolean> => {
+                const hold = held ?? (focus ? holdTyping() : null);
+                const before = opening;
+                const settled = Promise.withResolvers<null>();
+                if (focus) opening = settled.promise;
                 try {
                     const address = await chapterAddress(chapter);
+                    if (focus) await before;
                     if (address === null) return false;
+                    hold?.expect(address);
                     const opened = await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(focus ? {reveal: "cursor"} : {}), ...(aside ? {group: "side"} : {})});
                     return opened?.ok !== false;
                 } finally {
-                    release();
+                    hold?.release();
+                    settled.resolve(null);
                 }
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
@@ -474,14 +482,14 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const untitled = (index: number): string => textPort.t(canonText("chapterOutline.untitled", {index}));
                 // 读不到章表时不给名字，由写入的一方取缺省的。
                 const title = read.ok ? freeOrdinalName(read.value.items.length + 1, read.value.items.map((item) => item.title ?? untitled(item.index)), untitled) : "";
-                const release = holdTyping();
+                const hold = holdTyping();
                 try {
                     const created = await source.createChapter(title, null);
                     if (!created.ok) return {ok: false, code: "execution-error", reason: created.reason};
-                    if (created.chapter !== undefined && !(await openChapter(created.chapter))) return {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
+                    if (created.chapter !== undefined && !(await openChapter(created.chapter, false, true, hold))) return {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
                     return {ok: true, value: {chapter: created.chapter ?? null}};
                 } finally {
-                    release();
+                    hold.release();
                 }
             };
             /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */

@@ -8,7 +8,7 @@ import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
 
 import type {EditorArea} from "../area";
 import {saveProblemLine} from "../documents/save-outcome";
-import {NO_TAB} from "../early-typing";
+import {isHold} from "../early-typing";
 import {fileLabel} from "../tab-label";
 import type {EditorPageSource} from "../pages";
 import {createEditorTabDrag} from "../tab-drag";
@@ -70,19 +70,21 @@ watch(() => props.area.early.target.value, (target, previous) => {
     if (box === null) return;
     if (target === null) {
         // 没打开成（`hold` 放掉、没有标签接手）：焦点还给原来的地方。
-        if (previous === NO_TAB && document.activeElement === box) returnTo?.focus({preventScroll: true});
+        if (isHold(previous ?? null) && document.activeElement === box) returnTo?.focus({preventScroll: true});
         returnTo = null;
         return;
     }
-    // 还没有标签时敲的字已经归了这个标签，输入框里的内容不用换（换了会打断组字）。
-    if (!(earlyTarget === NO_TAB && previous === NO_TAB)) box.value = props.area.early.textOf(target);
+    // 还没有标签时敲的字已经归了这个标签：内容没变就不写，写了会打断组字。
+    const held = props.area.early.textOf(target);
+    if (box.value !== held) box.value = held;
     earlyTarget = target;
     if (document.activeElement === box || typingElsewhere()) return;
     if (previous === null) returnTo = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     box.focus({preventScroll: true});
 }, {flush: "post"});
 watch(() => props.area.early.taken.value, () => {
-    if (early.value !== null) early.value.value = "";
+    // 取走的可能是另一个标签的：框里剩下的是正在收的那一个。
+    if (early.value !== null) early.value.value = earlyTarget === null ? "" : props.area.early.textOf(earlyTarget);
 }, {flush: "sync"});
 const onEarlyInput = (): void => {
     if (earlyTarget !== null && early.value !== null) props.area.early.write(earlyTarget, early.value.value);

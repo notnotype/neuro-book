@@ -103,11 +103,17 @@ export const editorFileTitlesKey: ServiceKey<EditorFileTitles> = defineServiceKe
 
 /**
  * 提前接住键盘（docs/specs/workbench/editor.md 输出 29）：马上要打开一个文件给作者写，但还得先查它的地址或先建文件时调 `hold()`。从这一刻
- * 起敲的字替作者收着，接着第一个要焦点的标签（`nbook.editor.open` 带 `reveal`）打开后写进它的光标处。
+ * 起敲的字替作者收着，等这个文件的标签（`nbook.editor.open` 带 `reveal`）打开后写进它的光标处。连着打开几个时各收各的。
  */
 export interface EditorTyping {
-    /** 返回的函数要在打开之后或没打开成时调：没有标签接手的字丢掉，焦点还给原来的元素。 */
-    hold(): () => void;
+    hold(): EditorTypingHold;
+}
+
+export interface EditorTypingHold {
+    /** 查到了地址：接下来打开的是这一个。要在执行打开命令之前调。 */
+    expect(address: string): void;
+    /** 打开之后或没打开成时都要调：没有标签接手的字丢掉，焦点还给原来的元素。 */
+    release(): void;
 }
 
 export const editorTypingKey: ServiceKey<EditorTyping> = defineServiceKey<EditorTyping>("nbook.editor/typing");

@@ -1090,9 +1090,9 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         // 继续写作定位到末尾（输出 29），不取记下的位置。
         if (!before.has(tab.id) && request.reveal !== "end") restorePosition(tab);
         // 收着的字先归这个标签，再让它等焦点：反过来时输入框会先按空的内容换一次。
-        if (request.reveal !== undefined) early.adopt(tab.id);
-        // 文件还在建的时候作者已经去别处打字：标签照样打开，焦点留在那边。
-        pendingReveal.value = request.reveal === undefined || early.yielded.value ? null : {tabId: tab.id, address, reveal: request.reveal};
+        // 文件还在查、还在建的时候作者已经去了别处（`adopt` 返回 false）：标签照样打开，不要焦点。
+        const wanted = request.reveal !== undefined && early.adopt(tab.id, address);
+        pendingReveal.value = request.reveal === undefined || !wanted ? null : {tabId: tab.id, address, reveal: request.reveal};
         options.opened?.(address);
         return {ok: true, tabId: tab.id};
     };

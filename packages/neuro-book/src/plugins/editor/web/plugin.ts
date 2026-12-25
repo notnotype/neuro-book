@@ -476,7 +476,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                     provideService(editorFileTitlesKey, fileTitles),
                     // 代码输入框按需加载：Monaco 不进首屏，也不进后端类型检查看得到的引用链。
                     provideService(editorComponentsKey, {components: {CodeInput: defineAsyncComponent(() => import("./components/CodeInput.vue"))}}),
-                    provideService(editorTypingKey, {hold: () => session.area.value?.early.hold() ?? (() => undefined)}),
+                    provideService(editorTypingKey, {hold: () => session.area.value?.early.hold() ?? {expect: () => undefined, release: () => undefined}}),
                 ],
                 receivers: {[EDITOR_PAGES_POINT]: pages.receiver(), [EDITOR_TITLE_POINT]: titleItems.receiver(), [EDITOR_TAB_CONTEXT_POINT]: tabMenuItems.receiver(), [EDITOR_TOOLBAR_POINT]: toolbarItems.receiver(), [EDITOR_SELECTION_POINT]: selectionItems.receiver(), [EDITOR_SLASH_POINT]: slashItems.receiver(), [EDITOR_BLOCK_POINT]: blockItems.receiver(), [EDITOR_BODY_CONTEXT_POINT]: bodyContextItems.receiver(), [EDITOR_CODE_CONTEXT_POINT]: codeContextItems.receiver(), [EDITOR_EDITORS_POINT]: editors.receiver(), [EDITOR_LANGUAGES_POINT]: languages.receiver()},
                 contributions: {

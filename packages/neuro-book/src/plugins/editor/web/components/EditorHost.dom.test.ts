@@ -18,7 +18,7 @@ import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {CloseChoice, CloseDialog, EditorArea, WindowCloseChoice, WindowCloseDialog} from "../area";
 import {editorText} from "../../shared/text";
-import {createEarlyTyping, NO_TAB} from "../early-typing";
+import {createEarlyTyping} from "../early-typing";
 import {saveFailureText} from "../documents/save-outcome";
 import {editorCatalogs} from "../text";
 import EditorHost from "./EditorHost.vue";
@@ -88,18 +88,39 @@ describe("EditorHost：正文还没读出来就先敲的字", () => {
         await nextTick();
         expect(document.activeElement).toBe(box());
         type("先");
-        area.early.adopt("t1");
+        release.expect("project://a.md");
+        area.early.adopt("t1", "project://a.md");
         pending.value = "t1";
-        release();
+        // 输入框换收件人比这里晚一拍：这时敲的也归这个标签。
+        type("着");
+        release.release();
         await nextTick();
-        expect(box().value).toBe("先");
+        expect(box().value).toBe("先着");
         type("敲");
-        expect(area.early.textOf("t1")).toBe("先敲");
-        expect(area.early.textOf(NO_TAB)).toBe("");
-        expect(area.early.take("t1")).toBe("先敲");
+        expect(area.early.textOf("t1")).toBe("先着敲");
+        expect(area.early.take("t1")).toBe("先着敲");
         expect(box().value).toBe("");
         type("还在敲");
         expect(area.early.textOf("t1")).toBe("还在敲");
+    });
+
+    it("前一个标签的字被取走时，正在给后一个敲的留在输入框里，接着敲不丢", async () => {
+        const {area} = fakeArea();
+        const first = area.early.hold();
+        await nextTick();
+        type("给一");
+        first.expect("project://a.md");
+        area.early.adopt("t1", "project://a.md");
+        first.release();
+        const second = area.early.hold();
+        await nextTick();
+        type("给");
+        expect(area.early.take("t1")).toBe("给一");
+        type("二");
+        second.expect("project://b.md");
+        area.early.adopt("t2", "project://b.md");
+        second.release();
+        expect(area.early.textOf("t2")).toBe("给二");
     });
 
     it("没打开成时焦点还给原来的地方；作者正在别处的输入框里打字时不抢", async () => {
@@ -111,7 +132,7 @@ describe("EditorHost：正文还没读出来就先敲的字", () => {
         const release = area.early.hold();
         await nextTick();
         expect(document.activeElement).toBe(box());
-        release();
+        release.release();
         await nextTick();
         expect(document.activeElement).toBe(tree);
         search.focus();
@@ -122,31 +143,29 @@ describe("EditorHost：正文还没读出来就先敲的字", () => {
 });
 
 describe("EditorHost：文件还在建时作者去了别处", () => {
-    it("去页面上的输入框打字算让出焦点；去按钮、对话框里的输入框不算；没有在等的时候也不算", async () => {
+    /** 建文件的途中焦点依次落到这几个元素上，标签开出来时要不要焦点。 */
+    async function wanted(...stops: HTMLElement[]): Promise<boolean> {
         const {area} = fakeArea();
-        const naming = document.createElement("input");
-        const tree = document.createElement("button");
+        document.body.append(...stops.map((stop) => stop.closest("[role='dialog']") ?? stop));
+        const hold = area.early.hold();
+        await nextTick();
+        for (const stop of stops) stop.focus();
+        hold.expect("project://a.md");
+        const result = area.early.adopt("t1", "project://a.md");
+        hold.release();
+        return result;
+    }
+    const input = (): HTMLInputElement => document.createElement("input");
+
+    it("停在页面上的输入框里不要焦点；停在按钮、对话框的输入框里，或者哪都没去，照样要", async () => {
         const palette = document.createElement("div");
         palette.setAttribute("role", "dialog");
-        const query = document.createElement("input");
+        const query = input();
         palette.append(query);
-        document.body.append(naming, tree, palette);
-        naming.focus();
-        expect(area.early.yielded.value).toBe(false);
-        tree.focus();
-        const release = area.early.hold();
-        await nextTick();
-        expect(area.early.yielded.value).toBe(false);
-        naming.focus();
-        expect(area.early.yielded.value).toBe(true);
-        tree.focus();
-        expect(area.early.yielded.value).toBe(false);
-        naming.focus();
-        query.focus();
-        expect(area.early.yielded.value).toBe(false);
-        naming.focus();
-        release();
-        expect(area.early.yielded.value).toBe(false);
+        expect(await wanted()).toBe(true);
+        expect(await wanted(input())).toBe(false);
+        expect(await wanted(input(), document.createElement("button"))).toBe(true);
+        expect(await wanted(query)).toBe(true);
     });
 });
 

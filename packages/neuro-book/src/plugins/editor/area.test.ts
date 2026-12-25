@@ -24,7 +24,7 @@ import type {LinkTap} from "nbook/plugins/files/testing/tap";
 import {CODE_EDITOR, MARKDOWN_EDITOR} from "./shared/contracts";
 import {editorText} from "./shared/text";
 import {editorTestText, reasonText} from "./testing/text";
-import {NO_TAB} from "./web/early-typing";
+import {isHold} from "./web/early-typing";
 import {createEditorArea} from "./web/area";
 import {BINARY_TAB_EDITOR, completedBuiltinEditors, catalogOf} from "./web/editors";
 import type {EditorCatalog} from "./web/editors";
@@ -1110,12 +1110,14 @@ describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字
     it("还在查地址时（hold）敲的字归随后打开的标签；没打开成就丢掉，不串到以后打开的标签", async () => {
         const at = await world();
         const calls: string[] = [];
-        const release = at.area.early.hold();
-        expect(at.area.early.target.value).toBe(NO_TAB);
-        at.area.early.write(NO_TAB, "先");
+        const hold = at.area.early.hold();
+        const target = at.area.early.target.value!;
+        expect(isHold(target)).toBe(true);
+        at.area.early.write(target, "先");
+        hold.expect("project://a.md");
         at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
         const tab = activeTabId(at);
-        release();
+        hold.release();
         expect(at.area.early.textOf(tab)).toBe("先");
         at.area.early.write(tab, "先敲");
         at.area.registerTabHandle(tab, MARKDOWN_EDITOR, typist(calls));
@@ -1124,8 +1126,8 @@ describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字
         expect(calls).toEqual(["focus", "先敲"]);
 
         const abandoned = at.area.early.hold();
-        at.area.early.write(NO_TAB, "没人要");
-        abandoned();
+        at.area.early.write(at.area.early.target.value!, "没人要");
+        abandoned.release();
         expect(at.area.early.target.value).toBeNull();
         at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
         expect(at.area.early.textOf(activeTabId(at))).toBe("");
@@ -1134,11 +1136,12 @@ describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字
     it("文件还在建时（hold）作者去别处打字：标签照样打开、先敲的字归它，不抢焦点；随后又离开那里的照常交焦点", async () => {
         const at = await world();
         const calls: string[] = [];
-        const release = at.area.early.hold();
-        at.area.early.write(NO_TAB, "先");
+        const hold = at.area.early.hold();
+        at.area.early.write(at.area.early.target.value!, "先");
         at.area.focusLeft(true);
+        hold.expect("project://a.md");
         at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
-        release();
+        hold.release();
         at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls));
         await ready(at);
         at.clock.advance(0);
@@ -1147,12 +1150,38 @@ describe("Spec workbench.editor 输出 29：正文还没读出来就先敲的字
         const next = at.area.early.hold();
         at.area.focusLeft(true);
         at.area.focusLeft(false);
+        next.expect("project://b.md");
         at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
-        next();
+        next.release();
         at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls, "b "));
         await ready(at);
         at.clock.advance(0);
         expect(calls).toEqual(["先", "b focus"]);
+    });
+
+    it("地址还没查到就连着点开两章：两次敲的字各归各的，只有后点的那一章得焦点；中间打开的别的文件不拿走它们的字", async () => {
+        const at = await world();
+        const calls: string[] = [];
+        const first = at.area.early.hold();
+        at.area.early.write(at.area.early.target.value!, "给 a 的");
+        const second = at.area.early.hold();
+        at.area.early.write(at.area.early.target.value!, "给 b 的");
+        at.area.open("project://c.md", {mode: "permanent", reveal: "cursor"});
+        expect(at.area.early.textOf(activeTabId(at))).toBe("");
+
+        first.expect("project://a.md");
+        at.area.open("project://a.md", {mode: "permanent", reveal: "cursor"});
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls, "a:"));
+        first.release();
+        expect(isHold(at.area.early.target.value)).toBe(true);
+        second.expect("project://b.md");
+        at.area.open("project://b.md", {mode: "permanent", reveal: "cursor"});
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, typist(calls, "b:"));
+        second.release();
+        await ready(at);
+        at.clock.advance(0);
+        await until(at, "a 收到字", () => calls.includes("a:给 a 的"));
+        expect(calls.toSorted()).toEqual(["a:给 a 的", "b:focus", "b:给 b 的"]);
     });
 
     it("等的时候又去了别的标签：字仍写进它自己的那一章，不抢焦点；标签关了就跟着丢", async () => {
