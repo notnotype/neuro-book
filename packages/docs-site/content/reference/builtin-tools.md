@@ -37,7 +37,7 @@ stable: true
 ## 二、逐工具精确行为与上限
 
 > [!NOTE] 路径参数也收本机绝对路径
-> `read`、`write`、`edit`、`grep`、`glob` 的路径除了资源地址，还收这台电脑上的绝对路径（`/home/me/notes.md`、`C:\\Users\\me\\notes.md`）。指向已登记作品的绝对路径等同于它的作品地址；作品的 `.nbook/` 控制目录用哪种写法都改不了（`protected-path`）。
+> `read`、`write`、`edit`、`grep`、`glob` 的路径除了资源地址，还收这台电脑上的绝对路径（`/home/me/notes.md`、`C:\Users\me\notes.md`）。指向已登记作品的绝对路径等同于它的作品地址；作品的 `.nbook/` 控制目录用哪种写法都改不了（`protected-path`）。
 
 ### 1. `read`
 

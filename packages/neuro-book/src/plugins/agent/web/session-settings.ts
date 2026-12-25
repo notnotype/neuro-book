@@ -11,7 +11,7 @@ import {agentText} from "../shared/text";
 
 /** 界面上给的两档，按菜单里的顺序；“都放手”是缺省，不画成警告色。 */
 export const APPROVAL_OPTIONS: readonly ComposerApprovalOption[] = [
-    {key: "yolo", label: agentText("conversation.approval.yolo.label"), description: agentText("conversation.approval.yolo.description"), icon: "i-lucide-check-check"},
+    {key: "yolo", label: agentText("conversation.approval.yolo.label"), description: agentText("conversation.approval.yolo.description"), icon: "i-lucide-zap"},
     {key: "ask", label: agentText("conversation.approval.ask.label"), description: agentText("conversation.approval.ask.description"), icon: "i-lucide-shield-question"},
 ];
 

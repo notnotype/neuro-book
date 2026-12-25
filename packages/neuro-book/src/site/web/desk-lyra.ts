@@ -38,7 +38,7 @@ export const ACT_FOUR_APPEND = "纸条背面用炭笔补了半圈楼梯，像硬
 export const ACT_FOUR_BEFORE_TAIL = "第四下一直没有响。门缝底下塞进来一张纸条，是守门人的字：霜港的钟，今夜停了。";
 
 const APPROVAL_OPTIONS = [
-    {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-check-check"},
+    {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
     {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
 ] as const;
 

@@ -71,7 +71,7 @@ export const agentQuestionWizardScenes: LabFixtureDefinition<typeof AgentQuestio
 const approvalChoice = {
     value: "yolo",
     options: [
-        {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-check-check"},
+        {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
         {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
     ],
 };
