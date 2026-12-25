@@ -116,6 +116,41 @@ describe("设定视图", () => {
         expect(state.expanded.value).toContain(ids[star.id]);
     });
 
+    it("一层超过一页（100 项）：点“再显示”读出后面的，直到读完；根这一层与子条目那一层都行（输出 2）", async () => {
+        const {other, state, view} = await setup();
+        const star = person("星瑕", {folder: "", order: 149});
+        const ids = await publish(other.canon, [...Array.from({length: 149}, (_, at) => person(`条目${String(at)}`, {folder: "", order: at})), star]);
+        const parent = ids[star.id]!;
+        await publish(other.canon, Array.from({length: 120}, (_, at) => person(`子条目${String(at)}`, {parent, folder: "", order: at})));
+
+        const wrapper = view();
+        const tree = () => wrapper.getComponent(EntryTree);
+        const read = (id: string): number => tree().props("layers")[id]?.items.length ?? 0;
+        /** 只画看得见的行：按 End 把焦点移到末行，它就画出来了。 */
+        const pressLast = async (): Promise<void> => {
+            await wrapper.get("[role='tree']").trigger("keydown", {key: "End"});
+            await nextTick();
+        };
+        await waitUntil("根的第一页", () => read("") === 100);
+        await pressLast();
+        expect(wrapper.get('[data-tree-id="more:"]').text()).toBe("再显示（还有 50 项）");
+        await wrapper.get('[data-tree-id="more:"]').trigger("click");
+        await waitUntil("根读完", () => read("") === 150);
+        await nextTick();
+        expect(wrapper.find('[data-tree-id="more:"]').exists()).toBe(false);
+        await pressLast();
+        expect(rowTexts(wrapper).at(-1)).toBe("星瑕");
+
+        state.expanded.value = [parent];
+        await waitUntil("子条目的第一页", () => read(parent) === 100);
+        await pressLast();
+        expect(wrapper.get(`[data-tree-id="more:${parent}"]`).text()).toBe("再显示（还有 20 项）");
+        await wrapper.get(`[data-tree-id="more:${parent}"]`).trigger("click");
+        await waitUntil("子条目读完", () => read(parent) === 120);
+        expect(tree().props("layers")[parent]!.remaining).toBe(0);
+        expect(read("")).toBe(150);
+    });
+
     it("视图停放时别处发布不重读；回到前台先显示留着的，同时重读（输出 26）", async () => {
         const {world, other, state, parents, view} = await setup();
         await publish(other.canon, [person("星瑕")]);

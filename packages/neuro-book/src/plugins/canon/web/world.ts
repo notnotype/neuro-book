@@ -374,24 +374,39 @@ export function createCanonWorld(client: CanonClient): CanonWorld {
                 if (!state.value.stale) state.value = {...state.value, stale: true};
             },
             next: async () => {
-                const cursor = state.value.data?.cursor;
-                if (cursor === undefined || slot.busy) return;
-                slot.busy = true;
+                if (paging) return;
+                paging = true;
                 try {
-                    const result = await settled(() => call(cursor, pageSize));
-                    if (result.ok) {
-                        state.value = {...state.value, data: result.value, error: null, loading: false, items: [...state.value.items, ...(result.value.items as readonly ListItem<M>[])], more: result.value.cursor !== undefined};
-                    } else if (result.failure.code === "cursor-stale") {
-                        const commit = await fromStart();
-                        slot.generation = generation;
-                        commit();
-                    } else {
-                        state.value = {...state.value, error: result.failure};
-                    }
+                    // 正在重读（世界刚变过）：等它换上，再按新的游标翻。直接返回的话这一次“再显示”就没有下文了。
+                    while (slot.busy && running !== null) await running;
+                    await nextPage();
                 } finally {
-                    slot.busy = false;
+                    paging = false;
                 }
             },
+        };
+        /** 一次只翻一页：上一次还没回来时再点不算。 */
+        let paging = false;
+        const nextPage = async (): Promise<void> => {
+            const cursor = state.value.data?.cursor;
+            if (cursor === undefined || slot.busy) return;
+            slot.busy = true;
+            try {
+                const result = await settled(() => call(cursor, pageSize));
+                if (result.ok) {
+                    state.value = {...state.value, data: result.value, error: null, loading: false, items: [...state.value.items, ...(result.value.items as readonly ListItem<M>[])], more: result.value.cursor !== undefined};
+                } else if (result.failure.code === "cursor-stale") {
+                    const commit = await fromStart();
+                    slot.generation = generation;
+                    commit();
+                } else {
+                    state.value = {...state.value, error: result.failure};
+                }
+            } finally {
+                slot.busy = false;
+            }
+            // 翻页期间世界变了：那一轮重读跳过了正忙的这一份，这里补上。
+            if (slot.generation < generation) void run();
         };
         slots.set(key, slot);
         acquire(slot);

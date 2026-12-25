@@ -494,6 +494,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     ...(selected.value === undefined ? {} : {selected: selected.value}),
                     "onUpdate:expanded": setExpanded,
                     onOpen: openEntry,
+                    // 只有原样的目录树分页；按分类与命中的树是读全了再画的，没有“再显示”。
+                    onMore: (parent: string | null) => void handles.value.get(parent ?? ROOT)?.list.more(),
                     ...(create === undefined ? {} : {
                         creatable: true,
                         blockedReason: blockedText(),

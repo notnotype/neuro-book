@@ -218,6 +218,26 @@ describe("读取层", () => {
         tree.release();
     });
 
+    it("列表正在重读时要下一页：等重读换上再翻，这一次不丢", async () => {
+        const {world, other} = await setup();
+        for (const name of ["甲", "乙", "丙"]) await create(other, name);
+        const tree = world.list("tree", {parent: null}, 1);
+        await waitUntil("第一页", () => tree.state.value.items.length === 1);
+        await settled(world);
+        let asked: Promise<void> | null = null;
+        // 标成过期与发出重读在同一轮里，再过一个微任务列表就在重读了。
+        const stop = watch(tree.state, (state) => {
+            if (state.stale) asked ??= Promise.resolve().then(() => Promise.resolve()).then(() => tree.more());
+        }, {flush: "sync"});
+        await create(other, "丁");
+        await waitUntil("重读时要了下一页", () => asked !== null);
+        await asked;
+        stop();
+        await settled(world);
+        expect(tree.state.value.items).toHaveLength(2);
+        tree.release();
+    });
+
     it("断线期间别处发布了：重连以后按当前版本重读", async () => {
         venue = await canonNodeWorld(tmp);
         const mine = await venue.window("mine");
