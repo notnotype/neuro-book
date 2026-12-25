@@ -326,6 +326,21 @@ export function useFloatingWindow(options: FloatingWindowOptions) {
         center();
     }, {flush: "post"});
 
+    // 内容变高（展开一块表单、多出一行错误）：窗口从顶边往下长，底部的按钮会伸到容器外面，正文又因为还没到高度上限而不滚，
+    // 够不着。跟着往上挪到完整可见；高度封顶以后（CSS 的 maxHeight）由正文自己滚。只往上挪、不在内容变矮时挪回来，一收一放窗口不来回跳。
+    // 用户自己拖出去一截的不拉回来：长高之前就没完整可见的不动。用户缩放时尺寸归手柄管。
+    const {height: panelHeight} = useElementSize(computed(() => options.windowRef.value), undefined, {box: "border-box"});
+    let knownHeight = 0;
+    watch(panelHeight, () => {
+        const before = knownHeight;
+        const height = measured().height;
+        knownHeight = height;
+        if (!options.open() || !positioned.value || draftHeight.value !== null || height <= before) return;
+        const container = containerSize.value.height;
+        if (placedByUser && clampedY.value + before > container) return;
+        if (clampedY.value + height > container - PUSH_MARGIN) y.value = pushedIn(clampedY.value, height, container);
+    }, {flush: "post"});
+
     onBeforeUnmount(() => {
         resizeCleanup?.();
         dragCleanup?.();
