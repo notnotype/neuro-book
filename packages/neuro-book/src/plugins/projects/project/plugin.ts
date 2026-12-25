@@ -6,8 +6,8 @@
  * 停止时的最后一次写入放在入口登记的资源释放里：依赖的 Storage 门面在这之后才释放（docs/specs/runtime/plugins.md 输出
  * 第 13 条），user 记录经项目实例到服务端的链路写入，项目停止期间链路保持。这时 Files 的订阅已经或正在结束，统计不再更新。
  *
- * 字数交给本机统计（docs/specs/stats/local.md 输出 8）：每天的净增与总字数，标签是项目 id。三个时机：打开时补交记录里那一天、
- * 运行中换日、关闭时交当天。`statsKey` 是可选依赖，统计插件不在时不交，项目统计照常。
+ * 字数交给本机统计（docs/specs/stats/local.md 输出 8）：每天的净增与总字数，标签是项目 id。四个时机：打开时补交记录里那一天、
+ * 字数变了、运行中换日、关闭时交当天；每日数值同一天留最后一次，重复交无害。`statsKey` 是可选依赖，统计插件不在时不交，项目统计照常。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -35,6 +35,8 @@ import type {ClosedDay} from "./stats-tracker";
 import {createStatsWriter} from "./stats-writer";
 
 const ENTRY = "stats";
+/** 字数接连变化时，两次交给统计之间至少隔这么久。 */
+export const REPORT_INTERVAL_MS = 1000;
 
 export const projectsProjectPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -61,16 +63,29 @@ export const projectsProjectPlugin: PluginDefinition = {
                 stats.instance.daily(WORD_METRICS.total, day.date, day.total, project.id);
             };
 
+            // 字数变了就把今天到此刻的数交给统计（stats/local.md 输出 8）：状态栏与章节目录的“今日”、统计页跟着落盘走。连着变时至多每
+            // `REPORT_INTERVAL_MS` 交一次，隔得够久的那次立即交。
+            let lastReport = Number.NEGATIVE_INFINITY;
+            let cancelReport: (() => void) | null = null;
+            const reportNow = (): void => {
+                cancelReport = null;
+                const snapshot = tracker.snapshot();
+                if (snapshot === null) return;
+                lastReport = clock.now();
+                report(dayOf(snapshot));
+            };
+            const reportSoon = (): void => {
+                if (cancelReport !== null) return;
+                const wait = lastReport + REPORT_INTERVAL_MS - clock.now();
+                if (wait <= 0) reportNow();
+                else cancelReport = clock.schedule(reportNow, wait);
+            };
+            context.onStop(() => cancelReport?.());
+
             const writer = createStatsWriter({
                 clock,
                 open: () => storage.open(PROJECT_STATS_RECORD, project.id),
-                // 每次写记录（变化后至多每 30 秒一次）都把同一份快照的“今天”交给统计：项目开着时当天的数也跟着变
-                // （stats/local.md 输出 8）。每日数值同一天留最后一次，跨午夜与关闭时再交同一天也无害。
-                snapshot: () => {
-                    const snapshot = tracker.snapshot();
-                    if (snapshot !== null) report(dayOf(snapshot));
-                    return snapshot;
-                },
+                snapshot: () => tracker.snapshot(),
                 record,
             });
             // 先读记录再开始：首扫完成前对外给的是记录里的快照，今天的基线与最近编辑也从它接着算。读不出就从空开始。
@@ -85,7 +100,10 @@ export const projectsProjectPlugin: PluginDefinition = {
                 dialects: dialectTable(context.declarations.list<DialectDeclaration>(MARKDOWN_DIALECTS_POINT)),
                 subscribe: (listener, options) => files.events.changes.subscribe({}, listener, options),
                 record,
-                changed: () => writer.changed(),
+                changed: () => {
+                    writer.changed();
+                    reportSoon();
+                },
                 onDayClosed: report,
             });
             context.scope.createChild(`${descriptor.id} ${ENTRY}`).register({

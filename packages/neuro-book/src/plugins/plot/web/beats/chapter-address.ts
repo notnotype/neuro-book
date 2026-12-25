@@ -10,8 +10,8 @@ const BINDER_CHAPTER_PREFIX = "project://manuscripts.binder/";
 /** 若地址指向活页夹中的正文 Markdown 文件，返回对应的章 id（去前导零的十进制正整数串）；否则为 null。 */
 export function parseBinderChapterId(address: string | null | undefined): string | null {
     if (typeof address !== "string" || !address.startsWith(BINDER_CHAPTER_PREFIX)) return null;
-    const filename = address.slice(BINDER_CHAPTER_PREFIX.length);
-    if (filename.includes("/")) return null;
+    // 作者在资源管理器里挪进子文件夹的章节文件也算。
+    const filename = address.slice(address.lastIndexOf("/") + 1);
     const match = /^(\d+)-.*\.md$/u.exec(filename);
     if (match === null) return null;
     const n = Number(match[1]);

@@ -153,9 +153,7 @@
         "yesterdayAt": "Yesterday {{time}}"
     },
     "welcome": {
-        "chapterName": "New Chapter",
-        "createFailed": "Could not create a chapter: {{reason}}",
-        "openFailed": "Created {{name}}, but could not open it: {{reason}}"
+        "createFailed": "Could not create a chapter: {{reason}}"
     },
     "bookCard": {
         "more": "More Actions",

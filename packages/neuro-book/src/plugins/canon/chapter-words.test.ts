@@ -11,6 +11,8 @@ import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {watch} from "vue";
+
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import {files, filesScene} from "nbook/plugins/files/testing/scene";
@@ -177,6 +179,29 @@ describe("文件变了", () => {
         expect(reads).toHaveLength(2);
         words.want(["1", "2"]);
         expect(await ready(words, "1")).toBe(1);
+    });
+});
+
+describe("目录变了", () => {
+    it("列过一遍以后才有的章：再要它时重新列，不先说读不出来", async () => {
+        const {scene, words} = await setup({[chapterFile(1, "入学")]: TEXT_ONE});
+        words.want(["1"]);
+        await ready(words, "1");
+        const seen: string[] = [];
+        const stop = watch(words.counts, (counts) => seen.push(counts.get("2")?.kind ?? "none"), {flush: "sync"});
+        // 时钟不走，变化事件还没送到：新建一章时目录先回来，文件的事件在后面。
+        await writeFile(join(scene.project, chapterFile(2, "新的一章")), "");
+        words.want(["1", "2"]);
+        expect(await ready(words, "2")).toBe(0);
+        stop();
+        expect(seen).not.toContain("unavailable");
+    });
+
+    it("子文件夹里的章也数", async () => {
+        const {words, reads} = await setup({"manuscripts.binder/第二卷/00003-远行.md": TEXT_TWO});
+        words.want(["3"]);
+        expect(await ready(words, "3")).toBe(WORDS_TWO);
+        expect(reads).toEqual(["project://manuscripts.binder/第二卷/00003-远行.md"]);
     });
 });
 

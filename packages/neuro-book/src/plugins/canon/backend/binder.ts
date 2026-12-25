@@ -4,7 +4,7 @@
  * - 章 id 是清单里 `<chapter id>` 的编号（字符串），先后是清单里的出现顺序，`<group>` 只是分组、可以嵌套。
  * - 章讲的线：`<chapter line>` 是整章讲的线（缺省主线），分段写成子元素 `<segment from line/>`，`from` 是段号、严格递增，第一段用章的
  *   `line`（canon.worldlines 输出 12，folder-kinds.md 的活页夹清单）。读的一方不改写，写清单的一方要原样保留这两样。
- * - 章节文件是活页夹目录下 `<五位编号>-<章名>.md`；清单里没有的文件不算章，清单里有、文件不在的章照样算章，正文为空。
+ * - 章节文件是活页夹目录下 `<五位编号>-<章名>.md`，挪进子文件夹的也算；清单里没有的文件不算章，清单里有、文件不在的章照样算章，正文为空。
  * - 清单不存在是“没有章”；读不出或不合法时返回 `invalid`，调用方保持上一次的章序。
  * 只读，不写清单：清单归剧情插件与文件服务（folder-kinds.md）。
  */
@@ -16,7 +16,7 @@ import {join} from "node:path";
 import type {BinderNode} from "@notnotype/nb-canon/schema";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
-import {BINDER_DIR, BINDER_MANIFEST, chapterFileName, chapterOfFile, chapterTitleOfFile} from "../shared/binder-files";
+import {BINDER_DIR, BINDER_MANIFEST, binderPathVisible, chapterFileName, chapterFilePrefix, chapterOfFile, chapterTitleOfFile} from "../shared/binder-files";
 export {BINDER_DIR, BINDER_MANIFEST, chapterOfFile} from "../shared/binder-files";
 
 /** 一章里一段起讲的线（canon.worldlines 输出 12）：`from` 是段号，从 1 数。 */
@@ -116,13 +116,40 @@ function tagOf(node: OrderedNode): string {
     return Object.keys(node).find((key) => key !== ":@") ?? "";
 }
 
+/** 活页夹里的文件与子文件夹，路径相对活页夹目录；链接不跟。活页夹目录不存在时两样都是空的。 */
+export function listBinder(projectRoot: string): {readonly files: readonly string[]; readonly directories: readonly string[]} {
+    const files: string[] = [];
+    const directories: string[] = [];
+    const walk = (directory: string): void => {
+        let entries;
+        try {
+            entries = readdirSync(join(projectRoot, BINDER_DIR, directory), {withFileTypes: true});
+        } catch (error) {
+            // 列的途中被删掉的子文件夹当它不在。
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+            throw error;
+        }
+        const inner: string[] = [];
+        for (const entry of entries) {
+            const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
+            if (!binderPathVisible(path)) continue;
+            if (entry.isDirectory()) inner.push(path);
+            else files.push(path);
+        }
+        directories.push(...inner);
+        for (const path of inner) walk(path);
+    };
+    walk("");
+    return {files, directories};
+}
+
 /**
  * 按章 id 读正文。找不到文件时为 undefined。世界服务只在打开时（每章一次）与收到正文变了的通知时调用它，正文的快照由
  * 服务自己持有（canon.project 输出 25），所以这里不缓存。
  */
 export function chapterText(projectRoot: string, chapter: string): string | undefined {
     try {
-        const name = chapterFileName(readdirSync(join(projectRoot, BINDER_DIR)), chapter);
+        const name = chapterFileName(listBinder(projectRoot).files, chapter);
         return name === undefined ? undefined : readFileSync(join(projectRoot, BINDER_DIR, name), "utf8");
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -136,18 +163,11 @@ export function chapterText(projectRoot: string, chapter: string): string | unde
  */
 export function chapterTitles(projectRoot: string): ReadonlyMap<string, string> {
     const titles = new Map<string, string>();
-    let names: string[];
-    try {
-        names = readdirSync(join(projectRoot, BINDER_DIR));
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return titles;
-        throw error;
-    }
-    for (const name of names) {
-        const id = chapterOfFile(name);
-        const title = chapterTitleOfFile(name);
-        // 与 `chapterText` 认同一个文件：编号补零到五位的那种写法，同一章有几个文件时取目录里的第一个。
-        if (id !== null && title !== null && name.startsWith(`${id.padStart(5, "0")}-`) && !titles.has(id)) titles.set(id, title);
+    // 与 `chapterText` 认同一个文件：编号补零到五位的那种写法，活页夹里直接放着的先列出来，同一章有几个文件时取第一个。
+    for (const path of listBinder(projectRoot).files) {
+        const id = chapterOfFile(path);
+        const title = chapterTitleOfFile(path);
+        if (id !== null && title !== null && path.slice(path.lastIndexOf("/") + 1).startsWith(chapterFilePrefix(id)) && !titles.has(id)) titles.set(id, title);
     }
     return titles;
 }

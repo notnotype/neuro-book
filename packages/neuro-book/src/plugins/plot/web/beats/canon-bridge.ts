@@ -775,6 +775,8 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             if (params?.reason === "has-written-telling") return "这一章有已写进正文的讲述，不能删除";
             return "这一章已有正文或已写进正文的讲述，不能删除";
         }
+        case "name-too-long":
+            return "名字太长，最多 80 个汉字";
         case "volume-not-empty":
             return "这一卷里还有章，不能删除";
         case "perspective-in-use": {

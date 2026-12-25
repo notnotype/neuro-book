@@ -231,7 +231,7 @@ describe("ChaptersView", () => {
         expect(wrapper.find("[role='tree']").exists()).toBe(false);
     });
 
-    it("空：一句话，没有按钮", () => {
+    it("空：只读时一句话，没有按钮", () => {
         const {wrapper} = view({status: "empty", outline: []});
         expect(wrapper.get("[data-chapters-empty]").text()).toBe("这本书还没有章节");
         expect(wrapper.find("button").exists()).toBe(false);
@@ -327,7 +327,7 @@ describe("ChaptersView 的改动", () => {
         await nameInput(wrapper).trigger("keydown", {key: "Enter"});
         expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
         await tree.trigger("keydown", {key: "F2"});
-        for (const [typed, problem] of [["  ", "名字不能空着"], ["上/下", "章名里不能有"]] as const) {
+        for (const [typed, problem] of [["  ", "名字不能空着"], ["上/下", "名字里不能有"], ["长".repeat(81), "80 个汉字"], ["  第1回 ", "已经有同名的章"]] as const) {
             await nameInput(wrapper).setValue(typed);
             await nameInput(wrapper).trigger("keydown", {key: "Enter"});
             expect(wrapper.get("[data-outline-name-error]").text()).toContain(problem);
@@ -379,6 +379,31 @@ describe("ChaptersView 的改动", () => {
         await flushPromises();
         expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
         expect(calls).toEqual([]);
+    });
+
+    it("卷名与章名守同一条规矩：不能有写不进文件名的字符，也不能与别的卷同名", async () => {
+        const {calls, given} = editor();
+        const {wrapper} = view({editor: given});
+        for (const [typed, problem] of [["<script>", "名字里不能有"], ["卷一", "已经有同名的卷"]] as const) {
+            await wrapper.get("[data-chapters-create]").trigger("click");
+            await pick("新建卷");
+            await nameInput(wrapper).setValue(typed);
+            await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+            expect(wrapper.get("[data-outline-name-error]").text()).toContain(problem);
+            await nameInput(wrapper).trigger("keydown", {key: "Escape"});
+        }
+        expect(calls).toEqual([]);
+    });
+
+    it("一本空书也有头上的新建按钮，能先建卷", async () => {
+        const {calls, given} = editor();
+        const {wrapper} = view({status: "empty", outline: [], editor: given});
+        await wrapper.get("[data-chapters-create]").trigger("click");
+        expect(menuLabels()).toEqual(["新建章", "新建卷"]);
+        await pick("新建卷");
+        await nameInput(wrapper).trigger("keydown", {key: "Enter"});
+        await flushPromises();
+        expect(calls).toEqual([["createVolume", "第 1 卷", null]]);
     });
 
     it("一本空书：空状态里有“新建章”，点了直接起名", async () => {

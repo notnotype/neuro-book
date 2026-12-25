@@ -36,6 +36,8 @@ export type {EntryKindDeclaration} from "./entry-kinds";
 export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 /** 打开某一章正文文件（canon/author-ui.md 公开命令）；找不到正文文件时返回 `{opened: false, reason: "no-file"}`。 */
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
+/** 新建一章并打开它（canon/author-ui.md 的命令表）；欢迎页的“新建章节”与命令面板都执行它。 */
+export const CANON_NEW_CHAPTER_COMMAND = "nbook.canon.new-chapter";
 /** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
 export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
 /** 侧栏“章节”视图的 id（目录：卷与章，点一章打开正文）。 */
@@ -621,6 +623,8 @@ export interface ChapterDigests {
 }
 
 export const chapterDigestsKey: ServiceKey<ChapterDigests> = defineServiceKey<ChapterDigests>("nbook.canon/chapter-digests");
+
+export {BINDER_DIR, BINDER_NAME_MAX_BYTES, binderNameBytes, binderPathVisible, chapterFileName, chapterFilePrefix, chapterOfFile, chapterTitleOfFile, freeOrdinalName, sameBinderName} from "./binder-files";
 
 /** 章节目录里一次改动的结果：`chapter`、`volume` 是新建或改动的那一项；被拒时 `reason` 是给作者看的原因。 */
 export type ChapterEditOutcome =
