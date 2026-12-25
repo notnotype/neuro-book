@@ -399,4 +399,81 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         wrapper.unmount();
         expect(island.page.value).toBeNull();
     });
+
+    /** 30 章、一条从第 1 章埋到第 25 章的伏笔、第 1 章有一位视角的一拍；`updates` 数画布根组件重画了几次。 */
+    async function longBook(state: ChapterArrangePageState) {
+        const chapters = Array.from({length: 30}, (_, at) => String(at + 1));
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), `<binder nextId="31">${chapters.map((id) => `<chapter id="${id}" title="章${id}"/>`).join("")}</binder>`);
+        const {reads, client, other} = await setupWorld();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:doll"}, after: drafts.foreshadow("tmp:doll", "彗的魔偶")},
+            {ref: {kind: "record", id: "tmp:pov"}, after: {id: "tmp:pov", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑕", color: "sky", order: 1}}},
+        ]);
+        const tell = async (...where: string[]): Promise<unknown> => publish(other.canon, where.map((chapter) => ({
+            ref: {kind: "change" as const, id: `tmp:c${chapter}`},
+            after: drafts.change(`tmp:c${chapter}`, {kind: "chapter", chapter, key: 1}, {
+                text: `第 ${chapter} 章的一拍`,
+                booked: false,
+                told: [{source: "outline", chapter, anchor: `埋在 ${chapter}`, marks: [
+                    {kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:doll"]!, role: "plant"},
+                    {kind: MARK_IDS.tellingPerspective, version: 1, perspective: ids["tmp:pov"]!},
+                ]}],
+            }),
+        })));
+        await tell("1", "25");
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        let updates = 0;
+        const wrapper = mount(ChapterArrangePage, {
+            props: {reads, beatsStore: store, state: reactive(state), client},
+            global: {
+                provide: provideText(port),
+                mixins: [{updated(this: {$options: {__name?: string}}) {
+                    if (this.$options.__name === "StoryBeatArrange") updates += 1;
+                }}],
+            },
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+        await waitUntil("画布、节奏带与弦都出来", () => wrapper.findAll("[data-fs-bead]").length === 2 && wrapper.find("[data-ba-rhythm-chapter]").exists(), {timeoutMs: 10_000});
+        const board = wrapper.get("[data-ba-scroll]");
+        const scrollTo = async (x: number): Promise<void> => {
+            board.element.scrollLeft = x;
+            await board.trigger("scroll");
+        };
+        const moved = () => [...new Set(wrapper.findAll<HTMLElement>(".ast-plane, .arh-plane").map((plane) => plane.element.style.transform))];
+        const beadX = () => wrapper.findAll<HTMLElement>("[data-fs-bead]").map((item) => Number.parseFloat(item.element.style.left));
+        const rhythmX = (id: string) => Number.parseFloat((wrapper.get(`[data-ba-rhythm-chapter="${id}"]`).element as HTMLElement).style.left);
+        return {wrapper, tell, scrollTo, moved, beadX, rhythmX, updates: () => updates};
+    }
+
+    it("单轴横滚：节奏带与弦跟着平移，当前章跟着变；画布自己不必每一帧重画（输出 27、28）", async () => {
+        const {wrapper, scrollTo, moved, beadX, updates} = await longBook({direction: "horizontal", layout: "single", sideOpen: false, strandsOpen: true});
+        const beads = beadX();
+        await scrollTo(40);
+        const before = updates();
+        for (const x of [80, 120, 160, 200, 240, 280]) {
+            await scrollTo(x);
+            expect(moved()).toEqual([`translate3d(-${String(x)}px, 0, 0)`]);
+        }
+        expect(updates()).toBe(before);
+        const frame = () => wrapper.get("[data-ba-ruler-track]").attributes("aria-valuetext");
+        const at = frame();
+        await scrollTo(318 * 20);
+        expect(frame()).not.toBe(at);
+        expect(wrapper.find('[data-ba-chapter-col="21"]').exists()).toBe(true);
+        expect(beadX()).toEqual(beads);
+    });
+
+    it("多视角：节奏带与弦按矩阵的章列对齐，中间一章多了一拍、章列变宽后跟着挪，横滚照样平移（输出 27、28）", async () => {
+        const {tell, scrollTo, moved, beadX, rhythmX} = await longBook({direction: "horizontal", layout: "lanes", sideOpen: false, strandsOpen: true});
+        const before = {bead: beadX()[1]!, third: rhythmX("3")};
+        // 第 2 章原来是空的，空章窄；讲进一拍以后同有卡的章一样宽。
+        await tell("2");
+        await waitUntil("第三章被变宽的第二章推开", () => beadX().length === 3 && rhythmX("3") > before.third);
+        expect(beadX()[2]! - before.bead).toBe(rhythmX("3") - before.third);
+        await scrollTo(200);
+        expect(moved()).toEqual(["translate3d(-200px, 0, 0)"]);
+    });
 });

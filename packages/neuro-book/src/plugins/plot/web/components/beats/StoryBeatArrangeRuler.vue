@@ -141,49 +141,61 @@ const currentAriaText = computed(() => {
     return `${a.label} 至 ${b.label}（共 ${props.chapters.length} 章）`;
 });
 
-/** 量出按章印号模式下视野框的精确像素位置（紧贴首末可见章格）。 */
-function measureDiscreteFrame() {
-    if (proportional.value || collapsedThin.value) {
-        discreteFrame.value = null;
-        return;
-    }
+/**
+ * 按章印号模式的几何，只在 `measure` 里量，之后换视野都照它算。视野跟着画布的滚动走，那条路上读布局会让浏览器每一帧当场排一次版。
+ * `cells` 按章序，位置相对轨道；`pane` 是可以滚动的那一层。
+ */
+let cells: readonly ({readonly start: number; readonly end: number} | undefined)[] = [];
+const pane = {view: 0, content: 0, at: 0};
+
+function measureCells() {
     const track = trackRef.value;
-    if (!track || props.chapters.length === 0) {
+    const sc = scrollRef.value;
+    if (proportional.value || collapsedThin.value || !track || !sc) {
+        cells = [];
+        return;
+    }
+    const origin = rectStart(track.getBoundingClientRect());
+    const next: {readonly start: number; readonly end: number}[] = [];
+    for (const cell of track.querySelectorAll<HTMLElement>("[data-sbar-ch]")) {
+        const index = chapterIndexById.value.get(cell.dataset.sbarCh ?? "");
+        const rect = cell.getBoundingClientRect();
+        if (index !== undefined) next[index] = {start: rectStart(rect) - origin, end: rectEnd(rect) - origin};
+    }
+    cells = next;
+    pane.view = isVert.value ? sc.clientHeight : sc.clientWidth;
+    pane.content = isVert.value ? sc.scrollHeight : sc.scrollWidth;
+    readPane();
+}
+
+function readPane() {
+    const sc = scrollRef.value;
+    if (sc) pane.at = isVert.value ? sc.scrollTop : sc.scrollLeft;
+}
+
+/** 按量好的章格放视野框（紧贴首末可见章格），出了轨道的可见区就滚进来。只算不量。 */
+function updateIndicator() {
+    const lastIndex = props.chapters.length - 1;
+    const firstAt = Math.max(0, Math.min(lastIndex, props.viewportFirst));
+    const first = cells[firstAt];
+    const last = cells[Math.max(firstAt, Math.min(lastIndex, props.viewportLast))];
+    if (proportional.value || collapsedThin.value || !first || !last) {
         discreteFrame.value = null;
         return;
     }
-    const firstIdx = Math.max(0, Math.min(props.chapters.length - 1, props.viewportFirst));
-    const lastIdx = Math.max(firstIdx, Math.min(props.chapters.length - 1, props.viewportLast));
-    const firstCh = props.chapters[firstIdx];
-    const lastCh = props.chapters[lastIdx];
-    if (!firstCh || !lastCh) return;
-    const firstEl = track.querySelector<HTMLElement>(`[data-sbar-ch="${CSS.escape(firstCh.id)}"]`);
-    const lastEl = track.querySelector<HTMLElement>(`[data-sbar-ch="${CSS.escape(lastCh.id)}"]`);
-    if (!firstEl || !lastEl) return;
-    const trackRect = track.getBoundingClientRect();
-    const a = firstEl.getBoundingClientRect();
-    const b = lastEl.getBoundingClientRect();
-    if (isVert.value) {
-        const start = Math.max(0, a.top - trackRect.top);
-        const end = Math.max(start + 16, b.bottom - trackRect.top);
-        discreteFrame.value = {start, size: end - start};
-        const sc = scrollRef.value;
-        if (sc && sc.scrollHeight > sc.clientHeight + 1) {
-            const pad = 20;
-            if (start < sc.scrollTop + pad) sc.scrollTop = Math.max(0, start - pad);
-            else if (end > sc.scrollTop + sc.clientHeight - pad) sc.scrollTop = Math.min(sc.scrollHeight - sc.clientHeight, end - sc.clientHeight + pad);
-        }
-    } else {
-        const start = Math.max(0, a.left - trackRect.left);
-        const end = Math.max(start + 16, b.right - trackRect.left);
-        discreteFrame.value = {start, size: end - start};
-        const sc = scrollRef.value;
-        if (sc && sc.scrollWidth > sc.clientWidth + 1) {
-            const pad = 24;
-            if (start < sc.scrollLeft + pad) sc.scrollLeft = Math.max(0, start - pad);
-            else if (end > sc.scrollLeft + sc.clientWidth - pad) sc.scrollLeft = Math.min(sc.scrollWidth - sc.clientWidth, end - sc.clientWidth + pad);
-        }
-    }
+    const start = Math.max(0, first.start);
+    const end = Math.max(start + 16, last.end);
+    discreteFrame.value = {start, size: end - start};
+    const sc = scrollRef.value;
+    if (!sc || pane.content <= pane.view + 1) return;
+    const pad = isVert.value ? 20 : 24;
+    let to = pane.at;
+    if (start < pane.at + pad) to = Math.max(0, start - pad);
+    else if (end > pane.at + pane.view - pad) to = Math.min(pane.content - pane.view, end - pane.view + pad);
+    if (to === pane.at) return;
+    pane.at = to;
+    if (isVert.value) sc.scrollTop = to;
+    else sc.scrollLeft = to;
 }
 
 const propFrameGeom = computed(() => {
@@ -429,7 +441,8 @@ function measure() {
     const tr = trackRef.value;
     if (sc) scrollAxis.value = isVert.value ? sc.clientHeight : sc.clientWidth;
     if (tr) trackAxis.value = isVert.value ? tr.clientHeight : tr.clientWidth;
-    measureDiscreteFrame();
+    measureCells();
+    updateIndicator();
 }
 
 let ro: ResizeObserver | null = null;
@@ -443,10 +456,9 @@ onBeforeUnmount(() => {
     ro?.disconnect();
 });
 
-watch(
-    () => [props.orientation, props.thin, expanded.value, props.viewportFirst, props.viewportLast, props.chapters.length, proportional.value, discreteCellPx.value, discreteFill.value],
-    () => void nextTick(measure),
-);
+// 会挪动章格的才重新量；轨道自己的尺寸变了由上面的 ResizeObserver 接着。
+watch([() => props.orientation, () => props.thin, expanded, () => props.chapters, () => props.groups, proportional, discreteCellPx, discreteFill], () => void nextTick(measure));
+watch([() => props.viewportFirst, () => props.viewportLast], updateIndicator);
 </script>
 
 <template>
@@ -473,7 +485,7 @@ watch(
         @focusin="onHostFocusIn"
         @focusout="onHostFocusOut"
     >
-        <div ref="scrollRef" class="sbar-scroll">
+        <div ref="scrollRef" class="sbar-scroll" @scroll.passive="readPane">
             <div class="sbar-body" :class="{'is-fill': proportional || collapsedThin || discreteFill, 'is-compact': discreteCompact}">
                 <!-- 外侧标签层（横排在轨道上方，纵排在轨道左侧）：每卷印一次卷名，与 StoryBeatNetRail 刻度层同高同位 -->
                 <div v-if="!collapsedThin" class="sbar-labels">
