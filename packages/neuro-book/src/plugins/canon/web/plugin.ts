@@ -20,6 +20,7 @@ import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/c
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
+import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
@@ -395,6 +396,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 iconOf,
                 entryTabs,
                 tags,
+                prepare: () => tagViews.preload(),
                 notices,
                 revert,
                 execute,
@@ -466,6 +468,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     state: chaptersState,
                     open: openChapter,
                     addressOf: chapterAddress,
+                    versions: (address) => execute(OPEN_VERSIONS_COMMAND, {address}),
                     edits: chapterEdits,
                     documents: documents.status === "resolved" ? documents.instance : null,
                     words: wordsOf,

@@ -28,6 +28,7 @@ import {
 } from "../../beats/story-beat-arrange-model";
 import type {Beat, BeatChapter, BeatIndex, BeatVolume} from "../../beats/story-beat-model";
 import type {ArrangeData, TellCard} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const ROW_HEAD_W = 216;
 const CARD_W = 228;
@@ -531,18 +532,18 @@ function headerOf(col: BeatLaneColumn) {
 function spanSubText(col: BeatLaneColumn): string {
     const {span} = headerOf(col);
     if (span.cardCount === 0) {
-        return span.perspective.startChapterId ? `第 ${span.debutOrder} 章起 · 未出场` : "未出场";
+        return span.perspective.startChapterId ? bt("fromChNotIntroduced", {debutOrder: span.debutOrder}) : bt("notIntroduced");
     }
     const startOrd = span.firstCardOrder ?? span.debutOrder;
     const endOrd = span.lastCardOrder ?? startOrd;
-    const chPart = startOrd === endOrd ? `第 ${startOrd} 章` : `第 ${startOrd}–${endOrd} 章`;
-    return `${chPart} · ${span.tellingCount} 段`;
+    const chPart = startOrd === endOrd ? bt("chapter", {value: startOrd}) : bt("ch", {startOrd, endOrd});
+    return bt("tellings2", {chPart, count: span.tellingCount});
 }
 
 function spanHeadBadge(col: BeatLaneColumn): string | null {
     const {span} = headerOf(col);
-    if (col.occupants.length > 1) return `+${col.occupants.length - 1} 轨`;
-    if (span.perspective.retiredChapterId) return "退役";
+    if (col.occupants.length > 1) return bt("tracks", {count: col.occupants.length - 1});
+    if (span.perspective.retiredChapterId) return bt("retired");
     return null;
 }
 
@@ -550,9 +551,9 @@ function laneHoverTitle(col: BeatLaneColumn): string {
     const {span} = headerOf(col);
     if (col.occupants.length > 1) {
         const names = col.occupants.map((sp) => sp.perspective.name).join(" → ");
-        return `复轨：${names}（${spanSubText(col)}）`;
+        return bt("sharedTrack", {names, spanSubText: spanSubText(col)});
     }
-    const retired = span.perspective.retiredChapterId ? " · 退役" : "";
+    const retired = span.perspective.retiredChapterId ? bt("retired2") : "";
     return `${span.perspective.name} · ${spanSubText(col)}${retired}`;
 }
 
@@ -591,13 +592,13 @@ function dropTargetPovForCell(col: BeatLaneColumn, slot: SlotPlan): string {
 function lifecycleLabel(card: TellCard): string | null {
     const lc = props.lifecycles.get(card.key);
     if (!lc) return null;
-    if (lc.isDebut && lc.isRetire) return "起止";
+    if (lc.isDebut && lc.isRetire) return bt("fromTo");
     if (lc.isDebut && card.perspectiveId) {
         const sp = props.lanes.spanById.get(card.perspectiveId);
         // 只有非开篇首章出场或复轨视角需要标「起」，首章常驻视角不必赘标
-        if (sp && (sp.debutOrder > 1 || (props.lanes.columns[sp.laneIndex]?.occupants.length ?? 0) > 1)) return "起";
+        if (sp && (sp.debutOrder > 1 || (props.lanes.columns[sp.laneIndex]?.occupants.length ?? 0) > 1)) return bt("from3");
     }
-    if (lc.isRetire) return "终";
+    if (lc.isRetire) return bt("to5");
     return null;
 }
 
@@ -879,8 +880,8 @@ defineExpose({
     >
         <!-- 左上角双向吸顶标题（穿线覆层借 data-ba-lanes-corner 裁出粘性区） -->
         <div class="sbahl-corner" data-ba-lanes-corner>
-            <span class="sbahl-corner-label">视角</span>
-            <span class="sbahl-corner-count sbahl-num">{{ lanes.columns.length }} 道</span>
+            <span class="sbahl-corner-label">{{ bt("pov2") }}</span>
+            <span class="sbahl-corner-count sbahl-num">{{ bt("lanes", {count: lanes.columns.length}) }}</span>
         </div>
 
         <!-- 左侧虚拟占位列头 -->
@@ -925,8 +926,8 @@ defineExpose({
                                 size="sm"
                                 variant="inline"
                                 class="sbahl-rename"
-                                placeholder="卷名"
-                                aria-label="卷名"
+                                :placeholder="bt('volumeTitle')"
+                                :aria-label="bt('volumeTitle')"
                                 data-ba-rename
                                 @update:model-value="(v: string) => emit('update:renameText', v)"
                                 @click.stop
@@ -941,7 +942,7 @@ defineExpose({
                     <span
                         v-if="decor.chapterWorlds.get(cs.plan.chapter.id)?.showOnHead"
                         class="sbahl-ch-world"
-                        :title="`从这里起讲「${decor.chapterWorlds.get(cs.plan.chapter.id)!.worldName}」上的事`"
+                        :title="bt('isToldFromHereOn', {value: decor.chapterWorlds.get(cs.plan.chapter.id)!.worldName})"
                     >
                         <span class="i-lucide-git-branch sbahl-ch-world-ico" aria-hidden="true" />
                         {{ decor.chapterWorlds.get(cs.plan.chapter.id)!.worldName }}
@@ -957,8 +958,8 @@ defineExpose({
                                 size="sm"
                                 variant="inline"
                                 class="sbahl-rename"
-                                placeholder="章名"
-                                aria-label="章名"
+                                :placeholder="bt('chapterTitle')"
+                                :aria-label="bt('chapterTitle')"
                                 data-ba-rename
                                 @update:model-value="(v: string) => emit('update:renameText', v)"
                                 @click.stop
@@ -970,14 +971,14 @@ defineExpose({
                             v-else
                             class="sbahl-ch-title"
                             :class="{'is-empty': !cs.plan.chapter.title}"
-                            :title="cs.plan.chapter.title || '双击起章名'"
+                            :title="cs.plan.chapter.title || bt('doubleClickToNameTheChapter')"
                             @dblclick.stop="emit('start-rename', 'chapter', cs.plan.chapter.id)"
-                            >{{ cs.plan.chapter.title || "未起名" }}</span
+                            >{{ cs.plan.chapter.title || bt("untitled") }}</span
                         >
                         <template v-if="!(renaming?.kind === 'chapter' && renaming.id === cs.plan.chapter.id)">
-                            <span v-if="pendingChapterOps?.has(cs.plan.chapter.id)" class="sbahl-pending-tag" data-ba-ch-pending>正在改</span>
-                            <span v-if="selectedChapterId === cs.plan.chapter.id" class="sbahl-now-tag">当前</span>
-                            <span class="sbahl-ch-stat sbahl-num" :data-ba-ch-count="cs.plan.chapter.id">{{ chapterCounts.get(cs.plan.chapter.id) ?? 0 }} 段</span>
+                            <span v-if="pendingChapterOps?.has(cs.plan.chapter.id)" class="sbahl-pending-tag" data-ba-ch-pending>{{ bt("editing") }}</span>
+                            <span v-if="selectedChapterId === cs.plan.chapter.id" class="sbahl-now-tag">{{ bt("current") }}</span>
+                            <span class="sbahl-ch-stat sbahl-num" :data-ba-ch-count="cs.plan.chapter.id">{{ bt("tellings3", {count: chapterCounts.get(cs.plan.chapter.id) ?? 0}) }}</span>
                         </template>
                     </div>
                     <div v-if="!(renaming?.kind === 'chapter' && renaming.id === cs.plan.chapter.id)" class="sbahl-ch-ops" @click.stop>
@@ -986,8 +987,8 @@ defineExpose({
                             focus-ring="inset"
                             icon-class="i-lucide-plus"
                             tabindex="-1"
-                            aria-label="往这章讲进一拍"
-                            :title="`往${cs.plan.chapter.label}讲进一拍`"
+                            :aria-label="bt('tellABeatInThisChapter')"
+                            :title="bt('tellABeatIn', {label: cs.plan.chapter.label})"
                             data-ba-nodrag
                             :data-ba-col-add="cs.plan.chapter.id"
                             @click="emit('col-add', cs.plan.chapter.id)"
@@ -997,8 +998,8 @@ defineExpose({
                             focus-ring="inset"
                             icon-class="i-lucide-ellipsis"
                             tabindex="-1"
-                            aria-label="这一章的操作"
-                            title="这一章的操作"
+                            :aria-label="bt('chapterActions')"
+                            :title="bt('chapterActions')"
                             data-ba-nodrag
                             :data-ba-ch-more="cs.plan.chapter.id"
                             @click="emit('chapter-menu', $event, cs.plan.chapter.id)"
@@ -1079,7 +1080,7 @@ defineExpose({
                 </Button>
                 <div v-if="!headerOf(col).span.isSynthetic" class="sbahl-row-ops">
                     <Tooltip
-                        :text="pinnedPovId === headerOf(col).span.perspective.id ? '取消钉选视角' : '钉选该视角'"
+                        :text="pinnedPovId === headerOf(col).span.perspective.id ? bt('unpinPov') : bt('pinThisPov')"
                         side="top"
                         :delay="180"
                     >
@@ -1090,18 +1091,18 @@ defineExpose({
                             class="sbahl-row-op"
                             :class="{'is-pinned': pinnedPovId === headerOf(col).span.perspective.id}"
                             :aria-pressed="pinnedPovId === headerOf(col).span.perspective.id"
-                            :aria-label="pinnedPovId === headerOf(col).span.perspective.id ? `取消钉选${headerOf(col).span.perspective.name}` : `钉选${headerOf(col).span.perspective.name}`"
+                            :aria-label="pinnedPovId === headerOf(col).span.perspective.id ? bt('unpin', {headerOf: headerOf(col).span.perspective.name}) : bt('pin', {headerOf: headerOf(col).span.perspective.name})"
                             :data-ba-lane-pin="headerOf(col).span.perspective.id"
                             @click.stop="emit('toggle-pin-pov', headerOf(col).span.perspective.id)"
                         />
                     </Tooltip>
-                    <Tooltip text="编辑视角" side="top" :delay="180">
+                    <Tooltip :text="bt('editPov')" side="top" :delay="180">
                         <IconButton
                             size="xs"
                             focus-ring="inset"
                             icon-class="i-lucide-pencil"
                             class="sbahl-row-op"
-                            :aria-label="`编辑视角 ${headerOf(col).span.perspective.name}`"
+                            :aria-label="bt('editPov2', {headerOf: headerOf(col).span.perspective.name})"
                             :data-ba-lane-edit="headerOf(col).span.perspective.id"
                             @click.stop="emit('edit-pov', headerOf(col).span.perspective.id)"
                         />
@@ -1254,7 +1255,7 @@ defineExpose({
                 icon-class="i-lucide-plus"
                 class="sbahl-tail-btn"
                 @click="emit('add-chapter', data.groups.at(-1)?.volume?.id ?? null)"
-                >新增章</Button
+                >{{ bt("addChapter") }}</Button
             >
         </div>
 

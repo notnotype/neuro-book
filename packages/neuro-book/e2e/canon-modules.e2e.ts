@@ -18,7 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {selectTab, tabNames} from "./support/entry-page";
 
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
 test.use({viewport: {width: 1440, height: 900}});
@@ -82,7 +82,6 @@ const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries
 const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
 /** 在前台的条目页：从关系点过去以后，前一个条目的页可能还在 DOM 里，只认看得见的那一个。 */
 const entryPage = (page: Page) => page.locator("[data-entry-page]:visible");
-const tab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 /** 列表分页的根（`data-module-list` 是模块的命名空间：skill、bag、rel）与它的行。 */
 const listOf = (page: Page, namespace: "skill" | "bag" | "rel") => entryPage(page).locator(`[data-module-list="${namespace}"]`);
 const elementsOf = (list: Locator) => list.locator("[data-element]");
@@ -103,7 +102,7 @@ async function openEntry(page: Page, name: string): Promise<void> {
 async function openXingxia(page: Page, project: string, tabName: string): Promise<void> {
     await open(page, project);
     await openEntry(page, "星瑕");
-    await selectTab(tab(page, tabName));
+    await selectTab(entryPage(page), tabName);
 }
 
 test("技能分页：三行各写名字、等级与消耗；“添加技能”打开元素对话框，填名字、说明、等级保存后多一行；新行的“…”里去掉并确认，这一行消失", async ({page}) => {
@@ -202,7 +201,7 @@ test("关系：一行一个对象，对象名是链接，点“星瑾”打开�
 
     // 回到星瑕加一个关系：对话框里先选这一行指向的条目，再写关系。
     await openEntry(page, "星瑕");
-    await selectTab(tab(page, "关系"));
+    await selectTab(entryPage(page), "关系");
     await expect(elementsOf(list)).toHaveCount(3);
     await list.locator("[data-list-add]").click();
     const dialog = page.getByRole("dialog");
@@ -323,17 +322,18 @@ async function createPerson(page: Page, project: string, name: string, template:
 
 test("新建人物选模板“主要角色”有技能、物品栏、关系三个分页，技能空着时写“还没有技能”；选“基本”模板新建的人物没有技能与物品栏，关系分页空着也在", async ({page}) => {
     await createPerson(page, "blank-main", "星瑾", "主要角色");
-    for (const name of ["人物", "形象", "数值", "技能", "物品栏", "关系"]) await expect(tab(page, name)).toBeVisible();
-    await selectTab(tab(page, "技能"));
+    await expect.poll(() => tabNames(entryPage(page))).toEqual(expect.arrayContaining(["人物", "形象", "数值", "技能", "物品栏", "关系"]));
+    await selectTab(entryPage(page), "技能");
     const skills = listOf(page, "skill");
     await expect(skills.locator("[data-list-empty]")).toHaveText("还没有技能");
     await expect(elementsOf(skills)).toHaveCount(0);
     await expect(skills.locator("[data-list-add]")).toBeVisible();
 
     await createPerson(page, "blank-basic", "路人", "基本");
-    for (const name of ["人物", "形象"]) await expect(tab(page, name)).toBeVisible();
-    for (const name of ["技能", "物品栏"]) await expect(tab(page, name)).toHaveCount(0);
+    await expect.poll(() => tabNames(entryPage(page))).toEqual(expect.arrayContaining(["人物", "形象"]));
+    const basic = await tabNames(entryPage(page));
+    for (const name of ["技能", "物品栏"]) expect(basic).not.toContain(name);
     // 关系是人物的核心分页：没启用这个模块时按固定位置露出空态（plot/author-ui.md 输出 17）。
-    await selectTab(tab(page, "关系"));
+    await selectTab(entryPage(page), "关系");
     await expect(entryPage(page).locator("[data-list-empty]:visible")).toHaveText("还没有记下关系");
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 图鉴墙（同名 .md，docs/specs/canon/author-ui.md 的“图鉴墙”）：受控、只读，排法在 `gallery.ts`。 */
-import {computed, useTemplateRef, watch} from "vue";
+import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import {Button, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
@@ -50,6 +50,20 @@ const change = (part: Partial<GalleryLook>): void => emit("update:look", {...pro
 const loading = computed(() => props.status === "loading");
 const showLoading = useDelayedVisibility(loading);
 
+/** 分类条一行放得下时是滑动的分段，放不下就折行：各段等宽，压窄了只剩计数、认不出是哪一类。 */
+const KIND_WIDTH = 104;
+const bar = useTemplateRef<HTMLElement>("bar");
+const barWidth = shallowRef(Number.POSITIVE_INFINITY);
+watch(bar, (element, _before, onCleanup) => {
+    if (element === null || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+        barWidth.value = element.clientWidth;
+    });
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+}, {flush: "post"});
+const wrapKinds = computed(() => props.kinds.length > 7 || (props.kinds.length + 1) * KIND_WIDTH > barWidth.value);
+
 const wall = useTemplateRef<HTMLElement>("wall");
 watch(() => props.look, () => {
     if (wall.value !== null) playContentEnter(wall.value);
@@ -78,8 +92,8 @@ watch(() => props.look, () => {
                 <Button v-if="props.creatable" size="sm" variant="secondary" @click="emit('create')">{{ text("entries.createEntry") }}</Button>
             </div>
             <template v-else>
-                <div class="gallery__bar">
-                    <SegmentedControl class="gallery__kinds" :wrap="props.kinds.length > 7" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.look.kind" data-gallery-kinds @update:model-value="(value) => change({kind: value as string | null})" />
+                <div ref="bar" class="gallery__bar">
+                    <SegmentedControl class="gallery__kinds" :wrap="wrapKinds" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.look.kind" data-gallery-kinds @update:model-value="(value) => change({kind: value as string | null})" />
                     <div class="gallery__tools">
                         <Switch v-if="props.foreshadows !== null" size="sm" label-position="start" label-tone="secondary" :label="text('entriesPanel.foreshadowed')" :model-value="props.look.foreshadowed" data-gallery-foreshadowed @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                         <Select size="sm" width="9.5rem" :aria-label="text('gallery.sortLabel')" :options="sorts" :model-value="props.look.sort" data-gallery-sort @update:model-value="(value: string) => change({sort: value as GallerySort})" />

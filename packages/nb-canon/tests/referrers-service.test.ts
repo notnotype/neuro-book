@@ -101,6 +101,32 @@ describe("反查读取（project.md 的 referrers）", () => {
         }
     });
 
+    test("被用在多少处（usage）：子条目、引用它的条目、写到它的变更各数一次，已删除的不算；条目不在时说不在", async () => {
+        const world = await service("usage");
+        try {
+            const ids = await publish(world, [put(place("tmp:home", "星家"))]);
+            const home = ids["tmp:home"]!;
+            const count = () => {
+                const read = world.usage(home);
+                if (typeof read === "string") throw new Error(read);
+                return {children: read.children, entries: read.entries, changes: read.changes};
+            };
+            expect(count()).toEqual({children: 0, entries: 0, changes: 0});
+            const people = await publish(world, [
+                put(person("tmp:xia", "星瑕", home)),
+                put(person("tmp:jin", "星瑾", null)),
+                put(person("tmp:gone", "星屑", home, {deleted: true})),
+                put(place("tmp:room", "书房", {parent: home})),
+            ]);
+            await publish(world, [moved("tmp:c", people["tmp:jin"]!, home, "ch2")]);
+            expect(count()).toEqual({children: 1, entries: 1, changes: 1});
+            expect(world.usage(people["tmp:gone"]!)).toBe("not-found");
+            expect(world.usage("没有")).toBe("not-found");
+        } finally {
+            await world.stop();
+        }
+    });
+
     test("以引用为键的列表与列表元素里的引用子字段都算指向", async () => {
         const world = await service("list");
         try {

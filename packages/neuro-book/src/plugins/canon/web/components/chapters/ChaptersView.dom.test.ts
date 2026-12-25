@@ -298,6 +298,18 @@ describe("ChaptersView 的改动", () => {
         expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
     });
 
+    it("接了版本历史的宿主：章的菜单里有“版本历史”，点了发 versions（章 id）；没接的没有这一项", async () => {
+        const plain = view();
+        await plain.row("chapter:2").trigger("contextmenu", {button: 2});
+        expect(menuLabels()).not.toContain("版本历史");
+        plain.wrapper.unmount();
+        document.body.innerHTML = "";
+        const {wrapper, row} = view({versions: true});
+        await row("chapter:2").trigger("contextmenu", {button: 2});
+        await pick("版本历史");
+        expect(wrapper.emitted("versions")).toEqual([["2"]]);
+    });
+
     it("F2 改章名：输入框里是原来的名字，Enter 存下、焦点回目录；新目录回来之前先显示新名字", async () => {
         const {calls, given} = editor();
         const {wrapper, row} = view({editor: given, active: "2"});

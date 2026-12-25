@@ -31,14 +31,15 @@ import {
     type WorldBeatsSnapshot,
 } from "./canon-bridge";
 import type {BeatState} from "./story-beat-model";
+import {beatLocale, bt} from "./beat-text";
 
 export type BeatSurfaceOrigin = "causal-net" | "chapter-arrange" | "chapter-cheat" | "chapter-outline";
 
 export const ORIGIN_LABEL: Readonly<Record<BeatSurfaceOrigin, string>> = {
-    "causal-net": "因果网",
-    "chapter-arrange": "章节编排",
-    "chapter-cheat": "本章剧情",
-    "chapter-outline": "章节目录",
+    get "causal-net"() { return bt("causalNet"); },
+    get "chapter-arrange"() { return bt("chapterArrange"); },
+    get "chapter-cheat"() { return bt("chapterPlot"); },
+    get "chapter-outline"() { return bt("chapterList"); },
 };
 
 /** 共用选中（plot.beat-editor 术语与输出 1、9）。 */
@@ -402,6 +403,10 @@ export function createPlotBeatsSharedStore(
             }
         },
     );
+    // 章名、卷名、默认方案名在读进来时按界面语言写成字：换语言后重读一次
+    const stopLocaleWatch = watch(beatLocale, () => {
+        if (snapshot.value !== null) void ensureLoaded(true);
+    });
     const stopConnWatch = watch(
         () => reads.connection.value,
         (conn, prev) => {
@@ -625,7 +630,7 @@ export function createPlotBeatsSharedStore(
                             requestId: `plot-del-ch-${crypto.randomUUID()}`,
                             by: {kind: "author"},
                             what: "edit",
-                            title: "删章（清空讲述）",
+                            title: bt("deleteChapterClearTellings"),
                             baseVersion: cur.version,
                             puts: composed.puts,
                         },
@@ -647,14 +652,14 @@ export function createPlotBeatsSharedStore(
                         // plot.beats 输出 17 与失败表：不自动重试，只记已成功的世界那一边进撤销栈并提示横幅
                         pushUndo({
                             kind: "binder",
-                            label: "删章（清空讲述）",
+                            label: bt("deleteChapterClearTellings"),
                             origin,
                             worldRevisionId,
                             worldFirst: true,
                             worldReplay: replay,
                             detail,
                         });
-                        pairBanner.value = `世界里这一章的讲述已去掉，但活页夹删章失败（${reason}）；这一章还在且已清空，可以再删或撤销。`;
+                        pairBanner.value = bt("thisChaptersTellingsWereRemoved", {reason});
                         return {ok: false, code: deleted.failure.code, reason, partial: true};
                     }
                     return {ok: false, code: deleted.failure.code, reason};
@@ -665,7 +670,7 @@ export function createPlotBeatsSharedStore(
                 await ensureLoaded(true);
                 pushUndo({
                     kind: "binder",
-                    label: "删章",
+                    label: bt("deleteChapter"),
                     origin,
                     ...(worldRevisionId === undefined ? {} : {worldRevisionId, worldFirst: true, worldReplay: replay}),
                     binder: {
@@ -692,18 +697,18 @@ export function createPlotBeatsSharedStore(
             const rev = await client.canonRead("revision", {id: blockerId});
             if (rev.ok && rev.value.revision) {
                 const r = rev.value.revision;
-                const who = r.by.kind === "agent" ? "Agent" : r.by.kind === "author" ? "作者" : r.by.kind;
-                blockerDesc = `被 ${who} 的「${r.title}」挡住`;
+                const who = r.by.kind === "agent" ? "Agent" : r.by.kind === "author" ? bt("author") : r.by.kind;
+                blockerDesc = bt("blockedByFrom", {who, title: r.title});
             } else {
-                blockerDesc = `被修订 ${blockerId} 挡住`;
+                blockerDesc = bt("blockedByRevision", {blockerId});
             }
         }
         const reason = blockerDesc || formatBeatFailure(failure, snapshot.value);
         return {
             id: ++nextNoticeId,
-            text: `无法撤销「${step.label}」：${reason}`,
+            text: bt("couldntUndo", {label: step.label, reason}),
             tone: "warn",
-            ...(blockerId && openRevisionHandler ? {action: {label: "看那次修订", run: () => openRevisionHandler?.(blockerId)}} : {}),
+            ...(blockerId && openRevisionHandler ? {action: {label: bt("seeThatRevision"), run: () => openRevisionHandler?.(blockerId)}} : {}),
         };
     }
 
@@ -716,7 +721,7 @@ export function createPlotBeatsSharedStore(
             if (step.kind === "placement") {
                 const saved = await client.beats("savePlacement", {placement: step.before});
                 if (!saved.ok) {
-                    showNotice(`无法撤销「${step.label}」：${formatBeatFailure(saved.failure, snapshot.value)}`, {tone: "warn"});
+                    showNotice(bt("couldntUndo", {label: step.label, reason: formatBeatFailure(saved.failure, snapshot.value)}), {tone: "warn"});
                     return false;
                 }
                 if (snapshot.value !== null) {
@@ -726,8 +731,8 @@ export function createPlotBeatsSharedStore(
                 }
                 future.value = [step, ...future.value];
                 notifyHistory("undo", step, callerOrigin);
-                const prefix = step.origin === callerOrigin ? "已撤销" : `撤销（${ORIGIN_LABEL[step.origin]}）`;
-                showNotice(`${prefix}：${step.label}`);
+                const prefix = step.origin === callerOrigin ? bt("undone") : bt("undo", {value: ORIGIN_LABEL[step.origin]});
+                showNotice(bt("text2", {code: prefix, detail: step.label}));
                 return true;
             }
 
@@ -741,9 +746,9 @@ export function createPlotBeatsSharedStore(
                     if (!restored.ok) {
                         const reason = formatBeatFailure(restored.failure, snapshot.value);
                         pairBanner.value = step.worldRevisionId
-                            ? `撤销「${step.label}」时活页夹没有回去（${reason}），世界里的讲述也尚未还原，现状保持不变。`
-                            : `撤销「${step.label}」时活页夹没有回去（${reason}）。`;
-                        showNotice(`无法撤销「${step.label}」：${reason}`, {tone: "warn"});
+                            ? bt("whileUndoingTheBinderCouldntGo", {label: step.label, reason})
+                            : bt("whileUndoingTheBinderCouldntGo2", {label: step.label, reason});
+                        showNotice(bt("couldntUndo", {label: step.label, reason}), {tone: "warn"});
                         return false;
                     }
                 }
@@ -753,13 +758,13 @@ export function createPlotBeatsSharedStore(
                         withDependents: false,
                         requestId: `plot-undo-pair-${crypto.randomUUID()}`,
                         by: {kind: "author"},
-                        title: `撤销：${step.label}`,
+                        title: bt("undone2", {label: step.label}),
                     });
                     if (!reverted.ok) {
                         await ensureLoaded(true);
                         const blockedNotice = await formatBlockedUndoNotice(step, reverted.failure);
                         if (step.binder !== undefined) {
-                            pairBanner.value = `撤销「${step.label}」时活页夹里的章已恢复，但世界里的讲述没能还原（${formatBeatFailure(reverted.failure, snapshot.value)}），当前这一章为空章。`;
+                            pairBanner.value = bt("whileUndoingTheChapterCameBack", {label: step.label, formatBeatFailure: formatBeatFailure(reverted.failure, snapshot.value)});
                         }
                         showNotice(blockedNotice.text, {tone: "warn", ...(blockedNotice.action ? {action: blockedNotice.action} : {})});
                         return false;
@@ -769,8 +774,8 @@ export function createPlotBeatsSharedStore(
                 await ensureLoaded(true);
                 future.value = [step, ...future.value];
                 notifyHistory("undo", step, callerOrigin);
-                const prefix = step.origin === callerOrigin ? "已撤销" : `撤销（${ORIGIN_LABEL[step.origin]}）`;
-                showNotice(`${prefix}：${step.label}`);
+                const prefix = step.origin === callerOrigin ? bt("undone") : bt("undo", {value: ORIGIN_LABEL[step.origin]});
+                showNotice(bt("text2", {code: prefix, detail: step.label}));
                 return true;
             }
 
@@ -779,7 +784,7 @@ export function createPlotBeatsSharedStore(
                 withDependents: false,
                 requestId: `plot-undo-${crypto.randomUUID()}`,
                 by: {kind: "author"},
-                title: `撤销：${step.label}`,
+                title: bt("undone2", {label: step.label}),
             });
             if (!reverted.ok) {
                 // plot.beat-editor 输出 4：还原被拒时从撤销栈顶拿下、不进重做栈，给带操作的状态行提示
@@ -791,8 +796,8 @@ export function createPlotBeatsSharedStore(
             await ensureLoaded(true);
             future.value = [step, ...future.value];
             notifyHistory("undo", step, callerOrigin);
-            const prefix = step.origin === callerOrigin ? "已撤销" : `撤销（${ORIGIN_LABEL[step.origin]}）`;
-            showNotice(`${prefix}：${step.label}`);
+            const prefix = step.origin === callerOrigin ? bt("undone") : bt("undo", {value: ORIGIN_LABEL[step.origin]});
+            showNotice(bt("text2", {code: prefix, detail: step.label}));
             return true;
         });
     }
@@ -806,7 +811,7 @@ export function createPlotBeatsSharedStore(
             if (step.kind === "placement") {
                 const saved = await client.beats("savePlacement", {placement: step.after});
                 if (!saved.ok) {
-                    showNotice(`无法重做「${step.label}」：${formatBeatFailure(saved.failure, snapshot.value)}`, {tone: "warn"});
+                    showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(saved.failure, snapshot.value)}), {tone: "warn"});
                     return false;
                 }
                 if (snapshot.value !== null) {
@@ -816,7 +821,7 @@ export function createPlotBeatsSharedStore(
                 }
                 past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), step];
                 notifyHistory("redo", step, callerOrigin);
-                showNotice(`已重做：${step.label}`);
+                showNotice(bt("redone", {label: step.label}));
                 return true;
             }
 
@@ -825,7 +830,7 @@ export function createPlotBeatsSharedStore(
                 if (step.worldFirst && step.worldReplay !== undefined) {
                     const loaded = await ensureLoaded();
                     if (!loaded.ok) {
-                        showNotice(`无法重做「${step.label}」：${formatBeatFailure(loaded.failure, snapshot.value)}`, {tone: "warn"});
+                        showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(loaded.failure, snapshot.value)}), {tone: "warn"});
                         return false;
                     }
                     const composed = await step.worldReplay({
@@ -835,7 +840,7 @@ export function createPlotBeatsSharedStore(
                         baseVersion: loaded.value.version,
                     }, createPreviewer());
                     if (!composed.ok) {
-                        showNotice(`无法重做「${step.label}」：${formatBeatFailure(composed, loaded.value)}`, {tone: "warn"});
+                        showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(composed, loaded.value)}), {tone: "warn"});
                         return false;
                     }
                     if (!composed.receipt.noop && composed.puts.length > 0) {
@@ -850,7 +855,7 @@ export function createPlotBeatsSharedStore(
                             },
                         });
                         if (!published.ok) {
-                            showNotice(`无法重做「${step.label}」：${formatBeatFailure(published.failure, snapshot.value)}`, {tone: "warn"});
+                            showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(published.failure, snapshot.value)}), {tone: "warn"});
                             return false;
                         }
                         nextWorldRevisionId = published.value.revision;
@@ -865,11 +870,11 @@ export function createPlotBeatsSharedStore(
                     if (!redone.ok) {
                         const reason = formatBeatFailure(redone.failure, snapshot.value);
                         if (step.worldFirst && nextWorldRevisionId) {
-                            pairBanner.value = `重做「${step.label}」时世界里的讲述已去掉，但活页夹没有更新（${reason}），当前这一章还在且已清空。`;
+                            pairBanner.value = bt("whileRedoingTheTellingsWereRemoved", {label: step.label, reason});
                             past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), {...step, worldRevisionId: nextWorldRevisionId, binder: undefined}];
                         }
                         await ensureLoaded(true);
-                        showNotice(`无法重做「${step.label}」：${reason}`, {tone: "warn"});
+                        showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: reason}), {tone: "warn"});
                         return false;
                     }
                 }
@@ -877,20 +882,20 @@ export function createPlotBeatsSharedStore(
                 const nextStep: UndoStep = {...step, ...(nextWorldRevisionId === undefined ? {} : {worldRevisionId: nextWorldRevisionId})};
                 past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), nextStep];
                 notifyHistory("redo", nextStep, callerOrigin);
-                showNotice(`已重做：${step.label}`);
+                showNotice(bt("redone", {label: step.label}));
                 return true;
             }
 
             const loaded = await ensureLoaded();
             if (!loaded.ok) {
-                showNotice(`无法重做「${step.label}」：${formatBeatFailure(loaded.failure, snapshot.value)}`, {tone: "warn"});
+                showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(loaded.failure, snapshot.value)}), {tone: "warn"});
                 return false;
             }
             const line = (step.detail as {readonly worldId?: string} | undefined)?.worldId ?? MAIN_LINE;
             const view = createBrowserCanonReadView(loaded.value, line);
             const composed = await step.replay({view, chapters: loaded.value.chapters.map((c) => c.id), by: {kind: "author"}, baseVersion: loaded.value.version}, createPreviewer());
             if (!composed.ok) {
-                showNotice(`无法重做「${step.label}」：${formatBeatFailure(composed, loaded.value)}`, {tone: "warn"});
+                showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(composed, loaded.value)}), {tone: "warn"});
                 return false;
             }
             if (composed.puts.length === 0) return true;
@@ -906,7 +911,7 @@ export function createPlotBeatsSharedStore(
                 },
             });
             if (!published.ok) {
-                showNotice(`无法重做「${step.label}」：${formatBeatFailure(published.failure, snapshot.value)}`, {tone: "warn"});
+                showNotice(bt("couldntRedo", {label: step.label, formatBeatFailure: formatBeatFailure(published.failure, snapshot.value)}), {tone: "warn"});
                 return false;
             }
             if (step.shapeSafe) skipShapeBumpForVersion = published.value.version;
@@ -914,7 +919,7 @@ export function createPlotBeatsSharedStore(
             const nextStep: UndoStep = {...step, revisionId: published.value.revision};
             past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), nextStep];
             notifyHistory("redo", nextStep, callerOrigin);
-            showNotice(`已重做：${step.label}`);
+            showNotice(bt("redone", {label: step.label}));
             return true;
         });
     }
@@ -1015,6 +1020,7 @@ export function createPlotBeatsSharedStore(
         dispose: () => {
             stopVersionWatch();
             stopConnWatch();
+            stopLocaleWatch();
             clearNoticeTimer();
             historyListeners.clear();
         },

@@ -9,6 +9,7 @@ import {Button, Field, FloatingWindow, Input, NumberInput, SegmentedControl, Sel
 
 import type {ForeshadowCreateInput} from "../foreshadow-desk";
 import {FORESHADOW_IMPORTANCE, FORESHADOW_KINDS} from "../foreshadow-writes";
+import {useHubWindow} from "../hub-pane";
 import {usePlotText} from "../text";
 
 const props = withDefaults(defineProps<{
@@ -66,6 +67,7 @@ const chapterValue = computed(() => {
 });
 const nameMissing = computed(() => tried.value && name.value.trim() === "");
 const dirty = computed(() => name.value !== "" || kind.value !== "setupPayoff" || importance.value !== "side");
+const shown = useHubWindow({tab: "ledger", open: () => props.open, dirty: () => dirty.value || saving.value, close: () => emit("update:open", false)});
 
 const save = async (): Promise<void> => {
     tried.value = true;
@@ -83,7 +85,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-    <FloatingWindow :open="open" size="sm" :title="text('timeline.create.title')" :busy="saving" :dirty="dirty" @update:open="(value: boolean) => emit('update:open', value)">
+    <FloatingWindow :open="shown" size="sm" :title="text('timeline.create.title')" :busy="saving" :dirty="dirty" @update:open="(value: boolean) => emit('update:open', value)">
         <form class="flex flex-col gap-4" data-ledger-create-dialog @submit.prevent="save">
             <Field :label="text('ledger.nameLabel')" :error="nameMissing ? text('ledger.nameRequired') : ''" required>
                 <Input :model-value="name" :placeholder="text('ledger.namePlaceholder')" :disabled="saving" :invalid="nameMissing" autofocus data-ledger-create-name @update:model-value="(value: string) => (name = value)" />

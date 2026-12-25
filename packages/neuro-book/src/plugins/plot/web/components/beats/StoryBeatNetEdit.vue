@@ -23,6 +23,7 @@ import {
 import {PERSPECTIVE_SWATCHES, type BeatCertainty, type BeatTime} from "../../beats/story-beat-model";
 import type {TimeCandidate} from "../../beats/story-beat-time-input";
 import StoryBeatNetTimeField, {type TimePreview, type TimeResult, type TimeRow} from "./StoryBeatNetTimeField.vue";
+import {bt} from "../../beats/beat-text";
 
 /** 一条前因或后果。 */
 export interface EditLink {
@@ -143,8 +144,8 @@ const emit = defineEmits<{
 
 const povOptions = computed<SelectOption[]>(() => (props.perspectives ?? []).map((p) => ({value: p.id, label: p.name})));
 const certaintyOptions: SegmentedControlOption[] = [
-    {value: "settled", label: "定了"},
-    {value: "idea", label: "设想"},
+    {value: "settled", get label() { return bt("settled"); }},
+    {value: "idea", get label() { return bt("idea"); }},
 ];
 
 const textDraft = ref("");
@@ -338,16 +339,16 @@ async function focusField(field: "time" | "text") {
 const linkSections = computed(() =>
     props.data
         ? ([
-              {role: "cause" as const, title: "前因", list: props.data.causes, add: "接前因…", kbd: "L"},
-              {role: "effect" as const, title: "后果", list: props.data.effects, add: "接后果…", kbd: "Shift+L"},
+              {role: "cause" as const, title: bt("cause"), list: props.data.causes, add: bt("connectCause2"), kbd: "L"},
+              {role: "effect" as const, title: bt("effect"), list: props.data.effects, add: bt("connectEffect"), kbd: "Shift+L"},
           ] as const)
         : [],
 );
 
 const headerStateText = computed(() => {
-    if (props.readonly) return props.readonlyReason || "只读";
-    if (props.saving) return "保存中…";
-    return "已存";
+    if (props.readonly) return props.readonlyReason || bt("readOnly");
+    if (props.saving) return bt("saving");
+    return bt("saved");
 });
 
 defineExpose({focusField, flush: flushNow, restoreDraft});
@@ -356,8 +357,8 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
 <template>
     <FloatingWindow
         :open="props.open && Boolean(props.data)"
-        :kind="props.data?.scene.title ? `一拍 · ${props.data.scene.title}` : '一拍'"
-        title="编辑这一拍"
+        :kind="props.data?.scene.title ? bt('beat', {title: props.data.scene.title}) : bt('beat2')"
+        :title="bt('editThisBeat2')"
         closable
         :show-footer="false"
         :dirty="false"
@@ -380,7 +381,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                     :options="certaintyOptions"
                     :disabled="props.readonly"
                     size="xs"
-                    aria-label="确定度"
+                    :aria-label="bt('certainty')"
                     data-bn-edit-certainty
                     @update:model-value="(v) => emit('certainty', v as BeatCertainty)"
                 />
@@ -392,7 +393,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                 v-model="textDraft"
                 variant="inline"
                 :disabled="props.readonly"
-                aria-label="一句话"
+                :aria-label="bt('sentence')"
                 data-bn-edit-text
                 @keydown.enter="onEnter($event, commitText)"
                 @blur="commitText"
@@ -408,46 +409,46 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                 :min-rows="1"
                 :max-rows="6"
                 :disabled="props.readonly"
-                placeholder="描述（可不写）"
-                aria-label="描述"
+                :placeholder="bt('descriptionOptional')"
+                :aria-label="bt('description')"
                 data-bn-edit-desc
                 @blur="commitDesc"
             />
         </template>
 
         <div v-if="props.data" ref="bodyRef" class="bne-body" :data-edit-of="props.data.beatId">
-            <p v-if="textTooLong" class="bne-err" role="alert">一句话不能超过 {{ MAX_TEXT_LEN }} 字（当前 {{ textDraft.trim().length }} 字）</p>
+            <p v-if="textTooLong" class="bne-err" role="alert">{{ bt("theSentenceCantBeLongerThan", {MAX_TEXT_LEN, n: textDraft.trim().length}) }}</p>
             <p v-if="props.fieldErrors?.text" class="bne-err" role="alert">{{ props.fieldErrors.text }}</p>
-            <p v-if="descTooLong" class="bne-err" role="alert">描述不能超过 {{ MAX_DESC_LEN }} 字（当前 {{ descDraft.length }} 字）</p>
+            <p v-if="descTooLong" class="bne-err" role="alert">{{ bt("theDescriptionCantBeLongerThan2", {MAX_DESC_LEN, n: descDraft.length}) }}</p>
             <p v-if="props.fieldErrors?.description" class="bne-err" role="alert">{{ props.fieldErrors.description }}</p>
 
             <div class="bne-flags" data-bn-edit-flags>
                 <span class="bne-status">{{ props.data.status }}</span>
                 <div class="bne-flag-btns">
-                    <Button size="xs" :variant="props.data.booked ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.booked" title="记为已发生（进入实际模式）" data-bn-edit-booked @click="emit('booked', !props.data!.booked)">已发生</Button>
-                    <Button size="xs" :variant="props.data.opening ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-flag" :disabled="props.readonly" :aria-pressed="props.data.opening" :title="props.data.opening ? '去掉开端' : '标为开端'" data-bn-edit-opening @click="emit('opening')">开端</Button>
-                    <Button size="xs" :variant="props.data.ending ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.ending" :title="props.data.ending ? '去掉结尾' : '标为结尾'" data-bn-edit-ending @click="emit('ending')">结尾</Button>
-                    <Button size="xs" :variant="props.data.standalone ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.standalone" title="日常拍不报孤立" data-bn-edit-standalone @click="emit('standalone')">日常</Button>
+                    <Button size="xs" :variant="props.data.booked ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.booked" :title="bt('markAsHappenedEntersActualMode')" data-bn-edit-booked @click="emit('booked', !props.data!.booked)">{{ bt("happened") }}</Button>
+                    <Button size="xs" :variant="props.data.opening ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-flag" :disabled="props.readonly" :aria-pressed="props.data.opening" :title="props.data.opening ? bt('unmarkOpening') : bt('markAsOpening')" data-bn-edit-opening @click="emit('opening')">{{ bt("opening") }}</Button>
+                    <Button size="xs" :variant="props.data.ending ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.ending" :title="props.data.ending ? bt('unmarkEnding') : bt('markAsEnding')" data-bn-edit-ending @click="emit('ending')">{{ bt("ending") }}</Button>
+                    <Button size="xs" :variant="props.data.standalone ? 'secondary' : 'ghost'" focus-ring="inset" :disabled="props.readonly" :aria-pressed="props.data.standalone" :title="bt('everydayBeatsArentReportedAs')" data-bn-edit-standalone @click="emit('standalone')">{{ bt("everyday") }}</Button>
                 </div>
             </div>
             <p v-if="props.fieldErrors?.certainty" class="bne-err" role="alert">{{ props.fieldErrors.certainty }}</p>
 
             <section v-if="props.tellings" class="bne-field is-links" data-edit-field="tellings">
-                <h4 class="bne-label">讲述<span class="bne-num">{{ props.tellings.length }}</span></h4>
+                <h4 class="bne-label">{{ bt("tellings5") }}<span class="bne-num">{{ props.tellings.length }}</span></h4>
                 <div class="bne-value">
-                    <p v-if="props.tellings.length === 0" class="bne-line is-none">还没讲</p>
+                    <p v-if="props.tellings.length === 0" class="bne-line is-none">{{ bt("notToldYet") }}</p>
                     <ul v-else class="bne-links">
                         <li v-for="t in props.tellings" :key="t.id" class="bne-link bne-tell" :class="{'is-current': t.current}" :data-edit-telling="t.id">
                             <div class="bne-link-line">
-                                <Button v-if="props.tellingGo" size="sm" variant="ghost" class="bne-link-go" :title="`在章节编排里滚到${t.chapter}`" :data-edit-telling-go="t.id" @click="emit('telling-go', t.id)">
+                                <Button v-if="props.tellingGo" size="sm" variant="ghost" class="bne-link-go" :title="bt('showInChapterArrange', {chapter: t.chapter})" :data-edit-telling-go="t.id" @click="emit('telling-go', t.id)">
                                     <span class="bne-tell-ch">{{ t.chapter }}</span>
                                     <span class="bne-link-text">{{ t.title }}</span>
-                                    <span v-if="t.flashback" class="bne-link-meta">补叙</span>
+                                    <span v-if="t.flashback" class="bne-link-meta">{{ bt("toldLate") }}</span>
                                 </Button>
                                 <p v-else class="bne-tell-static">
                                     <span class="bne-tell-ch">{{ t.chapter }}</span>
                                     <span class="bne-link-text">{{ t.title }}</span>
-                                    <span v-if="t.flashback" class="bne-link-meta">补叙</span>
+                                    <span v-if="t.flashback" class="bne-link-meta">{{ bt("toldLate") }}</span>
                                 </p>
                                 <IconButton
                                     size="xs"
@@ -455,8 +456,8 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                     icon-class="i-lucide-x"
                                     class="bne-link-unlink"
                                     :disabled="props.readonly || t.writtenEffective === true"
-                                    aria-label="不讲了"
-                                    :title="t.writtenEffective ? '已写进正文' : `${t.chapter}这一次不讲了`"
+                                    :aria-label="bt('untell')"
+                                    :title="t.writtenEffective ? bt('writtenInTheProse') : bt('untellItIn', {chapter: t.chapter})"
                                     :data-edit-telling-remove="t.id"
                                     @click="emit('telling-remove', t.id)"
                                 />
@@ -468,34 +469,34 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                         :options="povOptions"
                                         :disabled="props.readonly"
                                         size="sm"
-                                        placeholder="视角"
-                                        :aria-label="`${t.chapter}的视角`"
+                                        :placeholder="bt('pov2')"
+                                        :aria-label="bt('povIn', {chapter: t.chapter})"
                                         :data-edit-telling-pov="t.id"
                                         @update:model-value="(v: string) => emit('telling-perspective', t.id, v)"
                                     />
                                 </span>
-                                <span class="bne-tell-state">{{ t.writtenEffective ? "已写进正文" : t.written ? "正文已失联" : "细纲" }}</span>
+                                <span class="bne-tell-state">{{ t.writtenEffective ? bt("writtenInTheProse") : t.written ? bt("linkToProseLost") : bt("outline") }}</span>
                             </div>
                         </li>
                     </ul>
-                    <Button v-if="props.tellingAdd && !props.readonly" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="props.tellings.length === 0 ? '讲进哪一章 (T)' : '再讲一次到哪一章 (D)'" data-edit-telling-add @click="emit('telling-add')">{{ props.tellings.length === 0 ? "讲进…" : "再讲一次到…" }}</Button>
+                    <Button v-if="props.tellingAdd && !props.readonly" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="props.tellings.length === 0 ? bt('whichChapterToTellItIn3') : bt('whichChapterToTellItIn4')" data-edit-telling-add @click="emit('telling-add')">{{ props.tellings.length === 0 ? bt("tellIn3") : bt("tellAgainIn") }}</Button>
                     <p v-if="props.fieldErrors?.tellings" class="bne-err" role="alert">{{ props.fieldErrors.tellings }}</p>
                 </div>
             </section>
 
             <section class="bne-field" data-edit-field="order">
-                <h4 class="bne-label">先后</h4>
+                <h4 class="bne-label">{{ bt("order") }}</h4>
                 <div class="bne-value">
                     <p class="bne-line" :class="{'is-none': !props.data.order.placed}" data-bn-edit-order>{{ props.data.order.text }}</p>
                     <div v-if="!props.readonly" class="bne-actions">
                         <template v-if="props.data.order.canFirst">
-                            <Button size="xs" variant="secondary" icon-class="i-lucide-arrow-right-to-line" data-edit-order="first" @click="emit('order', 'first')">排进先后</Button>
+                            <Button size="xs" variant="secondary" icon-class="i-lucide-arrow-right-to-line" data-edit-order="first" @click="emit('order', 'first')">{{ bt("placeInOrder") }}</Button>
                         </template>
                         <template v-else>
-                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-arrow-right" title="放在某一拍之后：按一句话挑" data-edit-order="after" @click="emit('order', 'after')">之后…</Button>
-                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-arrow-left" title="放在某一拍之前：按一句话挑" data-edit-order="before" @click="emit('order', 'before')">之前…</Button>
-                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-equal" title="和某一拍同时：按一句话挑" data-edit-order="same" @click="emit('order', 'same')">同时…</Button>
-                            <Button v-if="props.data.order.placed" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-circle-dashed" title="去掉先后，变回虚线框" data-edit-order="none" @click="emit('order', 'none')">没先后</Button>
+                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-arrow-right" :title="bt('placeAfterABeatPickIt')" data-edit-order="after" @click="emit('order', 'after')">{{ bt("after4") }}</Button>
+                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-arrow-left" :title="bt('placeBeforeABeatPickIt')" data-edit-order="before" @click="emit('order', 'before')">{{ bt("before2") }}</Button>
+                            <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-equal" :title="bt('simultaneousWithABeatPickIt')" data-edit-order="same" @click="emit('order', 'same')">{{ bt("togetherWith") }}</Button>
+                            <Button v-if="props.data.order.placed" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-circle-dashed" :title="bt('removeTheOrderBackToA')" data-edit-order="none" @click="emit('order', 'none')">{{ bt("noOrder2") }}</Button>
                         </template>
                     </div>
                     <div v-if="props.pickAt === 'order'" class="bne-pick"><slot name="pick" /></div>
@@ -504,7 +505,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
             </section>
 
             <section class="bne-field" data-edit-field="time">
-                <h4 class="bne-label">时间</h4>
+                <h4 class="bne-label">{{ bt("time") }}</h4>
                 <div class="bne-value">
                     <StoryBeatNetTimeField
                         ref="timeRef"
@@ -524,26 +525,26 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
             </section>
 
             <section class="bne-field" data-edit-field="scene">
-                <h4 class="bne-label">场</h4>
+                <h4 class="bne-label">{{ bt("scene") }}</h4>
                 <div class="bne-value is-inline">
-                    <p class="bne-line" :class="{'is-none': !props.data.scene.title}">{{ props.data.scene.title ?? "没归场" }}</p>
-                    <Button v-if="!props.readonly && props.data.scene.takeOut" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-ungroup" :title="props.data.scene.takeOut" data-edit-take-out @click="emit('take-out')">拿出</Button>
-                    <Button v-else-if="!props.readonly && props.data.order.placed" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-group" title="加进一场：挑一行，接在它后面" data-edit-join @click="emit('join-scene')">加进一场…</Button>
+                    <p class="bne-line" :class="{'is-none': !props.data.scene.title}">{{ props.data.scene.title ?? bt("notInAScene") }}</p>
+                    <Button v-if="!props.readonly && props.data.scene.takeOut" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-ungroup" :title="props.data.scene.takeOut" data-edit-take-out @click="emit('take-out')">{{ bt("takeOut") }}</Button>
+                    <Button v-else-if="!props.readonly && props.data.order.placed" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-group" :title="bt('addToAScenePickA')" data-edit-join @click="emit('join-scene')">{{ bt("addToAScene2") }}</Button>
                 </div>
                 <div v-if="props.pickAt === 'scene'" class="bne-pick is-span"><slot name="pick" /></div>
                 <p v-if="props.fieldErrors?.scene" class="bne-err is-span" role="alert">{{ props.fieldErrors.scene }}</p>
             </section>
 
             <section class="bne-field" data-edit-field="participants">
-                <h4 class="bne-label">参与者</h4>
+                <h4 class="bne-label">{{ bt("participants") }}</h4>
                 <div class="bne-value">
                     <TagInput
                         :model-value="[...props.data.participants]"
                         size="sm"
                         :disabled="props.readonly"
                         :suggestions="props.data.people"
-                        placeholder="谁在场"
-                        list-label="人物"
+                        :placeholder="bt('whoIsPresent')"
+                        :list-label="bt('people')"
                         data-bn-edit-people
                         @update:model-value="(v: string[]) => emit('participants', v)"
                     />
@@ -551,14 +552,14 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
             </section>
 
             <section class="bne-field" data-edit-field="place">
-                <h4 class="bne-label">地点</h4>
+                <h4 class="bne-label">{{ bt("place") }}</h4>
                 <div class="bne-value">
                     <Input
                         v-model="placeDraft"
                         size="sm"
                         :disabled="props.readonly"
-                        :placeholder="props.data.placeHint ? `跟着这一场：${props.data.placeHint}` : '在哪'"
-                        aria-label="地点"
+                        :placeholder="props.data.placeHint ? bt('followsTheScene', {placeHint: props.data.placeHint}) : bt('where')"
+                        :aria-label="bt('place')"
                         data-bn-edit-place
                         @keydown.enter="onEnter($event, commitPlace)"
                         @blur="commitPlace"
@@ -568,15 +569,15 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
             </section>
 
             <section class="bne-field" data-edit-field="tags">
-                <h4 class="bne-label">标签</h4>
+                <h4 class="bne-label">{{ bt("tag") }}</h4>
                 <div class="bne-value">
                     <div class="bne-tags" data-bn-edit-tags>
                         <span v-for="chip in currentTagChips" :key="chip.id" class="bne-tag-chip" :class="{'is-hidden': chip.hidden}" :data-edit-tag="chip.name">
-                            <button type="button" class="bne-tag-btn" :title="props.readonly ? chip.name : `编辑标签「${chip.name}」`" @click="openTagPopover(chip, $event)">
+                            <button type="button" class="bne-tag-btn" :title="props.readonly ? chip.name : bt('editTag2', {name: chip.name})" @click="openTagPopover(chip, $event)">
                                 <span class="bne-tag-dot" :style="{background: chip.hue}" aria-hidden="true" />
                                 <span class="bne-tag-name">{{ chip.name }}</span>
                             </button>
-                            <button v-if="!props.readonly" type="button" class="bne-tag-rm" :aria-label="`去掉标签「${chip.name}」`" @click="removeTagName(chip.name)">
+                            <button v-if="!props.readonly" type="button" class="bne-tag-rm" :aria-label="bt('removeTag', {name: chip.name})" @click="removeTagName(chip.name)">
                                 <span class="i-lucide-x" aria-hidden="true" />
                             </button>
                         </span>
@@ -586,8 +587,8 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                 size="sm"
                                 variant="bare"
                                 class="bne-tag-input"
-                                placeholder="加标签…"
-                                aria-label="添加或新建标签"
+                                :placeholder="bt('addTag')"
+                                :aria-label="bt('addOrCreateATag')"
                                 data-bn-edit-tag-input
                                 @focus="tagInputOpen = true"
                                 @blur="closeTagMenuSoon"
@@ -602,7 +603,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                     data-edit-tag-create
                                     @mousedown.prevent="createAndAttachTag(tagSuggestions.createName)"
                                 >
-                                    新建标签「{{ tagSuggestions.createName }}」
+                                    {{ bt("newTag", {name: tagSuggestions.createName}) }}
                                 </button>
                                 <button
                                     v-for="name in tagSuggestions.existing"
@@ -621,9 +622,9 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
             </section>
 
             <section class="bne-field" data-edit-field="canon">
-                <h4 class="bne-label">设定变化</h4>
+                <h4 class="bne-label">{{ bt("worldChanges") }}</h4>
                 <div class="bne-value">
-                    <p v-if="props.data.canon.length === 0" class="bne-line is-none">没有设定变化</p>
+                    <p v-if="props.data.canon.length === 0" class="bne-line is-none">{{ bt("noWorldChanges") }}</p>
                     <ul v-else class="bne-canon-list">
                         <li v-for="(item, i) in props.data.canon" :key="`${i}-${item}`" class="bne-canon-item">{{ item }}</li>
                     </ul>
@@ -636,7 +637,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                     <ul v-if="sec.list.length > 0" class="bne-links">
                         <li v-for="l in sec.list" :key="l.beatId" class="bne-link" :data-edit-link="l.beatId">
                             <div class="bne-link-line">
-                                <Button size="sm" variant="ghost" class="bne-link-go" :title="`选中「${l.text}」`" @click="emit('go', l.beatId)">
+                                <Button size="sm" variant="ghost" class="bne-link-go" :title="bt('select', {text: l.text})" @click="emit('go', l.beatId)">
                                     <span class="bne-link-text">{{ l.text }}</span>
                                     <span class="bne-link-meta">{{ l.meta }}</span>
                                 </Button>
@@ -646,8 +647,8 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                     focus-ring="inset"
                                     icon-class="i-lucide-unlink"
                                     class="bne-link-unlink"
-                                    :aria-label="sec.role === 'cause' ? '解除这条前因' : '解除这条后果'"
-                                    :title="sec.role === 'cause' ? '解除这条前因' : '解除这条后果'"
+                                    :aria-label="sec.role === 'cause' ? bt('disconnectThisCause') : bt('disconnectThisEffect')"
+                                    :title="sec.role === 'cause' ? bt('disconnectThisCause') : bt('disconnectThisEffect')"
                                     :data-edit-unlink="l.beatId"
                                     @click="sec.role === 'cause' ? emit('unlink', l.beatId, props.data!.beatId) : emit('unlink', props.data!.beatId, l.beatId)"
                                 />
@@ -658,8 +659,8 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                                 size="sm"
                                 :disabled="props.readonly"
                                 class="bne-why"
-                                placeholder="为什么（可不写）"
-                                :aria-label="`为什么：${l.text}`"
+                                :placeholder="bt('whyOptional')"
+                                :aria-label="bt('why', {text: l.text})"
                                 :data-edit-why="l.beatId"
                                 @keydown.enter="onEnter($event, () => commitWhy(l, sec.role))"
                                 @blur="commitWhy(l, sec.role)"
@@ -667,7 +668,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                         </li>
                     </ul>
                     <div v-if="props.pickAt === sec.role" class="bne-pick"><slot name="pick" /></div>
-                    <Button v-else-if="!props.readonly" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="`${sec.add.replace('…', '')}：按一句话挑一拍 (${sec.kbd})`" :data-edit-pick="sec.role" @click="emit('pick', sec.role)">{{ sec.add }}</Button>
+                    <Button v-else-if="!props.readonly" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="bt('pickABeatByItsSentence', {value: sec.add.replace('…', ''), kbd: sec.kbd})" :data-edit-pick="sec.role" @click="emit('pick', sec.role)">{{ sec.add }}</Button>
                     <p v-if="props.fieldErrors?.[sec.role]" class="bne-err" role="alert">{{ props.fieldErrors[sec.role] }}</p>
                 </div>
             </section>
@@ -684,13 +685,13 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                     <Input
                         v-model="editingTagName"
                         size="sm"
-                        aria-label="标签名"
+                        :aria-label="bt('tagName')"
                         @keydown.enter="onEnter($event, commitTagRename)"
                         @blur="commitTagRename"
                     />
-                    <IconButton size="xs" icon-class="i-lucide-x" aria-label="关闭标签编辑" @click="editingTag = null" />
+                    <IconButton size="xs" icon-class="i-lucide-x" :aria-label="bt('closeTagEditor')" @click="editingTag = null" />
                 </div>
-                <div class="bne-swatches" role="radiogroup" aria-label="标签颜色">
+                <div class="bne-swatches" role="radiogroup" :aria-label="bt('tagColor')">
                     <button
                         v-for="sw in PERSPECTIVE_SWATCHES"
                         :key="sw.id"
@@ -708,12 +709,12 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
                         <Switch
                             :model-value="editingTagObj.hidden"
                             size="sm"
-                            aria-label="隐藏标签"
+                            :aria-label="bt('hideTag')"
                             @update:model-value="(v: boolean) => emit('tag-update', editingTagObj!.id, {hidden: v})"
                         />
-                        <span>隐藏</span>
+                        <span>{{ bt("hide") }}</span>
                     </label>
-                    <Button size="xs" variant="ghost" class="bne-tag-del" @click="emit('tag-delete', editingTagObj.id); editingTag = null">删除标签</Button>
+                    <Button size="xs" variant="ghost" class="bne-tag-del" @click="emit('tag-delete', editingTagObj.id); editingTag = null">{{ bt("deleteTag") }}</Button>
                 </div>
             </div>
         </AnchoredPopover>

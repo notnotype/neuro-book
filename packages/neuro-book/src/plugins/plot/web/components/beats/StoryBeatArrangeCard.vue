@@ -16,6 +16,7 @@ import {Button, IconButton, Tooltip} from "@notnotype/nb-ui/components";
 import type {CardDecor, CrossChapterLink, RowDecor} from "../../beats/story-beat-arrange-model";
 import type {Beat} from "../../beats/story-beat-model";
 import type {TellCard} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const props = withDefaults(
     defineProps<{
@@ -124,11 +125,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                 class="sbac-gap-btn"
                 tabindex="-1"
                 :icon-class="card.breakBefore ? 'i-lucide-minus' : 'i-lucide-plus'"
-                :title="card.breakBefore ? '去掉这里的分场 (S)' : '在这里分场 (S)'"
+                :title="card.breakBefore ? bt('removeTheSceneBreakHereS') : bt('addASceneBreakHereS')"
                 data-ba-nodrag
                 :data-ba-gap-toggle="firstId"
                 @click.stop="emit('toggle-break', firstId)"
-                >{{ card.breakBefore ? "去掉分场" : "分场" }}</Button
+                >{{ card.breakBefore ? bt("removeSceneBreak") : bt("sceneBreak") }}</Button
             >
         </div>
 
@@ -162,9 +163,9 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     class="sbac-folded"
                     role="button"
                     :tabindex="cardHeadTabIndex === 0 || (hasSelectedRow && tabStopKind === 'telling') ? 0 : -1"
-                    :aria-label="`${foldedTitle}，${card.rows.length} 拍，已收起`"
+                    :aria-label="bt('beatsCollapsed', {foldedTitle, n: card.rows.length})"
                     :aria-pressed="isEffectiveSelected"
-                    :title="`${foldedTitle}：拖整张卡换章或换视角`"
+                    :title="bt('dragTheWholeCardToAnother', {foldedTitle})"
                     :data-ba-card-head="card.key"
                     :data-ba-card-first="firstId"
                     data-ba-lane-folded
@@ -180,8 +181,8 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                             focus-ring="inset"
                             class="sbac-fold-btn"
                             icon-class="i-lucide-chevron-down"
-                            aria-label="展开卡片"
-                            title="展开卡片"
+                            :aria-label="bt('expandCard')"
+                            :title="bt('expandCard')"
                             tabindex="-1"
                             data-ba-nodrag
                             :data-ba-card-expand-toggle="card.key"
@@ -189,11 +190,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                         />
                     </div>
                     <div class="sbac-fold-meta">
-                        <span class="sbac-fold-cnt">{{ card.rows.length }} 拍</span>
+                        <span class="sbac-fold-cnt">{{ bt("beats", {count: card.rows.length}) }}</span>
                         <span v-if="decor.place" class="sbac-fold-place">{{ decor.place }}</span>
-                        <span v-if="hasAnyFlashback" class="sbac-tag is-flashback" data-ba-flashback="card">补叙</span>
-                        <span v-if="prevLink" class="sbac-fold-cont" :title="`接${prevLink.label}`">接{{ prevLink.shortLabel }}</span>
-                        <span v-else-if="nextLink" class="sbac-fold-cont" :title="`续${nextLink.label}`">续{{ nextLink.shortLabel }}</span>
+                        <span v-if="hasAnyFlashback" class="sbac-tag is-flashback" data-ba-flashback="card">{{ bt("toldLate") }}</span>
+                        <span v-if="prevLink" class="sbac-fold-cont" :title="bt('from2', {label: prevLink.label})">{{ bt("from2", {label: prevLink.shortLabel}) }}</span>
+                        <span v-else-if="nextLink" class="sbac-fold-cont" :title="bt('to4', {label: nextLink.label})">{{ bt("to4", {label: nextLink.shortLabel}) }}</span>
                         <span v-if="!hidePov && decor.pov" class="sbac-fold-pov" :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}">
                             <span class="sbac-pov-dot" aria-hidden="true" />
                             <span>{{ decor.pov }}</span>
@@ -202,7 +203,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                             <span
                                 v-if="allWritten"
                                 class="i-lucide-circle-check sbac-fold-done"
-                                title="本卡已全部写完"
+                                :title="bt('everythingOnThisCardIsWritten')"
                                 aria-hidden="true"
                             />
                             <span v-else-if="writtenCount > 0" class="sbac-fold-prog">{{ writtenCount }}/{{ card.rows.length }}</span>
@@ -214,7 +215,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
             <template v-else>
             <!-- 上章末卡同一场续讲而来：顶边细条 -->
             <div v-if="prevLink" class="sbac-edge-strip is-top" data-ba-nodrag :data-ba-continue-prev="prevLink.chapterId">
-                <Tooltip :text="`同一场戏「${prevLink.sceneTitle}」接着${prevLink.label}讲；点了跳过去`" side="top">
+                <Tooltip :text="bt('theSameSceneContinuesFromClick', {sceneTitle: prevLink.sceneTitle, label: prevLink.label})" side="top">
                     <Button
                         size="xs"
                         variant="ghost"
@@ -223,7 +224,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                         tabindex="-1"
                         icon-class="i-lucide-corner-up-left"
                         @click.stop="emit('jump-link', prevLink)"
-                        >接{{ prevLink.label }}</Button
+                        >{{ bt("from2", {label: prevLink.label}) }}</Button
                     >
                 </Tooltip>
             </div>
@@ -234,9 +235,9 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                 class="sbac-head"
                 role="button"
                 :tabindex="cardHeadTabIndex"
-                :aria-label="`一场戏：${decor.title}，${card.rows.length} 拍`"
+                :aria-label="bt('sceneBeats', {title: decor.title, n: card.rows.length})"
                 :aria-pressed="isCardSelected"
-                :title="`${decor.title}：拖卡头挪整张卡`"
+                :title="bt('dragTheHeaderToMoveThe', {title: decor.title})"
                 :data-ba-card-head="card.key"
                 :data-ba-card-first="firstId"
                 @click="emit('select-card', firstId)"
@@ -247,14 +248,14 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     <span class="sbac-title">{{ decor.title }}</span>
                     <span v-if="decor.place" class="sbac-place">{{ decor.place }}</span>
                     <Tooltip v-if="decor.allFlashback" :text="decor.flashbackText" side="top">
-                        <span class="sbac-tag is-flashback" data-ba-flashback="card">补叙</span>
+                        <span class="sbac-tag is-flashback" data-ba-flashback="card">{{ bt("toldLate") }}</span>
                     </Tooltip>
-                    <Tooltip v-if="decor.world" :text="`世界线：${decor.world}`" side="top">
+                    <Tooltip v-if="decor.world" :text="bt('worldLine', {world: decor.world})" side="top">
                         <span class="sbac-tag is-world" data-ba-world="card"><span class="i-lucide-git-branch sbac-tag-ico" aria-hidden="true" />{{ decor.world }}</span>
                     </Tooltip>
                 </div>
                 <div class="sbac-head-right">
-                    <span v-if="!hidePov && decor.pov" class="sbac-pov" :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}" :title="`视角：${decor.pov}`" data-ba-pov>
+                    <span v-if="!hidePov && decor.pov" class="sbac-pov" :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}" :title="bt('pov', {pov: decor.pov})" data-ba-pov>
                         <span class="sbac-pov-dot" aria-hidden="true" />
                         <span class="sbac-pov-name">{{ decor.pov }}</span>
                     </span>
@@ -264,8 +265,8 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                         focus-ring="inset"
                         class="sbac-fold-btn"
                         icon-class="i-lucide-chevron-up"
-                        aria-label="收起卡片"
-                        title="收起卡片"
+                        :aria-label="bt('collapseCard')"
+                        :title="bt('collapseCard')"
                         tabindex="-1"
                         data-ba-nodrag
                         :data-ba-card-expand-toggle="card.key"
@@ -314,7 +315,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                                     v-if="!hasHead && !hidePov && decor.pov"
                                     class="sbac-pov is-inline"
                                     :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}"
-                                    :title="`视角：${decor.pov}`"
+                                    :title="bt('pov', {pov: decor.pov})"
                                     data-ba-pov
                                 >
                                     <span class="sbac-pov-dot" aria-hidden="true" />
@@ -326,8 +327,8 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                                     focus-ring="inset"
                                     class="sbac-fold-btn"
                                     icon-class="i-lucide-chevron-up"
-                                    aria-label="收起卡片"
-                                    title="收起卡片"
+                                    :aria-label="bt('collapseCard')"
+                                    :title="bt('collapseCard')"
                                     tabindex="-1"
                                     data-ba-nodrag
                                     :data-ba-card-expand-toggle="card.key"
@@ -336,8 +337,8 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                                 <span
                                     class="sbac-written"
                                     :class="{'is-done': r.telling.written, 'is-lost': Boolean(r.telling.lostReason)}"
-                                    :aria-label="r.telling.written ? '已写进正文' : (r.telling.lostReason ?? '未写')"
-                                    :title="r.telling.written ? '已写进正文' : (r.telling.lostReason ?? '未写')"
+                                    :aria-label="r.telling.written ? bt('writtenInTheProse') : (r.telling.lostReason ?? bt('unwritten'))"
+                                    :title="r.telling.written ? bt('writtenInTheProse') : (r.telling.lostReason ?? bt('unwritten'))"
                                     :data-ba-written-mark="r.telling.id"
                                     :data-ba-lost="r.telling.lostReason ? 'true' : undefined"
                                 >
@@ -351,12 +352,12 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                         </div>
                         <div v-if="rowDecorOf(r.telling.id)?.hasMeta" class="sbac-row-meta">
                             <Tooltip v-if="rowDecorOf(r.telling.id)?.flashback" :text="rowDecorOf(r.telling.id)!.flashbackText" side="top">
-                                <span class="sbac-tag is-flashback" data-ba-flashback="row">补叙</span>
+                                <span class="sbac-tag is-flashback" data-ba-flashback="row">{{ bt("toldLate") }}</span>
                             </Tooltip>
-                            <Tooltip v-if="rowDecorOf(r.telling.id)?.world" :text="`世界线：${rowDecorOf(r.telling.id)!.world}`" side="top">
+                            <Tooltip v-if="rowDecorOf(r.telling.id)?.world" :text="bt('worldLine', {world: rowDecorOf(r.telling.id)!.world})" side="top">
                                 <span class="sbac-tag is-world" data-ba-world="row"><span class="i-lucide-git-branch sbac-tag-ico" aria-hidden="true" />{{ rowDecorOf(r.telling.id)!.world }}</span>
                             </Tooltip>
-                            <span v-if="rowDecorOf(r.telling.id)?.idea" class="sbac-meta-word">设想</span>
+                            <span v-if="rowDecorOf(r.telling.id)?.idea" class="sbac-meta-word">{{ bt("idea") }}</span>
                             <span v-if="rowDecorOf(r.telling.id)?.time" class="sbac-meta-time" data-ba-time>{{ rowDecorOf(r.telling.id)!.time }}</span>
                             <Tooltip v-if="rowDecorOf(r.telling.id)?.elsewhere" :text="rowDecorOf(r.telling.id)!.elsewhereTitle" side="top">
                                 <Button
@@ -389,7 +390,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     :aria-expanded="untoldExpanded"
                     :data-ba-untold-toggle="card.key"
                     @click.stop="emit('toggle-untold', card.key)"
-                    >本场另有 {{ sceneUntold.length }} 拍没讲 · {{ untoldExpanded ? "收起" : "展开" }}</Button
+                    >{{ bt("untoldInThisScene", {n: sceneUntold.length, untoldExpanded: untoldExpanded ? bt("collapse") : bt("expand")}) }}</Button
                 >
                 <Transition name="sbac-untold-slide">
                     <div v-if="untoldExpanded" class="sbac-untold-list" data-ba-untold-list>
@@ -410,11 +411,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                                 class="sbac-untold-tell"
                                 icon-class="i-lucide-plus"
                                 tabindex="-1"
-                                title="讲进这一张卡后面"
+                                :title="bt('tellAfterThisCard')"
                                 data-ba-nodrag
                                 :data-ba-untold-tell="b.id"
                                 @click.stop="emit('tell-untold', {beatId: b.id, card})"
-                                >讲进</Button
+                                >{{ bt("tellHere") }}</Button
                             >
                         </div>
                     </div>
@@ -423,7 +424,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
 
             <!-- 续讲到下一章：底边细条 -->
             <div v-if="nextLink" class="sbac-edge-strip is-bottom" data-ba-nodrag :data-ba-continue-next="nextLink.chapterId">
-                <Tooltip :text="`同一场戏「${nextLink.sceneTitle}」续讲到${nextLink.label}；点了跳过去`" side="bottom">
+                <Tooltip :text="bt('theSameSceneContinuesInClick', {sceneTitle: nextLink.sceneTitle, label: nextLink.label})" side="bottom">
                     <Button
                         size="xs"
                         variant="ghost"
@@ -432,7 +433,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                         tabindex="-1"
                         icon-class="i-lucide-corner-down-right"
                         @click.stop="emit('jump-link', nextLink)"
-                        >续{{ nextLink.label }}</Button
+                        >{{ bt("to4", {label: nextLink.label}) }}</Button
                     >
                 </Tooltip>
             </div>

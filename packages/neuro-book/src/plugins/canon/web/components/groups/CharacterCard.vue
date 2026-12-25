@@ -357,6 +357,12 @@ defineExpose({clearOwn: () => (own.value = "")});
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
+/* 值先拿够自己的宽度，标记只占剩下的：两个一起按比例收缩时，值哪怕只少零点几像素也会出省略号，“女”就成了“女…”。 */
+.character-card__fact .character-card__mark {
+    flex: 1 1 0;
+    max-width: max-content;
+    text-align: left;
+}
 /* 图下面的标记：宽度跟图（0 宽进内容宽度的计算、再撑满），不能把图这一栏撑宽。 */
 .character-card__mark--under {
     width: 0;
@@ -483,8 +489,8 @@ defineExpose({clearOwn: () => (own.value = "")});
         max-width: 20rem;
     }
 }
-/* 资料这一栏放不下两列（每列要给值留出地方：标签 4.5rem、值至少约 9rem）时排成一列。没有图的资料卡这一栏有整页宽，常在 30 到 34rem 之间。 */
-@container (max-width: 30rem) {
+/* 资料这一栏放不下两列（每列要给值留出地方：标签 4.5rem、值至少约 7rem，后面还有引处与“第 N 章改过”）时排成一列。 */
+@container (max-width: 38rem) {
     .character-card__facts {
         grid-template-columns: minmax(0, 1fr);
     }

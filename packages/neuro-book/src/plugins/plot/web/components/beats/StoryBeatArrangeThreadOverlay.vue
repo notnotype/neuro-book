@@ -27,6 +27,7 @@ import {
 } from "../../beats/story-beat-arrange-thread-routing";
 import type {BeatChapter} from "../../beats/story-beat-model";
 import type {TellCard} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const props = withDefaults(
     defineProps<{
@@ -310,7 +311,7 @@ function measureNow() {
             key: edge.key,
             sourceId: edge.sourceCardKey,
             targetId: edge.targetCardKey,
-            label: edge.inverted ? "倒因" : edge.crossWorld ? "跨因" : "因",
+            label: edge.inverted ? bt("causeToldLater") : edge.crossWorld ? bt("causeAcrossChapters") : bt("cause2"),
             inverted: edge.inverted,
             crossWorld: edge.crossWorld,
             isHighlighted: Boolean(selectedKey && (selectedKey === edge.sourceCardKey || selectedKey === edge.targetCardKey)),
@@ -631,7 +632,7 @@ defineExpose({scheduleMeasure});
                     :style="isHorizontal ? {left: `${clipRect.x + 12}px`, bottom: `${dockReservePx + 14}px`} : undefined"
                 >
                     <Tooltip
-                        :text="`上一处：${offscreenPrev.ref.chapterLabel} · ${offscreenPrev.ref.title}（前有 ${offscreenPrev.count} 处）`"
+                        :text="bt('previousBeforeThis', {chapterLabel: offscreenPrev.ref.chapterLabel, title: offscreenPrev.ref.title, total: offscreenPrev.count})"
                         :side="isHorizontal ? 'right' : 'bottom'"
                     >
                         <Button
@@ -640,7 +641,7 @@ defineExpose({scheduleMeasure});
                             focus-ring="inset"
                             class="sbat-edge-btn nb-ui-popover-surface"
                             :icon-class="isHorizontal ? 'i-lucide-chevron-left' : 'i-lucide-chevron-up'"
-                            :aria-label="`跳至${thread.tagName}上一处：${offscreenPrev.ref.chapterLabel} ${offscreenPrev.ref.title}`"
+                            :aria-label="bt('jumpToThePrevious', {tagName: thread.tagName, chapterLabel: offscreenPrev.ref.chapterLabel, title: offscreenPrev.ref.title})"
                             data-ba-thread-edge="prev"
                             @click="emit('jump-to-card', {cardKey: offscreenPrev.ref.cardKey, firstTellingId: offscreenPrev.ref.firstTellingId, chapterId: offscreenPrev.ref.chapterId, fromCardKey: offscreenPrev.anchorCardKey})"
                         >
@@ -661,7 +662,7 @@ defineExpose({scheduleMeasure});
                     :style="isHorizontal ? {bottom: `${dockReservePx + 14}px`} : {bottom: `${dockReservePx + 12}px`}"
                 >
                     <Tooltip
-                        :text="`下一处：${offscreenNext.ref.chapterLabel} · ${offscreenNext.ref.title}（后有 ${offscreenNext.count} 处）`"
+                        :text="bt('nextAfterThis', {chapterLabel: offscreenNext.ref.chapterLabel, title: offscreenNext.ref.title, total: offscreenNext.count})"
                         :side="isHorizontal ? 'left' : 'top'"
                     >
                         <Button
@@ -669,7 +670,7 @@ defineExpose({scheduleMeasure});
                             variant="secondary"
                             focus-ring="inset"
                             class="sbat-edge-btn nb-ui-popover-surface"
-                            :aria-label="`跳至${thread.tagName}下一处：${offscreenNext.ref.chapterLabel} ${offscreenNext.ref.title}`"
+                            :aria-label="bt('jumpToTheNext', {tagName: thread.tagName, chapterLabel: offscreenNext.ref.chapterLabel, title: offscreenNext.ref.title})"
                             data-ba-thread-edge="next"
                             @click="emit('jump-to-card', {cardKey: offscreenNext.ref.cardKey, firstTellingId: offscreenNext.ref.firstTellingId, chapterId: offscreenNext.ref.chapterId, fromCardKey: offscreenNext.anchorCardKey})"
                         >

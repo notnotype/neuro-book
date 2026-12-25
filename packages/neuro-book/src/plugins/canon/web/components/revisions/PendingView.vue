@@ -278,9 +278,10 @@ function toggle(group: PendingGroup): void {
     text-overflow: ellipsis;
 }
 
-/* 位置可以是“「一句话」”（最多 16 字）：比行文字更愿意让出宽度（flex-shrink 大），放不下时截断，全文在悬停提示里；不然它撑出横向滚动。 */
+/* 位置可以是“「一句话」”（最多 16 字）：行文字先拿够自己的宽度，它占剩下的，放不下时截断，全文在悬停提示里；不然它撑出横向滚动。 */
 .pending-view__row-place {
-    flex: 0 100 auto;
+    flex: 100 1 0;
+    max-width: max-content;
     min-width: 3rem;
     overflow: hidden;
     white-space: nowrap;

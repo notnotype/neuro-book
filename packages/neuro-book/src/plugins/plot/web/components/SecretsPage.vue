@@ -19,6 +19,7 @@ import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {chapterIndex, degreeLabel, secrecyLabel} from "../labels";
 import {NARROW_WIDTH, pagedNames, useContainerWidth} from "../page-shell";
 import type {SecretsPageState} from "../pages";
+import {useHubWindow} from "../hub-pane";
 import {usePlotText} from "../text";
 import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
@@ -185,6 +186,8 @@ const createDirty = computed(
         || createQuestion.value !== "" || createRules.value !== "" || createManifest.value !== "",
 );
 
+const createShown = useHubWindow({tab: "secrets", open: () => createOpen.value, dirty: () => createDirty.value || createSaving.value, close: () => (createOpen.value = false)});
+
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
     if (createOpen.value) {
@@ -330,7 +333,7 @@ const submitCreate = async (): Promise<void> => {
 
         <FloatingWindow
             ref="createWindow"
-            :open="createOpen"
+            :open="createShown"
             size="md"
             :title="text('secrets.createTitle')"
             :busy="createSaving"

@@ -22,6 +22,7 @@ import type {CausalNetPageState} from "../../pages";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
 import StoryBeatNet from "./StoryBeatNet.vue";
+import {bt} from "../../beats/beat-text";
 
 const props = defineProps<{
     reads: CanonReads;
@@ -99,7 +100,7 @@ const actor = computed(() => (lens === null || personName.value === null ? null 
 const readonlyReason = computed(() => {
     const blocked = props.reads.writeBlocked.value;
     if (blocked !== null) return port.t(blocked);
-    if (props.reads.connection.value !== "online") return "世界服务暂不可用，当前只读";
+    if (props.reads.connection.value !== "online") return bt("theWorldServiceIsUnavailableRead");
     return null;
 });
 
@@ -124,7 +125,7 @@ const isReadonly = computed(() => readonlyReason.value !== null);
             <div v-if="props.beatsStore.error.value !== null || readonlyReason !== null" class="cnp-banner" role="status" data-cnp-banner>
                 <span class="i-lucide-info cnp-banner-ico" aria-hidden="true" />
                 <span class="cnp-banner-text">
-                    {{ props.beatsStore.error.value !== null ? "读取最新世界数据失败，当前显示上一次快照" : readonlyReason }}
+                    {{ props.beatsStore.error.value !== null ? bt("couldntReadTheLatestWorldData") : readonlyReason }}
                 </span>
                 <Button v-if="props.beatsStore.error.value !== null" size="xs" variant="secondary" @click="props.beatsStore.retry()">{{ text("page.retry") }}</Button>
             </div>

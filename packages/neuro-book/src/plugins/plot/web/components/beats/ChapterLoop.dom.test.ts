@@ -65,6 +65,25 @@ function open(service: ReturnType<typeof checkService>, onOpenModels: () => void
     return {wrapper, phase, status};
 }
 
+describe("写前简报", () => {
+    it("生成以后换章、掀开硫酸纸再回来都还在，别的章各是各的", async () => {
+        const {reads} = sampleReads();
+        const client = {...sampleClient("sample"), brief: sampleLoop("none").brief, check: checkService().check};
+        const show = (chapterId: string) => {
+            const wrapper = mount(ChapterLoop, {props: {reads, client, chapterId, outline: ["浓雾封港"], nameOf: () => null, onOpenModels: () => undefined}, global: {provide: provideText(port)}, attachTo: document.body});
+            cleanups.push(() => wrapper.unmount());
+            return {wrapper, phase: () => wrapper.get("[data-chapter-brief]").attributes("data-brief-state")};
+        };
+        const first = show("1");
+        expect(first.phase()).toBe("none");
+        await first.wrapper.get("[data-brief-generate]").trigger("click");
+        await waitUntil("简报拼好", () => first.phase() === "ready");
+        first.wrapper.unmount();
+        expect(show("2").phase()).toBe("none");
+        expect(show("1").phase()).toBe("ready");
+    });
+});
+
 describe("章节体检", () => {
     it("点体检：立刻换成体检中与取消；有了结果替作者展开，按类列出发现与原句，已处理的只计数", async () => {
         const service = checkService();

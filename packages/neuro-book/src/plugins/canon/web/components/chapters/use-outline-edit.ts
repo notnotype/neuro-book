@@ -34,6 +34,8 @@ export interface OutlineEditOptions {
     readonly focusTree: () => void;
     readonly reveal: (id: string) => void;
     readonly open: (chapter: string, aside: boolean) => void;
+    /** 看这一章的版本历史；交回 null 时菜单里没有这一项。 */
+    readonly versions: () => ((chapter: string) => void) | null;
     /** 没有做成：标题与原因。 */
     readonly refused: (title: string, message: string) => void;
 }
@@ -292,9 +294,11 @@ export function useOutlineEdit(options: OutlineEditOptions) {
                 : [];
         }
         const {node, parent} = found;
+        const versions = options.versions();
         const opening: ContextMenuItem[] = node.kind === "group" ? [] : [
             {label: text("chapterOutline.open"), iconClass: "i-lucide-book-open", shortcut: "Enter", action: () => options.open(node.chapter, false)},
             {label: text("chapterOutline.openAside"), iconClass: "i-lucide-columns-2", shortcut: "Ctrl+Enter", action: () => options.open(node.chapter, true)},
+            ...(versions === null ? [] : [{label: text("chapterOutline.versions"), iconClass: "i-lucide-history", action: () => versions(node.chapter)}]),
         ];
         if (!editable.value) return opening;
         const stuck = undeletable(node);

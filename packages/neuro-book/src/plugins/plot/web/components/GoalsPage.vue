@@ -21,6 +21,7 @@ import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {chapterIndex} from "../labels";
 import {pagedNames} from "../page-shell";
 import type {GoalsPageState} from "../pages";
+import {useHubWindow} from "../hub-pane";
 import {usePlotText} from "../text";
 import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
@@ -229,6 +230,8 @@ const createDirty = computed(
     () => createName.value !== "" || createWhy.value !== "" || createWeight.value !== "major" || createLayer.value !== "want" || createHolder.value !== createHolderInitial.value,
 );
 
+const createShown = useHubWindow({tab: "goals", open: () => createOpen.value, dirty: () => createDirty.value || createSaving.value, close: () => (createOpen.value = false)});
+
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
     if (createOpen.value) {
@@ -399,7 +402,7 @@ const submitCreate = async (): Promise<void> => {
             </div>
         </Popover>
 
-        <FloatingWindow ref="createWindow" :open="createOpen" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :dirty="createDirty" @update:open="(v: boolean) => (createOpen = v)">
+        <FloatingWindow ref="createWindow" :open="createShown" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :dirty="createDirty" @update:open="(v: boolean) => (createOpen = v)">
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-goals-create-dialog>
                 <Field :label="text('goals.holderSelectLabel')">
                     <Select size="sm" :disabled="createSaving" :options="holderSelectOptions" :model-value="createHolder" data-goals-create-holder @update:model-value="(v: string) => (createHolder = v)" />

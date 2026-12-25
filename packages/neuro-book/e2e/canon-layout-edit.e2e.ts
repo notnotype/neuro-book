@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {selectTab, tabNames} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
@@ -104,7 +104,7 @@ async function openEntry(page: Page): Promise<void> {
     if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.locator("[data-tree-toggle]").click();
     await row(page, "星瑾").click();
     await expect(entryPage(page).locator("h1")).toHaveText("星瑾");
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
 }
 
 /** 进编辑版式：入口在版式右上的“…”菜单里（author-ui 输出 55；版式空着时才是单独的按钮）。 */
@@ -173,7 +173,7 @@ test("场景 1：新建人物、给“说话方式”填个值；编辑版式删
     await empty.getByRole("button", {name: "新建人物"}).click();
     await page.locator("[data-new-entry] input").first().fill("星瑾");
     await page.getByRole("dialog").getByRole("button", {name: "新建", exact: true}).click();
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expectDefaultLayout(page);
 
     // 先给“说话方式”填一个值。
@@ -258,7 +258,7 @@ test("场景 5：两份稿并存——文字分页改主文字、人物分页改
     await openEntry(page);
     await expect(headings(page)).toHaveText(["性格", "说话方式", "背景", "备注"]);
     // 文字分页：开始写，打一句，不提交。
-    await selectTab(tab(page, "文字"));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "开始写"}).click();
     const rich = entryPage(page).locator("[data-rich-input][contenteditable=\"true\"], [data-rich-input] [contenteditable=\"true\"]").first();
     await expect(rich).toBeVisible();
@@ -267,7 +267,7 @@ test("场景 5：两份稿并存——文字分页改主文字、人物分页改
     await expect(entryPage(page).locator("[data-text-dirty]")).toBeVisible();
 
     // 人物分页：版式加一个小标题，不提交。
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expect(layoutEditor(page)).toHaveCount(0);
     await writeLayout(page, `${DEFAULT_LAYOUT}\n### 口癖`);
     await expect(entryPage(page).locator("[data-text-dirty]")).toBeVisible();
@@ -279,7 +279,7 @@ test("场景 5：两份稿并存——文字分页改主文字、人物分页改
     await expect(headings(page)).toHaveText(["性格", "说话方式", "背景", "口癖"]);
     // 主文字的稿还在：标签仍有圆点，回到文字分页是编辑视图、打的字还在。
     await expect(tabDot(page)).toHaveCount(1);
-    await selectTab(tab(page, "文字"));
+    await selectTab(entryPage(page), "文字");
     await expect(entryPage(page).locator("[data-text-dirty]")).toBeVisible();
     // 编辑模式是偏好：版式里切过源文字，回来就是源文字；两种模式里都认打过的字。
     await expect(entryPage(page).locator("[data-text-editor]")).toContainText("主文字还没提交。");
@@ -290,7 +290,7 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
     await writeLayout(page, `${DEFAULT_LAYOUT}\n### 口头禅`);
     await expect(entryPage(page).locator("[data-text-dirty]")).toBeVisible();
 
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     // 前提：形象分页是阅读视图，没有提示、没有编辑视图。
     await expect(layoutOf(page)).toBeVisible();
     await expect(layoutEditor(page)).toHaveCount(0);
@@ -301,10 +301,10 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
     await expect(layoutEditor(page)).toHaveCount(0);
 
     // 回人物分页放弃那份稿，再去形象分页：能进编辑，提示没了。
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expect(layoutEditor(page)).toBeVisible();
     await discardLayoutDraft(page);
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     await expect(notice).toHaveCount(0);
     await startLayoutEdit(page);
     await expect(layoutEditor(page)).toBeVisible();
@@ -316,7 +316,7 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
 
 test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象模块，页头下面出孤儿稿一行；点“放弃版式的改动”、确认以后那一行消失", async ({page}) => {
     await openEntry(page);
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     await writeLayout(page, "<LookFacts />\n### 衣柜\n<Wardrobe />\n### 备注");
     await expect(entryPage(page).locator("[data-text-dirty]")).toBeVisible();
 
@@ -326,7 +326,7 @@ test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象
     await tab(page, "形象").click({button: "right"});
     await page.getByRole("menuitem", {name: "去掉“形象”模块"}).click();
     await page.getByRole("alertdialog").getByRole("button", {name: "去掉", exact: true}).click();
-    await expect(tab(page, "形象")).toHaveCount(0);
+    await expect.poll(() => tabNames(entryPage(page))).not.toContain("形象");
 
     await expect(orphan).toBeVisible();
     await expect(orphan).toContainText("“形象”已经不在这个条目上");

@@ -13,6 +13,7 @@ import {useCanonText} from "../../text";
 import type {ConfirmBarKind, EditIntent} from "./confirm-bar";
 import type {EntryResults} from "../entries/entry-picker";
 import FieldInput from "./FieldInput.vue";
+import SameNameHint from "./SameNameHint.vue";
 
 const props = withDefaults(defineProps<{
     label: string;
@@ -41,6 +42,8 @@ const props = withDefaults(defineProps<{
     previewing?: boolean;
     /** 失败或说明（`role="alert"`）；没有时为空。 */
     error?: string;
+    /** 改名时同一种类里已有的同名条目：输入下面写一句，保存写成“仍然改名”（只在 `inline` 里画）。 */
+    sameName?: {readonly id: string; readonly name: string; readonly kind: string} | null;
     /** 结局不明：给“再查一次”。 */
     recheck?: boolean;
     /** 保存中：保存不可用。 */
@@ -53,7 +56,7 @@ const props = withDefaults(defineProps<{
     rows?: number;
     /** 填的值与打开时一样（宿主算）：保存不可用，回车也不保存（输出 16）。 */
     pristine?: boolean;
-}>(), {options: () => [], unit: "", refResults: () => ({kind: "idle"}), refName: undefined, intentLabels: null, note: null, noteFallback: "", preview: null, change: null, previewing: false, error: "", recheck: false, saving: false, locked: false, variant: "bar", rows: 2, pristine: false});
+}>(), {options: () => [], unit: "", refResults: () => ({kind: "idle"}), refName: undefined, intentLabels: null, note: null, noteFallback: "", preview: null, change: null, previewing: false, sameName: null, error: "", recheck: false, saving: false, locked: false, variant: "bar", rows: 2, pristine: false});
 
 const emit = defineEmits<{
     (event: "update:value", value: unknown): void;
@@ -64,6 +67,7 @@ const emit = defineEmits<{
     (event: "save"): void;
     (event: "cancel"): void;
     (event: "recheck"): void;
+    (event: "open-same", id: string): void;
 }>();
 
 const text = useCanonText();
@@ -94,6 +98,8 @@ const multiline = computed(() => props.kind === "text" && props.rows > 1);
 /** Mac 上写 ⌘，别处写 Ctrl（两个都认）。 */
 const MODIFIER = typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform) ? "⌘" : "Ctrl";
 const saveHint = computed(() => (multiline.value ? `${MODIFIER} ↵` : props.variant === "inline" && props.rows === 1 && ENTER_SAVES.has(props.kind) ? "↵" : ""));
+
+const saveLabel = computed(() => text(props.sameName === null ? "edit.save" : "sameName.saveAnyway"));
 
 const focusInput = (): void => {
     root.value?.querySelector<HTMLElement>("input, textarea, [role='combobox'], [role='switch']")?.focus();
@@ -233,6 +239,7 @@ const onKeydown = (event: KeyboardEvent): void => {
                     <span class="min-w-0">{{ impactText }}</span>
                 </p>
             </Transition>
+            <SameNameHint v-if="props.error === ''" :found="props.sameName" @open="(id: string) => emit('open-same', id)" />
             <div class="mt-2 flex flex-wrap items-center gap-1">
                 <div v-if="intentOptions.length > 1" class="min-w-0" data-edit-intent @click="onIntentClick">
                     <SegmentedControl variant="raised" size="xs" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
@@ -241,7 +248,7 @@ const onKeydown = (event: KeyboardEvent): void => {
                 <span class="flex-1" />
                 <Button size="sm" variant="ghost" @click="emit('cancel')">{{ text("edit.cancel") }}</Button>
                 <!-- 快捷键提示画在伪元素里；伪元素的字会算进读屏名，所以读屏名另写成“保存”。 -->
-                <Button variant="primary" class="confirm-bar__save" size="sm" :disabled="!canSave" :aria-label="text('edit.save')" :data-shortcut="saveHint === '' ? undefined : saveHint" @click="emit('save')">{{ text("edit.save") }}</Button>
+                <Button variant="primary" class="confirm-bar__save" size="sm" :disabled="!canSave" :aria-label="saveLabel" :data-shortcut="saveHint === '' ? undefined : saveHint" @click="emit('save')">{{ saveLabel }}</Button>
             </div>
         </template>
     </section>

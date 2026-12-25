@@ -12,6 +12,7 @@ import {Button, IconButton, Input, SegmentedControl, type SegmentedControlOption
 
 import type {PovSummary} from "../../beats/story-beat-arrange-model";
 import type {Beat, BeatIndex} from "../../beats/story-beat-model";
+import {bt} from "../../beats/beat-text";
 
 export interface PoolRowInfo {
     readonly meta: string;
@@ -66,7 +67,7 @@ const sectionRestorePx = ref<Record<"pool" | "pov", number>>({pool: 460, pov: 22
 const splitPanels = computed<SplitterPanelConfig[]>(() => [
     {
         id: "pool",
-        label: "还没讲的拍",
+        label: bt("untoldBeats"),
         sizing: "weight",
         defaultSizePx: sectionRestorePx.value.pool,
         minSizePx: 112,
@@ -74,7 +75,7 @@ const splitPanels = computed<SplitterPanelConfig[]>(() => [
     },
     {
         id: "pov",
-        label: "视角",
+        label: bt("pov2"),
         sizing: "weight",
         defaultSizePx: sectionRestorePx.value.pov,
         minSizePx: 96,
@@ -101,8 +102,8 @@ function onSplitEnd(sizesPx: readonly number[] | undefined) {
 
 const filter = ref<PoolFilter>("all");
 const FILTER_OPTIONS: SegmentedControlOption[] = [
-    {value: "all", label: "全部"},
-    {value: "settled", label: "只看定了"},
+    {value: "all", get label() { return bt("all"); }},
+    {value: "settled", get label() { return bt("settledOnly"); }},
 ];
 
 const filteredUntold = computed(() => (filter.value === "settled" ? props.untold.filter((b) => b.certainty === "settled") : props.untold));
@@ -257,7 +258,7 @@ const filteredPovs = computed(() => {
 </script>
 
 <template>
-    <aside class="sbas" aria-label="编排侧栏" data-ba-side data-ba-region="side">
+    <aside class="sbas" :aria-label="bt('arrangeSidePanel')" data-ba-side data-ba-region="side">
         <Splitter
             direction="vertical"
             :panels="splitPanels"
@@ -268,7 +269,7 @@ const filteredPovs = computed(() => {
         >
             <!-- 上区：还没讲的拍 -->
             <template #panel-pool>
-                <section class="sbas-sec is-pool" :class="{'is-dropping': dropping, 'is-over': over, 'is-collapsed': !poolOpen}" aria-label="还没讲的拍" data-ba-pool>
+                <section class="sbas-sec is-pool" :class="{'is-dropping': dropping, 'is-over': over, 'is-collapsed': !poolOpen}" :aria-label="bt('untoldBeats')" data-ba-pool>
                     <header class="sbas-sec-head">
                         <Button
                             size="xs"
@@ -280,7 +281,7 @@ const filteredPovs = computed(() => {
                             data-ba-side-toggle="pool"
                             @click="toggleSection('pool')"
                         >
-                            <span class="sbas-sec-title">还没讲的拍</span>
+                            <span class="sbas-sec-title">{{ bt("untoldBeats") }}</span>
                             <span class="sbas-sec-count" data-ba-pool-count>{{ filteredUntold.length }}</span>
                         </Button>
                         <SegmentedControl
@@ -288,7 +289,7 @@ const filteredPovs = computed(() => {
                             v-model="filter"
                             size="xs"
                             :options="FILTER_OPTIONS"
-                            aria-label="筛选还没讲的拍"
+                            :aria-label="bt('filterUntoldBeats')"
                             class="sbas-filter"
                             data-ba-pool-filter
                         />
@@ -296,8 +297,8 @@ const filteredPovs = computed(() => {
 
                     <div v-show="poolOpen || isMotionActive" class="sbas-pool-body" :inert="!poolOpen || undefined">
                         <div ref="listRef" class="sbas-list" role="list">
-                            <p v-if="untold.length === 0" class="sbas-empty">全书的拍都讲完了</p>
-                            <p v-else-if="filteredUntold.length === 0" class="sbas-empty">没有定了还没讲的拍</p>
+                            <p v-if="untold.length === 0" class="sbas-empty">{{ bt("everyBeatHasBeenTold") }}</p>
+                            <p v-else-if="filteredUntold.length === 0" class="sbas-empty">{{ bt("noSettledBeatsAreLeftUntold") }}</p>
                             <template v-for="g in groups" :key="g.key">
                                 <div v-if="g.title" class="sbas-group">{{ g.title }}</div>
                                 <div
@@ -337,18 +338,18 @@ const filteredPovs = computed(() => {
                                                 focus-ring="inset"
                                                 class="sbas-quick-tell"
                                                 tabindex="-1"
-                                                :title="`讲进${currentChapterShort} (Enter)`"
+                                                :title="bt('tellInEnter', {currentChapterShort: currentChapterShort ?? ''})"
                                                 data-ba-nodrag
                                                 :data-ba-pool-quick-tell="b.id"
                                                 @click.stop="emit('tell', b.id)"
-                                                >排入{{ currentChapterShort }}</Button
+                                                >{{ bt("placeIn", {currentChapterShort: currentChapterShort ?? ''}) }}</Button
                                             >
                                         </div>
                                     </div>
                                 </div>
 
                                 <template v-if="g.unplaced.length > 0">
-                                    <div class="sbas-sub">没先后</div>
+                                    <div class="sbas-sub">{{ bt("noOrder2") }}</div>
                                     <div
                                         v-for="b in g.unplaced"
                                         :key="b.id"
@@ -386,11 +387,11 @@ const filteredPovs = computed(() => {
                                                     focus-ring="inset"
                                                     class="sbas-quick-tell"
                                                     tabindex="-1"
-                                                    :title="`讲进${currentChapterShort} (Enter)`"
+                                                    :title="bt('tellInEnter', {currentChapterShort: currentChapterShort ?? ''})"
                                                     data-ba-nodrag
                                                     :data-ba-pool-quick-tell="b.id"
                                                     @click.stop="emit('tell', b.id)"
-                                                    >排入{{ currentChapterShort }}</Button
+                                                    >{{ bt("placeIn", {currentChapterShort: currentChapterShort ?? ''}) }}</Button
                                                 >
                                             </div>
                                         </div>
@@ -403,11 +404,11 @@ const filteredPovs = computed(() => {
                             <div v-if="dropping" class="sbas-drop" :class="{'is-over': over}" data-ba-pool-drop aria-hidden="true">
                                 <template v-if="over">
                                     <span class="i-lucide-undo-2 sbas-drop-ico" />
-                                    <span>松手不讲了，回到这里</span>
+                                    <span>{{ bt("releaseToUntellItAndPut") }}</span>
                                 </template>
                                 <span v-else class="sbas-drop-hint">
                                     <span class="i-lucide-undo-2 sbas-drop-hint-ico" />
-                                    拖到这里不讲了
+                                    {{ bt("dragHereToUntell") }}
                                 </span>
                             </div>
                         </Transition>
@@ -417,7 +418,7 @@ const filteredPovs = computed(() => {
 
             <!-- 下区：视角 -->
             <template #panel-pov>
-                <section class="sbas-sec is-pov" :class="{'is-collapsed': !povOpen}" aria-label="视角" data-ba-pov-sec>
+                <section class="sbas-sec is-pov" :class="{'is-collapsed': !povOpen}" :aria-label="bt('pov2')" data-ba-pov-sec>
                     <header class="sbas-sec-head">
                         <Button
                             size="xs"
@@ -429,7 +430,7 @@ const filteredPovs = computed(() => {
                             data-ba-side-toggle="pov"
                             @click="toggleSection('pov')"
                         >
-                            <span class="sbas-sec-title">视角</span>
+                            <span class="sbas-sec-title">{{ bt("pov2") }}</span>
                             <span class="sbas-sec-count" data-ba-pov-count>{{ perspectives.length }}</span>
                         </Button>
                         <Button
@@ -438,20 +439,20 @@ const filteredPovs = computed(() => {
                             focus-ring="inset"
                             class="sbas-pov-new"
                             icon-class="i-lucide-plus"
-                            title="新建视角"
+                            :title="bt('newPov')"
                             data-ba-pov-new
                             @click.stop="emit('new-pov')"
-                            >新建视角</Button
+                            >{{ bt("newPov") }}</Button
                         >
                     </header>
 
                     <div v-show="povOpen || isMotionActive" class="sbas-pov-body" :inert="!povOpen || undefined">
                         <div v-if="showPovSearch" class="sbas-pov-search">
-                            <Input v-model="povQuery" size="sm" placeholder="搜视角" aria-label="搜索视角" clearable data-ba-pov-search />
+                            <Input v-model="povQuery" size="sm" :placeholder="bt('findAPov')" :aria-label="bt('findAPov2')" clearable data-ba-pov-search />
                         </div>
                         <div class="sbas-pov-list" role="list">
-                            <p v-if="perspectives.length === 0" class="sbas-empty">还没有视角</p>
-                            <p v-else-if="filteredPovs.length === 0" class="sbas-empty">没有匹配的视角</p>
+                            <p v-if="perspectives.length === 0" class="sbas-empty">{{ bt("noPovsYet") }}</p>
+                            <p v-else-if="filteredPovs.length === 0" class="sbas-empty">{{ bt("noMatchingPovs") }}</p>
                             <div
                                 v-for="(p, pi) in filteredPovs"
                                 :key="p.perspective.id"
@@ -473,8 +474,8 @@ const filteredPovs = computed(() => {
                                         size="xs"
                                         focus-ring="inset"
                                         icon-class="i-lucide-corner-up-right"
-                                        aria-label="跳至该视角首次出场"
-                                        :title="`跳至「${p.perspective.name}」首次出场（第 ${p.firstOrder} 章）`"
+                                        :aria-label="bt('jumpToWhereThisPovFirst')"
+                                        :title="bt('jumpToWhereFirstAppearsCh', {name: p.perspective.name, firstOrder: p.firstOrder ?? ''})"
                                         :data-ba-pov-jump="p.perspective.id"
                                         @click.stop="emit('jump-pov', p)"
                                     />
@@ -483,8 +484,8 @@ const filteredPovs = computed(() => {
                                         size="xs"
                                         focus-ring="inset"
                                         icon-class="i-lucide-arrow-up"
-                                        aria-label="上移视角"
-                                        title="上移视角"
+                                        :aria-label="bt('movePovUp')"
+                                        :title="bt('movePovUp')"
                                         :disabled="pi === 0"
                                         :data-ba-pov-up="p.perspective.id"
                                         @click.stop="emit('move-pov', p.perspective.id, -1)"
@@ -494,8 +495,8 @@ const filteredPovs = computed(() => {
                                         size="xs"
                                         focus-ring="inset"
                                         icon-class="i-lucide-arrow-down"
-                                        aria-label="下移视角"
-                                        title="下移视角"
+                                        :aria-label="bt('movePovDown')"
+                                        :title="bt('movePovDown')"
                                         :disabled="pi === filteredPovs.length - 1"
                                         :data-ba-pov-down="p.perspective.id"
                                         @click.stop="emit('move-pov', p.perspective.id, 1)"
@@ -504,8 +505,8 @@ const filteredPovs = computed(() => {
                                         size="xs"
                                         focus-ring="inset"
                                         icon-class="i-lucide-pencil"
-                                        aria-label="编辑视角"
-                                        :title="`编辑「${p.perspective.name}」`"
+                                        :aria-label="bt('editPov')"
+                                        :title="bt('edit2', {name: p.perspective.name})"
                                         :data-ba-pov-edit="p.perspective.id"
                                         @click.stop="emit('edit-pov', p.perspective.id)"
                                     />

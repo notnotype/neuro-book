@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {selectTab, timeCapsule} from "./support/entry-page";
+import {selectTab, tabNames, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
@@ -104,8 +104,8 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     await dialog.getByRole("button", {name: "新建", exact: true}).click();
     await expect(tab(page, "全部模块")).toHaveAttribute("aria-selected", "true");
     // 人物固定 5 个核心分页，再接其余模块分页；空作品里还没有剧情变更，情节不出（author-ui 输出 9）。
-    await expect(entryPage(page).getByRole("tab")).toHaveText([/^全部模块/u, /^人物/u, /^关系/u, /^目标/u, /^知道什么/u, /^经历/u, /^形象/u, /^文字/u]);
-    await selectTab(tab(page, "人物"));
+    await expect.poll(() => tabNames(entryPage(page))).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字"]);
+    await selectTab(entryPage(page), "人物");
     const card = entryPage(page).locator("[data-character-card]");
     await expect(card.locator("[data-fact='性别']")).toContainText("填写");
     // 没有立绘：页头的藏书票写名字的代表字，资料卡里不留一格空位。
@@ -258,7 +258,7 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     await expect(card.locator("[data-fact]").last()).toHaveAttribute("data-fact", "种族");
 
     // 形象分页：立绘的编辑卡里上传一张图，存进作品的图片文件夹，保存以后人物分页的立绘是这张图（输出 53）。
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     await valueOf(page, "look.立绘").click();
     const portrait = editorOf(page, "look.立绘");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -280,7 +280,7 @@ test("验收 17 的前一半：空作品里新建人物，先看“全部模块�
     await appearance.getByRole("textbox").press("Escape");
     await expect(appearance).toHaveCount(0);
     // 立绘画在页头的藏书票里，每个分页都看得到；资料卡里不重复画。
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expect(entryPage(page).locator("[data-entry-portrait='image'] [data-canon-image='插图/星瑾.png']")).toBeVisible();
     await expect(card.locator("[data-canon-image]")).toHaveCount(0);
 });
@@ -289,7 +289,7 @@ test("验收 17 的后一半：衣柜里加一套“学院制服”，在第 3 �
     await open(page, "book");
     await openEntry(page, "星瑕");
     await expect(positionSelect(page)).toHaveText(/第 3 章末尾/u);
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     const look = entryPage(page).locator("[data-look-card]");
     await look.locator("[data-outfit-add]").click();
     const dialog = page.getByRole("dialog");
@@ -314,7 +314,7 @@ test("验收 17 的后一半：衣柜里加一套“学院制服”，在第 3 �
 test("输出 9、54 与 38：轻轨右端的“用户、AI、原始”换数值分页的看法，换分页回到用户视图；“＋”开条目属性（输出 41）：Escape 回到“＋”，有人物的模板，搜到已有的一个模块回车是切换去不去掉，勾两个模块 Ctrl 加回车一次加上、一条修订并切到先勾的，再取消勾选其中一个保存是去掉", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑕");
-    await selectTab(tab(page, "数值"));
+    await selectTab(entryPage(page), "数值");
     // 三种看法是轻轨右端常在的一组分段；换看法时分页不动，焦点留在分段上。
     const looks = entryPage(page).locator("[data-entry-looks]");
     const chooseLook = async (name: string): Promise<void> => {
@@ -333,10 +333,10 @@ test("输出 9、54 与 38：轻轨右端的“用户、AI、原始”换数值�
     await expect(entryPage(page).locator("[data-raw-initial]")).toContainText("存款");
     await expect(entryPage(page).locator("[data-raw-changes]")).toContainText(/剧情变更（[1-9]\d* 条）/u);
     // 换到别的分页回到用户视图；再回来也是。
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expect(entryPage(page).locator("[data-character-card]")).toBeVisible();
     await expect(looks.getByRole("radio", {name: "用户"})).toBeChecked();
-    await selectTab(tab(page, "数值"));
+    await selectTab(entryPage(page), "数值");
     await expect(looks.getByRole("radio", {name: "用户"})).toBeChecked();
 
     const add = entryPage(page).locator("[data-add-component]").first();
@@ -377,7 +377,7 @@ test("输出 9、54 与 38：轻轨右端的“用户、AI、原始”换数值�
     await search.press("Control+Enter");
     await expect(dialog).toBeHidden();
     await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText(first);
-    await expect(tab(page, second)).toBeVisible();
+    await expect.poll(() => tabNames(entryPage(page))).toContain(second);
     await expect(page.locator("[data-notice-bar]")).toContainText(`加上“${first}”和“${second}”这几个模块`);
 
     // 再开，取消勾选刚加的第二个：保存以后它的分页没了，提示写去掉了它。
@@ -387,6 +387,6 @@ test("输出 9、54 与 38：轻轨右端的“用户、AI、原始”换数值�
     await expect(dialog.getByRole("option").first()).toContainText("将去掉");
     await save.click();
     await expect(dialog).toBeHidden();
-    await expect(tab(page, second)).toHaveCount(0);
+    await expect.poll(() => tabNames(entryPage(page))).not.toContain(second);
     await expect(page.locator("[data-notice-bar]")).toContainText(`去掉“${second}”模块`);
 });

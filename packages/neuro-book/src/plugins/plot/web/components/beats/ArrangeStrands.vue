@@ -153,7 +153,7 @@ const onBeadFocus = (item: StrandBead): void => {
 </script>
 
 <template>
-    <section ref="root" class="ast" :class="{'is-open': open, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`}" @keydown="onRowKey">
+    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`}" @keydown="onRowKey">
         <header class="ast-head">
             <button type="button" class="ast-toggle nb-ui-focus-ring" :aria-expanded="open" data-ba-strands-toggle @click="emit('update:open', !open)">
                 <span class="i-lucide-chevron-down ast-caret" aria-hidden="true" />
@@ -274,7 +274,8 @@ const onBeadFocus = (item: StrandBead): void => {
     padding: 0 10px 0 6px;
     transition: padding-right var(--motion-layout) var(--ease-layout);
 }
-.ast:not(.is-open) .ast-head {
+/* 收着，或展开了却没几行时，标题行就在搭子的高度里。 */
+.ast.is-low .ast-head {
     padding-right: calc(10px + var(--ast-corner));
 }
 .ast-toggle {

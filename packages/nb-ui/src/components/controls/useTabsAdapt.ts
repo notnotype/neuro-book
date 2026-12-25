@@ -14,8 +14,12 @@ export interface TabsAdaptOptions {
     items(): ReadonlyArray<{readonly value: string; readonly hasIcon: boolean}>;
     selected(): string;
     maxItemWidth(): number;
+    /** 放宽一档要多出来的余量，同 tabs-adapt.ts 的 `hysteresis`。 */
+    hysteresis?(): number | undefined;
     /** 测量层要重新渲染的东西（标签、“更多”的文字、尺寸）：变了之后等它渲染完再量。 */
     remeasureOn(): unknown;
+    /** 整条全摆开要多宽：根按它申明宽度，收起之后宽度才不会跟着内容缩、再也放不开。 */
+    onNatural?(width: number): void;
     readonly root: Readonly<Ref<HTMLElement | null>>;
     readonly layer: Readonly<Ref<HTMLElement | null>>;
     readonly list: Readonly<Ref<HTMLElement | null>>;
@@ -32,16 +36,20 @@ export function useTabsAdapt(options: TabsAdaptOptions): Readonly<ShallowRef<Tab
         if (!options.enabled() || root === null || layer === null || list === null) return;
         const items = options.items();
         const natural = Array.from(layer.querySelectorAll<HTMLElement>("[data-measure-tab]"), (element) => element.getBoundingClientRect().width);
+        if (natural.length !== items.length) return;
+        const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+        options.onNatural?.(Math.ceil(natural.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, natural.length - 1)));
         const available = root.clientWidth;
-        if (available <= 0 || natural.length !== items.length) return;
+        if (available <= 0) return;
         adapt.value = adaptTabs({
             items,
             natural,
             iconOnly: layer.querySelector<HTMLElement>("[data-measure-icon]")?.getBoundingClientRect().width ?? 0,
             more: layer.querySelector<HTMLElement>("[data-measure-more]")?.getBoundingClientRect().width ?? 0,
-            gap: Number.parseFloat(getComputedStyle(list).columnGap) || 0,
+            gap,
             available,
             maxItemWidth: options.maxItemWidth(),
+            hysteresis: options.hysteresis?.(),
             selected: options.selected(),
         }, adapt.value);
     }

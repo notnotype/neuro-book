@@ -13,6 +13,7 @@ import type {Statement} from "@notnotype/nb-time";
 
 import type {BeatTime} from "../../beats/story-beat-model";
 import type {TimeCandidate, TimeReading} from "../../beats/story-beat-time-input";
+import {bt} from "../../beats/beat-text";
 
 /** 已有的一条说法（`index` 是它在这一拍时间说法里的位置，删、改开始结束时交回宿主）。 */
 export interface TimeRow {
@@ -69,8 +70,8 @@ watch(candidates, (list) => {
     edge.value = (s?.kind === "after" || s?.kind === "before") && s.edge === "end" ? "end" : "start";
 });
 const edgeOptions: SegmentedControlOption[] = [
-    {value: "start", label: "开始"},
-    {value: "end", label: "结束"},
+    {value: "start", get label() { return bt("start2"); }},
+    {value: "end", get label() { return bt("end2"); }},
 ];
 
 /** 当前这一种读法，换成作者挑的开始或结束。 */
@@ -126,16 +127,16 @@ function onKeydown(ev: KeyboardEvent) {
 const readingText = (r: TimeReading) => [r.object, r.value].filter(Boolean).join(" · ");
 const resultText = computed(() => {
     const r = props.result;
-    if (r.state === "conflict") return `时间打架 · 自己写的是 ${r.label ?? "原话"}`;
-    if (r.state === "ok" && r.label) return `算出 ${r.label}`;
-    if (r.label) return `算不出日子 · 卡上写“${r.label}”`;
-    return props.rows.length > 0 ? "算不出日子" : "没写时间";
+    if (r.state === "conflict") return bt("timeConflictYouWrote2", {label: r.label ?? bt("asWritten")});
+    if (r.state === "ok" && r.label) return bt("workedOutAs", {label: r.label});
+    if (r.label) return bt("noDateTheCardShows", {label: r.label});
+    return props.rows.length > 0 ? bt("cantWorkOutADate") : bt("noTimeWritten");
 });
 function candText(c: TimeCandidate, i: number): string {
     const s = c.statement;
     if (i !== active.value || (s.kind !== "after" && s.kind !== "before") || !c.reading.object) return readingText(c.reading);
     const base = c.reading.object.replace(/的结束$/u, "");
-    return readingText({...c.reading, object: edge.value === "end" ? `${base}的结束` : base});
+    return readingText({...c.reading, object: edge.value === "end" ? bt("theEndOf", {base}) : base});
 }
 
 defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data-bn-time-input] input, input[data-bn-time-input]")?.focus()});
@@ -144,10 +145,10 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
 <template>
     <div ref="rootRef" class="bntf" data-bn-time-field>
         <ul v-if="props.rows.length > 0" class="bntf-rows">
-            <li v-for="r in props.rows" :key="r.index" class="bntf-row" :class="{'is-quote': r.reading.kind === '原话'}" :data-time-row="r.index" :data-time-kind="r.reading.kind">
+            <li v-for="r in props.rows" :key="r.index" class="bntf-row" :class="{'is-quote': r.reading.quoted}" :data-time-row="r.index" :data-time-kind="r.reading.kind">
                 <span class="bntf-kind">{{ r.reading.kind }}</span>
                 <span class="bntf-read">{{ readingText(r.reading) }}</span>
-                <span v-if="r.quote && r.quote !== r.reading.value" class="bntf-quote" :title="`原话：${r.quote}`">{{ r.quote }}</span>
+                <span v-if="r.quote && r.quote !== r.reading.value" class="bntf-quote" :title="bt('asWritten2', {quote: r.quote})">{{ r.quote }}</span>
                 <SegmentedControl
                     v-if="r.edge"
                     class="bntf-edge"
@@ -155,7 +156,7 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
                     :options="edgeOptions"
                     :disabled="props.readonly"
                     size="xs"
-                    aria-label="对着那一拍的"
+                    :aria-label="bt('relativeToThatBeats')"
                     @update:model-value="(v) => emit('edge', r.index, v as 'start' | 'end')"
                 />
                 <IconButton
@@ -164,8 +165,8 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
                     focus-ring="inset"
                     icon-class="i-lucide-x"
                     class="bntf-remove"
-                    :aria-label="`去掉这条时间：${r.quote ?? readingText(r.reading)}`"
-                    title="去掉这条时间"
+                    :aria-label="bt('removeThisTime', {quote: r.quote ?? readingText(r.reading)})"
+                    :title="bt('removeThisTime2')"
                     :data-time-remove="r.index"
                     @click="emit('remove', r.index)"
                 />
@@ -181,8 +182,8 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
             v-model="text"
             size="sm"
             class="bntf-input"
-            placeholder="例如：第 3 天夜里、三天后、2025 年 9 月"
-            aria-label="写一条时间"
+            :placeholder="bt('eG2025912')"
+            :aria-label="bt('addATime')"
             role="combobox"
             :aria-expanded="text.trim() ? 'true' : 'false'"
             :aria-controls="listId"
@@ -190,7 +191,7 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
             @keydown="onKeydown"
         />
         <Transition name="bntf-fade">
-            <div v-if="!props.readonly && text.trim()" :id="listId" class="bntf-parse" role="listbox" aria-label="读成" data-bn-time-parse :data-time-count="candidates.length">
+            <div v-if="!props.readonly && text.trim()" :id="listId" class="bntf-parse" role="listbox" :aria-label="bt('readAs')" data-bn-time-parse :data-time-count="candidates.length">
                 <div
                     v-for="(c, i) in candidates"
                     :key="`${i}${c.reading.kind}${c.reading.object}`"
@@ -205,22 +206,22 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
                 >
                     <span class="bntf-kind">{{ c.reading.kind }}</span>
                     <span class="bntf-read">{{ candText(c, i) }}</span>
-                    <span v-if="i === active" class="bntf-enter" aria-hidden="true">回车</span>
+                    <span v-if="i === active" class="bntf-enter" aria-hidden="true">{{ bt("enter") }}</span>
                 </div>
                 <div v-if="candidates.length === 0" class="bntf-cand is-active is-quote" role="option" aria-selected="true" data-time-cand="quote" @click="add(0)">
-                    <span class="bntf-kind">原话</span>
-                    <span class="bntf-read">读不出来，存成原话，不进计算</span>
-                    <span class="bntf-enter" aria-hidden="true">回车</span>
+                    <span class="bntf-kind">{{ bt("asWritten") }}</span>
+                    <span class="bntf-read">{{ bt("couldntBeReadKeptAsWritten") }}</span>
+                    <span class="bntf-enter" aria-hidden="true">{{ bt("enter") }}</span>
                 </div>
                 <div v-if="activeIsRelative" class="bntf-edgepick">
-                    <span class="bntf-sub">对着那一拍的</span>
-                    <SegmentedControl v-model="edge" :options="edgeOptions" size="xs" aria-label="对着那一拍的开始还是结束" data-bn-time-edge />
+                    <span class="bntf-sub">{{ bt("relativeToThatBeats") }}</span>
+                    <SegmentedControl v-model="edge" :options="edgeOptions" size="xs" :aria-label="bt('relativeToThatBeatsStartOr')" data-bn-time-edge />
                 </div>
                 <p v-if="previewOf" class="bntf-preview" :class="{'is-warn': previewOf.error || previewOf.issues.length > 0}" data-bn-time-preview>
                     <template v-if="previewOf.error"><span class="i-lucide-ban bntf-ico" aria-hidden="true" />{{ previewOf.error }}</template>
                     <template v-else>
-                        <span class="bntf-sub">加上以后</span>
-                        <span>{{ previewOf.label ?? "算不出" }}</span>
+                        <span class="bntf-sub">{{ bt("afterAdding") }}</span>
+                        <span>{{ previewOf.label ?? bt("cantBeWorkedOut") }}</span>
                         <span v-for="i in previewOf.issues" :key="i" class="bntf-issue"><span class="i-lucide-triangle-alert bntf-ico" aria-hidden="true" />{{ i }}</span>
                     </template>
                 </p>

@@ -11,6 +11,7 @@
 import {computed} from "vue";
 
 import {REF_NODE, type BeatRefKind} from "../../beats/story-beat-graph";
+import {bt} from "../../beats/beat-text";
 
 export interface RefItemView {
     readonly beatId: string;
@@ -65,7 +66,7 @@ const sizeVars = computed(() => ({
 }));
 
 function label(item: RefItemView): string {
-    return [item.text, item.meta, item.sub ?? "", item.note ? `为什么：${item.note}` : ""].filter(Boolean).join("，");
+    return [item.text, item.meta, item.sub ?? "", item.note ? bt("why", {text: item.note}) : ""].filter(Boolean).join(bt("text10"));
 }
 
 function onKeydown(ev: KeyboardEvent, beatId: string | null) {
@@ -117,7 +118,7 @@ function onKeydown(ev: KeyboardEvent, beatId: string | null) {
                 <span v-else-if="item.sub" class="bnr-why is-sub">{{ item.sub }}</span>
             </template>
         </div>
-        <div v-if="hidden > 0" class="bnr-more" role="button" tabindex="-1" data-ref-more @click.stop="emit('activate', null, $event)">另 {{ hidden }} 条</div>
+        <div v-if="hidden > 0" class="bnr-more" role="button" tabindex="-1" data-ref-more @click.stop="emit('activate', null, $event)">{{ bt("more", {hidden}) }}</div>
     </div>
 </template>
 

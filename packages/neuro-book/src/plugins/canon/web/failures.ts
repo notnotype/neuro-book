@@ -26,7 +26,8 @@ const firstCode = (failure: CanonFailure): string => {
     const first = Array.isArray(problems) ? (problems[0] as {code?: unknown} | undefined) : undefined;
     return typeof first?.code === "string" ? first.code : "";
 };
-const PROBLEM_TEXTS: Readonly<Record<string, "failure.labelTaken" | "failure.idTaken" | "failure.fieldReferenced">> = {
+const PROBLEM_TEXTS: Readonly<Record<string, "failure.labelTaken" | "failure.idTaken" | "failure.fieldReferenced" | "failure.nameEmpty">> = {
+    "name-empty": "failure.nameEmpty",
     "label-taken": "failure.labelTaken",
     "id-taken": "failure.idTaken",
     "field-referenced": "failure.fieldReferenced",

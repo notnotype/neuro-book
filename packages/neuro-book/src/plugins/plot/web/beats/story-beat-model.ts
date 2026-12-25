@@ -32,6 +32,7 @@ import {
     type TimeNetwork,
     validateStatements,
 } from "@notnotype/nb-time";
+import {bt} from "./beat-text";
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -220,14 +221,14 @@ export type PerspectiveLinkKind = "character" | "location" | "topic";
 
 /** 精选低饱和矿物色（视角与标签数据色，非主题语义色）。 */
 export const PERSPECTIVE_SWATCHES: readonly {readonly id: string; readonly label: string; readonly hue: string}[] = [
-    {id: "indigo", label: "青黛", hue: "oklch(0.51 0.12 252)"},
-    {id: "jade", label: "松绿", hue: "oklch(0.51 0.11 162)"},
-    {id: "ochre", label: "赭石", hue: "oklch(0.55 0.12 68)"},
-    {id: "plum", label: "绛紫", hue: "oklch(0.51 0.12 308)"},
-    {id: "terracotta", label: "赤陶", hue: "oklch(0.54 0.13 32)"},
-    {id: "teal", label: "石青", hue: "oklch(0.52 0.10 205)"},
-    {id: "olive", label: "苔青", hue: "oklch(0.53 0.10 124)"},
-    {id: "rose", label: "胭脂", hue: "oklch(0.53 0.12 352)"},
+    {id: "indigo", get label() { return bt("indigo"); }, hue: "oklch(0.51 0.12 252)"},
+    {id: "jade", get label() { return bt("pineGreen"); }, hue: "oklch(0.51 0.11 162)"},
+    {id: "ochre", get label() { return bt("ochre"); }, hue: "oklch(0.55 0.12 68)"},
+    {id: "plum", get label() { return bt("purple"); }, hue: "oklch(0.51 0.12 308)"},
+    {id: "terracotta", get label() { return bt("terracotta"); }, hue: "oklch(0.54 0.13 32)"},
+    {id: "teal", get label() { return bt("azurite"); }, hue: "oklch(0.52 0.10 205)"},
+    {id: "olive", get label() { return bt("moss"); }, hue: "oklch(0.53 0.10 124)"},
+    {id: "rose", get label() { return bt("rouge"); }, hue: "oklch(0.53 0.12 352)"},
 ];
 
 export interface BeatPerspective {
@@ -378,13 +379,13 @@ export function beatLook(idx: BeatIndex, beat: Beat): BeatLook {
     return tellingsOf(idx, beat.id).some((t) => t.written) ? "written" : "unwritten";
 }
 
-export const BEAT_LOOK_LABEL: Readonly<Record<BeatLook, string>> = {written: "已写", unwritten: "未写", idea: "设想"};
+export const BEAT_LOOK_LABEL: Readonly<Record<BeatLook, string>> = {get written() { return bt("written"); }, get unwritten() { return bt("unwritten"); }, get idea() { return bt("idea"); }};
 
 /** 卡片底行讲述那一格：没讲过写“未讲”，讲过两次以上写“讲 N 次”，讲过一次不写（不写章）。 */
 export function tellingNote(idx: BeatIndex, beatId: string): string {
     const n = tellingsOf(idx, beatId).length;
-    if (n === 0) return "未讲";
-    return n > 1 ? `讲 ${n} 次` : "";
+    if (n === 0) return bt("untold");
+    return n > 1 ? bt("toldTimes", {count: n}) : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -779,17 +780,17 @@ export function findSceneSuggestions(view: BeatWorldView, only?: ReadonlySet<str
 export function mergeIntoScene(state: BeatState, beatIds: readonly string[], title: string): BeatMutation & {readonly sceneId?: string} {
     const idx = buildBeatIndex(state);
     const name = title.trim();
-    if (!name) return {ok: false, state, reason: "一场戏要有名字"};
-    if (beatIds.length < 2) return {ok: false, state, reason: "至少两拍才合成一场"};
+    if (!name) return {ok: false, state, reason: bt("aSceneNeedsAName")};
+    if (beatIds.length < 2) return {ok: false, state, reason: bt("aSceneNeedsAtLeastTwo")};
     const beats = beatIds.map((id) => idx.beatById.get(id));
-    if (beats.some((b) => !b)) return {ok: false, state, reason: "有拍已经不在了"};
+    if (beats.some((b) => !b)) return {ok: false, state, reason: bt("someOfTheseBeatsNoLonger")};
     const list = (beats as Beat[]).slice().sort(compareBeatAt);
-    if (list.some((b) => b.at === null)) return {ok: false, state, reason: "没先后的拍不能合进一场"};
-    if (list.some((b) => b.sceneId)) return {ok: false, state, reason: "有拍已经属于别的一场"};
+    if (list.some((b) => b.at === null)) return {ok: false, state, reason: bt("beatsWithoutAnOrderCantBe")};
+    if (list.some((b) => b.sceneId)) return {ok: false, state, reason: bt("someOfTheseBeatsAlreadyBelong")};
     const worldId = list[0]!.worldId;
-    if (list.some((b) => b.worldId !== worldId)) return {ok: false, state, reason: "一场戏的拍要在同一条世界线上"};
+    if (list.some((b) => b.worldId !== worldId)) return {ok: false, state, reason: bt("allBeatsInASceneMust")};
     const shape = sceneShape(buildWorldView(idx, worldId), list.map((b) => b.id));
-    if (!shape.lossless) return {ok: false, state, reason: "这几拍合起来会丢前因（有前因接在中间，或没有串成一条）"};
+    if (!shape.lossless) return {ok: false, state, reason: bt("mergingTheseBeatsWouldLoseA")};
     let n = state.scenes.length + 1;
     while (idx.sceneById.has(`sc${n}`)) n += 1;
     const sceneId = `sc${n}`;
@@ -799,7 +800,7 @@ export function mergeIntoScene(state: BeatState, beatIds: readonly string[], tit
         ok: true,
         sceneId,
         touched: list.map((b) => b.id),
-        message: `合成一场：${name}（${list.length} 拍）`,
+        message: bt("mergeIntoASceneBeats", {name, n: list.length}),
         state: {
             ...state,
             scenes: [...state.scenes, {id: sceneId, title: name}],
@@ -1109,12 +1110,12 @@ export function connectCause(state: BeatState, causeId: string, effectId: string
     const idx = buildBeatIndex(state);
     const cause = idx.beatById.get(causeId);
     const effect = idx.beatById.get(effectId);
-    if (!cause || !effect) return {ok: false, state, reason: "拍不在了"};
+    if (!cause || !effect) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const refusal = linkRefusal(idx, cause, effect);
     if (refusal) return {ok: false, state, reason: refusal};
     const crossWorld = !isBeatVisibleIn(idx, cause, effect.worldId);
     const effects = effectsIndex(state);
-    if (!crossWorld && downstreamOf(effects, effectId).has(causeId)) return {ok: false, state, reason: "成环了：前因本来就在这一拍的下游"};
+    if (!crossWorld && downstreamOf(effects, effectId).has(causeId)) return {ok: false, state, reason: bt("thatMakesALoopTheCause")};
     const trimmed = note?.trim();
     const nudge = crossWorld ? null : freeNudge(idx, causeId, effectId);
     const withCause: BeatState = {
@@ -1128,10 +1129,10 @@ export function connectCause(state: BeatState, causeId: string, effectId: string
     const placedAll = withCause.beats.filter((b) => b.at !== null).sort(compareBeatAt);
     const groups = simultaneousGroupsOf(placedAll);
     if (crossWorld || !violatesCauseOrder(cause, effect, groups)) {
-        return {ok: true, state: withCause, message: nudge ? "接上了前因，后果挪到了前因右边" : "接上了前因", moved: [], touched: [effectId], ...(nudge ? {nudged: true} : {})};
+        return {ok: true, state: withCause, message: nudge ? bt("causeConnectedTheEffectMovedTo") : bt("causeConnected"), moved: [], touched: [effectId], ...(nudge ? {nudged: true} : {})};
     }
     const plan = beatsToMove(idx, effectsIndex(withCause), groups, cause, effectId);
-    if (plan.blocker) return {ok: false, state, reason: `成环了：「${plan.blocker.text}」和它同时，又在前因的上游`};
+    if (plan.blocker) return {ok: false, state, reason: bt("thatMakesALoopIsSimultaneous", {text: plan.blocker.text})};
     const movingIds = plan.ids;
     const moving = [...movingIds].map((id) => idx.beatById.get(id)!).sort(compareBeatAt);
     let base = withCause;
@@ -1140,15 +1141,15 @@ export function connectCause(state: BeatState, causeId: string, effectId: string
         base = renumberKeys(base);
         const fresh = buildBeatIndex(base);
         keys = keysBetween(fresh.beatById.get(causeId)!.at!, nextKeyAfter(sortedKeys(base, movingIds), fresh.beatById.get(causeId)!.at!), moving.length);
-        if (!keys) return {ok: false, state, reason: "先后的键分不开了"};
+        if (!keys) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
     }
     const keyOf = new Map(moving.map((b, i) => [b.id, keys![i]!]));
     const split = detachSplitScenes({...base, beats: base.beats.map((b) => (keyOf.has(b.id) ? {...b, at: keyOf.get(b.id)!} : b))}, keyOf.keys());
-    const left = split.left.length > 0 ? `，${split.left.length} 拍离开了原来那一场` : "";
+    const left = split.left.length > 0 ? bt("beatsLeftTheirScene", {count: split.left.length}) : "";
     return {
         ok: true,
         state: split.state,
-        message: (moving.length > 1 ? `接上了前因，后果连同下游 ${moving.length - 1} 拍挪到了前因之后` : "接上了前因，后果挪到了前因之后") + left,
+        message: (moving.length > 1 ? bt("causeConnectedTheEffectAnd", {count: moving.length - 1}) : bt("causeConnectedTheEffectMovedAfter")) + left,
         moved: moving.map((b) => b.id),
         // 后果多了一条前因，连同挪了先后的下游（moving 里有后果自己）；场散了时剩下的那一拍也算
         touched: [...moving.map((b) => b.id), ...split.dissolved],
@@ -1228,7 +1229,7 @@ export function beatAtRange(state: BeatState, beatId: string): BeatAtRange {
  */
 export function moveBeatAt(state: BeatState, beatId: string, desiredKey: number): BeatMutation & {readonly key?: number; readonly clamped?: boolean} {
     const idx = buildBeatIndex(state);
-    if (!idx.beatById.has(beatId)) return {ok: false, state, reason: "拍不在了"};
+    if (!idx.beatById.has(beatId)) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const range = beatAtRange(state, beatId);
     const keys = sortedKeys(state, new Set([beatId]));
     let key = desiredKey;
@@ -1241,8 +1242,8 @@ export function moveBeatAt(state: BeatState, beatId: string, desiredKey: number)
         key = prev === null ? range.before - KEY_STEP : (keysBetween(prev, range.before, 1)?.[0] ?? Number.NaN);
         clamped = true;
     } else if (keys.includes(key)) key = keysBetween(key, nextKeyAfter(keys, key), 1)?.[0] ?? Number.NaN;
-    if (!Number.isFinite(key)) return {ok: false, state, reason: "先后的键分不开了"};
-    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, at: key} : b))}, message: clamped ? "超出了前因与后果之间，夹到了边上" : "挪好了", key, clamped, touched: [beatId]};
+    if (!Number.isFinite(key)) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
+    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, at: key} : b))}, message: clamped ? bt("thatWasOutsideItsCausesAnd") : bt("moved"), key, clamped, touched: [beatId]};
 }
 
 // ---------------------------------------------------------------------------
@@ -1321,9 +1322,9 @@ export interface NewBeat {
  */
 export function createBeat(state: BeatState, input: NewBeat): BeatMutation & {readonly beatId?: string} {
     const idx = buildBeatIndex(state);
-    if (!idx.worldById.has(input.worldId)) return {ok: false, state, reason: "没有这条世界线"};
+    if (!idx.worldById.has(input.worldId)) return {ok: false, state, reason: bt("thereIsNoSuchWorldLine")};
     const id = input.id ?? nextBeatId(state);
-    if (idx.beatById.has(id)) return {ok: false, state, reason: "这个 id 已经有了"};
+    if (idx.beatById.has(id)) return {ok: false, state, reason: bt("thisIdAlreadyExists")};
     let base = state;
     let at: number | null = null;
     let sceneId: string | undefined;
@@ -1331,19 +1332,19 @@ export function createBeat(state: BeatState, input: NewBeat): BeatMutation & {re
     const p = input.placement;
     let home = {worldId: input.worldId, shared: false};
     if (p.kind === "free") {
-        if (p.canvasPos && !idx.beatById.has(p.canvasPos.nearBeatId)) return {ok: false, state, reason: "附近那一拍不在了"};
+        if (p.canvasPos && !idx.beatById.has(p.canvasPos.nearBeatId)) return {ok: false, state, reason: bt("theNearbyBeatNoLongerExists")};
         canvasPos = p.canvasPos ?? undefined;
     } else {
         const anchor = idx.beatById.get(p.beatId);
-        if (!anchor) return {ok: false, state, reason: "拍不在了"};
-        if (anchor.at === null) return {ok: false, state, reason: "这一拍还没有先后"};
+        if (!anchor) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+        if (anchor.at === null) return {ok: false, state, reason: bt("thisBeatHasNoOrderYet")};
         home = homeWorldOf(idx, input.worldId, anchor, p.kind);
         const joins = p.joinScene && Boolean(anchor.sceneId) && anchor.worldId === home.worldId;
         // 不进场的拍不落进哪一场的跨度里（见“一场戏在先后上连着”）：紧挨着的那一拍在一场里、或落在几场交叠的跨度里时，挪到整串之后
         // （建前因时之前）。第八段只看它自己那一场，另起一场时还会落进交叠着的别的场里（r24i 走查第 2 处）
         const slotAnchor = joins ? anchor : slotOutsideScenes(idx, input.worldId, anchor, p.kind);
         const slot = insertKeyNextTo(state, slotAnchor.id, p.kind);
-        if (!slot) return {ok: false, state, reason: "先后的键分不开了"};
+        if (!slot) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
         base = slot.state;
         at = slot.key;
         if (joins) sceneId = anchor.sceneId;
@@ -1351,16 +1352,16 @@ export function createBeat(state: BeatState, input: NewBeat): BeatMutation & {re
     const causes: BeatCause[] = [];
     for (const cid of input.causes ?? []) {
         const c = idx.beatById.get(cid);
-        if (!c) return {ok: false, state, reason: "前因不在了"};
+        if (!c) return {ok: false, state, reason: bt("theCauseNoLongerExists")};
         const crossWorld = !isBeatVisibleIn(idx, c, home.worldId);
-        if (!crossWorld && at !== null && c.at !== null && c.at >= at) return {ok: false, state, reason: `前因「${c.text}」排在新拍后面`};
+        if (!crossWorld && at !== null && c.at !== null && c.at >= at) return {ok: false, state, reason: bt("theCauseComesAfterTheNew", {text: c.text})};
         causes.push({beatId: cid, ...(crossWorld ? {crossWorld: true} : {})});
     }
     const effectOf = new Set(input.effectOf ?? []);
     for (const eid of effectOf) {
         const e = idx.beatById.get(eid);
-        if (!e) return {ok: false, state, reason: "后果不在了"};
-        if (at !== null && e.at !== null && e.at <= at) return {ok: false, state, reason: `后果「${e.text}」排在新拍前面`};
+        if (!e) return {ok: false, state, reason: bt("theEffectNoLongerExists")};
+        if (at !== null && e.at !== null && e.at <= at) return {ok: false, state, reason: bt("theEffectComesBeforeTheNew", {text: e.text})};
     }
     const beat: Beat = {
         id,
@@ -1378,7 +1379,7 @@ export function createBeat(state: BeatState, input: NewBeat): BeatMutation & {re
         ...(canvasPos ? {canvasPos} : {}),
     };
     const beats = base.beats.map((b) => (effectOf.has(b.id) ? {...b, causes: [...b.causes, {beatId: id, ...(isBeatVisibleIn(idx, beat, b.worldId) ? {} : {crossWorld: true})}]} : b));
-    return {ok: true, beatId: id, state: {...base, beats: [...beats, beat]}, message: "建了一拍", touched: [id, ...effectOf]};
+    return {ok: true, beatId: id, state: {...base, beats: [...beats, beat]}, message: bt("beatCreated"), touched: [id, ...effectOf]};
 }
 
 /**
@@ -1408,11 +1409,11 @@ export function homeWorldOf(idx: BeatIndex, viewWorldId: string, anchor: Beat, s
 /** 改一句话（空着不行）。只改字，排版不变（宿主据此不重排）。 */
 export function updateBeatText(state: BeatState, beatId: string, text: string): BeatMutation {
     const beat = state.beats.find((b) => b.id === beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const t = text.trim();
-    if (!t) return {ok: false, state, reason: "一拍要有一句话"};
-    if (t === beat.text) return {ok: false, state, reason: "和原来一样"};
-    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, text: t} : b))}, message: "改了一句话", touched: [beatId]};
+    if (!t) return {ok: false, state, reason: bt("aBeatNeedsASentence")};
+    if (t === beat.text) return {ok: false, state, reason: bt("sameAsBefore")};
+    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, text: t} : b))}, message: bt("sentenceChanged"), touched: [beatId]};
 }
 
 const withoutScene = (b: Beat): Beat => {
@@ -1433,9 +1434,9 @@ const withoutScene = (b: Beat): Beat => {
 export function deleteBeat(state: BeatState, beatId: string): BeatMutation {
     const idx = buildBeatIndex(state);
     const beat = idx.beatById.get(beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const fork = state.worlds.find((w) => w.forkBeatId === beatId);
-    if (fork) return {ok: false, state, reason: `「${fork.name}」从这一拍回溯出去，删了它那条世界线就没有切口`};
+    if (fork) return {ok: false, state, reason: bt("forksBackFromThisBeatDeleting", {name: fork.name})};
     const groups = simultaneousGroupsOf(state.beats.filter((b) => b.at !== null).sort(compareBeatAt));
     const rep = groups.get(beatId);
     const heir = rep === undefined ? null : ([...groups].filter(([id, r]) => r === rep && id !== beatId).map(([id]) => idx.beatById.get(id)!).sort(compareBeatAt)[0]?.id ?? null);
@@ -1477,7 +1478,7 @@ export function deleteBeat(state: BeatState, beatId: string): BeatMutation {
             tellings: state.tellings.filter((t) => t.beatId !== beatId),
             decisions: state.decisions.map((d) => (d.options.some((o) => o.beatIds.includes(beatId)) ? {...d, options: d.options.map((o) => ({...o, beatIds: o.beatIds.filter((x) => x !== beatId)}))} : d)),
         },
-        message: links > 0 ? `删了这一拍，连带 ${links} 条前因后果` : "删了这一拍",
+        message: links > 0 ? bt("beatDeletedWithCausalLinks", {count: links}) : bt("beatDeleted"),
         // 删掉的那一拍排在最前：撤销时视野回到它；之后是少了一条前因的后果
         touched: [beatId, ...effects],
     };
@@ -1486,18 +1487,18 @@ export function deleteBeat(state: BeatState, beatId: string): BeatMutation {
 /** 解除一条前因。 */
 export function removeCause(state: BeatState, causeId: string, effectId: string): BeatMutation {
     const effect = state.beats.find((b) => b.id === effectId);
-    if (!effect) return {ok: false, state, reason: "拍不在了"};
-    if (!effect.causes.some((c) => c.beatId === causeId)) return {ok: false, state, reason: "没有这条前因"};
-    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === effectId ? {...b, causes: b.causes.filter((c) => c.beatId !== causeId)} : b))}, message: "解除了这条前因", touched: [effectId, causeId]};
+    if (!effect) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+    if (!effect.causes.some((c) => c.beatId === causeId)) return {ok: false, state, reason: bt("thereIsNoSuchCause")};
+    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === effectId ? {...b, causes: b.causes.filter((c) => c.beatId !== causeId)} : b))}, message: bt("causeDisconnected"), touched: [effectId, causeId]};
 }
 
 /** 写或改一条前因的“为什么”；空着是去掉。 */
 export function setCauseNote(state: BeatState, causeId: string, effectId: string, note: string): BeatMutation {
     const effect = state.beats.find((b) => b.id === effectId);
     const cause = effect?.causes.find((c) => c.beatId === causeId);
-    if (!effect || !cause) return {ok: false, state, reason: "没有这条前因"};
+    if (!effect || !cause) return {ok: false, state, reason: bt("thereIsNoSuchCause")};
     const t = note.trim();
-    if ((cause.note ?? "") === t) return {ok: false, state, reason: "和原来一样"};
+    if ((cause.note ?? "") === t) return {ok: false, state, reason: bt("sameAsBefore")};
     const causes = effect.causes.map((c): BeatCause => {
         if (c.beatId !== causeId) return c;
         if (t) return {...c, note: t};
@@ -1505,14 +1506,14 @@ export function setCauseNote(state: BeatState, causeId: string, effectId: string
         delete copy.note;
         return copy as BeatCause;
     });
-    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === effectId ? {...b, causes} : b))}, message: t ? "写了为什么" : "去掉了为什么", touched: [effectId]};
+    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === effectId ? {...b, causes} : b))}, message: t ? bt("reasonWritten") : bt("reasonRemoved"), touched: [effectId]};
 }
 
 /** 标开端、去掉开端（检查不报开端“无根”）。已经是那样时拒绝，免得撤销栈里多一步什么都没改的。 */
 export function setOpening(state: BeatState, beatId: string, opening: boolean): BeatMutation {
     const beat = state.beats.find((b) => b.id === beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
-    if (Boolean(beat.opening) === opening) return {ok: false, state, reason: opening ? "已经是开端了" : "本来就不是开端"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+    if (Boolean(beat.opening) === opening) return {ok: false, state, reason: opening ? bt("itIsAlreadyAnOpening") : bt("itWasntAnOpening")};
     const beats = state.beats.map((b): Beat => {
         if (b.id !== beatId) return b;
         if (opening) return {...b, opening: true};
@@ -1520,7 +1521,7 @@ export function setOpening(state: BeatState, beatId: string, opening: boolean): 
         delete copy.opening;
         return copy as Beat;
     });
-    return {ok: true, state: {...state, beats}, message: opening ? "标成了开端" : "去掉了开端", touched: [beatId]};
+    return {ok: true, state: {...state, beats}, message: opening ? bt("markedAsOpening") : bt("openingMarkRemoved"), touched: [beatId]};
 }
 
 /**
@@ -1562,12 +1563,12 @@ export function addToScene(state: BeatState, beatId: string, afterBeatId: string
     const idx = buildBeatIndex(state);
     const beat = idx.beatById.get(beatId);
     const after = idx.beatById.get(afterBeatId);
-    if (!beat || !after) return {ok: false, state, reason: "拍不在了"};
+    if (!beat || !after) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const refusal = sceneJoinRefusal(idx, beat, after);
     if (refusal) return {ok: false, state, reason: refusal};
     const sceneId = after.sceneId!;
     const slot = insertKeyNextTo(state, afterBeatId, "after", new Set([beatId]));
-    if (!slot) return {ok: false, state, reason: "先后的键分不开了"};
+    if (!slot) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
     const oldScene = beat.sceneId && beat.sceneId !== sceneId ? beat.sceneId : null;
     const oldRest = oldScene ? state.beats.filter((b) => b.sceneId === oldScene && b.id !== beatId) : [];
     const dissolve = oldScene !== null && oldRest.length <= 1;
@@ -1585,28 +1586,28 @@ export function addToScene(state: BeatState, beatId: string, afterBeatId: string
         }),
     };
     const pushed = pushDownstreamAfter(next, beatId);
-    if (!pushed) return {ok: false, state, reason: "先后的键分不开了"};
+    if (!pushed) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
     next = pushed.state;
     const title = idx.sceneById.get(sceneId)?.title ?? "";
     return {
         ok: true,
         state: next,
-        message: pushed.moved.length > 0 ? `加进了「${title}」，后果连同下游 ${pushed.moved.length} 拍挪到了它之后` : `加进了「${title}」`,
+        message: pushed.moved.length > 0 ? bt("addedToTheEffectAndDownstream", {title, count: pushed.moved.length}) : bt("addedTo", {title}),
         touched: [beatId, ...pushed.moved, ...(dissolve ? oldRest.map((b) => b.id) : [])],
     };
 }
 
 /** 加进一场为什么不行（null 是可以）；挑一行时逐个看候选用，与 {@link addToScene} 同一个判断。 */
 export function sceneJoinRefusal(idx: BeatIndex, beat: Beat, after: Beat): string | null {
-    if (after.id === beat.id) return "就是这一拍";
-    if (!after.sceneId || after.at === null) return "不在哪一场里";
-    if (after.worldId !== beat.worldId) return "在别的世界线上";
+    if (after.id === beat.id) return bt("thatIsThisBeat");
+    if (!after.sceneId || after.at === null) return bt("notInAnyScene");
+    if (after.worldId !== beat.worldId) return bt("onAnotherWorldLine");
     const rows = idx.beatsByScene.get(after.sceneId) ?? [];
-    if (beat.sceneId === after.sceneId && rows[rows.findIndex((b) => b.id === after.id) + 1]?.id === beat.id) return "已经在它下一行";
+    if (beat.sceneId === after.sceneId && rows[rows.findIndex((b) => b.id === after.id) + 1]?.id === beat.id) return bt("alreadyRightBelowIt");
     for (const c of beat.causes) {
         const src = idx.beatById.get(c.beatId);
         if (!src || c.crossWorld || src.at === null || src.id === after.id) continue;
-        if (compareBeatAt(src, after) > 0) return `前因「${src.text}」排在它后面`;
+        if (compareBeatAt(src, after) > 0) return bt("theCauseComesAfterIt", {text: src.text});
     }
     return null;
 }
@@ -1715,8 +1716,8 @@ export function takeOutPlan(state: BeatState, beatId: string): TakeOutPlan | nul
 export function takeOutOfScene(state: BeatState, beatId: string): BeatMutation & {readonly plan?: TakeOutPlan["kind"]} {
     const idx = buildBeatIndex(state);
     const beat = idx.beatById.get(beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
-    if (!beat.sceneId) return {ok: false, state, reason: "这一拍不在哪一场里"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+    if (!beat.sceneId) return {ok: false, state, reason: bt("thisBeatIsNotInAny")};
     const plan = takeOutPlan(state, beatId)!;
     const sceneId = beat.sceneId;
     const title = idx.sceneById.get(sceneId)?.title ?? "";
@@ -1734,7 +1735,7 @@ export function takeOutOfScene(state: BeatState, beatId: string): BeatMutation &
                 beats: state.beats.map((b) => (b.id === beatId || (dissolve && b.sceneId === sceneId) ? withoutScene(b) : b)),
                 ...(noSuggestPairs ? {noSuggestPairs} : {}),
             },
-            message: dissolve ? `拿出来了，「${title}」只剩一拍，散了` : `拿出了「${title}」`,
+            message: dissolve ? bt("takenOutHadOneBeatLeft", {title}) : bt("takenOutOf", {title}),
             touched: [beatId, ...(dissolve ? rest.map((b) => b.id) : [])],
         };
     }
@@ -1751,14 +1752,14 @@ export function takeOutOfScene(state: BeatState, beatId: string): BeatMutation &
         const tailIds = new Set(tail.map((b) => b.id));
         const keepHead = head.length >= 2;
         const keepTail = tail.length >= 2;
-        const scenes = [...state.scenes.filter((s) => s.id !== sceneId || keepHead), ...(keepTail ? [{id: tailId, title: `${title}（续）`, ...(place ? {place} : {})}] : [])];
+        const scenes = [...state.scenes.filter((s) => s.id !== sceneId || keepHead), ...(keepTail ? [{id: tailId, title: bt("cont", {title}), ...(place ? {place} : {})}] : [])];
         const beats = state.beats.map((b): Beat => {
             if (b.id === beatId) return withoutScene(b);
             if (headIds.has(b.id) && !keepHead) return withoutScene(b);
             if (tailIds.has(b.id)) return keepTail ? {...b, sceneId: tailId} : withoutScene(b);
             return b;
         });
-        const message = keepHead && keepTail ? `拿出来了，「${title}」在它那里断开成两场` : keepHead || keepTail ? `拿出来了，「${title}」在它那里断开，只剩一拍的那一段散了` : `拿出来了，「${title}」断开以后两段都只剩一拍，散了`;
+        const message = keepHead && keepTail ? bt("takenOutSplitIntoTwoScenes", {title}) : keepHead || keepTail ? bt("takenOutSplitThereAndThe", {title}) : bt("takenOutSplitIntoSingleBeats", {title});
         return {
             ok: true,
             plan: "split",
@@ -1774,13 +1775,13 @@ export function takeOutOfScene(state: BeatState, beatId: string): BeatMutation &
     const edge = plan.kind === "after" ? rows2.at(-1)! : rows2[0]!;
     const slot = slotOutsideScenes(idx2, beat.worldId, edge, plan.kind);
     const key = insertKeyNextTo(detached, slot.id, plan.kind, new Set([beatId]));
-    if (!key) return {ok: false, state, reason: "先后的键分不开了"};
+    if (!key) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
     const nextNoSuggest = appendNoSuggestPairs(key.state, rest.map((other): [string, string] => [beatId, other.id]));
     return {
         ok: true,
         plan: plan.kind,
         state: {...key.state, beats: key.state.beats.map((b) => (b.id === beatId ? {...b, at: key.key} : b)), ...(nextNoSuggest ? {noSuggestPairs: nextNoSuggest} : {})},
-        message: plan.kind === "after" ? `拿出了「${title}」，挪到这一场之后` : `拿出了「${title}」，挪到这一场之前`,
+        message: plan.kind === "after" ? bt("takenOutOfAndMovedAfter", {title}) : bt("takenOutOfAndMovedBefore", {title}),
         touched: [beatId],
     };
 }
@@ -1859,13 +1860,13 @@ export type PlaceMutation = BeatMutation & {readonly blockedBy?: string};
 export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worldId: string): PlaceMutation {
     const idx0 = buildBeatIndex(state);
     const beat = idx0.beatById.get(beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const anchor0 = "beatId" in slot ? idx0.beatById.get(slot.beatId) : undefined;
     if ("beatId" in slot) {
-        if (!anchor0) return {ok: false, state, reason: "那一拍不在了"};
-        if (anchor0.id === beatId) return {ok: false, state, reason: "就是这一拍"};
-        if (anchor0.at === null) return {ok: false, state, reason: `「${anchor0.text}」还没有先后`};
-        if (!isBeatVisibleIn(idx0, anchor0, worldId)) return {ok: false, state, reason: `「${anchor0.text}」不在这条世界线上`};
+        if (!anchor0) return {ok: false, state, reason: bt("thatBeatNoLongerExists")};
+        if (anchor0.id === beatId) return {ok: false, state, reason: bt("thatIsThisBeat")};
+        if (anchor0.at === null) return {ok: false, state, reason: bt("hasNoOrderYet", {text: anchor0.text})};
+        if (!isBeatVisibleIn(idx0, anchor0, worldId)) return {ok: false, state, reason: bt("isNotOnThisWorldLine", {text: anchor0.text})};
     }
     const down = downstreamOf(effectsIndex(state), beatId);
     const up = upstreamOf(idx0, beatId);
@@ -1874,11 +1875,11 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
         const g = groups.get(anchor0.id);
         const members = g === undefined ? [anchor0.id] : [...groups].filter(([, r]) => r === g).map(([id]) => id);
         const bad = members.find((id) => id !== beatId && (up.has(id) || down.has(id)));
-        if (bad) return {ok: false, state, reason: up.has(bad) ? `「${idx0.beatById.get(bad)!.text}」是它的前因，不能同时` : `「${idx0.beatById.get(bad)!.text}」是它的后果，不能同时`, blockedBy: bad};
+        if (bad) return {ok: false, state, reason: up.has(bad) ? bt("isItsCauseTheyCantBe", {value: idx0.beatById.get(bad)!.text}) : bt("isItsEffectTheyCantBe", {value: idx0.beatById.get(bad)!.text}), blockedBy: bad};
     }
     if (slot.kind === "row") {
-        if (!anchor0!.sceneId) return {ok: false, state, reason: "不在哪一场里"};
-        if (anchor0!.worldId !== beat.worldId) return {ok: false, state, reason: "那一场在别的世界线上"};
+        if (!anchor0!.sceneId) return {ok: false, state, reason: bt("notInAnyScene")};
+        if (anchor0!.worldId !== beat.worldId) return {ok: false, state, reason: bt("thatSceneIsOnAnotherWorld")};
     }
     const sameScene = slot.kind === "row" && anchor0!.sceneId === beat.sceneId;
     const det = detachBeat(state, beatId, sameScene);
@@ -1898,7 +1899,7 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
             const near = slotOutsideScenes(idx, worldId, anchor!, slot.kind);
             if (near.id !== anchor!.id) movedOut = idx.sceneById.get(anchor!.sceneId ?? near.sceneId ?? "")?.title ?? null;
             const r = insertKeyNextTo(s, near.id, slot.kind, exclude);
-            if (!r) return {ok: false, state, reason: "先后的键分不开了"};
+            if (!r) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
             s = r.state;
             at = r.key;
             break;
@@ -1908,7 +1909,7 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
             const g = groups.get(anchor!.id);
             const members = g === undefined ? [anchor!] : [...groups].filter(([, r]) => r === g).map(([id]) => idx.beatById.get(id)!).sort(compareBeatAt);
             const r = insertKeyNextTo(s, members.at(-1)!.id, "after", exclude);
-            if (!r) return {ok: false, state, reason: "先后的键分不开了"};
+            if (!r) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
             s = r.state;
             at = r.key;
             extraWhen = simultaneityStatement(g ?? anchor!.id);
@@ -1916,7 +1917,7 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
         }
         case "row": {
             const r = insertKeyNextTo(s, anchor!.id, slot.side, exclude);
-            if (!r) return {ok: false, state, reason: "先后的键分不开了"};
+            if (!r) return {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")};
             s = r.state;
             at = r.key;
             sceneId = anchor!.sceneId;
@@ -1924,13 +1925,13 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
         }
         case "first": {
             const view = buildWorldView(idx, worldId);
-            if (view.placed.some((b) => b.id !== beatId)) return {ok: false, state, reason: "这条世界线上已经有排了先后的拍"};
+            if (view.placed.some((b) => b.id !== beatId)) return {ok: false, state, reason: bt("thisWorldLineAlreadyHasOrdered")};
             const keys = sortedKeys(s, exclude);
             at = keys.length > 0 ? keys.at(-1)! + KEY_STEP : KEY_STEP;
             break;
         }
         case "none": {
-            if (beat.at === null) return {ok: false, state, reason: "本来就没先后"};
+            if (beat.at === null) return {ok: false, state, reason: bt("itHadNoOrderToBegin")};
             canvasPos = slot.canvasPos ?? defaultFreePos(idx, beat, worldId);
             break;
         }
@@ -1953,7 +1954,7 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
                 if (compareBeatAt(b, probe) < 0 && (!blocker || compareBeatAt(b, blocker) < 0)) blocker = b;
             }
         }
-        if (blocker) return {ok: false, state, reason: late ? `排不到前因「${blocker.text}」前面` : `排不到后果「${blocker.text}」后面`, blockedBy: blocker.id};
+        if (blocker) return {ok: false, state, reason: late ? bt("cantGoBeforeItsCause", {text: blocker.text}) : bt("cantGoAfterItsEffect", {text: blocker.text}), blockedBy: blocker.id};
     }
     const beats = s.beats.map((b): Beat => {
         if (b.id !== beatId) return b;
@@ -1964,15 +1965,15 @@ export function placeBeat(state: BeatState, beatId: string, slot: BeatSlot, worl
         else delete copy.canvasPos;
         return copy as Beat;
     });
-    const anchorText = anchor0 ? `「${anchor0.text}」` : "";
-    const side = slot.kind === "before" ? "之前" : "之后";
+    const anchorText = anchor0 ? bt("quoted", {value: anchor0.text}) : "";
+    const side = slot.kind === "before" ? bt("before") : bt("after2");
     const message =
-        (slot.kind === "after" || slot.kind === "before") && movedOut !== null ? `${anchorText}在「${movedOut}」中间，挪到了这一场${side}`
-        : slot.kind === "after" || slot.kind === "before" ? `挪到了${anchorText}${side}`
-        : slot.kind === "same" ? `和${anchorText}同时`
-        : slot.kind === "row" ? (sameScene ? "在这一场里换了次序" : `进了「${idx.sceneById.get(sceneId ?? "")?.title ?? ""}」`)
-        : slot.kind === "first" ? "排进了先后"
-        : "去掉了先后";
+        (slot.kind === "after" || slot.kind === "before") && movedOut !== null ? bt("isInTheMiddleOfMoved", {anchorText, movedOut, side})
+        : slot.kind === "after" || slot.kind === "before" ? bt("moved2", {anchorText, side})
+        : slot.kind === "same" ? bt("simultaneousWith", {anchorText})
+        : slot.kind === "row" ? (sameScene ? bt("reorderedWithinTheScene") : bt("joined", {value: idx.sceneById.get(sceneId ?? "")?.title ?? ""}))
+        : slot.kind === "first" ? bt("placedInOrder")
+        : bt("orderRemoved");
     return {ok: true, state: {...s, beats}, message, touched: [beatId, ...det.dissolved]};
 }
 
@@ -1999,22 +2000,22 @@ export function placeChecker(state: BeatState, beatId: string, worldId: string):
     const groups = simultaneousGroupsOf(idx.state.beats.filter((b) => b.at !== null && b.id !== beatId).sort(compareBeatAt));
     return (kind, otherId) => {
         const x = idx.beatById.get(otherId);
-        if (!beat || !x) return {reason: "拍不在了", blockedBy: null};
-        if (x.id === beatId) return {reason: "就是这一拍", blockedBy: null};
-        if (x.at === null) return {reason: "还没有先后", blockedBy: null};
-        if (!isBeatVisibleIn(idx, x, worldId)) return {reason: "不在这条世界线上", blockedBy: null};
+        if (!beat || !x) return {reason: bt("theBeatNoLongerExists"), blockedBy: null};
+        if (x.id === beatId) return {reason: bt("thatIsThisBeat"), blockedBy: null};
+        if (x.at === null) return {reason: bt("itHasNoOrderYet"), blockedBy: null};
+        if (!isBeatVisibleIn(idx, x, worldId)) return {reason: bt("notOnThisWorldLine"), blockedBy: null};
         let near: Beat;
         if (kind === "same") {
             const g = groups.get(x.id);
             const members = g === undefined ? [x] : [...groups].filter(([, r]) => r === g).map(([id]) => idx.beatById.get(id)!).sort(compareBeatAt);
             const bad = members.find((m) => up.has(m.id) || down.has(m.id));
-            if (bad) return {reason: up.has(bad.id) ? `「${bad.text}」是它的前因，不能同时` : `「${bad.text}」是它的后果，不能同时`, blockedBy: bad.id};
+            if (bad) return {reason: up.has(bad.id) ? bt("isItsCauseTheyCantBe", {value: bad.text}) : bt("isItsEffectTheyCantBe", {value: bad.text}), blockedBy: bad.id};
             near = members.at(-1)!;
         } else near = slotOutsideScenes(idx, worldId, x, kind);
         // 新位置紧挨在 near 之后（之前）：前因要不晚于 near（之前时早于 near），后果要晚于 near（之前时不早于 near）
         const after = kind !== "before";
-        if (maxCause && (after ? compareBeatAt(maxCause, near) > 0 : compareBeatAt(maxCause, near) >= 0)) return {reason: `排不到前因「${maxCause.text}」前面`, blockedBy: maxCause.id};
-        if (minEffect && (after ? compareBeatAt(minEffect, near) <= 0 : compareBeatAt(minEffect, near) < 0)) return {reason: `排不到后果「${minEffect.text}」后面`, blockedBy: minEffect.id};
+        if (maxCause && (after ? compareBeatAt(maxCause, near) > 0 : compareBeatAt(maxCause, near) >= 0)) return {reason: bt("cantGoBeforeItsCause", {text: maxCause.text}), blockedBy: maxCause.id};
+        if (minEffect && (after ? compareBeatAt(minEffect, near) <= 0 : compareBeatAt(minEffect, near) < 0)) return {reason: bt("cantGoAfterItsEffect", {text: minEffect.text}), blockedBy: minEffect.id};
         return {reason: null, blockedBy: null};
     };
 }
@@ -2040,10 +2041,10 @@ function defaultFreePos(idx: BeatIndex, beat: Beat, worldId: string): BeatCanvas
 export function placeScene(state: BeatState, sceneId: string, slot: {readonly kind: "after" | "before" | "same"; readonly beatId: string}, worldId: string, renumbered = false): PlaceMutation {
     const idx0 = buildBeatIndex(state);
     const rows0 = (idx0.beatsByScene.get(sceneId) ?? []).filter((b) => b.at !== null);
-    if (rows0.length === 0) return {ok: false, state, reason: "这一场没有排了先后的拍"};
+    if (rows0.length === 0) return {ok: false, state, reason: bt("thisSceneHasNoOrderedBeats")};
     const anchor0 = idx0.beatById.get(slot.beatId);
-    if (!anchor0 || anchor0.at === null) return {ok: false, state, reason: "那一拍不在了"};
-    if (anchor0.sceneId === sceneId) return {ok: false, state, reason: "就在这一场里"};
+    if (!anchor0 || anchor0.at === null) return {ok: false, state, reason: bt("thatBeatNoLongerExists")};
+    if (anchor0.sceneId === sceneId) return {ok: false, state, reason: bt("itIsInsideThisScene")};
     const ids = new Set(rows0.map((b) => b.id));
     const effects = effectsIndex(state);
     const down = new Set<string>();
@@ -2053,7 +2054,7 @@ export function placeScene(state: BeatState, sceneId: string, slot: {readonly ki
         for (const id of upstreamOf(idx0, r.id)) if (!ids.has(id)) up.add(id);
     }
     // 和它同时：它不能是这一场的上下游（之后、之前由下面的前因后果的键挡）
-    if (slot.kind === "same" && (up.has(anchor0.id) || down.has(anchor0.id))) return {ok: false, state, reason: `「${anchor0.text}」在这一场的${up.has(anchor0.id) ? "上游" : "下游"}，不能同时`, blockedBy: anchor0.id};
+    if (slot.kind === "same" && (up.has(anchor0.id) || down.has(anchor0.id))) return {ok: false, state, reason: up.has(anchor0.id) ? bt("isUpstreamOfThisSceneThey", {text: anchor0.text}) : bt("isDownstreamOfThisSceneThey", {text: anchor0.text}), blockedBy: anchor0.id};
     // 放开场里每一拍和场外的“同时”（场里的拍互相同时的少见，一起放开）
     let s = state;
     for (const r of rows0) s = detachBeat(s, r.id, true).state;
@@ -2082,7 +2083,7 @@ export function placeScene(state: BeatState, sceneId: string, slot: {readonly ki
         }
     }
     const fresh = keysBetween(lo, hi, rows0.length);
-    if (!fresh) return renumbered ? {ok: false, state, reason: "先后的键分不开了"} : placeScene(renumberKeys(state), sceneId, slot, worldId, true);
+    if (!fresh) return renumbered ? {ok: false, state, reason: bt("thereIsNoRoomLeftBetween")} : placeScene(renumberKeys(state), sceneId, slot, worldId, true);
     const keyOf = new Map(rows0.map((b, i) => [b.id, fresh![i]!]));
     let blocker: Beat | null = null;
     let late = true;
@@ -2102,21 +2103,21 @@ export function placeScene(state: BeatState, sceneId: string, slot: {readonly ki
             if (b.at < lastKey && (!blocker || compareBeatAt(b, blocker) < 0)) blocker = b;
         }
     }
-    if (blocker) return {ok: false, state, reason: late ? `排不到前因「${blocker.text}」前面` : `排不到后果「${blocker.text}」后面`, blockedBy: blocker.id};
+    if (blocker) return {ok: false, state, reason: late ? bt("cantGoBeforeItsCause", {text: blocker.text}) : bt("cantGoAfterItsEffect", {text: blocker.text}), blockedBy: blocker.id};
     const first = rows0[0]!.id;
     const beats = s.beats.map((b) => (keyOf.has(b.id) ? {...b, at: keyOf.get(b.id)!, ...(b.id === first && extraWhen ? {when: [...b.when, extraWhen]} : {})} : b));
     const title = idx.sceneById.get(sceneId)?.title ?? "";
-    const message = slot.kind === "same" ? `「${title}」和「${anchor0.text}」同时开始` : slot.kind === "after" ? `「${title}」挪到了「${anchor0.text}」之后` : `「${title}」挪到了「${anchor0.text}」之前`;
+    const message = slot.kind === "same" ? bt("andStartTogether", {title, text: anchor0.text}) : slot.kind === "after" ? bt("movedAfter", {title, text: anchor0.text}) : bt("movedBefore", {title, text: anchor0.text});
     return {ok: true, state: {...s, beats}, message, touched: rows0.map((b) => b.id)};
 }
 
 /** 没先后的拍在画布上挪了地方（随便摆，不写先后）。 */
 export function moveFreeBeat(state: BeatState, beatId: string, canvasPos: BeatCanvasPos): BeatMutation {
     const beat = state.beats.find((b) => b.id === beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
-    if (beat.at !== null) return {ok: false, state, reason: "这一拍有先后，不能随便摆"};
-    if (canvasPos.nearBeatId === beatId) return {ok: false, state, reason: "不能以自己为参照"};
-    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, canvasPos} : b))}, message: "挪了地方", touched: [beatId]};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+    if (beat.at !== null) return {ok: false, state, reason: bt("thisBeatHasAnOrderAnd")};
+    if (canvasPos.nearBeatId === beatId) return {ok: false, state, reason: bt("itCantBeItsOwnReference")};
+    return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? {...b, canvasPos} : b))}, message: bt("moved3"), touched: [beatId]};
 }
 
 // ---------------------------------------------------------------------------
@@ -2129,21 +2130,21 @@ export function moveFreeBeat(state: BeatState, beatId: string, canvasPos: BeatCa
  * `moved` 是作者挪的那个节点（亮一下）。次序没变时拒绝。只是摆放，不碰先后。
  */
 export function setCrossOrder(state: BeatState, nodeIds: readonly string[], moved: string): BeatMutation {
-    if (nodeIds.length < 2) return {ok: false, state, reason: "这一列只有它一个"};
+    if (nodeIds.length < 2) return {ok: false, state, reason: bt("itIsAloneInThisColumn")};
     const before = state.crossOrder ?? [];
-    if (before.some((l) => l.length === nodeIds.length && l.every((id, i) => id === nodeIds[i]))) return {ok: false, state, reason: "次序没变"};
+    if (before.some((l) => l.length === nodeIds.length && l.every((id, i) => id === nodeIds[i]))) return {ok: false, state, reason: bt("theOrderDidntChange")};
     const set = new Set(nodeIds);
     const rest = before.map((l) => l.filter((id) => !set.has(id))).filter((l) => l.length >= 2);
     const touched = moved.startsWith("scene:") ? state.beats.filter((b) => b.sceneId === moved.slice(6) && b.at !== null).map((b) => b.id) : [moved];
-    return {ok: true, state: {...state, crossOrder: [...rest, [...nodeIds]]}, message: "手摆了这一列的次序", touched};
+    return {ok: true, state: {...state, crossOrder: [...rest, [...nodeIds]]}, message: bt("thisColumnIsNowArrangedBy"), touched};
 }
 
 /** 重新整理：一次清掉手摆（可撤销）。 */
 export function clearCrossOrder(state: BeatState): BeatMutation {
     const n = state.crossOrder?.length ?? 0;
-    if (n === 0) return {ok: false, state, reason: "没有手摆过"};
+    if (n === 0) return {ok: false, state, reason: bt("nothingWasArrangedByHand")};
     const touched = [...new Set(state.crossOrder!.flat())].flatMap((id) => (id.startsWith("scene:") ? state.beats.filter((b) => b.sceneId === id.slice(6) && b.at !== null).map((b) => b.id) : [id]));
-    return {ok: true, state: {...state, crossOrder: []}, message: `重新整理了，清掉 ${n} 列手摆`, touched};
+    return {ok: true, state: {...state, crossOrder: []}, message: bt("tidiedHandArrangedColumnsCleared", {count: n}), touched};
 }
 
 // ---------------------------------------------------------------------------
@@ -2154,9 +2155,9 @@ export function clearCrossOrder(state: BeatState): BeatMutation {
 
 function patchBeat(state: BeatState, beatId: string, patch: (b: Beat) => Beat | null, message: string): BeatMutation {
     const beat = state.beats.find((b) => b.id === beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const next = patch(beat);
-    if (!next || JSON.stringify(next) === JSON.stringify(beat)) return {ok: false, state, reason: "和原来一样"};
+    if (!next || JSON.stringify(next) === JSON.stringify(beat)) return {ok: false, state, reason: bt("sameAsBefore")};
     return {ok: true, state: {...state, beats: state.beats.map((b) => (b.id === beatId ? next : b))}, message, touched: [beatId]};
 }
 
@@ -2169,29 +2170,29 @@ const withField = <K extends keyof Beat>(b: Beat, key: K, value: Beat[K] | undef
 const cleanList = (list: readonly string[]) => [...new Set(list.map((x) => x.trim()).filter(Boolean))];
 
 export function setCertainty(state: BeatState, beatId: string, certainty: BeatCertainty): BeatMutation {
-    return patchBeat(state, beatId, (b) => ({...b, certainty}), certainty === "idea" ? "改成了设想" : "改成了定了");
+    return patchBeat(state, beatId, (b) => ({...b, certainty}), certainty === "idea" ? bt("markedAsIdea") : bt("markedAsSettled"));
 }
 export function setDescription(state: BeatState, beatId: string, text: string): BeatMutation {
     const t = text.trim();
-    return patchBeat(state, beatId, (b) => withField(b, "description", t || undefined), t ? "改了描述" : "去掉了描述");
+    return patchBeat(state, beatId, (b) => withField(b, "description", t || undefined), t ? bt("descriptionChanged") : bt("descriptionRemoved"));
 }
 export function setParticipants(state: BeatState, beatId: string, list: readonly string[]): BeatMutation {
-    return patchBeat(state, beatId, (b) => ({...b, participants: cleanList(list)}), "改了参与者");
+    return patchBeat(state, beatId, (b) => ({...b, participants: cleanList(list)}), bt("participantsChanged"));
 }
 /** 地点：空着是跟着它那一场的地点。 */
 export function setPlace(state: BeatState, beatId: string, place: string): BeatMutation {
     const t = place.trim();
-    return patchBeat(state, beatId, (b) => withField(b, "place", t || undefined), t ? "改了地点" : "地点跟着这一场");
+    return patchBeat(state, beatId, (b) => withField(b, "place", t || undefined), t ? bt("placeChanged") : bt("thePlaceFollowsTheScene"));
 }
 /** 标签：只认已有的标签（按 id）；不认的拒绝。 */
 export function setTags(state: BeatState, beatId: string, tagIds: readonly string[]): BeatMutation {
     const known = new Set(state.tags.map((t) => t.id));
     const bad = tagIds.find((id) => !known.has(id));
-    if (bad) return {ok: false, state, reason: `没有「${bad}」这个标签`};
-    return patchBeat(state, beatId, (b) => ({...b, tags: cleanList(tagIds)}), "改了标签");
+    if (bad) return {ok: false, state, reason: bt("thereIsNoTag", {name: bad})};
+    return patchBeat(state, beatId, (b) => ({...b, tags: cleanList(tagIds)}), bt("tagsChanged"));
 }
 export function setCanonChanges(state: BeatState, beatId: string, list: readonly string[]): BeatMutation {
-    return patchBeat(state, beatId, (b) => ({...b, canonChanges: cleanList(list)}), "改了设定变化");
+    return patchBeat(state, beatId, (b) => ({...b, canonChanges: cleanList(list)}), bt("worldChangesUpdated"));
 }
 
 /**
@@ -2200,16 +2201,16 @@ export function setCanonChanges(state: BeatState, beatId: string, list: readonly
  */
 export function setBeatWhen(state: BeatState, beatId: string, when: readonly BeatTime[]): BeatMutation {
     const beat = state.beats.find((b) => b.id === beatId);
-    if (!beat) return {ok: false, state, reason: "拍不在了"};
+    if (!beat) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
     const statements = when.filter((t): t is Statement => t.kind !== "quote");
     const problems = validateStatements(statements, state.time.calendar, beatId);
-    if (problems.length > 0) return {ok: false, state, reason: `这条时间不成立：${problems[0]!.message}`};
+    if (problems.length > 0) return {ok: false, state, reason: bt("thisTimeIsntValid", {value: problems[0]!.message})};
     for (const t of statements) {
-        if ((t.kind === "after" || t.kind === "before") && !state.beats.some((b) => b.id === t.of)) return {ok: false, state, reason: "参照的那一拍不在了"};
+        if ((t.kind === "after" || t.kind === "before") && !state.beats.some((b) => b.id === t.of)) return {ok: false, state, reason: bt("theBeatItRefersToNo")};
     }
     const same = beat.when.filter((t) => isSimultaneityStatement(t));
     const n = when.length - beat.when.filter((t) => !isSimultaneityStatement(t)).length;
-    return patchBeat(state, beatId, (b) => ({...b, when: [...same, ...when]}), n > 0 ? "加了一条时间" : n < 0 ? "去掉了一条时间" : "改了时间");
+    return patchBeat(state, beatId, (b) => ({...b, when: [...same, ...when]}), n > 0 ? bt("timeAdded") : n < 0 ? bt("timeRemoved") : bt("timeChanged"));
 }
 
 // ---------------------------------------------------------------------------
@@ -2282,16 +2283,16 @@ export function timeConflictLink(state: BeatState, item: TimeConflictItem): {rea
  */
 export function moveByTime(state: BeatState, worldId: string, item: TimeConflictItem): PlaceMutation {
     const link = timeConflictLink(state, item);
-    if (!link) return {ok: false, state, reason: "这处打架里没有两拍之间的关系，按时间挪不了"};
+    if (!link) return {ok: false, state, reason: bt("thisConflictHasNoRelationBetween")};
     const beat = state.beats.find((b) => b.id === link.beatId)!;
     const removed = beat.when[link.index]!;
-    const label = isSimultaneityStatement(removed) ? "同时" : (removed.quote ?? (removed.kind === "after" ? "之后" : "之前"));
+    const label = isSimultaneityStatement(removed) ? bt("simultaneous") : (removed.quote ?? (removed.kind === "after" ? bt("kindAfter") : bt("kindBefore")));
     const s1: BeatState = {...state, beats: state.beats.map((b) => (b.id === beat.id ? {...b, when: b.when.filter((_, i) => i !== link.index)} : b))};
     const idx = buildBeatIndex(s1);
     const view = buildWorldView(idx, worldId);
     const times = solveBeatTimes(idx, view);
     const me = times.byBeat.get(beat.id);
-    if (me?.state !== "ok" || me.lo === undefined || me.hi === undefined) return {ok: false, state, reason: `去掉「${label}」以后「${beat.text}」算不出时间，按时间挪不了`};
+    if (me?.state !== "ok" || me.lo === undefined || me.hi === undefined) return {ok: false, state, reason: bt("withoutTheTimeOfCantBe", {label, text: beat.text})};
     const range = (id: string) => {
         const t = times.byBeat.get(id);
         return t?.state === "ok" && t.lo !== undefined && t.hi !== undefined ? t : null;
@@ -2302,11 +2303,11 @@ export function moveByTime(state: BeatState, worldId: string, item: TimeConflict
     const pos = {...beat, at: beat.at};
     const tooLate = beat.at !== null && later !== undefined && compareBeatAt(pos, later) > 0;
     const tooEarly = beat.at !== null && earlier !== undefined && compareBeatAt(pos, earlier) < 0;
-    if (!tooLate && !tooEarly) return {ok: true, state: s1, message: `去掉了「${label}」`, touched: [beat.id, link.otherId]};
+    if (!tooLate && !tooEarly) return {ok: true, state: s1, message: bt("removed", {label}), touched: [beat.id, link.otherId]};
     const slot: BeatSlot = tooLate ? {kind: "before", beatId: later!.id} : {kind: "after", beatId: earlier!.id};
     const res = placeBeat(s1, beat.id, slot, worldId);
     if (!res.ok) return {...res, state};
-    return {...res, message: `去掉了「${label}」，按时间${res.message}`, touched: [...res.touched, link.otherId]};
+    return {...res, message: bt("removedByTime", {label, message: res.message}), touched: [...res.touched, link.otherId]};
 }
 
 /**
@@ -2314,14 +2315,14 @@ export function moveByTime(state: BeatState, worldId: string, item: TimeConflict
  * 前因在后果那条线看不到的世界线上（子孙线、旁支），或是同一条线上看不到的（落选的候选）。前因在祖先线上只是跨世界线，不拒绝。
  */
 function linkRefusal(idx: BeatIndex, cause: Beat, effect: Beat): string | null {
-    if (cause.id === effect.id) return "一拍不能是自己的前因";
-    if (effect.causes.some((c) => c.beatId === cause.id)) return "这条前因已经接过了";
+    if (cause.id === effect.id) return bt("aBeatCantBeItsOwn");
+    if (effect.causes.some((c) => c.beatId === cause.id)) return bt("thisCauseIsAlreadyConnected");
     if (isBeatVisibleIn(idx, cause, effect.worldId)) return null;
-    if (cause.worldId === effect.worldId) return "落选的候选不能当前因";
+    if (cause.worldId === effect.worldId) return bt("anOptionThatWasntChosenCant");
     if (isWorldAncestor(idx, effect.worldId, cause.worldId)) return null;
     const cw = idx.worldById.get(cause.worldId)?.name ?? cause.worldId;
     const ew = idx.worldById.get(effect.worldId)?.name ?? effect.worldId;
-    return `前因只在「${cw}」上，后果所在的「${ew}」看不到它`;
+    return bt("theCauseExistsOnlyOnWhere", {cw, ew});
 }
 
 /** 挑一拍接因果时逐个候选的结果：为什么不行（null 是可以），接上以后要挪先后的拍数（后果连同下游；0 是不挪）。 */
@@ -2355,16 +2356,16 @@ export function linkChecker(state: BeatState, fixedId: string, role: "cause" | "
     }
     return (otherId) => {
         const other = idx.beatById.get(otherId);
-        if (!fixed || !other) return {reason: "拍不在了", moves: 0};
+        if (!fixed || !other) return {reason: bt("theBeatNoLongerExists"), moves: 0};
         const cause = role === "cause" ? other : fixed;
         const effect = role === "cause" ? fixed : other;
         const refusal = linkRefusal(idx, cause, effect);
         if (refusal) return {reason: refusal, moves: 0};
         const cross = !isBeatVisibleIn(idx, cause, effect.worldId);
-        if (!cross && (role === "cause" ? down.has(otherId) : up.has(otherId))) return {reason: role === "cause" ? "成环了：它在这一拍的下游" : "成环了：它在这一拍的上游", moves: 0};
+        if (!cross && (role === "cause" ? down.has(otherId) : up.has(otherId))) return {reason: role === "cause" ? bt("thatMakesALoopItIs") : bt("thatMakesALoopItIs2"), moves: 0};
         if (cross || !violatesCauseOrder(cause, effect, groups)) return {reason: null, moves: 0};
         const plan = beatsToMove(idx, effects, groups, cause, effect.id);
-        if (plan.blocker) return {reason: `成环了：「${plan.blocker.text}」和它同时，又在前因的上游`, moves: 0};
+        if (plan.blocker) return {reason: bt("thatMakesALoopIsSimultaneous", {text: plan.blocker.text}), moves: 0};
         return {reason: null, moves: plan.ids.size};
     };
 }
@@ -2448,7 +2449,7 @@ export interface LayerMarkParts {
  */
 export function layerMarkParts(mark: string): LayerMarkParts {
     const down = mark.startsWith("↓");
-    return {icon: down ? "i-lucide-arrow-down" : "i-lucide-arrow-up", label: down ? "下游" : "上游", depth: mark.slice(1)};
+    return {icon: down ? "i-lucide-arrow-down" : "i-lucide-arrow-up", label: down ? bt("downstream") : bt("upstream"), depth: mark.slice(1)};
 }
 
 /**
@@ -2574,7 +2575,7 @@ export interface BeatTimes {
     readonly invalid: readonly {readonly beatId: string; readonly reason: string}[];
 }
 
-const STATEMENT_KIND_LABEL: Readonly<Record<string, string>> = {date: "日期", after: "之后", before: "之前", lasts: "持续", age: "年龄", birth: "出生", same: "同时"};
+const STATEMENT_KIND_LABEL: Readonly<Record<string, string>> = {get date() { return bt("date"); }, get after() { return bt("kindAfter"); }, get before() { return bt("kindBefore"); }, get lasts() { return bt("lasts"); }, get age() { return bt("age"); }, get birth() { return bt("birth"); }, get same() { return bt("simultaneous"); }};
 
 /**
  * 一拍自己的日期说法单算出的范围（几条日期说法取交集），写成卡片上的字；没有日期说法、或几条自己就对不上时为 null。时间打架
@@ -2687,27 +2688,27 @@ export function formatBeatRange(idx: BeatIndex, lo: number, hi: number, anchor: 
         });
     const loFinite = Number.isFinite(lo);
     const hiFinite = Number.isFinite(hi);
-    if (!loFinite && !hiFinite) return {label: "不知道", ruler: ""};
-    const prefix = approx ? "约 " : "";
+    if (!loFinite && !hiFinite) return {label: bt("unknown"), ruler: ""};
+    const prefix = approx ? bt("about") : "";
     if (anchor !== null && loFinite && lo >= anchor) {
         const dayLo = Math.floor((lo - anchor) / tpd) + 1;
-        if (!hiFinite) return {label: `第 ${dayLo} 天之后`, ruler: `第 ${dayLo} 天起`};
+        if (!hiFinite) return {label: bt("afterDay", {dayLo}), ruler: bt("fromDay", {dayLo})};
         // 先认时段：跨夜的时段（夜里、深夜）结束在第二天，范围跨两天，但它是这一天的时段
         const period = periodOf(anchor + (dayLo - 1) * tpd);
-        if (period) return {label: `第 ${dayLo} 天${period.name}`, ruler: `第 ${dayLo} 天`};
+        if (period) return {label: bt("day2", {dayLo, name: period.name}), ruler: bt("day", {n: dayLo})};
         let dayHi = Math.floor((hi - anchor) / tpd) + 1;
         // 晚端正好是跨夜时段（夜里、深夜）的结束：那是前一天的时段，算前一天（“第 66 天”到“第 297 天夜里”写到 297，不写 298）
         if (dayHi > dayLo && periods.some((p) => !(p.to > p.from) && hi === anchor + (dayHi - 1) * tpd + p.to * tph - 1)) dayHi -= 1;
-        if (dayLo !== dayHi) return {label: `${prefix}第 ${dayLo} 到 ${dayHi} 天`, ruler: `第 ${dayLo} 到 ${dayHi} 天`};
-        return {label: `第 ${dayLo} 天`, ruler: `第 ${dayLo} 天`};
+        if (dayLo !== dayHi) return {label: bt("dayTo2", {prefix, dayLo, dayHi}), ruler: bt("dayTo", {from: dayLo, to: dayHi})};
+        return {label: bt("day", {n: dayLo}), ruler: bt("day", {n: dayLo})};
     }
     if (!loFinite) {
         const r = formatRange(compiled, hi, hi);
-        return {label: `起点不知道，不晚于 ${compactLevels(idx, r.from, "day")}`, ruler: ""};
+        return {label: bt("startUnknownNoLaterThan", {date: compactLevels(idx, r.from, "day")}), ruler: ""};
     }
     if (!hiFinite) {
         const r = formatRange(compiled, lo, lo);
-        return {label: `${compactLevels(idx, r.from, "day")} 之后`, ruler: ""};
+        return {label: bt("after3", {date: compactLevels(idx, r.from, "day")}), ruler: ""};
     }
     const dayPeriod = periodOf(Math.floor(lo / tpd) * tpd);
     if (dayPeriod) {
@@ -2719,16 +2720,16 @@ export function formatBeatRange(idx: BeatIndex, lo: number, hi: number, anchor: 
         // 跨年：整年对整年写年，否则写到月
         const wholeYears = r.from?.month && r.to?.month && compiled.monthIndex(r.from.month.id) === 0 && r.from.day === 1 && compiled.monthIndex(r.to.month.id) === compiled.calendar.months.length - 1 && r.to.day === compiled.calendar.months.at(-1)!.days;
         const level = wholeYears ? "year" : "month";
-        const text = level === "year" ? `${prefix}${r.from?.year} 到 ${r.to?.year} 年` : `${prefix}${compactLevels(idx, r.from, level)} 到 ${compactLevels(idx, r.to, level)}`;
-        return {label: text, ruler: text.replace(/^约 /u, "")};
+        const span = (lead: string) => level === "year" ? bt("yearSpan", {prefix: lead, from: r.from?.year ?? "", to: r.to?.year ?? ""}) : bt("dateSpan", {prefix: lead, from: compactLevels(idx, r.from, level), to: compactLevels(idx, r.to, level)});
+        return {label: span(prefix), ruler: span("")};
     }
     if (r.level === "year" || r.level === "month") {
         // formatRange 只拆到两端相同的那一级：同一年里跨了几个月时另取两端的月，整年（1 月到 12 月）才写年
         const fromM = compactLevels(idx, formatRange(compiled, lo, lo).from, "month");
         const toM = compactLevels(idx, formatRange(compiled, hi, hi).from, "month");
         const wholeYear = r.level === "year" && fromM.endsWith(".1") && toM.endsWith(`.${compiled.calendar.months.length}`) && formatRange(compiled, lo, lo).from?.day === 1;
-        const text = wholeYear ? `${prefix}${compactLevels(idx, r.from, "year")}` : fromM === toM ? `${prefix}${fromM}` : `${prefix}${fromM} 到 ${toM}`;
-        return {label: text, ruler: text.replace(/^约 /u, "")};
+        const span = (lead: string) => (wholeYear ? `${lead}${compactLevels(idx, r.from, "year")}` : fromM === toM ? `${lead}${fromM}` : bt("dateSpan", {prefix: lead, from: fromM, to: toM}));
+        return {label: span(prefix), ruler: span("")};
     }
     // 同一天：带时段
     const dayText = compactLevels(idx, r.from, "day");
@@ -2740,7 +2741,7 @@ export function formatBeatRange(idx: BeatIndex, lo: number, hi: number, anchor: 
 function compactLevels(idx: BeatIndex, levels: {readonly year: number; readonly month?: {readonly id: string}; readonly day?: number} | undefined, level: "year" | "month" | "day"): string {
     if (!levels) return "";
     const year = `${levels.year}`;
-    if (level === "year" || !levels.month) return `${year} 年`;
+    if (level === "year" || !levels.month) return bt("year", {year});
     const month = (idx.compiled.monthIndex(levels.month.id) ?? 0) + 1;
     if (level === "month" || levels.day === undefined) return `${year}.${month}`;
     return `${year}.${month}.${levels.day}`;

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 停靠在画布右缘的新建/编辑视角窗口（w00039 t54 第十一段）：
- * - 停靠方式与 `StoryBeatNetEdit` 一致，挂载进 `.sba-edit-dock`（与编辑一拍窗口互斥，不盖章号条与底部浮条）；
- * - 字段照第 16 轮定稿：视角名、关联类型、关联对象、起始章、退役章、轨道色；
+ * 新建/编辑视角窗口：
+ * - 浮在页面上、不挡下面的画布，也不要画布让位；与编辑一拍窗口互斥（宿主管）；
+ * - 字段：视角名、关联类型、关联对象、起始章、退役章、轨道色；
  * - 编辑态提供“删除视角”与“并进另一个视角…”：被讲述用着时展示准确拒绝原因，并展开并入目标选择，合并并删除一步提交、一次撤销。
  */
 import {computed, ref, watch} from "vue";
@@ -27,13 +27,14 @@ import {
     type PerspectiveLinkKind,
 } from "../../beats/story-beat-model";
 import {pickDefaultPerspectiveHue, type PerspectiveInput, type PerspectivePatch} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const NONE_CHAPTER = "__none__";
 
 const LINK_KIND_OPTIONS: SegmentedControlOption[] = [
-    {value: "character", label: "人物"},
-    {value: "location", label: "地点"},
-    {value: "topic", label: "主题"},
+    {value: "character", get label() { return bt("people"); }},
+    {value: "location", get label() { return bt("place"); }},
+    {value: "topic", get label() { return bt("theme"); }},
 ];
 
 const NAMED_SWATCHES: ColorSwatchesColor[] = PERSPECTIVE_SWATCHES.map((s) => ({color: s.hue, label: s.label}));
@@ -41,8 +42,6 @@ const NAMED_SWATCHES: ColorSwatchesColor[] = PERSPECTIVE_SWATCHES.map((s) => ({c
 const props = withDefaults(
     defineProps<{
         open: boolean;
-        /** 宿主停靠容器选择器（`#${editDockId}`），与编辑一拍窗口共用。 */
-        dock: string;
         width?: number;
         maxHeight?: number;
         idx: BeatIndex;
@@ -132,12 +131,12 @@ function loadForm() {
 }
 
 const chapterOptions = computed<SelectOption[]>(() => [
-    {value: NONE_CHAPTER, label: "不限"},
+    {value: NONE_CHAPTER, label: bt("any")},
     ...props.chapters.map((c) => ({value: c.id, label: c.title ? `${c.label} · ${c.title}` : c.label})),
 ]);
 
 const retireChapterOptions = computed<SelectOption[]>(() => [
-    {value: NONE_CHAPTER, label: "未退役"},
+    {value: NONE_CHAPTER, label: bt("notRetired")},
     ...props.chapters.map((c) => ({value: c.id, label: c.title ? `${c.label} · ${c.title}` : c.label})),
 ]);
 
@@ -213,7 +212,7 @@ function confirmMerge() {
 const entrySelectOptions = computed<SelectOption[]>(() => {
     const list = linkKind.value === "character" ? props.peopleOptions : linkKind.value === "location" ? props.placeOptions : [];
     const seen = new Set<string>();
-    const opts: SelectOption[] = [{value: NONE_CHAPTER, label: "不关联"}];
+    const opts: SelectOption[] = [{value: NONE_CHAPTER, label: bt("notLinked")}];
     for (const item of list) {
         if (!item || seen.has(item)) continue;
         seen.add(item);
@@ -238,10 +237,9 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
 <template>
     <FloatingWindow
         :open="open"
-        :teleport-target="dock"
         size="md"
-        :title="isEdit ? '编辑视角' : '新建视角'"
-        kind="视角"
+        :title="isEdit ? bt('editPov') : bt('newPov')"
+        :kind="bt('pov2')"
         flush
         :width="width"
         :max-height="`${maxHeight}px`"
@@ -250,7 +248,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
         :dirty="isDirty"
         :confirm-disabled="isNameEmpty"
         :initial-focus="isEdit ? '[data-dialog-surface]' : '[data-pov-name-input]'"
-        :confirm-label="isEdit ? '保存' : '新建'"
+        :confirm-label="isEdit ? bt('save') : bt('create')"
         data-ba-pov-win
         @update:open="onOpenChange"
         @confirm="onSubmit"
@@ -261,8 +259,8 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                 variant="inline"
                 required
                 :invalid="nameTouched && isNameEmpty"
-                placeholder="视角名称"
-                aria-label="视角名称"
+                :placeholder="bt('povName')"
+                :aria-label="bt('povName')"
                 data-pov-name-input
                 @blur="nameTouched = true"
                 @update:model-value="nameTouched = true"
@@ -271,7 +269,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
 
         <div class="sbap-shell">
             <section class="sbap-band" data-pov-attr-band>
-                <Field label="关联类型" size="sm" layout="inline" label-width="4.5em" group>
+                <Field :label="bt('linkType')" size="sm" layout="inline" label-width="4.5em" group>
                     <SegmentedControl
                         :model-value="linkKind"
                         :options="LINK_KIND_OPTIONS"
@@ -280,7 +278,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                         @update:model-value="(v) => { linkKind = v as PerspectiveLinkKind; }"
                     />
                 </Field>
-                <Field label="关联对象" size="sm" layout="inline" label-width="4.5em">
+                <Field :label="bt('linkedTo')" size="sm" layout="inline" label-width="4.5em">
                     <Select
                         v-if="useEntrySelect"
                         v-model="linkTargetSelectValue"
@@ -292,21 +290,21 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                         v-else
                         v-model="linkTarget"
                         size="sm"
-                        :placeholder="linkKind === 'topic' ? '写一个主题' : '对象名'"
+                        :placeholder="linkKind === 'topic' ? bt('writeATheme') : bt('name')"
                         data-pov-target-input
                     />
                 </Field>
-                <Field label="起始章" size="sm" layout="inline" label-width="4.5em">
+                <Field :label="bt('startChapter')" size="sm" layout="inline" label-width="4.5em">
                     <Select v-model="startChapterId" size="sm" :options="chapterOptions" data-pov-start-select />
                 </Field>
-                <Field label="退役章" size="sm" layout="inline" label-width="4.5em">
+                <Field :label="bt('retirementChapter')" size="sm" layout="inline" label-width="4.5em">
                     <Select v-model="retiredChapterId" size="sm" :options="retireChapterOptions" data-pov-retire-select />
                 </Field>
-                <Field label="轨道色" size="sm" layout="inline" label-width="4.5em" group>
+                <Field :label="bt('trackColor')" size="sm" layout="inline" label-width="4.5em" group>
                     <ColorSwatches
                         :model-value="hue"
                         :colors="NAMED_SWATCHES"
-                        label="选择视角轨道色"
+                        :label="bt('chooseATrackColor')"
                         @update:model-value="(v) => { if (v) hue = v; }"
                     />
                 </Field>
@@ -325,7 +323,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                         icon-class="i-lucide-trash-2"
                         data-pov-delete-btn
                         @click="emit('delete', povId)"
-                        >删除视角</Button
+                        >{{ bt("deletePov") }}</Button
                     >
                     <Button
                         v-if="mergeOptions.length > 0"
@@ -335,7 +333,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                         icon-class="i-lucide-git-merge"
                         data-pov-merge-toggle
                         @click="toggleMerge"
-                        >并进另一个视角…</Button
+                        >{{ bt("mergeIntoAnotherPov") }}</Button
                     >
                 </div>
 
@@ -345,7 +343,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                 </div>
 
                 <div v-if="showMergeBox" class="sbap-merge-box" data-pov-merge-panel>
-                    <Field label="并入视角" size="sm" layout="inline" label-width="4.5em">
+                    <Field :label="bt('mergeIntoPov')" size="sm" layout="inline" label-width="4.5em">
                         <Select v-model="mergeTargetId" size="sm" :options="mergeOptions" data-pov-merge-select />
                     </Field>
                     <div class="sbap-merge-ops">
@@ -356,14 +354,14 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
                             :disabled="!mergeTargetId"
                             data-pov-merge-confirm
                             @click="confirmMerge"
-                            >合并并删除</Button
+                            >{{ bt("mergeAndDelete") }}</Button
                         >
                         <Button
                             size="xs"
                             variant="ghost"
                             focus-ring="inset"
                             @click="emit('update:mergeOpen', false)"
-                            >取消</Button
+                            >{{ bt("cancel") }}</Button
                         >
                     </div>
                 </div>
@@ -373,7 +371,7 @@ const showMergeBox = computed(() => isEdit.value && mergeOptions.value.length > 
         <template #status>
             <span v-if="isDirty" class="sbap-dirty-status">
                 <span class="sbap-dirty-dot" aria-hidden="true" />
-                <span>有未保存的修改</span>
+                <span>{{ bt("unsavedChanges") }}</span>
             </span>
         </template>
     </FloatingWindow>

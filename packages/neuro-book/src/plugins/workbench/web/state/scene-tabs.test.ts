@@ -216,6 +216,24 @@ it("编排景里双屏对照先开因果再开编排：留在编排景，两张�
     expect(win.seen()).toContain(ARRANGE);
 });
 
+it("写作景里在稿面旁边打开编排：不换场景，两边都看得见；旁边没有稿面时照旧换到编排景", async () => {
+    const win = await openWindow();
+    win.open(CHAPTER);
+    const arrange = win.open(ARRANGE);
+    win.ops.moveToEdge(arrange, {kind: "split", panel: win.tree.current.value, edge: "right"});
+    win.ops.activate(arrange);
+    win.ops.activate(win.id(CHAPTER));
+    win.ops.activate(arrange);
+    // 决定推迟一个宏任务：等它跑过，再断言没有换场景。
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(win.scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([CHAPTER, ARRANGE]);
+
+    win.ops.remove(win.id(CHAPTER));
+    win.ops.activate(arrange);
+    await waitUntil("换到编排景", () => win.scenes.state.activeSceneId === ARRANGE_SCENE_ID);
+});
+
 it("主画布的插件还没交付页面时先等着，交付后打开；期间换走了就不再打开", async () => {
     const win = await openWindow({pages: false});
     win.open(CHAPTER);

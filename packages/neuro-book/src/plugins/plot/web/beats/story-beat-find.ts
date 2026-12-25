@@ -32,6 +32,7 @@ import {
     type CausalDirection,
     type TimeConflictItem,
 } from "./story-beat-model";
+import {bt} from "./beat-text";
 
 // ---------------------------------------------------------------------------
 // 条件
@@ -42,7 +43,7 @@ export type FindKind = "person" | "tag" | "scene" | "place" | "time" | "status" 
 /** 芯片在框里的次序：同一类的挨着放，“或”“且”才看得出是在哪几枚之间。 */
 export const FIND_KIND_ORDER: readonly FindKind[] = ["range", "person", "tag", "scene", "place", "time", "status", "problem"];
 
-export const FIND_KIND_LABEL: Readonly<Record<FindKind, string>> = {person: "人物", tag: "标签", scene: "场", place: "地点", time: "时间", status: "状态", problem: "问题", range: "范围"};
+export const FIND_KIND_LABEL: Readonly<Record<FindKind, string>> = {get person() { return bt("people"); }, get tag() { return bt("tag"); }, get scene() { return bt("scene"); }, get place() { return bt("place"); }, get time() { return bt("time"); }, get status() { return bt("status"); }, get problem() { return bt("problem"); }, get range() { return bt("range"); }};
 
 export const FIND_KIND_ICON: Readonly<Record<FindKind, string>> = {
     person: "i-lucide-user",
@@ -57,13 +58,13 @@ export const FIND_KIND_ICON: Readonly<Record<FindKind, string>> = {
 
 /** 写没写、讲没讲（由确定度与讲述推出，同卡片上的字）。 */
 export type FindStatus = "written" | "unwritten" | "idea" | "untold" | "retold";
-export const FIND_STATUS_LABEL: Readonly<Record<FindStatus, string>> = {written: "已写", unwritten: "未写", idea: "设想", untold: "未讲", retold: "讲 2 次以上"};
+export const FIND_STATUS_LABEL: Readonly<Record<FindStatus, string>> = {get written() { return bt("written"); }, get unwritten() { return bt("unwritten"); }, get idea() { return bt("idea"); }, get untold() { return bt("untold"); }, get retold() { return bt("toldTwiceOrMore"); }};
 const STATUS_ALIASES: Readonly<Record<FindStatus, readonly string[]>> = {
-    written: ["已写", "写了"],
-    unwritten: ["未写", "没写", "还没写"],
-    idea: ["设想"],
-    untold: ["未讲", "没讲", "暗线"],
-    retold: ["讲 2 次以上", "讲两次", "讲了两次", "讲多次", "重复讲"],
+    written: ["已写", "写了", "written"],
+    unwritten: ["未写", "没写", "还没写", "unwritten"],
+    idea: ["设想", "idea"],
+    untold: ["未讲", "没讲", "暗线", "untold"],
+    retold: ["讲 2 次以上", "讲两次", "讲了两次", "讲多次", "重复讲", "retold", "told twice"],
 };
 
 /**
@@ -72,22 +73,22 @@ const STATUS_ALIASES: Readonly<Record<FindStatus, readonly string[]>> = {
  */
 export type FindProblem = "time" | "unlinked" | "dangling" | "unplaced" | "rootless";
 export const PROBLEM_ORDER: readonly FindProblem[] = ["time", "unlinked", "dangling", "unplaced", "rootless"];
-export const PROBLEM_LABEL: Readonly<Record<FindProblem, string>> = {time: "时间打架", unlinked: "孤立的拍", dangling: "写了没下文", unplaced: "没排先后", rootless: "没有起因"};
+export const PROBLEM_LABEL: Readonly<Record<FindProblem, string>> = {get time() { return bt("timeConflict"); }, get unlinked() { return bt("isolatedBeat"); }, get dangling() { return bt("writtenNothingFollows"); }, get unplaced() { return bt("noOrder"); }, get rootless() { return bt("noCause"); }};
 /** 悬停时的解释（界面上不另加说明文字）。 */
 export const PROBLEM_HINT: Readonly<Record<FindProblem, string>> = {
-    time: "几条时间说法对不上",
-    unlinked: "没有前因也没有后果，也不是日常",
-    dangling: "已写的拍有前因、还没有后果",
-    unplaced: "还没定在哪两拍之间",
-    rootless: "有后果、没有前因，也没标开端",
+    get time() { return bt("itsTimesDontAgreeWithEach"); },
+    get unlinked() { return bt("noCauseNoEffectAndNot"); },
+    get dangling() { return bt("aWrittenBeatWithACause"); },
+    get unplaced() { return bt("notPlacedBetweenTwoBeatsYet"); },
+    get rootless() { return bt("hasAnEffectButNoCause"); },
 };
 export const PROBLEM_COUNTED: Readonly<Record<FindProblem, boolean>> = {time: true, unlinked: true, dangling: true, unplaced: false, rootless: false};
 const PROBLEM_ALIASES: Readonly<Record<FindProblem, readonly string[]>> = {
-    time: ["时间打架", "打架", "时间对不上"],
-    unlinked: ["孤立的拍", "孤立", "未接因", "没接上"],
-    dangling: ["写了没下文", "没下文", "悬尾"],
-    unplaced: ["没排先后", "没先后"],
-    rootless: ["没有起因", "无根", "没起因"],
+    time: ["时间打架", "打架", "时间对不上", "time conflict"],
+    unlinked: ["孤立的拍", "孤立", "未接因", "没接上", "isolated"],
+    dangling: ["写了没下文", "没下文", "悬尾", "nothing follows"],
+    unplaced: ["没排先后", "没先后", "no order"],
+    rootless: ["没有起因", "无根", "没起因", "no cause"],
 };
 
 export type FindChip =
@@ -129,7 +130,7 @@ export function chipText(idx: BeatIndex, chip: FindChip): {readonly kind: string
             return {kind, value: PROBLEM_LABEL[chip.id]};
         case "range": {
             const text = idx.beatById.get(chip.beatId)?.text ?? chip.beatId;
-            return {kind: chip.dir === "up" ? `上游 ${chip.depth} 层` : `下游 ${chip.depth} 层`, value: `「${text}」`};
+            return {kind: chip.dir === "up" ? bt("upstreamLevels", {count: chip.depth}) : bt("downstreamLevels", {count: chip.depth}), value: bt("quoted", {value: text})};
         }
         default:
             return {kind, value: chip.id};
@@ -351,22 +352,25 @@ export function matchFind(index: FindIndex, query: FindQuery): FindMatch {
 // ---------------------------------------------------------------------------
 
 /**
- * 从查找框的字里认出一个时间：“第 42 天”“第 40 到 45 天”“2025.4”“2025.4.19”“2025 年4月”“2025 年”；`bare` 时单独一个数也当
+ * 从查找框的字里认出一个时间：“第 42 天”“第 40 到 45 天”“2025.4”“2025.4.19”“2025 年4月”“2025 年”，与英文的“day 42”“day 40 to 45”；`bare` 时单独一个数也当
  * “第 N 天”（打“42”就建议“第 42 天”）。给出芯片与它在字里占的那一段（选了建议以后从框里删掉）。
  */
 export function parseFindTime(idx: BeatIndex, anchor: number | null, text: string, bare: boolean): {readonly chip: FindChip; readonly source: string} | null {
     const tpd = idx.compiled.ticksPerDay;
     const day = (n: number) => (anchor === null || n < 1 ? null : {lo: anchor + (n - 1) * tpd, hi: anchor + n * tpd - 1});
-    const span = /第\s*(\d+)\s*天?\s*(?:到|至|~|-|—)\s*第?\s*(\d+)\s*天/u.exec(text);
+    const span = /第\s*(\d+)\s*天?\s*(?:到|至|~|-|—)\s*第?\s*(\d+)\s*天|days?\s+(\d+)\s*(?:to|~|-|–)\s*(?:day\s+)?(\d+)/iu.exec(text);
     if (span) {
-        const a = day(Number(span[1]));
-        const b = day(Number(span[2]));
-        if (a && b && a.lo <= b.hi) return {chip: {kind: "time", id: `第 ${span[1]} 到 ${span[2]} 天`, lo: a.lo, hi: b.hi}, source: span[0]};
+        const from = span[1] ?? span[3]!;
+        const to = span[2] ?? span[4]!;
+        const a = day(Number(from));
+        const b = day(Number(to));
+        if (a && b && a.lo <= b.hi) return {chip: {kind: "time", id: bt("dayTo", {from, to}), lo: a.lo, hi: b.hi}, source: span[0]};
     }
-    const one = /第\s*(\d+)\s*天/u.exec(text);
+    const one = /第\s*(\d+)\s*天|\bday\s+(\d+)/iu.exec(text);
     if (one) {
-        const r = day(Number(one[1]));
-        if (r) return {chip: {kind: "time", id: `第 ${one[1]} 天`, ...r}, source: one[0]};
+        const n = one[1] ?? one[2]!;
+        const r = day(Number(n));
+        if (r) return {chip: {kind: "time", id: bt("day", {n}), ...r}, source: one[0]};
     }
     const date = /(\d{3,4})\s*(?:年|[./-])\s*(\d{1,2})\s*(?:月|[./-])?\s*(?:(\d{1,2})\s*日?)?/u.exec(text);
     if (date) {
@@ -381,12 +385,12 @@ export function parseFindTime(idx: BeatIndex, anchor: number | null, text: strin
     const year = /(\d{3,4})\s*年/u.exec(text);
     if (year) {
         const r = dateRange(idx.compiled, {year: Number(year[1])});
-        if (!("invalid" in r)) return {chip: {kind: "time", id: `${year[1]} 年`, lo: r.lo, hi: r.hi}, source: year[0]};
+        if (!("invalid" in r)) return {chip: {kind: "time", id: bt("year", {year: year[1]}), lo: r.lo, hi: r.hi}, source: year[0]};
     }
     if (bare) {
         const n = /^\d{1,4}$/u.exec(text.trim());
         const r = n ? day(Number(n[0])) : null;
-        if (n && r) return {chip: {kind: "time", id: `第 ${n[0]} 天`, ...r}, source: n[0]};
+        if (n && r) return {chip: {kind: "time", id: bt("day", {n: n[0]}), ...r}, source: n[0]};
     }
     return null;
 }
@@ -448,15 +452,15 @@ export function findSuggestions(idx: BeatIndex, index: FindIndex, query: FindQue
         for (const s of index.scenes) if (s.title.toLowerCase().includes(t)) add({kind: "scene", id: s.id}, s.title, raw, false);
         for (const p of index.places) if (p.id.toLowerCase().includes(t)) add({kind: "place", id: p.id}, p.id, raw, false);
         for (const s of Object.keys(STATUS_ALIASES) as FindStatus[]) {
-            const hit = STATUS_ALIASES[s].find((a) => a.includes(raw));
-            if (hit) add({kind: "status", id: s}, FIND_STATUS_LABEL[s], raw, STATUS_ALIASES[s].includes(text));
+            const hit = STATUS_ALIASES[s].find((a) => a.includes(t));
+            if (hit) add({kind: "status", id: s}, FIND_STATUS_LABEL[s], raw, STATUS_ALIASES[s].includes(text.toLowerCase()));
         }
         for (const p of PROBLEM_ORDER) {
-            const hit = PROBLEM_ALIASES[p].find((a) => a.includes(raw));
-            if (hit) add({kind: "problem", id: p}, PROBLEM_LABEL[p], raw, PROBLEM_ALIASES[p].includes(text));
+            const hit = PROBLEM_ALIASES[p].find((a) => a.includes(t));
+            if (hit) add({kind: "problem", id: p}, PROBLEM_LABEL[p], raw, PROBLEM_ALIASES[p].includes(text.toLowerCase()));
         }
-        if (selectedId && index.view.byId.has(selectedId) && (raw === "上游" || raw === "下游" || raw === "上" || raw === "下")) {
-            const dir: CausalDirection = raw.startsWith("上") ? "up" : "down";
+        if (selectedId && index.view.byId.has(selectedId) && (raw === "上游" || raw === "下游" || raw === "上" || raw === "下" || t === "upstream" || t === "downstream")) {
+            const dir: CausalDirection = raw.startsWith("上") || t === "upstream" ? "up" : "down";
             for (const depth of [1, 2, 3]) {
                 const chip = rangeChip(selectedId, dir, depth);
                 const t2 = chipText(idx, chip);
@@ -529,7 +533,7 @@ export function groupHits(idx: BeatIndex, index: FindIndex, ids: readonly string
         const b = index.view.byId.get(id);
         if (!b) continue;
         if (b.at === null) {
-            if (!unplaced) groups.push((unplaced = {key: "unplaced", sceneId: null, title: "没排先后", place: "", ids: []}));
+            if (!unplaced) groups.push((unplaced = {key: "unplaced", sceneId: null, title: bt("noOrder"), place: "", ids: []}));
             unplaced.ids.push(id);
             continue;
         }
@@ -545,7 +549,7 @@ export function groupHits(idx: BeatIndex, index: FindIndex, ids: readonly string
             g.ids.push(id);
             continue;
         }
-        if (!loose) groups.push((loose = {key: `loose:${id}`, sceneId: null, title: "没归场", place: "", ids: []}));
+        if (!loose) groups.push((loose = {key: `loose:${id}`, sceneId: null, title: bt("notInAScene"), place: "", ids: []}));
         loose.ids.push(id);
     }
     // 没先后的那一组总在最后
@@ -558,8 +562,8 @@ export function hitSummary(idx: BeatIndex, index: FindIndex, ids: readonly strin
     const scenes = new Set(ids.map((id) => index.view.byId.get(id)?.sceneId).filter(Boolean)).size;
     const time = timeSpanOf(idx, index, ids);
     // 有时间条件时一定、可能分开写（第 42 天：一定 3 拍、可能 1 拍）
-    const count = maybe.size > 0 ? `一定 ${ids.length - maybe.size} 拍 · 可能 ${maybe.size} 拍` : `${ids.length} 拍`;
-    return [count, scenes > 0 ? `${scenes} 场` : "", time].filter(Boolean).join(" · ");
+    const count = maybe.size > 0 ? bt("certainPossible", {value: ids.length - maybe.size, size: maybe.size}) : bt("beats", {count: ids.length});
+    return [count, scenes > 0 ? bt("scenes", {count: scenes}) : "", time].filter(Boolean).join(" · ");
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +646,7 @@ export function buildOutline(
         if (ruler.length > 0) {
             const seg = segOfCol.get(c);
             if (seg && (!cur || cur.key !== seg.key)) groups.push((cur = {key: seg.key, title: seg.label, nodes: []}));
-            else if (!cur) groups.push((cur = {key: "head", title: "开头", nodes: []}));
+            else if (!cur) groups.push((cur = {key: "head", title: bt("start"), nodes: []}));
         } else if (c % OUTLINE_COLUMNS === 0) groups.push((cur = {key: `cols${c}`, title: "", nodes: []}));
         cur!.nodes.push(...nodes);
     });
@@ -653,10 +657,10 @@ export function buildOutline(
         const scenes = items.filter((i) => i.kind === "scene").length;
         const beats = items.reduce((s, i) => s + i.beats, 0);
         const firstScene = items.find((i) => i.kind === "scene") ?? items[0]!;
-        out.push({key: g.key, title: g.title || `从「${firstScene.title}」起`, meta: [scenes > 0 ? `${scenes} 场` : "", `${beats} 拍`].filter(Boolean).join(" · "), items});
+        out.push({key: g.key, title: g.title || bt("from", {title: firstScene.title}), meta: [scenes > 0 ? bt("scenes", {count: scenes}) : "", bt("beats", {count: beats})].filter(Boolean).join(" · "), items});
     }
     if (view.unplaced.length > 0) {
-        out.push({key: "unplaced", title: "没排先后", meta: `${view.unplaced.length} 拍`, items: view.unplaced.map((b) => itemOf(b.id, [b.id]))});
+        out.push({key: "unplaced", title: bt("noOrder"), meta: bt("beats", {count: view.unplaced.length}), items: view.unplaced.map((b) => itemOf(b.id, [b.id]))});
     }
     return out;
 }

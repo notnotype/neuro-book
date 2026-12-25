@@ -41,8 +41,8 @@ const props = withDefaults(defineProps<{
     size?: TabsSize;
     /** 标签栏下方的底边线；铺在本来就没有线的标题行里（工作台平铺的工具区标题行）时关掉。 */
     baseline?: boolean;
-    /** 放不下时：`scroll` 在标签栏内横向滚动；`adapt` 逐级让位（截断、只留图标、收进“更多”）。 */
-    overflow?: "scroll" | "adapt";
+    /** 放不下时：`scroll` 在标签栏内横向滚动；`adapt` 逐级让位（截断、只留图标、收进“更多”）；`more` 不截断、不去字，直接收进“更多”。 */
+    overflow?: "scroll" | "adapt" | "more";
     /** `adapt` 的截断宽度：一个标签最宽多少 px。 */
     maxItemWidth?: number;
     /** `adapt` 的“更多”按钮文字，后面跟收起来的个数。 */
@@ -138,15 +138,23 @@ const tabBoxClass = computed(() => [
 
 const text = useUiText();
 const moreText = computed(() => props.moreLabel ?? text("tabs.more"));
-const adaptive = computed(() => props.overflow === "adapt");
+const adaptive = computed(() => props.overflow !== "scroll");
+/** `more`：没有截断与只留图标两档，看得见的标签都带全名。 */
+const whole = computed(() => props.overflow === "more");
+const itemLimit = computed(() => (whole.value ? Number.POSITIVE_INFINITY : props.maxItemWidth));
 const rootRef = ref<HTMLDivElement | null>(null);
 const measureRef = ref<HTMLDivElement | null>(null);
+/** `more` 的根申明整条摆开的宽度，由父级去压窄：调用方不必让它占满一行，后面的按钮就能紧跟在标签后面。 */
+const naturalWidth = ref(0);
 const adapt = useTabsAdapt({
+    onNatural: (width) => (naturalWidth.value = width),
     enabled: () => adaptive.value,
-    items: () => props.items.map((item) => ({value: item.value, hasIcon: item.iconClass !== undefined})),
+    items: () => props.items.map((item) => ({value: item.value, hasIcon: !whole.value && item.iconClass !== undefined})),
     selected: () => props.modelValue,
-    maxItemWidth: () => props.maxItemWidth,
-    remeasureOn: () => [props.items, props.maxItemWidth, props.size, moreText.value],
+    maxItemWidth: () => itemLimit.value,
+    // `more` 的宽度由根自己申明，不随收起来的多少变，不会来回切。
+    hysteresis: () => (whole.value ? 0 : undefined),
+    remeasureOn: () => [props.items, itemLimit.value, props.size, moreText.value],
     root: rootRef,
     layer: measureRef,
     list: tablistRef,
@@ -159,7 +167,7 @@ const adapt = useTabsAdapt({
 const truncating = computed(() => adaptive.value && adapt.value.level >= 1);
 /** 只留图标：选中的照旧带标题，没有图标的也带。 */
 function iconOnly(item: TabsItem): boolean {
-    return adaptive.value && adapt.value.level >= 2 && !isSelected(item) && item.iconClass !== undefined;
+    return adaptive.value && !whole.value && adapt.value.level >= 2 && !isSelected(item) && item.iconClass !== undefined;
 }
 const visibleItems = computed(() => (adaptive.value ? props.items.filter((item) => !adapt.value.hidden.has(item.value)) : props.items));
 const moreItems = computed<DropdownMenuItemData[]>(() => props.items.filter((item) => adapt.value.hidden.has(item.value)).map((item) => ({label: item.label, id: item.value, ...(item.iconClass === undefined ? {} : {iconClass: item.iconClass}), ...(item.disabled === true ? {disabled: true} : {})})));
@@ -270,6 +278,7 @@ function handleWheel(event: WheelEvent): void {
         v-bind="attrs"
         class="nb-ui-tabs-adapt relative flex min-w-0 items-end"
         :class="props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : ''"
+        :style="whole && naturalWidth > 0 ? {width: `${naturalWidth}px`, maxWidth: '100%'} : undefined"
         :data-tabs-level="adapt.level"
     >
         <div ref="tablistRef" role="tablist" :aria-label="props.ariaLabel || undefined" class="flex min-w-0 items-end gap-[var(--space-2)] overflow-hidden" :class="props.flush ? 'nb-ui-tabs-flush' : ''" @keydown="handleKeydown">
@@ -289,7 +298,7 @@ function handleWheel(event: WheelEvent): void {
                 :disabled="item.disabled"
                 class="nb-ui-focus-ring-inset transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors after:[transition-duration:var(--motion-fast)] after:[transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:opacity-45"
                 :class="[tabBoxClass, tabClass(item)]"
-                :style="truncating ? {maxWidth: `${props.maxItemWidth}px`, ...(adapt.level === 3 ? {flexShrink: 1, minWidth: '0'} : {})} : undefined"
+                :style="truncating ? {...(whole ? {} : {maxWidth: `${props.maxItemWidth}px`}), ...(adapt.level === 3 ? {flexShrink: 1, minWidth: '0'} : {})} : undefined"
                 @click="select(item, $event)"
             >
                 <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
@@ -305,7 +314,7 @@ function handleWheel(event: WheelEvent): void {
         </DropdownMenu>
         <!-- 测量层：完整标题的每个标签、只留图标的标签与“更多”，不可见、不占位、不进无障碍树。 -->
         <div ref="measureRef" class="nb-ui-tabs-adapt__measure" aria-hidden="true" inert>
-            <span v-for="item in props.items" :key="item.value" :class="tabBoxClass" data-measure-tab>
+            <span v-for="item in props.items" :key="item.value" v-bind="whole ? item.attrs : {}" :class="tabBoxClass" data-measure-tab>
                 <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
                 <span>{{ item.label }}<span v-if="item.note" class="nb-ui-tabs-note__text">{{ item.note }}</span></span>
                 <span v-if="item.count !== undefined" class="font-mono text-[length:var(--text-2xs)]" :class="props.plainCount ? '' : 'px-[var(--space-1)]'">{{ item.count }}</span>

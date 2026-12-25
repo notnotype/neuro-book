@@ -6,6 +6,7 @@
 import type {ChapterEditOutcome, ChapterEditSource, ChapterPlace, VolumePlace} from "nbook/plugins/canon/shared/contracts";
 
 import type {BinderWriteOutcome, BinderWriteRequest, PlotBeatsSharedStore} from "./shared-store";
+import {bt} from "./beat-text";
 
 const ORIGIN = "chapter-outline";
 
@@ -37,13 +38,13 @@ export function chapterEditSource(store: Pick<PlotBeatsSharedStore, "runBinderWr
     const titled = (title: string): {title?: string} => (title.trim() === "" ? {} : {title: title.trim()});
     return {
         want: () => undefined,
-        createChapter: (title, place) => write("新的一章", (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : placeInput(place))})),
-        renameChapter: (chapterId, title) => write("改章名", (client) => client.beats("renameChapter", {chapterId, title}), chapterId),
-        moveChapter: (chapterId, place) => write("调章的次序", (client) => client.beats("moveChapter", {chapterId, ...placeInput(place)}), chapterId),
+        createChapter: (title, place) => write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : placeInput(place))})),
+        renameChapter: (chapterId, title) => write(bt("renameChapter"), (client) => client.beats("renameChapter", {chapterId, title}), chapterId),
+        moveChapter: (chapterId, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapter", {chapterId, ...placeInput(place)}), chapterId),
         deleteChapter: async (chapterId) => outcomeOf(await store.deleteChapterPaired(chapterId, ORIGIN)),
-        createVolume: (title, place) => write("新的一卷", (client) => client.beats("createVolume", {...titled(title), ...volumeInput(place)})),
-        renameVolume: (volumeIndex, title) => write("改卷名", (client) => client.beats("renameVolume", {volumeIndex, title})),
-        moveVolume: (volumeIndex, place) => write("调卷的次序", (client) => client.beats("moveVolume", {volumeIndex, ...volumeInput(place)})),
-        deleteVolume: (volumeIndex) => write("删卷", (client) => client.beats("deleteVolume", {volumeIndex})),
+        createVolume: (title, place) => write(bt("newVolume"), (client) => client.beats("createVolume", {...titled(title), ...volumeInput(place)})),
+        renameVolume: (volumeIndex, title) => write(bt("renameVolume"), (client) => client.beats("renameVolume", {volumeIndex, title})),
+        moveVolume: (volumeIndex, place) => write(bt("reorderVolumes"), (client) => client.beats("moveVolume", {volumeIndex, ...volumeInput(place)})),
+        deleteVolume: (volumeIndex) => write(bt("deleteVolume"), (client) => client.beats("deleteVolume", {volumeIndex})),
     };
 }

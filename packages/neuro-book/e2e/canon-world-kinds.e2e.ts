@@ -83,7 +83,6 @@ const entryRows = (page: Page) => page.locator("[data-content=\"view:nbook.canon
 const row = (page: Page, name: string): Locator => entryRows(page).filter({hasText: new RegExp(`^${name}`, "u")}).first();
 /** 在前台的条目页：从链接点过去以后，前一个条目的页可能还在 DOM 里，只认看得见的那一个。 */
 const entryPage = (page: Page) => page.locator("[data-entry-page]:visible");
-const tab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 /** 资料卡的根（`data-facts-card` 是命名空间：org、place、item、species）。 */
 const cardOf = (page: Page, namespace: "org" | "place" | "item" | "species") => entryPage(page).locator(`[data-facts-card="${namespace}"]`);
 /** 反查块的外层与它里面带状态的根。 */
@@ -112,7 +111,7 @@ async function openEntry(page: Page, name: string): Promise<void> {
 async function openOn(page: Page, project: string, name: string, tabName: string): Promise<void> {
     await open(page, project);
     await openEntry(page, name);
-    await selectTab(tab(page, tabName));
+    await selectTab(entryPage(page), tabName);
 }
 
 test("组织页：短资料是性质、首领、据点、存续，性质写“秘密结社”；没有徽记时有“添加图片”，点了在原地出选图、Escape 关上；简介一节、成员（星瑕、前成员（已隐退），点名字打开星瑕）、地盘空着写“还没有”", async ({page}) => {
@@ -191,7 +190,7 @@ test("反查跟着变：把魔偶的“存放地”改成星家，星家的“�
 
     // 在魔偶的物品分页把存放地选成星家：引用的编辑器里按名字找。
     await openEntry(page, "魔偶");
-    await selectTab(tab(page, "物品"));
+    await selectTab(entryPage(page), "物品");
     const card = cardOf(page, "item");
     const where = card.locator("[data-edit=\"item.存放地\"]");
     await expect(where).toHaveText("填写");
@@ -205,7 +204,7 @@ test("反查跟着变：把魔偶的“存放地”改成星家，星家的“�
     await expect(where).toHaveText("星家");
 
     await openEntry(page, "星家");
-    await selectTab(tab(page, "地点"));
+    await selectTab(entryPage(page), "地点");
     await expect(referrersOf(page, "ItemsHere").locator("[data-referrer] [data-open-entry]")).toHaveText("魔偶");
     // 人没有跟着变。
     await expect(referrersOf(page, "PeopleHere").locator("[data-referrer]")).toHaveCount(2);
@@ -213,7 +212,7 @@ test("反查跟着变：把魔偶的“存放地”改成星家，星家的“�
     await expect(entryPage(page).locator("h1")).toHaveText("魔偶");
 
     // 再清掉：回到星家，魔偶不在了（上面已确认它在）。
-    await selectTab(tab(page, "物品"));
+    await selectTab(entryPage(page), "物品");
     await cardOf(page, "item").locator("[data-edit=\"item.存放地\"]").click();
     await expect(editor).toBeVisible();
     await editor.getByRole("button", {name: /清空|清除|不指定/u}).first().click();
@@ -222,7 +221,7 @@ test("反查跟着变：把魔偶的“存放地”改成星家，星家的“�
     await expect(cardOf(page, "item").locator("[data-edit=\"item.存放地\"]")).toHaveText("填写");
 
     await openEntry(page, "星家");
-    await selectTab(tab(page, "地点"));
+    await selectTab(entryPage(page), "地点");
     await expect(referrersOf(page, "ItemsHere").locator("[data-referrers-empty]")).toHaveText("还没有");
     await expect(referrersOf(page, "ItemsHere").locator("[data-referrer]")).toHaveCount(0);
 });
@@ -232,7 +231,7 @@ test("蓝星的“归属”写“联邦”；联邦的“地盘”里有蓝星",
     await expect(cardOf(page, "place").locator("[data-edit=\"place.归属\"]")).toHaveText("联邦");
 
     await openEntry(page, "联邦");
-    await selectTab(tab(page, "组织"));
+    await selectTab(entryPage(page), "组织");
     const territory = referrersOf(page, "Territory");
     await expect(readyOf(territory)).toBeVisible();
     await expect(territory.locator("[data-referrer] [data-open-entry]")).toHaveText(["蓝星"]);
@@ -262,7 +261,7 @@ test("新建组织：种类“组织”的模板有“一般”“主要势力�
     await page.locator("[data-new-entry] input").first().fill("新势力");
     await dialog.getByRole("button", {name: "新建", exact: true}).click();
     await expect(entryPage(page).locator("h1")).toHaveText("新势力");
-    await selectTab(tab(page, "组织"));
+    await selectTab(entryPage(page), "组织");
     const card = cardOf(page, "org");
     await expect(card).toBeVisible();
     const values = card.locator("[data-fact] [data-edit]");
@@ -280,7 +279,7 @@ test("物种页：类别写“智慧种族”，“习性与能力”一节写�
     await expect(entryPage(page).locator("[data-edit=\"species.习性与能力\"]")).toHaveText("和魔法少女订契约，借给她们魔力");
 
     await openEntry(page, "星瑕");
-    await selectTab(tab(page, "境界"));
+    await selectTab(entryPage(page), "境界");
     // 页头的仪带上也有这一句（输出 6），这里只看分页里的。
     await expect(entryPage(page).getByRole("tabpanel").getByText("退役的蓝星第一")).toBeVisible();
 });

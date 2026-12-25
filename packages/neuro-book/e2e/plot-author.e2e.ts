@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {openTime, selectTab, timeCapsule} from "./support/entry-page";
+import {openTime, selectTab, tabNames, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 宽屏：编辑区要宽过 640 像素才画成表格（输出 6）；当前左右栏默认 340 + 400 + 双活动栏 96，1440 宽时编辑区约 592 < 640，用 1600 宽测表格版式。窄的版式由验收 6 量。
@@ -104,7 +104,6 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
     await expect(timeCapsule(page)).toBeVisible();
 }
 
-const entryTab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 
 test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列五项无框总览（含因果网与章节编排）；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
@@ -154,7 +153,7 @@ test("验收 2：伏笔脉络轴上收了的、放弃的各有状态色，没打
 
     // 目标条目不在默认条目树显示；经星瑕人物页「目标」分页右上快捷入口进入全局目标表。
     await openEntry(page, "星瑕", ["人物"]);
-    await selectTab(entryTab(page, "目标"));
+    await selectTab(entryPage(page), "目标");
     await expect(entryPage(page).locator("[data-character-goals-tab]")).toBeVisible();
     await entryPage(page).locator("[data-char-goal-all]").click();
     await expect(activeTabLabel(page)).toHaveText("目标表");
@@ -170,9 +169,8 @@ test("验收 2：伏笔脉络轴上收了的、放弃的各有状态色，没打
 test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目标/知道什么/经历）；信错了写她以为的那句、忘了的写忘了，无冗余通用字段表且保留“听过的说法”可写区；换到第 1 章末尾，经历只列到第 1 章", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
-    const names = await entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
-    expect(names.slice(0, 6)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历"]);
-    await selectTab(entryTab(page, "知道什么"));
+    await expect.poll(async () => (await tabNames(entryPage(page))).slice(0, 6)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历"]);
+    await selectTab(entryPage(page), "知道什么");
     const knowing = entryPage(page).locator("[data-knowing-view]");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("信错了");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("哥哥那几年不想回家，也不想管她");
@@ -192,7 +190,7 @@ test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目�
     await viewPoint(page).click();
     await viewMenu(page).getByRole("radio", {name: /第 1 章末尾/u}).click();
     await expect(viewMenu(page)).toHaveCount(0);
-    await selectTab(entryTab(page, "经历"));
+    await selectTab(entryPage(page), "经历");
     const experience = entryPage(page).locator("[data-experience]");
     await expect(experience.locator("[data-experience-item]").first()).toBeVisible();
     await expect(experience.locator("h3")).toHaveText(["第 1 章", "未讲"]);
@@ -201,7 +199,7 @@ test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目�
 test("验收 4：秘密“那几年哥哥是被软禁”的条目页有“知识点”分页（原来叫“谁知道”）：顶上写保密，读者写怀疑与从哪一段起，和它有关的里有到期的决策且不可点", async ({page}) => {
     await open(page);
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
-    await selectTab(entryTab(page, "知识点"));
+    await selectTab(entryPage(page), "知识点");
     const view = entryPage(page).locator("[data-point-view]");
     // 默认版式仅呈现 PointBoard（无外层冗余“字段”小节），内置可写知识点字段区。
     await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
@@ -249,7 +247,7 @@ test("验收 5：状态栏选回溯线，状态栏写线名，谁知道什么与
 
     // 星瑾的“知道什么”：子线上听星瑕说了；换回按章节自动，回到信错了，同样不闪占位。
     await openEntry(page, "星瑾", ["人物"]);
-    await selectTab(entryTab(page, "知道什么"));
+    await selectTab(entryPage(page), "知道什么");
     const row = entryPage(page).locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"});
     await expect(row).toContainText("听星瑕说");
     busy = await watchBusy(page);
@@ -352,13 +350,13 @@ test("验收 6：待定与约束页可打开；390 与 600 像素宽时总览页
     const panel = entryPage(page).getByRole("tabpanel");
     await openEntry(page, "星瑾", ["人物"]);
     for (const tab of ["关系", "目标", "知道什么", "经历"]) {
-        await selectTab(entryTab(page, tab));
+        await selectTab(entryPage(page), tab);
         await narrow(panel);
     }
-    await selectTab(entryTab(page, "目标"));
+    await selectTab(entryPage(page), "目标");
     await entryPage(page).locator("[data-char-goal-all]").click();
     await narrow(plotPage(page, "goals"));
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
-    await selectTab(entryTab(page, "知识点"));
+    await selectTab(entryPage(page), "知识点");
     await narrow(panel);
 });

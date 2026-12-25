@@ -3,6 +3,7 @@
  * 第 24 轮因果网图的悬停预览（w00039 t54 第六段）：悬停引用节点的一条时给对方那一拍的完整样子，悬停一条线时给两头与“为什么”。
  * 只显示、不可操作；外框由宿主的 `AnchoredPopover` 给（不抢焦点、开关由宿主定）。内容由宿主算好给进来。
  */
+import {bt} from "../../beats/beat-text";
 export interface BeatPeekBeat {
     readonly text: string;
     readonly description?: string;
@@ -38,18 +39,18 @@ const props = defineProps<{data: BeatPeekData}>();
         </template>
         <div v-if="props.data.pair" class="bnp-pair">
             <div class="bnp-end">
-                <span class="bnp-end-role">前因</span>
+                <span class="bnp-end-role">{{ bt("cause") }}</span>
                 <span class="bnp-end-text">{{ props.data.pair.from }}</span>
                 <span class="bnp-end-meta">{{ props.data.pair.fromMeta }}</span>
             </div>
             <div class="bnp-end">
-                <span class="bnp-end-role">后果</span>
+                <span class="bnp-end-role">{{ bt("effect") }}</span>
                 <span class="bnp-end-text">{{ props.data.pair.to }}</span>
                 <span class="bnp-end-meta">{{ props.data.pair.toMeta }}</span>
             </div>
         </div>
         <div v-if="props.data.note" class="bnp-why">
-            <span class="bnp-why-label">为什么</span>
+            <span class="bnp-why-label">{{ bt("why2") }}</span>
             <span>{{ props.data.note }}</span>
         </div>
     </div>

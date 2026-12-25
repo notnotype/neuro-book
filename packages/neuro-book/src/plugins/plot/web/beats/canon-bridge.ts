@@ -49,6 +49,7 @@ import {
     type BeatWorld,
     type Telling,
 } from "./story-beat-model";
+import {bt} from "./beat-text";
 
 export type WorldLineSummary = CanonOutputs["lines"]["lines"][number];
 
@@ -202,7 +203,7 @@ export async function fetchWorldBeatsSnapshot(
             value: {
                 version: statusRes.value.version,
                 stamp,
-                bookTitle: options.bookTitle ?? "当前作品",
+                bookTitle: options.bookTitle ?? bt("thisBook"),
                 lines: linesRes.value.lines,
                 chapters: chaptersRes.value.items,
                 binderGroups: chaptersRes.value.groups,
@@ -408,7 +409,7 @@ function projectChaptersAndVolumes(snapshot: WorldBeatsSnapshot): {readonly volu
             if (node.kind === "group") {
                 volIndex += 1;
                 const volId = `vol-${String(volIndex)}`;
-                volumes.push({id: volId, order: volIndex, label: `卷 ${volIndex}`, title: node.title ?? ""});
+                volumes.push({id: volId, order: volIndex, label: bt("volume", {volIndex}), title: node.title ?? ""});
                 walk(node.children, volId);
             } else if (node.kind === "chapter") {
                 if (currentVolId !== null) chapterToVolume.set(node.id, currentVolId);
@@ -421,7 +422,7 @@ function projectChaptersAndVolumes(snapshot: WorldBeatsSnapshot): {readonly volu
         id: ch.id,
         volumeId: chapterToVolume.get(ch.id) ?? "",
         order: idx + 1,
-        label: `第 ${idx + 1} 章`,
+        label: bt("chapter", {value: idx + 1}),
         shortLabel: `${idx + 1}`,
         title: ch.title ?? "",
     }));
@@ -463,7 +464,7 @@ export function projectToBeatState(
 
     // 1. 世界线表：主线恒在最前
     const worlds: BeatWorld[] = [
-        {id: MAIN_LINE, name: "主线", parentId: null, forkBeatId: null},
+        {id: MAIN_LINE, name: bt("mainLine"), parentId: null, forkBeatId: null},
         ...snapshot.lines
             .filter((item) => item.id !== MAIN_LINE)
             .map((item) => ({
@@ -567,7 +568,7 @@ export function projectToBeatState(
             tagId: null,
             options: groups.map((g, i) => ({
                 id: g.id,
-                label: g.label || `方案 ${i + 1}`,
+                label: g.label || bt("option", {i: i + 1}),
                 beatIds: [...g.changes],
             })),
             resolvedOptionId,
@@ -604,10 +605,10 @@ export function projectToBeatState(
             const isLostProse = t.source === "chapter" && !isEffectiveWritten;
             const lostReason = isLostProse
                 ? (item?.located.kind === "elsewhere"
-                    ? "正文原句已挪去别处（已失联）"
+                    ? bt("theLinkedSentenceWasMovedElsewhere")
                     : item?.located.kind === "lost"
-                        ? "正文里找不到原句（已失联）"
-                        : "正文原句已失联")
+                        ? bt("theLinkedSentenceIsNoLonger")
+                        : bt("theLinkToTheProseIs"))
                 : undefined;
             tellings.push({
                 id: t.id,
@@ -686,7 +687,7 @@ export function projectToBeatState(
             certainty: c.certainty === "idea" ? "idea" : "settled",
             ...(c.booked === true ? {booked: true} : {}),
             ...(c.nature === "narration" ? {nature: "narration" as const} : {}),
-            ...(c.status === "held" ? {held: true, heldReason: "待定"} : {}),
+            ...(c.status === "held" ? {held: true, heldReason: bt("undecided")} : {}),
             worldId: ownedLine,
             ...(sharedInChildren ? {sharedInChildren: true} : {}),
             ...(forkToWorldId ? {forkToWorldId} : {}),
@@ -737,102 +738,102 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
     const beatTitle = (id: unknown): string => {
         if (typeof id !== "string" || !snapshot) return typeof id === "string" ? id : "";
         const found = snapshot.changes.find((c) => c.id === id);
-        return found ? `「${found.text}」` : id;
+        return found ? bt("quoted", {value: found.text}) : id;
     };
 
     switch (code) {
         case "order-blocked": {
             const blocker = beatTitle(params?.blockedBy);
-            return blocker ? `不能越过${blocker}` : "不能越过前因或后果";
+            return blocker ? bt("cantMovePast", {blocker}) : bt("cantMovePastACauseOr");
         }
         case "fork-cut":
         case "line-out-of-bounds":
-            return "子线的拍不能排到分叉之前";
+            return bt("aBeatOnABranchCant");
         case "fork-beat":
-            return "这一拍是世界线分叉的切口或触发处，不能删";
+            return bt("aWorldLineForksFromOr");
         case "beat-written": {
             const chapter = params?.chapter;
             const idx = typeof chapter === "string" && snapshot ? snapshot.chapters.findIndex((c) => c.id === chapter) : -1;
-            return idx >= 0 ? `已写进第 ${idx + 1} 章正文` : "已写进正文，不能删";
+            return idx >= 0 ? bt("alreadyWrittenInTheProseOf", {value: idx + 1}) : bt("alreadyWrittenInTheProseSo");
         }
         case "decision-beat":
-            return "这一拍属于已定决策选中的方案，不能删";
+            return bt("thisBeatBelongsToTheOption");
         case "simultaneous-linked": {
             const linked = beatTitle(params?.linkedBeat);
-            return linked ? `与上下游${linked}不能设为同时` : "不能与自己的上游或下游同时";
+            return linked ? bt("cantBeSimultaneousWithWhichIs", {linked}) : bt("cantBeSimultaneousWithItsOwn");
         }
         case "scene-line":
-            return "加进的一场不在这一拍的线上";
+            return bt("theSceneIsNotOnThis");
         case "scene-join":
-            return "这几拍现在不能合成一场";
+            return bt("theseBeatsCantBeMergedInto");
         case "telling-written":
-            return "这一处已写进正文";
+            return bt("thisPartIsAlreadyWrittenIn");
         case "chapter-not-empty": {
             const innerDetail = (failure as {readonly detail?: {readonly detail?: string} | string}).detail;
             if (typeof innerDetail === "object" && innerDetail !== null && typeof innerDetail.detail === "string" && innerDetail.detail.trim() !== "") {
                 return innerDetail.detail;
             }
-            if (params?.reason === "has-written-telling") return "这一章有已写进正文的讲述，不能删除";
-            return "这一章已有正文或已写进正文的讲述，不能删除";
+            if (params?.reason === "has-written-telling") return bt("thisChapterHasTellingsAlready");
+            return bt("thisChapterAlreadyHasProseOr");
         }
         case "volume-not-empty":
-            return "这一卷里还有章，不能删除";
+            return bt("thisVolumeStillHasChaptersSo");
         case "perspective-in-use": {
             const count = typeof params?.count === "number" ? params.count : 0;
             const earliest = typeof params?.earliestChapter === "string" ? params.earliestChapter : null;
             const idx = earliest && snapshot ? snapshot.chapters.findIndex((c) => c.id === earliest) : -1;
-            if (count > 0 && idx >= 0) return `第 ${idx + 1} 章等 ${count} 段用着这个视角`;
-            if (count > 0) return `有 ${count} 段讲述用着这个视角`;
-            return "仍有讲述在使用这个视角";
+            if (count > 0 && idx >= 0) return bt("tellingsIncludingOneInChapterUse", {value: idx + 1, total: count});
+            if (count > 0) return bt("tellingsUseThisPov", {count});
+            return bt("someTellingsStillUseThisPov");
         }
         case "perspective-chapters":
-            return "视角的开始或退役章不合法";
+            return bt("thePovsStartOrRetirementChapter");
         case "invalid-telling": {
             const inner = (failure as {readonly detail?: unknown; readonly message?: unknown}).detail;
             const msg = typeof inner === "string" ? inner : "";
-            if (msg.includes("written-telling-moved")) return "已写进正文，只能在本章里挪";
-            return msg || "这一处讲述不能这样修改";
+            if (msg.includes("written-telling-moved")) return bt("alreadyWrittenInTheProseIt");
+            return msg || bt("thisTellingCantBeChangedThat");
         }
         case "name-taken":
-            return typeof params?.name === "string" ? `已有叫「${params.name}」的项` : "名字已被占用";
+            return typeof params?.name === "string" ? bt("anItemNamedAlreadyExists", {name: params.name}) : bt("thatNameIsTaken");
         case "label-unknown":
-            return "标签不存在或已删除";
+            return bt("theTagDoesntExistOrWas");
         case "invalid-certainty":
-            return "先撤回“已发生”";
+            return bt("undoHappenedFirst");
         case "candidate-certainty":
-            return "决策候选拍的确定度由拍板决定";
+            return bt("decisionOptionsBecomeSettledWhen");
         case "invalid-causal":
-            return "这条因果连接不合法（成环、重复或目标线够不着）";
+            return bt("thisCausalLinkIsntValidLoop");
         case "causal-inverted":
-            return "前因排在后果之后，需要调整先后";
+            return bt("theCauseComesAfterTheEffect");
         case "adjust-mismatch":
-            return "世界已更新，需要重新确认要挪动的拍";
+            return bt("theWorldWasUpdatedPleaseConfirm");
         case "version-conflict":
-            return "世界已被别处修改，请再试一次";
+            return bt("theWorldWasChangedElsewherePlease");
         case "too-large":
-            return "这次改动超过单次修订上限";
+            return bt("thisChangeIsTooLargeFor");
         case "line-ended":
-            return "这条世界线已经结束，不能排在结束点之后";
+            return bt("thisWorldLineHasEndedNothing");
         case "has-dependents":
-            return "后面有依赖这次改动的修订，不能直接撤销";
+            return bt("laterRevisionsDependOnThisChange");
         case "invalid-input": {
-            if (params?.field === "text") return "一句话不能为空且不超过 200 字";
-            if (params?.field === "description") return "描述不能超过 20 000 字";
-            if (params?.field === "name") return "名字不能为空且不超过 100 字";
-            return "输入内容不符合要求";
+            if (params?.field === "text") return bt("theSentenceCantBeEmptyOr");
+            if (params?.field === "description") return bt("theDescriptionCantBeLongerThan");
+            if (params?.field === "name") return bt("theNameCantBeEmptyOr");
+            return bt("theInputIsntValid");
         }
         default: {
             const detail = (failure as {readonly detail?: unknown; readonly message?: unknown}).detail;
             const message = (failure as {readonly message?: unknown}).message;
-            if (typeof detail === "string" && detail.trim() !== "") return `${code}：${detail}`;
-            if (typeof message === "string" && message.trim() !== "") return `${code}：${message}`;
+            if (typeof detail === "string" && detail.trim() !== "") return bt("text2", {code, detail});
+            if (typeof message === "string" && message.trim() !== "") return bt("text2", {code, detail: message});
             const problems = (failure as {readonly problems?: readonly {readonly message?: string; readonly code?: string}[]}).problems;
             if (Array.isArray(problems) && problems.length > 0) {
                 const first = problems[0];
                 if (first?.message) return first.message;
-                if (first?.code) return `${code}：${first.code}`;
+                if (first?.code) return bt("text2", {code, detail: first.code});
             }
-            return `操作被拒（${code}）`;
+            return bt("theChangeWasRefused", {code});
         }
     }
 }

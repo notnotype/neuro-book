@@ -236,8 +236,7 @@ export function povEditFixture(component: Component, parts: BeatParts): Componen
         setup(props) {
             providePlotText(props.scene);
             const subject = useSubject(props, ["close", "create", "save", "delete", "merge"]);
-            const dock = useEditDock(EDIT_WIDTH);
-            return () => dock((room) => h(component, {idx: parts.idx, chapters: parts.data.chapters, ...subject.bindings.value, ...room}));
+            return () => h(component, {idx: parts.idx, chapters: parts.data.chapters, width: EDIT_WIDTH, ...subject.bindings.value});
         },
     });
 }

@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {openTime, selectTab, timeCapsule} from "./support/entry-page";
+import {openTime, selectTab, tabNames, timeCapsule} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 
@@ -76,9 +76,7 @@ const fieldValue = (page: Page, path: string) => entryPage(page).locator(`[data-
 /** 专门界面里就地改的编辑器（输出 51）：短项在浮层里（传送到页面根上），成段的文字浮在原处。 */
 const inlineEditor = (page: Page, path: string) => page.locator(`[data-field-editor="${path}"]`);
 /** 切到文字分页：条目打开时先看“全部模块”（输出 9）。 */
-const textTab = (page: Page) => selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
-/** 条目页各分页的名字：只剩图标时取可访问名（`aria-label`），条数不算。 */
-const tabNames = (page: Page): Promise<string[]> => entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
+const textTab = (page: Page) => selectTab(entryPage(page), "文字");
 /** 时光胶囊展开后的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置，点开是剧情进度的菜单；胶囊收着时点不到。 */
 const positionSelect = (page: Page) => entryPage(page).locator("[data-view-point]");
 /** “在看”的菜单（传送到 body）。 */
@@ -137,16 +135,16 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText("全部模块");
     await expect(entryPage(page).locator("[data-module-card='character'] [data-character-card]")).toBeVisible();
     // 编辑区窄时没选中的分页只剩图标（author-ui 输出 9），名字在可访问名里。
-    await expect.poll(() => tabNames(page)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "涉及情节"]);
+    await expect.poll(() => tabNames(entryPage(page))).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "涉及情节"]);
     await textTab(page);
 
     const latest = await value(page, "panel.存款").innerText();
     await choosePosition(page, /第 1 章末尾/u);
     await expect(value(page, "panel.存款")).toHaveText("41,800");
     expect(latest).not.toBe("41,800");
-    await selectTab(entryPage(page).getByRole("tab", {name: "数值"}));
+    await selectTab(entryPage(page), "数值");
     await expect(entryPage(page).locator("[data-card=\"panel.存款\"]")).toContainText("41,800");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
 
     await choosePosition(page, /第 2 章末尾/u);
     await value(page, "panel.存款").click();
@@ -224,7 +222,7 @@ test("验收 2：两个条目页各有各的位置、展开的来历与填了一
     await page.locator("[data-editor-tab]", {hasText: "星瑕"}).click();
 
     // 填了一半的就地改：切走再回来，编辑与填的字还在、回到眼前（成段的文字在原文下方的浮层里，输出 51）。
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await entryPage(page).locator("[data-edit=\"character.性格\"]").click();
     await inlineEditor(page, "character.性格").getByRole("textbox").fill("还没想好");
     await page.locator("[data-editor-tab]", {hasText: "星瑾"}).click();
@@ -262,7 +260,7 @@ test("验收 3：就地改一个只在初值设过的字段，意图写“从最
     await open(page);
     await openEntry(page, "星瑕");
     const revisions = await (await showRevisions(page)).count();
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     // 用短项：它的编辑卡浮在值旁边，收起时页面不变高，量得出“提示出现时内容不动”（成段的文字在原处展开，收起时页面会变短）。
     const before = await fieldValue(page, "character.年龄").innerText();
     const next = before === "十七" ? "十八" : "十七";
@@ -311,7 +309,7 @@ test("验收 3：就地改一个只在初值设过的字段，意图写“从最
 test("验收 10 的后一半：在改动记录里还原一次修订，条目页上的值回到原样", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     const field = fieldValue(page, "character.身份");
     const before = await field.innerText();
     await entryPage(page).locator("[data-edit=\"character.身份\"]").click();
@@ -336,7 +334,7 @@ test("验收 10 的后一半：在改动记录里还原一次修订，条目页�
 test("验收 11：只用键盘改一个值：走到值、Enter、填、Tab 到“保存”、Enter，焦点回到值；再 Enter、Escape，编辑收起、焦点还在值上", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "形象"}));
+    await selectTab(entryPage(page), "形象");
     // 形象分页里值本身就是“改”（输出 51）：一个 Tab 停靠，Enter 打开浮在原处的编辑。
     const edit = fieldValue(page, "look.外貌");
     const before = await edit.innerText();
@@ -451,9 +449,9 @@ test("验收 51：在第 3 章末尾改一个只在最初设过的短项，选�
     const happened = "她开始打工还债";
     await open(page);
     await openEntry(page, "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
+    await selectTab(entryPage(page), "涉及情节");
     await expect(entryPage(page).getByRole("tabpanel").getByText(happened)).toHaveCount(0);
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     const before = await fieldValue(page, "character.身份").innerText();
 
     await entryPage(page).locator("[data-edit=\"character.身份\"]").click();
@@ -478,12 +476,12 @@ test("验收 51：在第 3 章末尾改一个只在最初设过的短项，选�
     const notice = page.locator("[data-notice-bar]");
     await expect(notice).toContainText(happened);
     await expect(notice.locator("[data-notice-where]")).toContainText("第 3 章");
-    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
+    await selectTab(entryPage(page), "涉及情节");
     await expect(entryPage(page).getByRole("tabpanel").getByText(happened).first()).toBeVisible();
 
     await revertNewest(page);
     // 还原以后回到人物分页看值。
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await expect(fieldValue(page, "character.身份")).toHaveText(before);
 });
 
@@ -491,7 +489,7 @@ test("验收 51：选“从第 3 章起”不填“发生了什么”：修订�
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     await openEntry(page, "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     const before = await fieldValue(page, "character.身份").innerText();
 
     await entryPage(page).locator("[data-edit=\"character.身份\"]").click();
@@ -502,15 +500,15 @@ test("验收 51：选“从第 3 章起”不填“发生了什么”：修订�
     await bar.getByRole("button", {name: "保存"}).click();
     await expect(fieldValue(page, "character.身份")).toHaveText("兼职");
     await expect(page.locator("[data-notice-bar]")).toContainText("身份变成 兼职");
-    await selectTab(entryPage(page).getByRole("tab", {name: "涉及情节"}));
+    await selectTab(entryPage(page), "涉及情节");
     await expect(entryPage(page).getByRole("tabpanel").getByText("身份变成 兼职").first()).toBeVisible();
     await revertNewest(page);
     // 还原以后回到人物分页看值。
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await expect(fieldValue(page, "character.身份")).toHaveText(before);
 
     // 改设定（从最初起）：标题照旧“改身份”。
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await entryPage(page).locator("[data-edit=\"character.身份\"]").click();
     await bar.getByRole("textbox").first().fill("在打工");
     await expect(bar.locator("[data-edit-intent]").getByRole("radio", {name: "从最初起"})).toBeChecked();
@@ -525,7 +523,7 @@ test("验收 51：看“最初”时改一个值，没有意图那一行，也�
     await open(page);
     await openEntry(page, "星瑕");
     await choosePosition(page, /最初/u);
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await entryPage(page).locator("[data-edit=\"character.身份\"]").click();
     const bar = inlineEditor(page, "character.身份");
     await bar.getByRole("textbox").first().fill("先试试");
@@ -569,7 +567,7 @@ test("分页的排法（author-ui 输出 9）：分页在内容上面横排一�
         const [first, second, list, panel] = [await strip.getByRole("tab").nth(0).boundingBox(), await strip.getByRole("tab").nth(1).boundingBox(), await strip.boundingBox(), await entryPage(page).getByRole("tabpanel").boundingBox()];
         return {oneRow: Math.abs(first!.y - second!.y) < 1, above: list!.y + list!.height <= panel!.y + 1, sameLeft: Math.abs(list!.x - panel!.x) < 1};
     };
-    await selectTab(panelTab);
+    await selectTab(entryPage(page), "数值");
     await panelTab.focus();
     for (const size of [{width: 1920, height: 1000}, {width: 1440, height: 900}]) {
         await page.setViewportSize(size);
@@ -594,10 +592,10 @@ test("分页的排法（author-ui 输出 9）：分页在内容上面横排一�
         }).observe(panel, {subtree: true, attributes: true, attributeFilter: ["class"], childList: true});
     });
     // 滚过分页条以后换分页：新的一页从吸顶的分页条下沿开始，不停在半中间。
-    await selectTab(entryPage(page).getByRole("tab", {name: /^涉及情节/u}));
+    await selectTab(entryPage(page), "涉及情节");
     await expect(entryPage(page).getByRole("tab", {name: /^涉及情节/u})).toHaveAttribute("aria-selected", "true");
     await host.evaluate((element) => element.scrollTo({top: element.scrollHeight}));
-    await selectTab(entryPage(page).getByRole("tab", {name: /^人物/u}));
+    await selectTab(entryPage(page), "人物");
     await expect.poll(() => page.evaluate(() => [...(window as unknown as {tabTransitions: Set<string>}).tabTransitions].sort())).toEqual(expect.arrayContaining(["entry-page-tab-enter-active", "entry-page-tab-leave-active"]));
     await expect(entryPage(page).locator("[data-character-card]")).toBeVisible();
     const gap = () => entryPage(page).evaluate((root) => {
@@ -609,7 +607,7 @@ test("分页的排法（author-ui 输出 9）：分页在内容上面横排一�
     expect(await gap()).toBeLessThan(40);
 });
 
-test("验收 14：390 像素宽时，条目页、回执页、变更详情页与待处理、改动记录两个视图都没有横向滚动；条目页的分页横排、每页写名字，放不下时在分页条里滑动，选中的一页看得见", async ({page}) => {
+test("验收 14：390 像素宽时，条目页、回执页、变更详情页与待处理、改动记录两个视图都没有横向滚动；条目页的分页横排、每页写名字，放不下的收进“更多”，选中的一页看得见", async ({page}) => {
     await open(page);
     const narrow = async (root: Locator): Promise<void> => {
         await page.setViewportSize({width: 390, height: 844});
@@ -617,12 +615,12 @@ test("验收 14：390 像素宽时，条目页、回执页、变更详情页与�
         expect(await horizontalScrolls(root)).toEqual([]);
         await page.setViewportSize({width: 1440, height: 900});
     };
-    // 在宽屏上走到每一处，再换成 390 宽量。条目页的分页横排、放不下时在分页条里滑动：每页照旧写名字，选中的一页（最后的“涉及情节”也是）
+    // 在宽屏上走到每一处，再换成 390 宽量。条目页的分页横排、放不下的收进“更多”：看得见的每页照旧写名字，选中的一页（最后的“涉及情节”也是）
     // 变窄以后仍在看得见的范围里（中心点上是它自己；click 会先把它滚进来，看不出来）。
     await openEntry(page, "星瑕");
     const strip = entryPage(page).getByRole("tablist", {name: "条目的分页"});
     for (const tab of ["全部模块", "文字", "人物", "形象", "数值", "涉及情节"]) {
-        await selectTab(entryPage(page).getByRole("tab", {name: new RegExp(`^${tab}`, "u")}));
+        await selectTab(entryPage(page), tab);
         await page.setViewportSize({width: 390, height: 844});
         const selected = strip.getByRole("tab", {selected: true});
         await expect(selected).toContainText(tab);
@@ -634,7 +632,8 @@ test("验收 14：390 像素宽时，条目页、回执页、变更详情页与�
         await narrow(entryPage(page));
     }
     await page.setViewportSize({width: 390, height: 844});
-    await expect.poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect(entryPage(page).locator("[data-tabs-more]")).toBeVisible();
+    await expect.poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
     for (const label of await strip.getByRole("tab").allTextContents()) expect(label.trim()).not.toBe("");
     await page.setViewportSize({width: 1440, height: 900});
     await pendingItem(page).click();

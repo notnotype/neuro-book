@@ -328,7 +328,7 @@ export const beatFixtures: LabFixture[] = [
             return lanesFixture(subject.default, await loadBeatParts(), ["select-chapter", "select-card", "select-row", "open-edit", "col-add", "add-chapter", "start-rename", "commit-rename", "toggle-break", "jump-link", "toggle-expand", "toggle-pin-pov", "edit-pov"]);
         },
     }),
-    defineLabFixture<BeatPartOf<typeof StoryBeatArrangePovEdit, "dock" | "width" | "maxHeight" | "idx" | "chapters">>({
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangePovEdit, "width" | "maxHeight" | "idx" | "chapters">>({
         component: "StoryBeatArrangePovEdit",
         scenes: [
             {id: "new", label: "新建视角", input: {props: {...pov, povId: null}, model: {mergeOpen: false}}},

@@ -58,6 +58,7 @@ import {defaultBase, positionOrder} from "../../entry-compare";
 import {fallbackFieldName, fallbackModuleName} from "../../field-names";
 import {useWorldList, useWorldRead} from "../../use-reads";
 import type {RevertRequests} from "../../revert";
+import {useSameName} from "../../same-name";
 import {readOnlyNotice, writeBlocked} from "../../writable";
 import {failureText} from "../../failures";
 import type {CanonWorld} from "../../world";
@@ -505,6 +506,7 @@ const edit = useInPlaceEdit({
     place: places.place,
     beat: (change, chapter) => beatLabel(change, chapter, chapters.value, text),
     chapter: (id) => chapterLabel(id, chapters.value, text),
+    refuse: (path, value) => (path === "entry.name" && String(value ?? "").trim() === "" ? text("failure.nameEmpty") : ""),
     blocked: () => editBlocked.value,
     text,
     resolve: (given) => port.t(given),
@@ -525,6 +527,12 @@ const edit = useInPlaceEdit({
         }
     },
 });
+/** 改名时查同一种类里的同名条目（输出 38）：头一次查到时先让作者看见，再按一次才存。 */
+const sameName = useSameName({call: props.client.call, position: () => position.value, name: () => (state.edit?.path === "entry.name" && edit.bar.value?.pristine === false ? String(state.edit.value ?? "") : null), kind: () => entry.value?.kind ?? "", self: props.id});
+const saveInline = async (): Promise<void> => {
+    if (state.edit?.path === "entry.name" && !await sameName.confirm()) return;
+    edit.save();
+};
 /**
  * 记一笔（输出 17）：落在所选位置；精确档走 `recordDelta`，语义档走 `recordNote`。初值、按计划、写不了时不发，直接给原因。
  * 读到的值随请求带上，服务据此判断这个值是不是刚被别处改过（`value-conflict`）。
@@ -551,6 +559,16 @@ const record = async (path: string, input: {readonly text: string; readonly delt
  * 失败时原因写在框里。成功后标签留着，按输出 8 显示已删除。
  */
 const deleteOpen = shallowRef(false);
+/** 删除会牵动多少处：打开确认框时读一次；没读到时只写那一句通用的。 */
+const usage = shallowRef<CanonOutputs["usage"] | null>(null);
+const openDelete = async (): Promise<void> => {
+    usage.value = null;
+    // 先读再开：框开着时多出几行会把按钮顶走。读得慢就不等它。
+    const read = props.client.call("usage", {entry: props.id}).then((result) => (result.ok ? result.value : null), () => null);
+    usage.value = await Promise.race([read, new Promise<null>((resolve) => setTimeout(resolve, 600, null))]);
+    deleteOpen.value = true;
+};
+const usageLines = computed(() => (usage.value === null ? [] : (["changes", "entries", "children"] as const).filter((key) => usage.value![key] > 0).map((key) => ({key, line: text(`entry.usage.${key}`, {count: usage.value![key]})}))));
 const runDelete = async (): Promise<string | null> => {
     const name = view.value?.name ?? "";
     const baseVersion = world.status.value.data?.version;
@@ -1544,7 +1562,12 @@ const fieldEditorOf = (namespace: string): Component<FieldEditorProps> => {
                         "onUpdate:value": edit.update,
                         "onUpdate:intent": edit.setIntent,
                         "onUpdate:note": edit.setNote,
-                        onSave: () => edit.save(),
+                        sameName: full() === "entry.name" ? sameName.found.value : null,
+                        onOpenSame: (id: string) => {
+                            edit.cancel();
+                            props.open({kind: "entry", id});
+                        },
+                        onSave: () => void saveInline(),
                         onRecheck: () => edit.recheck(),
                         onCancel: dismiss,
                     })]);
@@ -1976,6 +1999,17 @@ const closeDrawer = (): void => {
     state.origin = null;
     if (key !== null) void nextTick(() => (hostRoot.value?.querySelector<HTMLElement>(`[data-value="${CSS.escape(key)}"]`) ?? hostRoot.value?.querySelector<HTMLElement>(`button[data-telemetry-cell="${CSS.escape(path)}"]`))?.focus({preventScroll: true}));
 };
+/**
+ * 换分页时收起抽屉：它讲的是上一页里的一个值，留着会盖住新的一页。没动过的编辑放下；填了一半的草稿留着，回到它自己的分页还在
+ * （输出 7）。换分页的同一刻打开的（例如点了去别的模块改）不收：那是新的一处。
+ */
+watch([tab, () => state.origin, () => state.edit?.path ?? null] as const, ([now, origin, path], [before, originBefore, pathBefore]) => {
+    if (now === before) return;
+    if (origin !== null && origin === originBefore) state.origin = null;
+    if (path === null || path !== pathBefore) return;
+    drawerField.value = null;
+    if (state.edit?.inline !== true && edit.bar.value?.pristine === true && (state.edit?.note ?? "").trim() === "") state.edit = null;
+});
 /** 卡片上的“版式”：切到那个模块的分页，进编辑版式。 */
 const layoutFromCard = async (namespace: string): Promise<void> => {
     state.tab = `${DATA}${namespace}`;
@@ -2115,7 +2149,7 @@ const compareLatest = computed(() => {
             @update:tab="(value: string) => (state.tab = value)"
             @open-entry="(id: string) => props.open({kind: 'entry', id})"
             @retry="world.retry()"
-            @delete="deleteOpen = true"
+            @delete="void openDelete()"
         >
             <template v-if="chapters.length > 0" #band>
                 <TimelineBand
@@ -2512,12 +2546,18 @@ const compareLatest = computed(() => {
         <AlertDialog
             :open="deleteOpen"
             :title="text('entry.deleteTitle', {name: view?.name ?? ''})"
-            :description="text('entry.deleteDescription')"
             :confirm-label="text('entry.deleteConfirm')"
             :cancel-label="text('edit.cancel')"
             :run="runDelete"
             @update:open="(value: boolean) => (deleteOpen = value)"
-        />
+        >
+            <template #description>
+                <ul v-if="usageLines.length > 0" class="m-0 mb-2 flex list-none flex-col gap-0.5 p-0 text-[var(--text-main)]" data-delete-usage>
+                    <li v-for="item in usageLines" :key="item.key" :data-usage="item.key">{{ item.line }}</li>
+                </ul>
+                <p class="m-0">{{ text("entry.deleteDescription") }}</p>
+            </template>
+        </AlertDialog>
         <!-- 名字、简介的就地改：锚在页头的按钮上，同人物分页的短项（输出 38、51）。 -->
         <component :is="headEditor" path="name" :anchor="headAnchors.name" />
         <component :is="headEditor" path="summary" :anchor="headAnchors.summary" />

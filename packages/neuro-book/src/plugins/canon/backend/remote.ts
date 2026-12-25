@@ -102,7 +102,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?
             throw error;
         }
     };
-    const read = <T>(value: T | "chapter-not-found" | "line-not-found" | "cursor-stale" | "view-denied"): {readonly ok: true; readonly value: T} | Failure => (typeof value === "string" ? fail({code: value}) : within(value));
+    const read = <T>(value: T | "chapter-not-found" | "line-not-found" | "cursor-stale" | "view-denied" | "not-found"): {readonly ok: true; readonly value: T} | Failure => (typeof value === "string" ? fail({code: value}) : within(value));
     /**
      * 只认这个调用方自己打开的视图令牌：别人的令牌（例如剧情插件在项目里为看的人开的）按不存在处理，拒绝并记审计、不借用那张
      * 视图的看的人。否则拿到或猜到别人的令牌，就能绕过建在视图之上的过滤（剧情插件的按视角读取）。
@@ -134,6 +134,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?
             }, input.cursor, limit), 500)),
             findEntries: (input) => withWorld((service) => denied(service, input.view, "findEntries") ?? paged(input.limit, (limit) => service.findEntries({query: input.query, ...(input.kinds === undefined ? {} : {kinds: input.kinds}), ...(input.types === undefined ? {} : {types: input.types}), position: position(service, input.position)}, input.cursor, limit))),
             referrers: (input) => withWorld((service) => denied(service, input.view, "referrers") ?? paged(input.limit, (limit) => service.referrers({entry: input.entry, via: input.via, ...(input.detail === undefined ? {} : {detail: input.detail}), position: position(service, input.position), ...(input.mode === undefined ? {} : {mode: input.mode})}, input.cursor, limit))),
+            usage: (input) => withWorld((service) => denied(service, input.view, "usage") ?? read(service.usage(input.entry))),
             pointAt: (input) => withWorld((service) => denied(service, input.view, "pointAt") ?? read(service.pointAt(input.position))),
             lookup: (input) => withWorld((service) => read(input.view === undefined ? service.lookup(input.names, position(service, input.position)) : service.viewed(own(input.view)).lookup(input.names, input.position))),
             changes: (input) => withWorld((service) => paged(input.limit, (limit) => (input.view === undefined ? service.changes(input.filter ?? {}, input.cursor, limit) : service.viewed(own(input.view)).changes(input.filter ?? {}, input.cursor, limit)))),

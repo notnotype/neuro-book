@@ -189,6 +189,7 @@ const PROBLEM_HINTS: Readonly<Record<string, string>> = {
     "field-fixed": "这是模块固定的字段，不能改名、去掉",
     "field-missing": "条目上没有这个自己加的字段，或它已经是这个状态（去掉过的再去掉、没去掉的再恢复）",
     "field-referenced": "还有别的字段拿它当上限，或上限指向的字段不在；先改那个字段",
+    "name-empty": "条目要有名字，不能是空的或只有空白",
     "id-taken": "已经有了：字段的 id 已经用过（不写 id，让系统按名字生成），或这个条目已经有这个模块",
     "number-without-basis": "每个数都要有依据（原文、推出的差额、作者给的或估计）",
     "basis-mismatch": "数的依据对不上：引的原文里没有这个数，或推出它的核对点不在同一处",
