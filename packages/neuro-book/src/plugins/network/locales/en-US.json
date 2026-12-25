@@ -101,16 +101,17 @@
             "never": "Never fetched",
             "disabled": "The online list is turned off on this machine",
             "unavailable": "Couldn't read the status of the list",
-            "failed": "The last update failed: {{reason}}",
+            "failed": "Couldn't get a new list: {{reason}}. The last one still works",
+            "failedBuiltin": "Couldn't get the online list: {{reason}}. The built-in list still works",
             "notRun": "Update not completed: {{reason}}",
             "reasons": {
                 "unreachable": "couldn't reach the list service",
-                "bad-response": "the list service didn't return a complete list",
+                "bad-response": "the list service isn't working right now",
                 "too-large": "the list is too large",
                 "cancelled": "cancelled",
                 "timeout": "timed out",
                 "proxy": "the proxy setting can't be used",
-                "rejected": "the content of the list was rejected",
+                "rejected": "the list couldn't be read",
                 "storage": "the list couldn't be saved"
             }
         },

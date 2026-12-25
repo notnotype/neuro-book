@@ -1,5 +1,5 @@
 /**
- * OMP 的在线目录（stencil 的 models.dev 精简副本，docs/specs/models/service.md“模型来源”）：自己取（ETag、字节上限、不跟随重定向），
+ * OMP 的在线目录（stencil 的 models.dev 精简副本，docs/specs/models/service.md“模型来源”）：自己取（ETag、字节上限、只跟随本站的重定向），
  * 只复用 pi-catalog 的映射函数与 `buildModel`。不用它的 `fetchWellKnownModels`：那个按进程内会话缓存、失败时悄悄沿用上一份、没有
  * 字节上限，我们要的是“验证成功才一起提交正文与 ETag”。
  *
@@ -116,19 +116,43 @@ export interface FetchOnlineCatalogOptions {
     readonly route?: NetworkRoute;
 }
 
-/** 取一次：不解析、不落盘。截止由 `signal` 定（覆盖连接与读体）。 */
+/** 重定向至多跟几次。 */
+const MAX_REDIRECTS = 3;
+
+/**
+ * 重定向能不能跟：目录服务把地址转到自己站点的分发域名（`catalog.stencil.so` 到 `cdn.stencil.so`），所以同一个主机名、或同一个上级
+ * 域名之下的算本站；协议不能变，跳到别的站点、降成明文都不跟。
+ */
+function sameSite(from: URL, to: URL): boolean {
+    if (from.protocol !== to.protocol || to.username !== "" || to.password !== "") return false;
+    if (from.hostname === to.hostname) return true;
+    const parent = (host: string): string => host.split(".").slice(-2).join(".");
+    return !/^[\d.]+$|:/u.test(from.hostname) && from.hostname.includes(".") && parent(from.hostname) === parent(to.hostname);
+}
+
+/** 取一次：不解析、不落盘。截止由 `signal` 定（覆盖连接、重定向与读体）。 */
 export async function fetchOnlineCatalog(options: FetchOnlineCatalogOptions): Promise<OnlineCatalogFetch> {
     const headers: Record<string, string> = {accept: "application/zstd, application/json"};
     if (options.etag !== null) headers["if-none-match"] = options.etag;
-    const url = new URL(options.url ?? ONLINE_CATALOG_URL);
-    const route = await (options.route ?? DIRECT_ROUTE)(url);
-    if (!route.ok) return {status: "failed", reason: "proxy", message: route.message};
+    let url = new URL(options.url ?? ONLINE_CATALOG_URL);
     let response: Response;
-    try {
-        // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
-        response = await fetch(url, {method: "GET", headers, redirect: "manual", signal: options.signal, proxy: route.proxy as string});
-    } catch (error) {
-        return failed(options.signal, error);
+    for (let hops = 0; ; hops += 1) {
+        // 每一跳各自选路：代理的旁路按主机名定。
+        const route = await (options.route ?? DIRECT_ROUTE)(url);
+        if (!route.ok) return {status: "failed", reason: "proxy", message: route.message};
+        try {
+            // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
+            response = await fetch(url, {method: "GET", headers, redirect: "manual", signal: options.signal, proxy: route.proxy as string});
+        } catch (error) {
+            return failed(options.signal, error);
+        }
+        const location = [301, 302, 303, 307, 308].includes(response.status) ? response.headers.get("location") : null;
+        if (location === null) break;
+        await response.body?.cancel();
+        const next = URL.canParse(location, url.href) ? new URL(location, url.href) : null;
+        if (next === null || !sameSite(url, next)) return {status: "failed", reason: "bad-response", message: `the catalog server redirected outside its own site: ${location.slice(0, 200)}`};
+        if (hops === MAX_REDIRECTS) return {status: "failed", reason: "bad-response", message: `the catalog server redirected more than ${String(MAX_REDIRECTS)} times`};
+        url = next;
     }
     if (response.status === 304 && options.etag !== null) {
         await response.body?.cancel();
