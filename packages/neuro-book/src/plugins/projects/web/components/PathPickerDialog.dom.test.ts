@@ -22,13 +22,14 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-const TREE: Record<string, {parent: string | null; entries: BrowseEntry[]}> = {
+const TREE: Record<string, {parent: string | null; entries: BrowseEntry[]; insideStateRoot?: true}> = {
     "/home/writer/Documents/NeuroBook": {parent: "/home/writer/Documents", entries: [
         {name: "beifang", path: "/home/writer/Documents/NeuroBook/beifang", kind: "project", title: "北方以北"},
         {name: "changyexing", path: "/home/writer/Documents/NeuroBook/changyexing", kind: "registered", title: null},
         {name: "drafts", path: "/home/writer/Documents/NeuroBook/drafts", kind: "directory", title: null},
     ]},
     "/home/writer/Documents/NeuroBook/drafts": {parent: "/home/writer/Documents/NeuroBook", entries: []},
+    "/state": {parent: "/", insideStateRoot: true, entries: [{name: "agent", path: "/state/agent", kind: "directory", title: null, insideStateRoot: true}]},
     "/home/writer/Documents": {parent: "/home/writer", entries: [{name: "NeuroBook", path: "/home/writer/Documents/NeuroBook", kind: "directory", title: null}]},
 };
 
@@ -56,6 +57,22 @@ const query = <T extends Element>(selector: string): T => {
 };
 
 describe("PathPickerDialog", () => {
+    it("在应用自己的状态目录里：当场写明放不了作品、不能选定；回到别处照常能选", async () => {
+        const wrapper = open("directory", [], {initialPath: "/state"});
+        await flushPromises();
+        const confirm = () => query<HTMLButtonElement>("[data-path-picker-confirm]");
+        expect(query("[data-dialog-status]").textContent).toContain("放不了作品");
+        expect(confirm().disabled).toBe(true);
+        confirm().click();
+        expect(wrapper.emitted("pick")).toBeUndefined();
+
+        await wrapper.setProps({open: false});
+        await wrapper.setProps({open: true, initialPath: "/home/writer/Documents"});
+        await flushPromises();
+        expect(confirm().disabled).toBe(false);
+        expect(document.body.querySelector("[data-path-picker-summary]")).not.toBeNull();
+    });
+
     it("选作品：打开时列作品目录，已在书架上的不能选；选中作品后“加入书架”交出路径；双击作品目录直接确认", async () => {
         const listed: string[] = [];
         const wrapper = open("project", listed);

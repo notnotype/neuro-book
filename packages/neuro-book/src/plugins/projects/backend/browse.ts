@@ -8,6 +8,7 @@ import {dirname, join, resolve} from "node:path";
 
 import {describe} from "@notnotype/nb-file-lock";
 
+import {isInsideStateRoot} from "nbook/server/projects/identity";
 import type {ProjectDirectoryFailure, ProjectState} from "nbook/shared/projects";
 
 import {PROJECT_ID_PATTERN} from "../shared/contracts";
@@ -20,6 +21,8 @@ export interface BrowseEntry {
     readonly kind: "project" | "registered" | "directory";
     /** 作品的书名（身份文件里有才有）。 */
     readonly title: string | null;
+    /** 在状态根里，作品放不进去；不在时不写。 */
+    readonly insideStateRoot?: true;
 }
 
 export interface BrowseResult {
@@ -27,6 +30,7 @@ export interface BrowseResult {
     /** 上一级；已是根目录时为 null。 */
     readonly parent: string | null;
     readonly entries: BrowseEntry[];
+    readonly insideStateRoot?: true;
 }
 
 export type BrowseOutcome = {readonly ok: true; readonly value: BrowseResult} | {readonly ok: false; readonly reason: ProjectDirectoryFailure; readonly detail: string};
@@ -54,7 +58,7 @@ async function projectTitle(path: string): Promise<string | null | undefined> {
 
 export async function browseDirectory(
     input: string,
-    options: {readonly cwd: string; readonly home: string; readonly registered: ReadonlyArray<Pick<ProjectState, "path">>},
+    options: {readonly cwd: string; readonly home: string; readonly stateRoot: string; readonly registered: ReadonlyArray<Pick<ProjectState, "path">>},
 ): Promise<BrowseOutcome> {
     if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "The path is empty or contains invalid characters"};
     const literal = resolve(options.cwd, expandHome(input.trim(), options.home));
@@ -97,9 +101,9 @@ export async function browseDirectory(
         }
         const title = await projectTitle(real);
         const kind = registeredPaths.has(real) ? "registered" : title === undefined ? "directory" : "project";
-        entries.push({name: entry.name, path: real, kind, title: title ?? null});
+        entries.push({name: entry.name, path: real, kind, title: title ?? null, ...(await isInsideStateRoot(real, options.stateRoot) ? {insideStateRoot: true} : {})});
     }
     entries.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: "base"}));
     const parent = dirname(path);
-    return {ok: true, value: {path, parent: parent === path ? null : parent, entries}};
+    return {ok: true, value: {path, parent: parent === path ? null : parent, entries, ...(await isInsideStateRoot(path, options.stateRoot) ? {insideStateRoot: true} : {})}};
 }

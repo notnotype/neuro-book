@@ -68,7 +68,7 @@ function open(user: HostLayer, library = true) {
         library: async (): Promise<LibraryInfo | null> => {
             if (!library) return null;
             const configured = settings.get(librarySetting).trim();
-            return configured === "" ? {path: LIBRARY, source: "default"} : {path: configured, source: "setting"};
+            return configured === "" ? {path: LIBRARY, source: "default"} : {path: configured, source: "setting", ...(configured.startsWith("/state") ? {insideStateRoot: true} : {})};
         },
         source: {list: async (path) => {
             listed.push(path);
@@ -83,7 +83,7 @@ function open(user: HostLayer, library = true) {
         report: () => undefined,
         text: port,
     });
-    const context: SettingsPageContext = {id: "nbook.works", layer: readonly(ref<SettingLayer>("user")) as Readonly<Ref<SettingLayer>>, projectTitle: readonly(ref(null)), writable: readonly(ref(true)), options: {}, dirty: () => undefined, reportWriteFailure: () => undefined, focus: readonly(ref(null)), takeFocus: () => null};
+    const context: SettingsPageContext = {id: "nbook.works", layer: readonly(ref<SettingLayer>("user")) as Readonly<Ref<SettingLayer>>, projectTitle: readonly(ref(null)), writable: readonly(ref(true)), options: {}, dirty: () => undefined, reportWriteFailure: () => undefined, focus: readonly(ref(null)), takeFocus: () => null, leave: () => undefined};
     const wrapper = mount(page, {global: {provide: provideText(port)}, props: {context}, attachTo: document.body});
     cleanup.push(() => wrapper.unmount());
     return {host, notices, listed, wrapper, text};
@@ -118,6 +118,16 @@ describe("WorksSettingsPage", () => {
         await flushPromises();
         expect(document.body.querySelector("[data-path-picker]")).not.toBeNull();
         expect(listed).toEqual([null]);
+    });
+
+    it("设着的目录在应用自己的状态目录里：标出来、说怎么办；换成别的目录后不再标", async () => {
+        const {host} = open({values: {[librarySetting.key]: "/state/books"}});
+        await flushPromises();
+        const reasons = () => document.body.querySelector(`[data-settings-row="${librarySetting.key}"] [data-settings-row-reasons]`)?.textContent ?? "";
+        expect(reasons()).toContain("放不了作品");
+        await host.service("nbook.projects").update(librarySetting, `${HOME}/books`, {layer: "user"});
+        await flushPromises();
+        expect(reasons()).toBe("");
     });
 
     it("选定一个目录：写进用户层，显示这个路径并带已修改标记；再点“更改…”从它开始；恢复默认删掉这个键", async () => {

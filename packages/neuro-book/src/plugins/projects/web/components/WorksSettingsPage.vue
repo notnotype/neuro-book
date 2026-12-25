@@ -49,19 +49,21 @@ type Fallback = {readonly status: "loading"} | {readonly status: "ready"; readon
 const fallback = ref<Fallback>({status: "loading"});
 let reads = 0;
 
+/** 设着的目录放不了作品（直接改设置文件写进来的）：标题后标出来，说怎么办。 */
+const forbidden = ref(false);
+
 async function readFallback(): Promise<void> {
     const token = (reads += 1);
     const library = await props.readLibrary();
     if (token !== reads) return;
+    forbidden.value = library?.insideStateRoot === true;
     if (library === null) fallback.value = {status: "failed"};
     // source 是 setting：服务端已读到一个设置值、本页还没收到。收到后就不再是没设，这次结果不显示。
     else if (library.source === "default") fallback.value = {status: "ready", path: library.path};
 }
 
-// 每次进入没设（打开分区时、恢复默认之后）都向服务端取一次：缺省目录由服务端按它的主目录算出。
-watch(() => shown(props.settings.get(librarySetting)) === "", (unset) => {
-    if (unset) void readFallback();
-}, {immediate: true});
+// 打开分区时、换了目录或恢复默认之后各向服务端取一次：缺省目录由服务端按它的主目录算出，放不放得了作品也由它判。
+watch(() => props.settings.get(librarySetting), () => void readFallback(), {immediate: true});
 
 const startupOptions = computed(() => (["last-work", "shelf"] as const).map((value) => ({value, label: text(`settings.startupOpen.choices.${value}.title`)})));
 
@@ -98,6 +100,7 @@ async function pick(path: string): Promise<void> {
             :settings="settings"
             :setting="librarySetting"
             :layer="layer"
+            :reasons="forbidden ? [{tone: 'error', text: text('worksSettings.insideStateRoot')}] : []"
             @write-failed="(failure) => emit('write-failed', {setting: 'library', code: failure.code, detail: failure.detail})"
         >
             <i class="works-settings__icon i-lucide-folder" aria-hidden="true"></i>
