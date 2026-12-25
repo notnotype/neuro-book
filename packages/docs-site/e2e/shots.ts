@@ -157,10 +157,10 @@ const has = async (shell: Shell, text: string, what: string) => ((await shell.te
  */
 const INTERACTIONS: Record<string, (shell: Shell, page: Page) => Promise<string[]>> = {
   ApprovalModeMatrix: async (s) => {
+    const p = await has(s, "从这里开始，她做完你才知道。", "两档审批");
+    await s.getByRole("radio", { name: /执行前先问/ }).click();
     await s.getByRole("button", { name: /改第 1 章一句话/ }).click();
-    const p = await has(s, "审批模式要求", "四档审批");
-    await s.getByRole("radio", { name: /全部放行/ }).click();
-    return [...p, ...(await has(s, "从这里开始，她做完你才知道。", "四档审批"))];
+    return [...p, ...(await has(s, "审批模式要求", "两档审批"))];
   },
   ModelConnectSandbox: async (s) => {
     await s.getByRole("button", { name: "贴上练习用的密钥" }).click();

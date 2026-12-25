@@ -19,7 +19,7 @@ const lazy = (load: () => Promise<{ default: Component }>, title?: string): Widg
 export const WIDGETS: Record<WidgetName, WidgetEntry> = {
   CanonReadingReplay: lazy(() => import("./CanonReadingReplay.vue"), "边读边变 · 《星瑕》人物卡重放"),
   CanonLedgerPlayground: lazy(() => import("./CanonLedgerPlayground.vue"), "蛋糕账本 · 实时重算与核对提醒"),
-  ApprovalModeMatrix: lazy(() => import("./ApprovalModeMatrix.vue"), "六件事 × 四档审批模式"),
+  ApprovalModeMatrix: lazy(() => import("./ApprovalModeMatrix.vue"), "六件事 × 两档审批模式"),
   ModelConnectSandbox: lazy(() => import("./ModelConnectSandbox.vue"), "练习版连接卡 · 不联网"),
   ThreeToolsWorkflowCompare: lazy(() => import("./ThreeToolsWorkflowCompare.vue"), "同一场改稿 · 三种工具"),
   AssistLevelSelector: lazy(() => import("./AssistLevelSelector.vue"), "三档 AI 辅助程度"),
