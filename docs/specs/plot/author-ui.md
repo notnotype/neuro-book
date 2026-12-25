@@ -17,7 +17,7 @@ owners:
 
 - 写完自动开始体检、在体检结果上直接记账或放过：体检由作者或 Agent 发起（输出 26），处理发现仍走已有的拍、知情与决策编辑，或交给 Agent。
 - 在界面上按某个人物的视角读世界（[`plot.knowledge`](knowledge.md) 输出 9）：现在只给 Agent（[`canon.agent-tools`](../canon/agent-tools.md) 输出 23h）。
-- 故事时间轴与世界线分叉编辑界面（底层内核字段原样保留）。
+- 故事时间轴、历法编辑与世界线分叉编辑：见 [`plot.timeline-worldlines-ui`](timeline-worldlines-ui.md)。
 - 在故事编排页里增删改活页夹的卷或章结构：卷与章的结构管理仍归活页夹域，故事编排只复用卷章承载树并提供跳往正文编辑器的入口。（planned：删除；章与卷在章节编排里增删改，[`plot.beats`](beats.md) 输出 17）
 - 自动推断因果关系或拦截时间倒置写入：因果连线由作者或 Agent 维护，早于前因只给非阻断提示与行内修正浮层。（planned：删除；因只能早于果是内核的写入规则，[`canon.model`](../canon/model.md) 输出 39）
 - 区分同名的人：两个同名的人在表头写同一个名字。

@@ -15,7 +15,7 @@ owners:
 
 不承诺：
 
-- 剧情侧的写手简报、写完后的检查、记账流程、故事时间/世界线分叉编辑界面与正文建议面板（剧情侧的总览页与人物分页见 [`plot.author-ui`](../plot/author-ui.md)，因果网图见 [`plot.causal-net`](../plot/causal-net.md)，章节编排见 [`plot.chapter-arrange`](../plot/chapter-arrange.md)）。
+- 剧情侧的写手简报、写完后的检查、记账流程、故事时间与世界线分叉的编辑界面、正文建议面板（时间轴、历法编辑与世界线见 [`plot.timeline-worldlines-ui`](../plot/timeline-worldlines-ui.md)，剧情侧的总览页与人物分页见 [`plot.author-ui`](../plot/author-ui.md)，因果网图见 [`plot.causal-net`](../plot/causal-net.md)，章节编排见 [`plot.chapter-arrange`](../plot/chapter-arrange.md)）。
 - 待处理与改动记录两个视图跟窗口在看的线（输出 34）：它们仍按缺省位置读。
 - 富文本里跨行的条件不能改，只能在源文字里改；从外面粘进来的含标签的纯文字按文字处理，不读成标签（输出 48）。
 - 主文字分节与主文字的剧情变化：第一版界面把主文字当一整篇（输出 39）。
