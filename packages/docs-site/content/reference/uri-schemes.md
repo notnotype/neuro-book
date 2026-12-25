@@ -9,7 +9,7 @@ stable: true
 
 # 资源寻址协议完整参考（URI Schemes）
 
-NeuroBook 不向浏览器与 Agent 暴露服务端磁盘绝对路径（用户自登记的作品目录路径除外），所有资源统一以 `方案://路径` 寻址，由内置插件 `nbook.files` 按方案分派。
+NeuroBook 的资源统一以 `方案://路径` 寻址，由内置插件 `nbook.files` 按方案分派，不向浏览器暴露服务端磁盘绝对路径（用户自登记的作品目录路径除外）。Agent 的文件工具另外还收本机绝对路径，见 [内置工具参考](/reference/builtin-tools)。
 
 ---
 
@@ -74,7 +74,7 @@ NeuroBook 不向浏览器与 Agent 暴露服务端磁盘绝对路径（用户自
 |---|---|---|---|---|
 | `project://` | `nbook.files`（项目实例） | 客户端窗口绑定的作品目录 | （经单数改写到 `projects://`） | 完整读写与文件/内容文件夹/活页夹操作；绑定代次结束即失效 |
 | `projects://` | `nbook.files`（服务端） | 已登记作品列表 → `<项目 id 或短名>/...` | 可读写（写走审批规则，`.nbook/` 受保护） | 仅服务端插件经写入接口访问（跨项目自动取租约） |
-| `user://` | `nbook.files`（服务端） | `<状态根>/user/` | 可读写；**写 `user://` 除 `yolo` 外强制询问**（`confirmWrites`） | 完整读写与文件操作 |
+| `user://` | `nbook.files`（服务端） | `<状态根>/user/` | 可读写（写走审批规则） | 完整读写与文件操作 |
 | `sessions://` | `nbook.agent`（挂载，`agent` 组） | 最近 200 个非后台会话（Agent 读根时父/子/兄弟置顶）→ `<会话 id>`（仅露 `session.jsonl` 与 `home/`） | 所有会话可读；**仅自己 `home/` 可写**，`attachments/`、`artifacts/`、`jobs/` 与 `session.jsonl` 只读 | 可读写任意会话 `home/`（含三宿主子目录）；`session.jsonl` 只读；挂载点与 `home/` 受结构性保护 |
 | `profiles://` | `nbook.agent`（挂载，`agent` 组） | `<Profile key>` → `<状态根>/agent/profiles/<key>/` | 全部可读；仅当前 Profile 可写 | 可读写；挂载点受结构性保护 |
 | `temps://` | `nbook.agent`（挂载，`agent` 组） | `<会话 id>` → 系统临时目录下本状态根分区 | 全部可读；仅自己可写 | 可读写；挂载点受结构性保护 |

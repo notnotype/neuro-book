@@ -426,7 +426,6 @@ const PLACE_ICONS: Readonly<Record<SettingsPlace, string>> = {
     bots: "i-lucide-bot",
     skills: "i-lucide-sparkles",
     external: "i-lucide-square-terminal",
-    ask: "i-lucide-hand",
     network: "i-lucide-globe",
     privacy: "i-lucide-chart-column",
     plugins: "i-lucide-puzzle",

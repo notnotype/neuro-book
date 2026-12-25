@@ -153,10 +153,10 @@ const wholePlaceShared = computed(() => props.window.current.value?.notice === "
                 <div class="settings-list-section__control" :data-settings-width="formOf(setting).wide ? undefined : formOf(setting).width">
                     <SchemaField
                         :id="row.id"
-                        :schema="setting.definition.declaration.schema"
+                        :schema="formOf(setting).schema"
                         :hints="formOf(setting).hints"
                         :options="window.options()"
-                        :model-value="shown(setting, row.value)"
+                        :model-value="formOf(setting).shown(shown(setting, row.value))"
                         :disabled="row.disabled"
                         :labelledby="row.labelId"
                         :describedby="row.describedby"

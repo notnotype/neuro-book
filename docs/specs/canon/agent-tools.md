@@ -218,6 +218,7 @@ owners:
 | `no-project` | 会话不属于任何作品；且调用没写 `project` | 在作品里开会话；写 `project`，值是作品的短名，回话列出了已登记的 |
 | `unknown-project` | 写的 `project` 对不上已登记的作品，或会话所属的作品已不在书架上 | 前一种照回话改写短名（只写短名，不带地址）；后一种告诉用户 |
 | `project-unavailable` | 打不开作品、没有项目登记；不含 `unknown-project` | 告诉作者 |
+| `world-format-outdated` | 作品的世界日志是旧格式，打不开（[`canon.project`](project.md) 输出 36） | 确认作品已关闭、备份过，把 `nbook migrate <作品目录>` 给作者，或作者要求时直接运行；转换后重新打开 |
 | `bad-position` | `at` 写错了，或没有这一章 | 照回话改 |
 | `position-invalid` | `at` 写的某一拍之前、之后：那一拍不存在、没有先后或不在所读的线视图里（[`canon.model`](model.md) 输出 44） | 换一拍，或先给它排先后 |
 | `not-found`、`unknown-field`、`bad-edit` | 名字、字段或某一项写得不对 | 照回话改 |

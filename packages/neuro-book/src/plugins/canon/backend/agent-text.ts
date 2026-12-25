@@ -137,7 +137,7 @@ export function failureText(failure: {readonly code: string} & Record<string, un
         case "write-unknown":
             return `${failure.code}：世界现在只读。告诉作者。`;
         case "world-format-outdated":
-            return "world-format-outdated：这部作品的世界日志是旧格式，转换以后才能打开。告诉作者：关掉这部作品，在终端运行 nbook migrate <作品目录>，再重新打开；不要替他运行。";
+            return "world-format-outdated：这部作品的世界日志是旧格式，要用 nbook migrate <作品目录> 转换以后才能打开。转换前先确认这部作品已经关掉（开着时世界文件被占用，转换会失败）并且备份过。可以把命令给作者，作者让你做时也可以直接运行；转换完重新打开作品。";
         case "cursor-stale":
             return `cursor-stale：一页页读的中途世界变了。${voice.reread}。`;
         // 读与写都会走到这里，不说“写入”。

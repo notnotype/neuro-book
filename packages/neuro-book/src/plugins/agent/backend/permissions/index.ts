@@ -14,7 +14,6 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import type {Rule} from "../../shared/permissions";
 import type {ToolSubject} from "../../shared/points";
-import {EVAL_TOOL} from "../eval/tool";
 import type {ProjectNames} from "../project-names";
 import {filesFor} from "../resources";
 import type {OwnerRoots} from "../../shared/owner-roots";
@@ -57,7 +56,6 @@ export function createPermissionHook(options: PermissionHookOptions): ApproveHoo
         modeWriteAction: options.modeWriteAction,
         gate: {blockedText: MODE_BLOCKED_TEXT},
         subjectsOf: options.subjectsOf,
-        rememberable: (tool) => tool !== EVAL_TOOL,
         // 这两种展开失败说的是这个会话里确定没有这个根（没有作品时的 `project://`、不归属登记它的插件时的单数地址，
         // resources.md 输出 22），带它的路径条件不匹配（permissions.md 输出 8）；别的失败仍算不出来。
         rootAbsent: (code) => code === "no-project" || code === "no-owner-root",

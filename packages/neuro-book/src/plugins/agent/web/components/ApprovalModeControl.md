@@ -6,7 +6,7 @@
 
 # ApprovalModeControl
 
-别处（“Bot”页的“审批模式”一行）选一个会话的审批模式的控件（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 67）：长得像设置页的下拉框，点开是与对话输入框的审批模式菜单同一份四档列表，每档两行，名字下面是说明。它只管呈现与发出选择；读会话、跟着帧更新、写入与失败还原由 `approval-mode-control.ts` 的宿主做，宿主经服务 `approvalModeControlKey` 交给别的插件。与输入框工具栏上的审批模式小块不同，它占满所在的控件列，停用时在下面写出原因。
+别处（“Bot”页的“审批模式”一行）选一个会话的审批模式的控件（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 67）：长得像设置页的下拉框，点开是与对话输入框的审批模式菜单同一份两档列表，每档两行，名字下面是说明。它只管呈现与发出选择；读会话、跟着帧更新、写入与失败还原由 `approval-mode-control.ts` 的宿主做，宿主经服务 `approvalModeControlKey` 交给别的插件。与输入框工具栏上的审批模式小块不同，它占满所在的控件列，停用时在下面写出原因。
 
 ## 布局
 
@@ -30,12 +30,10 @@ interface ApprovalModeOptionView {
     description: string;
     /** i-lucide-* 图标 class。 */
     icon: string;
-    /** 全部放行：选中时触发器的图标与名字是警告色，菜单里这一项同样。 */
-    danger: boolean;
 }
 
 type Props = {
-    /** 四档，按菜单顺序；必填。 */
+    /** 两档，按菜单顺序；必填。 */
     options: readonly ApprovalModeOptionView[];
     /** 当前一档的 key；受控。null 表示还没读到或打不开，触发器只写“审批模式”。 */
     value: string | null;
@@ -64,7 +62,7 @@ type Emits = {
 - **读取中**：触发器停用，写“正在读取”。
 - **停用**（会话只读、日志损坏、打不开）：触发器停用、名字照旧是会话里的值（打不开时是“审批模式”），下面的原因用 nb-ui `Collapsible` 展开与收起（高度与透明度一起过渡，`--motion-move`、`--ease-layout`），下面的内容跟着平滑移动、不跳；收起的过渡里仍显示最后一句原因。原因的文字换了不过渡。
 - **失败还原**：宿主把值换回会话里的实际值，失败经设置窗口的通知说明，本组件不另显示。
-- 空数据：`options` 总是四档，没有空态。
+- 空数据：`options` 总是两档，没有空态。
 
 ## 不支持
 

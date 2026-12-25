@@ -19,7 +19,6 @@ import {capLine, LINE_BYTES} from "@notnotype/nb-harness/kit/tools";
 import {PushThrottle} from "nbook/shared/push-throttle";
 
 import type {AgentRuntimeService, ProfileAdmin} from "../shared/contracts";
-import type {Rule} from "../shared/permissions";
 import type {agentSessionsContract, ApprovalPreview, JobTail, ListedSession, RemoteCommandName} from "../shared/remote";
 import {remoteNotice, SESSION_PAGE_DEFAULT} from "../shared/remote";
 import {isSlashEffect} from "../shared/slash-effect";
@@ -61,7 +60,6 @@ export interface AgentRemoteOptions {
     readonly skillsFolder: {readonly path: string; open(): Promise<OpenFolderResult>};
     /** 审批预览（builtin-tools.md 输出 26）：按这个会话的资源权限试算。 */
     readonly previewApproval: (session: ToolSessionContext, tool: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal) => Promise<ApprovalPreview>;
-    readonly projectRules: (project: string, signal: AbortSignal) => Promise<Rule[] | "invalid">;
     /** 子代理与任务（subagents.md 输出 21、25，jobs.md 输出 9–11）。 */
     readonly subagents: {
         readonly relations: SessionRelations;
@@ -422,7 +420,6 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const deleted = await options.profileAdmin.deleteUser(key);
             return deleted.ok ? context.ok({}) : context.fail(deleted.code);
         },
-        projectPermissionRules: async ({project}, context) => context.ok(await options.projectRules(project, context.signal)),
         activity: (_input, context) => context.ok(activity()),
         startTask: async ({initial, ...task}, context) => {
             const started = await service.startTask({...task, ...(initial === undefined ? {} : {initial: initial as never})});

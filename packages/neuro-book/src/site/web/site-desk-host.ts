@@ -231,11 +231,10 @@ export function createSiteLyraContext(avatar: string, messages: readonly Message
             modelKey: "deepseek-chat",
             approval: {
                 options: [
-                    {key: "ask", label: "每次询问", description: "除读取外，每次调用都需要批准（默认）", icon: "i-lucide-shield-question"},
-                    {key: "allow-writes", label: "放行写入", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil-line"},
-                    {key: "yolo", label: "全部放行", description: "所有调用都无需批准，仅拒绝规则可拦截", icon: "i-lucide-triangle-alert", danger: true},
+                    {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
+                    {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
                 ],
-                value: "ask",
+                value: "yolo",
             },
         },
         now: LYRA_T0 + 90_000,

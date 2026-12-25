@@ -1,20 +1,19 @@
 <!--
-  T8 小组件“六件事 × 四档审批模式”：拨四档开关，六行即时亮出“直接做”或“问你”；
-  放行写入与自动判断也不放过的几格加重显示。点一行停下来的事，原地展开那张审批卡，可以试着带理由拒绝。
-  切到全部放行时顶部亮起提醒。数据与判定说明见 data/approval-modes.ts。
+  T8 小组件“六件事 × 两档审批模式”：拨两档开关，六行即时亮出“直接做”或“问你”。
+  点一行停下来的事，原地展开那张审批卡，可以试着带理由拒绝。停在都放手时顶部有一句提醒。数据与判定说明见 data/approval-modes.ts。
 -->
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { AUTO_NOTE, causeFor, isDirect, MODES, ROWS, YOLO_WARNING, type ModeId } from "./data/approval-modes";
+import { isDirect, MODES, ROWS, YOLO_WARNING, type ModeId } from "./data/approval-modes";
 
-const props = withDefaults(defineProps<{ defaultMode?: string }>(), { defaultMode: "ask" });
-const mode = ref<ModeId>(MODES.some((m) => m.id === props.defaultMode) ? (props.defaultMode as ModeId) : "ask");
+const props = withDefaults(defineProps<{ defaultMode?: string }>(), { defaultMode: "yolo" });
+const mode = ref<ModeId>(MODES.some((m) => m.id === props.defaultMode) ? (props.defaultMode as ModeId) : "yolo");
 const open = ref<string | null>(null);
 const reason = ref("");
 const rejected = ref<string | null>(null);
 
 const rows = computed(() =>
-  ROWS.map((r) => ({ ...r, verdict: r.verdicts[mode.value], direct: isDirect(r.verdicts[mode.value]), stress: r.stressed?.includes(mode.value) })),
+  ROWS.map((r) => ({ ...r, verdict: r.verdicts[mode.value], direct: isDirect(r.verdicts[mode.value]) })),
 );
 
 function toggle(id: string, direct: boolean) {
@@ -61,13 +60,13 @@ function setMode(id: ModeId) {
           @click="toggle(r.id, r.direct)"
         >
           <span class="w-text" style="color: var(--ink-main)">{{ r.action }}</span>
-          <span class="w-tag" :class="[r.direct ? 'ok' : 'warn', { strong: r.stress }]">{{ r.verdict }}</span>
+          <span class="w-tag" :class="r.direct ? 'ok' : 'warn'">{{ r.verdict }}</span>
         </button>
         <Transition name="w-fade">
           <div v-if="open === r.id && r.card" class="w-approval amm-card">
             <div class="approval-head">
               <span class="approval-who">星璃想要{{ r.action }}</span>
-              <span class="approval-badge">为什么会问：{{ causeFor(r, mode) }}</span>
+              <span class="approval-badge">为什么会问：{{ r.card.cause }}</span>
             </div>
             <div class="w-approval-file">{{ r.card.target }}</div>
             <div class="diff-box">
@@ -86,7 +85,6 @@ function setMode(id: ModeId) {
         </Transition>
       </div>
     </div>
-    <p v-if="mode === 'auto'" class="w-note">{{ AUTO_NOTE }}</p>
   </div>
 </template>
 

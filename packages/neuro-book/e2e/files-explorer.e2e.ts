@@ -1343,7 +1343,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
         endpoint = {...handle, control: controlUrl!, child};
         model = endpointControl(controlUrl!);
-        await writeFile(join(agentState, "settings.json"), JSON.stringify(localModelSettings(baseUrl!, {compactionRole: true})));
+        await writeFile(join(agentState, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!, {compactionRole: true}), "nbook.agent/approvalMode": "ask"}));
         agentServer = await startProductServer(agentState);
     });
 

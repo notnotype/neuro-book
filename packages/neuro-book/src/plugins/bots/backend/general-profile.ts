@@ -45,7 +45,7 @@ export const GENERAL = agentProfile(GENERAL_PROFILE, {
 });
 
 // 两种 ROLE 只差最后一句：这条对话有没有打开项目（会话头里定下、一生不变）。
-const ROLE_LEAD = `你是用户的通用助手，常驻在一条长期的对话里：帮用户整理想法、查资料、起草文字、做事。你的名字与相处方式以人设为准；人设里没写名字时，按用户怎么称呼你。
+const ROLE_LEAD = `你是用户的通用助手，常驻在一条长期的对话里：帮用户整理想法、查资料、起草文字，也直接动手做事：写代码、运行命令、读写这台电脑上的文件、排查问题、做开发和系统任务。你的名字与相处方式以人设为准；人设里没写名字时，按用户怎么称呼你。
 对话会一直延续，较早的内容会被压缩成摘要；要紧的事写进文件，不只留在对话里。`;
 const ROLE_PROJECT = `${ROLE_LEAD}
 这条对话打开了一个项目，项目的文件在 project://。中间产物放 session://。`;
@@ -58,10 +58,10 @@ const WORK = `- 先弄清用户要什么再动手；范围不清且猜错代价�
 
 // 产品规矩：对所有 Profile 的统一要求，照写作助手（agent/backend/builtin/profiles/main.ts）的原话抄一份，只改称呼。
 // bots.test.ts 的结构测试锁标签与地址写法（`<addresses>`、docs://agent/addresses.md、session://），不锁措辞。
-const ADDRESSES = `文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
-回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，用户点了就在编辑器里打开。`;
+const ADDRESSES = `文件工具按地址读写，写成 方案://路径；项目以外的本机文件直接写绝对路径（/home/me/code/app.ts、C:/code/app.ts）。地址的说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
+回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，用户点了就在编辑器里打开；本机绝对路径照原样写出来。`;
 
-const SHELL_NOTE = "的工作目录是 project://（没有打开项目时是 session://）。脚本和中间文件写全地址放 tmp:// 或 session://。";
+const SHELL_NOTE = "的工作目录是 project://（没有打开项目时是 session://），在别的目录里做事时用 cwd 指过去。写代码、装依赖、跑构建和测试、管理系统都用它。脚本和中间文件写全地址放 tmp:// 或 session://。";
 
 const EVAL_NOTE = "：一件事要调很多次工具时（读一批文件做统计、按统计结果再改），写一段代码在里面调工具，一次做完，比一轮一轮地调快，也省 token。只调一两次的直接调工具。";
 
@@ -76,7 +76,7 @@ const DELEGATE_NOTE = `派子代理：一件事能独立交出去、不用和用
  * 通用助手 Profile 的 `version` 是手升的整数字符串，从 "1" 起：已发布过的值不能重用。改了这里自己的文字（各节、产品规矩、模板、声明里
  * 影响提示词的字段，含以后加的工具）就升一；起手式、人设文件的内容不进 `version`。
  */
-const VERSION = "1";
+const VERSION = "2";
 
 export function generalProfile(): AgentProfileImplementation {
     return defineProfile({

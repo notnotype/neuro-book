@@ -64,6 +64,21 @@ describe("shell", () => {
         expect(await shell({command: "exit 3"})).toMatchObject({status: "error", code: "exit-nonzero", details: {exitCode: 3, code: "exit-nonzero"}});
     });
 
+    test("输出 18：cwd 收本机绝对路径与资源地址，只管这一次；不存在、不是目录、相对路径不执行", async () => {
+        const elsewhere = join(root, "elsewhere");
+        await mkdir(elsewhere);
+        await mkdir(join(home, "sub"));
+        const in_ = async (cwd: string) => (await shell({command: "pwd", cwd})).text.split("\n")[0];
+        expect(await in_(elsewhere)).toBe(await realpath(elsewhere));
+        expect(await in_("home://sub")).toBe(await realpath(join(home, "sub")));
+        expect(await firstLine("pwd")).toBe(await realpath(home));
+        await writeFile(join(root, "file"), "x");
+        for (const [cwd, code] of [[join(root, "没有"), "not-found"], [join(root, "file"), "not-a-directory"], ["home://没有", "not-found"], ["sub", "invalid-address"]] as const) {
+            expect([cwd, await shell({command: "echo ran > ran.txt", cwd})]).toMatchObject([cwd, {status: "error", code}]);
+        }
+        expect(await readdir(home)).toEqual(["sub"]);
+    });
+
     test("输出 19：地址换成本机路径：引号与分隔符、路径含空格、$、反引号、单引号；新文件目标；不认识的方案与注释不动", async () => {
         const weird = "a b$c`d'e";
         await mkdir(join(home, weird));

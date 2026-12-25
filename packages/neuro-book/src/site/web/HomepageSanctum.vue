@@ -2384,7 +2384,7 @@ const BEAT_STEPS_FOUR: readonly StagedBeat[] = [
             desk.value?.scrollEditorBottom();
             say(BEATS_FOUR.approve, "opening");
             await wait(800, signal);
-            // 发起改稿，立刻被默认“每次询问”拦进停靠区展示原因与红绿 Diff。
+            // 发起改稿，立刻被“执行前先问”拦进停靠区展示原因与红绿 Diff。
             desk.value?.lyraPost(ACT_FOUR_APPROVE_ASK);
             desk.value?.lyraPost(editToolMessage(false));
             desk.value?.lyraPatchState({

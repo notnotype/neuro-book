@@ -381,10 +381,11 @@ describe("贡献", () => {
         expect(endpoint.requests[next]!.model).toBe("big");
     });
 
-    test("输出 13：新会话的审批模式取“新对话的松紧”；旧文件里 Profile 自己那份不再生效；开着的会话不跟着变", async () => {
+    test("输出 13：新会话的审批模式取“新对话的审批模式”，没设过是都放手；旧文件里 Profile 自己那份不再生效；开着的会话不跟着变", async () => {
         const w = await world([], {"nbook.agent/approvalMode": "allow-writes", "nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
         const session = await createSession(w, MAIN_PROFILE);
         const mode = async () => (await session.snapshot()).settings.approvalMode;
+        expect((await (await createSession(await world([]), MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("yolo");
         expect(await mode()).toBe("allow-writes");
         expect((await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
         expect((await (await createSession(w, MAIN_PROFILE)).snapshot()).settings.approvalMode).toBe("allow-writes");
