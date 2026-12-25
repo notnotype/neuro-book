@@ -198,6 +198,8 @@ export interface EditorArea {
     readonly breadcrumbFocus: Readonly<ShallowRef<{readonly group: string; readonly seq: number} | null>>;
     focusBreadcrumbs(): ActionResult;
     readonly focused: ShallowRef<boolean>;
+    /** 焦点在自己管查找的地方（对话框、标了 `data-own-find` 的画布）：正文的查找先让开。由 `EditorHost` 写。 */
+    readonly findElsewhere: ShallowRef<boolean>;
     /** 正文还没读出来就先敲的字；`EditorHost` 挂的输入框写它。 */
     readonly early: EarlyTyping;
     /** 要把焦点交给活动视图：正文还没读出来时等它，期间敲的字先收着（`early`）。 */
@@ -316,6 +318,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     let answerWindowDialog: ((choice: WindowCloseChoice) => void) | null = null;
     const notice = shallowRef<DisplayText | null>(null);
     const focused = shallowRef(false);
+    const findElsewhere = shallowRef(false);
     let answerDialog: ((choice: CloseChoice) => void) | null = null;
     let nextToken = 0;
     let disposed = false;
@@ -1149,6 +1152,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             return {ok: true};
         },
         focused,
+        findElsewhere,
         early,
         focusView: focusActive,
         dialog,

@@ -29,6 +29,7 @@ import {classifyTarget, isFileTarget} from "../../shared/targets";
 import {MARGIN_GAP, MARGIN_WIDTH} from "./menus/comments/margin-layout";
 import {languageFor} from "../language-registry";
 import {usePropertiesOpen} from "../properties-open";
+import MarkdownFindBar from "./find/MarkdownFindBar.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
 import {markdownAssetsKey} from "../parts/asset-urls";
@@ -192,6 +193,7 @@ let editor: Editor | null = null;
 /** 菜单层要的实例：响应式，随挂载与卸载变。这个文件里的逻辑直接用 `editor`。 */
 const currentEditor = shallowRef<Editor | null>(null);
 const menuLayer = useTemplateRef<InstanceType<typeof MarkdownMenus>>("menuLayer");
+const findBar = useTemplateRef<InstanceType<typeof MarkdownFindBar>>("findBar");
 /** 这个实例建好时取定的语言（docs/specs/workspace/markdown-syntaxes.md 输出 7）：与 `editor` 同时设上、同时清空。 */
 let language: MarkdownLanguage | null = null;
 let hostTarget: HostTarget | null = null;
@@ -450,6 +452,7 @@ const leave = (binding: TextEditorBinding): void => {
         markShownComment(editor, null);
         // 没采纳的 AI 改稿只是画在正文上的，换回来不续：它盖着的原文可能已经被别处改了。
         closeInlineDraft(editor);
+        findBar.value?.hide(false);
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
     }
@@ -705,6 +708,7 @@ const handle: EditorControlHandle = {
     },
     undo: () => editor?.commands.undo(),
     redo: () => editor?.commands.redo(),
+    find: ({replace}) => void findBar.value?.show(replace),
     flushPendingChange: commitNow,
     rememberCursor,
     revealEnd: () => {
@@ -751,6 +755,29 @@ const onTransaction = ({transaction}: {transaction: Transaction}): void => {
     if (transaction.getMeta(FRONTMATTER_REQUEST) === true) requestNewProperty();
 };
 const onFocus = (): void => emit("focus", true);
+/** 焦点从查找框去了别处：替换过的字照正文失焦那样交出并算离开；回到正文的不算。 */
+const onFindLeave = (to: Element | null): void => {
+    if (to !== null && root.value?.contains(to) === true) return;
+    commitNow();
+    emit("leave");
+};
+/** 查找框开着时，焦点在正文里也能用 F3 跳、用 Esc 收起；别的处理先接了 Esc（菜单、卡片）就不管。 */
+const onFindKeys = (event: KeyboardEvent): void => {
+    const bar = findBar.value;
+    // Mac 的 ⌘H 是系统的“隐藏窗口”，替换另有这一个键。
+    if (bar !== null && event.metaKey && event.altKey && event.code === "KeyF") {
+        event.preventDefault();
+        event.stopPropagation();
+        void bar.show(true);
+        return;
+    }
+    if (bar === null || !bar.open || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "F3") bar.step(event.shiftKey ? -1 : 1);
+    else if (event.key === "Escape" && !event.shiftKey) bar.hide(root.value?.contains(document.activeElement) === true);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+};
 const onBlur = (): void => {
     commitNow();
     rememberCursor();
@@ -825,12 +852,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
+    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
             </Transition>
         </Teleport>
+        <!-- 不占高度：查找框排在工具栏下面、盖在正文上。 -->
+        <div class="relative h-0 w-full shrink-0">
+            <MarkdownFindBar ref="findBar" :editor="currentEditor" :scroller="scroller" :readonly="props.readonly" @leave="onFindLeave" />
+        </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
         <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @scroll.passive="onScroll">

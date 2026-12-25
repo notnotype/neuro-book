@@ -34,8 +34,22 @@ onBeforeUnmount(() => props.attachTabDrag?.(null));
 const onDocumentFocusIn = (event: FocusEvent): void => {
     if (event.target instanceof Element && event.target.closest(EDITOR_GROUP_ROOTS) === null) props.area.focusLeft();
 };
-onMounted(() => document.addEventListener("focusin", onDocumentFocusIn));
-onBeforeUnmount(() => document.removeEventListener("focusin", onDocumentFocusIn));
+/** 对话框与自己有查找的画布（`data-own-find`）里，Ctrl+F 是它们的；编辑组里的焦点总是正文的，浮动窗口里的编辑组也是。 */
+const OWN_FIND = "[role='dialog'], [role='alertdialog'], [data-own-find]";
+const onFindFocus = (event: FocusEvent): void => {
+    const target = event.type === "focusin" ? event.target : event.relatedTarget;
+    props.area.findElsewhere.value = target instanceof Element && target.closest(EDITOR_GROUP_ROOTS) === null && target.closest(OWN_FIND) !== null;
+};
+onMounted(() => {
+    document.addEventListener("focusin", onDocumentFocusIn);
+    document.addEventListener("focusin", onFindFocus);
+    document.addEventListener("focusout", onFindFocus);
+});
+onBeforeUnmount(() => {
+    document.removeEventListener("focusin", onDocumentFocusIn);
+    document.removeEventListener("focusin", onFindFocus);
+    document.removeEventListener("focusout", onFindFocus);
+});
 
 /**
  * 先敲的字（`../early-typing.ts`）：编辑器区说要收时把焦点放进看不见的输入框。作者正在别处打字（对话框、搜索框、改名）时不抢；

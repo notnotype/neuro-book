@@ -331,6 +331,17 @@
     background: var(--selection-bg);
 }
 
+/* 文内查找的命中（`editor/find.ts`）：用提醒色，和选区、批注都分得开；当前那一处更实，外加一圈描边，不只靠深浅区分。 */
+.nb-markdown .nb-markdown-find {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--status-warning) 26%, transparent);
+}
+
+.nb-markdown .nb-markdown-find-current {
+    background: color-mix(in srgb, var(--status-warning) 52%, transparent);
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--status-warning) 85%, var(--text-main));
+}
+
 /* 粘贴图片时放在光标处的占位（`editor/image-paste.ts`）：淡底弱色徽记，一眼看出不是正文里的字；点不进去、选不中。 */
 .nb-markdown .nb-markdown-image-uploading {
     display: inline-block;

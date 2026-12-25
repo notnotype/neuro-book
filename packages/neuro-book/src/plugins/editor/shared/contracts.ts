@@ -494,6 +494,8 @@ export interface EditorControlHandle {
     insertText?(text: string): void;
     undo?(): void;
     redo?(): void;
+    /** 打开控件自己的查找框并聚焦，`replace` 时连替换一起；已经开着时把焦点放回去。没有正文可找的控件不提供。 */
+    find?(options: {readonly replace: boolean}): void;
     /** 把还没交出的输入交给文档。 */
     flushPendingChange(): void;
     /** 马上把当前光标交给标签，不等光标停下（拆分要带着拆分这一刻的光标，输出 30）。 */

@@ -375,6 +375,12 @@
                 "redo": {
                     "title": "重做"
                 },
+                "find": {
+                    "title": "查找"
+                },
+                "replace": {
+                    "title": "替换"
+                },
                 "bold": {
                     "title": "粗体"
                 },
@@ -549,6 +555,9 @@
         "hasComments": {
             "reason": "当前编辑器没有批注页边"
         },
+        "canFind": {
+            "reason": "当前标签没有可以查找的正文"
+        },
         "canFormat": {
             "reason": "光标所在的地方不能加格式"
         },
@@ -665,6 +674,7 @@
         "clipboardFailed": "没能写进剪贴板",
         "undoUnsupported": "当前编辑器不支持撤销",
         "redoUnsupported": "当前编辑器不支持重做",
+        "findUnsupported": "当前编辑器不支持查找",
         "noPage": "没有页面 {{id}}，或贡献它的插件还没就绪",
         "pageArgRequired": "页面 {{id}} 要带参数才能打开",
         "pageArgUnexpected": "页面 {{id}} 不带参数",

@@ -1,7 +1,7 @@
 /**
  * 编辑器的命令（docs/specs/workbench/editor.md 的命令表，docs/specs/workbench/commands.md 的第一批编辑器命令）：作用于
  * 活动编辑组的活动标签。编辑器区还没建立时为 `unavailable`，不静默成功。键位不写进声明：由编辑器区在自己有焦点时
- * 处理并执行同一条命令，命令面板里这些命令始终可选。
+ * 处理并执行同一条命令，命令面板里这些命令始终可选。“查找”“替换”例外：焦点在目录、文件树里时也要能用，由窗口的键位分发执行。
  */
 
 import {Type} from "typebox";
@@ -48,6 +48,8 @@ export const CHANGE_LANGUAGE_COMMAND = "nbook.editor.change-language";
 export const FOCUS_COMMAND = "nbook.editor.focus";
 export const UNDO_COMMAND = "nbook.edit.undo";
 export const REDO_COMMAND = "nbook.edit.redo";
+export const FIND_COMMAND = "nbook.edit.find";
+export const REPLACE_COMMAND = "nbook.edit.replace";
 export const GO_TO_LINE_COMMAND = "nbook.editor.go-to-line";
 
 const EDITOR = editorText("categories.editor");
@@ -120,6 +122,8 @@ export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommand
     [FOCUS_COMMAND]: {category: EDITOR, description: "Focus the active editor.", args: NO_ARGS, effect: "read", when: when("active"), expose: {agent: "auto"}},
     [UNDO_COMMAND]: {category: EDIT, description: "Undo the latest edit in the active editor.", args: NO_ARGS, effect: "write", when: when("active", "writable"), expose: {agent: "confirm"}},
     [REDO_COMMAND]: {category: EDIT, description: "Redo the latest undone edit in the active editor.", args: NO_ARGS, effect: "write", when: when("active", "writable"), expose: {agent: "never"}},
+    [FIND_COMMAND]: {category: EDIT, description: "Open the find bar of the active editor and focus it.", args: NO_ARGS, effect: "read", when: when("canFind"), keybinding: "Mod+F", expose: {agent: "never"}},
+    [REPLACE_COMMAND]: {category: EDIT, description: "Open the find bar of the active editor with its replace row.", args: NO_ARGS, effect: "read", when: when("canFind"), keybinding: "Mod+H", expose: {agent: "never"}},
     // 参数由面板的 `:N` 合成，不在候选里摆一个要手写 JSON 的半成品动作。
     [GO_TO_LINE_COMMAND]: {category: EDITOR, description: "Move the caret to a one-based line in the specified active document.", args: GO_TO_LINE_ARGS, effect: "read", when: when("active", "lineNavigation"), expose: {human: false, agent: "auto"}},
 };
@@ -218,6 +222,12 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         handle.flushPendingChange();
         return {ok: true, value: null};
     };
+    const find = (current: EditorArea, replace: boolean): CommandResult<unknown> => {
+        const handle = current.activeHandle.value;
+        if (handle?.find === undefined) return unavailable(editorText("refusal.findUnsupported"));
+        handle.find({replace});
+        return {ok: true, value: null};
+    };
     return {
         [OPEN_COMMAND]: run((current, args) => {
             const {address, mode, editor, reveal, group} = args as Static<typeof OPEN_ARGS>;
@@ -288,6 +298,8 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         }),
         [UNDO_COMMAND]: run((current) => edit(current, "undo")),
         [REDO_COMMAND]: run((current) => edit(current, "redo")),
+        [FIND_COMMAND]: run((current) => find(current, false)),
+        [REPLACE_COMMAND]: run((current) => find(current, true)),
         [GO_TO_LINE_COMMAND]: run((current, args) => {
             const {target, line} = args as Static<typeof GO_TO_LINE_ARGS>;
             const document = current.activeDocument.value;

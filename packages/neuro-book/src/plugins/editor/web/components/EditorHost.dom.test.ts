@@ -38,6 +38,7 @@ function fakeArea() {
     const area = {
         early: createEarlyTyping(() => pending.value),
         focused: shallowRef(false),
+        findElsewhere: shallowRef(false),
         dialog,
         windowDialog,
         focusLeft: () => undefined,
@@ -207,5 +208,25 @@ describe("EditorHost：关窗的询问", () => {
         press("[data-editor-window-close-dialog]", "知道了");
         await waitUntil("答复", () => answers.length === 1);
         expect(answers).toEqual(["cancel"]);
+    });
+});
+
+describe("查找让位", () => {
+    it("焦点在编辑组外的对话框或自己有查找的地方时让开；去了别处、回到编辑组（浮动窗口里的也算）时不让", () => {
+        const {area} = fakeArea();
+        document.body.insertAdjacentHTML("beforeend", `
+            <div role="dialog"><input id="settings"></div>
+            <div data-own-find><button id="canvas"></button></div>
+            <button id="outline"></button>
+            <div role="dialog"><section data-editor-group="g"><input id="floating"></section></div>`);
+        const at = (id: string): boolean => {
+            document.getElementById(id)?.focus();
+            return area.findElsewhere.value;
+        };
+        expect([at("settings"), at("outline"), at("canvas"), at("floating")]).toEqual([true, false, true, false]);
+        at("canvas");
+        // 点了不能聚焦的地方：焦点掉到页面根，没有 focusin。
+        document.getElementById("canvas")?.blur();
+        expect(area.findElsewhere.value).toBe(false);
     });
 });

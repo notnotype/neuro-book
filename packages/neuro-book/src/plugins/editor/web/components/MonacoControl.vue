@@ -247,6 +247,10 @@ const handle: EditorControlHandle = {
     insertText: (text) => editor?.trigger("nbook", "type", {text}),
     undo: () => editor?.trigger("nbook", "undo", null),
     redo: () => editor?.trigger("nbook", "redo", null),
+    find: ({replace}) => {
+        editor?.focus();
+        editor?.trigger("nbook", replace ? "editor.action.startFindReplaceAction" : "actions.find", null);
+    },
     flushPendingChange: () => undefined,
     rememberCursor,
     navigation: {

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
+
 ## [0.6.1] - 2026-12-23
 
 ### 改动

@@ -5,7 +5,7 @@
 
 import type {TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
 
-import {CLOSE_COMMAND, CLOSE_OTHERS_COMMAND, REDO_COMMAND, REOPEN_WITH_COMMAND, REVERT_COMMAND, SAVE_ALL_COMMAND, SAVE_COMMAND, SPLIT_DOWN_COMMAND, SPLIT_RIGHT_COMMAND, UNDO_COMMAND} from "./commands";
+import {CLOSE_COMMAND, CLOSE_OTHERS_COMMAND, FIND_COMMAND, REDO_COMMAND, REOPEN_WITH_COMMAND, REPLACE_COMMAND, REVERT_COMMAND, SAVE_ALL_COMMAND, SAVE_COMMAND, SPLIT_DOWN_COMMAND, SPLIT_RIGHT_COMMAND, UNDO_COMMAND} from "./commands";
 
 import {TOGGLE_TOOLBAR_COMMAND} from "./editing-commands";
 import {editorState} from "./state";
@@ -20,6 +20,8 @@ export const EDITOR_TITLEBAR_MENU_ITEMS: ReadonlyArray<{readonly id: string; rea
     item("close-others", {group: "file", section: "3_close", order: 2, command: CLOSE_OTHERS_COMMAND}),
     item("undo", {group: "edit", section: "1_undo", order: 1, command: UNDO_COMMAND}),
     item("redo", {group: "edit", section: "1_undo", order: 2, command: REDO_COMMAND}),
+    item("find", {group: "edit", section: "2_find", order: 1, command: FIND_COMMAND}),
+    item("replace", {group: "edit", section: "2_find", order: 2, command: REPLACE_COMMAND}),
     item("split-right", {group: "view", section: "3_editor", order: 1, command: SPLIT_RIGHT_COMMAND}),
     item("toggle-toolbar", {group: "view", section: "3_editor", order: 10, command: TOGGLE_TOOLBAR_COMMAND, toggled: editorState.key("toolbarVisible")}),
     item("split-down", {group: "view", section: "3_editor", order: 2, command: SPLIT_DOWN_COMMAND}),

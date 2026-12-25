@@ -1248,3 +1248,107 @@ describe("表情的大图预览（docs/specs/agent/stickers.md 输出 46）", ()
         expect(dialog.querySelector("[data-image-preview-copy] button")?.getAttribute("aria-label")).toBe("复制写法");
     });
 });
+
+describe("章内查找与替换", () => {
+    const field = (name: string): HTMLInputElement => {
+        const found = document.querySelector<HTMLInputElement>(`input[data-markdown-find-field="${name}"], [data-markdown-find-field="${name}"] input`);
+        if (found === null) throw new Error(`没有 ${name} 输入框`);
+        return found;
+    };
+    const type = async (name: string, text: string): Promise<void> => {
+        const input = field(name);
+        input.value = text;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+    };
+    const press = async (target: Element, key: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> => {
+        const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init});
+        target.dispatchEvent(event);
+        await nextTick();
+        return event;
+    };
+    const status = (): string => document.querySelector("[data-markdown-find-status]")?.textContent ?? "";
+    const current = (editor: Editor): number => [...editor.view.dom.querySelectorAll(".nb-markdown-find")].findIndex((element) => element.classList.contains("nb-markdown-find-current"));
+    const show = async (handle: EditorControlHandle, replace = false): Promise<void> => {
+        handle.find?.({replace});
+        await waitUntil("查找框拿到焦点", () => document.activeElement?.closest("[data-markdown-find]") ?? null);
+    };
+
+    it("边打字边找，回车与 Shift+回车前后跳、到头接着另一端；Esc 收起、选中正看着的那一处、高亮撤掉", async () => {
+        const {editor, handle} = await opened("雾起了。雾很大。\n\n灯塔在雾里。\n");
+        await show(handle);
+        expect(document.activeElement).toBe(field("query"));
+        await type("query", "雾");
+        expect(status()).toBe("1 / 3");
+        await press(field("query"), "Enter");
+        expect([status(), current(editor)]).toEqual(["2 / 3", 1]);
+        await press(field("query"), "Enter", {shiftKey: true});
+        await press(field("query"), "Enter", {shiftKey: true});
+        expect(status()).toBe("3 / 3");
+        await type("query", "没有的字");
+        expect(status()).toBe("没有找到");
+        await type("query", "灯塔");
+        expect((await press(field("query"), "Escape")).defaultPrevented).toBe(true);
+        const {from, to} = editor.state.selection;
+        expect(editor.state.doc.textBetween(from, to)).toBe("灯塔");
+        expect(editor.view.dom.querySelector(".nb-markdown-find")).toBeNull();
+        expect(editor.view.hasFocus()).toBe(true);
+    });
+
+    it("组字中的回车归输入法，不跳", async () => {
+        const {handle} = await opened("雾一。雾二。\n");
+        await show(handle);
+        await type("query", "雾");
+        await press(field("query"), "Enter", {isComposing: true});
+        expect(status()).toBe("1 / 2");
+    });
+
+    it("替换一处、全部替换都进正文并交给文档；刚换完在查找框里按 Ctrl+Z 撤的是正文里的替换", async () => {
+        const {handle, binding} = await opened("雾一。雾二。雾三。\n");
+        await show(handle, true);
+        await type("query", "雾");
+        await type("replacement", "霾");
+        await press(field("replacement"), "Enter");
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("霾一。雾二。雾三。\n");
+        expect(status()).toBe("1 / 2");
+        const all = document.querySelector<HTMLElement>("[data-markdown-find-replace-all]");
+        all?.focus();
+        all?.click();
+        await nextTick();
+        expect(status()).toBe("换了 2 处");
+        // 按钮随之置灰，焦点不能掉到页面根。
+        expect(document.activeElement).toBe(field("replacement"));
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("霾一。霾二。霾三。\n");
+        await press(field("replacement"), "z", {ctrlKey: true});
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("霾一。雾二。雾三。\n");
+    });
+
+    it("焦点从查找框去了正文外面算离开（失焦时自动保存靠它），回正文不算", async () => {
+        const {editor, handle, wrapper} = await opened("雾一。\n");
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        cleanups.push(() => outside.remove());
+        await show(handle);
+        const before = wrapper.emitted("leave")?.length ?? 0;
+        editor.view.focus();
+        expect(wrapper.emitted("leave")?.length ?? 0).toBe(before);
+        await show(handle);
+        const again = wrapper.emitted("leave")?.length ?? 0;
+        outside.focus();
+        expect(wrapper.emitted("leave")?.length ?? 0).toBe(again + 1);
+    });
+
+    it("只读时没有替换那一行；正文里选着字就找它", async () => {
+        const {editor, handle, wrapper} = await opened("雾起了，灯塔亮了。灯塔。\n");
+        await wrapper.setProps({readonly: true});
+        editor.view.focus();
+        editor.commands.setTextSelection({from: 5, to: 7});
+        await show(handle, true);
+        expect(field("query").value).toBe("灯塔");
+        expect(status()).toBe("1 / 2");
+        expect(document.querySelector("[data-markdown-find-toggle], [data-markdown-find-replace]")).toBeNull();
+    });
+});

@@ -375,6 +375,12 @@
                 "redo": {
                     "title": "Redo"
                 },
+                "find": {
+                    "title": "Find"
+                },
+                "replace": {
+                    "title": "Replace"
+                },
                 "bold": {
                     "title": "Bold"
                 },
@@ -549,6 +555,9 @@
         "hasComments": {
             "reason": "The active editor has no comment margin"
         },
+        "canFind": {
+            "reason": "This tab has no text to search"
+        },
         "canFormat": {
             "reason": "Formatting is not available here"
         },
@@ -671,6 +680,7 @@
         "clipboardFailed": "Could not write to the clipboard",
         "undoUnsupported": "The current editor does not support undo",
         "redoUnsupported": "The current editor does not support redo",
+        "findUnsupported": "The current editor does not support find",
         "noPage": "There is no page {{id}}, or the plugin that provides it is not ready yet",
         "pageArgRequired": "Page {{id}} needs an argument to open",
         "pageArgUnexpected": "Page {{id}} does not take an argument",
