@@ -20,7 +20,7 @@ function world(events: Record<string, Statement[]>) {
     return {assembled, network: solveNetwork(assembled), repair: (ref: string) => repairStatement(assembled, ref, statements.get(ref)!, compiled, DEFAULT_FUZZY)};
 }
 
-describe("canon.time 输出 21：打架的说法各自改成多少解得开", () => {
+describe("canon.time 输出 23：打架的说法各自改成多少解得开", () => {
     // a 是 3 月 1 日，b 在 a 之后三天，b 又写着 3 月 10 日。
     const base = {a: [{kind: "date", year: 2025, month: "m3", day: 1, basis}], b: [{kind: "after", of: "a", gap: day(3), basis}, {kind: "date", year: 2025, month: "m3", day: 10, basis}]} satisfies Record<string, Statement[]>;
 

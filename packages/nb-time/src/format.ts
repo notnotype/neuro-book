@@ -50,6 +50,16 @@ export function periodOfRange(compiled: CompiledCalendar, lo: number, hi: number
     return best === null ? null : {period: best.period, day: best.day};
 }
 
+/**
+ * 一个范围的晚端算在哪一天（日序号）：正好停在跨零点的时段（深夜）结束的那一刻时算前一天，因为那段时间属于前一天的深夜。
+ * 只用在跨了几天的范围上；整个落在一个时段里的用 {@link periodOfRange}。
+ */
+export function lastDayOf(compiled: CompiledCalendar, hi: number): number {
+    const day = Math.floor(hi / compiled.ticksPerDay);
+    const within = hi - day * compiled.ticksPerDay + 1;
+    return (compiled.calendar.periods ?? []).some((period) => period.to < period.from && period.to > 0 && period.to * compiled.ticksPerHour === within) ? day - 1 : day;
+}
+
 const DEPTH: Readonly<Record<Level, number>> = {year: 0, month: 1, day: 2, hour: 3, minute: 4};
 
 /** 一个绝对时间拆到某一级。 */

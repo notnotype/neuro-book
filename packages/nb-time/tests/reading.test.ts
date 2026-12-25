@@ -315,3 +315,41 @@ describe("canon.time 输出 19：读出的说法", () => {
         }
     });
 });
+
+describe("canon.time 输出 19：持续、年龄与写明是哪件事的（作者打字时的读法）", () => {
+    const options = {calendar: ROYAL, basis, ref: REF} as const;
+    const events: Readonly<Record<string, readonly string[]>> = {最后的晚餐: ["c1"], 深夜敲门: ["c2", "c3"], 文化祭: ["c4"]};
+    const people: Readonly<Record<string, readonly string[]>> = {星瑕: ["e1"]};
+    const author = (text: string, bareGap = true) => readChineseTime(text, {...options, bareGap, findEvents: (name) => events[name] ?? [], findPeople: (name) => (name === null ? ["e1", "e2"] : (people[name] ?? []))}).map(({statement}) => {
+        const {quote, basis: _basis, ...rest} = statement;
+        expect(quote).toBe(text.trim());
+        return rest;
+    });
+    const lasts = (min: number, max: number, unit: string) => ({kind: "lasts", lasts: {min, max, unit}});
+
+    test("持续：写了“持续、整整、历时”的直接读成持续；光写一段间隔时先给持续、再给参照之后，不让挑的场合不读", () => {
+        expect(author("持续两年")).toEqual([lasts(2, 2, "year")] as never);
+        expect(author("整整三天")).toEqual([lasts(3, 3, "day")] as never);
+        expect(author("历时半年之久")).toEqual([lasts(6, 6, "month")] as never);
+        expect(author("两周后")).toEqual([{kind: "after", of: REF, gap: {min: 14, max: 14, unit: "day"}}] as never);
+        expect(author("两年")).toEqual([lasts(2, 2, "year"), {kind: "after", of: REF, gap: {min: 2, max: 2, unit: "year"}}] as never);
+        expect(author("两年", false)).toEqual([]);
+    });
+
+    test("年龄：没写名字给这件事里的每个人一种，写了名字只给他；连写的两个岁数读成范围；不认识的名字读不出", () => {
+        expect(author("十五岁那年")).toEqual([{kind: "age", who: "e1", years: {min: 15, max: 15}}, {kind: "age", who: "e2", years: {min: 15, max: 15}}] as never);
+        expect(author("星瑕十五六岁时")).toEqual([{kind: "age", who: "e1", years: {min: 15, max: 16}}] as never);
+        expect(author("路人十五岁")).toEqual([]);
+        expect(readChineseTime("十五岁那年", options)).toEqual([]);
+    });
+
+    test("写明是哪件事：间隔在前在后都认，名字里本来有“后”也认；对着结束的带 edge；找到两件给两种；找不到读不出", () => {
+        const day = (n: number) => ({min: n, max: n, unit: "day"});
+        expect(author("最后的晚餐之后三天")).toEqual([{kind: "after", of: "c1", gap: day(3)}] as never);
+        expect(author("在「文化祭」结束以后两天")).toEqual([{kind: "after", of: "c4", edge: "end", gap: day(2)}] as never);
+        expect(author("文化祭前一周")).toEqual([{kind: "before", of: "c4", gap: day(7)}] as never);
+        expect(author("文化祭三天后")).toEqual([{kind: "after", of: "c4", gap: day(3)}] as never);
+        expect(author("深夜敲门之后")).toEqual([{kind: "after", of: "c2"}, {kind: "after", of: "c3"}] as never);
+        expect(author("期末考之后三天")).toEqual([]);
+    });
+});

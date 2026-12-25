@@ -6,7 +6,7 @@
  */
 
 import {dateRange, type CalendarProblem, type CompiledCalendar, type DateParts} from "./calendar";
-import {periodOfRange} from "./format";
+import {lastDayOf, periodOfRange} from "./format";
 
 /** 第 1 天：写法同 `date` 说法的日期部分（可带纪），必须给到日；不带时段与时分。 */
 export type DayOne = Pick<DateParts, "era" | "year"> & {readonly month: string; readonly day: number};
@@ -76,6 +76,6 @@ export function dayNumbers(compiled: CompiledCalendar, dayOne: DayOne, lo: numbe
     // 跨零点的时段算在它开头的那一天，与历法写法（formatRange）一致：“第 3 天深夜”不写成“第 3 天到第 4 天”。
     const within = periodOfRange(compiled, lo, hi);
     if (within !== null) return {first, last: first, text: `第 ${String(first)} 天${within.period.name}`};
-    const last = dayOf(hi);
+    const last = Math.max(first, lastDayOf(compiled, hi) - Math.floor(start / compiled.ticksPerDay) + 1);
     return {first, last, text: last === first ? `第 ${String(first)} 天` : `第 ${String(first)} 天到第 ${String(last)} 天`};
 }
