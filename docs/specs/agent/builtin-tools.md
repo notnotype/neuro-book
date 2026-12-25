@@ -41,13 +41,13 @@ owners:
 | `nbook.agent.edit-replace` | `edit` | 写 | exclusive | `path`、`old_string`、`new_string`、`replace_all?` |
 | `nbook.agent.grep` | `grep` | 读 | shared | `pattern`、`path?`、`glob?`、`ignoreCase?`、`context?`（0 到 10）、`limit?`（1 到 500，缺省 100） |
 | `nbook.agent.glob` | `glob` | 读 | shared | `pattern`、`path?`、`limit?`（1 到 1000，缺省 200） |
-| `nbook.agent.shell` | `shell` | 执行（[`agent/permissions.md`](permissions.md) 输出 17） | exclusive | `command`、`timeout?`（秒，1 到 3600，缺省 300） |
+| `nbook.agent.shell` | `shell` | 执行（[`agent/permissions.md`](permissions.md) 输出 17） | exclusive | `command`、`cwd?`（本机绝对路径或资源地址）、`timeout?`（秒，1 到 3600，缺省 300） |
 | `nbook.agent.switch-mode` | `switch_mode` | 读（自己问用户，见 [`agent/modes.md`](modes.md) 输出 8） | exclusive | `mode`：`normal`、`discuss`、`plan` |
 | `nbook.agent.ask` | `ask` | 读 | exclusive | `questions`：1 到 4 题，每题 `question`、`header?`、`options`（2 到 4 个，`label`、`description?`）、`multiSelect?` |
 | `nbook.agent.ask-form` | `ask` | 读 | exclusive | 同上，每题多一个 `form?`（JSON Schema） |
 
 - 两条 `edit` 给模型的名字相同，Profile 只绑一条，由 Profile 选（主创绑 replace，[`builtin-profiles.md`](builtin-profiles.md)）；同一会话绑了两条按 [`harness/runtime.md`](../harness/runtime.md) 输出 15 处理。
-- 输入的地址接受单数与全局两种写法，规则同 [`agent.resources`](resources.md) 输出 1。
+- 输入的地址接受单数、全局与本机绝对路径三种写法，规则同 [`agent.resources`](resources.md) 输出 1、25；相对路径与 `~` 不收。
 - `grep`、`glob` 的 `path` 缺省是 `shell` 的工作目录。
 - 工具说明用中文；`edit` 引擎的英文文字原样（[ADR 0034](../../adr/0034-language-policy.md)）。
 
@@ -55,7 +55,7 @@ owners:
 
 共同：
 
-1. **地址的写法。** 工具结果里出现的地址（文件头、目录列表、搜索结果、`edit` 的文件名、全文的链接）按下面的写法给出，全局地址在 fork 或换 Profile 后仍指向同一个文件。工具结果里的地址——文件头、目录列表、搜索结果、`edit` 的文件名与部分失败的逐文件列表（输出 13、14）、`read` 在嵌套调用里结构化值的 `address`（输出 30）、审批向导预览的文件地址（输出 26）、压缩后放回的文件头——主项目的文件写成 `project://<路径>`，其余仍是全局地址。失败结果里的地址（含文件服务的失败说明）同样按这个写法。同一棵会话树（fork、子代理）里的 `project://` 都指同一个文件。
+1. **地址的写法。** 工具结果里出现的地址（文件头、目录列表、搜索结果、`edit` 的文件名、全文的链接）按下面的写法给出，全局地址在 fork 或换 Profile 后仍指向同一个文件。工具结果里的地址——文件头、目录列表、搜索结果、`edit` 的文件名与部分失败的逐文件列表（输出 13、14）、`read` 在嵌套调用里结构化值的 `address`（输出 30）、审批向导预览的文件地址（输出 26）、压缩后放回的文件头——主项目的文件写成 `project://<路径>`，作品以外的本机文件写绝对路径，其余仍是全局地址。失败结果里的地址（含文件服务的失败说明）同样按这个写法。同一棵会话树（fork、子代理）里的 `project://` 都指同一个文件。
 2. **失败。** 失败的结果在 `details.code` 给码，不按文字判断；文字是写给模型看的，界面给用户的一句按码另写（[`conversation.md`](conversation.md) 输出 77）。工具工厂的 `services` 见 [`agent.contributions`](contributions.md)。
 3. **写入的来源。** `write`、`edit` 写入的来源是这个会话并带这次调用的条目 id，同一次调用里的写入成一个操作分组（[`agent.resources`](resources.md) 输出 10）。工具中止时进行中的写入随之取消。
 4. **全文。** 全文的文件名由宿主生成，同一会话里不重名；单个至多 64 MiB，超出时停止写，文件末尾与工具结果都注明；Agent 不能写 `artifacts/`。保存失败不影响工具结果，结果注明“全文没能保存”与原因。
@@ -74,7 +74,7 @@ owners:
 
 `edit`：
 
-10. **目标。** 目标必须是合法的资源地址且已存在。任何目标是裸路径、相对路径或未登记的方案，或者这次调用有删除、移动操作，整次拒绝，什么都不读不写。目标不存在为 `not-found`，结果提示新建要用 `write`。
+10. **目标。** 目标必须是合法的资源地址或本机绝对路径，且已存在。任何目标是相对路径、`~` 开头或未登记的方案，或者这次调用有删除、移动操作，整次拒绝，什么都不读不写。目标不存在为 `not-found`，结果提示新建要用 `write`。
 11. **写回。** 写回时核对这次调用里读到的基线：被别人改了得 `conflict`，不覆盖。超过 32 MB 的目标为 `too-large`。
 12. **引擎的结果。** 引擎的失败码为 `edit-<errorKind>`（例如 `edit-no_match`、`edit-unseen_lines`），写回时文件服务的失败保留它自己的码。没看过的行、陈旧的行锚按引擎的规则拒绝。
 13. **部分失败。** 多文件中途失败时，已写成的文件不回退；结果在引擎文字后列出每个文件的地址（主项目的文件写 `project://`，其余是全局地址，见输出 1）、已写入或失败、失败码，模型能看到哪些已经改了。
@@ -88,7 +88,7 @@ owners:
 
 `shell`：
 
-18. **工作目录。** 有主项目时是 `project://` 的真实路径，没有时是 `session://` 的真实路径（第一次用时建好）。
+18. **工作目录。** 参数 `cwd` 给了就从那里执行，只管这一次；收本机绝对路径与资源地址。不存在为 `not-found`，不是目录为 `not-a-directory`，相对路径为 `invalid-address`，这几种命令都不执行。没给时，有主项目是 `project://` 的真实路径，没有时是 `session://` 的真实路径（第一次用时建好）。文件工具对 `.nbook/` 的保护管不到命令。
 19. **地址替换。** 命令里直接写出的地址换成真实路径：只认已登记的方案与单数写法，方案前一个字符不能是字母、数字或 `-`、`_`；`https://` 与未登记的方案不动。引号外，地址到空白或 `;|&<>()` 结束，`\` 转义的字符算地址的一部分，替换后整段单引号包起；引号内到同种引号结束，替换后按所在引号编码。地址末尾的 `/` 替换后补回。不存在的目标从最近的已存在祖先（至多到方案根）接上余下的段；虚拟方案的根不算祖先，这时为 `not-found`；虚拟根与换不成真实路径的在执行前报错，这时命令不执行。heredoc、变量拼接、命令替换里的地址不保证替换。
 20. **环境。** 继承服务端环境，另加 `NBOOK_PROJECT`（没有主项目时不设）与 `NBOOK_SESSION`，值是真实路径。
 21. **输出。** 结果是输出窗口、退出码与是否超时或被中止；窗口放不下全部输出时附全文的全局地址，可用 `read` 分页读；放得下就不留全文。
@@ -167,6 +167,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts`（`tes
 ## 证据
 
 - 批准依据：[w00032 t12](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/README.md) 的决定与[第四稿计划](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/plan.md)；开发者 2026-11-04 批准晋升为 `implemented`；`ask` 与审批预览见 [w00032 t17](../../../.agents/works/w00032-agent-integration/tasks/t17-conversation-ui/README.md)，开发者 2026-11-05 批准。；`ask-expired`（输出 25，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。；`shell` 不判只读、总按执行依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-12-01 选“`shell` 一律不算只读”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。；工具结果里主项目的文件写 `project://`（输出 1、实现合同的 `edit` 条）依据开发者 2026-12-03 在 [w00043 t32](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/README.md) 的决定，逐句核对见 w00043 t32 的 [`evidences/promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-check.txt)，补测见同目录 [`promotion-tests.txt`](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/evidences/promotion-tests.txt)。
+- 批准依据：输入的本机绝对路径、输出 10、18 的 `cwd`依据开发者 2026-12-25 的决定（解除 Agent 与 Bot 的多余限制，“全套放开”），经 Orca 协调者转达。
 - 实现入口：[`backend/builtin/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/index.ts)、[`preview.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/preview.ts)、[`texts.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/texts.ts)；nb-harness 的 [`kit/tools/index.ts`](../../../packages/nb-harness/src/kit/tools/index.ts)、[`read.ts`](../../../packages/nb-harness/src/kit/tools/read.ts)、[`image.ts`](../../../packages/nb-harness/src/kit/tools/image.ts)、[`write.ts`](../../../packages/nb-harness/src/kit/tools/write.ts)、[`edit.ts`](../../../packages/nb-harness/src/kit/tools/edit.ts)、[`search.ts`](../../../packages/nb-harness/src/kit/tools/search.ts)、[`shell.ts`](../../../packages/nb-harness/src/kit/tools/shell.ts)、[`shell-address.ts`](../../../packages/nb-harness/src/kit/tools/shell-address.ts)、[`ask.ts`](../../../packages/nb-harness/src/kit/tools/ask.ts)、[`preview.ts`](../../../packages/nb-harness/src/kit/tools/preview.ts)；主项目写 `project://` 的 `present` 由 [`backend/resources.ts`](../../../packages/neuro-book/src/plugins/agent/backend/resources.ts) 给出，nb-harness 的 [`kit/files/index.ts`](../../../packages/nb-harness/src/kit/files/index.ts) 的 `shown`、`shownText` 换写，同一棵会话树靠 [`kernel/session/session.ts`](../../../packages/nb-harness/src/kernel/session/session.ts) 的 fork 与 [`backend/subagents/tools.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/tools.ts) 带上会话头的 `project`
 - 合同测试：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)（真实服务端内核、真实文件、真实 brush、本机的 OpenAI 兼容端点）、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（真实项目子进程，主项目写 `project://`：文件头、`details.files`、搜索、目录根、失败文字）、[`session-tree-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-tree-project.test.ts)（主会话、fork 与子代理读同一个 `project://` 文件）；nb-harness 的 [`kit/tools/`](../../../packages/nb-harness/src/kit/tools/) 下各工具的测试（本机参考实现 `localFiles`）；`shell` 总按执行：[`permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（`ask`、`allow-writes` 下 `ls` 也问）；输出 9 的共用根与 `stale-write`：nb-harness 的 [`shared-writes.test.ts`](../../../packages/nb-harness/src/kit/tools/shared-writes.test.ts)
 - Smoke：[`builtin-tools.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts)（`test:llm`，真实模型）
