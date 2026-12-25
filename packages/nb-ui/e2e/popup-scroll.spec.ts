@@ -271,7 +271,7 @@ test("QuickPick：长列表截断；过滤后变短，滑块与渐隐跟着消�
     const listbox = page.getByRole("listbox");
     await settled(page.getByRole("dialog"));
     const viewport = page.locator(".nb-ui-popover-scroll").filter({has: listbox});
-    expect(Math.abs(await cutOffset(viewport))).toBeLessThanOrEqual(1);
+    expect(Math.abs(await cutOffset(viewport, 9))).toBeLessThanOrEqual(1);
     await expect(page.locator("[data-popup-scrollbar-thumb]")).toBeVisible();
     await expect(viewport).toHaveClass(/nb-ui-popover-scroll-fade-bottom/);
 
