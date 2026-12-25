@@ -12,6 +12,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 设置的“外部 Agent”页多了 Codex 一段：能不能用、版本、登录的账号与套餐、新对话默认的模型与思考等级、剩余额度。额度由你电脑上的 Codex 自己去取，NeuroBook 不读它的登录凭据。
 - 资源管理器的“会话”里能看到子会话了：展开派过子会话的主会话，第一行是收着的“子会话”，点开逐级看各个子会话和它们的文件。对话切到某个子会话时，列表会自动展开并定位到它（[#277](https://github.com/notnotype/neuro-book/issues/277)，参考 [@Danieldexter](https://github.com/Danieldexter) 的实现）。
 
+### 改动
+
+- 打开很长的对话快多了：先显示最近几轮，其余在后台补齐，更早的往上翻时再接着出，正在读的位置不动。补齐之前先不能发送、答复或改写历史，免得漏掉更早的待答事项（[#276](https://github.com/notnotype/neuro-book/issues/276)，参考 [@Danieldexter](https://github.com/Danieldexter) 的实现）。
+
 ### 修复
 
 - 手机宽度下，点活动栏或入口能打开放不下而被自动收起的侧栏与对话：它临时盖住编辑区，选中文件或点“返回正文”就回到编辑器，窗口放宽后恢复原来的布局（[#283](https://github.com/notnotype/neuro-book/issues/283), [#284](https://github.com/notnotype/neuro-book/pull/284) by [@Danieldexter](https://github.com/Danieldexter)）。

@@ -10,10 +10,10 @@
  * 用 `bun test` 跑真实的服务端（`agentWorld`），所以这里不导入 `.vue`。
  */
 
-import {computed, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, ref, shallowRef, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
-import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
+import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
@@ -144,6 +144,12 @@ const HOST_TRIGGERS: readonly string[] = ["@", "/", "$"];
 const DRAFT_SAVE_DELAY_MS = 500;
 /** 上方向键最多翻多少条。 */
 const RECALL_LIMIT = 50;
+/** 打开时第一页取的事件数：够凑出最近几轮，又能很快回来先画。 */
+const FIRST_PATH_PAGE = 128;
+/** 之后每页的事件数：取大些，少几次往返；服务端另按字节封顶。 */
+const PATH_PAGE = 1_000;
+/** 一次放进视图的消息数的下限（`startFor`）。 */
+const VISIBLE_STEP = 40;
 /** 写明作品的全局地址的前缀（`projects://<项目 id 或短名>/…`）。 */
 const PROJECTS_PREFIX = "projects://";
 const ROLE_STATUS_KEYS = {
@@ -408,8 +414,18 @@ type Current = {
     chain: Promise<void>;
     /** 这个会话打开失败的说明。 */
     failed: {readonly code: string} | null;
-    /** 快照和路径还没到：视图显示加载中，不说“还没有消息”。 */
+    /**
+     * 快照和整条路径还没到齐：视图显示加载中，不说“还没有消息”。路径从最近处往回取，到齐之前转录器里可能已有最近的几轮，
+     * 只供阅读：更早的待答事项、编辑目标与能不能接着跑都还不知道，所以凡是要看整条路径的动作都等它变成 false。
+     */
     loading: boolean;
+    /**
+     * 视图从哪条消息开始画；更早的已经在转录器里，读者往上翻时再放进视图。`undefined` 是还没定（取最近一段），`null` 是从头画。
+     * 定下以后不随新回复往后挪；重取路径后这条还在就沿用，不在了（切到别的分支）再取最近一段。
+     */
+    firstVisible: string | null | undefined;
+    /** 正在把更早的一段放进视图（`history.loadPrevious`）。 */
+    historyLoading: boolean;
     /** 树上的分叉；空闲时取，运行中不会变。 */
     branchPoints: readonly BranchPoint[];
     /** 后代与它们的进度（`treeChanged` 推整份）：卡片、停靠区里后代的事项、`activeCalls` 都读它。 */
@@ -628,22 +644,83 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return null;
     }
 
-    /** 固定叶子分页取路径（打开、切分支时；回退后不能把各分支的日志接在一起）。 */
+    /**
+     * 固定叶子，从最近处往回分页取路径（打开、重连、切分支时；回退后不能把各分支的日志接在一起），到齐了才整份交给转录器。
+     * 打开时例外：凑到最近一次运行的开头就先交一次，让读者看到最近几轮，其余继续取。这时 `loading` 仍为 true，不开放要看整条路径的动作。
+     */
     async function loadPath(target: Current, leaf: string | null): Promise<boolean> {
-        const events: unknown[] = [];
-        let from = 0;
+        /** 已取到的事件，最近的一页在前；每页内按路径正序。 */
+        const pages: unknown[][] = [];
+        const whole = (): unknown[] => [...pages].reverse().flat();
+        let next = leaf;
+        let shown = false;
         for (;;) {
-            const page = await remote.path({sessionId: target.id, leaf, from});
+            const page = await remote.pathPage({sessionId: target.id, leaf: next, limit: pages.length === 0 ? FIRST_PATH_PAGE : PATH_PAGE});
+            if (current !== target) return false;
             if (!page.ok) return false;
+            const events: unknown[] = [];
             for (const item of page.value.items) {
                 const event = await eventOf(target.id, item);
+                if (current !== target) return false;
                 if (event !== null) events.push(event);
             }
-            if (!page.value.more) break;
-            from = page.value.next;
+            pages.push(events);
+            next = page.value.next;
+            if (next === null) break;
+            if (!target.loading || shown) continue;
+            const loaded = whole();
+            const start = loaded.findIndex((event) => (event as {type?: unknown}).type === "runStarted");
+            if (start < 0) continue;
+            shown = true;
+            target.transcript.applyPath(loaded.slice(start));
+            bump();
         }
-        if (current === target) target.transcript.applyPath(events);
+        target.transcript.applyPath(whole());
+        const messages = target.transcript.messages();
+        if (target.firstVisible !== null && !messages.some((message) => message.id === target.firstVisible)) target.firstVisible = startFor(messages, messages.length);
         return true;
+    }
+
+    /**
+     * 往前多放一段时从哪条开始：`end` 之前至少 `VISIBLE_STEP` 条，再退到一轮的开头，不把一轮切成两半（一轮很长时整轮都放进来）。
+     * 前面没有更早的就是 null。
+     */
+    function startFor(messages: readonly MessageView[], end: number): string | null {
+        let index = end - VISIBLE_STEP;
+        while (index > 0 && !startsTurnGroup(messages[index]!)) index -= 1;
+        return index > 0 ? messages[index]!.id : null;
+    }
+
+    /**
+     * 视图画的第一条在全部消息里的位置。未读线那条总在里面：有归属的会话一打开就要看得到“从这里起没看过”，积了几百条未读也一样。
+     */
+    function visibleFrom(target: Current, messages: readonly MessageView[]): number {
+        const first = target.firstVisible === undefined ? startFor(messages, messages.length) : target.firstVisible;
+        const start = first === null ? 0 : Math.max(0, messages.findIndex((message) => message.id === first));
+        const unread = unreadMark?.sessionId === target.id ? unreadMark.from ?? null : null;
+        const unreadAt = unread === null ? -1 : messages.findIndex((message) => message.id === unread);
+        return unreadAt < 0 ? start : Math.min(start, unreadAt);
+    }
+
+    /** 上次切出的那一段：消息和起点都没变就给同一个数组，视图不因此重算。 */
+    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly shown: readonly MessageView[]} | null = null;
+    function visibleMessages(all: readonly MessageView[], from: number): readonly MessageView[] {
+        if (visible?.all !== all || visible.from !== from) visible = {all, from, shown: from === 0 ? all : all.slice(from)};
+        return visible.shown;
+    }
+
+    /** 读者翻到顶上：把更早的一段放进视图。消息都在转录器里，不用再取。 */
+    async function showEarlier(target: Current): Promise<void> {
+        if (target.loading || target.historyLoading) return;
+        target.historyLoading = true;
+        bump();
+        // 等视图先按“正在加载”更新一次：它要在插入之前记下正在读的位置（nb-ui `useStreamScroll`），也靠这个状态的起落判断要不要接着放。
+        await nextTick();
+        if (current !== target) return;
+        const messages = target.transcript.messages();
+        target.firstVisible = startFor(messages, visibleFrom(target, messages));
+        target.historyLoading = false;
+        bump();
     }
 
     /** 快照交给视图，斜杠命令另存（nb-agent-ui 的快照不带它）。 */
@@ -930,7 +1007,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 交回是否成功。失败时说明只写给还在看这个会话的人。 */
     async function rewriteHistory(messageId: string, action: "retry" | "edit" | "branch", resend?: string): Promise<boolean> {
         const target = current;
-        if (target === null || rewriting) return false;
+        // 路径没到齐时算不准回退目标。
+        if (target === null || target.loading || rewriting) return false;
         rewriting = true;
         const fail = (code: string): false => {
             if (current === target) {
@@ -1253,7 +1331,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1300,13 +1378,18 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         /** 快照返回时 `early` 有多长：这之前的状态帧过时了，这之后的是快照之后的变化，不能丢（输出 5）。 */
         let staleUntil = 0;
         let live = false;
+        /** 打开途中重连过：`early` 可能缺帧。等打开做完再重取，免得两次取路径交错着改同一个转录器。 */
+        let resynced = false;
         const subscription = await remote.events.frames.subscribe({sessionId: id}, (frame) => {
             if (current !== target) return;
             if (live) take(target, frame);
             else early.push(frame);
         }, {
             // 重连期间丢的帧不补增量：按现在的快照与路径重建，正在生成的那条从下一个增量接着显示。
-            onResync: () => queueWork(target, () => refreshAfterResync(target)),
+            onResync: () => {
+                if (live) queueWork(target, () => refreshAfterResync(target));
+                else resynced = true;
+            },
             onEnd: (reason) => {
                 if (current !== target) return;
                 // 服务端换了进程走应用的重新加载页，这里不用再说一遍。
@@ -1364,6 +1447,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         early.forEach((frame, index) => {
             if (frame.type !== "status" || index >= staleUntil) take(target, frame);
         });
+        if (resynced) queueWork(target, () => refreshAfterResync(target));
         await target.chain;
         afterChange(target);
         if (current !== target) return;
@@ -2237,6 +2321,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return;
         }
         switch (action.type) {
+            case "history.loadPrevious":
+                if (target !== null) await showEarlier(target);
+                return;
             case "composer.draftChanged":
                 draftText = action.text;
                 // 原地改、版本不变：已挂着的输入框不重载（光标不跳），之后新挂的输入框（切场景、切模式）从这里取到最新的字。
@@ -2378,7 +2465,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await changeSettings({effort: null});
                 return;
             case "message.editStart": {
-                const message = current?.transcript.messages().find((item) => item.id === action.messageId);
+                if (target === null || target.loading) return;
+                const message = target.transcript.messages().find((item) => item.id === action.messageId);
                 if (message?.kind !== "user") return;
                 editing = {messageId: message.id, text: message.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join(""), loading: false};
                 bump();
@@ -2499,7 +2587,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 这个会话自己的事项（同步的阻塞、异步的停靠），加上后代等用户的事项（停靠，标来源；conversation.md 输出 34）。 */
     function pendingViews(target: Current): PendingInputView[] {
         const settings = (target.transcript.meta()?.settings ?? {}) as {approvalMode?: string};
-        const own = target.transcript.pending().map((item) => pendingView(item, {...(item.async === true ? {async: true as const} : {}), ...(settings.approvalMode === undefined ? {} : {approvalMode: settings.approvalMode})}, pendingDeps));
+        // 路径到齐之前不给自己的事项：最近几轮里看着没答的，不代表全部，先答了会漏掉更早的。后代的事项另有推送，照给。
+        const own = target.loading ? [] : target.transcript.pending().map((item) => pendingView(item, {...(item.async === true ? {async: true as const} : {}), ...(settings.approvalMode === undefined ? {} : {approvalMode: settings.approvalMode})}, pendingDeps));
         const descendants = target.tree.flatMap((child) => (child.pending ?? []).map((item) => pendingView(item, {source: {sessionId: child.id, name: child.name ?? deps.profiles().find((entry) => entry.key === child.profile)?.name ?? child.id, icon: child.profileIcon ?? "i-lucide-bot"}}, pendingDeps)));
         return [...own, ...descendants];
     }
@@ -2534,6 +2623,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const owned = target !== null && target.owner !== null;
         const identity = target?.owner === null || target?.owner === undefined ? null : deps.owners?.identity(target.owner) ?? null;
         const model = (meta?.model ?? null) as {ok: true; id: string; contextWindow: number; efforts: readonly string[]; reasoning?: ModelReasoning; effectiveEffort?: string | null; effortSource?: EffortSource | null; role?: string; defaultEffort?: string} | ({ok: false} & ModelFailure) | null;
+        const messages = target?.transcript.messages() ?? [];
+        const from = target === null ? 0 : visibleFrom(target, messages);
         const usage = target?.transcript.usage();
         const run = target?.transcript.run();
         // 归属插件的提醒（输出 74）：运行中照常显示、动作禁用（重新载入在运行中会被拒，与 /reload 一致）；动作在进行中时显示忙碌。
@@ -2594,7 +2685,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),
@@ -2602,7 +2693,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 retry: run.retry,
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
-            messages: target?.transcript.messages() ?? [],
+            messages: visibleMessages(messages, from),
+            // 打开失败时说明与重试在 `availability` 里，这里不再画一行加载。
+            history: target === null || target.failed !== null ? {hasMore: false, loading: false, error: null} : {hasMore: messages.length > 0 && (target.loading || from > 0), loading: messages.length > 0 && (target.loading || target.historyLoading), error: null},
             ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),
             branches: target === null || target === undefined ? {} : branchesOf(target).views,
             editing,
@@ -2629,10 +2722,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),
                 mode: modeOfCurrent(target ?? null),
-                resume: target?.transcript.continuable() ?? null,
+                resume: target === null || target.loading ? null : target.transcript.continuable(),
                 queued: target === null || target === undefined ? [] : [...target.transcript.queue().map((item) => queuedView(target, item)), ...noticeViews(target)],
                 draft,
-                recall: target === null || target === undefined ? [] : recallOf(target.transcript.messages()),
+                recall: target === null || target === undefined ? [] : recallOf(messages),
                 attachments: [...uploads].map(([localId, entry]) => (entry.state === "ready"
                     ? {localId, state: "ready" as const, target: entry.uploaded!.uri}
                     : entry.state === "failed" ? {localId, state: "failed" as const, error: entry.error ?? ""} : {localId, state: "uploading" as const})),

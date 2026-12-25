@@ -42,7 +42,7 @@ owners:
 | `page({project?, query?, cursor?, limit?, ids?})` | 读 | 按批取顶层会话，或按 id 取摘要（输出 34） |
 | `create({profile, initial?, project?})` | 写 | 建会话 |
 | `send`、`enqueue`、`edit`、`remove`、`resolve`、`start`、`abort`、`rewind`、`switchBranch`、`fork`、`compact`、`changeSettings`、`changeProfile`、`setTitle`、`archive`、`resume`、`release` | 写 | 内核的指令，各带 `sessionId` 与 `commandId` |
-| `snapshot`、`log`、`rewindTargets`、`path`、`treeNodes`、`branchPoints`、`siblings`、`runResult`、`preview`、`diagnostics` | 读 | 内核的查询，各带 `sessionId` |
+| `snapshot`、`log`、`rewindTargets`、`path`、`pathPage`、`treeNodes`、`branchPoints`、`siblings`、`runResult`、`preview`、`diagnostics` | 读 | 内核的查询，各带 `sessionId` |
 | `eventChunk({sessionId, seq, index})`、`previewChunk({token, index})` | 读 | 分段读回大的事件与预览 |
 | `profiles()` | 读 | Profile 目录（[`agent/contributions.md`](contributions.md) 输出 7） |
 | `toolCatalog()` | 读 | 工具目录（同上输出 17） |
@@ -67,7 +67,8 @@ owners:
    - `log` 的条目是 `{kind: "event", event}` 或 `{kind: "oversized", seq, type, bytes}`；一条事件编码后超过 256 KiB 时是后者，`frames` 里的日志帧同样；每页按条数与编码后不超过 512 KiB 两者取小，`more` 照实给；
    - `eventChunk` 把整条事件按 JSON 编码后按 256 KiB 切段，`{text, last}`，调用方按序拼起来再解析；
    - `preview` 的结果是 `{kind: "inline", preview}` 或 `{kind: "oversized", token, bytes}`，大的经 `previewChunk` 同样分段读，令牌 5 分钟有效；两种都是 JSON 编码后的样子，工具声明里按参数算的 `effect`（函数）不在里面；
-   - `path` 按页读（`from` 是从根数起的下标，交回 `next`），`diagnostics` 按页读（`after` 是上一页最后一条诊断的 id，交回 `next`），按 `afterSeq`、`extension`、`level` 筛；诊断里的长文字截到 4 KiB；
+   - `path` 按页读（`from` 是从根数起的下标，交回 `next`）；`pathPage` 从 `leaf`（缺省当前叶子）往根读一页，条目仍按路径正序，`limit` 缺省 128、至多 2,000 条，另按编码后的大小封顶（从最近的事件算起），`next` 是下一页的 `leaf`，null 表示到根，`leaf` 不是这个会话的路径节点时得 `unknown-node`；读一页只走这一页的事件，不重走整条路径；
+   - `diagnostics` 按页读（`after` 是上一页最后一条诊断的 id，交回 `next`），按 `afterSeq`、`extension`、`level` 筛；诊断里的长文字截到 4 KiB；
    - 快照、运行结果、回退目标、兄弟节点不分页，编码后超过 512 KiB 时得 `result-too-large`。
 10. **发起任务。** `startTask` 用 `task-<taskId>` 作会话 id 建会话，再以 `taskId` 作 `commandId` 发一次 `send`（空闲时同时开始运行；发出者是调用方，经远程是用户，经 `agentKey` 按调用方盖章（输出 21）），返回 `{sessionId, runId}`，不等运行结束；结果从 `runResult` 取，运行结束时 `frames` 里有 `runEnded`。`taskId` 是调用方生成的 UUID。
 11. **任务的幂等。** 同一个 `taskId` 重发得到同一个 `{sessionId, runId}`，服务端重启后也一样；会话已建、`send` 前失败的，重发补上 `send`。会话已存在但 Profile、项目或 `background` 与这次的参数不同，或同一个 `commandId` 带了不同的输入，得 `task-conflict`。

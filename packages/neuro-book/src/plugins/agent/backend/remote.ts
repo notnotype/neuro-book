@@ -320,6 +320,19 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const {items, cut} = pageOfItems(events.slice(from));
             return {items, more: cut, next: from + items.length};
         }, (code) => context.fail(code as "open-failed")) as never,
+        pathPage: async ({sessionId, leaf, limit}, context) => {
+            try {
+                const page = await view(sessionId).pathPage({...(leaf === undefined ? {} : {leaf}), ...(limit === undefined ? {} : {limit})});
+                if (page === null) return context.fail("unknown-node");
+                // 从最近的事件开始按字节取，不能先截掉页尾。字节截断时沿最早保留事件的父节点接着读。
+                const {items, cut} = pageOfItems([...page.events].reverse());
+                const next = cut ? page.events[page.events.length - items.length]!.parent : page.next;
+                return context.ok({items: items.reverse(), next});
+            } catch (error) {
+                if (error instanceof SessionUnavailable) return context.fail(error.code as "open-failed");
+                throw error;
+            }
+        },
         treeNodes: ({sessionId, afterSeq}, context) => whole(async () => {
             const page = await view(sessionId).treeNodes(afterSeq === undefined ? undefined : {afterSeq});
             // 内核按个数分页，通道按字节：中文标签 2,000 个节点就超了。多出来的放下一页，游标跟着往回收。

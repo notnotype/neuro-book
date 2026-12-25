@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `SessionQueries.pathPage({leaf?, limit?})`：从指定叶子往根分页读路径，每页内仍按路径正序，`next` 是下一页的叶子。长会话可以先读最近一段，不用每次取整条 `path()`。自己实现 `SessionQueries` 的要补上这个方法。
+
 ## [0.5.0] - 2026-12-23
 
 ### 不兼容的改动

@@ -54,7 +54,9 @@ owners:
 
 ### 对话
 
-5. 打开会话：先订阅 `frames` 并缓存；取 `snapshot`，得 `head`、`leaf` 与会话级基线；固定这个 `leaf` 分页取 `path`；处理缓存，seq 不大于 `head` 的日志帧丢掉，`snapshot` 返回之前的状态帧丢掉。内联放不下的事件经 `eventChunk` 拼回，按 seq 保序。收到 `leafChanged` 按新叶子重取路径，不把各分支的日志接在一起。重连后（`onResync`）按现在的快照与路径整份重建：比按 seq 用 `log` 补（[`sessions.md`](sessions.md) 输出 8）多读一次路径，但回退、切分支不用另外处理。
+5. 打开会话：先订阅 `frames` 并缓存；取 `snapshot`，得 `head`、`leaf` 与会话级基线；固定这个 `leaf`，用 `pathPage` 从最近处往回分页取路径；到齐后处理缓存，seq 不大于 `head` 的日志帧丢掉，`snapshot` 返回之前的状态帧丢掉。内联放不下的事件经 `eventChunk` 拼回，按 seq 保序。收到 `leafChanged` 按新叶子重取路径，不把各分支的日志接在一起。重连后（`onResync`）按现在的快照与路径整份重建：比按 seq 用 `log` 补（[`sessions.md`](sessions.md) 输出 8）多读一次路径，但回退、切分支不用另外处理；打开途中重连的，等打开做完再重建。
+   - 先看到最近的：凑齐一次运行的开头就先显示最近几轮，其余在后台接着取。补齐之前对话只供阅读：输入框同加载中、不能发送，本会话的待答事项不给（后代的照给），不能编辑、重试、从此处分支，不出“继续”；补齐后一起放开。取不到其余的页时是打开失败，可以重试。
+   - 历史分段画：打开时画最近至少 40 条消息，起点退到一轮的开头；未读线（输出 55）的那条总在里面。翻到顶上（`history.loadPrevious`）再放一段，正在读的位置不动（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“历史与滚动”）。新回复、重连重建都不收回已经放出来的；切到的分支里没有原来的起点时重新取最近一段。输入历史与改写历史仍按整条路径算。
 6. 发送走 `send`，运行中走 `enqueue`（回车补充说明，Ctrl/⌘ 加回车稍后发送）；待发消息显示在待处理区的待发消息列表里，能删，能取出到输入框改了再发。用户消息先乐观显示；明确被拒时撤掉，文字放回输入框并说明原因；连接断开、结果未知时标出来，可以重发或移除。停止走 `abort{keepQueue: true}`，待发消息留着；状态栏显示“正在停止”和用时，超过 10 秒提示工具没有响应，以快照的状态收口。停止的第二个选项与乐观消息见输出 49。
 7. 模型与推理档选的是这个会话的设置（`changeSettings` 的 `core.model`、`core.effort`）。选择器（[`ui/agent-conversation-view.md`](../ui/agent-conversation-view.md) 的“带角色的选择器”）列“跟随默认”（`core.model: null`）、模型角色（`core.model: "role:<id>"`，[`models/service.md`](../models/service.md) 输出 8）与启用、可用、有凭据的模型；当前选中的不合格也列出并标“不可用”。实际模型、窗口、推理档来自快照的 `model`（会话没选档时，角色的默认档就是实际档，来源标“角色”，规则见 [`models/service.md`](../models/service.md) 输出 18）。模型服务不在时选择器隐藏。
 8. 审批模式菜单：每次先问（默认）、改稿放手、拿不准再问、都放手，写 `core.approvalMode`。“每次先问”的说明是“读取与只写会话自己目录的调用不问，其余每次都要批准”。新会话的初值在设置的“动手前先问”页定（[`agent/permissions.md`](permissions.md) 输出 22）。
