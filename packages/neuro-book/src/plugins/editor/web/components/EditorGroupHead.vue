@@ -224,6 +224,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 :model="titleModel!"
                 :identity="titleActions!.identity"
                 :more-label="t('area.moreActions')"
+                :return-focus="() => active"
                 data-editor-title-actions
                 data-no-drag
                 @run="(key: string) => emit('title-action', key)"
