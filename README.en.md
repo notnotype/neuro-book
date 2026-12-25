@@ -179,7 +179,7 @@ With no book open, you are in the study: how much you wrote today, the passage w
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/bookshelf.webp" />
-  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="The study: today’s word count, the last passage you worked on, a writing heatmap, and your books" />
+  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="The study: today’s word count, the last passage you worked on, and your books" />
 </picture>
 
 ## Why it works this way

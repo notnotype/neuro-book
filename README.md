@@ -177,7 +177,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/bookshelf.webp" />
-  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="书房：今日字数、最近写到的段落、写作热力图与作品卡片" />
+  <img src="docs/images/readme/bookshelf.webp" width="100%" alt="书房：今日字数、最近写到的段落与作品卡片" />
 </picture>
 
 ## 为什么这么设计

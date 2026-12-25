@@ -77,6 +77,13 @@ const prose = (page: Page): Locator => page.locator("[data-editor-prose]:visible
 async function chapter(page: Page, title: string, text: string): Promise<void> {
     await shell(page).getByText(title).first().click();
     await prose(page).filter({hasText: text}).waitFor();
+    // 打开作品时自带的欢迎页签与画面无关，关掉。
+    const welcome = page.getByRole("tab", {name: "欢迎", exact: true});
+    if (await welcome.count() > 0) {
+        await welcome.first().click({button: "middle"});
+        await welcome.first().waitFor({state: "detached"});
+    }
+    await prose(page).filter({hasText: text}).waitFor();
 }
 
 /** 选中正文里的一句：直接设 DOM 选区，编辑器经 selectionchange 跟上。 */
@@ -134,11 +141,12 @@ async function causalTab(page: Page, tab: string): Promise<void> {
 
 async function openEntry(page: Page, name: string): Promise<void> {
     await scene(page, "canon");
-    const row = (text: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${text}`, "u")}).first();
+    const row = (text: string): Locator => page.locator("[data-tree-id]:visible").filter({hasText: new RegExp(`^${text}`, "u")}).first();
     await row("人物").waitFor();
     if (await row("人物").getAttribute("aria-expanded") !== "true") await row("人物").locator("[data-tree-toggle]").click();
     await row(name).click();
-    await page.locator("[data-entry-page]").waitFor();
+    // 条目页先出外壳再读数据，数值带出来才算读完。
+    await page.locator("[data-entry-page] [data-telemetry-cell]").first().waitFor();
 }
 
 const SHOTS: readonly Shot[] = [
@@ -160,7 +168,7 @@ const SHOTS: readonly Shot[] = [
             await chapter(page, "用钱说话", "星瑕决定从第二条开始");
             await frame(2);
             await scene(page, "canon");
-            await page.locator("[data-tree-id]").first().waitFor();
+            await page.locator("[data-tree-id]:visible").first().waitFor();
             await frame(1.6);
             await scene(page, "causal");
             await beatNet(page).waitFor();
@@ -200,6 +208,8 @@ const SHOTS: readonly Shot[] = [
                 await frame(1.6);
             }
             await page.locator("[data-telemetry-cell]").filter({hasText: "存款"}).click();
+            // 浮层上半截是改数的表单，这里要看的是下面那几笔来历。
+            await page.getByText("演变来历", {exact: true}).evaluate((heading) => heading.scrollIntoView({block: "start"}));
             await frame(3);
         },
     },
@@ -271,24 +281,30 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "codex",
-        size: {width: 1120, height: 760},
+        size: {width: 1240, height: 840},
         async run(page, world) {
             await open(page, world);
+            await chapter(page, "用钱说话", "星瑕决定从第二条开始");
             await ide(page);
             await page.keyboard.press("Control+Shift+P");
             await page.keyboard.type("和 Codex 说话");
             await page.getByRole("option", {name: /和 Codex 说话/u}).first().click();
             const view = page.locator("[data-external-chats]");
-            await say(page, view, "读 manuscripts.binder/00002-用钱说话.md，这一章的钱数前后对得上吗？", CODEX_ANSWER.slice(0, 8));
+            await say(page, view, "读 manuscripts.binder/00002-用钱说话.md 这一章，钱数前后对得上吗？", CODEX_ANSWER.slice(0, 8));
         },
     },
     {
         name: "roleplay",
         async run(page, world) {
             await open(page, world);
-            await page.locator("[data-titlebar-scenes-more]").click();
-            const item = page.getByRole("menuitem", {name: "扮演"}).or(page.getByRole("menuitemcheckbox", {name: "扮演"}));
-            await item.click();
+            // 实验性的场景排在最后：场景条放不下时收在“更多场景”里。
+            const direct = page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.roleplay"]');
+            const more = page.locator("[data-titlebar-scenes-more]");
+            await direct.or(more).first().waitFor();
+            if (await more.isVisible()) {
+                await more.click();
+                await page.getByRole("menuitem", {name: "扮演"}).or(page.getByRole("menuitemcheckbox", {name: "扮演"})).click();
+            } else await direct.click();
             const dialog = page.getByRole("dialog");
             await page.locator("[data-rp-shelf] [data-rp-import]").click();
             const {buildCardPng, SAMPLE_CARD} = await import(join(APP, "../nb-tavern-card/src/testing/build-card.ts")) as typeof import("../../../packages/nb-tavern-card/src/testing/build-card");
@@ -314,12 +330,25 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "bookshelf",
+        size: {width: 1440, height: 700},
         async run(page, world) {
-            // 先各打开一次，书架上才有字数与“最近写到”。
+            // 接着写几句，案头才有今日字数与“最近写到”。
             await open(page, world);
             await chapter(page, "用钱说话", "星瑕决定从第二条开始");
+            await prose(page).click();
+            await page.keyboard.press("Control+End");
+            await page.keyboard.press("Enter");
+            await page.keyboard.insertText("夜里她把蛋糕盒的缎带解下来，绕在手指上，绕了三圈又松开。门缝底下的灯还亮着，星瑾没有睡。");
+            await page.keyboard.press("Control+s");
+            await page.locator("[data-workbench-shell]").getByText(/今日 [1-9]\d* 字/u).first().waitFor();
             await page.goto(world.url);
-            await page.locator("[data-shelf-cards] [data-project-title]").first().waitFor();
+            await page.locator("[data-shelf-cards] [data-book-card]").first().waitFor();
+            await page.getByText("绕在手指上").first().waitFor();
+            // 临时目录名换成用户机器上会看到的样子。
+            await page.locator("[data-shelf-create-card]").evaluate((card) => {
+                const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) (node as Text).data = (node as Text).data.replace(/\/\S+\/NeuroBook/u, "~/NeuroBook");
+            });
         },
     },
 ];
@@ -383,6 +412,8 @@ async function makeSamples(root: string): Promise<Samples> {
     const seed = join(APP, "e2e/support/seed-timeline.ts");
     if (!existsSync(seed)) return {projects, timeline: null};
     const book = JSON.parse(await run(["bun", seed, join(root, "时间轴")], APP)) as {projectId: string; ids: Record<string, string>};
+    const card = join(root, "时间轴", ".nbook/project.json");
+    await writeFile(card, JSON.stringify({...JSON.parse(await readFile(card, "utf8")) as object, title: "星瑕·二稿", description: "按时间轴重排的一稿。", color: "#4d6a48"}));
     return {projects: [...projects, {id: book.projectId, name: "timeline", directory: "时间轴"}], timeline: book.ids};
 }
 

@@ -57,12 +57,12 @@
 
   .sheet { position: absolute; overflow: hidden; background: var(--paper); border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); }
   .sheet img { position: absolute; display: block; max-width: none; }
-  /* 稿纸：从右边与上边出画，像摊在桌上的一页。 */
-  .manuscript { left: 574px; top: -14px; width: 740px; height: 500px; z-index: 1; }
+  /* 稿纸：从右边出画，像摊在桌上的一页。 */
+  .manuscript { left: 574px; top: 34px; width: 740px; height: 452px; z-index: 1; }
   .manuscript img { width: 1000px; left: -8px; top: 0; }
   /* 人物档案卡：压在稿纸左下角。 */
-  .dossier { left: 520px; top: 316px; width: 470px; height: 220px; z-index: 2; }
-  .dossier img { width: 880px; left: -236px; top: -62px; }
+  .dossier { left: 518px; top: 342px; width: 600px; height: 176px; z-index: 2; }
+  .dossier img { width: 800px; left: -184px; top: -75px; }
 
   svg { position: absolute; inset: 0; width: 1280px; height: 640px; overflow: visible; }
   .thread { fill: none; stroke: var(--crimson); stroke-width: 3; stroke-linecap: round; }
@@ -92,7 +92,7 @@
         headline: "From <em>words</em><br />to world.",
         lede: "An IDE for writing long novels. Your manuscript, canon, plot, and AI, all in the same book.",
         chapters: ["Ch. 1", "Ch. 2", "Ch. 3", "Ch. 4"],
-        branch: "The night that starts over",
+        branch: "That night, again",
       },
     };
     const params = new URLSearchParams(location.search);
