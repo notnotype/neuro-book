@@ -12,7 +12,7 @@ import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {PreviewWhen, TimePendingItem} from "@notnotype/nb-canon/schema";
 
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
-import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import {ENTRY_TYPES} from "../../shared/declarations";
 import {composeCreateFork, composeReorderBeat, composeUpdateFork, previewForkUntold} from "../../core/beats/beats";
@@ -53,12 +53,22 @@ export interface TimelineDeskInput {
     /** 开着的正文的地址。 */
     readonly activeDocument?: Readonly<Ref<string>> | undefined;
     readonly readonlyReason: ComputedRef<string | null>;
+    /** 没存的历法草稿放在哪里；不给时跟着页面一起丢。 */
+    readonly calendar?: CalendarDraftSlot | undefined;
 }
 
-/** 正在写哪一拍的时间：`from` 是要改的那一条，没有是加一条。 */
+/**
+ * 正在写哪一拍的时间：`from` 是要改的那一条，没有是加一条。世界一变快照就重读、说法都成了新对象，认它要比内容（`sameStatement`）；
+ * `at` 是打开时排第几，那一条被别处改掉以后编辑框留在原来的位置。
+ */
 export interface WhenDraft {
     readonly beat: string;
     readonly from: Statement | null;
+    readonly at?: number;
+}
+export interface LedgerDraft extends WhenDraft {
+    readonly from: Statement;
+    readonly at: number;
 }
 
 /** 分叉窗口：建（从哪一拍）或改（哪条线）。 */
@@ -175,21 +185,32 @@ export function useTimelineDesk(input: TimelineDeskInput) {
 
     /* ---------- 问题 ---------- */
     const problems = computed(() => frame.value?.model.problems.items ?? []);
-    const openProblem = ref<string | null>(null);
-    const problem = computed(() => problems.value.find((item) => problemKey(item) === openProblem.value) ?? null);
+    const openProblem = shallowRef<TimePendingItem | null>(null);
+    /** 对账页里正在改的那一句。 */
+    const ledgerDraft = shallowRef<LedgerDraft | null>(null);
+    const liveProblem = computed(() => {
+        const key = openProblem.value === null ? null : problemKey(openProblem.value);
+        return key === null ? null : (problems.value.find((item) => problemKey(item) === key) ?? null);
+    });
+    /** 那一项被别处解开、而作者正在这里改一句时，对账页留着：收起来会把打了一半的字一起丢掉。 */
+    const problem = computed(() => liveProblem.value ?? (ledgerDraft.value === null ? null : openProblem.value));
+    const settled = computed(() => problem.value !== null && liveProblem.value === null);
     const showProblem = (item: TimePendingItem | null): void => {
-        openProblem.value = item === null ? null : problemKey(item);
+        if (item === null || openProblem.value === null || problemKey(item) !== problemKey(openProblem.value)) ledgerDraft.value = null;
+        openProblem.value = item;
         if (item !== null) state.side = "problems";
     };
-    // 修好以后那一项不在了：对账页自己收起
-    watch(problem, (now) => {
-        if (now === null) openProblem.value = null;
+    // 修好以后那一项不在了：对账页自己收起；还在的换成新读到的那一份
+    watch([liveProblem, ledgerDraft], ([now, draft]) => {
+        if (now !== null) openProblem.value = now;
+        else if (draft === null) openProblem.value = null;
     });
 
     /* ---------- 写 ---------- */
     const writing = shallowRef<WhenDraft | null>(null);
     const fork = shallowRef<ForkTarget | null>(null);
-    const calendarOpen = ref(false);
+    /** 上次没存的历法草稿还在：一回来就接着改。 */
+    const calendarOpen = ref(input.calendar?.draft != null);
     const blocked = input.readonlyReason;
 
     async function write(label: string, on: string | null, compose: Parameters<PlotBeatsSharedStore["runWorldWrite"]>[0]["compose"]): Promise<WorldWriteOutcome> {
@@ -312,7 +333,7 @@ export function useTimelineDesk(input: TimelineDeskInput) {
         input, text, store, reads, state, snapshot, frame, failure, rereading, retry, blocked,
         line, lines, lineName, summaryOf, chaptersOfLine, setLine, openChapter, setChapterLine, createChapter,
         selected, beat, select, step, focus, reveal,
-        problems, problem, showProblem,
+        problems, problem, settled, ledgerDraft, showProblem,
         writing, fork, calendarOpen, editWhen, reorder, previewWhen, readWhen, whenOf, people, referenceFor,
         untoldFor, createFork, updateFork,
         scales, scale, naming, zoom, setScale, center, openDay, showSide,

@@ -9,7 +9,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import type {TimelineDesk} from "../../timeline/desk";
 import {problemBeats, problemKey} from "../../timeline/read";
-import {quoteOnly} from "../../timeline/when-edit";
+import {quoteOnly, sameStatement} from "../../timeline/when-edit";
 import type {TimelineJumps} from "../../timeline/jumps";
 import TimelineWhen from "./TimelineWhen.vue";
 
@@ -69,19 +69,36 @@ const ages = computed(() => desk.state.people.flatMap((id) => {
 const births = (who: string): readonly string[] => (desk.frame.value?.snapshot.changes ?? []).filter((item) => item.status !== "undone" && (item.when ?? []).some((statement) => statement.kind === "birth" && statement.who === who)).map((item) => item.id);
 const birthItems = (who: string): DropdownMenuItemData[] => births(who).map((id) => ({id, label: words.value.beatName(id, 24)}));
 
-const openWhen = (from: Statement | null): void => {
-    if (beat.value !== null) desk.writing.value = {beat: beat.value.id, from};
+const openWhen = (from: Statement | null, at = 0): void => {
+    if (beat.value !== null) desk.writing.value = {beat: beat.value.id, from, at};
 };
+/**
+ * 列出来的几句，正在改的那一句换成编辑框。编辑框的键固定，别处写入以后列表重排它也不重建，打过的字还在；它要改的那一句被别处
+ * 改掉时仍留在原来的位置。
+ */
+const rows = computed(() => {
+    const draft = writing.value;
+    const from = draft?.from ?? null;
+    const editing = from === null ? -1 : statements.value.findIndex((statement) => sameStatement(statement, from));
+    const seen = new Map<string, number>();
+    const listed = statements.value.map((statement, index) => {
+        const text = JSON.stringify(statement);
+        const nth = seen.get(text) ?? 0;
+        seen.set(text, nth + 1);
+        return {key: index === editing ? "writing" : `${text}#${String(nth)}`, statement, index, editing: index === editing, gone: false};
+    });
+    return from === null || editing >= 0 ? listed : listed.toSpliced(Math.min(draft?.at ?? 0, listed.length), 0, {key: "writing", statement: from, index: -1, editing: true, gone: true});
+});
 const items = (statement: Statement): DropdownMenuItemData[] => [
     {id: "change", label: t("time.beat.change"), iconClass: "i-lucide-pencil"},
     {id: "quote", label: t("time.beat.quoteOnly"), iconClass: "i-lucide-quote", disabled: quoteOnly(statement) === null, ...(statement.quote === undefined ? {title: t("time.beat.noQuote")} : {})},
     {id: "remove", label: t("time.beat.remove"), iconClass: "i-lucide-trash-2", tone: "danger"},
 ];
-const act = (id: string, statement: Statement): void => {
+const act = (id: string, statement: Statement, index: number): void => {
     const now = beat.value;
     if (now === null) return;
     const quoted = quoteOnly(statement);
-    if (id === "change") openWhen(statement);
+    if (id === "change") openWhen(statement, index);
     else if (id === "remove") void desk.editWhen(now.id, [{kind: "remove", from: statement}]);
     else if (quoted !== null) void desk.editWhen(now.id, [{kind: "replace", from: statement, to: quoted}]);
 };
@@ -120,16 +137,16 @@ const locked = computed(() => desk.blocked.value !== null || beat.value?.ghost =
 
         <section>
             <h4>{{ t("time.beat.said") }}</h4>
-            <ul v-if="statements.length > 0" class="tlb-statements">
-                <li v-for="(statement, index) in statements" :key="index" data-tl-statement>
-                    <TimelineWhen v-if="writing !== null && writing.from === statement" :desk="desk" :beat="beat.id" :from="statement" @close="desk.writing.value = null" />
+            <ul v-if="rows.length > 0" class="tlb-statements">
+                <li v-for="{key, statement, index, editing, gone} in rows" :key="key" data-tl-statement>
+                    <TimelineWhen v-if="editing" :desk="desk" :beat="beat.id" :from="statement" :gone="gone" @close="desk.writing.value = null" />
                     <template v-else>
                         <div>
                             <q v-if="statement.quote !== undefined">{{ statement.quote }}</q>
                             <span>{{ words.statement(statement) }}</span>
                             <small>{{ t(`time.basis.${statement.basis.kind}`) }}</small>
                         </div>
-                        <DropdownMenu v-if="!locked" :items="items(statement)" align="end" @select="(id: string) => act(id, statement)">
+                        <DropdownMenu v-if="!locked" :items="items(statement)" align="end" @select="(id: string) => act(id, statement, index)">
                             <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" :title="t('time.beat.more')" :aria-label="t('time.beat.moreOf', {statement: words.statement(statement)})" data-tl-statement-menu />
                         </DropdownMenu>
                     </template>

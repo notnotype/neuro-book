@@ -611,6 +611,29 @@ describe("plot.beats 失败码、整场拖动、标签/视角管理与建分叉�
         expect(composeUpdateFork(ctxOf(w), {fork: cut, name: "x"})).toMatchObject({ok: false, code: "not-found"});
     });
 
+    it("改分叉的带过去的值：没给就不动，空列表是一样都不带、不再补上缺省的，null 才交给内核照声明补", () => {
+        const w = new PlotWorld(["1", "2"]);
+        const xia = w.person("星瑕");
+        const jin = w.person("星瑾");
+        const cut = w.change({kind: "chapter", chapter: "1", key: 1}, {text: "平常的一天"});
+        const trigger = w.change({kind: "chapter", chapter: "2", key: 1}, {text: "钟响"});
+        const know = (entry: string) => ({entry, path: "know.知情"});
+        const made = apply(w, composeCreateFork(ctxOf(w), {text: "倒回去", name: "第二遍", cut, trigger, type: "rollback", who: xia}));
+        const fork = made.ids["tmp:fork"]!;
+        const carried = () => getBeat(w, fork).fork!.carry;
+        expect(carried()).toEqual([know(xia)]);
+
+        apply(w, composeUpdateFork(ctxOf(w), {fork, carry: []}));
+        expect(carried()).toEqual([]);
+        apply(w, composeUpdateFork(ctxOf(w), {fork, name: "第三遍", who: undefined, back: undefined, carry: undefined}));
+        expect(getBeat(w, fork).fork).toMatchObject({name: "第三遍", who: xia, carry: []});
+        apply(w, composeUpdateFork(ctxOf(w), {fork, carry: [know(jin)]}));
+        apply(w, composeUpdateFork(ctxOf(w), {fork, name: "第四遍"}));
+        expect(carried()).toEqual([know(jin)]);
+        apply(w, composeUpdateFork(ctxOf(w), {fork, carry: null}));
+        expect(carried()).toEqual([know(xia)]);
+    });
+
     it("合成一场 scene-join：各种非法条件逐一拒收", () => {
         const w = new PlotWorld(["1"]);
         const u = w.change({kind: "unscheduled"}, {text: "没先后"});

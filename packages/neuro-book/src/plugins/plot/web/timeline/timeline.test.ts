@@ -5,11 +5,18 @@
 
 import {describe, expect, test} from "bun:test";
 
-import {compileCalendar, DEFAULT_FUZZY} from "@notnotype/nb-time";
+import {compileCalendar, dayNumbers, DEFAULT_FUZZY} from "@notnotype/nb-time";
 import type {Calendar} from "@notnotype/nb-time";
 import type {TimelineRow, TimeRepairRow} from "@notnotype/nb-canon/schema";
 
+import type {WindowClose} from "nbook/shared/host";
+import {testTextPort} from "nbook/shared/testing/text-port";
+import {boundText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../../locales/zh-CN.json";
 import type {WorldLineSummary} from "../beats/canon-bridge";
+import {plotCatalogs} from "../text";
+import {guardCalendarDraft, newCalendarDraftSlot} from "./calendar-keep";
 import {dayLayout, landingOf} from "./day-layout";
 import {flowLayout, MAX_LANES, rowAt, visibleRows} from "./layout";
 import type {FlowInput, FlowUnitRow} from "./layout";
@@ -17,6 +24,7 @@ import {chainOf, ledgerOf, suggestion} from "./ledger";
 import {railLayout} from "./rail-layout";
 import {fetchTimeline, linesToRead} from "./read";
 import type {TimelineBeat, TimelineRead} from "./read";
+import {createTimeText} from "./time-text";
 
 const CALENDAR: Calendar = {
     version: 1, unit: "hour", hoursPerDay: 24, minutesPerHour: 60,
@@ -90,6 +98,12 @@ describe("版面", () => {
         expect(shown.at(-1)!.y + shown.at(-1)!.height).toBeGreaterThanOrEqual(4800);
         expect(rowAt(big.rows, long[1000]!.lo)).toMatchObject({lo: expect.any(Number)});
         expect(rowAt(big.rows, long[1000]!.lo)!.labels.some((label) => label.beat === "l1000")).toBe(true);
+    });
+
+    test("名字旁边要写什么随格子宽窄变：量宽时拿到的就是那一行的格宽", () => {
+        const asked = new Set<number>();
+        const [row] = units(layout([beat("a", day(1, 0, 3))], {measure: (_beat, cellWidth) => (asked.add(cellWidth), 60)}).rows);
+        expect([...asked]).toEqual([row!.cellWidth]);
     });
 
     test("粗一级的刻度：月刻度一年一行、年刻度十年一行、纪刻度一纪一行，同一拍都数得到", () => {
@@ -184,5 +198,51 @@ describe("世界线轨与读取", () => {
         const read = await fetchTimeline({canonRead} as never, {lines: ["main", "r"], who: []});
         expect(read).toMatchObject({ok: true, value: {version: 9}});
         if (read.ok) expect(read.value.lines.main!.rows.map((item) => item.change)).toEqual(["main", "main2"]);
+    });
+});
+
+describe("写日期", () => {
+    const dayOne = {era: "new", year: 1, month: "a", day: 1} as const;
+    const words = createTimeText({compiled, dayOne, fuzzy: DEFAULT_FUZZY, t: boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.plot": plotCatalogs}), "nbook.plot"), beat: () => null, person: () => null});
+
+    test("几天的范围停在夜里结束的那一刻：按历法写与写第 N 天是同一天", () => {
+        // 甲月 2 日夜里到 4 日夜里：夜里到次日 5 点
+        const [lo, hi] = [day(101, 0, 2) + 20, day(101, 0, 5) + 4];
+        expect(words.range(lo, hi, "date", true)).toBe("甲月 2 到 4 日");
+        expect(words.range(lo, hi, "n")).toBe("第 2 到 4 天");
+        expect(dayNumbers(compiled, dayOne, lo, hi)).toMatchObject({first: 2, last: 4});
+        expect(words.range(lo, hi + 1, "date", true)).toBe("甲月 2 到 5 日");
+        expect(words.range(day(101, 0, 9) + 20, day(101, 1, 2) + 4, "date", true)).toBe("甲月 9 日 到 乙月 1 日");
+        expect(words.range(Number.NEGATIVE_INFINITY, hi, "date", true)).toContain("4 日");
+        // 单独一个夜里照旧写时段；第一天里开始、收在当天夜里的不写成两天
+        expect(words.range(day(101, 0, 2) + 20, day(101, 0, 3) + 4, "date", true)).toBe("甲月 2 日 夜里");
+        expect(words.range(day(101, 0, 2), day(101, 0, 3) + 4, "date", true)).toBe("甲月 2 日");
+    });
+});
+
+describe("没存的历法草稿", () => {
+    const leave = (page: EventTarget): boolean => !page.dispatchEvent(new Event("beforeunload", {cancelable: true}));
+
+    test("有草稿时刷新先问、没有不问；桌面壳关窗先不关并把草稿翻出来，都同意了以后不再问第二次", async () => {
+        const [slot, page] = [newCalendarDraftSlot(), new EventTarget()];
+        const asked: Parameters<WindowClose["participate"]>[0][] = [];
+        let agreed = false;
+        let revealed = 0;
+        const stop = guardCalendarDraft(slot, page, {agreed: () => agreed, participate: (participant) => (asked.push(participant), () => void asked.pop())}, () => void (revealed += 1));
+        const close = () => asked[0]!({reason: "window", signal: new AbortController().signal} as never);
+        expect(leave(page)).toBe(false);
+        expect(await close()).toBe("allow");
+
+        slot.draft = {};
+        expect(leave(page)).toBe(true);
+        expect(await close()).toBe("deny");
+        expect([slot.asking, revealed]).toEqual([true, 1]);
+        agreed = true;
+        expect(leave(page)).toBe(false);
+
+        agreed = false;
+        stop();
+        expect(leave(page)).toBe(false);
+        expect(asked).toEqual([]);
     });
 });

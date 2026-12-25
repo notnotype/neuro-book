@@ -16,6 +16,8 @@ const props = defineProps<{
     beat: string;
     /** 要改的那一条；null 是加一条。 */
     from: Statement | null;
+    /** 要改的那一条已经被别处改掉或去掉：没有东西可换，写上就是另加一句。 */
+    gone?: boolean;
 }>();
 const emit = defineEmits<{(event: "close"): void}>();
 
@@ -66,13 +68,13 @@ const edgeOptions = computed(() => [{value: "start", label: t("time.form.edgeSta
 
 /* ---------- 写进去会怎样 ---------- */
 const statement = computed<Statement | null>(() => (mode.value === "text" ? fromText.value : fromFields.value.ok ? fromFields.value.statement : null));
-const editsFor = (value: Statement): readonly WhenEdit[] => [props.from === null ? {kind: "add", statement: value} : {kind: "replace", from: props.from, to: value}];
+const editsFor = (value: Statement): readonly WhenEdit[] => [props.from === null || props.gone === true ? {kind: "add", statement: value} : {kind: "replace", from: props.from, to: value}];
 const preview = shallowRef<PreviewWhen | null>(null);
 const asking = ref(false);
 let asked = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** 只认最后一次问的；换了说法旧的就作废。 */
-watch([statement, () => frame.value.snapshot.version], ([value]) => {
+watch([statement, () => frame.value.snapshot.version, () => props.gone], ([value]) => {
     clearTimeout(timer);
     const mine = ++asked;
     preview.value = null;
@@ -188,6 +190,8 @@ onMounted(() => root.value?.querySelector<HTMLElement>("input, button[role='comb
             <Input v-model="form.quote" size="sm" class="tlw-quote" :placeholder="t('time.form.quote')" :aria-label="t('time.form.quote')" data-tl-form-quote />
         </div>
 
+        <!-- 自己这一次写进去的一瞬间也会“不在了”，那不用说 -->
+        <p v-if="gone && !saving" class="tlw-gone" role="status" data-tl-when-gone>{{ t("time.when.gone") }}</p>
         <p class="tlw-landing" :class="{'is-wrong': landing?.wrong === true}" role="status" :aria-busy="asking" data-tl-landing>
             <template v-if="landing !== null">{{ landing.text }}</template>
             <template v-else-if="mode === 'form' && !fromFields.ok">{{ t(`time.form.missing.${fromFields.field}`) }}</template>
@@ -195,7 +199,7 @@ onMounted(() => root.value?.querySelector<HTMLElement>("input, button[role='comb
         <div class="tlw-actions">
             <Button size="sm" variant="ghost" @click="emit('close')">{{ t("time.cancel") }}</Button>
             <Button v-if="mode === 'text' && typed.trim() !== ''" size="sm" :variant="readings.length === 0 ? 'primary' : 'ghost'" :loading="saving && readings.length === 0" :disabled="desk.blocked.value !== null" :title="desk.blocked.value ?? undefined" data-tl-save-quote @click="saveQuote">{{ t("time.when.quoteOnly") }}</Button>
-            <Button v-if="mode === 'form' || readings.length > 0" size="sm" variant="primary" :loading="saving" :disabled="statement === null || desk.blocked.value !== null" :title="desk.blocked.value ?? undefined" data-tl-save @click="save(statement)">{{ from === null ? t("time.when.add") : t("time.when.change") }}</Button>
+            <Button v-if="mode === 'form' || readings.length > 0" size="sm" variant="primary" :loading="saving" :disabled="statement === null || desk.blocked.value !== null" :title="desk.blocked.value ?? undefined" data-tl-save @click="save(statement)">{{ from === null || gone ? t("time.when.add") : t("time.when.change") }}</Button>
         </div>
     </div>
 </template>
@@ -294,6 +298,14 @@ onMounted(() => root.value?.querySelector<HTMLElement>("input, button[role='comb
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.tlw-gone {
+    margin: 0;
+    color: var(--status-warning);
+    font-size: var(--text-xs);
     line-height: 18px;
     overflow-wrap: anywhere;
 }

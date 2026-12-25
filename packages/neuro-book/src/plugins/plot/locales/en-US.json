@@ -897,6 +897,7 @@
         "beforeEra": "{{year}} before {{era}}",
         "yearMonth": "{{year}}, {{month}}",
         "monthDay": "{{month}} {{day}}",
+        "dayOnly": "date {{day}}",
         "monthDays": "{{month}} {{from}}–{{to}}",
         "dayN": "Day {{n}}",
         "daysN": "Days {{from}}–{{to}}",
@@ -1094,6 +1095,7 @@
             "placeholder": "第十天下午、三天后、她十四岁那年",
             "readings": "Readings",
             "unread": "Cannot tell when that is",
+            "gone": "This was just changed elsewhere; saving adds a new statement",
             "quoteOnly": "Keep quote only",
             "add": "Add",
             "change": "Update"
@@ -1200,6 +1202,7 @@
             "previous": "Previous",
             "next": "Next",
             "loading": "Working out which change settles it…",
+            "settled": "This is settled now",
             "conflict": "{{count}} statements clash",
             "conflictBy": "{{count}} statements clash by {{late}}",
             "orderBy": "The later beat is {{late}} too early",

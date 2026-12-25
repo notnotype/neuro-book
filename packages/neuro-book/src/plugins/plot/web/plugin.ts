@@ -33,6 +33,7 @@ import {OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
+import {windowCloseKey} from "nbook/shared/host";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {boundText} from "nbook/shared/use-plugin-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
@@ -74,6 +75,7 @@ import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
 import {newGoalsState, newLedgerState, newSecretsState, newTimelineState, tableTitle} from "./pages";
 import type {CausalHubTab, CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, TimelinePageState} from "./pages";
+import {guardCalendarDraft, newCalendarDraftSlot} from "./timeline/calendar-keep";
 import type {TimelineAsk, TimelineJumps} from "./timeline/jumps";
 
 export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_TIMELINE_COMMAND, OPEN_WORLDLINES_COMMAND, SECRETS_PAGE, TIMELINE_PAGE};
@@ -228,7 +230,7 @@ const COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> 
 };
 
 /** 一张剧情总览页：高亮由 `nbook.editor/activePageType` 统一驱动，面包屑回到统一「故事」侧栏。 */
-function tablePage<State extends object>(table: PlotTable, load: () => Promise<{default: unknown}>, initialState: () => State, extra: Record<string, unknown>): EditorPageImplementation<State> {
+function tablePage<State extends object>(table: PlotTable, load: () => Promise<{default: unknown}>, initialState: () => State, extra: Record<string, unknown>, uncommitted?: () => boolean): EditorPageImplementation<State> {
     return {
         load: async () => {
             const Page = (await load()).default as Parameters<typeof h>[0];
@@ -239,6 +241,7 @@ function tablePage<State extends object>(table: PlotTable, load: () => Promise<{
             });
         },
         initialState,
+        ...(uncommitted === undefined ? {} : {uncommitted}),
         breadcrumbs: () => [{label: plotText("page.story"), command: {id: OPEN_VIEW_COMMAND, args: {viewId: CANON_ENTRIES_VIEW_ID}}}, {label: tableTitle(table)}],
     };
 }
@@ -281,7 +284,7 @@ export const plotBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 命令与公开状态服务可选：只装读取层的测试窗口没有工作台，也没有命令或状态服务。
-        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: canonReadsKey}, {key: chapterDigestsKey, required: false}, {key: chapterEditsKey, required: false}, {key: entryForeshadowsKey, required: false}, {key: chapterWordCountsKey, required: false}, {key: inlineAiKey, required: false}, {key: windowTextKey, required: false}, {key: commandServiceKey, required: false}, {key: publicStateKey, required: false}, {key: windowCloseKey, required: false}],
         contributions: [
             {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
@@ -357,6 +360,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (address !== "") lastDocument.value = address;
             }, {immediate: true, flush: "sync"}), {once: true});
             const timelineAsk = shallowRef<TimelineAsk | null>(null);
+            const calendarDraft = newCalendarDraftSlot();
             const timelineJumps: TimelineJumps = {
                 openCausalNet: (beat) => execute(OPEN_CAUSAL_NET_COMMAND, {beat}),
                 openArrange: (chapter) => execute(OPEN_ARRANGE_COMMAND, chapter === null ? {} : {chapter}),
@@ -513,6 +517,11 @@ export const plotBrowserPlugin: PluginDefinition = {
                 [OPEN_GOALS_COMMAND]: {run: async () => openTable("goals", GOALS_PAGE)},
             };
 
+            const windowClose = await context.services.resolve(windowCloseKey);
+            const stopGuarding = guardCalendarDraft(calendarDraft, globalThis, windowClose.status === "resolved" ? windowClose.instance : null, () => execute(OPEN_TIMELINE_COMMAND, {}));
+            if (context.signal.aborted) stopGuarding();
+            else context.signal.addEventListener("abort", stopGuarding, {once: true});
+
             const canvasOverlay: WorkbenchOverlayImplementation = {
                 load: async () => {
                     const Overlay = (await import("./components/beats/PlotCanvasOverlay.vue")).default;
@@ -610,11 +619,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                             reads,
                             client,
                             hub: causalHub,
-                            timeline: {jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk},
+                            timeline: {jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk, calendar: calendarDraft},
                             open,
                             beatsStore,
                             openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
-                        }),
+                            // 时间轴只有在因果景里才是这一页的页签
+                        }, () => causalHub.hosted.value && calendarDraft.draft !== null),
                         [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single", sideOpen: null, rhythm: true, strandsOpen: null, strandScale: "coaxial"}), {
                             reads,
                             client,
@@ -624,7 +634,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             openEntry: open,
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
-                        [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk}),
+                        [TIMELINE_PAGE]: tablePage<TimelinePageState>("timeline", () => import("./components/timeline/TimelinePage.vue"), newTimelineState, {reads, client, beatsStore, jumps: timelineJumps, activeDocument: lastDocument, ask: timelineAsk, calendar: calendarDraft}, () => calendarDraft.draft !== null),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), newSecretsState, {reads, client, open}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), newLedgerState, {
                             reads,

@@ -268,6 +268,46 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toHaveCount(0);
 });
 
+test("历法改到一半：去别的标签、关掉标签再回来都还在，标签上有圆点；刷新先问，丢掉以后不再问", async ({page}) => {
+    await openTimeline(page);
+    await page.locator("[data-tl-calendar]").click();
+    const days = page.locator('input[data-cal-days="ye"], [data-cal-days="ye"] input');
+    await days.fill("36");
+    const tab = page.locator("[data-editor-tab]").filter({hasText: "时间轴"});
+    await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");
+
+    const nav = page.locator("[data-sidebar-items]");
+    await nav.getByRole("button", {name: "章节编排", exact: true}).click();
+    await expect(days).toHaveCount(0);
+    await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");
+    await tab.click();
+    await expect(days).toHaveValue("36");
+    await expect(page.locator("[data-cal-hurt]")).toBeVisible();
+
+    await page.locator(`[data-editor-tab-close="${await tab.getAttribute("data-editor-tab") ?? ""}"]`).click();
+    await expect(tab).toHaveCount(0);
+    await nav.getByRole("button", {name: "时间轴", exact: true}).click();
+    await expect(days).toHaveValue("36");
+
+    // 浏览器问要不要离开：先选留下，页面还在、草稿也在
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => {
+        asked.push(dialog.type());
+        void dialog.dismiss();
+    });
+    await page.close({runBeforeUnload: true});
+    await expect.poll(() => asked).toEqual(["beforeunload"]);
+    await expect(days).toHaveValue("36");
+
+    await page.locator("[data-cal-back]").click();
+    await page.locator("[data-cal-discard]").click();
+    await expect(page.locator("[data-tl-canvas]")).toBeVisible();
+    await expect(tab).not.toHaveAttribute("data-editor-tab-dirty", "");
+    await page.reload();
+    await expect(page.locator("[data-tl-canvas]")).toBeVisible({timeout: 60_000});
+    expect(asked).toEqual(["beforeunload"]);
+});
+
 test("换到回溯线：没发生过的划掉，同一天的两遍并排；开着的章讲别的线时提醒", async ({page}) => {
     await openTimeline(page);
     await expect(page.locator("[data-tl-rail]")).toBeVisible();
@@ -335,10 +375,35 @@ test("改分叉：倒回太久时列进问题，从对账直接回到那一格�
     await late.click();
     await page.locator("[data-tl-ledger-fork]").click();
     await expect(back.locator("input").first()).toHaveValue("300");
+    await expect(back.locator("input").first()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(back).toHaveCount(0);
     await page.locator("[data-tl-undo]").click();
     await expect(late).toHaveCount(0);
+
+    // 什么都不带：存下来就是空的，不会又照字段的声明补上；之后只改名字也一样
+    const rail = page.locator("[data-tl-rail]");
+    await expect(rail).toContainText("星瑕带着星核裂纹");
+    await page.locator("[data-tl-rail-edit]").click();
+    const carry = page.locator("[data-tl-fork-carry]");
+    await expect(carry).toBeVisible();
+    const kept = carry.locator("label").filter({has: page.getByRole("checkbox", {checked: true})});
+    await expect(kept.filter({hasText: "星核裂纹"})).toHaveCount(1);
+    for (let left = await kept.count(); left > 0; left -= 1) {
+        await kept.first().click();
+        await expect(kept).toHaveCount(left - 1);
+    }
+    await page.locator("[data-tl-fork-save]").click();
+    await expect(page.locator("[data-tl-fork-name]")).toHaveCount(0);
+    await expect(rail).not.toContainText("带着星核裂纹");
+    await page.locator("[data-tl-rail-edit]").click();
+    await page.locator("input[data-tl-fork-name], [data-tl-fork-name] input").fill("第三次的清晨");
+    await page.locator("[data-tl-fork-save]").click();
+    await expect(rail).toContainText("第三次的清晨");
+    await expect(rail).not.toContainText("带着星核裂纹");
+    await page.locator("[data-tl-undo]").click();
+    await page.locator("[data-tl-undo]").click();
+    await expect(rail).toContainText("星瑕带着星核裂纹");
 });
 
 test("只有主线时没有世界线轨；上千拍只画看得到的；窄到 600 也不横着滚", async ({page}) => {
@@ -358,6 +423,10 @@ test("只有主线时没有世界线轨；上千拍只画看得到的；窄到 6
     await page.setViewportSize({width: 1307, height: 900});
     expect(await timeline(page).evaluate((element) => element.clientWidth)).toBeLessThanOrEqual(600);
     await expect(timeline(page)).toHaveClass(/is-narrow/u);
+    // 格子窄得写不下两位数：有拍的那天把日子写到名字旁边，每一拍都看得出是哪天
+    const placed = await labels.evaluateAll((items) => items.map((item) => item.textContent ?? ""));
+    expect(placed.length).toBeGreaterThan(0);
+    expect(placed.filter((text) => !/\d+ 日/u.test(text))).toEqual([]);
     for (const target of [canvas, timeline(page), timeline(page).locator("[data-tl-toolbar]")]) {
         const {scroll, client} = await target.evaluate((element) => ({scroll: element.scrollWidth, client: element.clientWidth}));
         expect(scroll).toBeLessThanOrEqual(client);

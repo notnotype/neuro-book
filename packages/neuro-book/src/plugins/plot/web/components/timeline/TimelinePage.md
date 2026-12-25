@@ -11,7 +11,7 @@
 
 从上到下：工具条（`TimelineToolbar`）、只读原因与“开着的章讲另一条线”两条提示、中间一格与右栏（`Splitter`）、世界线轨（`WorldlineRail`，有子线才画）。中间一格按状态换：正在看一处问题时是 `TimelineLedger`，刻度是“时段”时是 `TimelineDay`，其余是 `TimelineCanvas`。窄于 760px 时右栏挪到下面、缺省收起，第一次点一拍时打开；作者自己开关过以后照作者的。
 
-改历法时编辑器换下整页，工具条也不画：历法没存之前，照旧历法排的画布没有意义。
+改历法时编辑器换下整页，工具条也不画：历法没存之前，照旧历法排的画布没有意义。没存的草稿放在 `calendar` 里，页面卸载再挂上时有草稿就直接回到编辑器。
 
 ## 状态
 
@@ -34,6 +34,8 @@ type TimelinePageProps = {
     jumps: TimelineJumps;
     activeDocument?: Readonly<Ref<string>>;
     ask?: ShallowRef<TimelineAsk | null>;
+    /** 没存的历法草稿放在哪（`web/timeline/calendar-keep.ts`），整个窗口一份；不给就随页面丢掉。 */
+    calendar?: CalendarDraftSlot;
     /** 在因果景里是第五个页签：顶上左边让给页签多少像素；工具条与历法编辑的头都按它让开。 */
     lead?: number;
 };

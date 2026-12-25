@@ -14,7 +14,7 @@ export type WhenEdit =
     | {readonly kind: "replace"; readonly from: Statement; readonly to: Statement}
     | {readonly kind: "remove"; readonly from: Statement};
 
-/** 键的先后不同也算同一条。 */
+/** 两条说法内容一样：键的先后不同也算。快照重读以后对象都换了新的，认一条说法只能比内容。 */
 const same = (a: unknown, b: unknown): boolean => {
     if (Object.is(a, b)) return true;
     if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
@@ -36,6 +36,8 @@ export function applyWhen(when: readonly Statement[], edits: readonly WhenEdit[]
     }
     return next;
 }
+
+export const sameStatement = (a: Statement, b: Statement): boolean => same(a, b);
 
 export function composeEditWhen(ctx: BeatWriteContext, beat: string, edits: readonly WhenEdit[]): BeatComposeResult {
     const change = getChange(ctx.view, beat);

@@ -28,7 +28,7 @@ type CausalHubPageProps = {
     open: (id: string) => void;
     openArrange: (chapterId?: string) => void;
     /** 时间轴要的几样，与它单独成页时相同。 */
-    timeline: {jumps: TimelineJumps; activeDocument: Readonly<Ref<string>>; ask: ShallowRef<TimelineAsk | null>};
+    timeline: {jumps: TimelineJumps; activeDocument: Readonly<Ref<string>>; ask: ShallowRef<TimelineAsk | null>; calendar?: CalendarDraftSlot};
 };
 ```
 

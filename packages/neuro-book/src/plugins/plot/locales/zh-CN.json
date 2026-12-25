@@ -897,6 +897,7 @@
         "beforeEra": "{{era}}前 {{year}} 年",
         "yearMonth": "{{year}}{{month}}",
         "monthDay": "{{month}} {{day}} 日",
+        "dayOnly": "{{day}} 日",
         "monthDays": "{{month}} {{from}} 到 {{to}} 日",
         "dayN": "第 {{n}} 天",
         "daysN": "第 {{from}} 到 {{to}} 天",
@@ -1094,6 +1095,7 @@
             "placeholder": "第十天下午、三天后、她十四岁那年",
             "readings": "几种读法",
             "unread": "读不出是什么时候",
+            "gone": "这一句刚在别处改掉了，写上会另加一句",
             "quoteOnly": "只留原话",
             "add": "写上",
             "change": "改好"
@@ -1200,6 +1202,7 @@
             "previous": "上一处",
             "next": "下一处",
             "loading": "正在算哪一句改了能解开…",
+            "settled": "这一处已经对上了",
             "conflict": "{{count}} 句话对不上",
             "conflictBy": "{{count}} 句话对不上，差 {{late}}",
             "orderBy": "排在后面的早了 {{late}}",

@@ -14,7 +14,7 @@
 | 先后与时间对不上 | 两拍各在什么时候 | 按时间挪先后，或改时间 |
 | 回溯的时间对不上 | 那条线与原因 | 改这条线 |
 
-点一句，两把尺换成量那一句。解开以后回到画布；还有别的问题时顶上可以逐条走。Escape 回到画布。
+点一句，两把尺换成量那一句。解开以后回到画布；正在改一句时别处写入，编辑框与字都留着，这一处被别处解开了也等关上编辑才回去。还有别的问题时顶上可以逐条走。Escape 回到画布。
 
 ## 数据
 
@@ -22,8 +22,8 @@
 type TimelineLedgerProps = {desk: TimelineDesk};
 ```
 
-看哪一处在 `desk.problem`。改法由世界服务试算（`timeRepairs`），尺由 `web/timeline/ledger.ts` 算。没有事件。
+看哪一处在 `desk.problem`，正在改的那一句在 `desk.ledgerDraft`。改法由世界服务试算（`timeRepairs`），尺由 `web/timeline/ledger.ts` 算。没有事件。
 
 ## 隐藏通道理由
 
-- `state:local`：量着哪一句、哪一句正开着改。
+- `state:local`：量着哪一句。

@@ -47,10 +47,17 @@ interface Label {
     readonly time: string;
     readonly ages: string;
 }
-const labelOf = (beat: TimelineBeat): Label => {
+/** 日刻度上格子里写的数：这个月几日，或第几天。 */
+const dayText = (serial: number): string => String((desk.naming.value === "n" ? desk.frame.value!.words.dayNumber(serial) : null) ?? desk.frame.value!.compiled.dayParts(serial).day);
+const cellFits = (text: string, cellWidth: number): boolean => cellWidth >= text.length * 6.5 + 1;
+const labelOf = (beat: TimelineBeat, cellWidth: number): Label => {
     const {words, snapshot} = desk.frame.value!;
     const sameDay = Number.isFinite(beat.lo) && Number.isFinite(beat.hi) && words.serialOf(beat.lo) === words.serialOf(beat.hi);
-    const time = scale.value === "day" && sameDay ? words.clock(beat.lo, beat.hi) : words.range(beat.lo, beat.hi, desk.naming.value, true);
+    const inDay = scale.value === "day" && sameDay;
+    const clock = inDay ? words.clock(beat.lo, beat.hi) : "";
+    // 格子里写不下是哪一天，就写在名字旁边：有事的那几天最要看得见日子
+    const date = inDay && !cellFits(dayText(words.serialOf(beat.lo)), cellWidth) ? words.dayOnly(words.serialOf(beat.lo), desk.naming.value) : "";
+    const time = !inDay ? words.range(beat.lo, beat.hi, desk.naming.value, true) : date !== "" && clock !== "" ? t("time.withClock", {day: date, clock}) : date + clock;
     const ages = desk.state.people.flatMap((person) => {
         const answer = beat.row?.ages?.[person];
         const name = snapshot.entryById.get(person)?.name;
@@ -61,8 +68,8 @@ const labelOf = (beat: TimelineBeat): Label => {
 };
 /** 汉字占一个字宽，拉丁字母与数字约占六成；量宽在版面里要跑上千次，不去问浏览器。 */
 const wide = (text: string, size: number): number => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? size : size * 0.6), 0);
-const measure = (beat: TimelineBeat): number => {
-    const label = labelOf(beat);
+const measure = (beat: TimelineBeat, cellWidth: number): number => {
+    const label = labelOf(beat, cellWidth);
     const note = (text: string): number => (text === "" ? 0 : wide(text, type.value.note) + 8);
     return Math.ceil(wide(label.text, type.value.name) + note(label.time) + note(label.ages) + (beat.written ? 0 : note(t("time.unwritten"))) + 14);
 };
@@ -172,10 +179,9 @@ const cellText = (row: FlowUnitRow, cell: FlowCell): string => {
         const text = String(inEra(year));
         return size >= text.length * 6.5 + 4 ? text : "";
     }
-    const n = desk.naming.value === "n" ? words.value.dayNumber(cell.serial!) : null;
-    const text = String(n ?? cell.index + 1);
-    if (cell.sure > 0) return size >= text.length * 6.5 + 1 ? text : "";
-    return (n ?? cell.index + 1) % 5 === 0 && size * 4 >= text.length * 8 ? text : "";
+    const text = dayText(cell.serial!);
+    if (cell.sure > 0) return cellFits(text, size) ? text : "";
+    return Number(text) % 5 === 0 && size * 4 >= text.length * 8 ? text : "";
 };
 const inEra = (year: number): number => {
     const era = (desk.frame.value!.snapshot.calendar.eras ?? []).filter((item) => item.start <= year).at(-1);
@@ -190,6 +196,13 @@ const openCell = (cell: FlowCell): void => {
     // 走到格里第一拍所在的地方，不停在空着的开头
     const inside = desk.frame.value!.model.placed.find((beat) => tickOf(beat) >= cell.lo && tickOf(beat) <= cell.hi);
     desk.setScale(FINER[scale.value], inside === undefined ? cell.lo : tickOf(inside));
+};
+/** “还有 N 拍”：放大一级，走到藏着的第一拍那里（输出 9）。历法没有时段、日已经是最细时放不大，选中它，选中的总露出来。 */
+const openHidden = (row: FlowUnitRow): void => {
+    const beat = beatOf(row.hidden[0]!);
+    if (scale.value !== "day") desk.setScale(FINER[scale.value], tickOf(beat));
+    else if (desk.scales.value.includes("hour")) desk.openDay(words.value.serialOf(tickOf(beat)));
+    else open(beat.id);
 };
 const labelsTop = (row: FlowUnitRow): number => STRIP_HEIGHT + (row.barLanes === 0 ? 0 : row.barLanes * BAR_HEIGHT + 4) + 2;
 const beatOf = (id: string): TimelineBeat => desk.frame.value!.model.byId.get(id) as TimelineBeat;
@@ -271,12 +284,12 @@ async function onKey(event: KeyboardEvent): Promise<void> {
                             @click="open(label.beat)"
                         >
                             <small v-if="!beatOf(label.beat).written">{{ t("time.unwritten") }}</small>
-                            <span class="tlc-text">{{ labelOf(beatOf(label.beat)).text }}</span>
-                            <small v-if="labelOf(beatOf(label.beat)).time !== ''">{{ labelOf(beatOf(label.beat)).time }}</small>
-                            <small v-if="labelOf(beatOf(label.beat)).ages !== ''" class="tlc-ages" data-tl-age>{{ labelOf(beatOf(label.beat)).ages }}</small>
+                            <span class="tlc-text">{{ labelOf(beatOf(label.beat), row.cellWidth).text }}</span>
+                            <small v-if="labelOf(beatOf(label.beat), row.cellWidth).time !== ''">{{ labelOf(beatOf(label.beat), row.cellWidth).time }}</small>
+                            <small v-if="labelOf(beatOf(label.beat), row.cellWidth).ages !== ''" class="tlc-ages" data-tl-age>{{ labelOf(beatOf(label.beat), row.cellWidth).ages }}</small>
                         </button>
                     </template>
-                    <Button v-if="row.hidden.length > 0" size="xs" variant="ghost" class="tlc-more" :style="{left: `${gutter}px`, top: `${labelsTop(row) + (row.labelLanes - 1) * LANE_HEIGHT}px`}" data-tl-more @click="scale === 'day' ? open(row.hidden[0]!) : openCell(row.cells.find((cell) => cell.sure + cell.maybe > 0)!)">{{ t("time.hidden", {count: row.hidden.length}) }}</Button>
+                    <Button v-if="row.hidden.length > 0" size="xs" variant="ghost" class="tlc-more" :style="{left: `${gutter}px`, top: `${labelsTop(row) + (row.labelLanes - 1) * LANE_HEIGHT}px`}" data-tl-more @click="openHidden(row)">{{ t("time.hidden", {count: row.hidden.length}) }}</Button>
                 </section>
             </template>
         </div>

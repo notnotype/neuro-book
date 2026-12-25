@@ -6,7 +6,7 @@ import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {GapSpec, GapUnit} from "@notnotype/nb-time";
 import {Button, Checkbox, Field, FloatingWindow, Input, NumberInput, SearchSelect, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
-import type {CreateForkCommand} from "../../../core/beats/beats";
+import type {CreateForkCommand, UpdateForkCommand} from "../../../core/beats/beats";
 import type {WorldLineSummary} from "../../beats/canon-bridge";
 import {useCarryFields} from "../../timeline/carry";
 import {landingOf} from "../../timeline/day-layout";
@@ -23,9 +23,12 @@ const NONE = "none";
 const TYPES: readonly LineType[] = ["rollback", "branch", "dream", "if"];
 const blank = () => ({name: "", type: "branch" as LineType, cut: "", trigger: "", word: NONE, min: "", max: "", unit: "day" as GapUnit, who: "", end: "continue" as "continue" | "return" | "stop", endAt: ""});
 const form = ref(blank());
-let opened = "";
-/** 作者动过“带过去的值”没有：没动过就照字段的声明。 */
+/** 打开时填好的样子；改的时候没动过的字段不写，别处同时改的留着。 */
+const opened = shallowRef(blank());
+const touched = (...keys: readonly (keyof ReturnType<typeof blank>)[]): boolean => keys.some((key) => form.value[key] !== opened.value[key]);
+/** 作者挑的“带过去的值”；null 是照字段的声明。改分叉时一打开就是存着的那几样。 */
 const carried = shallowRef<ReadonlySet<string> | null>(null);
+const openedCarry = shallowRef<ReadonlySet<string> | null>(null);
 const copied = shallowRef<ReadonlySet<string>>(new Set());
 const saving = ref(false);
 const tried = ref(false);
@@ -47,6 +50,7 @@ watch(target, (now) => {
         const create = now.kind === "create" ? now : null;
         form.value = {...blank(), type: create?.trigger != null ? "rollback" : "branch", cut: create?.cut ?? "", trigger: create?.trigger ?? ""};
         carried.value = null;
+        openedCarry.value = null;
     } else {
         parent.value = line.parent;
         const back = line.back;
@@ -58,8 +62,9 @@ watch(target, (now) => {
             unit: back === undefined || "word" in back ? "day" : back.unit,
         };
         carried.value = new Set((line.carry ?? []).filter((address) => address.entry === line.who).map((address) => address.path));
+        openedCarry.value = carried.value;
     }
-    opened = JSON.stringify(form.value);
+    opened.value = {...form.value};
 }, {immediate: true});
 
 const texts = computed(() => new Map((desk.snapshot.value?.changes ?? []).map((change) => [change.id, change.text] as const)));
@@ -80,6 +85,8 @@ const rollback = computed(() => form.value.type === "rollback");
 const back = computed<GapSpec | null | "wrong">(() => {
     const {word, min, max, unit} = form.value;
     if (!rollback.value) return null;
+    // 存着的可以只有下限，两个数格写不全：没动过就用原来那一份
+    if (editing.value !== null && !touched("word", "min", "max", "unit")) return editing.value.back ?? null;
     if (word !== NONE) return {word};
     if (min === "" && max === "") return null;
     const low = Number(min === "" ? max : min);
@@ -99,7 +106,24 @@ const toggle = (set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<
 };
 const chooseWho = (value: string): void => {
     form.value.who = value === NONE ? "" : value;
-    carried.value = null;
+    // 存着的里面有这个人的就接着用，没有的照字段的声明
+    const saved = (editing.value?.carry ?? []).filter((address) => address.entry === form.value.who).map((address) => address.path);
+    carried.value = editing.value === null || (saved.length === 0 && form.value.who !== opened.value.who) ? null : new Set(saved);
+};
+const sameSet = (a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean => a === b || (a !== null && b !== null && a.size === b.size && [...a].every((path) => b.has(path)));
+const carryTouched = computed(() => !sameSet(carried.value, openedCarry.value));
+/**
+ * 改分叉时写哪些带过去的值。没动过是 `undefined`，内核里存着的不变；全部去掉是空列表，不能给 null：没有 `carry` 的分叉内核会照字段的
+ * 声明再补上。窗口只列“谁”这个人的几样，别的条目的（Agent 写的）原样带回去。
+ */
+const carryToSave = (line: WorldLineSummary): UpdateForkCommand["carry"] => {
+    if (!rollback.value) return line.type === "rollback" ? [] : undefined;
+    if (!touched("who") && !carryTouched.value) return undefined;
+    const others = (line.carry ?? []).filter((address) => address.entry !== line.who && address.entry !== who.value);
+    if (who.value === null) return others;
+    // 换了人、又没挑过：交给内核照声明补；有别的条目的要一起写时只能逐条写
+    if (carried.value === null && others.length === 0) return null;
+    return [...others, ...[...carry.value].map((path) => ({entry: who.value!, path}))];
 };
 
 /* ---------- 倒回到哪儿 ---------- */
@@ -150,6 +174,9 @@ watch([() => (command.value === null ? "" : JSON.stringify([command.value.cut, c
     }, 200);
 }, {immediate: true});
 
+/** 从对账里来的只为改倒回多久：焦点直接落在那一格（输出 10）。写数的落在数上，用词的落在选词上。 */
+const initialFocus = computed(() => (target.value?.kind === "edit" && target.value.focus === "back" ? `[data-tl-fork-back] ${opened.value.word === NONE ? "input" : "button"}` : undefined));
+
 /* ---------- 写 ---------- */
 const missing = computed(() => {
     const now = form.value;
@@ -160,7 +187,7 @@ const missing = computed(() => {
     return editing.value !== null && now.end !== "continue" && now.endAt === "" ? "endAt" : null;
 });
 const status = computed(() => (error.value !== "" ? error.value : tried.value && missing.value !== null ? t(`time.fork.missing.${missing.value}`) : ""));
-const dirty = computed(() => target.value !== null && (JSON.stringify(form.value) !== opened || copied.value.size > 0));
+const dirty = computed(() => target.value !== null && (JSON.stringify(form.value) !== JSON.stringify(opened.value) || carryTouched.value || copied.value.size > 0));
 async function save(): Promise<void> {
     tried.value = true;
     error.value = "";
@@ -172,10 +199,11 @@ async function save(): Promise<void> {
         ? await desk.createFork({...command.value!, copyBeatIds: [...copied.value]})
         : await desk.updateFork(line.parent, {
             fork: line.fork, name: now.name.trim(), type: now.type,
-            who: rollback.value && now.who !== "" ? now.who : null,
+            // 别的种类也可以有“谁”，这里不列出来就不动它；只有从回溯换走时，和触发处、带过去的值一起去掉
+            who: rollback.value ? (touched("who") ? who.value : undefined) : line.type === "rollback" ? null : undefined,
             trigger: rollback.value ? now.trigger : null,
-            back: back.value as never,
-            carry: who.value === null || carry.value.size === 0 ? null : [...carry.value].map((path) => ({entry: who.value!, path})),
+            back: rollback.value && line.type === "rollback" && !touched("word", "min", "max", "unit") ? undefined : back.value as never,
+            carry: carryToSave(line),
             end: now.end, endAt: now.end === "continue" ? null : now.endAt,
         });
     saving.value = false;
@@ -185,11 +213,11 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-    <FloatingWindow :open="target !== null" :title="editing === null ? t('time.fork.create') : t('time.fork.edit')" :busy="saving" :dirty="dirty" @update:open="(open: boolean) => { if (!open) desk.fork.value = null; }">
+    <FloatingWindow :open="target !== null" :title="editing === null ? t('time.fork.create') : t('time.fork.edit')" :busy="saving" :dirty="dirty" :initial-focus="initialFocus" @update:open="(open: boolean) => { if (!open) desk.fork.value = null; }">
         <form v-if="target !== null" class="tlf" data-tl-fork @submit.prevent="save">
             <SegmentedControl :model-value="form.type" :options="typeOptions" :aria-label="t('time.fork.kind')" full-width :disabled="saving" @update:model-value="(value) => (form.type = value as LineType)" />
             <Field size="sm" :label="t('time.fork.name')" :error="tried && missing === 'name' ? t('time.fork.missing.name') : ''" required>
-                <Input v-model="form.name" autofocus :disabled="saving" data-tl-fork-name />
+                <Input v-model="form.name" :autofocus="initialFocus === undefined" :disabled="saving" data-tl-fork-name />
             </Field>
             <Field size="sm" :label="t('time.fork.cut')" :error="tried && missing === 'cut' ? t('time.fork.missing.cut') : ''" :required="editing === null">
                 <SearchSelect v-if="editing === null" v-model="form.cut" :options="cutOptions" :placeholder="t('time.form.of')" :empty-text="t('time.form.noBeat')" :disabled="saving" data-tl-fork-cut />

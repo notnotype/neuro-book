@@ -3,7 +3,7 @@
  * （docs/specs/plot/timeline-worldlines-ui.md “边界与兼容”）。
  */
 
-import {dayNumbers, dayOneTick, type AgeAnswer, type CompiledCalendar, type DayOne, type FuzzyTable, type GapSpec, type GapUnit, type Statement} from "@notnotype/nb-time";
+import {dayNumbers, dayOneTick, lastDayOf, type AgeAnswer, type CompiledCalendar, type DayOne, type FuzzyTable, type GapSpec, type GapUnit, type Statement} from "@notnotype/nb-time";
 import type {TimelineBound, TimePendingItem, TimeProblems} from "@notnotype/nb-canon/schema";
 
 import type {PlotText} from "../text";
@@ -52,6 +52,11 @@ export function createTimeText(ctx: TimeTextContext) {
         const n = naming === "n" ? dayNumber(serial) : null;
         return n === null ? date(serial, near) : t("time.dayN", {n});
     };
+    /** 行头已经写着月份时用：只写几日，或第几天。 */
+    const dayOnly = (serial: number, naming: Naming): string => {
+        const n = naming === "n" ? dayNumber(serial) : null;
+        return n === null ? t("time.dayOnly", {day: compiled.dayParts(serial).day}) : t("time.dayN", {n});
+    };
     const clockAt = (tick: number): string => {
         const rest = tick - serialOf(tick) * compiled.ticksPerDay;
         const hour = Math.floor(rest / compiled.ticksPerHour);
@@ -76,7 +81,7 @@ export function createTimeText(ctx: TimeTextContext) {
         const [low, high] = [Number.isFinite(lo), Number.isFinite(hi)];
         if (!low && !high) return t("time.unknown");
         if (!high) return t("time.onOrAfter", {time: day(serialOf(lo), naming, near)});
-        if (!low) return t("time.onOrBefore", {time: day(serialOf(hi), naming, near)});
+        if (!low) return t("time.onOrBefore", {time: day(lastDayOf(compiled, hi), naming, near)});
         const [a, b] = [serialOf(lo), serialOf(hi)];
         const inDay = clock(lo, hi);
         // 跨过零点的时段（深夜）属于它开始的那一天
@@ -85,13 +90,16 @@ export function createTimeText(ctx: TimeTextContext) {
             const numbers = dayNumbers(compiled, ctx.dayOne, lo, hi);
             if (numbers !== null && numbers.first >= 1 && numbers.last !== null) return numbers.first === numbers.last ? t("time.dayN", {n: numbers.first}) : t("time.daysN", {from: numbers.first, to: numbers.last});
         }
-        const [from, to] = [compiled.dayParts(a), compiled.dayParts(b)];
+        // 晚端停在夜里这种时段结束的那一刻时算前一天：和“第 N 天”写的是同一天（canon/time.md 输出 20）
+        const last = Math.max(a, lastDayOf(compiled, hi));
+        if (last === a) return day(a, naming, near);
+        const [from, to] = [compiled.dayParts(a), compiled.dayParts(last)];
         if (lo === compiled.daysBefore(from.year) * compiled.ticksPerDay && hi === compiled.daysBefore(to.year + 1) * compiled.ticksPerDay - 1) return from.year === to.year ? year(from.year) : t("time.span", {from: year(from.year), to: year(to.year)});
         const months = from.day === 1 && to.day === compiled.monthDays(to.year)[to.month];
         const head = (text: string): string => (near ? text : t("time.yearMonth", {year: year(from.year), month: text}));
         if (from.year === to.year && from.month === to.month) return months ? head(month(from.month)) : head(t("time.monthDays", {month: month(from.month), from: from.day, to: to.day}));
-        if (from.year === to.year) return months ? head(t("time.span", {from: month(from.month), to: month(to.month)})) : head(t("time.span", {from: date(a, true), to: date(b, true)}));
-        return t("time.span", {from: date(a), to: date(b)});
+        if (from.year === to.year) return months ? head(t("time.span", {from: month(from.month), to: month(to.month)})) : head(t("time.span", {from: date(a, true), to: date(last, true)}));
+        return t("time.span", {from: date(a), to: date(last)});
     };
 
     const amount = (count: number, unit: GapUnit): string => t(`time.units.${unit}`, {count});
@@ -206,6 +214,6 @@ export function createTimeText(ctx: TimeTextContext) {
         }
     };
 
-    return {serialOf, year, month, yearMonth, date, day, dayNumber, clock, clockAt, range, gap, span, duration, beatName, personName, statement, bound, age, invalid, problem};
+    return {serialOf, year, month, yearMonth, date, day, dayOnly, dayNumber, clock, clockAt, range, gap, span, duration, beatName, personName, statement, bound, age, invalid, problem};
 }
 export type TimeText = ReturnType<typeof createTimeText>;

@@ -15,10 +15,10 @@
 ## 数据
 
 ```ts
-type TimelineWhenProps = {desk: TimelineDesk; beat: string; from: Statement | null};
+type TimelineWhenProps = {desk: TimelineDesk; beat: string; from: Statement | null; gone?: boolean};
 ```
 
-`from` 是要改的那一条，null 是加一条。事件 `close`：写好了或收起。
+`from` 是要改的那一条，null 是加一条。`gone` 是那一条已经被别处改掉：写一句提示，写上变成另加一条。事件 `close`：写好了或收起。
 
 ## 隐藏通道理由
 

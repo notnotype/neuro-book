@@ -95,8 +95,8 @@ export interface FlowInput {
     readonly scale: FlowScale;
     /** 格子那一条能用的宽。 */
     readonly width: number;
-    /** 一拍的名字（含旁边的年龄、钟点）画出来约多宽。 */
-    readonly measure: (beat: TimelineBeat) => number;
+    /** 一拍的名字（含旁边的年龄、钟点）画出来约多宽；格子窄得写不下日子时名字旁边要多写一个日子，所以要知道格宽。 */
+    readonly measure: (beat: TimelineBeat, cellWidth: number) => number;
     /** 一定要露出来的拍：排满了也给它一排。 */
     readonly pinned?: string | null;
 }
@@ -295,7 +295,7 @@ function unitRow(item: Unit, beats: readonly TimelineBeat[], input: FlowInput & 
     const hidden: string[] = [];
     const order = [...named].sort((a, b) => Number(b.beat.id === pinned) - Number(a.beat.id === pinned) || a.from - b.from || a.beat.lo - b.beat.lo);
     for (const {beat, from, to} of order) {
-        const need = Math.min(total, measure(beat));
+        const need = Math.min(total, measure(beat, cellWidth));
         const [left, right] = [from * cellWidth, (to + 1) * cellWidth];
         // 先左对齐；右边放不下就右对齐，都放不下贴着行尾
         const spots = [left, right - need].filter((x) => x >= 0 && x + need <= total + 0.5);

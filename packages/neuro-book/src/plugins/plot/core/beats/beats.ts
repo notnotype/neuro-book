@@ -1131,10 +1131,11 @@ export interface UpdateForkCommand {
     readonly text?: string;
     readonly name?: string;
     readonly type?: NonNullable<StoryChangeDraft["fork"]>["type"];
-    readonly who?: string | null;
-    readonly trigger?: string | null;
-    readonly back?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["back"]> | null;
-    readonly carry?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["carry"]> | null;
+    readonly who?: string | null | undefined;
+    readonly trigger?: string | null | undefined;
+    readonly back?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["back"]> | null | undefined;
+    /** 缺省不动；空列表是一样都不带；`null` 去掉这一项，写入时内核照字段的声明补上缺省的几样。 */
+    readonly carry?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["carry"]> | null | undefined;
     /** 怎么收尾：接着走（缺省）、回到父线、到此为止；后两种要给 `endAt`（本线上有先后的一拍）。 */
     readonly end?: "continue" | "return" | "stop";
     readonly endAt?: string | null;

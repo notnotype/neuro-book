@@ -8,7 +8,7 @@ import type {SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
-import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "../../author";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
@@ -37,6 +37,8 @@ const props = defineProps<{
     ask?: ShallowRef<TimelineAsk | null>;
     /** 在因果景里：顶上左边让给页签多少像素。单独成页时不给。 */
     lead?: number;
+    /** 没存的历法草稿，窗口里只有一份：标签切走、关掉以后再打开都接着它改。 */
+    calendar?: CalendarDraftSlot;
 }>();
 
 const text = usePlotText();
@@ -46,7 +48,7 @@ const readonlyReason = computed(() => {
     if (blocked !== null) return port.t(blocked);
     return props.reads.connection.value === "online" ? null : text("time.offline");
 });
-const desk = useTimelineDesk({reads: props.reads, client: props.client, store: props.beatsStore, state: props.state, text, activeDocument: props.activeDocument, readonlyReason});
+const desk = useTimelineDesk({reads: props.reads, client: props.client, store: props.beatsStore, state: props.state, text, activeDocument: props.activeDocument, readonlyReason, calendar: props.calendar});
 
 watch(() => props.reads.connection.value, (connection) => {
     if (connection !== "no-project" && props.beatsStore.snapshot.value === null) void props.beatsStore.ensureLoaded();
@@ -91,6 +93,10 @@ watch([() => props.ask?.value, () => desk.frame.value === null], ([asked, waitin
 /* ---------- 历法 ---------- */
 const Editor = props.reads.CalendarEditor;
 const calendarOpen = computed(() => desk.calendarOpen.value && Editor !== undefined);
+// 要离开、草稿还没存：把编辑器翻出来，问由它自己问
+watch(() => props.calendar?.asking === true, (asked) => {
+    if (asked) desk.calendarOpen.value = true;
+});
 const onSaved = (undo: () => Promise<string | null>): void => {
     desk.calendarOpen.value = false;
     props.beatsStore.showNotice(text("time.calendar.saved"), {action: {label: text("time.calendar.undo"), run: () => void undo().then((failed) => props.beatsStore.showNotice(failed ?? text("time.calendar.undone"), {tone: failed === null ? "info" : "warn"}))}});
@@ -105,7 +111,7 @@ const notice = computed(() => props.beatsStore.notice.value);
         <p v-if="reads.connection.value === 'no-project'" class="tlp-center">{{ text("page.unbound") }}</p>
         <div v-else-if="desk.frame.value === null && desk.failure.value !== null" class="tlp-center"><ReadFailure :failure="desk.failure.value" @retry="desk.retry()" /></div>
         <p v-else-if="desk.frame.value === null" class="tlp-center" role="status" aria-busy="true">{{ text("page.loading") }}</p>
-        <component :is="Editor" v-else-if="calendarOpen" :blocked="readonlyReason" :lead="lead" :back="text('editorPages.timeline.title')" @close="desk.calendarOpen.value = false" @saved="onSaved" />
+        <component :is="Editor" v-else-if="calendarOpen" :blocked="readonlyReason" :lead="lead" :keep="calendar ?? null" :back="text('editorPages.timeline.title')" @close="desk.calendarOpen.value = false" @saved="onSaved" />
         <template v-else>
             <TimelineToolbar :desk="desk" :narrow="tight" :side-below="narrow" :lead="lead" :side-open="sideOpen" @update:side-open="(open: boolean) => (sideOpen = open)" />
             <p v-if="readonlyReason !== null" class="tlp-strip" role="status" data-tl-readonly><span class="i-lucide-lock" aria-hidden="true" />{{ readonlyReason }}</p>

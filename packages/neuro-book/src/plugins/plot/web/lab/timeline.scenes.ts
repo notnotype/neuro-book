@@ -25,7 +25,7 @@ const kit = () => import("./timeline-fixtures");
 const whenOf = (desk: TimelineDesk, beat: string, index = 0) => desk.whenOf(beat)[index] ?? null;
 
 export const timelineFixtures: LabFixture[] = [
-    defineLabFixture<BeatPartOf<typeof TimelinePage, "reads" | "client" | "beatsStore" | "state" | "jumps" | "activeDocument" | "ask" | "lead">>({
+    defineLabFixture<BeatPartOf<typeof TimelinePage, "reads" | "client" | "beatsStore" | "state" | "jumps" | "activeDocument" | "ask" | "lead" | "calendar">>({
         component: "TimelinePage",
         noInput: "读取、共享 store 与页面状态由夹具给",
         scenes: [
@@ -94,7 +94,7 @@ export const timelineFixtures: LabFixture[] = [
             return (await kit()).timelinePart((desk) => h(component, {...subject, desk, jumps: {}}), {lasting: {select: "b-fire"}, problem: {select: "b-confess"}, ages: {select: "b-salt", state: {people: ["wu", "shen"]}}, wiped: {line: REWIND_LINE, select: "b-fire"}}, {maxWidth: "340px"});
         },
     }),
-    defineLabFixture<BeatPartOf<typeof TimelineWhen, "desk" | "beat" | "from">>({
+    defineLabFixture<BeatPartOf<typeof TimelineWhen, "desk" | "beat" | "from" | "gone">>({
         component: "TimelineWhen",
         noInput: NO_INPUT,
         scenes: [{id: "add", label: "加一条：打一句中文"}, {id: "change", label: "改一条带原话的"}, {id: "form", label: "没有原话的，直接开表单"}],

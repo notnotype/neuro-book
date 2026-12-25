@@ -9,7 +9,8 @@ import {Button, IconButton} from "@notnotype/nb-ui/components";
 import type {TimelineDesk} from "../../timeline/desk";
 import {chainOf, firstFixable, ledgerOf, suggestion} from "../../timeline/ledger";
 import {lateOf} from "../../timeline/order";
-import {quoteOnly} from "../../timeline/when-edit";
+import {problemKey} from "../../timeline/read";
+import {quoteOnly, sameStatement} from "../../timeline/when-edit";
 import type {WhenEdit} from "../../timeline/when-edit";
 import ReadFailure from "../ReadFailure.vue";
 import TimelineWhen from "./TimelineWhen.vue";
@@ -29,15 +30,13 @@ const keys = computed<readonly string[]>(() => {
 });
 const repairs = desk.reads.useExternal<{readonly statements: string[]; readonly line: string; readonly mode: "planned"}, {readonly items: readonly TimeRepairRow[]}>(
     "timeRepairs",
-    () => (item.value?.kind === "time-conflict" ? {statements: [...keys.value], line: frame.value.line, mode: "planned"} : null),
+    () => (item.value?.kind === "time-conflict" && !desk.settled.value ? {statements: [...keys.value], line: frame.value.line, mode: "planned"} : null),
     ({statements, line, mode}) => desk.input.client.canonRead("timeRepairs", {statements, line, mode}),
 );
 const rows = computed(() => (repairs.value?.data === undefined ? [] : chainOf(repairs.value.data.items)));
 const chosen = ref<string | null>(null);
-watch(item, () => {
-    chosen.value = null;
-    editing.value = null;
-});
+// 世界一变问题就是新对象：换到另一项才从头看，重读到同一项时量着的那句不动
+watch(() => (item.value === null ? null : problemKey(item.value)), () => (chosen.value = null));
 const row = computed(() => rows.value.find((one) => one.key === chosen.value) ?? firstFixable(rows.value));
 const ruler = computed(() => (row.value === null ? null : ledgerOf(row.value, frame.value.compiled, frame.value.snapshot.fuzzy)));
 const suggested = (one: TimeRepairRow): Statement | null => suggestion(one, frame.value.compiled, frame.value.snapshot.fuzzy);
@@ -61,6 +60,7 @@ const lateness = computed(() => (item.value?.kind === "time-placement-mismatch" 
 const title = computed(() => {
     const now = item.value;
     if (now === null) return "";
+    if (desk.settled.value) return t("time.ledger.settled");
     if (now.kind === "time-conflict") {
         const count = keys.value.length;
         const tear = ruler.value?.tear ?? null;
@@ -95,7 +95,6 @@ const marks = computed(() => {
 });
 
 /* ---------- 改 ---------- */
-const editing = ref<string | null>(null);
 const busy = ref(false);
 async function fix(beat: string, edits: readonly WhenEdit[]): Promise<void> {
     if (busy.value || desk.blocked.value !== null) return;
@@ -112,7 +111,8 @@ async function move(): Promise<void> {
 const quoted = (statement: Statement): Statement | null => quoteOnly(statement);
 
 /** 每一句要画的：打架的带改法，不成立的带原因。 */
-const lines = computed(() => {
+const found = computed(() => {
+    if (desk.settled.value) return [];
     if (item.value?.kind === "time-conflict") return rows.value.map((one) => ({key: one.key, beat: one.change, statement: one.statement, fix: suggested(one), note: feasible(one)}));
     if (item.value?.kind === "time-invalid") {
         const now = item.value;
@@ -121,10 +121,24 @@ const lines = computed(() => {
     }
     return [];
 });
-const aboutCalendar = computed(() => item.value?.kind === "time-invalid" && ["day-out-of-range", "month-missing", "era-missing", "period-missing", "word-missing", "hour-out-of-range", "minute-out-of-range", "unit-too-fine"].includes(item.value.reason));
+/**
+ * 正在改的那一句换成编辑框，键固定：重读、重算的时候别的句子来来去去，它不重建，打过的字还在。重算出来的里面没有它时（算到一半、
+ * 被别处改掉、这一处已经解开）仍留在原来的位置。
+ */
+const lines = computed(() => {
+    const draft = desk.ledgerDraft.value;
+    const listed = found.value.map((line, index) => ({...line, index, editing: false, gone: false}));
+    if (draft === null) return listed;
+    const same = (beat: string, statement: Statement): boolean => beat === draft.beat && sameStatement(statement, draft.from);
+    const at = listed.findIndex((line) => same(line.beat, line.statement));
+    const gone = !desk.whenOf(draft.beat).some((statement) => same(draft.beat, statement));
+    const own = {key: "writing", beat: draft.beat, statement: draft.from, fix: null, note: null, index: draft.at, editing: true, gone};
+    return at >= 0 ? listed.with(at, own) : listed.toSpliced(Math.min(draft.at, listed.length), 0, own);
+});
+const aboutCalendar = computed(() => !desk.settled.value && item.value?.kind === "time-invalid" && ["day-out-of-range", "month-missing", "era-missing", "period-missing", "word-missing", "hour-out-of-range", "minute-out-of-range", "unit-too-fine"].includes(item.value.reason));
 const pair = computed(() => {
     const now = item.value;
-    if (now?.kind !== "time-placement-mismatch") return [];
+    if (now?.kind !== "time-placement-mismatch" || desk.settled.value) return [];
     const ids = lateness.value === null ? [now.change, now.partner] : [lateness.value.after, lateness.value.early];
     return ids.map((id) => ({id, when: words.value.bound(frame.value.read.lines[frame.value.line]?.rows.find((one) => one.change === id)?.start, desk.naming.value)}));
 });
@@ -143,7 +157,7 @@ const walk = (by: 1 | -1): void => {
     <section v-if="item !== null" class="tll" :aria-label="title" :data-tl-ledger="item.kind" @keydown.esc="desk.showProblem(null)">
         <header>
             <Button size="sm" variant="ghost" icon-class="i-lucide-arrow-left" data-tl-ledger-back @click="desk.showProblem(null)">{{ t("time.ledger.back") }}</Button>
-            <span v-if="desk.problems.value.length > 1" class="tll-walk">
+            <span v-if="desk.problems.value.length > 1 && !desk.settled.value" class="tll-walk">
                 <IconButton size="sm" icon-class="i-lucide-chevron-up" :disabled="at <= 0" :title="t('time.ledger.previous')" :aria-label="t('time.ledger.previous')" @click="walk(-1)" />
                 <span>{{ t("time.ledger.position", {at: at + 1, total: desk.problems.value.length}) }}</span>
                 <IconButton size="sm" icon-class="i-lucide-chevron-down" :disabled="at >= desk.problems.value.length - 1" :title="t('time.ledger.next')" :aria-label="t('time.ledger.next')" @click="walk(1)" />
@@ -152,7 +166,7 @@ const walk = (by: 1 | -1): void => {
 
         <h2 data-tl-ledger-title>{{ title }}</h2>
 
-        <template v-if="item.kind === 'time-conflict'">
+        <template v-if="item.kind === 'time-conflict' && !desk.settled.value">
             <ReadFailure v-if="repairs?.error != null" :failure="repairs.error" @retry="desk.reads.retry()" />
             <p v-else-if="rows.length === 0" class="tll-wait" role="status" aria-busy="true">{{ t("time.ledger.loading") }}</p>
             <figure v-else-if="ruler !== null" class="tll-rulers" :aria-label="t('time.ledger.rulers')">
@@ -171,7 +185,7 @@ const walk = (by: 1 | -1): void => {
 
         <ol v-if="lines.length > 0" class="tll-lines">
             <li v-for="line in lines" :key="line.key" :class="{'is-chosen': item.kind === 'time-conflict' && line.key === row?.key}" :data-tl-line="line.beat">
-                <TimelineWhen v-if="editing === line.key" :desk="desk" :beat="line.beat" :from="line.statement" @close="editing = null" />
+                <TimelineWhen v-if="line.editing" :desk="desk" :beat="line.beat" :from="line.statement" :gone="line.gone" @close="desk.ledgerDraft.value = null" />
                 <template v-else>
                     <button type="button" class="tll-line nb-ui-focus-ring-offset" :aria-pressed="item.kind === 'time-conflict' ? line.key === row?.key : undefined" @click="chosen = line.key">
                         <strong>{{ words.beatName(line.beat, 30) }}</strong>
@@ -182,7 +196,7 @@ const walk = (by: 1 | -1): void => {
                     <div class="tll-acts">
                         <Button v-if="line.fix !== null" size="sm" :variant="line.key === row?.key ? 'primary' : 'secondary'" :disabled="busy || desk.blocked.value !== null" :title="desk.blocked.value ?? undefined" data-tl-fix @click="fix(line.beat, [{kind: 'replace', from: line.statement, to: line.fix}])">{{ t("time.ledger.changeTo", {value: brief(line.fix)}) }}</Button>
                         <span>
-                            <Button size="xs" variant="ghost" :disabled="busy || desk.blocked.value !== null" data-tl-edit @click="editing = line.key">{{ t("time.beat.change") }}</Button>
+                            <Button size="xs" variant="ghost" :disabled="busy || desk.blocked.value !== null" data-tl-edit @click="desk.ledgerDraft.value = {beat: line.beat, from: line.statement, at: line.index}">{{ t("time.beat.change") }}</Button>
                             <Button v-if="quoted(line.statement) !== null" size="xs" variant="ghost" :disabled="busy || desk.blocked.value !== null" data-tl-quote-only @click="fix(line.beat, [{kind: 'replace', from: line.statement, to: quoted(line.statement)!}])">{{ t("time.beat.quoteOnly") }}</Button>
                             <Button size="xs" variant="ghost" :disabled="busy || desk.blocked.value !== null" data-tl-remove @click="fix(line.beat, [{kind: 'remove', from: line.statement}])">{{ t("time.beat.remove") }}</Button>
                         </span>

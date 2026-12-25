@@ -11,7 +11,7 @@ import type {Ref, ShallowRef} from "vue";
 
 import {SegmentedControl} from "@notnotype/nb-ui/components";
 
-import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "../../author";
 import type {CausalHubController} from "../../beats/causal-hub";
@@ -34,8 +34,8 @@ const props = defineProps<{
     hub: CausalHubController;
     open: (id: string) => void;
     openArrange: (chapterId?: string) => void;
-    /** 时间轴那一页要的几样：去别处的动作、最近开着的正文、命令带来的定位。 */
-    timeline: {readonly jumps: TimelineJumps; readonly activeDocument: Readonly<Ref<string>>; readonly ask: ShallowRef<TimelineAsk | null>};
+    /** 时间轴那一页要的几样：去别处的动作、最近开着的正文、命令带来的定位、没存的历法草稿。 */
+    timeline: {readonly jumps: TimelineJumps; readonly activeDocument: Readonly<Ref<string>>; readonly ask: ShallowRef<TimelineAsk | null>; readonly calendar?: CalendarDraftSlot};
 }>();
 
 const text = usePlotText();
@@ -117,7 +117,7 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
                     <GoalsPage hub :reads="props.reads" :client="props.client" :state="state.goals!" :open="props.open" @reveal-secret="revealSecret" />
                 </section>
                 <section v-if="visited.has('timeline')" class="chp-pane" :class="{'is-on': tab === 'timeline'}" :inert="tab !== 'timeline'" :aria-label="text('hub.tabs.timeline')" data-causal-hub-pane="timeline">
-                    <TimelinePage :lead="lead" :reads="props.reads" :client="props.client" :beats-store="props.beatsStore" :state="state.timeline!" :jumps="props.timeline.jumps" :active-document="props.timeline.activeDocument" :ask="props.timeline.ask" />
+                    <TimelinePage :lead="lead" :reads="props.reads" :client="props.client" :beats-store="props.beatsStore" :state="state.timeline!" :jumps="props.timeline.jumps" :active-document="props.timeline.activeDocument" :ask="props.timeline.ask" :calendar="props.timeline.calendar" />
                 </section>
             </template>
         </div>
