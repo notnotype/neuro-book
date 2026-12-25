@@ -135,7 +135,7 @@ async function settle(page: Page): Promise<void> {
 
 const beatNet = (page: Page): Locator => page.locator('[data-beat-net][data-layout-ready="true"]');
 
-/** 因果景顶上的页签：`net`、`ledger`（伏笔轴）、`secrets`（知情表）、`goals`。 */
+/** 因果景顶上的页签：`net`、`ledger`（伏笔轴）、`secrets`（知情表）、`goals`、`timeline`。 */
 async function causalTab(page: Page, tab: string): Promise<void> {
     await scene(page, "causal");
     await page.locator(`[data-causal-hub-tabs] [data-value="${tab}"]`).click();
@@ -217,14 +217,10 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "story-timeline",
-        size: {width: 1600, height: 960},
         available: (world) => world.timeline !== null,
         async run(page, world) {
             await open(page, world, "timeline");
-            await ide(page);
-            const nav = page.locator("[data-sidebar-items]");
-            if (!await nav.isVisible()) await page.locator('[data-tool-view="nbook.canon.entries"]').click();
-            await nav.getByRole("button", {name: "时间轴", exact: true}).click();
+            await causalTab(page, "timeline");
             await page.locator(`[data-tl-beat="${world.timeline!["egg"]!}"]`).click();
             await page.locator("[data-tl-beat-panel]").waitFor();
         },
@@ -241,7 +237,7 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "foreshadowing",
-        size: {width: 1120, height: 760},
+        size: {width: 1240, height: 840},
         async run(page, world) {
             await open(page, world);
             await causalTab(page, "ledger");
@@ -250,7 +246,7 @@ const SHOTS: readonly Shot[] = [
     },
     {
         name: "knowledge",
-        size: {width: 1120, height: 760},
+        size: {width: 1240, height: 840},
         async run(page, world) {
             await open(page, world);
             await causalTab(page, "secrets");
@@ -424,13 +420,7 @@ async function makeSamples(root: string): Promise<Samples> {
     const identity = join(xingxia, ".nbook/project.json");
     await writeFile(identity, JSON.stringify({...JSON.parse(await readFile(identity, "utf8")) as object, description: "隐退的魔法少女和不肯叫她哥哥的妹妹。", color: "#8f2233"}));
 
-    const night = join(root, "长夜行");
-    const nightId = crypto.randomUUID();
-    const chapters = {"01-第九号观测站.md": "北纬六十八度，雾线提前南移四十海里。\n\n纸带吐出最后一截，墨迹还带着冷意。\n", "02-灯塔.md": "他把灯放低一些，看清了石阶上的脚印。\n"};
-    await mkdir(join(night, ".nbook"), {recursive: true});
-    await writeFile(join(night, ".nbook/project.json"), JSON.stringify({schema: 1, id: nightId, title: "长夜行", description: "边境观测站的最后一班值守。", color: "#28506a"}));
-    for (const [name, text] of Object.entries(chapters)) await writeFile(join(night, name), text);
-    const projects = [{id: projectId, name: "xingxia", directory: "星瑕"}, {id: nightId, name: "changye", directory: "长夜行"}];
+    const projects = [{id: projectId, name: "xingxia", directory: "星瑕"}];
 
     const seed = join(APP, "e2e/support/seed-timeline.ts");
     if (!existsSync(seed)) return {projects, timeline: null};

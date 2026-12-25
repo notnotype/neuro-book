@@ -61,17 +61,17 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/world-engine-timeline.gif" />
-  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="人物档案卡：从故事最初换到第 1 章末、第 2 章末，数值随章节重算，点开存款查看每一笔变动的来历" />
+  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="人物档案卡：从故事最初逐章换到第 3 章末，数值随章节重算，点开存款查看每一笔变动的来历" />
 </picture>
 
 ### 故事时间：历法、模糊说法与世界线
 
-时间照小说里的说法写：“霜月 5 日清晨”“三天后”“她十四岁那年”。能确定的落在历纸上，只有范围的画成一段，不替你编一个日期；两句话对不上时，写明差多少、改哪一句能对上。历法可以自定义，回溯、分支、梦境和 IF 各成一条世界线，重来的那一天能与原来的并排看。
+时间照小说里的说法写：“霜月 5 日清晨”“三天后”“她十四岁那年”。能确定的落在历纸上，只有范围的画成一段，不替你编一个日期；两句话对不上时，写明差多少、改哪一句能对上。月份、闰年、纪年和时段都能逐项自定义，存之前先告诉你会影响哪几句。回溯、分支、梦境和 IF 各成一条世界线，重来的那一天能与原来的并排看。时间轴是因果景的第五个页签，也在“故事”侧栏里。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/story-timeline-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/story-timeline.webp" />
-  <img src="docs/images/readme/story-timeline.webp" width="100%" alt="故事时间轴：按自定义历法铺开的历纸，一拍的原话与推算范围列在右侧，底部画出从主线分出的世界线" />
+  <img src="docs/images/readme/story-timeline.webp" width="100%" alt="故事时间轴：按自定义历法铺开的历纸，选中一拍，右侧写着它的时间与来处，底部画出从主线分出的世界线" />
 </picture>
 
 ### 因果、伏笔与知情
@@ -125,7 +125,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 
 ### 能动手的 Agent、Bot 与 Codex
 
-内置写作助手和 Bot 读得到你的正文、设定和剧情，也能写代码、操作本机文件、运行终端命令。默认放手去做，想先看再动，在输入框旁切到“执行前先问”。同伴「星璃 · Lyra」和你自建的 Bot 有各自的人设与记忆，能同时开几场聊天，把活派给子代理。
+内置写作助手和 Bot 读得到你的正文、设定和剧情，也能写代码、操作本机文件、运行终端命令。审批只有两档：默认“都放手”，想先看再动就在输入框旁切到“执行前先问”。同伴「星璃 · Lyra」和你自建的 Bot 有各自的人设与记忆，能同时开几场聊天，把活派给子代理。
 
 <table>
 <tr>
@@ -148,7 +148,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
   <img src="docs/images/readme/codex.webp" width="100%" alt="Codex 视图：在 NeuroBook 里与官方 Codex 对话，它读取当前作品，输入框旁可选模型与思考等级" />
 </picture>
 
-**Codex 视图**：用你自己的官方 Codex，选模型、看额度。
+**Codex 视图**：用你自己的官方 Codex，直接在作品目录里干活；选模型、看额度，与你的 Codex 记忆互相隔离。
 
 </td>
 </tr>
@@ -158,7 +158,7 @@ NeuroBook 是写长篇小说的创作 IDE。正文、设定、剧情和 AI 在�
 - **接外部 Agent**：Codex、Claude Code 等可以经 MCP 或 `nbook` 命令读写同一部作品。
 
 > [!IMPORTANT]
-> Agent 与 Codex 以你的系统用户身份运行，默认不逐次询问。Codex 自带的命令和改文件不经过 NeuroBook 的审批。重要作品请用 Git 或备份保护。
+> Agent 与 Codex 以你的系统用户身份运行，默认不逐次询问。“执行前先问”管不到 Codex 自带的命令和改文件。重要作品请用 Git 或备份保护。
 
 ### 扮演剧场（实验性）
 
@@ -209,7 +209,7 @@ bun add -g @notnotype/neuro-book
 nbook
 ```
 
-第一次打开会带你选主题、写作偏好和 AI 协助程度，并接上模型；每一步都能跳过，不接模型也能写。桌面版暂未签名，首次运行请按 Release 说明放行系统提示。
+第一次打开会带你选主题、写作偏好和 AI 协助程度，并接上模型；每一步都能跳过，不接模型也能写。桌面版没有代码签名，首次运行请按 Release 说明放行系统提示。
 
 **从 0.20 或更早版本升级**：世界数据换过格式。先关掉 NeuroBook，看一遍报告，再迁移；转换前会自动备份原来的世界。
 
@@ -217,6 +217,8 @@ nbook
 nbook migrate --all --dry-run   # 只看报告，不改文件
 nbook migrate --all             # 迁移应用数据与书架上的全部作品
 ```
+
+`nbook migrate` 从 0.21.3 起提供，用[最新的 GitHub Release](https://github.com/notnotype/neuro-book/releases/latest)：Windows 安装版在设置里打开“在终端里能用 nbook”，就能在终端运行上面两行；也可以下载 Release 里的源码，`bun install` 之后把 `nbook` 换成 `bun packages/neuro-book/src/cli/main.ts`。npm 上的版本可能比 Release 旧，先用 `nbook --version` 看一眼。
 
 桌面版与 `nbook` 共用数据目录。数据位置、远程访问和更多参数见[应用包文档](packages/neuro-book/scripts/app-package/README.md)。
 
@@ -242,7 +244,7 @@ nbook plugin install dist
 - **联机跑团**：扮演剧场的第三期，独立的跑团场景，由房主主持的多人联机（[方案](docs/proposals/rp-mode-v2.md)）。
 - **创作便签与文风生态**：全书与本章两级便签，区分“给 AI 遵循”和“仅自己看”；文风可以试写、锁定版本与分享（[提案](docs/proposals/book-genesis-notes-and-style-ecosystem.md)）。
 - **图像生成与视觉资产**：给立绘与插图用的配方工作台、标签库和图片管理（[提案](docs/proposals/image-generation-v1.md)）。
-- **桌面端**：代码签名与 Linux 桌面安装包。
+- **桌面端**：Linux 桌面安装包。
 
 另有可单独使用的剧情图谱工具 `nbstory`，能按阅读位置查询小说设定且不剧透，带 CLI、网页查看器、问答与外部 Agent Skill（`bun add -g @notnotype/nb-story`，见 [nb-story](packages/nb-story/README.md)）。
 

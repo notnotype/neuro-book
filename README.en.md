@@ -63,17 +63,17 @@ You record what changed ("in Chapter 2 she spends the money"), and NeuroBook wor
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/world-engine-timeline.gif" />
-  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="A character dossier moving from the start of the story to the end of Chapter 1 and Chapter 2: values update with each chapter, and clicking her savings lists every change behind the number" />
+  <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="A character dossier moving from the start of the story to the end of Chapter 3, one chapter at a time: values update with each chapter, and clicking her savings lists every change behind the number" />
 </picture>
 
 ### Story time: calendars, fuzzy dates, and worldlines
 
-Write time the way novels do: "early on the 5th of Frostmoon", "three days later", "the year she turned fourteen". Exact dates land on a calendar page. Vague ones are drawn as a range, never as an invented date. When two statements conflict, NeuroBook shows how far apart they are and which one to change. You can define your own calendar. Time loops, branches, dreams, and what-ifs each get a worldline, and a day that repeats can be read next to the original.
+Write time the way novels do: "early on the 5th of Frostmoon", "three days later", "the year she turned fourteen". Exact dates land on a calendar page. Vague ones are drawn as a range, never as an invented date. When two statements conflict, NeuroBook shows how far apart they are and which one to change. Define your own months, leap years, eras, and times of day, and see which lines a change affects before you save it. Time loops, branches, dreams, and what-ifs each get a worldline, and a day that repeats can be read next to the original. The timeline is the fifth tab of the Causality scene and is also in the Story sidebar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/story-timeline-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/story-timeline.webp" />
-  <img src="docs/images/readme/story-timeline.webp" width="100%" alt="The story timeline: calendar pages laid out in a custom calendar, with a beat’s original wording and calculated range on the right and worldlines branching off below" />
+  <img src="docs/images/readme/story-timeline.webp" width="100%" alt="The story timeline: calendar pages laid out in a custom calendar, with the selected beat’s time and where it came from on the right and worldlines branching off below" />
 </picture>
 
 ### Cause, foreshadowing, and who knows what
@@ -127,7 +127,7 @@ The plot is made of beats. Link them by cause and effect in the causal net, then
 
 ### Agents, bots, and Codex that do the work
 
-The built-in writing assistant and bots can read your manuscript, canon, and plot. They can also write code, work with files on your computer, and run terminal commands. They act without asking by default; switch to "ask before running" beside the input box if you want to look first. Lyra, the built-in companion, and any bots you create have their own personas and memory. Each can hold several chats at once and hand work to subagents.
+The built-in writing assistant and bots can read your manuscript, canon, and plot. They can also write code, work with files on your computer, and run terminal commands. There are two approval settings: they act without asking by default, or you can switch to "Ask first" beside the input box. Lyra, the built-in companion, and any bots you create have their own personas and memory. Each can hold several chats at once and hand work to subagents.
 
 <table>
 <tr>
@@ -150,7 +150,7 @@ The built-in writing assistant and bots can read your manuscript, canon, and plo
   <img src="docs/images/readme/codex.webp" width="100%" alt="The Codex view: the official Codex reading the current book inside NeuroBook, with model and reasoning effort next to the input box" />
 </picture>
 
-**Codex view**: your own official Codex, with model choice and usage limits.
+**Codex view**: your own official Codex, working directly in the book’s folder, with model choice and usage limits. It stays separate from your Codex memory.
 
 </td>
 </tr>
@@ -160,7 +160,7 @@ The built-in writing assistant and bots can read your manuscript, canon, and plo
 - **Connect other agents**: Codex, Claude Code, and others can read and edit the same book over MCP or the `nbook` command.
 
 > [!IMPORTANT]
-> Agents and Codex run with your user account's permissions and do not ask before each action by default. Codex's own commands and file edits bypass NeuroBook's approvals. Keep important books in Git or backed up.
+> Agents and Codex run with your user account's permissions and do not ask before each action by default. "Ask first" does not cover Codex's own commands and file edits. Keep important books in Git or backed up.
 
 ### Roleplay (experimental)
 
@@ -211,7 +211,7 @@ bun add -g @notnotype/neuro-book
 nbook
 ```
 
-On first launch you choose a theme, how you like to write, and how much AI help you want, then connect a model. Every step can be skipped, and you can write without a model. Desktop builds are not code-signed yet; follow the release notes to get past the system warning.
+On first launch you choose a theme, how you like to write, and how much AI help you want, then connect a model. Every step can be skipped, and you can write without a model. Desktop builds are not code-signed; follow the release notes to get past the system warning.
 
 **Upgrading from 0.20 or earlier**: the world data format has changed. Quit NeuroBook, read the report, then migrate. Your original world is backed up automatically before it is converted.
 
@@ -219,6 +219,8 @@ On first launch you choose a theme, how you like to write, and how much AI help 
 nbook migrate --all --dry-run   # report only, changes nothing
 nbook migrate --all             # migrate app data and every book on your shelf
 ```
+
+`nbook migrate` needs 0.21.3 or later, so use the [latest GitHub release](https://github.com/notnotype/neuro-book/releases/latest). In the installed Windows app (not the portable one), turn on "Use nbook in the terminal" in settings, then run the two commands above. Or download the release source, run `bun install`, and replace `nbook` with `bun packages/neuro-book/src/cli/main.ts`. The npm version can lag behind the release, so check `nbook --version` first.
 
 The desktop app and `nbook` share one data directory. For data locations, remote access, and command options, see the [app package guide](packages/neuro-book/scripts/app-package/README.md) (Chinese).
 
@@ -244,7 +246,7 @@ Publish a finished plugin through GitHub Releases or list it on the [official ma
 - **Online tabletop play**: the third phase of Roleplay, a separate scene for multiplayer sessions run by a host ([design](docs/proposals/rp-mode-v2.md)).
 - **Author's notes and writing styles**: notes for the whole book or one chapter, marked either "for the AI" or "only for me"; styles you can try out, pin to a version, and share ([proposal](docs/proposals/book-genesis-notes-and-style-ecosystem.md)).
 - **Image generation and visual assets**: a recipe workbench, tag library, and image management for portraits and illustrations ([proposal](docs/proposals/image-generation-v1.md)).
-- **Desktop**: code signing and Linux desktop packages.
+- **Desktop**: Linux desktop packages.
 
 The proposals are in Chinese.
 

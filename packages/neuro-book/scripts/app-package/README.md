@@ -75,6 +75,8 @@ nbook migrate --all --dry-run
 nbook migrate --all
 ```
 
+`nbook migrate` 从 0.21.3 起提供，先用 `nbook --version` 看版本。npm 上还没有这一版时，用[最新的 GitHub Release](https://github.com/notnotype/neuro-book/releases/latest)：Windows 安装版在设置里打开“在终端里能用 nbook”，就能在终端运行；两边共用数据目录。
+
 第一条只看报告、不改文件；第二条迁移应用数据与书架上的全部作品，转换前自动备份原来的世界。只迁移一部作品用 `nbook migrate <作品目录>`，看哪些做过用 `--status`。
 
 ## 许可
