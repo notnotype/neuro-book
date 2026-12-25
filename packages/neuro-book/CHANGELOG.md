@@ -14,6 +14,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 ### 修复
 
 - Windows 上用 `nbook migrate` 转换旧世界不再报“EPERM: operation not permitted, fsync”而中断。（[#285](https://github.com/notnotype/neuro-book/issues/285)）
+- 一两千拍的作品能打开整张因果图了：不再报栈溢出，排版也快了几倍。这样的大图连线交叉会多一些。（[#286](https://github.com/notnotype/neuro-book/issues/286)）
 
 ## [0.21.3] - 2026-12-24
 
