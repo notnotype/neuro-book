@@ -104,7 +104,7 @@ describe("版面", () => {
     });
 });
 
-const ROLLBACK: WorldLineSummary = {id: "r", name: "第二次", parent: "main", fork: "f", type: "rollback", cut: "open", trigger: "fall", back: {min: 8, max: 10, unit: "hour"}, exists: true, unbuildable: null};
+const ROLLBACK: WorldLineSummary = {id: "r", name: "第二次", parent: "main", fork: "f", type: "rollback", cut: "open", trigger: "fall", back: {min: 8, max: 10, unit: "hour"}, exists: true, unbuildable: null, built: true, resident: true};
 const row = (change: string, lo: number, hi: number): TimelineRow => ({change, placed: true, start: {state: "ok", anchored: true, lo, hi, text: "", basis: {earliest: {refs: [], total: 0}, latest: {refs: [], total: 0}}}} as unknown as TimelineRow);
 const base = day(5, 0, 6);
 const read: TimelineRead = {version: 1, lines: {
