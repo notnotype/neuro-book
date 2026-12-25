@@ -67,10 +67,37 @@ describe("历法草稿", () => {
         expect(broken((draft) => (draft.words[0]!.min = "9"))).toEqual([["/words/几天", "wordOrder"]]);
     });
 
+    it("单位换成日：收起来的小时、分钟、时段与约几点写得不对也不拦，存成内置的数、去掉不成立的时段；写对的留着，换回去又都列出来", () => {
+        const draft = star();
+        draft.hours = "";
+        draft.minutes = "0";
+        draft.approx.hour = "x";
+        addPeriod(draft);
+        draft.periods[0]!.to = "30";
+        expect(checkDraft(draft).ok).toBe(false);
+        draft.unit = "day";
+        // 词表里“半晌”按小时算，看得见，仍要改
+        const visible = checkDraft(draft);
+        expect(visible.ok ? [] : visible.problems.map((problem) => problem.path)).toEqual(["/words/半晌"]);
+        draft.words = draft.words.filter((item) => item.word !== "半晌");
+        expect(checkDraft(draft).ok).toBe(true);
+        const saved = storedOf(draft).calendar as Calendar;
+        expect(saved).toMatchObject({unit: "day", hoursPerDay: 24, minutesPerHour: 60});
+        expect(saved).not.toHaveProperty("periods");
+        draft.unit = "minute";
+        expect(checkDraft(draft).ok).toBe(false);
+
+        const fine = star();
+        fine.unit = "day";
+        expect(storedOf(fine).calendar).toMatchObject({periods: STAR.periods});
+    });
+
     it("套模板：每份模板都合法；第 1 天按第几个月挪过去，词表不动", () => {
         for (const id of CALENDAR_TEMPLATES) expect(validateCalendar(TEMPLATE_CALENDARS[id]).ok, id).toBe(true);
         const next = storedOf(applyTemplate(star(), TEMPLATE_CALENDARS.dynasty));
         expect(next).toMatchObject({dayOne: {year: 621, month: "m1", day: 26}, fuzzy: FUZZY});
+        // 那个月放不下这一日：收到那个月最后一天
+        expect(storedOf(applyTemplate({...star(), dayOne: {era: "xing", year: "21", month: "jin", day: "36"}}, TEMPLATE_CALENDARS.dynasty))).toMatchObject({dayOne: {month: "m1", day: 30}});
         expect(checkDraft(applyTemplate(star(), TEMPLATE_CALENDARS.dynasty)).ok).toBe(true);
     });
 

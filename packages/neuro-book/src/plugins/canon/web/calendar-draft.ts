@@ -74,13 +74,36 @@ const number = (value: string): number | null => (value.trim() === "" || Number.
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 function rawCalendar(draft: CalendarDraft): Record<string, unknown> {
-    return {
+    const written = {
         version: draft.version, unit: draft.unit, hoursPerDay: number(draft.hours), minutesPerHour: number(draft.minutes),
         months: draft.months.map((month) => ({id: month.id, name: month.name, days: number(month.days)})),
         ...(draft.leap.length === 0 ? {} : {leap: draft.leap.map((rule) => ({every: number(rule.every), ...(rule.offset.trim() === "" || number(rule.offset) === 0 ? {} : {offset: number(rule.offset)}), months: Object.fromEntries(rule.months.map((month) => [month.id, number(month.days)]))}))}),
         ...(draft.eras.length === 0 ? {} : {eras: draft.eras.map((era) => ({id: era.id, name: era.name, start: number(era.start)}))}),
         ...(draft.periods.length === 0 ? {} : {periods: draft.periods.map((period) => ({id: period.id, name: period.name, from: number(period.from), to: number(period.to)}))}),
     };
+    return draft.unit === "minute" ? written : withoutHidden(written, draft);
+}
+
+/**
+ * 最小单位不到分时，每小时几分、每天几小时与时段在表单里收起来，作者看不见也改不到：里面不对的不拦保存（输出 24 的问题要写在看得见的
+ * 那一项旁边），存的时候换成内置的数、去掉不成立的时段。打过的字还在草稿里，单位换回去就又列出来。
+ */
+function withoutHidden(written: Record<string, unknown>, draft: CalendarDraft): Record<string, unknown> {
+    const wrong = (calendar: Record<string, unknown>): readonly string[] => {
+        const checked = validateCalendar(calendar);
+        return checked.ok ? [] : checked.problems.map((problem) => problem.path);
+    };
+    const paths = wrong(written);
+    const fixed: Record<string, unknown> = {
+        ...written,
+        ...(paths.includes("/minutesPerHour") ? {minutesPerHour: GREGORIAN.minutesPerHour} : {}),
+        ...(draft.unit === "day" && paths.includes("/hoursPerDay") ? {hoursPerDay: GREGORIAN.hoursPerDay} : {}),
+    };
+    if (draft.unit !== "day" || draft.periods.length === 0) return fixed;
+    const left = wrong(fixed);
+    const periods = (fixed.periods as readonly unknown[]).filter((_period, index) => draft.periods[index]!.name.trim() !== "" && !left.some((path) => path === `/periods/${String(index)}` || path.startsWith(`/periods/${String(index)}/`)));
+    const {periods: _dropped, ...rest} = fixed;
+    return periods.length === 0 ? rest : {...rest, periods};
 }
 const GREGORIAN_RAW = rawCalendar(draftOf({calendar: null, dayOne: null, fuzzy: null})!);
 
@@ -94,7 +117,9 @@ export function storedOf(draft: CalendarDraft): StoredTime {
         if (builtin !== undefined && (builtin.min ?? 0) === min && builtin.max === max && builtin.unit === item.unit) continue;
         words[item.word] = {min, ...(max === undefined ? {} : {max}), unit: item.unit};
     }
-    const approx = Object.fromEntries(APPROX.flatMap((level) => (number(draft.approx[level]) === DEFAULT_FUZZY.approx[level] ? [] : [[level, number(draft.approx[level])]])));
+    // “约几点”的放宽在最小单位是日时也收起来：写得不对就当没改
+    const hiddenHour = draft.unit === "day" && !(Number.isInteger(number(draft.approx.hour)) && number(draft.approx.hour)! >= 0);
+    const approx = Object.fromEntries(APPROX.flatMap((level) => ((level === "hour" && hiddenHour) || number(draft.approx[level]) === DEFAULT_FUZZY.approx[level] ? [] : [[level, number(draft.approx[level])]])));
     const fuzzy = {...(Object.keys(words).length === 0 ? {} : {words}), ...(Object.keys(approx).length === 0 ? {} : {approx})};
     const day = draft.dayOne;
     return {
@@ -204,15 +229,21 @@ export interface DayMark {
 
 export function marksOf(calendar: Calendar, compiled: CompiledCalendar, used: readonly UsedDate[]): readonly DayMark[] {
     return used.flatMap((item) => {
-        const {month, day, era, year} = item.statement;
-        if (month === undefined || day === undefined) return [];
-        const index = compiled.monthIndex(month);
-        if (index === undefined) return [];
-        const start = era === undefined ? undefined : compiled.era(era);
-        // 纪没了就按写着的年数当绝对年份：只为知道那一年是不是闰年
-        const absolute = start === undefined ? year : start.start + year - 1;
-        return [{month: calendar.months[index]!.id, day, out: day > (compiled.monthDays(absolute)[index] ?? 0), used: item}];
+        const {day} = item.statement;
+        const month = monthInYear(calendar, compiled, item.statement);
+        return day === undefined || month === null ? [] : [{month: month.id, day, out: day > month.days, used: item}];
     });
+}
+
+/** 一条日期写的那个月，在它写的那一年有几天；没写月、或这个月不在历法里时为 null。 */
+export function monthInYear(calendar: Calendar, compiled: CompiledCalendar, date: UsedDate["statement"]): {readonly id: string; readonly name: string; readonly days: number} | null {
+    const index = date.month === undefined ? undefined : compiled.monthIndex(date.month);
+    if (index === undefined) return null;
+    const start = date.era === undefined ? undefined : compiled.era(date.era);
+    // 纪没了就按写着的年数当绝对年份：只为知道那一年是不是闰年
+    const absolute = start === undefined ? date.year : start.start + date.year - 1;
+    const {id, name} = calendar.months[index]!;
+    return {id, name, days: compiled.monthDays(absolute)[index] ?? 0};
 }
 
 /** 有几句话在用它（输出 23）。 */

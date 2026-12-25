@@ -83,6 +83,16 @@ export interface PageHeadProps {
     readonly bare?: boolean;
 }
 
+/**
+ * 没存的历法草稿放在哪里：标签页切走时组件就没了，草稿要比它活得久。由用编辑器的一方建一份响应式对象（`shallowReactive`）、每次打开都
+ * 交同一份；`draft` 只有编辑器写，内容只有它认得，别人看它是不是 null 就知道有没有没存的。
+ */
+export interface CalendarDraftSlot {
+    draft: object | null;
+    /** 要离开了：编辑器看到后改问“接着改还是丢掉”，并把它写回 false。 */
+    asking: boolean;
+}
+
 /** 历法编辑的属性与事件：发 `close`、`saved`（带“改回上一份”，没存成时交回原因）、`update:dirty`。 */
 export interface CalendarEditorProps {
     /** 不能改的原因；缺省能改。 */
@@ -91,6 +101,8 @@ export interface CalendarEditorProps {
     readonly back?: string | null;
     /** 最上面一行左边让出多少像素，给浮在上面的页签；缺省不让。 */
     readonly lead?: number;
+    /** 没存的草稿放在这里，卸载以后再打开还在；不给时草稿随组件丢掉。 */
+    readonly keep?: CalendarDraftSlot | null;
     readonly onClose?: () => void;
     readonly onSaved?: (undo: () => Promise<string | null>) => void;
     readonly "onUpdate:dirty"?: (dirty: boolean) => void;

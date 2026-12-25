@@ -14,7 +14,7 @@
 ## 状态与交互
 
 - 每改一格就算一遍合不合法，错写在那一格旁边；不合法时存不了。
-- 合法时问世界会弄坏几处，写在底下，点开逐条列出是哪一拍、原话与原因。知道会弄坏也能存，按钮换成“照样保存”。
+- 合法时问世界会弄坏几处，写在底下，点开逐条列出是哪一拍、原话与原因。知道会弄坏也能存，按钮换成“照样保存”。没算出来时写明、给“重试”，算出来才能存。
 - 存着的历法不像样、一格一格放不下时，只给源文字。源文字是三项合在一起的 JSON；写得不对时换不回表单。
 - 别处先改了：没动过的草稿跟着换；动过的留着，让作者选用别处那份，还是照自己改的存。
 - 三项一起写，冲突时一项都不写。存好以后交出“改回上一份”。
@@ -23,8 +23,10 @@
 ## 数据
 
 ```ts
-type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | null; blocked?: string | null; back?: string | null; lead?: number};
+type CalendarEditorProps = {settings: SettingsService; world: CalendarWorld | null; blocked?: string | null; back?: string | null; lead?: number; keep?: CalendarDraftSlot};
 ```
+
+给了 `keep` 时没存的草稿放在那里：组件卸载再挂上接着改，存好或丢掉时清空；`keep.asking` 置真时弹出离开的那一问。不给就随组件丢掉。
 
 事件：`close`；`saved(undo)`，`undo()` 把原来的三项存回去，没存成时交回原因；`update:dirty`。草稿与换算在 `../../calendar-draft.ts`，合不合法问 nb-time。
 

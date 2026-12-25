@@ -7,13 +7,14 @@ import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue"
 
 import type {PreviewTime, TimePendingItem} from "@notnotype/nb-canon/schema";
 import {dateOfDayNumber, dateRange, formatRange} from "@notnotype/nb-time";
-import type {CompiledCalendar, DayOne} from "@notnotype/nb-time";
+import type {CompiledCalendar, DayOne, Statement} from "@notnotype/nb-time";
 import {Button, DropdownMenu, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 
 import type {SettingsService} from "nbook/shared/settings";
 
+import type {CalendarDraftSlot} from "../../../shared/reads";
 import {canonSettings} from "../../../shared/settings";
-import {applyTemplate, checkDraft, checkStored, draftOf, lookOf, marksOf, storedOf, usesOf, yearOfDayOne} from "../../calendar-draft";
+import {applyTemplate, checkDraft, checkStored, draftOf, lookOf, marksOf, monthInYear, storedOf, usesOf, yearOfDayOne} from "../../calendar-draft";
 import type {CalendarDraft, CheckedTime, DraftProblem, StoredTime, UsedDate} from "../../calendar-draft";
 import {CALENDAR_TEMPLATES, TEMPLATE_CALENDARS} from "../../calendar-templates";
 import type {CalendarTemplate} from "../../calendar-templates";
@@ -32,7 +33,9 @@ const props = withDefaults(defineProps<{
     back?: string | null;
     /** 最上面一行左边让出多少像素，给浮在上面的页签。 */
     lead?: number;
-}>(), {blocked: null, back: null, lead: 12});
+    /** 没存的草稿放在这里，卸载以后再打开还在；不给时草稿随组件丢掉。 */
+    keep?: CalendarDraftSlot | null;
+}>(), {blocked: null, back: null, lead: 12, keep: null});
 const emit = defineEmits<{
     (event: "close"): void;
     /** 存好了；`undo` 把原来的三项再存回去，没存成时交回原因。 */
@@ -50,12 +53,18 @@ const stored = computed<StoredTime>(() => ({
 }));
 const keyOf = (value: StoredTime): string => JSON.stringify([value.calendar, value.dayOne, value.fuzzy]);
 const sourceOf = (value: StoredTime): string => JSON.stringify({calendar: value.calendar, dayOne: value.dayOne, fuzzyWords: value.fuzzy}, null, 2);
-/** 草稿是照着哪一份改的；存的时候按它查别处有没有先改过。 */
-const base = shallowRef(stored.value);
-const draft = ref<CalendarDraft | null>(null);
-const source = ref("");
-const mode = ref<"form" | "source">("form");
-const opened = ref("");
+const newDraft = () => ({
+    /** 草稿是照着哪一份改的；存的时候按它查别处有没有先改过。 */
+    base: shallowRef(stored.value),
+    draft: ref<CalendarDraft | null>(null),
+    source: ref(""),
+    mode: ref<"form" | "source">("form"),
+    opened: ref(""),
+});
+/** 上次卸载时没存的那一份原样接着用（同一组 ref），没有才新建。 */
+const kept = props.keep?.draft as ReturnType<typeof newDraft> | null | undefined;
+const working = kept ?? newDraft();
+const {base, draft, source, mode, opened} = working;
 const load = (value: StoredTime): void => {
     base.value = value;
     draft.value = draftOf(value);
@@ -63,7 +72,7 @@ const load = (value: StoredTime): void => {
     if (draft.value === null) mode.value = "source";
     opened.value = draft.value === null ? source.value : keyOf(storedOf(draft.value));
 };
-load(stored.value);
+if (kept == null) load(stored.value);
 
 const parsed = computed<{readonly ok: true; readonly value: StoredTime} | {readonly ok: false; readonly message: string}>(() => {
     try {
@@ -80,6 +89,14 @@ const next = computed<StoredTime | null>(() => (mode.value === "form" && draft.v
 const checked = computed<CheckedTime | null>(() => (mode.value === "form" && draft.value !== null ? checkDraft(draft.value) : next.value === null ? null : checkStored(next.value)));
 const dirty = computed(() => (mode.value === "source" && draftOf(base.value) === null ? source.value !== opened.value : next.value === null || keyOf(next.value) !== opened.value));
 watch(dirty, (value) => emit("update:dirty", value));
+/** 改了没存的才留着；别处另开的编辑器放进去的不清掉。 */
+const holdDraft = (value: boolean): void => {
+    const {keep} = props;
+    if (keep === null) return;
+    if (value) keep.draft = working;
+    else if (keep.draft === working) keep.draft = null;
+};
+watch(dirty, holdDraft, {immediate: true, flush: "sync"});
 
 const setMode = (value: "form" | "source"): void => {
     if (value === mode.value) return;
@@ -155,18 +172,23 @@ const facts = computed(() => {
 /* ---------- 存了会怎样 ---------- */
 const preview = shallowRef<PreviewTime | null>(null);
 const asking = ref(false);
+/** 没算出来（断线、读取失败）：说出来并给重试，不当成没有影响放过去。 */
+const unknown = ref(false);
+const again = ref(0);
 let asked = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-watch(() => (checked.value?.ok === true && dirty.value ? keyOf(next.value!) : null), (key) => {
+watch([() => (checked.value?.ok === true && dirty.value ? keyOf(next.value!) : null), again], ([key]) => {
     clearTimeout(timer);
     const mine = ++asked;
     preview.value = null;
+    unknown.value = false;
     asking.value = key !== null && props.world !== null;
     if (!asking.value) return;
     timer = setTimeout(async () => {
-        const result = await props.world!.preview(next.value!);
+        const result = await props.world!.preview(next.value!).catch(() => null);
         if (mine !== asked) return;
-        preview.value = result.ok ? result.value : null;
+        preview.value = result?.ok === true && result.value.ok ? result.value : null;
+        unknown.value = preview.value === null;
         asking.value = false;
     }, 220);
 }, {immediate: true});
@@ -180,9 +202,12 @@ interface Hurt {
     readonly quote: string | null;
     readonly reason: string;
 }
-const reasonText = (reason: string): string => {
+const reasonText = (reason: string, statement: Statement | undefined): string => {
     switch (reason) {
-        case "day-out-of-range": return text("storyTime.hurt.day");
+        case "day-out-of-range": {
+            const mark = statement?.kind !== "date" || statement.month === undefined || lastGood.value === null ? null : monthInYear(lastGood.value.calendar, lastGood.value.compiled, statement);
+            return mark === null ? text("storyTime.hurt.day") : text("storyTime.hurt.dayInMonth", {month: mark.name, days: mark.days});
+        }
         case "month-missing": return text("storyTime.hurt.month");
         case "era-missing": return text("storyTime.hurt.era");
         case "period-missing": return text("storyTime.hurt.period");
@@ -200,7 +225,7 @@ const hurts = computed<readonly Hurt[]>(() => {
     for (const {added} of preview.value.lines) for (const item of added.items as readonly TimePendingItem[]) {
         if (item.kind === "time-invalid") {
             const statement = added.statements[item.statement];
-            found.set(item.statement, {key: item.statement, beat: statement?.title ?? "", quote: statement?.statement.quote ?? null, reason: reasonText(item.reason)});
+            found.set(item.statement, {key: item.statement, beat: statement?.title ?? "", quote: statement?.statement.quote ?? null, reason: reasonText(item.reason, statement?.statement as Statement | undefined)});
         } else {
             const key = `${item.kind}:${item.kind === "time-conflict" ? item.changes.join() : item.change}`;
             const first = Object.values(added.statements).find((statement) => statement.change === (item.kind === "time-conflict" ? item.changes[0] : item.change));
@@ -218,7 +243,7 @@ watch(() => hurts.value.length, (count) => {
 /* ---------- 存 ---------- */
 const saving = ref(false);
 const failure = ref("");
-const canSave = computed(() => props.blocked === null && dirty.value && checked.value?.ok === true && !asking.value && !saving.value && !conflict.value);
+const canSave = computed(() => props.blocked === null && dirty.value && checked.value?.ok === true && !asking.value && !unknown.value && !saving.value && !conflict.value);
 async function write(value: StoredTime, over: StoredTime): Promise<string | null> {
     const expected = (before: unknown): {readonly value: unknown} => ({value: before === null ? undefined : before});
     const result = await props.settings.updateAll([
@@ -241,6 +266,8 @@ async function save(): Promise<void> {
         return;
     }
     load(value);
+    // 存的途中切走了标签：上面的 watch 已经停了，这里自己放掉
+    holdDraft(false);
     emit("saved", () => write(before, value));
 }
 /** 在现在的上面重做：草稿不动，只换成照着现在的那一份存。 */
@@ -263,6 +290,11 @@ const leave = (): void => {
 watch(dirty, (value) => {
     if (!value) leaving.value = false;
 });
+watch(() => props.keep?.asking === true, (asked) => {
+    if (!asked) return;
+    props.keep!.asking = false;
+    leaving.value = dirty.value;
+}, {immediate: true});
 const discard = (): void => {
     load(stored.value);
     emit("close");
@@ -317,6 +349,10 @@ const discard = (): void => {
                 <span v-else-if="problems.length > 0" class="is-wrong">{{ text("storyTime.edit.problems", {count: problems.length}) }}</span>
                 <template v-else-if="!dirty">{{ text("storyTime.edit.clean") }}</template>
                 <template v-else-if="asking">{{ text("storyTime.edit.checking") }}</template>
+                <template v-else-if="unknown">
+                    <span class="is-wrong" data-cal-unknown>{{ text("storyTime.edit.unknown") }}</span>
+                    <Button size="xs" variant="ghost" data-cal-retry @click="again += 1">{{ text("storyTime.edit.retry") }}</Button>
+                </template>
                 <button v-else-if="hurts.length > 0" type="button" class="cal-hurt nb-ui-focus-ring-offset" :aria-expanded="showHurts" data-cal-hurt @click="showHurts = !showHurts">
                     <span class="i-lucide-triangle-alert" aria-hidden="true" />{{ text("storyTime.edit.hurts", {count: hurts.length}) }}<span class="i-lucide-chevron-up" :class="{'is-open': showHurts}" aria-hidden="true" />
                 </button>

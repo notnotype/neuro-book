@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {SettingsService} from "nbook/shared/settings";
 
-import type {CalendarEditorProps, CanonReads, PageHeadProps} from "../shared/reads";
+import type {CalendarDraftSlot, CalendarEditorProps, CanonReads, PageHeadProps} from "../shared/reads";
 import {canonText} from "../shared/text";
 import type {CalendarWorld} from "./calendar-world";
 import {chapterLine, defaultPosition, positionExists, positionFromValue} from "./positions";
@@ -36,7 +36,7 @@ function boundCalendarEditor(settings: SettingsService, world: CalendarWorld): C
     const Editor = defineAsyncComponent(() => import("./components/calendar/CalendarEditor.vue"));
     return defineComponent({
         name: "CanonCalendarEditor",
-        props: {blocked: {type: String as PropType<string | null>, default: null}, back: {type: String as PropType<string | null>, default: null}},
+        props: {blocked: {type: String as PropType<string | null>, default: null}, back: {type: String as PropType<string | null>, default: null}, keep: {type: Object as PropType<CalendarDraftSlot | null>, default: null}},
         emits: {close: () => true, saved: (_undo: () => Promise<string | null>) => true, "update:dirty": (_dirty: boolean) => true},
         setup(props, {emit}) {
             return () => h(Editor, {settings, world, ...props, onClose: () => emit("close"), onSaved: (undo: () => Promise<string | null>) => emit("saved", undo), "onUpdate:dirty": (dirty: boolean) => emit("update:dirty", dirty)});

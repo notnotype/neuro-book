@@ -7,13 +7,17 @@ import type {PreviewTime} from "@notnotype/nb-canon/schema";
 import type {Calendar} from "@notnotype/nb-time";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {defineComponent, h, shallowReactive} from "vue";
 
 import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
+import type {CanonResult} from "../../../shared/contracts";
+import type {CalendarDraftSlot} from "../../../shared/reads";
 import {canonSettings} from "../../../shared/settings";
 import type {StoredTime, UsedDate} from "../../calendar-draft";
+import type {CalendarWorld} from "../../calendar-world";
 import {canonCatalogs} from "../../text";
 import CalendarEditor from "./CalendarEditor.vue";
 
@@ -31,7 +35,7 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function open(values: Record<string, unknown> = {[calendar.key]: STAR}) {
+async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, answer?: () => Promise<CanonResult<PreviewTime>>) {
     const scene = createSettingsPageScene({plugin: "nbook.canon", settings: [calendar, dayOne, fuzzyWords] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, layer: "project", project: {values}, projectTitle: "雾港"});
     const preview = vi.fn(async (stored: StoredTime): Promise<PreviewTime> => {
         const days = (stored.calendar as Calendar).months.find((month) => month.id === "ye")?.days ?? 0;
@@ -39,19 +43,28 @@ async function open(values: Record<string, unknown> = {[calendar.key]: STAR}) {
         const problems = {items: [{kind: "time-invalid", change: "c1", statement: "s1", reason: "day-out-of-range"}], statements: {s1: {change: "c1", title: LAST.text, statement: LAST.statement}}};
         return {ok: true, lines: [{line: "main", added: problems, removed: {items: [], statements: {}}}]} as unknown as PreviewTime;
     });
-    const wrapper = mount(CalendarEditor, {
-        props: {settings: scene.settings, world: {preview: async (stored) => ({ok: true, value: await preview(stored)}), dates: async () => [LAST]}, back: "时间轴"},
-        global: {provide: provideText(testTextPort("zh-CN", {"nbook.canon": canonCatalogs}))},
-        attachTo: document.body,
-    });
-    cleanup.push(() => {
-        wrapper.unmount();
-        scene.host.dispose();
-    });
+    const keep: CalendarDraftSlot = shallowReactive({draft: null, asking: false});
+    const world: CalendarWorld = {preview: answer ?? (async (stored) => ({ok: true, value: await preview(stored)})), dates: async () => [LAST]};
+    // 经一层宿主传：test-utils 会把直接给的属性包成深的响应式对象，草稿里的 ref 就被拆开了，产品里不会
+    const show = () => {
+        const host = mount(defineComponent({setup: () => () => h(CalendarEditor, {settings: scene.settings, world, back: "时间轴", keep})}), {
+            global: {provide: provideText(testTextPort("zh-CN", {"nbook.canon": canonCatalogs}))},
+            attachTo: document.body,
+        });
+        let shown = true;
+        const hide = (): void => {
+            if (shown) host.unmount();
+            shown = false;
+        };
+        cleanup.push(hide);
+        return {editor: host.getComponent(CalendarEditor), hide};
+    };
+    cleanup.push(() => scene.host.dispose());
+    const {editor: wrapper, hide} = show();
     await flushPromises();
     const save = () => wrapper.get<HTMLButtonElement>("[data-cal-save]");
     return {
-        wrapper, scene, preview, save,
+        wrapper, scene, preview, save, keep, show, hide,
         book: () => scene.host.project!.values(),
         status: () => wrapper.get("[data-cal-status]").text(),
         days: async (month: string, value: string) => {
@@ -73,7 +86,7 @@ describe("CalendarEditor", () => {
         await page.ready();
         expect(page.status()).toContain("会弄坏 1 处");
         await page.wrapper.get("[data-cal-hurt]").trigger("click");
-        expect(page.wrapper.get("[data-cal-hurts]").text()).toContain("那个月没有这么多天");
+        expect(page.wrapper.get("[data-cal-hurts]").text()).toContain("夜月在这一年只有 36 天");
         expect(page.save().text()).toBe("照样保存");
         await page.save().trigger("click");
         await flushPromises();
@@ -121,5 +134,47 @@ describe("CalendarEditor", () => {
         expect(page.wrapper.emitted("close")).toBeUndefined();
         await page.wrapper.get("[data-cal-discard]").trigger("click");
         expect(page.wrapper.emitted("close")).toHaveLength(1);
+    });
+
+    it("没存就卸载：再打开草稿还在、接着能存；存好或丢掉以后不留", async () => {
+        const page = await open();
+        expect(page.keep.draft).toBeNull();
+        await page.days("ye", "38");
+        expect(page.keep.draft).not.toBeNull();
+        page.hide();
+
+        const {editor: again} = page.show();
+        await flushPromises();
+        const value = () => again.get('[data-cal-days="ye"]').element;
+        expect(value() instanceof HTMLInputElement ? (value() as HTMLInputElement).value : value().querySelector("input")!.value).toBe("38");
+        const save = () => again.get<HTMLButtonElement>("[data-cal-save]");
+        await vi.waitFor(() => expect(save().element.disabled).toBe(false));
+        await save().trigger("click");
+        await flushPromises();
+        expect(page.book()).toMatchObject({[calendar.key]: {months: [{}, {days: 38}]}});
+        expect(page.keep.draft).toBeNull();
+    });
+
+    it("要离开窗口时：有没存的就问接着改还是丢掉，丢掉以后草稿不留", async () => {
+        const page = await open();
+        await page.days("ye", "38");
+        page.keep.asking = true;
+        await flushPromises();
+        expect(page.keep.asking).toBe(false);
+        expect(page.status()).toContain("改了的还没存");
+        await page.wrapper.get("[data-cal-discard]").trigger("click");
+        expect(page.keep.draft).toBeNull();
+    });
+
+    it("影响没算出来：说出来、不让存，再算一次算出来才能存", async () => {
+        let broken = true;
+        const page = await open(undefined, async () => (broken ? {ok: false, failure: {code: "unavailable"}} as never : {ok: true, value: {ok: true, lines: []} as never}));
+        await page.days("ye", "38");
+        await vi.waitFor(() => expect(page.wrapper.find("[data-cal-unknown]").exists()).toBe(true));
+        expect(page.save().element.disabled).toBe(true);
+        broken = false;
+        await page.wrapper.get("[data-cal-retry]").trigger("click");
+        await page.ready();
+        expect(page.status()).toContain("不影响写着的时间");
     });
 });

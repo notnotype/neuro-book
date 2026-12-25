@@ -1416,6 +1416,8 @@
             "problems": "{{count}} 处要改",
             "clean": "没有改动",
             "checking": "正在看会影响哪几句…",
+            "unknown": "没算出会影响哪几句",
+            "retry": "再算一次",
             "hurts": "会弄坏 {{count}} 处",
             "mends": "会理顺 {{count}} 处",
             "harmless": "不影响写着的时间",
@@ -1456,6 +1458,7 @@
         },
         "hurt": {
             "day": "那个月没有这么多天",
+            "dayInMonth": "{{month}}在这一年只有 {{days}} 天",
             "month": "没有这个月了",
             "era": "没有这个纪年了",
             "period": "没有这个时段了",
