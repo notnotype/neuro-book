@@ -21,12 +21,15 @@ const KEY = "sk-connect-test-not-real-0001";
 let chat: "401" | "402" | "429" | "404-model" | null = null;
 /** 列表与对话都回 404：这个地址上没有接口。 */
 let nothingHere = false;
+/** 名单里的模型不说一次能读多少（多数中转站）。 */
+let silentWindows = false;
 const endpoint = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
         const path = new URL(request.url).pathname;
         if (nothingHere) return new Response("Not Found", {status: 404});
+        if (path.endsWith("/models") && silentWindows) return Response.json({object: "list", data: [{id: "relay-a", object: "model"}, {id: "relay-b", object: "model"}]});
         if (path.endsWith("/models")) return Response.json({object: "list", data: [{id: "qwen3:8b", object: "model", context_length: 32_000}, {id: "gemma3:12b", object: "model", context_length: 32_000}]});
         await request.text();
         const failure = chat;
@@ -57,6 +60,7 @@ beforeAll(async () => {
 afterEach(async () => {
     chat = null;
     nothingHere = false;
+    silentWindows = false;
     for (const world of worlds.splice(0)) await world.close();
 });
 afterAll(async () => {
@@ -190,6 +194,23 @@ describe("接不上（输出 10 到 13）", () => {
 
     it("手填模型没给窗口：window", async () => {
         const {connector} = await open();
-        expect(await run(connector, relay({model: {id: "mine"}}))).toMatchObject({ok: false, failure: "window"});
+        expect(await run(connector, relay({model: {id: "mine"}}))).toMatchObject({ok: false, failure: "window", model: "mine"});
+    });
+
+    it("名单里没有一个说了窗口：window，说出是哪个模型、还有哪几个；补上那一个的窗口再连就通", async () => {
+        silentWindows = true;
+        const {connector} = await open();
+        const first = await run(connector, relay());
+        expect(first).toMatchObject({ok: false, failure: "window", raw: null, model: "relay-a", incomplete: ["relay-a", "relay-b"], keySaved: true});
+        expect(await run(connector, relay({key: "", model: {id: "relay-b", contextWindow: 128_000}}))).toMatchObject({ok: true, model: {id: "relay-b", contextWindow: 128_000}});
+    });
+
+    it("只给了窗口没说哪个模型：名单里没有能用的时拿它补第一个；有能用的时不碰", async () => {
+        silentWindows = true;
+        const quiet = await open();
+        expect(await run(quiet.connector, relay({assumeWindow: 64_000}))).toMatchObject({ok: true, model: {id: "relay-a", contextWindow: 64_000}});
+        silentWindows = false;
+        const told = await open();
+        expect(await run(told.connector, relay({assumeWindow: 64_000}))).toMatchObject({ok: true, model: {contextWindow: 32_000}});
     });
 });

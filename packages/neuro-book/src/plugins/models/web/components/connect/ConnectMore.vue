@@ -4,6 +4,7 @@ import {computed} from "vue";
 import {Select, Switch} from "@notnotype/nb-ui/components";
 
 import HeadersEditor from "../HeadersEditor.vue";
+import {parseWindow} from "../../connect/format";
 import {useModelsText} from "../../text";
 import type {KeyDraft, ProxyChoice} from "../../connect/panel-state";
 
@@ -32,6 +33,7 @@ const emit = defineEmits<{
     (e: "detect"): void;
 }>();
 const text = useModelsText();
+const windowBad = computed(() => props.draft.modelWindow.trim() !== "" && parseWindow(props.draft.modelWindow) === null);
 
 const API_NAMES: Readonly<Record<string, string>> = {"openai-completions": "Chat Completions", "openai-responses": "Responses", "anthropic-messages": "Anthropic", "google-generative-ai": "Gemini"};
 const proxyOptions = computed(() => (["app", "system", "custom", "direct"] as const).map((value) => ({value, label: text(`connect.more.proxies.${value}`)})));
@@ -86,13 +88,17 @@ const detectText = computed(() => {
         <div class="more__row">
             <label class="more__label" for="connect-model-name">{{ text("connect.more.model") }}</label>
             <input id="connect-model-name" class="connect-field" :value="draft.modelName" :placeholder="text('connect.more.modelPlaceholder')" spellcheck="false" data-connect-more="model" @input="emit('set', 'modelName', ($event.target as HTMLInputElement).value)">
+        </div>
+        <div class="more__row">
+            <label class="more__label" for="connect-model-window">{{ text("connect.more.window") }}</label>
             <input
-                v-if="draft.modelName.trim() !== ''"
-                class="connect-field more__wide"
+                id="connect-model-window"
+                class="connect-field"
+                :class="{'connect-field--bad': windowBad}"
                 :value="draft.modelWindow"
-                inputmode="numeric"
                 :placeholder="text('connect.more.windowPlaceholder')"
-                :aria-label="text('connect.more.window')"
+                :aria-invalid="windowBad || undefined"
+                autocomplete="off"
                 data-connect-more="window"
                 @input="emit('set', 'modelWindow', ($event.target as HTMLInputElement).value)"
             >

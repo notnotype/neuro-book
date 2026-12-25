@@ -38,7 +38,7 @@ interface ProviderState {
  * `slowWrites`：改服务商、密钥的写入与单个检测过 20 毫秒才完成（真实服务的写入要排队、落盘，检测要等服务商），用来测“先等写完
  * 再检测”、检测全部的进度这类时序。
  */
-export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readonly unavailable?: boolean; readonly rows?: Readonly<Record<string, readonly ModelRow[]>>; readonly slowWrites?: boolean} = {}): FakeModelsRemote {
+export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readonly unavailable?: boolean; readonly rows?: Readonly<Record<string, readonly ModelRow[]>>; readonly slowWrites?: boolean; /** 空白模板的名单里两个模型都不说一次能读多少（多数中转站）。 */ readonly silentWindows?: boolean} = {}): FakeModelsRemote {
     const seeded = options.rows ?? SAMPLE_ROWS;
     const providers = new Map<string, ProviderState>(initial.providers.map((meta) => [meta.id, {meta: json(meta), secret: "", listed: json([...(seeded[meta.id] ?? [])]), available: [], version: 1}]));
     const settled = async (): Promise<void> => {
@@ -87,7 +87,7 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
         compaction: config.compaction ?? (config.compactAt === undefined ? null : {mode: "tokens", value: config.compactAt}),
         ...(config.price === undefined ? {} : {price: config.price}),
         headers: {...config.headers},
-        status: (config.contextWindow ?? previous?.contextWindow ?? null) === null ? "incomplete" : "ok",
+        ...((config.contextWindow ?? previous?.contextWindow ?? null) === null ? {status: "incomplete" as const, usable: false} : {status: "ok" as const, usable: config.enabled}),
     });
     const unbind = (provider: string, models?: readonly string[]): SnapshotRole[] => roles.map((role) => {
         const hit = role.model !== null && role.model.startsWith(`${provider}/`) && (models === undefined || models.includes(role.model.slice(provider.length + 1)));
@@ -307,6 +307,7 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             state.meta = {...state.meta, source: {...state.meta.source, refreshing: true}};
             publish();
             setTimeout(() => {
+                if (state.meta.templateBaseUrl === null && options.silentWindows === true && state.listed.length === 0) state.listed = ["relay-a", "relay-b"].map((id) => sampleRow(id, {contextWindow: null, status: "incomplete", usable: false}));
                 if (state.meta.templateBaseUrl === null) state.available = SAMPLE_CANDIDATES.filter((item) => !state.listed.some((row) => row.id === item.id)).map((item) => sampleRow(item.id, {name: item.name, kind: item.unknown ? "unknown" : "chat", vision: item.vision, reasoning: item.reasoning, ...(item.incomplete ? {contextWindow: null, status: "incomplete", usable: false} : {})}));
                 state.version += 1;
                 state.meta = {...state.meta, source: {state: "ok", refreshing: false, checkedAt: Date.now(), error: null}};
