@@ -140,7 +140,7 @@ test("改名：F2 就地改；写不进文件名的字符说明原因；没保�
     await expect(nameInput(page)).toHaveValue("旧账");
     await nameInput(page).fill("新账/旧账");
     await page.keyboard.press("Enter");
-    await expect(outline(page).locator("[data-outline-name-error]")).toHaveText("章名里不能有 \\ / : * ? \" < > |");
+    await expect(outline(page).locator("[data-outline-name-error]")).toHaveText("名字里不能有 \\ / : * ? \" < > |");
     await nameInput(page).fill("新账");
     await page.keyboard.press("Enter");
     await expect(nameInput(page)).toHaveCount(0);

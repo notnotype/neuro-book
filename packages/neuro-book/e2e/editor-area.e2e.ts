@@ -599,10 +599,6 @@ test("多行标签：现场打开后普通标签接在固定标签后面、一�
     await expect(strip.locator("[data-editor-all-tabs]")).toHaveCount(0);
     await expect(strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]")).toHaveCount(1);
     await expect(strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]")).toHaveCount(names.length - 1);
-    // 固定标签不独占一行：第一个普通标签紧跟在它右边。
-    const [pinnedBox, nextBox] = [(await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").boundingBox())!, (await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").first().boundingBox())!];
-    expect(Math.abs(nextBox.y - pinnedBox.y)).toBeLessThan(1);
-    expect(nextBox.x - (pinnedBox.x + pinnedBox.width)).toBeLessThan(4);
     // 右边的按钮都在。
     await expect(page.locator("[data-editor-group-head-active] [data-title-actions-more]")).toBeInViewport();
     const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
@@ -625,6 +621,12 @@ test("多行标签：现场打开后普通标签接在固定标签后面、一�
         return {above: Math.max(0, list.top - tab.top), below: Math.max(0, tab.bottom - list.bottom), end: list.right - tab.right >= 19.5};
     });
     await page.setViewportSize({width: 1440, height: 560});
+    // 固定标签不独占一行：宽度够时第一个普通标签紧跟在它右边。
+    await expect.poll(async () => {
+        const pinnedBox = (await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").boundingBox())!;
+        const nextBox = (await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").first().boundingBox())!;
+        return Math.abs(nextBox.y - pinnedBox.y) < 1 && nextBox.x - (pinnedBox.x + pinnedBox.width) < 4;
+    }).toBe(true);
     await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").last().click();
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     const rows = async () => new Set((await geometry()).map((tab) => tab.top)).size;

@@ -13,6 +13,7 @@ import {join} from "node:path";
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
 import type {Application} from "@notnotype/nb-runtime/application";
 import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createRemoteNode, createRemoteRouter} from "@notnotype/nb-runtime/remote";
 import type {InstanceDescriptor} from "@notnotype/nb-runtime/remote";
@@ -20,6 +21,7 @@ import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
+import {clockKey} from "nbook/shared/host";
 import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 
 import {canonProjectPlugin} from "../backend/plugin";
@@ -86,7 +88,11 @@ export async function canonNodeWorld(root: string, options: CanonNodeWorldOption
     const instance: InstanceDescriptor = {id: "project:P#1", kind: "project", role: "project", project: {id: "P", generation: 1}, client: null};
     const projectNode = createRemoteNode({instance});
     const projectApp = createApplication(identity("project", instance.id), {
-        capabilities: [{id: "project.current", key: currentProjectKey, create: () => ({id: "P", name: "book", generation: 1, root: project})}],
+        // 与真实的项目宿主（`project/start.ts`）给的一样。
+        capabilities: [
+            {id: "project.current", key: currentProjectKey, create: () => ({id: "P", name: "book", generation: 1, root: project})},
+            {id: "host.clock", key: clockKey, create: () => systemClock},
+        ],
         plugins: [diagnosticsFor("project", instance.id), definitionAt("project", descriptor, canonProjectPlugin), ...(options.project ?? [])],
         gates: [],
         remote: projectNode,
