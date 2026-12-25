@@ -125,9 +125,10 @@ function testPlugin(): PluginDefinition {
 }
 
 /** `extra` 盖在本机端点的设置上（例如多加一家服务商）。`dir` 给了时在这个目录起（重启：同一个状态根再起一次）。 */
+/** 多数用例要看得到审批，所以新会话缺省设成先问；产品的缺省是都放手。 */
 async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string, plugins: readonly PluginDefinition[] = []): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...extra}});
+    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/approvalMode": "ask", ...extra}});
     worlds.push(created);
     return created;
 }
@@ -1748,7 +1749,7 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
         endpoint.script(shellCall("touch 一"), {tools: [{tool: "write", args: {path: "session://笔记.md", content: "笔记"}}]}, "好了");
         h.host.act({type: "composer.submit", text: "建文件", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        expect(pending.reason).toBe("审批模式是“每次先问”");
+        expect(pending.reason).toBe("审批模式是“执行前先问”");
         expect(pending.always).toBeUndefined();
         expect(pending.remember).toMatchObject({label: expect.any(String)});
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "allow"}});
@@ -1787,12 +1788,11 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
 });
 
 describe("自动判断（permissions.md 输出 19、21）", () => {
-    test("审批控件有这一项；模型转人工时向导显示它的理由", async () => {
+    test("停在旧档 auto 的会话：控件显示成先问，照旧由模型判；模型转人工时向导显示它的理由", async () => {
         const w = await world();
         const h = await started(w, {text: testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs})});
-        expect(h.ctx().composer.approval?.options.map((option) => option.key)).toContain("auto");
-        h.host.act({type: "approval.set", mode: "auto"});
-        await until("切到自动判断", () => h.ctx().composer.approval?.value === "auto");
+        expect((await w.service.session(h.host.sessionId.value!).changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
+        expect(h.ctx().composer.approval?.value).toBe("ask");
         endpoint.script({tools: [{tool: "shell", args: {command: "git push"}}]}, {tool: "submit_verdict", args: {decision: "escalate", reason: "用户没说要推送"}});
         h.host.act({type: "composer.submit", text: "看看状态", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
@@ -2377,9 +2377,9 @@ describe("Agent 模式（agent/modes.md）", () => {
         await until("向导", () => modeSwitch(h.ctx()) !== undefined);
         const item = modeSwitch(h.ctx())!;
         expect(item).toMatchObject({fromLabel: expect.any(String), plan: "第一步", approval: {value: "ask"}});
-        h.host.act({type: "input.submit", batchKey: item.id, resolutions: {kind: "mode-switch", answer: {approved: true, approvalMode: "allow-writes"}}});
+        h.host.act({type: "input.submit", batchKey: item.id, resolutions: {kind: "mode-switch", answer: {approved: true, approvalMode: "yolo"}}});
         await until("切回", () => h.ctx().composer.mode === "normal");
-        await until("审批模式", () => h.ctx().composer.approval?.value === "allow-writes");
+        await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
         await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "开始");
     });
 
@@ -2631,18 +2631,24 @@ describe("改写历史（输出 25、26）", () => {
 
 describe("中断、设置与模型（输出 7–9）", () => {
     test("改审批模式、模型、推理档写到核心设置；模型选项第一项是跟随默认", async () => {
-        const w = await world();
+        const w = await world({"nbook.agent/approvalMode": "yolo"});
         const h = await started(w);
-        // 菜单的四档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
+        // 菜单的两档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
         expect(h.ctx().composer.approval?.options.map((option) => [option.key, (option.label as {key: string}).key, (option.description as {key: string}).key, option.danger === true])).toEqual([
+            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", false],
             ["ask", "conversation.approval.ask.label", "conversation.approval.ask.description", false],
-            ["allow-writes", "conversation.approval.allowWrites.label", "conversation.approval.allowWrites.description", false],
-            ["auto", "conversation.approval.auto.label", "conversation.approval.auto.description", false],
-            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", true],
         ]);
-        expect(h.ctx().composer.approval?.value).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("yolo");
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("审批模式", () => h.ctx().composer.approval?.value === "ask");
+        // 旧会话可能停在去掉的档位上：显示成“执行前先问”，照样换得走。
+        const session = w.service.session(h.host.sessionId.value!);
+        expect((await session.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).ok).toBe(true);
+        await until("换成都放手", () => h.ctx().composer.approval?.value === "yolo");
+        expect((await session.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
+        await until("旧档显示成先问", () => h.ctx().composer.approval?.value === "ask");
         h.host.act({type: "approval.set", mode: "yolo"});
-        await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
+        await until("从旧档换走", () => h.ctx().composer.approval?.value === "yolo");
         h.host.act({type: "thinking.set", level: "high"});
         await until("推理档", () => h.ctx().composer.thinking === "high");
         expect(h.ctx().composer.models[0]).toMatchObject({key: ""});
@@ -5017,17 +5023,17 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         await until("写完", () => !c.state.value.writing);
         expect(c.state.value.value).toBe("yolo");
 
-        h.host.act({type: "approval.set", mode: "allow-writes"});
-        await until("控件跟着变", () => c.state.value.value === "allow-writes");
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("控件跟着变", () => c.state.value.value === "ask");
 
-        // 与显示的值相同不写。
-        c.choose("allow-writes");
+        // 与会话里的值相同不写。
+        c.choose("ask");
         expect(commandIds).toHaveLength(1);
-        c.choose("auto");
-        await until("对话跟着变", () => h.ctx().composer.approval?.value === "auto");
+        c.choose("yolo");
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "yolo");
         expect(commandIds).toHaveLength(2);
         expect(new Set(commandIds).size).toBe(2);
-        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("auto");
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("yolo");
     });
 
     test("写失败回到会话里的实际值并调 report，原因是人话；结果未知时 uncertain，正文只说没有回复", async () => {
@@ -5061,14 +5067,14 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(c.state.value.value).toBe("ask");
         expect(reports).toEqual([{subject: "审批模式", reason: "这个会话不支持这一档"}]);
 
-        c.choose("auto");
+        c.choose("yolo");
         await until("又一次失败", () => reports.length === 2);
         expect(c.state.value).toMatchObject({value: "ask", writing: false});
         expect(reports[1]).toEqual({subject: "审批模式", reason: "没有收到会话的回复", uncertain: true});
         // 常见的码说人话，其余带上码。
-        c.choose("auto");
+        c.choose("yolo");
         await until("第三次失败", () => reports.length === 3);
-        c.choose("auto");
+        c.choose("yolo");
         await until("第四次失败", () => reports.length === 4);
         expect(reports.slice(2).map((report) => report.reason)).toEqual(["会话已经关闭，重新打开这一页再试", "会话没有接受（command-id-conflict）"]);
         expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("ask");
@@ -5177,14 +5183,14 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("第一条帧在快照之前到", () => hasModeChange(s.delivered(), "yolo"));
         s.holdFrames();
-        h.host.act({type: "approval.set", mode: "auto"});
-        await until("第二条帧攒着", () => hasModeChange(s.held(), "auto"));
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("第二条帧攒着", () => hasModeChange(s.held(), "ask"));
         // 服务端这时才读快照：两次改动都在里面。先到的那条（seq 不大于快照的 head）不能把值改回 yolo。
         release();
         await until("读完", () => !c.state.value.loading);
-        expect(c.state.value.value).toBe("auto");
+        expect(c.state.value.value).toBe("ask");
         s.flushFrames();
-        expect(c.state.value).toEqual({loading: false, value: "auto", writing: false, blocked: null});
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
     });
 
     test("回执与帧谁先到都对：帧先到时等回执，回执先到时等帧", async () => {
@@ -5204,13 +5210,13 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(c.state.value.value).toBe("yolo");
 
         s.holdFrames();
-        c.choose("auto");
+        c.choose("ask");
         await until("回执先到", () => s.writesAnswered() === 2);
-        expect(c.state.value).toMatchObject({value: "auto", writing: true});
+        expect(c.state.value).toMatchObject({value: "ask", writing: true});
         s.flushFrames();
         await until("帧追上回执就定", () => !c.state.value.writing);
-        expect(c.state.value.value).toBe("auto");
-        expect(h.ctx().composer.approval?.value).toBe("auto");
+        expect(c.state.value.value).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("ask");
     });
 
     test("自己那条事件被出站过滤滤掉：progress 追上回执的 seq 就定", async () => {

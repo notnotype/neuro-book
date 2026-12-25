@@ -43,6 +43,11 @@ export interface SettingChoiceDeclaration<T = SettingLiteral> {
     readonly value: T;
     readonly title: Text;
     readonly description?: Text;
+    /**
+     * 不再提供的旧值（docs/specs/settings/configuration.md 的“声明”）：已存的照旧读得到、读到的还是它自己，界面不列它，存着它时
+     * 显示成这里写的那个选项。
+     */
+    readonly replacedBy?: T;
 }
 
 /** 作者写下的选项：`title` 可以省略，登记时补约定键 `settings.<名>.choices.<String(值)>.title`。 */
@@ -152,7 +157,7 @@ export interface SettingsBundle<Schemas extends Readonly<Record<string, TSchema>
 const NAME = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/u;
 const MAX_NAME = 128;
 const FIELDS = new Set(["schema", "default", "title", "description", "layers", "section", "group", "order", "choices", "ui", "applies", "secret"]);
-const CHOICE_FIELDS = new Set(["value", "title", "description"]);
+const CHOICE_FIELDS = new Set(["value", "title", "description", "replacedBy"]);
 
 /**
  * 设置分区 id 的形状（docs/specs/settings/settings-window.md“输入与前置条件”）：点分的小写段、至多 128 个字符，与视图 id
@@ -329,6 +334,10 @@ function choicesProblem(schema: TSchema, choices: unknown): string | null {
     }
     const missing = literals.filter((literal) => !seen.includes(literal));
     if (missing.length > 0) return `缺少字面量 ${missing.map((literal) => JSON.stringify(literal)).join("、")} 的选项`;
+    const offered = (choices as ReadonlyArray<SettingChoiceDeclaration>).filter((choice) => choice.replacedBy === undefined).map((choice) => choice.value);
+    for (const {value, replacedBy} of choices as ReadonlyArray<SettingChoiceDeclaration>) {
+        if (replacedBy !== undefined && !offered.includes(replacedBy)) return `里 ${JSON.stringify(value)} 的 replacedBy 必须是仍在提供的选项`;
+    }
     return null;
 }
 

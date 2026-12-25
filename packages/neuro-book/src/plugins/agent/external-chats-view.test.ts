@@ -44,7 +44,7 @@ beforeAll(async () => {
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await mkdir(stateRoot, {recursive: true});
     codex = await installFakeCodex(join(tmp, "codex"), process.execPath);
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/codexPath": codex.executable}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {id: registered.project.id, path: registered.project.path};

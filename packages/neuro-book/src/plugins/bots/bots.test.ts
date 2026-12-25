@@ -2701,12 +2701,12 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             const withSkill = await say(reopened, "按 $style-guide 来写");
             expect(JSON.stringify(withSkill.messages)).toContain("文风正文-庚");
 
-            // Profile 设置里按这个 key 存的模型原样在：升级后的请求用它。旧版按 Profile 存的审批模式不再读，新会话按“新对话的松紧”
-            // 起步（agent/permissions.md 输出 22）：这里没设过，是每次先问。
+            // Profile 设置里按这个 key 存的模型原样在：升级后的请求用它。旧版按 Profile 存的审批模式不再读，新会话按“新对话的审批模式”
+            // 起步（agent/permissions.md 输出 22）：这里没设过，是都放手。
             expect(withSkill.model).toBe("n");
             const created = await second.w.service.create({profile: COMPANION_PROFILE});
             if (!created.ok) throw new Error(created.code);
-            expect((await created.value.snapshot()).settings).toMatchObject({approvalMode: "ask"});
+            expect((await created.value.snapshot()).settings).toMatchObject({approvalMode: "yolo"});
 
             // fork 出的会话：带着旧版本的最后一条 profileChanged，下次打开同样只多一条。
             const fork = second.w.service.session(forkId);

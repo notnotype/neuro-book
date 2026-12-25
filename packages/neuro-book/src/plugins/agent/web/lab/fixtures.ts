@@ -5,10 +5,6 @@ import {agentSettings} from "nbook/plugins/agent/shared/settings";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {withAgentPageText} from "./agent-page-text";
-import type PermissionMatrix from "nbook/plugins/agent/web/components/PermissionMatrix.vue";
-import type PermissionRuleLine from "nbook/plugins/agent/web/components/PermissionRuleLine.vue";
-import type PermissionRulesPage from "nbook/plugins/agent/web/components/PermissionRulesPage.vue";
-import type PermissionTalk from "nbook/plugins/agent/web/components/PermissionTalk.vue";
 import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
 import type ProfileSettingsPage from "nbook/plugins/agent/web/components/ProfileSettingsPage.vue";
 import type ApprovalModeControl from "nbook/plugins/agent/web/components/ApprovalModeControl.vue";
@@ -84,53 +80,6 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withAgentPageText((await import("./StatusLineFixture.vue")).default),
     }),
-    defineLabFixture<SettingsPageSubject<typeof PermissionRulesPage>>({
-        component: "PermissionRulesPage",
-        scenes: [
-            {id: "rules", label: "我的规则：命令、路径、关键词、放行、自定义条件", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "不要推送，先让用户看"}, {tool: "write", when: {type: "path", glob: "project://正文/**", access: "write"}, action: "ask" as const}, {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}, {tool: "ssh", when: {all: [{type: "subject", kind: "host", glob: "prod*"}, {type: "command", pattern: "rm *"}]}, action: "deny" as const}]}}},
-            {id: "empty", label: "每次先问，还没有规则；有 Bot 页可去", input: {props: {rules: [], hasBots: true}}},
-            {id: "auto", label: "拿不准再问：线落在两种命令之间，两类单独定过", input: {props: {rules: [{tool: "nbook.web.search", action: "ask" as const}, {tool: "nbook.web.fetch", action: "ask" as const}, ...["write", "edit", "revert", "writeChanges", "writeDecisions"].map((name) => ({tool: `nbook.canon.${name}`, action: "deny" as const}))]}}},
-            {id: "yolo", label: "都放手：线在最底下，“先问我”挑不了", input: {props: {rules: []}}},
-            {id: "rules-english", label: "英文界面：矩阵、对话与规则列表", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "Do not push; let the user look first"}, {tool: "write", when: {type: "path", glob: "project://chapters/**", access: "write"}, action: "ask" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}], projectRules: [{tool: "write", when: {type: "path", glob: "project://lore/**", access: "write"}, action: "ask" as const, reason: "The author signs off on lore changes"}]}}},
-            {id: "project", label: "看着一本书：矩阵只读，这本书的规则只读，放行标不生效", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "不要推送，先让用户看"}, {tool: "write", when: {type: "path", glob: "project://正文/**", access: "write"}, action: "ask" as const}, {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}, {tool: "ssh", when: {all: [{type: "subject", kind: "host", glob: "prod*"}, {type: "command", pattern: "rm *"}]}, action: "deny" as const}], projectRules: [{tool: "write", when: {type: "path", glob: "project://设定/**", access: "write"}, action: "ask" as const, reason: "设定要作者点头"}, {tool: "shell", action: "allow" as const}]}}},
-            {id: "project-invalid", label: "作品的规则文件坏了", input: {props: {rules: [], projectRules: "invalid"}}},
-            {id: "add", label: "添加规则：对话框", input: {props: {rules: [], initialEdit: "new"}}},
-            {id: "edit", label: "编辑规则：命令", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "不要推送，先让用户看"}, {tool: "write", when: {type: "path", glob: "project://正文/**", access: "write"}, action: "ask" as const}, {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}, {tool: "ssh", when: {all: [{type: "subject", kind: "host", glob: "prod*"}, {type: "command", pattern: "rm *"}]}, action: "deny" as const}], initialEdit: 0}}},
-            {id: "edit-json", label: "编辑规则：自定义条件是 JSON", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "不要推送，先让用户看"}, {tool: "write", when: {type: "path", glob: "project://正文/**", access: "write"}, action: "ask" as const}, {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}, {tool: "ssh", when: {all: [{type: "subject", kind: "host", glob: "prod*"}, {type: "command", pattern: "rm *"}]}, action: "deny" as const}], initialEdit: 4}}},
-            {id: "readonly", label: "配置写不了", input: {props: {rules: [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny" as const, reason: "不要推送，先让用户看"}, {tool: "write", when: {type: "path", glob: "project://正文/**", access: "write"}, action: "ask" as const}, {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny" as const}, {tool: "shell", when: {type: "command", pattern: "git diff *"}, action: "allow" as const}, {tool: "ssh", when: {all: [{type: "subject", kind: "host", glob: "prod*"}, {type: "command", pattern: "rm *"}]}, action: "deny" as const}]}}},
-        ],
-        load: async () => withAgentPageText((await import("./PermissionRulesFixture.vue")).default),
-    }),
-    defineLabFixture<typeof PermissionMatrix>({
-        component: "PermissionMatrix",
-        scenes: [
-            {id: "ask", label: "每次先问", input: {props: {mode: "ask", rules: [], projectRules: [], disabled: false, selected: "edit"}}},
-            {id: "ruled", label: "改稿放手，命令定成不许", input: {props: {mode: "allow-writes", rules: [{tool: "nbook.agent.shell", action: "deny"}], projectRules: [], disabled: false, selected: "command"}}},
-            {id: "book", label: "看着一本书：这本书要求改稿先问，整张只读", input: {props: {mode: "allow-writes", rules: [], projectRules: [{tool: "write", action: "ask"}], disabled: true, selected: "edit"}}},
-        ],
-        load: async () => withAgentPageText(createSubjectFixture<typeof PermissionMatrix>((await import("nbook/plugins/agent/web/components/PermissionMatrix.vue")).default, {events: ["select", "choose", "reset", "drag", "drop"], writeBack: {select: {layer: "props", key: "selected"}, drag: {layer: "props", key: "mode"}, drop: {layer: "props", key: "mode"}}, class: "w-full"})),
-    }),
-    defineLabFixture<typeof PermissionTalk>({
-        component: "PermissionTalk",
-        scenes: [
-            {id: "ask-edit", label: "改稿子，先问：前后两句", input: {props: {deed: "edit", action: "ask", canAllow: true}}},
-            {id: "ask-command", label: "跑命令，先问：等宽一行", input: {props: {deed: "command", action: "ask", canAllow: true}}},
-            {id: "allow", label: "直接做", input: {props: {deed: "read", action: "allow", canAllow: false}}},
-            {id: "deny", label: "不许", input: {props: {deed: "edit", action: "deny", canAllow: true}}},
-        ],
-        load: async () => withAgentPageText(createSubjectFixture<typeof PermissionTalk>((await import("nbook/plugins/agent/web/components/PermissionTalk.vue")).default, {events: ["always"], class: "w-full"})),
-    }),
-    defineLabFixture<typeof PermissionRuleLine>({
-        component: "PermissionRuleLine",
-        scenes: [
-            {id: "command", label: "跑某条命令：能在行里改", input: {props: {rule: {tool: "shell", when: {type: "command", pattern: "git push *"}, action: "deny", reason: "不要推送，先让用户看"}, first: false, last: false}}},
-            {id: "path", label: "动某处的稿子", input: {props: {rule: {tool: "*", when: {type: "path", glob: "projects://**/正文/**", access: "write"}, action: "ask"}}}},
-            {id: "said", label: "一行里改不了的条件：只写出来", input: {props: {rule: {tool: "*.image-gen", when: {type: "arg", path: "prompt", op: "keywords", value: ["血腥", "暴力"]}, action: "deny"}}}},
-            {id: "fresh", label: "刚加的一条：焦点在内容框", input: {props: {rule: {tool: "shell", when: {type: "command", pattern: ""}, action: "deny"}, fresh: true}}},
-            {id: "readonly", label: "作品自己的放行：不生效", input: {props: {rule: {tool: "shell", action: "allow"}, readonly: true}}},
-        ],
-        load: async () => withAgentPageText(createSubjectFixture<typeof PermissionRuleLine>((await import("nbook/plugins/agent/web/components/PermissionRuleLine.vue")).default, {events: ["change", "remove", "move", "edit"], writeBack: {change: {layer: "props", key: "rule"}}, class: "w-full"})),
-    }),
     defineLabFixture<typeof ProfileSettingsPage>({
         component: "ProfileSettingsPage",
         scenes: [
@@ -151,18 +100,18 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof ApprovalModeControl>({
         component: "ApprovalModeControl",
-        // 宿主的读写不进场景输入：夹具照宿主的做法本地模拟写入，四档由夹具按当前语言翻好（`options` 是组件的必填项，这里给空的占位，
+        // 宿主的读写不进场景输入：夹具照宿主的做法本地模拟写入，两档由夹具按当前语言翻好（`options` 是组件的必填项，这里给空的占位，
         // 夹具不读它），`reason` 写会话交来的码、由夹具按场景语言翻成文字（见 ApprovalModeControlFixture.vue），这里只给起点。
         scenes: [
-            {id: "ready", label: "就绪：点开是四档，每档两行", input: {props: {options: [], value: "allow-writes"}}},
-            {id: "writing", label: "写入中：选了之后一直不定，1 秒后出现转圈", input: {props: {options: [], value: "auto", writing: true}}},
+            {id: "ready", label: "就绪：点开是两档，每档两行", input: {props: {options: [], value: "yolo"}}},
+            {id: "writing", label: "写入中：选了之后一直不定，1 秒后出现转圈", input: {props: {options: [], value: "ask", writing: true}}},
             {id: "failed", label: "失败还原：选一档，过一会儿回到原值、发通知", input: {props: {options: [], value: "ask"}}},
-            {id: "readonly", label: "会话只读：停用，下面写原因", input: {props: {options: [], value: "allow-writes", reason: "unknown-profile"}}},
+            {id: "readonly", label: "会话只读：停用，下面写原因", input: {props: {options: [], value: "ask", reason: "unknown-profile"}}},
             {id: "loading", label: "读取中", input: {props: {options: [], value: null, loading: true}}},
-            {id: "yolo-english", label: "英文界面：全部放行是警告色", input: {props: {options: [], value: "yolo"}}},
+            {id: "yolo-english", label: "英文界面：都放手", input: {props: {options: [], value: "yolo"}}},
             {id: "readonly-english", label: "英文界面：会话只读，最长的原因", input: {props: {options: [], value: "yolo", reason: "reassembly-failed"}}},
-            {id: "narrow", label: "390px 宽：控件列变窄，名字截断", input: {props: {options: [], value: "allow-writes", reason: "log-corrupt"}}},
-            {id: "narrow-english", label: "390px 宽、英文界面：最长的原因换行", input: {props: {options: [], value: "allow-writes", reason: "reassembly-failed"}}},
+            {id: "narrow", label: "390px 宽：控件列变窄，名字截断", input: {props: {options: [], value: "ask", reason: "log-corrupt"}}},
+            {id: "narrow-english", label: "390px 宽、英文界面：最长的原因换行", input: {props: {options: [], value: "ask", reason: "reassembly-failed"}}},
         ],
         load: async () => withAgentPageText((await import("./ApprovalModeControlFixture.vue")).default),
     }),

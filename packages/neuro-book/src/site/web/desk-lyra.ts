@@ -38,9 +38,8 @@ export const ACT_FOUR_APPEND = "纸条背面用炭笔补了半圈楼梯，像硬
 export const ACT_FOUR_BEFORE_TAIL = "第四下一直没有响。门缝底下塞进来一张纸条，是守门人的字：霜港的钟，今夜停了。";
 
 const APPROVAL_OPTIONS = [
-    {key: "ask", label: "每次询问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准", icon: "i-lucide-shield-question"},
-    {key: "allow-writes", label: "放行写入", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil-line"},
-    {key: "yolo", label: "全部放行", description: "所有调用都无需批准，仅拒绝规则可拦截", icon: "i-lucide-triangle-alert", danger: true},
+    {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-check-check"},
+    {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
 ] as const;
 
 export const ACT_FOUR_PROFILES: readonly ProfileEntry[] = [
@@ -162,7 +161,7 @@ export const ACT_FOUR_PLAN_APPROVED_REPLY = assistant("a4-p-reply", at(55), {
     usage: {input: 72_800, output: 86, cacheRead: 58_000, cacheWrite: 0, cost: 0.019},
 });
 
-/** 拍 3：改稿先问（普通模式 + 每次询问 → 停靠区红绿 Diff 审批 → 批准后左栏第五章实时长出两句）。 */
+/** 拍 3：改稿先问（普通模式 + 执行前先问 → 停靠区红绿 Diff 审批 → 批准后左栏第五章实时长出两句）。 */
 export const ACT_FOUR_APPROVE_ASK = user("a4-a-u", at(75), "先照提纲在第五章纸条那段补两句，把背面画着半圈楼梯的引子埋进去。");
 
 export const ACT_FOUR_APPROVAL_PENDING: PendingApprovalView = {
@@ -171,7 +170,7 @@ export const ACT_FOUR_APPROVAL_PENDING: PendingApprovalView = {
     toolCallId: "a4-c-edit",
     tool: "edit",
     args: {path: "project://正文/第五章 第四下.md"},
-    reason: "审批模式是「每次询问」，修改作品文件需要你批准",
+    reason: "审批模式是「执行前先问」，修改作品文件需要你批准",
     remember: {label: "正文/*.md"},
     preview: {
         state: "ready",

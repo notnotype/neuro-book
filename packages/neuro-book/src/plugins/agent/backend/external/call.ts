@@ -74,7 +74,7 @@ export interface CallOptions {
 /** 一轮（取锁到放锁）的结局：有了结果，或要先问用户。 */
 type Round = {readonly kind: "done"; readonly outcome: CallOutcome} | {readonly kind: "ask"; readonly request: ApprovalRequest};
 
-/** 外部会话的审批模式只有每次询问与放行写入，判定走不到审批模型（permissions.md 输出 31）。 */
+/** 外部会话的审批模式没有 `auto`，判定走不到审批模型（permissions.md 输出 31）。 */
 const NO_MODEL = new Proxy({}, {get: () => {
     throw new Error("external calls are never reviewed by a model");
 }}) as ModelCaller;

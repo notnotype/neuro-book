@@ -57,7 +57,7 @@ import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwner
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, EXTERNAL_SECTION, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, EXTERNAL_SECTION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -86,8 +86,7 @@ import {externalChatsContract} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {CODEX_ICON, createExternalChats} from "./external-chats";
 import {pickableProfiles} from "./profile-options";
-import {createRulesWriter} from "./permission-writes";
-import {permissionsPage} from "./permission-page";
+import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
 import {ATTACHMENT_LIMIT_BYTES} from "../shared/attachments";
 import {createFileMentions, referenceText} from "./mentions";
@@ -237,19 +236,6 @@ function attachmentUrl(locator: string): string | null {
 const browser = globalThis as {readonly location?: {readonly pathname: string}; readonly navigator?: {readonly clipboard?: {writeText(text: string): Promise<void>}}; readonly open?: (url: string, target: string, features: string) => unknown};
 
 const PROFILES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-user-round-cog", category: "ai", place: "bots", order: 20, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.profiles.description"), keywords: [agentText("settingsPages.profiles.keywords.profile"), agentText("settingsPages.profiles.keywords.tools")]};
-/** Bot 插件的 id，也是它的设置页分区：它依赖本插件，这里反过来只认名字，不导入。 */
-const BOTS_PLUGIN = "nbook.bots";
-const PERMISSIONS_PAGE: WrittenSettingsPageDeclaration = {
-    icon: "i-lucide-shield-check",
-    category: "ai",
-    place: "ask",
-    order: 10,
-    layers: ["user"],
-    ownHeadings: true,
-    settingRows: true,
-    description: agentText("settingsPages.permissions.description"),
-    keywords: (["rules", "approval", "modes", "plan"] as const).map((key) => agentText(`settingsPages.permissions.keywords.${key}`)),
-};
 const STATUS_LINE_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-panel-bottom", category: "ai", place: "bots", order: 40, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.status-line.description"), keywords: [agentText("settingsPages.status-line.keywords.bar")]};
 const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", category: "ai", place: "skills", order: 10, layers: ["user"], ownHeadings: true, description: agentText("settingsPages.skills.description"), keywords: [agentText("settingsPages.skills.keywords.skill")]};
 
@@ -278,7 +264,6 @@ export const agentBrowserPlugin: PluginDefinition = {
             ...REFERENCE_MENU_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
             ...HELP_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
             {capability: SETTINGS_PAGES_POINT, id: PROFILES_SECTION, declaration: PROFILES_PAGE},
-            {capability: SETTINGS_PAGES_POINT, id: PERMISSIONS_SECTION, declaration: PERMISSIONS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
@@ -1721,7 +1706,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         report,
                         skills,
                         stickerPacks,
-                    })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [PERMISSIONS_SECTION]: settingsPage(async () => permissionsPage((await import("./components/PermissionRulesPage.vue")).default, {settings, remote, project: windowProject.project?.id ?? null, text, writer: rulesWriter, report, hasBots: () => providers.value.some((entry) => entry.plugin === BOTS_PLUGIN), openBots: () => openSettings({section: BOTS_PLUGIN})})), [SKILLS_SECTION]: settingsPage(async () => {
+                    })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openAddress, notify: (input) => void notifications.notify(input), report});
                     }), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({

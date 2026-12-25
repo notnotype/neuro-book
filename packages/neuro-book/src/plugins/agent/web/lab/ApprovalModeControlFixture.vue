@@ -20,7 +20,7 @@ const port = useText();
 const text = useAgentPageText();
 const options = computed(() => approvalOptionViews(port));
 const reason = computed(() => (page.reason == null ? null : blockedText(page.reason, port)));
-const value = ref<string>(page.value ?? "ask");
+const value = ref<string>(page.value ?? "yolo");
 const writing = ref(page.writing === true);
 const reported = ref<string | null>(null);
 

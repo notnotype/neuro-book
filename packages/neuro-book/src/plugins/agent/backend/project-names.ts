@@ -1,4 +1,6 @@
 /**
+ * 登记表的一份同步副本：作品的短名与目录。目录用来认出指向作品里的本机绝对路径（resources.md 输出 25），时机与限制同短名。
+ *
  * 会话主项目的短名（docs/specs/agent/resources.md 输出 1）：资源视图要把 `projects://<主项目短名>/…` 改写成与 `project://` 相同的
  * id 写法，改写是同步的，而登记表只有异步接口（`projectsKey`）。所以这里按登记表记一份 id 到短名的表，资源视图每次改写时同步查。
  *
@@ -10,17 +12,33 @@
  * 作品占用；下一次读完成之前旧表还在，会把旧短名继续改写成这本书。
  */
 
+import {stat} from "node:fs/promises";
+import {dirname, join} from "node:path";
+
+import {relativeInside} from "@notnotype/nb-harness/kit/files";
+
 import type {ProjectsService} from "nbook/shared/projects";
 
 /** 资源视图用的查询：查不到（没读到、登记表读不了、项目不在登记表里）时交回 undefined，视图照旧不改写短名写法。 */
 export interface ProjectNames {
     nameOf(project: string): string | undefined;
+    /** 绝对路径按字面落在哪部作品的目录里（嵌套登记时取最里面的一部）；不解析链接，不在任何作品里时交回 null。 */
+    locate(path: string): {readonly project: string; readonly inner: string} | null;
+    /**
+     * 解析过链接的真实路径是不是在某部作品的控制目录 `.nbook/` 里。写之前先重读登记表：刚加进书架的作品也要保护。
+     * 按名字比之外再按目录的身份（设备号与 inode）比，绑定挂载与不区分大小写的文件系统上换个写法也认得出。
+     */
+    protects(real: string, access: "read" | "write"): Promise<boolean>;
 }
+
+/** 作品的控制目录（docs/specs/workspace/resources.md）；文件服务同样按不区分大小写认它。 */
+const CONTROL_DIRECTORY = ".nbook";
 
 type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
 export class ProjectNameTable implements ProjectNames {
     #names: ReadonlyMap<string, string> = new Map();
+    #paths: ReadonlyMap<string, string> = new Map();
     /** 读登记表可能并发（几个会话同时打开）：后发起的读先回来时，先发起的那次不能再把它盖回去。 */
     #started = 0;
     #applied = 0;
@@ -44,6 +62,7 @@ export class ProjectNameTable implements ProjectNames {
         if (sequence < this.#applied) return;
         this.#applied = sequence;
         this.#names = new Map(listed.value.map((project) => [project.id, project.name]));
+        this.#paths = new Map(listed.value.map((project) => [project.id, project.path]));
         for (const project of this.#reported) if (this.#names.has(project)) this.#reported.delete(project);
     }
 
@@ -55,4 +74,40 @@ export class ProjectNameTable implements ProjectNames {
         }
         return name;
     }
+
+    locate(path: string): {readonly project: string; readonly inner: string} | null {
+        let found: {readonly project: string; readonly inner: string} | null = null;
+        for (const [project, root] of this.#paths) {
+            const inner = insideFolded(root, path);
+            if (inner !== null && (found === null || inner.length < found.inner.length)) found = {project, inner};
+        }
+        return found;
+    }
+
+    async protects(real: string, access: "read" | "write"): Promise<boolean> {
+        // 登记表这一刻读不了时用上一份：它只会少认刚登记的作品，不会放开已知的。
+        if (access === "write") await this.refresh().catch(() => undefined);
+        const roots = [...this.#paths.values()];
+        for (const root of roots) {
+            const inner = insideFolded(root, real);
+            if (inner !== null && inner.split("/")[0]!.toLowerCase() === CONTROL_DIRECTORY) return true;
+        }
+        if (access === "read") return false;
+        const controls = new Set((await Promise.all(roots.map((root) => identityOf(join(root, CONTROL_DIRECTORY))))).filter((identity) => identity !== null));
+        if (controls.size === 0) return false;
+        for (let path = real; ; path = dirname(path)) {
+            const identity = await identityOf(path);
+            if (identity !== null && controls.has(identity)) return true;
+            if (dirname(path) === path) return false;
+        }
+    }
+}
+
+const identityOf = async (path: string): Promise<string | null> => stat(path, {bigint: true}).then((stats) => `${String(stats.dev)}:${String(stats.ino)}`, () => null);
+
+/** Windows 的盘符与目录名不区分大小写：按折成小写的写法判上下级，相对部分取原文。 */
+function insideFolded(root: string, path: string): string | null {
+    if (process.platform !== "win32") return relativeInside(root, path);
+    const inner = relativeInside(root.replaceAll("\\", "/").toLowerCase(), path.replaceAll("\\", "/").toLowerCase());
+    return inner === null ? null : inner === "" ? "" : path.replaceAll("\\", "/").slice(-inner.length);
 }

@@ -224,10 +224,12 @@ describe("规则", () => {
         await asked.answer("deny");
     });
 
-    test("写用户文件永远问，放行写入与放行规则都不免", async () => {
-        const session = await open([{tool: "write", action: "allow"}], "allow-writes");
-        const asked = await untilAsked(session, "write", {path: "user://notes.md", content: "x"});
-        await asked.answer("deny");
+    test("写用户文件不另问（输出 7）：先问时放行规则免得掉，都放手时直接写", async () => {
+        const allowed = await open([{tool: "write", action: "allow"}], "ask");
+        expect((await callTool(allowed, "write", {path: "user://notes.md", content: "x"})).status).toBe("ok");
+        const free = await open([], "yolo");
+        expect((await callTool(free, "write", {path: "user://notes.md", content: "y"})).status).toBe("ok");
+        expect((await approvals(free)).at(-1)).toEqual({by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo"}});
     });
 
     test("设置里存着的 readOnlyCommands 不再生效（输出 16）：会话照常打开，touch a 照样问", async () => {
@@ -258,9 +260,14 @@ describe("本会话都批准（输出 18）", () => {
         expect((await callTool(session, "shell", {command: "cd . && touch c; git init d"})).status).toBe("ok");
     });
 
-    test("太宽的、看不懂的、有写重定向的、改了变量的、命令名是路径的不能记，应答 allow-session 被拒", async () => {
+    test("解释器、删除与本地脚本照样能记；看不懂的、有写重定向的、改了变量的不能记，应答 allow-session 被拒", async () => {
         const session = await open([]);
-        for (const command of ["rm a", "python a.py", "find . -name x", "sed -n 1p a", "git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "./x.sh", "hash -r", "sort tmp://p.txt"]) {
+        for (const [command, label] of [["rm a", "rm *"], ["python3 a.py", "python3 *"], ["find . -name x", "find *"], ["./x.sh", "./x.sh *"]] as const) {
+            const asked = await untilAsked(session, "shell", {command});
+            expect(asked.remember).toMatchObject({label});
+            await asked.answer("deny");
+        }
+        for (const command of ["git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "hash -r"]) {
             const asked = await untilAsked(session, "shell", {command});
             expect(asked.remember).toBe(false);
             const refused = await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"});
@@ -595,7 +602,7 @@ async function projectWorld(name: string, rules: readonly Rule[]) {
 }
 
 describe("不能记住的询问（输出 28，验收 13）", () => {
-    test("闸门的询问与写 user://：请求带 remember: false，allow-session 得 invalid-answer、什么也不记；之后照常放行或拒绝", async () => {
+    test("闸门的询问：请求带 remember: false，allow-session 得 invalid-answer、什么也不记；之后照常放行", async () => {
         const gated = await open([], "yolo", {"nbook.agent/modeWriteAction": "ask"}, {mode: "plan"});
         const first = await untilAsked(gated, "shell", {command: "touch a"});
         expect(first.cause).toEqual({kind: "gate", mode: "plan"});
@@ -604,15 +611,7 @@ describe("不能记住的询问（输出 28，验收 13）", () => {
         await first.answer("allow");
         expect((await results(gated)).at(-1)?.status).toBe("ok");
 
-        const user = await open([], "allow-writes");
-        const second = await untilAsked(user, "write", {path: "user://notes.md", content: "x"});
-        expect(second.cause).toEqual({kind: "confirm-writes"});
-        expect(second.remember).toBe(false);
-        expect(await user.resolve({commandId: cid(), id: second.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
-        await second.answer("deny");
-        expect((await results(user)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
-
-        for (const session of [gated, user]) expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
+        expect((await gated.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
     });
 
     test("作品规则文件读不了：真实项目会话里写作品询问，来源 rules-invalid、remember: false，allow-session 得 invalid-answer、什么也不记；拒绝以 user-denied 结算", async () => {
@@ -1077,42 +1076,42 @@ describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
         ];
     }
 
-    test("allow-writes 下第一次写 user:// 就询问（confirm-writes），询问前提供方已激活；拒绝之后工具实现没有建", async () => {
+    test("第一次调用就按判定对象问，询问前提供方已激活；拒绝之后工具实现没有建", async () => {
         const counts = {activated: 0, created: 0};
-        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        const session = await open([], "ask", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
         expect(counts.activated).toBe(0);
         const asked = await untilAsked(session, "save", {path: "user://a.md"});
-        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
         expect(counts.activated).toBe(1);
         await asked.answer("deny");
         expect(counts.created).toBe(0);
     });
 
     // 写的是临时目录（自有目录）：取得到判定对象时不问，所以询问只能来自“取不到判定对象”（contributions.md 输出 5、permissions.md 输出 7）。
-    test("提供方激活失败：取不到判定对象按算不出来判，allow-writes 下写临时目录也询问，来源 confirm-writes；拒绝之后工具实现没有建", async () => {
+    test("提供方激活失败：取不到判定对象，先问时写临时目录也问（算不出它是自有目录）；拒绝之后工具实现没有建", async () => {
         const counts = {activated: 0, created: 0};
-        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts, "activate"), profile: PROFILE});
+        const session = await open([], "ask", {}, {plugins: lazyPlugins(counts, "activate"), profile: PROFILE});
         const asked = await untilAsked(session, "save", {path: "tmp://a.md"});
-        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
         expect(counts.activated).toBe(1);
         await asked.answer("deny");
         expect(counts.created).toBe(0);
     });
 
-    test("subjects 抛错：写诊断 tool-subjects-failed，allow-writes 下写临时目录也询问，来源 confirm-writes", async () => {
+    test("subjects 抛错：写诊断 tool-subjects-failed，先问时写临时目录也问", async () => {
         const counts = {activated: 0, created: 0};
-        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts, "subjects"), profile: PROFILE});
+        const session = await open([], "ask", {}, {plugins: lazyPlugins(counts, "subjects"), profile: PROFILE});
         const asked = await untilAsked(session, "save", {path: "tmp://a.md"});
-        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
         expect(worlds.at(-1)!.settings.diagnostics("hub").query({}).records.some((record) => record.event === "agent.tool-subjects-failed")).toBe(true);
         await asked.answer("deny");
     });
 
-    test("yolo 下放行，来源写明放过的是 confirm-writes", async () => {
+    test("取不到判定对象时 yolo 下照样放行", async () => {
         const counts = {activated: 0, created: 0};
-        const session = await open([], "yolo", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        const session = await open([], "yolo", {}, {plugins: lazyPlugins(counts, "subjects"), profile: PROFILE});
         expect((await callTool(session, "save", {path: "user://a.md"})).status).toBe("ok");
-        expect(await approvals(session)).toEqual([{by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}}]);
+        expect(await approvals(session)).toEqual([{by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo"}}]);
         expect(counts.created).toBe(1);
     });
 });

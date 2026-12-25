@@ -50,7 +50,7 @@ import {approvalSource} from "./approval-cause";
 import {displayToolName, readChunks} from "./approval-view";
 import {toolFailureText} from "./tool-failure-text";
 import {mergeHeld} from "./resume-merge";
-import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
+import {APPROVAL_OPTIONS, shownApproval, UNKNOWN_OUTCOME} from "./session-settings";
 import type {SubagentStore} from "./subagent-store";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./request-entries";
 
@@ -2625,7 +2625,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 thinking: settings.effort ?? null,
                 ...(model?.ok === true && model.reasoning !== undefined ? {effort: effortViewFor(model.reasoning, model.effectiveEffort ?? null, model.effortSource ?? null, followOf(model, roles))} : {}),
                 groups: [...deps.groups()],
-                approval: {options: [...APPROVAL_OPTIONS], value: settings.approvalMode ?? "ask"},
+                approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(settings.approvalMode)},
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),
                 mode: modeOfCurrent(target ?? null),

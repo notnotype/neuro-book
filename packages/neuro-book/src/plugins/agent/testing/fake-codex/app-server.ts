@@ -62,6 +62,8 @@ interface Thread {
 }
 const threads = new Map<string, Thread>();
 let requestId = 0;
+/** 发给客户端、还没有回音的请求。 */
+const asked = new Map<string, (reply: Json) => void>();
 
 async function open(id: string, params: Json): Promise<Json> {
     const servers = ((params["config"] as Json | undefined)?.["mcp_servers"] ?? {}) as Record<string, {url: string; http_headers?: Record<string, string>}>;
@@ -150,9 +152,10 @@ async function run(threadId: string, thread: Thread, text: string): Promise<void
     }
     if (text.includes("跑命令")) await item({type: "commandExecution", command: "ls", status: "inProgress"}, async () => {
         requestId += 1;
-        write({id: `ask-${String(requestId)}`, method: "item/commandExecution/requestApproval", params: {threadId, turnId, command: "ls"}});
-        await pause();
-        return {status: "declined", aggregatedOutput: ""};
+        const id = `ask-${String(requestId)}`;
+        const reply = new Promise<Json>((resolve) => asked.set(id, resolve));
+        write({id, method: "item/commandExecution/requestApproval", params: {threadId, turnId, command: "ls"}});
+        return (await reply)["decision"] === "accept" ? {status: "completed", exitCode: 0, aggregatedOutput: "manuscripts\n"} : {status: "declined", aggregatedOutput: ""};
     });
     const read = /读 (\S+)/u.exec(text);
     if (read !== null) await call("read", {path: `project://${read[1]!}`});
@@ -206,7 +209,12 @@ for await (const line of createInterface({input: process.stdin})) {
     const message = JSON.parse(line) as {id?: number | string; method?: string; params?: Json; result?: Json};
     const params = message.params ?? message.result ?? {};
     appendFileSync(join(directory, "requests.jsonl"), `${JSON.stringify({pid: process.pid, method: message.method ?? `reply:${String(message.id)}`, params})}\n`);
-    if (message.method === undefined || message.id === undefined) continue;
+    if (message.method === undefined) {
+        asked.get(String(message.id))?.(params);
+        asked.delete(String(message.id));
+        continue;
+    }
+    if (message.id === undefined) continue;
     const {id, method} = message;
     void handle(method, params).then((result) => write({id, result}), (error: unknown) => write({id, error: {code: error instanceof RpcError ? error.code : -32603, message: error instanceof Error ? error.message : String(error)}}));
 }

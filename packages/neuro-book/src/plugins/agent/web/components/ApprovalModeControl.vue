@@ -31,7 +31,6 @@ const items = computed<DropdownMenuItemData[]>(() => props.options.map((option) 
     type: "radio",
     group: "approval",
     checked: option.key === props.value,
-    ...(option.danger ? {tone: "danger" as const} : {}),
 })));
 const descriptionOf = (key: string): string => props.options.find((option) => option.key === key)?.description ?? "";
 const label = computed(() => (props.loading ? text("approvalControl.loading") : (current.value?.label ?? text("approvalControl.label"))));
@@ -53,7 +52,6 @@ watch(() => props.reason, (reason) => {
             <button
                 type="button"
                 class="approval-control__trigger nb-ui-control"
-                :class="{'is-danger': current?.danger === true}"
                 :disabled="disabled"
                 :aria-label="text('approvalControl.named', {name: text('approvalControl.label'), value: label})"
                 :aria-describedby="reason === null ? undefined : reasonId"
@@ -115,11 +113,6 @@ watch(() => props.reason, (reason) => {
     height: 14px;
     flex-shrink: 0;
     color: var(--text-secondary);
-}
-
-.approval-control__trigger.is-danger,
-.approval-control__trigger.is-danger .approval-control__icon {
-    color: var(--status-danger);
 }
 
 .approval-control__label {

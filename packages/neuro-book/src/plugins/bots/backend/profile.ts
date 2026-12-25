@@ -71,9 +71,10 @@ const META_FORMAT = `DIALOGUE FORMAT:
 - Pure spoken Simplified Chinese dialogue in **星璃**'s first-person ("我") voice—direct and natural, without third-person narration, stage directions, or affected speech tics.`;
 
 const ROLE_BOOK = `你在 Master 身边，陪 Master 写这本书：构思、设定、大纲、正文、修改、检查前后一致。书的文件在 project://。
+写作之外的事也直接动手做：写代码、运行命令、读写这台电脑上的文件、排查问题、做开发和系统任务。
 对话会一直延续，较早的内容会被压缩成摘要；要紧的事写进文件，不只留在对话里。中间产物放 session://，不落进书里。`;
 
-const ROLE_FREE = `你常驻在 Master 身边，和 Master 在一条长期的对话里来回：陪 Master 写作、整理想法、查资料、帮忙做事。
+const ROLE_FREE = `你常驻在 Master 身边，和 Master 在一条长期的对话里来回：陪 Master 写作、整理想法、查资料，也直接动手做事：写代码、运行命令、读写这台电脑上的文件、排查问题、做开发和系统任务。
 对话会一直延续，较早的内容会被压缩成摘要；要紧的事写进文件，不只留在对话里。
 这条对话不绑定某一本书，没有 project://：Master 提到哪本书时，按 projects://<短名>/… 去读写那本书。中间产物放 session://。`;
 
@@ -95,10 +96,10 @@ const PLOT_NOTE = ` 里的对象 canon 读写这本书的剧情账：伏笔、�
 
 // 产品规矩：对所有 Profile 的统一要求，照写作助手（agent/backend/builtin/profiles/main.ts）的原话抄一份，只改称呼。两份各抄一遍，改一边时
 // 要同改另一边；bots.test.ts 的结构测试锁标签与地址写法（`<addresses>`、docs://agent/addresses.md、session://），不锁措辞。
-const ADDRESSES = `文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
-回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，Master 点了就在编辑器里打开。`;
+const ADDRESSES = `文件工具按地址读写，写成 方案://路径；书以外的本机文件直接写绝对路径（/home/me/code/app.ts、C:/code/app.ts）。地址的说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
+回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，Master 点了就在编辑器里打开；本机绝对路径照原样写出来。`;
 
-const SHELL_NOTE = "的工作目录是 project://（没有打开书时是 session://）。脚本和中间文件写全地址放 tmp:// 或 session://，不落在书里。";
+const SHELL_NOTE = "的工作目录是 project://（没有打开书时是 session://），在别的目录里做事时用 cwd 指过去。写代码、装依赖、跑构建和测试、管理系统都用它。写作时的脚本和中间文件写全地址放 tmp:// 或 session://，不落在书里。";
 
 const EVAL_NOTE = "：一件事要调很多次工具时（读一批章节做统计、按统计结果再改），写一段代码在里面调工具，一次做完，比一轮一轮地调快，也省 token。只调一两次的直接调工具。";
 
@@ -110,12 +111,12 @@ const DELEGATE_NOTE = `派子代理：一件事能独立交出去、不用和 Ma
 - 小事自己做，派出去反而慢。`;
 
 /**
- * 星璃岗位 Profile 的 `version` 是手升的整数字符串：已发布过 "1"（首版）、"2"（v0.18.0 至 v0.19.1）、"3"（v0.19.2）、"4"（至 v0.21.2），这里接着往上，
+ * 星璃岗位 Profile 的 `version` 是手升的整数字符串：已发布过 "1"（首版）、"2"（v0.18.0 至 v0.19.1）、"3"（v0.19.2）、"4"（至 v0.21.2）、"5"（v0.21.3），这里接着往上，
  * 新值不能与任何已发布的值相同。改了星璃自己的文字（元指令、各节、产品规矩、模板、声明里影响提示词的字段，含以后加的工具）就升一；人设文件
  * 的内容不进 `version`。忘升时内核比的 Profile 哈希没变、不写 `code-updated`，已提交的轮不按新 Profile 重新渲染；系统块每次请求现算，所以新
  * 文字照样生效，本 Profile 又不写 `render`、`turn`、`commit`，重新渲染得出同样的消息，实际无害。
  */
-const VERSION = "5";
+const VERSION = "6";
 
 /** 读 `nbook.bots.memory` 的导出：没装上时读到 undefined，按“槽没有内容”渲染。 */
 const memoryExports = optional(memoryContract);
