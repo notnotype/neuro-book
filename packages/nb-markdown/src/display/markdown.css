@@ -333,7 +333,7 @@
 
 /* 文内查找的命中（`editor/find.ts`）：用提醒色，和选区、批注都分得开；当前那一处更实，外加一圈描边，不只靠深浅区分。 */
 .nb-markdown .nb-markdown-find {
-    border-radius: 2px;
+    border-radius: var(--radius-inline, 3px);
     background: color-mix(in srgb, var(--status-warning) 26%, transparent);
 }
 

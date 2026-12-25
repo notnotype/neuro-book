@@ -38,8 +38,11 @@ const onDocumentFocusIn = (event: FocusEvent): void => {
 };
 /** 对话框与自己有查找的画布（`data-own-find`）里，Ctrl+F 是它们的；编辑组里的焦点总是正文的，浮动窗口里的编辑组也是。 */
 const OWN_FIND = "[role='dialog'], [role='alertdialog'], [data-own-find]";
+/** 命令面板也是对话框，但它替底下的界面列命令：焦点进了面板，查找归谁照打开面板之前的算。 */
+const COMMAND_PALETTE = "[data-workbench-palette]";
 const onFindFocus = (event: FocusEvent): void => {
     const target = event.type === "focusin" ? event.target : event.relatedTarget;
+    if (target instanceof Element && target.closest(COMMAND_PALETTE) !== null) return;
     props.area.findElsewhere.value = target instanceof Element && target.closest(EDITOR_GROUP_ROOTS) === null && target.closest(OWN_FIND) !== null;
 };
 onMounted(() => {

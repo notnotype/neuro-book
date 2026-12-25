@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 章内查找与替换（同名 .md）：稿面右上角的一条，命中画在正文里。 */
-import type {Editor} from "@tiptap/core";
+import type {Editor, EditorEvents} from "@tiptap/core";
 import {clearFind, findState, moveFind, placeCaretAtFound, replaceAllFound, replaceFound, selectFound, setFind} from "@notnotype/nb-markdown/editor";
 import type {FindState} from "@notnotype/nb-markdown/editor";
 import {Button, IconButton, Input} from "@notnotype/nb-ui/components";
@@ -32,8 +32,15 @@ const query = ref("");
 const replacement = ref("");
 const matchCase = ref(false);
 const found = shallowRef<FindState | null>(null);
-/** 刚替换了几处；再找、再打字时清掉。这期间 Ctrl+Z 撤的是正文里的替换。 */
+/** 刚替换了几处；再找、再打字、撤销时清掉。 */
 const replaced = ref<number | null>(null);
+/**
+ * 替换过以后，查找框里的 Ctrl+Z 撤的是正文里的替换：这里记还能撤几步，每次替换在撤销历史里自成一步。撤完是 0，再按什么也不做；
+ * 交给输入框的话，它会把作者填好的字撤没。作者又在框里打了字才变回 null，那时撤的是框里的字。
+ */
+let undoable: number | null = null;
+/** 正在派发的改动是不是这里做的。别处的改动进了撤销历史以后，顶上那一步不再是这里的替换。 */
+let ours = false;
 
 const bar = useTemplateRef<HTMLElement>("bar");
 const total = computed(() => found.value?.matches.length ?? 0);
@@ -47,11 +54,24 @@ const missing = computed(() => query.value !== "" && total.value === 0 && replac
 const refresh = (): void => {
     found.value = props.editor === null ? null : findState(props.editor);
 };
+const onTransaction = ({transaction}: EditorEvents["transaction"]): void => {
+    if (transaction.docChanged && transaction.getMeta("addToHistory") !== false && !ours && undoable !== null) undoable = 0;
+    refresh();
+};
+function byUs<T>(change: () => T): T {
+    ours = true;
+    try {
+        return change();
+    } finally {
+        ours = false;
+    }
+}
 watch(() => props.editor, (editor, previous) => {
-    previous?.off("transaction", refresh);
-    editor?.on("transaction", refresh);
+    undoable = null;
+    previous?.off("transaction", onTransaction);
+    editor?.on("transaction", onTransaction);
 }, {immediate: true});
-onBeforeUnmount(() => props.editor?.off("transaction", refresh));
+onBeforeUnmount(() => props.editor?.off("transaction", onTransaction));
 
 /** 编辑器没有焦点时 ProseMirror 不滚动，自己滚；查找框盖着的那一条不算看得见。 */
 function reveal(): void {
@@ -76,8 +96,13 @@ function search(origin?: number): void {
 }
 // 监听输入而不是 v-model 之后再看：打开时预填的那一次自己带着起点找。
 const onQuery = (value: string): void => {
+    undoable = null;
     query.value = value;
     search();
+};
+const onReplacement = (value: string): void => {
+    undoable = null;
+    replacement.value = value;
 };
 const toggleCase = (): void => {
     matchCase.value = !matchCase.value;
@@ -97,17 +122,31 @@ function focusField(name: "query" | "replacement"): void {
 
 /** 换完可能一处都不剩，点着的按钮随之置灰、焦点掉到页面根，Esc 与 Ctrl+Z 就没人接了：先把焦点放到替换框。 */
 function replaceOne(): void {
-    if (props.editor === null || !replaceFound(props.editor, replacement.value)) return;
+    const {editor} = props;
+    if (editor === null || !byUs(() => replaceFound(editor, replacement.value))) return;
+    undoable = (undoable ?? 0) + 1;
     replaced.value = 0;
     if (total.value === 0) focusField("replacement");
     reveal();
 }
 function replaceAll(): void {
-    if (props.editor === null) return;
-    const count = replaceAllFound(props.editor, replacement.value);
+    const {editor} = props;
+    if (editor === null) return;
+    const count = byUs(() => replaceAllFound(editor, replacement.value));
     if (count === 0) return;
+    undoable = (undoable ?? 0) + 1;
     replaced.value = count;
     focusField("replacement");
+}
+
+/** 撤销这里最近的一次替换；没有可撤的就什么也不做。 */
+function undoReplace(): void {
+    const {editor} = props;
+    if (editor === null || undoable === null || undoable === 0) return;
+    undoable -= 1;
+    replaced.value = null;
+    byUs(() => editor.commands.undo());
+    reveal();
 }
 
 /** 打开，或已经开着时把焦点放回来。正文里选着字就找它。 */
@@ -131,6 +170,7 @@ function hide(back: boolean): void {
     if (!open.value) return;
     open.value = false;
     replaced.value = null;
+    undoable = null;
     if (editor === null) return;
     if (back) selectFound(editor);
     clearFind(editor);
@@ -150,10 +190,7 @@ function onKeydown(event: KeyboardEvent): void {
     if (event.key === "Escape") handled(() => hide(true));
     else if (event.key === "Enter" && field === "query") handled(() => step(event.shiftKey ? -1 : 1));
     else if (event.key === "Enter" && field === "replacement") handled(mod && event.altKey ? replaceAll : replaceOne);
-    else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z" && replaced.value !== null) handled(() => {
-        replaced.value = null;
-        props.editor?.commands.undo();
-    });
+    else if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z" && undoable !== null) handled(undoReplace);
 }
 
 function onFocusOut(event: FocusEvent): void {
@@ -196,7 +233,7 @@ defineExpose({show, hide, step, open});
             <Transition name="markdown-find-replace">
                 <div v-if="replacing" class="markdown-find__more">
                     <div class="markdown-find__row markdown-find__row--replace">
-                        <Input v-model="replacement" size="sm" class="min-w-0 flex-1" autocomplete="off" :placeholder="text('find.replacement')" :aria-label="text('find.replacement')" data-markdown-find-field="replacement" />
+                        <Input :model-value="replacement" size="sm" class="min-w-0 flex-1" autocomplete="off" :placeholder="text('find.replacement')" :aria-label="text('find.replacement')" data-markdown-find-field="replacement" @update:model-value="onReplacement" />
                         <Button size="sm" :disabled="total === 0" data-markdown-find-replace @click="replaceOne">{{ text("find.replace") }}</Button>
                         <Button size="sm" :disabled="total === 0" data-markdown-find-replace-all @click="replaceAll">{{ text("find.replaceAll") }}</Button>
                     </div>

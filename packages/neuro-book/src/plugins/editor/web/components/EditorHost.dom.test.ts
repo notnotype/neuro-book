@@ -277,4 +277,17 @@ describe("查找让位", () => {
         document.getElementById("canvas")?.blur();
         expect(area.findElsewhere.value).toBe(false);
     });
+
+    it("焦点进了命令面板：照打开面板之前的算，正文上打开的不让，设置窗口上打开的还让着", () => {
+        const {area} = fakeArea();
+        document.body.insertAdjacentHTML("beforeend", `
+            <section data-editor-group="g"><input id="prose"></section>
+            <div role="dialog"><input id="settings"></div>
+            <div role="dialog" data-workbench-palette><input id="palette"></div>`);
+        const at = (id: string): boolean => {
+            document.getElementById(id)?.focus();
+            return area.findElsewhere.value;
+        };
+        expect([at("prose"), at("palette"), at("settings"), at("palette"), at("prose")]).toEqual([false, false, true, true, false]);
+    });
 });

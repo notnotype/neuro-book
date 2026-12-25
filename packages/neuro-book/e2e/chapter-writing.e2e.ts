@@ -136,6 +136,89 @@ test("章内查找与替换：Ctrl+F 高亮并报第几处，上一处下一处�
     await expect.poll(() => text("00004-旧账.md")).toContain("望楼亮了。");
 });
 
+test("命令面板里搜“查找”“替换”：都搜得到，执行后查找框打开、焦点在里面；面板开着时 Ctrl+F 不隔着面板打开查找框；设置窗口上打开的面板里没有它们", async ({page}) => {
+    await open(page);
+    await chapter(page, "5").click();
+    await expect(editor(page)).toContainText("车开了。");
+    await editor(page).click();
+    const bar = page.locator("[data-markdown-find]");
+    const field = (name: string): Locator => bar.locator(`[data-markdown-find-field="${name}"] input, input[data-markdown-find-field="${name}"]`);
+    const palette = page.locator("[data-workbench-palette]");
+    const option = (name: string): Locator => palette.locator("[role=\"option\"]").filter({has: page.getByText(name, {exact: true})});
+    const search = async (name: string): Promise<void> => {
+        await page.keyboard.press("Control+Shift+P");
+        await expect(palette.locator("[role=\"option\"]").first()).toBeVisible();
+        await page.keyboard.type(name);
+    };
+
+    await search("查找");
+    await expect(option("查找")).toBeVisible();
+    await page.keyboard.press("Control+f");
+    await page.keyboard.press("Control+h");
+    // 没被隔着面板执行：等一次往返之后仍然只有面板，字还敲在面板里。
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("找");
+    await expect(palette.getByRole("combobox")).toHaveValue(/查找$/u);
+    await expect(bar).toHaveCount(0);
+    await option("查找").click();
+    await expect(palette).toHaveCount(0);
+    await expect(field("query")).toBeFocused();
+    await page.keyboard.type("车");
+    await expect(bar.locator("[data-markdown-find-status]")).toHaveText(/1\D+1/u);
+    await page.keyboard.press("Escape");
+    await expect(bar).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+
+    await search("替换");
+    await expect(option("替换")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(palette).toHaveCount(0);
+    await expect(field("replacement")).toBeVisible();
+    await expect(bar.locator("input:focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(bar).toHaveCount(0);
+
+    await page.keyboard.press("Control+,");
+    const settings = page.locator("[role=\"dialog\"]").first();
+    await expect(settings).toBeVisible();
+    await expect(settings.locator(":focus")).toHaveCount(1);
+    await search("查找");
+    await expect(option("查找")).toHaveCount(0);
+});
+
+test("查找框里撤销替换：Ctrl+Z 一次撤一处，撤完再按不动正文，也不清掉填好的字；又打了字以后撤的是框里的字", async ({page}) => {
+    await open(page);
+    await chapter(page, "6").click();
+    await expect(editor(page)).toContainText("雨一直下。");
+    await editor(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("雨停了，雨又来。");
+    await page.keyboard.press("Control+h");
+    const bar = page.locator("[data-markdown-find]");
+    const field = (name: string): Locator => bar.locator(`[data-markdown-find-field="${name}"] input, input[data-markdown-find-field="${name}"]`);
+    await field("query").click();
+    await page.keyboard.type("雨");
+    await field("replacement").click();
+    await page.keyboard.type("雪");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toContainText("雪一直下。雪停了，雨又来。");
+    await page.keyboard.press("Control+z");
+    await expect(editor(page)).toContainText("雪一直下。雨停了，雨又来。");
+    await page.keyboard.press("Control+z");
+    await expect(editor(page)).toContainText("雨一直下。雨停了，雨又来。");
+    for (let again = 0; again < 3; again += 1) await page.keyboard.press("Control+z");
+    await expect(field("replacement")).toHaveValue("雪");
+    await expect(field("query")).toHaveValue("雨");
+    await expect(editor(page)).toContainText("雨一直下。雨停了，雨又来。");
+
+    await page.keyboard.type("花");
+    await expect(field("replacement")).toHaveValue("雪花");
+    await page.keyboard.press("Control+z");
+    await expect(field("replacement")).not.toHaveValue("雪花");
+    await expect(editor(page)).toContainText("雨一直下。雨停了，雨又来。");
+});
+
 test("在资源管理器里往活页夹新建一章：清单与目录都有它，标签写章名；IDE 与场景来回切，活动标签都是它", async ({page}) => {
     await open(page);
     await enterIdeMode(page);

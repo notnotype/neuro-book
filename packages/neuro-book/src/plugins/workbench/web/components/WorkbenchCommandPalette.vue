@@ -173,6 +173,7 @@ onBeforeUnmount(() => {
 
 <template>
     <QuickPick
+        data-workbench-palette
         :open="host.open.value"
         :query="host.query.value"
         :items="items"
