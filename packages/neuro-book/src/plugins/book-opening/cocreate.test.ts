@@ -58,7 +58,7 @@ describe("模型的回答", () => {
         for (const [response, kind] of [[{}, "shapeless"], [{stopReason: "error", error: {kind: "network", retryable: true}}, "network"], [{stopReason: "length"}, "length"]] as const) {
             const reported: string[] = [];
             const result = await cocreateMethods(model(response).port, (value) => reported.push(value)).compose({locale: "zh-CN", act: "world", book: BOOK, say: "", asked: 0}, context);
-            expect(result).toMatchObject({ok: false, code: "model-failed", detail: {kind}});
+            expect(result).toMatchObject({ok: false, code: "model-failed", detail: {kind, provider: "fake"}});
             expect(reported).toEqual([kind]);
         }
     });

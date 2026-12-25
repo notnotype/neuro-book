@@ -33,6 +33,7 @@ type Compose = (input: {readonly act: string; readonly say: string; readonly boo
 function world(options: {readonly compose?: Compose; readonly inspire?: () => Promise<unknown>; readonly saved?: Draft | null} = {}) {
     const clock = new ManualClock();
     const saves: Array<Draft | null> = [];
+    const opened: Array<string | null> = [];
     const opening = createOpening({
         remote: {
             available: async () => ({ok: true, value: {problem: options.compose === undefined && options.inspire === undefined ? "no-model" : null}}),
@@ -43,10 +44,10 @@ function world(options: {readonly compose?: Compose; readonly inspire?: () => Pr
         clock,
         saved: Promise.resolve(options.saved ?? null),
         save: (draft) => saves.push(draft),
-        openModels: () => undefined,
+        openModels: (provider) => opened.push(provider),
         report: () => undefined,
     });
-    return {opening, clock, saves};
+    return {opening, clock, saves, opened};
 }
 const settle = async (): Promise<void> => {
     for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
@@ -191,18 +192,48 @@ describe("星璃共创", () => {
         expect(opening.draft.rules.map((rule) => rule.name)).toEqual(["钟响除名"]);
     });
 
-    it("没答成：用内置种子补上、说得出没接上，作者说的话不丢", async () => {
-        const {opening} = world({compose: async () => ({ok: false, code: "model-failed", detail: {kind: "network", retryable: true}})});
+    it("没答成：用内置种子补上、说得出原因；作者说的话不写进草稿也不标手定，再试一次时原样再说、只记一行", async () => {
+        const asked: string[] = [];
+        let broken = true;
+        const {opening, opened} = world({compose: async ({say}) => {
+            asked.push(say);
+            return broken ? {ok: false, code: "model-failed", detail: {kind: "auth", retryable: false, provider: "deepseek"}} : reply({echo: "听见了。"});
+        }});
         await opening.refreshModel();
         opening.choose(star(opening, "xianxia"));
         await settle();
-        expect(opening.failed.value).toBe(true);
+        expect(opening.failed.value).toEqual({reason: "auth", say: "", provider: "deepseek"});
         expect(opening.draft.fields.hero.text).not.toBe("");
-        opening.goTo(2);
+        const before = JSON.stringify(opening.draft.fields);
+        opening.say("主角能不能是个老人？");
         await settle();
-        opening.say("不许点灯");
+        expect(opening.failed.value).toEqual({reason: "auth", say: "主角能不能是个老人？", provider: "deepseek"});
+        expect(JSON.stringify(opening.draft.fields)).toBe(before);
+        expect(Object.values(opening.draft.fields).every((field) => field.by === "ai")).toBe(true);
+        opening.openFailedProvider();
+        expect(opened).toEqual(["deepseek"]);
+
+        broken = false;
+        opening.retry();
         await settle();
-        expect(opening.draft.rules.some((rule) => rule.text === "不许点灯" && rule.by === "human")).toBe(true);
+        expect(opening.failed.value).toBeNull();
+        expect(opening.echo.value).toBe("听见了。");
+        expect(asked).toEqual(["", "主角能不能是个老人？", "主角能不能是个老人？"]);
+        expect(opening.draft.talk.filter((line) => line.who === "author").map((line) => line.text)).toEqual(["主角能不能是个老人？"]);
+    });
+
+    it("空白手稿里没答成：哪一格都还是空的；世界与人物也不多出一条", async () => {
+        const {opening} = world({compose: async () => ({ok: false, code: "model-failed", detail: {kind: "weird", retryable: false, provider: null}})});
+        await opening.refreshModel();
+        opening.startBlank();
+        for (const act of [1, 2, 3]) {
+            opening.goTo(act);
+            opening.say("帮我想一个");
+            await settle();
+            expect(opening.failed.value).toEqual({reason: "other", say: "帮我想一个", provider: null});
+        }
+        expect(Object.values(opening.draft.fields).map((field) => field.text)).toEqual(["", "", "", "", ""]);
+        expect([...opening.draft.rules, ...opening.draft.places, ...opening.draft.people]).toEqual([]);
     });
 
     it("追问至多三个", async () => {
