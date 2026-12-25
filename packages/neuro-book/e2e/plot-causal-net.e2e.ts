@@ -180,7 +180,7 @@ test("星瑕样本加载因果网图，选中并经编辑一拍修改，Tab 建�
     await expect(beatNet(page)).toHaveAttribute("data-find-count", "1", {timeout: 10_000});
 });
 
-test("因果景：没有左栏，四个页签来回切不丢选中；选中一场最底一拍时描边与外框底角同心；视角只改绑着秘密的拍；目标表点冲突与基于跳到对应的行", async ({page}) => {
+test("因果景：没有左栏，五个页签来回切不丢选中；选中一场最底一拍时描边与外框底角同心；视角只改绑着秘密的拍；目标表点冲突与基于跳到对应的行", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
