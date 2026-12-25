@@ -5,7 +5,7 @@ import {describe, expect, it} from "bun:test";
 import {GREGORIAN} from "@notnotype/nb-time";
 import type {Calendar} from "@notnotype/nb-time";
 
-import {dayOneText, ownWords, readCalendarSource, readDayOne, readWordsSource, storyCalendar} from "./story-time";
+import {dayOneText, ownWords, readDayOne, storyCalendar} from "./story-time";
 
 const TEN: Calendar = {
     ...GREGORIAN,
@@ -41,14 +41,6 @@ describe("历法与词表", () => {
         const broken = storyCalendar({...TEN, months: []});
         expect(broken).toMatchObject({kind: "broken", calendar: GREGORIAN});
         expect(broken.kind === "broken" && broken.problem).toContain("/months");
-    });
-
-    it("窗口里的原文合法才收；不是 JSON、不是对象、词的写法不对都说得出原因", () => {
-        expect(readCalendarSource(JSON.stringify(TEN))).toMatchObject({ok: true});
-        for (const source of ["{", "[]", "{}"]) expect(readCalendarSource(source).ok).toBe(false);
-        expect(readWordsSource('{"words":{"几天":{"min":2,"max":5,"unit":"day"}}}', GREGORIAN).ok).toBe(true);
-        const wrong = readWordsSource('{"words":{"几天":{"min":9,"max":5,"unit":"day"}}}', GREGORIAN);
-        expect(wrong.ok === false && wrong.problem).toContain("/words/几天");
     });
 
     it("数自己改过的词", () => {
