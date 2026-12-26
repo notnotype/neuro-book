@@ -34,12 +34,12 @@
 | 停止旁的下拉箭头 | 无 | 停止按钮出现且 `interaction.stopClearing` 不为空时接在它右边；菜单里只有“停止并清空待发消息（N 条）”，选中发出 `composer.stop {clearQueue: true}`，焦点回编辑器 |
 | Shift+Tab | 切到下一种模式，发出 `mode.set` | 同左 |
 
-- 正文去掉首尾空白后为空时不发送。有附件还在上传或上传失败时也不发送，发送按钮不可用并在悬停提示里说明：没上传完的附件还不在文字里，这时发出去附件就丢了。正文以 `/名称` 开头、名称是登记的输入框命令或宿主给的插件命令（`interaction.slashCommands`，列在登记的命令之后，与登记的命令同名的不列）时，发出 `command.run {name, argsText}`（`argsText` 是名称之后的文字，去掉首尾空白），不发 `composer.submit`。
+- 正文去掉首尾空白后为空时不发送。有附件还在上传、上传失败，或宿主给出了 `composer.sendBlockedReason`（例如草稿含图片但当前引擎或模型不支持看图）时也不发送，发送按钮不可用并在悬停提示里说明，输入框与模型选择照常可用。正文以 `/名称` 开头、名称是登记的输入框命令或宿主给的插件命令（`interaction.slashCommands`，列在登记的命令之后，与登记的命令同名的不列）时，发出 `command.run {name, argsText}`（`argsText` 是名称之后的文字，去掉首尾空白），不发 `composer.submit`。
 - 发送后不自行清空：宿主受理后给出新版本的空草稿，失败时文字不会丢。每次编辑发出 `composer.draftChanged`。
 - 触发字符取自登记的输入框触发字符。`/` 位于正文开头时，菜单列出登记的命令与之后的插件命令（名称、说明与参数提示），按名称过滤；其余情况的菜单来自 `services.resolveTriggerMenu`；宿主没有提供它时只把 `/` 交给编辑器，别的触发字符不打开菜单；正文中间打 `/` 时菜单只说明命令要写在开头。菜单每次从关到开发出 `menu.opened`；确认宿主菜单里的一项、标签插入之后发出 `menu.selected {trigger, id}`。菜单项可以带行尾的状态图标（`status`）。
-- 附件：编辑器的 `attachment-add`、`attachment-retry`、`attachment-remove` 依次发出 `composer.attachmentAdded`、`composer.attachmentRetry`、`composer.attachmentRemoved`。“添加附件”打开文件选择，选中的文件插在光标处，与粘贴相同。允许登记附件时接受文件；当前模型支持图片时才接受图片。被拒收时显示提示：模型不支持图片、会话不能登记附件，分别说明。
+- 附件：编辑器的 `attachment-add`、`attachment-retry`、`attachment-remove` 依次发出 `composer.attachmentAdded`、`composer.attachmentRetry`、`composer.attachmentRemoved`。“添加附件”（仅允许图片时为“添加图片”）打开文件选择，选中的文件插在光标处，与粘贴相同。`interaction.canRegisterAttachments` 为真时接受文件与图片；只设 `interaction.canRegisterImages` 为真时只接受图片、拒绝非图片文件。被拒收时显示提示：会话不能添加图片、会话不能添加文件，分别说明。
 - 点击正文里的标签或附件卡片：引用与选区发出 `reference.open`，技能发出 `skill.open`，文件发出 `attachment.open`，图片发出 `image.preview` 的 action，由对话视图打开原图预览；规则与已发送消息相同。
-- 模式按钮点击与 Shift+Tab 相同；模型与思考档位在下拉里选，发出 `model.set`、`thinking.set`。不允许修改运行设置时三者都禁用。`interaction.canManageModels` 为真时下拉末尾有“管理模型…”，发出 `model.manage`。不允许登记附件时下拉不标“不支持图片”。
+- 模式按钮点击与 Shift+Tab 相同；模型与思考档位在下拉里选，发出 `model.set`、`thinking.set`。不允许修改运行设置时三者都禁用。`interaction.canManageModels` 为真时下拉末尾有“管理模型…”，发出 `model.manage`。既不允许登记附件也不允许添加图片时下拉不标“不支持图片”。
 - 登记的工具栏按钮点击后发出各自的 action；带 `trigger` 的按钮（例如 nb-story 的 `+`）不发 action，而是让编辑器聚焦到末尾、插入这个触发字符并打开它的菜单（编辑器的 `openTrigger`：前一个字不是空白或标点时先补空格）；带 `popover` 的按钮（例如表情）在按钮旁开 nb-ui 的 `AnchoredPopover`（下方放不下时翻到上方），里面是它交回的组件，交给组件 `insert(text)`（经编辑器的 `insertText` 插在光标处）与 `close(options?)`（关上；缺省焦点回编辑器且光标不动，编辑器的 `focus("keep")`，`restoreFocus: false` 时不抢焦点）；按钮带 `aria-expanded`，按下时不夺焦点（面板不会先失焦关上），再点一下关上；只读时关上；弹层的代码加载失败时不开。同时只开一个弹层。
 - 展开/收起只改变高度与回车的含义，不改变正文；切换后焦点留在编辑器。
 - 停止的下拉箭头与停止按钮同为危险色、拼成一个按钮，随停止按钮出现与消失；它是独立的按钮（读屏名“更多停止方式”，`aria-haspopup="menu"`、`aria-expanded`），用 nb-ui 的受控 `DropdownMenu` 打开。停止中用 `aria-disabled` 不可用、不打开菜单（保留焦点）；`stopClearing` 变空或停止按钮消失时菜单关上。菜单关上时焦点回编辑器（光标不动）：停止按钮随运行收口一起消失，焦点留在触发器上会掉到页面上；点菜单外面关上的不抢，焦点随用户点的位置。

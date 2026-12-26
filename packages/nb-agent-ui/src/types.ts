@@ -34,12 +34,20 @@ export type UsageView = {
     cost: number | null;
 };
 
+export type ToolResultImageView = {
+    locator: string;
+    mimeType: string;
+    name?: string;
+};
+
 export type ToolResultView = {
     text: string;
     /** 结果正文只公开了预览时为 true。 */
     truncated: boolean;
     /** 专用渲染器消费的结构化结果。 */
     details?: JsonValue;
+    /** 工具交回的图片（例如 MCP `read` 读取作品插图）；经 `services.resolveAttachmentUrl` 解析地址并支持点开预览。 */
+    images?: readonly ToolResultImageView[];
 };
 
 /** `denied`：没有执行（用户拒绝、规则拒绝、还没开始就停了）。`unknown`：开始了但不知道有没有执行完，要用户核对。 */
@@ -259,6 +267,8 @@ export type InteractionView = {
      */
     continuing?: boolean;
     canRegisterAttachments: boolean;
+    /** 允许添加图片附件；缺省跟随 `canRegisterAttachments`。外部对话只收图片、不收任意文件时设为 true。 */
+    canRegisterImages?: boolean;
     canChangeRuntime: boolean;
     /** 能切 Agent 模式。不写时跟 `canChangeRuntime`；宿主在还没有会话时也给它，先开 `plan` 再发第一条。 */
     canChangeMode?: boolean;
@@ -569,6 +579,8 @@ export type ComposerView = {
     resume: ResumeState | null;
     /** 宿主要说的一句，例如发送被拒的原因；显示在输入框上方。 */
     notice?: Text;
+    /** 宿主当前禁止发送的原因（例如草稿含图片但所选引擎或模型不支持看图）：保持输入框可编辑、模型可切换，仅停用发送。 */
+    sendBlockedReason?: Text;
     /**
      * 排队的话（ui/agent-conversation-view.md 的排队区）。没有 `author` 的是用户自己的；`editable` 缺省为真；`held` 表示留着，
      * 原因文案由宿主写好。
