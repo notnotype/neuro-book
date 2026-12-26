@@ -7,7 +7,7 @@ import {join} from "node:path";
 
 import {mount} from "@vue/test-utils";
 import {afterEach, beforeEach, describe, expect, it} from "vitest";
-import {defineComponent, h, nextTick, reactive, ref, shallowRef} from "vue";
+import {defineComponent, h, nextTick, reactive, ref, shallowRef, watch} from "vue";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -436,5 +436,332 @@ describe("因果网图界面（plot.causal-net）", () => {
             const input = restored instanceof HTMLInputElement ? restored : restored?.querySelector("input");
             return input?.value === "雨夜回溯线";
         });
+    });
+
+    it("因果景前后台边界：后台分叉与换线不失步不抢选中、时间轴等新帧追平再滚入视野、编辑窗标签浮层离场收口、分栏宽度与快切滚动保持", async () => {
+        for (const [name, size] of [["clientWidth", 1200], ["clientHeight", 240], ["offsetWidth", 340]] as const) {
+            const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+            Object.defineProperty(HTMLElement.prototype, name, {
+                configurable: true,
+                get(this: HTMLElement) {
+                    return this.closest(".chp-pane.is-parked") !== null ? 0 : size;
+                },
+            });
+            cleanups.push(() => (original === undefined ? Reflect.deleteProperty(HTMLElement.prototype, name) : Object.defineProperty(HTMLElement.prototype, name, original)));
+        }
+        const prevRO = globalThis.ResizeObserver;
+        const observers = new Set<TrackingResizeObserver>();
+        class TrackingResizeObserver {
+            private readonly cb: ResizeObserverCallback;
+            private readonly targets = new Set<Element>();
+            constructor(cb: ResizeObserverCallback) {
+                this.cb = cb;
+            }
+            observe(target: Element): void {
+                this.targets.add(target);
+                observers.add(this);
+            }
+            unobserve(target: Element): void {
+                this.targets.delete(target);
+            }
+            disconnect(): void {
+                this.targets.clear();
+                observers.delete(this);
+            }
+            notify(): void {
+                if (this.targets.size === 0) return;
+                const entries: ResizeObserverEntry[] = [...this.targets].map((target) => {
+                    const el = target as HTMLElement;
+                    const inlineSize = el.clientWidth ?? 0;
+                    const blockSize = el.clientHeight ?? 0;
+                    return {
+                        target,
+                        contentRect: {x: 0, y: 0, width: inlineSize, height: blockSize, top: 0, left: 0, right: inlineSize, bottom: blockSize, toJSON: () => ({})},
+                        borderBoxSize: [{inlineSize, blockSize}],
+                        contentBoxSize: [{inlineSize, blockSize}],
+                        devicePixelContentBoxSize: [{inlineSize, blockSize}],
+                    };
+                });
+                this.cb(entries, this as unknown as ResizeObserver);
+            }
+        }
+        globalThis.ResizeObserver = TrackingResizeObserver as unknown as typeof ResizeObserver;
+        cleanups.push(() => {
+            globalThis.ResizeObserver = prevRO;
+        });
+        const notifyResize = () => {
+            for (const obs of [...observers]) obs.notify();
+        };
+
+        const {reads, client: rawClient, other} = await setupWorld();
+        let holdTimelineGate: (() => void) | null = null;
+        let holdNextTimeline = false;
+        const client: PlotAuthorClient = {
+            call: (method, input) => rawClient.call(method, input),
+            canonRead: async (method, input) => {
+                if (method === "timeline" && holdNextTimeline) {
+                    holdNextTimeline = false;
+                    await new Promise<void>((resolve) => {
+                        holdTimelineGate = resolve;
+                    });
+                }
+                return rawClient.canonRead(method, input);
+            },
+            beats: rawClient.beats,
+        };
+
+        const basis = {kind: "author"} as const;
+        const people = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:xia"}, after: drafts.person("tmp:xia", "星瑕")},
+        ]);
+        const xia = people["tmp:xia"]!;
+        await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:fs"}, after: drafts.foreshadow("tmp:fs", "阁楼旧钥匙", {相关: [{id: xia}]})},
+        ]);
+        const fillerMonths = ["m2", "m3", "m4", "m5", "m6", "m7", "m8"] as const;
+        const beatIds = await publish(other.canon, [
+            {
+                ref: {kind: "change", id: "tmp:b1"},
+                after: drafts.change("tmp:b1", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "阁楼落锁",
+                    booked: false,
+                    when: [{kind: "date", era: "ad", year: 2026, month: "m1", day: 3, basis}],
+                }),
+            },
+            {
+                ref: {kind: "change", id: "tmp:b2"},
+                after: drafts.change("tmp:b2", {kind: "chapter", chapter: "2", key: 1}, {
+                    text: "雪夜重逢",
+                    booked: false,
+                    causedBy: [{change: "tmp:b1"}],
+                    when: [{kind: "date", era: "ad", year: 2026, month: "m1", day: 9, basis}],
+                }),
+            },
+            ...fillerMonths.map((month, idx) => ({
+                ref: {kind: "change" as const, id: `tmp:fill_${month}`},
+                after: drafts.change(`tmp:fill_${month}`, {kind: "chapter", chapter: "2", key: idx + 2}, {
+                    text: `铺垫节点 ${String(idx + 2)}`,
+                    booked: false,
+                    when: [{kind: "date", era: "ad", year: 2026, month, day: 5, basis}],
+                }),
+            })),
+        ]);
+        const b1 = beatIds["tmp:b1"]!;
+        const b2 = beatIds["tmp:b2"]!;
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        const state = reactive<CausalNetPageState>({worldId: "", direction: "horizontal"});
+        const hub = createCausalHub({hosted: () => true});
+        const activeDocument = ref("");
+        const ask = shallowRef<TimelineAsk | null>(null);
+
+        const wrapper = mount(
+            defineComponent({
+                setup: () => () =>
+                    h(CausalHubPage, {
+                        reads,
+                        client,
+                        beatsStore: store,
+                        state,
+                        hub,
+                        open: () => undefined,
+                        openArrange: () => undefined,
+                        timeline: {jumps: {}, activeDocument, ask},
+                    }),
+            }),
+            {
+                global: {provide: provideText(port)},
+                attachTo: document.body,
+            },
+        );
+        cleanups.push(() => wrapper.unmount());
+
+        const clickTab = async (tab: "net" | "ledger" | "secrets" | "goals" | "timeline") => {
+            await wrapper.find(`[data-causal-hub-tabs] [data-value="${tab}"]`).trigger("click");
+            await nextTick();
+            notifyResize();
+            await nextTick();
+        };
+
+        await waitUntil(
+            "因果网初始排版就绪",
+            () => {
+                const net = wrapper.find("[data-beat-net]");
+                return net.exists() && net.attributes("data-layout-ready") === "true";
+            },
+            {timeoutMs: 12_000},
+        );
+
+        // 1. StoryBeatNetEdit 标签编辑 AnchoredPopover（传送到 body）在切页签时必须收起，且未失焦的地点草稿一并刷写
+        store.openBeatEditor("causal-net", b1, "text");
+        await waitUntil("编辑一拍窗口打开", () => document.querySelector("[data-bn-edit]") !== null, {timeoutMs: 8000});
+        const tagInput = document.querySelector<HTMLInputElement>("[data-bn-edit-tag-input] input, input[data-bn-edit-tag-input]");
+        expect(tagInput).not.toBeNull();
+        tagInput!.value = "密信";
+        tagInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        tagInput!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("新建标签芯片上屏", () => document.querySelector('[data-edit-tag="密信"] .bne-tag-btn') !== null, {timeoutMs: 8000});
+
+        document.querySelector<HTMLButtonElement>('[data-edit-tag="密信"] .bne-tag-btn')!.click();
+        await waitUntil("标签编辑 AnchoredPopover 打开到 body", () => document.body.querySelector("[data-bn-tag-popover]") !== null);
+
+        const placeInput = document.querySelector<HTMLInputElement>("[data-bn-edit-place] input, input[data-bn-edit-place]")!;
+        placeInput.focus();
+        placeInput.value = "观星阁";
+        placeInput.dispatchEvent(new Event("input", {bubbles: true}));
+
+        await clickTab("ledger");
+        await waitUntil("伏笔轴加载完成", () => wrapper.findAll("[data-fs-lane]").length === 1, {timeoutMs: 10_000});
+        expect(document.body.querySelector("[data-bn-tag-popover]")).toBeNull();
+        await waitUntil("切离因果网时未失焦草稿已写入世界", () => store.beatState(MAIN_LINE)?.beats.find((b) => b.id === b1)?.place === "观星阁", {timeoutMs: 8000});
+
+        // 5a. 同微任务快切页签守卫：唤醒已停放的伏笔轴但尚未到 nextTick 恢复滚动前又跳去知情表，不拿 0 覆盖已存滚动偏移
+        const fsScroller = wrapper.find("[data-fs-timeline]").element as HTMLElement;
+        fsScroller.scrollTop = 188;
+        await clickTab("net");
+        expect(wrapper.find('[data-causal-hub-pane="ledger"]').classes()).toContain("is-parked");
+        fsScroller.scrollTop = 0;
+
+        let interceptOnce = true;
+        const stopIntercept = watch(
+            () => state.tab,
+            (next) => {
+                if (interceptOnce && next === "ledger") {
+                    interceptOnce = false;
+                    state.tab = "secrets";
+                }
+            },
+            {flush: "post"},
+        );
+        state.tab = "ledger";
+        await nextTick();
+        await nextTick();
+        stopIntercept();
+        expect(state.tab).toBe("secrets");
+        await clickTab("ledger");
+        await waitUntil("同微任务快切后仍恢复伏笔轴原滚动偏移", () => fsScroller.scrollTop === 188);
+
+        // 2 & 4. 时间轴：键盘调宽右栏后切走停放（触发 0×0 ResizeObserver）再切回宽度不重置；后台因果网新建远期拍并选中后，切回时间轴等新帧追平再滚入视野
+        await clickTab("timeline");
+        await waitUntil("时间轴初次加载完成", () => wrapper.find(`[data-tl-beat="${b1}"]`).exists(), {timeoutMs: 10_000});
+
+        const sash = wrapper.find('.tlp-split [role="separator"]');
+        expect(sash.exists()).toBe(true);
+        (sash.element as HTMLElement).focus();
+        for (let step = 0; step < 5; step += 1) {
+            await sash.trigger("keydown", {key: "ArrowLeft"});
+        }
+        await sash.trigger("keyup", {key: "ArrowLeft"});
+        expect(state.timeline?.sideWidth).toBe(370);
+        expect((wrapper.find('.tlp-split > [data-panel-id="side"]').element as HTMLElement).style.width).toBe("370px");
+
+        await clickTab("net");
+        expect(wrapper.find('[data-causal-hub-pane="timeline"]').classes()).toContain("is-parked");
+
+        const vBeforeLate = store.snapshot.value!.version;
+        const lateMade = await publish(other.canon, [
+            {
+                ref: {kind: "change", id: "tmp:bLate"},
+                after: drafts.change("tmp:bLate", {kind: "chapter", chapter: "2", key: 20}, {
+                    text: "三年后雪霁归来",
+                    booked: false,
+                    causedBy: [{change: b2}],
+                    when: [{kind: "date", era: "ad", year: 2029, month: "m1", day: 18, basis}],
+                }),
+            },
+        ]);
+        const bLate = lateMade["tmp:bLate"]!;
+        await waitUntil("因果网收到远期新拍", () => (store.snapshot.value?.version ?? 0) > vBeforeLate, {timeoutMs: 10_000});
+        store.select(bLate, "causal-net");
+        await nextTick();
+
+        // 扣住下一次 timeline 重读，模拟切回时间轴时尚在异步拉取新帧
+        holdNextTimeline = true;
+        await clickTab("timeline");
+        await waitUntil("时间轴已发起重读", () => holdTimelineGate !== null);
+        await nextTick();
+        const tlCanvas = wrapper.find("[data-tl-canvas]").element as HTMLElement;
+        // 新帧返回前画面仍是旧帧，bLate 尚未出现；放行后 pendingReveal 在新帧就绪时触发滚动，虚拟列表画出并高亮 bLate
+        expect(wrapper.find(`[data-tl-beat="${bLate}"]`).exists()).toBe(false);
+        const releaseTimeline: () => void = holdTimelineGate!;
+        holdTimelineGate = null;
+        releaseTimeline();
+
+        await waitUntil("时间轴追平新帧后自动滚到远期新拍所在位置", () => tlCanvas.scrollTop > 300, {timeoutMs: 10_000});
+        // happy-dom 的 scrollTo({behavior: "smooth"}) 只更新 scrollTop、不自动派发 scroll 事件
+        tlCanvas.dispatchEvent(new Event("scroll"));
+        await waitUntil(
+            "虚拟列表画出并高亮远期新拍",
+            () => {
+                const chip = wrapper.find(`[data-tl-beat="${bLate}"]`);
+                return chip.exists() && chip.classes().includes("is-chosen");
+            },
+            {timeoutMs: 10_000},
+        );
+        // 确认经过 display:none 0×0 ResizeObserver 停放与唤醒后，Splitter 右栏宽度仍保持用户调出的 370px（未退回默认 320px）
+        expect((wrapper.find('.tlp-split > [data-panel-id="side"]').element as HTMLElement).style.width).toBe("370px");
+
+        // 3. 后台冻结 beatState 期间新建分叉线 & 后台切换既有世界线：切回因果网后跟上新线，且后台换既有线时不反写抢走选中
+        store.select(b1, "timeline");
+        await wrapper.find("button[data-tl-fork]").trigger("click");
+        await waitUntil("建分叉浮窗打开", () => document.body.querySelector("[data-tl-fork-name]") !== null);
+        const forkNameHolder = document.body.querySelector<HTMLElement>("[data-tl-fork-name]")!;
+        const forkNameInput = (forkNameHolder instanceof HTMLInputElement ? forkNameHolder : forkNameHolder.querySelector("input"))!;
+        forkNameInput.value = "晴夜支线";
+        forkNameInput.dispatchEvent(new Event("input", {bubbles: true}));
+        const cutTrigger = document.body.querySelector<HTMLElement>("[data-tl-fork-cut] input, input[data-tl-fork-cut], [data-tl-fork-cut]")!;
+        cutTrigger.click();
+        await waitUntil("切口候选展开", () => document.body.querySelectorAll('[role="option"]').length > 0);
+        const cutOpt = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((opt) => opt.textContent?.includes("阁楼落锁"))!;
+        cutOpt.click();
+        await nextTick();
+        document.body.querySelector<HTMLButtonElement>("[data-tl-fork-save]")!.click();
+        await waitUntil("新分叉线已建好并成为窗口当前线", () => reads.line.value !== "" && reads.line.value !== MAIN_LINE, {timeoutMs: 10_000});
+        const forkLine = reads.line.value;
+
+        // 此时因果网仍在后台冻结态；切回因果网后必须同步切到刚建好的新分叉线
+        await clickTab("net");
+        await waitUntil(
+            "切回因果网后自动切换到后台新建的分叉线",
+            () => {
+                const net = wrapper.find("[data-beat-net]");
+                return net.attributes("data-world") === forkLine && net.attributes("data-scene-world") === forkLine && net.attributes("data-layout-ready") === "true";
+            },
+            {timeoutMs: 12_000},
+        );
+
+        // 在前台切回主线并选中只在主线存在的 b2，再退到知情表（后台因果网的冻结 worlds 里已含 forkLine）
+        reads.setLine(MAIN_LINE);
+        await waitUntil(
+            "前台切回主线完成",
+            () => wrapper.find("[data-beat-net]").attributes("data-world") === MAIN_LINE && wrapper.find("[data-beat-net]").attributes("data-layout-ready") === "true",
+            {timeoutMs: 12_000},
+        );
+        await wrapper.find(`[data-beat-id="${b2}"] article, [data-scene-row="${b2}"]`).trigger("click");
+        await nextTick();
+        expect(wrapper.find("[data-beat-net]").attributes("data-selected")).toBe(b2);
+
+        await clickTab("secrets");
+        // 其它页签选中 b1 并把窗口世界线切到已存在的 forkLine：后台因果网不得抢跑 goToWorld 反写 store.selection
+        store.select(b1, "timeline");
+        reads.setLine(forkLine);
+        await nextTick();
+        expect(store.selection.value).toMatchObject({beatId: b1, from: "timeline"});
+        expect(wrapper.find("[data-beat-net]").attributes("data-world")).toBe(MAIN_LINE);
+
+        await clickTab("net");
+        await waitUntil(
+            "回到因果网前台后同步到 forkLine 且保留跨页签选中的 b1",
+            () => {
+                const net = wrapper.find("[data-beat-net]");
+                return (
+                    net.attributes("data-world") === forkLine &&
+                    net.attributes("data-selected") === b1 &&
+                    net.attributes("data-layout-ready") === "true"
+                );
+            },
+            {timeoutMs: 12_000},
+        );
     });
 });

@@ -3,6 +3,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
 import type {Ref, ShallowRef} from "vue";
 
+import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter} from "@notnotype/nb-layout/vue";
 import type {SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {Button} from "@notnotype/nb-ui/components";
@@ -59,13 +60,16 @@ watch(() => props.reads.connection.value, (connection) => {
 /* ---------- 宽度 ---------- */
 const root = useTemplateRef<HTMLElement>("root");
 const width = ref(1000);
+const height = ref(720);
 let observer: ResizeObserver | null = null;
 onMounted(() => {
     const element = root.value!;
-    if (element.clientWidth > 0) width.value = element.clientWidth;
-    observer = new ResizeObserver(() => {
+    const measureRoot = (): void => {
         if (element.clientWidth > 0) width.value = element.clientWidth;
-    });
+        if (element.clientHeight > 0) height.value = element.clientHeight;
+    };
+    measureRoot();
+    observer = new ResizeObserver(measureRoot);
     observer.observe(element);
 });
 onBeforeUnmount(() => observer?.disconnect());
@@ -74,12 +78,25 @@ const narrow = computed(() => width.value < 760);
 const tight = computed(() => width.value - (props.lead ?? 12) < 748);
 /** 作者没动过时，宽的开着、窄的收着；窄的时候右栏在下面。 */
 const sideOpen = computed({get: () => props.state.sideOpen ?? !narrow.value, set: (open) => (props.state.sideOpen = open)});
-const panels = computed<SplitterPanelConfig[]>(() => [
-    {id: "main", label: text("time.canvas"), sizing: "weight", minSizePx: narrow.value ? 180 : 320, defaultSizePx: 1000},
-    {id: "side", label: text("time.side.label"), sizing: "fixed", minSizePx: narrow.value ? 180 : 260, maxSizePx: narrow.value ? 520 : 460, defaultSizePx: narrow.value ? 300 : 320, collapse: {collapsed: !sideOpen.value, collapsedSize: 0}},
-]);
-const onSplitEnd = (collapsed: Readonly<Record<string, boolean>> | undefined): void => {
-    if (collapsed !== undefined && "side" in collapsed) sideOpen.value = !collapsed.side;
+const panels = computed<SplitterPanelConfig[]>(() => {
+    const minMain = narrow.value ? 180 : 320;
+    const minSide = narrow.value ? 180 : 260;
+    const maxSide = narrow.value ? 520 : 460;
+    const savedSide = narrow.value ? (props.state.sideHeight ?? 300) : (props.state.sideWidth ?? 320);
+    const sideDefault = Math.min(maxSide, Math.max(minSide, savedSide));
+    const extent = narrow.value ? height.value : width.value;
+    return [
+        {id: "main", label: text("time.canvas"), sizing: "weight", minSizePx: minMain, defaultSizePx: Math.max(minMain, extent - sideDefault)},
+        {id: "side", label: text("time.side.label"), sizing: "fixed", minSizePx: minSide, maxSizePx: maxSide, defaultSizePx: sideDefault, collapse: {collapsed: !sideOpen.value, collapsedSize: 0}},
+    ];
+});
+const onSplitEnd = (event: SplitterGestureState): void => {
+    if ("side" in event.collapsed) sideOpen.value = !event.collapsed.side;
+    const nextSide = event.sizesPx[1];
+    if (event.collapsed.side !== true && sideOpen.value && nextSide !== undefined && nextSide > 0) {
+        if (narrow.value) props.state.sideHeight = Math.round(nextSide);
+        else props.state.sideWidth = Math.round(nextSide);
+    }
 };
 
 /* ---------- 命令带来的 ---------- */
@@ -127,7 +144,7 @@ const notice = computed(() => props.beatsStore.notice.value);
                     </div>
                 </div>
             </Transition>
-            <Splitter class="tlp-split" :direction="narrow ? 'vertical' : 'horizontal'" :panels="panels" :sash-sizes="[1]" @gesture-end="(event) => onSplitEnd(event.collapsed)">
+            <Splitter class="tlp-split" :direction="narrow ? 'vertical' : 'horizontal'" :panels="panels" :sash-sizes="[1]" @gesture-end="onSplitEnd">
                 <template #panel-main>
                     <div class="tlp-main" :aria-busy="desk.rereading.value">
                         <TimelineLedger v-if="desk.problem.value !== null" :desk="desk" />

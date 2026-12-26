@@ -375,7 +375,7 @@ watch(
         if (!lines || worldId.value === MAIN_LINE) return;
         if (!lines.some((l) => l.id === worldId.value)) {
             worldId.value = MAIN_LINE;
-            store.showNotice(bt("theLineYouWereViewingNo"), {tone: "warn"});
+            if (props.active) store.showNotice(bt("theLineYouWereViewingNo"), {tone: "warn"});
         }
     },
 );
@@ -1492,6 +1492,19 @@ function navigateTo(beatId: string, options: {focus?: boolean} = {}) {
 
 const offHistory = store.onHistory(onStoreHistory);
 let deferredSelection: {readonly beatId: string | null} | null = null;
+let pendingExternalLine: string | null = null;
+function applyPendingExternalLine() {
+    if (!props.active || pendingExternalLine === null) return;
+    if (pendingExternalLine !== props.line || pendingExternalLine === worldId.value) {
+        pendingExternalLine = null;
+        return;
+    }
+    if (beatState.value.worlds.some((w) => w.id === pendingExternalLine)) {
+        const target = pendingExternalLine;
+        pendingExternalLine = null;
+        goToWorld(target, null);
+    }
+}
 watch(selectedId, (id) => store.select(id, surfaceId));
 watch(
     () => store.selection.value,
@@ -1512,6 +1525,7 @@ watch(
     (now) => {
         if (!now) {
             settleEditors();
+            editRef.value?.deactivate();
             stopAnimation();
             stopTransition();
             closePeek();
@@ -1529,12 +1543,13 @@ watch(
             deferredSelection = null;
             followSelection(next);
         }
+        applyPendingExternalLine();
     },
 );
 watch(
-    () => store.pendingBeatJump.value,
-    (jump) => {
-        if (!jump || !store.snapshot.value) return;
+    [() => store.pendingBeatJump.value, () => props.active],
+    ([jump, active]) => {
+        if (!active || !jump || !store.snapshot.value) return;
         store.consumeBeatJump(jump.token);
         const target = idx.value.beatById.get(jump.beatId);
         if (!target) {
@@ -1781,9 +1796,14 @@ const worldMenuItems = computed<DropdownMenuItemData[]>(() => {
     };
     return beatState.value.worlds.map((w) => ({id: w.id, type: "radio", group: "world", label: `${"　".repeat(depthOf(w.id))}${w.name}`, description: `${"　".repeat(depthOf(w.id))}${worldMenuMeta(w)}`, checked: w.id === worldId.value}));
 });
-watch(() => props.line, (line) => {
-    if (line !== null && line !== worldId.value && beatState.value.worlds.some((w) => w.id === line)) goToWorld(line, null);
-});
+watch(
+    () => props.line,
+    (line) => {
+        pendingExternalLine = line !== null && line !== worldId.value ? line : null;
+        applyPendingExternalLine();
+    },
+);
+watch(() => beatState.value.worlds, applyPendingExternalLine);
 const activeWorld = computed(() => idx.value.worldById.get(worldId.value) ?? null);
 const worldMenuOpen = ref(false);
 
@@ -7146,9 +7166,14 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     will-change: transform;
 }
 
-/* 换版时旧画面的残影：不接事件，在活的一层下面淡出（见“换版的过渡”） */
+/* 换版时旧画面的残影：不接事件，在活的一层下面淡出（见“换版的过渡”）；残影里的旧长线与标签不再重播入场淡入 */
 .bn-ghost {
     pointer-events: none;
+}
+
+.bn-ghost .bn-edge.is-long,
+.bn-ghost .bn-why {
+    animation: none;
 }
 
 .bn-svg {

@@ -192,12 +192,17 @@ export function useTimelineDesk(input: TimelineDeskInput) {
         if (active.value) reveal(next.beatId);
         else pendingReveal = next.beatId;
     });
-    watch(active, (now) => {
-        if (!now || pendingReveal === null) return;
-        const id = pendingReveal;
-        pendingReveal = null;
-        reveal(id);
-    });
+    watch(
+        [active, frame],
+        ([now, current]) => {
+            if (!now || pendingReveal === null || current === null || snapshot.value === null) return;
+            if (current.snapshot.version !== snapshot.value.version || timeKeyOf(current.snapshot) !== timeKeyOf(snapshot.value) || current.line !== line.value) return;
+            const id = pendingReveal;
+            pendingReveal = null;
+            reveal(id);
+        },
+        {flush: "post"},
+    );
 
     /* ---------- 问题 ---------- */
     const problems = computed(() => frame.value?.model.problems.items ?? []);

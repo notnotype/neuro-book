@@ -105,11 +105,12 @@ function goTo(tick: number, smooth: boolean): void {
     const row = rowAt(layout.value?.rows ?? [], tick);
     if (row === null || host.value === null) return;
     const target = Math.max(0, row.y - (height.value - row.height) / 2);
+    anchor.value = {tick: row.lo, offset: row.y - target};
+    desk.center.value = tick;
     host.value.scrollTo({top: target, behavior: smooth && !calm() ? "smooth" : "auto"});
     if (!smooth || calm()) {
         top.value = host.value.scrollTop;
         held = {tick, top: top.value};
-        desk.center.value = tick;
     } else held = null;
 }
 const tickOf = (beat: TimelineBeat): number => (Number.isFinite(beat.lo) ? beat.lo : beat.hi);
@@ -148,6 +149,7 @@ watch(() => desk.focus.value, async (asked) => {
     await nextTick();
     const beat = desk.frame.value?.model.byId.get(asked.beat);
     if (beat === undefined || !("lo" in beat)) return;
+    if (host.value !== null) top.value = host.value.scrollTop;
     const row = rowAt(layout.value?.rows ?? [], tickOf(beat));
     // 已经整行露着就不动
     if (row !== null && row.y >= top.value && row.y + row.height <= top.value + height.value) return;

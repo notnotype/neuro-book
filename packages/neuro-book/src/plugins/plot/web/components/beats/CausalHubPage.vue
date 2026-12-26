@@ -56,6 +56,8 @@ state.timeline ??= newTimelineState();
 const visited = reactive(new Set<CausalHubTab>(["net", tab.value]));
 /** 已经完成离场淡出、切到 `display: none` 停放的后台页签。 */
 const parked = reactive(new Set<CausalHubTab>());
+/** 刚摘掉 `display: none`、还没等到 `nextTick` 恢复滚动偏移的页签：同一微任务内又被切走时不拿未恢复的 `0` 覆写 `savedScrolls`。 */
+const waking = new Set<CausalHubTab>();
 /** 视觉上挂 `.is-on`（不透明度 1）的页签；从 `display: none` 唤醒且有过渡时长时延一帧点亮，保证淡入不断裂。 */
 const shown = shallowRef<CausalHubTab>(tab.value);
 const paneEls = new Map<CausalHubTab, HTMLElement>();
@@ -82,7 +84,7 @@ const firstDurationMs = (el: HTMLElement | undefined): number => {
 };
 
 const snapshotScrolls = (key: CausalHubTab): void => {
-    if (parked.has(key)) return;
+    if (parked.has(key) || waking.has(key)) return;
     const pane = paneEls.get(key);
     if (pane === undefined) return;
     const items: SavedScroll[] = [];
@@ -113,6 +115,7 @@ const clearLeave = (key: CausalHubTab): void => {
 
 const parkPane = (key: CausalHubTab): void => {
     clearLeave(key);
+    waking.delete(key);
     if (tab.value !== key) parked.add(key);
 };
 
@@ -129,13 +132,15 @@ watch(tab, (next, prev) => {
     }
     if (prev !== undefined && prev !== next) snapshotScrolls(prev);
     clearLeave(next);
-    const wasParked = parked.delete(next);
-    if (wasParked) {
+    const needsWake = parked.delete(next) || waking.has(next);
+    if (needsWake) {
+        waking.add(next);
         const wakeMs = firstDurationMs(paneEls.get(next));
         if (wakeMs <= 0) shown.value = next;
         void nextTick(() => {
             if (tab.value !== next) return;
             restoreScrolls(next);
+            waking.delete(next);
             if (wakeMs > 0 && typeof requestAnimationFrame === "function") {
                 enterFrame = requestAnimationFrame(() => {
                     enterFrame = null;
@@ -163,6 +168,7 @@ watch(hosted, (on) => {
     }
     for (const key of [...leaveTimers.keys()]) clearLeave(key);
     parked.clear();
+    waking.clear();
     savedScrolls.clear();
     for (const key of [...visited]) if (key !== "net") visited.delete(key);
     shown.value = "net";
