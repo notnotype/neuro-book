@@ -6,6 +6,7 @@
 
 export type JsonPrimitive = null | boolean | number | string;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+export type ReadonlyJsonValue = JsonPrimitive | readonly ReadonlyJsonValue[] | { readonly [key: string]: ReadonlyJsonValue };
 
 export type ValueRef = {
     key: string;
@@ -159,7 +160,7 @@ export type WorkflowStreamFrame =
         readonly category: string;
         readonly verified: boolean;
         readonly summary: string;
-        readonly metadata?: JsonValue;
+        readonly metadata?: ReadonlyJsonValue;
     }
     | {
         readonly kind: "gate";

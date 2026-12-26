@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: workflow.host
 owners:
   - nbook.workflow
@@ -84,7 +84,7 @@ owners:
 |---|---|---|
 | `already-active` | 同一作品同一 `concurrencyKey` 已有未结束运行 | 打开该在途运行，或先停止/放弃它 |
 | `request-conflict` | 复用了已有 `requestId`，但输入摘要与原请求不一致 | 更换新 `requestId` 后重发 |
-| `invalid-input` | 启动或快照参数不是合法 JSON 或违反约束 | 修正参数 |
+| `invalid-input`、`invalid-limits` | 启动参数、快照参数或上限调整违反约束 | 修正参数 |
 | `invalid-answer` | 回答不符合提问 schema | 修正回答后重交 |
 | `not-waiting` | 当前未处在该提问等待态（已答过或状态已变） | 重读运行最新状态 |
 | `stale-revision` | 选稿携带的 `expectedRevision` 或快照哈希与当前不符 | 重读最新可选快照集由作者重新确认 |
@@ -112,6 +112,19 @@ owners:
 
 Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 5。
 
+## 实现合同
+
+- **公开入口**：`packages/neuro-book/src/plugins/workflow/shared/contracts.ts`（`workflowHostKey`、`workflowRunsContract`、`FlowError` 及类型与 schema）与 `@notnotype/nb-workflow/protocol`（零 `node:*`/`bun:*` 跨端通用流式与快照协议）。
+- **owner 与依赖方向**：`nbook.workflow`（只有服务端入口），单向依赖 `@notnotype/nb-workflow`（`.`、`./protocol`、`./bun-sqlite`）、`@notnotype/nb-runtime`、`nbook.models`、`nbook.tasks` 与宿主能力（`stateRootKey`、`clockKey`、`projectsKey`、`runningWorkKey`），零小说领域依赖。
+- **关键内部不变量**：
+  1. 首包前持久受理与 `(project, concurrency_key) WHERE outcome IS NULL` 唯一活跃索引由 SQLite 事务守卫；瘦请求回执表 `flow_request_receipts` 独立于 10 条历史运行清扫周期保留，防止旧 `requestId` 重发重复扣费。
+  2. 模型调用预占在同一同步临界区内原子核对并递增 `calls` 与 `open_calls`，杜绝并行分支同拍越过额度上限。
+  3. 候选快照正文存于独立于引擎 `workflow_values` 清扫周期的内容寻址表 `flow_snapshot_blobs`，内部步骤推进不改变选稿 CAS `revision`，`select` 单事务锁定快照并立即封闭在途分支。
+  4. `write` 步骤执行前持久化写入 `unsettled_write_key`，仅在正常收口后清除，确保超时或崩溃后重入必先按同一幂等键对账。
+
 ## 证据
 
 - 批准依据：[提案：`nb-workflow` 重构与敏捷写作管线实现方案](../../proposals/workflow-ui-and-writing-pipeline.md)（开发者 2026-12-26 接受）。
+- 实现入口：[`workflow/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts)、[`workflow/backend/host.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/host.ts)、[`workflow/backend/store.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/store.ts)、[`workflow/backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)、[`workflow/backend/stream-hub.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/stream-hub.ts)、[`protocol.ts`](../../../packages/nb-workflow/src/protocol.ts)
+- 合同测试：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（输出 1 到 14、验收场景 1 到 5）、[`protocol-and-loop.test.ts`](../../../packages/nb-workflow/test/protocol-and-loop.test.ts)
+- Smoke：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（含真实子进程强杀恢复验收）

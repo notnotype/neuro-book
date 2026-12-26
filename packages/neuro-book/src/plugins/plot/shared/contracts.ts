@@ -30,7 +30,12 @@ export const PipelineInvariantSchema = Type.Object({
     statement: Type.String({minLength: 1}),
     forbiddenTerms: Type.Optional(Type.Array(Type.String({minLength: 1}))),
 }, {additionalProperties: false});
-export type PipelineInvariant = Static<typeof PipelineInvariantSchema>;
+export interface PipelineInvariant {
+    readonly id: string;
+    readonly kind: PipelineInvariantKind;
+    readonly statement: string;
+    readonly forbiddenTerms?: readonly string[];
+}
 
 const Mode = Type.Union([Type.Literal("actual"), Type.Literal("planned")]);
 const TellingPositionSchema = Type.Union([

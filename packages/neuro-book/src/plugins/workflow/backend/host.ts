@@ -764,12 +764,14 @@ export class WorkflowHostCore {
 
             let stepCounter = 0;
             const context: FlowContext = {
-                step: async <T extends JsonValue>(name: string, stepInput: JsonValue): Promise<T> => {
+                step: async <T = JsonValue>(name: string, stepInput: JsonValue): Promise<T> => {
                     const key = `${run}:ephemeral:${String(stepCounter++)}:${name}`;
                     return await active.execution.step(this.options, name, stepInput, key) as T;
                 },
-                all: async <T extends JsonValue>(branches: readonly (() => Promise<T>)[]): Promise<T[]> => {
-                    return await Promise.all(branches.map((branch) => branch()));
+                all: async <const Branches extends readonly (() => Promise<unknown>)[]>(branches: Branches) => {
+                    return (await Promise.all(branches.map((branch) => branch()))) as {
+                        -readonly [K in keyof Branches]: Awaited<ReturnType<Branches[K]>>;
+                    };
                 },
                 ask: async () => {
                     throw new FlowError("step-failed", "ephemeral-stream flows cannot suspend on ask; use durable mode");
@@ -1170,11 +1172,13 @@ function definitionOf(flow: FlowDefinition): AnyWorkflowDefinition {
         manifestHash: `${flow.id}@${version}`,
         run: async (wf: Parameters<AnyWorkflowDefinition["run"]>[0], args: EngineJson) => {
             const context: FlowContext = {
-                step: async <T extends JsonValue>(name: string, input: JsonValue) =>
+                step: async <T = JsonValue>(name: string, input: JsonValue) =>
                     await wf.callAction(stepReference(flow, name), input as EngineJson) as unknown as T,
-                all: async <T extends JsonValue>(branches: readonly (() => Promise<T>)[]) =>
-                    await wf.all(branches.map((branch) => async () => await branch() as unknown as EngineJson)) as unknown as T[],
-                ask: async <T extends JsonValue>(name: string, shown: JsonValue) => {
+                all: async <const Branches extends readonly (() => Promise<unknown>)[]>(branches: Branches) =>
+                    (await wf.all(branches.map((branch) => async () => await branch() as unknown as EngineJson))) as unknown as {
+                        -readonly [K in keyof Branches]: Awaited<ReturnType<Branches[K]>>;
+                    },
+                ask: async <T = JsonValue>(name: string, shown: JsonValue) => {
                     if (flow.asks[name] === undefined) throw new FlowError("step-failed", `the flow has no ask "${name}"`);
                     await wf.checkpoint({ask: name, shown: shown as EngineJson});
                     return await wf.ask({kind: "approve", title: name, ref: name}) as unknown as T;

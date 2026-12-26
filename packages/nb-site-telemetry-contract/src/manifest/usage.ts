@@ -238,5 +238,24 @@ const USAGE_V3: UsageManifest = deepFreeze({
     usage: {...USAGE_V2.usage, fields: {...USAGE_V2.usage.fields, errors: errorsWithOwners(USAGE_V2.usage.fields.errors, OWNERS_V3, ERROR_CODES_V3)}},
 });
 
+/** 应用随发行构建带的插件（第 4 版）：第 3 版已随 0.21.4 发出，新增工作流宿主与章节写作管线进第 4 版。 */
+const {other: UNLISTED_OWNER_V3, ...BUILT_IN_OWNERS_V3} = OWNERS_V3;
+const OWNERS_V4: ValueTable = {
+    ...BUILT_IN_OWNERS_V3,
+    "nbook.workflow": {"zh-CN": "工作流", "en-US": "Workflows"},
+    "nbook.writing": {"zh-CN": "章节写作管线", "en-US": "Writing pipeline"},
+    other: UNLISTED_OWNER_V3!,
+};
+
+const ERROR_CODES_V4: Readonly<Record<string, ValueTable>> = Object.fromEntries(Object.keys(OWNERS_V4).map((owner) => [owner, {other: UNLISTED_CODE}]));
+
+/** 版本 4：`owner` 的名单加了工作流与章节写作管线（变更种类 `values`，应用升级后照发、不再次告知）。收集的内容与第 3 版相同。 */
+const USAGE_V4: UsageManifest = deepFreeze({
+    ...USAGE_V3,
+    version: 4,
+    change: "values",
+    usage: {...USAGE_V3.usage, fields: {...USAGE_V3.usage.fields, errors: errorsWithOwners(USAGE_V3.usage.fields.errors, OWNERS_V4, ERROR_CODES_V4)}},
+});
+
 /** 按版本从旧到新排列；`index.ts` 由它建版本表。 */
-export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1, USAGE_V2, USAGE_V3];
+export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1, USAGE_V2, USAGE_V3, USAGE_V4];

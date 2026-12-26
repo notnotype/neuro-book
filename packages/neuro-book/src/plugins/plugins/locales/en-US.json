@@ -612,6 +612,14 @@
         "nbook-web": {
             "name": "Web Tools",
             "description": "Web search and page reading for the writing assistant, through the DeepSeek or Tavily search API."
+        },
+        "nbook-workflow": {
+            "name": "Workflow",
+            "description": "Durably runs multi-step and streaming workflows registered by plugins, with budget tracking, pause/resume and candidate snapshot selection."
+        },
+        "nbook-writing": {
+            "name": "Writing Pipeline",
+            "description": "Agile chapter drafting and optional bounded review: fast single-pass streaming by default, dual-ruler span refinement on demand, and explicit adoption."
         }
     }
 }

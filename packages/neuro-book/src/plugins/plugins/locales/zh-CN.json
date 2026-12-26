@@ -592,6 +592,14 @@
         "nbook-web": {
             "name": "网页工具",
             "description": "给写作助手的网页搜索与读取，经 DeepSeek 或 Tavily 的搜索接口。"
+        },
+        "nbook-workflow": {
+            "name": "工作流",
+            "description": "持久执行插件登记的分步与流式流程：预算记账、停下与接着做、按候选版本早停选稿。"
+        },
+        "nbook-writing": {
+            "name": "章节写作管线",
+            "description": "整章与大节的敏捷起草与可选有界审修：默认极速直出，按需开启承重墙与去 AI 味双尺局部精修，显式采纳后落盘。"
         }
     }
 }

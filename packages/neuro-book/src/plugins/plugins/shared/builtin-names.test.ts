@@ -48,6 +48,8 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.theme-study": {name: {"zh-CN": "书房主题", "en-US": "Study Theme"}, description: {"zh-CN": "白天窗边、夜里台灯的一套外观。", "en-US": "A look for writing: a window by day, a desk lamp by night."}},
     "nbook.web": {name: {"zh-CN": "网页工具", "en-US": "Web Tools"}, description: {"zh-CN": "给写作助手的网页搜索与读取，经 DeepSeek 或 Tavily 的搜索接口。", "en-US": "Web search and page reading for the writing assistant, through the DeepSeek or Tavily search API."}},
     "nbook.workbench": {name: {"zh-CN": "工作台", "en-US": "Workbench"}, description: {"zh-CN": "工作台的外壳：侧栏、面板、标题栏与状态栏。", "en-US": "The workbench shell: sidebars, panel, title bar and status bar."}},
+    "nbook.workflow": {name: {"zh-CN": "工作流", "en-US": "Workflow"}, description: {"zh-CN": "持久执行插件登记的分步与流式流程：预算记账、停下与接着做、按候选版本早停选稿。", "en-US": "Durably runs multi-step and streaming workflows registered by plugins, with budget tracking, pause/resume and candidate snapshot selection."}},
+    "nbook.writing": {name: {"zh-CN": "章节写作管线", "en-US": "Writing Pipeline"}, description: {"zh-CN": "整章与大节的敏捷起草与可选有界审修：默认极速直出，按需开启承重墙与去 AI 味双尺局部精修，显式采纳后落盘。", "en-US": "Agile chapter drafting and optional bounded review: fast single-pass streaming by default, dual-ruler span refinement on demand, and explicit adoption."}},
     "runtime.diagnostics": {name: {"zh-CN": "诊断", "en-US": "Diagnostics"}, description: {"zh-CN": "运行日志与诊断记录。", "en-US": "Runtime logs and diagnostic records."}},
 };
 

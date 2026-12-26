@@ -144,10 +144,12 @@ export interface FlowAsk {
 }
 
 export interface FlowContext {
-    step<T extends JsonValue>(name: string, input: JsonValue): Promise<T>;
-    /** 并行执行固定数量的子步骤分支（结果按输入顺序对齐）。 */
-    all<T extends JsonValue>(branches: readonly (() => Promise<T>)[]): Promise<T[]>;
-    ask<T extends JsonValue>(name: string, shown: JsonValue): Promise<T>;
+    step<T = JsonValue>(name: string, input: JsonValue): Promise<T>;
+    /** 并行执行固定数量的子步骤分支（结果按输入元组顺序精确对齐）。 */
+    all<const Branches extends readonly (() => Promise<unknown>)[]>(
+        branches: Branches,
+    ): Promise<{ -readonly [K in keyof Branches]: Awaited<ReturnType<Branches[K]>> }>;
+    ask<T = JsonValue>(name: string, shown: JsonValue): Promise<T>;
     phase(key: string): void;
 }
 

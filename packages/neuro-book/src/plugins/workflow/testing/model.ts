@@ -131,7 +131,7 @@ export function scriptedModel(): ScriptedModel {
                 maxOutput: 16_384,
                 capabilities: {vision: false, thinking: false},
                 efforts: [],
-                reasoning: {off: "disable"},
+                reasoning: {kind: "levels", levels: ["low", "medium", "high"], off: "disable", unset: "off", verified: true},
                 ...model.infoOverrides,
             };
             return {

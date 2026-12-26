@@ -44,6 +44,8 @@ import {descriptor as web} from "./plugins/web-tools/plugin";
 import {descriptor as pageAgent} from "./plugins/page-agent/plugin";
 import {descriptor as mcpServer} from "./plugins/mcp-server/plugin";
 import {descriptor as workbench} from "./plugins/workbench/plugin";
+import {descriptor as workflow} from "./plugins/workflow/plugin";
+import {descriptor as writing} from "./plugins/writing/plugin";
 
 /**
  * 插件描述的类型归内核。浏览器入口随前端构建：窗口按 id 与版本核对后端引导返回的集合，不一致即提示刷新。
@@ -51,7 +53,7 @@ import {descriptor as workbench} from "./plugins/workbench/plugin";
  */
 export type {PluginDescriptor};
 
-export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, roleplay, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening];
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, roleplay, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening, workflow, writing];
 
 export {definitionAt, pluginsAt, thirdPartyDefinition, thirdPartyDefinitionAt} from "./plugin-platform/shared/definitions";
 export type {EntryLoader} from "./plugin-platform/shared/definitions";
