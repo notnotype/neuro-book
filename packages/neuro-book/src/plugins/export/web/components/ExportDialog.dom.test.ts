@@ -1,9 +1,10 @@
 /**
  * ExportDialog（同名 .md）组件行为测试：
- * - 外框内联尺寸在加载、切换格式、展开章节树、导出完成各状态间恒定不变；
- * - 100% 由传入的 `formats` 动态渲染格式列表（含内置三格式 + 模拟第 4 种扩展格式）与条件可见选项；
+ * - 外框内联样式在加载、切换格式、展开章节树、导出完成各状态间保持恒定；
+ * - 100% 由传入的 `formats` 动态渲染 3–6 种格式瓷砖与条件可见选项（含二选一行内分段控件、多选下拉、开关与文本框），并支持方向键漫游；
+ * - 左栏实体成书试样与产物铭牌实时响应格式、作者署名、章节范围与版式开关（封面/扉页/分卷签/缩进/ZIP 叠页）；
  * - 范围切换（全书 / 选定章节 / 当前章节）、全选/反选/按卷三态勾选实时更新章数与总字数，0 章选中或无封面时停用控件并给出原因；
- * - 提交携带按真实书稿顺序过滤出的 `chapterIds` 与选项，完成提示在 `role="status"` 播报且不移动焦点。
+ * - 已打开态切换目标作品（`openSeq` 递增）时完整复位新作品章节勾选集，完成提示在预先挂载的 `role="status"` 播报且不移动焦点。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
@@ -16,6 +17,7 @@ import {
     LAB_EXPORT_BOOK,
     LAB_EXPORT_BOOK_EMPTY,
     LAB_EXPORT_BOOK_NO_COVER,
+    LAB_EXPORT_EXTENDED_FORMATS,
     LAB_EXPORT_FORMATS,
     LAB_EXPORT_VOLUMES,
 } from "../lab/fixture-data";
@@ -82,14 +84,13 @@ const query = <T extends Element>(selector: string): T => {
 };
 
 async function pickFormat(formatId: string): Promise<void> {
-    const radio = query<HTMLInputElement>(`[data-export-format="${formatId}"] input[type="radio"]`);
-    radio.checked = true;
-    radio.dispatchEvent(new Event("change", {bubbles: true}));
+    const tile = query<HTMLButtonElement>(`[data-export-format="${formatId}"]`);
+    tile.click();
     await flushPromises();
 }
 
 describe("ExportDialog", () => {
-    it("动态渲染全部已注册格式（含第 4 种扩展格式），切换格式时联动更新选项表单与 when 条件选项，且外框尺寸恒定", async () => {
+    it("动态渲染全部已注册格式瓷砖（支持扩展至 6 种格式与键盘漫游），切换格式时联动更新选项表单与 when 条件选项", async () => {
         const wrapper = openDialog();
         await flushPromises();
 
@@ -101,10 +102,16 @@ describe("ExportDialog", () => {
             "nbook.export.txt",
             "acme.office.docx",
         ]);
+        expect(formatNodes[0]!.getAttribute("aria-checked")).toBe("true");
 
-        // 默认选中首项 EPUB，渲染 4 个布尔选项
+        // 默认选中首项 EPUB，渲染 4 个布尔版式开关
         expect(document.body.querySelector('[data-export-option="paragraphIndent"]')).not.toBeNull();
         expect(document.body.querySelector('[data-export-option="includeCover"]')).not.toBeNull();
+
+        // 在格式槽上按 ArrowRight 键盘漫游切到第 2 项 Markdown
+        query<HTMLElement>("[data-export-formats]").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+        await flushPromises();
+        expect(query('[data-export-format="nbook.export.markdown"]').getAttribute("aria-checked")).toBe("true");
 
         // 切换到第 4 种自定义格式 acme.office.docx：动态呈现它的开关与受 when 控制的文本输入框
         await pickFormat("acme.office.docx");
@@ -117,7 +124,53 @@ describe("ExportDialog", () => {
         query<HTMLElement>('[data-export-option="commentsMargin"] [role="switch"], [role="switch"][data-export-option="commentsMargin"]').click();
         await flushPromises();
         expect(document.body.querySelector('[data-export-option="watermark"]')).toBeNull();
-        expect(wrapper.emitted("change-preferences")?.[0]).toEqual([{formatId: "acme.office.docx"}]);
+        expect(wrapper.emitted("change-preferences")?.[0]).toEqual([{formatId: "nbook.export.markdown"}]);
+        expect(wrapper.emitted("change-preferences")?.[1]).toEqual([{formatId: "acme.office.docx"}]);
+
+        // 6 种格式同时注册时完整渲染 6 枚 radio 瓷砖
+        const sixWrapper = openDialog({formats: LAB_EXPORT_EXTENDED_FORMATS});
+        await flushPromises();
+        expect(sixWrapper.html()).toBeDefined();
+        const sixTray = [...document.body.querySelectorAll("[data-export-formats]")].at(-1)!;
+        expect(sixTray.querySelectorAll("[role='radio']").length).toBe(6);
+    });
+
+    it("左栏成书试样与底部产物铭牌随格式、署名与版式开关（首行缩进/封面/扉页/分卷页/ZIP 打包）实时联动", async () => {
+        openDialog({initialAuthor: "北境守灯人"});
+        await flushPromises();
+
+        // EPUB 默认态：精装布面封面、首行缩进、扉页夹层、分卷索引签全部开启
+        const epubSpecimen = query<HTMLElement>('[data-export-specimen-kind="epub"]');
+        expect(epubSpecimen.getAttribute("data-cover")).toBe("true");
+        expect(epubSpecimen.getAttribute("data-indent")).toBe("true");
+        expect(epubSpecimen.getAttribute("data-title-page")).toBe("true");
+        expect(epubSpecimen.getAttribute("data-volume-pages")).toBe("true");
+        expect(epubSpecimen.textContent).toContain("北境守灯人");
+        expect(query("[data-export-colophon]").textContent).toContain("星瑕.epub");
+        expect(query("[data-export-colophon]").textContent).toContain("含封面 · 扉页 · 分卷页 · 首行缩进");
+
+        // 关闭“嵌入作品封面”与“生成独立分卷扉页”后，试样即时切换为素宣封面并收起书口卷标
+        query<HTMLElement>('[data-export-option="includeCover"] [role="switch"]').click();
+        query<HTMLElement>('[data-export-option="volumePages"] [role="switch"]').click();
+        await flushPromises();
+        expect(epubSpecimen.getAttribute("data-cover")).toBe("false");
+        expect(epubSpecimen.getAttribute("data-volume-pages")).toBe("false");
+        expect(query("[data-export-colophon]").textContent).not.toContain("含封面");
+        expect(query("[data-export-colophon]").textContent).not.toContain("分卷页");
+
+        // 切换到 Markdown 并把“打包方式”二段滑纸切到分章目录包（split-zip），试样展开叠页且文件名切换为 星瑕.zip
+        await pickFormat("nbook.export.markdown");
+        const mdSpecimen = query<HTMLElement>(".export-folio");
+        expect(mdSpecimen.getAttribute("data-bundle")).toBe("single");
+        expect(query("[data-export-colophon]").textContent).toContain("星瑕.md");
+
+        const packagingRadios = [...query('[data-export-option="packaging"]').querySelectorAll<HTMLButtonElement>("[role='radio']")];
+        expect(packagingRadios.length).toBe(2);
+        packagingRadios[1]!.click();
+        await flushPromises();
+        expect(query<HTMLElement>(".export-folio").getAttribute("data-bundle")).toBe("zip");
+        expect(query("[data-export-colophon]").textContent).toContain("星瑕.zip");
+        expect(query("[data-export-colophon]").textContent).toContain("分章目录包");
     });
 
     it("范围切换（全书 / 选定章节 / 当前章节）、全选/反选与按卷勾选实时更新章数与总字数；0 章选中时停用导出并给出原因", async () => {
@@ -138,9 +191,9 @@ describe("ExportDialog", () => {
         // 切换到“选定章节”
         query<HTMLElement>('[data-testid="export-scope-selected"]').click();
         await flushPromises();
-        expect(document.body.querySelector("[data-export-chapter-picker]")).not.toBeNull();
+        expect(query("[data-export-chapter-picker]").textContent).toContain("已选 5 / 5 章");
 
-        // 点“反选”：原先全选 -> 变为 0 章，导出主按钮停用并在状态行与 aria-describedby 说明原因
+        // 点“反选”：原先全选 -> 变为 0 章，导出主按钮停用并在状态槽与 aria-describedby 说明原因
         query<HTMLElement>("[data-export-invert]").click();
         await flushPromises();
         expect(query("[data-export-summary]").textContent).toContain("0 章");
@@ -193,6 +246,7 @@ describe("ExportDialog", () => {
         expect(coverRow.textContent).toContain("当前作品未设置封面");
         const coverSwitch = coverRow.matches('[role="switch"]') ? coverRow : coverRow.querySelector<HTMLElement>('[role="switch"]')!;
         expect(coverSwitch.hasAttribute("disabled") || coverSwitch.getAttribute("aria-disabled") === "true").toBe(true);
+        expect(query('[data-export-specimen-kind="epub"]').getAttribute("data-cover")).toBe("false");
 
         // 空作品（0 章）
         const emptyWrapper = openDialog({
@@ -219,7 +273,8 @@ describe("ExportDialog", () => {
 
         const statusNote = query<HTMLElement>("[data-export-status-note]");
         expect(statusNote.getAttribute("role")).toBe("status");
-        expect(statusNote.textContent).toContain("已导出 星瑕.epub（42.6 KB）");
+        expect(statusNote.textContent).toContain("已导出 星瑕.epub · 42.6 KB");
+        expect(query("[data-export-colophon]").textContent).toContain("42.6 KB");
         // 播报完成不移走用户当前焦点（ui-development-spec.md 5.9）
         expect(document.activeElement).toBe(authorInput);
 

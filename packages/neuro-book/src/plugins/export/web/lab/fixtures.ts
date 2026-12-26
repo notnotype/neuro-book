@@ -6,6 +6,7 @@ import {
     LAB_EXPORT_BOOK,
     LAB_EXPORT_BOOK_EMPTY,
     LAB_EXPORT_BOOK_NO_COVER,
+    LAB_EXPORT_EXTENDED_FORMATS,
     LAB_EXPORT_FORMATS,
     LAB_EXPORT_VOLUMES,
 } from "./fixture-data";
@@ -16,7 +17,7 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {
                 id: "epub",
-                label: "就绪（EPUB 3，全书导出）",
+                label: "就绪（EPUB 成书试样，全书导出）",
                 input: {
                     props: {
                         open: true,
@@ -31,7 +32,7 @@ export const fixtures: LabFixture[] = [
             },
             {
                 id: "selected-chapters",
-                label: "选定章节与无封面停用原因",
+                label: "选定章节与无封面素宣试样",
                 input: {
                     props: {
                         open: true,
@@ -45,8 +46,24 @@ export const fixtures: LabFixture[] = [
                 },
             },
             {
+                id: "extended-formats",
+                label: "插件扩展 6 种格式两行浅槽",
+                input: {
+                    props: {
+                        open: true,
+                        phase: "ready",
+                        book: LAB_EXPORT_BOOK,
+                        volumes: LAB_EXPORT_VOLUMES,
+                        formats: LAB_EXPORT_EXTENDED_FORMATS,
+                        currentChapterId: "2",
+                        initialAuthor: "北境守灯人",
+                        initialFormatId: "acme.print.pdf",
+                    },
+                },
+            },
+            {
                 id: "txt-completed",
-                label: "TXT 格式与导出完成提示",
+                label: "TXT 稿笺试样与导出完成提示",
                 input: {
                     props: {
                         open: true,
