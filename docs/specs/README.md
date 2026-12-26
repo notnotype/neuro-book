@@ -327,6 +327,9 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |
 | 扮演：整理成章 | [`roleplay/chapters.md`](roleplay/chapters.md) | 选几轮变成一章：原文版与改写版、先看草稿、确认后建章与讲述、失败与撤销 |
 | 扮演：不可信文字的隔离 | [`roleplay/untrusted-text.md`](roleplay/untrusted-text.md) | 卡里的文字只是数据：导入不经模型不联网，主持只有一个只读工具、只看得到这一局，记账与改写写到哪由程序定，未成年人底线 |
+| 扫榜情报：可扩展数据源、三模采集与本地时序快照 | [`radar/data-layer.md`](radar/data-layer.md) | 开放式 `PlatformId` 数据源注册表与插件贡献点 `radar.sources`、声明式差异指标 `MetricDescriptor`、直连/无痛持久化 Chrome CDP/手动快照三模自动路由与降级、零原生依赖 WOFF1 CFF 与 TTF 字体解码、状态根 `<StateRoot>/radar/` 时序库 |
+| 扫榜情报：一等章节正文、三级评论契约与 StyleLab 语料导出 | [`radar/content-comments-and-corpus.md`](radar/content-comments-and-corpus.md) | 正文引号分段零篡改与 `author_ps_text` 作话物理剥离、段落锚点与章内归一化突刺倍率 `chapter_median_ratio`、入库级零 PII 加盐哈希与 `@读者` 脱敏、`nb-stylelab-corpus-v1` 四表 JSONL + `manifest.json` 导出与防入 Git 护栏 |
+| 扫榜情报：确定性统计聚合引擎与 Agent / MCP 工具契约 | [`radar/analytics-and-tools.md`](radar/analytics-and-tools.md) | 跨平台口径组隔离统计、镜像榜折叠、非虚构剔除、等额采样标记、新书友好度与老书垄断预警、24h/7d/30d 趋势差分，以及面向 Agent / Bot / MCP 的 `nbook.radar.*` 工具集与版权投影护栏 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

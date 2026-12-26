@@ -1,11 +1,14 @@
 ---
 schema: nbook.proposal/v1
-status: draft
+status: accepted
 created: 2026-12-26
-decided: null
+decided: 2026-12-26
 supersedes: []
 superseded-by: null
-specs: []
+specs:
+  - docs/specs/radar/data-layer.md
+  - docs/specs/radar/content-comments-and-corpus.md
+  - docs/specs/radar/analytics-and-tools.md
 adrs: []
 ---
 
@@ -206,14 +209,35 @@ adrs: []
 
 ---
 
-### 4.3 双模 Provider 核心 TypeScript 契约
+### 4.3 可扩展数据源注册表、声明式差异指标与双模 Provider 核心契约
 
-在 `packages/nb-radar/src/contracts/` 中定义统一的平台适配器与能力矩阵契约，将「榜单/书库」与一等「目录/正文/段评/章评/书评」纳入同一套类型安全的 Capability Flags 体系：
+为保证未来新增任何平台（如菠萝包 `sfacg`、独阅读、次元姬、海外 RoyalRoad，或第三方插件贡献的垂类数据源）时**无需修改核心存储、统计引擎与 Phase 2 纯数据展示看板的一行代码**，在 `packages/nb-radar/src/contracts/` 与 `nbook.radar` 中建立**开放式平台扩展契约 + 声明式差异指标自描述模型**：
+
+1. **开放式平台标识与插件贡献点 `radar.sources`**：
+   - `PlatformId` 不写死为封闭联合类型，定义为开放字符串标识（规则：`^[a-z][a-z0-9_-]{1,31}$`）；内置五家平台（`fanqie`、`qidian`、`jjwxc`、`qimao`、`ciweimao`）与未来任意第三方/官方扩展插件使用同一套 `RadarSourceProvider` 契约注册进 `RadarSourceRegistry`（在 NeuroBook 插件层对应服务端贡献点 `radar.sources`）。
+   - 新数据源一经注册，其平台元数据与指标描述自动同步至 `radar_platforms` 与 `radar_boards` 表，自动接入采集调度、时序快照、确定性聚合、Agent/MCP 工具以及纯数据驱动看板。
+2. **统一核心字段 + 声明式平台差异指标（`MetricDescriptor` + `extraMetrics`）**：
+   - 各平台独有指标（如番茄在读/听书、起点月票/总推荐、晋江收藏/营养液/积分、七猫热度、刺猬猫刀片/吐槽等）由 Provider 在注册时通过 `MetricDescriptor[]` 声明（键名 `key`、多语言标签 `label`、单位 `unit`、格式化类型 `integer | compact | percent | ratio | decimal`、是否主热度指标 `primary`、同平台内可比口径组 `metricGroup`）。
+   - 作品与快照记录统一拆为「跨平台公共核心字段（名次、书名、作者、分类、标签、字数、连载状态、主热度键值）」+「结构化差异指标字典 `extraMetrics`」：看板 UI 完全依据 `MetricDescriptor` 动态渲染列头、指标卡与趋势折线，统计引擎严格按 `(platform, metricGroup)` 隔离计算中位数与涨跌差分。
 
 ```ts
-export type PlatformId = "fanqie" | "qidian" | "jjwxc" | "qimao" | "ciweimao" | "sfacg";
+/** 开放式平台标识（匹配 /^[a-z][a-z0-9_-]{1,31}$/），内置 5 家作为默认注册项，支持插件自由扩展 */
+export type PlatformId = string;
 
 export type AcquisitionMode = "direct" | "cdp" | "manual";
+
+export type MetricFormatKind = "integer" | "compact" | "percent" | "ratio" | "decimal";
+
+/** 声明式平台差异指标描述：供统计引擎按口径组隔离聚合、供纯数据看板零硬编码渲染列与图表 */
+export interface MetricDescriptor {
+    readonly key: string;                  // 如 'read_count', 'monthly_tickets', 'favorites', 'nutrition', 'blades'
+    readonly label: string;                // 显示标签，如 '在读', '月票', '营养液'
+    readonly unit?: string;                // 单位，如 '人', '票', '瓶', ''
+    readonly format: MetricFormatKind;     // 展示格式化方式
+    readonly primary?: boolean;            // 是否为该平台默认主热度指标
+    readonly metricGroup: string;          // 同平台可比口径组（不同口径组严禁混算中位数）
+    readonly higherIsBetter?: boolean;     // 默认 true
+}
 
 /** 单项能力在各模式下的支持度声明 */
 export type CapabilitySupport =
@@ -273,11 +297,12 @@ export type RadarFetchOutcome<T> =
           readonly message: string;
       };
 
-/** 平台统一数据提供者契约（榜单面 + 内容与三级评论面） */
+/** 平台统一数据提供者契约（注册即接入统一存储、统计、导出与数据驱动看板） */
 export interface RadarPlatformProvider {
     readonly platform: PlatformId;
     readonly displayName: string;
-    readonly primaryHeatMetric: "read_count" | "monthly_tickets" | "total_recommend" | "favorites" | "heat_score" | "board_score";
+    readonly metrics: readonly MetricDescriptor[];
+    readonly primaryHeatMetric: string;
     readonly capabilities: PlatformCapabilities;
 
     listBoards(): readonly RadarBoardDescriptor[];
@@ -661,33 +686,18 @@ CREATE INDEX IF NOT EXISTS idx_radar_comments_work ON radar_comments(work_uid, t
 
 ## 六、对 Spec 的预期改动
 
-本提案经开发者拍板接受（`accepted`）后，在实施前新建与更新以下 Spec 及架构记录：
+本提案已获接受（`accepted`），对应新建与更新以下正式 Spec 及模块边界：
 
-1. 新建 `docs/specs/radar/data-layer.md`（capability: `radar.data-layer`）：定义五平台榜单与书库登记表、Mode A/B/C 自动路由与降级错误码、礼貌限速与结构漂移熔断合同、反爬字体解码自检不变量、以及 `radar.sqlite` 时序快照读写与清理合同。
-2. 新建 `docs/specs/radar/content-comments-and-corpus.md`（capability: `radar.corpus`）：定义章节正文与 `author_ps_text` 分离规则、段落锚点与章内归一化段评热度计算公式、入库级零 PII 脱敏规则、以及 `nb-stylelab-corpus-v1` 四表 JSONL + `manifest.json` 导出校验合同。
-3. 新建 `docs/specs/radar/analytics-and-tools.md`（capability: `radar.analytics`）：定义跨平台口径隔离聚合公式（题材中位数、等额采样标记、新书友好度、热度密度、24h/7d/30d 差分、非虚构过滤）及 `nbook.radar.*` Agent / MCP 工具输入输出合同。
+1. 新建 [`docs/specs/radar/data-layer.md`](../specs/radar/data-layer.md)（capability: `radar.data-layer`）：定义开放式数据源注册表与插件贡献点 `radar.sources`、声明式差异指标 `MetricDescriptor`、五平台榜单与书库登记表、Mode A/B/C 自动路由与降级错误码、礼貌限速与结构漂移熔断合同、反爬字体解码自检不变量、以及 `radar.sqlite` 时序快照读写与清理合同。
+2. 新建 [`docs/specs/radar/content-comments-and-corpus.md`](../specs/radar/content-comments-and-corpus.md)（capability: `radar.corpus`）：定义章节正文与 `author_ps_text` 分离规则、段落锚点与章内归一化段评热度计算公式、入库级零 PII 脱敏规则、以及 `nb-stylelab-corpus-v1` 四表 JSONL + `manifest.json` 导出校验合同。
+3. 新建 [`docs/specs/radar/analytics-and-tools.md`](../specs/radar/analytics-and-tools.md)（capability: `radar.analytics`）：定义跨平台口径隔离聚合公式（题材中位数、等额采样标记、新书友好度、热度密度、24h/7d/30d 差分、非虚构过滤）及 `nbook.radar.*` Agent / MCP 工具输入输出合同。
 4. 更新 [`docs/modules/monorepo-boundaries.md`](../modules/monorepo-boundaries.md)：登记 `packages/nb-radar` 的 Owner、公开子路径（`.`、`./contracts`、`./bun-sqlite`）与允许的依赖方向。
 
 ---
 
 ## 七、待定项
 
-以下 4 个关键产品与边界取舍请开发者拍板（每项均给出基于本次实测的推荐选项）：
-
-1. **包与插件的物理落点及跨应用复用范围**
-   - **选项 A（推荐）**：采用 **`packages/nb-radar`（独立工作区核心包）+ `nbook.radar`（NeuroBook 内置插件）**。兼顾 `nbook.network` 代理 / `nbook.tasks` 状态栏 / `nb-flock` 锁的原生集成，同时让隔壁情报工作台 `packages/cosmos` 与离线 StyleLab 采集导出脚本能直接复用 `@notnotype/nb-radar`。
-   - **选项 B**：不抽 `packages/nb-radar`，全部代码先写在 `packages/neuro-book/src/plugins/radar/` 内，等 `cosmos` 明确接入扫榜时再按 ADR 0045 抽包。
-   - **选项 C**：扩展 `@notnotype/nb-plugin-sdk` 开放 `/network` 与 `/tasks` 子路径，将扫榜完全做成仓库外独立分发的官方市场插件。
-2. **Mode B（Chrome CDP）的默认浏览器会话策略**
-   - **选项 A（推荐）**：**「优先附着已开调试端口，否则一键拉起 `<StateRoot>/radar/chrome-profile/` 独立持久化扫榜 Chrome」**。彻底避免强杀作者正在使用的主 Chrome 窗口，也规避 Windows Chrome 127+ Cookie 跨目录复制失效问题；作者首次在独立窗口扫码登录一次五站即可长期静默复用。
-   - **选项 B**：仅连接作者自己手动以 `--remote-debugging-port` 启动或开启了 `chrome://inspect/#remote-debugging` 的现有 Chrome，NeuroBook 绝不主动 `spawn` 任何浏览器进程。
-3. **章节正文与段评（`nb-stylelab-corpus-v1` 数据源）的默认采集触发策略**
-   - **选项 A（推荐）**：**「榜单快照可定时自动全扫；正文与段评仅按需定向深采」**。日常定时扫榜只抓榜单/书库与书籍元数据（极轻量、零封号风险）；仅当作者在看板点「深采样章/看段评」、调用 `radar_collect_chapters` 工具或执行 StyleLab 语料导出任务时，才按指定书单与章数上限（如默认前 10 章 + 最新/高热抽样章，单次上限可配）礼貌串行拉取正文与段评。
-   - **选项 B**：每日定时扫榜时自动为新上榜 Top N 作品顺带静默抓取前 3 章免费正文与段评入库。
-4. **七猫排行榜「精确热度数值」在默认扫榜中的路由偏好**
-   - *背景*：本次实测发现七猫 `/paihang/` 在纯直连（`node:tls`）下可直接拿到 Top 20 排名、书名、作者、分类、字数与简介，但首屏 HTML 不含动态注水的「热度」数字（书库本来就无热度数字）。
-   - **选项 A（推荐）**：**默认走 Mode A 直连快速拿齐 Top 20 名次与元数据**（零浏览器依赖，1 秒出结果，按名次榜参与题材与新书统计）；仅当本机 CDP 已处于连接就绪态、或用户显式勾选「补全七猫动态热度值」时才切 Mode B。
-   - **选项 B**：采七猫排行榜时默认要求开启 Mode B（Chrome CDP）以保证每次都有热度数字。
+无（原 4 项待定取舍已于 2026-12-26 由开发者全部拍板采用推荐选项 A，见下节决策记录）。
 
 ---
 
@@ -697,3 +707,5 @@ CREATE INDEX IF NOT EXISTS idx_radar_comments_work ON radar_comments(work_uid, t
 |---|---|---|
 | 2026-12-26 | 开发者（任务立项前置边界） | 第一阶段先集中攻克并验证「五平台数据采集层、本地时序库与确定性统计底座」，拆书暂缓（后续复用 `nb-story` 补分析 Skill）；覆盖番茄、起点、晋江、七猫、刺猬猫五平台全集，实测高风控/强签名难拿项允许明确标跳过或仅 CDP 支持，绝不伪造数据；确立「直连公开接口 + 复用作者本机 Chrome CDP + 手动导入兜底」架构。 |
 | 2026-12-26 | 开发者 & StyleLab 架构协同 | 将「章节正文、段评（本章说/间帖）、章评与书评」上调为一等数据契约，作为后续阅读景、`nb-story` 拆书与 StyleLab 高质量段落挖掘的核心金标信号源；直接纳入 `nb-stylelab-corpus-v1` 四表分拆 JSONL + `manifest.json` 导出契约（严格分离 `body_text` 与 `author_ps_text`、保留原始引号与分段、章内归一化段评热度 `chapter_median_ratio`、入库级零 PII 脱敏与 `private_local_research` 物理隔离）。 |
+| 2026-12-26 | 开发者（提案定稿拍板） | 原第七节 4 项取舍全部按推荐选项 A 定案并进入 Phase 1A 实施：① 采用 `packages/nb-radar`（独立工作区领域包）+ `nbook.radar`（应用内置插件，仅设 `server` 与 `browser` 入口，数据全部落 `<StateRoot>/radar/`）；② Mode B 优先附着已有调试端口，未开启时支持一键拉起 `<StateRoot>/radar/chrome-profile/` 独立持久化扫榜 Chrome，不强杀用户主浏览器；③ 榜单快照可定时全扫，章节正文与段评仅按需定向礼貌深采；④ 七猫排行榜默认走 Mode A（`node:tls`）快速取名次与元数据，CDP 就绪或用户勾选时再切 Mode B 补动态热度值。 |
+| 2026-12-26 | 开发者（可扩展架构追加决定） | `PlatformId` 改为开放可扩展字符串标识，在 `packages/nb-radar` 与 `nbook.radar` 提供标准数据源注册表与插件贡献点 `radar.sources`（内置五家作为默认注册项，支持未来任意插件免改核心代码接入新平台）；各平台独有指标一律通过声明式 `MetricDescriptor` 自描述并存入结构化 `extraMetrics` 映射，确保后续 Phase 2 看板纯数据驱动渲染。 |
