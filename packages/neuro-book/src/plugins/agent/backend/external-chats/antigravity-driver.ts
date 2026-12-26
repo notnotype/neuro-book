@@ -53,6 +53,8 @@ export interface AntigravityDriverOptions {
     readonly executable: () => string;
     readonly hasBusyChats: () => boolean;
     readonly onProcessLost: (activeChatIds: ReadonlySet<string>) => void;
+    /** 驱动主动重启隔离挂死的空闲连接时，仅吊销该旧连接上登记过的旧凭据，绝不把正在启动的新一轮误标为 `interrupted`。 */
+    readonly onSessionsEvicted?: (evictedChatIds: ReadonlySet<string>) => void;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -73,17 +75,14 @@ interface ActiveAcpTurn {
     readonly tools: Map<string, UnwrappedAcpTool>;
 }
 
-interface PendingPermission {
-    readonly params: JsonObject;
-    readonly resolve: (reply: JsonObject) => void;
-}
-
 interface AcpConnection {
     readonly process: CodexProcess;
     readonly executable: string;
     readonly capabilities: AcpCapabilities;
     catalog: CodexCatalog;
     tier: string | null;
+    /** 当前正在 `openSession` 流程中的调用计数，防止并发建会话时被另一场挂死隔离误杀进程。 */
+    openingCount: number;
     /** ACP `sessionId` → NeuroBook `chatId` 与打开时的 `cwd`。 */
     readonly sessions: Map<string, AcpSessionEntry>;
     /** ACP `sessionId` → 当前服务端侧已生效的模型与思考等级状态。 */
@@ -95,7 +94,6 @@ interface AcpConnection {
     /** 每个 `sessionId` 当前在途的 `session/prompt` Promise，防止新旧两轮在同一会话上并发重叠。 */
     readonly inFlightPrompts: Map<string, Promise<void>>;
     readonly activeTurns: Map<string, ActiveAcpTurn>;
-    readonly pendingPermissions: Map<string, Set<PendingPermission>>;
 }
 
 type PreparedAcp = {readonly ok: true; readonly connection: AcpConnection} | {readonly ok: false; readonly failure: ChatFailure};
@@ -240,115 +238,149 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const prepared = await this.#connect();
         if (!prepared.ok) return prepared;
         const {connection} = prepared;
-        const existingId = input.existingSessionId;
-        const existingEntry = existingId === null ? undefined : connection.sessions.get(existingId);
-        const needsReopen = input.forceReopen === true
-            || (existingId !== null && (connection.unconfirmedSessions.has(existingId) || connection.inFlightPrompts.has(existingId)))
-            || (existingEntry !== undefined && existingEntry.cwd !== input.cwd);
-
-        if (existingId !== null && existingEntry?.chatId === input.chatId && !needsReopen) {
-            const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
-            return {ok: true, sessionId: existingId, catalog: connection.catalog, pick};
-        }
-
-        if (existingId !== null && needsReopen) {
-            const inFlight = connection.inFlightPrompts.get(existingId);
-            if (inFlight !== undefined) {
-                connection.process.rpc.notify("session/cancel", {sessionId: existingId});
-                await new Promise<void>((resolve) => {
-                    const cancel = this.options.clock.schedule(resolve, DRAIN_ABANDONED_MS);
-                    void inFlight.finally(() => {
-                        cancel();
-                        resolve();
-                    });
-                });
-            }
-            // 若旧轮 `session/prompt` 仍挂死在进程内且没有其它忙会话，重启 ACP 进程彻底隔离；否则显式关闭该会话后重开。
-            if (connection.inFlightPrompts.has(existingId) && connection.activeTurns.size === 0) {
-                this.#lost(connection);
-                await connection.process.terminate();
-                return this.openSession({...input, forceReopen: false});
-            }
-            connection.sessions.delete(existingId);
-            connection.sessionConfigs.delete(existingId);
-            connection.unconfirmedSessions.delete(existingId);
-            if (connection.capabilities.sessionClose) {
-                await connection.process.rpc.request("session/close", {sessionId: existingId}, REQUEST_MS).catch(() => undefined);
-            }
-        }
-
-        const baseParams = acpSessionParams({
-            cwd: input.cwd,
-            cwdKind: input.cwdKind,
-            endpoint: input.endpoint,
-            credential: input.credential,
-            capabilities: connection.capabilities,
-        });
-        const startNew = (): Promise<JsonObject> => connection.process.rpc.request("session/new", baseParams, SESSION_MS);
-        const loadExisting = async (targetId: string): Promise<JsonObject> => {
-            connection.mutedSessions.add(targetId);
-            try {
-                return await connection.process.rpc.request("session/load", {...baseParams, sessionId: targetId}, SESSION_MS);
-            } finally {
-                connection.mutedSessions.delete(targetId);
-            }
-        };
-
-        let opened: JsonObject;
-        let resumedTargetId: string | null = null;
+        connection.openingCount += 1;
         try {
-            if (existingId === null) {
-                opened = await startNew();
-            } else {
-                const targetId = existingId;
-                resumedTargetId = targetId;
-                // 按 `initialize` 声明的 `sessionCapabilities` 选择恢复方法：仅声明 `load` 时直接走 `session/load`，否则优先 `session/resume` 并在必要时降级。
-                if (!connection.capabilities.sessionResume && connection.capabilities.sessionLoad) {
-                    opened = await loadExisting(targetId).catch(async (loadError: unknown) => {
-                        const classified = acpFailure(loadError, "session");
-                        if (!input.hasDeliveredTurn && classified.code !== "tools-unavailable" && classified.code !== "not-logged-in") {
-                            resumedTargetId = null;
-                            return startNew();
-                        }
-                        throw loadError;
-                    });
-                } else {
-                    opened = await connection.process.rpc.request("session/resume", {...baseParams, sessionId: targetId}, SESSION_MS).catch(async (resumeError: unknown) => {
-                        const classified = acpFailure(resumeError, "session");
-                        if (classified.code === "tools-unavailable" || classified.code === "not-logged-in") throw resumeError;
-                        if (!input.hasDeliveredTurn) {
-                            resumedTargetId = null;
-                            return startNew();
-                        }
-                        if (classified.code === "thread-gone" && !connection.capabilities.sessionLoad) throw resumeError;
-                        return loadExisting(targetId);
+            const existingId = input.existingSessionId;
+            const existingEntry = existingId === null ? undefined : connection.sessions.get(existingId);
+            const needsReopen = input.forceReopen === true
+                || (existingId !== null && (connection.unconfirmedSessions.has(existingId) || connection.inFlightPrompts.has(existingId)))
+                || (existingEntry !== undefined && existingEntry.cwd !== input.cwd);
+
+            if (existingId !== null && existingEntry?.chatId === input.chatId && !needsReopen) {
+                const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
+                return {ok: true, sessionId: existingId, catalog: connection.catalog, pick};
+            }
+
+            if (existingId !== null && needsReopen) {
+                const inFlight = connection.inFlightPrompts.get(existingId);
+                if (inFlight !== undefined) {
+                    connection.process.rpc.notify("session/cancel", {sessionId: existingId});
+                    await new Promise<void>((resolve) => {
+                        const cancel = this.options.clock.schedule(resolve, DRAIN_ABANDONED_MS);
+                        void inFlight.finally(() => {
+                            cancel();
+                            resolve();
+                        });
                     });
                 }
+                if (connection.inFlightPrompts.has(existingId)) {
+                    // 无其它活跃或正在打开的会话时，静默替换挂死子进程（不走 `#lost`，不误杀当前新轮与新凭据）。
+                    if (connection.activeTurns.size === 0 && connection.openingCount <= 1) {
+                        await this.#recycleStuckConnection(connection);
+                        return this.openSession({...input, forceReopen: false});
+                    }
+                    if (connection.capabilities.sessionClose) {
+                        await connection.process.rpc.request("session/close", {sessionId: existingId}, REQUEST_MS).catch(() => undefined);
+                    }
+                    // ACP `session/update` 没有 `turnId`：若旧轮在 `session/close` 后依然挂在进程内，严禁在同一 `sessionId` 上叠发新一轮。
+                    if (connection.inFlightPrompts.has(existingId)) {
+                        connection.sessions.delete(existingId);
+                        connection.sessionConfigs.delete(existingId);
+                        connection.unconfirmedSessions.add(existingId);
+                        return {
+                            ok: false,
+                            failure: {
+                                code: "failed",
+                                detail: "The previous cancelled turn on this Antigravity session has not settled yet; wait for other running Antigravity chats to finish or retry shortly.",
+                            },
+                        };
+                    }
+                }
+                connection.sessions.delete(existingId);
+                connection.sessionConfigs.delete(existingId);
+                connection.unconfirmedSessions.delete(existingId);
+                if (connection.capabilities.sessionClose) {
+                    await connection.process.rpc.request("session/close", {sessionId: existingId}, REQUEST_MS).catch(() => undefined);
+                }
             }
-        } catch (error) {
-            const failure = acpFailure(error, "session");
-            if (failure.code === "not-logged-in") this.closeWhenIdle();
-            return {ok: false, failure};
-        }
 
-        const returnedId = typeof opened["sessionId"] === "string" && opened["sessionId"] !== "" ? opened["sessionId"] : null;
-        // 标准 ACP `session/resume` 与 `session/load` 响应体为 `{}`：沿用请求的 `targetId`；若服务端返回了不同的非空 id 则视为协议错配拒绝。
-        if (resumedTargetId !== null && returnedId !== null && returnedId !== resumedTargetId) {
-            return {ok: false, failure: {code: "failed", detail: `Antigravity ACP returned mismatched sessionId (${returnedId} !== ${resumedTargetId})`}};
-        }
-        const sessionId = returnedId ?? resumedTargetId;
-        if (sessionId === null) return {ok: false, failure: {code: "failed", detail: "Antigravity ACP did not return a sessionId"}};
+            const mcp = input.acquireMcpAccess();
+            if (mcp === null) return {ok: false, failure: {code: "tools-unavailable"}};
+            const baseParams = acpSessionParams({
+                cwd: input.cwd,
+                cwdKind: input.cwdKind,
+                endpoint: mcp.endpoint,
+                credential: mcp.credential,
+                capabilities: connection.capabilities,
+            });
+            const startNew = (): Promise<JsonObject> => connection.process.rpc.request("session/new", baseParams, SESSION_MS);
+            const loadExisting = async (targetId: string): Promise<JsonObject> => {
+                connection.mutedSessions.add(targetId);
+                try {
+                    return await connection.process.rpc.request("session/load", {...baseParams, sessionId: targetId}, SESSION_MS);
+                } finally {
+                    connection.mutedSessions.delete(targetId);
+                }
+            };
 
-        const nextCatalog = acpCatalog(opened, connection.capabilities.promptImage);
-        if (nextCatalog.models.length > 0) connection.catalog = nextCatalog;
-        const tier = acpTierOf(opened);
-        if (tier !== null) connection.tier = tier;
-        connection.sessions.set(sessionId, {chatId: input.chatId, cwd: input.cwd});
-        if (opened["configOptions"] !== undefined || opened["models"] !== undefined || !connection.sessionConfigs.has(sessionId)) {
-            connection.sessionConfigs.set(sessionId, acpSessionConfigState(opened));
+            let opened: JsonObject;
+            let resumedTargetId: string | null = null;
+            try {
+                if (existingId === null) {
+                    opened = await startNew();
+                } else {
+                    const targetId = existingId;
+                    resumedTargetId = targetId;
+                    // 严格按 `initialize` 声明的 `sessionCapabilities` 选择恢复方法，绝不调用服务端未声明的能力。
+                    if (!connection.capabilities.sessionResume && !connection.capabilities.sessionLoad) {
+                        if (!input.hasDeliveredTurn) {
+                            resumedTargetId = null;
+                            opened = await startNew();
+                        } else {
+                            return {
+                                ok: false,
+                                failure: {code: "thread-gone", detail: "Antigravity ACP did not declare session resume or load capabilities"},
+                            };
+                        }
+                    } else if (!connection.capabilities.sessionResume && connection.capabilities.sessionLoad) {
+                        opened = await loadExisting(targetId).catch(async (loadError: unknown) => {
+                            const classified = acpFailure(loadError, "session");
+                            if (!input.hasDeliveredTurn && classified.code !== "tools-unavailable" && classified.code !== "not-logged-in") {
+                                resumedTargetId = null;
+                                return startNew();
+                            }
+                            throw loadError;
+                        });
+                    } else {
+                        opened = await connection.process.rpc.request("session/resume", {...baseParams, sessionId: targetId}, SESSION_MS).catch(async (resumeError: unknown) => {
+                            const classified = acpFailure(resumeError, "session");
+                            if (classified.code === "tools-unavailable" || classified.code === "not-logged-in") throw resumeError;
+                            if (!input.hasDeliveredTurn) {
+                                resumedTargetId = null;
+                                return startNew();
+                            }
+                            if (!connection.capabilities.sessionLoad) throw resumeError;
+                            return loadExisting(targetId);
+                        });
+                    }
+                }
+            } catch (error) {
+                const failure = acpFailure(error, "session");
+                if (failure.code === "not-logged-in") this.closeWhenIdle();
+                return {ok: false, failure};
+            }
+
+            const returnedId = typeof opened["sessionId"] === "string" && opened["sessionId"] !== "" ? opened["sessionId"] : null;
+            // 标准 ACP `session/resume` 与 `session/load` 响应体为 `{}`：沿用请求的 `targetId`；若服务端返回了不同的非空 id 则视为协议错配拒绝。
+            if (resumedTargetId !== null && returnedId !== null && returnedId !== resumedTargetId) {
+                return {ok: false, failure: {code: "failed", detail: `Antigravity ACP returned mismatched sessionId (${returnedId} !== ${resumedTargetId})`}};
+            }
+            const sessionId = returnedId ?? resumedTargetId;
+            if (sessionId === null) return {ok: false, failure: {code: "failed", detail: "Antigravity ACP did not return a sessionId"}};
+
+            const nextCatalog = acpCatalog(opened, connection.capabilities.promptImage);
+            if (nextCatalog.models.length > 0) connection.catalog = nextCatalog;
+            const tier = acpTierOf(opened);
+            if (tier !== null) connection.tier = tier;
+            connection.sessions.set(sessionId, {chatId: input.chatId, cwd: input.cwd});
+            if (opened["configOptions"] !== undefined || opened["models"] !== undefined || !connection.sessionConfigs.has(sessionId)) {
+                connection.sessionConfigs.set(sessionId, acpSessionConfigState(opened));
+            }
+            const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
+            return {ok: true, sessionId, catalog: connection.catalog, pick};
+        } finally {
+            connection.openingCount = Math.max(0, connection.openingCount - 1);
         }
-        const pick = resolveRuntime(connection.catalog, [input.chatPick, input.defaults]);
-        return {ok: true, sessionId, catalog: connection.catalog, pick};
     }
 
     async startTurn({chatId, sessionId, text, parts, pick, sink}: StartTurnInput): Promise<void> {
@@ -452,15 +484,12 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
                 connection.sessionConfigs.delete(sessionId);
             }
             sink.onFinished("failed", failure);
-        } finally {
-            this.#cancelPendingPermissions(connection, sessionId);
         }
     }
 
     interruptTurn(_chatId: string, sessionId: string | null): void {
         const connection = this.#connection;
         if (connection === null || sessionId === null) return;
-        this.#cancelPendingPermissions(connection, sessionId);
         connection.process.rpc.notify("session/cancel", {sessionId});
     }
 
@@ -468,7 +497,6 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const connection = this.#connection;
         if (connection === null) return;
         if (sessionId !== null) {
-            this.#cancelPendingPermissions(connection, sessionId);
             const active = connection.activeTurns.get(sessionId);
             if (active?.chatId === chatId) {
                 this.#sealThought(active);
@@ -497,7 +525,6 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
             connection.sessionConfigs.delete(sessionId);
             connection.unconfirmedSessions.delete(sessionId);
             connection.activeTurns.delete(sessionId);
-            this.#cancelPendingPermissions(connection, sessionId);
             if (connection.capabilities.sessionClose) {
                 void connection.process.rpc.request("session/close", {sessionId}, REQUEST_MS).catch(() => undefined);
             }
@@ -527,7 +554,6 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         this.#connection = null;
         this.#cancelIdle();
         if (connection !== null) {
-            for (const sessionId of [...connection.pendingPermissions.keys()]) this.#cancelPendingPermissions(connection, sessionId);
             await connection.process.terminate();
         }
         await connecting;
@@ -630,13 +656,13 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
             capabilities: started.capabilities,
             catalog: probed.catalog,
             tier: probed.tier,
+            openingCount: 0,
             sessions: new Map(),
             sessionConfigs: new Map(),
             mutedSessions: new Set(),
             unconfirmedSessions: new Set(),
             inFlightPrompts: new Map(),
             activeTurns: new Map(),
-            pendingPermissions: new Map(),
         };
         holder = connection;
         this.#connection = connection;
@@ -644,11 +670,24 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         return {ok: true, connection};
     }
 
+    /** 主动替换无活跃轮次但旧 `session/prompt` 仍挂死的连接：先摘除 `#connection` 避免触发 `#lost` 误杀正在建的新轮。 */
+    async #recycleStuckConnection(connection: AcpConnection): Promise<void> {
+        if (this.#connection === connection) {
+            this.#connection = null;
+            this.#cancelIdle();
+        }
+        const evictedChats = new Set<string>([...connection.sessions.values()].map((entry) => entry.chatId));
+        connection.sessions.clear();
+        connection.sessionConfigs.clear();
+        connection.unconfirmedSessions.clear();
+        if (evictedChats.size > 0) this.options.onSessionsEvicted?.(evictedChats);
+        await connection.process.terminate();
+    }
+
     #lost(connection: AcpConnection): void {
         if (this.#connection !== connection) return;
         this.#connection = null;
         this.#cancelIdle();
-        for (const sessionId of [...connection.pendingPermissions.keys()]) this.#cancelPendingPermissions(connection, sessionId);
         const activeChats = new Set<string>([
             ...[...connection.activeTurns.values()].map((turn) => turn.chatId),
             ...[...connection.sessions.values()].map((entry) => entry.chatId),
@@ -669,13 +708,6 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
             return acpPermissionReply(params, true);
         }
         return acpPermissionReply(params, false);
-    }
-
-    #cancelPendingPermissions(connection: AcpConnection, sessionId: string): void {
-        const pending = connection.pendingPermissions.get(sessionId);
-        if (pending === undefined) return;
-        connection.pendingPermissions.delete(sessionId);
-        for (const entry of pending) entry.resolve(acpPermissionReply(entry.params, true));
     }
 
     #sealThought(turn: ActiveAcpTurn): void {

@@ -31,7 +31,12 @@ import {headOf} from "../external/text";
 import {AntigravityAcpDriver} from "./antigravity-driver";
 import {bounded, CodexRuntimeDriver, TOOL_TEXT_BYTES} from "./codex";
 import type {ExternalRuntimeDriver, TurnSink} from "./driver";
-import {prepareUserTurnMedia, snapshotToolImages, sweepExternalChatStaging} from "./media";
+import {
+    clearChatDraftStaging,
+    prepareUserTurnMedia,
+    snapshotToolImages,
+    sweepExternalChatStaging,
+} from "./media";
 import type {TurnInputPart} from "./media";
 import {ChatWriteError, createChat, loadChats, pickPatch} from "./store";
 import type {ChatHeader, ChatRecord} from "./store";
@@ -166,6 +171,9 @@ export class ExternalChats {
             executable: options.antigravityExecutable ?? (() => ""),
             hasBusyChats: () => hasBusyFor("antigravity"),
             onProcessLost: (activeChatIds) => this.#onDriverLost("antigravity", activeChatIds),
+            onSessionsEvicted: (evictedChatIds) => {
+                for (const chatId of evictedChatIds) this.#revokeChat(chatId);
+            },
             report: options.report,
         });
         this.#drivers = new Map<ExternalRuntime, ExternalRuntimeDriver>([
@@ -288,7 +296,10 @@ export class ExternalChats {
         this.#live.delete(chat);
         this.#revokeChat(chat);
         this.#driver(live.record.header.runtime).forgetChat(chat);
-        await live.record.remove();
+        await Promise.all([
+            live.record.remove(),
+            clearChatDraftStaging(this.options.root, chat),
+        ]);
         this.#notify();
         return DONE;
     }
@@ -439,22 +450,10 @@ export class ExternalChats {
         const cwd = binding.kind === "bound" ? binding.path : homedir();
         const cwdKind = binding.kind === "bound" ? "project" : "home";
 
-        const forceReopen = live.forceReopenNext;
-        const alreadyOpen = !forceReopen && header.thread !== null && driver.hasOpenSession(header.id, header.thread, cwd);
-        const endpoint = this.options.endpoint();
-        if (!alreadyOpen && endpoint === null) {
-            await this.#finish(live, "failed", {code: "tools-unavailable"});
-            return;
-        }
-        let credential = "";
-        if (!alreadyOpen) {
-            this.#revokeChat(header.id);
-            credential = randomBytes(32).toString("base64url");
-            this.#credentials.set(credential, {chatId: header.id, runtime: header.runtime, client: driver.clientName});
-        }
         const hasDeliveredTurn = (await live.record.events()).some(({event}) => DELIVERED_TURN_EVENTS.has(event.type));
         if (gone()) return;
 
+        const forceReopen = live.forceReopenNext;
         const opened = await driver.openSession({
             chatId: header.id,
             existingSessionId: header.thread,
@@ -464,9 +463,15 @@ export class ExternalChats {
             forceReopen,
             chatPick: turn.frozenChatPick,
             defaults: turn.frozenDefaults,
-            endpoint: endpoint ?? "",
-            credential,
             toolTimeoutSeconds: this.options.toolTimeoutSeconds,
+            acquireMcpAccess: () => {
+                const currentEndpoint = this.options.endpoint();
+                if (currentEndpoint === null) return null;
+                this.#revokeChat(header.id);
+                const credential = randomBytes(32).toString("base64url");
+                this.#credentials.set(credential, {chatId: header.id, runtime: header.runtime, client: driver.clientName});
+                return {endpoint: currentEndpoint, credential};
+            },
         });
         if (gone()) return;
         if (!opened.ok) {

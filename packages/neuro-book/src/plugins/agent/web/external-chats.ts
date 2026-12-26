@@ -559,6 +559,16 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         }
     };
 
+    const draftTargetOfUri = (uri: string): {readonly scope: string; readonly name: string} | null => {
+        if (!uri.startsWith(MEDIA_PREFIX)) return null;
+        const rest = uri.slice(MEDIA_PREFIX.length);
+        const slash = rest.indexOf("/");
+        if (slash <= 0 || rest.indexOf("/", slash + 1) >= 0) return null;
+        const scope = rest.slice(0, slash);
+        const name = rest.slice(slash + 1);
+        return DRAFT_SCOPE_CHECK.test(scope) && name !== "" ? {scope, name} : null;
+    };
+
     const setUpload = (entry: Uploading): void => {
         uploads.value = new Map(uploads.value).set(entry.localId, entry);
     };
@@ -589,9 +599,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         setUpload(pending);
         const result = await deps.attachments.upload(targetScope, file);
         if (stopped || selected.value !== targetChat || uploads.value.get(localId) !== pending) {
-            if (result.ok && targetScope.startsWith("draft-") && !draftText.includes(result.value.uri)) {
-                const name = result.value.uri.slice(result.value.uri.lastIndexOf("/") + 1);
-                if (name !== "") void deps.attachments.removeDraft?.(targetScope, name);
+            if (result.ok && !draftText.includes(result.value.uri)) {
+                const draftTarget = draftTargetOfUri(result.value.uri);
+                if (draftTarget !== null) void deps.attachments.removeDraft?.(draftTarget.scope, draftTarget.name);
             }
             return;
         }
@@ -609,9 +619,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         const next = new Map(uploads.value);
         next.delete(localId);
         uploads.value = next;
-        if (entry.uploaded !== undefined && entry.scope.startsWith("draft-") && !draftText.includes(entry.uploaded.uri)) {
-            const name = entry.uploaded.uri.slice(entry.uploaded.uri.lastIndexOf("/") + 1);
-            if (name !== "") void deps.attachments?.removeDraft?.(entry.scope, name);
+        if (entry.uploaded !== undefined && !draftText.includes(entry.uploaded.uri)) {
+            const draftTarget = draftTargetOfUri(entry.uploaded.uri);
+            if (draftTarget !== null) void deps.attachments?.removeDraft?.(draftTarget.scope, draftTarget.name);
         }
     };
 

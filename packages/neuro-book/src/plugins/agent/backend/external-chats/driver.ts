@@ -40,9 +40,9 @@ export interface OpenSessionInput {
     readonly forceReopen?: boolean;
     readonly chatPick: RuntimePick;
     readonly defaults: RuntimePick;
-    readonly endpoint: string;
-    readonly credential: string;
     readonly toolTimeoutSeconds: number;
+    /** 仅在驱动确认需要新建或重开远端会话时当场签发新的 MCP 地址与凭据；缓存命中时绝不调用。 */
+    readonly acquireMcpAccess: () => {readonly endpoint: string; readonly credential: string} | null;
 }
 
 export type OpenSessionResult =

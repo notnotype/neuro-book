@@ -29,6 +29,8 @@ const FILE_NAME_REGEX = /^[0-9a-f]{64}\.(?:png|jpg|gif|webp)$/u;
 const STAGING_DIR_NAME = ".staging";
 const STAGING_TTL_MS = 24 * 60 * 60 * 1_000;
 const MAX_TOOL_IMAGE_BASE64_CHARS = Math.ceil((ATTACHMENT_LIMIT_BYTES * 4) / 3) + 64;
+/** 解码前的像素总数上限（4000 万像素，单张 RGBA 峰值约 152 MiB），阻断小体积超大尺寸 PNG 解压炸弹。 */
+export const MAX_IMAGE_PIXELS = 40_000_000;
 
 const EXT_OF_FORMAT = {
     png: "png",
@@ -139,22 +141,30 @@ export type SavedImageResult =
     }
     | {readonly ok: false; readonly code: "too-large" | "unsupported-image" | "invalid-image" | "write-failed"};
 
+/** 先只读文件头核对宽高与像素总数上限，再做一次 1×1 轻量解码校验压缩流未损坏，避免上传与发话时重复跑有损压缩循环。 */
+async function inspectValidImage(bytes: Uint8Array): Promise<{readonly width: number; readonly height: number} | null> {
+    try {
+        const meta = await new Bun.Image(bytes).metadata();
+        const {width, height} = meta;
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > MAX_IMAGE_PIXELS) {
+            return null;
+        }
+        await new Bun.Image(bytes).resize(1, 1, {fit: "fill"}).png().bytes();
+        return {width, height};
+    } catch {
+        return null;
+    }
+}
+
 /** 校验文件头与图片尺寸并以 `<sha256>.<ext>` 原子落盘到受控目录。 */
 export async function saveImageBytes(directory: string, bytes: Uint8Array): Promise<SavedImageResult> {
     if (bytes.byteLength === 0) return {ok: false, code: "unsupported-image"};
     if (bytes.byteLength > ATTACHMENT_LIMIT_BYTES) return {ok: false, code: "too-large"};
     const format = imageFormat(bytes);
     if (format === null) return {ok: false, code: "unsupported-image"};
-    let width: number;
-    let height: number;
-    try {
-        const meta = await new Bun.Image(bytes).metadata();
-        const prepared = await prepareImage(bytes, format);
-        width = meta.width ?? prepared.width;
-        height = meta.height ?? prepared.height;
-    } catch {
-        return {ok: false, code: "invalid-image"};
-    }
+    const dimensions = await inspectValidImage(bytes);
+    if (dimensions === null) return {ok: false, code: "invalid-image"};
+    const {width, height} = dimensions;
     const hash = createHash("sha256").update(bytes).digest("hex");
     const file = `${hash}.${EXT_OF_FORMAT[format]}`;
     const target = join(directory, file);
@@ -172,6 +182,12 @@ export async function saveImageBytes(directory: string, bytes: Uint8Array): Prom
     }
 }
 
+/** 删除对话时一并清理该对话对应的未发送草稿暂存目录。 */
+export async function clearChatDraftStaging(chatsRoot: string, chatId: string): Promise<void> {
+    if (!CHAT_ID_REGEX.test(chatId)) return;
+    const draftScope = `draft-${chatId.slice("chat-".length)}`;
+    await rm(scopeDirectory(chatsRoot, "draft", draftScope), {recursive: true, force: true}).catch(() => undefined);
+}
 /** 启动时清理超过 24 小时未发送的草稿暂存目录。 */
 export async function sweepExternalChatStaging(chatsRoot: string, nowMs: number): Promise<void> {
     const stagingRoot = join(chatsRoot, STAGING_DIR_NAME);
@@ -202,14 +218,15 @@ export function createExternalChatMediaRoutes(options: ExternalChatMediaRoutesOp
     app.post("/external-chats/attachments/:scope", async (c) => {
         if (crossSite(c.req.raw)) return error("cross-site", "不接受跨站上传。", 403);
         const scope = c.req.param("scope");
-        let kind: "draft" | "chat";
+        let stagingScope: string;
         if (DRAFT_SCOPE_REGEX.test(scope)) {
-            kind = "draft";
+            stagingScope = scope;
         } else if (CHAT_ID_REGEX.test(scope)) {
             const check = canUploadToChat(scope);
             if (check === "not-found") return error("unknown-chat", "这场外部对话不存在。", 404);
             if (check === "archived") return error("archived", "这场外部对话已归档。", 409);
-            kind = "chat";
+            // 已有对话的新一轮未发草稿同样先落进 `.staging/draft-<uuid>`，避免弃稿或移除附件时污染永久 `media/` 目录。
+            stagingScope = `draft-${scope.slice("chat-".length)}`;
         } else {
             return error("invalid-scope", "附件作用域无效。", 400);
         }
@@ -217,7 +234,7 @@ export function createExternalChatMediaRoutes(options: ExternalChatMediaRoutesOp
         if (bytes === "too-large") {
             return error("too-large", `单张图片不能超过 ${String(ATTACHMENT_LIMIT_BYTES / 1024 / 1024)} MB。`, 413);
         }
-        const saved = await saveImageBytes(scopeDirectory(chatsRoot, kind, scope), bytes);
+        const saved = await saveImageBytes(scopeDirectory(chatsRoot, "draft", stagingScope), bytes);
         if (!saved.ok) {
             switch (saved.code) {
                 case "too-large": return error("too-large", `单张图片不能超过 ${String(ATTACHMENT_LIMIT_BYTES / 1024 / 1024)} MB。`, 413);
@@ -227,7 +244,7 @@ export function createExternalChatMediaRoutes(options: ExternalChatMediaRoutesOp
             }
         }
         return Response.json({
-            uri: mediaUri(scope, saved.file),
+            uri: mediaUri(stagingScope, saved.file),
             kind: "image",
             name: decodeName(c.req.header("x-attachment-name") ?? null) ?? saved.file,
             mime: saved.mime,
@@ -346,16 +363,9 @@ export async function prepareUserTurnMedia(
         if (format === null) return "invalid-attachment";
         const actualHash = createHash("sha256").update(bytes).digest("hex");
         if (!parsed.file.startsWith(`${actualHash}.`)) return "invalid-attachment";
-        let width: number | undefined;
-        let height: number | undefined;
-        try {
-            const meta = await new Bun.Image(bytes).metadata();
-            const prepared = await prepareImage(bytes, format);
-            width = meta.width ?? prepared.width;
-            height = meta.height ?? prepared.height;
-        } catch {
-            return "invalid-attachment";
-        }
+        const dimensions = await inspectValidImage(bytes);
+        if (dimensions === null) return "invalid-attachment";
+        const {width, height} = dimensions;
         const committedPath = join(targetMediaDir, parsed.file);
         if (parsed.kind === "draft") {
             try {
@@ -491,11 +501,12 @@ export async function prepareUserTurnMedia(
             titleText,
             cleanupStaging: async () => {
                 const dirs = new Set<string>();
-                for (const {dir} of stagedFilesToClean) {
+                for (const {dir, filePath} of stagedFilesToClean) {
                     dirs.add(dir);
+                    await rm(filePath, {force: true}).catch(() => undefined);
                 }
                 for (const dir of dirs) {
-                    await rm(dir, {recursive: true, force: true}).catch(() => undefined);
+                    await rmdir(dir).catch(() => undefined);
                 }
             },
         },
@@ -535,6 +546,7 @@ export async function readPreparedPromptImage(path: string): Promise<{readonly d
     const bytes = await readFile(path);
     const format = imageFormat(bytes);
     if (format === null) throw new Error("Attachment is not a supported image");
+    if (await inspectValidImage(bytes) === null) throw new Error("Attachment image is corrupt or exceeds pixel limit");
     const prepared = await prepareImage(bytes, format);
     return {
         data: Buffer.from(prepared.data).toString("base64"),

@@ -488,12 +488,14 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
             await rpc.request("thread/unsubscribe", {threadId: existingId}, REQUEST_MS).catch(() => undefined);
         }
 
+        const mcp = input.acquireMcpAccess();
+        if (mcp === null) return {ok: false, failure: {code: "tools-unavailable"}};
         const params = threadParams({
             cwd: input.cwd,
             cwdKind: input.cwdKind,
             model: pick.model,
-            endpoint: input.endpoint,
-            credential: input.credential,
+            endpoint: mcp.endpoint,
+            credential: mcp.credential,
             toolTimeoutSeconds: input.toolTimeoutSeconds,
         });
         const start = (): Promise<JsonObject> => rpc.request("thread/start", params, THREAD_MS);
@@ -563,6 +565,17 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
             if (id === null) {
                 if (connection.activeTurns.get(chatId) === active) connection.activeTurns.delete(chatId);
                 sink.onFinished("failed", {code: "failed", detail: "Codex did not return a turn id"});
+                return;
+            }
+            if (connection.retiredTurnIds.get(sessionId)?.has(id) === true) {
+                if (connection.activeTurns.get(chatId) === active) connection.activeTurns.delete(chatId);
+                connection.threads.delete(sessionId);
+                connection.unconfirmedThreads.add(sessionId);
+                void connection.process.rpc.request("turn/interrupt", {threadId: sessionId, turnId: id}, REQUEST_MS).catch(() => undefined);
+                sink.onFinished("failed", {
+                    code: "failed",
+                    detail: "The previous cancelled Codex turn is still active on this thread; please retry shortly.",
+                });
                 return;
             }
             active.turnId = id;
