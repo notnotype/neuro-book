@@ -330,6 +330,10 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |
 | 扮演：整理成章 | [`roleplay/chapters.md`](roleplay/chapters.md) | 选几轮变成一章：原文版与改写版、先看草稿、确认后建章与讲述、失败与撤销 |
 | 扮演：不可信文字的隔离 | [`roleplay/untrusted-text.md`](roleplay/untrusted-text.md) | 卡里的文字只是数据：导入不经模型不联网，主持只有一个只读工具、只看得到这一局，记账与改写写到哪由程序定，未成年人底线 |
+| 扫榜情报：可扩展数据源、三模采集与整榜版本切片时序库 | [`radar/data-layer.md`](radar/data-layer.md) | 公开 SDK 子路径 `@notnotype/nb-plugin-sdk/radar` 与贡献点 `radar.sources`、逐榜 `RadarBoardDescriptor` 与声明式 `MetricDescriptor`（含周期重置与安全派生比率）、三模受控路由与动态 `0` 端口托管 Chrome CDP（配单站熔断与 `TaskProvider` 等待行）、无模型确定性定时直采、整榜版本切片 `BoardSlice` 原子发布与增量回收 SQLite 时序库 |
+| 扫榜情报：一等章节正文、观测可见性、三级评论脱敏与 StyleLab 语料契约 | [`radar/content-comments-and-corpus.md`](radar/content-comments-and-corpus.md) | 付费残页前置拦截与 `author_ps_text` 作话物理剥离、零冗余偏移段落索引与抗改稿 `paraId`、五部位独立观测可见性与真零/平滑突刺信号、加固版入库级零 PII 脱敏、三层内容权限与真实 Git 忽略护栏、`nb-stylelab-corpus-v1` 全量段落四表幂等导出，以及 `nb-reader` / `nb-story` 安全桥接不变量 |
+| 扫榜情报：确定性统计聚合引擎与 Agent / MCP 工具契约 | [`radar/analytics-and-tools.md`](radar/analytics-and-tools.md) | 双轨新书友好度（热度中位比与新锐席位渗透率）与诚实长篇集中提示、周期重置榜跨期防假暴跌与同书换样分离、二元组合词热度溢价与同龄章节可见互动对比，以及「五读三写」`operationKey` 幂等工具集、防整章外泄双限、内置 Skill 与 `/radar` 扩展命令 |
+| 扫榜情报：融合采风看板、黄金三章对照与立项交接 | [`radar/dashboard-ui.md`](radar/dashboard-ui.md) | 四大 `< 1 MiB` 有界看板读合同与零静默联网护栏、「甲底 + 丙 + 乙」融合一尺一图布局与四项减法、合并涨跌迷你走势列与三档防挤压容器、七组边界降级态、个人盯盘池与历史日期回拨、2–4 本黄金三章并排对照及零竞品污染的立项开书与 `notes-private.json` 隔离交接 |
 
 ## 旧应用的规范与 Reference（只作参照）
 
