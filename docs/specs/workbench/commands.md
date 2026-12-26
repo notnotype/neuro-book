@@ -121,7 +121,7 @@ owners:
 ### 命名与域词表（第一批）
 
 - 格式：内置插件写 `nbook.<domain>.<action>`；`action` 可为复合（如 `go-to-line`）。其它插件写 `<插件 id>.<action>`。
-- 域词表：`view`、`editor`、`edit`、`quick-open`、`settings`、`account`、`project`、`app`、`help`、`feedback`（反馈窗口，[`feedback.messages`](../feedback/messages.md)）、`files`、`roleplay`（扮演场景，实验功能，[`roleplay.trial`](../roleplay/trial.md)）、`history`（版本历史，[`workspace.history`](../workspace/history.md)）、`canon`（planned：世界引擎的作者界面，[`canon.author-ui`](../canon/author-ui.md)）、`plot`（planned：剧情侧的作者界面，[`plot.author-ui`](../plot/author-ui.md)）、`tasks` 与 `notifications`（planned：后台任务与通知中心，[`workbench.background-tasks`](background-tasks.md)、[`workbench.notifications`](notifications.md)）、`agent`（Agent 对话，[`agent.conversation`](../agent/conversation.md)）、`stats`（planned：本机统计视图，[`stats.local`](../stats/local.md)）、`schedule`（planned：日程，[`bots/schedule.md`](../bots/schedule.md)）。本批只用 `editor` / `edit` / `quick-open`；`files` 随资源管理器加入。
+- 域词表：`view`、`editor`、`edit`、`quick-open`、`settings`、`account`、`project`、`export`（作品导出，[`export.book`](../export/export.md)）、`app`、`help`、`feedback`（反馈窗口，[`feedback.messages`](../feedback/messages.md)）、`files`、`roleplay`（扮演场景，实验功能，[`roleplay.trial`](../roleplay/trial.md)）、`history`（版本历史，[`workspace.history`](../workspace/history.md)）、`canon`（planned：世界引擎的作者界面，[`canon.author-ui`](../canon/author-ui.md)）、`plot`（planned：剧情侧的作者界面，[`plot.author-ui`](../plot/author-ui.md)）、`tasks` 与 `notifications`（planned：后台任务与通知中心，[`workbench.background-tasks`](background-tasks.md)、[`workbench.notifications`](notifications.md)）、`agent`（Agent 对话，[`agent.conversation`](../agent/conversation.md)）、`stats`（planned：本机统计视图，[`stats.local`](../stats/local.md)）、`schedule`（planned：日程，[`bots/schedule.md`](../bots/schedule.md)）。本批只用 `editor` / `edit` / `quick-open`；`files` 随资源管理器加入。
 
 ### 命令目录（第一批 · 本批全部交付）
 
@@ -144,6 +144,7 @@ Markdown 的编辑命令（`nbook.edit.bold` 等）见 [`workbench.markdown-edit
 |---|---|---|---|---|---|---|
 | `nbook.project.open` | 打开项目 / Open Project | `{}` | 无 | write | never（整页重新加载会打断 Agent 所在的窗口） | `nbook.projects` 浏览器入口；经命令面板的选择模式选项目或输入目录，行为见 [`runtime.projects`](../runtime/projects.md) 输出第 10 条 |
 | `nbook.project.back-to-shelf` | 回到书架 / Back to Bookshelf | `{}` | 无 | read（只离开当前页面，不改数据） | never（同上） | `nbook.projects` 浏览器入口；本窗口整页导航到 `/`，未保存的修改由编辑器的离开询问保护；工作台的作品下拉、标志、文件菜单与欢迎页执行它（[`ui.workbench-shell`](../ui/workbench-shell.md) 输出 28、29，[`workbench.bookshelf`](bookshelf.md) 输出 19） |
+| `nbook.export.book` | 导出作品… / Export Book… | `{projectId?, chapterId?}` | 无 | read（打开导出对话框） | never（给人看的窗口） | `nbook.export` 浏览器入口；打开指定或当前作品的导出对话框（[`export.book`](../export/export.md) 输出 8） |
 
 ### 命令目录（设置）
 

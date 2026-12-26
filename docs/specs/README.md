@@ -285,6 +285,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：插件市场 | [`site/market.md`](site/market.md) | 发布者名与仓库登记、来源钉住、拉取 Release 收录与自动检查、首发与来源变更的人工批准、撤下下架封禁、外链与副本两种下载模式、索引与签名文件、应急命令行 |
 | 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径 |
 | 扮演：实验版 | [`roleplay/trial.md`](roleplay/trial.md) | 先上线试用的一版：导入文字卡、开局与一回合、按触发词带设定、重来改写分叉、存档读档、整理成章或设定；没有自动记账与世界线 |
+| 作品导出与格式扩展 | [`export/export.md`](export/export.md) | `nbook.export` 的 `export.formats` 开放格式扩展点、书稿顺序与批注私密便签零泄漏净化、内置 EPUB 3 / Markdown / TXT（单文件与分章 ZIP）、四处入口与动态导出对话框 |
 
 ## 待实现规范
 
