@@ -15,8 +15,11 @@ const props = withDefaults(defineProps<{
     loading: boolean;
     formatTime: (at: number) => string;
     runtime?: ExternalRuntime;
+    /** 连 NeuroBook 后端都没问到时的错误码；有值且还没有 `overview` 时不再一直画骨架。 */
+    unreachable?: string | null;
 }>(), {
     runtime: "codex",
+    unreachable: null,
 });
 
 const emit = defineEmits<{
@@ -46,7 +49,7 @@ function onFocusOut(event: FocusEvent): void {
             <span class="codex-usage-popover__title">{{ title }}</span>
             <IconButton size="sm" :icon-class="loading ? 'i-lucide-refresh-cw animate-spin motion-reduce:animate-none' : 'i-lucide-refresh-cw'" :aria-busy="loading" :title="text('externalChats.usage.refresh')" :aria-label="text('externalChats.usage.refresh')" data-codex-usage-refresh @click="emit('refresh')" />
         </div>
-        <CodexUsage :overview="overview" :format-time="formatTime" :runtime="runtime" />
+        <CodexUsage :overview="overview" :loading="loading" :unreachable="unreachable" :format-time="formatTime" :runtime="runtime" />
     </div>
 </template>
 

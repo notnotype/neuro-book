@@ -13,9 +13,9 @@
 
 ## 状态
 
-- 还没取到（`overview` 为 null）：一条骨架，高度同真的一条。
+- 还没取到且仍在查询（`overview` 为 null、`unreachable` 为空且 `loading !== false`）：一条骨架，高度同真的一条。
 - 取到了：用到八成是警告色，用满是危险色，条与百分比一起变。换数值时进度条消费 `Progress` 内置过渡。
-- 没有取到、这个账号没有套餐额度、用 API 密钥或 Google Cloud 按量计费：各写一句话，不画条。
+- 后端未连通（`unreachable` 非空）、引擎本身不可用或未登录（`overview.failure` 非空）、没有取到、这个账号没有套餐额度、用 API 密钥或 Google Cloud 按量计费：各写对应的一句话，不画条，也不伪装成“没有给出额度”或一直停在骨架。
 
 重新取的时候留着旧的数值，由调用方在刷新按钮上表示在取。没有禁用与只读。
 
@@ -24,11 +24,15 @@
 ```ts
 type Props = {
     /** 引擎全貌里用到的几样；还没取到时为 null。必填、受控。 */
-    overview: Pick<CodexOverview, "usage" | "account" | "at"> | null;
+    overview: (Pick<CodexOverview, "usage" | "account" | "at"> & {readonly failure?: ChatFailure | null}) | null;
     /** 时刻写成月日时分。必填。 */
     formatTime: (at: number) => string;
     /** 所属外部引擎，缺省 `"codex"`。 */
     runtime?: ExternalRuntime;
+    /** 是否正在查询；传 `false` 且 `overview` 为 null 时按读取失败提示，不继续画骨架。 */
+    loading?: boolean;
+    /** 连 NeuroBook 后端都没问到时的错误码，缺省 `null`。 */
+    unreachable?: string | null;
 };
 ```
 

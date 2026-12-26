@@ -9,14 +9,16 @@ import {computed, effectScope, shallowRef, watch} from "vue";
 import type {ComputedRef, Ref, ShallowRef} from "vue";
 
 import {createAgentContext} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentSessionListItem, AgentViewAction, AgentWelcomeView, AvailabilityView, JsonValue, MessageView, SessionPanelFilter} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentSessionListItem, AgentViewAction, AgentWelcomeView, AvailabilityView, JsonValue, MessageView, PromptAttachment, SessionPanelFilter} from "@notnotype/nb-agent-ui";
+import {findPromptLinks} from "@notnotype/nb-markdown";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {CHAT_TEXT_LIMIT, externalRuntimes, resolveRuntime} from "../shared/external-chats";
-import type {ChatFailure, ChatFailureCode, ChatItem, ChatRecordItem, externalChatsContract, ExternalRuntime, RuntimePick} from "../shared/external-chats";
+import {ATTACHMENT_LIMIT_BYTES} from "../shared/attachments";
+import {CHAT_IMAGE_LIMIT, CHAT_TEXT_LIMIT, EXTERNAL_MEDIA_SCHEME, externalRuntimes, resolveRuntime} from "../shared/external-chats";
+import type {ChatFailure, ChatFailureCode, ChatImageAttachment, ChatItem, ChatRecordItem, externalChatsContract, ExternalRuntime, RuntimePick} from "../shared/external-chats";
 import {agentText} from "../shared/text";
 import {createCodexStatus} from "./codex-status";
 import type {CodexStatus} from "./codex-status";
@@ -56,9 +58,13 @@ const NO_PICK: RuntimePick = {model: null, effort: null};
 /** 改程序位置能解决的失败：提示里给“填写程序位置”。 */
 const LOCATABLE: ReadonlySet<ChatFailureCode> = new Set(["not-installed", "invalid-path", "start-failed"]);
 
+const DRAFT_SCOPE_CHECK = /^draft-[A-Za-z0-9_-]{8,80}$/u;
+const MEDIA_PREFIX = `${EXTERNAL_MEDIA_SCHEME}://`;
+
 export interface ExternalDraftState {
     readonly runtime: ExternalRuntime;
     readonly picks: Partial<Record<ExternalRuntime, RuntimePick>>;
+    readonly draftScope?: string;
 }
 
 export interface ExternalChatsDeps {
@@ -75,8 +81,14 @@ export interface ExternalChatsDeps {
     readonly recent: {read(): Promise<string | null>; write(chat: string | null): void};
     /** 单引擎旧入口：新对话选好、还没发出去的 Codex 模型与思考等级；提供 `draftState` 时以 `draftState` 为准。 */
     readonly pick: {read(): Promise<RuntimePick | null>; write(pick: RuntimePick | null): void};
-    /** 双引擎新对话状态：记住上次选中的引擎与每个引擎未发出去的模型、思考等级。 */
+    /** 双引擎新对话状态：记住上次选中的引擎、各引擎未发出去的模型与思考等级、以及新对话图片暂存域。 */
     readonly draftState?: {read(): Promise<Partial<ExternalDraftState> | null>; write(state: ExternalDraftState): void};
+    /** 上传与清理外部对话的图片附件；未提供时添加图片按不可用报错。 */
+    readonly attachments?: {
+        upload(scope: string, file: File): Promise<{readonly ok: true; readonly value: ChatImageAttachment} | {readonly ok: false; readonly code: string}>;
+        removeDraft?(scope: string, file: string): Promise<void>;
+    };
+    readonly newId?: () => string;
     readonly copy: (text: string) => void;
     readonly openLink: (href: string) => void;
     readonly openAddress: (address: string) => void;
@@ -260,10 +272,25 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const stopRequestedAt = shallowRef<number | null>(null);
     let sending = false;
     const draft = shallowRef({text: "", version: 0});
+    /** 同步镜像最新草稿文字供响应式图片检测使用，不改动 `draft.value` 引用以免编辑器重载光标。 */
+    const liveDraftText = shallowRef("");
     const wizardState = shallowRef<JsonValue | undefined>(undefined);
     let draftText = "";
     /** 用户选过或写过：晚到的“上次开着的那一场”与存着的草稿不再盖上来。 */
     let touched = false;
+    const newId = deps.newId ?? (() => crypto.randomUUID());
+    const makeDraftScope = (): string => `draft-${newId()}`;
+    let draftScope = makeDraftScope();
+
+    interface Uploading {
+        readonly localId: string;
+        readonly scope: string;
+        readonly file: File;
+        state: "uploading" | "failed" | "ready";
+        error?: string;
+        uploaded?: ChatImageAttachment;
+    }
+    const uploads = shallowRef<ReadonlyMap<string, Uploading>>(new Map());
 
     const runtimeOf = (chatId: string): ExternalRuntime => chats.value.find((chat) => chat.id === chatId)?.runtime ?? "codex";
 
@@ -275,7 +302,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         }
         target.reading = true;
         try {
-            do {
+            for (;;) {
                 target.again = false;
                 for (let done = false; !done;) {
                     const page = await remote.read({chat: target.id, after: target.transcript.lastSeq()});
@@ -288,9 +315,22 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     for (const record of page.value.items) target.transcript.apply(record);
                     done = page.value.done;
                 }
-            } while (target.again);
-            for (const record of target.waiting) target.transcript.apply(record);
-            target.waiting = null;
+                if (target.again) continue;
+                const buffered = (target.waiting ?? []).toSorted((a, b) => a.seq - b.seq);
+                let gap = false;
+                for (const record of buffered) {
+                    if (record.seq <= target.transcript.lastSeq()) continue;
+                    if (record.seq > target.transcript.lastSeq() + 1) {
+                        gap = true;
+                        break;
+                    }
+                    target.transcript.apply(record);
+                }
+                if (!gap) {
+                    target.waiting = null;
+                    break;
+                }
+            }
             target.state.value = "ready";
             target.version.value += 1;
         } finally {
@@ -299,15 +339,29 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     };
     const load = async (target: Open): Promise<void> => {
         target.state.value = "loading";
-        // 先订阅再读：反过来，两步之间写下的会漏掉。
+        // 先订阅再读：反过来，两步之间写下的会漏掉。遇到跳号转入暂存并补读中间漏掉的一段。
         const subscription = await remote.events.log.subscribe({chat: target.id}, (record) => {
             if (target.waiting !== null) {
                 target.waiting.push(record);
                 return;
             }
+            if (record.seq > target.transcript.lastSeq() + 1) {
+                target.waiting = [record];
+                void catchUp(target);
+                return;
+            }
             target.transcript.apply(record);
             target.version.value += 1;
-        }, {onResync: () => void catchUp(target)});
+        }, {
+            onResync: () => void catchUp(target),
+            onEnd: (reason) => {
+                if (stopped || open.value !== target) return;
+                if (reason !== "server-restarted") {
+                    target.state.value = "failed";
+                    deps.report("external-chat-stream-ended", `${target.id}: ${String(reason)}`);
+                }
+            },
+        });
         if (!subscription.ok) {
             if (stopped) return;
             if (open.value === target) target.state.value = "failed";
@@ -333,12 +387,27 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     };
     const noteDraft = (value: string): void => {
         draftText = value;
+        liveDraftText.value = value;
         unsaved = {chat: selected.value ?? NEW_DRAFT, text: value};
         cancelSave ??= deps.schedule(flushDraft, DRAFT_SAVE_DELAY_MS);
     };
     const setDraft = (value: string): void => {
         draftText = value;
+        liveDraftText.value = value;
         draft.value = {text: value, version: draft.value.version + 1};
+    };
+
+    const adoptDraftScopeFromText = (value: string): void => {
+        for (const link of findPromptLinks(value)) {
+            if (!link.image || !link.destination.startsWith(MEDIA_PREFIX)) continue;
+            const rest = link.destination.slice(MEDIA_PREFIX.length);
+            const slash = rest.indexOf("/");
+            const candidate = slash < 0 ? "" : rest.slice(0, slash);
+            if (DRAFT_SCOPE_CHECK.test(candidate)) {
+                draftScope = candidate;
+                return;
+            }
+        }
     };
 
     /** 换到一场对话；null 是新对话。`keepDraft`：刚从新对话里发出第一句，输入框里的字还没交出去。 */
@@ -349,6 +418,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         notice.value = null;
         stopRequestedAt.value = null;
         wizardState.value = undefined;
+        if (!keepDraft) uploads.value = new Map();
         const target: Open | null = id === null ? null : {
             id,
             transcript: createChatTranscript(failureTextFor(() => chats.value.find((chat) => chat.id === id)?.runtime ?? draftRuntime.value)),
@@ -370,7 +440,10 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (keepDraft) return;
         setDraft("");
         void deps.drafts.read(id ?? NEW_DRAFT).then((value) => {
-            if (value !== null && value !== "" && open.value === target && draftText === "") setDraft(value);
+            if (value !== null && value !== "" && open.value === target && draftText === "") {
+                if (id === null) adoptDraftScopeFromText(value);
+                setDraft(value);
+            }
         });
     }
 
@@ -401,7 +474,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 const value = current[engine];
                 if (value.model !== null || value.effort !== null) picks[engine] = value;
             }
-            deps.draftState.write({runtime: draftRuntime.value, picks});
+            deps.draftState.write({runtime: draftRuntime.value, picks, draftScope});
         }
     };
 
@@ -461,24 +534,138 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (changing.value === mine) changing.value = null;
     };
 
+    // ─── 图片附件与发图门禁 ─────────────────────────────────────────────
+
+    const hasDraftImages = computed(() => findPromptLinks(liveDraftText.value).some((link) => link.image && link.destination.startsWith(MEDIA_PREFIX)));
+    const activeModelSupportsImages = computed((): boolean => {
+        const list = models.value;
+        if (list.length === 0) return true;
+        const currentId = resolvedPick.value.model;
+        const matched = currentId === null ? list[0] : list.find((model) => model.id === currentId);
+        return (matched ?? list[0])?.supportsImages !== false;
+    });
+    const imageBlockedReason = computed((): TextRef | null => (
+        hasDraftImages.value && !activeModelSupportsImages.value
+            ? agentText("externalChats.imageUnsupportedNotice", {agent: EXTERNAL_RUNTIME_META[activeRuntime.value].name})
+            : null
+    ));
+
+    const attachmentErrorText = (code: string): string => {
+        switch (code) {
+            case "too-large": return say("externalChats.attachment.tooLarge");
+            case "unsupported-image": return say("externalChats.attachment.unsupported");
+            case "invalid-image": return say("externalChats.attachment.invalid");
+            default: return say("externalChats.attachment.failed", {code});
+        }
+    };
+
+    const setUpload = (entry: Uploading): void => {
+        uploads.value = new Map(uploads.value).set(entry.localId, entry);
+    };
+
+    const startUpload = async (localId: string, file: File): Promise<void> => {
+        touched = true;
+        const targetChat = selected.value;
+        const targetScope = targetChat ?? draftScope;
+        const inTextLinks = findPromptLinks(draftText).filter((link) => link.image && link.destination.startsWith(MEDIA_PREFIX));
+        const inTextUris = new Set(inTextLinks.map((link) => link.destination));
+        const pendingCount = [...uploads.value.values()].filter((item) => (
+            item.localId !== localId
+            && (item.state === "uploading" || (item.state === "ready" && item.uploaded !== undefined && !inTextUris.has(item.uploaded.uri)))
+        )).length;
+        if (inTextLinks.length + pendingCount >= CHAT_IMAGE_LIMIT) {
+            setUpload({localId, scope: targetScope, file, state: "failed", error: say("externalChats.attachment.tooMany", {max: CHAT_IMAGE_LIMIT})});
+            return;
+        }
+        if (file.size > ATTACHMENT_LIMIT_BYTES) {
+            setUpload({localId, scope: targetScope, file, state: "failed", error: say("externalChats.attachment.tooLarge")});
+            return;
+        }
+        if (deps.attachments === undefined) {
+            setUpload({localId, scope: targetScope, file, state: "failed", error: attachmentErrorText("unavailable")});
+            return;
+        }
+        const pending: Uploading = {localId, scope: targetScope, file, state: "uploading"};
+        setUpload(pending);
+        const result = await deps.attachments.upload(targetScope, file);
+        if (stopped || selected.value !== targetChat || uploads.value.get(localId) !== pending) {
+            if (result.ok && targetScope.startsWith("draft-") && !draftText.includes(result.value.uri)) {
+                const name = result.value.uri.slice(result.value.uri.lastIndexOf("/") + 1);
+                if (name !== "") void deps.attachments.removeDraft?.(targetScope, name);
+            }
+            return;
+        }
+        if (result.ok) {
+            setUpload({...pending, state: "ready", uploaded: result.value});
+            if (targetChat === null) persistDraftState();
+        } else {
+            setUpload({...pending, state: "failed", error: attachmentErrorText(result.code)});
+        }
+    };
+
+    const removeUpload = (localId: string): void => {
+        const entry = uploads.value.get(localId);
+        if (entry === undefined) return;
+        const next = new Map(uploads.value);
+        next.delete(localId);
+        uploads.value = next;
+        if (entry.uploaded !== undefined && entry.scope.startsWith("draft-") && !draftText.includes(entry.uploaded.uri)) {
+            const name = entry.uploaded.uri.slice(entry.uploaded.uri.lastIndexOf("/") + 1);
+            if (name !== "") void deps.attachments?.removeDraft?.(entry.scope, name);
+        }
+    };
+
     // ─── 动作 ───────────────────────────────────────────────────────────
 
     const failed = (key: "externalChats.sendFailed" | "externalChats.actionFailed", code: string): TextRef => {
         if (code === "agent-stopping") return agentText("externalChats.stopping");
         if (code === "project-not-found") return agentText("externalChats.projectGone");
+        if (code === "invalid-attachment") return agentText("externalChats.invalidAttachment");
+        if (code === "write-failed") return agentText("externalChats.writeFailed");
         return agentText(key, {code});
     };
-    /** 发出去的话确认受理了才清输入框：没成时字还在。 */
+    /** 发出去的话确认受理了才清输入框：没成时字与图片都在。 */
     const send = async (value: string): Promise<void> => {
         if (sending || value.trim() === "") return;
         if (value.length > CHAT_TEXT_LIMIT) {
             notice.value = agentText("conversation.reject.inputTooLarge");
             return;
         }
+        if (imageBlockedReason.value !== null) {
+            notice.value = imageBlockedReason.value;
+            return;
+        }
+        const byUri = new Map<string, ChatImageAttachment>();
+        for (const entry of uploads.value.values()) {
+            if (entry.state === "ready" && entry.uploaded !== undefined) byUri.set(entry.uploaded.uri, entry.uploaded);
+        }
+        const attachments: ChatImageAttachment[] = findPromptLinks(value)
+            .filter((link) => link.image && link.destination.startsWith(MEDIA_PREFIX))
+            .map((link) => {
+                const known = byUri.get(link.destination);
+                return known === undefined
+                    ? {uri: link.destination, from: link.start, to: link.end}
+                    : {
+                        uri: known.uri,
+                        ...(known.name === undefined ? {} : {name: known.name}),
+                        ...(known.mime === undefined ? {} : {mime: known.mime}),
+                        ...(known.bytes === undefined ? {} : {bytes: known.bytes}),
+                        ...(known.width === undefined ? {} : {width: known.width}),
+                        ...(known.height === undefined ? {} : {height: known.height}),
+                        from: link.start,
+                        to: link.end,
+                    };
+            });
+        if (attachments.length > CHAT_IMAGE_LIMIT) {
+            notice.value = agentText("externalChats.attachment.tooMany", {max: CHAT_IMAGE_LIMIT});
+            return;
+        }
         sending = true;
         notice.value = null;
         try {
             const before = open.value;
+            const startedFromNew = selected.value === null;
+            const usedDraftScope = attachments.some((item) => item.uri.startsWith(`${MEDIA_PREFIX}${draftScope}/`));
             let chat = selected.value;
             if (chat === null) {
                 const engine = draftRuntime.value;
@@ -494,15 +681,24 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 if (open.value === before) {
                     await refresh();
                     select(chat, {keepDraft: true});
-                    deps.drafts.write(NEW_DRAFT, "");
                 }
             }
-            const sent = await remote.send({chat, text: value});
-            if (selected.value !== chat) return;
+            const sent = await remote.send({chat, text: value, ...(attachments.length === 0 ? {} : {attachments})});
             if (!sent.ok) {
-                notice.value = failed("externalChats.sendFailed", sent.code);
+                if (startedFromNew && selected.value === chat) {
+                    deps.drafts.write(chat, value);
+                    deps.drafts.write(NEW_DRAFT, "");
+                }
+                if (selected.value === chat) notice.value = failed("externalChats.sendFailed", sent.code);
                 return;
             }
+            if (startedFromNew) deps.drafts.write(NEW_DRAFT, "");
+            if (usedDraftScope) {
+                draftScope = makeDraftScope();
+                persistDraftState();
+            }
+            if (selected.value !== chat) return;
+            uploads.value = new Map();
             setDraft("");
             noteDraft("");
             flushDraft();
@@ -514,10 +710,13 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         const result = await work;
         if (!result.ok) deps.notify(failed("externalChats.actionFailed", result.code));
     };
+    const textOfUserMessage = (message: MessageView): string => (
+        message.kind === "user" ? message.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("\n") : ""
+    );
     const messageText = (id: string): string => {
         const message = messages.value.find((candidate) => candidate.id === id);
-        if (message?.kind === "assistant") return message.text;
-        return message?.kind === "user" ? message.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("\n") : "";
+        if (message === undefined) return "";
+        return message.kind === "assistant" ? message.text : textOfUserMessage(message);
     };
     const toolText = (id: string): string => {
         const call = messages.value.flatMap((message) => (message.kind === "assistant" ? message.toolCalls : [])).find((candidate) => candidate.id === id);
@@ -543,6 +742,13 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 noteDraft(action.text);
                 return;
             case "composer.fill": touched = true; setDraft(action.text); noteDraft(action.text); return;
+            case "composer.attachmentAdded": void startUpload(action.localId, action.file); return;
+            case "composer.attachmentRetry": {
+                const entry = uploads.value.get(action.localId);
+                if (entry !== undefined) void startUpload(action.localId, entry.file);
+                return;
+            }
+            case "composer.attachmentRemoved": removeUpload(action.localId); return;
             case "composer.submit": touched = true; void send(action.text); return;
             case "composer.stop":
                 if (selected.value === null || stopRequestedAt.value !== null) return;
@@ -603,21 +809,49 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         return say(phase === "requesting" ? "conversation.phase.requesting" : phase === "tools" ? "conversation.phase.tools" : "conversation.phase.streaming");
     });
 
+    const recall = computed((): string[] => {
+        const list = messages.value;
+        const seen = new Set<string>();
+        for (let index = list.length - 1; index >= 0 && seen.size < RECALL_LIMIT; index -= 1) {
+            const message = list[index]!;
+            if (message.kind !== "user") continue;
+            const text = textOfUserMessage(message);
+            if (text !== "") seen.add(text);
+        }
+        return [...seen];
+    });
+
+    const attachmentStates = computed((): PromptAttachment[] => [...uploads.value.values()].map((entry) => (
+        entry.state === "ready"
+            ? {localId: entry.localId, state: "ready" as const, target: entry.uploaded!.uri}
+            : entry.state === "failed"
+                ? {localId: entry.localId, state: "failed" as const, error: entry.error ?? ""}
+                : {localId: entry.localId, state: "uploading" as const}
+    )));
+
     const ctx = computed((): AgentConversationContext => {
         const target = open.value;
         const since = running.value;
         const waiting = approvals.value.length > 0;
         const idle = since === null;
         const meta = EXTERNAL_RUNTIME_META[activeRuntime.value];
-        const seen = new Set<string>();
-        for (const message of messages.value.toReversed()) {
-            if (message.kind === "user" && seen.size < RECALL_LIMIT) seen.add(messageText(message.id));
-        }
+        const activeNotice = notice.value ?? imageBlockedReason.value;
         return createAgentContext({
             session: target === null ? null : {id: target.id, title: item.value?.title ?? "", summary: "", profileName: meta.name, profileIcon: meta.icon, archived: item.value?.archived === true, summaryState: "idle"},
             availability: availability.value,
-            // 触发菜单、命令都不给：`@`、`$`、`/` 照原样发给外部引擎。
-            interaction: {canSend: true, canStop: true, canAnswer: true, triggers: [], commands: [], placement: "wizard", canCreate: true, canChangeRuntime: blocked.value === null, canManageModels: true},
+            // 触发菜单、命令都不给：`@`、`$`、`/` 照原样发给外部引擎；图片附件支持粘贴、拖拽与选择。
+            interaction: {
+                canSend: true,
+                canStop: true,
+                canAnswer: true,
+                canRegisterImages: true,
+                triggers: [],
+                commands: [],
+                placement: "wizard",
+                canCreate: true,
+                canChangeRuntime: blocked.value === null,
+                canManageModels: true,
+            },
             run: idle ? {} : {status: stopRequestedAt.value !== null ? "stopping" : waiting ? "waiting" : "running", phase: phaseText.value, startedAt: since},
             messages: messages.value,
             ...(target === null ? {} : {runSpans: target.transcript.runSpans()}),
@@ -626,12 +860,14 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             ...(stopRequestedAt.value === null ? {} : {stopRequestedAt: stopRequestedAt.value}),
             composer: {
                 draft: draft.value,
-                recall: [...seen],
-                models: models.value.map(({id, name}) => ({key: id, label: name, supportsImages: true})),
+                recall: recall.value,
+                attachments: attachmentStates.value,
+                models: models.value.map(({id, name, supportsImages}) => ({key: id, label: name, supportsImages: supportsImages !== false})),
                 modelKey: resolvedPick.value.model,
                 thinkingLevels: [...models.value.find(({id}) => id === resolvedPick.value.model)?.efforts ?? []],
                 thinking: resolvedPick.value.effort,
-                ...(notice.value === null ? {} : {notice: notice.value}),
+                ...(imageBlockedReason.value === null ? {} : {sendBlockedReason: imageBlockedReason.value}),
+                ...(activeNotice === null ? {} : {notice: activeNotice}),
             },
             now: now.value,
         });
@@ -669,6 +905,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             refresh(),
         ]);
         if (!runtimeDecided && isRuntime(savedState?.runtime)) draftRuntime.value = savedState.runtime;
+        if (!touched && typeof savedState?.draftScope === "string" && DRAFT_SCOPE_CHECK.test(savedState.draftScope)) {
+            draftScope = savedState.draftScope;
+        }
         const nextPicks = {...draftPicks.value};
         if (!pickDecided.codex) {
             const storedCodex = savedState?.picks?.codex ?? legacyPicked;
@@ -681,7 +920,10 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (!touched) {
             const matched = last === null ? undefined : chats.value.find((chat) => chat.id === last);
             if (matched !== undefined) select(matched.id);
-            else if (saved !== null && saved !== "") setDraft(saved);
+            else if (saved !== null && saved !== "") {
+                adoptDraftScopeFromText(saved);
+                setDraft(saved);
+            }
         }
         currentStatus.value.ensure();
     };
@@ -765,7 +1007,12 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 flushDraft();
                 open.value?.release();
             }, {once: true});
-            const subscription = await remote.events.changed.subscribe({}, () => void refresh(), {onResync: () => void refresh()});
+            const subscription = await remote.events.changed.subscribe({}, () => void refresh(), {
+                onResync: () => void refresh(),
+                onEnd: (reason) => {
+                    if (!stopped && reason !== "server-restarted") deps.report("external-chats-stream-ended", String(reason));
+                },
+            });
             if (!subscription.ok) {
                 if (stopped) return;
                 deps.report("external-chats-subscribe-failed", subscription.code);

@@ -6,10 +6,10 @@
  */
 
 import {agentRef} from "@notnotype/nb-agent-ui";
-import type {AssistantMessageView, JsonValue, MessageView, RunSpanView, ToolCallView} from "@notnotype/nb-agent-ui";
+import type {AssistantMessageView, ContentBlockView, JsonValue, MessageView, RunSpanView, ToolCallView, ToolResultImageView} from "@notnotype/nb-agent-ui";
 import type {Text} from "@notnotype/nb-ui/text";
 
-import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatRecordItem, TurnOutcome} from "../shared/external-chats";
+import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatRecordItem, ChatToolImage, TurnOutcome} from "../shared/external-chats";
 import {agentText} from "../shared/text";
 import {displayToolName} from "./approval-view";
 import {toolFailureText} from "./tool-failure-text";
@@ -38,6 +38,16 @@ const NOT_APPROVED: Readonly<Record<Exclude<ApprovalOutcome, "allowed">, Text>> 
     disabled: agentText("externalChats.approval.disabled"),
 };
 
+const toViewImages = (images: readonly ChatToolImage[] | undefined): readonly ToolResultImageView[] | undefined => (
+    images === undefined || images.length === 0
+        ? undefined
+        : images.map((image) => ({
+            locator: image.uri,
+            mimeType: image.mime,
+            ...(image.name === undefined ? {} : {name: image.name}),
+        }))
+);
+
 /** `failureText`：一轮为什么出错，写给用户的一句。 */
 export function createChatTranscript(failureText: (failure: ChatFailure) => string): ChatTranscript {
     let messages: MessageView[] = [];
@@ -50,9 +60,18 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
     let current: number | null = null;
     /** 每个工具条目在哪条消息里。一轮结束之后还会用到：审批的结局可能写在结束之后。 */
     const callAt = new Map<string, number>();
-    /** 当前消息的文字、思考各来自哪个条目：增量接在后面，全文整个换掉。 */
+    /** 当前消息的文字来自哪个条目；`textAt` 与 `thoughtAt` 记录本轮每个条目归属的消息下标，迟到的全文替换不会另起重复气泡。 */
     let textItem: string | null = null;
-    const thoughts = new Map<string, string>();
+    const textAt = new Map<string, number>();
+    const thoughtAt = new Map<string, number>();
+    const thoughtsByMessage = new Map<number, Map<string, string>>();
+
+    const clearTurnItems = (): void => {
+        textItem = null;
+        textAt.clear();
+        thoughtAt.clear();
+        thoughtsByMessage.clear();
+    };
 
     const patch = (index: number, change: (message: AssistantMessageView) => AssistantMessageView): void => {
         const message = messages[index];
@@ -68,7 +87,6 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
         messages = [...messages, {kind: "assistant", id, timestamp: at, status: "streaming", text: "", thinking: "", model, toolCalls: [], contentOmitted: false}];
         current = messages.length - 1;
         textItem = null;
-        thoughts.clear();
         return current;
     };
     /** 这个条目该写进哪条消息；`fits` 看当前消息接不接得住。 */
@@ -88,15 +106,29 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
     };
 
     const writeText = (item: string, at: number, change: (before: string) => string): void => {
-        const index = messageFor(item, at, (message) => textItem === item || (textItem === null && message.toolCalls.length === 0));
-        textItem = item;
+        let index = textAt.get(item);
+        if (index === undefined) {
+            index = messageFor(item, at, (message) => textItem === null && message.toolCalls.length === 0);
+            textAt.set(item, index);
+            if (current === index) textItem = item;
+        }
         patch(index, (message) => ({...message, text: change(message.text)}));
         phase = "streaming";
     };
     const writeThought = (item: string, at: number, change: (before: string) => string): void => {
-        const index = messageFor(item, at, (message) => thoughts.has(item) || (textItem === null && message.toolCalls.length === 0));
-        thoughts.set(item, change(thoughts.get(item) ?? ""));
-        patch(index, (message) => ({...message, thinking: [...thoughts.values()].join("\n\n")}));
+        let index = thoughtAt.get(item);
+        if (index === undefined) {
+            index = messageFor(item, at, (message) => textItem === null && message.toolCalls.length === 0);
+            thoughtAt.set(item, index);
+        }
+        let bucket = thoughtsByMessage.get(index);
+        if (bucket === undefined) {
+            bucket = new Map();
+            thoughtsByMessage.set(index, bucket);
+        }
+        bucket.set(item, change(bucket.get(item) ?? ""));
+        const thinking = [...bucket.values()].filter((part) => part !== "").join("\n\n");
+        patch(index, (message) => ({...message, thinking}));
         phase = "streaming";
     };
 
@@ -110,19 +142,35 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
         if (current === null && outcome !== "completed") open(`end-${String(last)}`, at);
         if (current !== null && failure !== undefined) patch(current, (message) => ({...message, error: failureText(failure)}));
         settleCurrent(STATUS_OF[outcome]);
+        clearTurnItems();
         spans = spans.map((span) => (span.to === null ? {from: span.from, to: at} : span));
         since = null;
     };
 
     const applyEvent = (event: ChatEvent, at: number): void => {
         switch (event.type) {
-            case "user":
+            case "user": {
                 current = null;
-                messages = [...messages, {kind: "user", id: `user-${String(last)}`, timestamp: at, intent: "normal", blocks: [{kind: "text", text: event.text}], contentOmitted: false}];
+                clearTurnItems();
+                const extraBlocks: ContentBlockView[] = (event.attachments ?? [])
+                    .filter((attachment) => !event.text.includes(attachment.uri))
+                    .map((attachment) => ({
+                        kind: "attachment" as const,
+                        locator: attachment.uri,
+                        name: attachment.name ?? "image",
+                        mimeType: attachment.mime ?? "image/png",
+                        bytes: attachment.bytes ?? 0,
+                    }));
+                const blocks: ContentBlockView[] = [
+                    ...(event.text === "" && extraBlocks.length > 0 ? [] : [{kind: "text" as const, text: event.text}]),
+                    ...extraBlocks,
+                ];
+                messages = [...messages, {kind: "user", id: `user-${String(last)}`, timestamp: at, intent: "normal", blocks, contentOmitted: false}];
                 spans = [...spans, {from: at, to: null}];
                 since = at;
                 phase = "requesting";
                 return;
+            }
             case "turn-started":
                 model = event.model ?? "";
                 return;
@@ -142,10 +190,18 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
             case "tool-result":
                 updateCall(event.item, (call) => {
                     const failure = event.ok || event.code === undefined ? undefined : toolFailureText({code: event.code, status: "error"});
+                    const images = toViewImages(event.images);
                     return {
                         ...call,
                         status: call.status === "denied" ? "denied" : event.ok ? "success" : "error",
-                        ...(event.ok ? {result: {text: event.text, truncated: event.truncated === true, ...(event.details === undefined ? {} : {details: event.details as JsonValue})}} : {error: event.text}),
+                        ...(event.ok ? {
+                            result: {
+                                text: event.text,
+                                truncated: event.truncated === true,
+                                ...(event.details === undefined ? {} : {details: event.details as JsonValue}),
+                                ...(images === undefined ? {} : {images}),
+                            },
+                        } : {error: event.text}),
                         ...(event.code === undefined ? {} : {code: event.code}),
                         ...(failure === undefined || call.status === "denied" ? {} : {failure}),
                     };
@@ -153,8 +209,22 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
                 phase = "requesting";
                 return;
             case "tool-finished":
-                // NeuroBook 的工具以 `tool-result` 为准，它带真实的结果；这里只收 Codex 自带的工具。
-                updateCall(event.item, (call) => (call.status !== "running" ? call : {...call, status: event.ok ? "success" : "error", ...(event.ok ? {result: {text: event.text, truncated: false}} : {error: event.text})}));
+                // NeuroBook 的工具以 `tool-result` 为准，它带真实的结果；这里只收引擎自带的工具。
+                updateCall(event.item, (call) => {
+                    if (call.status !== "running") return call;
+                    const images = toViewImages(event.images);
+                    return {
+                        ...call,
+                        status: event.ok ? "success" : "error",
+                        ...(event.ok ? {
+                            result: {
+                                text: event.text,
+                                truncated: event.truncated === true,
+                                ...(images === undefined ? {} : {images}),
+                            },
+                        } : {error: event.text}),
+                    };
+                });
                 phase = "requesting";
                 return;
             case "approval": {

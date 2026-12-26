@@ -26,6 +26,7 @@ export function codexUsagePopover(
                 runtime: runtimeOf(),
                 overview: current.overview.value,
                 loading: current.loading.value,
+                unreachable: current.unreachable.value,
                 formatTime,
                 onRefresh: () => void current.load(),
                 // Esc 时焦点回输入框；焦点离开弹层时已在别处，不抢。

@@ -97,7 +97,7 @@
         },
         "externalApprovalMode": {
             "title": "When they want to write",
-            "description": "When asking, a card waits for your answer",
+            "description": "Applies only to changes made with NeuroBook's tools; commands the program runs itself are not gated here",
             "choices": {
                 "yolo": {
                     "title": "Never ask"
@@ -1264,7 +1264,17 @@
         "actionFailed": "That didn't work ({{code}})",
         "stopping": "NeuroBook is shutting down",
         "projectGone": "This work is no longer on the bookshelf",
+        "invalidAttachment": "An image attachment is missing or unsupported; remove and add it again",
+        "writeFailed": "Couldn't save the conversation to disk; check disk space and try again",
+        "imageUnsupportedNotice": "The selected model in {{agent}} can't view images; pick another model or remove the images",
         "otherProject": "This conversation belongs to another work; open the file there",
+        "attachment": {
+            "tooLarge": "Each image must be 25 MB or smaller",
+            "unsupported": "Only PNG, JPEG, GIF and WebP images are supported",
+            "invalid": "The image is damaged or exceeds the dimension limit",
+            "tooMany": "You can attach at most {{max}} images at once",
+            "failed": "Couldn't attach the image ({{code}})"
+        },
         "archived": "Archived",
         "restore": "Restore",
         "removeTitle": "Delete “{{title}}”?",
@@ -1317,6 +1327,14 @@
             "start-failed": {
                 "title": "{{agent}} did not start",
                 "message": "Try again; if that doesn't help, update {{agent}}, or check the program location if you set one."
+            },
+            "image-unsupported": {
+                "title": "This engine or model can't view images",
+                "message": "Pick a model that supports images, or remove the images before sending."
+            },
+            "project-unavailable": {
+                "title": "The work folder for this conversation wasn't found",
+                "message": "The folder is no longer there. Update its location on the bookshelf and try again, or start a new conversation."
             },
             "failed": {
                 "title": "{{agent}} ran into an error",

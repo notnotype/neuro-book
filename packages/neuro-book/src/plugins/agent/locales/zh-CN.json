@@ -97,7 +97,7 @@
         },
         "externalApprovalMode": {
             "title": "它们要写入时",
-            "description": "先问时会弹出来等你点头",
+            "description": "只管经 NeuroBook 工具的改动；外部程序自己运行的命令不经这里审批",
             "choices": {
                 "yolo": {
                     "title": "都放手"
@@ -1264,7 +1264,17 @@
         "actionFailed": "没有成功（{{code}}）",
         "stopping": "NeuroBook 正在关闭",
         "projectGone": "这部作品已经不在书架上",
+        "invalidAttachment": "图片附件已失效或不支持，移除后重新添加再发",
+        "writeFailed": "对话记录没有写进磁盘，请检查磁盘空间后再发",
+        "imageUnsupportedNotice": "{{agent}} 当前所选模型不支持看图，请换模型或移除图片后再发",
         "otherProject": "这场对话属于另一部作品，在那边才能打开这个文件",
+        "attachment": {
+            "tooLarge": "单张图片不能超过 25 MB",
+            "unsupported": "只支持 PNG、JPEG、GIF、WebP 图片",
+            "invalid": "图片已损坏或尺寸超出限制",
+            "tooMany": "一次最多添加 {{max}} 张图片",
+            "failed": "添加图片没有成功（{{code}}）"
+        },
         "archived": "已归档",
         "restore": "恢复",
         "removeTitle": "删除「{{title}}」？",
@@ -1317,6 +1327,14 @@
             "start-failed": {
                 "title": "{{agent}} 没有启动成功",
                 "message": "重试一次；还不行就更新 {{agent}}，自己填过程序位置的再核对一下。"
+            },
+            "image-unsupported": {
+                "title": "当前引擎或模型不支持看图",
+                "message": "换一个支持看图的模型，或移除图片后再发。"
+            },
+            "project-unavailable": {
+                "title": "找不到这场对话绑定的作品文件夹",
+                "message": "作品文件夹已不在原处。到书架更新作品位置后再试，或新开一场对话。"
             },
             "failed": {
                 "title": "{{agent}} 出错了",

@@ -28,6 +28,8 @@ type Props = {
     formatTime: (at: number) => string;
     /** 所属外部引擎，缺省 `"codex"`。 */
     runtime?: ExternalRuntime;
+    /** 连 NeuroBook 后端都没问到时的错误码，缺省 `null`。 */
+    unreachable?: string | null;
 };
 
 type Emits = {

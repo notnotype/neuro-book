@@ -83,6 +83,7 @@ import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
 import {externalChatsContract, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
+import type {ChatImageAttachment} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {codexUsagePopover} from "./codex-usage-popover";
 import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
@@ -235,14 +236,18 @@ const ExternalDraftStateSchema = Type.Object({
         codex: Type.Optional(RuntimePickSchema),
         antigravity: Type.Optional(RuntimePickSchema),
     }, {additionalProperties: false}),
+    draftScope: Type.Optional(Type.String()),
 }, {additionalProperties: false});
 const EXTERNAL_DRAFT_STATE_RECORD = defineRecord({key: "agent.external-draft-state", scope: "user", locality: "local", version: 1, schema: ExternalDraftStateSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
-/** 附件地址换成读取路由。不是附件的（别的方案）不显示。 */
+/** 附件地址换成读取路由（内置会话 `sessions://` 与外部对话 `extchat-media://`）。不是附件的不显示。 */
 function attachmentUrl(locator: string): string | null {
     const match = /^sessions:\/\/([^/]+)\/home\/attachments\/([^/]+)$/u.exec(locator);
-    return match === null ? null : `/api/${descriptor.id}/sessions/${encodeURIComponent(match[1]!)}/attachments/${encodeURIComponent(match[2]!)}`;
+    if (match !== null) return `/api/${descriptor.id}/sessions/${encodeURIComponent(match[1]!)}/attachments/${encodeURIComponent(match[2]!)}`;
+    const external = /^extchat-media:\/\/([^/]+)\/([^/]+)$/u.exec(locator);
+    if (external !== null) return `/api/${descriptor.id}/external-chats/media/${encodeURIComponent(external[1]!)}/${encodeURIComponent(external[2]!)}`;
+    return null;
 }
 
 /** 这个文件也由不带 DOM 类型的 tsc 检查，所以按需要的那几个取。 */
@@ -800,7 +805,6 @@ export const agentBrowserPlugin: PluginDefinition = {
                 sessions: remote,
                 card: approvalCard,
                 translate: (ref) => text.t(ref),
-                rememberRules: (rules) => rulesWriter.append(rules),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (message) => report("external-approvals-failed", message),
                 shownChat: () => externalChats.shown.value,
@@ -813,9 +817,36 @@ export const agentBrowserPlugin: PluginDefinition = {
                 project,
                 now: () => clock.now(),
                 schedule: (run, delay) => clock.schedule(run, delay),
+                newId: () => crypto.randomUUID(),
                 text,
                 formatTime: formatMoment,
                 drafts: {read: readDraft, write: writeDraft},
+                attachments: {
+                    upload: async (scope, file) => {
+                        if (file.size > ATTACHMENT_LIMIT_BYTES) return {ok: false, code: "too-large"};
+                        try {
+                            const response = await fetch(`/api/${descriptor.id}/external-chats/attachments/${encodeURIComponent(scope)}`, {
+                                method: "POST",
+                                body: file,
+                                headers: {
+                                    "Content-Type": file.type === "" ? "application/octet-stream" : file.type,
+                                    "X-Attachment-Name": encodeURIComponent(file.name),
+                                },
+                            });
+                            if (response.ok) return {ok: true, value: await response.json() as ChatImageAttachment};
+                            const body = await response.json().catch(() => null) as {error?: {code?: string}} | null;
+                            return {ok: false, code: body?.error?.code ?? `http-${String(response.status)}`};
+                        } catch (error) {
+                            report("external-attachment-upload-failed", String(error));
+                            return {ok: false, code: "network"};
+                        }
+                    },
+                    removeDraft: async (scope, file) => {
+                        await fetch(`/api/${descriptor.id}/external-chats/attachments/${encodeURIComponent(scope)}/${encodeURIComponent(file)}`, {
+                            method: "DELETE",
+                        }).catch(() => undefined);
+                    },
+                },
                 recent: {
                     read: async () => {
                         const snapshot = await (await openRecent("external"))?.read();
@@ -1497,7 +1528,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                     ),
                 }],
             }));
-            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单。 */
+            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单，支持图片附件与回显预览。 */
+            const externalChatServices: AgentConversationServices = {resolveAttachmentUrl: attachmentUrl};
             const externalChatsView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: true,
                 badge: () => (externalChats.unread.value > 0 ? externalChats.unread.value : null),
@@ -1509,7 +1541,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         props: {context: {type: Object, required: true}},
                         setup(props) {
                             const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}, usageButton.value]));
-                            return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: {}});
+                            return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: externalChatServices});
                         },
                     });
                 },

@@ -37,8 +37,12 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
     const unreachable = shallowRef<string | null>(null);
     const runtimeParam = runtime === "codex" ? {} : {runtime};
     let usable: "no" | "asking" | "yes" = "no";
-    // 一次发出的比一次新；先发的可能后到，后到的旧结果不要。
+    // `asked` / `adopted` 单调追踪 `failure` 与 `catalog` 的最新结论；`loadAsked` 与 `activeLoads` 独立管理 `overview` 与 `loading`，
+    // 防止交错的 `prepare()` 抢走序号后让 `loading` 永远停在 true。
     let asked = 0;
+    let adopted = 0;
+    let loadAsked = 0;
+    let activeLoads = 0;
 
     const adopt = (problem: ChatFailure | null, next: CodexCatalog): void => {
         usable = problem === null ? "yes" : "no";
@@ -46,21 +50,24 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
         catalog.value = problem === null ? next : null;
     };
     const prepare = async (): Promise<void> => {
-        if (usable === "asking") return;
+        if (usable === "asking" || activeLoads > 0) return;
         usable = "asking";
         asked += 1;
         const mine = asked;
-        const result = await remote.prepare(runtimeParam);
-        if (mine !== asked) {
-            // 被 `load` 赶过：结论由它给，它还没回来时先算没问到。
+        try {
+            const result = await remote.prepare(runtimeParam);
+            if (mine < adopted) return;
+            if (!result.ok) {
+                usable = "no";
+                report("external-chats-prepare-failed", result.code);
+                return;
+            }
+            adopted = mine;
+            if (result.value.ok) adopt(null, result.value.catalog);
+            else adopt(result.value.failure, {models: [], configured: {model: null, effort: null}});
+        } finally {
             if (usable === "asking") usable = "no";
-            return;
         }
-        if (!result.ok) {
-            usable = "no";
-            report("external-chats-prepare-failed", result.code);
-        } else if (result.value.ok) adopt(null, result.value.catalog);
-        else adopt(result.value.failure, {models: [], configured: {model: null, effort: null}});
     };
     return {
         failure, catalog, overview, loading, unreachable,
@@ -71,15 +78,25 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
         asked: () => asked > 0,
         async load({reconnect = false} = {}) {
             asked += 1;
-            const mine = asked;
+            loadAsked += 1;
+            activeLoads += 1;
             loading.value = true;
-            const result = await remote.overview({reconnect, ...runtimeParam});
-            if (mine !== asked) return;
-            loading.value = false;
-            unreachable.value = result.ok ? null : result.code;
-            if (!result.ok) return;
-            overview.value = result.value;
-            adopt(result.value.failure, result.value.catalog);
+            const mine = asked;
+            const myLoad = loadAsked;
+            try {
+                const result = await remote.overview({reconnect, ...runtimeParam});
+                if (myLoad !== loadAsked) return;
+                unreachable.value = result.ok ? null : result.code;
+                if (!result.ok) return;
+                overview.value = result.value;
+                if (mine >= adopted) {
+                    adopted = mine;
+                    adopt(result.value.failure, result.value.catalog);
+                }
+            } finally {
+                activeLoads -= 1;
+                loading.value = activeLoads > 0;
+            }
         },
     };
 }

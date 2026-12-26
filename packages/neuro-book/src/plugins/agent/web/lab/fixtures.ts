@@ -145,6 +145,8 @@ export const fixtures: LabFixture[] = [
             {id: "ready", label: "取到了：标题、刷新与两条额度", input: {props: {overview: codexOverviewSample("ready"), loading: false}}},
             {id: "antigravity-ready", label: "Antigravity 额度弹层：双模型组", input: {props: {overview: codexOverviewSample("antigravity-ready"), loading: false, runtime: "antigravity"}}},
             {id: "loading", label: "头一次打开：刷新转圈，下面是骨架", input: {props: {overview: null, loading: true}}},
+            {id: "logged-out", label: "没有登录：说明登录做法，不说无套餐额度", input: {props: {overview: codexOverviewSample("logged-out"), loading: false}}},
+            {id: "unreachable", label: "没有查到状态：说明原因，不再一直画骨架", input: {props: {overview: null, loading: false, unreachable: "rpc-disconnected"}}},
             {id: "refreshing", label: "重新取：转圈，旧的数值留着", input: {props: {overview: codexOverviewSample("ready"), loading: true}}},
             {id: "english", label: "英文界面：模型名很长", input: {props: {overview: codexOverviewSample("several"), loading: false}}},
         ],
