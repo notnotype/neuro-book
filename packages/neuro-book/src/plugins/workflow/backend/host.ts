@@ -1,0 +1,1229 @@
+/**
+ * 工作流宿主核心（docs/specs/workflow/host.md）：
+ * - 首包前持久受理与瘦回执去重（`requestId + inputDigest`，跨 10 条历史淘汰仍识别幂等与 `request-conflict`）；
+ * - 按 `(project, concurrencyKey)` 唯一活跃互斥（同书不同章互不阻塞，同章重开返回 `already-active`）；
+ * - 支持 `durable`（分步可重放账本）与 `ephemeral-stream`（零多步账本直出快路径，仍享有持久受理、预算守卫与候选快照）；
+ * - 串行同步预占 `calls` 与可选 `cost`、持久化未决写围栏 `unsettled_write_key`；
+ * - 按明确 `snapshotId + contentHash + expectedRevision + commandId` 的 CAS 抢占早停选稿（所见即所认）。
+ */
+
+import {randomUUID} from "node:crypto";
+
+import {WorkflowRunner, assertJsonValue, canonicalJson, fingerprintFromCanonicalJson} from "@notnotype/nb-workflow";
+import type {
+    AnyWorkflowDefinition,
+    JsonValue as EngineJson,
+    RunStatus,
+    RunView,
+    WorkflowEvent,
+    WorkflowRunState,
+    WorkflowValue,
+} from "@notnotype/nb-workflow";
+import type {WorkflowRunSummary as SqliteEngineSummary} from "@notnotype/nb-workflow/bun-sqlite";
+import {chunkTextByEscapedUtf8Budget} from "@notnotype/nb-workflow/protocol";
+import type {
+    WorkflowCandidateSnapshotRef,
+    WorkflowSelectionReceipt,
+} from "@notnotype/nb-workflow/protocol";
+import {Value} from "typebox/value";
+
+import {
+    DEFAULT_FLOW_MAX_CALLS,
+    DEFAULT_SNAPSHOT_SLICE_MAX_BYTES,
+    FlowError,
+    MAX_SNAPSHOT_SLICE_BYTES,
+} from "../shared/contracts";
+import type {
+    CandidateSnapshotInput,
+    FlowContext,
+    FlowDefinition,
+    FlowFailureCode,
+    FlowLimits,
+    FlowOutcome,
+    FlowRaiseLimitsInput,
+    FlowReadSnapshotInput,
+    FlowRecord,
+    FlowRun,
+    FlowRunState,
+    FlowRunSummary,
+    FlowSelectInput,
+    FlowStart,
+    JsonValue,
+    SnapshotSlice,
+    StreamEnvelope,
+} from "../shared/contracts";
+import {Execution, INTERRUPTED, PAUSED, SELECTED} from "./steps";
+import type {StepServices} from "./steps";
+import {KEPT_ENDED_RUNS, RunStore} from "./store";
+import type {RunRow} from "./store";
+import {WorkflowStreamHub} from "./stream-hub";
+
+const INLINE_VALUE_BYTES = 4 * 1024;
+
+export type HostDiagnostic = (
+    event: "store-failed" | "run-failed" | "listener-failed",
+    message: string,
+    data?: Readonly<Record<string, string | number>>,
+) => void;
+
+export interface HostOptions extends StepServices {
+    readonly path: string;
+    readonly report: HostDiagnostic;
+}
+
+interface EngineState {
+    readonly status: RunStatus;
+    readonly version: string;
+    readonly ask: {readonly id: string; readonly name: string} | null;
+    readonly phase: string | null;
+    readonly error: string | null;
+    readonly updatedAt: number;
+}
+
+interface Entry {
+    row: RunRow;
+    engine: EngineState;
+    snapshots: WorkflowCandidateSnapshotRef[];
+}
+
+interface Active {
+    readonly execution: Execution;
+    readonly accepted: Promise<boolean>;
+    accept(value: boolean): void;
+    done: Promise<void>;
+}
+
+type Failure = Extract<FlowOutcome<never>, {readonly ok: false}>;
+
+const isCompleted = ({row, engine}: Entry): boolean =>
+    row.outcome === "completed"
+    || (row.durability === "durable" ? engine.status === "completed" : row.ephemeralStatus === "completed");
+
+const refuse = (code: FlowFailureCode, detail: string, run?: string): Failure => ({
+    ok: false,
+    code,
+    detail,
+    ...(run === undefined ? {} : {run}),
+});
+
+const isJson = (value: unknown): boolean => {
+    try {
+        assertJsonValue(value as EngineJson);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const success = <T>(value: T): FlowOutcome<T> => ({ok: true, value});
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export class WorkflowHostCore {
+    readonly #flows = new Map<string, FlowDefinition>();
+    readonly #entries = new Map<string, Entry>();
+    readonly #active = new Map<string, Active>();
+    readonly #unsettledInMemory = new Set<string>();
+    readonly #listeners = new Set<(summary: FlowRunSummary) => void>();
+    readonly #streamHub: WorkflowStreamHub;
+    #runner: WorkflowRunner | null = null;
+    #opening: Promise<RunStore | null> | null = null;
+    #store: RunStore | null = null;
+    #closed = false;
+    #nextRun = "";
+
+    constructor(private readonly options: HostOptions) {
+        this.#streamHub = new WorkflowStreamHub(options.clock);
+    }
+
+    async load(): Promise<void> {
+        await this.#open(false).catch(() => undefined);
+    }
+
+    async close(): Promise<void> {
+        this.#closed = true;
+        for (const {execution} of this.#active.values()) execution.stop(INTERRUPTED);
+        await Promise.all([...this.#active.values()].map(({done}) => done));
+        await this.#opening?.catch(() => undefined);
+        this.#listeners.clear();
+        this.#streamHub.clear();
+        this.#store?.close();
+        this.#store = null;
+    }
+
+    /* ---------- 登记 ---------- */
+
+    register(flow: FlowDefinition): () => Promise<void> {
+        if (this.#closed) throw new TypeError("the workflow host is closed");
+        if (!Number.isSafeInteger(flow.version) || flow.version < 1) {
+            throw new TypeError(`flow ${flow.id}: the version must be a positive integer`);
+        }
+        if (this.#flows.has(flow.id)) {
+            throw new TypeError(`flow ${flow.id} is already registered`);
+        }
+        this.#flows.set(flow.id, flow);
+        this.#changedFlow(flow.id);
+        return async () => {
+            if (this.#flows.get(flow.id) !== flow) return;
+            this.#flows.delete(flow.id);
+            const running = [...this.#active.values()].filter(({execution}) => execution.flow === flow);
+            for (const {execution} of running) execution.stop(INTERRUPTED);
+            this.#changedFlow(flow.id);
+            await Promise.all(running.map(({done}) => done));
+        };
+    }
+
+    /* ---------- 操作 ---------- */
+
+    async start(input: FlowStart): Promise<FlowOutcome<FlowRunSummary>> {
+        if (!this.#flows.has(input.flow)) return refuse("unknown-flow", `no flow ${input.flow}`);
+        if (!isJson(input.input)) return refuse("invalid-input", "the input is not a JSON value");
+        if (input.requestId.trim() === "") return refuse("invalid-input", "requestId must be non-empty");
+        if (input.limits?.calls !== undefined && (!Number.isSafeInteger(input.limits.calls) || input.limits.calls < 1)) {
+            return refuse("invalid-input", "limits.calls must be a positive integer");
+        }
+        if (input.limits?.cost !== undefined && input.limits.cost !== null && (!(typeof input.limits.cost === "number") || !Number.isFinite(input.limits.cost) || input.limits.cost <= 0)) {
+            return refuse("invalid-input", "limits.cost must be null or a positive number");
+        }
+
+        const canonicalInput = canonicalJson(input.input as EngineJson);
+        const inputDigest = fingerprintFromCanonicalJson(canonicalInput);
+
+        const project = await this.#resolveProject(input.project);
+        if (!project.ok) return project;
+        const metadata = await this.options.projects.readMetadata(project.value.id);
+        const title = (metadata.ok ? metadata.metadata.title : null) ?? project.value.name;
+        const store = await this.#use(true);
+        if (store === null || this.#closed) return this.#unavailable();
+
+        // 以下同步临界区内不 await，确保重发去重与并发互斥键由先到者原子决定。
+        const flow = this.#flows.get(input.flow);
+        if (flow === undefined) return refuse("unknown-flow", `no flow ${input.flow}`);
+        const concurrencyKey = (input.concurrencyKey ?? flow.id).trim();
+        if (concurrencyKey === "") return refuse("invalid-input", "concurrencyKey must be non-empty");
+
+        const sameFlowEntries = [...this.#entries.values()].filter(
+            ({row}) => row.project === project.value.id && row.flow === flow.id,
+        );
+        const repeated = sameFlowEntries.find(({row}) => row.requestId === input.requestId);
+        if (repeated !== undefined) {
+            if (repeated.row.inputDigest !== inputDigest) {
+                return refuse("request-conflict", `requestId "${input.requestId}" was already used with a different input`);
+            }
+            const active = this.#active.get(repeated.row.run);
+            if (active !== undefined && !(await active.accepted)) return this.#unavailable();
+            return success(this.#summary(repeated));
+        }
+
+        // 检查跨 10 条淘汰后仍存活的瘦请求回执表。
+        const archivedReceipt = store.findReceipt(project.value.id, flow.id, input.requestId);
+        if (archivedReceipt !== null) {
+            if (archivedReceipt.inputDigest !== inputDigest) {
+                return refuse("request-conflict", `requestId "${input.requestId}" was already used with a different input`);
+            }
+            return success(archivedReceipt.summary);
+        }
+
+        const unfinished = [...this.#entries.values()].find(
+            ({row}) => row.project === project.value.id && row.concurrencyKey === concurrencyKey && row.outcome === null,
+        );
+        if (unfinished !== undefined && !isCompleted(unfinished)) {
+            return refuse(
+                "already-active",
+                `concurrency key "${concurrencyKey}" already has an unfinished run in this project`,
+                unfinished.row.run,
+            );
+        }
+
+        const durability = input.durability ?? flow.defaultDurability ?? "durable";
+        const limits: FlowLimits = {
+            calls: input.limits?.calls ?? flow.defaultMaxCalls ?? DEFAULT_FLOW_MAX_CALLS,
+            cost: input.limits?.cost ?? null,
+        };
+        const run = randomUUID();
+        const now = this.options.clock.now();
+        let row: RunRow;
+        try {
+            if (unfinished !== undefined) {
+                unfinished.row = store.end(unfinished.row.run, "completed", unfinished.engine.updatedAt);
+            }
+            row = store.insert({
+                run,
+                flow: flow.id,
+                flowVersion: flow.version,
+                project: project.value.id,
+                projectTitle: title,
+                concurrencyKey,
+                durability,
+                requestId: input.requestId,
+                inputDigest,
+                origin: input.origin ?? null,
+                limits,
+                ephemeralInputJson: durability === "ephemeral-stream" ? canonicalInput : null,
+                createdAt: now,
+            });
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+
+        const entry: Entry = {
+            row,
+            engine: {status: "running", version: String(flow.version), ask: null, phase: null, error: null, updatedAt: now},
+            snapshots: [],
+        };
+        this.#entries.set(run, entry);
+        store.saveReceipt(this.#summary(entry), inputDigest, now);
+
+        if (durability === "ephemeral-stream") {
+            return this.#driveEphemeral(entry, flow, input.input);
+        }
+        return this.#driveDurable(entry, flow, (runner) => {
+            this.#nextRun = run;
+            return runner.begin(definitionOf(flow), input.input as EngineJson).done;
+        });
+    }
+
+    async answer(
+        input: {readonly run: string; readonly ask: string; readonly answer: JsonValue},
+        from: "owner" | "window",
+    ): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(input.run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        if (this.#active.get(input.run)?.execution.stopping === true) return refuse("busy", "the run is stopping");
+        if (entry.row.durability === "ephemeral-stream") return refuse("not-waiting", "ephemeral-stream runs do not wait on asks");
+        const {ask} = entry.engine;
+        const flow = this.#flows.get(entry.row.flow);
+        if (this.#state(entry) !== "waiting" || ask === null || ask.id !== input.ask || flow === undefined) {
+            return refuse("not-waiting", "the run is not waiting for this question");
+        }
+        const asked = flow.asks[ask.name];
+        const schema = from === "window" ? asked?.fromWindow ?? asked?.answer : asked?.answer;
+        if (schema === undefined || !isJson(input.answer) || !Value.Check(schema, input.answer)) {
+            return refuse("invalid-answer", `the answer to "${ask.name}" does not match its schema`);
+        }
+        return this.#driveDurable(entry, flow, (runner) => runner.resume(input.run, {[ask.id]: input.answer as EngineJson}));
+    }
+
+    async select(input: FlowSelectInput): Promise<FlowOutcome<WorkflowSelectionReceipt>> {
+        const found = await this.#find(input.run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        if (this.#store === null) return this.#unavailable();
+
+        // 同一 commandId 重发幂等返回原回执。
+        if (entry.row.selection !== null && entry.row.selection.commandId === input.commandId) {
+            return success(entry.row.selection);
+        }
+        if (this.#unsettledInMemory.has(input.run)) {
+            return refuse("busy", "an unsettled write step is still draining");
+        }
+        if (entry.row.outcome === "abandoned") {
+            return refuse("ended", "the run was already abandoned");
+        }
+        if (entry.row.selection !== null) {
+            return entry.row.revision !== input.expectedRevision
+                ? refuse("stale-revision", `expected revision ${String(input.expectedRevision)}, current is ${String(entry.row.revision)}`)
+                : refuse("ended", "a snapshot was already selected for this run");
+        }
+
+        const snapshot = entry.snapshots.find((item) => item.snapshotId === input.snapshotId);
+        if (snapshot === undefined || !snapshot.gatePassed) {
+            return refuse("unknown-snapshot", `snapshot "${input.snapshotId}" does not exist or did not pass hard gate`);
+        }
+        if (entry.row.revision !== input.expectedRevision || snapshot.contentHash !== input.contentHash) {
+            return refuse(
+                "stale-revision",
+                `expected revision ${String(input.expectedRevision)} and hash ${input.contentHash}, got revision ${String(entry.row.revision)} and hash ${snapshot.contentHash}`,
+            );
+        }
+
+        const active = this.#active.get(input.run);
+        const earlyStopped = active !== undefined;
+        const now = this.options.clock.now();
+        try {
+            entry.row = this.#store.selectSnapshot({
+                run: input.run,
+                snapshotId: snapshot.snapshotId,
+                contentHash: snapshot.contentHash,
+                commandId: input.commandId,
+                earlyStopped,
+                at: now,
+            });
+            this.#store.saveReceipt(this.#summary(entry), entry.row.inputDigest, now);
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+
+        if (active !== undefined) {
+            // 立即封闭后续调度并中止后台分支信号；迟到回调不会改写 selectedSnapshotId。
+            active.execution.sealSelection();
+            await active.done;
+        } else {
+            await this.#sweepEndedRuns(this.#store, entry);
+        }
+
+        this.#emitRunFrame(entry);
+        this.#changed(entry);
+        return success(entry.row.selection!);
+    }
+
+    async raiseLimits(input: FlowRaiseLimitsInput): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(input.run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        if (this.#store === null) return this.#unavailable();
+        if (entry.row.outcome !== null || isCompleted(entry)) {
+            return refuse("ended", "the run has already ended");
+        }
+        const nextCalls = input.calls ?? entry.row.limits.calls;
+        const nextCost = input.cost === undefined ? entry.row.limits.cost : input.cost;
+        if (!Number.isSafeInteger(nextCalls) || nextCalls < entry.row.limits.calls) {
+            return refuse("invalid-limits", "calls limit can only be kept or raised");
+        }
+        if (nextCost !== null && (!Number.isFinite(nextCost) || nextCost <= 0)) {
+            return refuse("invalid-limits", "cost limit must be null or a positive number");
+        }
+        try {
+            entry.row = this.#store.raiseLimits(input.run, {calls: nextCalls, cost: nextCost}, this.options.clock.now());
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+        this.#changed(entry);
+        return success(this.#summary(entry));
+    }
+
+    async resume(run: string): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        const refused = (): Failure | null => {
+            if (this.#active.has(run)) return refuse("busy", "the run is already running or stopping");
+            if (this.#unsettledInMemory.has(run)) return refuse("busy", "the last write of this run has not settled yet");
+            const state = this.#state(entry);
+            return state === "paused" || state === "interrupted" || state === "failed"
+                ? null
+                : refuse("not-resumable", `a run that is ${state} cannot be resumed`);
+        };
+        const before = refused();
+        if (before !== null) return before;
+        const project = await this.#resolveProject(entry.row.project);
+        if (!project.ok) return project;
+        const after = refused();
+        if (after !== null) return after;
+        const flow = this.#flows.get(entry.row.flow);
+        if (flow === undefined) return refuse("not-resumable", "the flow is not registered");
+
+        if (entry.row.durability === "ephemeral-stream") {
+            const parsedInput = entry.row.ephemeralInputJson === null ? null : (JSON.parse(entry.row.ephemeralInputJson) as JsonValue);
+            return this.#driveEphemeral(entry, flow, parsedInput);
+        }
+        return this.#driveDurable(entry, flow, (runner) => runner.rerun(run));
+    }
+
+    async stop(run: string): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        await this.#halt(run);
+        return success(this.#summary(found.value));
+    }
+
+    async abandon(run: string): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        while (this.#active.has(run)) await this.#halt(run);
+        if (entry.row.outcome !== null || isCompleted(entry)) return refuse("ended", "the run has already ended");
+        if (this.#store === null) return this.#unavailable();
+        try {
+            await this.#end(this.#store, entry, "abandoned");
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+        this.#emitRunFrame(entry);
+        this.#changed(entry);
+        return success(this.#summary(entry));
+    }
+
+    /* ---------- 读取 ---------- */
+
+    async list(project: string): Promise<FlowOutcome<readonly FlowRunSummary[]>> {
+        try {
+            await this.#open(false);
+        } catch {
+            return this.#unavailable();
+        }
+        return success(this.summaries().filter((summary) => summary.project === project));
+    }
+
+    summaries(): FlowRunSummary[] {
+        return [...this.#entries.values()]
+            .reverse()
+            .map((entry) => this.#summary(entry))
+            .sort((left, right) => right.createdAt - left.createdAt);
+    }
+
+    projectTitle(run: string): string | null {
+        return this.#entries.get(run)?.row.projectTitle ?? null;
+    }
+
+    summarySync(run: string): FlowRunSummary | null {
+        const entry = this.#entries.get(run);
+        return entry === undefined ? null : this.#summary(entry);
+    }
+
+    flow(id: string): FlowDefinition | null {
+        return this.#flows.get(id) ?? null;
+    }
+
+    async find(run: string): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(run);
+        return found.ok ? success(this.#summary(found.value)) : found;
+    }
+
+    async get(run: string): Promise<FlowOutcome<FlowRun>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        const entry = found.value;
+        if (this.#store === null) return this.#unavailable();
+
+        if (entry.row.durability === "ephemeral-stream") {
+            const input = entry.row.ephemeralInputJson === null ? null : (JSON.parse(entry.row.ephemeralInputJson) as JsonValue);
+            return success({
+                summary: this.#summary(entry),
+                input,
+                shown: null,
+                detail: this.#state(entry) === "failed" ? entry.row.ephemeralDetail : null,
+                selection: entry.row.selection,
+            });
+        }
+
+        return this.#readDurable(run, async (store, durableEntry, state) => {
+            const shown =
+                state.status === "waiting" && state.checkpoint !== null
+                    ? shownOf(await decode(store, state.checkpoint)).shown
+                    : null;
+            return {
+                summary: this.#summary(durableEntry),
+                input: await decode(store, state.input),
+                shown,
+                detail: this.#state(durableEntry) === "failed" ? state.error ?? null : null,
+                selection: durableEntry.row.selection,
+            };
+        });
+    }
+
+    async readSnapshot(input: FlowReadSnapshotInput): Promise<FlowOutcome<SnapshotSlice>> {
+        const found = await this.#find(input.run);
+        if (!found.ok) return found;
+        if (this.#store === null) return this.#unavailable();
+        try {
+            const loaded = this.#store.loadSnapshot(input.run, input.snapshotId);
+            if (loaded === null) return refuse("unknown-snapshot", `no snapshot "${input.snapshotId}" in run ${input.run}`);
+            const totalChars = loaded.content.length;
+            const offsetChars = Math.min(Math.max(0, input.offsetChars ?? 0), totalChars);
+            const maxBytes = Math.min(
+                MAX_SNAPSHOT_SLICE_BYTES,
+                Math.max(64, input.maxBytes ?? DEFAULT_SNAPSHOT_SLICE_MAX_BYTES),
+            );
+            const remaining = loaded.content.slice(offsetChars);
+            if (remaining === "") {
+                return success({
+                    snapshot: loaded.ref,
+                    slice: "",
+                    offsetChars,
+                    nextOffsetChars: null,
+                    totalChars,
+                    ...(loaded.metadata === undefined ? {} : {metadata: loaded.metadata}),
+                });
+            }
+            const firstPage = chunkTextByEscapedUtf8Budget(remaining, maxBytes, 0)[0]!;
+            const nextOffsetChars = offsetChars + firstPage.text.length;
+            return success({
+                snapshot: loaded.ref,
+                slice: firstPage.text,
+                offsetChars,
+                nextOffsetChars: nextOffsetChars < totalChars ? nextOffsetChars : null,
+                totalChars,
+                ...(loaded.metadata === undefined ? {} : {metadata: loaded.metadata}),
+            });
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+    }
+
+    async records(run: string): Promise<FlowOutcome<readonly FlowRecord[]>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        if (found.value.row.durability === "ephemeral-stream") {
+            return success([]);
+        }
+        return this.#readDurable(run, async (store, _entry, state) => {
+            const records: FlowRecord[] = [];
+            let asked = {ask: "", shown: null as JsonValue};
+            for (const record of state.journal) {
+                const value = await decode(store, record.result);
+                if (record.kind === "checkpoint") asked = shownOf(value);
+                else if (record.kind === "ask") records.push({kind: "answer", name: asked.ask, shown: asked.shown, value});
+                else if (record.kind === "action") {
+                    const {reference, input} = JSON.parse(record.params ?? "{}") as {readonly reference: string; readonly input: JsonValue};
+                    records.push({kind: "step", name: stepName(reference), input, value});
+                }
+            }
+            return records;
+        });
+    }
+
+    async settled(run: string, signal: AbortSignal): Promise<FlowOutcome<FlowRunSummary>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        const active = this.#active.get(run);
+        if (active !== undefined && !signal.aborted) {
+            const aborted = Promise.withResolvers<void>();
+            const onAbort = (): void => aborted.resolve();
+            signal.addEventListener("abort", onAbort, {once: true});
+            await Promise.race([active.done, aborted.promise]).finally(() => signal.removeEventListener("abort", onAbort));
+        }
+        return success(this.#summary(found.value));
+    }
+
+    onChanged(listener: (summary: FlowRunSummary) => void): () => void {
+        this.#listeners.add(listener);
+        return () => this.#listeners.delete(listener);
+    }
+
+    onStream(run: string, listener: (envelope: StreamEnvelope) => void, afterSeq = 0): () => void {
+        return this.#streamHub.subscribe(run, listener, afterSeq);
+    }
+
+    /* ---------- 执行引擎（Durable 与 Ephemeral-Stream 快路径） ---------- */
+
+    #buildExecution(store: RunStore, entry: Entry, flow: FlowDefinition): Execution {
+        const {run} = entry.row;
+        const mutateStore = (update: () => RunRow): RunRow => {
+            try {
+                entry.row = update();
+            } catch (error) {
+                this.#storeFailed(error);
+                throw new FlowError("store-unavailable", messageOf(error));
+            }
+            this.#emitRunFrame(entry);
+            this.#changed(entry);
+            return entry.row;
+        };
+
+        return new Execution(run, entry.row.project, flow, {
+            reserveCall: () => {
+                // 同步串行预占检查：calls 已包含所有在途 openCalls 与已结束请求。
+                if (entry.row.spend.calls >= entry.row.limits.calls) {
+                    throw new FlowError("limit-reached", `call limit (${String(entry.row.limits.calls)}) reached`);
+                }
+                if (entry.row.limits.cost !== null && entry.row.spend.cost >= entry.row.limits.cost) {
+                    throw new FlowError("limit-reached", `cost limit ($${String(entry.row.limits.cost)}) reached`);
+                }
+                mutateStore(() => store.callOpened(run, this.options.clock.now()));
+            },
+            closeCall: (usage) => {
+                mutateStore(() => store.callClosed(run, usage, this.options.clock.now()));
+            },
+            writeStarted: (key) => {
+                mutateStore(() => store.setUnsettledWriteKey(run, key, this.options.clock.now()));
+            },
+            writeSettled: (key) => {
+                if (entry.row.unsettledWriteKey === key) {
+                    mutateStore(() => store.setUnsettledWriteKey(run, null, this.options.clock.now()));
+                }
+            },
+            currentUnsettledWriteKey: () => entry.row.unsettledWriteKey,
+            putSnapshot: (snapshot: CandidateSnapshotInput): WorkflowCandidateSnapshotRef | null => {
+                if (entry.row.selection !== null || entry.row.outcome !== null) return null;
+                try {
+                    const saved = store.putSnapshot(run, snapshot, this.options.clock.now());
+                    entry.row = saved.row;
+                    const existingIdx = entry.snapshots.findIndex((item) => item.snapshotId === saved.ref.snapshotId);
+                    if (existingIdx >= 0) entry.snapshots[existingIdx] = saved.ref;
+                    else entry.snapshots.push(saved.ref);
+                    this.#streamHub.emit(run, {kind: "artifact", runId: run, snapshot: saved.ref});
+                    this.#emitRunFrame(entry);
+                    this.#changed(entry);
+                    return saved.ref;
+                } catch (error) {
+                    this.#storeFailed(error);
+                    throw new FlowError("store-unavailable", messageOf(error));
+                }
+            },
+            streamHub: this.#streamHub,
+        });
+    }
+
+    async #driveDurable(
+        entry: Entry,
+        flow: FlowDefinition,
+        launch: (runner: WorkflowRunner) => Promise<RunView>,
+    ): Promise<FlowOutcome<FlowRunSummary>> {
+        const store = this.#store;
+        const runner = this.#runner;
+        if (this.#closed || store === null || runner === null) return this.#unavailable();
+        const {run} = entry.row;
+        const accepted = Promise.withResolvers<boolean>();
+        const execution = this.#buildExecution(store, entry, flow);
+        const active: Active = {execution, accepted: accepted.promise, accept: accepted.resolve, done: Promise.resolve()};
+        this.#active.set(run, active);
+        active.done = this.#executeDurable(store, runner, entry, active, launch);
+        if (!(await accepted.promise)) return this.#unavailable();
+        return success(this.#summary(entry));
+    }
+
+    async #executeDurable(
+        store: RunStore,
+        runner: WorkflowRunner,
+        entry: Entry,
+        active: Active,
+        launch: (runner: WorkflowRunner) => Promise<RunView>,
+    ): Promise<void> {
+        const {run} = entry.row;
+        try {
+            const view = await launch(runner);
+            if (!active.execution.sealed) {
+                entry.engine = engineOfView(view);
+            }
+        } catch (error) {
+            if (!active.execution.sealed) {
+                this.#storeFailed(error);
+                await this.#reloadDurable(store, entry);
+            }
+        }
+        runner.release(run);
+        this.#trackUnsettledWrite(run, active.execution);
+        try {
+            if (this.#entries.has(run) && !active.execution.sealed && entry.engine.status === "completed") {
+                await this.#end(store, entry, "completed");
+            } else if (this.#entries.has(run) && active.execution.sealed) {
+                await this.#sweepEndedRuns(store, entry);
+            }
+        } catch (error) {
+            this.#storeFailed(error);
+        }
+        this.#active.delete(run);
+        if (this.#state(entry) === "failed") {
+            this.options.report(
+                "run-failed",
+                `a run of ${entry.row.flow} failed: ${entry.engine.error ?? "step-failed"}`,
+                {flow: entry.row.flow, code: entry.engine.error ?? "step-failed"},
+            );
+        }
+        if (this.#state(entry) === "waiting" && entry.engine.ask !== null) {
+            this.#streamHub.emit(run, {
+                kind: "gate",
+                runId: run,
+                revision: entry.row.revision,
+                askKey: entry.engine.ask.id,
+                ref: entry.engine.ask.name,
+                availableSnapshotIds: entry.snapshots.filter((s) => s.gatePassed).map((s) => s.snapshotId),
+            });
+        }
+        active.accept(false);
+        this.#emitRunFrame(entry);
+        if (this.#entries.has(run)) {
+            try {
+                store.saveReceipt(this.#summary(entry), entry.row.inputDigest, this.options.clock.now());
+            } catch {
+                // 瘦回执更新失败不覆盖运行自身结果。
+            }
+        }
+        this.#changed(entry);
+    }
+
+    async #driveEphemeral(entry: Entry, flow: FlowDefinition, input: JsonValue): Promise<FlowOutcome<FlowRunSummary>> {
+        const store = this.#store;
+        if (this.#closed || store === null) return this.#unavailable();
+        const {run} = entry.row;
+        const accepted = Promise.withResolvers<boolean>();
+        const execution = this.#buildExecution(store, entry, flow);
+        const active: Active = {execution, accepted: accepted.promise, accept: accepted.resolve, done: Promise.resolve()};
+        this.#active.set(run, active);
+        active.done = this.#executeEphemeral(store, entry, flow, input, active);
+        if (!(await accepted.promise)) return this.#unavailable();
+        return success(this.#summary(entry));
+    }
+
+    async #executeEphemeral(
+        store: RunStore,
+        entry: Entry,
+        flow: FlowDefinition,
+        input: JsonValue,
+        active: Active,
+    ): Promise<void> {
+        const {run} = entry.row;
+        try {
+            const now = this.options.clock.now();
+            entry.row = store.updateEphemeralState(run, {status: "running", error: null, detail: null, at: now});
+            entry.engine = {...entry.engine, status: "running", error: null, updatedAt: now};
+            active.accept(true);
+            this.#emitRunFrame(entry);
+            this.#changed(entry);
+
+            let stepCounter = 0;
+            const context: FlowContext = {
+                step: async <T extends JsonValue>(name: string, stepInput: JsonValue): Promise<T> => {
+                    const key = `${run}:ephemeral:${String(stepCounter++)}:${name}`;
+                    return await active.execution.step(this.options, name, stepInput, key) as T;
+                },
+                all: async <T extends JsonValue>(branches: readonly (() => Promise<T>)[]): Promise<T[]> => {
+                    return await Promise.all(branches.map((branch) => branch()));
+                },
+                ask: async () => {
+                    throw new FlowError("step-failed", "ephemeral-stream flows cannot suspend on ask; use durable mode");
+                },
+                phase: (phaseKey) => {
+                    entry.engine = {...entry.engine, phase: phaseKey, updatedAt: this.options.clock.now()};
+                    this.#changed(entry);
+                },
+            };
+
+            await flow.run(context, input);
+            if (!active.execution.sealed && entry.row.outcome === null) {
+                await this.#end(store, entry, "completed");
+                entry.engine = {...entry.engine, status: "completed", updatedAt: this.options.clock.now()};
+            } else if (active.execution.sealed) {
+                await this.#sweepEndedRuns(store, entry);
+            }
+        } catch (error) {
+            if (!active.execution.sealed) {
+                const failure = error instanceof FlowError ? error : new FlowError("step-failed", messageOf(error));
+                const now = this.options.clock.now();
+                const nextStatus =
+                    failure.code === PAUSED
+                        ? "paused"
+                        : failure.code === INTERRUPTED
+                            ? "interrupted"
+                            : "failed";
+                try {
+                    entry.row = store.updateEphemeralState(run, {
+                        status: nextStatus,
+                        phase: entry.engine.phase,
+                        error: failure.code,
+                        detail: failure.detail,
+                        at: now,
+                    });
+                    entry.engine = {
+                        ...entry.engine,
+                        status: "failed",
+                        error: failure.code,
+                        updatedAt: now,
+                    };
+                } catch (storeErr) {
+                    this.#storeFailed(storeErr);
+                }
+            }
+        }
+
+        this.#trackUnsettledWrite(run, active.execution);
+        this.#active.delete(run);
+        if (this.#state(entry) === "failed") {
+            const code = entry.row.ephemeralError ?? entry.engine.error ?? "step-failed";
+            this.options.report("run-failed", `a run of ${entry.row.flow} failed: ${code}`, {flow: entry.row.flow, code});
+        }
+        active.accept(false);
+        this.#emitRunFrame(entry);
+        if (this.#entries.has(run)) {
+            try {
+                store.saveReceipt(this.#summary(entry), entry.row.inputDigest, this.options.clock.now());
+            } catch {
+                // 忽略回执写入异常
+            }
+        }
+        this.#changed(entry);
+    }
+
+    #trackUnsettledWrite(run: string, execution: Execution): void {
+        const write = execution.unsettledWrite;
+        if (write !== null) {
+            this.#unsettledInMemory.add(run);
+            void write.then(() => {
+                this.#unsettledInMemory.delete(run);
+                const entry = this.#entries.get(run);
+                if (entry !== undefined) this.#changed(entry);
+            });
+        }
+    }
+
+    async #reloadDurable(store: RunStore, entry: Entry): Promise<void> {
+        const {run} = entry.row;
+        try {
+            const state = await store.backend.loadRun(run);
+            if (state !== null) {
+                entry.engine = engineOfState(state);
+                return;
+            }
+            if (entry.row.spend.calls === 0) {
+                this.#entries.delete(run);
+                store.forget(run);
+            }
+        } catch (error) {
+            this.#storeFailed(error);
+        }
+    }
+
+    async #halt(run: string): Promise<void> {
+        const active = this.#active.get(run);
+        if (active === undefined) return;
+        active.execution.stop(PAUSED);
+        await active.done;
+    }
+
+    async #end(store: RunStore, entry: Entry, outcome: "completed" | "abandoned"): Promise<void> {
+        const now = this.options.clock.now();
+        entry.row = store.end(entry.row.run, outcome, now);
+        store.saveReceipt(this.#summary(entry), entry.row.inputDigest, now);
+        await this.#sweepEndedRuns(store, entry);
+    }
+
+    async #sweepEndedRuns(store: RunStore, entry: Entry): Promise<void> {
+        const ended = [...this.#entries.values()]
+            .reverse()
+            .filter(({row}) => row.project === entry.row.project && row.flow === entry.row.flow && row.endedAt !== null)
+            .sort((left, right) => (right.row.endedAt ?? 0) - (left.row.endedAt ?? 0));
+        for (const {row} of ended.slice(KEPT_ENDED_RUNS)) {
+            if (this.#active.has(row.run)) continue;
+            try {
+                await store.remove(row.run);
+                this.#entries.delete(row.run);
+                this.#streamHub.removeRun(row.run);
+            } catch (error) {
+                this.#storeFailed(error);
+            }
+        }
+    }
+
+    readonly #onEvent = (event: WorkflowEvent): void => {
+        const entry = this.#entries.get(event.runId);
+        const active = this.#active.get(event.runId);
+        if (entry === undefined || active === undefined || active.execution.sealed) return;
+        const updatedAt = this.options.clock.now();
+        if (event.type === "status" && event.status === "running") {
+            entry.engine = {...entry.engine, status: "running", ask: null, error: null, updatedAt};
+            active.accept(true);
+        } else if (event.type === "progress") {
+            entry.engine = {...entry.engine, phase: event.state.phase ?? null, updatedAt};
+        } else if (event.type === "ask_pending") {
+            entry.engine = {
+                ...entry.engine,
+                status: "waiting",
+                ask: {id: event.ask.key, name: event.ask.spec.ref ?? event.ask.spec.title},
+                updatedAt,
+            };
+            if (this.#store !== null) {
+                try {
+                    entry.row = this.#store.bumpRevision(event.runId, updatedAt);
+                } catch {
+                    // revision 推进失败由后续存盘统一上报
+                }
+            }
+        } else if (event.type === "activity" && !event.cached) {
+            // 普通内部步骤完成只刷新时间戳，不推进选稿 CAS revision，避免后台审稿步骤无谓打断作者对当前可见快照的早停采用。
+            entry.engine = {...entry.engine, updatedAt};
+        } else {
+            return;
+        }
+        this.#emitRunFrame(entry);
+        this.#changed(entry);
+    };
+
+    /* ---------- 状态与摘要 ---------- */
+
+    #state(entry: Entry): FlowRunState {
+        const {row, engine} = entry;
+        if (row.outcome !== null) return row.outcome;
+        if (this.#active.has(row.run)) return "running";
+        if (isCompleted(entry)) return "completed";
+        const flow = this.#flows.get(row.flow);
+        if (flow === undefined || flow.version !== row.flowVersion) return "incompatible";
+
+        if (row.durability === "ephemeral-stream") {
+            if (row.ephemeralStatus === "paused") return "paused";
+            if (row.ephemeralStatus === "failed") return "failed";
+            return "interrupted";
+        }
+
+        if (engine.status === "waiting") return "waiting";
+        if (engine.status === "failed" && engine.error === PAUSED) return "paused";
+        if (engine.status === "failed" && engine.error !== INTERRUPTED && engine.error !== SELECTED) return "failed";
+        return "interrupted";
+    }
+
+    #summary(entry: Entry): FlowRunSummary {
+        const {row, engine, snapshots} = entry;
+        const state = this.#state(entry);
+        const errorCode =
+            state !== "failed"
+                ? null
+                : (row.durability === "ephemeral-stream" ? row.ephemeralError : engine.error) ?? "step-failed";
+        return {
+            run: row.run,
+            flow: row.flow,
+            version: row.flowVersion,
+            project: row.project,
+            concurrencyKey: row.concurrencyKey,
+            durability: row.durability,
+            revision: row.revision,
+            origin: row.origin,
+            state,
+            ask: state === "waiting" || state === "incompatible" ? engine.ask : null,
+            phase: row.durability === "ephemeral-stream" ? (engine.phase ?? row.ephemeralPhase) : engine.phase,
+            error: errorCode,
+            spend: row.openCalls > 0 && state !== "running" ? {...row.spend, incomplete: true} : row.spend,
+            limits: row.limits,
+            snapshots: [...snapshots],
+            selectedSnapshotId: row.selection?.snapshotId ?? null,
+            earlyStopped: row.earlyStopped,
+            unsettledWrite: this.#unsettledInMemory.has(row.run) || row.unsettledWriteKey !== null,
+            createdAt: row.createdAt,
+            updatedAt: Math.max(row.updatedAt, engine.updatedAt, row.endedAt ?? 0),
+            endedAt: row.endedAt,
+        };
+    }
+
+    #emitRunFrame(entry: Entry): void {
+        const summary = this.#summary(entry);
+        this.#streamHub.emit(summary.run, {
+            kind: "run",
+            runId: summary.run,
+            revision: summary.revision,
+            status: summary.state,
+            ...(summary.error === null ? {} : {errorCode: summary.error}),
+            calls: summary.spend.calls,
+            openCalls: entry.row.openCalls,
+            inputTokens: summary.spend.input,
+            cachedTokens: summary.spend.cached,
+            outputTokens: summary.spend.output,
+            costUsd: summary.spend.incomplete && summary.spend.cost === 0 ? null : summary.spend.cost,
+            costComplete: !summary.spend.incomplete,
+        });
+    }
+
+    #changed(entry: Entry): void {
+        const summary = this.#summary(entry);
+        for (const listener of [...this.#listeners]) {
+            try {
+                listener(summary);
+            } catch (error) {
+                this.options.report("listener-failed", `a workflow listener threw: ${messageOf(error)}`);
+            }
+        }
+    }
+
+    #changedFlow(flow: string): void {
+        for (const entry of this.#entries.values()) {
+            if (entry.row.flow === flow && entry.row.outcome === null) this.#changed(entry);
+        }
+    }
+
+    /* ---------- 库打开与载入 ---------- */
+
+    async #open(create: boolean): Promise<RunStore | null> {
+        if (this.#closed) throw new Error("the workflow host is closed");
+        if (this.#store !== null) return this.#store;
+        if (this.#opening !== null) {
+            const opened = await this.#opening;
+            return opened ?? (create ? this.#open(true) : null);
+        }
+        if (!create && !RunStore.exists(this.options.path)) return null;
+        this.#opening = this.#openNow().finally(() => {
+            this.#opening = null;
+        });
+        return this.#opening;
+    }
+
+    async #openNow(): Promise<RunStore> {
+        let store: RunStore | null = null;
+        try {
+            store = await RunStore.open(this.options.path, this.options.clock);
+            const engines = new Map((await store.backend.listRunSummaries()).map((summary) => [summary.runId, engineOfSummary(summary)]));
+            const snapshotsByRun = store.allSnapshotRefs();
+            const entries = store.rows().flatMap((row): Entry[] => {
+                if (row.durability === "ephemeral-stream") {
+                    const engine: EngineState = {
+                        status: row.ephemeralStatus === "completed" ? "completed" : "failed",
+                        version: String(row.flowVersion),
+                        ask: null,
+                        phase: row.ephemeralPhase,
+                        error: row.ephemeralError,
+                        updatedAt: row.updatedAt,
+                    };
+                    return [{row, engine, snapshots: snapshotsByRun.get(row.run) ?? []}];
+                }
+                const engine = engines.get(row.run);
+                if (engine === undefined) {
+                    // 已预占过请求但在引擎状态写盘前崩溃：保留为 interrupted 以防重发重复计费。
+                    return [{
+                        row,
+                        engine: {
+                            status: "failed",
+                            version: String(row.flowVersion),
+                            ask: null,
+                            phase: null,
+                            error: INTERRUPTED,
+                            updatedAt: row.updatedAt,
+                        },
+                        snapshots: snapshotsByRun.get(row.run) ?? [],
+                    }];
+                }
+                return [{row, engine, snapshots: snapshotsByRun.get(row.run) ?? []}];
+            });
+            for (const entry of entries) {
+                if (entry.row.outcome === null && isCompleted(entry)) {
+                    entry.row = store.end(entry.row.run, "completed", entry.engine.updatedAt);
+                }
+                this.#entries.set(entry.row.run, entry);
+            }
+        } catch (error) {
+            store?.close();
+            this.#storeFailed(error);
+            throw error;
+        }
+        this.#runner = new WorkflowRunner({}, {onEvent: this.#onEvent}, {
+            backend: store.backend,
+            values: store.values,
+            inlineValueLimitBytes: INLINE_VALUE_BYTES,
+            clock: {now: () => new Date(this.options.clock.now())},
+            ids: {nextId: (scope) => (scope === "run" ? this.#nextRun : randomUUID())},
+            definitions: {
+                register: () => undefined,
+                resolve: (reference) => {
+                    const flow = this.#flows.get(reference.key);
+                    if (flow === undefined || String(flow.version) !== reference.version) {
+                        throw new Error(`no flow ${reference.key}@${reference.version}`);
+                    }
+                    return definitionOf(flow);
+                },
+            },
+            activities: {
+                callAction: async ({reference, input, context}) => {
+                    const active = this.#active.get(context.runId);
+                    if (active === undefined) throw new Error(`run ${context.runId} is not being executed`);
+                    return await active.execution.step(this.options, stepName(reference), input as JsonValue, context.idempotencyKey) as EngineJson;
+                },
+                query: () => Promise.reject(new Error("flows have no queries")),
+            },
+        });
+        this.#store = store;
+        return store;
+    }
+
+    async #use(create: boolean): Promise<RunStore | null> {
+        try {
+            return await this.#open(create);
+        } catch {
+            return null;
+        }
+    }
+
+    async #find(run: string): Promise<FlowOutcome<Entry>> {
+        try {
+            await this.#open(false);
+        } catch {
+            return this.#unavailable();
+        }
+        const entry = this.#entries.get(run);
+        return entry === undefined ? refuse("unknown-run", `no run ${run}`) : success(entry);
+    }
+
+    async #readDurable<T>(run: string, read: (store: RunStore, entry: Entry, state: WorkflowRunState) => Promise<T>): Promise<FlowOutcome<T>> {
+        const found = await this.#find(run);
+        if (!found.ok) return found;
+        if (this.#store === null) return this.#unavailable();
+        try {
+            const state = await this.#store.backend.loadRun(run);
+            if (state === null) return refuse("unknown-run", `no run ${run}`);
+            return success(await read(this.#store, found.value, state));
+        } catch (error) {
+            return this.#storeFailed(error);
+        }
+    }
+
+    async #resolveProject(reference: string): Promise<FlowOutcome<{readonly id: string; readonly name: string}>> {
+        const resolved = await this.options.projects.resolve(reference);
+        if (!resolved.ok) return refuse("project-unavailable", resolved.detail);
+        return resolved.value === null ? refuse("project-unavailable", `no project ${reference}`) : success(resolved.value);
+    }
+
+    #storeFailed(error: unknown): Failure {
+        this.options.report("store-failed", `the workflow run store failed: ${messageOf(error)}`);
+        return refuse("store-unavailable", messageOf(error));
+    }
+
+    #unavailable(): Failure {
+        return refuse("store-unavailable", "the workflow run store is not available");
+    }
+}
+
+/* ---------- 引擎适配 ---------- */
+
+const stepReference = (flow: FlowDefinition, name: string): string => `${flow.id}/${name}@${String(flow.version)}`;
+const stepName = (reference: string): string => reference.slice(reference.indexOf("/") + 1, reference.lastIndexOf("@"));
+
+function definitionOf(flow: FlowDefinition): AnyWorkflowDefinition {
+    const version = String(flow.version);
+    return {
+        key: flow.id,
+        version,
+        manifestHash: `${flow.id}@${version}`,
+        run: async (wf: Parameters<AnyWorkflowDefinition["run"]>[0], args: EngineJson) => {
+            const context: FlowContext = {
+                step: async <T extends JsonValue>(name: string, input: JsonValue) =>
+                    await wf.callAction(stepReference(flow, name), input as EngineJson) as unknown as T,
+                all: async <T extends JsonValue>(branches: readonly (() => Promise<T>)[]) =>
+                    await wf.all(branches.map((branch) => async () => await branch() as unknown as EngineJson)) as unknown as T[],
+                ask: async <T extends JsonValue>(name: string, shown: JsonValue) => {
+                    if (flow.asks[name] === undefined) throw new FlowError("step-failed", `the flow has no ask "${name}"`);
+                    await wf.checkpoint({ask: name, shown: shown as EngineJson});
+                    return await wf.ask({kind: "approve", title: name, ref: name}) as unknown as T;
+                },
+                phase: (key) => wf.progress({phase: key}),
+            };
+            return await flow.run(context, args as JsonValue) as EngineJson;
+        },
+    };
+}
+
+const shownOf = (value: JsonValue): {readonly ask: string; readonly shown: JsonValue} =>
+    value as unknown as {readonly ask: string; readonly shown: JsonValue};
+
+async function decode(store: RunStore, value: WorkflowValue): Promise<JsonValue> {
+    return (value.kind === "inline" ? value.value : await store.values.get(value.ref)) as JsonValue;
+}
+
+function engineOfSummary(summary: SqliteEngineSummary): EngineState {
+    const ask = summary.pendingAsks[0];
+    return {
+        status: summary.status,
+        version: summary.definition.version,
+        ask: ask === undefined ? null : {id: ask.key, name: ask.ref ?? ask.title},
+        phase: summary.progress?.phase ?? null,
+        error: summary.errorCode ?? null,
+        updatedAt: Date.parse(summary.updatedAt),
+    };
+}
+
+function engineOfState(state: WorkflowRunState): EngineState {
+    return engineOfSummary({
+        ...state,
+        pendingAsks: state.pendingAsks.map(({key, spec}) => ({
+            key,
+            title: spec.title,
+            ...(spec.ref === undefined ? {} : {ref: spec.ref}),
+        })),
+    });
+}
+
+function engineOfView(view: RunView): EngineState {
+    const ask = view.pendingAsks[0];
+    return {
+        status: view.status,
+        version: view.workflowVersion,
+        ask: ask === undefined ? null : {id: ask.key, name: ask.spec.ref ?? ask.spec.title},
+        phase: view.progress?.phase ?? null,
+        error: view.errorCode ?? null,
+        updatedAt: Date.parse(view.updatedAt),
+    };
+}

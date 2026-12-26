@@ -1,0 +1,476 @@
+/**
+ * `nbook.workflow` 对其它插件公开的合同（docs/specs/workflow/host.md）：服务端的按调用方登记与运行服务 `workflowHostKey`，
+ * 以及面向浏览器窗口的远程合同 `workflowRunsContract`。本模块跨端共享，不导入任何 `node:*`、`bun:*` 或 DOM。
+ */
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+import type {JsonValue, ModelInfo} from "@notnotype/nb-harness/kernel/contracts";
+import type {Text} from "@notnotype/nb-ui/text";
+import type {
+    ExecutionDurabilityMode,
+    WorkflowCandidateSnapshotRef,
+    WorkflowSelectionReceipt,
+    WorkflowStageUnit,
+    WorkflowStepState,
+    WorkflowStreamDelta,
+    WorkflowStreamFrame,
+} from "@notnotype/nb-workflow/protocol";
+import {Type} from "typebox";
+import type {Static, TSchema} from "typebox";
+
+export type {
+    ExecutionDurabilityMode,
+    JsonValue,
+    WorkflowCandidateSnapshotRef,
+    WorkflowSelectionReceipt,
+    WorkflowStageUnit,
+    WorkflowStepState,
+    WorkflowStreamDelta,
+    WorkflowStreamFrame,
+};
+
+/** 宿主技术防死循环的默认请求次数上限；`cost` 缺省为 `null`（只记账显示，不设拦截）。 */
+export const DEFAULT_FLOW_MAX_CALLS = 32;
+/** 分页读取候选快照正文的默认单页最大转义后 UTF-8 字节预算（远低于 1 MiB RPC 单帧上限）。 */
+export const DEFAULT_SNAPSHOT_SLICE_MAX_BYTES = 128 * 1024;
+export const MAX_SNAPSHOT_SLICE_BYTES = 256 * 1024;
+
+/**
+ * 步骤与流程里带稳定码的失败。`code` 给程序与界面分支；`detail` 是已脱敏的诊断原文，只进“详情”，不进遥测。
+ * 步骤抛出的其它未分类异常统一归为 `step-failed`。
+ */
+export class FlowError extends Error {
+    constructor(readonly code: string, readonly detail: string = code) {
+        super(detail);
+        this.name = "FlowError";
+    }
+}
+
+export interface CandidateSnapshotInput {
+    readonly snapshotId: string;
+    readonly parentSnapshotId: string | null;
+    readonly round: number;
+    readonly label: string;
+    readonly content: string;
+    readonly contentHash: string;
+    readonly gatePassed: boolean;
+    readonly status: "ready" | "rolled_back" | "needs_review";
+    readonly metadata?: JsonValue;
+}
+
+export interface FlowFindingInput {
+    readonly round: number;
+    readonly findingId: string;
+    readonly severity: "blocker" | "major" | "minor";
+    readonly category: string;
+    readonly verified: boolean;
+    readonly summary: string;
+    readonly metadata?: JsonValue;
+}
+
+/** 步骤执行上下文。 */
+export interface StepContext {
+    readonly run: string;
+    /** 作品 id。 */
+    readonly project: string;
+    /** 停下、早停选稿、超时或宿主关停时 abort。 */
+    readonly signal: AbortSignal;
+    /** 确定性幂等键：重跑同一步且输入不变时保持一致。 */
+    readonly key: string;
+    /** 本次执行实例的唯一 id。 */
+    readonly execution: string;
+    /** 若上次进程崩溃或中止遗留了同一写入步骤的持久未决写标记，返回该幂等键供写入方先行对账。 */
+    readonly reconcilingWriteKey: string | null;
+    /** 临时借用作品租约并在回调结束后立即释放；切勿把长耗时模型请求包在租约内。 */
+    withBook<T>(use: (project: string) => Promise<T>): Promise<T>;
+    /** 登记一份不可变候选快照（同步递增运行 revision 并广播 `artifact` 流帧）。 */
+    putSnapshot(snapshot: CandidateSnapshotInput): Promise<WorkflowCandidateSnapshotRef>;
+    /** 向实时流广播一条已核验的结构化审校发现。 */
+    emitFinding(finding: FlowFindingInput): void;
+}
+
+export interface FlowModelRequest {
+    /** 单个角色（如 `"main"`）；或使用 `roles` 提供按序回退链（如 `["fast", "main"]`）。 */
+    readonly role?: string;
+    readonly roles?: readonly string[];
+    /** 固定提示词缓存分片后缀（缺省取实际解析出的角色名）。 */
+    readonly cacheScope?: string;
+    readonly cacheRetention?: "none" | "short" | "long";
+    readonly system: string;
+    readonly user: string;
+    readonly maxTokens: number;
+    readonly temperature?: number;
+    readonly disableReasoning?: boolean;
+    readonly effort?: string;
+    /** 为真时撞上输出长度上限不直接抛 `model-length`，而是原样交回 `stopReason: "length"` 由调用方硬门统一裁决。 */
+    readonly returnOnLength?: boolean;
+    /** 开启实时流式 `delta` 推送。 */
+    readonly stream?: {
+        readonly channel?: string;
+        readonly round?: number;
+        /** 默认开启跨 chunk `<think>...</think>` 状态机剥离。 */
+        readonly stripThinkTags?: boolean;
+    };
+    readonly answer?: {readonly description: string; readonly schema: TSchema};
+}
+
+export interface FlowModelReply {
+    readonly text: string;
+    readonly answer: JsonValue;
+    readonly stopReason: "stop" | "length" | "tool" | "error" | "aborted";
+    /** 流中是否检测到未闭合或孤立的 `<think>` 思考标签泄漏。 */
+    readonly thinkLeak: boolean;
+    readonly resolvedRole: string;
+    readonly resolvedModel: string;
+}
+
+export interface ModelStepContext extends StepContext {
+    /** 不发起请求地探测角色链可用性与模型信息（供自适应推理预算与前置 `context-insufficient` 校验使用）。 */
+    resolveRole(roles: readonly string[]): {readonly ok: true; readonly role: string; readonly info: ModelInfo} | {readonly ok: false; readonly code: string};
+    /** 串行预占调用额度并发起单次模型请求（含 `retryable` 有界重发）。 */
+    generate(request: FlowModelRequest): Promise<FlowModelReply>;
+}
+
+export type FlowStep =
+    | {readonly kind: "read" | "write"; run(input: JsonValue, context: StepContext): Promise<JsonValue>}
+    | {readonly kind: "model"; run(input: JsonValue, context: ModelStepContext): Promise<JsonValue>};
+
+export interface FlowAsk {
+    readonly answer: TSchema;
+    readonly fromWindow?: TSchema;
+    readonly title: Text;
+}
+
+export interface FlowContext {
+    step<T extends JsonValue>(name: string, input: JsonValue): Promise<T>;
+    /** 并行执行固定数量的子步骤分支（结果按输入顺序对齐）。 */
+    all<T extends JsonValue>(branches: readonly (() => Promise<T>)[]): Promise<T[]>;
+    ask<T extends JsonValue>(name: string, shown: JsonValue): Promise<T>;
+    phase(key: string): void;
+}
+
+export interface FlowDefinition {
+    /** 必须以登记方插件 id 加 `.` 开头。 */
+    readonly id: string;
+    /** 正整数；步骤拓扑、提问名或输入形状变化时递增。 */
+    readonly version: number;
+    readonly title: Text;
+    readonly hideSucceeded?: boolean;
+    readonly defaultDurability?: ExecutionDurabilityMode;
+    readonly defaultMaxCalls?: number;
+    readonly stages?: readonly WorkflowStageUnit[];
+    readonly phases: Readonly<Record<string, Text>>;
+    readonly steps: Readonly<Record<string, FlowStep>>;
+    readonly asks: Readonly<Record<string, FlowAsk>>;
+    run(flow: FlowContext, input: JsonValue): Promise<JsonValue>;
+}
+
+/* ---------- 读取与协议 Schema ---------- */
+
+const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
+
+export const FlowRunStateSchema = Type.Union([
+    Type.Literal("running"),
+    Type.Literal("waiting"),
+    Type.Literal("paused"),
+    Type.Literal("interrupted"),
+    Type.Literal("failed"),
+    Type.Literal("incompatible"),
+    Type.Literal("completed"),
+    Type.Literal("abandoned"),
+]);
+export type FlowRunState = Static<typeof FlowRunStateSchema>;
+
+export const FlowDurabilitySchema = Type.Union([
+    Type.Literal("ephemeral-stream"),
+    Type.Literal("durable"),
+]);
+
+export const FlowSpendSchema = Type.Object({
+    calls: Type.Integer({minimum: 0}),
+    input: Type.Number({minimum: 0}),
+    cached: Type.Number({minimum: 0}),
+    output: Type.Number({minimum: 0}),
+    cost: Type.Number({minimum: 0}),
+    incomplete: Type.Boolean(),
+}, {additionalProperties: false});
+export type FlowSpend = Static<typeof FlowSpendSchema>;
+
+export const FlowLimitsSchema = Type.Object({
+    calls: Type.Integer({minimum: 1}),
+    cost: Nullable(Type.Number({exclusiveMinimum: 0})),
+}, {additionalProperties: false});
+export type FlowLimits = Static<typeof FlowLimitsSchema>;
+
+export const CandidateSnapshotRefSchema = Type.Object({
+    snapshotId: Type.String({minLength: 1}),
+    parentSnapshotId: Nullable(Type.String({minLength: 1})),
+    round: Type.Integer({minimum: 0}),
+    label: Type.String({minLength: 1}),
+    contentHash: Type.String({minLength: 1}),
+    byteSize: Type.Integer({minimum: 0}),
+    gatePassed: Type.Boolean(),
+    status: Type.Union([Type.Literal("ready"), Type.Literal("rolled_back"), Type.Literal("needs_review")]),
+    createdAt: Type.String(),
+}, {additionalProperties: false});
+
+export const SelectionReceiptSchema = Type.Object({
+    runId: Type.String({minLength: 1}),
+    revision: Type.Integer({minimum: 1}),
+    snapshotId: Type.String({minLength: 1}),
+    contentHash: Type.String({minLength: 1}),
+    commandId: Type.String({minLength: 1}),
+    earlyStopped: Type.Boolean(),
+    selectedAt: Type.String(),
+}, {additionalProperties: false});
+
+export const FlowRunSummarySchema = Type.Object({
+    run: Type.String(),
+    flow: Type.String(),
+    version: Type.Integer(),
+    project: Type.String(),
+    concurrencyKey: Type.String(),
+    durability: FlowDurabilitySchema,
+    revision: Type.Integer({minimum: 1}),
+    origin: Nullable(Type.String()),
+    state: FlowRunStateSchema,
+    ask: Nullable(Type.Object({id: Type.String(), name: Type.String()}, {additionalProperties: false})),
+    phase: Nullable(Type.String()),
+    error: Nullable(Type.String()),
+    spend: FlowSpendSchema,
+    limits: FlowLimitsSchema,
+    snapshots: Type.Array(CandidateSnapshotRefSchema),
+    selectedSnapshotId: Nullable(Type.String()),
+    earlyStopped: Type.Boolean(),
+    unsettledWrite: Type.Boolean(),
+    createdAt: Type.Number(),
+    updatedAt: Type.Number(),
+    endedAt: Nullable(Type.Number()),
+}, {additionalProperties: false});
+export type FlowRunSummary = Static<typeof FlowRunSummarySchema>;
+
+export const FlowRunSchema = Type.Object({
+    summary: FlowRunSummarySchema,
+    input: Type.Unsafe<JsonValue>(Type.Unknown()),
+    shown: Type.Unsafe<JsonValue>(Type.Unknown()),
+    detail: Nullable(Type.String()),
+    selection: Nullable(SelectionReceiptSchema),
+}, {additionalProperties: false});
+export type FlowRun = Static<typeof FlowRunSchema>;
+
+export const SnapshotSliceSchema = Type.Object({
+    snapshot: CandidateSnapshotRefSchema,
+    slice: Type.String(),
+    offsetChars: Type.Integer({minimum: 0}),
+    nextOffsetChars: Nullable(Type.Integer({minimum: 0})),
+    totalChars: Type.Integer({minimum: 0}),
+    metadata: Type.Optional(Type.Unsafe<JsonValue>(Type.Unknown())),
+}, {additionalProperties: false});
+export type SnapshotSlice = Static<typeof SnapshotSliceSchema>;
+
+export const StreamEnvelopeSchema = Type.Object({
+    seq: Type.Integer({minimum: 1}),
+    frame: Type.Unsafe<WorkflowStreamFrame>(Type.Unknown()),
+}, {additionalProperties: false});
+export type StreamEnvelope = Static<typeof StreamEnvelopeSchema>;
+
+export type FlowRecord =
+    | {readonly kind: "step"; readonly name: string; readonly input: JsonValue; readonly value: JsonValue}
+    | {readonly kind: "answer"; readonly name: string; readonly shown: JsonValue; readonly value: JsonValue};
+
+/* ---------- 服务与失败码 ---------- */
+
+export type FlowFailureCode =
+    | "already-active"
+    | "request-conflict"
+    | "invalid-input"
+    | "invalid-limits"
+    | "invalid-answer"
+    | "not-waiting"
+    | "stale-revision"
+    | "unknown-snapshot"
+    | "busy"
+    | "not-resumable"
+    | "ended"
+    | "limit-reached"
+    | "unknown-run"
+    | "unknown-flow"
+    | "project-unavailable"
+    | "store-unavailable";
+
+export type FlowOutcome<T> =
+    | {readonly ok: true; readonly value: T}
+    | {
+        readonly ok: false;
+        readonly code: FlowFailureCode;
+        readonly detail: string;
+        /** `already-active` 时附带冲突的在途运行 id。 */
+        readonly run?: string;
+    };
+
+export interface FlowStart {
+    readonly flow: string;
+    /** 作品 id 或短名。 */
+    readonly project: string;
+    /** 同一 `(project, flow, requestId)` 且输入摘要相同时幂等返回原运行；摘要不同拒绝为 `request-conflict`。 */
+    readonly requestId: string;
+    /** 并发互斥键（如 `writing:chapter:<chapterId>`），缺省等于 `flow`。 */
+    readonly concurrencyKey?: string;
+    readonly durability?: ExecutionDurabilityMode;
+    readonly limits?: {
+        readonly calls?: number;
+        readonly cost?: number | null;
+    };
+    readonly input: JsonValue;
+    readonly origin?: string;
+}
+
+export interface FlowSelectInput {
+    readonly run: string;
+    readonly expectedRevision: number;
+    readonly snapshotId: string;
+    readonly contentHash: string;
+    readonly commandId: string;
+}
+
+export interface FlowReadSnapshotInput {
+    readonly run: string;
+    readonly snapshotId: string;
+    readonly offsetChars?: number;
+    readonly maxBytes?: number;
+}
+
+export interface FlowRaiseLimitsInput {
+    readonly run: string;
+    readonly calls?: number;
+    readonly cost?: number | null;
+}
+
+/** 按调用方插件提供的门面：只能登记与操作以自身插件 id 加 `.` 开头的流程。 */
+export interface WorkflowHost {
+    register(flow: FlowDefinition): () => void;
+    start(input: FlowStart): Promise<FlowOutcome<FlowRunSummary>>;
+    answer(input: {readonly run: string; readonly ask: string; readonly answer: JsonValue}): Promise<FlowOutcome<FlowRunSummary>>;
+    select(input: FlowSelectInput): Promise<FlowOutcome<WorkflowSelectionReceipt>>;
+    stop(run: string): Promise<FlowOutcome<FlowRunSummary>>;
+    resume(run: string): Promise<FlowOutcome<FlowRunSummary>>;
+    abandon(run: string): Promise<FlowOutcome<FlowRunSummary>>;
+    raiseLimits(input: FlowRaiseLimitsInput): Promise<FlowOutcome<FlowRunSummary>>;
+    list(project: string): Promise<FlowOutcome<readonly FlowRunSummary[]>>;
+    get(run: string): Promise<FlowOutcome<FlowRun>>;
+    readSnapshot(input: FlowReadSnapshotInput): Promise<FlowOutcome<SnapshotSlice>>;
+    records(run: string): Promise<FlowOutcome<readonly FlowRecord[]>>;
+    settled(run: string, signal: AbortSignal): Promise<FlowOutcome<FlowRunSummary>>;
+    onChanged(listener: (summary: FlowRunSummary) => void): () => void;
+    onStream(run: string, listener: (envelope: StreamEnvelope) => void, afterSeq?: number): () => void;
+}
+
+export const workflowHostKey: ServiceKey<WorkflowHost> = defineServiceKey<WorkflowHost>("nbook.workflow/host");
+
+/* ---------- 窗口远程合同 ---------- */
+
+const Detail = Type.Object({detail: Type.String(), run: Type.Optional(Type.String())}, {additionalProperties: false});
+const ByRun = {project: Type.String({minLength: 1}), run: Type.String({minLength: 1})};
+const RunInput = Type.Object(ByRun, {additionalProperties: false});
+const common = {"unknown-run": Detail, "store-unavailable": Detail};
+
+const methods = {
+    list: {
+        input: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
+        output: Type.Array(FlowRunSummarySchema),
+        effect: "read",
+        errors: {"store-unavailable": Detail},
+    },
+    get: {
+        input: RunInput,
+        output: FlowRunSchema,
+        effect: "read",
+        errors: common,
+    },
+    readSnapshot: {
+        input: Type.Object({
+            ...ByRun,
+            snapshotId: Type.String({minLength: 1}),
+            offsetChars: Type.Optional(Type.Integer({minimum: 0})),
+            maxBytes: Type.Optional(Type.Integer({minimum: 64, maximum: MAX_SNAPSHOT_SLICE_BYTES})),
+        }, {additionalProperties: false}),
+        output: SnapshotSliceSchema,
+        effect: "read",
+        errors: {...common, "unknown-snapshot": Detail},
+    },
+    answer: {
+        input: Type.Object({
+            ...ByRun,
+            ask: Type.String({minLength: 1}),
+            answer: Type.Unsafe<JsonValue>(Type.Unknown()),
+        }, {additionalProperties: false}),
+        output: FlowRunSummarySchema,
+        effect: "write",
+        errors: {...common, "invalid-answer": Detail, "not-waiting": Detail, busy: Detail},
+    },
+    select: {
+        input: Type.Object({
+            ...ByRun,
+            expectedRevision: Type.Integer({minimum: 1}),
+            snapshotId: Type.String({minLength: 1}),
+            contentHash: Type.String({minLength: 1}),
+            commandId: Type.String({minLength: 1}),
+        }, {additionalProperties: false}),
+        output: SelectionReceiptSchema,
+        effect: "write",
+        errors: {...common, "stale-revision": Detail, "unknown-snapshot": Detail, ended: Detail, busy: Detail},
+    },
+    stop: {
+        input: RunInput,
+        output: FlowRunSummarySchema,
+        effect: "write",
+        errors: common,
+    },
+    resume: {
+        input: RunInput,
+        output: FlowRunSummarySchema,
+        effect: "write",
+        errors: {...common, busy: Detail, "not-resumable": Detail, "project-unavailable": Detail},
+    },
+    abandon: {
+        input: RunInput,
+        output: FlowRunSummarySchema,
+        effect: "write",
+        errors: {...common, ended: Detail},
+    },
+    raiseLimits: {
+        input: Type.Object({
+            ...ByRun,
+            calls: Type.Optional(Type.Integer({minimum: 1})),
+            cost: Type.Optional(Nullable(Type.Number({exclusiveMinimum: 0}))),
+        }, {additionalProperties: false}),
+        output: FlowRunSummarySchema,
+        effect: "write",
+        errors: {...common, "invalid-limits": Detail, ended: Detail},
+    },
+} as const;
+
+const events = {
+    changed: {
+        filter: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
+        payload: Type.Array(FlowRunSummarySchema),
+    },
+    stream: {
+        filter: Type.Object({
+            ...ByRun,
+            afterSeq: Type.Optional(Type.Integer({minimum: 0})),
+        }, {additionalProperties: false}),
+        payload: StreamEnvelopeSchema,
+    },
+} as const;
+
+export const workflowRunsContract = defineRemoteService({
+    id: "nbook.workflow/runs",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods,
+    events,
+});
