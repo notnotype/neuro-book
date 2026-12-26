@@ -92,7 +92,7 @@
             "unit": "seconds"
         },
         "externalCalls": {
-            "title": "Let Codex and Claude Code read and write your books",
+            "title": "Let Codex, Antigravity and Claude Code read and write your books",
             "description": "They use NeuroBook's tools over MCP or the nbook command; when off, every call is refused, and bots in chats are not affected"
         },
         "externalApprovalMode": {
@@ -131,6 +131,16 @@
             "title": "Model"
         },
         "codexEffort": {
+            "title": "Thinking level"
+        },
+        "antigravityPath": {
+            "title": "Antigravity program location",
+            "description": "Used when you chat with Antigravity; leave it empty to use agy installed on this computer"
+        },
+        "antigravityModel": {
+            "title": "Model"
+        },
+        "antigravityEffort": {
             "title": "Thinking level"
         }
     },
@@ -670,7 +680,7 @@
             "title": "Sessions"
         },
         "external-chats": {
-            "title": "Codex"
+            "title": "External Agents"
         }
     },
     "editorPages": {
@@ -718,6 +728,9 @@
         },
         "open-codex": {
             "title": "Chat with Codex"
+        },
+        "open-antigravity": {
+            "title": "Chat with Antigravity"
         }
     },
     "state": {
@@ -737,11 +750,20 @@
     "settingsPages": {
         "external": {
             "title": "External agents",
-            "description": "Whether programs such as Codex and Claude Code can read and write your books",
+            "description": "Whether programs such as Codex, Antigravity and Claude Code can read and write your books",
             "access": "Access to your books",
-            "off": "This has no effect while Codex and Claude Code are not allowed to use your projects",
+            "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
             "keywords": {
                 "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription"
+            }
+        },
+        "antigravity": {
+            "title": "Antigravity",
+            "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
+            "keywords": {
+                "usage": "usage, quota, limits, reset, agy",
+                "model": "default model, thinking level, Gemini, Claude",
+                "account": "sign in, Google account, plan, version, ACP"
             }
         },
         "codex": {
@@ -760,16 +782,18 @@
             "account": "Account",
             "accountKinds": {
                 "chatgpt": "ChatGPT",
+                "google": "Google",
+                "gcp": "Google Cloud",
                 "api-key": "API key",
                 "other": "Custom provider"
             },
             "defaults": "Defaults for new chats",
-            "follow": "Same as Codex",
-            "followNamed": "Same as Codex ({{name}})",
+            "follow": "Same as {{agent}}",
+            "followNamed": "Same as {{agent}} ({{name}})",
             "missingModel": "Your account can't use this model right now; new chats use {{name}}",
             "missingEffort": "{{name}} doesn't have this level; new chats use {{effort}}",
             "noEffort": "{{name}} has no thinking levels",
-            "needsCodex": "Available once Codex is ready",
+            "needsCodex": "Available once {{agent}} is ready",
             "program": "Program",
             "unavailable": "Unknown"
         },
@@ -1164,7 +1188,7 @@
             "agent": "Sub-agent \"{{name}}\" is running"
         },
         "chat": {
-            "running": "The Codex chat \"{{title}}\" is running"
+            "running": "The external agent chat \"{{title}}\" is running"
         }
     },
     "tasks": {
@@ -1227,7 +1251,8 @@
         }
     },
     "externalChats": {
-        "welcome": "Chat with Codex",
+        "welcome": "Chat with {{agent}}",
+        "runtimeSwitch": "Choose external agent",
         "starters": {
             "read": "Read the latest chapter and comment on its pacing",
             "fix": "Find inconsistencies in the latest chapter",
@@ -1243,7 +1268,7 @@
         "archived": "Archived",
         "restore": "Restore",
         "removeTitle": "Delete “{{title}}”?",
-        "removeDescription": "This can't be undone. Codex keeps its own copy of the conversation in its history.",
+        "removeDescription": "This can't be undone. {{agent}} keeps its own copy of the conversation in its history.",
         "remove": "Delete",
         "retry": "Try again",
         "guide": "Installation guide",
@@ -1254,19 +1279,19 @@
         },
         "failure": {
             "not-installed": {
-                "title": "Codex was not found",
-                "message": "Install Codex and log in once, then try again. If it is installed elsewhere, set its location."
+                "title": "{{agent}} was not found",
+                "message": "Install {{agent}} and log in once, then try again. If it is installed elsewhere, set its location."
             },
             "invalid-path": {
-                "title": "The custom Codex path is not valid",
-                "message": "There is no runnable Codex at the location set in Settings. Check the path, or reset it to find Codex automatically."
+                "title": "The custom {{agent}} path is not valid",
+                "message": "There is no runnable {{agent}} at the location set in Settings. Check the path, or reset it to find {{agent}} automatically."
             },
             "not-logged-in": {
-                "title": "Codex is not logged in",
-                "message": "Run codex login in a terminal, then try again."
+                "title": "{{agent}} is not logged in",
+                "message": "Run {{loginCommand}} in a terminal, then try again."
             },
             "usage-limit": {
-                "title": "Your Codex usage limit is reached",
+                "title": "Your {{agent}} usage limit is reached",
                 "message": "Try again once it resets."
             },
             "model-unavailable": {
@@ -1278,34 +1303,34 @@
                 "message": "Send it again; if that doesn't help, restart NeuroBook."
             },
             "memory-not-isolated": {
-                "title": "This version of Codex can't turn off memory for one conversation",
-                "message": "Update Codex, then try again."
+                "title": "This version of {{agent}} can't turn off memory for one conversation",
+                "message": "Update {{agent}}, then try again."
             },
             "thread-gone": {
-                "title": "Codex no longer has this conversation",
+                "title": "{{agent}} no longer has this conversation",
                 "message": "Please start a new one."
             },
             "network": {
-                "title": "Can't reach the Codex service",
+                "title": "Can't reach the {{agent}} service",
                 "message": "Check your network, then send it again."
             },
             "start-failed": {
-                "title": "Codex did not start",
-                "message": "Try again; if that doesn't help, update Codex, or check the program location if you set one."
+                "title": "{{agent}} did not start",
+                "message": "Try again; if that doesn't help, update {{agent}}, or check the program location if you set one."
             },
             "failed": {
-                "title": "Codex ran into an error",
+                "title": "{{agent}} ran into an error",
                 "message": "Try sending it again."
             }
         },
         "resetsAt": "It resets at {{time}}.",
         "usage": {
-            "title": "Codex usage",
+            "title": "{{agent}} usage",
             "refresh": "Refresh usage",
             "loading": "Loading usage",
             "updatedAt": "Updated {{time}}",
             "used": "{{percent}}% used",
-            "none": "Codex didn't report any limits for this account",
+            "none": "{{agent}} didn't report any limits for this account",
             "failed": "Couldn't load your usage. Refresh to try again",
             "window": {
                 "hours": "{{count}} h",
@@ -1321,7 +1346,8 @@
                 "minutes": "Resets in {{minutes}}m",
                 "now": "Resetting now"
             },
-            "noneApiKey": "API keys are billed by usage; there are no plan limits"
+            "noneApiKey": "API keys are billed by usage; there are no plan limits",
+            "noneGcp": "Google Cloud is billed by usage; there are no plan limits"
         }
     }
 }

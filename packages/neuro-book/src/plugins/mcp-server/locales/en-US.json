@@ -3,12 +3,13 @@
         "nbook": {
             "mcp-server": {
                 "title": "External agents",
-                "description": "Let Codex and Claude Code read and write your projects with NeuroBook's tools"
+                "description": "Let Codex, Antigravity and Claude Code read and write your projects with NeuroBook's tools"
             }
         }
     },
     "keywords": {
         "codex": "Codex",
+        "antigravity": "Antigravity",
         "claudeCode": "Claude Code",
         "connect": "Connect an external agent",
         "mcp": "MCP"
@@ -28,6 +29,10 @@
         "codex": {
             "title": "Codex",
             "where": "Add to ~/.codex/config.toml"
+        },
+        "antigravity": {
+            "title": "Antigravity CLI",
+            "where": "Run in a terminal"
         },
         "claudeCode": {
             "title": "Claude Code",

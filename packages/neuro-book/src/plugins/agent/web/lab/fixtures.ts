@@ -95,7 +95,12 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<SettingsPageSubject<typeof CodexPageFixture>>({
         component: "CodexPage",
         scenes: [
-            {id: "ready", label: "能用：两个额度窗口，一个快用完", input: {props: {sample: "ready"}}},
+            {id: "ready", label: "Codex 能用：两个额度窗口，一个快用完", input: {props: {sample: "ready"}}},
+            {id: "antigravity-ready", label: "Antigravity 能用：Google AI Ultra 与双模型组额度", input: {props: {sample: "antigravity-ready", runtime: "antigravity"}}},
+            {id: "antigravity-no-effort", label: "Antigravity：Orchestrator 模型不能调思考等级", input: {props: {sample: "antigravity-ready", runtime: "antigravity"}}},
+            {id: "antigravity-logged-out", label: "Antigravity 没有登录：提示 agy login", input: {props: {sample: "antigravity-logged-out", runtime: "antigravity"}}},
+            {id: "antigravity-gcp", label: "Antigravity Google Cloud：按量计费无套餐额度", input: {props: {sample: "antigravity-gcp", runtime: "antigravity"}}},
+            {id: "antigravity-english", label: "Antigravity 英文界面（按 390 宽看双组换行）", input: {props: {sample: "antigravity-ready", runtime: "antigravity"}}},
             {id: "full", label: "5 小时的额度用满了", input: {props: {sample: "full"}}},
             {id: "several", label: "30 天的窗口，另有一个模型单独算", input: {props: {sample: "several"}}},
             {id: "chosen", label: "默认模型用不了了，说明实际用哪个", input: {props: {sample: "ready"}}},
@@ -116,6 +121,7 @@ export const fixtures: LabFixture[] = [
             layers: {
                 chosen: {user: {values: {[agentSettings.settings.codexModel.key]: "gpt-5-codex"}}},
                 "no-effort": {user: {values: {[agentSettings.settings.codexModel.key]: "gpt-6-mini", [agentSettings.settings.codexEffort.key]: "high"}}},
+                "antigravity-no-effort": {user: {values: {[agentSettings.settings.antigravityModel.key]: "gemini-pro-orchestrator-neon", [agentSettings.settings.antigravityEffort.key]: "high"}}},
             },
             events: ["onGuide"],
         }),
@@ -124,6 +130,7 @@ export const fixtures: LabFixture[] = [
         component: "CodexUsage",
         scenes: [
             {id: "ready", label: "两个窗口，一个用到八成变警告色", input: {props: {overview: codexOverviewSample("ready")}}},
+            {id: "antigravity-groups", label: "Antigravity 双模型组：Gemini 与 Claude/GPT 各两条窗口", input: {props: {overview: codexOverviewSample("antigravity-ready"), runtime: "antigravity"}}},
             {id: "full", label: "用满了：危险色", input: {props: {overview: codexOverviewSample("full")}}},
             {id: "several", label: "个别模型另算：前面加模型名，有一条没有重置时刻", input: {props: {overview: codexOverviewSample("several")}}},
             {id: "loading", label: "还没取到：骨架", input: {props: {overview: null}}},
@@ -136,6 +143,7 @@ export const fixtures: LabFixture[] = [
         component: "CodexUsagePopover",
         scenes: [
             {id: "ready", label: "取到了：标题、刷新与两条额度", input: {props: {overview: codexOverviewSample("ready"), loading: false}}},
+            {id: "antigravity-ready", label: "Antigravity 额度弹层：双模型组", input: {props: {overview: codexOverviewSample("antigravity-ready"), loading: false, runtime: "antigravity"}}},
             {id: "loading", label: "头一次打开：刷新转圈，下面是骨架", input: {props: {overview: null, loading: true}}},
             {id: "refreshing", label: "重新取：转圈，旧的数值留着", input: {props: {overview: codexOverviewSample("ready"), loading: true}}},
             {id: "english", label: "英文界面：模型名很长", input: {props: {overview: codexOverviewSample("several"), loading: false}}},

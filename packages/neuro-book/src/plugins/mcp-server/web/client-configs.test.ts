@@ -53,3 +53,20 @@ describe("Claude Code 的命令", () => {
         expect(words.slice(words.indexOf("--") + 1)).toEqual(["nbook", "mcp", "--client", "claude-code", "--project", PROJECT]);
     });
 });
+
+describe("Antigravity CLI 的命令", () => {
+    it("直连：flags 在服务名前面，HTTP 传输，地址带 antigravity 与作品", () => {
+        const words = shellWords(clientConfig({client: "antigravity", connection: "address", origin: ORIGIN, project: PROJECT}));
+        expect(words.slice(0, 6)).toEqual(["agy", "mcp", "add", "--type", "http", "neurobook"]);
+        const url = new URL(words[6]!);
+        expect(Object.fromEntries(url.searchParams)).toEqual({client: "antigravity", project: PROJECT});
+        expect(words).toHaveLength(7);
+    });
+
+    it("经 nbook 命令：-- 之后是 nbook mcp --client antigravity", () => {
+        const words = shellWords(clientConfig({client: "antigravity", connection: "command", origin: ORIGIN, project: PROJECT}));
+        expect(words.slice(0, 4)).toEqual(["agy", "mcp", "add", "neurobook"]);
+        expect(words[4]).toBe("--");
+        expect(words.slice(5)).toEqual(["nbook", "mcp", "--client", "antigravity", "--project", PROJECT]);
+    });
+});

@@ -63,27 +63,30 @@ describe("外部 Agent 设置页", () => {
         expect(document.querySelectorAll("[data-mcp-config], [data-mcp-project]")).toHaveLength(0);
         await wrapper.setProps({enabled: true});
         await flushPromises();
-        expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(2);
+        expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(3);
         expect(document.querySelectorAll("[data-mcp-project]")).toHaveLength(1);
     });
 
     it("缺省绑窗口打开的作品；没有打开作品时配置里不带作品", async () => {
         await render();
         expect(config("codex")).toContain(`project=${XINGXIA.id}`);
+        expect(config("antigravity")).toContain(`project=${XINGXIA.id}`);
         expect(config("claude-code")).toContain(`project=${XINGXIA.id}`);
         mounted.splice(0).forEach((wrapper) => wrapper.unmount());
         await render({current: null});
         expect(config("codex")).not.toContain("project=");
         expect(config("codex")).toContain("client=codex");
+        expect(config("antigravity")).toContain("client=antigravity");
     });
 
-    it("换成 nbook 命令，两段配置都换成命令", async () => {
+    it("换成 nbook 命令，三段配置都换成命令", async () => {
         await render();
         const command = [...document.querySelectorAll<HTMLElement>("[data-mcp-connection] [role=radio]")].find((radio) => radio.textContent?.includes("nbook"))!;
         command.click();
         await flushPromises();
         expect(config("codex")).toContain(`command = "nbook"`);
         expect(config("codex")).not.toContain("url =");
+        expect(config("antigravity")).toContain(`-- nbook mcp --client antigravity --project ${XINGXIA.id}`);
         expect(config("claude-code")).toContain(`-- nbook mcp --client claude-code --project ${XINGXIA.id}`);
     });
 

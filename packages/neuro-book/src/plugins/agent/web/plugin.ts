@@ -57,7 +57,7 @@ import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwner
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, CODEX_SECTION, CODEX_SECTION_DECLARATION, EXTERNAL_SECTION, EXTERNAL_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, ANTIGRAVITY_SECTION, ANTIGRAVITY_SECTION_DECLARATION, CODEX_SECTION, CODEX_SECTION_DECLARATION, EXTERNAL_SECTION, EXTERNAL_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -82,10 +82,10 @@ import type {Delegates} from "./delegates";
 import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
-import {externalChatsContract, RuntimePickSchema} from "../shared/external-chats";
+import {externalChatsContract, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {codexUsagePopover} from "./codex-usage-popover";
-import {CODEX_ICON, createExternalChats, GUIDE_URL} from "./external-chats";
+import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -142,8 +142,9 @@ export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
 export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
-/** 打开“Codex”视图（external-sessions.md）。 */
+/** 打开“外部 Agent”视图并定位到 Codex 或 Antigravity（external-sessions.md）。 */
 export const OPEN_CODEX_COMMAND = "nbook.agent.open-codex";
+export const OPEN_ANTIGRAVITY_COMMAND = "nbook.agent.open-antigravity";
 /** 把文件作为引用插进当前对话的输入框（conversation.md）；资源管理器的右键“引用到对话”执行它。 */
 export const REFERENCE_FILES_COMMAND = "nbook.agent.reference-files";
 /** 资源管理器右键菜单（`explorer.context`）里的“引用到对话”：带着这次右键的选择执行上面的命令。 */
@@ -199,7 +200,8 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
-    [OPEN_CODEX_COMMAND]: command("Bring the Codex view to the front."),
+    [OPEN_CODEX_COMMAND]: command("Bring the external agents view to the front for Codex."),
+    [OPEN_ANTIGRAVITY_COMMAND]: command("Bring the external agents view to the front for Antigravity."),
     [REFERENCE_FILES_COMMAND]: command("Insert files as references, followed by an optional text, into the current conversation's input box and focus it; nothing is sent.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100}), text: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false})),
 };
 
@@ -227,6 +229,14 @@ const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])},
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
 /** 外部对话的新对话选好、还没发出去的模型与思考等级；和它的草稿（`agent.drafts` 的 `chat-new`）同一个范围。 */
 const EXTERNAL_PICK_RECORD = defineRecord({key: "agent.external-pick", scope: "user", locality: "local", version: 1, schema: RuntimePickSchema});
+const ExternalDraftStateSchema = Type.Object({
+    runtime: ExternalRuntimeSchema,
+    picks: Type.Object({
+        codex: Type.Optional(RuntimePickSchema),
+        antigravity: Type.Optional(RuntimePickSchema),
+    }, {additionalProperties: false}),
+}, {additionalProperties: false});
+const EXTERNAL_DRAFT_STATE_RECORD = defineRecord({key: "agent.external-draft-state", scope: "user", locality: "local", version: 1, schema: ExternalDraftStateSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
 /** 附件地址换成读取路由。不是附件的（别的方案）不显示。 */
@@ -271,6 +281,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: CODEX_SECTION, declaration: CODEX_SECTION_DECLARATION},
+            {capability: SETTINGS_PAGES_POINT, id: ANTIGRAVITY_SECTION, declaration: ANTIGRAVITY_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
             ...agentState.contributions,
         ],
@@ -825,12 +836,28 @@ export const agentBrowserPlugin: PluginDefinition = {
                         void storage.open(EXTERNAL_PICK_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => pick ?? {model: null, effort: null}) : undefined)).catch((error: unknown) => report("external-pick-save-failed", String(error)));
                     },
                 },
+                draftState: {
+                    read: async () => {
+                        const opened = await storage.open(EXTERNAL_DRAFT_STATE_RECORD);
+                        if (!opened.ok) return null;
+                        const snapshot = await opened.handle.read();
+                        return snapshot.status === "ok" ? snapshot.value : null;
+                    },
+                    write: (state) => {
+                        void storage.open(EXTERNAL_DRAFT_STATE_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => state) : undefined)).catch((error: unknown) => report("external-draft-state-save-failed", String(error)));
+                    },
+                },
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                 openLink,
                 openAddress,
                 openManager: () => openSettings({section: CODEX_SECTION, layer: "user"}),
+                openManagerFor: (engine) => openSettings({section: engine === "antigravity" ? ANTIGRAVITY_SECTION : CODEX_SECTION, layer: "user"}),
                 executable: () => settings.get(agentSettings.settings.codexPath),
+                executableFor: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityPath : agentSettings.settings.codexPath),
                 defaults: () => ({model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
+                defaultsFor: (engine) => (engine === "antigravity"
+                    ? {model: settings.get(agentSettings.settings.antigravityModel) || null, effort: settings.get(agentSettings.settings.antigravityEffort) || null}
+                    : {model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             });
@@ -1454,12 +1481,23 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
 
-            /** 输入框旁看额度的按钮（external-sessions.md 输出 23）。 */
-            const usageButton: AgentViewContribution = {
+            /** 输入框旁看当前外部引擎额度的按钮（external-sessions.md 输出 23、24）。 */
+            const usageButton = computed((): AgentViewContribution => ({
                 source: "nbook.agent.codex",
-                toolbarButtons: [{id: "codex-usage", icon: "i-lucide-gauge", label: agentText("externalChats.usage.title"), placement: "after-add", popover: async () => codexUsagePopover((await import("./components/CodexUsagePopover.vue")).default, externalChats.codex, formatMoment)}],
-            };
-            /** “Codex”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单。 */
+                toolbarButtons: [{
+                    id: "codex-usage",
+                    icon: "i-lucide-gauge",
+                    label: agentText("externalChats.usage.title", {agent: EXTERNAL_RUNTIME_META[externalChats.activeRuntime.value].name}),
+                    placement: "after-add",
+                    popover: async () => codexUsagePopover(
+                        (await import("./components/CodexUsagePopover.vue")).default,
+                        () => externalChats.runtimes[externalChats.activeRuntime.value],
+                        formatMoment,
+                        () => externalChats.activeRuntime.value,
+                    ),
+                }],
+            }));
+            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单。 */
             const externalChatsView: ViewImplementation & ViewHeadOptIn = {
                 [VIEW_HEAD]: true,
                 badge: () => (externalChats.unread.value > 0 ? externalChats.unread.value : null),
@@ -1470,7 +1508,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object, required: true}},
                         setup(props) {
-                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}, usageButton]));
+                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}, usageButton.value]));
                             return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: {}});
                         },
                     });
@@ -1576,7 +1614,14 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const done = {ok: true, value: null} as const;
             const commandImplementations: Record<string, CommandImplementation> = {
-                [OPEN_CODEX_COMMAND]: {run: () => commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW})},
+                [OPEN_CODEX_COMMAND]: {run: () => {
+                    externalChats.openFor("codex");
+                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
+                }},
+                [OPEN_ANTIGRAVITY_COMMAND]: {run: () => {
+                    externalChats.openFor("antigravity");
+                    return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
+                }},
                 // 没有打开作品时去设置的服务商页（conversation.md 输出 79）；消息视图里没开着会话时与第一屏的按钮相同，接好后接着开对话与教学。
                 [CONNECT_MODEL_COMMAND]: {run: async () => {
                     if (project === null) {
@@ -1765,7 +1810,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openFile, notify: (input) => void notifications.notify(input), report});
-                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "codex", settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [ANTIGRAVITY_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "antigravity", settings, codex: externalChats.antigravity, formatTime: formatMoment, onGuide: () => openLink(ANTIGRAVITY_GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
                         settings,
                         // 设置窗口盖着编辑区，先关掉它，再打开那一页。
                         onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),

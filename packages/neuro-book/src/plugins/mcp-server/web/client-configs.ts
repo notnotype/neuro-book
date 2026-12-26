@@ -1,12 +1,12 @@
 /**
- * 设置页给用户复制的接入配置（docs/specs/agent/mcp-server.md 输出 12）：Codex 写进 `config.toml` 的一段，Claude Code 在终端运行的
- * 一条命令。两种连法：直连应用的地址，或经 `nbook mcp` 转发。
+ * 设置页给用户复制的接入配置（docs/specs/agent/mcp-server.md 输出 12）：Codex 写进 `config.toml` 的一段，Antigravity CLI 与 Claude Code
+ * 在终端运行的一条命令。两种连法：直连应用的地址，或经 `nbook mcp` 转发。
  */
 
 import {mcpUrl, TOOL_TIMEOUT_SECONDS} from "../shared/contracts";
 
 export type Connection = "address" | "command";
-export type ClientId = "codex" | "claude-code";
+export type ClientId = "codex" | "antigravity" | "claude-code";
 
 export interface ConfigInput {
     readonly client: ClientId;
@@ -36,6 +36,12 @@ export function clientConfig({client, connection, origin, project}: ConfigInput)
             // 写入工具到不了 NeuroBook。开发者 2026-12-22 定（w00072 事项 68）。
             `default_tools_approval_mode = "approve"`,
         ].join("\n");
+    }
+    if (client === "antigravity") {
+        // `agy mcp add` 要求 flags 全部放在 `<name>` 前面；带 `-` 参数的命令前用 `--` 分隔。
+        return connection === "address"
+            ? `agy mcp add --type http ${SERVER_NAME} "${url}"`
+            : `agy mcp add ${SERVER_NAME} -- nbook ${args.join(" ")}`;
     }
     // 地址里的值都经过百分号编码，作品 id 是 UUID：双引号在各种终端里都够用。`--scope user`：在哪个目录运行都算数。
     return connection === "address"

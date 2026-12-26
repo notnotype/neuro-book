@@ -8,7 +8,7 @@ import type {ShallowRef} from "vue";
 
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
-import type {ChatFailure, CodexCatalog, CodexOverview, externalChatsContract} from "../shared/external-chats";
+import type {ChatFailure, CodexCatalog, CodexOverview, externalChatsContract, ExternalRuntime} from "../shared/external-chats";
 
 export interface CodexStatus {
     /** 用不了的原因；null 是还没问过或能用。 */
@@ -29,12 +29,13 @@ export interface CodexStatus {
     load(options?: {readonly reconnect?: boolean}): Promise<void>;
 }
 
-export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChatsContract>, "prepare" | "overview">, report: (code: string, message: string) => void): CodexStatus {
+export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChatsContract>, "prepare" | "overview">, report: (code: string, message: string) => void, runtime: ExternalRuntime = "codex"): CodexStatus {
     const failure = shallowRef<ChatFailure | null>(null);
     const catalog = shallowRef<CodexCatalog | null>(null);
     const overview = shallowRef<CodexOverview | null>(null);
     const loading = shallowRef(false);
     const unreachable = shallowRef<string | null>(null);
+    const runtimeParam = runtime === "codex" ? {} : {runtime};
     let usable: "no" | "asking" | "yes" = "no";
     // 一次发出的比一次新；先发的可能后到，后到的旧结果不要。
     let asked = 0;
@@ -49,7 +50,7 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
         usable = "asking";
         asked += 1;
         const mine = asked;
-        const result = await remote.prepare({});
+        const result = await remote.prepare(runtimeParam);
         if (mine !== asked) {
             // 被 `load` 赶过：结论由它给，它还没回来时先算没问到。
             if (usable === "asking") usable = "no";
@@ -72,7 +73,7 @@ export function createCodexStatus(remote: Pick<RemoteClient<typeof externalChats
             asked += 1;
             const mine = asked;
             loading.value = true;
-            const result = await remote.overview({reconnect});
+            const result = await remote.overview({reconnect, ...runtimeParam});
             if (mine !== asked) return;
             loading.value = false;
             unreachable.value = result.ok ? null : result.code;

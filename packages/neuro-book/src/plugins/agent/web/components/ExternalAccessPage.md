@@ -5,11 +5,11 @@
 
 # ExternalAccessPage
 
-设置窗口“外部 Agent”页里的“读写权限”一组（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12），在 Codex 一段与接法之间。只在用户层。
+设置窗口“外部 Agent”页里的“读写权限”一组（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12），在外部对话引擎管理分区与接法之间。只在用户层。
 
 ## 布局
 
-两行：让 Codex、Claude Code 读写作品（开关），它们要写入时（都放手、执行前先问）。
+两行：让 Codex、Antigravity、Claude Code 读写作品（开关），它们要写入时（都放手、执行前先问）。
 
 ## 状态
 

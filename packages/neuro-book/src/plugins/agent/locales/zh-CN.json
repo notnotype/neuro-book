@@ -92,7 +92,7 @@
             "unit": "秒"
         },
         "externalCalls": {
-            "title": "让 Codex、Claude Code 读写作品",
+            "title": "让 Codex、Antigravity、Claude Code 读写作品",
             "description": "它们经 MCP 或 nbook 命令用 NeuroBook 的工具；关掉以后一律拒绝，聊天里的 Bot 不受影响"
         },
         "externalApprovalMode": {
@@ -131,6 +131,16 @@
             "title": "模型"
         },
         "codexEffort": {
+            "title": "思考等级"
+        },
+        "antigravityPath": {
+            "title": "Antigravity 程序的位置",
+            "description": "和 Antigravity 说话时用；空着就用电脑上装好的 agy"
+        },
+        "antigravityModel": {
+            "title": "模型"
+        },
+        "antigravityEffort": {
             "title": "思考等级"
         }
     },
@@ -670,7 +680,7 @@
             "title": "会话"
         },
         "external-chats": {
-            "title": "Codex"
+            "title": "外部 Agent"
         }
     },
     "editorPages": {
@@ -718,6 +728,9 @@
         },
         "open-codex": {
             "title": "和 Codex 说话"
+        },
+        "open-antigravity": {
+            "title": "和 Antigravity 说话"
         }
     },
     "state": {
@@ -737,11 +750,20 @@
     "settingsPages": {
         "external": {
             "title": "外部 Agent",
-            "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "description": "Codex、Antigravity、Claude Code 这类程序能不能读写作品",
             "access": "读写权限",
-            "off": "“让 Codex、Claude Code 读写作品”关着，这一项不起作用",
+            "off": "“让 Codex、Antigravity、Claude Code 读写作品”关着，这一项不起作用",
             "keywords": {
                 "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
+            }
+        },
+        "antigravity": {
+            "title": "Antigravity",
+            "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
+            "keywords": {
+                "usage": "额度、用量、限额、重置、agy",
+                "model": "默认模型、思考等级、Gemini、Claude",
+                "account": "登录、Google 账号、套餐、版本、ACP"
             }
         },
         "codex": {
@@ -760,16 +782,18 @@
             "account": "账号",
             "accountKinds": {
                 "chatgpt": "ChatGPT",
+                "google": "Google",
+                "gcp": "Google Cloud",
                 "api-key": "API 密钥",
                 "other": "自己配置的模型服务"
             },
             "defaults": "新对话默认",
-            "follow": "跟随 Codex",
-            "followNamed": "跟随 Codex（{{name}}）",
+            "follow": "跟随 {{agent}}",
+            "followNamed": "跟随 {{agent}}（{{name}}）",
             "missingModel": "你的账号现在用不了这个模型，新对话会用 {{name}}",
             "missingEffort": "{{name}} 没有这一档，新对话会用“{{effort}}”",
             "noEffort": "{{name}} 不能调思考等级",
-            "needsCodex": "Codex 能用之后才能选",
+            "needsCodex": "{{agent}} 能用之后才能选",
             "program": "程序",
             "unavailable": "没有查到"
         },
@@ -1164,7 +1188,7 @@
             "agent": "子代理「{{name}}」正在运行"
         },
         "chat": {
-            "running": "Codex 对话「{{title}}」正在运行"
+            "running": "外部 Agent 对话「{{title}}」正在运行"
         }
     },
     "tasks": {
@@ -1227,7 +1251,8 @@
         }
     },
     "externalChats": {
-        "welcome": "和 Codex 说话",
+        "welcome": "和 {{agent}} 说话",
+        "runtimeSwitch": "选择外部 Agent",
         "starters": {
             "read": "读一下最近写的一章，说说节奏",
             "fix": "找出最近一章里前后不一致的地方",
@@ -1243,7 +1268,7 @@
         "archived": "已归档",
         "restore": "恢复",
         "removeTitle": "删除「{{title}}」？",
-        "removeDescription": "删掉之后找不回来。Codex 自己的历史里还留着这场对话。",
+        "removeDescription": "删掉之后找不回来。{{agent}} 自己的历史里还留着这场对话。",
         "remove": "删除",
         "retry": "重试",
         "guide": "查看安装说明",
@@ -1254,19 +1279,19 @@
         },
         "failure": {
             "not-installed": {
-                "title": "没找到 Codex",
-                "message": "装好 Codex 并登录一次，再回来重试。装在别处的，可以填写它的位置。"
+                "title": "没找到 {{agent}}",
+                "message": "装好 {{agent}} 并登录一次，再回来重试。装在别处的，可以填写它的位置。"
             },
             "invalid-path": {
-                "title": "自定义 Codex 路径无效",
-                "message": "设置里填的位置没有能运行的 Codex。检查路径，或还原成自动查找。"
+                "title": "自定义 {{agent}} 路径无效",
+                "message": "设置里填的位置没有能运行的 {{agent}}。检查路径，或还原成自动查找。"
             },
             "not-logged-in": {
-                "title": "Codex 还没有登录",
-                "message": "在终端运行 codex login，登录后重试。"
+                "title": "{{agent}} 还没有登录",
+                "message": "在终端运行 {{loginCommand}}，登录后重试。"
             },
             "usage-limit": {
-                "title": "Codex 的额度用完了",
+                "title": "{{agent}} 的额度用完了",
                 "message": "等额度恢复后再试。"
             },
             "model-unavailable": {
@@ -1278,34 +1303,34 @@
                 "message": "再发一次试试；还不行就重启 NeuroBook。"
             },
             "memory-not-isolated": {
-                "title": "这一版 Codex 不能单独关掉记忆",
-                "message": "更新 Codex 后再试。"
+                "title": "这一版 {{agent}} 不能单独关掉记忆",
+                "message": "更新 {{agent}} 后再试。"
             },
             "thread-gone": {
-                "title": "Codex 那边已经没有这场对话了",
+                "title": "{{agent}} 那边已经没有这场对话了",
                 "message": "请新开一场。"
             },
             "network": {
-                "title": "连不上 Codex 的服务",
+                "title": "连不上 {{agent}} 的服务",
                 "message": "检查网络后再发一次。"
             },
             "start-failed": {
-                "title": "Codex 没有启动成功",
-                "message": "重试一次；还不行就更新 Codex，自己填过程序位置的再核对一下。"
+                "title": "{{agent}} 没有启动成功",
+                "message": "重试一次；还不行就更新 {{agent}}，自己填过程序位置的再核对一下。"
             },
             "failed": {
-                "title": "Codex 出错了",
+                "title": "{{agent}} 出错了",
                 "message": "再发一次试试。"
             }
         },
         "resetsAt": "{{time}} 恢复。",
         "usage": {
-            "title": "Codex 额度",
+            "title": "{{agent}} 额度",
             "refresh": "刷新额度",
             "loading": "正在取额度",
             "updatedAt": "{{time}} 更新",
             "used": "已用 {{percent}}%",
-            "none": "Codex 没有给出这个账号的额度",
+            "none": "{{agent}} 没有给出这个账号的额度",
             "failed": "这次没有取到额度，刷新再试",
             "window": {
                 "hours": "{{count}} 小时",
@@ -1321,7 +1346,8 @@
                 "minutes": "{{minutes}} 分后重置",
                 "now": "正在重置"
             },
-            "noneApiKey": "API 密钥按用量计费，没有套餐额度"
+            "noneApiKey": "API 密钥按用量计费，没有套餐额度",
+            "noneGcp": "Google Cloud 按用量计费，没有套餐额度"
         }
     }
 }

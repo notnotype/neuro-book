@@ -41,7 +41,7 @@ const connectionOptions = computed(() => [
     {value: "command", label: text("page.connection.command")},
 ]);
 
-const clients = computed(() => ([["codex", "codex"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
+const clients = computed(() => ([["codex", "codex"], ["antigravity", "antigravity"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
     client,
     title: text(`page.${key}.title`),
     where: text(`page.${key}.where`),

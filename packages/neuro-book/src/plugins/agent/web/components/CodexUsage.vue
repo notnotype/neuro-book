@@ -1,27 +1,34 @@
 <script setup lang="ts">
-/** Codex 的套餐额度（同名 .md）：每个窗口一条进度、用了多少、什么时候重置。设置里的 Codex 一段与输入框旁的弹层共用。 */
+/** 外部 Agent（Codex 或 Antigravity）的套餐额度（同名 .md）：每个窗口一条进度、用了多少、什么时候重置。设置页与输入框旁的弹层共用。 */
 import {Progress, Skeleton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
-import type {CodexOverview, CodexUsageWindow} from "../../shared/external-chats";
+import type {CodexOverview, CodexUsageWindow, ExternalRuntime} from "../../shared/external-chats";
 import {resetIn, windowName} from "../codex-usage-text";
+import {EXTERNAL_RUNTIME_META} from "../external-chats";
 import {useAgentPageText} from "../text";
 
 defineOptions({name: "CodexUsage"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     /** 还没取到时为 null。 */
     overview: Pick<CodexOverview, "usage" | "account" | "at"> | null;
     /** 时刻写成月日时分。 */
     formatTime: (at: number) => string;
-}>();
+    /** 所属外部引擎，缺省 `"codex"`。 */
+    runtime?: ExternalRuntime;
+}>(), {
+    runtime: "codex",
+});
 
 const text = useAgentPageText();
 const port = useText();
 
 const WARNING = 80;
 const FULL = 100;
+
+const agentName = computed(() => EXTERNAL_RUNTIME_META[props.runtime].name);
 
 const meters = computed(() => {
     const usage = props.overview?.usage;
@@ -38,7 +45,9 @@ const note = computed(() => {
     const {usage, account} = props.overview ?? {};
     if (usage === undefined || usage.state === "ready") return null;
     if (usage.state === "failed") return text("externalChats.usage.failed");
-    return account?.kind === "api-key" ? text("externalChats.usage.noneApiKey") : text("externalChats.usage.none");
+    if (account?.kind === "api-key") return text("externalChats.usage.noneApiKey");
+    if (account?.kind === "gcp") return text("externalChats.usage.noneGcp");
+    return text("externalChats.usage.none", {agent: agentName.value});
 });
 
 function toneOf({usedPercent}: CodexUsageWindow): "accent" | "warning" | "danger" {

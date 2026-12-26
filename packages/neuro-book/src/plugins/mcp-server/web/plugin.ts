@@ -30,7 +30,7 @@ const PAGE: WrittenSettingsPageDeclaration = {
     layout: "column",
     layers: ["user"],
     ownHeadings: true,
-    keywords: [mcpServerText("keywords.codex"), mcpServerText("keywords.claudeCode"), mcpServerText("keywords.connect"), mcpServerText("keywords.mcp")],
+    keywords: [mcpServerText("keywords.codex"), mcpServerText("keywords.antigravity"), mcpServerText("keywords.claudeCode"), mcpServerText("keywords.connect"), mcpServerText("keywords.mcp")],
 };
 
 /** 这个文件也在后端的类型检查范围里，没有 DOM 类型：剪贴板从 `globalThis` 取。 */

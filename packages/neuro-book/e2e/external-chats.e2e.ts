@@ -11,6 +11,8 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {installFakeAgy} from "nbook/plugins/agent/testing/fake-agy/install";
+import type {FakeAgy} from "nbook/plugins/agent/testing/fake-agy/install";
 import {installFakeCodex} from "nbook/plugins/agent/testing/fake-codex/install";
 import type {FakeCodex} from "nbook/plugins/agent/testing/fake-codex/install";
 
@@ -27,6 +29,7 @@ let stateRoot = "";
 let projectDir = "";
 let server: ProductServer;
 let codex: FakeCodex;
+let agy: FakeAgy;
 
 test.beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "external-chats");
@@ -38,8 +41,15 @@ test.beforeAll(async () => {
     await writeFile(join(projectDir, "chapter.md"), "林小满推开门。\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
-    codex = await installFakeCodex(join(tmp, "codex"), "bun");
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
+    [codex, agy] = await Promise.all([
+        installFakeCodex(join(tmp, "codex"), "bun"),
+        installFakeAgy(join(tmp, "agy"), "bun"),
+    ]);
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({
+        "nbook.agent/externalApprovalMode": "ask",
+        "nbook.agent/codexPath": codex.executable,
+        "nbook.agent/antigravityPath": agy.executable,
+    }));
     server = await startProductServer(stateRoot);
 });
 
@@ -50,7 +60,7 @@ test.afterAll(async () => {
 
 let errors: string[] = [];
 test.beforeEach(async ({page}) => {
-    await codex.behave({});
+    await Promise.all([codex.behave({}), agy.behave({})]);
     errors = [];
     page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
     page.on("console", (message) => {
@@ -104,7 +114,7 @@ test("位置填错：设置页与对话里都写着路径无效，模型选择�
     await expect(picker(page)).not.toContainText("Fake");
     await card.getByRole("button", {name: "填写程序位置"}).click();
     await expect(page.locator("[data-settings-nav-current]")).toHaveText("外部 Agent");
-    await expect(settingsWindow(page).locator("[data-codex-state]")).toHaveText("自定义 Codex 路径无效");
+    await expect(settingsWindow(page).locator("[data-codex-page='codex'] [data-codex-state]")).toHaveText("自定义 Codex 路径无效");
     await fill(codex.executable);
     await card.getByRole("button", {name: "重试"}).click();
     await expect(card).toContainText("Codex 还没有登录");
@@ -185,7 +195,7 @@ test("场景模式里经命令面板打开；没看着时答完的有角标，�
     await page.keyboard.press("Enter");
     await expect(view(page)).toBeVisible();
     // 角标的数字写在入口的名字里。前面的用例可能留下关页面之后才答完的对话，所以比的是多出来的这一场。
-    const named = (count: number): string => count === 0 ? "Codex" : `Codex ${String(count)}`;
+    const named = (count: number): string => count === 0 ? "外部 Agent" : `外部 Agent ${String(count)}`;
     const before = Number(/\d+/u.exec(await entry(page).getAttribute("aria-label") ?? "")?.[0] ?? "0");
     await say(page, "你好呀");
     await railEntryOfView(page, "nbook.agent.session-groups").click();
@@ -299,7 +309,7 @@ test("设置里的 Codex 一段：账号、版本与额度；默认模型写进�
     await openCodex(page);
     await picker(page).click();
     await page.getByRole("menuitem", {name: "管理模型…"}).click();
-    const section = settingsWindow(page).locator("[data-codex-page]");
+    const section = settingsWindow(page).locator("[data-codex-page='codex']");
     await expect(section.locator("[data-codex-state]")).toHaveText("可以使用");
     await expect(section.locator("[data-codex-program]")).toContainText("0.166.0");
     await expect(section.locator("[data-codex-account]")).toContainText("ChatGPT Plus");
@@ -330,4 +340,55 @@ test("设置里的 Codex 一段：账号、版本与额度；默认模型写进�
     await expect(view(page).locator("[data-notice-card]")).toHaveCount(0);
     await say(page, "用默认的");
     await expect.poll(handed).toEqual(["fake-quick", "low"]);
+});
+
+test("Antigravity ACP：切换外部引擎、Orchestrator 与思考等级选择、双模型组额度弹层、MCP 改稿审批与设置页 Antigravity 分区", async ({page}) => {
+    await writeFile(join(projectDir, "chapter.md"), "林小满推开门。\n");
+    await openCodex(page);
+
+    // 新对话输入框上方分段切换到 Antigravity。
+    const runtimeSwitch = view(page).locator("[data-external-runtime-switch]");
+    await expect(runtimeSwitch).toBeVisible();
+    await runtimeSwitch.getByRole("radio", {name: "Antigravity"}).click();
+    await expect(view(page)).toContainText("和 Antigravity 说话");
+    await expect(picker(page)).toContainText("Gemini Neon");
+
+    // 选无思考等级的 Orchestrator (Neon) 时菜单不列思考等级；再切回 Claude Opus 5.5 选“中”。
+    await pickModel(page, "Orchestrator (Neon)");
+    await picker(page).click();
+    await expect(page.getByRole("menuitem", {name: /思考/u})).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await pickModel(page, "Claude Opus 5.5");
+    await pickEffort(page, "中");
+
+    // 输入框旁额度弹层展示 Antigravity 双模型组（4 个窗口）。
+    await view(page).locator("[data-composer-toolbar='codex-usage']").click();
+    const popover = page.locator("[data-codex-usage-popover]");
+    await expect(popover).toContainText("Antigravity 额度");
+    await expect(popover.locator("[data-codex-usage-window]")).toHaveCount(4);
+    await expect(popover).toContainText("Gemini Models · 5 小时");
+    await expect(popover).toContainText("Claude and GPT models · 每周");
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+
+    // 发话经 ACP call_mcp_tool 触发对话内审批卡，批准后文件更新，且已有对话中引擎切换器收起。
+    await say(page, "改 chapter.md：推开门→望向星空");
+    await expect(runtimeSwitch).toHaveCount(0);
+    await view(page).locator("[data-approval-decision='allow']").click();
+    await expect.poll(chapter).toBe("林小满望向星空。\n");
+    await expect(composer(page)).toBeVisible();
+    const lastAgy = (await agy.requests("turn:effective")).at(-1)!.params;
+    expect([lastAgy["model"], lastAgy["effort"]]).toEqual(["claude-opus-5-5", "medium"]);
+
+    // 从模型菜单打开设置：Antigravity 分区与三段 MCP 接入配置（含 agy mcp add）齐全。
+    await picker(page).click();
+    await page.getByRole("menuitem", {name: "管理模型…"}).click();
+    const agySection = settingsWindow(page).locator("[data-codex-page='antigravity']");
+    await expect(agySection.locator("[data-codex-state]")).toHaveText("可以使用");
+    await expect(agySection.locator("[data-codex-program]")).toContainText("1.6.4");
+    await expect(agySection.locator("[data-codex-account]")).toContainText("Google AI Ultra");
+    await expect(agySection.locator("[data-codex-usage-window]")).toHaveCount(4);
+    await expect(settingsWindow(page).locator("[data-mcp-config='antigravity']")).toContainText("agy mcp add");
+    await page.keyboard.press("Escape");
+    await expect(settingsWindow(page)).toBeHidden();
 });
