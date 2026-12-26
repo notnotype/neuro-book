@@ -11,7 +11,7 @@ import {insertCredentialRow} from "./db/library-rows";
 import {hashPassword, REAL_PASSWORD_FUNCTIONS, type PasswordFunctions} from "./password";
 import {endSession} from "./session";
 import {TEST_SITE_URL} from "./testing/library";
-import {createTestIdentity, sessionCookieOf, TEST_TERMS_VERSION, type TestIdentity} from "./testing/module";
+import {createTestIdentity, recentStart, sessionCookieOf, TEST_TERMS_VERSION, type TestIdentity} from "./testing/module";
 
 let identity: TestIdentity | undefined;
 
@@ -68,7 +68,7 @@ describe("有密码的账号（输出 6）", () => {
     });
 
     it("一小时 5 次：第 6 次 rate_limited 带整数 Retry-After，字段不合格的不计入；过了窗口恢复", async () => {
-        identity = await createTestIdentity("identity-change-password-rate", {start: Date.UTC(2026, 10, 25, 10, 0, 0)});
+        identity = await createTestIdentity("identity-change-password-rate", {start: recentStart(3_600_000)});
         const userId = await identity.addUser("alice", {consent: CONSENTED, password: PASSWORD});
         const {cookie} = await identity.issue(userId);
         for (let index = 0; index < 3; index += 1) expect((await changePassword(identity, cookie, {newPassword: NEW_PASSWORD})).status).toBe(400);

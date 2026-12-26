@@ -86,7 +86,7 @@ owners:
 
 ### 审批
 
-18. `eval` 的审批见 [`permissions.md`](permissions.md) 输出 25：执行档，询问不能记。代码里调的工具照 [`permissions.md`](permissions.md) 输出 24 逐个判定。
+18. `eval` 的审批见 [`permissions.md`](permissions.md) 输出 25：执行档，询问能记（记整个工具）。代码里调的工具照 [`permissions.md`](permissions.md) 输出 24 逐个判定。
 19. 代码里不能调：收尾工具、`eval` 自己、派子代理与给子代理发话和答话、切换模式（得 `invoke-not-allowed`）；`shell` 的 `async` 见 [`builtin-tools.md`](builtin-tools.md) 输出 29。
 20. **重置的提醒。** 空闲回收、被登记表回收、两次调用之间内核进程意外退出，这三种重置是当场知道的：给会话发一条不带唤起的提醒“eval 的内核已重置（原因），之前的变量没了”（[`harness/runtime.md`](../harness/runtime.md) 输出 112；（planned）以宿主身份 `{plugin: "nbook.agent", label: "eval"}`、`key: "eval-kernel"`），会话关着也发；下一次 eval 结果的第一行照旧写（输出 12）。新一代内核起来、能用之后，还没取走的那条撤回，（planned）发送与撤回在同一条串行队列里，旧一代的提醒不会晚于新内核受理。执行中的崩溃、回退、换 Profile、换目录、主动重置写在结果里，（planned）不发提醒。
 
@@ -159,7 +159,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/eval.llm.test.ts`（`test:llm`，
   - 输出按单元归属：经 IPC 的消息带单元号，直接写到标准输出与错误的靠两条管道上的结束标记分界（输出 2、5，`backend/eval/kernel.test.ts`）。
   - 重置提示看当前路径上的 eval 结果数（扩展 `nbook.agent.eval-state`），同一条回复里还没写进日志的，看这个会话在叶子没动过时跑过的单元（输出 12，`eval.test.ts`“reset: true”）。
   - 单元时限与空闲回收都在宿主注入的时钟上，握手按真实时间；每次调用的每个出口都重新计空闲，提前交回的（语法错误）也算（输出 11、14，`eval.test.ts`“等审批的时间不算进时限”“30 分钟没有调用”）。
-  - 代码里调工具一律经 `ctx.invoke`，宿主不另走执行路径：准入、审批、拦截与日志都同模型调工具（输出 6，`eval.test.ts`“询问模式下 eval 的审批不能记”）。
+  - 代码里调工具一律经 `ctx.invoke`，宿主不另走执行路径：准入、审批、拦截与日志都同模型调工具（输出 6，`eval.test.ts`“询问模式下 eval 的审批能记”）。
 
 ## 证据
 

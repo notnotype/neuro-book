@@ -358,7 +358,7 @@ describe("eval", () => {
         expect(direct.details).toBeUndefined();
     });
 
-    test("输出 6 到 8、18、验收 2：询问模式下 eval 的审批不能记；代码里的写入再问一次、带来源，拒绝之后代码接住 ToolCallError 接着跑", async () => {
+    test("输出 6 到 8、18、验收 2：询问模式下 eval 的审批能记；记下之后代码里的写入照样问、带来源，拒绝之后代码接住 ToolCallError 接着跑；本会话再调 eval 不问", async () => {
         const w = await world();
         const {session} = await open(w, ASK);
         // 写会话目录不问（permissions.md 输出 26）：要问的嵌套写写到 Profile 目录。
@@ -368,9 +368,9 @@ describe("eval", () => {
         const first = await pending(session);
         const asked = (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as {id: string; request: {tool: string; remember?: unknown}; within?: unknown});
         expect(asked.at(-1)!.request.tool).toBe("nbook.agent.eval");
-        expect(asked.at(-1)!.request.remember).toBe(false);
-        expect((await session.resolve({commandId: cid(), id: first.id, decision: "allow-session"})).ok).toBe(false);
-        await session.resolve({commandId: cid(), id: first.id, decision: "allow"});
+        // 请求里没有 remember：记整个工具（permissions.md 输出 18、25）。
+        expect(asked.at(-1)!.request).not.toHaveProperty("remember");
+        expect((await session.resolve({commandId: cid(), id: first.id, decision: "allow-session"})).ok).toBe(true);
         const second = await pending(session, first.id);
         const nested = (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as {request: {tool: string; cause?: unknown}; within?: {tool: string}}).at(-1)!;
         expect(nested.request.tool).toBe("nbook.agent.write");
@@ -381,6 +381,9 @@ describe("eval", () => {
         const events = await session.path();
         expect(results(events).at(-1)!.text).toBe("[ 'ToolCallError', 'denied', 'user-denied' ]");
         expect(events.filter((event) => event.type === "nestedToolResult").map((event) => (event.data as {status: string}).status)).toEqual(["denied"]);
+
+        expect(await one(session, {code: "1 + 1"})).toMatchObject({status: "ok", text: "2"});
+        expect((await session.path()).filter((event) => event.type === "interactionRequested")).toHaveLength(2);
     });
 
     test("permissions.md 输出 27、验收 14：代码里只写自有目录的嵌套调用不问，nestedToolStarted.approval 带来源", async () => {

@@ -59,7 +59,8 @@ beforeAll(async () => {
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await writeFile(join(directory, "chapter.md"), "林小满推开门。\n");
     await mkdir(stateRoot, {recursive: true});
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+    // 写入要停在审批卡上：外部审批缺省是“都放手”，不出卡。
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask"}));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {path: registered.project.path, name: registered.project.name};

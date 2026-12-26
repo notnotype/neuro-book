@@ -228,7 +228,7 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 ## 边界与兼容
 
 - **owner**：`nbook.settings` 拥有配置文件、层快照、贡献点 `settings.properties` 与三端入口；内核提供顶层声明式贡献的登记、按调用方门面与跨实例委托。
-- **公开接口**：`defineSetting`、`SettingDefinition`、`SettingsService` 与失败码（`nbook/shared/settings`）；`settingsKey`。声明字段只增不改，新增的可选字段不影响旧声明；已删除的 `restart` 由 `applies` 取代。远程服务 `nbook.settings/user`、`nbook.settings/project` 是本插件实例之间的协议，别的插件直接调用也只能写自己声明的项，用户编辑与整份读写方法只对 `nbook.settings` 自己开放；版本 2 加了 `readText`、`writeText` 与 `text` 事件，版本 3 把设置文件不合格的原因从句子换成错误码，两份一起升，打包 smoke 里手写的请求帧随之改版本。
+- **公开接口**：`defineSetting`、`SettingDefinition`、`SettingsService` 与失败码（`nbook/shared/settings`）；`settingsKey`。声明字段只增不改，新增的可选字段不影响旧声明；已删除的 `restart` 由 `applies` 取代。远程服务 `nbook.settings/user`、`nbook.settings/project` 是本插件实例之间的协议，别的插件直接调用也只能写自己声明的项，用户编辑与整份读写方法只对 `nbook.settings` 自己开放；版本 2 加了 `readText`、`writeText` 与 `text` 事件，版本 3 把设置文件不合格的原因从句子换成错误码，版本 4 加了一次写多个键的 `setAll`，两份一起升，打包 smoke 里手写的请求帧随之改版本。
 - **信任**：项目层可能来自别人的仓库，靠作者规则（只允许用户层）挡住能改本机行为的项；命名空间与声明者核对防误用，不防恶意的受信代码（[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md)）。
 
 ## 验收与 Smoke

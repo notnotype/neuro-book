@@ -125,7 +125,8 @@ describe("后台任务的行（jobs.md 输出 20）", () => {
     });
 
     test("前台子代理等你批准：任务那一行等你处理、前台、不算后台件数，可打开子会话；父会话的组头写“正在回复”；子会话不另出行", async () => {
-        const {w, parent, client, tasks} = await open();
+        // 子代理照派它的会话的审批模式。
+        const {w, parent, client, tasks} = await open({"nbook.agent/approvalMode": "ask"});
         endpoint.scriptFor("改人物卡", {tool: "write", args: {path: "user://a.md", content: "x"}}, "改好了");
         endpoint.script(adhoc("改人物卡"), "好");
         const sent = await parent.send({commandId: cid(), input: {text: "派"}});
@@ -203,7 +204,7 @@ describe("后台任务的行：提问与等你处理（jobs.md 输出 20）", ()
     });
 
     test("根会话自己调要批准的工具：组头是等你处理，进展写“等你批准”", async () => {
-        const {parent, tasks} = await open();
+        const {parent, tasks} = await open({"nbook.agent/approvalMode": "ask"});
         endpoint.script({tool: "write", args: {path: "user://a.md", content: "x"}});
         const sent = await parent.send({commandId: cid(), input: {text: "写文件"}});
         if (!sent.ok) throw new Error(JSON.stringify(sent));

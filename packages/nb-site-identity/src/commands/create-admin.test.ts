@@ -17,7 +17,8 @@ import {TestPasswordSource} from "../testing/password-source";
 import {createAdminConnection, DEFAULT_BUSY_RETRY, runCreateAdmin, type BusyRetry, type CreateAdminOptions} from "./create-admin";
 
 const PASSWORD = "correct horse battery";
-const START = Date.parse("2026-11-25T10:00:00.000Z");
+/** 库按系统时间判会话到期，所以取现在，不写死日期。 */
+const START = Date.now();
 
 let identity: TestIdentity | undefined;
 

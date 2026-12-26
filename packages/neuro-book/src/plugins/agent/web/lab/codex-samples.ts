@@ -25,6 +25,9 @@ const READY: CodexOverview = {
 };
 const unusable = (patch: Partial<CodexOverview>): CodexOverview => ({...READY, account: null, catalog: {models: [], configured: {model: null, effort: null}}, usage: {state: "none"}, ...patch});
 
+/** 场景里时刻的写法：月日时分。 */
+export const sampleMoment = (at: number): string => new Intl.DateTimeFormat("zh-CN", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
+
 export function codexOverviewSample(sample: CodexSample = "ready"): CodexOverview {
     switch (sample) {
         case "ready": return READY;

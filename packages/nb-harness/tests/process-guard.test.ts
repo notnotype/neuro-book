@@ -4,7 +4,10 @@
  */
 
 import {describe, expect, test} from "bun:test";
+import {rm} from "node:fs/promises";
 import {join} from "node:path";
+
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 const HOST = join(import.meta.dir, "fixtures", "omp-host.ts");
 
@@ -29,6 +32,19 @@ describe("宿主自己管停止", () => {
         expect(stdout).toContain("host saw rejection: Error: stray");
         expect(stdout).toContain("host stopped cleanly");
         expect(code).toBe(0);
+    }, 20_000);
+});
+
+describe("宿主自己的 SQLite 库", () => {
+    test("接管之后开的库，OMP 随后开了它的库，关掉时照样把 WAL 合回去、不留 -wal 文件", async () => {
+        const directory = await createTestTmpRoot("nb-harness", "sqlite-locks");
+        try {
+            const {code, stdout} = await run("sqlite", directory);
+            expect(stdout).toContain("wal left: false");
+            expect(code).toBe(0);
+        } finally {
+            await rm(directory, {recursive: true, force: true});
+        }
     }, 20_000);
 });
 

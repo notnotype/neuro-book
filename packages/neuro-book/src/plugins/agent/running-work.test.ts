@@ -69,7 +69,7 @@ const adhoc = (prompt: string) => ({tool: "agent_spawn", args: {profile: ADHOC_P
 
 describe("sessions.md 输出 20：在跑的工作", () => {
     test("运行中的会话报一项；还没起名的写“未命名”；空闲的不报；在等用户的写“在等你处理”；改标题之后立即是新标题", async () => {
-        const {w, parent} = await open();
+        const {w, parent} = await open({"nbook.agent/approvalMode": "ask"});
         endpoint.script("好");
         const first = endpoint.hold();
         const runId = await send(parent, "起个头");
@@ -80,7 +80,7 @@ describe("sessions.md 输出 20：在跑的工作", () => {
         await titled(parent, "起个头");
         expect(w.work.collect()).toEqual({items: [], failed: []});
 
-        // 缺省审批模式下写文件要问用户：会话停在审批上。
+        // “执行前先问”下写文件要问用户：会话停在审批上。
         endpoint.script({tool: "write", args: {path: "user://a.md", content: "x"}}, "写好了");
         await send(parent, "写一下");
         const waiting = {plugin: PLUGIN, text: agentText("work.session.waiting", {title: "起个头"})};

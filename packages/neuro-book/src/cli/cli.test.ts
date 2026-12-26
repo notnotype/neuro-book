@@ -919,6 +919,9 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
 
     it("等批准时停止服务端：命令行先提示在等用户批准，停止后当场得到失败；服务端正常退出，不等满排空的上限", async () => {
         const root = nextRoot();
+        await mkdir(root, {recursive: true});
+        // 外部审批缺省是“都放手”，要停在审批上得选“执行前先问”。
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "ask"}));
         const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
         await server.result;
         const work = join(tmp, `approval-cwd-${String(sequence)}`);
