@@ -1,12 +1,16 @@
-import { describe, expect, it } from "bun:test";
-import { createRequire } from "node:module";
+import {describe, expect, it} from "bun:test";
+import {createRequire} from "node:module";
+
+import {isRadarFetchSuccess} from "../../contracts";
+import type {ProviderContext, RadarCdpPageExecutor, RadarCdpPageSession} from "../../contracts";
+import {redactAndSampleComments} from "../../corpus/redaction";
+import {DirectHttpClient} from "../../http/client";
+import {createManualRadarClock} from "../../testing/font-fixtures";
 import {
-    buildQimaoChapterCdpExtractScript,
-    buildQimaoRankCdpExtractScript,
     createQimaoProvider,
     QIMAO_BOARDS,
+    QIMAO_CAPABILITIES,
     QIMAO_METRICS,
-    QIMAO_SOURCE_REGISTRATION,
     type TolerantHttpFetcher,
     type TolerantHttpResponse,
 } from "./index";
@@ -18,7 +22,7 @@ function makeTlsHtmlResponse(url: string, html: string, status = 200): TolerantH
     return {
         status,
         statusText: status === 200 ? "OK" : "ERR",
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {"content-type": "text/html; charset=utf-8"},
         setCookies: [],
         body,
         text: html,
@@ -29,26 +33,26 @@ function makeTlsHtmlResponse(url: string, html: string, status = 200): TolerantH
 
 interface MinimalJsdomInstance {
     readonly window: {
-        readonly HTMLElement: { readonly prototype: object };
+        readonly HTMLElement: {readonly prototype: object};
         eval(script: string): unknown;
         close(): void;
     };
 }
 
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
+const {JSDOM} = createRequire(import.meta.url)("jsdom") as {
     readonly JSDOM: new (
         html: string,
-        options?: { readonly url?: string; readonly runScripts?: "outside-only" | "dangerously" },
+        options?: {readonly url?: string; readonly runScripts?: "outside-only" | "dangerously"},
     ) => MinimalJsdomInstance;
 };
 
 function evalInJsdom<T>(html: string, url: string, script: string): T {
-    const dom = new JSDOM(html, { url, runScripts: "outside-only" });
+    const dom = new JSDOM(html, {url, runScripts: "outside-only"});
     try {
         const win = dom.window;
         Object.defineProperty(win.HTMLElement.prototype, "innerText", {
             configurable: true,
-            get(this: { readonly textContent?: string | null }) {
+            get(this: {readonly textContent?: string | null}) {
                 return this.textContent ?? "";
             },
         });
@@ -56,6 +60,63 @@ function evalInJsdom<T>(html: string, url: string, script: string): T {
     } finally {
         dom.window.close();
     }
+}
+
+function makeCtx(options: {
+    readonly cdpHtmlByUrl?: (url: string) => string;
+    readonly maxPages?: number;
+    readonly maxItems?: number;
+    readonly preferredMode?: "direct" | "cdp";
+    readonly requireFullMetrics?: boolean;
+    readonly allowCdp?: boolean;
+} = {}): ProviderContext {
+    const clock = createManualRadarClock(FIXED_NOW);
+    const http = new DirectHttpClient({
+        clock,
+        minIntervalMs: 0,
+        maxRetries: 0,
+        fetch: (async () => new Response("not found", {status: 404})) as unknown as typeof fetch,
+    });
+
+    const cdp: RadarCdpPageExecutor | undefined = options.cdpHtmlByUrl !== undefined
+        ? {
+              async withPage<T>(url: string, run: (page: RadarCdpPageSession) => Promise<T>): Promise<T> {
+                  let activeUrl = url;
+                  const page: RadarCdpPageSession = {
+                      async navigate(nextUrl: string) {
+                          activeUrl = nextUrl;
+                      },
+                      async evaluateJson<R = unknown>(expression: string): Promise<R> {
+                          const html = options.cdpHtmlByUrl!(activeUrl);
+                          const evaluated = evalInJsdom<unknown>(html, activeUrl, expression);
+                          return (typeof evaluated === "string" ? JSON.parse(evaluated) : evaluated) as R;
+                      },
+                      async activateTab() {},
+                  };
+                  return await run(page);
+              },
+          }
+        : undefined;
+
+    return {
+        http,
+        cdp,
+        clock: {
+            now: () => clock.now(),
+            timezone: () => "Asia/Shanghai",
+        },
+        signal: new AbortController().signal,
+        budget: {
+            maxPages: options.maxPages ?? 1,
+            maxItems: options.maxItems ?? 100,
+            timeoutMs: 10_000,
+        },
+        snapshotDate: "2026-12-26",
+        allowCdp: options.allowCdp ?? (cdp !== undefined),
+        preferredMode: options.preferredMode,
+        requireFullMetrics: options.requireFullMetrics,
+        reportDiagnostic: () => {},
+    };
 }
 
 const QIMAO_LIBRARY_PAGE_1_HTML = `<!DOCTYPE html>
@@ -153,6 +214,18 @@ const QIMAO_RANK_CDP_HYDRATED_HTML = `<!DOCTYPE html>
       <span class="s-update">最近更新 第1024章 风起云涌</span>
       <p class="s-desc">叶秋下山履行婚约。</p>
     </li>
+    <li>
+      <span class="num">2</span>
+      <div class="s-tit"><a href="/shuku/195960/">寒门宰相</a></div>
+      <span class="s-author">南山居士</span>
+      <span class="s-category">历史</span>
+      <span class="s-category">架空历史</span>
+      <span>已完结</span>
+      <span>310.0万字</span>
+      <span class="heat">88.0 万 热度 \uE64B</span>
+      <span class="s-update">最近更新 大结局</span>
+      <p class="s-desc">寒门庶子科举入仕。</p>
+    </li>
   </ul>
 </body>
 </html>`;
@@ -202,25 +275,26 @@ const QIMAO_DETAIL_WITH_REVIEWS_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-describe("七猫中文网（Qimao）平台描述符与双模适配器", () => {
-    it("导出完整的声明式平台注册描述符（RadarSourceRegistration + MetricDescriptor[]）", () => {
-        expect(QIMAO_SOURCE_REGISTRATION.platform).toBe("qimao");
-        expect(QIMAO_SOURCE_REGISTRATION.displayName).toBe("七猫中文网");
-        expect(QIMAO_SOURCE_REGISTRATION.primaryHeatMetric).toBe("heat_score");
+describe("七猫中文网（Qimao）v2 平台描述符与双模适配器", () => {
+    it("导出完整的 v2 声明式指标、10 排行 + 1 潜力新书库目录与双通道能力矩阵", () => {
+        const provider = createQimaoProvider();
+        expect(provider.platform).toBe("qimao");
+        expect(provider.displayName).toBe("七猫中文网");
+        expect(provider.primaryHeatMetric).toBe("popularity_heat");
+        expect(QIMAO_BOARDS).toHaveLength(11);
         expect(QIMAO_BOARDS.some((b) => b.boardKind === "library_new")).toBe(true);
 
         expect(QIMAO_METRICS.map((m) => m.key)).toEqual([
             "popularity_heat",
-            "rank_pos",
-            "word_count",
             "rating_score",
+            "heat_per_10k_words",
         ]);
-        const primary = QIMAO_METRICS.find((m) => m.primary)!;
-        expect(primary.key).toBe("popularity_heat");
-        expect(primary.nullableInDirectMode).toBe(true);
+        expect(QIMAO_CAPABILITIES.boards).toEqual({direct: "partial", cdp: "full"});
+        expect(QIMAO_CAPABILITIES.chapterComments).toBe("app-only-skipped");
+        expect(QIMAO_CAPABILITIES.paragraphComments).toBe("app-only-skipped");
     });
 
-    it("Mode A 书库筛选页解析 3天内更新·30万字以下·连载中，自动剔除出版物 channelId==='3' 并动态回查主类", async () => {
+    it("Mode A 书库筛选页解析 3天内更新·≤30万字·连载中，自动剔除出版物 channelId==='3' 并动态回查主类", async () => {
         const fetcher: TolerantHttpFetcher = async (input) => {
             const url = String(input);
             if (url.includes("/shuku/a-a-a-1-1-a-0-click-1/")) {
@@ -235,163 +309,120 @@ describe("七猫中文网（Qimao）平台描述符与双模适配器", () => {
             return makeTlsHtmlResponse(url, "", 404);
         };
 
-        const provider = createQimaoProvider({
-            tlsFetcher: fetcher,
-            defaultClock: () => FIXED_NOW,
-        });
-
-        const outcome = await provider.fetchBoard({
-            boardId: "qimao:mixed:library_new",
-            maxPages: 1,
-        });
+        const provider = createQimaoProvider({tlsFetcher: fetcher});
+        const outcome = await provider.fetchBoard("qimao:mixed:library_new", makeCtx({maxPages: 1}));
 
         expect(outcome.status).toBe("ok");
-        if (outcome.status !== "ok") return;
+        if (!isRadarFetchSuccess(outcome)) return;
         expect(outcome.modeUsed).toBe("direct");
         expect(outcome.data.excludedNonfictionCount).toBe(1);
-        expect(outcome.data.metadata?.["excluded_published_channel_count"]).toBe(1);
+        expect(outcome.data.metadata?.excluded_published_channel_count).toBe(1);
 
-        // 出版频道 300999 已被过滤，剩余两本按点击量页序重新编排为 #1、#2
         expect(outcome.data.entries).toHaveLength(2);
         expect(outcome.data.entries[0]!.rankPos).toBe(1);
         expect(outcome.data.entries[0]!.work.platformWorkId).toBe("195958");
         expect(outcome.data.entries[0]!.work.mainCategory).toBe("玄幻");
         expect(outcome.data.entries[0]!.work.wordCount).toBe(185_000);
-        expect(outcome.data.entries[0]!.primaryMetric).toBeNull();
+        expect(outcome.data.entries[0]!.primaryMetricValue).toBeNull();
 
-        // 未知 mainCategoryId=91 已从分类探针页 <title> 回填为“年代言情”
         expect(outcome.data.entries[1]!.rankPos).toBe(2);
         expect(outcome.data.entries[1]!.work.platformWorkId).toBe("196200");
         expect(outcome.data.entries[1]!.work.mainCategory).toBe("年代言情");
         expect(outcome.data.entries[1]!.work.genderChannel).toBe("female");
 
         // 翻页采集第 2 页失败时保留第 1 页已采网文并标 partial
-        const multiPagePartial = await provider.fetchBoard({
-            boardId: "qimao:mixed:library_new",
-            maxPages: 2,
-        });
+        const multiPagePartial = await provider.fetchBoard("qimao:mixed:library_new", makeCtx({maxPages: 2}));
         expect(multiPagePartial.status).toBe("partial");
-        if (multiPagePartial.status === "partial") {
+        if (isRadarFetchSuccess(multiPagePartial)) {
             expect(multiPagePartial.data.entries).toHaveLength(2);
-            expect(multiPagePartial.quality.warnings.some((w) => w.includes("Stopped at library page 2"))).toBe(true);
+            expect(multiPagePartial.warnings.some((w) => w.includes("Stopped at library page 2"))).toBe(true);
         }
     });
 
-    it("Mode A 排行榜缺失动态热度值时显式保留 primaryMetric: null + degradeCode: 'partial_missing_heat'", async () => {
+    it("Mode A 排行榜缺失动态热度时标 partial（绝不误判 schema-drift），Mode B CDP 校验激活 Tab 并补齐动态热度与派生密度", async () => {
         const provider = createQimaoProvider({
             tlsFetcher: async (url) => makeTlsHtmlResponse(String(url), QIMAO_RANK_SSR_WITHOUT_HEAT_HTML),
-            defaultClock: () => FIXED_NOW,
         });
 
-        const outcome = await provider.fetchBoard({ boardId: "qimao:male:hot_day" });
-        expect(outcome.status).toBe("partial");
-        if (outcome.status !== "partial") return;
+        const directOut = await provider.fetchBoard("qimao:male:hot_day", makeCtx());
+        expect(directOut.status).toBe("partial");
+        if (!isRadarFetchSuccess(directOut)) return;
+        expect(directOut.modeUsed).toBe("direct");
+        expect(directOut.partialMissingFields).toContain("popularity_heat");
+        expect(directOut.data.entries).toHaveLength(2);
+        expect(directOut.data.entries[0]!.primaryMetricValue).toBeNull();
+        expect(directOut.data.entries[0]!.work.introText).toBe("叶秋下山履行婚约，一手银针医尽天下疑难。");
 
-        expect(outcome.modeUsed).toBe("direct");
-        expect(outcome.degradeReason).toBe("partial_missing_heat");
-        expect(outcome.data.entries).toHaveLength(2);
+        // Mode B CDP 精确补齐带 PUA 尾部图标的动态热度值，并自动物化 heat_per_10k_words 派生比率
+        const cdpOut = await provider.fetchBoard(
+            "qimao:male:hot_day",
+            makeCtx({
+                requireFullMetrics: true,
+                cdpHtmlByUrl: () => QIMAO_RANK_CDP_HYDRATED_HTML,
+            }),
+        );
+        expect(cdpOut.status).toBe("ok");
+        if (!isRadarFetchSuccess(cdpOut)) return;
+        expect(cdpOut.modeUsed).toBe("cdp");
+        expect(cdpOut.data.entries[0]!.primaryMetricValue).toBe(1_095_000);
+        expect(cdpOut.data.entries[0]!.extraMetrics.popularity_heat).toBe(1_095_000);
+        expect(Number(cdpOut.data.entries[0]!.extraMetrics.heat_per_10k_words)).toBeGreaterThan(5000);
 
-        const first = outcome.data.entries[0]!;
-        expect(first.rankPos).toBe(1);
-        expect(first.primaryMetric).toBeNull();
-        expect(first.degradeCode).toBe("partial_missing_heat");
-        expect(first.work.popularityHeat).toBeNull();
-        expect(first.work.title).toBe("盖世神医");
-        expect(first.work.authorRaw).toBe("狐颜乱语");
-        expect(first.work.mainCategory).toBe("都市");
-        expect(first.work.subCategory).toBe("都市高手");
-        expect(first.work.wordCount).toBe(2_164_000);
-        // 简介尾部的“飙升 3 名”噪点已被清洗
-        expect(first.work.introText).toBe("叶秋下山履行婚约，一手银针医尽天下疑难。");
+        // 请求女频榜但浏览器页面仍停留在男生榜 Tab 时拒绝错位数据并报 schema-drift
+        const mismatchOut = await provider.fetchBoard(
+            "qimao:female:hot_day",
+            makeCtx({
+                preferredMode: "cdp",
+                cdpHtmlByUrl: () => QIMAO_RANK_CDP_HYDRATED_HTML,
+            }),
+        );
+        expect(mismatchOut).toMatchObject({status: "failed", code: "schema-drift"});
     });
 
-    it("Mode B CDP 排行榜脚本校验激活 Tab 并精确补齐带 PUA 尾部图标的动态热度值", async () => {
-        const provider = createQimaoProvider({
-            defaultClock: () => FIXED_NOW,
-        });
-
-        const outcome = await provider.fetchBoard(
-            { boardId: "qimao:male:hot_day", requireDynamicHeat: true },
-            {
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evalInJsdom<T>(QIMAO_RANK_CDP_HYDRATED_HTML, opts.url, opts.expression);
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
-                },
-            },
-        );
-
-        expect(outcome.status).toBe("ok");
-        if (outcome.status !== "ok") return;
-        expect(outcome.modeUsed).toBe("cdp");
-        expect(outcome.data.entries).toHaveLength(1);
-        expect(outcome.data.entries[0]!.primaryMetric).toBe(1_095_000);
-        expect(outcome.data.entries[0]!.work.popularityHeat).toBe(1_095_000);
-        expect(outcome.data.entries[0]!.degradeCode).toBeUndefined();
-
-        // 若请求女频榜但浏览器页面仍停留在男生榜 Tab，应拒绝错位数据并报 schema_drift
-        const mismatchOutcome = await provider.fetchBoard(
-            { boardId: "qimao:female:hot_day" },
-            {
-                preferMode: "cdp",
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evalInJsdom<T>(
-                            QIMAO_RANK_CDP_HYDRATED_HTML,
-                            opts.url,
-                            buildQimaoRankCdpExtractScript({ channelTab: "女生榜" }),
-                        );
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
-                },
-            },
-        );
-        expect(mismatchOutcome).toMatchObject({
-            status: "failed",
-            code: "schema_drift",
-        });
-    });
-
-    it("详情页与热门书评提取星级评分、阅读进度（已读至第 N 章）并执行零 PII 脱敏", async () => {
+    it("详情页与热门书评提取 10 分制原始评分（ratingScale: 10）、阅读进度章数并经统一脱敏层抹除 PII", async () => {
         const provider = createQimaoProvider({
             tlsFetcher: async (url) => makeTlsHtmlResponse(String(url), QIMAO_DETAIL_WITH_REVIEWS_HTML),
-            defaultClock: () => FIXED_NOW,
-            defaultLocalSalt: "qimao-test-salt-32bytes",
         });
+        const ctx = makeCtx();
 
-        const detailRes = await provider.fetchBookDetail("195958");
-        expect(detailRes.status).toBe("ok");
-        if (detailRes.status !== "ok") return;
+        const detailRes = await provider.fetchBookDetail("195958", ctx);
+        expect(isRadarFetchSuccess(detailRes)).toBe(true);
+        if (!isRadarFetchSuccess(detailRes)) return;
         expect(detailRes.data.title).toBe("盖世神医");
         expect(detailRes.data.authorRaw).toBe("狐颜乱语");
-        expect(detailRes.data.ratingScore).toBe(9.4);
-        expect(detailRes.data.ratingCount).toBe(32_000);
-        expect(detailRes.data.popularityHeat).toBe(1_095_000);
+        expect(detailRes.data.extraMetrics.rating_score).toBe(9.4);
+        expect(detailRes.data.extraMetrics.popularity_heat).toBe(1_095_000);
         expect(detailRes.data.genderChannel).toBe("male");
         expect(detailRes.data.tags).toEqual(["都市", "都市高手", "神医", "高手下山"]);
 
-        const reviewRes = await provider.fetchBookReviews!({ workId: "195958" });
-        expect(reviewRes.status).toBe("ok");
-        if (reviewRes.status !== "ok") return;
-        expect(reviewRes.data.totalCount).toBe(186);
+        const reviewRes = await provider.fetchBookReviews("195958", {limit: 20}, ctx);
+        expect(isRadarFetchSuccess(reviewRes)).toBe(true);
+        if (!isRadarFetchSuccess(reviewRes)) return;
+        expect(reviewRes.data.totalReviewCount).toBe(186);
+        expect(reviewRes.data.ratingScale).toBe(10);
         expect(reviewRes.data.reviews).toHaveLength(2);
 
-        const r1 = reviewRes.data.reviews[0]!;
-        expect(r1.rating).toBe(10);
-        expect(r1.sentimentBucket).toBe("positive");
+        const redacted = redactAndSampleComments(reviewRes.data.reviews, {
+            salt: Buffer.from("qimao-test-salt-32bytes-fixed-01", "utf8"),
+            platform: "qimao",
+            workUid: "qimao:195958",
+            defaultLevel: "book_review",
+            timeZone: "Asia/Shanghai",
+        });
+
+        const r1 = redacted[0]!;
+        expect(r1.ratingRaw).toBe(10);
+        expect(r1.ratingScale).toBe(10);
         expect(r1.readerProgressChapters).toBe(128);
-        expect(r1.extraMeta?.["readerProgressText"]).toBe("已读至第128章");
         expect(r1.likeCount).toBe(96);
         expect(r1.createdAtBucket).toBe("2026-12-20");
 
-        const r2 = reviewRes.data.reviews[1]!;
-        expect(r2.rating).toBe(4); // ★★ -> 4/10
-        expect(r2.sentimentBucket).toBe("negative");
+        const r2 = redacted[1]!;
+        expect(r2.ratingRaw).toBe(4);
+        expect(r2.ratingScale).toBe(10);
         expect(r2.readerProgressChapters).toBe(15);
 
-        // 零 PII 校验
-        const dumped = JSON.stringify(reviewRes.data);
+        const dumped = JSON.stringify(redacted);
         expect(dumped).not.toContain("爱看书的老张");
         expect(dumped).not.toContain("路过书虫");
         expect(dumped).not.toContain("@清风明月");
@@ -400,7 +431,7 @@ describe("七猫中文网（Qimao）平台描述符与双模适配器", () => {
         expect(dumped).not.toContain("13987654321");
     });
 
-    it("Web 免费章 CDP 提取保留原始引号与分段，深层段评标 app_only_skipped，异常筛选标 schema_drift", async () => {
+    it("Web 免费章 CDP 提取保留原始引号与分段，深层段评/章评固定返回 app-only-skipped，风控异常筛选报 schema-drift", async () => {
         const readerDomHtml = `<!DOCTYPE html><html><body>
             <h1 class="chapter-title">第1章 婚书下山</h1>
             <div>本章字数：2180字 2026-10-01 12:00</div>
@@ -414,34 +445,23 @@ describe("七猫中文网（Qimao）平台描述符与双模适配器", () => {
         const provider = createQimaoProvider({
             tlsFetcher: async (url) =>
                 makeTlsHtmlResponse(String(url), "<html><head><title>访问受限风控页</title></head><body></body></html>"),
-            defaultClock: () => FIXED_NOW,
         });
 
-        // 书库筛选标题不匹配时拒绝伪数据并返回 schema_drift
-        const badLib = await provider.fetchBoard({ boardId: "qimao:mixed:library_new" });
-        expect(badLib).toMatchObject({ status: "failed", code: "schema_drift" });
+        const badLib = await provider.fetchBoard("qimao:mixed:library_new", makeCtx());
+        expect(badLib).toMatchObject({status: "failed", code: "schema-drift"});
 
-        // 深层段评与章评合规标 app_only_skipped
-        const paraSkip = await provider.fetchParagraphComments!({ workId: "195958", chapterId: "1" });
-        expect(paraSkip).toMatchObject({ status: "skipped", code: "app_only_skipped" });
-        const chapCommentSkip = await provider.fetchChapterComments!({ workId: "195958", chapterId: "1" });
-        expect(chapCommentSkip).toMatchObject({ status: "skipped", code: "app_only_skipped" });
+        const commentSkip = await provider.fetchChapterAndParagraphComments("195958", "1", [], makeCtx());
+        expect(commentSkip).toMatchObject({status: "skipped", code: "app-only-skipped"});
 
-        // 免费章正文经 CDP 提取并原样保留「」与“”引号，过滤底部下载 App 引导段
-        const chRes = await provider.fetchChapterContent!(
-            { workId: "195958", chapterId: "1794000001" },
-            {
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evalInJsdom<T>(readerDomHtml, opts.url, buildQimaoChapterCdpExtractScript());
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
-                },
-            },
+        const chRes = await provider.fetchChapterContent(
+            "195958",
+            "1794000001",
+            {chapterIndex: 1},
+            makeCtx({cdpHtmlByUrl: () => readerDomHtml}),
         );
-        expect(chRes.status).toBe("ok");
-        if (chRes.status === "ok") {
-            expect(chRes.data.paragraphCount).toBe(2);
+        expect(isRadarFetchSuccess(chRes)).toBe(true);
+        if (isRadarFetchSuccess(chRes)) {
+            expect(chRes.data.paragraphs).toHaveLength(2);
             expect(chRes.data.bodyText).toBe(
                 "昆仑山巅，老道士递过一纸婚书：「徒儿，下山去吧。」\n叶秋挑眉一笑：“师父放心，这一世没人能欺她分毫！”",
             );

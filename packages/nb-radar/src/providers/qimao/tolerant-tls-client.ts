@@ -15,6 +15,7 @@
 import * as net from "node:net";
 import type { Duplex } from "node:stream";
 import * as tls from "node:tls";
+import { TextDecoder as NodeTextDecoder } from "node:util";
 import * as zlib from "node:zlib";
 
 const DEFAULT_DESKTOP_UA =
@@ -265,7 +266,7 @@ export function parseTolerantHttp11Response(
     }
 
     const body = new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
-    const text = new TextDecoder("utf-8", { fatal: false }).decode(body);
+    const text = new NodeTextDecoder("utf-8", { fatal: false }).decode(body);
 
     return {
         status,

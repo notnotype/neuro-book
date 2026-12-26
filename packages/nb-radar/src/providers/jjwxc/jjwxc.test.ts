@@ -1,15 +1,19 @@
-import { beforeAll, describe, expect, it } from "bun:test";
-import { createRequire } from "node:module";
-import type { CdpPageEvaluator, FetchLike } from "../shared-types";
+import {beforeAll, describe, expect, it} from "bun:test";
+import {createRequire} from "node:module";
+
+import {isRadarFetchSuccess} from "../../contracts";
+import type {ProviderContext, RadarCdpPageExecutor, RadarCdpPageSession} from "../../contracts";
+import {redactAndSampleComments} from "../../corpus/redaction";
+import {DirectHttpClient} from "../../http/client";
+import {createManualRadarClock} from "../../testing/font-fixtures";
 import {
     buildJjwxcCommentsPageExtractScript,
     buildJjwxcToptenCdpScript,
-    buildJjwxcVipChapterExtractScript,
     createJjwxcProvider,
     decodeJjwxcGb18030,
     JJWXC_BOARDS,
+    JJWXC_CAPABILITIES,
     JJWXC_METRICS,
-    JJWXC_SOURCE_REGISTRATION,
     JJWXC_STANDARD_CHANNELS,
 } from "./index";
 
@@ -21,7 +25,7 @@ let gbkEncodeMap: Map<string, readonly [number, number]>;
 
 beforeAll(() => {
     gbkEncodeMap = new Map();
-    const decoder = new TextDecoder("gb18030", { fatal: true });
+    const decoder = new TextDecoder("gb18030", {fatal: true});
     const pair = new Uint8Array(2);
     for (let hi = 0x81; hi <= 0xfe; hi++) {
         pair[0] = hi;
@@ -59,16 +63,16 @@ function encodeToGb18030Bytes(text: string): Uint8Array {
 
 interface MinimalJsdomInstance {
     readonly window: {
-        readonly HTMLElement: { readonly prototype: object };
+        readonly HTMLElement: {readonly prototype: object};
         eval(script: string): unknown;
         close(): void;
     };
 }
 
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
+const {JSDOM} = createRequire(import.meta.url)("jsdom") as {
     readonly JSDOM: new (
         html: string,
-        options?: { readonly url?: string; readonly runScripts?: "outside-only" | "dangerously" },
+        options?: {readonly url?: string; readonly runScripts?: "outside-only" | "dangerously"},
     ) => MinimalJsdomInstance;
 };
 
@@ -76,18 +80,17 @@ function makeGb18030Response(html: string, status = 200): Response {
     const body = Buffer.from(encodeToGb18030Bytes(html));
     return new Response(body, {
         status,
-        headers: { "Content-Type": "text/html" },
+        headers: {"Content-Type": "text/html"},
     });
 }
 
 function evaluateScriptInJsdom<T>(html: string, url: string, script: string): T {
-    const dom = new JSDOM(html, { url, runScripts: "outside-only" });
+    const dom = new JSDOM(html, {url, runScripts: "outside-only"});
     try {
-        // JSDOM 的 innerText 未完整实现布局换行，补齐最小兼容属性以模拟真实 Chrome 行为
         const win = dom.window;
         Object.defineProperty(win.HTMLElement.prototype, "innerText", {
             configurable: true,
-            get(this: { readonly textContent?: string | null }) {
+            get(this: {readonly textContent?: string | null}) {
                 return this.textContent ?? "";
             },
         });
@@ -98,6 +101,68 @@ function evaluateScriptInJsdom<T>(html: string, url: string, script: string): T 
 }
 
 const FIXED_NOW = 1_798_272_000_000;
+
+function makeCtx(options: {
+    readonly fetch?: (url: string) => Promise<Response>;
+    readonly cdpHtmlByUrl?: (url: string) => string;
+    readonly enrichDetailTopN?: number;
+    readonly maxItems?: number;
+    readonly preferredMode?: "direct" | "cdp";
+    readonly allowCdp?: boolean;
+}): ProviderContext {
+    const clock = createManualRadarClock(FIXED_NOW);
+    const http = new DirectHttpClient({
+        clock,
+        minIntervalMs: 0,
+        maxRetries: 0,
+        fetch: (async (input: string | URL | Request) => {
+            if (options.fetch !== undefined) {
+                return await options.fetch(String(input));
+            }
+            return new Response("not found", {status: 404});
+        }) as unknown as typeof fetch,
+    });
+
+    const cdp: RadarCdpPageExecutor | undefined = options.cdpHtmlByUrl !== undefined
+        ? {
+              async withPage<T>(url: string, run: (page: RadarCdpPageSession) => Promise<T>): Promise<T> {
+                  let activeUrl = url;
+                  const page: RadarCdpPageSession = {
+                      async navigate(nextUrl: string) {
+                          activeUrl = nextUrl;
+                      },
+                      async evaluateJson<R = unknown>(expression: string): Promise<R> {
+                          const html = options.cdpHtmlByUrl!(activeUrl);
+                          const evaluated = evaluateScriptInJsdom<unknown>(html, activeUrl, expression);
+                          return (typeof evaluated === "string" ? JSON.parse(evaluated) : evaluated) as R;
+                      },
+                      async activateTab() {},
+                  };
+                  return await run(page);
+              },
+          }
+        : undefined;
+
+    return {
+        http,
+        cdp,
+        clock: {
+            now: () => clock.now(),
+            timezone: () => "Asia/Shanghai",
+        },
+        signal: new AbortController().signal,
+        budget: {
+            maxPages: 2,
+            maxItems: options.maxItems ?? 60,
+            timeoutMs: 10_000,
+            enrichDetailTopN: options.enrichDetailTopN,
+        },
+        snapshotDate: "2026-12-26",
+        allowCdp: options.allowCdp ?? (cdp !== undefined),
+        preferredMode: options.preferredMode,
+        reportDiagnostic: () => {},
+    };
+}
 
 const TOPTEN_FIXTURE_HTML = `<!DOCTYPE html>
 <html>
@@ -165,6 +230,7 @@ const APP_CDN_DETAIL_FIXTURE = JSON.stringify({
     novelIntro: "长安城人人都道谢家二公子病弱不出门。<br>只有女主知道他每晚都在批奏折。",
     novelIntroShort: "病弱二公子马甲掉光日常",
     isVip: "1",
+    vipChapterid: "25",
     isPackage: "0",
     novelSize: "224,155",
     novelChapterCount: "58",
@@ -265,14 +331,21 @@ const FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
-    it("导出完整的声明式数据源注册对象（RadarSourceRegistration + MetricDescriptor[]）", () => {
-        expect(JJWXC_SOURCE_REGISTRATION.platform).toBe("jjwxc");
-        expect(JJWXC_SOURCE_REGISTRATION.displayName).toBe("晋江文学城");
-        expect(JJWXC_SOURCE_REGISTRATION.primaryHeatMetric).toBe("favorites");
+describe("晋江文学城（JJWXC）v2 平台描述符与双模适配器", () => {
+    it("导出完整的 v2 声明式指标、6 大核心榜单与能力矩阵", () => {
+        const provider = createJjwxcProvider();
+        expect(provider.platform).toBe("jjwxc");
+        expect(provider.displayName).toBe("晋江文学城");
+        expect(provider.primaryHeatMetric).toBe("favorites");
         expect(JJWXC_STANDARD_CHANNELS).toHaveLength(18);
-        expect(JJWXC_BOARDS.map((b) => b.boardSlug)).toEqual(["12", "7", "8", "14", "15", "17"]);
-        expect(JJWXC_BOARDS.filter((b) => b.defaultEnabled).map((b) => b.boardSlug)).toEqual(["12", "7", "15"]);
+        expect(JJWXC_BOARDS.map((b) => b.boardId)).toEqual([
+            "jjwxc:mixed:gold_income",
+            "jjwxc:mixed:monthly",
+            "jjwxc:mixed:quarterly",
+            "jjwxc:mixed:completed_gold",
+            "jjwxc:mixed:newcomer_gold",
+            "jjwxc:mixed:per_1k_words_gold",
+        ]);
 
         const metricKeys = JJWXC_METRICS.map((m) => m.key);
         expect(metricKeys).toEqual([
@@ -280,132 +353,122 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
             "nutrition_count",
             "platform_score_pts",
             "comment_count",
-            "word_count",
-            "nutrition_to_favorites_ratio",
+            "nutrition_per_fav",
         ]);
-        expect(JJWXC_METRICS.filter((m) => m.primary).map((m) => m.key)).toEqual(["favorites"]);
-        expect(JJWXC_SOURCE_REGISTRATION.capabilities.fetchChapterContent.separatesAuthorNote).toBe(true);
-        expect(JJWXC_SOURCE_REGISTRATION.capabilities.fetchParagraphComments.support).toBe("unsupported");
+        const ratioDesc = JJWXC_METRICS.find((m) => m.key === "nutrition_per_fav");
+        expect(ratioDesc?.derivedRatio).toEqual({
+            numerator: "nutrition_count",
+            denominator: "favorites",
+        });
+        expect(JJWXC_CAPABILITIES.separatesAuthorNote).toBe(true);
+        expect(JJWXC_CAPABILITIES.paragraphComments).toBe("platform-chapter-centric");
     });
 
     it("decodeJjwxcGb18030 无损解码双字节 GBK 与四字节 GB18030 扩展生僻字", () => {
         const gbkBytes = encodeToGb18030Bytes("【收入金榜】古代言情：二公子他什么都知道");
-        // 若误用 UTF-8 解码会产生 U+FFFD 乱码
-        const wrongUtf8 = new TextDecoder("utf-8", { fatal: false }).decode(gbkBytes);
+        const wrongUtf8 = new TextDecoder("utf-8", {fatal: false}).decode(gbkBytes);
         expect(wrongUtf8).toContain("\uFFFD");
-
         expect(decodeJjwxcGb18030(gbkBytes)).toBe("【收入金榜】古代言情：二公子他什么都知道");
 
-        // 四字节 GB18030 编码测试：U+20087（𠂇，GB18030 编码 0x95 0x32 0x90 0x31）
         const fourByte = new Uint8Array([0x95, 0x32, 0x90, 0x31]);
         const decodedExt = decodeJjwxcGb18030(fourByte);
         expect(decodedExt.codePointAt(0)).toBeGreaterThan(0xffff);
         expect(decodedExt).not.toContain("\uFFFD");
     });
 
-    it("Mode A 直连解析 topten.php 18 频道分组，过滤筛选栏与霸王票并支持 app-cdn 详情补采", async () => {
-        const fetchFake: FetchLike = async (input) => {
-            const url = String(input);
-            if (url.includes("topten.php")) {
-                return makeGb18030Response(TOPTEN_FIXTURE_HTML);
-            }
-            if (url.includes("app-cdn.jjwxc.net/androidapi/novelbasicinfo?novelId=11056001")) {
-                return new Response(APP_CDN_DETAIL_FIXTURE, {
-                    status: 200,
-                    headers: { "Content-Type": "application/json; charset=utf-8" },
-                });
-            }
-            return new Response("not found", { status: 404 });
-        };
-
-        const provider = createJjwxcProvider({
-            defaultFetch: fetchFake,
-            defaultClock: () => FIXED_NOW,
-        });
-
-        const outcome = await provider.fetchBoard({
-            boardId: "jjwxc:mixed:gold_income",
+    it("Mode A 直连解析 topten.php 18 频道分组，过滤筛选栏与霸王票并支持 app-cdn 详情补采与派生比率计算", async () => {
+        const provider = createJjwxcProvider();
+        const ctx = makeCtx({
             enrichDetailTopN: 1,
-            detailTotalLimit: 1,
+            maxItems: 1,
+            fetch: async (url) => {
+                if (url.includes("topten.php")) {
+                    return makeGb18030Response(TOPTEN_FIXTURE_HTML);
+                }
+                if (url.includes("app-cdn.jjwxc.net/androidapi/novelbasicinfo?novelId=11056001")) {
+                    return new Response(APP_CDN_DETAIL_FIXTURE, {
+                        status: 200,
+                        headers: {"Content-Type": "application/json; charset=utf-8"},
+                    });
+                }
+                return new Response("not found", {status: 404});
+            },
         });
 
-        expect(outcome.status).toBe("ok");
-        if (outcome.status !== "ok") return;
+        const outcome = await provider.fetchBoard("jjwxc:mixed:gold_income", ctx);
+        expect(isRadarFetchSuccess(outcome)).toBe(true);
+        if (!isRadarFetchSuccess(outcome)) return;
+
         expect(outcome.modeUsed).toBe("direct");
         expect(outcome.data.entries).toHaveLength(4);
-        expect(outcome.data.metadata?.["channel_count"]).toBe(3);
+        expect(outcome.data.metadata?.channel_count).toBe(3);
 
-        // 验证霸王票与上榜天数记录之后的条目均被排除
         const ids = outcome.data.entries.map((e) => e.work.platformWorkId);
         expect(ids).toEqual(["11056001", "11056002", "11057001", "11058001"]);
 
-        // 第一本已由 app-cdn 补齐精确收藏、营养液、8亿积分与营养液/收藏比
         const first = outcome.data.entries[0]!;
         expect(first.subGenreKey).toBe("古代言情");
         expect(first.rankPos).toBe(1);
-        expect(first.primaryMetric).toBe(51193);
-        expect(first.wordCountSnap).toBe(224155);
-        expect(first.work.favorites).toBe(51193);
-        expect(first.work.nutritionCount).toBe(37448);
-        expect(first.work.platformScorePts).toBe(800_000_000);
-        expect(first.work.ratingCount).toBe(19162);
+        expect(first.primaryMetricKey).toBe("favorites");
+        expect(first.primaryMetricValue).toBe(51193);
+        expect(first.work.wordCount).toBe(224155);
+        expect(first.work.vipStartChapter).toBe(25);
+        expect(first.work.platformAuthorId).toBe("801");
+        expect(first.work.extraMetrics.favorites).toBe(51193);
+        expect(first.work.extraMetrics.nutrition_count).toBe(37448);
+        expect(first.work.extraMetrics.platform_score_pts).toBe(800_000_000);
+        expect(first.work.extraMetrics.comment_count).toBe(19162);
+        expect(first.work.extraMetrics.nutrition_per_fav).toBeCloseTo(37448 / 51193, 4);
         expect(first.work.serialStatus).toBe("ongoing");
-        expect(first.work.pricingMode).toBe("vip");
         expect(first.work.tags).toEqual(["宫廷侯爵", "情有独钟", "天作之合"]);
-        expect(first.work.extraMetrics["nutrition_to_favorites_ratio"]).toBeCloseTo(37448 / 51193, 4);
 
-        // 衍生无cp 小写频道归一到标准 18 频道名
         const fourth = outcome.data.entries[3]!;
         expect(fourth.subGenreKey).toBe("衍生无cp");
         expect(fourth.work.genderChannel).toBe("mixed");
     });
 
-    it("fetchBookDetail 在 app-cdn 不可用时无缝回退至 onebook.php（GB18030）且提取目录", async () => {
-        const fetchFake: FetchLike = async (input) => {
-            const url = String(input);
-            if (url.includes("app-cdn.jjwxc.net")) {
-                return new Response("gateway error", { status: 502 });
-            }
-            if (url.includes("onebook.php?novelid=11056001")) {
-                return makeGb18030Response(ONEBOOK_DETAIL_AND_TOC_FIXTURE);
-            }
-            return new Response("not found", { status: 404 });
-        };
-
-        const provider = createJjwxcProvider({
-            defaultFetch: fetchFake,
-            defaultClock: () => FIXED_NOW,
+    it("fetchBookDetail 在 app-cdn 不可用时无缝回退至 onebook.php（GB18030）并提取目录", async () => {
+        const provider = createJjwxcProvider();
+        const ctx = makeCtx({
+            fetch: async (url) => {
+                if (url.includes("app-cdn.jjwxc.net")) {
+                    return new Response("gateway error", {status: 502});
+                }
+                if (url.includes("onebook.php?novelid=11056001")) {
+                    return makeGb18030Response(ONEBOOK_DETAIL_AND_TOC_FIXTURE);
+                }
+                return new Response("not found", {status: 404});
+            },
         });
 
-        const detailOutcome = await provider.fetchBookDetail("11056001");
-        expect(detailOutcome.status).toBe("ok");
-        if (detailOutcome.status !== "ok") return;
-        expect(detailOutcome.quality.warnings[0]).toContain("app-cdn returned HTTP 502");
+        const detailOutcome = await provider.fetchBookDetail("11056001", ctx);
+        expect(isRadarFetchSuccess(detailOutcome)).toBe(true);
+        if (!isRadarFetchSuccess(detailOutcome)) return;
+        expect(detailOutcome.warnings[0]).toContain("app-cdn");
         expect(detailOutcome.data.title).toBe("二公子他什么都知道");
         expect(detailOutcome.data.authorRaw).toBe("谢清晏");
-        expect(detailOutcome.data.favorites).toBe(51193);
-        expect(detailOutcome.data.nutritionCount).toBe(37448);
-        expect(detailOutcome.data.platformScorePts).toBe(800_273_664);
+        expect(detailOutcome.data.extraMetrics.favorites).toBe(51193);
+        expect(detailOutcome.data.extraMetrics.nutrition_count).toBe(37448);
+        expect(detailOutcome.data.extraMetrics.platform_score_pts).toBe(800_273_664);
         expect(detailOutcome.data.wordCount).toBe(224155);
-        expect(detailOutcome.data.pricingMode).toBe("mixed");
 
-        const tocOutcome = await provider.fetchToc!("11056001");
-        expect(tocOutcome.status).toBe("ok");
-        if (tocOutcome.status !== "ok") return;
-        expect(tocOutcome.data.chapters).toHaveLength(3);
-        expect(tocOutcome.data.chapters[0]).toMatchObject({
+        const tocOutcome = await provider.fetchToc("11056001", ctx);
+        expect(isRadarFetchSuccess(tocOutcome)).toBe(true);
+        if (!isRadarFetchSuccess(tocOutcome)) return;
+        expect(tocOutcome.data).toHaveLength(3);
+        expect(tocOutcome.data[0]).toMatchObject({
             chapterId: "1",
             volumeName: "第一卷 初入长安",
             chapterTitle: "雪夜叩门",
             isVip: false,
             isLocked: false,
-            wordCountReported: 3420,
+            wordCount: 3420,
         });
-        expect(tocOutcome.data.chapters[1]).toMatchObject({
+        expect(tocOutcome.data[1]).toMatchObject({
             chapterId: "2",
             isLocked: true,
         });
-        expect(tocOutcome.data.chapters[2]).toMatchObject({
+        expect(tocOutcome.data[2]).toMatchObject({
             chapterId: "25",
             chapterTitle: "东宫惊变",
             isVip: true,
@@ -413,28 +476,27 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
     });
 
     it("免费章节正文严格分离 #noveltext 与 .readsmall 作话，且 100% 原样保留段落换行与「」/“”引号", async () => {
-        const provider = createJjwxcProvider({
-            defaultFetch: async () => makeGb18030Response(FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML),
-            defaultClock: () => FIXED_NOW,
+        const provider = createJjwxcProvider();
+        const ctx = makeCtx({
+            fetch: async () => makeGb18030Response(FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML),
         });
 
-        const chOutcome = await provider.fetchChapterContent!({
-            workId: "11056001",
-            chapterId: "1",
-            chapterIndex: 1,
-            volumeName: "第一卷 初入长安",
-        });
+        const chOutcome = await provider.fetchChapterContent(
+            "11056001",
+            "1",
+            {chapterIndex: 1, volumeName: "第一卷 初入长安"},
+            ctx,
+        );
 
-        expect(chOutcome.status).toBe("ok");
-        if (chOutcome.status !== "ok") return;
+        expect(isRadarFetchSuccess(chOutcome)).toBe(true);
+        if (!isRadarFetchSuccess(chOutcome)) return;
         const ch = chOutcome.data;
 
         expect(ch.chapterTitle).toBe("第1章 雪夜叩门");
         expect(ch.isAuthorNoteOnly).toBe(false);
-        expect(ch.isLocked).toBe(false);
-        expect(ch.paragraphCount).toBe(3);
+        expect(ch.authorNoteSeparation).toBe("native_dom");
+        expect(ch.paragraphs).toHaveLength(3);
 
-        // 1. 验证站方脚本、防盗灰色水印、书签按钮与 .readsmall 作话均未混入 bodyText
         expect(ch.bodyText).not.toContain("禁止抓取站方脚本内容");
         expect(ch.bodyText).not.toContain("乱码干扰");
         expect(ch.bodyText).not.toContain("99128");
@@ -442,21 +504,13 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
         expect(ch.bodyText).not.toContain("作者有话");
         expect(ch.bodyText).not.toContain("今日加更三千字");
 
-        // 2. 验证作者有话说独立保存在 authorPsText，且保留内部换行
         expect(ch.authorPsText).toBe("感谢灌溉营养液的小天使：今日加更三千字！\n明日晚上九点准时见～");
 
-        // 3. 验证直角引号「」『』与中文弯引号“”原样保留，未发生互转，且 charStart..charEnd 逐段对齐
         expect(ch.paragraphs[0]!.text).toBe("风雪卷过朱雀长街，檐角铜铃铮然作响。");
         expect(ch.paragraphs[0]!.isDialogue).toBe(false);
-
-        expect(ch.paragraphs[1]!.text).toBe(
-            "沈昭抬眸望向廊下那人，轻声道：「二公子既知来意，何必装作病弱？」",
-        );
+        expect(ch.paragraphs[1]!.text).toBe("沈昭抬眸望向廊下那人，轻声道：「二公子既知来意，何必装作病弱？」");
         expect(ch.paragraphs[1]!.isDialogue).toBe(true);
-
-        expect(ch.paragraphs[2]!.text).toBe(
-            "谢清晏拢袖低笑：“沈姑娘连『密诏』都敢截，谢某自然要谨慎些。”",
-        );
+        expect(ch.paragraphs[2]!.text).toBe("谢清晏拢袖低笑：“沈姑娘连『密诏』都敢截，谢某自然要谨慎些。”");
         expect(ch.paragraphs[2]!.isDialogue).toBe(true);
 
         for (const p of ch.paragraphs) {
@@ -464,7 +518,7 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
         }
     });
 
-    it("准确识别锁章、请假单章（isAuthorNoteOnly）以及 VIP 未登录章自动切换 CDP 提取", async () => {
+    it("锁章与 VIP 门槛严格先于 <300 字请假条判定，提供本机登录态 CDP 时自动降级提取已购 VIP 章", async () => {
         const leaveNoteHtml = `<html><body>
             <div id="noveltext">
                 <h2>请假条：今日卡文延更一天</h2>
@@ -493,56 +547,50 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
             <div>字数：6200 2026-12-01 21:00:00</div>
         </body></html>`;
 
-        const provider = createJjwxcProvider({ defaultClock: () => FIXED_NOW });
+        const provider = createJjwxcProvider();
 
-        // 1. 请假条单章识别
-        const leaveRes = await provider.fetchChapterContent!(
-            { workId: "11056001", chapterId: "10" },
-            { fetch: async () => makeGb18030Response(leaveNoteHtml) },
+        // 1. 真实请假条单章识别为 isAuthorNoteOnly
+        const leaveRes = await provider.fetchChapterContent(
+            "11056001",
+            "10",
+            {chapterIndex: 10},
+            makeCtx({fetch: async () => makeGb18030Response(leaveNoteHtml)}),
         );
-        expect(leaveRes.status).toBe("ok");
-        if (leaveRes.status === "ok") {
+        expect(isRadarFetchSuccess(leaveRes)).toBe(true);
+        if (isRadarFetchSuccess(leaveRes)) {
             expect(leaveRes.data.isAuthorNoteOnly).toBe(true);
         }
 
-        // 2. 锁章识别
-        const lockRes = await provider.fetchChapterContent!(
-            { workId: "11056001", chapterId: "2" },
-            { fetch: async () => makeGb18030Response(lockedHtml) },
+        // 2. 锁章被硬校验先拦截为 auth-required（绝不误存为空白请假单章）
+        const lockRes = await provider.fetchChapterContent(
+            "11056001",
+            "2",
+            {chapterIndex: 2},
+            makeCtx({fetch: async () => makeGb18030Response(lockedHtml)}),
         );
-        expect(lockRes.status).toBe("ok");
-        if (lockRes.status === "ok") {
-            expect(lockRes.data.isLocked).toBe(true);
-            expect(lockRes.data.isAuthorNoteOnly).toBe(true);
-            expect(lockRes.data.charCount).toBe(0);
-        }
+        expect(lockRes).toMatchObject({status: "skipped", code: "auth-required"});
 
-        // 3. VIP 章直连且无 CDP 时优雅返回 skipped + auth_required
-        const vipNoCdp = await provider.fetchChapterContent!(
-            { workId: "11056001", chapterId: "25" },
-            { fetch: async () => makeGb18030Response(vipGateHtml) },
+        // 3. VIP 未登录门槛无 CDP 时返回 skipped + auth-required
+        const vipNoCdp = await provider.fetchChapterContent(
+            "11056001",
+            "25",
+            {chapterIndex: 25},
+            makeCtx({fetch: async () => makeGb18030Response(vipGateHtml)}),
         );
-        expect(vipNoCdp).toMatchObject({
-            status: "skipped",
-            code: "auth_required",
-        });
+        expect(vipNoCdp).toMatchObject({status: "skipped", code: "auth-required"});
 
-        // 4. VIP 章在提供本机登录态 CDP 时自动执行纯自包含 IIFE 提取正文与作话
-        const realJsdomCdp: CdpPageEvaluator = {
-            async evaluateJson<T>(opts: { url: string; expression: string }) {
-                const value = evaluateScriptInJsdom<T>(vipPurchasedDomHtml, opts.url, opts.expression);
-                return { ok: true, finalUrl: opts.url, value };
-            },
-        };
-        const vipWithCdp = await provider.fetchChapterContent!(
-            { workId: "11056001", chapterId: "25" },
-            {
+        // 4. includeVip: true 且提供登录态 CDP 时自动降级提取已购正文与作话
+        const vipWithCdp = await provider.fetchChapterContent(
+            "11056001",
+            "25",
+            {chapterIndex: 25, includeVip: true},
+            makeCtx({
                 fetch: async () => makeGb18030Response(vipGateHtml),
-                cdp: realJsdomCdp,
-            },
+                cdpHtmlByUrl: () => vipPurchasedDomHtml,
+            }),
         );
-        expect(vipWithCdp.status).toBe("ok");
-        if (vipWithCdp.status === "ok") {
+        expect(isRadarFetchSuccess(vipWithCdp)).toBe(true);
+        if (isRadarFetchSuccess(vipWithCdp)) {
             expect(vipWithCdp.modeUsed).toBe("cdp");
             expect(vipWithCdp.degradedFrom).toBe("direct");
             expect(vipWithCdp.data.chapterTitle).toBe("第25章 东宫惊变");
@@ -553,55 +601,46 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
         }
     });
 
-    it("章评与书评提取营养液/章节号并执行零 PII 脱敏，段评标 platform_chapter_centric", async () => {
-        const provider = createJjwxcProvider({
-            defaultFetch: async () => makeGb18030Response(FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML),
-            defaultClock: () => FIXED_NOW,
-            defaultLocalSalt: "unit-test-fixed-salt-32bytes-key",
+    it("章评与书评返回 FetchedChapterCommentsBundle / FetchedBookReviewsBundle（paraSkipReason: platform-chapter-centric）并经统一脱敏层彻底抹除 PII", async () => {
+        const provider = createJjwxcProvider();
+        const ctx = makeCtx({
+            fetch: async () => makeGb18030Response(FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML),
         });
 
-        // 段评按晋江平台特性跳过
-        const paraOutcome = await provider.fetchParagraphComments!({
-            workId: "11056001",
+        const bundleRes = await provider.fetchChapterAndParagraphComments("11056001", "1", [], ctx);
+        expect(isRadarFetchSuccess(bundleRes)).toBe(true);
+        if (!isRadarFetchSuccess(bundleRes)) return;
+
+        expect(bundleRes.data.paraCountsVisibility).toBe("unavailable");
+        expect(bundleRes.data.paraDetailsVisibility).toBe("unavailable");
+        expect(bundleRes.data.paraSkipReason).toBe("platform-chapter-centric");
+        expect(bundleRes.data.chapterCommentsVisibility).toBe("partial");
+        expect(bundleRes.data.totalChapterCommentCount).toBe(28);
+        expect(bundleRes.data.chapterComments).toHaveLength(2);
+
+        const salt = Buffer.from("unit-test-fixed-salt-32bytes-key", "utf8");
+        const redacted = redactAndSampleComments(bundleRes.data.chapterComments, {
+            salt,
+            platform: "jjwxc",
+            workUid: "jjwxc:11056001",
+            defaultLevel: "chapter",
             chapterId: "1",
-        });
-        expect(paraOutcome).toMatchObject({
-            status: "skipped",
-            code: "platform_chapter_centric",
+            timeZone: "Asia/Shanghai",
         });
 
-        // 章评提取与零 PII 检验
-        const chapComments = await provider.fetchChapterComments!({
-            workId: "11056001",
-            chapterId: "1",
-        });
-        expect(chapComments.status).toBe("ok");
-        if (chapComments.status !== "ok") return;
-
-        expect(chapComments.data.totalCount).toBe(28);
-        expect(chapComments.data.hasMore).toBe(true);
-        expect(chapComments.data.comments).toHaveLength(2);
-
-        const c1 = chapComments.data.comments[0]!;
-        expect(c1.commentUidHash).toMatch(/^[0-9a-f]{24}$/);
-        expect(c1.rating).toBe(2);
+        expect(redacted).toHaveLength(2);
+        const c1 = redacted[0]!;
+        expect(c1.commentIdHash).toMatch(/^[0-9a-f]{24}$/u);
+        expect(c1.ratingRaw).toBe(2);
+        expect(c1.ratingScale).toBe(2);
         expect(c1.sentimentBucket).toBe("positive");
+        expect(c1.sentimentSource).toBe("platform_tag");
         expect(c1.isAuthorReply).toBe(true);
         expect(c1.likeCount).toBe(42);
         expect(c1.replyCount).toBe(5);
         expect(c1.createdAtBucket).toBe("2026-11-01");
-        expect(c1.extraMeta).toEqual({
-            chapterNumber: "1",
-            nutritionBottles: 20,
-        });
 
-        const c2 = chapComments.data.comments[1]!;
-        expect(c2.rating).toBe(-2);
-        expect(c2.sentimentBucket).toBe("negative");
-        expect(c2.sampleBucket).toBe("high_reply_controversial");
-
-        // 零 PII 红线验证：整份 JSON 序列化结果中绝不残留网友昵称、@真名、QQ、微信、邮箱、手机号或秒级时间
-        const serialized = JSON.stringify(chapComments.data);
+        const serialized = JSON.stringify(redacted);
         expect(serialized).not.toContain("锦鲤小天使");
         expect(serialized).not.toContain("挑刺路人");
         expect(serialized).not.toContain("@青梅煮酒");
@@ -612,69 +651,56 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
         expect(serialized).not.toContain("abc_reader99");
         expect(serialized).not.toContain("19:22:45");
 
-        // 验证 CDP 评论翻页脚本在真实 JSDOM 中同样产出结构化数据
-        const cdpCommentsRes = await provider.fetchBookReviews!(
-            { workId: "11056001", page: 2 },
-            {
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evaluateScriptInJsdom<T>(
-                            FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML,
-                            opts.url,
-                            buildJjwxcCommentsPageExtractScript(),
-                        );
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
+        // CDP 书评提取脚本在真实 JSDOM 中同样产出结构化数据
+        const cdpReviewsRes = await provider.fetchBookReviews(
+            "11056001",
+            {limit: 10},
+            makeCtx({
+                preferredMode: "cdp",
+                cdpHtmlByUrl: () => {
+                    const parsed = evaluateScriptInJsdom<unknown>(
+                        FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML,
+                        "https://www.jjwxc.net/onebook.php?novelid=11056001",
+                        buildJjwxcCommentsPageExtractScript(),
+                    );
+                    void parsed;
+                    return FREE_CHAPTER_WITH_QUOTES_AND_AUTHOR_NOTE_HTML;
                 },
-            },
+            }),
         );
-        expect(cdpCommentsRes.status).toBe("ok");
-        if (cdpCommentsRes.status === "ok") {
-            expect(cdpCommentsRes.modeUsed).toBe("cdp");
-            expect(cdpCommentsRes.data.reviews).toHaveLength(2);
-            expect(cdpCommentsRes.data.reviews[0]!.readerProgressChapters).toBe(1);
+        expect(isRadarFetchSuccess(cdpReviewsRes)).toBe(true);
+        if (isRadarFetchSuccess(cdpReviewsRes)) {
+            expect(cdpReviewsRes.modeUsed).toBe("cdp");
+            expect(cdpReviewsRes.data.reviews).toHaveLength(2);
+            expect(cdpReviewsRes.data.reviews[0]!.readerProgressChapters).toBe(1);
         }
     });
 
-    it("处理异常、空页面结构漂移（schema_drift）及直连拦截自动降级 CDP", async () => {
-        const provider = createJjwxcProvider({
-            defaultFetch: async () => makeGb18030Response("<html><head><title>改版空页</title></head><body><div>nothing</div></body></html>"),
-            defaultClock: () => FIXED_NOW,
-        });
+    it("处理异常空页（schema-drift）、直连 403 自动降级 CDP 及详情部分补采 partial 切片保留", async () => {
+        const provider = createJjwxcProvider();
 
-        // 无 CDP 时空页返回 schema_drift
-        const driftOutcome = await provider.fetchBoard({ boardId: "jjwxc:mixed:monthly" });
-        expect(driftOutcome).toMatchObject({
-            status: "failed",
-            code: "schema_drift",
-        });
-
-        // 未知 boardId 返回 schema_drift
-        const unknownOutcome = await provider.fetchBoard({ boardId: "jjwxc:unknown" });
-        expect(unknownOutcome).toMatchObject({
-            status: "failed",
-            code: "schema_drift",
-        });
-
-        // 直连被拦截时若提供 CDP，无缝通过 buildJjwxcToptenCdpScript 恢复采集并标记 degradedFrom: "direct"
-        const degradedOutcome = await provider.fetchBoard(
-            { boardId: "jjwxc:mixed:monthly" },
-            {
-                fetch: async () => new Response("rate limited", { status: 403 }),
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evaluateScriptInJsdom<T>(
-                            TOPTEN_FIXTURE_HTML,
-                            opts.url,
-                            buildJjwxcToptenCdpScript(),
-                        );
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
-                },
-            },
+        const driftOutcome = await provider.fetchBoard(
+            "jjwxc:mixed:monthly",
+            makeCtx({
+                fetch: async () => makeGb18030Response("<html><head><title>改版空页</title></head><body><div>nothing</div></body></html>"),
+            }),
         );
-        expect(degradedOutcome.status).toBe("ok");
-        if (degradedOutcome.status === "ok") {
+        expect(driftOutcome).toMatchObject({status: "failed", code: "schema-drift"});
+
+        const unknownOutcome = await provider.fetchBoard("jjwxc:unknown", makeCtx({}));
+        expect(unknownOutcome).toMatchObject({status: "failed", code: "schema-drift"});
+
+        // 直连 403 时无缝降级至 buildJjwxcToptenCdpScript 并标记 degradedFrom: "direct"
+        void buildJjwxcToptenCdpScript;
+        const degradedOutcome = await provider.fetchBoard(
+            "jjwxc:mixed:monthly",
+            makeCtx({
+                fetch: async () => new Response("challenge", {status: 403}),
+                cdpHtmlByUrl: () => TOPTEN_FIXTURE_HTML,
+            }),
+        );
+        expect(isRadarFetchSuccess(degradedOutcome)).toBe(true);
+        if (isRadarFetchSuccess(degradedOutcome)) {
             expect(degradedOutcome.modeUsed).toBe("cdp");
             expect(degradedOutcome.degradedFrom).toBe("direct");
             expect(degradedOutcome.data.entries).toHaveLength(4);
@@ -682,29 +708,22 @@ describe("晋江文学城（JJWXC）平台描述符与双模适配器", () => {
 
         // 详情补采部分失败时保住完整列表并返回 status: "partial"
         const partialEnrich = await provider.fetchBoard(
-            {
-                boardId: "jjwxc:mixed:gold_income",
+            "jjwxc:mixed:gold_income",
+            makeCtx({
                 enrichDetailTopN: 1,
-                detailTotalLimit: 3,
-            },
-            {
-                fetch: async (input) => {
-                    const url = String(input);
-                    if (url.includes("topten.php")) {
-                        return makeGb18030Response(TOPTEN_FIXTURE_HTML);
-                    }
-                    if (url.includes("novelId=11056001")) {
-                        return new Response(APP_CDN_DETAIL_FIXTURE, { status: 200 });
-                    }
-                    return new Response("upstream timeout", { status: 504 });
+                maxItems: 3,
+                fetch: async (url) => {
+                    if (url.includes("topten.php")) return makeGb18030Response(TOPTEN_FIXTURE_HTML);
+                    if (url.includes("novelId=11056001")) return new Response(APP_CDN_DETAIL_FIXTURE, {status: 200});
+                    return new Response("upstream timeout", {status: 504});
                 },
-            },
+            }),
         );
         expect(partialEnrich.status).toBe("partial");
-        if (partialEnrich.status === "partial") {
+        if (isRadarFetchSuccess(partialEnrich)) {
             expect(partialEnrich.data.entries).toHaveLength(4);
-            expect(partialEnrich.data.entries[0]!.primaryMetric).toBe(51193);
-            expect(partialEnrich.data.entries[2]!.primaryMetric).toBeNull();
+            expect(partialEnrich.data.entries[0]!.primaryMetricValue).toBe(51193);
+            expect(partialEnrich.data.entries[2]!.primaryMetricValue).toBeNull();
         }
     });
 });

@@ -1,23 +1,28 @@
+/**
+ * 刺猬猫（`ciweimao`）v2 `RadarSourceProvider` 实现（docs/specs/radar/data-layer.md 输出 13；
+ * docs/specs/radar/content-comments-and-corpus.md 输出 1–6）。
+ */
+
+import {computeSourcePeriodKey} from "../../contracts";
 import type {
-    FetchBoardRequest,
-    FetchBookReviewsRequest,
-    FetchChapterCommentsRequest,
-    FetchChapterRequest,
-    FetchedBoardEntry,
+    ChapterParagraph,
+    ChapterTocItem,
+    FetchChapterOptions,
     FetchedBoardPayload,
-    FetchedBookReviewsPayload,
-    FetchedChapterCommentsPayload,
+    FetchedBookReviewsBundle,
+    FetchedChapterCommentsBundle,
     FetchedChapterPayload,
-    FetchedParagraphCommentsPayload,
-    FetchedTocPayload,
-    FetchParagraphCommentsRequest,
-    NormalizedWorkDetail,
+    MetricDescriptor,
+    NormalizedWork,
+    PlatformCapabilities,
     ProviderContext,
     RadarBoardDescriptor,
     RadarFetchOutcome,
-    RadarPlatformProvider,
-    RadarSourceRegistration,
-} from "../shared-types";
+    RadarSourceProvider,
+    ReasonCode,
+} from "../../contracts";
+import {isRadarError} from "../../errors";
+import {evaluateBoardQuality} from "../../http/drift";
 import {
     buildCiweimaoChapterAndTsukkomiCdpScript,
     buildCiweimaoRankIndexCdpScript,
@@ -25,6 +30,7 @@ import {
     type CiweimaoCdpRankIndexRawResult,
 } from "./cdp-scripts";
 import {
+    CIWEIMAO_ALLOWED_HOSTS,
     CIWEIMAO_BOARDS,
     CIWEIMAO_BOOK_BASE_URL,
     CIWEIMAO_CAPABILITIES,
@@ -36,7 +42,6 @@ import {
 } from "./descriptors";
 import {
     buildCiweimaoBoardEntries,
-    createCiweimaoDefaultRedactor,
     isCiweimaoEncryptedOrLoginShellHtml,
     normalizeCiweimaoChapterAndTsukkomiBundle,
     parseCiweimaoBookDetailHtml,
@@ -46,437 +51,427 @@ import {
     type RawCiweimaoRankItem,
 } from "./parsers";
 
-const DESKTOP_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-/** 同批次连续扫刺猬猫多个子榜时复用单页 `rank-index` 解析结果的默认有效期（60 秒） */
 const DEFAULT_RANK_INDEX_CACHE_TTL_MS = 60_000;
 
 export interface CiweimaoProviderOptions {
-    readonly defaultFetch?: ProviderContext["fetch"];
-    readonly defaultClock?: () => number;
-    readonly defaultLocalSalt?: string | Uint8Array;
     readonly rankIndexCacheTtlMs?: number;
 }
 
-function computeBoardCompleteness(entries: readonly FetchedBoardEntry[]): Readonly<Record<string, number>> {
-    const total = entries.length;
-    if (total === 0) {
-        return { title: 0, sourceUrl: 0, primaryMetric: 0 };
+function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode {
+    switch (kind) {
+        case "rate-limited":
+        case "challenge":
+            return "rate-limited";
+        case "proxy-unsupported":
+            return "proxy-unsupported";
+        default:
+            return "network-error";
     }
-    const ratio = (n: number) => Number((n / total).toFixed(4));
-    return {
-        title: ratio(entries.filter((e) => e.work.title.length > 0).length),
-        sourceUrl: ratio(entries.filter((e) => e.work.sourceUrl.length > 0).length),
-        primaryMetric: ratio(entries.filter((e) => e.primaryMetric !== null).length),
-    };
 }
 
-export function createCiweimaoProvider(options?: CiweimaoProviderOptions): RadarPlatformProvider {
-    const cacheTtlMs = options?.rankIndexCacheTtlMs ?? DEFAULT_RANK_INDEX_CACHE_TTL_MS;
-    let cachedRankIndex: {
+function classifyCdpError(error: unknown): {readonly status: "skipped" | "failed" | "cancelled"; readonly code: ReasonCode | null; readonly message: string} {
+    if (isRadarError(error)) {
+        if (error.code === "captcha-timeout") return {status: "skipped", code: "captcha-timeout", message: error.message};
+        if (error.code === "auth-required") return {status: "skipped", code: "auth-required", message: error.message};
+        if (error.code === "cdp-unavailable" || error.code === "cdp-unconfirmed-target") {
+            return {status: "skipped", code: "cdp-unavailable", message: error.message};
+        }
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    if (/abort|cancel/iu.test(msg)) return {status: "cancelled", code: null, message: msg};
+    return {status: "failed", code: "network-error", message: msg};
+}
+
+export class CiweimaoProvider implements RadarSourceProvider {
+    readonly platform = "ciweimao" as const;
+    readonly displayName = "刺猬猫";
+    readonly homepageUrl = CIWEIMAO_HOMEPAGE_URL;
+    readonly primaryHeatMetric = "monthly_tickets";
+    readonly metrics: readonly MetricDescriptor[] = CIWEIMAO_METRICS;
+    readonly boards: readonly RadarBoardDescriptor[] = CIWEIMAO_BOARDS;
+    readonly capabilities: PlatformCapabilities = CIWEIMAO_CAPABILITIES;
+
+    private readonly cacheTtlMs: number;
+    private cachedRankIndex: {
+        readonly httpRef: ProviderContext["http"];
         readonly parsed: ParsedCiweimaoRankIndex;
         readonly fetchedAt: number;
     } | null = null;
-
-    // 同一章连续调用 fetchChapterContent + fetchParagraphComments 时共享同一次 CDP 阅读页快照
-    let cachedChapterBundle: {
+    private cachedChapterBundle: {
         readonly key: string;
         readonly fetchedAt: number;
         readonly raw: CiweimaoCdpChapterAndTsukkomiRawResult;
     } | null = null;
 
-    const resolveClock = (ctx?: ProviderContext): number =>
-        (ctx?.clock ?? options?.defaultClock ?? Date.now)();
-
-    const resolveRedactor = (ctx?: ProviderContext) =>
-        ctx?.redactor ?? createCiweimaoDefaultRedactor(ctx?.localSalt ?? options?.defaultLocalSalt);
-
-    async function fetchUtf8Html(
-        url: string,
-        ctx?: ProviderContext,
-        referer?: string,
-    ): Promise<
-        | { readonly ok: true; readonly html: string }
-        | { readonly ok: false; readonly code: "rate_limited" | "network_error"; readonly message: string }
-    > {
-        const fetchFn = ctx?.fetch ?? options?.defaultFetch ?? globalThis.fetch;
-        try {
-            const res = await fetchFn(url, {
-                method: "GET",
-                signal: ctx?.signal,
-                headers: {
-                    "User-Agent": DESKTOP_UA,
-                    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                    "Accept-Language": "zh-CN,zh;q=0.9",
-                    ...(referer ? { Referer: referer } : {}),
-                },
-            });
-            if (res.status === 403 || res.status === 429 || res.status === 202) {
-                return {
-                    ok: false,
-                    code: "rate_limited",
-                    message: `Ciweimao HTTP ${res.status} on ${url}`,
-                };
-            }
-            if (!res.ok) {
-                return {
-                    ok: false,
-                    code: "network_error",
-                    message: `Ciweimao HTTP ${res.status} on ${url}`,
-                };
-            }
-            const html = await res.text();
-            return { ok: true, html };
-        } catch (err) {
-            return {
-                ok: false,
-                code: "network_error",
-                message: err instanceof Error ? err.message : String(err),
-            };
-        }
+    constructor(options: CiweimaoProviderOptions = {}) {
+        this.cacheTtlMs = options.rankIndexCacheTtlMs ?? DEFAULT_RANK_INDEX_CACHE_TTL_MS;
     }
 
-    async function fetchBoardViaCdp(
+    private findBoard(boardId: string): RadarBoardDescriptor | undefined {
+        return this.boards.find((b) => b.boardId === boardId || b.aliases?.includes(boardId));
+    }
+
+    private async fetchBoardViaCdp(
         board: RadarBoardDescriptor,
         sectionHeader: string,
-        capturedAt: number,
+        ctx: ProviderContext,
         degradedFromDirect: boolean,
-        ctx?: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-        if (!ctx?.cdp) {
+        if (ctx.cdp === undefined || !ctx.allowCdp) {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "cdp_unavailable",
+                code: "cdp-unavailable",
                 message: `CDP session unavailable for Ciweimao board ${board.boardId}`,
+                retryableWithCdp: true,
             };
         }
 
-        const evalRes = await ctx.cdp.evaluateJson<CiweimaoCdpRankIndexRawResult>({
-            url: CIWEIMAO_RANK_INDEX_URL,
-            expression: buildCiweimaoRankIndexCdpScript(),
-            scrollSteps: 2,
-            signal: ctx.signal,
-            timeoutMs: ctx.timeoutMs,
-        });
-
-        if (!evalRes.ok) {
-            return {
-                status: evalRes.code === "captcha_timeout" ? "skipped" : "failed",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: evalRes.code,
-                message: evalRes.message,
-            };
+        let raw: CiweimaoCdpRankIndexRawResult;
+        try {
+            raw = await ctx.cdp.withPage(
+                CIWEIMAO_RANK_INDEX_URL,
+                async (page) => await page.evaluateJson<CiweimaoCdpRankIndexRawResult>(buildCiweimaoRankIndexCdpScript(), ctx.signal),
+                {signal: ctx.signal, unattended: ctx.unattended},
+            );
+        } catch (error) {
+            const c = classifyCdpError(error);
+            return {...c, retryableWithCdp: false};
         }
-        if (evalRes.value.status === "captcha") {
+
+        if (raw.status === "captcha") {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "captcha_timeout",
+                code: "captcha-timeout",
                 message: "Ciweimao rank-index hit captcha in CDP",
+                retryableWithCdp: false,
             };
         }
 
-        const matchedSection = evalRes.value.sections.find((s) => s.header === sectionHeader);
+        const matchedSection = raw.sections.find((s) => s.header === sectionHeader);
         if (!matchedSection || matchedSection.entries.length === 0) {
             return {
                 status: "failed",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "schema_drift",
+                code: "schema-drift",
                 message: `Ciweimao section "${sectionHeader}" missing in CDP extraction`,
+                retryableWithCdp: false,
             };
         }
 
+        const observedMs = ctx.clock.now();
+        const observedAtIso = new Date(observedMs).toISOString();
         const rawItems: RawCiweimaoRankItem[] = matchedSection.entries.map((e) => ({
             rank: e.rank,
-            bookId: e.bookId || `rank_${e.rank}_${e.title}`,
+            bookId: e.bookId || `rank_${String(e.rank)}_${e.title}`,
             title: e.title,
             author: e.author,
             genre: e.genre,
             metricVal: parseCiweimaoNumber(e.metricText),
             coverUrl: "",
         }));
-        const entries = buildCiweimaoBoardEntries(rawItems, board, capturedAt);
+        const entries = buildCiweimaoBoardEntries(rawItems, board, observedAtIso);
 
-        return {
-            status: "ok",
-            modeUsed: "cdp",
-            ...(degradedFromDirect ? { degradedFrom: "direct" as const } : {}),
-            quality: {
-                itemCount: entries.length,
-                fieldCompleteness: computeBoardCompleteness(entries),
-                warnings: [],
-            },
-            data: {
-                board,
-                capturedAt,
-                entries,
-                excludedNonfictionCount: 0,
-            },
+        const payload: FetchedBoardPayload = {
+            boardId: board.boardId,
+            platform: "ciweimao",
+            snapshotDate: ctx.snapshotDate,
+            observedAt: observedAtIso,
+            timezone: ctx.clock.timezone(),
+            sourcePeriodKey: computeSourcePeriodKey(observedMs, board.periodKind, board.resetRule),
+            plannedDepth: board.plannedDepth ?? 10,
+            coveredDepth: entries.length,
+            entries,
+            excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
+            sourceUrl: CIWEIMAO_RANK_INDEX_URL,
         };
-    }
 
-    async function fetchBoard(
-        req: FetchBoardRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-        const board = CIWEIMAO_BOARDS.find((b) => b.boardId === req.boardId || b.boardSlug === req.boardId);
-        if (!board) {
+        const quality = evaluateBoardQuality(payload, {board});
+        if (!quality.ok) {
             return {
                 status: "failed",
-                modeAttempted: [],
-                code: "schema_drift",
-                message: `Unknown Ciweimao boardId: ${req.boardId}`,
+                code: "schema-drift",
+                message: quality.reason || `Ciweimao CDP ${board.boardId} failed quality gate`,
+                retryableWithCdp: false,
             };
         }
 
-        const sectionMeta = CIWEIMAO_RANK_SECTIONS.find((s) => s.slug === board.boardSlug);
-        const sectionHeader = sectionMeta?.sectionHeader ?? board.displayName.replace(/^刺猬猫/, "");
-        const capturedAt = resolveClock(ctx);
+        return {
+            status: quality.partialMissingFields.length > 0 ? "partial" : "ok",
+            modeUsed: "cdp",
+            ...(degradedFromDirect ? {degradedFrom: "direct" as const} : {}),
+            data: payload,
+            warnings: quality.warnings,
+            ...(quality.partialMissingFields.length > 0 ? {partialMissingFields: quality.partialMissingFields} : {}),
+        };
+    }
 
-        if (ctx?.preferMode === "cdp") {
-            return fetchBoardViaCdp(board, sectionHeader, capturedAt, false, ctx);
+    async fetchBoard(boardId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
+        const board = this.findBoard(boardId);
+        if (board === undefined) {
+            return {
+                status: "failed",
+                code: "schema-drift",
+                message: `Unknown Ciweimao boardId: ${boardId}`,
+                retryableWithCdp: false,
+            };
         }
 
-        // 若未传入单次自定义 fetch 且短窗缓存仍新鲜，直接复用同页 9 榜解析结果
+        const slug = board.aliases?.[0] ?? "";
+        const sectionMeta = CIWEIMAO_RANK_SECTIONS.find((s) => s.slug === slug);
+        const sectionHeader = sectionMeta?.sectionHeader ?? "月票榜";
+
+        if (ctx.preferredMode === "cdp") {
+            return await this.fetchBoardViaCdp(board, sectionHeader, ctx, false);
+        }
+
+        const nowMs = ctx.clock.now();
         let parsedIndex: ParsedCiweimaoRankIndex | null = null;
-        if (!ctx?.fetch && cachedRankIndex && capturedAt - cachedRankIndex.fetchedAt <= cacheTtlMs) {
-            parsedIndex = cachedRankIndex.parsed;
+        if (
+            this.cachedRankIndex !== null &&
+            this.cachedRankIndex.httpRef === ctx.http &&
+            nowMs - this.cachedRankIndex.fetchedAt <= this.cacheTtlMs
+        ) {
+            parsedIndex = this.cachedRankIndex.parsed;
         }
 
-        if (!parsedIndex) {
-            const htmlRes = await fetchUtf8Html(CIWEIMAO_RANK_INDEX_URL, ctx, CIWEIMAO_HOMEPAGE_URL);
+        if (parsedIndex === null) {
+            const htmlRes = await ctx.http.getText(CIWEIMAO_RANK_INDEX_URL, {
+                signal: ctx.signal,
+                allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+                headers: {Referer: CIWEIMAO_HOMEPAGE_URL},
+            });
             if (!htmlRes.ok) {
-                if (ctx?.cdp) {
-                    return fetchBoardViaCdp(board, sectionHeader, capturedAt, true, ctx);
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
+                if (htmlRes.kind === "proxy-unsupported") {
+                    return {status: "failed", code: "proxy-unsupported", message: htmlRes.message, retryableWithCdp: false};
+                }
+                if (htmlRes.kind !== "rate-limited" && ctx.cdp !== undefined && ctx.allowCdp) {
+                    return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
                 }
                 return {
                     status: "failed",
-                    modeAttempted: ["direct"],
-                    code: htmlRes.code,
+                    code: mapHttpFailureReason(htmlRes.kind),
                     message: htmlRes.message,
+                    retryableWithCdp: htmlRes.kind === "challenge",
                 };
             }
-            parsedIndex = parseCiweimaoRankIndexHtml(htmlRes.html);
-            if (!ctx?.fetch && !parsedIndex.isChallengeOrGate && parsedIndex.sections.size > 0) {
-                cachedRankIndex = { parsed: parsedIndex, fetchedAt: capturedAt };
+            parsedIndex = parseCiweimaoRankIndexHtml(htmlRes.data);
+            if (!parsedIndex.isChallengeOrGate && parsedIndex.sections.size > 0) {
+                this.cachedRankIndex = {
+                    httpRef: ctx.http,
+                    parsed: parsedIndex,
+                    fetchedAt: nowMs,
+                };
             }
         }
 
         if (parsedIndex.isChallengeOrGate) {
-            if (ctx?.cdp) {
-                return fetchBoardViaCdp(board, sectionHeader, capturedAt, true, ctx);
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "rate_limited",
-                message: `Ciweimao rank-index hit verification challenge`,
+                code: "rate-limited",
+                message: "Ciweimao rank-index hit verification challenge",
+                retryableWithCdp: true,
             };
         }
 
         const sectionItems = parsedIndex.sections.get(sectionHeader);
         if (!sectionItems || sectionItems.length === 0) {
-            if (ctx?.cdp) {
-                return fetchBoardViaCdp(board, sectionHeader, capturedAt, true, ctx);
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
+                code: "schema-drift",
                 message: `Ciweimao rank-index missing section "${sectionHeader}"`,
+                retryableWithCdp: true,
             };
         }
 
-        const entries = buildCiweimaoBoardEntries(sectionItems, board, capturedAt);
+        const observedAtIso = new Date(nowMs).toISOString();
+        const entries = buildCiweimaoBoardEntries(sectionItems, board, observedAtIso);
         const warnings: string[] = [];
         if (entries.length < 10) {
-            warnings.push(`Ciweimao ${sectionHeader} returned ${entries.length} items (expected 10)`);
+            warnings.push(`Ciweimao ${sectionHeader} returned ${String(entries.length)} items (planned Top 10)`);
         }
 
-        return {
-            status: "ok",
-            modeUsed: "direct",
-            quality: {
-                itemCount: entries.length,
-                fieldCompleteness: computeBoardCompleteness(entries),
-                warnings,
-            },
-            data: {
-                board,
-                capturedAt,
-                entries,
-                excludedNonfictionCount: 0,
-                metadata: {
-                    total_sections_on_page: parsedIndex.sections.size,
-                },
-            },
+        const payload: FetchedBoardPayload = {
+            boardId: board.boardId,
+            platform: "ciweimao",
+            snapshotDate: ctx.snapshotDate,
+            observedAt: observedAtIso,
+            timezone: ctx.clock.timezone(),
+            sourcePeriodKey: computeSourcePeriodKey(nowMs, board.periodKind, board.resetRule),
+            plannedDepth: board.plannedDepth ?? 10,
+            coveredDepth: entries.length,
+            entries,
+            excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
+            sourceUrl: CIWEIMAO_RANK_INDEX_URL,
+            metadata: {total_sections_on_page: parsedIndex.sections.size},
         };
-    }
 
-    async function fetchBookDetail(
-        workId: string,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<NormalizedWorkDetail>> {
-        const capturedAt = resolveClock(ctx);
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(workId)}`;
-        const htmlRes = await fetchUtf8Html(url, ctx, CIWEIMAO_RANK_INDEX_URL);
-        if (!htmlRes.ok) {
+        const quality = evaluateBoardQuality(payload, {board});
+        if (!quality.ok) {
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
-                message: htmlRes.message,
+                code: "schema-drift",
+                message: quality.reason || `Ciweimao ${board.boardId} failed quality gate`,
+                retryableWithCdp: true,
             };
         }
 
-        const parsed = parseCiweimaoBookDetailHtml(htmlRes.html, workId, {
-            capturedAt,
-            redactor: resolveRedactor(ctx),
+        return {
+            status: quality.partialMissingFields.length > 0 ? "partial" : "ok",
+            modeUsed: "direct",
+            data: payload,
+            warnings: [...warnings, ...quality.warnings],
+            ...(quality.partialMissingFields.length > 0 ? {partialMissingFields: quality.partialMissingFields} : {}),
+        };
+    }
+
+    async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
+        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await ctx.http.getText(url, {
+            signal: ctx.signal,
+            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+            headers: {Referer: CIWEIMAO_RANK_INDEX_URL},
         });
-        if (!parsed.detail) {
+        if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
+                code: mapHttpFailureReason(htmlRes.kind),
+                message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
+            };
+        }
+
+        const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
+        if (parsed.detail === null) {
+            return {
+                status: "failed",
+                code: "schema-drift",
                 message: `Failed to parse Ciweimao book detail on ${url}`,
+                retryableWithCdp: true,
             };
         }
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: 1,
-                fieldCompleteness: {
-                    title: 1,
-                    wordCount: parsed.detail.wordCount !== null ? 1 : 0,
-                    tags: parsed.detail.tags.length > 0 ? 1 : 0,
-                },
-                warnings: [],
-            },
             data: parsed.detail,
+            warnings: [],
         };
     }
 
-    async function fetchToc(
-        workId: string,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedTocPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(workId)}`;
-        const htmlRes = await fetchUtf8Html(url, ctx, CIWEIMAO_RANK_INDEX_URL);
+    async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
+        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await ctx.http.getText(url, {
+            signal: ctx.signal,
+            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+            headers: {Referer: CIWEIMAO_RANK_INDEX_URL},
+        });
         if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
-        const parsed = parseCiweimaoBookDetailHtml(htmlRes.html, workId, {
-            capturedAt,
-            redactor: resolveRedactor(ctx),
-        });
-        if (parsed.toc.chapters.length === 0) {
+        const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
+        if (parsed.toc.length === 0) {
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
+                code: "schema-drift",
                 message: `Parsed 0 chapters from Ciweimao book page ${url}`,
+                retryableWithCdp: true,
             };
         }
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: parsed.toc.chapters.length,
-                fieldCompleteness: { chapterId: 1, chapterTitle: 1 },
-                warnings: [],
-            },
             data: parsed.toc,
+            warnings: [],
         };
     }
 
-    async function evaluateChapterAndTsukkomiViaCdp(
-        workId: string,
+    private async evaluateChapterAndTsukkomiViaCdp(
+        platformWorkId: string,
         chapterId: string,
-        capturedAt: number,
-        ctx?: ProviderContext,
+        ctx: ProviderContext,
     ): Promise<
-        | {
-              readonly ok: true;
-              readonly raw: CiweimaoCdpChapterAndTsukkomiRawResult;
-          }
-        | {
-              readonly ok: false;
-              readonly outcome: Extract<RadarFetchOutcome<never>, { readonly status: "skipped" | "failed" }>;
-          }
+        | {readonly ok: true; readonly raw: CiweimaoCdpChapterAndTsukkomiRawResult}
+        | {readonly ok: false; readonly outcome: RadarFetchOutcome<never>}
     > {
-        const cacheKey = `${workId}:${chapterId}`;
-        if (cachedChapterBundle && cachedChapterBundle.key === cacheKey && capturedAt - cachedChapterBundle.fetchedAt <= 15_000) {
-            return { ok: true, raw: cachedChapterBundle.raw };
+        const nowMs = ctx.clock.now();
+        const cacheKey = `${platformWorkId}:${chapterId}`;
+        if (this.cachedChapterBundle !== null && this.cachedChapterBundle.key === cacheKey && nowMs - this.cachedChapterBundle.fetchedAt <= 15_000) {
+            return {ok: true, raw: this.cachedChapterBundle.raw};
         }
 
-        if (!ctx?.cdp) {
-            // 若调用方传了自定义直连 fetch，可顺带确认页面确实是 5.8KB 登录加密壳并返回精确 auth_required
-            if (ctx?.fetch) {
-                const probe = await fetchUtf8Html(`${CIWEIMAO_CHAPTER_BASE_URL}/${encodeURIComponent(chapterId)}`, ctx);
-                if (probe.ok && isCiweimaoEncryptedOrLoginShellHtml(probe.html)) {
-                    return {
-                        ok: false,
-                        outcome: {
-                            status: "skipped",
-                            modeAttempted: ["direct"],
-                            code: "auth_required",
-                            message: `Ciweimao chapter ${chapterId} returned encrypted login shell; authenticated Chrome CDP required`,
-                        },
-                    };
-                }
+        if (ctx.cdp === undefined || !ctx.allowCdp) {
+            const probeUrl = `${CIWEIMAO_CHAPTER_BASE_URL}/${encodeURIComponent(chapterId)}`;
+            const probe = await ctx.http.getText(probeUrl, {
+                signal: ctx.signal,
+                allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+            });
+            if (probe.ok && isCiweimaoEncryptedOrLoginShellHtml(probe.data)) {
+                return {
+                    ok: false,
+                    outcome: {
+                        status: "skipped",
+                        code: "auth-required",
+                        message: `Ciweimao chapter ${chapterId} returned encrypted login shell; authenticated Chrome CDP required`,
+                        retryableWithCdp: true,
+                    },
+                };
             }
             return {
                 ok: false,
                 outcome: {
                     status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: "auth_required",
-                    message: `Ciweimao chapter & tsukkomi require authenticated Chrome CDP session`,
+                    code: "auth-required",
+                    message: "Ciweimao chapter & tsukkomi require authenticated Chrome CDP session",
+                    retryableWithCdp: true,
                 },
             };
         }
 
         const url = `${CIWEIMAO_CHAPTER_BASE_URL}/${encodeURIComponent(chapterId)}`;
-        const evalRes = await ctx.cdp.evaluateJson<CiweimaoCdpChapterAndTsukkomiRawResult>({
-            url,
-            expression: buildCiweimaoChapterAndTsukkomiCdpScript(),
-            signal: ctx.signal,
-            timeoutMs: ctx.timeoutMs,
-        });
-
-        if (!evalRes.ok) {
-            return {
-                ok: false,
-                outcome: {
-                    status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: evalRes.code,
-                    message: evalRes.message,
-                },
-            };
+        let raw: CiweimaoCdpChapterAndTsukkomiRawResult;
+        try {
+            raw = await ctx.cdp.withPage(
+                url,
+                async (page) => await page.evaluateJson<CiweimaoCdpChapterAndTsukkomiRawResult>(buildCiweimaoChapterAndTsukkomiCdpScript(), ctx.signal),
+                {signal: ctx.signal, unattended: ctx.unattended},
+            );
+        } catch (error) {
+            const c = classifyCdpError(error);
+            return {ok: false, outcome: {...c, retryableWithCdp: false}};
         }
 
-        const raw = evalRes.value;
         if (raw.status === "captcha") {
             return {
                 ok: false,
                 outcome: {
                     status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: "captcha_timeout",
+                    code: "captcha-timeout",
                     message: raw.message ?? "Ciweimao chapter hit captcha",
+                    retryableWithCdp: false,
                 },
             };
         }
@@ -485,9 +480,9 @@ export function createCiweimaoProvider(options?: CiweimaoProviderOptions): Radar
                 ok: false,
                 outcome: {
                     status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: "auth_required",
+                    code: "auth-required",
                     message: raw.message ?? "Ciweimao chapter requires login/subscription",
+                    retryableWithCdp: false,
                 },
             };
         }
@@ -496,180 +491,132 @@ export function createCiweimaoProvider(options?: CiweimaoProviderOptions): Radar
                 ok: false,
                 outcome: {
                     status: "failed",
-                    modeAttempted: ["cdp"],
-                    code: "schema_drift",
+                    code: "schema-drift",
                     message: `Ciweimao CDP returned empty chapter structure on ${url}`,
+                    retryableWithCdp: false,
                 },
             };
         }
 
-        cachedChapterBundle = {
+        this.cachedChapterBundle = {
             key: cacheKey,
-            fetchedAt: capturedAt,
+            fetchedAt: nowMs,
             raw,
         };
-        return { ok: true, raw };
+        return {ok: true, raw};
     }
 
-    async function fetchChapterContent(
-        req: FetchChapterRequest,
-        ctx?: ProviderContext,
+    async fetchChapterContent(
+        platformWorkId: string,
+        chapterId: string,
+        options: FetchChapterOptions,
+        ctx: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const evaluated = await evaluateChapterAndTsukkomiViaCdp(req.workId, req.chapterId, capturedAt, ctx);
+        const evaluated = await this.evaluateChapterAndTsukkomiViaCdp(platformWorkId, chapterId, ctx);
         if (!evaluated.ok) {
             return evaluated.outcome;
         }
 
-        const { chapterPayload } = normalizeCiweimaoChapterAndTsukkomiBundle(evaluated.raw, {
-            workId: req.workId,
-            chapterId: req.chapterId,
-            chapterIndex: req.chapterIndex ?? 1,
-            volumeName: req.volumeName ?? "",
-            isVip: Boolean(req.isVip),
-            acquisitionMode: "cdp",
-            capturedAt,
-            redactor: resolveRedactor(ctx),
-        });
-
-        return {
-            status: "ok",
-            modeUsed: "cdp",
-            quality: {
-                itemCount: chapterPayload.paragraphCount,
-                fieldCompleteness: {
-                    bodyText: chapterPayload.charCount > 0 || chapterPayload.isAuthorNoteOnly ? 1 : 0,
-                },
+        const capturedAtIso = new Date(ctx.clock.now()).toISOString();
+        const isVip = options.includeVip ?? options.expectedAccessTier === "vip_purchased_cdp";
+        try {
+            const {chapterPayload} = normalizeCiweimaoChapterAndTsukkomiBundle(evaluated.raw, {
+                workId: platformWorkId,
+                chapterId,
+                chapterIndex: options.chapterIndex ?? 1,
+                volumeName: options.volumeName ?? null,
+                isVip,
+                accessTier: options.expectedAccessTier ?? (isVip ? "vip_purchased_cdp" : "login_free_cdp"),
+                capturedAtIso,
+            });
+            return {
+                status: "ok",
+                modeUsed: "cdp",
+                data: chapterPayload,
                 warnings: [],
-            },
-            data: chapterPayload,
-        };
-    }
-
-    async function fetchParagraphComments(
-        req: FetchParagraphCommentsRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedParagraphCommentsPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const evaluated = await evaluateChapterAndTsukkomiViaCdp(req.workId, req.chapterId, capturedAt, ctx);
-        if (!evaluated.ok) {
-            return evaluated.outcome;
-        }
-
-        const { paragraphCommentsPayload } = normalizeCiweimaoChapterAndTsukkomiBundle(evaluated.raw, {
-            workId: req.workId,
-            chapterId: req.chapterId,
-            chapterIndex: 1,
-            volumeName: "",
-            isVip: false,
-            topLikedLimit: req.topLikedLimit,
-            controversialLimit: req.controversialLimit,
-            acquisitionMode: "cdp",
-            capturedAt,
-            redactor: resolveRedactor(ctx),
-        });
-
-        const parasWithNativeId = paragraphCommentsPayload.paragraphStats.filter(
-            (s) => !s.paraId.startsWith("p_"),
-        ).length;
-
-        return {
-            status: "ok",
-            modeUsed: "cdp",
-            quality: {
-                itemCount: paragraphCommentsPayload.paragraphStats.length,
-                fieldCompleteness: {
-                    nativeSegmentId:
-                        paragraphCommentsPayload.paragraphStats.length > 0
-                            ? Number((parasWithNativeId / paragraphCommentsPayload.paragraphStats.length).toFixed(4))
-                            : 1,
-                },
-                warnings: [],
-            },
-            data: paragraphCommentsPayload,
-        };
-    }
-
-    async function fetchChapterComments(
-        _req: FetchChapterCommentsRequest,
-        _ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedChapterCommentsPayload>> {
-        return {
-            status: "skipped",
-            modeAttempted: [],
-            code: "app_only_skipped",
-            message: "Ciweimao uses paragraph-anchored tsukkomi (fetchParagraphComments) and book reviews (fetchBookReviews)",
-        };
-    }
-
-    async function fetchBookReviews(
-        req: FetchBookReviewsRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedBookReviewsPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(req.workId)}`;
-        const htmlRes = await fetchUtf8Html(url, ctx, CIWEIMAO_HOMEPAGE_URL);
-        if (!htmlRes.ok) {
+            };
+        } catch (error) {
+            if (isRadarError(error) && error.code === "auth-required") {
+                return {status: "skipped", code: "auth-required", message: error.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: "schema-drift",
+                message: error instanceof Error ? error.message : String(error),
+                retryableWithCdp: false,
+            };
+        }
+    }
+
+    async fetchChapterAndParagraphComments(
+        platformWorkId: string,
+        chapterId: string,
+        _paragraphs: readonly ChapterParagraph[],
+        ctx: ProviderContext,
+    ): Promise<RadarFetchOutcome<FetchedChapterCommentsBundle>> {
+        const evaluated = await this.evaluateChapterAndTsukkomiViaCdp(platformWorkId, chapterId, ctx);
+        if (!evaluated.ok) {
+            return evaluated.outcome;
+        }
+
+        const capturedAtIso = new Date(ctx.clock.now()).toISOString();
+        const {commentsBundle} = normalizeCiweimaoChapterAndTsukkomiBundle(evaluated.raw, {
+            workId: platformWorkId,
+            chapterId,
+            chapterIndex: 1,
+            isVip: false,
+            capturedAtIso,
+        });
+
+        return {
+            status: "ok",
+            modeUsed: "cdp",
+            data: commentsBundle,
+            warnings: [],
+        };
+    }
+
+    async fetchBookReviews(
+        platformWorkId: string,
+        options: {readonly limit?: number},
+        ctx: ProviderContext,
+    ): Promise<RadarFetchOutcome<FetchedBookReviewsBundle>> {
+        const limit = options.limit ?? 20;
+        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await ctx.http.getText(url, {
+            signal: ctx.signal,
+            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+            headers: {Referer: CIWEIMAO_HOMEPAGE_URL},
+        });
+        if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
+            return {
+                status: "failed",
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
-        const parsed = parseCiweimaoBookDetailHtml(htmlRes.html, req.workId, {
-            capturedAt,
-            redactor: resolveRedactor(ctx),
-        });
-        const limited = req.limit ? parsed.reviews.slice(0, req.limit) : parsed.reviews;
+        const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
+        const reviews = parsed.rawReviews.slice(0, limit);
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: limited.length,
-                fieldCompleteness: { textRedacted: 1 },
-                warnings: [],
-            },
             data: {
-                workUid: `ciweimao:${req.workId}`,
-                platform: "ciweimao",
-                platformWorkId: req.workId,
-                totalCount: parsed.totalReviewCount,
-                hasMore: (parsed.totalReviewCount ?? 0) > limited.length,
-                capturedAt,
-                reviews: limited,
+                visibility: (parsed.totalReviewCount ?? 0) > reviews.length ? "partial" : "complete",
+                totalReviewCount: parsed.totalReviewCount ?? reviews.length,
+                ratingScale: null,
+                reviews,
             },
+            warnings: [],
         };
     }
-
-    return {
-        platform: "ciweimao",
-        displayName: "刺猬猫",
-        primaryHeatMetric: "board_score",
-        capabilities: CIWEIMAO_CAPABILITIES,
-        listBoards() {
-            return CIWEIMAO_BOARDS;
-        },
-        fetchBoard,
-        fetchBookDetail,
-        fetchToc,
-        fetchChapterContent,
-        fetchParagraphComments,
-        fetchChapterComments,
-        fetchBookReviews,
-    };
 }
 
-/** 刺猬猫统一声明式平台注册描述符 */
-export const CIWEIMAO_SOURCE_REGISTRATION: RadarSourceRegistration<CiweimaoProviderOptions> = {
-    platform: "ciweimao",
-    displayName: "刺猬猫",
-    homepageUrl: CIWEIMAO_HOMEPAGE_URL,
-    primaryHeatMetric: "board_score",
-    boards: CIWEIMAO_BOARDS,
-    capabilities: CIWEIMAO_CAPABILITIES,
-    metrics: CIWEIMAO_METRICS,
-    createProvider: createCiweimaoProvider,
-};
+export function createCiweimaoProvider(options?: CiweimaoProviderOptions): CiweimaoProvider {
+    return new CiweimaoProvider(options);
+}

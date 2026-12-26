@@ -1,70 +1,142 @@
 /**
- * 开放式数据源注册表 `RadarSourceRegistry`（radar.data-layer 输出 1、2）。
+ * 开放式数据源注册表 `RadarSourceRegistry`（docs/specs/radar/data-layer.md 输出 1、2）。
  *
- * 支持内置提供方与插件贡献点动态注册/撤回，拒绝非法 `PlatformId` 与重复 `platform` 冲突（`duplicate-platform`）。
+ * 支持记录每个活动平台绑定的 `ownerPluginId` 与 `ownerGeneration`，
+ * 拒绝非法 `PlatformId`、不合法声明与重复活动 `platform` 冲突（`duplicate-platform`），
+ * 并在撤回时发出事件以中止该平台所有在途采集（`source-revoked`）。
  */
 
-import {isValidPlatformId, isValidRadarSourceDeclaration} from "./contracts";
-import type {PlatformId, RadarSourceDeclaration} from "./contracts";
+import {isValidPlatformId, isValidRadarSourceDeclaration, toSourceDeclaration} from "./contracts";
+import type {PlatformId, RadarSourceDeclaration, RadarSourceProvider} from "./contracts";
 import {RadarError} from "./errors";
-import {toSourceDeclaration} from "./providers/types";
-import type {RadarSourceProvider} from "./providers/types";
+
+export interface RegisteredRadarSource {
+    readonly provider: RadarSourceProvider;
+    readonly ownerPluginId: string;
+    readonly ownerGeneration: number;
+}
+
+export type RadarRegistryChangeListener = (
+    entry: RegisteredRadarSource,
+    action: "registered" | "unregistered",
+) => void;
 
 export class RadarSourceRegistry {
-    private readonly providers = new Map<PlatformId, RadarSourceProvider>();
-    private readonly listeners = new Set<(provider: RadarSourceProvider, action: "registered" | "unregistered") => void>();
+    private readonly entries = new Map<PlatformId, RegisteredRadarSource>();
+    private readonly frozenConflicts = new Map<PlatformId, readonly string[]>();
+    private readonly listeners = new Set<RadarRegistryChangeListener>();
 
-    register(provider: RadarSourceProvider): () => void {
+    register(
+        provider: RadarSourceProvider,
+        ownership: {readonly ownerPluginId?: string; readonly ownerGeneration?: number} = {},
+    ): () => void {
         if (!isValidPlatformId(provider.platform)) {
-            throw new RadarError("invalid-filter", `invalid platform identifier "${provider.platform}" (must match ^[a-z][a-z0-9_-]{1,31}$)`);
+            throw new RadarError(
+                "invalid-filter",
+                `invalid platform identifier "${provider.platform}" (must match ^[a-z][a-z0-9_-]{1,31}$)`,
+            );
         }
         const decl = toSourceDeclaration(provider);
         if (!isValidRadarSourceDeclaration(decl)) {
-            throw new RadarError("invalid-filter", `provider declaration for "${provider.platform}" failed schema validation`);
+            throw new RadarError(
+                "invalid-filter",
+                `provider declaration for "${provider.platform}" failed schema or metric/board consistency validation`,
+            );
         }
-        if (this.providers.has(provider.platform)) {
-            throw new RadarError("duplicate-platform", `radar source platform "${provider.platform}" is already registered`);
+        if (this.frozenConflicts.has(provider.platform) || this.entries.has(provider.platform)) {
+            throw new RadarError(
+                "duplicate-platform",
+                `radar source platform "${provider.platform}" is already registered or frozen due to conflict`,
+            );
         }
 
-        this.providers.set(provider.platform, provider);
+        const record: RegisteredRadarSource = {
+            provider,
+            ownerPluginId: ownership.ownerPluginId ?? "nbook.radar",
+            ownerGeneration: Math.max(1, Math.trunc(ownership.ownerGeneration ?? 1)),
+        };
+
+        this.entries.set(provider.platform, record);
         for (const listener of this.listeners) {
-            listener(provider, "registered");
+            listener(record, "registered");
         }
 
         let disposed = false;
         return () => {
             if (disposed) return;
             disposed = true;
-            if (this.providers.get(provider.platform) === provider) {
-                this.providers.delete(provider.platform);
+            if (this.entries.get(provider.platform) === record) {
+                this.entries.delete(provider.platform);
                 for (const listener of this.listeners) {
-                    listener(provider, "unregistered");
+                    listener(record, "unregistered");
                 }
             }
         };
     }
 
-    get(platform: PlatformId): RadarSourceProvider | null {
-        return this.providers.get(platform) ?? null;
+    /** 运行期发现两插件撞同一 `platform` 时冻结该平台新采集并撤下已激活的一方（radar.data-layer 输出 1）。 */
+    freezeConflict(platform: PlatformId, conflictingPluginIds: readonly string[]): void {
+        this.frozenConflicts.set(platform, [...conflictingPluginIds]);
+        const existing = this.entries.get(platform);
+        if (existing !== undefined) {
+            this.entries.delete(platform);
+            for (const listener of this.listeners) {
+                listener(existing, "unregistered");
+            }
+        }
     }
 
-    require(platform: PlatformId): RadarSourceProvider {
-        const found = this.providers.get(platform);
+    clearConflict(platform: PlatformId): void {
+        this.frozenConflicts.delete(platform);
+    }
+
+    getConflict(platform: PlatformId): readonly string[] | null {
+        return this.frozenConflicts.get(platform) ?? null;
+    }
+
+    getEntry(platform: PlatformId): RegisteredRadarSource | null {
+        return this.entries.get(platform) ?? null;
+    }
+
+    get(platform: PlatformId): RadarSourceProvider | null {
+        return this.entries.get(platform)?.provider ?? null;
+    }
+
+    requireEntry(platform: PlatformId): RegisteredRadarSource {
+        const conflict = this.frozenConflicts.get(platform);
+        if (conflict !== undefined) {
+            throw new RadarError(
+                "duplicate-platform",
+                `radar source platform "${platform}" is frozen due to conflicting plugins: ${conflict.join(", ")}`,
+            );
+        }
+        const found = this.entries.get(platform);
         if (found === undefined) {
-            throw new RadarError("platform-unavailable", `radar source platform "${platform}" is not registered or unavailable`);
+            throw new RadarError(
+                "platform-unavailable",
+                `radar source platform "${platform}" is not registered or currently deactivated`,
+            );
         }
         return found;
     }
 
+    require(platform: PlatformId): RadarSourceProvider {
+        return this.requireEntry(platform).provider;
+    }
+
+    listEntries(): readonly RegisteredRadarSource[] {
+        return [...this.entries.values()];
+    }
+
     list(): readonly RadarSourceProvider[] {
-        return [...this.providers.values()];
+        return [...this.entries.values()].map((e) => e.provider);
     }
 
     declarations(): readonly RadarSourceDeclaration[] {
         return this.list().map(toSourceDeclaration);
     }
 
-    onChange(listener: (provider: RadarSourceProvider, action: "registered" | "unregistered") => void): () => void {
+    onChange(listener: RadarRegistryChangeListener): () => void {
         this.listeners.add(listener);
         return () => {
             this.listeners.delete(listener);

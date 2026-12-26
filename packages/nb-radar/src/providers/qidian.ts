@@ -1,36 +1,40 @@
 /**
- * 起点中文网（`qidian`）三模数据源提供方（radar.data-layer 输出 9、12，radar.corpus 输出 1–6）。
+ * 起点中文网（`qidian`）三模数据源提供方（docs/specs/radar/data-layer.md 输出 9、12；
+ * docs/specs/radar/content-comments-and-corpus.md 输出 1–6）。
  *
- * 采集路径：
- * - Mode A（直连 `m.qidian.com` 移动端 SSR）：
- *   1. 提取 `<script id="vite-plugin-ssr_pageContext">` JSON，免浏览器采集月票榜、畅销榜、签约新书榜、
- *      公众新书榜、新人新书榜、推荐榜、阅读指数榜、书友粉丝榜与更新榜；
- *   2. `/book/{bid}/` 获取书籍详情与标签、`/book/{bid}/catalog/` 获取分卷目录；
- *   3. `/chapter/{bid}/{cid}/` 获取免费章正文，严格将 `chapterInfo.content`（`bodyText`）与
- *      `chapterInfo.authorSay`（`authorPsText`）物理分离；遇 VIP 未购拦截章返回 `auth_required`，绝不将残章当全文入库。
- * - Mode B（本机 Chrome CDP）：
- *   1. 采集 PC 端「连载 · 30 万字以下 · 3 日内更新 · 人气排序」潜力新书书库，下载白名单 CDN `qd_anti_spider/*.ttf`，
- *      用零依赖 `parseQidianAntiSpiderFont` 解码字数密文；
- *   2. 采集移动端未开放的 PC 完本榜（`fin`）、收藏榜（`collect`）与独立新人签约新书榜（`newsign`）；
- *   3. 采集起点阅读页「本章说」段落级评论（`data-segid`）、章评、整书书评及用户本机已登录已购 VIP 章节正文。
+ * 核定口径与边界：
+ * 1. Mode A（`m.qidian.com` SSR）登记 8 个核心排行子榜（月票榜 `yuepiao` 为 `periodic_monthly` `Asia/Shanghai`
+ *    每月 1 日 00:00 清零；畅销榜 `hotsales` 移动端 SSR 为纯名次榜 `primaryMetricKey: null`；另含 `readindex`、
+ *    `newfans`、`recom`、`sign`、`newbook`、`newauthor`）；第 9 项 `update` 更新流单独标 `includeInHeatAggregation: false`；
+ * 2. Mode B（PC 端 + TTF 字数解码）登记完本榜 `fin`、收藏榜 `collect`、PC 新人签约新书榜 `newsign`（声明与移动 `sign` 的别名防重合双计）
+ *    以及 `≤30 万字 · 3 日内更新` 人气书库；
+ * 3. 免费章与已购 VIP 章严格前置付费墙校验，物理分离 `content` 与 `authorSay`，保留 `seg_<data-segid>` 原生段锚点。
  */
 
 import type {
+    ChapterParagraph,
     ChapterTocItem,
+    FetchChapterOptions,
     FetchedBoardPayload,
+    FetchedBookReviewsBundle,
+    FetchedChapterCommentsBundle,
     FetchedChapterPayload,
     GenderChannel,
     MetricDescriptor,
     NormalizedRankEntry,
     NormalizedWork,
     PlatformCapabilities,
+    ProviderContext,
     RadarBoardDescriptor,
     RadarFetchOutcome,
+    RadarSourceProvider,
     RawCommentInput,
+    RawParagraphCommentBundleInput,
+    ReasonCode,
 } from "../contracts";
 import {detectNonfictionWork} from "../analytics/nonfiction";
 import {buildFetchedChapterPayload, cleanChapterHtmlToText} from "../corpus/paragraphs";
-import type {RawParagraphCommentBundle} from "../corpus/redaction";
+import {isRadarError} from "../errors";
 import {
     containsCipherCodepoints,
     decodeQidianWordCount,
@@ -41,7 +45,6 @@ import {
 } from "../fonts/qidian-ttf";
 import {evaluateBoardQuality} from "../http/drift";
 import {normalizeAuthorName, normalizeSerialStatus, parseChineseCountNumber} from "../manual/parser";
-import type {FetchedChapterCommentsBundle, RadarProviderContext, RadarSourceProvider} from "./types";
 
 const QIDIAN_MOBILE_BASE = "https://m.qidian.com";
 const QIDIAN_PC_BASE = "https://www.qidian.com";
@@ -56,55 +59,79 @@ const QIDIAN_ALLOWED_HOSTS = [
 const MOBILE_UA =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
+const SHANGHAI_MONTHLY_RESET = {
+    timezone: "Asia/Shanghai",
+    dayOfMonth: 1,
+    hour: 0,
+} as const;
+
 export const QIDIAN_METRICS: readonly MetricDescriptor[] = [
     {
         key: "monthly_tickets",
         label: "月票",
         unit: "票",
+        valueKind: "number",
         format: "compact",
+        temporalKind: "periodic_monthly",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: true,
         metricGroup: "qidian_yuepiao",
-        higherIsBetter: true,
-        description: "起点月票榜当月公开月票数",
+        allowedOps: ["sort", "median", "quantile", "delta_abs", "delta_pct"],
+        description: "起点月票榜当月公开月票数（每月 1 日 00:00 Asia/Shanghai 清零）",
     },
     {
         key: "total_recommend",
         label: "总推荐",
         unit: "票",
+        valueKind: "number",
         format: "compact",
+        temporalKind: "cumulative",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: false,
         metricGroup: "qidian_recommend",
-        higherIsBetter: true,
+        allowedOps: ["sort", "median", "quantile", "delta_abs", "delta_pct"],
     },
     {
         key: "favorites",
         label: "收藏数",
         unit: "人",
+        valueKind: "number",
         format: "compact",
+        temporalKind: "rolling_gauge",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: false,
         metricGroup: "qidian_favorites",
-        higherIsBetter: true,
+        allowedOps: ["sort", "median", "quantile", "delta_abs", "delta_pct"],
     },
     {
         key: "rank_value",
         label: "榜单指标值",
+        valueKind: "number",
         format: "compact",
+        temporalKind: "rolling_gauge",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: false,
         metricGroup: "qidian_rank_value",
-        higherIsBetter: true,
+        allowedOps: ["sort", "median", "quantile", "delta_abs", "delta_pct"],
     },
 ];
 
 export const QIDIAN_CAPABILITIES: PlatformCapabilities = {
     boards: "full",
-    library: "cdp_only",
+    newBookLibrary: "cdp-only",
     bookDetail: "full",
     toc: "full",
     freeChapterContent: "full",
-    vipChapterContent: "auth_cdp_only",
-    bookReviews: "cdp_only",
-    chapterComments: "cdp_only",
-    paragraphComments: "cdp_only",
+    vipChapterContent: "auth-cdp-only",
+    bookReviews: "cdp-only",
+    chapterComments: "auth-cdp-only",
+    paragraphComments: "auth-cdp-only",
+    separatesAuthorNote: true,
+    hasNativeSegmentId: true,
 };
 
 interface QidianBoardSpec {
@@ -117,227 +144,351 @@ interface QidianBoardSpec {
 const QIDIAN_BOARD_SPECS: readonly QidianBoardSpec[] = [
     {
         descriptor: {
-            boardId: "qidian:yuepiao",
+            boardId: "qidian:male:yuepiao",
             platform: "qidian",
-            kind: "monthly_ticket",
+            aliases: ["qidian:yuepiao"],
+            displayName: "月票榜",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "月票榜",
             metricGroup: "qidian_yuepiao",
             primaryMetricKey: "monthly_tickets",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["monthly_tickets"],
+            periodKind: "monthly_reset",
+            resetRule: SHANGHAI_MONTHLY_RESET,
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/yuepiao/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/yuepiao/",
         pcUrl: "https://www.qidian.com/rank/yuepiao/",
     },
     {
         descriptor: {
-            boardId: "qidian:hotsales",
+            boardId: "qidian:male:hotsales",
             platform: "qidian",
-            kind: "sales",
+            aliases: ["qidian:hotsales"],
+            displayName: "畅销榜",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "畅销榜",
-            metricGroup: "qidian_rank_value",
-            primaryMetricKey: "rank_value",
+            metricGroup: "qidian_hotsales_rank",
+            primaryMetricKey: null,
+            requiredFields: ["title", "mainCategory"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/hotsales/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/hotsales/",
         pcUrl: "https://www.qidian.com/rank/hotsales/",
     },
     {
         descriptor: {
-            boardId: "qidian:signnewbook",
+            boardId: "qidian:male:sign",
             platform: "qidian",
-            kind: "new_book",
+            aliases: ["qidian:signnewbook"],
+            displayName: "签约作者新书榜",
+            endpointKind: "mobile",
+            boardKind: "new_rank",
+            referenceMainBoardId: "qidian:male:yuepiao",
             genderChannel: "male",
-            label: "签约作者新书榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: true,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/sign/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/sign/",
         pcUrl: "https://www.qidian.com/rank/signnewbook/",
     },
     {
         descriptor: {
-            boardId: "qidian:pubnewbook",
+            boardId: "qidian:male:newbook",
             platform: "qidian",
-            kind: "new_book",
+            aliases: ["qidian:pubnewbook"],
+            displayName: "公众作者新书榜",
+            endpointKind: "mobile",
+            boardKind: "new_rank",
+            referenceMainBoardId: "qidian:male:yuepiao",
             genderChannel: "male",
-            label: "公众作者新书榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: true,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/newbook/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/newbook/",
         pcUrl: "https://www.qidian.com/rank/pubnewbook/",
     },
     {
         descriptor: {
-            boardId: "qidian:newauthor",
+            boardId: "qidian:male:newauthor",
             platform: "qidian",
-            kind: "new_author",
+            aliases: ["qidian:newauthor"],
+            displayName: "新人作者新书榜",
+            endpointKind: "mobile",
+            boardKind: "rookie_author_rank",
+            referenceMainBoardId: "qidian:male:yuepiao",
             genderChannel: "male",
-            label: "新人作者新书榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: true,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/newauthor/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/newauthor/",
         pcUrl: "https://www.qidian.com/rank/newauthor/",
     },
     {
         descriptor: {
-            boardId: "qidian:recom",
+            boardId: "qidian:male:recom",
             platform: "qidian",
-            kind: "recommend",
+            aliases: ["qidian:recom"],
+            displayName: "推荐榜",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "推荐榜",
             metricGroup: "qidian_recommend",
             primaryMetricKey: "total_recommend",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["total_recommend"],
+            periodKind: "weekly_reset",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/rec/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/rec/",
         pcUrl: "https://www.qidian.com/rank/recom/",
     },
     {
         descriptor: {
-            boardId: "qidian:readindex",
+            boardId: "qidian:male:readindex",
             platform: "qidian",
-            kind: "read",
+            aliases: ["qidian:readindex"],
+            displayName: "阅读指数榜",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "阅读指数榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/readindex/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/readindex/",
         pcUrl: "https://www.qidian.com/rank/readindex/",
     },
     {
         descriptor: {
-            boardId: "qidian:newfans",
+            boardId: "qidian:male:newfans",
             platform: "qidian",
-            kind: "favorite",
+            aliases: ["qidian:newfans"],
+            displayName: "书友粉丝榜",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "书友粉丝榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/newfans/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/newfans/",
         pcUrl: "https://www.qidian.com/rank/newfans/",
     },
     {
         descriptor: {
-            boardId: "qidian:update",
+            boardId: "qidian:male:update",
             platform: "qidian",
-            kind: "custom",
+            aliases: ["qidian:update"],
+            displayName: "实时更新流",
+            endpointKind: "mobile",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "更新榜",
-            metricGroup: "qidian_rank_value",
-            primaryMetricKey: "rank_value",
+            metricGroup: "qidian_update_stream",
+            primaryMetricKey: null,
+            requiredFields: ["title", "mainCategory"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            includeInHeatAggregation: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://m.qidian.com/rank/update/",
+            descriptorVersion: 2,
         },
         mobilePath: "/rank/update/",
         pcUrl: "https://www.qidian.com/rank/yuepiao/",
     },
     {
         descriptor: {
-            boardId: "qidian:fin",
+            boardId: "qidian:male:fin",
             platform: "qidian",
-            kind: "finished",
+            aliases: ["qidian:fin"],
+            displayName: "完本榜",
+            endpointKind: "pc",
+            boardKind: "finished_rank",
             genderChannel: "male",
-            label: "完本榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "cdp",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://www.qidian.com/rank/fin/",
+            descriptorVersion: 2,
         },
         mobilePath: null,
         pcUrl: "https://www.qidian.com/rank/fin/",
     },
     {
         descriptor: {
-            boardId: "qidian:collect",
+            boardId: "qidian:male:collect",
             platform: "qidian",
-            kind: "favorite",
+            aliases: ["qidian:collect"],
+            displayName: "收藏榜",
+            endpointKind: "pc",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "收藏榜",
             metricGroup: "qidian_favorites",
             primaryMetricKey: "favorites",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["favorites"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "cdp",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: false,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://www.qidian.com/rank/collect/",
+            descriptorVersion: 2,
         },
         mobilePath: null,
         pcUrl: "https://www.qidian.com/rank/collect/",
     },
     {
         descriptor: {
-            boardId: "qidian:newsign",
+            boardId: "qidian:male:newsign",
             platform: "qidian",
-            kind: "new_author",
+            aliases: ["qidian:newsign", "qidian:male:sign"],
+            displayName: "PC新人签约新书榜",
+            endpointKind: "pc",
+            boardKind: "rookie_author_rank",
+            referenceMainBoardId: "qidian:male:yuepiao",
             genderChannel: "male",
-            label: "新人签约新书榜",
             metricGroup: "qidian_rank_value",
             primaryMetricKey: "rank_value",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["rank_value"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "cdp",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: true,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://www.qidian.com/rank/newsign/",
+            descriptorVersion: 2,
         },
         mobilePath: null,
         pcUrl: "https://www.qidian.com/rank/newsign/",
     },
     {
         descriptor: {
-            boardId: "qidian:male_library_300k",
+            boardId: "qidian:male:library_300k",
             platform: "qidian",
-            kind: "library",
+            aliases: ["qidian:male_library_300k"],
+            displayName: "男频连载·3日更新·≤30万字人气书库",
+            endpointKind: "pc",
+            boardKind: "library_new",
+            referenceMainBoardId: "qidian:male:yuepiao",
             genderChannel: "male",
-            label: "男频连载·3日更新·≤30万字人气书库",
             metricGroup: "qidian_library",
             primaryMetricKey: null,
+            requiredFields: ["title", "mainCategory"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 20,
             perGenreCap: null,
-            defaultMode: "cdp",
+            eligibilityNote: "连载中·3日内更新·≤30万字·人气排序",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: true,
+            authLoginUrl: "https://passport.yuewen.com/",
+            sourceUrl: "https://www.qidian.com/all/action0-size1-update1/",
+            descriptorVersion: 2,
         },
         mobilePath: null,
         pcUrl: "https://www.qidian.com/all/action0-size1-update1/",
         isLibrary: true,
     },
 ];
+
+export const QIDIAN_BOARDS: readonly RadarBoardDescriptor[] = QIDIAN_BOARD_SPECS.map((s) => s.descriptor);
 
 export interface QidianProviderOptions {
     readonly mobileBaseUrl?: string;
@@ -361,6 +512,19 @@ export function extractQidianMobilePageData(html: string): Record<string, unknow
     }
 }
 
+function mapHttpKindToReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode | null {
+    switch (kind) {
+        case "cancelled":
+            return null;
+        case "rate-limited":
+            return "rate-limited";
+        case "proxy-unsupported":
+            return "proxy-unsupported";
+        default:
+            return "network-error";
+    }
+}
+
 export function createQidianProvider(options: QidianProviderOptions = {}): RadarSourceProvider {
     const mobileBase = (options.mobileBaseUrl ?? QIDIAN_MOBILE_BASE).replace(/\/$/u, "");
     const pcBase = (options.pcBaseUrl ?? QIDIAN_PC_BASE).replace(/\/$/u, "");
@@ -372,7 +536,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
 
     const ttfFontCache = new Map<string, Promise<Map<number, string> | null>>();
 
-    const loadQidianTtfDigitMap = (fontUrl: string, ctx: RadarProviderContext): Promise<Map<number, string> | null> => {
+    const findSpec = (boardId: string): QidianBoardSpec | undefined =>
+        QIDIAN_BOARD_SPECS.find(
+            (s) => s.descriptor.boardId === boardId || s.descriptor.aliases?.includes(boardId) === true,
+        );
+
+    const loadQidianTtfDigitMap = (fontUrl: string, ctx: ProviderContext): Promise<Map<number, string> | null> => {
         if (!isAllowedQidianFontUrl(fontUrl)) {
             return Promise.resolve(null);
         }
@@ -390,11 +559,9 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
             try {
                 return parseQidianAntiSpiderFont(res.data);
             } catch (err) {
-                ctx.onDiagnostic?.({
-                    level: "warn",
-                    event: "radar.qidian-font-failed",
-                    message: "failed to parse Qidian anti-spider TTF font",
-                    data: {fontUrl, error: err instanceof Error ? err.message : String(err)},
+                ctx.reportDiagnostic("radar.qidian-font-failed", {
+                    fontUrl,
+                    error: err instanceof Error ? err.message : String(err),
                 });
                 return null;
             }
@@ -406,15 +573,16 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
     const provider: RadarSourceProvider = {
         platform: "qidian",
         displayName: "起点中文网",
+        homepageUrl: QIDIAN_PC_BASE,
         primaryHeatMetric: "monthly_tickets",
         metrics: QIDIAN_METRICS,
-        boards: QIDIAN_BOARD_SPECS.map((s) => s.descriptor),
+        boards: QIDIAN_BOARDS,
         capabilities: QIDIAN_CAPABILITIES,
 
-        async fetchBoard(boardId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-            const spec = QIDIAN_BOARD_SPECS.find((s) => s.descriptor.boardId === boardId);
+        async fetchBoard(boardId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
+            const spec = findSpec(boardId);
             if (spec === undefined) {
-                return {status: "failed", code: "network_error", message: `unknown Qidian boardId "${boardId}"`, retryableWithCdp: false};
+                return {status: "failed", code: "schema-drift", message: `unknown Qidian boardId "${boardId}"`, retryableWithCdp: false};
             }
 
             if (spec.isLibrary === true) {
@@ -431,11 +599,14 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 signal: ctx.signal,
             });
             if (!htmlRes.ok) {
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
                 return {
                     status: "failed",
-                    code: htmlRes.kind === "cancelled" ? "cancelled" : htmlRes.kind === "rate_limited" ? "rate_limited" : "network_error",
+                    code: mapHttpKindToReason(htmlRes.kind),
                     message: htmlRes.message,
-                    retryableWithCdp: htmlRes.kind !== "cancelled",
+                    retryableWithCdp: htmlRes.kind === "challenge" || htmlRes.kind === "http-error",
                 };
             }
 
@@ -455,11 +626,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 if (entry !== null) entries.push(entry);
             }
 
-            const quality = evaluateBoardQuality(entries, {
-                minEntries: 1,
-                requireCategory: true,
-                requirePrimaryMetric: false,
-            });
+            const quality = evaluateBoardQuality(entries, {board: spec.descriptor});
             if (!quality.ok) {
                 return {
                     status: "failed",
@@ -476,6 +643,8 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     boardId: spec.descriptor.boardId,
                     platform: "qidian",
                     snapshotDate: ctx.snapshotDate,
+                    plannedDepth: spec.descriptor.plannedDepth ?? entries.length,
+                    coveredDepth: entries.length,
                     entries,
                     sourceUrl: url,
                 },
@@ -483,7 +652,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
             };
         },
 
-        async fetchBookDetail(platformWorkId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
+        async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
             const url = `${mobileBase}/book/${encodeURIComponent(platformWorkId)}/`;
             const htmlRes = await ctx.http.getText(url, {
                 headers: {"User-Agent": MOBILE_UA, Referer: `${mobileBase}/`},
@@ -491,9 +660,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 signal: ctx.signal,
             });
             if (!htmlRes.ok) {
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
                 return {
                     status: "failed",
-                    code: htmlRes.kind === "cancelled" ? "cancelled" : "network_error",
+                    code: mapHttpKindToReason(htmlRes.kind),
                     message: htmlRes.message,
                     retryableWithCdp: true,
                 };
@@ -504,14 +676,28 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 ? (pageData.bookInfo as Record<string, unknown>)
                 : null;
             if (bookInfo === null) {
-                return {status: "failed", code: "schema_drift", message: "Qidian mobile book detail missing bookInfo", retryableWithCdp: true};
+                return {status: "failed", code: "schema-drift", message: "Qidian mobile book detail missing bookInfo", retryableWithCdp: true};
             }
 
             const title = stripCipherCodepoints(String(bookInfo.bName ?? bookInfo.bookName ?? "").trim());
             if (title === "") {
-                return {status: "failed", code: "schema_drift", message: "Qidian mobile book detail missing title", retryableWithCdp: true};
+                return {status: "failed", code: "schema-drift", message: "Qidian mobile book detail missing title", retryableWithCdp: true};
             }
             const authorRaw = stripCipherCodepoints(String(bookInfo.bAuth ?? bookInfo.author ?? "").trim());
+            const authorInfo = typeof pageData?.authorInfo === "object" && pageData.authorInfo !== null
+                ? (pageData.authorInfo as Record<string, unknown>)
+                : null;
+            const authorTier = typeof authorInfo?.authorLevel === "string" && authorInfo.authorLevel.trim() !== ""
+                ? stripCipherCodepoints(authorInfo.authorLevel.trim())
+                : null;
+            const authorIdRaw = bookInfo.authorId ?? authorInfo?.authorId;
+            const platformAuthorId = authorIdRaw !== undefined && authorIdRaw !== null && String(authorIdRaw).trim() !== ""
+                ? String(authorIdRaw).trim()
+                : null;
+            const authorBookCnt = typeof authorInfo?.bookCnt === "number" && authorInfo.bookCnt > 0
+                ? Math.trunc(authorInfo.bookCnt)
+                : null;
+
             const mainCategory = stripCipherCodepoints(String(bookInfo.cat ?? bookInfo.chanName ?? "").trim());
             const subCategory = stripCipherCodepoints(String(bookInfo.subCat ?? bookInfo.subCateName ?? "").trim());
             const rawTags = Array.isArray(bookInfo.bookTag)
@@ -523,6 +709,14 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 .map((t) => (typeof t === "string" ? t : typeof t === "object" && t !== null ? String((t as Record<string, unknown>).tagName ?? "") : ""))
                 .map(stripCipherCodepoints)
                 .filter(Boolean);
+
+            const honorBadges = Array.isArray(pageData?.honorList)
+                ? pageData!.honorList
+                      .map((h) => (typeof h === "string" ? h : typeof h === "object" && h !== null ? String((h as Record<string, unknown>).title ?? "") : ""))
+                      .map(stripCipherCodepoints)
+                      .filter(Boolean)
+                      .slice(0, 16)
+                : [];
 
             const wordCount = parseChineseCountNumber(bookInfo.cnt ?? bookInfo.wordsCnt);
             const totalRecommend = parseChineseCountNumber(bookInfo.recomAll ?? (pageData?.recTicketInfo as Record<string, unknown> | undefined)?.recCnt);
@@ -546,10 +740,15 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 title,
                 authorRaw,
                 authorNorm: normalizeAuthorName(authorRaw),
+                platformAuthorId,
+                authorTier,
+                authorWorkCount: authorBookCnt,
+                authorWorkCountBasis: authorBookCnt !== null ? "platform-reported" : null,
                 genderChannel,
                 mainCategory,
                 subCategory,
                 tags,
+                honorBadges,
                 stylelabDomain: null,
                 serialStatus: normalizeSerialStatus(bookInfo.bookStatus ?? bookInfo.state),
                 wordCount,
@@ -562,13 +761,15 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     : null,
                 latestUpdatedAt: null,
                 isNonfictionFlag: nonfic.isNonfiction,
+                primaryMetricKey: monthlyTickets !== null ? "monthly_tickets" : (favorites !== null ? "favorites" : null),
+                primaryMetricValue: monthlyTickets ?? favorites ?? null,
                 extraMetrics,
             };
 
             return {status: "ok", modeUsed: "direct", data: work, warnings: []};
         },
 
-        async fetchToc(platformWorkId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
+        async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
             const url = `${mobileBase}/book/${encodeURIComponent(platformWorkId)}/catalog/`;
             const htmlRes = await ctx.http.getText(url, {
                 headers: {"User-Agent": MOBILE_UA, Referer: `${mobileBase}/book/${encodeURIComponent(platformWorkId)}/`},
@@ -576,9 +777,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 signal: ctx.signal,
             });
             if (!htmlRes.ok) {
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
                 return {
                     status: "failed",
-                    code: htmlRes.kind === "cancelled" ? "cancelled" : "network_error",
+                    code: mapHttpKindToReason(htmlRes.kind),
                     message: htmlRes.message,
                     retryableWithCdp: true,
                 };
@@ -616,7 +820,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
             }
 
             if (items.length === 0) {
-                return {status: "failed", code: "schema_drift", message: "Qidian catalog SSR returned 0 chapters", retryableWithCdp: true};
+                return {status: "failed", code: "schema-drift", message: "Qidian catalog SSR returned 0 chapters", retryableWithCdp: true};
             }
             return {status: "ok", modeUsed: "direct", data: items, warnings: []};
         },
@@ -624,8 +828,8 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
         async fetchChapterContent(
             platformWorkId: string,
             chapterId: string,
-            chapterOpts: {readonly chapterIndex?: number; readonly chapterTitle?: string; readonly volumeName?: string | null; readonly includeVip?: boolean},
-            ctx: RadarProviderContext,
+            chapterOpts: FetchChapterOptions,
+            ctx: ProviderContext,
         ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
             const mobileUrl = `${mobileBase}/chapter/${encodeURIComponent(platformWorkId)}/${encodeURIComponent(chapterId)}/`;
 
@@ -647,12 +851,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                         const isBought = chapterInfo.isBuy === 1 || chapterInfo.isBuy === true || !isVip;
 
                         if (isVip && !isBought) {
-                            if (chapterOpts.includeVip === true && ctx.allowCdp && ctx.cdp !== undefined && ctx.cdp !== null) {
+                            if (chapterOpts.includeVip === true && ctx.allowCdp && ctx.cdp !== undefined) {
                                 return fetchQidianChapterViaCdp(platformWorkId, chapterId, chapterOpts, pcBase, ctx, "direct");
                             }
                             return {
                                 status: "skipped",
-                                code: "auth_required",
+                                code: "auth-required",
                                 message: "VIP chapter is locked; requires logged-in & purchased Chrome CDP session",
                                 retryableWithCdp: true,
                             };
@@ -664,27 +868,42 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                         const authorPsText = cleanChapterHtmlToText(rawAuthorSayHtml);
 
                         if (bodyText !== "" || authorPsText !== "") {
-                            const payload = buildFetchedChapterPayload({
-                                workUid: `qidian:${platformWorkId}`,
-                                chapterId,
-                                chapterIndex: chapterOpts.chapterIndex ?? 1,
-                                volumeName: chapterOpts.volumeName ?? null,
-                                chapterTitle: stripCipherCodepoints(
-                                    chapterOpts.chapterTitle ??
-                                    (typeof chapterInfo.chapterName === "string" ? chapterInfo.chapterName : `第${String(chapterOpts.chapterIndex ?? 1)}章`),
-                                ),
-                                isVip,
-                                publishedAt: typeof chapterInfo.updateTime === "string" ? chapterInfo.updateTime : null,
-                                bodyText,
-                                authorPsText: authorPsText !== "" ? authorPsText : null,
-                            });
-                            return {status: "ok", modeUsed: "direct", data: payload, warnings: []};
+                            try {
+                                const capturedAt = new Date(ctx.clock.now()).toISOString();
+                                const payload = buildFetchedChapterPayload({
+                                    workUid: `qidian:${platformWorkId}`,
+                                    chapterId,
+                                    chapterIndex: chapterOpts.chapterIndex ?? 1,
+                                    volumeName: chapterOpts.volumeName ?? null,
+                                    chapterTitle: stripCipherCodepoints(
+                                        chapterOpts.chapterTitle ??
+                                        (typeof chapterInfo.chapterName === "string" ? chapterInfo.chapterName : `第${String(chapterOpts.chapterIndex ?? 1)}章`),
+                                    ),
+                                    isVip,
+                                    rawHtml: `${htmlRes.data}\n${rawContentHtml}`,
+                                    accessTier: isVip ? "vip_purchased_cdp" : "public_free",
+                                    publishedAt: typeof chapterInfo.updateTime === "string" ? chapterInfo.updateTime : null,
+                                    bodyText,
+                                    authorPsText: authorPsText !== "" ? authorPsText : null,
+                                    authorNoteSeparation: "native_dom",
+                                    capturedAt,
+                                });
+                                return {status: "ok", modeUsed: "direct", data: payload, warnings: []};
+                            } catch (err) {
+                                if (isRadarError(err, "auth-required")) {
+                                    if (chapterOpts.includeVip === true && ctx.allowCdp && ctx.cdp !== undefined) {
+                                        return fetchQidianChapterViaCdp(platformWorkId, chapterId, chapterOpts, pcBase, ctx, "direct");
+                                    }
+                                    return {status: "skipped", code: "auth-required", message: err.message, retryableWithCdp: true};
+                                }
+                                throw err;
+                            }
                         }
                     }
                 }
             }
 
-            if (ctx.allowCdp && ctx.cdp !== undefined && ctx.cdp !== null) {
+            if (ctx.allowCdp && ctx.cdp !== undefined) {
                 return fetchQidianChapterViaCdp(
                     platformWorkId,
                     chapterId,
@@ -697,7 +916,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
 
             return {
                 status: "skipped",
-                code: "auth_required",
+                code: "auth-required",
                 message: "chapter content unavailable via direct SSR and CDP is disabled",
                 retryableWithCdp: true,
             };
@@ -706,12 +925,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
         async fetchBookReviews(
             platformWorkId: string,
             reviewOpts: {readonly limit?: number},
-            ctx: RadarProviderContext,
-        ): Promise<RadarFetchOutcome<readonly RawCommentInput[]>> {
-            if (!ctx.allowCdp || ctx.cdp === undefined || ctx.cdp === null) {
+            ctx: ProviderContext,
+        ): Promise<RadarFetchOutcome<FetchedBookReviewsBundle>> {
+            if (!ctx.allowCdp || ctx.cdp === undefined) {
                 return {
                     status: "skipped",
-                    code: "cdp_unavailable",
+                    code: "cdp-unavailable",
                     message: "Qidian book reviews require Chrome CDP (Mode B)",
                     retryableWithCdp: true,
                 };
@@ -750,16 +969,25 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     },
                     {
                         signal: ctx.signal,
-                        onCaptchaWaiting: ctx.onCaptchaWaiting,
-                        onCaptchaResolved: ctx.onCaptchaResolved,
+                        unattended: ctx.unattended,
                     },
                 );
-                return {status: "ok", modeUsed: "cdp", data: reviews, warnings: []};
+                return {
+                    status: "ok",
+                    modeUsed: "cdp",
+                    data: {
+                        visibility: "partial",
+                        ratingScale: null,
+                        reviews,
+                    },
+                    warnings: [],
+                };
             } catch (err) {
                 const msg = err instanceof Error ? err.message : String(err);
+                const code: ReasonCode = /captcha/iu.test(msg) ? "captcha-timeout" : /cdp/iu.test(msg) ? "cdp-unavailable" : "network-error";
                 return {
-                    status: /cdp/iu.test(msg) ? "skipped" : "failed",
-                    code: /captcha/iu.test(msg) ? "captcha_timeout" : /cdp/iu.test(msg) ? "cdp_unavailable" : "network_error",
+                    status: code === "network-error" ? "failed" : "skipped",
+                    code,
                     message: msg,
                     retryableWithCdp: false,
                 };
@@ -769,13 +997,13 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
         async fetchChapterAndParagraphComments(
             platformWorkId: string,
             chapterId: string,
-            paragraphs: FetchedChapterPayload["paragraphs"],
-            ctx: RadarProviderContext,
+            paragraphs: readonly ChapterParagraph[],
+            ctx: ProviderContext,
         ): Promise<RadarFetchOutcome<FetchedChapterCommentsBundle>> {
-            if (!ctx.allowCdp || ctx.cdp === undefined || ctx.cdp === null) {
+            if (!ctx.allowCdp || ctx.cdp === undefined) {
                 return {
                     status: "skipped",
-                    code: "cdp_unavailable",
+                    code: "cdp-unavailable",
                     message: "Qidian paragraph comments (本章说) require Chrome CDP (Mode B)",
                     retryableWithCdp: true,
                 };
@@ -787,8 +1015,9 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     chapterUrl,
                     async (page) => {
                         return page.evaluateJson<{
+                            readonly enumeratedAllSegments?: boolean;
                             readonly chapterComments: readonly RawCommentInput[];
-                            readonly paragraphBundles: readonly RawParagraphCommentBundle[];
+                            readonly paragraphBundles: readonly RawParagraphCommentBundleInput[];
                         }>(
                             `JSON.stringify((function(){
                                 if (typeof window.__NBOOK_QD_REVIEW_DATA__ === 'object' && window.__NBOOK_QD_REVIEW_DATA__) {
@@ -797,33 +1026,42 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                                 var pEls = Array.from(document.querySelectorAll('[data-segid], main p, .read-content p'));
                                 var bundles = [];
                                 pEls.forEach(function(el, idx){
+                                    var segId = el.getAttribute('data-segid');
                                     var badge = el.querySelector('.review-count, .seg-count, [data-review-count]');
                                     var countText = badge ? (badge.getAttribute('data-review-count') || badge.textContent || '') : (el.getAttribute('data-count') || '');
                                     var cnt = parseInt(String(countText).replace(/\\D+/g, ''), 10) || 0;
                                     if (cnt > 0) {
-                                        bundles.push({ paraIndex: idx, reportedCommentCount: cnt, comments: [] });
+                                        bundles.push({
+                                            paraIndex: idx,
+                                            paraId: segId ? ('seg_' + segId) : null,
+                                            reportedCommentCount: cnt,
+                                            comments: []
+                                        });
                                     }
                                 });
-                                return { chapterComments: [], paragraphBundles: bundles };
+                                return { enumeratedAllSegments: pEls.length > 0, chapterComments: [], paragraphBundles: bundles };
                             })())`,
                             ctx.signal,
                         );
                     },
                     {
                         signal: ctx.signal,
+                        unattended: ctx.unattended,
                         contentReadySelector: "[data-segid], main p, .read-content p",
-                        onCaptchaWaiting: ctx.onCaptchaWaiting,
-                        onCaptchaResolved: ctx.onCaptchaResolved,
                     },
                 );
 
-                // 确保 paraIndex 落在当前已入库章节段落范围内
                 const maxIdx = paragraphs.length;
                 const validBundles = extracted.paragraphBundles.filter((b) => b.paraIndex >= 0 && b.paraIndex < maxIdx);
+                const hasDetailComments = validBundles.some((b) => (b.comments?.length ?? 0) > 0);
                 return {
                     status: "ok",
                     modeUsed: "cdp",
                     data: {
+                        paraCountsVisibility: extracted.enumeratedAllSegments !== false ? "complete" : "partial",
+                        paraDetailsVisibility: hasDetailComments ? "partial" : "uncollected",
+                        chapterCommentsVisibility: extracted.chapterComments.length > 0 ? "partial" : "uncollected",
+                        countIncludesReplies: true,
                         chapterComments: extracted.chapterComments,
                         paragraphBundles: validBundles,
                     },
@@ -831,9 +1069,10 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                 };
             } catch (err) {
                 const msg = err instanceof Error ? err.message : String(err);
+                const code: ReasonCode = /captcha/iu.test(msg) ? "captcha-timeout" : /cdp/iu.test(msg) ? "cdp-unavailable" : "network-error";
                 return {
-                    status: /cdp/iu.test(msg) ? "skipped" : "failed",
-                    code: /captcha/iu.test(msg) ? "captcha_timeout" : /cdp/iu.test(msg) ? "cdp_unavailable" : "network_error",
+                    status: code === "network-error" ? "failed" : "skipped",
+                    code,
                     message: msg,
                     retryableWithCdp: false,
                 };
@@ -859,14 +1098,15 @@ function normalizeQidianMobileRankRecord(
     const subCategory = stripCipherCodepoints(String(record.subCat ?? "").trim());
     const wordCount = parseChineseCountNumber(record.cnt ?? record.wordCount ?? record.words);
     const rankCntRaw = record.rankCnt ?? record.rankValue;
-    const rankMetricNum = parseChineseCountNumber(rankCntRaw);
+    const parsedRankMetric = parseChineseCountNumber(rankCntRaw);
+    const primaryMetricValue = board.primaryMetricKey !== null ? parsedRankMetric : null;
     const totalRecommend = parseChineseCountNumber(record.totalRecommend ?? record.recommendCount);
     const rankPos = typeof record.rankNum === "number" && record.rankNum >= 1 ? Math.trunc(record.rankNum) : fallbackRank;
     const introText = stripCipherCodepoints(String(record.desc ?? "").replace(/\s+/gu, " ").trim()).slice(0, 2000);
 
     const extraMetrics: Record<string, number | string | boolean | null> = {};
-    if (board.primaryMetricKey !== null && rankMetricNum !== null) {
-        extraMetrics[board.primaryMetricKey] = rankMetricNum;
+    if (board.primaryMetricKey !== null && primaryMetricValue !== null) {
+        extraMetrics[board.primaryMetricKey] = primaryMetricValue;
     }
     if (totalRecommend !== null) {
         extraMetrics.total_recommend = totalRecommend;
@@ -896,6 +1136,8 @@ function normalizeQidianMobileRankRecord(
         latestChapterTitle: null,
         latestUpdatedAt: null,
         isNonfictionFlag: nonfic.isNonfiction,
+        primaryMetricKey: board.primaryMetricKey,
+        primaryMetricValue,
         extraMetrics,
     };
 
@@ -905,8 +1147,10 @@ function normalizeQidianMobileRankRecord(
         subGenreKey: mainCategory,
         rankPos,
         primaryMetricKey: board.primaryMetricKey,
-        primaryMetricValue: rankMetricNum,
-        metricRawText: rankCntRaw !== undefined && rankCntRaw !== null && String(rankCntRaw).trim() !== "" ? String(rankCntRaw).trim() : null,
+        primaryMetricValue,
+        metricRawText: board.primaryMetricKey !== null && rankCntRaw !== undefined && rankCntRaw !== null && String(rankCntRaw).trim() !== ""
+            ? String(rankCntRaw).trim()
+            : null,
         extraMetrics,
     };
 }
@@ -979,21 +1223,22 @@ const QIDIAN_LIBRARY_DOM_EVAL = `JSON.stringify((function(){
 async function fetchQidianLibraryViaCdp(
     spec: QidianBoardSpec,
     pcBase: string,
-    loadQidianTtfDigitMap: (fontUrl: string, ctx: RadarProviderContext) => Promise<Map<number, string> | null>,
-    ctx: RadarProviderContext,
+    loadQidianTtfDigitMap: (fontUrl: string, ctx: ProviderContext) => Promise<Map<number, string> | null>,
+    ctx: ProviderContext,
 ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-    if (!ctx.allowCdp || ctx.cdp === undefined || ctx.cdp === null) {
+    if (!ctx.allowCdp || ctx.cdp === undefined) {
         return {
             status: "skipped",
-            code: "cdp_unavailable",
+            code: "cdp-unavailable",
             message: "Qidian 300k-word library requires Chrome CDP (Mode B), which is disabled or unavailable",
             retryableWithCdp: true,
         };
     }
 
-    const pages = Math.min(10, Math.max(1, ctx.libraryPages ?? 1));
+    const pages = Math.min(10, Math.max(1, ctx.budget.maxPages));
     const entries: NormalizedRankEntry[] = [];
     const warnings: string[] = [];
+    const seenIds = new Set<string>();
 
     try {
         for (let pageNo = 1; pageNo <= pages; pageNo += 1) {
@@ -1006,9 +1251,8 @@ async function fetchQidianLibraryViaCdp(
                 (page) => page.evaluateJson<QidianLibraryDomSnapshot>(QIDIAN_LIBRARY_DOM_EVAL, ctx.signal),
                 {
                     signal: ctx.signal,
+                    unattended: ctx.unattended,
                     contentReadySelector: "li[data-rid], .book-img-text ul li",
-                    onCaptchaWaiting: ctx.onCaptchaWaiting,
-                    onCaptchaResolved: ctx.onCaptchaResolved,
                 },
             );
 
@@ -1017,9 +1261,14 @@ async function fetchQidianLibraryViaCdp(
                 fontMaps.set(fontName, await loadQidianTtfDigitMap(fontUrl, ctx));
             }
 
+            let addedOnPage = 0;
             for (const item of snap.items) {
+                if (seenIds.has(item.bookId)) continue;
                 const cleanTitle = stripCipherCodepoints(item.title);
                 if (cleanTitle === "" || containsCipherCodepoints(cleanTitle)) continue;
+                seenIds.add(item.bookId);
+                addedOnPage += 1;
+
                 const authorRaw = stripCipherCodepoints(item.author);
                 const mainCategory = stripCipherCodepoints(item.genre) || "未分类";
                 const subCategory = stripCipherCodepoints(item.subGenre);
@@ -1060,13 +1309,15 @@ async function fetchQidianLibraryViaCdp(
                     latestChapterTitle: item.latestChapter !== "" ? stripCipherCodepoints(item.latestChapter) : null,
                     latestUpdatedAt: null,
                     isNonfictionFlag: nonfic.isNonfiction,
+                    primaryMetricKey: null,
+                    primaryMetricValue: null,
                     extraMetrics: {},
                 };
 
                 entries.push({
                     work,
                     boardId: spec.descriptor.boardId,
-                    subGenreKey: mainCategory,
+                    subGenreKey: "all",
                     rankPos: entries.length + 1,
                     primaryMetricKey: null,
                     primaryMetricValue: null,
@@ -1074,9 +1325,10 @@ async function fetchQidianLibraryViaCdp(
                     extraMetrics: {},
                 });
             }
+            if (addedOnPage === 0) break;
         }
 
-        const quality = evaluateBoardQuality(entries, {minEntries: 1, requireCategory: true, requirePrimaryMetric: false});
+        const quality = evaluateBoardQuality(entries, {board: spec.descriptor});
         if (!quality.ok) {
             return {status: "failed", code: quality.code, message: quality.reason, retryableWithCdp: false};
         }
@@ -1088,22 +1340,30 @@ async function fetchQidianLibraryViaCdp(
                 boardId: spec.descriptor.boardId,
                 platform: "qidian",
                 snapshotDate: ctx.snapshotDate,
+                plannedDepth: entries.length,
+                coveredDepth: entries.length,
                 entries,
                 sourceUrl: spec.pcUrl,
             },
             warnings: [...warnings, ...quality.warnings],
         };
     } catch (err) {
+        if (isRadarError(err, "captcha-timeout")) {
+            return {status: "skipped", code: "captcha-timeout", message: err.message, retryableWithCdp: false};
+        }
+        if (isRadarError(err, "cdp-unavailable") || isRadarError(err, "cdp-unconfirmed-target")) {
+            return {status: "skipped", code: "cdp-unavailable", message: err.message, retryableWithCdp: false};
+        }
         const msg = err instanceof Error ? err.message : String(err);
-        const code = /captcha/iu.test(msg) ? "captcha_timeout" : /cdp/iu.test(msg) ? "cdp_unavailable" : "network_error";
-        return {status: code === "cdp_unavailable" ? "skipped" : "failed", code, message: msg, retryableWithCdp: false};
+        const code: ReasonCode = /captcha/iu.test(msg) ? "captcha-timeout" : /cdp/iu.test(msg) ? "cdp-unavailable" : "network-error";
+        return {status: code === "network-error" ? "failed" : "skipped", code, message: msg, retryableWithCdp: false};
     }
 }
 
 async function fetchQidianPcRankViaCdp(
     spec: QidianBoardSpec,
     pcBase: string,
-    ctx: RadarProviderContext,
+    ctx: ProviderContext,
 ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
     return fetchQidianLibraryViaCdp(spec, pcBase, () => Promise.resolve(null), ctx);
 }
@@ -1111,13 +1371,13 @@ async function fetchQidianPcRankViaCdp(
 async function fetchQidianChapterViaCdp(
     platformWorkId: string,
     chapterId: string,
-    chapterOpts: {readonly chapterIndex?: number; readonly chapterTitle?: string; readonly volumeName?: string | null; readonly includeVip?: boolean},
+    chapterOpts: FetchChapterOptions,
     pcBase: string,
-    ctx: RadarProviderContext,
+    ctx: ProviderContext,
     degradedFrom?: "direct",
 ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
-    if (ctx.cdp === undefined || ctx.cdp === null) {
-        return {status: "skipped", code: "cdp_unavailable", message: "Chrome CDP session unavailable", retryableWithCdp: true};
+    if (ctx.cdp === undefined) {
+        return {status: "skipped", code: "cdp-unavailable", message: "Chrome CDP session unavailable", retryableWithCdp: true};
     }
     const chapterUrl = `${pcBase}/chapter/${encodeURIComponent(platformWorkId)}/${encodeURIComponent(chapterId)}/`;
     try {
@@ -1129,9 +1389,10 @@ async function fetchQidianChapterViaCdp(
                 readonly paragraphs: readonly {readonly text: string; readonly segId: string}[];
                 readonly authorSay: string;
                 readonly isVip: boolean;
+                readonly rawHtmlSample: string;
             }>(
                 `JSON.stringify((function(){
-                    var payBox = document.querySelector('.subscribe-wrap, .vip-limit-wrap, [class*="subscribe-box"]');
+                    var payBox = document.querySelector('.subscribe-wrap, .vip-limit-wrap, [class*="subscribe-box"], [class*="vip-pay"]');
                     var locked = !!(payBox && payBox.offsetParent !== null);
                     var titleEl = document.querySelector('h1, .chapter-title, .j_chapterName');
                     var authorEl = document.querySelector('.author-say, [class*="author-say"], [class*="authorSay"]');
@@ -1146,30 +1407,31 @@ async function fetchQidianChapterViaCdp(
                         title: titleEl ? String(titleEl.textContent || '').trim() : '',
                         paragraphs: paras,
                         authorSay: authorEl ? String(authorEl.textContent || '').trim() : '',
-                        isVip: !!document.querySelector('[class*="vip"]')
+                        isVip: !!document.querySelector('[class*="vip"]'),
+                        rawHtmlSample: document.body ? String(document.body.innerHTML || '').slice(0, 4096) : ''
                     };
                 })())`,
                 ctx.signal,
             ),
             {
                 signal: ctx.signal,
+                unattended: ctx.unattended,
                 contentReadySelector: "main p, .read-content p, .subscribe-wrap",
-                onCaptchaWaiting: ctx.onCaptchaWaiting,
-                onCaptchaResolved: ctx.onCaptchaResolved,
             },
         );
 
         if (dom.locked || dom.paragraphs.length === 0) {
             return {
                 status: "skipped",
-                code: "auth_required",
+                code: "auth-required",
                 message: "chapter is behind Qidian VIP subscription wall in current Chrome profile",
                 retryableWithCdp: false,
             };
         }
 
         const bodyText = dom.paragraphs.map((p) => p.text).join("\n");
-        const nativeIds = dom.paragraphs.map((p) => (p.segId !== "" ? p.segId : null));
+        const nativeIds = dom.paragraphs.map((p) => (p.segId !== "" ? `seg_${p.segId}` : null));
+        const capturedAt = new Date(ctx.clock.now()).toISOString();
         const payload = buildFetchedChapterPayload({
             workUid: `qidian:${platformWorkId}`,
             chapterId,
@@ -1177,8 +1439,13 @@ async function fetchQidianChapterViaCdp(
             volumeName: chapterOpts.volumeName ?? null,
             chapterTitle: stripCipherCodepoints(chapterOpts.chapterTitle ?? (dom.title || `第${String(chapterOpts.chapterIndex ?? 1)}章`)),
             isVip: dom.isVip,
+            isLockedFlag: dom.locked,
+            rawHtml: dom.rawHtmlSample,
+            accessTier: dom.isVip ? "vip_purchased_cdp" : "login_free_cdp",
             bodyText,
             authorPsText: dom.authorSay !== "" ? dom.authorSay : null,
+            authorNoteSeparation: "native_dom",
+            capturedAt,
             nativeParaIds: nativeIds,
         });
 
@@ -1190,10 +1457,17 @@ async function fetchQidianChapterViaCdp(
             warnings: [],
         };
     } catch (err) {
+        if (isRadarError(err, "auth-required")) {
+            return {status: "skipped", code: "auth-required", message: err.message, retryableWithCdp: false};
+        }
+        if (isRadarError(err, "captcha-timeout")) {
+            return {status: "skipped", code: "captcha-timeout", message: err.message, retryableWithCdp: false};
+        }
         const msg = err instanceof Error ? err.message : String(err);
+        const code: ReasonCode = /captcha/iu.test(msg) ? "captcha-timeout" : /cdp/iu.test(msg) ? "cdp-unavailable" : "network-error";
         return {
-            status: /cdp/iu.test(msg) ? "skipped" : "failed",
-            code: /captcha/iu.test(msg) ? "captcha_timeout" : /cdp/iu.test(msg) ? "cdp_unavailable" : "network_error",
+            status: code === "network-error" ? "failed" : "skipped",
+            code,
             message: msg,
             retryableWithCdp: false,
         };

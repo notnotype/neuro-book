@@ -1,26 +1,33 @@
+/**
+ * 晋江文学城（`jjwxc`）v2 `RadarSourceProvider` 实现（docs/specs/radar/data-layer.md 输出 13；
+ * docs/specs/radar/content-comments-and-corpus.md 输出 1–6）。
+ */
+
+import {computeSourcePeriodKey, isRadarFetchSuccess} from "../../contracts";
 import type {
-    ExtraMetricsRecord,
-    FetchBoardRequest,
-    FetchBookReviewsRequest,
-    FetchChapterCommentsRequest,
-    FetchChapterRequest,
-    FetchedBoardEntry,
+    ChapterParagraph,
+    ChapterTocItem,
+    FetchChapterOptions,
     FetchedBoardPayload,
-    FetchedBookReviewsPayload,
-    FetchedChapterCommentsPayload,
+    FetchedBookReviewsBundle,
+    FetchedChapterCommentsBundle,
     FetchedChapterPayload,
-    FetchedParagraphCommentsPayload,
-    FetchedTocPayload,
-    FetchParagraphCommentsRequest,
-    FetchQualityReport,
-    NormalizedRedactedComment,
-    NormalizedWorkDetail,
+    MetricDescriptor,
+    NormalizedRankEntry,
+    NormalizedWork,
+    PlatformCapabilities,
     ProviderContext,
     RadarBoardDescriptor,
     RadarFetchOutcome,
-    RadarPlatformProvider,
-    RadarSourceRegistration,
-} from "../shared-types";
+    RadarSourceProvider,
+    RawCommentInput,
+    ReasonCode,
+} from "../../contracts";
+import {detectNonfictionWork} from "../../analytics/nonfiction";
+import {buildFetchedChapterPayload} from "../../corpus/paragraphs";
+import {isRadarError} from "../../errors";
+import {evaluateBoardQuality} from "../../http/drift";
+import {normalizeAuthorName} from "../../manual/parser";
 import {
     buildJjwxcCommentsPageExtractScript,
     buildJjwxcToptenCdpScript,
@@ -31,6 +38,7 @@ import {
 } from "./cdp-scripts";
 import {
     inferJjwxcGenderChannel,
+    JJWXC_ALLOWED_HOSTS,
     JJWXC_APP_CDN_BASICINFO_URL,
     JJWXC_BOARDS,
     JJWXC_CAPABILITIES,
@@ -39,192 +47,153 @@ import {
     JJWXC_ONEBOOK_BASE_URL,
 } from "./descriptors";
 import {
-    buildStructuredChapterParagraphs,
-    createJjwxcDefaultRedactor,
     decodeJjwxcGb18030,
-    detectIsAuthorNoteOnly,
+    mapJjwxcPlatformSentimentTag,
     mergeJjwxcBoardEntryWithDetail,
-    normalizeAuthorKey,
     parseJjwxcAppCdnBasicInfo,
     parseJjwxcChapterHtml,
     parseJjwxcCommentsHtml,
+    parseJjwxcIsoTimestamp,
     parseJjwxcOnebookDetailAndTocHtml,
-    parseJjwxcTimestamp,
     parseJjwxcToptenHtml,
 } from "./parsers";
 
-const DESKTOP_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
 export interface JjwxcProviderOptions {
-    readonly defaultFetch?: ProviderContext["fetch"];
-    readonly defaultClock?: () => number;
-    readonly defaultLocalSalt?: string | Uint8Array;
+    readonly defaultEnrichDetailTopN?: number;
+    readonly defaultDetailTotalLimit?: number;
 }
 
-function computeBoardCompleteness(entries: readonly FetchedBoardEntry[]): Readonly<Record<string, number>> {
-    const total = entries.length;
-    if (total === 0) {
-        return { title: 0, author: 0, category: 0, favorites: 0 };
+function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode {
+    switch (kind) {
+        case "rate-limited":
+        case "challenge":
+            return "rate-limited";
+        case "proxy-unsupported":
+            return "proxy-unsupported";
+        default:
+            return "network-error";
     }
-    const ratioOf = (count: number) => Number((count / total).toFixed(4));
-    return {
-        title: ratioOf(entries.filter((e) => e.work.title.length > 0).length),
-        author: ratioOf(entries.filter((e) => e.work.authorRaw.length > 0).length),
-        category: ratioOf(entries.filter((e) => e.work.mainCategory.length > 0).length),
-        favorites: ratioOf(entries.filter((e) => e.work.favorites !== null).length),
-    };
 }
 
-async function fetchGb18030Html(
-    url: string,
-    ctx: ProviderContext | undefined,
-    fallbackFetch: ProviderContext["fetch"],
-    referer?: string,
-): Promise<
-    | { readonly ok: true; readonly status: number; readonly html: string }
-    | { readonly ok: false; readonly code: "rate_limited" | "network_error"; readonly message: string }
-> {
-    const fetchFn = ctx?.fetch ?? fallbackFetch ?? globalThis.fetch;
-    try {
-        const res = await fetchFn(url, {
-            method: "GET",
-            signal: ctx?.signal,
+function classifyCdpError(error: unknown): {readonly status: "skipped" | "failed" | "cancelled"; readonly code: ReasonCode | null; readonly message: string} {
+    if (isRadarError(error)) {
+        if (error.code === "captcha-timeout") return {status: "skipped", code: "captcha-timeout", message: error.message};
+        if (error.code === "auth-required") return {status: "skipped", code: "auth-required", message: error.message};
+        if (error.code === "cdp-unavailable" || error.code === "cdp-unconfirmed-target") {
+            return {status: "skipped", code: "cdp-unavailable", message: error.message};
+        }
+    }
+    const msg = error instanceof Error ? error.message : String(error);
+    if (/abort|cancel/iu.test(msg)) return {status: "cancelled", code: null, message: msg};
+    return {status: "failed", code: "network-error", message: msg};
+}
+
+export class JjwxcProvider implements RadarSourceProvider {
+    readonly platform = "jjwxc" as const;
+    readonly displayName = "晋江文学城";
+    readonly homepageUrl = JJWXC_HOMEPAGE_URL;
+    readonly primaryHeatMetric = "favorites";
+    readonly metrics: readonly MetricDescriptor[] = JJWXC_METRICS;
+    readonly boards: readonly RadarBoardDescriptor[] = JJWXC_BOARDS;
+    readonly capabilities: PlatformCapabilities = JJWXC_CAPABILITIES;
+
+    private readonly defaultEnrichDetailTopN: number;
+    private readonly defaultDetailTotalLimit: number;
+
+    constructor(options: JjwxcProviderOptions = {}) {
+        this.defaultEnrichDetailTopN = options.defaultEnrichDetailTopN ?? 0;
+        this.defaultDetailTotalLimit = options.defaultDetailTotalLimit ?? 60;
+    }
+
+    private findBoard(boardId: string): RadarBoardDescriptor | undefined {
+        return this.boards.find((b) => b.boardId === boardId || b.aliases?.includes(boardId));
+    }
+
+    private async fetchGb18030Page(
+        url: string,
+        ctx: ProviderContext,
+        referer?: string,
+    ): Promise<{readonly ok: true; readonly html: string} | {readonly ok: false; readonly kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"; readonly message: string}> {
+        const res = await ctx.http.getBytes(url, {
+            signal: ctx.signal,
+            allowedHosts: JJWXC_ALLOWED_HOSTS,
             headers: {
-                "User-Agent": DESKTOP_USER_AGENT,
                 Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "Accept-Language": "zh-CN,zh;q=0.9",
-                ...(referer ? { Referer: referer } : {}),
+                ...(referer ? {Referer: referer} : {}),
             },
         });
-        if (res.status === 403 || res.status === 429 || res.status === 202) {
-            return {
-                ok: false,
-                code: "rate_limited",
-                message: `JJWXC HTTP ${res.status} on ${url}`,
-            };
-        }
         if (!res.ok) {
-            return {
-                ok: false,
-                code: "network_error",
-                message: `JJWXC HTTP ${res.status} on ${url}`,
-            };
+            return {ok: false, kind: res.kind, message: res.message};
         }
-        const buffer = await res.arrayBuffer();
-        const html = decodeJjwxcGb18030(buffer);
-        return { ok: true, status: res.status, html };
-    } catch (err) {
-        return {
-            ok: false,
-            code: "network_error",
-            message: err instanceof Error ? err.message : String(err),
-        };
+        return {ok: true, html: decodeJjwxcGb18030(res.data)};
     }
-}
 
-export function createJjwxcProvider(options?: JjwxcProviderOptions): RadarPlatformProvider {
-    const resolveClock = (ctx?: ProviderContext): number =>
-        (ctx?.clock ?? options?.defaultClock ?? Date.now)();
-
-    const resolveRedactor = (ctx?: ProviderContext) =>
-        ctx?.redactor ?? createJjwxcDefaultRedactor(ctx?.localSalt ?? options?.defaultLocalSalt);
-
-    async function fetchBookDetail(
-        workId: string,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<NormalizedWorkDetail>> {
-        const capturedAt = resolveClock(ctx);
-        const fetchFn = ctx?.fetch ?? options?.defaultFetch ?? globalThis.fetch;
+    async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
         const warnings: string[] = [];
-
-        // 1. 优先请求 app-cdn.jjwxc.net/androidapi/novelbasicinfo（6KB 纯净 UTF-8 JSON）
-        const cdnUrl = `${JJWXC_APP_CDN_BASICINFO_URL}?novelId=${encodeURIComponent(workId)}`;
-        try {
-            const cdnRes = await fetchFn(cdnUrl, {
-                method: "GET",
-                signal: ctx?.signal,
-                headers: {
-                    "User-Agent": DESKTOP_USER_AGENT,
-                    Accept: "application/json, text/plain, */*",
-                },
-            });
-            if (cdnRes.ok) {
-                const jsonText = await cdnRes.text();
-                const parsed = parseJjwxcAppCdnBasicInfo(jsonText, workId, capturedAt);
-                if (parsed) {
-                    return {
-                        status: "ok",
-                        modeUsed: "direct",
-                        quality: {
-                            itemCount: 1,
-                            fieldCompleteness: {
-                                title: 1,
-                                favorites: parsed.favorites !== null ? 1 : 0,
-                                nutritionCount: parsed.nutritionCount !== null ? 1 : 0,
-                                wordCount: parsed.wordCount !== null ? 1 : 0,
-                            },
-                            warnings,
-                        },
-                        data: parsed,
-                    };
-                }
-                warnings.push("app-cdn JSON payload missing required fields; falling back to onebook.php");
-            } else {
-                warnings.push(`app-cdn returned HTTP ${cdnRes.status}; falling back to onebook.php`);
+        const cdnUrl = `${JJWXC_APP_CDN_BASICINFO_URL}?novelId=${encodeURIComponent(platformWorkId)}`;
+        const cdnRes = await ctx.http.getText(cdnUrl, {
+            signal: ctx.signal,
+            allowedHosts: JJWXC_ALLOWED_HOSTS,
+            headers: {Accept: "application/json, text/plain, */*"},
+        });
+        if (cdnRes.ok) {
+            const parsed = parseJjwxcAppCdnBasicInfo(cdnRes.data, platformWorkId);
+            if (parsed !== null) {
+                return {
+                    status: "ok",
+                    modeUsed: "direct",
+                    data: parsed,
+                    warnings,
+                };
             }
-        } catch (err) {
-            warnings.push(
-                `app-cdn request failed (${err instanceof Error ? err.message : String(err)}); falling back to onebook.php`,
-            );
+            warnings.push("app-cdn JSON payload missing required fields; falling back to onebook.php");
+        } else if (cdnRes.kind === "cancelled") {
+            return {status: "cancelled", code: null, message: cdnRes.message, retryableWithCdp: false};
+        } else if (cdnRes.kind === "proxy-unsupported") {
+            return {status: "failed", code: "proxy-unsupported", message: cdnRes.message, retryableWithCdp: false};
+        } else {
+            warnings.push(`app-cdn request failed (${cdnRes.message}); falling back to onebook.php`);
         }
 
-        // 2. 回退 onebook.php（GB18030 解码）
-        const onebookUrl = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(workId)}`;
-        const htmlRes = await fetchGb18030Html(onebookUrl, ctx, options?.defaultFetch);
+        const onebookUrl = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await this.fetchGb18030Page(onebookUrl, ctx, JJWXC_HOMEPAGE_URL);
         if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
-        const { detail } = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, workId, capturedAt);
-        if (!detail) {
+        const {detail} = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, platformWorkId);
+        if (detail === null) {
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
-                message: `Failed to parse JJWXC detail from both app-cdn and onebook.php for novelId=${workId}`,
+                code: "schema-drift",
+                message: `Failed to parse JJWXC book detail for novelId=${platformWorkId}`,
+                retryableWithCdp: true,
             };
         }
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: 1,
-                fieldCompleteness: {
-                    title: 1,
-                    favorites: detail.favorites !== null ? 1 : 0,
-                    nutritionCount: detail.nutritionCount !== null ? 1 : 0,
-                    wordCount: detail.wordCount !== null ? 1 : 0,
-                },
-                warnings,
-            },
             data: detail,
+            warnings,
         };
     }
 
-    async function enrichBoardEntries(
-        entries: readonly FetchedBoardEntry[],
+    private async enrichEntries(
+        entries: readonly NormalizedRankEntry[],
         topPerChannel: number,
         totalLimit: number,
-        ctx?: ProviderContext,
+        ctx: ProviderContext,
     ): Promise<{
-        readonly enrichedEntries: readonly FetchedBoardEntry[];
+        readonly entries: readonly NormalizedRankEntry[];
         readonly plannedCount: number;
         readonly succeededCount: number;
         readonly warnings: readonly string[];
@@ -241,96 +210,89 @@ export function createJjwxcProvider(options?: JjwxcProviderOptions): RadarPlatfo
             }
         }
 
-        const detailMap = new Map<string, NormalizedWorkDetail>();
+        const detailMap = new Map<string, NormalizedWork>();
         const warnings: string[] = [];
-
         for (const id of pickedWorkIds) {
-            if (ctx?.signal?.aborted) break;
-            const detailOutcome = await fetchBookDetail(id, ctx);
-            if ("data" in detailOutcome) {
+            if (ctx.signal.aborted) break;
+            const detailOutcome = await this.fetchBookDetail(id, ctx);
+            if (isRadarFetchSuccess(detailOutcome)) {
                 detailMap.set(id, detailOutcome.data);
             } else {
-                warnings.push(`Detail enrichment skipped for novelId=${id}: ${detailOutcome.code}`);
+                warnings.push(`Detail enrichment skipped for novelId=${id}: ${detailOutcome.code ?? "cancelled"}`);
             }
         }
 
-        const enrichedEntries = entries.map((entry) => {
-            const detail = detailMap.get(entry.work.platformWorkId);
-            return detail ? mergeJjwxcBoardEntryWithDetail(entry, detail) : entry;
-        });
-
         return {
-            enrichedEntries,
+            entries: entries.map((entry) => {
+                const detail = detailMap.get(entry.work.platformWorkId);
+                return detail !== undefined ? mergeJjwxcBoardEntryWithDetail(entry, detail) : entry;
+            }),
             plannedCount: pickedWorkIds.length,
             succeededCount: detailMap.size,
             warnings,
         };
     }
 
-    async function fetchBoardViaCdp(
+    private async fetchBoardViaCdp(
         board: RadarBoardDescriptor,
-        req: FetchBoardRequest,
-        capturedAt: number,
+        ctx: ProviderContext,
         degradedFromDirect: boolean,
-        ctx?: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-        if (!ctx?.cdp) {
+        if (ctx.cdp === undefined || !ctx.allowCdp) {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "cdp_unavailable",
-                message: `CDP session is unavailable for JJWXC board ${board.boardId}`,
+                code: "cdp-unavailable",
+                message: `CDP session unavailable for JJWXC board ${board.boardId}`,
+                retryableWithCdp: true,
             };
         }
 
-        const evalRes = await ctx.cdp.evaluateJson<JjwxcCdpBoardRawResult>({
-            url: board.sourceUrl,
-            expression: buildJjwxcToptenCdpScript(),
-            signal: ctx.signal,
-            timeoutMs: ctx.timeoutMs,
-        });
-
-        if (!evalRes.ok) {
-            return {
-                status: evalRes.code === "captcha_timeout" ? "skipped" : "failed",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: evalRes.code,
-                message: evalRes.message,
-            };
+        const url = board.sourceUrl ?? `${JJWXC_HOMEPAGE_URL}/topten.php?orderstr=12&t=0`;
+        let raw: JjwxcCdpBoardRawResult;
+        try {
+            raw = await ctx.cdp.withPage(
+                url,
+                async (page) => await page.evaluateJson<JjwxcCdpBoardRawResult>(buildJjwxcToptenCdpScript(), ctx.signal),
+                {signal: ctx.signal, unattended: ctx.unattended},
+            );
+        } catch (error) {
+            const c = classifyCdpError(error);
+            return {...c, retryableWithCdp: false};
         }
 
-        if (evalRes.value.status === "captcha") {
+        if (raw.status === "captcha") {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "captcha_timeout",
+                code: "captcha-timeout",
                 message: `JJWXC board ${board.boardId} hit captcha challenge in CDP`,
+                retryableWithCdp: false,
             };
         }
-
-        if (evalRes.value.status !== "ok" || evalRes.value.channels.length === 0) {
+        if (raw.status !== "ok" || raw.channels.length === 0) {
             return {
                 status: "failed",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "schema_drift",
-                message: `JJWXC CDP script parsed 0 channels on ${board.sourceUrl}`,
+                code: "schema-drift",
+                message: `JJWXC CDP extracted 0 channels on ${url}`,
+                retryableWithCdp: false,
             };
         }
 
-        let entries: FetchedBoardEntry[] = [];
-        for (const ch of evalRes.value.channels) {
+        const observedMs = ctx.clock.now();
+        const observedAtIso = new Date(observedMs).toISOString();
+        let entries: NormalizedRankEntry[] = [];
+        for (const ch of raw.channels) {
             const genderChannel = inferJjwxcGenderChannel(ch.channelName);
-            for (let idx = 0; idx < ch.books.length; idx++) {
+            for (let idx = 0; idx < ch.books.length; idx += 1) {
                 const b = ch.books[idx]!;
                 const workUid = `jjwxc:${b.novelId}`;
+                const extraMetrics = {
+                    favorites: null,
+                    nutrition_count: null,
+                    platform_score_pts: null,
+                    comment_count: null,
+                    nutrition_per_fav: null,
+                };
                 entries.push({
-                    boardId: board.boardId,
-                    subGenreKey: ch.channelName,
-                    workUid,
-                    rankPos: idx + 1,
-                    primaryMetric: null,
-                    wordCountSnap: null,
-                    metricsSnap: { rank_pos: idx + 1, channel_name: ch.channelName },
                     work: {
                         workUid,
                         platform: "jjwxc",
@@ -338,681 +300,580 @@ export function createJjwxcProvider(options?: JjwxcProviderOptions): RadarPlatfo
                         canonicalWorkId: workUid,
                         title: b.title,
                         authorRaw: b.author,
-                        authorNorm: normalizeAuthorKey(b.author),
+                        authorNorm: normalizeAuthorName(b.author),
                         genderChannel,
                         mainCategory: ch.channelName,
                         subCategory: "",
                         tags: [],
                         stylelabDomain: null,
                         serialStatus: "unknown",
-                        pricingMode: "unknown",
-                        isNonfictionFlag: false,
                         wordCount: null,
                         chapterCount: null,
-                        latestChapterTitle: null,
-                        latestPublishedAt: null,
                         introText: "",
+                        coverUrl: null,
                         sourceUrl: `${JJWXC_ONEBOOK_BASE_URL}?novelid=${b.novelId}`,
-                        coverUrl: "",
-                        readCount: null,
-                        popularityHeat: null,
-                        favorites: null,
-                        monthlyTickets: null,
-                        totalRecommend: null,
-                        nutritionCount: null,
-                        platformScorePts: null,
-                        ratingScore: null,
-                        ratingCount: null,
-                        extraMetrics: { channel_name: ch.channelName },
-                        rightsScope: "private_local_research",
-                        allowOpenRelease: false,
-                        capturedAt,
+                        latestChapterTitle: null,
+                        latestUpdatedAt: null,
+                        isNonfictionFlag: detectNonfictionWork({
+                            title: b.title,
+                            authorRaw: b.author,
+                            mainCategory: ch.channelName,
+                        }).isNonfiction,
+                        primaryMetricKey: board.primaryMetricKey,
+                        primaryMetricValue: null,
+                        extraMetrics,
                     },
+                    boardId: board.boardId,
+                    subGenreKey: ch.channelName,
+                    rankPos: idx + 1,
+                    primaryMetricKey: board.primaryMetricKey,
+                    primaryMetricValue: null,
+                    metricRawText: null,
+                    extraMetrics,
+                    observedAt: observedAtIso,
+                    coveredDepth: ch.books.length,
                 });
             }
         }
 
         const warnings: string[] = [];
-        let isPartial = false;
-        if (req.enrichDetailTopN && req.enrichDetailTopN > 0) {
-            const enriched = await enrichBoardEntries(
-                entries,
-                req.enrichDetailTopN,
-                req.detailTotalLimit ?? 100,
-                ctx,
-            );
-            entries = [...enriched.enrichedEntries];
+        const enrichTopN = ctx.budget.enrichDetailTopN ?? this.defaultEnrichDetailTopN;
+        let enrichIncomplete = false;
+        if (enrichTopN > 0) {
+            const enriched = await this.enrichEntries(entries, enrichTopN, Math.min(ctx.budget.maxItems, this.defaultDetailTotalLimit), ctx);
+            entries = [...enriched.entries];
             warnings.push(...enriched.warnings);
-            if (enriched.succeededCount < enriched.plannedCount) {
-                isPartial = true;
-            }
+            enrichIncomplete = enriched.succeededCount < enriched.plannedCount;
         }
 
+        const payload: FetchedBoardPayload = {
+            boardId: board.boardId,
+            platform: "jjwxc",
+            snapshotDate: ctx.snapshotDate,
+            observedAt: observedAtIso,
+            timezone: ctx.clock.timezone(),
+            sourcePeriodKey: computeSourcePeriodKey(observedMs, board.periodKind, board.resetRule),
+            plannedDepth: board.plannedDepth ?? null,
+            coveredDepth: entries.length,
+            entries,
+            excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
+            sourceUrl: url,
+            metadata: {channel_count: raw.channels.length},
+        };
+
+        const quality = evaluateBoardQuality(payload, {board});
+        if (!quality.ok) {
+            return {
+                status: "failed",
+                code: "schema-drift",
+                message: quality.reason || "JJWXC CDP board failed quality gate",
+                retryableWithCdp: false,
+            };
+        }
+
+        const isPartial = enrichIncomplete || quality.partialMissingFields.length > 0;
         return {
             status: isPartial ? "partial" : "ok",
             modeUsed: "cdp",
-            ...(degradedFromDirect ? { degradedFrom: "direct" as const } : {}),
-            quality: {
-                itemCount: entries.length,
-                fieldCompleteness: computeBoardCompleteness(entries),
-                warnings,
-            },
-            data: {
-                board,
-                capturedAt,
-                entries,
-                excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
-                metadata: {
-                    channel_count: evalRes.value.channels.length,
-                },
-            },
+            ...(degradedFromDirect ? {degradedFrom: "direct" as const} : {}),
+            data: payload,
+            warnings: [...warnings, ...quality.warnings],
+            ...(quality.partialMissingFields.length > 0 ? {partialMissingFields: quality.partialMissingFields} : {}),
         };
     }
 
-    async function fetchBoard(
-        req: FetchBoardRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-        const board = JJWXC_BOARDS.find((b) => b.boardId === req.boardId || b.boardSlug === req.boardId);
-        if (!board) {
+    async fetchBoard(boardId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
+        const board = this.findBoard(boardId);
+        if (board === undefined) {
             return {
                 status: "failed",
-                modeAttempted: [],
-                code: "schema_drift",
-                message: `Unknown JJWXC boardId: ${req.boardId}`,
+                code: "schema-drift",
+                message: `Unknown JJWXC boardId: ${boardId}`,
+                retryableWithCdp: false,
             };
         }
 
-        const capturedAt = resolveClock(ctx);
-        if (ctx?.preferMode === "cdp") {
-            return fetchBoardViaCdp(board, req, capturedAt, false, ctx);
+        if (ctx.preferredMode === "cdp") {
+            return await this.fetchBoardViaCdp(board, ctx, false);
         }
 
-        const htmlRes = await fetchGb18030Html(board.sourceUrl, ctx, options?.defaultFetch, JJWXC_HOMEPAGE_URL);
+        const url = board.sourceUrl ?? `${JJWXC_HOMEPAGE_URL}/topten.php?orderstr=12&t=0`;
+        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
         if (!htmlRes.ok) {
-            if (ctx?.cdp) {
-                return fetchBoardViaCdp(board, req, capturedAt, true, ctx);
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
+            if (htmlRes.kind === "proxy-unsupported") {
+                return {status: "failed", code: "proxy-unsupported", message: htmlRes.message, retryableWithCdp: false};
+            }
+            // 429 显式限流严禁改换另一通道继续加压（radar.data-layer 输出 4）
+            if (htmlRes.kind !== "rate-limited" && ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, ctx, true);
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
-        const parsed = parseJjwxcToptenHtml(htmlRes.html, board, capturedAt);
+        const observedMs = ctx.clock.now();
+        const observedAtIso = new Date(observedMs).toISOString();
+        const parsed = parseJjwxcToptenHtml(htmlRes.html, board, observedAtIso);
         if (parsed.isChallengeOrGate || parsed.entries.length === 0) {
-            if (ctx?.cdp) {
-                return fetchBoardViaCdp(board, req, capturedAt, true, ctx);
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, ctx, true);
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: parsed.isChallengeOrGate ? "rate_limited" : "schema_drift",
+                code: parsed.isChallengeOrGate ? "rate-limited" : "schema-drift",
                 message: parsed.isChallengeOrGate
                     ? `JJWXC ${board.boardId} hit security gate in direct mode`
-                    : `JJWXC ${board.boardId} parsed 0 entries (possible DOM schema drift)`,
+                    : `JJWXC ${board.boardId} parsed 0 entries`,
+                retryableWithCdp: true,
             };
         }
 
-        let entries: readonly FetchedBoardEntry[] = parsed.entries;
+        let entries = [...parsed.entries];
         const warnings = [...parsed.warnings];
-        let isPartial = false;
-
-        if (req.enrichDetailTopN && req.enrichDetailTopN > 0) {
-            const enriched = await enrichBoardEntries(
-                entries,
-                req.enrichDetailTopN,
-                req.detailTotalLimit ?? 100,
-                ctx,
-            );
-            entries = enriched.enrichedEntries;
+        const enrichTopN = ctx.budget.enrichDetailTopN ?? this.defaultEnrichDetailTopN;
+        let enrichIncomplete = false;
+        if (enrichTopN > 0) {
+            const enriched = await this.enrichEntries(entries, enrichTopN, Math.min(ctx.budget.maxItems, this.defaultDetailTotalLimit), ctx);
+            entries = [...enriched.entries];
             warnings.push(...enriched.warnings);
-            if (enriched.succeededCount < enriched.plannedCount) {
-                isPartial = true;
-            }
+            enrichIncomplete = enriched.succeededCount < enriched.plannedCount;
         }
 
-        const quality: FetchQualityReport = {
-            itemCount: entries.length,
-            fieldCompleteness: computeBoardCompleteness(entries),
-            warnings,
+        const payload: FetchedBoardPayload = {
+            boardId: board.boardId,
+            platform: "jjwxc",
+            snapshotDate: ctx.snapshotDate,
+            observedAt: observedAtIso,
+            timezone: ctx.clock.timezone(),
+            sourcePeriodKey: computeSourcePeriodKey(observedMs, board.periodKind, board.resetRule),
+            plannedDepth: board.plannedDepth ?? null,
+            coveredDepth: entries.length,
+            entries,
+            excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
+            sourceUrl: url,
+            metadata: {channel_count: parsed.channelCount},
         };
 
+        const quality = evaluateBoardQuality(payload, {board});
+        if (!quality.ok) {
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchBoardViaCdp(board, ctx, true);
+            }
+            return {
+                status: "failed",
+                code: "schema-drift",
+                message: quality.reason || `JJWXC ${board.boardId} failed board quality gate`,
+                retryableWithCdp: true,
+            };
+        }
+
+        const isPartial = enrichIncomplete || (enrichTopN > 0 && quality.partialMissingFields.length > 0) || (ctx.requireFullMetrics === true && quality.partialMissingFields.length > 0);
         return {
             status: isPartial ? "partial" : "ok",
             modeUsed: "direct",
-            quality,
-            data: {
-                board,
-                capturedAt,
-                entries,
-                excludedNonfictionCount: entries.filter((e) => e.work.isNonfictionFlag).length,
-                metadata: {
-                    channel_count: parsed.channelCount,
-                },
-            },
+            data: payload,
+            warnings: [...warnings, ...quality.warnings],
+            ...(quality.partialMissingFields.length > 0 ? {partialMissingFields: quality.partialMissingFields} : {}),
         };
     }
 
-    async function fetchToc(
-        workId: string,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedTocPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(workId)}`;
-        const htmlRes = await fetchGb18030Html(url, ctx, options?.defaultFetch, JJWXC_HOMEPAGE_URL);
+    async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
+        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
         if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
-        const { toc } = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, workId, capturedAt);
-        if (toc.chapters.length === 0) {
+        const {toc} = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, platformWorkId);
+        if (toc.length === 0) {
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
-                message: `Parsed 0 chapters from JJWXC onebook.php for novelId=${workId}`,
+                code: "schema-drift",
+                message: `Parsed 0 chapters from JJWXC onebook.php for novelId=${platformWorkId}`,
+                retryableWithCdp: true,
             };
         }
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: toc.chapters.length,
-                fieldCompleteness: {
-                    chapterId: 1,
-                    chapterTitle: 1,
-                },
-                warnings: [],
-            },
             data: toc,
+            warnings: [],
         };
     }
 
-    async function fetchChapterViaCdp(
-        req: FetchChapterRequest,
-        capturedAt: number,
+    private async fetchChapterViaCdp(
+        platformWorkId: string,
+        chapterId: string,
+        options: FetchChapterOptions,
+        ctx: ProviderContext,
         degradedFromDirect: boolean,
-        ctx?: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
-        if (!ctx?.cdp) {
+        if (ctx.cdp === undefined || !ctx.allowCdp) {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: req.isVip || degradedFromDirect ? "auth_required" : "cdp_unavailable",
-                message: `JJWXC VIP/authenticated chapter ${req.chapterId} requires an active logged-in CDP session`,
+                code: options.includeVip || degradedFromDirect ? "auth-required" : "cdp-unavailable",
+                message: `JJWXC VIP/authenticated chapter ${chapterId} requires an active logged-in CDP session`,
+                retryableWithCdp: true,
             };
         }
 
-        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(req.workId)}&chapterid=${encodeURIComponent(req.chapterId)}`;
-        const evalRes = await ctx.cdp.evaluateJson<JjwxcCdpChapterRawResult>({
-            url,
-            expression: buildJjwxcVipChapterExtractScript(),
-            signal: ctx.signal,
-            timeoutMs: ctx.timeoutMs,
-        });
-
-        if (!evalRes.ok) {
-            return {
-                status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: evalRes.code,
-                message: evalRes.message,
-            };
+        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}&chapterid=${encodeURIComponent(chapterId)}`;
+        let raw: JjwxcCdpChapterRawResult;
+        try {
+            raw = await ctx.cdp.withPage(
+                url,
+                async (page) => await page.evaluateJson<JjwxcCdpChapterRawResult>(buildJjwxcVipChapterExtractScript(), ctx.signal),
+                {signal: ctx.signal, unattended: ctx.unattended},
+            );
+        } catch (error) {
+            const c = classifyCdpError(error);
+            return {...c, retryableWithCdp: false};
         }
 
-        const raw = evalRes.value;
         if (raw.status === "captcha") {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "captcha_timeout",
+                code: "captcha-timeout",
                 message: raw.message ?? "JJWXC chapter hit captcha in CDP",
+                retryableWithCdp: false,
             };
         }
-        if (raw.status === "auth_required") {
+        if (raw.status === "auth_required" || raw.status === "locked") {
             return {
                 status: "skipped",
-                modeAttempted: degradedFromDirect ? ["direct", "cdp"] : ["cdp"],
-                code: "auth_required",
-                message: raw.message ?? "JJWXC VIP chapter requires user login and purchase",
+                code: "auth-required",
+                message: raw.message ?? `JJWXC chapter ${chapterId} is locked or requires VIP purchase`,
+                retryableWithCdp: false,
             };
         }
 
-        const workUid = `jjwxc:${req.workId}`;
-        const isLocked = raw.status === "locked";
-        const effectiveParas = isLocked ? [] : raw.paragraphs;
-        const { bodyText, paragraphs, contentSha256 } = buildStructuredChapterParagraphs(
-            workUid,
-            req.chapterId,
-            effectiveParas,
-        );
-        const chapterTitle = raw.chapterTitle || `第${req.chapterIndex ?? req.chapterId}章`;
-        const charCount = bodyText.length;
-
-        const payload: FetchedChapterPayload = {
-            workUid,
-            platform: "jjwxc",
-            platformWorkId: req.workId,
-            chapterId: req.chapterId,
-            volumeName: req.volumeName ?? "",
-            chapterIndex: req.chapterIndex ?? 1,
-            chapterTitle,
-            isVip: req.isVip ?? true,
-            isLocked,
-            publishedAt: raw.publishedAtText ? parseJjwxcTimestamp(raw.publishedAtText) : null,
-            wordCountReported: raw.wordCountReported,
-            bodyText,
-            authorPsText: raw.authorPsText,
-            isAuthorNoteOnly: detectIsAuthorNoteOnly(chapterTitle, charCount, raw.authorPsText, isLocked),
-            charCount,
-            paragraphCount: paragraphs.length,
-            chapterCommentCount: null,
-            contentSha256,
-            paragraphs,
-            acquisitionMode: "cdp",
-            capturedAt,
-        };
-
-        return {
-            status: "ok",
-            modeUsed: "cdp",
-            ...(degradedFromDirect ? { degradedFrom: "direct" as const } : {}),
-            quality: {
-                itemCount: paragraphs.length,
-                fieldCompleteness: { bodyText: isLocked || charCount > 0 ? 1 : 0 },
-                warnings: isLocked ? ["Chapter is locked on JJWXC"] : [],
-            },
-            data: payload,
-        };
-    }
-
-    async function fetchChapterContent(
-        req: FetchChapterRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
-        const capturedAt = resolveClock(ctx);
-        if (req.isVip || ctx?.preferMode === "cdp") {
-            return fetchChapterViaCdp(req, capturedAt, false, ctx);
-        }
-
-        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(req.workId)}&chapterid=${encodeURIComponent(req.chapterId)}`;
-        const referer = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(req.workId)}`;
-        const htmlRes = await fetchGb18030Html(url, ctx, options?.defaultFetch, referer);
-        if (!htmlRes.ok) {
-            if (ctx?.cdp) {
-                return fetchChapterViaCdp(req, capturedAt, true, ctx);
+        const capturedAtIso = new Date(ctx.clock.now()).toISOString();
+        const isVip = options.includeVip ?? options.expectedAccessTier === "vip_purchased_cdp";
+        try {
+            const payload = buildFetchedChapterPayload({
+                workUid: `jjwxc:${platformWorkId}`,
+                chapterId,
+                chapterIndex: options.chapterIndex ?? 1,
+                volumeName: options.volumeName ?? null,
+                chapterTitle: raw.chapterTitle || options.chapterTitle || `第${String(options.chapterIndex ?? chapterId)}章`,
+                isVip,
+                accessTier: options.expectedAccessTier ?? (isVip ? "vip_purchased_cdp" : "login_free_cdp"),
+                publishedAt: raw.publishedAtText ? parseJjwxcIsoTimestamp(raw.publishedAtText) : null,
+                bodyText: raw.paragraphs.join("\n"),
+                authorPsText: raw.authorPsText,
+                authorNoteSeparation: "native_dom",
+                capturedAt: capturedAtIso,
+            });
+            return {
+                status: "ok",
+                modeUsed: "cdp",
+                ...(degradedFromDirect ? {degradedFrom: "direct" as const} : {}),
+                data: payload,
+                warnings: [],
+            };
+        } catch (error) {
+            if (isRadarError(error) && error.code === "auth-required") {
+                return {status: "skipped", code: "auth-required", message: error.message, retryableWithCdp: false};
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: "schema-drift",
+                message: error instanceof Error ? error.message : String(error),
+                retryableWithCdp: false,
+            };
+        }
+    }
+
+    async fetchChapterContent(
+        platformWorkId: string,
+        chapterId: string,
+        options: FetchChapterOptions,
+        ctx: ProviderContext,
+    ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
+        if (options.expectedAccessTier === "vip_purchased_cdp" || ctx.preferredMode === "cdp") {
+            return await this.fetchChapterViaCdp(platformWorkId, chapterId, options, ctx, false);
+        }
+
+        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}&chapterid=${encodeURIComponent(chapterId)}`;
+        const referer = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await this.fetchGb18030Page(url, ctx, referer);
+        if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
+            if (htmlRes.kind !== "rate-limited" && htmlRes.kind !== "proxy-unsupported" && ctx.cdp !== undefined && ctx.allowCdp) {
+                return await this.fetchChapterViaCdp(platformWorkId, chapterId, options, ctx, true);
+            }
+            return {
+                status: "failed",
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
+        const capturedAtIso = new Date(ctx.clock.now()).toISOString();
         const parsed = parseJjwxcChapterHtml(htmlRes.html, {
-            workId: req.workId,
-            chapterId: req.chapterId,
-            chapterIndex: req.chapterIndex,
-            volumeName: req.volumeName,
-            isVip: req.isVip,
-            acquisitionMode: "direct",
-            capturedAt,
+            workId: platformWorkId,
+            chapterId,
+            chapterIndex: options.chapterIndex,
+            volumeName: options.volumeName,
+            isVip: false,
+            accessTier: "public_free",
+            capturedAtIso,
         });
 
         if (parsed.kind !== "ok") {
-            if (parsed.kind === "auth_required") {
-                if (ctx?.cdp) {
-                    return fetchChapterViaCdp(req, capturedAt, true, ctx);
+            if (parsed.kind === "auth-required") {
+                if (options.includeVip && ctx.cdp !== undefined && ctx.allowCdp) {
+                    return await this.fetchChapterViaCdp(platformWorkId, chapterId, options, ctx, true);
                 }
                 return {
                     status: "skipped",
-                    modeAttempted: ["direct"],
-                    code: "auth_required",
+                    code: "auth-required",
                     message: parsed.message,
+                    retryableWithCdp: true,
                 };
             }
-            if (parsed.kind === "captcha") {
+            if (parsed.kind === "captcha-timeout") {
                 return {
                     status: "skipped",
-                    modeAttempted: ["direct"],
-                    code: "captcha_timeout",
+                    code: "captcha-timeout",
                     message: parsed.message,
+                    retryableWithCdp: true,
                 };
             }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: "schema_drift",
+                code: "schema-drift",
                 message: parsed.message,
+                retryableWithCdp: true,
             };
         }
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: parsed.chapter.paragraphCount,
-                fieldCompleteness: {
-                    bodyText: parsed.chapter.isLocked || parsed.chapter.charCount > 0 ? 1 : 0,
-                },
-                warnings: parsed.chapter.isLocked ? ["Chapter is locked on JJWXC"] : [],
-            },
             data: parsed.chapter,
+            warnings: [],
         };
     }
 
-    async function fetchParagraphComments(
-        _req: FetchParagraphCommentsRequest,
-        _ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedParagraphCommentsPayload>> {
-        return {
-            status: "skipped",
-            modeAttempted: [],
-            code: "platform_chapter_centric",
-            message: "JJWXC web interaction is chapter-thread centric; use fetchChapterComments and fetchBookReviews",
-        };
-    }
-
-    function normalizeCdpRawComments(
+    private mapCdpCommentsToRawInputs(
         rawResult: JjwxcCdpCommentsRawResult,
-        workId: string,
-        defaultChapterId: string | null,
         targetKind: "chapter" | "book_review",
-        capturedAt: number,
-        ctx?: ProviderContext,
-    ): readonly NormalizedRedactedComment[] {
-        const redactor = resolveRedactor(ctx);
-        const workUid = `jjwxc:${workId}`;
-        return rawResult.comments.map((item) => {
-            const redacted = redactor.redact({
-                platform: "jjwxc",
-                rawCommentId: item.rawCommentId,
-                rawText: item.text,
-                rawCreatedAt: item.createdAtText,
-            });
+        defaultChapterId: string | null,
+    ): readonly RawCommentInput[] {
+        return rawResult.comments.map((item): RawCommentInput => {
             const chapterNum = item.chapterNumber ?? defaultChapterId;
-            const extraMeta: ExtraMetricsRecord = {
-                ...(chapterNum !== null ? { chapterNumber: chapterNum } : {}),
-                ...(item.nutritionBottles !== null ? { nutritionBottles: item.nutritionBottles } : {}),
-            };
-            const sentiment =
-                item.rating === null ? null : item.rating > 0 ? "positive" : item.rating === 0 ? "mixed" : "negative";
+            const sentiment = mapJjwxcPlatformSentimentTag(item.rating);
             return {
-                commentUidHash: redacted.commentUidHash,
-                workUid,
-                targetKind,
-                chapterId: chapterNum,
-                paraIndex: null,
-                sampleBucket: item.likeCount >= 5 ? "top_liked" : "recent",
-                textRedacted: redacted.textRedacted,
+                rawCommentId: item.rawCommentId,
+                level: targetKind,
+                text: item.text,
                 likeCount: item.likeCount,
                 replyCount: item.replyCount,
                 isAuthorReply: item.isAuthorReply,
-                rating: item.rating,
-                sentimentBucket: sentiment,
+                ratingRaw: item.rating,
+                ratingScale: item.rating !== null ? 2 : null,
+                platformSentimentTag: sentiment,
+                sentimentSource: sentiment !== null ? "platform_tag" : null,
                 readerProgressChapters:
-                    targetKind === "book_review" && chapterNum !== null && /^\d+$/.test(chapterNum)
+                    targetKind === "book_review" && chapterNum !== null && /^\d+$/u.test(chapterNum)
                         ? Number.parseInt(chapterNum, 10)
                         : null,
-                createdAtBucket: redacted.createdAtBucket,
-                capturedAt,
-                ...(Object.keys(extraMeta).length > 0 ? { extraMeta } : {}),
+                createdAt: item.createdAtText,
+                sourceScope: "full_list",
             };
         });
     }
 
-    async function fetchChapterComments(
-        req: FetchChapterCommentsRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedChapterCommentsPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const workUid = `jjwxc:${req.workId}`;
-        const page = req.page ?? 1;
-        const url =
-            page > 1
-                ? `https://www.jjwxc.net/comment.php?novelid=${encodeURIComponent(req.workId)}&chapterid=${encodeURIComponent(req.chapterId)}&page=${page}`
-                : `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(req.workId)}&chapterid=${encodeURIComponent(req.chapterId)}`;
+    async fetchChapterAndParagraphComments(
+        platformWorkId: string,
+        chapterId: string,
+        _paragraphs: readonly ChapterParagraph[],
+        ctx: ProviderContext,
+    ): Promise<RadarFetchOutcome<FetchedChapterCommentsBundle>> {
+        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}&chapterid=${encodeURIComponent(chapterId)}`;
 
-        if (ctx?.preferMode === "cdp" || (page > 1 && ctx?.cdp)) {
-            if (!ctx.cdp) {
+        if (ctx.preferredMode === "cdp") {
+            if (ctx.cdp === undefined || !ctx.allowCdp) {
                 return {
                     status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: "cdp_unavailable",
-                    message: "CDP session unavailable for JJWXC paginated comments",
+                    code: "cdp-unavailable",
+                    message: "CDP session unavailable for JJWXC chapter comments",
+                    retryableWithCdp: true,
                 };
             }
-            const evalRes = await ctx.cdp.evaluateJson<JjwxcCdpCommentsRawResult>({
-                url,
-                expression: buildJjwxcCommentsPageExtractScript(),
-                signal: ctx.signal,
-                timeoutMs: ctx.timeoutMs,
-            });
-            if (!evalRes.ok) {
+            try {
+                const raw = await ctx.cdp.withPage(
+                    url,
+                    async (page) => await page.evaluateJson<JjwxcCdpCommentsRawResult>(buildJjwxcCommentsPageExtractScript(), ctx.signal),
+                    {signal: ctx.signal, unattended: ctx.unattended},
+                );
+                if (raw.status !== "ok") {
+                    return {
+                        status: "skipped",
+                        code: raw.status === "captcha" ? "captcha-timeout" : "auth-required",
+                        message: `JJWXC comments CDP returned ${raw.status}`,
+                        retryableWithCdp: false,
+                    };
+                }
+                const chapterComments = this.mapCdpCommentsToRawInputs(raw, "chapter", chapterId);
                 return {
-                    status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: evalRes.code,
-                    message: evalRes.message,
-                };
-            }
-            if (evalRes.value.status !== "ok") {
-                return {
-                    status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: evalRes.value.status === "captcha" ? "captcha_timeout" : "auth_required",
-                    message: `JJWXC comments CDP returned ${evalRes.value.status}`,
-                };
-            }
-            const normalized = normalizeCdpRawComments(
-                evalRes.value,
-                req.workId,
-                req.chapterId,
-                "chapter",
-                capturedAt,
-                ctx,
-            );
-            const limited = req.limit ? normalized.slice(0, req.limit) : normalized;
-            return {
-                status: "ok",
-                modeUsed: "cdp",
-                quality: {
-                    itemCount: limited.length,
-                    fieldCompleteness: { textRedacted: 1 },
+                    status: "ok",
+                    modeUsed: "cdp",
+                    data: {
+                        paraCountsVisibility: "unavailable",
+                        paraDetailsVisibility: "unavailable",
+                        chapterCommentsVisibility: raw.hasMore ? "partial" : "complete",
+                        paraSkipReason: "platform-chapter-centric",
+                        totalChapterCommentCount: raw.totalCount ?? chapterComments.length,
+                        chapterComments,
+                        paragraphBundles: [],
+                    },
                     warnings: [],
-                },
-                data: {
-                    workUid,
-                    platform: "jjwxc",
-                    platformWorkId: req.workId,
-                    chapterId: req.chapterId,
-                    totalCount: evalRes.value.totalCount,
-                    hasMore: evalRes.value.hasMore,
-                    capturedAt,
-                    comments: limited,
-                },
-            };
+                };
+            } catch (error) {
+                const c = classifyCdpError(error);
+                return {...c, retryableWithCdp: false};
+            }
         }
 
-        const htmlRes = await fetchGb18030Html(url, ctx, options?.defaultFetch, JJWXC_HOMEPAGE_URL);
+        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
         if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
         const parsed = parseJjwxcCommentsHtml(htmlRes.html, {
-            workId: req.workId,
-            defaultChapterId: req.chapterId,
+            workId: platformWorkId,
+            defaultChapterId: chapterId,
             targetKind: "chapter",
-            capturedAt,
-            redactor: resolveRedactor(ctx),
         });
-        const limited = req.limit ? parsed.comments.slice(0, req.limit) : parsed.comments;
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: limited.length,
-                fieldCompleteness: { textRedacted: 1 },
-                warnings: [],
-            },
             data: {
-                workUid,
-                platform: "jjwxc",
-                platformWorkId: req.workId,
-                chapterId: req.chapterId,
-                totalCount: parsed.totalCount,
-                hasMore: parsed.hasMore,
-                capturedAt,
-                comments: limited,
+                paraCountsVisibility: "unavailable",
+                paraDetailsVisibility: "unavailable",
+                chapterCommentsVisibility: parsed.hasMore ? "partial" : "complete",
+                paraSkipReason: "platform-chapter-centric",
+                totalChapterCommentCount: parsed.totalCount ?? parsed.rawComments.length,
+                chapterComments: parsed.rawComments,
+                paragraphBundles: [],
             },
+            warnings: [],
         };
     }
 
-    async function fetchBookReviews(
-        req: FetchBookReviewsRequest,
-        ctx?: ProviderContext,
-    ): Promise<RadarFetchOutcome<FetchedBookReviewsPayload>> {
-        const capturedAt = resolveClock(ctx);
-        const workUid = `jjwxc:${req.workId}`;
-        const page = req.page ?? 1;
-        const url =
-            page > 1
-                ? `https://www.jjwxc.net/comment.php?novelid=${encodeURIComponent(req.workId)}&page=${page}`
-                : `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(req.workId)}`;
+    async fetchBookReviews(
+        platformWorkId: string,
+        options: {readonly limit?: number},
+        ctx: ProviderContext,
+    ): Promise<RadarFetchOutcome<FetchedBookReviewsBundle>> {
+        const limit = options.limit ?? 20;
+        const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
 
-        if (ctx?.preferMode === "cdp" || (page > 1 && ctx?.cdp)) {
-            if (!ctx.cdp) {
+        if (ctx.preferredMode === "cdp") {
+            if (ctx.cdp === undefined || !ctx.allowCdp) {
                 return {
                     status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: "cdp_unavailable",
+                    code: "cdp-unavailable",
                     message: "CDP session unavailable for JJWXC book reviews",
+                    retryableWithCdp: true,
                 };
             }
-            const evalRes = await ctx.cdp.evaluateJson<JjwxcCdpCommentsRawResult>({
-                url,
-                expression: buildJjwxcCommentsPageExtractScript(),
-                signal: ctx.signal,
-                timeoutMs: ctx.timeoutMs,
-            });
-            if (!evalRes.ok) {
+            try {
+                const raw = await ctx.cdp.withPage(
+                    url,
+                    async (page) => await page.evaluateJson<JjwxcCdpCommentsRawResult>(buildJjwxcCommentsPageExtractScript(), ctx.signal),
+                    {signal: ctx.signal, unattended: ctx.unattended},
+                );
+                if (raw.status !== "ok") {
+                    return {
+                        status: "skipped",
+                        code: raw.status === "captcha" ? "captcha-timeout" : "auth-required",
+                        message: `JJWXC book reviews CDP returned ${raw.status}`,
+                        retryableWithCdp: false,
+                    };
+                }
+                const reviews = this.mapCdpCommentsToRawInputs(raw, "book_review", null).slice(0, limit);
                 return {
-                    status: "skipped",
-                    modeAttempted: ["cdp"],
-                    code: evalRes.code,
-                    message: evalRes.message,
-                };
-            }
-            const normalized = normalizeCdpRawComments(
-                evalRes.value,
-                req.workId,
-                null,
-                "book_review",
-                capturedAt,
-                ctx,
-            );
-            const limited = req.limit ? normalized.slice(0, req.limit) : normalized;
-            return {
-                status: "ok",
-                modeUsed: "cdp",
-                quality: {
-                    itemCount: limited.length,
-                    fieldCompleteness: { textRedacted: 1 },
+                    status: "ok",
+                    modeUsed: "cdp",
+                    data: {
+                        visibility: raw.hasMore ? "partial" : "complete",
+                        totalReviewCount: raw.totalCount ?? reviews.length,
+                        ratingScale: 2,
+                        reviews,
+                    },
                     warnings: [],
-                },
-                data: {
-                    workUid,
-                    platform: "jjwxc",
-                    platformWorkId: req.workId,
-                    totalCount: evalRes.value.totalCount,
-                    hasMore: evalRes.value.hasMore,
-                    capturedAt,
-                    reviews: limited,
-                },
-            };
+                };
+            } catch (error) {
+                const c = classifyCdpError(error);
+                return {...c, retryableWithCdp: false};
+            }
         }
 
-        const htmlRes = await fetchGb18030Html(url, ctx, options?.defaultFetch, JJWXC_HOMEPAGE_URL);
+        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
         if (!htmlRes.ok) {
+            if (htmlRes.kind === "cancelled") {
+                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            }
             return {
                 status: "failed",
-                modeAttempted: ["direct"],
-                code: htmlRes.code,
+                code: mapHttpFailureReason(htmlRes.kind),
                 message: htmlRes.message,
+                retryableWithCdp: htmlRes.kind === "challenge",
             };
         }
 
         const parsed = parseJjwxcCommentsHtml(htmlRes.html, {
-            workId: req.workId,
+            workId: platformWorkId,
             defaultChapterId: null,
             targetKind: "book_review",
-            capturedAt,
-            redactor: resolveRedactor(ctx),
         });
-        const limited = req.limit ? parsed.comments.slice(0, req.limit) : parsed.comments;
+        const reviews = parsed.rawComments.slice(0, limit);
 
         return {
             status: "ok",
             modeUsed: "direct",
-            quality: {
-                itemCount: limited.length,
-                fieldCompleteness: { textRedacted: 1 },
-                warnings: [],
-            },
             data: {
-                workUid,
-                platform: "jjwxc",
-                platformWorkId: req.workId,
-                totalCount: parsed.totalCount,
-                hasMore: parsed.hasMore,
-                capturedAt,
-                reviews: limited,
+                visibility: parsed.hasMore ? "partial" : "complete",
+                totalReviewCount: parsed.totalCount ?? reviews.length,
+                ratingScale: 2,
+                reviews,
             },
+            warnings: [],
         };
     }
-
-    return {
-        platform: "jjwxc",
-        displayName: "晋江文学城",
-        primaryHeatMetric: "favorites",
-        capabilities: JJWXC_CAPABILITIES,
-        listBoards() {
-            return JJWXC_BOARDS;
-        },
-        fetchBoard,
-        fetchBookDetail,
-        fetchToc,
-        fetchChapterContent,
-        fetchParagraphComments,
-        fetchChapterComments,
-        fetchBookReviews,
-    };
 }
 
-/** 晋江文学城统一声明式平台注册描述符 */
-export const JJWXC_SOURCE_REGISTRATION: RadarSourceRegistration<JjwxcProviderOptions> = {
-    platform: "jjwxc",
-    displayName: "晋江文学城",
-    homepageUrl: JJWXC_HOMEPAGE_URL,
-    primaryHeatMetric: "favorites",
-    boards: JJWXC_BOARDS,
-    capabilities: JJWXC_CAPABILITIES,
-    metrics: JJWXC_METRICS,
-    createProvider: createJjwxcProvider,
-};
+export function createJjwxcProvider(options?: JjwxcProviderOptions): JjwxcProvider {
+    return new JjwxcProvider(options);
+}

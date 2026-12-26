@@ -1,44 +1,48 @@
 /**
- * 番茄小说（`fanqie`）三模数据源提供方（radar.data-layer 输出 8、12，radar.corpus 输出 1–3）。
+ * 番茄小说（`fanqie`）三模数据源提供方（docs/specs/radar/data-layer.md 输出 8、12；
+ * docs/specs/radar/content-comments-and-corpus.md 输出 1–4）。
  *
- * 采集路径：
- * - Mode A（直连）：
- *   1. 请求 `/rank/{gender}_{type}_{entryCat}` 解析 `window.__INITIAL_STATE__` 获取 `rankVersion`、分类列表与 `.woff` 字体地址；
- *   2. 下载同源 `.woff`（WOFF 1.0），经 `decodeFanqieWoff1Font` 计算 CFF Type 2 轮廓指纹解码 PUA，
- *      抽取 1 本上榜作品与 `/api/book/info` 明文接口交叉校验一致后落盘字体缓存；
- *   3. 请求 `/api/rank/category/list` 获取各分类作品，任何残留未映射 PUA 的条目自动回退 `/api/book/info` 明文补齐，
- *      仍含密文则拒绝以乱码入库并记 `radar.font-unmapped`；
- *   4. `/api/book/info` 取详情、`/api/reader/directory/detail` 取分卷目录、`/reader/{itemId}` 取免费章正文并解码 PUA。
- * - Mode B（CDP）：
- *   连接本机 Chrome CDP 提取 `/library/...`（连载中 · ≤30 万字 · 最热排序）潜力新书书库。
+ * 关键不变量：
+ * 1. Mode A 直连分类榜（`perGenreCap: 30`），下载同源 `.woff`（WOFF 1.0）经 CFF Type 2 轮廓指纹解码 PUA；
+ * 2. **双书含署名交叉自检**：必须抽取至少 2 本独立上榜作品请求 `/api/book/info` 明文详情，同时核对解码后的
+ *    **书名与作者署名** 100% 一致后才写入 `fonts/<sha256>.json` 持久缓存；仅 1 本锚点可核对时只作单次内存映射，不落盘；
+ * 3. Web 端段评固定返回 `skipped`（`app-only-skipped`），绝不写伪零段评统计行。
  */
 
+import {materializeDerivedMetrics} from "../contracts";
 import type {
+    ChapterParagraph,
     ChapterTocItem,
+    FetchChapterOptions,
     FetchedBoardPayload,
+    FetchedChapterCommentsBundle,
     FetchedChapterPayload,
     GenderChannel,
     MetricDescriptor,
     NormalizedRankEntry,
     NormalizedWork,
     PlatformCapabilities,
+    ProviderContext,
     RadarBoardDescriptor,
     RadarFetchOutcome,
+    RadarSourceProvider,
+    ReasonCode,
 } from "../contracts";
 import {detectNonfictionWork} from "../analytics/nonfiction";
 import {buildFetchedChapterPayload, cleanChapterHtmlToText} from "../corpus/paragraphs";
+import {isRadarError} from "../errors";
 import {containsCipherCodepoints, stripCipherCodepoints} from "../fonts/qidian-ttf";
 import {
     decodeFanqiePuaText,
     decodeFanqieWoff1Font,
     extractFanqieFontUrlFromHtml,
     isPuaCodepoint,
+    RadarFontCache,
     toFanqieWoff1Url,
     verifyFontMappingWithPlaintext,
 } from "../fonts/woff1-cff";
 import {evaluateBoardQuality} from "../http/drift";
 import {normalizeAuthorName, normalizeSerialStatus, parseChineseCountNumber} from "../manual/parser";
-import type {RadarProviderContext, RadarSourceProvider} from "./types";
 
 const FANQIE_BASE_URL = "https://fanqienovel.com";
 const FANQIE_ALLOWED_HOSTS = [
@@ -56,33 +60,60 @@ export const FANQIE_METRICS: readonly MetricDescriptor[] = [
         key: "read_count",
         label: "在读人数",
         unit: "人",
+        valueKind: "number",
         format: "compact",
+        temporalKind: "rolling_gauge",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: true,
         metricGroup: "fanqie_reads",
-        higherIsBetter: true,
+        allowedOps: ["sort", "median", "quantile", "delta_abs", "delta_pct"],
         description: "番茄小说公开展示的近期活跃在读人数",
     },
     {
         key: "rank_pos_diff",
         label: "名次升降",
         unit: "名",
+        valueKind: "number",
         format: "integer",
+        temporalKind: "rolling_gauge",
+        higherIsBetter: true,
+        precisionKind: "exact",
         primary: false,
         metricGroup: "fanqie_rank_delta",
+        allowedOps: ["sort", "delta_abs"],
+    },
+    {
+        key: "read_density_10k",
+        label: "万字在读密度",
+        unit: "人/万字",
+        valueKind: "number",
+        format: "ratio",
+        temporalKind: "rolling_gauge",
         higherIsBetter: true,
+        precisionKind: "exact",
+        primary: false,
+        metricGroup: "fanqie_density",
+        allowedOps: ["sort", "median", "quantile"],
+        derivedRatio: {
+            numerator: "read_count",
+            denominator: "word_count_10k",
+        },
     },
 ];
 
 export const FANQIE_CAPABILITIES: PlatformCapabilities = {
     boards: "full",
-    library: "cdp_only",
+    newBookLibrary: "cdp-only",
     bookDetail: "full",
     toc: "full",
     freeChapterContent: "full",
-    vipChapterContent: "auth_cdp_only",
-    bookReviews: "cdp_only",
-    chapterComments: "cdp_only",
-    paragraphComments: "app_only_skipped",
+    vipChapterContent: "auth-cdp-only",
+    bookReviews: "cdp-only",
+    chapterComments: "cdp-only",
+    paragraphComments: "app-only-skipped",
+    separatesAuthorNote: false,
+    hasNativeSegmentId: false,
 };
 
 interface FanqieBoardInternalSpec {
@@ -97,17 +128,25 @@ interface FanqieBoardInternalSpec {
 const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     {
         descriptor: {
-            boardId: "fanqie:male_read",
+            boardId: "fanqie:male:read",
             platform: "fanqie",
-            kind: "read",
+            aliases: ["fanqie:male_read"],
+            displayName: "男频阅读榜",
+            endpointKind: "api",
+            boardKind: "rank",
             genderChannel: "male",
-            label: "男频阅读榜",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory", "primaryMetric"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: 30,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/rank/1_2_1141",
+            descriptorVersion: 2,
         },
         genderParam: 1,
         rankMold: 2,
@@ -115,17 +154,26 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
     {
         descriptor: {
-            boardId: "fanqie:male_new",
+            boardId: "fanqie:male:new",
             platform: "fanqie",
-            kind: "new_book",
+            aliases: ["fanqie:male_new"],
+            displayName: "男频新书榜",
+            endpointKind: "api",
+            boardKind: "new_rank",
+            referenceMainBoardId: "fanqie:male:read",
             genderChannel: "male",
-            label: "男频新书榜",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory", "primaryMetric"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: 30,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: true,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/rank/1_1_1141",
+            descriptorVersion: 2,
         },
         genderParam: 1,
         rankMold: 1,
@@ -133,17 +181,25 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
     {
         descriptor: {
-            boardId: "fanqie:female_read",
+            boardId: "fanqie:female:read",
             platform: "fanqie",
-            kind: "read",
+            aliases: ["fanqie:female_read"],
+            displayName: "女频阅读榜",
+            endpointKind: "api",
+            boardKind: "rank",
             genderChannel: "female",
-            label: "女频阅读榜",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory", "primaryMetric"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: 30,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: false,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/rank/0_2_1139",
+            descriptorVersion: 2,
         },
         genderParam: 0,
         rankMold: 2,
@@ -151,17 +207,26 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
     {
         descriptor: {
-            boardId: "fanqie:female_new",
+            boardId: "fanqie:female:new",
             platform: "fanqie",
-            kind: "new_book",
+            aliases: ["fanqie:female_new"],
+            displayName: "女频新书榜",
+            endpointKind: "api",
+            boardKind: "new_rank",
+            referenceMainBoardId: "fanqie:female:read",
             genderChannel: "female",
-            label: "女频新书榜",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory", "primaryMetric"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: 30,
-            defaultMode: "direct",
+            preferredMode: "direct",
             fallbackMode: "cdp",
-            isNewcomerBoard: true,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/rank/0_1_1139",
+            descriptorVersion: 2,
         },
         genderParam: 0,
         rankMold: 1,
@@ -169,17 +234,28 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
     {
         descriptor: {
-            boardId: "fanqie:male_library_300k",
+            boardId: "fanqie:male:library_300k",
             platform: "fanqie",
-            kind: "library",
+            aliases: ["fanqie:male_library_300k"],
+            displayName: "男频连载≤30万字最热书库",
+            endpointKind: "pc",
+            boardKind: "library_new",
+            referenceMainBoardId: "fanqie:male:read",
             genderChannel: "male",
-            label: "男频连载≤30万字最热书库",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["read_count"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: null,
-            defaultMode: "cdp",
+            eligibilityNote: "连载中·≤30万字·最热排序",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: true,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/library/audience1-stat1-count0/page_1?sort=hottes",
+            descriptorVersion: 2,
         },
         genderParam: 1,
         rankMold: 1,
@@ -189,17 +265,28 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
     {
         descriptor: {
-            boardId: "fanqie:female_library_300k",
+            boardId: "fanqie:female:library_300k",
             platform: "fanqie",
-            kind: "library",
+            aliases: ["fanqie:female_library_300k"],
+            displayName: "女频连载≤30万字最热书库",
+            endpointKind: "pc",
+            boardKind: "library_new",
+            referenceMainBoardId: "fanqie:female:read",
             genderChannel: "female",
-            label: "女频连载≤30万字最热书库",
             metricGroup: "fanqie_reads",
             primaryMetricKey: "read_count",
+            requiredFields: ["title", "mainCategory"],
+            optionalFields: ["read_count"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            plannedDepth: 30,
             perGenreCap: null,
-            defaultMode: "cdp",
+            eligibilityNote: "连载中·≤30万字·最热排序",
+            preferredMode: "cdp",
             fallbackMode: null,
-            isNewcomerBoard: true,
+            authLoginUrl: "https://fanqienovel.com/",
+            sourceUrl: "https://fanqienovel.com/library/audience0-stat1-count0/page_1?sort=hottes",
+            descriptorVersion: 2,
         },
         genderParam: 0,
         rankMold: 1,
@@ -209,21 +296,49 @@ const FANQIE_BOARD_SPECS: readonly FanqieBoardInternalSpec[] = [
     },
 ];
 
+export const FANQIE_BOARDS: readonly RadarBoardDescriptor[] = FANQIE_BOARD_SPECS.map((s) => s.descriptor);
+
 export interface FanqieProviderOptions {
     readonly baseUrl?: string;
+    readonly fontCache?: RadarFontCache;
     readonly extraContourDict?: Readonly<Record<string, string>>;
+}
+
+interface PuaBookAnchorSample {
+    readonly bookId: string;
+    readonly rawTitle: string;
+    readonly rawAuthor: string;
+}
+
+function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode | null {
+    switch (kind) {
+        case "cancelled":
+            return null;
+        case "rate-limited":
+            return "rate-limited";
+        case "proxy-unsupported":
+            return "proxy-unsupported";
+        default:
+            return "network-error";
+    }
 }
 
 export function createFanqieProvider(options: FanqieProviderOptions = {}): RadarSourceProvider {
     const baseUrl = (options.baseUrl ?? FANQIE_BASE_URL).replace(/\/$/u, "");
+    const fontCache = options.fontCache;
     const allowedHosts = options.baseUrl !== undefined
         ? [...new Set([...FANQIE_ALLOWED_HOSTS, new URL(baseUrl).hostname])]
         : FANQIE_ALLOWED_HOSTS;
 
+    const findSpec = (boardId: string): FanqieBoardInternalSpec | undefined =>
+        FANQIE_BOARD_SPECS.find(
+            (s) => s.descriptor.boardId === boardId || s.descriptor.aliases?.includes(boardId) === true,
+        );
+
     const fetchPlaintextBookInfo = async (
         bookId: string,
         genderFallback: GenderChannel,
-        ctx: RadarProviderContext,
+        ctx: ProviderContext,
     ): Promise<NormalizedWork | null> => {
         const res = await ctx.http.getJson<{readonly code?: number; readonly data?: Record<string, unknown>}>(
             `${baseUrl}/api/book/info?bookId=${encodeURIComponent(bookId)}`,
@@ -239,12 +354,18 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
         return normalizeFanqiePlaintextBook(res.data.data, bookId, genderFallback, baseUrl);
     };
 
+    /**
+     * 解码番茄 WOFF1 字体并执行双书含署名交叉自检（radar.data-layer 输出 8、验收 3）：
+     * - 至少 2 本独立上榜作品同时核对书名与作者署名 100% 一致时，持久化至 `fonts/<sha256>.json`；
+     * - 仅 1 本锚点通过时仅作单次待验证内存映射，不写持久缓存；
+     * - 任一锚点不一致时拒绝该映射并记录 `radar.font-crosscheck-mismatch`。
+     */
     const resolveFontMappingFromHtml = async (
         html: string,
-        sampleBookForVerification: {readonly bookId: string; readonly rawTitle: string} | null,
+        anchorSamples: readonly PuaBookAnchorSample[],
         genderChannel: GenderChannel,
-        ctx: RadarProviderContext,
-    ): Promise<ReadonlyMap<number, string> | null> => {
+        ctx: ProviderContext,
+    ): Promise<{readonly fontSha256: string; readonly mapping: Map<number, string>; readonly persisted: boolean} | null> => {
         const rawFontUrl = extractFanqieFontUrlFromHtml(html);
         if (rawFontUrl === null) return null;
         const woff1Url = toFanqieWoff1Url(rawFontUrl);
@@ -261,69 +382,83 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
         try {
             decodedFont = decodeFanqieWoff1Font(fontRes.data, options.extraContourDict);
         } catch (err) {
-            ctx.onDiagnostic?.({
-                level: "warn",
-                event: "radar.font-decode-failed",
-                message: "failed to parse Fanqie WOFF1 CFF font",
-                data: {platform: "fanqie", fontUrl: woff1Url, error: err instanceof Error ? err.message : String(err)},
+            ctx.reportDiagnostic("radar.font-decode-failed", {
+                platform: "fanqie",
+                fontUrl: woff1Url,
+                error: err instanceof Error ? err.message : String(err),
             });
             return null;
         }
 
-        const cached = ctx.fontCache?.get(decodedFont.fontSha256);
+        const cached = fontCache?.get(decodedFont.fontSha256);
         if (cached !== undefined && cached !== null) {
-            return cached;
+            return {fontSha256: decodedFont.fontSha256, mapping: new Map(cached), persisted: true};
         }
 
         const workingMapping = new Map(decodedFont.mapping);
+        const verifyAndMaybePersist = async (samples: readonly PuaBookAnchorSample[]): Promise<number | "mismatch"> => {
+            let verifiedCount = 0;
+            const checkedIds = new Set<string>();
+            for (const sample of samples) {
+                if (checkedIds.has(sample.bookId)) continue;
+                checkedIds.add(sample.bookId);
+                if (!hasPuaInString(sample.rawTitle) && !hasPuaInString(sample.rawAuthor)) continue;
 
-        // 双通道交叉自检（radar.data-layer 输出 8）：抽 1 本含 PUA 书名的上榜书请求明文详情核对一致才持久化缓存。
-        if (sampleBookForVerification !== null && hasPuaInString(sampleBookForVerification.rawTitle)) {
-            const plain = await fetchPlaintextBookInfo(sampleBookForVerification.bookId, genderChannel, ctx);
-            if (plain !== null) {
-                // 若存在少量未在种子字典的生僻字但明文长度相等，可按位补齐后再做严格验证。
-                const rawChars = Array.from(sampleBookForVerification.rawTitle.trim());
-                const plainChars = Array.from(plain.title.trim());
-                if (rawChars.length === plainChars.length) {
-                    for (let i = 0; i < rawChars.length; i += 1) {
-                        const cp = rawChars[i]!.codePointAt(0)!;
-                        if (isPuaCodepoint(cp) && !workingMapping.has(cp)) {
-                            workingMapping.set(cp, plainChars[i]!);
-                        }
-                    }
-                }
+                const plain = await fetchPlaintextBookInfo(sample.bookId, genderChannel, ctx);
+                if (plain === null) continue;
 
-                if (verifyFontMappingWithPlaintext(sampleBookForVerification.rawTitle, plain.title, workingMapping)) {
-                    ctx.fontCache?.saveVerified(decodedFont.fontSha256, workingMapping);
-                } else {
-                    ctx.onDiagnostic?.({
-                        level: "warn",
-                        event: "radar.font-crosscheck-mismatch",
-                        message: "Fanqie WOFF1 contour mapping failed plaintext cross-check",
-                        data: {platform: "fanqie", bookId: sampleBookForVerification.bookId, fontSha256: decodedFont.fontSha256},
+                const decTitle = decodeFanqiePuaText(sample.rawTitle, workingMapping);
+                const decAuthor = decodeFanqiePuaText(sample.rawAuthor, workingMapping);
+
+                const titleMatches =
+                    decTitle.unmappedCodepoints.length === 0 &&
+                    decTitle.text.trim() === plain.title.trim() &&
+                    (!hasPuaInString(sample.rawTitle) || verifyFontMappingWithPlaintext(sample.rawTitle, plain.title, workingMapping));
+                const authorMatches =
+                    decAuthor.unmappedCodepoints.length === 0 &&
+                    (sample.rawAuthor.trim() === "" || plain.authorRaw.trim() === "" || decAuthor.text.trim() === plain.authorRaw.trim());
+
+                if (!titleMatches || !authorMatches) {
+                    ctx.reportDiagnostic("radar.font-crosscheck-mismatch", {
+                        platform: "fanqie",
+                        bookId: sample.bookId,
+                        fontSha256: decodedFont.fontSha256,
                     });
-                    return null;
+                    return "mismatch";
                 }
+                verifiedCount += 1;
+                if (verifiedCount >= 2) break;
             }
-        }
+            return verifiedCount;
+        };
 
-        return workingMapping;
+        const checkResult = await verifyAndMaybePersist(anchorSamples);
+        if (checkResult === "mismatch") {
+            return null;
+        }
+        let persisted = false;
+        if (checkResult >= 2) {
+            fontCache?.saveVerified(decodedFont.fontSha256, workingMapping);
+            persisted = true;
+        }
+        return {fontSha256: decodedFont.fontSha256, mapping: workingMapping, persisted};
     };
 
     const provider: RadarSourceProvider = {
         platform: "fanqie",
         displayName: "番茄小说",
+        homepageUrl: FANQIE_BASE_URL,
         primaryHeatMetric: "read_count",
         metrics: FANQIE_METRICS,
-        boards: FANQIE_BOARD_SPECS.map((s) => s.descriptor),
+        boards: FANQIE_BOARDS,
         capabilities: FANQIE_CAPABILITIES,
 
-        async fetchBoard(boardId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-            const spec = FANQIE_BOARD_SPECS.find((s) => s.descriptor.boardId === boardId);
+        async fetchBoard(boardId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
+            const spec = findSpec(boardId);
             if (spec === undefined) {
                 return {
                     status: "failed",
-                    code: "network_error",
+                    code: "schema-drift",
                     message: `unknown Fanqie boardId "${boardId}"`,
                     retryableWithCdp: false,
                 };
@@ -345,10 +480,13 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             });
 
             if (!htmlRes.ok) {
-                const retryable = htmlRes.kind === "challenge" || htmlRes.kind === "http_error";
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
+                const retryable = htmlRes.kind === "challenge" || htmlRes.kind === "http-error";
                 return {
                     status: "failed",
-                    code: htmlRes.kind === "cancelled" ? "cancelled" : htmlRes.kind === "rate_limited" ? "rate_limited" : "network_error",
+                    code: mapHttpFailureReason(htmlRes.kind),
                     message: htmlRes.message,
                     retryableWithCdp: retryable,
                 };
@@ -360,24 +498,24 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             const categories = extractFanqieCategories(state, spec.entryCategoryId);
             const initialBooks = extractFanqieRawBooks(state);
 
-            const sampleForCrossCheck = findFirstPuaBookSample(initialBooks);
-            const fontMapping = await resolveFontMappingFromHtml(
+            const initialSamples = collectPuaBookAnchorSamples(initialBooks, 3);
+            let fontSession = await resolveFontMappingFromHtml(
                 htmlRes.data,
-                sampleForCrossCheck,
+                initialSamples,
                 spec.descriptor.genderChannel,
                 ctx,
             );
 
-            const maxCategories = Math.max(1, ctx.maxCategoriesPerBoard ?? categories.length);
-            const limitPerCat = Math.min(30, Math.max(1, ctx.limitPerCategory ?? 30));
+            const maxCategories = Math.max(1, ctx.budget.maxCategoriesPerBoard ?? categories.length);
+            const limitPerCat = Math.min(30, Math.max(1, ctx.budget.limitPerCategory ?? 30));
             const selectedCategories = categories.slice(0, maxCategories);
 
             const allEntries: NormalizedRankEntry[] = [];
             const warnings: string[] = [];
 
             for (const cat of selectedCategories) {
-                if (ctx.signal?.aborted) {
-                    return {status: "failed", code: "cancelled", message: "cancelled during Fanqie category crawl", retryableWithCdp: false};
+                if (ctx.signal.aborted) {
+                    return {status: "cancelled", code: null, message: "cancelled during Fanqie category crawl", retryableWithCdp: false};
                 }
 
                 let rawBooks: Record<string, unknown>[] = [];
@@ -400,6 +538,22 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                     rawBooks = initialBooks.slice(0, limitPerCat);
                 }
 
+                // 若首屏 SSR 内联作品不足 2 本但分类接口返回了更多含 PUA 的作品，补做双书含署名验证后再落盘缓存
+                if (fontSession !== null && !fontSession.persisted && rawBooks.length >= 2) {
+                    const extraAnchors = collectPuaBookAnchorSamples([...initialBooks, ...rawBooks], 3);
+                    if (extraAnchors.length >= 2) {
+                        const upgraded = await resolveFontMappingFromHtml(
+                            htmlRes.data,
+                            extraAnchors,
+                            spec.descriptor.genderChannel,
+                            ctx,
+                        );
+                        if (upgraded !== null) {
+                            fontSession = upgraded;
+                        }
+                    }
+                }
+
                 for (let idx = 0; idx < rawBooks.length; idx += 1) {
                     const rawBook = rawBooks[idx]!;
                     const normalized = await normalizeFanqieRankBook({
@@ -409,7 +563,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                         boardId: spec.descriptor.boardId,
                         genderChannel: spec.descriptor.genderChannel,
                         baseUrl,
-                        fontMapping,
+                        fontMapping: fontSession?.mapping ?? null,
                         fetchPlaintextBookInfo,
                         ctx,
                     });
@@ -421,11 +575,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                 }
             }
 
-            const quality = evaluateBoardQuality(allEntries, {
-                minEntries: 1,
-                requireCategory: true,
-                requirePrimaryMetric: true,
-            });
+            const quality = evaluateBoardQuality(allEntries, {board: spec.descriptor});
             if (!quality.ok) {
                 return {
                     status: "failed",
@@ -442,19 +592,22 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                     boardId: spec.descriptor.boardId,
                     platform: "fanqie",
                     snapshotDate: ctx.snapshotDate,
+                    plannedDepth: limitPerCat * selectedCategories.length,
+                    coveredDepth: allEntries.reduce((m, e) => Math.max(m, e.rankPos), 0),
                     entries: allEntries,
                     sourceUrl: entryUrl,
+                    metadata: rankVersion !== "" ? {rank_version: rankVersion} : undefined,
                 },
                 warnings: [...warnings, ...quality.warnings],
             };
         },
 
-        async fetchBookDetail(platformWorkId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
+        async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
             const plain = await fetchPlaintextBookInfo(platformWorkId, "mixed", ctx);
             if (plain === null) {
                 return {
                     status: "failed",
-                    code: "network_error",
+                    code: "network-error",
                     message: `failed to fetch Fanqie /api/book/info for bookId ${platformWorkId}`,
                     retryableWithCdp: true,
                 };
@@ -462,7 +615,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             return {status: "ok", modeUsed: "direct", data: plain, warnings: []};
         },
 
-        async fetchToc(platformWorkId: string, ctx: RadarProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
+        async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
             const url = `${baseUrl}/api/reader/directory/detail?bookId=${encodeURIComponent(platformWorkId)}`;
             const res = await ctx.http.getJson<{
                 readonly code?: number;
@@ -473,9 +626,12 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             }>(url, {headers: {Referer: `${baseUrl}/page/${encodeURIComponent(platformWorkId)}`}, allowedHosts, signal: ctx.signal});
 
             if (!res.ok || res.data?.code !== 0) {
+                if (!res.ok && res.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: res.message, retryableWithCdp: false};
+                }
                 return {
                     status: "failed",
-                    code: !res.ok && res.kind === "cancelled" ? "cancelled" : "network_error",
+                    code: !res.ok ? mapHttpFailureReason(res.kind) : "network-error",
                     message: !res.ok ? res.message : "Fanqie directory API returned non-zero code",
                     retryableWithCdp: true,
                 };
@@ -517,7 +673,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             }
 
             if (items.length === 0) {
-                return {status: "failed", code: "schema_drift", message: "Fanqie directory detail returned 0 chapters", retryableWithCdp: true};
+                return {status: "failed", code: "schema-drift", message: "Fanqie directory detail returned 0 chapters", retryableWithCdp: true};
             }
             return {status: "ok", modeUsed: "direct", data: items, warnings: []};
         },
@@ -525,8 +681,8 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
         async fetchChapterContent(
             platformWorkId: string,
             chapterId: string,
-            chapterOpts: {readonly chapterIndex?: number; readonly chapterTitle?: string; readonly volumeName?: string | null; readonly includeVip?: boolean},
-            ctx: RadarProviderContext,
+            chapterOpts: FetchChapterOptions,
+            ctx: ProviderContext,
         ): Promise<RadarFetchOutcome<FetchedChapterPayload>> {
             const readerUrl = `${baseUrl}/reader/${encodeURIComponent(chapterId)}`;
             const htmlRes = await ctx.http.getText(readerUrl, {
@@ -535,9 +691,12 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                 signal: ctx.signal,
             });
             if (!htmlRes.ok) {
+                if (htmlRes.kind === "cancelled") {
+                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                }
                 return {
                     status: "failed",
-                    code: htmlRes.kind === "cancelled" ? "cancelled" : "network_error",
+                    code: mapHttpFailureReason(htmlRes.kind),
                     message: htmlRes.message,
                     retryableWithCdp: true,
                 };
@@ -555,7 +714,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             if (rawHtmlContent === "") {
                 return {
                     status: "skipped",
-                    code: "auth_required",
+                    code: "auth-required",
                     message: "chapter content is empty or locked behind login/app gate",
                     retryableWithCdp: true,
                 };
@@ -563,26 +722,26 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
 
             let rawText = cleanChapterHtmlToText(rawHtmlContent);
             if (hasPuaInString(rawText)) {
-                const mapping = await resolveFontMappingFromHtml(htmlRes.data, null, "mixed", ctx);
-                if (mapping === null) {
+                const fontSession = await resolveFontMappingFromHtml(htmlRes.data, [], "mixed", ctx);
+                if (fontSession === null) {
+                    ctx.reportDiagnostic("radar.font-unmapped", {platform: "fanqie", chapterId});
                     return {
                         status: "failed",
-                        code: "font_unmapped",
+                        code: "schema-drift",
                         message: "Fanqie chapter contains PUA characters and WOFF1 font could not be decoded",
                         retryableWithCdp: true,
                     };
                 }
-                const decoded = decodeFanqiePuaText(rawText, mapping);
+                const decoded = decodeFanqiePuaText(rawText, fontSession.mapping);
                 if (decoded.unmappedCodepoints.length > 0) {
-                    ctx.onDiagnostic?.({
-                        level: "warn",
-                        event: "radar.font-unmapped",
-                        message: "Fanqie chapter contains unmapped PUA codepoints",
-                        data: {chapterId, unmappedCount: decoded.unmappedCodepoints.length},
+                    ctx.reportDiagnostic("radar.font-unmapped", {
+                        platform: "fanqie",
+                        chapterId,
+                        unmappedCount: decoded.unmappedCodepoints.length,
                     });
                     return {
                         status: "failed",
-                        code: "font_unmapped",
+                        code: "schema-drift",
                         message: `Fanqie chapter contains ${String(decoded.unmappedCodepoints.length)} unmapped PUA codepoints`,
                         retryableWithCdp: true,
                     };
@@ -596,17 +755,52 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                 `第${String(chapterOpts.chapterIndex ?? 1)}章`,
             );
 
-            const payload = buildFetchedChapterPayload({
-                workUid: `fanqie:${platformWorkId}`,
-                chapterId,
-                chapterIndex: chapterOpts.chapterIndex ?? 1,
-                volumeName: chapterOpts.volumeName ?? null,
-                chapterTitle: resolvedTitle,
-                isVip: false,
-                bodyText: rawText,
-                authorPsText: null,
-            });
-            return {status: "ok", modeUsed: "direct", data: payload, warnings: []};
+            try {
+                const capturedAt = new Date(ctx.clock.now()).toISOString();
+                const payload = buildFetchedChapterPayload({
+                    workUid: `fanqie:${platformWorkId}`,
+                    chapterId,
+                    chapterIndex: chapterOpts.chapterIndex ?? 1,
+                    volumeName: chapterOpts.volumeName ?? null,
+                    chapterTitle: resolvedTitle,
+                    isVip: false,
+                    rawHtml: rawHtmlContent,
+                    accessTier: "public_free",
+                    bodyText: rawText,
+                    authorPsText: null,
+                    authorNoteSeparation: "none",
+                    capturedAt,
+                    visibility: {
+                        body: {status: "complete", capturedAt, reasonCode: null},
+                        paraCounts: {status: "unavailable", capturedAt, reasonCode: "app-only-skipped"},
+                        paraDetails: {status: "unavailable", capturedAt, reasonCode: "app-only-skipped"},
+                    },
+                });
+                return {status: "ok", modeUsed: "direct", data: payload, warnings: []};
+            } catch (err) {
+                if (isRadarError(err, "auth-required")) {
+                    return {status: "skipped", code: "auth-required", message: err.message, retryableWithCdp: true};
+                }
+                if (isRadarError(err, "incomplete-chapter-excluded")) {
+                    ctx.reportDiagnostic("radar.font-unmapped", {platform: "fanqie", chapterId});
+                    return {status: "failed", code: "schema-drift", message: err.message, retryableWithCdp: false};
+                }
+                throw err;
+            }
+        },
+
+        async fetchChapterAndParagraphComments(
+            _platformWorkId: string,
+            _chapterId: string,
+            _paragraphs: readonly ChapterParagraph[],
+            _ctx: ProviderContext,
+        ): Promise<RadarFetchOutcome<FetchedChapterCommentsBundle>> {
+            return {
+                status: "skipped",
+                code: "app-only-skipped",
+                message: "Fanqie deep paragraph comments are restricted to signed native App APIs",
+                retryableWithCdp: false,
+            };
         },
     };
 
@@ -698,15 +892,21 @@ function extractFanqieRawBooks(state: Record<string, unknown>): Record<string, u
     return [];
 }
 
-function findFirstPuaBookSample(books: readonly Record<string, unknown>[]): {readonly bookId: string; readonly rawTitle: string} | null {
+function collectPuaBookAnchorSamples(books: readonly Record<string, unknown>[], maxSamples: number): readonly PuaBookAnchorSample[] {
+    const samples: PuaBookAnchorSample[] = [];
+    const seenIds = new Set<string>();
     for (const b of books) {
         const bookId = String(b.bookId ?? b.book_id ?? "").trim();
         const rawTitle = String(b.bookName ?? b.book_name ?? "").trim();
-        if (bookId !== "" && rawTitle !== "" && hasPuaInString(rawTitle)) {
-            return {bookId, rawTitle};
+        const rawAuthor = String(b.author ?? b.authorName ?? "").trim();
+        if (bookId === "" || rawTitle === "" || seenIds.has(bookId)) continue;
+        if (hasPuaInString(rawTitle) || hasPuaInString(rawAuthor)) {
+            seenIds.add(bookId);
+            samples.push({bookId, rawTitle, rawAuthor});
+            if (samples.length >= maxSamples) break;
         }
     }
-    return null;
+    return samples;
 }
 
 function parseCategoryV2Tags(rawCategoryV2: unknown): {readonly mainCategory: string; readonly tags: readonly string[]} {
@@ -757,10 +957,15 @@ function normalizeFanqiePlaintextBook(
     const genderRaw = String(data.gender ?? "");
     const genderChannel: GenderChannel = genderRaw === "1" ? "male" : genderRaw === "0" ? "female" : genderFallback;
 
-    const extraMetrics: Record<string, number | string | boolean | null> = {};
-    if (readCount !== null) extraMetrics.read_count = readCount;
+    const baseMetrics: Record<string, number | string | boolean | null> = {};
+    if (readCount !== null) baseMetrics.read_count = readCount;
+    const extraMetrics = materializeDerivedMetrics(FANQIE_METRICS, baseMetrics, wordCount);
 
     const nonfic = detectNonfictionWork({title, introText, authorRaw, mainCategory});
+    const authorIdRaw = data.authorId ?? data.author_id;
+    const platformAuthorId = authorIdRaw !== undefined && authorIdRaw !== null && String(authorIdRaw).trim() !== ""
+        ? String(authorIdRaw).trim()
+        : null;
 
     return {
         workUid: `fanqie:${bookId}`,
@@ -770,6 +975,7 @@ function normalizeFanqiePlaintextBook(
         title: title.slice(0, 200),
         authorRaw: authorRaw.slice(0, 120),
         authorNorm: authorNorm.slice(0, 120),
+        platformAuthorId,
         genderChannel,
         mainCategory: mainCategory.slice(0, 80),
         subCategory: "",
@@ -777,13 +983,15 @@ function normalizeFanqiePlaintextBook(
         stylelabDomain: null,
         serialStatus,
         wordCount,
-        chapterCount: null,
+        chapterCount: typeof data.chapterTotal === "number" ? Math.trunc(data.chapterTotal) : null,
         introText,
         coverUrl: typeof data.thumbUri === "string" && data.thumbUri.startsWith("http") ? data.thumbUri : null,
         sourceUrl: `${baseUrl}/page/${bookId}`,
         latestChapterTitle: typeof data.lastChapterTitle === "string" ? stripCipherCodepoints(data.lastChapterTitle) : null,
         latestUpdatedAt: null,
         isNonfictionFlag: nonfic.isNonfiction,
+        primaryMetricKey: "read_count",
+        primaryMetricValue: readCount,
         extraMetrics,
     };
 }
@@ -796,8 +1004,8 @@ async function normalizeFanqieRankBook(input: {
     readonly genderChannel: GenderChannel;
     readonly baseUrl: string;
     readonly fontMapping: ReadonlyMap<number, string> | null;
-    readonly fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: RadarProviderContext) => Promise<NormalizedWork | null>;
-    readonly ctx: RadarProviderContext;
+    readonly fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: ProviderContext) => Promise<NormalizedWork | null>;
+    readonly ctx: ProviderContext;
 }): Promise<NormalizedRankEntry | null> {
     const {rawBook, fontMapping, ctx} = input;
     const bookId = String(rawBook.bookId ?? rawBook.book_id ?? "").trim();
@@ -829,11 +1037,10 @@ async function normalizeFanqieRankBook(input: {
     const finalTitle = fallbackWork?.title ?? titleDec.text;
     const finalAuthor = fallbackWork?.authorRaw ?? authorDec.text;
     if (finalTitle === "" || containsCipherCodepoints(finalTitle) || containsCipherCodepoints(finalAuthor)) {
-        ctx.onDiagnostic?.({
-            level: "warn",
-            event: "radar.font-unmapped",
-            message: "refused to ingest Fanqie work with undecoded PUA codepoints",
-            data: {platform: "fanqie", bookId, boardId: input.boardId},
+        ctx.reportDiagnostic("radar.font-unmapped", {
+            platform: "fanqie",
+            bookId,
+            boardId: input.boardId,
         });
         return null;
     }
@@ -863,9 +1070,10 @@ async function normalizeFanqieRankBook(input: {
         .replace(/\s+/gu, " ")
         .slice(0, 2000);
 
-    const extraMetrics: Record<string, number | string | boolean | null> = {};
-    if (readCount !== null) extraMetrics.read_count = readCount;
-    if (rankPosDiff !== null) extraMetrics.rank_pos_diff = rankPosDiff;
+    const baseMetrics: Record<string, number | string | boolean | null> = {};
+    if (readCount !== null) baseMetrics.read_count = readCount;
+    if (rankPosDiff !== null) baseMetrics.rank_pos_diff = rankPosDiff;
+    const extraMetrics = materializeDerivedMetrics(FANQIE_METRICS, baseMetrics, wordCount);
 
     const nonfic = detectNonfictionWork({title: finalTitle, introText, authorRaw: finalAuthor, mainCategory});
 
@@ -877,6 +1085,7 @@ async function normalizeFanqieRankBook(input: {
         title: finalTitle.slice(0, 200),
         authorRaw: finalAuthor.slice(0, 120),
         authorNorm: normalizeAuthorName(finalAuthor).slice(0, 120),
+        platformAuthorId: fallbackWork?.platformAuthorId ?? null,
         genderChannel: input.genderChannel,
         mainCategory: mainCategory.slice(0, 80),
         subCategory: "",
@@ -884,13 +1093,15 @@ async function normalizeFanqieRankBook(input: {
         stylelabDomain: null,
         serialStatus,
         wordCount,
-        chapterCount: null,
+        chapterCount: fallbackWork?.chapterCount ?? null,
         introText,
         coverUrl: fallbackWork?.coverUrl ?? null,
         sourceUrl: `${input.baseUrl}/page/${bookId}`,
         latestChapterTitle: fallbackWork?.latestChapterTitle ?? null,
         latestUpdatedAt: null,
         isNonfictionFlag: nonfic.isNonfiction,
+        primaryMetricKey: "read_count",
+        primaryMetricValue: readCount,
         extraMetrics,
     };
 
@@ -915,13 +1126,13 @@ function extractHtmlArticleBlock(html: string): string {
 async function fetchFanqieLibraryViaCdp(
     spec: FanqieBoardInternalSpec,
     baseUrl: string,
-    fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: RadarProviderContext) => Promise<NormalizedWork | null>,
-    ctx: RadarProviderContext,
+    fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: ProviderContext) => Promise<NormalizedWork | null>,
+    ctx: ProviderContext,
 ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
-    if (!ctx.allowCdp || ctx.cdp === undefined || ctx.cdp === null) {
+    if (!ctx.allowCdp || ctx.cdp === undefined) {
         return {
             status: "skipped",
-            code: "cdp_unavailable",
+            code: "cdp-unavailable",
             message: "Fanqie library requires Chrome CDP (Mode B), which is disabled or unavailable",
             retryableWithCdp: true,
         };
@@ -939,13 +1150,12 @@ async function fetchFanqieLibraryViaCdp(
             },
             {
                 signal: ctx.signal,
+                unattended: ctx.unattended,
                 contentReadySelector: 'a[href*="/page/"]',
-                onCaptchaWaiting: ctx.onCaptchaWaiting,
-                onCaptchaResolved: ctx.onCaptchaResolved,
             },
         );
 
-        const uniqueIds = [...new Set(bookIds)].slice(0, 30);
+        const uniqueIds = [...new Set(bookIds)].slice(0, Math.min(30, ctx.budget.maxItems));
         const entries: NormalizedRankEntry[] = [];
         for (let idx = 0; idx < uniqueIds.length; idx += 1) {
             const work = await fetchPlaintextBookInfo(uniqueIds[idx]!, spec.descriptor.genderChannel, ctx);
@@ -963,35 +1173,44 @@ async function fetchFanqieLibraryViaCdp(
             });
         }
 
-        const quality = evaluateBoardQuality(entries, {minEntries: 1, requireCategory: true, requirePrimaryMetric: false});
+        const quality = evaluateBoardQuality(entries, {board: spec.descriptor});
         if (!quality.ok) {
             return {status: "failed", code: quality.code, message: quality.reason, retryableWithCdp: false};
         }
 
         return {
-            status: "ok",
+            status: quality.partialMissingFields.length > 0 ? "partial" : "ok",
             modeUsed: "cdp",
             data: {
                 boardId: spec.descriptor.boardId,
                 platform: "fanqie",
                 snapshotDate: ctx.snapshotDate,
+                plannedDepth: 30,
+                coveredDepth: entries.length,
                 entries,
                 sourceUrl: targetUrl,
             },
             warnings: quality.warnings,
+            ...(quality.partialMissingFields.length > 0 ? {partialMissingFields: quality.partialMissingFields} : {}),
         };
     } catch (err) {
+        if (isRadarError(err, "captcha-timeout")) {
+            return {status: "skipped", code: "captcha-timeout", message: err.message, retryableWithCdp: false};
+        }
+        if (isRadarError(err, "cdp-unavailable") || isRadarError(err, "cdp-unconfirmed-target")) {
+            return {status: "skipped", code: "cdp-unavailable", message: err.message, retryableWithCdp: false};
+        }
         const msg = err instanceof Error ? err.message : String(err);
-        const code = /captcha/iu.test(msg) ? "captcha_timeout" : /cdp/iu.test(msg) ? "cdp_unavailable" : "network_error";
-        return {status: code === "cdp_unavailable" ? "skipped" : "failed", code, message: msg, retryableWithCdp: false};
+        const code: ReasonCode = /captcha/iu.test(msg) ? "captcha-timeout" : /cdp/iu.test(msg) ? "cdp-unavailable" : "network-error";
+        return {status: code === "network-error" ? "failed" : "skipped", code, message: msg, retryableWithCdp: false};
     }
 }
 
 async function fetchFanqieRankViaCdp(
     spec: FanqieBoardInternalSpec,
     baseUrl: string,
-    fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: RadarProviderContext) => Promise<NormalizedWork | null>,
-    ctx: RadarProviderContext,
+    fetchPlaintextBookInfo: (bookId: string, gender: GenderChannel, ctx: ProviderContext) => Promise<NormalizedWork | null>,
+    ctx: ProviderContext,
 ): Promise<RadarFetchOutcome<FetchedBoardPayload>> {
     const rankUrl = `${baseUrl}/rank/${String(spec.genderParam)}_${String(spec.rankMold)}_${spec.entryCategoryId}`;
     return fetchFanqieLibraryViaCdp({...spec, libraryUrl: rankUrl}, baseUrl, fetchPlaintextBookInfo, ctx);

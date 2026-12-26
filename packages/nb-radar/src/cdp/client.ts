@@ -1,19 +1,26 @@
 /**
- * 原生 WebSocket Chrome CDP 会话管理与后台静默提取器（radar.data-layer 输出 10、11）。
+ * 原生 WebSocket Chrome CDP 双轨会话管理器（docs/specs/radar/data-layer.md 输出 10、11、失败码 4–8）：
  *
- * 工程与体验准则：
- * 1. 优先非破坏附着本机已有调试端口（`/json/version`），绝不强杀用户主浏览器进程；
- * 2. 未就绪且允许自动拉起时，使用 `<StateRoot>/radar/chrome-profile`（`0700`）启动专用浏览器实例；
- * 3. 默认创建后台标签页（`Target.createTarget({ url, background: true })`）不抢焦点，并在 `finally` 中关闭；
- * 4. 命中人机验证页时立即停止自动刷新，激活该标签页并回调 `onCaptchaWaiting` 通知宿主转入 `waiting` 状态，
- *    等待用户在真实窗口手动完成验证，绝不尝试任何自动化破解或绕过验证码动作。
+ * 1. **双轨端口分离**：
+ *    - `managed_dynamic`（托管专用实例）：以 `--user-data-dir=<StateRoot>/radar/chrome-profile`（`0700`）、
+ *      `--remote-debugging-address=127.0.0.1` 与 **`--remote-debugging-port=0`** 启动本机浏览器，
+ *      直接读取 `<chrome-profile>/DevToolsActivePort` 获取内核分配的动态随机回环端口与 WebSocket 路径，
+ *      100% 避开固定 `9222` 端口冲突且绝不强杀用户主浏览器；
+ *    - `external_attach`（附着已有调试端口）：探测用户显式配置的回环端口 `/json/version`；
+ *      开启 `requireExternalConfirmation` 时，首次连接新目标实例必须经用户确认归属（`confirmExternalTarget`），
+ *      否则以 `cdp-unconfirmed-target` 拒绝；
+ * 2. **无人值守 `0s` 跳过与有人值守挂起协同**：
+ *    - `unattended: true` 时命中人机验证页 `0s` 立即跳过、不开前台焦点，直接抛 `captcha-timeout`；
+ *    - 有人值守会话下激活该标签页并回调 `onCaptchaWaiting`，等待人工完成验证（绝不自动破解或绕过验证码）；
+ * 3. **四态分离状态查询**（`CdpFourStateStatus`）：将端口连接、站点登录、内容阅读权限与验证码状态拆为四项独立布尔/可空状态。
  */
 
 import {spawn} from "node:child_process";
 import type {ChildProcess} from "node:child_process";
-import {chmodSync, mkdirSync} from "node:fs";
+import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync} from "node:fs";
 import {join} from "node:path";
 
+import type {CdpFourStateStatus, RadarCdpPageExecutor, RadarCdpPageSession, RadarCdpWithPageOptions} from "../contracts";
 import {RadarError} from "../errors";
 import {createSystemRadarClock, isAbortError} from "../http/client";
 import type {RadarClock} from "../http/client";
@@ -41,25 +48,19 @@ export interface CdpCaptchaWaitEvent {
     readonly reason: string;
 }
 
-export interface CdpPageSession {
-    navigate(url: string, signal?: AbortSignal): Promise<void>;
-    evaluateJson<T = unknown>(expression: string, signal?: AbortSignal): Promise<T>;
-    activateTab(): Promise<void>;
-}
+export type CdpPageSession = RadarCdpPageSession;
 
-export interface CdpWithPageOptions {
-    readonly signal?: AbortSignal;
-    readonly captchaTimeoutMs?: number;
-    readonly captchaPollIntervalMs?: number;
-    readonly contentReadySelector?: string;
+export interface CdpWithPageOptions extends RadarCdpWithPageOptions {
     readonly onCaptchaWaiting?: (event: CdpCaptchaWaitEvent) => void;
     readonly onCaptchaResolved?: (url: string) => void;
 }
 
 export interface CdpBrowserManagerOptions {
     readonly radarDir: string;
-    readonly endpoint?: string | number;
+    /** 显式传入非 0 端口/URL 时进入 `external_attach` 轨；缺省或 `0` 时走 `managed_dynamic` 动态 `0` 端口轨。 */
+    readonly endpoint?: string | number | null;
     readonly autoLaunch?: boolean;
+    readonly requireExternalConfirmation?: boolean;
     readonly clock?: RadarClock;
     readonly fetch?: typeof globalThis.fetch;
     readonly createWebSocket?: (wsUrl: string) => CdpSocketLike;
@@ -90,21 +91,45 @@ const CAPTCHA_DETECT_SCRIPT = (readySelector: string): string => `JSON.stringify
     return { blocked: false, reason: "" };
 })())`;
 
-export class CdpBrowserManager {
+/** 解析 Chromium `<user-data-dir>/DevToolsActivePort` 文件内容（第 1 行动态端口，第 2 行 WebSocket 路径）。 */
+export function parseDevToolsActivePortFile(content: string): {readonly port: number; readonly wsUrl: string; readonly httpBaseUrl: string} | null {
+    const lines = content.split(/\r?\n/u).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return null;
+    const port = Number(lines[0]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    const rawPath = lines[1] && lines[1].startsWith("/") ? lines[1] : "/devtools/browser";
+    const httpBaseUrl = `http://127.0.0.1:${String(port)}`;
+    const wsUrl = `ws://127.0.0.1:${String(port)}${rawPath}`;
+    return {port, wsUrl, httpBaseUrl};
+}
+
+export class CdpBrowserManager implements RadarCdpPageExecutor {
     private readonly radarDir: string;
-    private endpoint: string | number;
+    private externalEndpoint: string | number | null;
     private autoLaunch: boolean;
+    private requireExternalConfirmation: boolean;
+    private confirmedBrowserSignature: string | null = null;
     private readonly clock: RadarClock;
     private readonly fetchImpl: typeof globalThis.fetch;
     private readonly createWsImpl: (wsUrl: string) => CdpSocketLike;
     private readonly discoverExecImpl: () => string | null;
     private readonly spawnBrowserImpl: (executable: string, args: readonly string[], profileDir: string) => SpawnedBrowserHandle;
     private managedProcess: SpawnedBrowserHandle | null = null;
+    private managedDynamicEndpoint: {readonly port: number; readonly wsUrl: string; readonly httpBaseUrl: string} | null = null;
+    private activeCaptchaUrl: string | null = null;
+    private lastSiteLoggedIn: boolean | null = null;
+    private lastContentAuthorized: boolean | null = null;
 
     constructor(options: CdpBrowserManagerOptions) {
         this.radarDir = options.radarDir;
-        this.endpoint = options.endpoint ?? 9222;
+        if (options.endpoint !== undefined && options.endpoint !== null && options.endpoint !== 0 && options.endpoint !== "") {
+            validateLoopbackCdpEndpoint(options.endpoint);
+            this.externalEndpoint = options.endpoint;
+        } else {
+            this.externalEndpoint = null;
+        }
         this.autoLaunch = options.autoLaunch ?? false;
+        this.requireExternalConfirmation = options.requireExternalConfirmation ?? false;
         this.clock = options.clock ?? createSystemRadarClock();
         this.fetchImpl = options.fetch ?? globalThis.fetch;
         this.createWsImpl = options.createWebSocket ?? ((wsUrl) => new WebSocket(wsUrl) as unknown as CdpSocketLike);
@@ -112,25 +137,122 @@ export class CdpBrowserManager {
         this.spawnBrowserImpl = options.spawnBrowser ?? defaultSpawnBrowser;
     }
 
-    configure(patch: {readonly endpoint?: string | number; readonly autoLaunch?: boolean}): void {
+    configure(patch: {
+        readonly endpoint?: string | number | null;
+        readonly autoLaunch?: boolean;
+        readonly requireExternalConfirmation?: boolean;
+    }): void {
         if (patch.endpoint !== undefined) {
-            validateLoopbackCdpEndpoint(patch.endpoint);
-            this.endpoint = patch.endpoint;
+            if (patch.endpoint === null || patch.endpoint === 0 || patch.endpoint === "") {
+                this.externalEndpoint = null;
+            } else {
+                validateLoopbackCdpEndpoint(patch.endpoint);
+                if (patch.endpoint !== this.externalEndpoint) {
+                    this.confirmedBrowserSignature = null;
+                }
+                this.externalEndpoint = patch.endpoint;
+            }
         }
         if (patch.autoLaunch !== undefined) {
             this.autoLaunch = patch.autoLaunch;
         }
+        if (patch.requireExternalConfirmation !== undefined) {
+            this.requireExternalConfirmation = patch.requireExternalConfirmation;
+        }
     }
 
-    async probeStatus(signal?: AbortSignal): Promise<{readonly endpoint: string; readonly reachable: boolean; readonly browserVersion: string | null; readonly autoLaunchEnabled: boolean}> {
-        const parsed = validateLoopbackCdpEndpoint(this.endpoint);
+    /** 记录用户在通道浮层确认复用当前外部调试端口实例（radar.data-layer 输出 10）。 */
+    async confirmExternalTarget(signal?: AbortSignal): Promise<{readonly confirmed: boolean; readonly browserVersion: string | null}> {
+        if (this.externalEndpoint === null) {
+            return {confirmed: true, browserVersion: null};
+        }
+        const parsed = validateLoopbackCdpEndpoint(this.externalEndpoint);
         const version = await this.tryFetchVersion(parsed.httpBaseUrl, signal);
+        if (version === null) {
+            throw new RadarError("cdp-unavailable", `cannot confirm unreachable CDP endpoint ${parsed.httpBaseUrl}`);
+        }
+        const sig = `${parsed.httpBaseUrl}::${version.Browser ?? "unknown"}`;
+        this.confirmedBrowserSignature = sig;
+        return {confirmed: true, browserVersion: version.Browser ?? null};
+    }
+
+    recordObservationAuthState(state: {readonly siteLoggedIn?: boolean | null; readonly contentAuthorized?: boolean | null}): void {
+        if (state.siteLoggedIn !== undefined) this.lastSiteLoggedIn = state.siteLoggedIn;
+        if (state.contentAuthorized !== undefined) this.lastContentAuthorized = state.contentAuthorized;
+    }
+
+    async probeStatus(signal?: AbortSignal): Promise<CdpFourStateStatus> {
+        if (this.externalEndpoint !== null) {
+            const parsed = validateLoopbackCdpEndpoint(this.externalEndpoint);
+            const version = await this.tryFetchVersion(parsed.httpBaseUrl, signal);
+            const sig = version !== null ? `${parsed.httpBaseUrl}::${version.Browser ?? "unknown"}` : null;
+            const targetConfirmed = !this.requireExternalConfirmation || (sig !== null && this.confirmedBrowserSignature === sig);
+            return {
+                endpoint: parsed.httpBaseUrl,
+                mode: "external_attach",
+                targetConfirmed,
+                reachable: version !== null,
+                browserVersion: version?.Browser ?? null,
+                autoLaunchEnabled: this.autoLaunch,
+                siteLoggedIn: this.lastSiteLoggedIn,
+                contentAuthorized: this.lastContentAuthorized,
+                captchaActive: this.activeCaptchaUrl !== null,
+                captchaUrl: this.activeCaptchaUrl,
+            };
+        }
+
+        if (this.managedProcess !== null && this.managedProcess.isAlive() && this.managedDynamicEndpoint !== null) {
+            const version = await this.tryFetchVersion(this.managedDynamicEndpoint.httpBaseUrl, signal);
+            return {
+                endpoint: this.managedDynamicEndpoint.httpBaseUrl,
+                mode: "managed_dynamic",
+                targetConfirmed: true,
+                reachable: version !== null || this.managedProcess.isAlive(),
+                browserVersion: version?.Browser ?? "Managed Chromium",
+                autoLaunchEnabled: this.autoLaunch,
+                siteLoggedIn: this.lastSiteLoggedIn,
+                contentAuthorized: this.lastContentAuthorized,
+                captchaActive: this.activeCaptchaUrl !== null,
+                captchaUrl: this.activeCaptchaUrl,
+            };
+        }
+
         return {
-            endpoint: parsed.httpBaseUrl,
-            reachable: version !== null,
-            browserVersion: version?.Browser ?? null,
+            endpoint: "managed://127.0.0.1:0",
+            mode: "managed_dynamic",
+            targetConfirmed: true,
+            reachable: false,
+            browserVersion: null,
             autoLaunchEnabled: this.autoLaunch,
+            siteLoggedIn: this.lastSiteLoggedIn,
+            contentAuthorized: this.lastContentAuthorized,
+            captchaActive: this.activeCaptchaUrl !== null,
+            captchaUrl: this.activeCaptchaUrl,
         };
+    }
+
+    /** 拉起或复用专用扫榜 Chrome 在前台标签页打开指定站点登录页（不关闭该登录标签页）。 */
+    async openDedicatedLoginWindow(loginUrl: string, signal?: AbortSignal): Promise<{readonly endpoint: string; readonly targetId: string}> {
+        const wsDebuggerUrl = await this.ensureBrowserDebuggerWsUrl(signal, /* forceManagedLaunch */ true);
+        const rpc = await connectCdpRpc(wsDebuggerUrl, this.createWsImpl, signal);
+        try {
+            const created = await rpc.send<{readonly targetId?: string}>(
+                "Target.createTarget",
+                {url: loginUrl, background: false},
+                undefined,
+                signal,
+            );
+            if (!created.targetId) {
+                throw new RadarError("cdp-unavailable", "CDP Target.createTarget failed to open login tab");
+            }
+            await rpc.send("Target.activateTarget", {targetId: created.targetId}, undefined, signal);
+            return {
+                endpoint: this.managedDynamicEndpoint?.httpBaseUrl ?? wsDebuggerUrl,
+                targetId: created.targetId,
+            };
+        } finally {
+            rpc.close();
+        }
     }
 
     /**
@@ -208,11 +330,14 @@ export class CdpBrowserManager {
             await this.guardCaptchaWithoutBypass(page, url, options);
             return await run(page);
         } finally {
+            if (this.activeCaptchaUrl === url) {
+                this.activeCaptchaUrl = null;
+            }
             if (targetId !== null) {
                 try {
                     await rpc.send("Target.closeTarget", {targetId});
                 } catch {
-                    // 连接已断时忽略标签页回收异常。
+                    // 连接已断时忽略标签页回收异常
                 }
             }
             rpc.close();
@@ -220,22 +345,43 @@ export class CdpBrowserManager {
     }
 
     close(): void {
+        this.activeCaptchaUrl = null;
         if (this.managedProcess !== null) {
             this.managedProcess.kill();
             this.managedProcess = null;
+            this.managedDynamicEndpoint = null;
         }
     }
 
-    private async ensureBrowserDebuggerWsUrl(signal?: AbortSignal): Promise<string> {
-        const parsed = validateLoopbackCdpEndpoint(this.endpoint);
-        const existing = await this.tryFetchVersion(parsed.httpBaseUrl, signal);
-        if (existing?.webSocketDebuggerUrl !== undefined) {
-            const wsParsed = validateLoopbackCdpEndpoint(existing.webSocketDebuggerUrl);
-            if (wsParsed.port > 0) return existing.webSocketDebuggerUrl;
+    private async ensureBrowserDebuggerWsUrl(signal?: AbortSignal, forceManagedLaunch: boolean = false): Promise<string> {
+        if (!forceManagedLaunch && this.externalEndpoint !== null) {
+            const parsed = validateLoopbackCdpEndpoint(this.externalEndpoint);
+            const existing = await this.tryFetchVersion(parsed.httpBaseUrl, signal);
+            if (existing?.webSocketDebuggerUrl !== undefined) {
+                const wsParsed = validateLoopbackCdpEndpoint(existing.webSocketDebuggerUrl);
+                if (wsParsed.port > 0) {
+                    const sig = `${parsed.httpBaseUrl}::${existing.Browser ?? "unknown"}`;
+                    if (this.requireExternalConfirmation && this.confirmedBrowserSignature !== sig) {
+                        throw new RadarError(
+                            "cdp-unconfirmed-target",
+                            `external CDP browser "${existing.Browser ?? "unknown"}" at ${parsed.httpBaseUrl} requires user ownership confirmation before attaching`,
+                            {detail: {endpoint: parsed.httpBaseUrl, browser: existing.Browser ?? null}},
+                        );
+                    }
+                    return existing.webSocketDebuggerUrl;
+                }
+            }
+            if (!this.autoLaunch) {
+                throw new RadarError("cdp-unavailable", `no Chrome CDP endpoint reachable at ${parsed.httpBaseUrl} and autoLaunch is disabled`);
+            }
         }
 
-        if (!this.autoLaunch) {
-            throw new RadarError("cdp-unavailable", `no Chrome CDP endpoint reachable at ${parsed.httpBaseUrl} and autoLaunch is disabled`);
+        if (this.managedProcess !== null && this.managedProcess.isAlive() && this.managedDynamicEndpoint !== null) {
+            return this.managedDynamicEndpoint.wsUrl;
+        }
+
+        if (!forceManagedLaunch && !this.autoLaunch) {
+            throw new RadarError("cdp-unavailable", "managed Chrome CDP is not running and autoLaunch is disabled");
         }
 
         const executable = this.discoverExecImpl();
@@ -248,12 +394,20 @@ export class CdpBrowserManager {
         try {
             chmodSync(profileDir, 0o700);
         } catch {
-            // Windows 文件系统不支持 POSIX chmod 时跳过。
+            // Windows 文件系统不支持 POSIX chmod 时跳过
         }
 
+        const activePortFile = join(profileDir, "DevToolsActivePort");
+        try {
+            rmSync(activePortFile, {force: true});
+        } catch {
+            // 忽略残留文件清理异常
+        }
+
+        // 严格使用 --remote-debugging-port=0 由 OS 动态分配回环空闲端口，彻底消除 9222 端口冲突（radar.data-layer 输出 10）
         const args = [
-            `--remote-debugging-address=127.0.0.1`,
-            `--remote-debugging-port=${String(parsed.port)}`,
+            "--remote-debugging-address=127.0.0.1",
+            "--remote-debugging-port=0",
             `--user-data-dir=${profileDir}`,
             "--no-first-run",
             "--no-default-browser-check",
@@ -263,25 +417,41 @@ export class CdpBrowserManager {
         const spawned = this.spawnBrowserImpl(executable, args, profileDir);
         this.managedProcess = spawned;
 
-        for (let attempt = 0; attempt < 25; attempt += 1) {
+        for (let attempt = 0; attempt < 30; attempt += 1) {
             if (signal?.aborted) {
                 throw new RadarError("cdp-unavailable", "aborted while waiting for dedicated Chrome CDP startup");
             }
             if (!spawned.isAlive()) {
-                throw new RadarError("cdp-unavailable", "spawned Chrome process exited before opening CDP port");
+                throw new RadarError("cdp-unavailable", "spawned Chrome process exited before writing DevToolsActivePort");
             }
-            const probed = await this.tryFetchVersion(parsed.httpBaseUrl, signal);
-            if (probed?.webSocketDebuggerUrl !== undefined) {
-                if (!spawned.isAlive()) {
-                    throw new RadarError("cdp-unavailable", "CDP port responded after spawned Chrome exited (port ownership mismatch)");
+            if (existsSync(activePortFile)) {
+                try {
+                    const rawContent = readFileSync(activePortFile, "utf8");
+                    const parsedActive = parseDevToolsActivePortFile(rawContent);
+                    if (parsedActive !== null) {
+                        if (!spawned.isAlive()) {
+                            throw new RadarError("cdp-unavailable", "DevToolsActivePort appeared after spawned Chrome exited");
+                        }
+                        validateLoopbackCdpEndpoint(parsedActive.wsUrl);
+                        // 若 /json/version 可用则优先取精确 ws URL，否则直接采用 DevToolsActivePort 第二行完整路径
+                        const probed = await this.tryFetchVersion(parsedActive.httpBaseUrl, signal);
+                        const finalWsUrl = probed?.webSocketDebuggerUrl ?? parsedActive.wsUrl;
+                        validateLoopbackCdpEndpoint(finalWsUrl);
+                        this.managedDynamicEndpoint = {
+                            port: parsedActive.port,
+                            wsUrl: finalWsUrl,
+                            httpBaseUrl: parsedActive.httpBaseUrl,
+                        };
+                        return finalWsUrl;
+                    }
+                } catch (err) {
+                    if (err instanceof RadarError) throw err;
                 }
-                validateLoopbackCdpEndpoint(probed.webSocketDebuggerUrl);
-                return probed.webSocketDebuggerUrl;
             }
-            await this.clock.sleep(150, signal);
+            await this.clock.sleep(100, signal);
         }
 
-        throw new RadarError("cdp-unavailable", `timed out waiting for dedicated Chrome CDP at ${parsed.httpBaseUrl}`);
+        throw new RadarError("cdp-unavailable", `timed out waiting for DevToolsActivePort in ${profileDir}`);
     }
 
     private async tryFetchVersion(httpBaseUrl: string, signal?: AbortSignal): Promise<CdpVersionPayload | null> {
@@ -324,8 +494,10 @@ export class CdpBrowserManager {
     }
 
     /**
-     * 验证码安全边界：一旦识别人机验证页，绝不尝试点击、计算或绕过，
-     * 仅激活标签页提示用户本人在浏览器手动完成，并被动轮询页面是否已恢复为业务内容。
+     * 验证码安全边界（radar.data-layer 目标与非目标、输出 4、11）：
+     * - 绝不执行任何自动点击、计算或绕过动作；
+     * - 无人值守模式（`unattended: true`）以 `0s` 立即跳过、绝不激活前台标签页，直接抛 `captcha-timeout`；
+     * - 有人值守模式激活标签页并回调 `onCaptchaWaiting`，被动等待用户本人在窗口中手动完成验证。
      */
     private async guardCaptchaWithoutBypass(
         page: CdpPageSession,
@@ -336,6 +508,11 @@ export class CdpBrowserManager {
         const initial = await page.evaluateJson<{readonly blocked: boolean; readonly reason: string}>(checkScript, options.signal);
         if (!initial?.blocked) return;
 
+        if (options.unattended === true) {
+            throw new RadarError("captcha-timeout", `unattended session skipped CAPTCHA immediately (0s) on ${url}`);
+        }
+
+        this.activeCaptchaUrl = url;
         await page.activateTab();
         options.onCaptchaWaiting?.({url, reason: initial.reason});
 
@@ -352,6 +529,7 @@ export class CdpBrowserManager {
             }
             const next = await page.evaluateJson<{readonly blocked: boolean; readonly reason: string}>(checkScript, options.signal);
             if (!next?.blocked) {
+                this.activeCaptchaUrl = null;
                 options.onCaptchaResolved?.(url);
                 return;
             }

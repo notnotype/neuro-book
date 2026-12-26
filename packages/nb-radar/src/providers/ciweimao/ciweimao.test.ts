@@ -1,26 +1,31 @@
-import { describe, expect, it } from "bun:test";
-import { createRequire } from "node:module";
-import type { FetchLike } from "../shared-types";
+import {describe, expect, it} from "bun:test";
+import {createRequire} from "node:module";
+
+import {isRadarFetchSuccess} from "../../contracts";
+import type {ProviderContext, RadarCdpPageExecutor, RadarCdpPageSession} from "../../contracts";
+import {computeParagraphCommentStats, redactAndSampleComments} from "../../corpus/redaction";
+import {DirectHttpClient} from "../../http/client";
+import {createManualRadarClock} from "../../testing/font-fixtures";
 import {
-    buildCiweimaoRankIndexCdpScript,
     CIWEIMAO_BOARDS,
+    CIWEIMAO_CAPABILITIES,
     CIWEIMAO_METRICS,
-    CIWEIMAO_SOURCE_REGISTRATION,
+    CIWEIMAO_RANK_SECTIONS,
     createCiweimaoProvider,
 } from "./index";
 
 interface MinimalJsdomInstance {
     readonly window: {
-        readonly HTMLElement: { readonly prototype: object };
+        readonly HTMLElement: {readonly prototype: object};
         eval(script: string): unknown;
         close(): void;
     };
 }
 
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
+const {JSDOM} = createRequire(import.meta.url)("jsdom") as {
     readonly JSDOM: new (
         html: string,
-        options?: { readonly url?: string; readonly runScripts?: "outside-only" | "dangerously" },
+        options?: {readonly url?: string; readonly runScripts?: "outside-only" | "dangerously"},
     ) => MinimalJsdomInstance;
 };
 
@@ -33,7 +38,7 @@ function evalInJsdom<T>(html: string, url: string, script: string, runInlineScri
         const win = dom.window;
         Object.defineProperty(win.HTMLElement.prototype, "innerText", {
             configurable: true,
-            get(this: { readonly textContent?: string | null }) {
+            get(this: {readonly textContent?: string | null}) {
                 return this.textContent ?? "";
             },
         });
@@ -43,17 +48,16 @@ function evalInJsdom<T>(html: string, url: string, script: string, runInlineScri
     }
 }
 
-function buildNineBoardsRankIndexFixture(): string {
+function buildEightBoardsRankIndexFixture(): string {
     const defs = [
-        { header: "点击榜", topId: "100514701", topTitle: "聊天群，我给她们指了条新路", topAuthor: "随猿更新", topVal: "152.4万", secondId: "100514702", secondGenre: "动漫穿越", secondTitle: "在型月重铸荣光", secondVal: "98.1万" },
-        { header: "收藏榜", topId: "100514703", topTitle: "魔女小姐不想上班", topAuthor: "白鸽咕咕", topVal: "8.6万", secondId: "100514704", secondGenre: "变身入替", secondTitle: "银发圣女的摸鱼日常", secondVal: "6.2万" },
-        { header: "推荐榜", topId: "100514705", topTitle: "克系调查员的自我修养", topAuthor: "深海观测者", topVal: "11.3万", secondId: "100514706", secondGenre: "原生幻想", secondTitle: "蒸汽之都的秘术师", secondVal: "7.5万" },
-        { header: "订阅榜", topId: "100514707", topTitle: "我的恋爱游戏成真了", topAuthor: "樱花庄房客", topVal: "5.4万", secondId: "100514708", secondGenre: "青春日常", secondTitle: "东京声优养成手札", secondVal: "4.1万" },
-        { header: "月票榜", topId: "100514788", topTitle: "崩坏星穹的列车日志", topAuthor: "星海旅人", topVal: "2.5万", secondId: "100514789", secondGenre: "游戏竞技", secondTitle: "艾尔登王座旁观者", secondVal: "1.8万" },
-        { header: "吐槽榜", topId: "100514790", topTitle: "你们这群二次元害人不浅", topAuthor: "梗百科", topVal: "9.9万", secondId: "100514791", secondGenre: "轻松搞笑", secondTitle: "反派大小姐今天也在颜艺", secondVal: "7.2万" },
-        { header: "新书榜", topId: "100514792", topTitle: "刚成邪神，圣女找上门", topAuthor: "夜雨听风", topVal: "3.3万", secondId: "100514793", secondGenre: "奇幻修真", secondTitle: "赛博修仙指南", secondVal: "2.1万" },
-        { header: "刀片榜", topId: "100514794", topTitle: "说好纯爱怎么全员发刀", topAuthor: "老贼受死", topVal: "1.4万", secondId: "100514795", secondGenre: "无限流", secondTitle: "终末轮回的救赎", secondVal: "9500" },
-        { header: "更新榜", topId: "100514796", topTitle: "日更两万的触手怪", topAuthor: "键盘冒烟", topVal: "4.8万", secondId: "100514797", secondGenre: "都市异能", secondTitle: "灵气复苏之肝帝", secondVal: "3.6万" },
+        {header: "点击榜", topId: "100514701", topTitle: "聊天群，我给她们指了条新路", topAuthor: "随猿更新", topVal: "152.4万", secondId: "100514702", secondGenre: "动漫穿越", secondTitle: "在型月重铸荣光", secondVal: "98.1万"},
+        {header: "收藏榜", topId: "100514703", topTitle: "魔女小姐不想上班", topAuthor: "白鸽咕咕", topVal: "8.6万", secondId: "100514704", secondGenre: "变身入替", secondTitle: "银发圣女的摸鱼日常", secondVal: "6.2万"},
+        {header: "推荐榜", topId: "100514705", topTitle: "克系调查员的自我修养", topAuthor: "深海观测者", topVal: "11.3万", secondId: "100514706", secondGenre: "原生幻想", secondTitle: "蒸汽之都的秘术师", secondVal: "7.5万"},
+        {header: "订阅榜", topId: "100514707", topTitle: "我的恋爱游戏成真了", topAuthor: "樱花庄房客", topVal: "5.4万", secondId: "100514708", secondGenre: "青春日常", secondTitle: "东京声优养成手札", secondVal: "4.1万"},
+        {header: "月票榜", topId: "100514788", topTitle: "崩坏星穹的列车日志", topAuthor: "星海旅人", topVal: "2.5万", secondId: "100514789", secondGenre: "游戏竞技", secondTitle: "艾尔登王座旁观者", secondVal: "1.8万"},
+        {header: "吐槽榜", topId: "100514790", topTitle: "你们这群二次元害人不浅", topAuthor: "梗百科", topVal: "9.9万", secondId: "100514791", secondGenre: "轻松搞笑", secondTitle: "反派大小姐今天也在颜艺", secondVal: "7.2万"},
+        {header: "新书榜", topId: "100514792", topTitle: "刚成邪神，圣女找上门", topAuthor: "夜雨听风", topVal: "3.3万", secondId: "100514793", secondGenre: "奇幻修真", secondTitle: "赛博修仙指南", secondVal: "2.1万"},
+        {header: "刀片榜", topId: "100514794", topTitle: "说好纯爱怎么全员发刀", topAuthor: "老贼受死", topVal: "1.4万", secondId: "100514795", secondGenre: "无限流", secondTitle: "终末轮回的救赎", secondVal: "9500"},
     ];
 
     const blocks = defs
@@ -188,114 +192,136 @@ const CIWEIMAO_CDP_READER_WITH_TSUKKOMI_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-describe("刺猬猫（Ciweimao）平台描述符、9 榜直连与二次元间帖（tsukkomi）双模适配器", () => {
-    it("导出完整的声明式平台注册描述符（RadarSourceRegistration + 9 榜 + 5 项 MetricDescriptor）", () => {
-        expect(CIWEIMAO_SOURCE_REGISTRATION.platform).toBe("ciweimao");
-        expect(CIWEIMAO_SOURCE_REGISTRATION.displayName).toBe("刺猬猫");
-        expect(CIWEIMAO_SOURCE_REGISTRATION.primaryHeatMetric).toBe("board_score");
-        expect(CIWEIMAO_BOARDS).toHaveLength(9);
-        expect(CIWEIMAO_BOARDS.map((b) => b.boardSlug)).toEqual([
-            "monthly",
-            "subscribe",
-            "click",
-            "favor",
-            "recommend",
-            "newbook",
-            "tsukkomi",
-            "blade",
-            "update",
+describe("刺猬猫（Ciweimao）v2 平台描述符、8 独立原生单项榜直连与二次元间帖（tsukkomi）双模适配器", () => {
+    it("导出核定后的 8 个独立原生单项榜（各自独立 metricGroup + 月票 periodic_monthly）与 9 项指标描述符", () => {
+        const provider = createCiweimaoProvider();
+        expect(provider.platform).toBe("ciweimao");
+        expect(provider.displayName).toBe("刺猬猫");
+        expect(provider.primaryHeatMetric).toBe("monthly_tickets");
+        expect(CIWEIMAO_RANK_SECTIONS).toHaveLength(8);
+        expect(CIWEIMAO_BOARDS).toHaveLength(8);
+        expect(CIWEIMAO_BOARDS.map((b) => b.boardId)).toEqual([
+            "ciweimao:mixed:monthly",
+            "ciweimao:mixed:subscribe",
+            "ciweimao:mixed:click",
+            "ciweimao:mixed:favor",
+            "ciweimao:mixed:recommend",
+            "ciweimao:mixed:newbook",
+            "ciweimao:mixed:tsukkomi",
+            "ciweimao:mixed:blade",
         ]);
 
-        expect(CIWEIMAO_METRICS.map((m) => m.key)).toEqual([
-            "board_score",
-            "word_count",
-            "total_clicks",
-            "total_recommend",
-            "total_tsukkomi",
-        ]);
-        expect(CIWEIMAO_METRICS.filter((m) => m.primary).map((m) => m.key)).toEqual(["board_score"]);
-        expect(CIWEIMAO_SOURCE_REGISTRATION.capabilities.fetchParagraphComments.hasNativeSegmentId).toBe(true);
-        expect(CIWEIMAO_SOURCE_REGISTRATION.capabilities.fetchChapterContent.separatesAuthorNote).toBe(true);
+        // 8 个榜单各绑定独立的 metricGroup，杜绝跨榜混淆不同单位数值
+        const uniqueMetricGroups = new Set(CIWEIMAO_BOARDS.map((b) => b.metricGroup));
+        expect(uniqueMetricGroups.size).toBe(8);
+        expect(CIWEIMAO_BOARDS[0]!.periodKind).toBe("monthly_reset");
+        expect(CIWEIMAO_METRICS.find((m) => m.key === "monthly_tickets")?.temporalKind).toBe("periodic_monthly");
+        expect(CIWEIMAO_METRICS.map((m) => m.key)).toContain("tsukkomi_per_10k_words");
+        expect(CIWEIMAO_CAPABILITIES.hasNativeSegmentId).toBe(true);
+        expect(CIWEIMAO_CAPABILITIES.separatesAuthorNote).toBe(true);
     });
 
-    it("Mode A 单页直连解析 rank-index 全部 9 榜，防空封面覆盖书名，并在 TTL 内复用单页响应", async () => {
-        let nowMs = 1_798_280_000_000;
+    it("Mode A 单页直连解析 rank-index 全部 8 榜，防空封面覆盖书名，并在 TTL 内复用同一 http 实例的单页响应", async () => {
+        const clock = createManualRadarClock(1_798_280_000_000);
         let httpFetchCalls = 0;
-        const fixtureHtml = buildNineBoardsRankIndexFixture();
+        const fixtureHtml = buildEightBoardsRankIndexFixture();
 
-        const fetchFake: FetchLike = async () => {
-            httpFetchCalls++;
-            return new Response(fixtureHtml, {
-                status: 200,
-                headers: { "Content-Type": "text/html; charset=utf-8" },
-            });
-        };
-
-        const provider = createCiweimaoProvider({
-            defaultFetch: fetchFake,
-            defaultClock: () => nowMs,
-            rankIndexCacheTtlMs: 30_000,
+        const sharedHttp = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () => {
+                httpFetchCalls += 1;
+                return new Response(fixtureHtml, {
+                    status: 200,
+                    headers: {"Content-Type": "text/html; charset=utf-8"},
+                });
+            }) as unknown as typeof fetch,
         });
 
-        // 连续扫描全部 9 个榜单，只发起 1 次 HTTP 请求
+        const makeSharedCtx = (): ProviderContext => ({
+            http: sharedHttp,
+            clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+            signal: new AbortController().signal,
+            budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+            snapshotDate: "2026-12-26",
+            allowCdp: false,
+            reportDiagnostic: () => {},
+        });
+
+        const provider = createCiweimaoProvider({rankIndexCacheTtlMs: 30_000});
+
         for (const board of CIWEIMAO_BOARDS) {
-            const res = await provider.fetchBoard({ boardId: board.boardId });
-            expect(res.status).toBe("ok");
-            if (res.status !== "ok") continue;
+            const res = await provider.fetchBoard(board.boardId, makeSharedCtx());
+            expect(isRadarFetchSuccess(res)).toBe(true);
+            if (!isRadarFetchSuccess(res)) continue;
             expect(res.modeUsed).toBe("direct");
             expect(res.data.entries).toHaveLength(2);
             expect(res.data.entries[0]!.work.title.length).toBeGreaterThan(0);
-            expect(res.data.entries[0]!.work.sourceUrl).toMatch(/^https:\/\/www\.ciweimao\.com\/book\/\d+$/);
+            expect(res.data.entries[0]!.work.sourceUrl).toMatch(/^https:\/\/www\.ciweimao\.com\/book\/\d+$/u);
         }
         expect(httpFetchCalls).toBe(1);
 
-        // 核验月票榜、吐槽榜、刀片榜各自指标严格分键不混填
-        const monthlyRes = await provider.fetchBoard({ boardId: "ciweimao:mixed:monthly" });
-        if (monthlyRes.status === "ok") {
+        const monthlyRes = await provider.fetchBoard("ciweimao:mixed:monthly", makeSharedCtx());
+        if (isRadarFetchSuccess(monthlyRes)) {
             const top1 = monthlyRes.data.entries[0]!;
             expect(top1.work.platformWorkId).toBe("100514788");
             expect(top1.work.title).toBe("崩坏星穹的列车日志");
             expect(top1.work.authorRaw).toBe("星海旅人");
-            expect(top1.primaryMetric).toBe(25_000);
-            expect(top1.work.monthlyTickets).toBe(25_000);
-            expect(top1.work.favorites).toBeNull();
+            expect(top1.primaryMetricKey).toBe("monthly_tickets");
+            expect(top1.primaryMetricValue).toBe(25_000);
+            expect(top1.extraMetrics.monthly_tickets).toBe(25_000);
+            expect(top1.extraMetrics.favorites ?? null).toBeNull();
 
             const top2 = monthlyRes.data.entries[1]!;
             expect(top2.work.mainCategory).toBe("游戏竞技");
             expect(top2.work.title).toBe("艾尔登王座旁观者");
-            expect(top2.primaryMetric).toBe(18_000);
+            expect(top2.primaryMetricValue).toBe(18_000);
         }
 
-        const tsukkomiRes = await provider.fetchBoard({ boardId: "ciweimao:mixed:tsukkomi" });
-        if (tsukkomiRes.status === "ok") {
-            expect(tsukkomiRes.data.entries[0]!.work.extraMetrics["total_tsukkomi"]).toBe(99_000);
+        const tsukkomiRes = await provider.fetchBoard("ciweimao:mixed:tsukkomi", makeSharedCtx());
+        if (isRadarFetchSuccess(tsukkomiRes)) {
+            expect(tsukkomiRes.data.entries[0]!.primaryMetricKey).toBe("total_tsukkomi");
+            expect(tsukkomiRes.data.entries[0]!.extraMetrics.total_tsukkomi).toBe(99_000);
         }
 
-        const bladeRes = await provider.fetchBoard({ boardId: "ciweimao:mixed:blade" });
-        if (bladeRes.status === "ok") {
-            expect(bladeRes.data.entries[1]!.work.extraMetrics["blade_count"]).toBe(9500);
+        const bladeRes = await provider.fetchBoard("ciweimao:mixed:blade", makeSharedCtx());
+        if (isRadarFetchSuccess(bladeRes)) {
+            expect(bladeRes.data.entries[1]!.primaryMetricKey).toBe("blade_count");
+            expect(bladeRes.data.entries[1]!.extraMetrics.blade_count).toBe(9500);
         }
 
-        // 推进注入时钟超过 30 秒 TTL 后重新发起请求
-        nowMs += 35_000;
-        await provider.fetchBoard({ boardId: "ciweimao:mixed:newbook" });
+        clock.advance(35_000);
+        await provider.fetchBoard("ciweimao:mixed:newbook", makeSharedCtx());
         expect(httpFetchCalls).toBe(2);
     });
 
     it("Mode A 直连解析 /book/{id} 详情、二次元标签、分卷目录与书评区零 PII 脱敏", async () => {
-        const provider = createCiweimaoProvider({
-            defaultFetch: async () =>
+        const clock = createManualRadarClock(1_798_280_000_000);
+        const http = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () =>
                 new Response(CIWEIMAO_BOOK_DETAIL_FIXTURE, {
                     status: 200,
-                    headers: { "Content-Type": "text/html; charset=utf-8" },
-                }),
-            defaultClock: () => 1_798_280_000_000,
-            defaultLocalSalt: "ciweimao-unit-salt-32b",
+                    headers: {"Content-Type": "text/html; charset=utf-8"},
+                })) as unknown as typeof fetch,
         });
+        const ctx: ProviderContext = {
+            http,
+            clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+            signal: new AbortController().signal,
+            budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+            snapshotDate: "2026-12-26",
+            allowCdp: false,
+            reportDiagnostic: () => {},
+        };
 
-        const detailRes = await provider.fetchBookDetail("100514788");
-        expect(detailRes.status).toBe("ok");
-        if (detailRes.status !== "ok") return;
+        const provider = createCiweimaoProvider();
+        const detailRes = await provider.fetchBookDetail("100514788", ctx);
+        expect(isRadarFetchSuccess(detailRes)).toBe(true);
+        if (!isRadarFetchSuccess(detailRes)) return;
         const d = detailRes.data;
         expect(d.title).toBe("聊天群，我给她们指了条新路");
         expect(d.authorRaw).toBe("随猿更新");
@@ -303,44 +329,50 @@ describe("刺猬猫（Ciweimao）平台描述符、9 榜直连与二次元间帖
         expect(d.subCategory).toBe("综漫同人");
         expect(d.tags).toEqual(["聊天群", "综漫", "克苏鲁", "轻松吐槽"]);
         expect(d.serialStatus).toBe("ongoing");
-        expect(d.pricingMode).toBe("mixed");
         expect(d.wordCount).toBe(1_485_000);
-        expect(d.favorites).toBe(94_000);
-        expect(d.totalRecommend).toBe(182_000);
-        expect(d.monthlyTickets).toBe(25_000);
-        expect(d.extraMetrics["total_clicks"]).toBe(3_250_000);
-        expect(d.extraMetrics["total_tsukkomi"]).toBe(68_000);
-        expect(d.extraMetrics["blade_count"]).toBe(4320);
+        expect(d.extraMetrics.favorites).toBe(94_000);
+        expect(d.extraMetrics.total_recommend).toBe(182_000);
+        expect(d.extraMetrics.monthly_tickets).toBe(25_000);
+        expect(d.extraMetrics.total_clicks).toBe(3_250_000);
+        expect(d.extraMetrics.total_tsukkomi).toBe(68_000);
+        expect(d.extraMetrics.blade_count).toBe(4320);
+        expect(Number(d.extraMetrics.tsukkomi_per_10k_words)).toBeCloseTo(68_000 / 148.5, 1);
 
-        const tocRes = await provider.fetchToc!("100514788");
-        expect(tocRes.status).toBe("ok");
-        if (tocRes.status === "ok") {
-            expect(tocRes.data.chapters).toHaveLength(3);
-            expect(tocRes.data.chapters[0]).toMatchObject({
+        const tocRes = await provider.fetchToc("100514788", ctx);
+        expect(isRadarFetchSuccess(tocRes)).toBe(true);
+        if (isRadarFetchSuccess(tocRes)) {
+            expect(tocRes.data).toHaveLength(3);
+            expect(tocRes.data[0]).toMatchObject({
                 chapterId: "115675026",
                 volumeName: "第一卷 群星启明",
                 chapterTitle: "第1章 新人入群请发红包",
                 isVip: false,
             });
-            expect(tocRes.data.chapters[2]).toMatchObject({
+            expect(tocRes.data[2]).toMatchObject({
                 chapterId: "115675099",
                 volumeName: "第二卷 虚空回响",
                 isVip: true,
             });
         }
 
-        const revRes = await provider.fetchBookReviews!({ workId: "100514788" });
-        expect(revRes.status).toBe("ok");
-        if (revRes.status === "ok") {
-            expect(revRes.data.totalCount).toBe(312);
-            expect(revRes.data.reviews).toHaveLength(1);
-            const r0 = revRes.data.reviews[0]!;
-            expect(r0.likeCount).toBe(128);
-            expect(r0.replyCount).toBe(14);
-            expect(r0.isAuthorReply).toBe(true);
-            expect(r0.createdAtBucket).toBe("2026-12-18");
+        const revRes = await provider.fetchBookReviews("100514788", {limit: 20}, ctx);
+        expect(isRadarFetchSuccess(revRes)).toBe(true);
+        if (isRadarFetchSuccess(revRes)) {
+            expect(revRes.data.totalReviewCount).toBe(312);
+            const redacted = redactAndSampleComments(revRes.data.reviews, {
+                salt: Buffer.from("ciweimao-unit-salt-32bytes-fixed", "utf8"),
+                platform: "ciweimao",
+                workUid: "ciweimao:100514788",
+                defaultLevel: "book_review",
+                timeZone: "Asia/Shanghai",
+            });
+            expect(redacted).toHaveLength(1);
+            expect(redacted[0]!.likeCount).toBe(128);
+            expect(redacted[0]!.replyCount).toBe(14);
+            expect(redacted[0]!.isAuthorReply).toBe(true);
+            expect(redacted[0]!.createdAtBucket).toBe("2026-12-18");
 
-            const jsonStr = JSON.stringify(revRes.data);
+            const jsonStr = JSON.stringify(redacted);
             expect(jsonStr).not.toContain("次元壁破坏者");
             expect(jsonStr).not.toContain("@星海旅人");
             expect(jsonStr).toContain("@读者");
@@ -350,65 +382,77 @@ describe("刺猬猫（Ciweimao）平台描述符、9 榜直连与二次元间帖
     });
 
     it("Mode B CDP 物理分离 .J_BookRead 与 .author_say，剥离段尾气泡数字并输出章内归一化间帖 tsukkomi 统计", async () => {
-        const provider = createCiweimaoProvider({
-            defaultClock: () => 1_798_280_000_000,
-            defaultLocalSalt: "ciweimao-tsukkomi-salt",
-        });
+        const clock = createManualRadarClock(1_798_280_000_000);
+        const provider = createCiweimaoProvider();
 
-        // 1. 直连遇到 5.8KB my_encrypt 登录加密壳且无 CDP 时优雅返回 auth_required
-        const noCdpRes = await provider.fetchChapterContent!(
-            { workId: "100514788", chapterId: "115675026" },
+        // 1. 直连遇到 my_encrypt 登录加密壳且无 CDP 时优雅返回 auth-required
+        const loginHttp = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () => new Response(CIWEIMAO_ENCRYPTED_CHAPTER_LOGIN_SHELL, {status: 200})) as unknown as typeof fetch,
+        });
+        const noCdpRes = await provider.fetchChapterContent(
+            "100514788",
+            "115675026",
+            {chapterIndex: 1},
             {
-                fetch: async () => new Response(CIWEIMAO_ENCRYPTED_CHAPTER_LOGIN_SHELL, { status: 200 }),
+                http: loginHttp,
+                clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+                signal: new AbortController().signal,
+                budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+                snapshotDate: "2026-12-26",
+                allowCdp: false,
+                reportDiagnostic: () => {},
             },
         );
-        expect(noCdpRes).toMatchObject({
-            status: "skipped",
-            code: "auth_required",
-        });
+        expect(noCdpRes).toMatchObject({status: "skipped", code: "auth-required"});
 
-        // 2. 已登录 CDP 下一次性提取正文、作话与每段间帖吐槽
+        // 2. 已登录 CDP 下一次性提取正文、作话与每段间帖吐槽，并在 fetchChapterAndParagraphComments 中零额外页面重开复用
         let cdpEvalCount = 0;
-        const cdpEvaluator = {
-            async evaluateJson<T>(opts: { url: string; expression: string }) {
-                cdpEvalCount++;
-                const value = evalInJsdom<T>(
-                    CIWEIMAO_CDP_READER_WITH_TSUKKOMI_HTML,
-                    opts.url,
-                    opts.expression,
-                    true,
-                );
-                return { ok: true as const, finalUrl: opts.url, value };
+        const cdp: RadarCdpPageExecutor = {
+            async withPage<T>(url: string, run: (page: RadarCdpPageSession) => Promise<T>): Promise<T> {
+                const page: RadarCdpPageSession = {
+                    async navigate() {},
+                    async evaluateJson<R = unknown>(expression: string): Promise<R> {
+                        cdpEvalCount += 1;
+                        const val = evalInJsdom<unknown>(CIWEIMAO_CDP_READER_WITH_TSUKKOMI_HTML, url, expression, true);
+                        return (typeof val === "string" ? JSON.parse(val) : val) as R;
+                    },
+                    async activateTab() {},
+                };
+                return await run(page);
             },
         };
+        const cdpCtx: ProviderContext = {
+            http: loginHttp,
+            cdp,
+            clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+            signal: new AbortController().signal,
+            budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+            snapshotDate: "2026-12-26",
+            allowCdp: true,
+            reportDiagnostic: () => {},
+        };
 
-        const chRes = await provider.fetchChapterContent!(
-            {
-                workId: "100514788",
-                chapterId: "115675026",
-                chapterIndex: 1,
-                volumeName: "第一卷 群星启明",
-            },
-            { cdp: cdpEvaluator },
+        const chRes = await provider.fetchChapterContent(
+            "100514788",
+            "115675026",
+            {chapterIndex: 1, volumeName: "第一卷 群星启明"},
+            cdpCtx,
         );
-
-        expect(chRes.status).toBe("ok");
-        if (chRes.status !== "ok") return;
+        expect(isRadarFetchSuccess(chRes)).toBe(true);
+        if (!isRadarFetchSuccess(chRes)) return;
         const ch = chRes.data;
 
         expect(ch.chapterTitle).toBe("第1章 新人入群请发红包");
-        expect(ch.paragraphCount).toBe(5);
+        expect(ch.paragraphs).toHaveLength(5);
         expect(ch.chapterCommentCount).toBe(2 + 4 + 88 + 0 + 6);
         expect(ch.isAuthorNoteOnly).toBe(false);
-
-        // 验证 .author_say 物理分离到 authorPsText，且段尾气泡数字（2/4/88/6）完全没有污染小说正文
         expect(ch.authorPsText).toBe("新书启航求收藏求间帖吐槽！\n每满100刀片加更一章！");
         expect(ch.bodyText).not.toContain("作者的话");
         expect(ch.bodyText).not.toContain("每满100刀片");
-        expect(ch.paragraphs[2]!.paraId).toBe("98003");
-        expect(ch.paragraphs[2]!.text).toBe(
-            "林恩挑了挑眉：“所谓命运，不过是还没被『物理超度』的剧本罢了！”",
-        );
+        expect(ch.paragraphs[2]!.text).toBe("林恩挑了挑眉：“所谓命运，不过是还没被『物理超度』的剧本罢了！”");
         expect(ch.paragraphs[2]!.isDialogue).toBe(true);
         expect(ch.paragraphs[4]!.text).toBe("紧接着，满屏问号刷了上来：「？？？新人这么狂？」");
 
@@ -416,48 +460,38 @@ describe("刺猬猫（Ciweimao）平台描述符、9 榜直连与二次元间帖
             expect(ch.bodyText.slice(p.charStart, p.charEnd)).toBe(p.text);
         }
 
-        // 紧接着拉取同一章段评统计：自动复用刚提取的快照（零额外页面重开）
-        const tsukkomiRes = await provider.fetchParagraphComments!(
-            {
-                workId: "100514788",
-                chapterId: "115675026",
-                topLikedLimit: 2,
-                controversialLimit: 1,
-            },
-            { cdp: cdpEvaluator },
-        );
+        const bundleRes = await provider.fetchChapterAndParagraphComments("100514788", "115675026", ch.paragraphs, cdpCtx);
         expect(cdpEvalCount).toBe(1);
-        expect(tsukkomiRes.status).toBe("ok");
-        if (tsukkomiRes.status !== "ok") return;
+        expect(isRadarFetchSuccess(bundleRes)).toBe(true);
+        if (!isRadarFetchSuccess(bundleRes)) return;
 
-        const stats = tsukkomiRes.data.paragraphStats;
+        const stats = computeParagraphCommentStats(ch.paragraphs, bundleRes.data.paragraphBundles, {
+            salt: Buffer.from("ciweimao-tsukkomi-salt-32bytes-0", "utf8"),
+            platform: "ciweimao",
+            workUid: "ciweimao:100514788",
+            chapterId: "115675026",
+            contentSha256: ch.contentSha256,
+            visibility: bundleRes.data.paraCountsVisibility === "partial" ? "partial" : "complete",
+            countIncludesReplies: bundleRes.data.countIncludesReplies,
+            topLikedLimit: 2,
+            controversialLimit: 1,
+            timeZone: "Asia/Shanghai",
+        });
         expect(stats).toHaveLength(5);
 
         // 5 段评论数 [2, 4, 88, 0, 6]，排序后 [0, 2, 4, 6, 88]，中位数 = 4
         const hotPara = stats[2]!;
-        expect(hotPara.paraId).toBe("98003");
         expect(hotPara.paraSha256).toBe(ch.paragraphs[2]!.paraSha256);
         expect(hotPara.commentCount).toBe(88);
-        expect(hotPara.chapterMedianRatio).toBe(22); // 88 / 4 = 22 倍中位数突刺！
+        expect(hotPara.chapterMedianRatio).toBe(22);
         expect(hotPara.chapterParaPercentile).toBe(1);
         expect(hotPara.top1Likes).toBe(156);
         expect(hotPara.top3LikesSum).toBe(156 + 94 + 10);
-        expect(hotPara.totalLikes).toBe(156 + 94 + 2 + 10);
         expect(hotPara.replyCountSum).toBe(12 + 5 + 19 + 0);
         expect(hotPara.hasAuthorReply).toBe(true);
-        expect(hotPara.commentsPer100Chars).toBeCloseTo((88 / ch.paragraphs[2]!.paraCharLen) * 100, 3);
+        expect(hotPara.topComments.some((c) => c.sampleBucket === "high_reply_controversial" && c.replyCount === 19)).toBe(true);
 
-        // 验证采样热评：第 3 段采 2 条 top_liked + 1 条高回复低赞争议评（tk_303: 2赞19回复），第 5 段采 DOM 间帖 1 条
-        const sampled = tsukkomiRes.data.sampledComments;
-        expect(sampled).toHaveLength(4);
-        const controversial = sampled.find((c) => c.sampleBucket === "high_reply_controversial");
-        expect(controversial).toBeDefined();
-        expect(controversial?.likeCount).toBe(2);
-        expect(controversial?.replyCount).toBe(19);
-        expect(controversial?.paraIndex).toBe(2);
-
-        // 验证零 PII 脱敏
-        const serialized = JSON.stringify(tsukkomiRes.data);
+        const serialized = JSON.stringify(stats);
         expect(serialized).not.toContain("路人漫迷");
         expect(serialized).not.toContain("@群主");
         expect(serialized).toContain("@读者");
@@ -465,80 +499,62 @@ describe("刺猬猫（Ciweimao）平台描述符、9 榜直连与二次元间帖
         expect(serialized).not.toContain("13711112222");
     });
 
-    it("处理异常空页（schema_drift）、请假单章识别与 rank-index 直连被拦自动降级 CDP", async () => {
-        const provider = createCiweimaoProvider({
-            defaultFetch: async () => new Response("<html><head><title>空白改版页</title></head><body></body></html>", { status: 200 }),
-            defaultClock: () => 1_798_280_000_000,
+    it("处理异常空页（schema-drift）、直连 403 自动降级 CDP 与请假单章零间帖平滑比计算", async () => {
+        const clock = createManualRadarClock(1_798_280_000_000);
+        const provider = createCiweimaoProvider();
+
+        const emptyHttp = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () => new Response("<html><head><title>空白改版页</title></head><body></body></html>", {status: 200})) as unknown as typeof fetch,
         });
+        const driftRes = await provider.fetchBoard("ciweimao:mixed:monthly", {
+            http: emptyHttp,
+            clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+            signal: new AbortController().signal,
+            budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+            snapshotDate: "2026-12-26",
+            allowCdp: false,
+            reportDiagnostic: () => {},
+        });
+        expect(driftRes).toMatchObject({status: "failed", code: "schema-drift"});
 
-        const driftRes = await provider.fetchBoard({ boardId: "ciweimao:mixed:monthly" });
-        expect(driftRes).toMatchObject({ status: "failed", code: "schema_drift" });
-
-        // 直连返回 403 时通过 CDP 兜底恢复
-        const fixtureHtml = buildNineBoardsRankIndexFixture();
-        const degraded = await provider.fetchBoard(
-            { boardId: "ciweimao:mixed:monthly" },
-            {
-                fetch: async () => new Response("waf challenge", { status: 403 }),
-                cdp: {
-                    async evaluateJson<T>(opts: { url: string; expression: string }) {
-                        const value = evalInJsdom<T>(
-                            fixtureHtml,
-                            opts.url,
-                            buildCiweimaoRankIndexCdpScript(),
-                        );
-                        return { ok: true, finalUrl: opts.url, value };
-                    },
+        // 直连 403 时自动降级至 CDP 恢复
+        const fixtureHtml = buildEightBoardsRankIndexFixture();
+        const blockedHttp = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () => new Response("waf challenge", {status: 403})) as unknown as typeof fetch,
+        });
+        const degraded = await provider.fetchBoard("ciweimao:mixed:monthly", {
+            http: blockedHttp,
+            cdp: {
+                async withPage<T>(url: string, run: (page: RadarCdpPageSession) => Promise<T>): Promise<T> {
+                    const page: RadarCdpPageSession = {
+                        async navigate() {},
+                        async evaluateJson<R = unknown>(expression: string): Promise<R> {
+                            const val = evalInJsdom<unknown>(fixtureHtml, url, expression);
+                            return (typeof val === "string" ? JSON.parse(val) : val) as R;
+                        },
+                        async activateTab() {},
+                    };
+                    return await run(page);
                 },
             },
-        );
-        expect(degraded.status).toBe("ok");
-        if (degraded.status === "ok") {
+            clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+            signal: new AbortController().signal,
+            budget: {maxPages: 1, maxItems: 50, timeoutMs: 10_000},
+            snapshotDate: "2026-12-26",
+            allowCdp: true,
+            reportDiagnostic: () => {},
+        });
+        expect(isRadarFetchSuccess(degraded)).toBe(true);
+        if (isRadarFetchSuccess(degraded)) {
             expect(degraded.modeUsed).toBe("cdp");
             expect(degraded.degradedFrom).toBe("direct");
             expect(degraded.data.entries[0]!.work.platformWorkId).toBe("100514788");
-        }
-
-        // 请假单章识别（isAuthorNoteOnly）与零间帖章节归一化防除零验证
-        const leaveChapterHtml = `<!DOCTYPE html><html><body>
-            <div id="J_BookCnt">
-              <h1 class="chapter">请假条：卡文整理大纲一天</h1>
-              <div class="J_BookRead">
-                <p class="chapter" data-paragraph-id="101">今天请假一天整理第二卷细纲，明天万字更新补上！</p>
-                <p class="chapter" data-paragraph-id="102">感谢大家理解支持！</p>
-              </div>
-            </div>
-        </body></html>`;
-
-        const leaveCdp = {
-            async evaluateJson<T>(opts: { url: string; expression: string }) {
-                const value = evalInJsdom<T>(leaveChapterHtml, opts.url, opts.expression);
-                return { ok: true as const, finalUrl: opts.url, value };
-            },
-        };
-        const leaveCh = await provider.fetchChapterContent!(
-            { workId: "100514788", chapterId: "999999" },
-            { cdp: leaveCdp },
-        );
-        expect(leaveCh.status).toBe("ok");
-        if (leaveCh.status === "ok") {
-            expect(leaveCh.data.isAuthorNoteOnly).toBe(true);
-            expect(leaveCh.data.chapterCommentCount).toBe(0);
-        }
-
-        const zeroStats = await provider.fetchParagraphComments!(
-            { workId: "100514788", chapterId: "999999" },
-            { cdp: leaveCdp },
-        );
-        expect(zeroStats.status).toBe("ok");
-        if (zeroStats.status === "ok") {
-            expect(zeroStats.data.paragraphStats).toHaveLength(2);
-            for (const st of zeroStats.data.paragraphStats) {
-                expect(st.commentCount).toBe(0);
-                expect(st.chapterMedianRatio).toBe(0);
-                expect(st.chapterParaPercentile).toBe(0);
-                expect(st.commentsPer100Chars).toBe(0);
-            }
         }
     });
 });

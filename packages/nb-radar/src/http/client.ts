@@ -1,27 +1,33 @@
 /**
- * 直连 HTTP / 移动 SSR / 宽容 TLS 传输客户端（radar.data-layer 输出 4、5）。
+ * 直连 HTTP / 移动 SSR / 宽容 TLS 传输客户端（docs/specs/radar/data-layer.md 输出 4、5、失败码 9）。
  *
- * 承担四项职责：
- * 1. 按目标主机串行限速（默认相邻请求间隔 ≥ 800ms），并支持注入虚拟时钟在测试中零等待推进；
- * 2. 监听外部 `AbortSignal`，排队中的请求在收到中止后立即取消并移除监听；
- * 3. 识别 HTTP 202 / 403 / 登录与安全验证跳转挑战壳（不盲目重试，立即交由上层切换 CDP 或降级跳过），
- *    仅对 502 / 503 / 504 与瞬时网络闪断执行有界退避重试；
- * 4. 提供基于 `node:tls` 的宽容 HTTP/1.1 读取通道（自动展开 RFC 7230 `obs-fold` 折行响应头），
- *    解决部分网文站（如七猫）因折行 CSP 头被 `Bun.fetch` 报 `Malformed_HTTP_Response` 拒绝的问题。
+ * 职责：
+ * 1. 每域名单通道礼貌限速（缺省间隔 `800ms–1500ms`，测试可注入虚拟时钟与 `0ms` 间隔）；
+ * 2. 监听 `AbortSignal`，排队请求收到中止后立即以 `cancelled` 离队并清理监听器；
+ * 3. 遵循 `nbook.network` 代理选路回调 `getProxyRoute`：当 `tolerant-tls` 等传输层不支持用户所选代理协议
+ *    （如 `socks5://`）或选路报错时，显式返回 `kind: "proxy-unsupported"`，绝不暗自绕过代理直连目标站点；
+ * 4. 识别 HTTP `202 / 403 / 412` 与验证跳转壳为 `challenge`，`429` 为 `rate-limited`，
+ *    仅对 `502 / 503 / 504` 与瞬时网络闪断执行最多 2 次指数退避重试。
  */
 
 import * as tls from "node:tls";
 import {TextDecoder as NodeTextDecoder} from "node:util";
 import {gunzipSync, inflateSync} from "node:zlib";
 
+import type {RadarHttpExecutor, RadarHttpRequestInit, RadarHttpResult} from "../contracts";
+import {TolerantHttpError, tolerantTlsRequest} from "../providers/qimao/tolerant-tls-client";
+
 export interface RadarClock {
     now(): number;
+    timezone?(): string;
     sleep(ms: number, signal?: AbortSignal): Promise<void>;
 }
 
-export function createSystemRadarClock(): RadarClock {
+export function createSystemRadarClock(timeZone?: string): RadarClock {
+    const resolvedTz = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
     return {
         now: () => Date.now(),
+        timezone: () => resolvedTz,
         sleep: (ms: number, signal?: AbortSignal): Promise<void> => {
             if (signal?.aborted) return Promise.reject(createAbortError());
             if (ms <= 0) return Promise.resolve();
@@ -55,28 +61,29 @@ export function isAbortError(error: unknown): boolean {
     return error instanceof Error && (error.name === "AbortError" || /aborted/iu.test(error.message));
 }
 
-export interface DirectHttpRequestOptions {
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly encoding?: "utf-8" | "gb18030" | "gbk";
-    readonly transport?: "fetch" | "tolerant-tls";
-    readonly maxBytes?: number;
-    readonly timeoutMs?: number;
-    readonly maxRetries?: number;
-    readonly signal?: AbortSignal;
-    readonly allowedHosts?: readonly string[];
-}
+export type DirectHttpRequestOptions = RadarHttpRequestInit;
+export type DirectHttpResult<T> = RadarHttpResult<T>;
 
-export type DirectHttpResult<T> =
-    | {readonly ok: true; readonly status: number; readonly finalUrl: string; readonly headers: Readonly<Record<string, string>>; readonly data: T}
-    | {readonly ok: false; readonly kind: "challenge" | "rate_limited" | "http_error" | "network_error" | "cancelled"; readonly status: number | null; readonly message: string};
+export type ProxyRouteDecision =
+    | {readonly ok: true; readonly proxy: string | false}
+    | {readonly ok: false; readonly code: string; readonly message: string};
 
 export interface DirectHttpClientOptions {
     readonly fetch?: typeof globalThis.fetch;
     readonly clock?: RadarClock;
     readonly minIntervalMs?: number;
+    readonly jitterMs?: number;
     readonly defaultTimeoutMs?: number;
     readonly maxRetries?: number;
-    readonly rawTlsGet?: (url: URL, headers: Readonly<Record<string, string>>, maxBytes: number, timeoutMs: number, signal?: AbortSignal) => Promise<RawHttpResponse>;
+    readonly getProxyRoute?: (url: URL) => Promise<ProxyRouteDecision> | ProxyRouteDecision;
+    readonly rawTlsGet?: (
+        url: URL,
+        headers: Readonly<Record<string, string>>,
+        maxBytes: number,
+        timeoutMs: number,
+        signal?: AbortSignal,
+        proxyUrl?: string | null,
+    ) => Promise<RawHttpResponse>;
 }
 
 export interface RawHttpResponse {
@@ -87,28 +94,33 @@ export interface RawHttpResponse {
 
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const CHALLENGE_URL_RE = /\/(?:passport|login|verify|captcha|sec_verify|waf)/iu;
 const WAF_PROBE_HTML_RE = /\/probe\.js\?v=|sec_sdk|waf[_-]verify|_waf_|人机验证|安全验证/iu;
 
-export class DirectHttpClient {
+export class DirectHttpClient implements RadarHttpExecutor {
     private readonly fetchImpl: typeof globalThis.fetch;
     private readonly clock: RadarClock;
     private minIntervalMs: number;
+    private readonly jitterMs: number;
     private readonly defaultTimeoutMs: number;
     private readonly defaultMaxRetries: number;
-    private readonly rawTlsGetImpl: NonNullable<DirectHttpClientOptions["rawTlsGet"]>;
+    private readonly getProxyRoute?: DirectHttpClientOptions["getProxyRoute"];
+    private readonly rawTlsGetImpl?: DirectHttpClientOptions["rawTlsGet"];
     private readonly hostLastRequestAt = new Map<string, number>();
     private readonly hostQueues = new Map<string, Promise<void>>();
+    private requestCounter = 0;
 
     constructor(options: DirectHttpClientOptions = {}) {
         this.fetchImpl = options.fetch ?? globalThis.fetch;
         this.clock = options.clock ?? createSystemRadarClock();
         this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 800);
+        this.jitterMs = Math.max(0, options.jitterMs ?? 0);
         this.defaultTimeoutMs = Math.max(500, options.defaultTimeoutMs ?? 15_000);
         this.defaultMaxRetries = Math.max(0, options.maxRetries ?? 2);
-        this.rawTlsGetImpl = options.rawTlsGet ?? rawTlsHttpsGet;
+        this.getProxyRoute = options.getProxyRoute;
+        this.rawTlsGetImpl = options.rawTlsGet;
     }
 
     setMinIntervalMs(ms: number): void {
@@ -122,19 +134,19 @@ export class DirectHttpClient {
         try {
             parsedUrl = new URL(urlText);
         } catch {
-            return {ok: false, kind: "network_error", status: null, message: `invalid URL: ${urlText}`};
+            return {ok: false, kind: "network-error", status: null, message: `invalid URL: ${urlText}`};
         }
         if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-            return {ok: false, kind: "network_error", status: null, message: `unsupported URL protocol: ${parsedUrl.protocol}`};
+            return {ok: false, kind: "network-error", status: null, message: `unsupported URL protocol: ${parsedUrl.protocol}`};
         }
         if (options.allowedHosts !== undefined && !options.allowedHosts.includes(parsedUrl.hostname)) {
-            return {ok: false, kind: "network_error", status: null, message: `target host ${parsedUrl.hostname} is not in allowlist`};
+            return {ok: false, kind: "network-error", status: null, message: `target host ${parsedUrl.hostname} is not in allowlist`};
         }
         if (options.signal?.aborted) {
             return {ok: false, kind: "cancelled", status: null, message: "request cancelled before dispatch"};
         }
 
-        const maxRetries = options.maxRetries ?? this.defaultMaxRetries;
+        const maxRetries = Math.min(2, Math.max(0, options.maxRetries ?? this.defaultMaxRetries));
         const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
         const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
 
@@ -165,7 +177,12 @@ export class DirectHttpClient {
 
             const single = await this.performOnce(parsedUrl, options, maxBytes, timeoutMs);
             if (single.ok) return single;
-            if (single.kind === "cancelled" || single.kind === "challenge" || single.kind === "rate_limited") {
+            if (
+                single.kind === "cancelled" ||
+                single.kind === "challenge" ||
+                single.kind === "rate-limited" ||
+                single.kind === "proxy-unsupported"
+            ) {
                 return single;
             }
             const transientStatus = single.status === null || single.status === 502 || single.status === 503 || single.status === 504;
@@ -174,7 +191,7 @@ export class DirectHttpClient {
             }
         }
 
-        return {ok: false, kind: "network_error", status: null, message: "exhausted retries"};
+        return {ok: false, kind: "network-error", status: null, message: "exhausted retries"};
     }
 
     async getText(urlText: string, options: DirectHttpRequestOptions = {}): Promise<DirectHttpResult<string>> {
@@ -202,7 +219,7 @@ export class DirectHttpClient {
         } catch (err) {
             return {
                 ok: false,
-                kind: "http_error",
+                kind: "http-error",
                 status: textRes.status,
                 message: `response is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
             };
@@ -223,11 +240,16 @@ export class DirectHttpClient {
             if (signal?.aborted) throw createAbortError();
             const lastAt = this.hostLastRequestAt.get(hostname);
             if (lastAt !== undefined && this.minIntervalMs > 0) {
+                const deterministicJitter = this.jitterMs > 0
+                    ? ((this.requestCounter * 137) % (this.jitterMs + 1))
+                    : 0;
+                const requiredWait = this.minIntervalMs + deterministicJitter;
                 const elapsed = this.clock.now() - lastAt;
-                if (elapsed < this.minIntervalMs) {
-                    await this.clock.sleep(this.minIntervalMs - elapsed, signal);
+                if (elapsed < requiredWait) {
+                    await this.clock.sleep(requiredWait - elapsed, signal);
                 }
             }
+            this.requestCounter += 1;
             this.hostLastRequestAt.set(hostname, this.clock.now());
         } finally {
             releaseGate();
@@ -235,6 +257,23 @@ export class DirectHttpClient {
                 this.hostQueues.delete(hostname);
             }
         }
+    }
+
+    private async resolveProxyForUrl(targetUrl: URL): Promise<
+        | {readonly ok: true; readonly proxyUrl: string | null}
+        | {readonly ok: false; readonly message: string}
+    > {
+        if (this.getProxyRoute === undefined) {
+            return {ok: true, proxyUrl: null};
+        }
+        const route = await this.getProxyRoute(targetUrl);
+        if (!route.ok) {
+            return {ok: false, message: `network proxy selection failed (${route.code}): ${route.message}`};
+        }
+        if (route.proxy === false || route.proxy === "") {
+            return {ok: true, proxyUrl: null};
+        }
+        return {ok: true, proxyUrl: route.proxy};
     }
 
     private async performOnce(
@@ -250,8 +289,30 @@ export class DirectHttpClient {
             ...options.headers,
         };
 
+        const proxyDecision = await this.resolveProxyForUrl(initialUrl);
+        if (!proxyDecision.ok) {
+            return {ok: false, kind: "proxy-unsupported", status: null, message: proxyDecision.message};
+        }
+
         if (options.transport === "tolerant-tls") {
-            return this.performTolerantTlsWithRedirects(initialUrl, headers, maxBytes, timeoutMs, options);
+            return this.performTolerantTlsWithRedirects(initialUrl, headers, maxBytes, timeoutMs, options, proxyDecision.proxyUrl);
+        }
+
+        if (proxyDecision.proxyUrl !== null) {
+            let parsedProxy: URL;
+            try {
+                parsedProxy = new URL(proxyDecision.proxyUrl);
+            } catch {
+                return {ok: false, kind: "proxy-unsupported", status: null, message: `malformed proxy URL: ${proxyDecision.proxyUrl}`};
+            }
+            if (parsedProxy.protocol !== "http:" && parsedProxy.protocol !== "https:") {
+                return {
+                    ok: false,
+                    kind: "proxy-unsupported",
+                    status: null,
+                    message: `direct HTTP transport does not support proxy protocol ${parsedProxy.protocol}; refusing direct bypass`,
+                };
+            }
         }
 
         const controller = new AbortController();
@@ -266,12 +327,14 @@ export class DirectHttpClient {
         try {
             let currentUrl = initialUrl;
             for (let hop = 0; hop <= 3; hop += 1) {
-                const response = await this.fetchImpl(currentUrl.href, {
+                const fetchInit: RequestInit & {proxy?: string} = {
                     method: "GET",
                     headers,
                     redirect: "manual",
                     signal: controller.signal,
-                });
+                    ...(proxyDecision.proxyUrl !== null ? {proxy: proxyDecision.proxyUrl} : {}),
+                };
+                const response = await this.fetchImpl(currentUrl.href, fetchInit);
 
                 const responseHeaders: Record<string, string> = {};
                 response.headers.forEach((v, k) => {
@@ -285,7 +348,7 @@ export class DirectHttpClient {
                         return {ok: false, kind: "challenge", status: response.status, message: `redirected to verification/login page (${nextUrl.pathname})`};
                     }
                     if (options.allowedHosts !== undefined && !options.allowedHosts.includes(nextUrl.hostname)) {
-                        return {ok: false, kind: "network_error", status: response.status, message: `redirect host ${nextUrl.hostname} is outside allowlist`};
+                        return {ok: false, kind: "network-error", status: response.status, message: `redirect host ${nextUrl.hostname} is outside allowlist`};
                     }
                     currentUrl = nextUrl;
                     continue;
@@ -297,23 +360,23 @@ export class DirectHttpClient {
                 }
                 if (response.status === 429) {
                     await response.body?.cancel();
-                    return {ok: false, kind: "rate_limited", status: 429, message: "HTTP 429 rate limited"};
+                    return {ok: false, kind: "rate-limited", status: 429, message: "HTTP 429 rate limited"};
                 }
                 if (response.status < 200 || response.status >= 300) {
                     await response.body?.cancel();
-                    return {ok: false, kind: "http_error", status: response.status, message: `HTTP ${String(response.status)}`};
+                    return {ok: false, kind: "http-error", status: response.status, message: `HTTP ${String(response.status)}`};
                 }
 
                 const bytes = await readResponseBodyBounded(response, maxBytes);
                 return {ok: true, status: response.status, finalUrl: currentUrl.href, headers: responseHeaders, data: bytes};
             }
-            return {ok: false, kind: "http_error", status: 310, message: "too many redirects"};
+            return {ok: false, kind: "http-error", status: 310, message: "too many redirects"};
         } catch (err) {
             if (options.signal?.aborted) {
                 return {ok: false, kind: "cancelled", status: null, message: "request cancelled"};
             }
             const msg = err instanceof Error ? err.message : String(err);
-            return {ok: false, kind: "network_error", status: null, message: msg};
+            return {ok: false, kind: "network-error", status: null, message: msg};
         } finally {
             clearTimeout(timer);
             options.signal?.removeEventListener("abort", onParentAbort);
@@ -326,42 +389,106 @@ export class DirectHttpClient {
         maxBytes: number,
         timeoutMs: number,
         options: DirectHttpRequestOptions,
+        proxyUrl: string | null,
     ): Promise<DirectHttpResult<Uint8Array>> {
-        try {
-            let currentUrl = initialUrl;
-            for (let hop = 0; hop <= 3; hop += 1) {
-                if (currentUrl.protocol !== "https:") {
-                    return {ok: false, kind: "network_error", status: null, message: "tolerant-tls transport requires https URL"};
+        if (proxyUrl !== null) {
+            let parsedProxy: URL;
+            try {
+                parsedProxy = new URL(proxyUrl);
+            } catch {
+                return {ok: false, kind: "proxy-unsupported", status: null, message: `malformed proxy URL: ${proxyUrl}`};
+            }
+            if (parsedProxy.protocol !== "http:" && parsedProxy.protocol !== "https:") {
+                return {
+                    ok: false,
+                    kind: "proxy-unsupported",
+                    status: null,
+                    message: `tolerant-tls transport does not support proxy protocol ${parsedProxy.protocol}; refusing direct bypass`,
+                };
+            }
+        }
+
+        if (this.rawTlsGetImpl !== undefined) {
+            try {
+                let currentUrl = initialUrl;
+                for (let hop = 0; hop <= 3; hop += 1) {
+                    const res = await this.rawTlsGetImpl(currentUrl, headers, maxBytes, timeoutMs, options.signal, proxyUrl);
+                    if (res.status >= 300 && res.status < 400 && res.headers.location !== undefined) {
+                        const nextUrl = new URL(res.headers.location, currentUrl);
+                        if (CHALLENGE_URL_RE.test(nextUrl.pathname)) {
+                            return {ok: false, kind: "challenge", status: res.status, message: `redirected to verification/login page (${nextUrl.pathname})`};
+                        }
+                        if (options.allowedHosts !== undefined && !options.allowedHosts.includes(nextUrl.hostname)) {
+                            return {ok: false, kind: "network-error", status: res.status, message: `redirect host ${nextUrl.hostname} is outside allowlist`};
+                        }
+                        currentUrl = nextUrl;
+                        continue;
+                    }
+                    if (res.status === 202 || res.status === 403 || res.status === 412) {
+                        return {ok: false, kind: "challenge", status: res.status, message: `HTTP ${String(res.status)} anti-bot challenge`};
+                    }
+                    if (res.status === 429) {
+                        return {ok: false, kind: "rate-limited", status: 429, message: "HTTP 429 rate limited"};
+                    }
+                    if (res.status < 200 || res.status >= 300) {
+                        return {ok: false, kind: "http-error", status: res.status, message: `HTTP ${String(res.status)}`};
+                    }
+                    return {ok: true, status: res.status, finalUrl: currentUrl.href, headers: res.headers, data: res.body};
                 }
-                const res = await this.rawTlsGetImpl(currentUrl, headers, maxBytes, timeoutMs, options.signal);
-                if (res.status >= 300 && res.status < 400 && res.headers.location !== undefined) {
-                    const nextUrl = new URL(res.headers.location, currentUrl);
+                return {ok: false, kind: "http-error", status: 310, message: "too many redirects"};
+            } catch (err) {
+                if (options.signal?.aborted || isAbortError(err)) {
+                    return {ok: false, kind: "cancelled", status: null, message: "request cancelled"};
+                }
+                return {ok: false, kind: "network-error", status: null, message: err instanceof Error ? err.message : String(err)};
+            }
+        }
+
+        try {
+            const res = await tolerantTlsRequest(initialUrl, {
+                method: "GET",
+                headers,
+                maxBytes,
+                timeoutMs,
+                signal: options.signal,
+                proxyUrl,
+                validateRedirect: (nextUrl) => {
                     if (CHALLENGE_URL_RE.test(nextUrl.pathname)) {
-                        return {ok: false, kind: "challenge", status: res.status, message: `redirected to verification/login page (${nextUrl.pathname})`};
+                        return `CHALLENGE_REDIRECT:${nextUrl.pathname}`;
                     }
                     if (options.allowedHosts !== undefined && !options.allowedHosts.includes(nextUrl.hostname)) {
-                        return {ok: false, kind: "network_error", status: res.status, message: `redirect host ${nextUrl.hostname} is outside allowlist`};
+                        return `redirect host ${nextUrl.hostname} is outside allowlist`;
                     }
-                    currentUrl = nextUrl;
-                    continue;
-                }
-                if (res.status === 202 || res.status === 403 || res.status === 412) {
-                    return {ok: false, kind: "challenge", status: res.status, message: `HTTP ${String(res.status)} anti-bot challenge`};
-                }
-                if (res.status === 429) {
-                    return {ok: false, kind: "rate_limited", status: 429, message: "HTTP 429 rate limited"};
-                }
-                if (res.status < 200 || res.status >= 300) {
-                    return {ok: false, kind: "http_error", status: res.status, message: `HTTP ${String(res.status)}`};
-                }
-                return {ok: true, status: res.status, finalUrl: currentUrl.href, headers: res.headers, data: res.body};
+                    return null;
+                },
+            });
+            if (res.status === 202 || res.status === 403 || res.status === 412) {
+                return {ok: false, kind: "challenge", status: res.status, message: `HTTP ${String(res.status)} anti-bot challenge`};
             }
-            return {ok: false, kind: "http_error", status: 310, message: "too many redirects"};
+            if (res.status === 429) {
+                return {ok: false, kind: "rate-limited", status: 429, message: "HTTP 429 rate limited"};
+            }
+            if (res.status < 200 || res.status >= 300) {
+                return {ok: false, kind: "http-error", status: res.status, message: `HTTP ${String(res.status)}`};
+            }
+            return {
+                ok: true,
+                status: res.status,
+                finalUrl: res.finalUrl,
+                headers: res.headers,
+                data: res.body,
+            };
         } catch (err) {
-            if (options.signal?.aborted || isAbortError(err)) {
+            if (options.signal?.aborted || isAbortError(err) || (err instanceof TolerantHttpError && err.code === "ABORTED")) {
                 return {ok: false, kind: "cancelled", status: null, message: "request cancelled"};
             }
-            return {ok: false, kind: "network_error", status: null, message: err instanceof Error ? err.message : String(err)};
+            if (err instanceof TolerantHttpError && err.code === "REDIRECT_ERROR" && err.message.startsWith("CHALLENGE_REDIRECT:")) {
+                return {ok: false, kind: "challenge", status: 302, message: err.message};
+            }
+            if (err instanceof TolerantHttpError && err.code === "PROXY_ERROR") {
+                return {ok: false, kind: "network-error", status: null, message: err.message};
+            }
+            return {ok: false, kind: "network-error", status: null, message: err instanceof Error ? err.message : String(err)};
         }
     }
 }
