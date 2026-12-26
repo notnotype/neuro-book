@@ -15,10 +15,14 @@ import {join} from "node:path";
 
 import {RESTART_EXIT_CODE} from "@notnotype/nb-host/server";
 import type {ClaimResult} from "@notnotype/nb-host/server";
+import {Value} from "typebox/value";
 
-import {queryNeuroBook} from "../server/instance";
+import {queryNeuroBook, requestNeuroBookStop} from "../server/instance";
+import type {StopRequestReply} from "../server/instance";
+import {writeRestartMarker} from "../server/restart-marker";
 import {isAppLinkCandidate} from "../shared/desktop-bridge";
-import type {CloseLastWindow} from "../shared/desktop-bridge";
+import type {AdoptServerResult, CloseLastWindow} from "../shared/desktop-bridge";
+import {RunningWorkReportSchema} from "../shared/running-work";
 import {decideConnection} from "./connect";
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
@@ -45,8 +49,21 @@ export type StartupView =
     | {readonly kind: "unclean-stop"; readonly logDir: string}
     | {readonly kind: "error"; readonly reason: StartupError; readonly detail: string; readonly actions: ReadonlyArray<StartupAction>};
 
-export type StartupError = "portable-unwritable" | "state-root-relative" | "version-mismatch-shell" | "shell-unresponsive" | "version-mismatch-server" | "not-product" | "server-unresponsive" | "wait-timeout" | "server-failed" | "lock-failed" | "install-busy";
-export type StartupAction = "retry" | "exit" | "open-logs" | "continue";
+export type StartupError =
+    | "portable-unwritable"
+    | "state-root-relative"
+    | "version-mismatch-shell"
+    | "shell-unresponsive"
+    | "version-mismatch-server"
+    | "version-mismatch-work"
+    | "stop-server-failed"
+    | "not-product"
+    | "server-unresponsive"
+    | "wait-timeout"
+    | "server-failed"
+    | "lock-failed"
+    | "install-busy";
+export type StartupAction = "retry" | "exit" | "open-logs" | "continue" | "stop-server" | "force-stop-server";
 
 export interface ShellPorts {
     readonly windows: WindowPort;
@@ -168,6 +185,9 @@ export class DesktopShell {
     #owned = false;
     /** 自有服务端的地址：托盘退出向它取在跑的工作。 */
     #serverUrl: string | null = null;
+    /** 当前是否附着在外部启动的同版本服务端上：关最后一个窗口选“一并停止服务”时向它发有序停止请求。 */
+    #attachedExternal = false;
+    #adopting: Promise<AdoptServerResult> | null = null;
     #windowCount = 0;
     #trayQuit: TrayQuit | null = null;
     /** 取消还没到时的“把等回答的窗口置前”（`#surfaceQuitQuestion`）。 */
@@ -576,6 +596,9 @@ export class DesktopShell {
             if (this.#finishing) return;
             const decision = decideConnection(await queryNeuroBook(stateRoot), this.#options.version);
             if (decision.kind === "connect") {
+                const ports = parseInstancePorts(decision.instance.url, decision.instance.rpcUrl);
+                if (ports !== null) this.#lastPorts = ports;
+                this.#attachedExternal = true;
                 this.#lock?.publish({url: null, rpcUrl: null, extra: {}});
                 this.#coordinator.serverReady(decision.url, false);
                 this.#updates?.start();
@@ -594,13 +617,127 @@ export class DesktopShell {
                 continue;
             }
             if (decision.kind === "refuse") {
-                const detail = decision.reason === "version-mismatch" ? `${decision.running}|${decision.installed}` : decision.reason === "unresponsive" ? decision.detail : decision.instance.kind;
-                await this.#fail(decision.reason === "version-mismatch" ? "version-mismatch-server" : decision.reason === "unresponsive" ? "server-unresponsive" : "not-product", detail, ["exit"]);
+                if (decision.reason === "version-mismatch") {
+                    const action = await this.#fail("version-mismatch-server", `${decision.running}|${decision.installed}`, ["stop-server", "exit"]);
+                    if (action !== "stop-server") return;
+                    if (!(await this.#stopMismatchedServer(stateRoot, decision.running, decision.instance.pid, decision.instance.runId ?? undefined))) return;
+                    waitedSince = null;
+                    continue;
+                }
+                const detail = decision.reason === "unresponsive" ? decision.detail : decision.instance.kind;
+                await this.#fail(decision.reason === "unresponsive" ? "server-unresponsive" : "not-product", detail, ["exit"]);
                 return;
             }
             this.#options.ports.startupView({kind: "starting"});
             if (await this.#spawn(stateRoot)) return;
         }
+    }
+
+    /**
+     * 异版本启动页的“停止旧服务并打开”：先不带 `force` 经 `server.sock` 请求有序停止；有在跑的工作时在启动页列出项数、由用户二次确认
+     * `force-stop-server`；旧版（`<= 0.21.4`）不认识 `stop` 请求时说明进程号并给“重试 / 退出”。交回 true 表示已受理停止（或旧实例已退出），
+     * 调用方回到 `#connect` 等状态根空闲后拉起自有服务端。
+     */
+    async #stopMismatchedServer(stateRoot: string, runningVersion: string, pid: number, runId: string | undefined): Promise<boolean> {
+        let force = false;
+        for (;;) {
+            if (this.#finishing) return false;
+            this.#options.ports.startupView({kind: "waiting-instance", status: "stopping"});
+            const stopped = await requestNeuroBookStop(stateRoot, {force, ...(runId === undefined ? {} : {runId})});
+            if (this.#finishing) return false;
+            if (stopped.state === "none") return true;
+            if (stopped.state === "unresponsive") {
+                const retry = await this.#fail("stop-server-failed", stopped.detail, ["retry", "exit"]);
+                return retry === "retry";
+            }
+            const reply = parseStopReply(stopped.reply);
+            if (reply?.ok === true || reply?.code === "instance-changed") return true;
+            if (reply?.code === "work-running") {
+                const count = reply.work.items.length;
+                const uncertain = reply.work.failed.length > 0 ? "1" : "0";
+                const choice = await this.#fail("version-mismatch-work", `${runningVersion}|${String(count)}|${uncertain}`, ["force-stop-server", "exit"]);
+                if (choice !== "force-stop-server") return false;
+                force = true;
+                continue;
+            }
+            const detail = reply?.code === "not-ready"
+                ? "旧服务正在启动中，稍后点“重试”。"
+                : `进程号 ${String(pid)} 的旧服务（${runningVersion}）不支持自动停止，请在启动它的终端按 Ctrl-C 后点“重试”。`;
+            const action = await this.#fail("stop-server-failed", detail, ["retry", "exit"]);
+            return action === "retry";
+        }
+    }
+
+    /**
+     * 连着外部启动的同版本服务端（`!#owned`）时，温和停止外部实例并在原端口拉起桌面自有服务端无缝接管（恢复系统托盘与末窗托管）。
+     * 写下 `restart.json` 并以 `--restarted` 拉起，使已打开的桌面窗口识别说好的交接并平滑重连。
+     */
+    adoptServer(options: {readonly force?: boolean} = {}): Promise<AdoptServerResult> {
+        if (this.#adopting !== null) return this.#adopting;
+        const task = this.#runAdoptServer(options.force === true).finally(() => {
+            if (this.#adopting === task) this.#adopting = null;
+        });
+        this.#adopting = task;
+        return task;
+    }
+
+    async #runAdoptServer(force: boolean): Promise<AdoptServerResult> {
+        if (this.#finishing || this.#coordinator.stopping) return {ok: false, code: "failed", detail: "desktop shell is stopping"};
+        if (this.#owned && this.#server !== null) return {ok: false, code: "already-owned"};
+        const root = this.#options.root;
+        if (!root.ok) return {ok: false, code: "failed", detail: "state root unavailable"};
+        const stateRoot = root.stateRoot;
+        const found = await queryNeuroBook(stateRoot);
+        if (found.state === "unresponsive") return {ok: false, code: "failed", detail: found.detail};
+        let externalRunId: string | null = null;
+        if (found.state === "running") {
+            const ports = parseInstancePorts(found.instance.url, found.instance.rpcUrl);
+            if (ports !== null) this.#lastPorts = ports;
+            externalRunId = found.instance.runId ?? null;
+            const stopped = await requestNeuroBookStop(stateRoot, {force, ...(externalRunId === null ? {} : {runId: externalRunId})});
+            if (stopped.state === "unresponsive") return {ok: false, code: "failed", detail: stopped.detail};
+            if (stopped.state === "answered") {
+                const reply = parseStopReply(stopped.reply);
+                if (reply?.ok === false && reply.code === "work-running") return {ok: false, code: "work-running", work: reply.work};
+                if (reply === null || (reply.ok === false && reply.code !== "instance-changed")) {
+                    return {ok: false, code: "failed", detail: "the external server refused the stop request"};
+                }
+            }
+            if (!(await this.#waitForStateRootFree(stateRoot))) {
+                return {ok: false, code: "failed", detail: "timed out waiting for the external server to stop"};
+            }
+        }
+        if (this.#finishing || this.#coordinator.stopping) return {ok: false, code: "failed", detail: "desktop shell is stopping"};
+        if (externalRunId !== null) {
+            await writeRestartMarker(stateRoot, externalRunId, new Date(this.#options.clock.now()), (event, error) => this.#options.report(`desktop.adopt.marker.${event}`, error));
+        }
+        const server = this.#startServer(stateRoot, externalRunId !== null);
+        const started = await server.started;
+        if (this.#finishing || !this.#isCurrent(server)) return {ok: false, code: "failed", detail: "cancelled"};
+        if (started.kind !== "ready") {
+            this.#server = null;
+            return {ok: false, code: "failed", detail: started.kind === "failed" ? started.detail : "state root was claimed by another instance"};
+        }
+        this.#lastPorts = started.ports;
+        this.#options.report("desktop.server.ready", `pid=${String(started.pid)} adopted=true`);
+        server.onUnexpectedExit((code) => void this.#serverExited(stateRoot, code));
+        this.#serverUrl = started.url;
+        this.#owned = true;
+        this.#attachedExternal = false;
+        this.#coordinator.adoptServerReady(started.url);
+        this.#refreshTray();
+        return {ok: true};
+    }
+
+    async #waitForStateRootFree(stateRoot: string): Promise<boolean> {
+        const startedAt = this.#options.clock.now();
+        while (!this.#finishing) {
+            const current = await queryNeuroBook(stateRoot);
+            if (current.state === "none") return true;
+            if (this.#options.clock.now() - startedAt > WAIT_MS) return false;
+            await this.#sleep(200);
+        }
+        return false;
     }
 
     /** 拉起自有服务端；就绪或交给外部实例时交回 true，被抢先时交回 false 让调用方重问。 */
@@ -624,6 +761,7 @@ export class DesktopShell {
         server.onUnexpectedExit((code) => void this.#serverExited(stateRoot, code));
         this.#serverUrl = started.url;
         this.#owned = true;
+        this.#attachedExternal = false;
         this.#coordinator.serverReady(started.url, true);
         this.#refreshTray();
         this.#updates?.start();
@@ -682,7 +820,7 @@ export class DesktopShell {
         }
     }
 
-    /** 最后一次关闭被同意：停自有服务端，等它真实结束，记录、放锁、退出（输出 18、19）。 */
+    /** 最后一次关闭被同意：停自有服务端（或用户选择一并停止的外部服务端），等它真实结束，记录、放锁、退出（输出 18、19）。 */
     async #stopAndExit(): Promise<void> {
         if (this.#finishing) return;
         this.#finishing = true;
@@ -691,8 +829,39 @@ export class DesktopShell {
         this.#voidTrayQuit();
         this.#refreshTray();
         this.#updates?.stop();
-        await this.#stopOwnedServer();
+        if (this.#server !== null) {
+            await this.#stopOwnedServer();
+        } else if (this.#attachedExternal && this.#options.root.ok) {
+            this.#lock?.stopping();
+            await this.#stopExternalServerOnQuit(this.#options.root.stateRoot);
+        }
         await this.#releaseAndExit(0);
+    }
+
+    async #stopExternalServerOnQuit(stateRoot: string): Promise<void> {
+        const stopped = await requestNeuroBookStop(stateRoot, {force: true});
+        if (stopped.state === "none") return;
+        if (stopped.state === "unresponsive") {
+            this.#options.report("desktop.external-server.stop-failed", stopped.detail);
+            return;
+        }
+        const reply = parseStopReply(stopped.reply);
+        if (reply?.ok === true) {
+            const freed = await this.#waitForStateRootFreeForQuit(stateRoot);
+            this.#options.report("desktop.external-server.stopped", `freed=${String(freed)} pid=${String(reply.pid)}`);
+        } else {
+            this.#options.report("desktop.external-server.stop-refused", JSON.stringify(stopped.reply));
+        }
+    }
+
+    async #waitForStateRootFreeForQuit(stateRoot: string): Promise<boolean> {
+        const startedAt = this.#options.clock.now();
+        for (;;) {
+            const current = await queryNeuroBook(stateRoot);
+            if (current.state === "none") return true;
+            if (this.#options.clock.now() - startedAt > WAIT_MS) return false;
+            await this.#sleep(200);
+        }
     }
 
     async #allClosed(): Promise<void> {
@@ -798,6 +967,33 @@ export class DesktopShell {
     #sleep(ms: number): Promise<void> {
         return new Promise((resolve) => at(this.#options.clock, this.#options.clock.now() + ms, resolve));
     }
+}
+
+function parseInstancePorts(url: string | null, rpcUrl: string | null): {http: number; rpc: number} | null {
+    if (url === null || rpcUrl === null) return null;
+    try {
+        const http = Number(new URL(url).port);
+        const rpc = Number(new URL(rpcUrl).port);
+        return Number.isInteger(http) && http > 0 && Number.isInteger(rpc) && rpc > 0 ? {http, rpc} : null;
+    } catch {
+        return null;
+    }
+}
+
+function parseStopReply(raw: unknown): StopRequestReply | null {
+    if (typeof raw !== "object" || raw === null || !("ok" in raw)) return null;
+    const record = raw as Record<string, unknown>;
+    if (record.ok === true && typeof record.pid === "number" && typeof record.runId === "string") {
+        return {ok: true, pid: record.pid, runId: record.runId};
+    }
+    if (record.ok === false && record.code === "not-ready") return {ok: false, code: "not-ready"};
+    if (record.ok === false && record.code === "instance-changed" && typeof record.currentRunId === "string") {
+        return {ok: false, code: "instance-changed", currentRunId: record.currentRunId};
+    }
+    if (record.ok === false && record.code === "work-running" && Value.Check(RunningWorkReportSchema, record.work)) {
+        return {ok: false, code: "work-running", work: record.work};
+    }
+    return null;
 }
 
 /** 读回“没有正常停止”的记录（测试与诊断用）。 */

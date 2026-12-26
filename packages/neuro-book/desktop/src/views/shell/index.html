@@ -50,13 +50,15 @@
 <script>
 (() => {
   const root = document.getElementById("root");
-  const LABELS = {retry: "重试", exit: "退出", "open-logs": "打开日志目录", continue: "继续", wait: "继续等待", cancel: "取消关闭", force: "强制关闭（未保存的内容可能丢失）", restart: "重新启动服务", later: "稍后", stay: "取消", open: "打开 NeuroBook", "quit-anyway": "仍然退出"};
+  const LABELS = {retry: "重试", exit: "退出", "open-logs": "打开日志目录", continue: "继续", "stop-server": "停止旧服务并打开", "force-stop-server": "仍然停止并打开", wait: "继续等待", cancel: "取消关闭", force: "强制关闭（未保存的内容可能丢失）", restart: "重新启动服务", later: "稍后", stay: "取消", open: "打开 NeuroBook", "quit-anyway": "仍然退出"};
   const ERRORS = {
     "portable-unwritable": (d) => ["便携版要放在可写的位置", `没法在 ${d} 写入。把 NeuroBook 复制到可写的文件夹后再打开。`],
     "state-root-relative": (d) => ["NBOOK_STATE_ROOT 要写完整路径", `现在的值是 ${d}。改成完整路径（例如 D:\\NeuroBook-data）后再打开。`],
     "version-mismatch-shell": (d) => ["已有另一个版本的 NeuroBook 在运行", `已在运行的是 NeuroBook ${d}，先关掉它再打开。`],
     "shell-unresponsive": (d) => ["另一个 NeuroBook 没有响应", d],
-    "version-mismatch-server": (d) => { const [running, installed] = d.split("|"); return ["这个数据目录正被另一个版本使用", `运行中的服务是 NeuroBook ${running}，本程序是 ${installed}。先停掉它（例如在运行 nbook 的终端里按 Ctrl-C）再打开。`]; },
+    "version-mismatch-server": (d) => { const [running, installed] = d.split("|"); return ["这个数据目录正被另一个版本使用", `运行中的服务是 NeuroBook ${running}，本程序是 ${installed}。可以停止旧服务后直接打开，或先退出。`]; },
+    "version-mismatch-work": (d) => { const [running, count, uncertain] = d.split("|"); const n = Number(count) || 0; const body = n > 0 ? `运行中的 NeuroBook ${running} 有 ${n} 项工作在跑${uncertain === "1" ? "（另有部分无法确认）" : ""}，停止旧服务会中断它们。` : `无法确认运行中的 NeuroBook ${running} 是否有工作在跑，停止旧服务可能中断正在进行的操作。`; return ["旧服务有工作在跑", body]; },
+    "stop-server-failed": (d) => ["没能停止旧服务", d],
     "not-product": () => ["这个数据目录正由开发服务使用", "停掉开发服务，或换一个数据目录。"],
     "server-unresponsive": (d) => ["数据目录上的服务没有响应", d],
     "wait-timeout": (d) => ["等了 60 秒还没有变化", d],

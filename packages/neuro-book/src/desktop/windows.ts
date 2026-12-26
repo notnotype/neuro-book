@@ -26,13 +26,13 @@
  * 等任一页面窗口报就绪。不变量：链接只经“派发给一个已就绪的窗口”出壳，从不导航已有窗口。
  */
 
-import type {CloseLastWindow, CloseReason, UpdateHint} from "../shared/desktop-bridge";
+import type {CloseAnswer, CloseLastWindow, CloseReason, UpdateHint} from "../shared/desktop-bridge";
 import {RESUME_PATH} from "../shared/resume-path";
 
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 
-export type {CloseReason} from "../shared/desktop-bridge";
+export type {CloseAnswer, CloseReason} from "../shared/desktop-bridge";
 export type WindowId = number;
 export type OpenTarget = {readonly kind: "startup"} | {readonly kind: "page"; readonly url: string};
 
@@ -57,6 +57,8 @@ export interface WindowPort {
     sendLink(id: WindowId, link: string): void;
     /** 把壳的一条一次性通知交给这个窗口的页面（`{type: "terminal-command-failed"}` 事件）。 */
     sendNotice(id: WindowId, notice: ShellNotice): void;
+    /** 把当前服务端是否归桌面壳自有托管通知给页面（`{type: "server-ownership"}` 事件）。 */
+    sendServerOwnership?(id: WindowId, owned: boolean): void;
 }
 
 /** 壳自己要告诉用户的一条一次性通知（不属于更新提示）：目前只有“没能把 nbook 放上 PATH”（desktop-shell 输出 41）。 */
@@ -129,6 +131,8 @@ export class WindowCoordinator {
     #generation = 0;
     /** 服务端是不是壳自己的、还要由最后一次关闭来停：决定原因是 `quit` 还是 `window`。 */
     #ownsServer = false;
+    /** 当前连接的是不是仍在运行的外部同版本服务端（例如 `nbook start`）；自有服务端崩溃后选“稍后”放弃时为假。 */
+    #externalServer = false;
     #serverUrl: string | null = null;
     #stopping = false;
     /** 进行中的最后一次关闭（以 `quit` 询问的那个窗口）。 */
@@ -232,11 +236,26 @@ export class WindowCoordinator {
     serverReady(url: string, owned: boolean): void {
         this.#serverUrl = url;
         this.#ownsServer = owned;
+        this.#externalServer = !owned;
         for (const [id, state] of this.#windows) {
             if (state.kind === "startup" && !state.closing) {
                 state.kind = "page";
                 // 启动期间转交来的再开的启动页不 resume：只有开它时没有别的窗口的那一个进上次的作品。
                 this.#options.port.load(id, pageUrl(url, state.resume));
+            } else if (state.kind === "page" && state.ready && !state.closing) {
+                this.#options.port.sendServerOwnership?.(id, owned);
+            }
+        }
+    }
+
+    /** 桌面壳已温和停掉外部同版本服务端并在原端口拉起自有服务端接管：更新归属并通知所有就绪的产品窗口。 */
+    adoptServerReady(url: string): void {
+        this.#serverUrl = url;
+        this.#ownsServer = true;
+        this.#externalServer = false;
+        for (const [id, state] of this.#windows) {
+            if (state.kind === "page" && state.ready && !state.closing) {
+                this.#options.port.sendServerOwnership?.(id, true);
             }
         }
     }
@@ -244,6 +263,12 @@ export class WindowCoordinator {
     /** 自有服务端意外退出且用户选了“稍后”：之后关窗不再停服务端（输出 21）；在后台时（没有窗口）壳就此退出。 */
     serverAbandoned(): void {
         this.#ownsServer = false;
+        this.#externalServer = false;
+        for (const [id, state] of this.#windows) {
+            if (state.kind === "page" && state.ready && !state.closing) {
+                this.#options.port.sendServerOwnership?.(id, false);
+            }
+        }
         if (this.#windows.size === 0 && !this.#stopping) this.#options.onAllClosed();
     }
 
@@ -332,7 +357,7 @@ export class WindowCoordinator {
         ask.cancelTimer();
     }
 
-    pageAnswered(id: WindowId, generation: number, answer: "allow" | "deny"): void {
+    pageAnswered(id: WindowId, generation: number, answer: CloseAnswer): void {
         const state = this.#windows.get(id);
         const ask = state?.ask;
         if (state === undefined || ask === null || ask === undefined || ask.generation !== generation) return;
@@ -347,9 +372,15 @@ export class WindowCoordinator {
             this.#commit(id, true);
             return;
         }
-        if (this.#reasonFor(id) === "quit") {
-            // 询问期间情形变了（别的窗口关掉了、设置改成 quit、托盘没了、来了应用级退出）：以 quit 重新问一次（输出 16、29）。
-            this.#ask(id, state, "quit");
+        if (ask.reason === "external-server") {
+            // 用户选“仅关闭窗口”（allow）时只关窗退壳、保留外部服务；选“一并停止服务”（allow-and-stop-server）时进入停止中一并停外部服务。
+            this.#commit(id, answer === "allow-and-stop-server");
+            return;
+        }
+        const currentReason = this.#reasonFor(id);
+        if (currentReason === "quit" || currentReason === "external-server") {
+            // 询问期间情形变了（别的窗口关掉了、设置改成 quit、托盘没了、来了应用级退出）：按新原因重新问一次（输出 16、29）。
+            this.#ask(id, state, currentReason);
             return;
         }
         this.#commit(id, false);
@@ -416,6 +447,7 @@ export class WindowCoordinator {
         const state = this.#windows.get(id);
         if (state === undefined || state.kind !== "page" || state.closing) return;
         state.ready = true;
+        if (this.#serverUrl !== null) this.#options.port.sendServerOwnership?.(id, this.#ownsServer);
         this.#flushLink(id);
         if (this.#pendingNotice !== null) {
             const notice = this.#pendingNotice;
@@ -473,11 +505,14 @@ export class WindowCoordinator {
         return this.#options.closeLastWindow() === "tray" && this.#options.trayShown();
     }
 
-    /** 关这个窗口的询问原因（输出 29 的表）：`quit` 的询问同意后停止。 */
+    /** 关这个窗口的询问原因（输出 29 的表）：`quit` 的询问同意后停止；连着外部同版本服务端关最后一个窗口时为 `external-server`。 */
     #reasonFor(id: WindowId): CloseReason {
-        if (!this.#isLast(id) || !this.#ownsServer) return "window";
-        if (this.#appQuit) return "quit";
-        return this.#trayMode() ? "window" : "quit";
+        if (!this.#isLast(id)) return "window";
+        if (this.#ownsServer) {
+            if (this.#appQuit) return "quit";
+            return this.#trayMode() ? "window" : "quit";
+        }
+        return this.#externalServer ? "external-server" : "window";
     }
 
     /** 进入停止中（`onQuit` 只调一次）。 */
@@ -537,7 +572,7 @@ export class WindowCoordinator {
         this.#generation += 1;
         const ask: Ask = {generation: this.#generation, reason, acked: false, cancelTimer: () => undefined};
         state.ask = ask;
-        if (reason === "quit") this.#lastClose = id;
+        if (reason === "quit" || reason === "external-server") this.#lastClose = id;
         this.#options.port.askPage(id, ask.generation, reason);
         ask.cancelTimer = this.#ackTimer(id, ask);
     }

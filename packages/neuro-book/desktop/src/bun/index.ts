@@ -605,6 +605,11 @@ async function main(): Promise<void> {
                 // 状态根在壳启动时已建出 logs\desktop，一定是目录；打不开只记日志（输出 34）。
                 if (root.ok && !Utils.openPath(root.stateRoot)) log(`desktop.state-root.open-failed ${root.stateRoot}`);
                 return;
+            case "adopt-server":
+                void shell.adoptServer({force: message.force === true}).then((result) => {
+                    if (windows.get(id)?.win === win) dispatch(win, {type: "adopt-server-result", requestId: message.requestId, result});
+                });
+                return;
             case "page-gone":
                 shell.windows.pageGone(id);
                 return;
@@ -691,6 +696,10 @@ async function main(): Promise<void> {
         sendNotice(id, notice) {
             const managed = windows.get(id);
             if (managed !== undefined) dispatch(managed.win, {type: "terminal-command-failed", reason: notice.reason, directory: notice.directory});
+        },
+        sendServerOwnership(id, owned) {
+            const managed = windows.get(id);
+            if (managed !== undefined) dispatch(managed.win, {type: "server-ownership", owned});
         },
         sendHint(id, hintId, hint) {
             const managed = windows.get(id);

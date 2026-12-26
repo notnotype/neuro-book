@@ -10,7 +10,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";
-import type {CloseReason, DesktopSettingValues, InstallFacts} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, CloseReason, DesktopSettingValues, InstallFacts} from "nbook/shared/desktop-bridge";
 import type {DisplayText} from "nbook/shared/localized-text";
 import type {InstanceRunForm} from "nbook/shared/run-form";
 import type {RunningWorkReport} from "nbook/shared/running-work";
@@ -228,6 +228,12 @@ export interface WindowDesktop {
      * 只有窗口在壳里时接收：浏览器里监听永远不被调，页面里别的脚本派发同名消息也不算。
      */
     onLink(listener: (link: string) => void): () => void;
+    /** 当前连接的服务端是否归桌面壳自有托管；页面就绪后由壳推来，尚未到达或浏览器里为 null。 */
+    serverOwned?(): boolean | null;
+    /** 服务端托管归属到达或变化时调用；返回取消订阅。 */
+    onServerOwned?(listener: (owned: boolean) => void): () => void;
+    /** 连着外部同版本服务端时，请求桌面壳温和停止该实例并在原端口拉起自有服务端接管。 */
+    adoptServer?(options?: {readonly force?: boolean}): Promise<AdoptServerResult>;
 }
 
 export const windowDesktopKey: ServiceKey<WindowDesktop> = defineServiceKey<WindowDesktop>("nbook/window-desktop");

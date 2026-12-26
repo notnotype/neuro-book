@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {queryNeuroBook} from "../server/instance";
+import {bindStopRequest, claimNeuroBook, queryNeuroBook} from "../server/instance";
 import {requestRestart} from "../server/testing/restart-client";
 import {BROWSER_BOOTSTRAP_PATH} from "../shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "../shared/product";
@@ -75,6 +75,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     const focused: WindowId[] = [];
     /** 派发给页面的外部链接。 */
     const links: Array<[WindowId, string]> = [];
+    const ownerships: Array<[WindowId, boolean]> = [];
     const quitWork: Array<WorkCheck | "close"> = [];
     /** 每次服务端意外退出对话框的 `background`。 */
     const exitedAsks: boolean[] = [];
@@ -103,6 +104,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
         focus: (id) => void focused.push(id),
         sendLink: (id, link) => void links.push([id, link]),
         sendNotice: () => undefined,
+        sendServerOwnership: (id, owned) => void ownerships.push([id, owned]),
     };
     shell = new DesktopShell({
         root: {ok: true, stateRoot, portable: options.source === "portable", source: options.source ?? "env"},
@@ -150,7 +152,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     };
     /** 开窗转交开的、托盘打开开的最近一个窗口。 */
     const newest = () => Math.max(...open);
-    return {shell, views, loaded, asks, open, events, facts, trays, focused, links, quitWork, exitedAsks, restartFailures, closeAndAllow, newest, exitCode: () => exitCode};
+    return {shell, views, loaded, asks, open, events, facts, trays, focused, links, ownerships, quitWork, exitedAsks, restartFailures, closeAndAllow, newest, exitCode: () => exitCode};
 }
 
 /** 脚本入口在状态根上记下的各代（`testing/scripted-server.ts`）。 */
@@ -937,5 +939,129 @@ describe("说好的重启（输出 36）", () => {
         await waitUntil("壳退出", () => draining.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
         expect(draining.facts).toContain("desktop.server.stopped forced=false exitCode=77");
         expect(await readUncleanStop(drainRoot)).toBeNull();
+    }, 60_000);
+});
+
+describe("外部 CLI 服务协同：异版本自救、同版本接管与末窗停服", () => {
+    it("异版本服务端占着状态根：启动页提供 stop-server；有在跑工作时二次确认 force-stop-server，停完旧服务后自动拉起自有服务端", async () => {
+        const root = nextRoot();
+        const external = await claimNeuroBook({stateRoot: root, kind: "product", version: "0.20.0", report: () => undefined});
+        if (!external.ok) throw new Error(external.reason);
+        external.claim.publish({
+            url: "http://127.0.0.1:4317/",
+            rpcUrl: "ws://127.0.0.1:4318/rpc",
+            extra: {plugins: {safeMode: false, items: []}, runId: "old-run-1", runForm: "cli"},
+        });
+        const stopCalls: boolean[] = [];
+        bindStopRequest(external.claim, ({force}) => {
+            stopCalls.push(force === true);
+            if (force !== true) {
+                return {ok: false, code: "work-running", work: {items: [{plugin: "nbook.agent", project: null, text: "后台写作会话"}], failed: []}};
+            }
+            setImmediate(() => void external.claim.release());
+            return {ok: true, pid: process.pid, runId: "old-run-1"};
+        });
+
+        const a = fakeShell(root, {entry: SCRIPTED});
+        void a.shell.run();
+        await waitUntil("显示异版本错误页", () => a.views.some((view) => view.kind === "error" && view.reason === "version-mismatch-server"));
+        expect(a.views.at(-1)).toEqual({
+            kind: "error",
+            reason: "version-mismatch-server",
+            detail: `0.20.0|${PRODUCT_VERSION}`,
+            actions: ["stop-server", "exit"],
+        });
+
+        a.shell.startupAction("stop-server");
+        await waitUntil("提示旧服务有工作在跑", () => a.views.some((view) => view.kind === "error" && view.reason === "version-mismatch-work"));
+        expect(stopCalls).toEqual([false]);
+        expect(a.views.at(-1)).toEqual({
+            kind: "error",
+            reason: "version-mismatch-work",
+            detail: "0.20.0|1|0",
+            actions: ["force-stop-server", "exit"],
+        });
+
+        a.shell.startupAction("force-stop-server");
+        await waitUntil("自有服务端就绪并加载页面", () => a.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 20});
+        expect(stopCalls).toEqual([false, true]);
+        a.shell.windows.pageReady(1);
+        expect(a.ownerships).toEqual([[1, true]]);
+        a.closeAndAllow(1);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 20});
+    }, 60_000);
+
+    it("同版本外部 CLI 服务端：无感进入并通知 owned=false；adoptServer 先检在跑工作，force 接管后写 restart.json、原端口拉起自有服务端并恢复托盘", async () => {
+        const root = nextRoot();
+        const external = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!external.ok) throw new Error(external.reason);
+        external.claim.publish({
+            url: "http://127.0.0.1:4517/",
+            rpcUrl: "ws://127.0.0.1:4518/rpc",
+            extra: {plugins: {safeMode: false, items: []}, runId: "cli-run-99", runForm: "cli"},
+        });
+        let blockWork = true;
+        bindStopRequest(external.claim, ({force}) => {
+            if (blockWork && force !== true) {
+                return {ok: false, code: "work-running", work: {items: [{plugin: "nbook.agent", project: null, text: "Claude Code 工具调用"}], failed: []}};
+            }
+            setImmediate(() => void external.claim.release());
+            return {ok: true, pid: process.pid, runId: "cli-run-99"};
+        });
+
+        const a = fakeShell(root, {entry: SCRIPTED, closeLastWindow: "tray"});
+        void a.shell.run();
+        await waitUntil("窗口直接连上外部同版本服务", () => a.loaded.length === 1, {timeoutMs: 10_000, intervalMs: 20});
+        a.shell.windows.pageReady(1);
+        expect(a.ownerships).toEqual([[1, false]]);
+        expect(a.trays.at(-1)?.visible ?? false).toBe(false);
+
+        const blocked = await a.shell.adoptServer({force: false});
+        expect(blocked).toMatchObject({ok: false, code: "work-running"});
+        blockWork = false;
+        const adopted = await a.shell.adoptServer({force: true});
+        expect(adopted).toEqual({ok: true});
+        expect(a.ownerships).toEqual([[1, false], [1, true]]);
+        expect(a.trays.at(-1)).toEqual({visible: true, tooltip: "NeuroBook"});
+        const [spawned] = await records(root, "targets.jsonl");
+        expect(spawned?.ports).toEqual({http: "4517", rpc: "4518"});
+        expect(spawned?.args).toContain("--restarted");
+
+        // 接管后已是桌面自有托管且设置为 tray：关窗留在后台，再从托盘退出有序停止自有服务端。
+        expect(a.closeAndAllow(1)).toBe("window");
+        await waitUntil("窗口关闭留在托盘", () => a.open.size === 0);
+        expect(a.exitCode()).toBeNull();
+        a.shell.windows.quitRequested();
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 20});
+        expect((await queryNeuroBook(root)).state).toBe("none");
+    }, 60_000);
+
+    it("同版本外部 CLI 服务端关最后一个窗口：选 allow-and-stop-server 时一并有序停止外部服务并退出壳", async () => {
+        const root = nextRoot();
+        const external = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!external.ok) throw new Error(external.reason);
+        external.claim.publish({
+            url: "http://127.0.0.1:4617/",
+            rpcUrl: "ws://127.0.0.1:4618/rpc",
+            extra: {plugins: {safeMode: false, items: []}, runId: "cli-run-quit", runForm: "cli"},
+        });
+        let externalStopped = false;
+        bindStopRequest(external.claim, () => {
+            externalStopped = true;
+            setImmediate(() => void external.claim.release());
+            return {ok: true, pid: process.pid, runId: "cli-run-quit"};
+        });
+
+        const a = fakeShell(root, {entry: SCRIPTED});
+        void a.shell.run();
+        await waitUntil("窗口连上外部服务", () => a.loaded.length === 1, {timeoutMs: 10_000, intervalMs: 20});
+        a.shell.windows.closeRequested(1);
+        const ask = a.asks.at(-1)!;
+        expect(ask[2]).toBe("external-server");
+        a.shell.windows.pageAcked(1, ask[1]);
+        a.shell.windows.pageAnswered(1, ask[1], "allow-and-stop-server");
+        await waitUntil("壳退出且外部服务已释放", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 20});
+        expect(externalStopped).toBe(true);
+        expect((await queryNeuroBook(root)).state).toBe("none");
     }, 60_000);
 });

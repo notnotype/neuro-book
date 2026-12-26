@@ -17,7 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import type {PluginDescriptor} from "nbook/manifest";
 import {createDesktopBridge} from "nbook/shared/desktop-bridge";
-import type {InstallFacts} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, InstallFacts} from "nbook/shared/desktop-bridge";
 import type {WindowNavigation} from "nbook/shared/host";
 
 import CloseLayer from "./CloseLayer.vue";
@@ -79,13 +79,32 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     // 桌面壳（browser-host 输出 11）：壳的发送函数由 Electrobun 的预加载在页面脚本之前装上，此时有没有就是窗口在不在壳里。
     const bridge = createDesktopBridge(window);
     const inDesktop = typeof (window as {__electrobunSendToHost?: unknown}).__electrobunSendToHost === "function";
-    // 安装事实（desktop-shell 输出 34）：壳在每次页面就绪时发，页面存活期间一直听。
+    // 安装事实（desktop-shell 输出 34）与服务端托管归属：壳在每次页面就绪时发，接管后也会推送，页面存活期间一直听。
     let installFacts: InstallFacts | null = null;
     const factsListeners = new Set<(facts: InstallFacts) => void>();
+    let serverOwned: boolean | null = null;
+    const ownedListeners = new Set<(owned: boolean) => void>();
+    let nextAdoptRequestId = 0;
+    const pendingAdopts = new Map<number, (result: AdoptServerResult) => void>();
     bridge.listen((message) => {
-        if (message.type !== "install-facts") return;
-        installFacts = message.facts;
-        for (const listener of factsListeners) listener(message.facts);
+        if (message.type === "install-facts") {
+            installFacts = message.facts;
+            for (const listener of factsListeners) listener(message.facts);
+            return;
+        }
+        if (message.type === "server-ownership") {
+            const changed = serverOwned !== message.owned;
+            serverOwned = message.owned;
+            if (changed) for (const listener of [...ownedListeners]) listener(message.owned);
+            return;
+        }
+        if (message.type === "adopt-server-result") {
+            const resolve = pendingAdopts.get(message.requestId);
+            if (resolve !== undefined) {
+                pendingAdopts.delete(message.requestId);
+                resolve(message.result);
+            }
+        }
     });
     // 升级结果（telemetry.client 输出 12）：更新提示的处理在窗口之后才建，转发先建好，插件激活时就能订阅；诊断在窗口建好后才有出口。
     const updateOutcomes = createUpdateOutcomes((input) => browserWindow.record(input));
@@ -105,7 +124,30 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
             return () => factsListeners.delete(listener);
         }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
             if (inDesktop) bridge.send({type: "open-state-root"});
-        }, onLink: (listener) => linkInbox.subscribe(listener)},
+        }, onLink: (listener) => linkInbox.subscribe(listener), serverOwned: () => serverOwned, onServerOwned: (listener) => {
+            ownedListeners.add(listener);
+            return () => ownedListeners.delete(listener);
+        }, adoptServer: (adoptOptions): Promise<AdoptServerResult> => {
+            if (!inDesktop) return Promise.resolve({ok: false, code: "failed", detail: "not-in-desktop"});
+            nextAdoptRequestId += 1;
+            const requestId = nextAdoptRequestId;
+            return new Promise<AdoptServerResult>((resolve) => {
+                pendingAdopts.set(requestId, resolve);
+                let sent = false;
+                try {
+                    sent = bridge.send({type: "adopt-server", requestId, ...(adoptOptions?.force === true ? {force: true} : {})});
+                } catch (error) {
+                    pendingAdopts.delete(requestId);
+                    browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending adopt-server to the shell failed", error});
+                    resolve({ok: false, code: "failed", detail: "send-failed"});
+                    return;
+                }
+                if (!sent) {
+                    pendingAdopts.delete(requestId);
+                    resolve({ok: false, code: "failed", detail: "no-desktop-bridge"});
+                }
+            });
+        }},
         page: window,
         console,
         navigation,
