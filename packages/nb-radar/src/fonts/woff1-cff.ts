@@ -489,7 +489,10 @@ export function extractWoff1GlyphContours(woffBytes: Uint8Array): {
             throw new Error(`WOFF1 table ${tag.trim()} payload exceeds buffer bounds`);
         }
         const rawSlice = woffBytes.subarray(offset, offset + compLength);
-        const tableData = compLength < origLength ? new Uint8Array(inflateSync(rawSlice)) : rawSlice;
+        const maxInflateBytes = Math.min(origLength, WOFF1_MAX_TABLE_BYTES) + 1;
+        const tableData = compLength < origLength
+            ? new Uint8Array(inflateSync(rawSlice, {maxOutputLength: maxInflateBytes}))
+            : rawSlice;
         if (tableData.byteLength !== origLength) {
             throw new Error(`WOFF1 table ${tag.trim()} decompressed length mismatch`);
         }

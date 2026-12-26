@@ -1,12 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import * as net from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as tls from "node:tls";
 import * as zlib from "node:zlib";
+
+import { createTestTmpRoot } from "@notnotype/neuro-book-test-support/tmp";
+
 import {
+    decompressHttpBody,
+    parseTolerantHttp11Response,
     TolerantHttpError,
     tolerantTlsRequest,
 } from "./tolerant-tls-client";
@@ -52,8 +57,8 @@ function encodeHttpChunk(data: Buffer, extension = ""): Buffer {
     return Buffer.concat([head, data, tail]);
 }
 
-beforeAll(() => {
-    certTempDir = mkdtempSync(join(tmpdir(), "nb-radar-qimao-tls-"));
+beforeAll(async () => {
+    certTempDir = await createTestTmpRoot("nb-radar", "qimao-tls");
     const keyPath = join(certTempDir, "loopback.key");
     const certPath = join(certTempDir, "loopback.crt");
     execFileSync(
@@ -94,9 +99,10 @@ afterEach(async () => {
     }
 });
 
-afterAll(() => {
+afterAll(async () => {
     if (certTempDir) {
-        rmSync(certTempDir, { recursive: true, force: true });
+        await rm(certTempDir, { recursive: true, force: true });
+        certTempDir = "";
     }
 });
 
@@ -369,5 +375,75 @@ describe("七猫宽容 HTTP/1.1 TLS 传输客户端（tolerant-tls-client）", (
         }
         expect(redirectErr).toBeInstanceOf(TolerantHttpError);
         expect((redirectErr as TolerantHttpError).code).toBe("REDIRECT_ERROR");
+    });
+
+    it("同步解压强制限制 maxOutputLength 与编码链层数，阻断 gzip/brotli/deflate 压缩炸弹 OOM（MF-2）", async () => {
+        const twoMiBZeros = Buffer.alloc(2 * 1024 * 1024, 0x41);
+        const gzipBomb = zlib.gzipSync(twoMiBZeros);
+        const brotliBomb = zlib.brotliCompressSync(twoMiBZeros);
+        const rawDeflateBomb = zlib.deflateRawSync(twoMiBZeros);
+        expect(gzipBomb.byteLength).toBeLessThan(8192);
+
+        const rawHttpFrame = Buffer.concat([
+            Buffer.from(
+                `HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: ${String(gzipBomb.byteLength)}\r\n\r\n`,
+                "latin1",
+            ),
+            gzipBomb,
+        ]);
+
+        let parseErr: unknown;
+        try {
+            parseTolerantHttp11Response(rawHttpFrame, "GET", 64 * 1024);
+        } catch (err) {
+            parseErr = err;
+        }
+        expect(parseErr).toBeInstanceOf(TolerantHttpError);
+        expect((parseErr as TolerantHttpError).code).toBe("MAX_BYTES");
+
+        for (const [enc, payload] of [
+            ["br", brotliBomb],
+            ["deflate", rawDeflateBomb],
+        ] as const) {
+            let encErr: unknown;
+            try {
+                decompressHttpBody(payload, enc, 64 * 1024);
+            } catch (err) {
+                encErr = err;
+            }
+            expect(encErr).toBeInstanceOf(TolerantHttpError);
+            expect((encErr as TolerantHttpError).code).toBe("MAX_BYTES");
+        }
+
+        let chainErr: unknown;
+        try {
+            decompressHttpBody(gzipBomb, "gzip, gzip, gzip", 64 * 1024);
+        } catch (err) {
+            chainErr = err;
+        }
+        expect(chainErr).toBeInstanceOf(TolerantHttpError);
+        expect((chainErr as TolerantHttpError).code).toBe("PARSE_ERROR");
+
+        // 真实回环 TLS 服务端返回高压缩比小包（传输字节远小于 maxBytes，但解压体积超限）时同样以 MAX_BYTES 拦截并销毁 socket
+        const server = trackServer(
+            tls.createServer({ key: tlsKeyPem, cert: tlsCertPem }, (socket) => {
+                socket.once("data", () => {
+                    socket.end(rawHttpFrame);
+                });
+            }),
+        );
+        const port = await listenOnRandomPort(server);
+
+        let liveErr: unknown;
+        try {
+            await tolerantTlsRequest(`https://127.0.0.1:${port}/bomb`, {
+                rejectUnauthorized: false,
+                maxBytes: 64 * 1024,
+            });
+        } catch (err) {
+            liveErr = err;
+        }
+        expect(liveErr).toBeInstanceOf(TolerantHttpError);
+        expect((liveErr as TolerantHttpError).code).toBe("MAX_BYTES");
     });
 });

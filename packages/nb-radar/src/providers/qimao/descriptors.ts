@@ -21,8 +21,6 @@ export const QIMAO_ALLOWED_HOSTS = [
     "www.qimao.com",
     "qimao.com",
     "cdn.qimao.com",
-    "127.0.0.1",
-    "localhost",
 ] as const;
 
 export function buildQimaoLibraryPageUrl(page: number): string {

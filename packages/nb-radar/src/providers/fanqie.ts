@@ -407,6 +407,11 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                 const plain = await fetchPlaintextBookInfo(sample.bookId, genderChannel, ctx);
                 if (plain === null) continue;
 
+                // 榜面存在作者署名但明文详情作者为空时，不能当作有效双书交叉锚点放行
+                if (sample.rawAuthor.trim() !== "" && plain.authorRaw.trim() === "") {
+                    continue;
+                }
+
                 const decTitle = decodeFanqiePuaText(sample.rawTitle, workingMapping);
                 const decAuthor = decodeFanqiePuaText(sample.rawAuthor, workingMapping);
 
@@ -416,7 +421,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                     (!hasPuaInString(sample.rawTitle) || verifyFontMappingWithPlaintext(sample.rawTitle, plain.title, workingMapping));
                 const authorMatches =
                     decAuthor.unmappedCodepoints.length === 0 &&
-                    (sample.rawAuthor.trim() === "" || plain.authorRaw.trim() === "" || decAuthor.text.trim() === plain.authorRaw.trim());
+                    (sample.rawAuthor.trim() === "" || decAuthor.text.trim() === plain.authorRaw.trim());
 
                 if (!titleMatches || !authorMatches) {
                     ctx.reportDiagnostic("radar.font-crosscheck-mismatch", {

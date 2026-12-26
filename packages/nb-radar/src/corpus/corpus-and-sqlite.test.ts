@@ -427,26 +427,36 @@ describe("包分层边界、可扩展数据源、SQLite 时序库、零 PII 语�
             expect(store.readPlatformSnapshots("fanqie", "2026-12-26")).toHaveLength(2);
             expect(store.readPlatformSnapshots("qidian", "2026-12-26")).toHaveLength(2);
 
-            // 3. 跨进程写锁互斥：本进程持有 radar.lock 期间，真实子进程尝试写模式打开同一 radarDir 立即报 database-locked
-            const lockCheckExit = await new Promise<{readonly code: number | null; readonly stdout: string}>((res) => {
-                const child = spawn(
-                    process.execPath,
-                    [
-                        "--no-env-file",
-                        "-e",
-                        `import {openRadarStore} from "./packages/nb-radar/src/bun-sqlite/index.ts";
-                         try { openRadarStore({radarDir: process.argv[1]}); console.log("UNEXPECTED_OPEN"); process.exit(2); }
-                         catch (e) { console.log(e.code || e.message); process.exit(0); }`,
-                        radarDir,
-                    ],
-                    {cwd: resolve(import.meta.dir, "../../../.."), stdio: ["ignore", "pipe", "pipe"]},
-                );
-                let out = "";
-                child.stdout.on("data", (d: Buffer) => {
-                    out += d.toString("utf8");
+            // 3. 跨进程写锁互斥与 WAL 只读并发：本进程活跃写会话持有 radar.lock 期间，真实子进程只读正常读取、写模式立即报 database-locked
+            const activeWrite = store.acquireWriteSession!();
+            let lockCheckExit: {readonly code: number | null; readonly stdout: string};
+            try {
+                lockCheckExit = await new Promise<{readonly code: number | null; readonly stdout: string}>((res) => {
+                    const child = spawn(
+                        process.execPath,
+                        [
+                            "--no-env-file",
+                            "-e",
+                            `import {openRadarStore} from "./packages/nb-radar/src/bun-sqlite/index.ts";
+                             const ro = openRadarStore({radarDir: process.argv[1], readOnly: true});
+                             const snaps = ro.readPlatformSnapshots("fanqie", "2026-12-26");
+                             ro.close();
+                             if (snaps.length !== 2) { console.log("READ_FAILED:" + snaps.length); process.exit(3); }
+                             try { openRadarStore({radarDir: process.argv[1]}); console.log("UNEXPECTED_OPEN"); process.exit(2); }
+                             catch (e) { console.log(e.code || e.message); process.exit(0); }`,
+                            radarDir,
+                        ],
+                        {cwd: resolve(import.meta.dir, "../../../.."), stdio: ["ignore", "pipe", "pipe"]},
+                    );
+                    let out = "";
+                    child.stdout.on("data", (d: Buffer) => {
+                        out += d.toString("utf8");
+                    });
+                    child.on("close", (code) => res({code, stdout: out.trim()}));
                 });
-                child.on("close", (code) => res({code, stdout: out.trim()}));
-            });
+            } finally {
+                activeWrite.release();
+            }
             expect(lockCheckExit).toEqual({code: 0, stdout: "database-locked"});
 
             // 4. 作品 .nbook/ 目录零文件新增或污染

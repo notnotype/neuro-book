@@ -15,7 +15,10 @@ import {
     computeLinearQuantile,
     computeParagraphCommentStats,
     createBuiltinProviders,
+    createCiweimaoProvider,
     createFanqieProvider,
+    createJjwxcProvider,
+    createQimaoProvider,
     DirectHttpClient,
     ensureLocalSalt,
     isRadarError,
@@ -24,11 +27,15 @@ import {
     projectChapterToReaderBlocks,
     RadarCoordinator,
     RadarDirectScheduler,
+    RadarError,
     RadarFontCache,
     RadarSourceRegistry,
     redactCommentText,
 } from "./index";
 import type {RadarBoardDescriptor, RadarSourceProvider} from "./index";
+import {CIWEIMAO_ALLOWED_HOSTS} from "./providers/ciweimao";
+import {JJWXC_ALLOWED_HOSTS} from "./providers/jjwxc";
+import {QIMAO_ALLOWED_HOSTS} from "./providers/qimao";
 import {buildSyntheticFanqieWoff1, createManualRadarClock, REAL_FANQIE_GLYPH_HEX} from "./testing/font-fixtures";
 import {decodeFanqieWoff1Font} from "./fonts/woff1-cff";
 
@@ -1310,6 +1317,369 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             expect(handoff.notesSplit.aiNotes[0]?.principle).not.toContain("九霄剑主");
         } finally {
             coordinator.close();
+        }
+    });
+
+    it("审查回归集（MF-1 / MF-3 / MF-4 / SF-2 / SF-5 / SF-6）：WAL 跨进程并发只读与短持锁、七猫补采单站熔断、三站白名单与挑战跳过、空作者双书核验、未改稿热评替换与非 BMP 段落切片往返", async () => {
+        const tmp = await createTestTmpRoot("nb-radar", "wave1-review-regressions");
+        tempDirs.push(tmp);
+        const radarDir = join(tmp, "radar");
+        const clock = createManualRadarClock(Date.parse("2026-12-26T10:00:00Z"));
+
+        // 1. MF-3：三站生产白名单严禁包含 127.0.0.1 或 localhost，默认实例直连回环地址被白名单拒绝
+        for (const hosts of [JJWXC_ALLOWED_HOSTS, QIMAO_ALLOWED_HOSTS, CIWEIMAO_ALLOWED_HOSTS]) {
+            expect(hosts).not.toContain("127.0.0.1");
+            expect(hosts).not.toContain("localhost");
+        }
+        const guardHttp = new DirectHttpClient({
+            clock,
+            minIntervalMs: 0,
+            maxRetries: 0,
+            fetch: (async () => new Response("should never reach loopback", {status: 200})) as unknown as typeof fetch,
+        });
+        const loopbackBlocked = await guardHttp.getText("http://127.0.0.1:9222/json/version", {
+            allowedHosts: JJWXC_ALLOWED_HOSTS,
+        });
+        expect(loopbackBlocked.ok).toBe(false);
+
+        // 2. MF-1：主协调器写完快照保持存活 + 写租约持锁期间，同进程 readOnly/lazy 与跨子进程只读查询全部零报错并发可读，第二写者互斥报 database-locked
+        const writerStore = openRadarStore({radarDir});
+        const writerRegistry = new RadarSourceRegistry();
+        for (const p of createBuiltinProviders()) writerRegistry.register(p);
+        const writerCoord = new RadarCoordinator({radarDir, store: writerStore, registry: writerRegistry, clock});
+
+        try {
+            const preview = writerCoord.previewManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:male:yuepiao",
+                genderChannel: "male",
+                snapshotDate: "2026-12-26",
+                coverageKind: "full_board",
+                rawContent: "1. 《星海铁律》 铸星客 玄幻 35万字 12000",
+            });
+            writerCoord.commitManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:male:yuepiao",
+                genderChannel: "male",
+                snapshotDate: "2026-12-26",
+                coverageKind: "full_board",
+                previewToken: preview.previewToken,
+                rawContent: "1. 《星海铁律》 铸星客 玄幻 35万字 12000",
+            });
+
+            // 主协调器未关闭（空闲态锁已释放）：同目录新建 readOnly、lazy 与跨子进程读取均零报错成功
+            const roStore = openRadarStore({radarDir, readOnly: true});
+            const roRegistry = new RadarSourceRegistry();
+            for (const p of createBuiltinProviders()) roRegistry.register(p);
+            const roCoord = new RadarCoordinator({radarDir, store: roStore, registry: roRegistry, clock});
+
+            const lazyStore2 = openRadarStore({radarDir, lazy: true});
+            const lazyRegistry2 = new RadarSourceRegistry();
+            for (const p of createBuiltinProviders()) lazyRegistry2.register(p);
+            const lazyCoord2 = new RadarCoordinator({radarDir, store: lazyStore2, registry: lazyRegistry2, clock});
+
+            try {
+                expect((await roCoord.status("qidian")).platforms[0]?.storedWorkCount).toBe(1);
+                expect(lazyCoord2.overview({platform: "qidian", snapshotDate: "2026-12-26"}).totalUniqueWorks).toBe(1);
+
+                // 模拟在途写批次正持有 radar.lock：WAL 只读查询与独立子进程只读查询照常成功，第二写者写入立即报 database-locked
+                const activeLease = writerStore.acquireWriteSession!();
+                try {
+                    const dashWhileLocked = await roCoord.queryDashboardOverview({platform: "qidian", snapshotDate: "2026-12-26"});
+                    expect(dashWhileLocked.overview?.totalUniqueWorks).toBe(1);
+
+                    const childEval = spawnSync(
+                        process.execPath,
+                        [
+                            "-e",
+                            `import {openRadarStore} from "./src/bun-sqlite";
+                             import {RadarCoordinator, RadarSourceRegistry, createBuiltinProviders} from "./src/index";
+                             const s = openRadarStore({radarDir: process.env.TEST_RADAR_DIR!, readOnly: true});
+                             const r = new RadarSourceRegistry();
+                             for (const p of createBuiltinProviders()) r.register(p);
+                             const c = new RadarCoordinator({radarDir: process.env.TEST_RADAR_DIR!, store: s, registry: r});
+                             const ov = c.overview({platform: "qidian", snapshotDate: "2026-12-26"});
+                             c.close();
+                             console.log("WORKS=" + String(ov.totalUniqueWorks));`,
+                        ],
+                        {
+                            cwd: join(import.meta.dir, ".."),
+                            env: {
+                                PATH: process.env.PATH ?? "",
+                                HOME: tmp,
+                                TMPDIR: tmp,
+                                TEST_RADAR_DIR: radarDir,
+                            },
+                            encoding: "utf8",
+                        },
+                    );
+                    expect(childEval.status).toBe(0);
+                    expect(childEval.stdout).toContain("WORKS=1");
+
+                    let lockErr: unknown = null;
+                    try {
+                        lazyCoord2.setWorkStarred({workUid: "qidian:manual_星海铁律_铸星客", starred: true});
+                    } catch (err) {
+                        lockErr = err;
+                    }
+                    expect(isRadarError(lockErr, "database-locked")).toBe(true);
+                } finally {
+                    activeLease.release();
+                }
+
+                // 写租约释放后，另一协调器写操作立即恢复可用
+                const allWorks = lazyCoord2.sampleWorks({platform: "qidian", snapshotDate: "2026-12-26", limit: 5});
+                expect(allWorks).toHaveLength(1);
+                const starred = lazyCoord2.setWorkStarred({workUid: allWorks[0]!.workUid, starred: true});
+                expect(starred.isStarred).toBe(true);
+            } finally {
+                roCoord.close();
+                lazyCoord2.close();
+            }
+
+            // 3. MF-4 + SF-2：七猫多榜 requireFullMetrics 遇 captcha-timeout 立即开启单站熔断（CDP 只调 1 次且保底落盘 partial 切片）；无 CDP 下三站 403 挑战统一为 skipped+cdp-unavailable
+            let qimaoCdpAttempts = 0;
+            const diagEvents: string[] = [];
+            const qimaoRankHtml = `<!DOCTYPE html><html><body>
+                <div class="qm-tab-nav"><a class="active">男生榜</a><a class="active">大热榜</a><a class="active">日榜</a></div>
+                <ul class="rank-list">
+                  ${Array.from({length: 12}, (_, idx) => `<li class="rank-item"><span class="num">${String(idx + 1)}</span><a href="/shuku/${String(200000 + idx)}/">测试七猫书${String(idx + 1)}</a><span class="author">作者${String(idx + 1)}</span><span class="cat">玄幻</span><span>连载中</span><span>30万字</span><p class="intro">简介${String(idx + 1)}</p></li>`).join("\n")}
+                </ul>
+            </body></html>`;
+
+            const circuitReg = new RadarSourceRegistry();
+            circuitReg.register(
+                createQimaoProvider({
+                    tlsFetcher: async (url) => ({
+                        status: 200,
+                        statusText: "OK",
+                        headers: {"content-type": "text/html; charset=utf-8"},
+                        setCookies: [],
+                        body: new TextEncoder().encode(qimaoRankHtml),
+                        text: qimaoRankHtml,
+                        finalUrl: String(url),
+                        redirected: false,
+                    }),
+                }),
+            );
+            const fakeCaptchaCdp = {
+                probeStatus: async () => ({
+                    endpoint: "managed://dynamic-port-0",
+                    mode: "managed_dynamic" as const,
+                    targetConfirmed: true,
+                    reachable: true,
+                    browserVersion: "HeadlessTest/131",
+                    autoLaunchEnabled: true,
+                    siteLoggedIn: null,
+                    contentAuthorized: null,
+                    captchaActive: false,
+                    captchaUrl: null,
+                }),
+                withPage: async () => {
+                    qimaoCdpAttempts += 1;
+                    throw new RadarError("captcha-timeout", "captcha timeout on first qimao board");
+                },
+                openDedicatedLoginWindow: async () => ({endpoint: "http://127.0.0.1:9999", targetId: "t1"}),
+                confirmExternalTarget: async () => ({confirmed: true, endpoint: "http://127.0.0.1:9999", browserVersion: "Test"}),
+                close: () => {},
+            } as unknown as CdpBrowserManager;
+
+            const circuitCoord = new RadarCoordinator({
+                radarDir,
+                store: writerStore,
+                registry: circuitReg,
+                cdp: fakeCaptchaCdp,
+                clock,
+                onDiagnostic: (d) => diagEvents.push(d.event),
+            });
+            try {
+                const qimaoRun = await circuitCoord.collectBoards({
+                    platforms: ["qimao"],
+                    boardIds: ["qimao:male:hot_day", "qimao:male:hot_month", "qimao:male:new"],
+                    snapshotDate: "2026-12-26",
+                    allowCdp: true,
+                    requireFullMetrics: true,
+                });
+                expect(qimaoCdpAttempts).toBe(1);
+                expect(diagEvents).toContain("radar.circuit-open");
+                expect(qimaoRun.items).toHaveLength(3);
+                expect(qimaoRun.items.every((i) => i.status === "partial" && i.sliceId !== null)).toBe(true);
+            } finally {
+                circuitCoord.dispose();
+            }
+
+            // SF-2：allowCdp: false 下晋江与刺猬猫遇 HTTP 403 反爬挑战统一结算为 skipped + cdp-unavailable
+            const challengeHttp = new DirectHttpClient({
+                clock,
+                minIntervalMs: 0,
+                maxRetries: 0,
+                fetch: (async () => new Response("waf challenge", {status: 403})) as unknown as typeof fetch,
+            });
+            const chReg = new RadarSourceRegistry();
+            chReg.register(createJjwxcProvider());
+            chReg.register(createCiweimaoProvider());
+            const chCoord = new RadarCoordinator({
+                radarDir,
+                store: writerStore,
+                registry: chReg,
+                http: challengeHttp,
+                clock,
+            });
+            try {
+                const chRun = await chCoord.collectBoards({
+                    boardIds: ["jjwxc:mixed:monthly", "ciweimao:mixed:monthly"],
+                    snapshotDate: "2026-12-26",
+                    allowCdp: false,
+                });
+                expect(chRun.allSkipped).toBe(true);
+                expect(chRun.items.map((i) => ({status: i.status, code: i.reasonCode}))).toEqual([
+                    {status: "skipped", code: "cdp-unavailable"},
+                    {status: "skipped", code: "cdp-unavailable"},
+                ]);
+            } finally {
+                chCoord.dispose();
+            }
+
+            // 4. SF-5(2)：番茄双书字体核验不把空作者明文当作有效锚点
+            const fqFontCache = new RadarFontCache(join(tmp, "fq-font-radar"));
+            const woffBytes = buildSyntheticFanqieWoff1([
+                {codepoint: 0xe50b, charString: Uint8Array.from(Buffer.from(REAL_FANQIE_GLYPH_HEX["想"], "hex"))},
+                {codepoint: 0xe521, charString: Uint8Array.from(Buffer.from(REAL_FANQIE_GLYPH_HEX["我"], "hex"))},
+            ]);
+            const decodedMeta = decodeFanqieWoff1Font(woffBytes);
+            const fqBooks = [
+                {bookId: "9001", bookName: "系统\ue50b害\ue521", author: "\ue50b作者", read_count: "100000", wordNumber: "300000", creationStatus: 1},
+                {bookId: "9002", bookName: "\ue521\ue50b修仙", author: "\ue521作者", read_count: "90000", wordNumber: "250000", creationStatus: 1},
+            ];
+            let secondBookHasAuthor = false;
+            const fqHttp = new DirectHttpClient({
+                clock,
+                minIntervalMs: 0,
+                maxRetries: 0,
+                fetch: (async (u: string | URL | Request) => {
+                    const url = String(u);
+                    if (url.includes("fanqienovel.com/rank/")) {
+                        const state = {rank: {category_list: [{category_id: "262", category_name: "都市脑洞"}], book_list: fqBooks}};
+                        return new Response(
+                            `<html><style>@font-face{src:url("https://lf6-awef.bytetos.com/obj/awesome-font/c/v2emptyauthor.woff2")}</style><script>window.__INITIAL_STATE__ = ${JSON.stringify(state)};</script></html>`,
+                            {status: 200},
+                        );
+                    }
+                    if (url.endsWith(".woff")) return new Response(Buffer.from(woffBytes), {status: 200});
+                    if (url.includes("/api/rank/category/list")) return new Response(JSON.stringify({code: 0, data: {book_list: fqBooks}}), {status: 200});
+                    if (url.includes("9001")) {
+                        return new Response(JSON.stringify({code: 0, data: {bookId: "9001", bookName: "系统想害我", author: "想作者"}}), {status: 200});
+                    }
+                    if (url.includes("9002")) {
+                        // 首轮故意返回空明文作者 ""，验证不会把空作者当作有效双书锚点落盘；第二轮补齐真实作者才满 2 本落盘
+                        return new Response(JSON.stringify({code: 0, data: {bookId: "9002", bookName: "我想修仙", author: secondBookHasAuthor ? "我作者" : ""}}), {status: 200});
+                    }
+                    return new Response("not found", {status: 404});
+                }) as unknown as typeof fetch,
+            });
+            const fqProvider = createFanqieProvider({fontCache: fqFontCache});
+            await fqProvider.fetchBoard("fanqie:male_read", {
+                http: fqHttp,
+                clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+                signal: new AbortController().signal,
+                budget: {maxPages: 1, maxItems: 30, timeoutMs: 5_000, maxCategoriesPerBoard: 1, limitPerCategory: 10},
+                snapshotDate: "2026-12-26",
+                allowCdp: false,
+                reportDiagnostic: () => {},
+            });
+            expect(fqFontCache.get(decodedMeta.fontSha256)).toBeNull();
+
+            secondBookHasAuthor = true;
+            await fqProvider.fetchBoard("fanqie:male_read", {
+                http: fqHttp,
+                clock: {now: () => clock.now(), timezone: () => "Asia/Shanghai"},
+                signal: new AbortController().signal,
+                budget: {maxPages: 1, maxItems: 30, timeoutMs: 5_000, maxCategoriesPerBoard: 1, limitPerCategory: 10},
+                snapshotDate: "2026-12-26",
+                allowCdp: false,
+                reportDiagnostic: () => {},
+            });
+            expect(fqFontCache.get(decodedMeta.fontSha256)).not.toBeNull();
+
+            // 5. SF-5(3) + SF-6(2)：含非 BMP 四字节汉字（𠀀𪚥）与 Emoji（🔥🚀）的章节落盘往返零偏移错位，且未改稿重采段评自动清理已被淘汰的旧热评
+            const targetWorkUid = writerCoord.sampleWorks({platform: "qidian", snapshotDate: "2026-12-26", limit: 1})[0]!.workUid;
+            const nonBmpBody = [
+                "第一段含古文字𠀀𪚥与高燃符号🔥🚀，测试 UTF-16 代理对切片边界。",
+                "「第二段对话含双代理对🌟🗡️，紧接中文句号。」",
+                "第三段收尾段落，𠀀字在首、🚀在尾🚀",
+            ].join("\n");
+            const chPayload = buildFetchedChapterPayload({
+                workUid: targetWorkUid,
+                chapterId: "ch_non_bmp_1",
+                chapterIndex: 1,
+                chapterTitle: "第一章 𠀀𪚥试剑🔥",
+                isVip: false,
+                bodyText: nonBmpBody,
+                authorPsText: "作者的话含🌟不混入正文",
+            });
+            const salt = ensureLocalSalt(radarDir);
+
+            // 首轮写入 2 条热评（old_c1, old_c2）
+            const round1Stats = computeParagraphCommentStats(
+                chPayload.paragraphs,
+                [{
+                    paraIndex: 0,
+                    reportedCommentCount: 5,
+                    comments: [
+                        {rawCommentId: "old_c1", level: "paragraph", text: "第一轮旧热评甲", likeCount: 50, replyCount: 1, isAuthorReply: false},
+                        {rawCommentId: "old_c2", level: "paragraph", text: "第一轮旧热评乙", likeCount: 40, replyCount: 0, isAuthorReply: false},
+                    ],
+                }],
+                {salt, saltGeneration: 1, platform: "qidian", workUid: targetWorkUid, chapterId: "ch_non_bmp_1", contentSha256: chPayload.contentSha256},
+            );
+            writerStore.saveChapterAndComments({
+                chapter: chPayload,
+                paragraphStats: round1Stats,
+                chapterComments: [],
+            });
+
+            // 第二轮未改稿重采，热评已更换为 1 条全新热评（new_c3），旧 old_c1 / old_c2 必须被清理不残留
+            const round2Stats = computeParagraphCommentStats(
+                chPayload.paragraphs,
+                [{
+                    paraIndex: 0,
+                    reportedCommentCount: 6,
+                    comments: [
+                        {rawCommentId: "new_c3", level: "paragraph", text: "第二轮新晋热评丙", likeCount: 120, replyCount: 4, isAuthorReply: false},
+                    ],
+                }],
+                {salt, saltGeneration: 1, platform: "qidian", workUid: targetWorkUid, chapterId: "ch_non_bmp_1", contentSha256: chPayload.contentSha256},
+            );
+            writerStore.saveChapterAndComments({
+                chapter: chPayload,
+                paragraphStats: round2Stats,
+                chapterComments: [],
+            });
+
+            const readBack = writerStore.readChapterWithParagraphs(targetWorkUid, "ch_non_bmp_1");
+            expect(readBack).not.toBeNull();
+            expect(readBack!.paragraphs.map((p) => p.text)).toEqual([
+                "第一段含古文字𠀀𪚥与高燃符号🔥🚀，测试 UTF-16 代理对切片边界。",
+                "「第二段对话含双代理对🌟🗡️，紧接中文句号。」",
+                "第三段收尾段落，𠀀字在首、🚀在尾🚀",
+            ]);
+            expect(readBack!.paragraphs[0]!.paraCharLen).toBe(Array.from("第一段含古文字𠀀𪚥与高燃符号🔥🚀，测试 UTF-16 代理对切片边界。").length);
+
+            const paraCtxAfter = writerStore.readChapterParagraphContext({
+                workUid: targetWorkUid,
+                chapterId: "ch_non_bmp_1",
+                paraIndex: 0,
+            });
+            expect(paraCtxAfter.currentParagraph?.text).toBe("第一段含古文字𠀀𪚥与高燃符号🔥🚀，测试 UTF-16 代理对切片边界。");
+            expect(paraCtxAfter.nextParagraph?.text).toBe("「第二段对话含双代理对🌟🗡️，紧接中文句号。」");
+            expect(paraCtxAfter.topLikedComments.map((c) => c.textRedacted)).toEqual(["第二轮新晋热评丙"]);
+
+            const dataset = writerStore.readStyleLabDataset({platforms: ["qidian"], onlyWithChapters: true});
+            const p0Export = dataset.paraComments.find((p) => p.chapter_id === "ch_non_bmp_1" && p.para_index === 0);
+            expect(p0Export?.top_comments).toHaveLength(1);
+            expect(p0Export?.top_comments[0]?.text_redacted).toBe("第二轮新晋热评丙");
+        } finally {
+            writerCoord.close();
         }
     });
 });

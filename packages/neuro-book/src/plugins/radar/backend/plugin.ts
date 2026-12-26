@@ -434,7 +434,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     }
                     if (coordinatorInstance === null) {
                         syncDynamicSettings();
-                        storeInstance = openRadarStore({radarDir, lazy: true});
+                        storeInstance ??= openRadarStore({radarDir, lazy: true});
                         coordinatorInstance = new RadarCoordinator({
                             radarDir,
                             store: storeInstance,
@@ -455,6 +455,8 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     return coordinatorInstance;
                 };
 
+                const taskTracker = createRadarTaskTracker(tasks, runtimeClock);
+
                 const ensureScheduler = (): RadarDirectScheduler => {
                     const coordinator = ensureCoordinator();
                     if (schedulerInstance === null) {
@@ -466,15 +468,25 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             },
                             runner: {
                                 collectBoards: async (schedOpts) =>
-                                    coordinator.collectBoards({
-                                        platforms: schedOpts.platforms,
-                                        boardIds: schedOpts.boardIds,
-                                        snapshotDate: schedOpts.snapshotDate,
-                                        plannedAt: schedOpts.plannedAt,
-                                        allowCdp: false,
-                                        unattended: true,
-                                        triggerKind: "schedule",
-                                        signal: schedOpts.signal,
+                                    taskTracker.runJob("collect", schedOpts.signal, async (hooks) => {
+                                        const run = await coordinator.collectBoards({
+                                            platforms: schedOpts.platforms,
+                                            boardIds: schedOpts.boardIds,
+                                            snapshotDate: schedOpts.snapshotDate,
+                                            plannedAt: schedOpts.plannedAt,
+                                            allowCdp: false,
+                                            unattended: true,
+                                            triggerKind: "schedule",
+                                            signal: hooks.signal,
+                                            onProgress: hooks.onProgress,
+                                        });
+                                        hooks.bindRunId(run.runId);
+                                        if (run.status === "partial") {
+                                            const okCount = run.items.filter((i) => i.status === "ok" || i.status === "partial").length;
+                                            const restCount = run.items.length - okCount;
+                                            hooks.setSummaryMessage(radarText("tasks.partialDone", {ok: okCount, rest: restCount}));
+                                        }
+                                        return run;
                                     }),
                             },
                         });
@@ -484,8 +496,6 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     }
                     return schedulerInstance;
                 };
-
-                const taskTracker = createRadarTaskTracker(tasks, runtimeClock);
 
                 // `radar.sources` 贡献接收器：支持声明期与运行期两层撞名冻结（radar.source-conflict）、异主接管拦截（platform-owner-mismatch）与停源撤回
                 const activeContributedByPlatform = new Map<PlatformId, {
@@ -677,10 +687,6 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                                 const restCount = run.items.length - okCount;
                                 hooks.setSummaryMessage(radarText("tasks.partialDone", {ok: okCount, rest: restCount}));
                             }
-                            const retentionDays = settings.get(radarSettings.settings.snapshotRetentionDays);
-                            const cutoffMs = runtimeClock.now() - retentionDays * 86_400_000;
-                            const cutoffDate = new Date(cutoffMs).toISOString().slice(0, 10);
-                            coordinator.store.executeCleanup(cutoffDate);
                             return run;
                         });
                     },
@@ -824,7 +830,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             toolName,
                             argsHash,
                         });
-                        if (ledger.reused && ledger.record.resultJson !== null && ledger.record.status !== "failed") {
+                        if (ledger.reused && ledger.record.resultJson !== null && ledger.record.status !== "running") {
                             return {
                                 reused: true,
                                 value: JSON.parse(ledger.record.resultJson) as T,
@@ -860,11 +866,11 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     },
                 };
 
-                // 若本地已有初始化过的 radar.sqlite 且用户此前已开启定时直采，后台挂载周期检查器（不阻塞启动、空库不建文件）
+                // 若本地已有初始化过的 radar.sqlite，先尝试无阻塞自愈前次崩溃遗留 running 批次（不长持写锁），再按需挂载已开启的定时直采（空库不建文件）
                 try {
-                    const lazyProbe = openRadarStore({radarDir, lazy: true});
-                    if (lazyProbe.isInitialized()) {
-                        storeInstance = lazyProbe;
+                    const coordinator = ensureCoordinator();
+                    if (coordinator.store.isInitialized()) {
+                        coordinator.store.recoverInterruptedRunsIfUnlocked?.();
                         ensureScheduler();
                     }
                 } catch {

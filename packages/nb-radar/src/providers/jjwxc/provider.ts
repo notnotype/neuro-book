@@ -59,19 +59,27 @@ import {
 } from "./parsers";
 
 export interface JjwxcProviderOptions {
+    readonly baseUrl?: string;
+    readonly appCdnBasicInfoUrl?: string;
     readonly defaultEnrichDetailTopN?: number;
     readonly defaultDetailTotalLimit?: number;
 }
 
-function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode {
+function mapHttpFailureOutcome(
+    kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled",
+    message: string,
+): {readonly status: "skipped" | "failed" | "cancelled"; readonly code: ReasonCode | null; readonly message: string; readonly retryableWithCdp: boolean} {
     switch (kind) {
-        case "rate-limited":
+        case "cancelled":
+            return {status: "cancelled", code: null, message, retryableWithCdp: false};
         case "challenge":
-            return "rate-limited";
+            return {status: "skipped", code: "cdp-unavailable", message, retryableWithCdp: true};
+        case "rate-limited":
+            return {status: "failed", code: "rate-limited", message, retryableWithCdp: false};
         case "proxy-unsupported":
-            return "proxy-unsupported";
+            return {status: "failed", code: "proxy-unsupported", message, retryableWithCdp: false};
         default:
-            return "network-error";
+            return {status: "failed", code: "network-error", message, retryableWithCdp: false};
     }
 }
 
@@ -97,10 +105,24 @@ export class JjwxcProvider implements RadarSourceProvider {
     readonly boards: readonly RadarBoardDescriptor[] = JJWXC_BOARDS;
     readonly capabilities: PlatformCapabilities = JJWXC_CAPABILITIES;
 
+    private readonly baseUrl: string;
+    private readonly onebookBaseUrl: string;
+    private readonly appCdnBasicInfoUrl: string;
+    private readonly allowedHosts: readonly string[];
     private readonly defaultEnrichDetailTopN: number;
     private readonly defaultDetailTotalLimit: number;
 
     constructor(options: JjwxcProviderOptions = {}) {
+        this.baseUrl = (options.baseUrl ?? JJWXC_HOMEPAGE_URL).replace(/\/$/u, "");
+        this.onebookBaseUrl = options.baseUrl !== undefined ? `${this.baseUrl}/onebook.php` : JJWXC_ONEBOOK_BASE_URL;
+        this.appCdnBasicInfoUrl = options.appCdnBasicInfoUrl ?? JJWXC_APP_CDN_BASICINFO_URL;
+        this.allowedHosts = [
+            ...new Set([
+                ...JJWXC_ALLOWED_HOSTS,
+                ...(options.baseUrl !== undefined ? [new URL(this.baseUrl).hostname] : []),
+                ...(options.appCdnBasicInfoUrl !== undefined ? [new URL(this.appCdnBasicInfoUrl).hostname] : []),
+            ]),
+        ];
         this.defaultEnrichDetailTopN = options.defaultEnrichDetailTopN ?? 0;
         this.defaultDetailTotalLimit = options.defaultDetailTotalLimit ?? 60;
     }
@@ -116,7 +138,7 @@ export class JjwxcProvider implements RadarSourceProvider {
     ): Promise<{readonly ok: true; readonly html: string} | {readonly ok: false; readonly kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"; readonly message: string}> {
         const res = await ctx.http.getBytes(url, {
             signal: ctx.signal,
-            allowedHosts: JJWXC_ALLOWED_HOSTS,
+            allowedHosts: this.allowedHosts,
             headers: {
                 Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 ...(referer ? {Referer: referer} : {}),
@@ -130,10 +152,10 @@ export class JjwxcProvider implements RadarSourceProvider {
 
     async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
         const warnings: string[] = [];
-        const cdnUrl = `${JJWXC_APP_CDN_BASICINFO_URL}?novelId=${encodeURIComponent(platformWorkId)}`;
+        const cdnUrl = `${this.appCdnBasicInfoUrl}?novelId=${encodeURIComponent(platformWorkId)}`;
         const cdnRes = await ctx.http.getText(cdnUrl, {
             signal: ctx.signal,
-            allowedHosts: JJWXC_ALLOWED_HOSTS,
+            allowedHosts: this.allowedHosts,
             headers: {Accept: "application/json, text/plain, */*"},
         });
         if (cdnRes.ok) {
@@ -155,18 +177,10 @@ export class JjwxcProvider implements RadarSourceProvider {
             warnings.push(`app-cdn request failed (${cdnRes.message}); falling back to onebook.php`);
         }
 
-        const onebookUrl = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
-        const htmlRes = await this.fetchGb18030Page(onebookUrl, ctx, JJWXC_HOMEPAGE_URL);
+        const onebookUrl = `${this.onebookBaseUrl}?novelid=${encodeURIComponent(platformWorkId)}`;
+        const htmlRes = await this.fetchGb18030Page(onebookUrl, ctx, this.baseUrl);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const {detail} = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, platformWorkId);
@@ -397,25 +411,17 @@ export class JjwxcProvider implements RadarSourceProvider {
             return await this.fetchBoardViaCdp(board, ctx, false);
         }
 
-        const url = board.sourceUrl ?? `${JJWXC_HOMEPAGE_URL}/topten.php?orderstr=12&t=0`;
-        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
+        const url = board.sourceUrl ?? `${this.baseUrl}/topten.php?orderstr=12&t=0`;
+        const htmlRes = await this.fetchGb18030Page(url, ctx, this.baseUrl);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            if (htmlRes.kind === "proxy-unsupported") {
-                return {status: "failed", code: "proxy-unsupported", message: htmlRes.message, retryableWithCdp: false};
+            if (htmlRes.kind === "cancelled" || htmlRes.kind === "proxy-unsupported" || htmlRes.kind === "rate-limited") {
+                return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
             }
             // 429 显式限流严禁改换另一通道继续加压（radar.data-layer 输出 4）
-            if (htmlRes.kind !== "rate-limited" && ctx.cdp !== undefined && ctx.allowCdp) {
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
                 return await this.fetchBoardViaCdp(board, ctx, true);
             }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const observedMs = ctx.clock.now();
@@ -426,8 +432,8 @@ export class JjwxcProvider implements RadarSourceProvider {
                 return await this.fetchBoardViaCdp(board, ctx, true);
             }
             return {
-                status: "failed",
-                code: parsed.isChallengeOrGate ? "rate-limited" : "schema-drift",
+                status: parsed.isChallengeOrGate ? "skipped" : "failed",
+                code: parsed.isChallengeOrGate ? "cdp-unavailable" : "schema-drift",
                 message: parsed.isChallengeOrGate
                     ? `JJWXC ${board.boardId} hit security gate in direct mode`
                     : `JJWXC ${board.boardId} parsed 0 entries`,
@@ -486,17 +492,9 @@ export class JjwxcProvider implements RadarSourceProvider {
 
     async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
         const url = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
-        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
+        const htmlRes = await this.fetchGb18030Page(url, ctx, this.baseUrl);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const {toc} = parseJjwxcOnebookDetailAndTocHtml(htmlRes.html, platformWorkId);
@@ -614,18 +612,10 @@ export class JjwxcProvider implements RadarSourceProvider {
         const referer = `${JJWXC_ONEBOOK_BASE_URL}?novelid=${encodeURIComponent(platformWorkId)}`;
         const htmlRes = await this.fetchGb18030Page(url, ctx, referer);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            if (htmlRes.kind !== "rate-limited" && htmlRes.kind !== "proxy-unsupported" && ctx.cdp !== undefined && ctx.allowCdp) {
+            if (htmlRes.kind !== "cancelled" && htmlRes.kind !== "rate-limited" && htmlRes.kind !== "proxy-unsupported" && ctx.cdp !== undefined && ctx.allowCdp) {
                 return await this.fetchChapterViaCdp(platformWorkId, chapterId, options, ctx, true);
             }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const capturedAtIso = new Date(ctx.clock.now()).toISOString();
@@ -756,17 +746,9 @@ export class JjwxcProvider implements RadarSourceProvider {
             }
         }
 
-        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
+        const htmlRes = await this.fetchGb18030Page(url, ctx, this.baseUrl);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseJjwxcCommentsHtml(htmlRes.html, {
@@ -840,17 +822,9 @@ export class JjwxcProvider implements RadarSourceProvider {
             }
         }
 
-        const htmlRes = await this.fetchGb18030Page(url, ctx, JJWXC_HOMEPAGE_URL);
+        const htmlRes = await this.fetchGb18030Page(url, ctx, this.baseUrl);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseJjwxcCommentsHtml(htmlRes.html, {

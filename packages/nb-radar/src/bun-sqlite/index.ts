@@ -160,9 +160,11 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
     const safeDiskFloor = options.safeDiskFreeBytes ?? SAFE_DISK_FREE_BYTES_DEFAULT;
     const probeDisk = options.getAvailableDiskBytes ?? (() => probeAvailableDiskBytes(options.radarDir));
 
-    let db: Database | null = null;
-    let isWriteConn = false;
-    let fileLock: FileLock | null = null;
+    let readDb: Database | null = null;
+    let activeWriteDb: Database | null = null;
+    let activeWriteLock: FileLock | null = null;
+    let writeDepth = 0;
+    let crashRecovered = false;
     let closed = false;
 
     const checkUserVersion = (conn: Database): number => {
@@ -177,9 +179,21 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         return userVersion;
     };
 
+    const closeReadDb = (): void => {
+        if (readDb !== null) {
+            try {
+                readDb.close();
+            } catch {
+                // ignore
+            }
+            readDb = null;
+        }
+    };
+
     const ensureReadDb = (): Database | null => {
         if (closed) throw new RadarError("platform-unavailable", "radar store is closed");
-        if (db !== null) return db;
+        if (activeWriteDb !== null) return activeWriteDb;
+        if (readDb !== null) return readDb;
         if (!existsSync(dbPath)) {
             if (strictReadOnly && !lazy) {
                 throw new RadarError("no-snapshots", `radar database does not exist yet at ${dbPath}`);
@@ -191,9 +205,8 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             ro.exec("PRAGMA foreign_keys = ON;");
             ro.exec("PRAGMA busy_timeout = 3000;");
             checkUserVersion(ro);
-            db = ro;
-            isWriteConn = false;
-            return db;
+            readDb = ro;
+            return readDb;
         } catch (err) {
             try {
                 ro.close();
@@ -204,20 +217,22 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         }
     };
 
-    const ensureWriteDb = (): Database => {
+    const acquireWriteLease = (): {readonly conn: Database; readonly release: () => void} => {
         if (closed) throw new RadarError("platform-unavailable", "radar store is closed");
         if (strictReadOnly) {
             throw new RadarError("database-locked", "radar store was opened in readOnly mode");
         }
-        if (db !== null && isWriteConn) return db;
-
-        if (db !== null && !isWriteConn) {
-            try {
-                db.close();
-            } catch {
-                // ignore
-            }
-            db = null;
+        if (activeWriteDb !== null) {
+            writeDepth += 1;
+            let released = false;
+            return {
+                conn: activeWriteDb,
+                release: () => {
+                    if (released) return;
+                    released = true;
+                    writeDepth = Math.max(0, writeDepth - 1);
+                },
+            };
         }
 
         mkdirSync(options.radarDir, {recursive: true});
@@ -231,6 +246,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             rw = new Database(dbPath, {create: true});
             const userVersion = checkUserVersion(rw);
             if (userVersion === 0) {
+                closeReadDb();
                 // 必须在空库建第一张表与切 WAL 之前设置 INCREMENTAL，SQLite 才会将页头标记为 auto_vacuum = 2。
                 rw.exec("PRAGMA auto_vacuum = INCREMENTAL;");
             }
@@ -247,17 +263,38 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                         "INSERT OR IGNORE INTO radar_meta (meta_key, meta_value, updated_at) VALUES ('salt_generation', '1', ?);",
                     ).run(new Date().toISOString());
                 })();
-            } else {
-                // 启动崩溃恢复：将前次进程异常退出遗留的 running 批次统一结算为 interrupted（radar.data-layer 状态与转换 1）。
+                crashRecovered = true;
+            } else if (!crashRecovered) {
+                // 仅在无其他写者持锁时将前次崩溃遗留的孤儿 running 批次统一结算为 interrupted（radar.data-layer 状态与转换 1）。
                 rw.query(
                     "UPDATE radar_runs SET status = 'interrupted', finished_at = COALESCE(finished_at, ?) WHERE status = 'running';",
                 ).run(new Date().toISOString());
+                crashRecovered = true;
             }
 
-            fileLock = lock;
-            db = rw;
-            isWriteConn = true;
-            return db;
+            activeWriteDb = rw;
+            activeWriteLock = lock;
+            writeDepth = 1;
+            let released = false;
+            return {
+                conn: rw,
+                release: () => {
+                    if (released) return;
+                    released = true;
+                    writeDepth = Math.max(0, writeDepth - 1);
+                    if (writeDepth === 0) {
+                        const connToClose = activeWriteDb;
+                        const lockToRelease = activeWriteLock;
+                        activeWriteDb = null;
+                        activeWriteLock = null;
+                        try {
+                            connToClose?.close();
+                        } finally {
+                            lockToRelease?.release();
+                        }
+                    }
+                },
+            };
         } catch (err) {
             try {
                 rw?.close();
@@ -269,11 +306,20 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         }
     };
 
+    const withWriteDb = <T>(fn: (conn: Database) => T): T => {
+        const lease = acquireWriteLease();
+        try {
+            return fn(lease.conn);
+        } finally {
+            lease.release();
+        }
+    };
+
     if (!lazy) {
         if (strictReadOnly) {
             ensureReadDb();
         } else {
-            ensureWriteDb();
+            withWriteDb(() => {});
         }
     }
 
@@ -884,6 +930,37 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             return existsSync(dbPath);
         },
 
+        acquireWriteSession(): {release(): void} {
+            const lease = acquireWriteLease();
+            return {release: lease.release};
+        },
+
+        recoverInterruptedRunsIfUnlocked(): boolean {
+            if (closed || strictReadOnly || !existsSync(dbPath)) return false;
+            const ro = ensureReadDb();
+            if (ro === null) return false;
+            const hasRunning = ro.query<{readonly hit: number}, []>(
+                "SELECT 1 AS hit FROM radar_runs WHERE status = 'running' LIMIT 1;",
+            ).get();
+            if (hasRunning === null) {
+                crashRecovered = true;
+                return false;
+            }
+            try {
+                return withWriteDb((conn) => {
+                    const res = conn.query(
+                        "UPDATE radar_runs SET status = 'interrupted', finished_at = COALESCE(finished_at, ?) WHERE status = 'running';",
+                    ).run(new Date().toISOString());
+                    return res.changes > 0;
+                });
+            } catch (err) {
+                if (err instanceof RadarError && err.code === "database-locked") {
+                    return false;
+                }
+                throw err;
+            }
+        },
+
         getSaltGeneration(): number {
             const conn = ensureReadDb();
             if (conn === null) return 1;
@@ -895,12 +972,13 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         incrementSaltGeneration(): number {
-            const conn = ensureWriteDb();
-            const next = this.getSaltGeneration() + 1;
-            conn.query(
-                "INSERT INTO radar_meta (meta_key, meta_value, updated_at) VALUES ('salt_generation', ?, ?) ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at;",
-            ).run(String(next), new Date().toISOString());
-            return next;
+            return withWriteDb((conn) => {
+                const next = this.getSaltGeneration() + 1;
+                conn.query(
+                    "INSERT INTO radar_meta (meta_key, meta_value, updated_at) VALUES ('salt_generation', ?, ?) ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at;",
+                ).run(String(next), new Date().toISOString());
+                return next;
+            });
         },
 
         assertSufficientDiskSpace,
@@ -1015,155 +1093,159 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         executeCleanup(cutoffDate: string) {
-            const conn = ensureWriteDb();
-            const preview = this.previewCleanup(cutoffDate);
-            let deletedSlices = 0;
-            let deletedChapters = 0;
-            let deletedWorks = 0;
+            closeReadDb();
+            return withWriteDb((conn) => {
+                const preview = this.previewCleanup(cutoffDate);
+                let deletedSlices = 0;
+                let deletedChapters = 0;
+                let deletedWorks = 0;
 
-            conn.transaction(() => {
-                for (const sliceId of preview.affectedSliceIds) {
-                    const r = conn.query("DELETE FROM radar_board_slices WHERE slice_id = ?;").run(sliceId);
-                    deletedSlices += r.changes;
-                }
-                const chRes = conn.query(`
-                    DELETE FROM radar_chapters
-                    WHERE work_uid IN (SELECT work_uid FROM radar_works WHERE is_starred = 0)
-                      AND captured_at < ?;
-                `).run(`${cutoffDate}T00:00:00.000Z`);
-                deletedChapters = chRes.changes;
+                conn.transaction(() => {
+                    for (const sliceId of preview.affectedSliceIds) {
+                        const r = conn.query("DELETE FROM radar_board_slices WHERE slice_id = ?;").run(sliceId);
+                        deletedSlices += r.changes;
+                    }
+                    const chRes = conn.query(`
+                        DELETE FROM radar_chapters
+                        WHERE work_uid IN (SELECT work_uid FROM radar_works WHERE is_starred = 0)
+                          AND captured_at < ?;
+                    `).run(`${cutoffDate}T00:00:00.000Z`);
+                    deletedChapters = chRes.changes;
 
-                const wRes = conn.query(`
-                    DELETE FROM radar_works
-                    WHERE is_starred = 0
-                      AND last_seen_at < ?
-                      AND NOT EXISTS (SELECT 1 FROM radar_slice_entries e WHERE e.work_uid = radar_works.work_uid)
-                      AND NOT EXISTS (SELECT 1 FROM radar_study_notes n WHERE n.work_uid = radar_works.work_uid);
-                `).run(`${cutoffDate}T00:00:00.000Z`);
-                deletedWorks = wRes.changes;
+                    const wRes = conn.query(`
+                        DELETE FROM radar_works
+                        WHERE is_starred = 0
+                          AND last_seen_at < ?
+                          AND NOT EXISTS (SELECT 1 FROM radar_slice_entries e WHERE e.work_uid = radar_works.work_uid)
+                          AND NOT EXISTS (SELECT 1 FROM radar_study_notes n WHERE n.work_uid = radar_works.work_uid);
+                    `).run(`${cutoffDate}T00:00:00.000Z`);
+                    deletedWorks = wRes.changes;
 
-                // 同步清理超过 7 天的旧 operationKey 账本
-                const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-                conn.query("DELETE FROM radar_operations WHERE updated_at < ?;").run(sevenDaysAgo);
-            })();
+                    // 同步清理超过 7 天的旧 operationKey 账本
+                    const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+                    conn.query("DELETE FROM radar_operations WHERE updated_at < ?;").run(sevenDaysAgo);
+                })();
 
-            const beforeFree = conn.query<{readonly freelist_count: number}, []>("PRAGMA freelist_count;").get()?.freelist_count ?? 0;
-            conn.exec("PRAGMA incremental_vacuum(256);");
-            const afterFree = conn.query<{readonly freelist_count: number}, []>("PRAGMA freelist_count;").get()?.freelist_count ?? 0;
+                const beforeFree = conn.query<{readonly freelist_count: number}, []>("PRAGMA freelist_count;").get()?.freelist_count ?? 0;
+                conn.exec("PRAGMA incremental_vacuum(256);");
+                const afterFree = conn.query<{readonly freelist_count: number}, []>("PRAGMA freelist_count;").get()?.freelist_count ?? 0;
 
-            return {
-                deletedSlices,
-                deletedWorks,
-                deletedChapters,
-                vacuumedPages: Math.max(0, beforeFree - afterFree),
-            };
+                return {
+                    deletedSlices,
+                    deletedWorks,
+                    deletedChapters,
+                    vacuumedPages: Math.max(0, beforeFree - afterFree),
+                };
+            });
         },
 
         upsertPlatformDeclaration(declaration, opts = {}): void {
-            const conn = ensureWriteDb();
-            const ownerPluginId = opts.ownerPluginId ?? "nbook.radar";
-            const ownerGeneration = Math.max(1, Math.trunc(opts.ownerGeneration ?? 1));
-            const active = opts.active !== false;
-            const locale = opts.locale ?? "zh-CN";
-            const nowIso = new Date().toISOString();
+            withWriteDb((conn) => {
+                const ownerPluginId = opts.ownerPluginId ?? "nbook.radar";
+                const ownerGeneration = Math.max(1, Math.trunc(opts.ownerGeneration ?? 1));
+                const active = opts.active !== false;
+                const locale = opts.locale ?? "zh-CN";
+                const nowIso = new Date().toISOString();
 
-            const existing = conn.query<{readonly owner_plugin_id: string}, [string]>(
-                "SELECT owner_plugin_id FROM radar_platforms WHERE platform = ?;",
-            ).get(declaration.platform);
+                const existing = conn.query<{readonly owner_plugin_id: string}, [string]>(
+                    "SELECT owner_plugin_id FROM radar_platforms WHERE platform = ?;",
+                ).get(declaration.platform);
 
-            if (existing !== null && existing.owner_plugin_id !== ownerPluginId) {
-                throw new RadarError(
-                    "platform-owner-mismatch",
-                    `platform "${declaration.platform}" belongs to plugin "${existing.owner_plugin_id}" and cannot be taken over by "${ownerPluginId}"`,
-                );
-            }
-
-            const literalSnapshot = buildDeclarationLiteralSnapshot(declaration, locale);
-
-            conn.transaction(() => {
-                conn.query(`
-                    INSERT INTO radar_platforms (
-                        platform, owner_plugin_id, owner_generation, display_name, literal_snapshot_json,
-                        homepage_url, primary_heat_metric, metrics_json, capabilities_json, is_active, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(platform) DO UPDATE SET
-                        owner_generation = excluded.owner_generation,
-                        display_name = excluded.display_name,
-                        literal_snapshot_json = excluded.literal_snapshot_json,
-                        homepage_url = COALESCE(excluded.homepage_url, radar_platforms.homepage_url),
-                        primary_heat_metric = excluded.primary_heat_metric,
-                        metrics_json = excluded.metrics_json,
-                        capabilities_json = excluded.capabilities_json,
-                        is_active = excluded.is_active,
-                        updated_at = excluded.updated_at;
-                `).run(
-                    declaration.platform,
-                    ownerPluginId,
-                    ownerGeneration,
-                    literalSnapshot.platformDisplayName,
-                    JSON.stringify(literalSnapshot),
-                    declaration.homepageUrl ?? null,
-                    declaration.primaryHeatMetric,
-                    JSON.stringify(declaration.metrics),
-                    JSON.stringify(declaration.capabilities),
-                    active ? 1 : 0,
-                    nowIso,
-                );
-
-                const upsertBoard = conn.query(`
-                    INSERT INTO radar_boards (
-                        board_id, platform, board_kind, endpoint_kind, gender_channel, label,
-                        primary_metric_key, period_kind, min_expected_items, planned_depth,
-                        per_genre_cap, preferred_mode, descriptor_version, descriptor_json, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(board_id) DO UPDATE SET
-                        board_kind = excluded.board_kind,
-                        endpoint_kind = excluded.endpoint_kind,
-                        gender_channel = excluded.gender_channel,
-                        label = excluded.label,
-                        primary_metric_key = excluded.primary_metric_key,
-                        period_kind = excluded.period_kind,
-                        min_expected_items = excluded.min_expected_items,
-                        planned_depth = excluded.planned_depth,
-                        per_genre_cap = excluded.per_genre_cap,
-                        preferred_mode = excluded.preferred_mode,
-                        descriptor_version = excluded.descriptor_version,
-                        descriptor_json = excluded.descriptor_json,
-                        updated_at = excluded.updated_at;
-                `);
-
-                for (const b of declaration.boards) {
-                    const label = (literalSnapshot.boardLabels[b.boardId] ?? resolveRadarTextLiteral(b.displayName, locale)) || b.boardId;
-                    upsertBoard.run(
-                        b.boardId,
-                        b.platform,
-                        b.boardKind,
-                        b.endpointKind,
-                        b.genderChannel,
-                        label,
-                        b.primaryMetricKey,
-                        b.periodKind,
-                        b.minExpectedItems,
-                        b.plannedDepth ?? null,
-                        b.perGenreCap ?? null,
-                        b.preferredMode,
-                        b.descriptorVersion,
-                        JSON.stringify(b),
-                        nowIso,
+                if (existing !== null && existing.owner_plugin_id !== ownerPluginId) {
+                    throw new RadarError(
+                        "platform-owner-mismatch",
+                        `platform "${declaration.platform}" belongs to plugin "${existing.owner_plugin_id}" and cannot be taken over by "${ownerPluginId}"`,
                     );
                 }
-            })();
+
+                const literalSnapshot = buildDeclarationLiteralSnapshot(declaration, locale);
+
+                conn.transaction(() => {
+                    conn.query(`
+                        INSERT INTO radar_platforms (
+                            platform, owner_plugin_id, owner_generation, display_name, literal_snapshot_json,
+                            homepage_url, primary_heat_metric, metrics_json, capabilities_json, is_active, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(platform) DO UPDATE SET
+                            owner_generation = excluded.owner_generation,
+                            display_name = excluded.display_name,
+                            literal_snapshot_json = excluded.literal_snapshot_json,
+                            homepage_url = COALESCE(excluded.homepage_url, radar_platforms.homepage_url),
+                            primary_heat_metric = excluded.primary_heat_metric,
+                            metrics_json = excluded.metrics_json,
+                            capabilities_json = excluded.capabilities_json,
+                            is_active = excluded.is_active,
+                            updated_at = excluded.updated_at;
+                    `).run(
+                        declaration.platform,
+                        ownerPluginId,
+                        ownerGeneration,
+                        literalSnapshot.platformDisplayName,
+                        JSON.stringify(literalSnapshot),
+                        declaration.homepageUrl ?? null,
+                        declaration.primaryHeatMetric,
+                        JSON.stringify(declaration.metrics),
+                        JSON.stringify(declaration.capabilities),
+                        active ? 1 : 0,
+                        nowIso,
+                    );
+
+                    const upsertBoard = conn.query(`
+                        INSERT INTO radar_boards (
+                            board_id, platform, board_kind, endpoint_kind, gender_channel, label,
+                            primary_metric_key, period_kind, min_expected_items, planned_depth,
+                            per_genre_cap, preferred_mode, descriptor_version, descriptor_json, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(board_id) DO UPDATE SET
+                            board_kind = excluded.board_kind,
+                            endpoint_kind = excluded.endpoint_kind,
+                            gender_channel = excluded.gender_channel,
+                            label = excluded.label,
+                            primary_metric_key = excluded.primary_metric_key,
+                            period_kind = excluded.period_kind,
+                            min_expected_items = excluded.min_expected_items,
+                            planned_depth = excluded.planned_depth,
+                            per_genre_cap = excluded.per_genre_cap,
+                            preferred_mode = excluded.preferred_mode,
+                            descriptor_version = excluded.descriptor_version,
+                            descriptor_json = excluded.descriptor_json,
+                            updated_at = excluded.updated_at;
+                    `);
+
+                    for (const b of declaration.boards) {
+                        const label = (literalSnapshot.boardLabels[b.boardId] ?? resolveRadarTextLiteral(b.displayName, locale)) || b.boardId;
+                        upsertBoard.run(
+                            b.boardId,
+                            b.platform,
+                            b.boardKind,
+                            b.endpointKind,
+                            b.genderChannel,
+                            label,
+                            b.primaryMetricKey,
+                            b.periodKind,
+                            b.minExpectedItems,
+                            b.plannedDepth ?? null,
+                            b.perGenreCap ?? null,
+                            b.preferredMode,
+                            b.descriptorVersion,
+                            JSON.stringify(b),
+                            nowIso,
+                        );
+                    }
+                })();
+            });
         },
 
         setPlatformActive(platform: PlatformId, active: boolean): void {
             const conn = ensureReadDb();
             if (conn === null) return;
-            const rw = ensureWriteDb();
-            rw.query("UPDATE radar_platforms SET is_active = ?, updated_at = ? WHERE platform = ?;").run(
-                active ? 1 : 0,
-                new Date().toISOString(),
-                platform,
-            );
+            withWriteDb((rw) => {
+                rw.query("UPDATE radar_platforms SET is_active = ?, updated_at = ? WHERE platform = ?;").run(
+                    active ? 1 : 0,
+                    new Date().toISOString(),
+                    platform,
+                );
+            });
         },
 
         getPlatformRecord(platform: PlatformId) {
@@ -1215,7 +1297,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
 
         publishBoardSlice(input): BoardSlice {
             assertSufficientDiskSpace();
-            const conn = ensureWriteDb();
+            return withWriteDb((conn) => {
             const {payload, board, runId, modeUsed} = input;
             if (payload.mixedSourcePeriods === true) {
                 throw new RadarError(
@@ -1392,6 +1474,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 "SELECT * FROM radar_board_slices WHERE slice_id = ?;",
             ).get(sliceId);
             return rowToSlice(row!);
+            });
         },
 
         saveBoardSnapshot(input): BoardSlice {
@@ -1423,7 +1506,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         recordRun(run: RadarRunRecord): void {
-            const conn = ensureWriteDb();
+            withWriteDb((conn) => {
             conn.transaction(() => {
                 // 若批次已在崩溃恢复中被结算为 interrupted，拒绝任何迟到任务覆写（radar.data-layer 状态与转换 1）
                 const existing = conn.query<{readonly status: string}, [string]>(
@@ -1488,6 +1571,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     );
                 }
             })();
+            });
         },
 
         getRun(runId: string): RadarRunRecord | null {
@@ -1552,8 +1636,9 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         upsertWork(work: NormalizedWork, capturedAt?: string): void {
-            const conn = ensureWriteDb();
-            upsertWorkInternal(conn, work, capturedAt ?? new Date().toISOString());
+            withWriteDb((conn) => {
+                upsertWorkInternal(conn, work, capturedAt ?? new Date().toISOString());
+            });
         },
 
         findManualClaimCandidates(platform: PlatformId, title: string, authorNorm: string) {
@@ -1575,30 +1660,31 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         setWorkStarred(input): NormalizedWork {
-            const conn = ensureWriteDb();
-            const existing = conn.query<Record<string, unknown>, [string]>(
-                "SELECT * FROM radar_works WHERE work_uid = ?;",
-            ).get(input.workUid);
-            if (existing === null) {
-                throw new RadarError("work-not-found", `work "${input.workUid}" does not exist`);
-            }
-            const nowIso = new Date().toISOString();
-            conn.query(`
-                UPDATE radar_works
-                SET is_starred = ?,
-                    watch_note = ?,
-                    watch_baseline_slice_id = COALESCE(?, watch_baseline_slice_id),
-                    starred_at = CASE WHEN ? = 1 THEN COALESCE(starred_at, ?) ELSE NULL END
-                WHERE work_uid = ?;
-            `).run(
-                input.starred ? 1 : 0,
-                input.starred ? (input.watchNote ?? (existing.watch_note as string | null) ?? null) : null,
-                input.baselineSliceId ?? null,
-                input.starred ? 1 : 0,
-                nowIso,
-                input.workUid,
-            );
-            return this.getWork(input.workUid)!;
+            return withWriteDb((conn) => {
+                const existing = conn.query<Record<string, unknown>, [string]>(
+                    "SELECT * FROM radar_works WHERE work_uid = ?;",
+                ).get(input.workUid);
+                if (existing === null) {
+                    throw new RadarError("work-not-found", `work "${input.workUid}" does not exist`);
+                }
+                const nowIso = new Date().toISOString();
+                conn.query(`
+                    UPDATE radar_works
+                    SET is_starred = ?,
+                        watch_note = ?,
+                        watch_baseline_slice_id = COALESCE(?, watch_baseline_slice_id),
+                        starred_at = CASE WHEN ? = 1 THEN COALESCE(starred_at, ?) ELSE NULL END
+                    WHERE work_uid = ?;
+                `).run(
+                    input.starred ? 1 : 0,
+                    input.starred ? (input.watchNote ?? (existing.watch_note as string | null) ?? null) : null,
+                    input.baselineSliceId ?? null,
+                    input.starred ? 1 : 0,
+                    nowIso,
+                    input.workUid,
+                );
+                return this.getWork(input.workUid)!;
+            });
         },
 
         listStarredWorks(platform?: PlatformId): readonly NormalizedWork[] {
@@ -1638,38 +1724,40 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         saveFilter(filter): SavedFilter {
-            const conn = ensureWriteDb();
-            const updatedAt = filter.updatedAt ?? new Date().toISOString();
-            conn.query(`
-                INSERT INTO radar_saved_filters (
-                    filter_id, name, platform, gender_channel, board_scope,
-                    filter_rule_version, criteria_json, last_seen_slice_id, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(filter_id) DO UPDATE SET
-                    name = excluded.name,
-                    gender_channel = excluded.gender_channel,
-                    board_scope = excluded.board_scope,
-                    filter_rule_version = excluded.filter_rule_version,
-                    criteria_json = excluded.criteria_json,
-                    last_seen_slice_id = excluded.last_seen_slice_id,
-                    updated_at = excluded.updated_at;
-            `).run(
-                filter.filterId,
-                filter.name,
-                filter.platform,
-                filter.genderChannel,
-                filter.boardScope,
-                filter.filterRuleVersion,
-                JSON.stringify(filter.criteriaJson),
-                filter.lastSeenSliceId,
-                updatedAt,
-            );
-            return {...filter, updatedAt};
+            return withWriteDb((conn) => {
+                const updatedAt = filter.updatedAt ?? new Date().toISOString();
+                conn.query(`
+                    INSERT INTO radar_saved_filters (
+                        filter_id, name, platform, gender_channel, board_scope,
+                        filter_rule_version, criteria_json, last_seen_slice_id, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(filter_id) DO UPDATE SET
+                        name = excluded.name,
+                        gender_channel = excluded.gender_channel,
+                        board_scope = excluded.board_scope,
+                        filter_rule_version = excluded.filter_rule_version,
+                        criteria_json = excluded.criteria_json,
+                        last_seen_slice_id = excluded.last_seen_slice_id,
+                        updated_at = excluded.updated_at;
+                `).run(
+                    filter.filterId,
+                    filter.name,
+                    filter.platform,
+                    filter.genderChannel,
+                    filter.boardScope,
+                    filter.filterRuleVersion,
+                    JSON.stringify(filter.criteriaJson),
+                    filter.lastSeenSliceId,
+                    updatedAt,
+                );
+                return {...filter, updatedAt};
+            });
         },
 
         deleteSavedFilter(filterId: string): boolean {
-            const conn = ensureWriteDb();
-            return conn.query("DELETE FROM radar_saved_filters WHERE filter_id = ?;").run(filterId).changes > 0;
+            return withWriteDb((conn) =>
+                conn.query("DELETE FROM radar_saved_filters WHERE filter_id = ?;").run(filterId).changes > 0,
+            );
         },
 
         listStudyNotes(studyKey: string, workUid?: string): readonly StudyNoteRecord[] {
@@ -1694,26 +1782,27 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         saveStudyNote(note): StudyNoteRecord {
-            const conn = ensureWriteDb();
-            const updatedAt = note.updatedAt ?? new Date().toISOString();
-            conn.query(`
-                INSERT INTO radar_study_notes (note_id, study_key, work_uid, tag, body_text, locked_slice_ids_json, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(note_id) DO UPDATE SET
-                    tag = excluded.tag,
-                    body_text = excluded.body_text,
-                    locked_slice_ids_json = excluded.locked_slice_ids_json,
-                    updated_at = excluded.updated_at;
-            `).run(
-                note.noteId,
-                note.studyKey,
-                note.workUid,
-                note.tag,
-                note.bodyText.slice(0, 4000),
-                JSON.stringify(note.lockedSliceIds),
-                updatedAt,
-            );
-            return {...note, bodyText: note.bodyText.slice(0, 4000), updatedAt};
+            return withWriteDb((conn) => {
+                const updatedAt = note.updatedAt ?? new Date().toISOString();
+                conn.query(`
+                    INSERT INTO radar_study_notes (note_id, study_key, work_uid, tag, body_text, locked_slice_ids_json, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(note_id) DO UPDATE SET
+                        tag = excluded.tag,
+                        body_text = excluded.body_text,
+                        locked_slice_ids_json = excluded.locked_slice_ids_json,
+                        updated_at = excluded.updated_at;
+                `).run(
+                    note.noteId,
+                    note.studyKey,
+                    note.workUid,
+                    note.tag,
+                    note.bodyText.slice(0, 4000),
+                    JSON.stringify(note.lockedSliceIds),
+                    updatedAt,
+                );
+                return {...note, bodyText: note.bodyText.slice(0, 4000), updatedAt};
+            });
         },
 
         listAvailableSnapshotDates(platform: PlatformId): readonly string[] {
@@ -2048,7 +2137,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         saveTocItems(workUid: string, items: readonly ChapterTocItem[], capturedAt?: string): void {
-            const conn = ensureWriteDb();
+            withWriteDb((conn) => {
             const nowIso = capturedAt ?? new Date().toISOString();
             const defaultScope = JSON.stringify(defaultUsageScopeForTier("public_free"));
             const defaultVis = JSON.stringify(createDefaultObservationVisibility());
@@ -2106,6 +2195,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     WHERE work_uid = ?;
                 `).run(items.length, vipStart, earliestMs, workUid);
             })();
+            });
         },
 
         listWorkToc(workUid: string): readonly DossierChapterTocSummary[] {
@@ -2144,7 +2234,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
 
         saveChapterAndComments(input): {readonly reanchoredComments: number; readonly staleComments: number} {
             assertSufficientDiskSpace();
-            const conn = ensureWriteDb();
+            return withWriteDb((conn) => {
             const {chapter, paragraphStats, chapterComments} = input;
             const nowIso = input.capturedAt ?? new Date().toISOString();
 
@@ -2318,6 +2408,21 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                         "UPDATE radar_comments SET stale_revision = 1, para_index = NULL WHERE work_uid = ? AND chapter_id = ? AND level = 'paragraph';",
                     ).run(chapter.workUid, chapter.chapterId);
                     staleComments = markRes.changes;
+                } else if (
+                    oldParas.length === 0 &&
+                    paragraphStats.length > 0 &&
+                    (paragraphStats.some((s) => s.topComments.length > 0) || paragraphStats.every((s) => s.commentCount === 0))
+                ) {
+                    // 未改稿重采最新段评时，先清理上一轮活跃抽样段评，防止已被挤出前 10/前 3 的旧热评残留累积。
+                    conn.query(
+                        "DELETE FROM radar_comments WHERE work_uid = ? AND chapter_id = ? AND level = 'paragraph' AND stale_revision = 0;",
+                    ).run(chapter.workUid, chapter.chapterId);
+                }
+
+                if (chapterComments.length > 0) {
+                    conn.query(
+                        "DELETE FROM radar_comments WHERE work_uid = ? AND chapter_id = ? AND level = 'chapter' AND stale_revision = 0;",
+                    ).run(chapter.workUid, chapter.chapterId);
                 }
 
                 const insertStat = conn.query(`
@@ -2443,32 +2548,34 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             })();
 
             return {reanchoredComments, staleComments};
+            });
         },
 
         updateChapterVisibility(workUid, chapterId, patch, capturedAt) {
-            const conn = ensureWriteDb();
-            const row = conn.query<{readonly visibility_json: string}, [string, string]>(
-                "SELECT visibility_json FROM radar_chapters WHERE work_uid = ? AND chapter_id = ?;",
-            ).get(workUid, chapterId);
-            if (row === null) return;
-            const current = parseJsonSafe<ChapterObservationVisibility>(
-                row.visibility_json,
-                createDefaultObservationVisibility(),
-            );
-            const merged: ChapterObservationVisibility = {
-                body: patch.body ?? current.body,
-                paraCounts: patch.paraCounts ?? current.paraCounts,
-                paraDetails: patch.paraDetails ?? current.paraDetails,
-                chapterComments: patch.chapterComments ?? current.chapterComments,
-                bookReviews: patch.bookReviews ?? current.bookReviews,
-            };
-            conn.query(
-                "UPDATE radar_chapters SET visibility_json = ?, captured_at = COALESCE(?, captured_at) WHERE work_uid = ? AND chapter_id = ?;",
-            ).run(JSON.stringify(merged), capturedAt ?? null, workUid, chapterId);
+            withWriteDb((conn) => {
+                const row = conn.query<{readonly visibility_json: string}, [string, string]>(
+                    "SELECT visibility_json FROM radar_chapters WHERE work_uid = ? AND chapter_id = ?;",
+                ).get(workUid, chapterId);
+                if (row === null) return;
+                const current = parseJsonSafe<ChapterObservationVisibility>(
+                    row.visibility_json,
+                    createDefaultObservationVisibility(),
+                );
+                const merged: ChapterObservationVisibility = {
+                    body: patch.body ?? current.body,
+                    paraCounts: patch.paraCounts ?? current.paraCounts,
+                    paraDetails: patch.paraDetails ?? current.paraDetails,
+                    chapterComments: patch.chapterComments ?? current.chapterComments,
+                    bookReviews: patch.bookReviews ?? current.bookReviews,
+                };
+                conn.query(
+                    "UPDATE radar_chapters SET visibility_json = ?, captured_at = COALESCE(?, captured_at) WHERE work_uid = ? AND chapter_id = ?;",
+                ).run(JSON.stringify(merged), capturedAt ?? null, workUid, chapterId);
+            });
         },
 
         saveBookReviews(workUid, reviews, reviewOpts = {}): void {
-            const conn = ensureWriteDb();
+            withWriteDb((conn) => {
             const nowIso = reviewOpts.capturedAt ?? new Date().toISOString();
             conn.transaction(() => {
                 const stmt = conn.query(`
@@ -2518,6 +2625,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     );
                 }
             })();
+            });
         },
 
         readBookReviewSummary(workUid: string): BookReviewSummary {
@@ -3283,7 +3391,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         beginOrReuseOperation(input): {readonly reused: boolean; readonly record: OperationRecord} {
-            const conn = ensureWriteDb();
+            return withWriteDb((conn) => {
             const nowIso = new Date().toISOString();
             let result!: {readonly reused: boolean; readonly record: OperationRecord};
 
@@ -3344,50 +3452,54 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             })();
 
             return result;
+            });
         },
 
         completeOperation(input): void {
-            const conn = ensureWriteDb();
-            conn.query(`
-                UPDATE radar_operations
-                SET status = ?, target_id = COALESCE(?, target_id), result_json = COALESCE(?, result_json), updated_at = ?
-                WHERE operation_key = ?;
-            `).run(
-                input.status,
-                input.targetId ?? null,
-                input.resultJson ?? null,
-                new Date().toISOString(),
-                input.operationKey,
-            );
+            withWriteDb((conn) => {
+                conn.query(`
+                    UPDATE radar_operations
+                    SET status = ?, target_id = COALESCE(?, target_id), result_json = COALESCE(?, result_json), updated_at = ?
+                    WHERE operation_key = ?;
+                `).run(
+                    input.status,
+                    input.targetId ?? null,
+                    input.resultJson ?? null,
+                    new Date().toISOString(),
+                    input.operationKey,
+                );
+            });
         },
 
         recordScheduleTrigger(input): boolean {
-            const conn = ensureWriteDb();
-            const dedupKey = `${input.scheduleId}:${input.plannedAt}:${input.targetBoardsHash}`;
-            const res = conn.query(`
-                INSERT OR IGNORE INTO radar_schedule_runs (dedup_key, schedule_id, planned_at, target_boards_hash, started_at)
-                VALUES (?, ?, ?, ?, ?);
-            `).run(dedupKey, input.scheduleId, input.plannedAt, input.targetBoardsHash, input.startedAt);
-            return res.changes > 0;
+            return withWriteDb((conn) => {
+                const dedupKey = `${input.scheduleId}:${input.plannedAt}:${input.targetBoardsHash}`;
+                const res = conn.query(`
+                    INSERT OR IGNORE INTO radar_schedule_runs (dedup_key, schedule_id, planned_at, target_boards_hash, started_at)
+                    VALUES (?, ?, ?, ?, ?);
+                `).run(dedupKey, input.scheduleId, input.plannedAt, input.targetBoardsHash, input.startedAt);
+                return res.changes > 0;
+            });
         },
 
         completeScheduleTrigger(input): void {
-            const conn = ensureWriteDb();
-            const dedupKey = `${input.scheduleId}:${input.plannedAt}:${input.targetBoardsHash}`;
-            conn.query(`
-                UPDATE radar_schedule_runs
-                SET observed_at = ?, published_at = ?, run_id = ?
-                WHERE dedup_key = ?;
-            `).run(input.observedAt, input.publishedAt, input.runId, dedupKey);
+            withWriteDb((conn) => {
+                const dedupKey = `${input.scheduleId}:${input.plannedAt}:${input.targetBoardsHash}`;
+                conn.query(`
+                    UPDATE radar_schedule_runs
+                    SET observed_at = ?, published_at = ?, run_id = ?
+                    WHERE dedup_key = ?;
+                `).run(input.observedAt, input.publishedAt, input.runId, dedupKey);
 
-            const cfg = this.getDirectScheduleConfig(input.scheduleId);
-            if (cfg !== null) {
-                this.saveDirectScheduleConfig({
-                    ...cfg,
-                    lastTriggeredAt: input.observedAt,
-                    lastRunId: input.runId,
-                });
-            }
+                const cfg = this.getDirectScheduleConfig(input.scheduleId);
+                if (cfg !== null) {
+                    this.saveDirectScheduleConfig({
+                        ...cfg,
+                        lastTriggeredAt: input.observedAt,
+                        lastRunId: input.runId,
+                    });
+                }
+            });
         },
 
         getDirectScheduleConfig(scheduleId: string = "default"): DirectScheduleConfig | null {
@@ -3400,11 +3512,12 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         },
 
         saveDirectScheduleConfig(config: DirectScheduleConfig): DirectScheduleConfig {
-            const conn = ensureWriteDb();
-            conn.query(
-                "INSERT INTO radar_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at;",
-            ).run(`schedule:${config.scheduleId}`, JSON.stringify(config), new Date().toISOString());
-            return config;
+            return withWriteDb((conn) => {
+                conn.query(
+                    "INSERT INTO radar_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at;",
+                ).run(`schedule:${config.scheduleId}`, JSON.stringify(config), new Date().toISOString());
+                return config;
+            });
         },
 
         pruneSnapshotsBefore(cutoffDate: string): {readonly deletedSnapshots: number} {
@@ -3415,12 +3528,14 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         close(): void {
             if (closed) return;
             closed = true;
+            closeReadDb();
             try {
-                db?.close();
-                db = null;
+                activeWriteDb?.close();
+                activeWriteDb = null;
             } finally {
-                fileLock?.release();
-                fileLock = null;
+                writeDepth = 0;
+                activeWriteLock?.release();
+                activeWriteLock = null;
             }
         },
     };
