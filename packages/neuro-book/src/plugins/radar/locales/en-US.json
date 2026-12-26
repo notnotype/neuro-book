@@ -1,0 +1,45 @@
+{
+    "settingsSections": {
+        "config": {
+            "title": "Rank Radar",
+            "description": "Configure polite rate limits, local Chrome CDP attachment, and snapshot retention for market rank intelligence.",
+            "groups": {
+                "cdp": {
+                    "title": "Local Browser (Chrome CDP)"
+                },
+                "acquisition": {
+                    "title": "Collection & Retention"
+                }
+            }
+        }
+    },
+    "settings": {
+        "cdpEndpoint": {
+            "title": "Local Chrome CDP port or loopback address",
+            "description": "Loopback address only (127.0.0.1 or localhost, e.g. 9222), used for browser-gated libraries, paragraph comments, and content accessible under your signed-in session."
+        },
+        "cdpAutoLaunch": {
+            "title": "Auto-launch dedicated persistent radar browser when needed",
+            "description": "Starts Chrome or Edge with an isolated profile under the state root when the port is not open, without closing your main browser."
+        },
+        "requestIntervalMs": {
+            "title": "Minimum request interval per host",
+            "description": "Polite delay in milliseconds between consecutive requests to the same platform."
+        },
+        "snapshotRetentionDays": {
+            "title": "Snapshot retention days",
+            "description": "Number of days to keep daily rank snapshots in the local time-series database."
+        }
+    },
+    "keywords": {
+        "radar": "rank radar, charts, market trends",
+        "cdp": "Chrome CDP, browser session",
+        "fanqie": "Fanqie Novel, active readers",
+        "qidian": "Qidian, monthly tickets, paragraph comments"
+    },
+    "tasks": {
+        "collectBoards": "Collecting rank snapshots",
+        "collectChapters": "Sampling chapters and paragraph comments",
+        "waitingCaptcha": "Complete verification in the opened browser window: {{url}}"
+    }
+}

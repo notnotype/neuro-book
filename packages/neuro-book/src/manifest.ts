@@ -43,6 +43,7 @@ import {descriptor as themeStudy} from "./plugins/theme-study/plugin";
 import {descriptor as web} from "./plugins/web-tools/plugin";
 import {descriptor as pageAgent} from "./plugins/page-agent/plugin";
 import {descriptor as mcpServer} from "./plugins/mcp-server/plugin";
+import {descriptor as radar} from "./plugins/radar/plugin";
 import {descriptor as workbench} from "./plugins/workbench/plugin";
 
 /**
@@ -51,7 +52,7 @@ import {descriptor as workbench} from "./plugins/workbench/plugin";
  */
 export type {PluginDescriptor};
 
-export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, roleplay, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening];
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, radar, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, roleplay, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening];
 
 export {definitionAt, pluginsAt, thirdPartyDefinition, thirdPartyDefinitionAt} from "./plugin-platform/shared/definitions";
 export type {EntryLoader} from "./plugin-platform/shared/definitions";

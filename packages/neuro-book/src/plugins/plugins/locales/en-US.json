@@ -565,6 +565,10 @@
             "name": "Books",
             "description": "The bookshelf; creating and opening books."
         },
+        "nbook-radar": {
+            "name": "Rank Radar",
+            "description": "Cross-book web-fiction chart and newcomer library collection, anti-scraping font decoding, deterministic analytics, and corpus export, extensible with new platform sources."
+        },
         "nbook-roleplay": {
             "name": "Roleplay (experimental)",
             "description": "Import text-only character cards, play scene by scene with a host, then turn the best rounds into chapters or lore in the current book."

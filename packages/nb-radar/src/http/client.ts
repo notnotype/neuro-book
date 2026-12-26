@@ -11,6 +11,7 @@
  */
 
 import * as tls from "node:tls";
+import {TextDecoder as NodeTextDecoder} from "node:util";
 import {gunzipSync, inflateSync} from "node:zlib";
 
 export interface RadarClock {
@@ -179,7 +180,7 @@ export class DirectHttpClient {
     async getText(urlText: string, options: DirectHttpRequestOptions = {}): Promise<DirectHttpResult<string>> {
         const res = await this.getBytes(urlText, options);
         if (!res.ok) return res;
-        const decoder = new TextDecoder(options.encoding ?? "utf-8", {fatal: false});
+        const decoder = new NodeTextDecoder(options.encoding ?? "utf-8", {fatal: false});
         const text = decoder.decode(res.data);
         if (res.data.byteLength < 1024 && WAF_PROBE_HTML_RE.test(text)) {
             return {
@@ -441,7 +442,7 @@ export function parseRawHttp1Response(rawBuffer: Uint8Array, maxBytes: number = 
     }
     if (headerEnd < 0) throw new Error("malformed HTTP/1.1 response: missing header terminator");
 
-    const rawHeaderText = new TextDecoder("latin1").decode(rawBuffer.subarray(0, headerEnd));
+    const rawHeaderText = new NodeTextDecoder("latin1").decode(rawBuffer.subarray(0, headerEnd));
     const unfolded = rawHeaderText.replace(/\r\n[ \t]+/gu, " ");
     const lines = unfolded.split("\r\n");
     const statusMatch = /^HTTP\/1\.[01]\s+(\d{3})\b/u.exec(lines[0] ?? "");
@@ -478,7 +479,7 @@ function decodeChunkedBody(src: Uint8Array, maxBytes: number): Uint8Array {
     const chunks: Uint8Array[] = [];
     let total = 0;
     let pos = 0;
-    const ascii = new TextDecoder("latin1");
+    const ascii = new NodeTextDecoder("latin1");
 
     while (pos < src.byteLength) {
         let lineEnd = -1;

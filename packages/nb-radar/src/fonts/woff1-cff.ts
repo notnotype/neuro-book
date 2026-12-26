@@ -11,6 +11,7 @@
 import {createHash} from "node:crypto";
 import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
+import {TextDecoder as NodeTextDecoder} from "node:util";
 import {inflateSync} from "node:zlib";
 
 import {FANQIE_CFF_CONTOUR_DICT} from "./fanqie-seed-dict";
@@ -472,7 +473,7 @@ export function extractWoff1GlyphContours(woffBytes: Uint8Array): {
 
     let cmapBytes: Uint8Array | null = null;
     let cffBytes: Uint8Array | null = null;
-    const latin1 = new TextDecoder("latin1");
+    const latin1 = new NodeTextDecoder("latin1");
 
     for (let i = 0; i < numTables; i += 1) {
         const rec = 44 + i * 20;

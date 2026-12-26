@@ -1,0 +1,45 @@
+{
+    "settingsSections": {
+        "config": {
+            "title": "扫榜情报",
+            "description": "配置网文平台榜单采集限速、本地 Chrome CDP 调试连接与时序快照保留天数。",
+            "groups": {
+                "cdp": {
+                    "title": "本地浏览器（Chrome CDP）"
+                },
+                "acquisition": {
+                    "title": "采集与保留"
+                }
+            }
+        }
+    },
+    "settings": {
+        "cdpEndpoint": {
+            "title": "本机 Chrome CDP 端口或回环地址",
+            "description": "仅允许 127.0.0.1 或 localhost 回环地址（例如 9222 或 http://127.0.0.1:9222），用于读取需浏览器环境的书库、段评及你已登录账号下的内容。"
+        },
+        "cdpAutoLaunch": {
+            "title": "需要时自动启动独立持久化扫榜浏览器",
+            "description": "端口未就绪时自动使用状态根下的独立配置启动 Chrome 或 Edge，不关闭你正在使用的主浏览器。"
+        },
+        "requestIntervalMs": {
+            "title": "同站点请求最小间隔",
+            "description": "同一网文平台相邻两次请求之间的礼貌等待毫秒数。"
+        },
+        "snapshotRetentionDays": {
+            "title": "历史榜单快照保留天数",
+            "description": "本地时序数据库中保留每日榜单快照的天数。"
+        }
+    },
+    "keywords": {
+        "radar": "扫榜、排行榜、市场热度",
+        "cdp": "Chrome CDP、浏览器登录态",
+        "fanqie": "番茄小说、在读榜",
+        "qidian": "起点中文网、月票榜、本章说"
+    },
+    "tasks": {
+        "collectBoards": "扫榜采集",
+        "collectChapters": "章节与段评采样",
+        "waitingCaptcha": "请在已打开的浏览器窗口完成人机验证：{{url}}"
+    }
+}

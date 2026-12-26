@@ -7,6 +7,8 @@
  * 并在无法解码时返回 `null`，确保西夏文或私用区密文绝不混入入库文本。
  */
 
+import {TextDecoder as NodeTextDecoder} from "node:util";
+
 const QIDIAN_FONT_HOST = "qdfepccdn.qidian.com";
 const QIDIAN_FONT_PATH_RE = /^\/gtimg\/qd_anti_spider\/([A-Za-z0-9]+)\.ttf$/u;
 export const QIDIAN_FONT_MAX_BYTES = 2 * 1024 * 1024;
@@ -164,7 +166,7 @@ function readPostV2GlyphNames(post: Uint8Array): readonly string[] {
 
     const customNames: string[] = [];
     let cursor = 34 + numGlyphs * 2;
-    const latin1 = new TextDecoder("latin1");
+    const latin1 = new NodeTextDecoder("latin1");
     while (cursor < post.byteLength) {
         const len = post[cursor]!;
         if (cursor + 1 + len > post.byteLength) break;
@@ -196,7 +198,7 @@ export function parseQidianAntiSpiderFont(fontBytes: Uint8Array): Map<number, st
 
     let cmapTable: Uint8Array | null = null;
     let postTable: Uint8Array | null = null;
-    const ascii = new TextDecoder("latin1");
+    const ascii = new NodeTextDecoder("latin1");
     for (let i = 0; i < numTables; i += 1) {
         const rec = 12 + i * 16;
         const tag = ascii.decode(fontBytes.subarray(rec, rec + 4));

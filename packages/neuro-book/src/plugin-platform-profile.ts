@@ -94,6 +94,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "projects.opening",
     "projects.template-sections",
     "projects.templates",
+    "radar.sources",
     "roleplay.cardServices",
     "roleplay.contextContributors",
     "roleplay.diceProviders",
