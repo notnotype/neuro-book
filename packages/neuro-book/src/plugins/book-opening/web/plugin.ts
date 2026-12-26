@@ -24,10 +24,11 @@ import {windowTextKey} from "nbook/shared/window-text-key";
 import {descriptor} from "../plugin";
 import {bookOpeningHandoffKey, bookOpeningRemoteContract} from "../shared/contracts";
 import type {BookOpeningHandoffService} from "../shared/contracts";
-import {emptyDraft, suggestPact} from "./draft";
+import {emptyDraft, isStarted, suggestPact} from "./draft";
 import {openingDraftStore} from "./draft-store";
 import type {OpeningDraftStore} from "./draft-store";
 import {createOpening} from "./opening";
+import type {Opening} from "./opening";
 import {biomeOf, genreOf} from "./seeds/genres";
 
 const OPENING = "nbook.book-opening.cosmos";
@@ -44,6 +45,31 @@ const CONTRACT_V1_TO_STAR_GENRE: Readonly<Record<string, string>> = {
     acg_derivative: "fanfic",
     nonfiction_essay: "literary-realism",
 };
+
+const CONTRACT_V1_COMPATIBLE_CAPSULES: Readonly<Record<string, ReadonlySet<string>>> = {
+    eastern_cultivation: new Set(["xianxia", "xuanhuan", "wuxia"]),
+    western_fantasy: new Set(["western-fantasy"]),
+    urban_modern: new Set(["modern-urban", "urban-aura", "urban-power", "era-story", "ancient-farming", "literary-realism"]),
+    scifi_futuristic: new Set(["scifi-space", "apocalypse"]),
+    historical_military: new Set(["alt-history", "real-history"]),
+    romance_relationship: new Set(["palace-intrigue", "ceo-romance", "campus-youth", "ancient-farming"]),
+    mystery_thriller: new Set(["mystery-detective", "rule-horror", "supernatural-horror"]),
+    game_sports: new Set(["game-system"]),
+    acg_derivative: new Set(["fanfic"]),
+    nonfiction_essay: new Set(["literary-realism"]),
+};
+
+function resolveStarGenreForHandoff(recommendedGenre: string | null, subGenreCapsules: readonly string[]): string | null {
+    const allowedSet = recommendedGenre !== null ? CONTRACT_V1_COMPATIBLE_CAPSULES[recommendedGenre] : undefined;
+    const compatibleCapsule = subGenreCapsules.find(
+        (id) => genreOf(id) !== null && (allowedSet === undefined || allowedSet.has(id)),
+    ) ?? null;
+    if (compatibleCapsule !== null) return compatibleCapsule;
+    if (recommendedGenre !== null) {
+        return CONTRACT_V1_TO_STAR_GENRE[recommendedGenre] ?? null;
+    }
+    return subGenreCapsules.find((id) => genreOf(id) !== null) ?? null;
+}
 
 export const bookOpeningBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -71,9 +97,11 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
             const drafts = (): OpeningDraftStore => (store ??= openingDraftStore.create(context, {storage, diagnostics}));
             // 关窗口时入口先停、界面后卸载。store 从 abort 起不再收写入，它的监听在建 store 时才挂上；这一份先挂，还来得及存最后几个字。
             const open = new Set<() => void>();
+            const activeOpenings = new Set<Opening>();
             let stopped = false;
             context.signal.addEventListener("abort", () => {
                 for (const finish of open) finish();
+                activeOpenings.clear();
                 stopped = true;
             }, {once: true});
             const settingsOpen = (): boolean => {
@@ -83,11 +111,25 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
 
             const handoffService: BookOpeningHandoffService = {
                 applyDraftHandoff: async (input) => {
-                    const existing = await drafts().actions.load();
-                    const draft = existing ?? emptyDraft();
-                    const capsuleStar = input.subGenreCapsules.find((id) => genreOf(id) !== null) ?? null;
-                    const mappedStar = capsuleStar ?? (input.recommendedGenre !== null ? (CONTRACT_V1_TO_STAR_GENRE[input.recommendedGenre] ?? null) : null);
-                    if (mappedStar !== null && draft.genre === null) {
+                    if (stopped) {
+                        return {ok: false, message: "stopped"};
+                    }
+                    const mappedStar = resolveStarGenreForHandoff(input.recommendedGenre, input.subGenreCapsules);
+                    const liveOpening = [...activeOpenings].at(-1) ?? null;
+                    if (liveOpening !== null) {
+                        const nextDraft = liveOpening.applyExternalHandoff({
+                            mappedStar,
+                            seedNote: input.seedNote,
+                        });
+                        return await drafts().actions.saveAndWait(nextDraft);
+                    }
+
+                    const loaded = await drafts().actions.loadChecked();
+                    if (!loaded.ok) {
+                        return {ok: false, message: loaded.message};
+                    }
+                    const draft = loaded.draft ?? emptyDraft();
+                    if (mappedStar !== null && (draft.genre === null || !isStarted(draft))) {
                         draft.genre = mappedStar;
                         draft.template = genreOf(mappedStar)?.template ?? null;
                         draft.biome = biomeOf(mappedStar);
@@ -96,7 +138,7 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
                     if (input.seedNote.trim() !== "") {
                         suggestPact(draft, {premise: input.seedNote.trim()});
                     }
-                    if (!stopped) drafts().actions.save(draft);
+                    return await drafts().actions.saveAndWait(draft);
                 },
             };
 
@@ -130,8 +172,10 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
                                 if (before && !shown) void opening.refreshModel();
                             });
                             open.add(opening.dispose);
+                            activeOpenings.add(opening);
                             onBeforeUnmount(() => {
                                 open.delete(opening.dispose);
+                                activeOpenings.delete(opening);
                                 opening.dispose();
                             });
                             return () => h(BookOpening, {opening, templates: props.templates, create: props.create, onClose: () => emit("close"), onOpen: (id: string) => emit("open", id)});

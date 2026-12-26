@@ -27,7 +27,7 @@ import {landing} from "./landing";
 import type {LandingWords} from "./landing";
 import {seedContent} from "./seeds/content";
 import type {WorldKit} from "./seeds/content";
-import {BLANK_TEMPLATE, genreOf, GENRES, SAMPLE_TEMPLATE} from "./seeds/genres";
+import {BLANK_TEMPLATE, biomeOf, genreOf, GENRES, SAMPLE_TEMPLATE} from "./seeds/genres";
 
 /** 星海里的一颗星。 */
 export interface SkyStar {
@@ -114,6 +114,8 @@ export interface Opening {
     /** 示例书不经过四幕：直接按示例模板建一本。 */
     landSample(title: string, create: (input: OpeningCreateInput) => Promise<OpeningCreateOutcome>): Promise<string | null>;
     clearRefusal(): void;
+    /** 接收外部插件（如扫榜立项）交接，合并进当前活跃草稿实例而不覆盖 `by: "human"` 字段，并返回合并后快照。 */
+    applyExternalHandoff(patch: {readonly mappedStar: string | null; readonly seedNote: string}): Draft;
     dispose(): void;
 }
 
@@ -507,6 +509,19 @@ export function createOpening(host: OpeningHost): Opening {
         landSample: (title, create) => submit({title, description: "", template: SAMPLE_TEMPLATE, sections: []}, create),
         clearRefusal: () => {
             refusal.value = null;
+        },
+        applyExternalHandoff: (patch) => {
+            cancelSave?.();
+            cancelSave = null;
+            if (patch.mappedStar !== null && (draft.genre === null || !isStarted(draft))) {
+                draft.genre = patch.mappedStar;
+                draft.template = genreOf(patch.mappedStar)?.template ?? null;
+                draft.biome = biomeOf(patch.mappedStar);
+            }
+            if (patch.seedNote.trim() !== "") {
+                suggestPact(draft, {premise: patch.seedNote.trim()});
+            }
+            return snapshot();
         },
         dispose: () => {
             if (disposed) return;

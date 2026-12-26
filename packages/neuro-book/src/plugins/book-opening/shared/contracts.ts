@@ -18,8 +18,12 @@ export interface BookOpeningDraftHandoffInput {
     readonly seedNote: string;
 }
 
+export type BookOpeningHandoffResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly message: string};
+
 export interface BookOpeningHandoffService {
-    applyDraftHandoff(input: BookOpeningDraftHandoffInput): Promise<void>;
+    applyDraftHandoff(input: BookOpeningDraftHandoffInput): Promise<BookOpeningHandoffResult>;
 }
 
 export const bookOpeningHandoffKey: ServiceKey<BookOpeningHandoffService> = defineServiceKey<BookOpeningHandoffService>("nbook.book-opening/handoff");
