@@ -63,6 +63,8 @@ interface Scene {
     readonly book: string;
     /** 以会话 `session` 的一次工具调用 `invocation` 写：同一次调用里的写入成一组。 */
     agent(session: string, invocation: string): ReturnType<ReturnType<typeof sessionResources>["call"]>;
+    /** 以写作管线（`nbook.writing`）或其它系统插件的分组写入写作品文件。 */
+    systemGroupWrite(plugin: "nbook.writing" | "nbook.other", path: string, content: string, title: string): Promise<void>;
     changes(selector: ChangeSelector): Promise<Changes>;
     latest(path: string): Promise<Changes>;
     revert(entries: number[]): Promise<RevertResult | {readonly code: string}>;
@@ -70,7 +72,12 @@ interface Scene {
 }
 
 async function scene(options: {readonly prepare?: (book: string) => Promise<void>} = {}): Promise<Scene> {
-    const held: {files: WorkspaceFiles | null; projects: ProjectsService | null} = {files: null, projects: null};
+    const held: {
+        files: WorkspaceFiles | null;
+        writingFiles: WorkspaceFiles | null;
+        otherFiles: WorkspaceFiles | null;
+        projects: ProjectsService | null;
+    } = {files: null, writingFiles: null, otherFiles: null, projects: null};
     const consumer: PluginDefinition = {id: "nbook.agent", entries: [defineEntry({
         id: "server",
         location: "server",
@@ -82,17 +89,41 @@ async function scene(options: {readonly prepare?: (book: string) => Promise<void
             return {};
         },
     })]};
+    const writingConsumer: PluginDefinition = {id: "nbook.writing", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        dependencies: [{key: workspaceFilesKey}],
+        activate: (context) => {
+            held.writingFiles = context.services.require(workspaceFilesKey);
+            return {};
+        },
+    })]};
+    const otherConsumer: PluginDefinition = {id: "nbook.other", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        dependencies: [{key: workspaceFilesKey}],
+        activate: (context) => {
+            held.otherFiles = context.services.require(workspaceFilesKey);
+            return {};
+        },
+    })]};
     const h = await projectHarness(tmp, {
         prepare: async ({root}) => options.prepare?.(join(root, "Book")),
         plugins: [
             createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
             definitionAt("server", filesDescriptor, filesBackendPlugin),
             consumer,
+            writingConsumer,
+            otherConsumer,
         ],
     });
     harnesses.push(h);
     const files = held.files as WorkspaceFiles | null;
-    if (files === null || held.projects === null) throw new Error("测试插件没有激活");
+    if (files === null || held.writingFiles === null || held.otherFiles === null || held.projects === null) throw new Error("测试插件没有激活");
+    const writingFiles = held.writingFiles as WorkspaceFiles;
+    const otherFiles = held.otherFiles as WorkspaceFiles;
     const names = new ProjectNameTable(held.projects, () => undefined);
     await names.refresh();
     const book = join(h.root, "Book");
@@ -103,6 +134,14 @@ async function scene(options: {readonly prepare?: (book: string) => Promise<void
     return {
         book,
         agent: (session, invocation) => sessionResources(files, {sessionId: session, profile: "p", project: h.project.id} as ToolSessionContext, "nbook.agent.edit", NO_OWNER_ROOTS, names).call({invocation, signal: new AbortController().signal}),
+        systemGroupWrite: async (plugin, path, content, title) => {
+            const target = plugin === "nbook.writing" ? writingFiles : otherFiles;
+            const addr = `projects://${h.project.id}/${path}`;
+            const read = await target.read(addr);
+            await target.group({title}, async (scoped) => {
+                expect(await scoped.write(addr, content, {expect: read.ok ? read.value.baseline : "absent"})).toMatchObject({ok: true});
+            });
+        },
         changes: async (selector) => {
             const result = await client.changes({selector});
             if (!result.ok) throw new Error(`changes 失败：${result.code}`);
@@ -283,5 +322,22 @@ describe("Spec workspace.history 撤回 AI 的一轮改动", () => {
     it("撤回不存在的条目：not-found，什么都不写", async () => {
         const s = await scene();
         expect(await s.revert([9999])).toEqual({code: "not-found"});
+    });
+
+    it("输出 16：nbook.writing 的分组修改被 latest 认领并可整组撤回，其它系统插件写入不误认领", async () => {
+        const s = await scene({prepare: (book) => writeFile(join(book, "章一.md"), "第一段。\n第二段。\n")});
+        await s.systemGroupWrite("nbook.other", "章一.md", "第一段。\n其它系统整理。\n", "系统整理");
+        expect((await s.latest("章一.md")).groups).toEqual([]);
+
+        await s.systemGroupWrite("nbook.writing", "章一.md", "第一段。\n写作管线精修落稿。\n", "写作管线定稿 v1");
+        const found = await s.latest("章一.md");
+        expect(found.groups).toHaveLength(1);
+        expect(found.groups[0]!.source).toEqual({kind: "system", plugin: "nbook.writing"});
+        expect(found.groups[0]!.title).toBe("写作管线定稿 v1");
+
+        const reverted = await s.revert(ids(found));
+        expect(reverted).toMatchObject({status: "reverted", files: [{path: "章一.md", result: "reverted"}]});
+        expect(await s.text("章一.md")).toBe("第一段。\n其它系统整理。\n");
+        expect((await s.latest("章一.md")).groups).toEqual([]);
     });
 });

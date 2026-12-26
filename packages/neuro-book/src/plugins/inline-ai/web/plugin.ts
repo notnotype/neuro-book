@@ -7,6 +7,7 @@ import {computed, shallowRef} from "vue";
 import type {HistoryRevert} from "nbook/plugins/history/shared/contracts";
 import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
 import {inlineAiContract, inlineAiKey} from "../shared/contracts";
@@ -17,10 +18,12 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "browser",
         location: "browser",
-        dependencies: [{key: settingsKey}],
+        dependencies: [{key: settingsKey}, {key: windowProjectKey, required: false}],
         provides: [inlineAiKey],
-        activate: (context) => {
+        activate: async (context) => {
             const settings = context.services.require(settingsKey);
+            const windowProject = await context.services.resolve(windowProjectKey);
+            const boundProject = windowProject.status === "resolved" ? (windowProject.instance.project?.id ?? undefined) : undefined;
             const remote = context.remote.use(inlineAiContract);
             const source = shallowRef<InlineChapterSource | null>(null);
             const history = shallowRef<HistoryRevert | null>(null);
@@ -43,6 +46,7 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
                 generate: async (request, {signal, onText}) => {
                     const id = crypto.randomUUID();
                     let text = "";
+                    const effectiveRequest = request.project === undefined && boundProject !== undefined ? {...request, project: boundProject} : request;
                     // 先订上再发：第一截可能紧跟着请求就到。订不上只是看不到边写边出，结果照样由方法交回。
                     const subscribed = await remote.events.delta.subscribe({id}, (delta) => {
                         if (signal.aborted || delta.at !== text.length) return;
@@ -51,7 +55,7 @@ export const inlineAiBrowserPlugin: PluginDefinition = {
                     });
                     try {
                         if (signal.aborted) return {outcome: "aborted"};
-                        const result = await remote.generate({id, request}, {signal});
+                        const result = await remote.generate({id, request: effectiveRequest}, {signal});
                         if (result.ok) return result.value;
                         return signal.aborted ? {outcome: "aborted"} : {outcome: "failed", reason: "network"};
                     } finally {
