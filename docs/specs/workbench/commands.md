@@ -57,7 +57,7 @@ owners:
 ## 输出与可观察行为
 
 - **命令身份**：内置插件（`nbook.*`）的命令 id 使用三段式命名空间 `nbook.<domain>.<action>`，全小写 kebab-case 分段（与 View descriptor 的 id 规则一致），域词表见「边界与兼容」；其它插件的命令 id 以自己的插件 id 开头、再接一段动作（`<插件 id>.<action>`），不能占用 `nbook` 命名空间。
-- **标题**：`title` 与可选的 `category` 是界面文字值（字符串、语言映射或文字引用，[`ui.i18n`](../ui/i18n.md)），界面按当前显示语言（配置项 `nbook.settings/locale`，[`settings.configuration`](../settings/configuration.md)）翻译，语言切换后已打开的面板即时换文字；`title` 不写时按下面的“约定键”取插件目录里的键。`description` 是稳定的英文语义说明，不随界面语言变化。
+- **标题**：`title` 与可选的 `category` 是界面文字值（字符串、语言映射或文字引用，[`ui.i18n`](../ui/i18n.md)），界面按当前显示语言（配置项 `nbook.settings/locale`，[`settings.configuration`](../settings/configuration.md)）翻译，语言切换后已打开的面板即时换文字；`title` 不写时按下面的“约定键”取插件目录里的键。`description` 是给 Agent 与 RPC 的稳定英文语义说明，不随界面语言变化，命令面板不显示它、也不拿它匹配。
 - **登记与冲突**：
   - 经贡献点：内核要求贡献 id 在贡献点内唯一，两个插件贡献同一命令 id 时两条一起被拒绝，原因可查，与加载顺序无关；不合格的声明（id 不合规则、标注与 `effect` 冲突、结构不符）只拒绝这一条，插件的其它贡献照常。
   - 直接向本地命令表登记（Lab 场景）：同一定义对象重复登记幂等，返回同一个释放函数；不同对象登记同一 id 时拒绝后来者、保留首个，同一原因只报告一次。
@@ -76,7 +76,7 @@ owners:
 - **暴露**：外部 agent 面只可见暴露级别高于 `never` 的命令；`confirm` 命令被 agent 调用时，界面呈现确认（含命令标题、参数、发起者），用户批准后执行、拒绝则返回 `denied`。没有确认通道的命令表返回 `confirmation-required`（产品命令表在 Agent 接入前没有确认通道）。确认使用参数的独立快照，等待期间调用方修改原参数不影响获批内容；等待期间命令被替换返回 `stale-target`。
 - **只读联动**：处于 discuss / plan 时，`effect: "write"` 或带 `destructive` 标注的命令对外部调用直接拒绝（`read-only`），确认等待期间切到这两种模式的，批准后同样拒绝；界面触发不受该模式影响。
 - **审计**：每次执行产生恰好一条审计事件，来源字段区分 `user` 与 `agent:callerId`；监听器抛出的异常被隔离上报，不改变执行结果、不影响其它监听器。命令系统不弹通知、不维护可见日志队列——可见错误由触发宿主呈现一次。
-- **键位分发**：默认键位写在命令声明里，由各运行位置的界面宿主解析与分发：命中且命令当前可用时 `preventDefault` 并阻断同次事件继续传播，然后执行；不满足 `when` 时不拦截。键位监听随界面宿主挂载与释放：没有挂宿主的页面（例如 Lab 的非命令场景）按同一组合键不打开任何面板。同规范化键位冲突的裁决见「失败与恢复」。
+- **键位分发**：默认键位写在命令声明里，由各运行位置的界面宿主解析与分发：命中且命令当前可用时 `preventDefault` 并阻断同次事件继续传播，然后执行；不满足 `when` 时不拦截。产品页的命令面板开着时，除了打开面板的那一组，命令的默认键位一律拦下、不执行（按住连发、命令此刻不可用也一样）：不隔着面板动背后的界面，也不漏给浏览器。键位监听随界面宿主挂载与释放：没有挂宿主的页面（例如 Lab 的非命令场景）按同一组合键不打开任何面板。同规范化键位冲突的裁决见「失败与恢复」。
 
 ### 约定键
 
@@ -132,6 +132,8 @@ Markdown 的编辑命令（`nbook.edit.bold` 等）见 [`workbench.markdown-edit
 | `nbook.editor.focus` | 聚焦编辑器 / Focus Editor | `{}` | 活动编辑器 | read | auto | `nbook.editor`（[workbench.editor](editor.md)，planned；此前由 Lab 命令场景在样板编辑器上登记） |
 | `nbook.edit.undo` | 撤销 / Undo | `{}` | 活动编辑器且可写 | write | confirm | 同上 |
 | `nbook.edit.redo` | 重做 / Redo | `{}` | 活动编辑器且可写 | write | never | 同上 |
+| `nbook.edit.find` | 查找 / Find | `{}`；默认键位 `Mod+F` | 活动编辑器能查找，且焦点不在自己有查找的地方 | read | never | `nbook.editor`，行为见 [workbench.editor](editor.md) 输出 79 |
+| `nbook.edit.replace` | 替换 / Replace | `{}`；默认键位 `Mod+H` | 同上 | read | never | 同上 |
 | `nbook.editor.go-to-line` | 跳转到行 / Go to Line | `{target, line}`（`target` 为编辑器文档身份四字段，`line` 为 1 起正整数） | 活动编辑器且支持行导航 | read | auto | 同上 |
 | `nbook.quick-open.open-commands` | 命令面板 / Command Palette | `{}` | 无 | read | never | `nbook.workbench`（产品命令表）；Lab 命令场景另登记一份 |
 | `nbook.quick-open.open-line` | 跳转到行… / Go to Line… | `{}` | 活动编辑器且支持行导航 | read | never | `nbook.workbench`（命令面板的行号模式，planned）；现阶段只在 Lab 命令场景登记 |

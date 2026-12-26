@@ -306,7 +306,18 @@ describe("入口", () => {
         expect(document.querySelector("[data-markdown-text-prompt]")).not.toBeNull();
     });
 
-    it("转交写作搭子：只把这一章作为引用交过去；没有搭子时没有这个入口", async () => {
+    it("转交写作搭子：写好的要求跟着引用一起交过去", async () => {
+        const {editor, executed} = harness("他掏钱。\n", {commands: ["nbook.agent.reference-files"]});
+        select(editor, "他掏钱。");
+        await pressJ(editor);
+        input().value = " 写得更冷一点 ";
+        input().dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        await click("[data-inline-ai-handoff]");
+        expect(executed).toEqual([{command: "nbook.agent.reference-files", args: {addresses: [BASE], text: "写得更冷一点"}}]);
+    });
+
+    it("转交写作搭子：没写要求时只把这一章作为引用交过去；没有搭子时没有这个入口", async () => {
         const first = harness("他掏钱。\n");
         select(first.editor, "他掏钱。");
         await pressJ(first.editor);

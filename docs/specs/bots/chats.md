@@ -51,7 +51,7 @@ owners:
    - `main`：主聊天的持有状态，副聊天为 null；`unavailable`：不能用时是 `{code}`，能用为 null。码是这一场的（输出 9），或整个 bot 不能用时 bot 的那一个（[`main-conversation.md`](main-conversation.md) 输出 10、[`bots.md`](bots.md) 输出 6）。
 
    正在新开的不列，删除了的不列。算它们都不打开会话。
-3. **新开。** `createChat({botId, title?})` → `{chatId, sessionId}`。Profile 用 bot 记录里的；模型、推理档、审批模式、只读与 Agent 模式抄主聊天此刻的，之后各改各的；主聊天还没建时用新会话的缺省。交回时 `chats` 里已有它、`chatsChanged` 已推出。每个 bot 至多 100 场副聊天，满了得 `too-many-chats`；bot 不能用得 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）。
+3. **新开。** `createChat({botId, title?})` → `{chatId, sessionId}`。Profile 用 bot 记录里的，bot 换岗位之后这一场跟着换（开着的当场换；关着的下次打开时换，排在引起这次打开的那句话之前；没换成的写诊断 `bots.chat-profile-not-switched`，下次打开再换）；模型、推理档、审批模式、只读与 Agent 模式抄主聊天此刻的，之后各改各的；主聊天还没建时用新会话的缺省。交回时 `chats` 里已有它、`chatsChanged` 已推出。每个 bot 至多 100 场副聊天，满了得 `too-many-chats`；bot 不能用得 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）。
    - 先在记录里占下序号，再建会话、写标题与设置，最后才算在用；中途失败的不留在记录里，写诊断 `bots.chat-create-failed`，得 `chat-create-failed`，占掉的序号不再用。已经建出来的会话留在会话库里，不进任何列表。
    - 序号从记录里的下一个起，会话库里已有同 id 会话的跳过，所以不会把以前删掉的聊天认回来。
    - 中途进程被杀：下次启动从断的那一步接着做完，不多建一场；会话 id 被别的会话占着、或参数对不上时不改那个会话，照上面算失败。

@@ -5,7 +5,7 @@ import type SettingsScopeCover from "nbook/plugins/settings/web/components/Setti
 import type SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
 import {SETTINGS_WINDOW_SCENES} from "./scene-settings";
 
-/** 固定的十二页在场景名里的叫法。 */
+/** 固定的十一页在场景名里的叫法。 */
 const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = {
     appearance: "外观",
     writing: "写作与编辑",
@@ -14,7 +14,6 @@ const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = 
     bots: "Bot",
     skills: "本领与联网",
     external: "外部 Agent",
-    ask: "动手前先问",
     network: "网络代理",
     privacy: "统计与隐私",
     plugins: "插件",

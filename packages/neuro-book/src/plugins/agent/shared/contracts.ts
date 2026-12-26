@@ -158,8 +158,8 @@ export type DeleteUserProfileResult = {readonly ok: true} | {readonly ok: false;
 /** 设置页管 Profile 用的（profile-settings.md）：只给同插件的远程实现，不进 `agentKey`。 */
 export interface ProfileAdmin {
     toolCatalog(): readonly ToolCatalogEntry[];
-    /** 骨架里的文字由调用方按界面语言给；交回时目录里已经有它。 */
-    createUser(name: string, texts: {readonly description: string; readonly system: string}): Promise<CreateUserProfileResult>;
+    /** `title` 是给人看的名字，文件名由它生成；骨架里的文字由调用方按界面语言给；交回时目录里已经有它。 */
+    createUser(title: string, texts: {readonly description: string; readonly system: string}): Promise<CreateUserProfileResult>;
     deleteUser(key: string): Promise<DeleteUserProfileResult>;
     /** 目录变了（contributions.md 输出 16）；交回取消订阅。 */
     onCatalogChanged(listener: () => void): () => void;
@@ -217,6 +217,8 @@ export interface OwnedSessionOpened {
     readonly events: number;
     /** 那时还没取走的、调用方自己发的提醒：同 `key` 再发会顶掉它，要接着说的先并上它的文字。 */
     readonly notices: readonly {readonly key?: string; readonly text: string}[];
+    /** 打开后用着的 Profile；换过之后与会话头里的不同。 */
+    readonly profile: string;
 }
 
 /** 让自己的会话退役（sessions.md 输出 38）：失败时是 `not-owner`、读会话头或打开会话的码。 */
@@ -224,6 +226,9 @@ export type RetireSessionResult = {readonly ok: true} | {readonly ok: false; rea
 
 /** 停下一个会话名下在跑的工作：`stopped` 是停下的、`left` 是停不下的后台任务与子会话的 id。 */
 export type StopDescendantsResult = {readonly ok: true; readonly stopped: readonly string[]; readonly left: readonly string[]} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
+
+/** 换自己会话的 Profile（sessions.md 输出 40）：失败时是 `not-owner`、读会话头或打开会话的码，或内核 `changeProfile` 的码（在跑时 `running`）。 */
+export type ChangeOwnedProfileResult = {readonly ok: true; readonly changed: boolean} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
 
 export type OwnedEntryResult = StorageResult<SessionIndexEntry> | {readonly ok: false; readonly code: "not-owner"; readonly detail?: undefined};
 
@@ -248,6 +253,11 @@ export interface OwnedSessionsAccess {
     retire(sessionId: string): Promise<RetireSessionResult>;
     /** 以用户的身份停下它名下在跑的子代理与后台任务，不让子会话退役。先 `retire` 它，它们的回执才不会再叫醒它。 */
     stopDescendants(sessionId: string): Promise<StopDescendantsResult>;
+    /**
+     * 以用户的身份换自己会话的 Profile；没打开的先打开。与现在用的是同一个装配时 `changed` 为假、装配不动。远程与视图上的
+     * `changeProfile` 仍得 `owned-session`。在 `onSessionOpened` 的回调里同步调时，排在引起这次打开的那条指令之前。
+     */
+    changeProfile(sessionId: string, profile: string): Promise<ChangeOwnedProfileResult>;
 }
 
 /** 别的插件经 `agentKey` 拿到的门面：按调用方生成，视图的发出者见 `SessionViewOptions`。 */
@@ -465,7 +475,10 @@ export interface OwnerChatFailure {
 /** 联系人自己的文件：`persona` 是一个文件，`memory` 是放着记忆的目录（记忆目录可能还没建，给它的上一层）；地址由宿主去打开。 */
 export interface OwnerFiles {
     readonly persona: string;
+    /** 在资源管理器里看记忆时定位到的目录。 */
     readonly memory: string;
+    /** 放记忆文件的目录，名单里就地列出它下面的 Markdown 文件；还没建时按没有记忆算。 */
+    readonly memories: string;
 }
 
 /**

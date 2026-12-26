@@ -1,6 +1,6 @@
 /**
- * 状态栏“今日”的读数（docs/specs/stats/local.md 输出 18）：经只读接口的 `day` 读今天，全部作品的净增相加。在窗口拿到焦点、统计页重读
- * 之后与每 `TODAY_REFRESH_MS` 读一次；读不到就保留上一次的数（状态栏不写错误，统计页自己写读不到）。旧的读晚回来不覆盖新的。
+ * 状态栏“今日”的读数（docs/specs/stats/local.md 输出 18）：经只读接口的 `day` 读今天，全部作品的净增相加。服务端推来字数变了
+ * （`dailyChanged`）、窗口拿到焦点、统计页重读之后读；另外每 `TODAY_REFRESH_MS` 读一次，跨午夜与断线期间漏掉的推送靠它补上；读不到就保留上一次的数（状态栏不写错误，统计页自己写读不到）。旧的读晚回来不覆盖新的。
  */
 
 import {shallowRef} from "vue";
@@ -12,7 +12,7 @@ import type {LocalDay} from "../shared/contracts";
 import {dayWords} from "./dashboard";
 import type {StatsReadRemote} from "./dashboard-store";
 
-/** 状态栏至多多久读一次：作品至多每 30 秒交一次当天的数，送数至多攒 5 秒，一分钟读一次看得到变化又不空转。 */
+/** 没有推送时隔多久读一次。 */
 export const TODAY_REFRESH_MS = 60_000;
 
 export interface TodayStore {

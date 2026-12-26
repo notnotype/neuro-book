@@ -59,6 +59,8 @@ export interface ShellChrome {
      * 场景声明的动作（输出 46）：命令不在目录里、或参数指的视图没有登记的不画。`hasView` 由外壳按视图目录回答。
      */
     sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasTarget: (kind: "view" | "sheet", id: string) => boolean): ShownSceneAction[];
+    /** 一个布尔公开状态此刻为真；没有声明、还没就绪时为假。 */
+    isOn(key: string): boolean;
     /** 点了场景的一枚动作：执行它声明的命令。 */
     runSceneAction(actions: ReadonlyArray<SceneActionDecl>, id: string): void;
     /** 点了一个条目：按它声明的命令执行；条目已不在（入口停止）时什么都不做。 */
@@ -151,6 +153,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
     };
 
     return {
+        isOn: (key) => readState(key) === true,
         sceneActions: (actions, text, hasTarget) => {
             void version.value;
             return actions.flatMap((action): ShownSceneAction[] => {

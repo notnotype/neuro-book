@@ -153,9 +153,7 @@
         "yesterdayAt": "Yesterday {{time}}"
     },
     "welcome": {
-        "chapterName": "New Chapter",
-        "createFailed": "Could not create a chapter: {{reason}}",
-        "openFailed": "Created {{name}}, but could not open it: {{reason}}"
+        "createFailed": "Could not create a chapter: {{reason}}"
     },
     "bookCard": {
         "more": "More Actions",
@@ -210,6 +208,7 @@
         "selectedProject": "Selected {{name}} · {{title}}",
         "selected": "Selected {{name}}",
         "current": "Use this folder: {{path}}",
+        "insideStateRoot": "NeuroBook keeps its own data here, so books can't go in it. Pick another folder",
         "none": "Choose a folder",
         "cancel": "Cancel",
         "add": "Add to Shelf",
@@ -293,6 +292,7 @@
     },
     "worksSettings": {
         "change": "Change…",
+        "insideStateRoot": "NeuroBook keeps its own data in this folder, so books can't go in it. Choose another with “Change…”",
         "defaultMark": " (default)",
         "defaultUnknown": "Could not read the default folder",
         "startupNotSavedTitle": "Startup choice not saved",

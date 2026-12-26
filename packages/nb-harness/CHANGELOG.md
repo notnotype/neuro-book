@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 会话没有写过 `approvalMode` 时是 `yolo`（原来是 `ask`）：不再逐次询问。要先问的宿主建会话后用 `changeSettings` 写 `ask`。从来没有写过这一项的旧会话重新打开后同样按新的缺省。
+- 审批钩子的选项去掉 `rememberable`：执行任意代码的工具也能记住。
+- “本会话都批准”不再按命令名设禁记名单：`python *`、`rm *`、`./x.sh *` 这类前缀都能记；看不懂的、改了变量的、有写重定向的仍然不能。
+
+### 新增
+
+- 新入口 `./kit/files/absolute`：`localPaths({guard})` 读写本机绝对路径，`guard` 拦下宿主要保护的位置；`expandLocalPath` 规范化路径。本机参考实现的选项多了 `localPaths`。
+- `shell` 工具多了参数 `cwd`：这一次从哪个目录执行，收本机绝对路径与资源地址。
+- `edit` 的目标、`grep` 与 `glob` 的搜索根在宿主开放时收本机绝对路径；`BuiltinToolTexts` 多了 `searchRoot`，写明搜索根收哪几种写法。
+- `./kernel` 交出 `DEFAULT_CORE_SETTINGS`。
+- `SessionQueries.pathPage({leaf?, limit?})`：从指定叶子往根分页读路径，每页内仍按路径正序，`next` 是下一页的叶子。长会话可以先读最近一段，不用每次取整条 `path()`。自己实现 `SessionQueries` 的要补上这个方法。
+
 ## [0.5.0] - 2026-12-23
 
 ### 不兼容的改动

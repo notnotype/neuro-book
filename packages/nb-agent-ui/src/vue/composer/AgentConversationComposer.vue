@@ -752,12 +752,13 @@ defineExpose({
                         @manage="emit('action', {type: 'model.manage'})"
                     />
                     <AgentModelPicker
-                        v-else-if="composer.models.length > 0 || composer.thinkingLevels.length > 0"
+                        v-else-if="composer.models.length > 0 || composer.thinkingLevels.length > 0 || !props.ctx.interaction.canChangeRuntime"
                         :models="composer.models"
                         :model-key="composer.modelKey"
                         :thinking-levels="composer.thinkingLevels"
                         :thinking="composer.thinking"
                         :disabled="runtimeDisabled"
+                        :disabled-reason="props.ctx.availability.title ?? null"
                         :show-image-support="acceptFiles"
                         :can-manage="props.ctx.interaction.canManageModels"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
@@ -947,10 +948,10 @@ defineExpose({
     padding: 2px 6px 6px;
 }
 
+/* 左边的按钮不收缩：窄时让出宽度的是右边的模型名（省略号）。它跟着缩的话，缩的只是这个盒子，里面的按钮溢出来压在模型名上。 */
 .acv-composer__tools {
     display: flex;
-    min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     align-items: center;
     gap: 2px;
 }
@@ -1140,7 +1141,7 @@ defineExpose({
     }
 
     .acv-composer__frame.is-inline .acv-composer__tools {
-        flex: 1 1 auto;
+        flex: 1 0 auto;
     }
 }
 

@@ -97,7 +97,7 @@ describe("“状态栏”设置页（输出 46）", () => {
         const failures: string[] = [];
         const context: SettingsPageContext = {
             id: "nbook.agent.status-line", layer: readonly(ref("user")) as Readonly<Ref<"user" | "project">>, projectTitle: readonly(ref(null)), writable: readonly(ref(writable)), options: {},
-            dirty: () => undefined, reportWriteFailure: (subject) => void failures.push(subject), focus: readonly(ref(null)), takeFocus: () => null,
+            dirty: () => undefined, reportWriteFailure: (subject) => void failures.push(subject), focus: readonly(ref(null)), takeFocus: () => null, leave: () => undefined,
         };
         const Page = statusLinePage(StatusLinePage, {settings, items, writer, text: engine.port});
         const wrapper = mount(Page, {props: {context}, global: {provide: provideText(engine.port)}, attachTo: document.body});

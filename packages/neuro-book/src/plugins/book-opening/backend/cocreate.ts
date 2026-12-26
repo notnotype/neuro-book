@@ -5,6 +5,7 @@
 
 import {fail} from "@notnotype/nb-runtime/remote";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
+import {splitReference} from "@notnotype/nb-models/config";
 import {Type} from "typebox";
 
 import {BOOK_OPENING_PLUGIN} from "../shared/contracts";
@@ -28,7 +29,7 @@ const COMPOSE_PARAMETERS = {
 } as const;
 
 type Failure = {readonly failed: ReturnType<typeof failure>};
-const failure = (kind: string, retryable: boolean) => fail("model-failed", {kind, retryable});
+const failure = (kind: string, retryable: boolean, provider: string | null) => fail("model-failed", {kind, retryable, provider});
 
 const record = (value: unknown): Readonly<Record<string, unknown>> => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const list = (value: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> => (Array.isArray(value) ? value.map(record) : []);
@@ -68,9 +69,10 @@ export function cleanReply(act: ComposeAct, args: unknown): ComposeReply | null 
 export function cocreateMethods(port: ModelPort | null, report: (kind: string) => void) {
     const resolve = () => (port === null ? {ok: false as const, code: "no-model"} : port.resolve({settings: SETTINGS, purpose: "background", profile: PROFILE, role: "main"}));
 
-    async function ask(prompt: {readonly system: string; readonly user: string}, parameters: unknown, signal: AbortSignal): Promise<{readonly args: unknown} | Failure | {readonly problem: string}> {
+    async function ask(prompt: {readonly system: string; readonly user: string}, parameters: unknown, signal: AbortSignal): Promise<{readonly args: unknown; readonly provider: string | null} | Failure | {readonly problem: string}> {
         const resolution = resolve();
         if (!resolution.ok) return {problem: resolution.code};
+        const provider = splitReference(resolution.info.id)?.provider ?? null;
         const tool: ToolDeclaration = {
             id: TOOL_ID,
             description: "交回这一次的结果。",
@@ -96,15 +98,15 @@ export function cocreateMethods(port: ModelPort | null, report: (kind: string) =
         if (response.stopReason === "error" || response.stopReason === "aborted" || response.stopReason === "length") {
             const kind = response.stopReason === "error" ? response.error?.kind ?? "provider" : response.stopReason;
             if (kind !== "aborted") report(kind);
-            return {failed: failure(kind, response.error?.retryable === true)};
+            return {failed: failure(kind, response.error?.retryable === true, provider)};
         }
-        return {args: response.toolCalls.find((call) => call.tool === TOOL_ID)?.args ?? null};
+        return {args: response.toolCalls.find((call) => call.tool === TOOL_ID)?.args ?? null, provider};
     }
 
     /** 答得不成样子：和连不上一样当作没答成，作者可以再试一次。 */
-    const shapeless = () => {
+    const shapeless = (provider: string | null) => {
         report("shapeless");
-        return failure("shapeless", true);
+        return failure("shapeless", true, provider);
     };
 
     return {
@@ -117,14 +119,14 @@ export function cocreateMethods(port: ModelPort | null, report: (kind: string) =
             if ("problem" in answer) return fail("no-model", {problem: answer.problem});
             if ("failed" in answer) return answer.failed;
             const stars = cleanStars(answer.args, new Set(input.genres.map((genre) => genre.id)), input.genres[0]!.id);
-            return stars.length === 0 ? shapeless() : {ok: true as const, value: {stars}};
+            return stars.length === 0 ? shapeless(answer.provider) : {ok: true as const, value: {stars}};
         },
         compose: async (input: {readonly locale: "zh-CN" | "en-US"; readonly act: ComposeAct; readonly book: BookDigest; readonly say: string; readonly asked: number}, context: {readonly signal: AbortSignal}) => {
             const answer = await ask(composePrompt(input), COMPOSE_PARAMETERS[input.act], context.signal);
             if ("problem" in answer) return fail("no-model", {problem: answer.problem});
             if ("failed" in answer) return answer.failed;
             const reply = cleanReply(input.act, answer.args);
-            return reply === null ? shapeless() : {ok: true as const, value: reply};
+            return reply === null ? shapeless(answer.provider) : {ok: true as const, value: reply};
         },
     };
 }

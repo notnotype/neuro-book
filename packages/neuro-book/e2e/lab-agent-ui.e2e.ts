@@ -959,7 +959,7 @@ test.describe("审批的第一行与放行来源（docs/specs/agent/conversation
     const decisions = (page: Page, decision: string) => page.locator(`[data-approval-decision='${decision}']`);
 
     for (const [scene, reason, session, always] of [
-        ["reason-mode", "审批模式是“改稿放手”，运行命令要问", 1, 1],
+        ["reason-mode", "审批模式是“执行前先问”", 1, 1],
         ["reason-rule", "这本书的规则要求询问：定稿的章节改动前先确认", 1, 0],
         ["reason-gate", "计划模式下只改会话自己的目录，这次调用要你批准", 0, 0],
     ] as const) {

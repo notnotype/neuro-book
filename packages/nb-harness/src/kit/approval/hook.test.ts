@@ -62,7 +62,7 @@ function subjectsFor(tool: string, args: Readonly<Record<string, unknown>>, acti
     if (tool === "kit.write" || tool === "kit.exec") return [write(args.path)];
     if (tool === "kit.edit") return (args.paths as string[]).map(write);
     if (tool === "kit.image") return [write(args.path), {kind: "prompt", value: args.prompt as string}];
-    if (tool === "kit.shell") return [{kind: "command", dialect: "bash", text: args.command as string}];
+    if (tool === "kit.shell") return [{kind: "command", dialect: "bash", text: args.command as string, ...(typeof args.cwd === "string" ? {cwd: args.cwd} : {})}];
     if (tool === "kit.shot") return [{kind: "screen", value: "window"}, {kind: "path", access: "read", address: "work://a.md"}];
     if (tool === "kit.read") return [{kind: "path", access: "read", address: args.path as string}];
     if (tool === "kit.cold") return activate ? [write(args.path)] : null;
@@ -330,6 +330,13 @@ describe("cd 之后的相对重定向（输出 8）", () => {
         expect(s.reports.filter((item) => item.startsWith("permission-rule-unevaluable:"))).toEqual([]);
     });
 
+    test("给了 cwd 时相对重定向从 cwd 算：落进作品的命中作品的规则，落在别处的不命中", async () => {
+        const verdictOf = async (cwd: string, command: string) => (await judge(setup(denyProject), "kit.shell", {command, cwd}, "exec", "yolo")).verdict;
+        expect(await verdictOf("project://", "echo x > out.txt")).toBe("deny");
+        expect(await verdictOf("project://sub", "echo x > ./out.txt")).toBe("deny");
+        expect(await verdictOf("tmp://", "echo x > out.txt")).toBe("allow");
+    });
+
     test("对 session://** 写的拒绝规则对 cd sub && echo x > f 命中，写诊断 permission-rule-unevaluable", async () => {
         const s = setup({userRules: () => [{tool: "kit.shell", when: {type: "path", access: "write", glob: "session://**"}, action: "deny"}]});
         expect((await judge(s, "kit.shell", shell("cd sub && echo x > f"), "exec", "yolo")).verdict).toBe("deny");
@@ -497,10 +504,14 @@ describe("本会话都批准（输出 18）", () => {
         expect(await judge(allowing, "kit.shell", shell("git push origin main"), "exec", "ask")).toEqual({verdict: "allow", by: "bot"});
     });
 
-    test("太宽的前缀不能记：能删、写或执行别的程序的 find、sed、awk、tar、sort、uniq、jq、file、tree、hash、env，命令名是系统目录之外的路径（含 Windows 写法）；系统目录下的取文件名照常记（输出 18）", async () => {
-        const remember = async (command: string) => ((await judge(setup(), "kit.shell", shell(command), "exec", "ask")) as {remember?: unknown}).remember;
-        for (const command of ["find . -name x", "sed -n 1p a", "awk 1 a", "gawk 1 a", "tar tf a.tar", "sort a", "uniq a", "jq . a", "file a", "tree", "hash", "env", "./x.sh a", "tmp://x.sh", "sub/tool --x", "/home/x/cat a", "'C:\\tools\\x.cmd' a", "'.\\x.cmd'", "'C:x.cmd'"]) expect([command, await remember(command)]).toEqual([command, false]);
-        expect(await remember("/usr/bin/cat a")).toMatchObject({label: "cat *"});
+    test("解释器、查找、网络与本地脚本这些编程常用的命令照样记前缀；看不懂的与带写重定向的不记：记下的规则放不过它们（输出 18）", async () => {
+        const remember = async (command: string) => ((await judge(setup(), "kit.shell", shell(command), "exec", "ask")) as {remember?: {label?: string} | false}).remember;
+        for (const [command, label] of [["python3 a.py", "python3 *"], ["node a.js", "node *"], ["find . -name x", "find *"], ["sed -n 1p a", "sed *"], ["curl https://a.b", "curl *"], ["rm a", "rm *"], ["./x.sh a", "./x.sh *"], ["bun run test && jq . a", "bun *、jq *"], ["/usr/bin/cat a", "cat *"]] as const) {
+            expect([command, await remember(command)]).toMatchObject([command, {label}]);
+        }
+        for (const command of ["cat a > b", "eval ls", "git --help"]) expect([command, await remember(command)]).toEqual([command, false]);
+        const remembered = {rememberedRules: [{rules: [{tool: "kit.shell", when: {type: "command", pattern: "./x.sh *"}, action: "allow"}]}] as unknown as readonly JsonValue[]};
+        expect(await judge(setup(), "kit.shell", shell("./x.sh b"), "exec", "ask", remembered)).toMatchObject({verdict: "allow"});
     });
 
     test("改了变量的调用不能记，记下的前缀也放不过它（输出 13）：HOME=… git diff、BASH_ENV=… bash -c 照样问", async () => {

@@ -376,12 +376,26 @@ describe("远程合同", () => {
         const all = pages.flat();
         const whole = await w.service.session(sessionId).path();
         expect(all.map(seqOf)).toEqual(whole.map((event) => event.seq));
+        const backwards: LogItem[][] = [];
+        let leaf: string | null = whole.at(-1)!.id;
+        do {
+            const page: {items: LogItem[]; next: string | null} = ok(await client.pathPage({sessionId, leaf}));
+            expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(PAGE_BYTES);
+            backwards.push(page.items);
+            leaf = page.next;
+        } while (leaf !== null);
+        expect(backwards.length).toBeGreaterThan(1);
+        expect(backwards.reverse().flat().map(seqOf)).toEqual(whole.map((event) => event.seq));
+        expect(await client.pathPage({sessionId, leaf: "unknown"})).toMatchObject({ok: false, code: "unknown-node"});
         // 运行结果不分页：回复超过一页时明确失败，不让链路收到超过上限的消息。
         // 不重复的文字：重复的字符串会被模型适配器当成循环而判出错。
         endpoint.script(randomBytes(PAGE_BYTES / 2).toString("hex"));
         const sent = ok(await client.send({sessionId, commandId: cid(), input: {text: "说长一点"}}));
         await w.service.session(sessionId).waitRun(sent.value.runId!);
         expect(await client.runResult({sessionId, runId: sent.value.runId!})).toMatchObject({ok: false, code: "result-too-large"});
+        const tail = ok(await client.pathPage({sessionId}));
+        const large = tail.items.find((item) => item.kind === "oversized");
+        expect(large).toMatchObject({kind: "oversized", type: "assistant"});
     });
 
     test("输出 9：诊断按页读、按条件筛，长文字截短，每页放得下", async () => {
@@ -684,7 +698,7 @@ describe("有归属的会话（输出 23–27）", () => {
         worlds.push(w);
         const {facade} = await keeperOf(w, "test.keeper");
         const {facade: other} = await keeperOf(w, "test.other");
-        const opened: {sessionId: string; openMs: number; events: number; notices: readonly {key?: string; text: string}[]}[] = [];
+        const opened: {sessionId: string; openMs: number; events: number; notices: readonly {key?: string; text: string}[]; profile: string}[] = [];
         const theirs: unknown[] = [];
         facade.onSessionOpened((item) => opened.push(item));
         other.onSessionOpened((item) => theirs.push(item));
@@ -692,7 +706,7 @@ describe("有归属的会话（输出 23–27）", () => {
         expect(facade.isOpen(mine.id)).toBe(false);
         const {head} = await facade.session(mine.id).snapshot();
         await facade.session(mine.id).path();
-        expect(opened).toEqual([{sessionId: mine.id, openMs: opened[0]!.openMs, events: head, notices: []}]);
+        expect(opened).toEqual([{sessionId: mine.id, openMs: opened[0]!.openMs, events: head, notices: [], profile: WRITER}]);
         // 只说自己的会话：没有归属的、别的插件的都不算开着。
         expect([facade.isOpen(mine.id), facade.isOpen(plain.id), other.isOpen(mine.id)]).toEqual([true, false, false]);
 
@@ -750,6 +764,32 @@ describe("有归属的会话（输出 23–27）", () => {
         expect(await facade.entry(mine.id)).toMatchObject({ok: true, value: {retired: true}});
         expect(await facade.stopDescendants(mine.id)).toEqual({ok: true, stopped: [], left: []});
         await runOnServer(w, plain.id, "别的会话照常");
+    });
+
+    test("输出 40：归属插件换自己会话的 Profile：没打开的先打开，之后的请求用新 Profile；同一个再换一次什么都不动；别的会话不动；视图上的 changeProfile 仍得 owned-session", async () => {
+        const w = await world();
+        const {facade} = await keeperOf(w, "test.keeper");
+        const {facade: other} = await keeperOf(w, "test.other");
+        const mine = await created(facade, "lyra");
+        const plain = await created(facade);
+        const ADHOC = "nbook.agent.adhoc";
+        expect((await mine.snapshot()).profile.id).toBe(WRITER);
+        expect(await other.changeProfile(mine.id, ADHOC)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.changeProfile(plain.id, ADHOC)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.changeProfile("nope", ADHOC)).toMatchObject({ok: false, code: "session-not-found"});
+        expect(await facade.changeProfile(mine.id, "user.nobody")).toMatchObject({ok: false, code: "unknown-profile"});
+        expect(await mine.changeProfile({commandId: cid(), profile: ADHOC})).toMatchObject({ok: false, code: "owned-session"});
+        expect((await logged(w, mine.id)).count("profileChanged")).toBe(1);
+
+        await waitUntil("空闲后关闭", async () => {
+            w.settings.clock.advance(IDLE_CLOSE_MS);
+            return !(await locked(w, mine.id));
+        });
+        expect(await facade.changeProfile(mine.id, ADHOC)).toEqual({ok: true, changed: true});
+        expect((await mine.snapshot()).profile.id).toBe(ADHOC);
+        expect(await facade.changeProfile(mine.id, ADHOC)).toEqual({ok: true, changed: false});
+        expect((await logged(w, mine.id)).count("profileChanged")).toBe(2);
+        expect((await plain.snapshot()).profile.id).toBe(WRITER);
     });
 
     test("输出 38、jobs.md 输出 16：退役之后停下名下的工作：派出去的、孙会话、用户在子会话里自己开的运行都停；回执送不进去，只记一次诊断，会话不再运行；别的会话派的不停", async () => {

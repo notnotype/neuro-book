@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /** 设置窗口“作品”页里的“故事时间”（同名 .md）：历法、故事的第 1 天、模糊的词各算多久，都是这一本书自己的。 */
-import {DEFAULT_FUZZY} from "@notnotype/nb-time";
-import {Button, FloatingWindow, Input, Textarea} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Input} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -11,16 +10,19 @@ import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import {canonSettings} from "../../../shared/settings";
-import {dayOneText, ownWords, readCalendarSource, readDayOne, readWordsSource, storyCalendar} from "../../story-time";
-import type {SourceReading} from "../../story-time";
+import type {CalendarWorld} from "../../calendar-world";
+import {dayOneText, ownWords, readDayOne, storyCalendar} from "../../story-time";
 import {useCanonText} from "../../text";
+import CalendarEditor from "../calendar/CalendarEditor.vue";
 
 defineOptions({name: "StoryTimePage"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     context: SettingsPageContext;
     settings: SettingsService;
-}>();
+    /** 算改历法会影响哪几句；没有时照样能改。 */
+    world?: CalendarWorld | null;
+}>(), {world: null});
 
 const text = useCanonText();
 const {calendar: calendarSetting, dayOne: dayOneSetting, fuzzyWords: wordsSetting} = canonSettings.settings;
@@ -58,55 +60,35 @@ async function commitDay(write: (value: Record<string, unknown> | null) => Promi
     if (!await write(read)) day.value = dayOneText(storedDay.value, calendar.value.calendar);
 }
 
-/** 改历法、改词表共用的窗口：里面是这一项存着的原文，合法才存。 */
-interface Editing {
-    readonly subject: "calendar" | "words";
-    readonly initial: string;
-    readonly read: (source: string) => SourceReading;
-    readonly write: (value: Record<string, unknown>) => Promise<boolean>;
-}
-const editing = shallowRef<Editing | null>(null);
-/** 退场时窗口里的标题还要在，所以开合另记，内容留到下次打开再换。 */
+/** 改历法与改词都开同一个窗口：三项一起改、一起存（docs/specs/plot/timeline-worldlines-ui.md 输出 21）。 */
 const open = ref(false);
-const source = ref("");
-const problem = ref("");
-const saving = ref(false);
-watch(source, () => {
-    problem.value = "";
-});
+const dirty = ref(false);
+/** 刚存过的那一次怎样改回去；再存一次或改回去以后就没有了。 */
+const undo = shallowRef<(() => Promise<string | null>) | null>(null);
+const undone = ref("");
 watch(layer, () => {
     open.value = false;
+    undo.value = null;
 });
-
-function edit(subject: Editing["subject"], value: unknown, write: Editing["write"]): void {
-    const initial = JSON.stringify(value ?? (subject === "calendar" ? calendar.value.calendar : DEFAULT_FUZZY), null, 2);
-    editing.value = {subject, initial, write, read: subject === "calendar" ? readCalendarSource : (written) => readWordsSource(written, calendar.value.calendar)};
-    source.value = initial;
-    problem.value = "";
-    open.value = true;
-}
-
-async function save(): Promise<void> {
-    const current = editing.value;
-    if (current === null || saving.value) return;
-    const read = current.read(source.value);
-    if (!read.ok) {
-        problem.value = text("storyTime.wrong", {problem: read.problem});
-        return;
-    }
-    saving.value = true;
-    const saved = await current.write(read.value);
-    saving.value = false;
-    if (saved) open.value = false;
+const onSaved = (back: () => Promise<string | null>): void => {
+    undo.value = back;
+    undone.value = "";
+    dirty.value = false;
+    open.value = false;
+};
+async function goBack(): Promise<void> {
+    const back = undo.value;
+    undo.value = null;
+    undone.value = (await back?.()) ?? "";
 }
 </script>
 
 <template>
     <SettingsGroup data-story-time>
         <SettingsFieldRow :context="context" :settings="settings" :setting="calendarSetting">
-            <template #default="{value, write, disabled, describedby}">
+            <template #default="{disabled, describedby}">
                 <span class="story-time__value" :data-wrong="calendar.kind === 'broken' ? '' : undefined" data-story-calendar>{{ calendarLabel }}</span>
-                <Button size="sm" variant="secondary" :disabled="disabled" :aria-describedby="describedby" data-story-calendar-edit @click="edit('calendar', value, write)">{{ text("storyTime.editCalendar") }}</Button>
+                <Button size="sm" variant="secondary" :disabled="disabled" :aria-describedby="describedby" data-story-calendar-edit @click="open = true">{{ text("storyTime.editCalendar") }}</Button>
             </template>
             <template v-if="calendar.kind === 'broken'" #below><p class="story-time__problem" data-story-calendar-problem>{{ calendar.problem }}</p></template>
         </SettingsFieldRow>
@@ -130,29 +112,20 @@ async function save(): Promise<void> {
             <template v-if="dayWrong" #below><p class="story-time__problem" role="status" data-story-day-one-problem>{{ text("storyTime.dayWrong") }}</p></template>
         </SettingsFieldRow>
         <SettingsFieldRow :context="context" :settings="settings" :setting="wordsSetting">
-            <template #default="{value, write, disabled, describedby}">
+            <template #default="{value, disabled, describedby}">
                 <span class="story-time__value" data-story-words>{{ wordsLabel(value) }}</span>
-                <Button size="sm" variant="secondary" :disabled="disabled" :aria-describedby="describedby" data-story-words-edit @click="edit('words', value, write)">{{ text("storyTime.editWords") }}</Button>
+                <Button size="sm" variant="secondary" :disabled="disabled" :aria-describedby="describedby" data-story-words-edit @click="open = true">{{ text("storyTime.editWords") }}</Button>
             </template>
         </SettingsFieldRow>
     </SettingsGroup>
 
-    <FloatingWindow
-        :open="open"
-        size="md"
-        :title="editing?.subject === 'words' ? text('storyTime.wordsTitle') : text('storyTime.calendarTitle')"
-        closable
-        show-cancel
-        :cancel-label="text('storyTime.cancel')"
-        :confirm-label="text('storyTime.save')"
-        :dirty="editing !== null && source !== editing.initial"
-        :busy="saving"
-        :status="problem"
-        data-story-time-window
-        @update:open="(value: boolean) => (open = value)"
-        @confirm="save"
-    >
-        <Textarea v-model="source" class="story-time__source" :rows="18" :invalid="problem !== ''" spellcheck="false" autofocus :aria-label="editing?.subject === 'words' ? text('storyTime.wordsTitle') : text('storyTime.calendarTitle')" data-story-time-source />
+    <p v-if="undo !== null || undone !== ''" class="story-time__undo" role="status" data-story-time-undo>
+        {{ undone === "" ? text("storyTime.saved") : undone }}
+        <Button v-if="undo !== null" size="xs" variant="ghost" @click="goBack">{{ text("storyTime.undo") }}</Button>
+    </p>
+
+    <FloatingWindow :open="open" :title="text('storyTime.edit.title')" closable width="1080px" height="760px" :dirty="dirty" flush body-class="story-time-window" data-story-time-window @update:open="(value: boolean) => (open = value)">
+        <CalendarEditor v-if="open" :settings="settings" :world="world" @close="open = false" @saved="onSaved" @update:dirty="(value: boolean) => (dirty = value)" />
     </FloatingWindow>
 </template>
 
@@ -178,7 +151,25 @@ async function save(): Promise<void> {
     overflow-wrap: anywhere;
 }
 
-.story-time__source :deep(textarea) {
-    font-family: var(--font-mono);
+.story-time__undo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+
+</style>
+
+<!-- 窗口画在组件树之外，scoped 选不到它的正文 -->
+<style>
+.story-time-window {
+    display: flex;
+    flex-direction: column;
+}
+
+.story-time-window > .cal {
+    flex: 1 1 0;
 }
 </style>

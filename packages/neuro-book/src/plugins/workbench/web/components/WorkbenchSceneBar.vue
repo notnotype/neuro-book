@@ -33,6 +33,8 @@ const props = defineProps<{
     /** 作品名右边的条目（`workbench.titlebar-items` 里 `alignment: "left"` 的），画成胶囊。 */
     leading: ReadonlyArray<StripEntry>;
     appearance: "light" | "dark";
+    /** 设置窗口此刻开着没有；没有打开它的命令时为 null，不画。 */
+    settings: {readonly open: boolean} | null;
     /** 作品菜单：打开项目、回到书架与四组应用菜单。 */
     menuItems: DropdownMenuItemData[];
 }>();
@@ -47,6 +49,7 @@ const emit = defineEmits<{
     (event: "run-action", actionId: string): void;
     (event: "run-item", itemId: string): void;
     (event: "toggle-appearance"): void;
+    (event: "toggle-settings"): void;
 }>();
 
 /** 横向最多摆几个场景，多的进“更多场景”。 */
@@ -221,6 +224,8 @@ function onMode(value: unknown): void {
             </button>
         </template>
         <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
+        <!-- 最窄一档放不下，进作品菜单（那里任何宽度都有）。 -->
+        <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon" data-titlebar-settings @click="emit('toggle-settings')" />
         <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
             {{ text("titlebar.modes.ide") }}
         </button>

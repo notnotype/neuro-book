@@ -23,6 +23,7 @@ import {useForeshadowDesk} from "../../foreshadow-desk";
 import {useForeshadowLedger} from "../../foreshadow-ledger";
 import type {ChapterArrangePageState} from "../../pages";
 import {usePlotText} from "../../text";
+import {bt} from "../../beats/beat-text";
 import ForeshadowEditing from "../ForeshadowEditing.vue";
 import ForeshadowIdeaList from "../ForeshadowIdeaList.vue";
 import ReadFailure from "../ReadFailure.vue";
@@ -64,7 +65,7 @@ watch(
 const readonlyReason = computed(() => {
     const blocked = props.reads.writeBlocked.value;
     if (blocked !== null) return port.t(blocked);
-    if (props.reads.connection.value !== "online") return "世界服务暂不可用，当前只读";
+    if (props.reads.connection.value !== "online") return bt("theWorldServiceIsUnavailableRead");
     return null;
 });
 
@@ -86,6 +87,7 @@ const desk = ledger === null
           loadEntries: ledger.loadEntries,
       });
 const nodeCounts = computed(() => nodesPerChapter(desk?.lanes.value ?? []));
+const nodesOf = (chapter: string): number => nodeCounts.value.get(chapter) ?? 0;
 const nowChapter = computed(() => ledger?.chapters.value.find((chapter) => chapter.index === ledger.now.value)?.id ?? null);
 
 const canvas = useTemplateRef<HTMLElement>("canvas");
@@ -155,7 +157,7 @@ function handleOpenCausalNet(beatId: string | null) {
             <div v-if="props.beatsStore.error.value !== null || readonlyReason !== null" class="cap-banner" role="status" data-cap-banner>
                 <span class="i-lucide-info cap-banner-ico" aria-hidden="true" />
                 <span class="cap-banner-text">
-                    {{ props.beatsStore.error.value !== null ? "读取最新世界数据失败，当前显示上一次快照" : readonlyReason }}
+                    {{ props.beatsStore.error.value !== null ? bt('couldntReadTheLatestWorldData') : readonlyReason }}
                 </span>
                 <Button v-if="props.beatsStore.error.value !== null" size="xs" variant="secondary" @click="props.beatsStore.retry()">{{ text("page.retry") }}</Button>
             </div>
@@ -177,7 +179,7 @@ function handleOpenCausalNet(beatId: string | null) {
                     @open-causal-net="handleOpenCausalNet"
                 >
                     <template #rhythm="{axis, beats}">
-                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="(chapter) => nodeCounts.get(chapter) ?? 0" :now="nowChapter" />
+                        <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="nodesOf" :now="nowChapter" />
                     </template>
                     <template v-if="ledger !== null && desk !== null" #strands="{axis}">
                         <ArrangeStrands

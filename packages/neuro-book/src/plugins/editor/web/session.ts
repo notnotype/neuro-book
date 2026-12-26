@@ -18,6 +18,7 @@ import type {AutoSaveSettings} from "./auto-save";
 import type {EditorCatalog} from "./editors";
 import type {PageTab, TabsSnapshot} from "./groups/groups";
 import type {EditorPositionsStore} from "./positions-record";
+import {followRecent} from "./recent-follow";
 import type {EditorRecentStore} from "./recent-record";
 import type {EditorTabsStore} from "./tabs-record";
 
@@ -76,6 +77,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
 
     // 与标签记录一样随入口的激活作用域释放。记录读完之前的打开先排队，读到之后作用在读到的值上。
     const recent = options.createRecentStore?.() ?? null;
+    const stopRecent = recent === null ? null : followRecent(recent, options.files);
     // 不为它推迟建编辑器区：读到之前打开的文件只是不恢复位置。
     const positions = options.createPositionsStore?.() ?? null;
 
@@ -148,6 +150,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
             disposed = true;
             stopWaiting?.();
             stopSaveWatch?.();
+            stopRecent?.();
             options.panels.acceptSaveGate(null);
             area.value?.dispose();
             area.value = null;

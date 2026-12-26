@@ -78,7 +78,7 @@ export async function startLab(name: string): Promise<AgentLab> {
         async startWorld(worldName, options = {}) {
             const stateRoot = join(tmp, `state-${worldName}`);
             await mkdir(join(stateRoot, "user"), {recursive: true});
-            const settings = localModelSettings(baseUrl!) as Record<string, unknown>;
+            const settings: Record<string, unknown> = {...localModelSettings(baseUrl!), "nbook.agent/approvalMode": "ask"};
             (settings["nbook.models/providers"] as {models: {vision?: boolean}[]}[])[0]!.models[0]!.vision = true;
             if (options.allowEval === true) settings["nbook.agent/permissionRules"] = [{tool: "nbook.agent.eval", action: "allow"}];
             options.tweak?.(settings);

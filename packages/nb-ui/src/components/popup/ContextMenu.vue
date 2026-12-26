@@ -2,7 +2,7 @@
 import {nextTick, onMounted, onUnmounted, ref, watch} from "vue";
 import {NB_Z_INDEX} from "../../theme/z-index";
 import {elementOf} from "../../utils/element-of";
-import {clampMenuPosition} from "../../utils/popup-geometry";
+import {clampMenuPosition, settledSize} from "../../utils/popup-geometry";
 import type {ContextMenuCloseReason, ContextMenuItem} from "./context-menu.types";
 import ContextMenuPanel from "./ContextMenuPanel.vue";
 
@@ -88,8 +88,7 @@ async function place(x: number, y: number): Promise<void> {
     if (!props.open || !menuRef.value) {
         return;
     }
-    const rect = menuRef.value.getBoundingClientRect();
-    const position = clampMenuPosition(x, y, {width: rect.width, height: rect.height}, {width: window.innerWidth, height: window.innerHeight});
+    const position = clampMenuPosition(x, y, settledSize(menuRef.value), {width: window.innerWidth, height: window.innerHeight});
     adjustedX.value = position.x;
     adjustedY.value = position.y;
     // 打开即把焦点放到第一个可用项，方向键从这里开始；焦点在关闭后回到哪里由宿主决定。

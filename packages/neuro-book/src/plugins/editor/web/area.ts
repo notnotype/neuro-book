@@ -24,6 +24,8 @@ import {editorText} from "../shared/text";
 import type {BytesEditorBinding, EditorBinding, EditorControlHandle, EditorFileTitle, EditorFileTitleSource, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
 import {AUTO_SAVE_OFF, createAutoSave} from "./auto-save";
 import type {AutoSaveSettings} from "./auto-save";
+import {createEarlyTyping} from "./early-typing";
+import type {EarlyTyping} from "./early-typing";
 import {addressAt, addressOf} from "./documents/address";
 import {failureLine, notSaved, saveOutcomeOf, saveRefused} from "./documents/save-outcome";
 import type {SaveFailure} from "./documents/save-outcome";
@@ -196,6 +198,12 @@ export interface EditorArea {
     readonly breadcrumbFocus: Readonly<ShallowRef<{readonly group: string; readonly seq: number} | null>>;
     focusBreadcrumbs(): ActionResult;
     readonly focused: ShallowRef<boolean>;
+    /** 焦点在自己管查找的地方（对话框、标了 `data-own-find` 的画布）：正文的查找先让开。由 `EditorHost` 写。 */
+    readonly findElsewhere: ShallowRef<boolean>;
+    /** 正文还没读出来就先敲的字；`EditorHost` 挂的输入框写它。 */
+    readonly early: EarlyTyping;
+    /** 要把焦点交给活动视图：正文还没读出来时等它，期间敲的字先收着（`early`）。 */
+    focusView(): void;
     readonly dialog: Readonly<ShallowRef<CloseDialog | null>>;
     readonly windowDialog: Readonly<ShallowRef<WindowCloseDialog | null>>;
     /** 组顶部的一行提示（例如换文档前有未裁决输入）；没有为 null。文字值，显示时经翻译端口翻译。 */
@@ -269,8 +277,8 @@ export interface EditorArea {
     locate(groupId: string): void;
     /** 写不出的视图选了“采用当前正文”：丢弃这个视图的输入，控件按文档的正文重载。 */
     unblock(groupId: string): void;
-    /** 焦点落到了编辑器区之外（用户去了资源管理器等）：撤销还在等控件就绪的焦点交接。 */
-    focusLeft(): void;
+    /** 焦点落到了编辑器区之外（用户去了资源管理器等）：撤销还在等控件就绪的焦点交接。`typing`：落在能打字的地方（`EarlyTyping.movedOut`）。 */
+    focusLeft(typing?: boolean): void;
     /** 用户的焦点离开了这个标签的视图（控件的 `leave`）：自动保存的“失焦时”据此保存（输出 63）。 */
     viewLeft(tabId: string): void;
     /** 窗口失去焦点或页面被隐藏（输出 63）。 */
@@ -310,6 +318,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     let answerWindowDialog: ((choice: WindowCloseChoice) => void) | null = null;
     const notice = shallowRef<DisplayText | null>(null);
     const focused = shallowRef(false);
+    const findElsewhere = shallowRef(false);
     let answerDialog: ((choice: CloseChoice) => void) | null = null;
     let nextToken = 0;
     let disposed = false;
@@ -625,6 +634,14 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
      * 内容区自己说明，不另提示。
      */
     const pendingReveal = shallowRef<{readonly tabId: string; readonly address: string; readonly reveal: "end" | "cursor"} | null>(null);
+    const early = createEarlyTyping(() => pendingReveal.value?.tabId ?? null);
+    /** 把先敲的字写进光标处；这个标签没有能写字的控件时丢掉。 */
+    const deliver = (tabId: string): void => {
+        const tab = groups.find(tabId)?.tab;
+        const text = early.take(tabId);
+        if (text === "" || tab === undefined || tab.kind === "page") return;
+        handles.value.get(slotKey(tabId, tab.editor))?.insertText?.(text);
+    };
     const focusActive = (): void => {
         const tab = groups.activeTab();
         // 这个标签已经在等定位（继续写作）：定位时会聚焦，不把它降成只聚焦。
@@ -647,21 +664,47 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (status === "failed") return {outcome: "failed", address: pending.address, reveal: pending.reveal};
         if (status !== "ready" && status !== "deleted") return null;
         const handle = handles.value.get(slotKey(tab.id, tab.editor));
+        // 作者正在兜底的输入框里组字：等这个词落下来再交，拿走焦点会把拼到一半的字打断。
+        if (early.composing.value) return null;
         return handle === undefined ? null : {outcome: "ready", tabId: tab.id, handle, reveal: pending.reveal};
     }, (state) => {
         if (state === null) return;
-        pendingReveal.value = null;
         if (state.outcome === "failed" && state.reveal === "end") notice.value = editorText("notice.lastEditMissing", {address: state.address});
-        if (state.outcome !== "ready") return;
+        if (state.outcome !== "ready") {
+            pendingReveal.value = null;
+            return;
+        }
         const leavesAtReady = leaves;
         options.clock.schedule(() => {
             if (disposed || leaves !== leavesAtReady) return;
             // 就绪与这一刻之间用户可能已切走：标签仍是它所在组与活动组的活动标签、句柄仍是活动视图的，才定位。
             const found = groups.find(state.tabId);
             if (found === null || found.group.active !== state.tabId || groups.activeGroup.value !== found.group.id || activeHandle.value !== state.handle) return;
+            // 排进时钟之后又开始组字：接着等。
+            if (early.composing.value) {
+                pendingReveal.value = {tabId: state.tabId, address: found.tab.address, reveal: state.reveal};
+                return;
+            }
             if (state.reveal === "end") state.handle.revealEnd?.();
             state.handle.focus();
+            deliver(state.tabId);
         }, 0);
+        // 排好定位再撤：撤的这一下会触发下面“不抢焦点”的补写，要排在定位后面。
+        pendingReveal.value = null;
+    }));
+    // 等的时候作者去了别处（切标签、点别的面板）：先敲的字仍写进它自己的标签，只是不抢焦点；标签关了就跟着丢。
+    stops.push(watch(() => early.waiting.value.filter((tabId) => {
+        if (pendingReveal.value?.tabId === tabId || early.composing.value) return false;
+        const tab = groups.find(tabId)?.tab;
+        if (tab === undefined || tab.kind === "page") return true;
+        const status = referenceOf(tab).document.status.value;
+        return (status === "ready" || status === "deleted") && handles.value.has(slotKey(tab.id, tab.editor));
+    }), (tabIds) => {
+        for (const tabId of tabIds) {
+            options.clock.schedule(() => {
+                if (!disposed && pendingReveal.value?.tabId !== tabId) deliver(tabId);
+            }, 0);
+        }
     }));
 
     // 恢复出来的会话：活动组的活动标签就绪后聚焦，光标在它记下的位置（输出 30）。
@@ -1046,7 +1089,10 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         }
         // 继续写作定位到末尾（输出 29），不取记下的位置。
         if (!before.has(tab.id) && request.reveal !== "end") restorePosition(tab);
-        pendingReveal.value = request.reveal === undefined ? null : {tabId: tab.id, address, reveal: request.reveal};
+        // 收着的字先归这个标签，再让它等焦点：反过来时输入框会先按空的内容换一次。
+        // 文件还在查、还在建的时候作者已经去了别处（`adopt` 返回 false）：标签照样打开，不要焦点。
+        const wanted = request.reveal !== undefined && early.adopt(tab.id, address);
+        pendingReveal.value = request.reveal === undefined || !wanted ? null : {tabId: tab.id, address, reveal: request.reveal};
         options.opened?.(address);
         return {ok: true, tabId: tab.id};
     };
@@ -1107,6 +1153,9 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             return {ok: true};
         },
         focused,
+        findElsewhere,
+        early,
+        focusView: focusActive,
         dialog,
         windowDialog,
         closeWindow,
@@ -1349,8 +1398,9 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         viewLeft: (tabId) => autoSave.viewLeft(references.get(tabId)?.document ?? null),
         windowBlurred: () => autoSave.windowBlurred(),
         leaving: () => autoSave.leaving(),
-        focusLeft: () => {
+        focusLeft: (typing = false) => {
             leaves += 1;
+            early.movedOut(typing);
             focused.value = false;
             // 用户已去了别处：继续写作迟到的就绪不把焦点抢回来。
             pendingReveal.value = null;

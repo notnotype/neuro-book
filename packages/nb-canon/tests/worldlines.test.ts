@@ -1496,6 +1496,10 @@ describe("canon.worldlines 输出 2、3、20、验收 10：只继承切口之前
         const preview = world.preview(request([forkPut(c1)], world.version), "t");
         if (!preview.ok || !preview.blast) throw new Error("no blast");
         expect(preview.blast.untold).toEqual([{line: expect.stringMatching(/^l\d+$/u), changes: [q0, q1]}]);
+        // 父线上已有的别的分叉记录在切口之后也不列：它不是能带到子线上的拍。
+        const other = ok(world.publish(request([{...forkPut(c1), after: {...forkPut(c1).after, at: keyOf("ch2", 13)}}], world.version), "t")).world;
+        const again = other.preview(request([forkPut(c1)], other.version), "t");
+        expect(again.ok && again.blast?.untold[0]!.changes).toEqual([q0, q1]);
         // 预览不发布，也不替作者复制：发布以后子线里没有它们。
         const created = ok(world.publish(request([forkPut(c1)], world.version), "t"));
         expect(preview.blast.untold[0]!.line).toBe(created.ids["tmp:l"]!);

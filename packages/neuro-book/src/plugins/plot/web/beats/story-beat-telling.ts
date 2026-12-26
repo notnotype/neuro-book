@@ -1005,6 +1005,6 @@ export function elsewhereLabel(idx: BeatIndex, telling: Telling, others: readonl
     if (others.length > 3) return bt("alsoToldInOtherPlaces", {count: others.length});
     const here = others.some((t) => t.chapterId === telling.chapterId);
     const nums = [...new Set(others.filter((t) => t.chapterId !== telling.chapterId).map((t) => idx.chapterById.get(t.chapterId)?.order ?? "?"))];
-    const parts = [...(here ? ["本章"] : []), ...(nums.length > 0 ? [bt("chapter", {value: nums.join(bt("text3"))})] : [])];
+    const parts = [...(here ? [bt("thisChapter")] : []), ...(nums.length > 0 ? [bt("chapter", {value: nums.join(bt("text3"))})] : [])];
     return bt("alsoToldIn", {parts: parts.join(bt("text3"))});
 }

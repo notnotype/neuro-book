@@ -524,6 +524,21 @@ describe("Spec projects 输出 19 到 21：作品目录、列目录与封面在�
         expect(await configured.create({title: "第二部"})).toMatchObject({ok: true, value: {path: join(h2.home, "books", "第二部")}});
     });
 
+    it("library、browse：落在状态目录里的标出来（路径还不存在、经链接绕进去的也认得出），别的不带这一项", async () => {
+        const {h, projects} = await setup(async (paths) => {
+            await mkdir(join(paths.stateRoot, "inner"), {recursive: true});
+            await symlink(paths.stateRoot, join(paths.home, "shortcut"));
+            await writeFile(join(paths.stateRoot, "settings.json"), JSON.stringify({[librarySetting.key]: "~/shortcut/not-yet"}));
+        });
+        expect(await projects.library({})).toEqual({ok: true, value: {path: join(h.home, "shortcut", "not-yet"), source: "setting", insideStateRoot: true}});
+        const inside = await projects.browse({path: join(h.home, "shortcut")});
+        expect(inside).toMatchObject({ok: true, value: {insideStateRoot: true, entries: expect.arrayContaining([expect.objectContaining({name: "inner", insideStateRoot: true})])}});
+        const outside = await projects.browse({path: h.home});
+        if (!outside.ok) throw new Error(outside.code);
+        expect(outside.value.insideStateRoot).toBeUndefined();
+        expect(outside.value.entries.find((entry) => entry.name === "shortcut")?.insideStateRoot).toBe(true);
+    });
+
     it("browse：列子目录并标出作品与已在书架上的；隐藏目录不列；指向目录的链接按真实路径列，悬空的不列；path 省略时是作品目录，不存在时是它的上一级；~ 展开；不存在为 invalid-parent", async () => {
         const {h, projects} = await setup(async (paths) => {
             await mkdir(join(paths.home, "books", "drafts"), {recursive: true});

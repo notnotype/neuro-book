@@ -17,7 +17,7 @@ import {elementOf} from "../../utils/element-of";
 import {toPopoverReference} from "./popover-anchor";
 import type {DropdownMenuItemData} from "./dropdown-menu.types";
 /**
- * 下拉菜单。浮层外观由 `.nb-ui-popover-surface` 与 `.nb-ui-menu-surface` 给出，滚动（截在第 9 项中间、悬浮滑块、
+ * 下拉菜单。浮层外观由 `.nb-ui-popover-surface` 与 `.nb-ui-menu-surface` 给出，滚动（超过 20 项时截在第 21 项中间、悬浮滑块、
  * 顶底渐隐）由 `usePopupScroll` 给出；外框按 reka 给的可用高度夹紧，视口在里面收缩。
  *
  * 结构覆盖平面项、分隔线、任意层级子菜单与受控 radio / checkbox；
@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
     open?: boolean;
     /** 浮层内容原生属性透传（用于 data-xxx 等属性） */
     contentProps?: Record<string, unknown>;
+    /** 收起后焦点还丢着时，还给触发器之前问一次；返回 false 就不还。选中的命令已经把用户带去别处、只是那边还没接走焦点时用。 */
+    returnFocus?: () => boolean;
     /** 条目文字允许换行：菜单最宽 320px，长文字完整显示；缺省单行截断。 */
     wrap?: boolean;
 }>(), {
@@ -51,6 +53,7 @@ const props = withDefaults(defineProps<{
     // 显式 undefined 默认值：Boolean 档缺省会被 Vue 转成 false，那样就永远拿不到「未受控」这一档
     open: undefined,
     contentProps: () => ({}),
+    returnFocus: undefined,
     wrap: false,
 });
 
@@ -103,13 +106,22 @@ function onCloseAutoFocus(event: Event): void {
     // 宿主经 contentProps 自己接管了（先 preventDefault，把焦点交给别处）：不再还。
     if (event.defaultPrevented) return;
     event.preventDefault();
-    const returnFocus = !interactedOutside;
+    const returning = !interactedOutside;
     interactedOutside = false;
-    if (!returnFocus) return;
+    if (!returning) return;
     setTimeout(() => {
         const active = document.activeElement;
-        if (active === null || active === document.body || !active.isConnected) triggerRef.value?.focus();
+        if (active !== null && active !== document.body && active.isConnected) return;
+        if (props.returnFocus?.() !== false) triggerRef.value?.focus();
     }, 0);
+}
+
+/**
+ * 收起动画播着的时候菜单还在页面上，指针从条目上移开或划过，Reka 仍会把焦点放回菜单，把宿主刚打开的窗口的焦点抢走（窗口盖到
+ * 指针底下就会触发一次）。收起之后的指针事件不再交给条目。pointerleave 不冒泡，所以在捕获阶段拦。
+ */
+function ignoreWhileClosing(event: Event): void {
+    if (!isOpen.value) event.stopPropagation();
 }
 
 const triggerRef = ref<HTMLElement | null>(null);
@@ -160,7 +172,7 @@ function scheduleSubmenu(item: DropdownMenuItemData | null, trigger: HTMLElement
                 class="nb-ui-popover-surface nb-ui-menu-surface nb-ui-popover-motion relative flex max-h-[var(--reka-popper-available-height)] flex-col overflow-hidden"
                 :class="resolvedMenuClass"
                 :style="{zIndex, ...props.popoverStyle}"
-                v-bind="mergeProps(props.contentProps, {onKeydownCapture: cascade.rootKeydown})"
+                v-bind="mergeProps(props.contentProps, {onKeydownCapture: cascade.rootKeydown, onPointermoveCapture: ignoreWhileClosing, onPointerleaveCapture: ignoreWhileClosing})"
                 @interact-outside="onInteractOutside"
                 @close-auto-focus="onCloseAutoFocus"
             >

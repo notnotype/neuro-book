@@ -190,6 +190,11 @@ export interface NotificationInput {
      * 与 `onClose` 互不替代：`onClose` 只说用户关了，这个说中心里不再有它了。发出时定下，`update` 不能换。
      */
     readonly onRemoved?: (reason: NotificationRemoval) => void;
+    /**
+     * 不是用户刚才的操作引起的（首次启动的说明、问卷邀请、定时提醒）：对话框、窗口或全屏页开着时发出也不盖在它们上面。
+     * 不给时，它们开着时发出的通知画在最上面（多半是在说里面那次操作的结果）。发出时定下，`update` 不能换。
+     */
+    readonly background?: boolean;
 }
 
 /** 通知离开通知中心的原因，见 `NotificationInput.onRemoved`。 */
@@ -198,7 +203,7 @@ export type NotificationRemoval = "removed" | "action" | "dismissed" | "evicted"
 /** 已发出的通知：改进度、文字、色调与常驻，或移除。 */
 export interface NotificationHandle {
     readonly id: string;
-    update(patch: Partial<Omit<NotificationInput, "onClose" | "onRemoved">>): void;
+    update(patch: Partial<Omit<NotificationInput, "onClose" | "onRemoved" | "background">>): void;
     dismiss(): void;
 }
 

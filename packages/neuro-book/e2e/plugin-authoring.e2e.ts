@@ -129,7 +129,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await runCommand(page, "Hello World：打个招呼");
     await expect(view.locator("[data-hello-count]")).toHaveText("已经打过 1 次招呼");
 
-    // 没有写 `place` 的分区自己是一页，排在固定十二页之后。
+    // 没有写 `place` 的分区自己是一页，排在固定十一页之后。
     await openSettingsAt(page, `${PLUGIN}.main`);
     const greeting = page.locator(`[data-settings-row="${PLUGIN}/greeting"] input`);
     await greeting.fill("早上好");

@@ -27,6 +27,8 @@ import {
     type Calendar,
     type CompiledCalendar,
     type DateParts,
+    type DayOne,
+    type FuzzyTable,
     type Lowered,
     type Statement,
     type TimeNetwork,
@@ -252,7 +254,9 @@ export interface BeatPerspective {
  */
 export interface BeatTimeSettings {
     readonly calendar: Calendar;
-    readonly dayOne?: DateParts;
+    readonly dayOne?: DayOne;
+    /** 作品的模糊词表；没给时用内置的。 */
+    readonly fuzzy?: FuzzyTable;
 }
 
 export interface BeatState {
@@ -267,6 +271,8 @@ export interface BeatState {
     readonly tellings: readonly Telling[];
     readonly decisions: readonly BeatDecision[];
     readonly time: BeatTimeSettings;
+    /** 条目 id 到名字：年龄说法里记的是条目 id，写成字时换成名字。 */
+    readonly entryNames?: ReadonlyMap<string, string>;
     /**
      * 纵向手摆（第九段）：作者在一列里摆过的次序，一组是一列里的节点（拍卡是拍的 id，一场戏的块是 `scene:<场>`）从上到下（纵排时
      * 从左到右）。不记像素：排版时交给 elkjs 的半交互交叉最小化（`story-beat-graph.ts` 的 `pins`），手摆过的照这个次序、没摆过的照常
@@ -674,7 +680,7 @@ function minLastsTicks(idx: BeatIndex, beat: Beat): number {
     let maxLo = 0;
     for (const t of beat.when) {
         if (t.kind !== "lasts") continue;
-        const lowered = lowerStatement(t, idx.compiled, DEFAULT_FUZZY);
+        const lowered = lowerStatement(t, idx.compiled, idx.state.time.fuzzy ?? DEFAULT_FUZZY);
         if (lowered.kind !== "constraints") continue;
         for (const c of lowered.constraints) {
             if (c.from.kind === "event" && c.from.event === "self" && c.from.edge === "start" && c.to.kind === "event" && c.to.event === "self" && c.to.edge === "end" && Number.isFinite(c.lo)) {
@@ -691,7 +697,7 @@ function minDirectGapTicks(idx: BeatIndex, a: Beat, b: Beat): number {
     const inspect = (owner: Beat, otherId: string, kind: "after" | "before") => {
         for (const t of owner.when) {
             if (t.kind !== kind || t.of !== otherId || isSimultaneityStatement(t)) continue;
-            const lowered = lowerStatement(t, idx.compiled, DEFAULT_FUZZY);
+            const lowered = lowerStatement(t, idx.compiled, idx.state.time.fuzzy ?? DEFAULT_FUZZY);
             if (lowered.kind !== "constraints") continue;
             for (const c of lowered.constraints) {
                 if (Number.isFinite(c.lo) && c.lo > 0) maxLo = Math.max(maxLo, c.lo);
@@ -2627,7 +2633,7 @@ export function solveBeatTimes(idx: BeatIndex, view: BeatWorldView): BeatTimes {
                 if (t.kind === "quote") return [];
                 const ref = statementRef(b.id, i);
                 loweredByRef.set(ref, {beatId: b.id, ...(t.quote ? {quote: t.quote} : {}), kind: isSimultaneityStatement(t) ? "same" : t.kind});
-                return [{ref, lowered: lowerStatement(t, idx.compiled, DEFAULT_FUZZY)}];
+                return [{ref, lowered: lowerStatement(t, idx.compiled, idx.state.time.fuzzy ?? DEFAULT_FUZZY)}];
             }),
         })),
         exists: (id) => idx.beatById.has(id),

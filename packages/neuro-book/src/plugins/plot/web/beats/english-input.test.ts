@@ -15,7 +15,7 @@ const idx = buildBeatIndex({
     bookTitle: "", worlds: [], volumes: [], chapters: [], perspectives: [], tags: [], scenes: [], beats, tellings: [], decisions: [],
     time: {calendar: GREGORIAN, dayOne: {year: 2025, month: GREGORIAN.months[8]!.id, day: 1}},
 } as BeatState);
-const read = (text: string) => parseTimeInput(text, {idx, selfId: "self", beats, defaultRef: "knock", people: ["星瑕"]}).map(({statement}) => {
+const read = (text: string) => parseTimeInput(text, {idx, selfId: "self", beats, defaultRef: "knock", people: ["星瑕"], peopleNamed: () => []}).map(({statement}) => {
     const {quote: _quote, ...rest} = statement as unknown as Record<string, unknown>;
     return rest;
 });

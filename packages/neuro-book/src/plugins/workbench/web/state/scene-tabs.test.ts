@@ -1,5 +1,5 @@
 /**
- * 每个场景停在哪个编辑器标签（docs/specs/ui/workbench-shell.md 输出 46）：来回换场景与 IDE 模式不丢标签、各回各的；场景只画属于它的标签；
+ * 每个场景停在哪个编辑器标签（docs/specs/ui/workbench-shell.md 输出 46）：来回换场景不丢标签、各回各的，与 IDE 模式之间跟着走；场景只画属于它的标签；
  * 在场景里明确打开的东西一定看得见。场景 store 用真实 Storage，布局文档与编辑组操作用内存实现（与工作台的是同一份操作），
  * 编辑器一侧只有“标签 id 到地址”的表：真实的编辑器由 `e2e/workbench-scenes.e2e.ts` 覆盖。
  */
@@ -145,9 +145,68 @@ it("换五个场景再回来、场景与 IDE 来回切：标签一个不少，�
     // 命令认的是文档里的活动标签：它就是眼前这一个。
     expect(win.active()).toBe(CHAPTER);
 
+    // 去 IDE 模式时眼前的标签跟着过去，不退回 IDE 模式上次停的那一个。
     win.scenes.actions.setMode("ide");
-    expect(win.seen()).toEqual([ENTRY]);
+    expect(win.seen()).toEqual([CHAPTER]);
     expect(win.opened().sort()).toEqual([NOTES, CHAPTER, ENTRY, GALLERY, CAUSAL, ARRANGE].sort());
+});
+
+it("“场景 | IDE”来回切，眼前的标签跟着走：在 IDE 模式里换到另一份文件、打开设定条目，切回来仍是它；点名去写作景时只带文件", async () => {
+    const win = await openWindow();
+    win.open(CHAPTER);
+    win.scenes.actions.setMode("ide");
+    win.open(NOTES);
+    win.scenes.actions.toggleMode();
+    expect(win.seen()).toEqual([NOTES]);
+    expect(win.active()).toBe(NOTES);
+
+    // 不属于写作景的标签就地显示，与在写作景里打开它一样。
+    win.scenes.actions.toggleMode();
+    win.open(ENTRY);
+    win.scenes.actions.toggleMode();
+    expect(win.scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([ENTRY]);
+    expect(win.listed()).toContain(ENTRY);
+    win.open(CHAPTER);
+
+    // 点名去写作景：要看的是稿子，IDE 模式里开着的条目不带过来。
+    win.scenes.actions.toggleMode();
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([CHAPTER]);
+});
+
+it("进出因果景不带走 IDE 模式的标签：画布不是稿子；IDE 模式里停在因果网时切回写作景，仍是写作景自己的标签", async () => {
+    const win = await openWindow();
+    win.open(CHAPTER);
+    win.scenes.actions.setMode("ide");
+    win.open(NOTES);
+    win.scenes.actions.selectScene(CAUSAL_SCENE_ID);
+    expect(win.seen()).toEqual([CAUSAL]);
+    win.scenes.actions.setMode("ide");
+    expect(win.seen()).toEqual([NOTES]);
+
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([NOTES]);
+    win.scenes.actions.setMode("ide");
+    win.open(CAUSAL);
+    win.scenes.actions.setMode("scene");
+    expect(win.scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([NOTES]);
+});
+
+it("IDE 模式里分了两块编辑组：切回写作景只带眼前那一块的条目，另一块的条目不把写作景也分成两半", async () => {
+    const win = await openWindow();
+    const left = win.tree.current.value;
+    win.open(CHAPTER);
+    win.scenes.actions.setMode("ide");
+    const entry = win.open(ENTRY);
+    win.ops.moveToEdge(entry, {kind: "split", panel: left, edge: "right"});
+    win.open(NOTES, left);
+    win.tree.setCurrent(left);
+    win.scenes.actions.setMode("scene");
+    expect(win.seen()).toEqual([NOTES]);
+    expect(win.active()).toBe(NOTES);
 });
 
 it("标签条只列属于场景的标签；没有属于它的标签时画空态，标签都还开着", async () => {

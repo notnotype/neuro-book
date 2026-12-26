@@ -204,6 +204,8 @@ export const BrowseEntrySchema = Type.Object({
     path: Type.String(),
     kind: Type.Union([Type.Literal("project"), Type.Literal("registered"), Type.Literal("directory")]),
     title: Nullable(Type.String()),
+    /** 在应用自己的状态目录里：作品放不进去，选择器不让选定。不在时不写。 */
+    insideStateRoot: Type.Optional(Type.Literal(true)),
 }, {additionalProperties: false});
 
 export type BrowseEntry = Static<typeof BrowseEntrySchema>;
@@ -216,7 +218,7 @@ export type TemplateInfo = Static<typeof TemplateInfoSchema>;
 
 export const projectsRemoteContract = defineRemoteService({
     id: "nbook.projects/projects",
-    version: 7,
+    version: 8,
     provider: "server",
     callers: ["browser", "tui"],
     methods: {
@@ -232,7 +234,7 @@ export const projectsRemoteContract = defineRemoteService({
         /** 当前有效的作品目录：设置里的（`~` 已展开）或缺省的（系统文档目录下的 NeuroBook）；不保证存在。 */
         library: {
             input: Empty,
-            output: Type.Object({path: Type.String(), source: Type.Union([Type.Literal("setting"), Type.Literal("default")])}, {additionalProperties: false}),
+            output: Type.Object({path: Type.String(), source: Type.Union([Type.Literal("setting"), Type.Literal("default")]), insideStateRoot: Type.Optional(Type.Literal(true))}, {additionalProperties: false}),
             effect: "read",
         },
         /**
@@ -254,7 +256,7 @@ export const projectsRemoteContract = defineRemoteService({
         /** 列一个目录下的子目录（隐藏目录不列）；`path` 省略为作品目录，它不存在时为它的上一级。 */
         browse: {
             input: Type.Object({path: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false}),
-            output: Type.Object({path: Type.String(), parent: Nullable(Type.String()), entries: Type.Array(BrowseEntrySchema)}, {additionalProperties: false}),
+            output: Type.Object({path: Type.String(), parent: Nullable(Type.String()), entries: Type.Array(BrowseEntrySchema), insideStateRoot: Type.Optional(Type.Literal(true))}, {additionalProperties: false}),
             effect: "read",
             errors: {
                 /** `reason` 同登记的目录校验：invalid-path、not-directory、not-accessible。 */

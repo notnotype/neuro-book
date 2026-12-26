@@ -125,9 +125,10 @@ function testPlugin(): PluginDefinition {
 }
 
 /** `extra` 盖在本机端点的设置上（例如多加一家服务商）。`dir` 给了时在这个目录起（重启：同一个状态根再起一次）。 */
+/** 多数用例要看得到审批，所以新会话缺省设成先问；产品的缺省是都放手。 */
 async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string, plugins: readonly PluginDefinition[] = []): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...extra}});
+    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/approvalMode": "ask", ...extra}});
     worlds.push(created);
     return created;
 }
@@ -200,6 +201,56 @@ async function started(w: AgentWorld, overrides: Partial<SessionHostDeps> = {}):
     return h;
 }
 
+/** 用户在服务端说一句并等这一轮跑完（回复由 `endpoint.script` 先排好）。 */
+async function say(w: AgentWorld, id: string, text: string): Promise<void> {
+    const view = w.service.session(id);
+    const sent = await view.send({commandId: crypto.randomUUID(), input: {text}});
+    if (!sent.ok || sent.value.runId === null) throw new Error(`could not say: ${JSON.stringify(sent)}`);
+    await view.waitRun(sent.value.runId);
+}
+
+/** 聊 `rounds` 轮：“第 N 问”、“第 N 答”。25 轮以上时路径超过一页，打开要分几次取。 */
+async function chat(w: AgentWorld, id: string, rounds: number): Promise<void> {
+    for (let round = 0; round < rounds; round += 1) {
+        endpoint.script(`第 ${String(round)} 答`);
+        await say(w, id, `第 ${String(round)} 问`);
+    }
+}
+
+const userTexts = (h: Harness): string[] => h.ctx().messages.flatMap((message) => (message.kind === "user" ? [message.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("")] : []));
+
+/** 路径的第一页照常交回，第二页起等 `release`：停在“最近几轮已显示、其余还在取”。 */
+function gatedPages(client: SessionsClient): {readonly remote: SessionsClient; readonly release: () => void} {
+    const gate = Promise.withResolvers<void>();
+    let reads = 0;
+    const pathPage: SessionsClient["pathPage"] = async (input) => {
+        reads += 1;
+        if (reads > 1) await gate.promise;
+        return client.pathPage(input);
+    };
+    return {remote: Object.create(client, {pathPage: {value: pathPage}}) as SessionsClient, release: () => gate.resolve()};
+}
+
+/** 可以断线的帧订阅：`drop` 之后的帧丢掉，`restore` 接上并照真实通道那样通知一次重连。 */
+function flakyFrames(client: SessionsClient): {readonly remote: SessionsClient; readonly drop: () => void; readonly restore: () => void} {
+    let dropped = false;
+    const resync = new Set<() => void>();
+    const subscribe: SessionsClient["events"]["frames"]["subscribe"] = (input, listener, options) => {
+        const onResync = options?.onResync;
+        if (onResync !== undefined) resync.add(() => void onResync());
+        return client.events.frames.subscribe(input, (frame) => {
+            if (!dropped) listener(frame);
+        }, options);
+    };
+    const events = Object.create(client.events, {frames: {value: Object.create(client.events.frames, {subscribe: {value: subscribe}})}});
+    return {remote: Object.create(client, {events: {value: events}}) as SessionsClient, drop: () => {
+        dropped = true;
+    }, restore: () => {
+        dropped = false;
+        for (const notify of resync) notify();
+    }};
+}
+
 describe("打开会话（输出 5）", () => {
     test("没有当前会话时第一次发送自动新建主创的会话", async () => {
         const w = await world();
@@ -223,19 +274,19 @@ describe("打开会话（输出 5）", () => {
         await idle(first);
         const id = first.host.sessionId.value!;
 
-        // 更新的版本写下的事件：接在真实路径的最后一页后面。
+        // 更新的版本写下的事件：接在路径的末尾，也就是从叶子往回取的第一页后面。
         const {client} = first;
         let pathReads = 0;
-        const path: SessionsClient["path"] = async (input) => {
+        const pathPage: SessionsClient["pathPage"] = async (input) => {
             pathReads += 1;
-            const page = await client.path(input);
-            if (!page.ok || page.value.more) return page;
+            const page = await client.pathPage(input);
+            if (!page.ok) return page;
             const last = page.value.items.at(-1);
             if (last?.kind !== "event") throw new Error("the last path item is not an inline event");
             return {...page, value: {...page.value, items: [...page.value.items, {...last, event: {...last.event, id: "future-1", type: "somethingNew"}}]}};
         };
         const reported: string[] = [];
-        const h = await harness(w, {remote: Object.create(client, {path: {value: path}}), report: (code, message) => void reported.push(`${code}: ${message}`)});
+        const h = await harness(w, {remote: Object.create(client, {pathPage: {value: pathPage}}), report: (code, message) => void reported.push(`${code}: ${message}`)});
         await h.host.open(id);
         await until("会话载入完", () => h.ctx().availability.status === "ready" || undefined);
         expect(assistants(h.ctx().messages).at(-1)?.text).toBe("你好，作者。");
@@ -293,10 +344,10 @@ describe("打开会话（输出 5）", () => {
             openPath = resolve;
         });
         const gated = new Proxy(first.client, {get(target, key, receiver) {
-            if (key !== "path") return Reflect.get(target, key, receiver);
+            if (key !== "pathPage") return Reflect.get(target, key, receiver);
             return async (input: never) => {
                 await pathGate;
-                return target.path(input);
+                return target.pathPage(input);
             };
         }}) as SessionsClient;
         const h = await harness(w, {remote: gated});
@@ -312,6 +363,144 @@ describe("打开会话（输出 5）", () => {
         expect(h.ctx().availability.status).toBe("ready");
         first.host.act({type: "input.submit", batchKey: approvals(first.ctx())[0]!.id, resolutions: {kind: "approval", decision: "allow"}});
         await idle(first);
+    });
+
+    test("长会话先显示最近几轮；补齐期间的帧不漏不重；往上翻补出更早的，之后的新回复不挤走读到的开头", async () => {
+        const w = await world();
+        const first = await started(w);
+        const id = first.host.sessionId.value!;
+        await chat(w, id, 25);
+        const pages = gatedPages(first.client);
+        const h = await harness(w, {remote: pages.remote});
+        const opening = h.host.open(id);
+        await until("最近几轮先可读", () => assistants(h.ctx().messages).at(-1)?.text === "第 24 答");
+        expect(h.ctx().availability.status).toBe("loading");
+        expect(h.ctx().history).toEqual({hasMore: true, loading: true, error: null});
+        expect(userTexts(h)).not.toContain("第 0 问");
+        // 先给的也是完整的一轮：从用户的话开始。
+        expect(h.ctx().messages[0]!.kind).toBe("user");
+
+        // 别的窗口在补齐期间又聊了一轮。
+        endpoint.script({chunks: ["补齐期间", "到达的", "回复"]});
+        await say(w, id, "别的窗口发来");
+        pages.release();
+        await opening;
+        await until("补齐期间的回复到位", () => assistants(h.ctx().messages).at(-1)?.text === "补齐期间到达的回复");
+        expect(h.ctx().availability.status).toBe("ready");
+        expect(h.ctx().history).toEqual({hasMore: true, loading: false, error: null});
+        expect(h.ctx().messages.length).toBeLessThan(52);
+        expect(h.ctx().messages[0]!.kind).toBe("user");
+
+        h.host.act({type: "history.loadPrevious"});
+        expect(h.ctx().history.loading).toBe(true);
+        await until("更早的补出来", () => !h.ctx().history.loading);
+        expect(h.ctx().history.hasMore).toBe(false);
+        expect(userTexts(h)).toEqual([...Array.from({length: 25}, (_, round) => `第 ${String(round)} 问`), "别的窗口发来"]);
+        expect(new Set(h.ctx().messages.map((message) => message.id)).size).toBe(52);
+
+        const start = h.ctx().messages[0]!.id;
+        endpoint.script("新一条");
+        h.host.act({type: "composer.submit", text: "继续", delivery: "prompt"});
+        await until("新回复到位", () => assistants(h.ctx().messages).at(-1)?.text === "新一条");
+        expect(h.ctx().messages[0]!.id).toBe(start);
+        await idle(h);
+    });
+
+    test("补齐之前：看得到在等批准的那一轮，但不给待答事项，不能编辑和重试；补齐之后都有", async () => {
+        const w = await world();
+        const first = await started(w);
+        const id = first.host.sessionId.value!;
+        await chat(w, id, 25);
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好了");
+        first.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
+        await until("在等批准", () => approvals(first.ctx()).length === 1);
+
+        const pages = gatedPages(first.client);
+        const h = await harness(w, {remote: pages.remote});
+        const opening = h.host.open(id);
+        await until("最近几轮先可读", () => userTexts(h).at(-1) === "写");
+        expect(h.ctx().pendingInputs).toEqual([]);
+        expect(h.ctx().interaction.canMutateHistory).toBe(false);
+        expect(h.ctx().composer.resume).toBeNull();
+        const earlier = h.ctx().messages.find((message) => message.kind === "user")!.id;
+        h.host.act({type: "message.editStart", messageId: earlier});
+        h.host.act({type: "message.retry", messageId: earlier});
+        expect(h.ctx().editing).toBeNull();
+
+        pages.release();
+        await opening;
+        expect(approvals(h.ctx())).toHaveLength(1);
+        expect(h.ctx().interaction.canMutateHistory).toBe(true);
+        // 补齐之前点的重试没有排着等到现在才做：日志里没有多出分支。
+        expect(await w.service.session(id).branchPoints()).toEqual([]);
+        h.host.act({type: "message.editStart", messageId: earlier});
+        expect(h.ctx().editing).toMatchObject({messageId: earlier});
+        h.host.act({type: "input.submit", batchKey: approvals(h.ctx())[0]!.id, resolutions: {kind: "approval", decision: "allow"}});
+        await idle(h);
+    });
+
+    test("补齐途中断线又重连：断线期间丢的那一轮也补上，不误报打不开", async () => {
+        const w = await world();
+        const first = await started(w);
+        const id = first.host.sessionId.value!;
+        await chat(w, id, 25);
+        const pages = gatedPages(first.client);
+        const line = flakyFrames(pages.remote);
+        const h = await harness(w, {remote: line.remote});
+        const opening = h.host.open(id);
+        await until("最近几轮先可读", () => assistants(h.ctx().messages).at(-1)?.text === "第 24 答");
+        line.drop();
+        endpoint.script("断线时的回复");
+        await say(w, id, "断线时的话");
+        line.restore();
+        pages.release();
+        await opening;
+        await until("断线期间的那一轮补上", () => assistants(h.ctx().messages).at(-1)?.text === "断线时的回复");
+        expect(h.ctx().availability.status).toBe("ready");
+        expect(new Set(h.ctx().messages.map((message) => message.id)).size).toBe(h.ctx().messages.length);
+    });
+
+    test("打开之后重连：翻出来的更早内容还在，不缩回最近一段", async () => {
+        const w = await world();
+        const first = await started(w);
+        const id = first.host.sessionId.value!;
+        await chat(w, id, 45);
+        const line = flakyFrames(first.client);
+        const h = await harness(w, {remote: line.remote});
+        await h.host.open(id);
+        const recent = h.ctx().messages.length;
+        h.host.act({type: "history.loadPrevious"});
+        await until("补出一段", () => !h.ctx().history.loading);
+        const start = h.ctx().messages[0]!.id;
+        expect(h.ctx().messages.length).toBeGreaterThan(recent);
+        expect(h.ctx().history.hasMore).toBe(true);
+        line.drop();
+        endpoint.script("断线时的回复");
+        await say(w, id, "断线时的话");
+        line.restore();
+        await until("重连后补上", () => assistants(h.ctx().messages).at(-1)?.text === "断线时的回复");
+        expect(h.ctx().messages[0]!.id).toBe(start);
+    });
+
+    test("补齐途中切到别的会话：迟到的旧页不进新会话", async () => {
+        const w = await world();
+        const first = await started(w);
+        const id = first.host.sessionId.value!;
+        await chat(w, id, 25);
+        const other = await started(w);
+        const otherId = other.host.sessionId.value!;
+        endpoint.script("另一段的回复");
+        await say(w, otherId, "另一段的话");
+        const pages = gatedPages(first.client);
+        const h = await harness(w, {remote: pages.remote});
+        const opening = h.host.open(id);
+        await until("最近几轮先可读", () => assistants(h.ctx().messages).at(-1)?.text === "第 24 答");
+        const switching = h.host.open(otherId);
+        pages.release();
+        await Promise.all([opening, switching]);
+        expect(h.host.sessionId.value).toBe(otherId);
+        expect(h.ctx().availability.status).toBe("ready");
+        expect(userTexts(h)).toEqual(["另一段的话"]);
     });
 
     test("最近用过的会话不在了：显示未选择，记录清掉", async () => {
@@ -1748,7 +1937,7 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
         endpoint.script(shellCall("touch 一"), {tools: [{tool: "write", args: {path: "session://笔记.md", content: "笔记"}}]}, "好了");
         h.host.act({type: "composer.submit", text: "建文件", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        expect(pending.reason).toBe("审批模式是“每次先问”");
+        expect(pending.reason).toBe("审批模式是“执行前先问”");
         expect(pending.always).toBeUndefined();
         expect(pending.remember).toMatchObject({label: expect.any(String)});
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "allow"}});
@@ -1787,12 +1976,11 @@ describe("为什么问与放行来源（conversation.md 输出 63、64）", () =
 });
 
 describe("自动判断（permissions.md 输出 19、21）", () => {
-    test("审批控件有这一项；模型转人工时向导显示它的理由", async () => {
+    test("停在旧档 auto 的会话：控件显示成先问，照旧由模型判；模型转人工时向导显示它的理由", async () => {
         const w = await world();
         const h = await started(w, {text: testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs})});
-        expect(h.ctx().composer.approval?.options.map((option) => option.key)).toContain("auto");
-        h.host.act({type: "approval.set", mode: "auto"});
-        await until("切到自动判断", () => h.ctx().composer.approval?.value === "auto");
+        expect((await w.service.session(h.host.sessionId.value!).changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
+        expect(h.ctx().composer.approval?.value).toBe("ask");
         endpoint.script({tools: [{tool: "shell", args: {command: "git push"}}]}, {tool: "submit_verdict", args: {decision: "escalate", reason: "用户没说要推送"}});
         h.host.act({type: "composer.submit", text: "看看状态", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
@@ -2377,9 +2565,9 @@ describe("Agent 模式（agent/modes.md）", () => {
         await until("向导", () => modeSwitch(h.ctx()) !== undefined);
         const item = modeSwitch(h.ctx())!;
         expect(item).toMatchObject({fromLabel: expect.any(String), plan: "第一步", approval: {value: "ask"}});
-        h.host.act({type: "input.submit", batchKey: item.id, resolutions: {kind: "mode-switch", answer: {approved: true, approvalMode: "allow-writes"}}});
+        h.host.act({type: "input.submit", batchKey: item.id, resolutions: {kind: "mode-switch", answer: {approved: true, approvalMode: "yolo"}}});
         await until("切回", () => h.ctx().composer.mode === "normal");
-        await until("审批模式", () => h.ctx().composer.approval?.value === "allow-writes");
+        await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
         await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "开始");
     });
 
@@ -2631,18 +2819,24 @@ describe("改写历史（输出 25、26）", () => {
 
 describe("中断、设置与模型（输出 7–9）", () => {
     test("改审批模式、模型、推理档写到核心设置；模型选项第一项是跟随默认", async () => {
-        const w = await world();
+        const w = await world({"nbook.agent/approvalMode": "yolo"});
         const h = await started(w);
-        // 菜单的四档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
+        // 菜单的两档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
         expect(h.ctx().composer.approval?.options.map((option) => [option.key, (option.label as {key: string}).key, (option.description as {key: string}).key, option.danger === true])).toEqual([
+            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", false],
             ["ask", "conversation.approval.ask.label", "conversation.approval.ask.description", false],
-            ["allow-writes", "conversation.approval.allowWrites.label", "conversation.approval.allowWrites.description", false],
-            ["auto", "conversation.approval.auto.label", "conversation.approval.auto.description", false],
-            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", true],
         ]);
-        expect(h.ctx().composer.approval?.value).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("yolo");
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("审批模式", () => h.ctx().composer.approval?.value === "ask");
+        // 旧会话可能停在去掉的档位上：显示成“执行前先问”，照样换得走。
+        const session = w.service.session(h.host.sessionId.value!);
+        expect((await session.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).ok).toBe(true);
+        await until("换成都放手", () => h.ctx().composer.approval?.value === "yolo");
+        expect((await session.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "auto"}}})).ok).toBe(true);
+        await until("旧档显示成先问", () => h.ctx().composer.approval?.value === "ask");
         h.host.act({type: "approval.set", mode: "yolo"});
-        await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
+        await until("从旧档换走", () => h.ctx().composer.approval?.value === "yolo");
         h.host.act({type: "thinking.set", level: "high"});
         await until("推理档", () => h.ctx().composer.thinking === "high");
         expect(h.ctx().composer.models[0]).toMatchObject({key: ""});
@@ -4429,6 +4623,17 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         return (await session.path()).filter((event) => event.type === "assistant" && (event.data as {toolCalls: unknown[]}).toolCalls.length === 0).map((event) => ({id: event.id, seq: event.seq}));
     }
 
+    test("积了很多没看的回复：打开时未读线那条已经在视图里，不用往上翻（conversation.md 输出 55）", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const all = await replies(w, ownedId, Array.from({length: 40}, (_, index) => `第 ${String(index)} 句`));
+        const h = await harness(w, {owners: await ownersFor(w, {}, new Set(), shallowRef<number | null>(all[4]!.seq))});
+        await h.host.open(ownedId);
+        await until("线定了", () => h.ctx().dividers?.unreadFrom === all[5]!.id);
+        expect(h.ctx().messages.some((message) => message.id === all[5]!.id)).toBe(true);
+        expect(h.ctx().history.hasMore).toBe(true);
+    });
+
     test("未读线（conversation.md 输出 55）：只标打开时就未读的回复；“看到”前进、看着时又来的回复都不挪它；markOpened 按此刻重算；普通会话不给", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
@@ -5017,17 +5222,17 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         await until("写完", () => !c.state.value.writing);
         expect(c.state.value.value).toBe("yolo");
 
-        h.host.act({type: "approval.set", mode: "allow-writes"});
-        await until("控件跟着变", () => c.state.value.value === "allow-writes");
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("控件跟着变", () => c.state.value.value === "ask");
 
-        // 与显示的值相同不写。
-        c.choose("allow-writes");
+        // 与会话里的值相同不写。
+        c.choose("ask");
         expect(commandIds).toHaveLength(1);
-        c.choose("auto");
-        await until("对话跟着变", () => h.ctx().composer.approval?.value === "auto");
+        c.choose("yolo");
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "yolo");
         expect(commandIds).toHaveLength(2);
         expect(new Set(commandIds).size).toBe(2);
-        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("auto");
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("yolo");
     });
 
     test("写失败回到会话里的实际值并调 report，原因是人话；结果未知时 uncertain，正文只说没有回复", async () => {
@@ -5061,14 +5266,14 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(c.state.value.value).toBe("ask");
         expect(reports).toEqual([{subject: "审批模式", reason: "这个会话不支持这一档"}]);
 
-        c.choose("auto");
+        c.choose("yolo");
         await until("又一次失败", () => reports.length === 2);
         expect(c.state.value).toMatchObject({value: "ask", writing: false});
         expect(reports[1]).toEqual({subject: "审批模式", reason: "没有收到会话的回复", uncertain: true});
         // 常见的码说人话，其余带上码。
-        c.choose("auto");
+        c.choose("yolo");
         await until("第三次失败", () => reports.length === 3);
-        c.choose("auto");
+        c.choose("yolo");
         await until("第四次失败", () => reports.length === 4);
         expect(reports.slice(2).map((report) => report.reason)).toEqual(["会话已经关闭，重新打开这一页再试", "会话没有接受（command-id-conflict）"]);
         expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("ask");
@@ -5177,14 +5382,14 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("第一条帧在快照之前到", () => hasModeChange(s.delivered(), "yolo"));
         s.holdFrames();
-        h.host.act({type: "approval.set", mode: "auto"});
-        await until("第二条帧攒着", () => hasModeChange(s.held(), "auto"));
+        h.host.act({type: "approval.set", mode: "ask"});
+        await until("第二条帧攒着", () => hasModeChange(s.held(), "ask"));
         // 服务端这时才读快照：两次改动都在里面。先到的那条（seq 不大于快照的 head）不能把值改回 yolo。
         release();
         await until("读完", () => !c.state.value.loading);
-        expect(c.state.value.value).toBe("auto");
+        expect(c.state.value.value).toBe("ask");
         s.flushFrames();
-        expect(c.state.value).toEqual({loading: false, value: "auto", writing: false, blocked: null});
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
     });
 
     test("回执与帧谁先到都对：帧先到时等回执，回执先到时等帧", async () => {
@@ -5204,13 +5409,13 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(c.state.value.value).toBe("yolo");
 
         s.holdFrames();
-        c.choose("auto");
+        c.choose("ask");
         await until("回执先到", () => s.writesAnswered() === 2);
-        expect(c.state.value).toMatchObject({value: "auto", writing: true});
+        expect(c.state.value).toMatchObject({value: "ask", writing: true});
         s.flushFrames();
         await until("帧追上回执就定", () => !c.state.value.writing);
-        expect(c.state.value.value).toBe("auto");
-        expect(h.ctx().composer.approval?.value).toBe("auto");
+        expect(c.state.value.value).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("ask");
     });
 
     test("自己那条事件被出站过滤滤掉：progress 追上回执的 seq 就定", async () => {

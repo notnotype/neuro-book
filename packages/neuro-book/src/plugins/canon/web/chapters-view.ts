@@ -18,7 +18,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 
-import type {ChapterEditOutcome} from "../shared/contracts";
+import type {ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
 import type {ChapterEditRegistry} from "./chapter-edits";
 import type {ChaptersEditor} from "./components/chapters/chapters-edit";
 import {buildOutline, chapterOfAddress, chaptersToRead} from "./components/chapters/chapters-outline";
@@ -46,8 +46,8 @@ export interface ChaptersViewHostOptions {
     /** 窗口没有绑定项目时为 null。 */
     readonly world: CanonWorld | null;
     readonly state: ChaptersViewState;
-    /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；找不到正文文件时为 false。 */
-    readonly open: (chapter: string, aside?: boolean) => Promise<boolean>;
+    /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；`focus` 缺省为真，正文读出来后焦点交过去。找不到正文文件时为 false。 */
+    readonly open: (chapter: string, aside?: boolean, focus?: boolean) => Promise<boolean>;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
     /** 打开这份正文的版本历史；不给时章的菜单里没有这一项。 */
@@ -67,8 +67,6 @@ export interface ChaptersViewHostOptions {
     /** 打不开：一条错误通知。不给时只丢掉。 */
     readonly failed?: (title: string, message: string) => void;
 }
-
-const NO_COUNTS: Readonly<Record<string, WordCount>> = {};
 
 export function createChaptersViewHost(view: Component, options: ChaptersViewHostOptions): Component {
     return defineComponent({
@@ -109,10 +107,15 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 if (now) options.digests?.want();
             }, {immediate: true});
 
+            // 停放期间（切到“设定”）不跟着变，留着上一份：这棵树还挂着，字数一直在读，跟着重画的是看不见的东西。
+            const counts = computed<Readonly<Record<string, WordCount>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(words?.counts.value ?? []) : shown));
+            const digests = computed<Readonly<Record<string, ChapterDigest>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(options.digests?.digests.value ?? []) : shown));
+
             const head = props.context === undefined ? null : viewHeadOf(props.context);
 
-            const open = async (chapter: string, aside = false): Promise<void> => {
-                if (await options.open(chapter, aside)) return;
+            // 点一章就是要写它，焦点去正文；点的已经是当前章时没有东西要打开，焦点留在目录（接着按 F2 改名、Delete 删除）。
+            const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value): Promise<void> => {
+                if (await options.open(chapter, aside, focus)) return;
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
             };
 
@@ -153,7 +156,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 const result = await withDocument(from, () => source.deleteChapter(chapter), () => Promise.resolve(null));
                 if (!result.ok) return result;
                 if (from !== null) options.documents?.close([from]);
-                if (wasActive && neighbour !== undefined) void open(neighbour);
+                // 焦点留在目录：连着按 Delete 时不能落进换上来的那一章的正文里。
+                if (wasActive && neighbour !== undefined) void open(neighbour, false, false);
                 return result;
             };
             const editor = computed<ChaptersEditor | null>(() => {
@@ -181,8 +185,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 status: status.value,
                 outline: outline.value,
                 collapsed: state.collapsed.value,
-                counts: words === null ? NO_COUNTS : Object.fromEntries(words.counts.value),
-                digests: options.digests === undefined ? {} : Object.fromEntries(options.digests.digests.value),
+                counts: counts.value,
+                digests: digests.value,
                 outlined: state.outlined.value,
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,

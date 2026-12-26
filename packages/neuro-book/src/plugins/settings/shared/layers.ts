@@ -36,6 +36,12 @@ export type LayerExpectation = {readonly present: false} | {readonly present: tr
 
 export type LayerEdit = ({readonly kind: "set"; readonly value: unknown} | {readonly kind: "delete"}) & {readonly expect?: LayerExpectation};
 
+/** 几项一起写时的一项。 */
+export interface KeyedEdit {
+    readonly key: string;
+    readonly edit: LayerEdit;
+}
+
 /** 期望与这一层的当前值对不对得上；没有期望时总是对得上。 */
 export function expectationHolds(expect: LayerExpectation | undefined, values: Readonly<Record<string, unknown>>, key: string): boolean {
     if (expect === undefined) return true;

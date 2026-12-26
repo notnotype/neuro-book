@@ -384,13 +384,24 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         ]);
         const showLog = shallowRef(false);
         const focused: string[] = [];
+        /** 控制器说要取会话树的顶层会话。 */
+        const wanted: string[] = [];
         // 列表按产品里会话列表给控制器的那几项做：条目与临时列出。
         const reveal = (id: string): void => {
             if (!items.value.some((item) => item.id === id)) items.value = [...items.value, {id, title: id, updatedAt: 0, hasTemps: false, open: false, current: false}];
         };
         // 来源说归属还没判出来的会话（`ExplorerConversationSource.open` 的 `pending`）：行不在 `items` 里，`pending` 为真。
         const pendingIds = shallowRef<ReadonlySet<string>>(new Set());
-        const sessions = {list: {items: computed(() => items.value), pending: (id: string) => pendingIds.value.has(id), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
+        /** 从顶层到直接父会话，按 `items` 里挂着的算。 */
+        const ancestors = (id: string, among: ReadonlyArray<SessionItem> = items.value, above: readonly string[] = []): readonly string[] => {
+            for (const item of among) {
+                if (item.id === id) return above;
+                const found = ancestors(id, item.children ?? [], [...above, item.id]);
+                if (found.length > 0) return found;
+            }
+            return [];
+        };
+        const sessions = {list: {ancestors: (id: string) => ancestors(id), expand: (ids: readonly string[]) => void wanted.splice(0, wanted.length, ...ids), items: computed(() => items.value), pending: (id: string) => pendingIds.value.has(id), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
         const at = await worlds.world({"a.md": "正文"}, expanded, ["project://a.md"], {}, {sessions, ...follow, serverPlugins: [
             mountedSchemePlugin("nbook.test-board", "board", board, {
                 root: () => ({description: "测试用的会话", entries: [{name: "s1"}]}),
@@ -406,7 +417,7 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         // 不按行数等：记录里展开着会话时，它的内容列出来后行就多于两个了。
         await until(at, "会话行出现", () => ["board://s2", "board://s1"].every((id) => at.controller.rowsOf("sessions").some((candidate) => candidate.id === id)));
         const ids = () => at.controller.rowsOf("sessions").map((candidate) => candidate.id);
-        return {at, controller: at.controller, ids, showLog, focused, board, items, pendingIds};
+        return {at, controller: at.controller, ids, showLog, focused, board, items, pendingIds, wanted};
     }
 
     it("顶层是会话行、不经虚拟根；根列出里没有的会话照样能展开，虚拟根列出之后也不收起", async () => {
@@ -584,6 +595,77 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         controller.reveal("scratch://s2/tmp.txt");
         await until(at, "临时文件选中", () => controller.selectionIn("sessions").selected[0] === "scratch://s2/tmp.txt");
         expect(ids()).toContain("scratch://s2");
+    });
+
+    const nested = (id: string, children?: SessionItem[]): SessionItem => ({id, title: id, updatedAt: 1, hasTemps: false, open: false, current: false, ...(children === undefined ? {} : {children})});
+    const PLAIN = {toggle: false, range: false};
+
+    it("子会话分三级收展：点分组只收展、不选中也没有文件动作；子会话的文件照常打开、新建；收起上级后焦点回到看得见的上级", async () => {
+        const {at, controller, ids, items, wanted, focused} = await sessionsWorld();
+        items.value = [nested("top", [nested("s1", [nested("s2")])])];
+        controller.click("board://top", PLAIN, "row", "sessions");
+        expect(wanted).toEqual(["top"]);
+        expect(ids()).toEqual(["board://top", "board://top#children"]);
+        controller.click("board://top#children", PLAIN, "row", "sessions");
+        expect(ids()).toEqual(["board://top", "board://top#children", "board://s1"]);
+        expect(controller.selectionIn("sessions")).toEqual({selected: [], focus: "board://top#children", anchor: null});
+        const {create, rename, paste, copy, cut} = controller.available.value;
+        expect([create, rename, controller.available.value.delete, paste, copy, cut]).toEqual([false, false, false, false, false, false]);
+        expect(controller.key({key: "ContextMenu", shift: false, toggle: false, alt: false}, 10, "sessions")).toBe("handled");
+        expect(controller.startDrag("board://top#children", "sessions")).toBe(false);
+
+        controller.click("board://s1", PLAIN, "row", "sessions");
+        controller.click("board://s1#children", PLAIN, "twisty", "sessions");
+        await until(at, "子会话的文件与孙会话出现", () => ids().includes("board://s1/home/plan.md") && ids().includes("board://s2"));
+        controller.activate("board://s2");
+        expect(focused).toEqual(["s2"]);
+        controller.click("board://s2", PLAIN, "row", "sessions");
+        await until(at, "孙会话的文件列出", () => ids().includes("board://s2/home/plan.md"));
+        expect(controller.create("file")).toEqual({ok: true});
+        controller.editName("孙.md");
+        await controller.commitEdit();
+        await until(at, "新文件选中", () => controller.selectionIn("sessions").selected[0] === "board://s2/home/孙.md");
+
+        controller.model.collapse("board://s1#children");
+        await until(at, "焦点回到分组", () => controller.selectionIn("sessions").focus === "board://s1#children");
+        controller.collapseAll("sessions");
+        expect(ids()).toEqual(["board://top"]);
+    });
+
+    it("跟随到子会话：展开它上面的各级并滚过去；会话树晚到时在位置变了之后补做；收起的上级不因此反复展开", async () => {
+        const current = shallowRef<{session: string | null; profile: string | null}>({session: "s1", profile: null});
+        const {at, controller, ids, items} = await sessionsWorld(["project://"], {current: () => current.value, follow: () => true});
+        await until(at, "先按自己列着时跟随", () => controller.scrollRequest.value?.id === "board://s1");
+        const seq = controller.scrollRequest.value!.seq;
+        items.value = [nested("top", [nested("mid", [nested("s1")])]), nested("s2")];
+        await until(at, "跟到新位置", () => ids().includes("board://s1") && controller.scrollRequest.value!.seq > seq);
+        expect(["board://top", "board://top#children", "board://mid", "board://mid#children"].every((id) => controller.model.expanded.value.has(id))).toBe(true);
+        expect(controller.selectionIn("sessions").selected).toEqual([]);
+
+        controller.model.collapse("board://top");
+        items.value = [...items.value];
+        await Promise.resolve();
+        expect(controller.model.expanded.value.has("board://top")).toBe(false);
+        // 换走再换回来：重新展开。
+        current.value = {session: "s2", profile: null};
+        current.value = {session: "s1", profile: null};
+        expect(ids()).toContain("board://s1");
+        expect(controller.scrollRequest.value?.id).toBe("board://s1");
+    });
+
+    it("揭示子会话里的文件：会话树晚到也展开到那一行并选中；等的时候用户点了别的行就不再展开", async () => {
+        const {at, controller, items} = await sessionsWorld();
+        items.value = [nested("top"), nested("s1")];
+        controller.reveal("board://s2/home/plan.md");
+        items.value = [nested("top", [nested("s2")]), nested("s1")];
+        await until(at, "文件选中", () => controller.selectionIn("sessions").selected[0] === "board://s2/home/plan.md");
+
+        controller.collapseAll("sessions");
+        items.value = [nested("top"), nested("s1")];
+        controller.reveal("board://s2/home/plan.md");
+        controller.click("board://s1", PLAIN, "row", "sessions");
+        items.value = [nested("top", [nested("s2")]), nested("s1")];
+        expect(controller.model.expanded.value.has("board://top#children")).toBe(false);
     });
 
     it("旧版本留下的会话根展开记录收掉：不在列表里的会话不跟着订阅", async () => {

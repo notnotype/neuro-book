@@ -78,6 +78,7 @@ export const noticesEntry = defineEntry({
                 const market = marketOf(item.market);
                 notifications.notify({
                     tone: "warning",
+                    background: true,
                     message: market.official
                         ? pluginsText("banNotice.messageOfficial", {plugin: nameOf(item.id), reason: item.reason})
                         : pluginsText("banNotice.message", {plugin: nameOf(item.id), market: market.name, reason: item.reason}),

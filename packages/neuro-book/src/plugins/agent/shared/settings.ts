@@ -2,7 +2,7 @@
  * `nbook.agent` 的设置项，都只在用户层：它们跟着人走，不跟着书走。
  *
  * - 按 Profile 增减工具、设模型缺省：显示在“Profile”页里（docs/specs/agent/profile-settings.md）。
- * - 新对话的松紧与审批规则：显示在“动手前先问”页里（docs/specs/agent/permissions.md）。
+ * - 新对话的审批模式：显示在“Bot”页的“聊天与派活”里；审批规则没有专门的页面，列在“高级”的“其它”（docs/specs/agent/permissions.md）。
  * - 运行保护（docs/specs/agent/run-guards.md）：花费、重试与压缩在“服务商与模型”页，`nbook.models` 的两个超时也指向那个分区；
  *   继续的方式与派活的上限在“Bot”页；重复调用的阈值和模型请求记录一起，在“高级”页。
  * - 模型请求记录（docs/specs/agent/request-trace.md 的设置表）：自己画页面，记录关着时下面几项停用。
@@ -31,7 +31,7 @@ const ProfileToolBindingSchema = Type.Object({
     objects: Type.Optional(ToolBindingSchema),
 }, {additionalProperties: false});
 
-const ApprovalModeSchema = Type.Union([Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto"), Type.Literal("yolo")]);
+const ApprovalModeSchema = Type.Union([Type.Literal("yolo"), Type.Literal("ask"), Type.Literal("allow-writes"), Type.Literal("auto")]);
 export type ApprovalMode = Static<typeof ApprovalModeSchema>;
 
 const ProfileSettingSchema = Type.Object({
@@ -81,22 +81,25 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     order: 50,
     groups: [{id: "resume"}, {id: "subagents"}],
     keywords: [
+        agentText("settingsSections.conversations.keywords.approval"),
         agentText("settingsSections.conversations.keywords.resume"),
         agentText("settingsSections.conversations.keywords.subagents"),
         agentText("settingsSections.conversations.keywords.jobs"),
     ],
 };
 
-/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的上半段，下半段是 `nbook.mcp-server` 的接法。 */
+/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的中间一段，页面自己画（`ExternalAccessPage.vue`），下面是 `nbook.mcp-server` 的接法。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
-export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
-    description: agentText("settingsSections.external.description"),
+export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.external.description"),
     icon: "i-lucide-square-terminal",
     category: "ai",
     place: "external",
     order: 10,
-    groups: [{id: "access"}],
-    keywords: [agentText("settingsSections.external.keywords.calls")],
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [agentText("settingsPages.external.keywords.calls")],
 };
 
 /** 能不能用、账号、默认模型与额度：“外部 Agent”页最上面一段，页面自己画（`CodexPage.vue`）。 */
@@ -134,7 +137,6 @@ export const REQUESTS_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 export const AGENT_SECTION_CONTRIBUTIONS = [
     {capability: SETTINGS_SECTIONS_POINT, id: RUN_GUARDS_SECTION, declaration: RUN_GUARDS_SECTION_DECLARATION},
     {capability: SETTINGS_SECTIONS_POINT, id: CONVERSATIONS_SECTION, declaration: CONVERSATIONS_SECTION_DECLARATION},
-    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
 ];
 
 /** “Profile”页（profile-settings.md）：这两项由页面画，不进“其它”。 */
@@ -145,9 +147,6 @@ export const SKILLS_SECTION = "nbook.agent.skills";
 
 /** “状态栏”页（conversation.md 输出 46）：`statusLine` 由页面画，不进“其它”。 */
 export const STATUS_LINE_SECTION = "nbook.agent.status-line";
-
-/** “动手前先问”页（permissions.md 输出 22）：这几项由页面画，不进“其它”。 */
-export const PERMISSIONS_SECTION = "nbook.agent.permissions";
 
 /** 状态栏的设置（conversation.md 输出 45）：只记改过的次序、显隐与边；形状同 nb-agent-ui 的 `StatusLineSetting`。 */
 export const StatusLineSchema = Type.Object({
@@ -165,24 +164,28 @@ export const agentSettings = defineSettings("nbook.agent", {
         layers: ["user"],
         section: STATUS_LINE_SECTION,
     },
-    /** 新会话审批模式的初值（permissions.md 输出 22）；会话建好之后各改各的。 */
+    /**
+     * 新会话审批模式的初值（permissions.md 输出 22）；会话建好之后各改各的。界面只给两档；存着的旧值 `allow-writes`、`auto` 照旧按原来的
+     * 含义判，它们跑命令时仍会问，所以显示成“执行前先问”。
+     */
     approvalMode: {
         schema: ApprovalModeSchema,
-        default: "ask",
+        default: "yolo",
         title: agentText("settings.approvalMode.title"),
         description: agentText("settings.approvalMode.description"),
         layers: ["user"],
-        section: PERMISSIONS_SECTION,
+        section: CONVERSATIONS_SECTION,
+        group: "resume",
         order: 10,
-        choices: [{value: "ask"}, {value: "allow-writes"}, {value: "auto"}, {value: "yolo"}],
+        choices: [{value: "yolo"}, {value: "ask"}, ...["allow-writes", "auto"].map((value) => ({value: value as "allow-writes" | "auto", title: agentText("settings.approvalMode.choices.ask.title"), replacedBy: "ask" as const}))],
     },
+    /** 对话里选“以后都允许”记下的规则，与手写进设置文件的规则（permissions.md 输出 5、23）。没有专门的页面，列在“其它”。 */
     permissionRules: {
         schema: RulesSchema,
         default: [],
         title: agentText("settings.permissionRules.title"),
         description: agentText("settings.permissionRules.description"),
         layers: ["user"],
-        section: PERMISSIONS_SECTION,
         order: 20,
     },
     modeWriteAction: {
@@ -190,7 +193,6 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: "deny",
         title: agentText("settings.modeWriteAction.title"),
         layers: ["user"],
-        section: PERMISSIONS_SECTION,
         order: 30,
         choices: [{value: "deny"}, {value: "ask"}],
     },
@@ -344,20 +346,18 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.externalCalls.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
-        group: "access",
         order: 10,
     },
-    // 外部会话的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以不给 `auto`；`yolo` 连用户设置都不问，也不给。
+    // 外部 Agent 调用 NeuroBook 工具时的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以没有 `auto`；`allow-writes` 是旧值。
     externalApprovalMode: {
-        schema: Type.Union([Type.Literal("ask"), Type.Literal("allow-writes")]),
-        default: "ask",
+        schema: Type.Union([Type.Literal("yolo"), Type.Literal("ask"), Type.Literal("allow-writes")]),
+        default: "yolo",
         title: agentText("settings.externalApprovalMode.title"),
         description: agentText("settings.externalApprovalMode.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
-        group: "access",
         order: 20,
-        choices: [{value: "ask"}, {value: "allow-writes"}],
+        choices: [{value: "yolo"}, {value: "ask"}, {value: "allow-writes", title: agentText("settings.externalApprovalMode.choices.ask.title"), replacedBy: "ask"}],
     },
     // 模型请求记录：缺省开着并存原始请求体、留 14 天、不记请求头（t30 决定 8 到 10）。
     requestTrace: {

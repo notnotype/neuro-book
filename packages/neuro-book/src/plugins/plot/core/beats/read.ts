@@ -6,6 +6,7 @@
 
 import {changeLine, compareIds, resolveRecord, sameJson, timeGroups} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, PluginRecord, StoryChange, Telling} from "@notnotype/nb-canon/schema";
+import type {Calendar} from "@notnotype/nb-time";
 
 import {MARK_IDS, PALETTE_COLORS, RECORD_IDS} from "../../shared/declarations";
 import type {PaletteColor} from "../../shared/declarations";
@@ -368,37 +369,55 @@ export function beatPairKey(a: string, b: string): string {
     return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
 }
 
-/** 换算一条 `Gap` 的最小天数（只对写明数值的间隔有效；词表模糊间隔返回 null）。 */
-function minDaysOfGap(gap: BeatGap | undefined): number | null {
+/** 粗判天数用的历法长度：都按作品的历法，一天 48 小时的历法里 30 小时不到一天。 */
+interface CalendarLengths {
+    readonly hoursPerDay: number;
+    readonly minutesPerHour: number;
+    readonly months: readonly {readonly id: string; readonly days: number}[];
+}
+
+/** 作品的完整历法：每日小时数只在它里面，简表的几项里没有。没有它的只读视图（测试里的最小替身）按公历的一天算。 */
+function calendarOf(view: CanonReadView): Partial<Calendar> {
+    const answer = view.time({kind: "calendar"}, "planned") as Partial<Calendar> & {readonly calendar?: Calendar};
+    return answer.calendar ?? answer;
+}
+
+function calendarLengthsOf(view: CanonReadView): CalendarLengths {
+    const cal = calendarOf(view);
+    return {hoursPerDay: cal.hoursPerDay ?? 24, minutesPerHour: cal.minutesPerHour ?? 60, months: cal.months ?? []};
+}
+
+/** 换算一条 `Gap` 的最小天数（只对写明数值的间隔有效；词表模糊间隔返回 null）。月与年按最短的算，得出的是下限。 */
+function minDaysOfGap(gap: BeatGap | undefined, lengths: CalendarLengths): number | null {
     if (gap === undefined || "word" in gap) return null;
     const min = gap.min ?? 0;
     if (min <= 0) return 0;
     switch (gap.unit) {
-        case "minute": return min / (24 * 60);
-        case "hour": return min / 24;
+        case "minute": return min / (lengths.hoursPerDay * lengths.minutesPerHour);
+        case "hour": return min / lengths.hoursPerDay;
         case "day": return min;
-        case "month": return min * 28;
-        case "year": return min * 365;
+        case "month": return lengths.months.length === 0 ? null : min * Math.min(...lengths.months.map((month) => month.days));
+        case "year": return lengths.months.length === 0 ? null : min * lengths.months.reduce((sum, month) => sum + month.days, 0);
         default: return null;
     }
 }
 
 /** 某拍自身时间说法里是否写明持续时间一定超过一天。 */
-function lastsMoreThanOneDay(beat: StoryChange): boolean {
+function lastsMoreThanOneDay(beat: StoryChange, lengths: CalendarLengths): boolean {
     for (const stmt of beat.when ?? []) {
         if (stmt.kind !== "lasts") continue;
-        const days = minDaysOfGap(stmt.lasts);
+        const days = minDaysOfGap(stmt.lasts, lengths);
         if (days !== null && days > 1) return true;
     }
     return false;
 }
 
 /** 两拍之间的直接 `after`/`before` 说法里是否写明间隔一定超过一天。 */
-function explicitGapMoreThanOneDay(a: StoryChange, b: StoryChange): boolean {
+function explicitGapMoreThanOneDay(a: StoryChange, b: StoryChange, lengths: CalendarLengths): boolean {
     const check = (from: StoryChange, targetId: string): boolean => {
         for (const stmt of from.when ?? []) {
             if ((stmt.kind === "after" || stmt.kind === "before") && stmt.of === targetId) {
-                const days = minDaysOfGap(stmt.gap);
+                const days = minDaysOfGap(stmt.gap, lengths);
                 if (days !== null && days > 1) return true;
             }
         }
@@ -407,9 +426,9 @@ function explicitGapMoreThanOneDay(a: StoryChange, b: StoryChange): boolean {
     return check(a, b.id) || check(b, a.id);
 }
 
-/** 从历法摘要估计一天有多少 tick（默认公历分钟 1440）。 */
+/** 一天有多少 tick：作品历法的最小单位可以是天、小时或分钟。 */
 function ticksPerDayOf(view: CanonReadView): number {
-    const cal = view.time({kind: "calendar"}, "planned") as {unit?: string; hoursPerDay?: number; minutesPerHour?: number};
+    const cal = calendarOf(view);
     if (cal.unit === "day") return 1;
     if (cal.unit === "hour") return cal.hoursPerDay ?? 24;
     return (cal.hoursPerDay ?? 24) * (cal.minutesPerHour ?? 60);
@@ -462,8 +481,9 @@ function timeSeparatesBeats(
     ticksPerDay: number,
     months: readonly {readonly id: string; readonly days: number}[],
 ): boolean {
-    if (lastsMoreThanOneDay(a) || lastsMoreThanOneDay(b)) return true;
-    if (explicitGapMoreThanOneDay(a, b)) return true;
+    const lengths = calendarLengthsOf(view);
+    if (lastsMoreThanOneDay(a, lengths) || lastsMoreThanOneDay(b, lengths)) return true;
+    if (explicitGapMoreThanOneDay(a, b, lengths)) return true;
     if (explicitDatesMoreThanOneDayApart(a, b, months)) return true;
     // 设想与待定的拍不进内核时间网络，只在两拍都进网络时查网络范围。
     const between = view.time({kind: "between", a: a.id, b: b.id}, "planned") as {state?: string; lo?: number; hi?: number};

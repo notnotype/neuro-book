@@ -80,6 +80,14 @@ export const statsBackendPlugin: PluginDefinition = {
                             },
                             status: (_input, call) => call.ok(reader.status()),
                         },
+                        events: {
+                            dailyChanged: {
+                                subscribe: (_filter, sink, {signal}) => {
+                                    const stop = engine.onDailyChanged(() => sink.next({}));
+                                    signal.addEventListener("abort", stop, {once: true});
+                                },
+                            },
+                        },
                     })),
                     provideRemote(statsAdminContract, () => ({
                         methods: {

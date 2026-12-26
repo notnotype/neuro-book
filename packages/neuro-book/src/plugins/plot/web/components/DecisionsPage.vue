@@ -19,7 +19,7 @@ import {chapterIndex, chapterLabel} from "../labels";
 import {pagedNames} from "../page-shell";
 import type {DecisionsPageState} from "../pages";
 import {usePlotText} from "../text";
-import {formatCanonFailure, useBoundPopover} from "../write-queue";
+import {useBoundPopover, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
 import DecisionPopover from "./DecisionPopover.vue";
 import type {DecisionAction, DecisionPopoverTarget} from "./DecisionPopover.vue";
@@ -198,7 +198,7 @@ const submitCreate = async (): Promise<void> => {
             },
         });
         if (!res.ok) {
-            createError.value = formatCanonFailure(res.failure);
+            createError.value = writeFailureText(res.failure, text);
             return;
         }
         createOpen.value = false;

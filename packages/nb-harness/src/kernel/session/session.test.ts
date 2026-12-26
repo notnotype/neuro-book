@@ -28,6 +28,48 @@ afterAll(async () => {
 
 const types = (events: readonly LogEvent[]) => events.map((event) => event.type);
 
+describe("路径分页", () => {
+    test("从指定叶子向前分页，回退后的新分支不改变旧路径；拼回无重复遗漏，拒绝其它会话与会话级节点", async () => {
+        await using session = await createTestSession();
+        session.model.script("第一答", "第二答", "第三答");
+        await session.say("第一问");
+        await session.say("第二问");
+        const whole = await session.raw.path();
+        const page = await session.raw.pathPage({leaf: whole.at(-1)!.id, limit: 3});
+        expect(page?.events.map((event) => event.id)).toEqual(whole.slice(-3).map((event) => event.id));
+        const beforeSecond = (await session.raw.rewindTargets()).find((target) => target.kind === "before-turn" && target.inputText === "第二问")!;
+        expect((await session.raw.rewind({commandId: "rewind-for-page", to: beforeSecond.id})).ok).toBe(true);
+        await session.say("第三问");
+        const pages = [page!.events];
+        let next = page!.next;
+        while (next !== null) {
+            const older = await session.raw.pathPage({leaf: next, limit: 3});
+            expect(older).not.toBeNull();
+            pages.push(older!.events);
+            next = older!.next;
+        }
+        expect(pages.reverse().flat().map((event) => event.id)).toEqual(whole.map((event) => event.id));
+        const sessionEvent = (await session.raw.log({afterSeq: 0})).events.find((event) => event.scope === "session")!;
+        expect(await session.raw.pathPage({leaf: sessionEvent.id})).toBeNull();
+        await using other = await createTestSession();
+        expect(await other.raw.pathPage({leaf: whole[0]!.id})).toBeNull();
+        expect(await session.raw.pathPage({leaf: null})).toEqual({events: [], next: null});
+    });
+
+    test("出站过滤隐藏整页仍向根推进；原 path 的完整结果不变", async () => {
+        await using session = await createTestSession({outbound: {event: (event, issuer) => issuer.kind === "session" ? null : event, delta: (frame) => frame}});
+        session.model.script("回答");
+        await session.say("问题");
+        const whole = await session.raw.path();
+        const reader = session.raw.as({kind: "session", id: "reader"});
+        const hidden = await reader.pathPage({limit: 2});
+        expect(hidden?.events).toEqual([]);
+        expect(hidden?.next).toBe(whole.at(-3)!.id);
+        expect(await reader.path()).toEqual([]);
+        expect((await session.raw.path()).map((event) => event.id)).toEqual(whole.map((event) => event.id));
+    });
+});
+
 describe("runtime.md 输出 77：快照的模型", () => {
     test("解析到了给 id、窗口与推理档；解析不到给码", async () => {
         const info = {id: "lab/m", contextWindow: 1000, capabilities: {vision: false, thinking: true}, efforts: ["low", "high"]};

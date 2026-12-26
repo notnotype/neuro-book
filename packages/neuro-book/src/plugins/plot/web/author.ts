@@ -75,7 +75,12 @@ export type CanonReadOnlyMethod =
     | "lines"
     | "chapters"
     | "time"
-    | "revision";
+    | "revision"
+    | "timeline"
+    | "previewWhen"
+    | "timeRepairs"
+    | "previewTime"
+    | "components";
 
 export type BeforeWritingOutput = BeforeWriting & {
     readonly version: number;

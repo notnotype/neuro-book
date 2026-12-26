@@ -117,15 +117,14 @@ export function chapterOfAddress(address: string): string | null {
     return name === null ? null : chapterOfFile(name);
 }
 
-/** 作品的活页夹目录里这个地址的文件名；不在那里（或在它的子目录里）为 null。 */
+/** 这个地址相对作品活页夹目录的路径（`shared/binder-files.ts` 的“路径”）；不在那里为 null。 */
 export function binderFileOf(address: string): string | null {
     const parsed = parseResource(address);
     if (!parsed.ok || parsed.resource.scheme !== "project") return null;
     const prefix = `${BINDER_DIR}/`;
     const {path} = parsed.resource;
     if (!path.startsWith(prefix)) return null;
-    const name = path.slice(prefix.length);
-    return name.includes("/") ? null : name;
+    return path.slice(prefix.length);
 }
 
 /** 查找：章名或序号含有 `query`、或所在的卷名含有它的章留下，空了的卷去掉；空查找原样返回。没有标题的章按 `untitled` 给的名字找。 */

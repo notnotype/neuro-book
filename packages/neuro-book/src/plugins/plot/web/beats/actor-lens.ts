@@ -15,6 +15,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {AuthorDegree, AuthorName} from "../../core/author/knowing";
 import type {SecretRow} from "../../core/author/secrets";
 import type {PlotAuthorClient} from "../author";
+import {peopleOptions} from "../labels";
 
 /** 一拍上的一条：哪个秘密、这个人在这一刻的程度。 */
 export interface ActorSecret {
@@ -65,7 +66,7 @@ export function leadingMark(marks: readonly ActorSecret[]): ActorSecret | null {
 
 export interface ActorLens {
     readonly person: Readonly<Ref<string | null>>;
-    /** 可选的人：任何一个秘密里有知情记录的人与主要角色。 */
+    /** 可选的人：到最新一章为止出场的人物与组织，人物在前，各按名字。 */
     readonly candidates: ComputedRef<readonly {readonly id: string; readonly name: string}[]>;
     readonly names: ComputedRef<Readonly<Record<string, AuthorName>>>;
     readonly marks: ComputedRef<ActorMarks>;
@@ -131,7 +132,7 @@ export function useActorLens(options: {
     const order = computed(() => new Map(options.chapters().map((chapter, index) => [chapter.id, index] as const)));
     return {
         person: options.person,
-        candidates: computed(() => (loaded.value?.candidates ?? []).map((id) => ({id, name: loaded.value?.names[id]?.name ?? id}))),
+        candidates: computed(() => peopleOptions(loaded.value?.candidates ?? [], loaded.value?.names ?? {})),
         names: computed(() => loaded.value?.names ?? {}),
         marks: computed(() => {
             const person = options.person.value;

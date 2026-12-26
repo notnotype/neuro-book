@@ -2,6 +2,22 @@
     "image": {
         "missing": "{{name}} (not in the work, not shown)"
     },
+    "find": {
+        "region": "Find and replace",
+        "query": "Find",
+        "replacement": "Replace with",
+        "position": "{{at}} / {{total}}",
+        "none": "No results",
+        "replaced": "{{count}} replaced",
+        "matchCase": "Match case",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find",
+        "showReplace": "Show replace",
+        "hideReplace": "Hide replace",
+        "replace": "Replace",
+        "replaceAll": "Replace all"
+    },
     "ai": {
         "region": "Rewrite request",
         "regionInsert": "Continue writing",

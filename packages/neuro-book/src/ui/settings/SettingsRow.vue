@@ -101,13 +101,14 @@ const reasonsText = computed(() => props.reasons.filter((reason) => reason.annou
 /** 看着一本书、它没有另设：控件显示所有作品用的值，读屏念一句说明（输出 12）。只能给单本书设的项没写时是默认值，不念。 */
 const inheritsUser = computed(() => state.value.kind === "inherit" && declaration.value.layers.includes("user"));
 const describedby = computed(() => [inheritsUser.value ? inheritedId : null, state.value.kind === "shared" ? sharedId : null, applies.value === null ? null : appliesId, description.value === null && slots.description === undefined ? null : descriptionId, reasonsText.value === "" ? null : reasonsId].filter((id) => id !== null).join(" ") || undefined);
-const modified = computed(() => state.value.kind === "edit" && state.value.written);
+const modified = computed(() => state.value.kind === "edit" && state.value.modified);
 /** 标题后的圆点与“还原”：只读的项没有这两样，值改不了，也没有默认可回。 */
 const marked = computed(() => modified.value && !readOnly.value);
 const blocked = computed(() => state.value.kind === "shared" || (state.value.kind !== "not-allowed" && state.value.blocked));
 /** 此刻这一层显示的值：写了取这一层，没写取下一层，共用的取所有作品的；控件与只读行都用它。 */
 const shown = computed(() => (state.value.kind === "inherit" ? state.value.inherited : state.value.kind === "not-allowed" ? undefined : state.value.value));
-const valueText = (value: unknown): string => settingValueText(declaration.value, value, declared);
+const chrome = usePageChrome();
+const valueText = (value: unknown): string => settingValueText(declaration.value, value, declared, chrome?.optionLabel ?? null);
 /** 还原之后会是什么值：所有作品的范围里回到默认，单本书里回到所有作品用的。 */
 const below = computed(() => {
     const everywhere = props.layer === "project" && declaration.value.layers.includes("user") ? writtenIn(inspection.value.user) : null;
@@ -119,7 +120,6 @@ const resetTip = computed(() => text(props.layer === "user" ? "row.wasDefault" :
 /** 一页里有好几个“还原”，读屏要念得出是哪一项的。 */
 const resetName = computed(() => text("row.resetNamed", {title: title.value, value: below.value}));
 const overrideText = computed(() => (override.value === null ? "" : text(props.projectTitle === null ? "row.overriddenUntitled" : "row.overridden", {value: valueText(override.value.value), title: props.projectTitle ?? ""})));
-const chrome = usePageChrome();
 /** 去这本书的这一项；不在设置窗口里时没有这条路，只写字。 */
 const showProject = computed(() => chrome?.showProject ?? null);
 

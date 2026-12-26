@@ -61,6 +61,45 @@ describe("WorkbenchCommandHost", () => {
         expect(reported).toEqual([]);
     });
 
+    it("面板开着时：背后命令的快捷键拦下但不执行，按住连发、命令当时不可用也一样；打开面板的快捷键照常；关掉以后恢复", async () => {
+        const registry = createCommandRegistry({contextKeys: contextTable({}), report: () => undefined});
+        const slot = new PaletteSlot();
+        registry.register({id: OPEN_COMMANDS_ID, source: "nbook.workbench", declaration: completedCommand(OPEN_COMMANDS_ID, OPEN_COMMANDS_DECLARATION), run: () => slot.command.run({})});
+        let runs = 0;
+        registry.register({
+            id: "nbook.app.find",
+            source: "nbook.test",
+            declaration: {title: {"zh-CN": "查找", "en-US": "Find"}, description: "find", args: Type.Object({}, {additionalProperties: false}), effect: "read", keybinding: "Mod+F"},
+            run: () => {
+                runs += 1;
+                return {ok: true, value: null};
+            },
+        });
+        const wrapper = mount(WorkbenchCommandHost, {
+            props: {commands: registry, attach: (host) => slot.attach(host), report: () => undefined},
+            attachTo: document.body,
+            global: {provide: provideText(workbenchTestText("zh-CN"))},
+        });
+        await nextTick();
+        const input = (): HTMLElement | null => document.body.querySelector<HTMLElement>('[role="combobox"]');
+        const find = (repeat = false): boolean => {
+            const event = new KeyboardEvent("keydown", {key: "f", ctrlKey: true, bubbles: true, cancelable: true, repeat});
+            (input() ?? document.body).dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        shortcut();
+        await vi.waitFor(() => expect(input()).not.toBeNull());
+        expect([find(), find(true), runs]).toEqual([true, true, 0]);
+        expect(shortcut().defaultPrevented).toBe(true);
+        expect(input()).not.toBeNull();
+
+        input()?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(input()).toBeNull());
+        expect(find()).toBe(true);
+        await vi.waitFor(() => expect(runs).toBe(1));
+        wrapper.unmount();
+    });
+
     it("快捷键执行的命令失败：弹一条警告，标题是命令名、正文是原因；stale-target 不弹", async () => {
         const registry = createCommandRegistry({contextKeys: contextTable({}), report: () => undefined});
         const declaration = (title: string, keybinding: string) => ({title: {"zh-CN": title, "en-US": title}, description: title, args: Type.Object({}, {additionalProperties: false}), effect: "read" as const, keybinding});

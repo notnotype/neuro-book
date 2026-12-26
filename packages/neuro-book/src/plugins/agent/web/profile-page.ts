@@ -1,6 +1,6 @@
 /**
  * “Profile”页的包装（docs/specs/agent/profile-settings.md）：页面组件只吃普通的属性，能在 Lab 里直接摆；这里取目录与模型快照、算视图，把
- * 改动写回用户层，写失败交给窗口通知。做法同 `permission-page.ts`。
+ * 改动写回用户层，写失败交给窗口通知。
  */
 
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch} from "vue";
@@ -84,7 +84,8 @@ export interface ProfilePageDeps {
     };
     readonly writers: ProfileWriters;
     readonly text: TextResolver;
-    readonly openAddress: (address: string) => void;
+    /** 在编辑区打开；交回打开了没有。 */
+    readonly openFile: (address: string) => Promise<boolean>;
     readonly report: (code: string, message: string) => void;
     /** 窗口的 Skill 目录：Skill 一节要它；不给时这一节不画。 */
     readonly skills?: SkillsClient;
@@ -255,7 +256,10 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                     const result = await changeTools(key, change);
                     return refusalOf(result);
                 },
-                onOpenFile: (key: string) => deps.openAddress(userProfileAddress(key)),
+                // 设置窗口盖着编辑区：打开了就让开。
+                onOpenFile: (key: string) => void deps.openFile(userProfileAddress(key)).then((shown) => {
+                    if (shown) props.context.leave();
+                }),
                 // 服务端交回时打包已有结果，重取一次目录里就有它（事件也会来，序号让两次重取只算最后一次）。
                 createProfile: async (name: string): Promise<{readonly key: string} | {readonly reason: string}> => {
                     const created = await deps.remote.createUserProfile({
@@ -269,7 +273,6 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                         return {reason: deps.text.t(agentText("profiles.create.failed", {code: created.code}))};
                     }
                     await load();
-                    deps.openAddress(created.value.address);
                     return {key: created.value.key};
                 },
                 deleteProfile: async (key: string): Promise<void> => {

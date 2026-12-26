@@ -126,7 +126,27 @@ function compareMru(left: number, right: number): number {
 }
 
 /**
+ * 看不见的文字（命令 id、别的界面语言下的标题）只认从一个词的开头起的连续命中。它们不显示在候选里，按子序列或词中间命中的话，
+ * 搜“IDE”会列出一批标题里根本没有这三个字母的命令（`toggle-sidebar` 里有 `ide`），用户看不出为什么。
+ */
+function hiddenMatch(texts: ReadonlyArray<string>, query: string): TextMatch | null {
+    const needle = query.toLowerCase();
+    let best: TextMatch | null = null;
+    for (const text of texts) {
+        const target = text.toLowerCase();
+        for (let start = target.indexOf(needle); start !== -1; start = target.indexOf(needle, start + 1)) {
+            if (start > 0 && /[a-z0-9]/u.test(target.charAt(start - 1)) && /[a-z0-9]/u.test(target.charAt(start))) continue;
+            const score = start === 0 ? (target.length === needle.length ? 0 : 1) : 2 + start;
+            if (best === null || score < best.score) best = {score, ranges: []};
+            break;
+        }
+    }
+    return best;
+}
+
+/**
  * 把候选命令折成 QuickPick 的项：标题与 id 都参与匹配、取较低分，只有标题命中才渲染片段；
+ * 命令的 `description` 是写给 Agent 的英文说明（参数、失败码），不给人看也不参与匹配；
  * 排序为“匹配分为主、MRU 为次、同分按 id”，空查询因此只按 MRU 与 id 排。
  * 调用方先过滤掉 `expose.human === false` 与当前不可用的命令，本函数不解释可见性。
  */
@@ -135,7 +155,7 @@ export function searchCommands(commands: readonly CommandMetadata[], query: stri
     for (const command of commands) {
         const title = text.t(command.title);
         const titleMatch = matchCommandText(title, query);
-        const otherMatch = bestMatch([command.id, ...otherTexts(command.title, text)], query);
+        const otherMatch = hiddenMatch([command.id, ...otherTexts(command.title, text)], query);
         const titleWins = titleMatch !== null && (otherMatch === null || titleMatch.score <= otherMatch.score);
         const match = titleWins ? titleMatch : otherMatch;
         if (match === null) continue;
@@ -143,7 +163,6 @@ export function searchCommands(commands: readonly CommandMetadata[], query: stri
             item: {
                 id: command.id,
                 label: title,
-                description: command.description,
                 category: command.category === undefined ? undefined : text.t(command.category),
                 shortcut: command.keybinding,
                 labelMatches: titleWins ? match.ranges : undefined,

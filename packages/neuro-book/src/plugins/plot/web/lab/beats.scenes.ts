@@ -102,7 +102,7 @@ export const beatFixtures: LabFixture[] = [
         })(),
         load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/CausalNetPage.vue")).default, "openArrange"),
     }),
-    defineLabFixture<BeatPartOf<typeof CausalHubPage, "reads" | "client" | "beatsStore" | "state" | "hub" | "open" | "openArrange">>({
+    defineLabFixture<BeatPartOf<typeof CausalHubPage, "reads" | "client" | "beatsStore" | "state" | "hub" | "open" | "openArrange" | "timeline">>({
         component: "CausalHubPage",
         noInput: "各页签的状态由枢纽自己建，读取与共享 store 由夹具给；场景只决定停在哪个页签",
         scenes: [
@@ -110,6 +110,7 @@ export const beatFixtures: LabFixture[] = [
             {id: "ledger", label: "伏笔轴"},
             {id: "secrets", label: "知情表"},
             {id: "goals", label: "目标表"},
+            {id: "timeline", label: "时间轴"},
             {id: "outside", label: "不在因果景里：只有网图，没有页签"},
             {id: "secrets-english", label: "英文界面"},
         ],

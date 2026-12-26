@@ -14,7 +14,8 @@ import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import type {ChapterDigest, ChapterEditOutcome, ChapterPlace, VolumePlace} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import type {useCanonText} from "../../text";
-import {nameProblem, spotOf, stepMove, volumesIn} from "./chapters-edit";
+import {freeOrdinalName} from "../../../shared/binder-files";
+import {nameProblem, siblingNames, spotOf, stepMove, volumesIn} from "./chapters-edit";
 import type {ChaptersEditor, OutlineMove, Spot} from "./chapters-edit";
 import {chapterRowId, countChapters} from "./chapters-outline";
 import type {OutlineNode} from "./chapters-outline";
@@ -42,6 +43,9 @@ export interface OutlineEditOptions {
 
 /** 亮一下的动画走完以后撤掉标记：行重新挂上（卷收起再展开）时不再亮。 */
 const LANDED_MS = 1500;
+
+/** 全书只有散章时建卷，后端先把它们收进的那一卷的名字（docs/specs/plot/beats.md 输出 17）。 */
+const WRAPPING_VOLUME = "正文";
 
 type Landing = {readonly chapter: string; readonly reveal: boolean} | {readonly volume: number; readonly title: string; readonly from: string | null};
 
@@ -140,12 +144,21 @@ export function useOutlineEdit(options: OutlineEditOptions) {
 
     /* ---------- 起名：改名与新建共用一个输入框 ---------- */
 
+    const untitled = (index: number): string => text("chapterOutline.untitled", {index});
+    /** 建卷会先把散章收进一卷：那一卷占着一个名字，也占着“第 1 卷”的位置。 */
+    const wraps = (): boolean => volumesIn(options.outline()).length === 0 && options.outline().length > 0;
+    /** 正在起的这个名字不能与谁重。 */
+    function taken(current: OutlineEdit): string[] {
+        const parent = current.mode === "create" ? current.parent : spot(current.id)?.parent?.key ?? null;
+        const names = siblingNames(options.outline(), current.kind, parent, current.mode === "rename" ? current.id : null, untitled);
+        return current.mode === "create" && current.kind === "volume" && wraps() ? [...names, WRAPPING_VOLUME] : names;
+    }
     const placeholder = computed(() => {
         const outline = options.outline();
-        if (edit.value?.kind !== "volume") return text("chapterOutline.untitled", {index: countChapters(outline) + 1});
-        const volumes = volumesIn(outline).length;
-        // 只有散章时，建卷会先把它们收进一卷（docs/specs/plot/beats.md 输出 17），新的是第二卷。
-        return text("chapterOutline.untitledVolume", {index: volumes === 0 && outline.length > 0 ? 2 : volumes + 1});
+        const current = edit.value;
+        const names = current === null ? [] : taken(current);
+        if (current?.kind !== "volume") return freeOrdinalName(countChapters(outline) + 1, names, untitled);
+        return freeOrdinalName(wraps() ? 2 : volumesIn(outline).length + 1, names, (index) => text("chapterOutline.untitledVolume", {index}));
     });
     function startName(next: OutlineEdit, title: string, commit: (title: string) => Promise<ChapterEditOutcome>): void {
         name.value = title;
@@ -203,7 +216,7 @@ export function useOutlineEdit(options: OutlineEditOptions) {
             return;
         }
         const title = creating && typed === "" ? placeholder.value : typed;
-        const problem = nameProblem(current.kind, title);
+        const problem = nameProblem(current.kind, title, taken(current));
         if (problem !== null) {
             // 点到别处时不留着一个写错的输入框。
             if (via === "blur") closeName(via);

@@ -185,6 +185,8 @@ export function browse(network: TimeNetwork, compiled: CompiledCalendar, path: B
 /** 历法简表与词表（输出 8 的 `calendar`）：给写入者查月、纪、时段的 id。 */
 export function calendarSummary(calendar: Calendar, fuzzy: FuzzyTable) {
     return {
+        /** 完整的历法（含每日小时数、闰年）：要在自己这一侧换算时间的调用方用它编译，不从简表拼一份出来。 */
+        calendar,
         unit: calendar.unit,
         months: calendar.months.map((month) => ({id: month.id, name: month.name, days: month.days})),
         eras: (calendar.eras ?? []).map((era) => ({id: era.id, name: era.name, start: era.start})),

@@ -42,7 +42,7 @@ owners:
 | `page({project?, query?, cursor?, limit?, ids?})` | 读 | 按批取顶层会话，或按 id 取摘要（输出 34） |
 | `create({profile, initial?, project?})` | 写 | 建会话 |
 | `send`、`enqueue`、`edit`、`remove`、`resolve`、`start`、`abort`、`rewind`、`switchBranch`、`fork`、`compact`、`changeSettings`、`changeProfile`、`setTitle`、`archive`、`resume`、`release` | 写 | 内核的指令，各带 `sessionId` 与 `commandId` |
-| `snapshot`、`log`、`rewindTargets`、`path`、`treeNodes`、`branchPoints`、`siblings`、`runResult`、`preview`、`diagnostics` | 读 | 内核的查询，各带 `sessionId` |
+| `snapshot`、`log`、`rewindTargets`、`path`、`pathPage`、`treeNodes`、`branchPoints`、`siblings`、`runResult`、`preview`、`diagnostics` | 读 | 内核的查询，各带 `sessionId` |
 | `eventChunk({sessionId, seq, index})`、`previewChunk({token, index})` | 读 | 分段读回大的事件与预览 |
 | `profiles()` | 读 | Profile 目录（[`agent/contributions.md`](contributions.md) 输出 7） |
 | `toolCatalog()` | 读 | 工具目录（同上输出 17） |
@@ -67,7 +67,8 @@ owners:
    - `log` 的条目是 `{kind: "event", event}` 或 `{kind: "oversized", seq, type, bytes}`；一条事件编码后超过 256 KiB 时是后者，`frames` 里的日志帧同样；每页按条数与编码后不超过 512 KiB 两者取小，`more` 照实给；
    - `eventChunk` 把整条事件按 JSON 编码后按 256 KiB 切段，`{text, last}`，调用方按序拼起来再解析；
    - `preview` 的结果是 `{kind: "inline", preview}` 或 `{kind: "oversized", token, bytes}`，大的经 `previewChunk` 同样分段读，令牌 5 分钟有效；两种都是 JSON 编码后的样子，工具声明里按参数算的 `effect`（函数）不在里面；
-   - `path` 按页读（`from` 是从根数起的下标，交回 `next`），`diagnostics` 按页读（`after` 是上一页最后一条诊断的 id，交回 `next`），按 `afterSeq`、`extension`、`level` 筛；诊断里的长文字截到 4 KiB；
+   - `path` 按页读（`from` 是从根数起的下标，交回 `next`）；`pathPage` 从 `leaf`（缺省当前叶子）往根读一页，条目仍按路径正序，`limit` 缺省 128、至多 2,000 条，另按编码后的大小封顶（从最近的事件算起），`next` 是下一页的 `leaf`，null 表示到根，`leaf` 不是这个会话的路径节点时得 `unknown-node`；读一页只走这一页的事件，不重走整条路径；
+   - `diagnostics` 按页读（`after` 是上一页最后一条诊断的 id，交回 `next`），按 `afterSeq`、`extension`、`level` 筛；诊断里的长文字截到 4 KiB；
    - 快照、运行结果、回退目标、兄弟节点不分页，编码后超过 512 KiB 时得 `result-too-large`。
 10. **发起任务。** `startTask` 用 `task-<taskId>` 作会话 id 建会话，再以 `taskId` 作 `commandId` 发一次 `send`（空闲时同时开始运行；发出者是调用方，经远程是用户，经 `agentKey` 按调用方盖章（输出 21）），返回 `{sessionId, runId}`，不等运行结束；结果从 `runResult` 取，运行结束时 `frames` 里有 `runEnded`。`taskId` 是调用方生成的 UUID。
 11. **任务的幂等。** 同一个 `taskId` 重发得到同一个 `{sessionId, runId}`，服务端重启后也一样；会话已建、`send` 前失败的，重发补上 `send`。会话已存在但 Profile、项目或 `background` 与这次的参数不同，或同一个 `commandId` 带了不同的输入，得 `task-conflict`。
@@ -88,7 +89,7 @@ owners:
 23. **归属。** `agentKey` 的 `create` 收可选的 `owner: {id}`，会话头的 `owner` 写成 `{plugin: 调用方插件, id}`（[`harness/session.md`](../harness/session.md) 输出 25）：`plugin` 由门面按调用方盖章，调用方只给 `id`，所以一个插件建不出归属别的插件的会话。`owner.id` 照会话头的规则校验，不合得 `invalid-owner`、不建会话。远程的 `create` 不收 `owner`（多出的字段得 `invalid-input`）。`fork` 出来的会话与子会话没有归属。门面盖章的发出者与交出的会话头是不能改的值，改了也不影响会话。`nbook.agent` 自己建的外部会话归属 `nbook.agent`：`owner` 是 `{plugin: "nbook.agent", id: <会话 id>}`，会话 id 以 `external-` 开头；它不出现在会话列表里，归档、换 Profile、回退、切分支都得 `owned-session`（[`agent.external`](external.md) 输出 2）。
 24. **持有。** `hold(sessionId)` 打开会话并持有一份引用，交回 `{ok: true, value: {release(), opened}}`，`opened` 是这次实际打开会话时的打开耗时（毫秒），复用已开的会话时为 null；打开失败时交回打开的码（`session-not-found`、`session-busy`、`log-broken`、`log-corrupt`、`needs-migration`、`storage-failed`、`open-failed`），调用方据此重试或报告，不只写诊断。持有期间会话不因空闲关闭（输出 6），`release()` 之后照常；同一个调用方可以持有几次，各自释放。门面作废时（调用方停止，输出 21）它的持有一并放掉，经它取得的会话视图（含 `as` 派生的）之后的调用抛 `ServiceRevokedError`，经这些视图建立的订阅一并取消；作废之后才交回的持有与订阅立即放掉。`nbook.agent` 停止时会话照输出 14 关闭，之后 `release()` 什么都不做。Profile 解析不到时会话以只读打开，持有照样成功（快照里看得到只读）。持有中日志写失败（`log-broken`）的会话，要等全部引用放掉、重新打开才能恢复（已知限制）。
 25. **列表不列有归属的。** `list` 的结果不含有归属的会话，也不含它们的后代（按会话索引里的 `caller` 链，子会话、孙会话都算），远程与 `agentKey` 一样；有归属的根与父链取自同一次读到的全部会话索引（含后台与归档的），不受这次列表的筛选条件影响。中间的祖先没有索引时，断开处以下的会话照常列出（已知限制）。在跑的工作（输出 20）、活动（输出 15）与 `running()` 照样算它们。按 id 仍然读得到。同一规则也用于资源管理器的“开着的对话”（[`conversation.md`](conversation.md) 输出 72）：有归属的会话树不进“开着的”。
-26. **有归属的会话不改写历史。**（planned：建会话时声明了可以改写历史的除外，见输出 36）对有归属的会话，`rewind`（含编辑重发、重试与 swipe）、`switchBranch`、`archive` 得 `owned-session`，不进内核、不写日志，没打开的会话也不先打开（按会话头判断）；读会话头失败时交回那个码，不打开、不执行；远程与 `agentKey` 的视图（含归属插件自己的）都一样。子会话不受这条限制。`changeProfile` 同样得 `owned-session`，判断方式同上：有归属的会话用归属插件建它时定的 Profile，之后不换（[`bots/main-conversation.md`](../bots/main-conversation.md) 输出 10）。`changeProfile` 的失败码因此多了一个，远程合同 `nbook.agent/sessions` 升一版：按旧合同调用的窗口连上得 `version-changed`，不会把这个码报成 `provider-error`。
+26. **有归属的会话不改写历史。**（planned：建会话时声明了可以改写历史的除外，见输出 36）对有归属的会话，`rewind`（含编辑重发、重试与 swipe）、`switchBranch`、`archive` 得 `owned-session`，不进内核、不写日志，没打开的会话也不先打开（按会话头判断）；读会话头失败时交回那个码，不打开、不执行；远程与 `agentKey` 的视图（含归属插件自己的）都一样。子会话不受这条限制。`changeProfile` 同样得 `owned-session`，判断方式同上：有归属的会话用哪个 Profile 由归属插件定，只有它能换（输出 40，[`bots/main-conversation.md`](../bots/main-conversation.md) 输出 11）。`changeProfile` 的失败码因此多了一个，远程合同 `nbook.agent/sessions` 升一版：按旧合同调用的窗口连上得 `version-changed`，不会把这个码报成 `provider-error`。
 27. **发话一并结算。** 远程与 `agentKey` 视图的 `send` 收 `settlePending: "deny"`，照内核原样（[`harness/runtime.md`](../harness/runtime.md) 输出 111）。
 28. **读会话头。** `agentKey` 的 `header(sessionId)` 只读会话头、不打开会话（[`harness/session.md`](../harness/session.md) 输出 26）：会话不在得 `session-not-found`，读不懂得 `log-corrupt` 或 `needs-migration`。远程合同同样有只读方法 `header({sessionId})`，码相同（浏览器打开会话之前据此看归属，[`conversation.md`](conversation.md) 输出 53）。
 29. **提醒与门。** 远程合同 `nbook.agent/sessions` 升到版本 2（旧版本的窗口连上得 `version-changed`）：快照带待发提醒的摘要 `notices: [{id, by, key?, wake, senderOnly?, queuedAt, summary, bytes}]`（`summary` 是正文的开头、至多 200 个字符，`bytes` 是正文的 UTF-8 字节数；全文在取走之后经日志读；只有发送方能撤回的带 `senderOnly: true`，[`harness/runtime.md`](../harness/runtime.md) 输出 112）与门 `wakeGate`；写方法 `removeNotice({sessionId, noticeId})` 以用户的身份取消一条；发提醒的 `notice` 不在远程合同里。插件经 `agentKey` 拿到的会话视图有 `notice` 与 `removeNotice`，发出者照输出 21 按调用方盖章（行为见 [`harness/runtime.md`](../harness/runtime.md) 输出 112–118）。
@@ -102,13 +103,13 @@ owners:
 31. （planned）**等用户的期限。** 期限是会话的核心设置 `pendingTimeoutMs`（[`harness/runtime.md`](../harness/runtime.md) 输出 123）：远程与 `agentKey` 的 `changeSettings` 都收 `{core: {pendingTimeoutMs}}`，值是 null 或 60000 到 604800000 的整数，浏览器来的不合得 `invalid-input`；快照的核心设置里有它，读写同一份。普通会话缺省不设；bot 的主对话缺省 30 分钟（[`bots/main-conversation.md`](../bots/main-conversation.md) 输出 8）；子会话建时取父会话的（[`subagents.md`](subagents.md) 输出 3）。`agentKey` 视图的 `send`、`enqueue` 收 `pendingTimeoutMs`，照内核原样；远程合同不收它（用户的话不带消息期限）。设置界面里改期限不在这里（bot 的设置页另定）。
 32. **只有会话头的会话。** 打开得 `session-incomplete` 的会话（上次建到一半留下的旧日志，[`harness/session.md`](../harness/session.md) 输出 30）：`hold`、指令、查询与进程内的订阅都交回这个码，远程订阅以 `provider-error` 失败（事件订阅没有业务失败码），与别的打开失败一样（输出 24 的码加上它，远程合同的打开码同样加上），不改动文件。`agentKey` 的 `create` 与 `startTask` 用同一个 id 再建、参数与会话头对上时补成完整的会话，之后照新建的会话处理（建会话时的初始审批设置照常写下）；会话头对不上时 `create` 得 `session-incomplete`，`startTask` 得 `task-conflict`。`startTask` 撞到已有的完整会话时先读会话头比 Profile、项目与 `background`，不同得 `task-conflict`，不打开会话。
 33. **服务端的目录通知。** `agentKey` 的 `onProfilesChanged(listener)` 在 Profile 目录变了的每个时刻调 `listener()`（时刻同远程事件 `profileCatalogChanged`，[`contributions.md`](contributions.md) 输出 16），没有参数；调用时 `profiles()` 已是变化之后的目录。交回退订函数，退订之后不再调：同一次通知里被前面的监听者退订的，这一轮也不再调。门面作废时（调用方停止，输出 21）它的监听一并取消。监听者抛错不影响别的监听者与目录的变化。
-34. **按批取会话。** `page` 交回 `{items, nextCursor, total}`。不给 `ids` 时列顶层会话：范围与会话列表缺省相同（不含归档、后台与有归属的会话树；给了 `project` 时只列它的），子会话不单独列；按自己与各级子会话里最近的活动时间倒序、同一时刻按 id 倒序。`query` 匹配标题与说明的子串、不分大小写（只看列出的会话自己），`limit` 缺省 20、至多 50，`total` 是当前范围与查询下的命中数、每次重算。`nextCursor` 是下一批的起点，到底为 null；它对调用方不透明，解不开得 `invalid-cursor`。两批之间排到游标之前的会话不会在下一批里再给。给 `ids`（至多 50 个）时按这个顺序交回它们的摘要，不受上述范围限制，没有的略过。条目是 `list` 的摘要加 `updatedAt`（上述排序时间）与 `hasTemps`（有临时目录）。取出的是服务端此刻写下的索引。
+34. **按批取会话。** `page` 交回 `{items, nextCursor, total}`。不给 `ids` 时列顶层会话：范围与会话列表缺省相同（不含归档、后台与有归属的会话树；给了 `project` 时只列它的），子会话不单独列；按自己与各级子会话里最近的活动时间倒序、同一时刻按 id 倒序。`query` 匹配标题与说明的子串、不分大小写（只看列出的会话自己），`limit` 缺省 20、至多 50，`total` 是当前范围与查询下的命中数、每次重算。`nextCursor` 是下一批的起点，到底为 null；它对调用方不透明，解不开得 `invalid-cursor`。两批之间排到游标之前的会话不会在下一批里再给。给 `ids`（至多 50 个）时按这个顺序交回它们的摘要，不受上述范围限制，没有的略过。给 `tree`（一个会话 id）时交回它所在的会话树：沿父会话往上到根，父会话归档、后台或不在了就在那里断开；根排第一，其余是根的各级后代，不含归档、后台的与它们以下的，按 `updatedAt` 倒序；除根以外每个条目的 `parent` 都在结果里。一棵树至多 200 个：先留根、请求的会话与它的祖先，再按各自的最近活动补，补一个连同它缺的祖先一起，放不下的跳过；没有这个会话时 `items` 为空。`ids`、`tree` 都给时按 `ids`。条目是 `list` 的摘要加 `updatedAt`（上述排序时间）与 `hasTemps`（有临时目录）。取出的是服务端此刻写下的索引。
 35. **会话变化通知。** 事件 `sessionsChanged`（无载荷）在有会话新增、改标题或说明、归档、后台状态或活动时间变化后推出，两次之间至少隔 1 秒。订阅方先订阅再取，`onResync` 时重取。
 36. **归属插件读自己会话的索引。** `agentKey` 的 `entry(sessionId)` 交回一个会话的索引条目（含 `runs`，[`harness/session.md`](../harness/session.md) 输出 22），不打开会话。只给归属调用方插件的会话（会话头的 `owner.plugin` 是它）：别的会话（没有归属、归属别的插件、子会话）得 `not-owner`，不在的得 `session-not-found`。`list` 照旧不列它们（输出 25）。
 37. **归属插件跟着自己的会话变。** `agentKey` 另有三个监听，都只说归属调用方插件的会话（活动另含它们的后代），交回退订函数；门面作废时一并取消，监听者抛错只写诊断、不影响别的监听者：
     - `onSessionsChanged(listener)`：这些会话的索引写过之后调 `listener(ids)`，`ids` 是上一次通知以来写过的会话 id；调用时 `entry` 已读得到新的条目。两次通知之间至少隔 1 秒，中间的合并到下一次，不丢。
     - `onActivityChanged(listener)` 与同步的 `activity()`：在跑与等用户的条目 `{id, state, root, owner}`（`state` 同输出 15，`root` 是根会话，`owner` 是根的归属），后台会话也算；内容没变不调。
-    - `onSessionOpened(listener)`：一个会话每次实际打开之后调 `listener({sessionId, openMs, events})`（打开耗时毫秒、日志的事件数），复用已打开的不算，新建的不算。监听者在回调里同步发给这个会话的指令，排在引起这次打开的那条之前：先发一条提醒，随后那句话开的运行第一次请求就带上它。载荷另有 `notices`，是这个会话打开时还没取走的、调用方自己发的提醒 `{key?, text}`。
+    - `onSessionOpened(listener)`：一个会话每次实际打开之后调 `listener({sessionId, openMs, events})`（打开耗时毫秒、日志的事件数），复用已打开的不算，新建的不算。监听者在回调里同步发给这个会话的指令，排在引起这次打开的那条之前：先发一条提醒，随后那句话开的运行第一次请求就带上它。载荷里的 `profile` 是打开后用着的 Profile 的 key，换过之后与会话头里的不同。载荷另有 `notices`，是这个会话打开时还没取走的、调用方自己发的提醒 `{key?, text}`。
     - 同步的 `isOpen(sessionId)`：归属调用方插件的会话此刻是不是打开着；别的会话恒为 false。用来判断要不要给它发东西，不为此打开它。
 38. **归属插件让自己的会话退役。** 只给归属调用方插件的根会话，别的会话得 `not-owner`、不在的得 `session-not-found`，都不改动：
     - `retire(sessionId)` 以用户的身份让会话退役（[`harness/runtime.md`](../harness/runtime.md) 输出 145），会话没打开时先打开；交回时它没有在跑的运行，之后不再被任何一方唤起。重复调用照样成功、不再写日志。会话打不开时交回那个码。
@@ -120,6 +121,7 @@ owners:
     - 只放给用户与归属插件自己；别的插件以自己的身份经 `agentKey` 的视图发出这两条，仍得 `owned-session`。以用户身份发的（输出 21）按用户算，这里分不出来。
 
     没有声明的会话（`nbook.bots` 的主对话、外部会话、以前建的全部会话）照输出 26 拒绝，没有补上或改掉声明的方法。判断方式同输出 26：只读会话头，读不到时交回那个码、不执行。`fork` 出来的会话没有归属，也没有这一项。列表、持有、在跑的工作等别的归属规则不变。
+40. **归属插件换自己会话的 Profile。** `agentKey` 的 `changeProfile(sessionId, profile)` 以用户的身份换，没打开的先打开，交回 `{changed}`（与现在用的是同一个装配时为假）。只给归属调用方插件的根会话，别的会话得 `not-owner`、不在的得 `session-not-found`，都不改动；内核不让换时（正在跑、Profile 没有或装不起来等）交回内核的码。远程与会话视图上的 `changeProfile` 照旧得 `owned-session`（输出 26）。在 `onSessionOpened` 的监听者里同步调时，排在引起这次打开的那条指令之前（输出 37），那条指令用的已是新的 Profile。
 
 ## 状态与转换
 
@@ -153,7 +155,7 @@ owners:
 | `task-conflict` | `taskId` 对应的会话参数不同，或输入不同 | 换一个 `taskId` |
 | `session-incomplete` | 会话只有会话头，打不开（输出 32） | 用原来的参数以同一个 id 再建来补；补不上时告诉用户，文件原样保留 |
 | `result-too-large` | 不分页的结果放不进一条消息，或新预览放不进缓存 | 查询改用 `log`、`path` 分页读取。预览较小时可在其它令牌到期后重试 |
-| `owned-session` | 会话有归属，不能改写历史或归档（输出 26；planned：声明了的会话能改写历史，输出 39）；也不能换 Profile | 不做；有归属的会话只能往后写，Profile 由归属插件定 |
+| `owned-session` | 会话有归属，不能改写历史或归档（输出 26；planned：声明了的会话能改写历史，输出 39）；也不能换 Profile | 不做；有归属的会话只能往后写，Profile 由归属插件定（输出 40） |
 | `invalid-owner` | 建会话时 `owner.id` 不合（输出 23；planned：或没给 `owner` 而带了 `rewritable`，输出 39） | 改正后再建 |
 | `session-not-found`、`session-busy`、`log-broken`、`read-only` 等 | 内核与存储的码，见 [`harness/session.md`](../harness/session.md)、[`harness/runtime.md`](../harness/runtime.md) | 按各自的说明 |
 | `unavailable`（通道） | 服务正在停止或没激活 | 稍后重试；写操作带同一个 `commandId` 或 `taskId` 重发 |

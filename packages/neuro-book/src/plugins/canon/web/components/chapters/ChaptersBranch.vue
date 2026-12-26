@@ -5,6 +5,8 @@
  */
 import {computed, inject} from "vue";
 
+import {useText} from "@notnotype/nb-ui/text-port";
+
 import {useCanonText} from "../../text";
 import {chapterRowId, chapterProgress, formatCount, nodeId, outlineTotals} from "./chapters-outline";
 import type {ChapterProgress, OutlineChapter, OutlineGroup, OutlineNode} from "./chapters-outline";
@@ -18,6 +20,7 @@ const props = defineProps<{nodes: readonly OutlineNode[]; depth: number; parent:
 
 const tree = inject(chaptersTreeKey)!;
 const text = useCanonText();
+const port = useText();
 
 const renamedTo = (node: OutlineNode): string | null => (tree.renamed.value?.id === nodeId(node) ? tree.renamed.value.title : null);
 const renaming = (node: OutlineNode): boolean => tree.edit.value?.mode === "rename" && tree.edit.value.id === nodeId(node);
@@ -30,6 +33,8 @@ const items = computed((): readonly Item[] => {
     const end = at < 0 ? props.nodes.length : at + 1;
     return [...props.nodes.slice(0, end), {kind: "draft", of: edit.kind}, ...props.nodes.slice(end)];
 });
+/** 行的键。要写成一次调用：`v-memo` 把键的表达式原样拼进比较里，直接写三元式会被拆开，比到还没有的那一行上。 */
+const keyOf = (node: Item): string => (node.kind === "draft" ? "draft" : nodeId(node));
 const titleOf = (node: OutlineChapter): string => renamedTo(node) ?? node.title ?? text("chapterOutline.untitled", {index: node.index});
 const progressOf = (node: OutlineChapter): ChapterProgress => chapterProgress(tree.counts.value[node.chapter], tree.digests.value[node.chapter]);
 const PROGRESS_TEXT = {written: "chapterOutline.progressWritten", writing: "chapterOutline.progressWriting", outline: "chapterOutline.progressOutline", blank: "chapterOutline.progressBlank"} as const;
@@ -60,10 +65,29 @@ const statsOf = (node: OutlineGroup): string => {
 };
 const draftedOf = (node: OutlineGroup): number => (node.chapters === 0 ? 0 : totalsOf(node).drafted / node.chapters);
 const holdsActive = (nodes: readonly OutlineNode[]): boolean => nodes.some((node) => (node.kind === "chapter" ? node.chapter === tree.active.value : holdsActive(node.children)));
+
+/**
+ * 一行画出来的样子取决于什么（`v-memo`）：都没变就不重画这一行。一本书几百章，读到一章的字数、挪一次焦点都只该动一两行。
+ * 模板里新读一样会变的东西，要在这里补上，否则那一行停在旧的样子。语言也在里面：没重画的行不会再去取文字。
+ */
+const memoOf = (node: Item, at: number): unknown[] => {
+    const place = [port.locale.value, at, items.value.length, props.depth];
+    if (node.kind === "draft") return [...place, node.of];
+    const id = nodeId(node);
+    const marks = [tree.focus.value === id, tree.dragged.value === id, tree.landed.value === id, tree.menuFor.value === id, renaming(node), renamedTo(node)];
+    if (node.kind === "group") return [...place, ...marks, node, tree.expanded(node.key), statsOf(node), draftedOf(node), holdsActive(node.children)];
+    const count = tree.counts.value[node.chapter];
+    const digest = tree.digests.value[node.chapter];
+    return [
+        ...place, ...marks, node.index, node.title, node.chapter === tree.active.value, digestShown(node),
+        count?.kind, count?.kind === "ready" ? count.words : null,
+        digest?.beats, digest?.written, digest?.line,
+    ];
+};
 </script>
 
 <template>
-    <template v-for="(node, at) in items" :key="node.kind === 'draft' ? 'draft' : nodeId(node)">
+    <template v-for="(node, at) in items" :key="keyOf(node)" v-memo="memoOf(node, at)">
         <div v-if="node.kind === 'draft'" role="none" :class="node.of === 'volume' ? 'chapters-volume__head' : 'chapters-row'" :style="{'--depth': props.depth}" data-outline-draft>
             <span aria-hidden="true"></span><span v-if="node.of === 'chapter'" aria-hidden="true"></span>
             <OutlineNameInput :kind="node.of" :creating="true" class="chapters-draft__name" />

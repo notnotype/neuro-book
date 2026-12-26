@@ -1,7 +1,8 @@
 /**
  * 每个场景停在哪个编辑器标签（docs/specs/ui/workbench-shell.md 输出 46）。
  *
- * 五个场景与 IDE 模式共用一棵布局文档，标签只有一份，“活动的是哪个”却各记各的：离开时记下每块编辑组的活动标签，回来时激活回去。
+ * 五个场景与 IDE 模式共用一棵布局文档，标签只有一份。场景之间“活动的是哪个”各记各的：离开时记下每块编辑组的活动标签，回来时激活回去。
+ * 有标签条的场景与 IDE 模式之间则跟着走：两边看的是同一份稿子，在一边换到第 2 章，切过去还是第 2 章（`carried`）。
  * 只写布局文档里的活动标签，不插入、不移除，所以已打开的内容都停放着，光标与滚动照旧。激活是真的激活，不是只在投影里换一个：
  * 保存、关闭这些命令认文档里的活动标签，只换画面会让它们作用在看不见的那一个上。
  *
@@ -199,10 +200,32 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
         if (first !== undefined && (doc.currentEditor === null || !visible.includes(doc.currentEditor)) && !(doc.currentEditor !== null && isFloating(doc, doc.currentEditor))) setCurrent(first);
     }
 
+    /**
+     * 从 IDE 模式进有标签条的场景：IDE 模式里停着的标签照样停着，不退回这个场景上次的那一个。属于场景的都带过来；不属于的只在
+     * 用户按“场景 | IDE”切回来时带、只带眼前那一块编辑组的（就地显示，同在场景里打开它一样），点名去某个场景（命令、启动参数）是要看那个
+     * 场景自己的东西。别的场景的主画布不带：场景条写着“写作”，画面却是因果网，两边对不上。没带过来的编辑组用场景自己记的。
+     */
+    function carried(of: SceneEntry, kept: Pointer | undefined): Pointer | undefined {
+        const now = read();
+        if (now === null) return kept;
+        const guest = scenes.state.arrivedBy === "mode" ? now.current : null;
+        const staged = (key: string): boolean => {
+            const page = pageOf(addressOf(key) ?? "");
+            return page !== null && scenes.state.scenes.some((entry) => entry.declaration.stageSurface === page);
+        };
+        const taken = Object.fromEntries(Object.entries(now.actives).filter(([panel, key]) => inScope(of, key) || (panel === guest && !staged(key))));
+        return {
+            actives: {...kept?.actives, ...taken},
+            current: now.current !== null && now.current in taken ? now.current : (kept?.current ?? null),
+        };
+    }
+
     /** `first`：窗口刚打开，文档里的活动标签就是上次停在这个场景时的样子，刷新不改变看到的东西。 */
-    function enter(key: string, first: boolean): void {
+    function enter(key: string, first: boolean, from: string | null): void {
         wanted.value = null;
-        const pointer = first ? (read() ?? undefined) : pointers.get(key);
+        const tabbed = scene.value !== null && scene.value.declaration.stageSurface === undefined;
+        const kept = first ? (read() ?? undefined) : pointers.get(key);
+        const pointer = from === IDE && tabbed && !routing ? carried(scene.value!, kept) : kept;
         const of = scene.value;
         // 对话是主舞台的场景看不见编辑组：不动标签，外壳看见活动标签变了会以为是别处打开的，把对照文档展开。
         if (of?.declaration.primaryRegion === "auxiliarybar") return;
@@ -220,9 +243,11 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
                 const pointer = read();
                 // 只记这个场景里画着的：它是空的时候，文档的活动标签是别处的，记下来下次进来就成了就地打开的东西。
                 const left = scenes.state.scenes.find((entry) => entry.id === previous) ?? null;
-                if (pointer !== null) pointers.set(previous, {...pointer, actives: Object.fromEntries(Object.entries(pointer.actives).filter(([, active]) => shownIn(left, active)))});
+                // 从主画布（因果、编排）去 IDE 模式时回到进画布之前看的标签；别的场景离开时看着什么，IDE 模式就停在什么上。
+                if (pointer !== null && left?.declaration.stageSurface === undefined) pointers.set(IDE, pointer);
+                if (pointer !== null && previous !== IDE) pointers.set(previous, {...pointer, actives: Object.fromEntries(Object.entries(pointer.actives).filter(([, active]) => shownIn(left, active)))});
             }
-            if (next !== null) enter(next, previous == null && pointers.size === 0);
+            if (next !== null) enter(next, previous == null && pointers.size === 0, previous ?? null);
         }, {immediate: true}),
         watch(() => wanted.value !== null && info.value?.pageAvailable(wanted.value.page) === true, (available) => {
             const page = wanted.value;

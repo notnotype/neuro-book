@@ -15,6 +15,7 @@ export interface BrowseListing {
     readonly path: string;
     readonly parent: string | null;
     readonly entries: ReadonlyArray<BrowseEntry>;
+    readonly insideStateRoot?: true;
 }
 
 export type BrowseOutcome = {readonly ok: true; readonly value: BrowseListing} | {readonly ok: false; readonly message: string};

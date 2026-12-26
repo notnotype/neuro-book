@@ -17,7 +17,6 @@ import {commandErrors, slashCommandErrors, storageErrors} from "@notnotype/nb-ha
 import type {BranchPoint, CommandErrorDetails, CommandMap, JsonValue, SlashCommandErrorDetails, SlashCommandValue, CommandName, Diagnostic, HostOnlyCommand, DiagnosticLevel, DeltaFrame, Frame, InputFate, InputMode, LogEvent, PendingNotice, PreviewResult, RewindTarget, TreeNode, RunResult, RunStatus, SessionHeader, SessionIndexEntry, SessionSnapshot} from "@notnotype/nb-harness/kernel/contracts";
 import type {FilePreview} from "@notnotype/nb-harness/kit/shapes";
 
-import {RulesSchema} from "./permissions";
 import type {ProfileEntry, ToolCatalogEntry} from "./contracts";
 import type {SkillEntry, SkillInitPlan} from "./skills";
 import type {AncestorItem, CommandStatus, JobItem, TreeItem} from "./subagents";
@@ -257,7 +256,7 @@ const methods = {
         effect: "read",
         errors: errorsOf(storageErrors),
     },
-    /** 一批顶层会话，或按 `ids` 取摘要（sessions.md 输出 34）。给 `ids` 时别的字段不起作用。 */
+    /** 一批顶层会话，或按 `ids` 取摘要，或取 `tree` 所在的会话树（sessions.md 输出 34）。给 `ids`、`tree` 时别的字段不起作用，都给时按 `ids`。 */
     page: {
         input: Type.Object({
             project: Type.Optional(Type.String()),
@@ -265,6 +264,7 @@ const methods = {
             cursor: Type.Optional(Type.String({maxLength: 400})),
             limit: Type.Optional(Type.Integer({minimum: 1, maximum: SESSION_PAGE_MAX})),
             ids: Type.Optional(Type.Array(SessionId, {maxItems: SESSION_PAGE_MAX})),
+            tree: Type.Optional(SessionId),
         }, {additionalProperties: false}),
         output: Type.Unsafe<SessionPage>(Type.Object({}, {additionalProperties: true})),
         effect: "read",
@@ -314,6 +314,8 @@ const methods = {
     rewindTargets: {input: Type.Object(BySession, {additionalProperties: false}), output: Type.Unsafe<RewindTarget[]>(Type.Array(Type.Unknown())), effect: "read", errors: wholeErrors},
     /** 按页读路径：`from` 是从根数起的下标，下一页从交回的 `next` 读。 */
     path: {input: Type.Object({...BySession, leaf: Type.Optional(Nullable(Type.String())), from: Type.Optional(Type.Integer({minimum: 0}))}, {additionalProperties: false}), output: object<{items: LogItem[]; more: boolean; next: number}>(), effect: "read", errors: queryErrors},
+    /** 从 `leaf`（缺省当前叶子）向根读一页，条目仍按路径正序；`limit` 缺省 128。`next` 是下一页的叶子，null 表示到根。 */
+    pathPage: {input: Type.Object({...BySession, leaf: Type.Optional(Nullable(Type.String())), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 2000}))}, {additionalProperties: false}), output: object<{items: LogItem[]; next: string | null}>(), effect: "read", errors: errorsOf([...OPEN_CODES, "unknown-node"] as const)},
     /** 整棵树的结构（runtime.md 输出 80、81）。节点小，分页不用按字节算。 */
     treeNodes: {input: Type.Object({...BySession, afterSeq: Type.Optional(Type.Integer({minimum: 0}))}, {additionalProperties: false}), output: object<{nodes: TreeNode[]; more: boolean; through: number}>(), effect: "read", errors: wholeErrors},
     branchPoints: {input: Type.Object(BySession, {additionalProperties: false}), output: Type.Unsafe<BranchPoint[]>(Type.Array(Type.Unknown())), effect: "read", errors: wholeErrors},
@@ -395,12 +397,6 @@ const methods = {
         output: Type.Object({}, {additionalProperties: false}),
         effect: "write",
         errors: errorsOf(["not-found"] as const),
-    },
-    /** 设置页列出的这本书的规则（permissions.md 输出 22）：文件不给浏览器直接读（`.nbook/` 是控制目录）。 */
-    projectPermissionRules: {
-        input: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
-        output: Type.Union([RulesSchema, Type.Literal("invalid")]),
-        effect: "read",
     },
     /** 发起任务、立即返回（sessions.md 输出 10、11）；结果经 `runResult` 与 `frames` 取。同一个 `taskId` 重发得到同一个结果。 */
     startTask: {

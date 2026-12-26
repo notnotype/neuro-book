@@ -28,14 +28,15 @@ export function skillFileAddress(entry: SkillEntry): string {
 export function skillsPage(component: Component, deps: {
     readonly skills: SkillsClient;
     readonly remote: Pick<RemoteClient<typeof agentSessionsContract>, "skillInitPlan" | "initSkill" | "openSkillsFolder">;
-    readonly openAddress: (address: string) => void;
+    /** 在编辑区打开；交回打开了没有。 */
+    readonly openFile: (address: string) => Promise<boolean>;
     readonly notify: (input: NotificationInput) => void;
     readonly report: (code: string, message: string) => void;
 }): Component {
     return defineComponent({
         name: "SkillsSettingsHost",
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-        setup: () => {
+        setup: (props) => {
             deps.skills.ensure();
             // 页自己的确认框：与对话位置的那份互不影响，两处可以各开各的。
             const init = createSkillInit(deps.remote, (message) => deps.report("skill-init-failed", message));
@@ -59,7 +60,11 @@ export function skillsPage(component: Component, deps: {
                     },
                     onOpen: (id: string) => {
                         const entry = entryOf(id);
-                        if (entry !== undefined) deps.openAddress(skillFileAddress(entry));
+                        if (entry === undefined) return;
+                        // 设置窗口盖着编辑区：打开了就让开。
+                        void deps.openFile(skillFileAddress(entry)).then((shown) => {
+                            if (shown) props.context.leave();
+                        });
                     },
                     onOpenFolder: () => void openFolder(),
                 }),

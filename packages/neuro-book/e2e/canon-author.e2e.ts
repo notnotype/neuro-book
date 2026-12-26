@@ -553,7 +553,7 @@ async function horizontalScrolls(root: Locator): Promise<string[]> {
     });
 }
 
-// 设定视图不在这里量：390 宽时工作台把侧栏让给编辑区，点活动栏也不出来。
+// 设定视图不在这里量：390 宽时工作台把侧栏让给编辑区，点活动栏是临时盖住编辑区来看。
 test("分页的排法（author-ui 输出 9）：分页在内容上面横排一行，宽窄都不在左边占一栏、不横向滚动；换宽度时选中的分页与焦点不变；名字一行写得下时不折行；标签带人物图标", async ({page}) => {
     await page.setViewportSize({width: 1920, height: 1000});
     await open(page);

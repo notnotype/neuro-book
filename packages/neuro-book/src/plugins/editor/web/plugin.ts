@@ -23,7 +23,7 @@ import {settingsPage} from "nbook/ui/settings/settings-page";
 import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {EditorAreaContext, EditorAreaHostProps, EditorAreaImplementation, PanelFrameControl, RightEdge} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowCloseKey, windowDesktopKey, windowNavigationKey, windowRescueKey} from "nbook/shared/host";
 import type {SettingDefinition} from "nbook/shared/settings";
@@ -32,7 +32,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
+import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, editorTypingKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
 import type {EditorImplementation, MarkdownEditorOptions, EditorTabContextItemDeclaration, EditorTitleItemDeclaration} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import {editorLanguagesKey, LanguageRegistry, monacoLanguageImplementation} from "./code/languages";
@@ -105,7 +105,7 @@ export const editorBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: clockKey}, {key: windowNavigationKey}, {key: publicStateKey}, {key: markdownKey}, {key: editorPanelsKey}, {key: windowRescueKey, required: false}, {key: windowCloseKey, required: false}, {key: quickPickKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}],
-        provides: [documentCoordinatorKey, editorFileTitlesKey, editorComponentsKey],
+        provides: [documentCoordinatorKey, editorFileTitlesKey, editorComponentsKey, editorTypingKey],
         receives: [EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TOOLBAR_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT],
         contributions: [
             {capability: WORKBENCH_EDITOR_AREA_POINT, id: EDITOR_AREA_ID, declaration: {order: 0}},
@@ -344,9 +344,11 @@ export const editorBrowserPlugin: PluginDefinition = {
             });
             context.signal.addEventListener("abort", stopCommands, {once: true});
             const platform = currentKeyPlatform();
+            const publicState = context.services.require(publicStateKey);
             const tips = () => {
                 void commandsVersion.value;
-                return emptyTips(commands, text, platform);
+                const mode = publicState.read(WORKBENCH_MODE_STATE);
+                return emptyTips(commands, text, platform, mode.status === "ready" && mode.value === "scene" ? "scene" : "ide");
             };
             const titleItems = new MenuItemRegistry(context.declarations.list<EditorTitleItemDeclaration>(EDITOR_TITLE_POINT), context.signal);
             const tabMenuItems = new MenuItemRegistry(context.declarations.list<EditorTabContextItemDeclaration>(EDITOR_TAB_CONTEXT_POINT), context.signal);
@@ -383,9 +385,9 @@ export const editorBrowserPlugin: PluginDefinition = {
             };
             const titles = createEditorTitleActions({area: () => session.area.value, commands, state: context.services.require(publicStateKey), items: () => titleItems.items(), platform});
             // 命令增减不经响应式通知：标题动作在渲染与组的 computed 里求值时都读一次版本号。
-            const titleActions = () => {
+            const titleActions = (groupId: string) => {
                 void commandsVersion.value;
-                const current = titles.current(text);
+                const current = titles.current(text, groupId);
                 return current === null ? null : {...current, model: (maxButtons: number) => {
                     void commandsVersion.value;
                     return current.model(maxButtons);
@@ -454,12 +456,12 @@ export const editorBrowserPlugin: PluginDefinition = {
                             setup: (props) => () => {
                                 const currentArea = session.area.value;
                                 if (currentArea === null) return null;
-                                const title = titleActions();
+                                const title = titleActions(props.panelId);
                                 const group = currentArea.groups.shown.value.find((candidate) => candidate.id === props.panelId);
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, strip: props.strip, tabShown: props.tabShown, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {
@@ -480,6 +482,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                     provideService(editorFileTitlesKey, fileTitles),
                     // 代码输入框按需加载：Monaco 不进首屏，也不进后端类型检查看得到的引用链。
                     provideService(editorComponentsKey, {components: {CodeInput: defineAsyncComponent(() => import("./components/CodeInput.vue"))}}),
+                    provideService(editorTypingKey, {hold: () => session.area.value?.early.hold() ?? {expect: () => undefined, release: () => undefined}}),
                 ],
                 receivers: {[EDITOR_PAGES_POINT]: pages.receiver(), [EDITOR_TITLE_POINT]: titleItems.receiver(), [EDITOR_TAB_CONTEXT_POINT]: tabMenuItems.receiver(), [EDITOR_TOOLBAR_POINT]: toolbarItems.receiver(), [EDITOR_SELECTION_POINT]: selectionItems.receiver(), [EDITOR_SLASH_POINT]: slashItems.receiver(), [EDITOR_BLOCK_POINT]: blockItems.receiver(), [EDITOR_BODY_CONTEXT_POINT]: bodyContextItems.receiver(), [EDITOR_CODE_CONTEXT_POINT]: codeContextItems.receiver(), [EDITOR_EDITORS_POINT]: editors.receiver(), [EDITOR_LANGUAGES_POINT]: languages.receiver()},
                 contributions: {

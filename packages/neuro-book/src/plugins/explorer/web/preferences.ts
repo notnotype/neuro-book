@@ -63,7 +63,8 @@ export function limitBranches(addresses: ReadonlyArray<string>, limit: number): 
 export function limitSessions(addresses: ReadonlyArray<string>, isSession: (scheme: string) => boolean, limit: number): string[] {
     const sessionOf = (address: string): string | null => {
         const at = address.indexOf("://");
-        const mount = address.slice(at + 3).split("/", 1)[0] ?? "";
+        // “子会话”分组的键（`<会话>#children`）算在它的会话上。
+        const mount = address.slice(at + 3).split(/[/#]/u, 1)[0] ?? "";
         return isSession(address.slice(0, at)) && mount !== "" ? mount : null;
     };
     // 按每个会话最后一次出现排：收起只删会话目录那一条，`home/` 还留在前面，按首次出现会把刚重新展开的淘汰掉。

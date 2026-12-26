@@ -20,6 +20,7 @@ export interface PathPickerListing {
     readonly path: string;
     readonly parent: string | null;
     readonly entries: ReadonlyArray<BrowseEntry>;
+    readonly insideStateRoot?: true;
 }
 
 export type PathPickerOutcome = {readonly ok: true; readonly value: PathPickerListing} | {readonly ok: false; readonly message: string};
@@ -121,6 +122,10 @@ const entries = computed<FileBrowserEntry[]>(() => (listing.value?.entries ?? []
 const selectedEntry = computed(() => listing.value?.entries.find((entry) => entry.path === selectedId.value) ?? null);
 /** 确认时交出的路径：选了条目是它，没选就是当前目录（选目录模式下“就用这一层”）。 */
 const chosenPath = computed(() => selectedEntry.value?.path ?? (props.mode === "directory" ? listing.value?.path ?? null : entered.value));
+/** 选中的（没选时是当前目录）在应用自己的状态目录里：作品放不进去，当场说，不等新建时才失败。 */
+const forbidden = computed(() => chosenPath.value !== null && (selectedEntry.value ?? listing.value)?.insideStateRoot === true);
+/** 页脚的状态行：登记失败、刚才那次没走成、这里放不了作品，写一条。 */
+const problem = computed(() => (props.error !== "" ? props.error : listing.value !== null && loadError.value !== "" ? loadError.value : forbidden.value ? text("pathPicker.insideStateRoot") : ""));
 const summary = computed(() => {
     const entry = selectedEntry.value;
     if (entry !== null) return entry.kind === "project" && entry.title !== null ? text("pathPicker.selectedProject", {name: entry.name, title: entry.title}) : text("pathPicker.selected", {name: entry.name});
@@ -155,7 +160,7 @@ function closeTyping(): void {
 }
 
 function confirm(): void {
-    if (props.busy || chosenPath.value === null) return;
+    if (props.busy || chosenPath.value === null || forbidden.value) return;
     emit("pick", chosenPath.value);
 }
 
@@ -181,7 +186,7 @@ function activate(path: string): void {
         :busy="busy"
         :close-on-overlay="false"
         :dirty="false"
-        :status="error !== '' ? error : listing === null ? '' : loadError"
+        :status="problem"
         initial-focus="[data-path-picker] [role='listbox']"
         @request-close="emit('cancel')"
     >
@@ -216,7 +221,7 @@ function activate(path: string): void {
                 <IconButton size="sm" icon-class="i-lucide-keyboard" :aria-label="text('pathPicker.typePath')" data-path-picker-type @click="startTyping" />
             </Tooltip>
             <Button variant="secondary" :disabled="busy" @click="emit('cancel')">{{ text('pathPicker.cancel') }}</Button>
-            <Button variant="primary" :disabled="chosenPath === null" :loading="busy" data-path-picker-confirm @click="confirm">{{ text(mode === "project" ? 'pathPicker.add' : 'pathPicker.choose') }}</Button>
+            <Button variant="primary" :disabled="chosenPath === null || forbidden" :loading="busy" data-path-picker-confirm @click="confirm">{{ text(mode === "project" ? 'pathPicker.add' : 'pathPicker.choose') }}</Button>
         </template>
     </ModalDialog>
 </template>

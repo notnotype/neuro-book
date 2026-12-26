@@ -9,7 +9,7 @@ import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 import {FRONTEND_CARD, TAVERN_FRONTEND_CARD} from "@notnotype/nb-tavern-card/samples";
 import {buildCardPng, SAMPLE_CARD} from "@notnotype/nb-tavern-card/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -338,6 +338,41 @@ test("推演优先：转译卡里的变量，停在检定上掷骰再写，换�
     expect(last).toMatch(/知道的：林砚|知道的：[^\\]*林砚/u);
     expect(errors).toEqual([]);
 });
+
+for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
+    test(`正则与排版 ${width}×${height}：新建规则展开以后，窗口整个在视口里，保存与取消点得到；存下以后还在列表里`, async ({page}) => {
+        await page.setViewportSize({width, height});
+        await openScene(page);
+        const open = page.locator("[data-rp-open-rules]");
+        if (!await page.locator("[data-rp-island]").isVisible()) await page.locator('[data-titlebar-scene-action="radar"]').click();
+        await page.locator("[data-rp-island-tabs]").getByRole("tab", {name: "设定与缓存"}).click();
+        await open.click();
+        const dialogBox = page.getByRole("dialog").filter({has: page.locator("[data-rp-rules]")});
+        const saveRule = page.locator("[data-rp-rule-save]");
+        const inside = async (target: Locator): Promise<boolean> => {
+            const box = await target.boundingBox();
+            return box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height;
+        };
+        await page.locator("[data-rp-rule-new]").click();
+        await expect(page.locator("[data-rp-rule-name]").first()).toBeVisible();
+        await expect.poll(() => inside(dialogBox)).toBe(true);
+        // 先取位置再点：Playwright 的 click 会自己滚，看不出按钮在屏幕外。
+        for (const target of [saveRule, page.locator("[data-rp-rule-cancel]")]) expect(await inside(target)).toBe(true);
+        const cancel = (await page.locator("[data-rp-rule-cancel]").boundingBox())!;
+        await page.mouse.click(cancel.x + cancel.width / 2, cancel.y + cancel.height / 2);
+        await expect(page.locator("[data-rp-rule-editor]")).toHaveCount(0);
+
+        const name = `省略号 ${width}`;
+        await page.locator("[data-rp-rule-new]").click();
+        await page.locator("input[data-rp-rule-name], [data-rp-rule-name] input").first().fill(name);
+        await page.locator("input[data-rp-rule-pattern], [data-rp-rule-pattern] input").first().fill("\\.{3}");
+        await expect(saveRule).toBeEnabled();
+        await expect.poll(() => inside(saveRule)).toBe(true);
+        const save = (await saveRule.boundingBox())!;
+        await page.mouse.click(save.x + save.width / 2, save.y + save.height / 2);
+        await expect(page.locator(`[data-rp-rule="${name}"]`)).toBeVisible();
+    });
+}
 
 test("390 宽：能发话，页面没有横向溢出", async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});

@@ -28,7 +28,7 @@ import type {MainConversations} from "./main";
 import {PinnedBots} from "./pinned";
 import {PresetTable} from "./presets";
 import {BotStore} from "./store";
-import type {BotRecord, ReadBots, StoredRename} from "./store";
+import type {BotRecord, ReadBots, StoredChange} from "./store";
 import type {UnreadTracker} from "./unread";
 import {memoryRecord} from "./testing/memory-record";
 import type {MemoryRecord} from "./testing/memory-record";
@@ -84,7 +84,7 @@ describe("bot 服务的启动先后", () => {
                 saved = [...saved, bot];
                 return {ok: true, bots: saved};
             },
-            rename: async (botId: string, name: string): Promise<StoredRename> => {
+            rename: async (botId: string, name: string): Promise<StoredChange> => {
                 const current = saved.find((bot) => bot.id === botId);
                 if (current === undefined) return {ok: false, code: "unknown-bot"};
                 if (current.name === name) return {ok: true, changed: false};
@@ -280,7 +280,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
                 saved = [...saved, bot];
                 return {ok: true, bots: saved};
             },
-            rename: async (botId: string, name: string): Promise<StoredRename> => {
+            rename: async (botId: string, name: string): Promise<StoredChange> => {
                 const current = saved.find((bot) => bot.id === botId);
                 if (current === undefined) return {ok: false, code: "unknown-bot"};
                 if (current.name === name) return {ok: true, changed: false};

@@ -90,6 +90,7 @@ export const noticeEntry = defineEntry({
             handle = notifications.notify({
                 tone: "info",
                 sticky: true,
+                background: true,
                 ...noticeText(status),
                 action: {label: telemetryText("notice.toast.open"), run: () => {
                     openSettings();

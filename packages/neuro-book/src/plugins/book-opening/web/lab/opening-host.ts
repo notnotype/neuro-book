@@ -25,8 +25,8 @@ const REPLIES: Readonly<Record<"pact" | "world" | "cast", ComposeReply>> = {
     cast: {echo: "他们站到一起了。", question: null, people: [{name: "沈照", role: "修钟人", want: "找回妹妹的名字", secret: "钟是他祖父铸的"}, {name: "阿宁", role: "没有名字的女孩", want: "被人叫一声", secret: "她记得所有人"}], bonds: [{from: "沈照", to: "阿宁", label: "他还没认出她"}]},
 };
 
-/** `ready` 时答得出话，`silent` 时一直在写，`failing` 时答不成；缺省没有模型。 */
-export type SceneModel = "missing" | "ready" | "silent" | "failing";
+/** `ready` 时答得出话，`silent` 时一直在写，`failing` 时连不上，`rejected` 时密钥无效；缺省没有模型。 */
+export type SceneModel = "missing" | "ready" | "silent" | "failing" | "rejected";
 
 function remote(model: SceneModel): Remote {
     const never = new Promise<never>(() => undefined);
@@ -35,7 +35,7 @@ function remote(model: SceneModel): Remote {
         inspire: async () => (model === "ready" ? {ok: true, value: {stars: [{title: "雨钟", seed: REPLIES.pact.pact!.premise!, genre: "mystery-detective"}]}} : {ok: false, code: "no-model", detail: {problem: "no-model"}}),
         compose: async ({act}: {readonly act: "pact" | "world" | "cast"}) => {
             if (model === "silent") return never;
-            return model === "ready" ? {ok: true, value: REPLIES[act]} : {ok: false, code: "model-failed", detail: {kind: "network", retryable: true}};
+            return model === "ready" ? {ok: true, value: REPLIES[act]} : {ok: false, code: "model-failed", detail: {kind: model === "rejected" ? "auth" : "network", retryable: model !== "rejected", provider: "deepseek"}};
         },
     } as unknown as Remote;
 }

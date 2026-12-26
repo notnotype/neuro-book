@@ -17,7 +17,8 @@
  * - **双标签联动与往返跳转**：与因果网共用 `BeatStore` 状态、撤销栈与选中；在章节编排撤销因果网步骤时状态行标明来源；
  *   因果浮条、“另讲于”、跨章续讲细条、穿线视窗外跳转与侧栏视角跳转均记入返回栈，顶栏浮出返回键原路退回。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import {computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import type {FunctionalComponent} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
@@ -730,35 +731,55 @@ const hBoard = computed(() => {
     return {slots, byChapter, totalW: Math.max(x + BOARD_PAD_X, 320)};
 });
 
+/** 章号条。视野每滚一格都变，由它自己读：写进这个组件的模板，横滚一格就要把整个画布重画一遍。 */
+type RulerProps = InstanceType<typeof StoryBeatArrangeRuler>["$props"];
+type RulerRest = Omit<RulerProps, "viewportFirst" | "viewportLast" | "viewportStartRatio" | "viewportSpanRatio"> & {readonly onJumpVolume?: (volumeId: string) => void};
+const ViewportRuler: FunctionalComponent<RulerRest> = (_, {attrs}) => {
+    const {first, last, startRatio, spanRatio} = viewportRange.value;
+    return h(StoryBeatArrangeRuler, {...(attrs as unknown as RulerProps), viewportFirst: first, viewportLast: last, viewportStartRatio: startRatio, viewportSpanRatio: spanRatio});
+};
+ViewportRuler.inheritAttrs = false;
+
 /** 多视角左边吸住的视角名一列的宽，与 `StoryBeatArrangeHLanes` 的行头一致。 */
 const LANE_HEAD_W = 216;
-const axis = computed<ArrangeAxis>(() => ({
-    chapters:
-        dir.value !== "horizontal"
-            ? []
-            : shownData.value.chapters.flatMap((chapter): AxisChapter[] => {
-                  const box = isLanes.value ? (hLanesRef.value?.chapterBounds(chapter.id) ?? null) : (hBoard.value.byChapter.get(chapter.id) ?? null);
-                  return box === null ? [] : [{id: chapter.id, order: chapter.order, title: chapter.title, volumeId: chapter.volumeId, x: box.x, w: box.w}];
-              }),
-    scrollX: scrollX.value,
-    viewW: viewW.value,
-    coveredLeft: isLanes.value ? LANE_HEAD_W : 0,
-    horizontal: dir.value === "horizontal",
-}));
+/**
+ * 各章在横轴上的位置，不含横滚，滚动时不重算。多视角的位置在 `StoryBeatArrangeHLanes` 里算：`chapterBounds` 读的是它的 computed，
+ * 一章有了卡、列变宽时这里照样重算；它还没挂上时 `hLanesRef` 是 null，挂上后再算一次。
+ */
+const axisChapters = computed<readonly AxisChapter[]>(() =>
+    dir.value !== "horizontal"
+        ? []
+        : shownData.value.chapters.flatMap((chapter): AxisChapter[] => {
+              const box = isLanes.value ? (hLanesRef.value?.chapterBounds(chapter.id) ?? null) : (hBoard.value.byChapter.get(chapter.id) ?? null);
+              return box === null ? [] : [{id: chapter.id, order: chapter.order, title: chapter.title, volumeId: chapter.volumeId, x: box.x, w: box.w}];
+          }),
+);
+/** 画布此刻真正的横滚量。与 `scrollX` 分开：直接跳转时 `scrollX` 先写成要去的位置，浏览器取整、夹住以后可能差一点。 */
+const boardX = ref(0);
+/** 交给节奏带与跨章伏笔的横轴。对象身份不变、各项现读：谁读了横滚量谁跟着动，这个组件（连同视野里的章列）不因横滚重画。 */
+const axis: ArrangeAxis = {
+    get chapters() {
+        return axisChapters.value;
+    },
+    get scrollX() {
+        return boardX.value;
+    },
+    get viewW() {
+        return viewW.value;
+    },
+    get coveredLeft() {
+        return isLanes.value ? LANE_HEAD_W : 0;
+    },
+    get horizontal() {
+        return dir.value === "horizontal";
+    },
+};
 const hasRhythm = computed(() => slots.rhythm !== undefined && hasChapters.value && dir.value === "horizontal");
 const rhythmShown = computed(() => props.rhythmOpen && hasRhythm.value);
-const rhythmRef = ref<HTMLElement | null>(null);
-const strandsRef = ref<HTMLElement | null>(null);
-/**
- * 节奏带与跨章伏笔各在自己的容器里，靠 `--sba-x` 与章列平移同样的量。在滚动事件里直接写样式：滚动事件与这一帧的绘制之间只隔着
- * 它，等 Vue 刷新才写会晚一帧。只写在这两个小容器上，不写在画布上，免得几百张卡跟着重算继承样式。
- */
+/** 节奏带与跨章伏笔的平移层同步监听 `axis.scrollX`（`axis-planes.ts`），在滚动事件里就写好，与章列同一帧。 */
 function syncAxis() {
-    const offset = `${-(scrollRef.value?.scrollLeft ?? 0)}px`;
-    rhythmRef.value?.style.setProperty("--sba-x", offset);
-    strandsRef.value?.style.setProperty("--sba-x", offset);
+    boardX.value = scrollRef.value?.scrollLeft ?? 0;
 }
-watch([rhythmRef, strandsRef], syncAxis);
 /** 在节奏带、伏笔弦上横着滚（或按住 Shift 滚），滚的是章列。 */
 function onAxisWheel(e: WheelEvent) {
     const delta = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
@@ -843,9 +864,9 @@ const viewportRange = computed(() => {
     // 纵向模式：45 章以内按真实像素滚动比例驱动视野框，超过 45 章按窗口章序号推算
     const first = Math.max(0, Math.min(n - 1, vVisibleFirst.value));
     const last = Math.max(first, Math.min(n - 1, vVisibleLast.value));
-    const sc = scrollRef.value;
-    const sh = sc?.scrollHeight ?? 0;
-    if (n <= 45 && sh > viewH.value + 1) {
+    // 长书用不到总高，不读：读它会当场排一次版。
+    const sh = n <= 45 ? (scrollRef.value?.scrollHeight ?? 0) : 0;
+    if (sh > viewH.value + 1) {
         return {
             first,
             last,
@@ -4061,7 +4082,7 @@ function onChapterHeadClick(chapterId: string) {
                     <div class="sba-stage" :style="stageStyle" data-ba-region="canvas">
                         <Transition name="nb-ui-expand">
                             <div v-if="rhythmShown" class="nb-ui-expand sba-rhythm-slot">
-                                <div ref="rhythmRef" class="sba-axis-clip" @wheel="onAxisWheel"><slot name="rhythm" :axis="axis" :beats="beatsIn" /></div>
+                                <div class="sba-axis-clip" @wheel="onAxisWheel"><slot name="rhythm" :axis="axis" :beats="beatsIn" /></div>
                             </div>
                         </Transition>
                         <div class="sba-board">
@@ -4765,24 +4786,20 @@ function onChapterHeadClick(chapterId: string) {
                             >
                         </div>
                         </div>
-                        <div v-if="hasChapters && $slots.strands" ref="strandsRef" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
+                        <div v-if="hasChapters && $slots.strands" class="sba-strands-slot" @wheel="onAxisWheel"><slot name="strands" :axis="axis" /></div>
                     </div>
 
                     <!-- 编辑窗停靠位 -->
                     <div :id="editDockId" class="sba-edit-dock" :class="`is-${dockSide}`" :style="dockStyle" data-ba-edit-dock />
 
                     <!-- 全书章号条：横排贴画布上沿、纵排贴画布右边、窄画布收成 12px 细轨 -->
-                    <StoryBeatArrangeRuler
+                    <ViewportRuler
                         v-if="hasChapters"
                         :orientation="dir"
                         :thin="rulerThin"
                         :groups="data.groups"
                         :chapters="data.chapters"
                         :chapter-counts="chapterCounts"
-                        :viewport-first="viewportRange.first"
-                        :viewport-last="viewportRange.last"
-                        :viewport-start-ratio="viewportRange.startRatio"
-                        :viewport-span-ratio="viewportRange.spanRatio"
                         :selected-beat-chapters="selectedBeatChapters"
                         @jump="onRulerJump"
                         @jump-volume="onRulerJumpVolume"

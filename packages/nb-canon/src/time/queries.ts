@@ -4,7 +4,7 @@
  * 截好）；“不可确定”给打架的环上的说法的键（与待处理里打架项的 `statements` 相同）。
  */
 
-import {ageAt, browse, calendarSummary, chapterHull, dateRange, during, formatRange, formatSpan, type CompiledCalendar, type DateParts, type EventRange, type FormattedRange, type TimeNetwork} from "@notnotype/nb-time";
+import {ageAt, browse, calendarSummary, chapterHull, dateRange, dayNumbers, during, formatRange, formatSpan, type DateParts, type EventRange, type FormattedRange, type TimeNetwork} from "@notnotype/nb-time";
 
 import type {Entry, StoryChange} from "../core/schema";
 import {countsAsTold} from "../engine/events";
@@ -25,11 +25,18 @@ function written(formatted: FormattedRange) {
     return {text: formatted.text, ...(formatted.from === undefined ? {} : {from: formatted.from}), ...(formatted.to === undefined ? {} : {to: formatted.to})};
 }
 
+/** 作品定了第 1 天、而且范围不早于它时，另给“第 N 天”（输出 20）。 */
+function numbered(settings: TimeSettings, lo: number, hi: number) {
+    const days = settings.dayOne === undefined ? null : dayNumbers(compiledOf(settings.calendar), settings.dayOne, lo, hi);
+    return days === null ? {} : {days};
+}
+
 /** 一个范围的回答：绝对的写成历法的样子，相对的写成相对哪件事、差多久；不可确定的给打架的说法。 */
-function describe(compiled: CompiledCalendar, network: TimeNetwork, range: EventRange) {
+export function describe(settings: TimeSettings, network: TimeNetwork, range: EventRange) {
+    const compiled = compiledOf(settings.calendar);
     if (range.state === "conflict") return {state: "conflict", statements: [...new Set(range.conflicts.flatMap((index) => network.conflicts[index]!.refs))].sort()};
     if (range.state !== "ok") return range;
-    if (range.anchored) return {...range, ...written(formatRange(compiled, range.lo, range.hi))};
+    if (range.anchored) return {...range, ...written(formatRange(compiled, range.lo, range.hi)), ...numbered(settings, range.lo, range.hi)};
     return {...range, text: `相对 ${range.relativeTo!}：${formatSpan(compiled, range.lo)} 到 ${formatSpan(compiled, range.hi)}`};
 }
 
@@ -42,7 +49,7 @@ export function answerTime(state: TimeState, settings: TimeSettings, data: {read
     switch (query.kind) {
         case "event": {
             if (!inNetwork(query.change)) return data.changes.has(query.change) ? {kind: "event", change: query.change, start: {state: "unconstrained"}} : {code: "not-found"};
-            return {kind: "event", change: query.change, start: describe(compiled, network, network.range(query.change, "start")), end: describe(compiled, network, network.range(query.change, "end"))};
+            return {kind: "event", change: query.change, start: describe(settings, network, network.range(query.change, "start")), end: describe(settings, network, network.range(query.change, "end"))};
         }
         case "chapter": {
             // 这一章讲到的事（正文、细纲或读取位置的讲述，model.md 输出 20）。
@@ -52,13 +59,13 @@ export function answerTime(state: TimeState, settings: TimeSettings, data: {read
             // 依据：定下最早的那件事的最早依据、定下最晚的那件事的最晚依据。
             const [first, last] = [network.range(earliestBy), network.range(latestBy)];
             const basis = {earliest: first.state === "ok" ? first.earliest : {refs: [], total: 0}, latest: last.state === "ok" ? last.latest : {refs: [], total: 0}};
-            return {kind: "chapter", chapter: query.chapter, ...hull, earliestBy, latestBy, ...basis, ...written(formatRange(compiled, hull.range.lo, hull.range.hi))};
+            return {kind: "chapter", chapter: query.chapter, ...hull, earliestBy, latestBy, ...basis, ...written(formatRange(compiled, hull.range.lo, hull.range.hi)), ...numbered(settings, hull.range.lo, hull.range.hi)};
         }
         case "during": {
             const from = dateRange(compiled, query.from);
             const to = dateRange(compiled, query.to);
             if ("invalid" in from || "invalid" in to) return {code: "invalid-date"};
-            return {kind: "during", ...during(network, from.lo, to.hi), ...written(formatRange(compiled, from.lo, to.hi))};
+            return {kind: "during", ...during(network, from.lo, to.hi), ...written(formatRange(compiled, from.lo, to.hi)), ...numbered(settings, from.lo, to.hi)};
         }
         case "between": {
             if (!inNetwork(query.a) || !inNetwork(query.b)) return {code: "not-found"};
@@ -83,6 +90,6 @@ export function answerTime(state: TimeState, settings: TimeSettings, data: {read
             return {kind: "browse", units: result.units.map((unit) => ({...unit, ...written(formatRange(compiled, unit.lo, unit.hi))})), total: result.total, ...listed};
         }
         case "calendar":
-            return {kind: "calendar", ...calendarSummary(settings.calendar, settings.fuzzy)};
+            return {kind: "calendar", ...calendarSummary(settings.calendar, settings.fuzzy), source: settings.source ?? "builtin", ...(settings.dayOne === undefined ? {} : {dayOne: settings.dayOne})};
     }
 }

@@ -98,7 +98,6 @@ html:not([data-window-backdrop])::view-transition-new(root) {
     --settings-tile-bots: #b65270;
     --settings-tile-skills: #c48d1c;
     --settings-tile-external: #3f6f8c;
-    --settings-tile-ask: #c24d34;
     --settings-tile-network: #3a8a70;
     --settings-tile-privacy: #567a8f;
     --settings-tile-plugins: #71893f;
@@ -123,7 +122,6 @@ html:not([data-window-backdrop])::view-transition-new(root) {
     --settings-tile-bots: #ab4d6a;
     --settings-tile-skills: #b7841b;
     --settings-tile-external: #3b6983;
-    --settings-tile-ask: #b64831;
     --settings-tile-network: #37826a;
     --settings-tile-privacy: #517386;
     --settings-tile-plugins: #6a813b;

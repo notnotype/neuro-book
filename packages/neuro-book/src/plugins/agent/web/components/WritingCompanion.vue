@@ -230,8 +230,8 @@ const collapse = (): void => {
 const noTitleAction = (): void => undefined;
 onBeforeUnmount(() => void (focusWanted.value = false));
 
-/** 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。 */
-defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+/** 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。`composerReady` 是此刻插不插得进，响应式。 */
+defineExpose({composerReady: (): boolean => !empty.value && cover.value === null && conversationRef.value !== null, insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
 </script>
 
 <template>

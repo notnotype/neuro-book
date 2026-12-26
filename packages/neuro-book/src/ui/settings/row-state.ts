@@ -4,6 +4,7 @@
  */
 
 import type {LayerInspection, SettingDefinition, SettingInspection, SettingLayer, SettingsService, WrittenSettingDeclaration} from "nbook/shared/settings";
+import {sameJson} from "nbook/shared/same-json";
 
 /**
  * 一行标题后面的状态原因（输出 9）：色调按严重程度分，行只画一个图标，取最重的，提示逐条列出。
@@ -13,8 +14,8 @@ import type {LayerInspection, SettingDefinition, SettingInspection, SettingLayer
 export type SettingsRowReason = {readonly tone: "error" | "warning" | "muted"; readonly text: string; readonly announced?: boolean};
 
 export type SettingsRowState =
-    /** 这一层可以写：`value` 是控件显示的值（写了取这一层，没写取下一层），`written` 即“已修改”。 */
-    | {readonly kind: "edit"; readonly value: unknown; readonly written: boolean; readonly blocked: boolean}
+    /** 这一层可以写：`value` 是控件显示的值（写了取这一层，没写取下一层），`modified` 即“已修改”。 */
+    | {readonly kind: "edit"; readonly value: unknown; readonly modified: boolean; readonly blocked: boolean}
     /** 本作品标签、项目层没写：沿用下一层的值。 */
     | {readonly kind: "inherit"; readonly inherited: unknown; readonly blocked: boolean}
     /** 看着一本书、而这一项只有所有作品共用的一份：显示那一份的值，拨不动。 */
@@ -28,6 +29,15 @@ type Written = {readonly value: unknown} | null;
 export function writtenIn(layer: LayerInspection<unknown>): Written {
     if ((layer.status === "ok" || layer.status === "invalid") && Object.hasOwn(layer, "value")) return {value: layer.value};
     return null;
+}
+
+/**
+ * 这一层改过没有（输出 12）。所有作品的范围里和默认值比：开关关了再开，值回到默认就不算改过，即使文件里还写着这个键。本作品的范围里
+ * 写了就算，即使与所有作品用的一样：另设之后，所有作品的值再变它也不跟着变，用户要看得到这本书是单独设的。
+ */
+export function isModified(inspection: SettingInspection<unknown>, layer: SettingLayer): boolean {
+    const written = writtenIn(inspection[layer]);
+    return written !== null && (layer === "project" || !sameJson(written.value, inspection.default));
 }
 
 /**
@@ -46,7 +56,7 @@ export function settingsRowState(inspection: SettingInspection<unknown>, layers:
     const below = layer === "project" && layers.includes("user") ? writtenIn(inspection.user) : null;
     const lower = below === null ? inspection.default : below.value;
     if (written === null && layer === "project") return {kind: "inherit", inherited: lower, blocked};
-    return {kind: "edit", value: written === null ? lower : written.value, written: written !== null, blocked};
+    return {kind: "edit", value: written === null ? lower : written.value, modified: isModified(inspection, layer), blocked};
 }
 
 /** 某个范围里这一项此刻的值：写了取这一层，没写取下一层，共用的取所有作品的。页面拿它画预览。 */

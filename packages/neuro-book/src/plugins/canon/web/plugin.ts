@@ -18,12 +18,12 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {documentCoordinatorKey, EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, editorTypingKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {OPEN_VERSIONS_COMMAND} from "nbook/plugins/history/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
-import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageDeclaration, EditorTypingHold} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {STATS_HAS_TODAY_STATE, STATS_TODAY_ADDED_STATE} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -34,6 +34,7 @@ import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementat
 import type {Written} from "nbook/shared/convention-keys";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
+import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
 import {FACT_SHAPES} from "./components/groups/facts-shapes";
@@ -51,7 +52,8 @@ import {CANON_CHAPTERS_VIEW_ID, canonClientKey, chapterDigestsKey, chapterEditsK
 import type {CanonClient, ChapterWordCount} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
-import {BINDER_DIR, chapterFileName} from "../shared/binder-files";
+import {chapterFileName, freeOrdinalName} from "../shared/binder-files";
+import {binderAddress, listBinder} from "./binder-listing";
 import {createChangePage} from "./change-page";
 import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, GALLERY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
 import {MODULE_CONTEXT_KEY} from "./component-views";
@@ -60,6 +62,7 @@ import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
+import {createCalendarWorld} from "./calendar-world";
 import {createChapterDigests} from "./chapter-digests";
 import {createChapterEdits} from "./chapter-edits";
 import {createChapterWords} from "./chapter-words";
@@ -73,6 +76,7 @@ import {componentIcon} from "./components/entry-page/entry-tabs";
 import {ENTRY_LANGUAGE, ENTRY_LANGUAGE_DECLARATION, entryLanguageDefinition} from "./entry-language";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
 import {createLayoutDrafts} from "./layout-drafts";
+import {writeBlocked} from "./writable";
 import {createTextDrafts} from "./text-drafts";
 import {createNotices} from "./notices";
 import {createPendingCount} from "./pending-count";
@@ -212,7 +216,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 编辑器的文档协调器可选：没有时在章节目录里改名、删章不用带着开着的标签。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
-        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: editorTypingKey, required: false}, {key: documentCoordinatorKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}, {key: windowTextKey, required: false}],
         provides: [canonClientKey, canonReadsKey, chapterDigestsKey, chapterEditsKey, entryForeshadowsKey, chapterWordCountsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
@@ -413,15 +417,30 @@ export const canonBrowserPlugin: PluginDefinition = {
             // “打开这一章”：章节文件名里带标题，按编号在活页夹目录里找（与项目实例读正文认同一个文件）。
             const chapterAddress = async (chapter: string): Promise<string | null> => {
                 if (files.status !== "resolved") return null;
-                const listed = await files.instance.list(formatResource({scheme: "project", path: BINDER_DIR}));
-                const name = listed.ok ? chapterFileName(listed.value.entries.filter((entry) => entry.kind === "file").map((entry) => entry.name), chapter) : undefined;
-                return name === undefined ? null : formatResource({scheme: "project", path: `${BINDER_DIR}/${name}`});
+                const path = chapterFileName(await listBinder(files.instance) ?? [], chapter);
+                return path === undefined ? null : binderAddress(path);
             };
-            const openChapter = async (chapter: string, aside = false): Promise<boolean> => {
-                const address = await chapterAddress(chapter);
-                if (address === null) return false;
-                execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(aside ? {group: "side"} : {})});
-                return true;
+            // 打开一章就是要写它：焦点交给正文。查地址、建文件、读正文都要一会儿，从点下去起敲的字由编辑器收着，正文到了接上。
+            const typing = await context.services.resolve(editorTypingKey);
+            const holdTyping = (): EditorTypingHold => (typing.status === "resolved" ? typing.instance.hold() : {expect: () => undefined, release: () => undefined});
+            /** 上一次要焦点的打开。连着点两章时按点的先后打开：地址谁先查到不一定，最后停在后点的那一章。 */
+            let opening: Promise<unknown> = Promise.resolve();
+            const openChapter = async (chapter: string, aside = false, focus = true, held: EditorTypingHold | null = null): Promise<boolean> => {
+                const hold = held ?? (focus ? holdTyping() : null);
+                const before = opening;
+                const settled = Promise.withResolvers<null>();
+                if (focus) opening = settled.promise;
+                try {
+                    const address = await chapterAddress(chapter);
+                    if (focus) await before;
+                    if (address === null) return false;
+                    hold?.expect(address);
+                    const opened = await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(focus ? {reveal: "cursor"} : {}), ...(aside ? {group: "side"} : {})});
+                    return opened?.ok !== false;
+                } finally {
+                    hold?.release();
+                    settled.resolve(null);
+                }
             };
             const changePage = createChangePage({world: worldOf, call, notices, revert, execute, openChapter, entriesView: ENTRIES_VIEW_ID});
             // 还原的对话框：第一次有人要还原时才挂上（才建读取层），之后留着，关的时候有收起的动画。
@@ -454,6 +473,28 @@ export const canonBrowserPlugin: PluginDefinition = {
             const chaptersState = chaptersViewState();
             const chapterDigests = createChapterDigests();
             const chapterEdits = createChapterEdits();
+            const textPort = await windowTextPort(context.services, () => "zh-CN");
+            /** 命令“新建章节”：接在最后一卷后面，用第一个没被占的“第 N 章”，建好就打开；写入与撤销同章节目录。 */
+            const newChapter = async (): Promise<CommandResult<unknown>> => {
+                const world = worldOf();
+                const source = chapterEdits.source.value;
+                if (world === null || source === null) return {ok: false, code: "unavailable", reason: canonText("chapterOutline.createUnavailable")};
+                const blocked = writeBlocked(world);
+                if (blocked !== null) return {ok: false, code: "unavailable", reason: blocked};
+                const read = await call("chapters", {});
+                const untitled = (index: number): string => textPort.t(canonText("chapterOutline.untitled", {index}));
+                // 读不到章表时不给名字，由写入的一方取缺省的。
+                const title = read.ok ? freeOrdinalName(read.value.items.length + 1, read.value.items.map((item) => item.title ?? untitled(item.index)), untitled) : "";
+                const hold = holdTyping();
+                try {
+                    const created = await source.createChapter(title, null);
+                    if (!created.ok) return {ok: false, code: "execution-error", reason: created.reason};
+                    if (created.chapter !== undefined && !(await openChapter(created.chapter, false, true, hold))) return {ok: false, code: "execution-error", reason: canonText("chapterOutline.openFailedHint")};
+                    return {ok: true, value: {chapter: created.chapter ?? null}};
+                } finally {
+                    hold.release();
+                }
+            };
             /** 今天的净增字数：统计插件的公开状态；没有它或还没读到时是 null，目录底栏不写。 */
             const todayAdded = (): number | null => {
                 if (publicStateService.status !== "resolved") return null;
@@ -525,7 +566,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 services: [
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
-                    provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
+                    provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine, settings.status === "resolved" ? {settings: settings.instance, world: createCalendarWorld(call)} : null)),
                     provideService(chapterDigestsKey, chapterDigests),
                     provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),
@@ -566,7 +607,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter, newChapter}),
                 },
             };
         },

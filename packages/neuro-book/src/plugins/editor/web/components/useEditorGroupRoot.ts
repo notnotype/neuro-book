@@ -6,8 +6,8 @@ import type {EditorArea} from "../area";
 /** 编辑器区内的键位对应的意图：宿主把它换成命令执行（组件不认识命令）。 */
 export type EditorIntent = "save" | "close" | "split-right";
 
-/** 一块编辑组的两个根的标记：判断焦点还在不在编辑器区。 */
-export const EDITOR_GROUP_ROOTS = "[data-editor-group], [data-editor-group-head]";
+/** 一块编辑组的两个根的标记，加上替没读出来的正文收字的输入框（`EditorHost.vue`）：判断焦点还在不在编辑器区。 */
+export const EDITOR_GROUP_ROOTS = "[data-editor-group], [data-editor-group-head], [data-editor-early-typing]";
 
 const plain = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
 const KEYS: ReadonlyArray<{readonly test: (event: KeyboardEvent) => boolean; readonly intent: EditorIntent}> = [

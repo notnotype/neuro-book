@@ -1,159 +1,4 @@
 {
-    "permissions": {
-        "action": {
-            "allow": "直接做",
-            "ask": "先问我",
-            "deny": "不许做"
-        },
-        "matrix": {
-            "line": "从这里起，先问我",
-            "reset": "还原",
-            "resetNamed": "还原“{{title}}”：跟着新对话的松紧走",
-            "book": "《{{title}}》只能比所有作品管得更严。",
-            "auto": "改设定和跑命令先让另一个模型看，它也会看漏。",
-            "yolo": "不许做的仍然不做，别的都不再问。"
-        },
-        "deeds": {
-            "read": {
-                "title": "看稿子和设定",
-                "done": "前七章看完了。第三章里就写过那本账本。",
-                "ask": "想把前七章再看一遍，核对账本是哪天出现的。",
-                "shown": "第一章 到 第七章",
-                "deny": "我看不了稿子。把要核对的几段贴给我吧。"
-            },
-            "web": {
-                "title": "上网查资料",
-                "done": "查到了，多半从清晨六点敲起。",
-                "ask": "老钟楼几点敲第一下？我想上网查查。",
-                "shown": "塔钟 报时 清晨",
-                "deny": "没上网。钟点先按六点写，你核对一下。"
-            },
-            "scratch": {
-                "title": "写自己的草稿本",
-                "done": "第八章的三种收法，先记在草稿本里了。",
-                "ask": "第八章的三种收法，记在草稿本里行吗？",
-                "deny": "草稿没记下来，三种收法直接说给你听。"
-            },
-            "edit": {
-                "title": "改正文、建新章节",
-                "done": "第八章改了一句，原来的还能找回。",
-                "ask": "这一句想改得冷一点。",
-                "before": "他站在那里，等着钟声。",
-                "shown": "他把抹布搭在桶沿上，抬头。",
-                "deny": "正文我没动。想改的这句给你看看。"
-            },
-            "canon": {
-                "title": "改设定",
-                "done": "记进设定了：守钟人左耳听不清。",
-                "ask": "守钟人耳背，这条记进设定吗？",
-                "shown": "左耳听不清，说话时把头往右偏。",
-                "deny": "没改设定。守钟人左耳听不清，你自己记一下。"
-            },
-            "command": {
-                "title": "跑看着没事的命令",
-                "done": "数完了，全书 41 处。",
-                "ask": "数一下全书有几处“钟楼”。",
-                "shown": "rg -c 钟楼 manuscripts",
-                "deny": "没跑命令。你在搜索里查“钟楼”也行。"
-            },
-            "unsure": {
-                "title": "跑拿不准的命令",
-                "done": "图片都挪进“旧”文件夹了。",
-                "ask": "把图片都挪到一个文件夹里，行吗？",
-                "shown": "mv 插图/*.jpeg 插图/旧/",
-                "deny": "没跑命令。图片还在原处。"
-            },
-            "settings": {
-                "title": "改你的设置",
-                "done": "正文字号调到 18 了。",
-                "ask": "字号调到 18，读着松一点？",
-                "shown": "正文字号 17 改成 18",
-                "deny": "设置没动。字号你自己调到 18 试试。"
-            }
-        },
-        "talk": {
-            "request": "这一段再冷一点，别写他等。",
-            "reply": "好。他听了三十年，不用回头也知道时辰。",
-            "no": "先不",
-            "yes": "可以",
-            "always": "以后都不用问"
-        },
-        "bots": {
-            "title": "每个 Bot 还能单独定松紧",
-            "open": "去 Bot 页"
-        },
-        "line": {
-            "command": "跑这条命令",
-            "path": "动这里的稿子",
-            "other": "别的情况"
-        },
-        "more": "更多",
-        "none": "还没有。写在这里的比上面那张表先算数。",
-        "summary": {
-            "none": "所有调用",
-            "json": "自定义条件",
-            "keywords": "{{field}} 含 {{value}}",
-            "subject": "{{field}} 匹配 {{value}}",
-            "command": "命令 {{value}}",
-            "path": "路径 {{value}}",
-            "pathRead": "读路径 {{value}}",
-            "pathWrite": "写路径 {{value}}"
-        },
-        "add": "加一条",
-        "moveUp": "往前挪",
-        "moveDown": "往后挪",
-        "edit": "写得更细",
-        "remove": "去掉这一条",
-        "project": {
-            "title": "《{{title}}》里说死的",
-            "invalid": "作品里的 .nbook/permissions.json 读不了：在这本书里改东西、跑命令都会先问你。",
-            "empty": "这本书没有自己的规矩。",
-            "allowIgnored": "作品里写的“直接做”不算数：别人给的作品不能替你答应。",
-            "unavailable": "没读到这本书的规矩，它们仍然算数。"
-        },
-        "dialog": {
-            "add": "加一条规矩",
-            "edit": "改这条规矩",
-            "save": "保存",
-            "cancel": "取消"
-        },
-        "field": {
-            "tool": "工具",
-            "kind": "条件",
-            "arg": "参数",
-            "subjectKind": "对象种类",
-            "access": "访问",
-            "action": "动作",
-            "reason": "理由（选填，写给模型看，告诉它该怎么办）",
-            "value": {
-                "command": "命令",
-                "path": "路径",
-                "keywords": "关键词",
-                "subject": "匹配"
-            }
-        },
-        "kind": {
-            "none": "所有调用",
-            "command": "命令",
-            "path": "路径",
-            "keywords": "参数含关键词",
-            "subject": "工具交出的对象",
-            "json": "自定义（JSON）"
-        },
-        "access": {
-            "any": "读和写",
-            "read": "只算读",
-            "write": "只算写"
-        },
-        "placeholder": {
-            "command": "git push *",
-            "path": "project://manuscripts.binder/**",
-            "keywords": "血腥、暴力",
-            "subject": "prod*",
-            "reason": "先让用户看"
-        },
-        "notSaved": "说死的规矩"
-    },
     "settings": {
         "statusLine": {
             "title": "对话状态栏",
@@ -197,26 +42,20 @@
             "unit": "美元"
         },
         "approvalMode": {
-            "title": "新对话的松紧",
-            "description": "新开的对话从这一档起步，开了以后在对话里还能各自换",
+            "title": "新对话的审批模式",
+            "description": "开了以后在对话里还能各自换",
             "choices": {
-                "ask": {
-                    "title": "每次先问"
-                },
-                "allow-writes": {
-                    "title": "改稿放手"
-                },
-                "auto": {
-                    "title": "拿不准再问"
-                },
                 "yolo": {
                     "title": "都放手"
+                },
+                "ask": {
+                    "title": "执行前先问"
                 }
             }
         },
         "permissionRules": {
-            "title": "说死的规矩",
-            "description": "某条命令、某处稿子是直接做、先问还是不许，从上到下第一条合上的算数"
+            "title": "审批规则",
+            "description": "“以后都允许”记在这里；从上到下，第一条合上的算数"
         },
         "modeWriteAction": {
             "title": "只是讨论、列计划时，它想动稿子",
@@ -258,13 +97,13 @@
         },
         "externalApprovalMode": {
             "title": "它们要写入时",
-            "description": "先问时会弹出来等你点头；说死的规矩照样管用",
+            "description": "先问时会弹出来等你点头",
             "choices": {
-                "ask": {
-                    "title": "每次先问"
+                "yolo": {
+                    "title": "都放手"
                 },
-                "allow-writes": {
-                    "title": "改稿放手"
+                "ask": {
+                    "title": "执行前先问"
                 }
             }
         },
@@ -315,7 +154,7 @@
         },
         "conversations": {
             "title": "聊天与派活",
-            "description": "停下之后怎么继续、派出去的活最多几件",
+            "description": "新对话的审批模式、停下之后怎么继续、派出去的活最多几件",
             "groups": {
                 "resume": {
                     "title": "聊天"
@@ -325,21 +164,10 @@
                 }
             },
             "keywords": {
+                "approval": "审批模式、松紧、动手前先问、每次先问、全部放行",
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
                 "jobs": "同时在跑的任务、后台任务、命令自动转后台"
-            }
-        },
-        "external": {
-            "title": "外部 Agent",
-            "description": "Codex、Claude Code 这类程序能不能读写作品",
-            "groups": {
-                "access": {
-                    "title": "读写权限"
-                }
-            },
-            "keywords": {
-                "calls": "允许外部 Agent 调用、外部 Agent 的写入、每次询问、放行写入、命令行、订阅"
             }
         }
     },
@@ -423,20 +251,12 @@
         },
         "approval": {
             "ask": {
-                "label": "每次先问",
-                "description": "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）"
-            },
-            "allowWrites": {
-                "label": "改稿放手",
-                "description": "修改文件无需批准，运行命令仍需批准"
+                "label": "执行前先问",
+                "description": "改文件和运行命令之前等你批准"
             },
             "yolo": {
                 "label": "都放手",
-                "description": "所有调用都无需批准，仅拒绝规则可拦截"
-            },
-            "auto": {
-                "label": "拿不准再问",
-                "description": "执行命令先交审批模型判断，判不了再问你；模型会漏判，不是安全边界"
+                "description": "读写文件、运行命令都直接做"
             },
             "why": {
                 "ruleUser": "你的规则要求询问",
@@ -446,8 +266,8 @@
                 "gate": "{{mode}}模式下只改会话自己的目录，这次调用要你批准",
                 "confirmWrites": "改用户设置总要问",
                 "rulesInvalid": "这本书的规则文件读不了，写入与执行都要问",
-                "modeAsk": "审批模式是“每次先问”",
-                "modeAllowWrites": "审批模式是“改稿放手”，运行命令要问",
+                "modeAsk": "审批模式是“执行前先问”",
+                "modeAllowWrites": "审批模式是旧档“改稿放手”，运行命令要问",
                 "reviewerEscalated": "审批模型转给你：{{reason}}",
                 "reviewerEscalatedBare": "审批模型转给你",
                 "reviewerFailed": "审批模型这次没有给出判断"
@@ -712,6 +532,7 @@
             "main": "主聊天",
             "untitled": "新聊天",
             "failed": "读不到聊天（{{code}}）。",
+            "memoryFailed": "读不到记忆（{{code}}）。",
             "renameFailed": "没改成名字（{{code}}）"
         },
         "delegates": {
@@ -914,6 +735,15 @@
         }
     },
     "settingsPages": {
+        "external": {
+            "title": "外部 Agent",
+            "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "access": "读写权限",
+            "off": "“让 Codex、Claude Code 读写作品”关着，这一项不起作用",
+            "keywords": {
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
+            }
+        },
         "codex": {
             "title": "Codex",
             "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
@@ -948,16 +778,6 @@
             "description": "那一行显示什么、按什么顺序",
             "keywords": {
                 "bar": "状态栏"
-            }
-        },
-        "permissions": {
-            "title": "动手前先问",
-            "description": "Agent 哪些事直接做、哪些先问、哪些不许",
-            "keywords": {
-                "rules": "权限规则",
-                "approval": "审批模式",
-                "modes": "每次先问、改稿放手、拿不准再问、都放手、每次询问、放行写入、自动判断、全部放行",
-                "plan": "讨论与计划模式下的写入"
             }
         },
         "profiles": {
@@ -1119,15 +939,15 @@
         "create": {
             "title": "新建岗位",
             "name": "名字",
-            "hint": "只能用小写字母、数字和连字符。文件是 user://profiles/{{name}}.profile.tsx，key 是 user.{{name}}。",
-            "hintEmpty": "只能用小写字母、数字和连字符。",
-            "confirm": "新建并打开",
-            "invalid": "名字只能用小写字母、数字和连字符，不能以连字符开头或结尾。",
-            "exists": "已经有同名的岗位了。",
+            "placeholder": "例如：校对员",
+            "confirm": "新建",
+            "empty": "先给岗位起个名字。",
+            "invalid": "名字最多 {{max}} 个字，不能换行。",
+            "exists": "已经有叫这个名字的岗位了。",
             "failed": "新建失败（{{code}}）。"
         },
         "skeleton": {
-            "description": "我写的 Profile。",
+            "description": "我写的岗位。",
             "system": "你是一位写作助手。按作者的要求工作，不确定时先问。"
         },
         "remove": {
@@ -1371,6 +1191,7 @@
         "noProject": "这个会话不属于任何作品，打不开作品里的文件。",
         "notThisProject": "这个文件不在当前打开的作品里。",
         "projectLinkNeedsProject": "这条链接指向作品里的文件，先打开那部作品。",
+        "modelFirst": "先接上模型。这段话留着，接好后放进输入框",
         "drop": "插入引用",
         "menu": "引用到对话",
         "readonly": "输入框现在不能输入，没有插入引用",
@@ -1436,6 +1257,10 @@
                 "title": "没找到 Codex",
                 "message": "装好 Codex 并登录一次，再回来重试。装在别处的，可以填写它的位置。"
             },
+            "invalid-path": {
+                "title": "自定义 Codex 路径无效",
+                "message": "设置里填的位置没有能运行的 Codex。检查路径，或还原成自动查找。"
+            },
             "not-logged-in": {
                 "title": "Codex 还没有登录",
                 "message": "在终端运行 codex login，登录后重试。"
@@ -1466,7 +1291,7 @@
             },
             "start-failed": {
                 "title": "Codex 没有启动成功",
-                "message": "重试一次；还不行就更新 Codex。"
+                "message": "重试一次；还不行就更新 Codex，自己填过程序位置的再核对一下。"
             },
             "failed": {
                 "title": "Codex 出错了",

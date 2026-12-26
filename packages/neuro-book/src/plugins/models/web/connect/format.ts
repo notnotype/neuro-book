@@ -25,3 +25,16 @@ export function readsText(text: ModelsText, contextWindow: number | null): strin
     if (contextWindow >= 1_000_000) return text("connect.model.readsMillion");
     return text("connect.model.reads", {wan: Math.max(1, Math.round(contextWindow / 10_000))});
 }
+
+/** 一次能读多少至少到千：没有这么小的模型，写成“128”的多半是想说 128K。 */
+const SMALLEST_WINDOW = 1_000;
+const LARGEST_WINDOW = 100_000_000;
+const WINDOW_UNITS: Readonly<Record<string, number>> = {"": 1, k: 1_000, m: 1_000_000, 千: 1_000, 万: 10_000};
+
+/** 用户填的“一次能读多少”换成整数：认 `128000`、`128,000`、`128K`、`1M`、`12.8万`；空的、读不懂的、小得不像话的为 null。 */
+export function parseWindow(input: string): number | null {
+    const match = /^(\d+(?:\.\d+)?)([km千万]?)$/u.exec(input.normalize("NFKC").replace(/[\s,_]/gu, "").toLowerCase().replace(/tokens?$/u, ""));
+    if (match === null) return null;
+    const value = Math.round(Number(match[1]) * WINDOW_UNITS[match[2]!]!);
+    return value >= SMALLEST_WINDOW && value <= LARGEST_WINDOW ? value : null;
+}

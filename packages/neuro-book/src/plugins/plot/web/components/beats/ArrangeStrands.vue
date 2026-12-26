@@ -3,19 +3,23 @@
  * 跨章伏笔（docs/specs/plot/chapter-arrange.md 输出 28）：画布底边一条，一条伏笔一根弦。两把尺：同轴时珠子落在章列的正中、跟着
  * 章列横滚；压缩时全书的章铺进看得见的宽。纵排没有横着的章列，只有压缩。
  *
- * 版面：标题条 34px，收起后只剩它；下面是会竖滚的弦，刻度吸在顶上。横着平移的一层（珠子、线、刻度、朱砂针）靠外面写在容器上的
- * `--sba-x` 带动，与章列同一帧；名字贴在左边不走。同轴时名字浮在弦的上方、不占宽度，否则弦就要比章列往右错；压缩时名字单独占
+ * 版面：标题条 34px，收起后只剩它；下面是会竖滚的弦，刻度吸在顶上。横着平移的一层（珠子、线、刻度、朱砂针）由 `axis-planes.ts`
+ * 带动，与章列同一帧；名字贴在左边不走。同轴时名字浮在弦的上方、不占宽度，否则弦就要比章列往右错；压缩时名字单独占
  * 左边一列。
+ *
+ * 长书有几百章、上百条伏笔：只画看得见的几行与视野附近的刻度。横滚时珠子与线的位置不变（平移的是整层），要跟着变的只有行两端的
+ * “第 N 章”、朱砂章签停不停在边上与刻度的窗口，它们没变时组件不重画。
  *
  * 键盘同脉络轴：名字按钮在 Tab 序里，上下键换行；右键进到这一行的珠子，左到头回到名字，Enter 打开。
  */
-import {computed, nextTick, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch} from "vue";
 
 import {Button, IconButton, OverlayScrollbar, SegmentedControl} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 
-import {bookAxis, coaxialAxis, strandNeighbors, strandOrder, strandRow} from "../../beats/arrange-axis";
+import {bookAxis, chaptersInView, coaxialAxis, strandNeighbors, strandOrder, strandRow} from "../../beats/arrange-axis";
 import type {ArrangeAxis, StrandBead, StrandScale} from "../../beats/arrange-axis";
+import {useAxisPlanes} from "../../beats/axis-planes";
 import type {LaneStatus} from "../../foreshadow-desk";
 import {tickStep, ticksOf} from "../../foreshadow-timeline";
 import type {LaneBead, TimelineLane} from "../../foreshadow-timeline";
@@ -60,21 +64,50 @@ const text = usePlotText();
 const NAMES_WIDE = 208;
 const NAMES_NARROW = 132;
 const PAD = 22;
+/** 一行弦的高。 */
+const ROW = 38;
+/** 至多露出四行半（样式里的 `max-height`），滚到半行时碰到六行；上下各多画几行，滚动、Tab 走到下一行时它已经在。 */
+const ROWS_SHOWN = 6;
+const ROWS_OVERSCAN = 3;
 
 const coaxial = computed(() => props.scale === "coaxial" && props.axis.horizontal);
 const names = computed(() => (props.axis.viewW < 640 ? NAMES_NARROW : NAMES_WIDE));
 const total = computed(() => Math.max(0, ...props.chapters.values()));
-const bookSpan = computed(() => ({left: names.value + PAD, right: Math.max(names.value + PAD + 1, props.axis.viewW - PAD - 6)}));
+const bookLeft = computed(() => names.value + PAD);
+const bookRight = computed(() => Math.max(bookLeft.value + 1, props.axis.viewW - PAD - 6));
+/** 单独取出来：横滚时它是同一个数组，下面的位置都不重算。 */
+const axisChapters = computed(() => props.axis.chapters);
 const axisOf = computed(() =>
-    coaxial.value ? coaxialAxis(props.axis.chapters, (id) => props.chapters.get(id)) : bookAxis(total.value, bookSpan.value.left, bookSpan.value.right),
+    coaxial.value ? coaxialAxis(axisChapters.value, (id) => props.chapters.get(id)) : bookAxis(total.value, bookLeft.value, bookRight.value),
 );
-const ordered = computed(() => strandOrder(props.lanes));
-const rows = computed(() =>
-    ordered.value.map((lane) => {
-        const row = strandRow(lane, axisOf.value);
-        return {...row, status: props.status(lane), ...(coaxial.value ? strandNeighbors(row, props.axis) : {before: null, after: null})};
-    }),
-);
+const rows = computed(() => strandOrder(props.lanes).map((lane) => strandRow(lane, axisOf.value)));
+const vPlane = useAxisPlanes(() => (coaxial.value ? -props.axis.scrollX : null));
+
+/* ---------- 只画看得见的行 ---------- */
+const rowAt = computed(() => new Map(rows.value.map((row, at) => [row.lane.id, at])));
+/** 滚到第几行。 */
+const scrolledRow = shallowRef(0);
+/** 最后聚焦或选中的那一行：滚出视野也留着，连同上下各一行。留着它，焦点不会丢，方向键接着走，抽屉收起时焦点也还得回来。 */
+const anchorLane = shallowRef<string | null>(null);
+watch(() => props.selected, (lane) => {
+    if (lane !== null) anchorLane.value = lane;
+}, {immediate: true});
+const mounted = computed((previous?: readonly number[]) => {
+    const count = rows.value.length;
+    const first = Math.min(scrolledRow.value, Math.max(0, count - ROWS_SHOWN));
+    const at = new Set<number>();
+    for (let row = first - ROWS_OVERSCAN; row < first + ROWS_SHOWN + ROWS_OVERSCAN; row += 1) at.add(row);
+    const anchor = anchorLane.value === null ? undefined : rowAt.value.get(anchorLane.value);
+    if (anchor !== undefined) for (const row of [anchor - 1, anchor, anchor + 1]) at.add(row);
+    const next = [...at].filter((row) => row >= 0 && row < count).sort((a, b) => a - b);
+    return previous !== undefined && previous.length === next.length && previous.every((row, index) => row === next[index]) ? previous : next;
+});
+const shownRows = computed(() => mounted.value.map((at) => ({...rows.value[at]!, top: at * ROW, status: props.status(rows.value[at]!.lane)})));
+/** 每一行两端写的邻珠，与 `shownRows` 一一对应；一颗都没换时交回上一份，横滚时不重画。 */
+const edges = computed((previous?: readonly ReturnType<typeof strandNeighbors>[]) => {
+    const next = shownRows.value.map((row) => (coaxial.value ? strandNeighbors(row, props.axis) : {before: null, after: null}));
+    return previous !== undefined && previous.length === next.length && previous.every((edge, at) => edge.before === next[at]!.before && edge.after === next[at]!.after) ? previous : next;
+});
 
 const nowX = computed(() => (props.now > 0 ? axisOf.value(props.now) : null));
 /** 章签的半宽：针离边不到这么多时居中的章签会被切掉一截，改成停在边上。 */
@@ -86,16 +119,18 @@ const nowEdge = computed<"before" | "after" | null>(() => {
     return nowX.value > props.axis.scrollX + props.axis.viewW - NOW_HALF ? "after" : null;
 });
 const jumpToNow = () => {
-    const chapter = props.axis.chapters.find((item) => props.chapters.get(item.id) === props.now);
+    const chapter = axisChapters.value.find((item) => props.chapters.get(item.id) === props.now);
     if (chapter !== undefined) emit("jump", chapter.id);
 };
-/** 同轴时每章一个刻度；压缩时按宽度抽稀，第一章总在。朱砂章签盖住的刻度不写数。 */
+/** 横滚到第几屏：刻度按它换窗口，一屏以内不重算。 */
+const screen = computed(() => (coaxial.value ? Math.floor(props.axis.scrollX / Math.max(1, props.axis.viewW)) : 0));
+/** 同轴时每章一个刻度，只画视野左右各一屏以内的；压缩时按宽度抽稀，第一章总在。朱砂章签盖住的刻度不写数。 */
 const ticks = computed(() => {
     const indexes = coaxial.value
-        ? props.axis.chapters.flatMap((chapter) => props.chapters.get(chapter.id) ?? [])
+        ? chaptersInView({chapters: axisChapters.value, scrollX: screen.value * props.axis.viewW, viewW: props.axis.viewW * 2}, props.axis.viewW).flatMap((chapter) => props.chapters.get(chapter.id) ?? [])
         : total.value === 0
           ? []
-          : ticksOf(1, total.value, tickStep((bookSpan.value.right - bookSpan.value.left) / Math.max(1, total.value - 1), 40));
+          : ticksOf(1, total.value, tickStep((bookRight.value - bookLeft.value) / Math.max(1, total.value - 1), 40));
     return indexes.flatMap((index) => {
         const x = axisOf.value(index);
         return x === null ? [] : [{index, x, under: nowX.value !== null && Math.abs(x - nowX.value) < 40}];
@@ -124,13 +159,31 @@ watch(coaxial, async () => {
     if (content.value !== null) playContentEnter(content.value, {y: 1});
 });
 
+const readScroll = (): void => {
+    scrolledRow.value = Math.floor((scroller.value?.scrollTop ?? 0) / ROW);
+};
+// 弦会整块卸掉再挂上（伏笔删光、重读），页面停放再回来时滚动位置也可能变而没有滚动事件：换了元素、尺寸变了都重读一次。
+const resized = new ResizeObserver(readScroll);
+watch(scroller, (element) => {
+    resized.disconnect();
+    if (element !== null) resized.observe(element);
+    readScroll();
+}, {flush: "post"});
+onBeforeUnmount(() => resized.disconnect());
+
 /* ---------- 键盘 ---------- */
-const nameButtons = (): HTMLElement[] => [...(root.value?.querySelectorAll<HTMLElement>("[data-fs-lane-name]") ?? [])];
+const nameButton = (lane: string): HTMLElement | null => root.value?.querySelector<HTMLElement>(`[data-fs-lane-id="${CSS.escape(lane)}"] [data-fs-lane-name]`) ?? null;
 const beadButtons = (row: Element | null): HTMLElement[] => [...(row?.querySelectorAll<HTMLElement>("[data-fs-bead]") ?? [])];
-const stepRow = (row: Element | null, delta: 1 | -1): void => {
-    const all = nameButtons();
-    const at = all.findIndex((el) => el.closest("[data-fs-lane]") === row);
-    all[Math.min(all.length - 1, Math.max(0, at + delta))]?.focus();
+const laneOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest<HTMLElement>("[data-fs-lane]")?.dataset["fsLaneId"] ?? null;
+const onRowFocus = (event: FocusEvent): void => {
+    anchorLane.value = laneOf(event.target) ?? anchorLane.value;
+};
+/** 按次序走，不按页面里有的行走。旁边一行总是画着的（`anchorLane`），聚焦时浏览器把它滚进来。 */
+const stepRow = (row: Element, delta: 1 | -1): void => {
+    const at = rowAt.value.get(laneOf(row) ?? "");
+    if (at === undefined) return;
+    const next = rows.value[Math.min(rows.value.length - 1, Math.max(0, at + delta))]!.lane.id;
+    nameButton(next)?.focus();
 };
 const onRowKey = (event: KeyboardEvent): void => {
     const target = event.target as HTMLElement;
@@ -153,7 +206,7 @@ const onBeadFocus = (item: StrandBead): void => {
 </script>
 
 <template>
-    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`}" @keydown="onRowKey">
+    <section ref="root" class="ast" :class="{'is-open': open, 'is-low': !open || rows.length < 2, 'is-coaxial': coaxial}" :aria-label="text('arrange.strands.title')" data-ba-strands :data-ba-strands-scale="coaxial ? 'coaxial' : 'book'" :style="{'--ast-names': `${names}px`, '--ast-row': `${ROW}px`}" @keydown="onRowKey">
         <header class="ast-head">
             <button type="button" class="ast-toggle nb-ui-focus-ring" :aria-expanded="open" data-ba-strands-toggle @click="emit('update:open', !open)">
                 <span class="i-lucide-chevron-down ast-caret" aria-hidden="true" />
@@ -173,10 +226,10 @@ const onBeadFocus = (item: StrandBead): void => {
             <div class="ast-fold__inner">
                 <div v-if="rows.length === 0" class="ast-empty" role="status" :aria-busy="loading">{{ text(loading ? "page.loading" : "timeline.empty") }}</div>
                 <div v-else ref="content" class="ast-body">
-                    <div ref="scroller" class="ast-scroll" tabindex="-1">
+                    <div ref="scroller" class="ast-scroll" tabindex="-1" @scroll.passive="readScroll">
                         <div class="ast-canvas">
                             <div class="ast-ruler">
-                                <div class="ast-plane" aria-hidden="true">
+                                <div v-plane class="ast-plane" aria-hidden="true">
                                     <span v-for="tick in ticks" :key="tick.index" class="ast-tick" :style="{left: `${tick.x}px`}">{{ tick.under ? "" : tick.index }}</span>
                                     <span v-if="nowX !== null && nowEdge === null" class="ast-now" :style="{left: `${nowX}px`}" data-ba-strands-now>{{ text("timeline.now", {index: now}) }}</span>
                                 </div>
@@ -184,24 +237,25 @@ const onBeadFocus = (item: StrandBead): void => {
                                     <span v-if="nowEdge === 'before'" class="i-lucide-arrow-left size-3" aria-hidden="true" />{{ text("timeline.now", {index: now}) }}<span v-if="nowEdge === 'after'" class="i-lucide-arrow-right size-3" aria-hidden="true" />
                                 </button>
                             </div>
-                            <div class="ast-rows">
+                            <div class="ast-rows" :style="{height: `${rows.length * ROW}px`}" @focusin="onRowFocus">
                                 <div class="ast-grid" aria-hidden="true">
-                                    <div class="ast-plane">
+                                    <div v-plane class="ast-plane">
                                         <span v-for="tick in ticks" :key="tick.index" class="ast-line" :style="{left: `${tick.x}px`}" />
                                         <span v-if="nowX !== null" class="ast-needle" :style="{left: `${nowX}px`}" />
                                     </div>
                                 </div>
                                 <div
-                                    v-for="row in rows"
+                                    v-for="(row, at) in shownRows"
                                     :key="row.lane.id"
                                     class="ast-row"
                                     :class="{'is-selected': selected === row.lane.id, 'is-dropped': row.lane.tone === 'dropped'}"
+                                    :style="{top: `${row.top}px`}"
                                     data-fs-lane
                                     :data-fs-lane-id="row.lane.id"
                                     :data-fs-tone="row.lane.tone"
                                     @click="emit('select', row.lane.id, null)"
                                 >
-                                    <div class="ast-plane">
+                                    <div v-plane class="ast-plane">
                                         <span v-if="row.solid" class="ast-solid" :class="`is-${row.lane.tone}`" :style="box(row.solid)" />
                                         <span v-if="row.tail" class="ast-tail" :class="{'is-stale': row.tail.stale}" :style="box(row.tail)" />
                                         <span v-if="row.future" class="ast-future" :style="box(row.future)" />
@@ -234,12 +288,12 @@ const onBeadFocus = (item: StrandBead): void => {
                                             <span class="ast-name__text">{{ nameOf(row.lane.id) }}</span>
                                             <span class="ast-name__status" :class="{'is-warning': row.status.warning, 'is-success': row.status.success}">{{ row.status.text }}</span>
                                         </button>
-                                        <button v-if="row.before" type="button" class="ast-off nb-ui-focus-ring-inset" :title="beadLabel(row.before.bead)" data-ba-strand-before @click.stop="jumpTo(row.before)">
-                                            <span class="i-lucide-arrow-left size-3" aria-hidden="true" />{{ text("chapter.of", {index: row.before.bead.index}) }}
+                                        <button v-if="edges[at]?.before" type="button" class="ast-off nb-ui-focus-ring-inset" :title="beadLabel(edges[at]!.before!.bead)" data-ba-strand-before @click.stop="jumpTo(edges[at]!.before!)">
+                                            <span class="i-lucide-arrow-left size-3" aria-hidden="true" />{{ text("chapter.of", {index: edges[at]!.before!.bead.index}) }}
                                         </button>
                                     </div>
-                                    <button v-if="row.after" type="button" class="ast-off ast-off--after nb-ui-focus-ring-inset" :title="beadLabel(row.after.bead)" data-ba-strand-after @click.stop="jumpTo(row.after)">
-                                        {{ text("chapter.of", {index: row.after.bead.index}) }}<span class="i-lucide-arrow-right size-3" aria-hidden="true" />
+                                    <button v-if="edges[at]?.after" type="button" class="ast-off ast-off--after nb-ui-focus-ring-inset" :title="beadLabel(edges[at]!.after!.bead)" data-ba-strand-after @click.stop="jumpTo(edges[at]!.after!)">
+                                        {{ text("chapter.of", {index: edges[at]!.after!.bead.index}) }}<span class="i-lucide-arrow-right size-3" aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
@@ -255,7 +309,6 @@ const onBeadFocus = (item: StrandBead): void => {
 <style scoped>
 .ast {
     --ast-now: var(--status-danger);
-    --ast-row: 38px;
     /* 弦离行顶多远：同轴时名字浮在弦上方，弦靠下；压缩时名字在左边一列，弦居中。 */
     --ast-y: 19px;
     /* 工作台右下角收着写作搭子时，贴右边的东西往里让出它的宽。 */
@@ -383,9 +436,6 @@ const onBeadFocus = (item: StrandBead): void => {
     position: absolute;
     inset: 0;
 }
-.ast.is-coaxial .ast-plane {
-    transform: translateX(var(--sba-x, 0));
-}
 
 .ast-ruler {
     position: sticky;
@@ -457,7 +507,9 @@ const onBeadFocus = (item: StrandBead): void => {
 }
 
 .ast-row {
-    position: relative;
+    position: absolute;
+    left: 0;
+    right: 0;
     height: var(--ast-row);
     overflow: hidden;
     cursor: pointer;

@@ -9,7 +9,7 @@ import {compareIds} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS} from "../../shared/declarations";
 import {addRow, chapter, end, PlotWorld, setSub} from "../../testing/world";
-import {mainCharacters, secretsTable} from "./secrets";
+import {defaultPeople, mainCharacters, secretsTable} from "./secrets";
 
 const CHAPTERS = ["ch1", "ch2", "ch3"];
 
@@ -37,7 +37,7 @@ function world() {
 
 describe("保密表（输出 14）", () => {
     test("行按主体在条目树里的顺序、再按名字；点名的人各自的程度；没点名的知道、信错、怀疑、忘了的进别的人", () => {
-        const {w, xia, jin, hui, committee, prisoned, brother, alive, loose} = world();
+        const {w, xia, parents, jin, hui, committee, prisoned, brother, alive, loose} = world();
         const table = secretsTable(w.view(), "actual", end("ch2"), [xia, jin]);
         expect(table.rows.map((row) => row.point)).toEqual([loose, brother, prisoned, alive]);
         const byPoint = Object.fromEntries(table.rows.map((row) => [row.point, row]));
@@ -45,7 +45,20 @@ describe("保密表（输出 14）", () => {
         expect(byPoint[brother]!.others).toEqual([{person: hui, degree: "knows"}]);
         expect(byPoint[loose]!.others).toEqual([{person: hui, degree: "forgot"}]);
         expect(byPoint[alive]!).toMatchObject({secrecy: "topSecret", others: [{person: committee, degree: "suspects"}], othersTotal: 1});
-        expect(table.candidates).toEqual([xia, jin, hui, committee].sort());
+        expect(table.candidates).toEqual([xia, parents, jin, hui, committee].sort());
+    });
+
+    test("还没有人记过知情：候选仍是出场的全部人物与组织，缺省点名人物在组织前；还没出场的不列", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const org = w.person("安委会", {type: "组织"});
+        const ye = w.person("夜莺");
+        const ch3 = w.change(chapter("ch3"), {});
+        const later = w.person("后来的人", {appears: {kind: "before", change: ch3}});
+        w.point("塔顶的钥匙", ye);
+        const table = secretsTable(w.view(), "actual", end("ch1"), []);
+        expect(table.candidates).toEqual([org, ye].sort());
+        expect(defaultPeople(w.view(), end("ch1"), "actual", table)).toEqual([ye, org]);
+        expect(secretsTable(w.view(), "actual", end("ch3"), []).candidates).toEqual([org, ye, later].sort());
     });
 
     test("点名的人每一次变化都记着是哪一拍、在哪一章；只到读取位置为止；读者问题照条目写的给", () => {

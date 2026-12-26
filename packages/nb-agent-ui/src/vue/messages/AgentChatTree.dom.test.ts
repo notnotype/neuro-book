@@ -7,7 +7,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {nextTick} from "vue";
 
-import type {AgentWorkView, MessagesChat, MessagesChatTree, MessagesContactSection, MessagesTreeAction} from "../../types";
+import type {AgentWorkView, MessagesChat, MessagesChatTree, MessagesContactSection, MessagesMemoryList, MessagesTreeAction} from "../../types";
 import AgentChatTree from "./AgentChatTree.vue";
 import AgentMessagesList from "./AgentMessagesList.vue";
 
@@ -19,7 +19,7 @@ const NOW = Date.parse("2026-12-20T10:00:00Z");
 const work = (id: string, state: AgentWorkView["state"]): AgentWorkView => ({id, title: `活 ${id}`, state, line: "", time: "2 分钟前"});
 const chat = (sessionId: string, patch: Partial<MessagesChat> = {}): MessagesChat => ({sessionId, main: false, title: sessionId, at: NOW - 60_000, unread: 0, activity: "idle", unavailable: null, works: [], open: false, ...patch});
 const MAIN = chat("main", {main: true, title: "主聊天", unread: 3, works: [work("a", "run"), work("b", "done")]});
-const tree = (patch: Partial<MessagesChatTree> = {}): MessagesChatTree => ({open: true, state: {kind: "ready"}, chats: [MAIN, chat("side", {title: "第二卷大纲", unread: 2})], creating: false, problem: null, files: {open: false, attention: null}, ...patch});
+const tree = (patch: Partial<MessagesChatTree> = {}): MessagesChatTree => ({open: true, state: {kind: "ready"}, chats: [MAIN, chat("side", {title: "第二卷大纲", unread: 2})], creating: false, problem: null, files: {open: false, attention: null, memory: {open: false, state: {kind: "loading"}}}, ...patch});
 
 function mountTree(initial: MessagesChatTree, selectedSession: string | null = "side") {
     return mount(AgentChatTree, {props: {name: "星璃", tree: initial, selectedSession, now: NOW, locale: "zh-CN"}, attachTo: document.body});
@@ -44,6 +44,22 @@ describe("AgentChatTree 列出什么", () => {
         expect(view.get("[data-chat='side']").attributes("data-chat-unread")).toBe("");
         expect(view.get("[data-chat='side']").text()).not.toContain("87");
         expect(view.findAll("[aria-current]").map((row) => row.attributes("data-chat"))).toEqual(["side"]);
+    });
+
+    it("记忆就地展开：每份一行点了打开它，最下面到资源管理器；一份都没有时写出来；读不到写原因、能重试", async () => {
+        const files = (state: MessagesMemoryList["state"]): Partial<MessagesChatTree> => ({files: {open: true, attention: null, memory: {open: true, state}}});
+        const view = mountTree(tree(files({kind: "ready", files: ["偏好.md", "第一卷/伏笔.md"]})));
+        await flushPromises();
+        await view.get("[data-tree-memory='第一卷/伏笔.md']").trigger("click");
+        await view.get("[data-tree-memory-reveal]").trigger("click");
+        await view.get("[data-tree-file='memory']").trigger("click");
+        expect(actionsOf(view)).toEqual([{type: "memory.open", path: "第一卷/伏笔.md"}, {type: "files.open", file: "memory"}, {type: "memory.toggle", open: false}]);
+        await view.setProps({tree: tree(files({kind: "ready", files: []}))});
+        expect(view.get("[data-tree-memory-empty]").text()).toBe("还没有记忆");
+        await view.setProps({tree: tree(files({kind: "failed", message: "读不到记忆"}))});
+        expect(view.get("[data-tree-memory-failed]").text()).toContain("读不到记忆");
+        await view.get("[data-tree-memory-failed] button").trigger("click");
+        expect(actionsOf(view).at(-1)).toEqual({type: "memory.retry"});
     });
 
     it("派出去的活展开后全部列出，在跑的能停、做完的没有停", async () => {

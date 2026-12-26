@@ -22,8 +22,9 @@ import type {
     StoryChange,
     TellingItem,
 } from "@notnotype/nb-canon/schema";
-import {GREGORIAN, type Calendar, type DateParts, type Statement} from "@notnotype/nb-time";
+import {calendarSummary, type Calendar, type DayOne, type FuzzyTable, type Statement} from "@notnotype/nb-time";
 
+import {calendarAnswerOf} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonOutputs, CanonResult, EntriesItem} from "nbook/plugins/canon/shared/contracts";
 
 import {beatSceneIdOf, discardedBeatIds, tellingPerspectiveIdOf} from "../../core/beats/checks";
@@ -76,7 +77,9 @@ export interface WorldBeatsSnapshot {
     readonly entries: readonly WorldEntrySummary[];
     readonly entryById: ReadonlyMap<string, WorldEntrySummary>;
     readonly calendar: Calendar;
-    readonly dayOne?: DateParts;
+    readonly dayOne?: DayOne;
+    /** 作品的模糊词表（“几天”“不久”各是多久，“约”放宽多少）。 */
+    readonly fuzzy: FuzzyTable;
     readonly placement: CanvasPlacementData;
 }
 
@@ -153,6 +156,8 @@ export async function fetchWorldBeatsSnapshot(
             labelsRes,
             decisionsRes,
             entriesRes,
+            // 历法读不到就整个不给：拿内置历法顶上，自定义历法的作品会算出错的日子，还像是对的
+            calendarRes,
         ].find((res) => !res.ok);
         if (firstFailure && !firstFailure.ok) {
             if (firstFailure.failure.code === "cursor-stale" && attempt === 0) continue;
@@ -160,7 +165,7 @@ export async function fetchWorldBeatsSnapshot(
         }
         if (
             !statusRes.ok || !linesRes.ok || !chaptersRes.ok || !changesRes.ok || !tellingsRes.ok
-            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !decisionsRes.ok || !entriesRes.ok
+            || !scenesRes.ok || !perspectivesRes.ok || !labelsRes.ok || !decisionsRes.ok || !entriesRes.ok || !calendarRes.ok
         ) {
             return {ok: false, failure: {code: "read-failed"}};
         }
@@ -187,9 +192,10 @@ export async function fetchWorldBeatsSnapshot(
         }));
         const entryById = new Map(entries.map((entry) => [entry.id, entry] as const));
 
-        const calendarAnswer = calendarRes.ok ? (calendarRes.value.answer as {readonly calendar?: Calendar; readonly dayOne?: DateParts}) : null;
-        const calendar = calendarAnswer?.calendar ?? GREGORIAN;
-        const dayOne = calendarAnswer?.dayOne;
+        const calendarAnswer = calendarAnswerOf(calendarRes.value.answer);
+        if (calendarAnswer === null) return {ok: false, failure: {code: "read-failed"}};
+        const {calendar, dayOne} = calendarAnswer;
+        const fuzzy: FuzzyTable = {words: calendarAnswer.words, approx: calendarAnswer.approx};
         const placement = placementRes.ok ? placementRes.value.placement : emptyCanvasPlacement();
 
         const stamp: ReadStamp = {
@@ -217,11 +223,17 @@ export async function fetchWorldBeatsSnapshot(
                 entryById,
                 calendar,
                 ...(dayOne === undefined ? {} : {dayOne}),
+                fuzzy,
                 placement,
             },
         };
     }
     return {ok: false, failure: {code: "cursor-stale"}};
+}
+
+/** 作品历法的简表（`calendar` 查询的回答）：给 `core/beats/` 换算一天多长、各月几天。 */
+function calendarSummaryOf(snapshot: WorldBeatsSnapshot) {
+    return {kind: "calendar" as const, ...calendarSummary(snapshot.calendar, snapshot.fuzzy)};
 }
 
 /** 构造线的祖先链（含本线），以及每条祖先线被切口截断的最大先后键。 */
@@ -301,20 +313,7 @@ export function createBrowserCanonReadView(snapshot: WorldBeatsSnapshot, line = 
             stamp: snapshot.stamp,
             line: lineId,
             chapters,
-            lines: () => snapshot.lines.map((item) => ({
-                id: item.id,
-                name: item.name,
-                parent: item.parent,
-                fork: item.fork,
-                type: item.type as "rewind" | "branch",
-                ...(item.who === undefined ? {} : {who: item.who}),
-                cut: item.cut,
-                ...(item.trigger === undefined ? {} : {trigger: item.trigger}),
-                exists: item.exists,
-                unbuildable: item.unbuildable,
-                built: item.built,
-                resident: item.resident,
-            })),
+            lines: () => snapshot.lines,
             onLine: (target: string) => {
                 if (target === MAIN_LINE || linesById.has(target)) return makeView(target);
                 return {code: "line-not-found"};
@@ -387,7 +386,8 @@ export function createBrowserCanonReadView(snapshot: WorldBeatsSnapshot, line = 
             eventKey: () => null,
             compareKeys: () => 0,
             chapterLines: () => [{line: lineId}],
-            time: () => ({kind: "calendar"}),
+            // 组合函数只问历法（一天多长、各月几天）；别的时间查询在浏览器里没有网络可答
+            time: () => calendarSummaryOf(snapshot),
             render: () => null,
         } as unknown as CanonReadView;
 
@@ -722,7 +722,9 @@ export function projectToBeatState(
         time: {
             calendar: snapshot.calendar,
             ...(snapshot.dayOne === undefined ? {} : {dayOne: snapshot.dayOne}),
+            fuzzy: snapshot.fuzzy,
         },
+        entryNames: new Map(snapshot.entries.map((entry) => [entry.id, entry.name] as const)),
         ...(linePlacement.crossOrder.length > 0 ? {crossOrder: linePlacement.crossOrder} : {}),
         ...(dismissedPairs.length > 0 ? {noSuggestPairs: dismissedPairs} : {}),
     };
@@ -776,6 +778,8 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             if (params?.reason === "has-written-telling") return bt("thisChapterHasTellingsAlready");
             return bt("thisChapterAlreadyHasProseOr");
         }
+        case "name-too-long":
+            return bt("theNameIsTooLong");
         case "volume-not-empty":
             return bt("thisVolumeStillHasChaptersSo");
         case "perspective-in-use": {
@@ -814,12 +818,17 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return bt("thisChangeIsTooLargeFor");
         case "line-ended":
             return bt("thisWorldLineHasEndedNothing");
+        case "line-taken":
+            return bt("thisWorldLineWasJustCreated");
+        case "line-not-found":
+            return bt("thisWorldLineIsGone");
         case "has-dependents":
             return bt("laterRevisionsDependOnThisChange");
         case "invalid-input": {
             if (params?.field === "text") return bt("theSentenceCantBeEmptyOr");
             if (params?.field === "description") return bt("theDescriptionCantBeLongerThan");
             if (params?.field === "name") return bt("theNameCantBeEmptyOr");
+            if (params?.field === "endAt") return bt("pickTheBeatItEndsAt");
             return bt("theInputIsntValid");
         }
         default: {

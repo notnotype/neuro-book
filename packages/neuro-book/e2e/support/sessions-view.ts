@@ -25,9 +25,9 @@ export const sessionMark = (page: Page, id: string, attribute: "data-explorer-cu
     return sessionsView(page).locator(`${row}[${attribute}], ${row} [${attribute}]`);
 };
 
-/** 画出来的会话行的 id，自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
+/** 画出来的会话行的 id，自上而下，不含“子会话”分组行（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
 export const shownSessions = (page: Page): Promise<string[]> => sessionsView(page).locator("[data-explorer-row]").evaluateAll((rows) => rows
-    .filter((row) => /^sessions:\/\/[^/]+$/u.test(row.getAttribute("data-explorer-row") ?? ""))
+    .filter((row) => /^sessions:\/\/[^/#]+$/u.test(row.getAttribute("data-explorer-row") ?? ""))
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
     .map((row) => (row.getAttribute("data-explorer-row") as string).slice("sessions://".length)));
 

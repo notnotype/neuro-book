@@ -2,7 +2,7 @@
 import {FloatingWindow, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
-import {USER_PROFILE_NAME} from "../../shared/profile-tools";
+import {PROFILE_TITLE_MAX, profileTitle} from "../../shared/profile-tools";
 import {useAgentPageText} from "../text";
 
 /** 新建用户级 Profile 的对话框（同名 .md）。 */
@@ -30,20 +30,24 @@ watch(() => props.open, (open) => {
 // 提交之后才知道的错：字段得到焦点（ui-development-spec.md 的表单校验）。
 const field = ref<HTMLElement | null>(null);
 watch(() => props.status, (status) => {
-    if (status !== "") void nextTick(() => field.value?.querySelector("input")?.focus());
+    if (status !== "") focusField();
 });
+function focusField(): void {
+    void nextTick(() => field.value?.querySelector("input")?.focus());
+}
 
-const trimmed = computed(() => name.value.trim());
-const valid = computed(() => USER_PROFILE_NAME.test(trimmed.value));
-const invalid = computed(() => trimmed.value !== "" && !valid.value);
-const hint = computed(() => (valid.value ? text("profiles.create.hint", {name: trimmed.value}) : text("profiles.create.hintEmpty")));
+const title = computed(() => profileTitle(name.value));
 // 打字途中不报错：提交过一次之后才标红，同表单校验的时机。
-const error = computed(() => (invalid.value && attempted.value ? text("profiles.create.invalid") : ""));
+const error = computed(() => {
+    if (title.value !== null || !attempted.value) return "";
+    return name.value.trim() === "" ? text("profiles.create.empty") : text("profiles.create.invalid", {max: PROFILE_TITLE_MAX});
+});
 
 function submit(): void {
     if (props.busy) return;
     attempted.value = true;
-    if (valid.value) emit("create", trimmed.value);
+    if (title.value !== null) emit("create", title.value);
+    else focusField();
 }
 </script>
 
@@ -62,8 +66,8 @@ function submit(): void {
         @confirm="submit"
     >
         <div ref="field">
-            <Field :label="text('profiles.create.name')" :description="hint" :error="error || status">
-                <Input v-model="name" size="sm" autofocus data-profile-new-name @update:model-value="emit('edit')" @keydown.enter.prevent="submit" />
+            <Field :label="text('profiles.create.name')" :error="error || status">
+                <Input v-model="name" size="sm" autofocus :placeholder="text('profiles.create.placeholder')" data-profile-new-name @update:model-value="emit('edit')" @keydown.enter.prevent="submit" />
             </Field>
         </div>
     </FloatingWindow>

@@ -151,15 +151,11 @@ describe("哪些调用到不了模型（输出 19）", () => {
         expect(reviewPrompts()).toHaveLength(2);
     });
 
-    test("用户设置的写一律问用户：模型放行不了", async () => {
+    test("写用户设置不另问用户：同别处的写一样交审批模型（permissions.md 输出 7）", async () => {
         const session = await open();
-        endpoint.script({tool: "write", args: {path: "user://notes.md", content: "x"}});
-        void send(session, "记一下");
-        const request = await askedRequest(session);
-        expect(request.reason).toBeUndefined();
-        expect(request.cause).toEqual({kind: "confirm-writes"});
-        expect(request.remember).toBe(false);
-        expect(reviewPrompts()).toHaveLength(0);
+        endpoint.script({tool: "write", args: {path: "user://notes.md", content: "x"}}, allow, "好");
+        await session.waitRun(await send(session, "记一下"));
+        expect(await approvals(session)).toEqual([{by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}}]);
     });
 
     test("验收 11：宿主写的子目录不是自有目录，要问审批模型；模型放行了，写照样被资源层拒绝", async () => {

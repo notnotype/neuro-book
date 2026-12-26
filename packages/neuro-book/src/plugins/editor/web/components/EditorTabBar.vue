@@ -45,7 +45,7 @@ const props = withDefaults(defineProps<{
     pinnedLabel: string;
     /** 行尾列出全部标签的按钮的名称。 */
     allTabsLabel: string;
-    /** 多行（设置 `wrapTabs`）：固定标签单独一行，普通标签放不下时换行；否则固定一行，放不下时横向滚动。 */
+    /** 多行（设置 `wrapTabs`）：固定标签排在最前，普通标签接着排，放不下时换行；否则固定一行，放不下时横向滚动。 */
     wrap?: boolean;
     /** 这一组是活动组：它的活动标签名字加粗、页面图标用强调色。 */
     groupActive?: boolean;
@@ -112,9 +112,14 @@ watch(() => JSON.stringify([row.layout.value.pinsStay, row.layout.value.overflow
     if (!props.wrap && row.layout.value.slack === 0 && active.value !== null) bar.value?.reveal(active.value);
 }, {flush: "post"});
 
+/** 多行时标签区的高度封顶在 3 行，换了次序（固定、取消固定、拖动）选中的那张可能落到看不见的行里，尺寸却没变：滚回来。 */
+watch(() => (props.wrap ? props.tabs.map((tab) => tab.id).join("\n") : null), (order) => {
+    if (order !== null && active.value !== null) bar.value?.reveal(active.value);
+}, {flush: "post"});
+
 /** 固定的在前、普通的在后；没有固定标签时不留空的一段。 */
 const partitions = computed(() => {
-    const normal = {id: "normal", layout: props.wrap ? "wrap" as const : "scroll" as const};
+    const normal = {id: "normal", layout: "scroll" as const};
     return props.tabs.some((tab) => tab.pinned) ? [{id: "pinned", layout: "scroll" as const}, normal] : [normal];
 });
 
@@ -151,6 +156,7 @@ function pick(key: string): void {
         :class="wrap ? 'editor-tabs--rows' : 'editor-tabs--line'"
         :style="wrap ? undefined : {'--editor-tab-slack': `${String(row.layout.value.slack)}px`}"
         :partitions="partitions"
+        :flow="wrap"
         :width-of="widthOf"
         animate-moves
         :items="items"
@@ -235,7 +241,8 @@ function pick(key: string): void {
     min-height: 0;
 }
 
-/* 行首行尾也给选中那张的两脚留位。 */
+/* 行首行尾也给选中那张的两脚留位；多行时分区没有盒子，留白写在标签区上。 */
+.editor-tabs--rows :deep(.nb-tab-strip__list),
 .editor-tabs :deep(.nb-tab-strip__row) {
     padding-inline: 20px;
 }
@@ -307,7 +314,7 @@ function pick(key: string): void {
     overflow: visible;
 }
 
-/* 还有没露出来的标签：那一侧渐隐；多行时是固定标签那一行。 */
+/* 还有没露出来的标签：那一侧渐隐。 */
 .editor-tabs :deep([data-scroll-start]) {
     mask-image: linear-gradient(to right, transparent, #000 var(--editor-tab-fade));
 }

@@ -1,7 +1,7 @@
 /**
  * 服务端的统计：攒批、写者队列、读与清除（docs/specs/stats/local.md）。服务端入口（`plugin.ts`）建一个，激活期间一直在。
  *
- * - 记数调用只改内存：按“本机日、声明者、指标、标签”累加，第一笔进来后 5 秒写一次，入口停止时写最后一次。项目子进程与窗口的送数端
+ * - 记数调用只改内存：按“本机日、声明者、指标、标签”累加，第一笔进来后 5 秒写一次（有每日数值时至多等半秒，写作者等着看字数），入口停止时写最后一次。项目子进程与窗口的送数端
  *   送来的批（`acceptBatch`）同样进这份累加，按每条带来的日期归日。
  * - 一个写者队列：写一批、读、清除都排在它上面，一个接一个执行。读因此看到的是排在它前面的写入完成之后的样子；清除与写不交错，
  *   清除时还在内存里攒着的那一批直接丢掉（它开始攒的时刻早于清除，按“清除屏障”拒收）。
@@ -21,6 +21,8 @@ import type {Clearing, DayValue, MetaValue, PluginDayBatch} from "./records";
 
 /** 两次写入之间最多攒多久（stats/local.md“状态与转换”：异常退出时至多丢 5 秒内的）。 */
 export const FLUSH_DELAY_MS = 5000;
+/** 攒着的有每日数值时最多攒多久。 */
+export const DAILY_FLUSH_DELAY_MS = 500;
 
 export interface StatsEngineOptions {
     /** 服务端入口自己的 Storage 门面：两种记录的 owner 都是 `nbook.stats`。 */
@@ -60,6 +62,9 @@ export class StatsEngine {
     /** 本机日 → 声明者 → 攒着的数。 */
     #batch = new Map<LocalDay, Map<string, PluginDayBatch>>();
     #cancelFlush: (() => void) | null = null;
+    /** 排着的那次写入是按每日数值的短间隔排的：之后的记数不再重排。 */
+    #flushDaily = false;
+    readonly #dailyListeners = new Set<() => void>();
     #queue: Promise<void> = Promise.resolve();
     #metaHandle: RecordHandle<MetaValue> | null = null;
     /** 最近一次读到或写下的 `stats.meta`；写入结果不明时清掉，下次重读。只有队列上的任务读写它。 */
@@ -217,10 +222,31 @@ export class StatsEngine {
         const by = resolved.value;
         labels.set(at, kind === "daily" ? by : Math.min((labels.get(at) ?? 0) + by, Number.MAX_SAFE_INTEGER));
         entry.calls += calls;
-        this.#cancelFlush ??= this.#clock.schedule(() => {
+        if (kind === "daily" && !this.#flushDaily) {
+            this.#flushDaily = true;
+            this.#cancelFlush?.();
+            this.#cancelFlush = this.#scheduleFlush(DAILY_FLUSH_DELAY_MS);
+        } else {
+            this.#cancelFlush ??= this.#scheduleFlush(FLUSH_DELAY_MS);
+        }
+    }
+
+    #scheduleFlush(delay: number): () => void {
+        return this.#clock.schedule(() => {
             this.#cancelFlush = null;
+            this.#flushDaily = false;
             void this.#enqueue(() => this.#flush());
-        }, FLUSH_DELAY_MS);
+        }, delay);
+    }
+
+    /** 每日数值写下了一批、或统计被清除之后回调；返回退订函数。回调时读已经读得到新的数。 */
+    onDailyChanged(listener: () => void): () => void {
+        this.#dailyListeners.add(listener);
+        return () => void this.#dailyListeners.delete(listener);
+    }
+
+    #notifyDaily(): void {
+        for (const listener of this.#dailyListeners) listener();
     }
 
     /** 一次记数落在哪一天、哪个标签、加多少；该丢弃时为 null（stats/local.md 输入的取值、输出 2）。 */
@@ -306,6 +332,7 @@ export class StatsEngine {
             this.#state = "available";
             this.#report("info", "stats.recovered", "stats storage is writable again");
         }
+        if ([...batch.values()].some((entries) => [...entries.values()].some((entry) => entry.daily.size > 0))) this.#notifyDaily();
     }
 
     #degrade(event: string, message: string, failure: Failed, lost: number): void {
@@ -427,6 +454,7 @@ export class StatsEngine {
             const finished = await this.#finishClearing(saved.value.clearing);
             if (!finished.ok) return unavailable(finished);
         }
+        this.#notifyDaily();
         return {ok: true, clearedAt};
     }
 

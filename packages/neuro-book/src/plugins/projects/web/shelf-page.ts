@@ -70,6 +70,8 @@ export type ProjectCoverChange = {readonly kind: "keep"} | {readonly kind: "set"
 export interface LibraryInfo {
     readonly path: string;
     readonly source: "setting" | "default";
+    /** 在应用的状态目录里：新建一定会失败。 */
+    readonly insideStateRoot?: true;
 }
 
 export type {BrowseListing, BrowseOutcome} from "./browse";

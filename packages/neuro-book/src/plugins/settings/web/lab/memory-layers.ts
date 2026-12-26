@@ -15,7 +15,7 @@ import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {LayerLink} from "nbook/plugins/settings/shared/instance";
 import {editLayerText, parseLayerText} from "nbook/plugins/settings/shared/layer-text";
 import {expectationHolds, sameContent, userEditProblem, writeProblem} from "nbook/plugins/settings/shared/layers";
-import type {DeclaredSetting, LayerContent, LayerEdit, LayerProblem, LayerSnapshot, LayerWriteResult} from "nbook/plugins/settings/shared/layers";
+import type {DeclaredSetting, KeyedEdit, LayerContent, LayerEdit, LayerProblem, LayerSnapshot, LayerWriteResult} from "nbook/plugins/settings/shared/layers";
 import type {LayerEditor, LayerFile} from "nbook/plugins/settings/shared/remote-link";
 import type {WindowConnection, WindowConnectionState} from "nbook/shared/host";
 import {freezeJson} from "nbook/shared/settings";
@@ -163,18 +163,24 @@ export function memoryLayer(options: MemoryLayerOptions): MemoryLayer {
         for (const watcher of [...watchers]) watcher(revisionOf(text));
     };
 
-    const apply = (key: string, edit: LayerEdit, problem: {readonly code: SettingsFailure; readonly detail: string} | null): LayerWriteResult => {
+    const apply = (key: string, edit: LayerEdit, problem: {readonly code: SettingsFailure; readonly detail: string} | null): LayerWriteResult => applyAll([{key, edit}], problem);
+
+    const applyAll = (edits: readonly KeyedEdit[], problem: {readonly code: SettingsFailure; readonly detail: string} | null): LayerWriteResult => {
         if (unreachable) return {ok: false, code: "unavailable", detail: "内存层已断开"};
         if (problem !== null) return {ok: false, ...problem};
         if (invalid !== null) return {ok: false, code: "layer-invalid", detail: `配置文件当前无效：${invalid}`};
         if (failure !== null) return {ok: false, code: failure, detail: "场景让写入失败"};
-        if (!expectationHolds(edit.expect, values, key)) return {ok: false, code: "conflict", detail: `配置项 ${key} 的当前值不是期望的值`};
+        for (const {key, edit} of edits) if (!expectationHolds(edit.expect, values, key)) return {ok: false, code: "conflict", detail: `配置项 ${key} 的当前值不是期望的值`};
         const next = {...values};
-        if (edit.kind === "set") next[key] = edit.value;
-        else delete next[key];
+        let written: string | null = text;
+        for (const {key, edit} of edits) {
+            if (edit.kind === "set") next[key] = edit.value;
+            else delete next[key];
+            const edited: ReturnType<typeof editLayerText> | null = written === null ? null : editLayerText(written, key, edit);
+            written = edited?.ok === true ? edited.text : null;
+        }
         values = freezeJson(next);
-        const edited = editLayerText(text, key, edit);
-        changeText(edited.ok ? edited.text : textOf(values));
+        changeText(written ?? textOf(values));
         exists = true;
         return {ok: true, snapshot: publish()};
     };
@@ -200,6 +206,10 @@ export function memoryLayer(options: MemoryLayerOptions): MemoryLayer {
                 return {ok: true, release: () => void subscribers.delete(subscriber)};
             },
             write: async (consumer: ConsumerIdentity, key, edit) => apply(key, edit, writeProblem(consumer.plugin, key, options.declarations.get(key), edit, options.layer)),
+            writeAll: async (consumer: ConsumerIdentity, edits) => {
+                const problem = edits.map(({key, edit}) => writeProblem(consumer.plugin, key, options.declarations.get(key), edit, options.layer)).find((item) => item !== null) ?? null;
+                return applyAll(edits, problem);
+            },
         },
         editor: {
             edit: async (key, edit) => apply(key, edit, userEditProblem(key, options.declarations.get(key), edit, options.layer)),

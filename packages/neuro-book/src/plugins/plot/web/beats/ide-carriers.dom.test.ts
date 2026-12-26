@@ -152,12 +152,13 @@ async function seedBeats(other: Awaited<ReturnType<CanonNodeWorld["window"]>>) {
 }
 
 describe("活页夹章节地址解析", () => {
-    it("正确解析活页夹章节路径并拒绝普通文件或子目录路径", () => {
+    it("解析活页夹里的章节文件，挪进子文件夹的也认；拒绝别的文件", () => {
         expect(parseBinderChapterId("project://manuscripts.binder/00001-好哥哥真难当.md")).toBe("1");
         expect(parseBinderChapterId("project://manuscripts.binder/00012-钟楼.md")).toBe("12");
         expect(parseBinderChapterId("project://manuscripts.binder/binder.xml")).toBeNull();
         expect(parseBinderChapterId("project://notes/00001-草稿.md")).toBeNull();
-        expect(parseBinderChapterId("project://manuscripts.binder/sub/00001-嵌套.md")).toBeNull();
+        expect(parseBinderChapterId("project://manuscripts.binder/sub/00001-嵌套.md")).toBe("1");
+        expect(parseBinderChapterId("project://manuscripts.binder/00001-目录/草稿.md")).toBeNull();
         expect(parseBinderChapterId("")).toBeNull();
         expect(firstBinderChapterId(["project://notes/a.md", "project://manuscripts.binder/00003-第三章.md"])).toBe("3");
     });
@@ -413,6 +414,22 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(wrapper.find("[data-cheat-misbelief]").text()).toContain("哥哥那几年只是不想回家");
         await wrapper.find("[data-cheat-open-secrets]").trigger("click");
         expect(openSecretsCalls).toBe(1);
+
+        // 换成一个人的眼睛：不在场的也能选，只列他一个，不知道的事也列出来。
+        const xiaId = seeded["tmp:xia"]!;
+        const choose = async (label: string): Promise<void> => {
+            const trigger = wrapper.get("[data-cheat-actor]").element as HTMLElement;
+            trigger.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            trigger.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+            await waitUntil(`菜单里有${label}`, () => [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].some((item) => item.textContent?.trim() === label));
+            [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((item) => item.textContent?.trim() === label)!.click();
+        };
+        await choose("星瑕");
+        await waitUntil("只剩星瑕", () => wrapper.findAll("[data-cheat-stage-person]").map((item) => item.attributes("data-cheat-stage-person")).join() === xiaId, {timeoutMs: 12_000});
+        expect(wrapper.get("[data-cheat-stage-item]").attributes("data-cheat-stage-degree")).toBe("unaware");
+        expect(wrapper.get("[data-cheat-actor]").text()).toBe("星瑕");
+        await choose("在场的人");
+        await waitUntil("在场的人回来", () => wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists(), {timeoutMs: 12_000});
     });
 });
 

@@ -1,7 +1,7 @@
 /** 旧格式世界的转换（docs/specs/canon/conversion.md 验收 1 到 6）。样本由 v0.20.1 的代码真实写出，转换后用产品的世界宿主打开核对。 */
 
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
-import {appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
+import {appendFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {changeLine} from "@notnotype/nb-canon";
@@ -14,7 +14,7 @@ import {applyRevision, emptyState} from "./format2";
 import type {OldRevision, OldState} from "./format2";
 import {convertWorld, ConvertFailure} from "./index";
 import type {ConvertResult} from "./index";
-import {diskFiles} from "./store";
+import {createDiskFiles, diskFiles} from "./store";
 import type {ConvertFiles} from "./store";
 import {logBytes, logDir, oldReadings, openState, placeSample, withWorld} from "./testing/worlds";
 import type {OldView, SampleName} from "./testing/worlds";
@@ -920,6 +920,33 @@ describe("不能转换时说明原因，日志不动", () => {
         await convertWorld(root);
         await rename(join(root, "binder.bak"), join(root, "manuscripts.binder", "binder.xml"));
         await withWorld(root, async (_service, world) => expect(await differences("in-place", world())).toEqual({}));
+    });
+});
+
+describe("Windows：目录打得开、不能同步", () => {
+    /** 目录的 fsync 报 EPERM；`failing` 时普通文件的 fsync 也失败。 */
+    const windows = (failing: boolean): ConvertFiles => createDiskFiles({platform: "win32", open: async (path, flags, mode) => {
+        const handle = await open(path, flags, mode);
+        const sync = handle.sync.bind(handle);
+        handle.sync = async () => {
+            if ((await handle.stat()).isDirectory()) throw new Error("EPERM: operation not permitted, fsync");
+            if (failing) throw new Error("EIO: i/o error, fsync");
+            await sync();
+        };
+        return handle;
+    }});
+
+    test("转换照样完成，世界打得开", async () => {
+        const root = await segmented();
+        expect((await convertWorld(root, {files: windows(false)})).state).toBe("converted");
+        expect(await openState(root)).toBe("writable");
+    });
+
+    test("文件落不了盘仍然是写入失败，日志原样", async () => {
+        const root = await segmented();
+        const before = await logBytes(root);
+        expect((await failure(convertWorld(root, {files: windows(true)}))).code).toBe("write-failed");
+        expect(await logBytes(root)).toEqual(before);
     });
 });
 

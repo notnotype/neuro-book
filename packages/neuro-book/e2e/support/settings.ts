@@ -1,13 +1,13 @@
 /**
- * 设置窗口的共用步骤（docs/specs/settings/settings-window.md 输出 1、2）。左栏固定十二页，插件的分区按 `place` 归进其中一页；占满整块的
+ * 设置窗口的共用步骤（docs/specs/settings/settings-window.md 输出 1、2）。左栏固定十一页，插件的分区按 `place` 归进其中一页；占满整块的
  * 分区在它那一页里是一行，点进去才打开。各文件都从这里走到某一页，左栏再调整时只改这一处。
  */
 
 import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-/** 左栏的十二页（`src/plugins/settings/shared` 的 `place`）；没有写 `place` 的插件分区用自己的 id 当一页。 */
-export type SettingsPlaceId = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced";
+/** 左栏的十一页（`src/plugins/settings/shared` 的 `place`）；没有写 `place` 的插件分区用自己的 id 当一页。 */
+export type SettingsPlaceId = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "network" | "privacy" | "plugins" | "advanced";
 
 export const settingsWindow = (page: Page): Locator => page.locator("[data-settings-window]");
 

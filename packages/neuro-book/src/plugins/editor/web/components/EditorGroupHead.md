@@ -16,7 +16,7 @@ type Props = {
     groupId: string;
     /** 页面标签的标题：页面此刻给的、标签上记着的、声明的，依次取（输出 33）；页面标签的未保存圆点也问它（输出 68），文件标签的圆点取文档的 dirty。缺省 null。 */
     pages?: EditorPageSource | null;
-    /** 标签条右侧的标题动作（输出 34）：只有活动组拿到（`group` 是这一组），别的组为 null；缺省 null。 */
+    /** 标签条右侧的标题动作（输出 34）：`group` 是这一组；预览里新拆出的组还没有，为 null；缺省 null。 */
     titleActions?: {group: string; model: (maxButtons: number) => TitleActionsModel; identity: string} | null;
     /** 标签的右键菜单（输出 57，`web/tab-menu.ts` 算好）；缺省 null，右键不出菜单。 */
     tabMenu?: {entries: (tabId: string) => ReadonlyArray<TabMenuEntry> | null; identity: (tabId: string) => string | null} | null;
@@ -50,7 +50,7 @@ type Emits = {
 
 ## 布局与状态
 
-纵向：提示条（只有活动组，不收缩）、标签条固定一行 40px。标题动作在这一行的右侧，高 24px，与标签的文字同一条中线，不收缩；放几个按钮按这一行的宽度算，标签都按全名摆下之后余下的才给按钮（标签条的 `wants`），放不下的收进“⋯”；随鼠标显示的范围是整块面板（工作台的 `data-hover-actions-scope`）。多行时（`wrapTabs`）标签条一行到三行，组矮时先收它（至少一行，在自己里面纵向滚动）；标题动作、`Aa` 与外壳的按钮落在最后一行的右侧，不随标签滚动，不为所有标签的全名让位，只给标签条留一张最宽的标签与行首行尾。这一行没有自己的底，露出的是岛的底色（`--editor-tabs-surface`，表面画）。没有标签时标签条是空的一行。格式工具栏快捷开关（`Aa`）的悬停与激活态对 `background-color`、`color` 消费 `--motion-fast` 与 `--ease-layout` 过渡。
+纵向：提示条（只有活动组，不收缩）、标签条固定一行 40px。标题动作在这一行的右侧，高 24px，与标签的文字同一条中线，不收缩；放几个按钮按这一行的宽度算，标签都按全名摆下之后余下的才给按钮（标签条的 `wants`），放不下的收进“⋯”。标题动作一直显示，不随鼠标与焦点出没；每个组都有自己的，按下时这一组先成为活动组。多行时（`wrapTabs`）标签条一行到三行，组矮时先收它（至少一行，在自己里面纵向滚动）；标题动作、`Aa` 与外壳的按钮落在最后一行的右侧，不随标签滚动，不为所有标签的全名让位，只给标签条留一张最宽的标签与行首行尾。这一行没有自己的底，露出的是岛的底色（`--editor-tabs-surface`，表面画）。没有标签时标签条是空的一行。格式工具栏快捷开关（`Aa`）的悬停与激活态对 `background-color`、`color` 消费 `--motion-fast` 与 `--ease-layout` 过渡。
 
 键位、焦点进出、主键按下换活动组和内容根一样接（`useEditorGroupRoot`）。
 
@@ -62,4 +62,4 @@ type Emits = {
 
 ## 实时布局
 
-标签条读 `area.groups.shown`（画出来的组：拖动中可能是预览）；预览里新拆的组在已提交的组模型里没有，这时头只有标签条，标题动作、提示跟已提交的活动组。
+标签条读 `area.groups.shown`（画出来的组：拖动中可能是预览）；预览里新拆的组在已提交的组模型里没有，这时头只有标签条，没有标题动作；提示跟已提交的活动组。

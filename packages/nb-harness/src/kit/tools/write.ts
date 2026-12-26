@@ -13,7 +13,7 @@ import type {SeenFiles, SessionEditStores} from "./snapshot.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
 
 export const writeDeclaration = (pathParameter: string): KitToolDeclaration => ({
-    description: "把内容整份写进一个资源地址：不存在就新建（上级目录自动建好），存在就覆盖。写完可以直接用结果里的行锚改。",
+    description: "把内容整份写进一个文件：不存在就新建（上级目录自动建好），存在就覆盖。写完可以直接用结果里的行锚改。",
     parameters: {
         type: "object",
         properties: {

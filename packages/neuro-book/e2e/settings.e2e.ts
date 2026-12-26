@@ -825,7 +825,7 @@ test("刷新页面后第一次打开：记住的尺寸也居中（左右、上�
 
 // ── 左栏与窄窗口（settings-window.md 输出 1、16）：要真实布局，DOM 测试量不到 ──
 
-test("左栏：自上而下是搜索框、范围两块、三组十二页，一行一页；悬停与按下不缩放不位移", async ({page}) => {
+test("左栏：自上而下是搜索框、范围两块、三组十一页，一行一页；悬停与按下不缩放不位移", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
     await expect(settingsWindow(page)).toBeVisible();
@@ -836,7 +836,7 @@ test("左栏：自上而下是搜索框、范围两块、三组十二页，一�
     const groups = page.locator("[data-settings-nav-group]");
     await expect(groups).toHaveCount(3);
     await expect(groups.nth(0).locator("[data-settings-nav]")).toHaveText(["外观", "写作与编辑", "作品"]);
-    await expect(groups.nth(1).locator("[data-settings-nav]")).toHaveText(["服务商与模型", "Bot", "本领与联网", "外部 Agent", "动手前先问"]);
+    await expect(groups.nth(1).locator("[data-settings-nav]")).toHaveText(["服务商与模型", "Bot", "本领与联网", "外部 Agent"]);
     await expect(groups.nth(2).locator("[data-settings-nav]")).toHaveText(["网络代理", "统计与隐私", "插件", "高级"]);
     const items = await page.locator("[data-settings-nav]").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
     expect(items.every((top, index) => index === 0 || top > items[index - 1]!)).toBe(true);
