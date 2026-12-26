@@ -440,7 +440,7 @@ const methods = {
         input: RunInput,
         output: FlowRunSummarySchema,
         effect: "write",
-        errors: {...common, ended: Detail},
+        errors: {...common, ended: Detail, busy: Detail},
     },
     raiseLimits: {
         input: Type.Object({

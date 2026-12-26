@@ -735,11 +735,13 @@ describe("Spec workflow.host 真实子进程崩溃恢复、未决写围栏、版
         const waiting = await flows.settled(started.value.run, new AbortController().signal);
         if (!waiting.ok || waiting.value.ask === null) throw new Error("expected waiting");
 
-        // 慢订阅者从 afterSeq=0 追赶已超过 128 帧环形缓冲的运行，首帧收到 ring_overflow reset。
+        // 慢订阅者从 afterSeq=0 追赶已超过 128 帧环形缓冲的运行，首帧收到 ring_overflow reset，且环内尚存的 gate 与 waiting run 控制帧被完整补发（SF-05）。
         const catchUp: StreamEnvelope[] = [];
         const unsub = flows.onStream(started.value.run, (env) => catchUp.push(env), 0);
         unsub();
         expect(catchUp[0]?.frame).toMatchObject({kind: "reset", reason: "ring_overflow"});
+        expect(catchUp.some((e) => e.frame.kind === "gate" && e.frame.askKey === waiting.value.ask!.id)).toBe(true);
+        expect(catchUp.some((e) => e.frame.kind === "run" && e.frame.status === "waiting")).toBe(true);
 
         // 窗口回答试图夹带 fromWindow 未允许的 serverStamp 字段时，在写入账本前被拒绝为 invalid-answer，状态仍为 waiting。
         const badWindowAnswer = await win.runs.answer({
@@ -776,5 +778,178 @@ describe("Spec workflow.host 真实子进程崩溃恢复、未决写围栏、版
         if (!rows.ok) throw new Error(JSON.stringify(rows));
         const totalListed = rows.value.groups.reduce((acc, g) => acc + g.rows.length, 0);
         expect(totalListed).toBeLessThanOrEqual(100);
+    });
+
+    it("MF-03 与 MF-04 回归：窗口与宿主传作品短名对称访问全通；在途 write 步骤与未决写键严格阻断 select 与提前 abandon 释放互斥锁", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("writer");
+        const win = await world.window("w1");
+
+        const releaseWrite = Promise.withResolvers<void>();
+        let enteredWrite = false;
+
+        const guardedFlow: FlowDefinition = {
+            id: "test.writer.short-and-fence",
+            version: 1,
+            title: {"zh-CN": "短名与写围栏", "en-US": "Short Name and Write Fence"},
+            phases: {},
+            asks: {},
+            steps: {
+                seed: {
+                    kind: "read",
+                    run: async (_in, ctx) => {
+                        await ctx.putSnapshot({
+                            snapshotId: `${ctx.run}:v0`,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: "短名可见初稿",
+                            contentHash: "hash-short-v0",
+                            gatePassed: true,
+                            status: "ready",
+                        });
+                        return "seeded";
+                    },
+                },
+                commitExternal: {
+                    kind: "write",
+                    run: async () => {
+                        enteredWrite = true;
+                        await releaseWrite.promise;
+                        return "written";
+                    },
+                },
+            },
+            run: async (flow, input) => {
+                const typed = input as {doWrite: boolean};
+                await flow.step("seed", null);
+                if (typed.doWrite) {
+                    await flow.step("commitExternal", null);
+                }
+                return "done";
+            },
+        };
+        flows.register(guardedFlow);
+
+        // 1. MF-03：启动传短名 "book"（内部规范 ID 为 "P"），窗口与宿主继续传短名 "book" 调用 list/get/readSnapshot/changed/stream/select 全通。
+        const changedBatches: Array<readonly unknown[]> = [];
+        const changedSub = await win.runs.events.changed.subscribe({project: "book"}, (items) => changedBatches.push(items));
+
+        const shortRun = await flows.start({
+            flow: guardedFlow.id,
+            project: "book",
+            requestId: "req-short-1",
+            concurrencyKey: "key-short",
+            input: {doWrite: false},
+        });
+        if (!shortRun.ok) throw new Error(shortRun.detail);
+        await flows.settled(shortRun.value.run, new AbortController().signal);
+        world.clock.advance(500);
+
+        const hostListed = await flows.list("book");
+        expect(hostListed.ok && hostListed.value.some((r) => r.run === shortRun.value.run)).toBe(true);
+        const winListed = await win.runs.list({project: "book"});
+        expect(winListed.ok && winListed.value.some((r) => r.run === shortRun.value.run)).toBe(true);
+        const winGot = await win.runs.get({project: "book", run: shortRun.value.run});
+        expect(winGot.ok).toBe(true);
+        const winSlice = await win.runs.readSnapshot({
+            project: "book",
+            run: shortRun.value.run,
+            snapshotId: `${shortRun.value.run}:v0`,
+        });
+        expect(winSlice.ok && winSlice.value.slice).toBe("短名可见初稿");
+
+        const streamItems: StreamEnvelope[] = [];
+        const streamSub = await win.runs.events.stream.subscribe(
+            {project: "book", run: shortRun.value.run, afterSeq: 0},
+            (env) => streamItems.push(env),
+        );
+        expect(streamSub.ok).toBe(true);
+        expect(changedSub.ok).toBe(true);
+        await waitUntil("短名订阅收到历史流帧", () => streamItems.length > 0 && changedBatches.length > 0);
+        if (streamSub.ok) streamSub.value.release();
+        if (changedSub.ok) changedSub.value.release();
+
+        if (!winGot.ok) throw new Error("expected winGot");
+        const shortSelected = await win.runs.select({
+            project: "book",
+            run: shortRun.value.run,
+            expectedRevision: winGot.value.summary.revision,
+            snapshotId: `${shortRun.value.run}:v0`,
+            contentHash: "hash-short-v0",
+            commandId: "cmd-short-select",
+        });
+        expect(shortSelected.ok).toBe(true);
+        expect(await win.runs.get({project: "Q", run: shortRun.value.run})).toMatchObject({ok: false, code: "unknown-run"});
+
+        // 2. MF-04：运行进入在途 write 步骤期间，select 必返 busy；即使 abandon 宽限期超时，底层写未收口前也必返 busy 且严禁释放 concurrencyKey！
+        const writeRun = await flows.start({
+            flow: guardedFlow.id,
+            project: "book",
+            requestId: "req-write-guard",
+            concurrencyKey: "key-exclusive-write",
+            input: {doWrite: true},
+        });
+        if (!writeRun.ok) throw new Error(writeRun.detail);
+        await waitUntil("已生成 v0 并进入在途 write 步骤", () => enteredWrite);
+
+        const activeWriteGot = await win.runs.get({project: "book", run: writeRun.value.run});
+        expect(activeWriteGot.ok && activeWriteGot.value.summary.unsettledWrite).toBe(true);
+        if (!activeWriteGot.ok) throw new Error("expected activeWriteGot");
+
+        // 在途 write 期间调 select 必须以 busy 拒绝，绝不允许提前封口留脏 unsettled_write_key！
+        const selectDuringWrite = await win.runs.select({
+            project: "book",
+            run: writeRun.value.run,
+            expectedRevision: activeWriteGot.value.summary.revision,
+            snapshotId: `${writeRun.value.run}:v0`,
+            contentHash: "hash-short-v0",
+            commandId: "cmd-select-during-write",
+        });
+        expect(selectDuringWrite).toMatchObject({ok: false, code: "busy"});
+
+        // 在底层 write Promise 未收口时发起 abandon 并推过 ABORT_GRACE_MS：abandon 必以 busy 拒绝，且同 concurrencyKey 仍为 already-active！
+        let abandonSettled = false;
+        const abandonPromise = win.runs.abandon({project: "book", run: writeRun.value.run}).then((res) => {
+            abandonSettled = true;
+            return res;
+        });
+        await waitUntil("abandon 宽限期推进返回", () => {
+            world.clock.advance(2000);
+            return abandonSettled;
+        });
+        expect(await abandonPromise).toMatchObject({ok: false, code: "busy"});
+        expect(
+            await flows.start({
+                flow: guardedFlow.id,
+                project: "book",
+                requestId: "req-concurrent-second-write",
+                concurrencyKey: "key-exclusive-write",
+                input: {doWrite: false},
+            }),
+        ).toMatchObject({ok: false, code: "already-active"});
+
+        // 放行在途写收口：因持久 unsettledWriteKey 尚未经 resume 对账核销，select 仍被 busy 保护拦截；作者显式 abandon 此时可安全归档释放互斥槽位。
+        releaseWrite.resolve();
+        const pausedAfterDrain = await waitUntil("底层写收口后查询最新修订", async () => {
+            const got = await win.runs.get({project: "book", run: writeRun.value.run});
+            return got.ok ? got.value.summary : null;
+        });
+        expect(
+            await win.runs.select({
+                project: "book",
+                run: writeRun.value.run,
+                expectedRevision: pausedAfterDrain.revision,
+                snapshotId: `${writeRun.value.run}:v0`,
+                contentHash: "hash-short-v0",
+                commandId: "cmd-select-unreconciled",
+            }),
+        ).toMatchObject({ok: false, code: "busy"});
+
+        const abandonedClean = await waitUntil("底层写收口后可安全 abandon", async () => {
+            const res = await win.runs.abandon({project: "book", run: writeRun.value.run});
+            return res.ok ? res.value : null;
+        });
+        expect(abandonedClean.state).toBe("abandoned");
     });
 });

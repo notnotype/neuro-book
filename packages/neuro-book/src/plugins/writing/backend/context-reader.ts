@@ -1,23 +1,21 @@
 /**
- * `.nbook/writing/` 窄白名单资料读取器（docs/specs/writing/pipeline.md 输出 2）：
+ * `.nbook/` 窄白名单写作资料读取器（docs/specs/writing/pipeline.md 输出 2）：
  *
  * 安全红线：
- * 1. 仅按固定枚举路径读取 `charter.md`、`style-snapshot.md`、`style-overrides/<chapterKey>.md` 与 `notes-ai.json`；
+ * 1. 仅按固定枚举路径读取 `.nbook/project.json`、`charter.md`、`style-snapshot.md`、`style-overrides/<chapterKey>.md` 与 `notes-ai.json`；
  * 2. 绝不执行目录枚举（`readdir`），物理隔绝 `.nbook/writing/notes-private.json`（全链路零打开、零读入、零字节进入内存或缓存键）；
- * 3. 对每个存在的文件做 `realpath` 目录包含核验与目标基名黑名单复核，拒绝越出作品目录或软链指向私密备忘的符号链接；
- * 4. 存量旧书缺少 `.nbook/writing/` 时平滑回退零配置通用缺省，绝不报错或强填玄幻题材。
+ * 3. 对每个存在的文件做 `lstat` 常规文件核验与 `realpath(joined) === joined` 精确真实路径等价校验，拒绝一切跨路径或越界符号链接重定向；
+ * 4. 对 JSON 文件用字节体积上限前置拦截并显式报告语法损坏，对 Markdown 文件按完整 Unicode 码点安全裁剪；存量旧书缺少目录时平滑回退零配置通用缺省。
  */
 
-import {existsSync} from "node:fs";
-import {readFile, realpath} from "node:fs/promises";
-import {basename, join, relative, sep} from "node:path";
+import {lstat, readFile, realpath} from "node:fs/promises";
+import {join} from "node:path";
 
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 
 import {mapBookGenreToContractGenre} from "../shared/contracts";
 import type {ContractGenre, StyleSpec, StyleTaboo} from "../shared/contracts";
 
-const FORBIDDEN_BASENAME_PATTERN = /^notes-private\b/iu;
 const MAX_ASSET_BYTES = 256 * 1024;
 
 export interface AiWritingNote {
@@ -35,27 +33,56 @@ export interface NarrowWritingAssets {
     readonly aiNotes: readonly AiWritingNote[];
 }
 
-function isContainedInRoot(realRoot: string, candidateReal: string): boolean {
-    if (candidateReal === realRoot) return true;
-    const rel = relative(realRoot, candidateReal);
-    return rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep) && !/^[A-Za-z]:/u.test(rel);
+function clipCodepointsToUtf8Budget(text: string, maxBytes: number): string {
+    const encoder = new TextEncoder();
+    let usedBytes = 0;
+    let out = "";
+    for (const cp of text) {
+        const len = encoder.encode(cp).byteLength;
+        if (usedBytes + len > maxBytes) break;
+        usedBytes += len;
+        out += cp;
+    }
+    return out;
 }
 
 async function readAllowlistedText(
     projectRealRoot: string,
     relativeSegments: readonly string[],
+    kind: "markdown" | "json",
 ): Promise<string | null> {
     const joined = join(projectRealRoot, ...relativeSegments);
-    if (!existsSync(joined)) return null;
-    const targetReal = await realpath(joined);
-    if (!isContainedInRoot(projectRealRoot, targetReal)) {
-        throw new FlowError("project-unavailable", `writing asset escapes project root: ${relativeSegments.join("/")}`);
+    let st;
+    try {
+        st = await lstat(joined);
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") return null;
+        throw error;
     }
-    if (FORBIDDEN_BASENAME_PATTERN.test(basename(targetReal))) {
-        throw new FlowError("project-unavailable", "symlink redirect to private notes is forbidden");
+    if (st.isSymbolicLink() || !st.isFile()) {
+        throw new FlowError(
+            "project-unavailable",
+            `symlink or non-regular file is forbidden for writing asset: ${relativeSegments.join("/")}`,
+        );
+    }
+    // 还要核对父级目录链（如 .nbook 或 .nbook/writing）也不含任何符号链接跳转。
+    const targetReal = await realpath(joined);
+    if (targetReal !== joined) {
+        throw new FlowError(
+            "project-unavailable",
+            `symlink redirect is forbidden for writing asset: ${relativeSegments.join("/")}`,
+        );
+    }
+    if (st.size > MAX_ASSET_BYTES && kind === "json") {
+        throw new FlowError(
+            "context-insufficient",
+            `writing JSON asset ${relativeSegments.join("/")} exceeds ${String(MAX_ASSET_BYTES)} bytes`,
+        );
     }
     const content = await readFile(targetReal, "utf8");
-    return content.length <= MAX_ASSET_BYTES ? content : content.slice(0, MAX_ASSET_BYTES);
+    if (st.size <= MAX_ASSET_BYTES) return content;
+    return clipCodepointsToUtf8Budget(content, MAX_ASSET_BYTES);
 }
 
 function sanitizeChapterSegment(chapterId: string): string {
@@ -70,34 +97,93 @@ export async function readNarrowWritingAssets(input: {
     const projectRealRoot = await realpath(input.projectRoot);
     const chapterKey = sanitizeChapterSegment(input.chapterId);
 
-    const [charterRaw, styleRaw, overrideRaw, notesAiRaw] = await Promise.all([
-        readAllowlistedText(projectRealRoot, [".nbook", "writing", "charter.md"]),
-        readAllowlistedText(projectRealRoot, [".nbook", "writing", "style-snapshot.md"]),
-        readAllowlistedText(projectRealRoot, [".nbook", "writing", "style-overrides", `${chapterKey}.md`]),
-        readAllowlistedText(projectRealRoot, [".nbook", "writing", "notes-ai.json"]),
+    const [projectJsonRaw, charterRaw, styleRaw, overrideRaw, notesAiRaw] = await Promise.all([
+        readAllowlistedText(projectRealRoot, [".nbook", "project.json"], "json"),
+        readAllowlistedText(projectRealRoot, [".nbook", "writing", "charter.md"], "markdown"),
+        readAllowlistedText(projectRealRoot, [".nbook", "writing", "style-snapshot.md"], "markdown"),
+        readAllowlistedText(projectRealRoot, [".nbook", "writing", "style-overrides", `${chapterKey}.md`], "markdown"),
+        readAllowlistedText(projectRealRoot, [".nbook", "writing", "notes-ai.json"], "json"),
     ]);
 
+    const projectClassification = parseProjectClassification(projectJsonRaw);
     const parsedCharter = parseCharter(charterRaw);
     const parsedStyle = parseStyleSnapshot(styleRaw, overrideRaw, input.renderTarget ?? "general");
     const aiNotes = parseAiNotes(notesAiRaw, input.chapterId);
 
+    const genre = parsedCharter.explicitGenre ?? projectClassification.genre ?? "GENERAL";
+    const defaultStyles =
+        parsedStyle.detectedStyles.length > 0
+            ? parsedStyle.detectedStyles
+            : projectClassification.styleTags.length > 0
+                ? projectClassification.styleTags
+                : ["NATURAL"];
+
     return {
-        genre: parsedCharter.genre,
-        defaultStyles: parsedStyle.detectedStyles.length > 0 ? parsedStyle.detectedStyles : ["NATURAL"],
+        genre,
+        defaultStyles,
         charterSummary: parsedCharter.summary,
         styleSpec: parsedStyle.spec,
         aiNotes,
     };
 }
 
-function parseCharter(raw: string | null): {readonly genre: ContractGenre; readonly summary: string} {
+function parseProjectClassification(raw: string | null): {
+    readonly genre: ContractGenre | null;
+    readonly styleTags: readonly string[];
+} {
     if (raw === null || raw.trim() === "") {
-        return {genre: "GENERAL", summary: ""};
+        return {genre: null, styleTags: []};
+    }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return {genre: null, styleTags: []};
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {genre: null, styleTags: []};
+    }
+    const obj = parsed as Record<string, unknown>;
+    const classification =
+        obj.classification !== null && typeof obj.classification === "object" && !Array.isArray(obj.classification)
+            ? (obj.classification as Record<string, unknown>)
+            : null;
+    const rawGenre =
+        typeof classification?.genre === "string" && classification.genre.trim() !== ""
+            ? classification.genre.trim()
+            : typeof obj.genre === "string" && obj.genre.trim() !== ""
+                ? obj.genre.trim()
+                : null;
+    const rawTags = Array.isArray(classification?.styleTags)
+        ? classification.styleTags
+        : Array.isArray(obj.styleTags)
+            ? obj.styleTags
+            : [];
+    const styleTags: string[] = [];
+    for (const item of rawTags) {
+        if (typeof item !== "string") continue;
+        const cleaned = item.trim().toUpperCase();
+        if (cleaned !== "" && !styleTags.includes(cleaned) && styleTags.length < 2) {
+            styleTags.push(cleaned);
+        }
+    }
+    return {
+        genre: rawGenre === null ? null : mapBookGenreToContractGenre(rawGenre),
+        styleTags,
+    };
+}
+
+function parseCharter(raw: string | null): {readonly explicitGenre: ContractGenre | null; readonly summary: string} {
+    if (raw === null || raw.trim() === "") {
+        return {explicitGenre: null, summary: ""};
     }
     const genreMatch = /^(?:genre|题材|主类)\s*[:：]\s*(.+)$/imu.exec(raw);
-    const genre = mapBookGenreToContractGenre(genreMatch?.[1] ?? null);
+    const explicitGenre =
+        genreMatch?.[1] !== undefined && genreMatch[1].trim() !== ""
+            ? mapBookGenreToContractGenre(genreMatch[1])
+            : null;
     const summary = raw.trim().slice(0, 2000);
-    return {genre, summary};
+    return {explicitGenre, summary};
 }
 
 function parseStyleSnapshot(
@@ -108,7 +194,7 @@ function parseStyleSnapshot(
     const scenePatch = overrideRaw !== null && overrideRaw.trim() !== "" ? overrideRaw.trim().slice(0, 1200) : null;
     if (raw === null || raw.trim() === "") {
         return {
-            detectedStyles: ["NATURAL"],
+            detectedStyles: [],
             spec: {
                 renderTarget,
                 stance: "克制第三人称自然叙事，重视动作与感官细节，不代替读者下结论。",
@@ -206,7 +292,7 @@ function parseAiNotes(raw: string | null, chapterId: string): AiWritingNote[] {
     try {
         parsed = JSON.parse(raw);
     } catch {
-        return [];
+        throw new FlowError("project-unavailable", "malformed JSON in .nbook/writing/notes-ai.json");
     }
     const items = Array.isArray(parsed)
         ? parsed

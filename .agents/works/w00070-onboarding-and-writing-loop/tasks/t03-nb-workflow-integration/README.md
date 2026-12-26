@@ -15,7 +15,7 @@ updated: 2026-12-19
 
 - 现状调查：[`evidences/survey.md`](evidences/survey.md)，实测记录 [`evidences/probe.txt`](evidences/probe.txt)
 - 方案与拆段：[`plan.md`](plan.md)
-- Spec 草案（planned，待批准）：[`workflow.host`](../../../../../docs/specs/workflow/host.md)、[`writing.book-start`](../../../../../docs/specs/writing/book-start.md)
+- Spec 草案（planned，待批准）：[`workflow.host`](../../../../../docs/specs/workflow/host.md)、[`writing.book-start`](../../../../../docs/archived/specs/writing/book-start.md)
 
 ## 结论
 

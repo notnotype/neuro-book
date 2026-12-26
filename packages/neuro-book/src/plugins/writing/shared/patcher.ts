@@ -253,33 +253,37 @@ export function buildAuthoritativeReviewVerdict(input: {
     const invariantViolations: InvariantViolation[] = [];
     const seenViolationKeys = new Set<string>();
 
-    // 宿主确定性扫查 address_rule / forbid_topic 的 forbiddenTerms，防止模型漏抓马甲真名直呼。
+    // 宿主确定性扫查 address_rule / forbid_topic 的 forbiddenTerms，枚举同段内全部命中以防漏抓第 2 处或与 keepSpan 的重叠冲突。
     for (const inv of invariants) {
         for (const term of inv.forbiddenTerms ?? []) {
             if (!term) continue;
             for (const pm of paraMaps) {
-                const pos = pm.rawText.indexOf(term);
-                if (pos === -1) continue;
-                const contextStart = Math.max(0, pos - 4);
-                const contextEnd = Math.min(pm.rawText.length, pos + term.length + 4);
-                const snippet = pm.rawText.slice(contextStart, contextEnd);
-                const key = `${inv.id}|${pm.span.paraId}|${term}`;
-                if (seenViolationKeys.has(key)) continue;
-                seenViolationKeys.add(key);
-                invariantViolations.push({
-                    id: `det-${inv.id}-${pm.span.paraId}`,
-                    invariantId: inv.id,
-                    severity: "blocker",
-                    kind: "positive_conflict",
-                    paraId: pm.span.paraId,
-                    quote: snippet,
-                    quoteVerified: true,
-                    resolvedParaId: pm.span.paraId,
-                    resolvedStart: pm.span.startOffset + contextStart,
-                    resolvedEnd: pm.span.startOffset + contextEnd,
-                    summary: `违反承重墙（${inv.statement}）：正文出现了禁直呼词“${term}”`,
-                    fixInstruction: `将“${term}”改写为符合当前视角与称谓规则的叙述表达`,
-                });
+                let searchFrom = 0;
+                while (searchFrom <= pm.rawText.length - term.length) {
+                    const pos = pm.rawText.indexOf(term, searchFrom);
+                    if (pos === -1) break;
+                    searchFrom = pos + term.length;
+                    const contextStart = Math.max(0, pos - 4);
+                    const contextEnd = Math.min(pm.rawText.length, pos + term.length + 4);
+                    const snippet = pm.rawText.slice(contextStart, contextEnd);
+                    const key = `${inv.id}|${pm.span.paraId}|${String(pos)}`;
+                    if (seenViolationKeys.has(key)) continue;
+                    seenViolationKeys.add(key);
+                    invariantViolations.push({
+                        id: `det-${inv.id}-${pm.span.paraId}-${String(pos)}`,
+                        invariantId: inv.id,
+                        severity: "blocker",
+                        kind: "positive_conflict",
+                        paraId: pm.span.paraId,
+                        quote: snippet,
+                        quoteVerified: true,
+                        resolvedParaId: pm.span.paraId,
+                        resolvedStart: pm.span.startOffset + contextStart,
+                        resolvedEnd: pm.span.startOffset + contextEnd,
+                        summary: `违反承重墙（${inv.statement}）：正文出现了禁直呼词“${term}”`,
+                        fixInstruction: `将“${term}”改写为符合当前视角与称谓规则的叙述表达`,
+                    });
+                }
             }
         }
     }

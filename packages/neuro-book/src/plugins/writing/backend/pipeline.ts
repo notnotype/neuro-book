@@ -4,12 +4,14 @@
  * - Level 1（`quality_review` / `refineFromSnapshot`）：默认 1 轮、硬顶 2 轮有界循环；
  *   先过 0 Token 硬门，再并行跑剧情承重墙尺与去 AI 味文风尺（默认 `["fast", "main"]` 单模型开箱友好回退），
  *   宿主纯代码核销引文唯一性，同一底稿邻段聚类（`<= 4` 段）送入 `Tune`（`ADHERENCE=STRICT`），
- *   纯代码逐字核验 `keepSpans` 存活（丢失至多重试 1 次，仍丢则保留原段）并倒序无损拼回，
- *   最后执行修补后硬门 + 同尺增量复核（硬门失败、出现新 blocker 或未严格减少则自动回退上一合规快照）；
- * - 单一写者落稿（`record_editor_save` vs `server_file_commit` 基线核验与 `nbook.writing` 分组写入）与显式触发 `Write-After-Verify`（自动校验 `commit-stale`，绝不后台静默重跑）。
+ *   纯代码逐字核验 `keepSpans` 存活（丢失至多重试 1 次，仍丢则保留原段）并倒序无损拼回（保留段首全角缩进），
+ *   最后执行修补后硬门 + 同尺增量复核（硬门失败、出现新 blocker 或未严格减少则标为 `rolled_back` 并自动回退上一合规快照）；
+ * - 账本瘦身：各 `durable` 步骤入参仅传递轻量 `{snapshotId, round, phase}` 引用，大文本全部存放在内容寻址快照表与外置大值仓；
+ * - 单一写者落稿（严格核对运行绑定章节、运行完成终态、`selectedSnapshotId` 一致性及 `rolled_back` 禁写，支持 `history.latest` 整组撤回）与显式触发 `Write-After-Verify`。
  */
 
 import {createHash, randomUUID} from "node:crypto";
+import {join} from "node:path";
 
 import {runBoundedLoop} from "@notnotype/nb-workflow";
 import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
@@ -23,6 +25,8 @@ import type {
     FlowRunSummary,
     JsonValue,
     ModelStepContext,
+    StepContext,
+    WorkflowCandidateSnapshotRef,
     WorkflowHost,
 } from "nbook/plugins/workflow/shared/contracts";
 import type {ProjectsService} from "nbook/shared/projects";
@@ -61,6 +65,7 @@ import {
     verifyWindowKeepSpans,
 } from "../shared/patcher";
 import type {AcceptedWindowPatch, RawRulerOutput, TuneWindow} from "../shared/patcher";
+import {WritingCommitStore} from "./commit-store";
 import {readNarrowWritingAssets} from "./context-reader";
 import type {AiWritingNote} from "./context-reader";
 import {
@@ -83,6 +88,7 @@ const FLOW_VERSION = 1;
 const RULER_MAX_TOKENS = 2048;
 const TUNE_MAX_TOKENS = 4096;
 const TOOL_SUMMARY_MAX_BYTES = 1800;
+const MAX_ACTIVE_PREPARED_CACHE = 64;
 
 export interface PlotPipelineBriefPort {
     fetchPipelineBrief(input: {
@@ -91,6 +97,19 @@ export interface PlotPipelineBriefPort {
         readonly outline: string;
         readonly targetWords: number;
     }): Promise<{readonly text: string; readonly invariants: readonly PipelineInvariant[]} | null>;
+}
+
+interface FlowStartPayload {
+    readonly chapterId: string;
+    readonly chapterPath: string;
+    readonly outline: string;
+    readonly targetWords: number;
+    readonly maxRounds?: number;
+    readonly sourceRunId?: string;
+    readonly sourceSnapshotId?: string;
+    readonly contractOverrides?: ContractOverrides;
+    readonly explicitReviewerRole?: string | null;
+    readonly lockedParagraphTexts?: readonly string[];
 }
 
 interface PreparedContextPayload {
@@ -108,6 +127,16 @@ interface PreparedContextPayload {
     readonly lockedParagraphTexts: readonly string[];
 }
 
+/** 步骤间传递的轻量快照句柄（避免在 `workflow_runs.journal_json` 的步骤 `params` 中重复内联整章正文）。 */
+interface SnapshotHandle {
+    readonly runId: string;
+    readonly projectId: string;
+    readonly snapshotId: string;
+    readonly contentHash: string;
+    readonly round: number;
+    readonly label: string;
+}
+
 interface StoredSnapshotMetadata {
     readonly snapshot: DraftSnapshot;
     readonly verdict: ReviewVerdict | null;
@@ -115,6 +144,19 @@ interface StoredSnapshotMetadata {
 
 function sha256Hex(text: string | Uint8Array): string {
     return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * 规范化章节相对路径并拦截路径穿越或内部状态目录写入：
+ * 统一分隔符为 `/`，剥除前导 `/`，拒绝空路径、`.`/`..` 段以及 `.nbook`/`.git` 前缀。
+ */
+export function normalizeChapterRelativePath(rawPath: string): string | null {
+    const normalized = rawPath.trim().replace(/\\/gu, "/").replace(/^\/+/u, "").replace(/\/+/gu, "/");
+    if (normalized === "") return null;
+    const segments = normalized.split("/");
+    if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) return null;
+    if (segments[0] === ".nbook" || segments[0] === ".git") return null;
+    return normalized;
 }
 
 function failWriting<T>(code: WritingFailureCode, detail: string, run?: string): WritingOutcome<T> {
@@ -125,36 +167,68 @@ function okWriting<T>(value: T): WritingOutcome<T> {
     return {ok: true, value};
 }
 
+function setBoundedMap<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: number): void {
+    if (map.has(key)) map.delete(key);
+    map.set(key, value);
+    while (map.size > maxEntries) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
+    }
+}
+
 export interface WritingPipelineCoreOptions {
     readonly workflow: WorkflowHost;
     readonly projects: ProjectsService;
     readonly models: ModelPort | null;
     readonly files: WorkspaceFiles | null;
     readonly plotBrief: PlotPipelineBriefPort | null;
+    readonly stateRoot?: string;
     readonly now: () => number;
 }
 
 export class WritingPipelineCore implements WritingPipelineService {
-    readonly #commits = new Map<string, DraftCommittedReceipt>();
+    readonly #commitStore: WritingCommitStore;
     readonly #runChapters = new Map<string, {readonly chapterId: string; readonly preset: WritingPresetId}>();
+    readonly #preparedByRun = new Map<string, PreparedContextPayload>();
+    readonly #pendingSnapshots = new Map<string, DraftSnapshot>();
+    readonly #stagedRoundVerdicts = new Map<string, ReviewVerdict>();
+    readonly #stagedCommitVerdicts = new Map<string, ReviewVerdict | null>();
     readonly #disposers: Array<() => void> = [];
 
     constructor(private readonly options: WritingPipelineCoreOptions) {
+        const dbPath = options.stateRoot === undefined ? null : join(options.stateRoot, "writing", "commits.sqlite");
+        this.#commitStore = new WritingCommitStore(dbPath);
         this.#registerFlows();
     }
 
     dispose(): void {
         for (const dispose of this.#disposers.splice(0)) dispose();
+        this.#preparedByRun.clear();
+        this.#pendingSnapshots.clear();
+        this.#stagedRoundVerdicts.clear();
+        this.#stagedCommitVerdicts.clear();
+        this.#commitStore.close();
     }
 
     async start(input: StartWritingInput): Promise<WritingOutcome<FlowRunSummary>> {
+        const normalizedPath = normalizeChapterRelativePath(input.chapterPath);
+        if (normalizedPath === null) {
+            return failWriting("project-unavailable", `invalid chapterPath: ${input.chapterPath}`);
+        }
         const preset: WritingPresetId = input.preset ?? "fast_single";
         const maxRounds =
             preset === "fast_single"
                 ? 0
                 : Math.min(WRITING_REVIEW_HARD_CAP, Math.max(0, input.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS));
 
-        const precheck = this.#precheckModelsAndSlots(input.contractOverrides, preset, maxRounds, input.explicitReviewerRole);
+        const precheck = this.#precheckModelsAndSlots(
+            input.contractOverrides,
+            preset,
+            maxRounds,
+            input.explicitReviewerRole,
+            input.outline.length,
+        );
         if (!precheck.ok) return precheck;
 
         const flowId = preset === "fast_single" || maxRounds === 0 ? FAST_WRITING_FLOW_ID : QUALITY_WRITING_FLOW_ID;
@@ -171,7 +245,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             origin: input.origin,
             input: {
                 chapterId: input.chapterId,
-                chapterPath: input.chapterPath,
+                chapterPath: normalizedPath,
                 outline: input.outline,
                 targetWords: input.targetWords ?? 3000,
                 maxRounds,
@@ -181,24 +255,38 @@ export class WritingPipelineCore implements WritingPipelineService {
             },
         });
         if (!started.ok) return this.#mapFlowFailure(started);
-        this.#runChapters.set(started.value.run, {chapterId: input.chapterId, preset});
+        setBoundedMap(this.#runChapters, started.value.run, {chapterId: input.chapterId, preset}, MAX_ACTIVE_PREPARED_CACHE);
         return okWriting(started.value);
     }
 
     async refineFromSnapshot(input: RefineFromSnapshotInput): Promise<WritingOutcome<FlowRunSummary>> {
+        const normalizedPath = normalizeChapterRelativePath(input.chapterPath);
+        if (normalizedPath === null) {
+            return failWriting("project-unavailable", `invalid chapterPath: ${input.chapterPath}`);
+        }
         const maxRounds = Math.min(
             WRITING_REVIEW_HARD_CAP,
             Math.max(1, input.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS),
         );
-        const precheck = this.#precheckModelsAndSlots(input.contractOverrides, "quality_review", maxRounds, input.explicitReviewerRole);
+        const precheck = this.#precheckModelsAndSlots(
+            input.contractOverrides,
+            "quality_review",
+            maxRounds,
+            input.explicitReviewerRole,
+            input.outline.length,
+        );
         if (!precheck.ok) return precheck;
 
         const loaded = await this.inspectSnapshot(input.project, input.sourceRunId, input.snapshotId);
         if (!loaded.ok) return loaded;
-        if (!loaded.value.snapshot.gate.hardPassed) {
-            return failWriting("hard-gate-failed", `snapshot "${input.snapshotId}" did not pass deterministic hard gate`);
+        if (!loaded.value.ref.gatePassed || loaded.value.ref.status === "rolled_back" || !loaded.value.snapshot.gate.hardPassed) {
+            return failWriting(
+                "hard-gate-failed",
+                `snapshot "${input.snapshotId}" failed hard gate or was rolled back (${loaded.value.ref.status})`,
+            );
         }
 
+        // 仅写入轻量来源快照引用，不在运行入参或步骤入参中内联拷贝整章正文。
         const started = await this.options.workflow.start({
             flow: REFINE_SNAPSHOT_FLOW_ID,
             project: input.project,
@@ -208,19 +296,19 @@ export class WritingPipelineCore implements WritingPipelineService {
             limits: {calls: maxRounds * 8, cost: null},
             input: {
                 chapterId: input.chapterId,
-                chapterPath: input.chapterPath,
+                chapterPath: normalizedPath,
                 outline: input.outline,
                 targetWords: input.targetWords ?? 3000,
                 maxRounds,
-                initialText: loaded.value.snapshot.text,
-                initialSnapshotId: loaded.value.snapshot.snapshotId,
+                sourceRunId: input.sourceRunId,
+                sourceSnapshotId: loaded.value.snapshot.snapshotId,
                 contractOverrides: (input.contractOverrides ?? {}) as unknown as JsonValue,
                 explicitReviewerRole: input.explicitReviewerRole ?? null,
                 lockedParagraphTexts: [...(input.lockedParagraphTexts ?? [])],
             },
         });
         if (!started.ok) return this.#mapFlowFailure(started);
-        this.#runChapters.set(started.value.run, {chapterId: input.chapterId, preset: "quality_review"});
+        setBoundedMap(this.#runChapters, started.value.run, {chapterId: input.chapterId, preset: "quality_review"}, MAX_ACTIVE_PREPARED_CACHE);
         return okWriting(started.value);
     }
 
@@ -229,15 +317,55 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (!resolvedProject.ok) return resolvedProject;
         const projectId = resolvedProject.value;
 
-        const loaded = await this.inspectSnapshot(projectId, input.runId, input.snapshotId);
-        if (!loaded.ok) return loaded;
-        const {snapshot} = loaded.value;
-        if (!snapshot.gate.hardPassed) {
-            return failWriting("hard-gate-failed", `snapshot "${input.snapshotId}" failed deterministic hard gate and cannot be committed`);
+        const requestedPath = normalizeChapterRelativePath(input.chapterPath);
+        if (requestedPath === null) {
+            return failWriting("write-failed", `invalid chapterPath: ${input.chapterPath}`);
         }
 
+        // 1. 读取持久运行记录，强制校验运行归属作品、绑定目标章节路径、运行完成终态与已选快照一致性。
+        const foundRun = await this.options.workflow.get(input.runId);
+        if (!foundRun.ok || foundRun.value.summary.project !== projectId) {
+            return failWriting("unknown-run", `no run ${input.runId} in project`);
+        }
+        const {summary, input: persistedInput} = foundRun.value;
+        const bound = extractBoundChapter(persistedInput);
+        if (
+            bound === null
+            || bound.chapterId !== input.chapterId
+            || bound.chapterPath !== requestedPath
+        ) {
+            return failWriting(
+                "write-failed",
+                `commitDraft target (${input.chapterId} / ${requestedPath}) does not match run-bound chapter (${String(bound?.chapterId)} / ${String(bound?.chapterPath)})`,
+            );
+        }
+        if (summary.state !== "completed") {
+            return failWriting(
+                "write-failed",
+                `run "${input.runId}" is still "${summary.state}"; call workflow select to lock a snapshot and stop background execution before committing`,
+            );
+        }
+        if (summary.selectedSnapshotId !== null && summary.selectedSnapshotId !== input.snapshotId) {
+            return failWriting(
+                "write-failed",
+                `run "${input.runId}" already locked selectedSnapshotId "${summary.selectedSnapshotId}", cannot commit "${input.snapshotId}"`,
+            );
+        }
+
+        // 2. 强制核对宿主快照引用层与快照硬门层均通过且未被复核退化回滚（阻断 rolled_back 废稿绕过落盘）。
+        const loaded = await this.inspectSnapshot(projectId, input.runId, input.snapshotId);
+        if (!loaded.ok) return loaded;
+        const {ref, snapshot} = loaded.value;
+        if (!ref.gatePassed || ref.status === "rolled_back" || !snapshot.gate.hardPassed) {
+            return failWriting(
+                "hard-gate-failed",
+                `snapshot "${input.snapshotId}" failed hard gate or was rolled back (${ref.status}) and cannot be committed`,
+            );
+        }
+
+        const nowMs = this.options.now();
         if (input.mode === "record_editor_save") {
-            // 路径一（绑定编辑器单次 closeHistory 事务写入后登记回执）：不重复写文件，仅核对落盘哈希一致后签发凭据。
+            // 路径一（绑定编辑器单次 closeHistory 事务写入后登记回执）：不重复写文件，仅核对落盘哈希一致后签发持久凭据。
             if (input.savedBytesHash === undefined || input.savedBytesHash !== snapshot.contentHash) {
                 return failWriting("baseline-changed", "savedBytesHash does not match the selected candidate snapshot contentHash");
             }
@@ -246,14 +374,14 @@ export class WritingPipelineCore implements WritingPipelineService {
                 project: projectId,
                 runId: input.runId,
                 chapterId: input.chapterId,
-                chapterPath: input.chapterPath,
+                chapterPath: requestedPath,
                 snapshotId: snapshot.snapshotId,
                 savedBytesHash: input.savedBytesHash,
                 writerMode: "editor_transaction",
                 historyGroupId: null,
-                committedAt: new Date(this.options.now()).toISOString(),
+                committedAt: new Date(nowMs).toISOString(),
             };
-            this.#commits.set(receipt.commitId, receipt);
+            this.#commitStore.save(receipt, nowMs);
             return okWriting(receipt);
         }
 
@@ -266,7 +394,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         if (files === null) {
             return failWriting("write-failed", "workspaceFiles service is not available");
         }
-        const address = `projects://${projectId}/${input.chapterPath.replace(/^\/+/u, "")}`;
+        const address = `projects://${projectId}/${requestedPath}`;
         const current = await files.read(address);
         if (!current.ok && current.code !== "not-found") {
             return failWriting("write-failed", `${current.code}: ${current.detail}`);
@@ -302,14 +430,14 @@ export class WritingPipelineCore implements WritingPipelineService {
             project: projectId,
             runId: input.runId,
             chapterId: input.chapterId,
-            chapterPath: input.chapterPath,
+            chapterPath: requestedPath,
             snapshotId: snapshot.snapshotId,
             savedBytesHash: written.res.value.baseline.hash,
             writerMode: "server_grouped_file",
             historyGroupId: written.groupId,
-            committedAt: new Date(this.options.now()).toISOString(),
+            committedAt: new Date(nowMs).toISOString(),
         };
-        this.#commits.set(receipt.commitId, receipt);
+        this.#commitStore.save(receipt, nowMs);
         return okWriting(receipt);
     }
 
@@ -319,14 +447,19 @@ export class WritingPipelineCore implements WritingPipelineService {
     ): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>> {
         const resolvedProject = await this.#resolveProjectId(project);
         if (!resolvedProject.ok) return resolvedProject;
-        const commit = this.#commits.get(commitId);
-        if (commit === undefined || commit.project !== resolvedProject.value) {
+        const commit = this.#commitStore.get(commitId);
+        if (commit === null || commit.project !== resolvedProject.value) {
             return failWriting("unknown-commit", `no commit "${commitId}" in this project`);
         }
         const stale = await this.#isCommitStale(commit);
         return okWriting({commit, stale});
     }
 
+    /**
+     * 显式触发定稿后校验与候选提取（绝不静默直写 `nb-canon`）：
+     * Phase 1 在核验 `commit-stale === false` 后返回段落锚点预览候选桩（`plotChecksTriggered: false`），
+     * Phase 3 接入 `nb-canon` 候选抽取模型与世界预览确认面板。
+     */
     async triggerPostVerify(input: PostVerifyInput): Promise<WritingOutcome<WriteAfterVerify>> {
         const status = await this.verifyCommitStatus(input.project, input.commitId);
         if (!status.ok) return status;
@@ -386,14 +519,26 @@ export class WritingPipelineCore implements WritingPipelineService {
                 : ({ok: true, value: found.value.summary} as const);
         if (!summary.ok) return this.#mapFlowFailure(summary);
         const meta = this.#runChapters.get(input.runId);
-        return okWriting(this.#toToolReceipt(input.action, summary.value, meta?.chapterId ?? "unknown", meta?.preset));
+        const persistedBound = extractBoundChapter(found.value.input);
+        return okWriting(
+            this.#toToolReceipt(
+                input.action,
+                summary.value,
+                meta?.chapterId ?? persistedBound?.chapterId ?? "unknown",
+                meta?.preset,
+            ),
+        );
     }
 
     async inspectSnapshot(
         project: string,
         runId: string,
         snapshotId: string,
-    ): Promise<WritingOutcome<{readonly snapshot: DraftSnapshot; readonly verdict: ReviewVerdict | null}>> {
+    ): Promise<WritingOutcome<{
+        readonly ref: WorkflowCandidateSnapshotRef;
+        readonly snapshot: DraftSnapshot;
+        readonly verdict: ReviewVerdict | null;
+    }>> {
         const resolvedProject = await this.#resolveProjectId(project);
         if (!resolvedProject.ok) return resolvedProject;
         const found = await this.options.workflow.get(runId);
@@ -404,7 +549,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         let fullText = "";
         let cursor: number | null = 0;
         let metadata: StoredSnapshotMetadata | null = null;
-        let ref: FlowRunSummary["snapshots"][number] | null = null;
+        let ref: WorkflowCandidateSnapshotRef | null = null;
 
         while (cursor !== null) {
             const page = await this.options.workflow.readSnapshot({
@@ -429,10 +574,15 @@ export class WritingPipelineCore implements WritingPipelineService {
             return failWriting("unknown-snapshot", `no snapshot ${snapshotId}`);
         }
         if (metadata !== null && metadata.snapshot !== undefined) {
-            return okWriting({snapshot: {...metadata.snapshot, text: fullText}, verdict: metadata.verdict ?? null});
+            return okWriting({
+                ref,
+                snapshot: {...metadata.snapshot, text: fullText},
+                verdict: metadata.verdict ?? null,
+            });
         }
         const paragraphs = buildParagraphSpans(fullText);
         return okWriting({
+            ref,
             snapshot: {
                 snapshotId: ref.snapshotId,
                 parentSnapshotId: ref.parentSnapshotId,
@@ -448,93 +598,129 @@ export class WritingPipelineCore implements WritingPipelineService {
         });
     }
 
+    /* ---------- 轻量引用上下文与快照加载（防 journal_json 膨胀） ---------- */
+
+    async #buildPreparedFromFlowInput(projectId: string, input: FlowStartPayload): Promise<PreparedContextPayload> {
+        const resolved = await this.options.projects.resolve(projectId);
+        if (!resolved.ok || resolved.value === null) {
+            throw new FlowError("project-unavailable", `no project ${projectId}`);
+        }
+        const assets = await readNarrowWritingAssets({
+            projectRoot: resolved.value.path,
+            chapterId: input.chapterId,
+            renderTarget: input.contractOverrides?.renderTarget,
+        });
+        const plotBrief =
+            this.options.plotBrief === null
+                ? null
+                : await this.options.plotBrief.fetchPipelineBrief({
+                    project: projectId,
+                    chapter: input.chapterId,
+                    outline: input.outline,
+                    targetWords: input.targetWords,
+                });
+
+        const styleTags = normalizeAndValidateStyleSlots(
+            input.contractOverrides?.style ?? assets.defaultStyles,
+        );
+        const slots: ChapterSlots = {
+            mode: "EXPAND",
+            genre: input.contractOverrides?.genre ?? assets.genre,
+            style: styleTags,
+            pace: input.contractOverrides?.pace ?? "MEDIUM",
+            dialogue: input.contractOverrides?.dialogue ?? "BALANCED",
+            humor: input.contractOverrides?.humor ?? 0,
+            adherence: input.contractOverrides?.adherence ?? "BALANCED",
+        };
+        const contract: ChapterContract = {
+            slots,
+            ...(input.contractOverrides?.beatRole === undefined ? {} : {beatRole: input.contractOverrides.beatRole}),
+            invariants: (plotBrief?.invariants ?? []).map((inv) => ({
+                id: inv.id,
+                kind: inv.kind,
+                statement: inv.statement,
+                ...(inv.forbiddenTerms === undefined ? {} : {forbiddenTerms: [...inv.forbiddenTerms]}),
+            })),
+        };
+        const reviewerRoles =
+            input.explicitReviewerRole !== undefined && input.explicitReviewerRole !== null
+                ? [input.explicitReviewerRole]
+                : ["fast", "main"];
+
+        return {
+            chapterId: input.chapterId,
+            chapterPath: input.chapterPath,
+            outline: input.outline,
+            targetWords: input.targetWords,
+            ...(input.contractOverrides?.endingAnchor === undefined
+                ? {}
+                : {endingAnchor: input.contractOverrides.endingAnchor}),
+            contract,
+            styleSpec: assets.styleSpec,
+            charterSummary: assets.charterSummary,
+            pipelineBriefText: plotBrief?.text ?? "",
+            aiNotes: assets.aiNotes,
+            reviewerRoles,
+            lockedParagraphTexts: input.lockedParagraphTexts ?? [],
+        };
+    }
+
+    async #ensurePreparedInStep(ctx: StepContext): Promise<PreparedContextPayload> {
+        const cached = this.#preparedByRun.get(ctx.run);
+        if (cached !== undefined) return cached;
+        const found = await this.options.workflow.get(ctx.run);
+        if (!found.ok || found.value.input === null || typeof found.value.input !== "object") {
+            throw new FlowError("unknown-run", `cannot load flow input for run ${ctx.run}`);
+        }
+        const rawInput = found.value.input as unknown as FlowStartPayload;
+        const built = await ctx.withBook((projectId) => this.#buildPreparedFromFlowInput(projectId, rawInput));
+        setBoundedMap(this.#preparedByRun, ctx.run, built, MAX_ACTIVE_PREPARED_CACHE);
+        return built;
+    }
+
+    async #ensurePreparedForRun(projectId: string, runId: string): Promise<PreparedContextPayload> {
+        const cached = this.#preparedByRun.get(runId);
+        if (cached !== undefined) return cached;
+        const found = await this.options.workflow.get(runId);
+        if (!found.ok || found.value.input === null || typeof found.value.input !== "object") {
+            throw new FlowError("unknown-run", `cannot load flow input for run ${runId}`);
+        }
+        const rawInput = found.value.input as unknown as FlowStartPayload;
+        const built = await this.#buildPreparedFromFlowInput(projectId, rawInput);
+        setBoundedMap(this.#preparedByRun, runId, built, MAX_ACTIVE_PREPARED_CACHE);
+        return built;
+    }
+
+    async #loadSnapshotForStep(projectId: string, runId: string, snapshotId: string): Promise<DraftSnapshot> {
+        const pending = this.#pendingSnapshots.get(snapshotId);
+        if (pending !== undefined) return pending;
+        const loaded = await this.inspectSnapshot(projectId, runId, snapshotId);
+        if (!loaded.ok) {
+            throw new FlowError(loaded.code === "unknown-snapshot" ? "unknown-snapshot" : "store-unavailable", loaded.detail);
+        }
+        return loaded.value.snapshot;
+    }
+
     /* ---------- 流程定义与步骤实现 ---------- */
 
     #registerFlows(): void {
         const prepareStep = {
             kind: "read" as const,
-            run: async (rawInput: JsonValue, ctx: Parameters<FlowDefinition["steps"][string]["run"]>[1]): Promise<JsonValue> => {
-                const input = rawInput as {
-                    readonly chapterId: string;
-                    readonly chapterPath: string;
-                    readonly outline: string;
-                    readonly targetWords: number;
-                    readonly contractOverrides?: ContractOverrides;
-                    readonly explicitReviewerRole?: string | null;
-                    readonly lockedParagraphTexts?: readonly string[];
+            run: async (_rawInput: JsonValue, ctx: StepContext): Promise<JsonValue> => {
+                const prepared = await this.#ensurePreparedInStep(ctx);
+                return {
+                    runId: ctx.run,
+                    projectId: ctx.project,
+                    chapterId: prepared.chapterId,
+                    targetWords: prepared.targetWords,
                 };
-                return await ctx.withBook(async (projectId) => {
-                    const resolved = await this.options.projects.resolve(projectId);
-                    if (!resolved.ok || resolved.value === null) {
-                        throw new FlowError("project-unavailable", `no project ${projectId}`);
-                    }
-                    const assets = await readNarrowWritingAssets({
-                        projectRoot: resolved.value.path,
-                        chapterId: input.chapterId,
-                        renderTarget: input.contractOverrides?.renderTarget,
-                    });
-                    const plotBrief =
-                        this.options.plotBrief === null
-                            ? null
-                            : await this.options.plotBrief.fetchPipelineBrief({
-                                project: projectId,
-                                chapter: input.chapterId,
-                                outline: input.outline,
-                                targetWords: input.targetWords,
-                            });
-
-                    const styleTags = normalizeAndValidateStyleSlots(
-                        input.contractOverrides?.style ?? assets.defaultStyles,
-                    );
-                    const slots: ChapterSlots = {
-                        mode: "EXPAND",
-                        genre: input.contractOverrides?.genre ?? assets.genre,
-                        style: styleTags,
-                        pace: input.contractOverrides?.pace ?? "MEDIUM",
-                        dialogue: input.contractOverrides?.dialogue ?? "BALANCED",
-                        humor: input.contractOverrides?.humor ?? 0,
-                        adherence: input.contractOverrides?.adherence ?? "BALANCED",
-                    };
-                    const contract: ChapterContract = {
-                        slots,
-                        ...(input.contractOverrides?.beatRole === undefined ? {} : {beatRole: input.contractOverrides.beatRole}),
-                        invariants: (plotBrief?.invariants ?? []).map((inv) => ({
-                            id: inv.id,
-                            kind: inv.kind,
-                            statement: inv.statement,
-                            ...(inv.forbiddenTerms === undefined ? {} : {forbiddenTerms: [...inv.forbiddenTerms]}),
-                        })),
-                    };
-                    const reviewerRoles =
-                        input.explicitReviewerRole !== undefined && input.explicitReviewerRole !== null
-                            ? [input.explicitReviewerRole]
-                            : ["fast", "main"];
-
-                    const prepared: PreparedContextPayload = {
-                        chapterId: input.chapterId,
-                        chapterPath: input.chapterPath,
-                        outline: input.outline,
-                        targetWords: input.targetWords,
-                        ...(input.contractOverrides?.endingAnchor === undefined
-                            ? {}
-                            : {endingAnchor: input.contractOverrides.endingAnchor}),
-                        contract,
-                        styleSpec: assets.styleSpec,
-                        charterSummary: assets.charterSummary,
-                        pipelineBriefText: plotBrief?.text ?? "",
-                        aiNotes: assets.aiNotes,
-                        reviewerRoles,
-                        lockedParagraphTexts: input.lockedParagraphTexts ?? [],
-                    };
-                    return prepared as unknown as JsonValue;
-                });
             },
         };
 
         const writeDraftStep = {
             kind: "model" as const,
-            run: async (rawPrepared: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
-                const prepared = rawPrepared as unknown as PreparedContextPayload;
+            run: async (_rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
+                const prepared = await this.#ensurePreparedInStep(ctx);
                 const writerRole = ctx.resolveRole(["main"]);
                 if (!writerRole.ok) throw new FlowError(writerRole.code);
 
@@ -610,17 +796,26 @@ export class WritingPipelineCore implements WritingPipelineService {
                     if (!gate.endingAnchorOk) reasons.push("endingAnchor");
                     throw new FlowError("hard-gate-failed", `v0 failed deterministic hard gate (${reasons.join(", ")})`);
                 }
-                return snapshot as unknown as JsonValue;
+                const handle: SnapshotHandle = {
+                    runId: ctx.run,
+                    projectId: ctx.project,
+                    snapshotId,
+                    contentHash,
+                    round: 0,
+                    label: "v0",
+                };
+                return handle as unknown as JsonValue;
             },
         };
 
         const plotRulerStep = {
             kind: "model" as const,
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
-                const {prepared, snapshot} = rawInput as unknown as {
-                    readonly prepared: PreparedContextPayload;
-                    readonly snapshot: DraftSnapshot;
-                };
+                const {snapshotId} = rawInput as {readonly snapshotId: string};
+                const [prepared, snapshot] = await Promise.all([
+                    this.#ensurePreparedInStep(ctx),
+                    this.#loadSnapshotForStep(ctx.project, ctx.run, snapshotId),
+                ]);
                 const compiled = compilePlotRulerPrompt({
                     invariants: prepared.contract.invariants,
                     pipelineBriefText: prepared.pipelineBriefText,
@@ -659,10 +854,11 @@ export class WritingPipelineCore implements WritingPipelineService {
         const styleRulerStep = {
             kind: "model" as const,
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
-                const {prepared, snapshot} = rawInput as unknown as {
-                    readonly prepared: PreparedContextPayload;
-                    readonly snapshot: DraftSnapshot;
-                };
+                const {snapshotId} = rawInput as {readonly snapshotId: string};
+                const [prepared, snapshot] = await Promise.all([
+                    this.#ensurePreparedInStep(ctx),
+                    this.#loadSnapshotForStep(ctx.project, ctx.run, snapshotId),
+                ]);
                 const compiled = compileStyleRulerPrompt({
                     slots: prepared.contract.slots,
                     styleSpec: prepared.styleSpec,
@@ -697,12 +893,18 @@ export class WritingPipelineCore implements WritingPipelineService {
         const tuneAndPatchStep = {
             kind: "model" as const,
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
-                const {prepared, baseSnapshot, verdict, round} = rawInput as unknown as {
-                    readonly prepared: PreparedContextPayload;
-                    readonly baseSnapshot: DraftSnapshot;
-                    readonly verdict: ReviewVerdict;
+                const {baseSnapshotId, round} = rawInput as {
+                    readonly baseSnapshotId: string;
                     readonly round: number;
                 };
+                const [prepared, baseSnapshot] = await Promise.all([
+                    this.#ensurePreparedInStep(ctx),
+                    this.#loadSnapshotForStep(ctx.project, ctx.run, baseSnapshotId),
+                ]);
+                const verdict = this.#stagedRoundVerdicts.get(`${ctx.run}:r${String(round)}`);
+                if (verdict === undefined) {
+                    throw new FlowError("step-failed", `missing staged review verdict for ${ctx.run} round ${String(round)}`);
+                }
 
                 for (const v of verdict.invariantViolations) {
                     if (!v.quoteVerified) continue;
@@ -737,7 +939,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     return {
                         patched: false,
                         manualConflicts,
-                        snapshot: baseSnapshot,
+                        candidate: null,
                     } as unknown as JsonValue;
                 }
 
@@ -757,7 +959,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     return {
                         patched: false,
                         manualConflicts,
-                        snapshot: baseSnapshot,
+                        candidate: null,
                     } as unknown as JsonValue;
                 }
 
@@ -781,24 +983,26 @@ export class WritingPipelineCore implements WritingPipelineService {
                     gate: nextGate,
                     createdAt: new Date(this.options.now()).toISOString(),
                 };
+                setBoundedMap(this.#pendingSnapshots, nextSnapshot.snapshotId, nextSnapshot, MAX_ACTIVE_PREPARED_CACHE * 2);
 
                 return {
                     patched: true,
                     manualConflicts,
-                    snapshot: nextSnapshot,
+                    candidate: nextSnapshot,
                 } as unknown as JsonValue;
             },
         };
 
         const commitRoundSnapshotStep = {
             kind: "read" as const,
-            run: async (rawInput: JsonValue, ctx: Parameters<FlowDefinition["steps"][string]["run"]>[1]): Promise<JsonValue> => {
-                const {snapshot, verdict, regressed, finalNeedsReview} = rawInput as unknown as {
-                    readonly snapshot: DraftSnapshot;
-                    readonly verdict: ReviewVerdict | null;
+            run: async (rawInput: JsonValue, ctx: StepContext): Promise<JsonValue> => {
+                const {snapshotId, regressed, finalNeedsReview} = rawInput as {
+                    readonly snapshotId: string;
                     readonly regressed: boolean;
                     readonly finalNeedsReview: boolean;
                 };
+                const snapshot = await this.#loadSnapshotForStep(ctx.project, ctx.run, snapshotId);
+                const verdict = this.#stagedCommitVerdicts.get(snapshotId) ?? null;
                 const status = regressed || !snapshot.gate.hardPassed
                     ? "rolled_back"
                     : finalNeedsReview
@@ -815,25 +1019,32 @@ export class WritingPipelineCore implements WritingPipelineService {
                     status,
                     metadata: {snapshot: {...snapshot, text: ""}, verdict} as unknown as JsonValue,
                 });
+                this.#pendingSnapshots.delete(snapshotId);
+                this.#stagedCommitVerdicts.delete(snapshotId);
                 return {status};
             },
         };
 
         const runDualRulersAndVerify = async (
             flow: Parameters<FlowDefinition["run"]>[0],
-            prepared: PreparedContextPayload,
-            snapshot: DraftSnapshot,
+            handle: SnapshotHandle,
             round: number,
+            phase: "review" | "reverify",
         ): Promise<ReviewVerdict> => {
             const [plotRes, styleRes] = await flow.all([
                 () => flow.step<{status: RulerStatus; violations: Array<Record<string, unknown>>; spanIssues: Array<Record<string, unknown>>}>(
                     "plotRuler",
-                    {prepared, snapshot} as unknown as JsonValue,
+                    {snapshotId: handle.snapshotId, round, phase},
                 ),
                 () => flow.step<{status: RulerStatus; spanIssues: Array<Record<string, unknown>>; keepSpans: Array<Record<string, unknown>>}>(
                     "styleRuler",
-                    {prepared, snapshot} as unknown as JsonValue,
+                    {snapshotId: handle.snapshotId, round, phase},
                 ),
+            ]);
+
+            const [prepared, snapshot] = await Promise.all([
+                this.#ensurePreparedForRun(handle.projectId, handle.runId),
+                this.#loadSnapshotForStep(handle.projectId, handle.runId, handle.snapshotId),
             ]);
 
             const raw: RawRulerOutput = {
@@ -875,135 +1086,140 @@ export class WritingPipelineCore implements WritingPipelineService {
             });
         };
 
+        const commitRound = async (
+            flow: Parameters<FlowDefinition["run"]>[0],
+            snapshotId: string,
+            verdict: ReviewVerdict | null,
+            regressed: boolean,
+            finalNeedsReview: boolean,
+        ): Promise<void> => {
+            setBoundedMap(this.#stagedCommitVerdicts, snapshotId, verdict, MAX_ACTIVE_PREPARED_CACHE * 2);
+            await flow.step("commitRoundSnapshot", {
+                snapshotId,
+                regressed,
+                finalNeedsReview,
+            });
+        };
+
         const executeReviewLoop = async (
             flow: Parameters<FlowDefinition["run"]>[0],
-            prepared: PreparedContextPayload,
-            initialSnapshot: DraftSnapshot,
+            initialHandle: SnapshotHandle,
             maxRounds: number,
         ): Promise<{readonly activeSnapshotId: string; readonly stopReason: string}> => {
             let cachedVerdict: ReviewVerdict | null = null;
 
-            const loopResult = await runBoundedLoop<DraftSnapshot, ReviewVerdict>({
-                initialSnapshot,
-                maxRounds,
-                hardCap: WRITING_REVIEW_HARD_CAP,
-                executeRound: async ({round, currentSnapshot}) => {
-                    flow.phase("review");
-                    const verdict =
-                        cachedVerdict !== null && cachedVerdict.round === round
-                            ? cachedVerdict
-                            : await runDualRulersAndVerify(flow, prepared, currentSnapshot, round);
+            try {
+                const loopResult = await runBoundedLoop<SnapshotHandle, ReviewVerdict>({
+                    initialSnapshot: initialHandle,
+                    maxRounds,
+                    hardCap: WRITING_REVIEW_HARD_CAP,
+                    executeRound: async ({round, currentSnapshot}) => {
+                        flow.phase("review");
+                        const verdict =
+                            cachedVerdict !== null && cachedVerdict.round === round
+                                ? cachedVerdict
+                                : await runDualRulersAndVerify(flow, currentSnapshot, round, "review");
 
-                    // 任一启用尺未核全：不自动升版，直接交作者裁决。
-                    if (verdict.coverage === "incomplete") {
-                        await flow.step("commitRoundSnapshot", {
-                            snapshot: currentSnapshot,
-                            verdict,
-                            regressed: false,
-                            finalNeedsReview: true,
-                        } as unknown as JsonValue);
-                        return {snapshot: currentSnapshot, report: verdict, converged: true};
-                    }
-
-                    // 无实锤 blocker：立即收敛早停！
-                    if (verdict.blockerCount === 0) {
-                        await flow.step("commitRoundSnapshot", {
-                            snapshot: currentSnapshot,
-                            verdict,
-                            regressed: false,
-                            finalNeedsReview: verdict.manualConflicts.length > 0,
-                        } as unknown as JsonValue);
-                        return {snapshot: currentSnapshot, report: verdict, converged: true};
-                    }
-
-                    flow.phase("tune");
-                    const tuned = await flow.step<{
-                        readonly patched: boolean;
-                        readonly manualConflicts: readonly string[];
-                        readonly snapshot: DraftSnapshot;
-                    }>("tuneAndPatch", {
-                        prepared,
-                        baseSnapshot: currentSnapshot,
-                        verdict,
-                        round,
-                    } as unknown as JsonValue);
-
-                    if (!tuned.patched) {
-                        const updatedVerdict: ReviewVerdict = {...verdict, manualConflicts: [...tuned.manualConflicts]};
-                        await flow.step("commitRoundSnapshot", {
-                            snapshot: currentSnapshot,
-                            verdict: updatedVerdict,
-                            regressed: false,
-                            finalNeedsReview: true,
-                        } as unknown as JsonValue);
-                        return {snapshot: currentSnapshot, report: updatedVerdict, converged: true};
-                    }
-
-                    const candidateSnapshot = tuned.snapshot;
-                    // 修补后先过确定性硬门：硬门失败立即自动回滚至上一合规快照！
-                    if (!candidateSnapshot.gate.hardPassed) {
-                        await flow.step("commitRoundSnapshot", {
-                            snapshot: candidateSnapshot,
-                            verdict: null,
-                            regressed: true,
-                            finalNeedsReview: false,
-                        } as unknown as JsonValue);
-                        return {snapshot: candidateSnapshot, report: verdict, converged: false, regressed: true};
-                    }
-
-                    // 末版同尺增量复核：严查是否出现新 blocker 或 blocker 数未严格下降（振荡）！
-                    flow.phase("reverify");
-                    const postVerdict = await runDualRulersAndVerify(flow, prepared, candidateSnapshot, round + 1);
-                    const beforeBlockers = verifiedBlockerSignatures(verdict);
-                    const afterBlockers = verifiedBlockerSignatures(postVerdict);
-                    let introducedNewBlocker = false;
-                    for (const sig of afterBlockers) {
-                        if (!beforeBlockers.has(sig)) {
-                            introducedNewBlocker = true;
-                            break;
+                        // 任一启用尺未核全：不自动升版，直接交作者裁决。
+                        if (verdict.coverage === "incomplete") {
+                            await commitRound(flow, currentSnapshot.snapshotId, verdict, false, true);
+                            return {snapshot: currentSnapshot, report: verdict, converged: true};
                         }
-                    }
 
-                    const regressed =
-                        postVerdict.coverage === "incomplete"
-                        || introducedNewBlocker
-                        || postVerdict.blockerCount >= verdict.blockerCount;
+                        // 无实锤 blocker：立即收敛早停！
+                        if (verdict.blockerCount === 0) {
+                            await commitRound(flow, currentSnapshot.snapshotId, verdict, false, verdict.manualConflicts.length > 0);
+                            return {snapshot: currentSnapshot, report: verdict, converged: true};
+                        }
 
-                    if (regressed) {
-                        await flow.step("commitRoundSnapshot", {
-                            snapshot: candidateSnapshot,
-                            verdict: postVerdict,
-                            regressed: true,
-                            finalNeedsReview: false,
-                        } as unknown as JsonValue);
-                        return {snapshot: candidateSnapshot, report: postVerdict, converged: false, regressed: true};
-                    }
+                        flow.phase("tune");
+                        setBoundedMap(this.#stagedRoundVerdicts, `${currentSnapshot.runId}:r${String(round)}`, verdict, MAX_ACTIVE_PREPARED_CACHE * 2);
+                        const tuned = await flow.step<{
+                            readonly patched: boolean;
+                            readonly manualConflicts: readonly string[];
+                            readonly candidate: DraftSnapshot | null;
+                        }>("tuneAndPatch", {
+                            baseSnapshotId: currentSnapshot.snapshotId,
+                            round,
+                        });
+                        this.#stagedRoundVerdicts.delete(`${currentSnapshot.runId}:r${String(round)}`);
 
-                    cachedVerdict = postVerdict;
-                    const converged = postVerdict.blockerCount === 0;
-                    const reachedCapWithIssues = !converged && round === maxRounds;
-                    await flow.step("commitRoundSnapshot", {
-                        snapshot: candidateSnapshot,
-                        verdict: {
-                            ...postVerdict,
-                            manualConflicts: [...tuned.manualConflicts, ...postVerdict.manualConflicts],
-                        },
-                        regressed: false,
-                        finalNeedsReview: reachedCapWithIssues || tuned.manualConflicts.length > 0,
-                    } as unknown as JsonValue);
+                        if (!tuned.patched || tuned.candidate === null) {
+                            const updatedVerdict: ReviewVerdict = {...verdict, manualConflicts: [...tuned.manualConflicts]};
+                            await commitRound(flow, currentSnapshot.snapshotId, updatedVerdict, false, true);
+                            return {snapshot: currentSnapshot, report: updatedVerdict, converged: true};
+                        }
 
-                    return {
-                        snapshot: candidateSnapshot,
-                        report: postVerdict,
-                        converged,
-                    };
-                },
-            });
+                        // 即使在崩溃后重放完 tuneAndPatch、尚未执行 reverify 时，也把外置 ValueStore 还原出的候选快照装回待核表。
+                        const candidateSnapshot = tuned.candidate;
+                        setBoundedMap(this.#pendingSnapshots, candidateSnapshot.snapshotId, candidateSnapshot, MAX_ACTIVE_PREPARED_CACHE * 2);
+                        const candidateHandle: SnapshotHandle = {
+                            runId: currentSnapshot.runId,
+                            projectId: currentSnapshot.projectId,
+                            snapshotId: candidateSnapshot.snapshotId,
+                            contentHash: candidateSnapshot.contentHash,
+                            round: candidateSnapshot.round,
+                            label: candidateSnapshot.label,
+                        };
 
-            return {
-                activeSnapshotId: loopResult.activeSnapshot.snapshotId,
-                stopReason: loopResult.stopReason,
-            };
+                        // 修补后先过确定性硬门：硬门失败立即自动回滚至上一合规快照！
+                        if (!candidateSnapshot.gate.hardPassed) {
+                            await commitRound(flow, candidateHandle.snapshotId, null, true, false);
+                            return {snapshot: candidateHandle, report: verdict, converged: false, regressed: true};
+                        }
+
+                        // 末版同尺增量复核：严查是否出现新 blocker 或 blocker 数未严格下降（振荡）！
+                        flow.phase("reverify");
+                        const postVerdict = await runDualRulersAndVerify(flow, candidateHandle, round + 1, "reverify");
+                        const beforeBlockers = verifiedBlockerSignatures(verdict);
+                        const afterBlockers = verifiedBlockerSignatures(postVerdict);
+                        let introducedNewBlocker = false;
+                        for (const sig of afterBlockers) {
+                            if (!beforeBlockers.has(sig)) {
+                                introducedNewBlocker = true;
+                                break;
+                            }
+                        }
+
+                        const regressed =
+                            postVerdict.coverage === "incomplete"
+                            || introducedNewBlocker
+                            || postVerdict.blockerCount >= verdict.blockerCount;
+
+                        if (regressed) {
+                            await commitRound(flow, candidateHandle.snapshotId, postVerdict, true, false);
+                            return {snapshot: candidateHandle, report: postVerdict, converged: false, regressed: true};
+                        }
+
+                        cachedVerdict = postVerdict;
+                        const converged = postVerdict.blockerCount === 0;
+                        const reachedCapWithIssues = !converged && round === maxRounds;
+                        await commitRound(
+                            flow,
+                            candidateHandle.snapshotId,
+                            {
+                                ...postVerdict,
+                                manualConflicts: [...tuned.manualConflicts, ...postVerdict.manualConflicts],
+                            },
+                            false,
+                            reachedCapWithIssues || tuned.manualConflicts.length > 0,
+                        );
+
+                        return {
+                            snapshot: candidateHandle,
+                            report: postVerdict,
+                            converged,
+                        };
+                    },
+                });
+
+                return {
+                    activeSnapshotId: loopResult.activeSnapshot.snapshotId,
+                    stopReason: loopResult.stopReason,
+                };
+            } finally {
+                this.#preparedByRun.delete(initialHandle.runId);
+            }
         };
 
         const fastFlow: FlowDefinition = {
@@ -1019,11 +1235,16 @@ export class WritingPipelineCore implements WritingPipelineService {
             asks: {},
             steps: {prepare: prepareStep, writeDraft: writeDraftStep},
             run: async (flow, input) => {
+                const typed = input as {readonly chapterId: string};
                 flow.phase("prepare");
-                const prepared = await flow.step<JsonValue>("prepare", input);
-                flow.phase("write");
-                const v0 = await flow.step<DraftSnapshot & JsonValue>("writeDraft", prepared);
-                return {activeSnapshotId: v0.snapshotId, stopReason: "zero_rounds"};
+                const prep = await flow.step<{readonly runId: string}>("prepare", {chapterId: typed.chapterId});
+                try {
+                    flow.phase("write");
+                    const v0 = await flow.step<SnapshotHandle>("writeDraft", {round: 0});
+                    return {activeSnapshotId: v0.snapshotId, stopReason: "zero_rounds"};
+                } finally {
+                    this.#preparedByRun.delete(prep.runId);
+                }
             },
         };
 
@@ -1050,18 +1271,16 @@ export class WritingPipelineCore implements WritingPipelineService {
                 commitRoundSnapshot: commitRoundSnapshotStep,
             },
             run: async (flow, input) => {
-                const typed = input as {readonly maxRounds?: number};
+                const typed = input as {readonly chapterId: string; readonly maxRounds?: number};
                 flow.phase("prepare");
-                const preparedRaw = await flow.step<JsonValue>("prepare", input);
-                const prepared = preparedRaw as unknown as PreparedContextPayload;
+                await flow.step("prepare", {chapterId: typed.chapterId});
                 flow.phase("write");
-                const v0Raw = await flow.step<JsonValue>("writeDraft", preparedRaw);
-                const v0 = v0Raw as unknown as DraftSnapshot;
+                const v0 = await flow.step<SnapshotHandle>("writeDraft", {round: 0});
                 const maxRounds = Math.min(
                     WRITING_REVIEW_HARD_CAP,
                     Math.max(1, typed.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS),
                 );
-                return (await executeReviewLoop(flow, prepared, v0, maxRounds)) as unknown as JsonValue;
+                return (await executeReviewLoop(flow, v0, maxRounds)) as unknown as JsonValue;
             },
         };
 
@@ -1083,12 +1302,28 @@ export class WritingPipelineCore implements WritingPipelineService {
                 seedInitialSnapshot: {
                     kind: "read",
                     run: async (rawInput, ctx) => {
-                        const {initialText, lockedParagraphTexts} = rawInput as {
-                            readonly initialText: string;
-                            readonly lockedParagraphTexts: readonly string[];
+                        const {sourceRunId, sourceSnapshotId} = rawInput as {
+                            readonly sourceRunId: string;
+                            readonly sourceSnapshotId: string;
                         };
-                        const paragraphs = buildParagraphSpans(initialText, new Set(lockedParagraphTexts));
-                        const gate = evaluateDeterministicHardGate({text: initialText, stopReason: "stop"});
+                        const [prepared, loaded] = await Promise.all([
+                            this.#ensurePreparedInStep(ctx),
+                            this.inspectSnapshot(ctx.project, sourceRunId, sourceSnapshotId),
+                        ]);
+                        if (!loaded.ok) {
+                            throw new FlowError("unknown-snapshot", loaded.detail);
+                        }
+                        if (!loaded.value.ref.gatePassed || loaded.value.ref.status === "rolled_back" || !loaded.value.snapshot.gate.hardPassed) {
+                            throw new FlowError("hard-gate-failed", `source snapshot "${sourceSnapshotId}" did not pass gate`);
+                        }
+                        const initialText = loaded.value.snapshot.text;
+                        const paragraphs = buildParagraphSpans(initialText, new Set(prepared.lockedParagraphTexts));
+                        const gate = evaluateDeterministicHardGate({
+                            text: initialText,
+                            stopReason: "stop",
+                            endingAnchor: prepared.endingAnchor,
+                            targetWords: prepared.targetWords,
+                        });
                         const contentHash = sha256Hex(initialText);
                         const snapshotId = `${ctx.run}:v0`;
                         const snapshot: DraftSnapshot = {
@@ -1110,10 +1345,21 @@ export class WritingPipelineCore implements WritingPipelineService {
                             content: initialText,
                             contentHash,
                             gatePassed: gate.hardPassed,
-                            status: "ready",
+                            status: gate.hardPassed ? "ready" : "rolled_back",
                             metadata: {snapshot: {...snapshot, text: ""}, verdict: null} as unknown as JsonValue,
                         });
-                        return snapshot as unknown as JsonValue;
+                        if (!gate.hardPassed) {
+                            throw new FlowError("hard-gate-failed", `source snapshot "${sourceSnapshotId}" failed deterministic hard gate`);
+                        }
+                        const handle: SnapshotHandle = {
+                            runId: ctx.run,
+                            projectId: ctx.project,
+                            snapshotId,
+                            contentHash,
+                            round: 0,
+                            label: "v0",
+                        };
+                        return handle as unknown as JsonValue;
                     },
                 },
                 plotRuler: plotRulerStep,
@@ -1123,23 +1369,22 @@ export class WritingPipelineCore implements WritingPipelineService {
             },
             run: async (flow, input) => {
                 const typed = input as {
-                    readonly initialText: string;
+                    readonly chapterId: string;
+                    readonly sourceRunId: string;
+                    readonly sourceSnapshotId: string;
                     readonly maxRounds?: number;
-                    readonly lockedParagraphTexts?: readonly string[];
                 };
                 flow.phase("prepare");
-                const preparedRaw = await flow.step<JsonValue>("prepare", input);
-                const prepared = preparedRaw as unknown as PreparedContextPayload;
-                const seededRaw = await flow.step<JsonValue>("seedInitialSnapshot", {
-                    initialText: typed.initialText,
-                    lockedParagraphTexts: typed.lockedParagraphTexts ?? [],
-                } as unknown as JsonValue);
-                const v0 = seededRaw as unknown as DraftSnapshot;
+                await flow.step("prepare", {chapterId: typed.chapterId});
+                const v0 = await flow.step<SnapshotHandle>("seedInitialSnapshot", {
+                    sourceRunId: typed.sourceRunId,
+                    sourceSnapshotId: typed.sourceSnapshotId,
+                });
                 const maxRounds = Math.min(
                     WRITING_REVIEW_HARD_CAP,
                     Math.max(1, typed.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS),
                 );
-                return (await executeReviewLoop(flow, prepared, v0, maxRounds)) as unknown as JsonValue;
+                return (await executeReviewLoop(flow, v0, maxRounds)) as unknown as JsonValue;
             },
         };
 
@@ -1178,8 +1423,9 @@ export class WritingPipelineCore implements WritingPipelineService {
                 reply.answer !== null && typeof reply.answer === "object" && !Array.isArray(reply.answer) && typeof (reply.answer as {replacement?: unknown}).replacement === "string"
                     ? ((reply.answer as {replacement: string}).replacement)
                     : reply.text;
-            const cleaned = rawReplacement.trim();
-            if (cleaned === "") return null;
+            // 仅剥除首尾换行与行尾半角空格，保留中文小说段首常用的两格全角缩进（\u3000\u3000）。
+            const cleaned = rawReplacement.replace(/^(?:\r?\n)+|(?:\r?\n|[ \t])+$/gu, "");
+            if (cleaned.trim() === "") return null;
 
             const keepCheck = verifyWindowKeepSpans(cleaned, win.requiredKeepQuotes);
             if (keepCheck.ok) {
@@ -1200,6 +1446,7 @@ export class WritingPipelineCore implements WritingPipelineService {
         preset: WritingPresetId,
         maxRounds: number,
         explicitReviewerRole: string | undefined,
+        outlineLength: number,
     ): WritingOutcome<null> {
         try {
             if (overrides?.style !== undefined) {
@@ -1221,7 +1468,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             return failWriting(writerRes.code as WritingFailureCode, `writer role "main" unavailable: ${writerRes.code}`);
         }
         try {
-            computeWriterModelBudget(writerRes.info, 4000);
+            computeWriterModelBudget(writerRes.info, 4000 + outlineLength);
         } catch (error) {
             if (error instanceof FlowError) {
                 return failWriting(error.code as WritingFailureCode, error.detail);
@@ -1252,7 +1499,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     async #isCommitStale(commit: DraftCommittedReceipt): Promise<boolean> {
         const files = this.options.files;
         if (files === null) return false;
-        const address = `projects://${commit.project}/${commit.chapterPath.replace(/^\/+/u, "")}`;
+        const address = `projects://${commit.project}/${commit.chapterPath}`;
         const read = await files.read(address);
         if (!read.ok) return true;
         return read.value.baseline.hash !== commit.savedBytesHash;
@@ -1298,4 +1545,18 @@ export class WritingPipelineCore implements WritingPipelineService {
             summaryText,
         };
     }
+}
+
+function extractBoundChapter(persistedInput: JsonValue): {
+    readonly chapterId: string;
+    readonly chapterPath: string;
+} | null {
+    if (persistedInput === null || typeof persistedInput !== "object" || Array.isArray(persistedInput)) {
+        return null;
+    }
+    const obj = persistedInput as Record<string, unknown>;
+    if (typeof obj.chapterId !== "string" || typeof obj.chapterPath !== "string") return null;
+    const normalizedPath = normalizeChapterRelativePath(obj.chapterPath);
+    if (normalizedPath === null) return null;
+    return {chapterId: obj.chapterId, chapterPath: normalizedPath};
 }

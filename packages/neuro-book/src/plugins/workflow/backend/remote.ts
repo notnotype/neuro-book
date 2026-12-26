@@ -31,9 +31,9 @@ export function workflowRemote(
         {project, run}: {readonly project: string; readonly run: string},
         use: () => Promise<FlowOutcome<T>>,
     ) => {
-        const found = await core.find(run);
+        const [projectId, found] = await Promise.all([core.normalizeProjectRef(project), core.find(run)]);
         if (!found.ok) return answer<T>(found);
-        if (found.value.project !== project) {
+        if (found.value.project !== projectId) {
             return fail("unknown-run", {detail: `no run ${run} in this project`});
         }
         return answer(await use());
@@ -56,12 +56,14 @@ export function workflowRemote(
         },
         events: {
             changed: {
-                subscribe({project}, sink, context) {
+                async subscribe({project}, sink, context) {
+                    if (context.signal.aborted) return;
+                    const projectId = await core.normalizeProjectRef(project);
                     if (context.signal.aborted) return;
                     const throttle = new PushThrottle<FlowRunSummary[]>({
                         clock: options.clock,
                         intervalMs: PUSH_INTERVAL_MS,
-                        compute: () => core.summaries().filter((summary) => summary.project === project),
+                        compute: () => core.summaries().filter((summary) => summary.project === projectId),
                         push: (summaries) => void sink.next(summaries),
                         failed: (error) =>
                             options.report(
@@ -70,7 +72,7 @@ export function workflowRemote(
                             ),
                     });
                     const stop = core.onChanged((summary) => {
-                        if (summary.project === project) throttle.trigger();
+                        if (summary.project === projectId) throttle.trigger();
                     });
                     context.signal.addEventListener(
                         "abort",
@@ -84,20 +86,11 @@ export function workflowRemote(
                 },
             },
             stream: {
-                subscribe({project, run, afterSeq}, sink, context) {
+                async subscribe({project, run, afterSeq}, sink, context) {
                     if (context.signal.aborted) return;
-                    const immediate = core.summarySync(run);
-                    if (immediate !== null) {
-                        if (immediate.project !== project) return;
-                        const stopNow = core.onStream(run, (envelope) => void sink.next(envelope), afterSeq ?? 0);
-                        context.signal.addEventListener("abort", () => stopNow(), {once: true});
-                        return;
-                    }
-                    let stop = (): void => undefined;
-                    void core.find(run).then((found) => {
-                        if (context.signal.aborted || !found.ok || found.value.project !== project) return;
-                        stop = core.onStream(run, (envelope) => void sink.next(envelope), afterSeq ?? 0);
-                    });
+                    const [projectId, found] = await Promise.all([core.normalizeProjectRef(project), core.find(run)]);
+                    if (context.signal.aborted || !found.ok || found.value.project !== projectId) return;
+                    const stop = core.onStream(run, (envelope) => void sink.next(envelope), afterSeq ?? 0);
                     context.signal.addEventListener("abort", () => stop(), {once: true});
                 },
             },

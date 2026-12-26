@@ -10,6 +10,7 @@
  * 5. 从既有 `v0` 快照前向 `refineFromSnapshot`、单一写者落稿（编辑器保存登记 vs 服务端受控分组提交 + `baseline-changed` 保护 + `history.latest` 认领撤回）、定稿后零后台静默体检、`commit-stale` 拦截与受限助手工具回执。
  */
 
+import {Database} from "bun:sqlite";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -21,6 +22,7 @@ import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/pl
 import {createRemoteNode} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
@@ -37,7 +39,7 @@ import {workflowBackendPlugin} from "nbook/plugins/workflow/backend/plugin";
 import {descriptor as workflowDescriptor} from "nbook/plugins/workflow/plugin";
 import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
 import type {WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
-import {replied, scriptedModel, streamed, truncated} from "nbook/plugins/workflow/testing/model";
+import {hanging, replied, scriptedModel, streamed, truncated} from "nbook/plugins/workflow/testing/model";
 import type {ScriptedModel} from "nbook/plugins/workflow/testing/model";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
@@ -50,7 +52,8 @@ import {writingBackendPlugin} from "./backend/plugin";
 import {descriptor as writingDescriptor} from "./plugin";
 import {writingPipelineContract, writingPipelineKey} from "./shared/contracts";
 import type {WritingPipelineService} from "./shared/contracts";
-import {evaluateDeterministicHardGate} from "./shared/hard-gate";
+import {buildParagraphSpans, evaluateDeterministicHardGate} from "./shared/hard-gate";
+import {buildAuthoritativeReviewVerdict, clusterTuneWindows} from "./shared/patcher";
 
 let tmpRoot = "";
 let seq = 0;
@@ -78,6 +81,8 @@ afterAll(async () => {
 
 interface LightweightScene {
     readonly bookDir: string;
+    readonly stateRoot: string;
+    readonly projects: ProjectsService;
     readonly model: ScriptedModel;
     readonly workflow: WorkflowHost;
     readonly pipeline: WritingPipelineService;
@@ -163,17 +168,19 @@ async function createLightweightScene(options: {
     expect(settings.hub.plugins.register(ownerPlugin, {scope}).status).toBe("accepted");
     expect((await settings.hub.plugins.activate({plugin: "nbook.writing", entry: "server"})).status).toBe("activated");
 
+    const stateRoot = join(caseRoot, "world", "state");
     const core = new WritingPipelineCore({
         workflow: workflowHost!,
         projects,
         models: model.service.port(),
         files: null,
         plotBrief: options.plotBrief ?? null,
+        stateRoot,
         now: () => settings.clock.now(),
     });
     cleanups.push(async () => core.dispose());
 
-    return {bookDir, model, workflow: workflowHost!, pipeline: core};
+    return {bookDir, stateRoot, projects, model, workflow: workflowHost!, pipeline: core};
 }
 
 describe("Spec writing.pipeline 验收场景 1：私密备忘零出站、去自陈污染、遮挡承重墙与四区编译", () => {
@@ -700,6 +707,347 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
             {label: "v0", gatePassed: true, status: "ready"},
             {label: "v1", gatePassed: false, status: "rolled_back"},
         ]);
+
+        // MF-01 负向回归：试图将 rolled_back 的废稿 v1 直接 commitDraft 或作为底稿 refineFromSnapshot 均被 hard-gate-failed 严格阻断！
+        const v1Loaded = await scene.pipeline.inspectSnapshot("book", started.value.run, `${started.value.run}:v1`);
+        expect(v1Loaded.ok).toBe(true);
+        if (!v1Loaded.ok) throw new Error(v1Loaded.detail);
+        expect(v1Loaded.value.ref).toMatchObject({status: "rolled_back", gatePassed: false});
+
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: started.value.run,
+                chapterId: "ch5",
+                chapterPath: "ch5.md",
+                snapshotId: `${started.value.run}:v1`,
+                savedBytesHash: v1Loaded.value.snapshot.contentHash,
+            }),
+        ).toMatchObject({ok: false, code: "hard-gate-failed"});
+
+        expect(
+            await scene.pipeline.refineFromSnapshot({
+                project: "book",
+                requestId: "req-refine-rolled-back",
+                sourceRunId: started.value.run,
+                snapshotId: `${started.value.run}:v1`,
+                chapterId: "ch5",
+                chapterPath: "ch5.md",
+                outline: "江渡",
+            }),
+        ).toMatchObject({ok: false, code: "hard-gate-failed"});
+
+        // 而合规的初稿 v0 可正常登记落稿回执。
+        const v0Loaded = await scene.pipeline.inspectSnapshot("book", started.value.run, `${started.value.run}:v0`);
+        expect(v0Loaded.ok).toBe(true);
+        if (!v0Loaded.ok) throw new Error(v0Loaded.detail);
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: started.value.run,
+                chapterId: "ch5",
+                chapterPath: "ch5.md",
+                snapshotId: `${started.value.run}:v0`,
+                savedBytesHash: v0Loaded.value.snapshot.contentHash,
+            }),
+        ).toMatchObject({ok: true});
+    });
+
+    it("MF-02、SF-01..SF-04 综合回归：跨章与在途运行禁写、journal_json 轻量引用瘦身、全角缩进与同段双禁词检测、project.json 分类与任意软链阻断、大纲超窗前置拦截及重启定稿凭据恢复", async () => {
+        // 1. SF-02：无 charter.md 时自动读取 .nbook/project.json 的 classification；同根非私密软链与损坏 notes-ai.json 均被显式阻断。
+        const scene = await createLightweightScene({
+            prepareBook: async (bookDir) => {
+                await mkdir(join(bookDir, ".nbook", "writing"), {recursive: true});
+                await writeFile(
+                    join(bookDir, ".nbook", "project.json"),
+                    JSON.stringify({
+                        schema: 1,
+                        id: "P",
+                        title: "悬疑夜航",
+                        classification: {genre: "悬疑", styleTags: ["COLD_HARD"]},
+                    }),
+                );
+                await writeFile(
+                    join(bookDir, ".nbook", "writing", "style-snapshot.md"),
+                    `## 范文\n- ${"冷冽江风拍打铁锚，雾气在桅杆间翻涌。".repeat(80)}\n`,
+                );
+            },
+        });
+
+        // SF-04：小上下文模型遇到超长细纲时，在创建任何 workflow_runs 记录之前同步以 context-insufficient 拦截（零建库、零扣费）！
+        scene.model.infoOverrides = {contextWindow: 12_000, maxOutput: 8192};
+        const hugeOutline = "细纲条目：城门夜巡与马车盘查。".repeat(900);
+        const precheckRejected = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-huge-outline",
+            chapterId: "ch-huge",
+            chapterPath: "manuscripts/ch-huge.md",
+            outline: hugeOutline,
+        });
+        expect(precheckRejected).toMatchObject({ok: false, code: "context-insufficient"});
+        const runsBefore = await scene.workflow.list("book");
+        expect(runsBefore.ok && runsBefore.value.length).toBe(0);
+        expect(scene.model.requests.length).toBe(0);
+        scene.model.infoOverrides = {};
+
+        // 2. MF-02：后台仍在审修（running）时直接调 commitDraft 必被拒绝；必须先经 workflow.select 早停收口且严格绑定原章节路径与已选快照！
+        scene.model.queue(
+            streamed(["\u3000\u3000第一段：悬疑夜航初稿落笔，雾灯在江心亮起。"]),
+            hanging,
+            hanging,
+        );
+        const runningJob = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-mf2-running",
+            chapterId: "ch-mf2",
+            chapterPath: "manuscripts/ch1.md",
+            outline: "江心雾灯",
+            preset: "quality_review",
+        });
+        if (!runningJob.ok) throw new Error(runningJob.detail);
+        const mf2RunId = runningJob.value.run;
+
+        const runningSummary = await waitUntil("v0 已登记且双尺审稿正在后台运行", async () => {
+            const got = await scene.workflow.get(mf2RunId);
+            return got.ok && got.value.summary.snapshots.length === 1 && scene.model.requests.length >= 2
+                ? got.value.summary
+                : null;
+        });
+        expect(runningSummary.state).toBe("running");
+        // 验证 project.json 的 classification 已被装入写手提示词（[GENRE:SUSPENSE] [STYLE:COLD_HARD]）：
+        const writerSerialized = JSON.stringify(scene.model.requests[0]);
+        expect(writerSerialized).toContain("[GENRE:SUSPENSE]");
+        expect(writerSerialized).toContain("[STYLE:COLD_HARD]");
+
+        const v0Hash = runningSummary.snapshots[0]!.contentHash;
+        // 运行尚在 running 时直接 commitDraft 必以 write-failed 阻断：
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: mf2RunId,
+                chapterId: "ch-mf2",
+                chapterPath: "manuscripts/ch1.md",
+                snapshotId: `${mf2RunId}:v0`,
+                savedBytesHash: v0Hash,
+            }),
+        ).toMatchObject({ok: false, code: "write-failed"});
+
+        // 先通过 workflow.select 原子锁死 v0 并中止后台审修：
+        const selectedV0 = await scene.workflow.select({
+            run: mf2RunId,
+            expectedRevision: runningSummary.revision,
+            snapshotId: `${mf2RunId}:v0`,
+            contentHash: v0Hash,
+            commandId: "cmd-lock-v0-before-commit",
+        });
+        expect(selectedV0.ok).toBe(true);
+
+        // 跨章 chapterId、跨路径 chapterPath、路径穿越 ../ 或与 selectedSnapshotId 不一致的 snapshotId 全部被 write-failed 拒绝：
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: mf2RunId,
+                chapterId: "ch-wrong",
+                chapterPath: "manuscripts/ch1.md",
+                snapshotId: `${mf2RunId}:v0`,
+                savedBytesHash: v0Hash,
+            }),
+        ).toMatchObject({ok: false, code: "write-failed"});
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: mf2RunId,
+                chapterId: "ch-mf2",
+                chapterPath: "manuscripts/ch2.md",
+                snapshotId: `${mf2RunId}:v0`,
+                savedBytesHash: v0Hash,
+            }),
+        ).toMatchObject({ok: false, code: "write-failed"});
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: mf2RunId,
+                chapterId: "ch-mf2",
+                chapterPath: "../ch1.md",
+                snapshotId: `${mf2RunId}:v0`,
+                savedBytesHash: v0Hash,
+            }),
+        ).toMatchObject({ok: false, code: "write-failed"});
+        expect(
+            await scene.pipeline.commitDraft({
+                mode: "record_editor_save",
+                project: "book",
+                runId: mf2RunId,
+                chapterId: "ch-mf2",
+                chapterPath: "manuscripts/ch1.md",
+                snapshotId: `${mf2RunId}:v1`,
+                savedBytesHash: v0Hash,
+            }),
+        ).toMatchObject({ok: false, code: "write-failed"});
+
+        // 匹配原绑定章节与已选快照时 commitDraft 成功：
+        const validCommit = await scene.pipeline.commitDraft({
+            mode: "record_editor_save",
+            project: "book",
+            runId: mf2RunId,
+            chapterId: "ch-mf2",
+            chapterPath: "manuscripts/ch1.md",
+            snapshotId: `${mf2RunId}:v0`,
+            savedBytesHash: v0Hash,
+        });
+        expect(validCommit.ok).toBe(true);
+        if (!validCommit.ok) throw new Error(validCommit.detail);
+
+        // 3. SF-01 与 SF-03：3500+ 字不重复长章走完整 Level 1 精修，验证段首两格全角缩进（\u3000\u3000）完整保留，且 workflow_runs.journal_json < 16 KiB！
+        const glyphs = "天地玄黄宇宙洪荒日月盈昃辰宿列张寒来暑往秋收冬藏闰余成岁律吕调阳云腾致雨露结为霜金生丽水玉出昆冈剑号巨阙珠称夜光果珍李柰菜重芥姜海咸河淡鳞潜羽翔";
+        const longProseParas: string[] = [];
+        for (let i = 1; i <= 36; i++) {
+            const chunks: string[] = [];
+            for (let k = 0; k < 14; k++) {
+                const a = glyphs[(i * 17 + k * 11) % glyphs.length]!;
+                const b = glyphs[(i * 23 + k * 5 + 3) % glyphs.length]!;
+                chunks.push(`${a}${b}景${String(i)}幕${String(k)}`);
+            }
+            const uniqueTail = chunks.join("，");
+            longProseParas.push(
+                i === 4
+                    ? `\u3000\u3000第四节：老舵手心中五味杂陈地握紧了舵轮，${uniqueTail}。`
+                    : `\u3000\u3000第${String(i)}节：${uniqueTail}。`,
+            );
+        }
+        const longChapterV0 = longProseParas.join("\n\n");
+        const para4Tail = longProseParas[3]!.slice(longProseParas[3]!.indexOf("，") + 1);
+        scene.model.queue(
+            streamed([longChapterV0]),
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({
+                spanIssues: [
+                    {
+                        category: "cliche",
+                        severity: "blocker",
+                        paraId: "p004",
+                        quote: "老舵手心中五味杂陈地握紧了舵轮",
+                        summary: "套话",
+                        fixInstruction: "改为指节发白",
+                    },
+                ],
+                keepSpans: [],
+            }),
+            // Tune 返回带换行包裹但段首含两格全角缩进 \u3000\u3000 的替换正文：
+            replied({
+                replacement: `\n\u3000\u3000第四节：老舵手指节发白地扣紧了舵轮，${para4Tail}\n`,
+            }),
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({spanIssues: [], keepSpans: []}),
+        );
+
+        const slimRun = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-sf1-slim-journal",
+            chapterId: "ch-slim",
+            chapterPath: "manuscripts/ch-slim.md",
+            outline: "寒江夜航",
+            preset: "quality_review",
+            maxRounds: 1,
+        });
+        if (!slimRun.ok) throw new Error(slimRun.detail);
+        const settledSlim = await scene.workflow.settled(slimRun.value.run, new AbortController().signal);
+        expect(settledSlim.ok && settledSlim.value).toMatchObject({state: "completed", error: null});
+
+        const slimV1 = await scene.pipeline.inspectSnapshot("book", slimRun.value.run, `${slimRun.value.run}:v1`);
+        expect(slimV1.ok).toBe(true);
+        if (!slimV1.ok) throw new Error(slimV1.detail);
+        expect(slimV1.value.snapshot.text).toContain("\n\n\u3000\u3000第四节：老舵手指节发白地扣紧了舵轮，");
+
+        const runsDb = new Database(join(scene.stateRoot, "workflow", "runs.sqlite"), {readonly: true});
+        try {
+            const row = runsDb
+                .query<{len: number}, [string]>("SELECT length(state_json) AS len FROM workflow_runs WHERE run_id = ?")
+                .get(slimRun.value.run);
+            expect(row).not.toBeNull();
+            expect(row!.len).toBeGreaterThan(0);
+            expect(row!.len).toBeLessThan(16_384);
+        } finally {
+            runsDb.close();
+        }
+
+        // SF-03 同段双禁直呼词枚举：第 2 处撞上 keepSpan 时亦被精准检出并转入 manualConflicts。
+        const dualTermText = "卫兵盯着披斗篷的勇者问话；风雪里，勇者按剑不语，火光映在铁甲上。";
+        const dualSpans = buildParagraphSpans(dualTermText);
+        const dualVerdict = buildAuthoritativeReviewVerdict({
+            round: 1,
+            text: dualTermText,
+            paragraphs: dualSpans,
+            invariants: [{id: "inv-mask", kind: "address_rule", statement: "未识破前禁直呼勇者", forbiddenTerms: ["勇者"]}],
+            raw: {
+                plotRulerStatus: "complete",
+                styleRulerStatus: "complete",
+                rawViolations: [],
+                rawSpanIssues: [],
+                rawKeepSpans: [{id: "ks1", paraId: "p001", quote: "风雪里，勇者按剑不语", reason: "保留画面"}],
+            },
+        });
+        expect(dualVerdict.invariantViolations).toHaveLength(2);
+        const dualClustered = clusterTuneWindows({text: dualTermText, paragraphs: dualSpans, verdict: dualVerdict});
+        expect(dualClustered.skippedConflicts.some((c) => c.includes("与高光保留句") && c.includes("重叠"))).toBe(true);
+
+        // SF-02 负向边界：同根非私密文件软链重定向（charter.md -> project.json）与损坏 notes-ai.json 均失败关闭。
+        await symlink(join(scene.bookDir, ".nbook", "project.json"), join(scene.bookDir, ".nbook", "writing", "charter.md"));
+        const symlinkRun = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-intra-symlink",
+            chapterId: "ch-sym",
+            chapterPath: "manuscripts/ch-sym.md",
+            outline: "测试软链",
+        });
+        if (symlinkRun.ok) {
+            const symDone = await scene.workflow.settled(symlinkRun.value.run, new AbortController().signal);
+            expect(symDone.ok && symDone.value).toMatchObject({state: "failed", error: "project-unavailable"});
+        }
+        await rm(join(scene.bookDir, ".nbook", "writing", "charter.md"));
+
+        await writeFile(join(scene.bookDir, ".nbook", "writing", "notes-ai.json"), "{broken-json");
+        const badJsonRun = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-bad-notes-json",
+            chapterId: "ch-badjson",
+            chapterPath: "manuscripts/ch-badjson.md",
+            outline: "测试损坏便签",
+        });
+        if (badJsonRun.ok) {
+            const badDone = await scene.workflow.settled(badJsonRun.value.run, new AbortController().signal);
+            expect(badDone.ok && badDone.value).toMatchObject({state: "failed", error: "project-unavailable"});
+        }
+
+        // 4. SF-04 重启恢复：卸载当前 WritingPipelineCore 实例后以同一 stateRoot 重建新实例，先前签发的定稿凭据从 commits.sqlite 完整恢复！
+        (scene.pipeline as WritingPipelineCore).dispose();
+        const reloadedCore = new WritingPipelineCore({
+            workflow: scene.workflow,
+            projects: scene.projects,
+            models: scene.model.service.port(),
+            files: null,
+            plotBrief: null,
+            stateRoot: scene.stateRoot,
+            now: () => Date.now(),
+        });
+        try {
+            const survived = await reloadedCore.verifyCommitStatus("book", validCommit.value.commitId);
+            expect(survived).toMatchObject({
+                ok: true,
+                value: {
+                    stale: false,
+                    commit: {commitId: validCommit.value.commitId, chapterId: "ch-mf2"},
+                },
+            });
+        } finally {
+            reloadedCore.dispose();
+        }
     });
 });
 

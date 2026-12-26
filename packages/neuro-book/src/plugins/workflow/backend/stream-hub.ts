@@ -185,6 +185,12 @@ export class WorkflowStreamHub {
                     reason: "ring_overflow",
                 },
             });
+            // 补发环内仍存活的控制帧（artifact / gate / finding / step / run），避免慢订阅者漏掉终态摘要或人工门。
+            for (const item of channel.ring) {
+                if (item.seq > afterSeq && item.frame.kind !== "delta" && item.frame.kind !== "reset") {
+                    listener(item);
+                }
+            }
         } else {
             for (const item of channel.ring) {
                 if (item.seq > afterSeq) listener(item);

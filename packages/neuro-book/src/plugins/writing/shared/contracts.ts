@@ -13,7 +13,7 @@ import type {Static, TSchema} from "typebox";
 import {PipelineInvariantSchema} from "nbook/plugins/plot/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
 import {FlowRunSummarySchema} from "nbook/plugins/workflow/shared/contracts";
-import type {FlowOutcome, FlowRunSummary} from "nbook/plugins/workflow/shared/contracts";
+import type {FlowOutcome, FlowRunSummary, WorkflowCandidateSnapshotRef} from "nbook/plugins/workflow/shared/contracts";
 
 export type {PipelineInvariant};
 
@@ -445,8 +445,16 @@ export interface WritingPipelineService {
             | ({readonly action: "start"} & StartWritingInput)
             | {readonly action: "status" | "stop"; readonly project: string; readonly runId: string},
     ): Promise<WritingOutcome<WritingToolReceipt>>;
-    /** 测试与详情检视读取某次运行产出的完整结构化快照与审稿裁决。 */
-    inspectSnapshot(project: string, runId: string, snapshotId: string): Promise<WritingOutcome<{readonly snapshot: DraftSnapshot; readonly verdict: ReviewVerdict | null}>>;
+    /** 测试与详情检视读取某次运行产出的完整结构化快照、宿主引用与审稿裁决。 */
+    inspectSnapshot(
+        project: string,
+        runId: string,
+        snapshotId: string,
+    ): Promise<WritingOutcome<{
+        readonly ref: WorkflowCandidateSnapshotRef;
+        readonly snapshot: DraftSnapshot;
+        readonly verdict: ReviewVerdict | null;
+    }>>;
 }
 
 export const writingPipelineKey: ServiceKey<WritingPipelineService> = defineServiceKey<WritingPipelineService>("nbook.writing/pipeline");

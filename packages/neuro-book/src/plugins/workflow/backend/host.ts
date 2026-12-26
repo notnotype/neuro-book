@@ -314,8 +314,8 @@ export class WorkflowHostCore {
         if (entry.row.selection !== null && entry.row.selection.commandId === input.commandId) {
             return success(entry.row.selection);
         }
-        if (this.#unsettledInMemory.has(input.run)) {
-            return refuse("busy", "an unsettled write step is still draining");
+        if (this.#hasInFlightWrite(input.run) || entry.row.unsettledWriteKey !== null) {
+            return refuse("busy", "an unsettled write step is still pending or draining");
         }
         if (entry.row.outcome === "abandoned") {
             return refuse("ended", "the run was already abandoned");
@@ -398,7 +398,7 @@ export class WorkflowHostCore {
         const entry = found.value;
         const refused = (): Failure | null => {
             if (this.#active.has(run)) return refuse("busy", "the run is already running or stopping");
-            if (this.#unsettledInMemory.has(run)) return refuse("busy", "the last write of this run has not settled yet");
+            if (this.#hasInFlightWrite(run)) return refuse("busy", "the last write of this run has not settled yet");
             const state = this.#state(entry);
             return state === "paused" || state === "interrupted" || state === "failed"
                 ? null
@@ -432,6 +432,10 @@ export class WorkflowHostCore {
         if (!found.ok) return found;
         const entry = found.value;
         while (this.#active.has(run)) await this.#halt(run);
+        // 在途写步超时后若底层 Promise 仍在内存中未收口，严禁提前标 abandoned 释放 concurrencyKey 活跃互斥槽位。
+        if (this.#hasInFlightWrite(run)) {
+            return refuse("busy", "an unsettled write step is still draining");
+        }
         if (entry.row.outcome !== null || isCompleted(entry)) return refuse("ended", "the run has already ended");
         if (this.#store === null) return this.#unavailable();
         try {
@@ -446,13 +450,23 @@ export class WorkflowHostCore {
 
     /* ---------- 读取 ---------- */
 
+    /** 将作品短名或 id 归一化为入库规范作品 id；作品已移出书架时保留原入参以支持按历史作品 id 只读查询。 */
+    async normalizeProjectRef(project: string): Promise<string> {
+        const resolved = await this.options.projects.resolve(project);
+        if (resolved.ok && resolved.value !== null) {
+            return resolved.value.id;
+        }
+        return project;
+    }
+
     async list(project: string): Promise<FlowOutcome<readonly FlowRunSummary[]>> {
         try {
             await this.#open(false);
         } catch {
             return this.#unavailable();
         }
-        return success(this.summaries().filter((summary) => summary.project === project));
+        const projectId = await this.normalizeProjectRef(project);
+        return success(this.summaries().filter((summary) => summary.project === projectId));
     }
 
     summaries(): FlowRunSummary[] {
@@ -837,6 +851,10 @@ export class WorkflowHostCore {
         this.#changed(entry);
     }
 
+    #hasInFlightWrite(run: string): boolean {
+        return this.#unsettledInMemory.has(run) || (this.#active.get(run)?.execution.unsettledWrite ?? null) !== null;
+    }
+
     #trackUnsettledWrite(run: string, execution: Execution): void {
         const write = execution.unsettledWrite;
         if (write !== null) {
@@ -978,7 +996,7 @@ export class WorkflowHostCore {
             snapshots: [...snapshots],
             selectedSnapshotId: row.selection?.snapshotId ?? null,
             earlyStopped: row.earlyStopped,
-            unsettledWrite: this.#unsettledInMemory.has(row.run) || row.unsettledWriteKey !== null,
+            unsettledWrite: this.#hasInFlightWrite(row.run) || row.unsettledWriteKey !== null,
             createdAt: row.createdAt,
             updatedAt: Math.max(row.updatedAt, engine.updatedAt, row.endedAt ?? 0),
             endedAt: row.endedAt,

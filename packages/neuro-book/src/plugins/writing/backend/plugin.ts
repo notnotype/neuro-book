@@ -15,7 +15,7 @@ import {modelsKey} from "nbook/plugins/models/shared/contracts";
 import {plotWorldContract} from "nbook/plugins/plot/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
 import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
-import {clockKey} from "nbook/shared/host";
+import {clockKey, stateRootKey} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -57,6 +57,7 @@ export const writingBackendPlugin: PluginDefinition = {
                 {key: clockKey},
                 {key: projectsKey},
                 {key: workflowHostKey},
+                {key: stateRootKey, required: false},
                 {key: modelsKey, required: false},
                 {key: workspaceFilesKey, required: false},
             ],
@@ -66,7 +67,8 @@ export const writingBackendPlugin: PluginDefinition = {
                 const clock = context.services.require(clockKey);
                 const projects = context.services.require(projectsKey);
                 const workflow = context.services.require(workflowHostKey);
-                const [models, files] = await Promise.all([
+                const [stateRoot, models, files] = await Promise.all([
+                    context.services.resolve(stateRootKey),
                     context.services.resolve(modelsKey),
                     context.services.resolve(workspaceFilesKey),
                 ]);
@@ -95,6 +97,7 @@ export const writingBackendPlugin: PluginDefinition = {
                     models: models.status === "resolved" ? models.instance.port() : null,
                     files: files.status === "resolved" ? files.instance : null,
                     plotBrief,
+                    stateRoot: stateRoot.status === "resolved" ? stateRoot.instance.path : undefined,
                     now: () => clock.now(),
                 });
                 context.scope.register({
