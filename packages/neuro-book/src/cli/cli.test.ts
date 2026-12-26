@@ -92,6 +92,7 @@ interface Run {
     /** 到目前为止写到标准输出的全部文字。 */
     readonly stdout: () => string;
     signal(name: NodeJS.Signals): void;
+    closeStdin(): void;
 }
 
 interface RunOptions {
@@ -127,7 +128,19 @@ function run(args: readonly string[], env: Record<string, string | undefined> = 
     })();
     const result = first.promise;
     result.catch(() => undefined);
-    return {pid: child.pid, result, exit: child.exited, stderr: () => stderr, stdout: () => out, signal: (name) => child.kill(name)};
+    return {
+        pid: child.pid,
+        result,
+        exit: child.exited,
+        stderr: () => stderr,
+        stdout: () => out,
+        signal: (name) => child.kill(name),
+        closeStdin: () => {
+            if (typeof child.stdin === "object" && child.stdin !== null && "end" in child.stdin) {
+                child.stdin.end();
+            }
+        },
+    };
 }
 
 /** 文本模式的命令（`run` 只认 `--json` 的标准输出）：等它结束，交回退出码与两路输出。 */
@@ -839,6 +852,72 @@ describe("nbook restart（真实进程，cli.md 输出 15，场景 11）", () =>
         manual.signal("SIGTERM");
         expect(await manual.exit).toBe(0);
     }, 90_000);
+});
+
+describe("nbook stop 与 nbook start --watch-stdin（真实进程）", () => {
+    it("没有实例：nbook stop 码 no-instance、以 1 退出，不建状态根", async () => {
+        const root = nextRoot();
+        expect(await json(["stop", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "no-instance", stateRoot: root}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 30_000);
+
+    it("空闲实例：nbook stop 有序停止服务端并让 nbook start 父进程以 0 干净退出，释放状态根与实例发现登记", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const childPid = started.pid as number;
+
+        const stopped = await json(["stop", "--state-root", root]);
+        expect(stopped).toMatchObject({exit: 0, result: {ok: true, stopped: true, pid: childPid, stateRoot: root}});
+        expect(await server.exit).toBe(0);
+        expect(alive(childPid)).toBe(false);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
+
+    it("有工作在跑：nbook stop 不带 --yes 以 2 退出、码 confirmation-required 并列出工作，实例继续运行；加 --yes 有序停止", async () => {
+        const root = nextRoot();
+        expect((await json(["plugin", "install", await workPluginSource("stop-busy", "生成第五卷大纲"), "--state-root", root])).result).toMatchObject({ok: true});
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        await waitUntil("插件登记了工作", async () => {
+            const report = await (await fetch(new URL("/api/runtime/work", started.url as string))).json() as {items: unknown[]};
+            return report.items.length > 0 ? report : undefined;
+        });
+
+        const refused = await json(["stop", "--state-root", root]);
+        expect(refused).toMatchObject({
+            exit: 2,
+            result: {
+                ok: false,
+                code: "confirmation-required",
+                work: {items: [{plugin: "example.stop-busy", project: null, text: "生成第五卷大纲"}], failed: []},
+            },
+        });
+        expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: started.pid, status: "ready"}});
+
+        const readable = await runText(["stop", "--state-root", root]);
+        expect(readable.exit).toBe(2);
+        expect(readable.stderr).toContain("生成第五卷大纲");
+        expect(readable.stderr).toContain("--yes");
+
+        const forced = await json(["stop", "--state-root", root, "--yes"]);
+        expect(forced).toMatchObject({exit: 0, result: {ok: true, stopped: true, pid: started.pid, stateRoot: root}});
+        expect(await server.exit).toBe(0);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 90_000);
+
+    it("nbook start --watch-stdin：父进程的标准输入关闭后自动向服务端子进程请求有序停止，父子进程均以 0 退出并释放状态根", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--watch-stdin", "--json"], {}, {stdin: "pipe"});
+        const started = await server.result;
+        const childPid = started.pid as number;
+        expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: childPid, runForm: "cli", supervisorPid: server.pid}});
+
+        server.closeStdin();
+        expect(await server.exit).toBe(0);
+        expect(await waitUntil("服务端进程已退出", () => (!alive(childPid) ? true : undefined))).toBe(true);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
 });
 
 describe("nbook status（真实进程）", () => {

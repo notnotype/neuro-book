@@ -30,15 +30,18 @@ import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import type {PluginDescriptor} from "nbook/manifest";
-import {clockKey, runningWorkKey, serverAddressKey, serverRestartKey, serverStoppingKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
-import type {ServerRestart} from "nbook/shared/host";
+import {clockKey, runningWorkKey, serverAddressKey, serverInstanceKey, serverRestartKey, serverStoppingKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
+import type {ServerInstanceHost, ServerRestart} from "nbook/shared/host";
+import {PRODUCT_VERSION} from "nbook/shared/product";
 import {projectsKey} from "nbook/shared/projects";
+import {instanceRunFormOf, RUN_FORM_ENV, SUPERVISOR_PID_ENV, supervisorPidOf} from "nbook/shared/run-form";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 
 import {createBrowserBootstrapRoute} from "./browser-bootstrap";
 import type {ServerConfig} from "./config";
-import {bindRestartRequest} from "./instance";
+import {bindRestartRequest, bindStopRequest} from "./instance";
 import type {StateRootClaim} from "./instance";
+import {INSTANCES_DIR_ENV, registerActiveInstance, resolveInstancesDirectory} from "./instance-registry";
 import type {MigratedStateRoot} from "./state-migrations/token";
 import {createPluginCatalogsRoute, createPluginFilesRoute} from "./plugin-files";
 import {createRunningWork, createRunningWorkRoute, mergeRunningWork} from "./running-work";
@@ -94,6 +97,11 @@ export interface StartServerOptions {
     readonly onRpcListening?: (url: string) => void;
     /** 致命通道，必须同步写完；缺省写进程的标准错误描述符。 */
     readonly writeFatal?: (line: string) => void;
+    /**
+     * 本机同用户活跃实例发现目录；缺省在 `product` / `development` 下取用户级发现目录，`fixture` 测试未设 `NBOOK_INSTANCES_DIR`
+     * 时为 null（避免进程内单测写入本机真实用户目录）。
+     */
+    readonly instancesDir?: string | null;
     /**
      * 运行实例可用之后在后台做的开发任务，只由开发入口给出（样例作品，见 `dev/sample.ts`）。它拿到的是项目管理器用的同一个
      * 登记表实例，登记表仍只有一个写者。启动失败、或在可用之前已开始停止时不启动；停止序列开头 abort 它，与排空并行等它结束。
@@ -165,10 +173,50 @@ export function startServer(options: StartServerOptions): RunningServer {
     // 本次启动的身份与上一个进程交来的重启标记（docs/specs/runtime/server-host.md）。认领已经成功才读，读完即删；没有 `--restarted`
     // 时标记也读也删（上一次重启没接上留下的陈旧标记不能留给下一次），但不交出 `restartedFrom`。
     const runId = randomUUID();
+    const startedAt = Date.now();
+    const runForm = instanceRunFormOf(startupEnv[RUN_FORM_ENV], options.claim.kind);
+    const supervisorPid = supervisorPidOf(startupEnv[SUPERVISOR_PID_ENV]);
+    const instancesDir =
+        options.instancesDir !== undefined
+            ? options.instancesDir
+            : options.claim.kind === "fixture" && !startupEnv[INSTANCES_DIR_ENV]?.trim()
+              ? null
+              : resolveInstancesDirectory({platform: process.platform, env: startupEnv, home, cwd: process.cwd()});
     const marker = takeRestartMarker(options.config.stateRoot);
     const restartedFrom = async (): Promise<string | null> => (options.config.restarted ? (await marker).runId : null);
 
+    let listenedPort: number | null = null;
+    let stopAccepted = false;
+
     const extensions: HostServerExtension[] = [];
+    if (instancesDir !== null) {
+        let unregisterInstance: (() => Promise<void>) | null = null;
+        let registerWarning: ((event: string, error: unknown) => void) | null = null;
+        extensions.push({
+            attach: (context) => {
+                registerWarning = (event, error) => void context.store.record({level: "warn", event, message: "更新本机实例发现表时出现次要错误", error});
+            },
+            ready: async () => {
+                unregisterInstance = await registerActiveInstance(
+                    instancesDir,
+                    {
+                        runId,
+                        stateRoot: options.config.stateRoot,
+                        pid: process.pid,
+                        supervisorPid,
+                        version: PRODUCT_VERSION,
+                        kind: options.claim.kind,
+                        runForm,
+                        startedAt,
+                        url: options.claim.kind === "development" ? null : server.url,
+                        rpcUrl: server.rpcUrl,
+                    },
+                    registerWarning ?? undefined,
+                );
+            },
+            stopping: () => unregisterInstance?.() ?? Promise.resolve(),
+        });
+    }
     const makeDevTask = options.devTask;
     if (makeDevTask !== undefined) {
         let devTask: DevTask | null = null;
@@ -209,6 +257,12 @@ export function startServer(options: StartServerOptions): RunningServer {
                 restart.request({force: true}).catch((error: unknown) => void context.store.record({level: "error", event: "server.restart.request-failed", message: "认领套接字上的重启请求没有处理成功", error}));
                 return {ok: true};
             });
+            bindStopRequest(options.claim, async ({force, runId: expectedRunId}) => {
+                if (expectedRunId !== undefined && expectedRunId !== runId) {
+                    return {ok: false, code: "instance-changed", currentRunId: runId};
+                }
+                return await requestOrderlyStop(context.store, force === true);
+            });
         },
         stopping: () => {
             projects?.stopAdmission();
@@ -248,6 +302,39 @@ export function startServer(options: StartServerOptions): RunningServer {
     let serverRestart: ServerRestart | null = null;
     const serverRestartOf = (store: DiagnosticsStore): ServerRestart => (serverRestart ??= createServerRestart(store));
 
+    /**
+     * 认领套接字与本地服务管理共用的有序停止请求：未加 `force` 时先汇总本进程与所有活跃项目子进程在跑的工作；
+     * 通过后先交回应答，下一轮事件循环再以 `socket:stop` 触发排空停止（退出码 0，托管的 `supervise` 不会再拉起）。
+     */
+    const requestOrderlyStop = async (store: DiagnosticsStore, force: boolean) => {
+        if (!stopAccepted && !force) {
+            const work = mergeRunningWork(runningWorkOf(store).collect(), projects === null ? {items: [], failed: []} : await projects.work());
+            if (work.items.length > 0 || work.failed.length > 0) return {ok: false as const, code: "work-running" as const, work};
+        }
+        stopAccepted = true;
+        setTimeout(() => server.requestStop("socket:stop"), 0);
+        return {ok: true as const, pid: process.pid, runId};
+    };
+
+    const createServerInstanceHost = (store: DiagnosticsStore): ServerInstanceHost => ({
+        runId,
+        pid: process.pid,
+        supervisorPid,
+        version: PRODUCT_VERSION,
+        kind: options.claim.kind,
+        runForm,
+        startedAt,
+        stateRoot: options.config.stateRoot,
+        instancesDir,
+        portShifted: () => options.config.shiftPorts && listenedPort !== null && listenedPort !== options.config.port,
+        url: () => (options.claim.kind === "development" ? null : server.url),
+        rpcUrl: () => server.rpcUrl,
+        requestStop: async ({force}) => {
+            const outcome = await requestOrderlyStop(store, force);
+            return outcome.ok ? {ok: true} : outcome;
+        },
+    });
+
     const server = startHostServer({
         product: {name: NEUROBOOK_PROFILE.productName},
         platform: NEUROBOOK_PLATFORM,
@@ -270,6 +357,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             },
         },
         plugins: (context) => {
+            listenedPort = context.listen.port;
             prepared.connectDiagnostics((record) => void context.store.record(record));
             const config = {...options.config, port: context.listen.port, rpcPort: context.listen.rpcPort};
             return (options.plugins ?? manifestServerPlugins)({config, manifest: builtinManifest, installed, store: context.store, rpc: context.rpc, hostPlugins: context.hostPlugins});
@@ -283,6 +371,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {id: "host.server-stopping", key: serverStoppingKey, create: () => stoppingNoticesOf(context.store).provision},
             {id: "host.server-address", key: serverAddressKey, create: () => ({origin: () => (server.url === null ? null : new URL(server.url).origin)})},
             {id: "host.server-restart", key: serverRestartKey, create: () => serverRestartOf(context.store)},
+            {id: "host.server-instance", key: serverInstanceKey, create: () => createServerInstanceHost(context.store)},
             {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,
@@ -324,7 +413,13 @@ export function startServer(options: StartServerOptions): RunningServer {
             projectAccess: (caller, id, generation) => projects?.access(caller, id, generation) ?? "denied",
         },
         extensions,
-        readyInfo: () => ({plugins: {safeMode: prepared.startup.safeMode, items: prepared.startup.plugins.map(({id, version, state, notLoaded}) => ({id, version, state, notLoaded}))}}),
+        readyInfo: () => ({
+            plugins: {safeMode: prepared.startup.safeMode, items: prepared.startup.plugins.map(({id, version, state, notLoaded}) => ({id, version, state, notLoaded}))},
+            runId,
+            runForm,
+            startedAt,
+            supervisorPid,
+        }),
         process: options.process,
         signals: options.signals,
         stopInput: options.stopInput,

@@ -12,6 +12,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";
 import type {CloseReason, DesktopSettingValues, InstallFacts} from "nbook/shared/desktop-bridge";
 import type {DisplayText} from "nbook/shared/localized-text";
+import type {InstanceRunForm} from "nbook/shared/run-form";
 import type {RunningWorkReport} from "nbook/shared/running-work";
 
 /** 服务端的状态根。宿主拥有根的位置，根下的布局归各插件（例如 Storage 的 `storage/user.sqlite`）。 */
@@ -258,3 +259,29 @@ export interface ServerRestart {
 }
 
 export const serverRestartKey: ServiceKey<ServerRestart> = defineServiceKey<ServerRestart>("nbook/server-restart");
+
+/**
+ * 当前服务端实例自身的运行身份、监听端点与有序停止入口，供本地服务管理插件向前端展示或响应停服请求。只在服务端提供。
+ */
+export interface ServerInstanceHost {
+    readonly runId: string;
+    readonly pid: number;
+    readonly supervisorPid: number | null;
+    readonly version: string;
+    readonly kind: "product" | "development" | "fixture";
+    readonly runForm: InstanceRunForm;
+    readonly startedAt: number;
+    readonly stateRoot: string;
+    /** 本机同用户活跃实例发现目录；进程内 fixture 未显式配置时为 null。 */
+    readonly instancesDir: string | null;
+    /** 缺省端口（4217/4218）因被占用而自动顺延到了其它端口时为 true。 */
+    portShifted(): boolean;
+    url(): string | null;
+    rpcUrl(): string;
+    requestStop(options: {readonly force: boolean}): Promise<
+        | {readonly ok: true}
+        | {readonly ok: false; readonly code: "work-running"; readonly work: RunningWorkReport}
+    >;
+}
+
+export const serverInstanceKey: ServiceKey<ServerInstanceHost> = defineServiceKey<ServerInstanceHost>("nbook/server-instance");

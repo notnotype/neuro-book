@@ -4,6 +4,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+### 新增
+
+- 命令行新增 `nbook stop [--yes]`，有序停止当前数据目录上正在运行的 NeuroBook 服务（有工作在跑时先列出并要求确认）；`nbook start` 新增可选的 `--watch-stdin`，在标准输入关闭时随父进程一起有序停止。
+
 ## [0.21.4] - 2026-12-26
 
 ### 不兼容的改动

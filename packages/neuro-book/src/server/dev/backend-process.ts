@@ -7,6 +7,8 @@
  * 关闭，后端读到标准输入结束同样有序停止，所以不需要另外的孤儿进程收口。后端的输出逐行转发（缺省到监督进程自己的输出）。
  */
 
+import {RUN_FORM_ENV, SUPERVISOR_PID_ENV} from "nbook/shared/run-form";
+
 export interface BackendSpec {
     readonly command: ReadonlyArray<string>;
     readonly cwd: string;
@@ -53,7 +55,13 @@ export class BackendStartError extends Error {
 export function spawnBackend(spec: BackendSpec, reason: "start" | "change" | "restart" = "start"): BackendProcess {
     const output = spec.output ?? forwardToOwnOutput;
     const command = [...spec.command, "--restart-supervised", ...(reason === "restart" ? ["--restarted"] : [])];
-    const child = Bun.spawn(command, {cwd: spec.cwd, env: {...spec.env}, stdin: "pipe", stdout: "pipe", stderr: "pipe"});
+    const child = Bun.spawn(command, {
+        cwd: spec.cwd,
+        env: {...spec.env, [RUN_FORM_ENV]: "development", [SUPERVISOR_PID_ENV]: String(process.pid)},
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+    });
     const ready = Promise.withResolvers<string>();
     // 调用方可能只关心 exited（例如启动中就被要求停止）；没有人等 ready 时它的 reject 不算未处理。
     ready.promise.catch(() => undefined);

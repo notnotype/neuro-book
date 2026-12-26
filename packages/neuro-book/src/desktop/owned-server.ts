@@ -23,7 +23,7 @@ import {readServerConfig} from "../server/config";
 import {queryNeuroBook} from "../server/instance";
 import type {InstanceInfo} from "../server/instance";
 import {STATE_MIGRATION_EXIT} from "../server/state-migrations/exit-codes";
-import {RUN_FORM_ENV} from "../shared/run-form";
+import {RUN_FORM_ENV, SUPERVISOR_PID_ENV} from "../shared/run-form";
 import {at, stopDeadlineMs, systemClock} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 import {drainInto, rotatingLog} from "./rotating-log";
@@ -89,8 +89,8 @@ export interface OwnedServer {
 
 export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
     const clock = options.clock ?? systemClock;
-    // 运行形态只用来给遥测分组（`shared/run-form.ts`），不放行任何东西。
-    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot, [RUN_FORM_ENV]: "desktop"};
+    // 运行形态供遥测分组与本地服务管理识别启动来源（`shared/run-form.ts`），不放行任何权限。
+    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot, [RUN_FORM_ENV]: "desktop", [SUPERVISOR_PID_ENV]: String(process.pid)};
     if (options.webRoot !== null) env.NBOOK_WEB_ROOT = options.webRoot;
     if (options.ports !== undefined) {
         env.NBOOK_PORT = String(options.ports.http);
