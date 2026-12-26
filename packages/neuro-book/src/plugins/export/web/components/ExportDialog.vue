@@ -27,6 +27,7 @@ defineOptions({name: "ExportDialog"});
 
 const props = withDefaults(defineProps<{
     open: boolean;
+    openSeq?: number;
     phase: "loading" | "error" | "ready";
     book: ExportBookSummary | null;
     volumes: ReadonlyArray<ExportVolumeOutline>;
@@ -41,6 +42,7 @@ const props = withDefaults(defineProps<{
     status?: string;
     completed?: ExportCompletedSummary | null;
 }>(), {
+    openSeq: 0,
     error: "",
     currentChapterId: null,
     initialScope: "all",
@@ -177,6 +179,9 @@ function clearFeedback(): void {
     localCompleted.value = null;
 }
 
+const lastSyncedBookId = ref<string | null>(null);
+const lastSyncedOpenSeq = ref(0);
+
 function syncSelectionFromProps(): void {
     const preferred = props.formats.find((item) => item.id === props.initialFormatId)?.id ?? props.formats[0]?.id ?? "";
     selectedFormatId.value = preferred;
@@ -184,17 +189,33 @@ function syncSelectionFromProps(): void {
     scope.value = props.initialScope === "current" && validCurrent ? "current" : (props.initialScope === "selected" ? "selected" : "all");
     selectedChapterIds.value = new Set(allChapters.value.map((chapter) => chapter.id));
     formatOptionDrafts.value = {};
+    lastSyncedBookId.value = props.book?.id ?? null;
+    lastSyncedOpenSeq.value = props.openSeq;
 }
 
-watch(() => props.open, (isOpen) => {
-    if (!isOpen) return;
-    author.value = props.initialAuthor;
-    clearFeedback();
-    syncSelectionFromProps();
+watch([() => props.open, () => props.openSeq], ([isOpen, nextSeq], prev) => {
+    if (!isOpen) {
+        lastSyncedBookId.value = null;
+        return;
+    }
+    const wasOpen = prev?.[0] === true;
+    const prevSeq = prev?.[1] ?? 0;
+    if (!wasOpen || nextSeq !== prevSeq) {
+        author.value = props.initialAuthor;
+        clearFeedback();
+        syncSelectionFromProps();
+    }
 }, {immediate: true});
 
-watch([() => props.phase, () => props.formats, () => props.volumes], ([nextPhase]) => {
+watch([() => props.phase, () => props.book?.id, () => props.formats, () => props.volumes], ([nextPhase, nextBookId], prev) => {
     if (!props.open || nextPhase !== "ready") return;
+    const prevPhase = prev?.[0];
+    const bookChanged = nextBookId !== undefined && nextBookId !== null && lastSyncedBookId.value !== null && nextBookId !== lastSyncedBookId.value;
+    // 从 loading 进入 ready（含对话框已开着再次 openFor 切换目标作品/章节）或作品 id 切换时，完整复位新作品的勾选集与初始范围。
+    if (prevPhase === "loading" || bookChanged || props.openSeq !== lastSyncedOpenSeq.value) {
+        syncSelectionFromProps();
+        return;
+    }
     if (!props.formats.some((item) => item.id === selectedFormatId.value)) {
         selectedFormatId.value = props.formats.find((item) => item.id === props.initialFormatId)?.id ?? props.formats[0]?.id ?? "";
     }
@@ -207,6 +228,7 @@ watch([() => props.phase, () => props.formats, () => props.volumes], ([nextPhase
     } else if (props.initialScope === "current" && validCurrent && selectedChapterIds.value.size === allChapters.value.length) {
         scope.value = "current";
     }
+    lastSyncedBookId.value = nextBookId ?? null;
 }, {immediate: true});
 
 watch(() => props.status, (next) => {

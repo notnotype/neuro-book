@@ -213,6 +213,7 @@ export const exportBrowserPlugin: PluginDefinition = {
                             setup: () => () =>
                                 h(ExportDialog, {
                                     open: controller.open.value,
+                                    openSeq: controller.openSeq.value,
                                     phase: controller.phase.value,
                                     book: controller.book.value,
                                     volumes: controller.volumes.value,

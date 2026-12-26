@@ -227,4 +227,71 @@ describe("ExportDialog", () => {
         await pickFormat("nbook.export.markdown");
         expect(statusNote.textContent?.trim() ?? "").toBe("");
     });
+
+    it("对话框已打开时切换目标作品或重新触发打开会话，完整复位新作品的章节勾选集合与初始范围，不残留旧作品章节 id", async () => {
+        const wrapper = openDialog({openSeq: 1, initialFormatId: "nbook.export.epub"});
+        await flushPromises();
+
+        // 在第一部作品上切到“选定章节”并只留第 1 章
+        query<HTMLElement>('[data-testid="export-scope-selected"]').click();
+        await flushPromises();
+        query<HTMLElement>("[data-export-invert]").click();
+        await flushPromises();
+        query<HTMLInputElement>('[data-export-chapter-check="1"] input[type="checkbox"]').click();
+        await flushPromises();
+        expect(query("[data-export-summary]").textContent).toContain("1 章");
+
+        // 不关闭对话框（open 保持 true），直接切换到第二部作品（章节 id 为 "101"、"102"，与旧作品毫无交集）
+        const secondBook = {
+            ...LAB_EXPORT_BOOK,
+            id: "second-book",
+            name: "second-book",
+            title: "远岸潮声",
+            totalChapters: 2,
+            totalWords: 6_200,
+        };
+        const secondVolumes = [
+            {
+                key: "vol:0",
+                title: "第一卷 归帆",
+                chapters: [
+                    {id: "101", bookIndex: 1, title: "第一章 潮起", words: 3_000, hasFile: true},
+                    {id: "102", bookIndex: 2, title: "第二章 靠岸", words: 3_200, hasFile: true},
+                ],
+            },
+        ];
+
+        await wrapper.setProps({
+            open: true,
+            openSeq: 2,
+            phase: "loading",
+            book: null,
+            volumes: [],
+            currentChapterId: "102",
+            initialScope: "selected",
+        });
+        await flushPromises();
+
+        await wrapper.setProps({
+            open: true,
+            openSeq: 2,
+            phase: "ready",
+            book: secondBook,
+            volumes: secondVolumes,
+            currentChapterId: "102",
+            initialScope: "selected",
+        });
+        await flushPromises();
+
+        // 新作品的 2 章全部默认勾选（6,200 字），不会因旧勾选集非空而变成 0 章全空
+        expect(query("[data-export-summary]").textContent).toContain("2 章");
+        expect(query("[data-export-summary]").textContent).toContain("6,200 字");
+
+        query<HTMLButtonElement>("[data-export-confirm]").click();
+        await flushPromises();
+        const submitted = wrapper.emitted("submit")?.at(-1)?.[0];
+        expect(submitted).toMatchObject({
+            chapterIds: ["101", "102"],
+        });
+    });
 });

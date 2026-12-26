@@ -48,6 +48,8 @@ interface ExportSubmitPayload {
 interface Props {
     /** 对话框是否打开；必填、受控 */
     open: boolean;
+    /** 每次触发打开命令递增的会话号，用于在已打开态切换作品或目标章节时复位勾选草稿；默认 0 */
+    openSeq?: number;
     /** 数据准备阶段；必填 */
     phase: "loading" | "error" | "ready";
     /** 作品摘要信息；加载中或失败时为 null */

@@ -48,7 +48,7 @@ export const LAB_EXPORT_FORMATS: ReadonlyArray<ExportFormatInfo> = [
     {
         id: "nbook.export.epub",
         title: {"zh-CN": "EPUB 3 电子书", "en-US": "EPUB 3 E-Book"},
-        summary: {"zh-CN": "标准电子书归档，含目录、封面与阅读器排版", "en-US": "Standard EPUB 3 archive with TOC, cover and book typography"},
+        summary: {"zh-CN": "含目录、封面与纸墨排版", "en-US": "EPUB 3 with TOC & cover"},
         extension: "epub",
         mime: "application/epub+zip",
         icon: "i-lucide-book-open",
@@ -63,7 +63,7 @@ export const LAB_EXPORT_FORMATS: ReadonlyArray<ExportFormatInfo> = [
     {
         id: "nbook.export.markdown",
         title: {"zh-CN": "Markdown", "en-US": "Markdown"},
-        summary: {"zh-CN": "保留标题层级与段落结构，可单文件或分卷目录打包", "en-US": "Clean Markdown prose as a single file or structured ZIP folder"},
+        summary: {"zh-CN": "单文件合集或分章目录包", "en-US": "Single file or chapter ZIP"},
         extension: "md",
         mime: "text/markdown; charset=utf-8",
         icon: "i-lucide-file-code",
@@ -97,7 +97,7 @@ export const LAB_EXPORT_FORMATS: ReadonlyArray<ExportFormatInfo> = [
     {
         id: "nbook.export.txt",
         title: {"zh-CN": "纯文本 TXT", "en-US": "Plain Text (TXT)"},
-        summary: {"zh-CN": "适配网文投稿与纯文本阅读器，支持全角缩进与分章打包", "en-US": "Plain UTF-8 prose optimized for web-novel submission and readers"},
+        summary: {"zh-CN": "全角缩进、卷章标与分章包", "en-US": "Web-novel indent & split ZIP"},
         extension: "txt",
         mime: "text/plain; charset=utf-8",
         icon: "i-lucide-file-text",

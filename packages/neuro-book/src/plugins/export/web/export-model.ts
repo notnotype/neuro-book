@@ -67,6 +67,8 @@ export interface ExportControllerHost {
 
 export interface ExportController {
     readonly open: Readonly<Ref<boolean>>;
+    /** 每次调用 `openFor` 递增的会话序号，供对话框在已打开态切换作品或章节时完整复位勾选状态。 */
+    readonly openSeq: Readonly<Ref<number>>;
     readonly phase: Readonly<Ref<"loading" | "error" | "ready">>;
     readonly error: Readonly<Ref<string>>;
     readonly book: Readonly<ShallowRef<ExportBookSummary | null>>;
@@ -102,6 +104,7 @@ export function exportErrorMessage(text: TextPort, code: string): string {
 
 export function createExportController(host: ExportControllerHost): ExportController {
     const open = ref(false);
+    const openSeq = ref(0);
     const phase = ref<"loading" | "error" | "ready">("loading");
     const error = ref("");
     const book = shallowRef<ExportBookSummary | null>(null);
@@ -174,6 +177,7 @@ export function createExportController(host: ExportControllerHost): ExportContro
 
     return {
         open,
+        openSeq,
         phase,
         error,
         book,
@@ -190,6 +194,7 @@ export function createExportController(host: ExportControllerHost): ExportContro
         openFor: async ({projectId, chapterId}) => {
             if (disposed || busy.value) return;
             targetProjectId = projectId;
+            openSeq.value += 1;
             const detectedChapter = chapterId !== undefined ? chapterId : (host.boundProjectId === projectId ? host.activeChapterId() : null);
             const preferredScope: ExportScope = chapterId !== undefined && chapterId !== null ? "current" : "all";
             book.value = null;
