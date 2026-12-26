@@ -10,7 +10,7 @@
  * `project.js` 起项目子进程（它在自己的日志位置建目录），welcome 带项目代次，停止时子进程随服务端收口、以 0 退出；
  * S8 以客户端身份经 `nbook.storage/user` 保存并读回一条记录：打包产物里的 SQLite 分区落在 `<状态根>/storage/user.sqlite`，
  * 停止时关库（WAL 文件收回），重启后读到同一个值；S9 状态根里先放一份带注释的 `settings.json`，以客户端身份经
- * `nbook.settings/user`（合同版本 2）写一个键，注释与其余内容保留；以 `nbook.settings` 的身份整份读出这份文件，拿旧的
+ * `nbook.settings/user`（合同版本 4）写一个键，注释与其余内容保留；以 `nbook.settings` 的身份整份读出这份文件，拿旧的
  * 修订号整份写被拒为 `conflict`、文件不变；文件改坏后服务端照常启动，日志里有“配置文件当前无效”的诊断；S10 同一状态根
  * 再起一个打包产物：以 1 退出，致命诊断 `runtime.state-root.busy` 带第一个的地址，第一个不受影响、照常以 0 退出；
  * S11 状态迁移（docs/specs/runtime/state-migrations.md 的 Smoke）：上一版的状态根夹具（`src/server/state-migrations/fixtures/`，两份各一遍）
@@ -130,7 +130,7 @@ function storageCalls(rpcPort: number, origin: string, calls: ReadonlyArray<{rea
 }
 
 /**
- * S9：握手后按顺序调用 `nbook.settings/user`（版本 2）的方法（前一个有结果才发下一个），返回各次的结果；握手失败或连接
+ * S9：握手后按顺序调用 `nbook.settings/user`（版本 4）的方法（前一个有结果才发下一个），返回各次的结果；握手失败或连接
  * 断开时返回已收到的。每次调用自己给出调用方插件：声明者的写入用声明它的插件，整份读写只接受 `nbook.settings`。
  */
 function settingsCalls(rpcPort: number, origin: string, calls: ReadonlyArray<{readonly plugin: string; readonly method: string; readonly effect: "read" | "write"; readonly input: Record<string, unknown>}>): Promise<unknown[]> {
@@ -140,7 +140,7 @@ function settingsCalls(rpcPort: number, origin: string, calls: ReadonlyArray<{re
     const send = (index: number): void => {
         const call = calls[index]!;
         socket.send(JSON.stringify({
-            type: "request", id: `settings-${String(index)}`, target: "server", contract: "nbook.settings/user", version: 3, method: call.method, effect: call.effect, input: call.input,
+            type: "request", id: `settings-${String(index)}`, target: "server", contract: "nbook.settings/user", version: 4, method: call.method, effect: call.effect, input: call.input,
             $nbConsumer: {instanceId: "smoke-settings", location: "browser", client: "smoke", plugin: call.plugin, entry: "browser", generation: 1, via: null},
             $nbChain: [],
         }));
@@ -404,17 +404,19 @@ async function main(): Promise<number> {
         const s10State = join(root, "S10");
         const first = run({NBOOK_STATE_ROOT: s10State, NBOOK_PORT: "0"});
         const firstUrl = await first.url;
+        // “Listening on” 只说明端口已监听，认领要到可用之后才公布地址；health 在可用之后才应答，等到它再起第二个。
+        const firstHealth = (await fetch(`${firstUrl}api/runtime/health`)).status;
         const second = run({NBOOK_STATE_ROOT: s10State, NBOOK_PORT: "0"});
         const secondCode = await second.exit;
         const busy = second.stderr().split("\n").find((line) => line.includes("runtime.state-root.busy")) ?? "";
-        const firstHealth = (await fetch(`${firstUrl}api/runtime/health`)).status;
+        const stillHealthy = (await fetch(`${firstUrl}api/runtime/health`)).status;
         first.stop("stdin");
         const firstCode = await first.exit;
         results.push({
             id: "S10",
-            ok: secondCode === 1 && busy.includes(firstUrl) && firstHealth === 200 && firstCode === 0,
-            // 占用提示没带地址时（CI 上出现过：认领探测 3 秒内没得到应答会写“没有应答”那一条、不带地址），要看第二个实例到底写了什么。
-            evidence: `second-exit=${String(secondCode)} busy-has-url=${String(busy.includes(firstUrl))} first-health=${String(firstHealth)} first-exit=${String(firstCode)}${busy.includes(firstUrl) ? "" : ` first-url=${firstUrl} second-stderr=${JSON.stringify(second.stderr().slice(-800))}`}`,
+            ok: secondCode === 1 && busy.includes(firstUrl) && firstHealth === 200 && stillHealthy === 200 && firstCode === 0,
+            // 占用提示没带地址时（认领探测 3 秒内没得到应答会写“没有应答”那一条、不带地址），要看第二个实例到底写了什么。
+            evidence: `second-exit=${String(secondCode)} busy-has-url=${String(busy.includes(firstUrl))} first-health=${String(firstHealth)}/${String(stillHealthy)} first-exit=${String(firstCode)}${busy.includes(firstUrl) ? "" : ` first-url=${firstUrl} second-stderr=${JSON.stringify(second.stderr().slice(-800))}`}`,
         });
 
         const upgrades = [];
