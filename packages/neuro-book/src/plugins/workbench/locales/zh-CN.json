@@ -107,6 +107,7 @@
             "switchToScene": "切换回场景模式"
         },
         "noSidebar": "这个场景没有侧栏",
+        "settings": "设置",
         "appearance": {
             "toLight": "切换到亮色",
             "toDark": "切换到暗色"

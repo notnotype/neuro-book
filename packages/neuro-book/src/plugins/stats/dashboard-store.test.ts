@@ -16,7 +16,7 @@ import {USAGE_METRICS, usageMetricContributions} from "nbook/plugins/models/shar
 import {WORD_METRICS, wordMetricContributions} from "nbook/plugins/projects/shared/word-metrics";
 import {localDate} from "nbook/shared/local-date";
 
-import {FLUSH_DELAY_MS} from "./backend/engine";
+import {DAILY_FLUSH_DELAY_MS, FLUSH_DELAY_MS} from "./backend/engine";
 import {statsAdminContract, statsKey, statsReadContract} from "./shared/contracts";
 import type {MetricDeclaration, StatsService} from "./shared/contracts";
 import {faultyStorage, noFaults, NOON, statsWorld} from "./testing/world";
@@ -254,6 +254,37 @@ describe("统计视图的读数", () => {
 });
 
 describe("状态栏的“今日”（输出 18，`web/today-store.ts`）", () => {
+    test("字数写下后服务端推 `dailyChanged`，推到时已经读得到新数；计数类不推，清除推", async () => {
+        const scene = await open(fresh());
+        const window = await scene.world.window("today-push");
+        const remote = window.remote.use(statsReadContract);
+        const today = createTodayStore(remote, () => localDate(scene.world.clock.now()), scene.world.clock);
+        let pushed = 0;
+        const subscribed = await remote.events.dailyChanged.subscribe({}, () => {
+            pushed += 1;
+            today.refresh();
+        });
+        expect(subscribed.ok).toBe(true);
+        try {
+            const day = localDate(scene.world.clock.now());
+            scene.stats("nbook.projects").daily(WORD_METRICS.added, day, 42, "a");
+            // 只推过每日数值的短间隔：不靠 5 秒一次的写入，也不靠一分钟一次的读。
+            scene.world.clock.advance(DAILY_FLUSH_DELAY_MS);
+            await waitUntil("推到后读到 42", () => today.added.value === 42);
+            expect(pushed).toBe(1);
+
+            scene.stats("nbook.models").countLabeled(USAGE_METRICS.requests, "m");
+            scene.flush();
+            const admin = window.remote.use(statsAdminContract);
+            expect(await admin.clear({})).toMatchObject({ok: true});
+            await waitUntil("清除后回到没有字数", () => today.added.value === null);
+            // 中间那次模型用量没有推：一共只有字数与清除两次。
+            expect(pushed).toBe(2);
+        } finally {
+            today.dispose();
+        }
+    });
+
     test("建好就读一次今天；今天还没有字数为 null；每 60 秒与 `refresh` 时重读，读到全部作品相加", async () => {
         const scene = await open(fresh(), {models: false});
         const remote = (await scene.world.window("today")).remote.use(statsReadContract);

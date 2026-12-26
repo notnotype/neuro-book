@@ -6,8 +6,8 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {createHash} from "node:crypto";
-import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {mkdir, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
+import {dirname, join} from "node:path";
 
 import {buildDiagnosticRegistry, buildMarkRegistry, buildRecordRegistry, buildRegistry} from "@notnotype/nb-canon";
 import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
@@ -348,6 +348,104 @@ describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () =>
         expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2"]);
         const p3AfterDel = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p3"]!});
         expect(p3AfterDel && typeof p3AfterDel === "object" && "told" in p3AfterDel ? (p3AfterDel as {told: unknown[]}).told : []).toHaveLength(0);
+    });
+});
+
+/** 清单里每一卷有哪些章；散章记在空名字下。 */
+async function volumes(projectRoot: string): Promise<Record<string, readonly string[]>> {
+    const read = await readBinder(projectRoot);
+    if (!read.ok) throw new Error("清单读不出来");
+    const found: Record<string, string[]> = {};
+    for (const node of read.groups) {
+        if (node.kind === "chapter") (found[""] ??= []).push(node.id);
+        else found[node.title] = node.children.flatMap((child) => child.kind === "chapter" ? [child.id] : []);
+    }
+    return found;
+}
+const TWO_VOLUMES = `<binder nextId="4"><group title="第一卷"><chapter id="1"/><chapter id="2"/></group><group title="第二卷"><chapter id="3"/></group></binder>`;
+const TWO_VOLUME_FILES = {"00001-一.md": "甲", "00002-二.md": "乙", "00003-三.md": "丙"};
+const inBinder = (path: string): string => `${BINDER_DIR}/${path}`;
+
+describe("跟上资源管理器里的改动", () => {
+    test("新建的章节文件收进最后一卷：编号空着就用它的，没有编号、没补零或被占着的给下一个编号并改文件名", async () => {
+        const fx = await openBinderFixture("follow-create", TWO_VOLUMES, {...TWO_VOLUME_FILES, "00004-直建.md": "", "随手.md": "", "00002-撞号.md": "", "2024-日记.md": ""});
+        const followed = await fx.manager.followFiles(["00004-直建.md", "随手.md", "00002-撞号.md", "2024-日记.md"].map((name) => ({path: inBinder(name), from: null})));
+        expect(followed).toEqual({ok: true, value: {changed: true}});
+        const names = (await readdir(fx.binderDir)).sort();
+        expect(names).toEqual(["00001-一.md", "00002-二.md", "00003-三.md", "00004-直建.md", "00005-随手.md", "00006-撞号.md", "00007-2024-日记.md", BINDER_MANIFEST]);
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1", "2"], "第二卷": ["3", "4", "5", "6", "7"]});
+        expect(fx.service.chapters().items.map((item) => item.title)).toEqual(["一", "二", "三", "直建", "随手", "撞号", "2024-日记"]);
+    });
+
+    test("隐藏文件、别的后缀、活页夹外面的文件不动清单；没有变化时不重写清单", async () => {
+        const fx = await openBinderFixture("follow-ignore", TWO_VOLUMES, {...TWO_VOLUME_FILES, ".草稿.md": "", "笔记.txt": ""});
+        for (const path of [inBinder(".草稿.md"), inBinder("笔记.txt"), "大纲.md", inBinder("00001-一.md")]) {
+            expect(await fx.manager.followFiles([{path, from: null}])).toEqual({ok: true, value: {changed: false}});
+        }
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(TWO_VOLUMES);
+    });
+
+    test("挪进子文件夹换到同名的卷，没有这一卷就建；挪回活页夹根下留在原来的卷", async () => {
+        const fx = await openBinderFixture("follow-move", TWO_VOLUMES, TWO_VOLUME_FILES);
+        const move = async (from: string, to: string): Promise<void> => {
+            await mkdir(join(fx.binderDir, dirname(to)), {recursive: true});
+            await rename(join(fx.binderDir, from), join(fx.binderDir, to));
+            expect((await fx.manager.followFiles([{path: inBinder(to), from: inBinder(from)}])).ok).toBe(true);
+        };
+        await move("00001-一.md", "第二卷/00001-一.md");
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["2"], "第二卷": ["3", "1"]});
+        await move("00002-二.md", "番外/00002-二.md");
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": [], "第二卷": ["3", "1"], "番外": ["2"]});
+        expect(await chapterText(fx.projectRoot, "2")).toBe("乙");
+        await move("番外/00002-二.md", "00002-二.md");
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": [], "第二卷": ["3", "1"], "番外": ["2"]});
+    });
+
+    test("改文件名就是改章名；把编号改掉或去掉时补回去，章还是那一章", async () => {
+        const fx = await openBinderFixture("follow-rename", TWO_VOLUMES, TWO_VOLUME_FILES);
+        for (const [from, to, left] of [["00001-一.md", "00001-雨夜.md", "00001-雨夜.md"], ["00001-雨夜.md", "晴天.md", "00001-晴天.md"], ["00001-晴天.md", "00009-雪.md", "00001-雪.md"]] as const) {
+            await rename(join(fx.binderDir, from), join(fx.binderDir, to));
+            await fx.manager.followFiles([{path: inBinder(to), from: inBinder(from)}]);
+            expect(await readdir(fx.binderDir)).toContain(left);
+            expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1", "2"], "第二卷": ["3"]});
+        }
+        expect(fx.service.chapters().items[0]?.title).toBe("雪");
+    });
+
+    test("子文件夹改名：同名的卷跟着改，里面的章都还在", async () => {
+        const fx = await openBinderFixture("follow-folder", TWO_VOLUMES, {"00001-一.md": "甲", "00002-二.md": "乙"});
+        await mkdir(join(fx.binderDir, "远行"));
+        await writeFile(join(fx.binderDir, "远行", "00003-三.md"), "丙");
+        await fx.manager.followFiles([{path: inBinder("远行"), from: inBinder("第二卷")}]);
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1", "2"], "远行": ["3"]});
+    });
+
+    test("撤销更早的改动时，这以后收进来的章留在目录里", async () => {
+        const fx = await openBinderFixture("follow-undo", TWO_VOLUMES, TWO_VOLUME_FILES);
+        const renamed = await fx.manager.renameVolume(0, "启程");
+        if (!renamed.ok) throw new Error(renamed.code);
+        await writeFile(join(fx.binderDir, "00004-四.md"), "丁");
+        await fx.manager.followFiles([{path: inBinder("00004-四.md"), from: null}]);
+        expect((await fx.manager.restoreBinder(renamed.value.beforeXml)).ok).toBe(true);
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1", "2"], "第二卷": ["3", "4"]});
+    });
+});
+
+describe("名字与缺省名", () => {
+    test("写进文件名放不下的名字拒绝，返回 name-too-long，什么都不留下", async () => {
+        const fx = await openBinderFixture("long-name", TWO_VOLUMES, TWO_VOLUME_FILES);
+        expect(await fx.manager.createChapter({title: "长".repeat(100)})).toMatchObject({ok: false, code: "name-too-long"});
+        expect(await fx.manager.renameChapter("1", "长".repeat(81))).toMatchObject({ok: false, code: "name-too-long"});
+        expect((await readdir(fx.binderDir)).sort()).toEqual([...Object.keys(TWO_VOLUME_FILES), BINDER_MANIFEST]);
+        expect((await fx.manager.renameChapter("1", "长".repeat(80))).ok).toBe(true);
+    });
+
+    test("在子文件夹里的章改名后还在那个文件夹里", async () => {
+        const fx = await openBinderFixture("rename-in-folder", TWO_VOLUMES, {"00001-一.md": "甲", "00002-二.md": "乙"});
+        await mkdir(join(fx.binderDir, "第二卷"));
+        await writeFile(join(fx.binderDir, "第二卷", "00003-三.md"), "丙");
+        expect((await fx.manager.renameChapter("3", "远行")).ok).toBe(true);
+        expect(await readdir(join(fx.binderDir, "第二卷"))).toEqual(["00003-远行.md"]);
     });
 });
 

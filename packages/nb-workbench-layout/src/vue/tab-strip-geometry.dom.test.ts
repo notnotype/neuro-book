@@ -307,3 +307,43 @@ describe("几段并排、各自横滚", () => {
         expect(tabStripInsertionIn(now, {x: 130, y: 10})).toMatchObject({before: "n2", partition: "normal"});
     });
 });
+
+describe("分区接着排（`flow`）", () => {
+    /** 固定的 p1、p2 后面接着普通的 a、b，c 折到第二行。分区的盒子不占位（全零）。 */
+    function flowStrip(): HTMLElement {
+        const strip = stripOfBoxes([[0, 0, 0, 0], [0, 0, 0, 0]], [
+            {id: "p1", row: 0, box: [0, 0, 100, 30]},
+            {id: "p2", row: 0, box: [100, 0, 100, 30]},
+            {id: "a", row: 1, box: [200, 0, 100, 30]},
+            {id: "b", row: 1, box: [300, 0, 100, 30]},
+            {id: "c", row: 1, box: [0, 40, 100, 30]},
+        ], 450);
+        strip.dataset.tabFlow = "";
+        const [pinned, normal] = [...strip.querySelectorAll<HTMLElement>("[data-tab-row]")] as [HTMLElement, HTMLElement];
+        pinned.dataset.tabRowPartition = "pinned";
+        normal.dataset.tabRowPartition = "normal";
+        for (const tab of pinned.querySelectorAll<HTMLElement>("[data-panel-tab]")) tab.dataset.tabPartition = "pinned";
+        return strip;
+    }
+
+    it("最后一个固定标签的右半边是固定区的末尾，过了它就是普通区的开头", () => {
+        const strip = flowStrip();
+        const at = (x: number, y = 15) => {
+            const found = resolveTabStripInsertion(strip, {x, y});
+            return found === null ? null : [found.partition, found.before, found.after];
+        };
+        expect(at(120)).toEqual(["pinned", "p2", "p1"]);
+        expect(at(190)).toEqual(["pinned", null, "p2"]);
+        expect(at(210)).toEqual(["normal", "a", null]);
+        // 行尾的空白接到下一行的开头；第二行占到标签区两边。
+        expect(at(440)).toEqual(["normal", "c", "b"]);
+        expect(at(400, 55)).toEqual(["normal", null, "c"]);
+    });
+
+    it("拖着唯一的固定标签：它的位置还是固定区", () => {
+        const strip = flowStrip();
+        strip.querySelector("[data-panel-tab='p1']")?.parentElement?.remove();
+        const found = tabStripInsertionIn(measureTabStrip(strip, "p2"), {x: 150, y: 15});
+        expect([found?.partition, found?.before]).toEqual(["pinned", null]);
+    });
+});

@@ -87,6 +87,9 @@ export const statsState = definePublicState("nbook.stats", {
 });
 const TODAY_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 18, priority: 18, command: {id: SHOW_COMMAND}, when: {requires: [statsState.key("hasToday")]}};
 
+/** 字数接连变化时，开着的统计页隔多久重读一次。 */
+const DASHBOARD_RELOAD_MS = 1500;
+
 /** 标签里留着的视图状态（刷新后恢复）。 */
 interface DashboardState {
     range: StatsRange;
@@ -250,6 +253,22 @@ const viewEntry = defineEntry({
         const today = commands === null ? null : createTodayStore(context.remote.use(statsReadContract), () => localDate(clock.now()), clock);
         if (today !== null) {
             context.onStop(() => today.dispose());
+            // 正文落盘后服务端推来“字数变了”：状态栏与章节目录的“今日”、开着的统计页跟着换。统计页一次要读一年，连着写时至多每
+            // `DASHBOARD_RELOAD_MS` 重读一次。订阅断了不管：窗口拿到焦点与每分钟的重读照旧。
+            let cancelReload: (() => void) | null = null;
+            const reloadSoon = (): void => {
+                if (mounted.count === 0 || cancelReload !== null) return;
+                cancelReload = clock.schedule(() => {
+                    cancelReload = null;
+                    if (mounted.count > 0) void store.reload();
+                }, DASHBOARD_RELOAD_MS);
+            };
+            context.onStop(() => cancelReload?.());
+            const reread = (): void => {
+                today.refresh();
+                reloadSoon();
+            };
+            void context.remote.use(statsReadContract).events.dailyChanged.subscribe({}, reread, {onResync: reread});
             globalThis.addEventListener("focus", today.refresh);
             context.onStop(() => globalThis.removeEventListener("focus", today.refresh));
         }

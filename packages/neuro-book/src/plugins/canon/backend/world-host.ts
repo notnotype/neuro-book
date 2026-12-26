@@ -13,7 +13,7 @@
  */
 
 import {createHash} from "node:crypto";
-import {watch} from "node:fs";
+import {statSync, watch} from "node:fs";
 import type {FSWatcher} from "node:fs";
 import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -29,7 +29,7 @@ import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import {descriptor} from "../plugin";
 import {withDefaultLayout} from "../shared/components";
 import {createAuthorSigner, type BrowserConfirmSignInput} from "./author-sign";
-import {BINDER_DIR, chapterOfFile, chapterText, chapterTitles, readBinder} from "./binder";
+import {BINDER_DIR, chapterOfFile, chapterText, chapterTitles, listBinder, readBinder} from "./binder";
 
 const SETTLE_MS = 50;
 /** 世界日志的跨进程锁在 `.nbook/locks/` 下的名字。 */
@@ -178,6 +178,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
 
     const syncBinderNow = async (current: WorldService) => {
         if (binderWatcher === null) watchBinder();
+        else watchBinderFolders();
         const read = await readBinder(root);
         if (!read.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，保持原来的章序：${read.detail}`);
         // 标题取自章节文件名：改名也走这里（活页夹目录里任何变化都会重读清单），标题变了由世界服务发 `inputChanged`。
@@ -225,6 +226,34 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     const watchBinder = () => {
         binderWatcher?.close();
         binderWatcher = watchDir(join(root, BINDER_DIR), onBinderChange);
+        for (const {watcher} of folderWatchers.values()) watcher.close();
+        folderWatchers.clear();
+        watchBinderFolders();
+    };
+    /**
+     * 作者挪进子文件夹的章也在监视里（`fs.watch` 在 Linux 上不递归）：活页夹里每有变化就对一遍子文件夹，新出现的接上监视、不在了的
+     * 放掉。接上之前写进去的正文没有事件，所以有新接上的就把正文全部重读一遍。
+     */
+    const folderWatchers = new Map<string, {readonly inode: number; readonly watcher: FSWatcher}>();
+    const watchBinderFolders = () => {
+        // 按 inode 认：删掉再建的同名文件夹，旧的监视已经没用了。
+        const present = new Map(listBinder(root).directories.flatMap((path) => {
+            const inode = statSync(join(root, BINDER_DIR, path), {throwIfNoEntry: false})?.ino;
+            return inode === undefined ? [] : [[path, inode] as const];
+        }));
+        for (const [path, {inode, watcher}] of folderWatchers) {
+            if (present.get(path) === inode) continue;
+            watcher.close();
+            folderWatchers.delete(path);
+        }
+        for (const [path, inode] of present) {
+            if (folderWatchers.has(path)) continue;
+            const watcher = watchDir(join(root, BINDER_DIR, path), onBinderChange);
+            if (watcher === null) continue;
+            folderWatchers.set(path, {inode, watcher});
+            allTextsChanged = true;
+        }
+        if (allTextsChanged) flushTexts();
     };
 
     const open = async (): Promise<WorldService | {readonly code: "world-locked" | "stopping"}> => {

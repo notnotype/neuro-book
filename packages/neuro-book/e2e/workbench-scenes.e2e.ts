@@ -180,8 +180,13 @@ test("五个场景来回换：顶栏三段都不移动，写作景仍停在第�
     }
     await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
-    // 写作景记着自己停在哪（刚打开时是欢迎页），不跟着 IDE 模式走：在这里换到第二份。
+    // 活动标签跟着走：在 IDE 模式里看的是第二份，切回写作景仍是它（刚打开时写作景停在欢迎页）；在这边换了，切过去也跟着换。
+    await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
+    await editorTab(page, "a").click();
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+    await expect(editorTab(page, "a")).toHaveAttribute("aria-selected", "true");
     await editorTab(page, "b").click();
+    await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await expect(editorTab(page, "b")).toHaveAttribute("aria-selected", "true");
 
     const boxes = async () => Promise.all(["[data-titlebar-project]", "[data-titlebar-scene-switch]", "[data-titlebar-mode-switch]"].map(async (selector) => titlebar(page).locator(selector).boundingBox()));

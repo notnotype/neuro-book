@@ -35,11 +35,11 @@ export interface EditorGroupTabMenu {
 }
 
 export interface EditorGroupTitleActions {
-    /** 拿到标题动作的组（活动组）。 */
+    /** 画在哪一组上。 */
     readonly group: string;
     /** 按组给出的按钮个数拼好的标题动作。 */
     readonly model: (maxButtons: number) => TitleActionsModel;
-    /** “⋯”的菜单身份：活动组、活动标签与地址。 */
+    /** “⋯”的菜单身份：组、它的活动标签与地址。 */
     readonly identity: string;
 }
 
@@ -47,7 +47,7 @@ const props = withDefaults(defineProps<{
     area: EditorArea;
     groupId: string;
     pages?: EditorPageSource | null;
-    /** 标签条右侧的标题动作：只有活动组拿到，别的组为 null（docs/specs/workbench/editor.md 输出 34）。 */
+    /** 标签条右侧的标题动作，每组画自己的（docs/specs/workbench/editor.md 输出 34）；组里没有标签时为 null。 */
     titleActions?: EditorGroupTitleActions | null;
     /** 标签的右键菜单（输出 57）；没有时右键不出菜单。 */
     tabMenu?: EditorGroupTabMenu | null;
@@ -224,9 +224,9 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 :model="titleModel!"
                 :identity="titleActions!.identity"
                 :more-label="t('area.moreActions')"
+                :return-focus="() => active"
                 data-editor-title-actions
                 data-no-drag
-                data-hover-actions
                 @run="(key: string) => emit('title-action', key)"
             />
             <div v-if="frameActions.length > 0" class="editor-group-head__frame" data-no-drag>

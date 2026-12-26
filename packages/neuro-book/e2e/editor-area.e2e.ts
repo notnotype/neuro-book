@@ -440,7 +440,7 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     await closeAll(page);
 });
 
-test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作悬停时显示；固定标签排在最前并随刷新保留", async ({page}) => {
+test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
     // 四个标签都要露面。
     await page.setViewportSize({width: 1920, height: 900});
     await open(page);
@@ -478,10 +478,14 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     await expect.poll(async () => (await style()).actions).toBe("1");
     await page.locator("[data-editor-tab]").filter({hasText: "b.md"}).hover();
     await expect.poll(async () => (await style()).closes).toEqual(["hidden", "visible", "hidden", "visible"]);
-    // 鼠标离开编辑组、焦点也不在组里：标题动作透明（仍占位）。
+    // 鼠标离开编辑组、焦点也不在组里：标题动作照样看得见。
     await item(page, "project://notes").hover();
     await page.locator("[data-explorer-row=\"project://notes\"]").focus();
-    await expect.poll(async () => (await style()).actions).toBe("0");
+    // 淡出要是还在，它的过渡就在此刻的动画里：等它们放完再看。
+    await page.locator("[data-editor-group-head-active] [data-editor-title-actions]").evaluate(async (element) => {
+        await Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished));
+    });
+    expect((await style()).actions).toBe("1");
 
     // 固定：右键 c 选“固定”，c 排到最前；刷新后仍在最前。
     await page.locator("[data-editor-tab]").filter({hasText: "c.md"}).click({button: "right"});
@@ -572,8 +576,8 @@ test("一行滚动的固定标签：停在左边不动，普通标签自己滚�
     await closeAll(page);
 });
 
-// 覆盖 workbench/editor.md 输出 54、59 与验收 29：缺省一行；打开后现场换成多行，固定标签单独一行，至多三行再在标签区里滚动，↑/↓ 换行、拖动按行选落点，组矮时让出高度；关掉换回来。
-test("多行标签：现场打开后固定标签单独一行、普通标签换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；互不覆盖，关掉换回一行", async ({page}) => {
+// 覆盖 workbench/editor.md 输出 54、59 与验收 29：缺省一行；打开后现场换成多行，固定标签排在最前、普通标签接着排，至多三行再在标签区里滚动，↑/↓ 换行、拖动按行选落点，组矮时让出高度；关掉换回来。
+test("多行标签：现场打开后普通标签接在固定标签后面、一起换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；互不覆盖，关掉换回一行", async ({page}) => {
     await page.setViewportSize({width: 1000, height: 560});
     await open(page);
     await closeAll(page);
@@ -595,6 +599,8 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
     await expect(strip.locator("[data-editor-all-tabs]")).toHaveCount(0);
     await expect(strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]")).toHaveCount(1);
     await expect(strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]")).toHaveCount(names.length - 1);
+    // 右边的按钮都在。
+    await expect(page.locator("[data-editor-group-head-active] [data-title-actions-more]")).toBeInViewport();
     const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
     const activeTop = async () => (await geometry()).find((tab) => tab.active)?.top ?? -1;
     await expect.poll(async () => new Set((await geometry()).map((tab) => tab.top)).size).toBeGreaterThan(2);
@@ -615,6 +621,12 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
         return {above: Math.max(0, list.top - tab.top), below: Math.max(0, tab.bottom - list.bottom), end: list.right - tab.right >= 19.5};
     });
     await page.setViewportSize({width: 1440, height: 560});
+    // 固定标签不独占一行：宽度够时第一个普通标签紧跟在它右边。
+    await expect.poll(async () => {
+        const pinnedBox = (await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").boundingBox())!;
+        const nextBox = (await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").first().boundingBox())!;
+        return Math.abs(nextBox.y - pinnedBox.y) < 1 && nextBox.x - (pinnedBox.x + pinnedBox.width) < 4;
+    }).toBe(true);
     await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").last().click();
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     const rows = async () => new Set((await geometry()).map((tab) => tab.top)).size;
@@ -624,7 +636,9 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
 
-    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。
+    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。先回到宽窗口：窄的时候下一行贴着标签区的下沿，停在那里会自动滚动。
+    await page.setViewportSize({width: 1440, height: 560});
+    await expect.poll(rows).toBe(wideRows);
     const normal = strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]");
     const order = () => strip.locator("[data-tab-row=\"normal\"] [data-editor-tab-label]").allTextContents();
     const targets = await normal.evaluateAll((nodes) => {
@@ -645,6 +659,7 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
         const after = await order();
         return after.indexOf(dragged ?? "") - after.indexOf(target ?? "");
     }).toBe(1);
+    await page.setViewportSize({width: 1000, height: 560});
 
     for (let index = 0; index < 3; index += 1) {
         const count = await page.locator("[data-editor-group]").count();
@@ -2059,7 +2074,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
     const actions = (page: Page) => page.locator("[data-editor-title-actions]");
 
-    test("活动组标签条右侧：向右拆分、贡献的 .md 按钮与“⋯”（里面是用其它编辑器重新打开）；换成 .txt 时贡献的按钮消失；两个组时只画在活动组；点贡献的按钮收到活动标签的地址", async ({page}) => {
+    test("活动组标签条右侧：向右拆分、贡献的 .md 按钮与“⋯”（里面是用其它编辑器重新打开）；换成 .txt 时贡献的按钮消失；两个组时各画各的，按另一组的按钮作用在那一组；点贡献的按钮收到活动标签的地址", async ({page}) => {
         // 拆成两组后，活动组仍放得下贡献的按钮。
         await page.setViewportSize({width: 2100, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
@@ -2083,15 +2098,19 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await active.locator('[data-title-action-key="own:split-right"]').click();
         await expect(page.locator("[data-editor-group]")).toHaveCount(2);
-        await expect(actions(page)).toHaveCount(1);
+        await expect(actions(page)).toHaveCount(2);
         const groups = page.locator("[data-editor-group]");
         const first = groups.first();
         const firstHead = await headOfGroup(first);
         await firstHead.locator("[data-editor-tab]").filter({hasText: "a.md"}).click();
         await expect(first).toHaveAttribute("data-editor-group-active", "");
-        await expect(firstHead.locator("[data-editor-title-actions]")).toHaveCount(1);
-        await expect(actions(page)).toHaveCount(1);
         await expect(firstHead.locator('[data-title-action-key="test.menus.editor-md"]')).toHaveCount(1);
+        // 右边那组不活动：按钮还在，只画适合 b.txt 的；按它的“向右拆分”，拆的是它。
+        const secondHead = await headOfGroup(groups.nth(1));
+        await expect(secondHead.locator('[data-title-action-key="test.menus.editor-md"]')).toHaveCount(0);
+        await secondHead.locator('[data-title-action-key="own:split-right"]').click();
+        await expect(groups).toHaveCount(3);
+        await expect(page.locator("[data-editor-group-head-active] [data-editor-tab]")).toHaveText(/b\.txt/u);
     });
 
     test("标签的右键菜单作用于被右击的标签、不先激活它：贡献的项收到它的地址；关闭其他只关它所在组的", async ({page}) => {

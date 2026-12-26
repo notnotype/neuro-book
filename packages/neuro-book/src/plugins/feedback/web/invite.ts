@@ -156,6 +156,7 @@ export const inviteEntry = defineEntry({
             const settle = settleOnce("invite");
             notifications.notify({
                 tone: "neutral",
+                background: true,
                 sticky: true,
                 title: invite.title,
                 message: feedbackText("invite.message", {count: invite.questions}),
@@ -182,6 +183,7 @@ export const inviteEntry = defineEntry({
                 const settle = settleOnce("reminder");
                 current = notifications.notify({
                     tone: "neutral",
+                    background: true,
                     sticky: true,
                     message: feedbackText("notice.reminder.message"),
                     action: {label: feedbackText("notice.reminder.review"), run: () => {
@@ -203,6 +205,7 @@ export const inviteEntry = defineEntry({
                 const settle = settleOnce("inquiry");
                 inquiry = notifications.notify({
                     tone: "neutral",
+                    background: true,
                     sticky: true,
                     title: feedbackText("notice.inquiry.title"),
                     message: feedbackText("notice.inquiry.message", {count: inquired.count}),

@@ -16,6 +16,7 @@ import type {NotificationInput} from "../../shared/contracts";
 import WorkbenchCommandPalette from "../components/WorkbenchCommandPalette.vue";
 import {failureDiagnostic, failureNotice} from "./failure-notice";
 import {createKeymapDispatcher} from "./keymap";
+import {OPEN_COMMANDS_ID} from "./open-commands";
 import {createPaletteHost} from "./palette-host";
 import type {PaletteHost} from "./palette-host";
 
@@ -47,7 +48,8 @@ const host = createPaletteHost({
     },
 });
 const detach = props.attach(host);
-const keymap = createKeymapDispatcher(props.commands, currentKeyPlatform(), props.report, notifyFailure);
+// 面板开着时键盘归面板：背后的命令能从面板里挑，不能用快捷键隔着面板执行。面板自己的快捷键照常，再按一次焦点回到输入框。
+const keymap = createKeymapDispatcher(props.commands, currentKeyPlatform(), props.report, notifyFailure, (id) => host.open.value && id !== OPEN_COMMANDS_ID);
 
 function onKeydown(event: KeyboardEvent): void {
     keymap.handle(event);

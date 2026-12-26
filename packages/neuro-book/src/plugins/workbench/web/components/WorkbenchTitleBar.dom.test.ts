@@ -233,9 +233,23 @@ describe("WorkbenchTitleBar", () => {
         const action = {id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null};
         const line: StripEntry = {id: "nbook.canon.line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.pick-line", args: {}}, text: "雪夜", tooltip: null, state: "warning", icon: null, hover: null, disabledReason: null};
         const mountScene = (extra: Record<string, unknown> = {}) => mount(WorkbenchTitleBar, {
-            props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], sceneSidebar: {open: true}, appearance: "light" as const, ...extra},
+            props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], sceneSidebar: {open: true}, appearance: "light" as const, settings: {open: false}, ...extra},
             global: {provide: provideText(workbenchTestText("zh-CN"))},
             attachTo: document.body,
+        });
+
+        it("设置在顶栏右段有一枚齿轮，窗口开着时按下；点了发 toggle-settings；没有设置命令时不画", async () => {
+            const wrapper = mountScene();
+            const gear = wrapper.get("[data-titlebar-settings]");
+            expect(gear.attributes("aria-label")).toBe("设置");
+            expect(gear.attributes("aria-pressed")).toBe("false");
+            await gear.trigger("click");
+            expect(wrapper.emitted("toggle-settings")).toHaveLength(1);
+            await wrapper.setProps({settings: {open: true}});
+            expect(wrapper.get("[data-titlebar-settings]").attributes("aria-pressed")).toBe("true");
+            await wrapper.setProps({settings: null});
+            expect(wrapper.find("[data-titlebar-settings]").exists()).toBe(false);
+            wrapper.unmount();
         });
 
         it("五景按给的顺序横排，点了发 select-scene；第六个进“更多场景”", async () => {
@@ -298,7 +312,7 @@ describe("WorkbenchTitleBar", () => {
             expect(document.activeElement).toBe(entry.element);
             await entry.trigger("keydown", {key: "Enter"});
             await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
-            expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "编辑", "视图"]);
+            expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "设置", "编辑", "视图"]);
             wrapper.unmount();
         });
     });

@@ -7,6 +7,10 @@
         "open-chapter": {
             "title": "打开章节正文"
         },
+        "chapterCategory": "章节",
+        "new-chapter": {
+            "title": "新建章节"
+        },
         "new-entry": {
             "title": "新建条目"
         },
@@ -83,6 +87,7 @@
         "today": "今日 {{words}}",
         "todayHint": "今天所有作品的净增字数",
         "create": "新建",
+        "createUnavailable": "这个窗口里现在不能新建章节，打开一部作品再试",
         "newChapter": "新建章",
         "newVolume": "新建卷",
         "newChapterIn": "在卷里新建章",
@@ -99,8 +104,10 @@
         "chapterName": "章名",
         "volumeName": "卷名",
         "nameEmpty": "名字不能空着",
-        "nameLong": "名字最长 120 个字",
-        "nameChars": "章名里不能有 \\ / : * ? \" < > |",
+        "nameLong": "名字太长，最多 80 个汉字",
+        "nameChars": "名字里不能有 \\ / : * ? \" < > |",
+        "nameTakenChapter": "这一卷里已经有同名的章",
+        "nameTakenVolume": "已经有同名的卷",
         "saveFailed": "“{{name}}”没有存下",
         "moveFailed": "没能移动“{{name}}”",
         "deleteFailed": "没能删除“{{name}}”",

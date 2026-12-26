@@ -52,8 +52,9 @@ function normalizeEventKey(key: string): string | null {
 
 /**
  * `failed`：快捷键执行的命令失败时调用（与命令面板同一种告诉用户的方式）；诊断照记。
+ * `held`：此刻要压住这条命令的快捷键（命令面板盖在上面）：按键拦下，但不执行，浏览器自己的同名快捷键也不出来。
  */
-export function createKeymapDispatcher(commands: CommandService, platform: KeyPlatform, report: (error: Error) => void, failed?: (id: string, failure: CommandFailure) => void): KeymapDispatcher {
+export function createKeymapDispatcher(commands: CommandService, platform: KeyPlatform, report: (error: Error) => void, failed?: (id: string, failure: CommandFailure) => void, held?: (id: string) => boolean): KeymapDispatcher {
     let bindings = new Map<string, string>();
     const reported = new Set<string>();
     const reportOnce = (key: string, message: string): void => {
@@ -91,14 +92,18 @@ export function createKeymapDispatcher(commands: CommandService, platform: KeyPl
 
     return {
         handle(event) {
-            if (disposed || event.repeat || event.isComposing || event.defaultPrevented) return;
+            if (disposed || event.isComposing || event.defaultPrevented) return;
             if (event.getModifierState?.("AltGraph") === true) return;
             const key = normalizeEventKey(event.key);
             if (key === null) return;
             const id = bindings.get(combinationOf(key, {ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, shift: event.shiftKey}));
-            if (id === undefined || !commands.isEnabled(id).ok) return;
+            if (id === undefined) return;
+            // 按住不放的连发也要拦，不然第二下就漏给浏览器。
+            const blocked = held?.(id) === true;
+            if (!blocked && (event.repeat || !commands.isEnabled(id).ok)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
+            if (blocked) return;
             void commands.execute(id, {}, {source: "user"}).then((result) => {
                 if (result.ok) return;
                 report(failureDiagnostic(id, result));

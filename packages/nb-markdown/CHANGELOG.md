@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 编辑器入口多一套文内查找与替换：`setFind`、`moveFind`、`findState`、`replaceFound`、`replaceAllFound`、`selectFound`、`placeCaretAtFound` 与 `clearFind`。命中画在正文上（类名 `FIND_CLASS`、`FIND_CURRENT_CLASS`），扩展已在 `createMarkdownEditorExtensions` 里；查找框由宿主画。
+
+### 修复
+
+- 中文连着写时打出闭合的 `**`、`*`、`~~` 也会变成粗体、斜体、删除线，例如 `正文**加粗**`；以前开头的符号前必须是空格或行首。前面是字母、数字、下划线或反斜杠时照旧不转。
+
 ## [0.6.1] - 2026-12-23
 
 ### 改动

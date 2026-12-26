@@ -23,7 +23,7 @@
 - 会话开始时焦点在原生输入框里（`input`、`textarea`；编辑器区里的除外）：菜单里的撤销、重做禁用并说明原因，根上带 `data-titlebar-native-editing`。
 - 菜单里的键盘由 nb-ui `Menubar`、`DropdownMenu` 负责（上下键、Home、End、Enter、Escape）。
 - 搜索按钮发 `search`；布局按钮发 `toggle-part`；项目切换在有项目时点开列出“打开项目…”与（给了 `shelf` 时）“回到书架”，没有项目时直接发 `open-project`。
-- 双维切换器发 `set-mode`。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），折展左岛发 `toggle-part`；作品菜单里的应用菜单项仍等菜单收完、焦点交还以后才发 `run`。
+- 双维切换器发 `set-mode`。场景模式里换场景发 `select-scene`，场景动作发 `run-scene-action`，明暗按钮发 `set-appearance`（换成哪一态），折展左岛发 `toggle-part`，设置按钮与作品菜单里的“设置”发 `toggle-settings`；作品菜单里的“设置”与应用菜单项仍等菜单收完、焦点交还以后才发出。
 - 标志按钮发 `back-to-shelf`；按下后指针移动超过 4px 再松开不算点击（想拖窗口却按在了标志上），键盘触发的照常。
 
 ## 数据
@@ -53,6 +53,8 @@ type Props = {
     sceneSidebar?: {open: boolean} | null;
     /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
     appearance?: "light" | "dark";
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
+    settings?: {open: boolean} | null;
 };
 type Emits = {
     run: [command: string, args: Readonly<Record<string, unknown>>];
@@ -65,6 +67,7 @@ type Emits = {
     "set-mode": [mode: "scene" | "ide"];
     "run-scene-action": [actionId: string];
     "set-appearance": [appearance: "light" | "dark"];
+    "toggle-settings": [];
 };
 ```
 

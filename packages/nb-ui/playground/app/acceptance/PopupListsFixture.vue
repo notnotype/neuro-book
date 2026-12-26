@@ -73,16 +73,16 @@ const quickPickActive = ref<string | null>(props.sceneId === "quick-pick-long" ?
 const numbered = (prefix: string, count: number): {label: string; id: string}[] =>
     Array.from({length: count}, (_, index) => ({label: `${prefix} ${String(index + 1)}`, id: `${prefix}-${String(index + 1)}`}));
 
-/** 长列表：主菜单 30 多项、第一项展开 20 项的子菜单（其中第一项再展开 20 项）、第二项只展开 2 项、第三项又是 20 项。 */
+/** 长列表：主菜单 30 多项、第一项展开 30 项的子菜单（其中第一项再展开 30 项）、第二项只展开 2 项、第三项又是 30 项。 */
 const LONG_DROPDOWN_ITEMS = [
-    {label: "长子菜单", id: "long", children: [{label: "更深", id: "deeper", children: numbered("孙项", 20)}, ...numbered("子项", 19)]},
+    {label: "长子菜单", id: "long", children: [{label: "更深", id: "deeper", children: numbered("孙项", 30)}, ...numbered("子项", 29)]},
     {label: "短子菜单", id: "short", children: numbered("短项", 2)},
-    {label: "长子菜单二", id: "long-2", children: numbered("二号子项", 20)},
+    {label: "长子菜单二", id: "long-2", children: numbered("二号子项", 30)},
     {label: "", id: "sep", separator: true},
     ...numbered("主项", 30),
 ];
 const LONG_CONTEXT_ITEMS: ContextMenuItem[] = [
-    {label: "长子菜单", children: numbered("子项", 20).map(({label}) => ({label}))},
+    {label: "长子菜单", children: numbered("子项", 30).map(({label}) => ({label}))},
     {label: "短子菜单", children: [{label: "短项 1"}, {label: "短项 2"}]},
     {separator: true},
     ...numbered("主项", 30).map(({label}) => ({label})),

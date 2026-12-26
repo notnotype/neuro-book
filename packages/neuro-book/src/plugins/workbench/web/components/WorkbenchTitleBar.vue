@@ -50,6 +50,8 @@ const props = defineProps<{
     sceneSidebar?: {readonly open: boolean} | null;
     /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
     appearance?: "light" | "dark";
+    /** 设置窗口此刻开着没有；开关它的命令不在目录里时为 null 或不给，场景模式不画入口。 */
+    settings?: {readonly open: boolean} | null;
 }>();
 
 const emit = defineEmits<{
@@ -63,6 +65,7 @@ const emit = defineEmits<{
     (event: "set-mode", mode: WorkbenchMode): void;
     (event: "run-scene-action", actionId: string): void;
     (event: "set-appearance", appearance: "light" | "dark"): void;
+    (event: "toggle-settings"): void;
 }>();
 
 /** 布局按钮的名字（目录里 `titlebar.toggle` 下的键）。 */
@@ -79,6 +82,7 @@ const PART_ICONS: Readonly<Record<Part, string>> = {sidebar: "i-lucide-panel-lef
 const PARTS: ReadonlyArray<Part> = ["sidebar", "panel", "auxiliarybar"];
 const OPEN_PROJECT = "open-project";
 const BACK_TO_SHELF = "back-to-shelf";
+const SETTINGS = "settings";
 /** 在标志上按下后移动超过这么多像素再松开，不算点击：想拖窗口却按在了标志上（桌面窗口里标志不是拖动区域）。 */
 const CLICK_SLOP = 4;
 const GROUP_PREFIX = "group:";
@@ -214,7 +218,12 @@ const projectItems = computed<DropdownMenuItemData[]>(() => [
 ]);
 
 /** 场景模式没有单独的 ≡：应用菜单接在作品菜单后面，一个入口。 */
-const sceneMenuItems = computed<DropdownMenuItemData[]>(() => [...projectItems.value, {label: "", id: "project-sep", separator: true}, ...compactItems.value]);
+const sceneMenuItems = computed<DropdownMenuItemData[]>(() => [
+    ...projectItems.value,
+    ...(props.settings == null ? [] : [{label: text("titlebar.settings"), id: SETTINGS}]),
+    {label: "", id: "project-sep", separator: true},
+    ...compactItems.value,
+]);
 
 function select(value: string): void {
     if (value === OPEN_PROJECT) {
@@ -223,6 +232,10 @@ function select(value: string): void {
     }
     if (value === BACK_TO_SHELF) {
         emit("back-to-shelf");
+        return;
+    }
+    if (value === SETTINGS) {
+        afterMenuClosed(() => emit("toggle-settings"));
         return;
     }
     if (value.startsWith(SCENE_ACTION_PREFIX)) {
@@ -438,6 +451,7 @@ onBeforeUnmount(() => {
             :actions="sceneActions ?? []"
             :leading="leadingItems"
             :appearance="appearance ?? 'light'"
+            :settings="settings ?? null"
             :menu-items="sceneMenuItems"
             @select-menu="select"
             @menu-open="(open) => { dropdownOpen = open; }"
@@ -446,6 +460,7 @@ onBeforeUnmount(() => {
             @toggle-sidebar="emit('toggle-part', 'sidebar')"
             @run-action="(id) => emit('run-scene-action', id)"
             @run-item="(id) => emit('run-item', id)"
+            @toggle-settings="emit('toggle-settings')"
             @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
         />
         <template v-else>

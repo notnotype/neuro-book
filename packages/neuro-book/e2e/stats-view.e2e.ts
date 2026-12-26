@@ -137,7 +137,11 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
     // 模型用量页：用量行、图例与图。
     await stats(page).locator("[data-stats-tab='models']").click();
     const model = stats(page).locator(`[data-stats-model='${MODEL}']`);
-    await expect(model).toBeVisible();
+    // 字数一落盘就推过来，用量这类计数攒至多 5 秒、不推：同样靠拿到焦点时的重读等它到。
+    await expect.poll(async () => {
+        await focus(page);
+        return model.count();
+    }, {timeout: 20_000}).toBe(1);
     await expect(stats(page).locator("[data-stats-legend-models]")).toContainText(MODEL);
     await expect(stats(page).locator("[data-stats-usage-chart] [data-stats-chart-drawn]")).toBeVisible();
     await stats(page).locator("[data-stats-chart-kind] button[data-value='bar']").click();

@@ -17,6 +17,8 @@ type Props = {
     identity: string;
     /** “⋯”的可访问名称，例如“更多操作”。 */
     moreLabel: string;
+    /** “⋯”收起后焦点要不要还给它；缺省还。编辑组的标题行在选中的命令换了活动组时不要，否则旧的那组又被激活。 */
+    returnFocus?: () => boolean;
 };
 
 type Emits = {

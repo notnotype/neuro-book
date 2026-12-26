@@ -4,6 +4,7 @@
         "tabsLabel": "Open editors",
         "moreActions": "More Actions",
         "loading": "Reading…",
+        "earlyTyping": "The text is still opening; what you type now goes into it",
         "dismiss": "Dismiss"
     },
     "tab": {
@@ -32,8 +33,11 @@
         "commands": "Show All Commands",
         "newFile": "New File",
         "newFileWhere": "“New File” in the Explorer title bar",
+        "newChapter": "New Chapter",
+        "newChapterWhere": "“+” in the chapter list header",
         "welcome": "Open Welcome Page",
-        "welcomeWhere": "Help › Welcome"
+        "welcomeWhere": "Help › Welcome",
+        "welcomeInScene": "Work menu › Help › Welcome"
     },
     "page": {
         "missing": "This page is no longer available: the plugin that provided it has stopped",
@@ -374,6 +378,12 @@
                 "redo": {
                     "title": "Redo"
                 },
+                "find": {
+                    "title": "Find"
+                },
+                "replace": {
+                    "title": "Replace"
+                },
                 "bold": {
                     "title": "Bold"
                 },
@@ -513,7 +523,7 @@
             "reason": "The active tab has no breadcrumbs"
         },
         "active": {
-            "reason": "There is no active editor"
+            "reason": "No file is open in the current tab"
         },
         "writable": {
             "reason": "The active editor is read-only"
@@ -547,6 +557,9 @@
         },
         "hasComments": {
             "reason": "The active editor has no comment margin"
+        },
+        "canFind": {
+            "reason": "This tab has no text to search"
         },
         "canFormat": {
             "reason": "Formatting is not available here"
@@ -670,6 +683,7 @@
         "clipboardFailed": "Could not write to the clipboard",
         "undoUnsupported": "The current editor does not support undo",
         "redoUnsupported": "The current editor does not support redo",
+        "findUnsupported": "The current editor does not support find",
         "noPage": "There is no page {{id}}, or the plugin that provides it is not ready yet",
         "pageArgRequired": "Page {{id}} needs an argument to open",
         "pageArgUnexpected": "Page {{id}} does not take an argument",

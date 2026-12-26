@@ -6,12 +6,14 @@
 import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {ComputedRef} from "vue";
 
+import {useOpenOverlay} from "./open-overlays";
 import {NB_MODAL_MAX_LAYERS, NB_MODAL_Z_STEP, NB_Z_INDEX} from "../theme/z-index";
 
 /** 全应用一份：已打开的模态，按打开顺序。 */
 const openLayers = shallowRef<ReadonlyArray<symbol>>([]);
 
 export function useModalLayer(open: () => boolean): {readonly zIndex: ComputedRef<number>} {
+    useOpenOverlay(open);
     const token = Symbol("modal-layer");
     const leave = (): void => {
         openLayers.value = openLayers.value.filter((layer) => layer !== token);

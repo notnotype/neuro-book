@@ -5,7 +5,8 @@
  * - 本地合并：同一个“种类、指标、日、标签”的记数合并成一条（计数相加，每日数值留最后一次），标签按声明放（列表模式没列出的放
  *   `other`，开放标签这一批里至多 50 个取值、之后的放 `$overflow`），所以一批的条数与内存只随不同的键增长，不随记数的次数增长。
  *   合并后仍超过合同的 `MAX_PUSH_ITEMS` 时切成几批送，几批带同一个 `startedAt`。
- * - 何时送：这一批第一笔进来后 5 秒，或攒满 200 条时（下一个计时器回调里送）。都由计时器触发，不在记数调用的栈里同步发起远程
+ * - 何时送：这一批第一笔进来后 5 秒，或攒满 200 条时（下一个计时器回调里送）；批里有每日数值（字数）时至多等半秒，写作者在状态栏
+ *   等着看它，而它同一天只留最后一次，早送不会多出条目。都由计时器触发，不在记数调用的栈里同步发起远程
  *   请求：记数可能发生在诊断观察者这类同步回调里（t06 计划 3.1、设计审查第 8 条）。
  * - 送失败（任何失败码，含结果不明的 `unknown-outcome`）丢掉这一批、计入本地少计，不重试：写请求结果不明时服务端可能已经收下，
  *   重发会重复计数（输出 12）。诊断按失败码留，同一个码在下一次送成功之前只留一条。
@@ -23,6 +24,8 @@ import type {LocalDay, MetricDeclaration, MetricLookup, StatsBatch, StatsItem, S
 
 /** 一批最多攒多久（stats/local.md“状态与转换”：异常退出时至多丢 5 秒内的）。 */
 export const SEND_DELAY_MS = 5000;
+/** 批里有每日数值时最多攒多久。 */
+export const DAILY_DELAY_MS = 500;
 /** 攒到这么多条（合并之后）就送，不等 5 秒。 */
 export const SEND_AT_ITEMS = 200;
 /**
@@ -66,6 +69,8 @@ export class StatsSender {
     /** 这一批第一笔进来的时刻；只在这一批还空着时记下，之后的记数不改它（清除屏障比的是“开始攒”的时刻）。 */
     #startedAt = 0;
     #cancelSend: (() => void) | null = null;
+    /** 排着的那次发送是按每日数值的短间隔排的：之后的记数不再重排。 */
+    #sendDaily = false;
     /** 已经排了“下一个计时器回调就送”：攒满之后的记数不再重排计时器。 */
     #sendSoon = false;
     /** 在路上的送数；收口时等它们都结算。 */
@@ -152,15 +157,19 @@ export class StatsSender {
             this.#full.push(current);
             this.#entries.set(key, item(kind, metric, day, label, rest));
         }
-        this.#schedule();
+        this.#schedule(kind === "daily");
     }
 
-    #schedule(): void {
+    #schedule(daily: boolean): void {
         if (this.#entries.size + this.#full.length >= SEND_AT_ITEMS) {
             if (this.#sendSoon) return;
             this.#sendSoon = true;
             this.#cancelSend?.();
             this.#cancelSend = this.#clock.schedule(() => this.#send(), 0);
+        } else if (daily && !this.#sendDaily && !this.#sendSoon) {
+            this.#sendDaily = true;
+            this.#cancelSend?.();
+            this.#cancelSend = this.#clock.schedule(() => this.#send(), DAILY_DELAY_MS);
         } else {
             this.#cancelSend ??= this.#clock.schedule(() => this.#send(), SEND_DELAY_MS);
         }
@@ -170,6 +179,7 @@ export class StatsSender {
         this.#cancelSend?.();
         this.#cancelSend = null;
         this.#sendSoon = false;
+        this.#sendDaily = false;
         const items = [...this.#full, ...this.#entries.values()];
         if (items.length === 0) return;
         this.#full = [];

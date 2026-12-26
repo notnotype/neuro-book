@@ -19,6 +19,7 @@
 - `widthOf`：宿主自己算每个标签的宽度。`trailing` 插槽在标签区后面，不跟着滚。
 - `overflow="wrap"`：一行放不下时折行。标签区的高度上限由宿主写（`.nb-tab-strip__list`），超了宿主让它纵向滚动。
 - `partitions`：每个分区一行，各自按 `layout`。`overflow` 不再起作用。
+- `partitions` 加 `flow`：几个分区接着排、一起折行，不各占一行（例如固定标签排在最前，普通标签跟在后面）。根写 `data-tab-flow`；分区的元素还在，盒子不占位（`display: contents`），行首行尾的留白由宿主写在标签区上。两个分区同在一行时，插入位的分界是后一个分区第一个标签的左缘。
 - `overflow="adapt"`：放不下时逐级让位，不滚动：完整标题，每个标签最宽 `maxItemWidth`，选中的保留标题其余只留图标，放不下的收进末尾的“更多 N”。选中的始终带标题。`adapt` 只用缺省内容（图标加标题），不和 `tab` 插槽、`partitions` 一起用：测量层要量同款的盒子，渲染插槽会多一份实例。
 
 活动标签换了、标签区的大小变了（分屏、拖窄、变矮）就滚到完整可见（只动标签条自己的滚动）；别的时候不动用户滚到的位置。
@@ -59,6 +60,8 @@ type Props = {
     label: string;
     /** 分区，按给定顺序一行一个；缺省一个分区。 */
     partitions?: ReadonlyArray<{id: string; layout: "scroll" | "wrap"}>;
+    /** 几个分区接着排、一起折行，各自的 `layout` 不起作用；缺省 false。 */
+    flow?: boolean;
     /** 缺省 "scroll"。 */
     overflow?: "scroll" | "wrap" | "adapt";
     /** 这个标签留着盒子、看不见（`aria-hidden`）：它正被拖着，跟手的是拖影。宿主在条里排序时会把它显示出来、写 `translate` 让它自己跟手，所以它不参与换位过渡。 */

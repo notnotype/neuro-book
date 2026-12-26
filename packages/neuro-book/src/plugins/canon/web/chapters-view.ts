@@ -46,8 +46,8 @@ export interface ChaptersViewHostOptions {
     /** 窗口没有绑定项目时为 null。 */
     readonly world: CanonWorld | null;
     readonly state: ChaptersViewState;
-    /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；找不到正文文件时为 false。 */
-    readonly open: (chapter: string, aside?: boolean) => Promise<boolean>;
+    /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；`focus` 缺省为真，正文读出来后焦点交过去。找不到正文文件时为 false。 */
+    readonly open: (chapter: string, aside?: boolean, focus?: boolean) => Promise<boolean>;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
     /** 改章与卷的来源；不给时目录只读。 */
@@ -111,8 +111,9 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
 
-            const open = async (chapter: string, aside = false): Promise<void> => {
-                if (await options.open(chapter, aside)) return;
+            // 点一章就是要写它，焦点去正文；点的已经是当前章时没有东西要打开，焦点留在目录（接着按 F2 改名、Delete 删除）。
+            const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value): Promise<void> => {
+                if (await options.open(chapter, aside, focus)) return;
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
             };
 
@@ -147,7 +148,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 const result = await withDocument(from, () => source.deleteChapter(chapter), () => Promise.resolve(null));
                 if (!result.ok) return result;
                 if (from !== null) options.documents?.close([from]);
-                if (wasActive && neighbour !== undefined) void open(neighbour);
+                // 焦点留在目录：连着按 Delete 时不能落进换上来的那一章的正文里。
+                if (wasActive && neighbour !== undefined) void open(neighbour, false, false);
                 return result;
             };
             const editor = computed<ChaptersEditor | null>(() => {

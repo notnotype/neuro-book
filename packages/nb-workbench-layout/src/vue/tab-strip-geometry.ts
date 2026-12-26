@@ -141,13 +141,40 @@ function measureRows(strip: Element, exclude: string | null): {readonly all: Rea
     return {all, rows};
 }
 
+/**
+ * 接着排（`TabStrip` 的 `flow`）时分区没有自己的盒子：一条折行占到标签区两边；和别的分区同在一行时，分界在后一个分区的第一个标签的左缘。
+ * 这样指针在最后一个固定标签的右半边仍算固定区的末尾，不会掉进普通区。
+ */
+function flowRect(stripRect: GridDropRect, rows: ReadonlyArray<Row>, at: number, line: ReadonlyArray<Member>): GridDropRect {
+    const top = (members: ReadonlyArray<Member> | undefined): number | null => (members?.[0] === undefined ? null : Math.round(members[0].rect.top));
+    const before = rows.slice(0, at).findLast((row) => row.lines.length > 0)?.lines.at(-1);
+    const after = rows.slice(at + 1).find((row) => row.lines.length > 0)?.lines[0];
+    const own = top(line);
+    return {
+        ...stripRect,
+        left: top(before) === own ? (line[0] as Member).rect.left : stripRect.left,
+        right: top(after) === own ? (after?.[0] as Member).rect.left : stripRect.right,
+    };
+}
+
+/** 一个标签所在那一行的范围：接着排时分区没有盒子，用整个标签区。 */
+export function tabRowRect(tab: Element): GridDropRect | null {
+    const row = tab.closest("[data-tab-flow]") === null ? tab.closest("[data-tab-row]") : tab.closest("[role='tablist']");
+    return row === null ? null : rectOf(row);
+}
+
 function linesOf(stripRect: GridDropRect, rows: ReadonlyArray<Row>, exclude: string | null): Line[] {
     const lines: Line[] = [];
-    for (const {row, lines: wrapped} of rows) {
+    for (const [at, {row, lines: wrapped}] of rows.entries()) {
         const frames = wrapped.flat();
         const rowPartition = row.dataset.tabRowPartition ?? null;
-        const rowRect = rectOf(row);
+        const flow = row.closest("[data-tab-flow]") !== null;
+        // 接着排又没有标签的分区：没有自己的位置，指针落在行尾时归前一个分区。
+        if (flow && frames.length === 0) continue;
+        const boxRect = flow ? null : rectOf(row);
+        const empty = boxRect ?? flowRect(stripRect, rows, at, wrapped[0] as ReadonlyArray<Member>);
         for (const line of wrapped) {
+            const rowRect = boxRect ?? flowRect(stripRect, rows, at, line);
             const members = line.filter((member) => member.id !== exclude);
             if (members.length === 0) continue;
             const top = Math.min(...members.map((member) => member.rect.top));
@@ -155,7 +182,10 @@ function linesOf(stripRect: GridDropRect, rows: ReadonlyArray<Row>, exclude: str
             lines.push({partition: rowPartition, rect: {left: Math.max(stripRect.left, rowRect.left), right: Math.min(stripRect.right, rowRect.right), top, bottom}, whole: {...rowRect, top, bottom}, members, endedWithExcluded: line.at(-1)?.id === exclude});
         }
         // 空的行（多行时没有普通标签，或只有来源）：整行是一个插入位。
-        if (frames.every((frame) => frame.id === exclude)) lines.push({partition: rowPartition, rect: rowRect, whole: rowRect, members: [], endedWithExcluded: frames.length > 0});
+        if (frames.every((frame) => frame.id === exclude)) {
+            const box = flow ? {...empty, top: (frames[0] as Member).rect.top, bottom: (frames[0] as Member).rect.bottom} : empty;
+            lines.push({partition: rowPartition, rect: box, whole: box, members: [], endedWithExcluded: frames.length > 0});
+        }
     }
     return lines;
 }

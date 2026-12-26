@@ -239,6 +239,12 @@ watch(current, (shown) => {
     });
 });
 const chromeMotion = computed(() => current.value && settled.value);
+/** 正文还没读出来就点了稿面：作者要写字，等正文到了把焦点交过去，这期间敲的字先收着（输出 29）。 */
+const onContentDown = (event: MouseEvent): void => {
+    if (event.button !== 0 || !current.value || document.value?.status.value !== "loading") return;
+    event.preventDefault();
+    props.area.focusView();
+};
 const PAPER_RISE_PX = 40;
 /**
  * 换标签、正文读完换上来时，这张稿纸从下面升上来并淡入，和标签抽上来是同一下；挪的只是画面，阅读位置不动。
@@ -325,7 +331,7 @@ provide(editorMarginSheetKey, computed(() => (props.marginSheet === null || (act
         </div>
         <!-- 进度条本身只是装饰：同一时刻给读屏一句可播报的“正在读取”。 -->
         <p v-if="current && area.progress(ownGroup)" class="sr-only" role="status">{{ t("area.loading") }}</p>
-        <div ref="content" class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
+        <div ref="content" class="relative min-h-7 flex-1" @mousedown="onContentDown" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
             <div v-if="current && area.progress(ownGroup)" class="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 overflow-hidden" aria-hidden="true">
                 <div class="editor-group__progress absolute inset-y-0 w-1/3 bg-[var(--accent-main)]" data-editor-progress></div>
             </div>

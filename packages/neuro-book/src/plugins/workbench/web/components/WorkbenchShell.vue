@@ -74,6 +74,7 @@ import WorkbenchFloatRailHandle from "./WorkbenchFloatRailHandle.vue";
 import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchToolStrip.vue";
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
+import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
 import {SWITCH_APPEARANCE_COMMAND} from "../commands/theme-commands";
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
@@ -1172,6 +1173,12 @@ const OPEN_PROJECT_COMMAND = "nbook.project.open";
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
 
+/** 场景模式没有活动栏，设置的入口画在标题栏里；执行的命令与读的公开键同 IDE 模式活动栏的齿轮、书架右上角的齿轮。 */
+const settingsEntry = computed(() => {
+    if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
+    return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true};
+});
+
 const titleMenus = computed(() => props.chrome?.menus(resolver) ?? []);
 const panelVisible = computed(() => props.layout.actions.partVisible("panel"));
 /** 标题栏三个布局按钮的按下态：区域此刻看得见，与视图菜单的勾选同一判断。 */
@@ -1477,11 +1484,13 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :scene-sidebar="sceneSidebarState"
                     :appearance="appearance"
+                    :settings="settingsEntry"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
                     @open-project="run(OPEN_PROJECT_COMMAND)"
                     @back-to-shelf="run(BACK_TO_SHELF_COMMAND)"
+                    @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"
                     @run-item="(id) => chrome?.runItem(id)"
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"

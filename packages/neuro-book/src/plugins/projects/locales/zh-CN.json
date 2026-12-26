@@ -150,9 +150,7 @@
         "yesterdayAt": "昨天 {{time}}"
     },
     "welcome": {
-        "chapterName": "新章节",
-        "createFailed": "新建章节失败：{{reason}}",
-        "openFailed": "建好了 {{name}}，但打不开：{{reason}}"
+        "createFailed": "新建章节失败：{{reason}}"
     },
     "bookCard": {
         "more": "更多操作",
