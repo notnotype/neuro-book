@@ -2580,8 +2580,8 @@ export class RadarCoordinator {
         const missingMetricUids = pageSlice
             .filter((c) => c.primaryMetricValue === null)
             .map((c) => c.work.workUid);
-        const lastKnownMetrics = missingMetricUids.length > 0 && baselineDate !== null
-            ? this.store.readLastKnownMetricsBefore(query.platform, baselineDate, missingMetricUids)
+        const lastKnownMetrics = missingMetricUids.length > 0
+            ? this.store.readLastKnownMetricsBefore(query.platform, targetDate, missingMetricUids)
             : new Map<string, {readonly date: string; readonly value: number}>();
 
         const singleBoardId = slices.length === 1 ? slices[0]!.boardId : null;
@@ -2838,17 +2838,18 @@ export class RadarCoordinator {
                     ? Math.round((weightedDialogueChars / totalChars) * 10_000) / 10_000
                     : 0;
 
+                // 本地作者看板 UI 视图拥有 localRead 权限，不受外部模型 25% 预算裁剪限制
                 const hotInChapter = this.store.readHotParagraphs(work.workUid, {
                     topK: 1,
                     startChapter: chMeta.chapterIndex,
                     endChapter: chMeta.chapterIndex,
-                    enforceModelBudget: true,
+                    enforceModelBudget: false,
                 });
                 const peak = hotInChapter[0] ?? null;
 
                 // 无段评平台同样提供 1 个同章中等长度普通叙事段作对照
                 let fallbackControl = peak?.controlParagraph ?? null;
-                if (fallbackControl === null && paras.length >= 3 && fullCh !== null) {
+                if ((fallbackControl === null || fallbackControl.paragraphText === null) && paras.length >= 3 && fullCh !== null) {
                     const mid = paras[Math.floor(paras.length / 2)]!;
                     fallbackControl = {
                         paraIndex: mid.paraIndex,

@@ -1075,6 +1075,7 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
                 primaryMetricKey: "popularity_heat",
                 rawContent: JSON.stringify([
                     {bookId: "qm1", title: "九霄剑主", author: "孤城", category: "玄幻", heat: 900_000, wordCount: 220_000, tags: ["剑道", "升级"]},
+                    {bookId: "qm4_null", title: "未注水名次书", author: "素衣", category: "玄幻", heat: 480_000, wordCount: 255_000, tags: ["系统"]},
                     {bookId: "qm_watch_drop", title: "昨日星标书", author: "旧友", category: "玄幻", heat: 550_000, wordCount: 300_000, tags: ["剑道", "升级"]},
                 ]),
             });
@@ -1135,6 +1136,11 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
                 cursor: descPage.nextCursor,
             });
             expect(descPage2.rows.map((r) => r.platformWorkId)).toEqual(["qm3", "qm4_null"]);
+            // 今日 partial 缺热度的 qm4_null 今日热度保持 null，且准确分离带回昨日（2026-12-25）最后有效热度
+            const qm4Row = descPage2.rows.find((r) => r.platformWorkId === "qm4_null")!;
+            expect(qm4Row.primaryMetricValue).toBeNull();
+            expect(qm4Row.lastKnownMetricDate).toBe("2026-12-25");
+            expect(qm4Row.lastKnownMetricValue).toBe(480_000);
 
             // 筛选条件改变后旧游标以 cursor-invalid 拒绝
             let cursorErr: unknown = null;
@@ -1269,6 +1275,7 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             expect(triptych.columns).toHaveLength(2);
             expect(triptych.columns[0]!.chapters[0]!.openingParagraphText).toContain("北风呼啸");
             expect(triptych.columns[0]!.chapters[0]!.controlParagraph).not.toBeNull();
+            expect(triptych.columns[0]!.chapters[0]!.controlParagraph?.paragraphText).toBeTruthy();
 
             // 同源 CSV 数表导出（防公式注入：`=1+1公式书名` 首字符加单引号转义为 `'=1+1公式书名`）与 Markdown 选题简报
             const csvPreview = coordinator.previewExportOrBrief({
