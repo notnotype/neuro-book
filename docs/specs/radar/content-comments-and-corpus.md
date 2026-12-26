@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: radar.corpus
 owners:
   - nb-radar
@@ -102,8 +102,23 @@ owners:
 3. **零 PII 脱敏与幂等导出校验。** 输入含真实读者昵称、`@张三丰`、手机号 `13812345678`、邮箱与精确秒级时间的段评和书评：数据库与导出的四个 `.jsonl` 全文搜索不到原昵称、手机号、邮箱与秒级时间，`@张三丰` 变为 `@读者`，`manifest.json` 中记录的 4 个文件 `sha256` 与行数与磁盘实际字节 100% 一致；重复导出同一快照得到的 JSONL 内容幂等一致。
 4. **防误入 Git 护栏。** 将 `outDir` 指向一个含 `.git` 目录的临时仓库普通子目录时，`exportStyleLabCorpus` 以 `unsafe-export-path` 拒绝且目录内无残留文件。
 
-Smoke：`bun run --cwd packages/nb-radar test`。
+Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/radar.test.ts`。
+
+## 实现合同
+
+- 公开入口：
+  - `@notnotype/nb-radar`：`splitChapterParagraphs`、`buildFetchedChapterPayload`、`cleanChapterHtmlToText`、`detectAuthorNoteOnly`、`redactCommentText`、`redactAndSampleComments`、`hashCommentIdentity`、`computeParagraphCommentStats`、`ensureLocalSalt`、`assertSafeStyleLabExportDir`、`exportStyleLabCorpus`；
+  - `@notnotype/nb-radar/contracts`：`StyleLabManifestSchema` 及 `works.jsonl` / `chapters.jsonl` / `para_comments.jsonl` / `book_reviews.jsonl` 四表行 TypeBox Schema（`schema_version: "nb-stylelab-corpus-v1"`）。
+- owner 与依赖方向：`nb-radar` 拥有正文分段、三级评论零 PII 清洗、章内归一化段评计算与 `nb-stylelab-corpus-v1` 导出实现；`nbook.radar` 经 `collectChapters` 与 `exportStyleLab` 服务方法及开放工具暴露该能力，不依赖任何项目子进程服务。
+- 不变量：
+  1. 引号与分段零篡改且偏移精确：`body_text` 原样保留直角引号「」与弯引号“”及自然段换行，每个自然段满足 `body_text.slice(char_start, char_end) === text`，平台独立作话物理剥离至 `author_ps_text`（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
+  2. 入库级零 PII：原始昵称、UID、秒级时间戳在进入 `radar_comments` 前即被丢弃，评论 ID 经 `<StateRoot>/radar/salt.key`（权限 `0600`）做 `HMAC-SHA256` 24 位截断哈希，`@昵称` 替换为 `@读者`，邮箱/手机号/社交号掩码为 `[已脱敏]`（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
+  3. 章内重采级联一致：重采同一章节且 `content_sha256` 变化时，在同一 SQLite 事务内先清空旧段落与旧段评统计再写入新分段，不残留错位段落索引（`corpus-and-sqlite.test.ts`）。
+  4. 原子导出与防入 Git 护栏：`exportStyleLabCorpus` 先写 `.tmp-<id>` 并校验四表 SHA-256 后原子改名就位；目标路径位于任意含 `.git` 的工作树（非 `.local/`）内时立即以 `unsafe-export-path` 拒绝且零残留（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）
+- 实现入口：[`packages/nb-radar/src/corpus/paragraphs.ts`](../../../packages/nb-radar/src/corpus/paragraphs.ts)、[`packages/nb-radar/src/corpus/redaction.ts`](../../../packages/nb-radar/src/corpus/redaction.ts)、[`packages/nb-radar/src/corpus/stylelab-export.ts`](../../../packages/nb-radar/src/corpus/stylelab-export.ts)
+- 合同测试：[`packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)
+- Smoke：[`packages/neuro-book/src/plugins/radar/radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)

@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: radar.analytics
 owners:
   - nb-radar
@@ -54,7 +54,7 @@ owners:
 
 ### Agent / Bot / MCP 工具与指引契约
 
-6. **八个标准工具与版权投影边界。** `nbook.radar` 向 `agent.tools` 登记以下工具（`nbook.mcp-server` 自动将点号映射为下划线对外暴露）：
+6. **八个标准工具与版权投影边界。** `nbook.radar` 向 `agent.tools` 登记以下工具（对外与 `nbook.mcp-server` 统一以 `radar_*` 名称暴露）：
    - `nbook.radar.status`（`radar_status`，只读）：返回所有已注册数据源（含 `MetricDescriptor[]` 与能力矩阵）、本机 CDP 探测状态、库内各平台最新快照日期与最近一次运行健康度；
    - `nbook.radar.overview`（`radar_overview`，只读）：返回指定平台的结构化确定性聚合表、自描述 `metrics` 定义、采集缺口/跳过清单与紧凑 Markdown 摘要，单次文字输出控制在 `12,000` 字符以内；
    - `nbook.radar.sample_works`（`radar_sample_works`，只读）：按题材、标签、书名关键词、仅看新书或排序键（主热度、热度密度 `density`、名次跃升）抽样 `1..15` 本代表作；返回简介强制截断至 `≤ 120` 字；
@@ -87,7 +87,7 @@ owners:
 ## 边界与兼容
 
 - **公开接口**：`@notnotype/nb-radar` 的 `aggregatePlatformOverview`、`computeBoardTrends`、`detectNonfictionWork`、`samplePlatformWorks`，以及 `nbook.radar` 的 8 个开放工具名与远程合同 `nbook.radar/radar` 版本 1。
-- **兼容性**：工具对外名称（`nbook.radar.*` / MCP `nbook_radar_*`）发布后保持稳定；新增平台差异指标统一经 `MetricDescriptor[]` 与 `extraMetrics` 动态承载，不改动工具与远程服务的顶层字段结构。
+- **兼容性**：工具贡献 ID（`nbook.radar.*`）与对外/MCP 名称（`radar_*`）发布后保持稳定；新增平台差异指标统一经 `MetricDescriptor[]` 与 `extraMetrics` 动态承载，不改动工具与远程服务的顶层字段结构。
 
 ## 验收与 Smoke
 
@@ -95,10 +95,25 @@ owners:
    - 番茄聚合自动剔除非虚构书并报 `excludedNonfictionCount: 1`，标记 `isEqualCapped: true`；
    - 起点同源镜像榜自动折叠为 1 份，老书垄断题材标出 `veteranMonopoly: true`，两平台各自携带独立的 `MetricDescriptor[]`，无任何跨平台混合均值。
 2. **多日趋势差分（新晋、飙升、连榜与掉榜）。** 写入 `2026-12-20` 与 `2026-12-26` 两期快照：精确算出 `actualIntervalDays: 6`、新上榜书目 `entered`、掉榜书目 `dropped`、热度涨超 `+15%` 的 `surging` 与连榜天数 `daysOnBoard`。
-3. **Agent 与外部 MCP 端到端工具调用及版权护栏。** 在装配了 `nbook.agent`、`nbook.mcp-server` 与 `nbook.radar` 的服务端实例中，列出 MCP 工具包含全部 `nbook_radar_*` 工具；调用 `nbook_radar_overview` 与 `nbook_radar_sample_works` 返回真实确定性统计与 `≤ 120` 字截断简介，调用 `nbook_radar_hot_paragraphs` 仅返回爆点段落及前后 1 段上下文而非整章全文。
+3. **Agent 与外部 MCP 端到端工具调用及版权护栏。** 在装配了 `nbook.agent`、`nbook.mcp-server` 与 `nbook.radar` 的服务端实例中，列出 MCP 工具包含全部 8 个 `radar_*` 工具；调用 `radar_overview` 与 `radar_sample_works` 返回真实确定性统计与 `≤ 120` 字截断简介，调用 `radar_hot_paragraphs` 仅返回爆点段落及前后 1 段上下文而非整章全文。
 
-Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/` 插件测试。
+Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/radar.test.ts`。
+
+## 实现合同
+
+- 公开入口：
+  - `@notnotype/nb-radar`：`aggregatePlatformOverview`、`computeBoardTrends`、`detectNonfictionWork`、`samplePlatformWorks`、`computeHeatPer10kWords`、`extractTitleGrams`、`truncateIntroSnippet`；
+  - `nbook/plugins/radar/shared/contracts`：8 个工具 ID 常量（`RADAR_STATUS_TOOL`、`RADAR_OVERVIEW_TOOL`、`RADAR_SAMPLE_WORKS_TOOL`、`RADAR_WORK_TIMELINE_TOOL`、`RADAR_HOT_PARAGRAPHS_TOOL`、`RADAR_COLLECT_TOOL`、`RADAR_COLLECT_CHAPTERS_TOOL`、`RADAR_EXPORT_STYLELAB_TOOL`）、按需扩展 ID `RADAR_MARKET_ANALYST_EXTENSION`（`nbook.radar.market-analyst`）与远程合同 `radarContract`。
+- owner 与依赖方向：纯代码统计逻辑位于 `nb-radar/src/analytics/`（零 LLM、零宿主耦合）；`nbook.radar` 经 `nbook/plugins/agent/shared/contracts` 的 `agentTool`、`agentExtension`、`TOOLS_POINT` 与 `EXTENSIONS_POINT` 向 `nbook.agent` 贡献工具与 `/radar` 斜杠命令指引，并自动被 `nbook.mcp-server` 映射为外部 MCP 工具。
+- 不变量：
+  1. 跨平台与跨口径组物理隔离：`aggregatePlatformOverview` 单次只聚合单一 `(platform, metricGroup)`，绝不混算不同平台的热度数值（`corpus-and-sqlite.test.ts`）。
+  2. 镜像折叠与非虚构默认剔除：同平台同日条目序列一致的镜像子榜自动标记 `duplicateOf` 折叠去重；`excludeNonfiction !== false` 时默认剔除出版实操非虚构书并计入 `excludedNonfictionCount`（`corpus-and-sqlite.test.ts`）。
+  3. 稀疏保护：有效热度样本 `< 3` 本的题材 `heatMedian` 固定为 `null`，避免孤立极值误导分析结论（`corpus-and-sqlite.test.ts`）。
+  4. 外部工具版权投影与防重发：`sample_works` 强制将简介截断至 `≤ 120` 字（附省略号至多 `121` 码点），`hot_paragraphs` 仅返回爆点段及紧邻前后各 1 段与脱敏热评；三个写工具均声明 `external: "once"`（`radar.test.ts`）。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）
+- 实现入口：[`packages/nb-radar/src/analytics/overview.ts`](../../../packages/nb-radar/src/analytics/overview.ts)、[`packages/neuro-book/src/plugins/radar/backend/tools.ts`](../../../packages/neuro-book/src/plugins/radar/backend/tools.ts)、[`packages/neuro-book/src/plugins/radar/backend/guidance.ts`](../../../packages/neuro-book/src/plugins/radar/backend/guidance.ts)
+- 合同测试：[`packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)
+- Smoke：[`packages/neuro-book/src/plugins/radar/radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)

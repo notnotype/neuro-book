@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: radar.data-layer
 owners:
   - nb-radar
@@ -41,7 +41,7 @@ owners:
 1. **存储前置条件**：服务端宿主已提供状态根 `stateRootKey`；数据固定存放在 `<StateRoot>/radar/` 下，`radar.lock` 由进程级独占锁保护单写者访问。
 2. **数据源贡献点 `radar.sources`**：
    - 拥有者：`nbook.radar`（服务端 `location: "server"`）；
-   - 贡献声明形状：`{ platform: PlatformId; displayName: Text; primaryHeatMetric: string; metrics: MetricDescriptor[]; boards: RadarBoardDescriptor[]; capabilities: PlatformCapabilities }`；
+   - 贡献声明形状：`{ platform: PlatformId; displayName: string; primaryHeatMetric: string | null; metrics: MetricDescriptor[]; boards: RadarBoardDescriptor[]; capabilities: PlatformCapabilities }`；
    - 贡献实现形状：`RadarSourceProvider`（其 `platform` 必须与声明严格一致）。
 3. **单条标准化作品与快照输入边界**：
    - `platform`：`^[a-z][a-z0-9_-]{1,31}$`；
@@ -89,7 +89,7 @@ owners:
 12. **Phase 1A 内置双主力平台。**
     - **番茄小说（`fanqie`）**：默认登记男女频阅读榜、男女频新书榜（Mode A 动态分类分页接口 + PUA 解码，标记 `perGenreCap`）、男女频「连载中 ≤30 万字最热书库」（Mode B CDP），以及书籍详情与分卷目录（Mode A）；声明指标含 `read_count`（主热度，在读人数）。
     - **起点中文网（`qidian`）**：默认登记月票榜、畅销榜、签约新书榜、公众新书榜、新人新书榜、推荐榜、阅读指数榜、书友粉丝榜（Mode A `m.qidian.com` SSR JSON），以及完本榜、独立新人签约新书榜、收藏榜与「连载中 · 3 日内更新 · ≤30 万字人气书库」（Mode B PC 页面 + TTF 字数解码）；声明指标含 `monthly_tickets`、`total_recommend`、`favorites`、`rank_value`（按榜单绑定对应 `metricGroup`）。
-13. **Phase 1B 内置扩展平台。** 晋江文学城（`jjwxc`，Mode A `gb18030` 金榜/月榜/新手金榜 + `app-cdn` 详情 JSON）、七猫中文网（`qimao`，Mode A `node:tls` 展开折行响应头直连 30 万字点击书库与前 20 名排行榜 + Mode B 补全动态热度数值）、刺猬猫（`ciweimao`，Mode A `rank-index` 九榜与详情）按同一 `RadarSourceProvider` 契约注册接入。
+13. **Phase 1B 内置扩展平台（planned）。** 晋江文学城（`jjwxc`，Mode A `gb18030` 金榜/月榜/新手金榜 + `app-cdn` 详情 JSON）、七猫中文网（`qimao`，Mode A `node:tls` 展开折行响应头直连 30 万字点击书库与前 20 名排行榜 + Mode B 补全动态热度数值）、刺猬猫（`ciweimao`，Mode A `rank-index` 九榜与详情）按同一 `RadarSourceProvider` 契约注册接入。
 14. **按本地日历日幂等写入与保留清理。** 同一 `(snapshot_date, board_id, sub_genre_key, work_uid)` 在同一日历日内重复采集时，以最新有效运行覆盖当日快照行并保留 `radar_runs` 审计历史，不产生同日重复排名行；支持按保留天数清理过期快照并回收空间。
 
 ## 状态与转换
@@ -140,8 +140,26 @@ owners:
 4. **同日幂等与跨进程写锁排他。** 同一本地日历日连续两次采集同一榜单，更新名次与指标而不产生重复快照行；子进程持有 `radar.lock` 期间，主进程尝试以写模式打开同一状态根得到 `database-locked`。
 5. **物理隔离校验。** 执行完整的榜单采集、手动导入与快照查询后，断言工作区与样例作品 `.nbook/` 目录零文件新增或改动，所有产物均位于 `<StateRoot>/radar/` 内。
 
-Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/` 插件测试。
+Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/radar.test.ts`。
+
+## 实现合同
+
+- 公开入口：
+  - `@notnotype/nb-radar/contracts`：纯 TypeBox 中立数据合同（`PlatformIdSchema`、`MetricDescriptorSchema`、`PlatformCapabilitiesSchema`、`RadarBoardDescriptorSchema`、`RadarSourceDeclarationSchema`、`RADAR_ERROR_CODES` 等，零 `node:*`/`bun:*` 依赖）；
+  - `@notnotype/nb-radar`：`RadarSourceRegistry`、`RadarCoordinator`、`DirectHttpClient`、`evaluateBoardQuality`、`CdpBrowserManager`、`decodeFanqieWoff1Font`、`decodeQidianWordCount`、`parseManualSnapshot`、`createFanqieProvider`、`createQidianProvider`；
+  - `@notnotype/nb-radar/bun-sqlite`：`openRadarStore`（封装 `bun:sqlite` WAL 与 `@notnotype/nb-flock` 独占写锁）；
+  - `nbook/plugins/radar/shared/contracts`：插件贡献点 `RADAR_SOURCES_POINT`（`radar.sources`）、`radarServiceKey`、`radarBrowserClientKey` 与远程服务合同 `radarContract`（`nbook.radar/radar` 版本 1）。
+- owner 与依赖方向：`nb-radar` 拥有领域协议、解码器与存储实现，仅 `./bun-sqlite` 子路径依赖 `bun:sqlite` 与 `@notnotype/nb-flock`；内置插件 `nbook.radar` 仅声明 `server` 与 `browser` 两个运行位置（不声明 `project` 入口），依赖 `diagnosticsKey`、`settingsKey`、`stateRootKey`、`clockKey`、`networkKey` 与可选 `tasksKey`。
+- 不变量：
+  1. 启动零阻塞且作品零触碰：`nbook.radar` 激活时不打开 `radar.sqlite`、不联网、不拉起浏览器，首次调用才在 `<StateRoot>/radar/` 下建库，绝不向任何作品 `.nbook/` 写入文件（`radar.test.ts`）。
+  2. 平台标识开放且撞名隔离：`radar.sources` 检测到与内置平台或另一扩展插件重复声明同一 `platform` 时拒绝冲突项并记 `radar.source-conflict`；插件停用后历史快照与 `radar_platforms` 中的 `MetricDescriptor[]` 仍自描述可读（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
+  3. 写锁互斥与幂等覆盖：`openRadarStore` 写模式以非阻塞进程锁持有 `<StateRoot>/radar/radar.lock`（锁文件永久保留 inode），并发写者立即得 `database-locked`；同日同榜同书采集按本地日历日幂等覆盖（`corpus-and-sqlite.test.ts`）。
+  4. 反爬字体零盲猜：番茄 WOFF1 CFF 轮廓哈希映射须经明文交叉核对才写入缓存，未知私用区码点回退详情接口仍无法还原时拒绝乱码入库（`fonts.test.ts`）。
+  5. CDP 严格回环与被动等验证：`cdpEndpoint` 非 `127.0.0.1`/`localhost` 一律拒绝；命中人机验证时挂起标签页并将 `nbook.tasks` 行置为 `waiting`，绝不自动绕过验证码（`http-and-cdp.test.ts`、`radar.test.ts`）。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）
+- 实现入口：[`packages/nb-radar/src/index.ts`](../../../packages/nb-radar/src/index.ts)、[`packages/nb-radar/src/bun-sqlite/index.ts`](../../../packages/nb-radar/src/bun-sqlite/index.ts)、[`packages/neuro-book/src/plugins/radar/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/radar/backend/plugin.ts)
+- 合同测试：[`packages/nb-radar/src/fonts/fonts.test.ts`](../../../packages/nb-radar/src/fonts/fonts.test.ts)、[`packages/nb-radar/src/http/http-and-cdp.test.ts`](../../../packages/nb-radar/src/http/http-and-cdp.test.ts)、[`packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)
+- Smoke：[`packages/neuro-book/src/plugins/radar/radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)
