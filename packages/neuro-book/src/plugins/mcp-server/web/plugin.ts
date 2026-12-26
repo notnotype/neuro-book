@@ -5,24 +5,27 @@
  * 窗口第一次打开“外部 Agent”设置页时按需激活。用渲染函数包页面：插件合同测试在 bun test 里导入插件，bun 不能直接加载 `.vue`。
  */
 
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {ref, shallowRef} from "vue";
+import {defineComponent, h, onMounted, ref, shallowRef} from "vue";
+import type {Component} from "vue";
 
 import {agentSettings} from "nbook/plugins/agent/shared/contracts";
 import {desktopSettings} from "nbook/plugins/desktop/shared/contracts";
 import {projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {InstallFacts} from "nbook/shared/desktop-bridge";
 import {clockKey, windowConnectionKey, windowDesktopKey, windowNavigationKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
-import {LOCAL_SERVICE_SECTION, localServiceContract} from "../shared/contracts";
-import type {LocalServiceOverview} from "../shared/contracts";
+import {LOCAL_SERVICE_SECTION, localServiceStateKey} from "../shared/contracts";
+import type {LocalServiceBrowserSnapshot} from "../shared/contracts";
 import {mcpServerText} from "../shared/text";
+import {createLocalServiceBrowserState} from "./browser-state";
 
 export {LOCAL_SERVICE_SECTION};
 export const MCP_SERVER_SECTION = "nbook.mcp-server";
@@ -77,6 +80,7 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
             {key: windowTextKey, required: false},
         ],
         activationEvents: [settingsPageEvent(LOCAL_SERVICE_SECTION), settingsPageEvent(MCP_SERVER_SECTION)],
+        provides: [localServiceStateKey],
         contributions: [
             {capability: SETTINGS_PAGES_POINT, id: LOCAL_SERVICE_SECTION, declaration: LOCAL_SERVICE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: MCP_SERVER_SECTION, declaration: PAGE},
@@ -95,43 +99,27 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
             const connection = connectionResolved.status === "resolved" ? connectionResolved.instance : null;
 
             const projects = context.remote.use(projectsRemoteContract);
-            const serviceRemote = context.remote.use(localServiceContract);
-
-            const overview = shallowRef<LocalServiceOverview | null>(null);
-            const loadError = shallowRef<string | null>(null);
             const now = ref(clock.now());
-            const serverOwned = ref<boolean | null>(desktop?.serverOwned?.() ?? null);
+            const installFacts = shallowRef<InstallFacts | null>(desktop?.facts() ?? null);
+            if (desktop !== null) {
+                context.onStop(desktop.onFacts((facts) => {
+                    installFacts.value = facts;
+                }));
+            }
 
-            let inflight: Promise<void> | null = null;
-            const refreshOverview = (): Promise<void> => {
-                if (inflight !== null) return inflight;
-                const run = (async () => {
-                    const result = await serviceRemote.overview({});
+            const serviceState = createLocalServiceBrowserState({
+                remote: context.remote,
+                desktop,
+                connection,
+                signal: context.signal,
+                onUpdated: () => {
                     now.value = clock.now();
-                    if (result.ok) {
-                        overview.value = result.value;
-                        loadError.value = null;
-                    } else {
-                        loadError.value = result.code;
-                    }
-                })().finally(() => {
-                    inflight = null;
-                });
-                inflight = run;
-                return run;
-            };
-
-            if (desktop?.onServerOwned !== undefined) {
-                context.onStop(desktop.onServerOwned((owned) => {
-                    serverOwned.value = owned;
-                    void refreshOverview();
-                }));
-            }
-            if (connection !== null) {
-                context.onStop(connection.onChange((state) => {
-                    if (state === "online") void refreshOverview();
-                }));
-            }
+                },
+            });
+            const snap = shallowRef<LocalServiceBrowserSnapshot>(serviceState.snapshot());
+            context.onStop(serviceState.subscribe(() => {
+                snap.value = serviceState.snapshot();
+            }));
 
             let cancelTick: (() => void) | null = null;
             const scheduleTick = (): void => {
@@ -144,15 +132,14 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
             scheduleTick();
             context.onStop(() => cancelTick?.());
 
-            void refreshOverview();
-
             const serviceLabel = (): string | null => {
-                const srv = overview.value?.current ?? null;
+                const srv = snap.value.overview?.current ?? null;
                 if (srv === null) return null;
+                const mode = snap.value.ownership?.mode ?? null;
                 const formKey =
-                    desktop !== null && serverOwned.value === true
+                    desktop !== null && mode === "owned"
                         ? "localService.forms.desktop"
-                        : srv.runForm === "desktop" && !(desktop !== null && serverOwned.value === false)
+                        : srv.runForm === "desktop" && !(desktop !== null && mode === "external")
                           ? "localService.forms.desktop"
                           : srv.runForm === "service"
                             ? "localService.forms.service"
@@ -160,53 +147,88 @@ export const mcpServerBrowserPlugin: PluginDefinition = {
                               ? "localService.forms.development"
                               : "localService.forms.cli";
                 const formName = textPort.t(mcpServerText(formKey));
-                const endpoint = srv.httpPort !== null ? `127.0.0.1:${String(srv.httpPort)}` : new URL(navigation.currentUrl()).host;
+                let endpoint: string | null = null;
+                if (srv.url !== null) {
+                    try {
+                        endpoint = new URL(srv.url).host;
+                    } catch {
+                        endpoint = null;
+                    }
+                }
+                if (endpoint === null || endpoint === "") {
+                    endpoint = srv.httpPort !== null ? `127.0.0.1:${String(srv.httpPort)}` : new URL(navigation.currentUrl()).host;
+                }
                 return `${formName} · ${endpoint}`;
             };
 
             const preferCommand = (): boolean => {
-                const terminalOn =
+                if (desktop === null) return false;
+                const srv = snap.value.overview?.current ?? null;
+                if (srv === null || !srv.defaultStateRoot) return false;
+                const terminalAvailable =
+                    installFacts.value?.terminalCommand === true &&
+                    installFacts.value.defaultStateRoot &&
                     settings.declaration(desktopSettings.terminalCommand) !== null &&
                     settings.get(desktopSettings.terminalCommand) === true;
-                const externalInDesktop = desktop !== null && serverOwned.value === false;
-                return terminalOn || externalInDesktop;
+                const externalAttached = snap.value.ownership?.mode === "external";
+                return terminalAvailable || externalAttached;
             };
 
+            const pageRefreshingOnEnter = <T extends Component>(
+                load: () => Promise<{readonly default: T}>,
+                props: () => Readonly<Record<string, unknown>>,
+            ) =>
+                settingsPage(async () => {
+                    const inner = (await load()).default;
+                    return defineComponent({
+                        name: "RefreshingLocalServiceSection",
+                        inheritAttrs: false,
+                        setup(_, {attrs}) {
+                            onMounted(() => {
+                                void serviceState.refresh();
+                            });
+                            return () => h(inner as Component, attrs);
+                        },
+                    });
+                }, props);
+
             return {
+                services: [provideService(localServiceStateKey, serviceState)],
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {
-                        [LOCAL_SERVICE_SECTION]: settingsPage(async () => (await import("./components/LocalServicePage.vue")).default, () => ({
-                            overview: overview.value,
-                            loadError: loadError.value,
+                        [LOCAL_SERVICE_SECTION]: pageRefreshingOnEnter(() => import("./components/LocalServicePage.vue"), () => ({
+                            overview: snap.value.overview,
+                            loadError: snap.value.loadError,
                             now: now.value,
                             desktop: {
                                 inDesktop: desktop !== null,
-                                serverOwned: serverOwned.value,
-                                adoptServer: desktop?.adoptServer === undefined ? undefined : (options: {readonly force: boolean}) => desktop.adoptServer!(options),
+                                serverOwned: snap.value.ownership?.owned ?? null,
+                                ownershipMode: snap.value.ownership?.mode ?? null,
+                                targetRunId: snap.value.ownership?.targetRunId ?? null,
+                                adoptServer: desktop?.adoptServer === undefined
+                                    ? undefined
+                                    : (options: {readonly force: boolean; readonly expectedRunId?: string}) => serviceState.adoptServer(options),
                             },
-                            onRefresh: refreshOverview,
-                            onRestartCurrent: async ({force}: {readonly force: boolean}) => {
-                                const res = await serviceRemote.restartCurrent({force});
-                                return res.ok ? res.value : {ok: false, code: "restart-unavailable", reason: null};
-                            },
-                            onStopCurrent: async ({force}: {readonly force: boolean}) => {
-                                const res = await serviceRemote.stopCurrent({force});
-                                return res.ok ? res.value : {ok: false, code: "unavailable"};
-                            },
-                            onStopInstance: async ({runId, force}: {readonly runId: string; readonly force: boolean}) => {
-                                const res = await serviceRemote.stopInstance({runId, force});
-                                return res.ok ? res.value : {ok: false, code: "failed", detail: res.code};
-                            },
+                            onRefresh: () => serviceState.refresh(),
+                            onRestartCurrent: (options: {readonly force: boolean}) => serviceState.restartCurrent(options),
+                            onStopCurrent: (options: {readonly force: boolean}) => serviceState.stopCurrent(options),
+                            onStopInstance: (options: {readonly runId: string; readonly force: boolean}) => serviceState.stopInstance(options),
                             onOpenInstanceUrl: (url: string) => {
                                 navigation.openExternal(url);
                             },
                         })),
-                        [MCP_SERVER_SECTION]: settingsPage(async () => (await import("./components/McpServerPage.vue")).default, () => ({
+                        [MCP_SERVER_SECTION]: pageRefreshingOnEnter(() => import("./components/McpServerPage.vue"), () => ({
                             enabled: settings.get(agentSettings.settings.externalCalls),
                             origin: new URL(navigation.currentUrl()).origin,
                             current: project === null ? null : {id: project.id, title: project.title},
                             preferCommand: preferCommand(),
-                            portShifted: overview.value?.current.portShifted ?? false,
+                            defaultStateRoot: snap.value.overview?.current.defaultStateRoot ?? false,
+                            loadCommandTarget: async () => {
+                                const target = await serviceState.loadCommandTarget();
+                                if (target === null) return null;
+                                return target.defaultStateRoot ? "" : target.stateRoot;
+                            },
+                            portShifted: snap.value.overview?.current.portShifted ?? false,
                             serviceLabel: serviceLabel(),
                             loadProjects: async () => {
                                 const result = await projects.shelf({});

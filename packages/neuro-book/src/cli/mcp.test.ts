@@ -14,6 +14,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {externalApprovalsContract} from "nbook/plugins/agent/shared/external-approvals";
+import {localServiceContract} from "nbook/plugins/mcp-server/shared/contracts";
+import {clientConfig} from "nbook/plugins/mcp-server/web/client-configs";
 import {queryNeuroBook} from "nbook/server/instance";
 import {createProjectRegistry} from "nbook/server/projects/registry";
 import {openTestWindow} from "nbook/server/testing/window-client";
@@ -234,4 +236,99 @@ describe("应用关掉与重开", () => {
         expect(codeOf(lost)).toBe("unknown-outcome");
         expect(textOf(lost)).toContain("先读回");
     }, 90_000);
+
+    test("阻断 #3 回归：缺省状态根 A 与自定义 --state-root B 同时运行时，从 B 生成的 Codex 与 Claude Code 命令（含指定作品与不指定作品）在外部环境均严格连到 B", async () => {
+        const xdgHome = join(tmp, "xdg-multi-root");
+        const rootA = join(xdgHome, "neuro-book");
+        const rootB = join(tmp, "custom roots", "state b");
+        const bookADir = join(tmp, "SeparateBookA");
+        const bookBDir = join(tmp, "SeparateBookB");
+        for (const [dir, line] of [[bookADir, "这是 A 的书。\n"], [bookBDir, "这是 B 的书。\n"]] as const) {
+            await mkdir(join(dir, "manuscripts.binder"), {recursive: true});
+            await writeFile(join(dir, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
+            await writeFile(join(dir, "chapter.md"), line);
+        }
+        await mkdir(rootA, {recursive: true});
+        await mkdir(rootB, {recursive: true});
+        const regA = await createProjectRegistry({stateRoot: rootA, cwd: tmp, home: join(tmp, "home")}).register(bookADir);
+        const regB = await createProjectRegistry({stateRoot: rootB, cwd: tmp, home: join(tmp, "home")}).register(bookBDir);
+        if (!regA.ok || !regB.ok) throw new Error("作品登记失败");
+
+        const baseEnv = {...env(), XDG_DATA_HOME: xdgHome};
+        const srvA = Bun.spawn(["bun", nbook, "start", "--port", "0", "--no-open", "--json"], {
+            env: baseEnv,
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+        });
+        const srvB = Bun.spawn(["bun", nbook, "start", "--state-root", rootB, "--port", "0", "--no-open", "--json"], {
+            env: baseEnv,
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+        });
+        let winB: TestWindowClient | null = null;
+        try {
+            await waitUntil("缺省根 A 就绪", async () => {
+                const found = await queryNeuroBook(rootA);
+                return found.state === "running" && found.instance.status === "ready" ? found.instance.url : null;
+            }, {timeoutMs: 60_000, intervalMs: 100});
+            const urlB = await waitUntil("自定义根 B 就绪", async () => {
+                const found = await queryNeuroBook(rootB);
+                return found.state === "running" && found.instance.status === "ready" ? found.instance.url : null;
+            }, {timeoutMs: 60_000, intervalMs: 100});
+
+            const originB = new URL(urlB).origin;
+            winB = await openTestWindow(`${originB}/`, "mcp-custom-root-b");
+            const localService = winB.remote.use(localServiceContract);
+            const overviewB = await localService.overview({});
+            expect(overviewB.ok).toBe(true);
+            if (!overviewB.ok) throw new Error(overviewB.code);
+            expect(overviewB.value.current.defaultStateRoot).toBe(false);
+
+            const targetB = await localService.commandTarget({});
+            expect(targetB).toEqual({ok: true, value: {defaultStateRoot: false, stateRoot: rootB}});
+            if (!targetB.ok) throw new Error(targetB.code);
+
+            // 1) Codex（不绑定作品）：解析 TOML 的 args，在 XDG_DATA_HOME 指向 A 且无 NBOOK_STATE_ROOT 的外部环境执行 project_list，只看到 SeparateBookB
+            const codexToml = clientConfig({
+                client: "codex",
+                connection: "command",
+                origin: originB,
+                project: null,
+                stateRoot: targetB.value.stateRoot,
+            });
+            const codexArgs = ((Bun.TOML.parse(codexToml) as {mcp_servers: Record<string, {args: string[]}>}).mcp_servers["neurobook"]!).args;
+            const codexClient = new Client({name: "codex-test", version: "1"});
+            await codexClient.connect(new StdioClientTransport({command: "bun", args: [nbook, ...codexArgs], env: baseEnv, cwd: tmp, stderr: "ignore"}));
+            clients.push(codexClient);
+            const shelfText = textOf(await call(codexClient, "project_list", {}));
+            expect(shelfText).toContain("SeparateBookB");
+            expect(shelfText).not.toContain("SeparateBookA");
+
+            // 2) Claude Code（绑定作品 ID）：经真实 shell 拆出 `-- nbook ...` 之后的参数并连接，读取到的章节属于 SeparateBookB
+            const claudeCmd = clientConfig({
+                client: "claude-code",
+                connection: "command",
+                origin: originB,
+                project: regB.project.id,
+                stateRoot: targetB.value.stateRoot,
+            });
+            const claudeWords = process.platform === "win32"
+                ? [...claudeCmd.matchAll(/"([^"]*)"|(\S+)/gu)].map((m) => m[1] ?? m[2]!)
+                : Bun.spawnSync(["/bin/sh", "-c", `set -- ${claudeCmd}; printf '%s\\0' "$@"`]).stdout.toString("utf8").split("\0").slice(0, -1);
+            const nbookArgs = claudeWords.slice(claudeWords.indexOf("--") + 2);
+            const claudeClient = new Client({name: "claude-test", version: "1"});
+            await claudeClient.connect(new StdioClientTransport({command: "bun", args: [nbook, ...nbookArgs], env: baseEnv, cwd: tmp, stderr: "ignore"}));
+            clients.push(claudeClient);
+            const chapterText = textOf(await call(claudeClient, "read", {path: "project://chapter.md"}));
+            expect(chapterText).toContain("这是 B 的书。");
+            expect(chapterText).not.toContain("这是 A 的书。");
+        } finally {
+            winB?.close();
+            srvA.kill("SIGINT");
+            srvB.kill("SIGINT");
+            await Promise.all([srvA.exited, srvB.exited]);
+        }
+    }, 120_000);
 });

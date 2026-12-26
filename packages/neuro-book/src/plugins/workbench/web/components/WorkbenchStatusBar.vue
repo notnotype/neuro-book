@@ -181,7 +181,7 @@ onBeforeUnmount(removeGlobalListeners);
                     <span class="workbench-status-bar__service-inner">
                         <span
                             class="workbench-status-bar__service-dot"
-                            :class="localService.kind === 'external-cli' ? 'workbench-status-bar__service-dot--info' : 'workbench-status-bar__service-dot--warning'"
+                            :class="localService.kind === 'external-cli' || localService.kind === 'external-service' ? 'workbench-status-bar__service-dot--info' : 'workbench-status-bar__service-dot--warning'"
                             aria-hidden="true"
                         ></span>
                         <span class="workbench-status-bar__service-label">{{ localService.label }}</span>

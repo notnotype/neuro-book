@@ -140,8 +140,12 @@ test("外部 CLI 与多实例：状态栏胶囊浮层直达设置页、温和停
 
     await expect(page.locator("[data-settings-window]")).toBeVisible();
     await expect(page.locator("[data-local-service-current]")).toContainText("命令行启动的服务");
-    // 附着外部 CLI 时 MCP 接法默认推荐 nbook 命令。
-    await expect(page.locator("[data-mcp-config='codex'] code")).toContainText('command = "nbook"');
+    // 测试服务端运行在独立 --state-root：默认保留直连地址，切到“nbook 命令”时自动附带 --state-root 指向该数据目录。
+    const codexCode = page.locator("[data-mcp-config='codex'] code");
+    await expect(codexCode).toContainText(new URL(mainServer.url).origin);
+    await page.locator("[data-mcp-connection]").getByRole("radio", {name: "nbook 命令"}).click();
+    await expect(codexCode).toContainText('"--state-root"');
+    await expect(codexCode).toContainText(mainStateRoot);
 
     // “本机其它运行中的实例”列出第二个真实服务端；点“停止”经认领套接字有序停掉它（退出码 0），列表自动收起。
     const otherItem = page.locator("[data-local-service-other]");
@@ -180,4 +184,35 @@ test("外部 CLI 与多实例：状态栏胶囊浮层直达设置页、温和停
         generation: 2,
         answer: "allow-and-stop-server",
     });
+});
+
+test("普通浏览器：即使设置里开了桌面终端命令也缺省选中地址；设置页停止其它实例后状态栏多实例胶囊立即同步消失", async ({page}) => {
+    await writeFile(join(mainStateRoot, "settings.json"), JSON.stringify({"nbook.desktop/terminalCommand": true}));
+    const otherStateRoot = join(tmp, `state-browser-other-${randomUUID().slice(0, 8)}`);
+    await mkdir(join(otherStateRoot, "user"), {recursive: true});
+    const otherServer = await startProductServer(otherStateRoot, {
+        env: {NBOOK_INSTANCES_DIR: instancesDir, NBOOK_RUN_FORM: "cli"},
+    });
+    extraServers.push(otherServer);
+
+    await page.goto(new URL("/?project=book", mainServer.url).href);
+    await enterIdeMode(page);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+
+    const pill = page.locator("[data-status-local-service]");
+    await expect(pill).toContainText("2 个服务运行中");
+
+    await openSettingsAt(page, "external");
+    await expect(page.locator("[data-local-service-refresh]")).toBeVisible();
+    // 普通浏览器不受桌面 terminalCommand 偏好影响，默认选中直连地址。
+    await expect(page.locator("[data-mcp-config='codex'] code")).toContainText(new URL(mainServer.url).origin);
+
+    const otherItem = page.locator("[data-local-service-other]");
+    await expect(otherItem).toHaveCount(1);
+    await otherItem.locator("[data-local-service-stop-other]").click();
+    expect(await otherServer.exit).toBe(0);
+    extraServers.pop();
+    await expect(otherItem).toHaveCount(0);
+    // 无需任何桌面归属事件，共享状态源让底部状态栏胶囊立即消失。
+    await expect(pill).toHaveCount(0);
 });

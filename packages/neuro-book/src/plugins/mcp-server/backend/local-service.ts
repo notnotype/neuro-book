@@ -53,9 +53,10 @@ export function createLocalServiceRemote(deps: LocalServiceDeps) {
                     httpPort: portOf(url),
                     rpcPort: portOf(rpcUrl),
                     portShifted: host.portShifted(),
+                    defaultStateRoot: host.defaultStateRoot,
                     stateRootLabel: formatStateRootLabel(host.stateRoot, deps.userDirs?.home ?? null),
                     restartAvailable: deps.restart?.available ?? false,
-                    restartUnavailableReason: deps.restart?.unavailableReason ?? "not-supervised",
+                    restartUnavailableReason: deps.restart === null ? "not-supervised" : deps.restart.unavailableReason,
                 };
                 if (host.instancesDir === null) return call.ok({current, others: []});
                 const discovered = await discoverLocalInstances({
@@ -80,6 +81,14 @@ export function createLocalServiceRemote(deps: LocalServiceDeps) {
                         stateRootLabel: formatStateRootLabel(item.stateRoot, deps.userDirs?.home ?? null),
                     }));
                 return call.ok({current, others});
+            },
+            commandTarget: (_input, call) => {
+                const host = deps.instance;
+                if (host === null) return call.fail("service-unavailable", {});
+                return call.ok({
+                    defaultStateRoot: host.defaultStateRoot,
+                    stateRoot: host.defaultStateRoot ? null : resolve(host.stateRoot),
+                });
             },
             restartCurrent: async ({force}, call) => {
                 const restart = deps.restart;
@@ -125,9 +134,18 @@ export function createLocalServiceRemote(deps: LocalServiceDeps) {
                 const reply = stopped.reply;
                 if (typeof reply === "object" && reply !== null) {
                     const record = reply as Record<string, unknown>;
-                    if (record.ok === true || (record.ok === false && record.code === "instance-changed")) {
-                        await waitForStopped(target.stateRoot, deps.clock, deps.signal);
+                    if (record.ok === false && record.code === "instance-changed") {
+                        // 目标 runId 已不在该状态根上（已被新实例接替）：不追停继任者，按原目标已结束返回。
                         return call.ok({ok: true});
+                    }
+                    if (record.ok === true) {
+                        const outcome = await waitForStopped(target.stateRoot, runId, deps.clock, deps.signal);
+                        if (outcome === "stopped") return call.ok({ok: true});
+                        return call.ok({
+                            ok: false,
+                            code: "stop-timeout",
+                            detail: `instance ${runId} is still draining after ${String(STOP_WAIT_MS)}ms`,
+                        });
                     }
                     if (record.ok === false && record.code === "work-running" && Value.Check(RunningWorkReportSchema, record.work)) {
                         return call.ok({ok: false, code: "work-running", work: record.work});
@@ -142,13 +160,24 @@ export function createLocalServiceRemote(deps: LocalServiceDeps) {
     }));
 }
 
-async function waitForStopped(stateRoot: string, clock: RuntimeClock, signal: AbortSignal): Promise<void> {
+async function waitForStopped(stateRoot: string, targetRunId: string, clock: RuntimeClock, signal: AbortSignal): Promise<"stopped" | "timeout"> {
     const started = clock.now();
     while (!signal.aborted && clock.now() - started < STOP_WAIT_MS) {
         const current = await queryNeuroBook(stateRoot);
-        if (current.state === "none") return;
+        if (current.state === "none") return "stopped";
+        if (current.state === "running" && typeof current.instance.runId === "string" && current.instance.runId !== targetRunId) {
+            return "stopped";
+        }
         await sleepWithClock(clock, STOP_POLL_MS, signal);
     }
+    const finalState = signal.aborted ? null : await queryNeuroBook(stateRoot);
+    if (finalState !== null) {
+        if (finalState.state === "none") return "stopped";
+        if (finalState.state === "running" && typeof finalState.instance.runId === "string" && finalState.instance.runId !== targetRunId) {
+            return "stopped";
+        }
+    }
+    return "timeout";
 }
 
 function sleepWithClock(clock: RuntimeClock, ms: number, signal: AbortSignal): Promise<void> {

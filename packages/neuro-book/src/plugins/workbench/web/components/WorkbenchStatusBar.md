@@ -33,7 +33,7 @@ type StatusBarProblem = {
 };
 
 type StatusBarLocalService = {
-    readonly kind: "external-cli" | "multi-instance" | "history-locked";
+    readonly kind: "external-cli" | "external-service" | "multi-instance" | "history-locked";
     readonly label: string;
     readonly title: string;
     readonly summary: string;

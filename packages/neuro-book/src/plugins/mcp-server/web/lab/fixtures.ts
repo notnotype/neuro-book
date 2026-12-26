@@ -26,6 +26,7 @@ const DESKTOP_CURRENT: CurrentLocalService = {
     httpPort: 4217,
     rpcPort: 4218,
     portShifted: false,
+    defaultStateRoot: true,
     stateRootLabel: "~/.local/share/NeuroBook",
     restartAvailable: true,
     restartUnavailableReason: null,
@@ -137,6 +138,7 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "default", label: "绑窗口打开的作品", input: {props: {enabled: true, origin: ORIGIN, current: XINGXIA, serviceLabel: "桌面版托管服务 · 127.0.0.1:4217"}}},
             {id: "prefer-command", label: "终端 nbook 可用：默认推荐 nbook 命令", input: {props: {enabled: true, origin: ORIGIN, current: XINGXIA, preferCommand: true}}},
+            {id: "custom-state-root", label: "独立数据目录：命令自动带上 --state-root", input: {props: {enabled: true, origin: SHIFTED_ORIGIN, current: XINGXIA, defaultStateRoot: false, commandStateRoot: "/home/writer/books/.nbook-alt", portShifted: true}}},
             {id: "port-shifted", label: "地址档遇到端口顺延：提醒改选 nbook 命令", input: {props: {enabled: true, origin: SHIFTED_ORIGIN, current: XINGXIA, portShifted: true}}},
             {id: "off", label: "总开关关着：整段收起", input: {props: {enabled: false, origin: ORIGIN, current: XINGXIA}}},
             {id: "no-project", label: "窗口没打开作品：配置不带作品", input: {props: {enabled: true, origin: ORIGIN, current: null}}},

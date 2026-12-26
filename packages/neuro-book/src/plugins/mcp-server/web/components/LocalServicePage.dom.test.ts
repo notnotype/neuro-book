@@ -46,6 +46,7 @@ const BASE_CURRENT: CurrentLocalService = {
     httpPort: 4217,
     rpcPort: 4218,
     portShifted: false,
+    defaultStateRoot: true,
     stateRootLabel: "~/.local/share/NeuroBook",
     restartAvailable: true,
     restartUnavailableReason: null,
@@ -176,7 +177,7 @@ describe("LocalServicePage", () => {
             },
         });
 
-        expect(wrapper.get("[data-local-service-current]").text()).toContain("4217 被占用，已顺延");
+        expect(wrapper.get("[data-local-service-current]").text()).toContain("默认端口组（4217/4218）被占用，已顺延");
         expect(wrapper.find("[data-local-service-others]").exists()).toBe(true);
 
         // 空闲实例：一键直接停止
@@ -222,5 +223,84 @@ describe("LocalServicePage", () => {
         const reasonId = restartBtn.attributes("aria-describedby");
         expect(reasonId).toBeTruthy();
         expect(document.getElementById(reasonId!)?.textContent).toContain("不支持原地重启");
+    });
+
+    it("单实例常驻刷新入口、后续刷新失败提示旧状态、实际 URL 主机名显示、外部受监督实例同时有重启按钮、崩溃放弃态与系统服务确认区分、在途操作互斥", async () => {
+        let refreshes = 0;
+        const adoptGate = Promise.withResolvers<AdoptServerResult>();
+        const adoptInputs: Array<{force: boolean; expectedRunId?: string}> = [];
+
+        const wrapper = renderPage({
+            overview: {
+                current: {
+                    ...BASE_CURRENT,
+                    runId: "svc-run-1",
+                    runForm: "service",
+                    url: "http://localhost:4517/",
+                    httpPort: 4517,
+                    restartAvailable: true,
+                    restartUnavailableReason: null,
+                },
+                others: [],
+            },
+            loadError: "service-unavailable",
+            desktop: {
+                inDesktop: true,
+                serverOwned: false,
+                ownershipMode: "external",
+                targetRunId: "svc-run-1",
+                adoptServer: (opts) => {
+                    adoptInputs.push(opts);
+                    return adoptGate.promise;
+                },
+            },
+            onRefresh: async () => {
+                refreshes += 1;
+            },
+            onStopCurrent: async () => ({ok: true}),
+        });
+
+        // 1) 单实例模式下也有可见的刷新按钮，且已有旧数据时后续 loadError 显示在 staleError 行而不遮蔽当前状态
+        expect(wrapper.find("[data-local-service-refresh]").exists()).toBe(true);
+        expect(wrapper.find("[data-local-service-stale-error]").exists()).toBe(true);
+        expect(wrapper.get("[data-local-service-current]").text()).toContain("localhost:4517");
+        expect(wrapper.get("[data-local-service-current]").text()).not.toContain("127.0.0.1:4517");
+
+        // 2) 外部受监督服务同时提供“切换为桌面托管”“重启服务”（可用）与“停止服务”
+        expect(wrapper.find("[data-local-service-adopt]").exists()).toBe(true);
+        expect(wrapper.get("[data-local-service-restart]").attributes("disabled")).toBeUndefined();
+        expect(wrapper.find("[data-local-service-stop]").exists()).toBe(true);
+
+        await wrapper.get("[data-local-service-refresh]").trigger("click");
+        await flushPromises();
+        expect(refreshes).toBe(1);
+
+        // 3) 接管请求在途期间操作锁生效：停止与重启按钮禁用，点击停止不会闯入确认框；且 adoptServer 带上 expectedRunId
+        await wrapper.get("[data-local-service-adopt]").trigger("click");
+        expect(adoptInputs).toEqual([{force: false, expectedRunId: "svc-run-1"}]);
+        expect(wrapper.get("[data-local-service-stop]").attributes("disabled")).toBeDefined();
+        expect(wrapper.get("[data-local-service-restart]").attributes("disabled")).toBeDefined();
+        await wrapper.get("[data-local-service-stop]").trigger("click");
+        expect(document.querySelector("[role='alertdialog']")).toBeNull();
+
+        // 目标已换代时刷新并显示换代提示
+        adoptGate.resolve({ok: false, code: "instance-changed"});
+        await flushPromises();
+        expect(refreshes).toBe(2);
+        expect(wrapper.get("[data-local-service-status]").text()).toContain("目标服务已变更");
+
+        // 4) 系统后台服务停止确认框标题写“停止当前系统后台服务？”，不误写命令行服务
+        await wrapper.get("[data-local-service-stop]").trigger("click");
+        await flushPromises();
+        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("停止当前系统后台服务？");
+
+        // 5) 桌面自有服务崩溃后选“稍后”（abandoned 态）：不当作外部 CLI 展示接管按钮
+        mounted.splice(0).forEach((w) => w.unmount());
+        document.body.innerHTML = "";
+        const abandoned = renderPage({
+            overview: {current: BASE_CURRENT, others: []},
+            desktop: {inDesktop: true, serverOwned: false, ownershipMode: "abandoned", adoptServer: async () => ({ok: true})},
+        });
+        expect(abandoned.find("[data-local-service-adopt]").exists()).toBe(false);
     });
 });

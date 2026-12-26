@@ -6,9 +6,12 @@
  */
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import type {AdoptServerResult, ServerOwnershipInfo} from "nbook/shared/desktop-bridge";
 import {InstanceRunFormSchema} from "nbook/shared/run-form";
 import {RunningWorkReportSchema} from "nbook/shared/running-work";
 
@@ -59,7 +62,9 @@ export const CurrentLocalServiceSchema = Type.Object({
     httpPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
     rpcPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
     portShifted: Type.Boolean(),
-    /** 状态根的简短可读标识（相对用户主目录缩写或末尾两段目录），不向前端暴露任意本机绝对路径参数。 */
+    /** 当前状态根是否就是平台缺省状态根（不传 `--state-root` 时 `nbook` 默认连接的那个）。 */
+    defaultStateRoot: Type.Boolean(),
+    /** 状态根的简短可读标识（相对用户主目录缩写或末尾两段目录），不向通用总览暴露完整文件系统路径。 */
     stateRootLabel: Type.String({minLength: 1}),
     restartAvailable: Type.Boolean(),
     restartUnavailableReason: Type.Union([RestartUnavailableReasonSchema, Type.Null()]),
@@ -122,6 +127,7 @@ export const StopOtherInstanceResultSchema = Type.Union([
             Type.Literal("not-found"),
             Type.Literal("cannot-stop-self"),
             Type.Literal("stop-unsupported"),
+            Type.Literal("stop-timeout"),
             Type.Literal("failed"),
         ]),
         detail: Type.Optional(Type.String()),
@@ -134,6 +140,13 @@ export const StopOtherInstanceResultSchema = Type.Union([
 ]);
 export type StopOtherInstanceResult = Static<typeof StopOtherInstanceResultSchema>;
 
+export const LocalServiceCommandTargetSchema = Type.Object({
+    defaultStateRoot: Type.Boolean(),
+    /** 仅当 `defaultStateRoot === false` 时返回当前实例的状态根路径，供 MCP 命令显式附带 `--state-root`。 */
+    stateRoot: Type.Union([Type.String({minLength: 1}), Type.Null()]),
+}, {additionalProperties: false});
+export type LocalServiceCommandTarget = Static<typeof LocalServiceCommandTargetSchema>;
+
 const Empty = Type.Object({}, {additionalProperties: false});
 
 export const localServiceContract = defineRemoteService({
@@ -145,6 +158,12 @@ export const localServiceContract = defineRemoteService({
         overview: {
             input: Empty,
             output: LocalServiceOverviewSchema,
+            effect: "read",
+            errors: {"service-unavailable": Empty},
+        },
+        commandTarget: {
+            input: Empty,
+            output: LocalServiceCommandTargetSchema,
             effect: "read",
             errors: {"service-unavailable": Empty},
         },
@@ -168,3 +187,27 @@ export const localServiceContract = defineRemoteService({
         },
     },
 });
+
+export interface LocalServiceBrowserSnapshot {
+    readonly overview: LocalServiceOverview | null;
+    readonly loadError: string | null;
+    readonly inDesktop: boolean;
+    readonly ownership: ServerOwnershipInfo | null;
+}
+
+/**
+ * 窗口内单一的本地服务快照与动作源（由 `nbook.mcp-server` 浏览器入口提供，`nbook.workbench` 状态栏与设置页共用）：
+ * 停止或接管实例后两处立即看到同一份最新快照，不各自维护第二份缓存。
+ */
+export interface LocalServiceBrowserState {
+    snapshot(): LocalServiceBrowserSnapshot;
+    subscribe(listener: () => void): () => void;
+    refresh(): Promise<void>;
+    loadCommandTarget(): Promise<LocalServiceCommandTarget | null>;
+    adoptServer(options: {readonly force: boolean; readonly expectedRunId?: string}): Promise<AdoptServerResult>;
+    restartCurrent(options: {readonly force: boolean}): Promise<RestartCurrentResult>;
+    stopCurrent(options: {readonly force: boolean}): Promise<StopCurrentResult>;
+    stopInstance(options: {readonly runId: string; readonly force: boolean}): Promise<StopOtherInstanceResult>;
+}
+
+export const localServiceStateKey: ServiceKey<LocalServiceBrowserState> = defineServiceKey<LocalServiceBrowserState>("nbook.mcp-server/browser-state");

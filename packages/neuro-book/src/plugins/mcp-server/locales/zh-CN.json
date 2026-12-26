@@ -20,6 +20,7 @@
         "title": "本地服务",
         "loading": "正在读取本地服务状态…",
         "loadFailed": "没有读到本地服务状态，点击重试",
+        "staleError": "最近一次刷新失败，当前显示的是上次读取的状态",
         "retry": "重试",
         "refresh": "刷新",
         "forms": {
@@ -38,7 +39,7 @@
             "stopping": "正在停止",
             "noHttp": "仅内部连接",
             "stateRoot": "数据 {{label}}",
-            "portShifted": "4217 被占用，已顺延",
+            "portShifted": "默认端口组（4217/4218）被占用，已顺延",
             "externalNote": "关闭桌面窗口不会自动停止此服务"
         },
         "actions": {
@@ -56,9 +57,11 @@
             "restarting": "服务正在重启，窗口稍后自动重连…",
             "stoppingCurrent": "服务正在停止；重新运行 nbook start 或打开桌面版即可恢复连接",
             "adoptFailed": "没能切换为桌面托管，请稍后重试",
+            "instanceChanged": "目标服务已变更，已刷新最新状态，请确认后再试",
             "restartFailed": "服务现在无法原地重启",
             "stopFailed": "没能停止当前服务，请稍后重试",
             "otherStopUnsupported": "该实例版本较旧，不支持远程停止，请在对应终端按 Ctrl+C 结束",
+            "otherStopTimeout": "该实例正在排空退出，尚未完全释放，请稍后刷新确认",
             "otherStopFailed": "没能停止该实例，请刷新状态后再试"
         },
         "others": {
@@ -68,6 +71,7 @@
             "stopCurrentBrowserTitle": "停止当前本地服务？",
             "stopCurrentBrowserBody": "停止后当前浏览器页面会断开连接，直到再次运行 nbook start 或打开桌面版。",
             "stopCurrentDesktopTitle": "停止当前命令行服务？",
+            "stopCurrentServiceTitle": "停止当前系统后台服务？",
             "stopCurrentDesktopBody": "停止后当前桌面窗口会断开连接；想继续使用桌面版可取消并点“切换为桌面托管”。",
             "stopCurrentConfirm": "停止服务",
             "workRunningIntro": "以下工作正在运行，继续操作会中断它们：",
@@ -93,7 +97,10 @@
             "address": "地址",
             "command": "nbook 命令",
             "target": "当前地址指向：{{service}}",
-            "portShifted": "默认端口 4217 被占用，当前已顺延至 {{origin}}；改选“nbook 命令”可自动跟随端口变化"
+            "portShifted": "默认端口组（4217/4218）被占用，当前已顺延至 {{origin}}；改选“nbook 命令”可自动跟随端口变化",
+            "portShiftedCustomRoot": "默认端口组（4217/4218）被占用，当前已顺延至 {{origin}}；若改用“nbook 命令”，命令会自动带上当前数据目录",
+            "customStateRoot": "当前服务使用独立数据目录，命令已附带 --state-root",
+            "customStateRootFailed": "没能读取当前服务的数据目录，请先使用地址连接"
         },
         "codex": {
             "title": "Codex",

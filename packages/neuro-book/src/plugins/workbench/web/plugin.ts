@@ -21,7 +21,7 @@ import {resolverFor} from "nbook/shared/localized-text";
 import {bindingsOf} from "nbook/shared/store/public";
 import {windowLocale, windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
-import {LOCAL_SERVICE_SECTION} from "nbook/plugins/mcp-server/shared/contracts";
+import {LOCAL_SERVICE_SECTION, localServiceStateKey} from "nbook/plugins/mcp-server/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_CHOICES_POINT, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
@@ -143,7 +143,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "browser",
         location: "browser",
-        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}, {key: windowConnectionKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}, {key: windowConnectionKey, required: false}, {key: localServiceStateKey, required: false}],
         provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey],
         receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
         contributions: [
@@ -180,12 +180,14 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const storage = context.services.require(storageKey);
             const plugins = await context.services.resolve(windowPluginsKey);
             const pluginFiles = await context.services.resolve(windowPluginFilesKey);
-            const [desktopResolved, connectionResolved] = await Promise.all([
+            const [desktopResolved, connectionResolved, localServiceStateResolved] = await Promise.all([
                 context.services.resolve(windowDesktopKey),
                 context.services.resolve(windowConnectionKey),
+                context.services.resolve(localServiceStateKey),
             ]);
             const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available ? desktopResolved.instance : null;
             const connection = connectionResolved.status === "resolved" ? connectionResolved.instance : null;
+            const localServiceState = localServiceStateResolved.status === "resolved" ? localServiceStateResolved.instance : null;
             const editorArea = new EditorAreaSlot((message) => diagnostics.record({level: "warn", event: "workbench.editor-area", message, source: {plugin: descriptor.id}}));
             const stateService = context.services.require(publicStateKey);
             /** Agent 工作中：有会话在运行或等用户处理（`nbook.agent/active`，状态栏“Agent：1 运行中”的同一个信号）。Agent 插件没启用时读不到，按空闲。 */
@@ -315,6 +317,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const textResolver = resolverFor(() => displayLocale(settings), text);
             const localServiceStatus = createLocalServiceStatus({
                 remote: context.remote,
+                serviceState: localServiceState,
                 desktop,
                 connection,
                 currentUrl: () => navigation.currentUrl(),
