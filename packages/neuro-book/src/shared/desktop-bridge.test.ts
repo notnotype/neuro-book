@@ -48,10 +48,17 @@ describe("桌面桥", () => {
         }
         for (const choice of ["download", "retry", "open-page", "later"]) expect(parsePageMessage({type: "update-choice", id: 3, choice})).not.toBeNull();
         expect(parsePageMessage({type: "update-hint-shown", id: 3})).toEqual({type: "update-hint-shown", id: 3});
+        expect(parsePageMessage({type: "update-check", requestId: 4})).toEqual({type: "update-check", requestId: 4});
+        expect(parseShellMessage({type: "update-check-result", requestId: 4, result: {status: "up-to-date", version: "0.21.4"}})).toEqual({type: "update-check-result", requestId: 4, result: {status: "up-to-date", version: "0.21.4"}});
+        expect(parseShellMessage({type: "update-check-result", requestId: 5, result: {status: "available", version: "0.22.0"}})).not.toBeNull();
+        expect(parseShellMessage({type: "update-check-result", requestId: 6, result: {status: "failed"}})).toEqual({type: "update-check-result", requestId: 6, result: {status: "failed"}});
         expect(parsePageMessage({type: "page-ready"})).toEqual({type: "page-ready"});
         expect(parsePageMessage({type: "page-gone"})).toEqual({type: "page-gone"});
-        for (const bad of [{type: "update-choice", id: 3, choice: "install"}, {type: "update-choice", choice: "later"}, {type: "update-hint-shown", id: -1}]) {
+        for (const bad of [{type: "update-choice", id: 3, choice: "install"}, {type: "update-choice", choice: "later"}, {type: "update-hint-shown", id: -1}, {type: "update-check", requestId: -1}, {type: "update-check", url: "https://evil.test"}]) {
             expect(parsePageMessage(bad)).toBeNull();
+        }
+        for (const bad of [{type: "update-check-result", requestId: 1, result: {status: "up-to-date"}}, {type: "update-check-result", requestId: -1, result: {status: "failed"}}]) {
+            expect(parseShellMessage(bad)).toBeNull();
         }
     });
 

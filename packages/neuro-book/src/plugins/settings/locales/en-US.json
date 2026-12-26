@@ -12,6 +12,14 @@
             }
         }
     },
+    "settingsPages": {
+        "nbook": {
+            "about": {
+                "title": "About NeuroBook",
+                "description": "Version, update check, and open-source links"
+            }
+        }
+    },
     "settings": {
         "locale": {
             "title": "Display Language"
@@ -28,7 +36,8 @@
         "network": "Network Proxy",
         "privacy": "Stats & Privacy",
         "plugins": "Plugins",
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "about": "About"
     },
     "switch": {
         "current": "current",
@@ -40,11 +49,15 @@
             "title": "Change Display Language"
         },
         "category": "Settings",
+        "helpCategory": "Help",
         "open": {
             "title": "Open Settings"
         },
         "toggle": {
             "title": "Toggle Settings"
+        },
+        "about": {
+            "title": "About NeuroBook"
         }
     },
     "state": {
@@ -54,7 +67,15 @@
     },
     "activityItems": {
         "nbook": {
-            "settings": {
+            "settingsPages": {
+        "nbook": {
+            "about": {
+                "title": "About NeuroBook",
+                "description": "Version, update check, and open-source links"
+            }
+        }
+    },
+    "settings": {
                 "title": "Settings"
             }
         }
@@ -230,5 +251,102 @@
         "no-project": "no book is open, so there is no book layer",
         "read-failed": "could not read the settings file",
         "invalid-text": "the content of the settings file is not valid"
+    },
+    "about": {
+        "tagline": "Local-first workspace for long-form fiction and worldbuilding",
+        "stage": {
+            "canary": "Canary",
+            "preview": "Preview",
+            "stable": "Stable"
+        },
+        "github": {
+            "description": "Open-source repository, roadmap, and community",
+            "action": "Open on GitHub"
+        },
+        "sections": {
+            "environment": "Updates & Environment",
+            "resources": "Open Source & Docs"
+        },
+        "update": {
+            "title": "Updates",
+            "desktopDescription": "Check for and download new desktop releases",
+            "webDescription": "In Web or CLI mode, update via your package manager or GitHub Releases",
+            "check": "Check for Updates",
+            "checking": "Checking…",
+            "downloadingShort": "Downloading…",
+            "viewReleases": "View Releases",
+            "actions": {
+                "download": "Download Update",
+                "openPage": "Open Download Page",
+                "retry": "Retry Download"
+            },
+            "status": {
+                "checking": "Checking for a newer release…",
+                "upToDate": "NeuroBook is up to date (v{{version}})",
+                "available": "Version v{{version}} is available and installs on next launch after download",
+                "notifyOnly": "Version v{{version}} is available; download it from the release page for portable mode",
+                "downloading": "Downloading v{{version}} in the background…",
+                "downloadFailed": "Could not finish downloading v{{version}}; check your connection and retry",
+                "downloaded": "Version v{{version}} is ready and will install the next time you restart NeuroBook",
+                "downloadedTerminal": "Version v{{version}} is ready; close any running nbook CLI process and restart to install",
+                "updated": "Updated to v{{version}}",
+                "updateFailed": "Installing v{{version}} did not complete; check for updates to try again",
+                "unavailable": "In-app update check is unavailable in this environment; check GitHub Releases instead",
+                "failed": "Could not reach the update feed; check your connection and retry, or visit GitHub Releases"
+            }
+        },
+        "env": {
+            "title": "Runtime Environment",
+            "copy": "Copy Environment Info",
+            "copied": "Copied",
+            "copiedAnnouncement": "Copied version and environment info to clipboard",
+            "copyFailed": "Could not access the clipboard; select and copy the text below:",
+            "version": "Version & Channel",
+            "mode": "Runtime Mode",
+            "os": "Platform",
+            "locale": "Language",
+            "modes": {
+                "desktop": "Desktop",
+                "desktop-portable": "Desktop (Portable)",
+                "web-cli": "Web / CLI"
+            },
+            "platforms": {
+                "windows": "Windows",
+                "macos": "macOS",
+                "linux": "Linux",
+                "other": "Other"
+            },
+            "locales": {
+                "zh-CN": "简体中文 (zh-CN)",
+                "en-US": "English (en-US)"
+            }
+        },
+        "links": {
+            "releases": {
+                "title": "Release Notes",
+                "meta": "Releases"
+            },
+            "issues": {
+                "title": "Report an Issue",
+                "meta": "GitHub Issues"
+            },
+            "docs": {
+                "title": "Documentation",
+                "meta": "README"
+            },
+            "license": {
+                "title": "Open-Source License"
+            }
+        },
+        "colophon": {
+            "prefix": "© 2026 notnotype · Source code licensed under {{license}}; brand assets governed by ",
+            "suffix": "."
+        },
+        "keywords": {
+            "version": "version",
+            "github": "github",
+            "update": "check for updates",
+            "license": "license"
+        }
     }
 }

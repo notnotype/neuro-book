@@ -13,7 +13,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
 
-import {computed, effect} from "@vue/reactivity";
+import {computed, effect, shallowRef} from "@vue/reactivity";
 import {defineComponent, h} from "vue";
 
 import {COMMANDS_POINT, menuImplementations} from "nbook/plugins/commands/shared/contracts";
@@ -32,14 +32,17 @@ import {resolverFor} from "nbook/shared/localized-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import type {SettingLayer} from "nbook/shared/settings";
+import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
-import {displayLocale, localeSetting, OPEN_SETTINGS_COMMAND, TOGGLE_SETTINGS_COMMAND, projectSettingsContract, SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_SECTIONS_POINT, SETTINGS_WINDOW_OPEN_KEY, settingsCatalogKey, settingsKey, switchSetting, userSettingsContract} from "../shared/contracts";
+import {ABOUT_SECTION, displayLocale, localeSetting, OPEN_ABOUT_COMMAND, OPEN_SETTINGS_COMMAND, TOGGLE_SETTINGS_COMMAND, projectSettingsContract, SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_SECTIONS_POINT, SETTINGS_WINDOW_OPEN_KEY, settingsCatalogKey, settingsKey, settingsPageEvent, switchSetting, userSettingsContract} from "../shared/contracts";
 import type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsSectionDeclaration} from "../shared/contracts";
+import type {WrittenSettingsPageDeclaration} from "../shared/sections";
 import {createSettingsInstance, FIRST_SNAPSHOT_MS, provideSettings, recordTo} from "../shared/instance";
 import {acceptedSettings, choicesPoint, pagesPoint, sectionsPoint, settingsPoint} from "../shared/point";
 import {settingsText} from "../shared/text";
 import {remoteLayerEditor, remoteLayerFile, remoteLayerLink} from "../shared/remote-link";
+import {createDesktopAboutUpdater, readAboutEnvironment} from "./about-environment";
 import {ChoiceSourceRegistry} from "./choices";
 import {SettingsSectionRegistry} from "./sections";
 import {createSettingsWindow} from "./settings-window";
@@ -89,6 +92,36 @@ export const TOGGLE_SETTINGS_DECLARATION: WrittenCommandDeclaration = {
     expose: {agent: "never"},
 };
 
+/** 帮助菜单与命令面板共用的“关于 NeuroBook”：一步打开设置窗口并切到关于页。 */
+export const OPEN_ABOUT_DECLARATION: WrittenCommandDeclaration = {
+    title: settingsText("commands.about.title"),
+    category: settingsText("commands.helpCategory"),
+    description: "Open the About NeuroBook page in the settings window to inspect version, update status, and GitHub links.",
+    args: Type.Object({}, {additionalProperties: false}),
+    effect: "read",
+    expose: {agent: "never"},
+};
+
+const ABOUT_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: TitlebarMenuItemDeclaration}> = [
+    {id: "nbook.settings.menu.about", declaration: {group: "help", section: "9_about", order: 1, command: OPEN_ABOUT_COMMAND}},
+];
+
+export const ABOUT_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: settingsText("settingsPages.nbook.about.description"),
+    icon: "i-lucide-info",
+    category: "app",
+    place: "about",
+    order: 10,
+    layout: "column",
+    ownHeadings: true,
+    keywords: [
+        settingsText("about.keywords.version"),
+        settingsText("about.keywords.github"),
+        settingsText("about.keywords.update"),
+        settingsText("about.keywords.license"),
+    ],
+};
+
 /** 设置窗口的公开状态；限定名即 `SETTINGS_WINDOW_OPEN_KEY`。 */
 export const settingsWindowState = definePublicState(descriptor.id, {
     windowOpen: {type: "boolean", unready: false, reason: settingsText("state.windowOpen.reason")},
@@ -125,6 +158,8 @@ export const settingsWindowEntry = defineEntry({
     contributions: [
         {capability: COMMANDS_POINT, id: OPEN_SETTINGS_COMMAND, declaration: OPEN_SETTINGS_DECLARATION},
         {capability: COMMANDS_POINT, id: TOGGLE_SETTINGS_COMMAND, declaration: TOGGLE_SETTINGS_DECLARATION},
+        {capability: COMMANDS_POINT, id: OPEN_ABOUT_COMMAND, declaration: OPEN_ABOUT_DECLARATION},
+        ...ABOUT_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
         {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: SETTINGS_GEAR_ITEM, declaration: GEAR_DECLARATION},
         {capability: WORKBENCH_OVERLAYS_POINT, id: SETTINGS_WINDOW_OVERLAY, declaration: OVERLAY_DECLARATION},
         ...settingsWindowState.contributions,
@@ -163,10 +198,56 @@ export const settingsWindowEntry = defineEntry({
         return {
             services: [provideService(settingsCatalogKey, {read: () => settingsWindow.catalogView()})],
             contributions: {
-                [COMMANDS_POINT]: {[OPEN_SETTINGS_COMMAND]: {run}, [TOGGLE_SETTINGS_COMMAND]: {run: () => settingsWindow.toggleWindow()}},
+                [COMMANDS_POINT]: {
+                    [OPEN_SETTINGS_COMMAND]: {run},
+                    [TOGGLE_SETTINGS_COMMAND]: {run: () => settingsWindow.toggleWindow()},
+                    [OPEN_ABOUT_COMMAND]: {run: () => settingsWindow.openWindow({section: ABOUT_SECTION})},
+                },
+                [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(ABOUT_MENU_ITEMS),
                 [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                 [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[SETTINGS_GEAR_ITEM]: GEAR},
                 [WORKBENCH_OVERLAYS_POINT]: {[SETTINGS_WINDOW_OVERLAY]: overlay},
+            },
+        };
+    },
+});
+
+/**
+ * “关于 NeuroBook”页入口：窗口第一次显示 `nbook.about` 分区时按需激活，读取当前产品版本、运行环境与桌面更新端口。
+ * `.vue` 只在 `load()` 里动态导入，保证插件合同测试在 `bun test` 下可正常加载本模块。
+ */
+export const settingsAboutEntry = defineEntry({
+    id: "about",
+    location: "browser",
+    activationEvents: [settingsPageEvent(ABOUT_SECTION)],
+    dependencies: [{key: settingsKey}, {key: windowDesktopKey, required: false}],
+    contributions: [{capability: SETTINGS_PAGES_POINT, id: ABOUT_SECTION, declaration: ABOUT_PAGE_DECLARATION}],
+    activate: async (context) => {
+        const settings = context.services.require(settingsKey);
+        const desktopResolved = await context.services.resolve(windowDesktopKey);
+        const desktop = desktopResolved.status === "resolved" ? desktopResolved.instance : null;
+        const portable = shallowRef(desktop?.facts()?.installed === false);
+        const stopFacts = desktop?.onFacts((facts) => {
+            portable.value = !facts.installed;
+        }) ?? (() => undefined);
+        const {updater, dispose: disposeUpdater} = createDesktopAboutUpdater(desktop);
+        context.onStop(() => {
+            stopFacts();
+            disposeUpdater();
+        });
+        const environment = computed(() => readAboutEnvironment({
+            desktop: desktop?.available === true,
+            portable: portable.value,
+            locale: displayLocale(settings),
+        }));
+        return {
+            contributions: {
+                [SETTINGS_PAGES_POINT]: {
+                    [ABOUT_SECTION]: settingsPage(
+                        async () => (await import("./components/AboutSettingsPage.vue")).default,
+                        () => ({environment: environment.value, updater}),
+                    ),
+                },
             },
         };
     },
@@ -285,7 +366,7 @@ export const settingsBrowserPlugin: PluginDefinition = {
             context.scope.register({kind: "settings-locale", label: `${descriptor.id} locale`, value: runner, release: (value) => value.effect.stop()});
             return {};
         },
-    }), settingsWindowEntry],
+    }), settingsWindowEntry, settingsAboutEntry],
 };
 
 /**

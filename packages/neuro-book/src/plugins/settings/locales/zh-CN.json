@@ -12,6 +12,14 @@
             }
         }
     },
+    "settingsPages": {
+        "nbook": {
+            "about": {
+                "title": "关于 NeuroBook",
+                "description": "版本号、更新检查与开源仓库链接"
+            }
+        }
+    },
     "settings": {
         "locale": {
             "title": "界面语言"
@@ -28,7 +36,8 @@
         "network": "网络代理",
         "privacy": "统计与隐私",
         "plugins": "插件",
-        "advanced": "高级"
+        "advanced": "高级",
+        "about": "关于"
     },
     "switch": {
         "current": "当前",
@@ -40,11 +49,15 @@
             "title": "切换界面语言"
         },
         "category": "设置",
+        "helpCategory": "帮助",
         "open": {
             "title": "打开设置"
         },
         "toggle": {
             "title": "打开或关闭设置"
+        },
+        "about": {
+            "title": "关于 NeuroBook"
         }
     },
     "state": {
@@ -54,7 +67,15 @@
     },
     "activityItems": {
         "nbook": {
-            "settings": {
+            "settingsPages": {
+        "nbook": {
+            "about": {
+                "title": "关于 NeuroBook",
+                "description": "版本号、更新检查与开源仓库链接"
+            }
+        }
+    },
+    "settings": {
                 "title": "设置"
             }
         }
@@ -228,5 +249,102 @@
         "no-project": "没有打开作品，不能设置“本作品”",
         "read-failed": "读不出设置文件",
         "invalid-text": "设置文件的内容格式有误"
+    },
+    "about": {
+        "tagline": "本地优先的长篇小说与世界观创作工作区",
+        "stage": {
+            "canary": "早期验证版 · Canary",
+            "preview": "预览版 · Preview",
+            "stable": "稳定版 · Stable"
+        },
+        "github": {
+            "description": "开源仓库、版本路线与社区协作",
+            "action": "访问 GitHub 仓库"
+        },
+        "sections": {
+            "environment": "版本与环境",
+            "resources": "开源与文档"
+        },
+        "update": {
+            "title": "版本更新",
+            "desktopDescription": "检查并下载桌面应用的新版本",
+            "webDescription": "网页或命令行模式下，请通过包管理器或 GitHub 发行页获取新版本",
+            "check": "检查更新",
+            "checking": "正在检查…",
+            "downloadingShort": "正在下载…",
+            "viewReleases": "查看发行版",
+            "actions": {
+                "download": "下载更新",
+                "openPage": "前往下载页",
+                "retry": "重试下载"
+            },
+            "status": {
+                "checking": "正在连接更新源检查新版本…",
+                "upToDate": "当前已是最新版本（v{{version}}）",
+                "available": "发现新版本 v{{version}}，下载完成后将在下次启动时安装",
+                "notifyOnly": "发现新版本 v{{version}}，当前便携或自定义状态根模式请前往发行页下载",
+                "downloading": "正在后台下载 v{{version}}…",
+                "downloadFailed": "下载 v{{version}} 未完成，请检查网络后点击“重试下载”",
+                "downloaded": "新版本 v{{version}} 已下载就绪，退出并重新打开应用后完成安装",
+                "downloadedTerminal": "新版本 v{{version}} 已下载就绪，关闭终端里的 nbook 后重新打开应用即可完成安装",
+                "updated": "已更新至 v{{version}}",
+                "updateFailed": "v{{version}} 安装未完成，可重新检查并下载",
+                "unavailable": "当前运行环境暂不支持应用内检查，请前往 GitHub 发行页查看",
+                "failed": "无法连接更新源，请检查网络后重试或前往 GitHub 发行页查看"
+            }
+        },
+        "env": {
+            "title": "运行环境",
+            "copy": "复制环境信息",
+            "copied": "已复制",
+            "copiedAnnouncement": "已复制版本与环境信息到剪贴板",
+            "copyFailed": "无法写入剪贴板，请直接选中下方信息复制：",
+            "version": "版本与通道",
+            "mode": "运行形态",
+            "os": "系统平台",
+            "locale": "界面语言",
+            "modes": {
+                "desktop": "桌面端",
+                "desktop-portable": "桌面便携版",
+                "web-cli": "网页 / 命令行"
+            },
+            "platforms": {
+                "windows": "Windows",
+                "macos": "macOS",
+                "linux": "Linux",
+                "other": "其它平台"
+            },
+            "locales": {
+                "zh-CN": "简体中文 (zh-CN)",
+                "en-US": "English (en-US)"
+            }
+        },
+        "links": {
+            "releases": {
+                "title": "更新日志",
+                "meta": "Releases"
+            },
+            "issues": {
+                "title": "问题反馈",
+                "meta": "GitHub Issues"
+            },
+            "docs": {
+                "title": "官方文档",
+                "meta": "README"
+            },
+            "license": {
+                "title": "开源许可协议"
+            }
+        },
+        "colophon": {
+            "prefix": "© 2026 notnotype · 源代码以 {{license}} 协议开放，品牌标志受 ",
+            "suffix": " 约束。"
+        },
+        "keywords": {
+            "version": "版本",
+            "github": "GitHub",
+            "update": "检查更新",
+            "license": "开源协议"
+        }
     }
 }

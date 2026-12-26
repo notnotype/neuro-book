@@ -604,4 +604,40 @@ describe("更新控制器", () => {
             await rm(dir, {recursive: true, force: true});
         }
     });
+
+    it("手动检查更新 checkNow：最新时回 up-to-date，有新版本时解除“以后”重新提示并回 available，检查失败回 failed，停止后回 unavailable", async () => {
+        const h = harness();
+        expect(await h.controller.checkNow()).toEqual({status: "unavailable"});
+        h.controller.start();
+        await h.settle();
+        await h.answerCheck(h.remote(A));
+
+        const upToDate = h.controller.checkNow();
+        await h.settle();
+        await h.answerCheck(h.remote(A));
+        expect(await upToDate).toEqual({status: "up-to-date", version: A.version});
+
+        const found = h.controller.checkNow();
+        await h.settle();
+        await h.answerCheck(h.remote(B));
+        expect(await found).toEqual({status: "available", version: B.version});
+        expect(h.controller.current?.hint).toEqual({kind: "available", version: B.version});
+
+        // 点了“以后”收起后，用户在关于页再次手动点击“检查更新”，重新出现提示
+        await h.choose("later");
+        expect(h.controller.current).toBeNull();
+        const recheck = h.controller.checkNow();
+        await h.settle();
+        await h.answerCheck(h.remote(B));
+        expect(await recheck).toEqual({status: "available", version: B.version});
+        expect(h.controller.current?.hint).toEqual({kind: "available", version: B.version});
+
+        const failed = h.controller.checkNow();
+        await h.settle();
+        await h.answerCheck({ok: false, error: "network down"});
+        expect(await failed).toEqual({status: "failed"});
+
+        h.controller.stop();
+        expect(await h.controller.checkNow()).toEqual({status: "unavailable"});
+    });
 });

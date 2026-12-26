@@ -274,7 +274,7 @@ Markdown 的编辑命令（`nbook.edit.bold` 等）见 [`workbench.markdown-edit
   | `view.reload` | 菜单用 `nbook.app.reload` |
   | `view.zoom-in`、`view.zoom-out`、`view.zoom-reset` | 桌面里是 `nbook.desktop` 贡献的 `nbook.view.zoom-in`、`nbook.view.zoom-out`、`nbook.view.zoom-reset`（[`runtime.desktop-shell`](../runtime/desktop-shell.md) 输出 26），只在桌面窗口里可用；浏览器不画 |
   | `help.documentation` | 菜单用 `nbook.help.documentation` |
-  | `help.about` | 不画：留待关于页 |
+  | `help.about` | 菜单用 `nbook.help.about`（`nbook.settings` 贡献，打开设置窗口的“关于 NeuroBook”页） |
 
 - 与组件标准：纯组件不直接触达命令表；命令作用于域 / 宿主层，组件通过事件或注入端口参与。
 - 白名单：只有已登记的命令（含别名目标）可执行。

@@ -117,7 +117,7 @@ function back(): void {
 }
 
 const badge = computed(() => {
-    if (model.layer.value !== "project" || current.value === null || current.value.notice === "shared") return null;
+    if (model.layer.value !== "project" || current.value === null || current.value.notice === "shared" || current.value.id === "about") return null;
     const title = model.projectTitle.value;
     return title === null ? text("window.onlyBookUntitled") : text("window.onlyBook", {title});
 });
