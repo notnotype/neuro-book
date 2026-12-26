@@ -104,7 +104,7 @@ describe("SettingsRow", () => {
         // 改过：标题后一个小圆点与“还原”，按钮的名字说清还原哪一项、回到什么。
         expect(dotOf(modified).attributes("aria-label")).toBe(t("row.modified"));
         expect(modified.get("label").element.parentElement?.contains(dotOf(modified).element)).toBe(true);
-        expect(modified.get("[data-settings-row-reset]").attributes("aria-label")).toBe(t("row.resetNamed", {title: "明暗", value: "浅色"}));
+        expect(modified.get("[data-settings-row-reset]").attributes("aria-label")).toBe(t("row.resetNamed", {title: "明暗", value: "亮色"}));
         expect(modified.get("[data-settings-row-reset]").text()).toBe(t("row.reset"));
         expect(slotOf(modified).text()).toBe("\"dark\"");
         await modified.find("[data-settings-row-reset]").trigger("click");
@@ -140,9 +140,9 @@ describe("SettingsRow", () => {
         const created = host({user: {values: {"nbook.workbench/appearance": "system"}}, project: {values: {"nbook.workbench/appearance": "light"}}});
         await flushPromises();
         const titled = row(created, appearanceSetting as SettingDefinition<unknown>, "user", {projectTitle: "雾港"});
-        expect(titled.find("[data-settings-row-overridden]").text()).toBe(t("row.overridden", {title: "雾港", value: "浅色"}));
+        expect(titled.find("[data-settings-row-overridden]").text()).toBe(t("row.overridden", {title: "雾港", value: "亮色"}));
         const untitled = row(created, appearanceSetting as SettingDefinition<unknown>, "user");
-        expect(untitled.find("[data-settings-row-overridden]").text()).toBe(t("row.overriddenUntitled", {value: "浅色"}));
+        expect(untitled.find("[data-settings-row-overridden]").text()).toBe(t("row.overriddenUntitled", {value: "亮色"}));
         // 本作品没写的项没有提示。
         expect(row(created, themeSetting as SettingDefinition<unknown>, "user").find("[data-settings-row-overridden]").exists()).toBe(false);
     });

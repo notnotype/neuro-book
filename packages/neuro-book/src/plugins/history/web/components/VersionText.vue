@@ -88,7 +88,7 @@ const filled = (rows: readonly DiffRow[]): number => rows.filter((row) => !isBla
     padding: 20px 24px 32px;
     color: var(--text-main);
     font-family: var(--font-prose, var(--font-display));
-    font-size: var(--text-base);
+    font-size: var(--text-lg);
     line-height: 1.9;
     overflow-wrap: anywhere;
 }

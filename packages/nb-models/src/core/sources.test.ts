@@ -507,7 +507,7 @@ describe("在线目录", () => {
     it("名单服务把地址转到自己的另一个地址：跟过去取，之后的条件请求照样得 304；转到别的站点、转个没完都不跟", async () => {
         const seen: string[] = [];
         let mode: "own" | "away" | "loop" = "own";
-        const server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => {
+        const server: Bun.Server<undefined> = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request): Response => {
             const {pathname} = new URL(request.url);
             seen.push(pathname);
             if (mode === "loop") return new Response(null, {status: 302, headers: {location: "/again"}});

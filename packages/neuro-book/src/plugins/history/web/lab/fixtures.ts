@@ -30,12 +30,13 @@ const NOW = "---\ntitle: 雨夜\n---\n\n雨是从傍晚开始下的。\n\n她数
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof VersionWindow>({
         component: "VersionWindow",
+        noInput: "唯一的 prop 是带方法的版本会话，由夹具按场景 id 建好",
         scenes: [
-            {id: "default", label: "几天的版本，停在上一版（AI 改动）；控件让恢复失败", input: {}},
-            {id: "empty", label: "还没有版本", input: {}},
-            {id: "failed", label: "没能读取，点“重试”", input: {}},
-            {id: "elsewhere", label: "这本书在另一个窗口里也开着", input: {}},
-            {id: "english", label: "英文界面", input: {}},
+            {id: "default", label: "几天的版本，停在上一版（AI 改动）；控件让恢复失败"},
+            {id: "empty", label: "还没有版本"},
+            {id: "failed", label: "没能读取，点“重试”"},
+            {id: "elsewhere", label: "这本书在另一个窗口里也开着"},
+            {id: "english", label: "英文界面"},
         ],
         load: async () => withText((await import("./VersionWindowFixture.vue")).default),
     }),
