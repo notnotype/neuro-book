@@ -340,22 +340,22 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
 
-    // 起点：两边都是“每次先问”（新会话的缺省）。
+    // 起点：两边都是“都放手”（新会话的缺省）。
     await expect(botPage(settingsPage).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
-    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次先问");
-    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次先问/u);
-
-    // 页面上改成“都放手”，对话里的控件随即跟着变。
-    await approvalTrigger(settingsPage).click();
-    await settingsPage.getByRole("menuitemradio", {name: /都放手/u}).click();
     await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：都放手");
     await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：都放手/u);
 
-    // 对话里改回“每次先问”，开着的页面随即跟着变。
+    // 页面上改成“执行前先问”，对话里的控件随即跟着变。
+    await approvalTrigger(settingsPage).click();
+    await settingsPage.getByRole("menuitemradio", {name: /执行前先问/u}).click();
+    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：执行前先问");
+    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：执行前先问/u);
+
+    // 对话里改回“都放手”，开着的页面随即跟着变。
     await composerApproval(chatPage).click();
-    await chatPage.getByRole("menuitemradio", {name: /每次先问/u}).click();
-    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：每次先问/u);
-    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：每次先问");
+    await chatPage.getByRole("menuitemradio", {name: /都放手/u}).click();
+    await expect(composerApproval(chatPage)).toHaveAttribute("aria-label", /^审批模式：都放手/u);
+    await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：都放手");
     await expect(botPage(settingsPage).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
 
     // “岗位”一行：下拉写岗位的名字；按钮展开同一页下面那个岗位的一行并滚进视野，设置窗口不关。

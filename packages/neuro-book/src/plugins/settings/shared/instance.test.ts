@@ -48,6 +48,10 @@ class ScriptedLink implements LayerLink {
         });
     }
 
+    writeAll(): Promise<LayerWriteResult> {
+        return this.write();
+    }
+
     write(): Promise<LayerWriteResult> {
         const result = this.writes.shift();
         if (result === undefined) throw new Error("没有准备写入结果");

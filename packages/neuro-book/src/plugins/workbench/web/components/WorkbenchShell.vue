@@ -335,8 +335,17 @@ const stagePanel = computed(() => props.sceneTabs?.stagePanel() ?? null);
 const editorTabShown = (tabId: string): boolean => props.sceneTabs?.shown(editorTabKey(tabId)) ?? true;
 
 function run(id: string, args: Record<string, unknown> = {}): void {
-    void props.commands.execute(id, args, {source: "user"});
+    const returning = id === TOGGLE_PANEL_MAXIMIZED_COMMAND && state.value.overlayPanel !== null && state.value.overlayPanel === args.panelId;
+    void props.commands.execute(id, args, {source: "user"}).then((result) => {
+        if (returning && result.ok) void nextTick(() => run("nbook.editor.focus"));
+    });
 }
+
+// 文件树与剧情里的导航都走编辑器命令：用户打开成功后让出临时展示的面板（docs/specs/ui/workbench-layout.md 输出 10）。
+onBeforeUnmount(props.commands.onDidExecute((event) => {
+    const panel = state.value.overlayPanel;
+    if (panel !== null && event.invocation.source === "user" && event.result.ok && (event.id === "nbook.editor.open" || event.id === "nbook.editor.open-page")) props.layout.actions.toggleMaximized(panel);
+}));
 
 // ── 编辑器 ────────────────────────────────────────────────────────────────
 
@@ -691,6 +700,7 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
         return {id, icon, label: message(title), disabled: !(enabled.ok && enabled.value), ...(enabled.ok ? {} : {reason: resolver.t(enabled.reason)}), ...(pressed === undefined ? {} : {pressed})};
     };
     if (isFloating(renderedDoc.value, panelId)) return [describe(DOCK_COMMAND, DOCK_ICON, "commands.nbook.view.dock.title")];
+    if (state.value.overlayPanel === panelId) return [describe(TOGGLE_PANEL_MAXIMIZED_COMMAND, "i-lucide-arrow-left", "shell.returnToEditor", true)];
     const viewId = viewIdOf(panel?.active ?? "");
     const floatable = viewId !== null && catalog.value.get(viewId)?.floatable !== false && catalog.value.get(viewId)?.movable !== false;
     return [
@@ -869,8 +879,8 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
-        frameShown: isSceneIsland(panelId),
-        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) ? [] : frameActionsOf(panelId),
+        frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId,
+        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -1056,6 +1066,11 @@ function prepareRegionSwap(region: PanelName, next: string): void {
  * 焦点不在这里管：鼠标点不抢焦点，原处看不见了由下面“焦点”一节的规则接走（输出 42）。
  */
 function selectRegionEntry(region: PanelName, container: string): void {
+    const overlay = state.value.overlayPanel;
+    if (overlay !== null && doc.value.panels[overlay]?.container === container) {
+        run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: overlay});
+        return;
+    }
     // 右栏是主舞台时换看另一个视图只改场景的临时状态，IDE 模式右栏停在哪不变；舞台一直在，点当前的入口不收起。
     if (region === "auxiliarybar" && stageScene.value !== null && props.scenes !== undefined) {
         prepareRegionSwap(region, container);

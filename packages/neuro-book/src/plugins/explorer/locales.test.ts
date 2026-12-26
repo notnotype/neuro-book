@@ -87,6 +87,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "tree.marks.open": {"zh-CN": "对话开着", "en-US": "Conversation is open"},
     "tree.temps": {"zh-CN": "临时文件", "en-US": "Temporary files"},
     "tree.loadingSession": {"zh-CN": "正在加载", "en-US": "Loading"},
+    "tree.childSessions": {"zh-CN": "子会话", "en-US": "Child sessions"},
     "tree.untitledSession": {"zh-CN": "未命名对话", "en-US": "Untitled conversation"},
     "views.sessions.actions.nbook.files.new-conversation.title": {"zh-CN": "新对话", "en-US": "New Conversation"},
     "views.sessions.actions.nbook.files.toggle-all-sessions.title": {"zh-CN": "查看全部会话", "en-US": "Show All Sessions"},

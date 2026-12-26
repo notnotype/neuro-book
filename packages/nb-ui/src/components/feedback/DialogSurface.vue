@@ -80,10 +80,8 @@ function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
 const measuredWidth = ref<number | null>(null);
 const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null, props.footerFill);
 const slots = useSlots();
-/** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
-const hasFooter = computed(
-    () => props.showFooter && (slots.footer !== undefined || slots["footer-leading"] !== undefined || props.showCancel || props.confirmText !== undefined),
-);
+/** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。插槽有没有不是响应式的：每次渲染现取，不放进 computed，否则开着时才给的页脚画不出来。 */
+const hasFooter = (): boolean => props.showFooter && (slots.footer !== undefined || slots["footer-leading"] !== undefined || props.showCancel || props.confirmText !== undefined);
 
 /*
  * 正文是滚动容器，会裁掉贴边控件的外扩光环（焦点环、色块的选中环）。四边留一圈给光环，再用等量负外边距抵掉，
@@ -111,6 +109,7 @@ function syncBodyScroll(): void {
 }
 
 // 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。宽度也在这里量。
+// 正文另看一份：面板已经满高时，开着时才给的页脚只挤矮正文，面板的尺寸不变。
 function syncPanelSize(): void {
     syncBodyScroll();
     const width = panel.value?.offsetWidth ?? 0;
@@ -128,6 +127,7 @@ watch(panel, (element) => {
     if (typeof ResizeObserver !== "undefined") {
         panelResizeObserver = new ResizeObserver(syncPanelSize);
         panelResizeObserver.observe(element);
+        if (body.value !== null) panelResizeObserver.observe(body.value);
     }
 });
 onBeforeUnmount(() => panelResizeObserver?.disconnect());
@@ -220,7 +220,7 @@ const mergedBodyClass = computed(() => cn("nb-dialog__body min-h-0 flex-1 overfl
             <slot />
         </div>
         <footer
-            v-if="hasFooter"
+            v-if="hasFooter()"
             class="nb-ui-dialog-footer"
             :class="fillsRow() ? 'flex-wrap' : 'justify-end'"
             :style="{...(props.flush === true ? DIALOG_FLUSH_FOOTER_STYLE : {}), ...(fillsRow() ? {rowGap: '0'} : {}), boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"

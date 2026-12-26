@@ -2,9 +2,12 @@
 /**
  * “谁知道什么”的表（docs/specs/plot/author-ui.md 输出 12–13）：一行一个秘密、按主体分组；列是秘密、选中的人、别的人、读者、打算怎么揭。
  * 宽时是一张纸上的表格（表头与行头语义，秘密一列与表头在滚动时固定），`compact` 时是一行一条的列表（只渲染一种）。
- * `interactive` 为真时，角色格与“打算怎么揭”格为按钮，点击发 `edit-cell` / `edit-plan`。
+ * `interactive` 为真时，每个秘密有“更多”菜单（编辑、打开条目、删除，发 `row-action`），角色格与“打算怎么揭”格为按钮，点击发 `edit-cell` / `edit-plan`。
  */
 import {computed} from "vue";
+
+import {DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import type {SecretRow} from "../../core/author/secrets";
 import type {AuthorDegree} from "../../core/author/knowing";
@@ -13,6 +16,9 @@ import {chapterLabel, decisionLabel, degreeLabel, howLabel, listOf, placeLabel, 
 import type {ChapterIndex} from "../labels";
 import {usePlotText} from "../text";
 import KnowingMark from "./KnowingMark.vue";
+
+/** “更多”菜单里对一个秘密做的事。 */
+export type SecretRowAction = "edit" | "open" | "delete";
 
 const props = withDefaults(defineProps<{
     /** `plansMore` 是服务截掉的计划与决策条数（一行至多各列 10 条）。 */
@@ -27,17 +33,29 @@ const props = withDefaults(defineProps<{
     compact?: boolean;
     /** 允许点击角色格与揭示列打开锚定浮层。 */
     interactive?: boolean;
+    /** 现在不能改的原因；非空时“更多”里的编辑与删除停用，原因写在提示里。 */
+    blockedReason?: string;
     /** 从别处跳过来的那个秘密：这一行亮一下底色。 */
     highlight?: string | null;
-}>(), {now: 0, compact: false, interactive: false, highlight: null});
+}>(), {now: 0, compact: false, interactive: false, blockedReason: "", highlight: null});
 
 const emit = defineEmits<{
     (event: "open", id: string): void;
     (event: "edit-cell", row: SecretRow, person: string, anchor: HTMLElement | null): void;
     (event: "edit-plan", row: SecretRow, anchor: HTMLElement | null): void;
+    (event: "row-action", row: SecretRow, action: SecretRowAction): void;
 }>();
 
 const text = usePlotText();
+const rowMenu = computed<DropdownMenuItemData[]>(() => {
+    const blocked = props.blockedReason === "" ? {} : {disabled: true, title: props.blockedReason};
+    return [
+        {id: "edit", label: text("secrets.rowEdit"), iconClass: "i-lucide-pencil", ...blocked},
+        {id: "open", label: text("secrets.rowOpen"), iconClass: "i-lucide-file-text"},
+        {id: "sep", label: "", separator: true},
+        {id: "delete", label: text("secrets.rowDelete"), iconClass: "i-lucide-trash-2", tone: "danger", ...blocked},
+    ];
+});
 const nameOf = (id: string | null): string => (id === null ? text("secrets.other") : (props.names[id]?.name ?? id));
 const groups = computed(() => {
     const result: {subject: string | null; rows: (SecretRow & {readonly plansMore?: number})[]}[] = [];
@@ -108,6 +126,9 @@ const initial = (person: string): string => Array.from(nameOf(person))[0] ?? "";
                 <div class="sm-title">
                     <button type="button" class="sm-name nb-ui-focus-ring" @click="emit('open', row.point)">{{ nameOf(row.point) }}</button>
                     <span class="sm-level" :class="{'is-top': row.secrecy === 'topSecret'}">{{ secrecyLabel(row.secrecy, text) }}</span>
+                    <DropdownMenu v-if="props.interactive" :items="rowMenu" align="end" @select="(id: string) => emit('row-action', row, id as SecretRowAction)">
+                        <IconButton size="xs" class="sm-more" icon-class="i-lucide-ellipsis" :aria-label="text('secrets.rowMenu', {secret: nameOf(row.point)})" :data-secret-more="row.point" />
+                    </DropdownMenu>
                 </div>
                 <p v-if="row.question" class="sm-question">{{ row.question }}</p>
                 <div class="sm-grid">
@@ -169,6 +190,9 @@ const initial = (person: string): string => Array.from(nameOf(person))[0] ?? "";
                         <span class="sm-title">
                             <button type="button" class="sm-name nb-ui-focus-ring" @click="emit('open', row.point)">{{ nameOf(row.point) }}</button>
                             <span class="sm-level" :class="{'is-top': row.secrecy === 'topSecret'}">{{ secrecyLabel(row.secrecy, text) }}</span>
+                            <DropdownMenu v-if="props.interactive" :items="rowMenu" align="start" @select="(id: string) => emit('row-action', row, id as SecretRowAction)">
+                                <IconButton size="xs" class="sm-more" icon-class="i-lucide-ellipsis" :aria-label="text('secrets.rowMenu', {secret: nameOf(row.point)})" :data-secret-more="row.point" />
+                            </DropdownMenu>
                         </span>
                         <span v-if="row.question" class="sm-question">{{ row.question }}</span>
                     </th>
@@ -347,6 +371,11 @@ tbody:last-child .sm-row:last-child > * {
 }
 .sm-level.is-top {
     color: var(--status-danger);
+}
+.sm-more {
+    align-self: center;
+    margin-block: -2px;
+    color: var(--text-muted);
 }
 .sm-question {
     display: block;

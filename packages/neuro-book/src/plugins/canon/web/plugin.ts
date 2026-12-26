@@ -59,6 +59,7 @@ import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
+import {createCalendarWorld} from "./calendar-world";
 import {createChapterDigests} from "./chapter-digests";
 import {createChapterEdits} from "./chapter-edits";
 import {createChapterWords} from "./chapter-words";
@@ -522,7 +523,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 services: [
                     provideServicePerConsumer(canonClientKey, (consumer) => createCanonClient(bound ? () => context.remote.on(consumer) : null)),
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
-                    provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
+                    provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine, settings.status === "resolved" ? {settings: settings.instance, world: createCalendarWorld(call)} : null)),
                     provideService(chapterDigestsKey, chapterDigests),
                     provideService(chapterEditsKey, chapterEdits),
                     provideService(entryForeshadowsKey, entryForeshadows),

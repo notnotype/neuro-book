@@ -66,6 +66,9 @@ describe("会话分页经远程", () => {
         expect(ok(await client.list({})).map((session) => session.id)).toEqual([first]);
         // 按 id 取不受范围限制；临时目录还没有。
         expect((await page(client, {ids: [second]})).items).toMatchObject([{id: second, archived: true, hasTemps: false}]);
+        // 按树取同样到得了；没有这个会话时是空的。
+        expect((await page(client, {tree: first})).items.map((item) => item.id)).toEqual([first]);
+        expect(await page(client, {tree: "missing"})).toEqual({items: [], nextCursor: null, total: 0});
         expect(await client.page({cursor: "nonsense"})).toMatchObject({ok: false, code: "invalid-cursor"});
     });
 

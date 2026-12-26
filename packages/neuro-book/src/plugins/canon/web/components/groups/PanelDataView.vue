@@ -38,7 +38,8 @@ const selected = computed(() => {
 const ledgerOn = computed<"value" | "max">(() => {
     if (holderOf(context.state.selected) !== undefined) return "max";
     const chosen = context.state.ledgerOn as {readonly for?: unknown; readonly on?: unknown} | undefined;
-    return chosen?.for === selected.value && chosen.on === "max" ? "max" : "value";
+    // 先判有没有切过：一个数值都没有时 `selected` 也是 undefined，只比 `for` 会把“没切过”当成对上了。
+    return chosen !== undefined && chosen.for === selected.value && chosen.on === "max" ? "max" : "value";
 });
 /** 点一张卡：流水回到本体（再点回切过上限的那张也是）。 */
 const selectCard = (path: string): void => {

@@ -6,6 +6,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {agentBlockText} from "./agent-entry-text";
+import {failureText} from "./agent-text";
 
 const keys = new Map([["jin", "tmp:jin"]]);
 
@@ -33,5 +34,14 @@ describe("Agent 交回的一块主文字", () => {
 
     it("嵌套深到读的时候栈溢出：回一句话，不抛", () => {
         expect(agentBlockText(`${"> ".repeat(30_000)}字`, keys, {tags: null})).toEqual({problem: "这一块嵌套太深，读不出结构：把引用、列表、强调展开一些再写。"});
+    });
+});
+
+describe("世界是旧格式时给模型的话（docs/specs/canon/agent-tools.md 失败表）", () => {
+    it("写明转换命令、先关闭与备份，不禁止模型运行", () => {
+        const text = failureText({code: "world-format-outdated"});
+        expect(text).toStartWith("world-format-outdated");
+        for (const part of ["nbook migrate <作品目录>", "关掉", "备份", "直接运行"]) expect(text).toContain(part);
+        expect(text).not.toContain("不要替");
     });
 });

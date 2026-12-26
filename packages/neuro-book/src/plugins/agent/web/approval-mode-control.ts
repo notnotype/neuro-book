@@ -21,7 +21,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {ApprovalModeControlProps} from "../shared/contracts";
 import type {agentSessionsContract, RemoteFrame, RemoteSessionSnapshot} from "../shared/remote";
 import {agentText} from "../shared/text";
-import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
+import {APPROVAL_OPTIONS, shownApproval, UNKNOWN_OUTCOME} from "./session-settings";
 
 type SessionsRemote = Pick<RemoteClient<typeof agentSessionsContract>, "snapshot" | "changeSettings" | "events">;
 
@@ -50,7 +50,7 @@ export interface ApprovalModeState {
 
 export interface ApprovalModeModel {
     readonly state: Readonly<ShallowRef<ApprovalModeState>>;
-    /** 选一档。停用、还在读取、与显示的值相同或不是四档之一时不写。 */
+    /** 选一档。停用、还在读取、与会话里的值相同或不是两档之一时不写；会话停在旧的档位上时，选显示着的那一档也写。 */
     choose(key: string): void;
     /** 取消订阅；之后到的写入结果仍照常报告失败（设置页离开之后晚到的失败也通知，settings-window.md 输出 14）。 */
     dispose(): void;
@@ -62,7 +62,6 @@ export interface ApprovalModeOptionView {
     readonly label: string;
     readonly description: string;
     readonly icon: string;
-    readonly danger: boolean;
 }
 
 /** 停用原因的文字：会话交来的码里常见的几种说人话，其余带上码。 */
@@ -96,14 +95,13 @@ const REJECTED_KEYS = {
     "needs-migration": "approvalControl.blocked.needsMigration",
 } as const;
 
-/** 四档按当前语言翻好：控件的宿主与 Lab 夹具共用。 */
+/** 两档按当前语言翻好：控件的宿主与 Lab 夹具共用。 */
 export function approvalOptionViews(text: TextResolver): readonly ApprovalModeOptionView[] {
     return APPROVAL_OPTIONS.map((option) => ({
         key: option.key,
         label: text.t(option.label),
         description: text.t(option.description),
         icon: option.icon,
-        danger: option.danger === true,
     }));
 }
 
@@ -151,7 +149,8 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
 
     const publish = (): void => {
         const blocked = failed ?? readOnly ?? (broken ? "log-broken" : null);
-        state.value = {loading: !loaded && failed === null, value: blocked === null ? (pending?.key ?? actual) : actual, writing: blocked === null && pending !== null, blocked};
+        const mode = blocked === null ? (pending?.key ?? actual) : actual;
+        state.value = {loading: !loaded && failed === null, value: mode === null ? null : shownApproval(mode), writing: blocked === null && pending !== null, blocked};
     };
     /**
      * 订阅扫过回执的 seq：这次写入定了。回执说明会话在那个 seq 上换成了这一档，所以它也是实际值（除非之后又有改动）：自己那条事件被
@@ -291,7 +290,7 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
         state,
         choose(key) {
             const now = state.value;
-            if (now.loading || now.blocked !== null || key === now.value || !APPROVAL_OPTIONS.some((option) => option.key === key)) return;
+            if (now.loading || now.blocked !== null || key === (pending?.key ?? actual) || !APPROVAL_OPTIONS.some((option) => option.key === key)) return;
             const token = (tokens += 1);
             pending = {token, key, seq: null};
             publish();

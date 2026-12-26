@@ -78,10 +78,11 @@ async function write(value: unknown, layer: SettingLayer): Promise<void> {
 <template>
     <SettingsRow v-slot="row" v-bind="bindings" :settings="settings" class="settings-row-fixture" :class="{'settings-row-fixture--narrow': scene === 'narrow'}" data-lab-subject>
         <SchemaField
+            v-if="form !== null"
             :id="row.id"
-            :schema="setting.declaration.schema"
-            :hints="form?.hints"
-            :model-value="row.value"
+            :schema="form.schema"
+            :hints="form.hints"
+            :model-value="form.shown(row.value)"
             :disabled="row.disabled"
             :labelledby="row.labelId"
             :describedby="row.describedby"

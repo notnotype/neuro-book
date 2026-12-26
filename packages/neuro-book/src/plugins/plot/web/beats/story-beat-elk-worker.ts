@@ -5,6 +5,11 @@
  * elkjs 只有 CommonJS 与 UMD 两种包。开发服务关了依赖发现、预构建清单里没有它（`vite.config.ts` 的 `optimizeDeps`），
  * 所以开发时按原文件给：UMD 在 Worker 里走“挂到 self 上”那一支，默认导出是空的；生产构建经 CommonJS 转换时走默认导出。
  * 两种都接，正式实现应把 `elkjs/lib/elk.bundled.js` 加进预构建清单，再只留默认导出。
+ *
+ * elkjs 带仓库根的补丁（`patches/elkjs@0.12.2.patch`）：网络单纯形里三个按图深度递归的函数（`uJb` 是 ELK 的
+ * `NetworkSimplex.tightTreeDFS`，`rJb` 是同一个类的 `postorderTraversal`，`NKc` 是 `NetworkSimplexLayerer.connectedComponentsDFS`）
+ * 改成显式栈，访问先后不变；原样在约 1500 拍的图上递归三千多层，Worker 的栈放不下。Bun 按精确版本打补丁，所以
+ * `package.json` 钉住 0.12.2；升级时压缩后的函数名会变，要重做补丁，由 `story-beat-elk.test.ts` 守住。
  */
 import type {ElkNode} from "elkjs/lib/elk-api";
 import * as elkModule from "elkjs/lib/elk.bundled.js";

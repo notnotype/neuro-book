@@ -9,10 +9,13 @@
 import {randomUUID} from "node:crypto";
 
 import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
-import type {SessionFiles, SessionFilesFactory, SessionLayout} from "@notnotype/nb-harness/kit/files";
+import {decodeText, isLocalPath} from "@notnotype/nb-harness/kit/files";
+import type {FileResult, SessionFiles, SessionFilesFactory, SessionLayout} from "@notnotype/nb-harness/kit/files";
+import {expandLocalPath, localPaths} from "@notnotype/nb-harness/kit/files/absolute";
+import type {LocalPaths} from "@notnotype/nb-harness/kit/files/absolute";
 
-import {baselineOf, parseAddress, renderVirtual} from "nbook/plugins/files/shared/contracts";
-import type {CallOptions, VirtualListing, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
+import {baselineOf, parseAddress, pathProblem, renderVirtual} from "nbook/plugins/files/shared/contracts";
+import type {CallOptions, Listing, ServerFilesResult, VirtualListing, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {agentGlobalAddress} from "../shared/addresses";
 import {ownerRootAddress, ownLayoutOf} from "../shared/owner-roots";
@@ -30,6 +33,13 @@ const join = (base: string, path: string): string => (path === "" ? base : `${ba
  */
 export function sessionResources(files: WorkspaceFiles, context: ToolSessionContext, toolId: string | null, roots: OwnerRoots, names: ProjectNames): SessionResources {
     const expand = (address: string): Expanded => {
+        // 指向作品里的绝对路径改写成作品地址：写锁、来源、`.nbook/` 保护与 `project://` 的规则对两种写法一样（输出 25）。
+        if (isLocalPath(address)) {
+            const local = expandLocalPath(address);
+            if (!local.ok) return {ok: false, code: "invalid-address", detail: local.detail};
+            const inside = names.locate(local.address);
+            return {ok: true, address: inside === null || pathProblem(inside.inner) !== null ? local.address : join(`projects://${inside.project}`, inside.inner)};
+        }
         const parsed = parseAddress(address);
         if (!parsed.ok) return parsed;
         const {scheme, path} = parsed.address;
@@ -50,7 +60,8 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
     };
 
     const self = {session: context.sessionId, profile: context.profile};
-    const view: View = {expand, project: context.project};
+    const locals = localPaths({guard: async (real, address, access) => ((await names.protects(real, access)) ? {ok: false, code: "protected-path", detail: `${address} 在作品的控制目录 .nbook/ 里，文件工具不改它`} : null)});
+    const view: View = {expand, project: context.project, locals};
     return {
         expand,
         ...bind(files, view, {agent: self}, undefined),
@@ -113,6 +124,45 @@ function lazy(get: () => Promise<WorkspaceFiles>): WorkspaceFiles {
 interface View {
     readonly expand: (address: string) => Expanded;
     readonly project: string | undefined;
+    /** 作品以外的本机绝对路径（输出 25）：不经文件服务，由套件的实现读写。 */
+    readonly locals: LocalPaths;
+}
+
+/** 套件的失败码是开放字符串；`localPaths` 交回的都在文件服务的码里。 */
+const served = <T>(result: FileResult<T>): ServerFilesResult<T> => result as ServerFilesResult<T>;
+
+/** `update` 遇到冲突时重读重算的次数，同文件服务。 */
+const UPDATE_ATTEMPTS = 3;
+
+/** 本机绝对路径上的整份写、流式写与读改写；文件服务的其它操作（改名、移动、建目录……）是作品的整理动作，不收绝对路径。 */
+function localCalls(locals: LocalPaths) {
+    const write = async (address: string, content: Uint8Array | string, options: Parameters<WorkspaceFiles["write"]>[2]) => served(await locals.write(address, content, options));
+    return {
+        write,
+        stage: async (address: string, fill: Parameters<WorkspaceFiles["stage"]>[1], options: Parameters<WorkspaceFiles["stage"]>[2]) => {
+            const chunks: Uint8Array[] = [];
+            try {
+                await fill({write: async (chunk) => {
+                    options.signal?.throwIfAborted();
+                    chunks.push(chunk.slice());
+                }});
+            } catch (error) {
+                if (options.signal?.aborted === true) return {ok: false, code: "cancelled", detail: `writing ${address} was cancelled`} as const;
+                return {ok: false, code: "io-failed", detail: error instanceof Error ? error.message : String(error)} as const;
+            }
+            return await write(address, Buffer.concat(chunks), options);
+        },
+        update: async (address: string, edit: (text: string) => string, options: CallOptions): Promise<ServerFilesResult<{readonly baseline: {readonly hash: string}}>> => {
+            for (let attempt = 1; ; attempt += 1) {
+                const read = served(await locals.read(address, options.signal));
+                if (!read.ok) return read;
+                const text = decodeText(read.value.bytes);
+                if (text === null) return {ok: false, code: "not-text", detail: `${address} is not UTF-8 text`};
+                const written = await write(address, edit(text), {...options, expect: read.value.baseline});
+                if (written.ok || written.code !== "conflict" || attempt === UPDATE_ATTEMPTS) return written;
+            }
+        },
+    };
 }
 
 const isProjectsRoot = (global: string): boolean => {
@@ -141,17 +191,23 @@ function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as
         const signals = [signal, options?.signal].filter((value): value is AbortSignal => value !== undefined);
         return {...(options ?? {}), as, ...(signals.length === 0 ? {} : {signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals)})} as O;
     };
-    const at = <T>(address: string, run: (global: string) => Promise<T>): Promise<T | Extract<Expanded, {ok: false}>> => {
+    const {locals} = view;
+    const local = localCalls(locals);
+    const unsupported = (address: string) => ({ok: false, code: "unsupported-capability", detail: `${address} 是本机绝对路径，这个操作只能用在资源地址上`} as const);
+    /** `onLocal`：地址改写后仍是本机绝对路径（不在作品里）时怎么做；不给的操作不支持它。 */
+    const at = <T>(address: string, run: (global: string) => Promise<T>, onLocal?: (path: string) => Promise<T>): Promise<T | Extract<Expanded, {ok: false}> | ReturnType<typeof unsupported>> => {
         const expanded = expand(address);
-        return expanded.ok ? run(expanded.address) : Promise.resolve(expanded);
+        if (!expanded.ok) return Promise.resolve(expanded);
+        if (!isLocalPath(expanded.address)) return run(expanded.address);
+        return onLocal === undefined ? Promise.resolve(unsupported(expanded.address)) : onLocal(expanded.address);
     };
     /** 批量：每一项的地址都改写，有一项改写不了就整批交回那一项的失败。 */
-    const all = <I, T>(items: ReadonlyArray<I>, map: (item: I, rewrite: (address: string) => string) => I, run: (rewritten: I[]) => Promise<T>): Promise<T | Extract<Expanded, {ok: false}>> => {
-        let failed: Extract<Expanded, {ok: false}> | null = null;
+    const all = <I, T>(items: ReadonlyArray<I>, map: (item: I, rewrite: (address: string) => string) => I, run: (rewritten: I[]) => Promise<T>): Promise<T | Extract<Expanded, {ok: false}> | ReturnType<typeof unsupported>> => {
+        let failed: Extract<Expanded, {ok: false}> | ReturnType<typeof unsupported> | null = null;
         const rewritten = items.map((item) => map(item, (address) => {
             const expanded = expand(address);
-            if (expanded.ok) return expanded.address;
-            failed ??= expanded;
+            if (expanded.ok && !isLocalPath(expanded.address)) return expanded.address;
+            failed ??= expanded.ok ? unsupported(expanded.address) : expanded;
             return address;
         }));
         return failed === null ? run(rewritten) : Promise.resolve(failed);
@@ -165,15 +221,16 @@ function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as
             if (!("kind" in listed.value)) return files.read(global, with_(options));
             const bytes = new TextEncoder().encode(renderVirtual(listed.value));
             return {ok: true, value: {bytes, baseline: await baselineOf(bytes)}};
-        }),
-        readPath: (address, options) => at(address, (global) => files.readPath(global, with_(options))),
+        }, async (path) => served(await locals.read(path, with_(options).signal))),
+        // 绝对路径按原样解析，不先改写成作品地址：在书架的上级目录里搜索时逐个命中都要过这里，改写会把每部作品都打开。
+        readPath: async (address, options) => (isLocalPath(address) ? served(await locals.readPath(address)) : at(address, (global) => files.readPath(global, with_(options)))),
         list: (address, options) => at(address, async (global) => {
             const listed = await files.list(global, with_(options));
             return listed.ok && "kind" in listed.value && isProjectsRoot(global) ? {ok: true, value: agentProjectsRoot(listed.value, view.project)} : listed;
-        }),
-        stage: (address, write, options) => at(address, (global) => files.stage(global, write, with_(options))),
-        write: (address, content, options) => at(address, (global) => files.write(global, content, with_(options))),
-        update: (address, edit, options) => at(address, (global) => files.update(global, edit, with_(options))),
+        }, async (path) => served(await locals.list(path)) as ServerFilesResult<Listing>),
+        stage: (address, write, options) => at(address, (global) => files.stage(global, write, with_(options)), (path) => local.stage(path, write, with_(options))),
+        write: (address, content, options) => at(address, (global) => files.write(global, content, with_(options)), (path) => local.write(path, content, with_(options))),
+        update: (address, edit, options) => at(address, (global) => files.update(global, edit, with_(options)), (path) => local.update(path, edit, with_(options))),
         identify: (addresses, options) => all(addresses, (address, rewrite) => rewrite(address), (rewritten) => files.identify(rewritten, with_(options))),
         create: (address, kind, options) => at(address, (global) => files.create(global, kind, with_(options))),
         createContent: (address, options) => at(address, (global) => files.createContent(global, with_(options))),
@@ -193,7 +250,7 @@ function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as
 
 /**
  * 这个会话在套件看来的地址布局（docs/specs/harness/host-kit.md 输出 10）。自有目录是会话目录与临时目录，宿主写的子目录除外
- * （docs/specs/agent/permissions.md 输出 26）；写 `user://` 总要问（输出 7）。`project://` 只在有主项目时出现：工作目录与 `auto`
+ * （docs/specs/agent/permissions.md 输出 26）。`project://` 只在有主项目时出现：工作目录与 `auto`
  * 下写入工具免问的根都跟着它。
  */
 export function sessionLayout(context: ToolSessionContext, roots: OwnerRoots): SessionLayout {
@@ -204,7 +261,7 @@ export function sessionLayout(context: ToolSessionContext, roots: OwnerRoots): S
         working: project ? "project://" : "session://",
         own: {roots: ["session://", "tmp://", ...owned.roots], except: [...HOST_WRITTEN.map((name) => `session://${name}`), ...owned.except]},
         autoWrites: project ? ["project://"] : [],
-        confirmWrites: ["user://"],
+        confirmWrites: [],
         sharedWrites: owned.shared,
         shellEnv: {...(project ? {NBOOK_PROJECT: "project://"} : {}), NBOOK_SESSION: "session://"},
         // 项目根的 `.nbook/` 不露出，直接不扫，省下无谓的读（授权仍以 `readPath` 为准）。

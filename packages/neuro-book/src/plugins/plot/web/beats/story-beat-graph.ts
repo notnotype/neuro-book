@@ -678,7 +678,9 @@ export function toElkGraph(spec: BeatGraphSpec, dir: BeatDirection, overrides: E
             targets: [shortEnds.get(e.id)!.target],
             ...(shortOut.get(endKey(e.sourceId, e.sourceRow))?.length === 1 && shortIn.get(endKey(e.targetId, e.targetRow))?.length === 1 ? {layoutOptions: straight} : {}),
         }));
-    if (children.length + spec.refs.length > NETWORK_SIMPLEX_LIMIT && !overrides["elk.layered.nodePlacement.strategy"]) Object.assign(layoutOptions, FALLBACK_PLACEMENT);
+    const nodeCount = children.length + spec.refs.length;
+    if (nodeCount > NETWORK_SIMPLEX_LIMIT && !overrides["elk.layered.nodePlacement.strategy"]) Object.assign(layoutOptions, FALLBACK_PLACEMENT);
+    if (nodeCount > THOROUGH_LIMIT && !overrides["elk.layered.thoroughness"]) layoutOptions["elk.layered.thoroughness"] = "1";
     for (const [id, link] of spec.chainLinks) edges.push({id, sources: [link.sourceId], targets: [link.targetId], layoutOptions: straight});
     for (const ref of spec.refs) {
         const hostCol = spec.nodeById.get(ref.hostId)!.col;
@@ -707,6 +709,11 @@ const FALLBACK_PLACEMENT: Readonly<Record<string, string>> = {
     "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
     "elk.layered.nodePlacement.bk.fixedAlignment": "NONE",
 };
+/**
+ * 交叉最小化试几遍（`elk.layered.thoroughness`）：平时 10，节点（同上面的数法）超过这么多时只试 1 遍，大图的时间主要花在这里。
+ * issue #286 那部 1565 拍、3646 个节点的作品上，报告者量得从约 30 秒降到约 5 秒，代价是线的交叉从 186 处变 234 处。
+ */
+export const THOROUGH_LIMIT = 1200;
 /** 链上的线的直度权重（`elk.layered.priority.straightness`）：10 与 100 量出来一样，取 10。 */
 const CHAIN_STRAIGHTNESS = 10;
 

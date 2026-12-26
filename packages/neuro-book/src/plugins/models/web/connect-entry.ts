@@ -9,17 +9,20 @@ import type {Component} from "vue";
 
 import {clockKey} from "nbook/shared/host";
 
-import {connectPanelKey, modelsSettingsContract} from "../shared/contracts";
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+
+import {connectPanelKey, modelsSettingsContract, PROVIDERS_SECTION} from "../shared/contracts";
 import type {ConnectPanelService} from "../shared/contracts";
 import {createConnectPanel} from "./connect/panel-state";
 import type {ConnectPanelState} from "./connect/panel-state";
 
-/** 把这个窗口的面板状态绑进组件：宿主只挂组件、听 `leave`，不经手状态。 */
-function boundPanel(component: Component, panel: ConnectPanelState): Component {
+/** 把这个窗口的面板状态与“去设置”绑进组件：宿主只挂组件、听 `leave`，不经手状态。 */
+function boundPanel(component: Component, panel: ConnectPanelState, openSettings: (() => void) | undefined): Component {
     return defineComponent({
         name: "ConnectPanelHost",
         inheritAttrs: false,
-        setup: (_props, {attrs}) => () => h(component, {...attrs, panel}),
+        setup: (_props, {attrs}) => () => h(component, {...attrs, panel, openSettings}),
     });
 }
 
@@ -27,14 +30,20 @@ export const connectEntry = defineEntry({
     id: "connect",
     location: "browser",
     activationEvents: ["onStartup"],
-    dependencies: [{key: clockKey}],
+    dependencies: [{key: clockKey}, {key: commandServiceKey, required: false}],
     provides: [connectPanelKey],
     activate: (context) => {
         const panel = createConnectPanel({remote: context.remote.use(modelsSettingsContract), clock: context.services.require(clockKey)});
         context.onStop(() => panel.dispose());
+        /** 面板第一次挂上时取命令服务；没装命令插件时不给“去设置里配”。 */
+        const settingsOpener = async (): Promise<(() => void) | undefined> => {
+            const commands = await context.services.resolve(commandServiceKey);
+            if (commands.status !== "resolved") return undefined;
+            return () => void commands.instance.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
+        };
         let loaded: Promise<Component> | null = null;
         const service: ConnectPanelService = {
-            load: () => (loaded ??= import("./components/connect/ConnectPanel.vue").then((module) => boundPanel(module.default, panel))),
+            load: () => (loaded ??= Promise.all([import("./components/connect/ConnectPanel.vue"), settingsOpener()]).then(([module, openSettings]) => boundPanel(module.default, panel, openSettings))),
             reset: () => panel.reset(),
         };
         return {services: [provideService(connectPanelKey, service)]};

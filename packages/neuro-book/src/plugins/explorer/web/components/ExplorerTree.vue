@@ -105,6 +105,7 @@ const nameOfRow = (id: string): string => {
     const row = rowOf(id);
     if (row?.kind === "entry") return row.named === undefined ? displayLabel(row, props.hideMarkdownExtension === true) : text(`tree.${row.named}`);
     if (row?.kind === "root") return rootLabel(row.scheme, props.projectTitle);
+    if (row?.kind === "session-group") return text("tree.childSessions");
     return id;
 };
 /** 行 id 的父目录：资源行带着；源都是资源行。 */
@@ -112,6 +113,10 @@ const parentOf = (id: string): string | null => {
     const row = rowOf(id);
     return row?.kind === "entry" ? row.parent : null;
 };
+
+/** 树找上级用：画着的行按行自己说的（子会话挂在“子会话”分组下，地址看不出来），不在的按地址。 */
+const rowParents = computed(() => new Map(props.rows.map((row) => [row.id, row.parent])));
+const upperOf = (id: string): string | null => rowParents.value.get(id) ?? parentAddress(id);
 
 /** 拖影与播报：被拖的名字（多项写“N 项”）与动作（移入哪里、放到谁的前后、在这一组打开）；没有落点时动作为空。 */
 const describeDrag = (sources: ReadonlyArray<string>, action: DropAction): {readonly what: string; readonly action: string} => {
@@ -204,7 +209,7 @@ defineExpose({focus: () => tree.value?.focus()});
         :indent-guides="indentGuides ?? 'hover'"
         :guide-from="1"
         :motion="motion ?? null"
-        :parent-of="parentAddress"
+        :parent-of="upperOf"
         @row-press="(id, modifiers, part) => emit('row-press', id, modifiers, part)"
         @row-activate="(id) => emit('row-activate', id)"
         @row-context="(id, x, y) => emit('row-context', id, x, y)"

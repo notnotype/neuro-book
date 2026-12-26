@@ -131,6 +131,8 @@ export interface TimeNetwork {
     bounds(event: string, edge?: Edge): EventBounds;
     /** `b - a`（两件事的起点）的范围。 */
     between(a: string, b: string): Between;
+    /** `to - from` 的范围，端点可以是元年、一件事的起点或终点（{@link between} 只比两件事的起点）。 */
+    gap(from: NodeRef, to: NodeRef): Between;
     /** 事件所在分量的编号；不在网络里时为 undefined。 */
     component(event: string): number | undefined;
 }
@@ -441,32 +443,45 @@ export function solveNetwork(input: {readonly events: readonly string[]; readonl
                 latest: bounds.hi === Number.POSITIVE_INFINITY ? {refs: [], total: 0} : basisOf(component!, source!, node!, false),
             };
         },
-        between: (a, b) => {
-            const ca = componentByEvent.get(a);
-            const cb = componentByEvent.get(b);
-            if (ca === undefined || cb === undefined) return {state: "unrelated"};
-            if (ca.conflicts.length > 0 || cb.conflicts.length > 0) return {state: "conflict"};
-            // 没有约束的分量只有这一件事：和自己相差 0，和别的事没有关系。
-            if (!ca.constrained || !cb.constrained) return a === b ? {state: "ok", lo: 0, hi: 0} : {state: "unrelated"};
-            const [na, nb] = [startNode.get(a)!, startNode.get(b)!];
-            if (ca === cb) {
-                const hi = paths(ca, na, false).distance.get(nb);
-                const back = paths(ca, nb, false).distance.get(na);
-                return {state: "ok", lo: back === undefined ? Number.NEGATIVE_INFINITY : 0 - back, hi: hi ?? Number.POSITIVE_INFINITY};
-            }
-            if (!ca.anchored || !cb.anchored) return {state: "unrelated"};
-            // 两个有锚的分量：各自相对元年的范围相减。
-            const ra = paths(ca, ca.origin, false).distance.get(na);
-            const la = paths(ca, ca.origin, true).distance.get(na);
-            const rb = paths(cb, cb.origin, false).distance.get(nb);
-            const lb = paths(cb, cb.origin, true).distance.get(nb);
-            const loA = la === undefined ? Number.NEGATIVE_INFINITY : 0 - la;
-            const hiA = ra ?? Number.POSITIVE_INFINITY;
-            const loB = lb === undefined ? Number.NEGATIVE_INFINITY : 0 - lb;
-            const hiB = rb ?? Number.POSITIVE_INFINITY;
-            return {state: "ok", lo: loB - hiA, hi: hiB - loA};
-        },
+        between: (a, b) => between({kind: "event", id: a, edge: "start"}, {kind: "event", id: b, edge: "start"}),
+        gap: between,
     };
+
+    function between(from: NodeRef, to: NodeRef): Between {
+        if (from.kind === "origin" && to.kind === "origin") return {state: "ok", lo: 0, hi: 0};
+        // 有一端是元年：就是另一端自己的范围（或它的相反数）；没有锚的事与元年没有关系。
+        if (from.kind === "origin" || to.kind === "origin") {
+            const event = (from.kind === "origin" ? to : from) as Extract<NodeRef, {kind: "event"}>;
+            const {bounds} = boundsOf(event.id, event.edge);
+            if (bounds.state === "conflict") return {state: "conflict"};
+            if (bounds.state !== "ok" || !bounds.anchored) return {state: "unrelated"};
+            return from.kind === "origin" ? {state: "ok", lo: bounds.lo, hi: bounds.hi} : {state: "ok", lo: 0 - bounds.hi, hi: 0 - bounds.lo};
+        }
+        const [a, b] = [from.id, to.id];
+        const ca = componentByEvent.get(a);
+        const cb = componentByEvent.get(b);
+        if (ca === undefined || cb === undefined) return {state: "unrelated"};
+        if (ca.conflicts.length > 0 || cb.conflicts.length > 0) return {state: "conflict"};
+        // 没有约束的分量只有这一件事：和自己相差 0，和别的事没有关系。
+        if (!ca.constrained || !cb.constrained) return a === b ? {state: "ok", lo: 0, hi: 0} : {state: "unrelated"};
+        const [na, nb] = [nodeOf(from) as number, nodeOf(to) as number];
+        if (ca === cb) {
+            const hi = paths(ca, na, false).distance.get(nb);
+            const back = paths(ca, nb, false).distance.get(na);
+            return {state: "ok", lo: back === undefined ? Number.NEGATIVE_INFINITY : 0 - back, hi: hi ?? Number.POSITIVE_INFINITY};
+        }
+        if (!ca.anchored || !cb.anchored) return {state: "unrelated"};
+        // 两个有锚的分量：各自相对元年的范围相减。
+        const ra = paths(ca, ca.origin, false).distance.get(na);
+        const la = paths(ca, ca.origin, true).distance.get(na);
+        const rb = paths(cb, cb.origin, false).distance.get(nb);
+        const lb = paths(cb, cb.origin, true).distance.get(nb);
+        const loA = la === undefined ? Number.NEGATIVE_INFINITY : 0 - la;
+        const hiA = ra ?? Number.POSITIVE_INFINITY;
+        const loB = lb === undefined ? Number.NEGATIVE_INFINITY : 0 - lb;
+        const hiB = rb ?? Number.POSITIVE_INFINITY;
+        return {state: "ok", lo: loB - hiA, hi: hiB - loA};
+    }
 }
 
 /**

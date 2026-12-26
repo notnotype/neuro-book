@@ -154,6 +154,8 @@ const failures = {"settings-failed": SettingsFailedDetail};
 /** 比较后写入的期望（`SettingUpdateOptions.expect`）；用户编辑的 `edit`、`unset` 不带。 */
 const Expectation = Type.Union([Type.Object({present: Type.Literal(false)}, {additionalProperties: false}), Type.Object({present: Type.Literal(true), value: Type.Unknown()}, {additionalProperties: false})]);
 const SetInput = Type.Object({key: Type.String(), value: Type.Unknown(), expect: Type.Optional(Expectation)}, {additionalProperties: false});
+/** 几项一起写：`value` 与 `remove` 二选一。 */
+const EditsInput = Type.Object({edits: Type.Array(Type.Union([SetInput, Type.Object({key: Type.String(), remove: Type.Literal(true), expect: Type.Optional(Expectation)}, {additionalProperties: false})]), {minItems: 1})}, {additionalProperties: false});
 const KeyInput = Type.Object({key: Type.String(), expect: Type.Optional(Expectation)}, {additionalProperties: false});
 
 /**
@@ -165,6 +167,8 @@ const KeyInput = Type.Object({key: Type.String(), expect: Type.Optional(Expectat
 const methods = {
     set: {input: SetInput, output: Written, effect: "write", errors: failures},
     remove: {input: KeyInput, output: Written, effect: "write", errors: failures},
+    /** 几项一起写进这一层，要么全写、要么都不写；核对同 `set`。 */
+    setAll: {input: EditsInput, output: Written, effect: "write", errors: failures},
     edit: {input: SetInput, output: Written, effect: "write", errors: failures},
     unset: {input: KeyInput, output: Written, effect: "write", errors: failures},
     readText: {input: Type.Object({}, {additionalProperties: false}), output: TextRead, effect: "read", errors: failures},
@@ -182,10 +186,10 @@ const events = {
     text: {filter: NoFilter, payload: Type.Object({revision: Type.String()}, {additionalProperties: false})},
 } as const;
 
-/** 版本 2 加了 `readText`、`writeText` 与 `text` 事件；版本 3 把设置文件不合格的原因从句子换成码（两份合同一起升）。 */
-export const userSettingsContract = defineRemoteService({id: "nbook.settings/user", version: 3, provider: "server", callers: ["browser", "tui", "project"], methods, events});
+/** 版本 2 加了 `readText`、`writeText` 与 `text` 事件；版本 3 把设置文件不合格的原因从句子换成码；版本 4 加了 `setAll`（两份合同一起升）。 */
+export const userSettingsContract = defineRemoteService({id: "nbook.settings/user", version: 4, provider: "server", callers: ["browser", "tui", "project"], methods, events});
 
-export const projectSettingsContract = defineRemoteService({id: "nbook.settings/project", version: 3, provider: "project", callers: ["browser", "tui"], methods, events});
+export const projectSettingsContract = defineRemoteService({id: "nbook.settings/project", version: 4, provider: "project", callers: ["browser", "tui"], methods, events});
 
 export type SettingsContract = typeof userSettingsContract | typeof projectSettingsContract;
 

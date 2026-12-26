@@ -5,8 +5,9 @@ import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotype/neuro-book-test-support/tmp";
 
 import type {Revision} from "../src/index";
-import {appendReduction, appendRevision, loadReductions, nodeFiles, openLog, readNew, SEGMENT_LIMIT, type LogFiles, type Tail} from "../src/node/index";
+import {appendReduction, appendRevision, createNodeFiles, loadReductions, nodeFiles, openLog, readNew, SEGMENT_LIMIT, type LogFiles, type Tail} from "../src/node/index";
 import {faultyFiles, memoryLock, type Faults} from "./fixtures/faulty-files";
+import {windowsHost} from "./fixtures/windows-host";
 
 let root = "";
 let dir = "";
@@ -44,7 +45,7 @@ async function write(count: number, files: LogFiles = nodeFiles, padding = 0): P
 }
 
 describe("文件操作的契约：注入失败的实现在没有注入时与 nodeFiles 相同", () => {
-    test.each<[string, () => LogFiles]>([["nodeFiles", () => nodeFiles], ["faultyFiles", () => faultyFiles({})]])("%s：建、追加、读、截断、列目录", async (_name, make) => {
+    test.each<[string, () => LogFiles]>([["nodeFiles", () => nodeFiles], ["faultyFiles", () => faultyFiles({})], ["Windows 上的 nodeFiles", () => createNodeFiles(windowsHost())]])("%s：建、追加、读、截断、列目录", async (_name, make) => {
         const files = make();
         await files.mkdirp(dir);
         const path = join(dir, "a.txt");
@@ -57,6 +58,34 @@ describe("文件操作的契约：注入失败的实现在没有注入时与 nod
         expect(await files.list(dir)).toEqual(["a.txt"]);
         expect(await files.list(join(dir, "missing"))).toEqual([]);
         await expect(files.create(path, new Uint8Array())).rejects.toThrow();
+    });
+});
+
+describe("落盘：Windows 不能同步目录，文件本身照样要同步", () => {
+    const bytes = new TextEncoder().encode("ab");
+
+    test("建、追加、截断都成功，每一次都同步了那个文件", async () => {
+        const host = windowsHost();
+        const files = createNodeFiles(host);
+        const path = join(root, "a.txt");
+        await files.create(path, bytes);
+        await files.append(path, bytes);
+        await files.truncate(path, 1);
+        expect(host.synced).toEqual([path, path, path]);
+    });
+
+    test("文件同步失败照样报错，不当成平台限制放过", async () => {
+        const path = join(root, "a.txt");
+        await nodeFiles.create(path, bytes);
+        const files = createNodeFiles(windowsHost(() => true));
+        await expect(files.create(join(root, "b.txt"), bytes)).rejects.toThrow("EIO");
+        await expect(files.append(path, bytes)).rejects.toThrow("EIO");
+        await expect(files.truncate(path, 1)).rejects.toThrow("EIO");
+    });
+
+    test("别的平台上目录同步失败要报出来", async () => {
+        const files = createNodeFiles({...windowsHost(), platform: "linux"});
+        await expect(files.create(join(root, "a.txt"), bytes)).rejects.toThrow("EPERM");
     });
 });
 

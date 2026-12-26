@@ -59,7 +59,8 @@ try {
                 }),
             );
         });
-        await page.waitForTimeout(150);
+        // 墨线在字体到齐以后才量、才画。
+        await page.locator("html[data-ready]").waitFor({state: "attached"});
 
         const pngPath = join(scratch, `${v.output}.png`);
         const webpPath = join(README_IMG_DIR, v.output);

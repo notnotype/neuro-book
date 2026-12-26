@@ -24,6 +24,7 @@ export function ownerLink(owner: LayerOwner): LayerLink {
             return Promise.resolve({ok: true, release: off});
         },
         write: (consumer, key, edit) => owner.write(consumer, key, edit),
+        writeAll: (consumer, edits) => owner.writeAll(consumer, edits),
     };
 }
 
@@ -33,6 +34,7 @@ export function remoteLayer(owner: LayerOwner, consumer: ConsumerIdentity): Remo
         methods: {
             set: async (input) => outcome(await owner.write(consumer, input.key, {kind: "set", value: input.value, ...(input.expect === undefined ? {} : {expect: input.expect})})),
             remove: async (input) => outcome(await owner.write(consumer, input.key, {kind: "delete", ...(input.expect === undefined ? {} : {expect: input.expect})})),
+            setAll: async (input) => outcome(await owner.writeAll(consumer, input.edits.map((item) => ({key: item.key, edit: {...("value" in item ? {kind: "set" as const, value: item.value} : {kind: "delete" as const}), ...(item.expect === undefined ? {} : {expect: item.expect})}})))),
             edit: async (input) => outcome(await owner.userEdit(consumer, input.key, {kind: "set", value: input.value})),
             unset: async (input) => outcome(await owner.userEdit(consumer, input.key, {kind: "delete"})),
             readText: async () => {

@@ -39,7 +39,7 @@ test.beforeAll(async () => {
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
     codex = await installFakeCodex(join(tmp, "codex"), "bun");
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.agent/codexPath": codex.executable}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
     server = await startProductServer(stateRoot);
 });
 

@@ -222,7 +222,7 @@ const props = withDefaults(
         readonlyReason?: string | null;
         /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
         embedded?: boolean;
-        /** 因果景的枢纽里：岛头左边留给四个页签（`--hub-start-pad`），工具按宽度收进“更多”，右边另给 `hub-tools` 插槽。 */
+        /** 因果景的枢纽里：岛头左边留给五个页签（`--hub-start-pad`），工具按宽度收进“更多”，右边另给 `hub-tools` 插槽。 */
         hub?: boolean;
         /** 窗口当前的世界线（顶栏的胶囊）：变了图跟着换；图上自己换线时发 `update:world`，由宿主写回去。 */
         line?: string | null;
@@ -5898,7 +5898,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         @keydown="onRootKeydown"
         @pointerdown.capture="onRootPointerDown"
     >
-        <!-- 因果景枢纽里的岛头：左边留给四个页签，其余按宽度收进“更多”；世界线跟着顶栏的胶囊，只在“更多”里再给一份 -->
+        <!-- 因果景枢纽里的岛头：左边留给五个页签，其余按宽度收进“更多”；世界线跟着顶栏的胶囊，只在“更多”里再给一份 -->
         <header v-if="props.hub" class="bn-head is-hub" data-bn-region="head">
             <div class="bn-head-group is-start">
                 <div class="bn-find-slot" data-bn-region="find">

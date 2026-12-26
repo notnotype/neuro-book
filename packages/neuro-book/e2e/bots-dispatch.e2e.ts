@@ -67,7 +67,7 @@ test.beforeEach(async () => {
     await writeFile(join(projectDir, "第一章.md"), "开头。\n");
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(endpointUrl), "nbook.agent/modelRetries": 0, "nbook.agent/subagentsPerSession": 16}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(endpointUrl), "nbook.agent/approvalMode": "ask", "nbook.agent/modelRetries": 0, "nbook.agent/subagentsPerSession": 16}));
     server = await startProductServer(stateRoot);
 });
 

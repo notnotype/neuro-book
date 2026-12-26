@@ -30,6 +30,10 @@ export type {EntryEditFailure, EntryEdits, EntryOp, NewEntry, StaleRead} from ".
 export type {TextBlockInfo, TextBlocksRead} from "./world/text-blocks";
 export type {TellingHint, TellingItem} from "./service/reads";
 export type {ChapterItem, TreeItem, TreeItemAt, TreePage, ViewDenial, ViewedPage, ViewedReads, ViewGrant} from "./service/views";
+export type {PreviewTime, PreviewWhen, RawTime, StatementInfo, TimelineBound, TimelineRow, TimeProblems, TimeRepairRow, TimeSettingProblem} from "./time/author";
+export type {CalendarSource} from "./time/network";
+export type {TimePendingItem} from "./time/state";
+export type {LineSummary} from "./service/reads";
 export type {EditRoute} from "./world/edits";
 export type {DiagnosticDeclaration, DiagnosticKeyPart} from "./components/diagnostics-registry";
 export type {MarkDeclaration, MarkRefKind, MarkTarget} from "./components/marks";

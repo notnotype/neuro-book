@@ -51,7 +51,7 @@ test.beforeAll(async () => {
     const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
     endpoint = {...handle, control: controlUrl!, child};
     // 模型请求失败不重发：出错的子代理一次就收口。
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.agent/modelRetries": 0}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.agent/approvalMode": "ask", "nbook.agent/modelRetries": 0}));
     server = await startProductServer(stateRoot);
 });
 

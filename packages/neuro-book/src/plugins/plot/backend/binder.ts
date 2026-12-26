@@ -11,6 +11,7 @@
 import {mkdir, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {holdLock} from "@notnotype/nb-file-lock";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
@@ -42,7 +43,8 @@ interface BinderChapterNode {
     readonly kind: "chapter";
     readonly id: string;
     title?: string;
-    readonly line?: string;
+    /** 讲哪条世界线；主线不写。 */
+    line?: string;
     readonly segments: readonly BinderSegment[];
 }
 
@@ -423,8 +425,12 @@ export class BinderManager {
         readonly volumeIndex?: number | null;
         readonly afterChapterId?: string | null;
         readonly beforeChapterId?: string | null;
+        /** 建好就讲哪条线；不给是主线。 */
+        readonly line?: string;
     }): Promise<BinderResult<BinderMutationResult>> {
         return this.#withLock(async () => {
+            const line = await this.#lineOf(input.line);
+            if (!line.ok) return line;
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
             const parsed = parseDoc(raw.value);
@@ -435,7 +441,7 @@ export class BinderManager {
             const id = String(doc.nextId);
             doc.nextId += 1;
             const title = (input.title ?? "").trim() || `第 ${String(existingChapters.length + 1)} 章`;
-            const node: BinderChapterNode = {kind: "chapter", id, title, segments: []};
+            const node: BinderChapterNode = {kind: "chapter", id, title, ...(line.value === null ? {} : {line: line.value}), segments: []};
 
             if (input.beforeChapterId) {
                 const target = findChapterLocation(doc.items, input.beforeChapterId);
@@ -492,6 +498,37 @@ export class BinderManager {
                     ...(fileRedo === undefined ? {} : {fileRedo}),
                 },
             };
+        });
+    }
+
+    /** 清单里写的线：主线不写（null）；没有这条线时拒绝，免得清单里留下一个读不出的名字。 */
+    async #lineOf(line: string | undefined): Promise<BinderResult<string | null>> {
+        if (line === undefined || line === MAIN_LINE) return {ok: true, value: null};
+        const snapshot = await this.canon.snapshot();
+        if ("code" in snapshot) return {ok: false, code: snapshot.code};
+        return "code" in snapshot.view.onLine(line) ? {ok: false, code: "line-not-found", detail: `没有这条世界线：${line}`} : {ok: true, value: line};
+    }
+
+    /** 改一章讲哪条线。章里从某一处起改讲别的线的分段（`<segment>`）照旧。 */
+    async setChapterLine(chapterId: string, rawLine: string): Promise<BinderResult<BinderMutationResult>> {
+        return this.#withLock(async () => {
+            const line = await this.#lineOf(rawLine);
+            if (!line.ok) return line;
+            const raw = await this.#readManifestRaw();
+            if (!raw.ok) return raw;
+            const parsed = parseDoc(raw.value);
+            if (!parsed.ok) return parsed;
+            const loc = findChapterLocation(parsed.value.items, chapterId);
+            if (loc === null) return {ok: false, code: "not-found", detail: `找不到第 ${chapterId} 章`};
+            // 分几段讲不同线的章没有“整章讲哪条线”可改，改了也说不清每一段怎么办
+            if (loc.node.segments.length > 0) return {ok: false, code: "invalid-input", detail: `第 ${chapterId} 章分几段讲不同的线`};
+            if (line.value === null) delete loc.node.line;
+            else loc.node.line = line.value;
+            const afterXml = serializeDoc(parsed.value);
+            const written = await this.#writeManifestRaw(afterXml);
+            if (!written.ok) return written;
+            await this.#syncCanon();
+            return {ok: true, value: {chapterId, beforeXml: raw.value, afterXml}};
         });
     }
 

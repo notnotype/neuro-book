@@ -320,7 +320,8 @@
         "untitledSession": "Untitled conversation",
         "temps": "Temporary files",
         "justNow": "Just now",
-        "loadingSession": "Loading"
+        "loadingSession": "Loading",
+        "childSessions": "Child sessions"
     },
     "view": {
         "openProject": "Open Project",

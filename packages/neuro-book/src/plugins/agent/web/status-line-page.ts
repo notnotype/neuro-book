@@ -1,6 +1,6 @@
 /**
  * “状态栏”设置页的包装（conversation.md 输出 46）：页面组件只吃普通的属性，能在 Lab 里直接摆；这里读配置与目录里插件的项，
- * 把勾选与排序写回用户层，写失败交给窗口通知。做法同权限规则页（`permission-page.ts`）。
+ * 把勾选与排序写回用户层，写失败交给窗口通知。
  */
 
 import {defineComponent, h} from "vue";

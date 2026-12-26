@@ -507,10 +507,13 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await panel.locator("[data-connect-url]").fill(base);
     await panel.locator("[data-connect-submit]").click();
     await expect(panel).toHaveAttribute("data-connect-failure", "window", {timeout: 30_000});
-    // 主按钮打开“更多”：填模型名与一次能读多少，再接。
-    await panel.locator("[data-connect-submit]").click();
-    await panel.locator("[data-connect-more='model']").fill("story-model-a");
-    await panel.locator("[data-connect-more='window']").fill("8192");
+    // 就在失败说明里填：没填时主按钮停用，填了接着连。
+    await expect(panel.locator("[data-connect-submit]")).toBeDisabled();
+    await expect(panel.locator("input[data-connect-failure-model], [data-connect-failure-model] input").first()).toHaveValue("story-model-a");
+    const connectWindow = panel.locator("input[data-connect-failure-window], [data-connect-failure-window] input").first();
+    await connectWindow.fill("很多");
+    await expect(panel.locator("[data-connect-submit]")).toBeDisabled();
+    await connectWindow.fill("8192");
     await panel.locator("[data-connect-submit]").click();
     await expect(page.locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
     await panel.locator("[data-connect-use]").click();

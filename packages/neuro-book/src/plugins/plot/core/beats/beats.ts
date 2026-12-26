@@ -4,7 +4,7 @@
  * 所有函数只读 `CanonReadView` 与输入命令，产出 `{puts, adjust?, receipt}` 或拒收码，不做任何持久化或网络 I/O。
  */
 
-import {changeLine, MAIN_LINE, resolveRecord, timeGroups} from "@notnotype/nb-canon/schema";
+import {changeLine, MAIN_LINE, resolveRecord, sameJson, timeGroups} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Mark, Patch, PluginRecord, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
@@ -980,6 +980,11 @@ export interface CreateForkCommand {
     readonly trigger?: string;
     readonly type: NonNullable<StoryChangeDraft["fork"]>["type"];
     readonly who?: string;
+    /** 倒回多久：触发处的开始到切口的结束隔多久；要有 `trigger`。 */
+    readonly back?: NonNullable<StoryChangeDraft["fork"]>["back"];
+    /** 带到新线上的字段（切口处的值换成触发处的）；不给时内核按字段的声明补，给空数组是一个都不带。 */
+    readonly carry?: NonNullable<StoryChangeDraft["fork"]>["carry"];
+    /** 分叉这件事排在父线哪里；缺省回溯紧跟触发处，其余紧跟切口。 */
     readonly at?: RelativeAt;
     /** 作者选中要复制到子线上的未讲拍 id 列表。 */
     readonly copyBeatIds?: readonly string[];
@@ -1021,7 +1026,8 @@ export function composeCreateFork(ctx: BeatWriteContext, cmd: CreateForkCommand)
         id: forkId,
         text: truncateUtf16(trimmed, 200),
         ...(parent === MAIN_LINE ? {} : {line: parent}),
-        at: cmd.at ?? {after: cmd.cut},
+        // 回溯发生在触发之后：排在切口后面会早于触发处，内核拒收
+        at: cmd.at ?? {after: cmd.trigger ?? cmd.cut},
         told: [],
         involves: [],
         patches: [],
@@ -1035,6 +1041,8 @@ export function composeCreateFork(ctx: BeatWriteContext, cmd: CreateForkCommand)
             ...(cmd.trigger === undefined ? {} : {trigger: cmd.trigger}),
             type: cmd.type,
             ...(cmd.who === undefined ? {} : {who: cmd.who}),
+            ...(cmd.back === undefined ? {} : {back: clone(cmd.back)}),
+            ...(cmd.carry === undefined ? {} : {carry: clone(cmd.carry)}),
         },
         by,
     };
@@ -1114,6 +1122,60 @@ export function composeCreateFork(ctx: BeatWriteContext, cmd: CreateForkCommand)
             ...(Object.keys(copiedBeats).length === 0 ? {} : {copiedBeats}),
         },
     };
+}
+
+/** 改分叉：没给的字段不动，`null` 是去掉。切口与父线不在这里改：它们一变，新线的共同过去整个换掉，是另一条线。 */
+export interface UpdateForkCommand {
+    /** 定义这条线的那一拍（分叉记录）。 */
+    readonly fork: string;
+    readonly text?: string;
+    readonly name?: string;
+    readonly type?: NonNullable<StoryChangeDraft["fork"]>["type"];
+    readonly who?: string | null | undefined;
+    readonly trigger?: string | null | undefined;
+    readonly back?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["back"]> | null | undefined;
+    /** 缺省不动；空列表是一样都不带；`null` 去掉这一项，写入时内核照字段的声明补上缺省的几样。 */
+    readonly carry?: NonNullable<NonNullable<StoryChangeDraft["fork"]>["carry"]> | null | undefined;
+    /** 怎么收尾：接着走（缺省）、回到父线、到此为止；后两种要给 `endAt`（本线上有先后的一拍）。 */
+    readonly end?: "continue" | "return" | "stop";
+    readonly endAt?: string | null;
+}
+
+/** 改一条线的分叉（输出 27）。只有回溯有触发处与倒回多久，换成别的种类时一起去掉；触发处挪到分叉之后时分叉跟到它后面。 */
+export function composeUpdateFork(ctx: BeatWriteContext, cmd: UpdateForkCommand): BeatComposeResult {
+    const {view} = ctx;
+    const current = getChange(view, cmd.fork);
+    if (current === null || current.status === "undone" || current.fork === undefined) return failCompose("not-found", {change: cmd.fork});
+    const name = cmd.name?.trim();
+    if (name === "") return failCompose("invalid-input", {field: "name"});
+    const stage = new WriteStage(view);
+    const draft = stage.change(cmd.fork)!;
+    const fork = {...clone(current.fork)};
+    const assign = <K extends "who" | "trigger" | "back" | "carry" | "endAt">(key: K, value: (typeof fork)[K] | null | undefined): void => {
+        if (value === undefined) return;
+        if (value === null) delete fork[key];
+        else fork[key] = clone(value);
+    };
+    if (name !== undefined) fork.name = name;
+    if (cmd.type !== undefined) fork.type = cmd.type;
+    assign("who", cmd.who);
+    assign("trigger", cmd.trigger);
+    assign("back", cmd.back);
+    assign("carry", cmd.carry);
+    if (cmd.end !== undefined) fork.end = cmd.end;
+    assign("endAt", cmd.endAt);
+    if (fork.type !== "rollback") delete fork.trigger;
+    if (fork.trigger === undefined) delete fork.back;
+    if (fork.end === undefined || fork.end === "continue") {
+        delete fork.end;
+        delete fork.endAt;
+    } else if (fork.endAt === undefined) return failCompose("invalid-input", {field: "endAt"});
+    if (cmd.text !== undefined && cmd.text.trim() !== "") draft.text = truncateUtf16(cmd.text.trim(), 200);
+    draft.fork = fork;
+    const trigger = fork.trigger === undefined ? null : getChange(view, fork.trigger);
+    if (trigger?.at !== undefined && current.at !== undefined && compareBeats(current, trigger) < 0) draft.at = {after: trigger.id};
+    if (sameJson(fork, current.fork) && draft.text === current.text) return {ok: true, puts: [], receipt: {noop: true}};
+    return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
 export {cleanLabelIdsForWrite};

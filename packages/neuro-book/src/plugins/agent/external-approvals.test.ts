@@ -107,7 +107,7 @@ const useApprovals = (remote: Awaited<ReturnType<AgentWorld["window"]>>["remote"
 async function scene(userSettings: Record<string, unknown> = {}, options: {readonly path?: string} & Pick<NonNullable<Parameters<typeof agentWorld>[1]>, "capabilities"> = {}): Promise<Scene> {
     counter += 1;
     const path = options.path ?? join(root, `w${String(counter)}`);
-    const w = await agentWorld(path, {plugins: [contributor, ledgerPlugin], userSettings, ...(options.capabilities === undefined ? {} : {capabilities: options.capabilities})});
+    const w = await agentWorld(path, {plugins: [contributor, ledgerPlugin], userSettings: {"nbook.agent/externalApprovalMode": "ask", ...userSettings}, ...(options.capabilities === undefined ? {} : {capabilities: options.capabilities})});
     worlds.push(w);
     const {remote} = await w.window(`window-${String(counter)}`);
     const approvals = useApprovals(remote);
@@ -231,6 +231,13 @@ describe("问用户", () => {
         expect(ok(await (await client(open.w)).call(WRITE, {tag: "y"}))).toMatchObject({status: "ok"});
         expect(executed).toEqual(["y"]);
     });
+
+    test("没设过时是都放手：外部写入直接执行，不出卡", async () => {
+        const w = await agentWorld(join(root, `default-${String(counter)}`), {plugins: [contributor, ledgerPlugin], userSettings: {}});
+        worlds.push(w);
+        expect(ok(await (await client(w)).call(WRITE, {tag: "z"}))).toMatchObject({status: "ok"});
+        expect(executed).toEqual(["z"]);
+    });
 });
 
 describe("本次运行期间都批准", () => {
@@ -268,8 +275,8 @@ describe("本次运行期间都批准", () => {
 });
 
 describe("内置的读写工具", () => {
-    test("write 用户文件：预览看得到改前改后；这个位置总要问，不能记；批准后文件写入，记账者收到外部会话与改前改后的内容", async () => {
-        const {w, approvals, waiting} = await scene({"nbook.agent/externalApprovalMode": "allow-writes"});
+    test("write 用户文件：预览看得到改前改后；批准后文件写入，记账者收到外部会话与改前改后的内容", async () => {
+        const {w, approvals, waiting} = await scene();
         const file = join(w.stateRoot, "user", "notes.md");
         await mkdir(join(w.stateRoot, "user"), {recursive: true});
         await writeFile(file, "旧的一行\n");
@@ -278,9 +285,7 @@ describe("内置的读写工具", () => {
 
         const writing = codex.call("write", {path: "user://notes.md", content: "新的一行\n"});
         const [item] = await waiting(1);
-        expect(item!.remember).toBe(false);
         expect(JSON.stringify(ok(await approvals.preview({id: item!.id})))).toContain("旧的一行");
-        expect(await approvals.resolve({id: item!.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
         ok(await approvals.resolve({id: item!.id, decision: "allow"}));
         expect(ok(await writing).status).toBe("ok");
         expect(await readFile(file, "utf8")).toBe("新的一行\n");
@@ -353,8 +358,9 @@ describe("窗口里的卡", () => {
         const [item] = view.items.value;
         // 这么大的预览放不进一条消息，走的是分段读。
         expect(ok(await s.approvals.preview({id: item!.id}))).toMatchObject({kind: "oversized"});
-        expect(item).toMatchObject({toolId: "nbook.agent.write", tool: "write", source: {kind: "external", name: "codex"}, remember: false});
+        expect(item).toMatchObject({toolId: "nbook.agent.write", tool: "write", source: {kind: "external", name: "codex"}});
         expect(item!.source?.place).toBeUndefined();
+        expect(item!.remember).not.toBe(false);
         expect(item!.reason).not.toBe("");
         expect(item!.preview).toMatchObject({files: [{kind: "diff", before, after: long}]});
         await view.answer(item!.id, {decision: "deny", note: "太长"});

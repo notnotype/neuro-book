@@ -96,7 +96,7 @@ interface Entry {
 }
 
 const COMMANDS = Object.keys(commandErrors) as (keyof typeof commandErrors)[];
-const QUERIES = ["snapshot", "log", "rewindTargets", "path", "siblings", "treeNodes", "branchPoints", "runResult", "inputFate", "preview", "diagnostics"] as const;
+const QUERIES = ["snapshot", "log", "rewindTargets", "path", "pathPage", "siblings", "treeNodes", "branchPoints", "runResult", "inputFate", "preview", "diagnostics"] as const;
 /** 改变缓冲区条目的事件：活动里“留着的话”要跟着重算。 */
 const BUFFER_EVENTS = new Set(["inputQueued", "inputHeld", "inputReleased", "inputRemoved", "inputConsumed", "inputEdited"]);
 /** 有没有只有用户能放行的留着的话：用户停止留下的，或用户自己的话留着（sessions.md 输出 15）。 */

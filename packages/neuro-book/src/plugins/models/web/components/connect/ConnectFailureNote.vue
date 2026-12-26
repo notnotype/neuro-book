@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, useId} from "vue";
+
+import {SearchSelect} from "@notnotype/nb-ui/components";
 
 import type {ConnectFailureCode} from "../../../shared/contracts";
+import {parseWindow} from "../../connect/format";
 import {useModelsText} from "../../text";
 
 /**
  * 接不上时的说明（同名 .md，connect.md 输出 10）：一句原因、一句怎么办、旁边一个去处，能展开看“他们的原话”。用户能补好或等好的
- * 用提醒色，密钥不对、地址不对用错误色。连不上时当场给一格代理地址。主按钮在填密钥页上，这里不画。
+ * 用提醒色，密钥不对、地址不对用错误色。连不上时当场给一格代理地址；不知道一次能读多少时当场给一格填，几个模型都缺时先选哪一个。主按钮在填密钥页上，这里不画。
  */
 const props = defineProps<{
     failure: ConnectFailureCode;
@@ -23,9 +26,21 @@ const props = defineProps<{
     local: {readonly name: string; readonly port: number; readonly download: string | null} | null;
     model: string;
     proxyUrl: string;
+    /** 失败为 `window` 时同样缺窗口的模型；多于一个时能换。 */
+    incomplete: readonly string[];
+    modelWindow: string;
 }>();
-const emit = defineEmits<{(e: "update:proxyUrl", value: string): void}>();
+const emit = defineEmits<{
+    (e: "update:proxyUrl", value: string): void;
+    (e: "update:model", value: string): void;
+    (e: "update:modelWindow", value: string): void;
+}>();
 const text = useModelsText();
+const windowHintId = useId();
+
+const modelOptions = computed(() => props.incomplete.map((id) => ({value: id, label: id})));
+/** 填了却读不懂：空着不算错，只是还没填。 */
+const windowBad = computed(() => props.modelWindow.trim() !== "" && parseWindow(props.modelWindow) === null);
 
 const SOFT = new Set<ConnectFailureCode>(["quota", "network", "model", "busy", "local", "window", "unavailable"]);
 const title = computed(() => text(`connect.failure.${props.failure}.title`, {name: props.name, model: props.model, app: props.local?.name ?? props.name}));
@@ -56,7 +71,32 @@ const link = computed((): {readonly href: string; readonly label: string} | null
             data-connect-failure-proxy
             @input="emit('update:proxyUrl', ($event.target as HTMLInputElement).value)"
         >
-        <div class="note__end">
+        <div v-if="failure === 'window'" class="note__window">
+            <SearchSelect
+                v-if="incomplete.length > 1"
+                :model-value="model"
+                :options="modelOptions"
+                :aria-label="text('connect.more.model')"
+                :empty-text="text('connect.model.none')"
+                data-connect-failure-model
+                @update:model-value="emit('update:model', $event)"
+            />
+            <input
+                class="connect-field"
+                :class="{'connect-field--bad': windowBad}"
+                :value="modelWindow"
+                :aria-label="text('connect.more.window')"
+                :aria-invalid="windowBad || undefined"
+                :aria-describedby="windowHintId"
+                autocomplete="off"
+                spellcheck="false"
+                data-connect-failure-window
+                @input="emit('update:modelWindow', ($event.target as HTMLInputElement).value)"
+            >
+            <!-- 提示与出错同一行换字，出错时不推动下面的按钮。 -->
+            <p :id="windowHintId" class="note__hint" :class="{'note__hint--bad': windowBad}">{{ text(windowBad ? "connect.failure.window.invalid" : "connect.failure.window.hint") }}</p>
+        </div>
+        <div v-if="link !== null || (raw !== null && raw !== '')" class="note__end">
             <a v-if="link !== null" class="note__link nb-focus-ring" :href="link.href" target="_blank" rel="noopener noreferrer">{{ link.label }}<span class="i-lucide-arrow-up-right size-3" aria-hidden="true" /></a>
             <details v-if="raw !== null && raw !== ''" class="note__raw">
                 <summary class="nb-focus-ring">{{ text("connect.failure.raw") }}</summary>
@@ -86,6 +126,19 @@ const link = computed((): {readonly href: string; readonly label: string} | null
 }
 .note__proxy {
     margin-top: 8px;
+}
+.note__window {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+}
+.note__hint {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+.note__hint--bad {
+    color: var(--status-danger);
 }
 .note__end {
     display: flex;

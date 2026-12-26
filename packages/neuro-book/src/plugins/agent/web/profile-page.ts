@@ -1,6 +1,6 @@
 /**
  * “Profile”页的包装（docs/specs/agent/profile-settings.md）：页面组件只吃普通的属性，能在 Lab 里直接摆；这里取目录与模型快照、算视图，把
- * 改动写回用户层，写失败交给窗口通知。做法同 `permission-page.ts`。
+ * 改动写回用户层，写失败交给窗口通知。
  */
 
 import {computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch} from "vue";

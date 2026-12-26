@@ -16,6 +16,7 @@ export interface AxisChapter {
     readonly w: number;
 }
 
+/** 画布给的是一个身份不变、各项现读的对象：横滚时只有 `scrollX` 变，`chapters` 是同一个数组，照它算出的位置不用重算。 */
 export interface ArrangeAxis {
     readonly chapters: readonly AxisChapter[];
     /** 画布横着滚了多少，与看得见的宽。 */
@@ -30,7 +31,7 @@ export interface ArrangeAxis {
 export const centerOf = (chapter: AxisChapter): number => chapter.x + chapter.w / 2;
 
 /** 只画视野两侧各多一列的章：长书几百章，每滚一格不重画全部。 */
-export function chaptersInView(axis: ArrangeAxis, overscan = 360): readonly AxisChapter[] {
+export function chaptersInView(axis: Pick<ArrangeAxis, "chapters" | "scrollX" | "viewW">, overscan = 360): readonly AxisChapter[] {
     const left = axis.scrollX - overscan;
     const right = axis.scrollX + axis.viewW + overscan;
     return axis.chapters.filter((chapter) => chapter.x + chapter.w >= left && chapter.x <= right);

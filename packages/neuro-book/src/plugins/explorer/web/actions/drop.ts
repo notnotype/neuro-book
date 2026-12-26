@@ -100,7 +100,7 @@ function moveInto(sources: ReadonlyArray<string>, target: RootRow | EntryRow): D
 export function resolveDrop(sources: ReadonlyArray<string>, rows: ReadonlyArray<Row>, over: {readonly id: string; readonly offset: number; readonly x: number}, order: (parent: string) => ReadonlyArray<string> | null): DropAction {
     const index = rows.findIndex((row) => row.id === over.id);
     const row = rows[index];
-    if (row === undefined || sources.length === 0 || row.kind === "edit" || row.kind === "empty") return NONE;
+    if (row === undefined || sources.length === 0 || row.kind === "edit" || row.kind === "empty" || row.kind === "session-group") return NONE;
     if (row.kind === "root") return moveInto(sources, row);
     if (row.type === "missing") return NONE;
     if (row.type === "directory" && middle(over.offset)) return moveInto(sources, row);
@@ -112,11 +112,13 @@ export function resolveDrop(sources: ReadonlyArray<string>, rows: ReadonlyArray<
 function resolveGap(sources: ReadonlyArray<string>, rows: ReadonlyArray<Row>, above: number, x: number, order: (parent: string) => ReadonlyArray<string> | null): DropAction {
     const upper = rows[above];
     const lower = rows[above + 1];
-    if (upper === undefined || upper.kind === "edit") return NONE;
+    if (upper === undefined || upper.kind === "edit" || upper.kind === "session-group") return NONE;
     const byId = (id: string): Row | undefined => rows.find((candidate) => candidate.id === id);
 
     // 展开且有子行的目录与它的第一个子项之间：只有一层，放到第一个子项之前。
     if (isDirectory(upper) && upper.expanded && lower !== undefined && lower.depth > upper.depth) {
+        // 会话行下面第一行是“子会话”分组：分组不收东西，照样落进这个会话。
+        if (lower.kind === "session-group") return moveInto(sources, upper);
         if (lower.kind !== "entry") return NONE;
         return placeAt(sources, upper, lower, null, {row: upper.id, depth: upper.depth + 1}, order);
     }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {Button, Checkbox, Collapsible, Field, FloatingWindow, IconButton, Input, SegmentedControl, Switch, Textarea} from "@notnotype/nb-ui/components";
-import {computed, ref, shallowRef, watch} from "vue";
+import {computed, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {GameView, RuleTrial} from "../../shared/contracts";
@@ -59,6 +59,9 @@ const original = shallowRef<CustomRule | null>(null);
 const sampleText = ref("");
 const trial = shallowRef<RuleTrial | null>(null);
 const saving = ref(false);
+const editor = useTemplateRef<HTMLFormElement>("editor");
+/** 保存按钮在窗口页脚里、表单外面，靠它提交这张表单。 */
+const formId = useId();
 const dirty = computed(() => editing.value !== null && JSON.stringify(editing.value) !== JSON.stringify(original.value));
 const stages = computed(() => (["reply", "input", "display"] as const).map((value) => ({value, label: text(`rules.stage.${value}`)})));
 const problem = computed(() => (trial.value?.problem ?? null) === null ? "" : text(`rules.problem.${trial.value!.problem!}`));
@@ -68,6 +71,17 @@ function edit(rule: CustomRule | null): void {
     original.value = rule ?? {id: props.newId(), name: "", pattern: "", replace: "", ignoreCase: false, stage: "reply", on: true};
     editing.value = {...original.value};
     if (sampleText.value === "") sampleText.value = props.sample.slice(0, SAMPLE_MAX);
+}
+/** 折叠区比 `editing` 晚一拍才挂上表单，所以跟着表单出现，不数拍子。 */
+watch(editor, (form) => {
+    if (form === null) return;
+    form.querySelector("input")?.focus({preventScroll: true});
+    showEditor();
+}, {flush: "post"});
+/** 编辑区在列表最下面：展开以后滚到看得见，不用作者自己往下找。展开的动画走完还要再滚一次，那时才有完整的高度。 */
+function showEditor(): void {
+    if (editing.value === null) return;
+    editor.value?.scrollIntoView({block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
 }
 async function keep(): Promise<void> {
     const rule = editing.value;
@@ -144,30 +158,33 @@ watch(() => props.open, (open) => {
                         <Switch size="sm" :model-value="rule.on" :aria-label="rule.name" @update:model-value="(on: boolean) => patch(rule, {on})" />
                     </li>
                 </ul>
-                <Collapsible :open="editing !== null">
-                    <form v-if="editing !== null" class="rp-rules__editor" data-rp-rule-editor @submit.prevent="keep">
-                        <div class="rp-rules__pair">
-                            <Field :label="text('rules.name')"><Input v-model="editing.name" size="sm" :maxlength="80" data-rp-rule-name /></Field>
-                            <Field :label="text('rules.when')"><SegmentedControl :model-value="editing.stage" :options="stages" size="sm" :aria-label="text('rules.when')" @update:model-value="(value) => editing !== null && (editing.stage = value as RuleStage)" /></Field>
-                        </div>
-                        <div class="rp-rules__pair">
-                            <Field :label="text('rules.pattern')" :error="problem"><Input v-model="editing.pattern" size="sm" class="rp-rules__code" :maxlength="PATTERN_MAX" spellcheck="false" data-rp-rule-pattern /></Field>
-                            <Field :label="text('rules.replace')"><Input v-model="editing.replace" size="sm" class="rp-rules__code" :maxlength="REPLACE_MAX" spellcheck="false" data-rp-rule-replace /></Field>
-                        </div>
-                        <Checkbox v-model="editing.ignoreCase" :label="text('rules.ignoreCase')" />
-                        <div class="rp-rules__pair">
-                            <Field :label="text('rules.sample')"><Textarea v-model="sampleText" :rows="4" :maxlength="SAMPLE_MAX" data-rp-rule-sample /></Field>
-                            <div class="rp-rules__result"><span>{{ text("rules.result", {count: trial?.hits ?? 0}) }}</span><p aria-live="polite" data-rp-rule-result>{{ trial === null ? sampleText : trial.text }}</p></div>
-                        </div>
-                        <div class="rp-rules__foot">
-                            <span v-if="problem !== ''" class="rp-rules__problem" data-rp-rule-problem>{{ problem }}</span>
-                            <Button size="sm" variant="ghost" @click="editing = null">{{ text("common.cancel") }}</Button>
-                            <Button size="sm" variant="primary" type="submit" :disabled="!ready" data-rp-rule-save>{{ text("common.save") }}</Button>
-                        </div>
-                    </form>
-                </Collapsible>
+                <div @animationend="showEditor">
+                    <Collapsible :open="editing !== null">
+                        <form v-if="editing !== null" :id="formId" ref="editor" class="rp-rules__editor" data-rp-rule-editor @submit.prevent="keep">
+                            <div class="rp-rules__pair">
+                                <Field :label="text('rules.name')"><Input v-model="editing.name" size="sm" :maxlength="80" data-rp-rule-name /></Field>
+                                <Field :label="text('rules.when')"><SegmentedControl :model-value="editing.stage" :options="stages" size="sm" :aria-label="text('rules.when')" @update:model-value="(value) => editing !== null && (editing.stage = value as RuleStage)" /></Field>
+                            </div>
+                            <div class="rp-rules__pair">
+                                <Field :label="text('rules.pattern')" :error="problem"><Input v-model="editing.pattern" size="sm" class="rp-rules__code" :maxlength="PATTERN_MAX" spellcheck="false" data-rp-rule-pattern /></Field>
+                                <Field :label="text('rules.replace')"><Input v-model="editing.replace" size="sm" class="rp-rules__code" :maxlength="REPLACE_MAX" spellcheck="false" data-rp-rule-replace /></Field>
+                            </div>
+                            <Checkbox v-model="editing.ignoreCase" :label="text('rules.ignoreCase')" />
+                            <div class="rp-rules__pair">
+                                <Field :label="text('rules.sample')"><Textarea v-model="sampleText" :rows="4" :maxlength="SAMPLE_MAX" data-rp-rule-sample /></Field>
+                                <div class="rp-rules__result"><span>{{ text("rules.result", {count: trial?.hits ?? 0}) }}</span><p aria-live="polite" data-rp-rule-result>{{ trial === null ? sampleText : trial.text }}</p></div>
+                            </div>
+                        </form>
+                    </Collapsible>
+                </div>
             </section>
         </div>
+        <!-- 页脚不随正文滚：编辑区再长、窗口再矮，保存与取消都在眼前。 -->
+        <template v-if="editing !== null" #footer>
+            <span v-if="problem !== ''" class="rp-rules__problem" data-rp-rule-problem>{{ problem }}</span>
+            <Button variant="ghost" data-rp-rule-cancel @click="editing = null">{{ text("common.cancel") }}</Button>
+            <Button variant="primary" type="submit" :form="formId" :disabled="!ready" data-rp-rule-save>{{ text("common.save") }}</Button>
+        </template>
     </FloatingWindow>
 </template>
 
@@ -318,13 +335,6 @@ input.rp-rules__code {
     color: var(--text-main);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-}
-
-.rp-rules__foot {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
 }
 
 .rp-rules__problem {

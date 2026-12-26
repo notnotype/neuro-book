@@ -279,6 +279,13 @@ function isInserted(message: MessageView): message is SystemMessageView {
 }
 
 /**
+ * 这条消息开启一轮（普通用户消息），或自成一组（插进来的消息）：只显示一部分历史时从这样的消息开始，切出来的第一组才不会缺开头。
+ */
+export function startsTurnGroup(message: MessageView): boolean {
+    return (message.kind === "user" && message.intent === "normal") || isInserted(message);
+}
+
+/**
  * 按轮次边界切分；每组第一条要么是普通用户消息，要么是开场或开头不完整的内容，要么是插进来的消息，
  * 要么是被它拆开的一轮的后一组（`buildTurn` 的 `continued`）。
  *
@@ -289,7 +296,7 @@ export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageVi
     const groups: MessageView[][] = [];
     for (const message of messages) {
         const current = groups.at(-1);
-        if ((message.kind === "user" && message.intent === "normal") || isInserted(message) || current === undefined || isInserted(current[0]!)) {
+        if (startsTurnGroup(message) || current === undefined || isInserted(current[0]!)) {
             groups.push([message]);
         } else {
             current.push(message);

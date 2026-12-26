@@ -50,6 +50,7 @@ export function menuEntries(row: Row, available: Availability, text: TextResolve
     const create = [item(MENU_COMMANDS.newFile, "menu.newFile", available.create), item(MENU_COMMANDS.newFolder, "menu.newFolder", available.create)];
     const paste = item(MENU_COMMANDS.paste, "menu.paste", available.paste, {shortcut: "Ctrl+V"});
     if (row.kind === "root") return row.root === "mounted" && !row.accepts ? [] : [...create, separator, paste];
+    if (row.kind === "session-group") return [];
     if (row.kind !== "entry") return [...create, separator, paste];
     const mounted = row.root === "mounted";
     // 文件行的新建落在父目录里：挂载方案里父目录能不能收，与这一行同方案只读、调淡（在挂载点那一层）是一回事。

@@ -17,7 +17,7 @@ owners:
 
 - 不做 `settingsSchema` 表单、按 Profile 的压缩设置、按 Profile 的 Skill、插件 Profile 的启用与停用。
 - 不做“复制内置 Profile”：内置的依赖插件内部模块，复制出去打包不过。
-- 不按 Profile 定审批模式：全部新会话用同一个“新对话的松紧”（[`permissions.md`](permissions.md) 输出 22）。
+- 不按 Profile 定审批模式：全部新会话用同一个“新对话的审批模式”（[`permissions.md`](permissions.md) 输出 22）。
 - 改动不改变已打开会话的模型：它是新会话的初值（[`contributions.md`](contributions.md) 输出 13）。工具从下一次模型请求起生效（同上输出 4）。
 - MCP 工具按服务器分组不在这里定。
 

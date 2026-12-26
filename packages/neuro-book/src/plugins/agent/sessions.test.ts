@@ -376,12 +376,26 @@ describe("远程合同", () => {
         const all = pages.flat();
         const whole = await w.service.session(sessionId).path();
         expect(all.map(seqOf)).toEqual(whole.map((event) => event.seq));
+        const backwards: LogItem[][] = [];
+        let leaf: string | null = whole.at(-1)!.id;
+        do {
+            const page: {items: LogItem[]; next: string | null} = ok(await client.pathPage({sessionId, leaf}));
+            expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(PAGE_BYTES);
+            backwards.push(page.items);
+            leaf = page.next;
+        } while (leaf !== null);
+        expect(backwards.length).toBeGreaterThan(1);
+        expect(backwards.reverse().flat().map(seqOf)).toEqual(whole.map((event) => event.seq));
+        expect(await client.pathPage({sessionId, leaf: "unknown"})).toMatchObject({ok: false, code: "unknown-node"});
         // 运行结果不分页：回复超过一页时明确失败，不让链路收到超过上限的消息。
         // 不重复的文字：重复的字符串会被模型适配器当成循环而判出错。
         endpoint.script(randomBytes(PAGE_BYTES / 2).toString("hex"));
         const sent = ok(await client.send({sessionId, commandId: cid(), input: {text: "说长一点"}}));
         await w.service.session(sessionId).waitRun(sent.value.runId!);
         expect(await client.runResult({sessionId, runId: sent.value.runId!})).toMatchObject({ok: false, code: "result-too-large"});
+        const tail = ok(await client.pathPage({sessionId}));
+        const large = tail.items.find((item) => item.kind === "oversized");
+        expect(large).toMatchObject({kind: "oversized", type: "assistant"});
     });
 
     test("输出 9：诊断按页读、按条件筛，长文字截短，每页放得下", async () => {

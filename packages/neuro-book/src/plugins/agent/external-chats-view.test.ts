@@ -41,7 +41,7 @@ let book = {id: "", path: ""};
 const defaults = shallowRef<RuntimePick>({model: null, effort: null});
 const executable = shallowRef("");
 let stateRoot = "";
-const writeCodexPath = (path: string): Promise<void> => writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/codexPath": path}));
+const writeCodexPath = (path: string): Promise<void> => writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": path}));
 /** 在设置里换 Codex 程序的位置：设置由服务端推给窗口，所以服务端先看到，窗口后看到。 */
 async function setCodexPath(path: string, seen: (executable: string | null) => boolean): Promise<void> {
     await writeCodexPath(path);

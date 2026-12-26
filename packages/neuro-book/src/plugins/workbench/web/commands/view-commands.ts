@@ -25,6 +25,7 @@ import {workbenchState} from "../state/public-state";
 import {AGENT_CONVERSATION_CONTAINER, projectSceneLayout} from "../state/scene-projection";
 import type {SceneProjectionSpec} from "../state/scene-projection";
 import type {SceneStore} from "../state/scene-store";
+import {presentInScene} from "./part-commands";
 import {AGENT_CONVERSATION_VIEW_ID} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
@@ -146,7 +147,7 @@ async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise
  * 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。场景模式下同时展开它所在的按需区域或浮动 Agent；场景画不出它时
  * （不在场景的侧栏白名单、所在区域被场景藏起、搭子出错卸下）换到 IDE 模式，不报一个屏幕上什么都没变的成功。
  */
-function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null, companionAvailable?: () => boolean): CommandResult<null> {
+async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null, companionAvailable?: () => boolean): Promise<CommandResult<null>> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     if (scenes != null && scene !== null) {
@@ -157,6 +158,7 @@ function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | n
             // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
             if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
+                await presentInScene(store, region);
                 return DONE;
             }
             if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
@@ -188,6 +190,7 @@ function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | n
     const sidebarShown = {...ephemeral, sidebarHidden: {...ephemeral.sidebarHidden, [scene.id]: false}};
     if (ephemeral.sidebarHidden[scene.id] !== false && shownInScene(doc, {scene, ephemeral: sidebarShown}, width, viewId)) {
         scenes.actions.setSceneSidebarHidden(scene.id, false);
+        await presentInScene(store, "sidebar");
         return revealed;
     }
     scenes.actions.setMode("ide");

@@ -6,12 +6,13 @@
  * 结束后才把它拷进 `artifacts/`。这样暂存目录不可用不影响命令执行，命令也不会因为保存失败而跑第二遍。
  */
 
-import {join} from "node:path";
+import {stat} from "node:fs/promises";
+import {isAbsolute, join} from "node:path";
 
 import {executeShell} from "@oh-my-pi/pi-natives";
 
 import type {ToolContext, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
-import {failure, shownText} from "../files/index.js";
+import {failure, isLocalPath, shownText} from "../files/index.js";
 import type {KitServices, SessionFiles} from "../files/index.js";
 import {findAddresses, substitute} from "./shell-address.js";
 import {OutputCapture, saveFullOutput, type OutputSoFar} from "./output-capture.js";
@@ -31,6 +32,7 @@ export const shellDeclaration = (description: string, options: {readonly backgro
         type: "object",
         properties: {
             command: {type: "string"},
+            cwd: {type: "string", description: "从哪个目录执行：本机绝对路径或资源地址，只管这一次；不写时是工作目录"},
             ...(options.background === true
                 ? {
                     timeout: {type: "integer", minimum: 1, maximum: MAX_TIMEOUT_SECONDS, description: `超时秒数，前台缺省 ${String(DEFAULT_TIMEOUT_SECONDS)}；后台不写就不设超时`},
@@ -40,7 +42,7 @@ export const shellDeclaration = (description: string, options: {readonly backgro
         },
         required: ["command"],
     },
-    version: options.background === true ? "2" : "1",
+    version: options.background === true ? "3" : "2",
     concurrency: "exclusive",
     effect: "exec",
 });
@@ -102,6 +104,27 @@ async function realPathOf(files: SessionFiles, address: string, signal: AbortSig
     return located.ok ? located.value.path : null;
 }
 
+/**
+ * 命令从哪个目录起步。本机绝对路径直接看磁盘、不经文件访问：命令本来就能 `cd` 到任何地方，文件工具的保护（例如作品的控制目录）在
+ * 这里拦不住什么，只会让模型多写一个 `cd`。
+ */
+async function directoryOf(files: SessionFiles, cwd: string | undefined, signal: AbortSignal): Promise<{readonly path: string} | {readonly failure: ToolResult}> {
+    const address = cwd ?? files.layout.working;
+    const refused = (code: string, detail: string) => ({failure: failure({code, detail: `${detail}，命令没有执行`})});
+    if (isLocalPath(address)) {
+        if (!isAbsolute(address)) return refused("invalid-address", `cwd ${address} 不是这台机器上的绝对路径`);
+        try {
+            return (await stat(address)).isDirectory() ? {path: address} : refused("not-a-directory", `cwd ${address} 不是目录`);
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code;
+            return code === "ENOENT" ? refused("not-found", `cwd ${address} 不存在`) : refused("io-failed", `cwd ${address} 用不了（${code ?? "未知错误"}）`);
+        }
+    }
+    const located = await files.readPath(address, {signal});
+    if (!located.ok) return cwd === undefined ? {failure: failure({code: located.code, detail: shownText(files, located.detail)})} : refused(located.code, `cwd ${shownText(files, located.detail)}`);
+    return located.value.kind === "directory" ? {path: located.value.path} : refused("not-a-directory", `cwd ${address} 不是目录`);
+}
+
 /** 命令准备好之后的样子：地址换成了本机路径，工作目录与环境变量定好了。 */
 export interface PreparedCommand {
     readonly command: string;
@@ -149,8 +172,8 @@ export type ShellOutcome = Awaited<ReturnType<typeof executeShell>>;
 
 async function run(context: ToolSessionContext, {files, artifacts}: KitServices, args: Readonly<Record<string, unknown>>, call: ToolContext, background: ShellBackground | undefined, auto: ShellAutoBackground | undefined): Promise<ToolResult> {
     const signal = call.signal;
-    const cwd = await files.readPath(files.layout.working, {signal});
-    if (!cwd.ok) return failure({code: cwd.code, detail: shownText(files, cwd.detail)});
+    const cwd = await directoryOf(files, args.cwd as string | undefined, signal);
+    if ("failure" in cwd) return cwd.failure;
     const replaced = await replaceAddresses(files, args.command as string, signal);
     if ("failure" in replaced) return replaced.failure;
     // 布局给的变量按先后求本机路径；定位不到的不设（host-kit.md 输出 10）。
@@ -162,7 +185,7 @@ async function run(context: ToolSessionContext, {files, artifacts}: KitServices,
 
     // 代码里调的 shell 不转后台（builtin-tools.md 输出 29）：后台命令的寿命超出那段代码，结果也没人去取。
     if (args.async === true && call.within !== undefined) return {text: "代码里调的 shell 不能转后台（async）：去掉 async 在前台跑，或者直接调 shell。", status: "error", code: "async-in-code"};
-    if (args.async === true && background !== undefined) return background({command: replaced.command, cwd: cwd.value.path, env}, {args, call, context, files});
+    if (args.async === true && background !== undefined) return background({command: replaced.command, cwd: cwd.path, env}, {args, call, context, files});
 
     // 自动转后台只对模型直接调的（代码里调的寿命跟着那段代码）。门槛的等待在命令结束时取消。
     const thresholdStop = new AbortController();
@@ -177,7 +200,7 @@ async function run(context: ToolSessionContext, {files, artifacts}: KitServices,
         if (error !== null) capture.chunkProblem = error.message;
         else capture.push(chunk);
     };
-    const prepared: PreparedCommand = {command: replaced.command, cwd: cwd.value.path, env};
+    const prepared: PreparedCommand = {command: replaced.command, cwd: cwd.path, env};
     let handedOver = false;
     /** 想转后台却没转成的原因（宿主抛错）：写进前台的结果，模型知道这条命令为什么一直占着前台。 */
     let notMoved: string | null = null;
@@ -185,7 +208,7 @@ async function run(context: ToolSessionContext, {files, artifacts}: KitServices,
         let finished = false;
         const done = executeShell({
             command: replaced.command,
-            cwd: cwd.value.path,
+            cwd: cwd.path,
             env,
             timeoutMs: ((args.timeout as number | undefined) ?? DEFAULT_TIMEOUT_SECONDS) * 1000,
             signal: command.signal,
@@ -248,5 +271,5 @@ async function run(context: ToolSessionContext, {files, artifacts}: KitServices,
 /** 判定对象是命令；等级总是声明里的执行，不按命令判只读（docs/specs/agent/permissions.md 输出 16、17）。 */
 export const shellTool = (background?: ShellBackground, auto?: ShellAutoBackground): KitToolImplementation => ({
     create: (context, services) => ({execute: (args, call) => run(context, services, args, call, background, auto)}),
-    subjects: (args) => [{kind: "command", dialect: "bash", text: args.command as string}],
+    subjects: (args) => [{kind: "command", dialect: "bash", text: args.command as string, ...(typeof args.cwd === "string" ? {cwd: args.cwd} : {})}],
 });

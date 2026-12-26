@@ -10,7 +10,7 @@ import {shallowRef} from "@vue/reactivity";
 
 import type {ConversationPageInput, ConversationPageResult, ConversationSummary, ExplorerConversationSource} from "../../shared/contracts";
 import {createSessionList, RETRY_DELAYS_MS, SEARCH_DEBOUNCE_MS, SESSION_BATCH} from "./session-list";
-import type {SessionScope} from "./session-list";
+import type {SessionItem, SessionScope} from "./session-list";
 
 const tick = async (): Promise<void> => {
     for (let round = 0; round < 8; round += 1) await Promise.resolve();
@@ -26,7 +26,16 @@ function fakeSource(all: ConversationSummary[]) {
     const store = {all};
     const resolve = (input: ConversationPageInput): ConversationPageResult => {
         if (input.ids !== undefined) return {ok: true, items: store.all.filter((item) => input.ids!.includes(item.id)), nextCursor: null, total: input.ids.length};
-        const matched = store.all.filter((item) => input.query === undefined || item.title!.includes(input.query));
+        if (input.tree !== undefined) {
+            // 同服务端：交回整棵树，根排第一。
+            const byId = new Map(store.all.map((item) => [item.id, item]));
+            const rootOf = (item: ConversationSummary): ConversationSummary => (item.parent !== undefined && byId.has(item.parent) ? rootOf(byId.get(item.parent)!) : item);
+            const asked = byId.get(input.tree);
+            const root = asked === undefined ? undefined : rootOf(asked);
+            const items = root === undefined ? [] : [root, ...store.all.filter((item) => item !== root && rootOf(item) === root)];
+            return {ok: true, items, nextCursor: null, total: items.length};
+        }
+        const matched = store.all.filter((item) => item.parent === undefined).filter((item) => input.query === undefined || item.title!.includes(input.query));
         const from = input.cursor === undefined ? 0 : Number(input.cursor);
         const end = from + (input.limit ?? SESSION_BATCH);
         return {ok: true, items: matched.slice(from, end), nextCursor: end < matched.length ? String(end) : null, total: matched.length};
@@ -59,10 +68,12 @@ function setup(count: number, scope: SessionScope = "all") {
     const source = shallowRef<ExplorerConversationSource | null>(fake.source);
     const list = createSessionList({source: () => source.value, scope: () => current.value, visible: () => visible.value, clock});
     const ids = () => list.items.value.map((item) => item.id);
-    /** 最后一个分页请求（不算按 id 取摘要的）。 */
-    const last = () => fake.requests.filter((request) => request.input.ids === undefined).at(-1)!;
-    const pages = () => fake.requests.filter((request) => request.input.ids === undefined).length;
-    return {fake, clock, list, scope: current, visible, source, ids, last, pages};
+    const paging = () => fake.requests.filter((request) => request.input.ids === undefined && request.input.tree === undefined);
+    /** 最后一个分页请求（不算按 id 取摘要、取会话树的）。 */
+    const last = () => paging().at(-1)!;
+    const pages = () => paging().length;
+    const treeRequests = () => fake.requests.filter((request) => request.input.tree !== undefined);
+    return {fake, clock, list, scope: current, visible, source, ids, last, pages, treeRequests};
 }
 
 describe("全部：分批", () => {
@@ -292,5 +303,90 @@ describe("开着的", () => {
         await tick();
         expect(at.ids()).toEqual(["s7", "s2"]);
         expect(at.list.pending("s2")).toBe(false);
+    });
+});
+
+describe("子会话", () => {
+    const at = (id: string, updatedAt: number, parent?: string): ConversationSummary => ({id, title: id, updatedAt, hasTemps: false, ...(parent === undefined ? {} : {parent})});
+    /** `main` 下有 `c1`、`c2`，`c1` 下有 `g1`。 */
+    const FAMILY = [at("main", 90), at("c1", 50, "main"), at("c2", 60, "main"), at("g1", 40, "c1"), at("other", 80)];
+    const shape = (items: readonly SessionItem[]): unknown[] => items.map((item) => (item.children === undefined ? item.id : [item.id, shape(item.children)]));
+
+    it("展开一个顶层会话才取它的树，子会话按最近活动排、孙会话挂在子会话下；内容变了重取，失败时旧的还在、自动再试", async () => {
+        const world = setup(0);
+        world.fake.store.all = FAMILY;
+        await world.last().answer();
+        expect(shape(world.list.items.value)).toEqual(["main", "other"]);
+        expect(world.treeRequests()).toHaveLength(0);
+        world.list.expand(["main"]);
+        expect(world.treeRequests().map((request) => request.input.tree)).toEqual(["main"]);
+        await world.treeRequests().at(-1)!.answer();
+        expect(shape(world.list.items.value)).toEqual([["main", ["c2", ["c1", ["g1"]]]], "other"]);
+        expect(world.list.ancestors("g1")).toEqual(["main", "c1"]);
+        expect(world.list.ancestors("main")).toEqual([]);
+
+        world.fake.store.all = FAMILY.filter((item) => item.id !== "c2");
+        world.fake.changed();
+        await world.last().answer();
+        await world.treeRequests().at(-1)!.answer(false);
+        expect(shape(world.list.items.value)).toEqual([["main", ["c2", ["c1", ["g1"]]]], "other"]);
+        // 会话树取不到不算“全部”取不到。
+        expect(world.list.status.value).toBe("ready");
+        world.clock.advance(RETRY_DELAYS_MS[0]!);
+        await world.treeRequests().at(-1)!.answer();
+        expect(shape(world.list.items.value)).toEqual([["main", [["c1", ["g1"]]]], "other"]);
+    });
+
+    it("开着的是子会话：取到树之前按自己列，取到后换成它的顶层会话、标记仍在子会话上；同一棵树里开着几个只列一次", async () => {
+        const world = setup(0, "open");
+        world.fake.store.all = FAMILY;
+        world.fake.open.value = [{sessionId: "g1", current: true}, {sessionId: "other", current: false}, {sessionId: "main", current: false}];
+        await tick();
+        expect(world.ids()).toEqual(["g1", "other", "main"]);
+        await world.fake.requests.at(-1)!.answer();
+        expect(world.ids()).toEqual(["g1", "other", "main"]);
+        await world.treeRequests().at(-1)!.answer();
+        expect(world.ids()).toEqual(["main", "other"]);
+        expect(world.list.items.value[0]).toMatchObject({open: true, current: false, children: [{id: "c2", open: false}, {id: "c1", children: [{id: "g1", open: true, current: true}]}]});
+    });
+
+    it("开着的子会话的父会话已经不列了（归档）：它按自己列", async () => {
+        const world = setup(0, "open");
+        world.fake.store.all = [at("c1", 50, "archived"), at("g1", 40, "c1")];
+        world.fake.open.value = [{sessionId: "c1", current: true}];
+        await tick();
+        await world.fake.requests.at(-1)!.answer();
+        await world.treeRequests().at(-1)!.answer();
+        expect(shape(world.list.items.value)).toEqual([["c1", ["g1"]]]);
+        expect(world.list.ancestors("c1")).toEqual([]);
+    });
+
+    it("看不见时不取树，重新看得见补取；换了来源后旧的结果不算", async () => {
+        const world = setup(0);
+        world.fake.store.all = FAMILY;
+        await world.last().answer();
+        world.visible.value = false;
+        world.list.expand(["main"]);
+        await tick();
+        expect(world.treeRequests()).toHaveLength(0);
+        world.visible.value = true;
+        await tick();
+        expect(world.treeRequests()).toHaveLength(1);
+        const stale = world.treeRequests()[0]!;
+        const next = fakeSource([at("main", 1)]);
+        world.source.value = next.source;
+        await stale.answer();
+        expect(world.list.ancestors("c1")).toEqual([]);
+        expect(next.requests.some((request) => request.input.tree === "main")).toBe(true);
+    });
+
+    it("揭示一个子会话：临时列出的是它的顶层会话", async () => {
+        const world = setup(0, "open");
+        world.fake.store.all = FAMILY;
+        world.list.reveal("g1");
+        await world.fake.requests.at(-1)!.answer();
+        await world.treeRequests().at(-1)!.answer();
+        expect(world.ids()).toEqual(["main"]);
+        expect(world.list.ancestors("g1")).toEqual(["main", "c1"]);
     });
 });

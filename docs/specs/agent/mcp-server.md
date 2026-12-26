@@ -44,12 +44,12 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 4. **对话凭据。** `Authorization: Bearer <凭据>` 是 NeuroBook 发给一场外部对话的（[`agent.external-sessions`](external-sessions.md)）：客户端名、作品与外部会话只按凭据定，不看地址参数；请求 `_meta` 里的 `callId` 用来对上那场对话里的工具卡。认不出或已作废的凭据、别的写法一律得 401，不按普通连接处理。
 5. **工具清单。** 列出全部开放工具与一个 `guide`。名字用工具的对外名，`.` 换成 `_`（`canon.edit` 列成 `canon_edit`）；换完同名的几个都不列，写诊断 `mcp-tool-name-conflict`。说明原样；参数 schema 是这条连接实际校验用的那一份：没绑书时，带书的工具的 `project` 列为必填。效果固定为读的标只读。总开关关着时照样列出。
 6. **`guide`。** 没有参数，交回绑定的作品、作品的规则文件正文与作品、写作两份指引（[`agent.external`](external.md) 输出 14）。不写任何东西，不受总开关影响。
-7. **连接时的说明。** 服务端的说明文字写绑了哪本书（或没绑）、地址写法、写入可能要等用户批准、先调 `guide`。
+7. **连接时的说明。** 服务端的说明文字写绑了哪本书（或没绑）、地址写法、审批设成先问时写入会等用户批准、先调 `guide`；写代码、运行命令、读写文件用客户端自己的工具，世界设定与剧情账优先用这里的。
 8. **调用。** 每次调用由服务端生成新的调用号，客户端重复发同样的调用就是两次调用。校验、审批、并发、执行与诊断按 [`agent.external`](external.md)。
 9. **结果。** 成功交文字；图片另交图片内容。失败交 `isError`，文字第一行是失败码。超限的结果文字截短，末尾写产物的地址，可以用 `read` 读到全文。工具有结构化值时（与命令行结果里的 `details` 是同一份），以 JSON 作第二段文字交出，成功与失败都一样；有的工具文字只写摘要，数据都在这里（`canon_history` 的文字只有条数）。
 10. **等待批准。** 工具调用的应答一律是事件流，没有结果时每 15 秒发一次保活（响应头随第一次发出），客户端不会因为长时间收不到字节而断开。请求带了进度标识时另外每 10 秒发一条进度，文字写在等用户在 NeuroBook 里批准。
 11. **取消。** 连接断开、新协议关流、旧协议的 `notifications/cancelled` 都取消那次调用：在等批准的撤下审批卡、不执行，在排队的离队，已在执行的不打断。旧协议的取消是另一个请求，按 `initialize` 应答里给的 `Mcp-Session-Id` 与请求号找到原来的调用；取消请求没带这个头时不取消任何调用。这个头只用来配对取消，服务端不验证它，应用重启后照样能用。
-12. **设置页。** 设置左栏有“外部 Agent”页（`place: "external"`），两个分区从上到下叠在一起。上半段是 `nbook.agent` 的两项设置：能不能读写（`externalCalls`）与“它们要写入时”（`externalApprovalMode`，写“每次先问”“改稿放手”），就在这里改；总开关关着时后一项停用、写明原因，选的值留着，再开时照旧。下半段是本插件的接法（page 分区 `nbook.mcp-server`），总开关关着时收起：选作品（缺省当前打开的，可以不绑）；Codex 与 Claude Code 各一段配置，按所选作品与连接方式（地址或 `nbook` 命令）写好，能复制。地址里的端口是应用此刻的端口。Codex 的配置带 `tool_timeout_sec = 360` 与 `default_tools_approval_mode = "approve"`：写入只在 NeuroBook 的审批卡上问一次，Codex 自己不再问；不带这项时 `codex exec` 一律不调没标只读的工具。
+12. **设置页。** 设置左栏有“外部 Agent”页（`place: "external"`），两个分区从上到下叠在一起。上半段是 `nbook.agent` 的两项设置：能不能读写（`externalCalls`）与“它们要写入时”（`externalApprovalMode`，写“都放手”（缺省）、“执行前先问”），就在这里改；总开关关着时后一项停用、写明原因，选的值留着，再开时照旧。下半段是本插件的接法（page 分区 `nbook.mcp-server`），总开关关着时收起：选作品（缺省当前打开的，可以不绑）；Codex 与 Claude Code 各一段配置，按所选作品与连接方式（地址或 `nbook` 命令）写好，能复制。地址里的端口是应用此刻的端口。Codex 的配置带 `tool_timeout_sec = 360` 与 `default_tools_approval_mode = "approve"`：写入只在 NeuroBook 的审批卡上问一次，Codex 自己不再问；不带这项时 `codex exec` 一律不调没标只读的工具。
 
 ## 状态与转换
 
@@ -97,7 +97,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 10. 应用重启之后，同一个客户端实例接着调用成功，外部会话 id 不变。
 11. `read` 一张图片，客户端收到图片内容。
 12. 地址给了不存在的作品：能列工具，调用得 `project-not-found`。
-13. 设置页：换作品、换连接方式，两段配置跟着变；复制出来的与显示的相同。改成“改稿放手”后外部写入不再出卡；关掉总开关，接法收起、“它们要写入时”停用，调用得 `external-disabled`；再打开，总开关不标“改过”，“它们要写入时”还是原来选的。
+13. 设置页：换作品、换连接方式，两段配置跟着变；复制出来的与显示的相同。缺省外部写入不出卡，改成“执行前先问”后出卡；关掉总开关，接法收起、“它们要写入时”停用，调用得 `external-disabled`；再打开，总开关不标“改过”，“它们要写入时”还是原来选的。
 
 Smoke：真实应用加样例作品，用官方客户端列工具、读正文、改正文。
 
@@ -114,6 +114,7 @@ Smoke：真实应用加样例作品，用官方客户端列工具、读正文、
 ## 证据
 
 - 批准依据：开发者 2026-12-20 的答复，见 [w00072 t01 计划](../../../.agents/works/w00072-mcp-server/tasks/t01-design-and-impl/plan.md)；Codex 配置带 `default_tools_approval_mode`（输出 12）依据开发者 2026-12-22 在事项 68 的决定。
+- 批准依据：输出 7、12 的说明与两档依据开发者 2026-12-25 的决定（解除 Agent 与 Bot 的多余限制，“全套放开”），经 Orca 协调者转达。
 - 实现入口：[`handler.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.ts)、[`tools.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/tools.ts)、[`cancels.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/cancels.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/plugin.ts)、[`contracts.ts`](../../../packages/neuro-book/src/plugins/mcp-server/shared/contracts.ts)、[`client-configs.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.ts)、[`McpServerPage.vue`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.vue)、[`mcp.ts`](../../../packages/neuro-book/src/cli/mcp.ts)
 - 合同测试：[`mcp-server.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/mcp-server.test.ts)（真实服务端、官方 MCP 客户端，新旧两代协议）、[`handler.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/backend/handler.test.ts)、[`client-configs.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/client-configs.test.ts)、[`McpServerPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/web/components/McpServerPage.dom.test.ts)、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/mcp-server/locales.test.ts)、[`mcp.test.ts`](../../../packages/neuro-book/src/cli/mcp.test.ts)
 - Smoke：[`external-approvals.e2e.ts`](../../../packages/neuro-book/e2e/external-approvals.e2e.ts)（`bun run test:e2e`，生产构建、真实 Chrome，官方 MCP 客户端写入、页面出卡与设置页）

@@ -213,10 +213,10 @@ let callNumber = 0;
 const callId = () => `call-${String((callNumber += 1)).padStart(6, "0")}`;
 
 describe("外部会话的开法", () => {
-    test("“新对话的松紧”放到最松，外部会话照旧每次先问（permissions.md 输出 22）", async () => {
-        const w = await world({"nbook.agent/approvalMode": "yolo"});
-        const {session} = await opened(w);
-        expect((await w.service.session(session).snapshot()).settings.approvalMode).toBe("ask");
+    test("外部调用只看外部 Agent 那一项：新对话设成先问，外部写入照样不问（permissions.md 输出 22、31）", async () => {
+        const w = await world({"nbook.agent/approvalMode": "ask", "nbook.agent/externalApprovalMode": "yolo"});
+        const {external, session} = await opened(w);
+        expect(ok<{status: string}>(await external.call({session, callId: callId(), tool: "write", args: {path: "user://notes.md", content: "x"}}))).toMatchObject({status: "ok"});
     });
 
     test("同一个客户端在同一个目录开两次得到同一个会话，第一次 created、第二次不是", async () => {

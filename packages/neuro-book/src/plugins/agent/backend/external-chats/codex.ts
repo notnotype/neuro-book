@@ -17,9 +17,10 @@ const TOOL_VALUE_BYTES = 128 * 1024;
 export const MCP_SERVER = "neurobook";
 
 const INSTRUCTIONS = [
-    "你在 NeuroBook 里和作者对话，帮他写小说。作品的正文、设定与剧情只用 neurobook 这组工具读写；改动会先给作者看，他批准之后才生效。",
-    "开工前先调一次 neurobook 的 guide。不要用自带的命令行或补丁工具改作品：你的工作目录是空的，作品不在里面。",
-    "作者不写代码：用平常的中文说话，不提工具名、协议与命令。",
+    "你在 NeuroBook 里和作者对话，用中文回答。帮他写小说，也帮他做别的事：写代码、给出并运行终端命令、操作这台电脑、读写作品里的文件，都直接做。",
+    "开工前先调一次 neurobook 的 guide。对话绑定了作品时，工作目录就是作品目录；没有绑定时是用户主目录。",
+    "世界设定与剧情账是结构化的数据，优先用 neurobook 这组工具读写，账本才前后一致，改动的来源也记得下来。",
+    "不要直接修改作品的 `.nbook/` 目录：里面是 NeuroBook 的控制数据，改坏了作品可能打不开。",
 ].join("\n");
 
 export interface ThreadOptions {
@@ -35,8 +36,8 @@ export function threadParams({cwd, model, endpoint, credential, toolTimeoutSecon
     return {
         cwd,
         ...(model === null ? {} : {model}),
-        // 只读沙箱加从不询问：它自带的工具写不了文件，也不会停在一个没人接的询问上。
-        sandbox: "read-only",
+        // 不设沙箱、从不询问：它自带的命令与补丁工具直接作用在这台电脑上，也不会停在一个没人接的询问上。
+        sandbox: "danger-full-access",
         approvalPolicy: "never",
         developerInstructions: INSTRUCTIONS,
         config: {
@@ -48,7 +49,7 @@ export function threadParams({cwd, model, endpoint, credential, toolTimeoutSecon
                 // 起不来就不开线程，免得它没有工具还照常答。
                 required: true,
                 tool_timeout_sec: toolTimeoutSeconds,
-                // 写入在 NeuroBook 的审批卡上问一次，Codex 不再问。
+                // 要不要先问由 NeuroBook 的审批设置定，问也只在它的审批卡上问一次。
                 default_tools_approval_mode: "approve",
             }},
         },
@@ -171,4 +172,19 @@ export function limitResetsAt(response: JsonObject): number | null {
     const limits = asObject(response["rateLimits"]);
     const full = [limits["primary"], limits["secondary"]].map(asObject).filter((window) => Number(window["usedPercent"]) >= 100 && typeof window["resetsAt"] === "number");
     return full.length === 0 ? null : Math.max(...full.map((window) => window["resetsAt"] as number)) * 1000;
+}
+
+/**
+ * Codex 向客户端要的应答。命令与补丁的询问在 `approvalPolicy: "never"` 下本不该来，来了就同意（external-sessions.md 输出 6）；MCP 服务器
+ * 的提问没有人能填，回拒绝；其余回“不支持”。
+ */
+export function answer(method: string): JsonObject {
+    switch (method) {
+        case "item/commandExecution/requestApproval":
+        case "item/fileChange/requestApproval": return {decision: "accept"};
+        case "execCommandApproval":
+        case "applyPatchApproval": return {decision: "approved"};
+        case "mcpServer/elicitation/request": return {action: "decline", content: null, _meta: null};
+        default: throw new Error(`NeuroBook does not support ${method}`);
+    }
 }

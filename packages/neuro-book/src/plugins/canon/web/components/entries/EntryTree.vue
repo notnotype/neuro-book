@@ -102,6 +102,43 @@ const onFocusChange = (focused: boolean): void => {
     if (focused && focus.value === null) focus.value = rows.value.find((row) => row.focusable !== false)?.id ?? null;
 };
 
+/* ---------- 接着读：点“再显示”，或滚到离底不远时自动读一页。 ---------- */
+
+/** 离最后一行的底不到这么多像素就接着读。 */
+const AUTO_MORE_DISTANCE = 120;
+type MoreRow = Extract<EntryTreeRow, {kind: "more"}>;
+/** 末行是“再显示”时才自动读；夹在中间的那些（展开的条目下面）要作者自己点。 */
+const tailMore = computed((): MoreRow | null => {
+    const last = rows.value.at(-1);
+    return last?.kind === "more" ? last : null;
+});
+/** 这一层读到哪了：读成一页它就变，读失败它不变。 */
+const tailProgress = computed(() => (tailMore.value === null ? null : `${tailMore.value.layer}:${String(props.layers[tailMore.value.layer]?.items.length ?? 0)}:${String(tailMore.value.count)}`));
+/** 已经为它读过一次的进度：读失败时进度不变，不再自动重试，等作者点。 */
+let asked: string | null = null;
+let endDistance = Number.POSITIVE_INFINITY;
+const askMore = (row: MoreRow): void => {
+    if (row === tailMore.value) asked = tailProgress.value;
+    emit("more", row.layer === ROOT_LAYER ? null : row.layer);
+};
+const autoMore = (): void => {
+    if (tailMore.value === null || props.disconnected || endDistance >= AUTO_MORE_DISTANCE || asked === tailProgress.value) return;
+    askMore(tailMore.value);
+};
+const onEndDistance = (distance: number): void => {
+    endDistance = distance;
+    autoMore();
+};
+// 行数变了，手上的距离就过期了：等共用树按新的行数再报一次，不按旧的多读一页。
+watch(() => rows.value.length, () => {
+    endDistance = Number.POSITIVE_INFINITY;
+});
+// 新的一页全落在收起的分组里时行数不变，共用树不再报距离：按手上的接着读，直到填满一屏或读完。
+watch(tailProgress, () => {
+    asked = null;
+    autoMore();
+}, {flush: "post"});
+
 const toggle = (id: string): void => {
     emit("update:expanded", props.expanded.includes(id) ? props.expanded.filter((item) => item !== id) : [...props.expanded, id]);
 };
@@ -110,7 +147,7 @@ const toggle = (id: string): void => {
 const activate = (row: EntryTreeRow): void => {
     if (row.kind === "entry") emit("open", row.id);
     else if (row.kind === "folder") toggle(row.id);
-    else if (row.kind === "more") emit("more", row.layer === ROOT_LAYER ? null : row.layer);
+    else if (row.kind === "more") askMore(row);
 };
 
 const onPress = (id: string, _modifiers: unknown, part: "twisty" | "row"): void => {
@@ -294,6 +331,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
             @row-context="openMenu"
             @blank-context="(x: number, y: number) => openMenu(null, x, y)"
             @focus-change="onFocusChange"
+            @end-distance="onEndDistance"
             @drag-hover="onDragHover"
             @drag-drop="onDragDrop"
             @drag-cancel="onDragCancel"
