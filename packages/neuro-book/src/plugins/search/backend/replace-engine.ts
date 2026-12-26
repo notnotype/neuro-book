@@ -9,7 +9,7 @@
  *   最后向 `nbook.history` 反查 `group.id` 真实入账路径集合，生成逐章 `ledgerRecorded` 收据与 `revertibility`。
  */
 
-import {randomUUID} from "node:crypto";
+import {createHash, randomUUID} from "node:crypto";
 
 import type {DialectTable} from "@notnotype/nb-markdown-core";
 import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
@@ -24,8 +24,10 @@ import {
     compileSearchMatcher,
     encodedSearchBytes,
     expandSearchReplacement,
+    formatReplaceHitId,
     matchesQuoteMode,
     SEARCH_BUDGET_BYTES,
+    SEARCH_MAX_REPLACE_EDITS,
 } from "../shared/contracts";
 import type {
     ChapterReplaceReceipt,
@@ -35,29 +37,30 @@ import type {
     PrepareReplaceOutput,
     ReplaceChapterPreview,
     ReplaceEditPreview,
+    ReplaceEntityHint,
     ReplaceExecutionReport,
     SearchQuoteMode,
     TellingImpactItem,
 } from "../shared/contracts";
 import {buildBoundedSnippet} from "../shared/snippets";
-import {createCompiledProseUnit} from "./chapters-index";
+import {toReplaceHitIdFromAnyHitId} from "./chapters-index";
 import type {BinderChapterDescriptor, ProjectChaptersSearchIndex} from "./chapters-index";
 import {evaluateChapterTellingImpacts, extractWorldPreflightData} from "./telling-impact";
 
 const MAX_PLANS_PER_CLIENT = 32;
 const MAX_OUTCOMES_PER_CLIENT = 128;
 const MAX_PREVIEW_EDITS_PER_CHAPTER = 40;
+const MAX_PREFLIGHT_CONFLICTS_REPORTED = 200;
 const GROUP_TITLE_MAX = 200;
+const YIELD_PREPARE_CHAPTER_INTERVAL = 32;
+const YIELD_PREPARE_BUDGET_MS = 6;
 
-interface PlannedEdit {
+interface StoredPlannedEdit {
     readonly hitId: string;
-    readonly blockIndex: number;
     readonly rawStart: number;
     readonly rawEnd: number;
     readonly expectedText: string;
     readonly replacement: string;
-    readonly beforeSnippet: string;
-    readonly afterSnippet: string;
 }
 
 interface PlannedChapter {
@@ -68,7 +71,7 @@ interface PlannedChapter {
     readonly beforeRawText: string;
     readonly afterRawText: string;
     readonly skippedNonReplaceableCount: number;
-    readonly edits: ReadonlyArray<PlannedEdit>;
+    readonly edits: ReadonlyArray<StoredPlannedEdit>;
 }
 
 interface StoredReplacePlan {
@@ -83,8 +86,16 @@ export type PrepareReplaceResult =
     | {readonly ok: true; readonly value: PrepareReplaceOutput}
     | {
         readonly ok: false;
-        readonly code: "empty-query" | "invalid-regex" | "empty-selection" | "output-too-large";
+        readonly code:
+            | "empty-query"
+            | "invalid-regex"
+            | "empty-selection"
+            | "output-too-large"
+            | "too-many-edits"
+            | "documents-blocked"
+            | "cancelled";
         readonly detail: string;
+        readonly blockedDocuments?: ReadonlyArray<string>;
     };
 
 export type ExecuteReplaceResult =
@@ -99,6 +110,8 @@ export type ExecuteReplaceResult =
             | "preflight-conflict";
         readonly detail: string;
         readonly chapters?: ReadonlyArray<PreflightConflictChapter>;
+        readonly totalConflicts?: number;
+        readonly truncated?: boolean;
     };
 
 function decodeUtf8PreservingBom(bytes: Uint8Array): string | null {
@@ -107,6 +120,82 @@ function decodeUtf8PreservingBom(bytes: Uint8Array): string | null {
     } catch {
         return null;
     }
+}
+
+function yieldEventLoop(): Promise<void> {
+    return new Promise((resolve) => setImmediate(resolve));
+}
+
+function sha256HexOfUtf8(text: string): string {
+    return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
+}
+
+function normalizeExcludedHitSet(rawIds: ReadonlyArray<string> | undefined): Set<string> {
+    const out = new Set<string>();
+    for (const id of rawIds ?? []) {
+        const normalized = toReplaceHitIdFromAnyHitId(id);
+        if (normalized !== null) {
+            out.add(normalized);
+        } else {
+            out.add(id);
+        }
+    }
+    return out;
+}
+
+/** 只围绕命中窗口局部构造替换后预览片段，避免为每处预览复制整段长自然段。 */
+function buildAfterPreviewSnippet(
+    visibleText: string,
+    matchStart: number,
+    matchEnd: number,
+    replacement: string,
+    maxChars = 160,
+): string {
+    const pad = maxChars;
+    const prefixStart = Math.max(0, matchStart - pad);
+    const suffixEnd = Math.min(visibleText.length, matchEnd + pad);
+    const localPrefix = visibleText.slice(prefixStart, matchStart);
+    const localSuffix = visibleText.slice(matchEnd, suffixEnd);
+    const leadingTrimmed = prefixStart > 0 ? "…" : "";
+    const trailingTrimmed = suffixEnd < visibleText.length ? "…" : "";
+    const localBlock = `${leadingTrimmed}${localPrefix}${replacement}${localSuffix}${trailingTrimmed}`;
+    const repStart = leadingTrimmed.length + localPrefix.length;
+    return buildBoundedSnippet(localBlock, repStart, repStart + replacement.length, maxChars).snippet;
+}
+
+/** 将 `ReplaceExecutionReport` 收敛至 `384 KiB` 以内，异常与未记账收据始终排在前面完整保留。 */
+function fitExecutionReportToBudget(report: ReplaceExecutionReport): ReplaceExecutionReport {
+    if (encodedSearchBytes(report) <= SEARCH_BUDGET_BYTES) {
+        return report;
+    }
+    const abnormal: ChapterReplaceReceipt[] = [];
+    const normal: ChapterReplaceReceipt[] = [];
+    for (const item of report.chapters) {
+        if (item.status !== "written" || !item.ledgerRecorded) {
+            abnormal.push(item);
+        } else {
+            normal.push(item);
+        }
+    }
+    const prioritized = [...abnormal, ...normal];
+    let low = 0;
+    let high = prioritized.length;
+    let best: ReplaceExecutionReport = {...report, receiptsTruncated: true, chapters: []};
+    while (low <= high) {
+        const mid = (low + high) >> 1;
+        const candidate: ReplaceExecutionReport = {
+            ...report,
+            receiptsTruncated: true,
+            chapters: prioritized.slice(0, mid),
+        };
+        if (encodedSearchBytes(candidate) <= SEARCH_BUDGET_BYTES) {
+            best = candidate;
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return best;
 }
 
 /**
@@ -180,7 +269,15 @@ export class ProjectReplaceEngine {
         return this.#outcomesByClient.get(consumerId)?.get(requestId) ?? null;
     }
 
-    async prepareReplace(consumerId: string, input: PrepareReplaceInput): Promise<PrepareReplaceResult> {
+    async prepareReplace(
+        consumerId: string,
+        input: PrepareReplaceInput,
+        signal?: AbortSignal,
+    ): Promise<PrepareReplaceResult> {
+        const isAborted = (): boolean => signal?.aborted === true;
+        if (isAborted()) {
+            return {ok: false, code: "cancelled", detail: "Replace preparation was cancelled"};
+        }
         const compiled = compileSearchMatcher({
             query: input.query,
             matchCase: input.matchCase,
@@ -191,33 +288,71 @@ export class ProjectReplaceEngine {
         if (!compiled.ok) return compiled;
 
         const layout = await this.#index.ensureLayout();
+        if (isAborted()) {
+            return {ok: false, code: "cancelled", detail: "Replace preparation was cancelled"};
+        }
         const {binderUnits} = this.#index.selectScopeUnits(layout, input.scope);
         const excludedChapters = new Set(input.excludedChapterIds ?? []);
-        const excludedHits = new Set(input.excludedHitIds ?? []);
+        const excludedHits = normalizeExcludedHitSet(input.excludedHitIds);
         const quoteMode: SearchQuoteMode = input.quoteMode ?? "all";
         const isRegex = input.regex === true;
         const matcher = compiled.matcher;
-        const dialects = this.#dialects();
 
         const plannedChapters: PlannedChapter[] = [];
+        const previewEditsByChapter: Array<ReadonlyArray<ReplaceEditPreview>> = [];
+        const blockedDocuments: string[] = [];
         let totalEdits = 0;
         let totalSkippedNonReplaceable = 0;
 
+        let sliceStart = performance.now();
+        let scannedSinceYield = 0;
+
         for (const descriptor of binderUnits) {
+            if (isAborted()) {
+                return {ok: false, code: "cancelled", detail: "Replace preparation was cancelled"};
+            }
             if (excludedChapters.has(descriptor.chapterId)) continue;
             if (descriptor.path === null || descriptor.address === null) continue;
 
+            const overlay = this.#index.inspectClientOverlay(consumerId, descriptor.address);
+            if (
+                overlay !== null &&
+                (overlay.state === "unresolved" || overlay.state === "unrepresentable" || overlay.state === "conflict")
+            ) {
+                blockedDocuments.push(descriptor.address);
+                continue;
+            }
+
             const read = await this.#files.read(descriptor.address);
             if (!read.ok) continue;
-            const rawText = decodeUtf8PreservingBom(read.value.bytes);
-            if (rawText === null) continue;
 
-            const unit = createCompiledProseUnit(rawText, read.value.baseline.hash, dialects);
+            let rawText: string;
+            let expectedBaselineHash: string;
+            let unit;
+
+            if (overlay !== null && overlay.state === "dirty" && overlay.compiled !== null) {
+                if (overlay.baselineHash !== null && overlay.baselineHash !== read.value.baseline.hash) {
+                    blockedDocuments.push(descriptor.address);
+                    continue;
+                }
+                rawText = overlay.compiled.rawText;
+                // 执行阶段浏览器会先将该脏稿保存落盘，落盘后的文件服务基线即为当前脏稿 UTF-8 字节的 SHA-256。
+                expectedBaselineHash = sha256HexOfUtf8(rawText);
+                unit = overlay.compiled;
+            } else {
+                const decoded = decodeUtf8PreservingBom(read.value.bytes);
+                if (decoded === null) continue;
+                rawText = decoded;
+                expectedBaselineHash = read.value.baseline.hash;
+                unit = this.#index.getOrCompileDiskUnit(descriptor.path, expectedBaselineHash, rawText);
+            }
+
             const blocks = unit.prose.blocks;
             const foldedBlocks = unit.foldedBlocks(matcher.foldOptions);
             const quoteMaps = quoteMode === "all" ? null : unit.quoteMaps();
 
-            const chapterEdits: PlannedEdit[] = [];
+            const chapterEdits: StoredPlannedEdit[] = [];
+            const chapterPreviews: ReplaceEditPreview[] = [];
             let chapterSkipped = 0;
             let lastAcceptedRawEnd = 0;
 
@@ -226,7 +361,10 @@ export class ProjectReplaceEngine {
                 const folded = foldedBlocks[bIdx]!;
                 const quoteMap = quoteMaps === null ? null : quoteMaps[bIdx]!;
                 const predicate = quoteMap === null ? undefined : (s: number, e: number) => matchesQuoteMode(quoteMap, s, e, quoteMode);
+                const remainingBeforeCap = SEARCH_MAX_REPLACE_EDITS - (totalEdits + chapterEdits.length);
+                const blockSpanCap = Math.max(1, remainingBeforeCap + excludedHits.size + 64);
                 const spans = matcher.findInBlock(block.visibleText, folded, {
+                    limit: blockSpanCap,
                     withGroups: isRegex,
                     predicate,
                 });
@@ -241,9 +379,17 @@ export class ProjectReplaceEngine {
                         chapterSkipped += 1;
                         continue;
                     }
-                    const hitId = `rp:${descriptor.chapterId}:${String(rawSpan.rawStart)}:${String(rawSpan.rawEnd)}`;
+                    const hitId = formatReplaceHitId(descriptor.chapterId, rawSpan.rawStart, rawSpan.rawEnd);
                     if (excludedHits.has(hitId)) {
                         continue;
+                    }
+
+                    if (totalEdits + chapterEdits.length + 1 > SEARCH_MAX_REPLACE_EDITS) {
+                        return {
+                            ok: false,
+                            code: "too-many-edits",
+                            detail: `Replace plan exceeds ${String(SEARCH_MAX_REPLACE_EDITS)} edits limit; narrow the scope or refine the query`,
+                        };
                     }
 
                     const expectedText = rawText.slice(rawSpan.rawStart, rawSpan.rawEnd);
@@ -251,52 +397,84 @@ export class ProjectReplaceEngine {
                         regex: isRegex,
                         groups: span.groups,
                     });
-                    const beforeBounded = buildBoundedSnippet(block.visibleText, span.start, span.end, 160);
-                    const replacedBlockVisible = `${block.visibleText.slice(0, span.start)}${expanded}${block.visibleText.slice(span.end)}`;
-                    const afterBounded = buildBoundedSnippet(
-                        replacedBlockVisible,
-                        span.start,
-                        span.start + expanded.length,
-                        160,
-                    );
 
                     chapterEdits.push({
                         hitId,
-                        blockIndex: block.index,
                         rawStart: rawSpan.rawStart,
                         rawEnd: rawSpan.rawEnd,
                         expectedText,
                         replacement: expanded,
-                        beforeSnippet: beforeBounded.snippet,
-                        afterSnippet: afterBounded.snippet,
                     });
+
+                    // 仅为每章进入预览上限的前 40 处分配前后片段字符串，后续编辑只保留轻量执行区间。
+                    if (chapterPreviews.length < MAX_PREVIEW_EDITS_PER_CHAPTER) {
+                        const beforeBounded = buildBoundedSnippet(block.visibleText, span.start, span.end, 160);
+                        const afterSnippet = buildAfterPreviewSnippet(
+                            block.visibleText,
+                            span.start,
+                            span.end,
+                            expanded,
+                            160,
+                        );
+                        chapterPreviews.push({
+                            hitId,
+                            blockIndex: block.index,
+                            rawStart: rawSpan.rawStart,
+                            rawEnd: rawSpan.rawEnd,
+                            beforeText: expectedText,
+                            afterText: expanded,
+                            beforeSnippet: beforeBounded.snippet,
+                            afterSnippet,
+                        });
+                    }
                     lastAcceptedRawEnd = rawSpan.rawEnd;
                 }
             }
 
             totalSkippedNonReplaceable += chapterSkipped;
-            if (chapterEdits.length === 0) continue;
+            if (chapterEdits.length > 0) {
+                const afterRawText = applyNonOverlappingEdits(rawText, chapterEdits);
+                if (encodedTextBytes(afterRawText) > TEXT_BUDGET_BYTES) {
+                    return {
+                        ok: false,
+                        code: "output-too-large",
+                        detail: `Replaced chapter ${descriptor.path} exceeds TEXT_BUDGET_BYTES`,
+                    };
+                }
 
-            const afterRawText = applyNonOverlappingEdits(rawText, chapterEdits);
-            if (encodedTextBytes(afterRawText) > TEXT_BUDGET_BYTES) {
-                return {
-                    ok: false,
-                    code: "output-too-large",
-                    detail: `Replaced chapter ${descriptor.path} exceeds TEXT_BUDGET_BYTES`,
-                };
+                plannedChapters.push({
+                    descriptor,
+                    address: descriptor.address,
+                    path: descriptor.path,
+                    expectedBaselineHash,
+                    beforeRawText: rawText,
+                    afterRawText,
+                    skippedNonReplaceableCount: chapterSkipped,
+                    edits: chapterEdits,
+                });
+                previewEditsByChapter.push(chapterPreviews);
+                totalEdits += chapterEdits.length;
             }
 
-            plannedChapters.push({
-                descriptor,
-                address: descriptor.address,
-                path: descriptor.path,
-                expectedBaselineHash: read.value.baseline.hash,
-                beforeRawText: rawText,
-                afterRawText,
-                skippedNonReplaceableCount: chapterSkipped,
-                edits: chapterEdits,
-            });
-            totalEdits += chapterEdits.length;
+            scannedSinceYield += 1;
+            if (scannedSinceYield >= YIELD_PREPARE_CHAPTER_INTERVAL || performance.now() - sliceStart >= YIELD_PREPARE_BUDGET_MS) {
+                scannedSinceYield = 0;
+                await yieldEventLoop();
+                sliceStart = performance.now();
+            }
+        }
+
+        if (blockedDocuments.length > 0) {
+            return {
+                ok: false,
+                code: "documents-blocked",
+                detail: "Target binder chapters have unsettled or conflicting edits in editor",
+                blockedDocuments,
+            };
+        }
+
+        if (isAborted()) {
+            return {ok: false, code: "cancelled", detail: "Replace preparation was cancelled"};
         }
 
         const affectedIds = new Set(plannedChapters.map((ch) => ch.descriptor.chapterId));
@@ -306,6 +484,9 @@ export class ProjectReplaceEngine {
             input.query,
             matcher.foldOptions,
         );
+        if (isAborted()) {
+            return {ok: false, code: "cancelled", detail: "Replace preparation was cancelled"};
+        }
 
         const tellingImpacts: TellingImpactItem[] = [];
         for (const chapter of plannedChapters) {
@@ -317,9 +498,10 @@ export class ProjectReplaceEngine {
                 chapterTellings,
             );
             for (const item of evaluated) {
-                // 只把失联与错绑（以及重绑定）作为显著影响回传，避免几百条未受影响的讲述挤占回包预算。
+                // 只把失联与错绑（以及重绑定）作为显著影响回传，并对超长引文裁剪以保护回包预算。
                 if (item.status === "lost" || item.status === "misbound" || item.status === "rebound") {
-                    tellingImpacts.push(item);
+                    const boundedQuote = item.quote.length <= 300 ? item.quote : `${item.quote.slice(0, 299)}…`;
+                    tellingImpacts.push(boundedQuote === item.quote ? item : {...item, quote: boundedQuote});
                 }
             }
         }
@@ -344,19 +526,9 @@ export class ProjectReplaceEngine {
 
         let previewTruncated = false;
         const buildPreviews = (perChapterLimit: number): ReplaceChapterPreview[] =>
-            plannedChapters.map((ch) => {
+            plannedChapters.map((ch, idx) => {
                 if (ch.edits.length > perChapterLimit) previewTruncated = true;
-                const slice = ch.edits.slice(0, perChapterLimit);
-                const edits: ReplaceEditPreview[] = slice.map((e) => ({
-                    hitId: e.hitId,
-                    blockIndex: e.blockIndex,
-                    rawStart: e.rawStart,
-                    rawEnd: e.rawEnd,
-                    beforeText: e.expectedText,
-                    afterText: e.replacement,
-                    beforeSnippet: e.beforeSnippet,
-                    afterSnippet: e.afterSnippet,
-                }));
+                const edits = previewEditsByChapter[idx]!.slice(0, perChapterLimit);
                 return {
                     chapterId: ch.descriptor.chapterId,
                     chapterNumber: ch.descriptor.chapterNumber,
@@ -371,7 +543,7 @@ export class ProjectReplaceEngine {
                 };
             });
 
-        // 自适应收敛预览明细，严守 384 KiB 帧上限，同时项目端完整持有全部 edits。
+        // 自适应收敛预览明细，严守 384 KiB 帧上限，同时项目端 StoredReplacePlan 完整持有全部紧凑 edits。
         let limit = MAX_PREVIEW_EDITS_PER_CHAPTER;
         let output: PrepareReplaceOutput = {
             planId,
@@ -394,22 +566,52 @@ export class ProjectReplaceEngine {
                 chapters: buildPreviews(limit),
             };
         }
+
         if (encodedSearchBytes(output) > SEARCH_BUDGET_BYTES) {
-            // 极端超多章时进一步裁剪章节预览列表至装得下 384 KiB（服务端 StoredReplacePlan 仍保留完整章节）。
-            let chapterSliceLen = Math.max(1, Math.floor(output.chapters.length / 2));
-            while (chapterSliceLen > 1) {
+            // 二分收敛章节预览条数（涵盖 chapterSliceLen = 1 与 0 的边界）。
+            let low = 0;
+            let high = output.chapters.length;
+            let bestChapters: ReadonlyArray<ReplaceChapterPreview> = [];
+            while (low <= high) {
+                const mid = (low + high) >> 1;
                 const candidate: PrepareReplaceOutput = {
                     ...output,
                     previewTruncated: true,
-                    chapters: output.chapters.slice(0, chapterSliceLen),
-                    tellingImpacts: output.tellingImpacts.slice(0, 100),
+                    chapters: output.chapters.slice(0, mid),
                 };
                 if (encodedSearchBytes(candidate) <= SEARCH_BUDGET_BYTES) {
-                    output = candidate;
+                    bestChapters = candidate.chapters;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            output = {
+                ...output,
+                previewTruncated: true,
+                chapters: [...bestChapters],
+            };
+        }
+
+        if (encodedSearchBytes(output) > SEARCH_BUDGET_BYTES) {
+            // 若大量 tellingImpacts 或 entityHints 本身超过 384 KiB，继续对称裁剪直至严格 <= 384 KiB。
+            let impacts: ReadonlyArray<TellingImpactItem> = output.tellingImpacts;
+            let hints: ReadonlyArray<ReplaceEntityHint> = output.entityHints;
+            while (encodedSearchBytes({...output, previewTruncated: true, tellingImpacts: [...impacts], entityHints: [...hints]}) > SEARCH_BUDGET_BYTES) {
+                if (impacts.length > 0) {
+                    impacts = impacts.length === 1 ? [] : impacts.slice(0, Math.floor(impacts.length / 2));
+                } else if (hints.length > 0) {
+                    hints = hints.length === 1 ? [] : hints.slice(0, Math.floor(hints.length / 2));
+                } else {
                     break;
                 }
-                chapterSliceLen = Math.floor(chapterSliceLen / 2);
             }
+            output = {
+                ...output,
+                previewTruncated: true,
+                tellingImpacts: [...impacts],
+                entityHints: [...hints],
+            };
         }
 
         return {ok: true, value: output};
@@ -449,10 +651,10 @@ export class ProjectReplaceEngine {
         }
 
         const excludedChapters = new Set(input.excludedChapterIds ?? []);
-        const excludedHits = new Set(input.excludedHitIds ?? []);
+        const excludedHits = normalizeExcludedHitSet(input.excludedHitIds);
         const selectedChapters: Array<{
             readonly planned: PlannedChapter;
-            readonly edits: ReadonlyArray<PlannedEdit>;
+            readonly edits: ReadonlyArray<StoredPlannedEdit>;
             readonly afterRawText: string;
         }> = [];
 
@@ -526,11 +728,24 @@ export class ProjectReplaceEngine {
         }
 
         if (conflicts.length > 0) {
+            const totalConflicts = conflicts.length;
+            let cappedConflicts = conflicts.slice(0, MAX_PREFLIGHT_CONFLICTS_REPORTED);
+            let truncated = cappedConflicts.length < totalConflicts;
+            const detail = `${String(totalConflicts)} chapter(s) changed since replace plan was prepared`;
+            while (
+                cappedConflicts.length > 1 &&
+                encodedSearchBytes({detail, chapters: cappedConflicts, totalConflicts, truncated: true}) > SEARCH_BUDGET_BYTES
+            ) {
+                truncated = true;
+                cappedConflicts = cappedConflicts.slice(0, Math.floor(cappedConflicts.length / 2));
+            }
             return {
                 ok: false,
                 code: "preflight-conflict",
-                detail: `${String(conflicts.length)} chapter(s) changed since replace plan was prepared`,
-                chapters: conflicts,
+                detail,
+                chapters: cappedConflicts,
+                totalConflicts,
+                truncated,
             };
         }
 
@@ -622,7 +837,7 @@ export class ProjectReplaceEngine {
                   ? "full"
                   : "partial";
 
-        const report: ReplaceExecutionReport = {
+        const rawReport: ReplaceExecutionReport = {
             requestId: input.requestId,
             planId: plan.planId,
             status: !stoppedAtFailure && writtenCount === selectedChapters.length ? "completed" : "partial",
@@ -632,6 +847,7 @@ export class ProjectReplaceEngine {
             totalReplacements,
             chapters: receipts,
         };
+        const report = fitExecutionReportToBudget(rawReport);
 
         // 计划一经执行即消费移除，防止重复拿旧基线计划二次提交；结果留存于 outcomes 表供同 requestId 幂等对账。
         this.#plansByClient.get(consumerId)?.delete(plan.planId);

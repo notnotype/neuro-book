@@ -11,7 +11,7 @@ import {shallowRef} from "vue";
 import type {ShallowRef} from "vue";
 import {Value} from "typebox/value";
 
-import {OPEN_ENTRY_COMMAND} from "nbook/plugins/canon/shared/contracts";
+import {BINDER_DIR, OPEN_ENTRY_COMMAND} from "nbook/plugins/canon/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_PAGE_COMMAND, settleDocumentsForBatch} from "nbook/plugins/editor/shared/contracts";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
@@ -44,6 +44,7 @@ import type {
 } from "../shared/contracts";
 
 const PROJECT_PREFIX = "project://";
+const BINDER_ADDRESS_PREFIX = `project://${BINDER_DIR}`;
 const EDITOR_OPEN_COMMAND = "nbook.editor.open";
 const PLOT_REVEAL_IN_ARRANGE_COMMAND = "nbook.plot.reveal-in-arrange";
 
@@ -75,8 +76,26 @@ function normalizeErrorCode(code: string): string {
 export function createBrowserSearchClient(options: SearchClientOptions): CreatedSearchClient {
     const {remote, bound, documents, files, commands, historyRevert} = options;
     const syncedOverlays = new Map<string, SyncedOverlayRecord>();
-    const preparedAddressesByPlan = new Map<string, ReadonlyArray<string>>();
+    const preparedTargetsByPlan = new Map<
+        string,
+        | {readonly kind: "exact"; readonly chapters: ReadonlyArray<{readonly chapterId: string; readonly address: string}>}
+        | {readonly kind: "binder-prefix"}
+    >();
+    const unrecordedPathsByGroup = new Map<string, ReadonlyArray<string>>();
     const hasSession = shallowRef(false);
+
+    const rememberReportUnrecorded = (report: ReplaceExecutionReport | null): void => {
+        if (report === null || report.historyGroupId === null) return;
+        const unrecorded = report.chapters
+            .filter((ch) => ch.status === "written" && !ch.ledgerRecorded)
+            .map((ch) => ch.path);
+        if (unrecorded.length === 0 && report.revertibility !== "partial") return;
+        if (unrecordedPathsByGroup.size >= 128) {
+            const oldest = unrecordedPathsByGroup.keys().next().value;
+            if (oldest !== undefined) unrecordedPathsByGroup.delete(oldest);
+        }
+        unrecordedPathsByGroup.set(report.historyGroupId, unrecorded);
+    };
 
     let sessionState: SearchSessionSnapshot = {
         open: false,
@@ -306,48 +325,33 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
             if (encodedSearchBytes(input) > SEARCH_BUDGET_BYTES) {
                 return {ok: false, code: "too-large", detail: "prepareReplace input exceeds 384 KiB budget"};
             }
-            // 先保存本窗口打开且需要结算的作品文档，确保替换计划对齐最新磁盘基线。
-            if (documents !== null) {
-                const affected = documents.affected([PROJECT_PREFIX]);
-                if (affected.length > 0) {
-                    const saved = await documents.save(affected.map((item) => item.address));
-                    const failed = saved.filter((item) => !item.ok).map((item) => item.address);
-                    if (failed.length > 0) {
-                        return {
-                            ok: false,
-                            code: "documents-blocked",
-                            detail: "Open documents have unsaved or conflicting changes",
-                            blockedDocuments: failed,
-                        };
-                    }
-                    const stillBlocked = documents.affected([PROJECT_PREFIX]).filter(
-                        (doc) => doc.state === "unresolved" || doc.state === "unrepresentable" || doc.state === "conflict",
-                    );
-                    if (stillBlocked.length > 0) {
-                        return {
-                            ok: false,
-                            code: "documents-blocked",
-                            detail: "Open documents have unsettled edits",
-                            blockedDocuments: stillBlocked.map((d) => d.address),
-                        };
-                    }
-                    await syncDirtySnapshots();
-                }
-            }
+            // 仅将本窗口打开文档的脏稿与未结算状态同步至项目端预演，不强制写盘，避免无关废稿冲突拦死预演或取消预演仍误存其他草稿。
+            const synced = await syncDirtySnapshots();
+            if (!synced.ok) return synced;
 
             const res = await remote.prepareReplace(input);
             if (!res.ok) {
-                const detail = (res.detail as {detail?: string} | undefined)?.detail ?? res.code;
-                return {ok: false, code: normalizeErrorCode(res.code), detail};
+                const rawDetail = res.detail as {detail?: string; blockedDocuments?: ReadonlyArray<string>} | undefined;
+                return {
+                    ok: false,
+                    code: normalizeErrorCode(res.code),
+                    detail: rawDetail?.detail ?? res.code,
+                    ...(rawDetail?.blockedDocuments === undefined ? {} : {blockedDocuments: rawDetail.blockedDocuments}),
+                };
             }
-            if (preparedAddressesByPlan.size >= 32) {
-                const firstKey = preparedAddressesByPlan.keys().next().value;
-                if (firstKey !== undefined) preparedAddressesByPlan.delete(firstKey);
+            if (preparedTargetsByPlan.size >= 32) {
+                const firstKey = preparedTargetsByPlan.keys().next().value;
+                if (firstKey !== undefined) preparedTargetsByPlan.delete(firstKey);
             }
-            // 若章节预览未截断则精确记住目标地址集，截断时对整个 project:// 前缀执行三遍收敛。
-            preparedAddressesByPlan.set(
+            // 章节列表完整时仅结算实际涉及且未在执行时豁免的正文章节地址；超千章导致章节列表截断时也仅收敛活页夹目录，不触碰活页夹外文档。
+            preparedTargetsByPlan.set(
                 res.value.planId,
-                res.value.previewTruncated ? [PROJECT_PREFIX] : res.value.chapters.map((ch) => ch.address),
+                res.value.chapters.length === res.value.totalChapters
+                    ? {
+                          kind: "exact",
+                          chapters: res.value.chapters.map((ch) => ({chapterId: ch.chapterId, address: ch.address})),
+                      }
+                    : {kind: "binder-prefix"},
             );
             return {ok: true, value: res.value};
         },
@@ -358,8 +362,16 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
                 return {ok: false, code: "too-large", detail: "executeReplace input exceeds 384 KiB budget"};
             }
 
-            const settleTargets = preparedAddressesByPlan.get(input.planId) ?? [PROJECT_PREFIX];
-            const settled = await settleDocumentsForBatch(documents, settleTargets);
+            const targetSpec = preparedTargetsByPlan.get(input.planId);
+            const excludedSet = new Set(input.excludedChapterIds ?? []);
+            const settleTargets = targetSpec === undefined
+                ? [BINDER_ADDRESS_PREFIX]
+                : targetSpec.kind === "binder-prefix"
+                  ? [BINDER_ADDRESS_PREFIX]
+                  : targetSpec.chapters.filter((ch) => !excludedSet.has(ch.chapterId)).map((ch) => ch.address);
+            const settled = settleTargets.length === 0
+                ? {ok: true as const, lease: null}
+                : await settleDocumentsForBatch(documents, settleTargets);
             if (!settled.ok) {
                 return {
                     ok: false,
@@ -381,7 +393,8 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
                         ...(rawDetail?.chapters === undefined ? {} : {conflictChapters: rawDetail.chapters}),
                     };
                 }
-                preparedAddressesByPlan.delete(input.planId);
+                preparedTargetsByPlan.delete(input.planId);
+                rememberReportUnrecorded(res.value);
                 updateSession({lastHistoryGroupId: res.value.historyGroupId});
                 return {ok: true, value: res.value};
             } finally {
@@ -394,12 +407,42 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
             if (!bound) return {ok: false, code: "unavailable", detail: "Window is not bound to a project"};
             const res = await remote.replaceOutcome({requestId});
             if (!res.ok) return {ok: false, code: normalizeErrorCode(res.code), detail: res.code};
+            rememberReportUnrecorded(res.value.report);
             return {ok: true, value: res.value.report};
         },
 
         revertReplaceGroup: async (historyGroupId: string, callOptions?: RevertCallOptions): Promise<RevertOutcome> => {
             if (historyRevert === null) return {status: "failed", code: "history-unavailable"};
-            return historyRevert.revert({groups: [historyGroupId]}, callOptions);
+            const outcome = await historyRevert.revert({groups: [historyGroupId]}, callOptions);
+            const unrecorded = unrecordedPathsByGroup.get(historyGroupId);
+            if (unrecorded === undefined || unrecorded.length === 0) {
+                return outcome;
+            }
+            if (outcome.status === "reverted" || outcome.status === "partial" || outcome.status === "nothing") {
+                const existingPaths = new Set(outcome.files.map((item) => item.path));
+                const missingLedgerFiles = unrecorded
+                    .filter((path) => !existingPaths.has(path))
+                    .map((path) => ({path, result: "unavailable" as const}));
+                const mergedFiles = [...outcome.files, ...missingLedgerFiles];
+                if (outcome.status === "reverted") {
+                    return {
+                        status: "partial",
+                        ...(outcome.group === undefined ? {} : {group: outcome.group}),
+                        files: mergedFiles,
+                    };
+                }
+                if (outcome.status === "nothing" && missingLedgerFiles.length > 0) {
+                    return {
+                        status: "blocked",
+                        files: mergedFiles,
+                    };
+                }
+                return {
+                    ...outcome,
+                    files: mergedFiles,
+                };
+            }
+            return outcome;
         },
 
         session: () => sessionState,

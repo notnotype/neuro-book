@@ -37,7 +37,7 @@ owners:
 
 - **贡献点 `search.providers`**（拥有者：`nbook.search` 项目入口；`idPrefix: "plugin"`，`implementation: "required"`）：
   - 声明：`{domain: string, title?: Text, icon: string, order: number, replaceable?: boolean, visibility?: "all" | "human-only"}`；未写 `title` 时补约定键 `searchProviders.<本地 id>.title`。
-  - 实现：`{search(request, context, signal): Promise<SearchProviderResult>, readContext?(hitIds, context, signal): Promise<ReadonlyArray<SearchHitContext>>}`，其中 `context` 为宿主签发的 `SearchExecutionContext`（`{audience: "human"}` 或 `{audience: "agent", viewToken?: string, until?: ReadPosition}`）。
+  - 实现：`{search(request, context, signal): Promise<SearchProviderResult>, readContext?(hitIds, context, signal): Promise<ReadonlyArray<SearchHitContext>>}`，其中 `context` 为宿主签发的 `SearchExecutionContext`（`{audience: "human", consumerId?: string}` 或 `{audience: "agent", viewToken?: string, until?: ReadPosition}`，`consumerId` 由项目宿主按远程连接注入以隔离多窗口并发脏稿视角）。
 - **远程服务 `nbook.search/project`**（版本 `1`，提供方：`project`，允许调用方：`["browser"]`）：
   - `providers({})`（读）：列出当前项目已激活的搜索域声明。
   - `syncDirty({upserts, removals, clear?})`（写）：增量更新或清空当前浏览器客户端在项目实例上的整章脏稿覆盖表。
@@ -95,7 +95,8 @@ owners:
 
 ### 安全逐章条件替换、讲述预检与撤回衔接
 
-14. **固定替换计划与防注入拼接**：`prepareReplace` 仅对 `writing.chapters` 中属于 `binder.xml`、`replaceable === true` 且不在排除集内的命中生成项目端留存的 `ReplacePlan`（有界缓存、绑定发起客户端实例）：
+14. **固定替换计划、统一豁免锚点与防注入拼接**：`prepareReplace` 先同步当前窗口脏稿快照（不提前强制写盘未确认草稿，无关未编排文档冲突不阻塞预演），仅对 `writing.chapters` 中属于 `binder.xml`、`replaceable === true` 且不在排除集内的命中分片生成项目端留存的 `ReplacePlan`（有界缓存、绑定发起客户端实例、响应 `AbortSignal` 取消，单计划可替换总处数上限 `50,000`）：
+    - `query` 返回的可替换正文章节命中在 `meta.replaceHitId` 中携带与 `ReplaceEditPreview.hitId` 一致的 `rp:<chapterId>:<rawStart>:<rawEnd>` 锚点，且 `prepareReplace` / `executeReplace` 的 `excludedHitIds` 同时兼容 `rp:...` 与 `query` 产出的 `ch:...` 命中标识（即使单章超过每章 40 条预览上限也能逐处豁免）；
     - 字面模式下替换词按原样纯文本插入，**不解析** `$1`、`$&`、`$$` 等任何特殊替换符；正则模式下仅展开 `$1`..`$9`、`$&`、`$$`，未参与匹配的捕获组展开为空串；
     - 同一章多处替换在原始文件内容上按严格升序非重叠 `[rawStart, rawEnd)` 单遍分段拼接一次，绝不在替换后文本上二次扫描；单章生成后经 JSON 编码超过 `TEXT_BUDGET_BYTES` 时在预演阶段直接拒绝（`output-too-large`）；
     - 同时交回查询词在 `nb-canon` 中命中的未删除设定条目候选 `entityHints`（区分命中主名与命中别名，供界面显示直达设定卡提醒，不自动改写世界日志）。
@@ -109,9 +110,9 @@ owners:
     - 先核查 `nbook.history` 账本可用性：账本未接管（`available === false`）时拒绝执行并返回 `history-unavailable`；
     - 对选集中全部目标章节重读当前磁盘字节与 `baseline`，核对 `baseline.hash === expectedBaselineHash` 且每处 `[rawStart, rawEnd)` 原文切片与 `expectedText` 完全一致；**任一章不符即整批拒绝（`preflight-conflict`），零文件写入**；
     - 预检全部通过后，在单个 `WorkspaceFiles.group({title})` 内按阅读序逐章调用 `scoped.write(address, afterText, {expect: {hash: expectedBaselineHash}})`（每章只写一次，不调自动重算的 `update`）；遇到首个写入失败或并发冲突立即停止后续章节写入；
-    - 写入循环结束后，立即向 `nbook.history` 查询 `group.id` 下已记录的条目路径集合，与本次实际写盘成功的章节路径逐一核对，生成逐章收据 `{chapterId, address, path, status: "written" | "conflict" | "failed" | "skipped", ledgerRecorded: boolean}` 及整批可撤回性 `revertibility: "full" | "partial" | "unavailable"`。
-18. **按组撤回与冲突子集部分撤回**：对已产生 `historyGroupId` 的替换批次，浏览器经 [`workspace.history`](../workspace/history.md) 的 `historyRevertKey.revert({groups: [historyGroupId]}, {skipConflicts})` 撤回：
-    - 支持单组超过 `1,000` 章的整组撤回；
+    - 写入循环结束后，立即向 `nbook.history` 查询 `group.id` 下已记录的条目路径集合，与本次实际写盘成功的章节路径逐一核对，生成逐章收据 `{chapterId, address, path, status: "written" | "conflict" | "failed" | "skipped", ledgerRecorded: boolean}` 及整批可撤回性 `revertibility: "full" | "partial" | "unavailable"`；超多章替换回包超出 `384 KiB` 时自动优先保留全部异常与未入账收据、截断常规成功收据并标 `receiptsTruncated: true`。
+18. **按组撤回与冲突/漏记子集部分撤回**：对已产生 `historyGroupId` 的替换批次，浏览器经 [`workspace.history`](../workspace/history.md) 的 `historyRevertKey.revert({groups: [historyGroupId]}, {skipConflicts})` 撤回：
+    - 支持单组超过 `1,000` 章的整组撤回；若本会话已知该组存在账本漏记章节（`revertibility: "partial"`），`revertReplaceGroup` 自动将漏记章节以 `unavailable` 合入返回清单并将全组 `"reverted"` 状态降级为 `"partial"`，防止假性全撤；
     - 作者后续在某章其他非相邻行新增或修改的内容经按行三方合并完整保留；
     - 默认（`skipConflicts` 未开启）遇任一章同段/相邻行后续手改冲突时返回 `status: "blocked"` 与冲突文件清单、零写入；作者显式指定 `skipConflicts: true` 时，跳过冲突/缺失章节（保留磁盘现状与未撤回账本状态），将无冲突的其余章节撤回并返回 `status: "partial"`。
 19. **编辑器命中定位与无框 `F3`/`Esc` 接力**：通过 `searchClientKey.openTarget` 打开文档目标时，向 `nbook.editor.open` 传入 `mode: "permanent"` 与结构化 `revealHit: {rawStart, rawEnd, matchedText, matchCase}`（其中 `matchedText` 为本次命中的实际可见字面文本，不传正则原串）；源码编辑器选中对应行列区间并居中滚动，富文本编辑器映射至对应块内选区、滚至视口 `35%` 处并点亮 `MarkdownFind` 命中装饰而不弹出右上角查找框，此时在正文中按 `F3` / `Shift+F3` 可继续步进章内同类命中、按 `Escape` 清除查找装饰（[`workbench.editor`](../workbench/editor.md) 输出 81、82）。
@@ -145,12 +146,13 @@ owners:
 3. `stale-cursor`：分页游标对应的查询参数、章序指纹或脏稿覆盖版本已过期；调用方丢弃旧游标重新发起首屏查询。
 4. `too-large`：单次 `syncDirty`、`query`、`prepareReplace` 或 `executeReplace` 的输入载荷超过 `384 KiB`（或单份脏稿超过 `TEXT_BUDGET_BYTES`）；请求在边界直接拒绝，连接保持不断开。
 5. `output-too-large`：替换后某章全文经 JSON 编码将超过 `TEXT_BUDGET_BYTES`；在 `prepareReplace` 或预检阶段零写入拒绝。
-6. `plan-not-found`：`planId` 不存在、已过期淘汰或不属于当前客户端会话；调用方重新调用 `prepareReplace` 生成最新计划并请作者确认。
-7. `empty-selection`：豁免后没有任何可执行的正文章节替换项；零写入返回。
-8. `documents-blocked`：浏览器端三遍 `save → begin → affected` 结算未收敛，或受影响打开文档存在保存失败、`unresolved`、`unrepresentable`、`conflict`；零写入返回受阻文档地址列表。
-9. `history-unavailable`：当前项目实例未接管改动账本（如另一进程持有账本锁）；为保证批量替换可核账撤回，默认 fail-closed 拒绝执行批量替换。
-10. `preflight-conflict`：执行前全量重读发现至少一章磁盘基线哈希或源码切片已与 `ReplacePlan` 不一致（或目标文件缺失/不可写）；**零文件写入**，返回冲突章节列表供刷新预演。
-11. `partial-write`：预检通过后在逐章条件写中途某章因并发抢写或系统 I/O 返回失败；立即停发后续章节，返回逐章写入与账本到账收据及已生成 `historyGroupId`，调用方可对已记账章节一键撤回。
+6. `too-many-edits`：单份替换计划命中的可替换总处数超过 `50,000` 处；零写入拒绝并提示缩小范围或细化查询词。
+7. `plan-not-found`：`planId` 不存在、已过期淘汰或不属于当前客户端会话；调用方重新调用 `prepareReplace` 生成最新计划并请作者确认。
+8. `empty-selection`：豁免后没有任何可执行的正文章节替换项；零写入返回。
+9. `documents-blocked`：目标正文章节在预演时存在编辑器冲突/未裁决状态，或浏览器端执行替换前三遍 `save → begin → affected` 结算未收敛、保存失败；零写入返回受阻文档地址列表。
+10. `history-unavailable`：当前项目实例未接管改动账本（如另一进程持有账本锁）；为保证批量替换可核账撤回，默认 fail-closed 拒绝执行批量替换。
+11. `preflight-conflict`：执行前全量重读发现至少一章磁盘基线哈希或源码切片已与 `ReplacePlan` 不一致（或目标文件缺失/不可写）；**零文件写入**，返回冲突章节列表供刷新预演。
+12. `partial-write`：预检通过后在逐章条件写中途某章因并发抢写或系统 I/O 返回失败；立即停发后续章节，返回逐章写入与账本到账收据及已生成 `historyGroupId`，调用方可对已记账章节一键撤回。
 
 ## 边界与兼容
 

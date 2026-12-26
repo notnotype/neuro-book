@@ -34,6 +34,7 @@ import {
     CHAPTERS_SEARCH_PROVIDER_ID,
     compileSearchMatcher,
     foldText1To1,
+    formatReplaceHitId,
     matchesQuoteMode,
     parseParagraphQuotes,
     SEARCH_CHAPTER_COUNT_CAP,
@@ -392,21 +393,105 @@ function decodeCursor(raw: string): ChaptersCursorPosition | null {
     }
 }
 
+interface ParsedChapterHitId {
+    readonly fingerprint: string;
+    readonly unitIndex: number;
+    readonly unitKey: string | null;
+    readonly blockIndex: number;
+    readonly visibleStart: number;
+    readonly visibleEnd: number;
+    readonly rawStart: number | null;
+    readonly rawEnd: number | null;
+}
+
+function parseChapterHitId(hitId: string): ParsedChapterHitId | null {
+    const parts = hitId.split(":");
+    if (parts[0] !== "ch") return null;
+    // 现行 9 段编码：`ch:<fp>:<uIdx>:<encodedUnitKey>:<bIdx>:<vStart>:<vEnd>:<rawStart>:<rawEnd>`
+    if (parts.length === 9) {
+        const unitIndex = Number(parts[2]);
+        const blockIndex = Number(parts[4]);
+        const visibleStart = Number(parts[5]);
+        const visibleEnd = Number(parts[6]);
+        const rawStart = Number(parts[7]);
+        const rawEnd = Number(parts[8]);
+        if (
+            !Number.isInteger(unitIndex) ||
+            !Number.isInteger(blockIndex) ||
+            !Number.isInteger(visibleStart) ||
+            !Number.isInteger(visibleEnd) ||
+            !Number.isInteger(rawStart) ||
+            !Number.isInteger(rawEnd)
+        ) {
+            return null;
+        }
+        let unitKey: string | null = null;
+        try {
+            unitKey = decodeURIComponent(parts[3]!);
+        } catch {
+            return null;
+        }
+        return {
+            fingerprint: parts[1]!,
+            unitIndex,
+            unitKey,
+            blockIndex,
+            visibleStart,
+            visibleEnd,
+            rawStart,
+            rawEnd,
+        };
+    }
+    // 兼容 6 段编码：`ch:<fp>:<uIdx>:<bIdx>:<vStart>:<vEnd>`
+    if (parts.length === 6) {
+        const unitIndex = Number(parts[2]);
+        const blockIndex = Number(parts[3]);
+        const visibleStart = Number(parts[4]);
+        const visibleEnd = Number(parts[5]);
+        if (
+            !Number.isInteger(unitIndex) ||
+            !Number.isInteger(blockIndex) ||
+            !Number.isInteger(visibleStart) ||
+            !Number.isInteger(visibleEnd)
+        ) {
+            return null;
+        }
+        return {
+            fingerprint: parts[1]!,
+            unitIndex,
+            unitKey: null,
+            blockIndex,
+            visibleStart,
+            visibleEnd,
+            rawStart: null,
+            rawEnd: null,
+        };
+    }
+    return null;
+}
+
+/** 将 `query` 返回的 `ch:...` 命中 ID 换算为统一的 `rp:<chapterId>:<rawStart>:<rawEnd>` 豁免锚点。 */
+export function toReplaceHitIdFromAnyHitId(hitId: string): string | null {
+    if (hitId.startsWith("rp:")) return hitId;
+    const parsed = parseChapterHitId(hitId);
+    if (parsed === null || parsed.unitKey === null || !parsed.unitKey.startsWith("b:")) return null;
+    if (parsed.rawStart === null || parsed.rawEnd === null) return null;
+    const chapterId = parsed.unitKey.slice(2);
+    if (chapterId.length === 0) return null;
+    return formatReplaceHitId(chapterId, parsed.rawStart, parsed.rawEnd);
+}
+
 /** 调整当页裁剪后的续查游标（供宿主出站字节预算缩减条数时生成精确的下一页起点）。 */
 export function cursorAfterChapterHit(hit: SearchHit, currentCursor: string | null): string | null {
-    // hitId 编码：`ch:<fingerprint>:<unitIndex>:<blockIndex>:<visibleStart>:<visibleEnd>`
-    const parts = hit.hitId.split(":");
-    if (parts.length !== 6 || parts[0] !== "ch") return currentCursor;
-    const fingerprint = parts[1]!;
-    const unitIndex = Number(parts[2]);
-    const blockIndex = Number(parts[3]);
-    const visibleStart = Number(parts[4]);
-    const visibleEnd = Number(parts[5]);
-    if (!Number.isInteger(unitIndex) || !Number.isInteger(blockIndex) || !Number.isInteger(visibleStart) || !Number.isInteger(visibleEnd)) {
-        return currentCursor;
-    }
-    const nextOffset = visibleEnd > visibleStart ? visibleEnd : visibleStart + 1;
-    return encodeCursor({fingerprint, unitIndex, blockIndex, visibleOffset: nextOffset});
+    const parsed = parseChapterHitId(hit.hitId);
+    if (parsed === null) return currentCursor;
+    const nextOffset = parsed.visibleEnd > parsed.visibleStart ? parsed.visibleEnd : parsed.visibleStart + 1;
+    return encodeCursor({
+        fingerprint: parsed.fingerprint,
+        unitIndex: parsed.unitIndex,
+        blockIndex: parsed.blockIndex,
+        visibleOffset: nextOffset,
+    });
 }
 
 export class ProjectChaptersSearchIndex {
@@ -680,6 +765,35 @@ export class ProjectChaptersSearchIndex {
         };
         this.#layoutDirty = false;
         return this.#layout;
+    }
+
+    /** 已知最新磁盘字节与基线哈希时复用或更新缓存的编译散文单元，避免重复词法提取与折叠。 */
+    getOrCompileDiskUnit(path: string, baselineHash: string, rawText: string): CompiledProseUnit {
+        if (!this.#dirtyPaths.has(path)) {
+            const cached = this.#diskCache.get(path);
+            if (cached !== undefined && cached.baselineHash === baselineHash) {
+                return cached;
+            }
+        }
+        this.#dirtyPaths.delete(path);
+        const compiled = createCompiledProseUnit(rawText, baselineHash, this.#dialects());
+        this.#diskCache.set(path, compiled);
+        return compiled;
+    }
+
+    /** 读取指定浏览器客户端对某地址登记的脏稿覆盖记录（用于替换预演按窗口脏稿对齐或识别未结算文档）。 */
+    inspectClientOverlay(
+        consumerId: string | null,
+        address: string,
+    ): {readonly state: DirtySnapshotItem["state"]; readonly baselineHash: string | null; readonly compiled: CompiledProseUnit | null} | null {
+        if (consumerId === null) return null;
+        const entry = this.#overlays.get(consumerId)?.entries.get(address);
+        if (entry === undefined) return null;
+        return {
+            state: entry.state,
+            baselineHash: entry.baselineHash,
+            compiled: entry.compiled,
+        };
     }
 
     /** 读取指定磁盘路径的编译散文单元（命中内存缓存时零 I/O）。 */
@@ -1048,35 +1162,25 @@ export class ProjectChaptersSearchIndex {
         const out: SearchHitContext[] = [];
 
         for (const hitId of hitIds) {
-            const parts = hitId.split(":");
-            if (parts.length !== 6 || parts[0] !== "ch") continue;
-            const unitIndex = Number(parts[2]);
-            const blockIndex = Number(parts[3]);
-            const visibleStart = Number(parts[4]);
-            const visibleEnd = Number(parts[5]);
-            if (
-                !Number.isInteger(unitIndex) ||
-                !Number.isInteger(blockIndex) ||
-                !Number.isInteger(visibleStart) ||
-                !Number.isInteger(visibleEnd)
-            ) {
-                continue;
-            }
-            const descriptor = orderedUnits[unitIndex];
+            const parsed = parseChapterHitId(hitId);
+            if (parsed === null) continue;
+            const descriptor = parsed.unitKey !== null
+                ? layout.byUnitKey.get(parsed.unitKey)
+                : orderedUnits[parsed.unitIndex];
             if (descriptor === undefined) continue;
             const resolved = await this.resolveEffectiveUnit(descriptor, consumerId);
             if (resolved.unit === null) continue;
             const blocks = resolved.unit.prose.blocks;
-            const block = blocks[blockIndex];
+            const block = blocks[parsed.blockIndex];
             if (block === undefined) continue;
             out.push(
                 buildThreeParagraphContext(
                     hitId,
-                    blockIndex > 0 ? blocks[blockIndex - 1]!.visibleText : null,
+                    parsed.blockIndex > 0 ? blocks[parsed.blockIndex - 1]!.visibleText : null,
                     block.visibleText,
-                    blockIndex + 1 < blocks.length ? blocks[blockIndex + 1]!.visibleText : null,
-                    visibleStart,
-                    visibleEnd,
+                    parsed.blockIndex + 1 < blocks.length ? blocks[parsed.blockIndex + 1]!.visibleText : null,
+                    parsed.visibleStart,
+                    parsed.visibleEnd,
                 ),
             );
         }
@@ -1209,7 +1313,20 @@ export class ProjectChaptersSearchIndex {
         }
 
         const bounded = buildBoundedSnippet(block.visibleText, visibleStart, visibleEnd);
-        const hitId = `ch:${fingerprint}:${String(unitIndex)}:${String(block.index)}:${String(visibleStart)}:${String(visibleEnd)}`;
+        const hitId = [
+            "ch",
+            fingerprint,
+            String(unitIndex),
+            encodeURIComponent(descriptor.unitKey),
+            String(block.index),
+            String(visibleStart),
+            String(visibleEnd),
+            String(rawSpan.rawStart),
+            String(rawSpan.rawEnd),
+        ].join(":");
+        const replaceHitId = descriptor.kind === "binder" && replaceable
+            ? formatReplaceHitId(descriptor.chapterId, rawSpan.rawStart, rawSpan.rawEnd)
+            : undefined;
         const address = descriptor.address!;
         const path = descriptor.path!;
         const title = descriptor.kind === "binder"
@@ -1252,6 +1369,7 @@ export class ProjectChaptersSearchIndex {
                 rawEnd: rawSpan.rawEnd,
                 matchedText,
                 dirty,
+                ...(replaceHitId === undefined ? {} : {replaceHitId}),
                 ...(nonReplaceableReason === undefined ? {} : {nonReplaceableReason}),
             },
         };

@@ -29,7 +29,7 @@ import {createDocumentStore} from "nbook/plugins/editor/web/documents/store";
 import type {DocumentStore, TextDocument} from "nbook/plugins/editor/web/documents/store";
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
-import {filesScene} from "nbook/plugins/files/testing/scene";
+import {extraWindow, filesScene} from "nbook/plugins/files/testing/scene";
 import type {Layout, Scene} from "nbook/plugins/files/testing/scene";
 import {historyProjectPlugin} from "nbook/plugins/history/backend/plugin";
 import {descriptor as historyDescriptor} from "nbook/plugins/history/plugin";
@@ -686,5 +686,332 @@ describe("Spec search.book 多域检索、脏稿零命中覆盖与扩展隔离",
             }
         }
         expect(encodedSearchBytes(allRes.value)).toBeLessThanOrEqual(SEARCH_BUDGET_BYTES);
+    });
+
+    it("M-01 回归：四域混合跨页分批（正文 + 设定 + 剧情 + 第三方不透明游标域）在配额边界绝不覆盖 nextCursor，完整无损翻取全部命中", async () => {
+        // 第 4 个搜索域使用非数字不透明游标（opaque_batch_2 / opaque_batch_3），共 45 条命中。
+        const opaqueItems = Array.from({length: 45}, (_, idx) => ({
+            hitId: `custom:opaque:${String(idx + 1)}`,
+            providerId: "x.paged.opaque",
+            domain: "custom.opaque",
+            title: `外部词条 #${String(idx + 1)}`,
+            snippet: `外部参考记录第 ${String(idx + 1)} 条：玄铁令`,
+            matchRanges: [{start: 14, end: 17}],
+            replaceable: false,
+            target: {kind: "page" as const, pageId: "nbook.search.page"},
+            meta: {kind: "custom" as const},
+        }));
+
+        const pagedCustomPlugin: PluginDefinition = {
+            id: "x.paged",
+            entries: [defineEntry({
+                id: "project",
+                location: "project",
+                activationEvents: ["onStartup"],
+                contributions: [{
+                    capability: SEARCH_PROVIDERS_POINT,
+                    id: "x.paged.opaque",
+                    declaration: {
+                        domain: "custom.opaque",
+                        title: "外部不透明游标源",
+                        icon: "i-lucide-database",
+                        order: 40,
+                    } satisfies WrittenSearchProviderDeclaration,
+                }],
+                activate: () => {
+                    const impl: SearchProviderImplementation = {
+                        search: async (req) => {
+                            const start = req.cursor === undefined
+                                ? 0
+                                : req.cursor === "opaque_after_20"
+                                  ? 20
+                                  : req.cursor === "opaque_after_40"
+                                    ? 40
+                                    : Number(req.cursor.replace("opaque_idx_", ""));
+                            // 模拟每次最多返回 20 条并使用自定义非数字游标令牌。
+                            const batchSize = Math.min(20, req.limit ?? 100);
+                            const slice = opaqueItems.slice(start, start + batchSize);
+                            const nextEnd = start + slice.length;
+                            const nextCursor = nextEnd >= opaqueItems.length
+                                ? null
+                                : nextEnd === 20
+                                  ? "opaque_after_20"
+                                  : nextEnd === 40
+                                    ? "opaque_after_40"
+                                    : `opaque_idx_${String(nextEnd)}`;
+                            return {
+                                hits: slice,
+                                totalHits: opaqueItems.length,
+                                nextCursor,
+                            };
+                        },
+                    };
+                    return {contributions: {[SEARCH_PROVIDERS_POINT]: {"x.paged.opaque": impl}}};
+                },
+            })],
+        };
+
+        // 构造正文 130 处命中（跨 2 章：第 1 章 60 处、第 2 章 70 处）。
+        const ch1 = Array.from({length: 60}, (_, idx) => `第1章第${String(idx + 1)}段：玄铁令现世。`).join("\n\n");
+        const ch2 = Array.from({length: 70}, (_, idx) => `第2章第${String(idx + 1)}段：玄铁令争锋。`).join("\n\n");
+        const world = await createSearchWorld(
+            {
+                "manuscripts.binder/binder.xml": "<binder><chapter id=\"1\"/><chapter id=\"2\"/></binder>",
+                "manuscripts.binder/00001-第一章.md": ch1,
+                "manuscripts.binder/00002-第二章.md": ch2,
+            },
+            [pagedCustomPlugin],
+        );
+
+        // 写入 50 个命中“玄铁令”的设定条目（不足单域 100 条上限，rawNextCursor 为 null，复现原先覆盖 anyHasMore=false 的精确场景）
+        // 与 35 个命中“玄铁令”的剧情变更拍点。
+        const st = await world.canon.call("status", {});
+        if (!st.ok) throw new Error("canon status failed");
+        const puts = [];
+        for (let i = 1; i <= 50; i += 1) {
+            puts.push({
+                ref: {kind: "entry" as const, id: `tmp:e${String(i)}`},
+                after: drafts.person(`tmp:e${String(i)}`, `玄铁令主${String(i)}`, {
+                    appears: {kind: "initial"},
+                    init: {name: `玄铁令主${String(i)}`, aliases: [], summary: "持令者", text: [], data: {}},
+                }),
+            });
+        }
+        for (let i = 1; i <= 35; i += 1) {
+            puts.push({
+                ref: {kind: "change" as const, id: `tmp:b${String(i)}`},
+                after: drafts.change(`tmp:b${String(i)}`, {kind: "chapter", chapter: "1", key: i}, {
+                    text: `玄铁令第${String(i)}次异动`,
+                    nature: "event",
+                    booked: true,
+                }),
+            });
+        }
+        expect((await world.canon.publish({
+            requestId: "seed-m01-paged",
+            by: {kind: "author"},
+            what: "edit",
+            title: "建 50 条设定与 35 条拍点",
+            baseVersion: st.value.version,
+            puts,
+        })).ok).toBe(true);
+
+        // 1. 先验证第 1 章单独只有 60 条正文 + 50 条设定时（limit: 100）：第 1 页返回 60 正文 + 40 设定 = 100 条，nextCursor 绝不为 null！
+        const scopedPage1 = await world.search.query({
+            query: "玄铁令",
+            domains: [SEARCH_DOMAIN_CHAPTERS, SEARCH_DOMAIN_ENTITIES],
+            scope: {aroundChapter: {chapterId: "1", radius: 0}},
+            limit: 100,
+        });
+        expect(scopedPage1.ok).toBe(true);
+        if (!scopedPage1.ok) return;
+        expect(scopedPage1.value.hits).toHaveLength(100);
+        expect(scopedPage1.value.nextCursor).not.toBeNull();
+
+        const scopedPage2 = await world.search.query({
+            query: "玄铁令",
+            domains: [SEARCH_DOMAIN_CHAPTERS, SEARCH_DOMAIN_ENTITIES],
+            scope: {aroundChapter: {chapterId: "1", radius: 0}},
+            limit: 100,
+            cursor: scopedPage1.value.nextCursor!,
+        });
+        expect(scopedPage2.ok).toBe(true);
+        if (!scopedPage2.ok) return;
+        expect(scopedPage2.value.hits).toHaveLength(10);
+        expect(scopedPage2.value.nextCursor).toBeNull();
+
+        // 2. 全四域翻页（130 正文 + 50 设定 + 35 拍点 + 45 第三方 = 260 条），使用交错页大小（75 → 75 → 40 → 100）拉取到底：
+        const collected: string[] = [];
+        const byDomain = new Map<string, number>();
+        const pageSizes = [75, 75, 40, 100];
+        let cursor: string | undefined;
+        let step = 0;
+
+        for (;;) {
+            const limit = pageSizes[Math.min(step, pageSizes.length - 1)]!;
+            const page = await world.search.query({
+                query: "玄铁令",
+                limit,
+                ...(cursor === undefined ? {} : {cursor}),
+            });
+            expect(page.ok).toBe(true);
+            if (!page.ok) return;
+            expect(page.value.hits.length).toBeGreaterThan(0);
+            for (const hit of page.value.hits) {
+                collected.push(hit.hitId);
+                byDomain.set(hit.domain, (byDomain.get(hit.domain) ?? 0) + 1);
+            }
+            if (page.value.nextCursor === null) break;
+            cursor = page.value.nextCursor;
+            step += 1;
+            if (step > 20) throw new Error("Pagination did not terminate");
+        }
+
+        // 零丢条、零重复，四域总计精确等于 130 + 50 + 35 + 45 = 260 条！
+        expect(new Set(collected).size).toBe(260);
+        expect(collected).toHaveLength(260);
+        expect(byDomain.get(SEARCH_DOMAIN_CHAPTERS)).toBe(130);
+        expect(byDomain.get(SEARCH_DOMAIN_ENTITIES)).toBe(50);
+        expect(byDomain.get(SEARCH_DOMAIN_BEATS)).toBe(35);
+        expect(byDomain.get("custom.opaque")).toBe(45);
+    });
+
+    it("M-04 回归：多浏览器窗口并发 query 与 readContext 乱序完成时严格隔离各自脏稿视角，绝不串读或残留窗口身份", async () => {
+        // 构造 order: 5（排在 chapters order: 10 之前）的可控门闩搜索域，使 readContext 与 query 在跨 await 期间精确发生 w1/w2 交错与乱序结束。
+        const searchWaiters: Array<() => void> = [];
+        const contextWaiters: Array<() => void> = [];
+
+        const barrierProviderPlugin: PluginDefinition = {
+            id: "x.barrier",
+            entries: [defineEntry({
+                id: "project",
+                location: "project",
+                activationEvents: ["onStartup"],
+                contributions: [{
+                    capability: SEARCH_PROVIDERS_POINT,
+                    id: "x.barrier.front",
+                    declaration: {
+                        domain: "custom.front",
+                        title: "前置异步门闩源",
+                        icon: "i-lucide-layers",
+                        order: 5,
+                    } satisfies WrittenSearchProviderDeclaration,
+                }],
+                activate: () => {
+                    const impl: SearchProviderImplementation = {
+                        search: async () => {
+                            await new Promise<void>((resolve) => {
+                                searchWaiters.push(resolve);
+                            });
+                            return {hits: [], totalHits: 0, nextCursor: null};
+                        },
+                        readContext: async () => {
+                            await new Promise<void>((resolve) => {
+                                contextWaiters.push(resolve);
+                            });
+                            return [];
+                        },
+                    };
+                    return {contributions: {[SEARCH_PROVIDERS_POINT]: {"x.barrier.front": impl}}};
+                },
+            })],
+        };
+
+        const world = await createSearchWorld(
+            {
+                "manuscripts.binder/binder.xml": "<binder><chapter id=\"1\"/></binder>",
+                "manuscripts.binder/00001-第一章.md": "第一段：磁盘上的公共原文包含共享锚点。\n",
+            },
+            [barrierProviderPlugin],
+        );
+
+        // 启动绑定同一项目的第二个真实浏览器窗口 w2。
+        const w2Held: {store: DocumentStore | null; search: SearchClient | null} = {store: null, search: null};
+        const w2EditorPlugin: PluginDefinition = {
+            id: "nbook.editor",
+            entries: [defineEntry({
+                id: "browser",
+                location: "browser",
+                activationEvents: ["onStartup"],
+                dependencies: [{key: filesKey}],
+                provides: [documentCoordinatorKey],
+                activate: (ctx) => {
+                    const s = createDocumentStore({
+                        files: ctx.services.require(filesKey),
+                        workspaceKey: "P",
+                        generation: 1,
+                        report: (err) => {
+                            throw err;
+                        },
+                    });
+                    w2Held.store = s;
+                    return {services: [provideService(documentCoordinatorKey, s.coordinator)]};
+                },
+            })],
+        };
+        const w2ProbePlugin: PluginDefinition = {
+            id: "x.w2-search-probe",
+            entries: [defineEntry({
+                id: "browser",
+                location: "browser",
+                activationEvents: ["onStartup"],
+                dependencies: [{key: searchClientKey}],
+                activate: (ctx) => {
+                    w2Held.search = ctx.services.require(searchClientKey);
+                    return {};
+                },
+            })],
+        };
+        await extraWindow(world.scene, "w2", {
+            plugins: [
+                definitionAt("browser", {id: "nbook.state", version: "0.0.0", locations: ["browser"]}, statePlugin),
+                definitionAt("browser", {id: "nbook.commands", version: "0.0.0", locations: ["browser"]}, commandsPlugin),
+                definitionAt("browser", storageDescriptor, storageBrowserPlugin),
+                w2EditorPlugin,
+                definitionAt("browser", historyDescriptor, historyBrowserPlugin),
+                definitionAt("browser", canonDescriptor, canonBrowserPlugin),
+                definitionAt("browser", searchDescriptor, searchBrowserPlugin),
+                w2ProbePlugin,
+            ],
+        });
+        closers.push(async () => {
+            w2Held.store?.dispose();
+        });
+        if (w2Held.search === null) throw new Error("w2 search client failed to activate");
+
+        // 在 w1 打开第 1 章并写入未保存脏稿（含“共享锚点”与“窗口一私密脏词”）。
+        const w1Doc = await openDoc(world, "manuscripts.binder/00001-第一章.md");
+        expect(
+            world.store.commit(w1Doc, "view", w1Doc.revision.value, "第一段：共享锚点与窗口一私密脏词。\n"),
+        ).toMatchObject({status: "accepted"});
+
+        // 1. 并发发起 w1 与 w2 的 query("共享锚点")，并按“w1 先入 → w2 后入 → w1 先放行结束 → w2 后放行结束”的栈反转顺序完成！
+        const q1Promise = world.search.query({query: "共享锚点"});
+        await waitUntil("w1 enters barrier search", () => searchWaiters.length === 1);
+        const q2Promise = w2Held.search.query({query: "共享锚点"});
+        await waitUntil("w2 enters barrier search", () => searchWaiters.length === 2);
+
+        // 先放行 w1，等 w1 完全结束，再放行 w2（触发旧实现的 prevConsumer="w1" 栈反转残留）！
+        searchWaiters.shift()!();
+        const q1 = await q1Promise;
+        searchWaiters.shift()!();
+        const q2 = await q2Promise;
+
+        expect(q1.ok && q2.ok).toBe(true);
+        if (!q1.ok || !q2.ok) return;
+
+        expect(q1.value.hits[0]!.snippet).toContain("窗口一私密脏词");
+        expect(q2.value.hits[0]!.snippet).toContain("磁盘上的公共原文");
+        expect(q2.value.hits[0]!.snippet).not.toContain("窗口一私密脏词");
+
+        // 验证项目内无 consumerId 的调用绝不残留挂上 w1 的脏稿！
+        const internalWaitPromise = world.projectSearch.query(
+            {query: "窗口一私密脏词", domains: [SEARCH_DOMAIN_CHAPTERS]},
+            {audience: "human"},
+        );
+        const internalRes = await internalWaitPromise;
+        expect(internalRes.ok).toBe(true);
+        if (internalRes.ok) {
+            expect(internalRes.value.hits).toHaveLength(0);
+        }
+
+        // 2. 并发发起 w1 与 w2 的 readContext（在 order: 5 的前置异步 readContext 处交错）！
+        const sharedHitId = q2.value.hits[0]!.hitId;
+        const c1Promise = world.search.readContext([sharedHitId]);
+        await waitUntil("w1 enters barrier readContext", () => contextWaiters.length === 1);
+        const c2Promise = w2Held.search.readContext([sharedHitId]);
+        await waitUntil("w2 enters barrier readContext", () => contextWaiters.length === 2);
+
+        // w2 在队列里时先放行 w1，再放行 w2：两边都只能读到各自视角的段落！
+        contextWaiters.shift()!();
+        const c1 = await c1Promise;
+        contextWaiters.shift()!();
+        const c2 = await c2Promise;
+
+        expect(c1.ok && c2.ok).toBe(true);
+        if (!c1.ok || !c2.ok) return;
+        expect(c1.value[0]!.currentParagraph).toContain("窗口一私密脏词");
+        expect(c2.value[0]!.currentParagraph).toContain("磁盘上的公共原文");
+        expect(c2.value[0]!.currentParagraph).not.toContain("窗口一私密脏词");
     });
 });

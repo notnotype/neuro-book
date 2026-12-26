@@ -63,8 +63,15 @@ export const SEARCH_PAGE_MAX_HITS = 100;
 export const SEARCH_INLINE_CONTEXT_HITS = 5;
 /** 单章计数封顶阈值：超过时记下界 5000 并标 `capped: true`，继续统计后续章节。 */
 export const SEARCH_CHAPTER_COUNT_CAP = 5000;
+/** 单份替换计划允许的可替换总处数硬上限：防止百万处宽泛正则导致项目子进程 OOM 与不可审阅的盲替。 */
+export const SEARCH_MAX_REPLACE_EDITS = 50_000;
 /** 单个搜索域扇出查询的超时隔离上限（毫秒）。 */
 export const SEARCH_PROVIDER_TIMEOUT_MS = 1500;
+
+/** 构造正文章节可替换命中的稳定豁免锚点 ID（`query`、`prepareReplace`、`executeReplace` 互通）。 */
+export function formatReplaceHitId(chapterId: string, rawStart: number, rawEnd: number): string {
+    return `rp:${chapterId}:${String(rawStart)}:${String(rawEnd)}`;
+}
 
 /** 浏览器命令与页面 id。 */
 export const SEARCH_OPEN_COMMAND = "nbook.search.open";
@@ -233,6 +240,8 @@ export const SearchHitMetaSchema = Type.Union([
         rawEnd: Type.Integer({minimum: 0}),
         matchedText: Type.String(),
         dirty: Type.Boolean(),
+        /** 可参与批量替换的活页夹命中携带的稳定豁免锚点（与 `ReplaceEditPreview.hitId` 一致）。 */
+        replaceHitId: Type.Optional(Type.String({minLength: 1})),
         nonReplaceableReason: Type.Optional(Type.Union([
             Type.Literal("crosses-markup"),
             Type.Literal("zero-width"),
@@ -360,9 +369,9 @@ export const SearchQueryResponseSchema = Type.Object({
 }, {additionalProperties: false});
 export type SearchQueryResponse = Static<typeof SearchQueryResponseSchema>;
 
-/** 宿主签发给 `search.providers` 的执行上下文（输出 2）：Agent 检索强制携带受限视角。 */
+/** 宿主签发给 `search.providers` 的执行上下文（输出 2）：`consumerId` 仅在项目进程内按窗口连接传递脏稿视角，Agent 检索强制携带受限视角。 */
 export type SearchExecutionContext =
-    | {readonly audience: "human"}
+    | {readonly audience: "human"; readonly consumerId?: string}
     | {readonly audience: "agent"; readonly viewToken?: string; readonly until?: ReadPosition};
 
 export interface SearchProviderResult {
@@ -521,6 +530,8 @@ export const ReplaceExecutionReportSchema = Type.Object({
     ]),
     writtenChapters: Type.Integer({minimum: 0}),
     totalReplacements: Type.Integer({minimum: 0}),
+    /** 超多章替换回包触及 384 KiB 帧上限时置为 true（异常与未入账收据始终优先完整保留）。 */
+    receiptsTruncated: Type.Optional(Type.Boolean()),
     chapters: Type.Array(ChapterReplaceReceiptSchema),
 }, {additionalProperties: false});
 export type ReplaceExecutionReport = Static<typeof ReplaceExecutionReportSchema>;
@@ -538,9 +549,15 @@ export const PreflightConflictChapterSchema = Type.Object({
 export type PreflightConflictChapter = Static<typeof PreflightConflictChapterSchema>;
 
 const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
+const BlockedDocumentsDetail = Type.Object({
+    detail: Type.String(),
+    blockedDocuments: Type.Array(Type.String({minLength: 1})),
+}, {additionalProperties: false});
 const PreflightConflictDetail = Type.Object({
     detail: Type.String(),
     chapters: Type.Array(PreflightConflictChapterSchema),
+    totalConflicts: Type.Optional(Type.Integer({minimum: 1})),
+    truncated: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 const methods = {
@@ -583,6 +600,8 @@ const methods = {
             "invalid-regex": Detail,
             "empty-selection": Detail,
             "output-too-large": Detail,
+            "too-many-edits": Detail,
+            "documents-blocked": BlockedDocumentsDetail,
         },
     },
     executeReplace: {
@@ -624,6 +643,8 @@ export type SearchErrorCode =
     | "stale-cursor"
     | "too-large"
     | "output-too-large"
+    | "too-many-edits"
+    | "cancelled"
     | "plan-not-found"
     | "empty-selection"
     | "documents-blocked"
@@ -659,7 +680,7 @@ export interface SearchClient {
     readContext(hitIds: ReadonlyArray<string>): Promise<SearchResult<ReadonlyArray<SearchHitContext>>>;
     /** 校验只读目标并跳转；正文命中传入结构化 `reveal: EditorHitReveal`（输出 4、19）。 */
     openTarget(target: SearchOpenTarget): Promise<SearchResult<null>>;
-    /** 先保存本窗口打开的脏文档，再向项目端请求固定 `planId` 的替换计划与讲述影响预检（输出 14、15）。 */
+    /** 同步本窗口脏稿快照后向项目端请求固定 `planId` 的替换计划与讲述影响预检，不提前把未确认草稿写盘（输出 14、15）。 */
     prepareReplace(input: PrepareReplaceInput): Promise<SearchResult<PrepareReplaceOutput>>;
     /** 先执行三遍 `save → begin → affected` 收敛结算并持有保存租约，再执行逐章条件替换（输出 16、17）。 */
     executeReplace(input: ExecuteReplaceInput): Promise<SearchResult<ReplaceExecutionReport>>;

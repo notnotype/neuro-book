@@ -142,12 +142,9 @@ export const searchProjectPlugin: PluginDefinition = {
                 onDiagnostic: recordWarn,
             });
 
-            // 当前远程调用对应的浏览器实例 id，借执行作用域传给内置 chapters provider 读取该窗口自己的脏稿覆盖。
-            let activeBrowserConsumerId: string | null = null;
-
             const chaptersProvider: SearchProviderImplementation = {
                 search: async (request, execContext, signal) => {
-                    const consumerId = execContext.audience === "human" ? activeBrowserConsumerId : null;
+                    const consumerId = execContext.audience === "human" ? (execContext.consumerId ?? null) : null;
                     const outcome = await chaptersIndex.search(request, consumerId, signal);
                     if (!outcome.ok) {
                         if (outcome.code === "stale-cursor") {
@@ -165,7 +162,7 @@ export const searchProjectPlugin: PluginDefinition = {
                     };
                 },
                 readContext: async (hitIds, execContext) => {
-                    const consumerId = execContext.audience === "human" ? activeBrowserConsumerId : null;
+                    const consumerId = execContext.audience === "human" ? (execContext.consumerId ?? null) : null;
                     return chaptersIndex.readContexts(hitIds, consumerId);
                 },
             };
@@ -196,43 +193,35 @@ export const searchProjectPlugin: PluginDefinition = {
                                 if (encodedSearchBytes(input) > SEARCH_BUDGET_BYTES) {
                                     return call.fail("payload-too-large", {detail: "Search query request exceeds 384 KiB budget"});
                                 }
-                                const prevConsumer = activeBrowserConsumerId;
-                                activeBrowserConsumerId = consumerId;
-                                try {
-                                    const result = await coordinator.query(input, {audience: "human"}, call.signal);
-                                    if (!result.ok) {
-                                        switch (result.code) {
-                                            case "empty-query":
-                                                return call.fail("empty-query", {detail: result.detail});
-                                            case "invalid-regex":
-                                                return call.fail("invalid-regex", {detail: result.detail});
-                                            case "stale-cursor":
-                                                return call.fail("stale-cursor", {detail: result.detail});
-                                        }
+                                const result = await coordinator.query(input, {audience: "human", consumerId}, call.signal);
+                                if (!result.ok) {
+                                    switch (result.code) {
+                                        case "empty-query":
+                                            return call.fail("empty-query", {detail: result.detail});
+                                        case "invalid-regex":
+                                            return call.fail("invalid-regex", {detail: result.detail});
+                                        case "stale-cursor":
+                                            return call.fail("stale-cursor", {detail: result.detail});
                                     }
-                                    return call.ok(result.value);
-                                } finally {
-                                    activeBrowserConsumerId = prevConsumer;
                                 }
+                                return call.ok(result.value);
                             },
                             readContext: async (input, call) => {
                                 if (encodedSearchBytes(input) > SEARCH_BUDGET_BYTES) {
                                     return call.fail("payload-too-large", {detail: "readContext request exceeds 384 KiB budget"});
                                 }
-                                const prevConsumer = activeBrowserConsumerId;
-                                activeBrowserConsumerId = consumerId;
-                                try {
-                                    const contexts = await coordinator.readContexts(input.hitIds, {audience: "human"}, call.signal);
-                                    return call.ok({contexts: [...contexts]});
-                                } finally {
-                                    activeBrowserConsumerId = prevConsumer;
-                                }
+                                const contexts = await coordinator.readContexts(
+                                    input.hitIds,
+                                    {audience: "human", consumerId},
+                                    call.signal,
+                                );
+                                return call.ok({contexts: [...contexts]});
                             },
                             prepareReplace: async (input, call) => {
                                 if (encodedSearchBytes(input) > SEARCH_BUDGET_BYTES) {
                                     return call.fail("payload-too-large", {detail: "prepareReplace input exceeds 384 KiB budget"});
                                 }
-                                const prepared = await replaceEngine.prepareReplace(consumerId, input);
+                                const prepared = await replaceEngine.prepareReplace(consumerId, input, call.signal);
                                 if (!prepared.ok) {
                                     switch (prepared.code) {
                                         case "empty-query":
@@ -243,6 +232,16 @@ export const searchProjectPlugin: PluginDefinition = {
                                             return call.fail("empty-selection", {detail: prepared.detail});
                                         case "output-too-large":
                                             return call.fail("output-too-large", {detail: prepared.detail});
+                                        case "too-many-edits":
+                                            return call.fail("too-many-edits", {detail: prepared.detail});
+                                        case "documents-blocked":
+                                            return call.fail("documents-blocked", {
+                                                detail: prepared.detail,
+                                                blockedDocuments: [...(prepared.blockedDocuments ?? [])],
+                                            });
+                                        case "cancelled":
+                                            // `call.signal` 已由路由层标为 cancelled，不会向客户端下发业务错误。
+                                            return call.fail("empty-selection", {detail: prepared.detail});
                                     }
                                 }
                                 return call.ok(prepared.value);
@@ -258,6 +257,8 @@ export const searchProjectPlugin: PluginDefinition = {
                                             return call.fail("preflight-conflict", {
                                                 detail: executed.detail,
                                                 chapters: [...(executed.chapters ?? [])],
+                                                ...(executed.totalConflicts === undefined ? {} : {totalConflicts: executed.totalConflicts}),
+                                                ...(executed.truncated === undefined ? {} : {truncated: executed.truncated}),
                                             });
                                         case "plan-not-found":
                                             return call.fail("plan-not-found", {detail: executed.detail});

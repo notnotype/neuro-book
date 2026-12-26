@@ -11,9 +11,11 @@ import {createHash} from "node:crypto";
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
 import {
+    BEATS_SEARCH_PROVIDER_ID,
     CHAPTERS_SEARCH_PROVIDER_ID,
     compileSearchMatcher,
     encodedSearchBytes,
+    ENTITIES_SEARCH_PROVIDER_ID,
     SEARCH_BUDGET_BYTES,
     SEARCH_INLINE_CONTEXT_HITS,
     SEARCH_PAGE_MAX_HITS,
@@ -51,6 +53,8 @@ interface RegisteredProvider {
 interface ProviderCursorSlice {
     readonly providerId: string;
     readonly domainCursor: string | null;
+    /** 自定义搜索域的游标对宿主不透明时，记录从当前 `domainCursor` 批次已消费需跳过的条数。 */
+    readonly skip?: number;
     readonly exhausted: boolean;
 }
 
@@ -80,11 +84,12 @@ function decodeAggregateCursor(raw: string): AggregateCursorPayload | null {
     }
 }
 
-function querySignatureOf(request: SearchQueryRequest, audience: SearchExecutionContext["audience"]): string {
+function querySignatureOf(request: SearchQueryRequest, context: SearchExecutionContext): string {
     return createHash("sha256")
         .update(
             JSON.stringify({
-                audience,
+                audience: context.audience,
+                consumerId: context.audience === "human" ? (context.consumerId ?? null) : null,
                 q: request.query,
                 d: request.domains ?? null,
                 mc: request.matchCase === true,
@@ -245,7 +250,7 @@ export class SearchCoordinator {
         });
         if (!precheck.ok) return precheck;
 
-        const querySig = querySignatureOf(request, context.audience);
+        const querySig = querySignatureOf(request, context);
         let decodedCursor: AggregateCursorPayload | null = null;
         if (request.cursor !== undefined) {
             decodedCursor = decodeAggregateCursor(request.cursor);
@@ -300,19 +305,24 @@ export class SearchCoordinator {
                     return {
                         provider,
                         exhaustedBefore: true,
+                        prevDomainCursor: prevSlice.domainCursor,
+                        prevSkip: 0,
                         outcome: {
                             status: "ok" as const,
                             result: {hits: [], totalHits: 0, nextCursor: null},
                         },
                     };
                 }
+                const prevDomainCursor = prevSlice?.domainCursor ?? null;
+                const prevSkip = Math.max(0, prevSlice?.skip ?? 0);
+                const fetchLimit = Math.min(SEARCH_PAGE_MAX_HITS, Math.max(pageLimit, prevSkip + pageLimit));
                 const domainRequest: SearchQueryRequest = {
                     ...request,
-                    cursor: prevSlice?.domainCursor ?? undefined,
-                    limit: pageLimit,
+                    cursor: prevDomainCursor ?? undefined,
+                    limit: fetchLimit,
                 };
                 const outcome = await runProviderIsolated(provider, domainRequest, context, signal, timeoutMs);
-                return {provider, exhaustedBefore: false, outcome};
+                return {provider, exhaustedBefore: false, prevDomainCursor, prevSkip, outcome};
             }),
         );
 
@@ -324,22 +334,25 @@ export class SearchCoordinator {
 
         const providerHitsList: Array<{
             readonly provider: RegisteredProvider;
+            readonly prevDomainCursor: string | null;
+            readonly prevSkip: number;
             readonly hits: ReadonlyArray<SearchHit>;
             readonly rawNextCursor: string | null;
+            readonly statusIndex: number;
         }> = [];
         const inlineContextById = new Map<string, SearchHitContext>();
-        const providerStatuses: SearchProviderStatus[] = [...skippedStatuses];
+        const baseProviderStatuses: SearchProviderStatus[] = [...skippedStatuses];
         const unsettledSet = new Set<string>();
         let distribution: SearchDistribution | null = null;
 
-        for (const {provider, exhaustedBefore, outcome} of outcomes) {
+        for (const {provider, exhaustedBefore, prevDomainCursor, prevSkip, outcome} of outcomes) {
             if (outcome.status === "timed-out" || outcome.status === "failed") {
                 this.#onDiagnostic?.(
                     `search.provider.${outcome.status}`,
                     `Search provider ${provider.info.id} ${outcome.status}`,
                     {providerId: provider.info.id, domain: provider.info.domain, detail: outcome.detail},
                 );
-                providerStatuses.push({
+                baseProviderStatuses.push({
                     providerId: provider.info.id,
                     domain: provider.info.domain,
                     status: outcome.status,
@@ -362,65 +375,98 @@ export class SearchCoordinator {
                 if (!inlineContextById.has(ctx.hitId)) inlineContextById.set(ctx.hitId, ctx);
             }
 
-            const sanitized = res.hits.map((hit) => sanitizeHit(hit, provider.info));
+            const sanitizedAll = res.hits.map((hit) => sanitizeHit(hit, provider.info));
+            const sanitized = prevSkip > 0 ? sanitizedAll.slice(prevSkip) : sanitizedAll;
             const rawNext = res.nextCursor ?? null;
             const totalHits = res.totalHits ?? (
                 res.distribution !== undefined && res.distribution !== null
                     ? res.distribution.totalBinderHits + res.distribution.unarrangedHits
-                    : sanitized.length
+                    : sanitizedAll.length
             );
-            providerStatuses.push({
+            const statusIndex = baseProviderStatuses.length;
+            baseProviderStatuses.push({
                 providerId: provider.info.id,
                 domain: provider.info.domain,
                 status: "ok",
                 totalHits: exhaustedBefore ? 0 : totalHits,
                 hasMore: rawNext !== null,
             });
-            providerHitsList.push({provider, hits: sanitized, rawNextCursor: rawNext});
+            providerHitsList.push({
+                provider,
+                prevDomainCursor,
+                prevSkip,
+                hits: sanitized,
+                rawNextCursor: rawNext,
+                statusIndex,
+            });
         }
 
-        // 按搜索域优先级排列组装当页至多 pageLimit 条命中，并为未完全消费的域保留精确续查游标。
+        // 按搜索域优先级排列组装当页至多 maxHitsCount 条命中，并为未完全消费的域保留精确续查游标。
         const buildPage = (maxHitsCount: number, withInlineContexts: boolean): SearchQueryResponse => {
             const selectedHits: SearchHit[] = [];
             const nextSlices: ProviderCursorSlice[] = [];
+            const providerStatuses = baseProviderStatuses.map((item) => ({...item}));
             let anyHasMore = false;
 
             for (const group of providerHitsList) {
                 const remaining = Math.max(0, maxHitsCount - selectedHits.length);
+                let slice: ProviderCursorSlice;
+
                 if (group.hits.length <= remaining) {
                     selectedHits.push(...group.hits);
                     const exhausted = group.rawNextCursor === null;
-                    if (!exhausted) anyHasMore = true;
-                    nextSlices.push({
+                    slice = {
                         providerId: group.provider.info.id,
                         domainCursor: group.rawNextCursor,
                         exhausted,
-                    });
+                    };
+                } else if (remaining === 0) {
+                    // 前序搜索域已占满当页配额，本域尚未消费，原样保留起点游标与已跳过偏移留待下一页拉取。
+                    slice = {
+                        providerId: group.provider.info.id,
+                        domainCursor: group.prevDomainCursor,
+                        ...(group.prevSkip > 0 ? {skip: group.prevSkip} : {}),
+                        exhausted: false,
+                    };
                 } else {
                     const taken = group.hits.slice(0, remaining);
                     selectedHits.push(...taken);
-                    let adjustedCursor = group.rawNextCursor;
-                    if (group.provider.info.id === CHAPTERS_SEARCH_PROVIDER_ID && taken.length > 0) {
-                        adjustedCursor = cursorAfterChapterHit(taken[taken.length - 1]!, group.rawNextCursor);
-                    } else if (taken.length === 0) {
-                        const prevSlice = sliceByProvider.get(group.provider.info.id);
-                        adjustedCursor = prevSlice?.domainCursor ?? null;
-                        // taken === 0 但 group.hits.length > 0 说明本域在当前页还没轮到消费，保持原游标且标 exhausted: false。
-                        anyHasMore = true;
-                        nextSlices.push({
-                            providerId: group.provider.info.id,
-                            domainCursor: adjustedCursor,
+                    const providerId = group.provider.info.id;
+                    if (providerId === CHAPTERS_SEARCH_PROVIDER_ID) {
+                        const adjusted = cursorAfterChapterHit(taken[taken.length - 1]!, group.rawNextCursor);
+                        slice = {
+                            providerId,
+                            domainCursor: adjusted,
                             exhausted: false,
-                        });
-                        continue;
+                        };
+                    } else if (providerId === ENTITIES_SEARCH_PROVIDER_ID || providerId === BEATS_SEARCH_PROVIDER_ID) {
+                        const baseOffset = group.prevDomainCursor === null
+                            ? 0
+                            : Math.max(0, Number.parseInt(group.prevDomainCursor, 10) || 0);
+                        slice = {
+                            providerId,
+                            domainCursor: String(baseOffset + group.prevSkip + taken.length),
+                            exhausted: false,
+                        };
+                    } else {
+                        // 第三方自定义搜索域的游标编码对宿主不透明：保持当前批次起点游标并累加批内已消费条数。
+                        slice = {
+                            providerId,
+                            domainCursor: group.prevDomainCursor,
+                            skip: group.prevSkip + taken.length,
+                            exhausted: false,
+                        };
                     }
-                    anyHasMore = adjustedCursor !== null;
-                    nextSlices.push({
-                        providerId: group.provider.info.id,
-                        domainCursor: adjustedCursor,
-                        exhausted: adjustedCursor === null,
-                    });
                 }
+
+                if (!slice.exhausted) {
+                    anyHasMore = true;
+                }
+                nextSlices.push(slice);
+                providerStatuses[group.statusIndex] = {
+                    ...providerStatuses[group.statusIndex]!,
+                    hasMore: !slice.exhausted,
+                };
             }
 
             const inlineContexts: SearchHitContext[] = [];

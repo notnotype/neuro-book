@@ -40,7 +40,12 @@ import {ProjectChaptersSearchIndex} from "./backend/chapters-index";
 import {searchProjectPlugin} from "./backend/plugin";
 import {ProjectReplaceEngine} from "./backend/replace-engine";
 import {descriptor as searchDescriptor} from "./plugin";
-import {searchClientKey} from "./shared/contracts";
+import {
+    encodedSearchBytes,
+    SEARCH_BUDGET_BYTES,
+    SEARCH_DOMAIN_CHAPTERS,
+    searchClientKey,
+} from "./shared/contracts";
 import type {SearchClient} from "./shared/contracts";
 import {searchBrowserPlugin} from "./web/plugin";
 
@@ -569,6 +574,342 @@ describe("Spec search.book 输出 14–18 与验收 4：28 章安全替换故障
             status: "lost",
             lostReason: "quote-not-found",
             beforeParagraph: 4,
+        });
+    });
+
+    it("M-02 回归：query 返回的 ch:... hitId 与 replaceHitId（rp:...）在 prepareReplace / executeReplace 中完全互通，单章超 40 处的第 48、52 处命中亦可逐处精准豁免", async () => {
+        // 第 2 卷第 10 章单章内含 55 处“剑气”（超过每章 40 条预览上限），验证带 scope 的 query 语境读取与单处豁免互通。
+        const paragraphs = Array.from(
+            {length: 55},
+            (_, idx) => `第${String(idx + 1).padStart(2, "0")}段：剑气纵横破长空。`,
+        ).join("\n\n");
+        const world = await createReplaceWorld({
+            "manuscripts.binder/binder.xml": [
+                "<binder>",
+                "  <group title=\"第一卷\">",
+                "    <chapter id=\"1\"/>",
+                "  </group>",
+                "  <group title=\"第二卷\">",
+                "    <chapter id=\"10\"/>",
+                "  </group>",
+                "</binder>",
+            ].join("\n"),
+            "manuscripts.binder/00001-序章.md": "序章：风平浪静。\n",
+            "manuscripts.binder/00010-第十章.md": `${paragraphs}\n`,
+        });
+
+        const queryRes = await world.search.query({
+            query: "剑气",
+            domains: [SEARCH_DOMAIN_CHAPTERS],
+            scope: {groupPath: ["第二卷"]},
+            limit: 100,
+        });
+        expect(queryRes.ok).toBe(true);
+        if (!queryRes.ok) return;
+        expect(queryRes.value.hits).toHaveLength(55);
+
+        // 带 scope 查询返回的 ch:... hitId 调 readContext 精确落到第二卷第 10 章第 45 段，不串到第一卷第 1 章。
+        const ctxRes = await world.search.readContext([queryRes.value.hits[44]!.hitId]);
+        expect(ctxRes.ok).toBe(true);
+        if (ctxRes.ok) {
+            expect(ctxRes.value[0]!.currentParagraph).toContain("第45段：剑气纵横破长空。");
+        }
+
+        const hit3 = queryRes.value.hits[2]!;
+        const hit48 = queryRes.value.hits[47]!;
+        const hit52 = queryRes.value.hits[51]!;
+        expect(hit52.meta.kind === "chapter" && hit52.meta.replaceHitId?.startsWith("rp:10:")).toBe(true);
+
+        // 1. 直接把 query 的 ch:... hitId（第 3 处）传给 prepareReplace.excludedHitIds → 生效排除（55 - 1 = 54 处，预览截断为 40 条）。
+        const prep = await world.search.prepareReplace({
+            query: "剑气",
+            replacement: "凛冽剑气",
+            scope: {groupPath: ["第二卷"]},
+            excludedHitIds: [hit3.hitId],
+        });
+        expect(prep.ok).toBe(true);
+        if (!prep.ok) return;
+        expect(prep.value.totalEdits).toBe(54);
+        expect(prep.value.previewTruncated).toBe(true);
+        expect(prep.value.chapters[0]!.edits).toHaveLength(40);
+
+        // 2. 在 executeReplace 中进一步排除超出 40 条预览上限的第 48 处（传 ch:...）与第 52 处（传 meta.replaceHitId rp:...）！
+        const hit52ReplaceId = hit52.meta.kind === "chapter" ? hit52.meta.replaceHitId! : "";
+        const exec = await world.search.executeReplace({
+            planId: prep.value.planId,
+            requestId: "req-m02-beyond-40",
+            excludedHitIds: [hit48.hitId, hit52ReplaceId],
+        });
+        expect(exec.ok).toBe(true);
+        if (!exec.ok) return;
+        expect(exec.value.totalReplacements).toBe(52);
+
+        const afterDisk = await world.disk("manuscripts.binder/00010-第十章.md");
+        expect(afterDisk).toContain("第01段：凛冽剑气纵横破长空。");
+        expect(afterDisk).toContain("第03段：剑气纵横破长空。"); // prepareReplace 阶段以 ch:... 豁免
+        expect(afterDisk).toContain("第45段：凛冽剑气纵横破长空。");
+        expect(afterDisk).toContain("第48段：剑气纵横破长空。"); // executeReplace 阶段以 ch:... 豁免（>40）
+        expect(afterDisk).toContain("第52段：剑气纵横破长空。"); // executeReplace 阶段以 rp:... 豁免（>40）
+        expect(afterDisk).toContain("第55段：凛冽剑气纵横破长空。");
+    });
+
+    it("M-03 回归：prepareReplace 超 50,000 处宽泛正则立即以 too-many-edits 护栏拦截防 OOM，且支持分片让出期间 AbortSignal 即时取消", async () => {
+        const layout: Record<string, string> = {};
+        const tags: string[] = [];
+        const body = `${"云海苍茫剑影寒".repeat(380)}\n`; // 单章约 2,660 字，25 章共约 66,500 字 > 50,000 上限
+        for (let i = 1; i <= 80; i += 1) {
+            const id = String(i);
+            const rel = `manuscripts.binder/${id.padStart(5, "0")}-第${id}章.md`;
+            tags.push(`  <chapter id="${id}"/>`);
+            layout[rel] = body;
+        }
+        layout["manuscripts.binder/binder.xml"] = `<binder>\n${tags.join("\n")}\n</binder>\n`;
+
+        const world = await createReplaceWorld(layout);
+
+        // 1. 宽泛正则 "." 命中 > 50,000 处时立即返回 too-many-edits，不实例化百万对象。
+        const guarded = await world.search.prepareReplace({
+            query: ".",
+            replacement: "a",
+            regex: true,
+        });
+        expect(guarded).toMatchObject({
+            ok: false,
+            code: "too-many-edits",
+        });
+
+        // 2. 分片扫描（每 32 章让出事件循环）期间触发 AbortSignal 立即取消，不写入计划缓存。
+        const index = new ProjectChaptersSearchIndex({
+            projectRoot: world.scene.project,
+            files: world.projectFiles,
+        });
+        const engine = new ProjectReplaceEngine({
+            index,
+            files: world.projectFiles,
+        });
+        const controller = new AbortController();
+        setImmediate(() => controller.abort());
+        const cancelled = await engine.prepareReplace(
+            "c-cancel",
+            {query: "剑", replacement: "刀"},
+            controller.signal,
+        );
+        expect(cancelled).toMatchObject({
+            ok: false,
+            code: "cancelled",
+        });
+    });
+
+    it("S-01 回归：1,500 章长路径替换预演、执行回执、幂等对账与全量冲突详情均严格收敛在 384 KiB 以内，且优先保留未记账异常收据", async () => {
+        const layout: Record<string, string> = {};
+        const tags: string[] = [];
+        const longVolumeDir = "第一卷 苍穹神域浩瀚星海万古长夜无尽征途";
+        for (let i = 1; i <= 1500; i += 1) {
+            const id = String(i);
+            const rel = `manuscripts.binder/${longVolumeDir}/${id.padStart(5, "0")}-第${id}章 星海归墟大道终章卷轴.md`;
+            tags.push(`    <chapter id="${id}"/>`);
+            layout[rel] = `第${id}章正文：古印微光闪烁。\n`;
+        }
+        layout["manuscripts.binder/binder.xml"] = `<binder>\n  <group title="${longVolumeDir}">\n${tags.join("\n")}\n  </group>\n</binder>\n`;
+
+        const world = await createReplaceWorld(layout);
+        const index = new ProjectChaptersSearchIndex({
+            projectRoot: world.scene.project,
+            files: world.projectFiles,
+        });
+
+        // 模拟前 1,499 章均记入账本，唯独第 1,499 章（排在末尾！）发生账本漏记。
+        const recordedPaths = new Set<string>();
+        for (let i = 1; i <= 1500; i += 1) {
+            if (i === 1499) continue;
+            const id = String(i);
+            recordedPaths.add(`manuscripts.binder/${longVolumeDir}/${id.padStart(5, "0")}-第${id}章 星海归墟大道终章卷轴.md`);
+        }
+        const fakeHistory: HistoryInspection = {
+            available: () => true,
+            recordedPathsInGroup: async () => recordedPaths,
+        };
+        const engine = new ProjectReplaceEngine({
+            index,
+            files: world.projectFiles,
+            history: () => fakeHistory,
+        });
+
+        const prep = await engine.prepareReplace("c-1500", {
+            query: "古印",
+            replacement: "神印",
+        });
+        expect(prep.ok).toBe(true);
+        if (!prep.ok) return;
+        expect(prep.value.totalChapters).toBe(1500);
+        expect(encodedSearchBytes(prep.value)).toBeLessThanOrEqual(SEARCH_BUDGET_BYTES);
+
+        const exec = await engine.executeReplace("c-1500", {
+            planId: prep.value.planId,
+            requestId: "req-1500-budget",
+        });
+        expect(exec.ok).toBe(true);
+        if (!exec.ok) return;
+
+        // 1,500 章原始收据约 450+ KiB，经收敛后严格 <= 384 KiB，且排在末尾的第 1,499 章未入账异常收据被优先保留在首位！
+        expect(encodedSearchBytes(exec.value)).toBeLessThanOrEqual(SEARCH_BUDGET_BYTES);
+        expect(exec.value.writtenChapters).toBe(1500);
+        expect(exec.value.revertibility).toBe("partial");
+        expect(exec.value.receiptsTruncated).toBe(true);
+        expect(exec.value.chapters[0]).toMatchObject({
+            chapterId: "1499",
+            status: "written",
+            ledgerRecorded: false,
+        });
+
+        const outcome = engine.replaceOutcome("c-1500", "req-1500-budget");
+        expect(outcome).not.toBeNull();
+        expect(encodedSearchBytes({found: true, report: outcome})).toBeLessThanOrEqual(SEARCH_BUDGET_BYTES);
+    }, 30_000);
+
+    it("S-02 回归：无关未编排废稿处于 conflict 不阻塞正文替换预演与执行，仅预演取消不强制落盘打开草稿；账本漏记章在 revertReplaceGroup 中如实降级为 partial + unavailable", async () => {
+        const {layout, pathsById} = build30ChaptersLayout();
+        const world = await createReplaceWorld(layout);
+
+        // 1. 打开未编排的 `notes/草稿.md` 并制造真实的磁盘外部改写冲突（state === "conflict"）！
+        const draftDoc = world.store.acquire("project://notes/草稿.md").document;
+        await waitUntil("draftDoc ready", () => {
+            world.scene.world.clock.advance(BATCH_DELAY_MS);
+            return draftDoc.status.value === "ready";
+        });
+        expect(world.store.commit(draftDoc, "view", draftDoc.revision.value, "窗口里改了一半的草稿。\n")).toMatchObject({
+            status: "accepted",
+        });
+        await writeFile(join(world.scene.project, "notes/草稿.md"), "磁盘上外部工具改写的冲突草稿。\n");
+        expect(await world.store.save(draftDoc)).toEqual({ok: false, code: "conflict"});
+        expect(world.store.coordinator.affected(["project://notes/草稿.md"])).toEqual([
+            {address: "project://notes/草稿.md", state: "conflict"},
+        ]);
+
+        // 2. 同时打开正文章节第 3 章输入新字但尚未保存。
+        const path3 = pathsById.get("3")!;
+        const originalDiskCh3 = await world.disk(path3);
+        const doc3 = world.store.acquire(`project://${path3}`).document;
+        await waitUntil("doc3 ready", () => {
+            world.scene.world.clock.advance(BATCH_DELAY_MS);
+            return doc3.status.value === "ready";
+        });
+        expect(
+            world.store.commit(doc3, "view", doc3.revision.value, doc3.text.value.replace("第五段：章末收束。", "第五段：预演阶段未存盘的新句，含林白。")),
+        ).toMatchObject({status: "accepted"});
+
+        // 3. 执行 prepareReplace：
+        // - 不被 `notes/草稿.md` 的 conflict 阻塞；
+        // - 准确识别第 3 章脏稿中新增的第 2 处“林白”（editCount === 2）；
+        // - 预演完尚未点确认执行时，磁盘上的第 3 章原封未动（若用户此刻取消预演，绝不偷偷把第 3 章存盘）！
+        const prep = await world.search.prepareReplace({
+            query: "林白",
+            replacement: "林白先生",
+            scope: {aroundChapter: {chapterId: "3", radius: 0}},
+        });
+        expect(prep.ok).toBe(true);
+        if (!prep.ok) return;
+        expect(prep.value.chapters).toHaveLength(1);
+        expect(prep.value.chapters[0]!.editCount).toBe(2);
+        expect(await world.disk(path3)).toBe(originalDiskCh3);
+
+        // 4. 用户确认调用 executeReplace：仅结算第 3 章（仍不被 `notes/草稿.md` 的 conflict 阻塞），两处均精准落盘！
+        const exec = await world.search.executeReplace({
+            planId: prep.value.planId,
+            requestId: "req-s02-selective-settle",
+        });
+        expect(exec.ok).toBe(true);
+        if (!exec.ok) return;
+        expect(exec.value.writtenChapters).toBe(1);
+        expect(exec.value.totalReplacements).toBe(2);
+        const afterCh3 = await world.disk(path3);
+        expect(afterCh3).toContain("第一段：第3章的林白先生踏雪而行。");
+        expect(afterCh3).toContain("第五段：预演阶段未存盘的新句，含林白先生。");
+
+        // 5. 验证 revertReplaceGroup 对会话内已知部分漏记（revertibility: "partial"）的状态延续：
+        // 直接删除 SQLite 改动账本中该组的一条记录（或构造 2 章替换后在账本内仅存 1 章记录的场景）：
+        // 这里通过 createBrowserSearchClient 注入真实 historyRevert + 带 1 章 ledgerRecorded: false 收据的远程返回验证状态降级闭环。
+        const {createBrowserSearchClient} = await import("./web/client");
+        const path1 = pathsById.get("1")!;
+        const path2 = pathsById.get("2")!;
+        const prep2 = await world.search.prepareReplace({
+            query: "林白",
+            replacement: "林白阁下",
+            scope: {aroundChapter: {chapterId: "1", radius: 0}},
+        });
+        if (!prep2.ok) throw new Error(prep2.detail);
+        const realExec = await world.search.executeReplace({
+            planId: prep2.value.planId,
+            requestId: "req-s02-real-group",
+        });
+        if (!realExec.ok || realExec.value.historyGroupId === null) throw new Error("realExec failed");
+        const realGroupId = realExec.value.historyGroupId;
+
+        // 构造收到第 1 章已入账、第 2 章漏记账本（ledgerRecorded: false）报告的客户端实例，对接真实的 historyRevert 服务。
+        const wrappedClient = createBrowserSearchClient({
+            remote: {
+                providers: async () => ({ok: true, value: {providers: []}}),
+                syncDirty: async () => ({ok: true, value: {dirtyGeneration: 1}}),
+                query: async () => {
+                    throw new Error("unused");
+                },
+                readContext: async () => ({ok: true, value: {contexts: []}}),
+                prepareReplace: async () => {
+                    throw new Error("unused");
+                },
+                executeReplace: async () => ({
+                    ok: true,
+                    value: {
+                        requestId: "req-partial-ledger",
+                        planId: "plan_x",
+                        status: "completed",
+                        historyGroupId: realGroupId,
+                        revertibility: "partial",
+                        writtenChapters: 2,
+                        totalReplacements: 4,
+                        chapters: [
+                            {
+                                chapterId: "1",
+                                address: `project://${path1}`,
+                                path: path1,
+                                status: "written",
+                                editsApplied: 3,
+                                ledgerRecorded: true,
+                            },
+                            {
+                                chapterId: "2",
+                                address: `project://${path2}`,
+                                path: path2,
+                                status: "written",
+                                editsApplied: 1,
+                                ledgerRecorded: false,
+                            },
+                        ],
+                    },
+                }),
+                replaceOutcome: async () => ({ok: true, value: {found: false, report: null}}),
+                events: {},
+            },
+            bound: true,
+            documents: null,
+            files: null,
+            commands: null,
+            historyRevert: {
+                latest: async () => null,
+                restore: async () => ({status: "failed", code: "unused"}),
+                revert: (sel, opts) => world.search.revertReplaceGroup((sel as {groups: string[]}).groups[0]!, opts),
+            },
+        });
+
+        await wrappedClient.client.executeReplace({planId: "plan_x", requestId: "req-partial-ledger"});
+        // 真实账本对第 1 章撤回成功返回 status: "reverted"，wrappedClient 自动将漏记的第 2 章以 unavailable 并入并降级为 partial！
+        const downgraded = await wrappedClient.client.revertReplaceGroup(realGroupId);
+        expect(downgraded).toMatchObject({
+            status: "partial",
+            files: [
+                {path: path1, result: "reverted"},
+                {path: path2, result: "unavailable"},
+            ],
         });
     });
 });
