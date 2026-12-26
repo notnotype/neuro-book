@@ -44,36 +44,100 @@ type Report = (code: string, message: string, data?: Readonly<Record<string, unk
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+export class ChatWriteError extends Error {
+    constructor(message: string, readonly cause?: unknown) {
+        super(message);
+        this.name = "ChatWriteError";
+    }
+}
+
 export class ChatRecord {
     #events: Promise<ChatRecordItem[]> | null = null;
+    #eventsUnreadable = false;
+    #wasTruncated = false;
     #chain: Promise<void> = Promise.resolve();
     #removed = false;
 
-    constructor(private readonly directory: string, public header: ChatHeader, private readonly report: Report, fresh: boolean) {
+    constructor(public readonly directory: string, public header: ChatHeader, private readonly report: Report, fresh: boolean) {
         if (fresh) this.#events = Promise.resolve([]);
     }
 
-    /** 全部记录。第一次读时把末尾没写完整的行从盘上去掉，否则接着追加会接在半行后面。 */
+    /** 最近一次读取 `events.jsonl` 是否因非 `ENOENT` 的磁盘/权限错误失败。 */
+    get eventsUnreadable(): boolean {
+        return this.#eventsUnreadable;
+    }
+
+    /** 首次读取 `events.jsonl` 时是否在末尾裁掉了写了一半的残行。 */
+    get wasTruncated(): boolean {
+        return this.#wasTruncated;
+    }
+
+    /** 全部记录。第一次读时把末尾没写完整的行从盘上去掉；遇到权限或 I/O 错误时不缓存空数组，避免后续追加覆写旧历史。 */
     events(): Promise<ChatRecordItem[]> {
-        return (this.#events ??= this.#load());
+        if (this.#events !== null) return this.#events;
+        const loading = this.#load();
+        this.#events = loading.then((items) => {
+            if (this.#eventsUnreadable) this.#events = null;
+            return items;
+        });
+        return this.#events;
     }
 
     /** 追加一条；调用方先等过一次 `events()`，之后的追加是同步编号的。 */
     append(events: ChatRecordItem[], at: number, event: ChatEvent): ChatRecordItem {
         const item: ChatRecordItem = {seq: events.length + 1, at, event};
         events.push(item);
-        this.#queue(() => appendFile(this.#file("events.jsonl"), `${JSON.stringify({at, event})}\n`));
+        void this.#enqueue(() => appendFile(this.#file("events.jsonl"), `${JSON.stringify({at, event})}\n`));
         return item;
     }
 
     update(patch: Partial<ChatHeader>): void {
         this.header = {...this.header, ...patch};
         const text = JSON.stringify(this.header, null, 2);
-        this.#queue(async () => {
-            const temporary = this.#file("header.json.tmp");
-            await writeFile(temporary, text);
-            await rename(temporary, this.#file("header.json"));
+        void this.#enqueue(() => this.#writeHeaderText(text));
+    }
+
+    /** 写入会话头并等待落盘结果；写盘失败时回滚内存里的 `header` 并返回 `false`。 */
+    async saveHeader(patch: Partial<ChatHeader>): Promise<boolean> {
+        const previous = this.header;
+        const next = {...previous, ...patch};
+        this.header = next;
+        const text = JSON.stringify(next, null, 2);
+        const ok = await this.#enqueue(() => this.#writeHeaderText(text));
+        if (!ok && this.header === next) this.header = previous;
+        return ok;
+    }
+
+    /**
+     * 原子接纳用户的一轮：先在串行写队列里把用户事件追加进 `events.jsonl` 并写好 `header.json`，都成功后才返回新增记录；
+     * 任一步落盘失败都回滚内存状态并返回 `null`，让调用方以 `write-failed` 拒绝而不清空前端草稿。
+     */
+    async commitUserEvent(events: ChatRecordItem[], at: number, event: ChatEvent, patch: Partial<ChatHeader>): Promise<ChatRecordItem | null> {
+        if (this.#eventsUnreadable) return null;
+        const previousHeader = this.header;
+        const nextHeader = {...previousHeader, ...patch};
+        const item: ChatRecordItem = {seq: events.length + 1, at, event};
+        this.header = nextHeader;
+        events.push(item);
+        const line = `${JSON.stringify({at, event})}\n`;
+        const headerText = JSON.stringify(nextHeader, null, 2);
+        const file = this.#file("events.jsonl");
+        const ok = await this.#enqueue(async () => {
+            const beforeBytes = await readFile(file).then((buf) => buf.byteLength, (err: NodeJS.ErrnoException) => (err.code === "ENOENT" ? 0 : -1));
+            await appendFile(file, line);
+            try {
+                await this.#writeHeaderText(headerText);
+            } catch (headerError) {
+                if (beforeBytes >= 0) await truncate(file, beforeBytes).catch(() => undefined);
+                throw headerError;
+            }
         });
+        if (!ok) {
+            if (events.at(-1) === item) events.pop();
+            if (this.header === nextHeader) this.header = previousHeader;
+            return null;
+        }
+        return item;
     }
 
     /** 等到此刻为止的写入都落盘（写不成的已经记了诊断）。 */
@@ -91,20 +155,38 @@ export class ChatRecord {
         return join(this.directory, name);
     }
 
-    #queue(write: () => Promise<void>): void {
-        this.#chain = this.#chain.then(async () => {
-            if (this.#removed) return;
+    async #writeHeaderText(text: string): Promise<void> {
+        const temporary = this.#file(`header.json.${crypto.randomUUID()}.tmp`);
+        await writeFile(temporary, text);
+        await rename(temporary, this.#file("header.json"));
+    }
+
+    #enqueue(write: () => Promise<void>): Promise<boolean> {
+        const step = this.#chain.then(async () => {
+            if (this.#removed) return true;
             await mkdir(this.directory, {recursive: true});
             await write();
-        }).catch((error: unknown) => this.report("external-chat-write-failed", "an external chat could not be saved", {chat: this.header.id, message: messageOf(error)}));
+            return true;
+        }).catch((error: unknown) => {
+            this.report("external-chat-write-failed", "an external chat could not be saved", {chat: this.header.id, message: messageOf(error)});
+            return false;
+        });
+        this.#chain = step.then(() => undefined);
+        return step;
     }
 
     async #load(): Promise<ChatRecordItem[]> {
         const file = this.#file("events.jsonl");
+        let unreadable = false;
         const bytes = await readFile(file).catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== "ENOENT") this.report("external-chat-unreadable", "the events of an external chat could not be read", {chat: this.header.id, message: error.message});
+            if (error.code !== "ENOENT") {
+                unreadable = true;
+                this.report("external-chat-unreadable", "the events of an external chat could not be read", {chat: this.header.id, message: error.message});
+            }
             return Buffer.alloc(0);
         });
+        this.#eventsUnreadable = unreadable;
+        if (unreadable) return [];
         const items: ChatRecordItem[] = [];
         let start = 0;
         while (start < bytes.length) {
@@ -119,6 +201,7 @@ export class ChatRecord {
             start = end + 1;
         }
         if (start < bytes.length) {
+            this.#wasTruncated = true;
             this.report("external-chat-truncated", "the tail of an external chat was incomplete and has been dropped", {chat: this.header.id, bytes: bytes.length - start});
             await truncate(file, start).catch(() => undefined);
         }
@@ -146,9 +229,13 @@ export async function loadChats(root: string, report: Report): Promise<ChatRecor
 /** 会话头里没有选的写成没有这个键。 */
 export const pickPatch = ({model, effort}: RuntimePick): Pick<ChatHeader, "model" | "effort"> => ({model: model ?? undefined, effort: effort ?? undefined});
 
-export function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly now: number}, report: Report): ChatRecord {
+export async function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly now: number}, report: Report): Promise<ChatRecord> {
     const id = `chat-${crypto.randomUUID()}`;
     const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
-    chat.update({});
+    const saved = await chat.saveHeader({});
+    if (!saved) {
+        await rm(chat.directory, {recursive: true, force: true}).catch(() => undefined);
+        throw new ChatWriteError(`could not persist external chat header for ${id}`);
+    }
     return chat;
 }

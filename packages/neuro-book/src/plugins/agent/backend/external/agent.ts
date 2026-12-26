@@ -119,7 +119,7 @@ export class ExternalAgent implements ExternalAgentService {
         const resolvedItem = chats.called(chat.id, chat.item, input.tool, input.args);
         const resolvedChat = resolvedItem === chat.item ? chat : {...chat, item: resolvedItem};
         const result = await this.#call({...input, chat: resolvedChat}, {...options, onApprovalEnded: (tool, end) => chats.approvalEnded(chat.id, resolvedItem, tool, end.kind, end.kind === "denied" ? end.note : undefined)});
-        chats.answered(chat.id, resolvedItem, result);
+        await chats.answered(chat.id, resolvedItem, result);
         return result;
     }
 

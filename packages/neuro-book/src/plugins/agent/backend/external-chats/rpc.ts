@@ -9,9 +9,14 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
-/** 对方回的错误，或等不到应答：`closed` 是连接已断，`timeout` 是超时。`code` 是对方给的 JSON-RPC 数字错误码。 */
+/** 单行 JSON-RPC 帧的字节上限（32 MiB），防止异常子进程不换行持续吐字节撑爆内存。 */
+export const MAX_RPC_LINE_BYTES = 32 * 1024 * 1024;
+/** 标准输入待写缓冲上限（64 MiB），防止挂死的子进程不读 stdin 导致宿主侧积压失控。 */
+export const MAX_RPC_PENDING_WRITE_BYTES = 64 * 1024 * 1024;
+
+/** 对方回的错误，或等不到应答：`closed` 是连接已断，`timeout` 是超时。`code` 与 `data` 是对方给的 JSON-RPC 错误码与附加信息。 */
 export class CodexRpcError extends Error {
-    constructor(message: string, readonly reason: "rejected" | "closed" | "timeout", readonly code?: number) {
+    constructor(message: string, readonly reason: "rejected" | "closed" | "timeout", readonly code?: number, readonly data?: unknown) {
         super(message);
         this.name = "CodexRpcError";
     }
@@ -28,6 +33,8 @@ export interface CodexRpcOptions {
     readonly onNotification: (method: string, params: JsonObject) => void;
     /** 对方的请求：交回应答（可异步），抛错回 JSON-RPC 错误。 */
     readonly onRequest: (method: string, params: JsonObject) => JsonObject | Promise<JsonObject>;
+    /** 标准输入输出流关闭、出错或单行超限时触发一次，供持有者立即收口在途轮次。 */
+    readonly onClose?: () => void;
 }
 
 interface Pending {
@@ -48,8 +55,7 @@ export class CodexRpc {
     #closed = false;
 
     constructor(private readonly options: CodexRpcOptions) {
-        // 进程没了之后再写会得 EPIPE：结局由 `close` 交代，这里只免得它成为没人接的错误事件。
-        options.stdin.on("error", () => undefined);
+        options.stdin.on("error", () => this.close());
         this.drained = this.#read();
     }
 
@@ -71,8 +77,9 @@ export class CodexRpc {
         this.#write(params === undefined ? {method} : {method, params});
     }
 
-    /** 进程结束后由持有者调用：在等的请求全部失败。 */
+    /** 流断开或进程结束后关闭连接：在等的请求全部按 `closed` 失败，幂等触发一次 `onClose`。 */
     close(): void {
+        if (this.#closed) return;
         this.#closed = true;
         const label = this.options.processLabel ?? "Codex";
         for (const [id, pending] of [...this.#pending]) {
@@ -80,27 +87,61 @@ export class CodexRpc {
             pending.cancelTimer();
             pending.reject(new CodexRpcError(`the ${label} process is gone`, "closed"));
         }
+        this.options.onClose?.();
     }
 
     #write(message: JsonObject): void {
         if (this.#closed) return;
         const payload = this.options.jsonrpc === undefined ? message : {jsonrpc: this.options.jsonrpc, ...message};
-        this.options.stdin.write(`${JSON.stringify(payload)}\n`);
+        const serialized = `${JSON.stringify(payload)}\n`;
+        if (Buffer.byteLength(serialized, "utf8") > MAX_RPC_LINE_BYTES || this.options.stdin.writableLength > MAX_RPC_PENDING_WRITE_BYTES) {
+            this.close();
+            return;
+        }
+        try {
+            this.options.stdin.write(serialized);
+        } catch {
+            this.close();
+        }
     }
 
     async #read(): Promise<void> {
         const decoder = new TextDecoder();
         let rest = "";
+        let restBytes = 0;
         try {
             for await (const chunk of this.options.stdout) {
-                rest += typeof chunk === "string" ? chunk : decoder.decode(chunk as Uint8Array, {stream: true});
-                const lines = rest.split("\n");
-                rest = lines.pop()!;
-                for (const line of lines) this.#dispatch(line);
+                const text = typeof chunk === "string" ? chunk : decoder.decode(chunk as Uint8Array, {stream: true});
+                const searchFrom = rest.length;
+                rest += text;
+                restBytes += Buffer.byteLength(text, "utf8");
+                let newline = rest.indexOf("\n", searchFrom);
+                while (newline >= 0) {
+                    const line = rest.slice(0, newline);
+                    rest = rest.slice(newline + 1);
+                    const lineBytes = Buffer.byteLength(line, "utf8");
+                    restBytes = Math.max(0, restBytes - lineBytes - 1);
+                    if (lineBytes > MAX_RPC_LINE_BYTES) {
+                        rest = "";
+                        this.options.stdout.destroy();
+                        return;
+                    }
+                    this.#dispatch(line);
+                    newline = rest.indexOf("\n");
+                }
+                if (restBytes > MAX_RPC_LINE_BYTES) {
+                    rest = "";
+                    this.options.stdout.destroy();
+                    return;
+                }
             }
-            if (rest.trim() !== "") this.#dispatch(rest);
+            if (rest.trim() !== "" && restBytes <= MAX_RPC_LINE_BYTES) {
+                this.#dispatch(rest);
+            }
         } catch {
-            // 读到一半断了：进程的结束由持有者从租约得知。
+            // 流异常断开时在 finally 里统一触发 close，避免孙进程继承句柄导致主进程等不到退出。
+        } finally {
+            this.close();
         }
     }
 
@@ -121,7 +162,7 @@ export class CodexRpc {
             else {
                 const error = asObject(message["error"]);
                 const code = typeof error["code"] === "number" ? error["code"] : undefined;
-                pending.reject(new CodexRpcError(String(error["message"] ?? "unknown error"), "rejected", code));
+                pending.reject(new CodexRpcError(String(error["message"] ?? "unknown error"), "rejected", code, error["data"]));
             }
             return;
         }

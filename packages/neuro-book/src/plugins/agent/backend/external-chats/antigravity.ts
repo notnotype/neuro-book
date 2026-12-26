@@ -1,15 +1,17 @@
 /**
  * 官方 Antigravity ACP（`agy acp`）与只读子命令（`agy login --status`、`agy usage --json`）到 NeuroBook 外部对话合同的纯函数转换
- * （docs/specs/agent/external-sessions.md 输出 4、6、8、10、11、23 与“失败与恢复”）。字段按 ACP v1 与 agy 1.6.4 实测结构解析，所有外部字段
- * 都按可能缺失处理。
+ * （docs/specs/agent/external-sessions.md 输出 1、4、6、8、10、11、23、25、26 与“失败与恢复”）。字段按 ACP v1 与 agy 1.6.4 实测结构解析，
+ * 所有外部字段都按可能缺失处理。
  */
+
+import type {ToolImage} from "@notnotype/nb-harness/kernel/contracts";
 
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import type {ChatEvent, ChatFailure, ChatFailureCode, CodexCatalog, CodexModel, CodexOverview, CodexUsage, ExternalAccountKind} from "../../shared/external-chats";
 import {headOf} from "../external/text";
 import {bounded, MCP_SERVER, TOOL_TEXT_BYTES} from "./codex";
-import {EXTERNAL_INSTRUCTIONS} from "./driver";
+import {externalInstructions, isNeurobookMcpServer, LEGACY_MCP_SERVER} from "./driver";
 import {asObject, CodexRpcError} from "./rpc";
 import type {JsonObject} from "./rpc";
 
@@ -21,6 +23,19 @@ const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? val
 const finite = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
 export interface AcpCapabilities {
+    /** 协商出的 ACP 协议版本号；ACP v1 必须为 1。 */
+    readonly protocolVersion: number | null;
+    readonly protocolOk: boolean;
+    /** `mcpCapabilities.http === true`：外部对话注入会话级 NeuroBook MCP 的必需通道。 */
+    readonly mcpHttp: boolean;
+    /** `promptCapabilities.image === true`（ACP 规范规定缺省即为 `false`）。 */
+    readonly promptImage: boolean;
+    /** `sessionCapabilities.resume` 是否声明支持。 */
+    readonly sessionResume: boolean;
+    /** `loadSession === true` 或 `sessionCapabilities.load` 是否声明支持。 */
+    readonly sessionLoad: boolean;
+    /** `sessionCapabilities.close` 是否声明支持。 */
+    readonly sessionClose: boolean;
     /** `agy` 扩展：`_meta.antigravity.systemPrompt.append === true`。 */
     readonly metaSystemPromptAppend: boolean;
     /** 标准 ACP `sessionCapabilities.systemPrompt`。 */
@@ -40,27 +55,40 @@ export function acpInitializeParams(): JsonObject {
 }
 
 export function acpInitInfo(response: JsonObject): {readonly version: string | null; readonly capabilities: AcpCapabilities} {
+    const protocolVersion = finite(response["protocolVersion"]);
     const agentInfo = asObject(response["agentInfo"]);
     const caps = asObject(response["agentCapabilities"]);
+    const sessionCaps = asObject(caps["sessionCapabilities"]);
+    const mcpCaps = asObject(caps["mcpCapabilities"]);
+    const promptCaps = asObject(caps["promptCapabilities"]);
     const agyMeta = asObject(asObject(caps["_meta"])["antigravity"]);
     return {
         version: name(agentInfo["version"]),
         capabilities: {
+            protocolVersion,
+            protocolOk: protocolVersion === 1,
+            mcpHttp: mcpCaps["http"] === true,
+            promptImage: promptCaps["image"] === true,
+            sessionResume: sessionCaps["resume"] !== undefined,
+            sessionLoad: caps["loadSession"] === true || sessionCaps["load"] !== undefined,
+            sessionClose: sessionCaps["close"] !== undefined,
             metaSystemPromptAppend: asObject(agyMeta["systemPrompt"])["append"] === true,
-            standardSystemPrompt: asObject(caps["sessionCapabilities"])["systemPrompt"] !== undefined,
+            standardSystemPrompt: sessionCaps["systemPrompt"] !== undefined,
         },
     };
 }
 
 export interface AcpSessionParamsOptions {
     readonly cwd: string;
+    readonly cwdKind?: "project" | "home";
     readonly endpoint: string;
     readonly credential: string;
     readonly capabilities: AcpCapabilities;
 }
 
 /** `session/new`、`session/resume` 与 `session/load` 共用的参数。凭据经 stdio JSON-RPC 交给当前会话，不写全局 `mcp_config.json`。 */
-export function acpSessionParams({cwd, endpoint, credential, capabilities}: AcpSessionParamsOptions): JsonObject {
+export function acpSessionParams({cwd, cwdKind = "project", endpoint, credential, capabilities}: AcpSessionParamsOptions): JsonObject {
+    const instructions = externalInstructions(cwdKind);
     return {
         cwd,
         mcpServers: [{
@@ -69,8 +97,8 @@ export function acpSessionParams({cwd, endpoint, credential, capabilities}: AcpS
             url: endpoint,
             headers: [{name: "Authorization", value: `Bearer ${credential}`}],
         }],
-        ...(capabilities.standardSystemPrompt ? {systemPrompt: {mode: "append", content: [{type: "text", text: EXTERNAL_INSTRUCTIONS}]}} : {}),
-        ...(capabilities.metaSystemPromptAppend ? {_meta: {antigravity: {systemPrompt: {append: EXTERNAL_INSTRUCTIONS}}}} : {}),
+        ...(capabilities.standardSystemPrompt ? {systemPrompt: {mode: "append", content: [{type: "text", text: instructions}]}} : {}),
+        ...(capabilities.metaSystemPromptAppend ? {_meta: {antigravity: {systemPrompt: {append: instructions}}}} : {}),
     };
 }
 
@@ -130,7 +158,7 @@ export function acpTierOf(response: JsonObject): string | null {
  * 从 `session/new` 返回的 `configOptions`（基础模型族 + 思考档位）与 `models.availableModels`（合法的 `<modelId>-<effort>` 变体）合成
  * `CodexCatalog`。同时防止把另一个带更长同前缀的基础模型（如 `gemini-pro-orchestrator` 与 `gemini-pro-orchestrator-neon`）误拆成思考等级。
  */
-export function acpCatalog(response: JsonObject): CodexCatalog {
+export function acpCatalog(response: JsonObject, supportsImages?: boolean): CodexCatalog {
     const configOptions = response["configOptions"];
     const modelOpt = findConfigOption(configOptions, "model");
     const thoughtOpt = findConfigOption(configOptions, "thought_level");
@@ -141,6 +169,7 @@ export function acpCatalog(response: JsonObject): CodexCatalog {
         const id = name(obj["modelId"]) ?? name(obj["id"]);
         return id === null ? null : {id, name: name(obj["name"]) ?? id};
     }).filter((item) => item !== null);
+    const imageField = supportsImages === undefined ? {} : {supportsImages};
 
     if (modelOpt === null) {
         const fallbackModels: CodexModel[] = available.map((item, index) => ({
@@ -149,6 +178,7 @@ export function acpCatalog(response: JsonObject): CodexCatalog {
             efforts: [],
             defaultEffort: null,
             isDefault: currentModelId !== null ? item.id === currentModelId : index === 0,
+            ...imageField,
         }));
         return {models: fallbackModels, configured: {model: null, effort: null}};
     }
@@ -168,7 +198,6 @@ export function acpCatalog(response: JsonObject): CodexCatalog {
             const matched = new Set<string>();
             for (const variant of available) {
                 if (!variant.id.startsWith(prefix) || baseIds.has(variant.id)) continue;
-                // 若存在更长的基础模型前缀能覆盖该变体，归那个更长的基础模型所有。
                 const shadowed = [...baseIds].some((other) => other.length > base.value.length && (variant.id === other || variant.id.startsWith(`${other}-`)));
                 if (shadowed) continue;
                 const suffix = variant.id.slice(prefix.length);
@@ -194,6 +223,7 @@ export function acpCatalog(response: JsonObject): CodexCatalog {
             efforts,
             defaultEffort,
             isDefault: currentBaseModel !== null ? base.value === currentBaseModel : index === 0,
+            ...imageField,
         };
     });
 
@@ -277,7 +307,7 @@ export function acpUsageOf(stdout: string, accountKind: ExternalAccountKind | nu
     return limits.length === 0 ? {state: "none"} : {state: "ready", limits};
 }
 
-/** 额度用尽时的恢复时刻（毫秒）：取所有已满（`usedPercent >= 100`）窗口里最晚的重置时间；看不出时退回最早可用的重置时间或 null。 */
+/** 额度用尽时的恢复时刻（毫秒）：取所有已满（`usedPercent >= 99.5`）窗口里最晚的重置时间；看不出为 null。 */
 export function acpLimitResetsAt(stdout: string): number | null {
     const usage = acpUsageOf(stdout, "google");
     if (usage.state !== "ready") return null;
@@ -305,9 +335,32 @@ function defaultToolName(kind: string, title: string): string {
     }
 }
 
+function extractAcpDiffArgs(update: JsonObject): Readonly<Record<string, unknown>> | null {
+    const diffs = list(update["content"]).map(asObject).filter((block) => block["type"] === "diff" && typeof block["path"] === "string");
+    if (diffs.length === 0) return null;
+    if (diffs.length === 1) {
+        const single = diffs[0]!;
+        return {
+            path: text(single["path"]),
+            old_string: text(single["oldText"]),
+            new_string: text(single["newText"]),
+        };
+    }
+    const sections = diffs.map((diff) => {
+        const path = text(diff["path"]);
+        const removed = text(diff["oldText"]).split("\n").map((line) => `-${line}`).join("\n");
+        const added = text(diff["newText"]).split("\n").map((line) => `+${line}`).join("\n");
+        return `*** Update File: ${path}\n${removed}\n${added}`;
+    });
+    return {
+        files: diffs.map((diff) => text(diff["path"])),
+        patch: headOf(sections.join("\n"), TOOL_TEXT_BYTES),
+    };
+}
+
 /**
- * 解析 ACP `tool_call` / `tool_call_update` 的工具身份与参数。`agy` 默认经内置 `call_mcp_tool`（`{ServerName: "neurobook", ToolName, Arguments}`）
- * 或 `mcp_neurobook_<tool>` 调 MCP：这里直接解包为真实的工具名与参数，供编排层与 MCP 请求配对成单张富工具卡。
+ * 解析 ACP `tool_call` / `tool_call_update` 的工具身份与参数。`agy` 默认经内置 `call_mcp_tool`（`{ServerName: "neurobook_chat", ToolName, Arguments}`）
+ * 或 `mcp_neurobook_chat_<tool>` 调 MCP：这里直接解包为真实的工具名与参数，供编排层与 MCP 请求配对成单张富工具卡。
  */
 export function acpUnwrapToolCall(update: JsonObject): UnwrappedAcpTool | null {
     const id = name(update["toolCallId"]) ?? name(update["id"]);
@@ -321,28 +374,45 @@ export function acpUnwrapToolCall(update: JsonObject): UnwrappedAcpTool | null {
     if ((rawName === "call_mcp_tool" || title === "call_mcp_tool" || inputObj["ServerName"] !== undefined) && typeof inputObj["ServerName"] === "string") {
         const server = inputObj["ServerName"].trim();
         const toolName = name(inputObj["ToolName"]);
-        if (server === MCP_SERVER && toolName !== null) {
+        if (isNeurobookMcpServer(server) && toolName !== null) {
             return {id, name: toolName, args: bounded(inputObj["Arguments"]) ?? {}, isNeurobookMcp: true};
         }
     }
-    for (const prefix of [`mcp_${MCP_SERVER}_`, `${MCP_SERVER}__`, `${MCP_SERVER}/`, `${MCP_SERVER}:`]) {
-        if (rawName.startsWith(prefix) && rawName.length > prefix.length) {
-            return {id, name: rawName.slice(prefix.length), args: bounded(rawInput) ?? {}, isNeurobookMcp: true};
+    for (const serverName of [MCP_SERVER, LEGACY_MCP_SERVER]) {
+        for (const prefix of [`mcp_${serverName}_`, `${serverName}__`, `${serverName}/`, `${serverName}:`]) {
+            if (rawName.startsWith(prefix) && rawName.length > prefix.length) {
+                return {id, name: rawName.slice(prefix.length), args: bounded(rawInput) ?? {}, isNeurobookMcp: true};
+            }
         }
     }
 
+    const diffArgs = extractAcpDiffArgs(update);
     const locations = list(update["locations"]).map((entry) => name(asObject(entry)["path"])).filter((path) => path !== null);
-    const fallbackArgs = rawInput !== undefined ? rawInput : locations.length > 0 ? {files: locations} : {};
+    const fallbackArgs = diffArgs !== null ? diffArgs : rawInput !== undefined ? rawInput : locations.length > 0 ? {files: locations} : {};
+    const resolvedName = diffArgs !== null && "patch" in diffArgs
+        ? "apply_patch"
+        : rawName !== "" ? rawName : defaultToolName(kind, title);
     return {
         id,
-        name: rawName !== "" ? rawName : defaultToolName(kind, title),
+        name: resolvedName,
         args: bounded(fallbackArgs) ?? {},
         isNeurobookMcp: false,
     };
 }
 
-/** 提取 `tool_call_update` 携带的输出文本。 */
-export function acpToolResultText(update: JsonObject): string {
+/** 提取 `tool_call` / `tool_call_update` 携带的图片内容块。 */
+export function acpToolImages(update: JsonObject): readonly ToolImage[] {
+    return list(update["content"]).flatMap((entry): ToolImage[] => {
+        const block = asObject(entry);
+        const inner = block["type"] === "content" ? asObject(block["content"]) : block;
+        const data = name(inner["data"]);
+        const mime = name(inner["mimeType"]) ?? name(inner["mime"]);
+        return inner["type"] === "image" && data !== null && mime !== null ? [{data, mime}] : [];
+    });
+}
+
+/** 提取 `tool_call_update` 携带的完整输出文本（截断与 `truncated` 标记由 `acpToolFinishedEvent` 统一计算）。 */
+export function acpToolResultRawText(update: JsonObject): string {
     const parts: string[] = [];
     for (const item of list(update["content"])) {
         const block = asObject(item);
@@ -357,32 +427,58 @@ export function acpToolResultText(update: JsonObject): string {
             if (path !== "") parts.push(path);
         }
     }
-    if (parts.length > 0) return headOf(parts.join("\n"), TOOL_TEXT_BYTES);
+    if (parts.length > 0) return parts.join("\n");
     const rawOutput = update["rawOutput"];
-    if (typeof rawOutput === "string") return headOf(rawOutput, TOOL_TEXT_BYTES);
-    if (rawOutput !== undefined && rawOutput !== null) return headOf(JSON.stringify(rawOutput) ?? "", TOOL_TEXT_BYTES);
+    if (typeof rawOutput === "string") return rawOutput;
+    if (rawOutput !== undefined && rawOutput !== null) return JSON.stringify(rawOutput) ?? "";
     return "";
+}
+
+export function acpToolResultText(update: JsonObject): string {
+    return headOf(acpToolResultRawText(update), TOOL_TEXT_BYTES);
 }
 
 export function acpToolStartedEvent(tool: UnwrappedAcpTool): ChatEvent {
     return {type: "tool-started", item: tool.id, name: tool.name, args: tool.args};
 }
 
-export function acpToolFinishedEvent(id: string, status: string, outputText: string): ChatEvent {
-    return {type: "tool-finished", item: id, ok: status === "completed", text: headOf(outputText, TOOL_TEXT_BYTES)};
+export function acpToolFinishedEvent(id: string, status: string, rawOutputText: string): Extract<ChatEvent, {type: "tool-finished"}> {
+    const clipped = headOf(rawOutputText, TOOL_TEXT_BYTES);
+    return {
+        type: "tool-finished",
+        item: id,
+        ok: status === "completed",
+        text: clipped,
+        ...(clipped !== rawOutputText ? {truncated: true} : {}),
+    };
 }
 
 /**
- * 回答 `agy acp` 发来的请求：
- * - `session/request_permission`：未取消时选第一个允许项（`allow_once` / `allow_always`）放行；已取消时回 `cancelled`；
- * - 其余未声明能力的客户端方法抛错回 `-32601`。
+ * 回答 `agy acp` 发来的 `session/request_permission`：
+ * - 已取消、迟到、无归属或缺少 `allow_once` 单次放行选项时一律回 `cancelled`；
+ * - 绝不自动选 `allow_always` 或未知第一项，避免偷偷改写用户全局权限状态。
  */
 export function acpPermissionReply(params: JsonObject, cancelled: boolean): JsonObject {
     if (cancelled) return {outcome: {outcome: "cancelled"}};
     const options = list(params["options"]).map(asObject);
-    const allow = options.find((opt) => opt["kind"] === "allow_once") ?? options.find((opt) => opt["kind"] === "allow_always") ?? options.find((opt) => String(opt["kind"] ?? "").startsWith("allow")) ?? options[0];
-    const optionId = allow === undefined ? null : name(allow["optionId"]) ?? name(allow["id"]);
+    const allowOnce = options.find((opt) => opt["kind"] === "allow_once");
+    const optionId = allowOnce === undefined ? null : name(allowOnce["optionId"]) ?? name(allowOnce["id"]);
     return optionId === null ? {outcome: {outcome: "cancelled"}} : {outcome: {outcome: "selected", optionId}};
+}
+
+/** 将 ACP `session/prompt` 返回的 `stopReason` 归一为回合结局与失败原因（输出 26）。 */
+export function acpPromptOutcome(stopReason: unknown, stopping: boolean): {readonly outcome: "completed" | "stopped" | "failed"; readonly failure?: ChatFailure} {
+    if (stopping || stopReason === "cancelled") return {outcome: "stopped"};
+    switch (stopReason) {
+        case "max_tokens":
+            return {outcome: "failed", failure: {code: "failed", detail: "Antigravity stopped early because the single-turn output token limit was reached (max_tokens)."}};
+        case "max_turn_requests":
+            return {outcome: "failed", failure: {code: "failed", detail: "Antigravity stopped early because the single-turn request limit was reached (max_turn_requests)."}};
+        case "refusal":
+            return {outcome: "failed", failure: {code: "failed", detail: "Antigravity refused to complete this turn (refusal)."}};
+        default:
+            return {outcome: "completed"};
+    }
 }
 
 /** 把 ACP 的 JSON-RPC 错误或传输错误归一为 `ChatFailure`。 */
@@ -400,6 +496,9 @@ export function acpFailure(error: unknown, step: "probe" | "session" | "turn"): 
     }
     if (step === "session" && /\bmcp\b|neurobook.*connect|failed to initialize mcp|econnrefused/iu.test(raw)) {
         return withDetail("tools-unavailable");
+    }
+    if (/does not support image|image.*not supported|promptCapabilities\.image|unsupported.*image/iu.test(raw)) {
+        return withDetail("image-unsupported");
     }
     if (/quota|rate[\s_-]*limit|429\b|resource[\s_-]*exhausted|usage[\s_-]*limit|too many requests/iu.test(raw)) {
         return withDetail("usage-limit");

@@ -99,7 +99,7 @@ export async function runCliCommand(executable: string, subargs: readonly string
 }
 
 /** 起进程并握手；任何一步不成都先收掉进程再抛错。 */
-export async function startCodex(executable: string, options: {readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly clock: RuntimeClock} & Pick<CodexRpcOptions, "onNotification" | "onRequest">): Promise<CodexProcess> {
+export async function startCodex(executable: string, options: {readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly clock: RuntimeClock} & Pick<CodexRpcOptions, "onNotification" | "onRequest" | "onClose">): Promise<CodexProcess> {
     const lease = spawnOwnedProcess({
         ...commandOf(executable, ["app-server"]),
         cwd: options.cwd,
@@ -110,7 +110,7 @@ export async function startCodex(executable: string, options: {readonly cwd: str
         stderr: "ignore",
         windowsHide: true,
     });
-    const rpc = new CodexRpc({stdin: lease.stdin!, stdout: lease.stdout!, clock: options.clock, onNotification: options.onNotification, onRequest: options.onRequest});
+    const rpc = new CodexRpc({stdin: lease.stdin!, stdout: lease.stdout!, clock: options.clock, onNotification: options.onNotification, onRequest: options.onRequest, onClose: options.onClose});
     const ended = lease.completion.then(() => undefined, () => undefined).then(async () => {
         const timer = setTimeout(() => lease.stdout?.destroy(), 200);
         timer.unref?.();
