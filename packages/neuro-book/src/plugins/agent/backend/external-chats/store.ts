@@ -12,14 +12,14 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
-import {CHAT_ID_PATTERN} from "../../shared/external-chats";
-import type {ChatEvent, ChatRecordItem, RuntimePick} from "../../shared/external-chats";
+import {CHAT_ID_PATTERN, ExternalRuntimeSchema} from "../../shared/external-chats";
+import type {ChatEvent, ChatRecordItem, ExternalRuntime, RuntimePick} from "../../shared/external-chats";
 
 const HeaderSchema = Type.Object({
     schema: Type.Literal(1),
     id: Type.String({pattern: CHAT_ID_PATTERN}),
-    runtime: Type.Literal("codex"),
-    /** Codex 的线程 id；第一次发话成功开线程之后才有。 */
+    runtime: ExternalRuntimeSchema,
+    /** 引擎侧的会话 id（Codex 的线程 id 或 Antigravity ACP 的 `sessionId`）；第一次发话成功开会话之后才有。 */
     thread: Type.Union([Type.String(), Type.Null()]),
     project: Type.Union([Type.String(), Type.Null()]),
     /** 派出它的会话 id。第一版没有入口写它，留给以后挂到 Bot 或聊天下面。 */
@@ -146,9 +146,9 @@ export async function loadChats(root: string, report: Report): Promise<ChatRecor
 /** 会话头里没有选的写成没有这个键。 */
 export const pickPatch = ({model, effort}: RuntimePick): Pick<ChatHeader, "model" | "effort"> => ({model: model ?? undefined, effort: effort ?? undefined});
 
-export function createChat(root: string, options: {readonly project: string | null; readonly pick: RuntimePick; readonly now: number}, report: Report): ChatRecord {
+export function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly now: number}, report: Report): ChatRecord {
     const id = `chat-${crypto.randomUUID()}`;
-    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: "codex", thread: null, project: options.project, ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
+    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
     chat.update({});
     return chat;
 }

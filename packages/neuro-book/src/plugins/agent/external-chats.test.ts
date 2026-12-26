@@ -24,6 +24,8 @@ import {openTestWindow} from "nbook/server/testing/window-client";
 import type {TestWindowClient} from "nbook/server/testing/window-client";
 import {RUNNING_WORK_PATH} from "nbook/shared/running-work";
 
+import {installFakeAgy} from "./testing/fake-agy/install";
+import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
 
@@ -32,6 +34,7 @@ let stateRoot = "";
 let server: RunningServer;
 let page: TestWindowClient;
 let codex: FakeCodex;
+let agy: FakeAgy;
 let windows = 0;
 let book = {path: "", id: "", name: ""};
 
@@ -59,14 +62,24 @@ beforeAll(async () => {
     await mkdir(join(directory, "manuscripts.binder"), {recursive: true});
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await mkdir(stateRoot, {recursive: true});
-    codex = await installFakeCodex(join(tmp, "codex"), process.execPath);
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
+    [codex, agy] = await Promise.all([
+        installFakeCodex(join(tmp, "codex"), process.execPath),
+        installFakeAgy(join(tmp, "agy"), process.execPath),
+    ]);
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({
+        "nbook.network/catalogAutoUpdate": false,
+        "nbook.agent/externalApprovalMode": "ask",
+        "nbook.agent/codexPath": codex.executable,
+        "nbook.agent/antigravityPath": agy.executable,
+    }));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {path: registered.project.path, id: registered.project.id, name: registered.project.name};
     await start();
 }, 60_000);
-afterEach(() => codex.behave({}));
+afterEach(async () => {
+    await Promise.all([codex.behave({}), agy.behave({})]);
+});
 afterAll(async () => {
     await stop();
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
@@ -74,8 +87,8 @@ afterAll(async () => {
 
 const chats = () => page.remote.use(externalChatsContract);
 const approvals = () => page.remote.use(externalApprovalsContract);
-async function create(): Promise<string> {
-    const created = await chats().create({project: book.name});
+async function create(runtime?: "codex" | "antigravity"): Promise<string> {
+    const created = await chats().create({project: book.name, ...(runtime === undefined ? {} : {runtime})});
     if (!created.ok) throw new Error(created.code);
     return created.value.chat;
 }
@@ -198,6 +211,35 @@ test("重启应用：记录一字不差，接着聊的是原来的线程；停�
     await start();
     expect(await events(chat)).toEqual(before);
     await send(chat, "还记得吗");
+    expect(await idle(chat)).toMatchObject({outcome: "completed"});
+    expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
+}, 60_000);
+
+test("Antigravity ACP 经 call_mcp_tool（无 _meta.callId）读正文与改正文：审批卡标 Antigravity 并配对同一条目，重启后续聊且停止后无残留进程", async () => {
+    const file = await chapter("agy-one.md");
+    const chat = await create("antigravity");
+    await send(chat, "读 agy-one.md 再改 agy-one.md：推开门→走出了门");
+    const pending = await card();
+    expect(pending).toMatchObject({client: "Antigravity", tool: "nbook.agent.edit-replace", project: {id: book.id}, chat: {id: chat}});
+    expect(pending.chat?.item).toEqual(expect.any(String));
+    expect(await readFile(file, "utf8")).toBe("林小满推开门。\n");
+    await answer(pending.id, "allow");
+    expect(await idle(chat)).toMatchObject({runtime: "antigravity", waiting: false, outcome: "completed"});
+    expect(await readFile(file, "utf8")).toBe("林小满走出了门。\n");
+
+    const all = await events(chat);
+    const entry = pending.chat!.item!;
+    expect(all.find((event) => event.type === "tool-started" && event.item === entry)).toMatchObject({name: "edit"});
+    expect(all.find((event) => event.type === "tool-called" && event.item === entry)).toMatchObject({tool: "nbook.agent.edit-replace"});
+    expect(all.find((event) => event.type === "approval" && event.item === entry)).toMatchObject({outcome: "allowed"});
+    expect(all.find((event) => event.type === "tool-result" && event.item === entry)).toMatchObject({ok: true});
+    // NeuroBook MCP 已经写下 tool-result 的条目不再重复写 tool-finished。
+    expect(all.some((event) => event.type === "tool-finished" && event.item === entry)).toBe(false);
+
+    await stop();
+    for (const pid of await agy.pids()) expect(() => process.kill(pid, 0)).toThrow();
+    await start();
+    await send(chat, "接着聊");
     expect(await idle(chat)).toMatchObject({outcome: "completed"});
     expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
 }, 60_000);

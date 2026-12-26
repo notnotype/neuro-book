@@ -54,7 +54,7 @@ export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (
         const session = requestInfo!.headers.get(SESSION_HEADER);
         // 带凭据的连接是哪个客户端、哪本作品只看那场对话，不看地址。
         const chat = chatOf(requestInfo!, agent);
-        const client = chat === null ? url.searchParams.get("client") ?? DEFAULT_CLIENT : CHAT_CLIENT;
+        const client = chat === null ? url.searchParams.get("client") ?? DEFAULT_CLIENT : (chat.client ?? CHAT_CLIENT);
         const reference = chat === null ? url.searchParams.get("project") : chat.project;
         const project = reference === null ? null : await agent.project(reference);
         const missing = reference !== null && project === null && !url.searchParams.has("discovered") ? reference : null;

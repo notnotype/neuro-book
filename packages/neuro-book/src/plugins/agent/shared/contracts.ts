@@ -364,8 +364,8 @@ export interface ExternalAgentService {
     /** 能调的工具；`project` 是作品 id，没有作品时为 null。 */
     tools(project: string | null): Promise<readonly ExternalToolItem[]>;
     guide(project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide>;
-    /** 凭据属于哪场外部对话（external-sessions.md 输出 10）；认不出或已作废为 null。`project` 是它绑定的作品 id。 */
-    chat(credential: string): {readonly id: string; readonly project: string | null} | null;
+    /** 凭据属于哪场外部对话（external-sessions.md 输出 10）；认不出或已作废为 null。`project` 是它绑定的作品 id，`client` 是审批卡上显示的引擎名。 */
+    chat(credential: string): {readonly id: string; readonly project: string | null; readonly client?: string} | null;
     /** 在（客户端名、作品）的外部会话里调一次工具，会话没有就建；带 `chat` 时用那场对话自己的外部会话。每次都是新的调用，没有重发。`onWaiting`：开始等用户批准。 */
     call(input: {readonly client: string; readonly project: string | null; readonly tool: string; readonly args: Readonly<Record<string, unknown>>; readonly chat?: ExternalCallChat}, options: {readonly signal: AbortSignal; readonly onWaiting?: () => void}): Promise<ExternalCallResult>;
 }

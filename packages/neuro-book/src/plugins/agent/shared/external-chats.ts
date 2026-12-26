@@ -12,6 +12,15 @@ export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
 export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
 
+/** 外部对话支持的官方引擎（docs/specs/agent/external-sessions.md“术语与参与者”）。 */
+export const externalRuntimes = ["codex", "antigravity"] as const;
+export type ExternalRuntime = (typeof externalRuntimes)[number];
+export const ExternalRuntimeSchema = Type.Unsafe<ExternalRuntime>(Type.Union(externalRuntimes.map((runtime) => Type.Literal(runtime))));
+
+export const externalAccountKinds = ["chatgpt", "google", "gcp", "api-key", "other"] as const;
+export type ExternalAccountKind = (typeof externalAccountKinds)[number];
+const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
+
 /** `prepare` 的失败与一轮出错的原因用同一组码（失败与恢复的表）。 */
 export const chatFailures = ["not-installed", "invalid-path", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "thread-gone", "network", "start-failed", "failed"] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
@@ -75,8 +84,8 @@ const CodexOverviewSchema = Type.Object({
     version: Nullable,
     /** 用不了的原因；能用时为 null。用不了时下面几项都是空的。 */
     failure: Type.Union([Type.Null(), FailureSchema]),
-    /** `email` 与 `plan` 是 Codex 报的，只给用户自己看，不存盘、不进诊断。 */
-    account: Type.Union([Type.Null(), Type.Object({kind: Type.Union([Type.Literal("chatgpt"), Type.Literal("api-key"), Type.Literal("other")]), email: Nullable, plan: Nullable}, {additionalProperties: false})]),
+    /** `email` 与 `plan` 是外部程序报的，只给用户自己看，不存盘、不进诊断。 */
+    account: Type.Union([Type.Null(), Type.Object({kind: ExternalAccountKindSchema, email: Nullable, plan: Nullable}, {additionalProperties: false})]),
     catalog: CodexCatalogSchema,
     usage: CodexUsageSchema,
     /** 什么时候取的（毫秒）。 */
@@ -114,7 +123,7 @@ export interface ChatRecordItem {
 
 const ChatItemSchema = Type.Object({
     id: Type.String(),
-    runtime: Type.Literal("codex"),
+    runtime: ExternalRuntimeSchema,
     title: Type.String(),
     /** 绑定的作品：`name` 是短名，登记表里已没有时为 null。 */
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false})]),
@@ -142,19 +151,21 @@ const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 
 const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
+const RuntimeInput = Type.Object({runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false});
+
 const methods = {
-    /** 找到并启动 Codex、核对登录。失败也是结果，不是合同失败。 */
+    /** 找到并启动所选外部程序、核对登录。失败也是结果，不是合同失败。 */
     prepare: {
-        input: None,
+        input: RuntimeInput,
         output: Type.Union([Type.Object({ok: Type.Literal(true), catalog: CodexCatalogSchema}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
         effect: "write",
         errors: Stopping,
     },
-    /** 设置页与额度弹层看的全貌。`reconnect`：没有对话在跑时先重启 Codex，刚装的版本、刚换的账号才认得到。 */
-    overview: {input: Type.Object({reconnect: Type.Boolean()}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
+    /** 设置页与额度弹层看的全貌。`reconnect`：该引擎没有对话在跑时先重启进程，刚装的版本、刚换的账号才认得到。 */
+    overview: {input: Type.Object({reconnect: Type.Boolean(), runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
         errors: {...Stopping, "project-not-found": NoDetail},
@@ -192,4 +203,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 1, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 2, provider: "server", callers: ["browser"], methods, events});
