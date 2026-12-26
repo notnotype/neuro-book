@@ -26,8 +26,6 @@ export const JJWXC_ALLOWED_HOSTS = [
     "wap.jjwxc.net",
     "app-cdn.jjwxc.net",
     "i9-static.jjwxc.net",
-    "127.0.0.1",
-    "localhost",
 ] as const;
 
 /** 晋江 `topten.php` 全站榜单覆盖的 18 个标准分频名称。 */

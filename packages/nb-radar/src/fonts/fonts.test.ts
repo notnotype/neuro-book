@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it} from "bun:test";
 import {rm} from "node:fs/promises";
+import {deflateSync} from "node:zlib";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
@@ -14,6 +15,7 @@ import {
     decodeFanqiePuaText,
     decodeFanqieWoff1Font,
     extractFanqieFontUrlFromHtml,
+    extractWoff1GlyphContours,
     FONT_CACHE_MAX_ENTRIES,
     hashContourPath,
     normalizeCffType2CharString,
@@ -126,5 +128,37 @@ describe("零原生依赖反爬字体解码（Spec radar.data-layer 输出 8、9
         const dirty = `玄鉴\u{187b0}仙族\ue50b`;
         expect(containsCipherCodepoints(dirty)).toBe(true);
         expect(stripCipherCodepoints(dirty)).toBe("玄鉴仙族");
+    });
+
+    it("WOFF1 表解压强制限制 maxOutputLength，拦截谎报 origLength 的 deflate 压缩炸弹（MF-2）", () => {
+        const bombCompressed = deflateSync(Buffer.alloc(128 * 1024, 0));
+        expect(bombCompressed.byteLength).toBeLessThan(1024);
+
+        const fakeOrigLen = 256;
+        const headerAndDirBytes = 44 + 2 * 20;
+        const totalSize = headerAndDirBytes + bombCompressed.byteLength * 2;
+        const buf = new Uint8Array(totalSize);
+        const view = new DataView(buf.buffer);
+
+        // wOFF signature = 0x774F4646, numTables = 2 ("cmap" + "CFF ")
+        view.setUint32(0, 0x774f4646, false);
+        view.setUint32(8, totalSize, false);
+        view.setUint16(12, 2, false);
+
+        const writeTagAndEntry = (entryIndex: number, tag: string, dataOffset: number) => {
+            const rec = 44 + entryIndex * 20;
+            for (let i = 0; i < 4; i += 1) {
+                buf[rec + i] = tag.charCodeAt(i);
+            }
+            view.setUint32(rec + 4, dataOffset, false);
+            view.setUint32(rec + 8, bombCompressed.byteLength, false);
+            view.setUint32(rec + 12, fakeOrigLen, false);
+            buf.set(bombCompressed, dataOffset);
+        };
+
+        writeTagAndEntry(0, "cmap", headerAndDirBytes);
+        writeTagAndEntry(1, "CFF ", headerAndDirBytes + bombCompressed.byteLength);
+
+        expect(() => extractWoff1GlyphContours(buf)).toThrow();
     });
 });

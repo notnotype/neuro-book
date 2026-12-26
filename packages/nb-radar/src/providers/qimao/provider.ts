@@ -60,7 +60,8 @@ import {
 import {TolerantHttpError, type TolerantHttpFetcher} from "./tolerant-tls-client";
 
 export interface QimaoProviderOptions {
-    /** 离线单测可注入自定义 `TolerantHttpFetcher`；生产环境缺省走 `ctx.http`（含代理一致性守卫）。 */
+    /** 离线单测可注入自定义 `baseUrl` 或 `TolerantHttpFetcher`；生产环境缺省走 `ctx.http`（含代理一致性守卫）。 */
+    readonly baseUrl?: string;
     readonly tlsFetcher?: TolerantHttpFetcher;
     readonly defaultLibraryMaxPages?: number;
 }
@@ -90,22 +91,44 @@ function expectedTabsForBoard(board: RadarBoardDescriptor): {
     };
 }
 
-function validateQimaoRedirect(nextUrl: URL): string | null {
-    if (!nextUrl.hostname.endsWith("qimao.com") && nextUrl.hostname !== "127.0.0.1" && nextUrl.hostname !== "localhost") {
+/**
+ * 严格校验七猫 HTTP 重定向目标：
+ * - 生产默认仅允许 `https:` 且域名精确为 `qimao.com` 或 `*.qimao.com`（带前导点，拦截 `evilqimao.com` 后缀绕过）；
+ * - 严禁从公网站点重定向至 `127.0.0.1`、`localhost`、`[::1]` 等本机回环或私有主机（防止 SSRF）。
+ */
+export function validateQimaoRedirect(
+    nextUrl: URL,
+    allowedHosts: readonly string[] = QIMAO_ALLOWED_HOSTS,
+    allowHttpForCustomBase: boolean = false,
+): string | null {
+    const allowedProtocols = allowHttpForCustomBase ? ["https:", "http:"] : ["https:"];
+    if (!allowedProtocols.includes(nextUrl.protocol)) {
+        return `Disallowed Qimao redirect protocol "${nextUrl.protocol}" to "${nextUrl.href}"`;
+    }
+    const host = nextUrl.hostname.toLowerCase();
+    const isOfficialSubdomain = host === "qimao.com" || host.endsWith(".qimao.com");
+    const isExplicitlyAllowed = allowedHosts.some((h) => h.toLowerCase() === host);
+    if (!isOfficialSubdomain && !isExplicitlyAllowed) {
         return `Unexpected redirect outside qimao.com to "${nextUrl.href}"`;
     }
     return null;
 }
 
-function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode {
+function mapHttpFailureOutcome(
+    kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled",
+    message: string,
+): {readonly status: "skipped" | "failed" | "cancelled"; readonly code: ReasonCode | null; readonly message: string; readonly retryableWithCdp: boolean} {
     switch (kind) {
-        case "rate-limited":
+        case "cancelled":
+            return {status: "cancelled", code: null, message, retryableWithCdp: false};
         case "challenge":
-            return "rate-limited";
+            return {status: "skipped", code: "cdp-unavailable", message, retryableWithCdp: true};
+        case "rate-limited":
+            return {status: "failed", code: "rate-limited", message, retryableWithCdp: false};
         case "proxy-unsupported":
-            return "proxy-unsupported";
+            return {status: "failed", code: "proxy-unsupported", message, retryableWithCdp: false};
         default:
-            return "network-error";
+            return {status: "failed", code: "network-error", message, retryableWithCdp: false};
     }
 }
 
@@ -131,11 +154,21 @@ export class QimaoProvider implements RadarSourceProvider {
     readonly boards: readonly RadarBoardDescriptor[] = QIMAO_BOARDS;
     readonly capabilities: PlatformCapabilities = QIMAO_CAPABILITIES;
 
+    private readonly baseUrl: string;
+    private readonly shukuBaseUrl: string;
+    private readonly allowedHosts: readonly string[];
+    private readonly allowHttpCustomBase: boolean;
     private readonly tlsFetcher: TolerantHttpFetcher | undefined;
     private readonly defaultLibraryMaxPages: number;
     private readonly categoryCache = new Map<string, string>(Object.entries(QIMAO_KNOWN_MAIN_CATEGORIES));
 
     constructor(options: QimaoProviderOptions = {}) {
+        this.baseUrl = (options.baseUrl ?? QIMAO_HOMEPAGE_URL).replace(/\/$/u, "");
+        this.shukuBaseUrl = options.baseUrl !== undefined ? `${this.baseUrl}/shuku` : QIMAO_SHUKU_BASE_URL;
+        this.allowHttpCustomBase = options.baseUrl !== undefined && new URL(this.baseUrl).protocol === "http:";
+        this.allowedHosts = options.baseUrl !== undefined
+            ? [...new Set([...QIMAO_ALLOWED_HOSTS, new URL(this.baseUrl).hostname])]
+            : QIMAO_ALLOWED_HOSTS;
         this.tlsFetcher = options.tlsFetcher;
         this.defaultLibraryMaxPages = options.defaultLibraryMaxPages ?? 3;
     }
@@ -157,12 +190,12 @@ export class QimaoProvider implements RadarSourceProvider {
                     method: "GET",
                     signal: ctx.signal,
                     timeoutMs: ctx.budget.timeoutMs,
-                    validateRedirect: validateQimaoRedirect,
+                    validateRedirect: (next) => validateQimaoRedirect(next, this.allowedHosts, this.allowHttpCustomBase),
                 });
                 if (res.status === 429) {
                     return {ok: false, kind: "rate-limited", message: `Qimao HTTP ${String(res.status)} on ${url}`};
                 }
-                if (res.status === 403 || res.status === 202) {
+                if (res.status === 403 || res.status === 202 || res.status === 412) {
                     return {ok: false, kind: "challenge", message: `Qimao HTTP ${String(res.status)} on ${url}`};
                 }
                 if (res.status < 200 || res.status >= 300) {
@@ -174,9 +207,6 @@ export class QimaoProvider implements RadarSourceProvider {
                 if (ctx.signal.aborted || /abort|cancel/iu.test(msg)) {
                     return {ok: false, kind: "cancelled", message: msg};
                 }
-                if (err instanceof TolerantHttpError && err.code === "REDIRECT_ERROR") {
-                    return {ok: false, kind: "challenge", message: msg};
-                }
                 return {ok: false, kind: "network-error", message: msg};
             }
         }
@@ -185,7 +215,7 @@ export class QimaoProvider implements RadarSourceProvider {
             transport: "tolerant-tls",
             signal: ctx.signal,
             timeoutMs: ctx.budget.timeoutMs,
-            allowedHosts: QIMAO_ALLOWED_HOSTS,
+            allowedHosts: this.allowedHosts,
         });
         if (!res.ok) {
             return {ok: false, kind: res.kind, message: res.message};
@@ -212,18 +242,13 @@ export class QimaoProvider implements RadarSourceProvider {
                 return {status: "cancelled", code: null, message: "Qimao library fetch cancelled", retryableWithCdp: false};
             }
 
-            const pageRes = await this.fetchQimaoHtml(buildQimaoLibraryPageUrl(page), ctx);
+            const pageRes = await this.fetchQimaoHtml(`${this.shukuBaseUrl}/a-a-a-1-1-a-0-click-${String(page)}/`, ctx);
             if (!pageRes.ok) {
                 if (pageRes.kind === "cancelled") {
                     return {status: "cancelled", code: null, message: pageRes.message, retryableWithCdp: false};
                 }
                 if (pagesRead === 0) {
-                    return {
-                        status: "failed",
-                        code: mapHttpFailureReason(pageRes.kind),
-                        message: pageRes.message,
-                        retryableWithCdp: pageRes.kind === "challenge",
-                    };
+                    return mapHttpFailureOutcome(pageRes.kind, pageRes.message);
                 }
                 stoppedEarlyOnPageError = true;
                 warnings.push(`Stopped at library page ${String(page)}: ${pageRes.message}`);
@@ -504,24 +529,16 @@ export class QimaoProvider implements RadarSourceProvider {
             return await this.fetchRankViaCdp(board, ctx, false);
         }
 
-        const url = board.sourceUrl ?? QIMAO_HOMEPAGE_URL;
+        const url = board.sourceUrl ?? this.baseUrl;
         const htmlRes = await this.fetchQimaoHtml(url, ctx);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+            if (htmlRes.kind === "cancelled" || htmlRes.kind === "proxy-unsupported" || htmlRes.kind === "rate-limited") {
+                return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
             }
-            if (htmlRes.kind === "proxy-unsupported") {
-                return {status: "failed", code: "proxy-unsupported", message: htmlRes.message, retryableWithCdp: false};
-            }
-            if (htmlRes.kind !== "rate-limited" && ctx.cdp !== undefined && ctx.allowCdp) {
+            if (ctx.cdp !== undefined && ctx.allowCdp) {
                 return await this.fetchRankViaCdp(board, ctx, true);
             }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const observedMs = ctx.clock.now();
@@ -532,8 +549,8 @@ export class QimaoProvider implements RadarSourceProvider {
                 return await this.fetchRankViaCdp(board, ctx, true);
             }
             return {
-                status: "failed",
-                code: parsed.isChallengeOrGate ? "rate-limited" : "schema-drift",
+                status: parsed.isChallengeOrGate ? "skipped" : "failed",
+                code: parsed.isChallengeOrGate ? "cdp-unavailable" : "schema-drift",
                 message: parsed.isChallengeOrGate
                     ? `Qimao ${board.boardId} hit verification challenge`
                     : `Qimao ${board.boardId} parsed 0 rank entries`,
@@ -571,10 +588,20 @@ export class QimaoProvider implements RadarSourceProvider {
         }
 
         const hasMissingHeat = parsed.missingHeatCount > 0 || quality.partialMissingFields.length > 0;
-        // 当调用方设置 requireFullMetrics 且 CDP 可用时尝试补采动态热度；补采失败仍保留并发布 Mode A 名次切片（radar.data-layer 输出 4）
-        if (hasMissingHeat && ctx.requireFullMetrics === true && ctx.cdp !== undefined && ctx.allowCdp) {
+        // 协调器 collectBoards 初次直连阶段传 `preferredMode: "direct"`，由协调器统一接管二次 CDP 补采与单站熔断器（radar.data-layer 输出 11）；
+        // 仅在调用方未指定 `preferredMode` 而直接单调 `fetchBoard(..., { requireFullMetrics: true })` 时于此处补采，且绝不吞掉 `captcha-timeout` / `auth-expired`。
+        if (
+            ctx.preferredMode !== "direct" &&
+            hasMissingHeat &&
+            ctx.requireFullMetrics === true &&
+            ctx.cdp !== undefined &&
+            ctx.allowCdp
+        ) {
             const cdpHydrated = await this.fetchRankViaCdp(board, ctx, false);
             if (isRadarFetchSuccess(cdpHydrated)) {
+                return cdpHydrated;
+            }
+            if (cdpHydrated.code === "captcha-timeout" || cdpHydrated.code === "auth-expired") {
                 return cdpHydrated;
             }
             return {
@@ -602,18 +629,10 @@ export class QimaoProvider implements RadarSourceProvider {
     }
 
     async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
-        const url = `${QIMAO_SHUKU_BASE_URL}/${encodeURIComponent(platformWorkId)}/`;
+        const url = `${this.shukuBaseUrl}/${encodeURIComponent(platformWorkId)}/`;
         const htmlRes = await this.fetchQimaoHtml(url, ctx);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseQimaoBookDetailHtml(htmlRes.html, platformWorkId);
@@ -635,18 +654,10 @@ export class QimaoProvider implements RadarSourceProvider {
     }
 
     async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
-        const url = `${QIMAO_SHUKU_BASE_URL}/${encodeURIComponent(platformWorkId)}/`;
+        const url = `${this.shukuBaseUrl}/${encodeURIComponent(platformWorkId)}/`;
         const htmlRes = await this.fetchQimaoHtml(url, ctx);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseQimaoBookDetailHtml(htmlRes.html, platformWorkId);
@@ -775,22 +786,16 @@ export class QimaoProvider implements RadarSourceProvider {
         ctx: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedBookReviewsBundle>> {
         const limit = options.limit ?? 20;
-        const url = `${QIMAO_SHUKU_BASE_URL}/${encodeURIComponent(platformWorkId)}/`;
+        const url = `${this.shukuBaseUrl}/${encodeURIComponent(platformWorkId)}/`;
         const htmlRes = await this.fetchQimaoHtml(url, ctx);
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseQimaoBookDetailHtml(htmlRes.html, platformWorkId);
         const reviews = parsed.rawReviews.slice(0, limit);
+        const uniqueScales = [...new Set(reviews.map((r) => r.ratingScale).filter((s): s is number => s !== null && s !== undefined))];
+        const summaryScale = uniqueScales.length === 1 ? uniqueScales[0]! : 10;
 
         return {
             status: "ok",
@@ -798,7 +803,7 @@ export class QimaoProvider implements RadarSourceProvider {
             data: {
                 visibility: (parsed.totalReviewCount ?? 0) > reviews.length ? "partial" : "complete",
                 totalReviewCount: parsed.totalReviewCount ?? reviews.length,
-                ratingScale: 10,
+                ratingScale: summaryScale,
                 reviews,
             },
             warnings: [],

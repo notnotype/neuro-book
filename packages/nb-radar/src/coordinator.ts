@@ -303,21 +303,10 @@ export class RadarCoordinator {
         this.onDiagnostic = options.onDiagnostic;
         this.onSlicesUpdated = options.onSlicesUpdated;
 
-        // 空库冷启动时不触发写库（radar.data-layer 状态与转换 3）；仅当数据库文件已存在时同步声明与归属校验
-        if (this.store.isInitialized()) {
-            this.syncAllRegistrationsToStore();
-        }
-
+        // 构造与注册监听全程零磁盘写入、零写锁获取（radar.data-layer 状态与转换 3），支持已初始化库的跨进程/只读 WAL 并发访问。
         this.stopRegistryWatch = this.registry.onChange((entry, action) => {
-            if (action === "registered") {
-                if (this.store.isInitialized()) {
-                    this.syncSingleRegistrationToStore(entry);
-                }
-            } else {
+            if (action === "unregistered") {
                 this.abortInFlightForPlatform(entry.provider.platform);
-                if (this.store.isInitialized()) {
-                    this.store.setPlatformActive(entry.provider.platform, false);
-                }
             }
         });
     }
@@ -343,8 +332,17 @@ export class RadarCoordinator {
     }
 
     private syncAllRegistrationsToStore(): void {
+        const activeIds = new Set<PlatformId>();
         for (const entry of this.registry.listEntries()) {
+            activeIds.add(entry.provider.platform);
             this.syncSingleRegistrationToStore(entry);
+        }
+        if (this.store.isInitialized()) {
+            for (const stored of this.store.listStoredPlatforms()) {
+                if (stored.active && !activeIds.has(stored.declaration.platform)) {
+                    this.store.setPlatformActive(stored.declaration.platform, false);
+                }
+            }
         }
     }
 
@@ -578,7 +576,9 @@ export class RadarCoordinator {
             ? options.platforms.map((id) => this.registry.requireEntry(id))
             : [...this.registry.listEntries()];
 
-        // 首次进入写路径：将全部活动数据源声明与所有者代次落库（同时核验 platform-owner-mismatch）
+        const writeLease = this.store.acquireWriteSession?.();
+        try {
+        // 首次进入写路径：持有本批次写租约并将活动数据源声明与所有者代次落库（同时核验 platform-owner-mismatch）
         this.syncAllRegistrationsToStore();
 
         const perPlatformPlans = new Map<PlatformId, {readonly entry: RegisteredRadarSource; readonly boards: RadarBoardDescriptor[]}>();
@@ -818,7 +818,7 @@ export class RadarCoordinator {
                         }
                     };
 
-                    let outcome = await invokeFetchBoard();
+                    let outcome = await invokeFetchBoard(board.preferredMode);
 
                     // 检查是否在异步等待中途被卸载撤回
                     if (task.revoked) {
@@ -918,6 +918,11 @@ export class RadarCoordinator {
                         } else {
                             if (!isRadarFetchSuccess(hydrated) && (hydrated.code === "captcha-timeout" || hydrated.code === "auth-expired")) {
                                 circuitOpenPlatforms.add(platform);
+                                this.emitDiagnostic("warn", "radar.circuit-open", "opened per-run CDP circuit breaker after hydration failure", {
+                                    platform,
+                                    boardId: board.boardId,
+                                    triggerCode: hydrated.code,
+                                });
                             }
                             outcome = {
                                 ...outcome,
@@ -1103,6 +1108,9 @@ export class RadarCoordinator {
             });
         }
         return runRecord;
+        } finally {
+            writeLease?.release();
+        }
     }
 
     /** Mode C 第一步只读预演（零写库，radar.data-layer 输出 7）。 */
@@ -1489,10 +1497,17 @@ export class RadarCoordinator {
         }
 
         const unattended = options.unattended === true;
-        const allowCdp = options.allowCdp ?? (options.includeVip === true || options.includeComments === true);
+        const allowCdp = unattended
+            ? (options.allowCdp === true)
+            : (options.allowCdp ?? (options.includeVip === true || options.includeComments === true));
+        const writeLease = this.store.acquireWriteSession?.();
         const {task, release} = this.trackPlatformTask(work.platform, options.signal);
 
         try {
+            const activeEntry = this.registry.getEntry(work.platform);
+            if (activeEntry !== null) {
+                this.syncSingleRegistrationToStore(activeEntry);
+            }
             const ctx = this.buildSingleTaskProviderContext(
                 work.platform,
                 allowCdp,
@@ -1719,6 +1734,7 @@ export class RadarCoordinator {
             };
         } finally {
             release();
+            writeLease?.release();
         }
     }
 

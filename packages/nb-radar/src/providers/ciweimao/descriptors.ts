@@ -22,8 +22,6 @@ export const CIWEIMAO_ALLOWED_HOSTS = [
     "www.ciweimao.com",
     "ciweimao.com",
     "cdn.ciweimao.com",
-    "127.0.0.1",
-    "localhost",
 ] as const;
 
 export interface CiweimaoBoardSectionMapping {

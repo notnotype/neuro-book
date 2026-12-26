@@ -608,37 +608,51 @@ export function extractQimaoReaderProgress(text: string): {
     return {chapters: null, rawProgressText: null};
 }
 
-function parseQimaoReviewRating(blockHtml: string, flatText: string): number | null {
-    const attrScore = blockHtml.match(/data-(?:score|rating|star)\s*=\s*["']([\d.]+)["']/iu);
+function parseQimaoReviewRating(
+    blockHtml: string,
+    flatText: string,
+): {readonly ratingRaw: number; readonly ratingScale: 5 | 10} | null {
+    const attrStar = blockHtml.match(/data-star\s*=\s*["']([\d.]+)["']/iu);
+    if (attrStar?.[1]) {
+        const val = Number.parseFloat(attrStar[1]);
+        if (Number.isFinite(val) && val > 0 && val <= 5) {
+            return {ratingRaw: val, ratingScale: 5};
+        }
+    }
+    const attrScore = blockHtml.match(/data-(?:score|rating)\s*=\s*["']([\d.]+)["']/iu);
     if (attrScore?.[1]) {
         const val = Number.parseFloat(attrScore[1]);
-        if (Number.isFinite(val) && val > 0) return val;
+        if (Number.isFinite(val) && val > 0 && val <= 10) {
+            return {ratingRaw: val, ratingScale: 10};
+        }
     }
     const textScore = flatText.match(/(?:评分[：:]?\s*)?(\d+(?:\.\d+)?)\s*分/u);
     if (textScore?.[1]) {
         const val = Number.parseFloat(textScore[1]);
-        if (Number.isFinite(val) && val > 0 && val <= 10) return val;
+        if (Number.isFinite(val) && val > 0 && val <= 10) {
+            return {ratingRaw: val, ratingScale: 10};
+        }
     }
     const textStar = flatText.match(/([1-5])\s*星/u);
     if (textStar?.[1]) {
-        return Number.parseInt(textStar[1], 10) * 2;
-    }
-    const widthPct = blockHtml.match(/class=["'][^"']*star[^"']*["'][^>]*style=["'][^"']*width\s*:\s*(\d+(?:\.\d+)?)%/iu);
-    if (widthPct?.[1]) {
-        const pct = Number.parseFloat(widthPct[1]);
-        if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
-            return Number(((pct / 100) * 10).toFixed(1));
-        }
+        return {ratingRaw: Number.parseInt(textStar[1], 10), ratingScale: 5};
     }
     const unicodeStars = (flatText.match(/★/gu) ?? []).length;
     if (unicodeStars >= 1 && unicodeStars <= 5) {
-        return unicodeStars * 2;
+        return {ratingRaw: unicodeStars, ratingScale: 5};
     }
     const activeStarCount = (
         blockHtml.match(/class\s*=\s*["'][^"']*\b(?:star-on|icon-star-on|star-active|active-star)\b/giu) ?? []
     ).length;
     if (activeStarCount >= 1 && activeStarCount <= 5) {
-        return activeStarCount * 2;
+        return {ratingRaw: activeStarCount, ratingScale: 5};
+    }
+    const widthPct = blockHtml.match(/class=["'][^"']*star[^"']*["'][^>]*style=["'][^"']*width\s*:\s*(\d+(?:\.\d+)?)%/iu);
+    if (widthPct?.[1]) {
+        const pct = Number.parseFloat(widthPct[1]);
+        if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
+            return {ratingRaw: Number(((pct / 100) * 5).toFixed(1)), ratingScale: 5};
+        }
     }
     return null;
 }
@@ -810,7 +824,7 @@ export function parseQimaoBookDetailHtml(
         if (!rawCommentText) continue;
 
         const flatMeta = stripQimaoHtmlText(chunk);
-        const ratingRaw = parseQimaoReviewRating(chunk, flatMeta);
+        const parsedRating = parseQimaoReviewRating(chunk, flatMeta);
         const progress = extractQimaoReaderProgress(flatMeta);
         const dateMatch = flatMeta.match(/(20\d{2}-\d{2}-\d{2})/u);
         const likeEl = firstElementByClass(chunk, "like-num") ?? firstElementByClass(chunk, "praise-num");
@@ -836,8 +850,8 @@ export function parseQimaoBookDetailHtml(
             likeCount,
             replyCount,
             isAuthorReply: /作者回复/u.test(flatMeta),
-            ratingRaw,
-            ratingScale: ratingRaw !== null ? 10 : null,
+            ratingRaw: parsedRating?.ratingRaw ?? null,
+            ratingScale: parsedRating?.ratingScale ?? null,
             platformSentimentTag: null,
             sentimentSource: null,
             readerProgressChapters: progress.chapters,

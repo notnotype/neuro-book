@@ -91,6 +91,8 @@ export interface WorkHistorySummary {
 
 export interface RadarStoragePort extends StyleLabCorpusSource {
     isInitialized(): boolean;
+    acquireWriteSession?(): {release(): void};
+    recoverInterruptedRunsIfUnlocked?(): boolean;
     getSaltGeneration(): number;
     incrementSaltGeneration(): number;
 

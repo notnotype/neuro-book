@@ -99,7 +99,7 @@ function findHeaderSeparator(buf: Buffer): { readonly sepIndex: number; readonly
  * 解码 HTTP/1.1 `Transfer-Encoding: chunked` 报文体。
  * 严格遵循 `<hex-size>[;ext]\r\n<payload>\r\n...0\r\n\r\n` 帧边界，不受 payload 内含 `\r\n` 影响。
  */
-export function decodeChunkedBody(rawBody: Buffer): Buffer {
+export function decodeChunkedBody(rawBody: Buffer, maxOutputBytes: number = DEFAULT_MAX_BYTES): Buffer {
     const chunks: Buffer[] = [];
     let pos = 0;
     let sawTerminator = false;
@@ -137,6 +137,13 @@ export function decodeChunkedBody(rawBody: Buffer): Buffer {
         }
 
         chunks.push(rawBody.subarray(pos, pos + chunkSize));
+        const totalSoFar = chunks.reduce((acc, c) => acc + c.byteLength, 0);
+        if (totalSoFar > maxOutputBytes) {
+            throw new TolerantHttpError(
+                "MAX_BYTES",
+                `Chunked HTTP body exceeded maxBytes limit (${maxOutputBytes} bytes)`,
+            );
+        }
         pos += chunkSize;
 
         if (rawBody[pos] === 0x0d && rawBody[pos + 1] === 0x0a) {
@@ -155,11 +162,28 @@ export function decodeChunkedBody(rawBody: Buffer): Buffer {
     return Buffer.concat(chunks);
 }
 
+function isMaxOutputLengthZlibError(err: unknown): boolean {
+    if (!(err instanceof Error)) return false;
+    const code = (err as NodeJS.ErrnoException).code;
+    return (
+        code === "ERR_BUFFER_TOO_LARGE" ||
+        /maxOutputLength|Cannot create a Buffer larger than|output length exceeds/iu.test(err.message)
+    );
+}
+
 /**
- * 按 `Content-Encoding` 列表顺序解压 HTTP 响应体（支持 gzip / deflate / raw-deflate / br）。
+ * 按 `Content-Encoding` 列表顺序解压 HTTP 响应体（支持 gzip / deflate / raw-deflate / br），
+ * 强制限制编码层数与 `maxOutputLength` 防止压缩炸弹同步 OOM（radar.data-layer 信任边界）。
  */
-export function decompressHttpBody(body: Buffer, contentEncodingHeader: string | undefined): Buffer {
+export function decompressHttpBody(
+    body: Buffer,
+    contentEncodingHeader: string | undefined,
+    maxOutputBytes: number = DEFAULT_MAX_BYTES,
+): Buffer {
     if (!contentEncodingHeader || body.length === 0) {
+        if (body.byteLength > maxOutputBytes) {
+            throw new TolerantHttpError("MAX_BYTES", `HTTP body exceeded maxBytes limit (${maxOutputBytes} bytes)`);
+        }
         return body;
     }
     const encodings = contentEncodingHeader
@@ -167,28 +191,52 @@ export function decompressHttpBody(body: Buffer, contentEncodingHeader: string |
         .map((e) => e.trim().toLowerCase())
         .filter((e) => e.length > 0 && e !== "identity");
 
+    if (encodings.length > 2) {
+        throw new TolerantHttpError(
+            "PARSE_ERROR",
+            `Refused excessive Content-Encoding chain (${encodings.length} layers > 2)`,
+        );
+    }
+
     let current = body;
     // 多重编码按服务端编码的逆序解码
     for (let i = encodings.length - 1; i >= 0; i--) {
         const enc = encodings[i];
         try {
             if (enc === "gzip" || enc === "x-gzip") {
-                current = zlib.gunzipSync(current);
+                current = zlib.gunzipSync(current, { maxOutputLength: maxOutputBytes });
             } else if (enc === "deflate") {
                 try {
-                    current = zlib.inflateSync(current);
-                } catch {
+                    current = zlib.inflateSync(current, { maxOutputLength: maxOutputBytes });
+                } catch (inflateErr) {
+                    if (isMaxOutputLengthZlibError(inflateErr)) {
+                        throw inflateErr;
+                    }
                     // 兼容部分服务器下发无 zlib 包装头的 raw deflate 流
-                    current = zlib.inflateRawSync(current);
+                    current = zlib.inflateRawSync(current, { maxOutputLength: maxOutputBytes });
                 }
             } else if (enc === "br") {
-                current = zlib.brotliDecompressSync(current);
+                current = zlib.brotliDecompressSync(current, { maxOutputLength: maxOutputBytes });
             }
         } catch (err) {
+            if (err instanceof TolerantHttpError) throw err;
+            if (isMaxOutputLengthZlibError(err)) {
+                throw new TolerantHttpError(
+                    "MAX_BYTES",
+                    `Decompressed HTTP body (${enc}) exceeded maxBytes limit (${maxOutputBytes} bytes)`,
+                    { cause: err },
+                );
+            }
             throw new TolerantHttpError(
                 "PARSE_ERROR",
                 `Failed to decompress HTTP body (${enc}): ${err instanceof Error ? err.message : String(err)}`,
                 { cause: err },
+            );
+        }
+        if (current.byteLength > maxOutputBytes) {
+            throw new TolerantHttpError(
+                "MAX_BYTES",
+                `Decompressed HTTP body (${enc}) exceeded maxBytes limit (${maxOutputBytes} bytes)`,
             );
         }
     }
@@ -196,11 +244,12 @@ export function decompressHttpBody(body: Buffer, contentEncodingHeader: string |
 }
 
 /**
- * 宽容解析原始 HTTP/1.1 响应字节（展开 RFC 7230 `obs-fold` 折行头 + chunked + 压缩解码）。
+ * 宽容解析原始 HTTP/1.1 响应字节（展开 RFC 7230 `obs-fold` 折行头 + chunked + 有界压缩解码）。
  */
 export function parseTolerantHttp11Response(
     raw: Buffer,
     method: "GET" | "HEAD" = "GET",
+    maxOutputBytes: number = DEFAULT_MAX_BYTES,
 ): Omit<TolerantHttpResponse, "finalUrl" | "redirected"> {
     const sep = findHeaderSeparator(raw);
     if (!sep) {
@@ -248,10 +297,16 @@ export function parseTolerantHttp11Response(
     } else {
         const transferEncoding = (headers["transfer-encoding"] ?? "").toLowerCase();
         if (transferEncoding.includes("chunked")) {
-            payload = decodeChunkedBody(payload);
+            payload = decodeChunkedBody(payload, maxOutputBytes);
         } else if (headers["content-length"] !== undefined) {
             const declaredLen = Number.parseInt(headers["content-length"], 10);
             if (Number.isFinite(declaredLen) && declaredLen >= 0) {
+                if (declaredLen > maxOutputBytes) {
+                    throw new TolerantHttpError(
+                        "MAX_BYTES",
+                        `Declared Content-Length (${declaredLen}) exceeded maxBytes limit (${maxOutputBytes} bytes)`,
+                    );
+                }
                 if (payload.length < declaredLen) {
                     throw new TolerantHttpError(
                         "PARSE_ERROR",
@@ -262,7 +317,7 @@ export function parseTolerantHttp11Response(
             }
         }
 
-        payload = decompressHttpBody(payload, headers["content-encoding"]);
+        payload = decompressHttpBody(payload, headers["content-encoding"], maxOutputBytes);
     }
 
     const body = new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
@@ -581,7 +636,7 @@ async function executeSingleHop(
             cleanup();
             try {
                 const fullBuffer = Buffer.concat(chunks);
-                const parsed = parseTolerantHttp11Response(fullBuffer, method);
+                const parsed = parseTolerantHttp11Response(fullBuffer, method, maxBytes);
                 resolve(parsed);
             } catch (err) {
                 if (err instanceof TolerantHttpError) {
@@ -595,6 +650,8 @@ async function executeSingleHop(
                         ),
                     );
                 }
+            } finally {
+                socket.destroy();
             }
         };
 
@@ -618,13 +675,9 @@ async function executeSingleHop(
         if (socket instanceof tls.TLSSocket && !socket.encrypted) {
             writeRequest();
         } else if (socket instanceof tls.TLSSocket) {
-            if (socket.authorized || options.rejectUnauthorized === false) {
-                // 若通过已有代理 socket 升级，可能在监听前尚处于握手阶段
-                if ((socket as unknown as { connecting?: boolean }).connecting) {
-                    socket.once("secureConnect", writeRequest);
-                } else {
-                    socket.once("secureConnect", writeRequest);
-                }
+            const isConnecting = Boolean((socket as unknown as { connecting?: boolean }).connecting);
+            if (!isConnecting && (socket.authorized || options.rejectUnauthorized === false)) {
+                writeRequest();
             } else {
                 socket.once("secureConnect", writeRequest);
             }

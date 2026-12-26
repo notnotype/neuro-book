@@ -5,12 +5,15 @@ import {isRadarFetchSuccess} from "../../contracts";
 import type {ProviderContext, RadarCdpPageExecutor, RadarCdpPageSession} from "../../contracts";
 import {redactAndSampleComments} from "../../corpus/redaction";
 import {DirectHttpClient} from "../../http/client";
+import {RadarError} from "../../errors";
 import {createManualRadarClock} from "../../testing/font-fixtures";
 import {
     createQimaoProvider,
+    QIMAO_ALLOWED_HOSTS,
     QIMAO_BOARDS,
     QIMAO_CAPABILITIES,
     QIMAO_METRICS,
+    validateQimaoRedirect,
     type TolerantHttpFetcher,
     type TolerantHttpResponse,
 } from "./index";
@@ -418,8 +421,8 @@ describe("七猫中文网（Qimao）v2 平台描述符与双模适配器", () =>
         expect(r1.createdAtBucket).toBe("2026-12-20");
 
         const r2 = redacted[1]!;
-        expect(r2.ratingRaw).toBe(4);
-        expect(r2.ratingScale).toBe(10);
+        expect(r2.ratingRaw).toBe(2);
+        expect(r2.ratingScale).toBe(5);
         expect(r2.readerProgressChapters).toBe(15);
 
         const dumped = JSON.stringify(redacted);
@@ -467,5 +470,54 @@ describe("七猫中文网（Qimao）v2 平台描述符与双模适配器", () =>
             );
             expect(chRes.data.authorPsText).toBeNull();
         }
+    });
+
+    it("生产白名单与重定向严防回环 SSRF 及后缀逃逸，无 CDP 挑战返回 skipped+cdp-unavailable，补采 captcha-timeout 原样透传（MF-3 / MF-4 / SF-2）", async () => {
+        expect(QIMAO_ALLOWED_HOSTS).not.toContain("127.0.0.1");
+        expect(QIMAO_ALLOWED_HOSTS).not.toContain("localhost");
+
+        expect(validateQimaoRedirect(new URL("https://www.qimao.com/paihang/boy/hot/date/"))).toBeNull();
+        expect(validateQimaoRedirect(new URL("https://sub.qimao.com/shuku/195958/"))).toBeNull();
+        expect(validateQimaoRedirect(new URL("https://evilqimao.com/paihang/"))).not.toBeNull();
+        expect(validateQimaoRedirect(new URL("http://127.0.0.1:9222/json/version"))).not.toBeNull();
+        expect(validateQimaoRedirect(new URL("https://localhost/admin"))).not.toBeNull();
+        expect(validateQimaoRedirect(new URL("http://www.qimao.com/paihang/"))).not.toBeNull();
+
+        // allowCdp: false 下遇 HTTP 403 反爬挑战结算为 skipped + cdp-unavailable，遇 HTTP 429 结算为 failed + rate-limited
+        const challengeProvider = createQimaoProvider({
+            tlsFetcher: async (url) => makeTlsHtmlResponse(String(url), "waf verify", 403),
+        });
+        const noCdpChallenge = await challengeProvider.fetchBoard("qimao:male:hot_day", {
+            ...makeCtx(),
+            cdp: undefined,
+            allowCdp: false,
+        });
+        expect(noCdpChallenge).toMatchObject({status: "skipped", code: "cdp-unavailable"});
+
+        const rateLimitedProvider = createQimaoProvider({
+            tlsFetcher: async (url) => makeTlsHtmlResponse(String(url), "too many requests", 429),
+        });
+        const rateLimitedOut = await rateLimitedProvider.fetchBoard("qimao:male:hot_day", {
+            ...makeCtx(),
+            cdp: undefined,
+            allowCdp: false,
+        });
+        expect(rateLimitedOut).toMatchObject({status: "failed", code: "rate-limited", retryableWithCdp: false});
+
+        // 直接调用 fetchBoard(..., { requireFullMetrics: true }) 命中验证码超时时绝不静默吞为 partial
+        const ssrRankProvider = createQimaoProvider({
+            tlsFetcher: async (url) => makeTlsHtmlResponse(String(url), QIMAO_RANK_SSR_WITHOUT_HEAT_HTML),
+        });
+        const captchaCdp: RadarCdpPageExecutor = {
+            async withPage() {
+                throw new RadarError("captcha-timeout", "manual captcha timed out on qimao");
+            },
+        };
+        const captchaOut = await ssrRankProvider.fetchBoard("qimao:male:hot_day", {
+            ...makeCtx({requireFullMetrics: true}),
+            cdp: captchaCdp,
+            allowCdp: true,
+        });
+        expect(captchaOut).toMatchObject({status: "skipped", code: "captcha-timeout"});
     });
 });

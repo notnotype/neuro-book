@@ -54,18 +54,25 @@ import {
 const DEFAULT_RANK_INDEX_CACHE_TTL_MS = 60_000;
 
 export interface CiweimaoProviderOptions {
+    readonly baseUrl?: string;
     readonly rankIndexCacheTtlMs?: number;
 }
 
-function mapHttpFailureReason(kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled"): ReasonCode {
+function mapHttpFailureOutcome(
+    kind: "challenge" | "rate-limited" | "proxy-unsupported" | "http-error" | "network-error" | "cancelled",
+    message: string,
+): {readonly status: "skipped" | "failed" | "cancelled"; readonly code: ReasonCode | null; readonly message: string; readonly retryableWithCdp: boolean} {
     switch (kind) {
-        case "rate-limited":
+        case "cancelled":
+            return {status: "cancelled", code: null, message, retryableWithCdp: false};
         case "challenge":
-            return "rate-limited";
+            return {status: "skipped", code: "cdp-unavailable", message, retryableWithCdp: true};
+        case "rate-limited":
+            return {status: "failed", code: "rate-limited", message, retryableWithCdp: false};
         case "proxy-unsupported":
-            return "proxy-unsupported";
+            return {status: "failed", code: "proxy-unsupported", message, retryableWithCdp: false};
         default:
-            return "network-error";
+            return {status: "failed", code: "network-error", message, retryableWithCdp: false};
     }
 }
 
@@ -91,6 +98,11 @@ export class CiweimaoProvider implements RadarSourceProvider {
     readonly boards: readonly RadarBoardDescriptor[] = CIWEIMAO_BOARDS;
     readonly capabilities: PlatformCapabilities = CIWEIMAO_CAPABILITIES;
 
+    private readonly baseUrl: string;
+    private readonly rankIndexUrl: string;
+    private readonly bookBaseUrl: string;
+    private readonly chapterBaseUrl: string;
+    private readonly allowedHosts: readonly string[];
     private readonly cacheTtlMs: number;
     private cachedRankIndex: {
         readonly httpRef: ProviderContext["http"];
@@ -104,6 +116,13 @@ export class CiweimaoProvider implements RadarSourceProvider {
     } | null = null;
 
     constructor(options: CiweimaoProviderOptions = {}) {
+        this.baseUrl = (options.baseUrl ?? CIWEIMAO_HOMEPAGE_URL).replace(/\/$/u, "");
+        this.rankIndexUrl = options.baseUrl !== undefined ? `${this.baseUrl}/rank-index` : CIWEIMAO_RANK_INDEX_URL;
+        this.bookBaseUrl = options.baseUrl !== undefined ? `${this.baseUrl}/book` : CIWEIMAO_BOOK_BASE_URL;
+        this.chapterBaseUrl = options.baseUrl !== undefined ? `${this.baseUrl}/chapter` : CIWEIMAO_CHAPTER_BASE_URL;
+        this.allowedHosts = options.baseUrl !== undefined
+            ? [...new Set([...CIWEIMAO_ALLOWED_HOSTS, new URL(this.baseUrl).hostname])]
+            : CIWEIMAO_ALLOWED_HOSTS;
         this.cacheTtlMs = options.rankIndexCacheTtlMs ?? DEFAULT_RANK_INDEX_CACHE_TTL_MS;
     }
 
@@ -234,27 +253,19 @@ export class CiweimaoProvider implements RadarSourceProvider {
         }
 
         if (parsedIndex === null) {
-            const htmlRes = await ctx.http.getText(CIWEIMAO_RANK_INDEX_URL, {
+            const htmlRes = await ctx.http.getText(this.rankIndexUrl, {
                 signal: ctx.signal,
-                allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
-                headers: {Referer: CIWEIMAO_HOMEPAGE_URL},
+                allowedHosts: this.allowedHosts,
+                headers: {Referer: this.baseUrl},
             });
             if (!htmlRes.ok) {
-                if (htmlRes.kind === "cancelled") {
-                    return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
+                if (htmlRes.kind === "cancelled" || htmlRes.kind === "proxy-unsupported" || htmlRes.kind === "rate-limited") {
+                    return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
                 }
-                if (htmlRes.kind === "proxy-unsupported") {
-                    return {status: "failed", code: "proxy-unsupported", message: htmlRes.message, retryableWithCdp: false};
-                }
-                if (htmlRes.kind !== "rate-limited" && ctx.cdp !== undefined && ctx.allowCdp) {
+                if (ctx.cdp !== undefined && ctx.allowCdp) {
                     return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
                 }
-                return {
-                    status: "failed",
-                    code: mapHttpFailureReason(htmlRes.kind),
-                    message: htmlRes.message,
-                    retryableWithCdp: htmlRes.kind === "challenge",
-                };
+                return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
             }
             parsedIndex = parseCiweimaoRankIndexHtml(htmlRes.data);
             if (!parsedIndex.isChallengeOrGate && parsedIndex.sections.size > 0) {
@@ -271,8 +282,8 @@ export class CiweimaoProvider implements RadarSourceProvider {
                 return await this.fetchBoardViaCdp(board, sectionHeader, ctx, true);
             }
             return {
-                status: "failed",
-                code: "rate-limited",
+                status: "skipped",
+                code: "cdp-unavailable",
                 message: "Ciweimao rank-index hit verification challenge",
                 retryableWithCdp: true,
             };
@@ -336,22 +347,14 @@ export class CiweimaoProvider implements RadarSourceProvider {
     }
 
     async fetchBookDetail(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<NormalizedWork>> {
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const url = `${this.bookBaseUrl}/${encodeURIComponent(platformWorkId)}`;
         const htmlRes = await ctx.http.getText(url, {
             signal: ctx.signal,
-            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
-            headers: {Referer: CIWEIMAO_RANK_INDEX_URL},
+            allowedHosts: this.allowedHosts,
+            headers: {Referer: this.rankIndexUrl},
         });
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
@@ -373,22 +376,14 @@ export class CiweimaoProvider implements RadarSourceProvider {
     }
 
     async fetchToc(platformWorkId: string, ctx: ProviderContext): Promise<RadarFetchOutcome<readonly ChapterTocItem[]>> {
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const url = `${this.bookBaseUrl}/${encodeURIComponent(platformWorkId)}`;
         const htmlRes = await ctx.http.getText(url, {
             signal: ctx.signal,
-            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
-            headers: {Referer: CIWEIMAO_RANK_INDEX_URL},
+            allowedHosts: this.allowedHosts,
+            headers: {Referer: this.rankIndexUrl},
         });
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
@@ -424,10 +419,10 @@ export class CiweimaoProvider implements RadarSourceProvider {
         }
 
         if (ctx.cdp === undefined || !ctx.allowCdp) {
-            const probeUrl = `${CIWEIMAO_CHAPTER_BASE_URL}/${encodeURIComponent(chapterId)}`;
+            const probeUrl = `${this.chapterBaseUrl}/${encodeURIComponent(chapterId)}`;
             const probe = await ctx.http.getText(probeUrl, {
                 signal: ctx.signal,
-                allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
+                allowedHosts: this.allowedHosts,
             });
             if (probe.ok && isCiweimaoEncryptedOrLoginShellHtml(probe.data)) {
                 return {
@@ -582,22 +577,14 @@ export class CiweimaoProvider implements RadarSourceProvider {
         ctx: ProviderContext,
     ): Promise<RadarFetchOutcome<FetchedBookReviewsBundle>> {
         const limit = options.limit ?? 20;
-        const url = `${CIWEIMAO_BOOK_BASE_URL}/${encodeURIComponent(platformWorkId)}`;
+        const url = `${this.bookBaseUrl}/${encodeURIComponent(platformWorkId)}`;
         const htmlRes = await ctx.http.getText(url, {
             signal: ctx.signal,
-            allowedHosts: CIWEIMAO_ALLOWED_HOSTS,
-            headers: {Referer: CIWEIMAO_HOMEPAGE_URL},
+            allowedHosts: this.allowedHosts,
+            headers: {Referer: this.baseUrl},
         });
         if (!htmlRes.ok) {
-            if (htmlRes.kind === "cancelled") {
-                return {status: "cancelled", code: null, message: htmlRes.message, retryableWithCdp: false};
-            }
-            return {
-                status: "failed",
-                code: mapHttpFailureReason(htmlRes.kind),
-                message: htmlRes.message,
-                retryableWithCdp: htmlRes.kind === "challenge",
-            };
+            return mapHttpFailureOutcome(htmlRes.kind, htmlRes.message);
         }
 
         const parsed = parseCiweimaoBookDetailHtml(htmlRes.data, platformWorkId);
