@@ -12,6 +12,7 @@ import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/rea
 
 import type {PlotAuthorClient} from "../../author";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import {useHubActive} from "../../hub-pane";
 import type {TimelinePageState} from "../../pages";
 import {usePlotText} from "../../text";
 import {useTimelineDesk} from "../../timeline/desk";
@@ -43,12 +44,13 @@ const props = defineProps<{
 
 const text = usePlotText();
 const port = useText();
+const active = useHubActive("timeline");
 const readonlyReason = computed(() => {
     const blocked = props.reads.writeBlocked.value;
     if (blocked !== null) return port.t(blocked);
     return props.reads.connection.value === "online" ? null : text("time.offline");
 });
-const desk = useTimelineDesk({reads: props.reads, client: props.client, store: props.beatsStore, state: props.state, text, activeDocument: props.activeDocument, readonlyReason, calendar: props.calendar});
+const desk = useTimelineDesk({reads: props.reads, client: props.client, store: props.beatsStore, state: props.state, text, activeDocument: props.activeDocument, readonlyReason, calendar: props.calendar, active});
 
 watch(() => props.reads.connection.value, (connection) => {
     if (connection !== "no-project" && props.beatsStore.snapshot.value === null) void props.beatsStore.ensureLoaded();

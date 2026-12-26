@@ -55,6 +55,8 @@ export interface TimelineDeskInput {
     readonly readonlyReason: ComputedRef<string | null>;
     /** 没存的历法草稿放在哪里；不给时跟着页面一起丢。 */
     readonly calendar?: CalendarDraftSlot | undefined;
+    /** 在因果景枢纽里是否处于前台；退居后台时释放外部读取句柄，并推迟全书版面重排与跟随滚动。 */
+    readonly active?: ComputedRef<boolean> | undefined;
 }
 
 /**
@@ -78,6 +80,7 @@ export type TimelineDesk = ReturnType<typeof useTimelineDesk>;
 
 export function useTimelineDesk(input: TimelineDeskInput) {
     const {reads, client, store, state, text} = input;
+    const active = input.active ?? computed(() => true);
     const snapshot = store.snapshot;
     const lines = computed<readonly WorldLineSummary[]>(() => snapshot.value?.lines ?? []);
     const line = computed(() => {
@@ -87,7 +90,7 @@ export function useTimelineDesk(input: TimelineDeskInput) {
 
     const source = reads.useExternal<{readonly lines: readonly string[]; readonly who: readonly string[]; readonly time: string}, TimelineRead>(
         "timeline",
-        () => (snapshot.value === null ? null : {lines: linesToRead(lines.value, line.value), who: [...state.people].sort(), time: timeKeyOf(snapshot.value)}),
+        () => (!active.value || snapshot.value === null ? null : {lines: linesToRead(lines.value, line.value), who: [...state.people].sort(), time: timeKeyOf(snapshot.value)}),
         (asked) => fetchTimeline(client, asked),
     );
     const wordsFor = (from: WorldBeatsSnapshot, compiled: CompiledCalendar): TimeText => {
@@ -95,6 +98,7 @@ export function useTimelineDesk(input: TimelineDeskInput) {
         return createTimeText({compiled, dayOne: from.dayOne, fuzzy: from.fuzzy, t: text, beat: (id) => texts.get(id) ?? null, person: (id) => from.entryById.get(id)?.name ?? null});
     };
     const frame = computed<TimelineFrame | null>((previous) => {
+        if (!active.value) return previous ?? null;
         const [now, read] = [snapshot.value, source.value?.data];
         if (now === null) return null;
         if (read === undefined || read.version !== now.version || read.time !== timeKeyOf(now) || read.lines[line.value] === undefined) return previous ?? null;
@@ -153,7 +157,7 @@ export function useTimelineDesk(input: TimelineDeskInput) {
     }
 
     /* ---------- 选中与走动 ---------- */
-    const selected = computed(() => store.selection.value.beatId);
+    const selected = computed<string | null>((previous) => (active.value ? store.selection.value.beatId : (previous ?? null)));
     const beat = computed<TimelineBeat | LooseBeat | null>(() => (selected.value === null ? null : (frame.value?.model.byId.get(selected.value) ?? null)));
     /** 请画布把这一刻放进视野；`token` 变了就是又请了一次。 */
     const focus = shallowRef<{readonly beat: string; readonly token: number} | null>(null);
@@ -178,9 +182,21 @@ export function useTimelineDesk(input: TimelineDeskInput) {
         select(next.id, {reveal: true});
         return next.id;
     };
-    // 别的标签选中了一拍：跟着放进视野，不改刻度（输出 18）
+    // 别的标签选中了一拍：跟着放进视野，不改刻度（输出 18）；退居后台时先记下，切回时间轴再滚一次
+    let pendingReveal: string | null = null;
     watch(() => store.selection.value, (next) => {
-        if (next.beatId !== null && next.from !== "timeline") reveal(next.beatId);
+        if (next.beatId === null || next.from === "timeline") {
+            pendingReveal = null;
+            return;
+        }
+        if (active.value) reveal(next.beatId);
+        else pendingReveal = next.beatId;
+    });
+    watch(active, (now) => {
+        if (!now || pendingReveal === null) return;
+        const id = pendingReveal;
+        pendingReveal = null;
+        reveal(id);
     });
 
     /* ---------- 问题 ---------- */
@@ -330,7 +346,7 @@ export function useTimelineDesk(input: TimelineDeskInput) {
     };
 
     return {
-        input, text, store, reads, state, snapshot, frame, failure, rereading, retry, blocked,
+        input, active, text, store, reads, state, snapshot, frame, failure, rereading, retry, blocked,
         line, lines, lineName, summaryOf, chaptersOfLine, setLine, openChapter, setChapterLine, createChapter,
         selected, beat, select, step, focus, reveal,
         problems, problem, settled, ledgerDraft, showProblem,

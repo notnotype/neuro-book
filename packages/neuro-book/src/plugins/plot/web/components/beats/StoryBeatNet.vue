@@ -21,7 +21,7 @@
  *
  * 改先后（拖动）、编辑一拍的窗口与时间栏、纵向手摆是第九段：接入点见本目录 `StoryBeatNet.md` 的“给下一段”。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRaw, watch} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
@@ -85,7 +85,7 @@ import StoryBeatNetSide, {
     type SideTab,
     type TextPart,
 } from "./StoryBeatNetSide.vue";
-import {beatLayoutCacheStats, cachedBeatLayout, computeBeatLayout} from "../../beats/story-beat-elk";
+import {beatLayoutCacheStats, cachedBeatLayout, computeBeatLayout, layoutStoreKey} from "../../beats/story-beat-elk";
 import {
     addChip,
     buildFindIndex,
@@ -225,6 +225,8 @@ const props = withDefaults(
         embedded?: boolean;
         /** 因果景的枢纽里：岛头左边留给五个页签（`--hub-start-pad`），工具按宽度收进“更多”，右边另给 `hub-tools` 插槽。 */
         hub?: boolean;
+        /** 在枢纽里是否处于前台；退居后台时推迟重排与跟随选中，并收起传送到顶层的临时浮层。 */
+        active?: boolean;
         /** 窗口当前的世界线（顶栏的胶囊）：变了图跟着换；图上自己换线时发 `update:world`，由宿主写回去。 */
         line?: string | null;
         /** 演员视角：选中的人与他在有关的拍上知道多少（`beats/actor-lens.ts`）；没选为 null。 */
@@ -258,6 +260,7 @@ const props = withDefaults(
         embedded: false,
         compactHead: false,
         hub: false,
+        active: true,
         line: null,
         actor: null,
     },
@@ -325,14 +328,19 @@ watch(worldId, (w) => emit("update:world", w));
 const draftOverlay = shallowRef<BeatState | null>(null);
 const draftShapeSeq = ref(0);
 
-const beatState = computed<BeatState>(() => {
+const beatState = computed<BeatState>((previous) => {
     if (draftOverlay.value !== null) return draftOverlay.value;
+    if (!props.active && previous !== undefined) return previous;
     void store.dataRevision.value;
     return store.beatState(worldId.value) ?? EMPTY_BEAT_STATE;
 });
 
 /** 状态的排版形状版本：结构变化递增，只改字/只改讲述不递增（沿用上一版 ELK 排版）。 */
-const stateVersion = computed(() => (draftOverlay.value !== null ? -draftShapeSeq.value : store.shapeVersion.value));
+const stateVersion = computed<number>((previous) => {
+    if (draftOverlay.value !== null) return -draftShapeSeq.value;
+    if (!props.active && previous !== undefined) return previous;
+    return store.shapeVersion.value;
+});
 
 /** 一步写入：叫什么、动了哪些拍、改之前在哪（世界线、选中、视野：撤销回到这里）、改完选中哪一拍（重做选回它）。 */
 interface EditStep {
@@ -351,7 +359,8 @@ interface StepView {
 }
 const past = store.past;
 const future = store.future;
-const datasetKey = computed(() => `${store.snapshot.value?.stamp.inputDigest ?? "live"}:${worldId.value}`);
+const storeKey = layoutStoreKey(toRaw(store));
+const datasetKey = computed(() => `${storeKey}:${store.snapshot.value?.stamp.inputDigest ?? "live"}:${worldId.value}`);
 const idx = computed(() => buildBeatIndex(beatState.value));
 const view = computed(() => buildWorldView(idx.value, worldId.value));
 const times = computed(() => solveBeatTimes(idx.value, view.value));
@@ -605,7 +614,7 @@ async function requestLayout(): Promise<void> {
     }
     const req = {key, worldId: worldId.value, view: view.value, times: times.value, spec: spec.value, dir: dir.value};
     const seq = (requestSeq += 1);
-    const hit = cachedBeatLayout(key);
+    const hit = cachedBeatLayout(key, req.spec);
     if (hit) {
         layoutBusy.value = false;
         commitDrawing({key, worldId: req.worldId, view: req.view, times: req.times, layout: hit, elkMs: null, readMs: null});
@@ -624,7 +633,9 @@ async function requestLayout(): Promise<void> {
     }
 }
 
-watch(layoutKey, () => void requestLayout());
+watch([layoutKey, () => props.active], () => {
+    if (props.active && drawing.value?.key !== layoutKey.value) void requestLayout();
+});
 
 /** 两版只差“只留这些”（同一个样本版本、世界线与方向）：换版时先后轴锚点不动、另一轴重新对准内容。 */
 const onlySwitch = (prev: Drawing, next: Drawing) => prev.key !== next.key && prev.key.split("#only=")[0] === next.key.split("#only=")[0];
@@ -703,7 +714,9 @@ function viewportFor(focus: Focus | null, prev: Drawing | null, next: Drawing, z
  */
 watch(view, (v) => {
     const d = drawing.value;
-    if (d && d.key === layoutKey.value && d.worldId === v.worldId && d.view !== v) drawing.value = {...d, view: v, times: times.value};
+    if (d && d.key === layoutKey.value && d.worldId === v.worldId && d.view !== v && v.byId.size === d.view.byId.size) {
+        drawing.value = {...d, view: v, times: times.value};
+    }
 });
 
 // ---------------------------------------------------------------------------
@@ -1478,11 +1491,44 @@ function navigateTo(beatId: string, options: {focus?: boolean} = {}) {
 // 世界线上时因果网切到那条线，开发者 12-15），选中它、按落点规则放进视野（在屏里就不挪）。跟过去不抢键盘焦点（焦点在另一个标签里）。
 
 const offHistory = store.onHistory(onStoreHistory);
+let deferredSelection: {readonly beatId: string | null} | null = null;
 watch(selectedId, (id) => store.select(id, surfaceId));
 watch(
     () => store.selection.value,
     (sel) => {
-        if (sel.from !== surfaceId) followSelection(sel.beatId);
+        if (sel.from === surfaceId) {
+            deferredSelection = null;
+            return;
+        }
+        if (!props.active) {
+            deferredSelection = {beatId: sel.beatId};
+            return;
+        }
+        followSelection(sel.beatId);
+    },
+);
+watch(
+    () => props.active,
+    (now) => {
+        if (!now) {
+            settleEditors();
+            stopAnimation();
+            stopTransition();
+            closePeek();
+            legendOpen.value = false;
+            moreMenuOpen.value = false;
+            worldMenuOpen.value = false;
+            refMenu.value = null;
+            stepMenu.value = null;
+            mergeDraft.value = null;
+            menuEdge.value = null;
+            return;
+        }
+        if (deferredSelection !== null) {
+            const next = deferredSelection.beatId;
+            deferredSelection = null;
+            followSelection(next);
+        }
     },
 );
 watch(
@@ -5764,14 +5810,17 @@ onMounted(() => {
     const root = rootRef.value;
     if (el && root) {
         const measure = () => {
-            canvasW.value = el.clientWidth;
-            canvasH.value = el.clientHeight;
-            rootW.value = root.clientWidth;
-            bodyH.value = el.parentElement?.clientHeight ?? el.clientHeight;
+            if (el.clientWidth > 0 && el.clientHeight > 0) {
+                canvasW.value = el.clientWidth;
+                canvasH.value = el.clientHeight;
+                bodyH.value = el.parentElement && el.parentElement.clientHeight > 0 ? el.parentElement.clientHeight : el.clientHeight;
+            }
+            if (root.clientWidth > 0) rootW.value = root.clientWidth;
         };
         measure();
         drawerH.value = Math.round(bodyH.value * 0.44);
         resizeObserver = new ResizeObserver(() => {
+            if (el.clientWidth <= 0 || el.clientHeight <= 0) return;
             measure();
             if (drawing.value) vp.value = clampVp(vp.value);
         });
@@ -5780,11 +5829,13 @@ onMounted(() => {
     }
     mounted.value = true;
     if (props.initialFocusBeatId ?? props.initialSelectedId) pendingFocus = {kind: "center", beatId: (props.initialFocusBeatId ?? props.initialSelectedId)!};
-    // 共用商店里已经有别的标签选中的拍（两个标签一起打开）：跟过去；没有时把自己开场选中的写进去
+    // 共用商店里已经有选中的拍（别的标签改的，或切出场景重建回来）：跟过去；没有时把自己开场选中的写进去
     const shared = store.selection.value;
-    if (shared.beatId && shared.from !== surfaceId) followSelection(shared.beatId);
-    else if (selectedId.value) store.select(selectedId.value, surfaceId);
-    void requestLayout();
+    if (shared.beatId && (shared.from !== surfaceId || !selectedId.value)) {
+        if (props.active) followSelection(shared.beatId);
+        else deferredSelection = {beatId: shared.beatId};
+    } else if (selectedId.value) store.select(selectedId.value, surfaceId);
+    if (props.active) void requestLayout();
 });
 onBeforeUnmount(() => {
     offHistory();
@@ -6209,7 +6260,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                                 @pointerleave="onEdgeLeave"
                             />
                         </g>
-                        <TransitionGroup name="bn-fade" tag="g">
+                        <g class="bn-long-edges">
                             <path
                                 v-for="e in shownLongEdges"
                                 :key="e.id"
@@ -6222,13 +6273,11 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                                 data-edge-long
                                 :data-edge-lit="edgeLit(e) || undefined"
                             />
-                        </TransitionGroup>
+                        </g>
                     </svg>
                     <div class="bn-labels">
                         <span v-for="e in viaLabels" :key="`v${e.id}`" class="bn-via" :style="{left: `${e.mid.x}px`, top: `${e.mid.y}px`}" :data-via-label="e.id">{{ bt("viaBeats", {count: e.via ?? 0}) }}</span>
-                        <TransitionGroup name="bn-fade">
-                            <span v-for="w in whyLabels" :key="`w${w.id}`" class="bn-why" :class="{'is-dot': w.dot}" :style="{left: `${w.x}px`, top: `${w.y}px`}" :data-why="w.id" :data-why-dot="w.dot || undefined" :title="w.dot ? bt('why', {text: w.text}) : undefined"><span v-if="w.dot" class="i-lucide-quote bn-why-ico" aria-hidden="true" /><template v-else>{{ w.text }}</template></span>
-                        </TransitionGroup>
+                        <span v-for="w in whyLabels" :key="`w${w.id}`" class="bn-why" :class="{'is-dot': w.dot}" :style="{left: `${w.x}px`, top: `${w.y}px`}" :data-why="w.id" :data-why-dot="w.dot || undefined" :title="w.dot ? bt('why', {text: w.text}) : undefined"><span v-if="w.dot" class="i-lucide-quote bn-why-ico" aria-hidden="true" /><template v-else>{{ w.text }}</template></span>
                     </div>
                     <div
                         v-for="n in visibleNodes"
@@ -6474,7 +6523,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             </div>
 
             <!-- 线出了可用区的那一头：贴着边的签，写那一头是谁、多远，点了跳过去 -->
-            <TransitionGroup name="bn-fade" tag="div" class="bn-exits">
+            <div class="bn-exits" :class="{'is-moving': isMoving}">
                 <div
                     v-for="t in exitTags"
                     :key="t.key"
@@ -6498,7 +6547,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                         <span class="bn-exit-meta">{{ t.meta }}</span>
                     </span>
                 </div>
-            </TransitionGroup>
+            </div>
 
             <!-- 选中栏：贴边的一条（横排在全书轨上面，纵排贴下沿），占自己的一条；窄画布里分两行 -->
             <Transition name="bn-rise">
@@ -7184,6 +7233,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     opacity: 0.75;
 }
 
+.bn-edge.is-long {
+    animation: bn-fade-in var(--motion-base) var(--ease-layout);
+}
+
 .bn-marker {
     fill: color-mix(in srgb, var(--text-muted) 72%, transparent);
 }
@@ -7251,6 +7304,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     text-overflow: ellipsis;
     border-color: color-mix(in srgb, var(--accent-main) 45%, var(--divider));
     color: var(--text-main);
+    animation: bn-fade-in var(--motion-base) var(--ease-layout);
 }
 
 /* 放不下整句的“为什么”：线上一个小记号，悬停那条线看全文 */
@@ -7303,6 +7357,14 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         color var(--motion-fast) var(--ease-layout),
         left var(--motion-fast) var(--ease-layout),
         top var(--motion-fast) var(--ease-layout);
+    animation: bn-fade-in var(--motion-base) var(--ease-layout);
+}
+
+/* 平移与缩放期间贴边签随视野逐帧走，不对 left/top 起布局过渡 */
+.bn-exits.is-moving .bn-exit {
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .bn-exit:hover {
@@ -8148,6 +8210,12 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 }
 
 /* ---- 通用过渡 ---- */
+@keyframes bn-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
 .bn-fade-enter-active,
 .bn-fade-leave-active {
     transition: opacity var(--motion-base) var(--ease-layout);

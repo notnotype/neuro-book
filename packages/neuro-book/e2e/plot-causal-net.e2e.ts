@@ -247,4 +247,63 @@ test("因果景：没有左栏，五个页签来回切不丢选中；选中一�
 
     await tab("伏笔轴").click();
     await expect(pane("ledger").locator("[data-fs-lane]").first()).toBeVisible();
+    // 滚动伏笔轴并进入时间轴打开带草稿的分叉浮窗，再依次刷过其余页签回到因果网
+    await pane("ledger").locator("[data-fs-timeline]").evaluate((el) => {
+        el.scrollTop = 120;
+    });
+    const ledgerScrollBefore = await pane("ledger").locator("[data-fs-timeline]").evaluate((el) => el.scrollTop);
+
+    await tab("时间轴").click();
+    await expect(pane("timeline").locator("[data-tl-canvas]")).toBeVisible();
+    await pane("timeline").locator("[data-tl-canvas]").evaluate((el) => {
+        el.scrollTop = 160;
+    });
+    const timelineScrollBefore = await pane("timeline").locator("[data-tl-canvas]").evaluate((el) => el.scrollTop);
+
+    // 打开分叉浮窗并输入未保存草稿：切回因果网时浮窗必须收起、不叠在因果网画布上
+    if (await pane("timeline").locator("button[data-tl-fork]").isVisible()) {
+        await pane("timeline").locator("button[data-tl-fork]").click();
+    } else {
+        await pane("timeline").locator("[data-tl-line]").click();
+        await page.getByRole("menuitem", {name: "建分叉"}).click();
+    }
+    const forkInput = page.locator("[data-tl-fork-name] input, input[data-tl-fork-name]").first();
+    await expect(forkInput).toBeVisible();
+    await forkInput.fill("试探支线");
+
+    await tab("因果网").click();
+    await expect(forkInput).toBeHidden();
+
+    // 切回因果网后，已访问过的四个后台页签均退为 display:none，后台页签内无运行中的无限动画，且因果网保持宽版与流畅平移缩放
+    await expect.poll(async () => page.evaluate(() => {
+        const keys = ["ledger", "secrets", "goals", "timeline"];
+        return keys.every((key) => {
+            const el = document.querySelector<HTMLElement>(`[data-causal-hub-pane="${key}"]`);
+            return el !== null && getComputedStyle(el).display === "none";
+        });
+    })).toBe(true);
+    const hiddenRunningAnims = await page.evaluate(() =>
+        document.getAnimations().filter((anim) => {
+            const target = (anim.effect as KeyframeEffect | null)?.target;
+            return anim.playState === "running" && target instanceof Element && target.closest("[data-causal-hub-pane]:not(.is-on)") !== null;
+        }).length,
+    );
+    expect(hiddenRunningAnims).toBe(0);
+    await expect(beatNet(page)).not.toHaveClass(/is-narrow/);
+
+    const canvasBox = (await page.locator("[data-bn-canvas]").boundingBox())!;
+    const zoomBefore = Number(await beatNet(page).getAttribute("data-zoom"));
+    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(async () => Number(await beatNet(page).getAttribute("data-zoom"))).toBeGreaterThan(zoomBefore);
+
+    // 再次切回伏笔轴与时间轴：display:none 停放期间记下的滚动偏移与分叉浮窗未保存草稿都原样恢复
+    await tab("伏笔轴").click();
+    await expect(pane("ledger").locator("[data-fs-lane]").first()).toBeVisible();
+    await expect.poll(() => pane("ledger").locator("[data-fs-timeline]").evaluate((el) => el.scrollTop)).toBe(ledgerScrollBefore);
+
+    await tab("时间轴").click();
+    await expect(pane("timeline").locator("[data-tl-canvas]")).toBeVisible();
+    await expect.poll(() => pane("timeline").locator("[data-tl-canvas]").evaluate((el) => el.scrollTop)).toBe(timelineScrollBefore);
+    await expect(forkInput).toHaveValue("试探支线");
 });

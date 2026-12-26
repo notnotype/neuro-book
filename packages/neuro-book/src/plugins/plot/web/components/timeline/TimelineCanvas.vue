@@ -24,8 +24,10 @@ let observer: ResizeObserver | null = null;
 onMounted(() => {
     const element = host.value!;
     const measureHost = (): void => {
-        width.value = element.clientWidth;
-        height.value = element.clientHeight;
+        if (element.clientWidth > 0 && element.clientHeight > 0) {
+            width.value = element.clientWidth;
+            height.value = element.clientHeight;
+        }
     };
     measureHost();
     const style = getComputedStyle(element);

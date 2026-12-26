@@ -1,5 +1,5 @@
 ---
-标签: [state:local, env:portal]
+标签: [state:local, state:inject, env:portal]
 别名: ["建分叉", "Fork window"]
 ---
 
@@ -15,6 +15,7 @@
 - 改的时候没动过的一项不写。带过去的值全部去掉存成空的，别的条目的地址不列、原样带回。
 - 从对账打开时焦点在倒回多久上，别的时候在名字上。
 - 没写齐时在那一格下面写；没写成时窗口留着、写原因。改了没存就关会先问。
+- 在因果景枢纽里只在“时间轴”页签在前台时画：换到别的页签时没填过的直接关掉，填了一半的收起来、回来再画。
 
 ## 数据
 
@@ -27,4 +28,5 @@ type ForkWindowProps = {desk: TimelineDesk};
 ## 隐藏通道理由
 
 - `state:local`：没存的草稿，关掉就丢。
+- `state:inject`：在因果景枢纽里注入当前活动页签（`HUB_TAB_KEY`），离开时间轴页签时收起或关掉浮窗。
 - `env:portal`：窗口传送到 `body`（nb-ui `FloatingWindow`）。

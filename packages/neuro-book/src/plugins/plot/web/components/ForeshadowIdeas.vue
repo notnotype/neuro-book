@@ -5,12 +5,13 @@
  *
  * 浮笺用 nb-ui 的 Popover 贴在浮钮上方（焦点、Esc、点外面关闭由它管），列表是 `ForeshadowIdeaList`。
  */
-import {computed, shallowRef} from "vue";
+import {computed, shallowRef, watch} from "vue";
 
 import {Button, Popover} from "@notnotype/nb-ui/components";
 
 import type {AuthorName} from "../../core/author/knowing";
 import type {UnplacedItem} from "../foreshadow-timeline";
+import {useHubActive} from "../hub-pane";
 import {usePlotText} from "../text";
 import ForeshadowIdeaList from "./ForeshadowIdeaList.vue";
 
@@ -33,6 +34,10 @@ const emit = defineEmits<{
 
 const text = usePlotText();
 const open = shallowRef(false);
+const hubActive = useHubActive("ledger");
+watch(hubActive, (now) => {
+    if (!now) open.value = false;
+});
 const disabledReason = computed(() => (props.blockedReason !== "" ? props.blockedReason : props.total === 0 ? text("timeline.noChapters") : ""));
 </script>
 
