@@ -113,6 +113,7 @@ interface FlowStartPayload {
 }
 
 interface PreparedContextPayload {
+    readonly runId: string;
     readonly chapterId: string;
     readonly chapterPath: string;
     readonly outline: string;
@@ -600,7 +601,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
     /* ---------- 轻量引用上下文与快照加载（防 journal_json 膨胀） ---------- */
 
-    async #buildPreparedFromFlowInput(projectId: string, input: FlowStartPayload): Promise<PreparedContextPayload> {
+    async #buildPreparedFromFlowInput(runId: string, projectId: string, input: FlowStartPayload): Promise<PreparedContextPayload> {
         const resolved = await this.options.projects.resolve(projectId);
         if (!resolved.ok || resolved.value === null) {
             throw new FlowError("project-unavailable", `no project ${projectId}`);
@@ -648,6 +649,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 : ["fast", "main"];
 
         return {
+            runId,
             chapterId: input.chapterId,
             chapterPath: input.chapterPath,
             outline: input.outline,
@@ -673,21 +675,8 @@ export class WritingPipelineCore implements WritingPipelineService {
             throw new FlowError("unknown-run", `cannot load flow input for run ${ctx.run}`);
         }
         const rawInput = found.value.input as unknown as FlowStartPayload;
-        const built = await ctx.withBook((projectId) => this.#buildPreparedFromFlowInput(projectId, rawInput));
+        const built = await ctx.withBook((projectId) => this.#buildPreparedFromFlowInput(ctx.run, projectId, rawInput));
         setBoundedMap(this.#preparedByRun, ctx.run, built, MAX_ACTIVE_PREPARED_CACHE);
-        return built;
-    }
-
-    async #ensurePreparedForRun(projectId: string, runId: string): Promise<PreparedContextPayload> {
-        const cached = this.#preparedByRun.get(runId);
-        if (cached !== undefined) return cached;
-        const found = await this.options.workflow.get(runId);
-        if (!found.ok || found.value.input === null || typeof found.value.input !== "object") {
-            throw new FlowError("unknown-run", `cannot load flow input for run ${runId}`);
-        }
-        const rawInput = found.value.input as unknown as FlowStartPayload;
-        const built = await this.#buildPreparedFromFlowInput(projectId, rawInput);
-        setBoundedMap(this.#preparedByRun, runId, built, MAX_ACTIVE_PREPARED_CACHE);
         return built;
     }
 
@@ -707,13 +696,10 @@ export class WritingPipelineCore implements WritingPipelineService {
         const prepareStep = {
             kind: "read" as const,
             run: async (_rawInput: JsonValue, ctx: StepContext): Promise<JsonValue> => {
+                // 由 nb-workflow 将返回值单次锁存外置到 SqliteValueStore（state_json 仅存 ~80B ValueRef），
+                // 保证暂停/限额/崩溃重启后即使作品子进程处于 stopped 无租约态，resume 重放也能精确还原同一份 invariants 与文风快照。
                 const prepared = await this.#ensurePreparedInStep(ctx);
-                return {
-                    runId: ctx.run,
-                    projectId: ctx.project,
-                    chapterId: prepared.chapterId,
-                    targetWords: prepared.targetWords,
-                };
+                return prepared as unknown as JsonValue;
             },
         };
 
@@ -1027,6 +1013,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const runDualRulersAndVerify = async (
             flow: Parameters<FlowDefinition["run"]>[0],
+            prepared: PreparedContextPayload,
             handle: SnapshotHandle,
             round: number,
             phase: "review" | "reverify",
@@ -1042,10 +1029,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 ),
             ]);
 
-            const [prepared, snapshot] = await Promise.all([
-                this.#ensurePreparedForRun(handle.projectId, handle.runId),
-                this.#loadSnapshotForStep(handle.projectId, handle.runId, handle.snapshotId),
-            ]);
+            const snapshot = await this.#loadSnapshotForStep(handle.projectId, handle.runId, handle.snapshotId);
 
             const raw: RawRulerOutput = {
                 plotRulerStatus: plotRes.status,
@@ -1094,15 +1078,20 @@ export class WritingPipelineCore implements WritingPipelineService {
             finalNeedsReview: boolean,
         ): Promise<void> => {
             setBoundedMap(this.#stagedCommitVerdicts, snapshotId, verdict, MAX_ACTIVE_PREPARED_CACHE * 2);
-            await flow.step("commitRoundSnapshot", {
-                snapshotId,
-                regressed,
-                finalNeedsReview,
-            });
+            try {
+                await flow.step("commitRoundSnapshot", {
+                    snapshotId,
+                    regressed,
+                    finalNeedsReview,
+                });
+            } finally {
+                this.#stagedCommitVerdicts.delete(snapshotId);
+            }
         };
 
         const executeReviewLoop = async (
             flow: Parameters<FlowDefinition["run"]>[0],
+            prepared: PreparedContextPayload,
             initialHandle: SnapshotHandle,
             maxRounds: number,
         ): Promise<{readonly activeSnapshotId: string; readonly stopReason: string}> => {
@@ -1118,7 +1107,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                         const verdict =
                             cachedVerdict !== null && cachedVerdict.round === round
                                 ? cachedVerdict
-                                : await runDualRulersAndVerify(flow, currentSnapshot, round, "review");
+                                : await runDualRulersAndVerify(flow, prepared, currentSnapshot, round, "review");
 
                         // 任一启用尺未核全：不自动升版，直接交作者裁决。
                         if (verdict.coverage === "incomplete") {
@@ -1170,7 +1159,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
                         // 末版同尺增量复核：严查是否出现新 blocker 或 blocker 数未严格下降（振荡）！
                         flow.phase("reverify");
-                        const postVerdict = await runDualRulersAndVerify(flow, candidateHandle, round + 1, "reverify");
+                        const postVerdict = await runDualRulersAndVerify(flow, prepared, candidateHandle, round + 1, "reverify");
                         const beforeBlockers = verifiedBlockerSignatures(verdict);
                         const afterBlockers = verifiedBlockerSignatures(postVerdict);
                         let introducedNewBlocker = false;
@@ -1237,13 +1226,14 @@ export class WritingPipelineCore implements WritingPipelineService {
             run: async (flow, input) => {
                 const typed = input as {readonly chapterId: string};
                 flow.phase("prepare");
-                const prep = await flow.step<{readonly runId: string}>("prepare", {chapterId: typed.chapterId});
+                const prepared = await flow.step<PreparedContextPayload>("prepare", {chapterId: typed.chapterId});
+                setBoundedMap(this.#preparedByRun, prepared.runId, prepared, MAX_ACTIVE_PREPARED_CACHE);
                 try {
                     flow.phase("write");
                     const v0 = await flow.step<SnapshotHandle>("writeDraft", {round: 0});
                     return {activeSnapshotId: v0.snapshotId, stopReason: "zero_rounds"};
                 } finally {
-                    this.#preparedByRun.delete(prep.runId);
+                    this.#preparedByRun.delete(prepared.runId);
                 }
             },
         };
@@ -1273,14 +1263,15 @@ export class WritingPipelineCore implements WritingPipelineService {
             run: async (flow, input) => {
                 const typed = input as {readonly chapterId: string; readonly maxRounds?: number};
                 flow.phase("prepare");
-                await flow.step("prepare", {chapterId: typed.chapterId});
+                const prepared = await flow.step<PreparedContextPayload>("prepare", {chapterId: typed.chapterId});
+                setBoundedMap(this.#preparedByRun, prepared.runId, prepared, MAX_ACTIVE_PREPARED_CACHE);
                 flow.phase("write");
                 const v0 = await flow.step<SnapshotHandle>("writeDraft", {round: 0});
                 const maxRounds = Math.min(
                     WRITING_REVIEW_HARD_CAP,
                     Math.max(1, typed.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS),
                 );
-                return (await executeReviewLoop(flow, v0, maxRounds)) as unknown as JsonValue;
+                return (await executeReviewLoop(flow, prepared, v0, maxRounds)) as unknown as JsonValue;
             },
         };
 
@@ -1375,7 +1366,8 @@ export class WritingPipelineCore implements WritingPipelineService {
                     readonly maxRounds?: number;
                 };
                 flow.phase("prepare");
-                await flow.step("prepare", {chapterId: typed.chapterId});
+                const prepared = await flow.step<PreparedContextPayload>("prepare", {chapterId: typed.chapterId});
+                setBoundedMap(this.#preparedByRun, prepared.runId, prepared, MAX_ACTIVE_PREPARED_CACHE);
                 const v0 = await flow.step<SnapshotHandle>("seedInitialSnapshot", {
                     sourceRunId: typed.sourceRunId,
                     sourceSnapshotId: typed.sourceSnapshotId,
@@ -1384,7 +1376,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     WRITING_REVIEW_HARD_CAP,
                     Math.max(1, typed.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS),
                 );
-                return (await executeReviewLoop(flow, v0, maxRounds)) as unknown as JsonValue;
+                return (await executeReviewLoop(flow, prepared, v0, maxRounds)) as unknown as JsonValue;
             },
         };
 

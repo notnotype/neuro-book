@@ -12,6 +12,7 @@
 
 import {Database} from "bun:sqlite";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {existsSync} from "node:fs";
 import {mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
@@ -1047,6 +1048,133 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
             });
         } finally {
             reloadedCore.dispose();
+        }
+    });
+
+    it("MF-R2-01 回归：暂停/重启后在作品子进程无租约态下 resume 重放，从 ValueStore 精确还原 invariants 保密承重墙与锁存文风，且 state_json 仍 < 16 KiB", async () => {
+        let bookSubprocessStopped = false;
+        let briefFetchCount = 0;
+
+        const plotBriefPort: PlotPipelineBriefPort = {
+            fetchPipelineBrief: async () => {
+                briefFetchCount += 1;
+                if (bookSubprocessStopped) {
+                    // 模拟作品子进程处于 stopped / idle-grace、无租约直调 plotWorldContract 返回 denied 被映射为 null：
+                    return null;
+                }
+                return {
+                    text: "## 简报\n城门风雪夜盘查过客。\n",
+                    invariants: [
+                        {
+                            id: "inv-mask-hero",
+                            kind: "address_rule",
+                            statement: "未识破身份前严禁直呼马甲真名勇者",
+                            forbiddenTerms: ["勇者"],
+                        },
+                    ],
+                };
+            },
+        };
+
+        const scene = await createLightweightScene({
+            plotBrief: plotBriefPort,
+            prepareBook: async (bookDir) => {
+                await mkdir(join(bookDir, ".nbook", "writing"), {recursive: true});
+                await writeFile(
+                    join(bookDir, ".nbook", "writing", "style-snapshot.md"),
+                    `文风标签: COLD_HARD\n## 范文\n- ${"冷冽北风卷过城楼垛口，铁甲结了一层薄霜。".repeat(120)}\n`,
+                );
+            },
+        });
+
+        // 从未定稿前查询未知 commitId 绝不创建空的 commits.sqlite 文件：
+        expect(await scene.pipeline.verifyCommitStatus("book", "commit_never_existed")).toMatchObject({
+            ok: false,
+            code: "unknown-commit",
+        });
+        expect(existsSync(join(scene.stateRoot, "writing", "commits.sqlite"))).toBe(false);
+
+        // 初稿故意直呼禁词“勇者”，且双尺模型本身返回空列表，完全仰仗宿主锁存的 invariants 确定性抓出马甲泄底：
+        scene.model.queue(
+            streamed(["风雪夜城门下，卫兵按刀盯着面前的勇者问话，火把忽明忽暗。"]),
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({spanIssues: [], keepSpans: []}),
+            // 第 4 次调用（tuneAndPatch）挂起，以便在其途中触发 stop 暂停并模拟服务进程重启！
+            hanging,
+        );
+
+        const started = await scene.pipeline.start({
+            project: "book",
+            requestId: "req-mfr2-resume",
+            chapterId: "ch-mfr2",
+            chapterPath: "manuscripts/ch-mfr2.md",
+            outline: "城门夜查",
+            preset: "quality_review",
+            maxRounds: 1,
+        });
+        if (!started.ok) throw new Error(started.detail);
+        const runId = started.value.run;
+
+        await waitUntil("已完成 prepare/writeDraft/双尺审稿并进入挂起的 tuneAndPatch", () => scene.model.requests.length === 4);
+        expect(briefFetchCount).toBe(1);
+
+        const stopped = await scene.workflow.stop(runId);
+        expect(stopped.ok && stopped.value.state).toBe("paused");
+
+        // 模拟进程重启清空全部内存缓存、作品子进程处于 stopped 无租约态（再调 brief 会返回 null），且磁盘文风被中途改为互斥非法配置：
+        bookSubprocessStopped = true;
+        await writeFile(
+            join(scene.bookDir, ".nbook", "writing", "style-snapshot.md"),
+            "文风标签: MINIMALIST, ORNATE\n",
+        );
+        (scene.pipeline as WritingPipelineCore).dispose();
+        const restartedCore = new WritingPipelineCore({
+            workflow: scene.workflow,
+            projects: scene.projects,
+            models: scene.model.service.port(),
+            files: null,
+            plotBrief: plotBriefPort,
+            stateRoot: scene.stateRoot,
+            now: () => Date.now(),
+        });
+
+        try {
+            scene.model.queue(
+                replied({replacement: "风雪夜城门下，卫兵按刀盯着面前的旅人问话，火把忽明忽暗。"}),
+                replied({invariantViolations: [], spanIssues: []}),
+                replied({spanIssues: [], keepSpans: []}),
+            );
+
+            const resumed = await scene.workflow.resume(runId);
+            expect(resumed.ok).toBe(true);
+            const settled = await scene.workflow.settled(runId, new AbortController().signal);
+            expect(settled.ok && settled.value).toMatchObject({state: "completed", error: null});
+
+            // 重放全程 0 次无租约重拉简报，锁存的 invariants 完整保留并驱动 Tune 修掉马甲真名“勇者”！
+            expect(briefFetchCount).toBe(1);
+            const tuneReqSerialized = JSON.stringify(scene.model.requests[4]);
+            expect(tuneReqSerialized).toContain("未识破身份前严禁直呼马甲真名勇者");
+
+            const v1 = await restartedCore.inspectSnapshot("book", runId, `${runId}:v1`);
+            expect(v1.ok).toBe(true);
+            if (!v1.ok) throw new Error(v1.detail);
+            expect(v1.value.snapshot.text).toContain("旅人");
+            expect(v1.value.snapshot.text).not.toContain("勇者");
+
+            // 外置到 SqliteValueStore 后，workflow_runs.state_json 依然严格 < 16 KiB！
+            const runsDb = new Database(join(scene.stateRoot, "workflow", "runs.sqlite"), {readonly: true});
+            try {
+                const row = runsDb
+                    .query<{len: number}, [string]>("SELECT length(state_json) AS len FROM workflow_runs WHERE run_id = ?")
+                    .get(runId);
+                expect(row).not.toBeNull();
+                expect(row!.len).toBeGreaterThan(0);
+                expect(row!.len).toBeLessThan(16_384);
+            } finally {
+                runsDb.close();
+            }
+        } finally {
+            restartedCore.dispose();
         }
     });
 });
