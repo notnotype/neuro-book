@@ -146,16 +146,18 @@ Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plug
 
 ## 实现合同
 
-- 公开入口：
-  - `@notnotype/nb-radar`：`aggregatePlatformOverview`、`computeBoardTrends`、`detectNonfictionWork`、`samplePlatformWorks`、`computeHeatPer10kWords`、`extractTitleGrams`、`truncateIntroSnippet`；
-  - `nbook/plugins/radar/shared/contracts`：8 个工具 ID 常量（`RADAR_STATUS_TOOL`、`RADAR_OVERVIEW_TOOL`、`RADAR_SAMPLE_WORKS_TOOL`、`RADAR_WORK_TIMELINE_TOOL`、`RADAR_HOT_PARAGRAPHS_TOOL`、`RADAR_COLLECT_TOOL`、`RADAR_COLLECT_CHAPTERS_TOOL`、`RADAR_EXPORT_STYLELAB_TOOL`）、按需扩展 ID `RADAR_MARKET_ANALYST_EXTENSION`（`nbook.radar.market-analyst`）与远程合同 `radarContract`。
-- owner 与依赖方向：纯代码统计逻辑位于 `nb-radar/src/analytics/`（零 LLM、零宿主耦合）；`nbook.radar` 经 `nbook/plugins/agent/shared/contracts` 的 `agentTool`、`agentExtension`、`TOOLS_POINT` 与 `EXTENSIONS_POINT` 向 `nbook.agent` 贡献工具与 `/radar` 斜杠命令指引，并自动被 `nbook.mcp-server` 映射为外部 MCP 工具。
-- 不变量：
-  1. 跨平台与跨口径组物理隔离：`aggregatePlatformOverview` 单次只聚合单一 `(platform, metricGroup)`，绝不混算不同平台的热度数值（`corpus-and-sqlite.test.ts`）。
-  2. 镜像折叠与非虚构默认剔除：同平台同日条目序列一致的镜像子榜自动标记 `duplicateOf` 折叠去重；`excludeNonfiction !== false` 时默认剔除出版实操非虚构书并计入 `excludedNonfictionCount`（`corpus-and-sqlite.test.ts`）。
-  3. 稀疏保护：有效热度样本 `< 3` 本的题材 `heatMedian` 固定为 `null`，避免孤立极值误导分析结论（`corpus-and-sqlite.test.ts`）。
-  4. 外部工具版权投影与防重发：`sample_works` 强制将简介截断至 `≤ 120` 字（附省略号至多 `121` 码点），`hot_paragraphs` 仅返回爆点段及紧邻前后各 1 段与脱敏热评；三个写工具均声明 `external: "once"`（`radar.test.ts`）。
+- 公开入口：`@notnotype/nb-radar` 的 `aggregatePlatformOverview`、`computeBoardTrends`、`computeTagComboLifts`、`detectNonfictionWork`、`samplePlatformWorks`、`computeHeatPer10kWords`、`truncateIntroSnippet`；`nbook/plugins/radar/shared/contracts` 的 8 个工具常量（`RADAR_STATUS_TOOL` 至 `RADAR_EXPORT_STYLELAB_TOOL`，统一 `providerName` 为 `radar_*`）、扩展常量 `RADAR_MARKET_ANALYST_EXTENSION` 与远程服务合同 `radarContract`；应用内置 Skill `builtin.radar-market-analyst`。
+- 依赖方向：确定性统计与抽样算法全部位于 `@notnotype/nb-radar`（零模型调用、零宿主耦合，看板 RPC 与 Agent 工具共享同一计算内核）；`nbook.radar` 服务端入口经 `nbook.agent` 的 `TOOLS_POINT` 与 `EXTENSIONS_POINT` 贡献开放工具与 `/radar` 斜杠命令，并自动投影至 `nbook.mcp-server`。
+- 内部不变量：
+  - 跨平台与异口径组（`metricGroup`）物理隔离聚合；同口径双榜采用 `heat-ratio` 热度中位比，纯名次或异口径榜自动切换 `seat-penetration` 新锐席位渗透率，新书库未采（`new-board-uncollected`）与已采确为 0 本（`veteranMonopoly`）严格区分且绝不输出无分母主观判词。
+  - 跨日趋势只对比双方切片共同覆盖的公共深度 `min(coveredDepth)`，跨越 `periodic_monthly` / `periodic_weekly` 重置边界（`sourcePeriodKey` 变化）时强制置 `periodResetCrossed: true`、`deltaPct: null` 并仅比名次，严禁误判暴跌。
+  - 二元组合词 `tagCombos[]` 按去重作品计票（单书重复出现只计 1 票），以有标签可比书集计算 `liftRatio` 并保留低排名反例引用。
+  - 三个写工具（`radar_collect`、`radar_collect_chapters`、`radar_export_stylelab`）以业务 `operationKey` + 参数哈希写入持久化操作账本并合并进程内在途调用：跨 MCP 请求调用号同参重发幂等复用，同键异参返回 `operation-key-conflict`。
+  - 对模型的文本输出受 `modelAllowed` 权限、简介硬上限 `120` 字与单章返回总字数 `min(600, floor(charCount * 0.25))` 双重裁剪（按实际已发射唯一段落累计），杜绝短章变相整章外泄。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）；双顾问实装前全链路审查（P0/P1 与四项减法）由开发者于 2026-12-26 拍板全量采纳
+- 实现入口：[`overview.ts`](../../../packages/nb-radar/src/analytics/overview.ts)、[`coordinator.ts`](../../../packages/nb-radar/src/coordinator.ts)、[`contracts.ts`](../../../packages/neuro-book/src/plugins/radar/shared/contracts.ts)、[`tools.ts`](../../../packages/neuro-book/src/plugins/radar/backend/tools.ts)、[`guidance.ts`](../../../packages/neuro-book/src/plugins/radar/backend/guidance.ts)、[`SKILL.md`](../../../packages/neuro-book/src/plugins/agent/builtin-skills/radar-market-analyst/SKILL.md)。
+- 合同测试：[`v2-acceptance.test.ts`](../../../packages/nb-radar/src/v2-acceptance.test.ts)、[`corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)、[`skills.test.ts`](../../../packages/neuro-book/src/plugins/agent/skills.test.ts)、[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)。
+- Smoke：[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)。

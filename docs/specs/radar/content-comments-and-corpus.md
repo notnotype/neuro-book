@@ -152,20 +152,22 @@ owners:
    - 向章节正文与作话注入 `<img src=x onerror=alert(1)>` 恶意字符串，调用 `projectChapterToReaderBlocks` 断言输出 `renderedHtml` 已被完整实体转义且作话块 `commentable === false`；
    - 对仅跳采了第 1、2、38 章（或含 `"001 开局"` 非标标题与第 2 章请假条）的作品调用 `prepareStoryIngestBridge`：连续前缀（第 1 章 + 跳过第 2 章请假条 + 第 3 章）自动补齐标准 `第X章` 标题并给出 `+1` 段偏移映射，而含第 3..37 章缺口的离散样本被拦截禁止冒充连续整书追加。
 
-Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plugins/radar/radar.test.ts`。
+Smoke：`bun run --cwd packages/nb-radar test`。
 
 ## 实现合同
 
-- 公开入口：
-  - `@notnotype/nb-radar`：`splitChapterParagraphs`、`buildFetchedChapterPayload`、`cleanChapterHtmlToText`、`detectAuthorNoteOnly`、`redactCommentText`、`redactAndSampleComments`、`hashCommentIdentity`、`computeParagraphCommentStats`、`ensureLocalSalt`、`assertSafeStyleLabExportDir`、`exportStyleLabCorpus`；
-  - `@notnotype/nb-radar/contracts`：`StyleLabManifestSchema` 及 `works.jsonl` / `chapters.jsonl` / `para_comments.jsonl` / `book_reviews.jsonl` 四表行 TypeBox Schema（`schema_version: "nb-stylelab-corpus-v1"`）。
-- owner 与依赖方向：`nb-radar` 拥有正文分段、三级评论零 PII 清洗、章内归一化段评计算与 `nb-stylelab-corpus-v1` 导出实现；`nbook.radar` 经 `collectChapters` 与 `exportStyleLab` 服务方法及开放工具暴露该能力，不依赖任何项目子进程服务。
-- 不变量：
-  1. 引号与分段零篡改且偏移精确：`body_text` 原样保留直角引号「」与弯引号“”及自然段换行，每个自然段满足 `body_text.slice(char_start, char_end) === text`，平台独立作话物理剥离至 `author_ps_text`（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
-  2. 入库级零 PII：原始昵称、UID、秒级时间戳在进入 `radar_comments` 前即被丢弃，评论 ID 经 `<StateRoot>/radar/salt.key`（权限 `0600`）做 `HMAC-SHA256` 24 位截断哈希，`@昵称` 替换为 `@读者`，邮箱/手机号/社交号掩码为 `[已脱敏]`（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
-  3. 章内重采级联一致：重采同一章节且 `content_sha256` 变化时，在同一 SQLite 事务内先清空旧段落与旧段评统计再写入新分段，不残留错位段落索引（`corpus-and-sqlite.test.ts`）。
-  4. 原子导出与防入 Git 护栏：`exportStyleLabCorpus` 先写 `.tmp-<id>` 并校验四表 SHA-256 后原子改名就位；目标路径位于任意含 `.git` 的工作树（非 `.local/`）内时立即以 `unsafe-export-path` 拒绝且零残留（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
+- 公开入口：`@notnotype/nb-radar` 的 `splitChapterParagraphs`、`buildAntirevisionParaId`、`detectPaywallOrTruncatedPreview`、`redactReaderText`、`hashCommentIdentity`、`exportStyleLabCorpus`、`projectChapterToReaderBlocks`、`prepareStoryIngestBridge`；`@notnotype/nb-radar/contracts` 的 `mapPlatformCategoryToGenesisContractV1`、五部位可见性枚举与 `nb-stylelab-corpus-v1` 导出契约类型。
+- 依赖方向：纯文本切段、脱敏、导出校验与阅读/拆书桥接均收敛在 `@notnotype/nb-radar` 内，不直接依赖 `@notnotype/nb-reader`、`@notnotype/nb-story` 或 Vue/DOM 运行时，由宿主插件按需投影衔接。
+- 内部不变量：
+  - 章节解析必须先通过付费墙/试读残页硬拦截（拒绝将订阅提示残文入库为完整正文），再将独立 `author_ps_text` 物理剥离，最后对纯作话无正文单章判定 `is_author_note_only`。
+  - `radar_chapter_paragraphs` 不存储冗余段落文本列，仅存基于 `body_text` UTF-16 码元的 `(char_start, char_end)` 切片区间、抗改稿 `para_id`（`p_<sha256前12位>_<occurrenceIndex>`）、`para_sha256` 与结构特征；重采改稿后按版本哈希核验防止旧评串段。
+  - 所有评论与书评在入库前即以本机 `salt.key` 完成 HMAC-SHA256 截断哈希、回复用户名抹除、联系方式清洗与日期按天粗化，SQLite 库内零读者明文身份落盘。
+  - `exportStyleLabCorpus` 锁死输出已采章全量自然段（`para_scope: "full_chapter_paragraphs"`，含零评负样本与平滑突刺比），同库同参重导四份 JSONL 逐字节一致，且自定义导出目录必须通过真实路径规范化、非作品 `.nbook/` 校验与 `git check-ignore` 忽略核验。
+  - `projectChapterToReaderBlocks` 对所有章节正文与独立作话强制执行 HTML 实体转义（且作话块 `commentable: false`），`prepareStoryIngestBridge` 对含中间缺章的离散样本拒绝冒充连续整书追加。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）；双顾问实装前全链路审查（P0/P1 与四项减法）由开发者于 2026-12-26 拍板全量采纳
+- 实现入口：[`paragraphs.ts`](../../../packages/nb-radar/src/corpus/paragraphs.ts)、[`redaction.ts`](../../../packages/nb-radar/src/corpus/redaction.ts)、[`stylelab-export.ts`](../../../packages/nb-radar/src/corpus/stylelab-export.ts)、[`bridges.ts`](../../../packages/nb-radar/src/corpus/bridges.ts)、[`genesis-mapping.ts`](../../../packages/nb-radar/src/contracts/genesis-mapping.ts)、[`bun-sqlite/index.ts`](../../../packages/nb-radar/src/bun-sqlite/index.ts)。
+- 合同测试：[`v2-acceptance.test.ts`](../../../packages/nb-radar/src/v2-acceptance.test.ts)、[`corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)、[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)。
+- Smoke：[`v2-acceptance.test.ts`](../../../packages/nb-radar/src/v2-acceptance.test.ts)。

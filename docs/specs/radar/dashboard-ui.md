@@ -137,7 +137,7 @@ owners:
 
 ## 边界与兼容
 
-- **公开接口**：内置插件 `nbook.radar` 的工作台视图 `nbook.radar.dashboard`、命令 `nbook.radar.open` / `nbook.radar.openRunStatus`、以及远程服务合同 `nbook.radar/radar` 版本 1 的四大专用看板查询与个人盯盘池/手记读写方法。
+- **公开接口**：内置插件 `nbook.radar` 的工作台视图 `nbook.radar.dashboard`、命令 `nbook.radar.open` / `nbook.radar.open-run-status`、以及远程服务合同 `nbook.radar/radar` 版本 1 的四大专用看板查询与个人盯盘池/手记读写方法。
 - **组件与主题规范**：所有界面控件复用 `@notnotype/nb-ui` 与 `@notnotype/nb-layout`（`Splitter`、虚拟列表/表格、弹层与语义设计令牌），完整兼容亮色/暗色双主题及系统减少动效设置，不硬编码裸色值。
 - **信任边界**：所有来自源站的书名、作者名、标签、简介、章节正文与脱敏评论在看板 DOM 与导出预览中一律按纯文本插值渲染，严禁未经转义绑入 `v-html`；CSV 导出强制执行首字符防公式注入转义。
 

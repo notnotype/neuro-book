@@ -177,7 +177,7 @@ owners:
     - **托管拉起专用实例**：使用独立 `--user-data-dir=<StateRoot>/radar/chrome-profile`（目录权限 `0700`）、`--remote-debugging-address=127.0.0.1` 与 **`--remote-debugging-port=0`** 启动本机 Chrome / Edge / Chromium，直接读取 Chromium 在 `<chrome-profile>/DevToolsActivePort` 写出的动态随机回环端口与 WebSocket 路径并核验进程树归属，**100% 避免固定 `9222` 端口与其他开发/MCP 工具冲突**；
     - 状态查询将「CDP 端口连接就绪」「目标站点已登录」「当前账号拥有目标内容阅读权限」「当前命中人机验证」作为四项独立状态返回，不把“端口已连上”等同于“已登录或已购买”。
 11. **应用级 `TaskProvider` 行投影、验证码协同与同批单站熔断。**
-    - `nbook.radar` 服务端通过 [`workbench/background-tasks.md`](../workbench/background-tasks.md) 的 **`tasksKey.provide(TaskProvider)`**（而非无等待态的 `tasks.start`）提供应用级采集任务行（`owner: { kind: "app" }`，`kind: "collect"`，`stoppable: true`）：采集中状态为 `running`；部分完成结束时在摘要进展中明确标明“部分完成（成功 M / 跳过 K）”，挂载 `open: { command: "nbook.radar.openRunStatus", args: { runId } }` 供用户一键回看板状态浮层查看分项原因并仅重试失败项；
+    - `nbook.radar` 服务端通过 [`workbench/background-tasks.md`](../workbench/background-tasks.md) 的 **`tasksKey.provide(TaskProvider)`**（而非无等待态的 `tasks.start`）提供应用级采集任务行（`owner: { kind: "app" }`，`kind: "collect"`，`stoppable: true`）：采集中状态为 `running`；部分完成结束时在摘要进展中明确标明“部分完成（成功 M / 跳过 K）”，挂载 `open: { command: "nbook.radar.open-run-status", args: { runId } }` 供用户一键回看板状态浮层查看分项原因并仅重试失败项；
     - 有人值守会话下后台标签页（`Target.createTarget({ url, background: true })`）命中人机验证时，采集器停止自动刷新、激活该标签页，将该 `ProvidedRow` 状态切换为 **`state: "waiting"`**（`open` 指向唤起验证窗口与继续采集命令），且**等待期间不阻塞同批次其他平台的采集与 SQLite 入库**；验证解除后自动续采，超过等待上限（缺省 `120s`）关闭该后台标签页并以 `captcha-timeout` 结算；
     - **同批次单站熔断器（Circuit Breaker）**：同一 `RadarRun` 内单个平台一旦发生 **1 次** `captcha-timeout` 或 `auth-expired`，立即开启该站本批熔断，将该平台在本批次内剩余尚未执行的全部 `cdp-only` / `auth-cdp-only` 子项直接短路结算为 `skipped`（`reasonCode: "circuit-open"`），绝不连续多次切前台抢焦点或重复挂起多个 `120s`。
 
@@ -278,19 +278,18 @@ Smoke：`bun run --cwd packages/nb-radar test` 与 `packages/neuro-book/src/plug
 
 ## 实现合同
 
-- 公开入口：
-  - `@notnotype/nb-radar/contracts`：纯 TypeBox 中立数据合同（`PlatformIdSchema`、`MetricDescriptorSchema`、`PlatformCapabilitiesSchema`、`RadarBoardDescriptorSchema`、`RadarSourceDeclarationSchema`、`RADAR_ERROR_CODES` 等，零 `node:*`/`bun:*` 依赖）；
-  - `@notnotype/nb-radar`：`RadarSourceRegistry`、`RadarCoordinator`、`DirectHttpClient`、`evaluateBoardQuality`、`CdpBrowserManager`、`decodeFanqieWoff1Font`、`decodeQidianWordCount`、`parseManualSnapshot`、`createFanqieProvider`、`createQidianProvider`；
-  - `@notnotype/nb-radar/bun-sqlite`：`openRadarStore`（封装 `bun:sqlite` WAL 与 `@notnotype/nb-flock` 独占写锁）；
-  - `nbook/plugins/radar/shared/contracts`：插件贡献点 `RADAR_SOURCES_POINT`（`radar.sources`）、`radarServiceKey`、`radarBrowserClientKey` 与远程服务合同 `radarContract`（`nbook.radar/radar` 版本 1）。
-- owner 与依赖方向：`nb-radar` 拥有领域协议、解码器与存储实现，仅 `./bun-sqlite` 子路径依赖 `bun:sqlite` 与 `@notnotype/nb-flock`；内置插件 `nbook.radar` 仅声明 `server` 与 `browser` 两个运行位置（不声明 `project` 入口），依赖 `diagnosticsKey`、`settingsKey`、`stateRootKey`、`clockKey`、`networkKey` 与可选 `tasksKey`。
-- 不变量：
-  1. 启动零阻塞且作品零触碰：`nbook.radar` 激活时不打开 `radar.sqlite`、不联网、不拉起浏览器，首次调用才在 `<StateRoot>/radar/` 下建库，绝不向任何作品 `.nbook/` 写入文件（`radar.test.ts`）。
-  2. 平台标识开放且撞名隔离：`radar.sources` 检测到与内置平台或另一扩展插件重复声明同一 `platform` 时拒绝冲突项并记 `radar.source-conflict`；插件停用后历史快照与 `radar_platforms` 中的 `MetricDescriptor[]` 仍自描述可读（`corpus-and-sqlite.test.ts`、`radar.test.ts`）。
-  3. 写锁互斥与幂等覆盖：`openRadarStore` 写模式以非阻塞进程锁持有 `<StateRoot>/radar/radar.lock`（锁文件永久保留 inode），并发写者立即得 `database-locked`；同日同榜同书采集按本地日历日幂等覆盖（`corpus-and-sqlite.test.ts`）。
-  4. 反爬字体零盲猜：番茄 WOFF1 CFF 轮廓哈希映射须经明文交叉核对才写入缓存，未知私用区码点回退详情接口仍无法还原时拒绝乱码入库（`fonts.test.ts`）。
-  5. CDP 严格回环与被动等验证：`cdpEndpoint` 非 `127.0.0.1`/`localhost` 一律拒绝；命中人机验证时挂起标签页并将 `nbook.tasks` 行置为 `waiting`，绝不自动绕过验证码（`http-and-cdp.test.ts`、`radar.test.ts`）。
+- 公开入口：外部插件 SDK 子路径 `@notnotype/nb-plugin-sdk/radar`（`RADAR_SOURCES_POINT`、`radarSource`、`MetricDescriptor`、`RadarBoardDescriptor`、`PlatformCapabilities`、`RadarSourceProvider`、`ProviderContext`、`RadarFetchOutcome`）；领域包 `@notnotype/nb-radar/contracts`、`@notnotype/nb-radar`（`RadarSourceRegistry`、`RadarCoordinator`、`RadarDirectScheduler`、`CdpBrowserManager`、`DirectHttpClient` 及五站内置提供方）、`@notnotype/nb-radar/bun-sqlite`（`openRadarStore`）；内置插件 `nbook.radar` 的贡献点 `radar.sources` 与远程合同 `nbook.radar/radar`（版本 1）。
+- 依赖方向：`@notnotype/nb-radar/contracts` 仅依赖 `typebox`；`@notnotype/nb-radar` 主入口不直接依赖 `bun:sqlite` 或 `@notnotype/nb-flock`；`@notnotype/nb-radar/bun-sqlite` 封装 SQLite WAL 与 `nb-flock` 单写者锁；内置插件 `nbook.radar` 只声明 `server` 与 `browser` 入口，依赖宿主状态根、时钟、网络出口、诊断、设置与 `nbook.tasks`，不声明 `project` 入口且不读写任何作品 `.nbook/`。
+- 内部不变量：
+  - 空库冷启动期间所有只读查询均零写盘、不建 `radar.sqlite`、不持锁、不拉起浏览器；首次建库固定在首个事务内开启 `PRAGMA auto_vacuum = INCREMENTAL`。
+  - 榜单快照一律以校验通过的完整 `BoardSlice` 为单位在单事务内原子发布并切换当日有效指针，同时冻结当次书名、作者、分类、标签、字数与状态快照；失败、缺页或 `manual_excerpt` 节选不覆盖既有完整有效切片，缺失热度不拿旧切片数值静默回填。
+  - 数据源注册入库时同步持久化平台、榜单与指标的字面量文字及单位快照，并绑定 `ownerPluginId` 与代次；异主插件冒用既有 `platform` 被拒绝，原插件停用后在途请求以 `source-revoked` 收口且历史快照零代码依赖可读。
+  - 托管 Chrome 固定通过 `--remote-debugging-port=0` 与 `<chrome-profile>/DevToolsActivePort` 动态取回环端口，外部已有端口首次连接必须经用户归属确认；同一 `RadarRun` 内单站首次出现 `captcha-timeout` 或 `auth-expired` 立即开启本批单站熔断，无人值守会话遇验证以 `0s` 立即跳过不开窗。
+  - 反爬字体持久缓存 `fonts/<sha256>.json` 必须经同一批次至少 2 本独立作品同时核对书名与作者署名一致后才落盘，未解私用区码点绝不猜字入库。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）；双顾问实装前全链路审查（P0/P1 与四项减法）由开发者于 2026-12-26 拍板全量采纳
+- 实现入口：[`contracts/index.ts`](../../../packages/nb-radar/src/contracts/index.ts)、[`index.ts`](../../../packages/nb-radar/src/index.ts)、[`coordinator.ts`](../../../packages/nb-radar/src/coordinator.ts)、[`scheduler.ts`](../../../packages/nb-radar/src/scheduler.ts)、[`cdp/client.ts`](../../../packages/nb-radar/src/cdp/client.ts)、[`http/client.ts`](../../../packages/nb-radar/src/http/client.ts)、[`bun-sqlite/index.ts`](../../../packages/nb-radar/src/bun-sqlite/index.ts)、[`fanqie.ts`](../../../packages/nb-radar/src/providers/fanqie.ts)、[`qidian.ts`](../../../packages/nb-radar/src/providers/qidian.ts)、[`jjwxc/provider.ts`](../../../packages/nb-radar/src/providers/jjwxc/provider.ts)、[`qimao/provider.ts`](../../../packages/nb-radar/src/providers/qimao/provider.ts)、[`ciweimao/provider.ts`](../../../packages/nb-radar/src/providers/ciweimao/provider.ts)、[`sdk/radar.ts`](../../../packages/neuro-book/src/sdk/radar.ts)、[`plugins/radar/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/radar/backend/plugin.ts)。
+- 合同测试：[`v2-acceptance.test.ts`](../../../packages/nb-radar/src/v2-acceptance.test.ts)、[`fonts.test.ts`](../../../packages/nb-radar/src/fonts/fonts.test.ts)、[`http-and-cdp.test.ts`](../../../packages/nb-radar/src/http/http-and-cdp.test.ts)、[`corpus-and-sqlite.test.ts`](../../../packages/nb-radar/src/corpus/corpus-and-sqlite.test.ts)、[`jjwxc.test.ts`](../../../packages/nb-radar/src/providers/jjwxc/jjwxc.test.ts)、[`qimao.test.ts`](../../../packages/nb-radar/src/providers/qimao/qimao.test.ts)、[`ciweimao.test.ts`](../../../packages/nb-radar/src/providers/ciweimao/ciweimao.test.ts)、[`surface.test.ts`](../../../packages/neuro-book/src/sdk/surface.test.ts)、[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)。
+- Smoke：[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)。
