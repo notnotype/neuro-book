@@ -419,6 +419,14 @@ describe("AgentModelPicker", () => {
         expect((plain.getComponent(DropdownMenu).props("items") as {id: string}[]).some((item) => item.id === "manage")).toBe(false);
         plain.unmount();
     });
+
+    it("那个 Agent 用不了、清单已经清空：照样画着、停用，不写“未选择”，悬停写原因", () => {
+        const picker = mount(AgentModelPicker, {props: {models: [], modelKey: null, thinkingLevels: [], thinking: null, disabled: true, disabledReason: "自定义 Codex 路径无效"}});
+        const trigger = picker.get("[data-model-picker]");
+        expect(trigger.text()).toBe("模型不可用");
+        expect(trigger.attributes()).toMatchObject({disabled: "", title: "自定义 Codex 路径无效"});
+        picker.unmount();
+    });
 });
 
 describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-view.md 的“输入框与待处理区”）", () => {

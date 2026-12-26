@@ -1,5 +1,5 @@
 /**
- * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 7）：列出、登记、作品模板（输出 30 到 34）、
+ * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 8）：列出、登记、作品模板（输出 30 到 34）、
  * 书架、新建、修改作品信息、移出书架、作品目录与列目录、记下上次的作品（docs/specs/runtime/projects.md 输出第 10、13 到 15、17 到 20 条）；
  * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）；作品管理的 Agent 工具经 `agent.tools`（第 24 条，`agent-tools.ts`），作品检查经贡献点 `projects.checks`（第 27、28 条，`check/`）。
  * 不管生命周期：打开项目经客户端握手的绑定，不经这里；书架也不为显示统计打开项目（见 `shelf.ts`）。
@@ -17,9 +17,10 @@ import {TOOLS_POINT} from "@notnotype/nb-plugin-sdk/agent";
 
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {clockKey, userDirectoriesKey} from "nbook/shared/host";
+import {clockKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 import {revealFolder} from "nbook/backend/open-folder";
+import {isInsideStateRoot} from "nbook/server/projects/identity";
 
 import {descriptor} from "../plugin";
 import {PROJECTS_AGENT_TOOL_CONTRIBUTIONS, projectsAgentTools} from "./agent-tools";
@@ -52,7 +53,7 @@ export const projectsBackendPlugin: PluginDefinition = {
         // 启动时就激活：启动类入口第一个请求就是 `resume` 路由（桌面壳在服务端就绪后立刻打开它），路由只在入口激活之后才在
         // `http.routes` 里；等远程调用触发激活的话，这一下是 404。激活只是包远程服务、交路由，不读盘。
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: projectsKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: userDirectoriesKey}],
+        dependencies: [{key: diagnosticsKey}, {key: projectsKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: userDirectoriesKey}, {key: stateRootKey}],
         remoteProvides: [projectsRemoteContract],
         // 作品检查：本插件拥有 `projects.checks`，自己也贡献“身份与登记”一项；别的插件（文件夹清单、以后的活页夹）经同一个点加入。
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, ...PROJECTS_AGENT_TOOL_CONTRIBUTIONS, {capability: PROJECT_CHECKS_POINT, id: IDENTITY_CHECK_ID, declaration: IDENTITY_CHECK_DECLARATION}],
@@ -63,6 +64,7 @@ export const projectsBackendPlugin: PluginDefinition = {
             const diagnostics = context.services.require(diagnosticsKey);
             const clock = context.services.require(clockKey);
             const directories = context.services.require(userDirectoriesKey);
+            const stateRoot = context.services.require(stateRootKey).path;
             const stats = context.remote.use(projectStatsRemoteContract);
             const record = (input: Parameters<typeof diagnostics.record>[0]) => void diagnostics.record({...input, source: {plugin: descriptor.id}});
             const shelfSources = {
@@ -97,7 +99,10 @@ export const projectsBackendPlugin: PluginDefinition = {
                         if (!shelf.ok) return {ok: false, code: "registry-invalid", detail: {detail: shelf.detail}};
                         return {ok: true, value: shelf.value};
                     },
-                    library: async () => ({ok: true, value: library()}),
+                    library: async () => {
+                        const current = library();
+                        return {ok: true, value: {...current, ...(await isInsideStateRoot(current.path, stateRoot) ? {insideStateRoot: true as const} : {})}};
+                    },
                     revealLibrary: async () => {
                         const revealed = await revealFolder(library().path, process.env, process.platform);
                         if (revealed.ok) return {ok: true, value: {}};
@@ -107,7 +112,7 @@ export const projectsBackendPlugin: PluginDefinition = {
                     browse: async ({path}) => {
                         const listed = await projects.list();
                         if (!listed.ok) return {ok: false, code: "registry-invalid", detail: {detail: listed.detail}};
-                        const options = {cwd: process.cwd(), home: directories.home, registered: listed.value};
+                        const options = {cwd: process.cwd(), home: directories.home, stateRoot, registered: listed.value};
                         if (path !== undefined) {
                             const browsed = await browseDirectory(path, options);
                             return browsed.ok ? {ok: true, value: browsed.value} : {ok: false, code: "invalid-parent", detail: {reason: browsed.reason, detail: browsed.detail}};

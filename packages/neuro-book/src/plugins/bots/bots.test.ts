@@ -694,7 +694,7 @@ describe("bot 与主对话", () => {
         expect(await locked(second.w, "bot-lyra")).toBe(false);
     });
 
-    test("主对话输出 9、验收 6：主对话只有会话头时后台持有记 failed{session-incomplete}，ensureMain 补成完整的会话并持有；会话头里的 Profile 与 bot 记录不同时 ensureMain 得 session-incomplete、文件字节不变", async () => {
+    test("主对话输出 9、验收 6：主对话只有会话头时后台持有记 failed{session-incomplete}，ensureMain 补成完整的会话并持有；会话头里的 Profile 已经没有时 ensureMain 得 session-incomplete、文件字节不变", async () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
@@ -713,7 +713,7 @@ describe("bot 与主对话", () => {
         expect((await second.w.service.session("bot-lyra").path()).map((event) => event.type)).toContain("sessionCreated");
         await close(second.w);
 
-        // 会话头里的 Profile 改成别的：bot 记录补不上它。
+        // 会话头里的 Profile 改成装不上的：补不起来，也不怪到 bot 现在的岗位上。
         const edited = headerLine.replace(`"profile":"${COMPANION_PROFILE}"`, `"profile":"test.bots.other"`);
         expect(edited).not.toBe(headerLine);
         await writeFile(log, edited);
@@ -725,7 +725,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 8，按版本 7 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 9，按版本 8 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -733,9 +733,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 8 比 7 多了几场聊天的方法、list 项的 chats：旧窗口按自己那份合同整个得 version-changed。
-        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 7}));
-        expect(botsContract.version).toBe(8);
+        // 版本 9 比 8 多了 setProfile：旧窗口按自己那份合同整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 8}));
+        expect(botsContract.version).toBe(9);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 

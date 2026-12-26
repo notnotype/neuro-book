@@ -910,11 +910,11 @@ function defineLayoutDocStore(bound: boolean) {
                     railBounds.value = next;
                 },
                 /**
-                 * 右栏切到 `container` 之后右轨生效的宽（按已提交的文档，同 `railState` 的算法，预算按切过去之后的布局算）：外壳切换容器之前比两端，
+                 * 右栏切到 `container` 之后右轨生效的宽（按此刻呈现的文档，场景里是投影过的那份；同 `railState` 的算法，预算按切过去之后的布局算）：外壳切换容器之前比两端，
                  * 宽度不同就不画原地滚动，整次切换走布局过渡（输出 50 的“切换容器”）。没有右栏时是收着的宽。
                  */
                 railWidthOf: (container: string): number => {
-                    const current = doc.value;
+                    const current = effectiveDoc.value;
                     const anchor = regionAnchor(current, "auxiliarybar");
                     if (anchor === null) return SHELL_RAIL_WIDTH;
                     const switched = current.panels[anchor]?.activeContainer === container ? {ok: true as const, doc: current} : setActiveContainer(current, anchor, container);

@@ -302,6 +302,16 @@ test("设置的“作品”页：没设时显示缺省目录；书架的齿轮�
     await expect(window).toBeVisible();
     await expect(change).toBeFocused();
 
+    // 应用自己的数据目录放不了作品：当场写明、不能选定。
+    await change.click();
+    await page.locator("[data-path-picker-type]").click();
+    await page.locator("input[data-path-picker-input], [data-path-picker-input] input").fill(stateRoot);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("这里是 NeuroBook 存自己数据的地方")).toBeVisible();
+    await expect(page.locator("[data-path-picker-confirm]")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveCount(0);
+
     // 输入路径进入场地的 Documents，没选条目就“选定”当前目录。
     const chosen = join(home, "Documents");
     await change.click();

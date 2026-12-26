@@ -20,6 +20,7 @@ import {installFakeCodex} from "../../testing/fake-codex/install";
 import type {FakeCodex} from "../../testing/fake-codex/install";
 import {ExternalChats, IDLE_MS, STOP_WAIT_MS} from "./chats";
 import {answer, usageOf} from "./codex";
+import {locateCodex} from "./process";
 
 let root = "";
 let clock: ManualClock;
@@ -277,8 +278,8 @@ describe("失败各有说法", () => {
     test("找不到 Codex、没登录：prepare 与发话说同一个原因；没登录时不建线程，登录后重试就好", async () => {
         const chat = await chats.create(null);
         executable = join(root, "没有这个");
-        expect(await chats.prepare()).toMatchObject({ok: false, failure: {code: "not-installed"}});
-        expect(await say(chat, "你好")).toMatchObject({outcome: "failed", failure: {code: "not-installed"}});
+        expect(await chats.prepare()).toMatchObject({ok: false, failure: {code: "invalid-path"}});
+        expect(await say(chat, "你好")).toMatchObject({outcome: "failed", failure: {code: "invalid-path"}});
         executable = codex.executable;
         await codex.behave({loggedOut: true});
         expect(await chats.prepare()).toMatchObject({ok: false, failure: {code: "not-logged-in"}});
@@ -408,8 +409,16 @@ describe("全貌与额度", () => {
         await codex.behave({});
         expect(await chats.overview(false)).toMatchObject({failure: null});
         executable = join(root, "没有这个");
-        expect(await chats.overview(false)).toMatchObject({executable: null, version: null, failure: {code: "not-installed"}});
+        expect(await chats.overview(false)).toMatchObject({executable: null, version: null, failure: {code: "invalid-path"}});
     }, 30_000);
+
+    test("自己填的位置只认能运行的文件；没填、哪儿也找不到才算没装", async () => {
+        const plain = join(root, "notes.txt");
+        await writeFile(plain, "不是程序");
+        for (const path of [plain, root, "codex"]) expect(await locateCodex(path, process.env)).toEqual({executable: null, failure: "invalid-path"});
+        expect(await locateCodex("", {PATH: root})).toEqual({executable: null, failure: "not-installed"});
+        expect(await locateCodex(`  ${codex.executable} `, {})).toEqual({executable: codex.executable});
+    });
 
     test("重新连接时重启 Codex；有对话在跑时不打断它", async () => {
         const chat = await chats.create(null);

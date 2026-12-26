@@ -758,7 +758,7 @@ describe("呈现事实", () => {
             declaration: item.declaration,
         })));
         const [writing, canon] = [WRITING_SCENE_ID, CANON_SCENE_ID].map((id) => scenes.find((entry) => entry.id === id)!);
-        const ephemeral: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {[WRITING_SCENE_ID]: false, [CANON_SCENE_ID]: false}, agentRailCollapsed: false};
+        const ephemeral: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {[WRITING_SCENE_ID]: false, [CANON_SCENE_ID]: false}, agentRailCollapsed: false, stageContainer: {}};
         store.actions.acceptExtent({width: 370, height: 800});
         store.actions.acceptSceneProjection({scene: writing!, ephemeral});
         expect(store.actions.partVisible("sidebar")).toBe(false);

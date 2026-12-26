@@ -61,7 +61,7 @@ const TREE: MessagesChatTree = {
     ],
     creating: false,
     problem: null,
-    files: {open: false, attention: null},
+    files: {open: false, attention: null, memory: {open: false, state: {kind: "loading"}}},
 };
 const withTree = (sections: MessagesContactSection[], open: boolean): MessagesContactSection[] => sections.map((section) => ({...section, contacts: section.contacts.map((contact, index) => ({...contact, othersUnread: index === 0, tree: {...TREE, open: open && index === 0, chats: TREE.chats.map((chat) => ({...chat, open: chat.main}))}}))}));
 
@@ -148,7 +148,9 @@ const TREE_SCENE = {name: "星璃", tree: TREE, selectedSession: "side-1", now, 
 export const agentChatTreeScenes: TreeScene[] = [
     {id: "chats", label: "主聊天与三场副聊天：未读数字与一点、等你处理、在回复", input: {props: TREE_SCENE}},
     {id: "works", label: "主聊天派出去的活展开：等你、在做、没成、做完，全部列出", input: {props: {...TREE_SCENE, tree: {...TREE, chats: TREE.chats.map((chat) => ({...chat, open: chat.main}))}}}},
-    {id: "files", label: "人设与记忆展开；人设改过还没应用，行上一个警示色的点", input: {props: {...TREE_SCENE, tree: {...TREE, files: {open: true, attention: "人设已变，应用后生效"}}}}},
+    {id: "files", label: "人设与记忆展开；人设改过还没应用，行上一个警示色的点", input: {props: {...TREE_SCENE, tree: {...TREE, files: {open: true, attention: "人设已变，应用后生效", memory: {open: false, state: {kind: "loading"}}}}}}},
+    {id: "memory", label: "记忆就地展开：每份一行，最下面到资源管理器", input: {props: {...TREE_SCENE, tree: {...TREE, files: {open: true, attention: null, memory: {open: true, state: {kind: "ready", files: ["作者偏好.md", "第一卷/伏笔.md"]}}}}}}},
+    {id: "memory-failed", label: "记忆读不到：原因与重试", input: {props: {...TREE_SCENE, tree: {...TREE, files: {open: true, attention: null, memory: {open: true, state: {kind: "failed", message: "读不到记忆（disconnected）。"}}}}}}},
     {id: "unavailable", label: "一场副聊天的记录读不懂：感叹号，只能删", input: {props: {...TREE_SCENE, tree: {...TREE, chats: TREE.chats.map((chat) => (chat.sessionId === "side-3" ? {...chat, activity: "idle" as const, unavailable: "这场聊天的记录读不懂"} : chat))}}}},
     {id: "many", label: "三十场：全部列出，不收成“再显示 N 个”", input: {props: {...TREE_SCENE, tree: {...TREE, chats: [...TREE.chats, ...Array.from({length: 26}, (_, index) => ({...TREE.chats[2]!, sessionId: `many-${index}`, title: `第 ${index + 1} 次对稿`, unread: 0, works: []}))]}}}},
     {id: "creating", label: "正在新开一场", input: {props: {...TREE_SCENE, tree: {...TREE, creating: true}}}},

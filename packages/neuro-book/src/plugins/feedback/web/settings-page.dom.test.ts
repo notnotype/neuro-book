@@ -138,7 +138,7 @@ async function open(): Promise<Opened> {
         dirty: () => undefined,
         reportWriteFailure: (subject, failure) => void writeFailures.push({subject, reason: failure.reason}),
         focus: ref(null),
-        takeFocus: () => null,
+        takeFocus: () => null, leave: () => undefined,
     };
     const wrapper = mount(loaded.component, {props: {context}, global: {provide: provideText(text)}, attachTo: document.body});
     cleanup.push(() => wrapper.unmount());

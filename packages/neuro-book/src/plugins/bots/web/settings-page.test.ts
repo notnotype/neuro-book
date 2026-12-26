@@ -9,8 +9,15 @@ import type {Component} from "vue";
 
 import type {BotItem, BotUnavailable} from "../shared/contracts";
 import {createBotSettingsModel} from "./settings-page";
-import type {AvatarWriteResult, BotSettingsDeps, CreateResult, FailureLine, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
+import type {AvatarWriteResult, BotSettingsDeps, CreateResult, FailureLine, PresetsResult, ProfileOption, RemoveResult, RenameOutcome, SetProfileOutcome} from "./settings-page";
 import type {EnsureResult, ListState} from "./store";
+
+/** 岗位目录：两个能选的、一个不给人选的。 */
+const PROFILES: readonly ProfileOption[] = [
+    {key: "nbook.bots.companion", name: "星璃", description: "陪你写书", selectable: true},
+    {key: "nbook.bots.general", name: "助手", description: "什么都能帮一点", selectable: true},
+    {key: "nbook.agent.adhoc", name: "临时岗位", description: "", selectable: false},
+];
 
 function bot(id: string, name: string, extra: Partial<BotItem> = {}): BotItem {
     return {id, name, main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "v1", custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}, ...extra};
@@ -31,16 +38,18 @@ const flush = async (): Promise<void> => {
 
 const CONTROL: Component = defineComponent({name: "FakeApprovalControl", render: () => null});
 
-function setup(options: {readonly items?: readonly BotItem[]; readonly list?: ListState; readonly names?: () => Promise<ReadonlyMap<string, string>>; readonly control?: () => Promise<Component | null>; readonly ensure?: (botId: string) => Promise<EnsureResult> | EnsureResult} = {}) {
+function setup(options: {readonly items?: readonly BotItem[]; readonly list?: ListState; readonly profiles?: () => Promise<readonly ProfileOption[]>; readonly control?: () => Promise<Component | null>; readonly ensure?: (botId: string) => Promise<EnsureResult> | EnsureResult} = {}) {
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃"), bot("nova", "诺娃")]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {renames: [] as Array<[string, string]>, ensured: [] as string[], uploads: [] as string[], resets: [] as string[], reloads: 0, reports: [] as string[]};
+    const calls = {renames: [] as Array<[string, string]>, switches: [] as Array<[string, string]>, ensured: [] as string[], uploads: [] as string[], resets: [] as string[], reloads: 0, reports: [] as string[]};
     let renameAnswer = (): Promise<RenameOutcome> | RenameOutcome => ({ok: true, name: ""});
     let ensureAnswer = options.ensure ?? ((botId: string): Promise<EnsureResult> | EnsureResult => ({ok: true, sessionId: `bot-${botId}`}));
     let writeAnswer = (): Promise<AvatarWriteResult> | AvatarWriteResult => ({ok: true, avatar: {version: "v-new", custom: true}});
     const pending = {creates: [] as Array<[string, string]>, removes: [] as string[], presets: 0, notices: [] as Array<{readonly botId: string} & FailureLine>};
     let presetsAnswer = (): Promise<PresetsResult> | PresetsResult => ({ok: true, presets: [{id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"}]});
     let createAnswer = (): Promise<CreateResult> | CreateResult => ({ok: true, botId: "lyra-2"});
+    let switchAnswer = (): Promise<SetProfileOutcome> | SetProfileOutcome => ({ok: true});
+    const catalogListeners = new Set<() => void>();
     let removeAnswer = (): Promise<RemoveResult> | RemoveResult => ({ok: true});
     const deps: BotSettingsDeps = {
         items,
@@ -64,7 +73,15 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
             calls.resets.push(botId);
             return writeAnswer();
         },
-        profileNames: options.names ?? (async () => new Map([["nbook.bots.companion", "星璃"]])),
+        profiles: options.profiles ?? (async () => PROFILES),
+        onProfilesChanged: (listener) => {
+            catalogListeners.add(listener);
+            return () => void catalogListeners.delete(listener);
+        },
+        setProfile: async (botId, profile) => {
+            calls.switches.push([botId, profile]);
+            return switchAnswer();
+        },
         approvalControl: options.control ?? (async () => CONTROL),
         report: (code) => {
             calls.reports.push(code);
@@ -98,6 +115,10 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         answerCreate: (answer: typeof createAnswer) => {
             createAnswer = answer;
         },
+        answerSwitch: (answer: typeof switchAnswer) => {
+            switchAnswer = answer;
+        },
+        catalogListeners,
         answerRemove: (answer: typeof removeAnswer) => {
             removeAnswer = answer;
         },
@@ -534,22 +555,73 @@ describe("“Bot”页：主对话（输出 17）", () => {
         expect(calls.reports).toEqual(["ensure-main-failed"]);
     });
 
-    test("取 Profile 列表失败（reject）：岗位写 key，写一条诊断", async () => {
-        const {model, calls} = setup({names: () => Promise.reject(new Error("boom"))});
+    test("取岗位目录失败（reject）：岗位写 key、不能选它，写一条诊断", async () => {
+        const {model, calls} = setup({profiles: () => Promise.reject(new Error("boom"))});
         await flush();
-        expect(model.profileLabel.value).toBe("nbook.bots.companion");
+        expect(model.profileOptions.value).toEqual([{key: "nbook.bots.companion", name: "nbook.bots.companion", description: "", selectable: false}]);
         expect(calls.reports).toEqual(["profile-names-failed"]);
     });
 
-    test("岗位：写岗位 Profile 的名字；解析不到（或取不到 Profile 列表）时写 key", async () => {
-        const {model, items} = setup();
+    test("岗位：能选的是目录里可选的，加上此刻用着的（不可选的、解析不到的也列在最前、不能选）；目录变了跟着重取，页面卸载后不再取", async () => {
+        const listing = {current: PROFILES};
+        let reads = 0;
+        const {model, items, catalogListeners} = setup({profiles: async () => {
+            reads += 1;
+            return listing.current;
+        }});
+        expect(model.profileOptions.value).toBeNull();
         await flush();
-        expect(model.profileLabel.value).toBe("星璃");
+        expect(model.profile.value).toBe("nbook.bots.companion");
+        expect(model.profileOptions.value?.map((item) => [item.key, item.selectable])).toEqual([["nbook.bots.companion", true], ["nbook.bots.general", true]]);
+        items.value = items.value.map((item) => ({...item, profile: "nbook.agent.adhoc"}));
+        expect(model.profileOptions.value?.[0]).toMatchObject({key: "nbook.agent.adhoc", name: "临时岗位", selectable: false});
         items.value = items.value.map((item) => ({...item, profile: "user.gone"}));
-        expect(model.profileLabel.value).toBe("user.gone");
-        const failed = setup({names: async () => new Map()});
+        expect(model.profileOptions.value?.[0]).toEqual({key: "user.gone", name: "user.gone", description: "", selectable: false});
+        listing.current = [...PROFILES, {key: "user.gone", name: "校对员", description: "", selectable: true}];
+        for (const listener of catalogListeners) listener();
         await flush();
-        expect(failed.model.profileLabel.value).toBe("nbook.bots.companion");
+        expect(model.profileOptions.value?.map((item) => item.name)).toEqual(["星璃", "助手", "校对员"]);
+        expect(reads).toBe(2);
+        model.dispose();
+        expect(catalogListeners.size).toBe(0);
+    });
+
+    test("换岗位：等回执时显示要换成的、不能再选；回执先到、列表没跟上时不闪回；别处又换了以列表为准；同一个岗位不发请求", async () => {
+        const {model, items, calls, answerSwitch} = setup();
+        await flush();
+        await model.setProfile("nbook.bots.companion");
+        expect(calls.switches).toEqual([]);
+        const answered = Promise.withResolvers<SetProfileOutcome>();
+        answerSwitch(() => answered.promise);
+        const switching = model.setProfile("nbook.bots.general");
+        expect(model.profile.value).toBe("nbook.bots.general");
+        expect(model.profileLocked.value).toBe(true);
+        await model.setProfile("nbook.bots.companion");
+        answered.resolve({ok: true});
+        await switching;
+        const [botId] = calls.switches[0]!;
+        expect(calls.switches).toEqual([[botId, "nbook.bots.general"]]);
+        expect(model.profile.value).toBe("nbook.bots.general");
+        expect(model.profileLocked.value).toBe(false);
+        items.value = items.value.map((item) => (item.id === botId ? {...item, profile: "user.elsewhere"} : item));
+        expect(model.profile.value).toBe("user.elsewhere");
+    });
+
+    test("换岗位没成：回到原来的岗位，写一条失败；bot 记录里的这一项不能用时不能换", async () => {
+        const {model, items, answerSwitch, calls} = setup();
+        await flush();
+        answerSwitch(() => ({ok: false, failure: {code: "busy"}}));
+        await model.setProfile("nbook.bots.general");
+        expect(model.profile.value).toBe("nbook.bots.companion");
+        expect(model.failure.value).toEqual({action: "profile", reason: {code: "busy"}});
+        answerSwitch(() => Promise.reject(new Error("socket closed")));
+        await model.setProfile("nbook.bots.general");
+        expect(model.failure.value).toEqual({action: "profile", reason: {code: "unavailable"}});
+        expect(calls.reports).toEqual(["set-profile-failed"]);
+        items.value = items.value.map((item) => ({...item, main: {state: "unavailable", code: "record-invalid", profile: ""}}));
+        expect(model.profileLocked.value).toBe(true);
+        await model.setProfile("nbook.bots.general");
+        expect(calls.switches).toHaveLength(2);
     });
 });
 

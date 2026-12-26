@@ -55,6 +55,7 @@ const BASE_EPHEMERAL: SceneEphemeralState = {
     panelOpen: {},
     sidebarHidden: {},
     agentRailCollapsed: false,
+    stageContainer: {},
 };
 
 function makeProductDoc(): LayoutDoc {
@@ -159,6 +160,17 @@ describe("单树非破坏场景投影", () => {
         }, 1600);
         expect(expanded.doc.panels.panel?.hidden).toBeFalsy();
         expect(expanded.doc.panels.panel?.activeContainer).toBe("view:nbook.canon.pending");
+    });
+
+    it("Agent 景：舞台换看右栏里的另一个视图，底层布局不变；那个视图不在右栏时回到消息视图", () => {
+        const doc = makeProductDoc();
+        const before = doc.panels.auxiliarybar?.activeContainer;
+        const plot = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:nbook.plot.chapter-cheat"}}}, 1600);
+        expect(plot.doc.panels.auxiliarybar?.activeContainer).toBe("view:nbook.plot.chapter-cheat");
+        expect(doc.panels.auxiliarybar?.activeContainer).toBe(before);
+
+        const gone = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageContainer: {[AGENT_SCENE_ID]: "view:removed"}}}, 1600);
+        expect(gone.doc.panels.auxiliarybar?.activeContainer).toBe("view:nbook.agent.conversation");
     });
 
     it("Agent 景：消息视图升格为宽敞主舞台并展开右轨预算，按需可开启对照文档，且 IDE 原有右栏宽度不被破坏", () => {

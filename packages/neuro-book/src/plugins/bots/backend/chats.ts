@@ -332,8 +332,9 @@ export class BotChats {
             // 上次已经建好的；或者 id 被别的会话占着，那就不动它。
             const header = await agent.header(chat.sessionId);
             if (!header.ok) return header.code;
-            const {owner, profile, caller} = header.value;
-            if (owner?.plugin !== BOTS_PLUGIN || owner.id !== bot.id || profile !== bot.profile || caller !== undefined) return "owner-mismatch";
+            // 会话头里的 Profile 是建它那时的岗位，之后可能换过；打开时按记录换（`#opened`）。
+            const {owner, caller} = header.value;
+            if (owner?.plugin !== BOTS_PLUGIN || owner.id !== bot.id || caller !== undefined) return "owner-mismatch";
         }
         if (signal.aborted) return "unavailable";
         const session = agent.session(chat.sessionId, {asUser: true});
@@ -618,10 +619,35 @@ export class BotChats {
         this.#activity = next;
     }
 
+    /** 这个 bot 的副聊天的会话：删除中的、读不懂的不算。 */
+    sessionIds(botId: string): string[] {
+        return this.#book(botId).chats.filter((chat) => chat.phase !== "removing" && !this.#retired(chat) && chat.problem === null).map((chat) => chat.sessionId);
+    }
+
+    /** bot 换了岗位（bots.md 输出 33）：开着的几场当场换；关着的到下次打开时换（`#opened`）。 */
+    async profileSwitched(bot: BotRecord): Promise<void> {
+        await Promise.all(this.sessionIds(bot.id).filter((id) => this.options.agent.isOpen(id)).map((id) => this.#align(bot, id)));
+    }
+
+    /** 让一场副聊天用 bot 记录里的 Profile。没换成只写诊断，下次打开再换。 */
+    async #align(bot: BotRecord, sessionId: string): Promise<void> {
+        let failed: string | null;
+        try {
+            const changed = await this.options.agent.changeProfile(sessionId, bot.profile);
+            failed = changed.ok ? null : changed.code;
+        } catch (error) {
+            failed = message(error);
+        }
+        if (failed !== null && !this.options.signal.aborted) this.#warn("chat-profile-not-switched", `session ${sessionId} of bot ${bot.id} does not use ${bot.profile} yet: ${failed}`, {bot: bot.id, session: sessionId, code: failed});
+    }
+
     /** 副聊天每次实际打开（输出 5）；主聊天的在 `main.ts` 记。 */
-    #opened({sessionId, openMs, events}: OwnedSessionOpened): void {
+    #opened({sessionId, openMs, events, profile}: OwnedSessionOpened): void {
         const found = this.#locate(sessionId);
         if (found === null) return;
+        // 关着时 bot 换过岗位：在这个回调里同步发，排在引起这次打开的那条指令之前，它看到的已是新岗位。
+        const bot = this.#bots().find((item) => item.id === found.botId);
+        if (bot !== undefined && bot.profile !== profile && found.chat.phase !== "removing" && !this.#retired(found.chat) && this.options.main.availability(bot) === null) void this.#align(bot, sessionId);
         const data = {bot: found.botId, chat: found.chat.chatId, session: sessionId, events, ms: openMs};
         this.options.report("info", "chat-opened", `opened chat ${found.chat.chatId} of bot ${found.botId}: ${String(events)} events, ${String(openMs)} ms`, data);
         if (openMs > SLOW_OPEN_MS) this.options.report("warn", "chat-open-slow", `opening chat ${found.chat.chatId} of bot ${found.botId} took ${String(openMs)} ms, more than ${String(SLOW_OPEN_MS)}`, data);

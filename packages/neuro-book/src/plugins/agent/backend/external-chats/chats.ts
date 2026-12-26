@@ -249,7 +249,7 @@ export class ExternalChats {
     async overview(reconnect: boolean): Promise<CodexOverview> {
         if (reconnect) this.#closeWhenIdle();
         const prepared = await this.#ready();
-        const executable = prepared.ok ? prepared.connection.executable : await locateCodex(this.options.executable(), this.options.env);
+        const executable = prepared.ok ? prepared.connection.executable : (await locateCodex(this.options.executable(), this.options.env)).executable;
         const at = this.options.clock.now();
         const unusable = (failure: ChatFailure): CodexOverview => ({
             executable, version: this.#version?.executable === executable ? this.#version.version : null,
@@ -272,7 +272,7 @@ export class ExternalChats {
     async #ready(): Promise<Prepared> {
         const running = this.#connection;
         if (running !== null) {
-            const [login, executable] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
+            const [login, {executable}] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
             const missing = login?.missing === true;
             // 退出了登录的也关：登录回来之后要新起的进程才认。
             if (this.#connection === running && (missing || executable !== running.executable)) this.#closeWhenIdle();
@@ -423,8 +423,9 @@ export class ExternalChats {
 
     async #open(): Promise<Prepared> {
         const failed = (failure: ChatFailure): Prepared => ({ok: false, failure});
-        const executable = await locateCodex(this.options.executable(), this.options.env);
-        if (executable === null) return failed({code: "not-installed"});
+        const located = await locateCodex(this.options.executable(), this.options.env);
+        if (located.executable === null) return failed({code: located.failure});
+        const {executable} = located;
         const threads = new Map<string, string>();
         let codex: CodexProcess;
         try {

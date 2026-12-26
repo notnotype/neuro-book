@@ -19,11 +19,14 @@ import type {ConnectPanelState} from "./panel-state";
 
 const KEY = "sk-panel-test-not-real-0001";
 let rejectNext = false;
+/** 所有请求都回 401。 */
+let rejectAll = false;
 const endpoint = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
         const path = new URL(request.url).pathname;
+        if (rejectAll) return Response.json({error: {message: "Incorrect API key provided", code: "invalid_api_key"}}, {status: 401});
         if (path.endsWith("/models")) return Response.json({object: "list", data: [{id: "qwen3:8b", object: "model", context_length: 32_000}, {id: "gemma3:12b", object: "model", context_length: 32_000}]});
         await request.text();
         // 只会说 Chat Completions：别的格式的路径一律 404（“测一下”的那三种）。
@@ -47,6 +50,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
     rejectNext = false;
+    rejectAll = false;
     for (const panel of panels.splice(0)) panel.dispose();
     for (const world of worlds.splice(0)) await world.close();
 });
@@ -121,14 +125,16 @@ describe("接上与开始用（输出 6、7）", () => {
         expect(snapshot.value.roles.find((role) => role.id === "main")!.model).toMatch(/\/qwen3:8b$/u);
     });
 
-    it("接不上留在填密钥：说明在、存下的密钥不用重贴；改输入收掉说明；那一家留着，再接沿用它（输出 6、13）", async () => {
+    it("接不上留在填密钥：说明在、密钥还在框里；设置里不留没接上的那一家；改输入收掉说明，再接就成（输出 6、13）", async () => {
         const {client, panel} = await open();
         await panel.choose(RELAY_TARGET);
         panel.set("url", BASE);
         panel.set("key", KEY);
         rejectNext = true;
         await panel.connect();
-        expect(panel.view.value).toMatchObject({page: "key", failure: "busy", keySaved: true, draft: {key: ""}});
+        expect(panel.view.value).toMatchObject({page: "key", failure: "busy", keySaved: false, draft: {key: KEY}});
+        const failed = await client.snapshot({});
+        expect(failed.ok && failed.value.providers).toEqual([]);
         panel.set("modelName", "");
         expect(panel.view.value.failure).toBeNull();
         await panel.connect();
@@ -154,8 +160,34 @@ describe("接上与开始用（输出 6、7）", () => {
         expect(panel.view.value.detect).toBeNull();
     });
 
+    it("测一下四种都不通：写原因，新建的那一家不留", async () => {
+        const {client, panel} = await open();
+        await panel.choose(RELAY_TARGET);
+        panel.set("url", `${BASE}/nowhere`);
+        panel.set("key", KEY);
+        rejectAll = true;
+        await panel.detect();
+        expect(panel.view.value).toMatchObject({detect: {state: "none"}, keySaved: false, draft: {key: KEY}});
+        const snapshot = await client.snapshot({});
+        expect(snapshot.ok && snapshot.value.providers).toEqual([]);
+    });
+
+    it("原来就有的那一家：贴了把错的密钥，那一家还在，框里留着刚贴的、不写“已经填过”", async () => {
+        const {client, panel} = await open();
+        const added = await client.addProvider({template: "blank-openai", name: "我的中转", baseUrl: BASE});
+        if (!added.ok) throw new Error(added.code);
+        await panel.choose(RELAY_TARGET);
+        panel.set("url", BASE);
+        panel.set("key", KEY);
+        rejectAll = true;
+        await panel.connect();
+        expect(panel.view.value).toMatchObject({failure: "auth", keySaved: false, draft: {key: KEY}});
+        const snapshot = await client.snapshot({});
+        expect(snapshot.ok && snapshot.value.providers.map((provider) => provider.id)).toEqual([added.value.id]);
+    });
+
     it("返回让在途的连接作废，迟到的结果不改界面", async () => {
-        const {panel} = await open();
+        const {client, panel} = await open();
         await panel.choose(RELAY_TARGET);
         panel.set("url", BASE);
         panel.set("key", KEY);
@@ -163,5 +195,7 @@ describe("接上与开始用（输出 6、7）", () => {
         panel.back();
         await pending;
         expect(panel.view.value).toMatchObject({page: "pick", connected: null});
+        const snapshot = await client.snapshot({});
+        expect(snapshot.ok && snapshot.value.providers).toEqual([]);
     });
 });

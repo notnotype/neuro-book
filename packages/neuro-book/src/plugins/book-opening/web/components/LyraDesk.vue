@@ -29,6 +29,18 @@ function send(): void {
     props.opening.say(words.value);
     words.value = "";
 }
+function retry(): void {
+    // 放回来的那句话没改过：再说一遍之后输入框就空了；改过的是新的一句，留着。
+    if (words.value.trim() === props.opening.failed.value?.say) words.value = "";
+    props.opening.retry();
+}
+// 她没听见的话放回输入框，作者可以改了再说；正在写的新一句不盖掉。
+watch(() => props.opening.failed.value, (failed) => {
+    if (failed !== null && failed.say !== "" && words.value.trim() === "") words.value = failed.say;
+}, {immediate: true});
+const FAILURES = {auth: "lyra.failure.auth", quota: "lyra.failure.quota", rate_limit: "lyra.failure.rateLimit", network: "lyra.failure.network", other: "lyra.failed"} as const;
+/** 要去设置里才修得好的两种。 */
+const fixable = computed(() => props.opening.failed.value?.reason === "auth" || props.opening.failed.value?.reason === "quota");
 function onEnter(event: KeyboardEvent): void {
     // 输入法选词时的回车不是发送。
     if (event.isComposing || event.shiftKey) return;
@@ -58,13 +70,15 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
             </ol>
             <div class="said" aria-live="polite">
                 <p v-if="opening.thinking.value" class="thinking" data-lyra-thinking><span class="glint" aria-hidden="true"></span>{{ text("lyra.thinking") }}</p>
-                <p v-else-if="opening.failed.value" class="echo" data-lyra-failed>{{ text("lyra.failed") }}</p>
+                <p v-else-if="opening.failed.value !== null" class="echo unheard" :data-lyra-failed="opening.failed.value.reason">{{ text(FAILURES[opening.failed.value.reason]) }}</p>
                 <p v-else-if="opening.echo.value !== ''" class="echo" data-lyra-echo>{{ opening.echo.value }}</p>
                 <p class="question" data-lyra-question>{{ opening.question.value }}</p>
             </div>
             <div class="offers">
                 <Button v-if="opening.draft.act === 0" size="sm" variant="ghost" icon-class="i-lucide-sparkle" data-lyra-any @click="emit('any')">{{ text("lyra.any") }}</Button>
-                <Button v-else size="sm" variant="ghost" icon-class="i-lucide-sparkle" :disabled="opening.thinking.value" data-lyra-redraft @click="opening.redraft()">{{ opening.failed.value ? text("lyra.retry") : written ? text("lyra.redraft") : text("lyra.draft") }}</Button>
+                <Button v-else-if="opening.failed.value !== null" size="sm" variant="ghost" icon-class="i-lucide-rotate-cw" data-lyra-retry @click="retry">{{ text("lyra.retry") }}</Button>
+                <Button v-else size="sm" variant="ghost" icon-class="i-lucide-sparkle" :disabled="opening.thinking.value" data-lyra-redraft @click="opening.redraft()">{{ written ? text("lyra.redraft") : text("lyra.draft") }}</Button>
+                <Button v-if="opening.failed.value !== null" size="sm" variant="ghost" icon-class="i-lucide-settings-2" data-lyra-fix @click="opening.openFailedProvider()">{{ text(fixable ? "lyra.fix" : "lyra.checkModels") }}</Button>
             </div>
             <form class="speak" @submit.prevent="send">
                 <Textarea v-model="words" class="line" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="4" line-height="1.6" :maxlength="1000" :placeholder="text('lyra.placeholder')" :aria-label="text('lyra.send')" data-lyra-input @keydown.enter="onEnter" />
@@ -78,7 +92,7 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
     </section>
     <button v-else type="button" class="folded nb-surface-glass-elevated nb-ui-focus-ring-offset" :aria-label="text('lyra.expand')" data-lyra-folded @click="emit('update:collapsed', false)">
         <img :src="portrait" alt="" class="portrait small" draggable="false" />
-        <span class="folded-text">{{ opening.thinking.value ? text("lyra.thinking") : opening.question.value }}</span>
+        <span class="folded-text">{{ opening.thinking.value ? text("lyra.thinking") : opening.failed.value !== null ? text(FAILURES[opening.failed.value.reason]) : opening.question.value }}</span>
         <span class="i-lucide-chevron-up" aria-hidden="true"></span>
     </button>
 </template>
@@ -216,7 +230,13 @@ watch([history, () => talk.value.length], () => void nextTick(() => {
     line-height: 1.5;
 }
 
+.echo.unheard {
+    color: var(--status-danger);
+}
+
 .offers {
+    display: flex;
+    flex-wrap: wrap;
     margin-left: -8px;
 }
 

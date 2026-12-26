@@ -667,7 +667,7 @@ test("Profile 设置页输出 28：Profile 的工具里没有 eval 时 ui 这一
     // 新建的用户 Profile 只有读、grep、glob，没有 eval。
     await page.locator("[data-profile-create]").click();
     await page.locator("[data-profile-new] input").fill("no-eval");
-    await page.getByRole("button", {name: "新建并打开"}).click();
+    await page.getByRole("button", {name: "新建", exact: true}).click();
     await expect(page.locator("[data-profile-detail='user.no-eval']")).toBeVisible();
     await expect(page.locator("[data-profile-tool='nbook.agent.eval']")).toHaveCount(0);
     const row = page.locator("[data-profile-tool-object='ui']");

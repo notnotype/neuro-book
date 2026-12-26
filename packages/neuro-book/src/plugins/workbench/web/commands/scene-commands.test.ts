@@ -228,6 +228,22 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(scenes.state.mode).toBe("ide");
     });
 
+    it("Agent 景里打开右栏的视图：舞台换看它，留在场景里、IDE 的布局不变；打开消息视图就换回来", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        const views = viewCommands(() => layout, {pick: async () => ({kind: "cancelled"})}, scenes);
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID});
+        const before = layout.actions.document();
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.chapter-cheat"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.ephemeral.stageContainer).toEqual({[AGENT_SCENE_ID]: "view:nbook.plot.chapter-cheat"});
+        expect(layout.actions.document()).toBe(before);
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
+        expect(scenes.state.ephemeral.stageContainer).toEqual({});
+    });
+
     it("场景视图的开关：再按一次收回；当前场景没有备着它时说明原因；展开搭子会收起右岛", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);

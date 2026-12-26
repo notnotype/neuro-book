@@ -16,6 +16,7 @@
 import {computed, reactive, readonly, shallowRef} from "@vue/reactivity";
 import type {DeepReadonly, ShallowRef} from "@vue/reactivity";
 
+import {sameJson} from "nbook/shared/same-json";
 import type {RecordDefinition, RecordHandle, RecordSnapshot, Revision, StorageService} from "nbook/shared/storage";
 
 export type FieldSnapshot<T> = Exclude<RecordSnapshot<T>, {status: "error"}>;
@@ -415,7 +416,7 @@ export class PersistedFieldState<T> {
         if (head.state === "unknown" && head.pending !== null) {
             const base = this.#base.value;
             // 写已经落盘：订阅送来的 base 已是要写的值，视为完成，不再发（输出第 14 条）。
-            if (base.status === "ok" && sameValue(base.value, head.pending.value)) {
+            if (base.status === "ok" && sameJson(base.value, head.pending.value)) {
                 this.#queue.shift();
                 this.#queueLength.value = this.#queue.length;
                 this.#save.value = {state: "idle"};
@@ -521,16 +522,5 @@ function deepFreeze<V>(value: V): V {
 
 /** 记录已存在且值与要写的相同。记录还不存在时即使等于 `initial` 也要写：写下它才建出记录。 */
 function unchangedRecord<V>(snapshot: FieldSnapshot<V>, value: V): boolean {
-    return snapshot.status === "ok" && sameValue(snapshot.value, value);
-}
-
-/** JSON 数据的结构相等：Storage 的值经 JSON 往返，键的顺序可能不同。 */
-function sameValue(left: unknown, right: unknown): boolean {
-    if (left === right) return true;
-    if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
-    if (Array.isArray(left) !== Array.isArray(right)) return false;
-    const leftKeys = Object.keys(left);
-    const rightKeys = Object.keys(right);
-    if (leftKeys.length !== rightKeys.length) return false;
-    return leftKeys.every((key) => Object.hasOwn(right, key) && sameValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
+    return snapshot.status === "ok" && sameJson(snapshot.value, value);
 }

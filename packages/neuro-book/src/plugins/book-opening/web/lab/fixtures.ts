@@ -87,7 +87,8 @@ export const fixtures: LabFixture[] = [
             {id: "missing", label: "没有模型", input: {model: {collapsed: false}}},
             {id: "thinking", label: "她在写", input: {model: {collapsed: false}}},
             {id: "answered", label: "说了一句、问了一句", input: {model: {collapsed: false}}},
-            {id: "failed", label: "没接上话", input: {model: {collapsed: false}}},
+            {id: "failed", label: "没接上话：连不上", input: {model: {collapsed: false}}},
+            {id: "rejected", label: "没接上话：密钥无效，说的话放回输入框", input: {model: {collapsed: false}}},
             {id: "collapsed", label: "收起", input: {model: {collapsed: true}}},
             {id: "english", label: "英文界面", input: {model: {collapsed: false}}},
         ],
@@ -95,6 +96,10 @@ export const fixtures: LabFixture[] = [
             thinking: {model: "silent", prepare: walkTo(1)},
             answered: {model: "ready", prepare: walkTo(1)},
             failed: {model: "failing", prepare: walkTo(1)},
+            rejected: {model: "rejected", prepare: (opening) => {
+                walkTo(1)(opening);
+                opening.say("主角能不能是个老人？");
+            }},
         }, {events: ["any"], frame: "w-full max-w-[420px]"}),
     }),
     defineLabFixture<typeof GenreAtlas>({

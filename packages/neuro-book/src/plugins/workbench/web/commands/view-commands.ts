@@ -6,7 +6,7 @@
  * 选择之间目标容器没了（没有成员也没有声明），按 `stale-target` 拒绝且不写。
  */
 
-import {findTab, isFloating, isPanelShown, regionOf} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, isPanelShown, isSectionCollapsed, regionOf} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
@@ -17,11 +17,12 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import {OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
+import {regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
-import {projectSceneLayout} from "../state/scene-projection";
+import {AGENT_CONVERSATION_CONTAINER, projectSceneLayout} from "../state/scene-projection";
 import type {SceneProjectionSpec} from "../state/scene-projection";
 import type {SceneStore} from "../state/scene-store";
 import {presentInScene} from "./part-commands";
@@ -163,6 +164,12 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
             if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
                 scenes.actions.setAuxView(scene.id, viewId);
                 return DONE;
+            }
+            // 主舞台换看右栏里的这个视图：同容器的几节收成标题行的那一节还要展开，交给下面的 `revealView`。
+            if (region === "auxiliarybar" && scene.declaration.agentMode === "stage") {
+                const container = regionSections(doc, "auxiliarybar").find((section) => section.viewId === viewId)?.container ?? null;
+                scenes.actions.showStageContainer(scene.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+                if (shownInScene(doc, {scene, ephemeral: scenes.state.ephemeral}, store.state.extent?.width ?? 0, viewId) && !isSectionCollapsed(doc, hit.panel)) return DONE;
             }
             if (region === "panel") {
                 scenes.actions.setScenePanelOpen(scene.id, true);

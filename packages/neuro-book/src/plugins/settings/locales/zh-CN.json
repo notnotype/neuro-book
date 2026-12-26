@@ -84,7 +84,7 @@
         "changed": "改过 {{count}} 项",
         "changedBook": "另设了 {{count}} 项",
         "resetAll": "全部还原",
-        "sharedPlace": "这一页没有单本书的设置，所有作品共用一份。",
+        "sharedPlace": "这一页的设置所有作品共用一份，不能单给一本书改。",
         "projectOnlyPlace": "这一页只能给单本书设。",
         "toEverywhere": "去改所有作品的",
         "toBook": "去改《{{title}}》的",

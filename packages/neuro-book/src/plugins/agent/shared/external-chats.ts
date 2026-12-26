@@ -13,7 +13,7 @@ export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
 
 /** `prepare` 的失败与一轮出错的原因用同一组码（失败与恢复的表）。 */
-export const chatFailures = ["not-installed", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "thread-gone", "network", "start-failed", "failed"] as const;
+export const chatFailures = ["not-installed", "invalid-path", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "thread-gone", "network", "start-failed", "failed"] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
 const FailureSchema = Type.Object({
@@ -32,7 +32,7 @@ const CodexModelSchema = Type.Object({id: Type.String(), name: Type.String(), ef
 export type CodexModel = Static<typeof CodexModelSchema>;
 
 /** 选了哪个模型、哪一档思考等级；null 是没有选，跟着后面的来源。 */
-const RuntimePickSchema = Type.Object({model: Nullable, effort: Nullable}, {additionalProperties: false});
+export const RuntimePickSchema = Type.Object({model: Nullable, effort: Nullable}, {additionalProperties: false});
 export type RuntimePick = Static<typeof RuntimePickSchema>;
 
 /** Codex 给的模型清单与用户在 Codex 自己的配置里写的那一份。用自己的服务商（不是 OpenAI 账号）时清单为空。 */

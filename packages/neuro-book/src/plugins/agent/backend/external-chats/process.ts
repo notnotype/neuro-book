@@ -3,7 +3,7 @@
  * Codex 用用户自己的登录与配置，环境照原样继承，只去掉 NeuroBook 自己的 `NBOOK_*`。
  */
 
-import {stat} from "node:fs/promises";
+import {access, constants, stat} from "node:fs/promises";
 
 import {spawnOwnedProcess} from "@notnotype/owned-process";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
@@ -24,11 +24,22 @@ export interface CodexProcess {
     terminate(): Promise<void>;
 }
 
-/** 设置里写了路径就只认它；没写时在 `PATH` 里找（Windows 上会找到 npm 装的 `codex.cmd`）。 */
-export async function locateCodex(configured: string, env: NodeJS.ProcessEnv): Promise<string | null> {
-    if (configured.trim() !== "") return stat(configured.trim()).then((stats) => (stats.isFile() ? configured.trim() : null), () => null);
+export type LocatedCodex = {readonly executable: string} | {readonly executable: null; readonly failure: "not-installed" | "invalid-path"};
+
+/**
+ * 设置里写了路径就只认它，写的不是能运行的文件时是 `invalid-path`，不退回去自动找：用户指定了哪一个，就不能悄悄换成别的。
+ * 没写时在 `PATH` 里找（Windows 上会找到 npm 装的 `codex.cmd`）。
+ */
+export async function locateCodex(configured: string, env: NodeJS.ProcessEnv): Promise<LocatedCodex> {
+    const path = configured.trim();
+    if (path !== "") {
+        // Windows 没有可执行位，`X_OK` 在那里等于看文件在不在。
+        const runnable = await stat(path).then(async (stats) => stats.isFile() && await access(path, constants.X_OK).then(() => true), () => false).catch(() => false);
+        return runnable ? {executable: path} : {executable: null, failure: "invalid-path"};
+    }
     const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
-    return Bun.which("codex", {PATH: key === undefined ? "" : env[key] ?? ""});
+    const found = Bun.which("codex", {PATH: key === undefined ? "" : env[key] ?? ""});
+    return found === null ? {executable: null, failure: "not-installed"} : {executable: found};
 }
 
 /** Windows 不能直接创建 `.cmd` 的进程，要经 `cmd.exe`。 */

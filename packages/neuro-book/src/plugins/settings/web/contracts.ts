@@ -55,6 +55,11 @@ export interface SettingsPageContext {
     readonly focus: Readonly<Ref<string | null>>;
     /** 取走 `focus` 并清空；不是这一页的或没有时为 null。 */
     takeFocus(): string | null;
+    /**
+     * 页面在编辑区、资源管理器里打开了东西，窗口盖着它：关掉窗口。同关闭按钮，有未保存的改动时先问；这次显示已经结束（页面卸载、
+     * 窗口已经关了）时不起作用。
+     */
+    leave(): void;
 }
 
 /** 页面写入失败的原因，见 `SettingsPageContext.reportWriteFailure`。 */

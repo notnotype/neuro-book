@@ -206,6 +206,7 @@
         "selected": "已选 {{name}}",
         "current": "用这个目录：{{path}}",
         "none": "选一个文件夹",
+        "insideStateRoot": "这里是 NeuroBook 存自己数据的地方，放不了作品，换一个目录",
         "cancel": "取消",
         "add": "加入书架",
         "choose": "选定",
@@ -288,6 +289,7 @@
     },
     "worksSettings": {
         "change": "更改…",
+        "insideStateRoot": "这个目录里存着 NeuroBook 自己的数据，放不了作品，点“更改…”换一个",
         "defaultMark": "（缺省）",
         "defaultUnknown": "取不到缺省目录",
         "startupNotSavedTitle": "启动时打开没有记住",

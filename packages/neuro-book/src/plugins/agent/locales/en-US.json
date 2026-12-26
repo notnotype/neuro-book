@@ -169,18 +169,6 @@
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
                 "jobs": "running jobs, background jobs, move commands to the background"
             }
-        },
-        "external": {
-            "title": "External agents",
-            "description": "Whether programs such as Codex and Claude Code can read and write your books",
-            "groups": {
-                "access": {
-                    "title": "Access to your books"
-                }
-            },
-            "keywords": {
-                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription"
-            }
         }
     },
     "toolFailures": {
@@ -544,6 +532,7 @@
             "main": "Main chat",
             "untitled": "New chat",
             "failed": "Could not load the chats ({{code}}).",
+            "memoryFailed": "Could not load the memories ({{code}}).",
             "renameFailed": "Could not rename ({{code}})"
         },
         "delegates": {
@@ -746,6 +735,15 @@
         }
     },
     "settingsPages": {
+        "external": {
+            "title": "External agents",
+            "description": "Whether programs such as Codex and Claude Code can read and write your books",
+            "access": "Access to your books",
+            "off": "This has no effect while Codex and Claude Code are not allowed to use your projects",
+            "keywords": {
+                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription"
+            }
+        },
         "codex": {
             "title": "Codex",
             "description": "Whether it works, the signed-in account, defaults for new chats and what's left of your usage",
@@ -941,15 +939,15 @@
         "create": {
             "title": "New profile",
             "name": "Name",
-            "hint": "Lowercase letters, digits and hyphens only. The file is user://profiles/{{name}}.profile.tsx and the key is user.{{name}}.",
-            "hintEmpty": "Lowercase letters, digits and hyphens only.",
-            "confirm": "Create and open",
-            "invalid": "Use lowercase letters, digits and hyphens only, and don't start or end with a hyphen.",
-            "exists": "A profile with this name already exists.",
+            "placeholder": "e.g. Proofreader",
+            "confirm": "Create",
+            "empty": "Give the role a name first.",
+            "invalid": "Names can have at most {{max}} characters and no line breaks.",
+            "exists": "There is already a role with this name.",
             "failed": "Couldn't create the profile ({{code}})."
         },
         "skeleton": {
-            "description": "A profile I wrote.",
+            "description": "A role I wrote.",
             "system": "You are a writing assistant. Follow the author's requests, and ask when unsure."
         },
         "remove": {
@@ -1193,6 +1191,7 @@
         "noProject": "This session does not belong to a work, so it cannot open files in a work.",
         "notThisProject": "This file is not in the work that is open.",
         "projectLinkNeedsProject": "This link points to a file in a work. Open that work first.",
+        "modelFirst": "Connect a model first. Your text is kept and goes into the input box once connected",
         "drop": "Insert as reference",
         "menu": "Reference in conversation",
         "readonly": "The message box is read-only right now, so the reference was not inserted",
@@ -1258,6 +1257,10 @@
                 "title": "Codex was not found",
                 "message": "Install Codex and log in once, then try again. If it is installed elsewhere, set its location."
             },
+            "invalid-path": {
+                "title": "The custom Codex path is not valid",
+                "message": "There is no runnable Codex at the location set in Settings. Check the path, or reset it to find Codex automatically."
+            },
             "not-logged-in": {
                 "title": "Codex is not logged in",
                 "message": "Run codex login in a terminal, then try again."
@@ -1288,7 +1291,7 @@
             },
             "start-failed": {
                 "title": "Codex did not start",
-                "message": "Try again; if that doesn't help, update Codex."
+                "message": "Try again; if that doesn't help, update Codex, or check the program location if you set one."
             },
             "failed": {
                 "title": "Codex ran into an error",

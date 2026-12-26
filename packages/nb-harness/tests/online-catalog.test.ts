@@ -105,10 +105,10 @@ describe("取在线目录", () => {
         }
     });
 
-    test("传输超过上限、重定向、连不上、取消：各自失败，不跟随重定向", async () => {
+    test("传输超过上限、重定向、连不上、取消：各自失败，不跟随到别的站点", async () => {
         const huge = serve(() => new Response(new Uint8Array(ONLINE_CATALOG_LIMITS.transferBytes + 1)));
         const target = serve(() => new Response(zstd(payload)));
-        const moved = serve(() => new Response(null, {status: 301, headers: {location: target.url}}));
+        const moved = serve(() => new Response(null, {status: 301, headers: {location: target.url.replace("127.0.0.1", "localhost")}}));
         try {
             expect(await fetchOnlineCatalog({etag: null, signal: signal(), url: huge.url})).toMatchObject({status: "failed", reason: "too-large"});
             expect(await fetchOnlineCatalog({etag: null, signal: signal(), url: moved.url})).toMatchObject({status: "failed", reason: "bad-response"});

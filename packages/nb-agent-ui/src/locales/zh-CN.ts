@@ -210,6 +210,7 @@ export default {
         mode: "模式：{{mode}}（Shift+Tab 切换）",
         model: {
             none: "未选择模型",
+            unavailable: "模型不可用",
             noImages: "不支持图片",
             thinking: "思考",
             manage: "管理模型…",
@@ -576,6 +577,8 @@ export default {
             files: "人设与记忆",
             persona: "人设",
             memory: "记忆",
+            memoryEmpty: "还没有记忆",
+            memoryReveal: "在资源管理器里看",
             removeTitle: "删除“{{title}}”？",
             removeStops: "它派出去、还在跑的活一起停下。",
             removeAsks: "等你拍板的事随它作废。",

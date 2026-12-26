@@ -1,5 +1,5 @@
 /**
- * 有归属的根会话，与归属插件读自己会话的几个口子（docs/specs/agent/sessions.md 输出 36–38）：读索引、索引变化、活动、实际打开，与让会话退役。
+ * 有归属的根会话，与归属插件读自己会话的几个口子（docs/specs/agent/sessions.md 输出 36–38、40）：读索引、索引变化、活动、实际打开，让会话退役与换 Profile。
  *
  * 归属记在内存里：启动扫描、建会话、打开会话时登记。监听按插件过滤，过滤在通知的那一刻做，不在写入的那一刻做：建会话时索引先
  * 写好、归属后登记。
@@ -164,6 +164,15 @@ export class OwnedSessions {
                 const owned = await this.#owned(plugin, sessionId);
                 return owned.ok ? this.#stopDescendants(sessionId) : owned;
             },
+            changeProfile: async (sessionId, profile) => {
+                // 登记过归属的不读会话头：实际打开的回调里同步调时，这条指令要排在引起这次打开的那条之前。
+                if (!mine(sessionId)) {
+                    const owned = await this.#owned(plugin, sessionId);
+                    if (!owned.ok) return owned;
+                }
+                const changed = await options.table().view(sessionId, {kind: "user"}, {refusable: false}).changeProfile({commandId: randomUUID(), profile});
+                return changed.ok ? {ok: true, changed: changed.value.changed} : {ok: false, code: changed.code, ...("detail" in changed && changed.detail !== undefined ? {detail: changed.detail} : {})};
+            },
             onSessionsChanged: (listener) => {
                 options.table().gate();
                 const notify = guarded("onSessionsChanged", listener);
@@ -213,10 +222,10 @@ export class OwnedSessions {
             onSessionOpened: (listener) => {
                 options.table().gate();
                 const notify = guarded<OwnedSessionOpened>("onSessionOpened", listener);
-                const entry = ({header, openMs, events, notices}: SessionOpened): void => {
+                const entry = ({header, openMs, events, notices, profile}: SessionOpened): void => {
                     if (!mine(header.id)) return;
                     const own = notices.filter(({by}) => by.kind === "host" && by.source.plugin === plugin);
-                    notify({sessionId: header.id, openMs, events, notices: own.map(({key, text}) => ({...(key === undefined ? {} : {key}), text}))});
+                    notify({sessionId: header.id, openMs, events, notices: own.map(({key, text}) => ({...(key === undefined ? {} : {key}), text})), profile});
                 };
                 this.#openedListeners.add(entry);
                 return () => void this.#openedListeners.delete(entry);
