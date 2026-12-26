@@ -10,7 +10,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";
-import type {AdoptServerResult, CloseReason, DesktopSettingValues, InstallFacts} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, CloseReason, DesktopSettingValues, InstallFacts, ServerOwnershipInfo} from "nbook/shared/desktop-bridge";
 import type {DisplayText} from "nbook/shared/localized-text";
 import type {InstanceRunForm} from "nbook/shared/run-form";
 import type {RunningWorkReport} from "nbook/shared/running-work";
@@ -228,12 +228,16 @@ export interface WindowDesktop {
      * 只有窗口在壳里时接收：浏览器里监听永远不被调，页面里别的脚本派发同名消息也不算。
      */
     onLink(listener: (link: string) => void): () => void;
-    /** 当前连接的服务端是否归桌面壳自有托管；页面就绪后由壳推来，尚未到达或浏览器里为 null。 */
+    /** 当前连接的服务端是否归桌面壳自有托管；页面就绪后由壳推来，尚未到达为 null，普通浏览器里不提供。 */
     serverOwned?(): boolean | null;
-    /** 服务端托管归属到达或变化时调用；返回取消订阅。 */
+    /** 服务端托管归属到达或变化时调用；返回取消订阅。普通浏览器里不提供。 */
     onServerOwned?(listener: (owned: boolean) => void): () => void;
-    /** 连着外部同版本服务端时，请求桌面壳温和停止该实例并在原端口拉起自有服务端接管。 */
-    adoptServer?(options?: {readonly force?: boolean}): Promise<AdoptServerResult>;
+    /** 完整的服务端归属模式（区分自有托管、附着外部实例与崩溃后放弃）及当前附着的外部 `runId`；普通浏览器里不提供。 */
+    serverOwnership?(): ServerOwnershipInfo | null;
+    /** 完整服务端归属信息到达或变化时调用；返回取消订阅。普通浏览器里不提供。 */
+    onServerOwnership?(listener: (info: ServerOwnershipInfo) => void): () => void;
+    /** 连着外部同版本服务端时，请求桌面壳温和停止该实例并在原来源拉起自有服务端接管；普通浏览器里不提供。 */
+    adoptServer?(options?: {readonly force?: boolean; readonly expectedRunId?: string}): Promise<AdoptServerResult>;
 }
 
 export const windowDesktopKey: ServiceKey<WindowDesktop> = defineServiceKey<WindowDesktop>("nbook/window-desktop");
@@ -278,6 +282,8 @@ export interface ServerInstanceHost {
     readonly runForm: InstanceRunForm;
     readonly startedAt: number;
     readonly stateRoot: string;
+    /** 当前状态根是否就是平台缺省状态根（即不传 `--state-root` / `NBOOK_STATE_ROOT` 时 `nbook` 默认访问的目录）。 */
+    readonly defaultStateRoot: boolean;
     /** 本机同用户活跃实例发现目录；进程内 fixture 未显式配置时为 null。 */
     readonly instancesDir: string | null;
     /** 缺省端口（4217/4218）因被占用而自动顺延到了其它端口时为 true。 */

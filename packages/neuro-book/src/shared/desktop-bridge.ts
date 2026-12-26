@@ -30,12 +30,26 @@ export const CloseAnswerSchema = Type.Union([
 ]);
 export type CloseAnswer = Static<typeof CloseAnswerSchema>;
 
+/** 桌面壳当前的服务端归属模式：自有托管、附着外部已运行实例，或自有服务端崩溃后用户选了“稍后”（未附着任何实例）。 */
+export const ServerOwnershipModeSchema = Type.Union([
+    Type.Literal("owned"),
+    Type.Literal("external"),
+    Type.Literal("abandoned"),
+]);
+export type ServerOwnershipMode = Static<typeof ServerOwnershipModeSchema>;
+
+export interface ServerOwnershipInfo {
+    readonly owned: boolean;
+    readonly mode: ServerOwnershipMode;
+    readonly targetRunId: string | null;
+}
+
 /** 桌面壳接管外部同版本服务端（`adopt-server`）的结果。 */
 export const AdoptServerResultSchema = Type.Union([
     Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
     Type.Object({
         ok: Type.Literal(false),
-        code: Type.Union([Type.Literal("already-owned"), Type.Literal("failed")]),
+        code: Type.Union([Type.Literal("already-owned"), Type.Literal("instance-changed"), Type.Literal("failed")]),
         detail: Type.Optional(Type.String({maxLength: 1000})),
     }, {additionalProperties: false}),
     Type.Object({
@@ -176,7 +190,12 @@ const ShellMessageSchema = Type.Union([
     /** 这次运行的安装事实；壳在这个窗口每次 `page-ready` 时发。 */
     Type.Object({type: Type.Literal("install-facts"), facts: InstallFactsSchema}),
     /** 壳当前连接的服务端是不是壳自己拉起的自有服务端；每次 `page-ready` 及接管状态变化时发。 */
-    Type.Object({type: Type.Literal("server-ownership"), owned: Type.Boolean()}),
+    Type.Object({
+        type: Type.Literal("server-ownership"),
+        owned: Type.Boolean(),
+        mode: Type.Optional(ServerOwnershipModeSchema),
+        targetRunId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+    }),
     /** 页面请求“切换为桌面托管”（`adopt-server`）的完成结果。 */
     Type.Object({type: Type.Literal("adopt-server-result"), requestId: Generation, result: AdoptServerResultSchema}),
     /**
@@ -208,7 +227,12 @@ const PageMessageSchema = Type.Union([
     /** 用系统的文件管理器打开这次运行的状态根（首次启动向导第四步，desktop-shell 输出 34）；壳自己知道路径，页面不给路径。 */
     Type.Object({type: Type.Literal("open-state-root")}, {additionalProperties: false}),
     /** 连着外部同版本服务端时，请壳温和停止它并在原端口拉起桌面自有服务端接管。 */
-    Type.Object({type: Type.Literal("adopt-server"), requestId: Generation, force: Type.Optional(Type.Boolean())}, {additionalProperties: false}),
+    Type.Object({
+        type: Type.Literal("adopt-server"),
+        requestId: Generation,
+        force: Type.Optional(Type.Boolean()),
+        expectedRunId: Type.Optional(Type.String({minLength: 1})),
+    }, {additionalProperties: false}),
     Type.Object({type: Type.Literal("title"), title: Type.String()}),
     Type.Object({type: Type.Literal("open-window"), url: Type.String()}),
 ]);

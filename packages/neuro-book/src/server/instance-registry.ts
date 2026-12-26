@@ -180,7 +180,11 @@ export async function discoverLocalInstances(options: DiscoverInstancesOptions):
     const discovered: DiscoveredInstance[] = [];
     await Promise.all(
         [...storedByRoot.values()].map(async ({stateRoot, files}) => {
-            const found = await query(stateRoot, options.timeoutMs).catch(() => ({state: "none" as const}));
+            // queryInstance 已把 ENOENT 转为 {state: "none"}；其余异常（如临时权限或文件描述符耗尽）按未知无响应保留登记文件，绝不误删活实例。
+            const found = await query(stateRoot, options.timeoutMs).catch((error: unknown) => ({
+                state: "unresponsive" as const,
+                detail: error instanceof Error ? error.message : String(error),
+            }));
             if (found.state === "none") {
                 await Promise.all(files.map((item) => unlink(item.filePath).catch(() => undefined)));
                 return;

@@ -17,7 +17,7 @@ import {zipSync} from "fflate";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
+import {bindStopRequest, claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
 import {migrateStateRoot} from "nbook/server/state-migrations/runner";
 import {FIXTURES} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 import {requestRestart} from "nbook/server/testing/restart-client";
@@ -918,6 +918,126 @@ describe("nbook stop 与 nbook start --watch-stdin（真实进程）", () => {
         expect(await waitUntil("服务端进程已退出", () => (!alive(childPid) ? true : undefined))).toBe(true);
         expect(await queryNeuroBook(root)).toEqual({state: "none"});
     }, 60_000);
+
+    it("重要 #5 回归：重启排空期间执行 nbook stop 会取消监督重拉并彻底停服；starting 等待期间换代拒绝 instance-changed 且绝不带 --yes 误停新实例", async () => {
+        // (5a) 受监督实例已进入 restart 排空（status === stopping）：nbook stop 仍送出 stop 覆盖重启意图，父子进程均以 0 退出且不再拉起新一代
+        const root = nextRoot();
+        const enteredStop = Promise.withResolvers<void>();
+        const releaseStop = Promise.withResolvers<void>();
+        const gateServer = Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: async () => {
+                enteredStop.resolve();
+                await releaseStop.promise;
+                return new Response("ok");
+            },
+        });
+        try {
+            const slowDir = join(tmp, `plugin-slow-stop-${String(++sequence)}`);
+            await mkdir(slowDir, {recursive: true});
+            await writeFile(
+                join(slowDir, "package.json"),
+                JSON.stringify({
+                    publisher: "example",
+                    name: "slow-drain",
+                    version: PRODUCT_VERSION,
+                    engines: {neurobook: `^${PRODUCT_VERSION}`},
+                    entries: {server: {location: "server", main: "server.js", activationEvents: ["onStartup"]}},
+                }),
+            );
+            await writeFile(
+                join(slowDir, "server.js"),
+                `export function activate(context) {
+    context.onStop(async () => {
+        await fetch(${JSON.stringify(`http://127.0.0.1:${String(gateServer.port)}/gate`)});
+    });
+    return {};
+}
+`,
+            );
+            expect((await json(["plugin", "install", slowDir, "--state-root", root])).result).toMatchObject({ok: true});
+
+            const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+            const started = await server.result;
+            const firstPid = started.pid as number;
+
+            expect(await requestRestart(started.url as string)).toEqual({ok: true, value: {}});
+            await enteredStop.promise;
+            await waitUntil("认领状态已转为 stopping", async () => {
+                const q = await queryNeuroBook(root);
+                return q.state === "running" && q.instance.status === "stopping" ? true : undefined;
+            }, {timeoutMs: 20_000});
+
+            const stoppingCmd = run(["stop", "--state-root", root, "--json"]);
+            await waitUntil("nbook stop 已对排空中的实例传达停止意图", () =>
+                stoppingCmd.stderr().includes("正在停止") ? true : undefined,
+            );
+            releaseStop.resolve();
+
+            expect(await stoppingCmd.result).toMatchObject({ok: true, stopped: true, pid: firstPid});
+            expect(await stoppingCmd.exit).toBe(0);
+            expect(await server.exit).toBe(0);
+            expect(alive(firstPid)).toBe(false);
+            expect(server.stderr()).not.toContain("NeuroBook 已重启");
+            expect(await queryNeuroBook(root)).toEqual({state: "none"});
+        } finally {
+            releaseStop.resolve();
+            await gateServer.stop(true);
+        }
+
+        // (5b) 独立子进程 A 停在 starting 期间退出并被另一代 B 替换：nbook stop --yes 以 instance-changed 失败退出，绝不将 --yes 发给新一代 B
+        const swapRoot = nextRoot();
+        const scriptedEntry = join(import.meta.dir, "..", "desktop", "testing", "scripted-server.ts");
+        const childA = Bun.spawn(["bun", scriptedEntry], {
+            env: cleanEnv({NBOOK_STATE_ROOT: swapRoot, NBOOK_TEST_TARGET_HOLD: "1"}),
+            stdin: "pipe",
+            stdout: "ignore",
+            stderr: "ignore",
+        });
+        spawned.add(childA);
+        await waitUntil("子进程 A 已认领状态根且停在 starting", async () => {
+            const q = await queryNeuroBook(swapRoot);
+            return q.state === "running" && q.instance.pid === childA.pid && q.instance.status === "starting" ? true : undefined;
+        });
+
+        const stopSwap = run(["stop", "--state-root", swapRoot, "--yes", "--json"]);
+        await waitUntil("nbook stop 正在等待第一代启动完成", () =>
+            stopSwap.stderr().includes("正在启动") ? true : undefined,
+        );
+
+        await writeFile(join(swapRoot, "exit-1"), "0");
+        await childA.exited;
+        const genB = await claimNeuroBook({stateRoot: swapRoot, kind: "product", report: () => undefined});
+        if (!genB.ok) throw new Error(genB.reason);
+        let bStopped = false;
+        try {
+            genB.claim.publish({
+                url: "http://127.0.0.1:4717/",
+                rpcUrl: "ws://127.0.0.1:4718/rpc",
+                extra: {plugins: {safeMode: false, items: []}, runId: "swap-gen-b", runForm: "cli"},
+            });
+            bindStopRequest(genB.claim, () => {
+                bStopped = true;
+                setImmediate(() => void genB.claim.release());
+                return {ok: true, pid: process.pid, runId: "swap-gen-b"};
+            });
+
+            const outcome = await stopSwap.result;
+            // 若轮询碰巧落在 A 释放与 B 认领之间的毫秒空窗，stop 按原目标已退出以 0 结束；若观察到 B 则以 instance-changed（退出 1）结束。两种顺序都绝不能停止 B！
+            expect(bStopped).toBe(false);
+            if (outcome.ok === true) {
+                expect(outcome).toMatchObject({ok: true, stopped: true, pid: childA.pid});
+                expect(await stopSwap.exit).toBe(0);
+            } else {
+                expect(outcome).toMatchObject({ok: false, code: "instance-changed", previousPid: childA.pid});
+                expect(await stopSwap.exit).toBe(1);
+            }
+            expect(await queryNeuroBook(swapRoot)).toMatchObject({state: "running", instance: {runId: "swap-gen-b", status: "ready"}});
+        } finally {
+            await genB.claim.release();
+        }
+    }, 90_000);
 });
 
 describe("nbook status（真实进程）", () => {

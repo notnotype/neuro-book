@@ -3,20 +3,36 @@
  * 以及同一状态根换代重启后陈旧 `runId` 登记文件的自动回收。全部目录位于测试临时根下，不碰真实用户目录。
  */
 
-import {afterAll, beforeAll, describe, expect, it} from "bun:test";
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {EventEmitter} from "node:events";
 import {mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {claimNeuroBook} from "./instance";
+import {PROJECT_LIMIT_DEFAULTS} from "./config";
+import {claimNeuroBook, queryNeuroBook} from "./instance";
 import {discoverLocalInstances, INSTANCES_DIR_ENV, registerActiveInstance, resolveInstancesDirectory} from "./instance-registry";
+import {manifestServerPlugins} from "./plugins";
+import type {RunningServer} from "./start";
+import {startClaimedServer} from "./testing/claimed-server";
 
 let tmp = "";
 let sequence = 0;
+const servers: RunningServer[] = [];
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-instances", "registry");
+});
+
+afterEach(async () => {
+    for (const srv of servers.splice(0)) {
+        srv.requestStop("test:cleanup");
+        await srv.stopped;
+    }
 });
 
 afterAll(async () => {
@@ -178,4 +194,109 @@ describe("registerActiveInstance 与 discoverLocalInstances", () => {
             await claimB.claim.release();
         }
     });
+
+    it("startServer 生命周期与发现登记原子对齐：ready 后立即停止零残留；慢排空期间保持 stopping 可发现，放下认领才注销；探测抛临时异常不误删活文件", async () => {
+        const {instancesDir, rootA, rootB} = nextCase();
+
+        // 1) ready 返回当刻登记文件已落盘，紧接着立即 requestStop，stopped 后目录零残留
+        const fast = await startClaimedServer({
+            kind: "product",
+            instancesDir,
+            config: {
+                host: "127.0.0.1",
+                port: 0,
+                stateRoot: rootA,
+                logDirectory: join(rootA, "logs"),
+                webRoot: null,
+                stopStdin: false,
+                rpcPort: 0,
+                shiftPorts: false,
+                allowedOrigins: [],
+                restartSupervised: false,
+                restarted: false,
+                projects: PROJECT_LIMIT_DEFAULTS,
+            },
+            plugins: (ctx) => [ctx.hostPlugins.diagnostics, ctx.hostPlugins.http],
+            process: new EventEmitter(),
+            writeFatal: () => undefined,
+        });
+        servers.push(fast);
+        await fast.ready;
+        expect((await readdir(instancesDir)).filter((f) => f.endsWith(".json"))).toHaveLength(1);
+        fast.requestStop("test:immediate");
+        expect(await fast.stopped).toMatchObject({exitCode: 0});
+        servers.pop();
+        expect(await queryNeuroBook(rootA)).toEqual({state: "none"});
+        expect(await readdir(instancesDir)).toEqual([]);
+
+        // 2) 探测抛非 ENOENT 的临时异常（例如描述符耗尽）：不误删活实例的登记文件，异常恢复后仍可发现
+        const drainGate = Promise.withResolvers<void>();
+        const enteredStop = Promise.withResolvers<void>();
+        const slowStopPlugin: PluginDefinition = {
+            id: "test.slow-stop",
+            entries: [defineEntry({
+                id: "server",
+                location: "server",
+                activationEvents: ["onStartup"],
+                activate: (context) => {
+                    context.onStop(async () => {
+                        enteredStop.resolve();
+                        await drainGate.promise;
+                    });
+                    return {};
+                },
+            })],
+        };
+        const slow = await startClaimedServer({
+            kind: "product",
+            instancesDir,
+            config: {
+                host: "127.0.0.1",
+                port: 0,
+                stateRoot: rootB,
+                logDirectory: join(rootB, "logs"),
+                webRoot: null,
+                stopStdin: false,
+                rpcPort: 0,
+                shiftPorts: false,
+                allowedOrigins: [],
+                restartSupervised: false,
+                restarted: false,
+                projects: PROJECT_LIMIT_DEFAULTS,
+            },
+            plugins: (ctx) => [ctx.hostPlugins.diagnostics, ctx.hostPlugins.http, slowStopPlugin],
+            process: new EventEmitter(),
+            writeFatal: () => undefined,
+        });
+        servers.push(slow);
+        await slow.ready;
+
+        const duringTransientError = await discoverLocalInstances({
+            instancesDir,
+            query: async () => {
+                throw Object.assign(new Error("EMFILE: too many open files"), {code: "EMFILE"});
+            },
+        });
+        expect(duringTransientError).toEqual([]);
+        expect((await readdir(instancesDir)).filter((f) => f.endsWith(".json"))).toHaveLength(1);
+        const recovered = await discoverLocalInstances({instancesDir});
+        expect(recovered).toHaveLength(1);
+        expect(recovered[0]?.status).toBe("ready");
+
+        // 3) 正常慢排空期间（hello 仍答 stopping）：发现表仍可见该实例为 stopping，直到放下认领才删除 JSON
+        slow.requestStop("test:slow");
+        await enteredStop.promise;
+        await waitUntil("认领进入 stopping", async () => {
+            const q = await queryNeuroBook(rootB);
+            return q.state === "running" && q.instance.status === "stopping" ? true : undefined;
+        });
+        const whileStopping = await discoverLocalInstances({instancesDir});
+        expect(whileStopping).toHaveLength(1);
+        expect(whileStopping[0]?.status).toBe("stopping");
+
+        drainGate.resolve();
+        expect(await slow.stopped).toMatchObject({exitCode: 0});
+        servers.pop();
+        expect(await readdir(instancesDir)).toEqual([]);
+    }, 30_000);
 });

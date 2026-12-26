@@ -21,7 +21,8 @@ export interface StopContext {
     readonly output: Output;
 }
 
-const WAIT_MS = 60_000;
+const START_WAIT_MS = 60_000;
+const STOP_WAIT_MS = 60_000;
 const POLL_MS = 200;
 
 function plain(text: Text): string {
@@ -43,16 +44,37 @@ function reportStopped(output: Output, stateRoot: string, pid: number): void {
     output.result(`NeuroBook 已停止（pid ${String(pid)}）`, {stopped: true, pid, stateRoot});
 }
 
-async function waitUntilStopped(stateRoot: string, targetPid: number, deadline: number): Promise<void> {
+function sameTarget(instance: InstanceInfo, targetPid: number, targetRunId: string | null): boolean {
+    if (instance.pid !== targetPid) return false;
+    if (targetRunId !== null && typeof instance.runId === "string" && instance.runId.length > 0) {
+        return instance.runId === targetRunId;
+    }
+    return true;
+}
+
+function throwInstanceChanged(stateRoot: string, previousPid: number, currentPid?: number): never {
+    const suffix = currentPid === undefined ? "" : `（新实例 pid ${String(currentPid)}）`;
+    throw new CliFailure(
+        "instance-changed",
+        {
+            zh: `状态根 ${stateRoot} 上的原实例（pid ${String(previousPid)}）已更换${suffix}，未向新实例发送停止请求；如需停止新实例请重新运行 nbook stop`,
+            en: `The target instance (pid ${String(previousPid)}) on ${stateRoot} was replaced before stopping; re-run nbook stop to stop the new instance`,
+        },
+        1,
+        {stateRoot, previousPid, ...(currentPid === undefined ? {} : {currentPid})},
+    );
+}
+
+async function waitUntilStopped(stateRoot: string, targetPid: number, targetRunId: string | null, stopDeadline: number): Promise<void> {
     for (;;) {
         const found = await queryNeuroBook(stateRoot);
-        if (found.state === "none" || (found.state === "running" && found.instance.pid !== targetPid)) return;
-        if (Date.now() > deadline) {
+        if (found.state === "none" || (found.state === "running" && !sameTarget(found.instance, targetPid, targetRunId))) return;
+        if (Date.now() > stopDeadline) {
             throw new CliFailure(
                 "stop-timeout",
                 {
-                    zh: `停止请求通过后 ${String(WAIT_MS / 1000)} 秒内实例（pid ${String(targetPid)}）仍未退出；看 ${stateRoot}/logs 里的日志`,
-                    en: `The instance (pid ${String(targetPid)}) did not exit within ${String(WAIT_MS / 1000)} s after stop was accepted; check ${stateRoot}/logs`,
+                    zh: `停止请求通过后 ${String(STOP_WAIT_MS / 1000)} 秒内实例（pid ${String(targetPid)}）仍未退出；看 ${stateRoot}/logs 里的日志`,
+                    en: `The instance (pid ${String(targetPid)}) did not exit within ${String(STOP_WAIT_MS / 1000)} s after stop was accepted; check ${stateRoot}/logs`,
                 },
                 1,
                 {stateRoot, pid: targetPid},
@@ -64,15 +86,16 @@ async function waitUntilStopped(stateRoot: string, targetPid: number, deadline: 
 
 export async function stop(context: StopContext, options: {readonly yes: boolean}): Promise<void> {
     const {stateRoot, output} = context;
-    const deadline = Date.now() + WAIT_MS;
+    const startDeadline = Date.now() + START_WAIT_MS;
     let announcedStarting = false;
-    let lastStartingPid: number | null = null;
+    let lockedPid: number | null = null;
+    let lockedRunId: string | null = null;
 
     for (;;) {
         const found = await queryNeuroBook(stateRoot);
         if (found.state === "none") {
-            if (lastStartingPid !== null) {
-                reportStopped(output, stateRoot, lastStartingPid);
+            if (lockedPid !== null) {
+                reportStopped(output, stateRoot, lockedPid);
                 return;
             }
             throw new CliFailure(
@@ -95,24 +118,45 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
         }
 
         const instance: InstanceInfo = found.instance;
+        const liveRunId = typeof instance.runId === "string" && instance.runId.length > 0 ? instance.runId : null;
+        if (lockedPid === null) {
+            lockedPid = instance.pid;
+            lockedRunId = liveRunId;
+        } else if (!sameTarget(instance, lockedPid, lockedRunId)) {
+            throwInstanceChanged(stateRoot, lockedPid, instance.pid);
+        } else if (lockedRunId === null && liveRunId !== null) {
+            lockedRunId = liveRunId;
+        }
+
         if (instance.status === "stopping") {
             output.hint(`实例（pid ${String(instance.pid)}）正在停止，等它停完…`);
-            await waitUntilStopped(stateRoot, instance.pid, deadline);
-            reportStopped(output, stateRoot, instance.pid);
+            // 实例若正因重启请求（77）排空，补发一次 stop 请求写入 laterStopSource，使退出码转为 0、阻止监管父进程重新拉起。
+            const stoppingSent = await requestNeuroBookStop(stateRoot, {
+                force: true,
+                ...(lockedRunId === null ? {} : {runId: lockedRunId}),
+            });
+            if (stoppingSent.state === "answered") {
+                const stoppingReply = stoppingSent.reply as {readonly ok?: unknown; readonly code?: unknown} | null;
+                if (stoppingReply?.ok === false && stoppingReply.code === "instance-changed") {
+                    reportStopped(output, stateRoot, lockedPid);
+                    return;
+                }
+            }
+            await waitUntilStopped(stateRoot, lockedPid, lockedRunId, Date.now() + STOP_WAIT_MS);
+            reportStopped(output, stateRoot, lockedPid);
             return;
         }
         if (instance.status === "starting") {
-            lastStartingPid = instance.pid;
             if (!announcedStarting) {
                 output.hint(`实例（pid ${String(instance.pid)}）正在启动，等它就绪后再停止…`);
                 announcedStarting = true;
             }
-            if (Date.now() > deadline) {
+            if (Date.now() > startDeadline) {
                 throw new CliFailure(
                     "instance-busy",
                     {
-                        zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(WAIT_MS / 1000)} 秒内没有就绪`,
-                        en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) was not ready within ${String(WAIT_MS / 1000)} s`,
+                        zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(START_WAIT_MS / 1000)} 秒内没有就绪`,
+                        en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) was not ready within ${String(START_WAIT_MS / 1000)} s`,
                     },
                     1,
                     {stateRoot, pid: instance.pid},
@@ -124,10 +168,10 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
 
         const sent = await requestNeuroBookStop(stateRoot, {
             force: options.yes,
-            runId: typeof instance.runId === "string" ? instance.runId : undefined,
+            ...(lockedRunId === null ? {} : {runId: lockedRunId}),
         });
         if (sent.state === "none") {
-            reportStopped(output, stateRoot, instance.pid);
+            reportStopped(output, stateRoot, lockedPid);
             return;
         }
         if (sent.state === "unresponsive") {
@@ -135,7 +179,7 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
                 "instance-unresponsive",
                 {zh: `实例没有应答停止请求：${sent.detail}`, en: `The instance did not answer the stop request: ${sent.detail}`},
                 1,
-                {stateRoot, pid: instance.pid, detail: sent.detail},
+                {stateRoot, pid: lockedPid, detail: sent.detail},
             );
         }
 
@@ -145,37 +189,37 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
                 "instance-unresponsive",
                 {zh: `实例对停止请求的应答无法识别：${JSON.stringify(sent.reply)}`, en: `Unrecognised stop reply: ${JSON.stringify(sent.reply)}`},
                 1,
-                {stateRoot, pid: instance.pid},
+                {stateRoot, pid: lockedPid},
             );
         }
         if (reply.error === "unknown-request") {
             throw new CliFailure(
                 "stop-unsupported",
                 {
-                    zh: `运行中的 NeuroBook ${instance.version}（pid ${String(instance.pid)}）不支持命令行停止；请在它的终端按 Ctrl-C、在桌面版退出，或结束进程 ${String(instance.pid)}`,
-                    en: `Running NeuroBook ${instance.version} (pid ${String(instance.pid)}) does not support nbook stop; stop pid ${String(instance.pid)} directly`,
+                    zh: `运行中的 NeuroBook ${instance.version}（pid ${String(lockedPid)}）不支持命令行停止；请在它的终端按 Ctrl-C、在桌面版退出，或结束进程 ${String(lockedPid)}`,
+                    en: `Running NeuroBook ${instance.version} (pid ${String(lockedPid)}) does not support nbook stop; stop pid ${String(lockedPid)} directly`,
                 },
                 1,
-                {stateRoot, pid: instance.pid, running: instance.version},
+                {stateRoot, pid: lockedPid, running: instance.version},
             );
         }
         if (reply.ok === false && reply.code === "not-ready") {
-            if (Date.now() > deadline) {
+            if (Date.now() > startDeadline) {
                 throw new CliFailure(
                     "instance-busy",
                     {
-                        zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(WAIT_MS / 1000)} 秒内没有准备好接受停止请求`,
-                        en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) was not ready to stop within ${String(WAIT_MS / 1000)} s`,
+                        zh: `状态根 ${stateRoot} 上的实例（pid ${String(lockedPid)}）${String(START_WAIT_MS / 1000)} 秒内没有准备好接受停止请求`,
+                        en: `The instance on the state root ${stateRoot} (pid ${String(lockedPid)}) was not ready to stop within ${String(START_WAIT_MS / 1000)} s`,
                     },
                     1,
-                    {stateRoot, pid: instance.pid},
+                    {stateRoot, pid: lockedPid},
                 );
             }
             await Bun.sleep(POLL_MS);
             continue;
         }
         if (reply.ok === false && reply.code === "instance-changed") {
-            continue;
+            throwInstanceChanged(stateRoot, lockedPid);
         }
         if (reply.ok === false && reply.code === "work-running") {
             const work = Value.Check(RunningWorkReportSchema, reply.work) ? reply.work : {items: [], failed: []};
@@ -187,7 +231,7 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
                     en: `Confirmation required: stopping interrupts ${String(count)} running items, see work; add --yes to continue`,
                 },
                 2,
-                {stateRoot, pid: instance.pid, work},
+                {stateRoot, pid: lockedPid, work},
             );
         }
         if (reply.ok !== true) {
@@ -195,12 +239,12 @@ export async function stop(context: StopContext, options: {readonly yes: boolean
                 "instance-unresponsive",
                 {zh: `实例对停止请求的应答无法识别：${JSON.stringify(sent.reply)}`, en: `Unrecognised stop reply: ${JSON.stringify(sent.reply)}`},
                 1,
-                {stateRoot, pid: instance.pid},
+                {stateRoot, pid: lockedPid},
             );
         }
 
-        await waitUntilStopped(stateRoot, instance.pid, deadline);
-        reportStopped(output, stateRoot, instance.pid);
+        await waitUntilStopped(stateRoot, lockedPid, lockedRunId, Date.now() + STOP_WAIT_MS);
+        reportStopped(output, stateRoot, lockedPid);
         return;
     }
 }
