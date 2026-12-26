@@ -152,7 +152,9 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
     let activeHint: DesktopActiveUpdateHint | null = null;
     const hintListeners = new Set<(hint: DesktopActiveUpdateHint | null) => void>();
     let nextCheckRequestId = 0;
-    const pendingChecks = new Map<number, {readonly resolve: (result: ManualUpdateCheckResult) => void; readonly cancelTimer: () => void}>();
+    const pendingChecks = new Map<number, {readonly resolve: (result: ManualUpdateCheckResult) => void; readonly cancelTimer: () => void; readonly clearOutcomeId: number | null}>();
+
+    const isOutcomeNotice = (kind: UpdateHint["kind"]): boolean => kind === "updated" || kind === "update-failed";
 
     const setActiveHint = (next: DesktopActiveUpdateHint | null): void => {
         activeHint = next;
@@ -237,6 +239,9 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
             if (waiter !== undefined) {
                 pendingChecks.delete(message.requestId);
                 waiter.cancelTimer();
+                if (waiter.clearOutcomeId !== null && activeHint?.id === waiter.clearOutcomeId) {
+                    setActiveHint(null);
+                }
                 waiter.resolve(message.result);
             }
             return;
@@ -289,14 +294,18 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
         checkForUpdates() {
             if (disposed) return Promise.resolve({status: "unavailable"});
             const requestId = (nextCheckRequestId += 1);
+            const clearOutcomeId = activeHint !== null && isOutcomeNotice(activeHint.hint.kind) ? activeHint.id : null;
             if (!send({type: "update-check", requestId})) {
                 return Promise.resolve({status: "unavailable"});
             }
             return new Promise<ManualUpdateCheckResult>((resolve) => {
                 const cancelTimer = clock.schedule(() => {
-                    if (pendingChecks.delete(requestId)) resolve({status: "failed"});
+                    if (pendingChecks.delete(requestId)) {
+                        if (clearOutcomeId !== null && activeHint?.id === clearOutcomeId) setActiveHint(null);
+                        resolve({status: "failed"});
+                    }
                 }, MANUAL_UPDATE_CHECK_TIMEOUT_MS);
-                pendingChecks.set(requestId, {resolve, cancelTimer});
+                pendingChecks.set(requestId, {resolve, cancelTimer, clearOutcomeId});
             });
         },
         dispose() {

@@ -67,15 +67,7 @@
     },
     "activityItems": {
         "nbook": {
-            "settingsPages": {
-        "nbook": {
-            "about": {
-                "title": "About NeuroBook",
-                "description": "Version, update check, and open-source links"
-            }
-        }
-    },
-    "settings": {
+            "settings": {
                 "title": "Settings"
             }
         }

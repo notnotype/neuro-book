@@ -67,15 +67,7 @@
     },
     "activityItems": {
         "nbook": {
-            "settingsPages": {
-        "nbook": {
-            "about": {
-                "title": "关于 NeuroBook",
-                "description": "版本号、更新检查与开源仓库链接"
-            }
-        }
-    },
-    "settings": {
+            "settings": {
                 "title": "设置"
             }
         }

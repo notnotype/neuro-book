@@ -130,32 +130,46 @@ describe("AboutSettingsPage", () => {
         expect(wrapper.get("[data-about-update-row]").text()).toContain("网页或命令行模式下");
     });
 
-    it("桌面模式下支持检查更新、展示最新状态、响应可用更新与下载/重试动作", async () => {
-        const hint = shallowRef<DesktopActiveUpdateHint | null>(null);
+    it("桌面模式下支持检查更新、展示最新状态、响应可用更新与下载/重试动作，且一次性启动通知不遮蔽手动检查、下载中不重入检查", async () => {
+        const hint = shallowRef<DesktopActiveUpdateHint | null>({
+            id: 1,
+            hint: {kind: "update-failed", version: "0.22.0", outcomeId: "o1"},
+            tray: false,
+        });
+        let checkCalls = 0;
         let resolveCheck: ((result: ManualUpdateCheckResult) => void) | null = null;
         const choices: Array<{id: number; choice: UpdateChoice}> = [];
         const updater: AboutUpdater = {
             hint: readonly(hint),
-            check: () => new Promise<ManualUpdateCheckResult>((resolve) => {
-                resolveCheck = resolve;
-            }),
+            check: () => {
+                checkCalls += 1;
+                return new Promise<ManualUpdateCheckResult>((resolve) => {
+                    resolveCheck = resolve;
+                });
+            },
             choose: (id, choice) => choices.push({id, choice}),
         };
 
         const {wrapper} = mountAbout({updater, environment: {runtimeMode: "desktop", os: "windows"}});
+        // 首次打开尚未手动检查时，展示启动带来的一次性升级结果说明
+        expect(wrapper.get("[data-about-update-row]").text()).toContain("v0.22.0 安装未完成");
+
         const checkButton = wrapper.get<HTMLButtonElement>("[data-about-update-check]");
         checkButton.element.focus();
         await checkButton.trigger("click");
 
         // 检查进行中标 aria-busy 且不丢掉按钮焦点
+        expect(checkCalls).toBe(1);
         expect(checkButton.attributes("aria-busy")).toBe("true");
         expect(document.activeElement).toBe(checkButton.element);
         expect(wrapper.get("[data-about-update-row]").text()).toContain("正在连接更新源");
 
+        // 手动检查结算后，即使外部 hint 引用仍指向旧的 update-failed，也展示最新的检查结论
         resolveCheck!({status: "up-to-date", version: PRODUCT_VERSION});
         await flushPromises();
         expect(checkButton.attributes("aria-busy")).toBeUndefined();
         expect(wrapper.get("[data-about-update-row]").text()).toContain(`当前已是最新版本（v${PRODUCT_VERSION}）`);
+        expect(wrapper.get("[data-about-update-row]").text()).not.toContain("安装未完成");
 
         // 桌面壳推送可用新版本：出现“下载更新”动作按钮
         hint.value = {id: 9, hint: {kind: "available", version: "0.22.0"}, tray: false};
@@ -166,12 +180,20 @@ describe("AboutSettingsPage", () => {
         await choiceButton.trigger("click");
         expect(choices).toEqual([{id: 9, choice: "download"}]);
 
+        // 正在下载（isDownloading）时聚焦态键盘激活 click 不会重入触发 updater.check()
+        hint.value = {id: 10, hint: {kind: "downloading", version: "0.22.0"}, tray: false};
+        await nextTick();
+        expect(checkButton.attributes("aria-disabled")).toBe("true");
+        await checkButton.trigger("click");
+        expect(checkCalls).toBe(1);
+        expect(wrapper.get("[data-about-update-row]").text()).toContain("正在后台下载 v0.22.0");
+
         // 下载失败时切换为“重试下载”
-        hint.value = {id: 10, hint: {kind: "download-failed", version: "0.22.0"}, tray: false};
+        hint.value = {id: 11, hint: {kind: "download-failed", version: "0.22.0"}, tray: false};
         await nextTick();
         expect(wrapper.get("[data-about-update-choice]").text()).toBe("重试下载");
         await wrapper.get("[data-about-update-choice]").trigger("click");
-        expect(choices.at(-1)).toEqual({id: 10, choice: "retry"});
+        expect(choices.at(-1)).toEqual({id: 11, choice: "retry"});
     });
 
     it("一键复制版本与环境诊断信息：不含本机隐私路径、播报已复制且焦点不变；剪贴板受拒时展示可选纯文本回退", async () => {

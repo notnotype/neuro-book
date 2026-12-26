@@ -338,6 +338,21 @@ describe("页面一侧的更新提示", () => {
         expect(observed.map((entry) => entry?.id ?? null)).toEqual([7, null]);
         stop();
 
+        // 启动时的一次性升级结果通知（updated / update-failed）在主动检查结算后清零，不永久驻留遮蔽后续检查；若检查期间来了新提示则保留新提示。
+        h.hint(8, {kind: "update-failed", version: "0.22.0", outcomeId: "o-fail"});
+        expect(h.updates.currentHint()?.hint.kind).toBe("update-failed");
+        const checkAfterOutcome = h.updates.checkForUpdates();
+        h.checkResult(3, {status: "up-to-date", version: "0.21.4"});
+        expect(await checkAfterOutcome).toEqual({status: "up-to-date", version: "0.21.4"});
+        expect(h.updates.currentHint()).toBeNull();
+
+        h.hint(9, {kind: "updated", version: "0.21.4", outcomeId: "o-ok"});
+        const checkFindsNew = h.updates.checkForUpdates();
+        h.hint(10, {kind: "available", version: "0.23.0"});
+        h.checkResult(4, {status: "available", version: "0.23.0"});
+        expect(await checkFindsNew).toEqual({status: "available", version: "0.23.0"});
+        expect(h.updates.currentHint()?.hint).toEqual({kind: "available", version: "0.23.0"});
+
         const web = harness({noShell: true});
         expect(await web.updates.checkForUpdates()).toEqual({status: "unavailable"});
     });

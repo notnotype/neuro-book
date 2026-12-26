@@ -616,7 +616,9 @@ async function main(): Promise<void> {
                 return;
             case "update-check":
                 void (shell.updates === null ? Promise.resolve({status: "unavailable" as const}) : shell.updates.checkNow()).then((result) => {
-                    if (windows.get(id)?.win === win) dispatch(win, {type: "update-check-result", requestId: message.requestId, result});
+                    if (windows.get(id)?.win !== win) return;
+                    shell.windows.claimUpdateHint(id);
+                    dispatch(win, {type: "update-check-result", requestId: message.requestId, result});
                 });
                 return;
         }

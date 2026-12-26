@@ -100,17 +100,31 @@ const communityLinks = computed(() => [
 
 const checking = ref(false);
 const lastCheck = ref<ManualUpdateCheckResult | null>(null);
+/** 用户主动发起检查后，启动时残留的一次性结果通知（`updated` / `update-failed`）让位给最新检查结果。 */
+const dismissedOutcomeHintId = ref<number | null>(null);
 
-const activeHint = computed(() => props.updater?.hint.value ?? null);
+const activeHint = computed(() => {
+    const current = props.updater?.hint.value ?? null;
+    if (current === null) return null;
+    if ((current.hint.kind === "updated" || current.hint.kind === "update-failed") && dismissedOutcomeHintId.value === current.id) {
+        return null;
+    }
+    return current;
+});
+
+const isDownloading = computed(() => activeHint.value?.hint.kind === "downloading");
 
 async function checkUpdates(): Promise<void> {
-    if (props.updater === null || checking.value) return;
+    if (props.updater === null || checking.value || isDownloading.value) return;
+    const rawHint = props.updater.hint.value;
+    const priorOutcomeId = rawHint !== null && (rawHint.hint.kind === "updated" || rawHint.hint.kind === "update-failed") ? rawHint.id : null;
     checking.value = true;
     try {
         lastCheck.value = await props.updater.check();
     } catch {
         lastCheck.value = {status: "failed"};
     } finally {
+        if (priorOutcomeId !== null) dismissedOutcomeHintId.value = priorOutcomeId;
         checking.value = false;
     }
 }
@@ -135,8 +149,6 @@ function runUpdateChoice(): void {
     if (action === null || props.updater === null) return;
     props.updater.choose(action.hintId, action.choice);
 }
-
-const isDownloading = computed(() => activeHint.value?.hint.kind === "downloading");
 
 const updateStatus = computed((): {readonly tone: "info" | "success" | "danger" | "muted"; readonly text: string} | null => {
     if (props.updater === null) return null;
@@ -289,23 +301,26 @@ async function copyDiagnostics(): Promise<void> {
                             <span class="about-page__github-desc">{{ text("about.github.description") }}</span>
                         </div>
                     </div>
-                    <a
+                    <Button
+                        as="a"
+                        variant="primary"
+                        size="md"
                         :href="props.links.github"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="about-page__github-cta nb-ui-focus-ring-offset"
+                        class="about-page__github-cta"
                         data-about-github-primary
-                        @click="(event) => onExternalClick(event, props.links.github)"
+                        @click="(event: MouseEvent) => onExternalClick(event, props.links.github)"
                     >
                         <span>{{ text("about.github.action") }}</span>
                         <span class="i-lucide-arrow-up-right about-page__cta-icon" aria-hidden="true"></span>
-                    </a>
+                    </Button>
                 </div>
             </div>
         </SettingsGroup>
 
         <!-- 2. 版本更新与运行环境诊断 -->
-        <SettingsGroup class="about-page__section" :title="text('about.sections.environment')">
+        <SettingsGroup :title="text('about.sections.environment')">
             <SettingsActionRow
                 v-slot="action"
                 :title="text('about.update.title')"
@@ -341,19 +356,21 @@ async function copyDiagnostics(): Promise<void> {
                         </span>
                     </Button>
                 </div>
-                <a
+                <Button
                     v-else
+                    as="a"
+                    variant="secondary"
+                    size="sm"
                     :href="props.links.releases"
                     target="_blank"
                     rel="noopener noreferrer"
                     :aria-describedby="action.describedby"
-                    class="about-page__secondary-link nb-ui-focus-ring"
                     data-about-releases-fallback
-                    @click="(event) => onExternalClick(event, props.links.releases)"
+                    @click="(event: MouseEvent) => onExternalClick(event, props.links.releases)"
                 >
                     <span>{{ text("about.update.viewReleases") }}</span>
                     <span class="i-lucide-arrow-up-right about-page__inline-icon" aria-hidden="true"></span>
-                </a>
+                </Button>
             </SettingsActionRow>
 
             <div class="about-page__env" data-about-env>
@@ -397,7 +414,7 @@ async function copyDiagnostics(): Promise<void> {
         </SettingsGroup>
 
         <!-- 3. 社区、文档与开源许可外链 -->
-        <SettingsGroup class="about-page__section" :title="text('about.sections.resources')" bare>
+        <SettingsGroup :title="text('about.sections.resources')" bare>
             <ul class="about-page__links" :aria-label="text('about.sections.resources')">
                 <li v-for="item in communityLinks" :key="item.id" class="about-page__link-item">
                     <a
@@ -438,15 +455,13 @@ async function copyDiagnostics(): Promise<void> {
     user-select: none;
 }
 
-.about-page__section {
-    margin-top: 28px;
-}
-
 /* ── 1. 顶部品牌印记与首要 GitHub 栏 ── */
 
 .about-page__hero {
     display: flex;
     flex-direction: column;
+    border-radius: var(--radius-panel);
+    overflow: clip;
 }
 
 .about-page__imprint {
@@ -600,36 +615,8 @@ async function copyDiagnostics(): Promise<void> {
     user-select: text;
 }
 
-/* 全页唯一的主操作入口（Primary CTA）：消费按钮高度、圆角与主操作投影令牌 */
 .about-page__github-cta {
-    display: inline-flex;
-    height: var(--control-h-md);
     flex: none;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 0 14px;
-    border-radius: var(--radius-button-md);
-    background: var(--accent-main);
-    box-shadow: var(--button-primary-shadow);
-    color: var(--text-inverse);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    text-decoration: none;
-    white-space: nowrap;
-    transition-property: background-color, box-shadow, transform;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--ease-layout);
-}
-
-.about-page__github-cta:hover {
-    background: color-mix(in srgb, var(--accent-main) 90%, var(--text-main));
-    box-shadow: var(--button-primary-shadow-hover);
-}
-
-.about-page__github-cta:active {
-    box-shadow: var(--button-primary-shadow-active);
-    transform: scale(0.985);
 }
 
 .about-page__cta-icon {
@@ -646,34 +633,6 @@ async function copyDiagnostics(): Promise<void> {
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-}
-
-.about-page__secondary-link {
-    display: inline-flex;
-    height: var(--control-h-sm);
-    align-items: center;
-    gap: 5px;
-    padding: 0 11px;
-    border: var(--border-w) solid var(--button-outline);
-    border-radius: var(--radius-button-sm);
-    background: var(--button-surface);
-    color: var(--text-main);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    text-decoration: none;
-    white-space: nowrap;
-    transition-property: background-color, border-color, box-shadow, transform;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--ease-layout);
-}
-
-.about-page__secondary-link:hover {
-    background: var(--bg-hover);
-    box-shadow: var(--button-secondary-shadow-hover);
-}
-
-.about-page__secondary-link:active {
-    transform: scale(0.985);
 }
 
 .about-page__env {
@@ -792,6 +751,8 @@ async function copyDiagnostics(): Promise<void> {
 .about-page__links {
     margin: 0;
     padding: 0;
+    border-radius: var(--radius-panel);
+    overflow: clip;
     list-style: none;
 }
 
@@ -855,9 +816,7 @@ async function copyDiagnostics(): Promise<void> {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .about-page__link-row:hover .about-page__link-arrow,
-    .about-page__github-cta:active,
-    .about-page__secondary-link:active {
+    .about-page__link-row:hover .about-page__link-arrow {
         transform: none;
     }
 }
@@ -929,7 +888,7 @@ async function copyDiagnostics(): Promise<void> {
     }
 }
 
-@container (max-width: 320px) {
+@container (max-width: 360px) {
     .about-page__facts {
         grid-template-columns: minmax(0, 1fr);
     }
