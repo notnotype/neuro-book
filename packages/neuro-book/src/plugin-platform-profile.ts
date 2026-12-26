@@ -81,6 +81,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "editor.toolbar",
     "explorer.context",
     "explorer.conversation-source",
+    "export.formats",
     "files.ledger",
     "files.schemes",
     "markdown.dialects",

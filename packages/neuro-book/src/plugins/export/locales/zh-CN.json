@@ -1,0 +1,64 @@
+{
+    "commands": {
+        "category": "导出",
+        "book": {
+            "title": "导出作品…"
+        },
+        "noBooks": "书架上还没有作品",
+        "pickTitle": "导出哪部作品",
+        "pickPlaceholder": "选择要导出的作品",
+        "pickEmpty": "书架上还没有作品"
+    },
+    "menu": {
+        "file": "导出作品…",
+        "chaptersView": "导出作品…"
+    },
+    "dialog": {
+        "title": "导出《{{title}}》",
+        "titleFallback": "导出作品",
+        "loading": "正在读取书稿目录…",
+        "retry": "重试",
+        "cancel": "取消",
+        "confirm": "导出",
+        "formatsLabel": "导出格式",
+        "noFormats": "当前没有可用的导出格式",
+        "authorLabel": "作者署名",
+        "authorPlaceholder": "选填笔名",
+        "scopeLabel": "导出范围",
+        "scopeAll": "全书",
+        "scopeSelected": "选定章节",
+        "scopeCurrent": "当前章节",
+        "scopeCurrentUnavailable": "当前未在编辑器中打开书稿章节",
+        "currentChapterPrefix": "当前章节",
+        "selectAll": "全选",
+        "invertSelection": "反选",
+        "ungroupedVolume": "未分卷章节",
+        "emptyChapterTag": "空章",
+        "emptyBook": "这部作品还没有章节，新建章节后即可导出",
+        "optionsLabel": "格式选项",
+        "optionRequiresCover": "当前作品未设置封面",
+        "chapters_other": "{{count, number}} 章",
+        "words_other": "{{count, number}} 字",
+        "statusSelectOne": "请至少勾选一章",
+        "statusEmptyBook": "作品还没有可导出的章节",
+        "statusNoFormat": "请选择一种导出格式",
+        "exporting": "正在生成导出文件…",
+        "exportingProgress": "正在下载（{{size}}）…",
+        "completed": "已导出 {{fileName}}（{{size}}）"
+    },
+    "errors": {
+        "unknown-project": "作品已不在书架上，请返回书架刷新后再试",
+        "registry-invalid": "作品登记表无法读取，请检查状态目录权限后再试",
+        "identity-invalid": "作品身份文件（.nbook/project.json）无法读取，请修复后再试",
+        "binder-invalid": "章节清单（binder.xml）损坏，请修复章节结构后再试",
+        "unknown-format": "所选导出格式已不可用，请重新选择格式",
+        "invalid-options": "导出选项不合当前格式要求，请检查选项后再试",
+        "empty-selection": "未选中可导出的章节，请至少勾选一章",
+        "private-note-leak": "检测到未闭合的私密批注标签，已中止导出，请检查章节批注语法",
+        "format-failed": "导出格式生成失败，请重试或换一种格式",
+        "network": "连接服务端失败，请检查本机服务后再试",
+        "save-blocked": "章节有尚未保存或存在冲突的修改，请先在编辑器中处理并保存",
+        "prepareFailed": "读取书稿目录失败：{{reason}}",
+        "exportFailed": "导出没有完成：{{reason}}"
+    }
+}
