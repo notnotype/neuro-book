@@ -69,7 +69,7 @@ export const TEST_CLIENT_ADDRESS_HEADER = "x-test-client-address";
 
 export interface TestIdentityOptions {
     readonly config?: Partial<IdentityConfig>;
-    /** 时钟的起点；缺省是现在。 */
+    /** 时钟的起点；缺省是现在。要用会话 Cookie 的用例不写死日期：库按系统时间判会话到期，写死的过了会话时长就失效。整点的起点用 `recentStart`。 */
     readonly start?: number;
     /** 队列等锁上限用的计时器；缺省是真的计时器。给 `ManualTimers` 时 `pending` 就是排队等锁的个数。 */
     readonly timers?: IdentityTimers;
@@ -79,6 +79,14 @@ export interface TestIdentityOptions {
      * 接着用前一个实例的数据目录（模拟重启）：不新建目录、不再迁移。前一个实例要先 `assembly.close()`；目录由最先建它的用例清理。
      */
     readonly root?: TestDbRoot;
+}
+
+/**
+ * 离现在最近的、`windowMs` 整数倍的过去时刻（按 UTC）：限流按这样的窗口计数，从窗口开头起步，用例里 `Retry-After` 正好是整个窗口、
+ * 中途不会换窗口；又离系统时间不到一个窗口，发出的会话在库看来没有到期。
+ */
+export function recentStart(windowMs: number): number {
+    return Math.floor(Date.now() / windowMs) * windowMs;
 }
 
 /** 从一组 `Set-Cookie` 里取会话 Cookie 的 `名字=值`。 */

@@ -19,7 +19,7 @@ import {isBannedUserError, LOGIN_DELAY_MS} from "./login";
 import {hashPassword, REAL_PASSWORD_FUNCTIONS, type PasswordFunctions} from "./password";
 import {endAllSessions} from "./session";
 import {ManualTimers, TEST_SITE_URL} from "./testing/library";
-import {createTestIdentity, SESSION_COOKIE, sessionCookieOf, TEST_CLIENT_ADDRESS_HEADER, TEST_TERMS_VERSION, type TestIdentity} from "./testing/module";
+import {createTestIdentity, recentStart, SESSION_COOKIE, sessionCookieOf, TEST_CLIENT_ADDRESS_HEADER, TEST_TERMS_VERSION, type TestIdentity} from "./testing/module";
 
 let identity: TestIdentity | undefined;
 
@@ -410,7 +410,7 @@ describe("旧站格式（输出 21）", () => {
 
 describe("限流与过载（输出 19、20）", () => {
     it("同一来源同一用户名 5 分钟 10 次：第 11 次 rate_limited 带整数 Retry-After；字段不合格的不计入；换一个窗口恢复", async () => {
-        identity = await createTestIdentity("identity-login-rate", {start: Date.UTC(2026, 10, 25, 10, 0, 0)});
+        identity = await createTestIdentity("identity-login-rate", {start: recentStart(5 * 60_000)});
         await identity.addUser("alice", {consent: CONSENTED, password: PASSWORD});
         for (let index = 0; index < 5; index += 1) {
             const response = await identity.fetch("/login", {method: "POST", headers: {origin: TEST_SITE_URL, "content-type": "application/json"}, body: JSON.stringify({identifier: "alice"})});

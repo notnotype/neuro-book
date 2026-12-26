@@ -15,7 +15,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {LIB_BASE_PATH} from "../auth";
 import {SOCIAL_FLOW_MS} from "./flow";
 import {ManualTimers, TEST_SITE_URL} from "../testing/library";
-import {createTestIdentity, SESSION_COOKIE, TEST_CLIENT_ADDRESS_HEADER, TEST_TERMS_VERSION, type TestIdentity} from "../testing/module";
+import {createTestIdentity, recentStart, SESSION_COOKIE, TEST_CLIENT_ADDRESS_HEADER, TEST_TERMS_VERSION, type TestIdentity} from "../testing/module";
 import {fakeSocialConfig, followSocial, holdQueue, insertSocialAccount, landing, lockstep, openCallback, startedSocial, startSocial, upstreamCallback} from "../testing/social";
 
 let upstream: FakeUpstream;
@@ -317,7 +317,7 @@ describe("社交登录", () => {
     });
 
     it("登录意图的发起计入登录的来源地址计数，与密码登录共用额度：超限回 429 rate_limited 带 Retry-After、不写流程行；别的来源不受影响（输出 19）", async () => {
-        identity = await createTestIdentity("social-login-rate-limit", {config: {social: fakeSocialConfig(upstream)}, start: Date.UTC(2026, 10, 25, 10, 0, 0)});
+        identity = await createTestIdentity("social-login-rate-limit", {config: {social: fakeSocialConfig(upstream)}, start: recentStart(5 * 60_000)});
         const target = identity;
         const from = "198.51.100.40";
         // 先用掉 10 次密码登录（每次一个不存在的用户名，来源加用户名的键不会先满），再发起社交登录用完剩下的 20 次。
