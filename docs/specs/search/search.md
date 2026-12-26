@@ -114,7 +114,7 @@ owners:
     - 支持单组超过 `1,000` 章的整组撤回；
     - 作者后续在某章其他非相邻行新增或修改的内容经按行三方合并完整保留；
     - 默认（`skipConflicts` 未开启）遇任一章同段/相邻行后续手改冲突时返回 `status: "blocked"` 与冲突文件清单、零写入；作者显式指定 `skipConflicts: true` 时，跳过冲突/缺失章节（保留磁盘现状与未撤回账本状态），将无冲突的其余章节撤回并返回 `status: "partial"`。
-19. **编辑器命中定位与无框 `F3`/`Esc` 接力**：通过 `searchClientKey.openHit` 打开文档目标时，向 `nbook.editor.open` 传入结构化 `reveal: {kind: "hit", rawStart, rawEnd, matchedText, matchCase}`（其中 `matchedText` 为本次命中的实际可见字面文本，不传正则原串）；源码编辑器选中对应行列区间并居中滚动，富文本编辑器映射至对应块内选区、滚至视口 `35%` 处并点亮 `MarkdownFind` 命中装饰而不弹出右上角查找框，此时在正文中按 `F3` / `Shift+F3` 可继续步进章内同类命中、按 `Escape` 清除查找装饰（[`workbench.editor`](../workbench/editor.md) 输出 81、82）。
+19. **编辑器命中定位与无框 `F3`/`Esc` 接力**：通过 `searchClientKey.openTarget` 打开文档目标时，向 `nbook.editor.open` 传入 `mode: "permanent"` 与结构化 `revealHit: {rawStart, rawEnd, matchedText, matchCase}`（其中 `matchedText` 为本次命中的实际可见字面文本，不传正则原串）；源码编辑器选中对应行列区间并居中滚动，富文本编辑器映射至对应块内选区、滚至视口 `35%` 处并点亮 `MarkdownFind` 命中装饰而不弹出右上角查找框，此时在正文中按 `F3` / `Shift+F3` 可继续步进章内同类命中、按 `Escape` 清除查找装饰（[`workbench.editor`](../workbench/editor.md) 输出 81、82）。
 
 ## 状态与转换
 

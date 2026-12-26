@@ -216,7 +216,17 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
                 }
                 const res = await commands.execute(EDITOR_OPEN_COMMAND, {
                     address: target.address,
-                    ...(target.reveal === undefined ? {} : {reveal: target.reveal}),
+                    mode: "permanent",
+                    ...(target.reveal === undefined
+                        ? {}
+                        : {
+                              revealHit: {
+                                  rawStart: target.reveal.rawStart,
+                                  rawEnd: target.reveal.rawEnd,
+                                  ...(target.reveal.matchedText === undefined ? {} : {matchedText: target.reveal.matchedText}),
+                                  ...(target.reveal.matchCase === undefined ? {} : {matchCase: target.reveal.matchCase}),
+                              },
+                          }),
                 });
                 return res.ok ? {ok: true, value: null} : {ok: false, code: res.code, detail: String(res.reason)};
             }

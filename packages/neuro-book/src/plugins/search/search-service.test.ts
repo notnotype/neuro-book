@@ -122,7 +122,14 @@ async function createSearchWorld(
                         description: "Open document in test harness",
                         args: Type.Object({
                             address: Type.String(),
-                            reveal: Type.Optional(Type.Unknown()),
+                            mode: Type.Union([Type.Literal("preview"), Type.Literal("permanent")]),
+                            reveal: Type.Optional(Type.Union([Type.Literal("end"), Type.Literal("cursor")])),
+                            revealHit: Type.Optional(Type.Object({
+                                rawStart: Type.Integer({minimum: 0}),
+                                rawEnd: Type.Integer({minimum: 0}),
+                                matchedText: Type.Optional(Type.String()),
+                                matchCase: Type.Optional(Type.Boolean()),
+                            }, {additionalProperties: false})),
                         }, {additionalProperties: false}),
                         effect: "read",
                     },
@@ -330,8 +337,9 @@ describe("Spec search.book 多域检索、脏稿零命中覆盖与扩展隔离",
         const firstHit = res.value.hits[0]!;
         expect(await world.search.openTarget(firstHit.target)).toEqual({ok: true, value: null});
         expect(world.openedTargets).toHaveLength(1);
-        const reveal = (world.openedTargets[0]!.args as {reveal: EditorHitReveal}).reveal;
-        expect(reveal).toMatchObject({kind: "hit", matchedText: "青铜古印", matchCase: false});
+        const openCallArgs = world.openedTargets[0]!.args as {mode: string; revealHit: Omit<EditorHitReveal, "kind">};
+        expect(openCallArgs.mode).toBe("permanent");
+        expect(openCallArgs.revealHit).toMatchObject({matchedText: "青铜古印", matchCase: false});
 
         expect(
             await world.search.openTarget({kind: "document", address: "javascript:alert(1)"}),
