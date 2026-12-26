@@ -269,10 +269,17 @@ async function handle(method: string, params: Json): Promise<Json> {
         case "thread/resume": {
             const id = String(params["threadId"]);
             if (said(id) === null) throw new RpcError(-32600, `no rollout found for thread id ${id}`);
+            const existing = threads.get(id);
+            if (behavior().steerIntoRetiredTurn === true && existing?.turn !== null && existing !== undefined) {
+                return {thread: {id}, model: params["model"] ?? null};
+            }
             return open(id, params);
         }
         case "thread/unsubscribe": {
             const [id, thread] = known();
+            if (behavior().steerIntoRetiredTurn === true) {
+                throw new RpcError(-32603, "cannot unsubscribe active turn");
+            }
             const oldTurnId = thread.turn?.id ?? null;
             threads.delete(id);
             if (behavior().lateFinishAfterUnsubscribe === true && oldTurnId !== null) {
@@ -290,6 +297,9 @@ async function handle(method: string, params: Json): Promise<Json> {
         }
         case "turn/start": {
             const [id, thread] = known();
+            if (behavior().steerIntoRetiredTurn === true && thread.turn !== null) {
+                return {turn: {id: thread.turn.id, status: "inProgress"}};
+            }
             const input = Array.isArray(params["input"]) ? params["input"] as Array<{type?: string; text?: string; path?: string}> : [];
             const text = input.flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("\n");
             const localImages = input.flatMap((part) => (part.type === "localImage" && typeof part.path === "string" ? [part.path] : []));

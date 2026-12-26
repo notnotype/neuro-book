@@ -25,6 +25,8 @@ export interface FakeCodexBehavior {
     readonly ignoreInterrupt?: boolean;
     /** 停止超时退订后仍发旧轮的迟到增量与收口，验证驱动层隔离旧轮。 */
     readonly lateFinishAfterUnsubscribe?: boolean;
+    /** 模拟 `thread/unsubscribe` 失败且随后 `turn/start` 将新话并入仍在跑的已退役旧 `turnId`。 */
+    readonly steerIntoRetiredTurn?: boolean;
     /** `model/list` 第二页报错，验证不拿半截清单覆盖已有目录或对话显式选择。 */
     readonly modelListSecondPageFails?: boolean;
     /** 让 `fake-small` 声明仅支持纯文本（`inputModalities: ["text"]`）。 */

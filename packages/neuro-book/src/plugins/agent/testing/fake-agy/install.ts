@@ -40,6 +40,8 @@ export interface FakeAgyBehavior {
     readonly mcpHttp?: boolean;
     /** 覆盖 `sessionCapabilities.close`，缺省 `true`。 */
     readonly sessionClose?: boolean;
+    /** 覆盖 `sessionCapabilities.load` 与 `loadSession`，缺省 `true`。 */
+    readonly sessionLoad?: boolean;
     /** 覆盖 `promptCapabilities.image`，缺省 `true`。 */
     readonly promptImage?: boolean;
     /** 覆盖正常回答结束时的 `stopReason`（如 `"max_tokens"`、`"refusal"`）。 */

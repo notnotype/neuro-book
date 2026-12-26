@@ -219,7 +219,7 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
             clock: systemClock,
             report: () => undefined,
             agent: {
-                project: async () => null,
+                project: async (ref) => (ref === "p1" ? {id: "p1", name: "长夜", path: join(root, "book")} : null),
                 tools: async () => [{
                     id: "nbook.agent/read",
                     name: "read",
@@ -483,4 +483,70 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
         await agy.behave({delayMs: 1, mcpHttp: false});
         expect(await chats.overview(true, "antigravity")).toMatchObject({failure: {code: "tools-unavailable"}});
     }, 50_000);
+
+    test("M1 与 S4 硬回归：停止超时且远端 session/prompt 挂死（保持 ignoreCancel）后立刻续聊，静默替换挂死进程并签发有效新 MCP 凭据（绝不误杀新轮为 interrupted 或报 401）；同进程有其它活跃对话时拒绝对挂死 sessionId 叠发串轮；未声明 sessionLoad 时绝不越权调 session/load", async () => {
+        // 1. 单对话停止超时 + 远端 prompt 持续挂死（全程保持 ignoreCancel: true）后立刻发第 2 轮并调用 MCP read！
+        await agy.behave({delayMs: 1, ignoreCancel: true});
+        const chatA = await chats.create("p1", undefined, "antigravity");
+        await speaking(chatA);
+        const [firstAgyPid] = await agy.pids();
+
+        await chats.stop(chatA);
+        await waitUntil("session/cancel 已发出", async () => (await agy.requests("session/cancel")).length > 0 || null);
+        clock.advance(STOP_WAIT_MS);
+        expect(await ended(chatA)).toEqual({type: "turn-finished", outcome: "stopped"});
+
+        // 注意：此处保持 ignoreCancel: true 不复位，迫使 openSession 走 DRAIN_ABANDONED_MS 超时后的挂死进程隔离重启路径！
+        const cancelsBeforeTurn2 = (await agy.requests("session/cancel")).length;
+        const beforeTurn2 = (await events(chatA)).length;
+        expect(await chats.send(chatA, "读 chapter.md")).toEqual({ok: true});
+        await waitUntil("openSession 发出二次排水取消", async () => (await agy.requests("session/cancel")).length > cancelsBeforeTurn2 || null);
+        clock.advance(2_500);
+        const turn2Finished = await ended(chatA, beforeTurn2);
+        expect(turn2Finished).toEqual({type: "turn-finished", outcome: "completed"});
+
+        // 旧挂死进程已被清理并拉起了第 2 个 agy 进程，第 2 轮签发的新 MCP 凭据成功调通 read 工具（无 401）！
+        await waitUntil("旧挂死 agy 进程已终止", () => (alive(firstAgyPid!) ? null : true), {timeoutMs: 20_000});
+        const allPids = await agy.pids();
+        expect(allPids.length).toBeGreaterThanOrEqual(2);
+        const turn2Events = (await events(chatA)).slice(beforeTurn2);
+        expect(turn2Events.some((event) => event.type === "tool-result" && event.ok)).toBe(true);
+
+        // 2. 多场并行保护：chatB 正在同一 agy 进程上活跃运行时，chatA 停止超时且 sessionClose=false 挂死后立刻再发，拒绝在同一 sessionId 上叠发串轮且绝不误杀 chatB！
+        await chats.stopAll();
+        await agy.behave({delayMs: 1, ignoreCancel: true, sessionClose: false});
+        chats = await open();
+        const parallelA = await chats.create(null, undefined, "antigravity");
+        const parallelB = await chats.create(null, undefined, "antigravity");
+        expect(await say(parallelA, "先落盘首轮")).toEqual({type: "turn-finished", outcome: "completed"});
+        const beforeParallelStop = (await events(parallelA)).length;
+        await speaking(parallelA);
+        await speaking(parallelB);
+
+        const cancelsBeforeStopA = (await agy.requests("session/cancel")).length;
+        await chats.stop(parallelA);
+        await waitUntil("parallelA 发出停止取消", async () => (await agy.requests("session/cancel")).length > cancelsBeforeStopA || null);
+        clock.advance(STOP_WAIT_MS);
+        expect(await ended(parallelA, beforeParallelStop)).toEqual({type: "turn-finished", outcome: "stopped"});
+        expect((await item(parallelB)).running).toBe(true);
+
+        const promptsBeforeOverlap = (await agy.requests("session/prompt")).length;
+        const cancelsBeforeOverlap = (await agy.requests("session/cancel")).length;
+        const beforeOverlapAttempt = (await events(parallelA)).length;
+        expect(await chats.send(parallelA, "试图叠发")).toEqual({ok: true});
+        await waitUntil("parallelA openSession 发出排水取消", async () => (await agy.requests("session/cancel")).length > cancelsBeforeOverlap || null);
+        clock.advance(2_500);
+        const overlapOutcome = await ended(parallelA, beforeOverlapAttempt);
+        expect(overlapOutcome).toMatchObject({type: "turn-finished", outcome: "failed", failure: {code: "failed"}});
+        expect((await agy.requests("session/prompt")).length).toBe(promptsBeforeOverlap);
+        expect((await item(parallelB)).running).toBe(true);
+
+        // 3. S4：服务端未声明 sessionCapabilities.load 时，session/resume 报错绝不越权回退调用 session/load。
+        await chats.stopAll();
+        const loadsBefore = (await agy.requests("session/load")).length;
+        await agy.behave({delayMs: 1, sessionLoad: false, resumeNeedsLoad: true});
+        chats = await open();
+        expect(await say(parallelA, "无 load 能力恢复")).toMatchObject({type: "turn-finished", outcome: "failed"});
+        expect((await agy.requests("session/load")).length).toBe(loadsBefore);
+    }, 60_000);
 });

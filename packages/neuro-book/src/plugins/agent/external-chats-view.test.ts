@@ -617,5 +617,23 @@ describe("双外部引擎（Codex 与 Antigravity）", () => {
         say(chats, draftWithImg);
         await answered(chats, 1);
         expect(replies(chats)[0]!.text).toContain(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
+
+        // S2：已有对话（第 2 轮起）上传未发送草稿图同样走 .staging/draft-*，不提前污染 <chatId>/media/，移除草稿附件后立即从暂存区清掉。
+        const existingChatId = chats.selected.value!;
+        const secondPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+        const secondFile = new File([secondPng], "turn2-draft.png", {type: "image/png"});
+        chats.act({type: "composer.attachmentAdded", localId: "loc-2", kind: "image", file: secondFile});
+        await until("第 2 轮草稿图片上传就绪", () => chats.ctx.value.composer.attachments.some((item) => item.localId === "loc-2" && item.state === "ready"));
+        const turn2Ready = chats.ctx.value.composer.attachments.find((item) => item.localId === "loc-2")!;
+        const turn2Uri = turn2Ready.state === "ready" ? turn2Ready.target : "";
+        expect(turn2Uri).toMatch(/^extchat-media:\/\/draft-[0-9a-f-]+\/[0-9a-f]{64}\.png$/u);
+        const turn2FilePart = turn2Uri.slice(turn2Uri.lastIndexOf("/") + 1);
+        const origin = new URL(server.url!).origin;
+        // 永久对话 media 路由尚无此未发文件（404），草稿暂存路由可读（200）；移除后草稿暂存路由立即 404。
+        expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${existingChatId}/${turn2FilePart}`)).status).toBe(404);
+        const turn2DraftScope = turn2Uri.slice("extchat-media://".length, turn2Uri.lastIndexOf("/"));
+        expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${turn2DraftScope}/${turn2FilePart}`)).status).toBe(200);
+        chats.act({type: "composer.attachmentRemoved", localId: "loc-2"});
+        await waitUntil("第 2 轮移除草稿图后暂存立即回收", async () => (await fetch(`${origin}/api/nbook.agent/external-chats/media/${turn2DraftScope}/${turn2FilePart}`)).status === 404 || null, {timeoutMs: 20_000});
     }, 60_000);
 });

@@ -363,13 +363,13 @@ async function handle(method: string, params: Json): Promise<Json> {
                 protocolVersion: current.protocolVersion ?? 1,
                 agentInfo: {name: "Antigravity ACP Server", version: "1.6.4"},
                 agentCapabilities: {
-                    loadSession: true,
+                    loadSession: current.sessionLoad !== false,
                     promptCapabilities: {image: current.promptImage !== false},
                     mcpCapabilities: {http: current.mcpHttp !== false},
                     sessionCapabilities: {
                         resume: {},
                         ...(current.sessionClose === false ? {} : {close: {}}),
-                        load: {},
+                        ...(current.sessionLoad === false ? {} : {load: {}}),
                     },
                     _meta: {antigravity: {tier: true, systemPrompt: {append: true}}},
                 },

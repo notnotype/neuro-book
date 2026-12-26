@@ -636,4 +636,88 @@ describe("发图、回图与主线加固回归", () => {
         state = {kind: "unavailable", detail: "project root missing"};
         expect(await say(chat, "目录丢了")).toEqual({type: "turn-finished", outcome: "failed", failure: {code: "project-unavailable", detail: "project root missing"}});
     }, 40_000);
+
+    test("S1、S2 与 S3 硬回归：超大像素 PNG 解压炸弹在全量解码前拦截；cleanupStaging 仅删已提交暂存文件而不误删同域未发文件；Codex 退订失败且并入已退役 turnId 时立即报错收口不挂死", async () => {
+        const {createHash} = await import("node:crypto");
+        const {mkdir, stat} = await import("node:fs/promises");
+        const {deflateSync} = await import("node:zlib");
+        const {MAX_IMAGE_PIXELS, saveImageBytes} = await import("./media");
+
+        // 1. S1：构造文件头合法且 metadata() 能读出 25000×25000（6.25 亿像素 > MAX_IMAGE_PIXELS）的小体积 PNG 炸弹，验证解码前即被拒。
+        const crc32 = (buf: Uint8Array): number => {
+            let crc = 0xffffffff;
+            for (const byte of buf) {
+                crc ^= byte;
+                for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+            }
+            return (crc ^ 0xffffffff) >>> 0;
+        };
+        const pngChunk = (type: string, data: Uint8Array): Buffer => {
+            const typeBuf = Buffer.from(type, "ascii");
+            const lenBuf = Buffer.alloc(4);
+            lenBuf.writeUInt32BE(data.byteLength, 0);
+            const body = Buffer.concat([typeBuf, data]);
+            const crcBuf = Buffer.alloc(4);
+            crcBuf.writeUInt32BE(crc32(body), 0);
+            return Buffer.concat([lenBuf, body, crcBuf]);
+        };
+        const makeHeaderPng = (w: number, h: number): Buffer => {
+            const ihdr = Buffer.alloc(13);
+            ihdr.writeUInt32BE(w, 0);
+            ihdr.writeUInt32BE(h, 4);
+            ihdr[8] = 8;
+            ihdr[9] = 6;
+            return Buffer.concat([
+                Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+                pngChunk("IHDR", ihdr),
+                pngChunk("IDAT", deflateSync(Buffer.alloc(16))),
+                pngChunk("IEND", Buffer.alloc(0)),
+            ]);
+        };
+        // 10000×5000 = 5000 万像素：能通过 Bun.Image.metadata()，但超过 MAX_IMAGE_PIXELS（4000 万），在全量像素解码前直接被拒；25000×25000 同样被拒。
+        const fiftyMpPng = makeHeaderPng(10_000, 5_000);
+        expect(fiftyMpPng.byteLength).toBeLessThan(256);
+        const bombMeta = await new Bun.Image(fiftyMpPng).metadata();
+        expect(bombMeta.width * bombMeta.height).toBeGreaterThan(MAX_IMAGE_PIXELS);
+        expect(await saveImageBytes(join(root, "bomb-check"), fiftyMpPng)).toEqual({ok: false, code: "invalid-image"});
+        expect(await saveImageBytes(join(root, "bomb-check"), makeHeaderPng(25_000, 25_000))).toEqual({ok: false, code: "invalid-image"});
+
+        // 2. S2：同一 draftScope 中暂存两张不同图片，仅发送第 1 张时第 2 张未发送暂存文件完好保留。
+        const secondIhDr = Buffer.alloc(13);
+        secondIhDr.writeUInt32BE(2, 0);
+        secondIhDr.writeUInt32BE(1, 4);
+        secondIhDr[8] = 8;
+        secondIhDr[9] = 6;
+        const secondPng = Buffer.concat([
+            Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+            pngChunk("IHDR", secondIhDr),
+            pngChunk("IDAT", deflateSync(Buffer.from([0, 255, 0, 0, 255, 0, 255, 0, 255]))),
+            pngChunk("IEND", Buffer.alloc(0)),
+        ]);
+        const sharedDraft = `draft-${crypto.randomUUID()}`;
+        const sharedDir = join(root, "chats", ".staging", sharedDraft);
+        await mkdir(sharedDir, {recursive: true});
+        const hash1 = createHash("sha256").update(TINY_PNG).digest("hex");
+        const hash2 = createHash("sha256").update(secondPng).digest("hex");
+        await writeFile(join(sharedDir, `${hash1}.png`), TINY_PNG);
+        await writeFile(join(sharedDir, `${hash2}.png`), secondPng);
+
+        const chat = await chats.create(null);
+        expect(await chats.send(chat, `只发第一张 ![image #1](extchat-media://${sharedDraft}/${hash1}.png)`)).toEqual({ok: true});
+        expect(await ended(chat)).toEqual({type: "turn-finished", outcome: "completed"});
+        expect(await stat(join(sharedDir, `${hash1}.png`)).catch(() => null)).toBeNull();
+        expect((await stat(join(sharedDir, `${hash2}.png`))).isFile()).toBe(true);
+
+        // 3. S3：停止超时后若 thread/unsubscribe 失败且 turn/start 返回仍在跑的已退役 turnId，立即报错收口而不永久挂死在 running。
+        await codex.behave({delayMs: 1, ignoreInterrupt: true, steerIntoRetiredTurn: true});
+        const beforeSlow = (await events(chat)).length;
+        await speaking(chat);
+        await chats.stop(chat);
+        await waitUntil("turn/interrupt 已发出", async () => (await codex.requests("turn/interrupt")).length > 0 || null);
+        clock.advance(STOP_WAIT_MS);
+        expect(await ended(chat, beforeSlow)).toEqual({type: "turn-finished", outcome: "stopped"});
+
+        expect(await say(chat, "撞上未退旧轮")).toMatchObject({type: "turn-finished", outcome: "failed", failure: {code: "failed"}});
+        expect((await item(chat)).running).toBe(false);
+    }, 40_000);
 });
