@@ -1491,5 +1491,10 @@
         "open": "打开它",
         "createAnyway": "仍然新建",
         "saveAnyway": "仍然改名"
+    },
+    "searchProviders": {
+        "entities": {
+            "title": "设定条目"
+        }
     }
 }

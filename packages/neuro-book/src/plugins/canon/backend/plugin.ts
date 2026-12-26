@@ -11,6 +11,7 @@ import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution, RecordDeclaration} from "@notnotype/nb-canon";
 
+import {ENTITIES_SEARCH_PROVIDER_ID, SEARCH_PROVIDERS_POINT} from "nbook/plugins/search/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {currentProjectKey} from "nbook/shared/projects";
 
@@ -27,6 +28,7 @@ import {CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, diagnos
 import type {DiagnosticContribution, MarkContribution, RecordContribution} from "./points";
 import {remoteWorld} from "./remote";
 import type {CallerHoldings} from "./remote";
+import {CANON_SEARCH_DECLARATION, createCanonEntitiesSearchProvider} from "./search-provider";
 import {createWorldHost} from "./world-host";
 import {CANON_TAGS_POINT, tagsPoint, type TagContribution} from "../shared/tags";
 
@@ -41,6 +43,7 @@ export const canonProjectPlugin: PluginDefinition = {
         receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
         provides: [canonProjectKey],
         remoteProvides: [canonWorldContract],
+        contributions: [{capability: SEARCH_PROVIDERS_POINT, id: ENTITIES_SEARCH_PROVIDER_ID, declaration: CANON_SEARCH_DECLARATION}],
         activate: (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const currentProject = context.services.require(currentProjectKey);
@@ -241,7 +244,12 @@ export const canonProjectPlugin: PluginDefinition = {
                     },
                 },
             );
-            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_RECORDS_POINT]: recordsReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
+            return {
+                remote: [remote],
+                services: [projectService],
+                contributions: {[SEARCH_PROVIDERS_POINT]: {[ENTITIES_SEARCH_PROVIDER_ID]: createCanonEntitiesSearchProvider(host)}},
+                receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_RECORDS_POINT]: recordsReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver},
+            };
         },
     })],
 };

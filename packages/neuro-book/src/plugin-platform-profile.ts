@@ -101,6 +101,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "roleplay.rulesets",
     "roleplay.stageWidgets",
     "roleplay.turnHooks",
+    "search.providers",
     "settings.choices",
     "settings.pages",
     "settings.properties",

@@ -95,6 +95,10 @@ export type RevertFailure =
     | {readonly ok: false; readonly code: "not-found"; readonly ids: number[]}
     | {readonly ok: false; readonly code: "bad-selector"; readonly detail: string};
 
+function isEntryIdList(target: ReadonlyArray<number> | RevertInput): target is ReadonlyArray<number> {
+    return Array.isArray(target);
+}
+
 /** 一个项目实例里的撤回：逐个执行（输出 13）。 */
 export class Reverter {
     readonly #history: WorkspaceHistory;
@@ -217,7 +221,7 @@ export class Reverter {
     async #revert(target: ReadonlyArray<number> | RevertInput): Promise<{readonly ok: true; readonly value: RevertResult} | RevertFailure> {
         let found: ReadonlyArray<LedgerEntry>;
         let skipConflicts = false;
-        if (Array.isArray(target)) {
+        if (isEntryIdList(target)) {
             const unique = [...new Set(target)];
             found = await this.#history.entriesById(unique);
             if (found.length !== unique.length) {

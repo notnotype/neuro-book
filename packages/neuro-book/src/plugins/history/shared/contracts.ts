@@ -187,3 +187,11 @@ export type RestoreOutcome =
 export const OPEN_VERSIONS_COMMAND = "nbook.history.open-versions";
 
 export const historyRevertKey: ServiceKey<HistoryRevert> = defineServiceKey<HistoryRevert>("nbook.history/revert");
+
+/** 项目实例内的只读账本核账接口：供全书批量替换在执行前确认账本已接管、写入后核对分组实际入账路径。 */
+export interface HistoryInspection {
+    available(): boolean;
+    recordedPathsInGroup(groupId: string): Promise<ReadonlySet<string>>;
+}
+
+export const historyInspectionKey: ServiceKey<HistoryInspection> = defineServiceKey<HistoryInspection>("nbook.history/inspection");

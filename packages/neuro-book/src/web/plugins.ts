@@ -65,6 +65,8 @@ import {historyBrowserPlugin} from "nbook/plugins/history/web/plugin";
 import {canonBrowserPlugin} from "nbook/plugins/canon/web/plugin";
 import {plotBrowserPlugin} from "nbook/plugins/plot/web/plugin";
 import {plotCatalogs} from "nbook/plugins/plot/web/text";
+import {searchBrowserPlugin} from "nbook/plugins/search/web/plugin";
+import {searchCatalogs} from "nbook/plugins/search/web/text";
 import {pluginsBrowserPlugin} from "nbook/plugins/plugins/web/plugin";
 import {pluginsCatalogs} from "nbook/plugins/plugins/web/text";
 import {projectsBrowserPlugin} from "nbook/plugins/projects/web/plugin";
@@ -112,6 +114,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.html-preview": htmlPreviewBrowserPlugin,
     "nbook.canon": canonBrowserPlugin,
     "nbook.plot": plotBrowserPlugin,
+    "nbook.search": searchBrowserPlugin,
     "nbook.models": modelsBrowserPlugin,
     "nbook.network": networkBrowserPlugin,
     "nbook.web": webBrowserPlugin,
@@ -152,6 +155,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.bots": botsCatalogs,
     "nbook.canon": canonCatalogs,
     "nbook.plot": plotCatalogs,
+    "nbook.search": searchCatalogs,
     "nbook.desktop": desktopCatalogs,
     "nbook.account": accountCatalogs,
     "nbook.onboarding": onboardingCatalogs,
