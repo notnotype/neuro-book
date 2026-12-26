@@ -240,6 +240,31 @@ const readPosition = (): void => {
 /** 视图此刻的语言（输出 45 的状态栏条目显示它）；换文档、卸载时为 null。 */
 const language = shallowRef<string | null>(null);
 
+/** 将原始文件文本（可能带 BOM 或 CRLF）中的 UTF-16 偏移换算为 Monaco 模型的行列位置（越界自动夹紧）。 */
+function rawOffsetToModelPosition(rawText: string, rawOffset: number, model: Monaco.editor.ITextModel): Monaco.IPosition {
+    const startAt = rawText.charCodeAt(0) === 0xfeff ? 1 : 0;
+    const clamped = Math.max(startAt, Math.min(rawOffset, rawText.length));
+    let lineNumber = 1;
+    let column = 1;
+    let index = startAt;
+    while (index < clamped) {
+        const code = rawText.charCodeAt(index);
+        if (code === 0x0a) {
+            lineNumber += 1;
+            column = 1;
+            index += 1;
+        } else if (code === 0x0d) {
+            lineNumber += 1;
+            column = 1;
+            index += rawText.charCodeAt(index + 1) === 0x0a ? 2 : 1;
+        } else {
+            column += 1;
+            index += 1;
+        }
+    }
+    return model.validatePosition({lineNumber, column});
+}
+
 const handle: EditorControlHandle = {
     position,
     language,
@@ -271,6 +296,17 @@ const handle: EditorControlHandle = {
         const line = model.getLineCount();
         editor.setPosition({lineNumber: line, column: model.getLineMaxColumn(line)});
         editor.revealLineInCenter(line);
+        editor.focus();
+    },
+    revealHit: ({rawStart, rawEnd}) => {
+        const model = editor?.getModel();
+        if (editor === null || model === null || model === undefined) return;
+        const rawText = bound?.text.value ?? valueOf(model);
+        const start = rawOffsetToModelPosition(rawText, rawStart, model);
+        const end = rawOffsetToModelPosition(rawText, Math.max(rawStart, rawEnd), model);
+        const range = {startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column};
+        editor.setSelection(range);
+        editor.revealRangeInCenter(range);
         editor.focus();
     },
 };

@@ -21,7 +21,7 @@ import type {DisplayText} from "nbook/shared/localized-text";
 
 import {CODE_EDITOR} from "../shared/contracts";
 import {editorText} from "../shared/text";
-import type {BytesEditorBinding, EditorBinding, EditorControlHandle, EditorFileTitle, EditorFileTitleSource, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
+import type {BytesEditorBinding, EditorBinding, EditorControlHandle, EditorFileTitle, EditorFileTitleSource, EditorOpenReveal, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
 import {AUTO_SAVE_OFF, createAutoSave} from "./auto-save";
 import type {AutoSaveSettings} from "./auto-save";
 import {createEarlyTyping} from "./early-typing";
@@ -209,10 +209,10 @@ export interface EditorArea {
     /** 组顶部的一行提示（例如换文档前有未裁决输入）；没有为 null。文字值，显示时经翻译端口翻译。 */
     readonly notice: Readonly<ShallowRef<DisplayText | null>>;
     /**
-     * `reveal`：文档就绪、控件交出句柄后聚焦这个视图，`"end"` 还把光标放到末尾（输出 29）；在此之前切走即取消。
+     * `reveal`：文档就绪、控件交出句柄后聚焦这个视图，`"end"` 还把光标放到末尾（输出 29），`{kind: "hit"}` 定位到源码命中区间（输出 81）；在此之前切走即取消。
      * `group`：编辑组 id，或 `"side"`（活动组右侧的组，没有就向右新建一个）；缺省活动组（docs/specs/workbench/editor.md 输出 35）。
      */
-    open(address: string, options: {readonly mode: "preview" | "permanent"; readonly editor?: string; readonly reveal?: "end" | "cursor"; readonly group?: string}): OpenResult;
+    open(address: string, options: {readonly mode: "preview" | "permanent"; readonly editor?: string; readonly reveal?: EditorOpenReveal; readonly group?: string}): OpenResult;
     /**
      * 打开一个页面（输出 33）：不指定 `group` 时窗口里已经开着就切过去（连同它所在的组），否则在活动组开一个正式标签。
      * 指定 `group`（组 id 或 `"side"` 表示活动组右侧，没有就向右新建）时在目标组打开或将已打开的该页面移至目标组激活。
@@ -633,7 +633,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
      * 恢复会话（输出 30）与把焦点交给活动视图（`focusActive`）走同一条路，只聚焦：光标由控件按标签记下的位置放好；读取失败时
      * 内容区自己说明，不另提示。
      */
-    const pendingReveal = shallowRef<{readonly tabId: string; readonly address: string; readonly reveal: "end" | "cursor"} | null>(null);
+    const pendingReveal = shallowRef<{readonly tabId: string; readonly address: string; readonly reveal: EditorOpenReveal} | null>(null);
     const early = createEarlyTyping(() => pendingReveal.value?.tabId ?? null);
     /** 把先敲的字写进光标处；这个标签没有能写字的控件时丢掉。 */
     const deliver = (tabId: string): void => {
@@ -644,15 +644,15 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     };
     const focusActive = (): void => {
         const tab = groups.activeTab();
-        // 这个标签已经在等定位（继续写作）：定位时会聚焦，不把它降成只聚焦。
+        // 这个标签已经在等定位（继续写作或检索跳章）：定位时会聚焦，不把它降成只聚焦。
         if (tab === null || pendingReveal.value?.tabId !== tab.id) pendingReveal.value = tab === null ? null : {tabId: tab.id, address: tab.address, reveal: "cursor"};
     };
     /** 焦点移出编辑器区的次数：已经排进时钟的定位据此知道用户在这期间离开过（清空 `pendingReveal` 撤不回它）。 */
     let leaves = 0;
     type RevealState =
         | {readonly outcome: "cancelled"}
-        | {readonly outcome: "failed"; readonly address: string; readonly reveal: "end" | "cursor"}
-        | {readonly outcome: "ready"; readonly tabId: string; readonly handle: EditorControlHandle; readonly reveal: "end" | "cursor"};
+        | {readonly outcome: "failed"; readonly address: string; readonly reveal: EditorOpenReveal}
+        | {readonly outcome: "ready"; readonly tabId: string; readonly handle: EditorControlHandle; readonly reveal: EditorOpenReveal};
     stops.push(watch((): RevealState | null => {
         const pending = pendingReveal.value;
         if (pending === null) return null;
@@ -686,6 +686,10 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                 return;
             }
             if (state.reveal === "end") state.handle.revealEnd?.();
+            else if (typeof state.reveal === "object" && state.reveal.kind === "hit") {
+                const {kind: _kind, ...hit} = state.reveal;
+                state.handle.revealHit?.(hit);
+            }
             state.handle.focus();
             deliver(state.tabId);
         }, 0);
@@ -1087,8 +1091,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             keepPosition(replaced);
             releaseTab(replaced);
         }
-        // 继续写作定位到末尾（输出 29），不取记下的位置。
-        if (!before.has(tab.id) && request.reveal !== "end") restorePosition(tab);
+        // 继续写作定位到末尾（输出 29）、全书检索定位到命中区间（输出 81），都不取以前记下的位置。
+        if (!before.has(tab.id) && request.reveal !== "end" && (typeof request.reveal !== "object" || request.reveal.kind !== "hit")) restorePosition(tab);
         // 收着的字先归这个标签，再让它等焦点：反过来时输入框会先按空的内容换一次。
         // 文件还在查、还在建的时候作者已经去了别处（`adopt` 返回 false）：标签照样打开，不要焦点。
         const wanted = request.reveal !== undefined && early.adopt(tab.id, address);

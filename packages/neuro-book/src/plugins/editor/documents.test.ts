@@ -19,6 +19,7 @@ import type {Layout, Scene} from "nbook/plugins/files/testing/scene";
 import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
 
+import {settleDocumentsForBatch} from "./shared/contracts";
 import {editorTestText} from "./testing/text";
 import {saveFailureText} from "./web/documents/save-outcome";
 import {createDocumentStore, EMPTY_HASH} from "./web/documents/store";
@@ -779,5 +780,47 @@ describe("Spec workbench.editor 输出 22–25：文档协调与抢救", () => {
         await at.store.save(document);
         const other = await extraWindow(at.scene, "w2");
         expect(await files(other).read("project://a.md")).toMatchObject({ok: true, value: {text: "A（保存）"}});
+    });
+
+    it("输出 83：snapshots 先同步刷入视图缓冲而不写盘，settleDocumentsForBatch 三遍收敛保存与租约间隙的新输入", async () => {
+        const at = await world();
+        const document = await opened(at, "project://a.md");
+        let buffered: string | null = "A（视图缓冲未交出）";
+        const detach = at.store.attachView(document, () => {
+            if (buffered !== null) {
+                const next = buffered;
+                buffered = null;
+                at.store.commit(document, "v1", document.revision.value, next);
+            }
+        });
+        const snaps = at.store.coordinator.snapshots?.(["project://a.md"]) ?? [];
+        expect(snaps).toHaveLength(1);
+        expect(snaps[0]).toMatchObject({
+            address: "project://a.md",
+            text: "A（视图缓冲未交出）",
+            dirty: true,
+            state: "dirty",
+        });
+        expect(typeof snaps[0]?.baselineHash).toBe("string");
+        detach();
+
+        let injected = false;
+        const wrapped = {
+            ...at.store.coordinator,
+            save: async (addresses: ReadonlyArray<string>) => {
+                const saved = await at.store.coordinator.save(addresses);
+                if (!injected) {
+                    injected = true;
+                    at.store.commit(document, "v1", document.revision.value, "A（间隙新敲入）");
+                }
+                return saved;
+            },
+        };
+        const settled = await settleDocumentsForBatch(wrapped, ["project://a.md"]);
+        expect(settled.ok).toBe(true);
+        if (!settled.ok) throw new Error("应当收敛成功");
+        settled.lease?.end({kind: "done"});
+        expect(document.dirty.value).toBe(false);
+        expect(document.text.value).toBe("A（间隙新敲入）");
     });
 });

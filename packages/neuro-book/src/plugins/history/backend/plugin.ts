@@ -81,9 +81,12 @@ export const historyProjectPlugin: PluginDefinition = {
                                 case "not-found": return call.fail("not-found", {});
                             }
                         },
-                        revert: async ({entries}, call) => {
-                            const reverted = await reverter.revert(entries);
-                            return reverted.ok ? call.ok(reverted.value) : call.fail("not-found", {ids: reverted.ids});
+                        revert: async (input, call) => {
+                            const reverted = await reverter.revert(input);
+                            if (reverted.ok) return call.ok(reverted.value);
+                            return reverted.code === "bad-selector"
+                                ? call.fail("bad-selector", {detail: reverted.detail})
+                                : call.fail("not-found", {ids: reverted.ids});
                         },
                     },
                 }))],

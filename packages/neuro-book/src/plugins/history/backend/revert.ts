@@ -15,7 +15,7 @@ import type {DialectTable} from "@notnotype/nb-markdown-core";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {MAX_VERSIONS} from "../shared/contracts";
-import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, FileVersion, FileVersions, RevertResult, VersionRef} from "../shared/contracts";
+import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, FileVersion, FileVersions, RevertInput, RevertResult, VersionRef} from "../shared/contracts";
 
 const COMMIT_ATTEMPTS = 3;
 /** 找最近一次 AI 改动时往回看多少条：再早的不是作者此刻想撤的那一次。 */
@@ -91,7 +91,9 @@ function textOf(bytes: Uint8Array | null): string | null {
     }
 }
 
-export type RevertFailure = {readonly ok: false; readonly code: "not-found"; readonly ids: number[]};
+export type RevertFailure =
+    | {readonly ok: false; readonly code: "not-found"; readonly ids: number[]}
+    | {readonly ok: false; readonly code: "bad-selector"; readonly detail: string};
 
 /** 一个项目实例里的撤回：逐个执行（输出 13）。 */
 export class Reverter {
@@ -200,9 +202,9 @@ export class Reverter {
         return {ok: false, code: "conflict"};
     }
 
-    /** 撤回这些条目；排在前一个撤回之后。交回的 Promise 在这次撤回（含提交）结束时完成，宿主停止时等它。 */
-    revert(ids: ReadonlyArray<number>): Promise<{readonly ok: true; readonly value: RevertResult} | RevertFailure> {
-        const run = this.#queue.then(() => this.#revert(ids));
+    /** 撤回这些条目或分组；排在前一个撤回之后。交回的 Promise 在这次撤回（含提交）结束时完成，宿主停止时等它。 */
+    revert(target: ReadonlyArray<number> | RevertInput): Promise<{readonly ok: true; readonly value: RevertResult} | RevertFailure> {
+        const run = this.#queue.then(() => this.#revert(target));
         this.#queue = run.catch(() => undefined);
         return run;
     }
@@ -212,47 +214,81 @@ export class Reverter {
         await this.#queue;
     }
 
-    async #revert(ids: ReadonlyArray<number>): Promise<{readonly ok: true; readonly value: RevertResult} | RevertFailure> {
-        const unique = [...new Set(ids)];
-        const found = await this.#history.entriesById(unique);
-        if (found.length !== unique.length) {
-            const known = new Set(found.map((entry) => entry.id));
-            return {ok: false, code: "not-found", ids: unique.filter((id) => !known.has(id))};
+    async #revert(target: ReadonlyArray<number> | RevertInput): Promise<{readonly ok: true; readonly value: RevertResult} | RevertFailure> {
+        let found: ReadonlyArray<LedgerEntry>;
+        let skipConflicts = false;
+        if (Array.isArray(target)) {
+            const unique = [...new Set(target)];
+            found = await this.#history.entriesById(unique);
+            if (found.length !== unique.length) {
+                const known = new Set(found.map((entry) => entry.id));
+                return {ok: false, code: "not-found", ids: unique.filter((id) => !known.has(id))};
+            }
+        } else if ((target.entries !== undefined) === (target.groups !== undefined)) {
+            return {ok: false, code: "bad-selector", detail: "revert expects exactly one of entries or groups"};
+        } else if (target.groups !== undefined) {
+            skipConflicts = target.skipConflicts === true;
+            found = await this.#history.changes({groupIds: [...new Set(target.groups)]});
+        } else {
+            skipConflicts = target.skipConflicts === true;
+            const unique = [...new Set(target.entries!)];
+            found = await this.#history.entriesById(unique);
+            if (found.length !== unique.length) {
+                const known = new Set(found.map((entry) => entry.id));
+                return {ok: false, code: "not-found", ids: unique.filter((id) => !known.has(id))};
+            }
         }
         const live = found.filter((entry) => !entry.reverted);
         if (live.length === 0) return {ok: true, value: {status: "nothing", files: []}};
 
-        // 预检：读出每个文件现在的内容，算撤回后的样子；有一个撤不了就一个都不写。
+        // 预检：读出每个文件现在的内容，算撤回后的样子；缺省有一个撤不了就一个都不写，开启 skipConflicts 时跳过受阻文件只撤其余项（输出 23）。
         const paths = [...new Set(live.map((entry) => operationPath(entry.operation)))];
-        const blocked: FileRevertResult[] = [];
+        const failedReads = new Map<string, FileRevertResult>();
         const current = new Map<string, Uint8Array | null>();
         for (const path of paths) {
             const read = await this.#read(path);
             if (read.ok) current.set(path, read.bytes);
-            else blocked.push({path, result: "failed", code: read.code});
+            else failedReads.set(path, {path, result: "failed", code: read.code});
         }
-        if (blocked.length > 0) return {ok: true, value: {status: "blocked", files: blocked}};
-        const steps = await this.#history.planRevert(live, current);
-        for (const step of steps) {
-            if (step.kind === "conflict" || step.kind === "missing" || step.kind === "unavailable") blocked.push({path: step.path, result: step.kind});
+        if (!skipConflicts && failedReads.size > 0) return {ok: true, value: {status: "blocked", files: [...failedReads.values()]}};
+        const readableLive = failedReads.size === 0 ? live : live.filter((entry) => !failedReads.has(operationPath(entry.operation)));
+        const plannedSteps = readableLive.length === 0 ? [] : await this.#history.planRevert(readableLive, current);
+        const blockedByPath = new Map<string, FileRevertResult>(failedReads);
+        const executableSteps: RevertStep[] = [];
+        for (const step of plannedSteps) {
+            if (step.kind === "conflict" || step.kind === "missing" || step.kind === "unavailable") {
+                blockedByPath.set(step.path, {path: step.path, result: step.kind});
+            } else {
+                executableSteps.push(step);
+            }
         }
-        if (blocked.length > 0) return {ok: true, value: {status: "blocked", files: blocked}};
+        if (!skipConflicts && blockedByPath.size > 0) return {ok: true, value: {status: "blocked", files: [...blockedByPath.values()]}};
+        if (executableSteps.length === 0) {
+            return {ok: true, value: {status: "blocked", files: paths.flatMap((path) => (blockedByPath.has(path) ? [blockedByPath.get(path)!] : []))}};
+        }
 
-        const titles = [...new Set(live.map((entry) => entry.group?.title).filter((title): title is string => title !== undefined && title !== ""))];
+        const executablePaths = new Set(executableSteps.map((step) => step.path));
+        const titles = [...new Set(live.filter((entry) => executablePaths.has(operationPath(entry.operation))).map((entry) => entry.group?.title).filter((title): title is string => title !== undefined && title !== ""))];
         const joined = titles.length === 0 ? "撤回" : `撤回：${titles.join("、")}`;
         // 分组标题有上限（Files 合同 200 字）：超了整批变更事件过不了出站校验，开着的文档收不到这次撤回。
         const title = joined.length <= GROUP_TITLE_MAX ? joined : `${joined.slice(0, GROUP_TITLE_MAX - 1)}…`;
         return this.#files.group({title}, async (files, group) => {
-            const results: FileRevertResult[] = [];
+            const committedByPath = new Map<string, FileRevertResult>();
             const reverted: number[] = [];
-            for (const first of steps) {
+            for (const first of executableSteps) {
                 const onPath = live.filter((entry) => operationPath(entry.operation) === first.path);
                 const result = await this.#commit(files, first, onPath);
-                results.push(result);
+                committedByPath.set(first.path, result);
                 if (result.result === "reverted" || result.result === "deleted" || result.result === "unchanged") reverted.push(...onPath.map((entry) => entry.id));
             }
             // 只登记真撤掉了的文件上的条目：没写成的仍算没撤回，下次还能撤。
             await this.#history.linkRevert(group.id, reverted);
+            const results = paths.flatMap((path) => {
+                const committed = committedByPath.get(path);
+                if (committed !== undefined) return [committed];
+                const skipped = blockedByPath.get(path);
+                return skipped === undefined ? [] : [skipped];
+            });
             const done = results.every((item) => item.result === "reverted" || item.result === "deleted" || item.result === "unchanged");
             return {ok: true as const, value: {status: done ? "reverted" : "partial", group: group.id, files: results}};
         });
