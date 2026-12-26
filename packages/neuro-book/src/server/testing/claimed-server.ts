@@ -14,8 +14,10 @@ export function freshMigrated(stateRoot: string): MigratedStateRoot {
     return mintMigratedStateRoot(stateRoot);
 }
 
-export async function startClaimedServer(options: Omit<StartServerOptions, "claim" | "migrated">): Promise<RunningServer> {
-    const claimed = await claimNeuroBook({stateRoot: options.config.stateRoot, kind: "fixture", report: () => undefined});
+export async function startClaimedServer(
+    options: Omit<StartServerOptions, "claim" | "migrated"> & {readonly kind?: "product" | "development" | "fixture"},
+): Promise<RunningServer> {
+    const claimed = await claimNeuroBook({stateRoot: options.config.stateRoot, kind: options.kind ?? "fixture", report: () => undefined});
     if (!claimed.ok) throw new Error(`测试状态根 ${options.config.stateRoot} 认领失败：${claimed.reason}`);
     return startServer({...options, claim: claimed.claim, migrated: freshMigrated(options.config.stateRoot)});
 }

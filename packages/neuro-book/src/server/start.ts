@@ -97,6 +97,8 @@ export interface StartServerOptions {
     readonly onRpcListening?: (url: string) => void;
     /** 致命通道，必须同步写完；缺省写进程的标准错误描述符。 */
     readonly writeFatal?: (line: string) => void;
+    /** 启动时的环境变量快照；缺省取进程入口记录的 `startupEnv`，测试可显式注入而不改全局 `process.env`。 */
+    readonly startupEnv?: Readonly<Record<string, string | undefined>>;
     /**
      * 本机同用户活跃实例发现目录；缺省在 `product` / `development` 下取用户级发现目录，`fixture` 测试未设 `NBOOK_INSTANCES_DIR`
      * 时为 null（避免进程内单测写入本机真实用户目录）。
@@ -172,16 +174,17 @@ export function startServer(options: StartServerOptions): RunningServer {
 
     // 本次启动的身份与上一个进程交来的重启标记（docs/specs/runtime/server-host.md）。认领已经成功才读，读完即删；没有 `--restarted`
     // 时标记也读也删（上一次重启没接上留下的陈旧标记不能留给下一次），但不交出 `restartedFrom`。
+    const effectiveEnv = options.startupEnv ?? startupEnv;
     const runId = randomUUID();
     const startedAt = Date.now();
-    const runForm = instanceRunFormOf(startupEnv[RUN_FORM_ENV], options.claim.kind);
-    const supervisorPid = supervisorPidOf(startupEnv[SUPERVISOR_PID_ENV]);
+    const runForm = instanceRunFormOf(effectiveEnv[RUN_FORM_ENV], options.claim.kind);
+    const supervisorPid = supervisorPidOf(effectiveEnv[SUPERVISOR_PID_ENV]);
     const instancesDir =
         options.instancesDir !== undefined
             ? options.instancesDir
-            : options.claim.kind === "fixture" && !startupEnv[INSTANCES_DIR_ENV]?.trim()
+            : options.claim.kind === "fixture" && !effectiveEnv[INSTANCES_DIR_ENV]?.trim()
               ? null
-              : resolveInstancesDirectory({platform: process.platform, env: startupEnv, home, cwd: process.cwd()});
+              : resolveInstancesDirectory({platform: process.platform, env: effectiveEnv, home, cwd: process.cwd()});
     const marker = takeRestartMarker(options.config.stateRoot);
     const restartedFrom = async (): Promise<string | null> => (options.config.restarted ? (await marker).runId : null);
 
@@ -364,7 +367,7 @@ export function startServer(options: StartServerOptions): RunningServer {
         },
         capabilities: (context) => [
             {id: "host.state-root", key: stateRootKey, create: () => stateRoot},
-            {id: "host.startup-env", key: startupEnvKey, create: () => ({env: startupEnv})},
+            {id: "host.startup-env", key: startupEnvKey, create: () => ({env: effectiveEnv})},
             {id: "host.user-directories", key: userDirectoriesKey, create: () => userDirectories},
             {id: "host.clock", key: clockKey, create: () => systemClock},
             {id: "host.running-work", key: runningWorkKey, create: () => runningWorkOf(context.store).provision},

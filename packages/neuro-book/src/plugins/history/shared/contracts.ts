@@ -60,6 +60,20 @@ const ChangesSchema = Type.Object({
 }, {additionalProperties: false});
 export type Changes = Static<typeof ChangesSchema>;
 
+/** 本实例没有接管账本的原因：`locked` 表示另一进程（例如另一个运行中的 NeuroBook 实例）正持有 `history.lock`。 */
+export const HistoryUnavailableReasonSchema = Type.Union([
+    Type.Literal("locked"),
+    Type.Literal("format"),
+    Type.Literal("failed"),
+]);
+export type HistoryUnavailableReason = Static<typeof HistoryUnavailableReasonSchema>;
+
+export const HistoryStatusSchema = Type.Union([
+    Type.Object({available: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({available: Type.Literal(false), reason: HistoryUnavailableReasonSchema}, {additionalProperties: false}),
+]);
+export type HistoryStatus = Static<typeof HistoryStatusSchema>;
+
 const FileResultSchema = Type.Object({
     path: Type.String(),
     result: Type.Union([
@@ -115,6 +129,8 @@ const Empty = Type.Object({}, {additionalProperties: false});
 const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
 
 const methods = {
+    /** 当前作品历史账本在本实例是否已接管；未接管时给出原因（如 `locked`），供工作台状态栏非阻断提示。 */
+    status: {input: Empty, output: HistoryStatusSchema, effect: "read", errors: {}},
     changes: {input: Type.Object({selector: SelectorSchema}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
     /**
      * 这份文件最近一次还没撤回的 AI 改动：至多一组，带它这一轮里别的文件。改名之前的不算：账本不记改名，撤回也找不到原来那份。新建的不算：撤回它等于删掉整份文件，那要在

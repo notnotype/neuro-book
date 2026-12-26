@@ -41,6 +41,7 @@ export const historyProjectPlugin: PluginDefinition = {
                     contributions: {[LEDGER_POINT]: {[descriptor.id]: {record: async () => undefined}}},
                     remote: [provideRemote(historyProjectContract, () => ({
                         methods: {
+                            status: (_input, call) => call.ok({available: false, reason: opened.reason}),
                             changes: (_input, call) => call.ok({available: false, groups: []}),
                             latest: (_input, call) => call.ok({available: false, groups: []}),
                             versions: (_input, call) => call.ok({available: false, versions: []}),
@@ -63,6 +64,7 @@ export const historyProjectPlugin: PluginDefinition = {
                 contributions: {[LEDGER_POINT]: {[descriptor.id]: ledgerFor(opened.history)}},
                 remote: [provideRemote(historyProjectContract, () => ({
                     methods: {
+                        status: (_input, call) => call.ok({available: true}),
                         changes: async ({selector}, call) => call.ok(await reverter.changes(selector)),
                         latest: async ({path}, call) => call.ok(await reverter.latest(path)),
                         versions: async ({path}, call) => call.ok(await reverter.versions(path, dialects)),

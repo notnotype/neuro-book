@@ -1,4 +1,16 @@
-/** MCP 入口的地址（docs/specs/agent/mcp-server.md）：服务端的路由、`nbook mcp` 的转发与设置页生成的配置都用这一份。 */
+/**
+ * MCP 入口的地址与本地服务管理远程合同（docs/specs/agent/mcp-server.md）：
+ * - 服务端的 `/api/nbook.mcp-server/mcp` 路由、`nbook mcp` 转发与设置页生成的接入配置共用 `mcpUrl`；
+ * - 设置页“外部 Agent”顶部的本地服务总控台与工作台状态栏胶囊经 `localServiceContract`（内核 RPC WebSocket，`Origin` 校验保护）
+ *   读取当前服务与本机同用户其它活跃实例，以及请求有序重启或停止。
+ */
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {Type} from "typebox";
+import type {Static} from "typebox";
+
+import {InstanceRunFormSchema} from "nbook/shared/run-form";
+import {RunningWorkReportSchema} from "nbook/shared/running-work";
 
 /** 应用 HTTP 端口上的完整路径。 */
 export const MCP_ENDPOINT_PATH = "/api/nbook.mcp-server/mcp";
@@ -20,3 +32,136 @@ export function mcpUrl(origin: string, options: {readonly client?: string; reado
     if (options.discovered === true) url.searchParams.set("discovered", "1");
     return url.href;
 }
+
+const InstanceKindSchema = Type.Union([
+    Type.Literal("product"),
+    Type.Literal("development"),
+    Type.Literal("fixture"),
+]);
+
+const RestartUnavailableReasonSchema = Type.Union([
+    Type.Literal("not-supervised"),
+    Type.Literal("safe-mode"),
+]);
+
+export const CurrentLocalServiceSchema = Type.Object({
+    runId: Type.String({minLength: 1}),
+    pid: Type.Integer({minimum: 1}),
+    supervisorPid: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    version: Type.String({minLength: 1}),
+    kind: InstanceKindSchema,
+    runForm: InstanceRunFormSchema,
+    startedAt: Type.Number(),
+    url: Type.Union([Type.String(), Type.Null()]),
+    httpPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    rpcPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    portShifted: Type.Boolean(),
+    /** 状态根的简短可读标识（相对用户主目录缩写或末尾两段目录），不向前端暴露任意本机绝对路径参数。 */
+    stateRootLabel: Type.String({minLength: 1}),
+    restartAvailable: Type.Boolean(),
+    restartUnavailableReason: Type.Union([RestartUnavailableReasonSchema, Type.Null()]),
+}, {additionalProperties: false});
+export type CurrentLocalService = Static<typeof CurrentLocalServiceSchema>;
+
+export const OtherLocalInstanceSchema = Type.Object({
+    runId: Type.String({minLength: 1}),
+    pid: Type.Integer({minimum: 1}),
+    supervisorPid: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    version: Type.String({minLength: 1}),
+    kind: InstanceKindSchema,
+    runForm: InstanceRunFormSchema,
+    startedAt: Type.Union([Type.Number(), Type.Null()]),
+    status: Type.Union([Type.Literal("starting"), Type.Literal("ready"), Type.Literal("stopping")]),
+    url: Type.Union([Type.String(), Type.Null()]),
+    httpPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    rpcPort: Type.Union([Type.Integer({minimum: 1}), Type.Null()]),
+    stateRootLabel: Type.String({minLength: 1}),
+}, {additionalProperties: false});
+export type OtherLocalInstance = Static<typeof OtherLocalInstanceSchema>;
+
+export const LocalServiceOverviewSchema = Type.Object({
+    current: CurrentLocalServiceSchema,
+    others: Type.Array(OtherLocalInstanceSchema),
+}, {additionalProperties: false});
+export type LocalServiceOverview = Static<typeof LocalServiceOverviewSchema>;
+
+export const RestartCurrentResultSchema = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Literal("restart-unavailable"),
+        reason: Type.Union([RestartUnavailableReasonSchema, Type.Null()]),
+    }, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Literal("work-running"),
+        work: RunningWorkReportSchema,
+    }, {additionalProperties: false}),
+]);
+export type RestartCurrentResult = Static<typeof RestartCurrentResultSchema>;
+
+export const StopCurrentResultSchema = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({ok: Type.Literal(false), code: Type.Literal("unavailable")}, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Literal("work-running"),
+        work: RunningWorkReportSchema,
+    }, {additionalProperties: false}),
+]);
+export type StopCurrentResult = Static<typeof StopCurrentResultSchema>;
+
+export const StopOtherInstanceResultSchema = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Union([
+            Type.Literal("not-found"),
+            Type.Literal("cannot-stop-self"),
+            Type.Literal("stop-unsupported"),
+            Type.Literal("failed"),
+        ]),
+        detail: Type.Optional(Type.String()),
+    }, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Literal("work-running"),
+        work: RunningWorkReportSchema,
+    }, {additionalProperties: false}),
+]);
+export type StopOtherInstanceResult = Static<typeof StopOtherInstanceResultSchema>;
+
+const Empty = Type.Object({}, {additionalProperties: false});
+
+export const localServiceContract = defineRemoteService({
+    id: "nbook.mcp-server/local-service",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        overview: {
+            input: Empty,
+            output: LocalServiceOverviewSchema,
+            effect: "read",
+            errors: {"service-unavailable": Empty},
+        },
+        restartCurrent: {
+            input: Type.Object({force: Type.Boolean()}, {additionalProperties: false}),
+            output: RestartCurrentResultSchema,
+            effect: "write",
+            errors: {},
+        },
+        stopCurrent: {
+            input: Type.Object({force: Type.Boolean()}, {additionalProperties: false}),
+            output: StopCurrentResultSchema,
+            effect: "write",
+            errors: {},
+        },
+        stopInstance: {
+            input: Type.Object({runId: Type.String({minLength: 1}), force: Type.Boolean()}, {additionalProperties: false}),
+            output: StopOtherInstanceResultSchema,
+            effect: "write",
+            errors: {},
+        },
+    },
+});
