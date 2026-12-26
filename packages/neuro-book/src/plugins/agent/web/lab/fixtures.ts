@@ -26,6 +26,9 @@ import type SkillsSettingsPage from "nbook/plugins/agent/web/components/SkillsSe
 import type {SkillEntry} from "nbook/plugins/agent/shared/skills";
 import type SkillInitDialog from "nbook/plugins/agent/web/components/SkillInitDialog.vue";
 import type CodexPageFixture from "./CodexPageFixture.vue";
+import type CodexUsage from "nbook/plugins/agent/web/components/CodexUsage.vue";
+import type CodexUsagePopover from "nbook/plugins/agent/web/components/CodexUsagePopover.vue";
+import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import {externalApprovalSamples} from "./external-approval-samples";
 import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
 
@@ -96,6 +99,28 @@ export const fixtures: LabFixture[] = [
             },
             events: ["onGuide"],
         }),
+    }),
+    defineLabFixture<typeof CodexUsage>({
+        component: "CodexUsage",
+        scenes: [
+            {id: "ready", label: "两个窗口，一个用到八成变警告色", input: {props: {overview: codexOverviewSample("ready")}}},
+            {id: "full", label: "用满了：危险色", input: {props: {overview: codexOverviewSample("full")}}},
+            {id: "several", label: "个别模型另算：前面加模型名，有一条没有重置时刻", input: {props: {overview: codexOverviewSample("several")}}},
+            {id: "loading", label: "还没取到：骨架", input: {props: {overview: null}}},
+            {id: "failed", label: "没有取到：一句话，不画条", input: {props: {overview: codexOverviewSample("usage-failed")}}},
+            {id: "english", label: "英文界面（按 390 宽看换行）", input: {props: {overview: codexOverviewSample("several")}}},
+        ],
+        load: async () => withAgentPageText(createSubjectFixture<typeof CodexUsage>((await import("nbook/plugins/agent/web/components/CodexUsage.vue")).default, {class: "w-full", runtimeProps: {formatTime: sampleMoment}})),
+    }),
+    defineLabFixture<typeof CodexUsagePopover>({
+        component: "CodexUsagePopover",
+        scenes: [
+            {id: "ready", label: "取到了：标题、刷新与两条额度", input: {props: {overview: codexOverviewSample("ready"), loading: false}}},
+            {id: "loading", label: "头一次打开：刷新转圈，下面是骨架", input: {props: {overview: null, loading: true}}},
+            {id: "refreshing", label: "重新取：转圈，旧的数值留着", input: {props: {overview: codexOverviewSample("ready"), loading: true}}},
+            {id: "english", label: "英文界面：模型名很长", input: {props: {overview: codexOverviewSample("several"), loading: false}}},
+        ],
+        load: async () => withAgentPageText(createSubjectFixture<typeof CodexUsagePopover>((await import("nbook/plugins/agent/web/components/CodexUsagePopover.vue")).default, {events: ["refresh", "close"], runtimeProps: {formatTime: sampleMoment}})),
     }),
     defineLabFixture<typeof StatusLinePage>({
         component: "StatusLinePage",

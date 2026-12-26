@@ -7,7 +7,7 @@ import {createCodexStatus} from "nbook/plugins/agent/web/codex-status";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 
-import {codexOverviewSample} from "./codex-samples";
+import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import type {CodexSample} from "./codex-samples";
 
 const props = defineProps<{
@@ -31,10 +31,8 @@ const codex = createCodexStatus({
     }),
 }, () => undefined);
 onBeforeUnmount(() => clearTimeout(timer));
-
-const formatTime = (at: number): string => new Intl.DateTimeFormat("zh-CN", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
 </script>
 
 <template>
-    <CodexPage :context="context" :settings="settings" :codex="codex" :format-time="formatTime" @guide="emit('guide')" />
+    <CodexPage :context="context" :settings="settings" :codex="codex" :format-time="sampleMoment" @guide="emit('guide')" />
 </template>
