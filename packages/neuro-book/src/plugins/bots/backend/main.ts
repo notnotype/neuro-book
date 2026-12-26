@@ -6,6 +6,9 @@
  *
  * 能不能用每次现判、不存结论：每次 `ensure` 先看 Profile 目录；建的结果；每次持有成功之后读一次快照（实际打开、复用、刚建一律）；持有
  * 中订阅主对话的帧，Profile 不能用的诊断帧到了就在链上重读快照再判。判出不可用就放掉持有、退订帧。
+ *
+ * 岗位以 bot 记录为准（输出 11）：每次持有成功之后读到的快照里 Profile 与记录不同，就先换成记录里的再判。换岗位（bots.md 输出 33）因此
+ * 只要写下记录就算数，会话没跟上的下次持有时补上。
  */
 
 import {randomUUID} from "node:crypto";
@@ -105,6 +108,11 @@ export class MainConversations {
     readonly #holds = new Map<string, Held>();
     readonly #chains = new Map<string, Promise<unknown>>();
     readonly #retries = new Map<string, () => void>();
+    /**
+     * 这次启动以来换过岗位的 bot 此刻的 Profile。链上排着的步骤、忙碌重试与帧的监听拿着排队那一刻的 bot 记录，轮到时换成这里的，
+     * 免得按旧岗位把会话换回去。
+     */
+    readonly #profiles = new Map<string, string>();
     readonly #stopping = new AbortController();
 
     constructor(private readonly options: MainConversationsOptions) {}
@@ -124,7 +132,38 @@ export class MainConversations {
     ensure(bot: BotRecord, options: {readonly create: boolean} = {create: true}): Promise<EnsureResult> {
         if (this.#sealed) return Promise.reject(new BotsStopping());
         if (this.#retired.has(bot.id)) return Promise.resolve(RETIRED);
-        return this.#enqueue(bot.id, () => this.#ensure(bot, options.create));
+        return this.#enqueue(bot.id, () => this.#ensure(this.#latest(bot), options.create));
+    }
+
+    #latest(bot: BotRecord): BotRecord {
+        const profile = this.#profiles.get(bot.id);
+        return profile === undefined || profile === bot.profile ? bot : {...bot, profile};
+    }
+
+    /**
+     * 换岗位的第一步（bots.md 输出 33），在写记录之前：主对话已持有就当场换，没换成交回码、什么都没变。没持有的交回 null：打开它时
+     * 按记录换。
+     */
+    switchHeld(botId: string, profile: string): Promise<string | null> {
+        if (this.#sealed) return Promise.reject(new BotsStopping());
+        return this.#enqueue(botId, async () => {
+            if (this.#sealed) throw new BotsStopping();
+            if (!this.#holds.has(botId)) return null;
+            const changed = await this.options.agent.changeProfile(mainSessionId(botId), profile);
+            return changed.ok ? null : changed.code;
+        });
+    }
+
+    /** 新岗位写进记录之后：重判能不能用。已持有的重读快照，不可用的重新持有。还没有主对话的不建。 */
+    async profileSwitched(bot: BotRecord): Promise<void> {
+        this.#profiles.set(bot.id, bot.profile);
+        if (this.#sealed) return;
+        await this.#enqueue(bot.id, async () => {
+            if (this.#sealed || this.#retired.has(bot.id)) return;
+            const held = this.#holds.get(bot.id);
+            if (held !== undefined) await this.#recheck(this.#latest(bot), held.hold);
+            else if (this.state(bot.id).state === "unavailable") await this.#ensure(this.#latest(bot), false);
+        });
     }
 
     #enqueue<T>(botId: string, step: () => Promise<T>): Promise<T> {
@@ -185,7 +224,7 @@ export class MainConversations {
         return this.#enqueue(bot.id, async () => {
             if (this.#retired.has(bot.id)) return null;
             if (!this.#holds.has(bot.id) && this.state(bot.id).state !== "unavailable") return null;
-            return this.#ensure(bot, false);
+            return this.#ensure(this.#latest(bot), false);
         });
     }
 
@@ -216,7 +255,8 @@ export class MainConversations {
                 const owner = header.value.owner;
                 if (owner?.plugin !== BOTS_PLUGIN || owner.id !== bot.id) return this.#fail(bot, {ok: false, code: "owner-mismatch"});
                 if (!recheck) this.#set(bot.id, {state: "opening"});
-                return this.#hold(bot, create);
+                // 补只有会话头的日志要按会话头里的 Profile 建：换过岗位之后它与记录不同，内核比对不上。
+                return this.#hold(bot, create ? header.value.profile : null);
             }
             if (header.code !== "session-not-found") return this.#fail(bot, failure(header));
             if (!create) {
@@ -229,7 +269,7 @@ export class MainConversations {
             // 别处刚建了：回去读会话头，按归属判断。
             if (!created.ok && created.code === "session-exists") continue;
             if (!created.ok) return this.#createFailed(bot, created);
-            return this.#hold(bot, false);
+            return this.#hold(bot, null);
         }
     }
 
@@ -263,18 +303,19 @@ export class MainConversations {
     }
 
     /**
-     * `repair`：持有得 `session-incomplete`（日志只有会话头）时可以按 bot 记录建一次去补（main-conversation.md 输出 9）。只有
+     * `repair`：持有得 `session-incomplete`（日志只有会话头）时可以按这个 Profile 建一次去补（main-conversation.md 输出 9）。只有
      * `ensureMain` 给；后台任务与补过一次之后都不给，所以至多建一次，补不上就交回那个码。
      */
-    async #hold(bot: BotRecord, repair: boolean): Promise<EnsureResult> {
+    async #hold(bot: BotRecord, repair: string | null): Promise<EnsureResult> {
         const sessionId = mainSessionId(bot.id);
         if (this.#sealed) throw new BotsStopping();
         const held = await this.options.agent.hold(sessionId);
-        if (!held.ok && held.code === "session-incomplete" && repair) {
-            // 内核比对会话头：与 bot 记录对上就补成完整的会话，对不上得 session-incomplete、文件不动。
-            const created = await this.options.agent.create({profile: bot.profile, id: sessionId, owner: {id: bot.id}});
-            if (!created.ok) return this.#createFailed(bot, created);
-            return this.#hold(bot, false);
+        if (!held.ok && held.code === "session-incomplete" && repair !== null) {
+            // 内核比对会话头：对上就补成完整的会话，对不上得 session-incomplete、文件不动。
+            const created = await this.options.agent.create({profile: repair, id: sessionId, owner: {id: bot.id}});
+            // 会话头里是换掉之前的岗位、它又已经没有了：现在的岗位没问题，说不得它不能用，照旧报补不上。
+            if (!created.ok) return repair === bot.profile ? this.#createFailed(bot, created) : this.#fail(bot, failure(held));
+            return this.#hold(bot, null);
         }
         if (!held.ok) {
             if (held.code === "session-busy" && !this.#sealed) {
@@ -301,18 +342,18 @@ export class MainConversations {
         const session = this.options.agent.session(sessionId);
         const unsubscribe = session.subscribe((frame) => {
             if (frame.type !== "diagnostic" || !RECHECK_DIAGNOSTICS.has(frame.diagnostic.code)) return;
-            void this.#enqueue(bot.id, () => this.#recheck(bot, held.value)).catch((error: unknown) => {
+            void this.#enqueue(bot.id, () => this.#recheck(this.#latest(bot), held.value)).catch((error: unknown) => {
                 this.options.report("warn", "main-recheck-failed", `重判 bot ${bot.id} 能不能用时出错：${error instanceof Error ? error.message : String(error)}`, {bot: bot.id});
             });
         });
-        const read = await readSnapshot(session);
+        const {read, refused} = await this.#aligned(bot, session);
         if (this.#sealed) {
             unsubscribe();
             held.value.release();
             throw new BotsStopping();
         }
         const snapshot = this.#readable(bot, read);
-        const reason = readOnlyReason(bot, snapshot?.readOnly ?? null);
+        const reason = refused ?? readOnlyReason(bot, snapshot?.readOnly ?? null);
         if (reason !== null) {
             unsubscribe();
             held.value.release();
@@ -328,10 +369,26 @@ export class MainConversations {
     /** 持有中收到诊断帧之后（排在链上）：还是同一份持有才重读快照再判；读不到快照时不动（写诊断）。 */
     async #recheck(bot: BotRecord, hold: SessionHold): Promise<void> {
         if (this.#sealed || this.#holds.get(bot.id)?.hold !== hold) return;
-        const read = await readSnapshot(this.options.agent.session(mainSessionId(bot.id)));
+        const {read, refused} = await this.#aligned(bot, this.options.agent.session(mainSessionId(bot.id)));
         if (this.#sealed || this.#holds.get(bot.id)?.hold !== hold) return;
-        const reason = readOnlyReason(bot, this.#readable(bot, read)?.readOnly ?? null);
+        const reason = refused ?? readOnlyReason(bot, this.#readable(bot, read)?.readOnly ?? null);
         if (reason !== null) this.#unavailable(bot, reason);
+    }
+
+    /**
+     * 读快照；会话用的 Profile 与 bot 记录不同（换岗位之后没跟上、以前的版本换过）时先换成记录里的，再读一次（输出 11）。记录里的
+     * Profile 解析不到或装不起来时 `refused` 是不可用的原因。别的失败（正在跑、日志写不进去）写诊断、照会话现在的样子判，下次持有再换。
+     */
+    async #aligned(bot: BotRecord, session: MainSession): Promise<{readonly read: SnapshotRead; readonly refused: BotUnavailable | null}> {
+        const read = await readSnapshot(session);
+        if (this.#sealed || !read.ok || read.value.profile.id === bot.profile) return {read, refused: null};
+        const changed = await this.options.agent.changeProfile(mainSessionId(bot.id), bot.profile);
+        if (this.#sealed) return {read, refused: null};
+        if (changed.ok) return {read: await readSnapshot(session), refused: null};
+        if (changed.code === "unknown-profile") return {read, refused: {code: "unknown-profile", profile: bot.profile}};
+        if (changed.code === "profile-invalid" || changed.code === "dependency-missing" || changed.code === "dependency-cycle") return {read, refused: {code: "profile-invalid", profile: bot.profile}};
+        this.options.report("warn", "main-profile-not-switched", `the main chat of bot ${bot.id} still uses ${read.value.profile.id} instead of ${bot.profile}: ${changed.code}`, {bot: bot.id, code: changed.code});
+        return {read, refused: null};
     }
 
     /**

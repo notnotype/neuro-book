@@ -52,11 +52,16 @@
         "unknownPreset": "this preset isn't available right now",
         "createFailed": "couldn't set up the bot's files",
         "lastBot": "keep at least one bot",
-        "abort": "couldn't stop the current turn"
+        "abort": "couldn't stop the current turn",
+        "busy": "a conversation is replying or waiting for you; try again when it stops",
+        "profileUnavailable": "this role isn't available right now",
+        "switchFailed": "the main conversation couldn't switch; try again later"
     },
     "main": {
         "profile": "Role",
         "openProfile": "See this profile",
+        "profileFailed": "Role not changed: {{reason}}",
+        "profileLoading": "Reading roles…",
         "approval": "When it wants to edit",
         "approvalSubject": "When it wants to edit",
         "loading": "Opening the main conversation",

@@ -117,9 +117,11 @@ function undo(): void {
     focusBody();
 }
 /** 只把这一章作为引用放进写作搭子的输入框，说什么、发不发由作者决定。 */
+/** 写好的要求跟着引用一起交过去；选区菜单直接转交时没有要求。 */
 function toCompanion(): void {
+    const typed = phase.value === "idle" ? "" : instruction.value.trim();
     session.close();
-    if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address]});
+    if (props.address !== null) props.menus.execute(HANDOFF_COMMAND, {addresses: [props.address], ...(typed === "" ? {} : {text: typed})});
 }
 function openSettings(reason: InlineFailure): void {
     props.menus.execute(OPEN_SETTINGS_COMMAND, {section: reason === "unconfigured" ? ROLES_SECTION : PROVIDERS_SECTION});

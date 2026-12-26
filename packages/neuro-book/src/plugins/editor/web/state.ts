@@ -29,6 +29,8 @@ export const editorState = definePublicState("nbook.editor", {
     // （docs/specs/workbench/files-explorer.md）。地址取标签的，文档还没读到也有。
     ready: {type: "boolean", unready: false, reason: editorText("state.ready.reason")},
     activeDocument: {type: "string", unready: ""},
+    // 活动控件有查找框，且焦点不在自己管 Ctrl+F 的地方（设置窗口、节拍画布）：那里的快捷键不该被正文抢走。
+    canFind: {type: "boolean", unready: false, reason: editorText("state.canFind.reason")},
     // 活动标签有文本文档（字数要它）；与 `active` 分开：图片这类字节标签是活动的编辑器，但没有正文（输出 41）。
     hasDocument: {type: "boolean", unready: false, reason: editorText("state.hasDocument.reason")},
     // 活动标签的编辑器 id（输出 36）；页面或空组为空串。
@@ -100,6 +102,7 @@ export function editorStateValues(area: Readonly<ShallowRef<EditorArea | null>>,
         ready: computed(() => area.value !== null),
         // 页面标签（欢迎页这类）不是文件，没有可揭示的地址。
         activeDocument: computed(() => fileTab.value?.address ?? ""),
+        canFind: computed(() => fileTab.value !== null && handle.value?.find !== undefined && area.value?.findElsewhere.value !== true),
         hasDocument: computed(() => document.value !== null),
         activeEditor: computed(() => fileTab.value?.editor ?? ""),
         activePageType: computed(() => (pageTab.value === null ? "" : (pageIdOf(pageTab.value.address) ?? ""))),

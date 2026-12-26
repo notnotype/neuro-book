@@ -93,9 +93,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "format.today": {"zh-CN": "今天 {count} 字", "en-US": "{count} today"},
     "format.todayAt": {"zh-CN": "今天 {time}", "en-US": "Today {time}"},
     "format.yesterdayAt": {"zh-CN": "昨天 {time}", "en-US": "Yesterday {time}"},
-    "welcome.chapterName": {"zh-CN": "新章节", "en-US": "New Chapter"},
     "welcome.createFailed": {"zh-CN": "新建章节失败：{reason}", "en-US": "Could not create a chapter: {reason}"},
-    "welcome.openFailed": {"zh-CN": "建好了 {name}，但打不开：{reason}", "en-US": "Created {name}, but could not open it: {reason}"},
     "bookCard.more": {"zh-CN": "更多操作", "en-US": "More Actions"},
     "bookCard.openNewWindow": {"zh-CN": "在新窗口打开", "en-US": "Open in New Window"},
     "bookCard.edit": {"zh-CN": "编辑信息", "en-US": "Edit Info"},
@@ -212,6 +210,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "worksSettings.change": {"zh-CN": "更改…", "en-US": "Change…"},
     "worksSettings.defaultMark": {"zh-CN": "（缺省）", "en-US": " (default)"},
     "worksSettings.defaultUnknown": {"zh-CN": "取不到缺省目录", "en-US": "Could not read the default folder"},
+    "pathPicker.insideStateRoot": {"zh-CN": "这里是 NeuroBook 存自己数据的地方，放不了作品，换一个目录", "en-US": "NeuroBook keeps its own data here, so books can't go in it. Pick another folder"},
+    "worksSettings.insideStateRoot": {"zh-CN": "这个目录里存着 NeuroBook 自己的数据，放不了作品，点“更改…”换一个", "en-US": "NeuroBook keeps its own data in this folder, so books can't go in it. Choose another with “Change…”"},
     "worksSettings.startupNotSavedTitle": {"zh-CN": "启动时打开没有记住", "en-US": "Startup choice not saved"},
     "worksSettings.startupNotSaved": {"zh-CN": "启动时打开没有写进设置：{reason}", "en-US": "The startup choice was not written to settings: {reason}"},
 };

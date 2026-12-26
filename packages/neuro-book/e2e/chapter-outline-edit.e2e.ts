@@ -140,7 +140,7 @@ test("改名：F2 就地改；写不进文件名的字符说明原因；没保�
     await expect(nameInput(page)).toHaveValue("旧账");
     await nameInput(page).fill("新账/旧账");
     await page.keyboard.press("Enter");
-    await expect(outline(page).locator("[data-outline-name-error]")).toHaveText("章名里不能有 \\ / : * ? \" < > |");
+    await expect(outline(page).locator("[data-outline-name-error]")).toHaveText("名字里不能有 \\ / : * ? \" < > |");
     await nameInput(page).fill("新账");
     await page.keyboard.press("Enter");
     await expect(nameInput(page)).toHaveCount(0);
@@ -216,6 +216,9 @@ test("删除：有正文的章不删并写原因；删掉开着的空章，标�
     await open(page);
     await chapter(page, "5").click();
     await expect(activeTab(page)).toHaveText("归途");
+    // 点开一章焦点就去正文；再点一下，它已经是当前章，焦点留在目录，Delete 归目录管。
+    await expect(page.locator("[data-editor-group-active] [data-editor-prose]")).toBeFocused();
+    await chapter(page, "5").click();
     await page.keyboard.press("Delete");
     await expect(page.locator("[data-notification-stack]")).toContainText("这一章已有正文");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);

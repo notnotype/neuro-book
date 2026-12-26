@@ -84,7 +84,7 @@
         "changed": "{{count}} changed",
         "changedBook": "{{count}} set for this book",
         "resetAll": "Reset All",
-        "sharedPlace": "Nothing on this page can be set per book; all books share it.",
+        "sharedPlace": "The settings on this page are shared by all books and cannot be changed for one book.",
         "projectOnlyPlace": "This page can only be set for a book.",
         "toEverywhere": "Change for All Books",
         "toBook": "Change for “{{title}}”",

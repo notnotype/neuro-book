@@ -5834,6 +5834,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 
 <template>
     <div
+        data-own-find
         ref="rootRef"
         class="bn"
         :class="{'is-narrow': narrow, 'is-embedded': props.embedded, 'is-compact-head': props.compactHead}"

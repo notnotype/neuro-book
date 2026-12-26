@@ -9,12 +9,14 @@ import type {CommandImplementation, CommandResult, CommandService, WrittenComman
 import {OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 
-import {CANON_OPEN_CHAPTER_COMMAND, OPEN_ENTRY_COMMAND} from "../shared/contracts";
+import {CANON_NEW_CHAPTER_COMMAND, CANON_OPEN_CHAPTER_COMMAND, OPEN_ENTRY_COMMAND} from "../shared/contracts";
 import {canonText} from "../shared/text";
 
 export {CANON_OPEN_CHAPTER_COMMAND, OPEN_ENTRY_COMMAND};
 export const OPEN_RECEIPT_COMMAND = "nbook.canon.open-receipt";
 export const OPEN_CHANGE_COMMAND = "nbook.canon.open-change";
+/** 新建一章并打开它：命令面板、欢迎页的主按钮用同一条，都走章节目录的写入（bookshelf.md 输出 19）。 */
+export const NEW_CHAPTER_COMMAND = CANON_NEW_CHAPTER_COMMAND;
 export const NEW_ENTRY_COMMAND = "nbook.canon.new-entry";
 export const SHOW_PENDING_COMMAND = "nbook.canon.show-pending";
 export const SHOW_REVISIONS_COMMAND = "nbook.canon.show-revisions";
@@ -45,6 +47,8 @@ export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandD
     [CANON_OPEN_CHAPTER_COMMAND]: {category: canonText("commands.category"), description: "Open a chapter's binder text file in the editor by chapter id; returns {opened: false, reason: 'no-file'} when no file matches.", args: CHAPTER_ARGS, effect: "read"},
     [OPEN_RECEIPT_COMMAND]: {category: canonText("commands.category"), description: "Open the receipt page of one world revision by its id: what it changed, what followed from it, and a way to revert it.", args: OPEN_RECEIPT_ARGS, effect: "read"},
     [OPEN_CHANGE_COMMAND]: {category: canonText("commands.category"), description: "Open the detail page of one story change by its id: its text, placement, quotes, involved entries and each change it makes.", args: ID_ARGS, effect: "read"},
+    // 新的一章接在最后一卷后面，用缺省的名字；不给 Agent（它经世界服务与文件工具写章节）。
+    [NEW_CHAPTER_COMMAND]: {category: canonText("commands.chapterCategory"), description: "Create an empty chapter at the end of the last volume and open it in the editor.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
     // 只打开对话框，写入在作者确认以后；不给 Agent（它新建条目走世界服务的写入）。
     [NEW_ENTRY_COMMAND]: {category: canonText("commands.category"), description: "Show the Lore view and open the new-entry dialog, optionally under a parent entry.", args: NEW_ENTRY_ARGS, effect: "read", expose: {agent: "never"}},
     // 两个视图是给人看的，改的是布局（同后台任务的 `nbook.tasks.show`）；Agent 读待处理与修订走世界服务。
@@ -58,7 +62,7 @@ export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandD
  * `commands` 为 null 时（窗口里没有命令服务，只在只装世界客户端的测试窗口里）命令照样登记，执行得到 `unavailable`：声明了的
  * 贡献必须交实现。
  */
-export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>; readonly openChapter?: (chapter: string) => Promise<boolean>}): Record<string, CommandImplementation> {
+export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>; readonly openChapter?: (chapter: string) => Promise<boolean>; readonly newChapter?: () => Promise<CommandResult<unknown>>}): Record<string, CommandImplementation> {
     const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
     return {
         [OPEN_ENTRY_COMMAND]: {
@@ -76,6 +80,9 @@ export function canonCommands(commands: Pick<CommandService, "execute"> | null, 
         },
         [OPEN_CHANGE_COMMAND]: {
             run: async (args): Promise<CommandResult<unknown>> => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: CHANGE_PAGE, arg: (args as {id: string}).id})),
+        },
+        [NEW_CHAPTER_COMMAND]: {
+            run: () => actions.newChapter?.() ?? Promise.resolve(missing),
         },
         [NEW_ENTRY_COMMAND]: {
             run: async (args): Promise<CommandResult<unknown>> => {

@@ -37,6 +37,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import type {MarginSheetSource} from "../margin-sheets";
+import {AGENT_CONVERSATION_CONTAINER} from "../state/scene-projection";
 import {sceneAuxFloat, sceneAuxView, sceneMarginSheet} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
@@ -73,6 +74,7 @@ import WorkbenchFloatRailHandle from "./WorkbenchFloatRailHandle.vue";
 import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchToolStrip.vue";
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
+import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
 import {SWITCH_APPEARANCE_COMMAND} from "../commands/theme-commands";
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
@@ -142,6 +144,8 @@ const catalog = computed(() => state.value.catalog);
 
 const workbenchMode = computed<WorkbenchMode | undefined>(() => props.scenes?.state.mode);
 const activeScene = computed(() => props.scenes?.state.activeScene ?? null);
+/** 右栏此刻是主舞台的那个场景（Agent 景）；IDE 模式与别的场景里为 null。 */
+const stageScene = computed(() => (workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage" ? activeScene.value : null));
 const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.scenes?.state.scenes ?? []).map((entry) => ({
     id: entry.id,
     title: text(entry.declaration.title),
@@ -408,7 +412,7 @@ const instances = useViewInstances({
     requestRail: (viewId, expanded) => requestViewRail(viewId, expanded),
     // 主舞台的场景（Agent 景）里，右栏的视图就是舞台本身。
     stage: (viewId) => {
-        if (workbenchMode.value !== "scene" || activeScene.value?.declaration.agentMode !== "stage") return false;
+        if (stageScene.value === null) return false;
         const panel = panelOfView(viewId);
         return panel !== null && regionOf(doc.value, panel) === "auxiliarybar";
     },
@@ -443,10 +447,16 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     // 借着常驻视图段（输出 50）：收起已经是收着的；展开等于一次写入里切到它的容器并展开，不走切换容器的原地滚动。
     if (rail.guestContainer !== undefined) {
         if (!expanded) return "done";
+        // 主舞台上换看着别的视图：回到消息视图只改场景的临时状态。
+        if (stageScene.value !== null) {
+            props.scenes?.actions.setAgentRailCollapsed(false);
+            props.scenes?.actions.showStageContainer(stageScene.value.id, null);
+            return state.value.rail?.expanded === true ? "done" : "too-narrow";
+        }
         const result = props.layout.actions.requestGuestRailExpanded(rail.guestContainer);
         return result.ok ? result.result : "revoked";
     }
-    if (props.scenes !== undefined && workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage") {
+    if (props.scenes !== undefined && stageScene.value !== null) {
         props.scenes.actions.setAgentRailCollapsed(!expanded);
     }
     const result = props.layout.actions.requestRailExpanded(rail.container, expanded);
@@ -1031,8 +1041,9 @@ const slides = shallowRef<Readonly<Record<PanelName, number>>>({sidebar: 0, auxi
  * 没呈现出来的（放不下收走的）由网格忽略；入口条叶前后都在，不在交换里，所以它和卡片顶上那一行不动。右栏两个容器的右轨宽度不同时不给交换。
  */
 function prepareRegionSwap(region: PanelName, next: string): void {
-    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。
-    const entries = regionEntries(doc.value, region, catalog.value, state.value.containers);
+    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。主舞台的当前容器只在场景的投影里。
+    const committed = region === "auxiliarybar" && stageScene.value !== null ? effectiveDoc.value : doc.value;
+    const entries = regionEntries(committed, region, catalog.value, state.value.containers);
     const current = entries.find((entry) => entry.current)?.id;
     const maximized = state.value.maximized;
     if (current === undefined || current === next || !regionShowing(region) || (maximized !== null && regionOf(doc.value, maximized) === region)) return;
@@ -1059,6 +1070,12 @@ function selectRegionEntry(region: PanelName, container: string): void {
     const overlay = state.value.overlayPanel;
     if (overlay !== null && doc.value.panels[overlay]?.container === container) {
         run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: overlay});
+        return;
+    }
+    // 右栏是主舞台时换看另一个视图只改场景的临时状态，IDE 模式右栏停在哪不变；舞台一直在，点当前的入口不收起。
+    if (region === "auxiliarybar" && stageScene.value !== null && props.scenes !== undefined) {
+        prepareRegionSwap(region, container);
+        props.scenes.actions.showStageContainer(stageScene.value.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
         return;
     }
     const intent = regionEntryIntent(doc.value, region, container, {regionVisible: regionShowing(region)});
@@ -1155,6 +1172,12 @@ const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** “回到书架”的命令 id（同上）：命令在目录里时标题栏才画回书架的入口。 */
 const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";
 const shelfTitle = computed(() => props.chrome?.commandTitle(BACK_TO_SHELF_COMMAND, resolver) ?? null);
+
+/** 场景模式没有活动栏，设置的入口画在标题栏里；执行的命令与读的公开键同 IDE 模式活动栏的齿轮、书架右上角的齿轮。 */
+const settingsEntry = computed(() => {
+    if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
+    return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true};
+});
 
 const titleMenus = computed(() => props.chrome?.menus(resolver) ?? []);
 const panelVisible = computed(() => props.layout.actions.partVisible("panel"));
@@ -1461,11 +1484,13 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-actions="sceneActions"
                     :scene-sidebar="sceneSidebarState"
                     :appearance="appearance"
+                    :settings="settingsEntry"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
                     @open-project="run(OPEN_PROJECT_COMMAND)"
                     @back-to-shelf="run(BACK_TO_SHELF_COMMAND)"
+                    @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"
                     @run-item="(id) => chrome?.runItem(id)"
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"

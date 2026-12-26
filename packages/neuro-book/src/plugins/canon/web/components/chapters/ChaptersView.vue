@@ -354,7 +354,8 @@ const headAt = computed(() => {
             </Teleport>
             <span class="flex-1"></span>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                <template v-if="props.status === 'ready'">
+                <!-- 空书也留着“新建”：可以先建卷。 -->
+                <template v-if="props.status === 'ready' || props.status === 'empty'">
                     <IconButton
                         v-if="editing.editable.value"
                         size="xs"
@@ -367,6 +368,8 @@ const headAt = computed(() => {
                         data-chapters-create
                         @click="toggleCreate"
                     />
+                </template>
+                <template v-if="props.status === 'ready'">
                     <IconButton
                         size="xs"
                         icon-class="i-lucide-text"

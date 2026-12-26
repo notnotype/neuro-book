@@ -504,6 +504,36 @@ describe("在线目录", () => {
         expect(sources.catalog).toMatchObject({etag: '"v1"'});
     });
 
+    it("名单服务把地址转到自己的另一个地址：跟过去取，之后的条件请求照样得 304；转到别的站点、转个没完都不跟", async () => {
+        const seen: string[] = [];
+        let mode: "own" | "away" | "loop" = "own";
+        const server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => {
+            const {pathname} = new URL(request.url);
+            seen.push(pathname);
+            if (mode === "loop") return new Response(null, {status: 302, headers: {location: "/again"}});
+            if (pathname === "/models") return new Response(null, {status: 302, headers: {location: mode === "own" ? "/cdn/file" : `http://localhost:${String(server.port)}/stolen`}});
+            return request.headers.get("if-none-match") === '"cdn"' ? new Response(null, {status: 304}) : new Response(JSON.stringify(payload), {headers: {etag: '"cdn"'}});
+        }});
+        cleanup.push(() => server.stop(true));
+        const world = await start({config: memoryModelsConfig({autoUpdate: false}), catalogUrl: `http://127.0.0.1:${String(server.port)}/models`});
+        const refresh = async () => {
+            seen.length = 0;
+            expect(await world.call("refreshCatalog", {})).toEqual({ok: true, value: null});
+            await world.until((snapshot) => !snapshot.catalog.refreshing);
+            return world.core.service.snapshot().catalog;
+        };
+        expect(await refresh()).toMatchObject({modelCount: 1, error: null});
+        expect(await refresh()).toMatchObject({modelCount: 1, error: null});
+        expect(seen).toEqual(["/models", "/cdn/file"]);
+        mode = "away";
+        expect((await refresh()).error).toMatchObject({reason: "bad-response"});
+        expect(seen).toEqual(["/models"]);
+        mode = "loop";
+        expect(await refresh()).toMatchObject({modelCount: 1, error: {reason: "bad-response"}});
+        expect(seen).toHaveLength(4);
+        await world.close();
+    });
+
     it("现在更新（refreshCatalog）：自动更新关着也受理，快照的 catalog 写出在取、确认时间与模型数；失败写原因，成功后清掉；关掉在线目录时 catalog-disabled", async () => {
         let fail = true;
         const server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: () => (fail ? new Response("down", {status: 503}) : new Response(JSON.stringify(payload), {headers: {etag: '"v2"'}}))});

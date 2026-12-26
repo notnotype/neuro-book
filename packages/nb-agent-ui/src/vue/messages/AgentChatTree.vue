@@ -192,10 +192,33 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                 <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.open}" aria-hidden="true" />
             </button>
             <Collapsible :open="props.tree.files.open">
-                <button v-for="file in (['persona', 'memory'] as const)" :key="file" type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :data-tree-file="file" @click="emit('action', {type: 'files.open', file})">
-                    <span :class="file === 'persona' ? 'i-lucide-file-text' : 'i-lucide-folder'" class="acv-tree__icon" aria-hidden="true" />
-                    <span class="acv-tree__title">{{ t(`messages.tree.${file}`) }}</span>
+                <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" data-tree-file="persona" @click="emit('action', {type: 'files.open', file: 'persona'})">
+                    <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
+                    <span class="acv-tree__title">{{ t("messages.tree.persona") }}</span>
                 </button>
+                <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.memory.open" data-tree-file="memory" @click="emit('action', {type: 'memory.toggle', open: !props.tree.files.memory.open})">
+                    <span :class="props.tree.files.memory.open ? 'i-lucide-folder-open' : 'i-lucide-folder'" class="acv-tree__icon" aria-hidden="true" />
+                    <span class="acv-tree__title">{{ t("messages.tree.memory") }}</span>
+                    <span class="i-lucide-chevron-right acv-tree__icon acv-tree__turn" :class="{'is-open': props.tree.files.memory.open}" aria-hidden="true" />
+                </button>
+                <Collapsible :open="props.tree.files.memory.open">
+                    <p v-if="props.tree.files.memory.state.kind === 'loading'" class="acv-tree__note acv-tree__note--memory" data-tree-memory-loading>{{ t("messages.loading") }}</p>
+                    <p v-else-if="props.tree.files.memory.state.kind === 'failed'" class="acv-tree__note acv-tree__note--memory acv-tree__note--failed" role="alert" data-tree-memory-failed>
+                        <span>{{ props.tree.files.memory.state.message }}</span>
+                        <Button size="sm" variant="secondary" @click="emit('action', {type: 'memory.retry'})">{{ t("messages.retry") }}</Button>
+                    </p>
+                    <template v-else>
+                        <p v-if="props.tree.files.memory.state.files.length === 0" class="acv-tree__note acv-tree__note--memory" data-tree-memory-empty>{{ t("messages.tree.memoryEmpty") }}</p>
+                        <button v-for="path in props.tree.files.memory.state.files" :key="path" type="button" class="acv-tree__row acv-tree__row--memory nb-ui-focus-ring-inset" :title="path" :data-tree-memory="path" @click="emit('action', {type: 'memory.open', path})">
+                            <span class="i-lucide-file-text acv-tree__icon" aria-hidden="true" />
+                            <span class="acv-tree__title">{{ path }}</span>
+                        </button>
+                    </template>
+                    <button type="button" class="acv-tree__row acv-tree__row--memory acv-tree__row--quiet nb-ui-focus-ring-inset" data-tree-memory-reveal @click="emit('action', {type: 'files.open', file: 'memory'})">
+                        <span class="i-lucide-folder-tree acv-tree__icon" aria-hidden="true" />
+                        <span class="acv-tree__title">{{ t("messages.tree.memoryReveal") }}</span>
+                    </button>
+                </Collapsible>
             </Collapsible>
         </template>
         <AlertDialog
@@ -280,6 +303,10 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__row--work {
     padding-inline-start: 40px;
+}
+
+.acv-tree__row--memory {
+    padding-inline-start: 60px;
 }
 
 /* 直接排在竖着的一列里：不让 `flex: 1` 改掉高度。 */
@@ -447,6 +474,10 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     margin: 0;
     padding: 4px 8px 4px 20px;
     color: var(--text-muted);
+}
+
+.acv-tree__note--memory {
+    padding-inline-start: 60px;
 }
 
 .acv-tree__note--failed {

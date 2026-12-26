@@ -4,6 +4,7 @@
         "tabsLabel": "打开的编辑器",
         "moreActions": "更多操作",
         "loading": "正在读取…",
+        "earlyTyping": "正文正在打开，现在敲的字会接到正文里",
         "dismiss": "关闭提示"
     },
     "tab": {
@@ -32,8 +33,11 @@
         "commands": "显示所有命令",
         "newFile": "新建文件",
         "newFileWhere": "资源管理器标题行的“新建文件”",
+        "newChapter": "新建章节",
+        "newChapterWhere": "章节目录标题行的“+”",
         "welcome": "打开欢迎页",
-        "welcomeWhere": "帮助 › 欢迎"
+        "welcomeWhere": "帮助 › 欢迎",
+        "welcomeInScene": "作品菜单 › 帮助 › 欢迎"
     },
     "page": {
         "missing": "这个页面已经不在了：贡献它的插件停止了",
@@ -374,6 +378,12 @@
                 "redo": {
                     "title": "重做"
                 },
+                "find": {
+                    "title": "查找"
+                },
+                "replace": {
+                    "title": "替换"
+                },
                 "bold": {
                     "title": "粗体"
                 },
@@ -513,7 +523,7 @@
             "reason": "活动标签没有面包屑"
         },
         "active": {
-            "reason": "没有活动的编辑器"
+            "reason": "当前没有打开着的文件"
         },
         "writable": {
             "reason": "活动的编辑器是只读的"
@@ -547,6 +557,9 @@
         },
         "hasComments": {
             "reason": "当前编辑器没有批注页边"
+        },
+        "canFind": {
+            "reason": "当前标签没有可以查找的正文"
         },
         "canFormat": {
             "reason": "光标所在的地方不能加格式"
@@ -664,6 +677,7 @@
         "clipboardFailed": "没能写进剪贴板",
         "undoUnsupported": "当前编辑器不支持撤销",
         "redoUnsupported": "当前编辑器不支持重做",
+        "findUnsupported": "当前编辑器不支持查找",
         "noPage": "没有页面 {{id}}，或贡献它的插件还没就绪",
         "pageArgRequired": "页面 {{id}} 要带参数才能打开",
         "pageArgUnexpected": "页面 {{id}} 不带参数",

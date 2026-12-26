@@ -13,9 +13,11 @@ import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 
-import {CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/canon/shared/contracts";
+import {BINDER_DIR, CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/canon/shared/contracts";
+import {projectFilesContract, workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
+import {clockKey} from "nbook/shared/host";
 import {currentProjectKey} from "nbook/shared/projects";
 
 import {isPositionFailure} from "../core/change-index";
@@ -48,6 +50,7 @@ import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSna
 import {remoteCheckModels} from "./check-models";
 import {createChecks, writeBackDependencies} from "./checks";
 import {BinderManager} from "./binder";
+import {followBinderFiles} from "./binder-follow";
 import {PlacementStore, remoteBeatsPlacement} from "./placement";
 import {PlotStore, type ChapterTable} from "./store";
 
@@ -200,7 +203,7 @@ export const plotProjectPlugin: PluginDefinition = {
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
-        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}],
+        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}, {key: clockKey}, {key: workspaceFilesKey, required: false}],
         remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
@@ -212,7 +215,22 @@ export const plotProjectPlugin: PluginDefinition = {
             const storage = context.services.require(storageKey);
             const store = new PlotStore(storage, warn);
             const placementStore = new PlacementStore(storage, warn);
-            const binderManager = new BinderManager(currentProject.root, canon, warn);
+            const files = await context.services.resolve(workspaceFilesKey);
+            const workspaceFiles = files.status === "resolved" ? files.instance : null;
+            const binderManager = new BinderManager(currentProject.root, canon, warn, workspaceFiles === null ? undefined : async (from, to) => {
+                const renamed = await workspaceFiles.rename(`project://${BINDER_DIR}/${from}`, to.slice(to.lastIndexOf("/") + 1));
+                if (!renamed.ok) warn("plot.binder.rename-refused", `${renamed.code}: ${renamed.detail}`);
+                return renamed.ok;
+            });
+            if (workspaceFiles !== null) {
+                followBinderFiles({
+                    changes: context.remote.use(projectFilesContract).events.changes,
+                    clock: context.services.require(clockKey),
+                    manager: binderManager,
+                    signal: context.signal,
+                    warn,
+                });
+            }
             const instructions = store.table<InstructionSnapshot>({key: "plot-instruction", shape: 1, schema: InstructionSnapshotSchema});
             const selfReports = store.table<SelfReport>({key: "plot-self-report", shape: 1, schema: SelfReportSchema});
             const records = store.table<CheckRecord>({key: "plot-check", shape: 2, schema: CheckRecordSchema});

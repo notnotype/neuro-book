@@ -86,6 +86,14 @@
         "redraft": "Another version",
         "draft": "Sketch this for me",
         "failed": "Lyra could not answer this time",
+        "failure": {
+            "auth": "The model service rejected the API key, so Lyra could not answer. Try another key",
+            "quota": "The model service is out of quota, so Lyra could not answer",
+            "rateLimit": "The model service is busy, so Lyra could not answer. Try again in a moment",
+            "network": "The model service could not be reached, so Lyra could not answer"
+        },
+        "fix": "Change the key",
+        "checkModels": "Check model settings",
         "retry": "Try again",
         "missing": "Connect a model to co-create with Lyra live",
         "configure": "Connect a model",

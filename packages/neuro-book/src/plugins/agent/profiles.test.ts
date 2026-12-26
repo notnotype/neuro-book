@@ -234,7 +234,7 @@ describe("用户级 Profile", () => {
         expect(builtin.filter((entry) => !hasBuiltinToolSummary(entry.id))).toEqual([]);
     });
 
-    test("输出 18：新建一次写成，骨架打包成功；不出现空文件的中间状态；同名不覆盖、名字不合规则被拒", async () => {
+    test("输出 18：新建一次写成，骨架打包成功；不出现空文件的中间状态；同名不覆盖、空的与太长的名字被拒", async () => {
         const {w, directory} = await world({});
         const {client} = await w.window("create");
         const seen: string[] = [];
@@ -260,10 +260,30 @@ describe("用户级 Profile", () => {
         const again = await client.createUserProfile({name: "lore-check", ...texts});
         expect(again).toMatchObject({ok: false, code: "exists"});
         expect(await Bun.file(join(directory, "lore-check.profile.tsx")).text()).toBe(edited);
-        for (const name of ["Bad", "a/b", "../x", "-x", "x-", "a--b", "中文"]) {
+        for (const name of [" ", "两\n行", "长".repeat(41)]) {
             expect(await client.createUserProfile({name, ...texts})).toMatchObject({ok: false, code: "invalid-name"});
         }
         subscription.value.release();
+    });
+
+    test("输出 18：名字给人看，可以是中文；文件名取拼音，只留小写字母、数字与连字符，占着的往后加序号；别的岗位（内置的也算）用着的名字得 exists", async () => {
+        const {w, directory} = await world({});
+        const {client} = await w.window("titles");
+        const create = async (name: string) => {
+            const made = await client.createUserProfile({name, description: "", system: "你是校对员。"});
+            return made.ok ? made.value.key : made.code;
+        };
+        expect(await create("  校对员 ")).toBe("user.jiao-dui-yuan");
+        expect(await create("校对员")).toBe("exists");
+        expect(await create("叫对院")).toBe("user.jiao-dui-yuan-2");
+        expect(await create("../绿 A/B 审稿!")).toBe("user.lu-a-b-shen-gao");
+        expect(await create("✨")).toBe("user.role");
+        const builtin = w.service.profiles().find((profile) => profile.source !== "user")!;
+        expect(await create(builtin.name)).toBe("exists");
+        expect(w.service.profiles().filter((profile) => profile.source === "user").map((profile) => [profile.key, profile.name, profile.status])).toEqual([
+            ["user.jiao-dui-yuan", "校对员", "ok"], ["user.jiao-dui-yuan-2", "叫对院", "ok"], ["user.lu-a-b-shen-gao", "../绿 A/B 审稿!", "ok"], ["user.role", "✨", "ok"],
+        ]);
+        expect((await readdir(directory)).sort()).toEqual(["jiao-dui-yuan-2.profile.tsx", "jiao-dui-yuan.profile.tsx", "lu-a-b-shen-gao.profile.tsx", "role.profile.tsx"]);
     });
 
     test("输出 18：同时新建同名只有一个成功，文件是成功的那个的内容，不留临时文件", async () => {

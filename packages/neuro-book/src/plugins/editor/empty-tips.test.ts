@@ -57,7 +57,7 @@ function commandsOf(canCreate: ReturnType<typeof ref<boolean>>, welcome: boolean
         effect: "read" as const,
         ...extra,
     });
-    const ids = ["nbook.quick-open.open-commands", "nbook.files.new-file", ...(welcome ? ["nbook.help.welcome"] : [])];
+    const ids = ["nbook.quick-open.open-commands", "nbook.files.new-file", "nbook.canon.new-chapter", ...(welcome ? ["nbook.help.welcome"] : [])];
     return {
         id: "nbook.tips-example",
         entries: [{
@@ -68,6 +68,7 @@ function commandsOf(canCreate: ReturnType<typeof ref<boolean>>, welcome: boolean
                 {capability: PUBLIC_STATE_POINT, id: "nbook.tips-example/canCreate", declaration: {type: "boolean", unready: false, reason: {"zh-CN": "没有可以新建的位置", "en-US": "Nowhere to create"}}},
                 {capability: COMMANDS_POINT, id: "nbook.quick-open.open-commands", declaration: declaration("命令面板", {keybinding: "Mod+Shift+P"})},
                 {capability: COMMANDS_POINT, id: "nbook.files.new-file", declaration: declaration("新建文件", {when: {requires: ["nbook.tips-example/canCreate"]}})},
+                {capability: COMMANDS_POINT, id: "nbook.canon.new-chapter", declaration: declaration("新建章节")},
                 ...(welcome ? [{capability: COMMANDS_POINT, id: "nbook.help.welcome", declaration: declaration("欢迎")}] : []),
             ],
             activate: () => ({contributions: {
@@ -111,18 +112,27 @@ describe("空编辑组的提示（editor.md 输出 32）", () => {
     it("三行：命令面板写按键，新建文件与欢迎页写位置；不可用的那一行不出现；mac 的按键是一串符号；英文界面换文字", async () => {
         const canCreate = ref(true);
         const commands = await start(commandsOf(canCreate, true));
-        expect(emptyTips(commands, zh, "other")).toEqual([
+        expect(emptyTips(commands, zh, "other", "ide")).toEqual([
             {command: "nbook.quick-open.open-commands", label: "显示所有命令", keys: ["Ctrl", "Shift", "P"], hint: null},
             {command: "nbook.files.new-file", label: "新建文件", keys: null, hint: "资源管理器标题行的“新建文件”"},
             {command: "nbook.help.welcome", label: "打开欢迎页", keys: null, hint: "帮助 › 欢迎"},
         ]);
         canCreate.value = false;
-        expect(emptyTips(commands, zh, "other").map((tip) => tip.command)).toEqual(["nbook.quick-open.open-commands", "nbook.help.welcome"]);
-        expect(emptyTips(commands, en, "mac")[0]).toEqual({command: "nbook.quick-open.open-commands", label: "Show All Commands", keys: ["⇧⌘P"], hint: null});
+        expect(emptyTips(commands, zh, "other", "ide").map((tip) => tip.command)).toEqual(["nbook.quick-open.open-commands", "nbook.help.welcome"]);
+        expect(emptyTips(commands, en, "mac", "ide")[0]).toEqual({command: "nbook.quick-open.open-commands", label: "Show All Commands", keys: ["⇧⌘P"], hint: null});
+    });
+
+    it("场景模式里没有菜单栏与资源管理器：第二行换成新建章节，欢迎页写作品菜单里的位置", async () => {
+        const commands = await start(commandsOf(ref(true), true));
+        expect(emptyTips(commands, zh, "other", "scene")).toEqual([
+            {command: "nbook.quick-open.open-commands", label: "显示所有命令", keys: ["Ctrl", "Shift", "P"], hint: null},
+            {command: "nbook.canon.new-chapter", label: "新建章节", keys: null, hint: "章节目录标题行的“+”"},
+            {command: "nbook.help.welcome", label: "打开欢迎页", keys: null, hint: "作品菜单 › 帮助 › 欢迎"},
+        ]);
     });
 
     it("命令不存在时那一行不出现", async () => {
         const commands = await start(commandsOf(ref(true), false));
-        expect(emptyTips(commands, zh, "other").map((tip) => tip.command)).toEqual(["nbook.quick-open.open-commands", "nbook.files.new-file"]);
+        expect(emptyTips(commands, zh, "other", "ide").map((tip) => tip.command)).toEqual(["nbook.quick-open.open-commands", "nbook.files.new-file"]);
     });
 });

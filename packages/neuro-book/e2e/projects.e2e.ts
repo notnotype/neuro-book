@@ -176,6 +176,8 @@ test("打开没写书名、目录名是中文的作品：加载页第一帧就�
     await page.waitForURL((url) => url.search === `?project=${encodeURIComponent("雾港")}`);
     await expect(root(page)).toHaveAttribute("data-window-state", "ready");
     await expect(page.locator("[data-workbench-project]")).toHaveAttribute("data-workbench-project", "雾港");
+    // 新打开的作品从场景模式开始；要看的是 IDE 模式的标题栏。
+    await enterIdeMode(page);
     await expect(page.locator(".workbench-titlebar__project-name")).toHaveText("雾港");
     const seen = await page.evaluate(() => (window as unknown as {loadingSeen: {styledAtParse: string; titles: string[]; statuses: string[]}}).loadingSeen);
     expect(seen).toEqual({styledAtParse: "fixed", titles: ["雾港"], statuses: ["loading"]});

@@ -4,7 +4,7 @@ import PopupViewport from "./PopupViewport.vue";
 
 /**
  * 手工级联菜单的一级面板（内部零件），DropdownMenu、Menubar 与右键菜单共用。位置与尺寸由宿主经 `useMenuCascade` 量好
- * 后给出（`measureCascadePanel` 已把高度截到第 9 项中间、夹进窗口）；面板里是这一级自己的滚动视口与滑块。
+ * 后给出（`measureCascadePanel` 已把高度截到第 21 项中间、夹进窗口）；面板里是这一级自己的滚动视口与滑块。
  *
  * 这一级一滚动就发 `scroll`，宿主收起它展开的更深层级：父项可能已经滚出视口，子菜单不能还挂在原处。
  * 面板本身可以接收焦点（`tabindex="-1"`）：指针离开项时焦点停在面板上，高亮随之清掉，键盘仍在这一级。

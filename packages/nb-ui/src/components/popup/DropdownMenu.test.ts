@@ -329,6 +329,20 @@ describe("DropdownMenu", () => {
         }
     });
 
+    it("宿主说选中的命令已经去了别处（`returnFocus` 返回 false）：没有谁接走焦点也不还给触发器", async () => {
+        let elsewhere = false;
+        const wrapper = mountDropdownMenu({items: [{label: "向右拆分", id: "split"}], returnFocus: () => !elsewhere, onSelect: () => {
+            elsewhere = true;
+        }});
+        await open(wrapper);
+        menuItems()[0]!.click();
+        await flush();
+        await nextMacrotask();
+        await flush();
+        expect(document.querySelector("[role=menu]")).toBeNull();
+        expect(document.activeElement).not.toBe(wrapper.get(".test-trigger").element);
+    });
+
     it("点了菜单外面而收起：不把焦点抢回触发器", async () => {
         const outside = document.createElement("div");
         document.body.append(outside);

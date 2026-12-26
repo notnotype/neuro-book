@@ -57,7 +57,7 @@ import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwner
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, CODEX_SECTION, CODEX_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, CODEX_SECTION, CODEX_SECTION_DECLARATION, EXTERNAL_SECTION, EXTERNAL_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -82,7 +82,7 @@ import type {Delegates} from "./delegates";
 import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
-import {externalChatsContract} from "../shared/external-chats";
+import {externalChatsContract, RuntimePickSchema} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {codexUsagePopover} from "./codex-usage-popover";
 import {CODEX_ICON, createExternalChats, GUIDE_URL} from "./external-chats";
@@ -200,7 +200,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
     [OPEN_CODEX_COMMAND]: command("Bring the Codex view to the front."),
-    [REFERENCE_FILES_COMMAND]: command("Insert files as references into the current conversation's input box and focus it.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100})}, {additionalProperties: false})),
+    [REFERENCE_FILES_COMMAND]: command("Insert files as references, followed by an optional text, into the current conversation's input box and focus it; nothing is sent.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100}), text: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false})),
 };
 
 const agentState = definePublicState(descriptor.id, {
@@ -225,6 +225,8 @@ const agentState = definePublicState(descriptor.id, {
 const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
 /** 按位置（视图、页面）分键；作品范围按作品分区，没有打开作品时放用户层（输出：当前会话）。 */
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
+/** 外部对话的新对话选好、还没发出去的模型与思考等级；和它的草稿（`agent.drafts` 的 `chat-new`）同一个范围。 */
+const EXTERNAL_PICK_RECORD = defineRecord({key: "agent.external-pick", scope: "user", locality: "local", version: 1, schema: RuntimePickSchema});
 const recentRecord = (project: boolean) => defineRecord({key: "agent.recent-session", scope: project ? "project" : "user", locality: "local", version: 1, keyed: true, schema: RecentSchema});
 
 /** 附件地址换成读取路由。不是附件的（别的方案）不显示。 */
@@ -269,6 +271,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: CODEX_SECTION, declaration: CODEX_SECTION_DECLARATION},
+            {capability: SETTINGS_PAGES_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
             ...agentState.contributions,
         ],
         activate: async (context) => {
@@ -385,7 +388,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 onConnected: (position: string, origin: ConnectOrigin) => {
                     if (origin !== "door" || position !== "view") return;
                     openFirstContact();
-                    if (project !== null) void startLesson();
+                    // 是带着一段话来接模型的：把那段话放进输入框，不用教学的句子盖掉它。
+                    if (project !== null && waitingForModel.value === null) void startLesson();
                 },
             });
             context.onStop(() => modelConnect.dispose());
@@ -472,16 +476,17 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const opened = await storage.open(recentRecord(project !== null), position);
                 return opened.ok ? opened.handle : null;
             };
-            /** 打开文件的结果不用等，但打不开要留诊断：命令参数不对时这里是唯一的线索。 */
-            const openAddress = (address: string): void => {
-                void commands.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent"}).then((opened) => {
-                    if (opened.ok) return;
-                    report("open-address-failed", `opening ${address} failed: ${opened.code}`);
-                    // 编辑器认不出的地址（Agent 写的 profile://、session:// 等）什么都没打开，也没有别处提示：把原因告诉用户。别的失败
-                    // （目标组有没处理完的输入等）编辑区自己已经提示过，这里不再弹第二条。
-                    if (!parseResource(address).ok) void notifications.notify({tone: "warning", message: opened.reason});
-                });
+            /** 在编辑区打开文件，交回打开了没有。打不开要留诊断：命令参数不对时这里是唯一的线索。 */
+            const openFile = async (address: string): Promise<boolean> => {
+                const opened = await commands.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent"});
+                if (opened.ok) return true;
+                report("open-address-failed", `opening ${address} failed: ${opened.code}`);
+                // 编辑器认不出的地址（Agent 写的 profile://、session:// 等）与没有编辑区的窗口（书房）什么都没打开，也没有别处提示：把原因
+                // 告诉用户。别的失败（目标组有没处理完的输入等）编辑区自己已经提示过，这里不再弹第二条。
+                if (!parseResource(address).ok || opened.code === "unknown-command" || project === null) void notifications.notify({tone: "warning", message: opened.reason});
+                return false;
             };
+            const openAddress = (address: string): void => void openFile(address);
             /**
              * 子代理管理（conversation.md 输出 43）：出错看过没有、收口结果的缓存，几个对话位置（右栏、编辑区页面、书房的面板）共用。激活之前收口的出错算看过；
              * 切到哪个会话，它此前的出错就算看过（不论从卡片、停靠区还是浮层切过去）。
@@ -514,8 +519,10 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
              */
             /** `revealAndFocus` 只有消息视图有（MessagesHost）：搭子与页面上的对话没有揭示通道。 */
-            type ComposerHandle = {insertIntoComposer(text: string): boolean; revealAndFocus?(settled?: Promise<unknown>): void};
+            /** `composerReady`：输入框没被盖住（响应式），只有消息视图与搭子有。 */
+            type ComposerHandle = {insertIntoComposer(text: string): boolean; composerReady?(): boolean; revealAndFocus?(settled?: Promise<unknown>): void};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
+            const composersChanged = shallowRef(0);
             /** 画着的写作搭子个数。搭子与消息视图都是 `view` 位置：搭子在场时停放着的消息视图不画对话，引用、草稿与弹框才只有一份。 */
             const companionMounted = shallowRef(0);
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
@@ -525,11 +532,33 @@ export const agentBrowserPlugin: PluginDefinition = {
                 void notifications.notify({tone: "warning", message: agentText("reference.readonly")});
                 return {ok: false, code: "execution-error", reason: agentText("reference.readonly")};
             };
+            /**
+             * 还没有模型时插不进（第一屏盖着输入框）的文字：打开“接上模型”，接好、输入框露出来之后再插（conversation.md 输出 61）。
+             * 等的途中又来一段就接在后面。
+             */
+            const waitingForModel = shallowRef<string | null>(null);
+            const insertAt = (handle: ComposerHandle | undefined, position: ConversationPosition, pending: string): CommandResult<null> => {
+                if (handle?.insertIntoComposer(pending) === true) return {ok: true, value: null};
+                if (hasModel.value !== false || position !== "view") return notInserted();
+                waitingForModel.value = waitingForModel.value === null ? pending : `${waitingForModel.value.trimEnd()}\n${pending}`;
+                modelConnect.open("view");
+                void notifications.notify({tone: "info", message: agentText("reference.modelFirst")});
+                return {ok: true, value: null};
+            };
+            watch(() => {
+                void composersChanged.value;
+                return waitingForModel.value !== null && hasModel.value === true && composerAt("view")?.composerReady?.() === true;
+            }, (ready) => {
+                const pending = waitingForModel.value;
+                if (!ready || pending === null) return;
+                waitingForModel.value = null;
+                if (composerAt("view")?.insertIntoComposer(pending) !== true) notInserted();
+            }, {flush: "post"});
             const insertPending = (handle: ComposerHandle): void => {
                 if (pendingReference === null) return;
                 const pending = pendingReference;
                 pendingReference = null;
-                if (!handle.insertIntoComposer(pending)) notInserted();
+                insertAt(handle, "view", pending);
             };
             /** 在组件的 `setup` 里调用：交回这个实例的函数 ref（渲染时每次给同一个，Vue 只在挂上与卸掉时调它）。 */
             const composerRef = (position: ConversationPosition): ((instance: unknown) => void) => {
@@ -539,10 +568,12 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const rest = (composers.get(position) ?? []).filter((handle) => handle !== mine);
                         if (rest.length === 0) composers.delete(position);
                         else composers.set(position, rest);
+                        composersChanged.value += 1;
                     }
                     mine = instance === null ? null : (instance as ComposerHandle);
                     if (mine === null) return;
                     composers.set(position, [...(composers.get(position) ?? []), mine]);
+                    composersChanged.value += 1;
                     if (position === "view") insertPending(mine);
                 };
             };
@@ -781,10 +812,22 @@ export const agentBrowserPlugin: PluginDefinition = {
                         void openRecent("external").then((handle) => handle?.update(() => ({id}))).catch((error: unknown) => report("recent-save-failed", String(error)));
                     },
                 },
+                pick: {
+                    read: async () => {
+                        const opened = await storage.open(EXTERNAL_PICK_RECORD);
+                        if (!opened.ok) return null;
+                        const snapshot = await opened.handle.read();
+                        return snapshot.status === "ok" ? snapshot.value : null;
+                    },
+                    write: (pick) => {
+                        void storage.open(EXTERNAL_PICK_RECORD).then((opened) => (opened.ok ? opened.handle.update(() => pick ?? {model: null, effort: null}) : undefined)).catch((error: unknown) => report("external-pick-save-failed", String(error)));
+                    },
+                },
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                 openLink,
                 openAddress,
                 openManager: () => openSettings({section: CODEX_SECTION, layer: "user"}),
+                executable: () => settings.get(agentSettings.settings.codexPath),
                 defaults: () => ({model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
@@ -1112,7 +1155,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 now: () => clock.now(),
             });
             /** 名单里联系人下面的一层（bots/delegates.md“名单的三层”）：插件级一份，视图重挂时展开着的照旧。 */
-            const chatTrees = createChatTrees({providers: () => providers.value, trees: dispatchTrees, remote, views: workViews, t: agentT, newId: () => crypto.randomUUID()});
+            const chatTrees = createChatTrees({providers: () => providers.value, trees: dispatchTrees, remote, views: workViews, files, t: agentT, newId: () => crypto.randomUUID()});
             context.signal.addEventListener("abort", () => chatTrees.dispose(), {once: true});
             /** 各对话位置的委托单（bots/delegates.md）：随宿主建一份、随插件停。 */
             const delegatesByPosition = new Map<ConversationPosition, Delegates>();
@@ -1159,8 +1202,8 @@ export const agentBrowserPlugin: PluginDefinition = {
             const chatTreesHost = {
                 showWork: (contact: string, sessionId: string, workId: string) => void showDelegate(contact, sessionId, workId),
                 stopWork: (sessionId: string, workId: string) => void stopWork(sessionId, workId),
-                openFile: (file: "persona" | "memory", address: string) => {
-                    const run = file === "persona" ? commands.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent"}) : commands.execute(FILES_REVEAL_COMMAND, {address, expand: true});
+                openFile: (file: "persona" | "memory" | "memory-file", address: string) => {
+                    const run = file === "memory" ? commands.execute(FILES_REVEAL_COMMAND, {address, expand: true}) : commands.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent"});
                     void run.then((opened) => {
                         if (opened.ok) return;
                         report("owner-file-failed", `opening ${address} failed: ${opened.code}`);
@@ -1584,7 +1627,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }},
                 // 插进当前对话的输入框并给它焦点；没有画着的对话时先揭示消息视图，挂上后插（conversation.md）。
                 [REFERENCE_FILES_COMMAND]: {run: async (args) => {
-                    const text = referenceText((args as {addresses: ReadonlyArray<string>}).addresses);
+                    const {addresses, text: message} = args as {readonly addresses: ReadonlyArray<string>; readonly text?: string};
+                    const text = `${referenceText(addresses)}${message ?? ""}`;
                     const position = conversationFocus.current.value;
                     if (position === null || composerAt(position) === undefined) {
                         pendingReference = text;
@@ -1600,7 +1644,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     // 当前对话可能在收起的右栏或后面的标签里：先带到前面。带到前面时可能换了实例，之后再取。
                     if (position === "view") await revealMessages();
                     else if (position === "page") await commands.execute(OPEN_PAGE_COMMAND, {id: CONVERSATION_PAGE});
-                    return composerAt(position)?.insertIntoComposer(text) === true ? done : notInserted();
+                    return insertAt(composerAt(position), position, text);
                 }},
                 [FOCUS_SESSION_COMMAND]: {run: async (args) => {
                     const sessionId = (args as {sessionId?: string} | undefined)?.sessionId ?? activity.target.value ?? unreadSession();
@@ -1712,14 +1756,14 @@ export const agentBrowserPlugin: PluginDefinition = {
                         }},
                         writers: profileWriters,
                         text,
-                        openAddress,
+                        openFile,
                         report,
                         skills,
                         stickerPacks,
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
-                        return skillsPage(page, {skills, remote, openAddress, notify: (input) => void notifications.notify(input), report});
-                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                        return skillsPage(page, {skills, remote, openFile, notify: (input) => void notifications.notify(input), report});
+                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
                         settings,
                         // 设置窗口盖着编辑区，先关掉它，再打开那一页。
                         onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),

@@ -107,9 +107,12 @@ export const EXPLORER_COMMAND_DECLARATIONS = {
         args: Type.Object({address: Type.String({pattern: ADDRESS_PATTERN}), expand: Type.Optional(Type.Boolean())}, {additionalProperties: false}),
         effect: "read",
         expose: {human: false, agent: "auto"},
-        when: requires("ready"),
+        // 不要求 `ready`：资源管理器还没打开过时由命令自己打开它再揭示。
     },
 } as const satisfies Readonly<Record<string, WrittenCommandDeclaration>>;
+
+/** 打开资源管理器之后等它读完展开记录的时限。 */
+const REVEAL_WAIT_MS = 10_000;
 
 /** 需要界面输入（内联输入或确认框）的命令：视图要挂着且可见。 */
 const NEEDS_VIEW = new Set<string>([RENAME_COMMAND, DELETE_COMMAND, SET_DISPLAY_COMMAND, PASTE_COMMAND]);
@@ -200,7 +203,12 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver, c
         [REVEAL_COMMAND]: {
             run: async (args) => {
                 const {address, expand} = args as {address: string; expand?: boolean};
-                const controller = session.controller.value;
+                // 控制器在视图第一次挂上时才建：没建过就先打开文件视图，等它建好。打不开时交回打开的原因。
+                if (session.controller.value === null) {
+                    const opened = await commands.execute(OPEN_VIEW_COMMAND, {viewId: EXPLORER_VIEW_IDS.files});
+                    if (!opened.ok) return opened;
+                }
+                const controller = await session.whenReady(REVEAL_WAIT_MS);
                 if (controller === null) return unavailable(text.t(explorerText("unavailable.notReady")));
                 controller.reveal(address);
                 if (expand === true) controller.model.expand(address);

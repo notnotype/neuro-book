@@ -72,7 +72,7 @@ describe("对话框一族的层级", () => {
         mounted.push(mount({render: () => h(ModalDialog, {"open": true, "title": "设置", "data-modal": ""}, palette)}, {attachTo: document.body}));
         await flushPromises();
         expect(zIndexOf("[data-palette]")).toBe(NB_Z_INDEX.commandPalette);
-        expect(zIndexOf("[data-palette]")).toBeGreaterThan(Math.max(zIndexOf("[data-modal]"), NB_Z_INDEX.notification));
+        expect(zIndexOf("[data-palette]")).toBeGreaterThan(Math.max(zIndexOf("[data-modal]"), NB_Z_INDEX.notificationRaised));
     });
 
     it("窗口里开的模态压在窗口之上", async () => {

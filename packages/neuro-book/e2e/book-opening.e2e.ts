@@ -281,4 +281,28 @@ test.describe("接着假模型", () => {
         for (const words of ["钟响除名", "铜钟楼", "沈照", "阿宁", "他还没认出她", "她记得所有人"]) expect(log).toContain(words);
         expect(errors).toEqual([]);
     });
+
+    test("服务商拒绝密钥：写明原因；作者说的话不进草稿、还在输入框里，换好之后再试一次得到回答（验收 5）", async ({page}) => {
+        await startOpening(page, shelf);
+        await page.locator("[data-start-blank]").click();
+        await expect(opening(page)).toHaveAttribute("data-act", "1");
+        await control.script({status: 401});
+        await page.locator("[data-lyra-input]").fill("主角能不能是个老人？");
+        await page.keyboard.press("Enter");
+        await expect(page.locator("[data-lyra-failed]")).toHaveAttribute("data-lyra-failed", "auth");
+        for (const name of ["title", "premise", "hero", "foe", "stakes"]) await expect(field(page, name)).toHaveValue("");
+        await expect(page.locator("[data-lyra-input]")).toHaveValue("主角能不能是个老人？");
+        // 去改密钥停在这一家的密钥上；关掉设置回来，话还在。
+        await page.locator("[data-lyra-fix]").click();
+        await expect(page.locator("[data-settings-window]")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.locator("[data-settings-window]")).toHaveCount(0);
+        await expect(opening(page)).toBeVisible();
+        await control.script(answer({echo: "那就让他老一点。", question: null, pact: {hero: "沈翁 · 守灯的老人"}}));
+        await page.locator("[data-lyra-retry]").click();
+        await expect(field(page, "hero")).toHaveValue("沈翁 · 守灯的老人");
+        await expect(page.locator("[data-lyra-input]")).toHaveValue("");
+        await page.locator("[data-opening-start-over]").click();
+        await page.getByRole("alertdialog").getByRole("button", {name: "清空草稿"}).click();
+    });
 });

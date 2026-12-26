@@ -6,21 +6,25 @@
  * - 删章拒收含非空正文或含生效正文讲述的章（`chapter-not-empty`）；删卷拒收仍含章的卷（`volume-not-empty`）；
  * - 每次写入返回前后 `binder.xml` 字节与文件补偿指令，供浏览器撤销栈按相反顺序精确补偿；
  * - 写入完成后主动调用 `canon.reloadBinder()` 立刻同步世界服务的章序与标题，不等待文件监视去抖。
+ * - 作者在资源管理器里新建、移动、改名章节文件时，`followFiles` 把清单跟上（folder-kinds.md 的活页夹清单）：章的编号是它的身份，
+ *   文件名里没有编号或编号被别的章占着时改文件名，不改别人的编号；子文件夹对应同名的卷。
+ *
+ * 这里的文件名都相对活页夹目录，挪进子文件夹的带上文件夹（`第二卷/00012-标题.md`）。
  */
 
 import {mkdir, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {join, posix} from "node:path";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {holdLock} from "@notnotype/nb-file-lock";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
+import {BINDER_DIR, BINDER_NAME_MAX_BYTES, binderNameBytes, binderPathVisible, chapterFileName, chapterFilePrefix, chapterOfFile, chapterTitleOfFile, freeOrdinalName} from "nbook/plugins/canon/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {effectiveTellings} from "../core/change-index";
 import type {BinderFileUndo, BinderMutationResult} from "../shared/beats";
 
-const BINDER_DIR = "manuscripts.binder";
 const BINDER_MANIFEST = "binder.xml";
 const BINDER_LOCK = "binder.lock";
 
@@ -80,14 +84,30 @@ function escapeAttr(value: string): string {
 }
 
 function sanitizeFileTitle(raw: string): string {
-    return raw
-        .trim()
-        .replace(/[\\/:*?"<>|\x00-\x1f]/gu, "_")
-        .slice(0, 120);
+    return raw.trim().replace(/[\\/:*?"<>|\x00-\x1f]/gu, "_");
 }
 
-function chapterFilePrefix(chapterId: string): string {
-    return `${chapterId.padStart(5, "0")}-`;
+/** 名字占的字节超过文件名放得下的：当场说，不让写文件时报 `ENAMETOOLONG`。 */
+const nameTooLong = (title: string): {readonly ok: false; readonly code: string; readonly detail: string} | null =>
+    binderNameBytes(title) > BINDER_NAME_MAX_BYTES ? {ok: false, code: "name-too-long", detail: `名字太长，最多 ${String(Math.floor(BINDER_NAME_MAX_BYTES / 3))} 个汉字`} : null;
+
+/** 资源管理器里的一次变化：`path` 是现在的位置，`from` 是改名、移动前的；都相对作品根目录。 */
+export interface BinderFileChange {
+    readonly path: string;
+    readonly from: string | null;
+}
+
+/** 作品根目录下的路径相对活页夹目录的那一段；不在活页夹里（或是活页夹自己、隐藏的）为 null。 */
+function insideBinder(path: string | null): string | null {
+    if (path === null || !path.startsWith(`${BINDER_DIR}/`)) return null;
+    const inner = path.slice(BINDER_DIR.length + 1);
+    return binderPathVisible(inner) ? inner : null;
+}
+
+/** 文件所在的子文件夹的名字（紧挨着它的那一层）；直接放在活页夹里为 null。 */
+function folderOf(path: string): string | null {
+    const directory = posix.dirname(path);
+    return directory === "." ? null : posix.basename(directory);
 }
 
 function buildChapterFileName(chapterId: string, title: string): string {
@@ -293,6 +313,14 @@ export class BinderManager {
         private readonly projectRoot: string,
         private readonly canon: Pick<CanonProject, "snapshot" | "reloadBinder">,
         private readonly warn: (event: string, detail: string) => void,
+        /**
+         * 替作者给章节文件补编号时怎么改名：产品里经文件服务，编辑器里开着的标签才跟得过去；缺省直接改磁盘。两个路径同目录、相对
+         * 活页夹目录；返回改成了没有。
+         */
+        private readonly renameFile: (from: string, to: string) => Promise<boolean> = async (from, to) => {
+            await rename(join(projectRoot, BINDER_DIR, from), join(projectRoot, BINDER_DIR, to));
+            return true;
+        },
     ) {}
 
     get #binderDir(): string {
@@ -354,16 +382,30 @@ export class BinderManager {
         }
     }
 
+    /** 活页夹里的文件，路径相对活页夹目录；不跟链接、不看隐藏的。目录不在时为空。 */
+    async #files(): Promise<string[]> {
+        const found: string[] = [];
+        const walk = async (directory: string): Promise<void> => {
+            let entries;
+            try {
+                entries = await readdir(join(this.#binderDir, directory), {withFileTypes: true});
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+                throw error;
+            }
+            for (const entry of entries) {
+                const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
+                if (!binderPathVisible(path)) continue;
+                if (entry.isDirectory()) await walk(path);
+                else if (entry.isFile()) found.push(path);
+            }
+        };
+        await walk("");
+        return found;
+    }
+
     async #findChapterFile(chapterId: string): Promise<string | null> {
-        let names: string[];
-        try {
-            names = await readdir(this.#binderDir);
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-            throw error;
-        }
-        const prefix = chapterFilePrefix(chapterId);
-        return names.find((name) => name.startsWith(prefix) && name.endsWith(".md")) ?? null;
+        return chapterFileName(await this.#files(), chapterId) ?? null;
     }
 
     async #chapterHasProse(chapterId: string): Promise<{readonly hasProse: boolean; readonly filename: string | null}> {
@@ -428,6 +470,9 @@ export class BinderManager {
         /** 建好就讲哪条线；不给是主线。 */
         readonly line?: string;
     }): Promise<BinderResult<BinderMutationResult>> {
+        const given = (input.title ?? "").trim();
+        const long = nameTooLong(given);
+        if (long !== null) return long;
         return this.#withLock(async () => {
             const line = await this.#lineOf(input.line);
             if (!line.ok) return line;
@@ -438,9 +483,11 @@ export class BinderManager {
             const doc = parsed.value;
 
             const existingChapters = collectChapters(doc.items);
-            const id = String(doc.nextId);
-            doc.nextId += 1;
-            const title = (input.title ?? "").trim() || `第 ${String(existingChapters.length + 1)} 章`;
+            const files = await this.#files();
+            const id = this.#nextId(doc, files);
+            // 章名以文件名为准，清单里的 `title` 可能是旧的（与世界服务给章表的标题同一个来源）。
+            const names = existingChapters.map((chapter) => chapterTitleOfFile(chapterFileName(files, chapter.id) ?? "") ?? chapter.title ?? "");
+            const title = given || freeOrdinalName(existingChapters.length + 1, names, (index) => `第 ${String(index)} 章`);
             const node: BinderChapterNode = {kind: "chapter", id, title, ...(line.value === null ? {} : {line: line.value}), segments: []};
 
             if (input.beforeChapterId) {
@@ -535,6 +582,8 @@ export class BinderManager {
     async renameChapter(chapterId: string, rawTitle: string): Promise<BinderResult<BinderMutationResult>> {
         const title = rawTitle.trim();
         if (title === "") return {ok: false, code: "invalid-input", detail: "章名不能为空"};
+        const long = nameTooLong(title);
+        if (long !== null) return long;
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
@@ -549,7 +598,8 @@ export class BinderManager {
 
             await mkdir(this.#binderDir, {recursive: true});
             const oldFile = await this.#findChapterFile(chapterId);
-            const newFile = buildChapterFileName(chapterId, title);
+            // 挪进子文件夹的留在那个文件夹里。
+            const newFile = posix.join(oldFile === null ? "." : posix.dirname(oldFile), buildChapterFileName(chapterId, title));
             let fileUndo: BinderFileUndo | undefined;
             let fileRedo: BinderFileUndo | undefined;
 
@@ -672,6 +722,9 @@ export class BinderManager {
 
     /** `afterVolumeIndex` 是紧跟在哪一卷后面；两个位置都不给时放在全书末尾（根级的散章之后）。 */
     async createVolume(input: {readonly title?: string; readonly beforeVolumeIndex?: number | null; readonly afterVolumeIndex?: number | null}): Promise<BinderResult<BinderMutationResult>> {
+        const given = (input.title ?? "").trim();
+        const long = nameTooLong(given);
+        if (long !== null) return long;
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
@@ -680,7 +733,7 @@ export class BinderManager {
             const doc = parsed.value;
 
             const groups = ensureExplicitGroups(doc);
-            const title = (input.title ?? "").trim() || `第 ${String(groups.length + 1)} 卷`;
+            const title = given || freeOrdinalName(groups.length + 1, groups.map((group) => group.title), (index) => `第 ${String(index)} 卷`);
             const groupNode: BinderGroupNode = {kind: "group", title, children: []};
 
             if (input.beforeVolumeIndex !== undefined && input.beforeVolumeIndex !== null && input.beforeVolumeIndex < groups.length) {
@@ -709,6 +762,8 @@ export class BinderManager {
     async renameVolume(volumeIndex: number, rawTitle: string): Promise<BinderResult<BinderMutationResult>> {
         const title = rawTitle.trim();
         if (title === "") return {ok: false, code: "invalid-input", detail: "卷名不能为空"};
+        const long = nameTooLong(title);
+        if (long !== null) return long;
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
             if (!raw.ok) return raw;
@@ -839,10 +894,151 @@ export class BinderManager {
                 }
             }
 
-            const written = await this.#writeManifestRaw(xml);
+            const written = await this.#writeManifestRaw(await this.#withAdopted(xml));
             if (!written.ok) return written;
             await this.#syncCanon();
             return {ok: true, value: {ok: true as const}};
         });
+    }
+
+    /**
+     * 撤销、重做写回的是当时的整份清单：这以后从资源管理器收进来的章不在里面，文件却还在。把它们接着留在清单里，不因为撤销别的
+     * 改动就从目录里消失。撤掉“新建”的那一章不在此列：它的文件已经先删了。
+     */
+    async #withAdopted(xml: string | null): Promise<string | null> {
+        const raw = await this.#readManifestRaw();
+        const current = raw.ok ? parseDoc(raw.value) : raw;
+        const restored = parseDoc(xml);
+        if (!current.ok || !restored.ok) return xml;
+        const doc = restored.value;
+        const listed = new Set(collectChapters(doc.items).map((chapter) => chapter.id));
+        const files = await this.#files();
+        const lost = collectChapters(current.value.items).filter((chapter) => !listed.has(chapter.id) && chapterFileName(files, chapter.id) !== undefined);
+        if (lost.length === 0) return xml;
+        for (const chapter of lost) {
+            const volume = collectGroups(current.value.items).find((group) => group.children.includes(chapter));
+            const target = volume === undefined ? undefined : collectGroups(doc.items).find((group) => group.title === volume.title);
+            (target?.children ?? this.#lastList(doc)).push(chapter);
+        }
+        doc.nextId = Math.max(doc.nextId, current.value.nextId);
+        return serializeDoc(doc);
+    }
+
+    /** 没说放哪时新章落在的那一层：最后一卷的末尾，没有卷时在根上。 */
+    #lastList(doc: BinderDoc): BinderItem[] {
+        return collectGroups(doc.items).at(-1)?.children ?? doc.items;
+    }
+
+    /** 下一个没用过的编号：清单记着的，再避开活页夹里还没列进清单的文件占着的。 */
+    #nextId(doc: BinderDoc, files: readonly string[]): string {
+        while (chapterFileName(files, String(doc.nextId)) !== undefined) doc.nextId += 1;
+        const id = String(doc.nextId);
+        doc.nextId += 1;
+        return id;
+    }
+
+    /**
+     * 作者在资源管理器里动了活页夹里的章节文件：把清单跟上，写作景的目录因此列着同样的章。只收作者经文件服务做的（调用方筛），别的
+     * 程序直接写进来的文件照旧不列。
+     *
+     * - 新出现的 `.md`（新建、复制、从别处移进来）收进清单：编号没人用就用文件名里的，没有编号或被占着就给下一个编号、改文件名。
+     *   放在与它所在文件夹同名的卷里，没有这一卷就建在末尾；直接放在活页夹里的接在最后一卷后面。
+     * - 清单里的章改了文件名：章名跟着文件名走；编号是章的身份，改掉或去掉时把编号补回去。
+     * - 清单里的章挪进了另一个子文件夹：换到同名的卷。挪回活页夹根下时留在原来的卷。
+     * - 子文件夹改名：同名的卷跟着改名。
+     * 删掉文件不动清单：那一章的拍与次序还在，恢复文件就接上；要删章在目录里删。
+     */
+    async followFiles(changes: readonly BinderFileChange[]): Promise<BinderResult<{readonly changed: boolean}>> {
+        const relevant = changes.flatMap((change) => {
+            const path = insideBinder(change.path);
+            return path === null ? [] : [{path, from: insideBinder(change.from)}];
+        });
+        if (relevant.length === 0) return {ok: true, value: {changed: false}};
+        return this.#withLock(async (): Promise<BinderResult<{readonly changed: boolean}>> => {
+            const raw = await this.#readManifestRaw();
+            if (!raw.ok) return raw;
+            const parsed = parseDoc(raw.value);
+            if (!parsed.ok) return parsed;
+            const doc = parsed.value;
+            const before = serializeDoc(doc);
+            let files = await this.#files();
+            for (const {path, from} of relevant) {
+                if (files.includes(path)) {
+                    files = await this.#followFile(doc, files, path, from);
+                    continue;
+                }
+                const inner = files.filter((file) => file.startsWith(`${path}/`));
+                if (inner.length === 0) continue;
+                // 一个文件夹：先跟卷名，再把里面的章逐个对一遍（从别处整个移进来的要收）。
+                const [was, now] = [from === null ? null : posix.basename(from), posix.basename(path)];
+                const groups = collectGroups(doc.items);
+                const volume = was === null || was === now ? undefined : groups.find((group) => group.title === was);
+                if (volume !== undefined && !groups.some((group) => group.title === now)) volume.title = now;
+                for (const file of inner) files = await this.#followFile(doc, files, file, from === null ? null : `${from}${file.slice(path.length)}`);
+            }
+            const after = serializeDoc(doc);
+            if (after === before) return {ok: true, value: {changed: false}};
+            const written = await this.#writeManifestRaw(after);
+            if (!written.ok) return written;
+            await this.#syncCanon();
+            return {ok: true, value: {changed: true}};
+        });
+    }
+
+    /** 一个还在的文件：改 `doc`，必要时改文件名；返回改名以后的文件列表。 */
+    async #followFile(doc: BinderDoc, files: string[], path: string, from: string | null): Promise<string[]> {
+        const base = posix.basename(path);
+        if (!base.endsWith(".md")) return files;
+        const others = files.filter((file) => file !== path);
+        const free = (id: string): boolean => chapterFileName(others, id) === undefined;
+        const listed = (id: string | null): id is string => id !== null && findChapterLocation(doc.items, id) !== null;
+        // 编号没补零到五位的（`2024-日记.md`）不算带编号，整个名字都是章名。
+        const numbered = (file: string): string | null => {
+            const id = chapterOfFile(file);
+            return id !== null && posix.basename(file).startsWith(chapterFilePrefix(id)) ? id : null;
+        };
+        const own = numbered(path);
+        const previous = from === null ? null : numbered(from);
+        const known = listed(previous) && free(previous) ? previous : listed(own) && free(own) ? own : null;
+        const id = known ?? (own !== null && !listed(own) && free(own) ? own : this.#nextId(doc, files));
+        let file = path;
+        if (own !== id) {
+            const title = (own === null ? base.slice(0, -".md".length) : chapterTitleOfFile(path) ?? "").trim();
+            const wanted = posix.join(posix.dirname(path), buildChapterFileName(id, title));
+            if (!(await this.renameFile(path, wanted))) {
+                this.warn("plot.binder.follow-rename-failed", `章节文件没有补上编号，不收进目录：${path}`);
+                return files;
+            }
+            file = wanted;
+        }
+        doc.nextId = Math.max(doc.nextId, Number(id) + 1);
+        const title = chapterTitleOfFile(file);
+        const folder = folderOf(file);
+        const volume = (name: string): BinderGroupNode => {
+            const found = collectGroups(doc.items).find((group) => group.title === name);
+            if (found !== undefined) return found;
+            ensureExplicitGroups(doc);
+            const made: BinderGroupNode = {kind: "group", title: name, children: []};
+            doc.items.push(made);
+            return made;
+        };
+        if (known === null) {
+            const node: BinderChapterNode = {kind: "chapter", id, ...(title === null ? {} : {title}), segments: []};
+            (folder === null ? this.#lastList(doc) : volume(folder).children).push(node);
+        } else {
+            const {node} = findChapterLocation(doc.items, id)!;
+            if (title === null) delete node.title;
+            // 清单里本来没写章名、文件名也没动过的，不为它重写清单。
+            else if (node.title !== undefined || from !== null) node.title = title;
+            if (folder !== null && folder !== (from === null ? null : folderOf(from))) {
+                const target = volume(folder);
+                if (!target.children.includes(node)) {
+                    const place = findChapterLocation(doc.items, id)!;
+                    place.list.splice(place.index, 1);
+                    target.children.push(node);
+                }
+            }
+        }
+        return [...others, file];
     }
 }

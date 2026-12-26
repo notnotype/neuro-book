@@ -5,8 +5,9 @@
  * 同时至多 `CONCURRENCY` 个；不再点名的章留着缓存。字数用编辑器状态栏同一个 `countWords`，
  * 数的是磁盘上的文件，编辑器里还没保存的改动不在里面（保存后文件变了，订阅会补上）。
  *
- * 章 id 到文件的对应与“打开这一章”（`web/plugin.ts` 的 `openChapter`）认同一个规则：列活页夹目录，按编号找 `<五位编号>-…md`。
- * 目录列表缓存着，文件的增删改名（`created`、`deleted`、`renamed`）作废它。读不出来的章（没有文件、读失败）记成 `unavailable`，
+ * 章 id 到文件的对应与“打开这一章”（`web/plugin.ts` 的 `openChapter`）认同一个规则：列活页夹目录（`binder-listing.ts`），按编号找
+ * `<五位编号>-…md`。目录列表缓存着，文件的增删改名（`created`、`deleted`、`renamed`）作废它；新的章表可能先于文件变化到，缓存里
+ * 找不到这一章时先重列一次，免得刚建的章闪一下“没有读到”。读不出来的章（没有文件、读失败）记成 `unavailable`，
  * 行尾写占位，不报错；文件出现或目录变了时再试一次。
  */
 
@@ -16,11 +17,11 @@ import type {ShallowRef} from "vue";
 import type {DialectTable} from "@notnotype/nb-markdown-core";
 import {countWords} from "@notnotype/nb-markdown-core";
 
-import {formatResource} from "nbook/plugins/files/shared/contracts";
 import type {FilesService, WatchMessage} from "nbook/plugins/files/shared/contracts";
 
 import {BINDER_DIR, chapterFileName, chapterOfFile} from "../shared/binder-files";
 import type {ChapterWordCount} from "../shared/contracts";
+import {binderAddress, listBinder} from "./binder-listing";
 
 export type WordCount = ChapterWordCount;
 
@@ -55,13 +56,11 @@ export interface ChapterWords {
     dispose(): void;
 }
 
-/** 活页夹下的变化路径：返回文件名；不在活页夹里的路径是 null，活页夹目录自己（整个被删、被改名）是空串。 */
+/** 活页夹下的变化路径：返回相对活页夹的路径；不在活页夹里的路径是 null，活页夹目录自己（整个被删、被改名）是空串。 */
 function binderEntry(path: string): string | null {
     if (path === BINDER_DIR) return "";
     const prefix = `${BINDER_DIR}/`;
-    if (!path.startsWith(prefix)) return null;
-    const name = path.slice(prefix.length);
-    return name.includes("/") ? null : name;
+    return path.startsWith(prefix) ? path.slice(prefix.length) : null;
 }
 
 export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
@@ -108,11 +107,10 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
 
     const directory = (): Promise<readonly string[] | null> => {
         if (names === null) {
-            const listing = options.files.list(formatResource({scheme: "project", path: BINDER_DIR})).then((listed) => {
-                if (listed.ok) return listed.value.entries.filter((entry) => entry.kind === "file").map((entry) => entry.name);
+            const listing = listBinder(options.files).then((listed) => {
                 // 没列出来的不缓存：下一次读再试。
-                if (names === listing) names = null;
-                return null;
+                if (listed === null && names === listing) names = null;
+                return listed;
             });
             names = listing;
         }
@@ -120,10 +118,15 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
     };
 
     const load = async (chapter: string): Promise<WordCount> => {
-        const listed = await directory();
-        const name = listed === null ? undefined : chapterFileName(listed, chapter);
+        const cached = names;
+        let name = chapterFileName(await directory() ?? [], chapter);
+        // 这次用的是早先列的目录：它可能比章表旧（刚建的章）。几章同时发现时，重列的那一次大家共用。
+        if (name === undefined && cached !== null) {
+            if (names === cached) names = null;
+            name = chapterFileName(await directory() ?? [], chapter);
+        }
         if (name === undefined) return {kind: "unavailable"};
-        const read = await options.files.read(formatResource({scheme: "project", path: `${BINDER_DIR}/${name}`}));
+        const read = await options.files.read(binderAddress(name));
         return read.ok ? {kind: "ready", words: countWords(read.value.text, options.dialects)} : {kind: "unavailable"};
     };
 
@@ -187,6 +190,8 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
                 if (event.type === "changed" && entry !== null && entry !== "") {
                     const chapter = chapterOfFile(entry);
                     if (chapter !== null) changed.add(chapter);
+                    // 外部新建、挪动的子文件夹只报“变了”，里面可能有章节文件。
+                    else if (!entry.endsWith(".md") && !entry.endsWith(".xml")) structural = true;
                 } else {
                     structural = true;
                 }

@@ -952,7 +952,13 @@ export type MessagesChatTree = {
     /** 新开、改名没成的原因；没有为 null。 */
     readonly problem: string | null;
     /** 人设与记忆：`open` 是这一组展开着没有，`attention` 是人设改过还没应用或记忆有问题的说明。没有自己的文件时为 null。 */
-    readonly files: {readonly open: boolean; readonly attention: string | null} | null;
+    readonly files: {readonly open: boolean; readonly attention: string | null; readonly memory: MessagesMemoryList} | null;
+};
+
+/** 记忆文件夹里的一层：展开着没有、读到没有。文件按宿主给的顺序全部列出，`path` 相对记忆文件夹。 */
+export type MessagesMemoryList = {
+    readonly open: boolean;
+    readonly state: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"; readonly files: readonly string[]};
 };
 
 export type MessagesChat = {
@@ -988,7 +994,12 @@ export type MessagesTreeAction =
     | {readonly type: "work.show"; readonly sessionId: string; readonly id: string}
     | {readonly type: "work.stop"; readonly sessionId: string; readonly id: string}
     | {readonly type: "files.toggle"; readonly open: boolean}
-    | {readonly type: "files.open"; readonly file: "persona" | "memory"};
+    /** 打开人设，或在资源管理器里看记忆所在的文件夹。 */
+    | {readonly type: "files.open"; readonly file: "persona" | "memory"}
+    | {readonly type: "memory.toggle"; readonly open: boolean}
+    | {readonly type: "memory.retry"}
+    /** 打开一份记忆，`path` 是宿主给的那个。 */
+    | {readonly type: "memory.open"; readonly path: string};
 
 /** 名单顶上的“添一位 Bot”（docs/specs/bots/view.md 输出 10）：浮层开没开、预设读到没有、在建哪一个、哪一个出了问题，都由宿主给。 */
 export type MessagesAddBot = {

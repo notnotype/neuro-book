@@ -101,6 +101,23 @@ export interface EditorFileTitles {
 
 export const editorFileTitlesKey: ServiceKey<EditorFileTitles> = defineServiceKey<EditorFileTitles>("nbook.editor/file-titles");
 
+/**
+ * 提前接住键盘（docs/specs/workbench/editor.md 输出 29）：马上要打开一个文件给作者写，但还得先查它的地址或先建文件时调 `hold()`。从这一刻
+ * 起敲的字替作者收着，等这个文件的标签（`nbook.editor.open` 带 `reveal`）打开后写进它的光标处。连着打开几个时各收各的。
+ */
+export interface EditorTyping {
+    hold(): EditorTypingHold;
+}
+
+export interface EditorTypingHold {
+    /** 查到了地址：接下来打开的是这一个。要在执行打开命令之前调。 */
+    expect(address: string): void;
+    /** 打开之后或没打开成时都要调：没有标签接手的字丢掉，焦点还给原来的元素。 */
+    release(): void;
+}
+
+export const editorTypingKey: ServiceKey<EditorTyping> = defineServiceKey<EditorTyping>("nbook.editor/typing");
+
 export const EDITOR_PAGES_POINT = "editor.pages";
 /** 公开状态键：当前活动组的页面标签类型 id（普通文件或空组为空串）。 */
 export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";
@@ -479,8 +496,12 @@ export type EditorBinding = TextEditorBinding | BytesEditorBinding;
 /** 控件交出的句柄：命令（聚焦、撤销、重做、跳转到行）作用于活动组的活动控件。 */
 export interface EditorControlHandle {
     focus(): void;
+    /** 在光标处写进一段纯文字，像作者自己敲的一样（进撤销历史、换行分段）：正文还没读出来时先敲的字这样接上。 */
+    insertText?(text: string): void;
     undo?(): void;
     redo?(): void;
+    /** 打开控件自己的查找框并聚焦，`replace` 时连替换一起；已经开着时把焦点放回去。没有正文可找的控件不提供。 */
+    find?(options: {readonly replace: boolean}): void;
     /** 把还没交出的输入交给文档。 */
     flushPendingChange(): void;
     /** 马上把当前光标交给标签，不等光标停下（拆分要带着拆分这一刻的光标，输出 30）。 */

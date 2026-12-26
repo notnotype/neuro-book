@@ -40,6 +40,11 @@ export type NotificationInput = {
      * 用户自己的关闭动作，发出方据此分清“用户不要了”与“它自己没了”。
      */
     onDismiss?: () => void;
+    /**
+     * 不是用户刚才的操作引起的（首次启动的说明、问卷邀请、定时提醒）：开着对话框或窗口时发出也不盖在它们上面，等它们关掉
+     * 再看得全。不给就当作在说当前这次操作的结果。
+     */
+    background?: boolean;
 };
 
 /** 已发出的通知能改的字段；`duration` 给了就按新时长重新计时；`detail` 给空串清除详情。关闭的回调在发出时定下，不能换。 */
@@ -161,6 +166,7 @@ export function createNotificationQueue(): NotificationQueue {
             action: normalized.action,
             ...(normalized.onDismiss === undefined ? {} : {onDismiss: normalized.onDismiss}),
             duration: normalized.duration ?? DEFAULT_NOTIFICATION_DURATION[tone],
+            ...(normalized.background === true ? {background: true} : {}),
             ...(normalized.progress === undefined ? {} : {progress: normalized.progress}),
             ...notificationDetailFields(normalized.detail, normalized.detailTruncated),
         };

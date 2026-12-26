@@ -169,18 +169,6 @@
                 "subagents": "子代理最多几层、每个会话同时的子代理",
                 "jobs": "同时在跑的任务、后台任务、命令自动转后台"
             }
-        },
-        "external": {
-            "title": "外部 Agent",
-            "description": "Codex、Claude Code 这类程序能不能读写作品",
-            "groups": {
-                "access": {
-                    "title": "读写权限"
-                }
-            },
-            "keywords": {
-                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
-            }
         }
     },
     "toolFailures": {
@@ -544,6 +532,7 @@
             "main": "主聊天",
             "untitled": "新聊天",
             "failed": "读不到聊天（{{code}}）。",
+            "memoryFailed": "读不到记忆（{{code}}）。",
             "renameFailed": "没改成名字（{{code}}）"
         },
         "delegates": {
@@ -746,6 +735,15 @@
         }
     },
     "settingsPages": {
+        "external": {
+            "title": "外部 Agent",
+            "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "access": "读写权限",
+            "off": "“让 Codex、Claude Code 读写作品”关着，这一项不起作用",
+            "keywords": {
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
+            }
+        },
         "codex": {
             "title": "Codex",
             "description": "能不能用、登录的账号、新对话默认的模型、还剩多少额度",
@@ -941,15 +939,15 @@
         "create": {
             "title": "新建岗位",
             "name": "名字",
-            "hint": "只能用小写字母、数字和连字符。文件是 user://profiles/{{name}}.profile.tsx，key 是 user.{{name}}。",
-            "hintEmpty": "只能用小写字母、数字和连字符。",
-            "confirm": "新建并打开",
-            "invalid": "名字只能用小写字母、数字和连字符，不能以连字符开头或结尾。",
-            "exists": "已经有同名的岗位了。",
+            "placeholder": "例如：校对员",
+            "confirm": "新建",
+            "empty": "先给岗位起个名字。",
+            "invalid": "名字最多 {{max}} 个字，不能换行。",
+            "exists": "已经有叫这个名字的岗位了。",
             "failed": "新建失败（{{code}}）。"
         },
         "skeleton": {
-            "description": "我写的 Profile。",
+            "description": "我写的岗位。",
             "system": "你是一位写作助手。按作者的要求工作，不确定时先问。"
         },
         "remove": {
@@ -1193,6 +1191,7 @@
         "noProject": "这个会话不属于任何作品，打不开作品里的文件。",
         "notThisProject": "这个文件不在当前打开的作品里。",
         "projectLinkNeedsProject": "这条链接指向作品里的文件，先打开那部作品。",
+        "modelFirst": "先接上模型。这段话留着，接好后放进输入框",
         "drop": "插入引用",
         "menu": "引用到对话",
         "readonly": "输入框现在不能输入，没有插入引用",
@@ -1258,6 +1257,10 @@
                 "title": "没找到 Codex",
                 "message": "装好 Codex 并登录一次，再回来重试。装在别处的，可以填写它的位置。"
             },
+            "invalid-path": {
+                "title": "自定义 Codex 路径无效",
+                "message": "设置里填的位置没有能运行的 Codex。检查路径，或还原成自动查找。"
+            },
             "not-logged-in": {
                 "title": "Codex 还没有登录",
                 "message": "在终端运行 codex login，登录后重试。"
@@ -1288,7 +1291,7 @@
             },
             "start-failed": {
                 "title": "Codex 没有启动成功",
-                "message": "重试一次；还不行就更新 Codex。"
+                "message": "重试一次；还不行就更新 Codex，自己填过程序位置的再核对一下。"
             },
             "failed": {
                 "title": "Codex 出错了",

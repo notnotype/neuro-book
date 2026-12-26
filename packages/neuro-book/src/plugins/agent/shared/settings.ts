@@ -88,16 +88,18 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     ],
 };
 
-/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的上半段，下半段是 `nbook.mcp-server` 的接法。 */
+/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的中间一段，页面自己画（`ExternalAccessPage.vue`），下面是 `nbook.mcp-server` 的接法。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
-export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
-    description: agentText("settingsSections.external.description"),
+export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.external.description"),
     icon: "i-lucide-square-terminal",
     category: "ai",
     place: "external",
     order: 10,
-    groups: [{id: "access"}],
-    keywords: [agentText("settingsSections.external.keywords.calls")],
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [agentText("settingsPages.external.keywords.calls")],
 };
 
 /** 能不能用、账号、默认模型与额度：“外部 Agent”页最上面一段，页面自己画（`CodexPage.vue`）。 */
@@ -135,7 +137,6 @@ export const REQUESTS_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
 export const AGENT_SECTION_CONTRIBUTIONS = [
     {capability: SETTINGS_SECTIONS_POINT, id: RUN_GUARDS_SECTION, declaration: RUN_GUARDS_SECTION_DECLARATION},
     {capability: SETTINGS_SECTIONS_POINT, id: CONVERSATIONS_SECTION, declaration: CONVERSATIONS_SECTION_DECLARATION},
-    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
 ];
 
 /** “Profile”页（profile-settings.md）：这两项由页面画，不进“其它”。 */
@@ -345,7 +346,6 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.externalCalls.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
-        group: "access",
         order: 10,
     },
     // 外部 Agent 调用 NeuroBook 工具时的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以没有 `auto`；`allow-writes` 是旧值。
@@ -356,7 +356,6 @@ export const agentSettings = defineSettings("nbook.agent", {
         description: agentText("settings.externalApprovalMode.description"),
         layers: ["user"],
         section: EXTERNAL_SECTION,
-        group: "access",
         order: 20,
         choices: [{value: "yolo"}, {value: "ask"}, {value: "allow-writes", title: agentText("settings.externalApprovalMode.choices.ask.title"), replacedBy: "ask"}],
     },

@@ -274,7 +274,10 @@ describe("模型目录", () => {
         expect(update().disabled).toBe(true);
         fresh();
         await render({catalog: {...SAMPLE_CATALOG, error: {reason: "proxy", message: "socks"}}});
-        await waitUntil("收到", () => statusOf(update()) === "上次更新没有成：代理设置用不了");
+        await waitUntil("收到", () => statusOf(update()) === "没取到新名单：代理设置用不了。上次取到的照常能用");
+        fresh();
+        await render({catalog: {...SAMPLE_CATALOG, checkedAt: null, modelCount: null, error: {reason: "bad-response", message: "503"}}});
+        await waitUntil("收到", () => statusOf(update()) === "没取到在线名单：名单服务暂时不正常。软件自带的名单照常能用");
         fresh();
         await render({modelsUnavailable: true});
         await flushPromises();

@@ -99,7 +99,7 @@ test("外部写入在页面底部居中等批准：不抢焦点，拒绝带附�
     expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满推开门，屋里没人。\n");
 });
 
-test("设置的“外部 Agent”页：配置里是这个应用的地址；审批两档，换成“都放手”后外部写入不再出卡，关掉总开关接法收起、调用被拒绝", async ({page}) => {
+test("设置的“外部 Agent”页：配置里是这个应用的地址；审批两档，换成“都放手”后外部写入不再出卡；关掉总开关接法收起、调用被拒绝、“它们要写入时”停用，再开就不算改过", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
     await openSettingsAt(page, "external");
@@ -115,9 +115,18 @@ test("设置的“外部 Agent”页：配置里是这个应用的地址；审�
     expect((await write(client, "林小满关上门。\n")).isError ?? false).toBe(false);
     expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满关上门。\n");
 
-    await page.locator("[data-settings-row='nbook.agent/externalCalls']").getByRole("switch").click();
+    const calls = page.locator("[data-settings-row='nbook.agent/externalCalls']");
+    await calls.getByRole("switch").click();
     await expect(codex).toHaveCount(0);
+    await expect(calls).toHaveAttribute("data-settings-row-modified", "");
+    await expect(approval.getByRole("radio", {name: "执行前先问"})).toBeDisabled();
     const refused = await write(client, "全部重写\n");
     expect(textOf(refused)).toContain("external-disabled");
     expect(await readFile(join(projectDir, "chapter.md"), "utf8")).toBe("林小满关上门。\n");
+
+    // 拨回去：值与缺省一样，不再写着改过；子项恢复，留着之前选的。
+    await calls.getByRole("switch").click();
+    await expect(calls).not.toHaveAttribute("data-settings-row-modified");
+    await expect(approval.getByRole("radio", {name: "执行前先问"})).toBeEnabled();
+    await expect(approval.getByRole("radio", {name: "都放手"})).toBeChecked();
 });

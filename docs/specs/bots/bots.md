@@ -24,7 +24,7 @@ owners:
 - 不经本 Spec 的方法改了 bot 目录里的头像文件（例如在资源管理器里替换）时，`list()` 的头像版本到下一次启动才跟上，这之前消息视图可能还显示旧图（已知限制）。
 - 换头像或恢复预设头像删旧用户头像的几个文件时，中途失败可能已删掉一部分（包括新旧扩展名相同时撤回后旧头像也不在），回执仍是 `write-failed`，`list()` 与 `botsChanged` 照磁盘上实际的文件（已知限制）。
 - bot 目录里有名为 `avatar-user.*` 的目录时换头像、恢复预设头像都得 `write-failed`（已知限制）。搬迁时遇到这样的目录，迁移 0001（[`runtime/state-migrations.md`](../runtime/state-migrations.md) 输出 10）把它改名成 `avatar-user-<扩展名>.moved`，迁移日志与诊断给出新位置；搬迁之后才出现的这样的目录，要在系统的文件管理器里处理：bot 目录搬出 `user://` 之后资源管理器的用户资产根下看不到它，“Bot”根下浏览器又不能删头像位置的条目，不为清它放宽 `bots://` 的授权。
-- “Bot”页不设等用户的期限（[`main-conversation.md`](main-conversation.md) 输出 8 的值以后加在“想改稿子时”下面）。“Bot”页不能给已建好的 bot 换岗位。“Bot”页没有置顶，那一排 bot 不按置顶与最近消息排（输出 26）。
+- “Bot”页不设等用户的期限（[`main-conversation.md`](main-conversation.md) 输出 8 的值以后加在“想改稿子时”下面）。“Bot”页没有置顶，那一排 bot 不按置顶与最近消息排（输出 26）。
 
 ## 术语与参与者
 
@@ -98,7 +98,7 @@ owners:
    3. 照凭据写 bot 记录，再读回确认。
 
    启动时，`<bot id>/` 在、记录不在：凭据读得懂、bot id 对得上，就是上次改名之后没写下记录的那份，照凭据补写记录，不再复制；没有凭据或读不懂的目录不登记、不覆盖，写诊断 `bots.directory-unknown`。`.staging-*` 里有凭据或是空的，是没做完的复制，删掉；别的不动。记录写下之后不再复制，bot 目录里的文件归 bot 自己演进。bot id 是 `[a-z0-9-]`、1–40 个字符。
-6. bot 记录：`{id, name, preset, profile, createdAt}`，`profile` 是建时预设的岗位 Profile。bot 必须能用它：它不能用时 bot 不可用，主对话不打开，也不换成别的 Profile（[`main-conversation.md`](main-conversation.md) 输出 10）。`name` 经 `rename` 改（输出 10），别的字段建好以后不变；用户头像不记在记录里，以 bot 目录里有没有用户头像文件为准。主对话的 id 由 bot id 定（[`main-conversation.md`](main-conversation.md) 输出 1），不另存；所用的模型、推理档、审批模式都以主对话的会话设置为准，不在记录里另存。记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 `bots.record-unreadable`。
+6. bot 记录：`{id, name, preset, profile, createdAt}`，`profile` 是建时预设的岗位 Profile。bot 必须能用它：它不能用时 bot 不可用，主对话不打开，也不换成别的 Profile（[`main-conversation.md`](main-conversation.md) 输出 10）。`name` 经 `rename` 改（输出 10），`profile` 经 `setProfile` 换（输出 33），别的字段建好以后不变；用户头像不记在记录里，以 bot 目录里有没有用户头像文件为准。主对话的 id 由 bot id 定（[`main-conversation.md`](main-conversation.md) 输出 1），不另存；所用的模型、推理档、审批模式都以主对话的会话设置为准，不在记录里另存。记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 `bots.record-unreadable`。
 
    记录逐项校验：一项读不懂只让那个 bot 不能用，写诊断 `bots.record-item-invalid`，别的 bot 照常；那一项原样留在记录里，之后的写入不改写它，也不因此当成没有 bot。id 读得出的照样在 `list()` 里（名字读不出时用 id），主对话是 `unavailable{code: "record-invalid"}`，能删除，改名得 `storage-failed`；id 读不出的不列；有项、却没有一项读得出 id 时按整份读不懂处理（上一段）。记录可以带 `runtime: {kind, …}`，说这个 bot 由哪种运行时跑：没有它是 NeuroBook 自己的 Agent；不认识的 `kind` 让这个 bot 不能用（`unavailable{code: "unsupported-runtime"}`），`runtime` 里的内容原样留着。项里多出来的字段不算读不懂，原样留着。
 7. 远程服务 `nbook.bots/bots`，版本 2（planned：版本 2 的 `list()` 项多了必有的 `last`，版本 1 的客户端读不了；之前是版本 1），服务端提供，调用方 `browser`：
@@ -112,6 +112,7 @@ owners:
    - 版本 6：`list()` 的项多了必有的 `pinnedAt`（输出 24），多了方法 `presets`（输出 20）、`create`（输出 21）、`remove`（输出 23）与 `setPinned`（输出 24）；版本 5 的客户端照通道的规则得 `version-changed`。
    - 版本 7：`list()` 的项多了必有的 `health: {personaChanged, memory}`（人设与记忆的状态，[`memory.md`](memory.md) 输出 11）：`personaChanged` 是布尔，磁盘上的人设与主对话取快照时的不同；`memory` 是记忆问题的数组，元素是 `unreadable`、`frontmatter`、`incomplete`，按这个先后列出，没有问题为空数组；主对话没被持有时是没有问题。状态变了推 `botsChanged`；版本 6 的客户端照通道的规则得 `version-changed`。
    - 版本 8：多了几场聊天的方法 `chats`、`createChat`、`openChat`、`setFolded`、`removeChat` 与事件 `chatsChanged`，`markSeen` 收可选的 `chatId`、多了失败码 `unknown-chat`，`list()` 的项多了必有的 `chats`（都见 [`chats.md`](chats.md)），`main` 的 `unavailable` 多了两个 `code`（输出 6）；版本 7 的客户端照通道的规则得 `version-changed`。
+   - 版本 9：多了方法 `setProfile`（输出 33）；版本 8 的客户端照通道的规则得 `version-changed`。
    - `list()` 按 bot 记录的先后交出：新建的在末尾（启动时照创建凭据补写的同样在末尾），删除的拿掉，置顶与最近消息不改变这个次序（显示次序由消息视图排，[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
 
    不认识的 `botId` 得 `unknown-bot`。
@@ -140,11 +141,11 @@ owners:
     - “使用”：把取景框外接的正方形按原图的像素画成 256×256 的图，编成 WebP（浏览器编不出 WebP 时用 PNG），关掉对话框，以输出 11 上传，焦点回到头像按钮。上传中头像按钮标为进行中（`aria-busy`）；成功后换成新头像；失败时头像不变，失败原因一行按失败码写原因（太大、格式不对、写不进去、连不上）。
     - “恢复预设头像”：不先确认，以输出 12 删掉用户头像；进行中与失败同上传。
 17. **主对话。** 两行，标题在左、控件在右。模型与推理档不在这页，在对话里选。
-    - 岗位：标题“岗位”，说明写 bot 记录里岗位 Profile 的名字（内置的是“星璃”）；按钮“看这个岗位”执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 Profile 的 key>}`，同一页下面的“岗位”一组点开它、滚到眼前（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；工具、Skill、表情包都在那里改。Profile 解析不到时说明写 Profile 的 key，按钮照常。
+    - 岗位：标题“岗位”，控件是下拉，列出 Profile 目录里不标“后台”的岗位（自己建的也在），选着的是 bot 记录里的那个；选了别的就调 `setProfile`（输出 33），回执之前显示这次选的并停用，失败时回到原来的、原因写在这一行下面。说明写选着的岗位的介绍。下拉旁边的按钮“看这个岗位”执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 Profile 的 key>}`，同一页下面的“岗位”一组点开它、滚到眼前（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；工具、Skill、表情包都在那里改。Profile 解析不到时下拉里照写 Profile 的 key，仍能换成别的。
     - 审批模式：标题“想改稿子时”，都放手（默认）、执行前先问两档，名字与旧值的显示同对话里的审批模式菜单（[`agent/conversation.md`](../agent/conversation.md) 输出 8）。值是这个 bot 主对话自己的会话设置 `core.approvalMode`，与对话里的选择器是同一份：这里改了，对话里跟着变；对话里或别的窗口改了，这里跟着变，不用重开页面。
     - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或审批模式控件取不到时，这一行只写原因与“重试”（重新调 `ensureMain`）：原因在这一行下面整行宽、会折行，控件位只留“重试”。得 `bot-unavailable` 时原因按 [`view.md`](view.md) 输出 7 写。页面开着时 `botsChanged` 推来这个 bot 的主对话是 `unavailable`：放下审批模式控件（退订主对话的帧，不再引用它），这一行写同样的原因与“重试”；之后推来它不再是 `unavailable` 时自己重新调一次 `ensureMain`，不用点。
     - 写入：选了就经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值；失败时回到会话里的实际值，经设置窗口的写入失败通知报出（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14 的 `reportWriteFailure`，项名写“主对话的审批模式”），结果未知时按“可能没有保存”报。会话不能写（只读、日志损坏）时停用，停用的原因写会话交来的原因。
-18. **人设与记忆。** 一行两个按钮：“改人设”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“在目录里看”执行 `nbook.files.reveal {address: "bots://<bot id>", expand: true}`，定位并展开这个 bot 的目录，`persona.md` 与 `memory/` 都在下面（不直接定位 `memory/`：旧版本建出的 bot 与用户删过的没有它；地址不带末尾的 `/`；命令收挂载方案的地址见 [`workbench/files-explorer.md`](../workbench/files-explorer.md) 的命令表）。设置窗口不关。命令失败时发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一行不显示，别的照常。
+18. **人设与记忆。** 一行两个按钮：“改人设”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“在目录里看”执行 `nbook.files.reveal {address: "bots://<bot id>", expand: true}`，定位并展开这个 bot 的目录，`persona.md` 与 `memory/` 都在下面（不直接定位 `memory/`：旧版本建出的 bot 与用户删过的没有它；地址不带末尾的 `/`；命令收挂载方案的地址见 [`workbench/files-explorer.md`](../workbench/files-explorer.md) 的命令表）。命令做成后设置窗口关上，打开的东西就在眼前（[`settings/settings-window.md`](../settings/settings-window.md) 的 `leave`）；窗口里有没保存的改动时先问。命令失败时窗口留着，发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一行不显示，别的照常。
 19. **几个窗口。** 几个窗口同时开着“Bot”页时，一处改的名字、头像经 `botsChanged` 到别处，主对话的审批模式经会话的帧到别处；消息视图里的名字与头像怎样跟着变见 [`view.md`](view.md) 输出 6。
 20. **可用的预设。** 远程方法 `presets()` → `[{id, name, plugin}]`：此刻可用的预设：缺省预设 `nbook.bots.lyra` 排第一，其余内置预设（插件 id 是 `nbook.bots`）次之，第三方预设最后，各组内按插件 id、再按预设 id 排；缺省预设不可用时列表里没有它，其余的顺序不变；`name` 是预设声明的名字，`plugin` 是交出它的插件 id。只读，没有事件，调用方每次要用时现取。`GET /api/nbook.bots/preset-avatar/<预设 id>` 给可用预设的头像文件：类型按文件开头的字节判定、大小上限、安全头、跨站的请求得 403、`cache-control` 与 ETag，都同输出 9；不是可用预设的 id、文件不在或判不出类型得 404。
 21. **新建 bot。** 远程方法 `create({preset, name})` → `{botId}`：
@@ -203,6 +204,14 @@ owners:
 31. **起手式。** 星璃与通用助手两个岗位的声明各带三条起手式（只有中文，岗位文字不翻译，[`agent/contributions.md`](../agent/contributions.md) 输出 21），bot 的第一屏显示它们（[`agent/conversation.md`](../agent/conversation.md) 输出 75）；点了填进输入框、不直接发送。给星璃加起手式不改变它的提示词。
 32. **助手的人设模板。** 预设“助手”的人设初始是“相处方式”空模板：只有标题与三条（语气、做事、称呼），不含名字、不含注释；新建的 bot 目录里的 `persona.md` 与内置文件一致。用户给它改名之后模型不会自动知道新名字（已知限制，星璃同）。预设的名字不要求唯一：同一个预设可以建多个同名 bot，名字框每次都预填“助手”。
 
+33. **换岗位。** 远程方法 `setProfile({botId, profile})` → `{profile}`：给已建好的 bot 换岗位 Profile。人设、记忆、头像、名字与聊天记录都不动；换过之后的回复用新岗位的工具与提示词，历史留着。
+    1. 与记录里的相同时不写、不推；目标岗位不能用时得 `bot-unavailable`（详情同 [`main-conversation.md`](main-conversation.md) 输出 10 的 `{code, profile, problem?}`）。旧岗位不能用不妨碍换：这正是换掉它的办法。
+    2. 主聊天或任何一场副聊天正在回复、在等审批时得 `busy`，不排队等。
+    3. 主对话已持有时先让它换过去，换不成得 `switch-failed`（详情 `{code}`）；再把 `profile` 写进 bot 记录，这是提交点，写不下得 `storage-failed`，主对话换回原来的。
+    4. 写下之后开着的副聊天跟着换；关着的主对话、副聊天下次打开时按记录换（[`main-conversation.md`](main-conversation.md) 输出 11、[`chats.md`](chats.md) 输出 3）。所以在哪一步中断，下次启动都以记录为准。
+
+    交回成功时 `list()` 已是新岗位、`botsChanged` 已推出。与 `create`、`remove`、`setPinned` 排在同一条里（输出 25）。
+
 ## 状态与转换
 
 | bot 的状态 | 进入 | 离开 |
@@ -228,7 +237,7 @@ owners:
 - `nbook.bots` 的停止信号到时还没开始的头像写入（排着队的、请求体还没收完的）得 503 `unavailable`，不等前面的写入、不读完请求体；之后到的同样。已经开始的做完这一次（就位或失败）再停。改名在停止之后照通道的规则得 `unavailable`。
 - 启动时后台任务读完记录之后算出每个 bot 的头像版本；这之前 `list()` 是空表，不会交出没算过的版本。
 - 启动时后台任务先按删除标记收拾上次没删完的 bot（输出 23），再交出列表、持有主对话；读完 bot 记录之后读置顶记录：读完之前 `list()` 的 `pinnedAt` 都是 null、`setPinned` 等它，读到置顶时推一次 `botsChanged`。
-- `create`、`remove`、`setPinned` 交回成功时，`list()` 已是新值、`botsChanged` 已推出，同改名：调用方拿到回执之后不会再收到旧值。
+- `create`、`remove`、`setProfile`、`setPinned` 交回成功时，`list()` 已是新值、`botsChanged` 已推出，同改名：调用方拿到回执之后不会再收到旧值。
 - 删除与主对话：删除第 5 步之前已经开始的 `ensureMain` 先做完，第 5 步排在它后面放掉持有；第 5 步之后的 `ensureMain` 得 `unknown-bot`，主对话的 `session-busy` 重试随之取消。删除交回之后不会再持有这个 bot 的主对话。
 - 删除与头像写入：删除第 2 步之前排着的头像写入先做完；第 2 步之后到的等删除，删除做完得 404 `unknown-bot`，提交点之前失败的照常做。
 - 删除与改名不互相等待：第 5 步之后开始的改名得 `unknown-bot`；之前已经在写的改名可能照常交回成功，这时列表里已经没有这个 bot。
@@ -264,7 +273,11 @@ owners:
 | `bots.builtin-missing`（诊断） | 应用的安装里没有 `nbook.bots` 的内置资源目录，缺省预设随之不可用 | 查安装 |
 | `bots.lyra-persona-unreadable`（诊断） | 星璃岗位自带的人设文件（缺省预设的人设文件）读不到，（planned）带原因（输出 3） | 查安装；bot 的主对话不受影响，书里的会话没有这份人设 |
 | `invalid-name` | `rename` 的名字去掉首尾空白后是空的、超过 40 个字符或含控制字符；`create` 同样 | 改名字再提交；“Bot”页在失败原因一行写出，新建窗口写在状态行 |
-| `storage-failed` | `rename` 时插件存储写不了或记录读不懂，名字不变；`remove`、`setPinned` 同样，什么都不改；`create` 时 `list()` 不变，目录已就位的下次启动补出这个 bot（输出 21） | “Bot”页写原因；查存储后重试 |
+| `storage-failed` | `rename`、`setProfile` 时插件存储写不了或记录读不懂，名字与岗位不变；`remove`、`setPinned` 同样，什么都不改；`create` 时 `list()` 不变，目录已就位的下次启动补出这个 bot（输出 21） | “Bot”页写原因；查存储后重试 |
+| `busy` | `setProfile` 时有一场聊天正在回复或等审批 | “Bot”页写原因；等它说完或先停下再换 |
+| `bot-unavailable` | `setProfile` 要换的岗位不能用，详情同主对话的不可用 | “Bot”页写原因；先修好那个岗位或换别的 |
+| `switch-failed` | `setProfile` 时主对话换不过去，详情 `{code}`；什么都没变 | “Bot”页写原因；重试 |
+| `bots.main-profile-not-switched`、`bots.chat-profile-not-switched`（诊断） | 某场聊天还用着旧岗位，带会话与码 | 无需处理：下次打开再换 |
 | `unknown-preset` | `create` 的预设此刻不可用（撤回了或文件不合） | 重新取 `presets()` |
 | `create-failed` | `create` 没做成：分配不出 id（输出 22）或复制、就位出错；详情 `{detail}`。远程方法的码，区别于启动时的诊断 `bots.create-failed` | 告诉用户原因；查状态根后重试 |
 | `last-bot` | 要删的是最后一个 bot | 不能删；先新建一个 |
@@ -287,7 +300,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 7（输出 7）、Profile `nbook.bots.companion`；头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）；预设头像路由（输出 20），删除标记与墓碑的文件名（输出 23）、置顶记录 `bots-pinned` 的格式（输出 24）；插件 SDK 的子路径 `/bots`（“输入与前置条件”），它是 `engines.neurobook` 兼容范围内的承诺，只放 `botPreset`、`BOT_PRESETS_POINT` 与 `BotPresetDeclaration`，字段以后加要在宿主特性里登记 `bots.presets/<字段>`。
+- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 9（输出 7）、Profile `nbook.bots.companion`；头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）；预设头像路由（输出 20），删除标记与墓碑的文件名（输出 23）、置顶记录 `bots-pinned` 的格式（输出 24）；插件 SDK 的子路径 `/bots`（“输入与前置条件”），它是 `engines.neurobook` 兼容范围内的承诺，只放 `botPreset`、`BOT_PRESETS_POINT` 与 `BotPresetDeclaration`，字段以后加要在宿主特性里登记 `bots.presets/<字段>`。
 - 信任边界：浏览器是用户本人；远程方法不收会话身份。头像写入只认同源页面：跨站的请求拒绝，类型按文件内容判定，大小在接收时限住。
 
 ## 验收与 Smoke

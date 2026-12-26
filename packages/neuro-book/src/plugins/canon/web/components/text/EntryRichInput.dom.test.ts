@@ -588,6 +588,8 @@ describe("插入与改小块的边角（canon/author-ui.md 输出 48）", () => 
         expect([prose(wrapper).querySelector(".ProseMirror-selectednode"), editor.state.selection.from, emitted(wrapper)]).toEqual([null, 2, []]);
 
         await openCalc();
+        // 浮层对“点到外面”的监听在打开之后的下一个定时器才挂上。
+        await new Promise((resolve) => setTimeout(resolve, 0));
         prose(wrapper).dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
         await vi.waitFor(() => expect(popover()).toBeNull());
         expect(emitted(wrapper)).toEqual([]);

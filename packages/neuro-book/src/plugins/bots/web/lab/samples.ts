@@ -9,7 +9,7 @@ import type {Component} from "vue";
 import type {BotItem} from "nbook/plugins/bots/shared/contracts";
 import type {BotMemoryActions} from "nbook/plugins/bots/web/memory-actions";
 import {createBotSettingsModel} from "nbook/plugins/bots/web/settings-page";
-import type {AvatarWriteResult, BotSettingsModel, CreateResult, PresetOption, PresetsResult, RemoveResult, RenameOutcome} from "nbook/plugins/bots/web/settings-page";
+import type {AvatarWriteResult, BotSettingsModel, CreateResult, PresetOption, PresetsResult, ProfileOption, RemoveResult, RenameOutcome} from "nbook/plugins/bots/web/settings-page";
 import type {EnsureResult, ListState} from "nbook/plugins/bots/web/store";
 
 const PRESET = new URL("../../builtin/lyra/avatar.webp", import.meta.url).href;
@@ -19,6 +19,13 @@ const CUSTOM = new URL("../../../stickers/builtin/lyra/bixin.webp", import.meta.
 export const SAMPLE_BOTS: readonly BotItem[] = [
     {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}},
     {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift", pinnedAt: null, health: {personaChanged: false, memory: []}, chats: {count: 0, unreadOthers: 0, waiting: 0, dispatched: {running: 0, waiting: 0}}},
+];
+
+/** 岗位目录：诺娃用的 `user.night-shift` 不在里面，看得到解析不到时的样子。 */
+export const SAMPLE_PROFILES: readonly ProfileOption[] = [
+    {key: "nbook.bots.companion", name: "星璃", description: "陪你写书的搭档，会记事、会主动搭话。", selectable: true},
+    {key: "nbook.bots.general", name: "助手", description: "什么都能帮一点。", selectable: true},
+    {key: "user.jiao-dui-yuan", name: "校对员", description: "只挑错字与前后矛盾，不改文风。", selectable: true},
 ];
 
 /** 内置的一个预设；多个预设的样子在 `NewBotDialog` 的场景里摆。 */
@@ -35,8 +42,14 @@ export const sampleAvatar = (bot: BotItem): string | null => {
 
 /** 人设与记忆一组的动作：Lab 里没有编辑器与资源管理器，只在控制台记下要执行什么。 */
 export const sampleMemory: BotMemoryActions = {
-    openPersona: async (botId) => console.info("nbook.editor.open", {address: `bots://${botId}/persona.md`, mode: "permanent"}),
-    revealMemory: async (botId) => console.info("nbook.files.reveal", {address: `bots://${botId}`, expand: true}),
+    openPersona: async (botId) => {
+        console.info("nbook.editor.open", {address: `bots://${botId}/persona.md`, mode: "permanent"});
+        return true;
+    },
+    revealMemory: async (botId) => {
+        console.info("nbook.files.reveal", {address: `bots://${botId}`, expand: true});
+        return true;
+    },
 };
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
@@ -90,7 +103,14 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
             return {ok: true, avatar: avatarOf(false)};
         },
         // Profile 列表像真的请求一样晚到一会儿：“岗位”一行的说明先占着位置，到了不挪动下面的行。
-        profileNames: () => after(new Map([["nbook.bots.companion", "星璃"]]), 300),
+        profiles: () => after(SAMPLE_PROFILES, 300),
+        onProfilesChanged: () => () => undefined,
+        setProfile: async (botId, profile) => {
+            await after(null, 600);
+            if (kind === "profile-busy") return {ok: false, failure: {code: "busy"}};
+            items.value = items.value.map((bot) => (bot.id === botId ? {...bot, profile} : bot));
+            return {ok: true};
+        },
         approvalControl: async () => control,
         report: (code, message) => console.warn(`bots.${code}`, message),
         presets: (): Promise<PresetsResult> => {
@@ -125,5 +145,6 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
         model.nameEnter();
     }
     if (kind === "removing") void model.remove("lyra");
+    if (kind === "profile-busy") void model.setProfile("nbook.bots.general");
     return model;
 }

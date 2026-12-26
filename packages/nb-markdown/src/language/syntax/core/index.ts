@@ -7,7 +7,7 @@
  * 写法属性 `markdown` 不渲染到 DOM、不随拆分复制（`keepOnSplit: false`）；值的形状见各读法。新建的节点没有它，写出时用规范写法。
  */
 
-import {Extension} from "@tiptap/core";
+import {Extension, markInputRule} from "@tiptap/core";
 import {Code} from "@tiptap/extension-code";
 import {Document} from "@tiptap/extension-document";
 import type {AnyExtension, JSONContent} from "@tiptap/core";
@@ -73,6 +73,24 @@ const MarkdownCode = Code.extend({group: CODE_EXCLUSIVE, excludes: CODE_EXCLUSIV
  * 链接，“包含边界”跟着它走，所以配置里关掉自动链接，这里再显式写 `inclusive`，不依赖那层联动。
  */
 const MarkdownLink = Link.extend({inclusive: () => false});
+
+/**
+ * 强调的输入规则：打出闭合的 `**`、`*`、`~~` 就变成粗体、斜体、删除线。Tiptap 自带的规则要求开头的符号前是空格或行首，中文连着写
+ * （`正文**加粗**`）永远不触发，所以在它们之前另加一组。这里开头的符号前只排除三样：同一种符号（`**加粗*` 打到一半时不能把里面的
+ * `*加粗*` 当成斜体）、反斜杠（是要写出星号本身），以及字母、数字与下划线（`3*4*5`、`a**b` 是算式与代码，照旧不转）。符号内侧不能是
+ * 空白，与 Markdown 的写法一致。`_`、`__` 不加：它们在 Markdown 里夹在字中间本来就不是强调。
+ */
+const MarkdownEmphasisInput = Extension.create({
+    name: "markdownEmphasisInput",
+    addInputRules() {
+        const {marks} = this.editor.schema;
+        return [
+            markInputRule({find: /(?<![\\\w*])\*\*((?![\s*])[^*]*[^\s*])\*\*$/u, type: marks.bold!}),
+            markInputRule({find: /(?<![\\\w*])\*((?![\s*])[^*]*[^\s*])\*$/u, type: marks.italic!}),
+            markInputRule({find: /(?<![\\\w~])~~((?![\s~])[^~]*[^\s~])~~$/u, type: marks.strike!}),
+        ];
+    },
+});
 
 /** 表格单元格只有一段（输出 20）：单元格里的 Enter 是换行，GFM 写不出多段。 */
 const SingleParagraphCell = TableCell.extend({content: "paragraph"});
@@ -350,6 +368,7 @@ export const coreExtensions: ReadonlyArray<AnyExtension> = [
     // 单击选中整条链接由编辑器的 `MarkdownLinkOpener` 做：Tiptap 自带的（`enableClickSelection`）在点击处理时读的是点击之前的选区，点到一条链接选中的是之前光标所在的那条。
     MarkdownLink.configure({openOnClick: false, enableClickSelection: false, linkOnPaste: false, autolink: false, isAllowedUri: (url, {defaultValidate}) => defaultValidate(url) || keepsHref(url)}),
     MarkdownStyle,
+    MarkdownEmphasisInput,
 ];
 
 export const coreSyntax: MarkdownSyntax = {

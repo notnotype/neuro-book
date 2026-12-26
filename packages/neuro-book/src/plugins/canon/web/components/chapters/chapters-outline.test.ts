@@ -77,7 +77,11 @@ describe("chapterOfAddress", () => {
     it("别的文件、别的目录与别的方案都不是章", () => {
         expect(chapterOfAddress("project://notes.md")).toBeNull();
         expect(chapterOfAddress("project://manuscripts.binder/binder.xml")).toBeNull();
-        expect(chapterOfAddress("project://manuscripts.binder/sub/00001-x.md")).toBeNull();
+        expect(chapterOfAddress("project://other.binder/00001-x.md")).toBeNull();
+    });
+
+    it("作者挪进活页夹子文件夹的章节文件照样是那一章", () => {
+        expect(chapterOfAddress("project://manuscripts.binder/第二卷/00001-x.md")).toBe("1");
         expect(chapterOfAddress("user://manuscripts.binder/00001-x.md")).toBeNull();
         expect(chapterOfAddress("not an address")).toBeNull();
     });

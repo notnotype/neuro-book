@@ -283,6 +283,10 @@ export const statsReadContract = defineRemoteService({
         day: {input: Type.Object({day: DayInput}, {additionalProperties: false}), output: StatsDaySchema, effect: "read", errors: {invalid_day: InvalidDay, stats_unavailable: Unavailable}},
         status: {input: Type.Object({}, {additionalProperties: false}), output: StatsStatusSchema, effect: "read"},
     },
+    events: {
+        /** 每日数值（字数）写下了新的一批，或统计被清除：状态栏的“今日”与开着的统计页据此重读（stats/local.md 输出 18）。计数类不推。 */
+        dailyChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
+    },
 });
 
 /**

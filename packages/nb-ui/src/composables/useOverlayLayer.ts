@@ -18,6 +18,7 @@ import {computed, inject, onBeforeUnmount, provide, shallowRef, watch} from "vue
 import type {ComputedRef} from "vue";
 
 import {NB_DIALOG_LAYER, NB_DIALOG_WINDOW_DEPTH, NB_DIALOG_WINDOW_FAMILY, NB_DIALOG_WINDOW_LANE, NB_DIALOG_WINDOW_MAX_LANES, NB_DIALOG_WINDOW_Z_STEP, NB_MODAL_POPOVER_Z_INDEX, NB_POPOVER_Z_INDEX, NB_WINDOW_POPOVER_Z_INDEX, NB_Z_INDEX} from "../theme/z-index";
+import {useOpenOverlay} from "./open-overlays";
 import {useModalLayer} from "./useModalLayer";
 
 /** 一条车道容纳的嵌套层数（步长 NB_DIALOG_WINDOW_Z_STEP，一条车道 NB_DIALOG_WINDOW_LANE）。 */
@@ -46,6 +47,7 @@ export function useOverlayLayer(options: {kind: "modal" | "window"; open: () => 
         return {zIndex, nested: parentLayer >= 1, raise: () => undefined};
     }
 
+    useOpenOverlay(options.open);
     const depth = parentDepth + 1;
     if (depth > MAX_WINDOW_DEPTH) {
         console.warn(`[nb-ui/FloatingWindow] 浮动窗口嵌套到第 ${String(depth)} 层：超过 ${String(MAX_WINDOW_DEPTH)} 层的窗口与第 ${String(MAX_WINDOW_DEPTH)} 层同档，谁在上取决于 DOM 顺序。`);

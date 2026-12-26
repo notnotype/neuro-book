@@ -1,4 +1,5 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type ExternalAccessPage from "nbook/plugins/agent/web/components/ExternalAccessPage.vue";
 import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
 import {agentSettings} from "nbook/plugins/agent/shared/settings";
@@ -54,6 +55,24 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<SettingsPageSubject<typeof ExternalAccessPage>>({
+        component: "ExternalAccessPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "缺省：能读写，写入都放手"},
+            {id: "off", label: "总开关关着：写入的审批方式停用"},
+            {id: "off-english", label: "英文界面：总开关关着"},
+        ],
+        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/agent/web/components/ExternalAccessPage.vue")).default, {
+            plugin: "nbook.agent",
+            catalogs: agentCatalogs,
+            settings: Object.values(agentSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
+            layers: {
+                off: {user: {values: {[agentSettings.settings.externalCalls.key]: false}}},
+                "off-english": {user: {values: {[agentSettings.settings.externalCalls.key]: false}}},
+            },
+        }),
+    }),
     defineLabFixture<SettingsPageSubject<typeof RequestTracePage>>({
         component: "RequestTracePage",
         noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
@@ -84,6 +103,7 @@ export const fixtures: LabFixture[] = [
             {id: "checking", label: "正在检查", input: {props: {sample: "checking"}}},
             {id: "logged-out", label: "没有登录", input: {props: {sample: "logged-out"}}},
             {id: "not-installed", label: "没找到程序", input: {props: {sample: "not-installed"}}},
+            {id: "invalid-path", label: "自己填的程序位置无效", input: {props: {sample: "invalid-path"}}},
             {id: "usage-failed", label: "额度没有取到", input: {props: {sample: "usage-failed"}}},
             {id: "api-key", label: "API 密钥账号：没有套餐额度", input: {props: {sample: "api-key"}}},
             {id: "english", label: "英文界面（按 390 宽看换行）", input: {props: {sample: "several"}}},

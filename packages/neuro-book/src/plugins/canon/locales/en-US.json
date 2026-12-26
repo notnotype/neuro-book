@@ -7,6 +7,10 @@
         "open-chapter": {
             "title": "Open Chapter Text"
         },
+        "chapterCategory": "Chapters",
+        "new-chapter": {
+            "title": "New Chapter"
+        },
         "new-entry": {
             "title": "New entry"
         },
@@ -85,6 +89,7 @@
         "today": "Today {{words}}",
         "todayHint": "Net words added today across all works",
         "create": "New",
+        "createUnavailable": "Chapters can't be created in this window; open a project and try again",
         "newChapter": "New chapter",
         "newVolume": "New volume",
         "newChapterIn": "New chapter in this volume",
@@ -101,8 +106,10 @@
         "chapterName": "Chapter title",
         "volumeName": "Volume title",
         "nameEmpty": "Enter a title",
-        "nameLong": "Titles can be at most 120 characters",
-        "nameChars": "Chapter titles cannot contain \\ / : * ? \" < > |",
+        "nameLong": "This title is too long; shorten it",
+        "nameChars": "Titles cannot contain \\ / : * ? \" < > |",
+        "nameTakenChapter": "Another chapter here already has this title",
+        "nameTakenVolume": "Another volume already has this title",
         "saveFailed": "“{{name}}” was not saved",
         "moveFailed": "Could not move “{{name}}”",
         "deleteFailed": "Could not delete “{{name}}”",

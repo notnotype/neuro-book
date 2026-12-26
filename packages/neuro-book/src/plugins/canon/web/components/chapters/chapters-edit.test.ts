@@ -18,12 +18,27 @@ const inUpper = () => true;
 const inLower = () => false;
 
 describe("名字", () => {
-    it("空的、太长的、章名里有写不进文件名的字符时说出毛病；卷名不进文件名，不管这些字符", () => {
-        expect(nameProblem("chapter", "  ")).toBe("nameEmpty");
-        expect(nameProblem("chapter", "长".repeat(121))).toBe("nameLong");
-        expect(nameProblem("chapter", "谁/是谁?")).toBe("nameChars");
-        expect(nameProblem("volume", "上/下")).toBeNull();
-        expect(nameProblem("chapter", "你是谁？")).toBeNull();
+    it("空的、有写不进文件名的字符时说出毛病，章与卷同一条规矩；全角标点可以用", () => {
+        for (const kind of ["chapter", "volume"] as const) {
+            expect(nameProblem(kind, "  ", [])).toBe("nameEmpty");
+            expect(nameProblem(kind, "谁/是谁?", [])).toBe("nameChars");
+            expect(nameProblem(kind, "<script>alert(1)</script>", [])).toBe("nameChars");
+            expect(nameProblem(kind, "你是谁？《上》", [])).toBeNull();
+        }
+    });
+
+    it("长度按写进文件名的字节数算：80 个汉字可以，81 个不行；英文能写到 240 个字母", () => {
+        expect(nameProblem("chapter", "长".repeat(80), [])).toBeNull();
+        expect(nameProblem("chapter", "长".repeat(81), [])).toBe("nameLong");
+        expect(nameProblem("volume", "a".repeat(240), [])).toBeNull();
+        expect(nameProblem("volume", "a".repeat(241), [])).toBe("nameLong");
+        expect(nameProblem("chapter", "🌊".repeat(61), [])).toBe("nameLong");
+    });
+
+    it("与同级的重名时说出毛病，前后空白与大小写不算不同", () => {
+        expect(nameProblem("chapter", " Dawn ", ["dawn"])).toBe("nameTakenChapter");
+        expect(nameProblem("volume", "卷一", ["卷一", "卷二"])).toBe("nameTakenVolume");
+        expect(nameProblem("volume", "卷三", ["卷一", "卷二"])).toBeNull();
     });
 });
 

@@ -9,6 +9,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} fro
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {Button, IconButton, SegmentedControl, type SegmentedControlOption, type SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {useOpenOverlay} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {NB_MODAL_POPOVER_Z_INDEX, NB_POPOVER_Z_INDEX, NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 
@@ -48,6 +49,7 @@ const fusedEndPad = ref(108);
 const shellWide = ref(true);
 
 const isOpen = computed(() => props.controller.open.value);
+useOpenOverlay(() => isOpen.value);
 const mode = computed(() => props.controller.mode.value);
 const hasBanner = computed(() => props.beatsStore.error.value !== null || readonlyReason.value !== null);
 /** 快照就绪、无提示横幅、壳宽足够且处于单视图时，把浮层模式切换与动作以零卸载悬浮层融合进子视图的 44px 顶栏，避免双层 86px 顶栏同时保持切换焦点稳定。 */

@@ -101,16 +101,17 @@
             "never": "还没有取过",
             "disabled": "这台机器关掉了在线名单",
             "unavailable": "读不到名单的状态",
-            "failed": "上次更新没有成：{{reason}}",
+            "failed": "没取到新名单：{{reason}}。上次取到的照常能用",
+            "failedBuiltin": "没取到在线名单：{{reason}}。软件自带的名单照常能用",
             "notRun": "没有更新成：{{reason}}",
             "reasons": {
                 "unreachable": "连不上名单服务",
-                "bad-response": "名单服务回的内容不完整",
+                "bad-response": "名单服务暂时不正常",
                 "too-large": "名单太大",
                 "cancelled": "已取消",
                 "timeout": "超时",
                 "proxy": "代理设置用不了",
-                "rejected": "名单的内容不合格",
+                "rejected": "取到的名单读不出来",
                 "storage": "名单存不下来"
             }
         },

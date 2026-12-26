@@ -32,7 +32,7 @@ import {descriptor as markdownDescriptor} from "nbook/plugins/markdown/plugin";
 import {BUILTIN_DIALECT_TABLE} from "nbook/plugins/markdown/shared/contracts";
 import {markdownProjectPlugin} from "nbook/plugins/markdown/shared/plugin";
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
-import {FLUSH_DELAY_MS} from "nbook/plugins/stats/backend/engine";
+import {DAILY_FLUSH_DELAY_MS, FLUSH_DELAY_MS} from "nbook/plugins/stats/backend/engine";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {statsProjectPlugin} from "nbook/plugins/stats/client/project";
 import {faultyStorage, noFaults} from "nbook/plugins/stats/testing/world";
@@ -52,7 +52,7 @@ import {descriptor} from "./plugin";
 import {projectsProjectPlugin} from "./project/plugin";
 import {projectStatsRemoteContract} from "./shared/contracts";
 import type {ProjectStatsSnapshot} from "./shared/contracts";
-import {WRITE_INTERVAL_MS} from "./project/stats-writer";
+import {REPORT_INTERVAL_MS} from "./project/plugin";
 import {PROJECT_STATS_RECORD} from "./shared/stats-record";
 import {WORD_METRICS, wordMetricContributions} from "./shared/word-metrics";
 
@@ -295,16 +295,17 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
         });
     }, 30_000);
 
-    it("项目开着时：写了字之后，项目写下自己的统计记录时同时交出当天到此刻的值，不等关闭", async () => {
+    it("项目开着时：写了字之后立即交出当天到此刻的值，不等关闭，也不等统计记录的写入间隔", async () => {
         const w = await world({files: {"a.md": hanzi(200)}, record: recorded({words: 200, date: day(0), baseline: 190}), now: D});
         const opened = await w.open(1);
         await writeFile(join(w.root, "Book", "a.md"), hanzi(260));
-        // 一步步推过文件变化的合并、记录的写入间隔（至多每 30 秒一次）、送数与服务端攒批，直到读到今天的新值；项目一直开着。
-        // 推得再多也还在同一天（从中午起，每轮 30 多秒）。
-        const read = (): Promise<Awaited<ReturnType<typeof words>>> => words((ms) => w.clock.advance(ms), w.sink.reader!, day(0), day(0));
+        // 一步步推过文件变化的合并、交数的间隔与每日数值的短攒批，直到读到今天的新值；项目一直开着。总共推过的时间要远小于记录的
+        // 写入间隔（30 秒）与普通记数的攒批（5 秒）。
+        const began = w.clock.now();
+        const read = async (): Promise<Awaited<ReturnType<typeof words>>> => words(() => w.clock.advance(DAILY_FLUSH_DELAY_MS), w.sink.reader!, day(0), day(0));
         await waitUntil("统计里读到今天的新值", async () => {
             w.clock.advance(BATCH_DELAY_MS);
-            w.clock.advance(WRITE_INTERVAL_MS);
+            if (w.clock.now() - began < 3000) w.clock.advance(REPORT_INTERVAL_MS);
             return (await read())[day(0)]?.total?.[ID] === 260;
         }, {intervalMs: 50});
         expect(await read()).toEqual({[day(0)]: {added: {[ID]: 70}, total: {[ID]: 260}}});

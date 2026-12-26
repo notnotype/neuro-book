@@ -141,9 +141,10 @@ export function createConnectAi(options: ConnectAiOptions): ConnectAi {
             prefer: option.prefer,
         }, {signal: mine.signal});
         if (result === null || mine.signal.aborted) return;
-        if (result.provider !== null && option.address !== "none") created.set(option.id, result.provider);
+        if (result.provider === null) created.delete(option.id);
+        else if (option.address !== "none") created.set(option.id, result.provider);
         if (!result.ok) {
-            // 密钥写下后不再留在界面状态里，重试不用重贴。
+            // 新建的那一家没接上就收回了，密钥留在框里；原来就有的那一家已经存下新密钥，界面状态里不再留。
             set({phase: "failed", failure: FAILURES[result.failure], ...(result.keySaved ? {secret: ""} : {})});
             return;
         }

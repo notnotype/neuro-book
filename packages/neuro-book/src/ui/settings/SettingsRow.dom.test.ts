@@ -6,7 +6,7 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {h} from "vue";
+import {h, ref} from "vue";
 import {Type} from "typebox";
 
 import {settingsTestText} from "nbook/plugins/settings/testing/text";
@@ -17,10 +17,11 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import type {HostLayer, SettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
-import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
+import {appearanceSetting, THEME_CHOICES_PROVIDER, themeSetting} from "nbook/plugins/workbench/shared/contracts";
 import {defineSetting} from "nbook/shared/settings";
 import type {SettingDefinition, SettingLayer} from "nbook/shared/settings";
 
+import {createPageChrome, SETTINGS_PAGE_CHROME} from "./page-chrome";
 import SettingsRow from "./SettingsRow.vue";
 
 /** 界面文字取自 `nbook.settings` 的目录（经测试端口），断言也经目录解析，不在测试里重复写一份中文。 */
@@ -59,12 +60,12 @@ function host(layers: {readonly user?: HostLayer; readonly project?: HostLayer})
 }
 
 /** `slots` 另给具名插槽（例如 `description`）。 */
-function row(created: SettingsHost, setting: SettingDefinition<unknown>, layer: SettingLayer, extra: Record<string, unknown> = {}, slots: Record<string, (props: never) => unknown> = {}) {
+function row(created: SettingsHost, setting: SettingDefinition<unknown>, layer: SettingLayer, extra: Record<string, unknown> = {}, slots: Record<string, (props: never) => unknown> = {}, provided: Record<symbol, unknown> = {}) {
     const plugin = setting.key.slice(0, setting.key.indexOf("/"));
     const wrapper = mount(SettingsRow, {
         props: {settings: created.service(plugin), setting, layer, ...extra},
         slots: {default: (slot: {value: unknown; disabled: boolean; id: string; describedby: string | undefined}) => h("span", {"data-slot": "", "data-disabled": String(slot.disabled), "data-describedby": slot.describedby}, [JSON.stringify(slot.value), h("input", {id: slot.id})]), ...slots},
-        global: {provide: provideText(port)},
+        global: {provide: {...provideText(port), ...provided}},
         attachTo: document.body,
     });
     cleanup.push(() => wrapper.unmount());
@@ -77,6 +78,18 @@ const dotOf = (wrapper: ReturnType<typeof row>) => wrapper.find("[data-settings-
 const tooltipLines = () => [...document.body.querySelectorAll(".nb-ui-tooltip-surface [data-settings-row-reason-line]")].map((line) => line.textContent);
 
 describe("SettingsRow", () => {
+    it("选项由插件给的项（主题）：书里另设的与还原后的值写名字，不写内部 id；名字查不到时写原样", async () => {
+        const created = host({user: {values: {"nbook.workbench/theme": "moon-gray"}}, project: {values: {"nbook.workbench/theme": "eye-green"}}});
+        await flushPromises();
+        const names: Readonly<Record<string, string>> = {"nbook": "米白", "eye-green": "护眼绿"};
+        const named = createPageChrome(ref(true), () => undefined, (provider, value) => (provider === THEME_CHOICES_PROVIDER ? names[String(value)] ?? null : null));
+        const wrapper = row(created, themeSetting as SettingDefinition<unknown>, "user", {projectTitle: "星瑕"}, {}, {[SETTINGS_PAGE_CHROME as symbol]: named});
+        expect(wrapper.text()).toContain("《星瑕》用 护眼绿");
+        expect(wrapper.get("[data-settings-row-reset]").attributes("aria-label")).toBe(t("row.resetNamed", {title: "主题", value: "米白"}));
+        const unknown = row(created, themeSetting as SettingDefinition<unknown>, "user", {projectTitle: "星瑕"});
+        expect(unknown.text()).toContain("《星瑕》用 eye-green");
+    });
+
     it("所有作品：这一层写了才算改过；“还原”删掉这一层的键，控件回到默认值", async () => {
         const created = host({user: {values: {"nbook.workbench/appearance": "dark"}}});
         await flushPromises();
@@ -100,6 +113,20 @@ describe("SettingsRow", () => {
         expect(modified.attributes("data-settings-row-modified")).toBeUndefined();
         expect(dotOf(modified).exists()).toBe(false);
         expect(slotOf(modified).text()).toBe("\"light\"");
+    });
+
+    it("所有作品：拨走再拨回默认值就不算改过，文件里还写着这个键也一样；本作品另设的与所有作品用的一样时照样标着", async () => {
+        const created = host({user: {values: {}}, project: {values: {"nbook.workbench/appearance": "light"}}});
+        await flushPromises();
+        const user = row(created, appearanceSetting as SettingDefinition<unknown>, "user");
+        for (const [value, modified] of [["dark", ""], ["light", undefined]] as const) {
+            await created.service("nbook.workbench").update(appearanceSetting, value, {layer: "user"});
+            await flushPromises();
+            expect(user.attributes("data-settings-row-modified")).toBe(modified);
+            expect(user.find("[data-settings-row-reset]").exists()).toBe(modified === "");
+        }
+        expect(created.user.values()).toEqual({"nbook.workbench/appearance": "light"});
+        expect(row(created, appearanceSetting as SettingDefinition<unknown>, "project").attributes("data-settings-row-modified")).toBe("");
     });
 
     it("数字直接写还原成多少；看着一本书时只写“还原”", async () => {

@@ -18,7 +18,7 @@ type Props = {
 };
 ```
 
-无 emits：组件把 QuickPick 的请求翻译成对 `host` 的调用，宿主状态变化驱动回显。无 slots、无 expose；attrs 透传给 QuickPick（QuickPick 再绑到浮层面板根上），Lab 因此能用 `data-lab-subject` 把打开中的面板标成受检零件。
+无 emits：组件把 QuickPick 的请求翻译成对 `host` 的调用，宿主状态变化驱动回显。无 slots、无 expose；attrs 透传给 QuickPick（QuickPick 再绑到浮层面板根上），Lab 因此能用 `data-lab-subject` 把打开中的面板标成受检零件。浮层面板根上总带 `data-workbench-palette`：按焦点判断命令可用不可用的一方（编辑器的“查找”）靠它认出焦点在命令面板里，沿用打开之前的判断。
 
 面板自己的文字经 `useText()` 取宿主注入的翻译端口，语言随端口响应式切换：产品页的端口跟配置，Lab 命令场景提供自己的端口。命令标题来自命令声明；选择请求的文字可以是中英两份，显示时才取。面板开着时语言变化，可见文字即时换，输入与选中项保留（随 t64 实现）：候选在各语言下的写法都参与匹配，按旧语言输入的文字仍然命中，标亮片段只在当前语言的文字命中时渲染。
 

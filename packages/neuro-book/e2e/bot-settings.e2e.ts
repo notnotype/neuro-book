@@ -358,7 +358,7 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     await expect(approvalTrigger(settingsPage)).toHaveAttribute("aria-label", "审批模式：都放手");
     await expect(botPage(settingsPage).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
 
-    // “岗位”一行：说明写岗位的名字；按钮展开同一页下面那个岗位的一行并滚进视野，设置窗口不关。
+    // “岗位”一行：下拉写岗位的名字；按钮展开同一页下面那个岗位的一行并滚进视野，设置窗口不关。
     const profile = botPage(settingsPage).locator("[data-bot-profile]");
     await expect(profile).toContainText("星璃");
     const profileRow = settingsSection(settingsPage, "nbook.agent.profiles").locator("[data-profile-item='nbook.bots.companion']");
@@ -371,7 +371,7 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     await context.close();
 });
 
-test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开”以正式标签打开 persona.md、设置窗口不关；“在资源管理器中显示”展开“Bot”根、选中并展开 bot 那一行，下面有 persona.md 与 memory/", async ({page}) => {
+test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开”以正式标签打开 persona.md、设置窗口关上；“在资源管理器中显示”展开“Bot”根、选中并展开 bot 那一行，下面有 persona.md 与 memory/", async ({page}) => {
     await openBot(page);
     // 起点：Bot 根所在的“Agent 设定”分节收着、编辑区没有 persona.md 的标签（下面的展开与打开都是按钮做的）。
     const row = (address: string) => page.locator(`[data-explorer-row="${address}"]`);
@@ -386,9 +386,9 @@ test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开
     await expect(personaTab).toHaveCount(1);
     await expect(personaTab).toHaveAttribute("aria-selected", "true");
     await expect(personaTab).not.toHaveAttribute("data-editor-tab-preview");
-    await expect(settingsWindow(page)).toBeVisible();
-    await expect(botPage(page)).toHaveAttribute("data-state", "ready");
+    await expect(settingsWindow(page)).toBeHidden();
 
+    await openBotSettings(page);
     await group.locator("[data-bot-reveal-memory]").click();
     await expect(sectionTitle(page, "agent")).toHaveAttribute("aria-expanded", "true");
     await expect(row("bots://")).toHaveAttribute("aria-expanded", "true");
@@ -396,10 +396,33 @@ test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开
     await expect(row("bots://lyra")).toHaveAttribute("aria-expanded", "true");
     await expect(row("bots://lyra/persona.md")).toBeAttached();
     await expect(row("bots://lyra/memory")).toBeAttached();
-    await expect(settingsWindow(page)).toBeVisible();
+    await expect(settingsWindow(page)).toBeHidden();
     // 没有失败通知。
     await expect(page.getByText("人设没有打开")).toHaveCount(0);
     await expect(page.getByText("记忆没有在资源管理器中显示")).toHaveCount(0);
+});
+
+test("bots.md 输出 33：给 Bot 换成刚用中文名建的岗位，对话照常打开；刷新后还是它，再换回来", async ({page}) => {
+    await openBot(page);
+    await openBotSettings(page);
+    await page.locator("[data-profile-create]").click();
+    await page.locator("[data-profile-new] input").fill("严格的校对员");
+    await page.getByRole("button", {name: "新建", exact: true}).click();
+    await expect(page.locator("[data-profile-detail='user.yan-ge-de-jiao-dui-yuan']")).toBeVisible();
+
+    const pick = botPage(page).locator("[data-bot-profile-select]");
+    const choose = async (name: string): Promise<void> => {
+        await pick.click();
+        await page.getByRole("option", {name, exact: true}).click();
+        await expect(pick).toContainText(name);
+        await expect(botPage(page).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
+        await expect(botPage(page)).not.toContainText("岗位没有换");
+    };
+    await choose("严格的校对员");
+    await openBot(page);
+    await openBotSettings(page);
+    await expect(pick).toContainText("严格的校对员");
+    await choose("星璃");
 });
 
 test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像”；取消后头像不变、焦点回到头像按钮", async ({page}) => {

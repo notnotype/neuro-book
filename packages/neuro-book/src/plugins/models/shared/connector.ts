@@ -9,7 +9,10 @@
  *   自己去拉。旧的 `error` 在新一轮开始时不清，所以要看 `refreshing`，不能单看 `error`。
  * - 目录模板自带成员，等列表最多 `catalogWaitMs` 就往下走；空白模板只有列表里的成员，等到落定（上限 `listingTimeoutMs`）。
  *
- * 作废：`signal` 中止后不再写任何东西，已经写下的（服务商、密钥）留着（输出 13），交回 null。
+ * 只有接上了的才留在设置里（输出 13）：这次新建的那一家，没接上或中途作废就连同密钥删掉。原来就有的那一家不删。设置页、对话与别的
+ * 窗口因此看不到没验证过的服务商。
+ *
+ * 作废：`signal` 中止后除了收回新建的那一家，不再写任何东西，交回 null。
  */
 
 import {isBlankTemplate} from "@notnotype/nb-models/config";
@@ -50,7 +53,7 @@ export type ConnectProgress = {readonly phase: "connecting"} | {readonly phase: 
 export type ConnectResult =
     | {readonly ok: true; readonly provider: string; readonly model: ModelRow; readonly reference: string; readonly ms: number}
     /**
-     * `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”；`keySaved` 是这次
+     * `provider` 是留在设置里的那一家，只有原来就有的才留；这次新建的已经收回，为 null。`raw` 是服务商的原话或远程调用的码，给“他们的原话”；`keySaved` 是这次
      * 给的密钥已经存下，界面可以清掉密钥框、下次不用重贴。
      */
     /**
@@ -61,7 +64,7 @@ export type ConnectResult =
 
 export interface ModelConnector {
     /** 只做找到或建出这家、写改过的项、写密钥，不拉列表、不检测（“测一下”之前）。中止时交回 null。 */
-    prepare(request: ConnectRequest, options: {readonly signal: AbortSignal}): Promise<{readonly ok: true; readonly provider: string} | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean} | null>;
+    prepare(request: ConnectRequest, options: {readonly signal: AbortSignal}): Promise<{readonly ok: true; readonly provider: string; /** 试过不行：收回这次新建的那一家；之后又被另一次接上用着时不动它。 */ discard(): Promise<void>} | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean} | null>;
     connect(request: ConnectRequest, options: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null>;
     /** 把主力绑到这个模型。由调用方决定什么时候绑（面板在“开始用”，引导在主力还空着时）。 */
     bindMain(reference: string): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
@@ -95,6 +98,24 @@ export function reusableFor(provider: SnapshotProvider, template: string): boole
 export function createModelConnector(options: ModelConnectorOptions): ModelConnector {
     const {remote, clock} = options;
     let templates: readonly Template[] | null = null;
+    /**
+     * 新建了、还没接上的服务商归哪一次尝试。后一次尝试沿用同一家时改记成后一次：前一次作废后醒来得晚（例如在等一个连不上的地址），
+     * 不能把后一次正在用的那一家删掉。
+     */
+    const pending = new Map<string, symbol>();
+    /** 正在收回的那些；下一次尝试先等它们删完再看设置里有什么，否则会沿用一家马上要没了的。 */
+    let settling: Promise<unknown> = Promise.resolve();
+    async function rollback(attempt: symbol): Promise<boolean> {
+        const mine = [...pending].filter(([, owner]) => owner === attempt).map(([id]) => id);
+        let removed = true;
+        for (const id of mine) {
+            pending.delete(id);
+            const removing = remote.removeProvider({id}).then((result) => result.ok || result.code === "unknown-provider", () => false);
+            settling = Promise.all([settling, removing]);
+            if (!await removing) removed = false;
+        }
+        return mine.length > 0 && removed;
+    }
 
     const sleep = (ms: number): Promise<void> => new Promise((resolve) => void clock.schedule(resolve, ms));
     const snapshot = async (): Promise<ModelsSnapshot | null> => {
@@ -156,7 +177,8 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
     type Prepared = {readonly ok: true; readonly provider: string; readonly keySaved: boolean; readonly local: boolean} | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean};
 
     /** 第 1 到 3 步：找到或建出这家、写用户改过的项、写密钥。“测一下”也先走这一段（connect.md 输出 5）。中止时交回 null。 */
-    async function prepare(request: ConnectRequest, signal: AbortSignal): Promise<Prepared | null> {
+    async function prepare(request: ConnectRequest, signal: AbortSignal, attempt: symbol): Promise<Prepared | null> {
+        await settling;
         let keySaved = false;
         const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): Prepared => ({ok: false, failure, provider, raw, keySaved});
         const template = await templateOf(request.template);
@@ -175,6 +197,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
                 ...(request.patch?.baseUrl === undefined || request.patch.baseUrl === null ? {} : {baseUrl: request.patch.baseUrl}),
                 ...(request.patch?.api === undefined || request.patch.api === null ? {} : {api: request.patch.api}),
             });
+            if (added.ok) pending.set(added.value.id, attempt);
             if (signal.aborted) return null;
             if (!added.ok) return failed(added.code === "invalid-value" ? "address" : added.code === "unavailable" ? "unavailable" : "other", null, added.code);
             provider = added.value.id;
@@ -183,6 +206,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             if (existing === undefined) return failed("unavailable", provider);
         } else {
             provider = existing.id;
+            if (pending.has(provider)) pending.set(provider, attempt);
         }
 
         const patch = changedPatch(existing, request);
@@ -207,9 +231,20 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         return {ok: true, provider, keySaved, local};
     }
 
-    async function connect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
+    async function connect(request: ConnectRequest, options: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
+        const attempt = Symbol(request.template);
+        const result = await attemptConnect(request, options, attempt);
+        if (result?.ok === true) {
+            pending.delete(result.provider);
+            return result;
+        }
+        const removed = await rollback(attempt);
+        return result === null || !removed ? result : {...result, provider: null, keySaved: false};
+    }
+
+    async function attemptConnect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}, attempt: symbol): Promise<ConnectResult | null> {
         progress?.({phase: "connecting"});
-        const prepared = await prepare(request, signal);
+        const prepared = await prepare(request, signal, attempt);
         if (prepared === null) return null;
         if (!prepared.ok) return prepared;
         const {provider, keySaved} = prepared;
@@ -299,7 +334,13 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
     }
 
     return {
-        prepare: (request, {signal}) => prepare(request, signal),
+        async prepare(request, {signal}) {
+            const attempt = Symbol(request.template);
+            const result = await prepare(request, signal, attempt);
+            if (result?.ok === true) return {ok: true, provider: result.provider, discard: async () => void await rollback(attempt)};
+            const removed = await rollback(attempt);
+            return result === null || !removed ? result : {...result, provider: null, keySaved: false};
+        },
         connect,
         async bindMain(reference) {
             const result = await remote.setRole({id: MAIN_ROLE, model: reference});

@@ -4,25 +4,37 @@
  */
 
 import type {ChapterEditSource, ChapterPlace, VolumePlace} from "../../../shared/contracts";
+import {BINDER_NAME_CHARS, BINDER_NAME_MAX_BYTES, binderNameBytes, sameBinderName} from "../../../shared/binder-files";
 import {nodeId} from "./chapters-outline";
 import type {OutlineGroup, OutlineNode} from "./chapters-outline";
 
 /** 宿主给目录的写入口；`blocked` 是此刻不能写的原因，null 是能写。 */
 export type ChaptersEditor = Omit<ChapterEditSource, "want"> & {readonly blocked: string | null};
 
-/** 章名是文件名的一部分：这几个字符写不进文件名，后端会换成下划线，不如当场说。 */
-const FILE_NAME_CHARS = /[\\/:*?"<>|\u0000-\u001f]/u;
-/** 后端给章节文件名留的长度。 */
-const NAME_MAX = 120;
+export type NameProblem = "nameEmpty" | "nameLong" | "nameChars" | "nameTakenChapter" | "nameTakenVolume";
 
-export type NameProblem = "nameEmpty" | "nameLong" | "nameChars";
-
-/** 名字的毛病；没有为 null。新建时空着是要缺省的名字，由调用方先判。 */
-export function nameProblem(kind: "chapter" | "volume", name: string): NameProblem | null {
+/** 名字的毛病；没有为 null。`taken` 是同一层里别的同类的名字。新建时空着是要缺省的名字，由调用方先判。 */
+export function nameProblem(kind: "chapter" | "volume", name: string, taken: readonly string[]): NameProblem | null {
     const title = name.trim();
     if (title === "") return "nameEmpty";
-    if (title.length > NAME_MAX) return "nameLong";
-    return kind === "chapter" && FILE_NAME_CHARS.test(title) ? "nameChars" : null;
+    if (BINDER_NAME_CHARS.test(title)) return "nameChars";
+    if (binderNameBytes(title) > BINDER_NAME_MAX_BYTES) return "nameLong";
+    if (taken.some((other) => sameBinderName(other, title))) return kind === "chapter" ? "nameTakenChapter" : "nameTakenVolume";
+    return null;
+}
+
+/**
+ * 同一层里别的章（或卷）的名字，按画面上写的（没有标题的章是“第 N 章”）。`parent` 是那一层所在的卷，根这一层为 null；`except` 是
+ * 正在改名的那一项。
+ */
+export function siblingNames(nodes: readonly OutlineNode[], kind: "chapter" | "volume", parent: string | null, except: string | null, untitled: (index: number) => string): string[] {
+    const holder = parent === null ? null : spotOf(nodes, parent)?.node ?? null;
+    const level = holder === null ? nodes : holder.kind === "group" ? holder.children : [];
+    return level.flatMap((node) => {
+        if (nodeId(node) === except) return [];
+        if (node.kind === "group") return kind === "volume" ? [node.title] : [];
+        return kind === "chapter" ? [node.title ?? untitled(node.index)] : [];
+    });
 }
 
 export interface Spot {

@@ -10,7 +10,7 @@ import {dragScrollTop, thumbGeometry, trackLength} from "../utils/scrollbar-geom
  * 高度分两层，都不在这里夹到窗口：
  * - 外框由宿主按可用空间夹紧（reka 浮层的 `--reka-popper-available-height`，或右键菜单的窗口高度），外框是纵向 flex，
  *   标题、加载这些固定部分不收缩，唯一的滚动视口 `min-height: 0` 可以收缩；
- * - 视口自己的 `max-height` 由这里给：列表项超过 8 个时截在第 9 项的中点，露出半项提示还能往下滚（w00029 t04 决定 5）。
+ * - 视口自己的 `max-height` 由这里给：选项超过 8 个、菜单项超过 20 个时截在再下一项的中点，露出半项提示还能往下滚。
  * 可用空间比截断高度还小时，外框的夹紧先起作用，视口照可用空间收矮，不再保证截在半项。
  *
  * 只操作宿主给的那一个视口，不另包滚动层：Select 的视口是 reka 的 `SelectViewport`，打开时由 reka 滚到选中项，

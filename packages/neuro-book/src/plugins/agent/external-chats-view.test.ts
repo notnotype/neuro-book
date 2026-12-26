@@ -39,16 +39,34 @@ let codex: FakeCodex;
 let book = {id: "", path: ""};
 /** 窗口读到的设置默认；响应式，同产品里的设置服务。 */
 const defaults = shallowRef<RuntimePick>({model: null, effort: null});
+const executable = shallowRef("");
+let stateRoot = "";
+const writeCodexPath = (path: string): Promise<void> => writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": path}));
+/** 在设置里换 Codex 程序的位置：设置由服务端推给窗口，所以服务端先看到，窗口后看到。 */
+async function setCodexPath(path: string, seen: (executable: string | null) => boolean): Promise<void> {
+    await writeCodexPath(path);
+    const probe = await openTestWindow(`${new URL(server.url!).origin}/`, "codex-path");
+    try {
+        await waitUntil("服务端读到新的位置", async () => {
+            const overview = await probe.remote.use(externalChatsContract).overview({reconnect: false});
+            return overview.ok && seen(overview.value.executable);
+        }, {timeoutMs: 20_000});
+    } finally {
+        probe.close();
+    }
+    executable.value = path;
+}
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-external-chats", "view");
-    const stateRoot = join(tmp, "state");
+    stateRoot = join(tmp, "state");
     const directory = join(tmp, "Book");
     await mkdir(join(directory, "manuscripts.binder"), {recursive: true});
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await mkdir(stateRoot, {recursive: true});
     codex = await installFakeCodex(join(tmp, "codex"), process.execPath);
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
+    await writeCodexPath(codex.executable);
+    executable.value = codex.executable;
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {id: registered.project.id, path: registered.project.path};
@@ -70,6 +88,7 @@ afterAll(async () => {
 interface Memory {
     readonly drafts: Map<string, string>;
     recent: string | null;
+    pick?: RuntimePick | null;
 }
 interface TestWindow {
     readonly chats: ExternalChats;
@@ -133,11 +152,15 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         recent: {read: async () => memory.recent, write: (chat) => {
             memory.recent = chat;
         }},
+        pick: {read: async () => memory.pick ?? null, write: (pick) => {
+            memory.pick = pick;
+        }},
         copy: () => undefined,
         openLink: (href) => void opened.push(href),
         openAddress: (address) => void opened.push(address),
         openManager: () => void opened.push("manager"),
         defaults: () => defaults.value,
+        executable: () => executable.value,
         notify: (message) => void notices.push(message.key),
         report: (code, message) => fail(`${code}: ${message}`),
     });
@@ -323,6 +346,52 @@ describe("模型与思考等级", () => {
         again.chats.act({type: "session.select", sessionId: id});
         await until("读回来了", () => again.chats.ctx.value.messages.length > 0 && again.chats.ctx.value.composer.thinking === "xhigh");
         expect(composer(again.chats)).toMatchObject({modelKey: "fake-large"});
+    }, 60_000);
+
+    test("还没发出去就重新打开页面：选好的模型与等级还在，先写了字也一样；发出去就用它，之后的新对话不带着", async () => {
+        const memory: Memory = {drafts: new Map(), recent: null};
+        const first = await openWindow(memory);
+        first.chats.setVisible(SEEN);
+        await until("有模型可选", () => first.chats.ctx.value.composer.models.length === 3);
+        first.chats.act({type: "model.set", modelKey: "fake-quick"});
+        first.chats.act({type: "thinking.set", level: "low"});
+        first.close();
+
+        const {chats} = await openWindow(memory);
+        chats.act({type: "composer.draftChanged", text: "梳理第一章"});
+        chats.setVisible(SEEN);
+        await until("选的回来了", () => composer(chats).modelKey === "fake-quick");
+        expect(composer(chats)).toMatchObject({thinking: "low"});
+        say(chats, "梳理第一章");
+        await answered(chats, 1);
+        expect(await lastTurn()).toEqual(["fake-quick", "low"]);
+
+        const later = await openWindow({...memory, recent: null});
+        later.chats.setVisible(SEEN);
+        await until("有模型可选", () => later.chats.ctx.value.composer.models.length === 3);
+        expect(composer(later.chats)).toMatchObject({modelKey: "fake-large", thinking: "medium"});
+    }, 60_000);
+
+    test("自定义程序位置改成无效的：不用重试，对话里就写着路径无效，选择器停用、不留旧模型名；改回来就恢复，选过的还在", async () => {
+        const {chats, opened} = await openWindow();
+        chats.setVisible(SEEN);
+        await until("有模型可选", () => chats.ctx.value.composer.models.length === 3);
+        chats.act({type: "model.set", modelKey: "fake-quick"});
+        try {
+            await setCodexPath(join(tmp, "没有这个"), (found) => found === null);
+            await until("提示卡", () => chats.ctx.value.availability.status === "profile-unavailable");
+            expect(chats.ctx.value.availability).toMatchObject({title: "externalChats.failure.invalid-path.title", actions: [{id: "retry"}, {id: "locate"}]});
+            expect(chats.ctx.value.interaction.canChangeRuntime).toBe(false);
+            expect(composer(chats)).toEqual({modelKey: null, thinking: null, thinkingLevels: []});
+            expect(chats.ctx.value.composer.models).toEqual([]);
+            chats.act({type: "availability.act", action: "locate"});
+            expect(opened).toEqual(["manager"]);
+        } finally {
+            await setCodexPath(codex.executable, (found) => found !== null);
+        }
+        await until("能用了", () => chats.ctx.value.composer.models.length === 3);
+        expect(chats.ctx.value).toMatchObject({availability: {status: "ready"}, interaction: {canChangeRuntime: true}});
+        expect(composer(chats)).toMatchObject({modelKey: "fake-quick"});
     }, 60_000);
 
     test("没有思考等级的模型不给档位；设置里的默认只管新对话", async () => {

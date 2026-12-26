@@ -122,7 +122,7 @@ function registry(session: ExplorerSession): CommandRegistry {
     const implementations = explorerCommands(session, testTextPort("zh-CN", {[descriptor.id]: explorerCatalogs}), commands);
     for (const [id, declaration] of Object.entries(EXPLORER_COMMAND_DECLARATIONS)) {
         // `when` 读产品的公开状态，这里的本地命令表没有那些键：只登记声明的其余部分。
-        const {when: _when, ...rest} = declaration;
+        const {when: _when, ...rest} = declaration as Partial<CommandDeclaration>;
         // 补全与产品登记同一条路径（标题补成约定键）；补全返回 unknown，声明形状由下面的 `commandDeclarationProblems` 与登记校验兜底。
         const registered = commands.register({id, source: descriptor.id, declaration: completeCommandDeclaration({plugin: descriptor.id, id, declaration: rest}) as CommandDeclaration, run: (args) => (implementations[id] as {run: (args: unknown) => never}).run(args)});
         if (!registered.ok) throw new Error(registered.reason);
@@ -153,7 +153,7 @@ describe("Spec workbench.commands 命令目录（资源管理器）：声明", (
         for (const [id, declaration] of Object.entries(EXPLORER_COMMAND_DECLARATIONS)) {
             // 校验的是登记时补全过的声明（标题补成约定键），与产品里贡献点的 `complete` 同一条路径。
             expect(commandDeclarationProblems(id, descriptor.id, completeCommandDeclaration({plugin: descriptor.id, id, declaration})), id).toEqual([]);
-            for (const key of declaration.when?.requires ?? []) expect(declared.has(key), key).toBe(true);
+            for (const key of (declaration as Partial<CommandDeclaration>).when?.requires ?? []) expect(declared.has(key), key).toBe(true);
         }
     });
 });
@@ -230,6 +230,43 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         expect(opened).toHaveLength(1);
 
         expect(await commands.execute(REVEAL_COMMAND, {address: "bots://../x"})).toMatchObject({ok: false, code: "invalid-args"});
+    });
+
+    it("资源管理器还没打开过（场景里没有它）时，揭示命令先打开它、等它读完记录再揭示；打不开时交回打开的原因", async () => {
+        const at = await worlds();
+        const current = session(at, await storeFactory(at.storage, "w", "c"));
+        const commands = registry(current);
+        let answer: {ok: true; value: null} | {ok: false; code: "unavailable"; reason: string} = {ok: false, code: "unavailable", reason: "布局还没有打开"};
+        commands.register({id: "nbook.view.open", source: "nbook.workbench", declaration: {title: "打开视图", description: "打开视图", args: Type.Object({viewId: Type.String()}, {additionalProperties: false}), effect: "write"}, run: () => {
+            if (answer.ok) current.attach(view);
+            return answer;
+        }});
+        expect(await commands.execute(REVEAL_COMMAND, {address: "project://plain"})).toEqual({ok: false, code: "unavailable", reason: "布局还没有打开"});
+        answer = {ok: true, value: null};
+        expect(await commands.execute(REVEAL_COMMAND, {address: "project://plain"})).toEqual({ok: true, value: null});
+        await waitUntil("目录被选中", () => current.controller.value?.selection.value.selected[0] === "project://plain");
+    });
+
+    it("还没打开过时揭示挂载方案的地址：等方案表到了才认得出它归哪个视图，把那个视图也打开", async () => {
+        const bots = join(tmp, `bots-${String(counter + 1)}`);
+        await mkdir(join(bots, "lyra"), {recursive: true});
+        const at = await worlds([mountedSchemePlugin("nbook.test-bots", "bots", bots, {
+            root: () => ({description: "测试用的 bot 目录", entries: [{name: "lyra", title: "星璃"}]}),
+            mount: () => ({create: false}),
+            presentation: {group: "agent", order: 4},
+        })]);
+        const current = session(at, await storeFactory(at.storage, "w", "c"));
+        const commands = registry(current);
+        const opened: string[] = [];
+        commands.register({id: "nbook.view.open", source: "nbook.workbench", declaration: {title: "打开视图", description: "打开视图", args: Type.Object({viewId: Type.String()}, {additionalProperties: false}), effect: "write"}, run: (args) => {
+            opened.push((args as {viewId: string}).viewId);
+            current.attach(view);
+            return {ok: true, value: null};
+        }});
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra", expand: true})).toEqual({ok: true, value: null});
+        expect(opened).toEqual(["nbook.explorer", "nbook.explorer.agent"]);
+        await listed(at, current, "bots://lyra");
+        await waitUntil("挂载点被选中", () => current.controller.value?.selection.value.selected[0] === "bots://lyra");
     });
 
     it("需要界面输入的命令要求视图可见；可见时按选择核对，不合格的原因说明", async () => {

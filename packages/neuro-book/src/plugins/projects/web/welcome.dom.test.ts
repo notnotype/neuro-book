@@ -6,6 +6,7 @@
 import {flushPromises, mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
 
+import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {ShelfItem} from "../shared/shelf";
@@ -32,17 +33,17 @@ const ITEM: ShelfItem = {
     stats: {freshness: "none", computedAt: null, words: 0, files: 0, unreadable: 0, today: null, last: null},
 };
 
-function mountHost(shelf: Promise<ShelfResult>, list: Promise<ListResult> | null) {
+function mountHost(shelf: Promise<ShelfResult>, list: Promise<ListResult> | null, result: CommandResult<unknown> = {ok: true, value: null}) {
     const reports: string[] = [];
     const executed: Array<{readonly id: string; readonly args: unknown}> = [];
     const Host = createWelcomeHost({
         component: WelcomePage,
         project: {id: "fog", title: "雾港"},
         remote: {shelf: () => shelf},
-        files: list === null ? null : {list: () => list, create: () => Promise.reject(new Error("这条测试不新建章节"))},
+        files: list === null ? null : {list: () => list},
         commands: {execute: (id, args) => {
             executed.push({id, args});
-            return Promise.resolve({ok: true, value: null});
+            return Promise.resolve(result);
         }},
         text: port,
         now: () => Date.parse("2026-10-12T16:30:00+01:00"),
@@ -75,6 +76,23 @@ describe("欢迎页宿主的取数标记", () => {
         await flushPromises();
         await wrapper.get("[data-welcome-shelf]").trigger("click");
         expect(executed).toEqual([{id: "nbook.project.back-to-shelf", args: {}}]);
+    });
+
+    it("“新建章节”执行命令 nbook.canon.new-chapter；失败时按钮下写出原因（bookshelf 输出 19）", async () => {
+        const listing = Promise.resolve<ListResult>({ok: true, value: {folder: "plain", contentRoot: null, entries: []}});
+        const done = mountHost(Promise.resolve({ok: true, value: [ITEM]}), listing);
+        await flushPromises();
+        await done.wrapper.get("[data-welcome-new-chapter]").trigger("click");
+        await flushPromises();
+        expect(done.executed).toEqual([{id: "nbook.canon.new-chapter", args: {}}]);
+        expect(done.wrapper.text()).not.toContain("新建章节失败");
+
+        const refused = mountHost(Promise.resolve({ok: true, value: [ITEM]}), listing, {ok: false, code: "unavailable", reason: {"zh-CN": "世界正忙", "en-US": "The world is busy"}});
+        await flushPromises();
+        await refused.wrapper.get("[data-welcome-new-chapter]").trigger("click");
+        await flushPromises();
+        expect(refused.wrapper.text()).toContain("新建章节失败：世界正忙");
+        expect(refused.wrapper.get("[data-welcome-new-chapter]").attributes("disabled")).toBeUndefined();
     });
 
     it("取数失败也撤掉 aria-busy，失败记下来", async () => {

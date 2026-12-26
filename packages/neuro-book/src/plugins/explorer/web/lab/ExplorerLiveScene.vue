@@ -71,6 +71,7 @@ const session: ExplorerSession = {
     // 只有一个视图，问哪个 id 都是它。
     view: () => view.value,
     problem: computed(() => null),
+    whenReady: async () => controller.value,
     prepare: () => undefined,
     attach: (attached) => {
         view.value = attached;
