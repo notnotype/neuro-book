@@ -1,11 +1,15 @@
 ---
 schema: nbook.proposal/v1
-status: draft
+status: accepted
 created: 2026-12-26
-decided: null
+decided: 2026-12-26
 supersedes: []
 superseded-by: null
-specs: []
+specs:
+  - docs/specs/search/search.md
+  - docs/specs/workbench/commands.md
+  - docs/specs/workbench/editor.md
+  - docs/specs/workspace/history.md
 adrs: []
 ---
 
@@ -13,7 +17,7 @@ adrs: []
 
 > 「还有一个查找系统啊，类似于 VS Code 的那种，但是要比 VS Code 好用一点啊。这个查找功能要好用一点，我们这个毕竟不是 IDE，但是更加类似 IDE，所以做法不能完全参考 IDE 那种。」
 
-本提案站在**百万字长篇小说作者**与 **NeuroBook 架构师**的双重视角，基于仓内真实代码与规范盘点，定义一套既继承现代工作台极速手感、又彻底摆脱代码编辑器思维定式的**多域全书智能查找与安全替换系统**（内置插件 `nbook.search` 与多域扩展点 `search.providers`）。
+本提案站在**百万字长篇小说作者**与 **NeuroBook 架构师**的双重视角，基于仓内真实代码与双顾问交叉设计审查结论，定稿一套既继承现代工作台极速手感、又彻底摆脱代码编辑器思维定式的**多域全书智能查找与安全逐章替换系统**（内置插件 `nbook.search` 与多域扩展点 `search.providers`）。
 
 ---
 
@@ -26,415 +30,218 @@ adrs: []
 1. **260px 窄侧栏 + 代码行单行截断，完全看不全小说语境**
    源码一行通常只有 40–80 个字符，截断看半行就能认出变量调用；但中文网文一个自然段动辄 80–250 字，单行列表只露出一句 `……林渊握紧了手中的残玉，目光冷冷扫过……`，作者根本看不出这一处是在回忆前尘、秘境夺宝还是人物对白，被迫逐一点开几十个标签页核对上下文，视线在窄侧栏与正文之间反复横跳。
 2. **按文件路径与字母序排列，彻底打乱「卷 → 章」真实阅读叙事线**
-   VS Code 按文件夹与文件名 ASCII/字典序排列搜索结果。而在长篇创作中，作者常调整章节先后、插入前传楔子或跨卷挪章——甚至在 NeuroBook 自身的 `manuscripts.binder/` 中，章节文件名为 `<五位单调分配 id>-<章名>.md`（如把后建的 `00085-旧事楔子.md` 排进第一卷第 2 章），**文件名字母序与故事真实阅读顺序天然不等价**。按文件名排序会让作者在核查伏笔推进、人物成长弧线时陷入时空错乱。
+   VS Code 按文件夹与文件名 ASCII/字典序排列搜索结果。而在长篇创作中，作者常调整章节先后、插入前传楔子或跨卷挪章——在 NeuroBook 自身的 `manuscripts.binder/` 中，章节文件名为 `<五位单调分配 id>-<章名>.md`（如把后建的 `00085-旧事楔子.md` 排进第一卷第 2 章），**文件名字母序与故事真实阅读顺序天然不等价**。按文件名排序会让作者在核查伏笔推进、人物成长弧线时陷入时空错乱。
 3. **纯字面字符串死匹配，不认角色别名、外号、马甲与曾用名**
-   程序员给函数改名全局唯一；小说人物却有本名“苏清寒”、师门称呼“清寒师姐”、江湖外号“玄冰仙子”、微服马甲“苏阿七”。纯字符串搜索搜本名漏外号、搜外号看不到关联主设定卡，作者查“这个角色前文到底出过几次场”要换四五个词反复搜。
-4. **不区分「对白引号内」与「旁白叙述」，极易误查误改**
-   小说文本天然由**人物对白**（`“……”` / `「……」`）与**旁白叙述**双层语境构成：有时作者只想统一修改某角色的口头禅或称谓（只改对白，不动旁白描写），有时只想排查旁白里的设定词或高频赘词（不动人物台词）。IDE 把整篇 Markdown 当作扁平字符流，毫无小说语法结构感知。
-5. **全局替换缺乏设定联动与整批一键原子撤回，一旦改错就是灾难**
-   在 VS Code 中执行跨 40 个文件的 Replace All 后，磁盘文件被直接改写：一来不会联动更新世界设定卡与 AI 写手上下文（导致正文改成了“苏清歌”，设定库里还是“苏清寒”，下一章 AI 续写继续吐旧名）；二来没有跨文件统一批次撤回——一旦发现同字异义误伤（如把角色名“林白”替换时误把“树林白雪”改成了“树苏牧雪”），未打开的文件根本无法靠编辑器 `Ctrl+Z` 撤回，不熟悉 Git 的网文作者只能逐章手工翻找抢救。
-6. **只给冰冷的“共 87 处结果”，看不出人物/器物/伏笔的全书出场分布**
-   长篇作者搜一个重要配角、核心法宝或暗线线索时，最关心的往往不是总数，而是**叙事节奏分布**：“这个伏笔是不是在第二卷埋下后，第三、四卷连续 120 章忘提了？”VS Code 的折叠树完全无法提供全书时间轴上的疏密与断档直觉。
+   程序员给函数改名全局唯一；小说人物却有本名“苏清寒”、师门称呼“清寒师姐”、江湖外号“玄冰仙子”、微服马甲“苏阿七”。纯字符串搜索搜本名漏外号、搜外号看不到关联主设定卡，作者查“这个角色前文到底被提过多少次”要换四五个词反复搜。
+4. **不区分「引号内（台词）」与「引号外（叙述）」，极易误查误改**
+   小说文本天然由**引号内台词**（`“……”` / `「……」` / `『……』`）与**引号外叙述**双层语境构成：有时作者只想统一修改某角色在台词里的口头禅或称谓（只改引号内，不动旁白叙述），有时只想排查叙述里的设定词或高频赘词（不动人物台词）。IDE 把整篇 Markdown 当作扁平字符流，毫无小说排版与可见散文跨度感知，甚至会把 `[林白](project://林白.md)` 的链接目标一起改坏。
+5. **全局替换缺乏讲述影响预检与整批一键撤回，一旦改错就是灾难**
+   在 VS Code 中执行跨 40 个文件的 Replace All 后，磁盘文件被直接改写：一来不会提醒关联世界设定卡、也不会预检正文修改是否会导致 `nb-canon` 正文讲述锚点（`quote + nth`）失联或错绑到另一段；二来没有跨文件统一批次撤回——一旦发现同字异义误伤（如把角色名“林白”替换时误把“树林白雪”改成了“树苏牧雪”），未打开的文件根本无法靠编辑器 `Ctrl+Z` 撤回，不熟悉 Git 的网文作者只能逐章手工翻找抢救。
+6. **只给冰冷的“共 87 处结果”，看不出人物/器物/伏笔的全书提及分布**
+   长篇作者搜一个重要配角、核心法宝或暗线线索时，最关心的往往不是总数，而是**叙事节奏分布**：“这个线索是不是在第二卷埋下后，第三、四卷连续 120 章忘提了？”VS Code 的折叠树完全无法提供全书章节轴上的疏密与断档直觉。
 
 ### 1.2 目标与非目标
 
 #### 目标
-- **插件化多域统一检索（`search.providers`）**：一次输入即可按阅读序与相关性统一检索**正文卷章、世界设定与别名、剧情拍点与伏笔、创作便签与细纲**四大内置域，并允许未来任何第三方插件（拆书库、扫榜素材、参考资料）零改 UI 原生接入。
-- **中文网文专属检索体验**：默认提供中文全/半角标点与弯直引号宽容匹配、对白/旁白语境过滤、按需渐进披露的高级正则/整词开关（贯彻「简约 ≠ 简单」），以及一眼洞察断档的**全书出场分布迷你热力条**。
-- **兼顾极速唤起与大语境沉浸的双态载体**：提供 `Ctrl+Shift+F` / `Cmd+Shift+F` **居中双栏大浮窗**（左有序列表 + 右前后三段完整稿纸预览）与一键**钉入左岛 / 展开为独立检索页**的持久态，完美适配写作景严苛布局约束，并与章内 `Ctrl+F`（`MarkdownFindBar`）双向无缝衔接。
-- **小说级安全全局替换**：支持卷/章/逐处三级勾选豁免、三段语境行内 Diff 预览、`nb-canon` 设定实体改名智能联动，以及依托 `nb-history` 操作分组实现的**跨数十章一键整体原子撤回**。
-- **百万字长篇毫秒级响应与脏缓冲强一致**：500–1,000 章（200–300 万字）热态增量检索首屏 `< 50ms`，无缝合并编辑器未保存草稿（dirty buffer），严守 RPC 单帧 `1 MiB` 上限。
+- **插件化多域统一检索（`search.providers`）**：Phase 1 接通 `search.providers` 扩展点与**正文卷章（`writing.chapters`）、设定实体与别名（`canon.entities`）、剧情与伏笔（`plot.beats`）**三大内置只读检索域（待 `nbook.writing` 落地后以第 4 域接入 `writing.notes`），并支持未来第三方只读资料插件零改 UI 接入、单源超时隔离与宿主字节配额裁切。
+- **中文网文专属检索体验**：默认提供 1:1 单码元双射折叠 + 变长标点（`……`/`...`、`——`/`--`）自动 `RE2JS` 转译的中文宽容匹配、单自然段硬重置的「引号内（台词）/ 引号外（叙述）」过滤、基于 `@notnotype/nb-markdown-core` 的**可见散文跨度（Prose Text Spans）**提取（跳过 frontmatter、链接地址与方言控制语法）、按需渐进披露的高级开关，以及**计数与物化解耦的全书提及分布迷你热力条**（1,000 章 / 10 万处命中绝不断档）。
+- **兼顾极速唤起与大语境对照的双态载体**：收敛为 `Mod+Shift+F` **居中双栏大浮窗（带会话原位记忆）** 与一键 **展开为编辑区独立检索页 `nbook.search.page`（支持右侧分屏对照）** 的纯净双态（砍掉局促且与静态 `sidebarTabs` 冲突的写作景 `275px` 左岛第 3 页签），并与章内 `Ctrl+F` 双向衔接（支持无查找框时的 `F3`/`Shift+F3`/`Esc` 命中步进与清高亮）。
+- **小说级安全逐章条件替换与恢复对账**：批量文本替换严格限定于 `writing.chapters` 可逆散文跨度；支持卷/章/逐处三级豁免、原版分段无重叠拼接（字面模式严禁展开 `$1`/`$&`）、替换前 **`nb-canon` 讲述（`quote + nth`）失联与错绑影响预检**、设定实体名温和提示条（一键直达设定卡手动改名，首期不跨日志代写设定）、前端协调器 `save → begin → affected` 三遍收敛结算、逐章条件写（`expect: baseline`）加账本收据核对，以及升级 `nbook.history` 原生支持按 `groups` 撤回（突破 1,000 条入参上限）与跳过后续手改冲突章的无冲突子集部分撤回。
+- **百万字长篇毫秒级响应、整章脏稿覆盖与双向帧红线**：1,000 章（300 万字）分片让出事件循环、热态后端检索首屏目标 `< 50ms`，本窗口已结算脏稿整章覆盖（含零命中覆盖），双向请求与回包严格按 JSON 编码后 UTF-8 字节限流（`≤ 384 KiB`，严守 RPC `1 MiB` 上限）。
 
 #### 非目标
-- **Phase 1/2 不引入本地重型向量模型或 Python 侧车**：主桌面安装包保持 **0 MB 模型权重增量**；向量语义模糊检索留待 Phase 3 按需扩展。
-- **不替代编辑器章内极速查找（`Ctrl+F` / `Ctrl+H`）**：单章内的轻量即时查找继续由已上线的 `MarkdownFindBar` 与 `MonacoControl` 原地承载，全局查找与之互补接力而非合并成臃肿单控件。
-- **不在第一期支持跨作品批量替换**：跨书库只读参考检索留待 Phase 3，批量替换严格锁定在当前绑定作品（`project://`）边界内以保绝对安全。
-- **不把 Agent 私密防护击穿**：人类作者在界面中可搜 `.nbook/writing/notes-private.json`（「仅自己看」便签），但任何暴露给 Agent 的检索通道在代码层物理屏蔽私密便签。
+- **Phase 1/2 不引入本地重型向量模型或 Python 侧车**：主桌面安装包保持 **0 MB 模型权重增量**；向量语义模糊检索与繁简一对多宽容留待 Phase 3 按需扩展。
+- **不替代编辑器章内极速查找（`Mod+F` / `Mod+H`）**：单章内的轻量即时查找继续由已上线的 `MarkdownFindBar` 与 `MonacoControl` 原地承载，全局查找与之互补接力，且不抢占 `nbook.plot.open-chapter-cheat` 已使用的 `Mod+Shift+H`。
+- **不跨异构存储伪造分布式原子事务**：`WorkspaceFiles.group` 是同组追踪的逐章条件写，不是跨文件回滚事务；`.nbook/` 控制目录与 `nb-canon` 世界日志不混入正文批量文本替换勾选树。
+- **不让私密数据或后文剧透经检索通道越权外泄**：Phase 1/2 的 `nbook.search/project` 远程合同严格声明 `callers: ["browser"]`，命令声明 `expose.agent: "never"`；`search.providers` 内建 `SearchExecutionContext`（区分 `human`/`agent` 与 `viewToken`/`until` 上限），且未来私密便签 `notes-private.json` 永不进入公共聚合索引或批量替换。
 
 ### 1.3 仓内现状与真实代码证据盘点
 
-经对当前仓库 `packages/` 与 `docs/` 的全量只读核查，相关模块现状与可复用底座如下：
-
 1. **章内查找替换（Batch 2 已合入实现与 Spec）**：
-   - 规范已落入 [`../specs/workbench/editor.md`](../specs/workbench/editor.md) 与 [`../specs/ui/workbench-shell.md`](../specs/ui/workbench-shell.md)：编辑器登记 `nbook.edit.find`（`Mod+F`）与 `nbook.edit.replace`（`Mod+H`），进入标题栏「编辑」菜单与命令面板，焦点在左侧目录树时亦可由窗口键位唤醒。
-   - Markdown 富文本由 `@notnotype/nb-markdown/editor` 的 `MarkdownFind`（`packages/nb-markdown/src/editor/find.ts`，按 `isTextblock` 自然段块内匹配、`\u{FFFC}` 非文字节点等长占位、维护 `origin` 防打字跳位、`closeHistory` 单步独立撤销）与 `MarkdownFindBar.vue`（稿面右上角 `376px` 实心条，自动避让 `--workbench-float-reserve`，支持 `Aa` 大小写、滚至视口 `35%` 处、替换后在框内按 `Ctrl+Z` 撤正文替换而不清输入框）实现；源码编辑器由 `MonacoControl.vue` 委托 Monaco 原生查找部件。
-   - **缺口**：仅作用于当前单个活动编辑器标签；全仓尚无 `Ctrl+Shift+F` / `Cmd+Shift+F` 键位绑定，无跨章检索，也尚未绑定 `F3` / `Shift+F3` 跨章与章内步进衔接。
-2. **命令面板 / 快速打开与文件查找接口**：
-   - [`../specs/workbench/quick-open.md`](../specs/workbench/quick-open.md)（`WorkbenchCommandPalette.vue` + `nb-ui` `QuickPick.vue`，`S4` 层级）仅承载命令模式（`>`）、行号跳转（`:`）与插件单步选择服务 `quickPickKey`，明文将文件快速打开与工作区全文检索列为非目标。
-   - [`../specs/workspace/resources.md`](../specs/workspace/resources.md) 的 `find({query, limit?, extensions?})` 仅扫描目录项名称与标题（上限 5,000 项），**明文规定“不搜文件内容”**；旧应用草案 [`files-explorer-v2.md`](../../packages/neuro-book-legacy/docs/proposals/files-explorer-v2.md) 亦将全文搜索与全局替换排除在范围外；`docs/specs/` 中无任何残留或冲突的全局查找旧规范。
-3. **世界引擎设定与别名底座（`nb-canon` / `nbook.canon`）**：
-   - [`../specs/canon/model.md`](../specs/canon/model.md) 中条目原生具备主名 `entry.name`、**别名数组 `entry.aliases`**（含剧情期 `aliasAdd`/`aliasRemove` 补丁）、**马甲指向本体 `sameAs`**、出场点 `appears`、简介 `entry.summary`、分块主文字 `text` 及各模块字段（`character`、`org`、`place`、`item`、`species`、`realm`、`rel` 关系称呼等）。
-   - [`../specs/canon/project.md`](../specs/canon/project.md) 在项目子进程内存常驻完整世界视图（300 万字模拟世界单次随机读 `< 20ms`），已有 `lookup`、`findEntries`（按主名/别名匹配并按“全等 → 前缀 → 包含”分档）、`entries`、`usage` 以及 [`../specs/canon/revisions.md`](../specs/canon/revisions.md) 的 `editEntries`（原子改主名、增删别名、单块 `replaceOnce`）与 `revert` 补偿还原。
-4. **剧情拍点、伏笔与时间线底座（`nbook.plot`）**：
-   - [`../specs/plot/beats.md`](../specs/plot/beats.md) 与 [`../specs/plot/foreshadowing.md`](../specs/plot/foreshadowing.md) 中，“拍”（剧情变更）含一句话 `text`、描述 `description`、确定度与已记账状态、讲述 `told`（正文原句 `quote` 动态算 `{chapter, paragraph, offset}` 发生点与失联状态，细纲讲述带章序）及一场戏/地点/视角/标签标注；伏笔条目经讲述上的 `nbook.plot.node`（`plant` / `echo` / `mislead` / `partial` / `payoff`）实时算出五阶段与 `longSilence`、`noPayoffPlanned` 诊断。目前仅有因果网画布与账本局部筛选，无跨场景全局统一入口。
-5. **章节文件组织、阅读序与字数缓存现状**：
-   - `packages/neuro-book/src/plugins/` 当前尚无独立 `writing/` 插件目录（`nbook.writing` 为刚批准的开书与便签提案规划的新插件）。
-   - 权威卷章阅读序由 `manuscripts.binder/binder.xml`（`nbook.canon/backend/binder.ts` 解析 `<group title>` 嵌套卷与 `<chapter id>` 顺序，经 `canon.project` `chapters` 方法同步章表与 `groups`）唯一决定；章节文件名为 `<五位补零编号>-<章名>.md`。
-   - 字数缓存 `packages/neuro-book/src/plugins/canon/web/chapter-words.ts` 运行在浏览器侧，以 `CONCURRENCY = 4` 按需调 `files.read` + `@notnotype/nb-markdown-core` `countWords` 计算磁盘字数，不保留章节正文，也不感知编辑器未保存改动。
-   - 正在编辑的未保存正文（`dirty`）由浏览器侧 `nbook.editor` 唯一权威持有，并通过 `documentCoordinatorKey`（`affected` / `begin` / `save` / `translate`）对外提供批量操作前的安全结算租约。
-6. **改动记账与整组撤回底座（`nb-history` / `nbook.history`）**：
-   - [`../specs/workspace/resources.md`](../specs/workspace/resources.md) 的 `WorkspaceFiles.group({title, note?}, run)` 与记账槽，配合 [`../specs/workspace/history.md`](../specs/workspace/history.md) 的 `<书>/.nbook/history.sqlite` 与 `historyRevertKey.revert({groups})`：**已原生支持把一次逻辑操作涉及的多文件写入归入同一操作分组，并在撤回时自动协调已打开编辑器结算、执行预检与按行三方合并还原（且撤回本身可重做）**。
-7. **人机双轨创作便签（刚定案接受）**：
-   - [`book-genesis-notes-and-style-ecosystem.md`](book-genesis-notes-and-style-ecosystem.md)（`2026-12-25 accepted`）已定案 `.nbook/writing/` 物理分文件结构：`charter.md`、`style-snapshot.md`、`notes-ai.json`（「✦ 给 AI 遵循」，单向投影至 `nbook.plot/instructions`）与 `notes-private.json`（「✎ 仅自己看」，0 Token 物理防剧透）。
-8. **写作景与 IDE 模式的真实布局与表面约束**：
-   - 据 [`../specs/ui/workbench-shell.md`](../specs/ui/workbench-shell.md) 输出 46–48、`scenes.ts`、`sizes.ts` 与 `scene-tabs.ts`：默认**写作景（`nbook.scene.writing`）无活动栏、无状态栏、默认隐藏底部面板、顶栏无全局搜索框、顶栏右侧场景动作硬上限 `SCENE_ACTIONS_MAX = 2`（已由“硫酸纸”与“本章剧情”占满）**；左岛默认叶宽仅 `275px`（整岛 `320px`），切换「章节 | 故事」；**稿面右缘严格四选一互斥**（硫酸纸 / 本章剧情右岛或轻浮窗 / 展开的写作搭子 / 批注页边同时只留一样）；在写作景显式打开非其它场景主画布的 `editor.pages` 标签时，`scene-tabs.ts` 会自动纳入 `guests` 原地展示而不强制踢回 IDE 模式。
-   - 据 [`nb-ui-surface-model.md`](nb-ui-surface-model.md)：整页**仅最底一层材质层（`.nb-ui-material-surface`）允许开启背景模糊并强制不透明度可读性下限（日间 ≥92%）**，浮窗内部子层必须使用纯不透明层级色阶（`.nb-ui-layer`），严禁毛玻璃嵌套。
+   - [`../specs/workbench/editor.md`](../specs/workbench/editor.md) 输出 79 已登记 `nbook.edit.find`（`Mod+F`）与 `nbook.edit.replace`（`Mod+H`）。
+   - `MarkdownFind`（`packages/nb-markdown/src/editor/find.ts`）按 `isTextblock` 块内匹配、`\u{FFFC}` 非文字节点等长占位；`MarkdownControl.vue` 原先仅在 `findBar.open === true` 时响应 `F3`/`Shift+F3`/`Esc`，`nbook.editor.open` 的 `reveal` 原先仅支持 `"end" | "cursor"`——本方案在 Phase 1 同步补齐结构化 `revealHit` 与无框高亮 `F3`/`Esc` 步进合同。
+2. **命令系统、宿主特性与键位现状**：
+   - [`../specs/workbench/commands.md`](../specs/workbench/commands.md) 与 `plugins/commands/shared/registry.ts` 需新增 `"search"` 命令域；`src/plugin-platform-profile.ts` 的 `HOST_FEATURES` 需登记 `"search.providers"`。
+   - `Mod+Shift+H` 已由 `nbook.plot.open-chapter-cheat` 占用（同规范化键位不按 `when` 回落），因此全书查找统一绑定 `Mod+Shift+F`（`nbook.search.open`），替换模式通过命令参数或面板内展开进入，不抢占剧情快捷键。
+3. **活页夹阅读序、Markdown 词法与讲述定位三套坐标系**：
+   - `manuscripts.binder/binder.xml`（`nbook.canon/backend/binder.ts`）决定权威章序与多层嵌套 `<group title>`；清单内缺文件的空章仍占阅读序槽位，目录内未列入 `binder.xml` 的文件不算正文章节；`*.content` 内容节点正文名均为 `index.md`，展示标题由 `content.xml` 决定。
+   - `@notnotype/nb-markdown-core` 在无 DOM 环境下提供与编辑器一致的块级与行内方言扫描底座；而 `packages/nb-canon/src/world/tellings.ts` 的 `paragraphsOf` 对原始文件文本按 `/\r?\n/u` 切非空行（不剥离 YAML frontmatter），按字面 `quote` 与非重叠序号 `nth` 动态定位发生点。因此搜索可见散文跨度、编辑器定位与讲述影响预检必须各自按精确坐标系换算，绝不混用裸段号。
+4. **编辑器协调器与改动账本现状**：
+   - `nbook.editor` 的 `documentCoordinatorKey.begin(addresses)` 只刷入视图并加租约冻结后续保存，**不会自动将 dirty 文档写盘**；必须遵循 `save(addresses) → begin(addresses) → affected(addresses)` 三遍收敛顺序（对齐 `nbook.history/web/revert.ts`），否则先 `begin` 再 `save` 会自锁。
+   - `nbook.history/project` 的 `revert` 原先仅接受最多 `1,000` 个条目 id，且只要预检遇到 1 个文件同段/相邻行后续手改 `conflict` 就整批返回 `blocked`——Phase 1 同步升级支持 `{groups, skipConflicts}`，彻底打通超千章整组撤回与跳过冲突章的部分撤回。
 
 ---
 
 ## 二、核心设计理念与可扩展架构（`search.providers`）
 
-### 2.1 设计哲学：从「文件与行号中心」转向「叙事序与多域语义中心」
+### 2.1 设计哲学：从「文件与行号中心」转向「叙事序与可见散文中心」
 
-NeuroBook 不是通用文本编辑器，而是理解「卷章结构、角色化身、因果伏笔、人机便签」的长篇创作工作台。因此，NeuroBook 的全局查找确立三条核心原则：
-
-1. **阅读序铁律**：一切与故事时间推进有关的结果，一律按 `binder.xml` 的**卷 → 章 → 自然段**真实阅读顺序排列；物理文件名与行号退居次席（仅在源码模式或非活页夹普通文件下辅助展示）。
-2. **自然段语境完整呈现**：小说意义的最小载体是**自然段**而非代码行。检索命中以自然段为锚点，列表给高信息密度单句锚点，预览区直接给**前后三段完整稿纸语境**。
-3. **多域同台、插件开放**：搜一个词（如“断魂崖”或“玄冰仙子”），作者不仅要看正文哪几章写了它，还要一眼看到它的设定卡、埋在它身上的未回收伏笔、以及自己在便签里记下的备忘——且这套架构通过 `search.providers` 对所有插件一视同仁开放。
+1. **阅读序铁律**：正文与剧情结果严格按 `binder.xml` 的**嵌套分组路径（`groupPath`）→ 章序 → 块内偏移**排列；未列入 `binder.xml` 的普通 `.md` 与 `*.content` 文档归入独立的「未编排 / 其他文稿」只读分组，绝不混入章节热力条。
+2. **可见散文跨度（Prose Text Spans）与可逆锚点**：面向作者默认检索可见散文文字（自动跳过 BOM、头部 YAML frontmatter、链接/图片的目标地址、HTML 注释与 `skip` 型方言控制标记），每处命中区分展示片段偏移、块内可见偏移与经校验的原始源码半开区间 `[rawStart, rawEnd)`；跨越行内格式边界（如 `**苏**清寒`）或 HTML 实体解码的命中正常展示与跳转，但显式标记 `replaceable: false`，杜绝批量替换改坏 Markdown 语法导致编辑器陷入 `unrepresentable`。
+3. **多域同台、安全隔离**：同一查询并行扇出到多个只读领域提供方，单提供方超时或报错独立降级，宿主统一执行 UTF-8 字节配额裁切与只读打开目标校验。
 
 ### 2.2 插件化多域检索扩展点 `search.providers`
 
-新增内置插件 `nbook.search`，定义跨进程统一的贡献点 **`search.providers`**。贡献方在插件清单声明搜索域元数据（域 id、标题、图标、排序权重、是否支持替换、过滤筛选项 schema），并在项目实例（`project`）交付检索与可选替换实现：
+新增内置插件 `nbook.search`，在项目实例（`project`）定义贡献点 **`search.providers`**（`idPrefix: "plugin"`，贡献 id 带插件前缀如 `nbook.search.chapters`，显示域标识由 `domain` 字段给出）：
 
 ```ts
+export type SearchExecutionContext =
+    | {readonly audience: "human"}
+    | {readonly audience: "agent"; readonly viewToken?: string; readonly until?: ReadPosition};
+
 export interface SearchProviderDeclaration {
-    /** 搜索域显示名（约定键 `searchProviders.<localId>.title`）。 */
+    /** 稳定业务域标识（如 `writing.chapters`、`canon.entities`、`plot.beats`）。 */
+    readonly domain: string;
+    /** 搜索域显示名（缺省补约定键 `searchProviders.<localId>.title`）。 */
     readonly title: DisplayText;
-    /** 域胶囊图标（lucide 类名）。 */
+    /** 域胶囊图标（`i-lucide-*`）。 */
     readonly icon: string;
-    /** 顶部域切换胶囊排序权重，升序。 */
+    /** 顶部域切换胶囊排序权重，升序；同权重按贡献 id 码元序稳定裁决。 */
     readonly order: number;
-    /** 该域命中项是否支持纳入全局批量替换（例如正文支持，伏笔阶段摘要仅跳转不直接文本替换）。 */
+    /** 该域命中项是否允许生成正文批量替换计划（Phase 1/2 仅 `nbook.search.chapters` 为 true）。 */
     readonly replaceable?: boolean;
-    /** 暴露范围：`human-only` 的提供方（如含私密便签）绝不对 Agent 检索接口开放。 */
+    /** 访问边界：`human-only` 提供方在 `audience === "agent"` 时由宿主在调用前直接物理跳过。 */
     readonly visibility?: "all" | "human-only";
 }
 
-export interface SearchHit {
-    readonly id: string;
-    readonly providerId: string;
-    /** 所属卷章阅读序定位（无关联章节的全书设定/章程可为空，排在对应域置顶区）。 */
-    readonly location?: {
-        readonly volumeIndex?: number;
-        readonly volumeTitle?: string;
-        readonly chapterId: string;
-        readonly chapterNumber: number;
-        readonly chapterTitle: string;
-        readonly paragraphIndex?: number;
-    };
-    /** 左栏列表紧凑展示的标题、副标题徽章与命中片段高亮偏移。 */
-    readonly title: string;
-    readonly badges?: ReadonlyArray<{readonly label: DisplayText; readonly tone?: "neutral" | "accent" | "warning" | "cinnabar"}>;
-    readonly snippet: string;
-    readonly matchRanges: ReadonlyArray<{readonly start: number; readonly end: number}>;
-    /** 打开/直达目标的动作描述（打开章节定位自然段、打开设定条目页、打开拍详情或便签抽屉）。 */
-    readonly target: SearchOpenTarget;
-    /** 若支持替换，附带精确基线令牌与段内替换定位。 */
-    readonly replaceAnchor?: SearchReplaceAnchor;
+export interface SearchProviderImplementation {
+    search(request: SearchProviderRequest, context: SearchExecutionContext, signal: AbortSignal): Promise<SearchProviderResult>;
+    readContext?(hitIds: ReadonlyArray<string>, context: SearchExecutionContext, signal: AbortSignal): Promise<ReadonlyArray<SearchHitContext>>;
 }
 ```
 
-首期内置**四大一等搜索域**（未来任何第三方插件如「扫榜热词库」「拆书样章库」「自定义考据资料库」只需贡献一个 `search.providers` 实现，即可**零改 UI**自动出现在顶部域胶囊与分域结果流中）：
+**Phase 1 内置三大搜索域与第 4 域演进边界**：
 
-| 排序 | 搜索域 ID | 归属插件 | 核心检索能力与小说语义增强 | 是否支持批量替换 |
+| 排序 | 贡献 ID / 域标识 | 归属插件 | 核心检索能力与小说语义增强 | 批量替换策略 |
 |---|---|---|---|---|
-| `10` | **`writing.chapters`**<br>正文卷章域 | `nbook.search`（消费活页夹与文件服务） | 严格按 `binder.xml` **卷 → 章 → 自然段**真实阅读顺序返回（活页夹外的普通 `.md`/文本文件归入末尾「其他文稿」分组）；返回完整自然段语境；原生支持**范围过滤**（全书 / 指定卷 / 当前章前后 N 章）与**语境过滤**（全部正文 / 仅对白引号内 / 仅旁白叙述）。 | **支持**（原子写回 + `nb-history` 整批回滚） |
-| `20` | **`canon.entities`**<br>设定与别名域 | `nbook.canon` | 原生检索角色/组织/地点/物品/物种/规则的主名（`name`）、**别名与曾用名（`aliases`）**、马甲关系（`sameAs`）、简介、主文字与模块字段（含人物关系称呼）。**搜外号/别名命中时，自动在结果顶部置顶「关联设定智能卡」**：展示主条目名、全部别名簇、首次出场与全书涉事统计，并提供一键 **「连同全部别名扩展搜正文」** 按钮。 | 主文字块支持可选单处替换；条目名走**实体改名智能联动** |
-| `30` | **`plot.beats`**<br>剧情、伏笔与时间线域 | `nbook.plot` | 统一检索伏笔条目（`nbook.plot.foreshadow`）、事件拍点（`text` / `description`）、正文与细纲讲述（`told`）、一场戏、视角及决策。**搜线索词直达伏笔生命周期卡**：清晰标出埋设章（`plant`）、呼应/误导章（`echo`/`mislead`）、回收章（`payoff`）及当前状态徽章（如 `未回收`、`久没提 42 章`、`待排回收`），点击一键跳至对应拍点或埋设正文段。 | 仅检索与直达（拍点修改走因果/编排与世界修订） |
-| `40` | **`writing.notes`**<br>大纲与创作便签域 | `nbook.writing` / `nbook.plot` | 同时覆盖作品章程（`charter.md`）、章节细纲与 `.nbook/writing/notes-ai.json`、`notes-private.json` 的全书/本卷/本章创作便签；每条结果醒目标识 **「✦ 给 AI 遵循」** 或 **「✎ 仅自己看」** 来源徽章，点击直达对应章节便签编辑位。 | 支持便签文本可选勾选替换（保持双轨物理隔离落盘） |
+| `10` | `nbook.search.chapters`<br>`writing.chapters` | `nbook.search` | 严格按 `binder.xml` 权威章序与嵌套 `groupPath` 排列（无文件空章占 0 计数槽位；未编排 `.md` 与带 `content.xml` 标题映射的 `*.content` 归末尾只读区）；支持范围过滤（全书 / 指定卷分组前缀 / 当前章前后 N 章）、引号过滤（全部 / 引号内（台词）/ 引号外（叙述））与本窗口已结算脏稿整章覆盖。 | **支持逐章条件写**（限活页夹内可逆散文跨度） |
+| `20` | `nbook.canon.entities`<br>`canon.entities` | `nbook.canon` | 检索未删除设定条目的主名（`name`）、别名（`aliases`）、简介、主文字与模块文本字段；明确标注条目种类、命中字段、别名芯片与是否已出场；支持选定条目后按**最长优先不重叠**规则（如 `清寒师姐\|苏清寒\|清寒`）扩展检索正文，扩展模式下强制锁定只读。 | **只读检索 + 一键直达设定卡** |
+| `30` | `nbook.plot.beats`<br>`plot.beats` | `nbook.plot` | 基于 `nbook.plot` 伏笔账本与世界快照，检索伏笔条目（`plant`/`echo`/`mislead`/`partial`/`payoff` 阶段、`longSilence` 久没提、`payoffUnplanned` 待排回收）以及剧情拍点（`text`/`description`）、讲述原句（`told`）、一场戏、视角与标签，点击直达对应伏笔条目、拍点或正文发生点。 | **只读检索 + 一键直达** |
+| `40` | *Phase 2/后续接入*<br>`writing.notes` | `nbook.writing` | 待 `nbook.writing` 落地后接入作品章程与 `notes-ai.json`（「给 AI 遵循」）；私密便签 `notes-private.json` 留在 `nbook.writing` 自有私密路径或显式隔离模式，**永不进入公共聚合索引、不播种外发查询、不进入 `WorkspaceFiles` 批量替换**。 | **不纳入跨章批量替换** |
 
-### 2.3 中文小说专属检索体验（「简约 ≠ 简单」）
+### 2.3 中文小说专属检索体验与确定性语义
 
-1. **中文宽容匹配（Smart CJK Tolerance，默认开启）**：
-   - **标点与引号宽容**：网文作者在不同设备、输入法或导入旧稿时常混用中文弯引号 `“”` `‘’`、直角引号 `「」` `『』` 与英文直引号 `""` `''`，以及全半角逗号、叹号、问号、省略号（`……` vs `...`）、破折号（`——` vs `--`）。默认宽容模式下，输入直引号或半角标点即可无缝命中弯引号与全角标点，无需手写正则。
-   - **中英文大小写默认宽容**：搜 `npc` 或 `boss` 默认命中 `NPC`、`Boss`。
-   - **对白 / 旁白双层切分器**：在段落扫描时对 `“…”`、`「…」`、`『…』` 对白区间构建轻量掩码。开启「仅看对白」时，只命中引号内部的人物台词；开启「仅看旁白」时，自动剔除一切台词干扰。
-2. **去程序员黑话的渐进式筛选栏**：
-   - **首屏极简克制**：主搜索框右侧绝不像 VS Code 那样默认摆一排 `Aa`、`ab`、`.*` 密码式小图标吓退普通作者，只保留语义直白的胶囊：**域切换（全部 / 正文 / 设定 / 剧情伏笔 / 便签）**、**范围下拉（全书 / 第 X 卷 / 前后 10 章 / 仅对白 / 仅旁白）** 与一枚 **「精确条件 ▾」** 折叠触发器。
-   - **进阶能力完整保留**：展开「精确条件 ▾」（或老手直接按快捷键 `Alt+C` / `Alt+W` / `Alt+R`）即可开关：**区分大小写**、**严格区分全半角标点**、**英文整词匹配**、**正则表达式（后端 `RE2JS` 线性时间安全执行）** 与 **排除路径/排除卷**。开启任一进阶开关后，以温润小标签吸附在搜索框内，一目了然、随时可点 `×` 撤除。
-3. **全书出场分布迷你热力条（Narrative Presence Sparkbar）**：
-   - 在检索面板顶部（搜索框与结果列表之间）内嵌一条高仅 `18px`、按**卷**自然分段的微缩章节热力谱带：
-     - 横轴对应全书从第 1 章到最新章的真实阅读序，卷与卷之间留 `2px` 呼吸缝，悬停显示「第二卷 · 北境风雪（第 121–240 章）：命中 19 处」；
-     - 命中密度以温润墨色至朱砂色阶（跟随当前主题语义色 token，零刺眼荧光色）呈现，未命中区间留淡纸底色——**某个配角在哪一卷密集活跃、哪几百章彻底断档遗忘、某件法宝伏笔是否隔了三卷还没回收，0.5 秒一眼看穿**；
-     - 点击热力条任意卷段或峰值柱，左栏结果列表立即平滑滚动定位至该卷第一章命中处。
+1. **1:1 单码元双射折叠 + 变长标点自动 `RE2JS` 转译**：
+   - `foldedText` 严格限定为 **1 个 UTF-16 码元 → 1 个 UTF-16 码元** 的双射归一化（仅在非区分大小写时将 ASCII `A-Z` 折为 `a-z`，绝不对 `İ` 等会变长的字符调 `.toLowerCase()`，绝不拆散 UTF-16 代理对；标点宽容开启时将全角 ASCII `U+FF01..U+FF5E` 折为半角、全角空格 `U+3000` 折为 `' '`、`“` `”` `「` `」` `『` `』` `＂` 折为 `"`、`‘` `’` `＇` 折为 `'`、全角括号折为半角、常用中文单码元句读 `，。！？：；` 折为 `, . ! ? : ;`），运行期恒满足 `foldedText.length === visibleText.length`。
+   - 对不等长的中文省略号（`……` / `…` / `...`）与破折号（`——` / `—` / `--`），宽容字面模式下自动将查询词中的连续点/省略号槽编译为 `(?:\u2026+|\.{2,})`、破折号/双连字符槽编译为 `(?:—+|-{2,})`，在 `foldedText` 上经线性时间 `RE2JS`（`PROGRAM_MAX = 5000`）直接取精确 `[start, end)` 半开区间。
+   - Phase 1/2 **不默认开启繁简转换**，避免 `发/發/髮`、`后/後` 等一对多歧义造成误替。
+2. **「引号内（台词）/ 引号外（叙述）」单自然段硬重置状态栈**：
+   - 滤器诚实命名为 **「引号内（台词）」** 与 **「引号外（叙述）」**，在**原始未折叠**的块可见文本上解析，且**在每个自然段末尾强制硬重置引号栈**（某一段漏打右引号绝不传染下一段）。
+   - 支持方向性引号配对与嵌套（`“”`、`‘’`、`「」`、`『』`，外层闭合前内层全部归入同一引号内区间）；书名号 `《》` `〈〉` 永远不计入台词引号；直引号 `"` 与非词内撇号 `'`（排除 `don't` 等拉丁词内撇号）仅在同段成对闭合时构成引号区间，段尾未闭合或错配的尾部标为语境不确定（`uncertain`）。
+   - 跨引号边界或落在不确定区间的命中仅在「全部」下可见，在「引号内」「引号外」严格过滤下均不计入，且在过滤态替换计划中默认不勾选。
+3. **计数与物化解耦的全书正文提及分布迷你热力条**：
+   - **Pass 1（分片让出事件循环的全书纯整数计数）**：扫描按耗时/字节预算分片让出事件循环并检查 `signal.aborted`，在全书所有活页夹章节上只累加紧凑整数计数（单章命中超过 `5,000` 处记下界 `5,000` 并标 `capped: true` 后继续扫下一章，**绝不在全书总命中达 `10,000` 处时中止后续章节扫描**），保证 1,000 章 / 10 万处高频词的 `distribution` 100% 覆盖全书至末章、零假断档，且无文件空章保留 0 计数槽位与 `binder.xml` 1:1 对齐。
+   - **Pass 2（稳定游标惰性物化）**：每次仅从游标（或作者点击热力条指定的目标章起点）按需物化至多 `100` 条 `SearchHit` 并内联前 `5` 条前后三段语境（超长段落围绕命中中心裁剪并标明省略，不谎称完整），点击第 950 章无需先翻 949 页。
 
 ---
 
 ## 三、超越 VS Code 的交互载体设计（兼顾极速唤起与大语境阅读）
 
-### 3.1 真实布局约束与备选载体取舍
+### 3.1 真实布局约束与纯净双态收敛
 
-为什么不能照搬 VS Code 的左侧固定窄栏，也不能放进底部面板或右侧抽屉？对照仓内 [`../specs/ui/workbench-shell.md`](../specs/ui/workbench-shell.md) 与 `scenes.ts`、`sizes.ts` 的硬约束：
+对照 [`../specs/ui/workbench-shell.md`](../specs/ui/workbench-shell.md)、`scenes.ts` 与 `scene-tabs.ts`：
+- 写作景无状态栏、底栏默认隐藏、顶栏场景动作槽 `SCENE_ACTIONS_MAX = 2` 已满、右缘严格四选一互斥；
+- 写作景左岛 `sidebarTabs` 是静态白名单 `["nbook.canon.chapters", "nbook.canon.entries"]` 且叶宽仅 `275px`——强塞第 3 页签既违反静态白名单合同、迫使维护三套布局，又重蹈 VS Code 窄栏看不全自然段、飞出浮卡反挡正文的覆辙。
 
-| 候选载体方案 | 面对写作景（默认主场景）与百万字阅读需求的真实表现 | 裁决 |
-|---|---|---|
-| **方案 1：仅做 VS Code 式左侧窄栏（`275px` 叶宽）** | 左岛默认叶宽仅 `275px`（整岛 `320px`），塞下章名后每行只剩 14–16 个汉字，完全看不清前后三段小说语境；且每次临时查一个词都要把作者正在看的「章节目录」顶掉，查完还得手动切回目录。 | **淘汰（作为唯一主载体不合格，仅保留为可选持久钉驻态）** |
-| **方案 2：放进底部水平面板（默认高 `200px`）** | 写作景默认 `panel: "hidden"` 且无状态栏入口；`200px` 高度被上下挤压后纵向只能看 3–4 行列表，更会把沉浸稿纸拦腰截短一半，压迫感极强。 | **淘汰** |
-| **方案 3：放进右侧辅助栏 / 右缘轻浮窗** | 写作景右缘存在**严格四选一互斥铁律**（硫酸纸 / 本章剧情 / 展开的写作搭子 / 批注页边同时只留一样）。若查找占住右缘，作者边查伏笔边让 AI 搭子改稿或边对照硫酸纸写正文的核心工作流会直接撞车中断。 | **淘汰** |
-| **方案 4（采纳）：`S4` 居中双栏大浮窗（极速主载体 A） ⇄ 左岛页签 / 编辑区独立检索页（持久主载体 B）** | 临时查词按 `Ctrl+Shift+F` 秒开居中双栏宽敞视野，左列表右三段稿纸预览，回车即跳、Esc 即走，不扰动任何现有面板；需要长驻核查 50 处修改时，一键钉入左岛页签或展开为编辑区独立标签页，**零挤占右缘四选一槽位**！ | **最优收敛方案** |
+因此正式**砍掉写作景 `275px` 左岛第 3 页签形态**，收敛为**黄金双态**：
 
-### 3.2 主载体 A：极速全局双栏大浮窗（`Ctrl+Shift+F` / `Cmd+Shift+F`）
-
-全局快捷键 `Ctrl+Shift+F`（macOS `Cmd+Shift+F`，同时注册命令 `nbook.search.open` 进「编辑」菜单与命令面板；若唤起时活动编辑器有单行 `≤ 200` 字选区，自动带入为初始查询词；带替换唤起为 `Ctrl+Shift+H` / `Cmd+Shift+H` -> `nbook.search.open-replace`）唤起 `S4` 层级居中大浮窗：
-
-- **尺寸与响应式栅格**：桌面端默认宽 `min(1040px, calc(100vw - 64px))`、高 `min(680px, calc(100vh - 80px))`；窄于 `760px` 时自动折叠为「列表 ↔ 语境预览」单栏抽屉切换；`390 × 844` 移动端视口零横向溢出。
-- **严守 `nb-ui` 表面模型**：仅浮窗最外层根容器使用材质层 `.nb-ui-material-surface`（单层背景模糊 + 主题保证的 `≥ 92%` 可读性不透明度下限 + 浮层投影）；浮窗内部的顶栏筛选区、左栏列表与右栏稿纸预览区全部使用**纯不透明层级色阶（`.nb-ui-layer` / `.nb-ui-layer-sunken`）**，彻底杜绝毛玻璃套毛玻璃引起的渲染发灰、帧率暴跌与 `fixed` 定位陷阱。
-- **三区黄金信息架构**：
-  1. **顶部检索与宏观分布区**：
-     - 第一行：搜索输入框（支持输入历史 `Alt+↑/↓`）、可选展开的全局替换输入框、右侧两枚形态流转按钮 **「📌 钉到侧栏」** 与 **「↗ 在标签页中展开」**；
-     - 第二行：多域胶囊栏（`全部 42` · `正文 36` · `设定 2` · `剧情伏笔 3` · `便签 1` + 动态第三方插件域）+ 范围与语境滤器（`全书` / `指定卷` / `前后 N 章` / `对白·旁白`）+ `精确条件 ▾`；
-     - 第三行（有正文或剧情跨章命中时平滑浮现）：**全书出场分布迷你热力条**（按卷切分、一眼观全局）。
-  2. **左栏（宽约 `360px`）：按域与卷章阅读序组织的虚拟列表**：
-     - 若搜到 `nb-canon` 角色/器物别名或主名，列表最顶端呈现紧凑型 **「关联设定智能卡」**（如：`人物 · 苏清寒（别名：玄冰仙子、苏阿七）｜已出场 · 涉事 28 拍` -> 附按钮 `[含全部别名搜正文]`、`[打开设定卡]`）；
-     - 下方按 **第一卷 → 第 1 章、第 5 章 → 第二卷 → 第 48 章** 真实阅读序分组，每章头显示章号、章名与本章命中数，子项展示单句精炼命中锚点；支持纯键盘 `↑`/`↓` 逐条游走、`Alt+↑/↓` 按章快跳、空格键在替换模式下勾选/豁免单处。
-  3. **右栏（宽约 `680px`）：前后三段完整稿纸大语境预览**：
-     - 左栏焦点停在哪一条，右栏 **0 延迟同步展示该命中所在自然段及其前一段、后一段的完整原文**（若是设定卡则预览对应设定模块与主文字块；若是伏笔则预览埋设/回收节点时间线与原句；若是便签则展示完整便签卡片及 `给 AI 遵循 / 仅自己看` 标识）；
-     - 预览区采用与写作景一致的**温润书籍排版**（舒适行高、楷体引文、墨色层次），当前命中词以高辨识度暖色墨迹标亮，替换模式下直接行内渲染 `旧词删除线 → 新词高亮` 的修改前后真实效果；
-     - 右栏右上角提供：`[直达本章此段 ↵]`、`[在右侧并排打开 Ctrl+↵]`，替换模式下另有 `[仅替换此处]` 与 `[豁免此处]`。
-
-### 3.3 主载体 B：一键“钉入侧栏 / 独立检索页”持久态与章内 `Ctrl+F` 双向衔接
-
-当作者遇到「需要对着 50 处检索结果边改正文、边逐处核查前后逻辑」的重度修稿任务时，浮窗无需关闭重搜，一键无损变形：
-
-1. **一键「📌 钉到侧栏」（左岛持久态）**：
-   - 将当前检索会话（查询词、域与范围滤器、替换词、全部勾选豁免状态、当前高亮项与滚动位置）原位迁入工作台**左岛**：
-     - 在**写作景**下，左岛顶部的「章节 | 故事」旁动态激活第三枚页签 **「查找」**（关闭或取消钉驻后即可清爽收起，平时不给写作景左岛添乱），**完全不触碰稿面右缘**——作者可以左边对着检索结果列表逐条点跳，中间在 34 字宽沉浸稿纸上修文，右边同时盖着「硫酸纸」或展开「写作搭子」讨论改法！
-     - 在 **IDE 模式**下，对应左侧活动栏标准「搜索（`nbook.search.sidebar`）」视图容器。
-   - 侧栏窄宽度下自动启用**紧凑列表 + 悬停/键盘焦点轻气泡三段预览（或联动正文中段定位）**，点顶栏「⤢ 回到大浮窗」随时切回双栏宽视野。
-2. **一键「↗ 在标签页中展开」（编辑区独立检索页 `nbook.search.page`）**：
-   - 经 `editor.pages` 打开一张可恢复的带状态页面标签 `page://nbook.search.page`；
-   - 依托 `scene-tabs.ts` 现有的 `guests` 就地呈现机制，**在写作景与设定景下直接作为当前编辑组标签页原地打开，绝不强制把作者踢去陌生的 IDE 模式**；更支持 `Ctrl+Enter`（`group: "side"`）将目标章节在右侧分屏编辑组并排打开——左边是宽敞的检索结果与批次替换总控台，右边是真实可编辑的章节稿纸，双屏对照修大纲、改伏笔一气呵成！
-3. **与章内 `Ctrl+F`（`MarkdownFindBar` / `MonacoControl`）的双向无缝接力**：
-   - **全局 → 章内**：在全局浮窗或持久侧栏点击/回车跳入某章某段时，`nbook.editor.open` 打开该章并将光标精准落在该命中起点、滚至视口 `35%` 舒适阅读位；同时将当前查询词与大小写/宽容匹配范围同步注入该章的章内查找状态（`MarkdownFind` 高亮命中装饰，但不强弹右上角查找框遮挡视线），作者直接按 **`F3` / `Shift+F3`** 即可在该章内继续向下一处/上一处顺滑步进！
-   - **章内 → 全局**：在章内 `MarkdownFindBar.vue` 右侧新增一枚克制的「全书查找（`Ctrl+Shift+F`）」图标按钮（且当章内显示“没有找到”时，状态旁给出柔和可点的 `搜全书` 快捷链），点击即将章内已填好的查找词与替换词一键带入全局双栏大浮窗。
-4. **去 AI 味与器物感美学护栏**：
-   - 严禁一切紫蓝霓虹渐变、赛博发光边框、密集徽章堆砌与生硬的开发者控制台表格感；采用纸墨温润对比、书签式域胶囊、克制发丝分割线与暖朱砂重点印记。**在进入 Phase 2 大面积 UI 实装前，必须先在 Lab 完成明暗双态静态高保真稿并通过 3 席独立模型视觉盲评定调**。
+1. **主态 A：极速居中双栏大浮窗（`Mod+Shift+F` -> `nbook.search.open`）**：
+   - 仅在窗口已绑定活跃作品（公开状态 `nbook.search/projectBound` 为真）时可用，书架首页 `/` 不误触发；打开期间接入 `WorkbenchCommandHost` 模态快捷键遮蔽，阻断背景全局快捷键穿透。
+   - 仅最外层根容器挂 `.nb-ui-material-surface` 单层材质，内部筛选栏、左阅读序列表与右栏前后三段书籍排版预览全部使用纯不透明层级色阶（`.nb-ui-layer`）；窄屏（`< 640px` / `390×844`）收紧顶栏滤器并切换单栏列表/预览视图。
+   - **会话原位记忆与跨章步进**：跳章收起浮窗后，查询词、滤器、焦点命中项、滚动位置与豁免状态驻留本窗口会话内存；再按 `Mod+Shift+F` 0 延迟回到原位，配合 `nbook.search.next-hit` / `nbook.search.previous-hit` 可跨章顺序核查。
+2. **持久对照态 B：一键展开为编辑区独立检索页（`nbook.search.page`）**：
+   - 当作者需要连续核对修改 50 处命中时，一键经 `editor.pages` 打开 `page://nbook.search.page`（依托 `scene-tabs.ts` `guests` 机制在写作景原地呈现或以 `group: "side"` 与正文左右分屏并排对照）：既拥有宽敞语境与豁免树，又不顶掉左岛章节目录、零侵占右缘四选一槽位。
+3. **与章内查找的精准定位接力**：
+   - 全局结果跳入章节时，`nbook.editor.open` 携带结构化 `reveal: {kind: "hit", rawStart, rawEnd, matchedText?, matchCase?}`：源码编辑器换算行列并居中揭示；富文本编辑器按可见散文跨度精确映射 ProseMirror 选区、滚至视口 `35%` 舒适位，并以本次实际命中的字面文本（`matchedText`，避免把正则或别名簇原串塞进字面查找器失配）静默点亮 `MarkdownFind` 装饰而不强弹右上角查找条；`MarkdownControl` 在无查找条打开但存在活跃查找装饰时，原生支持 `F3` / `Shift+F3` 章内步进与 `Esc` 清除装饰。
 
 ---
 
-## 四、小说级安全全局替换（比 VS Code 更放心）
+## 四、小说级安全逐章替换、讲述预检与分级撤回
 
-对百万字网文作者而言，全局替换是一把双刃剑——好用能省半天体力，失控则会毁掉几十章心血。NeuroBook 为全局替换设计了**三道安全防线**。
+### 4.1 固定计划预演、同段无重叠拼接与讲述影响预检
 
-### 4.1 第一道防线：分级预览与逐条豁免（防同字异义误伤）
+1. **服务端固定 `ReplacePlan`（禁客户端传改后全文）**：
+   - `prepareReplace` 在项目子进程基于当前快照生成绑定客户端会话的不可变计划 `planId`：仅纳入 `binder.xml` 内已解析、可写且 `replaceable === true` 的章节命中；每章记录 `{chapterId, address, path, expectedBaselineHash, edits: [{hitId, rawStart, rawEnd, expectedText, replacement}]}`。
+   - 正则捕获组（`$1`、`$&`、`$$`）仅在正则模式下由项目端于生成计划时算清固化进单处 `replacement` 并校验单章输出不超过 `TEXT_BUDGET_BYTES`；**字面模式严禁对替换词做任何 `$` 展开**。执行时对单章获选编辑按升序校验无重叠（`prev.rawEnd <= curr.rawStart`）与 `raw.slice(rawStart, rawEnd) === expectedText`，单遍 `slice` 分段拼接一次生成改后全文，绝不在改后字符串上二次重搜（`林 → 林先生` 绝不二次膨胀）。
+2. **`nb-canon` 讲述（`quote + nth`）影响预检与设定实体温和提醒**：
+   - 预演生成计划时，同步取 `canonProjectKey.snapshot()` 对涉及章节按 `nb-canon` 原生 `paragraphsOf`（不剥离 frontmatter、按行 `.trim()` 非空段 + 非重叠 `indexOf` + `nth`）对比替换前后的讲述定位：不仅识别**失联**（`quote-not-found`、`nth-exceeds`），还通过将原命中区间经本章编辑偏移映射后与新定位比对，精准检出**错绑/重绑（`misbound`）**（例如章内 3 处同句只改了第 1 处，导致原本指向第 2 处的伏笔讲述静默漂移绑到原第 3 处），在确认执行前明确列给作者复核。
+   - 若查询词命中 `nb-canon` 未删除设定条目的主名或别名，返回候选条目提示（区分命中主名 vs 命中别名、展示条目种类与出场状态）并提供一键直达设定卡入口；**Phase 1 不跨日志自动代写 `nb-canon`**，彻底杜绝文件与世界日志异构半回滚及 `readStamp` 竞态。
 
-- **全量预演，零盲改**：输入替换词后不直接改盘，而是先生成带精确基线（`baseline` / `revision`）的**替换预演清单（Replacement Plan）**。
-- **卷 → 章 → 单处三级树状勾选**：
-  - 默认全选当前过滤范围内的可替换命中项；
-  - 作者发现第一卷某几章里的“白羽”指的是普通白色羽毛而非第三卷登场的反派“白羽公子”时，可直接**一键取消勾选整卷或整章**，也可在左栏列表按 `Space` 键或在右栏三段语境预览中点击「豁免此处」逐条剔除；
-  - 结合**「仅对白引号内 / 仅旁白」**滤器，天然支持“只把角色对白里的称呼‘师兄’改为‘掌门师兄’，绝不动旁白里的其它师兄”这类纯正小说级精细替换。
-- **三段语境行内真实 Diff**：右栏预览区在完整前后三段小说语境中展示每一处 `删除旧词 → 插入新词`，连改完后句子顺不顺口、标点接得对不对都能在落盘前一眼审清。
-
-### 4.2 第二道防线：`nb-canon` 实体改名智能联动（防设定与 AI 续写脱节）
-
-当作者在全局替换框中输入的查找词 `A` 恰好命中 `nb-canon` 世界引擎中某个未删除设定条目（角色、组织、地点、物品、物种等）的**主名（`entry.name`）或现有别名（`entry.aliases`）**，且替换词 `B` 非空时，替换栏下方平滑浮现一条**温和、非阻断的智能联动提示条**：
-
-> **发现关联人物设定「苏清寒」**：是否在替换正文的同时，将该设定条目的主名同步更新为 **「苏清歌」**，并将 **「苏清寒」** 保留为曾用名/别名？
-> - `( ) 仅替换所选正文`
-> - `(•) 同步更新设定主名并保留原名为别名`（推荐用于全书彻底改名：AI 写手简报与关系图下一秒自动生效）
-> - `[↗ 只是剧情中途赐名/揭晓真名？去设定页记一笔剧情变化]`
-
-- **为什么这套联动远超 IDE 的 Symbol Rename**：
-  1. 若作者是**全书彻底换名**（例如开书前十章觉得名字不够响亮，决定全书换名）：勾选同步更新后，系统在执行正文批量替换的同时，经 `nbook.canon/world` 的 `editEntries` 发布一次标准创作修改修订（改 `entry.name = B`，并在 `entry.aliases` 追加 `A`）。因为 `nb-canon` 内部引用全部基于稳定条目 `id`（`{ref: entryId}`），所有关系表、地点归属、因果拍参与者 `cast`、伏笔关联物件与 AI 写手上下文简报（[`../specs/plot/brief.md`](../specs/plot/brief.md)）**瞬间全链路更新且零断链**！
-  2. 若作者是**剧情演进中途改名**（例如第 150 章主角拜入剑宗获赐道号、或马甲揭晓真名，前 149 章仍叫旧名、第 150 章起叫新名）：提示条专门提供直达设定页「按剧情变化记一笔」的快捷引导，结合范围滤器「仅替换第 150 章及以后」，精准契合长篇网文的时间态世界模型，绝不误把前文历史抹平！
-
-### 4.3 第三道防线：脏缓冲协同、原子批处理与 `nb-history` 一键跨章回滚
-
-彻底终结 VS Code 跨文件替换后“未打开文件无法 `Ctrl+Z`、已打开文件要逐个切换按几十次撤销”的噩梦：
+### 4.2 协调器三遍结算、逐章条件写、账本对账与部分撤回
 
 ```mermaid
 sequenceDiagram
-    participant Author as 作者界面 (nbook.search)
-    participant Editor as 编辑器协调器 (documentCoordinatorKey)
-    participant SearchSvc as 项目子进程 (nbook.search)
+    participant UI as 浏览器协调层 (nbook.search)
+    participant Coord as 文档协调器 (documentCoordinatorKey)
+    participant Svc as 项目子进程 (nbook.search)
     participant Files as 文件服务 (WorkspaceFiles.group)
-    participant History as 改动账本 (nb-history / historyRevertKey)
-    participant Canon as 世界引擎 (nbook.canon/world)
+    participant Ledger as 改动账本 (nbook.history)
 
-    Author->>Editor: 1. begin(涉及章节地址)：刷入 dirty 输入并获取保存租约
-    alt 存在未裁决输入 (unresolved) 或磁盘冲突 (conflict)
-        Editor-->>Author: 返回受阻章节清单，零写入安全中止并引导先处理冲突
-    else 全部就绪（已打开 dirty 章先落盘最新草稿或锁定精确基线）
-        Editor-->>Author: 授予 Lease，冻结涉及章节的后台自动保存
-        Author->>SearchSvc: 2. executeReplace(批次计划 + 每章确认基线 + 可选实体改名)
-        SearchSvc->>Files: 3. group({title: "全书替换：A → B (M章 N处)"})
-        loop 逐章持文件锁校验 expect: baseline
-            Files->>History: 原子暂存替换 + 记账槽写入同一 groupId
-        end
-        opt 勾选了同步更新 nb-canon 设定主名与曾用别名
-            SearchSvc->>Canon: 4. editEntries(改主名 + 留别名) -> 记录 canonRevisionId
-        end
-        SearchSvc-->>Author: 5. 返回成功统计 + historyGroupId (+ canonRevisionId)
-        Author->>Editor: 6. lease.end({kind: "done"})，已打开标签自动无感刷新为新正文
-        Note over Author,History: 作者若发现改坏了，随时点击「一键撤回整批替换」：
-        Author->>History: 7. historyRevertKey.revert({groups: [historyGroupId]}) (+ Canon revert)
-        History-->>Author: 按行三方合并一键回滚全书几十章（保留作者后续在别段新写的字！）
+    UI->>Coord: 1. save(受影响章节) -> begin(取保存租约) -> affected(复核无新输入，至多3遍)
+    alt 存在保存失败、未裁决输入、写不出或磁盘冲突
+        Coord-->>UI: 返回 documents-blocked 与受阻章节，零替换写入中止
+    else 全部落盘且拿到保存租约 Lease
+        UI->>Svc: 2. executeReplace({planId, requestId, excludedHitIds})
+        Svc->>Ledger: 3. 核查账本 available === true（不可用默认拒绝执行）
+        Svc->>Files: 4. 全量重读受选章节核对 baseline === expectedBaselineHash（任一不符则零写入返回 preflight-conflict）
+        Svc->>Files: 5. group({title}) 内逐章 scoped.write(address, afterText, {expect: baseline})，遇首个失败立即停发
+        Svc->>Ledger: 6. changes({groups: [groupId]}) 逐章核对实际已写路径的账本到账收据
+        Svc-->>UI: 7. 返回幂等报告（已写/冲突/未尝试清单 + groupId + revertibility: full|partial|unavailable）
+        UI->>Coord: 8. finally 释放 lease.end({kind: "done"})，干净标签自动重载新正文
+        Note over UI,Ledger: 撤回时支持 >1,000 章整组撤回与冲突子集逃生：
+        UI->>Ledger: 9. historyRevertKey.revert({groups: [groupId]}, {skipConflicts?})
     end
 ```
 
-- **替换前统一结算与基线严校验**：
-  - 发起替换时，先经 `documentCoordinatorKey.begin(addresses)` 结算窗口内所有受影响章节：若有未裁决冲突直接阻断并点名提示；若有已打开的 dirty 章节，先将其最新内存修改保存为干净基线（这样替换前的作者手稿本身也已在 `history.sqlite` 留下一版独立快照，绝不和批量替换混成一团！）。
-  - 项目子进程在执行前对全部目标章节做**全量基线预检**（核对磁盘当前 `baseline` 与预演计划一致，任一章在预演后被外部工具偷偷改过则整批拒绝并提示一键刷新预演，做到预检阶段全有或全无）。
-- **单操作分组落盘与一键整体回滚**：
-  - 所有章节替换包裹在同一个 `WorkspaceFiles.group({title, note})` 操作分组内写入，自动在 `.nbook/history.sqlite` 生成唯一 `groupId`。
-  - 替换完成后，右下角通知提供醒目的 **「撤回整批替换」** 按钮，且全局检索面板顶栏保留「最近一次批量替换撤回」入口。
-  - 点击撤回时，直接调用 `historyRevertKey.revert({groups: [groupId]})`（若同时执行了 `nb-canon` 实体改名，一并调用 `nbook.canon/world` 的 `revert(canonRevisionId)` 补偿还原设定卡！）。依托 `nb-history` 现有的按行三方合并能力：**即便作者在批量替换后又在其中几章的其他段落新写了 500 字，一键撤回也能精准还原被替换的句子，同时一个字不丢地保留作者新写的 500 字**！
+- **幂等请求与收据对账**：`executeReplace` 绑定 `requestId` 缓存执行结果（重连后可调 `replaceOutcome({requestId})` 查询，严禁对 `unknown-outcome` 盲目自动重放）；写盘结束后立刻比对实际已写章节集合与 `history` `groupId` 内已记账路径集合——若因极端记账超时少记某章，如实标记 `ledgerRecorded: false` 与 `revertibility: "partial"`，绝不拿部分 `reverted` 掩盖未记账章。
+- **突破 `1,000` 章上限与部分撤回逃生出口**：`nbook.history/project` 的 `revert` 原生支持 `{groups, skipConflicts}`：既可在 SQLite 内直接解析整组突破 `MAX_ENTRIES = 1000` 入参上限，又允许在默认严格预检返回 `blocked`（某章同段后续手改冲突）时，由作者显式以 `skipConflicts: true` 先一键撤回其余无冲突章节（冲突章保持原状且账本保留未撤回态供点开手动核对）。
 
 ---
 
-## 五、百万字长篇性能与索引工程设计
+## 五、百万字长篇性能、整章脏稿覆盖与双向帧预算
 
-### 5.1 性能目标与真实数据体量测算
-
-以网文重度连载规模设定硬指标：
-- **标准大长篇基准**：`1,000 章`、`300 万汉字`（UTF-8 原始字节约 `9–10 MB`，约 `80,000–100,000` 个自然段），外加 `500+` 设定条目、`15,000+` 剧情拍点与 `1,000+` 条创作便签。
-- **超长篇压力上限**：`2,000 章`、`600 万汉字`（UTF-8 约 `18–20 MB`）。
-- **响应与资源 SLA**：
-  - 热态增量检索**首屏响应 `< 50ms`**（1,000 章目标中位数 `< 15ms`、P95 `< 30ms`）；
-  - 项目首次打开后的后台冷启动建索引 `< 300ms`，全程异步分片让出事件循环，零阻塞项目打开与首屏渲染；
-  - 项目子进程常驻检索索引内存增量 **≤ 20 MB**（300 万字基准）。
-
-### 5.2 索引技术路线取舍：为什么选择「项目子进程分段内存快照 + 按章增量更新」
-
-| 技术方案 | 300 万字（1,000 章）检索耗时 | 内存 / 磁盘开销 | 中文宽容匹配、对白区间掩码与任意正则支持 | 结论 |
-|---|---|---|---|---|
-| **备选 A：每次查询裸扫磁盘 1,000 个 `.md` 文件** | Linux 热页缓存 `40–90ms`；**Windows NTFS + 杀毒软件句柄拦截下恶化至 `200–650ms`** | 0 常驻内存 | 每次都要重新去 frontmatter、切自然段、算引号区间，边打字边搜 I/O 抖动剧烈 | **放弃**（跨平台无法稳定守住 `< 50ms`） |
-| **备选 B：SQLite FTS5（trigram / CJK 分词持久化表）** | 单字/双字高频词倒排表归并 `20–80ms`，短词（单字名“渊”）与跨标点正则退化回全表扫 | `.nbook/` 新增 `30–60 MB` FTS 索引库，每次保存都要写 SQLite 事务 | CJK 分词易切碎罕见人名地名；**难以原生表达“仅对白引号内”与全半角动态宽容偏移映射** | **放弃**（写放大重、对小说语境过滤笨重） |
-| **推荐方案 C：项目子进程常驻「章级分段内存索引（Segmented Chapter Index）」** | **全书 10 MB 连续内存扫描仅 `4–12ms`**；配合章级二元字符位图（2-gram Bloom/Bitset）预筛可压至 **`< 5ms`** | 300 万字仅占 **`12–18 MB` 内存**，零额外持久化数据库膨胀 | **100% 原生精准支持**全半角/引号归一化偏移映射、对白/旁白区间掩码与 `RE2JS` 线性正则 | **采纳** |
-
-**核心工程结构（运行于项目子进程 `nbook.search` 后端）**：
-1. **章级不可变快照单元（`ChapterSearchUnit`）**：
-   - 每章独立持有一份紧凑结构：`{chapterId, address, baseline, rawText, foldedText, paragraphs: Uint32Array, dialogueSpans: Uint32Array}`；
-   - `paragraphs` 记录每个自然段（剥离头部 YAML frontmatter 后，与编辑器及 [`../specs/canon/model.md`](../specs/canon/model.md) 段号口径对齐）的 UTF-16 起止偏移；
-   - `foldedText` 为保持与原文 **1:1 码元等长** 的归一化折叠串（大写转小写、全角字母数字与中文弯引号/直角引号折算为标准等价代表字符；多字符标点如 `……`/`——` 在宽容模式下走轻量模式编译），确保在 `foldedText` 上高速 `indexOf` 命中的下标**无需复杂映射表即可 O(1) 还原回原文精确区间**！
-   - `dialogueSpans` 预存本章所有引号对白区间的有序起止偏移数组，查询时只需一次二分查找即可在纳秒级判定任意命中点属于「对白内」「旁白」还是「跨边界」。
-2. **文件监视增量热更新**：
-   - 监听项目实例文件服务的变更流与 `canon.project` 的 `chapters`/`inputChanged(chapters)` 事件：作者保存某一章或外部修改单章时，**仅重算那 1 章**（3,000 字单章重算耗时 `< 0.2ms`）；调整 `binder.xml` 卷章顺序时，连单章索引都不用重算，直接按新章表指针重排输出（`< 0.1ms`）！
-3. **四域同进程零拷贝并行汇聚**：
-   - 项目子进程同时拥有正文分段内存索引、`nb-canon` 常驻内存世界视图（`canonProjectKey`）与 `.nbook/writing/notes-*.json` 缓存：一次远程查询到达项目子进程后，四个内置 Provider 在同进程内存直接执行，总耗时稳控在 **`5–18ms`** 以内。
-
-### 5.3 编辑器未保存草稿（Dirty Buffer）的零延迟一致性合并
-
-**作者绝不能忍受的体验断裂**：作者刚刚在第三十二章敲下一句新伏笔“袖中藏着半枚青铜古印”，还没按保存（或正处于自动保存的停手等待窗口），紧接着按 `Ctrl+Shift+F` 搜“青铜古印”，结果搜不到刚刚写下的这一处；或者作者刚删掉某章的一处错名，全局搜索列表里却还赫然躺着磁盘上的旧句子！
-
-为此设计 **Dirty Buffer Overlay（脏缓冲实时覆盖协议）**：
-
-1. **会话级增量脏缓冲同步**：
-   - 浏览器侧 `nbook.search` 通过 `nbook.editor` 暴露的只读脏文档快照接口（读取当前所有 `dirty` 文档的 `{address, revision, getText()}`，打开前先触发活动视图无损刷入未提交击键，不触发写盘保存），识别本窗口尚未落盘的极少数文档（日常写作通常仅 1–3 章，单章约 `6–15 KiB`）。
-   - 浏览器在检索会话活跃期间，将 dirty 文档按 `{address, revision, text}` 增量同步至项目子进程的当前客户端检索会话槽（**同一 `address + revision` 只传输一次，后续连续打字查询若未改该章则只传 `{address, revision}` 引用，0 重复带宽**；单章超过 `256 KiB` 的超大非章节文件走前端同构匹配器本地覆盖归并）。
-2. **查询时瞬时覆盖（Overlay Read）**：
-   - 项目子进程为本次查询执行扫描时，若某章地址在客户端 dirty 槽中有覆盖版本，立即临时编译该 dirty 文本的 `ChapterSearchUnit`（单章 `< 0.2ms`）替代磁盘版本参与排序、语境提取与全书出场热力条统计。
-   - 结果集中对来自未保存缓冲的命中项标注 `dirty: true`（在替换执行前由第四节 `documentCoordinatorKey` 统一落盘闭环），确保**作者眼中所见永远与全局所搜 100% 强一致**。
-
-### 5.4 防抖取消、游标流式分页与严守 RPC `1 MiB` 帧红线
-
-[`../specs/runtime/plugin-channel.md`](../specs/runtime/plugin-channel.md) 明文规定：**WebSocket 单条消息硬上限为 `1 MiB`，超限直接断开链路**（`canon.project` 亦按 `1 MiB - 64 KiB` 设刚性预算）。若作者输入高频单字“的”或“道”，300 万字全书可命中逾 10 万处，若一次性打包全部命中与前后三段正文，单帧将高达数十 MB！
-
-为此采取**三层有界传输设计**：
-
-1. **输入法友好防抖与代次 `AbortSignal`**：
-   - 中文 IME 组字期间（`event.isComposing === true`）不高频轰炸后端，组字上屏或停顿 `60ms` 后立即派发；新请求发出瞬间取消上一代在途 `AbortController`，后端扫描循环每扫完 64 章检查一次 `signal.aborted` 立即提前退出。
-2. **首屏「宏观分布全量 + 列表轻锚点分页 + 焦点三段语境按需内联」**：
-   - **单次 RPC 响应硬预算锁死 `≤ 384 KiB`**（留足 60% 以上安全边际）：
-     - `distribution`：全书按卷/章聚合的命中计数数组（1,000 章紧凑整数数组仅占 `~4–6 KiB`），确保即使总命中超过分页上限，顶部的**全书出场分布迷你热力条依然 100% 精确反映全书全局分布**；
-     - `hits`：首包仅返回按域与阅读序排好前 **`100` 条**轻量 `SearchHit`（每条 `snippet` 截断为命中处前后共 `≤ 120` 码元，100 条仅占 `~35 KiB`），附 `total`、`truncated`（单次扫描匹配达 `10,000` 处熔断计数上限时标 `true`）与下一页 `cursor`；左栏 `VirtualTree`/虚拟列表滚到底部前自动持 `cursor` 无感续取下一批 100 条；
-     - `contexts`：首包直接内联**前 `5` 条命中项的完整前后三段语境**（每处三段限长 `≤ 2,400` 码元，5 处仅 `~24 KiB`），实现**浮窗弹出的同一帧，右栏第一条大语境已完整渲染就绪、零二次等待**！
-3. **右栏大语境滑动窗口预取（Context Prefetch）**：
-   - 当作者在左栏快速按住 `↓` 扫读第 6 条以后的结果时，前端以 `40ms` 轻量合并请求 `readContext({hitIds})` 批量拉取当前焦点及前后 `±4` 条的三段完整语境并做 LRU 缓存（上限 200 条），单次请求仅 `10–20 KiB`、往返 `< 5ms`。
+1. **项目子进程常驻分段内存索引 + 单次目录映射**：
+   - 每章缓存提取后的可见散文块表、1:1 `foldedText`、段级引号区间表与 `baseline.hash`；监听 `projectFilesContract.events.changes` 按变更路径单章增量失效重建；`manuscripts.binder/` 目录列表按目录变更缓存一次，严禁在 1,000 章冷建循环内重复 `readdirSync`。
+   - `canonProjectKey.snapshot()` 仅在当前同步段内读取章序、分组树、设定与拍点，**绝不跨 `await` 持有活视图**。
+   - **性能口径分离**：1,000 章 / 300 万汉字基准下，区分冷建完成时间、**防抖后项目端热态首屏查询耗时（目标 P50 `< 15ms`、P95 `< 30ms`）**、10 万次高频词完整计数耗时与 `AbortSignal` 分片取消让出耗时，用真实基准测试实测记录。
+2. **本窗口脏稿整章覆盖（Whole-Chapter Dirty Override）**：
+   - `nbook.editor` 暴露只读打开文档快照读取能力（先同步 `flush` 视图缓冲，交出 `{documentId, generation, address, revision, baselineHash, text, dirty, state}`）。
+   - 浏览器将本窗口 `dirty` 文档同步至项目端当前客户端会话覆盖表（按客户端实例隔离，断线/关闭/换书即清理）；查询时**整章替换**对应磁盘索引单元——包括**脏稿删光最后一个关键词后的 0 命中覆盖**，绝不把脏稿结果与磁盘旧命中混拼；处于 `unresolved`、`unrepresentable` 或 `conflict` 的文档显式标出并禁止参与批量替换。
+3. **双向 JSON UTF-8 编码字节硬限流（`≤ 384 KiB` / `< 1 MiB`）**：
+   - 脏稿同步请求、查询请求与响应、上下文读取、替换计划预演（长计划留存项目端，仅传摘要与分页预览，按 `excludedHitIds` 差量提交）、执行报告与历史撤回双向校核 `encodedBytes(payload)`；查询响应超预算时按「先裁内联语境 → 再缩单页命中条数 → 单条超长片段围绕命中中心省略裁剪（保底至少前进 1 条，绝不返回死循环空游标）」顺序动态收敛。
 
 ---
 
-## 六、分期实施路线图、系统影响与 Spec 改动映射
+## 六、分期实施路线图与对 Spec 的改动映射
 
-### 6.1 分期实施路线图与验收标准
+### 6.1 分期实施路线图
 
-#### Phase 1：多域检索引擎底座 + `search.providers` + 脏缓冲合并 + 安全原子批量替换与一键回滚
-- **交付范围**：
-  1. 新建内置插件 `nbook.search`（项目实例后端 + 共享合同 + 浏览器协调层），落地 `search.providers` 贡献点与远程服务 `nbook.search/project`；
-  2. 实现中文宽容匹配内核（全半角标点/弯直引号 1:1 等长折叠、对白/旁白引号区间识别、后端 `RE2JS` 安全正则）与项目子进程章级分段内存索引（监听文件变更与 `binder.xml` 章序实时增量刷新）；
-  3. 连通内置核心提供方（`writing.chapters`、`canon.entities`、`plot.beats`、`writing.notes`，其中 `writing.notes` 对尚未落盘 `.nbook/writing/notes-*.json` 的作品优雅空态降级，并先兼容现有 `nbook.plot/instructions`）；
-  4. 打通浏览器 `nbook.editor` 未保存草稿（dirty buffer）增量覆盖协议；
-  5. 实现安全全局批量替换管线：三级豁免清单、`documentCoordinatorKey` 租约结算、`WorkspaceFiles.group` 原子分组落盘、`nb-history`（`historyRevertKey`）跨章一键整体撤回，以及 `nb-canon` 设定条目改名联动修订与联动回滚。
-- **Phase 1 验收硬门槛**：
-  - 构造 1,000 章、300 万字真实长篇小说 fixture：热态单字高频词（“道”）、角色双字名、跨引号宽容短语、`RE2JS` 正则与“仅对白内”过滤检索，项目子进程 P95 耗时 `< 30ms`，单帧 RPC 载荷恒 `< 384 KiB`；
-  - 编辑器打开 3 章修改未保存时检索新词立即命中、检索已删旧词立即消失；
-  - 跨 30 章执行批量替换（含豁免其中 2 章、联动改角色设定主名），验证磁盘、已打开编辑器标签与世界引擎名称同步更新；随后在某章另一段新写一行字，再点「一键撤回整批替换」，30 章替换处与设定名全部精准复原且新写的那行字完好无损。
+- **Phase 1（本批实装）**：`search` 命令域与 `search.providers` 宿主特性；`nbook.search` 项目后端与浏览器协调服务；`writing.chapters`（活页夹阅读序、Prose Text Spans、1:1 双射折叠 + 变长标点 `RE2JS`、单段引号栈、Pass 1 全书计数 + Pass 2 游标物化、整章脏稿覆盖）、`canon.entities`（别名芯片与最长优先只读扩展）、`plot.beats`（伏笔账本与拍点定位）三大内置域；安全逐章条件替换、`nb-canon` 讲述失联/错绑预检、设定卡温和提醒、账本到账核对；`nbook.history` 按 `groups` 突破千章撤回与 `skipConflicts` 部分撤回；`nbook.editor` 结构化 `revealHit`、文档快照读取、`save → begin → affected` 结算助手与 `MarkdownControl` 无框 `F3`/`Esc` 步进；1,000 章/300 万字基准压测与 28 章故障矩阵全量回归。
+- **Phase 2**：Component Lab 明暗双态高保真设计稿与 **3 席独立模型视觉盲评定调**；`Mod+Shift+F` 居中双栏大浮窗与 `nbook.search.page` 分屏对照页实装；章内 `MarkdownFindBar` 一键带词升格搜全书按钮；主题 × 视口真机浏览器截图与 Playwright E2E 验收。
+- **Phase 3**：拼音/同音容错与繁简只读可选宽容、可选语义模糊检索、`nbook.writing` 第 4 域（`charter.md` + `notes-ai.json`）与私密便签隔离视图、跨书库只读参考检索、以及向 `@notnotype/nb-plugin-sdk` 正式公开 `search.providers` 示例。
 
-#### Phase 2：3 席视觉盲评定调 + 双栏大浮窗 / 持久侧栏双形态实装 + 章内 `Ctrl+F` 双向衔接
-- **交付范围**：
-  1. 在 Component Lab 制作全书检索双形态高保真静态设计稿（含双栏比例、去程序员图标的渐进滤器、全书出场分布迷你热力条、关联设定智能卡、三段稿纸 Diff 预览），**先走 3 席独立模型视觉盲评并请主人拍板定调**；
-  2. 实装 `Ctrl+Shift+F` / `Ctrl+Shift+H` 居中 `S4` 双栏大浮窗（严格单层 `.nb-ui-material-surface` + 内部不透明层级色阶）、一键「📌 钉入左岛页签」与「↗ 展开为编辑区独立检索页（`nbook.search.page`）」无损流转；
-  3. 实装与章内 `MarkdownFindBar` / `MonacoControl` 的双向无缝交接（全局跳章自动注入高亮并支持 `F3` / `Shift+F3` 步进；章内一键带词升格搜全书）。
-- **Phase 2 验收硬门槛**：
-  - 真实浏览器 Playwright E2E + 1,000 章样本压测（端到端按键至首屏渲染 `< 50ms`）；
-  - 四套主题 × 明暗双配色 × 桌面 `1440×900` / 紧凑 `1280×800` / 窄屏 `390×844` 全矩阵截图与 `nbdev shot` 越界测量零缺陷，写作景右缘四选一（硫酸纸/本章剧情/写作搭子/批注页边）与钉入左岛的检索面板零冲突并存。
+### 6.2 Spec 改动清单
 
-#### Phase 3：高级模糊/语义检索、跨书库参考检索与外部插件生态扩展
-- **交付范围**：
-  1. 汉语拼音首字母与同音错别字容错检索（依托仓内已安装的 `pinyin-pro` 识别连载常见同音手误，如搜“萧炎”可选提示疑似错字“肖炎”）；
-  2. 可选语义桥段模糊找回（联动 `nb-story` 记忆图谱或可选远程嵌入端点，支持搜“主角在破庙第一次拿到残玉的那一章”）；
-  3. 基于服务端 `projects://` 方案的**系列作品/多书库只读参考检索**（写续作或同世界观新书时查前作设定与章节，默认只读不跨书替换）；
-  4. 向第三方插件 SDK 正式开放 `search.providers` 公开合同与教学示例，支撑拆书库、扫榜热词、历史考据资料包一键接入。
-
-### 6.2 系统影响评估
-
-- **数据与迁移**：**零破坏、零迁移**。不改 `.nbook/project.json`、不改 `binder.xml` 格式、不改世界日志格式、不新增受 Git 追踪的索引垃圾文件（分段索引纯驻留项目子进程内存；即便未来为超巨型书加可选冷启缓存也仅落 `.nbook/cache/`，随时可删）。
-- **接口与模块边界**：
-  - 新增内置插件 `nbook.search`，单向可选依赖 `nbook.files`、`nbook.editor`（浏览器协调与打开跳转）、`nbook.history`（浏览器 `historyRevertKey`）；
-  - `nbook.canon`、`nbook.plot`、`nbook.writing` 各自作为消费方通过 `search.providers` 向 `nbook.search` 贡献各自领域的检索提供器，严守领域数据所有权，不让 `nbook.search` 越界直读世界日志内部文件。
-- **安全护栏**：
-  1. **防 ReDoS 正则卡死**：用户开启正则模式时，一律在后端使用线性时间复杂度的 `RE2JS`（与 `roleplay.regexRules` 同源护栏）执行，拒绝回溯爆炸型正则阻塞项目子进程；
-  2. **人机双轨隐私物理防线**：`writing.notes` 提供方显式标记 `visibility: "human-only"`（或按内核签发的 `RemoteConsumer.location === "browser"` 强校验），仅对浏览器人类界面返回 `notes-private.json` 命中结果，Agent 会话绝无可能借搜索接口偷窥作者防剧透私密便签；
-  3. **受根约束写入**：全局替换严格走 `WorkspaceFiles` 写入接口与受保护控制路径拦截，禁止搜索替换触碰 `.nbook/**` 控制文件（`notes-*.json` 的便签替换仅经 `nbook.writing` 自有合法校验接口执行）；
-  4. **RPC 帧熔断**：单次响应刚性限制在 `384 KiB` 以内，触及 `1 MiB` 通道红线前主动分页截断。
-- **发布与回滚**：纯 TypeScript 实现，主桌面安装包 **0 MB 增量**；`nbook.search` 作为标准内置插件可独立演进或回退，关闭后章内 `Ctrl+F` / `Ctrl+H`、编辑器保存与 `nb-history` 既有功能 100% 不受影响。
-
-### 6.3 对 Spec 的预期改动（待提案批准后编写）
-
-1. **新建 `docs/specs/workbench/search.md`**（`capability: workbench.search`，owner：`nbook.search`）：定义 `search.providers` 贡献点合同、`nbook.search/project` 远程查询与替换合同、中文宽容匹配与对白/旁白切分规则、全书出场分布热力条语义、双栏大浮窗与左岛/独立标签页流转状态机、脏缓冲覆盖一致性、三级豁免批量替换与 `nb-history` / `nb-canon` 联动回滚、失败码与百万字性能验收标准。
-2. **更新 [`../specs/workbench/editor.md`](../specs/workbench/editor.md)**：补充只读脏文档缓冲枚举接口（供同窗口全局查找读取未落盘正文）、带精确自然段与字符偏移的打开定位参数（供检索结果直达段落），以及章内查找 `F3` / `Shift+F3` 键位与「升格至全书查找」交互衔接。
-3. **更新 [`../specs/ui/workbench-shell.md`](../specs/ui/workbench-shell.md)**：在「编辑」菜单补充「在全书中查找（`Mod+Shift+F`）」「在全书中替换（`Mod+Shift+H`）」命令条目；补充写作景左岛按需承载「查找」钉驻页签的投影规则（不占用顶栏 `SCENE_ACTIONS_MAX = 2` 动作槽，也不触碰右缘四选一互斥区）。
-4. **更新 [`../specs/canon/author-ui.md`](../specs/canon/author-ui.md) 与剧情/写作相关 Spec**：登记 `nbook.canon`（`canon.entities`）、`nbook.plot`（`plot.beats`）与规划中的 `docs/specs/writing/notes-and-styles.md`（`writing.notes`）向 `search.providers` 贡献的域行为与隐私边界。
+1. **新建 [`../specs/search/search.md`](../specs/search/search.md)**（`capability: search.book`，owner：`nbook.search`）：完整规定多域检索扩展点、三域检索语义、可见散文跨度、宽容折叠与单段引号过滤、计数与游标物化解耦、整章脏稿覆盖、逐章条件替换、讲述影响预检、收据对账、双向字节限流、失败码与组合验收场景。
+2. **更新 [`../specs/workbench/commands.md`](../specs/workbench/commands.md)**：内置命令域词表新增 `search`。
+3. **更新 [`../specs/workbench/editor.md`](../specs/workbench/editor.md)**：补充 `nbook.editor.open` 结构化 `reveal` 命中定位（`revealHit`）、`MarkdownControl` 无查找框时的 `F3`/`Shift+F3`/`Esc` 装饰导航，以及文档协调器只读打开文档快照读取接口。
+4. **更新 [`../specs/workspace/history.md`](../specs/workspace/history.md)**：`nbook.history/project` 的 `revert` 与浏览器 `historyRevertKey.revert` 原生支持按 `groups` 撤回（不受单次 1,000 个条目 id 数组限制）与 `skipConflicts` 跳过冲突文件的无冲突子集部分撤回。
 
 ---
 
-## 七、待主人拍板的 4 个关键产品取舍
+## 七、关键产品取舍（全部已拍板定案）
 
-以下 4 项关键产品取舍均已给出明确推荐方案与备选方案，请主人拍板后即可冻结提案并转入 Spec 与分期实施：
-
-### 拍板项 1：按 `Ctrl+Shift+F` 唤起全书查找时的默认主形态
-- **推荐方案 A（居中双栏大浮窗为主，支持一键钉入左岛 / 展开为标签页）**：
-  - 按 `Ctrl+Shift+F` 默认弹出居中 `S4` 双栏大浮窗（左卷章阅读序列表 + 顶部出场热力条 + 右侧完整前后三段稿纸大语境预览），查完回车即跳、Esc 即收，不顶掉写作景左侧章节目录；右上角带「📌 钉到侧栏」与「↗ 展开为标签页」，若作者主动钉入侧栏，本作品会话期间记住钉驻态（也可在设置中切换默认偏好）。
-  - *推荐理由*：一次性彻底解决 VS Code `260px` 窄侧栏看不全小说自然段语境的头号痛点，同时兼顾长驻核查 50 处改稿的需求，且完全不与写作景右缘（硫酸纸/本章剧情/AI 搭子）冲突。
-- **备选方案 B（直接展开左侧持久栏为主，点击或悬停再弹三段语境浮卡）**：
-  - 按 `Ctrl+Shift+F` 直接把左岛切到「查找」页签，模仿 VS Code 肌肉记忆；因左岛默认仅 `275px` 宽，靠右侧飞出悬浮预览卡看三段语境。
-  - *取舍代价*：每次临时查一个词都会把作者正在看的「章节目录」顶掉，且悬浮预览卡会遮挡中间正在阅读的正文稿纸。
-
-### 拍板项 2：Phase 1 首期交付覆盖的搜索域范围
-- **推荐方案 A（`search.providers` 架构一次到位，Phase 1 即完整打通内置四大核心域）**：
-  - Phase 1 即连通 **正文卷章（`writing.chapters`）+ 设定与别名（`canon.entities`）+ 剧情拍点与伏笔（`plot.beats`）+ 大纲与创作便签（`writing.notes`）** 四大域（若 `.nbook/writing/notes-*.json` 尚未在当前分支落盘则先接通细纲与 `plot/instructions` 并预留标准读取器，文件就位即自动激活）。
-  - *推荐理由*：`nb-canon` 与 `nbook.plot` 的内存视图在项目子进程中已是现成资产，接入成本极低、收益极高——只有四域同台（搜外号出主设定卡、搜线索出伏笔回收状态、搜备忘见双轨便签），才能在第一版就呈现出碾压通用 IDE 的网文原生体验。
-- **备选方案 B（Phase 1 仅交付「正文卷章 + 设定别名」两域，Phase 2 再接「剧情伏笔 + 创作便签」）**：
-  - *取舍代价*：首期切片略小，但作者查伏笔埋设/回收章仍需切去因果景翻找，多域联动的惊艳感打折。
-
-### 拍板项 3：全局替换命中 `nb-canon` 设定实体名时的联动方式
-- **推荐方案 A（温和提示条 + 作者显式勾选才同步改设定主名并留曾用别名，默认“仅改所选正文”）**：
-  - 检测到查找词命中设定主名/别名时，弹出温和提示条，默认停在安全的「仅替换所选正文」，作者一键点选「同步更新设定主名并保留原名为别名」后才将正文替换与 `nb-canon` 修订打包执行（并支持一键双端同步撤回）；同时提供「剧情中途赐名/改名 → 去设定页记一笔」分流入口。
-  - *推荐理由*：网文里常有同音词或局部修错字场景，默认不替作者静默改世界设定库最安全，而需要全书改名时只需多点一下即可全链路生效并带回滚保护。
-- **备选方案 B（命中设定主名时默认自动勾选“同步更新设定主名”）**：
-  - *取舍代价*：全书角色换名少点一次鼠标，但若某个角色名恰好是常用词（如物品叫“惊蛰”、角色叫“白露”），作者粗心点全部替换时可能误改设定条目名。
-- **备选方案 C（完全不自动执行设定写入，仅显示“打开对应设定卡手动修改”链接）**：
-  - *取舍代价*：实现最简单，但改完正文忘点进去改设定卡就会造成 AI 续写继续吐旧名，且无法一键同步回滚。
-
-### 拍板项 4：Phase 2 大面积 UI 实装前的视觉定调流程
-- **推荐方案 A（严格先走 Lab 静态高保真稿 + 3 席独立模型视觉盲评定调，主人拍板后再写业务组件）**：
-  - 在 Phase 2 动工写正式 Vue 业务组件前，先针对「双栏大浮窗的纸墨器物感、全书出场分布迷你热力条、去程序员图标的中文宽容筛选条、三段稿纸 Diff 预览与设定联动提示条」在 Lab 出静态对比稿，经 3 席盲评打磨掉一切 AI 模板味与 IDE 冰冷感后再实装。
-  - *推荐理由*：全局查找是仅次于正文稿纸的超高频核心门面，且信息密度高（热力条 + 多域胶囊 + 列表 + 三段预览 + 替换树），极易不小心做成臃肿的程序员后台面板，先盲评定调返工成本最低。
-- **备选方案 B（直接按现有 `QuickPick` 与侧栏树样式拼装上线，后续边用边调）**：
-  - *取舍代价*：首版出画面快 1–2 天，但容易退化成放大版命令面板，失去书籍器物感与大语境阅读呼吸感。
+1. **默认主形态**：采纳 **居中双栏大浮窗（`Mod+Shift+F`，带会话原位记忆）+ 一键展开编辑区独立检索页 `nbook.search.page`（支持右侧分屏对照）**，砍掉写作景 `275px` 左岛第 3 页签。
+2. **Phase 1 搜索域与替换边界**：采纳 **Phase 1 接通 `search.providers` + 正文卷章、设定实体与别名、剧情伏笔 3 域只读检索**（创作便签待 `nbook.writing` 落地后作为第 4 域接入，且私密便签永不进公共索引与批量替换）；**批量文本替换严格限定于正文卷章**。
+3. **全局替换与 `nb-canon` 联动方式**：采纳 **温和提醒条 + 一键直达对应设定卡手动改名（首期不跨日志自动代写设定）**，并在替换预检时同步检测对 `nb-canon` 正文讲述（`quote + nth` 失联与错绑）的影响列给作者。
+4. **Phase 2 UI 视觉定调流程**：采纳 **Phase 2 大面积 UI 实装前先走 Component Lab 静态稿 + 3 席独立模型视觉盲评定调**。
 
 ---
 
 ## 八、决策记录
 
-暂无（待主人审阅第七节 4 个关键取舍拍板后记入）。
+- **2026-12-26 · 开发者决定**：正式批准本提案（「全吸 Carbon + Astra 双顾问 P0 + 推荐组合」）：
+  1. 交互载体定为 `Mod+Shift+F` 居中双栏大浮窗（带会话原位记忆）加编辑区独立检索页 `nbook.search.page`（支持右侧分屏对照），砍掉写作景 `275px` 左岛第 3 页签，不占用已被本章剧情使用的 `Mod+Shift+H`；
+  2. Phase 1 落地 `search.providers` 与 `writing.chapters`、`canon.entities`、`plot.beats` 三域只读检索（`writing.notes` 待 `nbook.writing` 落地后接入，私密便签永不入公共索引与批量替换），批量文本替换严格限定于 `writing.chapters`；
+  3. 全局替换命中设定实体名时采用温和提醒条加一键直达设定卡手动改名（首期不跨日志代写 `nb-canon`），同时在替换前执行 `nb-canon` 讲述（`quote + nth` 失联/错绑）影响预检，配合 `save → begin → affected` 结算、逐章条件写与账本对账、`nbook.history` 按 `groups` 撤回及跳过冲突章的部分撤回；
+  4. Phase 2 大面积 UI 实装前走 3 席视觉盲评定调。
