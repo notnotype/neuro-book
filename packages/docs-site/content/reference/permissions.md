@@ -17,19 +17,21 @@ NeuroBook 权限引擎按「**规则 → 模式闸门 → 自有目录 → 审�
 
 1. **规则结果为 `deny`**：直接拒绝（`rule-denied`，向模型附 `reason`）。
 2. **Agent 模式闸门判定为「写」**（仅 `discuss` / `plan` 模式）：按设置 `nbook.agent/modeWriteAction` 拒绝（`deny` 缺省，码 `mode-blocked`）或询问（`ask`）。**放行规则与 `yolo` 均不能跳过此步。**
-3. **规则结果为 `allow`**：放行（**写 `user://` 除外**，见下文强制询问规则）。
+3. **规则结果为 `allow`**：放行。
 4. **规则结果为 `ask`**：询问用户；`yolo` 模式下放行（`cause.overrode` 记录被覆盖的询问来源）。
 5. **只写会话自有目录**：在**任何 Agent 模式与任何审批模式下**直接放行（`by: "mode:scratch"`，`cause: {kind: "own"}`）。
 6. **按审批模式兜底**：
    - `effect === "read"` → 放行（`cause: {kind: "read"}`）；
    - `ask` → 全部写/执行询问；
-   - `allow-writes` → `write` 放行，`exec` 询问；
-   - `auto` → 见「五、审批模型（`auto`）」；
    - `yolo` → 放行。
 
-### 写 `user://` 强制询问（`confirmWrites`）
+### 两档审批模式
 
-只要规则结果不是 `deny`，凡写入 `user://` 的调用（以及在存在 `confirmWrites` 根时取不到判定对象的写/执行调用）**一律强制询问**（`cause: {kind: "confirm-writes"}`），**放行规则、会话层记忆与 `allow-writes` 均无法豁免**，仅 `yolo` 可放行。
+界面上只有两档：**都放手**（`yolo`，新对话、Bot 与外部 Agent 的缺省）与**执行前先问**（`ask`）。旧版本留下的 `allow-writes`（`write` 放行、`exec` 询问）与 `auto`（交审批模型）仍按原来的含义执行，界面显示为“执行前先问”；重新选一次就换成新的档位。
+
+- 新对话的初值：设置 `nbook.agent/approvalMode`；
+- 外部 Agent：设置 `nbook.agent/externalApprovalMode`；
+- 一场对话、一个 Bot：会话设置 `core.approvalMode`，在输入框工具栏或 Bot 页改。
 
 ---
 
@@ -127,7 +129,7 @@ type Matcher =
 
 ---
 
-## 六、审批模型（`auto`）、来源码与“记住”按钮矩阵
+## 六、审批模型（旧档 `auto`）、来源码与“记住”按钮矩阵
 
 ### `auto` 模式逻辑
 
@@ -136,15 +138,15 @@ type Matcher =
 - **审批模型隔离视角**：只看用户亲手输入的文字、历史工具调用与本次调用；**不看助手回复文字、工具结果与附件内容**（防止提示词注入说服审批模型）。注：按发出者细分四类材料（`userAuthored`）在 Spec 中标注为**规划中**。
 - 模型未合法调用判定工具、超时、报错或无可用模型时一律降级为询问用户（`cause: {kind: "reviewer", outcome: "failed"}`）并写诊断 `permission-auto-failed`。
 
-### `ApprovalCause` 9 种来源与记住按钮可见性
+### `ApprovalCause` 的来源与记住按钮可见性
 
 | 询问来源 `cause.kind` | 本会话都批准 | 以后都允许（写用户规则末尾） | 说明 |
 |---|:---:|:---:|---|
 | `rule`（用户/项目规则） | 显示 | **不显示** | 末尾追加放行规则无法盖过已有规则 |
 | `approval-mode`、`reviewer` | 显示 | 显示 | 仅当 `remember !== false` 时显示 |
-| `gate`、`confirm-writes`、`rules-invalid` | **不显示** | **不显示** | 强制 `remember: false`，应答 `allow-session` 返回 `invalid-answer` |
+| `gate`、`rules-invalid` | **不显示** | **不显示** | 强制 `remember: false`，应答 `allow-session` 返回 `invalid-answer` |
 
-- **不可记住（`remember: false`）的命令与工具**：`eval` 本身、看不懂的命令、带写重定向的命令、系统目录外路径命令（`./x.sh`、`tmp://x.sh`），以及过宽前缀（解释器、shell、`rm`、`sudo`、无子命令的 `git`、`find`、`sed`、`awk`、`tar`、`env`、`sort`、`uniq`、`jq`、`file`、`tree`、`hash`）。
+- **不可记住（`remember: false`）的命令**：看不懂的命令、带写重定向的命令、系统目录外路径命令（`./x.sh`、`tmp://x.sh`）与修改变量的命令。解释器、`rm`、`sudo` 等可以记住，记的是整个命令（例如 `rm *`）。
 
 ---
 

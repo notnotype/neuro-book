@@ -52,11 +52,16 @@
         "unknownPreset": "这个预设现在用不了",
         "createFailed": "bot 的文件没有建成",
         "lastBot": "至少保留一个 bot",
-        "abort": "停不下正在进行的这一轮"
+        "abort": "停不下正在进行的这一轮",
+        "busy": "有一场聊天正在回复或等你处理，等它停下再换",
+        "profileUnavailable": "这个岗位现在用不了",
+        "switchFailed": "主对话换不过去，稍后再试"
     },
     "main": {
         "profile": "岗位",
         "openProfile": "看这个岗位",
+        "profileFailed": "岗位没有换：{{reason}}",
+        "profileLoading": "正在读取岗位…",
         "approval": "想改稿子时",
         "approvalSubject": "想改稿子时",
         "loading": "正在打开主对话",

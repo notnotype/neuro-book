@@ -67,7 +67,7 @@ NeuroBook 官方文档站把“给人看的可交互网页”与“给 AI 读的
 
 ## Tutorials
 - [认识 NeuroBook：为什么不只是编辑器加聊天框](https://docs.neurobook.net/tutorials/overview.md): 30 秒看清本地开放文件、世界引擎与可控 Agent 的三角底座。
-- [把 NeuroBook 设为你的安全工作区](https://docs.neurobook.net/tutorials/safe-workspace.md): 四档审批模式、三种同意半径、`project://` 与 `projects://` 规则区别及费用上限。
+- [把 NeuroBook 设为你的安全工作区](https://docs.neurobook.net/tutorials/safe-workspace.md): 两档审批模式、三种同意半径、`project://` 与 `projects://` 规则区别及费用上限。
 
 ## Guides
 - [平行世界线：“如果当初……”分叉试写](https://docs.neurobook.net/guides/worldlines.md): 分叉、切口、触发处、带过去的值、活页夹分段与撤销安全网。
@@ -80,21 +80,21 @@ NeuroBook 官方文档站把“给人看的可交互网页”与“给 AI 读的
 
 ## 三、交互小组件的 AI 等价块构建门禁
 
-NeuroBook 的教程与指南大量采用可交互小组件（如发色审批对话、四档权限切换器、世界线模拟器）。如果不做专门处理，小组件在纯 Markdown 输出里就会变成一堆无法理解的标签或空白。
+NeuroBook 的教程与指南大量采用可交互小组件（如发色审批对话、审批模式切换器、世界线模拟器）。如果不做专门处理，小组件在纯 Markdown 输出里就会变成一堆无法理解的标签或空白。
 
 为此，所有带交互小组件的源稿统一遵守**成对声明门禁**：
 
 ```markdown
-:::widget{name="ApprovalModeMatrix" defaultMode="ask"}
+:::widget{name="ApprovalModeMatrix" defaultMode="yolo"}
 - （人类网页端渲染真实交互组件所需的说明与配置）
 :::
 
 <!-- ai-fallback:start -->
-> **互动演示等价表：六件事 × 四档审批模式**
+> **互动演示等价表：六件事 × 两档审批模式**
 >
-> | 她要做的事 | ask | allow-writes | auto | yolo |
-> |---|---|---|---|---|
-> | ... | ... | ... | ... | ... |
+> | 她要做的事 | yolo | ask |
+> |---|---|---|
+> | ... | ... | ... |
 <!-- ai-fallback:end -->
 ```
 

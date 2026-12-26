@@ -25,6 +25,9 @@ const REASONS: Readonly<Record<string, Parameters<Text>[0]>> = {
     "unknown-preset": "reasons.unknownPreset",
     "create-failed": "reasons.createFailed",
     "last-bot": "reasons.lastBot",
+    "busy": "reasons.busy",
+    "bot-unavailable": "reasons.profileUnavailable",
+    "switch-failed": "reasons.switchFailed",
 };
 
 export function reasonText(reason: BotFailure, t: Text): string {
@@ -39,7 +42,7 @@ export function reasonText(reason: BotFailure, t: Text): string {
     return key === undefined ? t("reasons.other", {code: reason.code}) : t(key);
 }
 
-const ACTIONS = {name: "identity.nameFailed", upload: "identity.uploadFailed", reset: "identity.resetFailed", remove: "identity.removeFailed"} as const;
+const ACTIONS = {name: "identity.nameFailed", upload: "identity.uploadFailed", reset: "identity.resetFailed", remove: "identity.removeFailed", profile: "main.profileFailed"} as const;
 
 export function failureText(line: FailureLine, t: Text): string {
     return t(ACTIONS[line.action], {reason: reasonText(line.reason, t)});

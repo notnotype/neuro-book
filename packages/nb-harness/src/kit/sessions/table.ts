@@ -96,7 +96,7 @@ interface Entry {
 }
 
 const COMMANDS = Object.keys(commandErrors) as (keyof typeof commandErrors)[];
-const QUERIES = ["snapshot", "log", "rewindTargets", "path", "siblings", "treeNodes", "branchPoints", "runResult", "inputFate", "preview", "diagnostics"] as const;
+const QUERIES = ["snapshot", "log", "rewindTargets", "path", "pathPage", "siblings", "treeNodes", "branchPoints", "runResult", "inputFate", "preview", "diagnostics"] as const;
 /** 改变缓冲区条目的事件：活动里“留着的话”要跟着重算。 */
 const BUFFER_EVENTS = new Set(["inputQueued", "inputHeld", "inputReleased", "inputRemoved", "inputConsumed", "inputEdited"]);
 /** 有没有只有用户能放行的留着的话：用户停止留下的，或用户自己的话留着（sessions.md 输出 15）。 */
@@ -123,6 +123,8 @@ export interface SessionOpened {
     readonly openMs: number;
     readonly events: number;
     readonly notices: SessionSnapshot["notices"];
+    /** 打开后用着的 Profile；换过之后与会话头里的不同。 */
+    readonly profile: string;
 }
 
 export interface SessionTableOptions {
@@ -193,13 +195,17 @@ export class SessionTable {
         return created;
     }
 
-    /** 某个会话的视图（`sessions.get`、`agentKey`、远程层都用它）。 */
-    view(id: string, issuer: Issuer = {kind: "user"}): SessionApi {
+    /**
+     * 某个会话的视图（`sessions.get`、`agentKey`、远程层都用它）。`refusable: false` 的不过 `refuse`：只给已经自己核对过能不能做的
+     * 宿主代码（归属插件换自己会话的 Profile，agent/sessions.md 输出 40），不交给别人。
+     */
+    view(id: string, issuer: Issuer = {kind: "user"}, options: {readonly refusable?: boolean} = {}): SessionApi {
+        const refusable = options.refusable !== false && this.options.refuse !== undefined;
         const table = this;
         const api: Record<string, unknown> = {
             id,
             issuer,
-            as: (next: Issuer) => table.view(id, next),
+            as: (next: Issuer) => table.view(id, next, options),
             subscribe: (listener: (frame: Frame) => void) => table.#subscribe(id, issuer, listener),
             waitRun: (runId: string) => table.#use(id, (session) => session.waitRun(runId), "query"),
             // 斜杠命令执行期间持引用：处理函数在队列之外跑，空闲关闭不能在它执行时关掉会话（runtime.md 输出 136）。打开失败按指令交回码。
@@ -207,7 +213,7 @@ export class SessionTable {
         };
         for (const name of COMMANDS) {
             const run = (args: unknown) => table.#use(id, (session) => (session.as(issuer)[name] as (args: unknown) => Promise<unknown>)(args), "command");
-            api[name] = REFUSABLE.has(name) && table.options.refuse !== undefined ? async (args: unknown) => (await table.#refusal(id, name as RefusableCommand)) ?? run(args) : run;
+            api[name] = REFUSABLE.has(name) && refusable ? async (args: unknown) => (await table.#refusal(id, name as RefusableCommand)) ?? run(args) : run;
         }
         api.fork = async (args: unknown) => {
             const result = await table.#use(id, (session) => session.as(issuer).fork(args as Parameters<SessionApi["fork"]>[0]), "command");
@@ -445,7 +451,7 @@ export class SessionTable {
             }
             // 建会话在这期间登记了同 id 的表项（它持着锁，宿主交回的是同一个句柄）：这个表项不接管句柄，不跟状态、不计空闲。
             if (this.#entries.get(entry.id) !== entry) return {ok: true, superseded: true};
-            const {header, buffer, head, notices} = await opened.value.snapshot();
+            const {header, buffer, head, notices, profile} = await opened.value.snapshot();
             entry.background = header.background === true;
             entry.questions = header.questions;
             entry.session = opened.value;
@@ -456,7 +462,7 @@ export class SessionTable {
             this.#watch(entry, opened.value);
             if (entry.held) this.#activityChanged();
             const openMs = this.options.clock.now() - started;
-            this.options.opened?.({header, openMs, events: head, notices});
+            this.options.opened?.({header, openMs, events: head, notices, profile: profile.id});
             return {ok: true, openMs};
         } catch (error) {
             this.#forget(entry);

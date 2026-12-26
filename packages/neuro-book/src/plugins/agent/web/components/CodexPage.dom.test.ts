@@ -103,6 +103,14 @@ describe("CodexPage", () => {
         expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeUndefined();
     });
 
+    it("自己填的位置无效：点明是这条路径的问题、怎么改，不叫用户去安装；默认模型停用", async () => {
+        const {wrapper} = await open(codexOverviewSample("invalid-path"));
+        expect(wrapper.get("[data-codex-state]").text()).toBe("自定义 Codex 路径无效");
+        expect(wrapper.get("[data-codex-program]").text()).toContain("检查路径，或还原成自动查找");
+        expect(wrapper.find("[data-codex-guide]").exists()).toBe(false);
+        expect(wrapper.get("[data-codex-model]").attributes("disabled")).toBeDefined();
+    });
+
     it("没装有安装说明；连状态都没查到时照实说", async () => {
         const missing = await open(codexOverviewSample("not-installed"));
         await missing.wrapper.get("[data-codex-guide]").trigger("click");

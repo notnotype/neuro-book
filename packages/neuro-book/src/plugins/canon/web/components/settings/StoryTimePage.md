@@ -1,5 +1,5 @@
 ---
-标签: [state:inject]
+标签: [state:local, state:inject, env:portal]
 别名: ["故事时间设置", "Story Time Settings"]
 ---
 
@@ -19,12 +19,12 @@
 
 ## 交互
 
-“改历法…”“改…”打开一个窗口，里面是这一项的原文（JSON）；没填过时先放公历、内置词表作底稿。合法才存，不合法时页脚写第一处不对，窗口留着。改了没存就关会先问。回到公历或内置词表用行上的“还原”。
+“改历法…”“改…”打开同一个窗口，里面是 `CalendarEditor`：历法、第 1 天与词表一起改、一起存。存好以后窗口关上，行下写“存好了”，跟一颗“改回上一份”。改了没存就关会先问。回到公历或内置词表用行上的“还原”。
 
 ## 数据
 
 ```ts
-type Props = {context: SettingsPageContext; settings: SettingsService};
+type Props = {context: SettingsPageContext; settings: SettingsService; world: CalendarWorld | null};
 ```
 
 判断与读写在 `../../story-time.ts`，合不合法问 `nb-time`。
@@ -32,3 +32,5 @@ type Props = {context: SettingsPageContext; settings: SettingsService};
 ## 隐藏通道理由
 
 - `state:inject`：经 `useCanonText()` 取宿主注入的翻译端口，文字在 `nbook.canon` 的 `storyTime.*`。
+- `state:local`：窗口开着没有、第 1 天那一格打了一半的字、刚存的那一次怎么改回去。
+- `env:portal`：编辑窗口传送到 `body`。

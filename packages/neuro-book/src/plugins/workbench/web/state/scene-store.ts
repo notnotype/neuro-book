@@ -81,6 +81,8 @@ export interface SceneEphemeralState {
     readonly sidebarHidden: Readonly<Record<string, boolean>>;
     /** Agent 景右轨默认展开联系人与会话列表；用户主动收起时记为 true。 */
     readonly agentRailCollapsed: boolean;
+    /** 主舞台换看的右栏容器（键为场景 id）；没有这一键、或那个容器已经不在右栏时是消息视图。 */
+    readonly stageContainer: Readonly<Record<string, string>>;
 }
 
 const INITIAL_EPHEMERAL: SceneEphemeralState = {
@@ -93,6 +95,7 @@ const INITIAL_EPHEMERAL: SceneEphemeralState = {
     panelOpen: {},
     sidebarHidden: {},
     agentRailCollapsed: false,
+    stageContainer: {},
 };
 
 /** 去掉一个键；没有这个键时交回同一个对象，读它的不重算。 */
@@ -362,6 +365,12 @@ function defineSceneStore(bound: boolean) {
                         collapseCompanion();
                     }
                     return companion.value.mode;
+                },
+                /** 主舞台换看右栏里的另一个容器；null 回到消息视图。 */
+                showStageContainer(sceneId: string, container: string | null): void {
+                    if ((ephemeral.value.stageContainer[sceneId] ?? null) === container) return;
+                    const stageContainer = container === null ? without(ephemeral.value.stageContainer, sceneId) : {...ephemeral.value.stageContainer, [sceneId]: container};
+                    ephemeral.value = {...ephemeral.value, stageContainer};
                 },
                 setAgentRailCollapsed(collapsed: boolean): void {
                     if (ephemeral.value.agentRailCollapsed === collapsed) return;

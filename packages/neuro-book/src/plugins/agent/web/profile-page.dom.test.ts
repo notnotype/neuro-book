@@ -96,7 +96,7 @@ function fakeRemote(options: {readonly listed?: () => readonly ProfileEntry[]; r
     };
 }
 
-function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonly writable?: boolean; readonly values?: Readonly<Record<string, unknown>>; readonly snapshot?: ModelsSnapshot | null; readonly openAddress?: (address: string) => void; readonly skills?: SkillsClient; readonly stickerPacks?: StickerPacksClient; readonly focus?: string | null} = {}) {
+function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonly writable?: boolean; readonly values?: Readonly<Record<string, unknown>>; readonly snapshot?: ModelsSnapshot | null; readonly openFile?: (address: string) => boolean; readonly skills?: SkillsClient; readonly stickerPacks?: StickerPacksClient; readonly focus?: string | null} = {}) {
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
     text.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);
     text.register("nbook.models", modelsCatalogs.catalogs, modelsCatalogs.source);
@@ -117,11 +117,12 @@ function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonl
         models: {snapshot: shallowRef(options.snapshot === undefined ? SNAPSHOT : options.snapshot), failed: shallowRef(false), ensure: () => undefined, rows: shallowRef([{...ROW_A, provider: "p"}] as never), lookup: shallowRef(new Map([["p/a", ROW_A]]) as never), want: () => undefined},
         writers: createProfileWriters(settings),
         text: text.port,
-        openAddress: options.openAddress ?? (() => undefined),
+        openFile: async (address) => options.openFile?.(address) ?? true,
         report: () => undefined,
         ...(options.skills === undefined ? {} : {skills: options.skills}),
         ...(options.stickerPacks === undefined ? {} : {stickerPacks: options.stickerPacks}),
     });
+    const left: string[] = [];
     const context = {
         id: "nbook.agent.profiles",
         layer: readonly(ref("user")) as Readonly<Ref<"user">>,
@@ -136,10 +137,11 @@ function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonl
             focus.value = null;
             return value;
         },
+        leave: () => void left.push("leave"),
     } as unknown as SettingsPageContext;
     const wrapper = mount(page, {props: {context}, attachTo: document.body, global: {provide: provideText(text.port)}});
     cleanup.push(() => wrapper.unmount());
-    return {wrapper, settings, remote, failures, focus};
+    return {wrapper, settings, remote, failures, focus, left};
 }
 
 type Wrapper = ReturnType<typeof open>["wrapper"];
@@ -585,22 +587,35 @@ describe("用户级 Profile", () => {
         await flushPromises();
     };
 
-    it("新建：出现在列表里并选中，打开文件", async () => {
+    it("新建：名字原样交给服务端，出现在列表里并选中；“打开文件”打开之后设置窗口让开，没打开就留着", async () => {
         let list: readonly ProfileEntry[] = [MAIN];
         const remote = fakeRemote({listed: () => list});
         (remote.remote as {createUserProfile: unknown}).createUserProfile = async (input: {name: string}) => {
-            list = [MAIN, {...MINE, key: `user.${input.name}`, name: input.name}];
-            return {ok: true, value: {key: `user.${input.name}`, address: `user://profiles/${input.name}.profile.tsx`}};
+            list = [MAIN, {...MINE, key: "user.jiao-dui-yuan", name: input.name}];
+            return {ok: true, value: {key: "user.jiao-dui-yuan", address: "user://profiles/jiao-dui-yuan.profile.tsx"}};
         };
         const opened: string[] = [];
-        const {wrapper} = open({remote, openAddress: (address) => void opened.push(address)});
+        let opens = false;
+        const {wrapper, left} = open({remote, openFile: (address) => {
+            opened.push(address);
+            return opens;
+        }});
         await ready(wrapper);
         await wrapper.get("[data-profile-create]").trigger("click");
         await waitUntil("对话框", () => dialog() !== null);
-        await typeName("lore-check");
-        buttonIn(dialog()!, "新建并打开").click();
-        await waitUntil("选中新的", () => wrapper.find("[data-profile-detail='user.lore-check']").exists());
-        expect(opened).toEqual(["user://profiles/lore-check.profile.tsx"]);
+        await typeName("  校对员 ");
+        buttonIn(dialog()!, "新建").click();
+        await waitUntil("选中新的", () => wrapper.find("[data-profile-detail='user.jiao-dui-yuan']").exists());
+        expect(wrapper.get("[data-profile-item='user.jiao-dui-yuan']").text()).toContain("校对员");
+        expect(opened).toEqual([]);
+        await wrapper.get("[data-profile-open-file]").trigger("click");
+        await flushPromises();
+        expect(opened).toEqual(["user://profiles/jiao-dui-yuan.profile.tsx"]);
+        expect(left).toEqual([]);
+        opens = true;
+        await wrapper.get("[data-profile-open-file]").trigger("click");
+        await flushPromises();
+        expect(left).toEqual(["leave"]);
     });
 
     it("新建：目录事件接连来、重取被顶掉时，照样选中新的", async () => {
@@ -626,7 +641,7 @@ describe("用户级 Profile", () => {
         await wrapper.get("[data-profile-create]").trigger("click");
         await waitUntil("对话框", () => dialog() !== null);
         await typeName("racing");
-        buttonIn(dialog()!, "新建并打开").click();
+        buttonIn(dialog()!, "新建").click();
         await waitUntil("选中新的", () => wrapper.find("[data-profile-detail='user.racing']").exists());
         await flushPromises();
         expect(wrapper.find("[data-profile-detail='user.racing']").exists()).toBe(true);
@@ -643,14 +658,16 @@ describe("用户级 Profile", () => {
         await ready(wrapper);
         await wrapper.get("[data-profile-create]").trigger("click");
         await waitUntil("对话框", () => dialog() !== null);
-        await typeName("Bad Name");
-        buttonIn(dialog()!, "新建并打开").click();
+        buttonIn(dialog()!, "新建").click();
         await flushPromises();
+        expect(dialog()!.textContent).toContain("先给岗位起个名字");
+        await typeName("校".repeat(41));
+        await flushPromises();
+        expect(dialog()!.textContent).toContain("名字最多 40 个字");
         expect(names).toEqual([]);
-        expect(dialog()!.textContent).toContain("小写字母");
         await typeName("mine");
-        buttonIn(dialog()!, "新建并打开").click();
-        await waitUntil("写出原因", () => dialog()!.textContent?.includes("同名") === true);
+        buttonIn(dialog()!, "新建").click();
+        await waitUntil("写出原因", () => dialog()!.textContent?.includes("已经有叫这个名字的岗位") === true);
         expect(names).toEqual(["mine"]);
     });
 
@@ -776,7 +793,7 @@ describe("别处抢先写了（设置项是一整份 Record）", () => {
 describe("只读", () => {
     it("这一层不能写时写入控件停用，“打开文件”照常", async () => {
         const opened: string[] = [];
-        const {wrapper} = open({writable: false, openAddress: (address) => void opened.push(address)});
+        const {wrapper} = open({writable: false, openFile: (address) => opened.push(address) > 0});
         await listed(wrapper);
         await openRow(wrapper, "user.mine");
         expect(wrapper.get("[data-profile-delete]").attributes("disabled")).toBeDefined();

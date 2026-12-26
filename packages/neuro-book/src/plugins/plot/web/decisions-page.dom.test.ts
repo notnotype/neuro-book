@@ -17,12 +17,15 @@ import type {Component} from "vue";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import type {ReadPosition} from "@notnotype/nb-canon/schema";
+
 import {definitionAt} from "nbook/manifest";
 import {canonNodeWorld} from "nbook/plugins/canon/testing/node-world";
 import type {CanonNodeWorld} from "nbook/plugins/canon/testing/node-world";
 import {pageStandIn} from "nbook/plugins/canon/testing/page-stand-in";
 import {publish} from "nbook/plugins/canon/testing/world-fixtures";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {descriptor as storageDescriptor} from "nbook/plugins/storage/plugin";
@@ -31,7 +34,9 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {plotProjectPlugin} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {drafts} from "../testing/world";
+import type {PlotAuthorClient} from "./author";
 import type {DecisionsPageState, LedgerPageState, SecretsPageState} from "./pages";
+import SecretsPage from "./components/SecretsPage.vue";
 import {DECISIONS_PAGE, LEDGER_PAGE, plotBrowserPlugin, SECRETS_PAGE} from "./plugin";
 import {plotCatalogs} from "./text";
 import {createIntentQueue} from "./write-queue";
@@ -72,6 +77,18 @@ async function setup() {
     return {other, open};
 }
 
+/** 点开一个下拉、选里面的一项；已经选着的照样能点。 */
+async function pick(trigger: string, label: string): Promise<void> {
+    const root = document.querySelector<HTMLElement>(trigger)!;
+    const box = root.matches("[role='combobox']") ? root : root.querySelector<HTMLElement>("[role='combobox']")!;
+    box.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+    const option = () => [...document.querySelectorAll<HTMLElement>("[role='option']")].find((found) => found.textContent?.trim() === label);
+    await waitUntil(`下拉里有${label}`, () => option() !== undefined);
+    option()!.focus();
+    option()!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+    await waitUntil("下拉收起", () => option() === undefined);
+}
+
 function setInputValue(el: HTMLInputElement, value: string): void {
     el.value = value;
     el.dispatchEvent(new Event("input", {bubbles: true}));
@@ -98,25 +115,28 @@ describe("待定与约束可写页", () => {
 
         const conclusionInput = document.querySelector<HTMLInputElement>("[data-decision-conclusion] input, input[data-decision-conclusion]")!;
         setInputValue(conclusionInput, "先埋暗示，第 3 章再明说");
-        const checkbox = document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!;
-        checkbox.checked = true;
-        checkbox.dispatchEvent(new Event("change", {bubbles: true}));
+        const checkbox = () => document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox] input")!;
+        const submit = () => document.querySelector<HTMLButtonElement>("[data-decision-submit]")!;
+        const confirmBox = document.querySelector("[data-decision-author-confirm]")!;
+        expect(confirmBox.textContent).toContain("我想好了，就这么定");
+        expect(confirmBox.textContent).not.toMatch(/宿主|签发|受保护|转换/u);
+        expect(submit().disabled).toBe(true);
+        expect(submit().title).toBe("先勾选上面的确认");
+        checkbox().click();
+        await waitUntil("勾选后能提交", () => !submit().disabled);
 
         // 别处发布修订 -> 触发 stale 与重置确认
         await publish(other.canon, [{ref: {kind: "entry", id: "tmp:p"}, after: drafts.person("tmp:p", "路人甲")}]);
         await waitUntil("出现重新核对提示", () => document.querySelector("[data-decision-confirm-stale]") !== null, {timeoutMs: 10_000});
-        expect(document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!.checked).toBe(false);
+        expect(checkbox().checked).toBe(false);
 
         // 点击重新核对 -> 重新勾选 -> 提交拍板
         const recheckBtn = document.querySelector<HTMLButtonElement>("[data-decision-confirm-stale] button")!;
         recheckBtn.click();
         await waitUntil("过期提示消除", () => document.querySelector("[data-decision-confirm-stale]") === null);
-        const checkbox2 = document.querySelector<HTMLInputElement>("[data-decision-confirm-checkbox]")!;
-        checkbox2.checked = true;
-        checkbox2.dispatchEvent(new Event("change", {bubbles: true}));
-        const submitBtn = document.querySelector<HTMLButtonElement>("[data-decision-submit]")!;
-        await waitUntil("提交按钮可用", () => !submitBtn.disabled);
-        submitBtn.click();
+        checkbox().click();
+        await waitUntil("提交按钮可用", () => !submit().disabled);
+        submit().click();
 
         // 3. 切到已定分段核对结论与来源
         await waitUntil("浮层关闭", () => {
@@ -264,8 +284,119 @@ describe("伏笔账本与秘密矩阵写入", () => {
         // 重新打开并保存（原子启用 know + 记第 1 章知情）
         await wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).trigger("click");
         await waitUntil("知情浮层再次打开", () => document.querySelector("[data-knowing-save]") !== null);
-        document.querySelector<HTMLButtonElement>("[data-knowing-save]")!.click();
-        await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道"), {timeoutMs: 10_000});
+        const save = () => document.querySelector<HTMLButtonElement>("[data-knowing-save]");
+        await waitUntil("能保存", () => save()?.disabled === false);
+        save()!.click();
+        // “不知道”里也有“知道”两个字，连着章一起认。
+        await waitUntil("知情保存并刷新为知道", () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`).text().includes("知道第 1 章"), {timeoutMs: 10_000});
+    });
+
+    const know = (extra: object, rows: readonly object[] = []) => ({know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: rows, 听过的说法: null}, ...extra}});
+    it.each([
+        {name: "没有模块", data: () => ({}), before: "none"},
+        {name: "模块停用着，留着一行", data: (sec: string) => know({enabled: false}, [{id: sec, 程度: "suspects", 备注: "旧的"}]), before: "suspects"},
+        {name: "模块去掉过，留着一行", data: (sec: string) => know({removed: true}, [{id: sec, 程度: "suspects", 备注: "旧的"}]), before: "suspects"},
+        {name: "模块去掉过又停用着，没有行", data: () => know({removed: true, enabled: false}), before: "none"},
+    ])("有章的作品，$name：在第 2 章记知道，前面的章与最初不变；第二次写没写成时照实报错，再点保存接着写成", async ({data, before}) => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:sec"}, after: drafts.point("tmp:sec", "塔顶的钥匙", null)},
+            {ref: {kind: "entry", id: "tmp:bob"}, after: drafts.person("tmp:bob", "鲍勃")},
+        ]);
+        const sec = ids["tmp:sec"]!;
+        const alice = (await publish(other.canon, [{ref: {kind: "entry", id: "tmp:alice"}, after: {...drafts.person("tmp:alice", "爱丽丝"), init: {name: "爱丽丝", aliases: [], summary: "", text: [], data: data(sec)}}}]))["tmp:alice"]!;
+        const page = await open<SecretsPageState>(SECRETS_PAGE);
+        const Page = page.wrapper.findComponent({name: "SecretsPage"});
+        // 第二次写在发出之前丢掉一次；第一次与其余的都是真的。
+        let lost = 0;
+        const given = Page.props() as {readonly reads: CanonReads; readonly client: PlotAuthorClient; readonly open: (id: string) => void};
+        const write = (async (method: string, input: unknown) => {
+            if (method !== "editEntries" || lost > 0) return (given.reads.write as (method: string, input: unknown) => Promise<unknown>)(method, input);
+            lost += 1;
+            return {ok: false, failure: {code: "write-failed"}};
+        }) as CanonReads["write"];
+        const reads = new Proxy(given.reads, {get: (target, key) => (key === "write" ? write : (Reflect.get(target, key) as unknown))});
+        const state = reactive<SecretsPageState>({...page.state, people: [alice], position: "2:end"});
+        const wrapper = mount(SecretsPage, {props: {reads, client: given.client, open: given.open, state}, global: {provide: provideText(port)}, attachTo: document.body});
+        cleanups.push(() => wrapper.unmount());
+        const cell = () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`);
+        const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+        const degreeAt = async (position: ReadPosition): Promise<unknown> => {
+            const read = await other.canon.call("entry", {id: alice, position, mode: "actual"});
+            if (!read.ok) throw new Error(JSON.stringify(read.failure));
+            const rows = read.value.view?.namespaces.know?.fields["知情"]?.value as Array<{id: string; 程度: string}> | null | undefined;
+            return rows?.find((row) => row.id === sec)?.程度 ?? "none";
+        };
+        await waitUntil("有爱丽丝的一格", () => cell().exists(), {timeoutMs: 10_000});
+
+        await cell().trigger("click");
+        await waitUntil("能保存", () => button("[data-knowing-save]")?.disabled === false);
+        // 留着的那一行会先填进“程度”，选成知道再存。
+        await pick("[data-knowing-degree]", "知道");
+        button("[data-knowing-save]")!.click();
+        await waitUntil("写明没有写进去", () => document.querySelector("[data-knowing-popover] [role='alert']")?.textContent?.includes("没有写进去") === true, {timeoutMs: 10_000});
+        expect(lost).toBe(1);
+        expect(await degreeAt({kind: "chapter", chapter: "2", edge: "end"})).toBe(before);
+        await waitUntil("不用先核对就能再保存", () => button("[data-knowing-save]")?.disabled === false, {timeoutMs: 10_000});
+        button("[data-knowing-save]")!.click();
+        await waitUntil("从第 2 章起知道", () => cell().text().includes("知道第 2 章"), {timeoutMs: 10_000});
+        expect([await degreeAt({kind: "initial"}), await degreeAt({kind: "chapter", chapter: "1", edge: "end"}), await degreeAt({kind: "chapter", chapter: "2", edge: "end"})]).toEqual([before, before, "knows"]);
+    });
+
+    it("还没有人记过知情、也没有主要角色：缺省就有人的列；记一条、清除、编辑秘密、删除秘密，刷新后仍是写进去的样子", async () => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:alice"}, after: drafts.person("tmp:alice", "爱丽丝")},
+            {ref: {kind: "entry", id: "tmp:sec"}, after: drafts.point("tmp:sec", "塔顶的钥匙", "tmp:alice")},
+        ]);
+        const alice = ids["tmp:alice"]!;
+        const sec = ids["tmp:sec"]!;
+        const {wrapper, state} = await open<SecretsPageState>(SECRETS_PAGE);
+        state.position = "1:end";
+        const cell = () => wrapper.find(`[data-secret-cell="${sec}:${alice}"]`);
+        const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+        await waitUntil("有爱丽丝的一格", () => cell().exists(), {timeoutMs: 10_000});
+        await waitUntil("选要看的人写 1 / 1", () => wrapper.find("[data-people-picker]").exists() && wrapper.find("[data-people-picker]").text().includes("1 / 1"));
+
+        // 记一条，再清除。
+        const openCell = async (): Promise<void> => {
+            await cell().trigger("click");
+            await waitUntil("能保存", () => button("[data-knowing-save]")?.disabled === false);
+        };
+        await openCell();
+        expect(button("[data-knowing-clear]")).toBeNull();
+        button("[data-knowing-save]")!.click();
+        await waitUntil("记成知道", () => cell().text().includes("知道第 1 章"), {timeoutMs: 10_000});
+        await waitUntil("浮层收起", () => button("[data-knowing-save]") === null);
+        await openCell();
+        button("[data-knowing-clear]")!.click();
+        await waitUntil("回到没有记录", () => cell().text() === "不知道", {timeoutMs: 10_000});
+
+        // “更多”菜单：编辑名字，再删除。
+        const menu = async (label: string): Promise<void> => {
+            const trigger = wrapper.get(`[data-secret-more="${sec}"]`).element as HTMLElement;
+            trigger.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            trigger.dispatchEvent(new MouseEvent("click", {bubbles: true}));
+            const item = () => [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((found) => found.textContent?.trim() === label);
+            await waitUntil(`菜单里有${label}`, () => item() !== undefined);
+            item()!.click();
+        };
+        await menu("编辑秘密");
+        const name = () => document.querySelector<HTMLInputElement>("[data-secrets-create-name] input, input[data-secrets-create-name]");
+        await waitUntil("窗口里填着原来的名字", () => name()?.value === "塔顶的钥匙", {timeoutMs: 10_000});
+        setInputValue(name()!, "塔底的钥匙");
+        button("[data-secrets-create-submit]")!.click();
+        await waitUntil("改了名", () => wrapper.find(`[data-secret-id="${sec}"]`).text().includes("塔底的钥匙"), {timeoutMs: 10_000});
+        const stored = await other.canon.call("object", {ref: {kind: "entry", id: sec}});
+        expect(stored).toMatchObject({ok: true, value: {object: {parent: alice, init: {name: "塔底的钥匙"}}}});
+
+        await menu("删除秘密");
+        const confirm = () => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((found) => found.textContent?.trim() === "删除秘密");
+        await waitUntil("先问一句", () => confirm() !== undefined);
+        expect(wrapper.find(`[data-secret-id="${sec}"]`).exists()).toBe(true);
+        confirm()!.click();
+        await waitUntil("表里没有了", () => wrapper.text().includes("还没有秘密"), {timeoutMs: 10_000});
+        expect(await other.canon.call("object", {ref: {kind: "entry", id: sec}})).toMatchObject({ok: true, value: {object: {deleted: true}}});
     });
 });
 

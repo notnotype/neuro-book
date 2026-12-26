@@ -14,7 +14,7 @@ import {agentText} from "../shared/text";
 import type {ApprovalRequest, ApprovalViewDeps} from "./approval-view";
 import {approvalPreviewView, approvalView, displayToolName} from "./approval-view";
 import {rulesToRemember} from "./permission-rules";
-import {APPROVAL_OPTIONS} from "./session-settings";
+import {APPROVAL_OPTIONS, shownApproval} from "./session-settings";
 import type {SettingWriteResult} from "nbook/shared/settings";
 
 /** 事项的原文：本会话的来自日志，后代的来自会话树。 */
@@ -70,7 +70,7 @@ export function pendingView(item: PendingItem, extra: PendingExtra, deps: Pendin
             toLabel: modeLabel(data.to),
             ...(data.plan === undefined ? {} : {plan: data.plan}),
             // 后代会话的模式宿主不知道（`tree` 项里没有）：不给，向导就不问。
-            ...(extra.source === undefined ? {approval: {options: [...APPROVAL_OPTIONS], value: extra.approvalMode ?? "ask"}} : {}),
+            ...(extra.source === undefined ? {approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(extra.approvalMode)}} : {}),
         };
     }
     return {...common, kind: "question", id: item.id, toolCallId: item.callId, questions: (data as {questions?: PendingQuestionView[]} | undefined)?.questions ?? []};

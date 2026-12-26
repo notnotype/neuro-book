@@ -62,17 +62,29 @@ export interface OpeningHost {
     readonly saved: Promise<Draft | null>;
     /** 记下草稿；null 为清掉。 */
     readonly save: (draft: Draft | null) => void;
-    /** 打开设置里的模型分区。 */
-    readonly openModels: () => void;
+    /** 打开设置里的模型分区；给了服务商就停在它的密钥上，没给是去接上一家。 */
+    readonly openModels: (provider: string | null) => void;
     readonly report: (event: string, message: string) => void;
 }
+
+/** 没答成的原因；界面各写一句话。认不出的都算 `other`。 */
+export type FailureReason = "auth" | "quota" | "rate_limit" | "network" | "other";
+
+export interface ComposeFailure {
+    readonly reason: FailureReason;
+    /** 作者这次说的话，她没听见；没说话（请她写一版）时是空串。界面放回输入框，“再试一次”原样再说。 */
+    readonly say: string;
+    readonly provider: string | null;
+}
+
+const REASONS: ReadonlySet<string> = new Set<FailureReason>(["auth", "quota", "rate_limit", "network"]);
 
 export interface Opening {
     readonly draft: Draft;
     readonly model: Readonly<Ref<ModelState>>;
     readonly thinking: Readonly<Ref<boolean>>;
-    /** 这一次没答成：界面给“再试一次”。 */
-    readonly failed: Readonly<Ref<boolean>>;
+    /** 这一次没答成：界面写明原因、给“再试一次”，密钥与额度的问题多一个去设置的入口。 */
+    readonly failed: Readonly<Ref<ComposeFailure | null>>;
     /** 正在给一片新星域凝星。 */
     readonly condensing: Readonly<Ref<boolean>>;
     /** 没有模型时，内置的灵感星也用完了：再往外走就给配置模型的提示。 */
@@ -85,6 +97,8 @@ export interface Opening {
     stars(templates: ReadonlyArray<TemplateInfo> | null): SkyStar[];
     refreshModel(): Promise<void>;
     openModels(): void;
+    /** 没答成时去改那一家的密钥或额度。 */
+    openFailedProvider(): void;
     choose(star: SkyStar): void;
     startBlank(): void;
     goTo(act: number): void;
@@ -92,6 +106,8 @@ export interface Opening {
     say(text: string): void;
     /** 请星璃按现在的草稿再写一版（没点名任何一格）。 */
     redraft(): void;
+    /** 没答成之后再试一次：上次说了话就把那句话再说一遍，不重复记进对话。 */
+    retry(): void;
     explore(x: number, y: number): void;
     startOver(): void;
     land(templates: ReadonlyArray<TemplateInfo> | null, create: (input: OpeningCreateInput) => Promise<OpeningCreateOutcome>): Promise<string | null>;
@@ -105,7 +121,7 @@ export function createOpening(host: OpeningHost): Opening {
     const draft = reactive(emptyDraft()) as Draft;
     const model = ref<ModelState>("unknown");
     const thinking = ref(false);
-    const failed = ref(false);
+    const failed = ref<ComposeFailure | null>(null);
     const condensing = ref(false);
     const exhausted = ref(false);
     const creating = ref(false);
@@ -189,7 +205,7 @@ export function createOpening(host: OpeningHost): Opening {
         const name = ACTS[act];
         if (name === null || name === undefined) return;
         stopWriting();
-        failed.value = false;
+        failed.value = null;
         const controller = new AbortController();
         writing = controller;
         thinking.value = true;
@@ -207,12 +223,16 @@ export function createOpening(host: OpeningHost): Opening {
         writing = null;
         thinking.value = false;
         if (!result.ok) {
-            if (result.code === "no-model") model.value = "missing";
-            else {
-                failed.value = true;
+            if (result.code === "no-model") {
+                model.value = "missing";
+                if (say !== "") keepSaying(act, say);
+            } else {
+                // 作者说的多半是要求或问题，不是要写进某一格的字：她没听见时不替作者写进草稿，留着再说一遍。
+                const detail = result.code === "model-failed" ? result.detail : null;
+                const reason = detail === null ? "network" : REASONS.has(detail.kind) ? detail.kind as FailureReason : "other";
+                failed.value = {reason, say, provider: detail?.provider ?? null};
                 host.report("book-opening.compose-failed", `Composing failed: ${result.code}`);
             }
-            if (say !== "") keepSaying(act, say);
             seedAct(act);
             return;
         }
@@ -265,7 +285,7 @@ export function createOpening(host: OpeningHost): Opening {
         const target = Math.max(0, Math.min(3, act));
         if (target === draft.act) return;
         settleAct();
-        failed.value = false;
+        failed.value = null;
         refusal.value = null;
         draft.act = target;
         greet();
@@ -367,7 +387,8 @@ export function createOpening(host: OpeningHost): Opening {
     function say(input: string): void {
         const text = input.trim().slice(0, 1000);
         if (text === "") return;
-        speak(draft, "author", text);
+        // 她没听见的那句话已经在对话里了，原样再说一遍不记第二行。
+        if (failed.value?.say !== text) speak(draft, "author", text);
         if (draft.act === 0) {
             // 一句话就能开头：它就是这本书的一句话，题材之后随时能补。
             settleAct();
@@ -431,7 +452,8 @@ export function createOpening(host: OpeningHost): Opening {
         genreName,
         stars,
         refreshModel,
-        openModels: host.openModels,
+        openModels: () => host.openModels(null),
+        openFailedProvider: () => host.openModels(failed.value?.provider ?? null),
         choose,
         startBlank,
         goTo,
@@ -446,13 +468,20 @@ export function createOpening(host: OpeningHost): Opening {
             if (model.value === "ready") void compose(draft.act, "");
             else seedAct(draft.act);
         },
+        retry: () => {
+            const words = failed.value?.say ?? "";
+            if (draft.act === 0) return;
+            if (words !== "") say(words);
+            else if (model.value === "ready") void compose(draft.act, "");
+            else seedAct(draft.act);
+        },
         explore,
         startOver: () => {
             stopWriting();
             exploring?.abort();
             exploring = null;
             condensing.value = false;
-            failed.value = false;
+            failed.value = null;
             exhausted.value = false;
             refusal.value = null;
             Object.assign(draft, emptyDraft());

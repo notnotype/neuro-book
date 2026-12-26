@@ -80,6 +80,8 @@ export interface TreeModelOptions {
 
 export interface TreeModel {
     readonly roots: Readonly<ShallowRef<ReadonlyArray<RootState>>>;
+    /** 方案表取过一次了（取到或没取到）：这之后根里还没有的方案就是没有，不是还没读到。 */
+    readonly schemesLoaded: Readonly<ShallowRef<boolean>>;
     /** 目录地址 → 缓存。读它的 `computed` 随任何槽的变化重新求值。 */
     readonly slots: Readonly<ShallowRef<ReadonlyMap<string, DirectorySlot>>>;
     readonly expanded: Readonly<ShallowRef<ReadonlySet<string>>>;
@@ -175,6 +177,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         mounts: null,
         status: scheme === "project" && !options.bound ? {kind: "unbound"} : {kind: "live"},
     })));
+    const schemesLoaded = shallowRef(false);
     const store = new Map<string, Slot>();
     const slots = shallowRef<Map<string, DirectorySlot>>(new Map());
     const expanded = shallowRef<Set<string>>(new Set(options.expanded ?? [rootAddress("project")]));
@@ -484,6 +487,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             if (disposed || mine !== schemesSeq) return;
             if (result.ok) adoptSchemes(result.value);
             else options.report(new Error(`取不到方案表：${result.code} ${result.detail}`));
+            schemesLoaded.value = true;
         });
     };
 
@@ -496,6 +500,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
 
     return {
         roots,
+        schemesLoaded,
         slots,
         expanded,
         expand: (address) => {

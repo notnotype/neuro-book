@@ -9,10 +9,13 @@ import type {EffectScope} from "vue";
 import type {MessagesChat, MessagesChatTree, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
+import type {FilesService} from "nbook/plugins/files/shared/contracts";
+
 import type {OwnerChat} from "../shared/contracts";
 import type {agentSessionsContract} from "../shared/remote";
 import {contactKey} from "./contact-opener";
 import {worksOf} from "./dispatch";
+import {createMemoryLists} from "./memory-lists";
 import type {DispatchTrees} from "./dispatch";
 import type {OwnerProvider, ShownContact} from "./owner-providers";
 import type {WorkViews} from "./work-detail";
@@ -26,6 +29,8 @@ export interface ChatTreesDeps {
     readonly trees: DispatchTrees;
     readonly remote: Pick<RemoteClient<typeof agentSessionsContract>, "setTitle">;
     readonly views: WorkViews;
+    /** 列记忆文件用。 */
+    readonly files: Pick<FilesService, "list" | "watch">;
     readonly t: AgentT;
     readonly newId: () => string;
 }
@@ -37,7 +42,8 @@ export interface ChatTreesHost {
     chatRemoved(contact: string, sessionId: string): void;
     showWork(contact: string, sessionId: string, workId: string): void;
     stopWork(sessionId: string, workId: string): void;
-    openFile(file: "persona" | "memory", address: string): void;
+    /** `memory` 是在资源管理器里定位到放记忆的目录；别的都是打开那个文件。 */
+    openFile(file: "persona" | "memory" | "memory-file", address: string): void;
 }
 
 export interface ChatTrees {
@@ -54,6 +60,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         const open = ref<ReadonlySet<string>>(new Set());
         const openChats = ref<ReadonlySet<string>>(new Set());
         const openFiles = ref<ReadonlySet<string>>(new Set());
+        const openMemories = ref<ReadonlySet<string>>(new Set());
         const creating = ref<ReadonlySet<string>>(new Set());
         const problems = ref<ReadonlyMap<string, string>>(new Map());
         const put = (set: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> => {
@@ -111,6 +118,14 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             return items == null ? [] : worksOf(root, items);
         }), (works) => views.load(works));
 
+        // 看得见的那几份记忆清单（联系人、“人设与记忆”、“记忆”三层都展开着）才读、才跟着变。
+        const memoriesOf = (key: string): string | null => {
+            const found = find(key);
+            return found?.provider.files(found.id)?.memories ?? null;
+        };
+        const memories = createMemoryLists({files: deps.files, failedText: (code) => t("conversation.chats.memoryFailed", {code})});
+        watch(() => [...openMemories.value].filter((key) => open.value.has(key) && openFiles.value.has(key)).flatMap((key) => memoriesOf(key) ?? []).join("\n"), (joined) => memories.follow(joined === "" ? [] : joined.split("\n")), {immediate: true});
+
         const chatView = (chat: OwnerChat): MessagesChat => {
             const items = deps.trees.trees.value.get(chat.sessionId)?.items ?? null;
             return {
@@ -167,6 +182,7 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 // 收着时不读聊天：名单每次重画不必把每个联系人的树都算一遍。
                 if (!isOpen) return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
                 const {state, items} = provider.chats.of(contact.id);
+                const files = provider.files(contact.id);
                 const attention = contact.sessionId === null ? [] : provider.reminders({ownerId: contact.id, sessionId: contact.sessionId});
                 return {
                     open: true,
@@ -174,7 +190,11 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                     chats: items.map(chatView),
                     creating: creating.value.has(key),
                     problem: problems.value.get(key) ?? null,
-                    files: provider.files(contact.id) === null ? null : {open: openFiles.value.has(key), attention: attention.length === 0 ? null : attention.map((item) => item.text).join(" · ")},
+                    files: files === null ? null : {
+                        open: openFiles.value.has(key),
+                        attention: attention.length === 0 ? null : attention.map((item) => item.text).join(" · "),
+                        memory: {open: openMemories.value.has(key), state: memories.of(files.memories)},
+                    },
                 };
             },
             handle: (key, action, host) => {
@@ -218,12 +238,26 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         if (files !== null) host.openFile(action.file, files[action.file]);
                         return;
                     }
+                    case "memory.toggle":
+                        openMemories.value = put(openMemories.value, key, action.open);
+                        return;
+                    case "memory.retry": {
+                        const address = memoriesOf(key);
+                        if (address !== null) memories.reload(address);
+                        return;
+                    }
+                    case "memory.open": {
+                        const address = memoriesOf(key);
+                        if (address !== null) host.openFile("memory-file", `${address}/${action.path}`);
+                        return;
+                    }
                 }
             },
             dispose: () => {
                 for (const stop of [...following.values(), ...borrowed.values()]) stop();
                 following.clear();
                 borrowed.clear();
+                memories.dispose();
                 scope.stop();
             },
         };

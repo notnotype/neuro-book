@@ -60,14 +60,12 @@ const openGate = (page: Page) => page.evaluate(() => {
     document.title = "GATE";
 });
 
-/** 设置窗口“动手前先问”页里加一条说死的规矩，展开它“动作”那格的下拉。没填内容的一条不写进设置，用例之间互不影响。 */
-async function openRuleActions(page: Page): Promise<Locator> {
-    await openSettingsAt(page, "ask");
-    await page.locator("[data-permission-add]").click();
-    await page.getByRole("menuitem", {name: "跑这条命令"}).click();
-    await page.getByRole("combobox", {name: "动作"}).click();
+/** 设置窗口“外部 Agent”页里展开“接到哪本书”的下拉：三项，选中的是正开着的那本。选了也不写设置，用例之间互不影响。 */
+async function openBookChoices(page: Page): Promise<Locator> {
+    await openSettingsAt(page, "external");
+    await page.getByRole("combobox", {name: "接到哪本书"}).click();
     const listbox = page.getByRole("listbox");
-    await expect(listbox).toBeVisible();
+    await expect(listbox.getByRole("option")).toHaveCount(3);
     return listbox;
 }
 
@@ -287,19 +285,19 @@ const LAYERS: readonly LayerCase[] = [
         },
     },
     {
-        name: "下拉（设置里一条规矩的动作）",
+        name: "下拉（设置里接到哪本书）",
         async open(page) {
-            await openRuleActions(page);
+            await openBookChoices(page);
             await page.keyboard.press("ArrowDown");
         },
         root: (page) => page.getByRole("listbox"),
         itemSelector: "[role=option]",
-        at: `{role: "option", name: "直接做"}`,
-        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='动作']")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
+        at: `{role: "option", name: "不指定作品"}`,
+        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='接到哪本书']")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
         untouched: async (page) => await page.getByRole("listbox").count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null);
-            // 打开时按过一次 ArrowDown，高亮停在第二项；往上按一次回到第一项，看得出按键到了它。
+            // 打开时高亮在选中的那本，按过一次 ArrowDown 停在下一项；往上按一次回去，看得出按键到了它。
             await page.keyboard.press("ArrowUp");
             return await page.evaluate((from) => document.querySelector("[role=listbox] [data-highlighted]")?.textContent !== from, before);
         },
@@ -313,9 +311,9 @@ const LAYERS: readonly LayerCase[] = [
         },
         root: (page) => page.getByRole("menu"),
         itemSelector: "[role=menuitemradio]",
-        at: `{role: "menuitemradio", name: "改稿放手"}`,
+        at: `{role: "menuitemradio", name: "都放手"}`,
         state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null, checked: document.querySelector("[role=menuitemradio][aria-checked=true]")?.textContent ?? null, mode: [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith("审批模式"))?.getAttribute("aria-label") ?? null})),
-        untouched: async (page) => await page.getByRole("button", {name: "审批模式：每次先问"}).count() === 1,
+        untouched: async (page) => await page.getByRole("button", {name: "审批模式：执行前先问"}).count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=menu] [data-highlighted]")?.textContent ?? null);
             await page.keyboard.press("ArrowDown");
@@ -504,15 +502,16 @@ test("验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉
     await page.emulateMedia({reducedMotion: "reduce"});
     await ready(page, auto);
     const run = await startEval(page, lab, "压暗下拉的一项", `${GATE}
-const result = await ui.highlight({at: {role: "option", name: "先问我"}, message: "选这个。", until: "next", dim: true});
+const result = await ui.highlight({at: {role: "option", name: "不指定作品"}, message: "选这个。", until: "next", dim: true});
 return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
-    const listbox = await openRuleActions(page);
+    const listbox = await openBookChoices(page);
     // 鼠标挪开：悬停会改项的底色，量前后要同一个状态。
     await page.mouse.move(4, 4);
     const options = listbox.getByRole("option");
-    const target = options.filter({hasText: "先问我"});
-    const other = options.filter({hasNotText: "先问我"}).last();
-    const otherPoint = await cornerOf(other);
+    const target = options.filter({hasText: "不指定作品"});
+    // 说明框与目标之间留着一条缝，下一项只露出上沿，其余被说明框盖住：在它的上沿取样。
+    const otherBox = (await options.nth(1).boundingBox())!;
+    const otherPoint = [Math.round(otherBox.x + otherBox.width - 8), Math.round(otherBox.y + 4)] as const;
     // 描边收在目标项里面、跟着项的圆角走，靠近角的点会落在描边上：取右侧中线上的一点。
     const targetBox = (await target.boundingBox())!;
     const targetPoint = [Math.round(targetBox.x + targetBox.width - 10), Math.round(targetBox.y + targetBox.height / 2)] as const;
@@ -520,6 +519,7 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
     await openGate(page);
     await expect(guidePart(page, "callout")).toContainText("选这个。");
     await guideSettled(page);
+    expect((await guidePart(page, "callout").boundingBox())!.y, "取样点没被说明框盖住").toBeGreaterThan(otherPoint[1] + 1);
     const dimmed = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
     expect(luminance(dimmed.other)).toBeLessThan(luminance(plain.other) - 20);
     expect(Math.abs(luminance(dimmed.target) - luminance(plain.target))).toBeLessThan(8);
@@ -667,7 +667,7 @@ test("Profile 设置页输出 28：Profile 的工具里没有 eval 时 ui 这一
     // 新建的用户 Profile 只有读、grep、glob，没有 eval。
     await page.locator("[data-profile-create]").click();
     await page.locator("[data-profile-new] input").fill("no-eval");
-    await page.getByRole("button", {name: "新建并打开"}).click();
+    await page.getByRole("button", {name: "新建", exact: true}).click();
     await expect(page.locator("[data-profile-detail='user.no-eval']")).toBeVisible();
     await expect(page.locator("[data-profile-tool='nbook.agent.eval']")).toHaveCount(0);
     const row = page.locator("[data-profile-tool-object='ui']");

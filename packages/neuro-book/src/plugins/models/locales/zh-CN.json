@@ -625,7 +625,8 @@
             "more": "更多",
             "connecting": "正在连 {{name}}",
             "listed": "找到 {{count}} 个模型",
-            "checking": "试着说一句话"
+            "checking": "试着说一句话",
+            "settings": "去设置里配"
         },
         "more": {
             "proxy": "代理",
@@ -656,7 +657,7 @@
             "model": "模型名",
             "modelPlaceholder": "名单里没有时填",
             "window": "一次能读多少",
-            "windowPlaceholder": "如 128000",
+            "windowPlaceholder": "128000 或 128K",
             "autoAdd": "自动加入新模型"
         },
         "failure": {
@@ -708,8 +709,11 @@
             },
             "window": {
                 "title": "不知道这个模型一次能读多少",
-                "body": "在下面填上，一般在他们的模型说明里。",
-                "action": "接着连"
+                "body": "填上就能接着连，一般写在他们的模型说明里。",
+                "action": "接着连",
+                "hint": "例如 128000，也能写 128K",
+                "invalid": "看不懂这个数，写成 128000 或 128K",
+                "needed": "先填上一次能读多少"
             },
             "unavailable": {
                 "title": "本机服务没有回应",

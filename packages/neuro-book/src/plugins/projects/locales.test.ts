@@ -210,6 +210,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "worksSettings.change": {"zh-CN": "更改…", "en-US": "Change…"},
     "worksSettings.defaultMark": {"zh-CN": "（缺省）", "en-US": " (default)"},
     "worksSettings.defaultUnknown": {"zh-CN": "取不到缺省目录", "en-US": "Could not read the default folder"},
+    "pathPicker.insideStateRoot": {"zh-CN": "这里是 NeuroBook 存自己数据的地方，放不了作品，换一个目录", "en-US": "NeuroBook keeps its own data here, so books can't go in it. Pick another folder"},
+    "worksSettings.insideStateRoot": {"zh-CN": "这个目录里存着 NeuroBook 自己的数据，放不了作品，点“更改…”换一个", "en-US": "NeuroBook keeps its own data in this folder, so books can't go in it. Choose another with “Change…”"},
     "worksSettings.startupNotSavedTitle": {"zh-CN": "启动时打开没有记住", "en-US": "Startup choice not saved"},
     "worksSettings.startupNotSaved": {"zh-CN": "启动时打开没有写进设置：{reason}", "en-US": "The startup choice was not written to settings: {reason}"},
 };

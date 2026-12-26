@@ -30,12 +30,12 @@ import {childAddress, depthOf, isWithin, nameOf, parentAddress, pathOf, rootAddr
 import {treeKey} from "./tree/keys";
 import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
-import {creatingId, projectRows, projectSessionRows} from "./tree/rows";
+import {creatingId, projectRows, projectSessionRows, sessionGroupId} from "./tree/rows";
 import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
 import {followPaths} from "./tree/follow-paths";
 import {EXPLORER_VIEW_KINDS, userCounterpart, viewKindOfRoot} from "./tree/views";
 import type {ExplorerViewKind, ViewScope} from "./tree/views";
-import type {SessionList, SessionScope} from "./sessions/session-list";
+import type {SessionItem, SessionList, SessionScope} from "./sessions/session-list";
 
 /** 打开编辑器的命令；编辑器区随 t71 登记它。 */
 export const OPEN_COMMAND = "nbook.editor.open";
@@ -337,6 +337,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     let pendingFocus: string | null = null;
     /** 方案表到之前要揭示的地址。 */
     let pendingReveal: string | null = null;
+    /** 最近一次揭示到哪个会话里（会话视图）。 */
+    const revealing = shallowRef<string | null>(null);
 
     const model = createTreeModel({
         files,
@@ -376,7 +378,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         const address = edit.mode === "create" ? edit.creating.parent : edit.address;
         if (viewOf(address) !== "sessions") return;
         const mount = pathOf(address).split("/", 1)[0];
-        if (!conversations.list.items.value.some((session) => session.id === mount)) editing.value = null;
+        const listed = (sessions: readonly SessionItem[]): boolean => sessions.some((session) => session.id === mount || listed(session.children ?? []));
+        if (!listed(conversations.list.items.value)) editing.value = null;
     };
     const cutMarks = computed((): ReadonlySet<string> => new Set(clipboard.value?.mode === "cut" ? clipboard.value.items.map((item) => item.address) : []));
     const current = computed((): CurrentConversation => options.current?.() ?? {session: null, profile: null});
@@ -393,16 +396,36 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         if (conversations === undefined) return "";
         const sessions = sessionRoots.value.find((root) => root.focus !== null);
         if (sessions === undefined) return "";
-        return conversations.list.items.value.flatMap((session) => {
+        const mountsOf = (session: SessionItem): string[] => {
             const mount = childAddress(sessions.address, session.id);
             if (!model.expanded.value.has(mount)) return [mount];
-            return sessionRoots.value.map((root) => childAddress(root.address, session.id));
-        }).join("\n");
+            const nested = model.expanded.value.has(sessionGroupId(mount)) ? (session.children ?? []).flatMap(mountsOf) : [];
+            return [...sessionRoots.value.map((root) => childAddress(root.address, session.id)), ...nested];
+        };
+        return conversations.list.items.value.flatMap(mountsOf).join("\n");
     });
     const stopPin = watch(pinned, (mounts) => {
         model.pin(mounts === "" ? [] : mounts.split("\n"));
         dropOrphanedEdit();
     }, {immediate: true});
+    const mountOf = (session: string): string | null => {
+        const sessions = sessionRoots.value.find((root) => root.focus !== null);
+        return sessions === undefined ? null : childAddress(sessions.address, session);
+    };
+    /** 展开着的顶层会话要有子会话：各级后代随它一起取到。 */
+    const stopChildren = conversations === undefined ? null : watch(() => conversations.list.items.value.map((session) => session.id).filter((id) => {
+        const mount = mountOf(id);
+        return mount !== null && model.expanded.value.has(mount);
+    }).join("\n"), (ids) => conversations.list.expand(ids === "" ? [] : ids.split("\n")), {immediate: true});
+    /** 展开一个子会话上面的各级会话与“子会话”分组，它的行才画得出来；顶层会话没有要展开的。 */
+    const expandAncestors = (session: string): void => {
+        for (const ancestor of conversations?.list.ancestors(session) ?? []) {
+            const mount = mountOf(ancestor);
+            if (mount === null) return;
+            model.expand(mount);
+            model.expand(sessionGroupId(mount));
+        }
+    };
     /**
      * 会话视图不画 `sessions://`、`temps://` 的根，展开着也收不起来：旧版本留下的展开记录里有它们时收掉，否则根一直订阅着，
      * 记录里展开过的会话即使不在列表里也跟着订阅。
@@ -424,6 +447,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     };
     // 可见行变了：选择与焦点里不可见的去掉，焦点回到最近的可见祖先或邻近的行。一批事件会依次作废缓存、改写展开集合与
     // 选择，中间的行不完整；放到微任务里，按这一轮同步改动之后的状态核对一次。
+    /** 已经不在的行的上级：按它最后一次画出来时算（子会话在“子会话”分组下，地址看不出来），没画过的按地址。 */
+    const parentIn = (previous: ReadonlyArray<Row>) => (id: string): string | null => previous.find((row) => row.id === id)?.parent ?? parentAddress(id);
     let pruned: {readonly view: ViewScope; readonly rows: ReadonlyArray<Row>} = {view: "all", rows: []};
     let scheduled = false;
     const stopPrune = watch([rows, () => rowsOf(selectionView.value)], () => {
@@ -439,7 +464,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
                 pendingFocus = null;
             }
             // 换过视图时没有可比的“之前的行”：邻近的行不能从别的视图里找。
-            selection.value = prune(selection.value, next, pruned.view === view ? pruned.rows : next, parentAddress, pending);
+            selection.value = prune(selection.value, next, pruned.view === view ? pruned.rows : next, parentIn(pruned.rows), pending);
             pruned = {view, rows: next};
             // 拖动的源或落点行不在了：取消，不写。
             const current = drag.value;
@@ -900,8 +925,12 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
      * agent/conversation.md 输出 72），不会稍后才出现；“全部”按页加载，同样不等行出现。两个例外：会话方案的根还没到时行画不出来，
      * 留着等根出现再做（`watch(rows)` 会再来）；来源说当前对话归属还没判出来（`pending`）时，行是它判完才会出现的，同样留着，
      * 判完那一刻（`pending` 变回假）再做一次：有行就跟随，判出有归属就没有行，当场放下，不等行表变化。
+     *
+     * 子会话先展开它上面的各级；它的会话树还没取到时按自己列着（“全部”里没有行），取到后位置变了再做一次（`stopFollowWatches`）。
      */
     const followRow = (session: string): void => {
+        const top = conversations!.list.ancestors(session)[0];
+        if (top !== undefined && conversations!.list.items.value.some((candidate) => candidate.id === top)) expandAncestors(session);
         const row = sessionRows!.value.find((candidate) => candidate.kind === "entry" && candidate.session !== undefined && candidate.name === session);
         if (row === undefined) {
             if (conversations!.list.pending(session)) return;
@@ -958,10 +987,23 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         }),
         // 当前对话排在“开着的”最前：换了时行换位置，放移动动画。
         watch(() => current.value.session, (session) => {
-            const sessions = sessionRoots.value.find((root) => root.focus !== null);
-            if (session === null || sessions === undefined || conversations?.scope() !== "open") return;
-            const mount = childAddress(sessions.address, session);
-            noteMotion({moves: [{from: mount, to: mount}]});
+            if (session === null || conversations?.scope() !== "open") return;
+            const mount = mountOf(conversations.list.ancestors(session)[0] ?? session);
+            if (mount !== null) noteMotion({moves: [{from: mount, to: mount}]});
+        }),
+        // 当前对话的会话树取到了、或它换了位置：跟到新位置。
+        watch(() => {
+            const session = current.value.session;
+            const path = session === null ? [] : conversations?.list.ancestors(session) ?? [];
+            return path.length === 0 ? "" : [...path, session].join("\n");
+        }, (path) => {
+            if (path === "" || options.follow?.() !== true) return;
+            followPending = current.value.session;
+            follow();
+        }),
+        // 揭示的子会话的树晚到：还等着选中那一行时展开它上面的各级。
+        watch(() => (revealing.value === null ? "" : [...conversations!.list.ancestors(revealing.value), revealing.value].join("\n")), () => {
+            if (revealing.value !== null && pendingFocus !== null) expandAncestors(revealing.value);
         }),
         watch(busy, (now) => {
             if (now) return;
@@ -1024,6 +1066,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
                 const sessions = sessionRoots.value.find((root) => root.focus !== null);
                 if (session !== "" && sessions !== undefined) {
                     conversations.list.reveal(session);
+                    revealing.value = session;
+                    expandAncestors(session);
                     model.expand(childAddress(sessions.address, session));
                 }
             }
@@ -1045,6 +1089,13 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             // 用户自己选了：之前新建、改名留下的“出现时选中它”不再生效。
             pendingFocus = null;
             enter(view);
+            if (row.kind === "session-group") {
+                // 分组不能选中：带修饰键点它不动已有的选择，单独点它只收展。
+                if (modifiers.toggle || modifiers.range) return;
+                selection.value = {selected: [], focus: id, anchor: null};
+                toggle(row);
+                return;
+            }
             selection.value = click(selection.value, rowsOf(view), id, modifiers);
             // 修饰选择不打开、不展开。
             if (modifiers.toggle || modifiers.range) return;
@@ -1130,7 +1181,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
                     void open(effect.address, "permanent");
                     return "handled";
                 case "menu":
-                    return {menu: effect.id};
+                    // “子会话”分组没有菜单。
+                    return find(effect.id)?.kind === "session-group" ? "handled" : {menu: effect.id};
                 case "command":
                     // 命令作用于选择：别的视图里的选择不能被这个视图里的按键删掉。
                     enter(view);
@@ -1476,6 +1528,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             cancelDrag();
             stopPrune();
             stopPin();
+            stopChildren?.();
             stopRootsClosed?.();
             stopRoots();
             stopFollow();

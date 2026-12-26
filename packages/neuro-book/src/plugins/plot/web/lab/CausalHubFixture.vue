@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 因果景的枢纽：四个页签的内容都是真页面，读取层换成样本（网图走 `beat-sample.ts`，伏笔走 `foreshadow-sample.ts`，两张表走
+ * 因果景的枢纽：五个页签的内容都是真页面，读取层换成样本（网图走 `beat-sample.ts`，伏笔走 `foreshadow-sample.ts`，两张表走
  * `tables-sample.ts`）。写入一律被拒，能看到拒绝的原因。“在看”由 canon 给，这里放一句占位。
  */
-import {computed, h, onUnmounted, reactive} from "vue";
+import {computed, h, onUnmounted, reactive, ref, shallowRef} from "vue";
 
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -45,9 +45,10 @@ onUnmounted(() => store.dispose());
 const refused = async () => ({ok: false as const, failure: {code: "read-only"}});
 const client: PlotAuthorClient = {call: refused, canonRead: refused, beats: refused};
 const hub = createCausalHub({hosted: () => base !== "outside"});
+const timeline = {jumps: {}, activeDocument: ref(""), ask: shallowRef(null)};
 const state = reactive<CausalNetPageState>({worldId: "", direction: "auto", tab});
 </script>
 
 <template>
-    <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" />
+    <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" />
 </template>

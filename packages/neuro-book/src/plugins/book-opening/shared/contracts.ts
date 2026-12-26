@@ -64,13 +64,16 @@ export type ComposeAct = Static<typeof ComposeActSchema>;
 const errors = {
     /** 没有可用的模型；`problem` 是模型服务的解析失败码。 */
     "no-model": Type.Object({problem: Type.String()}, {additionalProperties: false}),
-    /** 模型没答成：连不上、限流、截断或答得不成样子。原因的类别只进诊断，界面写同一句话。 */
-    "model-failed": Type.Object({kind: Type.String(), retryable: Type.Boolean()}, {additionalProperties: false}),
+    /**
+     * 模型没答成：连不上、限流、截断或答得不成样子。`kind` 是内核的错误类别，或 `length`、`shapeless`；界面按它说哪里出了问题。
+     * `provider` 是这次请求用的服务商，密钥与额度的问题要带作者去它那里改。
+     */
+    "model-failed": Type.Object({kind: Type.String(), retryable: Type.Boolean(), provider: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false}),
 };
 
 export const bookOpeningRemoteContract = defineRemoteService({
     id: "nbook.book-opening/cocreate",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {

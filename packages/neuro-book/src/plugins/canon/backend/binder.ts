@@ -133,7 +133,8 @@ export function listBinder(projectRoot: string): {readonly files: readonly strin
         for (const entry of entries) {
             const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
             if (!binderPathVisible(path)) continue;
-            if (entry.isDirectory()) inner.push(path);
+            // 占着章节文件名的目录照章节文件列：读它会报错，不会被当成“这一章没有正文”（旧世界转换靠它停下来）。
+            if (entry.isDirectory() && chapterOfFile(entry.name) === null) inner.push(path);
             else files.push(path);
         }
         directories.push(...inner);

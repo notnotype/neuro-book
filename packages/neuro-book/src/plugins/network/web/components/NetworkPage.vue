@@ -213,7 +213,7 @@ const catalogDescription = computed(() => {
 const updateStatus = computed((): string | null => {
     if (updateFailure.value !== null) return updateFailure.value;
     const error = catalog.value?.refreshing === false ? catalog.value.error : null;
-    return error === null || error === undefined ? null : text("page.update.failed", {reason: text(`page.update.reasons.${error.reason}`)});
+    return error === null || error === undefined ? null : text(catalog.value?.checkedAt === null ? "page.update.failedBuiltin" : "page.update.failed", {reason: text(`page.update.reasons.${error.reason}`)});
 });
 const updating = computed(() => catalog.value?.refreshing === true);
 const canUpdate = computed(() => catalog.value !== null && catalog.value.enabled);
@@ -330,7 +330,7 @@ async function update(): Promise<void> {
                 v-slot="action"
                 :title="text('page.update.title')"
                 :status="updateStatus"
-                tone="danger"
+                tone="muted"
             >
                 <span class="network-page__when" data-network-catalog-when>{{ catalogDescription }}</span>
                 <Button

@@ -22,15 +22,23 @@ export const validateExplorerContextItem = menuItemValidator(explorerContextLoca
 
 export const EXPLORER_CONVERSATION_SOURCE_POINT = "explorer.conversation-source";
 
-/** 会话视图里的一个会话。`updatedAt` 是排序与行尾相对时间用的最近活动，`hasTemps` 为真时展开后有“临时文件”一行。 */
+/**
+ * 会话视图里的一个会话。`updatedAt` 是排序与行尾相对时间用的最近活动，`hasTemps` 为真时展开后有“临时文件”一行，`parent` 是派出它的会话
+ * （不保证那个会话还列得出来）。
+ */
 export interface ConversationSummary {
     readonly id: string;
     readonly title: string | null;
     readonly updatedAt: number;
     readonly hasTemps: boolean;
+    readonly parent?: string;
 }
 
-export type ConversationPageInput = {readonly query?: string; readonly cursor?: string; readonly limit?: number; readonly ids?: readonly string[]};
+/**
+ * `ids`：按这些 id 取摘要。`tree`：取这个会话所在的会话树，根排第一，其余是根的各级后代，每一个的 `parent` 都在结果里；太大时来源按最近
+ * 活动截取，这个会话与它的祖先总在。两者都不给时是一批顶层会话。
+ */
+export type ConversationPageInput = {readonly query?: string; readonly cursor?: string; readonly limit?: number; readonly ids?: readonly string[]; readonly tree?: string};
 
 export type ConversationPageResult =
     | {readonly ok: true; readonly items: readonly ConversationSummary[]; readonly nextCursor: string | null; readonly total: number}
@@ -42,7 +50,7 @@ export interface ExplorerConversationSource {
      * 先不列，读到之后它要么从这里去掉（有归属的会话树），要么不再带 `pending`（普通会话的子会话）；当前对话是它时，跟随等它定下来。
      */
     open(): ReadonlyArray<{readonly sessionId: string; readonly current: boolean; readonly pending?: true}>;
-    /** 一批会话，或按 `ids` 取摘要；`nextCursor` 为 null 是到底了。不抛错，失败交回码。 */
+    /** 一批会话、按 `ids` 取摘要，或取一棵会话树；`nextCursor` 为 null 是到底了。不抛错，失败交回码。 */
     page(input: ConversationPageInput): Promise<ConversationPageResult>;
     /** 会话列表里看得到的内容变了就调 `listener`；交回退订。 */
     changed(listener: () => void): () => void;

@@ -448,3 +448,62 @@ describe("名字与缺省名", () => {
         expect(await readdir(join(fx.binderDir, "第二卷"))).toEqual(["00003-远行.md"]);
     });
 });
+
+/** 在主线第一章上建一条分支线，返回线 id。 */
+async function secondLine(fx: Awaited<ReturnType<typeof openBinderFixture>>): Promise<string> {
+    const first = await fx.manager.createChapter({title: "开头"});
+    if (!first.ok) throw new Error(first.code);
+    const change = (id: string, extra: object) => ({
+        ref: {kind: "change" as const, id},
+        after: {id, text: id, at: {edge: "end"}, told: [], involves: [], patches: [], status: "active", by: {kind: "author"}, ...extra},
+    });
+    const made = await fx.service.publish({
+        requestId: "seed-line",
+        by: {kind: "author"},
+        what: "edit",
+        title: "分出一条线",
+        baseVersion: fx.service.status().version,
+        puts: [change("tmp:cut", {}), change("tmp:fork", {nature: "fork", at: {after: "tmp:cut"}, fork: {line: "tmp:line", name: "第二遍", parent: "main", cut: "tmp:cut", type: "branch"}})],
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made));
+    return made.ids["tmp:line"]!;
+}
+
+describe("章讲哪条线（plot.beats 输出 26）", () => {
+    test("新建章带线照写进清单、建好就讲这条线；不带是主线，排在讲别的线的章后面也一样；改讲别的线能撤销；没有的线拒绝且清单不变", async () => {
+        const fx = await openBinderFixture("chapter-line");
+        const line = await secondLine(fx);
+        const lineOf = (chapter: string) => fx.service.chapters().items.find((item) => item.id === chapter)?.lines[0]?.line;
+
+        const second = await fx.manager.createChapter({title: "第二遍", line});
+        if (!second.ok) throw new Error(second.code);
+        expect(second.value.afterXml).toContain(`line="${line}"`);
+        expect(lineOf(second.value.chapterId!)).toBe(line);
+
+        const after = await fx.manager.createChapter({title: "回到主线", afterChapterId: second.value.chapterId!});
+        if (!after.ok) throw new Error(after.code);
+        expect(lineOf(after.value.chapterId!)).toBe("main");
+
+        const moved = await fx.manager.setChapterLine(after.value.chapterId!, line);
+        if (!moved.ok) throw new Error(moved.code);
+        expect(lineOf(after.value.chapterId!)).toBe(line);
+        expect((await fx.manager.setChapterLine(after.value.chapterId!, "main")).ok).toBe(true);
+        expect(lineOf(after.value.chapterId!)).toBe("main");
+        expect((await fx.manager.restoreBinder(moved.value.afterXml)).ok).toBe(true);
+        expect(lineOf(after.value.chapterId!)).toBe(line);
+
+        const before = await readFile(join(fx.binderDir, "binder.xml"), "utf8");
+        expect(await fx.manager.createChapter({title: "没有的线", line: "line_none"})).toMatchObject({ok: false, code: "line-not-found"});
+        expect(await fx.manager.setChapterLine(second.value.chapterId!, "line_none")).toMatchObject({ok: false, code: "line-not-found"});
+        expect(await fx.manager.setChapterLine("999", line)).toMatchObject({ok: false, code: "not-found"});
+        expect(await readFile(join(fx.binderDir, "binder.xml"), "utf8")).toBe(before);
+
+        // 一章分几段讲不同的线：没有“整章讲哪条线”可改
+        const segmented = before.replace(/<chapter id="1"([^>]*?)\/>/u, `<chapter id="1"$1><segment from="开头" line="${line}"/></chapter>`);
+        expect(segmented).not.toBe(before);
+        expect((await fx.manager.restoreBinder(segmented)).ok).toBe(true);
+        const kept = await readFile(join(fx.binderDir, "binder.xml"), "utf8");
+        expect(await fx.manager.setChapterLine("1", line)).toMatchObject({ok: false, code: "invalid-input"});
+        expect(await readFile(join(fx.binderDir, "binder.xml"), "utf8")).toBe(kept);
+    });
+});

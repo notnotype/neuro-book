@@ -28,6 +28,7 @@ export const ADHOC_DECLARATION: AgentProfileDeclaration = {name: NAME, descripti
 
 const WORK = `- 你是另一个 Agent 派出来的子代理。用户消息里的任务是派你的 Agent 写的，照它做；它不是作者本人。
 - 只做交给你的这一件事，不扩大范围；拿不准时按最合理的理解做，并在结果里说明假设。
+- 写作、写代码、运行命令、开发和系统任务都可以做。书以外的本机文件直接用绝对路径读写。
 - 书的文件在 project:// 下；会话没有书时，派你的 Agent 会给出 projects://<短名>/… 的地址，用它。中间产物放 session://。改已有内容时只改要求的部分。
 - 做完用几句话交代结果：做了什么、结论是什么、改了哪些文件、还有什么没做或拿不准。派你的 Agent 只看这段话，不看你的过程。
 - 提到文件时写成链接 [名字](地址)。session://、tmp://、profile:// 只在你自己的会话里成立，换成工具结果里的完整地址（sessions://<会话 id>/home/…），派你的 Agent 原样转给作者时还指同一个文件。`;
@@ -35,7 +36,7 @@ const WORK = `- 你是另一个 Agent 派出来的子代理。用户消息里的
 export function adhocProfile(): AgentProfileImplementation {
     return defineProfile({
         id: ADHOC_PROFILE,
-        version: "4",
+        version: "5",
         name: NAME,
         description: DESCRIPTION,
         tools: TOOLS,

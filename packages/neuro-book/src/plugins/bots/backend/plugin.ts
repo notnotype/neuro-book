@@ -287,6 +287,24 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 if (renamed.code === "invalid-name") return call.fail("invalid-name", {problem: renamed.problem, detail: renamed.detail});
                                 return call.fail("storage-failed", {detail: renamed.detail});
                             },
+                            setProfile: async ({botId, profile}, call) => {
+                                const switched = await bots.setProfile(botId, profile);
+                                if (switched.ok) return call.ok({profile: switched.profile});
+                                switch (switched.code) {
+                                    case "bot-unavailable":
+                                        return call.fail("bot-unavailable", switched.reason);
+                                    case "switch-failed":
+                                        return call.fail("switch-failed", {code: switched.step});
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: switched.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "busy":
+                                        return call.fail("busy", {});
+                                }
+                            },
                             presets: (_input, call) => call.ok(bots.presets()),
                             create: async ({preset, name}, call) => {
                                 const created = await bots.create(preset, name);

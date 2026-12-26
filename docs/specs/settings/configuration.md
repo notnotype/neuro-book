@@ -69,7 +69,7 @@ export const {settings: codeSettings, contributions: codeContributions} = define
 | `section` | 可选，设置窗口里所在的分区 id（[`settings.window`](settings-window.md) 的分区 id 写法）；可以是别的插件贡献的分区 |
 | `group` | 可选，分区里的小组 id（一个小写段，至多 64 个字符）；只能和 `section` 一起写 |
 | `order` | 可选，小组内的顺序，-1000000 到 1000000 之间的数；同值按键 |
-| `choices` | 可选。`[{value, title, description?}]`：`schema` 是若干字面量的联合（`Type.Union` 的成员全是字符串、有限数或布尔的 `Type.Literal`）时，与字面量一一对应，每项的 `title` 可以省略，省略时同样补约定键。或 `{from: "<选项提供者 id>"}`：动态选项，只用在字符串的 `schema` 上，提供者 id 的写法同分区 id，存不存在不在登记时核对；提供者见 [`settings.window`](settings-window.md)“选项提供者” |
+| `choices` | 可选。`[{value, title, description?, replacedBy?}]`：`schema` 是若干字面量的联合（`Type.Union` 的成员全是字符串、有限数或布尔的 `Type.Literal`）时，与字面量一一对应，每项的 `title` 可以省略，省略时同样补约定键。`replacedBy` 是仍在提供的另一个选项的值：标了它的是不再提供的旧值，文件里存着时照样合 schema、读得到原值，界面不列它、显示成 `replacedBy` 的那一项，用户再选时写新值。或 `{from: "<选项提供者 id>"}`：动态选项，只用在字符串的 `schema` 上，提供者 id 的写法同分区 id，存不存在不在登记时核对；提供者见 [`settings.window`](settings-window.md)“选项提供者” |
 | `ui` | 可选，设置窗口画这一项的界面提示，`ui.forms` 的 `x-form` 里与单个字段有关的几项（[`ui.forms`](../ui/forms.md)）：`widget`、`placeholder`、`unit`（文字）、`rows`（1 到 50 的整数）、`searchable`、`itemLabel`；写的控件要能用在这种值上（同 `ui.forms` 输出 2），`itemLabel` 要是列表项的字段 |
 | `applies` | `"now"`（缺省）、`"next-run"`、`"next-session"`、`"restart"`：改动什么时候完全生效 |
 | `secret` | 本期声明 `true` 被拒（密钥存储尚未实现） |
@@ -154,7 +154,7 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 
 ### 界面字段
 
-21. **界面字段的登记期校验**：`section` 不是分区 id 的写法、`group` 不是小组 id 的写法或没有 `section`、`order` 不是范围内的有限数、`choices` 用在不是字面量联合的 `schema` 上或与字面量不一一对应（少一个、多一个、值不是字面量、同一值出现两次）或选项的 `title`、`description` 不是文字、动态选项 `{from}` 用在不是字符串的 `schema` 上或提供者 id 写法不对、`ui` 有表外的键或文字字段不是文字或控件用不到这种值上或 `itemLabel` 不是列表项的字段、`applies` 不是四个值之一，以及声明了字段表以外的字段（包括已删除的 `restart`），各使这一条声明以 `invalid-declaration` 被拒，原因可查；同一插件的其它贡献照常（同输出 1）。
+21. **界面字段的登记期校验**：`section` 不是分区 id 的写法、`group` 不是小组 id 的写法或没有 `section`、`order` 不是范围内的有限数、`choices` 用在不是字面量联合的 `schema` 上或与字面量不一一对应（少一个、多一个、值不是字面量、同一值出现两次）或选项的 `title`、`description` 不是文字、`replacedBy` 指的不是仍在提供的选项、动态选项 `{from}` 用在不是字符串的 `schema` 上或提供者 id 写法不对、`ui` 有表外的键或文字字段不是文字或控件用不到这种值上或 `itemLabel` 不是列表项的字段、`applies` 不是四个值之一，以及声明了字段表以外的字段（包括已删除的 `restart`），各使这一条声明以 `invalid-declaration` 被拒，原因可查；同一插件的其它贡献照常（同输出 1）。
 
 ### 本机层（planned）
 
@@ -174,6 +174,8 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 ### 比较后写入
 
 25. **`update` 的 `expect`**：`update(setting, value, {expect: {value: v}})` 只在目标层里这个键当前的值等于 `v` 时写（按规范化的 JSON 文本比，对象的键序不算；`v` 为 `undefined` 表示期望这一层还没有这个键），否则为 `conflict`、文件与快照不变。比较在拥有者的写入队列与写入锁里、以磁盘上的当前文本做，所以期间从设置文件视图、外部编辑或另一个实例写入的内容不会被盖掉；调用方重读后在新值上再改。核对顺序在输出 11 的各项之后、写盘之前；不给 `expect` 时行为不变。远程合同的 `set`、`remove` 只加可选字段，版本不变。
+
+26. **几项一起写**：`updateAll(changes, {layer})` 把同一层里同一个声明者的几项在一次写入里写完，每项的 `value` 为 `undefined` 时是清除，`expect` 同输出 25；任何一项不合法、不许写或 `expect` 对不上时一项都不写，失败写明是哪一类。快照只换一次，订阅者看不到只换了一半的样子。
 
 ## 状态与转换
 

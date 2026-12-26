@@ -83,7 +83,7 @@ export const bookOpeningBrowserPlugin: PluginDefinition = {
                                 save: (draft) => {
                                     if (!stopped) drafts().actions.save(draft);
                                 },
-                                openModels: () => void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: "add", layer: "user"}).then((result) => {
+                                openModels: (provider) => void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: provider ?? "add", layer: "user"}).then((result) => {
                                     if (!result.ok) report("book-opening.settings-not-opened", "Opening the model settings failed");
                                 }),
                                 report,

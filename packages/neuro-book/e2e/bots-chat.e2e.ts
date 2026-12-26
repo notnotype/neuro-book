@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     const handle = track(child);
     const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
     endpoint = {...handle, control: controlUrl!, child};
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.agent/modelRetries": 1}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.agent/approvalMode": "ask", "nbook.agent/modelRetries": 1}));
     server = await startProductServer(stateRoot);
 });
 

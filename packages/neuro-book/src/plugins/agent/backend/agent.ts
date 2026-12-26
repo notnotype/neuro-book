@@ -11,7 +11,7 @@ import {ServiceRevokedError} from "@notnotype/nb-runtime/services";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {ContributionDeclarations} from "@notnotype/nb-runtime/plugins";
 
-import {createAgentHost, createJsonlStore} from "@notnotype/nb-harness/kernel";
+import {createAgentHost, createJsonlStore, DEFAULT_CORE_SETTINGS} from "@notnotype/nb-harness/kernel";
 import type {AgentHost, ApproveHook, Clock, CompactionRestoreArgs, CreateSessionOptions, Issuer, CompactionRestored, ModelPort, RunResult, SessionApi, SessionIndexEntry, StorageResult, ToolDeclaration, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import type {Dialects} from "@notnotype/nb-harness/kit/commands";
 import {CompactionRestore} from "@notnotype/nb-harness/kit/compaction";
@@ -401,9 +401,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         owned.note({id: created.value.id, owner: createOptions.owner, caller: createOptions.caller});
         if (createOptions.background === true) background.add(created.value.id);
         const view = table.view(created.value.id);
-        // “新对话的松紧”是新会话审批模式的初值（permissions.md 输出 22）。外部 Agent 的会话不是对话，不跟着它放松。
+        // 设置里的审批模式是新会话的初值（permissions.md 输出 22）；与内核的缺省相同时不多写一条。外部 Agent 的会话不是对话，审批看它自己的设置。
         const approvalMode = options.settings.get(agentSettings.settings.approvalMode);
-        if (approvalMode !== "ask" && createOptions.profile !== EXTERNAL_PROFILE) {
+        if (approvalMode !== DEFAULT_CORE_SETTINGS.approvalMode && createOptions.profile !== EXTERNAL_PROFILE) {
             const changed = await view.changeSettings({commandId: `initial-approval-${created.value.id}`, patch: {core: {approvalMode}}});
             if (!changed.ok) options.report("initial-settings-failed", `could not apply the initial approval mode to session ${created.value.id}`, {session: created.value.id, code: changed.code});
         }
@@ -510,9 +510,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return tools.catalog();
         },
-        createUser: (name, texts) => {
+        createUser: (title, texts) => {
             table.gate();
-            return userProfiles.create(name, texts);
+            return userProfiles.create(title, texts, () => profiles.list().map((profile) => profile.name));
         },
         deleteUser: (key) => {
             table.gate();
@@ -729,6 +729,10 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         stopDescendants: async (id) => {
             check();
             return await own.stopDescendants(id);
+        },
+        changeProfile: async (id, profile) => {
+            check();
+            return await own.changeProfile(id, profile);
         },
         onSessionsChanged: (listener) => tracked(() => own.onSessionsChanged(listener)),
         activity: () => {

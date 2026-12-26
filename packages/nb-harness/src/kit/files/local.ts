@@ -3,7 +3,7 @@
  * 读写直接落在磁盘上。它是套件自己测试的真实依赖，也是没有文件服务的宿主的参考；不加写锁、不记来源、不分组，宿主要这些时
  * 自己实现 `SessionFiles`（可以包它）。
  *
- * 地址只认 `<方案>://<路径>`：路径按 `/` 分段，空段、`.`、`..` 都不合法，校验之后才拼接，不做去点段。经符号链接落到根外的
+ * 选项带了 `localPaths` 时另收本机绝对路径（host-kit.md 输出 15），不带时按 `invalid-address` 拒绝。其余地址只认 `<方案>://<路径>`：路径按 `/` 分段，空段、`.`、`..` 都不合法，校验之后才拼接，不做去点段。经符号链接落到根外的
  * 读写按 `outside-root` 拒绝。
  */
 
@@ -11,10 +11,10 @@ import {randomUUID} from "node:crypto";
 import {lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat} from "node:fs/promises";
 import {basename, dirname, join, relative, sep} from "node:path";
 
+import {baselineOf, errnoOf, expandLocalPath, fail, failureOf, READ_LIMIT_BYTES} from "./absolute.js";
+import type {LocalPaths} from "./absolute.js";
+import {isLocalPath} from "./index.js";
 import type {ArtifactStore, Baseline, DirectoryListing, FileCalls, FileFailure, FileResult, Located, SessionFiles, SessionLayout, WriteExpect} from "./index.js";
-
-/** 读的上限，取宿主文件服务常用的正文上限（docs/specs/workspace/resources.md 的“写入接口的读”）。 */
-const READ_LIMIT_BYTES = 32 * 1024 * 1024;
 
 export interface LocalFilesOptions {
     /** 方案名 → 本机目录（绝对路径）。全局地址 `<方案>://<路径>` 落在这个目录下。 */
@@ -31,14 +31,14 @@ export interface LocalFilesOptions {
     readonly artifacts: string;
     /** 给模型与界面看的写法（host-kit.md 输出 14），原样放进交回的 `SessionFiles`；`local` 要是 `aliases` 里改写回 `global` 的那个单数根。 */
     readonly present?: SessionFiles["present"];
+    /** 收本机绝对路径：给了就能读写这台机器上的任何文件（除了它的 `guard` 拦下的），不经 `writeAccess`。缺省不收。 */
+    readonly localPaths?: LocalPaths;
 }
 
 interface Parsed {
     readonly scheme: string;
     readonly segments: readonly string[];
 }
-
-const fail = (code: string, detail: string): FileFailure => ({ok: false, code, detail});
 
 function parse(address: string): Parsed | FileFailure {
     const match = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/u.exec(address);
@@ -53,35 +53,10 @@ const format = (parsed: Parsed): string => `${parsed.scheme}://${parsed.segments
 const isFailure = (value: unknown): value is FileFailure => typeof value === "object" && value !== null && (value as {ok?: unknown}).ok === false;
 const inside = (address: string, root: string): boolean => address === root || address.startsWith(root.endsWith("/") ? root : `${root}/`);
 
-async function baselineOf(bytes: Uint8Array): Promise<Baseline> {
-    const digest = await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>);
-    return {hash: [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")};
-}
-
-const errnoOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
-
 /** 合并几个可能没有的信号；一个都没有时为 undefined。 */
 function merged(...signals: ReadonlyArray<AbortSignal | undefined>): AbortSignal | undefined {
     const present = signals.filter((signal): signal is AbortSignal => signal !== undefined);
     return present.length <= 1 ? present[0] : AbortSignal.any(present);
-}
-
-/** 文件系统的错误换成失败码；认不出的交 `io-failed`。 */
-function failureOf(error: unknown, address: string): FileFailure {
-    switch (errnoOf(error)) {
-        case "ENOENT":
-            return fail("not-found", `${address} does not exist`);
-        case "EACCES":
-        case "EPERM":
-            return fail("permission-denied", `the system denied access to ${address}`);
-        case "ENOTDIR":
-            return fail("not-a-directory", `a parent of ${address} is not a directory`);
-        case "EISDIR":
-            return fail("not-a-file", `${address} is a directory`);
-        default:
-            // 系统错误的 message 带本机路径，不放进 detail（host-kit.md 输出 9）。
-            return fail("io-failed", `${address}: ${errnoOf(error) ?? (error instanceof Error ? error.name : "unknown error")}`);
-    }
 }
 
 /** `child` 在 `root` 之内（含相等）。两个都是真实路径。 */
@@ -96,7 +71,11 @@ export interface LocalFiles {
 }
 
 export function localFiles(options: LocalFilesOptions): LocalFiles {
+    /** 收绝对路径而且这个地址是绝对路径时交回它的实现。 */
+    const absolute = (address: string): LocalPaths | null => (options.localPaths !== undefined && isLocalPath(address) ? options.localPaths : null);
+
     const expand = (address: string): {readonly ok: true; readonly address: string} | FileFailure => {
+        if (absolute(address) !== null) return expandLocalPath(address);
         const parsed = parse(address);
         if (isFailure(parsed)) return parsed;
         const alias = options.aliases?.[parsed.scheme];
@@ -229,8 +208,10 @@ export function localFiles(options: LocalFilesOptions): LocalFiles {
 
     /** `signal` 是绑定的那次工具调用的信号，合进每次读写。 */
     const bound = (signal: AbortSignal | undefined): FileCalls => ({
-        read: (address, readOptions) => read(address, merged(signal, readOptions?.signal)),
+        read: (address, readOptions) => (absolute(address)?.read ?? read)(address, merged(signal, readOptions?.signal)),
         write: (address, content, writeOptions) => {
+            const local = absolute(address);
+            if (local !== null) return local.write(address, content, {...writeOptions, signal: merged(signal, writeOptions.signal)});
             const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
             return commit(address, async (handle) => {
                 await handle.writeFile(bytes);
@@ -242,8 +223,8 @@ export function localFiles(options: LocalFilesOptions): LocalFiles {
         layout: options.layout,
         ...(options.present === undefined ? {} : {present: options.present}),
         expand,
-        readPath: (address) => readPath(address),
-        list: (address) => list(address),
+        readPath: (address) => (absolute(address)?.readPath ?? readPath)(address),
+        list: (address) => (absolute(address)?.list ?? list)(address),
         ...bound(undefined),
         call: (call) => bound(call.signal),
     };

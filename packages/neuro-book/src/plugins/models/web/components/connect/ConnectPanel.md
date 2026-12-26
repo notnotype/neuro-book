@@ -31,6 +31,7 @@ defineProps<{
     inline?: boolean;            // 放进别的页面里，缺省 false
     leavable?: boolean;          // 选一家页上能不能离开，缺省 true
     chatgpt?: {readonly added: boolean} | null; // “ChatGPT 账号”一行：宿主接得住 sign-in 时给，added 是已经添加过；缺省 null，那一行停用
+    openSettings?: () => void;   // 打开设置里的“服务商与模型”；给了时填密钥页有“去设置里配”，inline 时不画
 }>();
 defineEmits<{
     (e: "leave"): void;          // 在选一家上返回

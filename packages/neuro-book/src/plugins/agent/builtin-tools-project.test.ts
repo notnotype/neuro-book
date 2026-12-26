@@ -4,7 +4,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdtemp, readFile, realpath, rm, writeFile, mkdir} from "node:fs/promises";
+import {mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -297,6 +297,58 @@ describe("内置工具在 project:// 上", () => {
         expect(looseText).not.toContain(project);
         expect(looseText).not.toContain(other.id);
         expect(looseText.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
+    }, 30_000);
+});
+
+describe("本机绝对路径（resources.md 输出 25、builtin-tools.md 输出 18）", () => {
+    it("作品以外的文件：write、read、edit、grep、glob 都用绝对路径，结果里写的也是绝对路径", async () => {
+        const {run} = await scene();
+        const outside = await realpath(await mkdtemp(join(tmp, "outside-")));
+        const file = join(outside, "src", "a.ts");
+        const written = await run("nbook.agent.write", {path: file, content: "const a = 1;\n"});
+        expect(written.details).toEqual({files: [{address: file, status: "written"}]});
+        const read = await run("nbook.agent.read", {path: file});
+        expect(read.text).toStartWith(`[${file}#`);
+        const tag = /#([0-9A-F]{4})\]/u.exec(read.text)![1]!;
+        expect(await run("nbook.agent.edit", {input: `[${file}#${tag}]\nPUT 1.=1:\n+const a = 2;\n`})).not.toMatchObject({status: "error"});
+        expect(await run("nbook.agent.edit-replace", {path: file, old_string: "a = 2", new_string: "a = 3"})).not.toMatchObject({status: "error"});
+        expect(await readFile(file, "utf8")).toBe("const a = 3;\n");
+        expect((await run("nbook.agent.grep", {pattern: "a = 3", path: outside})).text).toContain(file);
+        expect((await run("nbook.agent.glob", {pattern: "**/*.ts", path: outside})).text).toContain(file);
+        for (const path of ["src/a.ts", "./a.ts", "~/a.ts"]) expect([path, await run("nbook.agent.write", {path, content: "x"})]).toMatchObject([path, {status: "error", code: "invalid-address"}]);
+    }, 30_000);
+
+    it("指向作品里的绝对路径就是那部作品的地址，主项目写成 project://", async () => {
+        const {book, other, otherRoot, run} = await scene();
+        expect((await run("nbook.agent.write", {path: join(book, "章.md"), content: "一\n"})).details).toEqual({files: [{address: "project://章.md", status: "written"}]});
+        expect(await readFile(join(book, "章.md"), "utf8")).toBe("一\n");
+        expect((await run("nbook.agent.write", {path: join(otherRoot, "章.md"), content: "二\n"})).details).toEqual({files: [{address: `projects://${other.id}/章.md`, status: "written"}]});
+    }, 30_000);
+
+    it("作品的 .nbook/ 仍然受保护：两部作品的绝对路径、大小写、从外面链进来的目录与文件都读写不了，文件不变", async () => {
+        const {book, otherRoot, run} = await scene();
+        const outside = await realpath(await mkdtemp(join(tmp, "linked-")));
+        const control = join(book, ".nbook", "project.json");
+        const before = await readFile(control, "utf8");
+        await symlink(join(book, ".nbook"), join(outside, "dir"));
+        await symlink(control, join(outside, "file.json"));
+        for (const path of [control, join(otherRoot, ".nbook", "project.json"), join(book, ".NBOOK", "new.json"), `${book}/x/../.nbook/new.json`, join(outside, "dir", "new.json"), join(outside, "file.json")]) {
+            expect([path, await run("nbook.agent.write", {path, content: "{}"})]).toMatchObject([path, {status: "error", code: "protected-path"}]);
+        }
+        for (const path of [control, join(outside, "file.json")]) {
+            expect([path, await run("nbook.agent.read", {path})]).toMatchObject([path, {status: "error", code: "protected-path"}]);
+            expect([path, await run("nbook.agent.edit-replace", {path, old_string: "{", new_string: "["})]).toMatchObject([path, {status: "error", code: "protected-path"}]);
+        }
+        expect(await readFile(control, "utf8")).toBe(before);
+        expect(await readdir(join(book, ".nbook"))).not.toContain("new.json");
+    }, 30_000);
+
+    it("shell 的 cwd 收绝对路径与资源地址，不写时是作品目录", async () => {
+        const {book, run} = await scene();
+        const outside = await realpath(await mkdtemp(join(tmp, "cwd-")));
+        await mkdir(join(book, "子目录"));
+        const pwd = async (args: object) => (await run("nbook.agent.shell", {command: "pwd", ...args})).text.split("\n")[0];
+        expect([await pwd({cwd: outside}), await pwd({cwd: "project://子目录"}), await pwd({})]).toEqual([outside, await realpath(join(book, "子目录")), await realpath(book)]);
     }, 30_000);
 });
 

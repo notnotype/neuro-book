@@ -8,8 +8,7 @@
  */
 
 import {randomBytes} from "node:crypto";
-import {mkdir} from "node:fs/promises";
-import {join} from "node:path";
+import {homedir} from "node:os";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
@@ -17,7 +16,7 @@ import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT, resolveRuntime} from "../../shared/ex
 import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatItem, ChatRecordItem, CodexCatalog, CodexOverview, CodexUsage, RuntimePick, TurnOutcome} from "../../shared/external-chats";
 import type {ExternalCallResult} from "../../shared/contracts";
 import {headOf} from "../external/text";
-import {accountOf, bounded, catalogModel, configuredPick, itemCompleted, itemStarted, limitResetsAt, MCP_SERVER, requestFailure, threadParams, TOOL_TEXT_BYTES, turnFailure, usageOf} from "./codex";
+import {accountOf, answer, bounded, catalogModel, configuredPick, itemCompleted, itemStarted, limitResetsAt, MCP_SERVER, requestFailure, threadParams, TOOL_TEXT_BYTES, turnFailure, usageOf} from "./codex";
 import {locateCodex, startCodex} from "./process";
 import type {CodexProcess} from "./process";
 import {asObject} from "./rpc";
@@ -42,7 +41,7 @@ const NO_PICK: RuntimePick = {model: null, effort: null};
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
 export interface ExternalChatsOptions {
-    /** 对话目录的父目录；Codex 的空工作目录也放在它旁边。 */
+    /** 对话目录的父目录。 */
     readonly root: string;
     readonly clock: RuntimeClock;
     readonly env: NodeJS.ProcessEnv;
@@ -55,6 +54,8 @@ export interface ExternalChatsOptions {
     readonly toolTimeoutSeconds: number;
     /** 已登记作品的 id → 短名。 */
     readonly projectNames: () => Promise<ReadonlyMap<string, string>>;
+    /** 已登记作品的目录；作品已移出书架、登记表读不了时为 null。 */
+    readonly projectPath: (project: string) => Promise<string | null>;
     /** 撤下这场对话在等的审批。 */
     readonly cancelApprovals: (chat: string) => void;
     readonly waiting: (chat: string) => boolean;
@@ -248,7 +249,7 @@ export class ExternalChats {
     async overview(reconnect: boolean): Promise<CodexOverview> {
         if (reconnect) this.#closeWhenIdle();
         const prepared = await this.#ready();
-        const executable = prepared.ok ? prepared.connection.executable : await locateCodex(this.options.executable(), this.options.env);
+        const executable = prepared.ok ? prepared.connection.executable : (await locateCodex(this.options.executable(), this.options.env)).executable;
         const at = this.options.clock.now();
         const unusable = (failure: ChatFailure): CodexOverview => ({
             executable, version: this.#version?.executable === executable ? this.#version.version : null,
@@ -271,7 +272,7 @@ export class ExternalChats {
     async #ready(): Promise<Prepared> {
         const running = this.#connection;
         if (running !== null) {
-            const [login, executable] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
+            const [login, {executable}] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
             const missing = login?.missing === true;
             // 退出了登录的也关：登录回来之后要新起的进程才认。
             if (this.#connection === running && (missing || executable !== running.executable)) this.#closeWhenIdle();
@@ -366,8 +367,8 @@ export class ExternalChats {
         this.#revoke(header.id);
         const credential = randomBytes(32).toString("base64url");
         this.#credentials.set(credential, header.id);
-        const cwd = join(this.options.root, "workdir");
-        await mkdir(cwd, {recursive: true});
+        // 在作品目录里干活，没有作品的在用户主目录（external-sessions.md 输出 4）。每次开或续都重算：作品可能搬过地方。
+        const cwd = (header.project === null ? null : await this.options.projectPath(header.project)) ?? homedir();
         const params = threadParams({cwd, model: this.#runtime(live, connection).model, endpoint, credential, toolTimeoutSeconds: this.options.toolTimeoutSeconds});
         const start = (): Promise<JsonObject> => rpc.request("thread/start", params, THREAD_MS);
         const opened = header.thread === null ? await start() : await rpc.request("thread/resume", {...params, threadId: header.thread, excludeTurns: true}, THREAD_MS).catch(async (error: unknown) => {
@@ -422,14 +423,13 @@ export class ExternalChats {
 
     async #open(): Promise<Prepared> {
         const failed = (failure: ChatFailure): Prepared => ({ok: false, failure});
-        const executable = await locateCodex(this.options.executable(), this.options.env);
-        if (executable === null) return failed({code: "not-installed"});
-        const cwd = join(this.options.root, "workdir");
-        await mkdir(cwd, {recursive: true});
+        const located = await locateCodex(this.options.executable(), this.options.env);
+        if (located.executable === null) return failed({code: located.failure});
+        const {executable} = located;
         const threads = new Map<string, string>();
         let codex: CodexProcess;
         try {
-            codex = await startCodex(executable, {cwd, env: this.options.env, clock: this.options.clock, onNotification: (method, params) => this.#notified(threads, method, params), onRequest: answer});
+            codex = await startCodex(executable, {cwd: homedir(), env: this.options.env, clock: this.options.clock, onNotification: (method, params) => this.#notified(threads, method, params), onRequest: answer});
         } catch (error) {
             const detail = error instanceof Error ? error.message : String(error);
             this.options.report("codex-start-failed", "the Codex process did not start", {message: detail});
@@ -663,16 +663,4 @@ async function readCatalog(codex: CodexProcess, account: boolean): Promise<Codex
 async function readUsage(codex: CodexProcess, account: CodexOverview["account"]): Promise<CodexUsage> {
     if (account?.kind !== "chatgpt") return {state: "none"};
     return codex.rpc.request("account/rateLimits/read", {}, REQUEST_MS).then(usageOf, (error: unknown) => ({state: "failed", detail: headOf(error instanceof Error ? error.message : String(error), 2048)}));
-}
-
-/** Codex 来要的一律不给：命令、补丁、权限的询问在 `approvalPolicy: "never"` 下本不该来，来了也拒绝；其余回“不支持”。 */
-function answer(method: string): JsonObject {
-    switch (method) {
-        case "item/commandExecution/requestApproval":
-        case "item/fileChange/requestApproval": return {decision: "decline"};
-        case "execCommandApproval":
-        case "applyPatchApproval": return {decision: "denied"};
-        case "mcpServer/elicitation/request": return {action: "decline", content: null, _meta: null};
-        default: throw new Error(`NeuroBook does not support ${method}`);
-    }
 }

@@ -5,7 +5,7 @@
  */
 
 import {randomUUID} from "node:crypto";
-import {chmod, mkdir, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {deflateSync} from "node:zlib";
 import type {AddressInfo} from "node:net";
@@ -146,12 +146,21 @@ async function connectTo(page: Page, target: "relay" | "local", key?: string): P
     await panel.locator("[data-connect-submit]").click();
 }
 
-/** 列表里的模型都没说一次能读多少：接不上，但这家已经留下来了（connect.md 输出 13）。退出去，在它自己那一行里接着填。 */
-async function leaveUnfinished(page: Page): Promise<void> {
+/**
+ * 列表里的模型都没说一次能读多少：接不上，这家不留下（connect.md 输出 13），密钥还在框里。在“更多”里写一个模型与它的窗口就接上了；
+ * 不点“开始用”，退出去，在它自己那一行里接着填。接上之前 `others`（另一个窗口）里一直看不到它。
+ */
+async function finishWithWindow(page: Page, others: readonly Page[] = []): Promise<void> {
     const panel = page.locator("[data-connect-page]");
     await expect(panel).toHaveAttribute("data-connect-failure", "window", {timeout: 30_000});
-    await panel.locator("[data-connect-back]").click();
-    await panel.locator("[data-connect-back]").click();
+    await expect.poll(async () => (JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8")) as Record<string, unknown[] | undefined>)["nbook.models/providers"] ?? []).toHaveLength(0);
+    for (const window of [page, ...others]) await expect(providers(window)).toHaveCount(0);
+    await panel.locator("[data-connect-more-toggle]").click();
+    await panel.locator("[data-connect-more='model']").fill("story-model-b");
+    await panel.locator("[data-connect-more='window']").fill("32000");
+    await panel.locator("[data-connect-submit]").click();
+    await expect(page.locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
+    for (let step = 0; step < 3; step += 1) await panel.locator("[data-connect-back]").click();
     await panel.locator("[data-connect-leave]").click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator("[data-provider-add]")).toBeFocused();
@@ -165,7 +174,7 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await expect(page.locator("[data-connect-leave]")).toHaveCount(0);
     await expect(page.locator("[data-role-row]")).toHaveCount(0);
     await connectTo(page, "relay", "sk-e2e-not-real-0001");
-    await leaveUnfinished(page);
+    await finishWithWindow(page);
 
     // 一家一行，名字取地址的主机名；展开以后就地改。
     const relay = providers(page).first();
@@ -180,7 +189,7 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await expect(relay.locator("[data-key-stored]")).toBeVisible();
     await expect(relay.locator("[data-key-input]")).toHaveCount(0);
 
-    // 服务商的列表：空白模板里类型不明的两个模型都列出来；列表不报上下文窗口，标“缺上下文窗口”、不能启用。
+    // 服务商的列表：空白模板里类型不明的两个模型都列出来；列表不报上下文窗口，没填过的那个标“缺上下文窗口”、不能启用。
     await openMore(relay);
     const source = relay.locator("[data-source-status]");
     await expect(source).toContainText("更新于");
@@ -311,8 +320,8 @@ test("验收 2：两个窗口同开“服务商与模型”，一处接上、改
         await openModels(a);
         await openModels(b);
         await connectTo(a, "relay", "sk-e2e-not-real-0004");
+        await finishWithWindow(a, [b]);
         await expect(providers(b)).toHaveCount(1);
-        await leaveUnfinished(a);
 
         const [first, second] = [providers(a).first(), providers(b).first()];
         await expand(first);
@@ -498,10 +507,13 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await panel.locator("[data-connect-url]").fill(base);
     await panel.locator("[data-connect-submit]").click();
     await expect(panel).toHaveAttribute("data-connect-failure", "window", {timeout: 30_000});
-    // 主按钮打开“更多”：填模型名与一次能读多少，再接。
-    await panel.locator("[data-connect-submit]").click();
-    await panel.locator("[data-connect-more='model']").fill("story-model-a");
-    await panel.locator("[data-connect-more='window']").fill("8192");
+    // 就在失败说明里填：没填时主按钮停用，填了接着连。
+    await expect(panel.locator("[data-connect-submit]")).toBeDisabled();
+    await expect(panel.locator("input[data-connect-failure-model], [data-connect-failure-model] input").first()).toHaveValue("story-model-a");
+    const connectWindow = panel.locator("input[data-connect-failure-window], [data-connect-failure-window] input").first();
+    await connectWindow.fill("很多");
+    await expect(panel.locator("[data-connect-submit]")).toBeDisabled();
+    await connectWindow.fill("8192");
     await panel.locator("[data-connect-submit]").click();
     await expect(page.locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
     await panel.locator("[data-connect-use]").click();

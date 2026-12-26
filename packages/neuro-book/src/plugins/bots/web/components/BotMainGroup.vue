@@ -1,18 +1,24 @@
 <script setup lang="ts">
-/** “Bot”页详情卡里主对话的两行（同名 .md）：岗位一行与嵌进来的审批模式控件。 */
-import {Button, Spinner} from "@notnotype/nb-ui/components";
+/** “Bot”页详情卡里主对话的两行（同名 .md）：换岗位的一行与嵌进来的审批模式控件。 */
+import {Button, IconButton, Select, Spinner} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import type {Component} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 
 import {mainFailedText} from "../failure-text";
-import type {MainView} from "../settings-page";
+import type {MainView, ProfileOption} from "../settings-page";
 import {useBotsPageText} from "../text";
 import {unavailableText} from "../unavailable-text";
 
 const props = defineProps<{
-    profileLabel: string | null;
+    /** 此刻的岗位 key。 */
+    profile: string;
+    /** 能选的岗位；还没取到时为 null。 */
+    profiles: readonly ProfileOption[] | null;
+    profileLocked: boolean;
+    /** 换岗位没做成的一句。 */
+    profileError: string | null;
     main: MainView;
     /** 嵌进来的审批模式控件；`main` 是 `ready` 时才用到，还没取到时不传。 */
     control?: Component;
@@ -20,11 +26,14 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    (event: "profile", key: string): void;
     (event: "open-profile"): void;
     (event: "retry"): void;
 }>();
 
 const t = useBotsPageText();
+const options = computed(() => (props.profiles ?? []).map((item) => ({value: item.key, label: item.name, ...(item.selectable ? {} : {disabled: true})})));
+const description = computed(() => props.profiles?.find((item) => item.key === props.profile)?.description ?? "");
 // 打不开与不能用是同一种样子（原因加“重试”），原因各按各的写。原因放在行下的状态行（整行宽、会折行）：控件列只有 240px，
 // 带工具 id 的原因放在里面会被截掉要补救的那一半。
 const failedText = computed(() => {
@@ -36,10 +45,24 @@ const failedText = computed(() => {
 
 <template>
     <div class="bot-main" :data-bot-main-state="main.state" data-bot-main>
-        <!-- Profile 列表还没取到时说明给空串：先占着说明那一行，取到后这一行不变高、下面的行不跳。 -->
-        <SettingsActionRow :title="t('main.profile')" :description="profileLabel ?? ''" stack-narrow data-bot-profile>
+        <!-- 岗位目录还没取到时说明给空串：先占着说明那一行，取到后这一行不变高、下面的行不跳。 -->
+        <SettingsActionRow :title="t('main.profile')" :description="description" :status="profileError" tone="danger" stack-narrow data-bot-profile>
             <template #default="{describedby}">
-                <Button variant="ghost" size="sm" :aria-describedby="describedby" data-bot-profile-open @click="emit('open-profile')">{{ t("main.openProfile") }}</Button>
+                <div class="bot-main__control bot-main__role">
+                    <Select
+                        size="sm"
+                        :model-value="profiles === null ? '' : profile"
+                        :options="options"
+                        :placeholder="t('main.profileLoading')"
+                        :disabled="profiles === null"
+                        :readonly="profileLocked"
+                        :aria-label="t('main.profile')"
+                        :aria-describedby="describedby"
+                        data-bot-profile-select
+                        @update:model-value="(key: string) => emit('profile', key)"
+                    />
+                    <IconButton size="sm" icon-class="i-lucide-corner-right-down" :title="t('main.openProfile')" :aria-label="t('main.openProfile')" data-bot-profile-open @click="emit('open-profile')" />
+                </div>
             </template>
         </SettingsActionRow>
         <SettingsActionRow :title="t('main.approval')" :status="failedText" tone="danger" stack-narrow data-bot-approval-row>
@@ -71,6 +94,12 @@ const failedText = computed(() => {
     display: grid;
     width: 240px;
     max-width: 100%;
+}
+
+.bot-main__role {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 /* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行；“重试”跟着靠左。 */

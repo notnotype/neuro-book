@@ -18,7 +18,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
 import {viewHeadOf} from "nbook/plugins/workbench/shared/contracts";
 
-import type {ChapterEditOutcome} from "../shared/contracts";
+import type {ChapterDigest, ChapterEditOutcome} from "../shared/contracts";
 import type {ChapterEditRegistry} from "./chapter-edits";
 import type {ChaptersEditor} from "./components/chapters/chapters-edit";
 import {buildOutline, chapterOfAddress, chaptersToRead} from "./components/chapters/chapters-outline";
@@ -66,8 +66,6 @@ export interface ChaptersViewHostOptions {
     readonly failed?: (title: string, message: string) => void;
 }
 
-const NO_COUNTS: Readonly<Record<string, WordCount>> = {};
-
 export function createChaptersViewHost(view: Component, options: ChaptersViewHostOptions): Component {
     return defineComponent({
         name: "ChaptersViewHost",
@@ -106,6 +104,10 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             watch(visible, (now) => {
                 if (now) options.digests?.want();
             }, {immediate: true});
+
+            // 停放期间（切到“设定”）不跟着变，留着上一份：这棵树还挂着，字数一直在读，跟着重画的是看不见的东西。
+            const counts = computed<Readonly<Record<string, WordCount>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(words?.counts.value ?? []) : shown));
+            const digests = computed<Readonly<Record<string, ChapterDigest>>>((shown) => (visible.value || shown === undefined ? Object.fromEntries(options.digests?.digests.value ?? []) : shown));
 
             const head = props.context === undefined ? null : viewHeadOf(props.context);
 
@@ -175,8 +177,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 status: status.value,
                 outline: outline.value,
                 collapsed: state.collapsed.value,
-                counts: words === null ? NO_COUNTS : Object.fromEntries(words.counts.value),
-                digests: options.digests === undefined ? {} : Object.fromEntries(options.digests.digests.value),
+                counts: counts.value,
+                digests: digests.value,
                 outlined: state.outlined.value,
                 active: active.value,
                 todayAdded: options.todayAdded?.() ?? null,

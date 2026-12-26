@@ -24,7 +24,7 @@ import type {CreateUserProfileResult, DeleteUserProfileResult, ProfileEntry, Pro
 
 import type {UserProfiles} from "./profiles";
 import {USER_PROFILE_PREFIX} from "./profiles";
-import {USER_PROFILE_NAME, userProfileAddress} from "../shared/profile-tools";
+import {profileTitle, userProfileAddress} from "../shared/profile-tools";
 import type {ToolRequirements} from "../shared/profile-tools";
 
 const SUFFIX = ".profile.tsx";
@@ -57,14 +57,24 @@ const COMPUTED_IMPORT = /\b(?:import|require)\(\s*(?!["'`])/u;
 /** 错误文字交给浏览器之前截到这么长。 */
 const MAX_PROBLEM_MESSAGE = 2_000;
 
+/** 文件名太长时截到这么多个字符：几十个汉字的拼音放进文件名谁也认不出。 */
+const MAX_BASE_LENGTH = 40;
+/** 从名字取文件名：汉字取拼音，只留小写字母、数字与连字符；一个都没留下的用 `role`。 */
+async function fileBase(title: string): Promise<string> {
+    const {pinyin} = await import("pinyin-pro");
+    const slug = pinyin(title, {toneType: "none", type: "array", nonZh: "consecutive"}).join("-").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+        .replace(/[^a-z0-9]+/gu, "-").replace(/^-/u, "").slice(0, MAX_BASE_LENGTH).replace(/-$/u, "");
+    return slug === "" ? "role" : slug;
+}
+
 /** 新建的骨架：不改就能打包成功，只依赖 SDK。 */
-function skeleton(name: string, texts: {readonly description: string; readonly system: string}): string {
+function skeleton(name: string, title: string, texts: {readonly description: string; readonly system: string}): string {
     return `import {defineProfile} from "${JSX_SOURCE}";
 
 export default defineProfile({
     id: ${JSON.stringify(`${USER_PROFILE_PREFIX}${name}`)},
     version: "1",
-    name: ${JSON.stringify(name)},
+    name: ${JSON.stringify(title)},
     description: ${JSON.stringify(texts.description)},
     tools: {required: [], optional: ["nbook.agent.read", "nbook.agent.grep", "nbook.agent.glob"]},
     system: <>{${JSON.stringify(texts.system)}}</>,
@@ -93,6 +103,8 @@ export interface ProfileBundlesOptions {
 
 export class ProfileBundles implements UserProfiles {
     readonly #states = new Map<string, State>();
+    /** 新建排成一条，永不 reject：查重名与写文件之间不插进另一次新建。 */
+    #creating: Promise<void> = Promise.resolve();
     readonly #watchers = new Map<string, FSWatcher>();
     readonly #directory: string;
     /** 启动时换成真实路径：Bun 的模块缓存按真实路径记，状态根经过符号链接时删缓存才删得到。 */
@@ -150,19 +162,36 @@ export class ProfileBundles implements UserProfiles {
     }
 
     /**
-     * 新建（contributions.md 输出 18）：先写好再链接成入口文件，目录监听看到的就是写完的文件，不会先打包一个空文件；链接是
-     * 排他的，已有同名不覆盖。临时文件放在同一目录（`link` 不能跨文件系统），每次一个名字（同时新建同名时互不改写）；它不以
-     * `.profile.tsx` 结尾，监听不把它当 Profile。交回时打包已经有结果，目录里有它。
+     * 新建（contributions.md 输出 18）：名字已有别的岗位在用的 `exists`；文件名从名字取，占着的往后加序号。一个做完再做下一个，几处
+     * 同时新建同名的只有一个成功。
      */
-    async create(name: string, texts: {readonly description: string; readonly system: string}): Promise<CreateUserProfileResult> {
-        if (!USER_PROFILE_NAME.test(name)) return {ok: false, code: "invalid-name"};
+    create(raw: string, texts: {readonly description: string; readonly system: string}, taken: () => readonly string[]): Promise<CreateUserProfileResult> {
+        const run = this.#creating.then(async (): Promise<CreateUserProfileResult> => {
+            const title = profileTitle(raw);
+            if (title === null) return {ok: false, code: "invalid-name"};
+            if (taken().includes(title)) return {ok: false, code: "exists"};
+            const base = await fileBase(title);
+            for (let serial = 1; ; serial += 1) {
+                const created = await this.#write(serial === 1 ? base : `${base}-${String(serial)}`, title, texts);
+                if (created !== null) return created;
+            }
+        });
+        this.#creating = run.then(() => undefined, () => undefined);
+        return run;
+    }
+
+    /**
+     * 写一个入口文件，文件名占着时交回 null：先写好再链接成入口文件，目录监听看到的就是写完的文件，不会先打包一个空文件；链接是
+     * 排他的，已有的不覆盖。临时文件放在同一目录（`link` 不能跨文件系统）；它不以 `.profile.tsx` 结尾，监听不把它当 Profile。交回时打包已经有结果，目录里有它。
+     */
+    async #write(name: string, title: string, texts: {readonly description: string; readonly system: string}): Promise<CreateUserProfileResult | null> {
         const file = `${name}${SUFFIX}`;
         const temporary = join(this.#directory, `.${file}.${randomUUID()}.tmp`);
-        await writeFile(temporary, skeleton(name, texts));
+        await writeFile(temporary, skeleton(name, title, texts));
         try {
             await link(temporary, join(this.#directory, file));
         } catch (error) {
-            if (errorCode(error) === "EEXIST") return {ok: false, code: "exists"};
+            if (errorCode(error) === "EEXIST") return null;
             throw error;
         } finally {
             await rm(temporary, {force: true});

@@ -8,7 +8,7 @@ import {randomUUID} from "node:crypto";
 import {constants} from "node:fs";
 import {access, lstat, mkdir, open, readFile, realpath, rmdir, stat, unlink, writeFile} from "node:fs/promises";
 import {homedir} from "node:os";
-import {dirname, join, resolve, sep} from "node:path";
+import {basename, dirname, join, resolve, sep} from "node:path";
 
 import {describe, replaceLocked} from "@notnotype/nb-file-lock";
 
@@ -58,11 +58,30 @@ function code(error: unknown): string | undefined {
 }
 
 /** 状态根的真实路径；状态根可能还不存在（首次启动前），这时按字面路径比较。 */
-async function stateRootOf(options: ProjectPathOptions): Promise<string> {
+async function stateRootOf(options: Pick<ProjectPathOptions, "stateRoot">): Promise<string> {
     return realpath(options.stateRoot).catch((error: unknown) => {
         if (code(error) === "ENOENT") return resolve(options.stateRoot);
         throw error;
     });
+}
+
+/**
+ * 这个路径在不在状态根里（含状态根自己）：作品放不进去。按真实路径判；路径还不存在时按它最近的、存在的上级判，所以经链接绕进去的
+ * 也认得出。给“更改作品目录”提前说用，登记与新建仍各自校验。
+ */
+export async function isInsideStateRoot(path: string, stateRoot: string): Promise<boolean> {
+    const root = await stateRootOf({stateRoot});
+    let missing = "";
+    for (let current = resolve(path); ; current = dirname(current)) {
+        try {
+            const real = join(await realpath(current), missing);
+            return real === root || real.startsWith(root + sep);
+        } catch (error) {
+            if (code(error) !== "ENOENT" && code(error) !== "ENOTDIR") return false;
+            if (dirname(current) === current) return false;
+            missing = join(basename(current), missing);
+        }
+    }
 }
 
 /**

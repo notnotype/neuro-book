@@ -39,6 +39,17 @@ describe("提示", () => {
         expect(settingForm(declaration, "zh-CN", textIn("zh-CN", catalogs)).hints.choices?.map((choice) => choice.label)).toEqual(["甲", "乙"]);
     });
 
+    it("不再提供的旧值（replacedBy）不列出来，存着时显示成换成的那一项", () => {
+        const declaration = declare("mode", {
+            schema: Type.Union([Type.Literal("a"), Type.Literal("b"), Type.Literal("old")]),
+            default: "a",
+            choices: [{value: "a", title: "甲"}, {value: "b", title: "乙"}, {value: "old", title: "旧", replacedBy: "b"}],
+        });
+        const form = settingForm(declaration, "zh-CN", zh);
+        expect(form.hints.choices?.map((choice) => choice.value)).toEqual(["a", "b"]);
+        expect([form.shown("a"), form.shown("old")]).toEqual(["a", "b"]);
+    });
+
     it("动态选项 {from} 转成 options；没写 choices 与 ui 时没有提示", () => {
         expect(settingHints(declare("model", {schema: Type.String(), default: "", choices: {from: "x.test.models"}}), zh)).toEqual({options: "x.test.models"});
         expect(settingHints(declare("plain", {schema: Type.String(), default: ""}), zh)).toEqual({});

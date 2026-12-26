@@ -55,4 +55,4 @@ interface StoryBeatArrangeRulerEmits {
 
 `state:local`：悬停预览气泡、细轨展开态与指针拖动起点属于章号条自身的瞬时交互态，不上升到宿主状态。
 
-`env:dom`：按章印号模式下需要读取首尾可见章格子的实际几何让视野框紧贴章号，并在窄视口下将视野框滚入可见区；同时经 `ResizeObserver` 监听轨道尺寸变化。
+`env:dom`：按章印号模式下量出每个章格的实际位置，让视野框紧贴章号，并在窄视口下将视野框滚入可见区。只在方向、细轨展开、章与卷、格宽变了，或 `ResizeObserver` 报轨道尺寸变了时量；视野（`viewportFirst`、`viewportLast`）变了只按量好的位置挪框，不读布局。

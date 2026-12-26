@@ -37,6 +37,7 @@ import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
 import type {MarginSheetSource} from "../margin-sheets";
+import {AGENT_CONVERSATION_CONTAINER} from "../state/scene-projection";
 import {sceneAuxFloat, sceneAuxView, sceneMarginSheet} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
@@ -143,6 +144,8 @@ const catalog = computed(() => state.value.catalog);
 
 const workbenchMode = computed<WorkbenchMode | undefined>(() => props.scenes?.state.mode);
 const activeScene = computed(() => props.scenes?.state.activeScene ?? null);
+/** 右栏此刻是主舞台的那个场景（Agent 景）；IDE 模式与别的场景里为 null。 */
+const stageScene = computed(() => (workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage" ? activeScene.value : null));
 const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.scenes?.state.scenes ?? []).map((entry) => ({
     id: entry.id,
     title: text(entry.declaration.title),
@@ -333,8 +336,17 @@ const stagePanel = computed(() => props.sceneTabs?.stagePanel() ?? null);
 const editorTabShown = (tabId: string): boolean => props.sceneTabs?.shown(editorTabKey(tabId)) ?? true;
 
 function run(id: string, args: Record<string, unknown> = {}): void {
-    void props.commands.execute(id, args, {source: "user"});
+    const returning = id === TOGGLE_PANEL_MAXIMIZED_COMMAND && state.value.overlayPanel !== null && state.value.overlayPanel === args.panelId;
+    void props.commands.execute(id, args, {source: "user"}).then((result) => {
+        if (returning && result.ok) void nextTick(() => run("nbook.editor.focus"));
+    });
 }
+
+// 文件树与剧情里的导航都走编辑器命令：用户打开成功后让出临时展示的面板（docs/specs/ui/workbench-layout.md 输出 10）。
+onBeforeUnmount(props.commands.onDidExecute((event) => {
+    const panel = state.value.overlayPanel;
+    if (panel !== null && event.invocation.source === "user" && event.result.ok && (event.id === "nbook.editor.open" || event.id === "nbook.editor.open-page")) props.layout.actions.toggleMaximized(panel);
+}));
 
 // ── 编辑器 ────────────────────────────────────────────────────────────────
 
@@ -400,7 +412,7 @@ const instances = useViewInstances({
     requestRail: (viewId, expanded) => requestViewRail(viewId, expanded),
     // 主舞台的场景（Agent 景）里，右栏的视图就是舞台本身。
     stage: (viewId) => {
-        if (workbenchMode.value !== "scene" || activeScene.value?.declaration.agentMode !== "stage") return false;
+        if (stageScene.value === null) return false;
         const panel = panelOfView(viewId);
         return panel !== null && regionOf(doc.value, panel) === "auxiliarybar";
     },
@@ -435,10 +447,16 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     // 借着常驻视图段（输出 50）：收起已经是收着的；展开等于一次写入里切到它的容器并展开，不走切换容器的原地滚动。
     if (rail.guestContainer !== undefined) {
         if (!expanded) return "done";
+        // 主舞台上换看着别的视图：回到消息视图只改场景的临时状态。
+        if (stageScene.value !== null) {
+            props.scenes?.actions.setAgentRailCollapsed(false);
+            props.scenes?.actions.showStageContainer(stageScene.value.id, null);
+            return state.value.rail?.expanded === true ? "done" : "too-narrow";
+        }
         const result = props.layout.actions.requestGuestRailExpanded(rail.guestContainer);
         return result.ok ? result.result : "revoked";
     }
-    if (props.scenes !== undefined && workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage") {
+    if (props.scenes !== undefined && stageScene.value !== null) {
         props.scenes.actions.setAgentRailCollapsed(!expanded);
     }
     const result = props.layout.actions.requestRailExpanded(rail.container, expanded);
@@ -683,6 +701,7 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
         return {id, icon, label: message(title), disabled: !(enabled.ok && enabled.value), ...(enabled.ok ? {} : {reason: resolver.t(enabled.reason)}), ...(pressed === undefined ? {} : {pressed})};
     };
     if (isFloating(renderedDoc.value, panelId)) return [describe(DOCK_COMMAND, DOCK_ICON, "commands.nbook.view.dock.title")];
+    if (state.value.overlayPanel === panelId) return [describe(TOGGLE_PANEL_MAXIMIZED_COMMAND, "i-lucide-arrow-left", "shell.returnToEditor", true)];
     const viewId = viewIdOf(panel?.active ?? "");
     const floatable = viewId !== null && catalog.value.get(viewId)?.floatable !== false && catalog.value.get(viewId)?.movable !== false;
     return [
@@ -861,8 +880,8 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
-        frameShown: isSceneIsland(panelId),
-        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) ? [] : frameActionsOf(panelId),
+        frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId,
+        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -1022,8 +1041,9 @@ const slides = shallowRef<Readonly<Record<PanelName, number>>>({sidebar: 0, auxi
  * 没呈现出来的（放不下收走的）由网格忽略；入口条叶前后都在，不在交换里，所以它和卡片顶上那一行不动。右栏两个容器的右轨宽度不同时不给交换。
  */
 function prepareRegionSwap(region: PanelName, next: string): void {
-    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。
-    const entries = regionEntries(doc.value, region, catalog.value, state.value.containers);
+    // 读已提交的文档，不读入口（入口是拖动预览的）：交换比的是网格上一帧与这一次提交，两头都是已提交的。主舞台的当前容器只在场景的投影里。
+    const committed = region === "auxiliarybar" && stageScene.value !== null ? effectiveDoc.value : doc.value;
+    const entries = regionEntries(committed, region, catalog.value, state.value.containers);
     const current = entries.find((entry) => entry.current)?.id;
     const maximized = state.value.maximized;
     if (current === undefined || current === next || !regionShowing(region) || (maximized !== null && regionOf(doc.value, maximized) === region)) return;
@@ -1047,6 +1067,17 @@ function prepareRegionSwap(region: PanelName, next: string): void {
  * 焦点不在这里管：鼠标点不抢焦点，原处看不见了由下面“焦点”一节的规则接走（输出 42）。
  */
 function selectRegionEntry(region: PanelName, container: string): void {
+    const overlay = state.value.overlayPanel;
+    if (overlay !== null && doc.value.panels[overlay]?.container === container) {
+        run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: overlay});
+        return;
+    }
+    // 右栏是主舞台时换看另一个视图只改场景的临时状态，IDE 模式右栏停在哪不变；舞台一直在，点当前的入口不收起。
+    if (region === "auxiliarybar" && stageScene.value !== null && props.scenes !== undefined) {
+        prepareRegionSwap(region, container);
+        props.scenes.actions.showStageContainer(stageScene.value.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+        return;
+    }
     const intent = regionEntryIntent(doc.value, region, container, {regionVisible: regionShowing(region)});
     if (intent.kind === "show") {
         prepareRegionSwap(region, intent.container);

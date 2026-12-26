@@ -29,7 +29,7 @@ import type {TextParams} from "@notnotype/nb-ui/text";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import type {DisplayLocale, DisplayText, TextResolver} from "nbook/shared/localized-text";
-import {isReadOnlySetting, writtenIn} from "nbook/ui/settings/row-state";
+import {isModified, isReadOnlySetting} from "nbook/ui/settings/row-state";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 import type {SettingDefinition, SettingLayer, SettingsFailure, SettingsService, SettingUpdateOptions, SettingWriteResult} from "nbook/shared/settings";
 
@@ -426,7 +426,6 @@ const PLACE_ICONS: Readonly<Record<SettingsPlace, string>> = {
     bots: "i-lucide-bot",
     skills: "i-lucide-sparkles",
     external: "i-lucide-square-terminal",
-    ask: "i-lucide-hand",
     network: "i-lucide-globe",
     privacy: "i-lucide-chart-column",
     plugins: "i-lucide-puzzle",
@@ -680,6 +679,8 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
             const target = update.layer === undefined || update.layer === "auto" ? layer.value : update.layer;
             return value === undefined ? source.unset(setting.key, target) : source.edit(setting.key, target, value);
         },
+        // 用户编辑只有逐项写；几项一起写是声明者的事，设置页用自己插件的配置服务。这里照转，按调用方核对会得 `denied`。
+        updateAll: (changes, update) => options.settings.updateAll(changes, update),
     };
 
     // ── page 分区 ──────────────────────────────────────────────────────────
@@ -734,7 +735,10 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
                 pendingFocus.value = null;
                 return pending.focus;
             };
-            visit = {token, context: markRaw({id, layer: pageLayer, projectTitle: projectTitle as Readonly<Ref<string | null>>, writable, options: source.options(), dirty, reportWriteFailure, focus, takeFocus})};
+            const leave = (): void => {
+                if (open.value && visits.get(id)?.token === token) requestLeave({kind: "close"});
+            };
+            visit = {token, context: markRaw({id, layer: pageLayer, projectTitle: projectTitle as Readonly<Ref<string | null>>, writable, options: source.options(), dirty, reportWriteFailure, focus, takeFocus, leave})};
             visits.set(id, visit);
         }
         return visit.context;
@@ -865,7 +869,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
         return visible.value
             .filter((entry) => location.value?.inside !== null || !fills(entry) || visible.value.length === 1)
             .flatMap((entry) => [...settingsOf(entry), ...entry.pageSettings])
-            .filter((setting) => allows(setting, tab) && resettable(setting) && writtenIn(options.settings.inspect(setting.definition)[tab]) !== null);
+            .filter((setting) => allows(setting, tab) && resettable(setting) && isModified(options.settings.inspect(setting.definition), tab));
     });
     const fileUnsaved = ref(false);
     const unsaved = computed(() => dirtyVisits.size > 0 || fileUnsaved.value);

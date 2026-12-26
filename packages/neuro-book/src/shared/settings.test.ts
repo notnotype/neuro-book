@@ -152,6 +152,13 @@ describe("界面字段（输出 21）", () => {
         for (const order of [1_000_001, -1_000_001, Number.NaN, Number.POSITIVE_INFINITY, "1"]) expect(check({order}), String(order)).toContain("order");
     });
 
+    it("replacedBy 标旧值：指向仍在提供的选项才合格，指向不存在的值或另一个旧值都被拒", () => {
+        const [first, second] = [choices[0]!, choices[1]!];
+        expect(check({choices: [first, {...second, replacedBy: "nbook"}]})).toBeNull();
+        expect(check({choices: [first, {...second, replacedBy: "solarized"}]})).toContain("replacedBy");
+        expect(check({choices: [{...first, replacedBy: "macos"}, {...second, replacedBy: "nbook"}]})).toContain("replacedBy");
+    });
+
     it("choices 与字面量不一一对应：少一个、多一个、与字面量不符、重复、title 不是文字、有未知字段", () => {
         expect(check({choices: [choices[0]]})).toContain("缺少字面量 \"macos\"");
         expect(check({choices: [...choices, {value: "solarized", title}]})).toContain("\"solarized\" 不是 schema 的字面量");

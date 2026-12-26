@@ -48,11 +48,10 @@ const CHARACTER = {
 };
 const APPROVAL_MODES = {
     options: [
-        {key: "ask", label: "每次先问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）", icon: "i-lucide-shield-question"},
-        {key: "allow-writes", label: "改稿放手", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil-line"},
-        {key: "yolo", label: "都放手", description: "所有调用都无需批准，仅拒绝规则可拦截", icon: "i-lucide-triangle-alert", danger: true},
+        {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
+        {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
     ],
-    value: "ask",
+    value: "yolo",
 };
 const USAGE = {contextTokens: 16_300, contextLimit: 128_000, totalTokens: 162_400, input: 101_200, output: 3_100, cacheRead: 58_100, cacheWrite: 0, cacheHitRate: 0.62, cost: 0.07, currency: "USD" as const};
 
@@ -63,7 +62,7 @@ const MODES = [
 ];
 const SHORT_PLAN = "## 第三章节奏调整\n\n1. 压缩中段的回忆，保留雨夜那段对话。\n2. 把钟声的伏笔提前到开头。\n3. 改完检查第五章有没有引用被删的段落。";
 const LONG_PLAN = `## 第三章到第六章的节奏调整\n\n${Array.from({length: 14}, (_, index) => `### 第 ${String(index + 1)} 步\n\n先读相关章节，列出要改的段落，再动手。改完对照人物卡检查一遍有没有前后矛盾。`).join("\n\n")}`;
-const modeSwitchPlan = (plan: string): PendingInputView => ({kind: "mode-switch", id: "ms", toolCallId: "call-ms", fromLabel: "计划", toLabel: "普通", plan, approval: {...APPROVAL_MODES, value: "allow-writes"}});
+const modeSwitchPlan = (plan: string): PendingInputView => ({kind: "mode-switch", id: "ms", toolCallId: "call-ms", fromLabel: "计划", toLabel: "普通", plan, approval: APPROVAL_MODES});
 
 /** 真实宿主那样的状态栏与审批模式，加上等用户的事项。 */
 function hostScene(id: string, label: string, patch: Omit<Partial<AgentConversationContext>, "composer"> & {composer?: Partial<AgentConversationContext["composer"]>}): Scene {
@@ -368,7 +367,7 @@ export const agentConversationViewScenes: Scene[] = [
     hostScene("host-running", "运行中：阶段与用时", {messages: runningConversationMessages, run: {status: "running", phase: "生成中", startedAt: runningConversationNow - 12_000}, now: runningConversationNow}),
     hostScene("host-retry", "等重发（长对话末尾）", {messages: runningConversationMessages, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: runningConversationNow + 8_000, cause: {kind: "network", status: 503}}}, now: runningConversationNow}),
     hostScene("host-stopping", "正在停止，超过 10 秒", {messages: runningConversationMessages, run: {status: "stopping", phase: "", startedAt: runningConversationNow - 60_000}, stopRequestedAt: runningConversationNow - 12_000, now: runningConversationNow}),
-    hostScene("host-cost", "费用超过告警线；都放手只在工具栏标红", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
+    hostScene("host-cost", "费用超过告警线", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
     hostScene("host-context-high", "上下文 91%", {usage: {...USAGE, contextTokens: 116_480}}),
     hostScene("host-offline", "断线", {connection: {status: "disconnected", actionRequired: false}}),
     hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: "interrupted"}}),
@@ -399,10 +398,9 @@ export const agentConversationViewScenes: Scene[] = [
     botContextLinesScene("en-US"),
     botEmptyContextLinesScene("zh-CN"),
     botEmptyContextLinesScene("en-US"),
-    hostScene("modes-normal", "两个控件并排：普通模式", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
-    hostScene("modes-plan-allow-writes", "两个控件并排：计划模式加改稿放手，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
-    hostScene("modes-with-role", "选了模型角色：角色名、实际用的模型、思考档位", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}, roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet"}], modelKey: "role:main", effectiveModel: "Claude Sonnet", thinkingLevels: ["low", "medium", "high"], thinking: "medium"}}),
-    hostScene("modes-plan-yolo", "计划模式加都放手：工具栏的红色警告保留，状态栏不另标", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "yolo"}}}),
+    hostScene("modes-normal", "两个控件并排：普通模式", {composer: {modes: MODES, mode: "normal", approval: APPROVAL_MODES}}),
+    hostScene("modes-plan", "两个控件并排：计划模式加都放手，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: APPROVAL_MODES}}),
+    hostScene("modes-with-role", "选了模型角色：角色名、实际用的模型、思考档位", {composer: {modes: MODES, mode: "normal", approval: APPROVAL_MODES, roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet"}], modelKey: "role:main", effectiveModel: "Claude Sonnet", thinkingLevels: ["low", "medium", "high"], thinking: "medium"}}),
     hostScene("mode-switch-plan", "退出计划：批准计划", {...WAITING, composer: {modes: MODES, mode: "plan"}, pendingInputs: [modeSwitchPlan(SHORT_PLAN)]}),
     hostScene("mode-switch-plan-long", "退出计划：长计划，内容区滚动，按钮固定", {...WAITING, composer: {modes: MODES, mode: "plan"}, pendingInputs: [modeSwitchPlan(LONG_PLAN)]}),
     hostScene("mode-switch-simple", "别的切换：一句话", {...WAITING, composer: {modes: MODES, mode: "normal"}, pendingInputs: [{kind: "mode-switch", id: "ms", toolCallId: "call-ms", fromLabel: "普通", toLabel: "计划", approval: APPROVAL_MODES}]}),

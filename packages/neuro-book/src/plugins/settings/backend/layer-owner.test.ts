@@ -383,6 +383,26 @@ describe("写入", () => {
         expect(await readdir(join(root, ".nbook"))).toEqual(["settings.json"]);
     });
 
+    it("几项一起写：文件只换一次、只发布一次；有一项不合格、不是自己的或期望对不上时整批不写", async () => {
+        const root = await directory();
+        const path = join(root, "settings.json");
+        await writeFile(path, "{\"x.ui/theme\": \"nbook\", \"other.plugin/thing\": true}");
+        const {owner, published} = await start(path);
+        const before = published.length;
+        const set = (key: string, value: unknown, expected?: unknown) => ({key, edit: {kind: "set" as const, value, ...(expected === undefined ? {} : {expect: {present: true as const, value: expected}})}});
+
+        const original = await readFile(path, "utf8");
+        expect(await owner.writeAll(ui, [set(size.key, 3), set(theme.key, "solarized")])).toMatchObject({ok: false, code: "invalid-value"});
+        expect(await owner.writeAll(consumer("x.other"), [set(size.key, 3)])).toMatchObject({ok: false, code: "denied"});
+        expect(await owner.writeAll(ui, [set(size.key, 3), set(theme.key, "macos", "macos")])).toMatchObject({ok: false, code: "conflict"});
+        expect(await readFile(path, "utf8")).toBe(original);
+        expect(published).toHaveLength(before);
+
+        expect(await owner.writeAll(ui, [set(theme.key, "macos", "nbook"), {key: size.key, edit: {kind: "set", value: 3, expect: {present: false}}}])).toMatchObject({ok: true, snapshot: {values: {"x.ui/theme": "macos", "x.ui/size": 3}}});
+        expect(JSON.parse(await readFile(path, "utf8"))).toEqual({"x.ui/theme": "macos", "other.plugin/thing": true, "x.ui/size": 3});
+        expect(published).toHaveLength(before + 1);
+    });
+
     it("符号链接：写入替换最终目标、链接保持不变；链接悬空时 write-failed，链接不动", async () => {
         const root = await directory();
         await mkdir(join(root, "dotfiles"));

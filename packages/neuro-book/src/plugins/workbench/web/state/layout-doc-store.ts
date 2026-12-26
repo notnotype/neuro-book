@@ -140,6 +140,8 @@ function defineLayoutDocStore(bound: boolean) {
         const focusedPanel = shallowRef<string | null>(null);
         const policy = createLayoutPolicy();
         const maximized = shallowRef<string | null>(null);
+        /** 用户要求打开、却被尺寸预算收走的分节：临时占用最大化区域，不改变布局意图（输出 10）。只经 `presentRemoved` 设上，那一刻真被收走了才设。 */
+        const overlayPanel = shallowRef<string | null>(null);
         const currentPanel = shallowRef<string | null>(null);
         const saveBlocked = shallowRef(false);
         /** 最近一次超过节点或层数上限的结构操作（“失败与恢复”）：外壳的入口记诊断。 */
@@ -221,7 +223,8 @@ function defineLayoutDocStore(bound: boolean) {
             return status === "corrupt" || status === "unsupported-version" ? [{kind: "unread", code: status}] : [];
         });
 
-        const collapse = computed(() => {
+        /** 尺寸预算的原始结论，不算临时展示。 */
+        const budgetCollapse = computed((): {readonly removed: ReadonlySet<string>; readonly squeezed: boolean} => {
             const current = extent.value;
             if (current === null) return {removed: EMPTY_PANEL_SET, squeezed: false};
             const scene = projectedScene.value;
@@ -242,8 +245,22 @@ function defineLayoutDocStore(bound: boolean) {
                     ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 }),
                 order: collapseOrder(source),
-                focused: currentPanel.value,
+                // 临时展示期间不按焦点让位：不然在中等宽度下点一下临时面板，预算就改收别的面板，它从整窗突然缩成一栏。
+                focused: overlayPanel.value === null ? currentPanel.value : null,
             });
+        });
+        /** 此刻真在临时展示的分节。`removed` 里只有显示着的树内分节，所以隐藏、浮动、切走容器之后自然不算。 */
+        const activeOverlay = computed(() => {
+            const panel = overlayPanel.value;
+            return panel !== null && budgetCollapse.value.removed.has(panel) && !sceneRemoved.value.has(panel) && !isSectionCollapsed(effectiveDoc.value, panel) ? panel : null;
+        });
+        const collapse = computed(() => {
+            const base = budgetCollapse.value;
+            if (activeOverlay.value === null) return base;
+            const removed = new Set(base.removed);
+            removed.delete(activeOverlay.value);
+            // 临时面板盖在编辑器上：底下的编辑组可以压缩，原有最小宽仍参与普通布局的预算。
+            return {removed, squeezed: true};
         });
         const allRemoved = computed<ReadonlySet<string>>(() => {
             if (sceneRemoved.value.size === 0) return collapse.value.removed;
@@ -391,6 +408,7 @@ function defineLayoutDocStore(bound: boolean) {
         const renderedProjection = computed(() => (livePreview.value === null ? projection.value : projectLayoutDoc(livePreview.value, optionsFor(livePreview.value))));
         /** 放不下把最大化的面板收走了：退出最大化，不写文档。 */
         const effectiveMaximized = computed(() => {
+            if (activeOverlay.value !== null) return activeOverlay.value;
             const current = effectiveDoc.value;
             const panel = maximized.value === null ? undefined : current.panels[maximized.value];
             // 这块面板不在了、隐藏了（包括标签被搬空）、收起了都退出（输出 13）：不管是哪条路径改的文档。
@@ -459,8 +477,8 @@ function defineLayoutDocStore(bound: boolean) {
             if (timer !== null) clearTimeout(timer);
         });
 
-        /** 结构操作之前把呈现尺寸写回意图（输出 8、49）。Agent 主舞台场景下不把主舞台宽度覆盖进 IDE 的右栏意图。 */
-        const rebased = (): LayoutDoc => (projectedScene.value?.unboundedAuxiliaryBar === true || presented.value === writtenBack ? doc.value : rebaseForOperation(doc.value, projection.value, presented.value));
+        /** 结构操作之前把呈现尺寸写回意图（输出 8、49）。Agent 主舞台场景下不把主舞台宽度覆盖进 IDE 的右栏意图；临时展示期间编辑组是压着的，也不写。 */
+        const rebased = (): LayoutDoc => (activeOverlay.value !== null || projectedScene.value?.unboundedAuxiliaryBar === true || presented.value === writtenBack ? doc.value : rebaseForOperation(doc.value, projection.value, presented.value));
         /**
          * 已经写回过意图的那份呈现尺寸，每份只写一次。布局要等渲染之后才交新的一份：一个动作里接连写几次时（“向右拆分”先开空组、再放标签），
          * 后面几次拿到的还是第一次之前量的，再写一遍会把刚分好的份额盖回去。
@@ -494,7 +512,10 @@ function defineLayoutDocStore(bound: boolean) {
                 return result;
             }
             if (result.doc === base) return {ok: true, doc: doc.value};
-            if (!sameTreeShape(base, result.doc)) maximized.value = null;
+            if (!sameTreeShape(base, result.doc)) {
+                maximized.value = null;
+                overlayPanel.value = null;
+            }
             // `base` 就是原来的文档时这一份没有写回（场景里不写、调用方不要写）：留给下一次。
             if (base !== doc.value) writtenBack = presented.value;
             local.value = result.doc;
@@ -519,16 +540,32 @@ function defineLayoutDocStore(bound: boolean) {
             return moved.ok ? showContainer(moved.doc, region, container) : moved;
         }
 
+        /** 用户刚要求显示 `panels` 里的一个：都被尺寸预算收走时临时展示第一个没收成标题行的（输出 10）；有一个放得下就不用。 */
+        function presentRemoved(panels: readonly string[]): void {
+            const {removed} = budgetCollapse.value;
+            const candidates = panels.filter((id) => !sceneRemoved.value.has(id) && !isSectionCollapsed(effectiveDoc.value, id) && isPanelShown(effectiveDoc.value, id));
+            overlayPanel.value = candidates.every((id) => removed.has(id)) ? candidates[0] ?? null : null;
+        }
+        /** 区域此刻的当前容器里的分节，按从上到下的顺序。 */
+        const currentSections = (region: PanelName): string[] => {
+            const anchor = regionAnchor(effectiveDoc.value, region);
+            const container = anchor === null ? null : effectiveDoc.value.panels[anchor]?.activeContainer ?? null;
+            return regionSections(effectiveDoc.value, region).filter((section) => section.container === container).map((section) => section.panel);
+        };
+
         /**
          * 让容器看得见，一次提交（store 的 `showContainer` 动作；`moveView` 放到它自己身后也是这件事）：不写回尺寸意图（输出 42），
          * 最大化着的面板不是这个容器的分节时退出，不然切过去了也被盖着。
          */
         function revealContainer(container: string): LayoutResult {
             if (maximized.value !== null && doc.value.panels[maximized.value]?.container !== container) maximized.value = null;
-            return apply((current) => {
+            const result = apply((current) => {
                 const region = containerRegion(current, container);
                 return region === null ? notFound(container) : showContainer(current, region, container);
             }, {rebase: false});
+            const region = result.ok ? containerRegion(doc.value, container) : null;
+            if (region !== null) presentRemoved(regionSections(doc.value, region).filter((section) => section.container === container).map((section) => section.panel));
+            return result;
         }
 
         /** 没有成员的容器按声明该在哪个区域（`moveView`）：隐式容器 `view:<视图>` 只在那个视图没写别的容器时才有声明（输出 41）。 */
@@ -574,7 +611,7 @@ function defineLayoutDocStore(bound: boolean) {
         };
 
         return {
-            state: {doc, effectiveDoc, sceneRemoved, ready, problems, field, catalog, containers, extent, projection, collapse, maximized: effectiveMaximized, currentPanel, focusedPanel, visibleTabs, presented, structureFailure, outsideSkeleton, recordRepairs, rail: railState, railPreview, floatRails},
+            state: {doc, effectiveDoc, sceneRemoved, ready, problems, field, catalog, containers, extent, projection, collapse, overlayPanel: activeOverlay, maximized: effectiveMaximized, currentPanel, focusedPanel, visibleTabs, presented, structureFailure, outsideSkeleton, recordRepairs, rail: railState, railPreview, floatRails},
             actions: {
                 apply,
                 /** 文档与呈现树本身：读 `state` 拿到的是深只读代理，领域操作要原对象（`structuredClone` 不接受代理）。在响应式作用域里读同样会被跟踪。 */
@@ -583,6 +620,7 @@ function defineLayoutDocStore(bound: boolean) {
                 effectiveDocument: (): LayoutDoc => effectiveDoc.value,
                 /** 设置场景模式投影参数；传 null 切回全功能 IDE 模式。 */
                 acceptSceneProjection: (spec: SceneProjectionSpec | null): void => {
+                    if (spec?.scene.id !== sceneProjection.value?.scene.id) overlayPanel.value = null;
                     sceneProjection.value = spec;
                 },
                 presentation: (): LayoutProjection => projection.value,
@@ -709,6 +747,8 @@ function defineLayoutDocStore(bound: boolean) {
                 },
                 acceptExtent: (next: GridExtent | null): void => {
                     extent.value = next;
+                    // 放得下了就结束：之后再变窄不自己盖上来。
+                    if (activeOverlay.value === null) overlayPanel.value = null;
                 },
                 acceptCardSpacing: (next: CardSpacing): void => {
                     cardSpacing.value = next;
@@ -726,6 +766,8 @@ function defineLayoutDocStore(bound: boolean) {
                 focusPanel: (panel: string | null): void => {
                     focusedPanel.value = panel;
                     if (panel !== null) currentPanel.value = panel;
+                    // 焦点去了树里别的面板（命令、快捷键）就让开；浮动窗在它上面，不用。
+                    if (panel !== null && panel !== overlayPanel.value && !isFloating(doc.value, panel)) overlayPanel.value = null;
                 },
                 acceptPreview: (next: Readonly<Record<string, GridExtent>> | null): void => {
                     preview.value = next;
@@ -757,12 +799,17 @@ function defineLayoutDocStore(bound: boolean) {
                     // 隐藏最大化着的面板所在的区域、或要显示被它盖住的区域，都退出最大化：不然按钮按了看不出变化。
                     const maximizedHere = maximized.value !== null && regionOf(doc.value, maximized.value) === part;
                     if (hidden ? maximizedHere : !maximizedHere) maximized.value = null;
-                    return apply((current) => {
+                    if (hidden && overlayPanel.value !== null && regionOf(doc.value, overlayPanel.value) === part) overlayPanel.value = null;
+                    const result = apply((current) => {
                         if (part === "activitybar" || part === "statusbar") return setBarHidden(current, part, hidden);
                         const anchor = regionAnchor(current, part);
                         return anchor === null ? notFound(part) : setPanelHidden(current, anchor, hidden);
                     });
+                    if (result.ok && !hidden && part !== "activitybar" && part !== "statusbar") presentRemoved(currentSections(part));
+                    return result;
                 },
+                /** 场景刚改了自己的临时状态、要显示这个区域（不经 `setPartHidden`，IDE 的布局不动）：放不下时临时展示。要在场景投影交进来之后调用。 */
+                presentRegion: (region: PanelName): void => presentRemoved(currentSections(region)),
                 setCollapsed: (panel: string, collapsed: boolean): LayoutResult => {
                     const result = apply((current) => setPanelCollapsed(current, panel, collapsed));
                     // 收不成标题行的分节会被拒绝（区域唯一显示的、底部面板的）：没收起就不退出最大化。
@@ -796,7 +843,7 @@ function defineLayoutDocStore(bound: boolean) {
                     // 浮动窗在最大化的面板上面，不用退出；它可能被别的窗盖着，提到最前。
                     const floating = found !== null && isFloating(doc.value, found.panel);
                     if (found !== null && !floating && maximized.value !== found.panel) maximized.value = null;
-                    return apply((current) => {
+                    const result = apply((current) => {
                         const hit = findTab(current, key);
                         if (hit === null) return notFound(key);
                         if (isFloating(current, hit.panel)) {
@@ -809,6 +856,8 @@ function defineLayoutDocStore(bound: boolean) {
                         const expanded = shown.ok ? setPanelCollapsed(shown.doc, hit.panel, false) : shown;
                         return expanded.ok ? activateTab(expanded.doc, key) : expanded;
                     }, {flush: true, rebase: false});
+                    if (result.ok && found !== null && !floating) presentRemoved([found.panel]);
+                    return result;
                 },
                 /**
                  * “移动到”与“重置位置”（输出 23，`nbook.view.move-view`）：移进一个容器，或在一个区域里新建一个只含它的用户容器。两种都是成为那个容器最后一个分节
@@ -861,11 +910,11 @@ function defineLayoutDocStore(bound: boolean) {
                     railBounds.value = next;
                 },
                 /**
-                 * 右栏切到 `container` 之后右轨生效的宽（按已提交的文档，同 `railState` 的算法，预算按切过去之后的布局算）：外壳切换容器之前比两端，
+                 * 右栏切到 `container` 之后右轨生效的宽（按此刻呈现的文档，场景里是投影过的那份；同 `railState` 的算法，预算按切过去之后的布局算）：外壳切换容器之前比两端，
                  * 宽度不同就不画原地滚动，整次切换走布局过渡（输出 50 的“切换容器”）。没有右栏时是收着的宽。
                  */
                 railWidthOf: (container: string): number => {
-                    const current = doc.value;
+                    const current = effectiveDoc.value;
                     const anchor = regionAnchor(current, "auxiliarybar");
                     if (anchor === null) return SHELL_RAIL_WIDTH;
                     const switched = current.panels[anchor]?.activeContainer === container ? {ok: true as const, doc: current} : setActiveContainer(current, anchor, container);
@@ -1012,6 +1061,12 @@ function defineLayoutDocStore(bound: boolean) {
                     // 浮动窗不可最大化：它不在树里，盖不了别的面板。区域的锚也不行：区域里最大化的是一个分节（输出 13）。
                     const target = doc.value.panels[panel];
                     if (target === undefined || isContainerAnchor(target) || isFloating(doc.value, panel)) return false;
+                    if (activeOverlay.value === panel) {
+                        overlayPanel.value = null;
+                        maximized.value = null;
+                        return true;
+                    }
+                    overlayPanel.value = null;
                     maximized.value = maximized.value === panel ? null : panel;
                     return true;
                 },

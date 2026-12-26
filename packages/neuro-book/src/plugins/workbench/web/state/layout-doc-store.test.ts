@@ -23,6 +23,7 @@ import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 import {defineRecord} from "nbook/shared/storage";
 import type {RecordDefinition, StorageService} from "nbook/shared/storage";
 
+import {BUILTIN_SCENE_CONTRIBUTIONS, CANON_SCENE_ID, WRITING_SCENE_ID} from "../../shared/scenes";
 import {BUSY_LAYOUT_CATALOG, openLayoutDoc} from "../testing/layout-doc";
 import {regionContainers, regionSections, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
@@ -32,6 +33,8 @@ import {createLayoutPolicy} from "./layout-constraints";
 import type {LayoutDocStore} from "./layout-doc-store";
 import {fitsSkeleton, INITIAL_EDITOR_PANEL} from "./default-tree";
 import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
+import {buildSceneCatalog} from "./scene-store";
+import type {SceneEphemeralState} from "./scene-store";
 
 const PLUGIN = "nbook.workbench";
 const USER = LAYOUT_DOC_RECORDS.user;
@@ -696,6 +699,75 @@ describe("呈现事实", () => {
         expect(store.state.maximized).toBeNull();
         store.actions.acceptExtent({width: 1440, height: 900});
         expect(JSON.stringify(store.state.projection.input)).toContain(aux);
+    });
+
+    it("窄屏显式打开被预算收走的视图：临时展示并可返回，尺寸不写回；放宽后恢复普通布局", async () => {
+        const {store} = await open();
+        const side = sectionOf(store, "test.side");
+        const before = store.actions.document();
+        store.actions.acceptExtent({width: 390, height: 844});
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+        expect(store.actions.showContainer("view:test.side").ok).toBe(true);
+        expect(store.state.maximized).toBe(side);
+        expect(store.actions.partVisible("sidebar")).toBe(true);
+        expect(JSON.stringify(store.state.projection.input)).toContain(side);
+        store.actions.acceptPresented({[side]: {width: 280, height: 790}, [INITIAL_EDITOR_PANEL]: {width: 12, height: 790}});
+        expect(store.actions.activate("view:test.side").ok).toBe(true);
+        expect(store.actions.document().tree).toEqual(before.tree);
+        expect(store.actions.toggleMaximized(side)).toBe(true);
+        expect(store.state.maximized).toBeNull();
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+        expect(store.actions.revealView("test.side").ok).toBe(true);
+        expect(store.state.maximized).toBe(side);
+        store.actions.acceptExtent({width: 1440, height: 900});
+        expect(store.state.maximized).toBeNull();
+        expect(store.actions.partVisible("sidebar")).toBe(true);
+        expect(store.actions.document().tree).toEqual(before.tree);
+        expect(store.state.field.queue).toBe(0);
+    });
+
+    it("窄屏“显示侧栏”临时展示，“隐藏侧栏”与焦点去编辑器都结束它；放得下时打开的，之后变窄不自己盖上来", async () => {
+        const {store} = await open();
+        const side = sectionOf(store, "test.side");
+        expect(store.actions.showContainer("view:test.side").ok).toBe(true);
+        expect(store.state.maximized).toBeNull();
+        store.actions.acceptExtent({width: 390, height: 844});
+        expect(store.state.maximized).toBeNull();
+        store.actions.setPartHidden("sidebar", false);
+        expect(store.state.maximized).toBe(side);
+        // 焦点在临时面板里不改变预算；去了编辑组就让开。
+        store.actions.focusPanel(side);
+        expect(store.state.maximized).toBe(side);
+        store.actions.focusPanel(INITIAL_EDITOR_PANEL);
+        expect(store.state.maximized).toBeNull();
+        store.actions.setPartHidden("sidebar", false);
+        store.actions.setPartHidden("sidebar", true);
+        expect(store.state.maximized).toBeNull();
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+    });
+
+    it("场景里窄屏打开侧栏：同样临时展示，IDE 的布局不动；换场景时结束", async () => {
+        const {store} = await open();
+        const before = store.actions.document();
+        const scenes = buildSceneCatalog(BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({
+            capability: item.capability,
+            id: item.id,
+            plugin: "nbook.workbench",
+            entry: null,
+            location: "browser",
+            declaration: item.declaration,
+        })));
+        const [writing, canon] = [WRITING_SCENE_ID, CANON_SCENE_ID].map((id) => scenes.find((entry) => entry.id === id)!);
+        const ephemeral: SceneEphemeralState = {sidebarView: {}, auxView: {}, auxFloating: {}, auxPosition: null, marginSheet: {}, stageEditorOpen: false, panelOpen: {}, sidebarHidden: {[WRITING_SCENE_ID]: false, [CANON_SCENE_ID]: false}, agentRailCollapsed: false, stageContainer: {}};
+        store.actions.acceptExtent({width: 370, height: 800});
+        store.actions.acceptSceneProjection({scene: writing!, ephemeral});
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+        store.actions.presentRegion("sidebar");
+        expect(store.actions.partVisible("sidebar")).toBe(true);
+        expect(store.state.maximized).toBe(sectionOf(store, "test.side"));
+        expect(store.actions.document()).toBe(before);
+        store.actions.acceptSceneProjection({scene: canon!, ephemeral});
+        expect(store.state.maximized).toBeNull();
     });
 
     it("结构操作之前把呈现尺寸写回意图；手势落账立刻存，区域拖到零记在锚上", async () => {

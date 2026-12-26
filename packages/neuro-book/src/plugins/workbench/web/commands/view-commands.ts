@@ -6,7 +6,7 @@
  * 选择之间目标容器没了（没有成员也没有声明），按 `stale-target` 拒绝且不写。
  */
 
-import {findTab, isFloating, isPanelShown, regionOf} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, isPanelShown, isSectionCollapsed, regionOf} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutResult} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
@@ -17,13 +17,15 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import {OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
+import {regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
-import {projectSceneLayout} from "../state/scene-projection";
+import {AGENT_CONVERSATION_CONTAINER, projectSceneLayout} from "../state/scene-projection";
 import type {SceneProjectionSpec} from "../state/scene-projection";
 import type {SceneStore} from "../state/scene-store";
+import {presentInScene} from "./part-commands";
 import {AGENT_CONVERSATION_VIEW_ID} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
@@ -145,7 +147,7 @@ async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise
  * 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。场景模式下同时展开它所在的按需区域或浮动 Agent；场景画不出它时
  * （不在场景的侧栏白名单、所在区域被场景藏起、搭子出错卸下）换到 IDE 模式，不报一个屏幕上什么都没变的成功。
  */
-function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null, companionAvailable?: () => boolean): CommandResult<null> {
+async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null, companionAvailable?: () => boolean): Promise<CommandResult<null>> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
     if (scenes != null && scene !== null) {
@@ -156,11 +158,18 @@ function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | n
             // 场景自己备着的视图：左岛换看、右岛按需打开，都只改场景的临时状态，不动 IDE 的布局。
             if (region === "sidebar" && (scene.declaration.sidebarTabs ?? []).includes(viewId)) {
                 scenes.actions.showSidebarView(scene.id, viewId);
+                await presentInScene(store, region);
                 return DONE;
             }
             if (region === "auxiliarybar" && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
                 scenes.actions.setAuxView(scene.id, viewId);
                 return DONE;
+            }
+            // 主舞台换看右栏里的这个视图：同容器的几节收成标题行的那一节还要展开，交给下面的 `revealView`。
+            if (region === "auxiliarybar" && scene.declaration.agentMode === "stage") {
+                const container = regionSections(doc, "auxiliarybar").find((section) => section.viewId === viewId)?.container ?? null;
+                scenes.actions.showStageContainer(scene.id, container === AGENT_CONVERSATION_CONTAINER ? null : container);
+                if (shownInScene(doc, {scene, ephemeral: scenes.state.ephemeral}, store.state.extent?.width ?? 0, viewId) && !isSectionCollapsed(doc, hit.panel)) return DONE;
             }
             if (region === "panel") {
                 scenes.actions.setScenePanelOpen(scene.id, true);
@@ -181,6 +190,7 @@ function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | n
     const sidebarShown = {...ephemeral, sidebarHidden: {...ephemeral.sidebarHidden, [scene.id]: false}};
     if (ephemeral.sidebarHidden[scene.id] !== false && shownInScene(doc, {scene, ephemeral: sidebarShown}, width, viewId)) {
         scenes.actions.setSceneSidebarHidden(scene.id, false);
+        await presentInScene(store, "sidebar");
         return revealed;
     }
     scenes.actions.setMode("ide");

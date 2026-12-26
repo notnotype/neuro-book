@@ -7,6 +7,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {canonCatalogs} from "../../text";
 
 import ChaptersView from "./ChaptersView.vue";
@@ -43,6 +44,75 @@ function view(props: Props = {}, english = false) {
     const row = (id: string) => wrapper.get(`[data-tree-id="${id}"]`);
     return {wrapper, rows, row};
 }
+
+describe("长书只重画变了的行", () => {
+    /** 500 章、一卷；数界面取了几次文字：每画一行章要取好几次，没重画的行一次都不取。 */
+    function book() {
+        const engine = createHostTextEngine({locale: "zh-CN", strict: true});
+        engine.register("nbook.canon", canonCatalogs.catalogs, canonCatalogs.source);
+        let asked = 0;
+        const counting = {...engine.port, t: (value: Parameters<typeof engine.port.t>[0]) => {
+            asked += 1;
+            return engine.port.t(value);
+        }};
+        const list = chapters(500);
+        const long = (title?: string) => buildOutline(title === undefined ? list : list.map((chapter) => (chapter.id === "250" ? {...chapter, title} : chapter)), [{kind: "group", title: "卷一", children: list.map((chapter) => ({kind: "chapter" as const, id: chapter.id}))}]);
+        const counts: Record<string, WordCount> = Object.fromEntries(list.map((chapter) => [chapter.id, {kind: "ready" as const, words: 1000}]));
+        const digests = Object.fromEntries(list.map((chapter) => [chapter.id, {beats: 2, written: 2, line: "旧的微摘"}]));
+        const wrapper = mount(ChaptersView, {props: {status: "ready", outline: long(), collapsed: [], counts, digests, active: "1"}, global: {provide: provideText(counting)}, attachTo: document.body});
+        mounted.push(wrapper);
+        const row = (id: string) => wrapper.get(`[data-tree-id="chapter:${id}"]`);
+        /** 做一件事，返回这期间取了几次文字。 */
+        const cost = async (change: () => Promise<unknown>): Promise<number> => {
+            const before = asked;
+            await change();
+            return asked - before;
+        };
+        return {wrapper, row, long, counts, digests, cost, setLocale: (tag: "en-US") => engine.setLocale(tag)};
+    }
+
+    it("一章的字数、微摘、章名变了，换当前章：那一行立刻是新的，其余几百行不重画", async () => {
+        const {wrapper, row, long, counts, digests, cost} = book();
+        // 画一行取二十来次；五百行全画要上万次。
+        const few = 100;
+        expect(await cost(() => wrapper.setProps({counts: {...counts, "250": {kind: "ready", words: 4321}}}))).toBeLessThan(few);
+        expect(row("250").get("[data-chapter-words]").text()).toBe("4,321");
+        expect(await cost(() => wrapper.setProps({digests: {...digests, "250": {beats: 5, written: 1, line: "新的微摘"}}}))).toBeLessThan(few);
+        expect(row("250").attributes("data-progress")).toBe("writing");
+        expect(await cost(() => wrapper.setProps({active: "250"}))).toBeLessThan(few);
+        expect(row("250").attributes("aria-selected")).toBe("true");
+        expect(row("250").get("[data-chapter-digest]").text()).toContain("新的微摘");
+        expect(row("1").attributes("aria-selected")).toBe("false");
+        expect(row("1").find("[data-chapter-digest]").exists()).toBe(false);
+        expect(await cost(() => wrapper.setProps({outline: long("改过的名字")}))).toBeLessThan(few);
+        expect(row("250").text()).toContain("改过的名字");
+    });
+
+    it("别的都变过、没重画过的行，换语言时照样换", async () => {
+        const {wrapper, row, counts, setLocale} = book();
+        await wrapper.setProps({counts: {...counts, "250": {kind: "ready", words: 1}}});
+        expect(row("400").get("[data-chapter-words]").attributes("title")).toBe("1,000 字");
+        setLocale("en-US");
+        await flushPromises();
+        expect(row("400").get("[data-chapter-words]").attributes("title")).toBe("1,000 words");
+        expect(row("400").get(".chapters-row__glyph").attributes("aria-label")).not.toMatch(/[\u4e00-\u9fff]/u);
+    });
+
+    it("方向键移焦点、整体展开微摘、收起再展开卷：每一行的样子都对", async () => {
+        const {wrapper, row} = book();
+        const tree = wrapper.get("[role='tree']");
+        await tree.trigger("focus");
+        await tree.trigger("keydown", {key: "ArrowDown"});
+        expect(row("2").attributes("data-focused")).toBe("");
+        expect(row("1").attributes("data-focused")).toBeUndefined();
+        await wrapper.setProps({outlined: true});
+        expect(wrapper.findAll("[data-chapter-digest]")).toHaveLength(500);
+        await wrapper.setProps({collapsed: ["group:/卷一"]});
+        expect(wrapper.get('[data-tree-id="group:/卷一"]').attributes("aria-expanded")).toBe("false");
+        await wrapper.setProps({collapsed: []});
+        expect(row("500").text()).toContain("第500回");
+    });
+});
 
 describe("ChaptersView", () => {
     it("头上是“目录”与章数；卷是一行（卷名与章数），章是序号、章名、字数", () => {

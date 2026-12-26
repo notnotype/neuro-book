@@ -321,7 +321,7 @@ async function createPerson(page: Page, project: string, name: string, template:
     await expect(entryPage(page).locator("h1")).toHaveText(name);
 }
 
-test("新建人物选模板“主要角色”有技能、物品栏、关系三个分页，技能空着时写“还没有技能”；选“基本”模板新建的人物没有技能与物品栏，关系分页空着也在", async ({page}) => {
+test("新建人物选模板“主要角色”有技能、物品栏、关系三个分页，技能空着时写“还没有技能”，数值空着时画得出来、加得上第一张；选“基本”模板新建的人物没有技能与物品栏，关系分页空着也在", async ({page}) => {
     await createPerson(page, "blank-main", "星瑾", "主要角色");
     for (const name of ["人物", "形象", "数值", "技能", "物品栏", "关系"]) await expect(tab(page, name)).toBeVisible();
     await selectTab(tab(page, "技能"));
@@ -329,6 +329,15 @@ test("新建人物选模板“主要角色”有技能、物品栏、关系三�
     await expect(skills.locator("[data-list-empty]")).toHaveText("还没有技能");
     await expect(elementsOf(skills)).toHaveCount(0);
     await expect(skills.locator("[data-list-add]")).toBeVisible();
+
+    // 数值一个都没有时也画得出来，加上第一张卡、刷新以后还在。
+    await selectTab(tab(page, "数值"));
+    await expect(entryPage(page).getByText("插件的界面出错了")).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(0);
+    await entryPage(page).locator("[data-add-number]").click();
+    await page.locator("[data-preset='体力']").click();
+    await expect(cardOf(page, "体力")).toBeVisible();
+    await expect(cards(page)).toHaveCount(1);
 
     await createPerson(page, "blank-basic", "路人", "基本");
     for (const name of ["人物", "形象"]) await expect(tab(page, name)).toBeVisible();

@@ -219,6 +219,7 @@ export default {
         mode: "Mode: {{mode}} (Shift+Tab to switch)",
         model: {
             none: "No model selected",
+            unavailable: "Models unavailable",
             noImages: "No image support",
             thinking: "Thinking",
             manage: "Manage models…",
@@ -585,6 +586,8 @@ export default {
             files: "Persona and memory",
             persona: "Persona",
             memory: "Memory",
+            memoryEmpty: "No memories yet",
+            memoryReveal: "Show in Explorer",
             removeTitle: "Delete “{{title}}”?",
             removeStops: "Tasks it sent out that are still running stop too.",
             removeAsks: "Anything waiting for your decision is dropped with it.",

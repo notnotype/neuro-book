@@ -50,7 +50,7 @@ export type SettingsSectionCategory = (typeof SETTINGS_SECTION_CATEGORIES)[numbe
  */
 export const SETTINGS_PLACE_GROUPS = [
     ["appearance", "writing", "works"],
-    ["models", "bots", "skills", "external", "ask"],
+    ["models", "bots", "skills", "external"],
     ["network", "privacy", "plugins", "advanced"],
 ] as const;
 

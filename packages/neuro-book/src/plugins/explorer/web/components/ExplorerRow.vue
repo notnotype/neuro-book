@@ -92,6 +92,7 @@ const label = computed(() => {
     const row = props.row;
     if (row.kind === "root") return rootLabel(row.scheme, props.projectTitle);
     if (row.kind === "entry") return row.named === undefined ? displayLabel(row, props.hideMarkdownExtension === true) : text(`tree.${row.named}`);
+    if (row.kind === "session-group") return text("tree.childSessions");
     if (row.kind === "empty") return text("tree.emptyRoot", {root: rootLabel(row.scheme, null)});
     return "";
 });
@@ -170,7 +171,7 @@ const marks = computed((): ReadonlyArray<{readonly icon: string; readonly text: 
 /** 根没有绑定项目时的说明仍是文字：它是分节标题的一部分，不是某个资源的状态。 */
 const rootNote = computed(() => (props.row.kind === "root" && props.row.status.kind === "unbound" ? text("tree.noProject") : null));
 
-const position = computed(() => (props.row.kind === "entry" ? {posinset: props.row.position, setsize: props.row.siblings} : props.row.kind === "root" ? {posinset: props.rootPosition?.index ?? 1, setsize: props.rootPosition?.count ?? 1} : null));
+const position = computed(() => (props.row.kind === "entry" || props.row.kind === "session-group" ? {posinset: props.row.position, setsize: props.row.siblings} : props.row.kind === "root" ? {posinset: props.rootPosition?.index ?? 1, setsize: props.rootPosition?.count ?? 1} : null));
 
 /** 悬停提示与可访问描述里的地址：根是方案的地址（`sessions://`），根名本身不显示它。 */
 const address = computed(() => (props.row.kind === "entry" || props.row.kind === "root" ? props.row.address : undefined));
@@ -245,7 +246,7 @@ const inputLabel = computed(() => {
         role="treeitem"
         class="explorer-row flex w-full min-w-0 cursor-default select-none items-center gap-1.5 rounded-[var(--radius-control)] pr-2 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
-            row.kind === 'root' ? 'explorer-row--root' : 'text-sm',
+            row.kind === 'root' ? 'explorer-row--root' : row.kind === 'session-group' ? 'explorer-row--dim text-sm' : 'text-sm',
             row.kind === 'entry' && (row.type === 'missing' || row.cut) ? 'opacity-60' : '',
             // 调淡只换文字颜色，不整行半透明：锁与名字要保持可读的对比度。
             row.kind === 'entry' && row.dim ? 'explorer-row--dim' : '',
@@ -259,11 +260,12 @@ const inputLabel = computed(() => {
         :data-explorer-problem="problem?.kind"
         :style="{height: `${height}px`, paddingLeft: indent}"
         :data-explorer-row="row.id"
+        :data-explorer-session-group="row.kind === 'session-group' ? '' : undefined"
         :data-active="active ? 'true' : undefined"
         :aria-level="row.depth + 1"
         :aria-setsize="position?.setsize"
         :aria-posinset="position?.posinset"
-        :aria-selected="selected"
+        :aria-selected="row.kind === 'session-group' ? undefined : selected"
         :aria-expanded="expandable ? expanded : undefined"
         :aria-busy="problem?.kind === 'loading' ? 'true' : undefined"
         :aria-description="description"
@@ -284,6 +286,7 @@ const inputLabel = computed(() => {
             <span v-else-if="expandable" class="i-lucide-chevron-right h-3.5 w-3.5 text-[var(--text-muted)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)]" :class="expanded ? 'rotate-90' : ''"></span>
         </span>
         <span v-if="session !== null" class="i-lucide-message-square h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true"></span>
+        <span v-else-if="row.kind === 'session-group'" class="i-lucide-messages-square h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
         <FileIcon v-else-if="icon" :icon="icon" />
         <span
             class="min-w-0 shrink truncate"

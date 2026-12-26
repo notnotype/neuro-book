@@ -3,7 +3,7 @@
  * 填到一半的内容还在；刷新不保留。纯逻辑加 `shallowRef`，组件只读 `view` 与调方法，Lab 与测试都直接建它。
  *
  * - 一次只有一次连接在途：换一家、返回、再点一次都让旧的作废（`AbortController`），迟到的结果不改界面。已写下的设置留着。
- * - 密钥只在内存里；共用流程报告已经存下后清掉。
+ * - 密钥只在内存里；共用流程报告已经存下后清掉。没接上时留在框里，用户改一处就能再试。
  * - 接好了没有不由这里说：“开始用”只把主力绑上，宿主看快照里主力绑上了才拿掉面板（输出 7 与“时序与寿命”）。
  */
 
@@ -15,6 +15,7 @@ import type {ModelRow, ModelsSnapshot, Template} from "@notnotype/nb-models/cont
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
+import {parseWindow} from "./format";
 import {createModelConnector, guideOf, reusableFor} from "../../shared/contracts";
 import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from "../../shared/contracts";
 
@@ -93,8 +94,10 @@ export interface PanelView {
     readonly count: number;
     readonly failure: ConnectFailureCode | null;
     readonly raw: string | null;
-    /** 接不上时试过的模型 id（“没有这个模型”说的就是它）；没挑到模型就失败时为 null。 */
+    /** 接不上时试过的模型 id（“没有这个模型”“不知道一次能读多少”说的就是它）；没挑到模型就失败时为 null。 */
     readonly failedModel: string | null;
+    /** 失败为 `window` 时，列表里同样缺窗口、可以换来填的模型。 */
+    readonly incomplete: readonly string[];
     readonly connected: ConnectedModel | null;
     /** 选模型页上现在选着的那一个。 */
     readonly chosen: ModelRow | null;
@@ -140,7 +143,7 @@ export interface ConnectPanelOptions {
 
 const emptyDraft = (): KeyDraft => ({key: "", region: null, local: "ollama", url: "", api: null, auth: null, proxy: null, proxyUrl: "", headers: null, modelName: "", modelWindow: "", autoAdd: null});
 const initialView = (): PanelView => ({
-    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null, failedModel: null,
+    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null, failedModel: null, incomplete: [],
     connected: null, chosen: null, binding: false, bindFailed: false, templates: [], recommendedPrice: null,
     current: {api: "openai-completions", apis: ALL_APIS, auth: "default", autoAdd: true, headers: {}}, detect: null,
 });
@@ -199,7 +202,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
     }
 
     /** 换页时收掉上一页的结论：失败说明、进度。 */
-    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null, failedModel: null});
+    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null, failedModel: null, incomplete: []});
 
     async function choose(target: string): Promise<void> {
         cancel();
@@ -250,12 +253,14 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         // 换了本机软件或地区：地址跟着换成那一个的缺省地址（用户改过地址的也换，与定稿一致：选哪个就填哪个的地址）。
         if ((field === "local" || field === "region") && current.target !== null) draft = {...draft, url: defaultUrl(current.target, draft)};
         // 改了输入，上一次的失败说明作废（输出 6）。密钥框里清掉的“已经填过”不变。
+        // 正在补“一次能读多少”时除外：那一格就在失败说明里，刚敲一个字就把它收掉，用户永远填不完。
+        const answering = current.failure === "window" && (field === "modelWindow" || field === "modelName");
         const connection = field === "url" || field === "key" || field === "api" || field === "auth" || field === "headers" || field === "region" || field === "local";
-        patch({draft, ...(current.failure !== null && current.phase === "idle" ? {failure: null, raw: null} : {}), ...(connection && current.detect?.state !== "running" ? {detect: null} : {})});
+        patch({draft, ...(current.failure !== null && current.phase === "idle" && !answering ? {failure: null, raw: null, incomplete: []} : {}), ...(connection && current.detect?.state !== "running" ? {detect: null} : {})});
     }
 
-    /** 现在填的内容换成共用流程的请求；只放改过的项（输出 5）。 */
-    function requestOf(target: string, draft: KeyDraft): ConnectRequest | null {
+    /** 现在填的内容换成共用流程的请求；只放改过的项（输出 5）。`asked` 是失败说明里正在问窗口的那个模型，用户没改名字时填的就是它的。 */
+    function requestOf(target: string, draft: KeyDraft, asked: string | null = null): ConnectRequest | null {
         const template = templateIdOf(target);
         const url = draft.url.trim();
         const patchOf: Record<string, unknown> = {};
@@ -271,8 +276,8 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }
         const name = target === LOCAL_TARGET ? LOCAL_APPS[draft.local].name : target === RELAY_TARGET ? relayName(url) : undefined;
         if (name === null) return null;
-        const window = Number(draft.modelWindow.trim());
-        const modelId = draft.modelName.trim();
+        const window = parseWindow(draft.modelWindow);
+        const modelId = draft.modelName.trim() || (asked ?? "");
         const mine = created.get(target);
         return {
             template,
@@ -281,16 +286,23 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
             ...(draft.region === null ? {} : {region: draft.region}),
             key: draft.key,
             patch: patchOf as ConnectRequest["patch"] & object,
-            ...(modelId === "" ? {} : {model: {id: modelId, ...(Number.isInteger(window) && window > 0 ? {contextWindow: window} : {})}}),
+            ...(modelId !== "" ? {model: {id: modelId, ...(window === null ? {} : {contextWindow: window})}} : window === null ? {} : {assumeWindow: window}),
             prefer: guideOf(template)?.prefer ?? [],
         };
+    }
+
+    /** 中转站与本机：再接时沿用这个面板建过、还在设置里的那一家。 */
+    function remember(target: string, provider: string | null): void {
+        if (target !== LOCAL_TARGET && target !== RELAY_TARGET) return;
+        if (provider === null) created.delete(target);
+        else created.set(target, provider);
     }
 
     async function connect(): Promise<void> {
         const current = view.value;
         if (current.target === null || current.phase !== "idle") return;
         const target = current.target;
-        const request = requestOf(target, current.draft);
+        const request = requestOf(target, current.draft, current.failure === "window" ? current.failedModel : null);
         if (request === null) {
             patch({failure: "address", raw: null});
             return;
@@ -304,10 +316,12 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }});
         if (result === null || mine.signal.aborted) return;
         inflight = null;
-        if (result.provider !== null && (target === LOCAL_TARGET || target === RELAY_TARGET)) created.set(target, result.provider);
+        remember(target, result.provider);
         if (!result.ok) {
-            const keySaved = view.value.keySaved || result.keySaved;
-            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
+            // 密钥不对时框里留着刚贴的那一把，也不写“已经填过”：存着的就是这一把错的。
+            const wrongKey = result.failure === "auth";
+            const keySaved = !wrongKey && (result.provider === null ? false : view.value.keySaved || result.keySaved);
+            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, incomplete: result.incomplete ?? (result.failure === "window" ? current.incomplete : []), keySaved, ...(result.keySaved && !wrongKey ? {draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
         patch({phase: "idle", page: "pick-model", direction: "forward", connected: {provider: result.provider, row: result.model}, chosen: result.model, keySaved: true, draft: {...view.value.draft, key: ""}, bindFailed: false});
@@ -326,17 +340,33 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         inflight = mine;
         patch({detect: {state: "running"}});
         const prepared = await connector.prepare(request, {signal: mine.signal});
-        if (prepared === null || mine.signal.aborted) return;
+        if (prepared === null) return;
+        if (mine.signal.aborted) {
+            if (prepared.ok) await prepared.discard();
+            return;
+        }
         if (!prepared.ok) {
             patch({detect: null, failure: prepared.failure, raw: prepared.raw, ...(prepared.keySaved ? {keySaved: true, draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
-        if (prepared.provider !== null && (current.target === LOCAL_TARGET || current.target === RELAY_TARGET)) created.set(current.target, prepared.provider);
+        const target = current.target;
+        remember(target, prepared.provider);
+        /** 四种格式都不通、或试到一半作废：新建的那一家不留。 */
+        const discard = async (): Promise<void> => {
+            await prepared.discard();
+            const kept = (await snapshot())?.providers.some((provider) => provider.id === prepared.provider) === true;
+            if (!kept && created.get(target) === prepared.provider) created.delete(target);
+        };
         const modelId = current.draft.modelName.trim();
         const result = await remote.detectApi({provider: prepared.provider, ...(modelId === "" ? {} : {model: modelId})});
-        if (mine.signal.aborted) return;
-        inflight = null;
+        if (mine.signal.aborted) {
+            await discard();
+            return;
+        }
         if (!result.ok) {
+            await discard();
+            if (mine.signal.aborted) return;
+            inflight = null;
             patch({detect: {state: "none", reason: result.code}});
             return;
         }
@@ -347,6 +377,9 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }
         const working = result.value.results.find((row) => row.ok);
         if (working === undefined) {
+            await discard();
+            if (mine.signal.aborted) return;
+            inflight = null;
             const first = result.value.results.find((row) => row.api === api) ?? result.value.results[0];
             patch({detect: {state: "none", reason: first === undefined ? "" : first.status === null ? first.code ?? first.message : `${String(first.status)} ${first.message}`.trim()}});
             return;

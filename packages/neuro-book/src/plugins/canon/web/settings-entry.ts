@@ -8,18 +8,23 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import {SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
+import {canonClientKey} from "../shared/contracts";
 import {STORY_TIME_SECTION, STORY_TIME_SECTION_DECLARATION} from "../shared/settings";
+import {createCalendarWorld} from "./calendar-world";
 
 export const canonSettingsEntry = defineEntry({
     id: "settings",
     location: "browser",
-    dependencies: [{key: settingsKey}],
+    dependencies: [{key: settingsKey}, {key: canonClientKey, required: false}],
     activationEvents: [settingsPageEvent(STORY_TIME_SECTION)],
     contributions: [{capability: SETTINGS_PAGES_POINT, id: STORY_TIME_SECTION, declaration: STORY_TIME_SECTION_DECLARATION}],
-    activate: (context) => {
+    activate: async (context) => {
         const settings = context.services.require(settingsKey);
+        // 改历法时要看会影响哪几句话；世界连不上也能改，只是不算影响。
+        const client = await context.services.resolve(canonClientKey);
+        const world = client.status === "resolved" ? createCalendarWorld(client.instance.call) : null;
         return {contributions: {[SETTINGS_PAGES_POINT]: {
-            [STORY_TIME_SECTION]: settingsPage(() => import("./components/settings/StoryTimePage.vue"), () => ({settings})),
+            [STORY_TIME_SECTION]: settingsPage(() => import("./components/settings/StoryTimePage.vue"), () => ({settings, world})),
         }}};
     },
 });

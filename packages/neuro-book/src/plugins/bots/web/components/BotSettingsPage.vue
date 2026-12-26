@@ -34,6 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (event: "open-profile", key: string): void;
+    (event: "leave"): void;
 }>();
 
 const t = useBotsPageText();
@@ -43,7 +44,13 @@ const identity = ref<InstanceType<typeof BotIdentity> | null>(null);
 const keepOneId = `bot-keep-one-${useId()}`;
 
 const items = computed(() => props.model.bots.value.map((bot) => ({id: bot.id, name: bot.name, avatar: props.avatarSource(bot)})));
-const error = computed(() => (props.model.failure.value === null ? null : failureText(props.model.failure.value, t)));
+/** 换岗位没成写在岗位那一行下，别的写在名字下。 */
+const failureOf = (profile: boolean): string | null => {
+    const line = props.model.failure.value;
+    return line === null || (line.action === "profile") !== profile ? null : failureText(line, t);
+};
+const error = computed(() => failureOf(false));
+const profileError = computed(() => failureOf(true));
 const reportApproval = (_subject: string, failure: SettingsPageWriteFailure): void => props.reportWriteFailure(t("main.approvalSubject"), failure);
 
 // ---- 换头像：选文件、调整、导出 ----
@@ -171,14 +178,19 @@ function openProfile(): void {
     if (bot !== null) emit("open-profile", bot.profile);
 }
 
+/** 编辑区、资源管理器在设置窗口后面：东西打开了，窗口就让开。 */
+function leaveIfShown(shown: boolean): void {
+    if (shown) emit("leave");
+}
+
 function openPersona(): void {
     const bot = props.model.current.value;
-    if (bot !== null) void props.memory?.openPersona(bot.id);
+    if (bot !== null) void props.memory?.openPersona(bot.id).then(leaveIfShown);
 }
 
 function revealMemory(): void {
     const bot = props.model.current.value;
-    if (bot !== null) void props.memory?.revealMemory(bot.id);
+    if (bot !== null) void props.memory?.revealMemory(bot.id).then(leaveIfShown);
 }
 </script>
 
@@ -221,7 +233,18 @@ function revealMemory(): void {
                     />
                     <!-- 删除进行中这个 bot 的详情不能编辑（输出 26）：几行整块 inert、淡下去，直到回执与列表跟上。 -->
                     <div class="bot-page__groups" :class="{'is-removing': model.removing.value}" :inert="model.removing.value" :aria-busy="model.removing.value ? 'true' : undefined" data-bot-groups>
-                        <BotMainGroup :profile-label="model.profileLabel.value" :main="model.main.value" :control="model.approvalControl.value ?? undefined" :report="reportApproval" @open-profile="openProfile" @retry="model.retryMain()" />
+                        <BotMainGroup
+                            :profile="model.profile.value"
+                            :profiles="model.profileOptions.value"
+                            :profile-locked="model.profileLocked.value"
+                            :profile-error="profileError"
+                            :main="model.main.value"
+                            :control="model.approvalControl.value ?? undefined"
+                            :report="reportApproval"
+                            @profile="(key) => void model.setProfile(key)"
+                            @open-profile="openProfile"
+                            @retry="model.retryMain()"
+                        />
                         <BotMemoryGroup v-if="memory !== undefined" @open-persona="openPersona" @reveal-memory="revealMemory" />
                     </div>
                     <div class="bot-page__foot">

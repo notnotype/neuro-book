@@ -111,6 +111,53 @@ test("Agent 景：右栏仅展示 Bot 列表且无底部“Bot / 会话”切换
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
 });
 
+test("Agent 景：右栏的几个入口各自切得动，点当前那个不收起舞台；IDE 模式右栏停在哪不受影响，刷新后回到消息视图（输出 48）", async ({page}) => {
+    await open(page);
+    await selectScene(page, "agent");
+    const band = page.locator('[data-rail="auxiliarybar"] [data-tool-band]');
+    const entry = (view: string) => band.locator(`[data-tool-view="${view}"]`);
+    const messages = page.locator("[data-messages-page=bot]");
+    await expect(messages).toBeVisible();
+
+    await entry("nbook.agent.external-chats").click();
+    await expect(page.locator("[data-external-chats]")).toBeVisible();
+    await expect(messages).toBeHidden();
+    await expect(entry("nbook.agent.external-chats")).toHaveAttribute("aria-pressed", "true");
+    // 再点当前这个：舞台还在，不收成一条。
+    await entry("nbook.agent.external-chats").click();
+    await expect(page.locator("[data-external-chats]")).toBeVisible();
+
+    await entry("nbook.agent.session-groups").click();
+    await expect(page.locator("[data-external-chats]")).toBeHidden();
+    await expect(page.locator("[data-session-groups]")).toBeVisible();
+    await expect(messages).toBeHidden();
+
+    await entry("nbook.agent.conversation").click();
+    await expect(page.locator("[data-session-groups]")).toBeHidden();
+    await expect(messages).toBeVisible();
+
+    await entry("nbook.agent.external-chats").click();
+    await expect(page.locator("[data-external-chats]")).toBeVisible();
+    await page.reload();
+    await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
+    await expect(messages).toBeVisible();
+    await expect(page.locator("[data-external-chats]")).toBeHidden();
+});
+
+test("Agent 景：“记忆”就地展开；“在资源管理器里看”把 Bot 的目录显示出来，不报资源管理器没打开", async ({page}) => {
+    await open(page);
+    await selectScene(page, "agent");
+    const toggle = page.locator("[data-messages-tree-toggle]").first();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await page.locator("[data-tree-files-toggle]").click();
+    await page.locator("[data-tree-file=memory]").click();
+    await expect(page.locator("[data-tree-memory-empty]")).toBeVisible();
+    await page.locator("[data-tree-memory-reveal]").click();
+    await expect(page.locator('[data-explorer-row="bots://lyra"]')).toBeVisible();
+    await expect(page.getByText("资源管理器尚未打开")).toHaveCount(0);
+});
+
 test("写作景里用命令打开文件视图：场景画不出它，换到 IDE 模式后可见（输出 48）", async ({page}) => {
     await open(page);
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");

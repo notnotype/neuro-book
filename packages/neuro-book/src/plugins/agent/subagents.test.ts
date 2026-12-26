@@ -500,7 +500,7 @@ describe("远程", () => {
     });
 
     test("输出 21：后代等审批时 tree 带 pending，状态是 waiting；在父会话的窗口里批了子会话接着跑", async () => {
-        const {w, parent} = await open();
+        const {w, parent} = await open({"nbook.agent/approvalMode": "ask"});
         const {client} = await w.window("pending");
         endpoint.scriptFor("改人物卡", {tool: "write", args: {path: "user://a.md", content: "x"}}, "改好了");
         await turn(parent, "派", [adhoc("改人物卡", {async: true}), "好"]);

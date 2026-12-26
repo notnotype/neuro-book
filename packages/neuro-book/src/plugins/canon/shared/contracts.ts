@@ -13,9 +13,10 @@ import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
-import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, PointSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
-import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, PointSchema, ReadPositionSchema, StatementSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, LineSummary, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, PreviewTime, PreviewWhen, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, TimelineRow, TimeProblems, TimeRepairRow, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
+import type {Calendar, DayOne, FuzzyTable} from "@notnotype/nb-time";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
@@ -63,6 +64,21 @@ export const CANON_BUDGET_BYTES = RPC_MAX_MESSAGE_BYTES - 64 * 1024;
  * 只管长度，不管结构：一个字一段这类极端的写法，不到这个长度结果就超预算，照 `too-large` 回。
  */
 export const RENDER_SOURCE_MAX = 50_000;
+
+/** `time` 查 `calendar` 的回答：完整的历法、第 1 天、词表与它们从哪来（time.md 输出 8）。 */
+export interface CalendarAnswer {
+    readonly calendar: Calendar;
+    readonly dayOne?: DayOne;
+    readonly words: FuzzyTable["words"];
+    readonly approx: FuzzyTable["approx"];
+    /** 作品设置里的；设置里的不合法、接着用上一份的；作品没设、用内置公历的。 */
+    readonly source: "settings" | "previous" | "builtin";
+}
+
+/** 时间的回答按查询分好几种，合同里不逐种写类型；只要历法的调用方用它认出来，别的回答给 null。 */
+export function calendarAnswerOf(answer: Readonly<Record<string, unknown>>): CalendarAnswer | null {
+    return answer.kind === "calendar" && answer.calendar !== undefined ? (answer as unknown as CalendarAnswer) : null;
+}
 
 /** 远程调用原样的结果：业务失败的码是 `canon`、详情是 nb-canon 的失败对象；别的码是路由层的失败。 */
 export type RemoteRaw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown; readonly cause?: unknown};
@@ -242,6 +258,19 @@ const methods = {
         effect: "read",
         errors,
     },
+    /** 整条线的时间（canon.time 输出 21）：每一拍的起止、第几天、岁数与涉及的待处理；整条线的待处理只在第一页给。带视图令牌拒绝。 */
+    timeline: {
+        input: Type.Object({line: Type.Optional(Type.String()), mode: Type.Optional(Mode), who: Type.Optional(Type.Array(Type.String(), {maxItems: 20})), cursor: Cursor, limit: Limit, view: View}),
+        output: Out,
+        effect: "read",
+        errors,
+    },
+    /** 某一拍的说法换成 `when` 会落在哪、多出与消失哪些时间待处理（canon.time 输出 22）；不写世界。 */
+    previewWhen: {input: Type.Object({change: Type.String(), when: Type.Array(StatementSchema, {maxItems: 50}), line: Type.Optional(Type.String()), mode: Type.Optional(Mode), view: View}), output: Out, effect: "read", errors},
+    /** 几条说法各自改成多少能解开打架（canon.time 输出 23）。 */
+    timeRepairs: {input: Type.Object({statements: Type.Array(Type.String(), {maxItems: 50}), line: Type.Optional(Type.String()), mode: Type.Optional(Mode), view: View}), output: Out, effect: "read", errors},
+    /** 换一份历法、词表与第 1 天会怎样（canon.time 输出 24）：三项都按作品设置里的写法给，缺省或 null 是没填；不保存。 */
+    previewTime: {input: Type.Object({calendar: Type.Optional(Type.Unknown()), fuzzy: Type.Optional(Type.Unknown()), dayOne: Type.Optional(Type.Unknown()), mode: Type.Optional(Mode), view: View}), output: Out, effect: "read", errors},
     presence: {
         input: Type.Object({person: Type.String(), filter: Type.Optional(Type.Object({from: Type.Optional(ChapterOrPoint), to: Type.Optional(ChapterOrPoint), mode: Type.Optional(Mode), line: Type.Optional(Type.String())}, {additionalProperties: false})), cursor: Cursor, limit: Limit, view: View}),
         output: Out,
@@ -357,7 +386,7 @@ const events = {
     /** 宿主通知某一章（或全部）的正文变了，版本不变（输出 25）。 */
     textChanged: {filter: Type.Object({}), payload: Type.Object({chapter: Type.Optional(Type.String())})},
     /** 章表或登记的类型变了，版本不变（输出 34）。 */
-    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("records"), Type.Literal("tags")])})},
+    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("records"), Type.Literal("tags"), Type.Literal("time")])})},
     /**
      * 独占的租约订阅（输出 10）：申请到令牌的调用方订阅它；订阅结束（连接断开、调用方实例失效、退订）即结束独占。
      * 推一次 `held`，独占结束时推 `ended`。
@@ -527,7 +556,11 @@ export interface CanonOutputs {
     readonly object: {readonly version: number; readonly object: unknown; readonly chapter?: string};
     /** 读取位置换算出的点（存得下的写法：线与缺省相同时省略）。 */
     readonly pointAt: ReadStamp & {readonly point: Point};
-    readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: boolean; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
+    readonly lines: {readonly version: number; readonly lines: readonly (LineSummary & {readonly built: boolean; readonly resident: boolean})[]};
+    readonly timeline: Page<TimelineRow> & {readonly line: string; readonly total: number; readonly problems?: TimeProblems};
+    readonly previewWhen: ReadStamp & PreviewWhen;
+    readonly timeRepairs: ReadStamp & {readonly items: readonly TimeRepairRow[]};
+    readonly previewTime: ReadStamp & PreviewTime;
     /** 写入请求的预览；还原请求的预览另给需要的作者授权（宿主照它签发）。 */
     readonly preview: {
         readonly revision: Revision;
@@ -567,8 +600,8 @@ export type CanonEvent =
     | {readonly kind: "exclusive"; readonly holder: string | null}
     | {readonly kind: "reduced"}
     | {readonly kind: "textChanged"; readonly chapter?: string}
-    /** 章表、登记的类型、插件诊断的登记或标注种类变了，世界版本没动：重读依赖它们的读取（输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"}
+    /** 章表、登记的类型、插件诊断的登记、标注种类或时间的设置变了，世界版本没动：重读依赖它们的读取（输出 34）。 */
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags" | "time"}
     /** 同一项目代次内重连后订阅已重建：中间可能漏了事件，先读一次 `status` 拿当前版本再重读（Spec project“时序与寿命”）。 */
     | {readonly kind: "resync"}
     /** 订阅被提供方结束（项目实例停止、链路关闭）；之后不再有事件。调用方自己 `release` 时不发。 */

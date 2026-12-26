@@ -23,7 +23,7 @@ import type {DeepReadonly, LayerInspection, SettingDefinition, SettingInspection
 
 import {settingsKey} from "./contracts";
 import {canonical, effectiveOf, supersedes, writeProblem} from "./layers";
-import type {AcceptedSetting, DeclaredSetting, LayerEdit, LayerSnapshot, LayerTextPosition, LayerTextProblem, LayerWriteResult} from "./layers";
+import type {AcceptedSetting, DeclaredSetting, KeyedEdit, LayerEdit, LayerSnapshot, LayerTextPosition, LayerTextProblem, LayerWriteResult} from "./layers";
 
 export type LinkSubscribe =
     | {readonly ok: true; release(): void}
@@ -36,6 +36,8 @@ export interface LayerLink {
     subscribe(onSnapshot: (snapshot: LayerSnapshot) => void, onEnd: (reason: string, retry: boolean) => void): Promise<LinkSubscribe>;
     /** 以调用方的身份写；成功带回写后的层快照。 */
     write(consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<LayerWriteResult>;
+    /** 同上，几项一起：要么全写、要么都不写。 */
+    writeAll(consumer: ConsumerIdentity, edits: readonly KeyedEdit[]): Promise<LayerWriteResult>;
 }
 
 export interface SettingsInstanceOptions {
@@ -256,11 +258,23 @@ export function createSettingsInstance(options: SettingsInstanceOptions): Settin
                 const problem = writeProblem(consumer.plugin, setting.key, declared, requested, layer);
                 if (problem !== null) return {ok: false, ...problem};
                 const link = options.layers[layer];
-                if (link === undefined) return {ok: false, code: layer === "project" ? "no-project" : "unavailable", detail: layer === "project" ? "This instance has no project layer" : "This instance has no user layer"};
-                // 先复制一份：排队与传输期间调用方再改原对象不影响这次写入。
-                const expect = update.expect === undefined ? undefined : update.expect.value === undefined ? {present: false as const} : {present: true as const, value: structuredClone(update.expect.value)};
-                const edit: LayerEdit = {...(value === undefined ? {kind: "delete" as const} : {kind: "set" as const, value: structuredClone(value)}), ...(expect === undefined ? {} : {expect})};
-                const result = await link.write(consumer, setting.key, edit);
+                if (link === undefined) return noLayer(layer);
+                const result = await link.write(consumer, setting.key, editOf(value, update.expect));
+                if (!result.ok) return result;
+                apply(layer, result.snapshot);
+                return {ok: true};
+            },
+            updateAll: async (changes, {layer}): Promise<SettingWriteResult> => {
+                if (closed) return {ok: false, code: "unavailable", detail: "The settings service has stopped"};
+                const edits = changes.map(({setting, value, expect}) => ({key: setting.key, edit: editOf(value, expect)}));
+                for (const {key, edit} of edits) {
+                    const problem = writeProblem(consumer.plugin, key, options.declarations.get(key), edit, layer);
+                    if (problem !== null) return {ok: false, ...problem};
+                }
+                if (edits.length === 0) return {ok: true};
+                const link = options.layers[layer];
+                if (link === undefined) return noLayer(layer);
+                const result = await link.writeAll(consumer, edits);
                 if (!result.ok) return result;
                 apply(layer, result.snapshot);
                 return {ok: true};
@@ -314,6 +328,16 @@ export function createSettingsInstance(options: SettingsInstanceOptions): Settin
             resolveReady();
         },
     };
+}
+
+/** 调用方给的值与期望换成一次写入；先复制一份：排队与传输期间调用方再改原对象不影响这次写入。 */
+function editOf(value: unknown, expected: {readonly value: unknown} | undefined): LayerEdit {
+    const expect = expected === undefined ? {} : {expect: expected.value === undefined ? {present: false as const} : {present: true as const, value: structuredClone(expected.value)}};
+    return value === undefined ? {kind: "delete", ...expect} : {kind: "set", value: structuredClone(value), ...expect};
+}
+
+function noLayer(layer: SettingLayer): SettingWriteResult {
+    return layer === "project" ? {ok: false, code: "no-project", detail: "This instance has no project layer"} : {ok: false, code: "unavailable", detail: "This instance has no user layer"};
 }
 
 /** 按调用方交出配置服务：每个调用方一个门面，门面随调用方入口的这一代释放。 */

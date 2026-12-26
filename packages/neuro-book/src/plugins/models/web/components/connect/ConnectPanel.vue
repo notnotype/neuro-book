@@ -28,7 +28,9 @@ const props = withDefaults(defineProps<{
     leavable?: boolean;
     /** 别的接法里的“ChatGPT 账号”：宿主接得住 `sign-in` 时给，`added` 是已经添加过；为 null 时那一行停用。 */
     chatgpt?: {readonly added: boolean} | null;
-}>(), {inline: false, leavable: true, chatgpt: null});
+    /** 打开设置里的“服务商与模型”；填密钥页据此给一个去处。放在设置里（`inline`）时不给。 */
+    openSettings?: () => void;
+}>(), {inline: false, leavable: true, chatgpt: null, openSettings: undefined});
 const emit = defineEmits<{
     (e: "leave"): void;
     /** 点了“ChatGPT 账号”：登录不在面板里做，交给宿主。 */
@@ -109,7 +111,7 @@ watch(() => view.value.page, async (page) => {
                     <PickProvider v-if="view.page === 'pick'" :templates="view.templates" :recommended-price="view.recommendedPrice" @choose="panel.choose($event)" @others="panel.go('all')" />
                     <ModelQuestions v-else-if="view.page === 'ask'" :recommended-price="view.recommendedPrice" />
                     <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" :chatgpt="chatgpt" @choose="(id) => id === CHATGPT_TARGET ? emit('sign-in') : panel.choose(id)" />
-                    <ProviderKeyForm v-else-if="view.page === 'key'" ref="keyForm" :panel="panel" :name="targetName" />
+                    <ProviderKeyForm v-else-if="view.page === 'key'" ref="keyForm" :panel="panel" :name="targetName" :open-settings="inline ? undefined : openSettings" />
                     <PickModel v-else-if="view.page === 'pick-model'" :panel="panel" />
                     <AllModelsList v-else :panel="panel" />
                 </div>
@@ -273,6 +275,10 @@ watch(() => view.value.page, async (page) => {
     color: var(--text-main);
     outline: none;
     transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+.connect-panel .connect-field::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
 }
 .connect-panel .connect-field:focus-visible {
     box-shadow: inset 0 0 0 1.5px var(--accent-main);

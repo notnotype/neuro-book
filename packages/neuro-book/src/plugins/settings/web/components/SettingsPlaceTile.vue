@@ -54,10 +54,6 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
                 <rect class="a" x="4.8" y="6.2" width="14.4" height="11.6" rx="2.6" />
                 <path class="cs" d="M8.1 10l2.3 2-2.3 2M12.3 14.4h3.4" stroke-width="1.35" stroke-linejoin="round" />
             </template>
-            <template v-else-if="place === 'ask'">
-                <path class="as" d="M8.5 12.6V8.2M11 12V6M13.5 12V6.5M16 12.6V8.6M8.6 16.6 5.9 13.1" stroke-width="1.95" />
-                <path class="a" d="M7.52 11.8h9.46v2.5c0 3-2 5-4.9 5-2 0-3.4-.8-4.4-2.5l-.6-1.1z" />
-            </template>
             <template v-else-if="place === 'network'">
                 <circle class="a" cx="12" cy="12" r="6.9" />
                 <ellipse class="cs" cx="12" cy="12" rx="3" ry="7" stroke-width="1.15" />
@@ -107,7 +103,6 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
 .settings-place-tile[data-place="bots"] { --settings-tile: var(--settings-tile-bots); }
 .settings-place-tile[data-place="skills"] { --settings-tile: var(--settings-tile-skills); }
 .settings-place-tile[data-place="external"] { --settings-tile: var(--settings-tile-external); }
-.settings-place-tile[data-place="ask"] { --settings-tile: var(--settings-tile-ask); }
 .settings-place-tile[data-place="network"] { --settings-tile: var(--settings-tile-network); }
 .settings-place-tile[data-place="privacy"] { --settings-tile: var(--settings-tile-privacy); }
 .settings-place-tile[data-place="plugins"] { --settings-tile: var(--settings-tile-plugins); }

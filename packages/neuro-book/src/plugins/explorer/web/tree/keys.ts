@@ -36,12 +36,14 @@ export function treeKey(rows: ReadonlyArray<Row>, selection: Selection, key: Tre
         return NONE;
     }
     const focused = selection.focus === null ? null : rows.find((row) => row.id === selection.focus) ?? null;
+    // 焦点在“子会话”分组上时选择还是别处的那几行：文件动作不能作用到看不出来的对象上。
+    if (focused?.kind === "session-group" && key.key !== "Enter" && key.key !== "Escape") return NONE;
     switch (key.key) {
         case "Enter": {
             // Ctrl/Meta+Enter：在侧边打开选中项（命令作用于选择）。
             if (key.toggle) return key.shift || focused?.kind !== "entry" || focused.opens === null ? NONE : {kind: "command", id: OPEN_TO_SIDE_COMMAND};
             if (focused?.kind === "entry" && focused.opens !== null) return {kind: "open", address: focused.opens};
-            if (focused?.kind === "entry" && focused.expandable) return {kind: focused.expanded ? "collapse" : "expand", id: focused.id};
+            if ((focused?.kind === "entry" || focused?.kind === "session-group") && focused.expandable) return {kind: focused.expanded ? "collapse" : "expand", id: focused.id};
             return NONE;
         }
         case "F2":

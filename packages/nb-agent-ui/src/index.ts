@@ -2,13 +2,14 @@
  * nb-agent-ui 的核心入口：视图合同（ctx、services、action）、注册表、界面文字的引用与宿主注入组件的形状，都是纯 TS，不依赖
  * Vue 与 DOM。本包的目录在 `./locales` 子路径。行为合同是 docs/specs/ui/agent-conversation-view.md；渲染层在 `@notnotype/nb-agent-ui/vue`。
  *
- * 分轮、摘要等纯逻辑只给渲染层用，不导出；宿主起步用的 `createAgentContext`、输入框动作与 harness 适配器在这里。
+ * 分轮、摘要等纯逻辑只给渲染层用，不导出（只有 `startsTurnGroup` 例外：宿主只给一部分历史时按它选起点）；宿主起步用的
+ * `createAgentContext`、输入框动作与 harness 适配器在这里。
  */
 
 // 公开类型逐个列出：新增类型默认是包内的，要给宿主用时在这里加一行。
 export type {
     AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentViewMode, AssistantMessageStatus,
-    AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
+    AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesMemoryList, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
     SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, ComposerModeView, ComposerRoleView, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorMessageView, HistoryView,
     DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
     PendingModeSwitchView, RunSpanView,
@@ -37,6 +38,7 @@ export {formatListTime, markdownPreviewLine, retrySeconds} from "./format";
 export {causeLine, causeName, causePhrase, modelErrorText} from "./cause";
 export {errorResumeState, FIX_CODES, NO_CONTINUE_CODES} from "./continue-codes";
 export type {AgentTextKey} from "./text";
+export {startsTurnGroup} from "./conversation-turns";
 export {acceptSubmission, applyComposerAction, nextMode} from "./composer-actions";
 export {createAgentContext} from "./context";
 export {BUILTIN_STATUS_ITEMS, collapsedItems, moveStatusItem, resolveStatusLine, shiftStatusItem, statusLineCatalog, toggleStatusItem} from "./status-line";

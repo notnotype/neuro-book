@@ -9,7 +9,7 @@ import type BotStrip from "nbook/plugins/bots/web/components/BotStrip.vue";
 import type NewBotDialog from "nbook/plugins/bots/web/components/NewBotDialog.vue";
 
 import {withBotsPageText} from "./bots-text";
-import {BUILTIN_PRESETS, SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePresetAvatar} from "./samples";
+import {BUILTIN_PRESETS, SAMPLE_BOTS, SAMPLE_PRESETS, SAMPLE_PROFILES, sampleAvatar, samplePresetAvatar} from "./samples";
 
 /**
  * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18、26）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
@@ -18,6 +18,7 @@ import {BUILTIN_PRESETS, SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePreset
 const stripItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
 const LONG_NAME = "一个名字很长很长的 bot，长到一格放不下";
 /** 多个预设：两个同名的来自不同插件，要写来源区分。 */
+const ROLE = {profile: "nbook.bots.companion", profiles: SAMPLE_PROFILES, profileLocked: false, profileError: null};
 const MANY_PRESETS = [...SAMPLE_PRESETS, {id: "acme.bots.lyra", name: "星璃", plugin: "acme.bots"}, {id: "acme.bots.vega", name: "织女", plugin: "acme.bots"}];
 const identity = (extra: Partial<InstanceType<typeof BotIdentity>["$props"]> = {}) => ({
     name: "星璃", storedName: "星璃", avatar: sampleAvatar(SAMPLE_BOTS[0]!), avatarState: "custom" as const, canReset: true, error: null, ...extra,
@@ -33,6 +34,7 @@ export const fixtures: LabFixture[] = [
             {id: "project-english", label: "作品窗口、英文界面"},
             {id: "uploading", label: "换头像：写入中"},
             {id: "name-failed", label: "改名失败：原因一行"},
+            {id: "profile-busy", label: "换岗位没成：原因一行"},
             {id: "main-loading", label: "主对话还在打开"},
             {id: "main-failed", label: "主对话打不开：原因与重试"},
             {id: "loading", label: "读取中"},
@@ -123,15 +125,17 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof BotMainGroup>({
         component: "BotMainGroup",
         scenes: [
-            {id: "ready", label: "取到：岗位与审批模式", input: {props: {profileLabel: "星璃", main: {state: "ready", sessionId: "bot-lyra"}}}},
-            {id: "loading", label: "主对话还在打开：占位", input: {props: {profileLabel: "星璃", main: {state: "loading"}}}},
-            {id: "failed", label: "打不开：原因与重试；岗位解析不到时写 key", input: {props: {profileLabel: "nbook.bots.companion", main: {state: "failed", code: "session-busy"}}}},
-            {id: "unavailable-english", label: "审批模式控件不可用、英文界面", input: {props: {profileLabel: "Companion", main: {state: "failed", code: "control-unavailable"}}}},
-            {id: "bot-unavailable", label: "bot 不能用：缺工具的原因与重试", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
-            {id: "bot-unavailable-english", label: "bot 不能用、英文界面：最长的缺工具原因", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
+            {id: "ready", label: "取到：岗位与审批模式", input: {props: {...ROLE, main: {state: "ready", sessionId: "bot-lyra"}}}},
+            {id: "roles-loading", label: "岗位目录还没取到", input: {props: {...ROLE, profiles: null, main: {state: "loading"}}}},
+            {id: "role-failed", label: "岗位没有换：原因一行", input: {props: {...ROLE, profileError: "岗位没有换：有一场聊天正在回复或等你处理，等它停下再换", main: {state: "ready", sessionId: "bot-lyra"}}}},
+            {id: "loading", label: "主对话还在打开：占位", input: {props: {...ROLE, main: {state: "loading"}}}},
+            {id: "failed", label: "打不开：原因与重试；岗位解析不到时写 key", input: {props: {...ROLE, profile: "user.gone", profiles: [{key: "user.gone", name: "user.gone", description: "", selectable: false}, ...SAMPLE_PROFILES], main: {state: "failed", code: "session-busy"}}}},
+            {id: "unavailable-english", label: "审批模式控件不可用、英文界面", input: {props: {...ROLE, main: {state: "failed", code: "control-unavailable"}}}},
+            {id: "bot-unavailable", label: "bot 不能用：缺工具的原因与重试", input: {props: {...ROLE, main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
+            {id: "bot-unavailable-english", label: "bot 不能用、英文界面：最长的缺工具原因", input: {props: {...ROLE, main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof BotMainGroup>((await import("nbook/plugins/bots/web/components/BotMainGroup.vue")).default, {
-            events: ["open-profile", "retry"],
+            events: ["profile", "open-profile", "retry"],
             class: "w-full",
             runtimeProps: {control: (await import("./LabApprovalControl.vue")).default, report: () => undefined},
         })),

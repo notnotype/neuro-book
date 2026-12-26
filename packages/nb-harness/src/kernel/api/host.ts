@@ -296,6 +296,11 @@ export interface SessionQueries {
     rewindTargets(): Promise<RewindTarget[]>;
     /** 从根到 `leaf`（缺省当前叶子）的路径上的事件。 */
     path(args?: {leaf?: string | null}): Promise<LogEvent[]>;
+    /**
+     * 从指定叶子向根读至多 `limit` 条（默认 128、最多 2000），事件按路径正序返回。`next` 是下一页的叶子；null 表示到根。
+     * 先定页再出站过滤，整页不可见时仍推进 `next`。叶子不存在或不是本会话的 path 节点时返回 null。
+     */
+    pathPage(args?: {leaf?: string | null; limit?: number}): Promise<{events: LogEvent[]; next: string | null} | null>;
     /** 按 seq 分页读整棵树的结构，不读事件全文。 */
     treeNodes(args?: {afterSeq?: number; limit?: number}): Promise<{nodes: TreeNode[]; more: boolean; through: number}>;
     branchPoints(): Promise<BranchPoint[]>;

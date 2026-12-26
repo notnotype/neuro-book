@@ -29,7 +29,7 @@ import {createBotMemoryActions} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
 import {botsPage} from "./page-host";
 import {createBotSettingsModel} from "./settings-page";
-import type {AvatarWriteResult, CreateResult, FailureLine, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
+import type {AvatarWriteResult, CreateResult, FailureLine, PresetsResult, ProfileOption, RemoveResult, RenameOutcome, SetProfileOutcome} from "./settings-page";
 import type {BotsStore, EnsureResult, ListState} from "./store";
 import {botsCatalogs} from "./text";
 
@@ -49,7 +49,15 @@ const FakeControl: Component = defineComponent({
     setup: (props) => () => h("button", {"data-fake-control": props.sessionId, onClick: () => (props.report as (subject: string, failure: {reason: string}) => void)("审批模式", {reason: "写不进去"})}, props.sessionId),
 });
 
+/** 岗位目录：两个能选的、一个不给人选的。 */
+const PROFILES: readonly ProfileOption[] = [
+    {key: "nbook.bots.companion", name: "星璃", description: "陪你写书", selectable: true},
+    {key: "nbook.bots.general", name: "助手", description: "什么都能帮一点", selectable: true},
+    {key: "nbook.agent.adhoc", name: "临时岗位", description: "", selectable: false},
+];
+
 interface Options {
+    readonly setProfile?: (profile: string) => Promise<SetProfileOutcome>;
     readonly items?: readonly BotItem[];
     readonly list?: ListState;
     readonly ensure?: (botId: string) => Promise<EnsureResult>;
@@ -72,7 +80,7 @@ function show(options: Options = {}) {
     text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃", {avatar: {version: "v2", custom: true}}), bot("nova", "诺娃", {profile: "user.night-shift"})]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], uploadTargets: [] as string[], reports: [] as Array<[string, {reason: string}]>, presets: 0, creates: [] as Array<[string, string]>, removes: [] as string[], notices: [] as Array<[string, FailureLine]>};
+    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, switches: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], uploadTargets: [] as string[], reports: [] as Array<[string, {reason: string}]>, presets: 0, creates: [] as Array<[string, string]>, removes: [] as string[], notices: [] as Array<[string, FailureLine]>};
     const model = createBotSettingsModel({
         items,
         listState,
@@ -96,7 +104,12 @@ function show(options: Options = {}) {
             calls.resets.push(botId);
             return options.write?.() ?? {ok: true, avatar: {version: "v1", custom: false}};
         },
-        profileNames: async () => new Map([["nbook.bots.companion", "星璃"]]),
+        profiles: async () => PROFILES,
+        onProfilesChanged: () => () => undefined,
+        setProfile: async (botId, profile) => {
+            calls.switches.push([botId, profile]);
+            return options.setProfile?.(profile) ?? {ok: true};
+        },
         approvalControl: async () => (options.control === undefined ? FakeControl : options.control),
         report: () => undefined,
         presets: async () => {
@@ -398,6 +411,35 @@ describe("主对话（输出 17）", () => {
         expect(page.wrapper.emitted("open-profile")).toEqual([["nbook.bots.companion"]]);
         row("nova").click();
         await waitUntil("解析不到时写 key", () => q("[data-bot-profile]")?.textContent?.includes("user.night-shift") === true);
+    });
+
+    it("换岗位：下拉里只有能选的；选一个就换，没成时原因写在这一行下、名字下面不写，下拉回到原来的", async () => {
+        let answer: SetProfileOutcome = {ok: true};
+        const page = show({setProfile: async () => answer});
+        const select = () => q("[data-bot-profile-select]")!;
+        await waitUntil("岗位名", () => select().textContent?.includes("星璃") === true);
+        expect(q("[data-bot-profile]")?.textContent).toContain("陪你写书");
+        const pick = async (name: string) => {
+            select().dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+            await waitUntil("列表", () => document.querySelector("[role='option']") !== null);
+            const options = [...document.querySelectorAll<HTMLElement>("[role='option']")];
+            expect(options.map((option) => option.textContent?.trim())).toEqual(["星璃", "助手"]);
+            const target = options.find((option) => option.textContent?.includes(name))!;
+            target.focus();
+            target.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+            await flushPromises();
+        };
+        await pick("助手");
+        await waitUntil("换成助手", () => select().textContent?.includes("助手") === true);
+        expect(page.calls.switches).toEqual([["lyra", "nbook.bots.general"]]);
+        expect(q("[data-bot-profile] [data-settings-action-status]")?.textContent?.trim() ?? "").toBe("");
+        await waitUntil("列表收起", () => document.querySelector("[role='option']") === null);
+
+        answer = {ok: false, failure: {code: "busy"}};
+        await pick("星璃");
+        await waitUntil("写出原因", () => q("[data-bot-profile] [data-settings-action-status]")?.textContent?.includes("岗位没有换：有一场聊天正在回复") === true);
+        expect(select().textContent).toContain("助手");
+        expect(errorLine()).toBe("");
     });
 
     it("取主对话的过程中：审批模式一行是占位（role=status、aria-busy），里面没有任何可操作的控件；取到后换成控件", async () => {
@@ -777,7 +819,7 @@ describe("人设与记忆（输出 18）", () => {
 
     it("“改人设”执行 nbook.editor.open 以正式标签打开 bots://<id>/persona.md；“在目录里看”执行 nbook.files.reveal 定位并展开 bots://<id>；换选中后对着新的 bot", async () => {
         const world = memoryWorld();
-        show({memory: world.actions});
+        const page = show({memory: world.actions});
         await waitUntil("这一组", () => group() !== null);
         expect(group()?.textContent).toContain("人设与记忆");
         const openButton = q<HTMLButtonElement>("[data-bot-open-persona]")!;
@@ -791,6 +833,8 @@ describe("人设与记忆（输出 18）", () => {
         revealButton.click();
         await waitUntil("显示记忆", () => world.calls.length === 2);
         expect(world.calls[1]).toEqual(["nbook.files.reveal", {address: "bots://lyra", expand: true}]);
+        // 东西在设置窗口后面打开：每次做成都请窗口让开。
+        await waitUntil("两次都让开", () => page.wrapper.emitted("leave")?.length === 2);
 
         row("nova").click();
         await nextTick();
@@ -871,7 +915,7 @@ function mountHost(items: readonly BotItem[], extra: {readonly remove?: (botId: 
             return {ok: true, name};
         },
         http: {upload: async () => ({ok: true, avatar: null}), reset: async () => ({ok: true, avatar: null})},
-        profileNames: async () => new Map([["nbook.bots.companion", "星璃"]]),
+        profiles: async () => PROFILES, onProfilesChanged: () => () => undefined, setProfile: async () => ({ok: true}),
         approvalControl: async () => FakeControl,
         openProfile: () => undefined,
         report: (code) => void extra.reports?.push(code),

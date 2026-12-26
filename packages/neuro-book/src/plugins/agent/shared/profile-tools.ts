@@ -6,8 +6,13 @@
  * `added`、`removed` 在对象之后套用。
  */
 
-/** 新建用户级 Profile 时的名字（contributions.md 输出 18）；手写的文件名不受它限制。 */
-export const USER_PROFILE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** 新建岗位时名字的上限，按码点数（contributions.md 输出 18）。 */
+export const PROFILE_TITLE_MAX = 40;
+/** 新建岗位时填的名字：去掉首尾空白后交回；空的、太长、有换行这类控制字符时交回 null。 */
+export function profileTitle(raw: string): string | null {
+    const title = raw.trim();
+    return title === "" || [...title].length > PROFILE_TITLE_MAX || /\p{Cc}/u.test(title) ? null : title;
+}
 const USER_PROFILE_PREFIX = "user.";
 
 /** 用户级 Profile 入口文件的资源地址：文件名就是 key 去掉前缀。 */

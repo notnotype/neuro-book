@@ -636,7 +636,9 @@ test("多行标签：现场打开后普通标签接在固定标签后面、一�
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
 
-    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。
+    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。先回到宽窗口：窄的时候下一行贴着标签区的下沿，停在那里会自动滚动。
+    await page.setViewportSize({width: 1440, height: 560});
+    await expect.poll(rows).toBe(wideRows);
     const normal = strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]");
     const order = () => strip.locator("[data-tab-row=\"normal\"] [data-editor-tab-label]").allTextContents();
     const targets = await normal.evaluateAll((nodes) => {
@@ -657,6 +659,7 @@ test("多行标签：现场打开后普通标签接在固定标签后面、一�
         const after = await order();
         return after.indexOf(dragged ?? "") - after.indexOf(target ?? "");
     }).toBe(1);
+    await page.setViewportSize({width: 1000, height: 560});
 
     for (let index = 0; index < 3; index += 1) {
         const count = await page.locator("[data-editor-group]").count();

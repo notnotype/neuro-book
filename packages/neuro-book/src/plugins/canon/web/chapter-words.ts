@@ -28,13 +28,26 @@ export type WordCount = ChapterWordCount;
 /** 同时在读的文件数上限：一本书几百章，不一口气全发出去。 */
 const CONCURRENCY = 4;
 
+/**
+ * 读到的字数至多这么久交出一次（毫秒）。几百章陆续读到时，每一章都交出去的话，订阅的界面（章节目录、编排页的节奏带）要跟着重算几百遍，
+ * 主线程一直腾不出来。隔了这么久没交过时，新的一章立刻交出：改完一章保存，字数不等。
+ */
+export const PUBLISH_INTERVAL_MS = 150;
+
 export interface ChapterWordsOptions {
     readonly files: Pick<FilesService, "list" | "read" | "watch">;
     readonly dialects: DialectTable;
+    /** 过一段时间后跑一次，返回取消；测试注入，缺省是 `setTimeout`。 */
+    readonly after?: (run: () => void, ms: number) => () => void;
 }
 
+const afterTimeout = (run: () => void, ms: number): (() => void) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+};
+
 export interface ChapterWords {
-    /** 按章 id；没有这一项就是还没读过（读着或不在 `want` 里）。 */
+    /** 按章 id；没有这一项就是还没读过（读着或不在 `want` 里），或刚读到、还没到交出的时候（至多晚 `PUBLISH_INTERVAL_MS`）。 */
     readonly counts: Readonly<ShallowRef<ReadonlyMap<string, WordCount>>>;
     /** 要字数的章，按先读的次序；替换同一个 `owner` 上一次给的，几个调用方的合在一起读。没缓存的开始读。 */
     want(chapters: readonly string[], owner?: string): void;
@@ -51,7 +64,14 @@ function binderEntry(path: string): string | null {
 }
 
 export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
+    const after = options.after ?? afterTimeout;
     const counts = shallowRef<ReadonlyMap<string, WordCount>>(new Map());
+    /** 最新的结果，自己判断读没读过都看它；`counts` 是交给界面的那一份，合批跟上。 */
+    const latest = new Map<string, WordCount>();
+    /** `latest` 有还没交出的改动。 */
+    let dirty = false;
+    /** 刚交出过、间隔还没过：取消它的计时。 */
+    let cooling: (() => void) | null = null;
     const wantedBy = new Map<string, readonly string[]>();
     let wanted: ReadonlySet<string> = new Set();
     /** 在读的章与读它的那一次：读的途中文件又变了，旧的那次作废（结果回来时对不上）。 */
@@ -64,10 +84,25 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
     let disposed = false;
 
     const put = (chapter: string, count: WordCount | null): void => {
-        const next = new Map(counts.value);
-        if (count === null) next.delete(chapter);
-        else next.set(chapter, count);
-        counts.value = next;
+        const before = latest.get(chapter);
+        if (count === null) {
+            if (!latest.delete(chapter)) return;
+        } else {
+            latest.set(chapter, count);
+            if (before !== undefined && before.kind === count.kind && (count.kind !== "ready" || before.kind !== "ready" || before.words === count.words)) return;
+        }
+        dirty = true;
+        if (cooling === null) publish();
+    };
+
+    const publish = (): void => {
+        if (!dirty) return;
+        dirty = false;
+        counts.value = new Map(latest);
+        cooling = after(() => {
+            cooling = null;
+            publish();
+        }, PUBLISH_INTERVAL_MS);
     };
 
     const directory = (): Promise<readonly string[] | null> => {
@@ -99,7 +134,7 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
         if (disposed) return;
         for (const chapter of wanted) {
             if (running >= CONCURRENCY) return;
-            if (inflight.has(chapter) || (counts.value.has(chapter) && !stale.has(chapter))) continue;
+            if (inflight.has(chapter) || (latest.has(chapter) && !stale.has(chapter))) continue;
             const ticket = ++sequence;
             inflight.set(chapter, ticket);
             stale.delete(chapter);
@@ -120,20 +155,20 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
      * 存在，见 Files 合同的变更消息），所以没读到过字数的章变了，目录列表也作废：新文件可能就是它。
      */
     const touch = (chapter: string): void => {
-        if (counts.value.get(chapter)?.kind !== "ready") names = null;
+        if (latest.get(chapter)?.kind !== "ready") names = null;
         inflight.delete(chapter);
         if (wanted.has(chapter)) {
             stale.add(chapter);
         } else {
             stale.delete(chapter);
-            if (counts.value.has(chapter)) put(chapter, null);
+            put(chapter, null);
         }
     };
 
     /** 目录结构变了（增删改名）或可能漏了事件：目录列表作废，读不出来的再试，读到的核对一遍。 */
     const touchAll = (): void => {
         names = null;
-        for (const [chapter, count] of counts.value) {
+        for (const [chapter, count] of [...latest]) {
             if (count.kind === "unavailable") {
                 if (wanted.has(chapter)) stale.add(chapter);
                 else put(chapter, null);
@@ -178,7 +213,7 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
         },
         retry() {
             names = null;
-            for (const [chapter, count] of counts.value) {
+            for (const [chapter, count] of [...latest]) {
                 if (count.kind !== "unavailable") continue;
                 if (wanted.has(chapter)) stale.add(chapter);
                 else put(chapter, null);
@@ -187,6 +222,8 @@ export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
         },
         dispose() {
             disposed = true;
+            cooling?.();
+            cooling = null;
             unwatch();
         },
     };

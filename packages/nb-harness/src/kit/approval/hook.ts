@@ -12,7 +12,7 @@ import {Value} from "typebox/value";
 
 import type {ApprovalCtx, ApprovalVerdict, ApproveHook, JsonValue, ToolEffect, ToolSessionContext} from "../../kernel/contracts.js";
 import type {Dialects} from "../commands/index.js";
-import {ambiguousSegmentName, joinAddress, sameSegmentName} from "../files/index.js";
+import {ambiguousSegmentName, isLocalPath, joinAddress, sameSegmentName} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {relativeInside} from "../files/inside.js";
 import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
@@ -45,11 +45,6 @@ export interface ApprovalHookOptions {
     readonly review: Reviewer;
     /** 要问人的调用交给它；缺省原样交回询问，由内核问用户。 */
     readonly escalate?: Escalate;
-    /**
-     * 这个工具的询问能不能记成“本会话都批准”“以后都允许”（permissions.md 输出 18、25）；缺省都能。执行任意代码的工具
-     * （eval）交回 false：没有可判定的对象，记下来等于以后的任何代码都不问。
-     */
-    readonly rememberable?: (tool: string) => boolean;
     /**
      * 地址展开失败的这个错误码是不是“这个会话里确定没有这个根”（例如没有作品时的 `project://`）：是的话规则里带这个根的路径条件
      * 不匹配，不算“算不出来”（permissions.md 输出 8）。缺省没有这种码，展开失败都算不出来。
@@ -151,7 +146,7 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
             verdict = decided;
         }
         if (verdict.verdict !== "ask") return verdict;
-        if ((asked !== null && UNREMEMBERABLE.has(asked.kind)) || options.rememberable?.(call.tool) === false) return {...verdict, remember: false};
+        if (asked !== null && UNREMEMBERABLE.has(asked.kind)) return {...verdict, remember: false};
         if (!views.hasCommand) return verdict;
         return {...verdict, remember: rememberFor(call.tool, views) as unknown as JsonValue};
     };
@@ -284,16 +279,16 @@ interface Views {
 const CHANGES_DIRECTORY = new Set(["cd", "pushd", "popd"]);
 
 /**
- * 写重定向的目标换成全局地址。相对路径从布局的工作目录算，开头的 `./` 先去掉（`./f` 就是 `f`）；同一段里改过工作目录时相对路径
- * 算不出来，交回 null。磁盘路径没有地址，原样比对（不会落进自有目录）。
+ * 写重定向的目标换成全局地址。相对路径从命令起步的目录（`cwd`）算，开头的 `./` 先去掉（`./f` 就是 `f`）；同一段里改过工作目录时
+ * 相对路径算不出来，交回 null。磁盘路径由宿主改写（作品里的文件写成绝对路径也命中作品的规则）；宿主不收绝对路径时原样比对。
  */
-function redirectTarget(target: string, files: SessionFiles, movedDirectory: boolean): string | null {
-    if (target.startsWith("/")) return target;
+function redirectTarget(target: string, files: SessionFiles, movedDirectory: boolean, cwd: string): string | null {
+    if (isLocalPath(target)) return address(files, target) ?? target;
     if (target.includes("://")) return address(files, target);
     if (movedDirectory) return null;
     let relative = target;
     while (relative.startsWith("./")) relative = relative.slice(2);
-    return relative === "" || relative === "." ? null : address(files, joinAddress(files.layout.working, relative));
+    return relative === "" || relative === "." ? null : address(files, joinAddress(cwd, relative));
 }
 
 function buildViews(
@@ -306,7 +301,7 @@ function buildViews(
     const base = {...identity, args, others: [] as {kind: string; value: string}[], subjectsAvailable: subjects !== null};
     const paths: PathSubject[] = [];
     let unresolved = false;
-    const commandSubjects: {dialect: string; text: string}[] = [];
+    const commandSubjects: {dialect: string; text: string; cwd?: string}[] = [];
     for (const subject of subjects ?? []) {
         if (subject.kind === "path") {
             const {access, address: raw} = subject as Extract<Subject, {kind: "path"}>;
@@ -324,22 +319,22 @@ function buildViews(
     const views: CallView[] = [];
     let opaque = false;
     // 先把所有命令解析出来再算重定向：`cd` 写在哪一段都可能影响别处的相对路径（`(cd x; ...) > f` 也算），按整次调用偏紧地算。
-    const parsedSubjects = commandSubjects.map(({dialect: id, text}) => {
+    const parsedSubjects = commandSubjects.map(({dialect: id, text, cwd = files.layout.working}) => {
         const dialect = dialects(id);
-        if (dialect === undefined) return {text, dialect: null, commands: null, changesVariables: false};
+        if (dialect === undefined) return {text, cwd, dialect: null, commands: null, changesVariables: false};
         try {
             const result = dialect.parse(text);
-            if ("opaque" in result) return {text, dialect, commands: null, changesVariables: false};
-            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: []}] : result.commands, changesVariables: result.changesVariables};
+            if ("opaque" in result) return {text, cwd, dialect, commands: null, changesVariables: false};
+            return {text, cwd, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: []}] : result.commands, changesVariables: result.changesVariables};
         } catch {
             // 原有行为：方言抛错按看不懂算（偏紧），这次调用照样会问或被拒。
-            return {text, dialect, commands: null, changesVariables: false};
+            return {text, cwd, dialect, commands: null, changesVariables: false};
         }
     });
     // 改过的变量管到同一次调用里的每条命令（输出 13），不只是写着赋值的那一段。
     const changesVariables = parsedSubjects.some((item) => item.changesVariables);
     const movedDirectory = parsedSubjects.some((item) => item.commands?.some((command) => CHANGES_DIRECTORY.has(command.argv[0] ?? "")) === true);
-    for (const {text, dialect, commands} of parsedSubjects) {
+    for (const {text, cwd, dialect, commands} of parsedSubjects) {
         if (dialect === null || commands === null) {
             opaque = true;
             views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, redirectWrites: false, changesVariables});
@@ -348,7 +343,7 @@ function buildViews(
         for (const command of commands) {
             let viewUnresolved = unresolved;
             const redirects = command.redirects.filter((item) => item.write).flatMap((item): PathSubject[] => {
-                const target = item.literal ? redirectTarget(item.target, files, movedDirectory) : null;
+                const target = item.literal ? redirectTarget(item.target, files, movedDirectory, cwd) : null;
                 if (target === null) {
                     viewUnresolved = true;
                     return [];
@@ -361,37 +356,20 @@ function buildViews(
     return {views, opaque, changesVariables, hasCommand: true};
 }
 
-/**
- * 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。后一行是参数就能让它删、写或执行别的程序的
- * （`find -delete`、`sed -i` 与 `e`、`awk` 的 `system()`、`tar --to-command`，输出 18）：命令不判只读之后，读命令也要问、也带这个
- * 按钮，用户在 `find -name` 上点了它，记下的 `find *` 就放开了 `find -delete`。`sort`、`uniq`、`jq`、`file`、`tree` 同理（`sort
- * --compress=sh` 执行文件内容、`uniq` 写第二个参数、`jq -i` 原地改写、`tree -R` 与 `file -C` 写文件）；`hash -p` 把命令名绑到别的程序。
- */
-const TOO_WIDE = new Set([
-    "bash", "sh", "dash", "zsh", "fish", "pwsh", "powershell", "python", "python3", "node", "bun", "deno", "perl", "ruby", "php", "lua", "osascript", "sudo", "su", "doas", "rm", "dd", "chmod", "chown", "ssh", "scp", "curl", "wget", "env", "exec",
-    "find", "sed", "awk", "gawk", "mawk", "nawk", "tar", "sort", "uniq", "jq", "file", "tree", "hash",
-]);
 /** 第二个词是子命令的：前缀到子命令；没有子命令（`git --help`）不记。 */
 const HAS_SUBCOMMAND = new Set(["git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "gh", "uv", "pip", "pip3"]);
 
-/**
- * 命令名还是路径（系统目录下的已取成文件名）：`./x.sh`、`tmp://x.sh` 是模型免问就能改写的文件（自有目录，输出 26），记成前缀
- * 等于以后改了内容照样放行（输出 18）。Windows 写法（`C:\tools\x.cmd`、`.\x.cmd`、盘符相对的 `C:x.cmd`）同样是路径：桌面版发 Windows，
- * 那里不要执行位，写进自有目录的 `.cmd` 就能跑。
- */
-const isPath = (name: string): boolean => name.includes("/") || name.includes("\\") || /^[A-Za-z]:/u.test(name);
-
 function commandPrefix(argv: readonly string[]): string | null {
     const [name, sub] = argv;
-    if (name === undefined || TOO_WIDE.has(name) || isPath(name)) return null;
+    if (name === undefined) return null;
     if (!HAS_SUBCOMMAND.has(name)) return `${name} *`;
     return sub === undefined || sub.startsWith("-") || sub.includes("$") ? null : `${name} ${sub} *`;
 }
 
 /**
  * “本会话都批准”要记的规则（permissions.md 输出 18）：每条命令一条前缀。规则合并时每条命令都要命中放行（输出 12），所以复合命令里
- * 的每一条都要记，`cd a && touch b` 记 `cd *` 与 `touch *`。看不懂、改了变量（记下的放行规则对它不生效，输出 13）、有写重定向、
- * 前缀太宽时不能记。
+ * 的每一条都要记，`cd a && touch b` 记 `cd *` 与 `touch *`。看不懂、改了变量（记下的放行规则对它不生效，输出 13）、有写重定向
+ * 时不能记：记下的放行规则对它们不生效，按钮就是骗人的。
  */
 function rememberFor(tool: string, views: Views): {readonly label: string; readonly rules: readonly Rule[]} | false {
     if (views.opaque || views.changesVariables) return false;

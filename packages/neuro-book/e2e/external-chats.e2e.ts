@@ -39,7 +39,7 @@ test.beforeAll(async () => {
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
     codex = await installFakeCodex(join(tmp, "codex"), "bun");
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.agent/codexPath": codex.executable}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
     server = await startProductServer(stateRoot);
 });
 
@@ -82,7 +82,7 @@ async function say(page: Page, text: string): Promise<void> {
     await expect(view(page).locator("[data-agent-stream]")).toContainText(text);
 }
 
-test("位置填错：写着没找到，“填写程序位置”落到设置的“外部 Agent”页；填对再重试就找到了", async ({page}) => {
+test("位置填错：设置页与对话里都写着路径无效，模型选择器停用、不留着上次的模型名；“填写程序位置”落到设置的“外部 Agent”页；填对再重试就找到了", async ({page}) => {
     await codex.behave({loggedOut: true});
     const location = settingsWindow(page).locator("[data-settings-row='nbook.agent/codexPath']").getByRole("textbox");
     const fill = async (path: string): Promise<void> => {
@@ -99,12 +99,33 @@ test("位置填错：写着没找到，“填写程序位置”落到设置的�
 
     await openCodex(page);
     const card = view(page).locator("[data-notice-card]");
-    await expect(card).toContainText("没找到 Codex");
+    await expect(card).toContainText("自定义 Codex 路径无效");
+    await expect(picker(page)).toBeDisabled();
+    await expect(picker(page)).not.toContainText("Fake");
     await card.getByRole("button", {name: "填写程序位置"}).click();
     await expect(page.locator("[data-settings-nav-current]")).toHaveText("外部 Agent");
+    await expect(settingsWindow(page).locator("[data-codex-state]")).toHaveText("自定义 Codex 路径无效");
     await fill(codex.executable);
     await card.getByRole("button", {name: "重试"}).click();
     await expect(card).toContainText("Codex 还没有登录");
+});
+
+test("还没说过话就选好的模型与思考等级，刷新后还在；从模型菜单进设置，Esc 关得上", async ({page}) => {
+    await openCodex(page);
+    await pickModel(page, "Fake Quick");
+    await pickEffort(page, "低");
+    await page.reload();
+    await enterIdeMode(page);
+    await expect(picker(page)).toContainText("Fake Quick");
+    await expect(picker(page)).toContainText("低");
+
+    // 用鼠标点菜单里的一项打开设置：菜单收起时交还焦点，不能把焦点抢回设置窗口外面。
+    await picker(page).click();
+    await page.getByRole("menuitem", {name: "管理模型…"}).click();
+    await expect(page.locator("[data-settings-nav-current]")).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(settingsWindow(page)).toBeHidden();
 });
 
 test("没登录：写清楚怎么办；登录后点重试，提示收起、能说话", async ({page}) => {

@@ -14,6 +14,8 @@
 - 正文封顶 1280 像素；表的右上角一排图例（`KnowingMark`），窄版没有。
 - `reveal` 给了一个秘密时滚到那一行、亮一下；被分段筛掉时先换回“全部”。
 - 下面是表（`SecretsMatrix`）；容器宽度不足 640 像素时换成一行一条的列表。一页 200 行，读不完时末尾“再显示（还有 N 项）”。
+- 点一格记下这个人知不知道（`KnowingCellPopover`）：记过的能改，也能“清除记录”。
+- 秘密的“更多”里能编辑（与新建同一个窗口）和删除。删除先确认，写明会一起去掉的记录。
 - 秘密与人的名字点了打开它的条目页（页面给的 `open`）。
 
 ## 数据
@@ -24,7 +26,7 @@ interface SecretsPageState {
     position: string;
     planned: boolean;
     segment: "all" | "readerOnly" | "readerUnaware" | "noPlan";
-    /** 选的人；null 是还没选过（服务按缺省选：主要角色里按名字的前 3 个）。 */
+    /** 选的人；null 是还没选过（服务按缺省选：主要角色里按名字的前 3 个；没有主要角色时选已经有知情记录的人，再没有选出场的人）。 */
     people: string[] | null;
 }
 
@@ -39,6 +41,8 @@ type SecretsPageProps = {
     open: (id: string) => void;
     /** 在因果景的枢纽里；默认 false。 */
     hub?: boolean;
+    /** 新建一个人物；给了时，一个人都没有的空浮层里有“新建人物”。 */
+    newEntry?: () => void;
     /** 要滚到的秘密；`token` 换了就再滚一次。 */
     reveal?: {readonly point: string; readonly token: number} | null;
 };
@@ -51,7 +55,7 @@ type SecretsPageProps = {
 - 没有绑定项目：一句“打开作品后可用”。
 - 第一次读取期间：“读取中…”（`role="status"`）。之后重读期间保留旧内容。
 - 读取失败：`ReadFailure` 写原因与“重试”（有旧内容时跟在内容后面、吸在视口底部）；线读不到写“这条线读不到”。
-- 没有秘密：一句“还没有秘密”。
+- 没有秘密：一句“还没有秘密”。分段筛完一个都不剩时另写一句，不说成没有秘密。
 
 ## 隐藏通道理由
 

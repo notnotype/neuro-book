@@ -61,7 +61,7 @@ export function createSettingsPageScene(options: SettingsPageSceneOptions): Sett
         dirty: () => undefined,
         reportWriteFailure: (subject, failure) => options.onWriteFailure?.(subject, failure),
         focus: readonly(ref(null)),
-        takeFocus: () => null,
+        takeFocus: () => null, leave: () => undefined,
     };
     return {host, settings, context, layer};
 }

@@ -5,7 +5,7 @@
  * 事件按全书键排（对不上与没有锚的分量的原点要用）。
  */
 
-import {assembleNetwork, compileCalendar, DEFAULT_FUZZY, GREGORIAN, lowerStatement, solveNetwork, type AssembledNetwork, type Calendar, type CompiledCalendar, type DayOne, type FuzzyTable, type Lowered, type Statement, type TimeNetwork} from "@notnotype/nb-time";
+import {assembleNetwork, compileCalendar, DEFAULT_FUZZY, GREGORIAN, lowerStatement, solveNetwork, type AssembledNetwork, type Calendar, type CompiledCalendar, type DayOne, type FuzzyTable, type Lowered, type NetworkConstraint, type Statement, type TimeNetwork} from "@notnotype/nb-time";
 
 import {changeRank, compareRanks} from "../core/position";
 import type {Entry, StoryChange} from "../core/schema";
@@ -19,7 +19,10 @@ export interface TimeSettings {
     readonly calendar: Calendar;
     readonly fuzzy: FuzzyTable;
     readonly dayOne?: DayOne;
+    /** 生效的历法从哪来（输出 13、16）：作品设置、最近一次合法的、内置公历；没给按 `builtin`。 */
+    readonly source?: CalendarSource;
 }
+export type CalendarSource = "settings" | "previous" | "builtin";
 
 export const DEFAULT_TIME: TimeSettings = {calendar: GREGORIAN, fuzzy: DEFAULT_FUZZY};
 
@@ -50,7 +53,7 @@ const keyedCache = new WeakMap<StoryChange, readonly KeyedStatement[]>();
  * 按变更对象缓存：世界里的变更写入时就冻结了（world.ts），没改的变更跨版本是同一个对象，每次发布只给改了的变更算规范 JSON
  * （七千条说法每次全算要三十毫秒左右）。
  */
-function keyedStatements(change: StoryChange): readonly KeyedStatement[] {
+export function keyedStatements(change: StoryChange): readonly KeyedStatement[] {
     const cached = keyedCache.get(change);
     if (cached !== undefined) return cached;
     const seen = new Map<string, number>();
@@ -90,6 +93,8 @@ export interface TimeInput {
 export interface BuiltNetwork {
     readonly assembled: AssembledNetwork;
     readonly network: TimeNetwork;
+    /** 求解用的全部约束：`assembled` 里的，加回溯到的那一刻的（输出 6）。试算改一条说法时在它上面重新求解。 */
+    readonly constraints: readonly NetworkConstraint[];
 }
 
 /**
@@ -107,9 +112,10 @@ export function buildNetwork(input: TimeInput, settings: TimeSettings, mode: "ac
         exists: (id) => (input.known ?? input.changes).has(id),
         bodyOf: (id) => input.entries.get(id)?.sameAs ?? id,
     });
-    if (rollback === undefined) return {assembled, network: solveNetwork(assembled), mismatch: null};
+    if (rollback === undefined) return {assembled, network: solveNetwork(assembled), constraints: assembled.constraints, mismatch: null};
     const own = ranked.filter(({change}) => changeLine(change) === rollback.line).map(({change}) => change.id);
     const point = rollbackConstraints(rollback.spec, settings, own);
-    const network = solveNetwork({events: point.constraints.length === 0 ? assembled.events : [...assembled.events, ROLLBACK_POINT], constraints: [...assembled.constraints, ...point.constraints], virtual: [ROLLBACK_POINT]});
-    return {assembled, network, mismatch: point.mismatch};
+    const constraints = [...assembled.constraints, ...point.constraints];
+    const network = solveNetwork({events: point.constraints.length === 0 ? assembled.events : [...assembled.events, ROLLBACK_POINT], constraints, virtual: [ROLLBACK_POINT]});
+    return {assembled, network, constraints, mismatch: point.mismatch};
 }

@@ -16,7 +16,7 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {CHAT_TEXT_LIMIT, resolveRuntime} from "../shared/external-chats";
-import type {ChatFailure, ChatItem, ChatRecordItem, externalChatsContract, RuntimePick} from "../shared/external-chats";
+import type {ChatFailure, ChatFailureCode, ChatItem, ChatRecordItem, externalChatsContract, RuntimePick} from "../shared/external-chats";
 import {agentText} from "../shared/text";
 import {createCodexStatus} from "./codex-status";
 import type {CodexStatus} from "./codex-status";
@@ -36,6 +36,8 @@ const RECALL_LIMIT = 50;
 /** 还没有对话时写的草稿存在这个名字下。 */
 const NEW_DRAFT = "chat-new";
 const NO_PICK: RuntimePick = {model: null, effort: null};
+/** 改程序位置能解决的失败：提示里给“填写程序位置”。 */
+const LOCATABLE: ReadonlySet<ChatFailureCode> = new Set(["not-installed", "invalid-path", "start-failed"]);
 
 export interface ExternalChatsDeps {
     readonly remote: RemoteClient<typeof externalChatsContract>;
@@ -49,6 +51,8 @@ export interface ExternalChatsDeps {
     readonly formatTime: (at: number) => string;
     readonly drafts: {read(chat: string): Promise<string | null>; write(chat: string, text: string): void};
     readonly recent: {read(): Promise<string | null>; write(chat: string | null): void};
+    /** 新对话选好、还没发出去的模型与思考等级：和草稿一样存在本机，刷新之后还在；null 是没有选。 */
+    readonly pick: {read(): Promise<RuntimePick | null>; write(pick: RuntimePick | null): void};
     readonly copy: (text: string) => void;
     readonly openLink: (href: string) => void;
     readonly openAddress: (address: string) => void;
@@ -56,6 +60,8 @@ export interface ExternalChatsDeps {
     readonly openManager: () => void;
     /** 设置里新对话默认用的模型与思考等级；响应式。 */
     readonly defaults: () => RuntimePick;
+    /** 设置里填的 Codex 程序位置；响应式。 */
+    readonly executable: () => string;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
 }
@@ -287,8 +293,15 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     // ─── 模型与思考等级 ─────────────────────────────────────────────────
 
-    /** 新对话还没建时选的；建的时候带过去。 */
+    /** 新对话还没建时选的；建的时候带过去。和新对话的草稿一样，选了别的对话再回来还在。 */
     const draftPick = shallowRef<RuntimePick>(NO_PICK);
+    /** 这个窗口里已经定过（选过，或带着它建了对话）：晚到的存着的那份不再盖上来。 */
+    let pickDecided = false;
+    const setDraftPick = (next: RuntimePick): void => {
+        pickDecided = true;
+        draftPick.value = next;
+        deps.pick.write(next.model === null && next.effort === null ? null : next);
+    };
     /** 刚换、列表里还没看到的：先按新的显示，接着再换也从它算起。 */
     const changing = shallowRef<{readonly chat: string; readonly pick: RuntimePick} | null>(null);
     const pick = computed((): RuntimePick => {
@@ -303,7 +316,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         const next = {...pick.value, ...patch};
         const chat = selected.value;
         if (chat === null) {
-            draftPick.value = next;
+            setDraftPick(next);
             return;
         }
         const mine = {chat, pick: next};
@@ -341,7 +354,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     return;
                 }
                 chat = created.value.chat;
-                if (draftPick.value === chosen) draftPick.value = NO_PICK;
+                if (draftPick.value === chosen) setDraftPick(NO_PICK);
                 // 建的时候用户换到了别的对话：话照发，眼前的不动。
                 if (open.value === before) {
                     await refresh();
@@ -444,7 +457,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             title: failureTitle(failure),
             message: failureMessage(failure),
             icon: "i-lucide-plug-zap",
-            actions: [retry, ...(failure.code === "not-installed" ? [{id: "guide", label: say("externalChats.guide")}, {id: "locate", label: say("externalChats.locate")}] : [])],
+            actions: [retry, ...(failure.code === "not-installed" ? [{id: "guide", label: say("externalChats.guide")}] : []), ...(LOCATABLE.has(failure.code) ? [{id: "locate", label: say("externalChats.locate")}] : [])],
         };
     });
     const phaseText = computed(() => {
@@ -465,7 +478,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             session: target === null ? null : {id: target.id, title: item.value?.title ?? "", summary: "", profileName: CODEX_NAME, profileIcon: CODEX_ICON, archived: item.value?.archived === true, summaryState: "idle"},
             availability: availability.value,
             // 触发菜单、命令都不给：`@`、`$`、`/` 照原样发给 Codex。
-            interaction: {canSend: true, canStop: true, canAnswer: true, triggers: [], commands: [], placement: "wizard", canCreate: true, canChangeRuntime: true, canManageModels: true},
+            interaction: {canSend: true, canStop: true, canAnswer: true, triggers: [], commands: [], placement: "wizard", canCreate: true, canChangeRuntime: blocked.value === null, canManageModels: true},
             run: idle ? {} : {status: stopRequestedAt.value !== null ? "stopping" : waiting ? "waiting" : "running", phase: phaseText.value, startedAt: since},
             messages: messages.value,
             ...(target === null ? {} : {runSpans: target.transcript.runSpans()}),
@@ -506,7 +519,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         codex.ensure();
         if (restoring) return;
         restoring = true;
-        const [last, saved] = await Promise.all([deps.recent.read(), deps.drafts.read(NEW_DRAFT), refresh()]);
+        const [last, saved, picked] = await Promise.all([deps.recent.read(), deps.drafts.read(NEW_DRAFT), deps.pick.read(), refresh()]);
+        // 不看 `touched`：用户先写了字，存着的选择照样要回来，不然发出去用的不是他选的那个。
+        if (!pickDecided && picked !== null) draftPick.value = picked;
         if (touched) return;
         if (last !== null && chats.value.some((chat) => chat.id === last)) select(last);
         else if (saved !== null && saved !== "") setDraft(saved);
@@ -554,6 +569,10 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 const seq = computed(() => (watched.value && running.value === null && open.value?.state.value === "ready" ? {chat: open.value.id, seq: open.value.version.value === 0 ? 0 : open.value.transcript.lastSeq()} : null));
                 watch(() => (seq.value === null ? null : `${seq.value.chat} ${String(seq.value.seq)}`), () => {
                     if (seq.value !== null && seq.value.seq > 0) void remote.seen(seq.value);
+                });
+                // 换了程序的位置：问过的就接着问新的那个，设置页与对话里看到的一起变。没问过的不为这个去起 Codex。
+                watch(deps.executable, () => {
+                    if (codex.asked()) void codex.load();
                 });
                 // 用时与列表的时间跟着走；没有画着、没有在跑时不走。
                 watch([drawn, running] as const, ([visible, since]) => {
