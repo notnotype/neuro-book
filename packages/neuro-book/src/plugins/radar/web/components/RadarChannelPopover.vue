@@ -30,7 +30,6 @@ const pillSummary = computed(() => {
 });
 
 const fourStateText = computed(() => {
-    const plat = currentPlatform.value;
     const state = cdp.value;
     if (!state || !state.reachable) {
         return t("channel.stateDisconnected");
@@ -44,48 +43,99 @@ const fourStateText = computed(() => {
     if (state.siteLoggedIn === true && state.contentAuthorized === true) {
         return t("channel.stateSignedAuthorized");
     }
-    if (plat && !supportsCapability(plat.capabilities.paragraphComments) && !supportsCapability(plat.capabilities.chapterComments)) {
-        return t("channel.stateAppOnly");
-    }
-    return t("channel.stateConnectedUnsigned");
+    return t("channel.stateConnectedUnverified");
 });
+
+function formatShortModeTag(mode: "direct" | "cdp" | "manual"): string {
+    if (mode === "cdp") return "Mode B";
+    if (mode === "manual") return "Mode C";
+    return "Mode A";
+}
+
+function formatSingleOriginLabel(mode: "direct" | "cdp" | "manual"): string {
+    if (mode === "cdp") return t("channel.sliceOriginCdp");
+    if (mode === "manual") return t("channel.sliceOriginManual");
+    return t("channel.sliceOriginDirect");
+}
 
 const sliceOriginText = computed(() => {
     const ov = props.controller.overviewData.value;
     if (!ov || ov.sliceContext.sliceIds.length === 0) {
         return t("channel.sliceOriginNone");
     }
-    const latestItems = props.controller.channelStatusReport.value?.latestRun?.items ?? [];
+    const explicitModes = ov.sliceContext.sliceModes;
+    if (explicitModes && explicitModes.length > 0) {
+        const uniq = [...new Set(explicitModes)];
+        if (uniq.length === 1) {
+            return formatSingleOriginLabel(uniq[0]!);
+        }
+        return t("channel.sliceOriginMixed", {modes: uniq.map(formatShortModeTag).join(" + ")});
+    }
+    const statusModes = [
+        ...new Set(
+            (ov.boardSliceStatus ?? [])
+                .filter((s) => s.inCurrentView && s.currentSliceMode !== null)
+                .map((s) => s.currentSliceMode!),
+        ),
+    ];
+    if (statusModes.length === 1) {
+        return formatSingleOriginLabel(statusModes[0]!);
+    }
+    if (statusModes.length > 1) {
+        return t("channel.sliceOriginMixed", {modes: statusModes.map(formatShortModeTag).join(" + ")});
+    }
+    const latestItems = (props.controller.channelStatusReport.value?.latestRun?.items ?? [])
+        .filter((item) => item.platform === props.controller.selectedPlatform.value);
     const matched = latestItems.find((item) => item.sliceId !== null && item.sliceId !== undefined && ov.sliceContext.sliceIds.includes(item.sliceId));
-    const mode = matched?.modeUsed ?? "direct";
-    if (mode === "cdp") return t("channel.sliceOriginCdp");
-    if (mode === "manual") return t("channel.sliceOriginManual");
+    if (matched) {
+        return formatSingleOriginLabel(matched.modeUsed);
+    }
     return t("channel.sliceOriginDirect");
 });
 
 const boardRows = computed(() => {
+    const ov = props.controller.overviewData.value;
     const boards = props.controller.boards.value;
-    const literal = props.controller.overviewData.value?.literalSnapshot ?? null;
+    const literal = ov?.literalSnapshot ?? null;
     const locale = props.controller.locale.value;
-    const runItems = props.controller.channelStatusReport.value?.latestRun?.items ?? [];
-    const skipped = props.controller.overviewData.value?.overview?.skippedBoards ?? [];
-    const latestDate = currentPlatform.value?.latestSnapshotDate ?? null;
+    const selectedPlat = props.controller.selectedPlatform.value;
+    const latestRun = props.controller.channelStatusReport.value?.latestRun ?? null;
+    const currentViewDate = ov?.sliceContext.snapshotDate ?? null;
+    // 仅在最近批次包含本平台且与当前浏览快照日一致（或当前无切片）时叠画批次执行状态，避免跨站刷新与历史回看串台
+    const runMatchesCurrentView = latestRun !== null && (currentViewDate === null || latestRun.snapshotDate === currentViewDate);
+    const runItems = runMatchesCurrentView
+        ? latestRun.items.filter((it) => it.platform === selectedPlat)
+        : [];
+    const skipped = ov?.overview?.skippedBoards ?? [];
+    const boardStatusMap = new Map((ov?.boardSliceStatus ?? []).map((s) => [s.boardId, s]));
+    const fallbackLatestDate = ov?.boardSliceStatus !== undefined
+        ? null
+        : (currentPlatform.value?.latestSnapshotDate ?? null);
 
     return boards.map((board) => {
+        const bs = boardStatusMap.get(board.boardId);
+        const boardLatestDate = bs !== undefined ? bs.latestSnapshotDate : fallbackLatestDate;
+        const modeTag = bs?.currentSliceMode
+            ? ` · ${formatShortModeTag(bs.currentSliceMode)}`
+            : bs?.latestModeUsed
+                ? ` · ${formatShortModeTag(bs.latestModeUsed)}`
+                : "";
         const item = runItems.find((it) => it.boardId === board.boardId);
         const skipInfo = skipped.find((s) => s.boardId === board.boardId);
         const reasonCode = item?.reasonCode ?? skipInfo?.skipCode ?? null;
         const isAppOnly = reasonCode === "app-only-skipped";
         const isChapterCentric = reasonCode === "platform-chapter-centric";
 
-        let statusLabel = latestDate !== null
-            ? t("channel.lastSliceAt", {date: formatShortMonthDay(latestDate)})
+        let statusLabel = boardLatestDate !== null
+            ? `${t("channel.lastSliceAt", {date: formatShortMonthDay(boardLatestDate)})}${modeTag}`
             : t("channel.noSlice");
-        let statusTone: "ok" | "warn" | "danger" | "muted" = latestDate !== null ? "ok" : "muted";
+        let statusTone: "ok" | "warn" | "danger" | "muted" = boardLatestDate !== null ? "ok" : "muted";
 
         if (item) {
             if (item.status === "ok") {
-                statusLabel = t("channel.itemOk");
+                statusLabel = boardLatestDate !== null
+                    ? `${t("channel.itemOk")} · ${formatShortMonthDay(boardLatestDate)}${modeTag}`
+                    : t("channel.itemOk");
                 statusTone = "ok";
             } else if (item.status === "partial") {
                 statusLabel = t("channel.itemPartial");

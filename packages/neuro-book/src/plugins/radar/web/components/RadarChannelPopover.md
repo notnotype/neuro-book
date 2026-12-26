@@ -34,7 +34,7 @@ interface RadarChannelPopoverProps {
 
 ## 状态
 
-- 四态胶囊圆点与面板标题分别映射：`CDP 未连接`（中性）、`浏览器已连接 · 站点未登录`（warning）、`站点已登录 · 无该章已购权限`（info）、`浏览器已连接 · 站点已登录且具备阅读权限`（success）；命中人机验证时显示 warning 提示。
+- 四态胶囊圆点与面板标题分别映射：`CDP 未连接`（中性）、`浏览器已连接 · 登录与权限待核验`（未知态显式保留，不误判为未登录）、`浏览器已连接 · 站点未登录`（warning）、`站点已登录 · 无该章已购权限`（info）、`浏览器已连接 · 站点已登录且具备阅读权限`（success）；命中人机验证时显示 warning 提示。当前切片来源按真实锁定切片的 `sliceModes` 分列（Mode A / B / C 或多通道混合），各榜单独立呈现其最后成功日期。
 - 浮层开合过渡复用 `Popover` 的 `.nb-ui-popover-motion`（`--motion-fast` / `--ease-layout`），按钮加载态原地切换 spinner 不改变外框尺寸。
 
 ## 不支持

@@ -65,17 +65,32 @@ const manualCoverageOptions = computed<SegmentedControlOption[]>(() => [
     {value: "manual_excerpt", label: t("dialogs.manualCoverageExcerpt")},
 ]);
 
-// 导出类型切换
+// 导出类型与范围切换
 const exportKindOptions = computed<SegmentedControlOption[]>(() => [
     {value: "markdown_brief", label: t("dialogs.exportKindBrief")},
     {value: "csv_table", label: t("dialogs.exportKindCsv")},
     {value: "json_table", label: t("dialogs.exportKindJson")},
 ]);
 
+const exportScopeOptions = computed<SegmentedControlOption[]>(() => [
+    {
+        value: "current_page",
+        label: t("dialogs.exportScopeCurrentPageOption", {page: props.controller.pageIndex.value + 1}),
+    },
+    {
+        value: "all_matched",
+        label: t("dialogs.exportScopeAllMatchedOption"),
+    },
+]);
+
 async function handleExportKindChange(next: string): Promise<void> {
-    props.controller.exportKind.value = next as "markdown_brief" | "csv_table" | "json_table";
     copiedFlash.value = false;
-    await props.controller.refreshExportPreview();
+    await props.controller.setExportKind(next as "markdown_brief" | "csv_table" | "json_table");
+}
+
+async function handleExportScopeChange(next: string): Promise<void> {
+    copiedFlash.value = false;
+    await props.controller.setExportScope(next as "current_page" | "all_matched");
 }
 
 async function handleCopyExport(): Promise<void> {
@@ -292,9 +307,32 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
             @update:open="closeActiveDialog"
         >
             <div data-testid="radar-stylelab-dialog" class="flex flex-col gap-3 text-[length:var(--text-xs)]">
+                <div
+                    v-if="controller.stylelabError.value"
+                    role="alert"
+                    data-testid="radar-stylelab-error"
+                    class="rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-[var(--text-main)] select-text"
+                >
+                    {{ controller.stylelabError.value }}
+                </div>
+
                 <div v-if="controller.stylelabPreview.value" class="space-y-2 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3.5">
-                    <div class="font-semibold text-[var(--text-main)]">
-                        {{ t("dialogs.stylelabSummaryHeading") }}
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-semibold text-[var(--text-main)]">
+                            {{ t("dialogs.stylelabSummaryHeading") }}
+                        </span>
+                        <span
+                            v-if="controller.stylelabFrozenCtx.value"
+                            data-testid="radar-stylelab-frozen-scope"
+                            class="tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+                        >
+                            {{
+                                t("dialogs.stylelabFrozenScope", {
+                                    platform: controller.stylelabFrozenCtx.value.platform,
+                                    count: controller.stylelabFrozenCtx.value.sliceIds.length,
+                                })
+                            }}
+                        </span>
                     </div>
                     <p class="tabular-nums text-[var(--text-main)]" data-testid="radar-stylelab-summary">
                         {{
@@ -330,6 +368,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         size="sm"
                         variant="secondary"
                         :loading="controller.stylelabLoading.value"
+                        :disabled="controller.stylelabLoading.value || controller.stylelabFrozenCtx.value === null"
                         data-testid="radar-stylelab-toggle-sample-btn"
                         @click="controller.toggleStyleLabSampleRows()"
                     >
@@ -345,7 +384,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         variant="primary"
                         icon-class="i-lucide-download"
                         :loading="controller.stylelabExporting.value"
-                        :disabled="(controller.stylelabPreview.value?.eligibleChapters ?? 0) === 0"
+                        :disabled="controller.stylelabLoading.value || controller.stylelabFrozenCtx.value === null || (controller.stylelabPreview.value?.eligibleChapters ?? 0) === 0"
                         data-testid="radar-stylelab-confirm-export-btn"
                         @click="controller.confirmStyleLabExport()"
                     >
@@ -395,9 +434,24 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         :aria-label="t('dialogs.exportKindBrief')"
                         @update:model-value="(val) => handleExportKindChange(String(val))"
                     />
-                    <span class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                        {{ t("dialogs.exportScopeCurrentPage") }}
-                    </span>
+                    <SegmentedControl
+                        v-if="controller.exportKind.value !== 'markdown_brief'"
+                        size="xs"
+                        :model-value="controller.exportScope.value"
+                        :options="exportScopeOptions"
+                        :aria-label="t('dialogs.exportScopeCurrentPage')"
+                        data-testid="radar-export-scope-control"
+                        @update:model-value="(val) => handleExportScopeChange(String(val))"
+                    />
+                </div>
+
+                <div
+                    v-if="controller.exportError.value"
+                    role="alert"
+                    data-testid="radar-export-error"
+                    class="rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-[var(--text-main)] select-text"
+                >
+                    {{ controller.exportError.value }}
                 </div>
 
                 <Textarea
@@ -412,6 +466,19 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     <span v-if="copiedFlash" role="status" class="text-[var(--status-success)]">
                         {{ t("dialogs.exportCopied") }}
                     </span>
+                    <span
+                        v-else-if="controller.exportPreviewFrozenCtx.value && controller.exportPreview.value"
+                        data-testid="radar-export-frozen-scope"
+                        class="tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+                    >
+                        {{
+                            t("dialogs.exportFrozenScope", {
+                                platform: controller.exportPreviewFrozenCtx.value.platform,
+                                date: controller.exportPreviewFrozenCtx.value.snapshotDate,
+                                rows: controller.exportPreview.value.rowCount,
+                            })
+                        }}
+                    </span>
                     <span v-else />
 
                     <div class="flex items-center gap-2">
@@ -419,6 +486,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             size="sm"
                             variant="secondary"
                             icon-class="i-lucide-copy"
+                            :disabled="controller.exportLoading.value || controller.exportPreviewFrozenCtx.value === null || !controller.exportPreview.value?.contentText"
                             data-testid="radar-export-copy-btn"
                             @click="handleCopyExport"
                         >
@@ -428,6 +496,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             size="sm"
                             variant="primary"
                             icon-class="i-lucide-download"
+                            :disabled="controller.exportLoading.value || controller.exportPreviewFrozenCtx.value === null || !controller.exportPreview.value?.contentText"
                             data-testid="radar-export-download-btn"
                             @click="controller.downloadExportContent()"
                         >
@@ -525,15 +594,18 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="text-[var(--text-secondary)]">{{ t("dialogs.cleanupCutoffLabel") }}</span>
                         <Input
-                            v-model="controller.cleanupCutoffDate.value"
+                            :model-value="controller.cleanupCutoffDate.value"
                             size="sm"
                             class="w-36"
                             placeholder="YYYY-MM-DD"
+                            data-testid="radar-cleanup-cutoff-input"
+                            @update:model-value="(val) => controller.setCleanupCutoffDate(val)"
                         />
                         <Button
                             size="sm"
                             variant="secondary"
                             :loading="controller.cleanupPreviewLoading.value"
+                            data-testid="radar-cleanup-preview-btn"
                             @click="controller.runCleanupPreview()"
                         >
                             {{ t("dialogs.cleanupPreviewBtn") }}
@@ -542,11 +614,13 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
 
                     <div
                         v-if="controller.cleanupPreview.value"
+                        data-testid="radar-cleanup-preview-box"
                         class="flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-2.5"
                     >
                         <p class="tabular-nums text-[var(--text-main)]">
                             {{
                                 t("dialogs.cleanupPreviewResult", {
+                                    cutoff: controller.cleanupPreview.value.cutoffDate,
                                     slices: controller.cleanupPreview.value.deletableSliceCount,
                                     works: controller.cleanupPreview.value.deletableWorkCount,
                                     chapters: controller.cleanupPreview.value.deletableChapterCount,
@@ -560,9 +634,11 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                                 size="xs"
                                 variant="danger"
                                 :loading="controller.cleanupExecuting.value"
+                                :disabled="controller.cleanupPreviewLoading.value || controller.cleanupPreview.value.cutoffDate !== controller.cleanupCutoffDate.value"
+                                data-testid="radar-cleanup-execute-btn"
                                 @click="controller.confirmExecuteCleanup()"
                             >
-                                {{ t("dialogs.cleanupExecuteBtn") }}
+                                {{ t("dialogs.cleanupExecuteBtn", {cutoff: controller.cleanupPreview.value.cutoffDate}) }}
                             </Button>
                         </div>
                     </div>
@@ -577,11 +653,20 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
             closable
             :width="640"
             max-height="86vh"
-            :dirty="controller.genesisDraft.newBookTitle.trim() !== '' || controller.genesisDraft.authorDirectionNote.trim() !== ''"
+            :dirty="controller.genesisDraft.newBookTitle.trim() !== '' || controller.genesisDraft.authorDirectionNote.trim() !== '' || controller.genesisDraft.publicDescription.trim() !== ''"
             :show-footer="false"
             @update:open="closeActiveDialog"
         >
             <div data-testid="radar-genesis-dialog" class="flex flex-col gap-3 text-[length:var(--text-xs)]">
+                <div
+                    v-if="controller.genesisError.value"
+                    role="alert"
+                    data-testid="radar-genesis-error-banner"
+                    class="rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-[var(--text-main)] select-text"
+                >
+                    {{ t("dialogs.genesisErrorBanner", {reason: controller.genesisError.value}) }}
+                </div>
+
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-3 py-2">
                     <span class="font-medium text-[var(--text-main)]">
                         {{
@@ -614,7 +699,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         :model-value="controller.genesisDraft.selectedMainGenre ?? ''"
                         :options="genesisGenreOptions"
                         data-testid="radar-genesis-genre-select"
-                        @update:model-value="(val) => (controller.genesisDraft.selectedMainGenre = (val || null) as ContractV1MainGenre | null)"
+                        @update:model-value="(val) => controller.selectGenesisMainGenre((val || null) as ContractV1MainGenre | null)"
                     />
                 </Field>
 
@@ -623,6 +708,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     <span
                         v-for="cap in controller.genesisDraft.selectedCapsules"
                         :key="cap"
+                        data-testid="radar-genesis-capsule"
                         class="rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--accent-text)]"
                     >
                         {{ cap }}
@@ -645,6 +731,17 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         :rows="2"
                         :placeholder="t('dialogs.genesisAuthorNotePlaceholder')"
                         data-testid="radar-genesis-note-input"
+                        @blur="controller.refreshGenesisHandoffPackage()"
+                    />
+                </Field>
+
+                <Field :label="t('dialogs.genesisPublicDescLabel')">
+                    <Textarea
+                        v-model="controller.genesisDraft.publicDescription"
+                        size="sm"
+                        :rows="2"
+                        :placeholder="t('dialogs.genesisPublicDescPlaceholder')"
+                        data-testid="radar-genesis-public-desc-input"
                     />
                 </Field>
 
@@ -684,7 +781,14 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span
-                        v-if="controller.genesisDraft.newBookTitle.trim() === ''"
+                        v-if="controller.genesisDraft.selectedMainGenre === null"
+                        data-testid="radar-genesis-need-genre-hint"
+                        class="text-[length:var(--text-2xs)] text-[var(--status-warning)]"
+                    >
+                        {{ t("dialogs.genesisNeedGenreHint") }}
+                    </span>
+                    <span
+                        v-else-if="controller.genesisDraft.newBookTitle.trim() === ''"
                         class="text-[length:var(--text-2xs)] text-[var(--text-muted)]"
                     >
                         {{ t("dialogs.genesisNeedTitleHint") }}
@@ -696,6 +800,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             size="sm"
                             variant="secondary"
                             :loading="controller.genesisSubmitting.value"
+                            :disabled="controller.genesisDraft.selectedMainGenre === null || controller.genesisSubmitting.value"
                             data-testid="radar-genesis-sync-draft-btn"
                             @click="controller.submitGenesisSyncOpeningDraft()"
                         >
@@ -705,7 +810,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             size="sm"
                             variant="primary"
                             :loading="controller.genesisSubmitting.value"
-                            :disabled="controller.genesisDraft.newBookTitle.trim() === ''"
+                            :disabled="controller.genesisDraft.newBookTitle.trim() === '' || controller.genesisDraft.selectedMainGenre === null || controller.genesisSubmitting.value"
                             data-testid="radar-genesis-create-book-btn"
                             @click="controller.submitGenesisCreateProject()"
                         >

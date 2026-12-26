@@ -39,7 +39,8 @@ interface RadarWorksTableProps {
 ## 状态
 
 - 行悬停与当前选中态使用柔和稿面底色（`--bg-hover` / `--accent-bg`），不使用左侧装饰粗色条；底色与颜色变化走 `--motion-fast` 与 `--ease-layout`。
-- Day-1 单快照（`trendAvailable === false`）自动收起「周期涨跌 · 走势」列，不显示 `0%` 假涨跌或平直伪折线。
+- 多榜去重合并总览（`isMergedOverview === true`）下名次格显式标注来源子榜短名与该榜名次，绝不展示无来源裸 `#1`；跨月或跨周重置榜单自动区分周期重置徽标。
+- Day-1 单快照（`trendAvailable === false`）自动收起「周期涨跌 · 走势」列，不显示 `0%` 假涨跌或平直伪折线；走势线遇缺采日期自动分段断开。
 - 今日 `partial` 切片缺主热度但昨日有有效值时，主指标格显示 `—` 并分离注明 `最后有效热度：MM-DD 数值`，不冒充今日热度。
 
 ## 不支持

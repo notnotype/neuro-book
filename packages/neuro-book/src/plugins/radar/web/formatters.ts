@@ -125,11 +125,12 @@ export function selectDefaultVisibleMetricKeys(
     }
     for (const m of coreCandidates) {
         if (pickedCore.length >= 2) break;
-        // 名次升降已在合并涨跌走势列展示，默认不额外占核心指标槽位
-        if (m.key === "rank_pos_diff") continue;
-        if (!pickedCore.includes(m.key)) {
+        if (!pickedCore.includes(m.key) && (m.allowedOps?.includes("median") === true || m.valueKind !== "number")) {
             pickedCore.push(m.key);
         }
+    }
+    if (pickedCore.length === 0 && coreCandidates[0] !== undefined) {
+        pickedCore.push(coreCandidates[0].key);
     }
 
     const pickedDerived = derivedCandidates.length > 0 ? [derivedCandidates[0]!.key] : [];
@@ -321,6 +322,28 @@ export function escapeFormulaSafeCsvCell(raw: string | number | boolean | null |
         return `"${text.replaceAll('"', '""')}"`;
     }
     return text;
+}
+
+const GENRE_COMPATIBLE_CAPSULES: Readonly<Record<ContractV1MainGenre, ReadonlySet<string>>> = {
+    eastern_cultivation: new Set(["xianxia", "xuanhuan", "wuxia"]),
+    western_fantasy: new Set(["western-fantasy"]),
+    urban_modern: new Set(["modern-urban", "urban-aura", "urban-power", "era-story", "ancient-farming", "literary-realism"]),
+    scifi_futuristic: new Set(["scifi-space", "apocalypse"]),
+    historical_military: new Set(["alt-history", "real-history"]),
+    romance_relationship: new Set(["palace-intrigue", "ceo-romance", "campus-youth", "ancient-farming"]),
+    mystery_thriller: new Set(["mystery-detective", "rule-horror", "supernatural-horror"]),
+    game_sports: new Set(["game-system"]),
+    acg_derivative: new Set(["fanfic"]),
+    nonfiction_essay: new Set(["literary-realism"]),
+};
+
+export function filterCompatibleCapsulesForGenre(
+    mainGenre: ContractV1MainGenre | null,
+    capsules: readonly string[],
+): string[] {
+    if (mainGenre === null) return [...capsules];
+    const allowed = GENRE_COMPATIBLE_CAPSULES[mainGenre];
+    return capsules.filter((c) => allowed.has(c));
 }
 
 export function getContractV1GenreOptions(locale: string = "zh-CN"): ReadonlyArray<{readonly value: ContractV1MainGenre; readonly label: string}> {

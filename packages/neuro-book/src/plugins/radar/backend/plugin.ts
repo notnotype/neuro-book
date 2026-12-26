@@ -75,6 +75,7 @@ import type {
     SampleWorksFilter,
     SaveFilterInput,
     SaveStudyNoteInput,
+    SamplingProgressEvent,
     SetWorkStarredInput,
     SlicesUpdatedEvent,
     StatusQueryInput,
@@ -352,6 +353,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                 const egressFetch = network.fetchFor();
                 const egressRoute = network.routeFor();
                 const slicesUpdated = eventSource<SlicesUpdatedEvent>();
+                const samplingProgress = eventSource<SamplingProgressEvent>();
 
                 const recordDiagnostic = (
                     level: "info" | "warn",
@@ -721,7 +723,15 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             const summary = await coordinator.collectChapters({
                                 ...input,
                                 signal: hooks.signal,
-                                onProgress: hooks.onProgress,
+                                onProgress: (label, percent) => {
+                                    hooks.onProgress(label, percent);
+                                    samplingProgress.emit({
+                                        workUid: input.workUid,
+                                        operationKey: input.operationKey ?? null,
+                                        label,
+                                        percent: Math.min(100, Math.max(0, percent ?? 0)),
+                                    });
+                                },
                                 onCaptchaWaiting: (ev) => hooks.onCaptchaWaiting(ev.url),
                                 onCaptchaResolved: () => hooks.onCaptchaResolved(),
                             });
@@ -1115,6 +1125,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     },
                     events: {
                         slicesUpdated,
+                        samplingProgress,
                     },
                 };
 

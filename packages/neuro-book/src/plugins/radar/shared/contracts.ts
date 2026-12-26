@@ -393,6 +393,7 @@ export const SetWorkStarredInputSchema = Type.Object({
     starred: Type.Boolean(),
     watchNote: Type.Optional(NullableString),
     baselineSliceId: Type.Optional(NullableString),
+    candidateSliceIds: Type.Optional(Type.Array(Type.String())),
 }, {additionalProperties: false});
 export type SetWorkStarredInput = Static<typeof SetWorkStarredInputSchema>;
 
@@ -443,6 +444,14 @@ export const SlicesUpdatedEventSchema = Type.Object({
     platforms: Type.Array(PlatformIdSchema),
 }, {additionalProperties: false});
 export type SlicesUpdatedEvent = Static<typeof SlicesUpdatedEventSchema>;
+
+export const SamplingProgressEventSchema = Type.Object({
+    workUid: Type.String(),
+    operationKey: NullableString,
+    label: Type.String(),
+    percent: Type.Number({minimum: 0, maximum: 100}),
+}, {additionalProperties: false});
+export type SamplingProgressEvent = Static<typeof SamplingProgressEventSchema>;
 
 const EmptyObjectSchema = Type.Object({}, {additionalProperties: false});
 const CutoffDateInputSchema = Type.Object({
@@ -661,6 +670,10 @@ export const radarContract = defineRemoteService({
         slicesUpdated: {
             filter: EmptyObjectSchema,
             payload: SlicesUpdatedEventSchema,
+        },
+        samplingProgress: {
+            filter: EmptyObjectSchema,
+            payload: SamplingProgressEventSchema,
         },
     },
 });

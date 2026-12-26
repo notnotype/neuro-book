@@ -109,6 +109,14 @@ const OPEN_STATUS_COMMAND_DECLARATION: WrittenCommandDeclaration = {
     effect: "read",
 };
 
+const GENRE_TO_PROJECT_TEMPLATE_ID: Readonly<Record<string, string>> = {
+    eastern_cultivation: "nbook.projects.xianxia",
+    western_fantasy: "nbook.projects.fantasy",
+    urban_modern: "nbook.projects.urban",
+    game_sports: "nbook.projects.fantasy",
+};
+const FALLBACK_BLANK_TEMPLATE_ID = "nbook.projects.blank";
+
 const browserGlobals = globalThis as {
     readonly navigator?: {readonly clipboard?: {writeText(text: string): Promise<void>}};
     readonly document?: {
@@ -269,9 +277,20 @@ export const radarBrowserPlugin: PluginDefinition = {
                         aiNotes: input.aiNotes,
                         forbiddenCompetitorTitles: [...input.forbiddenCompetitorTitles],
                     });
+                    let chosenTemplateId: string | null = null;
+                    if (input.mainGenre !== null) {
+                        const desired = GENRE_TO_PROJECT_TEMPLATE_ID[input.mainGenre] ?? FALLBACK_BLANK_TEMPLATE_ID;
+                        const tplRes = await projectsRemote.templates({});
+                        if (tplRes.ok) {
+                            const ids = new Set(tplRes.value.map((t) => t.id));
+                            if (ids.has(desired)) chosenTemplateId = desired;
+                            else if (ids.has(FALLBACK_BLANK_TEMPLATE_ID)) chosenTemplateId = FALLBACK_BLANK_TEMPLATE_ID;
+                        }
+                    }
                     const res = await projectsRemote.create({
                         title: input.title,
                         ...(input.description !== "" ? {description: input.description} : {}),
+                        ...(chosenTemplateId !== null ? {template: {id: chosenTemplateId}} : {}),
                         sections: [
                             {
                                 id: RADAR_GENESIS_NOTES_SECTION_ID,
@@ -296,8 +315,7 @@ export const radarBrowserPlugin: PluginDefinition = {
                             message: "handoff-target-unavailable",
                         };
                     }
-                    await bookOpeningHandoff.applyDraftHandoff(input);
-                    return {ok: true};
+                    return await bookOpeningHandoff.applyDraftHandoff(input);
                 },
                 sendToAgentSession: async (promptText) => {
                     const taskId = crypto.randomUUID();

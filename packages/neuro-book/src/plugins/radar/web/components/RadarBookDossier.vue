@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
 
-import type {WorkTimelinePoint} from "@notnotype/nb-radar/contracts";
 import {
     Button,
     Collapsible,
@@ -21,11 +20,17 @@ import {
     formatMetricValue,
     formatShortMonthDay,
     formatWordCount,
-    resolveBoardDisplayName,
     resolveRadarLabel,
     supportsCapability,
 } from "../formatters";
 import {useRadarText} from "../text";
+import {
+    buildDossierTrajectoryChart,
+    buildPulseBuckets,
+    LONG_CHAPTER_PULSE_THRESHOLD,
+    sliceZoomedPulses,
+} from "./RadarBookDossier";
+import RadarSamplingPanel from "./RadarSamplingPanel.vue";
 
 defineOptions({name: "RadarBookDossier"});
 
@@ -47,6 +52,8 @@ const t = useRadarText();
 
 const watchNoteDraft = ref("");
 const authorPsOpen = ref(false);
+const supplementPanelOpen = ref(false);
+const pulseZoomCenterIdx = ref<number | null>(null);
 
 const dossier = computed(() => props.controller.dossierData.value);
 const work = computed(() => dossier.value?.work ?? null);
@@ -58,6 +65,14 @@ watch(
         watchNoteDraft.value = note ?? "";
     },
     {immediate: true},
+);
+
+watch(
+    [() => props.controller.selectedWorkUid.value, () => dossier.value?.selectedChapterId],
+    () => {
+        pulseZoomCenterIdx.value = null;
+        supplementPanelOpen.value = false;
+    },
 );
 
 watch(
@@ -92,102 +107,8 @@ const benchmarkOptions = computed<SelectOption[]>(() => {
     ];
 });
 
-// 单书 30 日名次 (#1 在顶) + 主指标分轨 + 1 本同站参照书虚线轨迹
-const trajectoryChart = computed(() => {
-    const tl = dossier.value?.timeline;
-    if (!tl || tl.points.length === 0) return {ready: false as const};
-
-    const points = tl.points;
-    const cmpPoints = tl.compareWorks?.[0]?.points ?? [];
-    const allDates = [...new Set([...points.map((p) => p.snapshotDate), ...cmpPoints.map((p) => p.snapshotDate)])].sort();
-    if (allDates.length < 2) {
-        return {
-            ready: false as const,
-            singleDate: allDates[0] ?? null,
-            singleRank: points[0]?.rankPos ?? null,
-        };
-    }
-
-    const W = 360;
-    const H = 92;
-    const padX = 10;
-    const padY = 10;
-    const xOf = (idx: number) => padX + (idx / (allDates.length - 1)) * (W - padX * 2);
-
-    const rankVals = [...points, ...cmpPoints]
-        .map((p) => p.rankPos)
-        .filter((v): v is number => v !== null && Number.isFinite(v));
-    const minRank = rankVals.length > 0 ? Math.min(...rankVals) : 1;
-    const maxRank = rankVals.length > 0 ? Math.max(...rankVals) : 30;
-    const rankSpan = Math.max(1, maxRank - minRank);
-
-    const metricVals = points
-        .map((p) => p.primaryMetricValue)
-        .filter((v): v is number => v !== null && Number.isFinite(v));
-    const minMetric = metricVals.length > 0 ? Math.min(...metricVals) : 0;
-    const maxMetric = metricVals.length > 0 ? Math.max(...metricVals) : 1;
-    const metricSpan = maxMetric - minMetric || 1;
-
-    function buildLine(
-        pts: readonly WorkTimelinePoint[],
-        pickY: (pt: WorkTimelinePoint) => number | null,
-    ): string {
-        const byDate = new Map(pts.map((p) => [p.snapshotDate, p]));
-        const cmds: string[] = [];
-        let openSeg = false;
-        allDates.forEach((d, idx) => {
-            const pt = byDate.get(d);
-            const y = pt ? pickY(pt) : null;
-            if (y === null) {
-                openSeg = false;
-                return;
-            }
-            const x = Number(xOf(idx).toFixed(1));
-            cmds.push(`${openSeg ? "L" : "M"} ${x} ${Number(y.toFixed(1))}`);
-            openSeg = true;
-        });
-        return cmds.join(" ");
-    }
-
-    // 名次轨：#1 在顶部 padY
-    const rankPath = buildLine(points, (pt) => {
-        if (pt.rankPos === null) return null;
-        const norm = rankVals.length <= 1 || rankSpan === 0 ? 0.2 : (pt.rankPos - minRank) / rankSpan;
-        return padY + norm * (H - padY * 2);
-    });
-
-    // 主热度轨：大值在顶
-    const metricPath = metricVals.length >= 2
-        ? buildLine(points, (pt) => {
-            if (pt.primaryMetricValue === null) return null;
-            const norm = (pt.primaryMetricValue - minMetric) / metricSpan;
-            return H - padY - norm * (H - padY * 2);
-        })
-        : "";
-
-    // 参照书名次虚线
-    const comparePath = cmpPoints.length >= 2
-        ? buildLine(cmpPoints, (pt) => {
-            if (pt.rankPos === null) return null;
-            const norm = rankSpan === 0 ? 0.5 : (pt.rankPos - minRank) / rankSpan;
-            return padY + norm * (H - padY * 2);
-        })
-        : "";
-
-    return {
-        ready: true as const,
-        width: W,
-        height: H,
-        startDate: allDates[0]!,
-        endDate: allDates[allDates.length - 1]!,
-        minRank,
-        maxRank,
-        rankPath,
-        metricPath,
-        comparePath,
-        compareTitle: tl.compareWorks?.[0]?.title ?? null,
-    };
-});
+// 单书 30 日名次 (#1 在顶) + 主指标分轨 + 1 本同站参照书虚线轨迹（缺采日自动断开）
+const trajectoryChart = computed(() => buildDossierTrajectoryChart(dossier.value?.timeline));
 
 const sampledChapters = computed(() =>
     (dossier.value?.toc ?? []).filter(
@@ -265,6 +186,59 @@ function pulseBarHeightPct(commentCount: number | null): number {
 const activePulseStat = computed(() => {
     const idx = paraCtx.value?.selectedParaIndex ?? dossier.value?.defaultSelectedParaIndex ?? 0;
     return (dossier.value?.paragraphPulses ?? []).find((p) => p.paraIndex === idx) ?? null;
+});
+
+const isLongChapterPulse = computed(
+    () => (dossier.value?.paragraphPulses.length ?? 0) > LONG_CHAPTER_PULSE_THRESHOLD,
+);
+
+const pulseBuckets = computed(() => {
+    if (!isLongChapterPulse.value || pulseZoomCenterIdx.value !== null) return [];
+    const activeIdx = paraCtx.value?.selectedParaIndex ?? dossier.value?.defaultSelectedParaIndex ?? null;
+    return buildPulseBuckets(dossier.value?.paragraphPulses ?? [], activeIdx);
+});
+
+const zoomedPulseWindow = computed(() => {
+    const pulses = dossier.value?.paragraphPulses ?? [];
+    if (!isLongChapterPulse.value) {
+        return {
+            items: pulses,
+            startParaIndex: pulses[0]?.paraIndex ?? 0,
+            endParaIndex: pulses[pulses.length - 1]?.paraIndex ?? 0,
+        };
+    }
+    if (pulseZoomCenterIdx.value === null) {
+        return {items: [], startParaIndex: 0, endParaIndex: 0};
+    }
+    return sliceZoomedPulses(pulses, pulseZoomCenterIdx.value);
+});
+
+watch(
+    () => paraCtx.value?.selectedParaIndex,
+    (nextIdx) => {
+        if (nextIdx === undefined || !isLongChapterPulse.value || pulseZoomCenterIdx.value === null) return;
+        const win = zoomedPulseWindow.value;
+        if (nextIdx < win.startParaIndex || nextIdx > win.endParaIndex) {
+            pulseZoomCenterIdx.value = nextIdx;
+        }
+    },
+);
+
+function handleSelectPulseBucket(peakParaIndex: number): void {
+    pulseZoomCenterIdx.value = peakParaIndex;
+    void props.controller.selectParagraph(peakParaIndex);
+}
+
+const showSupplementPanel = computed(() => {
+    const uid = work.value?.workUid;
+    if (!uid) return false;
+    return (
+        supplementPanelOpen.value ||
+        props.controller.samplingInProgress.value ||
+        (props.controller.samplingPreview.value !== null && props.controller.samplingPreview.value.workUid === uid) ||
+        props.controller.samplingCustomRangeOpen.value ||
+        (props.controller.samplingResultNotice.value !== null && props.controller.samplingResultNotice.value.workUid === uid)
+    );
 });
 
 function handlePulseKeydown(ev: KeyboardEvent): void {
@@ -433,6 +407,13 @@ watch(
                             {{ work.title }}
                         </h2>
                         <span
+                            v-if="dossier.latestLiveTitle"
+                            data-testid="radar-latest-live-title-badge"
+                            class="rounded-[var(--radius-inline)] border border-[var(--border-accent)] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--accent-text)]"
+                        >
+                            {{ t("dossier.latestLiveTitleBadge", {title: dossier.latestLiveTitle}) }}
+                        </span>
+                        <span
                             v-if="work.formerTitles && work.formerTitles.length > 0"
                             class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
                         >
@@ -575,191 +556,16 @@ watch(
                 <!-- 单书未深采原位引导笺 + 真实目录锁章缺口预演 -->
                 <div
                     v-if="sampledChapters.length === 0"
-                    data-testid="radar-unsampled-guide"
                     class="mt-1 space-y-2.5 border-t border-[var(--divider)] pt-3"
                 >
-                    <div class="rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-3.5">
-                        <div class="text-[length:var(--text-sm)] font-semibold text-[var(--text-main)]">
-                            {{ t("dossier.unsampledTitle") }}
-                        </div>
-                        <p class="mt-1 max-w-[34em] text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                            {{ t("dossier.unsampledBody") }}
-                        </p>
-
-                        <!-- 采样进行中进度与取消 -->
-                        <div
-                            v-if="controller.samplingInProgress.value"
-                            role="status"
-                            aria-busy="true"
-                            data-testid="radar-sampling-progress"
-                            class="mt-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--status-info-bg)] px-3 py-2"
-                        >
-                            <span class="text-[var(--text-main)]">{{ t("dossier.samplingInProgress") }}</span>
-                            <Button size="xs" variant="secondary" @click="controller.cancelChapterSampling()">
-                                {{ t("dossier.cancelSampling") }}
-                            </Button>
-                        </div>
-
-                        <!-- 真实目录预演单（如实展示纯感言跳过与 VIP 锁章缺口，绝不跳章改号） -->
-                        <div
-                            v-else-if="controller.samplingPreview.value"
-                            data-testid="radar-sampling-preview"
-                            class="mt-3 space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-2.5"
-                        >
-                            <div class="font-semibold text-[var(--text-main)]">
-                                {{ t("dossier.previewHeading") }}
-                            </div>
-
-                            <p
-                                v-if="controller.samplingPreview.value.skippedAuthorNoteChapters.length > 0"
-                                class="text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
-                            >
-                                {{
-                                    t("dossier.previewSkippedNote", {
-                                        chapters: controller.samplingPreview.value.skippedAuthorNoteChapters
-                                            .map((c) => `#${c.chapterIndex} ${c.chapterTitle}`)
-                                            .join("、"),
-                                    })
-                                }}
-                            </p>
-
-                            <div
-                                v-if="controller.samplingPreview.value.hasLockedGap"
-                                role="alert"
-                                data-testid="radar-locked-gap-warning"
-                                class="rounded-[var(--radius-inline)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-2 text-[length:var(--text-2xs)] text-[var(--text-main)]"
-                            >
-                                {{
-                                    t("dossier.previewLockedGapWarning", {
-                                        chapters: controller.samplingPreview.value.lockedGapChapters
-                                            .map((c) => `#${c.chapterIndex} ${c.chapterTitle}`)
-                                            .join("、"),
-                                    })
-                                }}
-                            </div>
-
-                            <div class="max-h-[140px] space-y-1 overflow-y-auto nb-ui-scrollbar-thin">
-                                <div
-                                    v-for="ch in controller.samplingPreview.value.plannedChapters"
-                                    :key="ch.chapterId"
-                                    class="flex items-center justify-between gap-2 rounded-[var(--radius-inline)] bg-[var(--bg-panel)] px-2 py-1 text-[length:var(--text-2xs)]"
-                                >
-                                    <span class="truncate tabular-nums text-[var(--text-main)]">
-                                        #{{ ch.chapterIndex }} {{ ch.chapterTitle }}
-                                    </span>
-                                    <span
-                                        class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5"
-                                        :class="ch.isLocked || ch.isVip
-                                            ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning)]'
-                                            : ch.isAuthorNoteOnlyHint
-                                                ? 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                                                : 'bg-[var(--status-success-bg)] text-[var(--status-success)]'"
-                                    >
-                                        {{
-                                            ch.isAuthorNoteOnlyHint
-                                                ? t("common.authorNoteBadge")
-                                                : ch.isVip || ch.isLocked
-                                                    ? t("common.vipBadge")
-                                                    : t("common.freeBadge")
-                                        }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                                <Button
-                                    size="xs"
-                                    variant="primary"
-                                    data-testid="radar-confirm-sample-free-btn"
-                                    @click="controller.executeChapterSampling({allowCdp: false})"
-                                >
-                                    {{ t("dossier.confirmSampleFree") }}
-                                </Button>
-                                <Button
-                                    v-if="controller.samplingPreview.value.hasLockedGap"
-                                    size="xs"
-                                    variant="secondary"
-                                    @click="controller.openDedicatedChromeLogin()"
-                                >
-                                    {{ t("channel.openDedicatedChrome") }}
-                                </Button>
-                                <Button
-                                    v-if="controller.samplingPreview.value.hasLockedGap"
-                                    size="xs"
-                                    variant="secondary"
-                                    @click="controller.executeChapterSampling({allowCdp: true})"
-                                >
-                                    {{ t("dossier.confirmSampleWithCdp") }}
-                                </Button>
-                                <Button
-                                    size="xs"
-                                    variant="ghost"
-                                    @click="controller.samplingPreview.value = null"
-                                >
-                                    {{ t("dossier.cancelPreview") }}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <!-- 初始触发按钮 -->
-                        <div v-else class="mt-3 flex flex-wrap items-center gap-2">
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                icon-class="i-lucide-sparkles"
-                                :loading="controller.samplingPreviewLoading.value"
-                                :disabled="!dossier.platformActive"
-                                data-testid="radar-sample-opening3-btn"
-                                @click="controller.requestSamplingPreview(3)"
-                            >
-                                {{ t("dossier.sampleOpening3") }}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                :disabled="!dossier.platformActive"
-                                @click="controller.samplingCustomRangeOpen.value = !controller.samplingCustomRangeOpen.value"
-                            >
-                                {{ t("dossier.sampleCustomRange") }}
-                            </Button>
-                        </div>
-
-                        <div
-                            v-if="controller.samplingCustomRangeOpen.value && !controller.samplingInProgress.value"
-                            class="mt-2.5 flex items-center gap-1.5 border-t border-[var(--divider)] pt-2.5"
-                        >
-                            <Input
-                                type="number"
-                                size="sm"
-                                class="w-20"
-                                :model-value="String(controller.samplingCustomStart.value)"
-                                :aria-label="t('common.startChapterLabel')"
-                                @update:model-value="(v) => (controller.samplingCustomStart.value = Math.max(1, Number(v) || 1))"
-                            />
-                            <span class="text-[var(--text-muted)]">—</span>
-                            <Input
-                                type="number"
-                                size="sm"
-                                class="w-20"
-                                :model-value="String(controller.samplingCustomEnd.value)"
-                                :aria-label="t('common.endChapterLabel')"
-                                @update:model-value="(v) => (controller.samplingCustomEnd.value = Math.max(controller.samplingCustomStart.value, Number(v) || 3))"
-                            />
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                @click="controller.executeChapterSampling({
-                                    startChapter: controller.samplingCustomStart.value,
-                                    endChapter: controller.samplingCustomEnd.value,
-                                })"
-                            >
-                                {{ t("common.confirmRangeSample") }}
-                            </Button>
-                        </div>
-                    </div>
+                    <RadarSamplingPanel
+                        :controller="controller"
+                        :platform-active="dossier.platformActive"
+                        :work-uid="work.workUid"
+                    />
                 </div>
 
-                <!-- 已采章节：章节选择器 + 局部吸顶脉冲条 + 三段原文上下文 + 双桶热评/章评/书评 -->
+                <!-- 已采章节：章节选择器 + 按需缺章补采入口 + 局部吸顶脉冲条 + 三段原文上下文 + 双桶热评/章评/书评 -->
                 <div v-else class="mt-1 space-y-2.5 border-t border-[var(--divider)] pt-3">
                     <div class="flex items-center justify-between gap-2 select-none">
                         <div class="min-w-0 flex-1">
@@ -771,7 +577,24 @@ watch(
                                 @update:model-value="(val) => controller.selectDossierChapter(val)"
                             />
                         </div>
+                        <Button
+                            size="xs"
+                            variant="secondary"
+                            :disabled="!dossier.platformActive"
+                            data-testid="radar-supplement-chapters-btn"
+                            @click="supplementPanelOpen = !supplementPanelOpen"
+                        >
+                            {{ t("dossier.supplementChaptersBtn") }}
+                        </Button>
                     </div>
+
+                    <RadarSamplingPanel
+                        v-if="showSupplementPanel"
+                        compact
+                        :controller="controller"
+                        :platform-active="dossier.platformActive"
+                        :work-uid="work.workUid"
+                    />
 
                     <Tabs
                         size="sm"
@@ -812,7 +635,7 @@ watch(
                             {{ t("dossier.pulseZeroCommentsBanner") }}
                         </div>
 
-                        <!-- 甲席整章全段吸顶脉冲条（未观测段留白，支持左右方向键步进） -->
+                        <!-- 甲席整章全段吸顶脉冲条（长章 >120 段默认区间聚合防千节点压力，点击区间放大局部真实段；未观测段留白，支持左右方向键步进） -->
                         <div
                             v-else-if="dossier.paragraphPulses.length > 0"
                             tabindex="0"
@@ -825,15 +648,77 @@ watch(
                             class="nb-focus-ring sticky top-0 z-10 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-2 select-none"
                             @keydown="handlePulseKeydown"
                         >
-                            <div class="mb-1 flex items-center justify-between text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                                <span>{{ t("dossier.pulseStickyHeader", {total: dossier.paragraphPulses.length}) }}</span>
-                                <span v-if="dossier.paragraphPulses.some((p) => !p.observed)">
-                                    {{ t("dossier.pulseUnobservedGap") }}
+                            <div class="mb-1 flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                <span v-if="isLongChapterPulse && pulseZoomCenterIdx === null">
+                                    {{ t("dossier.pulseBucketedHeader", {total: dossier.paragraphPulses.length, bins: pulseBuckets.length}) }}
                                 </span>
+                                <span v-else-if="isLongChapterPulse && pulseZoomCenterIdx !== null">
+                                    {{
+                                        t("dossier.pulseZoomWindowHeader", {
+                                            start: zoomedPulseWindow.startParaIndex,
+                                            end: zoomedPulseWindow.endParaIndex,
+                                            total: dossier.paragraphPulses.length,
+                                        })
+                                    }}
+                                </span>
+                                <span v-else>
+                                    {{ t("dossier.pulseStickyHeader", {total: dossier.paragraphPulses.length}) }}
+                                </span>
+
+                                <div class="flex items-center gap-2">
+                                    <span v-if="dossier.paragraphPulses.some((p) => !p.observed)">
+                                        {{ t("dossier.pulseUnobservedGap") }}
+                                    </span>
+                                    <button
+                                        v-if="isLongChapterPulse && pulseZoomCenterIdx !== null"
+                                        type="button"
+                                        data-testid="radar-pulse-reset-zoom-btn"
+                                        class="nb-focus-ring rounded-[var(--radius-inline)] px-1 font-medium text-[var(--accent-text)] underline"
+                                        @click.stop="pulseZoomCenterIdx = null"
+                                    >
+                                        {{ t("dossier.pulseResetZoom") }}
+                                    </button>
+                                </div>
                             </div>
 
-                            <div class="flex h-11 items-end gap-[2px] overflow-x-auto pt-1 nb-ui-scrollbar-thin">
-                                <template v-for="pt in dossier.paragraphPulses" :key="pt.paraId">
+                            <!-- 长章（>120 段）默认区间聚合模式 -->
+                            <div
+                                v-if="isLongChapterPulse && pulseZoomCenterIdx === null"
+                                data-testid="radar-pulse-buckets"
+                                class="flex h-11 items-end gap-[2px] overflow-x-auto pt-1 nb-ui-scrollbar-thin"
+                            >
+                                <template v-for="b in pulseBuckets" :key="b.bucketIdx">
+                                    <div
+                                        v-if="b.allUnobserved"
+                                        :data-testid="`radar-pulse-bucket-gap-${b.bucketIdx}`"
+                                        class="h-full min-w-[4px] flex-1 border-b border-dotted border-[var(--border-strong)]"
+                                        :title="t('dossier.pulseUnobservedGap')"
+                                    />
+                                    <button
+                                        v-else
+                                        type="button"
+                                        :data-testid="`radar-pulse-bucket-${b.bucketIdx}`"
+                                        :aria-label="`#${b.startParaIndex}–#${b.endParaIndex} (${b.maxCommentCount ?? 0})`"
+                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] focus:outline-none"
+                                        @click="handleSelectPulseBucket(b.peakParaIndex)"
+                                    >
+                                        <span
+                                            class="w-full rounded-t-[2px]"
+                                            :class="b.containsActive
+                                                ? 'bg-[var(--accent-main)]'
+                                                : b.allShortOrTailMeme
+                                                    ? 'bg-[var(--border-strong)] group-hover:bg-[var(--text-muted)]'
+                                                    : 'bg-[var(--status-info)] opacity-65 group-hover:opacity-100'"
+                                            :style="{height: `${pulseBarHeightPct(b.maxCommentCount)}%`}"
+                                            style="transition: height var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);"
+                                        />
+                                    </button>
+                                </template>
+                            </div>
+
+                            <!-- 常规章节全量单段模式 / 长章局部放大窗口模式 -->
+                            <div v-else class="flex h-11 items-end gap-[2px] overflow-x-auto pt-1 nb-ui-scrollbar-thin">
+                                <template v-for="pt in zoomedPulseWindow.items" :key="pt.paraId">
                                     <!-- 未观测段：画空白缺口虚线底，绝不画伪零矮柱 -->
                                     <div
                                         v-if="!pt.observed"
@@ -864,8 +749,25 @@ watch(
                             </div>
                         </div>
 
+                        <!-- 段落上下文加载失败态（绝不残留上一本书的正文） -->
+                        <div
+                            v-if="controller.paraError.value"
+                            role="alert"
+                            data-testid="radar-para-load-error"
+                            class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-[var(--text-main)]"
+                        >
+                            <span class="select-text">{{ t("dossier.paraLoadFailed", {reason: controller.paraError.value}) }}</span>
+                            <Button
+                                size="xs"
+                                variant="secondary"
+                                @click="controller.selectParagraph(dossier.defaultSelectedParaIndex ?? 0)"
+                            >
+                                {{ t("common.retry") }}
+                            </Button>
+                        </div>
+
                         <!-- 丙席 [前段] + 高亮锚点段 + [后段] 三段原文上下文（零左侧粗边框） -->
-                        <div v-if="paraCtx" data-testid="radar-three-para-context" class="space-y-2">
+                        <div v-else-if="paraCtx" data-testid="radar-three-para-context" class="space-y-2">
                             <!-- 前段（章首不跨章借段） -->
                             <button
                                 v-if="paraCtx.previousParagraph"
@@ -1044,6 +946,36 @@ watch(
                                     {{ t("dossier.noControversialComments") }}
                                 </p>
                             </div>
+                        </div>
+
+                        <!-- 按章盖楼平台（如晋江）：在三段正文下方自动聚焦展示本章章评楼 -->
+                        <div
+                            v-else-if="paraCtx && pulseMode === 'chapter-centric'"
+                            data-testid="radar-inline-chapter-comments"
+                            class="space-y-1.5 border-t border-[var(--divider)] pt-2.5"
+                        >
+                            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
+                                {{ t("dossier.tabChapterComments") }}
+                            </div>
+                            <template v-if="paraCtx.chapterCommentsPage.length > 0">
+                                <div
+                                    v-for="cmt in paraCtx.chapterCommentsPage"
+                                    :key="cmt.commentIdHash"
+                                    class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2"
+                                >
+                                    <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
+                                        {{ cmt.textRedacted }}
+                                    </p>
+                                    <div class="mt-1 flex items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
+                                        <span>{{ t("dossier.commentLikes", {count: cmt.likeCount}) }}</span>
+                                        <span>· {{ t("dossier.commentReplies", {count: cmt.replyCount}) }}</span>
+                                        <span v-if="cmt.createdAtBucket">· {{ cmt.createdAtBucket }}</span>
+                                    </div>
+                                </div>
+                            </template>
+                            <p v-else class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                {{ t("dossier.noChapterComments") }}
+                            </p>
                         </div>
                     </div>
 

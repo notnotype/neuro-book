@@ -216,6 +216,51 @@ async function installSixthSourceExtensionPlugin(stateRoot: string): Promise<voi
 
     const serverJs = `const declaration = ${JSON.stringify(BOLUOBAO_DECLARATION, null, 2)};
 
+function makeLiveEntry(boardId, rankPos, id, title, author, category, subCat, tags, words, fire, rate, tier, nowIso) {
+    const workUid = "boluobao:" + id;
+    const extraMetrics = {
+        fire_tickets: fire,
+        completion_rate: rate,
+        contract_tier: tier,
+    };
+    return {
+        boardId,
+        subGenreKey: "__all__",
+        rankPos,
+        primaryMetricKey: "fire_tickets",
+        primaryMetricValue: fire,
+        metricRawText: String(Math.round(fire / 1000) / 10) + "万+",
+        extraMetrics,
+        observedAt: nowIso,
+        work: {
+            workUid,
+            platform: "boluobao",
+            platformWorkId: id,
+            canonicalWorkId: workUid,
+            canonicalLinkBasis: "self",
+            title,
+            authorRaw: author,
+            authorNorm: author,
+            genderChannel: "mixed",
+            mainCategory: category,
+            subCategory: subCat,
+            tags,
+            stylelabDomain: null,
+            serialStatus: "ongoing",
+            wordCount: words,
+            chapterCount: Math.max(12, Math.round(words / 3200)),
+            introText: title + "的异构轻小说采风样本。",
+            coverUrl: null,
+            sourceUrl: null,
+            latestChapterTitle: null,
+            latestUpdatedAt: nowIso,
+            primaryMetricKey: "fire_tickets",
+            primaryMetricValue: fire,
+            extraMetrics,
+        },
+    };
+}
+
 const provider = {
     ...declaration,
     async fetchBoard(boardId) {
@@ -231,50 +276,9 @@ const provider = {
                 snapshotDate: today,
                 observedAt: nowIso,
                 entries: [
-                    {
-                        boardId,
-                        subGenreKey: "__all__",
-                        rankPos: 1,
-                        primaryMetricKey: "fire_tickets",
-                        primaryMetricValue: 186000,
-                        metricRawText: "18.6万+",
-                        extraMetrics: {
-                            fire_tickets: 186000,
-                            completion_rate: 81.6,
-                            contract_tier: "S",
-                        },
-                        observedAt: nowIso,
-                        work: {
-                            workUid: "boluobao:bl1",
-                            platform: "boluobao",
-                            platformWorkId: "bl1",
-                            canonicalWorkId: "boluobao:bl1",
-                            canonicalLinkBasis: "self",
-                            title: "魔女小姐的灰烬铁路日志",
-                            authorRaw: "白昼提灯",
-                            authorNorm: "白昼提灯",
-                            genderChannel: "mixed",
-                            mainCategory: "奇幻轻小说",
-                            subCategory: "蒸汽旅途",
-                            tags: ["魔女", "公路片", "群像"],
-                            stylelabDomain: null,
-                            serialStatus: "ongoing",
-                            wordCount: 460000,
-                            chapterCount: 142,
-                            introText: "魔女与蒸汽列车的灰烬纪行。",
-                            coverUrl: null,
-                            sourceUrl: null,
-                            latestChapterTitle: null,
-                            latestUpdatedAt: nowIso,
-                            primaryMetricKey: "fire_tickets",
-                            primaryMetricValue: 186000,
-                            extraMetrics: {
-                                fire_tickets: 186000,
-                                completion_rate: 81.6,
-                                contract_tier: "S",
-                            },
-                        },
-                    }
+                    makeLiveEntry(boardId, 1, "bl_live_1", "魔女小姐的灰烬铁路日志", "白昼提灯", "奇幻轻小说", "蒸汽旅途", ["魔女", "公路片", "群像"], 460000, 186000, 81.6, "S", nowIso),
+                    makeLiveEntry(boardId, 2, "bl_live_2", "第七书库的发条人偶师", "星砂观测者", "奇幻轻小说", "学院奇谭", ["人偶", "悬疑", "学院"], 320000, 142000, 76.4, "A", nowIso),
+                    makeLiveEntry(boardId, 3, "bl_live_3", "黄昏茶馆的勇者退休日记", "银叶猫", "日常轻小说", "治愈经营", ["种田", "轻喜剧", "群像"], 210000, 98000, 71.2, "B", nowIso),
                 ],
             },
         };

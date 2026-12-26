@@ -129,8 +129,34 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await expect(page.getByTestId("radar-cold-start-import-btn")).toBeVisible();
         expect(existsSync(join(coldStateRoot, "radar", "radar.sqlite"))).toBe(false);
 
+        // S1 真实闭环：在空库上切至已安装的异构第 6 扩展源（ext.radar-boluobao），由前端点击发起真实服务端 fetchBoard 采集 → DOM 展示 → 卸载插件重启后凭持久化字面快照只读回放
+        await page.getByTestId("radar-platform-tab-boluobao").click();
+        await page.getByTestId("radar-cold-start-collect-btn").click();
+        await expect(page.getByTestId("radar-work-row-boluobao:bl_live_1")).toBeVisible();
+        const liveRowText = await page.getByTestId("radar-work-row-boluobao:bl_live_1").innerText();
+        expect(liveRowText).toContain("魔女小姐的灰烬铁路日志");
+        expect(liveRowText).toContain("18.6万+");
+        expect(liveRowText).toContain("81.6%");
+        expect(existsSync(join(coldStateRoot, "radar", "radar.sqlite"))).toBe(true);
+
         await page.goto("about:blank");
         expect(await coldServer.stop()).toBe(0);
+        activeServers.pop();
+
+        // 移除第三方扩展插件目录模拟停用/卸载，重启服务后验证历史切片与指标文字完整只读回放
+        await rm(join(coldStateRoot, "plugins"), {recursive: true, force: true});
+        const inactiveServer = await startProductServer(coldStateRoot);
+        activeServers.push(inactiveServer);
+
+        await openRadarOnBookshelf(page, inactiveServer.url);
+        await page.getByTestId("radar-inactive-sources-menu").click();
+        await page.getByRole("menuitemradio", {name: /菠萝包轻小说/u}).click();
+        await expect(page.getByTestId("radar-work-row-boluobao:bl_live_1")).toBeVisible();
+        await expect(page.getByTestId("radar-col-metric-fire_tickets")).toContainText("火券热度");
+        await expect(page.getByTestId("radar-dossier-inactive-source")).toBeVisible();
+
+        await page.goto("about:blank");
+        expect(await inactiveServer.stop()).toBe(0);
         activeServers.pop();
 
         // 2. Day-1 单快照态：正常渲染水位尺与主表，隐藏迷你走势列且走势页签提示次日解锁
@@ -213,10 +239,11 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await page.getByTestId("radar-platform-tab-qimao").click();
         await expect(page.getByTestId("radar-separated-yesterday-heat").first()).toContainText("12-25");
 
-        // 晋江无段评按章盖楼降级 + 盯盘池跨日防丢（曾用名与掉榜作品保留）+ 历史快照日期回拨
+        // 晋江无段评按章盖楼降级（正文下方直接内联展示章评）+ 盯盘池跨日防丢 + 跨改名日历史快照回拨（列表与案卷冻结同一旧书名）
         await page.getByTestId("radar-platform-tab-jjwxc").click();
         await page.getByTestId("radar-work-row-jjwxc:jj401").click();
         await expect(page.getByTestId("radar-pulse-chapter-centric-banner")).toBeVisible();
+        await expect(page.getByTestId("radar-inline-chapter-comments")).toBeVisible();
         await expect(page.getByTestId("radar-former-title-badge").first()).toContainText("春深锁长安");
 
         await page.getByTestId("radar-watchlist-toggle").click();
@@ -224,9 +251,17 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await expect(page.getByTestId("radar-work-row-jjwxc:jj405")).toContainText("已掉出本榜");
         await page.getByTestId("radar-watchlist-toggle").click();
 
-        await page.getByTestId("radar-date-prev").click();
-        await expect(page.getByTestId("radar-date-current")).toHaveText("2026-12-25");
-        await page.getByTestId("radar-date-next").click();
+        // 回拨到改名前的 2026-12-22：主表与右侧案卷均必须一致呈现冻结旧书名“春深锁长安”，并独立标记“现书名：长安春深杏花雨”
+        await page.getByTestId("radar-date-current").click();
+        await page.getByTestId("radar-date-option-2026-12-22").click();
+        await expect(page.getByTestId("radar-date-current")).toHaveText("2026-12-22");
+        await expect(page.getByTestId("radar-work-row-jjwxc:jj401")).toContainText("春深锁长安");
+        await expect(page.getByTestId("radar-book-dossier").locator("h2")).toHaveText("春深锁长安");
+        await expect(page.getByTestId("radar-latest-live-title-badge")).toContainText("长安春深杏花雨");
+
+        // 切回最新期 2026-12-26
+        await page.getByTestId("radar-date-current").click();
+        await page.getByTestId("radar-date-option-2026-12-26").click();
         await expect(page.getByTestId("radar-date-current")).toHaveText("2026-12-26");
 
         // 起点单书钻取：吸顶脉冲未观测缺口、三段上下文（零 border-left 色条、零中文斜体）、高赞+争议双桶、锁章缺口预演
@@ -275,7 +310,7 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await expect(page.locator('[data-testid="radar-export-preview-text"] textarea, textarea[data-testid="radar-export-preview-text"]').first()).toHaveValue(/引用切片 ID|sliceIds/u);
         await page.keyboard.press("Escape");
 
-        // 零竞品污染立项开书交接：新建作品并核验磁盘双轨便签物理隔离
+        // 零竞品污染立项开书交接：新建作品并核验磁盘双轨便签物理隔离与 project.json 公开简介零泄漏（M1）
         await page.getByTestId("radar-work-row-qidian:qd201").click();
         await page.getByTestId("radar-open-genesis-btn").click();
         await expect(page.getByTestId("radar-genesis-dialog")).toBeVisible();
@@ -284,10 +319,13 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
         await expect(titleInput).toHaveValue("");
         await titleInput.fill("北境断碑行");
         const noteTextarea = page.locator('[data-testid="radar-genesis-note-input"] textarea, textarea[data-testid="radar-genesis-note-input"]').first();
-        await noteTextarea.fill("主打风雪边关守碑人与古典剑道秩序重建");
+        await noteTextarea.fill("对标《青萍剑冢：从守碑人到万古剑主》，主打风雪边关守碑人与古典剑道秩序重建");
+        // 公开作品简介默认留空，验证私密对标手记绝不会泄漏进 .nbook/project.json 的 description
+        const publicDescTextarea = page.locator('[data-testid="radar-genesis-public-desc-input"] textarea, textarea[data-testid="radar-genesis-public-desc-input"]').first();
+        await expect(publicDescTextarea).toHaveValue("");
         await page.getByTestId("radar-genesis-create-book-btn").click();
 
-        // 等待新作品目录在 HOME 下落盘并核对双轨便签物理分流
+        // 等待新作品目录在 HOME 下落盘并核对 project.json + 双轨便签物理分流
         await expect.poll(async () => {
             const projectsJson = JSON.parse(await readFile(join(stateRoot, "projects.json"), "utf8")) as {
                 projects: Array<{name: string; path: string}>;
@@ -299,11 +337,17 @@ test.describe("扫榜融合采风看板 E2E 验收", () => {
             projects: Array<{name: string; path: string}>;
         };
         const createdProj = projectsJson.projects.find((p) => p.path !== join(tmpRoot, "full-proj", "SampleBook"))!;
+        const projectIdentity = JSON.parse(await readFile(join(createdProj.path, ".nbook", "project.json"), "utf8")) as {
+            description?: string | null;
+        };
+        expect(projectIdentity.description ?? null).toBeNull();
+
         const writingDir = join(createdProj.path, ".nbook", "writing");
         expect(await readdir(writingDir)).toContain("notes-private.json");
         const privateRaw = await readFile(join(writingDir, "notes-private.json"), "utf8");
         const aiRaw = await readFile(join(writingDir, "notes-ai.json"), "utf8");
         expect(privateRaw).toContain("青萍剑冢：从守碑人到万古剑主");
+        expect(privateRaw).toContain("主打风雪边关守碑人");
         expect(aiRaw).not.toContain("青萍剑冢：从守碑人到万古剑主");
 
         expect(problems).toEqual([]);

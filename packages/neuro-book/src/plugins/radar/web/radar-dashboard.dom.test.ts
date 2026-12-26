@@ -15,8 +15,10 @@ import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import {RADAR_TEXT_NAMESPACE} from "../shared/text";
+import {writeField} from "nbook/plugins/book-opening/web/draft";
+import {createOpening} from "nbook/plugins/book-opening/web/opening";
 import RadarDashboard from "./components/RadarDashboard.vue";
-import {createRadarDashboardController, type RadarHostActions} from "./dashboard-controller";
+import {createRadarDashboardController, type RadarHostActions, type RadarRemoteAdapter} from "./dashboard-controller";
 import {escapeFormulaSafeCsvCell, formatMetricValue, selectDefaultVisibleMetricKeys} from "./formatters";
 import {createMockRadarRemote, type CreateMockRadarRemoteOptions} from "./lab/mock-remote";
 import {radarCatalogs} from "./text";
@@ -304,5 +306,675 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
             temporalKind: "rolling_gauge",
             metricGroup: "g",
         })).toBe("42.5%");
+
+        // S1：无硬编码 rank_pos_diff 特例键——任何第三方源若把主/中位指标命名为 rank_pos_diff 照常按声明选入核心列
+        const customRankPosDiffKeys = selectDefaultVisibleMetricKeys([
+            {key: "heat", label: "热度", format: "compact", temporalKind: "rolling_gauge", primary: true, metricGroup: "g", allowedOps: ["sort", "median"]},
+            {key: "rank_pos_diff", label: "名次跃升中位值", format: "integer", temporalKind: "rolling_gauge", metricGroup: "g", allowedOps: ["sort", "median"]},
+            {key: "aux_only_sort", label: "附加排序项", format: "integer", temporalKind: "rolling_gauge", metricGroup: "g", allowedOps: ["sort"]},
+        ], "heat");
+        expect(customRankPosDiffKeys).toEqual(["heat", "rank_pos_diff"]);
+    });
+
+    it("审查回归 M1 & M2 & S7：私密手记与公开简介物理隔离、脱敏 seedNote 同步、二次刷新失败阻断旧包建书、手动改选主类保留与活跃开书实例交接", async () => {
+        const createdPayloads: Array<Parameters<NonNullable<RadarHostActions["createProjectWithGenesisNotes"]>>[0]> = [];
+        const syncedPayloads: Array<Parameters<NonNullable<RadarHostActions["syncOpeningDraft"]>>[0]> = [];
+        let failNextHandoff = false;
+        let failNextDraftSync = false;
+
+        const baseRemote = createMockRadarRemote();
+        const remote: RadarRemoteAdapter = {
+            ...baseRemote,
+            async prepareBookOpeningHandoff(input) {
+                if (failNextHandoff) {
+                    return {ok: false, errorCode: "slice-expired", message: "当前切片已被清理过期"};
+                }
+                const res = await baseRemote.prepareBookOpeningHandoff(input);
+                if (!res.ok) return res;
+                // 模拟真实后端剥离竞品书名后的 seedNote，以及都市脑洞默认返回 urban-aura 胶囊
+                const scrubbed = (input.authorDirectionNote ?? "")
+                    .replaceAll("《我在旧神档案馆值夜班》", "该赛道标杆作品")
+                    .replaceAll("我在旧神档案馆值夜班", "该赛道标杆作品");
+                return {
+                    ok: true,
+                    value: {
+                        ...res.value,
+                        prefillDraft: {
+                            ...res.value.prefillDraft,
+                            seedNote: scrubbed,
+                            subGenreCapsules: ["urban-aura", "xianxia"],
+                        },
+                    },
+                };
+            },
+        };
+
+        const engine = createHostTextEngine({locale: "zh-CN"});
+        engine.register(RADAR_TEXT_NAMESPACE, radarCatalogs.catalogs, radarCatalogs.source);
+        const controller = createRadarDashboardController(remote, {
+            getLocale: () => "zh-CN",
+            createProjectWithGenesisNotes: async (input) => {
+                createdPayloads.push(input);
+                return {ok: true, projectId: "proj_isolated_1"};
+            },
+            syncOpeningDraft: async (input) => {
+                if (failNextDraftSync) {
+                    return {ok: false, message: "本地草稿存储写入失败"};
+                }
+                syncedPayloads.push(input);
+                return {ok: true};
+            },
+        });
+        const controllerRef = shallowRef(controller);
+        const Host = defineComponent({
+            setup() {
+                provideHostText(engine.port);
+                return () => h(RadarDashboard, {controller: controllerRef});
+            },
+        });
+        const wrapper = mount(Host, {attachTo: document.body});
+        mountedWrappers.push(wrapper);
+
+        await controller.bootstrap("qidian");
+        await controller.selectWork("qidian:103");
+        await waitUntil("select-103", () => controller.dossierData.value?.work.workUid === "qidian:103");
+
+        await controller.openGenesisDialog({
+            mainCategory: "都市脑洞",
+            tags: ["规则怪谈"],
+            referenceWorks: [{workUid: "qidian:103", title: "我在旧神档案馆值夜班"}],
+        });
+
+        // 作者手动改选主类为 eastern_cultivation：必须置位手选标记，立即剔除不兼容的 urban-aura，且后续刷新绝不回退回推荐主类
+        controller.selectGenesisMainGenre("eastern_cultivation");
+        expect(controller.genesisDraft.selectedCapsules).toEqual(["xianxia"]);
+
+        controller.genesisDraft.newBookTitle = "太行守碑记";
+        controller.genesisDraft.authorDirectionNote = "对标《我在旧神档案馆值夜班》的值班守则结构，但改做古典仙侠残碑镇魔";
+        // 公开作品简介保持默认留空
+        expect(controller.genesisDraft.publicDescription).toBe("");
+
+        // 勾选 AI 原则触发 refreshGenesisHandoffPackage：手选的 eastern_cultivation 必须保留
+        controller.genesisDraft.checkedAiPrinciples = ["开篇三章立住守碑禁忌"];
+        await controller.refreshGenesisHandoffPackage();
+        expect(controller.genesisDraft.selectedMainGenre).toBe("eastern_cultivation");
+        expect(controller.genesisDraft.selectedCapsules).toEqual(["xianxia"]);
+
+        // S7：若草稿存储持久化失败，不关闭立项窗口、不虚报成功
+        failNextDraftSync = true;
+        const failedSyncOk = await controller.submitGenesisSyncOpeningDraft();
+        expect(failedSyncOk).toBe(false);
+        expect(controller.activeDialog.value).toBe("genesis");
+        expect(controller.statusMessage.value).toBe("");
+
+        // 恢复存储后同步草稿：传给开书草稿的必须是服务端脱作品名后的 seedNote 与兼容胶囊，绝不是含竞品原名的原始手记
+        failNextDraftSync = false;
+        const syncOk = await controller.submitGenesisSyncOpeningDraft();
+        expect(syncOk).toBe(true);
+        expect(syncedPayloads).toHaveLength(1);
+        expect(syncedPayloads[0]?.recommendedGenre).toBe("eastern_cultivation");
+        expect(syncedPayloads[0]?.subGenreCapsules).toEqual(["xianxia"]);
+        expect(syncedPayloads[0]?.seedNote).not.toContain("我在旧神档案馆值夜班");
+        expect(syncedPayloads[0]?.seedNote).toContain("古典仙侠残碑镇魔");
+
+        // M1：重新打开并创建作品，公开简介 description 必须为空串 ""（零私密手记泄漏），mainGenre 传递最终手选主类
+        controller.activeDialog.value = "genesis";
+        const createOk = await controller.submitGenesisCreateProject();
+        expect(createOk).toBe(true);
+        expect(createdPayloads).toHaveLength(1);
+        expect(createdPayloads[0]?.description).toBe("");
+        expect(createdPayloads[0]?.mainGenre).toBe("eastern_cultivation");
+        expect(createdPayloads[0]?.privateNotes[0]?.content).toContain("我在旧神档案馆值夜班");
+
+        // M2：再次打开弹窗但令刷新失败，确认建书必须立即中止，严禁复用上一次残留的旧 genesisPackage
+        await controller.openGenesisDialog({
+            mainCategory: "都市脑洞",
+            referenceWorks: [{workUid: "qidian:103", title: "我在旧神档案馆值夜班"}],
+        });
+        controller.selectGenesisMainGenre("mystery_thriller");
+        controller.genesisDraft.newBookTitle = "过期切片测试书";
+        failNextHandoff = true;
+        const staleCreateOk = await controller.submitGenesisCreateProject();
+        expect(staleCreateOk).toBe(false);
+        expect(createdPayloads).toHaveLength(1);
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="radar-genesis-error-banner"]')).not.toBeNull();
+
+        // S7 活跃开书编辑器实例合并：已挂载的 Opening 实例收到外部交接时保留人类手写字段并将新建议放入 offer
+        const liveOpening = createOpening({
+            remote: {
+                available: async () => ({ok: true, value: {problem: null}}),
+                compose: async () => ({ok: false, code: "no-model", message: "no model"}),
+                inspire: async () => ({ok: false, code: "no-model", message: "no model"}),
+            } as unknown as Parameters<typeof createOpening>[0]["remote"],
+            text: engine.port,
+            clock: {now: () => Date.now(), schedule: () => () => {}},
+            saved: Promise.resolve(null),
+            save: () => {},
+            openModels: () => {},
+            report: () => {},
+        });
+        writeField(liveOpening.draft, "premise", "作者正在编辑的原始核心梗");
+        const mergedSnapshot = liveOpening.applyExternalHandoff({
+            mappedStar: "xianxia",
+            seedNote: "来自扫榜看板的外部赛道建议",
+        });
+        expect(mergedSnapshot.fields.premise.text).toBe("作者正在编辑的原始核心梗");
+        expect(mergedSnapshot.fields.premise.by).toBe("human");
+        expect(mergedSnapshot.fields.premise.offer).toBe("来自扫榜看板的外部赛道建议");
+        liveOpening.dispose();
+    });
+
+    it("审查回归 M3 & M4 & M5 & M6：清理截止日编辑即时作废确认、跨源空切片与慢段落防串台、真实 AbortSignal 取消、空计划禁免费确认与部分已采补采面板", async () => {
+        const executedCleanups: string[] = [];
+        const previewSamplingCalls: Array<{workUid: string; includeVip?: boolean}> = [];
+        let lastCollectSignal: AbortSignal | undefined;
+        let pendingCollectResolve: (() => void) | null = null;
+        let pendingPageAResolve: (() => void) | null = null;
+        let failBookBPara = false;
+        let forceEmptyFreePlan = false;
+
+        const baseRemote = createMockRadarRemote();
+        const remote: RadarRemoteAdapter = {
+            ...baseRemote,
+            async queryDashboardOverview(input) {
+                if (input.platform === "ciweimao") {
+                    const base = await baseRemote.queryDashboardOverview(input);
+                    if (!base.ok) return base;
+                    // 模拟平台 B 尚无任何有效快照切片（sliceIds: []）
+                    return {
+                        ok: true,
+                        value: {
+                            ...base.value,
+                            availableDates: [],
+                            sliceContext: {
+                                ...base.value.sliceContext,
+                                snapshotDate: null,
+                                sliceIds: [],
+                            },
+                            overview: null,
+                        },
+                    };
+                }
+                return baseRemote.queryDashboardOverview(input);
+            },
+            async queryBoardWorksPage(query) {
+                if (query.platform === "fanqie" && query.keyword === "触发慢分页竞态") {
+                    await new Promise<void>((resolve) => {
+                        pendingPageAResolve = resolve;
+                    });
+                }
+                const res = await baseRemote.queryBoardWorksPage(query);
+                if (!res.ok) return res;
+                if (query.cursor === "page_2_cursor") {
+                    return {
+                        ok: true,
+                        value: {
+                            ...res.value,
+                            rows: res.value.rows.slice(2),
+                            checkedWorkInMatchedSet: true,
+                        },
+                    };
+                }
+                return res;
+            },
+            async queryChapterParagraphContext(input) {
+                if (failBookBPara && input.workUid === "qidian:102") {
+                    return {ok: false, errorCode: "db-error", message: "本地章节偏移校验失败"};
+                }
+                return baseRemote.queryChapterParagraphContext(input);
+            },
+            async previewChapterSampling(input) {
+                previewSamplingCalls.push({workUid: input.workUid, includeVip: input.includeVip});
+                const res = await baseRemote.previewChapterSampling(input);
+                if (!res.ok) return res;
+                if (forceEmptyFreePlan && !input.includeVip) {
+                    return {
+                        ok: true,
+                        value: {
+                            ...res.value,
+                            hasLockedGap: true,
+                            lockedGapChapters: [{chapterId: "vip_1", chapterIndex: 1, chapterTitle: "第一章 首章即入V锁章"}],
+                            plannedChapters: [
+                                {
+                                    chapterId: "vip_1",
+                                    chapterIndex: 1,
+                                    volumeName: null,
+                                    chapterTitle: "第一章 首章即入V锁章",
+                                    isVip: true,
+                                    isLocked: true,
+                                    publishedAt: null,
+                                    wordCount: 3000,
+                                    sourceUrl: null,
+                                },
+                            ],
+                        },
+                    };
+                }
+                if (forceEmptyFreePlan && input.includeVip) {
+                    return {
+                        ok: true,
+                        value: {
+                            ...res.value,
+                            hasLockedGap: false,
+                            lockedGapChapters: [],
+                            plannedChapters: [
+                                {
+                                    chapterId: "vip_1",
+                                    chapterIndex: 1,
+                                    volumeName: null,
+                                    chapterTitle: "第一章 首章即入V锁章",
+                                    isVip: true,
+                                    isLocked: false,
+                                    publishedAt: null,
+                                    wordCount: 3000,
+                                    sourceUrl: null,
+                                },
+                            ],
+                        },
+                    };
+                }
+                return res;
+            },
+            async collectChapters(_input, options) {
+                lastCollectSignal = options?.signal;
+                await new Promise<void>((resolve) => {
+                    pendingCollectResolve = resolve;
+                    options?.signal?.addEventListener("abort", () => resolve(), {once: true});
+                });
+                if (options?.signal?.aborted) {
+                    return {ok: false, errorCode: "cancelled", message: "cancelled"};
+                }
+                return {
+                    ok: true,
+                    value: {
+                        workUid: _input.workUid,
+                        collectedChapters: 1,
+                        skippedChapters: [{chapterId: "ch_skip_2", code: "auth-required", message: "locked"}],
+                        collectedParagraphStats: 0,
+                        collectedBookReviews: 0,
+                    },
+                };
+            },
+            async previewCleanup(cutoffDate) {
+                return {
+                    ok: true,
+                    value: {
+                        cutoffDate,
+                        deletableSliceCount: 4,
+                        deletableWorkCount: 18,
+                        deletableChapterCount: 6,
+                        protectedStarredWorkCount: 2,
+                        protectedLockedSliceIds: [],
+                        affectedSliceIds: ["slc_old_1"],
+                        estimatedReclaimBytes: 524_288,
+                        preservesExports: true,
+                        preservesChromeProfile: true,
+                        preservesSaltKey: true,
+                    },
+                };
+            },
+            async executeCleanup(cutoffDate) {
+                executedCleanups.push(cutoffDate);
+                return {ok: true, value: {deletedSlices: 4, deletedWorks: 18, deletedChapters: 6, vacuumedPages: 32}};
+            },
+        };
+
+        const engine = createHostTextEngine({locale: "zh-CN"});
+        engine.register(RADAR_TEXT_NAMESPACE, radarCatalogs.catalogs, radarCatalogs.source);
+        const controller = createRadarDashboardController(remote, {getLocale: () => "zh-CN"});
+        const controllerRef = shallowRef(controller);
+        const Host = defineComponent({
+            setup() {
+                provideHostText(engine.port);
+                return () => h(RadarDashboard, {controller: controllerRef});
+            },
+        });
+        const wrapper = mount(Host, {attachTo: document.body});
+        mountedWrappers.push(wrapper);
+
+        await controller.bootstrap("fanqie");
+        await waitUntil("fanqie-loaded", () => (controller.worksPage.value?.rows.length ?? 0) > 0);
+
+        // 1. M3：预演 2026-12-20 后修改输入框为 2026-12-01，旧预演必须立即作废，确认删除绝不可按旧日期执行
+        await controller.openStorageDialog();
+        controller.setCleanupCutoffDate("2026-12-20");
+        await controller.runCleanupPreview();
+        await nextTick();
+        const execBtnBefore = document.body.querySelector('[data-testid="radar-cleanup-execute-btn"]');
+        expect(execBtnBefore?.textContent).toContain("2026-12-20");
+
+        controller.setCleanupCutoffDate("2026-12-01");
+        await nextTick();
+        expect(controller.cleanupPreview.value).toBeNull();
+        expect(document.body.querySelector('[data-testid="radar-cleanup-execute-btn"]')).toBeNull();
+        await controller.confirmExecuteCleanup();
+        expect(executedCleanups).toEqual([]);
+        controller.activeDialog.value = null;
+
+        // 2. M4：平台 A 翻页/筛选请求在途时快速切到零切片平台 B，A 晚到结果绝不回填污染 B
+        const slowPagePromise = controller.updateFilter({keyword: "触发慢分页竞态"});
+        await waitUntil("slow-page-in-flight", () => pendingPageAResolve !== null);
+        const switchBPromise = controller.switchPlatform("ciweimao");
+        await switchBPromise;
+        expect(controller.worksPage.value?.rows).toEqual([]);
+        pendingPageAResolve!();
+        await slowPagePromise;
+        expect(controller.selectedPlatform.value).toBe("ciweimao");
+        expect(controller.worksPage.value?.rows).toEqual([]);
+        expect(controller.selectedWorkUid.value).toBeNull();
+
+        // 3. M4：书 A 已加载正文，切到书 B 时段落读取失败 -> 立即清空书 A 正文并渲染错误告警；翻页 checkedWorkInMatchedSet=true 不误报不在筛选集
+        await controller.switchPlatform("qidian");
+        await controller.selectWork("qidian:101");
+        await waitUntil("book-a-para", () => wrapper.find('[data-testid="radar-para-anchor"]').exists());
+        expect(wrapper.find('[data-testid="radar-para-anchor"]').text()).toContain("把你的怀表倒拨一刻钟");
+
+        failBookBPara = true;
+        await controller.selectWork("qidian:102");
+        await waitUntil("book-b-para-error", () => wrapper.find('[data-testid="radar-para-load-error"]').exists());
+        expect(wrapper.find('[data-testid="radar-three-para-context"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="radar-para-load-error"]').text()).toContain("本地章节偏移校验失败");
+        failBookBPara = false;
+
+        // 模拟翻到第 2 页（本页 rows 不含 qidian:101，但服务端返回 checkedWorkInMatchedSet: true）
+        await controller.selectWork("qidian:101");
+        await waitUntil("book-a-restored", () => controller.dossierData.value?.work.workUid === "qidian:101");
+        controller.worksPage.value = {
+            ...controller.worksPage.value!,
+            nextCursor: "page_2_cursor",
+        };
+        await controller.updateFilter({serialStatus: "ongoing"});
+        controller.worksPage.value = {
+            ...controller.worksPage.value!,
+            nextCursor: "page_2_cursor",
+        };
+        await controller.nextPage();
+        expect(controller.worksPage.value?.rows.some((r) => r.workUid === "qidian:101")).toBe(false);
+        expect(wrapper.find('[data-testid="radar-dossier-not-in-filter"]').exists()).toBe(false);
+
+        // 4. M6 & M5：空免费可读计划禁用免费确认按钮；点击已登录 CDP 采样先重预演 includeVip=true，进行中点击取消传播真实 AbortSignal；已采部分章节作品可打开补采面板
+        forceEmptyFreePlan = true;
+        await controller.selectWork("qidian:104");
+        await controller.requestSamplingPreview(3);
+        await nextTick();
+        const freeBtn = wrapper.find('[data-testid="radar-confirm-sample-free-btn"]');
+        expect(freeBtn.attributes("disabled")).toBeDefined();
+        expect(wrapper.find('[data-testid="radar-sampling-empty-plan-hint"]').exists()).toBe(true);
+
+        const cdpSampleTask = controller.executeChapterSampling({allowCdp: true});
+        await waitUntil("collect-started-after-vip-repreview", () => pendingCollectResolve !== null);
+        expect(previewSamplingCalls.some((c) => c.workUid === "qidian:104" && c.includeVip === true)).toBe(true);
+        expect(lastCollectSignal?.aborted).toBe(false);
+
+        await wrapper.find('[data-testid="radar-cancel-sampling-btn"]').trigger("click");
+        expect(lastCollectSignal?.aborted).toBe(true);
+        await cdpSampleTask;
+        expect(controller.samplingInProgress.value).toBe(false);
+        forceEmptyFreePlan = false;
+
+        // 已采 1 章的 jjwxc:5002 点击“补采 / 重采章节…”可直接在伴读岛展开补采预演面板
+        await controller.switchPlatform("jjwxc");
+        await controller.selectWork("jjwxc:5002");
+        await waitUntil("supplement-btn", () => wrapper.find('[data-testid="radar-supplement-chapters-btn"]').exists());
+        await wrapper.find('[data-testid="radar-supplement-chapters-btn"]').trigger("click");
+        await nextTick();
+        expect(wrapper.find('[data-testid="radar-supplement-sampling-panel"]').exists()).toBe(true);
+    });
+
+    it("审查回归 M7 & M9 & M12 & S3 & S4：对照跨列草稿保存不丢失、合并页禁裸名次、非首页导出范围与切格式防串台、首采全失败原位告警、手动节选独立视图与 CDP 登录待核验态", async () => {
+        const exportQueries: Array<Parameters<RadarRemoteAdapter["previewExportOrBrief"]>[0]> = [];
+        let slowCsvResolve: ((val: {contentText: string; rowCount: number}) => void) | null = null;
+
+        const baseRemote = createMockRadarRemote({coldStart: true});
+        let coldMode = true;
+        const remote: RadarRemoteAdapter = {
+            ...baseRemote,
+            async queryDashboardOverview(input) {
+                if (coldMode && (!input.explicitSliceIds || input.explicitSliceIds.length === 0)) {
+                    const coldRes = await baseRemote.queryDashboardOverview(input);
+                    if (!coldRes.ok) return coldRes;
+                    return {
+                        ok: true,
+                        value: {
+                            ...coldRes.value,
+                            // 模拟首采全失败后数据库文件已创建，但没有任何快照切片
+                            databaseInitialized: true,
+                        },
+                    };
+                }
+                const liveMock = createMockRadarRemote();
+                const res = await liveMock.queryDashboardOverview(input);
+                if (!res.ok) return res;
+                const isExcerpt = Boolean(input.explicitSliceIds && input.explicitSliceIds.length > 0);
+                return {
+                    ok: true,
+                    value: {
+                        ...res.value,
+                        sliceContext: {
+                            ...res.value.sliceContext,
+                            isMergedOverview: true,
+                            sliceModes: isExcerpt ? ["manual"] : ["direct", "manual"],
+                            hasExcerptSlice: isExcerpt,
+                        },
+                        cdp: {
+                            ...res.value.cdp,
+                            reachable: true,
+                            siteLoggedIn: null,
+                            contentAuthorized: null,
+                        },
+                    },
+                };
+            },
+            async collect() {
+                return {
+                    ok: true,
+                    value: {
+                        runId: "run_all_failed_1",
+                        snapshotDate: "2026-12-26",
+                        startedAt: "2026-12-26T10:00:00Z",
+                        finishedAt: "2026-12-26T10:00:05Z",
+                        triggerKind: "manual",
+                        status: "failed",
+                        publishedSliceIds: [],
+                        items: [
+                            {
+                                boardId: "fanqie:main_hot",
+                                platform: "fanqie",
+                                sliceId: null,
+                                modeUsed: "direct",
+                                degradedFrom: null,
+                                status: "failed",
+                                reasonCode: "captcha-timeout",
+                                skipCode: "captcha-timeout",
+                                itemCount: 0,
+                                fieldCompleteness: 0,
+                                diagnosticDetail: "403 站点触发人机验证挑战",
+                            },
+                        ],
+                    },
+                };
+            },
+            async commitManualSnapshot(input) {
+                const base = await baseRemote.commitManualSnapshot(input);
+                if (!base.ok) return base;
+                return {
+                    ok: true,
+                    value: {
+                        ...base.value,
+                        slice: {
+                            ...base.value.slice,
+                            sliceId: "slc_manual_excerpt_1",
+                            platform: input.platform,
+                            boardId: input.boardId,
+                            genderChannel: input.genderChannel,
+                            snapshotDate: input.snapshotDate ?? "2026-12-26",
+                            status: input.coverageKind === "manual_excerpt" ? "excerpt_only" : "active",
+                            coverageKind: input.coverageKind ?? "full_board",
+                            modeUsed: "manual",
+                        },
+                    },
+                };
+            },
+            async status(q) {
+                const base = await createMockRadarRemote().status(q);
+                if (!base.ok) return base;
+                return {
+                    ok: true,
+                    value: {
+                        ...base.value,
+                        cdp: {
+                            ...base.value.cdp,
+                            reachable: true,
+                            siteLoggedIn: null,
+                            contentAuthorized: null,
+                        },
+                    },
+                };
+            },
+            async queryBoardWorksPage(q) {
+                return createMockRadarRemote().queryBoardWorksPage(q);
+            },
+            async queryWorkDossier(q) {
+                return createMockRadarRemote().queryWorkDossier(q);
+            },
+            async queryChapterParagraphContext(q) {
+                return createMockRadarRemote().queryChapterParagraphContext(q);
+            },
+            async queryOpeningTriptych(q) {
+                return createMockRadarRemote().queryOpeningTriptych(q);
+            },
+            async saveStudyNote(q) {
+                return createMockRadarRemote().saveStudyNote(q);
+            },
+            async previewExportOrBrief(q) {
+                exportQueries.push(q);
+                if (q.kind === "csv_table" && slowCsvResolve === null) {
+                    const delayed = await new Promise<{contentText: string; rowCount: number}>((resolve) => {
+                        slowCsvResolve = resolve;
+                    });
+                    return {
+                        ok: true,
+                        value: {
+                            kind: "csv_table",
+                            sliceIds: [...(q.sliceIds ?? [])],
+                            expiredSliceIds: [],
+                            contentText: delayed.contentText,
+                            rowCount: delayed.rowCount,
+                        },
+                    };
+                }
+                return {
+                    ok: true,
+                    value: {
+                        kind: q.kind,
+                        sliceIds: [...(q.sliceIds ?? [])],
+                        expiredSliceIds: [],
+                        contentText: q.kind === "json_table" ? '[{"workUid":"qidian:101"}]' : "# 简报正文",
+                        rowCount: 1,
+                    },
+                };
+            },
+        };
+
+        const engine = createHostTextEngine({locale: "zh-CN"});
+        engine.register(RADAR_TEXT_NAMESPACE, radarCatalogs.catalogs, radarCatalogs.source);
+        const controller = createRadarDashboardController(remote, {getLocale: () => "zh-CN"});
+        const controllerRef = shallowRef(controller);
+        const Host = defineComponent({
+            setup() {
+                provideHostText(engine.port);
+                return () => h(RadarDashboard, {controller: controllerRef});
+            },
+        });
+        const wrapper = mount(Host, {attachTo: document.body});
+        mountedWrappers.push(wrapper);
+
+        // 1. S3：首次直连采集全部子项失败（即使 databaseInitialized 已变 true），仍留在冷启动页原位展示失败详情与专用 Chrome 入口
+        await controller.bootstrap("fanqie");
+        expect(controller.isColdStart.value).toBe(true);
+        await controller.collectCurrentPlatform();
+        await nextTick();
+        expect(controller.isColdStart.value).toBe(true);
+        expect(wrapper.find('[data-testid="radar-cold-start-collect-error"]').text()).toContain("403 站点触发人机验证挑战");
+        expect(wrapper.find('[data-testid="radar-cold-start-chrome-btn"]').exists()).toBe(true);
+
+        // 2. S3：提交 manual_excerpt 手动节选后按返回 sliceId 独立锁定展示，顶栏提示节选视图
+        controller.manualPreview.value = {
+            previewToken: "tok_1",
+            contentSha256: "a".repeat(64),
+            detectedFormat: "triplet_lines",
+            platform: "qidian",
+            boardId: "qidian:main_hot",
+            genderChannel: "male",
+            snapshotDate: "2026-12-26",
+            timezone: "Asia/Shanghai",
+            coverageKind: "manual_excerpt",
+            validCount: 2,
+            duplicateCount: 0,
+            rejectedCount: 0,
+            pendingClaimCount: 0,
+            rows: [],
+        };
+        await controller.commitManualImport();
+        await nextTick();
+        expect(controller.explicitSliceIds.value).toEqual(["slc_manual_excerpt_1"]);
+        expect(wrapper.find('[data-testid="radar-excerpt-mode-banner"]').exists()).toBe(true);
+
+        // 退出节选视图切入正式多榜总览
+        coldMode = false;
+        await controller.exitExcerptSliceView();
+        await nextTick();
+
+        // 3. M9 & S4：多榜合并页名次单元格显式携带来源子榜名称（绝不显示裸 #1）；通道浮层对 siteLoggedIn=null 显式报“登录与权限待核验”及多通道混合快照
+        const rankCellText = wrapper.find('[data-testid="radar-rank-cell-qidian:101"]').text();
+        expect(rankCellText).toContain("风云主榜");
+        expect(rankCellText).toContain("#1");
+
+        await controller.openChannelPopover();
+        await waitUntil("channel-popover-open", () => document.body.querySelector('[data-testid="radar-four-state-label"]') !== null);
+        expect(document.body.querySelector('[data-testid="radar-four-state-label"]')?.textContent).toContain("登录与权限待核验");
+        expect(document.body.textContent).toContain("Mode A + Mode C");
+        controller.channelPopoverOpen.value = false;
+
+        // 4. M7：黄金三章对照在两列同时输入手记，保存第 1 列刷新后绝不清空第 2 列未保存手记与标签；导出简报携带同一 studyKey
+        await controller.openTriptychDialog(["qidian:101", "qidian:102"]);
+        await waitUntil("triptych-ready", () => document.body.querySelector('[data-testid="radar-triptych-window"]') !== null);
+        const noteA = document.body.querySelector<HTMLTextAreaElement>(
+            '[data-testid="radar-triptych-note-input-qidian:101"] textarea, textarea[data-testid="radar-triptych-note-input-qidian:101"]',
+        )!;
+        const noteB = document.body.querySelector<HTMLTextAreaElement>(
+            '[data-testid="radar-triptych-note-input-qidian:102"] textarea, textarea[data-testid="radar-triptych-note-input-qidian:102"]',
+        )!;
+        noteA.value = "第一列已提交的判断";
+        noteA.dispatchEvent(new Event("input", {bubbles: true}));
+        noteB.value = "第二列尚未保存的重要反例草稿";
+        noteB.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        const saveBtnA = document.body.querySelector<HTMLButtonElement>('[data-testid="radar-triptych-note-save-qidian:101"]')!;
+        saveBtnA.click();
+        await waitUntil("col-a-cleared", () => noteA.value === "");
+        expect(noteB.value).toBe("第二列尚未保存的重要反例草稿");
+
+        const exportBriefBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="radar-triptych-export-brief-btn"]')!;
+        exportBriefBtn.click();
+        await waitUntil("brief-exported", () => exportQueries.some((q) => q.kind === "markdown_brief"));
+        expect(exportQueries.find((q) => q.kind === "markdown_brief")?.studyKey).toBe("triptych:qidian:101|qidian:102");
+
+        // 5. M12：翻到第 2 页导出 CSV 时保留当前页真实游标，且切到 JSON 后晚到的慢 CSV 响应不会覆盖 JSON 内容
+        controller.worksPage.value = {...controller.worksPage.value!, nextCursor: "cursor_for_page_2"};
+        await controller.nextPage();
+        const csvOpenTask = controller.openExportDialog("csv_table");
+        await waitUntil("csv-in-flight", () => slowCsvResolve !== null);
+        const capturedCsvQuery = exportQueries.find((q) => q.kind === "csv_table")!;
+        expect(capturedCsvQuery.boardQuery?.cursor).toBe("cursor_for_page_2");
+
+        await controller.setExportKind("json_table");
+        expect(controller.exportPreview.value?.contentText).toContain("qidian:101");
+        slowCsvResolve!({contentText: "stale,csv,payload", rowCount: 99});
+        await csvOpenTask;
+        expect(controller.exportKind.value).toBe("json_table");
+        expect(controller.exportPreview.value?.contentText).toBe('[{"workUid":"qidian:101"}]');
     });
 });

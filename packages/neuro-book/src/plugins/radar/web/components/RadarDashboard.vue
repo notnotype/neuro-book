@@ -253,6 +253,19 @@ function handleKeydown(ev: KeyboardEvent): void {
                 <p class="max-w-[34em] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-secondary)]">
                     {{ t("empty.coldStartBody") }}
                 </p>
+                <div
+                    v-if="controller.lastCollectFailureReason.value"
+                    role="alert"
+                    data-testid="radar-cold-start-collect-error"
+                    class="w-full rounded-[var(--radius-control)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-left text-[length:var(--text-xs)] select-text"
+                >
+                    <div class="font-semibold text-[var(--text-main)]">
+                        {{ t("empty.firstCollectFailedTitle") }}
+                    </div>
+                    <p class="mt-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]">
+                        {{ t("empty.firstCollectFailedHint", {reason: controller.lastCollectFailureReason.value}) }}
+                    </p>
+                </div>
                 <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
                     <Button
                         size="md"
@@ -263,6 +276,16 @@ function handleKeydown(ev: KeyboardEvent): void {
                         @click="controller.collectCurrentPlatform()"
                     >
                         {{ t("empty.startFirstCollect") }}
+                    </Button>
+                    <Button
+                        v-if="controller.lastCollectFailureReason.value"
+                        size="md"
+                        variant="secondary"
+                        icon-class="i-lucide-globe"
+                        data-testid="radar-cold-start-chrome-btn"
+                        @click="controller.openDedicatedChromeLogin()"
+                    >
+                        {{ t("channel.openDedicatedChrome") }}
                     </Button>
                     <Button
                         size="md"
@@ -364,26 +387,28 @@ function handleKeydown(ev: KeyboardEvent): void {
                     />
                 </div>
 
-                <div
-                    v-if="controller.drawerDossierOpen.value && controller.selectedWorkUid.value !== null"
-                    class="absolute inset-0 z-30 flex justify-end"
-                    data-testid="radar-medium-drawer-backdrop"
-                >
+                <Transition name="radar-drawer">
                     <div
-                        class="flex-1 bg-[var(--overlay-bg)]"
-                        @click="controller.drawerDossierOpen.value = false"
-                    />
-                    <div
-                        data-testid="radar-medium-drawer-sheet"
-                        class="h-full w-[min(436px,90%)] border-l border-[var(--border-color)] bg-[var(--bg-panel)] shadow-[var(--elevation-dialog)]"
+                        v-if="controller.drawerDossierOpen.value && controller.selectedWorkUid.value !== null"
+                        class="radar-medium-drawer absolute inset-0 z-30 flex justify-end"
+                        data-testid="radar-medium-drawer-backdrop"
                     >
-                        <RadarBookDossier
-                            :controller="controller"
-                            in-drawer
-                            @close="controller.drawerDossierOpen.value = false"
+                        <div
+                            class="flex-1 bg-[var(--overlay-bg)]"
+                            @click="controller.drawerDossierOpen.value = false"
                         />
+                        <div
+                            data-testid="radar-medium-drawer-sheet"
+                            class="radar-medium-drawer-sheet h-full w-[min(436px,90%)] border-l border-[var(--border-color)] bg-[var(--bg-panel)] shadow-[var(--elevation-dialog)]"
+                        >
+                            <RadarBookDossier
+                                :controller="controller"
+                                in-drawer
+                                @close="controller.drawerDossierOpen.value = false"
+                            />
+                        </div>
                     </div>
-                </div>
+                </Transition>
             </template>
 
             <!-- 档位 C：容器宽 < 640px（600px / 390px）→ 列表 ↔ 单书案卷单栏双页（v-show 保持列表滚动实例并原位恢复焦点） -->
@@ -420,3 +445,37 @@ function handleKeydown(ev: KeyboardEvent): void {
         <RadarDialogs :controller="controller" />
     </div>
 </template>
+
+<style scoped>
+.radar-drawer-enter-active,
+.radar-drawer-leave-active {
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+.radar-drawer-enter-active .radar-medium-drawer-sheet,
+.radar-drawer-leave-active .radar-medium-drawer-sheet {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.radar-drawer-enter-from,
+.radar-drawer-leave-to {
+    opacity: 0;
+}
+
+.radar-drawer-enter-from .radar-medium-drawer-sheet,
+.radar-drawer-leave-to .radar-medium-drawer-sheet {
+    transform: translateX(100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radar-drawer-enter-active .radar-medium-drawer-sheet,
+    .radar-drawer-leave-active .radar-medium-drawer-sheet {
+        transition: none;
+    }
+
+    .radar-drawer-enter-from .radar-medium-drawer-sheet,
+    .radar-drawer-leave-to .radar-medium-drawer-sheet {
+        transform: none;
+    }
+}
+</style>

@@ -27,24 +27,43 @@ const triptych = computed(() => props.controller.triptychData.value);
 
 const noteDrafts = reactive<Record<string, {tag: StudyNoteTag; text: string}>>({});
 
+function draftKeyOf(studyKey: string, workUid: string): string {
+    return `${studyKey}::${workUid}`;
+}
+
+function getColumnDraft(workUid: string): {tag: StudyNoteTag; text: string} | undefined {
+    const sk = triptych.value?.studyKey;
+    if (!sk) return undefined;
+    return noteDrafts[draftKeyOf(sk, workUid)];
+}
+
 watch(
     () => triptych.value,
     (data) => {
         if (!data) return;
         for (const col of data.columns) {
-            const latest = col.studyNotes[0];
-            noteDrafts[col.work.workUid] = {
-                tag: latest?.tag ?? "my_judgment",
-                text: "",
-            };
+            const key = draftKeyOf(data.studyKey, col.work.workUid);
+            // 仅初始化尚未建立草稿的新列，严禁在单列保存刷新响应时清空其他列尚未提交的草稿文本或标签
+            if (noteDrafts[key] === undefined) {
+                const latest = col.studyNotes[0];
+                noteDrafts[key] = {
+                    tag: latest?.tag ?? "my_judgment",
+                    text: "",
+                };
+            }
         }
     },
     {immediate: true},
 );
 
-const hasDirtyNotes = computed(() =>
-    Object.values(noteDrafts).some((d) => d.text.trim() !== ""),
-);
+const hasDirtyNotes = computed(() => {
+    const data = triptych.value;
+    if (!data) return false;
+    return data.columns.some((col) => {
+        const d = noteDrafts[draftKeyOf(data.studyKey, col.work.workUid)];
+        return d !== undefined && d.text.trim() !== "";
+    });
+});
 
 const noteTagOptions = computed<SegmentedControlOption[]>(() => [
     {value: "my_judgment", label: t("triptych.noteTagJudgment")},
@@ -64,11 +83,15 @@ const alignedChapterIndices = computed(() => {
 });
 
 async function handleSaveColumnNote(workUid: string): Promise<void> {
-    const draft = noteDrafts[workUid];
+    const data = triptych.value;
+    if (!data) return;
+    const key = draftKeyOf(data.studyKey, workUid);
+    const draft = noteDrafts[key];
     if (!draft || draft.text.trim() === "") return;
-    const ok = await props.controller.saveTriptychStudyNote(workUid, draft.tag, draft.text);
-    if (ok) {
-        draft.text = "";
+    const submittedText = draft.text;
+    const ok = await props.controller.saveTriptychStudyNote(workUid, draft.tag, submittedText);
+    if (ok && noteDrafts[key] && noteDrafts[key]!.text === submittedText) {
+        noteDrafts[key]!.text = "";
     }
 }
 
@@ -80,13 +103,16 @@ function handleOpenChange(next: boolean): void {
 
 function handleJumpSampleWork(workUid: string): void {
     props.controller.activeDialog.value = null;
-    void props.controller.selectWork(workUid);
-    void props.controller.requestSamplingPreview(3);
+    void (async () => {
+        await props.controller.selectWork(workUid);
+        await props.controller.requestSamplingPreview(3);
+    })();
 }
 
 function handleExportTriptychBrief(): void {
-    const uids = triptych.value?.columns.map((c) => c.work.workUid) ?? [];
-    void props.controller.openExportDialog("markdown_brief", uids);
+    const data = triptych.value;
+    const uids = data?.columns.map((c) => c.work.workUid) ?? [];
+    void props.controller.openExportDialog("markdown_brief", uids, data?.studyKey);
 }
 
 function handleTriptychGenesis(): void {
@@ -229,40 +255,67 @@ function handleTriptychGenesis(): void {
                                             </p>
                                         </div>
 
-                                        <div
-                                            v-if="ch.peakParagraph?.paragraphText"
-                                            data-testid="radar-triptych-peak-para"
-                                            class="rounded-[var(--radius-control)] bg-[var(--accent-bg)] p-2"
-                                        >
-                                            <div class="mb-0.5 text-[length:var(--text-2xs)] font-medium tabular-nums text-[var(--accent-text)] select-none">
-                                                {{
-                                                    t("triptych.peakParaLabel", {
-                                                        index: ch.peakParagraph.paraIndex,
-                                                        count: ch.peakParagraph.commentCount,
-                                                    })
-                                                }}
+                                        <template v-if="ch.peakParagraph?.paragraphText">
+                                            <div
+                                                data-testid="radar-triptych-peak-para"
+                                                class="rounded-[var(--radius-control)] bg-[var(--accent-bg)] p-2"
+                                            >
+                                                <div class="mb-0.5 text-[length:var(--text-2xs)] font-medium tabular-nums text-[var(--accent-text)] select-none">
+                                                    {{
+                                                        t("triptych.peakParaLabel", {
+                                                            index: ch.peakParagraph.paraIndex,
+                                                            count: ch.peakParagraph.commentCount,
+                                                        })
+                                                    }}
+                                                </div>
+                                                <p class="line-clamp-3 font-[family-name:var(--font-display)] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
+                                                    {{ ch.peakParagraph.paragraphText }}
+                                                </p>
                                             </div>
-                                            <p class="line-clamp-3 font-[family-name:var(--font-display)] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                                {{ ch.peakParagraph.paragraphText }}
-                                            </p>
-                                        </div>
 
-                                        <!-- 同章同长度档普通过渡段对照（证伪防幸存者偏差） -->
+                                            <!-- 同章同长度档普通过渡段对照（证伪防幸存者偏差；无合格候选时如实注明） -->
+                                            <div
+                                                v-if="ch.controlParagraph?.paragraphText"
+                                                data-testid="radar-triptych-control-para"
+                                                class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-2"
+                                            >
+                                                <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
+                                                    {{
+                                                        t("triptych.controlParaLabel", {
+                                                            index: ch.controlParagraph.paraIndex,
+                                                            len: ch.controlParagraph.paraCharLen,
+                                                        })
+                                                    }}
+                                                </div>
+                                                <p class="line-clamp-3 font-[family-name:var(--font-display)] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-secondary)] select-text">
+                                                    {{ ch.controlParagraph.paragraphText }}
+                                                </p>
+                                            </div>
+                                            <p
+                                                v-else
+                                                data-testid="radar-triptych-no-control-note"
+                                                class="text-[length:var(--text-2xs)] text-[var(--text-muted)] select-none"
+                                            >
+                                                {{ t("triptych.noMatchedControlPara") }}
+                                            </p>
+                                        </template>
+
+                                        <!-- 无有效段评观测或实测全零章：仅展示章中中性叙事摘段，绝不伪造 0 评峰值标签 -->
                                         <div
-                                            v-if="ch.controlParagraph?.paragraphText"
-                                            data-testid="radar-triptych-control-para"
+                                            v-else-if="ch.neutralExcerptParagraph?.paragraphText"
+                                            data-testid="radar-triptych-neutral-para"
                                             class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-2"
                                         >
                                             <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
                                                 {{
-                                                    t("triptych.controlParaLabel", {
-                                                        index: ch.controlParagraph.paraIndex,
-                                                        len: ch.controlParagraph.paraCharLen,
+                                                    t("triptych.neutralExcerptParaLabel", {
+                                                        index: ch.neutralExcerptParagraph.paraIndex,
+                                                        len: ch.neutralExcerptParagraph.paraCharLen,
                                                     })
                                                 }}
                                             </div>
                                             <p class="line-clamp-3 font-[family-name:var(--font-display)] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-secondary)] select-text">
-                                                {{ ch.controlParagraph.paragraphText }}
+                                                {{ ch.neutralExcerptParagraph.paragraphText }}
                                             </p>
                                         </div>
 
@@ -315,16 +368,16 @@ function handleTriptychGenesis(): void {
                             </div>
                         </div>
 
-                        <template v-if="noteDrafts[col.work.workUid]">
+                        <template v-if="getColumnDraft(col.work.workUid)">
                             <SegmentedControl
                                 size="xs"
-                                :model-value="noteDrafts[col.work.workUid]!.tag"
+                                :model-value="getColumnDraft(col.work.workUid)!.tag"
                                 :options="noteTagOptions"
                                 :aria-label="t('triptych.noteTagJudgment')"
-                                @update:model-value="(val) => (noteDrafts[col.work.workUid]!.tag = val as StudyNoteTag)"
+                                @update:model-value="(val) => (getColumnDraft(col.work.workUid)!.tag = val as StudyNoteTag)"
                             />
                             <Textarea
-                                v-model="noteDrafts[col.work.workUid]!.text"
+                                v-model="getColumnDraft(col.work.workUid)!.text"
                                 size="sm"
                                 :rows="2"
                                 :placeholder="t('triptych.notePlaceholder')"
@@ -337,7 +390,7 @@ function handleTriptychGenesis(): void {
                                 <Button
                                     size="xs"
                                     variant="secondary"
-                                    :disabled="noteDrafts[col.work.workUid]!.text.trim() === ''"
+                                    :disabled="getColumnDraft(col.work.workUid)!.text.trim() === ''"
                                     :data-testid="`radar-triptych-note-save-${col.work.workUid}`"
                                     @click="handleSaveColumnNote(col.work.workUid)"
                                 >

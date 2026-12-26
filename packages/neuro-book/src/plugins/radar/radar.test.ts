@@ -24,16 +24,29 @@ import {join} from "node:path";
 
 import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 import type {CallToolResult} from "@modelcontextprotocol/client";
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {locateBuiltinSkills} from "nbook/plugins/agent/backend/skills/builtin-root";
 import {readSkillPackage} from "nbook/plugins/agent/backend/skills/package";
+import {bookOpeningBrowserPlugin} from "nbook/plugins/book-opening/web/plugin";
+import {bookOpeningHandoffKey} from "nbook/plugins/book-opening/shared/contracts";
+import type {BookOpeningHandoffService} from "nbook/plugins/book-opening/shared/contracts";
+import {openingDraftStore} from "nbook/plugins/book-opening/web/draft-store";
+import type {OpeningDraftStore} from "nbook/plugins/book-opening/web/draft-store";
+import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
 import {mcpUrl} from "nbook/plugins/mcp-server/shared/contracts";
+import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {statePlugin} from "nbook/plugins/state/shared/plugin";
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {storageWorld} from "nbook/plugins/storage/testing/world";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
+import {clockKey} from "nbook/shared/host";
 import {definePlugin} from "nbook/sdk";
 import {radarSource} from "nbook/sdk/radar";
 import type {
@@ -1416,4 +1429,185 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         const afterBookSnapshot = await listFilesSnapshot(bookDir);
         expect(afterBookSnapshot).toEqual(beforeBookSnapshot);
     }, 30_000);
+});
+
+describe("开书草稿交接持久化等待、存储断线失败回传与手选主类胶囊兼容过滤（M2 / S7）", () => {
+    it("applyDraftHandoff 等待真实 SQLite 持久化落盘、保留人类手写字段、按最终主类过滤不兼容胶囊，且链路断开保存失败时如实返回 ok:false", async () => {
+        const worldRoot = join(tmpRoot, "state-opening-handoff-s7");
+        await mkdir(worldRoot, {recursive: true});
+        const hostClockPlugin: PluginDefinition = {
+            id: "nbook",
+            entries: [
+                defineEntry({
+                    id: "browser",
+                    location: "browser",
+                    activationEvents: ["onStartup"],
+                    provides: [clockKey],
+                    activate: () => ({
+                        services: [provideService(clockKey, {
+                            now: () => Date.now(),
+                            schedule: (fn: () => void) => {
+                                const id = setTimeout(fn, 0);
+                                return () => clearTimeout(id);
+                            },
+                        })],
+                    }),
+                }),
+            ],
+        };
+        type SettingsSvc = typeof settingsKey extends ServiceKey<infer S> ? S : never;
+        const settingsStubPlugin: PluginDefinition = {
+            id: "nbook.settings",
+            entries: [
+                defineEntry({
+                    id: "browser",
+                    location: "browser",
+                    activationEvents: ["onStartup"],
+                    provides: [settingsKey],
+                    activate: () => ({
+                        services: [provideService(settingsKey, {
+                            get: () => "zh-CN",
+                            onChange: () => () => undefined,
+                        } as unknown as SettingsSvc)],
+                    }),
+                }),
+            ],
+        };
+        let handoffSvc: BookOpeningHandoffService | null = null;
+        const handoffReaderPlugin: PluginDefinition = {
+            id: "test.opening-handoff-probe",
+            entries: [
+                defineEntry({
+                    id: "browser",
+                    location: "browser",
+                    activationEvents: ["onStartup"],
+                    dependencies: [{key: bookOpeningHandoffKey}],
+                    activate: (ctx) => {
+                        handoffSvc = ctx.services.require(bookOpeningHandoffKey);
+                        return {};
+                    },
+                }),
+            ],
+        };
+
+        const world = await storageWorld(worldRoot, []);
+        try {
+            const win = await world.window(
+                "w-handoff",
+                "client-handoff-1",
+                [hostClockPlugin, settingsStubPlugin, statePlugin, commandsPlugin, bookOpeningBrowserPlugin, handoffReaderPlugin],
+                {bound: false},
+            );
+            expect(handoffSvc).not.toBeNull();
+
+            // 1. 传入都市胶囊 urban-aura 但作者手动选定主类为 eastern_cultivation：必须忽略不兼容的 urban-aura，映射至仙侠 xianxia，且等待落盘完成
+            const firstRes = await handoffSvc!.applyDraftHandoff({
+                recommendedGenre: "eastern_cultivation",
+                subGenreCapsules: ["urban-aura"],
+                seedNote: "以残剑守碑切入古典仙侠秩序",
+            });
+            expect(firstRes.ok).toBe(true);
+
+            // 打开同一客户端的第二个窗口（同 owner id nbook.book-opening）读取真实 SQLite 存储：无需额外等待即已落盘生效
+            let secondDraftStore: OpeningDraftStore | null = null;
+            const readerPlugin: PluginDefinition = {
+                id: "nbook.book-opening",
+                entries: [
+                    defineEntry({
+                        id: "browser",
+                        location: "browser",
+                        activationEvents: ["onStartup"],
+                        dependencies: [{key: storageKey}, {key: diagnosticsKey}],
+                        activate: (ctx) => {
+                            secondDraftStore = openingDraftStore.create(ctx, {
+                                storage: ctx.services.require(storageKey),
+                                diagnostics: ctx.services.require(diagnosticsKey),
+                            });
+                            return {};
+                        },
+                    }),
+                ],
+            };
+            await world.window("w-reader", "client-handoff-1", [readerPlugin], {bound: false});
+            const loaded1 = await secondDraftStore!.actions.loadChecked();
+            expect(loaded1.ok).toBe(true);
+            if (!loaded1.ok) throw new Error(loaded1.message);
+            expect(loaded1.draft?.genre).toBe("xianxia");
+            expect(loaded1.draft?.fields.premise.text).toBe("以残剑守碑切入古典仙侠秩序");
+
+            // 2. 模拟作者亲手写了 premise（by: "human"）并落盘，随后在原窗口再次同步新建议时绝不覆盖人类正文，只放入 offer
+            const humanDraft = JSON.parse(JSON.stringify(loaded1.draft!));
+            humanDraft.fields.premise = {text: "作者手定前提：盲眼铸剑师", by: "human", offer: null};
+            expect((await secondDraftStore!.actions.saveAndWait(humanDraft)).ok).toBe(true);
+
+            // 新开第三个真实窗口验证加载已落盘的手定字段后再交接合并
+            let handoffSvc2: BookOpeningHandoffService | null = null;
+            const handoffProbe2: PluginDefinition = {
+                id: "test.opening-handoff-probe-2",
+                entries: [
+                    defineEntry({
+                        id: "browser",
+                        location: "browser",
+                        activationEvents: ["onStartup"],
+                        dependencies: [{key: bookOpeningHandoffKey}],
+                        activate: (ctx) => {
+                            handoffSvc2 = ctx.services.require(bookOpeningHandoffKey);
+                            return {};
+                        },
+                    }),
+                ],
+            };
+            const win3 = await world.window(
+                "w-handoff-2",
+                "client-handoff-1",
+                [hostClockPlugin, settingsStubPlugin, statePlugin, commandsPlugin, bookOpeningBrowserPlugin, handoffProbe2],
+                {bound: false},
+            );
+            const secondRes = await handoffSvc2!.applyDraftHandoff({
+                recommendedGenre: "eastern_cultivation",
+                subGenreCapsules: ["xianxia"],
+                seedNote: "新的采风方向建议",
+            });
+            expect(secondRes.ok).toBe(true);
+
+            let thirdDraftStore: OpeningDraftStore | null = null;
+            const readerPlugin2: PluginDefinition = {
+                id: "nbook.book-opening",
+                entries: [
+                    defineEntry({
+                        id: "browser",
+                        location: "browser",
+                        activationEvents: ["onStartup"],
+                        dependencies: [{key: storageKey}, {key: diagnosticsKey}],
+                        activate: (ctx) => {
+                            thirdDraftStore = openingDraftStore.create(ctx, {
+                                storage: ctx.services.require(storageKey),
+                                diagnostics: ctx.services.require(diagnosticsKey),
+                            });
+                            return {};
+                        },
+                    }),
+                ],
+            };
+            await world.window("w-reader-2", "client-handoff-1", [readerPlugin2], {bound: false});
+            const loaded2 = await thirdDraftStore!.actions.loadChecked();
+            expect(loaded2.ok).toBe(true);
+            if (loaded2.ok) {
+                expect(loaded2.draft?.fields.premise.text).toBe("作者手定前提：盲眼铸剑师");
+                expect(loaded2.draft?.fields.premise.offer).toBe("新的采风方向建议");
+            }
+
+            // 3. 断开窗口与服务端 Storage 路由链路后调用 applyDraftHandoff：持久化无法落盘，必须如实返回 ok: false 而非谎报已保存
+            win.disconnect();
+            win3.disconnect();
+            const disconnectedRes = await handoffSvc2!.applyDraftHandoff({
+                recommendedGenre: "mystery_thriller",
+                subGenreCapsules: ["rule-horror"],
+                seedNote: "断线期间无法提交的草稿",
+            });
+            expect(disconnectedRes.ok).toBe(false);
+        } finally {
+            await world.close();
+        }
+    });
 });

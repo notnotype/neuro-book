@@ -1900,13 +1900,14 @@ export function createMockRadarRemote(options: CreateMockRadarRemoteOptions = {}
                 tags: input.tags,
                 genderChannel: input.genderChannel,
             });
+            const rawNote = input.authorDirectionNote ?? "";
             return {
                 ok: true,
                 value: {
                     genesisMapping: mapping,
                     prefillDraft: {
                         title: "",
-                        seedNote: input.authorDirectionNote ?? "",
+                        seedNote: rawNote.replace(/《[^》]+》/gu, "该类作品"),
                         recommendedGenre: mapping.recommendedGenre,
                         candidateGenres: [...mapping.candidateGenres],
                         subGenreCapsules: [...mapping.subGenreCapsules],
@@ -1917,7 +1918,7 @@ export function createMockRadarRemote(options: CreateMockRadarRemoteOptions = {}
                             {
                                 scope: "book",
                                 title: `扫榜对标母本备忘（${input.platform} · ${input.mainCategory}）`,
-                                content: `锁定切片：${input.sliceIds.join(", ")}；参考作品 UID：${(input.referenceWorkUids ?? []).join(", ") || "赛道水位样本"}`,
+                                content: `锁定切片：${input.sliceIds.join(", ")}；参考作品 UID：${(input.referenceWorkUids ?? []).join(", ") || "赛道水位样本"}${rawNote ? `；个人手记：${rawNote}` : ""}`,
                                 sliceIds: [...input.sliceIds],
                             },
                         ],

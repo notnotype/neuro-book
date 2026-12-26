@@ -56,6 +56,12 @@ function formatHeat(val: number | null): string {
     });
 }
 
+function formatSignedHeatDelta(val: number | null): string {
+    if (val === null || !Number.isFinite(val)) return "—";
+    const formatted = formatHeat(val);
+    return val > 0 && !formatted.startsWith("+") ? `+${formatted}` : formatted;
+}
+
 function ratioBadgeOf(g: GenreDistributionItem): {
     readonly kind: "veteran" | "sparse" | "uncollected" | "heat" | "seat" | "incomparable";
     readonly label: string;
@@ -68,19 +74,22 @@ function ratioBadgeOf(g: GenreDistributionItem): {
             tooltip: g.veteranMonopolyNote ?? t("macro.veteranMonopolyLabel"),
         };
     }
+    const q = g.newBookRatioQualification;
+    if (q.reason === "new-board-uncollected") {
+        const label = g.sparse
+            ? t("macro.sparseAndUncollectedLabel", {count: g.workCount})
+            : t("macro.uncollectedNewBoard");
+        return {
+            kind: "uncollected",
+            label,
+            tooltip: label,
+        };
+    }
     if (g.sparse) {
         return {
             kind: "sparse",
             label: t("macro.sparseLabel", {count: g.workCount}),
             tooltip: t("macro.sparseLabel", {count: g.workCount}),
-        };
-    }
-    const q = g.newBookRatioQualification;
-    if (q.reason === "new-board-uncollected") {
-        return {
-            kind: "uncollected",
-            label: t("macro.uncollectedNewBoard"),
-            tooltip: t("macro.uncollectedNewBoard"),
         };
     }
     if (q.basis === "heat-ratio" && q.value !== null) {
@@ -93,10 +102,13 @@ function ratioBadgeOf(g: GenreDistributionItem): {
     }
     if (q.basis === "seat-penetration" && q.value !== null) {
         const pctText = `${Math.round(q.value * 100)}%`;
+        const tooltipKey = q.denominatorSource === "union_dedup"
+            ? "macro.ratioTooltipSeatUnion"
+            : "macro.ratioTooltipSeat";
         return {
             kind: "seat",
             label: t("macro.seatPenetrationTag", {val: pctText}),
-            tooltip: t("macro.ratioTooltipSeat", {num: q.numeratorCount, den: q.denominatorCount}),
+            tooltip: t(tooltipKey, {num: q.numeratorCount, den: q.denominatorCount}),
         };
     }
     return {
@@ -105,6 +117,28 @@ function ratioBadgeOf(g: GenreDistributionItem): {
         tooltip: q.reason ?? t("macro.incomparableLabel"),
     };
 }
+
+const genreRows = computed(() =>
+    genres.value.map((g) => {
+        const p25 = pctPos(g.heatP25 ?? g.heatMedian);
+        const p75 = pctPos(g.heatP75 ?? g.heatMedian);
+        const pMed = pctPos(g.heatMedian);
+        const pMax = g.heatMax !== null ? pctPos(g.heatMax) : null;
+        const isUncollected = g.newBookRatioQualification.reason === "new-board-uncollected";
+        return {
+            item: g,
+            p25,
+            whiskerWidth: pMax !== null ? Math.max(2, pMax - p25) : 0,
+            boxWidth: Math.max(4, p75 - p25),
+            pMed,
+            medianText: g.heatMedian !== null ? formatHeat(g.heatMedian) : "—",
+            totalSeatWidthPct: Math.min(100, (g.workCount / maxSeatScale.value) * 100),
+            newSeatWidthPct: Math.min(100, (g.newBookCount / maxSeatScale.value) * 100),
+            seatRatioText: isUncollected ? t("table.missingMetricDash") : `${g.newBookCount}/${g.workCount}`,
+            badge: ratioBadgeOf(g),
+        };
+    }),
+);
 
 const rightTabItems = computed<TabsItem[]>(() => [
     {value: "movers", label: t("macro.tabMoversAndCombos")},
@@ -241,7 +275,7 @@ const trendSeriesChart = computed(() => {
             }
             const x = Number(xOf(dIdx).toFixed(1));
             const y = Number(yOf(val).toFixed(1));
-            const hasGap = prevValidDate !== null && daysBetween(prevValidDate, d) > 2;
+            const hasGap = prevValidDate !== null && daysBetween(prevValidDate, d) > 1;
             if (prevValidDate === null || hasGap) {
                 segments.push(`M ${x} ${y}`);
             } else {
@@ -284,6 +318,65 @@ const activeHoverDateIdx = computed(() => {
     }
     return len - 1;
 });
+
+const trendSvgRef = ref<SVGSVGElement | null>(null);
+
+function dateStopAriaLabel(dateStr: string): string {
+    if (!trendSeriesChart.value.ready) return dateStr;
+    const details = trendSeriesChart.value.series
+        .map((s) => {
+            const pt = s.ptByDate.get(dateStr);
+            const med = formatHeat(pt?.boardMedian ?? null);
+            return `${s.genre} ${med}`;
+        })
+        .join("，");
+    return t("macro.trendPointAria", {date: dateStr, details});
+}
+
+function handleTrendDateKeydown(ev: KeyboardEvent, currentIdx: number): void {
+    if (!trendSeriesChart.value.ready) return;
+    const len = trendSeriesChart.value.dates.length;
+    let nextIdx = currentIdx;
+    if (ev.key === "ArrowLeft") {
+        nextIdx = Math.max(0, currentIdx - 1);
+    } else if (ev.key === "ArrowRight") {
+        nextIdx = Math.min(len - 1, currentIdx + 1);
+    } else if (ev.key === "Home") {
+        nextIdx = 0;
+    } else if (ev.key === "End") {
+        nextIdx = len - 1;
+    } else {
+        return;
+    }
+    ev.preventDefault();
+    hoveredDateIdx.value = nextIdx;
+    const targetDate = trendSeriesChart.value.dates[nextIdx];
+    if (targetDate && trendSvgRef.value) {
+        const stop = trendSvgRef.value.querySelector<SVGElement>(`[data-trend-date-stop="${targetDate}"]`);
+        stop?.focus();
+    }
+}
+
+function seriesHoverSummaryOf(s: (typeof trendSeriesChart.value)["series"][number], dateIdx: number | null) {
+    const activeDate = dateIdx !== null && trendSeriesChart.value.ready
+        ? trendSeriesChart.value.dates[dateIdx]
+        : undefined;
+    const pt = activeDate ? s.ptByDate.get(activeDate) : undefined;
+    const delta = pt?.matchedSampleMedianDelta !== undefined
+        ? pt.matchedSampleMedianDelta
+        : s.matchedDelta;
+    const matchedCount = pt?.matchedCount !== undefined
+        ? pt.matchedCount
+        : s.matchedCount;
+    return {
+        boardMedianText: formatHeat(pt?.boardMedian ?? null),
+        titleText: t("macro.trendHoverMatched", {
+            delta: formatSignedHeatDelta(delta),
+            count: matchedCount,
+            rotated: s.rotatedInCount,
+        }),
+    };
+}
 </script>
 
 <template>
@@ -314,93 +407,93 @@ const activeHoverDateIdx = computed(() => {
 
                 <div class="-mx-1 flex-1 space-y-1 overflow-y-auto p-1 nb-ui-scrollbar-thin">
                     <button
-                        v-for="g in genres"
-                        :key="g.genre"
+                        v-for="row in genreRows"
+                        :key="row.item.genre"
                         type="button"
-                        :data-testid="`radar-genre-row-${g.genre}`"
-                        :aria-pressed="controller.filter.mainCategory === g.genre"
+                        :data-testid="`radar-genre-row-${row.item.genre}`"
+                        :aria-pressed="controller.filter.mainCategory === row.item.genre"
                         class="nb-focus-ring grid min-h-6 w-full grid-cols-12 items-center gap-2 rounded-[var(--radius-inline)] px-1.5 py-1 text-left"
-                        :class="controller.filter.mainCategory === g.genre
+                        :class="controller.filter.mainCategory === row.item.genre
                             ? 'bg-[var(--accent-bg)]'
                             : 'hover:bg-[var(--bg-hover)]'"
                         style="transition: background-color var(--motion-fast) var(--ease-layout);"
-                        @click="controller.toggleCategoryFilter(g.genre)"
+                        @click="controller.toggleCategoryFilter(row.item.genre)"
                     >
                         <!-- 题材名 + 在榜本数 -->
                         <div class="col-span-3 flex min-w-0 items-baseline justify-between gap-1">
                             <span class="truncate text-[length:var(--text-xs)] font-medium text-[var(--text-main)]">
-                                {{ g.genre }}
+                                {{ row.item.genre }}
                             </span>
                             <span class="shrink-0 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]">
-                                {{ t("macro.worksUnit", {count: g.workCount}) }}
+                                {{ t("macro.worksUnit", {count: row.item.workCount}) }}
                             </span>
                         </div>
 
                         <!-- 中部：箱线 P25–P50–P75 或 纯名次席位条 -->
                         <div class="col-span-5 flex items-center gap-2">
-                            <template v-if="!isPureRankMode && g.heatMedian !== null">
+                            <template v-if="!isPureRankMode && row.item.heatMedian !== null">
                                 <div class="relative h-3.5 flex-1">
                                     <!-- 基准细轴 -->
                                     <div class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[var(--divider)]" />
                                     <!-- 最大值须线 -->
                                     <div
-                                        v-if="g.heatMax !== null"
+                                        v-if="row.item.heatMax !== null"
                                         class="absolute top-1/2 h-px -translate-y-1/2 bg-[var(--border-strong)]"
                                         :style="{
-                                            left: `${pctPos(g.heatP25 ?? g.heatMedian)}%`,
-                                            width: `${Math.max(2, pctPos(g.heatMax) - pctPos(g.heatP25 ?? g.heatMedian))}%`,
+                                            left: `${row.p25}%`,
+                                            width: `${row.whiskerWidth}%`,
                                         }"
                                     />
                                     <!-- P25–P75 箱体 -->
                                     <div
                                         class="radar-boxplot-box absolute top-0.5 bottom-0.5 rounded-[2px] border border-[var(--border-accent)]"
                                         :style="{
-                                            left: `${pctPos(g.heatP25 ?? g.heatMedian)}%`,
-                                            width: `${Math.max(4, pctPos(g.heatP75 ?? g.heatMedian) - pctPos(g.heatP25 ?? g.heatMedian))}%`,
+                                            left: `${row.p25}%`,
+                                            width: `${row.boxWidth}%`,
                                         }"
                                     />
                                     <!-- P50 中位刻度线 -->
                                     <div
                                         class="absolute top-0 bottom-0 w-0.5 bg-[var(--accent-main)]"
-                                        :style="{left: `${pctPos(g.heatMedian)}%`}"
+                                        :style="{left: `${row.pMed}%`}"
                                     />
                                 </div>
                                 <span class="w-14 shrink-0 text-right text-[length:var(--text-2xs)] font-medium tabular-nums text-[var(--text-secondary)]">
-                                    {{ formatHeat(g.heatMedian) }}
+                                    {{ row.medianText }}
                                 </span>
                             </template>
                             <template v-else>
                                 <div class="relative h-2.5 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--bg-subtle)]">
                                     <div
                                         class="h-full bg-[var(--border-strong)]"
-                                        :style="{width: `${Math.min(100, (g.workCount / maxSeatScale) * 100)}%`}"
+                                        :style="{width: `${row.totalSeatWidthPct}%`}"
                                     />
                                     <div
-                                        v-if="g.newBookCount > 0"
+                                        v-if="row.item.newBookCount > 0 && row.badge.kind !== 'uncollected'"
                                         class="absolute inset-y-0 left-0 bg-[var(--accent-main)]"
-                                        :style="{width: `${Math.min(100, (g.newBookCount / maxSeatScale) * 100)}%`}"
+                                        :style="{width: `${row.newSeatWidthPct}%`}"
                                     />
                                 </div>
                                 <span class="w-14 shrink-0 text-right text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]">
-                                    {{ g.newBookCount }}/{{ g.workCount }}
+                                    {{ row.seatRatioText }}
                                 </span>
                             </template>
                         </div>
 
                         <!-- 右侧：双轨新书友好度 / 斜纹长篇集中标 / 虚线稀疏标 / 点线未采标 -->
                         <div class="col-span-4 flex justify-end">
-                            <Tooltip :text="ratioBadgeOf(g).tooltip">
+                            <Tooltip :text="row.badge.tooltip">
                                 <span
                                     class="inline-flex max-w-full items-center truncate rounded-[var(--radius-tag)] px-1.5 py-0.5 text-[length:var(--text-2xs)] tabular-nums"
                                     :class="{
-                                        'radar-veteran-hatch border border-[var(--status-warning-border)] text-[var(--text-main)]': ratioBadgeOf(g).kind === 'veteran',
-                                        'border border-dashed border-[var(--border-strong)] text-[var(--text-muted)]': ratioBadgeOf(g).kind === 'sparse',
-                                        'border border-dotted border-[var(--border-color)] text-[var(--text-muted)]': ratioBadgeOf(g).kind === 'uncollected' || ratioBadgeOf(g).kind === 'incomparable',
-                                        'bg-[var(--bg-subtle)] text-[var(--text-secondary)]': ratioBadgeOf(g).kind === 'heat' || ratioBadgeOf(g).kind === 'seat',
+                                        'radar-veteran-hatch border border-[var(--status-warning-border)] text-[var(--text-main)]': row.badge.kind === 'veteran',
+                                        'border border-dashed border-[var(--border-strong)] text-[var(--text-muted)]': row.badge.kind === 'sparse',
+                                        'border border-dotted border-[var(--border-color)] text-[var(--text-muted)]': row.badge.kind === 'uncollected' || row.badge.kind === 'incomparable',
+                                        'bg-[var(--bg-subtle)] text-[var(--text-secondary)]': row.badge.kind === 'heat' || row.badge.kind === 'seat',
                                     }"
-                                    :data-badge-kind="ratioBadgeOf(g).kind"
+                                    :data-badge-kind="row.badge.kind"
                                 >
-                                    {{ ratioBadgeOf(g).label }}
+                                    {{ row.badge.label }}
                                 </span>
                             </Tooltip>
                         </div>
@@ -506,9 +599,10 @@ const activeHoverDateIdx = computed(() => {
                     <template v-if="trendSeriesChart.ready">
                         <div class="relative flex-1">
                             <svg
+                                ref="trendSvgRef"
                                 :viewBox="`0 0 ${trendSeriesChart.width} ${trendSeriesChart.height}`"
                                 class="h-[96px] w-full overflow-visible"
-                                role="img"
+                                role="group"
                                 :aria-label="t('macro.tabGenreTrends')"
                             >
                                 <line
@@ -539,17 +633,24 @@ const activeHoverDateIdx = computed(() => {
                                         :fill="s.stroke"
                                     />
                                 </g>
-                                <!-- 日期热区 -->
+                                <!-- 日期交互热区（支持鼠标悬停与键盘聚焦 + 左右方向键漫游） -->
                                 <rect
                                     v-for="(d, dIdx) in trendSeriesChart.dates"
                                     :key="d"
+                                    tabindex="0"
+                                    role="button"
+                                    :data-trend-date-stop="d"
+                                    :data-testid="`radar-trend-date-stop-${d}`"
+                                    :aria-label="dateStopAriaLabel(d)"
                                     :x="trendSeriesChart.xOf(dIdx) - 14"
                                     y="0"
                                     width="28"
                                     :height="trendSeriesChart.height"
                                     fill="transparent"
-                                    class="cursor-pointer"
+                                    class="nb-focus-ring cursor-pointer"
                                     @mouseenter="hoveredDateIdx = dIdx"
+                                    @focus="hoveredDateIdx = dIdx"
+                                    @keydown="handleTrendDateKeydown($event, dIdx)"
                                 />
                             </svg>
                         </div>
@@ -566,20 +667,12 @@ const activeHoverDateIdx = computed(() => {
                                     v-for="s in trendSeriesChart.series"
                                     :key="s.genre"
                                     class="inline-flex items-center gap-1 tabular-nums text-[var(--text-secondary)]"
-                                    :title="t('macro.trendHoverMatched', {
-                                        delta: s.matchedDelta !== null ? formatHeat(s.matchedDelta) : '—',
-                                        count: s.matchedCount,
-                                        rotated: s.rotatedInCount,
-                                    })"
+                                    :title="seriesHoverSummaryOf(s, activeHoverDateIdx).titleText"
                                 >
                                     <span class="inline-block h-1.5 w-3 rounded-[1px]" :style="{backgroundColor: s.stroke}" />
                                     <span>{{ s.genre }}</span>
                                     <span class="text-[var(--text-main)]">
-                                        {{
-                                            activeHoverDateIdx !== null
-                                                ? formatHeat(s.ptByDate.get(trendSeriesChart.dates[activeHoverDateIdx]!)?.boardMedian ?? null)
-                                                : "—"
-                                        }}
+                                        {{ seriesHoverSummaryOf(s, activeHoverDateIdx).boardMedianText }}
                                     </span>
                                 </span>
                             </div>

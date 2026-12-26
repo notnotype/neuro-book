@@ -22,6 +22,7 @@ import {
     formatShortMonthDay,
     formatWordCount,
     isMetricSortable,
+    resolveBoardDisplayName,
     resolveMetricLabel,
 } from "../formatters";
 import {useRadarText} from "../text";
@@ -134,10 +135,13 @@ function serialStatusText(status: SerialStatus): string {
 
 function deltaDisplayOf(row: BoardWorkRowView): {readonly text: string; readonly tone: "up" | "down" | "neutral" | "reset"} {
     if (row.periodResetCrossed) {
+        const resetLabel = row.periodResetKind === "weekly"
+            ? t("table.periodResetWeeklyBadge")
+            : t("table.periodResetBadge");
         const rk = row.rankDelta !== null && row.rankDelta !== 0
             ? (row.rankDelta > 0 ? ` ▲${row.rankDelta}` : ` ▼${Math.abs(row.rankDelta)}`)
             : "";
-        return {text: `${t("table.periodResetBadge")}${rk}`, tone: "reset"};
+        return {text: `${resetLabel}${rk}`, tone: "reset"};
     }
     if (row.rankDelta !== null && row.rankDelta !== 0) {
         return row.rankDelta > 0
@@ -157,46 +161,150 @@ function deltaDisplayOf(row: BoardWorkRowView): {readonly text: string; readonly
     return {text: "—", tone: "neutral"};
 }
 
-/** 56×18 行内迷你走势线 SVG 路径：rank 轴 `#1` 在顶，metric 轴大值在顶。 */
+function daysBetweenDates(a: string, b: string): number {
+    const msA = Date.parse(`${a}T00:00:00Z`);
+    const msB = Date.parse(`${b}T00:00:00Z`);
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
+    return Math.round((msB - msA) / 86_400_000);
+}
+
+/** 56×18 行内迷你走势线 SVG 路径：rank 轴 `#1` 在顶，metric 轴大值在顶；缺失值或跨 >1 日断口立即以 `M` 断开。 */
 function buildSparklinePath(points: readonly InlineSparklinePoint[], axis: "rank" | "metric"): string | null {
-    const valid = points
-        .map((pt, idx) => ({
-            idx,
-            val: axis === "rank" ? pt.rankPos : pt.metricValue,
-        }))
-        .filter((item): item is {readonly idx: number; readonly val: number} => item.val !== null && Number.isFinite(item.val));
-    if (valid.length < 2) return null;
+    if (points.length < 2) return null;
+    const rawValues = points.map((pt) => (axis === "rank" ? pt.rankPos : pt.metricValue));
+    const numericVals = rawValues.filter((v): v is number => v !== null && Number.isFinite(v));
+    if (numericVals.length < 2) return null;
 
     let minV = Number.POSITIVE_INFINITY;
     let maxV = Number.NEGATIVE_INFINITY;
-    for (const v of valid) {
-        if (v.val < minV) minV = v.val;
-        if (v.val > maxV) maxV = v.val;
+    for (const v of numericVals) {
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
     }
     const span = maxV - minV;
     const W = 56;
     const H = 16;
     const pad = 2;
-    const total = Math.max(1, points.length - 1);
 
-    return valid
-        .map((pt, i) => {
-            const x = Number((pad + (pt.idx / total) * (W - pad * 2)).toFixed(1));
-            let norm = span === 0 ? 0.5 : (pt.val - minV) / span;
-            // 名次越小越靠顶（#1 在顶），热度越大越靠顶
-            if (axis === "rank") norm = 1 - norm;
-            const y = Number((H - pad - norm * (H - pad * 2)).toFixed(1));
-            return `${i === 0 ? "M" : "L"} ${x} ${y}`;
+    const firstMs = Date.parse(`${points[0]!.date}T00:00:00Z`);
+    const lastMs = Date.parse(`${points[points.length - 1]!.date}T00:00:00Z`);
+    const useTimeAxis = !Number.isNaN(firstMs) && !Number.isNaN(lastMs) && lastMs > firstMs;
+    const totalIdx = Math.max(1, points.length - 1);
+
+    const runs: Array<Array<{readonly x: number; readonly y: number}>> = [];
+    let currentRun: Array<{readonly x: number; readonly y: number}> = [];
+    let prevDate: string | null = null;
+
+    points.forEach((pt, idx) => {
+        const val = rawValues[idx] ?? null;
+        if (val === null || !Number.isFinite(val)) {
+            if (currentRun.length > 0) {
+                runs.push(currentRun);
+                currentRun = [];
+            }
+            prevDate = null;
+            return;
+        }
+        const ptMs = Date.parse(`${pt.date}T00:00:00Z`);
+        const ratioX = useTimeAxis && !Number.isNaN(ptMs)
+            ? (ptMs - firstMs) / (lastMs - firstMs)
+            : idx / totalIdx;
+        const x = Number((pad + Math.min(1, Math.max(0, ratioX)) * (W - pad * 2)).toFixed(1));
+        let norm = span === 0 ? 0.5 : (val - minV) / span;
+        // 名次越小越靠顶（#1 在顶），热度越大越靠顶
+        if (axis === "rank") norm = 1 - norm;
+        const y = Number((H - pad - norm * (H - pad * 2)).toFixed(1));
+
+        if (prevDate !== null && daysBetweenDates(prevDate, pt.date) > 1) {
+            if (currentRun.length > 0) {
+                runs.push(currentRun);
+            }
+            currentRun = [{x, y}];
+        } else {
+            currentRun.push({x, y});
+        }
+        prevDate = pt.date;
+    });
+    if (currentRun.length > 0) {
+        runs.push(currentRun);
+    }
+    if (runs.length === 0) return null;
+
+    return runs
+        .map((run) => {
+            if (run.length === 1) {
+                const p = run[0]!;
+                return `M ${p.x} ${p.y} L ${p.x} ${p.y}`;
+            }
+            return run.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
         })
         .join(" ");
 }
 
+const visibleColumns = computed(() =>
+    props.controller.visibleMetricDescriptors.value.map((desc) => {
+        const header = metricHeaderOf(desc);
+        return {
+            desc,
+            label: header.label,
+            unit: header.unit,
+            sortable: isMetricSortable(desc),
+        };
+    }),
+);
+
+const rowViewModels = computed(() => {
+    const cols = visibleColumns.value;
+    const loc = props.controller.locale.value;
+    const dash = t("table.missingMetricDash");
+    const bds = props.controller.boards.value;
+    const lit = literal.value;
+
+    return rows.value.map((row) => {
+        const boardBadge = row.boardLabel
+            ?? (row.boardId !== null ? resolveBoardDisplayName(row.boardId, bds, lit, loc) : null)
+            ?? t("table.mergedRankMark");
+        const delta = deltaDisplayOf(row);
+        const sparkPath = trendAvailable.value ? buildSparklinePath(row.sparkline, row.sparklineAxis) : null;
+        const sparkAxisTitle = row.sparklineAxis === "rank"
+            ? t("table.sparkAxisRank")
+            : t("table.sparkAxisMetric");
+        const cells = cols.map((col) => {
+            const separated = hasSeparatedLastValidHeat(row, col.desc);
+            const valueText = separated ? dash : cellMetricValueOf(row, col.desc);
+            return {
+                key: col.desc.key,
+                separated,
+                valueText,
+                isMissing: valueText === dash,
+                lastValidText: separated ? formatLastValidHeat(row, col.desc) : "",
+            };
+        });
+        return {
+            row,
+            boardBadge,
+            wordsText: formatWordCount(row.wordCount, loc, dash),
+            serialText: serialStatusText(row.serialStatus),
+            dailyWordsText: row.dailyWordsAvg && row.dailyWordsAvg > 0
+                ? t("table.dailyWords", {words: Math.round(row.dailyWordsAvg).toLocaleString("en-US")})
+                : "",
+            delta,
+            sparkPath,
+            sparkAxisTitle,
+            cells,
+        };
+    });
+});
+
 const sparkAxisCaption = computed(() => {
-    const firstWithSpark = rows.value.find((r) => r.sparkline.length >= 2);
-    if (!firstWithSpark) return "";
-    return firstWithSpark.sparklineAxis === "rank"
-        ? t("table.sparkAxisRank")
-        : t("table.sparkAxisMetric");
+    const axes = new Set(
+        rowViewModels.value
+            .filter((vm) => vm.sparkPath !== null)
+            .map((vm) => vm.row.sparklineAxis),
+    );
+    if (axes.size === 0) return "";
+    if (axes.size > 1) return t("table.sparkAxisMixed");
+    return axes.has("rank") ? t("table.sparkAxisRank") : t("table.sparkAxisMetric");
 });
 
 async function handleSavePreset(): Promise<void> {
@@ -436,57 +544,77 @@ async function handleSavePreset(): Promise<void> {
             <!-- < 640px 窄容器零横向溢出双行紧凑目录 -->
             <div v-else-if="compact" class="divide-y divide-[var(--divider)]">
                 <div
-                    v-for="row in rows"
-                    :key="row.workUid"
-                    :data-testid="`radar-work-card-${row.workUid}`"
+                    v-for="vm in rowViewModels"
+                    :key="vm.row.workUid"
+                    :data-testid="`radar-work-card-${vm.row.workUid}`"
                     class="flex items-start gap-2.5 px-3 py-2.5"
-                    :class="controller.selectedWorkUid.value === row.workUid ? 'bg-[var(--accent-bg)]' : 'hover:bg-[var(--bg-hover)]'"
+                    :class="controller.selectedWorkUid.value === vm.row.workUid ? 'bg-[var(--accent-bg)]' : 'hover:bg-[var(--bg-hover)]'"
                 >
                     <div class="flex shrink-0 flex-col items-center gap-1 pt-0.5">
-                        <span class="text-[length:var(--text-xs)] font-semibold tabular-nums text-[var(--text-muted)]">
-                            {{ row.rankPos !== null ? `#${row.rankPos}` : t("table.mergedRankMark") }}
-                        </span>
+                        <template v-if="vm.row.rankPos !== null && !isMergedOverview">
+                            <span class="text-[length:var(--text-xs)] font-semibold tabular-nums text-[var(--text-muted)]">
+                                #{{ vm.row.rankPos }}
+                            </span>
+                        </template>
+                        <template v-else-if="vm.row.rankPos !== null && isMergedOverview">
+                            <div class="flex flex-col items-center leading-tight">
+                                <span
+                                    class="max-w-[54px] truncate rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+                                    :title="vm.boardBadge"
+                                >
+                                    {{ vm.boardBadge }}
+                                </span>
+                                <span class="text-[length:var(--text-2xs)] font-semibold tabular-nums text-[var(--text-secondary)]">
+                                    #{{ vm.row.rankPos }}
+                                </span>
+                            </div>
+                        </template>
+                        <template v-else>
+                            <span class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                {{ isMergedOverview ? t("table.mergedRankMark") : t("table.missingMetricDash") }}
+                            </span>
+                        </template>
                         <button
                             type="button"
-                            :aria-label="row.isStarred ? t('table.starRemove') : t('table.starAdd')"
+                            :aria-label="vm.row.isStarred ? t('table.starRemove') : t('table.starAdd')"
                             class="nb-focus-ring inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-inline)]"
-                            :class="row.isStarred ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'"
-                            @click.stop="controller.toggleWorkStar(row.workUid, !row.isStarred)"
+                            :class="vm.row.isStarred ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'"
+                            @click.stop="controller.toggleWorkStar(vm.row.workUid, !vm.row.isStarred)"
                         >
-                            <span :class="row.isStarred ? 'i-lucide-star' : 'i-lucide-star'" class="h-3.5 w-3.5" />
+                            <span :class="vm.row.isStarred ? 'i-lucide-star fill-current' : 'i-lucide-star'" class="h-3.5 w-3.5" />
                         </button>
                     </div>
 
                     <button
                         type="button"
-                        :data-work-row-btn="row.workUid"
+                        :data-work-row-btn="vm.row.workUid"
                         class="nb-focus-ring flex min-w-0 flex-1 flex-col gap-1 text-left"
-                        @click="controller.selectWork(row.workUid)"
+                        @click="controller.selectWork(vm.row.workUid)"
                     >
                         <div class="flex items-baseline justify-between gap-2">
                             <span class="truncate font-[family-name:var(--font-display)] text-[length:var(--text-sm)] font-semibold text-[var(--text-main)]">
-                                {{ row.title }}
+                                {{ vm.row.title }}
                             </span>
                             <span
-                                v-if="controller.visibleMetricDescriptors.value[0]"
+                                v-if="vm.cells[0]"
                                 class="shrink-0 text-[length:var(--text-xs)] font-medium tabular-nums text-[var(--text-main)]"
                             >
-                                {{ cellMetricValueOf(row, controller.visibleMetricDescriptors.value[0]!) }}
+                                {{ vm.cells[0]!.valueText }}
                             </span>
                         </div>
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]">
-                            <span>{{ row.author }}</span>
-                            <span v-if="row.mainCategory">· {{ row.mainCategory }}</span>
-                            <span class="tabular-nums">· {{ formatWordCount(row.wordCount, controller.locale.value) }}</span>
+                            <span>{{ vm.row.author }}</span>
+                            <span v-if="vm.row.mainCategory">· {{ vm.row.mainCategory }}</span>
+                            <span class="tabular-nums">· {{ vm.wordsText }}</span>
                             <span
-                                v-if="trendAvailable && deltaDisplayOf(row).text !== '—'"
+                                v-if="trendAvailable && vm.delta.text !== '—'"
                                 class="tabular-nums"
                                 :class="{
-                                    'text-[var(--status-success)]': deltaDisplayOf(row).tone === 'up',
-                                    'text-[var(--text-muted)]': deltaDisplayOf(row).tone !== 'up',
+                                    'text-[var(--status-success)]': vm.delta.tone === 'up',
+                                    'text-[var(--text-muted)]': vm.delta.tone !== 'up',
                                 }"
                             >
-                                · {{ deltaDisplayOf(row).text }}
+                                · {{ vm.delta.text }}
                             </span>
                         </div>
                     </button>
@@ -500,7 +628,7 @@ async function handleSavePreset(): Promise<void> {
                         <th class="w-9 px-2.5 py-2 text-center font-medium">
                             <span class="sr-only">{{ t("table.compareCheck") }}</span>
                         </th>
-                        <th class="w-14 px-2 py-2 font-medium">
+                        <th :class="isMergedOverview ? 'w-24' : 'w-14'" class="px-2 py-2 font-medium">
                             <button
                                 type="button"
                                 class="nb-focus-ring inline-flex items-center gap-0.5 hover:text-[var(--text-main)]"
@@ -542,33 +670,33 @@ async function handleSavePreset(): Promise<void> {
                         </th>
                         <!-- 100% MetricDescriptor 声明驱动指标列（含 derivedRatio 安全派生列） -->
                         <th
-                            v-for="desc in controller.visibleMetricDescriptors.value"
-                            :key="desc.key"
-                            :data-testid="`radar-col-metric-${desc.key}`"
+                            v-for="col in visibleColumns"
+                            :key="col.desc.key"
+                            :data-testid="`radar-col-metric-${col.desc.key}`"
                             class="w-[112px] px-2.5 py-2 text-right font-medium"
                         >
                             <button
-                                v-if="isMetricSortable(desc)"
+                                v-if="col.sortable"
                                 type="button"
                                 class="nb-focus-ring inline-flex flex-col items-end leading-tight hover:text-[var(--text-main)]"
-                                @click="controller.toggleSort(desc.key)"
+                                @click="controller.toggleSort(col.desc.key)"
                             >
                                 <span class="inline-flex items-center gap-0.5">
-                                    <span>{{ metricHeaderOf(desc).label }}</span>
+                                    <span>{{ col.label }}</span>
                                     <span
-                                        v-if="controller.filter.sortField === desc.key"
+                                        v-if="controller.filter.sortField === col.desc.key"
                                         :class="controller.filter.sortDir === 'asc' ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'"
                                         class="h-3 w-3"
                                     />
                                 </span>
-                                <span v-if="metricHeaderOf(desc).unit" class="text-[10px] font-normal text-[var(--text-muted)]">
-                                    {{ metricHeaderOf(desc).unit }}
+                                <span v-if="col.unit" class="text-[10px] font-normal text-[var(--text-muted)]">
+                                    {{ col.unit }}
                                 </span>
                             </button>
                             <div v-else class="flex flex-col items-end leading-tight">
-                                <span>{{ metricHeaderOf(desc).label }}</span>
-                                <span v-if="metricHeaderOf(desc).unit" class="text-[10px] font-normal text-[var(--text-muted)]">
-                                    {{ metricHeaderOf(desc).unit }}
+                                <span>{{ col.label }}</span>
+                                <span v-if="col.unit" class="text-[10px] font-normal text-[var(--text-muted)]">
+                                    {{ col.unit }}
                                 </span>
                             </div>
                         </th>
@@ -577,41 +705,58 @@ async function handleSavePreset(): Promise<void> {
 
                 <tbody class="divide-y divide-[var(--divider)]">
                     <tr
-                        v-for="row in rows"
-                        :key="row.workUid"
-                        :data-testid="`radar-work-row-${row.workUid}`"
+                        v-for="vm in rowViewModels"
+                        :key="vm.row.workUid"
+                        :data-testid="`radar-work-row-${vm.row.workUid}`"
                         class="group cursor-pointer"
-                        :class="controller.selectedWorkUid.value === row.workUid
+                        :class="controller.selectedWorkUid.value === vm.row.workUid
                             ? 'bg-[var(--accent-bg)]'
                             : 'hover:bg-[var(--bg-hover)]'"
                         style="transition: background-color var(--motion-fast) var(--ease-layout);"
-                        @click="controller.selectWork(row.workUid)"
+                        @click="controller.selectWork(vm.row.workUid)"
                     >
                         <!-- 勾选并排对照 -->
                         <td class="px-2.5 py-2 text-center" @click.stop>
                             <Checkbox
                                 size="sm"
-                                :model-value="compareSelectedSet.has(row.workUid)"
+                                :model-value="compareSelectedSet.has(vm.row.workUid)"
                                 :aria-label="t('table.compareCheck')"
-                                :data-testid="`radar-compare-check-${row.workUid}`"
-                                @update:model-value="() => controller.toggleCompareWork(row)"
+                                :data-testid="`radar-compare-check-${vm.row.workUid}`"
+                                @update:model-value="() => controller.toggleCompareWork(vm.row)"
                             />
                         </td>
 
-                        <!-- 名次（多榜去重总览无单榜名次时不伪造总名次） -->
-                        <td class="px-2 py-2 align-middle tabular-nums select-none">
+                        <!-- 名次（多榜合并总览必须带来源子榜标识，绝不渲染无来源裸 #1） -->
+                        <td class="px-2 py-2 align-middle tabular-nums select-none" :data-testid="`radar-rank-cell-${vm.row.workUid}`">
                             <span
-                                v-if="row.rankPos !== null && (!isMergedOverview || row.boardId !== null)"
+                                v-if="!isMergedOverview && vm.row.rankPos !== null"
                                 class="font-semibold"
-                                :class="row.rankPos <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'"
+                                :class="vm.row.rankPos <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'"
                             >
-                                #{{ row.rankPos }}
+                                #{{ vm.row.rankPos }}
                             </span>
+                            <div
+                                v-else-if="isMergedOverview && vm.row.rankPos !== null"
+                                class="flex flex-col items-start gap-0.5 leading-tight"
+                            >
+                                <span
+                                    class="max-w-[82px] truncate rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+                                    :title="vm.boardBadge"
+                                >
+                                    {{ vm.boardBadge }}
+                                </span>
+                                <span
+                                    class="text-[length:var(--text-xs)] font-semibold"
+                                    :class="vm.row.rankPos <= 3 ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'"
+                                >
+                                    #{{ vm.row.rankPos }}
+                                </span>
+                            </div>
                             <span
                                 v-else
                                 class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
                             >
-                                {{ t("table.mergedRankMark") }}
+                                {{ isMergedOverview ? t("table.mergedRankMark") : t("table.missingMetricDash") }}
                             </span>
                         </td>
 
@@ -620,68 +765,68 @@ async function handleSavePreset(): Promise<void> {
                             <div class="flex items-start gap-1.5">
                                 <button
                                     type="button"
-                                    :data-testid="`radar-star-btn-${row.workUid}`"
-                                    :aria-label="row.isStarred ? t('table.starRemove') : t('table.starAdd')"
-                                    :aria-pressed="row.isStarred"
+                                    :data-testid="`radar-star-btn-${vm.row.workUid}`"
+                                    :aria-label="vm.row.isStarred ? t('table.starRemove') : t('table.starAdd')"
+                                    :aria-pressed="vm.row.isStarred"
                                     class="nb-focus-ring mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-inline)] hover:bg-[var(--bg-subtle)]"
-                                    :class="row.isStarred ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'"
-                                    @click.stop="controller.toggleWorkStar(row.workUid, !row.isStarred)"
+                                    :class="vm.row.isStarred ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'"
+                                    @click.stop="controller.toggleWorkStar(vm.row.workUid, !vm.row.isStarred)"
                                 >
-                                    <span class="h-3.5 w-3.5" :class="row.isStarred ? 'i-lucide-star fill-current' : 'i-lucide-star'" />
+                                    <span class="h-3.5 w-3.5" :class="vm.row.isStarred ? 'i-lucide-star fill-current' : 'i-lucide-star'" />
                                 </button>
 
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         <button
                                             type="button"
-                                            :data-work-row-btn="row.workUid"
+                                            :data-work-row-btn="vm.row.workUid"
                                             class="nb-focus-ring max-w-[260px] truncate text-left font-[family-name:var(--font-display)] text-[length:var(--text-sm)] font-semibold text-[var(--text-main)] hover:text-[var(--accent-text)]"
-                                            @click.stop="controller.selectWork(row.workUid)"
+                                            @click.stop="controller.selectWork(vm.row.workUid)"
                                         >
-                                            {{ row.title }}
+                                            {{ vm.row.title }}
                                         </button>
 
                                         <Tooltip
-                                            v-if="row.formerTitles.length > 0"
-                                            :text="t('table.formerTitleBadge', {titles: row.formerTitles.map((f) => f.title).join(' / ')})"
+                                            v-if="vm.row.formerTitles.length > 0"
+                                            :text="t('table.formerTitleBadge', {titles: vm.row.formerTitles.map((f) => f.title).join(' / ')})"
                                         >
                                             <span
                                                 data-testid="radar-former-title-badge"
                                                 class="rounded-[var(--radius-inline)] border border-[var(--border-color)] bg-[var(--bg-subtle)] px-1 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
                                             >
-                                                {{ t("table.formerTitleBadge", {titles: row.formerTitles[0]!.title}) }}
+                                                {{ t("table.formerTitleBadge", {titles: vm.row.formerTitles[0]!.title}) }}
                                             </span>
                                         </Tooltip>
 
                                         <span
-                                            v-if="row.watchlistStatusBadge"
+                                            v-if="vm.row.watchlistStatusBadge"
                                             data-testid="radar-watchlist-status-badge"
                                             class="rounded-[var(--radius-inline)] bg-[var(--status-warning-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--status-warning)]"
                                         >
-                                            {{ row.watchlistStatusBadge }}
+                                            {{ vm.row.watchlistStatusBadge }}
                                         </span>
 
                                         <span
-                                            v-if="row.sampledChapterCount > 0"
+                                            v-if="vm.row.sampledChapterCount > 0"
                                             class="rounded-[var(--radius-inline)] bg-[var(--status-info-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--status-info)]"
                                         >
-                                            {{ t("table.sampledChaptersBadge", {count: row.sampledChapterCount}) }}
+                                            {{ t("table.sampledChaptersBadge", {count: vm.row.sampledChapterCount}) }}
                                         </span>
                                     </div>
 
                                     <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]">
-                                        <span class="truncate">{{ row.author }}</span>
-                                        <span v-if="row.authorTier" class="text-[var(--text-muted)]">({{ row.authorTier }})</span>
-                                        <span v-if="row.mainCategory" class="text-[var(--text-muted)]">· {{ row.mainCategory }}</span>
+                                        <span class="truncate">{{ vm.row.author }}</span>
+                                        <span v-if="vm.row.authorTier" class="text-[var(--text-muted)]">({{ vm.row.authorTier }})</span>
+                                        <span v-if="vm.row.mainCategory" class="text-[var(--text-muted)]">· {{ vm.row.mainCategory }}</span>
                                         <span
-                                            v-for="tag in row.tags.slice(0, 3)"
+                                            v-for="tag in vm.row.tags.slice(0, 3)"
                                             :key="tag"
                                             class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1 text-[var(--text-muted)]"
                                         >
                                             {{ tag }}
                                         </span>
                                         <span
-                                            v-for="hb in row.honorBadges.slice(0, 1)"
+                                            v-for="hb in vm.row.honorBadges.slice(0, 1)"
                                             :key="hb"
                                             class="rounded-[var(--radius-inline)] border border-[var(--border-accent)] px-1 text-[var(--accent-text)]"
                                         >
@@ -695,32 +840,32 @@ async function handleSavePreset(): Promise<void> {
                         <!-- 字数 · 连载节律 -->
                         <td class="px-2.5 py-2 text-right align-middle tabular-nums select-none">
                             <div class="font-medium text-[var(--text-main)]">
-                                {{ formatWordCount(row.wordCount, controller.locale.value, t("table.missingMetricDash")) }}
+                                {{ vm.wordsText }}
                             </div>
                             <div class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                                <span>{{ serialStatusText(row.serialStatus) }}</span>
-                                <span v-if="row.dailyWordsAvg && row.dailyWordsAvg > 0">
-                                    · {{ t("table.dailyWords", {words: Math.round(row.dailyWordsAvg).toLocaleString("en-US")}) }}
+                                <span>{{ vm.serialText }}</span>
+                                <span v-if="vm.dailyWordsText">
+                                    · {{ vm.dailyWordsText }}
                                 </span>
                             </div>
                         </td>
 
                         <!-- 合并「周期涨跌 + 56px 行内迷你走势线」单列 -->
                         <td v-if="trendAvailable" class="px-2.5 py-2 text-right align-middle tabular-nums select-none">
-                            <div class="flex flex-col items-end gap-0.5">
+                            <div class="flex flex-col items-end gap-0.5" :title="vm.sparkPath ? vm.sparkAxisTitle : undefined">
                                 <span
                                     class="text-[length:var(--text-2xs)] font-medium"
                                     :class="{
-                                        'text-[var(--status-success)]': deltaDisplayOf(row).tone === 'up',
-                                        'text-[var(--text-secondary)]': deltaDisplayOf(row).tone === 'down',
-                                        'text-[var(--status-warning)]': deltaDisplayOf(row).tone === 'reset',
-                                        'text-[var(--text-muted)]': deltaDisplayOf(row).tone === 'neutral',
+                                        'text-[var(--status-success)]': vm.delta.tone === 'up',
+                                        'text-[var(--text-secondary)]': vm.delta.tone === 'down',
+                                        'text-[var(--status-warning)]': vm.delta.tone === 'reset',
+                                        'text-[var(--text-muted)]': vm.delta.tone === 'neutral',
                                     }"
                                 >
-                                    {{ deltaDisplayOf(row).text }}
+                                    {{ vm.delta.text }}
                                 </span>
                                 <svg
-                                    v-if="buildSparklinePath(row.sparkline, row.sparklineAxis)"
+                                    v-if="vm.sparkPath"
                                     width="56"
                                     height="16"
                                     viewBox="0 0 56 16"
@@ -728,9 +873,9 @@ async function handleSavePreset(): Promise<void> {
                                     aria-hidden="true"
                                 >
                                     <path
-                                        :d="buildSparklinePath(row.sparkline, row.sparklineAxis)!"
+                                        :d="vm.sparkPath"
                                         fill="none"
-                                        :stroke="deltaDisplayOf(row).tone === 'up' ? 'var(--status-success)' : 'var(--accent-main)'"
+                                        :stroke="vm.delta.tone === 'up' ? 'var(--status-success)' : 'var(--accent-main)'"
                                         stroke-width="1.5"
                                         stroke-linecap="round"
                                         stroke-linejoin="round"
@@ -741,11 +886,11 @@ async function handleSavePreset(): Promise<void> {
 
                         <!-- 动态声明指标列（含昨日最后有效热度严格分离展示） -->
                         <td
-                            v-for="desc in controller.visibleMetricDescriptors.value"
-                            :key="desc.key"
+                            v-for="cell in vm.cells"
+                            :key="cell.key"
                             class="px-2.5 py-2 text-right align-middle tabular-nums"
                         >
-                            <template v-if="hasSeparatedLastValidHeat(row, desc)">
+                            <template v-if="cell.separated">
                                 <div class="font-medium text-[var(--text-muted)]">
                                     {{ t("table.missingMetricDash") }}
                                 </div>
@@ -753,18 +898,16 @@ async function handleSavePreset(): Promise<void> {
                                     data-testid="radar-separated-yesterday-heat"
                                     class="text-[length:var(--text-2xs)] text-[var(--status-warning)]"
                                 >
-                                    {{ formatLastValidHeat(row, desc) }}
+                                    {{ cell.lastValidText }}
                                 </div>
                             </template>
                             <template v-else>
                                 <span
                                     class="font-medium"
-                                    :class="cellMetricValueOf(row, desc) === t('table.missingMetricDash')
-                                        ? 'text-[var(--text-muted)]'
-                                        : 'text-[var(--text-main)]'"
-                                    :title="cellMetricValueOf(row, desc) === t('table.missingMetricDash') ? t('table.missingMetricReason') : undefined"
+                                    :class="cell.isMissing ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
+                                    :title="cell.isMissing ? t('table.missingMetricReason') : undefined"
                                 >
-                                    {{ cellMetricValueOf(row, desc) }}
+                                    {{ cell.valueText }}
                                 </span>
                             </template>
                         </td>

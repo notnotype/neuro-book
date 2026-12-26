@@ -417,37 +417,56 @@ const overviewReport = computed(() => props.controller.overviewData.value?.overv
                 </span>
             </div>
 
-            <!-- 冻结新快照提示 / 快照过期恢复提示（与题记同行，不插拔文档流） -->
-            <div
-                v-if="controller.sliceExpiredBanner.value"
-                role="alert"
-                data-testid="radar-slice-expired-banner"
-                class="flex items-center gap-2 rounded-[var(--radius-inline)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-main)]"
-            >
-                <span>{{ t("masthead.sliceExpiredBanner") }}</span>
-                <button
-                    type="button"
-                    class="nb-focus-ring inline-flex min-h-6 items-center px-1 font-medium text-[var(--accent-text)] underline"
-                    @click="controller.switchToLatestSlices()"
+            <!-- 手动节选锁定提示 / 冻结新快照提示 / 快照过期恢复提示（与题记同行，不插拔文档流） -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <div
+                    v-if="controller.isExcerptView.value"
+                    role="status"
+                    data-testid="radar-excerpt-mode-banner"
+                    class="flex items-center gap-2 rounded-[var(--radius-inline)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-main)]"
                 >
-                    {{ t("masthead.recoverLatest") }}
-                </button>
-            </div>
-            <div
-                v-else-if="controller.hasNewerSlicesBanner.value"
-                role="status"
-                data-testid="radar-new-slices-banner"
-                class="flex items-center gap-2 rounded-[var(--radius-inline)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-main)]"
-            >
-                <span>{{ t("masthead.newSlicesBanner") }}</span>
-                <button
-                    type="button"
-                    data-testid="radar-switch-latest-btn"
-                    class="nb-focus-ring inline-flex min-h-6 items-center px-1 font-medium text-[var(--accent-text)] underline"
-                    @click="controller.switchToLatestSlices()"
+                    <span>{{ t("masthead.excerptModeBanner") }}</span>
+                    <button
+                        type="button"
+                        data-testid="radar-exit-excerpt-btn"
+                        class="nb-focus-ring inline-flex min-h-6 items-center px-1 font-medium text-[var(--accent-text)] underline"
+                        @click="controller.exitExcerptSliceView()"
+                    >
+                        {{ t("masthead.exitExcerptMode") }}
+                    </button>
+                </div>
+
+                <div
+                    v-if="controller.sliceExpiredBanner.value"
+                    role="alert"
+                    data-testid="radar-slice-expired-banner"
+                    class="flex items-center gap-2 rounded-[var(--radius-inline)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-main)]"
                 >
-                    {{ t("masthead.switchToLatest") }}
-                </button>
+                    <span>{{ t("masthead.sliceExpiredBanner") }}</span>
+                    <button
+                        type="button"
+                        class="nb-focus-ring inline-flex min-h-6 items-center px-1 font-medium text-[var(--accent-text)] underline"
+                        @click="controller.switchToLatestSlices()"
+                    >
+                        {{ t("masthead.recoverLatest") }}
+                    </button>
+                </div>
+                <div
+                    v-else-if="controller.hasNewerSlicesBanner.value"
+                    role="status"
+                    data-testid="radar-new-slices-banner"
+                    class="flex items-center gap-2 rounded-[var(--radius-inline)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-main)]"
+                >
+                    <span>{{ t("masthead.newSlicesBanner") }}</span>
+                    <button
+                        type="button"
+                        data-testid="radar-switch-latest-btn"
+                        class="nb-focus-ring inline-flex min-h-6 items-center px-1 font-medium text-[var(--accent-text)] underline"
+                        @click="controller.switchToLatestSlices()"
+                    >
+                        {{ t("masthead.switchToLatest") }}
+                    </button>
+                </div>
             </div>
         </div>
     </header>

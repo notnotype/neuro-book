@@ -40,7 +40,7 @@ interface RadarMastheadProps {
 ## 状态
 
 - 平台激活态、日期可用态与题记筛选激活态的色彩与边框切换使用 `--motion-fast` 与 `--ease-layout`。
-- 后台新切片到达（`hasNewerSlicesBanner`）或历史切片过期（`sliceExpiredBanner`）在同一水平题记行右侧淡入（`--motion-base`），零纵向跳动。
+- 手动节选独立浏览提示（`isExcerptView`）、后台新切片到达（`hasNewerSlicesBanner`）或历史切片过期（`sliceExpiredBanner`）在同一水平题记行右侧呈现，零纵向跳动。
 
 ## 不支持
 
