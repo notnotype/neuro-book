@@ -1,0 +1,108 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t65-timeline-worldlines-ui",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "故事时间轴 × 历法 × 世界线 · 3 席自由设计盲评（R1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1d38ceb5017abf3003966706f8eec43a4859d249164c0f49c4a8ee0e0eea0d06",
+    "files": [
+        "index.html",
+        "seat1/app.js",
+        "seat1/engine.js",
+        "seat1/index.html",
+        "seat1/sample-data.js",
+        "seat1/style.css",
+        "seat1/thumb1.png",
+        "seat1/thumb2.png",
+        "seat2/assets/OFL-Fraunces.txt",
+        "seat2/assets/app.js",
+        "seat2/assets/fraunces-latin.woff2",
+        "seat2/assets/icons.js",
+        "seat2/assets/kernel.js",
+        "seat2/assets/margin.js",
+        "seat2/assets/model.js",
+        "seat2/assets/paper.js",
+        "seat2/assets/sample-data.js",
+        "seat2/assets/style.css",
+        "seat2/assets/text.js",
+        "seat2/index.html",
+        "seat2/thumb1.png",
+        "seat2/thumb2.png",
+        "seat3/assets/OFL-Fraunces.txt",
+        "seat3/assets/app.js",
+        "seat3/assets/calendar.js",
+        "seat3/assets/engine.js",
+        "seat3/assets/fraunces-latin.woff2",
+        "seat3/assets/icons.js",
+        "seat3/assets/nb-time.js",
+        "seat3/assets/page.js",
+        "seat3/assets/panels.js",
+        "seat3/assets/sample-data.js",
+        "seat3/assets/style.css",
+        "seat3/assets/words.js",
+        "seat3/index.html",
+        "seat3/thumb1.png",
+        "seat3/thumb2.png"
+    ],
+    "questions": [
+        {
+            "id": "timeline-ui-pick",
+            "type": "single",
+            "label": "1. 三套方案里，你更倾向选哪一席作底子（或点名融合）？",
+            "options": [
+                {
+                    "value": "seat1",
+                    "label": "甲 · 经折"
+                },
+                {
+                    "value": "seat2",
+                    "label": "乙 · 历纸"
+                },
+                {
+                    "value": "seat3",
+                    "label": "丙 · 折行的历书"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多席（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rollback-display",
+            "type": "single",
+            "label": "2. 回溯到新线后，原线「被抹掉的那几拍」怎么展示更顺手？",
+            "options": [
+                {
+                    "value": "strikethrough-keep",
+                    "label": "保留在原位置并画删除线/变淡（推荐）"
+                },
+                {
+                    "value": "collapse-note",
+                    "label": "默认收起成一条可展开的「原线被抹掉 N 拍」提示"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-25T07:27:08.417Z"
+}

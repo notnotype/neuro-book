@@ -14,6 +14,7 @@ import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue"
 import {beatFixtures} from "./beats.scenes";
 import {longSample, thousandSample} from "./foreshadow-sample";
 import type {ForeshadowSample} from "./foreshadow-sample";
+import {timelineFixtures} from "./timeline.scenes";
 import {attitudes, candidates, goals, names, people, rows} from "./tables-sample";
 
 /** 伏笔脉络轴的场景输入：样本（行、名字、章表、活页夹分组、所选位置）放进 props，看法、需留心、搜索、卷是模型。 */
@@ -138,4 +139,5 @@ export const fixtures: LabFixture[] = [
         load: async () => (await import("./ReadFailureFixture.vue")).default,
     }),
     ...beatFixtures,
+    ...timelineFixtures,
 ];

@@ -9,12 +9,14 @@ import {describe, expect, it} from "bun:test";
 
 import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts";
 
+import {resolveDrop} from "../actions/drop";
+import {menuEntries} from "../menu";
 import {parentAddress} from "./address";
 import {invalidation} from "./invalidate";
 import {treeKey} from "./keys";
 import type {DirectorySlot, RootState} from "./model";
-import {displayLabel, projectRows} from "./rows";
-import type {EntryRow, Row} from "./rows";
+import {displayLabel, projectRows, projectSessionRows} from "./rows";
+import type {EntryRow, Row, SessionNode} from "./rows";
 import {followPaths} from "./follow-paths";
 
 const ROOTS: RootState[] = [
@@ -288,6 +290,68 @@ describe("Spec workbench.files-explorer 基础文件操作：树内按键", () =
         expect(treeKey(all, at("project://plain/a.md"), key("ArrowDown", {alt: true}), 10)).toEqual({kind: "command", id: "nbook.files.move-down"});
         expect(treeKey(all, at("project://plain/a.md"), key("ArrowDown", {alt: true, shift: true}), 10)).toEqual({kind: "none"});
         expect(treeKey(all, at("project://plain/a.md"), key("Delete", {toggle: true}), 10)).toEqual({kind: "none"});
+    });
+});
+
+describe("会话视图的“子会话”分组（files-explorer.md 的“会话视图”）", () => {
+    const mounted = (scheme: string, focus: string | null): RootState => ({scheme, address: `${scheme}://`, kind: "mounted", group: "agent", readOnly: false, focus, mounts: "session", status: {kind: "live"}});
+    const node = (id: string, children?: SessionNode[]): SessionNode => ({id, title: id, updatedAt: 1, hasTemps: false, open: false, current: false, ...(children === undefined ? {} : {children})});
+    const SESSIONS = [node("main", [node("c1", [node("g1")]), node("c2")]), node("alone")];
+    const homes = new Map<string, DirectorySlot>(["main", "c1", "alone"].flatMap((id) => [
+        [`sessions://${id}`, loaded(plain([dir("home"), file("session.jsonl")]))] as const,
+        [`sessions://${id}/home`, loaded(plain([file("plan.md")]))] as const,
+    ]));
+    const project = (...expanded: string[]): Row[] => projectSessionRows({roots: [mounted("sessions", "home"), mounted("temps", null)], slots: homes, expanded: new Set(expanded), showManifests: false, showLog: true, query: "", sessions: SESSIONS});
+    const press = (all: Row[], focus: string, name: string, selected: string[] = [], extra: Partial<TreeKey> = {}) => treeKey(all, {selected, focus, anchor: null}, {key: name, shift: false, toggle: false, alt: false, ...extra}, 10);
+
+    it("展开的主会话第一行是收着的“子会话”，下面仍是它自己的文件；没有子会话的没有这一行；三层逐级展开、缩进与上级正确", () => {
+        expect(project("sessions://main", "sessions://main/home", "sessions://alone", "sessions://alone/home").map((row) => row.id)).toEqual([
+            "sessions://main", "sessions://main#children", "sessions://main/home/plan.md", "sessions://main/session.jsonl",
+            "sessions://alone", "sessions://alone/home/plan.md", "sessions://alone/session.jsonl",
+        ]);
+        const all = project("sessions://main", "sessions://main#children", "sessions://c1", "sessions://c1#children");
+        expect(all.map((row) => [row.id, row.depth, row.parent])).toEqual([
+            ["sessions://main", 0, "sessions://"],
+            ["sessions://main#children", 1, "sessions://main"],
+            ["sessions://c1", 2, "sessions://main#children"],
+            ["sessions://c1#children", 3, "sessions://c1"],
+            ["sessions://g1", 4, "sessions://c1#children"],
+            ["sessions://c1/home/plan.md", 3, "sessions://c1"],
+            ["sessions://c1/session.jsonl", 3, "sessions://c1"],
+            ["sessions://c2", 2, "sessions://main#children"],
+            ["sessions://main/home/plan.md", 1, "sessions://main"],
+            ["sessions://main/session.jsonl", 1, "sessions://main"],
+            ["sessions://alone", 0, "sessions://"],
+        ]);
+        const place = (id: string) => all.flatMap((row) => (row.id === id && (row.kind === "entry" || row.kind === "session-group") ? [[row.position, row.siblings]] : []))[0];
+        expect([place("sessions://main#children"), place("sessions://main/session.jsonl"), place("sessions://c2")]).toEqual([[1, 3], [3, 3], [2, 2]]);
+    });
+
+    it("按键：上下键走到分组只移焦点；左右、Enter 收展与跳上级；焦点在分组上时文件动作不作用到别处选着的文件", () => {
+        const closed = project("sessions://main");
+        const group = "sessions://main#children";
+        expect(press(closed, "sessions://main", "ArrowDown", ["sessions://main"])).toEqual({kind: "select", selection: {selected: ["sessions://main"], focus: group, anchor: null}});
+        expect(press(closed, group, "ArrowRight")).toEqual({kind: "expand", id: group});
+        expect(press(closed, group, "Enter")).toEqual({kind: "expand", id: group});
+        expect(press(closed, group, "ArrowLeft")).toMatchObject({kind: "select", selection: {focus: "sessions://main"}});
+        const open = project("sessions://main", group);
+        expect(press(open, group, "ArrowRight")).toMatchObject({kind: "select", selection: {focus: "sessions://c1"}});
+        expect(press(open, group, "ArrowLeft")).toEqual({kind: "collapse", id: group});
+        expect(press(open, "sessions://c1", "ArrowLeft")).toMatchObject({kind: "select", selection: {focus: group}});
+        for (const name of ["Delete", "F2"]) expect(press(open, group, name, ["sessions://main/home/plan.md"])).toEqual({kind: "none"});
+        for (const name of ["c", "x", "v"]) expect(press(open, group, name, ["sessions://main/home/plan.md"], {toggle: true})).toEqual({kind: "none"});
+        // 全选不含分组。
+        expect(press(open, group, "a", [], {toggle: true})).toMatchObject({selection: {selected: expect.not.arrayContaining([group]) as string[]}});
+    });
+
+    it("拖动：分组不收东西，也没有菜单；落在会话行与分组之间仍是移进这个会话", () => {
+        const all = project("sessions://main", "sessions://main/home");
+        const over = (id: string, offset: number) => resolveDrop(["sessions://main/home/sub/a.md"], all, {id, offset, x: 0}, () => null);
+        expect(over("sessions://main#children", 0.5)).toEqual({kind: "none"});
+        expect(over("sessions://main", 0.9)).toMatchObject({kind: "move", target: "sessions://main/home"});
+        const group = all.find((row) => row.kind === "session-group")!;
+        const everything = {create: true, rename: true, delete: true, createContent: true, convert: true, display: true, include: true, drop: true, moveUp: true, moveDown: true, copy: true, cut: true, paste: true};
+        expect(menuEntries(group, everything, {t: () => "x"} as unknown as Parameters<typeof menuEntries>[2])).toEqual([]);
     });
 });
 

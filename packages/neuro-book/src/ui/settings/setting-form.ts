@@ -8,9 +8,10 @@ import {resolveForm, validateForm} from "@notnotype/nb-form";
 import type {FieldKind, FormHints, FormIssue, FormModel} from "@notnotype/nb-form";
 import {widgetLayout} from "@notnotype/nb-form/vue";
 import type {WidgetLayout} from "@notnotype/nb-form/vue";
+import type {TSchema} from "typebox";
 
 import type {DisplayLocale, TextResolver} from "nbook/shared/localized-text";
-import type {SettingDeclaration} from "nbook/shared/settings";
+import type {SettingDeclaration, SettingLiteral} from "nbook/shared/settings";
 
 /**
  * `choices` → `x-form.choices`（`title` 改名 `label`），动态选项 `{from}` → `x-form.options`；设置窗口还没有把选项来源
@@ -23,7 +24,7 @@ export function settingHints(declaration: SettingDeclaration, text: TextResolver
     const {choices, ui} = declaration;
     if (choices === undefined) return {...ui};
     if ("from" in choices) return {...ui, options: choices.from};
-    return {...ui, choices: choices.map((choice) => ({value: choice.value, label: text.t(choice.title), ...(choice.description === undefined ? {} : {description: text.t(choice.description)})}))};
+    return {...ui, choices: choices.filter((choice) => choice.replacedBy === undefined).map((choice) => ({value: choice.value, label: text.t(choice.title), ...(choice.description === undefined ? {} : {description: text.t(choice.description)})}))};
 }
 
 /**
@@ -33,6 +34,10 @@ export function settingHints(declaration: SettingDeclaration, text: TextResolver
 const STAGED_KINDS: ReadonlySet<FieldKind> = new Set(["string-list", "object", "object-list", "json"]);
 
 export interface SettingForm {
+    /** 交给表单的 schema：声明的原样，去掉不再提供的旧值（`choices[].replacedBy`）。写入仍按声明的 schema 核对。 */
+    readonly schema: TSchema;
+    /** 存着的值在控件里显示成什么：旧值显示成取代它的选项，其余原样。 */
+    readonly shown: (value: unknown) => unknown;
     readonly hints: FormHints;
     readonly model: FormModel;
     /** 值不合 schema 时先留在行里、不写。 */
@@ -49,6 +54,16 @@ export interface SettingForm {
  */
 const forms = new WeakMap<SettingDeclaration, Map<DisplayLocale, SettingForm>>();
 
+function offeredSchema({schema, choices}: SettingDeclaration): Pick<SettingForm, "schema" | "shown"> {
+    const replaced = new Map((Array.isArray(choices) ? choices : []).flatMap((choice) => (choice.replacedBy === undefined ? [] : [[choice.value, choice.replacedBy] as const])));
+    if (replaced.size === 0) return {schema, shown: (value) => value};
+    const members = (schema as unknown as {readonly anyOf: ReadonlyArray<{readonly const: SettingLiteral}>}).anyOf;
+    return {
+        schema: {...schema, anyOf: members.filter((member) => !replaced.has(member.const))} as TSchema,
+        shown: (value) => replaced.get(value as SettingLiteral) ?? value,
+    };
+}
+
 export function settingForm(declaration: SettingDeclaration, locale: DisplayLocale, text: TextResolver): SettingForm {
     let byLocale = forms.get(declaration);
     if (byLocale === undefined) {
@@ -58,9 +73,10 @@ export function settingForm(declaration: SettingDeclaration, locale: DisplayLoca
     let form = byLocale.get(locale);
     if (form === undefined) {
         const hints = settingHints(declaration, text);
-        const layout = widgetLayout(declaration.schema, hints);
-        const model = resolveForm(declaration.schema);
-        form = {hints, model, staged: STAGED_KINDS.has(model.root.kind), wide: layout.block, width: layout.width};
+        const {schema, shown} = offeredSchema(declaration);
+        const layout = widgetLayout(schema, hints);
+        const model = resolveForm(schema);
+        form = {schema, shown, hints, model, staged: STAGED_KINDS.has(model.root.kind), wide: layout.block, width: layout.width};
         byLocale.set(locale, form);
     }
     return form;

@@ -37,6 +37,12 @@ export function remoteLayerLink(remote: ActivationContext["remote"], contract: S
             const result = edit.kind === "set" ? await client.set({key, value: edit.value, ...expect}) : await client.remove({key, ...expect});
             return result.ok ? {ok: true, snapshot: frozen(result.value.snapshot as LayerSnapshot)} : fromRemote(result);
         },
+        writeAll: async (consumer, edits) => {
+            const delegated = remote.on(consumer);
+            const client = contract === userSettingsContract ? delegated.use(userSettingsContract) : delegated.use(projectSettingsContract);
+            const result = await client.setAll({edits: edits.map(({key, edit}) => ({key, ...(edit.kind === "set" ? {value: edit.value} : {remove: true as const}), ...(edit.expect === undefined ? {} : {expect: edit.expect})}))});
+            return result.ok ? {ok: true, snapshot: frozen(result.value.snapshot as LayerSnapshot)} : fromRemote(result);
+        },
     };
 }
 

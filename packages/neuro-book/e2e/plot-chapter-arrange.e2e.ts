@@ -62,7 +62,7 @@ async function openChapterArrange(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
     await expect(sidebarNav(page)).toBeVisible();
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "时间轴", "伏笔账本", "谁知道什么", "待定与约束"]);
     await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(activeTabLabel(page)).toHaveText("章节编排");
     await expect(arrangeRoot(page)).toBeVisible();

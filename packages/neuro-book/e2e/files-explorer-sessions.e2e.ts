@@ -252,7 +252,7 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
     });
 
     /**
-     * 拦在页面与服务端之间的链路上：分批取会话的请求（不带 `ids`）记次数，`failing` 时不转给服务端、直接回一个失败的结果。
+     * 拦在页面与服务端之间的链路上：分批取会话的请求（不带 `ids`、`tree`）记次数，`failing` 时不转给服务端、直接回一个失败的结果。
      * 别的帧原样转发。要在打开页面之前装。
      */
     async function gateSessionPages(page: Page): Promise<{failing: boolean; attempts: number}> {
@@ -260,8 +260,8 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
         await page.routeWebSocket(() => true, (route) => {
             const upstream = route.connectToServer();
             route.onMessage((message) => {
-                const frame = JSON.parse(String(message)) as {type?: string; id?: string; contract?: string; method?: string; input?: {ids?: unknown}};
-                if (frame.type === "request" && frame.contract === "nbook.agent/sessions" && frame.method === "page" && frame.input?.ids === undefined) {
+                const frame = JSON.parse(String(message)) as {type?: string; id?: string; contract?: string; method?: string; input?: {ids?: unknown; tree?: unknown}};
+                if (frame.type === "request" && frame.contract === "nbook.agent/sessions" && frame.method === "page" && frame.input?.ids === undefined && frame.input?.tree === undefined) {
                     gate.attempts += 1;
                     if (gate.failing) {
                         route.send(JSON.stringify({type: "result", id: frame.id, outcome: {ok: false, code: "storage-failed"}}));
@@ -602,5 +602,69 @@ test.describe("开着的对话与会话的内容", () => {
         await expect(sessionMark(page, withTemps, "data-explorer-current").first()).toBeVisible();
         await setSessionScope(page, "open");
         await expect.poll(() => shownSessions(page)).toEqual([withTemps]);
+    });
+});
+
+test.describe("子会话分组", () => {
+    let tmp = "";
+    let server: ProductServer;
+
+    test.beforeAll(async () => {
+        tmp = await createTestTmpRoot("neuro-book-e2e", "files-explorer-child-sessions");
+        server = await startProductServer(await buildState(tmp, (book) => [
+            {id: "main", title: "主会话", project: book, at: BASE},
+            {id: "child", title: "子会话甲", project: book, at: BASE + MINUTE, parent: "main"},
+            {id: "grand", title: "孙会话", project: book, at: BASE + 2 * MINUTE, parent: "child"},
+            {id: "alone", title: "没有子会话的", project: book, at: BASE - MINUTE},
+        ]));
+    });
+
+    test.afterAll(async () => {
+        expect(await server.stop()).toBe(0);
+        if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+    });
+
+    test("主会话下的分组缺省收着、能用键盘逐级展开到孙会话；切到孙会话后列表里是主会话，换走再换回来时自动展开并滚到它", async ({page}) => {
+        const group = (id: string): Locator => explorerRow(page, `sessions://${id}#children`);
+        const twisty = (row: Locator): Locator => row.locator("[data-explorer-twisty]");
+        await openBook(page, server.url);
+        await setSessionScope(page, "all");
+        await expect.poll(() => shownSessions(page)).toEqual(["main", "alone"]);
+
+        await twisty(sessionRow(page, "main")).click();
+        await expect(group("main")).toHaveText("子会话");
+        await expect(group("main")).toHaveAttribute("aria-expanded", "false");
+        await twisty(sessionRow(page, "alone")).click();
+        await expect(sessionRow(page, "alone")).toHaveAttribute("aria-expanded", "true");
+        await expect(group("alone")).toHaveCount(0);
+
+        await group("main").click();
+        await expect(sessionRow(page, "child")).toHaveAttribute("aria-level", "3");
+        for (const key of ["ArrowDown", "ArrowRight", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+        await expect(sessionRow(page, "grand")).toHaveAttribute("aria-level", "5");
+        await expect(group("child")).toHaveAttribute("data-active", "true");
+
+        await sessionRow(page, "grand").dblclick();
+        await expect(sessionMark(page, "grand", "data-explorer-current").first()).toBeVisible();
+        await setSessionScope(page, "open");
+        await expect.poll(() => shownSessions(page)).toEqual(["main", "child", "grand"]);
+
+        await setSessionScope(page, "all");
+        await sessionRow(page, "alone").dblclick();
+        await expect(sessionMark(page, "alone", "data-explorer-current").first()).toBeVisible();
+        await collapseAllButton(page, "sessions").click();
+        await expect.poll(() => shownSessions(page)).toEqual(["main", "alone"]);
+        // 收着的时候从别处切回孙会话：这里先展开到它、打开、再收起重来，走的是同一个“当前对话换了”。
+        await twisty(sessionRow(page, "main")).click();
+        await group("main").click();
+        await twisty(sessionRow(page, "child")).click();
+        await group("child").click();
+        await sessionRow(page, "grand").dblclick();
+        await expect(sessionMark(page, "grand", "data-explorer-current").first()).toBeVisible();
+        await collapseAllButton(page, "sessions").click();
+        await expect.poll(() => shownSessions(page)).toEqual(["main", "alone"]);
+        await page.reload();
+        await enterIdeMode(page);
+        await expect(sessionRow(page, "grand")).toBeInViewport();
     });
 });

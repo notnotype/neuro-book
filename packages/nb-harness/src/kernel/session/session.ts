@@ -467,6 +467,19 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
         async path(args) {
             return await visibleAll(core.pathTo(args?.leaf === undefined ? core.leaf : args.leaf));
         },
+        async pathPage(args) {
+            const leaf = args?.leaf === undefined ? core.leaf : args.leaf;
+            if (leaf !== null && core.byId.get(leaf)?.scope !== "path") return null;
+            const size = args?.limit === undefined || !Number.isFinite(args.limit) ? 128 : Math.min(Math.max(Math.floor(args.limit), 1), 2000);
+            const events: LogEvent[] = [];
+            let next = leaf;
+            while (next !== null && events.length < size) {
+                const event = core.byId.get(next)!;
+                events.push(event);
+                next = event.parent;
+            }
+            return {events: await visibleAll(events.reverse()), next};
+        },
         siblings: async ({node}) => siblingsOf(core, node),
         branchPoints: async () => branchPointsOf(core),
         async treeNodes(args) {

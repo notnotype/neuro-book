@@ -26,12 +26,12 @@ export function explorerConversations(options: ExplorerConversationsOptions): Ex
     const {remote, project} = options;
     return {
         open: options.open,
-        page: async ({ids, ...input}) => {
+        page: async ({ids, tree, ...input}) => {
             // 搜索框不限长度，超过合同上限的部分不发：超长会让整个请求被拒、显示成取失败。
             const asked = input.query === undefined ? input : {...input, query: input.query.slice(0, SESSION_QUERY_CHARS)};
-            const result = await remote.page(ids === undefined ? {...(project === null ? {} : {project}), ...asked} : {ids: [...ids]});
+            const result = await remote.page(ids !== undefined ? {ids: [...ids]} : tree !== undefined ? {tree} : {...(project === null ? {} : {project}), ...asked});
             if (!result.ok) return {ok: false, code: result.code};
-            return {ok: true, items: result.value.items.map(({id, title, updatedAt, hasTemps}) => ({id, title, updatedAt, hasTemps})), nextCursor: result.value.nextCursor, total: result.value.total};
+            return {ok: true, items: result.value.items.map(({id, title, updatedAt, hasTemps, parent}) => ({id, title, updatedAt, hasTemps, ...(parent === undefined ? {} : {parent})})), nextCursor: result.value.nextCursor, total: result.value.total};
         },
         changed: (listener) => {
             let stopped = false;

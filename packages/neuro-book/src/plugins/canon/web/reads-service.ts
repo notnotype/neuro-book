@@ -7,8 +7,11 @@
 import {computed, defineAsyncComponent, defineComponent, h, shallowRef} from "vue";
 import type {Component, PropType} from "vue";
 
-import type {CanonReads, PageHeadProps} from "../shared/reads";
+import type {SettingsService} from "nbook/shared/settings";
+
+import type {CalendarDraftSlot, CalendarEditorProps, CanonReads, PageHeadProps} from "../shared/reads";
 import {canonText} from "../shared/text";
+import type {CalendarWorld} from "./calendar-world";
 import {chapterLine, defaultPosition, positionExists, positionFromValue} from "./positions";
 import {useExternalList, useExternalRead, useWorldList, useWorldRead} from "./use-reads";
 import type {WindowLine} from "./window-line";
@@ -28,9 +31,22 @@ function boundPageHead(world: CanonWorld, line: WindowLine): Component<PageHeadP
     }) as unknown as Component<PageHeadProps>;
 }
 
+/** 历法编辑写的是 canon 自己的设置，别的插件拿不到这份写入权，所以绑好了再给出去。 */
+function boundCalendarEditor(settings: SettingsService, world: CalendarWorld): Component<CalendarEditorProps> {
+    const Editor = defineAsyncComponent(() => import("./components/calendar/CalendarEditor.vue"));
+    return defineComponent({
+        name: "CanonCalendarEditor",
+        props: {blocked: {type: String as PropType<string | null>, default: null}, back: {type: String as PropType<string | null>, default: null}, keep: {type: Object as PropType<CalendarDraftSlot | null>, default: null}},
+        emits: {close: () => true, saved: (_undo: () => Promise<string | null>) => true, "update:dirty": (_dirty: boolean) => true},
+        setup(props, {emit}) {
+            return () => h(Editor, {settings, world, ...props, onClose: () => emit("close"), onSaved: (undo: () => Promise<string | null>) => emit("saved", undo), "onUpdate:dirty": (dirty: boolean) => emit("update:dirty", dirty)});
+        },
+    }) as unknown as Component<CalendarEditorProps>;
+}
+
 const NO_HEAD = defineComponent({name: "CanonPageHeadUnbound", props: {title: {type: String as PropType<string>, required: true}}, setup: () => () => null}) as unknown as Component<PageHeadProps>;
 
-export function createCanonReads(world: CanonWorld | null, plugin: string, line: WindowLine): CanonReads {
+export function createCanonReads(world: CanonWorld | null, plugin: string, line: WindowLine, calendar: {readonly settings: SettingsService; readonly world: CalendarWorld} | null = null): CanonReads {
     const lines = {line: line.line, setLine: (next: string) => line.set(next), lineOptions: line.options};
     if (world === null) {
         const none = computed(() => null);
@@ -53,6 +69,7 @@ export function createCanonReads(world: CanonWorld | null, plugin: string, line:
     return {
         ...lines,
         PageHead,
+        ...(calendar === null ? {} : {CalendarEditor: boundCalendarEditor(calendar.settings, calendar.world)}),
         usePosition: (value) => {
             const chapters = useWorldRead(world, "chapters", () => ({}));
             return computed(() => {

@@ -135,7 +135,21 @@ export interface EmptyRow extends TreeRow {
     readonly scheme: string;
 }
 
-export type Row = RootRow | EntryRow | EditRow | EmptyRow;
+/** 会话视图里一个会话的“子会话”分组：只用来收展，不是文件，不能选中，也没有文件操作。 */
+export interface SessionGroupRow extends TreeRow {
+    readonly kind: "session-group";
+    readonly id: string;
+    readonly depth: number;
+    /** 所属的会话行。 */
+    readonly parent: string;
+    readonly expandable: true;
+    readonly expanded: boolean;
+    readonly selectable: false;
+    readonly position: number;
+    readonly siblings: number;
+}
+
+export type Row = RootRow | EntryRow | EditRow | EmptyRow | SessionGroupRow;
 
 /** 正在新建的项：目标目录、类型与插入位置。 */
 export interface Creating {
@@ -147,6 +161,11 @@ export interface Creating {
 /** 新建输入行的 id。 */
 export function creatingId(parent: string): string {
     return `${parent}#new`;
+}
+
+/** 会话的“子会话”分组的行 id，也是它在展开集合里的键：不是文件地址，`#` 不会出现在会话 id 里，不列出也不订阅。 */
+export function sessionGroupId(mount: string): string {
+    return `${mount}#children`;
 }
 
 export interface ProjectionInput {
@@ -297,10 +316,21 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
     });
 }
 
+export interface SessionNode {
+    readonly id: string;
+    readonly title: string | null;
+    readonly updatedAt: number | null;
+    readonly hasTemps: boolean;
+    readonly open: boolean;
+    readonly current: boolean;
+    /** 直接的子会话；没有时不画“子会话”分组。 */
+    readonly children?: ReadonlyArray<SessionNode>;
+}
+
 export interface SessionRowsInput extends Omit<ProjectionInput, "roots" | "hideUserEntries"> {
     /** 按会话起名的两个方案：有重点子目录的是会话（`sessions://`），另一个是临时文件（`temps://`）。 */
     readonly roots: ReadonlyArray<RootState>;
-    readonly sessions: ReadonlyArray<{readonly id: string; readonly title: string | null; readonly updatedAt: number | null; readonly hasTemps: boolean; readonly open: boolean; readonly current: boolean}>;
+    readonly sessions: ReadonlyArray<SessionNode>;
     /** 每个会话末尾列出会话日志。 */
     readonly showLog: boolean;
     /** 搜索词，行上标出命中。 */
@@ -311,8 +341,8 @@ export interface SessionRowsInput extends Omit<ProjectionInput, "roots" | "hideU
 const SESSION_LOG = "session.jsonl";
 
 /**
- * 会话视图的行（docs/specs/workbench/files-explorer.md 的“会话视图”）：顶层是会话行，不经 `sessions://` 的根；展开后平铺 `home/`
- * 里的内容，有临时文件时接一行“临时文件”，开着会话日志时最后是它。会话行代表 `home/`：在它上面新建落进去。
+ * 会话视图的行（docs/specs/workbench/files-explorer.md 的“会话视图”）：顶层是会话行，不经 `sessions://` 的根；展开后先是“子会话”
+ * 分组（有子会话时，里面是同样的会话行），再平铺 `home/` 里的内容，有临时文件时接一行“临时文件”，开着会话日志时最后是它。会话行代表 `home/`：在它上面新建落进去。
  */
 export function projectSessionRows(input: SessionRowsInput): Row[] {
     const sessions = input.roots.find((root) => root.focus !== null);
@@ -320,17 +350,17 @@ export function projectSessionRows(input: SessionRowsInput): Row[] {
     const temps = input.roots.find((root) => root.focus === null);
     const rows: Row[] = [];
     const common = {kind: "entry", folder: null, content: false, node: false, body: false, listed: null, manifest: false, binder: false, opens: null, cut: false, focus: false, root: "mounted", subtitle: null, icon: null} as const;
-    input.sessions.forEach((session, index) => {
+    const project = (session: SessionNode, index: number, count: number, depth: number, parent: string): void => {
         const mount = childAddress(sessions.address, session.id);
         const home = childAddress(mount, sessions.focus as string);
         const expanded = input.expanded.has(mount);
         rows.push({
             ...common,
-            id: mount, depth: 0, address: mount, parent: sessions.address, name: session.id,
+            id: mount, depth, address: mount, parent, name: session.id,
             label: session.title ?? session.id,
             // 摘要还没取到时不说它没有标题。
             ...(session.title === null ? {named: session.updatedAt === null ? "loadingSession" as const : "untitledSession" as const} : {}),
-            type: "directory", expandable: true, expanded, position: index + 1, siblings: input.sessions.length,
+            type: "directory", expandable: true, expanded, position: index + 1, siblings: count,
             mount: true, readOnly: sessions.readOnly, dim: false, accepts: !sessions.readOnly, movable: false,
             current: session.current,
             problem: expanded ? sessionProblem(input, mount, home) : null,
@@ -338,38 +368,46 @@ export function projectSessionRows(input: SessionRowsInput): Row[] {
             session: {updatedAt: session.updatedAt, open: session.open, match: input.query},
         });
         if (!expanded) return;
-        const children = rows.length;
+        const from = rows.length;
+        const children = session.children ?? [];
+        if (children.length > 0) {
+            const group = sessionGroupId(mount);
+            const open = input.expanded.has(group);
+            rows.push({kind: "session-group", id: group, depth: depth + 1, parent: mount, expandable: true, expanded: open, selectable: false, position: 1, siblings: 1});
+            if (open) children.forEach((child, at) => project(child, at, children.length, depth + 2, group));
+        }
         const listing = input.slots.get(mount)?.listing ?? null;
         // `home/` 在第一次写文件时才建：会话目录里还没有它时没有子行，正在往里新建的照样给输入行。
-        if (input.slots.get(home)?.listing != null) directory(input, home, 1, rows, sessions, mount);
-        else if (input.creating?.parent === home) rows.push({kind: "edit", id: creatingId(home), depth: 1, parent: mount, expandable: false, expanded: false, focusable: false, entry: input.creating.entry});
+        if (input.slots.get(home)?.listing != null) directory(input, home, depth + 1, rows, sessions, mount);
+        else if (input.creating?.parent === home) rows.push({kind: "edit", id: creatingId(home), depth: depth + 1, parent: mount, expandable: false, expanded: false, focusable: false, entry: input.creating.entry});
         if (temps !== undefined && session.hasTemps) {
             const address = childAddress(temps.address, session.id);
             const open = input.expanded.has(address);
             rows.push({
                 ...common,
-                id: address, depth: 1, address, parent: mount, name: session.id, label: session.id, named: "temps",
+                id: address, depth: depth + 1, address, parent: mount, name: session.id, label: session.id, named: "temps",
                 type: "directory", expandable: true, expanded: open, position: 1, siblings: 1,
                 mount: true, readOnly: temps.readOnly, dim: false, accepts: !temps.readOnly, movable: false, current: false,
                 problem: open ? problemOf(input, address) : null,
             });
-            if (open) directory(input, address, 2, rows, temps);
+            if (open) directory(input, address, depth + 2, rows, temps);
         }
         if (input.showLog && listing?.entries.some((entry) => entry.name === SESSION_LOG) === true) {
             const address = childAddress(mount, SESSION_LOG);
             rows.push({
                 ...common,
-                id: address, depth: 1, address, parent: mount, name: SESSION_LOG, label: SESSION_LOG,
+                id: address, depth: depth + 1, address, parent: mount, name: SESSION_LOG, label: SESSION_LOG,
                 type: "file", expandable: false, expanded: false, opens: address, position: 1, siblings: 1,
                 mount: false, readOnly: true, dim: true, accepts: false, movable: false, current: false, problem: null,
             });
         }
-        // 会话行下直接的几项（`home/` 的内容、临时文件、日志）是同一层：位置与总数一起编。
-        const direct = rows.slice(children).flatMap((row, at) => (row.kind === "entry" && row.parent === mount ? [children + at] : []));
+        // 会话行下直接的几项（“子会话”分组、`home/` 的内容、临时文件、日志）是同一层：位置与总数一起编。
+        const direct = rows.slice(from).flatMap((row, at) => ((row.kind === "entry" || row.kind === "session-group") && row.parent === mount ? [from + at] : []));
         direct.forEach((at, position) => {
-            rows[at] = {...rows[at] as EntryRow, position: position + 1, siblings: direct.length};
+            rows[at] = {...rows[at] as EntryRow | SessionGroupRow, position: position + 1, siblings: direct.length};
         });
-    });
+    };
+    input.sessions.forEach((session, index) => project(session, index, input.sessions.length, 0, sessions.address));
     return rows;
 }
 

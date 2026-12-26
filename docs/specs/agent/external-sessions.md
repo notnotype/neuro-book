@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一场对话来用：对话画在 NeuroBook 自己的消息界面里，读写作品走 NeuroBook 的工具（[`agent.mcp-server`](mcp-server.md)），改正文、设定与剧情先看到改前改后再批准。花的是用户自己的 Codex 额度。
+NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一场对话来用：对话画在 NeuroBook 自己的消息界面里，读写作品走 NeuroBook 的工具（[`agent.mcp-server`](mcp-server.md)），改设定与剧情留下来源。它也用自带的命令与补丁工具直接在这台电脑上干活：写代码、运行命令、改作品目录里的文件。花的是用户自己的 Codex 额度。
 
 不承诺：
 
@@ -20,7 +20,7 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 - 不与“模型”页的服务商混在一起：外部对话的模型来自用户的 Codex 账号，不需要密钥，也不出现在内置 Agent 的模型清单里。
 - 额度只经用户本机官方 Codex 的接口读，不直接请求任何网址，不抓网页，不绕过登录。
 - 不替用户安装或登录 Codex，不读、不存它的登录凭据。
-- 不把 Codex 改造成沙箱：它自带的工具照旧在。给它的线程只读沙箱、从不批准越权，所以它自己的工具照官方行为写不了文件；NeuroBook 不另做自检与事后监控。用户在 Codex 里装的 MCP、技能、钩子与全局 `AGENTS.md` 照样生效。
+- 不限制 Codex 自己的工具：线程不设沙箱（`danger-full-access`）、从不询问（`approvalPolicy: "never"`），它的命令与补丁以本用户的权限直接生效，不经 NeuroBook 的审批，也没有改动来源与撤销；NeuroBook 不另做自检与事后监控。用户在 Codex 里装的 MCP、技能、钩子与全局 `AGENTS.md` 照样生效。
 - 第一版只有 Codex。
 
 ## 术语与参与者
@@ -55,9 +55,11 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 7. **停止。** `stop` 请 Codex 中断这一轮，并撤下这场对话在等的审批（没有执行）。10 秒没有收口就按已停止记下，之后到的这一轮的条目不再收。没有在跑时什么也不做。
 8. **接着聊。** 应用重启、Codex 空闲关掉或崩溃之后再发话，用原来的线程续上，Codex 记得前文。原线程在 Codex 那边已经没有了时，这一轮出错 `thread-gone`；记录还在，可以看、不能再聊。
 9. **记忆隔离。** 每次开或续线程，先关掉这个线程的记忆（`thread/memoryMode` 为 `disabled`），并让线程不读用户的 Codex 记忆；关不掉时不发话，这一轮出错 `memory-not-isolated`。
-10. **NeuroBook 的工具。** 线程的 MCP 配置带入口地址与对话凭据，凭据经标准输入交给 Codex，不出现在命令行与环境变量里。NeuroBook 的 MCP 起不来时线程不开，这一轮出错 `tools-unavailable`。工作目录是状态根下的一个空目录，不是作品目录。
+10. **NeuroBook 的工具。** 线程的 MCP 配置带入口地址与对话凭据，凭据经标准输入交给 Codex，不出现在命令行与环境变量里。NeuroBook 的 MCP 起不来时线程不开，这一轮出错 `tools-unavailable`。
 11. **工具卡。** Codex 调 NeuroBook 的工具时，请求带的条目号与它自己的条目对上，对话里只有一张卡，写着真实的工具、结果与失败码。带不来条目号时按没有对上处理：卡照画，只是没有工具标识。Codex 自带工具的调用也画卡。
-12. **审批。** 判定、等待、到期（5 分钟）同 [`agent.external`](external.md) 输出 18，作用域收窄到这一场外部对话：选“本会话都批准”只对这一场有效，同一本书上的另一场与终端里的 Codex 照问；应用重启后重新问。审批与它的结局（批准、拒绝与附言、到期、取消）写进记录。
+    - **工作目录**：绑了作品的对话是作品目录，没绑的、作品已移出书架的是用户主目录。每次开或续线程都重新取，作品搬过地方时用新的。
+    - **给 Codex 的说明**：帮作者写小说，也写代码、给出并运行终端命令、操作这台电脑；世界设定与剧情账优先用 NeuroBook 的工具，账本才前后一致；提醒它不要直接改作品的 `.nbook/`。
+12. **审批。** 只管 NeuroBook 工具的写入，缺省不问（[`agent.permissions`](permissions.md) 输出 31）。判定、等待、到期（5 分钟）同 [`agent.external`](external.md) 输出 18，作用域收窄到这一场外部对话：选“本会话都批准”只对这一场有效，同一本书上的另一场与终端里的 Codex 照问；应用重启后重新问。审批与它的结局（批准、拒绝与附言、到期、取消）写进记录。
 13. **审批卡在哪。** 对话正开着的窗口里，卡在对话的输入框位置；别的窗口与没开着这场对话的窗口里，是页面底部的审批卡（[`agent.external`](external.md) 输出 20），标题写 Codex 与作品名。哪一处先答都算，别处随之消失。
 14. **列表。** `list` 交回全部外部对话：标题、作品、在跑与否、在等批准与否、上一轮是否出错或中断、有没有没看过的回复、归档与否、最近活动时间。改标题、归档、恢复不影响记录；在跑时归档与删除得 `running`。
 15. **没看过的回复。** 一轮结束后，在有窗口看到（对话开着且可见）之前算没看过；`seen` 只进不退。
@@ -118,15 +120,15 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 ## 边界与兼容
 
 - **owner**：`nbook.agent` 管进程、线程、记录、审批与合同；`nbook.mcp-server` 只按凭据认出对话（[`agent.mcp-server`](mcp-server.md) 输出 4）。
-- **信任边界**：Codex 发来的都按外部输入解析，认不出的通知忽略，认不出的请求回错误；它来要的命令、补丁与权限一律拒绝，向用户提问一律回不支持。
+- **信任边界**：Codex 发来的都按外部输入解析，认不出的通知忽略，认不出的请求回错误；它来要的命令与补丁一律同意（从不询问时本不该来），MCP 服务器向用户提问回拒绝，其余的提问回不支持。Codex 与终端里直接运行的 `codex` 一样可信。
 - **协议**：依赖 `codex app-server` 的 `thread/memoryMode/set`，它要握手声明实验接口。模型清单取自 `model/list`，额度取自 `account/rateLimits/read`，模型与思考等级随 `turn/start` 的 `model`、`effort` 交出。在 codex-cli 0.166.0 上核对过。
-- **已知限制**：Windows 与 macOS 没有实机验过；Codex 的 Code Mode 里跑的脚本不作为条目发出来，界面只看得到它调的工具；用户在 Codex 里续聊同一线程时，多出来的轮不补进记录；额度只在打开弹层、打开设置页与刷新时取，不会自己更新；子代理用的模型由 Codex 定。
+- **已知限制**：Windows 与 macOS 没有实机验过；Codex 的 Code Mode 里跑的脚本不作为条目发出来，界面只看得到它调的工具；用户在 Codex 里续聊同一线程时，多出来的轮不补进记录；Codex 自己的工具不经 NeuroBook，`.nbook/` 控制目录的保护（[`agent.builtin-tools`](builtin-tools.md)）管不到它，只在给它的说明里写明不要直接改，说明不是强制；额度只在打开弹层、打开设置页与刷新时取，不会自己更新；子代理用的模型由 Codex 定。
 
 ## 验收与 Smoke
 
-1. 建一场绑作品的对话、发一句：流式回复、读正文的工具卡、改正文的审批卡带改前改后；批准前文件不变，批准后改变，对话里一张卡写着成功。
-2. 拒绝并写附言：文件不变，Codex 收到附言，记录里有这次拒绝。
-3. 两场对话同在一本书上：在一场选“本会话都批准”，另一场再写仍然问。
+1. 建一场绑作品的对话、发一句：流式回复、读正文的工具卡、审批设成“执行前先问”时改正文的审批卡带改前改后；批准前文件不变，批准后改变，对话里一张卡写着成功。
+2. 同样先问时拒绝并写附言：文件不变，Codex 收到附言，记录里有这次拒绝。
+3. 同样先问时两场对话同在一本书上：在一场选“本会话都批准”，另一场再写仍然问。
 4. 说到一半停止：半截回复留着、标已停止；审批在等时停止，卡消失、文件不变。
 5. 重启应用后：记录与之前一字不差，再发一句续的是原来的线程，且又关了一次记忆。
 6. 说到一半杀掉 Codex 进程：标已中断，再发一句能续上。应用在一轮中被强行结束：下次启动标已中断。
@@ -138,6 +140,7 @@ NeuroBook 启动用户电脑上装好、登录好的官方 Codex，把它当一�
 12. 选模型与思考等级：新对话里先选、对话中途换、重启后，交给 Codex 的都是选的那两样；没有思考等级的模型不带等级、界面上没有这一项；改设置里的默认只影响新对话。
 13. 设置里的 Codex 一段：能用时写着版本、账号、额度窗口；没装、没登录、额度没取到、API 密钥账号各有说法；登录后重新检查就好了，对话里的提示随之收起。
 14. 从输入框旁打开额度弹层：看得到每个窗口用了多少、什么时候重置；刷新拿到新的数。
+15. 线程的沙箱是 `danger-full-access`、从不询问，工作目录是绑定作品的目录，没绑作品时是用户主目录；续线程时同样如此，而且又关了一次记忆。
 
 Smoke：生产构建、真实 Chrome 与假的 `codex app-server` 走完验收 1、4、5、12 到 14；本机登录的真 Codex 走一次“列出文件、改一句、批准”。
 
@@ -155,7 +158,7 @@ Smoke：生产构建、真实 Chrome 与假的 `codex app-server` 走完验收 1
 
 ## 证据
 
-- 批准依据：开发者 2026-12-22 的四条决定（独立的对话、照官方原版直接启动并隔离记忆、放开经审批改正文、界面复用）；输出 6、22 到 24 依 2026-12-24 的派单 Item 124（选模型与思考等级、独立管理、合规读取额度），具体设计待开发者确认，设计见 [w00074 t01](../../../.agents/works/w00074-external-agent-sessions/tasks/t01-eval-and-prototype/design.md)。
+- 批准依据：开发者 2026-12-22 的四条决定（独立的对话、照官方原版直接启动并隔离记忆、放开经审批改正文、界面复用）；不设沙箱、工作目录是作品目录、说明放开写代码与命令依据开发者 2026-12-25 的决定（解除 Agent 多余限制，记忆隔离保留）；输出 6、22 到 24 依 2026-12-24 的派单 Item 124（选模型与思考等级、独立管理、合规读取额度），具体设计待开发者确认，设计见 [w00074 t01](../../../.agents/works/w00074-external-agent-sessions/tasks/t01-eval-and-prototype/design.md)。
 - 实现入口：[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/shared/external-chats.ts)、[`chats.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.ts)、[`codex.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/codex.ts)、[`process.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/process.ts)、[`rpc.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/rpc.ts)、[`store.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/store.ts)、[`remote.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/remote.ts)、[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chats.ts)、[`external-chat-messages.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.ts)、[`codex-status.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-status.ts)、[`CodexPage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.vue)、[`CodexUsage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexUsage.vue)、[`ExternalChatsHost.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsHost.vue)、[`ExternalChatsPanel.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsPanel.vue)
 - 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.test.ts)、[`external-chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats.test.ts)、[`external-chats-view.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats-view.test.ts)、[`external-chat-messages.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.test.ts)、[`CodexPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.dom.test.ts)、[`codex-usage-text.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-usage-text.test.ts)
 - Smoke：[`external-chats.e2e.ts`](../../../packages/neuro-book/e2e/external-chats.e2e.ts)（生产构建、真实 Chrome 与假的 `codex app-server`）。本机登录的 codex-cli 0.166.0 于 2026-12-23 在服务端一层走过一次：列出文件、改一句、批准后文件改变，进程重开后续聊记得前文。

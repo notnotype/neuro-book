@@ -41,7 +41,7 @@ export interface PagedState<T, Item> extends ReadState<T> {
 /** 写入方法：输入都带请求 id（`publish` 的在 `request` 里，`editEntries` 的在 `input` 里）。 */
 export type WriteMethod = "publish" | "editInPlace" | "recordDelta" | "recordNote" | "revert" | "editEntries";
 /** 分页的读取方法：输入有 `cursor`、`limit`，结果有 `items` 与下一页的 `cursor`。 */
-export type ListMethod = "tree" | "entries" | "origins" | "changes" | "tellings" | "presence" | "pending" | "decisions" | "records" | "suggestions" | "revisions" | "referrers";
+export type ListMethod = "tree" | "entries" | "origins" | "changes" | "tellings" | "presence" | "timeline" | "pending" | "decisions" | "records" | "suggestions" | "revisions" | "referrers";
 export type ReadMethod = Exclude<CanonMethod, WriteMethod | ListMethod>;
 type ListItem<M extends ListMethod> = CanonOutputs[M]["items"][number];
 
@@ -83,6 +83,31 @@ export interface PageHeadProps {
     readonly bare?: boolean;
 }
 
+/**
+ * 没存的历法草稿放在哪里：标签页切走时组件就没了，草稿要比它活得久。由用编辑器的一方建一份响应式对象（`shallowReactive`）、每次打开都
+ * 交同一份；`draft` 只有编辑器写，内容只有它认得，别人看它是不是 null 就知道有没有没存的。
+ */
+export interface CalendarDraftSlot {
+    draft: object | null;
+    /** 要离开了：编辑器看到后改问“接着改还是丢掉”，并把它写回 false。 */
+    asking: boolean;
+}
+
+/** 历法编辑的属性与事件：发 `close`、`saved`（带“改回上一份”，没存成时交回原因）、`update:dirty`。 */
+export interface CalendarEditorProps {
+    /** 不能改的原因；缺省能改。 */
+    readonly blocked?: string | null;
+    /** 返回键上的字；不给就不画返回键。 */
+    readonly back?: string | null;
+    /** 最上面一行左边让出多少像素，给浮在上面的页签；缺省不让。 */
+    readonly lead?: number;
+    /** 没存的草稿放在这里，卸载以后再打开还在；不给时草稿随组件丢掉。 */
+    readonly keep?: CalendarDraftSlot | null;
+    readonly onClose?: () => void;
+    readonly onSaved?: (undo: () => Promise<string | null>) => void;
+    readonly "onUpdate:dirty"?: (dirty: boolean) => void;
+}
+
 /** 主线的 id（nb-canon `lines/table.ts` 的 `MAIN_LINE`；浏览器代码不引 nb-canon 的主入口，这里写字面量）。 */
 export const MAIN_LINE = "main";
 
@@ -118,4 +143,6 @@ export interface CanonReads {
     usePosition(value: () => string): ComputedRef<{readonly position: ReadPosition; readonly line: string} | null>;
     /** 页头组件（标题、线、位置、“按计划”、世界状态槽），已绑好读取层与窗口的线。 */
     readonly PageHead: Component<PageHeadProps>;
+    /** 历法、第 1 天与模糊词表的编辑，已绑好这本书的设置；没有绑定项目或没有设置服务时没有它。 */
+    readonly CalendarEditor?: Component<CalendarEditorProps>;
 }

@@ -105,6 +105,8 @@ interface Setup {
     readonly digests: ChapterDigestRegistry;
     readonly today: Ref<number | null>;
     readonly calls: () => string[];
+    /** 目录与编排页共用的字数。 */
+    readonly words: () => ChapterWords;
     view(visible?: Ref<boolean>): ReturnType<typeof mount>;
 }
 
@@ -126,6 +128,7 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
     const today = ref<number | null>(null);
     const edits = createChapterEdits();
     if (options.edits !== undefined) edits.register(options.edits);
+    const chapterWords = (): ChapterWords => (words ??= createChapterWords({files, dialects: BUILTIN_DIALECT_TABLE}));
     const host = createChaptersViewHost(ChaptersView, {
         edits,
         documents: options.documents ?? null,
@@ -136,10 +139,7 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
             opened.push(chapter);
             return Promise.resolve(options.openResult ?? true);
         },
-        words: () => {
-            words ??= createChapterWords({files, dialects: BUILTIN_DIALECT_TABLE});
-            return words;
-        },
+        words: chapterWords,
         activeAddress: () => (active.value === "" ? null : active.value),
         digests,
         todayAdded: () => today.value,
@@ -148,6 +148,7 @@ async function setup(options: {readonly texts?: Record<string, string>; readonly
     return {
         world, other, state, opened, failures, reads, active, digests, today,
         calls: () => calls.map((call) => call.method),
+        words: chapterWords,
         view: (visible) => {
             const context: ViewContext | undefined = visible === undefined ? undefined : {id: "nbook.canon.chapters", generation: 1, visible, location: ref("sidebar")};
             const wrapper = mount(host, {props: context === undefined ? {} : {context}, global: {provide: provideText(port)}, attachTo: document.body});
@@ -168,6 +169,30 @@ const wordsOf = (wrapper: ReturnType<typeof mount>, chapter: string): string => 
 const wordsText = (name: string): string => `${String(countWords(TEXTS[name]!, BUILTIN_DIALECT_TABLE))}`;
 
 describe("章节视图", () => {
+    it("停放期间读到的字数不重画目录；回到前台时是最新的", async () => {
+        await binder(BOOK);
+        const {digests, words, view} = await setup();
+        const table = shallowRef<ReadonlyMap<string, ChapterDigest>>(new Map());
+        digests.register({digests: () => table.value, want: () => undefined});
+        const visible = ref(true);
+        const wrapper = view(visible);
+        await waitUntil("字数", () => wordsOf(wrapper, "1") === wordsText("00001-入学.md"));
+        visible.value = false;
+        await nextTick();
+        const shown = {...wrapper.getComponent(ChaptersView).props()};
+        // 编排页还在要字数：共用的那一份照样变。
+        words().want(["99"], "arrange");
+        await waitUntil("别处要的那一章读完", () => words().counts.value.has("99"));
+        table.value = new Map([["1", {beats: 1, written: 0, line: "停放时改的"}]]);
+        await nextTick();
+        expect(wrapper.getComponent(ChaptersView).props("counts")).toBe(shown.counts);
+        expect(wrapper.getComponent(ChaptersView).props("digests")).toBe(shown.digests);
+        visible.value = true;
+        await nextTick();
+        expect(wrapper.getComponent(ChaptersView).props("digests")).toEqual({"1": {beats: 1, written: 0, line: "停放时改的"}});
+        expect(wrapper.getComponent(ChaptersView).props("counts")).toHaveProperty("99");
+    });
+
     it("按活页夹列出卷与章：章名来自清单，没有标题的写“第 N 章”，字数读到后写在行尾", async () => {
         await binder(BOOK);
         const {view} = await setup();

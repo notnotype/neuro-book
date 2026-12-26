@@ -32,7 +32,7 @@ export function logItem(event: LogEvent): LogItem {
 const PAGE_OVERHEAD = 4 * 1024;
 
 /** 按编码后的字节数取一页：数组加分隔符不超过 `PAGE_BYTES` 减去余量；至少留一条（调用方保证单条放得下）。 */
-export function pageOf<T>(values: readonly T[]): {readonly items: T[]; readonly cut: boolean} {
+export function pageOf<T>(values: Iterable<T>): {readonly items: T[]; readonly cut: boolean} {
     const items: T[] = [];
     let total = 2;
     for (const value of values) {
@@ -46,7 +46,9 @@ export function pageOf<T>(values: readonly T[]): {readonly items: T[]; readonly 
 
 /** 一页日志条目：大事件先换成占位（一条最大也只有占位那么大）。 */
 export function pageOfItems(events: readonly LogEvent[]): {readonly items: LogItem[]; readonly cut: boolean} {
-    return pageOf(events.map(logItem));
+    return pageOf((function* () {
+        for (const event of events) yield logItem(event);
+    })());
 }
 
 /** 诊断里的长文字（消息、提示、原因与栈）截到这么长，一条诊断总放得进一页。 */

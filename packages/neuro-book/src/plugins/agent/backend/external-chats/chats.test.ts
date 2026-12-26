@@ -5,6 +5,7 @@
 
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {appendFile, readFile, rm, writeFile} from "node:fs/promises";
+import {homedir} from "node:os";
 import {join} from "node:path";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -18,7 +19,7 @@ import type {ChatEvent, ChatFailureCode, RuntimePick} from "../../shared/externa
 import {installFakeCodex} from "../../testing/fake-codex/install";
 import type {FakeCodex} from "../../testing/fake-codex/install";
 import {ExternalChats, IDLE_MS, STOP_WAIT_MS} from "./chats";
-import {usageOf} from "./codex";
+import {answer, usageOf} from "./codex";
 
 let root = "";
 let clock: ManualClock;
@@ -39,6 +40,7 @@ const open = (): Promise<ExternalChats> => ExternalChats.open({
     endpoint: () => endpoint,
     toolTimeoutSeconds: 360,
     projectNames: async () => new Map([["p1", "长夜"]]),
+    projectPath: async (project) => (project === "p1" ? join(root, "book") : null),
     cancelApprovals: () => undefined,
     waiting: () => false,
     report: (code) => void reports.push(code),
@@ -140,13 +142,39 @@ describe("一轮", () => {
         expect((await events(chat)).filter((event) => event.type === "turn-finished")).toHaveLength(1);
     }, 30_000);
 
-    test("自带的命令要越权时一律拒绝，工具卡写没有成功；思考留全文", async () => {
+    test("线程不设沙箱、从不询问；绑了作品时在作品目录里，没有绑或作品不在了时在用户主目录；续上时同样；记忆照旧隔离", async () => {
+        const [bound, free, moved] = [await chats.create("p1"), await chats.create(null), await chats.create("gone")];
+        for (const chat of [bound, free, moved]) await say(chat, "你好");
+        await chats.stopAll();
+        chats = await open();
+        await say(bound, "接着说");
+        const opened = [...await codex.requests("thread/start"), ...await codex.requests("thread/resume")].map(({params}) => params as {cwd: string; sandbox: string; approvalPolicy: string; developerInstructions: string; config: Record<string, unknown>});
+        expect(opened.map(({cwd, sandbox, approvalPolicy}) => ({cwd, sandbox, approvalPolicy}))).toEqual([join(root, "book"), homedir(), homedir(), join(root, "book")].map((cwd) => ({cwd, sandbox: "danger-full-access", approvalPolicy: "never"})));
+        for (const {developerInstructions, config} of opened) {
+            expect(developerInstructions).not.toMatch(/不要提|不提|不写代码|不要写代码|不要运行/u);
+            expect(developerInstructions).toContain("不要直接修改作品的 `.nbook/` 目录");
+            expect(config).toMatchObject({"memories.use_memories": false, "memories.generate_memories": false});
+        }
+        // 每条线程都关一次记忆，在第一句话之前。
+        expect((await codex.requests("thread/memoryMode/set")).map(({params}) => (params as {mode: string}).mode)).toEqual(["disabled", "disabled", "disabled", "disabled"]);
+    }, 30_000);
+
+    test("Codex 来问命令、补丁时都同意；要用户填写的问不了，回拒绝；认不出的不冒充同意", () => {
+        expect(answer("item/commandExecution/requestApproval")).toEqual({decision: "accept"});
+        expect(answer("item/fileChange/requestApproval")).toEqual({decision: "accept"});
+        expect(answer("execCommandApproval")).toEqual({decision: "approved"});
+        expect(answer("applyPatchApproval")).toEqual({decision: "approved"});
+        expect(answer("mcpServer/elicitation/request")).toMatchObject({action: "decline"});
+        expect(() => answer("item/tool/unknown")).toThrow();
+    });
+
+    test("自带的命令来问时直接同意，工具卡写成功；思考留全文", async () => {
         const chat = await chats.create(null);
         await say(chat, "想一想再跑命令");
-        expect((await codex.requests()).find((request) => request.method.startsWith("reply:ask-"))?.params).toEqual({decision: "decline"});
+        expect((await codex.requests()).find((request) => request.method.startsWith("reply:ask-"))?.params).toEqual({decision: "accept"});
         const all = await events(chat);
         expect(all.find((event) => event.type === "tool-started")).toMatchObject({name: "shell", args: {command: "ls"}});
-        expect(all.find((event) => event.type === "tool-finished")).toMatchObject({ok: false});
+        expect(all.find((event) => event.type === "tool-finished")).toMatchObject({ok: true});
         expect(all.find((event) => event.type === "thought")).toMatchObject({text: "先看看这一章在讲什么。"});
     }, 30_000);
 

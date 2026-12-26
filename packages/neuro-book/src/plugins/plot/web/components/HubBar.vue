@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 因果景里一块的岛头：46px 一行，左边留给四个页签（`--hub-start-pad`），右边是这一块自己的工具（`HubBar.md`）。 */
+/** 因果景里一块的岛头：46px 一行，左边留给五个页签（`--hub-start-pad`），右边是这一块自己的工具（`HubBar.md`）。 */
 const props = defineProps<{label: string}>();
 </script>
 

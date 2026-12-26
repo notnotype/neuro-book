@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import {computed} from "vue";
+
 import type {HostComponentEmits, ToolComponentProps} from "../../registry";
 import AgentCodeBlock from "../parts/AgentCodeBlock.vue";
+import {argString} from "../../tool-args";
 import {commandText, textLines} from "../../tool-detail-lines";
 import {useAgentText} from "../host";
 
@@ -10,11 +13,13 @@ defineEmits<HostComponentEmits>();
 
 
 const {t} = useAgentText();
+/** 命令指定了执行目录时写在标签后面：不写的是会话的工作目录，不用提。 */
+const label = computed(() => [t("toolDetail.command"), argString(props.call, "cwd")].filter((part) => part !== "").join(" · "));
 </script>
 
 <template>
     <div class="agent-command-detail">
-        <AgentCodeBlock :label="t('toolDetail.command')" :lines="textLines(commandText(props.call))" />
+        <AgentCodeBlock :label="label" :lines="textLines(commandText(props.call))" />
         <AgentCodeBlock
             v-if="props.call.result"
             :label="t('toolDetail.output')"

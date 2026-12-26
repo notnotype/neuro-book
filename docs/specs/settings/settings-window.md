@@ -176,7 +176,7 @@ function settingsChoicesEvent(providerId: string): string;
    | 组 | 页（`place`） |
    |---|---|
    | 一 | 外观（`appearance`）、写作与编辑（`writing`）、作品（`works`） |
-   | 二 | 服务商与模型（`models`）、Bot（`bots`）、本领与联网（`skills`）、外部 Agent（`external`）、动手前先问（`ask`） |
+   | 二 | 服务商与模型（`models`）、Bot（`bots`）、本领与联网（`skills`）、外部 Agent（`external`） |
    | 三 | 网络代理（`network`）、统计与隐私（`privacy`）、插件（`plugins`）、高级（`advanced`） |
 
    没有分区的固定页不列。没写 `place` 的分区各自占一页，排在三组之后，按 `category`（应用、AI、插件）、`order`、分区 id 排。同一页里的分区按 `order`（缺省 0）、分区 id 从上到下叠着；“其它”与“设置文件”排在“高级”的最后，“其它”没有项时不出现。每页是一行（色块图标加名字），没有描边；换页时当前项的底从旧的一项滑到新的一项。名字放不下时截断，悬停时显示全名。没有可列的项的 list 分区照样列，内容写“这个分区还没有设置项”。

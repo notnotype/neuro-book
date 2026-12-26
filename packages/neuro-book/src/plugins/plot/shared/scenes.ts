@@ -32,7 +32,7 @@ const PLOT_SCENE = {
 export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
     [CAUSAL_SCENE_ID]: {
         ...PLOT_SCENE,
-        // 网图、伏笔轴、知情表、目标表都在主画布顶上的页签里，左栏没有要放的东西：画布占满。
+        // 网图、伏笔轴、知情表、目标表、时间轴都在主画布顶上的页签里，左栏没有要放的东西：画布占满。
         sidebarContainer: null,
         visibleViews: [],
         title: plotText("scenes.causal.title"),

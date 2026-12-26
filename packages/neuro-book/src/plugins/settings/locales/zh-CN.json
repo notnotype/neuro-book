@@ -25,7 +25,6 @@
         "bots": "Bot",
         "skills": "本领与联网",
         "external": "外部 Agent",
-        "ask": "动手前先问",
         "network": "网络代理",
         "privacy": "统计与隐私",
         "plugins": "插件",

@@ -23,7 +23,7 @@ stable: true
 | `nbook.agent.edit-replace` | `edit` | `write` | `exclusive` | `path`, `old_string`, `new_string`, `replace_all?` |
 | `nbook.agent.grep` | `grep` | `read` | `shared` | `pattern`, `path?`, `glob?`, `ignoreCase?`, `context?`（0–10）, `limit?`（1–500，缺省 100） |
 | `nbook.agent.glob` | `glob` | `read` | `shared` | `pattern`, `path?`, `limit?`（1–1000，缺省 200） |
-| `nbook.agent.shell` | `shell` | `exec`（恒为执行） | `exclusive` | `command`, `timeout?`（1–3600 秒，缺省 300）, `async?` |
+| `nbook.agent.shell` | `shell` | `exec`（恒为执行） | `exclusive` | `command`, `timeout?`（1–3600 秒，缺省 300）, `cwd?`, `async?` |
 | `nbook.agent.switch-mode` | `switch_mode` | `read`（工具内直问用户） | `exclusive` | `mode`（`"normal" \| "discuss" \| "plan"`） |
 | `nbook.agent.ask` | `ask` | `read` | `exclusive` | `questions`（1–4 题：每题 `question`, `header?`, `options` 2–4 项含 `label`/`description?`, `multiSelect?`）, `async?` |
 | `nbook.agent.ask-form` | `ask` | `read` | `exclusive` | 同 `ask`，每题额外支持 `form?`（受 Agent 表单策略约束的 JSON Schema）, `async?` |
@@ -35,6 +35,9 @@ stable: true
 ---
 
 ## 二、逐工具精确行为与上限
+
+> [!NOTE] 路径参数也收本机绝对路径
+> `read`、`write`、`edit`、`grep`、`glob` 的路径除了资源地址，还收这台电脑上的绝对路径（`/home/me/notes.md`、`C:\Users\me\notes.md`）。指向已登记作品的绝对路径等同于它的作品地址；作品的 `.nbook/` 控制目录用哪种写法都改不了（`protected-path`）。
 
 ### 1. `read`
 
@@ -55,7 +58,7 @@ stable: true
 
 ### 3. `edit` / `edit-replace`
 
-- 目标必须是**已存在且合法的资源地址**（裸路径、相对路径、未登记方案或含删除/移动操作整次拒绝，不读不写；目标不存在报 `not-found`）。
+- 目标必须是**已存在且合法的资源地址**或本机绝对路径（相对路径、未登记方案或含删除/移动操作整次拒绝，不读不写；目标不存在报 `not-found`）。
 - 文件超过 **32 MB** 报 `too-large`。
 - 写回时核对本次调用内读到的基线，并发冲突返回 `conflict` 不覆盖；行锚快照在会话内存内共享，服务端重启或工具释放后失效需重新 `read`。
 - **多文件非原子**：中途失败不回滚已写入文件，结果列出每个文件的地址、状态与失败码。
@@ -75,7 +78,7 @@ stable: true
 | 规则项 | 规格 |
 |---|---|
 | 审批等级 | **恒为 `exec`**，不判断命令是否只读（已删除 `readOnlyCommands`） |
-| 工作目录 | 有主项目为 `project://` 真实路径；无主项目为 `session://` 真实路径（首次用时建好） |
+| 工作目录 | `cwd` 指定的资源地址或本机绝对路径；不写时有主项目为 `project://` 真实路径；无主项目为 `session://` 真实路径（首次用时建好） |
 | 环境变量 | 继承服务端进程环境，并注入 `NBOOK_PROJECT`（无主项目时不设）与 `NBOOK_SESSION`（真实路径） |
 | 地址替换 | 执行前把命令中直接写出的已登记方案/单数地址替换为真实路径（不碰 `https://` 与未登记方案）；虚拟根或无法解析时执行前报错且不执行命令；heredoc、变量拼接、命令替换内不保证替换 |
 | 输出窗口与全文 | 总量 ≤ 50 KB、≤ 2000 行且无 >768 字节行时返回全文；否则截留头尾各 ≤ 20 KB / 500 行（单行 >768 字节截断），并在 `session://artifacts/` 保存完整输出（单个上限 **64 MiB**，保存失败不影响命令结果） |

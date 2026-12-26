@@ -294,8 +294,18 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
             selfId: b.id,
             beats: [...V.placed, ...V.unplaced],
             defaultRef: refBeat?.id ?? prev?.id ?? null,
-            people: b.participants.length > 0 ? b.participants : allPeople.value.slice(0, 1),
+            people: castIds(b.id),
+            peopleNamed: (name) => people.value.filter((entry) => entry.name === name || entry.aliases.includes(name)).map((entry) => entry.id),
         });
+    }
+
+    /** 年龄说法要记在条目上：人物条目，按快照的先后。 */
+    const people = computed(() => (options.store.snapshot.value?.entries ?? []).filter((entry) => entry.kind === ENTRY_TYPES.person || entry.kind === "人物"));
+
+    /** 这一拍里有条目的参与者；只写了名字、没有条目的人算不了年龄。 */
+    function castIds(beatId: string): readonly string[] {
+        const change = options.store.snapshot.value?.changes.find((item) => item.id === beatId);
+        return [...new Set((change?.cast ?? []).flatMap((member) => member.who ?? []))];
     }
 
     const previewMemo = shallowRef<{readonly state: BeatState; readonly id: string; readonly map: Map<string, TimePreview>} | null>(null);

@@ -64,7 +64,7 @@ beforeAll(async () => {
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await writeFile(join(directory, "cover.png"), Buffer.from(PNG, "base64"));
     await mkdir(stateRoot, {recursive: true});
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask"}));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {path: registered.project.path, name: registered.project.name, id: registered.project.id};
@@ -115,7 +115,8 @@ describe.each([...ERAS])("%s", (era) => {
         expect(client.getNegotiatedProtocolVersion()?.startsWith(era === "新协议" ? "2026" : "2025")).toBe(true);
         // 连接说明：绑了哪本书、地址写法、写入可能要等批准、先调 guide。
         const instructions = client.getInstructions() ?? "";
-        for (const part of [book.name, "project://", "批准", "guide"]) expect(instructions, part).toContain(part);
+        for (const part of [book.name, "project://", "批准", "guide", "写代码、运行命令"]) expect(instructions, part).toContain(part);
+        expect(instructions).not.toContain("不要绕过");
         const {tools} = await client.listTools();
         const names = tools.map((tool) => tool.name);
         for (const name of ["guide", "read", "grep", "glob", "write", "edit", "canon_read", "canon_write", "canon_edit", "project_list"]) expect(names, name).toContain(name);
@@ -351,7 +352,7 @@ describe("入口不在", () => {
     test("没有 nbook.mcp-server 时得 404", async () => {
         const root = join(tmp, "without-mcp");
         await mkdir(root, {recursive: true});
-        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask"}));
         const other = await startClaimedServer({
             config: {host: "127.0.0.1", port: 0, stateRoot: root, logDirectory: join(root, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
             plugins: (context) => manifestServerPlugins(context).filter((plugin) => plugin.id !== "nbook.mcp-server"),

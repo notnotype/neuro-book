@@ -97,10 +97,10 @@ const reasons = computed((): SettingsRowReason[] => [
             <div v-else-if="form !== null" class="settings-field-row__control" :data-settings-width="isWide ? undefined : form.width">
                 <SchemaField
                     :id="row.id"
-                    :schema="setting.declaration.schema"
+                    :schema="form.schema"
                     :hints="form.hints"
                     :options="context.options"
-                    :model-value="shown(row.value)"
+                    :model-value="form.shown(shown(row.value))"
                     :disabled="row.disabled || inactive !== null"
                     :labelledby="row.labelId"
                     :describedby="row.describedby"

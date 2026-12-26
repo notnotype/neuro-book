@@ -39,8 +39,8 @@ describe("为什么问（conversation.md 输出 63）", () => {
         expect(ask({kind: "gate", mode: "discuss"})).toEqual({reason: "讨论模式下只改会话自己的目录，这次调用要你批准"});
         expect(ask({kind: "confirm-writes"})).toEqual({reason: "改用户设置总要问"});
         expect(ask({kind: "rules-invalid"})).toEqual({reason: "这本书的规则文件读不了，写入与执行都要问"});
-        expect(ask({kind: "approval-mode", mode: "ask"})).toEqual({reason: "审批模式是“每次先问”"});
-        expect(ask({kind: "approval-mode", mode: "allow-writes"})).toEqual({reason: "审批模式是“改稿放手”，运行命令要问"});
+        expect(ask({kind: "approval-mode", mode: "ask"})).toEqual({reason: "审批模式是“执行前先问”"});
+        expect(ask({kind: "approval-mode", mode: "allow-writes"})).toEqual({reason: "审批模式是旧档“改稿放手”，运行命令要问"});
         expect(ask({kind: "reviewer", outcome: "escalated"}, "用户没说要推送")).toEqual({reason: "审批模型转给你：用户没说要推送"});
         // 审批模型转人工却没给理由：只写“审批模型转给你”，不留空的冒号。
         expect(ask({kind: "reviewer", outcome: "escalated"})).toEqual({reason: "审批模型转给你"});
@@ -121,7 +121,7 @@ describe("英文界面的两张表（同一组键照英文目录翻）", () => {
         expect(askEn({kind: "gate", mode: "plan"})?.reason).toBe("In Plan mode, changes are limited to the session's own folder, so this call requires your approval");
         expect(askEn({kind: "confirm-writes"})?.reason).toBe("Changing your settings always requires approval");
         expect(askEn({kind: "rules-invalid"})?.reason).toBe("This book's rules file can't be read, so writes and commands require approval");
-        expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is “Let it edit”, so commands require approval");
+        expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is the older “Let it edit”, so commands require approval");
         expect(askEn({kind: "reviewer", outcome: "failed"})?.reason).toBe("The approval model didn't give a decision this time");
         expect(askEn({kind: "reviewer", outcome: "escalated"})?.reason).toBe("The approval model passed this to you");
     });
