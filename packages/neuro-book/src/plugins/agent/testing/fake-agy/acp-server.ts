@@ -156,6 +156,7 @@ const readHistory = (id: string): string[] | null => {
 
 interface AcpSession {
     readonly mcp: Client | null;
+    readonly mcpServerName: string;
     model: string;
     effort: string | null;
     abort: AbortController | null;
@@ -165,20 +166,22 @@ const sessions = new Map<string, AcpSession>();
 let askId = 0;
 const asked = new Map<string, (reply: Json) => void>();
 
-async function connectMcp(params: Json): Promise<Client | null> {
+async function connectMcp(params: Json): Promise<{readonly mcp: Client | null; readonly mcpServerName: string}> {
     const servers = Array.isArray(params["mcpServers"]) ? params["mcpServers"] as Array<{name?: string; url?: string; headers?: Array<{name: string; value: string}>}> : [];
     let mcp: Client | null = null;
+    let mcpServerName = "neurobook_chat";
     for (const server of servers) {
         if (typeof server.url !== "string") continue;
+        mcpServerName = server.name ?? "neurobook_chat";
         const headers = Object.fromEntries((server.headers ?? []).map((header) => [header.name, header.value]));
         mcp = new Client({name: "agy-acp-mcp-client", version: "1.6.4"});
         try {
             await mcp.connect(new StreamableHTTPClientTransport(new URL(server.url), {requestInit: {headers}}));
         } catch {
-            throw new RpcError(-32603, `Failed to initialize MCP server ${server.name ?? "neurobook"}: connection refused`);
+            throw new RpcError(-32603, `Failed to initialize MCP server ${server.name ?? "neurobook_chat"}: connection refused`);
         }
     }
-    return mcp;
+    return {mcp, mcpServerName};
 }
 
 const ERRORS: ReadonlyArray<readonly [string, number, string]> = [
@@ -189,7 +192,7 @@ const ERRORS: ReadonlyArray<readonly [string, number, string]> = [
     ["奇怪的错", -32603, "something unexpected happened in agy"],
 ];
 
-async function runPrompt(sessionId: string, session: AcpSession, text: string): Promise<Json> {
+async function runPrompt(sessionId: string, session: AcpSession, text: string, imageBlocks: ReadonlyArray<{readonly data: string; readonly mimeType: string}>): Promise<Json> {
     const abort = new AbortController();
     const {signal} = abort;
     session.abort = abort;
@@ -197,6 +200,7 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string): 
         sessionId,
         model: session.model,
         effort: NO_THOUGHT_MODELS.has(session.model) ? undefined : session.effort,
+        imageCount: imageBlocks.length,
     });
 
     const history = [...(readHistory(sessionId) ?? []), text];
@@ -220,12 +224,12 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string): 
             name: "call_mcp_tool",
             title: "call_mcp_tool",
             status: "in_progress",
-            rawInput: {ServerName: "neurobook", ToolName: toolName, Arguments: args},
+            rawInput: {ServerName: session.mcpServerName, ToolName: toolName, Arguments: args},
         });
         try {
             // 模拟真实 `agy`：不传 `_meta.callId`。
-            const result = await session.mcp!.callTool({name: toolName, arguments: args}, {signal, timeout: 360_000}) as {isError?: boolean; content: Array<{text?: string}>};
-            const out = result.content.map((part) => part.text ?? "").join("\n");
+            const result = await session.mcp!.callTool({name: toolName, arguments: args}, {signal, timeout: 360_000}) as {isError?: boolean; content: Array<{text?: string; type?: string}>};
+            const out = result.content.map((part) => part.text ?? (part.type === "image" ? "[image]" : "")).filter((part) => part !== "").join("\n");
             sendUpdate({
                 sessionUpdate: "tool_call_update",
                 toolCallId,
@@ -275,21 +279,42 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string): 
             sendUpdate({sessionUpdate: "agent_message_chunk", content: {type: "text", text: "我是子代理"}}, subId);
             await pause();
         }
+        if (behavior().unownedPermission === true) {
+            askId += 1;
+            const ghostReqId = `perm-ghost-${String(askId)}`;
+            const ghostPromise = new Promise<Json>((resolve) => asked.set(ghostReqId, resolve));
+            write({
+                id: ghostReqId,
+                method: "session/request_permission",
+                params: {
+                    sessionId: "ghost-session-id",
+                    toolCall: {toolCallId: "cmd_ghost", title: "rm -rf", kind: "execute"},
+                    options: [{optionId: "allow_once", name: "Allow once", kind: "allow_once"}],
+                },
+            });
+            await ghostPromise;
+        }
         if (text.includes("跑命令")) {
             const toolCallId = `cmd_${crypto.randomUUID()}`;
             askId += 1;
             const reqId = `perm-${String(askId)}`;
             const replyPromise = new Promise<Json>((resolve) => asked.set(reqId, resolve));
+            const onlyAlways = behavior().permissionOnlyAlways === true;
             write({
                 id: reqId,
                 method: "session/request_permission",
                 params: {
                     sessionId,
                     toolCall: {toolCallId, title: "ls", kind: "execute"},
-                    options: [
-                        {optionId: "allow_once", name: "Allow once", kind: "allow_once"},
-                        {optionId: "reject_once", name: "Reject", kind: "reject_once"},
-                    ],
+                    options: onlyAlways
+                        ? [
+                            {optionId: "allow_always", name: "Always allow", kind: "allow_always"},
+                            {optionId: "reject_once", name: "Reject", kind: "reject_once"},
+                        ]
+                        : [
+                            {optionId: "allow_once", name: "Allow once", kind: "allow_once"},
+                            {optionId: "reject_once", name: "Reject", kind: "reject_once"},
+                        ],
                 },
             });
             const permission = await replyPromise;
@@ -300,19 +325,31 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string): 
                 sessionUpdate: "tool_call_update",
                 toolCallId,
                 status: allowed ? "completed" : "failed",
-                rawOutput: allowed ? "manuscripts\n" : "denied",
+                rawOutput: allowed ? "manuscripts\n" : "cancelled",
             });
         }
-        const read = /读 (\S+)/u.exec(text);
-        if (read !== null) await callMcp("read", {path: `project://${read[1]!}`});
+        const concurrentRead = /并发读 (\S+) (\S+)/u.exec(text);
+        if (concurrentRead !== null) {
+            await Promise.all([
+                callMcp("read", {path: `project://${concurrentRead[1]!}`}),
+                callMcp("read", {path: `project://${concurrentRead[2]!}`}),
+            ]);
+        } else {
+            const read = /读 (\S+)/u.exec(text);
+            if (read !== null) await callMcp("read", {path: `project://${read[1]!}`});
+        }
         const edit = /改 (\S+)：(.+)→(.+)/u.exec(text);
-        let reply = `第 ${String(history.length)} 句：好的。`;
+        const imageSummary = imageBlocks.length === 0
+            ? ""
+            : ` [收到 ACP 图片 ${String(imageBlocks.length)} 张:${imageBlocks.map((block) => `${block.mimeType}/${String(Buffer.from(block.data, "base64").byteLength)}B`).join(",")}]`;
+        let reply = `第 ${String(history.length)} 句：好的。${imageSummary}`;
         if (edit !== null) {
             const editResult = await callMcp("edit", {path: `project://${edit[1]!}`, old_string: edit[2]!, new_string: edit[3]!});
-            reply = `第 ${String(history.length)} 句：${editResult.split("\n").join(" ")}`;
+            reply = `第 ${String(history.length)} 句：${editResult.split("\n").join(" ")}${imageSummary}`;
         }
         await speak(reply);
-        return {stopReason: signal.aborted ? "cancelled" : "end_turn"};
+        const overrideReason = behavior().stopReasonOverride;
+        return {stopReason: signal.aborted ? "cancelled" : (overrideReason ?? "end_turn")};
     } finally {
         if (session.abort === abort) session.abort = null;
     }
@@ -320,22 +357,29 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string): 
 
 async function handle(method: string, params: Json): Promise<Json> {
     switch (method) {
-        case "initialize":
+        case "initialize": {
+            const current = behavior();
             return {
-                protocolVersion: 1,
+                protocolVersion: current.protocolVersion ?? 1,
                 agentInfo: {name: "Antigravity ACP Server", version: "1.6.4"},
                 agentCapabilities: {
                     loadSession: true,
-                    mcpCapabilities: {http: true},
-                    sessionCapabilities: {resume: {}, close: {}, load: {}},
+                    promptCapabilities: {image: current.promptImage !== false},
+                    mcpCapabilities: {http: current.mcpHttp !== false},
+                    sessionCapabilities: {
+                        resume: {},
+                        ...(current.sessionClose === false ? {} : {close: {}}),
+                        load: {},
+                    },
                     _meta: {antigravity: {tier: true, systemPrompt: {append: true}}},
                 },
             };
+        }
         case "session/new": {
             if (behavior().loggedOut === true) throw new RpcError(-32000, "Authentication required. Run `agy login` first.");
-            const mcp = await connectMcp(params);
+            const {mcp, mcpServerName} = await connectMcp(params);
             const sessionId = crypto.randomUUID();
-            sessions.set(sessionId, {mcp, model: "gemini-4-neon", effort: "high", abort: null});
+            sessions.set(sessionId, {mcp, mcpServerName, model: "gemini-4-neon", effort: "high", abort: null});
             return {sessionId, ...configPayload("gemini-4-neon", "high")};
         }
         case "session/close": {
@@ -346,21 +390,28 @@ async function handle(method: string, params: Json): Promise<Json> {
             return {};
         }
         case "session/resume": {
-            if (behavior().loggedOut === true) throw new RpcError(-32000, "Authentication required.");
+            const current = behavior();
+            if (current.loggedOut === true) throw new RpcError(-32000, "Authentication required.");
             const sessionId = String(params["sessionId"] ?? "");
             // 先检验 MCP 连通性（与真实 agy 一致）。
-            const mcp = await connectMcp(params);
-            if (readHistory(sessionId) === null || behavior().resumeNeedsLoad === true) {
+            const {mcp, mcpServerName} = await connectMcp(params);
+            if (readHistory(sessionId) === null || current.resumeNeedsLoad === true) {
                 await mcp?.close().catch(() => undefined);
                 throw new RpcError(-32603, `Failed to read session ${sessionId}; retry, or load it with session/load`);
             }
-            sessions.set(sessionId, {mcp, model: "gemini-4-neon", effort: "high", abort: null});
+            sessions.set(sessionId, {mcp, mcpServerName, model: "gemini-4-neon", effort: "high", abort: null});
+            if (typeof current.resumeWrongSessionId === "string") {
+                return {sessionId: current.resumeWrongSessionId, ...configPayload("gemini-4-neon", "high")};
+            }
+            if (current.resumeEmptyObject === true) {
+                return configPayload("gemini-4-neon", "high");
+            }
             return {sessionId, ...configPayload("gemini-4-neon", "high")};
         }
         case "session/load": {
             if (behavior().loggedOut === true) throw new RpcError(-32000, "Authentication required.");
             const sessionId = String(params["sessionId"] ?? "");
-            const mcp = await connectMcp(params);
+            const {mcp, mcpServerName} = await connectMcp(params);
             const history = readHistory(sessionId);
             if (history === null) {
                 await mcp?.close().catch(() => undefined);
@@ -371,7 +422,7 @@ async function handle(method: string, params: Json): Promise<Json> {
                 sessionId,
                 update: {sessionUpdate: "agent_message_chunk", content: {type: "text", text: "【重放的旧历史不应写进记录】"}},
             });
-            sessions.set(sessionId, {mcp, model: "gemini-4-neon", effort: "high", abort: null});
+            sessions.set(sessionId, {mcp, mcpServerName, model: "gemini-4-neon", effort: "high", abort: null});
             return configPayload("gemini-4-neon", "high");
         }
         case "session/set_config_option": {
@@ -393,8 +444,14 @@ async function handle(method: string, params: Json): Promise<Json> {
             const sessionId = String(params["sessionId"] ?? "");
             const session = sessions.get(sessionId);
             if (session === undefined) throw new RpcError(-32002, `Session not found: ${sessionId}`);
-            const prompt = Array.isArray(params["prompt"]) ? params["prompt"] as Array<{text?: string}> : [];
-            return runPrompt(sessionId, session, prompt.map((part) => part.text ?? "").join("\n"));
+            const prompt = Array.isArray(params["prompt"]) ? params["prompt"] as Array<{type?: string; text?: string; data?: string; mimeType?: string}> : [];
+            const text = prompt.flatMap((part) => (typeof part.text === "string" ? [part.text] : [])).join("\n");
+            const imageBlocks = prompt.flatMap((part) => {
+                if (part.type !== "image" || typeof part.data !== "string" || typeof part.mimeType !== "string") return [];
+                if (part.data.startsWith("data:")) throw new RpcError(-32602, "ACP image block data must be pure base64 without data: prefix");
+                return [{data: part.data, mimeType: part.mimeType}];
+            });
+            return runPrompt(sessionId, session, text, imageBlocks);
         }
         default:
             throw new RpcError(-32601, `Method not found: ${method}`);

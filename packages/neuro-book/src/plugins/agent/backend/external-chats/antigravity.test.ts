@@ -220,10 +220,23 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
             report: () => undefined,
             agent: {
                 project: async () => null,
-                tools: async () => [],
+                tools: async () => [{
+                    id: "nbook.agent/read",
+                    name: "read",
+                    plugin: "nbook.agent",
+                    description: "read",
+                    effect: "read",
+                    book: false,
+                    parameters: {type: "object", properties: {path: {type: "string"}}},
+                }],
                 guide: async () => ({project: null, rules: [], guide: {work: "", writing: ""}}),
                 chat: (credential) => chats.credential(credential),
-                call: async () => ({status: "ok", text: ""}),
+                call: async (input) => {
+                    const resolved = input.chat === undefined ? null : chats.called(input.chat.id, input.chat.item, input.tool, input.args);
+                    const result = {status: "ok" as const, text: `ok:${input.tool}`};
+                    if (input.chat !== undefined) await chats.answered(input.chat.id, resolved, result);
+                    return result;
+                },
             },
         });
         mcp = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: handle});
@@ -392,4 +405,82 @@ describe("Antigravity ACP 子进程与双引擎协同", () => {
         await chats.stop(codexChat);
         await ended(codexChat);
     }, 40_000);
+
+    test("发图与 A1–A5 全面防雷回归：ACP 纯 base64 图片块与不支持看图降级、resume 空对象与错 ID 防护、max_tokens/refusal 保留半截并标失败、并发 MCP 精确配对、协议版本与能力校验、迟到及 allow_always 权限一律取消", async () => {
+        const {createHash} = await import("node:crypto");
+        const {mkdir, writeFile} = await import("node:fs/promises");
+        const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+        const hash = createHash("sha256").update(tinyPng).digest("hex");
+        const draftScope = `draft-${crypto.randomUUID()}`;
+        const stagingDir = join(root, "chats", ".staging", draftScope);
+        await mkdir(stagingDir, {recursive: true});
+        await writeFile(join(stagingDir, `${hash}.png`), tinyPng);
+
+        // 1. 发图：ACP session/prompt 收到纯 base64 image content block 与 text block；A4 sessionClose=false 探测同样正常。
+        await agy.behave({delayMs: 1, sessionClose: false});
+        await chats.overview(true, "antigravity");
+        const imgChat = await chats.create("p1", undefined, "antigravity");
+        expect(await chats.send(imgChat, `看看插图 ![image #1](extchat-media://${draftScope}/${hash}.png)`)).toEqual({ok: true});
+        expect(await ended(imgChat)).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await assistant(imgChat)).at(-1)).toMatch(/\[收到 ACP 图片 1 张:image\/(?:png|webp)\/\d+B\]/u);
+
+        // 当 initialize 未声明 promptCapabilities.image 时，catalog 标 supportsImages=false 且发图返回 image-unsupported。
+        await agy.behave({delayMs: 1, promptImage: false});
+        const noImgOverview = await chats.overview(true, "antigravity");
+        expect(noImgOverview.catalog.models.every((m) => m.supportsImages === false)).toBe(true);
+        const beforeNoImg = (await events(imgChat)).length;
+        expect(await chats.send(imgChat, `再发一次 ![image #1](extchat-media://${imgChat}/${hash}.png)`)).toEqual({ok: true});
+        expect(await ended(imgChat, beforeNoImg)).toMatchObject({type: "turn-finished", outcome: "failed", failure: {code: "image-unsupported"}});
+
+        // 2. A1：session/resume 合法返回不含 sessionId 的对象时沿用原 targetId，返回篡改的错误 sessionId 时拒绝。
+        await chats.stopAll();
+        await agy.behave({delayMs: 1, resumeEmptyObject: true});
+        chats = await open();
+        expect(await say(imgChat, "空对象恢复")).toEqual({type: "turn-finished", outcome: "completed"});
+
+        await chats.stopAll();
+        await agy.behave({delayMs: 1, resumeWrongSessionId: "hijacked-session"});
+        chats = await open();
+        expect(await say(imgChat, "错ID拦截")).toMatchObject({outcome: "failed", failure: {code: "failed"}});
+
+        // 3. A2：max_tokens 与 refusal 保留已流式输出的半截文字并以 failed 收口，绝不伪装成 completed。
+        await chats.stopAll();
+        await agy.behave({delayMs: 1, stopReasonOverride: "max_tokens"});
+        chats = await open();
+        const limitChat = await chats.create(null, undefined, "antigravity");
+        expect(await say(limitChat, "超长截断")).toMatchObject({outcome: "failed", failure: {code: "failed"}});
+        expect((await assistant(limitChat)).at(-1)).toContain("好的。");
+
+        // 4. A3：并发无 _meta.callId 的 MCP read 调用按工具名与参数精确配对，互不串槽。
+        await agy.behave({delayMs: 1});
+        expect(await say(limitChat, "并发读 a.md b.md")).toEqual({type: "turn-finished", outcome: "completed"});
+        const limitEvents = await events(limitChat);
+        const startedTools = limitEvents.filter((event): event is Extract<ChatEvent, {type: "tool-started"}> => event.type === "tool-started");
+        const calledTools = limitEvents.filter((event): event is Extract<ChatEvent, {type: "tool-called"}> => event.type === "tool-called");
+        expect(calledTools).toHaveLength(2);
+        expect(new Set(calledTools.map((event) => event.item)).size).toBe(2);
+        for (const called of calledTools) {
+            const matchedStarted = startedTools.find((started) => started.item === called.item)!;
+            expect(matchedStarted).toBeDefined();
+            expect(matchedStarted.args).toEqual(called.args);
+        }
+
+        // 5. A5：未知归属会话的权限请求与仅提供 allow_always 的权限请求一律回 cancelled，绝不自动选 allow_always。
+        await agy.behave({delayMs: 1, unownedPermission: true, permissionOnlyAlways: true});
+        expect(await say(limitChat, "跑命令")).toEqual({type: "turn-finished", outcome: "completed"});
+        const permReplies = (await agy.requests()).filter((req) => req.method.startsWith("reply:perm-"));
+        expect(permReplies.length).toBeGreaterThanOrEqual(2);
+        for (const reply of permReplies) {
+            expect(reply.params).toEqual({outcome: {outcome: "cancelled"}});
+        }
+
+        // 6. A4：协议主版本不兼容报 start-failed；缺少 mcpCapabilities.http 报 tools-unavailable。
+        await chats.stopAll();
+        await agy.behave({delayMs: 1, protocolVersion: 2});
+        chats = await open();
+        expect(await chats.prepare("antigravity")).toMatchObject({ok: false, failure: {code: "start-failed"}});
+
+        await agy.behave({delayMs: 1, mcpHttp: false});
+        expect(await chats.overview(true, "antigravity")).toMatchObject({failure: {code: "tools-unavailable"}});
+    }, 50_000);
 });

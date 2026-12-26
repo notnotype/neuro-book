@@ -23,6 +23,20 @@ export interface FakeCodexBehavior {
     readonly memoryModeFails?: boolean;
     /** 收到中断也不收口。 */
     readonly ignoreInterrupt?: boolean;
+    /** 停止超时退订后仍发旧轮的迟到增量与收口，验证驱动层隔离旧轮。 */
+    readonly lateFinishAfterUnsubscribe?: boolean;
+    /** `model/list` 第二页报错，验证不拿半截清单覆盖已有目录或对话显式选择。 */
+    readonly modelListSecondPageFails?: boolean;
+    /** 让 `fake-small` 声明仅支持纯文本（`inputModalities: ["text"]`）。 */
+    readonly textOnlySmall?: boolean;
+    /** 在一轮中下发 `model/rerouted` 通知。 */
+    readonly rerouteModelTo?: string;
+    /** 在一轮完成后下发 `thread/closed` 通知。 */
+    readonly emitThreadClosed?: boolean;
+    /** 在 `turn/start` 响应返回前抢先下发 `turn/started` 与首个流式增量。 */
+    readonly earlyDeltaBeforeTurnStartResponse?: boolean;
+    /** 说半句后只关掉 stdout 而不退出进程（模拟孙进程继承管道句柄）。 */
+    readonly stdoutCloseWithoutExit?: boolean;
     /** 每段回复之间隔多久（毫秒），缺省 20。 */
     readonly delayMs?: number;
 }

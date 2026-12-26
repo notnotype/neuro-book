@@ -392,3 +392,68 @@ test("Antigravity ACP：切换外部引擎、Orchestrator 与思考等级选择�
     await page.keyboard.press("Escape");
     await expect(settingsWindow(page)).toBeHidden();
 });
+
+test("双引擎发图与 MCP 读图回显：Codex 与 Antigravity 选择图片发出、用户气泡缩略图、MCP read 工具卡片回图缩略图与点击大图预览，以及不支持看图时的拦截提示", async ({page}) => {
+    const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    const localImgPath = join(tmp, "upload-sketch.png");
+    await writeFile(localImgPath, tinyPng);
+    await writeFile(join(projectDir, "map.png"), tinyPng);
+
+    // 1. Codex 新对话（每个用例都是新浏览器，初始即在新对话）：通过输入框文件选择器添加图片，发出并让 Codex 经 MCP read 读取作品里的 map.png。
+    await openCodex(page);
+    const fileInput = view(page).locator("[data-agent-composer] input[type='file']");
+    await fileInput.setInputFiles(localImgPath);
+    await expect(view(page).locator("[data-agent-composer] img.prompt-strip__img")).toBeVisible();
+
+    await composer(page).click();
+    await page.keyboard.insertText("读 map.png 并说明构图 ");
+    await page.keyboard.press("Enter");
+
+    const stream = view(page).locator("[data-agent-stream]");
+    await expect(stream).toContainText(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
+    await expect(stream.locator(".acv-user-content img").first()).toBeVisible();
+
+    // 展开已结束轮次的整轮摘要、过程链与读取文件行，查看 MCP read 工具卡上的图片缩略图并点开大图预览对话框。
+    const turnSummary = stream.locator("[data-turn-summary]").first();
+    if (await turnSummary.count() > 0) await turnSummary.click();
+    const chainSummary = stream.locator("[data-chain-summary]").first();
+    await expect(chainSummary).toBeVisible();
+    await chainSummary.click();
+    await stream.getByRole("button", {name: /map\.png/u}).first().click();
+    const toolThumb = stream.locator("[data-tool-image]").first();
+    await expect(toolThumb).toBeVisible();
+    await toolThumb.click();
+    const previewImg = page.locator("[role='dialog'] .acv-image-preview__image");
+    await expect(previewImg).toBeVisible();
+    await expect(previewImg).not.toHaveClass(/is-loading/u);
+    await page.keyboard.press("Escape");
+    await expect(previewImg).toHaveCount(0);
+
+    // 2. Antigravity ACP 新对话：先验证不支持看图时挡住发送并保留图文草稿，开启看图能力后正常带图发出。
+    const recheckAntigravity = async (): Promise<void> => {
+        await picker(page).click();
+        await page.getByRole("menuitem", {name: "管理模型…"}).click();
+        await settingsWindow(page).locator("[data-codex-page='antigravity'] [data-codex-recheck]").click();
+        await expect(settingsWindow(page).locator("[data-codex-page='antigravity'] [data-codex-recheck]")).toBeEnabled();
+        await page.keyboard.press("Escape");
+        await expect(settingsWindow(page)).toBeHidden();
+    };
+    await agy.behave({promptImage: false});
+    await page.getByRole("button", {name: "新建会话", exact: true}).click();
+    const runtimeSwitch = view(page).locator("[data-external-runtime-switch]");
+    await runtimeSwitch.getByRole("radio", {name: "Antigravity"}).click();
+    await recheckAntigravity();
+
+    await fileInput.setInputFiles(localImgPath);
+    await expect(view(page).locator("[data-agent-composer] img.prompt-strip__img")).toBeVisible();
+    await composer(page).click();
+    await page.keyboard.insertText("Antigravity 看图测试 ");
+    await expect(view(page).locator(".acv-composer__primary")).toBeDisabled();
+
+    // 升级/开启 ACP 图片能力并在设置里重新检查后，原图文草稿无需重选即可发出。
+    await agy.behave({promptImage: true});
+    await recheckAntigravity();
+    await expect(view(page).locator(".acv-composer__primary")).toBeEnabled();
+    await view(page).locator(".acv-composer__primary").click();
+    await expect(stream).toContainText(/\[收到 ACP 图片 1 张:image\/(?:png|webp)\/\d+B\]/u);
+});

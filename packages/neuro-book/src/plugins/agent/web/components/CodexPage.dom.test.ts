@@ -158,6 +158,43 @@ describe("CodexUsagePopover", () => {
         expect(wrapper.text()).toContain("Gemini Models · 5 小时");
         expect(wrapper.text()).toContain("Claude and GPT models · 每周");
     });
+
+    it("未登录或后端未连通时如实提示原因，不说成“没有给出额度”也不卡在骨架；load 与 prepare 交错时 loading 必归零", async () => {
+        const loggedOutPopover = mount(CodexUsagePopover, {
+            props: {overview: codexOverviewSample("logged-out"), loading: false, formatTime},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => loggedOutPopover.unmount());
+        await flushPromises();
+        expect(loggedOutPopover.get("[data-codex-usage-note]").text()).toContain("codex login");
+        expect(loggedOutPopover.text()).not.toContain("没有给出这个账号的额度");
+
+        const unreachablePopover = mount(CodexUsagePopover, {
+            props: {overview: null, loading: false, unreachable: "rpc-down", formatTime},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => unreachablePopover.unmount());
+        await flushPromises();
+        expect(unreachablePopover.get("[data-codex-usage]").attributes("aria-busy")).toBe("false");
+        expect(unreachablePopover.get("[data-codex-usage-note]").text()).toContain("没有查到状态（rpc-down）");
+
+        let finishLoad: ((value: unknown) => void) | null = null;
+        const status = createCodexStatus({
+            prepare: async () => ({ok: true, value: {ok: true, catalog: codexOverviewSample().catalog}}) as never,
+            overview: () => new Promise((resolve) => {
+                finishLoad = resolve;
+            }) as never,
+        }, () => undefined, "codex");
+        const pendingLoad = status.load();
+        expect(status.loading.value).toBe(true);
+        await status.prepare();
+        finishLoad!({ok: true, value: codexOverviewSample()});
+        await pendingLoad;
+        expect(status.loading.value).toBe(false);
+        expect(status.overview.value).not.toBeNull();
+    });
 });
 
 describe("CodexPage (Antigravity 分区)", () => {

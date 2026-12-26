@@ -173,6 +173,21 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         draftState: {read: async () => memory.draftState ?? null, write: (state) => {
             memory.draftState = state;
         }},
+        attachments: {
+            upload: async (scope, file) => {
+                const response = await fetch(`${new URL(server.url!).origin}/api/nbook.agent/external-chats/attachments/${encodeURIComponent(scope)}`, {
+                    method: "POST",
+                    body: file,
+                    headers: {"Content-Type": file.type || "application/octet-stream", "X-Attachment-Name": encodeURIComponent(file.name)},
+                });
+                if (response.ok) return {ok: true, value: await response.json() as never};
+                const body = await response.json().catch(() => null) as {error?: {code?: string}} | null;
+                return {ok: false, code: body?.error?.code ?? `http-${String(response.status)}`};
+            },
+            removeDraft: async (scope, file) => {
+                await fetch(`${new URL(server.url!).origin}/api/nbook.agent/external-chats/attachments/${encodeURIComponent(scope)}/${encodeURIComponent(file)}`, {method: "DELETE"}).catch(() => undefined);
+            },
+        },
         copy: () => undefined,
         openLink: (href) => void opened.push(href),
         openAddress: (address) => void opened.push(address),
@@ -562,5 +577,45 @@ describe("双外部引擎（Codex 与 Antigravity）", () => {
         await until("切回 Antigravity 对话加载完成", () => second.chats.ctx.value.session?.id === agyChatId && second.chats.ctx.value.messages.length >= 2);
         second.chats.act({type: "model.manage"});
         expect(second.opened).toContain("manager:antigravity");
+    }, 60_000);
+
+    test("前端图片附件与不支持看图拦截：上传暂存图、模型或引擎不支持看图时挡住发送并保留草稿、换支持看图的引擎或模型后立即放行并带图发出", async () => {
+        const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+        await agy.behave({promptImage: false});
+        await codex.behave({textOnlySmall: true});
+        const {chats} = await openWindow();
+        await Promise.all([chats.antigravity.load({reconnect: true}), chats.codex.load({reconnect: true})]);
+        chats.setVisible(SEEN);
+        chats.selectRuntime("antigravity");
+        await until("Antigravity 模型目录（均不支持图片）已加载", () => chats.ctx.value.composer.models.length === 5 && chats.ctx.value.composer.models.every((m) => m.supportsImages === false));
+        expect(chats.ctx.value.interaction.canRegisterImages).toBe(true);
+
+        // 添加图片到草稿。
+        const file = new File([tinyPng], "draft-map.png", {type: "image/png"});
+        chats.act({type: "composer.attachmentAdded", localId: "loc-1", kind: "image", file});
+        await until("图片上传就绪", () => chats.ctx.value.composer.attachments.some((item) => item.localId === "loc-1" && item.state === "ready"));
+        const ready = chats.ctx.value.composer.attachments.find((item) => item.localId === "loc-1")!;
+        const uri = ready.state === "ready" ? ready.target : "";
+        const draftWithImg = `帮我看看这张设定图 ![image #1](${uri})`;
+        chats.act({type: "composer.draftChanged", text: draftWithImg});
+
+        // Antigravity 当前声明不支持图片：sendBlockedReason 生效，点发送不会清空草稿也不会建空对话。
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeDefined();
+        say(chats, draftWithImg);
+        expect(chats.selected.value).toBeNull();
+        expect(chats.ctx.value.composer.draft.text).toBe(draftWithImg);
+
+        // 切到 Codex：选纯文本模型 fake-small 时同样挡住，换到支持图片的 fake-large 后立刻解除拦截并成功发出！
+        chats.selectRuntime("codex");
+        await until("Codex 模型目录已加载", () => chats.ctx.value.composer.models.some((m) => m.key === "fake-small"));
+        chats.act({type: "model.set", modelKey: "fake-small"});
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeDefined();
+
+        chats.act({type: "model.set", modelKey: "fake-large"});
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeUndefined();
+        chats.act({type: "composer.fill", text: draftWithImg});
+        say(chats, draftWithImg);
+        await answered(chats, 1);
+        expect(replies(chats)[0]!.text).toContain(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
     }, 60_000);
 });

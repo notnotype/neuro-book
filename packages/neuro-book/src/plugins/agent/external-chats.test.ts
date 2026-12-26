@@ -243,3 +243,67 @@ test("Antigravity ACP 经 call_mcp_tool（无 _meta.callId）读正文与改正�
     expect(await idle(chat)).toMatchObject({outcome: "completed"});
     expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
 }, 60_000);
+
+test("全栈图片上传、跨站拦截、双引擎发图与 MCP read 读图回显快照：HTTP 媒体路由只认受控图，删除对话后 404", async () => {
+    const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    await writeFile(join(book.path, "scene.png"), tinyPng);
+    const origin = new URL(server.url!).origin;
+    const draftScope = `draft-${crypto.randomUUID()}`;
+
+    // 跨站上传与非图片格式均被拒绝。
+    const crossSiteRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "image/png", "Sec-Fetch-Site": "cross-site"},
+        body: tinyPng,
+    });
+    expect(crossSiteRes.status).toBe(403);
+
+    const badMimeRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "text/plain"},
+        body: Buffer.from("not an image"),
+    });
+    expect(badMimeRes.status).toBe(415);
+
+    // 合规 PNG 上传到草稿暂存域并可在发话前预览。
+    const uploadRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "image/png", "X-Attachment-Name": encodeURIComponent("storyboard.png")},
+        body: tinyPng,
+    });
+    expect(uploadRes.status).toBe(200);
+    const uploaded = await uploadRes.json() as {uri: string; mime: string; width: number; height: number; name: string};
+    expect(uploaded).toMatchObject({mime: "image/png", width: 1, height: 1, name: "storyboard.png"});
+    expect(uploaded.uri).toMatch(new RegExp(`^extchat-media://${draftScope}/[0-9a-f]{64}\\.png$`, "u"));
+
+    // 发话给 Codex，同时让 Codex 经真实 MCP read 工具读取作品里的 scene.png！
+    const chat = await create("codex");
+    const promptText = `读 scene.png 并对照草图 ![image #1](${uploaded.uri})`;
+    expect(await chats().send({chat, text: promptText, attachments: [uploaded]})).toMatchObject({ok: true});
+    expect(await idle(chat)).toMatchObject({outcome: "completed"});
+
+    // 草稿暂存图已被搬迁清空（草稿路由 404），对话路由 200 返回原图字节。
+    const filePart = uploaded.uri.slice(uploaded.uri.lastIndexOf("/") + 1);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${draftScope}/${filePart}`)).status).toBe(404);
+    const chatMediaRes = await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${filePart}`);
+    expect(chatMediaRes.status).toBe(200);
+    expect(Buffer.from(await chatMediaRes.arrayBuffer()).equals(tinyPng)).toBe(true);
+
+    // MCP read 工具结果带上了受控图片快照（read 工具归一化为 WebP/PNG 快照落盘，events.jsonl 不含裸 base64，前端卡片可直接按 URI 回显）。
+    const all = await events(chat);
+    const readResult = all.find((event): event is Extract<typeof all[number], {type: "tool-result"}> => event.type === "tool-result" && event.ok)!;
+    expect(readResult.images).toHaveLength(1);
+    const toolImg = readResult.images![0]!;
+    expect(toolImg.mime).toMatch(/^image\/(?:png|webp)$/u);
+    expect(toolImg.uri).toMatch(new RegExp(`^extchat-media://${chat}/[0-9a-f]{64}\\.(?:png|webp)$`, "u"));
+    const toolImgFile = toolImg.uri.slice(toolImg.uri.lastIndexOf("/") + 1);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${toolImgFile}`)).status).toBe(200);
+    expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({
+        text: expect.stringContaining(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`),
+    });
+
+    // 删除对话后用户图片与工具回图快照路由均立即 404。
+    expect(await chats().remove({chat})).toMatchObject({ok: true});
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${filePart}`)).status).toBe(404);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${toolImgFile}`)).status).toBe(404);
+}, 60_000);

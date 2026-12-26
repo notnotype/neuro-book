@@ -30,6 +30,24 @@ export interface FakeAgyBehavior {
     readonly usageFail?: boolean;
     /** 模拟 `session/resume` 报读取失败，迫使客户端降级调 `session/load`。 */
     readonly resumeNeedsLoad?: boolean;
+    /** 模拟 `session/resume` 返回不带 `sessionId` 的对象（真实 ACP 合法返回 `{}` 或仅带 `configOptions`）。 */
+    readonly resumeEmptyObject?: boolean;
+    /** 模拟 `session/resume` 返回篡改过的错误 `sessionId`。 */
+    readonly resumeWrongSessionId?: string;
+    /** 覆盖 `initialize` 协商的 `protocolVersion`，缺省 `1`。 */
+    readonly protocolVersion?: number;
+    /** 覆盖 `mcpCapabilities.http`，缺省 `true`。 */
+    readonly mcpHttp?: boolean;
+    /** 覆盖 `sessionCapabilities.close`，缺省 `true`。 */
+    readonly sessionClose?: boolean;
+    /** 覆盖 `promptCapabilities.image`，缺省 `true`。 */
+    readonly promptImage?: boolean;
+    /** 覆盖正常回答结束时的 `stopReason`（如 `"max_tokens"`、`"refusal"`）。 */
+    readonly stopReasonOverride?: string;
+    /** 模拟权限请求仅给 `allow_always` 与 `reject_once`（无 `allow_once`）。 */
+    readonly permissionOnlyAlways?: boolean;
+    /** 模拟向未知或已结束会话发 `session/request_permission`。 */
+    readonly unownedPermission?: boolean;
     /** 收到 `session/cancel` 也不收口。 */
     readonly ignoreCancel?: boolean;
     /** 每段回复之间隔多久（毫秒），缺省 20。 */

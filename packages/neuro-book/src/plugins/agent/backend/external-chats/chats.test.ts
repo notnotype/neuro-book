@@ -129,7 +129,11 @@ describe("一轮", () => {
         const order = (await codex.requests()).map((request) => request.method).filter((method) => method.startsWith("thread/") || method.startsWith("turn/"));
         expect(order).toEqual(["thread/start", "thread/memoryMode/set", "turn/start", "thread/start", "thread/memoryMode/set", "turn/start"]);
         for (const request of await codex.requests("thread/memoryMode/set")) expect(request.params["mode"]).toBe("disabled");
-        const tokens = (await codex.requests("thread/start")).map(({params}) => (params as {config: {mcp_servers: {neurobook: {http_headers: {Authorization: string}}}}}).config.mcp_servers.neurobook.http_headers.Authorization.slice("Bearer ".length));
+        const tokens = (await codex.requests("thread/start")).map(({params}) => {
+            const servers = (params as {config: {mcp_servers: Record<string, {http_headers: {Authorization: string}}>}}).config.mcp_servers;
+            expect(servers["neurobook"]).toBeUndefined();
+            return servers["neurobook_chat"]!.http_headers.Authorization.slice("Bearer ".length);
+        });
         expect(tokens.map((token) => chats.credential(token)?.id)).toEqual([first, second]);
         expect(chats.credential("猜的")).toBeNull();
         expect(await chats.remove(first)).toEqual({ok: true});
@@ -463,3 +467,173 @@ test("订阅只收之后的，与分页读回的按编号接得上；看到哪�
     await say(chat, "三");
     expect((await item(chat)).unread).toBe(true);
 }, 30_000);
+
+const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+
+describe("发图、回图与主线加固回归", () => {
+    test("Codex 发图：草稿暂存图提升进对话 media 目录，turn/start 传 localImage + text；自带 webSearch、fileChange 与 imageView 正确收口并快照回图；删除对话清空媒体", async () => {
+        const {createHash} = await import("node:crypto");
+        const {mkdir, stat} = await import("node:fs/promises");
+        const hash = createHash("sha256").update(TINY_PNG).digest("hex");
+        const draftScope = `draft-${crypto.randomUUID()}`;
+        const stagingDir = join(root, "chats", ".staging", draftScope);
+        await mkdir(stagingDir, {recursive: true});
+        await writeFile(join(stagingDir, `${hash}.png`), TINY_PNG);
+
+        const bookDir = join(root, "book");
+        await mkdir(bookDir, {recursive: true});
+        await writeFile(join(bookDir, "map.png"), TINY_PNG);
+
+        const chat = await chats.create("p1");
+        const rawText = `请看图并搜网页、改补丁、看本地图 map.png ![image #1](extchat-media://${draftScope}/${hash}.png)`;
+        expect(await chats.send(chat, rawText, [{uri: `extchat-media://${draftScope}/${hash}.png`, name: "sketch.png"}])).toEqual({ok: true});
+        const finished = await ended(chat);
+        expect(finished).toEqual({type: "turn-finished", outcome: "completed"});
+
+        // 草稿暂存目录已清除，对话 media 目录中落盘同一哈希文件。
+        expect(await stat(stagingDir).catch(() => null)).toBeNull();
+        const committedPath = join(root, "chats", chat, "media", `${hash}.png`);
+        expect((await stat(committedPath)).isFile()).toBe(true);
+
+        // turn/start 的 input 同时带有 text 与 localImage（绝不塞 detail: "low"）。
+        const lastTurn = (await codex.requests("turn/start")).at(-1)!.params;
+        expect(lastTurn["input"]).toEqual([
+            {type: "text", text: "请看图并搜网页、改补丁、看本地图 map.png ", text_elements: []},
+            {type: "localImage", path: committedPath},
+        ]);
+
+        const all = await events(chat);
+        const userEvent = all.find((event) => event.type === "user")!;
+        expect(userEvent).toMatchObject({
+            type: "user",
+            text: `请看图并搜网页、改补丁、看本地图 map.png ![image #1](extchat-media://${chat}/${hash}.png)`,
+            attachments: [{uri: `extchat-media://${chat}/${hash}.png`, name: "sketch.png", mime: "image/png", width: 1, height: 1}],
+        });
+        expect((await assistant(chat)).at(-1)).toContain(`[收到本地图片 1 张:${String(TINY_PNG.byteLength)}B]`);
+
+        // webSearch 无 status 字段也按成功收口；fileChange 合成可解析的补丁；原生 imageView 仅展示路径与成功状态，绝不凭未授权路径自动读本机文件。
+        type ToolStarted = Extract<ChatEvent, {type: "tool-started"}>;
+        const searchTool = all.find((event): event is ToolStarted => event.type === "tool-started" && event.name === "web_search")!;
+        expect(all.find((event) => event.type === "tool-finished" && event.item === searchTool.item)).toMatchObject({ok: true});
+        const patchTool = all.find((event): event is ToolStarted => event.type === "tool-started" && event.name === "apply_patch")!;
+        expect((patchTool.args as {patch?: string}).patch).toContain("*** Update File: chapter.md");
+        const viewTool = all.find((event): event is ToolStarted => event.type === "tool-started" && event.name === "view_image")!;
+        expect(viewTool.args).toEqual({path: join(bookDir, "map.png")});
+        const viewFinished = all.find((event) => event.type === "tool-finished" && event.item === viewTool.item)!;
+        expect(viewFinished).toMatchObject({ok: true});
+        expect((viewFinished as {images?: unknown}).images).toBeUndefined();
+
+        // 所选模型不支持看图时，发图直接以 image-unsupported 收口。
+        await codex.behave({delayMs: 1, textOnlySmall: true});
+        await chats.overview(true);
+        await chats.configure(chat, {model: "fake-small", effort: null});
+        const beforeUnsupported = (await events(chat)).length;
+        expect(await chats.send(chat, `再发图 ![image #1](extchat-media://${chat}/${hash}.png)`)).toEqual({ok: true});
+        expect(await ended(chat, beforeUnsupported)).toMatchObject({type: "turn-finished", outcome: "failed", failure: {code: "image-unsupported"}});
+
+        // 删除对话连带清空其 media 目录。
+        expect(await chats.remove(chat)).toEqual({ok: true});
+        expect(await stat(join(root, "chats", chat)).catch(() => null)).toBeNull();
+    }, 40_000);
+
+    test("停止超时后立刻续聊：先退订旧线程并换新凭据，旧轮迟到的增量与完成通知绝不串入新轮", async () => {
+        await codex.behave({delayMs: 1, ignoreInterrupt: true, lateFinishAfterUnsubscribe: true});
+        const chat = await chats.create(null);
+        await speaking(chat);
+        const firstToken = ((await codex.requests("thread/start"))[0]!.params as {config: {mcp_servers: {neurobook_chat: {http_headers: {Authorization: string}}}}}).config.mcp_servers.neurobook_chat.http_headers.Authorization.slice("Bearer ".length);
+
+        await chats.stop(chat);
+        await waitUntil("中断已发出", async () => (await codex.requests("turn/interrupt")).length > 0 || null);
+        clock.advance(STOP_WAIT_MS);
+        expect(await ended(chat)).toMatchObject({outcome: "stopped"});
+        expect(chats.credential(firstToken)).toBeNull();
+
+        await codex.behave({delayMs: 1, lateFinishAfterUnsubscribe: true});
+        expect(await say(chat, "新一轮")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await codex.requests("thread/unsubscribe")).length).toBe(1);
+        expect((await codex.requests("thread/resume")).length).toBe(1);
+        const allText = (await events(chat)).flatMap((event) => (event.type === "text" ? [event.delta] : event.type === "assistant" ? [event.text] : [])).join("");
+        expect(allText).not.toContain("旧轮迟到残影");
+    }, 30_000);
+
+    test("stdout EOF 与成帧失控而子进程未退出时均立即按中断收口；turn/start 返回前抢先到达的首个增量不丢失；thread/closed 后下一轮自动重开", async () => {
+        const {PassThrough} = await import("node:stream");
+        const {CodexRpc} = await import("./rpc");
+        const fakeStdin = new PassThrough();
+        const fakeStdout = new PassThrough();
+        let closedCount = 0;
+        const directRpc = new CodexRpc({
+            stdin: fakeStdin,
+            stdout: fakeStdout,
+            clock,
+            onNotification: () => undefined,
+            onRequest: () => ({}),
+            onClose: () => {
+                closedCount += 1;
+            },
+        });
+        const pendingCall = directRpc.request("turn/start", {}, null);
+        fakeStdout.end();
+        await expect(pendingCall).rejects.toMatchObject({reason: "closed"});
+        expect(closedCount).toBe(1);
+
+        const chat = await chats.create(null);
+        await codex.behave({delayMs: 1, stdoutCloseWithoutExit: true});
+        expect(await say(chat, "断流不退")).toEqual({type: "turn-finished", outcome: "interrupted"});
+
+        await codex.behave({delayMs: 1, earlyDeltaBeforeTurnStartResponse: true, emitThreadClosed: true});
+        expect(await say(chat, "抢先增量")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await assistant(chat)).at(-1)).toMatch(/^抢先第 \d+ 句：好的。$/u);
+
+        await codex.behave({delayMs: 1});
+        const resumesBefore = (await codex.requests("thread/resume")).length;
+        expect(await say(chat, "线程关过也能续")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await codex.requests("thread/resume")).length).toBe(resumesBefore + 1);
+    }, 40_000);
+
+    test("重启恢复幂等：events.jsonl 末尾已是 turn-finished 而 header 残留 running 时不重复补写 interrupted；model/list 分页半途失败不冲掉既有选择；model/rerouted 更新本轮模型", async () => {
+        const chat = await chats.create(null, {model: "fake-small", effort: null});
+        await codex.behave({delayMs: 1, modelListSecondPageFails: true, rerouteModelTo: "fake-large-rerouted"});
+        expect(await say(chat, "分页失败与路由改派")).toEqual({type: "turn-finished", outcome: "completed"});
+        // 第 2 页（含 fake-small）拉取失败时，对话显式选的 fake-small 不会被误判为不可用而改掉，且 model/rerouted 会记进 turn-started。
+        expect((await codex.requests("turn/start")).at(-1)!.params["model"]).toBe("fake-small");
+        expect((await events(chat)).filter((event) => event.type === "turn-started").map((event) => event.model)).toContain("fake-large-rerouted");
+
+        const beforeRestart = await events(chat);
+        await chats.stopAll();
+        const headerPath = join(root, "chats", chat, "header.json");
+        const header = JSON.parse(await readFile(headerPath, "utf8")) as Record<string, unknown>;
+        await writeFile(headerPath, JSON.stringify({...header, running: true}));
+        await codex.behave({delayMs: 1});
+        chats = await open();
+        expect(await events(chat)).toEqual(beforeRestart);
+        expect(await item(chat)).toMatchObject({running: false, outcome: "completed"});
+    }, 40_000);
+
+    test("作品目录搬迁与损坏门禁：搬迁后自动在新目录重开线程，目录身份异常时报 project-unavailable 而不静默退回主目录", async () => {
+        let state: {kind: "bound"; path: string} | {kind: "unavailable"; detail: string} = {kind: "bound", path: join(root, "book-v1")};
+        await chats.stopAll();
+        chats = await ExternalChats.open({
+            root: join(root, "chats"),
+            clock,
+            env: process.env,
+            executable: () => executable,
+            defaults: () => defaults,
+            endpoint: () => endpoint,
+            toolTimeoutSeconds: 360,
+            projectNames: async () => new Map([["p1", "长夜"]]),
+            resolveProject: async (project) => (project === "p1" ? state : {kind: "unregistered"}),
+            cancelApprovals: () => undefined,
+            waiting: () => false,
+            report: (code) => void reports.push(code),
+        });
+        const chat = await chats.create("p1");
+        expect(await say(chat, "第一处目录")).toEqual({type: "turn-finished", outcome: "completed"});
+        state = {kind: "bound", path: join(root, "book-v2")};
+        expect(await say(chat, "搬家之后")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await codex.requests("thread/resume")).at(-1)!.params["cwd"]).toBe(join(root, "book-v2"));
+
+        state = {kind: "unavailable", detail: "project root missing"};
+        expect(await say(chat, "目录丢了")).toEqual({type: "turn-finished", outcome: "failed", failure: {code: "project-unavailable", detail: "project root missing"}});
+    }, 40_000);
+});
