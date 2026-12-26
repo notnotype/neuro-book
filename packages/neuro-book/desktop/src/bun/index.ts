@@ -606,9 +606,21 @@ async function main(): Promise<void> {
                 if (root.ok && !Utils.openPath(root.stateRoot)) log(`desktop.state-root.open-failed ${root.stateRoot}`);
                 return;
             case "adopt-server":
-                void shell.adoptServer({force: message.force === true}).then((result) => {
-                    if (windows.get(id)?.win === win) dispatch(win, {type: "adopt-server-result", requestId: message.requestId, result});
-                });
+                void shell.adoptServer({
+                    force: message.force === true,
+                    ...(message.expectedRunId === undefined ? {} : {expectedRunId: message.expectedRunId}),
+                }).then(
+                    (result) => {
+                        if (windows.get(id)?.win === win) dispatch(win, {type: "adopt-server-result", requestId: message.requestId, result});
+                    },
+                    (error: unknown) => {
+                        const detail = error instanceof Error ? error.message : String(error);
+                        log(`desktop.adopt.unhandled-error window=${String(id)} ${detail}`);
+                        if (windows.get(id)?.win === win) {
+                            dispatch(win, {type: "adopt-server-result", requestId: message.requestId, result: {ok: false, code: "failed", detail}});
+                        }
+                    },
+                );
                 return;
             case "page-gone":
                 shell.windows.pageGone(id);
@@ -697,9 +709,15 @@ async function main(): Promise<void> {
             const managed = windows.get(id);
             if (managed !== undefined) dispatch(managed.win, {type: "terminal-command-failed", reason: notice.reason, directory: notice.directory});
         },
-        sendServerOwnership(id, owned) {
+        sendServerOwnership(id, owned, info) {
             const managed = windows.get(id);
-            if (managed !== undefined) dispatch(managed.win, {type: "server-ownership", owned});
+            if (managed !== undefined) {
+                dispatch(managed.win, {
+                    type: "server-ownership",
+                    owned,
+                    ...(info === undefined ? {} : {mode: info.mode, targetRunId: info.targetRunId}),
+                });
+            }
         },
         sendHint(id, hintId, hint) {
             const managed = windows.get(id);

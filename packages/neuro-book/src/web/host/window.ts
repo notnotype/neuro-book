@@ -187,9 +187,6 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         onUpdateOutcome: () => () => {},
         openStateRoot() {},
         onLink: () => () => {},
-        serverOwned: () => null,
-        onServerOwned: () => () => {},
-        adoptServer: () => Promise.resolve({ok: false, code: "failed", detail: "not-in-desktop"}),
     };
     const desktop: WindowDesktop = Object.freeze(options.desktop ?? fallbackDesktop);
     /** 进入 ready 的那个运行实例取到的通知服务；只在 ready 时交出去。 */

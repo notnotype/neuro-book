@@ -17,7 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import type {PluginDescriptor} from "nbook/manifest";
 import {createDesktopBridge} from "nbook/shared/desktop-bridge";
-import type {AdoptServerResult, InstallFacts} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, InstallFacts, ServerOwnershipInfo} from "nbook/shared/desktop-bridge";
 import type {WindowNavigation} from "nbook/shared/host";
 
 import CloseLayer from "./CloseLayer.vue";
@@ -82,10 +82,12 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     // 安装事实（desktop-shell 输出 34）与服务端托管归属：壳在每次页面就绪时发，接管后也会推送，页面存活期间一直听。
     let installFacts: InstallFacts | null = null;
     const factsListeners = new Set<(facts: InstallFacts) => void>();
-    let serverOwned: boolean | null = null;
+    let serverOwnership: ServerOwnershipInfo | null = null;
     const ownedListeners = new Set<(owned: boolean) => void>();
+    const ownershipListeners = new Set<(info: ServerOwnershipInfo) => void>();
     let nextAdoptRequestId = 0;
-    const pendingAdopts = new Map<number, (result: AdoptServerResult) => void>();
+    const pendingAdopts = new Map<number, {readonly resolve: (result: AdoptServerResult) => void; readonly cancelTimer: () => void}>();
+    const ADOPT_BRIDGE_TIMEOUT_MS = 95_000;
     bridge.listen((message) => {
         if (message.type === "install-facts") {
             installFacts = message.facts;
@@ -93,16 +95,27 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
             return;
         }
         if (message.type === "server-ownership") {
-            const changed = serverOwned !== message.owned;
-            serverOwned = message.owned;
-            if (changed) for (const listener of [...ownedListeners]) listener(message.owned);
+            const nextInfo: ServerOwnershipInfo = {
+                owned: message.owned,
+                mode: message.mode ?? (message.owned ? "owned" : "external"),
+                targetRunId: message.targetRunId ?? null,
+            };
+            const ownedChanged = serverOwnership?.owned !== nextInfo.owned;
+            const infoChanged =
+                ownedChanged ||
+                serverOwnership?.mode !== nextInfo.mode ||
+                serverOwnership?.targetRunId !== nextInfo.targetRunId;
+            serverOwnership = nextInfo;
+            if (ownedChanged) for (const listener of [...ownedListeners]) listener(nextInfo.owned);
+            if (infoChanged) for (const listener of [...ownershipListeners]) listener(nextInfo);
             return;
         }
         if (message.type === "adopt-server-result") {
-            const resolve = pendingAdopts.get(message.requestId);
-            if (resolve !== undefined) {
+            const pending = pendingAdopts.get(message.requestId);
+            if (pending !== undefined) {
                 pendingAdopts.delete(message.requestId);
-                resolve(message.result);
+                pending.cancelTimer();
+                pending.resolve(message.result);
             }
         }
     });
@@ -124,30 +137,54 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
             return () => factsListeners.delete(listener);
         }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
             if (inDesktop) bridge.send({type: "open-state-root"});
-        }, onLink: (listener) => linkInbox.subscribe(listener), serverOwned: () => serverOwned, onServerOwned: (listener) => {
-            ownedListeners.add(listener);
-            return () => ownedListeners.delete(listener);
-        }, adoptServer: (adoptOptions): Promise<AdoptServerResult> => {
-            if (!inDesktop) return Promise.resolve({ok: false, code: "failed", detail: "not-in-desktop"});
-            nextAdoptRequestId += 1;
-            const requestId = nextAdoptRequestId;
-            return new Promise<AdoptServerResult>((resolve) => {
-                pendingAdopts.set(requestId, resolve);
-                let sent = false;
-                try {
-                    sent = bridge.send({type: "adopt-server", requestId, ...(adoptOptions?.force === true ? {force: true} : {})});
-                } catch (error) {
-                    pendingAdopts.delete(requestId);
-                    browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending adopt-server to the shell failed", error});
-                    resolve({ok: false, code: "failed", detail: "send-failed"});
-                    return;
-                }
-                if (!sent) {
-                    pendingAdopts.delete(requestId);
-                    resolve({ok: false, code: "failed", detail: "no-desktop-bridge"});
-                }
-            });
-        }},
+        }, onLink: (listener) => linkInbox.subscribe(listener), ...(inDesktop ? {
+            serverOwned: () => serverOwnership?.owned ?? null,
+            onServerOwned: (listener: (owned: boolean) => void) => {
+                ownedListeners.add(listener);
+                return () => ownedListeners.delete(listener);
+            },
+            serverOwnership: () => serverOwnership,
+            onServerOwnership: (listener: (info: ServerOwnershipInfo) => void) => {
+                ownershipListeners.add(listener);
+                return () => ownershipListeners.delete(listener);
+            },
+            adoptServer: (adoptOptions?: {readonly force?: boolean; readonly expectedRunId?: string}): Promise<AdoptServerResult> => {
+                nextAdoptRequestId += 1;
+                const requestId = nextAdoptRequestId;
+                return new Promise<AdoptServerResult>((resolve) => {
+                    const cancelTimer = systemClock.schedule(() => {
+                        if (!pendingAdopts.delete(requestId)) return;
+                        browserWindow.record({
+                            level: "warn",
+                            event: "browser-host.desktop.adopt-timeout",
+                            message: "Timed out waiting for adopt-server-result from the desktop shell",
+                        });
+                        resolve({ok: false, code: "failed", detail: "bridge-timeout"});
+                    }, ADOPT_BRIDGE_TIMEOUT_MS);
+                    pendingAdopts.set(requestId, {resolve, cancelTimer});
+                    let sent = false;
+                    try {
+                        sent = bridge.send({
+                            type: "adopt-server",
+                            requestId,
+                            ...(adoptOptions?.force === true ? {force: true} : {}),
+                            ...(adoptOptions?.expectedRunId === undefined ? {} : {expectedRunId: adoptOptions.expectedRunId}),
+                        });
+                    } catch (error) {
+                        pendingAdopts.delete(requestId);
+                        cancelTimer();
+                        browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending adopt-server to the shell failed", error});
+                        resolve({ok: false, code: "failed", detail: "send-failed"});
+                        return;
+                    }
+                    if (!sent) {
+                        pendingAdopts.delete(requestId);
+                        cancelTimer();
+                        resolve({ok: false, code: "failed", detail: "no-desktop-bridge"});
+                    }
+                });
+            },
+        } : {})},
         page: window,
         console,
         navigation,

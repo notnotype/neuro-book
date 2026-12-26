@@ -26,7 +26,7 @@
  * 等任一页面窗口报就绪。不变量：链接只经“派发给一个已就绪的窗口”出壳，从不导航已有窗口。
  */
 
-import type {CloseAnswer, CloseLastWindow, CloseReason, UpdateHint} from "../shared/desktop-bridge";
+import type {CloseAnswer, CloseLastWindow, CloseReason, ServerOwnershipInfo, UpdateHint} from "../shared/desktop-bridge";
 import {RESUME_PATH} from "../shared/resume-path";
 
 import {at} from "./deadline";
@@ -58,7 +58,7 @@ export interface WindowPort {
     /** 把壳的一条一次性通知交给这个窗口的页面（`{type: "terminal-command-failed"}` 事件）。 */
     sendNotice(id: WindowId, notice: ShellNotice): void;
     /** 把当前服务端是否归桌面壳自有托管通知给页面（`{type: "server-ownership"}` 事件）。 */
-    sendServerOwnership?(id: WindowId, owned: boolean): void;
+    sendServerOwnership?(id: WindowId, owned: boolean, info?: ServerOwnershipInfo): void;
 }
 
 /** 壳自己要告诉用户的一条一次性通知（不属于更新提示）：目前只有“没能把 nbook 放上 PATH”（desktop-shell 输出 41）。 */
@@ -68,11 +68,16 @@ export interface ShellNotice {
     readonly directory: string;
 }
 
+export interface QuitContext {
+    /** 末窗以 `external-server` 询问并选“一并停止服务”时，发起该次询问那一刻绑定的外部实例 `runId`（旧版无 `runId` 时为 null）。 */
+    readonly externalTargetRunId?: string | null;
+}
+
 export interface WindowCoordinatorOptions {
     readonly port: WindowPort;
     readonly clock: DeadlineClock;
     /** 最后一次关闭被同意（或强制关闭了最后一个窗口）：壳进入停止中。与 `commitClose` 在同一个同步段里调用。 */
-    readonly onQuit: () => void;
+    readonly onQuit: (context?: QuitContext) => void;
     /** 窗口都关完了（`closed` 之后），且不留在后台、不是停止中关完的。 */
     readonly onAllClosed: () => void;
     /** 设置“关掉最后一个窗口时”此刻的值（壳从页面交来的值里取）；判断原因时现读。 */
@@ -100,6 +105,7 @@ export const ACK_MS = 3_000;
 interface Ask {
     readonly generation: number;
     readonly reason: CloseReason;
+    readonly targetRunId: string | null;
     acked: boolean;
     cancelTimer: () => void;
 }
@@ -133,6 +139,7 @@ export class WindowCoordinator {
     #ownsServer = false;
     /** 当前连接的是不是仍在运行的外部同版本服务端（例如 `nbook start`）；自有服务端崩溃后选“稍后”放弃时为假。 */
     #externalServer = false;
+    #ownership: ServerOwnershipInfo = {owned: false, mode: "abandoned", targetRunId: null};
     #serverUrl: string | null = null;
     #stopping = false;
     /** 进行中的最后一次关闭（以 `quit` 询问的那个窗口）。 */
@@ -233,17 +240,32 @@ export class WindowCoordinator {
     }
 
     /** 服务端就绪：启动页的窗口都转为产品窗口。`owned` 说明服务端是不是壳自己拉起的。 */
-    serverReady(url: string, owned: boolean): void {
+    serverReady(url: string, owned: boolean, externalRunId: string | null = null): void {
         this.#serverUrl = url;
         this.#ownsServer = owned;
         this.#externalServer = !owned;
+        this.#ownership = owned
+            ? {owned: true, mode: "owned", targetRunId: null}
+            : {owned: false, mode: "external", targetRunId: externalRunId};
         for (const [id, state] of this.#windows) {
             if (state.kind === "startup" && !state.closing) {
                 state.kind = "page";
                 // 启动期间转交来的再开的启动页不 resume：只有开它时没有别的窗口的那一个进上次的作品。
                 this.#options.port.load(id, pageUrl(url, state.resume));
             } else if (state.kind === "page" && state.ready && !state.closing) {
-                this.#options.port.sendServerOwnership?.(id, owned);
+                this.#options.port.sendServerOwnership?.(id, owned, this.#ownership);
+            }
+        }
+    }
+
+    /** 外部同版本服务端在附着期间换代或刷新后更新目标 `runId`，通知已就绪的产品窗口。 */
+    updateExternalTarget(targetRunId: string | null): void {
+        if (this.#ownsServer || !this.#externalServer) return;
+        if (this.#ownership.targetRunId === targetRunId && this.#ownership.mode === "external") return;
+        this.#ownership = {owned: false, mode: "external", targetRunId};
+        for (const [id, state] of this.#windows) {
+            if (state.kind === "page" && state.ready && !state.closing) {
+                this.#options.port.sendServerOwnership?.(id, false, this.#ownership);
             }
         }
     }
@@ -253,9 +275,10 @@ export class WindowCoordinator {
         this.#serverUrl = url;
         this.#ownsServer = true;
         this.#externalServer = false;
+        this.#ownership = {owned: true, mode: "owned", targetRunId: null};
         for (const [id, state] of this.#windows) {
             if (state.kind === "page" && state.ready && !state.closing) {
-                this.#options.port.sendServerOwnership?.(id, true);
+                this.#options.port.sendServerOwnership?.(id, true, this.#ownership);
             }
         }
     }
@@ -264,9 +287,10 @@ export class WindowCoordinator {
     serverAbandoned(): void {
         this.#ownsServer = false;
         this.#externalServer = false;
+        this.#ownership = {owned: false, mode: "abandoned", targetRunId: null};
         for (const [id, state] of this.#windows) {
             if (state.kind === "page" && state.ready && !state.closing) {
-                this.#options.port.sendServerOwnership?.(id, false);
+                this.#options.port.sendServerOwnership?.(id, false, this.#ownership);
             }
         }
         if (this.#windows.size === 0 && !this.#stopping) this.#options.onAllClosed();
@@ -373,8 +397,18 @@ export class WindowCoordinator {
             return;
         }
         if (ask.reason === "external-server") {
-            // 用户选“仅关闭窗口”（allow）时只关窗退壳、保留外部服务；选“一并停止服务”（allow-and-stop-server）时进入停止中一并停外部服务。
-            this.#commit(id, answer === "allow-and-stop-server");
+            const currentReason = this.#reasonFor(id);
+            if (currentReason !== "external-server") {
+                // 询问期间归属已改变（例如已完成“切换为桌面托管”转为自有服务端）：按新的关窗语义重新核查在跑的工作，不拿旧“仅关窗”答复直接停新服务。
+                if (currentReason === "quit" || (answer === "allow-and-stop-server" && this.#ownsServer)) {
+                    this.#ask(id, state, "quit");
+                    return;
+                }
+                this.#commit(id, false);
+                return;
+            }
+            // 用户选“仅关闭窗口”（allow）时只关窗退壳、保留外部服务；选“一并停止服务”（allow-and-stop-server）时进入停止中一并停被确认的那一代外部服务。
+            this.#commit(id, answer === "allow-and-stop-server", {externalTargetRunId: ask.targetRunId});
             return;
         }
         const currentReason = this.#reasonFor(id);
@@ -447,7 +481,7 @@ export class WindowCoordinator {
         const state = this.#windows.get(id);
         if (state === undefined || state.kind !== "page" || state.closing) return;
         state.ready = true;
-        if (this.#serverUrl !== null) this.#options.port.sendServerOwnership?.(id, this.#ownsServer);
+        if (this.#serverUrl !== null) this.#options.port.sendServerOwnership?.(id, this.#ownsServer, this.#ownership);
         this.#flushLink(id);
         if (this.#pendingNotice !== null) {
             const notice = this.#pendingNotice;
@@ -516,12 +550,12 @@ export class WindowCoordinator {
     }
 
     /** 进入停止中（`onQuit` 只调一次）。 */
-    #quit(): void {
+    #quit(context?: QuitContext): void {
         if (this.#stopping) return;
         this.#stopping = true;
         this.#pendingNotice = null;
         this.#dropLink("stopping");
-        this.#options.onQuit();
+        this.#options.onQuit(context);
     }
 
     /** 丢掉挂起的链接并记一条（只记原因与长度，不记链接）；没有挂起的什么都不做。 */
@@ -570,7 +604,8 @@ export class WindowCoordinator {
 
     #ask(id: WindowId, state: WindowState, reason: CloseReason): void {
         this.#generation += 1;
-        const ask: Ask = {generation: this.#generation, reason, acked: false, cancelTimer: () => undefined};
+        const targetRunId = reason === "external-server" ? this.#ownership.targetRunId : null;
+        const ask: Ask = {generation: this.#generation, reason, targetRunId, acked: false, cancelTimer: () => undefined};
         state.ask = ask;
         if (reason === "quit" || reason === "external-server") this.#lastClose = id;
         this.#options.port.askPage(id, ask.generation, reason);
@@ -604,13 +639,13 @@ export class WindowCoordinator {
         if (notifyPage) this.#options.port.endAsk(id, ask.generation);
     }
 
-    #commit(id: WindowId, quit: boolean): void {
+    #commit(id: WindowId, quit: boolean, quitContext?: QuitContext): void {
         const state = this.#windows.get(id);
         if (state === undefined) return;
         state.closing = true;
         state.ready = false;
         if (this.#hintHolder === id) this.#handOverHint(id);
-        if (quit) this.#quit();
+        if (quit) this.#quit(quitContext);
         this.#options.port.commitClose(id);
     }
 
