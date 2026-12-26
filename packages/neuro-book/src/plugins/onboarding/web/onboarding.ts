@@ -169,12 +169,19 @@ export interface OnboardingView {
 
 export interface Onboarding {
     readonly view: ComputedRef<OnboardingView>;
-    /** 命令“打开新手引导”：不看记录；已开着时什么也不做。 */
+    /** 命令“打开新手引导”：不看记录，回到第一步；已开着时什么也不做。 */
     show(): void;
+    /** 接着上次收起的那一步打开；已开着时什么也不做。 */
+    resume(): void;
     next(): void;
     back(): void;
-    /** 跳过引导、Esc：关掉并写记录。 */
+    /** 跳过引导：关掉并写记录，以后不再自己出现。 */
     close(): void;
+    /**
+     * Esc：先收起来，不写记录，下次打开应用还会出现。Esc 是随手一按，不能替用户决定永远不看。交回“以后还会不会自己出现”：
+     * 已经看过、由命令重开的引导按 Esc 就是关掉，为假。
+     */
+    postpone(): boolean;
     /** 收尾步的“开始写作”：写桌面与遥测，成功才关。 */
     finish(): void;
     change(change: OnboardingChange): void;
@@ -323,11 +330,14 @@ export function createOnboarding(options: OnboardingOptions): Onboarding {
         state.message = null;
         if (keyOf(state.step) === "finish") void desktop?.loadPlaces();
     };
-    const closeNow = (): void => {
+    const hide = (): void => {
         state.open = false;
         state.dismissed = true;
         state.message = null;
         settleClosed();
+    };
+    const closeNow = (): void => {
+        hide();
         void store.actions.remember(new Date(options.now()).toISOString()).then((result) => {
             // 别的窗口先写了也算成功：commit 遇到冲突会在新快照上重放，结果仍是 saved。
             if (result !== "failed" && result !== "unknown") return;
@@ -391,9 +401,21 @@ export function createOnboarding(options: OnboardingOptions): Onboarding {
             state.step -= 1;
             state.message = null;
         },
+        resume() {
+            if (state.open) return;
+            const step = state.step;
+            open(false);
+            state.step = step;
+            if (keyOf(step) === "finish") void desktop?.loadPlaces();
+        },
         close() {
             if (!state.open) return;
             closeNow();
+        },
+        postpone() {
+            if (!state.open) return false;
+            hide();
+            return seen.value.base?.status === "missing";
         },
         finish() {
             if (state.open && !state.committing) void finishNow();

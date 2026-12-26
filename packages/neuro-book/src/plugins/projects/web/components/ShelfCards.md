@@ -12,7 +12,7 @@
 - 网格是 `listbox`（有作品时）：左右方向键移动选中，上下按当前列数跳一行，Home、End 到两端，Enter 打开选中的作品，Delete 请求移出书架；聚焦时没有选中就选第一部。
 - “新建作品”占位是列表框的最后一个选项（不是一部作品，`aria-selected` 总为 false）：方向键或 End 走到它时只高亮它、不改 `activeId`，Enter 发 `create`，Delete 不起作用；点它发 `create`。
 - 点卡片选中并打开（`BookCard` 的 `pick`、`open`）；卡片上的“更多”另发事件。
-- 空书架的卡是按钮，发 `create`、`create-sample`、`add-existing`；样书正在装入（`sampleBusy`）时那张停用并写“正在装入…”。
+- 空书架的卡是按钮，发 `create`、`create-sample`、`add-existing`；卡片下面居中一个“新手引导”，发 `guide`；样书正在装入（`sampleBusy`）时那张停用并写“正在装入…”。
 
 ## 数据
 
@@ -38,10 +38,11 @@ type Emits = {
     create: [];
     "create-sample": [];
     "add-existing": [];
+    guide: [];
 };
 ```
 
-根节点带 `data-shelf-cards`；有作品时末尾占位带 `data-shelf-create-card`；空书架时根节点另带 `data-shelf-empty`，两张卡带 `data-shelf-create`、`data-shelf-add`。没有插槽与 expose。
+根节点带 `data-shelf-cards`；有作品时末尾占位带 `data-shelf-create-card`；空书架时根节点另带 `data-shelf-empty`，两张卡带 `data-shelf-create`、`data-shelf-add`，“新手引导”带 `data-shelf-guide`。没有插槽与 expose。
 
 ## 隐藏通道理由
 

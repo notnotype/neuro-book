@@ -61,6 +61,8 @@ const emit = defineEmits<{
     (event: "add-existing"): void;
     /** 空书架的“体验样书”：一键装入示例书并打开。 */
     (event: "create-sample"): void;
+    /** 空书架下面的“新手引导”。 */
+    (event: "guide"): void;
     (event: "retry"): void;
     /** 点了右上角的齿轮：宿主打开设置窗口。 */
     (event: "open-settings"): void;
@@ -197,6 +199,7 @@ defineExpose({focusShelf, focusOpening});
                         @create="emit('create')"
                         @add-existing="emit('add-existing')"
                         @create-sample="emit('create-sample')"
+                        @guide="emit('guide')"
                     />
                     <ShelfList
                         v-else
@@ -344,8 +347,11 @@ defineExpose({focusShelf, focusOpening});
     width: var(--space-2);
 }
 
+/* 按选中项的字长：英文的“Recently Edited”比中文长，定宽会截断。 */
 .bookshelf-page__sort {
-    width: 128px;
+    flex: none;
+    width: max-content;
+    min-width: 128px;
 }
 
 .bookshelf-page__error {

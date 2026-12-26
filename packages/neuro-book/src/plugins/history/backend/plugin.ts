@@ -12,6 +12,8 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
 import {LEDGER_POINT, workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
+import {dialectTable, MARKDOWN_DIALECTS_POINT} from "nbook/plugins/markdown/shared/contracts";
+import type {DialectDeclaration} from "nbook/plugins/markdown/shared/contracts";
 import {currentProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -41,11 +43,16 @@ export const historyProjectPlugin: PluginDefinition = {
                         methods: {
                             changes: (_input, call) => call.ok({available: false, groups: []}),
                             latest: (_input, call) => call.ok({available: false, groups: []}),
+                            versions: (_input, call) => call.ok({available: false, versions: []}),
+                            version: (_input, call) => call.fail("history-unavailable", {detail: opened.detail}),
+                            restore: (_input, call) => call.fail("history-unavailable", {detail: opened.detail}),
                             revert: (_input, call) => call.fail("history-unavailable", {detail: opened.detail}),
                         },
                     }))],
                 };
             }
+            // 字数的口径同状态栏与书架：插件声明的方言标签也算进去。
+            const dialects = dialectTable(context.declarations.list<DialectDeclaration>(MARKDOWN_DIALECTS_POINT));
             const reverter = new Reverter(opened.history, files);
             // 停止时先等在途的撤回结束（它们还要登记撤回），再关账本、放锁。
             context.scope.register({kind: "history-ledger", label: `${descriptor.id} ledger`, value: opened, release: async (value) => {
@@ -58,6 +65,22 @@ export const historyProjectPlugin: PluginDefinition = {
                     methods: {
                         changes: async ({selector}, call) => call.ok(await reverter.changes(selector)),
                         latest: async ({path}, call) => call.ok(await reverter.latest(path)),
+                        versions: async ({path}, call) => call.ok(await reverter.versions(path, dialects)),
+                        version: async ({path, ref}, call) => {
+                            const found = ref === null ? await reverter.current(path) : await reverter.version(path, ref);
+                            if (found.ok) return call.ok({text: found.text});
+                            return found.code === "not-found" ? call.fail("not-found", {}) : call.fail("content-missing", {});
+                        },
+                        restore: async ({path, ref}, call) => {
+                            const restored = await reverter.restore(path, ref);
+                            if (restored.ok) return call.ok({status: restored.status});
+                            switch (restored.code) {
+                                case "failed": return call.fail("failed", {code: restored.reason});
+                                case "conflict": return call.fail("conflict", {});
+                                case "content-missing": return call.fail("content-missing", {});
+                                case "not-found": return call.fail("not-found", {});
+                            }
+                        },
                         revert: async ({entries}, call) => {
                             const reverted = await reverter.revert(entries);
                             return reverted.ok ? call.ok(reverted.value) : call.fail("not-found", {ids: reverted.ids});

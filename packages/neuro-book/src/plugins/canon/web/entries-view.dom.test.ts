@@ -384,6 +384,34 @@ describe("设定视图", () => {
         expect(stored.value.object).toMatchObject({type: "物品", folder: "物品", parent: starId, init: {name: "魔杖", data: {panel: {type: "nbook.canon.panel", enabled: true}}}});
     });
 
+    it("同一种类里已有同名的条目（输出 4）：没等提示就按新建也先停下；“打开它”去看那一个；再按一次才建", async () => {
+        const {other, state, opened, view} = await setup();
+        const ids = await publish(other.canon, [person("星瑕", {type: "人物"})]);
+        const existing = Object.values(ids)[0]!;
+        view();
+        const dialog = (): Element | null => document.body.querySelector("[data-new-entry]")?.closest("[role='dialog']") ?? null;
+        const button = (label: string): HTMLButtonElement | undefined => [...(dialog()?.querySelectorAll("button") ?? [])].find((item) => item.textContent?.trim() === label);
+        startNewEntry(state, null);
+        await waitUntil("对话框", () => dialog() !== null);
+        state.creating.value = {...state.creating.value!, name: "星瑕", kind: "人物"};
+        await waitUntil("“新建”可用", () => button("新建")?.disabled === false);
+        button("新建")!.click();
+        await waitUntil("停在提示上", () => dialog()?.querySelector("[data-same-name]")?.textContent?.includes("人物里已经有“星瑕”") === true && button("仍然新建")?.disabled === false);
+        expect(opened).toEqual([]);
+
+        dialog()!.querySelector<HTMLElement>("[data-same-name-open]")!.click();
+        await waitUntil("打开已有的那一个", () => opened.length === 1 && dialog() === null);
+        expect(opened).toEqual([existing]);
+
+        startNewEntry(state, null);
+        await waitUntil("对话框", () => dialog() !== null);
+        state.creating.value = {...state.creating.value!, name: "星瑕", kind: "人物"};
+        await waitUntil("提示", () => button("仍然新建")?.disabled === false);
+        button("仍然新建")!.click();
+        await waitUntil("建出第二个", () => opened.length === 2);
+        expect(opened[1]).not.toBe(existing);
+    });
+
     it("空作品里点“新建人物”：种类是人物，勾上人物与形象两个模块；新建以后条目上启用的是这两个模块", async () => {
         const {opened, view, other} = await setup();
         const wrapper = view();

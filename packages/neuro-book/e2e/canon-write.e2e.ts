@@ -20,7 +20,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {newAgentSession} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
-import {selectTab} from "./support/entry-page";
+import {selectTab, tabNames} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
 // 作者界面在 1280 宽时编辑区不到 640 像素，条目页落到窄版。
@@ -159,7 +159,7 @@ const sourceNormalized = (page: Page) => sourceText(page).evaluate((element) => 
 async function editStarFlaw(page: Page): Promise<void> {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await focusRich(page);
     await page.keyboard.press("Control+End");
@@ -188,9 +188,9 @@ test("作者从空作品起步：空状态里新建人物，条目页上改性�
 
     // 新建人物带人物与形象两个模块，先看“全部模块”（author-ui 输出 4、9、37）；切到人物分页，性格未知，点它在原处就地改（输出 51）。
     // 人物固定 5 个核心分页（人物/关系/目标/知道什么/经历），再接其余模块分页（形象/文字）；空作品没有剧情变更，情节不出。
-    await expect(entryPage(page).getByRole("tab")).toHaveText([/^全部模块/u, /^人物/u, /^关系/u, /^目标/u, /^知道什么/u, /^经历/u, /^形象/u, /^文字/u]);
+    await expect.poll(() => tabNames(entryPage(page))).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字"]);
     await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText("全部模块");
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await entryPage(page).locator("[data-edit=\"character.性格\"]").click();
     const bar = page.locator("[data-field-editor=\"character.性格\"]");
     await bar.getByRole("textbox").fill("银白长发");
@@ -200,7 +200,7 @@ test("作者从空作品起步：空状态里新建人物，条目页上改性�
     await bar.getByRole("button", {name: "保存"}).click();
     await expect(fieldValue(page, "character.性格")).toHaveText("银白长发");
 
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await expect(entryPage(page).locator("[data-text-empty]")).toHaveText("写点什么…");
     await entryPage(page).getByRole("button", {name: "开始写"}).click();
     // 进来缺省是富文本、一个空的输入框；还没写字时标签没有未保存的圆点（author-ui 输出 39、48）。
@@ -266,7 +266,7 @@ test("作者从空作品起步：空状态里新建人物，条目页上改性�
 test("主文字的稿（验收 16）：加一段，刷新以后标签带圆点、直接在编辑里、改的字还在；提交成一条修订、主文字是一块，从提示还原", async ({page}) => {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await expect(richInput(page)).toHaveCount(1);
     // 空作品没有章、也没有计划：“在看”不出，编辑期间也就没有要锁的（有章时见本文件最后一条）。
@@ -309,7 +309,7 @@ test("进编辑不改版面（author-ui 输出 39、48）：没有预览栏，�
     const widths = [1440, 1680, 1920];
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await expect(entryPage(page).locator("[data-entry-text]")).toBeVisible();
     // 分页条是不是排成一行看第一、第二个分页的相对位置；内容列看分页内容的宽度。
     const layout = async () => {
@@ -360,7 +360,7 @@ test("进编辑不改版面（author-ui 输出 39、48）：没有预览栏，�
 test("模式切换（author-ui 输出 39、48）：切到源文字再切回内容不变；源文字里写坏一个标签，切回富文本被拦下、写原因，输入框下面写第几行，改好以后切得回去", async ({page}) => {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await expect(modeSwitch(page)).toHaveAttribute("data-text-mode", "rich");
     await focusRich(page);
@@ -427,7 +427,7 @@ test("模式切换（author-ui 输出 39、48）：切到源文字再切回内�
 test("状态行（author-ui 输出 32、39）：切换模式时右区的放弃与提交不动；390 宽时状态行是两行，第一行状态与放弃、提交，第二行左区", async ({page}) => {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await focusRich(page);
     await page.keyboard.press("Control+End");
@@ -595,7 +595,7 @@ test("条件小块（author-ui 输出 48）：用 { 插一个条件，点它改�
 test("键盘（author-ui 输出 30、48）：光标在取值小块前面按右方向键选中它，Enter 开浮层，Escape 关上、焦点回到编辑区、小块仍选中", async ({page}) => {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await focusRich(page);
     // 最后一段是“她的样子是”加取值小块加“。”：到段首，右移五个字停在小块前面。
@@ -673,7 +673,7 @@ test("{ 与 @（author-ui 输出 48）：{ 弹字段列表，打字筛到一个�
 test("别处也改了主文字（验收 16）：另一个窗口先提交，这边提交时出对照；选“现在的”就照别处的那一版", async ({page, browser}) => {
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await focusRich(page);
     await page.keyboard.press("Control+End");
@@ -686,7 +686,7 @@ test("别处也改了主文字（验收 16）：另一个窗口先提交，这�
     try {
         await open(other);
         await openEntry(other, "人物", "星瑕");
-        await selectTab(entryPage(other).getByRole("tab", {name: "文字"}));
+        await selectTab(entryPage(other), "文字");
         await entryPage(other).getByRole("button", {name: "编辑", exact: true}).click();
         await focusRich(other);
         await other.keyboard.press("Control+End");
@@ -715,7 +715,7 @@ test("编辑器加载不了时（workbench/editor 输出 69）：输入框退回
     await page.route("**/assets/editor.all-*.js", (route) => route.abort());
     await open(page);
     await openEntry(page, "人物", "星瑕");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     // 缺省进富文本（不用 Monaco）；源文字模式才用代码输入框，它加载不了时退回普通文本框。
     await expect(richInput(page)).toHaveCount(1);
@@ -769,9 +769,9 @@ test("Agent 用 canon_write 建条目：批准后树里有它、读得到初值�
     await row(page, "雾崎").click();
     await expect(activeTabLabel(page)).toHaveText("雾崎");
     // 主文字在“文字”里（author-ui 输出 9）。
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await expect(entryPage(page).locator("[data-entry-text]")).toContainText("星瑕的对头");
-    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
+    await selectTab(entryPage(page), "人物");
     await expect(fieldValue(page, "character.性格")).toHaveText("一身黑衣");
 
     // 雾崎的页开着：Agent 再建一个条目，页上另出一行 Agent 提示；从提示还原，那个条目没了。
@@ -833,7 +833,7 @@ test("Agent 用 eval 的对象 canon 批量改（agent-tools 验收 4）：一�
     await row(page, "代码乙").click();
     await expect(activeTabLabel(page)).toHaveText("代码乙");
     await expect(entryPage(page)).toContainText("代码乙同学");
-    await selectTab(entryPage(page).getByRole("tab", {name: "数值"}));
+    await selectTab(entryPage(page), "数值");
     // 数值模块的 `data-edit` 在“改”按钮上，值与它在同一行。
     await expect(fieldValue(page, "panel.魔力").locator("..")).toContainText("200");
 
@@ -856,7 +856,7 @@ test("稿开始的那一章被删以后刷新（输出 46）：页面照常读�
     await openEntry(page, "人物", "星瑕");
     const position = entryPage(page).locator("[data-view-point]");
     await expect(position).toContainText("第 1 章末尾");
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     await focusRich(page);
     await page.keyboard.press("Control+End");

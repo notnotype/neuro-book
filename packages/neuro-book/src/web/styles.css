@@ -65,6 +65,27 @@
 }
 
 /*
+ * 换主题与明暗时的整页渐变（docs/specs/theme/system.md 运行时流程第 6 条）。浏览器缺省让旧画面淡出、新画面同时淡入，
+ * 新画面还没画好时只剩半透明的旧画面，整屏露出黑底。所以旧画面一直不透明地垫在下面，只有新画面淡入：中间色和缺省一样，
+ * 新画面晚到也只是多看一会儿旧画面。磨砂窗口的画面本来就半透明，垫着的旧画面会透出来，仍用浏览器的缺省。
+ */
+html:not([data-window-backdrop])::view-transition-old(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+html:not([data-window-backdrop])::view-transition-new(root) {
+    animation: nb-theme-fade-in 250ms ease both;
+    mix-blend-mode: normal;
+}
+
+@keyframes nb-theme-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/*
  * 设置窗口左栏的色块与范围切换里的两张小封面（plugins/settings/web/components/SettingsPlaceTile.vue、SettingsScopeCover.vue）。
  * 它们靠颜色认，不随配色主题变；暗色里整体压暗一点，免得比正文还亮。
  */
@@ -196,6 +217,11 @@ html:has(.nb-workbench-page) {
  *   （对话框与遮罩、菜单、提示、浮动窗口、命令面板）一律 no-drag，值会被后代继承。模态开着时整个窗口因此不能拖。通知在页面根里
  *   自己 fixed 定位，在右下角，碰不到标题栏。
  */
+/* 侧面板（SidePanel）从工作台的标题栏下面开始：搜索、菜单与右侧栏的开关在面板开着时照样看得见、点得到。桌面窗口另有外框，见下面。 */
+html:has([data-workbench-titlebar]) {
+    --nb-side-panel-inset-top: 44px;
+}
+
 html[data-desktop-frame] {
     --nb-window-frame-height: 36px;
     /* 工作台的标题栏比别的页面高（docs/specs/ui/workbench-shell.md 输出 50），见下一条。 */

@@ -144,6 +144,17 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         expect(problemCode(task)).toBe("number-without-basis");
     });
 
+    test("名字空着：新建与改名只有空白都拒收、世界不变；改名去掉首尾空白", () => {
+        const base = world();
+        for (const op of [
+            {op: "set", at: {entry: "e1", path: "entry.name"}, value: "  　"},
+            {op: "create", id: "tmp:blank", entry: {name: " ", kind: "人物"}},
+        ] satisfies EntryOp[]) expect(problemCode(editEntries(base, batch([op]), "t"))).toBe("name-empty");
+        expect(base.version).toBe(2);
+        const done = ok(editEntries(base, batch([{op: "set", at: {entry: "e1", path: "entry.name"}, value: " 夜王 "}]), "t"));
+        expect(done.world.data.entries.get("e1")!.init.name).toBe("夜王");
+    });
+
     test("剧情变化：这一批的字段操作合成一条变更，落在读取位置；章首写下的值在它之后读得回", () => {
         const base = world();
         const done = ok(editEntries(base, batch([

@@ -40,13 +40,16 @@ const props = withDefaults(defineProps<{
     disconnected?: boolean;
     /** 改章与卷的入口；没有时目录只读：没有新建、菜单里只有打开、不能拖。 */
     editor?: ChaptersEditor | null;
+    /** 章的右键菜单里有“版本历史”；点了发 `versions`。 */
+    versions?: boolean;
     /** 面板头给的位置；没有时头画在自己里面。 */
     headSlots?: Pick<ViewHeadSlots, "title" | "end"> | null;
-}>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, editor: null, headSlots: null});
+}>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, editor: null, versions: false, headSlots: null});
 
 const emit = defineEmits<{
     (event: "open", chapter: string): void;
     (event: "open-aside", chapter: string): void;
+    (event: "versions", chapter: string): void;
     /** 改动没有做成：标题与原因，由宿主发通知。起名与删除的原因写在输入框下、确认框里，不经这里。 */
     (event: "refused", title: string, message: string): void;
     (event: "update:collapsed", value: string[]): void;
@@ -154,6 +157,7 @@ const editing = useOutlineEdit({
     focusTree,
     reveal: (id) => reveal(id),
     open: (chapter, aside) => (aside ? emit("open-aside", chapter) : emit("open", chapter)),
+    versions: () => (props.versions ? (chapter) => emit("versions", chapter) : null),
     refused: (title, message) => emit("refused", title, message),
 });
 const {edit, deleteOpen, deleteDialog, confirmDelete} = editing;

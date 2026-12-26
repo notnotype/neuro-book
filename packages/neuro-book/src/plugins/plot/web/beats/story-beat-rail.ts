@@ -13,6 +13,7 @@
 import {formatBeatRange, type BeatIndex, type BeatTimes, type BeatWorldView} from "./story-beat-model";
 import {rowBoxOf, type BeatLayout, type RulerSegment} from "./story-beat-graph";
 import {PROBLEM_COUNTED, type FindProblem} from "./story-beat-find";
+import {bt} from "./beat-text";
 
 /** 没有时间的书每多少列一组（与侧栏大纲的分组一样多，作者在两处看到的段对得上）。 */
 export const RAIL_GROUP_COLUMNS = 20;
@@ -122,7 +123,7 @@ export function railBase(
             const seg = segOfCol.get(c);
             const cur = groups.at(-1);
             if (seg && (!cur || cur.key !== seg.key)) groups.push({key: seg.key, title: seg.label, c0: c, c1: c});
-            else if (!cur) groups.push({key: "head", title: "开头", c0: c, c1: c});
+            else if (!cur) groups.push({key: "head", title: bt("start"), c0: c, c1: c});
             else cur.c1 = c;
         }
     } else {
@@ -190,7 +191,7 @@ export function railBase(
         if (!b.opening) continue;
         const at = beatAt.get(b.id);
         if (at === undefined) continue;
-        ticks.push({key: `open:${b.id}`, at, label: "开端", priority: 0, opening: true});
+        ticks.push({key: `open:${b.id}`, at, label: bt("opening"), priority: 0, opening: true});
     }
     return {start, len, beatAt, placedAt, segments, ticks, hasTime, anchor};
 }
@@ -227,9 +228,9 @@ export function railWindow(idx: BeatIndex, base: RailBase, w0: number, w1: numbe
     if (!a || !b) return {from, to, label: ""};
     if (!base.hasTime) {
         const mid = segmentAt(base.segments, (from + to) / 2) ?? a;
-        return {from, to, label: `「${mid.title}」一带`};
+        return {from, to, label: bt("around", {title: mid.title})};
     }
-    if (a === b || a.lo === null || b.hi === null) return {from, to, label: a === b ? a.title : `${a.title} 到 ${b.title}`};
+    if (a === b || a.lo === null || b.hi === null) return {from, to, label: a === b ? a.title : bt("to3", {title: a.title, title2: b.title})};
     let lo = Number.POSITIVE_INFINITY;
     let hi = Number.NEGATIVE_INFINITY;
     for (let i = base.segments.indexOf(a); i <= base.segments.indexOf(b); i += 1) {
@@ -238,7 +239,7 @@ export function railWindow(idx: BeatIndex, base: RailBase, w0: number, w1: numbe
         if (s.hi !== null) hi = Math.max(hi, s.hi);
     }
     const label = Number.isFinite(lo) && Number.isFinite(hi) ? formatBeatRange(idx, lo, hi, base.anchor, false).ruler : "";
-    return {from, to, label: label || `${a.title} 到 ${b.title}`};
+    return {from, to, label: label || bt("to3", {title: a.title, title2: b.title})};
 }
 
 /** 一类标记：每拍一个位置。 */

@@ -39,6 +39,7 @@ import {defaultPosition} from "./positions";
 import {defaultComponents, ENTRY_KINDS, hiddenEntryKinds, kindPresets} from "../shared/entry-kinds";
 import type {EntryKind} from "../shared/entry-kinds";
 import {useCanonText} from "./text";
+import {useSameName} from "./same-name";
 import {writeBlocked} from "./writable";
 import {useWorldRead} from "./use-reads";
 import {unboundView, viewContextProp, viewVisible} from "./view-visible";
@@ -349,11 +350,21 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 : {ok: false as const, reason: port.t(failureText(found.failure).text)})));
             const parentFind = useEntryFind(() => finder);
             const sameAsFind = useEntryFind(() => finder);
+            const sameName = useSameName({
+                call: create?.call ?? (async () => ({ok: false, failure: {code: "world-unavailable"}}) as never),
+                position: () => position.value,
+                name: () => (create === undefined ? null : state.creating.value?.name ?? null),
+                kind: () => state.creating.value?.kind ?? "",
+            });
             const confirm = async (): Promise<void> => {
                 const draft = state.creating.value;
                 if (create === undefined || draft === null || saving.value) return;
                 saving.value = true;
                 error.value = "";
+                if (!await sameName.confirm()) {
+                    saving.value = false;
+                    return;
+                }
                 // 选了出场的章：先按那一章开头现在的换算取点（`chapterStartPoint`）。
                 const point = draft.appears === null ? undefined : await chapterStartPoint(create.call, draft.appears);
                 if (point !== undefined && !point.ok) {
@@ -524,6 +535,11 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     chapters: chapters.value?.data?.items ?? [],
                     saving: saving.value,
                     error: error.value,
+                    sameName: sameName.found.value,
+                    onOpenSame: (id: string) => {
+                        state.creating.value = null;
+                        openEntry(id);
+                    },
                     "onUpdate:draft": (draft: NewEntryDraft) => {
                         state.creating.value = draft;
                     },

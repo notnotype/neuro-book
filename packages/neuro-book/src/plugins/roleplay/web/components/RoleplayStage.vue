@@ -3,10 +3,11 @@ import {Button, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {coverUrl} from "../../shared/contracts";
-import type {GameView, StageNode} from "../../shared/contracts";
+import type {CardCleaned, GameView, StageNode} from "../../shared/contracts";
 import {sealOf} from "../prose";
 import {useRoleplayText} from "../text";
 import CheckCard from "./CheckCard.vue";
+import CleanedMark from "./CleanedMark.vue";
 import StageComposer from "./StageComposer.vue";
 import StageProse from "./StageProse.vue";
 import StageTurn from "./StageTurn.vue";
@@ -30,7 +31,9 @@ const props = withDefaults(defineProps<{
     problem?: string;
     /** 别的插件贡献的界面；这里只画放在舞台底部的。 */
     widgets?: readonly StageWidget[];
-}>(), {widgets: () => [], earlier: 0, streaming: "", sending: false, failure: "", problem: ""});
+    /** 取这张卡清理掉了什么。 */
+    cleaned?: () => Promise<CardCleaned | null>;
+}>(), {cleaned: async () => null, widgets: () => [], earlier: 0, streaming: "", sending: false, failure: "", problem: ""});
 
 const emit = defineEmits<{
     (e: "update:compose", value: string): void;
@@ -73,8 +76,8 @@ function rollCheck(): void {
 }
 const words = computed(() => active.value.flatMap((row) => row.words));
 const last = computed(() => props.nodes.at(-1) ?? null);
-/** 末尾是玩家的话，没有人在写：上次没有得到回复。 */
-const unanswered = computed(() => !held.value && last.value !== null && (last.value.kind === "user" || last.value.kind === "director"));
+/** 末尾是玩家的话，没有人在写：上次没有得到回复。没有模型时执笔台已经说明了原因，再试也没有用。 */
+const unanswered = computed(() => props.problem === "" && !held.value && last.value !== null && (last.value.kind === "user" || last.value.kind === "director"));
 const speakerOf = (node: StageNode): string => (node.kind === "user" ? props.game.player.name : props.game.card.name);
 
 const FOLLOW_PX = 80;
@@ -146,7 +149,7 @@ onBeforeUnmount(() => observer?.disconnect());
                     <h1 class="rp-title__name">{{ game.card.name }}</h1>
                     <div class="rp-title__meta">
                         <span>{{ game.name }}</span>
-                        <span v-if="game.card.removed > 0">{{ text("stage.cleaned", {count: game.card.removed}) }}</span>
+                        <span v-if="game.card.removed > 0"><CleanedMark :count="game.card.removed" :load="cleaned" /></span>
                         <span data-rp-experimental>{{ text("common.experimental") }}</span>
                         <button type="button" class="rp-title__change nb-ui-focus-ring" data-rp-change-card @click="emit('shelf')">{{ text("stage.changeCard") }}</button>
                     </div>
@@ -207,6 +210,7 @@ onBeforeUnmount(() => observer?.disconnect());
                 :waiting="waiting"
                 :sending="sending"
                 :problem="problem"
+                :local-dice="!game.rules.off.includes('dice')"
                 @update:model-value="(value: string) => emit('update:compose', value)"
                 @update:as="(value: 'user' | 'director') => emit('update:as', value)"
                 @send="emit('send')"

@@ -206,6 +206,13 @@ const methods = {
         effect: "read",
         errors,
     },
+    /** 一个条目现在被用在多少处（project.md 的 `usage`）：删除的确认框用。带视图令牌一律拒（数目会透露还没讲到的事）。 */
+    usage: {
+        input: Type.Object({entry: Type.String(), view: View}),
+        output: Out,
+        effect: "read",
+        errors,
+    },
     changes: {
         input: Type.Object({
             filter: Type.Optional(Type.Object({
@@ -503,6 +510,8 @@ export interface CanonOutputs {
     readonly entries: Page<EntriesItem> & ReadStamp & {readonly position: ReadPosition; readonly total: number; readonly types?: Readonly<Record<string, {readonly type: string; readonly label: string; readonly fields: readonly FieldDeclaration[]}>>};
     /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
     readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
+    /** 下级条目数、指向它的别的条目数、写到它的剧情变更数。 */
+    readonly usage: ReadStamp & {readonly children: number; readonly entries: number; readonly changes: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */
     readonly changes: Page<{
         readonly change: StoryChange;

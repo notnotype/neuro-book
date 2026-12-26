@@ -29,6 +29,7 @@ import {
     type PerspectiveLinkKind,
     type Telling,
 } from "./story-beat-model";
+import {beatLocale, bt} from "./beat-text";
 
 // ---------------------------------------------------------------------------
 // 章与卷：显示哪些、怎么分组与编号
@@ -74,6 +75,12 @@ export function cnNumber(n: number): string {
     return `${tens === 1 ? "" : CN[tens]}十${ones === 0 ? "" : CN[ones]}`;
 }
 
+/** 卷名：中文写“第三卷”，别的语言写阿拉伯数字。 */
+function volumeLabel(n: number): string {
+    const numeral = beatLocale().startsWith("zh") ? cnNumber(n) : String(n);
+    return bt("volume2", {numeral});
+}
+
 /**
  * 章与卷按显示的先后重新编号：章的 order 从 1 起连续、名字写“第 N 章”；卷的 order 从 1 起、名字写“第 N 卷”。不显示的那一章、那一卷
  * （order 为 0）不动。`volumeOrder` 给了时按它排卷（调卷的次序），`chapterOrder` 给了时按它排章（调章的次序，已经带上换了的卷）。
@@ -82,7 +89,7 @@ function renumber(state: BeatState, volumeOrder?: readonly string[], chapterOrde
     const shownVols = state.volumes.filter(isShownVolume);
     const volSeq = volumeOrder ?? shownVols.sort((a, b) => a.order - b.order).map((v) => v.id);
     const volRank = new Map(volSeq.map((id, i) => [id, i + 1]));
-    const volumes = state.volumes.map((v) => (volRank.has(v.id) ? {...v, order: volRank.get(v.id)!, label: `第${cnNumber(volRank.get(v.id)!)}卷`} : v));
+    const volumes = state.volumes.map((v) => (volRank.has(v.id) ? {...v, order: volRank.get(v.id)!, label: volumeLabel(volRank.get(v.id)!)} : v));
     const tmp = {...state, volumes};
     let seq: string[];
     if (chapterOrder) seq = [...chapterOrder];
@@ -90,7 +97,7 @@ function renumber(state: BeatState, volumeOrder?: readonly string[], chapterOrde
     const rank = new Map(seq.map((id, i) => [id, i + 1]));
     const chapters = state.chapters.map((c) => {
         const n = rank.get(c.id);
-        return n === undefined ? c : {...c, order: n, label: `第 ${n} 章`, shortLabel: `${n} 章`};
+        return n === undefined ? c : {...c, order: n, label: bt("chapter", {value: n}), shortLabel: bt("chapters", {count: n})};
     });
     return {...tmp, chapters};
 }
@@ -185,7 +192,7 @@ function readKey(idx: BeatIndex, t: Telling): number {
 }
 
 function chapterName(idx: BeatIndex, chapterId: string): string {
-    return idx.chapterById.get(chapterId)?.label ?? "那一章";
+    return idx.chapterById.get(chapterId)?.label ?? bt("thatChapter");
 }
 
 /** 讲述插在哪：哪一章、哪一次讲述前面（null 是章末）。 */
@@ -199,7 +206,7 @@ export type TellMutation = BeatMutation & {readonly tellingIds?: readonly string
 
 function checkChapter(idx: BeatIndex, chapterId: string): string | null {
     const c = idx.chapterById.get(chapterId);
-    if (!c || !isShownChapter(c)) return "没有这一章";
+    if (!c || !isShownChapter(c)) return bt("thereIsNoSuchChapter");
     return null;
 }
 
@@ -247,9 +254,9 @@ function placeOnFirstTelling(state: BeatState, beatId: string, tellingId: string
         anchorText = blocker?.text ?? "";
         side = isCause ? "after" : "before";
     }
-    if (!res.ok) return {state, note: `，先后没排上：${res.reason}`, touched: []};
+    if (!res.ok) return {state, note: bt("itsOrderWasntSet", {reason: res.reason}), touched: []};
     const placedAt = buildBeatIndex(res.state).beatById.get(beatId);
-    const note = side === "first" ? "，排成了这条线上的第一拍" : `，先后排在「${anchorText}」${side === "after" ? "之后" : "之前"}`;
+    const note = side === "first" ? bt("itIsNowTheFirstBeat") : bt("placed", {anchorText, value: side === "after" ? bt("after2") : bt("before")});
     return {state: res.state, note: placedAt?.at === null ? "" : note, touched: res.touched};
 }
 
@@ -275,14 +282,14 @@ export interface NewTelling {
  */
 export function addTellings(state: BeatState, items: readonly NewTelling[], at: TellAt): TellMutation {
     const idx = buildBeatIndex(state);
-    if (items.length === 0) return {ok: false, state, reason: "没有要讲的拍"};
+    if (items.length === 0) return {ok: false, state, reason: bt("thereAreNoBeatsToTell")};
     const bad = checkChapter(idx, at.chapterId);
     if (bad) return {ok: false, state, reason: bad};
     for (const it of items) {
         const b = idx.beatById.get(it.beatId);
-        if (!b) return {ok: false, state, reason: "拍不在了"};
-        if (!isBeatVisibleIn(idx, b, b.worldId)) return {ok: false, state, reason: `「${b.text}」是拍板后没选中的候选`};
-        if (it.perspectiveId && it.perspectiveId !== "" && !idx.perspectiveById.has(it.perspectiveId)) return {ok: false, state, reason: "没有这个视角"};
+        if (!b) return {ok: false, state, reason: bt("theBeatNoLongerExists")};
+        if (!isBeatVisibleIn(idx, b, b.worldId)) return {ok: false, state, reason: bt("isAnOptionThatWasntChosen", {text: b.text})};
+        if (it.perspectiveId && it.perspectiveId !== "" && !idx.perspectiveById.has(it.perspectiveId)) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
     }
     const seq = chapterTellings(state, at.chapterId);
     let pos = at.beforeId === null ? seq.length : seq.findIndex((t) => t.id === at.beforeId);
@@ -318,7 +325,7 @@ export function addTellings(state: BeatState, items: readonly NewTelling[], at: 
     const where = chapterName(idx, at.chapterId);
     const firstBeat = idx.beatById.get(items[0]!.beatId)!;
     const retold = tellingsOf(idx, items[0]!.beatId).length > 0;
-    const message = items.length === 1 ? (retold ? `「${firstBeat.text}」在${where}再讲一次` : `「${firstBeat.text}」讲进了${where}${note}`) : `${items.length} 拍讲进了${where}`;
+    const message = items.length === 1 ? (retold ? bt("toldAgainIn", {text: firstBeat.text, where}) : bt("toldIn", {text: firstBeat.text, where, note})) : bt("beatsToldIn", {n: items.length, where});
     return {ok: true, state: next, message, touched: [...touched], tellingIds: block.map((t) => t.id)};
 }
 
@@ -336,19 +343,19 @@ export function moveTellings(
     const idx = buildBeatIndex(state);
     const ids = new Set(tellingIds);
     const moving = state.tellings.filter((t) => ids.has(t.id)).sort((a, b) => readKey(idx, a) - readKey(idx, b));
-    if (moving.length === 0 || moving.length !== ids.size) return {ok: false, state, reason: "讲述不在了"};
+    if (moving.length === 0 || moving.length !== ids.size) return {ok: false, state, reason: bt("theTellingNoLongerExists")};
     const bad = checkChapter(idx, at.chapterId);
     if (bad) return {ok: false, state, reason: bad};
     // plot.chapter-arrange 输出 13 / 验收 3：来源是正文的讲述不能跨章挪，落点直接写原因、松手不写
     if (moving.some((t) => (t.source === "chapter" || t.written) && t.chapterId !== at.chapterId)) {
-        return {ok: false, state, reason: "已写进正文，只能在本章里挪"};
+        return {ok: false, state, reason: bt("alreadyWrittenInTheProseIt")};
     }
     const nextPov = opts?.perspectiveId;
-    if (nextPov !== undefined && nextPov !== "" && !idx.perspectiveById.has(nextPov)) return {ok: false, state, reason: "没有这个视角"};
+    if (nextPov !== undefined && nextPov !== "" && !idx.perspectiveById.has(nextPov)) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
     const changingPov = nextPov !== undefined && moving.some((t) => t.perspectiveId !== nextPov);
     let beforeId = at.beforeId;
     if (beforeId !== null && ids.has(beforeId)) {
-        if (!changingPov) return {ok: false, state, reason: "就在这里"};
+        if (!changingPov) return {ok: false, state, reason: bt("alreadyHere")};
         const curSeq = chapterTellings(state, at.chapterId);
         const lastMovedPos = curSeq.reduce((acc, t, i) => (ids.has(t.id) ? i : acc), -1);
         beforeId = curSeq.slice(lastMovedPos + 1).find((t) => !ids.has(t.id))?.id ?? null;
@@ -359,17 +366,17 @@ export function moveTellings(
     for (const ch of touchedChapters) seqs.set(ch, removeBlock(idx, chapterTellings(state, ch), ids));
     seqs.set(at.chapterId, insertBlock(idx, seqs.get(at.chapterId)!, block, beforeId));
     const next = withSequences(state, seqs);
-    if (sameTellings(state, next, touchedChapters)) return {ok: false, state, reason: "和原来一样"};
+    if (sameTellings(state, next, touchedChapters)) return {ok: false, state, reason: bt("sameAsBefore")};
     const fromOther = moving.some((t) => t.chapterId !== at.chapterId);
-    const what = moving.length === 1 ? `「${idx.beatById.get(moving[0]!.beatId)?.text ?? ""}」` : `${moving.length} 段讲述`;
-    const povName = nextPov ? (idx.perspectiveById.get(nextPov)?.name ?? nextPov) : "未设视角";
+    const what = moving.length === 1 ? bt("quoted", {value: idx.beatById.get(moving[0]!.beatId)?.text ?? ""}) : bt("tellings", {count: moving.length});
+    const povName = nextPov ? (idx.perspectiveById.get(nextPov)?.name ?? nextPov) : bt("noPov");
     const message = changingPov
         ? fromOther
-            ? `${what}挪到了${chapterName(idx, at.chapterId)}，视角改成了「${povName}」`
-            : `${what}改成了「${povName}」视角`
+            ? bt("movedToPovChangedTo", {what, chapterName: chapterName(idx, at.chapterId), povName})
+            : bt("povChangedTo", {what, povName})
         : fromOther
-          ? `${what}挪到了${chapterName(idx, at.chapterId)}`
-          : `${what}在${chapterName(idx, at.chapterId)}里换了次序`;
+          ? bt("movedTo", {what, chapterName: chapterName(idx, at.chapterId)})
+          : bt("reorderedIn", {what, chapterName: chapterName(idx, at.chapterId)});
     return {
         ok: true,
         state: next,
@@ -394,7 +401,7 @@ export function retellTellings(
     const idx = buildBeatIndex(state);
     const set = new Set(tellingIds);
     const src = state.tellings.filter((t) => set.has(t.id)).sort((a, b) => readKey(idx, a) - readKey(idx, b));
-    if (src.length === 0 || src.length !== set.size) return {ok: false, state, reason: "讲述不在了"};
+    if (src.length === 0 || src.length !== set.size) return {ok: false, state, reason: bt("theTellingNoLongerExists")};
     const res = addTellings(
         state,
         src.map((t, i) => ({
@@ -407,8 +414,8 @@ export function retellTellings(
         at,
     );
     if (!res.ok) return res;
-    const what = src.length === 1 ? `「${idx.beatById.get(src[0]!.beatId)?.text ?? ""}」` : `${src.length} 拍`;
-    return {...res, message: `${what}在${chapterName(idx, at.chapterId)}再讲一次`};
+    const what = src.length === 1 ? bt("quoted", {value: idx.beatById.get(src[0]!.beatId)?.text ?? ""}) : bt("beats", {count: src.length});
+    return {...res, message: bt("toldAgainIn2", {what, chapterName: chapterName(idx, at.chapterId)})};
 }
 
 /**
@@ -419,10 +426,10 @@ export function removeTellings(state: BeatState, tellingIds: readonly string[]):
     const idx = buildBeatIndex(state);
     const ids = new Set(tellingIds);
     const gone = state.tellings.filter((t) => ids.has(t.id));
-    if (gone.length === 0 || gone.length !== ids.size) return {ok: false, state, reason: "讲述不在了"};
+    if (gone.length === 0 || gone.length !== ids.size) return {ok: false, state, reason: bt("theTellingNoLongerExists")};
     // plot.chapter-arrange 输出 13：生效正文讲述拖回侧栏时直接拒收
     if (gone.some((t) => t.writtenEffective === true || (t.written && !t.lostReason))) {
-        return {ok: false, state, reason: "已写进正文，只能在本章里挪"};
+        return {ok: false, state, reason: bt("alreadyWrittenInTheProseIt")};
     }
     const chapters = new Set(gone.map((t) => t.chapterId));
     const seqs = new Map<string, Telling[]>();
@@ -430,15 +437,15 @@ export function removeTellings(state: BeatState, tellingIds: readonly string[]):
     const next = withSequences(state, seqs);
     const beats = [...new Set(gone.map((t) => t.beatId))];
     const back = beats.filter((b) => !next.tellings.some((t) => t.beatId === b));
-    const what = gone.length === 1 ? `「${idx.beatById.get(gone[0]!.beatId)?.text ?? ""}」` : `${gone.length} 段讲述`;
-    const tail = back.length === 0 ? "" : back.length === beats.length && beats.length === 1 ? "，回到了还没讲的拍" : `，${back.length} 拍回到了还没讲的拍`;
-    return {ok: true, state: next, message: `${what}不讲了${tail}`, touched: beats, tellingIds: []};
+    const what = gone.length === 1 ? bt("quoted", {value: idx.beatById.get(gone[0]!.beatId)?.text ?? ""}) : bt("tellings", {count: gone.length});
+    const tail = back.length === 0 ? "" : back.length === beats.length && beats.length === 1 ? bt("backToUntoldBeats") : bt("beatsAreUntoldAgain", {n: back.length});
+    return {ok: true, state: next, message: bt("noLongerTold", {what, tail}), touched: beats, tellingIds: []};
 }
 
 function patchTellings(state: BeatState, tellingIds: readonly string[], patch: (t: Telling) => Telling, message: string): TellMutation {
     const ids = new Set(tellingIds);
     const hit = state.tellings.filter((t) => ids.has(t.id));
-    if (hit.length === 0 || hit.length !== ids.size) return {ok: false, state, reason: "讲述不在了"};
+    if (hit.length === 0 || hit.length !== ids.size) return {ok: false, state, reason: bt("theTellingNoLongerExists")};
     let changed = false;
     const tellings = state.tellings.map((t) => {
         if (!ids.has(t.id)) return t;
@@ -446,20 +453,20 @@ function patchTellings(state: BeatState, tellingIds: readonly string[], patch: (
         if (n.written !== t.written || n.breakBefore !== t.breakBefore || n.perspectiveId !== t.perspectiveId) changed = true;
         return n;
     });
-    if (!changed) return {ok: false, state, reason: "和原来一样"};
+    if (!changed) return {ok: false, state, reason: bt("sameAsBefore")};
     return {ok: true, state: {...state, tellings}, message, touched: [...new Set(hit.map((t) => t.beatId))], tellingIds: [...ids]};
 }
 
 /** 写没写（一张卡时整张卡一起改）。拒绝：讲述不在了；和原来一样。 */
 export function setTellingWritten(state: BeatState, tellingIds: readonly string[], written: boolean): TellMutation {
-    return patchTellings(state, tellingIds, (t) => ({...t, written}), written ? "改成了已写" : "改成了未写");
+    return patchTellings(state, tellingIds, (t) => ({...t, written}), written ? bt("markedAsWritten") : bt("markedAsUnwritten"));
 }
 
 /** 这几次讲述的视角。拒绝：没有这个视角；讲述不在了；和原来一样。 */
 export function setTellingPerspective(state: BeatState, tellingIds: readonly string[], perspectiveId: string): TellMutation {
     const p = state.perspectives.find((x) => x.id === perspectiveId);
-    if (!p) return {ok: false, state, reason: "没有这个视角"};
-    return patchTellings(state, tellingIds, (t) => ({...t, perspectiveId}), `视角改成了「${p.name}」`);
+    if (!p) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
+    return patchTellings(state, tellingIds, (t) => ({...t, perspectiveId}), bt("povChangedTo2", {name: p.name}));
 }
 
 /**
@@ -468,9 +475,9 @@ export function setTellingPerspective(state: BeatState, tellingIds: readonly str
  */
 export function setBreakBefore(state: BeatState, tellingId: string, on: boolean): TellMutation {
     const t = state.tellings.find((x) => x.id === tellingId);
-    if (!t) return {ok: false, state, reason: "讲述不在了"};
-    if (chapterTellings(state, t.chapterId)[0]?.id === tellingId) return {ok: false, state, reason: "章首本来就是新的一段"};
-    const res = patchTellings(state, [tellingId], (x) => ({...x, breakBefore: on}), on ? "加了分场" : "去掉了分场");
+    if (!t) return {ok: false, state, reason: bt("theTellingNoLongerExists")};
+    if (chapterTellings(state, t.chapterId)[0]?.id === tellingId) return {ok: false, state, reason: bt("theStartOfAChapterIs")};
+    const res = patchTellings(state, [tellingId], (x) => ({...x, breakBefore: on}), on ? bt("sceneBreakAdded") : bt("sceneBreakRemoved"));
     return res;
 }
 
@@ -500,11 +507,11 @@ export type ChapterMutation = BeatMutation & {readonly chapterId?: string; reado
 export function addChapter(state: BeatState, input: {readonly volumeId: string | null; readonly beforeChapterId?: string | null; readonly title?: string; readonly id?: string}): ChapterMutation {
     const idx = buildBeatIndex(state);
     const volumeId = input.volumeId ?? "";
-    if (input.volumeId !== null && !idx.volumeById.has(input.volumeId)) return {ok: false, state, reason: "没有这一卷"};
+    if (input.volumeId !== null && !idx.volumeById.has(input.volumeId)) return {ok: false, state, reason: bt("thereIsNoSuchVolume")};
     const before = input.beforeChapterId ? idx.chapterById.get(input.beforeChapterId) : undefined;
-    if (input.beforeChapterId && (!before || before.volumeId !== volumeId)) return {ok: false, state, reason: "那一章不在这一卷里"};
+    if (input.beforeChapterId && (!before || before.volumeId !== volumeId)) return {ok: false, state, reason: bt("thatChapterIsNotInThis")};
     const id = input.id ?? freshChapterId(state);
-    if (idx.chapterById.has(id)) return {ok: false, state, reason: "这个 id 已经有了"};
+    if (idx.chapterById.has(id)) return {ok: false, state, reason: bt("thisIdAlreadyExists")};
     const chapter: BeatChapter = {id, volumeId, order: 1, label: "", shortLabel: "", title: (input.title ?? "").trim()};
     const seq = chapterSeq(state);
     let pos: number;
@@ -522,16 +529,16 @@ export function addChapter(state: BeatState, input: {readonly volumeId: string |
     const nextSeq = [...seq.slice(0, pos), id, ...seq.slice(pos)];
     const next = renumber({...state, chapters: [...state.chapters, chapter]}, undefined, nextSeq);
     const made = next.chapters.find((c) => c.id === id)!;
-    return {ok: true, state: next, message: `建了${made.label}`, touched: [], chapterId: id};
+    return {ok: true, state: next, message: bt("created", {label: made.label}), touched: [], chapterId: id};
 }
 
 /** 改章名（标题；“第 N 章”是编号，不改）。拒绝：没有这一章；和原来一样。 */
 export function renameChapter(state: BeatState, chapterId: string, title: string): ChapterMutation {
     const c = state.chapters.find((x) => x.id === chapterId);
-    if (!c || !isShownChapter(c)) return {ok: false, state, reason: "没有这一章"};
+    if (!c || !isShownChapter(c)) return {ok: false, state, reason: bt("thereIsNoSuchChapter")};
     const t = title.trim();
-    if (t === c.title) return {ok: false, state, reason: "和原来一样"};
-    return {ok: true, state: {...state, chapters: state.chapters.map((x) => (x.id === chapterId ? {...x, title: t} : x))}, message: t ? `${c.label}改名「${t}」` : `${c.label}去掉了标题`, touched: [], chapterId};
+    if (t === c.title) return {ok: false, state, reason: bt("sameAsBefore")};
+    return {ok: true, state: {...state, chapters: state.chapters.map((x) => (x.id === chapterId ? {...x, title: t} : x))}, message: t ? bt("renamedTo", {label: c.label, t}) : bt("titleRemoved", {label: c.label}), touched: [], chapterId};
 }
 
 /**
@@ -541,12 +548,12 @@ export function renameChapter(state: BeatState, chapterId: string, title: string
 export function moveChapter(state: BeatState, chapterId: string, to: {readonly volumeId: string | null; readonly beforeChapterId: string | null}): ChapterMutation {
     const idx = buildBeatIndex(state);
     const c = idx.chapterById.get(chapterId);
-    if (!c || !isShownChapter(c)) return {ok: false, state, reason: "没有这一章"};
+    if (!c || !isShownChapter(c)) return {ok: false, state, reason: bt("thereIsNoSuchChapter")};
     const volumeId = to.volumeId ?? "";
-    if (to.volumeId !== null && !idx.volumeById.has(to.volumeId)) return {ok: false, state, reason: "没有这一卷"};
-    if (to.beforeChapterId === chapterId) return {ok: false, state, reason: "就在这里"};
+    if (to.volumeId !== null && !idx.volumeById.has(to.volumeId)) return {ok: false, state, reason: bt("thereIsNoSuchVolume")};
+    if (to.beforeChapterId === chapterId) return {ok: false, state, reason: bt("alreadyHere")};
     const before = to.beforeChapterId ? idx.chapterById.get(to.beforeChapterId) : undefined;
-    if (to.beforeChapterId && (!before || before.volumeId !== volumeId)) return {ok: false, state, reason: "那一章不在这一卷里"};
+    if (to.beforeChapterId && (!before || before.volumeId !== volumeId)) return {ok: false, state, reason: bt("thatChapterIsNotInThis")};
     const moved = {...state, chapters: state.chapters.map((x) => (x.id === chapterId ? {...x, volumeId} : x))};
     const seq = chapterSeq(state).filter((id) => id !== chapterId);
     let pos: number;
@@ -564,9 +571,9 @@ export function moveChapter(state: BeatState, chapterId: string, to: {readonly v
     const next = renumber(moved, undefined, nextSeq);
     const was = c.label;
     const now = next.chapters.find((x) => x.id === chapterId)!;
-    if (now.order === c.order && now.volumeId === c.volumeId) return {ok: false, state, reason: "和原来一样"};
+    if (now.order === c.order && now.volumeId === c.volumeId) return {ok: false, state, reason: bt("sameAsBefore")};
     const vol = idx.volumeById.get(volumeId);
-    return {ok: true, state: next, message: now.volumeId !== c.volumeId ? `${was}挪进了「${vol?.title || vol?.label || "不分卷"}」，现在是${now.label}` : `${was}挪成了${now.label}`, touched: [], chapterId};
+    return {ok: true, state: next, message: now.volumeId !== c.volumeId ? bt("movedIntoAndIsNow", {was, value: vol?.title || vol?.label || bt("noVolume"), label: now.label}) : bt("isNow", {was, label: now.label}), touched: [], chapterId};
 }
 
 /**
@@ -576,14 +583,14 @@ export function moveChapter(state: BeatState, chapterId: string, to: {readonly v
 export function deleteChapter(state: BeatState, chapterId: string): ChapterMutation {
     const idx = buildBeatIndex(state);
     const c = idx.chapterById.get(chapterId);
-    if (!c || !isShownChapter(c)) return {ok: false, state, reason: "没有这一章"};
+    if (!c || !isShownChapter(c)) return {ok: false, state, reason: bt("thereIsNoSuchChapter")};
     const here = chapterTellings(state, chapterId);
     const written = here.filter((t) => t.written).length;
-    if (written > 0) return {ok: false, state, reason: `${c.label}有 ${written} 段已经写进正文：先挪走或改成未写`};
+    if (written > 0) return {ok: false, state, reason: bt("hasWrittenTellingsMoveThemOr", {label: c.label, written})};
     const rest = state.tellings.filter((t) => t.chapterId !== chapterId);
     const back = [...new Set(here.map((t) => t.beatId))].filter((b) => !rest.some((t) => t.beatId === b));
     const next = renumber({...state, chapters: state.chapters.filter((x) => x.id !== chapterId), tellings: rest});
-    return {ok: true, state: next, message: back.length > 0 ? `删了${c.label}，${back.length} 拍回到了还没讲的拍` : `删了${c.label}`, touched: back};
+    return {ok: true, state: next, message: back.length > 0 ? bt("deletedBeatsAreUntoldAgain", {label: c.label, n: back.length}) : bt("deleted", {label: c.label}), touched: back};
 }
 
 function freshVolumeId(state: BeatState): string {
@@ -596,47 +603,47 @@ function freshVolumeId(state: BeatState): string {
 /** 新建一卷：放在 `beforeVolumeId` 前面（null 是最后）。新卷里没有章（界面上给“新的一章”）。拒绝：没有那一卷。 */
 export function addVolume(state: BeatState, input: {readonly beforeVolumeId?: string | null; readonly title?: string; readonly id?: string}): ChapterMutation {
     const vols = state.volumes.filter(isShownVolume).sort((a, b) => a.order - b.order).map((v) => v.id);
-    if (input.beforeVolumeId && !vols.includes(input.beforeVolumeId)) return {ok: false, state, reason: "没有那一卷"};
+    if (input.beforeVolumeId && !vols.includes(input.beforeVolumeId)) return {ok: false, state, reason: bt("thereIsNoSuchVolume2")};
     const id = input.id ?? freshVolumeId(state);
     const volume: BeatVolume = {id, order: 1, label: "", title: (input.title ?? "").trim()};
     const pos = input.beforeVolumeId ? vols.indexOf(input.beforeVolumeId) : vols.length;
     const next = renumber({...state, volumes: [...state.volumes, volume]}, [...vols.slice(0, pos), id, ...vols.slice(pos)]);
-    return {ok: true, state: next, message: `建了${next.volumes.find((v) => v.id === id)!.label}`, touched: [], volumeId: id};
+    return {ok: true, state: next, message: bt("created", {label: next.volumes.find((v) => v.id === id)!.label}), touched: [], volumeId: id};
 }
 
 /** 改卷名（标题）。拒绝：没有这一卷；和原来一样。 */
 export function renameVolume(state: BeatState, volumeId: string, title: string): ChapterMutation {
     const v = state.volumes.find((x) => x.id === volumeId);
-    if (!v || !isShownVolume(v)) return {ok: false, state, reason: "没有这一卷"};
+    if (!v || !isShownVolume(v)) return {ok: false, state, reason: bt("thereIsNoSuchVolume")};
     const t = title.trim();
-    if (t === v.title) return {ok: false, state, reason: "和原来一样"};
-    return {ok: true, state: {...state, volumes: state.volumes.map((x) => (x.id === volumeId ? {...x, title: t} : x))}, message: t ? `${v.label}改名「${t}」` : `${v.label}去掉了标题`, touched: [], volumeId};
+    if (t === v.title) return {ok: false, state, reason: bt("sameAsBefore")};
+    return {ok: true, state: {...state, volumes: state.volumes.map((x) => (x.id === volumeId ? {...x, title: t} : x))}, message: t ? bt("renamedTo", {label: v.label, t}) : bt("titleRemoved", {label: v.label}), touched: [], volumeId};
 }
 
 /** 调卷的次序：挪到 `beforeVolumeId` 前面（null 是最后），卷里的章跟着走。拒绝：没有这一卷；和原来一样。 */
 export function moveVolume(state: BeatState, volumeId: string, beforeVolumeId: string | null): ChapterMutation {
     const vols = state.volumes.filter(isShownVolume).sort((a, b) => a.order - b.order).map((v) => v.id);
-    if (!vols.includes(volumeId)) return {ok: false, state, reason: "没有这一卷"};
-    if (beforeVolumeId === volumeId) return {ok: false, state, reason: "就在这里"};
-    if (beforeVolumeId && !vols.includes(beforeVolumeId)) return {ok: false, state, reason: "没有那一卷"};
+    if (!vols.includes(volumeId)) return {ok: false, state, reason: bt("thereIsNoSuchVolume")};
+    if (beforeVolumeId === volumeId) return {ok: false, state, reason: bt("alreadyHere")};
+    if (beforeVolumeId && !vols.includes(beforeVolumeId)) return {ok: false, state, reason: bt("thereIsNoSuchVolume2")};
     const rest = vols.filter((id) => id !== volumeId);
     const pos = beforeVolumeId ? rest.indexOf(beforeVolumeId) : rest.length;
     const nextVols = [...rest.slice(0, pos), volumeId, ...rest.slice(pos)];
-    if (nextVols.join() === vols.join()) return {ok: false, state, reason: "和原来一样"};
+    if (nextVols.join() === vols.join()) return {ok: false, state, reason: bt("sameAsBefore")};
     const v = state.volumes.find((x) => x.id === volumeId)!;
     const reVol = renumber(state, nextVols);
     const next = renumber(reVol);
-    return {ok: true, state: next, message: `${v.label}挪成了${next.volumes.find((x) => x.id === volumeId)!.label}`, touched: [], volumeId};
+    return {ok: true, state: next, message: bt("isNow", {was: v.label, label: next.volumes.find((x) => x.id === volumeId)!.label}), touched: [], volumeId};
 }
 
 /** 删一卷：只删空的卷（卷里还有章时拒绝，先把章挪走或删掉）。 */
 export function deleteVolume(state: BeatState, volumeId: string): ChapterMutation {
     const v = state.volumes.find((x) => x.id === volumeId);
-    if (!v || !isShownVolume(v)) return {ok: false, state, reason: "没有这一卷"};
+    if (!v || !isShownVolume(v)) return {ok: false, state, reason: bt("thereIsNoSuchVolume")};
     const n = state.chapters.filter((c) => c.volumeId === volumeId && isShownChapter(c)).length;
-    if (n > 0) return {ok: false, state, reason: `${v.label}里还有 ${n} 章：先把章挪走或删掉`};
+    if (n > 0) return {ok: false, state, reason: bt("stillHasChaptersMoveOrDelete", {label: v.label, n})};
     const next = renumber({...state, volumes: state.volumes.filter((x) => x.id !== volumeId)});
-    return {ok: true, state: next, message: `删了${v.label}`, touched: [], volumeId};
+    return {ok: true, state: next, message: bt("deleted", {label: v.label}), touched: [], volumeId};
 }
 
 // ---------------------------------------------------------------------------
@@ -688,10 +695,10 @@ function renumberPerspectives(list: readonly BeatPerspective[]): BeatPerspective
 
 function checkPerspectiveChapters(idx: BeatIndex, startChapterId: string | null | undefined, retiredChapterId: string | null | undefined): string | null {
     const sc = startChapterId ? idx.chapterById.get(startChapterId) : undefined;
-    if (startChapterId && (!sc || !isShownChapter(sc))) return "起始章不在了";
+    if (startChapterId && (!sc || !isShownChapter(sc))) return bt("theStartChapterNoLongerExists");
     const rc = retiredChapterId ? idx.chapterById.get(retiredChapterId) : undefined;
-    if (retiredChapterId && (!rc || !isShownChapter(rc))) return "退役章不在了";
-    if (sc && rc && rc.order < sc.order) return "退役章不能早于起始章";
+    if (retiredChapterId && (!rc || !isShownChapter(rc))) return bt("theRetirementChapterNoLongerExists");
+    if (sc && rc && rc.order < sc.order) return bt("theRetirementChapterCantBeBefore");
     return null;
 }
 
@@ -702,14 +709,14 @@ function checkPerspectiveChapters(idx: BeatIndex, startChapterId: string | null 
 export function addPerspective(state: BeatState, input: PerspectiveInput): PerspectiveMutation {
     const idx = buildBeatIndex(state);
     const name = input.name.trim();
-    if (!name) return {ok: false, state, reason: "视角名字不能为空"};
-    if (state.perspectives.some((p) => p.name === name)) return {ok: false, state, reason: `已有叫「${name}」的视角`};
+    if (!name) return {ok: false, state, reason: bt("aPovNeedsAName")};
+    if (state.perspectives.some((p) => p.name === name)) return {ok: false, state, reason: bt("aPovNamedAlreadyExists", {name})};
     const badCh = checkPerspectiveChapters(idx, input.startChapterId, input.retiredChapterId);
     if (badCh) return {ok: false, state, reason: badCh};
     const id = input.id ?? freshPerspectiveId(state);
-    if (idx.perspectiveById.has(id)) return {ok: false, state, reason: "这个视角 id 已经有了"};
+    if (idx.perspectiveById.has(id)) return {ok: false, state, reason: bt("thisPovIdAlreadyExists")};
     const ordered = sortedPerspectives(state);
-    if (input.beforePerspectiveId && !ordered.some((p) => p.id === input.beforePerspectiveId)) return {ok: false, state, reason: "没有那个视角"};
+    if (input.beforePerspectiveId && !ordered.some((p) => p.id === input.beforePerspectiveId)) return {ok: false, state, reason: bt("thereIsNoSuchPov2")};
     const linkTarget = (input.linkTarget ?? "").trim();
     const pov: BeatPerspective = {
         id,
@@ -723,17 +730,17 @@ export function addPerspective(state: BeatState, input: PerspectiveInput): Persp
     };
     const pos = input.beforePerspectiveId ? ordered.findIndex((p) => p.id === input.beforePerspectiveId) : ordered.length;
     const nextList = renumberPerspectives([...ordered.slice(0, pos), pov, ...ordered.slice(pos)]);
-    return {ok: true, state: {...state, perspectives: nextList}, message: `新建了视角「${name}」`, touched: [], perspectiveId: id};
+    return {ok: true, state: {...state, perspectives: nextList}, message: bt("povCreated", {name}), touched: [], perspectiveId: id};
 }
 
 /** 改一个视角的名字、色槽或可选字段（关联类型/对象、起始/退役章）。拒绝：视角不在了；名字空或重名；章不合法；和原来一样。 */
 export function updatePerspective(state: BeatState, perspectiveId: string, patch: PerspectivePatch): PerspectiveMutation {
     const idx = buildBeatIndex(state);
     const cur = idx.perspectiveById.get(perspectiveId);
-    if (!cur) return {ok: false, state, reason: "没有这个视角"};
+    if (!cur) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
     const nextName = patch.name !== undefined ? patch.name.trim() : cur.name;
-    if (!nextName) return {ok: false, state, reason: "视角名字不能为空"};
-    if (state.perspectives.some((p) => p.id !== perspectiveId && p.name === nextName)) return {ok: false, state, reason: `已有叫「${nextName}」的视角`};
+    if (!nextName) return {ok: false, state, reason: bt("aPovNeedsAName")};
+    if (state.perspectives.some((p) => p.id !== perspectiveId && p.name === nextName)) return {ok: false, state, reason: bt("aPovNamedAlreadyExists", {name: nextName})};
     const nextHue = patch.hue !== undefined ? patch.hue.trim() || cur.hue : cur.hue;
     const nextKind = patch.linkKind !== undefined ? patch.linkKind : cur.linkKind;
     const nextTarget = patch.linkTarget !== undefined ? patch.linkTarget.trim() : (cur.linkTarget ?? "");
@@ -748,7 +755,7 @@ export function updatePerspective(state: BeatState, perspectiveId: string, patch
         nextTarget === (cur.linkTarget ?? "") &&
         nextStart === (cur.startChapterId ?? null) &&
         nextRetire === (cur.retiredChapterId ?? null);
-    if (unchanged) return {ok: false, state, reason: "和原来一样"};
+    if (unchanged) return {ok: false, state, reason: bt("sameAsBefore")};
     const updated: BeatPerspective = {
         id: cur.id,
         name: nextName,
@@ -761,7 +768,7 @@ export function updatePerspective(state: BeatState, perspectiveId: string, patch
     };
     const perspectives = state.perspectives.map((p) => (p.id === perspectiveId ? updated : p));
     const touched = [...new Set(state.tellings.filter((t) => t.perspectiveId === perspectiveId).map((t) => t.beatId))];
-    const message = nextName !== cur.name ? `视角「${cur.name}」改名「${nextName}」` : `改了视角「${nextName}」`;
+    const message = nextName !== cur.name ? bt("povRenamedTo", {name: cur.name, nextName}) : bt("povChanged", {nextName});
     return {ok: true, state: {...state, perspectives}, message, touched, perspectiveId};
 }
 
@@ -769,31 +776,31 @@ export function updatePerspective(state: BeatState, perspectiveId: string, patch
 export function movePerspective(state: BeatState, perspectiveId: string, beforePerspectiveId: string | null): PerspectiveMutation {
     const ordered = sortedPerspectives(state);
     const cur = ordered.find((p) => p.id === perspectiveId);
-    if (!cur) return {ok: false, state, reason: "没有这个视角"};
-    if (beforePerspectiveId === perspectiveId) return {ok: false, state, reason: "就在这里"};
-    if (beforePerspectiveId !== null && !ordered.some((p) => p.id === beforePerspectiveId)) return {ok: false, state, reason: "没有那个视角"};
+    if (!cur) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
+    if (beforePerspectiveId === perspectiveId) return {ok: false, state, reason: bt("alreadyHere")};
+    if (beforePerspectiveId !== null && !ordered.some((p) => p.id === beforePerspectiveId)) return {ok: false, state, reason: bt("thereIsNoSuchPov2")};
     const rest = ordered.filter((p) => p.id !== perspectiveId);
     const pos = beforePerspectiveId === null ? rest.length : rest.findIndex((p) => p.id === beforePerspectiveId);
     const next = renumberPerspectives([...rest.slice(0, pos), cur, ...rest.slice(pos)]);
-    if (next.every((p, i) => p.id === ordered[i]!.id)) return {ok: false, state, reason: "和原来一样"};
-    return {ok: true, state: {...state, perspectives: next}, message: `调了视角「${cur.name}」的次序`, touched: [], perspectiveId};
+    if (next.every((p, i) => p.id === ordered[i]!.id)) return {ok: false, state, reason: bt("sameAsBefore")};
+    return {ok: true, state: {...state, perspectives: next}, message: bt("povReordered", {name: cur.name}), touched: [], perspectiveId};
 }
 
 /** 按给定完整 id 次序重排视角。拒绝：列表与当前视角对不上；次序没变。 */
 export function reorderPerspectives(state: BeatState, orderedIds: readonly string[]): PerspectiveMutation {
     const ordered = sortedPerspectives(state);
-    if (orderedIds.length !== ordered.length) return {ok: false, state, reason: "视角列表对不上"};
+    if (orderedIds.length !== ordered.length) return {ok: false, state, reason: bt("thePovListDoesntMatch")};
     const byId = new Map(ordered.map((p) => [p.id, p]));
     const seen = new Set<string>();
     const nextRaw: BeatPerspective[] = [];
     for (const id of orderedIds) {
         const p = byId.get(id);
-        if (!p || seen.has(id)) return {ok: false, state, reason: "视角列表对不上"};
+        if (!p || seen.has(id)) return {ok: false, state, reason: bt("thePovListDoesntMatch")};
         seen.add(id);
         nextRaw.push(p);
     }
-    if (nextRaw.every((p, i) => p.id === ordered[i]!.id)) return {ok: false, state, reason: "和原来一样"};
-    return {ok: true, state: {...state, perspectives: renumberPerspectives(nextRaw)}, message: "调了视角的次序", touched: []};
+    if (nextRaw.every((p, i) => p.id === ordered[i]!.id)) return {ok: false, state, reason: bt("sameAsBefore")};
+    return {ok: true, state: {...state, perspectives: renumberPerspectives(nextRaw)}, message: bt("povsReordered"), touched: []};
 }
 
 /**
@@ -803,14 +810,14 @@ export function reorderPerspectives(state: BeatState, orderedIds: readonly strin
 export function deletePerspective(state: BeatState, perspectiveId: string): PerspectiveMutation {
     const idx = buildBeatIndex(state);
     const cur = idx.perspectiveById.get(perspectiveId);
-    if (!cur) return {ok: false, state, reason: "没有这个视角"};
+    if (!cur) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
     const used = state.tellings.filter((t) => t.perspectiveId === perspectiveId).sort((a, b) => readKey(idx, a) - readKey(idx, b));
     if (used.length > 0) {
         const firstCh = chapterName(idx, used[0]!.chapterId);
-        return {ok: false, state, reason: `${firstCh}等 ${used.length} 段用着这个视角`};
+        return {ok: false, state, reason: bt("tellingsIncludingOneInUseThis", {firstCh, n: used.length})};
     }
     const next = renumberPerspectives(sortedPerspectives(state).filter((p) => p.id !== perspectiveId));
-    return {ok: true, state: {...state, perspectives: next}, message: `删了视角「${cur.name}」`, touched: [], perspectiveId};
+    return {ok: true, state: {...state, perspectives: next}, message: bt("povDeleted", {name: cur.name}), touched: [], perspectiveId};
 }
 
 /**
@@ -821,8 +828,8 @@ export function mergePerspectiveAndDelete(state: BeatState, sourceId: string, ta
     const idx = buildBeatIndex(state);
     const src = idx.perspectiveById.get(sourceId);
     const dst = idx.perspectiveById.get(targetId);
-    if (!src || !dst) return {ok: false, state, reason: "没有这个视角"};
-    if (sourceId === targetId) return {ok: false, state, reason: "不能并进自己"};
+    if (!src || !dst) return {ok: false, state, reason: bt("thereIsNoSuchPov")};
+    if (sourceId === targetId) return {ok: false, state, reason: bt("aPovCantBeMergedInto")};
     const touchedSet = new Set<string>();
     let moved = 0;
     const tellings = state.tellings.map((t) => {
@@ -832,7 +839,7 @@ export function mergePerspectiveAndDelete(state: BeatState, sourceId: string, ta
         return {...t, perspectiveId: targetId};
     });
     const perspectives = renumberPerspectives(sortedPerspectives(state).filter((p) => p.id !== sourceId));
-    const message = moved > 0 ? `把「${src.name}」的 ${moved} 段并进「${dst.name}」并删掉了` : `删了视角「${src.name}」`;
+    const message = moved > 0 ? bt("tellingsFromMergedIntoAndDeleted", {name: src.name, moved, name2: dst.name}) : bt("povDeleted", {name: src.name});
     return {ok: true, state: {...state, perspectives, tellings}, message, touched: [...touchedSet], perspectiveId: targetId};
 }
 
@@ -995,9 +1002,9 @@ export function otherTellings(idx: BeatIndex, data: ArrangeData, telling: Tellin
 /** “另讲于第 25 章”“另讲于第 3、25 章”“另讲于 5 处”；同一章写“本章”。 */
 export function elsewhereLabel(idx: BeatIndex, telling: Telling, others: readonly Telling[]): string {
     if (others.length === 0) return "";
-    if (others.length > 3) return `另讲于 ${others.length} 处`;
+    if (others.length > 3) return bt("alsoToldInOtherPlaces", {count: others.length});
     const here = others.some((t) => t.chapterId === telling.chapterId);
     const nums = [...new Set(others.filter((t) => t.chapterId !== telling.chapterId).map((t) => idx.chapterById.get(t.chapterId)?.order ?? "?"))];
-    const parts = [...(here ? ["本章"] : []), ...(nums.length > 0 ? [`第 ${nums.join("、")} 章`] : [])];
-    return `另讲于${parts.join("、")}`;
+    const parts = [...(here ? [bt("thisChapter")] : []), ...(nums.length > 0 ? [bt("chapter", {value: nums.join(bt("text3"))})] : [])];
+    return bt("alsoToldIn", {parts: parts.join(bt("text3"))});
 }

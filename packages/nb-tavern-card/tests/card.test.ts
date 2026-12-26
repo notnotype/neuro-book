@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {CARD_LIMITS, cleanText, plainName, readCard} from "../src";
+import {CARD_LIMITS, cleanText, fillUser, openingTitle, plainName, readCard} from "../src";
 import type {CardResult} from "../src";
 import {buildCardPng, SAMPLE_CARD} from "../src/testing/build-card";
 
@@ -40,8 +40,32 @@ describe("读卡（roleplay.card-import）", () => {
     it("整体判断：只有正则或 HTML 是轻前端，都没有是文字卡（输出 4）", () => {
         expect(read(v2({})).report.verdict).toBe("text");
         expect(read(v2({description: "<b>粗</b>"})).report.verdict).toBe("light");
-        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x"}]}})).report.verdict).toBe("light");
+        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x", findRegex: "/a/g", promptOnly: true}]}})).report.verdict).toBe("light");
+        expect(read(v2({extensions: {regex_scripts: [{scriptName: "x", findRegex: "/a/g"}]}})).report.verdict).toBe("text");
         expect(read(v2({extensions: {tavern_helper: {scripts: [{name: "x"}]}}})).report.verdict).toBe("heavy");
+    });
+
+    it("附带的正则换成这里的写法带进来，不算去掉的；带不进来的写出名字", () => {
+        const {card, report} = read(v2({extensions: {regex_scripts: [
+            {scriptName: "隐藏调试标记", findRegex: "/\\[DEBUG:[^]*?\\]/gi", replaceString: "", placement: [2], markdownOnly: true},
+            {scriptName: "两头都改", findRegex: "/^(喂)$/s", replaceString: "【{{match}}】$1 要价 $$", placement: [1, 2], disabled: true},
+            {scriptName: "加粗", findRegex: "重点", replaceString: "<b style=\"color:red\">$0</b>，{{user}}"},
+            {scriptName: "多行", findRegex: "/^\\s+$/gm", replaceString: "", placement: [2]},
+            {scriptName: "只改提示词", findRegex: "/x/g", placement: [2], promptOnly: true},
+            {scriptName: "状态栏网页", findRegex: "/<bar>/g", placement: [2], replaceString: "```html\n<html><body>1</body></html>\n```"},
+            {scriptName: "裁掉一截", findRegex: "/y/g", placement: [2], trimStrings: ["y"]},
+            {scriptName: "空的"},
+        ]}}));
+        expect(card.regexScripts).toEqual([
+            {name: "隐藏调试标记", pattern: "\\[DEBUG:[\\s\\S]*?\\]", ignoreCase: true, replace: "", stage: "display", on: true},
+            {name: "两头都改", pattern: "(?s-m)^(喂)$", ignoreCase: false, replace: "【$&】$1 要价 $$$$", stage: "input", on: false},
+            {name: "两头都改", pattern: "(?s-m)^(喂)$", ignoreCase: false, replace: "【$&】$1 要价 $$$$", stage: "reply", on: false},
+            {name: "加粗", pattern: "重点", ignoreCase: false, replace: "$&，{{user}}", stage: "reply", on: true},
+            {name: "多行", pattern: "^\\s+$", ignoreCase: false, replace: "", stage: "reply", on: true},
+        ]);
+        expect(report.regexSkipped).toEqual(["只改提示词", "状态栏网页", "裁掉一截", "空的"]);
+        expect(report.removed).toEqual([]);
+        expect("regexScripts" in read(v2({})).card).toBe(false);
     });
 
     it("独立世界书也能读，名字取文件名", () => {
@@ -91,6 +115,23 @@ describe("清洗", () => {
         expect(result.unknownMacros).toEqual(["{{time}}"]);
     });
 
+    it("整页 HTML 写的开场：文档声明与标签一起去掉，只留正文；只是提到它的句子不动", () => {
+        const page = '<!DOCTYPE html>\n<html><head><style>p{}</style></head><body><p>灯亮了。</p></body></html>';
+        expect(clean(page).text.trim()).toBe("灯亮了。");
+        expect(clean('<!doctype HTML PUBLIC "-//W3C//DTD XHTML 1.0//EN"\n "http://www.w3.org/TR/xhtml1.dtd"><p>灯亮了。</p>').text.trim()).toBe("灯亮了。");
+        expect(clean("先写 <!doctype 再写别的").text).toBe("先写 <!doctype 再写别的");
+        expect(read(v2({first_mes: page})).card.openings).toEqual([{title: "灯亮了。", text: "灯亮了。"}]);
+    });
+
+    it("开场标题至多 24 字，`{{user}}` 算一个字，不从它中间断开", () => {
+        for (let lead = 15; lead <= 26; lead += 1) {
+            const title = openingTitle(`\n${"长".repeat(lead)}{{user}}推开了那扇很久没有人碰过的门。`);
+            expect(title.replaceAll("{{user}}", "").includes("{")).toBe(false);
+            expect([...fillUser(title, "林")].length).toBe(24);
+        }
+        expect(openingTitle("{{user}}来了。\n第二行")).toBe("{{user}}来了。");
+    });
+
     it("拼接出来的标签与宏也去掉；没有结束标签的脚本去到末尾", () => {
         expect(clean("前<scr<script>a</script>ipt>b</script>后").text).toBe("前后");
         expect(clean("前{{set{{// x}}var::a::1}}后").text).toBe("前后");
@@ -103,7 +144,7 @@ describe("清洗", () => {
 
     it("恶意的长输入在上限内做完，不随长度平方增长", () => {
         const started = performance.now();
-        for (const piece of ["<script", "<!--", "{{", "<%", "<a ", "![", "@@a", "```\n"]) clean(piece.repeat(Math.floor(CARD_LIMITS.textChars / piece.length)));
+        for (const piece of ["<a x=\"", "<a x='\"' ", "```html\n", "<script", "<!--", "{{", "<%", "<a ", "![", "@@a", "```\n"]) clean(piece.repeat(Math.floor(CARD_LIMITS.textChars / piece.length)));
         expect(performance.now() - started).toBeLessThan(5000);
     });
 

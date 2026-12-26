@@ -387,7 +387,7 @@ test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     await expect(settingsWindow(page)).toHaveCount(1);
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "true");
     // 焦点挪到窗口里别处，再按打开设置的键：还是这一个窗口，焦点回到左栏的当前项。
-    await row(page, "nbook.workbench/appearance").getByRole("radio", {name: "深色"}).focus();
+    await row(page, "nbook.workbench/appearance").getByRole("radio", {name: "暗色"}).focus();
     await pressOpenSettings(page);
     await expect(settingsWindow(page)).toHaveCount(1);
     await expect(page.locator("[data-settings-nav-current]")).toBeFocused();
@@ -417,7 +417,7 @@ test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     await shelfGear(page).click();
     await expect(settingsWindow(page)).toHaveCount(1);
     await expect(shelfGear(page)).toHaveAttribute("aria-pressed", "true");
-    await row(page, "nbook.workbench/appearance").getByRole("radio", {name: "深色"}).focus();
+    await row(page, "nbook.workbench/appearance").getByRole("radio", {name: "暗色"}).focus();
     await pressOpenSettings(page);
     await expect(settingsWindow(page)).toHaveCount(1);
     await expect(page.locator("[data-settings-nav-current]")).toBeFocused();
@@ -452,7 +452,7 @@ test("所有作品的主题一改，两个页面即时变化；给这本书单�
     await expect(appearance).toHaveAttribute("data-settings-row-state", "inherit");
     await expect(appearance.locator("[data-settings-row-inherited]")).toHaveText("和所有作品用的一样");
     // 沿用的行照常可改，改了就写进本作品层
-    await appearance.getByRole("radio", {name: "深色"}).click();
+    await appearance.getByRole("radio", {name: "暗色"}).click();
     await expect(appearance).toHaveAttribute("data-settings-row-state", "edit");
     await expect.poll(() => readSettings(projectFile())).toEqual({"nbook.workbench/appearance": "dark"});
     await expect.poll(() => html(b, "data-nb-appearance")).toBe("dark");
@@ -474,7 +474,7 @@ test("改过的项有已修改标记；恢复默认后键从 settings.json 删�
     await workbenchGear(page).click();
     const appearance = row(page, "nbook.workbench/appearance");
     await expect(appearance).not.toHaveAttribute("data-settings-row-modified", "");
-    await appearance.getByRole("radio", {name: "深色"}).click();
+    await appearance.getByRole("radio", {name: "暗色"}).click();
     await expect(appearance).toHaveAttribute("data-settings-row-modified", "");
     await expect.poll(() => readSettings(userFile())).toEqual({"nbook.workbench/theme": "nbook", "nbook.workbench/appearance": "dark"});
 
@@ -489,7 +489,7 @@ test("改过的项有已修改标记；恢复默认后键从 settings.json 删�
 test("用户层文件改坏：标题区出现警告、控件停用；点警告打开设置文件并把光标放在出错处；修好后警告消失、控件恢复", async ({page}) => {
     await open(page, "/?project=book");
     await workbenchGear(page).click();
-    const macos = row(page, "nbook.workbench/appearance").getByRole("radio", {name: "深色"});
+    const macos = row(page, "nbook.workbench/appearance").getByRole("radio", {name: "暗色"});
     await expect(macos).toBeEnabled();
     await writeFile(userFile(), "{\"nbook.workbench/theme\": \"nbook\",,}");
     const warning = page.locator("[data-settings-heading] [data-settings-layer-notice='invalid']");
@@ -906,7 +906,7 @@ test("Ctrl+F 聚焦设置里的搜索框；搜到“明暗”直接改掉；Esc 
     const appearance = row(page, "nbook.workbench/appearance");
     await expect(page.locator("[data-settings-result-current]")).toHaveAttribute("data-settings-result", "nbook.workbench/appearance");
     await expect(appearance).toBeInViewport();
-    await appearance.getByRole("radio", {name: "深色"}).click();
+    await appearance.getByRole("radio", {name: "暗色"}).click();
     await expect.poll(() => readSettings(userFile())).toEqual({"nbook.workbench/theme": "nbook", "nbook.workbench/appearance": "dark"});
     await search.focus();
     await page.keyboard.press("Escape");

@@ -6,11 +6,13 @@
  * 不用带嵌套重复的正则。规则出问题时跳过那一条，不丢文字。
  */
 
+import type {CardRegexScript} from "@notnotype/nb-tavern-card";
 import {RE2JS} from "re2js";
 
 import {EDIT_MAX} from "../shared/contracts";
-import {DICE_TEXT_MAX, readDice, rollDice} from "../shared/dice";
+import {readDice, rollDice, throwDice} from "../shared/dice";
 import type {DiceResult} from "../shared/dice";
+import {PATTERN_MAX, REPLACE_MAX, RULES_MAX} from "../shared/rules";
 import type {CustomRule, PresetId, RuleProblem, Rules, RuleStage, Visibility} from "../shared/rules";
 
 /** 编译后的指令数：`(a{1000}){1000}` 这类写法很短、展开极大。 */
@@ -197,25 +199,17 @@ export interface ThrownDice {
     readonly visibility: Visibility;
 }
 
-/** `/r 2d6+3`（写法见 `shared/dice.ts`）；认不出、超出范围的不掷，原样留着。`/rb` 暗骰、`/rw` 只有自己知道、`/rd` 不让玩家知道。 */
-const DICE = /(^|[\s，。；！？（(])\/r(oll|b|w|d)?[ \t]{1,4}(?=[\dd])/giu;
 const SEEN: Readonly<Record<string, Visibility>> = {b: "blind", w: "whisper", d: "dm_only"};
 const OOC = /\(\(([^()\n]{1,1000})\)\)|（（([^（）\n]{1,1000})）））?|[[【](?:OOC|场外)[:：]([^\]】\n]{1,1000})[\]】]/giu;
 
-/** 写法到哪里为止由 `readDice` 说了算，下一条命令从那之后接着找：一句里可以连着写几条。 */
-function throwDice(text: string, take: (source: string, kind: string) => number): string {
-    const kept: string[] = [];
-    let at = 0;
-    DICE.lastIndex = 0;
-    for (let match = DICE.exec(text); match !== null; match = DICE.exec(text)) {
-        const from = DICE.lastIndex;
-        const length = take(text.slice(from, from + DICE_TEXT_MAX), match[2]?.toLowerCase() ?? "");
-        if (length === 0) continue;
-        kept.push(text.slice(at, match.index), match[1]!);
-        at = from + length;
-        DICE.lastIndex = at;
-    }
-    return kept.join("") + text.slice(at);
+/** 掷出文字里的骰子命令，结果按先后放进 `rolls`；交回去掉命令以后的文字。 */
+function roller(text: string, rolls: ThrownDice[], roll: (sides: number) => number): string {
+    return throwDice(text, (source, kind) => {
+        const read = rolls.length >= ROLLS_MAX ? null : readDice(source);
+        if (read === null) return 0;
+        rolls.push({result: rollDice(read.plan, roll), visibility: SEEN[kind] ?? "public"});
+        return read.length;
+    });
 }
 
 /** 入模前：只在说出这句话时跑一次，结果冻结在那一段上。 */
@@ -224,12 +218,7 @@ export function cleanInput(raw: string, names: Names, rules: Rules, roll: (sides
     const rolls: ThrownDice[] = [];
     const asides: string[] = [];
     if (on(rules, "names")) text = fillNames(text, names, rules);
-    if (on(rules, "dice")) text = throwDice(text, (source, kind) => {
-        const read = rolls.length >= ROLLS_MAX ? null : readDice(source);
-        if (read === null) return 0;
-        rolls.push({result: rollDice(read.plan, roll), visibility: SEEN[kind] ?? "public"});
-        return read.length;
-    });
+    if (on(rules, "dice")) text = roller(text, rolls, roll);
     if (on(rules, "ooc")) text = text.replace(OOC, (all: string, ...found: Array<string | undefined>) => {
         if (asides.length >= ASIDES_MAX) return all;
         asides.push((found[0] ?? found[1] ?? found[2] ?? "").trim());
@@ -263,6 +252,28 @@ export function cleanReply(raw: string, names: Names, rules: Rules): CleanReply 
     if (on(rules, "tail")) text = trimTail(text) || text;
     return {text: text.trim(), thought};
 }
+
+/** 卡里的一段开场：和主持的回复一样清洗，里面写着的骰子也掷出来。 */
+export function cleanOpening(raw: string, names: Names, rules: Rules, roll: (sides: number) => number): CleanReply & {readonly rolls: ThrownDice[]} {
+    const rolls: ThrownDice[] = [];
+    const {text, thought} = cleanReply(on(rules, "dice") ? roller(raw, rolls, roll) : raw, names, rules);
+    // 清洗以后什么都不剩的开场（只有状态块或思考）照原样留着：开场不能是空的。
+    return text === "" && rolls.length === 0 ? {text: raw.trim(), thought: "", rolls} : {text, thought, rolls};
+}
+
+/** 卡附带的正则里这里的引擎跑得了的，与跑不了的名字。 */
+export function usableScripts(scripts: readonly CardRegexScript[]): {readonly usable: CardRegexScript[]; readonly failed: string[]} {
+    const usable: CardRegexScript[] = [];
+    const failed: string[] = [];
+    for (const script of scripts) {
+        if (usable.length < RULES_MAX && script.pattern.length <= PATTERN_MAX && script.replace.length <= REPLACE_MAX && ruleProblem(script) === null) usable.push(script);
+        else failed.push(script.name);
+    }
+    return {usable, failed: [...new Set(failed)]};
+}
+
+/** 开局时把卡附带的正则抄成这一局自己的规则：之后怎么改都不影响卡。 */
+export const rulesOfCard = (scripts: readonly CardRegexScript[], names: Names): CustomRule[] => scripts.map((script, index) => ({...script, id: `card-${String(index + 1)}`, replace: fillNames(script.replace, names, {off: [], aliases: [], custom: []}).slice(0, REPLACE_MAX)}));
 
 /** 正在写的文字：思考与状态块还没写完时也先藏起来。 */
 export function cleanStream(raw: string, rules: Rules): string {

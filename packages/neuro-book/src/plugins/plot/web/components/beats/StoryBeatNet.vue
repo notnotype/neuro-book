@@ -180,6 +180,7 @@ import {
     type TimeConflictItem,
 } from "../../beats/story-beat-model";
 import {railBase, railWindow, type RailMarkInput} from "../../beats/story-beat-rail";
+import {bt} from "../../beats/beat-text";
 
 type DirectionChoice = "auto" | BeatDirection;
 type LayerMode = "direct" | CausalDirection;
@@ -303,7 +304,7 @@ const markerId = (name: string) => `bn-${uid}-${name}`;
 
 const EMPTY_BEAT_STATE: BeatState = {
     bookTitle: "",
-    worlds: [{id: MAIN_LINE, name: "主线", parentId: null, forkBeatId: null}],
+    worlds: [{id: MAIN_LINE, get name() { return bt("mainLine"); }, parentId: null, forkBeatId: null}],
     volumes: [],
     chapters: [],
     perspectives: [],
@@ -365,7 +366,7 @@ watch(
         if (!lines || worldId.value === MAIN_LINE) return;
         if (!lines.some((l) => l.id === worldId.value)) {
             worldId.value = MAIN_LINE;
-            store.showNotice("原来看的那条线已经不在了", {tone: "warn"});
+            store.showNotice(bt("theLineYouWereViewingNo"), {tone: "warn"});
         }
     },
 );
@@ -459,12 +460,14 @@ const dirChoice = ref<DirectionChoice>(props.initialDirection);
 watch(dirChoice, (d) => emit("update:direction", d));
 const dir = computed<BeatDirection>(() => (dirChoice.value === "auto" ? (canvasW.value >= canvasH.value ? "horizontal" : "vertical") : dirChoice.value));
 const directionOptions: SegmentedControlOption[] = [
-    {value: "auto", label: "自动"},
-    {value: "horizontal", label: "横向"},
-    {value: "vertical", label: "纵向"},
+    {value: "auto", get label() { return bt("auto"); }},
+    {value: "horizontal", get label() { return bt("horizontal"); }},
+    {value: "vertical", get label() { return bt("vertical"); }},
 ];
 const hubDirectionOptions: SegmentedControlOption[] = directionOptions.slice(1);
 const narrow = computed(() => rootW.value < 760);
+/** 全书轨收成一条细线、不带缩放按钮：只在手机那样窄的时候。两张画布并排的半宽放得下它和缩放按钮。 */
+const railThin = computed(() => rootW.value < 520);
 
 const sideOpen = ref(Boolean(props.initialSide) || !isQueryEmpty(findQuery.value) || Boolean(props.initialCheck) || Boolean(props.initialChainTo));
 const sideTab = ref<SideTab>(props.initialSide ?? (props.initialCheck ? "checks" : props.initialChainTo ? "beat" : "results"));
@@ -552,7 +555,7 @@ const worldBands = computed<WorldBand[]>(() => {
         const next = list[i + 1]?.[1];
         const start = prev ? (bands[prev.c1]!.end + bands[r.c0]!.start) / 2 : bands[r.c0]!.start - COLUMN_GAP;
         const end = next ? (bands[r.c1]!.end + bands[next.c0]!.start) / 2 : bands[r.c1]!.end + COLUMN_GAP;
-        return {key: wid, worldId: wid, own, label: own ? `只在「${name}」` : `与「${name}」相同`, start, end};
+        return {key: wid, worldId: wid, own, label: own ? bt("onlyOn", {name}) : bt("sameAs", {name}), start, end};
     });
 });
 /** 标尺占多宽（屏幕像素）：时间一行（一栏）加上子世界线的那一行（一栏）。 */
@@ -743,7 +746,7 @@ const worldTransform = computed(() => `translate(${snapPx(vp.value.x)}px, ${snap
  */
 /** 全书轨占的那一条；整本书一拍有先后的都没有（新书规划）时没有轨，那一条也不让出来。 */
 function railInset(): number {
-    return rail.value ? (narrow.value ? RAIL.thin : RAIL.size) : 0;
+    return rail.value ? (railThin.value ? RAIL.thin : RAIL.size) : 0;
 }
 function insetOf(d: BeatDirection) {
     const rail = railInset();
@@ -1489,7 +1492,7 @@ watch(
         store.consumeBeatJump(jump.token);
         const target = idx.value.beatById.get(jump.beatId);
         if (!target) {
-            store.showNotice("找不到这一拍", {tone: "warn"});
+            store.showNotice(bt("cantFindThisBeat"), {tone: "warn"});
             return;
         }
         const before = snapshot();
@@ -1679,11 +1682,11 @@ async function confirmMerge() {
     const before = snapshot();
     const title = mergeTitle.value.trim();
     const outcome = await store.runWorldWrite({
-        label: "合成一场",
+        label: bt("mergeIntoAScene2"),
         origin: "causal-net",
         line: worldId.value,
         detail: {
-            label: "合成一场",
+            label: bt("mergeIntoAScene2"),
             touched: [...d.beatIds],
             worldId: worldId.value,
             before,
@@ -1880,7 +1883,7 @@ const resultsData = computed<ResultsData>(() => {
     const index = findIndex.value;
     const quick = has
         ? []
-        : findSuggestions(idx.value, index, EMPTY_QUERY, null).flatMap((g) => g.items.map((s) => ({key: s.key, group: g.kind === "status" ? "状态" : "问题", label: s.label, count: s.count})));
+        : findSuggestions(idx.value, index, EMPTY_QUERY, null).flatMap((g) => g.items.map((s) => ({key: s.key, group: g.kind === "status" ? bt("status") : bt("problem"), label: s.label, count: s.count})));
     if (!has) return {hasQuery: false, total: 0, summary: "", position: null, mode: findMode.value, rows: [], activeKey: null, emptyText: null, others: [], quick};
     const persons = new Set(q.chips.filter((c) => c.kind === "person").map((c) => c.id));
     const rows: ResultRow[] = [];
@@ -1891,8 +1894,8 @@ const resultsData = computed<ResultsData>(() => {
         for (const id of g.ids) {
             const b = index.view.byId.get(id)!;
             const who = persons.size > 0 ? b.participants.filter((p) => persons.has(p)) : match.words.length > 0 ? b.participants.filter((p) => match.words.some((w) => p.toLowerCase().includes(w))) : [];
-            const sub = who.length > 0 ? `参与者：${who.join("、")}` : undefined;
-            const meta = [match.maybe.has(id) ? "可能" : "", exceptionOf(b)].filter(Boolean).join(" · ");
+            const sub = who.length > 0 ? bt("participants2", {who: who.join(bt("text3"))}) : undefined;
+            const meta = [match.maybe.has(id) ? bt("maybe") : "", exceptionOf(b)].filter(Boolean).join(" · ");
             rows.push({key: `b:${id}`, kind: "item", h: sub ? 44 : 30, title: b.text, parts: textParts(b.text, match.words), meta, ...(sub ? {sub} : {})});
         }
     }
@@ -1901,13 +1904,13 @@ const resultsData = computed<ResultsData>(() => {
     let others: ResultsData["others"] = [];
     if (match.ids.length === 0) {
         const what = [...q.chips.map((c) => chipText(idx.value, c).value), q.text.trim()].filter(Boolean).join(" ");
-        emptyText = `没找到「${what}」。能搜一句话、描述、场名、地点、人物、标签，也能搜状态（未写）与时间（第 42 天）。`;
+        emptyText = bt("nothingFoundForYouCanSearch", {what});
         others = otherWorldHits.value;
     }
     const kept = [...keepShown.value].filter((id) => view.value.byId.has(id) && !match.set.has(id)).length;
     return {
         hasQuery: true,
-        ...(kept > 0 && findMode.value !== "mark" ? {note: `新建的 ${kept} 拍不在条件里，先留着`} : {}),
+        ...(kept > 0 && findMode.value !== "mark" ? {note: bt("newBeatsDontMatchTheConditions", {kept})} : {}),
         total: match.ids.length,
         summary: hitSummary(idx.value, index, match.ids, match.maybe),
         position: match.ids.length > 0 ? `${i >= 0 ? i + 1 : "–"} / ${match.ids.length}` : null,
@@ -1994,9 +1997,9 @@ function beatTextOf(id: string) {
 function sceneNameOf(id: string): string {
     const b = idx.value.beatById.get(id);
     if (!b) return "";
-    if (b.at === null) return "没排先后";
+    if (b.at === null) return bt("noOrder");
     const scene = b.sceneId ? idx.value.sceneById.get(b.sceneId) : undefined;
-    return scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : "没归场";
+    return scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : bt("notInAScene");
 }
 
 const checksData = computed<ChecksData>(() => {
@@ -2009,10 +2012,10 @@ const checksData = computed<ChecksData>(() => {
         for (const item of sec.items) {
             const visited = visitedChecks.value.has(item.key) && item.key !== checkCursor.value;
             if (item.conflict) {
-                const lines = item.conflict.beatIds.map((id) => ({text: beatTextOf(id), time: findIndex.value.times.byBeat.get(id)?.label ?? "没写时间"}));
+                const lines = item.conflict.beatIds.map((id) => ({text: beatTextOf(id), time: findIndex.value.times.byBeat.get(id)?.label ?? bt("noTimeWritten")}));
                 // 走到的那一处下面是修正（第九段）：按时间挪先后、改其中一拍的时间；几个按钮放不下一排时换行，行高按两排算
                 const actions = item.key === checkCursor.value ? timeFixActions(item.conflict) : [];
-                rows.push({key: item.key, kind: "item", h: 18 * lines.length + 26 + (actions.length > 0 ? 64 : 0), title: lines.map((l) => l.text).join("、"), meta: `依据：${item.conflict.quotes.join(" · ")}`, lines, visited, ...(actions.length > 0 ? {actions} : {})});
+                rows.push({key: item.key, kind: "item", h: 18 * lines.length + 26 + (actions.length > 0 ? 64 : 0), title: lines.map((l) => l.text).join(bt("text3")), meta: bt("basedOn", {value: item.conflict.quotes.join(" · ")}), lines, visited, ...(actions.length > 0 ? {actions} : {})});
             } else {
                 const actions = item.key === checkCursor.value ? FIX_ACTIONS[item.problem] : [];
                 rows.push({key: item.key, kind: "item", h: actions.length > 0 ? 76 : 44, title: beatTextOf(item.beatId), meta: sceneNameOf(item.beatId), visited, ...(actions.length > 0 ? {actions} : {})});
@@ -2066,7 +2069,7 @@ function onProblemMark(beatId: string, anchor?: HTMLElement | null) {
 /** 一拍上算进检查的问题（图上记号的悬停字）。 */
 function problemTextOf(id: string): string {
     const list = (findIndex.value.problemsOf.get(id) ?? []).filter((p) => PROBLEM_COUNTED[p]);
-    return list.map((p) => `${PROBLEM_LABEL[p]}：${PROBLEM_HINT[p]}`).join("\n");
+    return list.map((p) => bt("text2", {code: PROBLEM_LABEL[p], detail: PROBLEM_HINT[p]})).join("\n");
 }
 
 // ---- 大纲 ----
@@ -2085,7 +2088,7 @@ const outlineData = computed<OutlineData>(() => {
     for (const g of outlineGroups.value) {
         rows.push({key: `og:${g.key}`, kind: "group", h: 32, option: false, title: g.title, meta: g.meta});
         for (const it of g.items) {
-            const meta = it.kind === "scene" ? [it.place, `${it.beats} 拍`, it.unwritten > 0 ? `未写 ${it.unwritten}` : ""].filter(Boolean).join(" · ") : exceptionOf(idx.value.beatById.get(it.beatId)!) || "没归场";
+            const meta = it.kind === "scene" ? [it.place, bt("beats", {count: it.beats}), it.unwritten > 0 ? bt("unwritten2", {unwritten: it.unwritten}) : ""].filter(Boolean).join(" · ") : exceptionOf(idx.value.beatById.get(it.beatId)!) || bt("notInAScene");
             rows.push({key: `o:${it.key}`, kind: "item", h: 44, title: it.title, meta, scene: it.kind === "scene", problems: it.problems, visible: vis.has(it.beatId)});
         }
     }
@@ -2171,11 +2174,11 @@ const beatPanel = computed<BeatPanel | null>(() => {
         actor: props.actor && actorMarksHere.length > 0 ? {name: props.actor.name, secrets: actorMarksHere.map((mark) => ({point: mark.point, degree: mark.degree, belief: mark.belief, ...props.actor!.describe(mark)}))} : null,
         opening: Boolean(b.opening),
         sceneTitle: scene?.title ?? null,
-        scene: scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : b.at === null ? "没排先后" : "没归场",
+        scene: scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : b.at === null ? bt("noOrder") : bt("notInAScene"),
         time: t?.label ?? "",
         timeConflict: t?.state === "conflict",
         look: BEAT_LOOK_LABEL[beatLook(idx.value, b)],
-        told: tellingNote(idx.value, id) || "讲过 1 次",
+        told: tellingNote(idx.value, id) || bt("toldOnce2"),
         tags: cardTags(b).map((x) => ({name: x.name, hue: x.hue})),
         people: b.participants,
         description: b.description ?? "",
@@ -2322,7 +2325,7 @@ const decisionFrames = computed(() => {
         const y0 = Math.min(...list.map((b) => b.y)) - 10;
         const x1 = Math.max(...list.map((b) => b.x + b.w)) + 6;
         const y1 = Math.max(...list.map((b) => b.y + b.h)) + 6;
-        const frame = {id: d.id, x: x0, y: y0, w: x1 - x0, h: y1 - y0, label: `${d.options.length} 选一 · ${d.question}`};
+        const frame = {id: d.id, x: x0, y: y0, w: x1 - x0, h: y1 - y0, label: bt("oneOf", {n: d.options.length, question: d.question})};
         if (intersects(viewRect.value, frame)) out.push(frame);
     }
     return out;
@@ -2498,7 +2501,7 @@ const timeOf = (id: string) => drawing.value?.times.byBeat.get(id);
 function peopleText(b: Beat): string {
     const n = b.participants.length;
     if (n === 0) return "";
-    return n <= 2 ? b.participants.join("、") : `${b.participants.slice(0, 2).join("、")} 等 ${n} 人`;
+    return n <= 2 ? b.participants.join(bt("text3")) : bt("andOthers2", {value: b.participants.slice(0, 2).join(bt("text3")), n});
 }
 const drawnBeat = (id: string) => drawing.value!.view.byId.get(id)!;
 
@@ -2558,7 +2561,7 @@ const staticRows = computed(() => {
                     text: b.text,
                     ...(b.description ? {description: b.description} : {}),
                     look: beatLook(idx.value, b),
-                    ...(tags[0] ? {tagHue: tags[0].hue, tagNames: tags.map((x) => x.name).join("、")} : {}),
+                    ...(tags[0] ? {tagHue: tags[0].hue, tagNames: tags.map((x) => x.name).join(bt("text3"))} : {}),
                     // 时间打架的拍总写时间（不因和上一行一样省掉）：记号要跟着它
                     timeLabel: t?.label && (t.label !== prevLabel || t.state === "conflict") ? t.label : null,
                     timeIsQuote: t?.quoteOnly ?? false,
@@ -2619,14 +2622,14 @@ const ownBeatCount = computed(() => {
 /** 另一条世界线和当前这条的关系。 */
 function worldRelation(otherId: string): string {
     const cur = drawing.value?.worldId ?? worldId.value;
-    if (otherId === cur) return "这条线";
-    if (isWorldAncestor(idx.value, cur, otherId)) return "祖先线";
-    if (isWorldAncestor(idx.value, otherId, cur)) return "子线";
-    return "旁支";
+    if (otherId === cur) return bt("thisLine");
+    if (isWorldAncestor(idx.value, cur, otherId)) return bt("ancestorLine");
+    if (isWorldAncestor(idx.value, otherId, cur)) return bt("childLine");
+    return bt("sideLine");
 }
 /** 远处的那一拍多远：有时间写时间，没有写隔几列。 */
 function farOf(item: BeatRefItem): string {
-    return timeOf(item.beatId)?.label ?? (item.span !== undefined ? `隔 ${item.span} 列` : "");
+    return timeOf(item.beatId)?.label ?? (item.span !== undefined ? bt("columnsAway", {span: item.span}) : "");
 }
 
 /** 引用节点上一条一条写什么（按这一版排版缓存：平移时不给新数组，节点不重画）。 */
@@ -2643,21 +2646,21 @@ function refItemsOf(ref: BeatRefSpec): RefItemView[] {
     views = ref.items.map((item): RefItemView => {
         const b = idx.value.beatById.get(item.beatId);
         const text = b?.text ?? item.text;
-        if (ref.kind === "fork-to") return {beatId: item.beatId, text: `回溯到「${ref.worldName ?? ""}」`, meta: `从这一拍分出 · 那条线 ${ownBeatCount.value.get(ref.worldId ?? "") ?? 0} 拍`};
+        if (ref.kind === "fork-to") return {beatId: item.beatId, text: bt("forksBackTo", {name: ref.worldName ?? ""}), meta: bt("forksFromThisBeatBeatsOn", {value: ownBeatCount.value.get(ref.worldId ?? "") ?? 0})};
         if (ref.kind === "fork-from") {
             const child = idx.value.state.worlds.find((w) => w.forkBeatId === item.beatId && w.parentId === ref.worldId);
             // 节点在子线切口之后的第一拍前面；子线不是当前这条时（在子孙线的图里看祖先线的切口）写出名字，免得“这条线”指错
             const own = ownBeatCount.value.get(child?.id ?? "") ?? 0;
-            const whose = !child || child.id === (drawing.value?.worldId ?? worldId.value) ? "这条线" : `「${child.name}」`;
-            return {beatId: item.beatId, text: `回溯自「${ref.worldName ?? ""}」`, meta: `从「${text}」分出`, sub: `${whose}自己 ${own} 拍`};
+            const whose = !child || child.id === (drawing.value?.worldId ?? worldId.value) ? bt("thisLine") : bt("quoted", {value: child.name});
+            return {beatId: item.beatId, text: bt("forkedBackFrom", {worldName: ref.worldName ?? ""}), meta: bt("forkedFrom", {text}), sub: bt("beatsOfItsOwn", {whose, own})};
         }
         const note = item.note ? {note: item.note} : {};
         if (ref.kind === "cross") {
             const w = idx.value.worldById.get(item.worldId);
-            const meta = merged ? [w?.name ?? item.worldId] : [`在「${w?.name ?? item.worldId}」`, worldRelation(item.worldId), b ? exceptionOf(b) : ""];
+            const meta = merged ? [w?.name ?? item.worldId] : [bt("on", {value: w?.name ?? item.worldId}), worldRelation(item.worldId), b ? exceptionOf(b) : ""];
             return {beatId: item.beatId, text, meta: meta.filter(Boolean).join(" · "), ...note};
         }
-        const meta = merged ? [farOf(item), b ? exceptionOf(b) : ""] : [b ? sceneTitleOf(b) || "没归场" : "", farOf(item), b ? exceptionOf(b) : ""];
+        const meta = merged ? [farOf(item), b ? exceptionOf(b) : ""] : [b ? sceneTitleOf(b) || bt("notInAScene") : "", farOf(item), b ? exceptionOf(b) : ""];
         return {beatId: item.beatId, text, meta: meta.filter(Boolean).join(" · "), ...note};
     });
     refViewCache.set(ref.id, views);
@@ -2665,9 +2668,9 @@ function refItemsOf(ref: BeatRefSpec): RefItemView[] {
 }
 function refHeadOf(ref: BeatRefSpec): string {
     const n = ref.items.length;
-    if (ref.kind === "long-in") return `前因 ${n} 条`;
-    if (ref.kind === "long-out") return `后果 ${n} 条`;
-    return `别的世界线的前因 ${n} 条`;
+    if (ref.kind === "long-in") return bt("causes", {n});
+    if (ref.kind === "long-out") return bt("effects", {n});
+    return bt("causesOnOtherWorldLines", {n});
 }
 function refLit(ref: BeatRefSpec): boolean {
     const sel = selectedId.value;
@@ -2738,7 +2741,7 @@ function peekBeatOf(id: string): BeatPeekBeat | undefined {
     if (!b) return undefined;
     const scene = b.sceneId ? idx.value.sceneById.get(b.sceneId) : undefined;
     const n = tellingsOf(idx.value, id).length;
-    const meta = [scene?.title, scene?.place, timeOf(id)?.label, BEAT_LOOK_LABEL[beatLook(idx.value, b)], n === 0 ? "未讲" : `讲过 ${n} 次`].filter(Boolean).join(" · ");
+    const meta = [scene?.title, scene?.place, timeOf(id)?.label, BEAT_LOOK_LABEL[beatLook(idx.value, b)], n === 0 ? bt("untold") : bt("toldTimes2", {count: n})].filter(Boolean).join(" · ");
     return {text: b.text, ...(b.description ? {description: b.description} : {}), meta, participants: b.participants, tags: cardTags(b).map((t) => ({name: t.name, hue: t.hue}))};
 }
 
@@ -2754,10 +2757,10 @@ function onRefPeek(ref: BeatRefSpec, beatId: string | null, el: HTMLElement | nu
         let shown = beatId;
         if (ref.kind === "fork-to") {
             shown = firstBeatOfWorld(ref.worldId!) ?? beatId;
-            relation = `回溯到「${ref.worldName ?? ""}」· 那条线自己 ${ownBeatCount.value.get(ref.worldId ?? "") ?? 0} 拍，下面是切口之后的第一拍`;
-        } else if (ref.kind === "fork-from") relation = `回溯自「${ref.worldName ?? ""}」· 在这一拍分出`;
-        else if (ref.kind === "cross") relation = `前因 · 在「${idx.value.worldById.get(item.worldId)?.name ?? item.worldId}」（${worldRelation(item.worldId)}）`;
-        else relation = `${ref.kind === "long-in" ? "前因" : "后果"} · 隔 ${item.span ?? 0} 列`;
+            relation = bt("forksBackToBeatsOfIts", {worldName: ref.worldName ?? "", value: ownBeatCount.value.get(ref.worldId ?? "") ?? 0});
+        } else if (ref.kind === "fork-from") relation = bt("forkedBackFromForksAtThis", {worldName: ref.worldName ?? ""});
+        else if (ref.kind === "cross") relation = bt("causeOn", {value: idx.value.worldById.get(item.worldId)?.name ?? item.worldId, worldRelation: worldRelation(item.worldId)});
+        else relation = bt("columnsAway2", {value: ref.kind === "long-in" ? bt("cause") : bt("effect"), span: item.span ?? 0});
         const beat = peekBeatOf(shown);
         return {anchor: el, data: {relation, ...(beat ? {beat} : {}), ...(item.note ? {note: item.note} : {})}};
     });
@@ -2784,7 +2787,7 @@ function spanBetween(a: string, b: string): number | null {
 function endMeta(id: string, other: string): string {
     const b = idx.value.beatById.get(id);
     const span = spanBetween(id, other);
-    return [b ? sceneTitleOf(b) : "", timeOf(id)?.label ?? (span !== null ? `隔 ${span} 列` : "")].filter(Boolean).join(" · ");
+    return [b ? sceneTitleOf(b) : "", timeOf(id)?.label ?? (span !== null ? bt("columnsAway", {span}) : "")].filter(Boolean).join(" · ");
 }
 
 function onEdgeEnter(e: BeatEdgePath, ev: PointerEvent) {
@@ -2800,7 +2803,7 @@ function onEdgeEnter(e: BeatEdgePath, ev: PointerEvent) {
         anchor: {getBoundingClientRect: rect, ...(canvasRef.value ? {contextElement: canvasRef.value} : {})},
         data: {
             pair: {from: beatTextOf(m.sourceBeatId), to: beatTextOf(m.targetBeatId), fromMeta: endMeta(m.sourceBeatId, m.targetBeatId), toMeta: endMeta(m.targetBeatId, m.sourceBeatId)},
-            ...(m.via !== undefined ? {relation: `经过 ${m.via} 拍（只留这些时藏起来了）`} : {}),
+            ...(m.via !== undefined ? {relation: bt("passesThroughBeatsHiddenByOnly", {via: m.via})} : {}),
             ...(drawing.value?.view.edgeById.get(m.id)?.note ? {note: drawing.value.view.edgeById.get(m.id)!.note!} : {}),
         },
         side: "top",
@@ -2849,7 +2852,7 @@ interface ExitTag {
     readonly key: string;
     readonly beatId: string;
     readonly otherId: string;
-    readonly role: "前因" | "后果";
+    readonly role: string;
     readonly side: "left" | "right" | "top" | "bottom";
     /** 签贴在可用区边上的那一点（画布里的屏幕坐标）。 */
     readonly x: number;
@@ -2917,12 +2920,12 @@ const exitTags = computed<ExitTag[]>(() => {
                 key: `${e.id}:${end}`,
                 beatId,
                 otherId,
-                role: end === "source" ? "前因" : "后果",
+                role: end === "source" ? bt("cause") : bt("effect"),
                 side,
                 x: p.x,
                 y: p.y,
                 text: beatTextOf(beatId),
-                meta: [end === "source" ? "前因" : "后果", timeOf(beatId)?.label ?? (span !== null ? `隔 ${span} 列` : "")].filter(Boolean).join(" · "),
+                meta: [end === "source" ? bt("cause") : bt("effect"), timeOf(beatId)?.label ?? (span !== null ? bt("columnsAway", {span}) : "")].filter(Boolean).join(" · "),
                 hover,
                 compact: false,
             });
@@ -2984,7 +2987,7 @@ function onExitPeek(t: ExitTag | null, el: HTMLElement | null) {
     showPeek(`exit:${t.key}`, () => {
         const beat = peekBeatOf(t.beatId);
         const span = spanBetween(t.beatId, t.otherId);
-        return {anchor: el, data: {relation: `${t.role}${span !== null ? ` · 隔 ${span} 列` : ""} · 点了跳过去`, ...(beat ? {beat} : {})}};
+        return {anchor: el, data: {relation: bt("clickToJumpThere2", {role: t.role, value: span !== null ? bt("columnsAway3", {span}) : ""}), ...(beat ? {beat} : {})}};
     });
 }
 
@@ -3187,11 +3190,11 @@ function onRailStep(step: RailStep) {
 // ---------------------------------------------------------------------------
 
 const layerOptions: SegmentedControlOption[] = [
-    {value: "direct", label: "直接"},
-    {value: "up", label: "上游"},
-    {value: "down", label: "下游"},
+    {value: "direct", get label() { return bt("direct"); }},
+    {value: "up", get label() { return bt("upstream"); }},
+    {value: "down", get label() { return bt("downstream"); }},
 ];
-const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, label: `${n} 层`}));
+const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
 
 /** 选中栏的数：“上游 3 层 · 10 拍 · 屏外 8”（直接时不写）。屏外按静止的视野算。 */
 const layerStats = computed(() => {
@@ -3546,23 +3549,23 @@ const moreMenuOpen = ref(false);
  * 第 9 项中间提示还能滚，摊开三项排法时最后的“图例与按键”只露出半行。
  */
 const moreMenuItems = computed<DropdownMenuItemData[]>(() => [
-    {id: "undo", label: "撤销", shortcut: "Ctrl+Z", disabled: past.value.length === 0},
-    {id: "redo", label: "重做", shortcut: "Ctrl+Shift+Z", disabled: future.value.length === 0},
-    ...(props.hub && worldMenuItems.value.length > 1 ? [{id: "world", label: `世界线：${activeWorld.value?.name ?? worldId.value}`, children: worldMenuItems.value.map((item): DropdownMenuItemData => ({...item, id: `world:${item.id}`}))}] : []),
-    ...(props.hub ? [{id: "back", label: "返回上一处", shortcut: "Alt+←", disabled: backStack.value.length === 0}] : []),
+    {id: "undo", label: bt("undo2"), shortcut: "Ctrl+Z", disabled: past.value.length === 0},
+    {id: "redo", label: bt("redo"), shortcut: "Ctrl+Shift+Z", disabled: future.value.length === 0},
+    ...(props.hub && worldMenuItems.value.length > 1 ? [{id: "world", label: bt("worldLine", {world: activeWorld.value?.name ?? worldId.value}), children: worldMenuItems.value.map((item): DropdownMenuItemData => ({...item, id: `world:${item.id}`}))}] : []),
+    ...(props.hub ? [{id: "back", label: bt("goBack2"), shortcut: "Alt+←", disabled: backStack.value.length === 0}] : []),
     {id: "sep-dir", label: "", separator: true},
     {
         id: "dir",
-        label: `排法：${directionOptions.find((o) => o.value === dirChoice.value)?.label ?? String(dirChoice.value)}`,
+        label: bt("layout2", {value: directionOptions.find((o) => o.value === dirChoice.value)?.label ?? String(dirChoice.value)}),
         children: directionOptions.map((o): DropdownMenuItemData => ({id: `dir:${String(o.value)}`, type: "radio", group: "direction", label: o.label ?? String(o.value), checked: o.value === dirChoice.value})),
     },
-    {id: "reorganize", label: "重新整理（清掉手摆）", disabled: !hasHandOrder.value},
+    {id: "reorganize", label: bt("tidyClearHandArrangement"), disabled: !hasHandOrder.value},
     {id: "sep-zoom", label: "", separator: true},
-    {id: "zoom-in", label: "放大", disabled: vp.value.z >= ZOOM.max - 0.001},
-    {id: "zoom-out", label: "缩小", disabled: vp.value.z <= ZOOM.min + 0.001},
-    {id: "zoom-reset", label: `回到 100%（现在 ${zoomPercent.value}）`, shortcut: "Shift+0"},
+    {id: "zoom-in", label: bt("zoomIn"), disabled: vp.value.z >= ZOOM.max - 0.001},
+    {id: "zoom-out", label: bt("zoomOut"), disabled: vp.value.z <= ZOOM.min + 0.001},
+    {id: "zoom-reset", label: bt("backTo100Now", {zoomPercent: zoomPercent.value}), shortcut: "Shift+0"},
     {id: "sep-legend", label: "", separator: true},
-    {id: "legend", label: "图例与按键", shortcut: "?"},
+    {id: "legend", label: bt("legendAndKeys"), shortcut: "?"},
 ]);
 function onMoreSelect(id: string) {
     if (id === "undo") undo();
@@ -3637,9 +3640,9 @@ watch(selectedId, () => (chainPicking.value = false));
 /** 世界线菜单：每项写回溯自哪一拍、自己几拍（F17）。 */
 const worldMenuMeta = (w: {readonly id: string; readonly parentId: string | null; readonly forkBeatId: string | null}) => {
     const own = ownBeatCount.value.get(w.id) ?? 0;
-    if (!w.parentId) return `${own} 拍`;
+    if (!w.parentId) return bt("beats", {count: own});
     const fork = w.forkBeatId ? idx.value.beatById.get(w.forkBeatId)?.text : undefined;
-    return `回溯自「${fork ?? idx.value.worldById.get(w.parentId)?.name ?? w.parentId}」· 自己 ${own} 拍`;
+    return bt("forkedBackFromBeatsOfIts", {fork: fork ?? idx.value.worldById.get(w.parentId)?.name ?? w.parentId, own});
 };
 
 // ---------------------------------------------------------------------------
@@ -3732,7 +3735,7 @@ interface RealWriteOptions {
 
 async function runRealWrite(o: RealWriteOptions): Promise<{readonly ok: true; readonly createdRealId?: string; readonly movedCount: number} | {readonly ok: false}> {
     if (props.readonly) {
-        showRefusal(o.refuseAt === undefined ? selectedId.value : o.refuseAt, props.readonlyReason || "当前只读，无法修改");
+        showRefusal(o.refuseAt === undefined ? selectedId.value : o.refuseAt, props.readonlyReason || bt("readOnlyNothingCanBeChanged"));
         return {ok: false};
     }
     const before = o.viewBefore ? {...snapshot(), vp: {...o.viewBefore}} : snapshot();
@@ -3967,11 +3970,11 @@ function beginDraft(
     createSpec?: Typing["createSpec"],
 ): boolean {
     if (props.readonly) {
-        showRefusal(from, props.readonlyReason || "当前只读，无法建拍");
+        showRefusal(from, props.readonlyReason || bt("readOnlyCantCreateBeatsRight"));
         return false;
     }
     if (!res.ok || !res.beatId) {
-        showRefusal(from, res.ok ? "建不了" : res.reason);
+        showRefusal(from, res.ok ? bt("cantCreateIt") : res.reason);
         return false;
     }
     const before = snapshot();
@@ -4071,7 +4074,7 @@ async function commitTyping(next?: CreateHow, focus = true) {
         typing.value = null;
         if (text && text !== idx.value.beatById.get(t.beatId)?.text) {
             await runRealWrite({
-                label: "改一句话",
+                label: bt("editSentence"),
                 shapeSafe: true,
                 view: "none",
                 refuseAt: t.beatId,
@@ -4092,7 +4095,7 @@ async function commitTyping(next?: CreateHow, focus = true) {
     typing.value = null;
 
     const outcome = await runRealWrite({
-        label: "建一拍",
+        label: bt("createABeat"),
         select: null,
         view: "anchor",
         anchorId: t.from ?? null,
@@ -4136,7 +4139,7 @@ async function commitTyping(next?: CreateHow, focus = true) {
             if (snap) {
                 const prevLine = linePlacementOf(snap.placement, line);
                 await store.runPlacementWrite({
-                    label: "摆放新拍",
+                    label: bt("placeTheNewBeat"),
                     origin: "causal-net",
                     mutate: (cur) => ({
                         shape: 1,
@@ -4195,19 +4198,19 @@ const typingBox = computed<(Rect & {readonly size: "row" | "card"}) | null>(() =
 const typingMeta = computed(() => {
     const t = typing.value;
     if (!t) return "";
-    if (t.mode === "rename") return "改一句话";
-    const from = t.from ? `「${beatTextOf(t.from)}」` : "";
+    if (t.mode === "rename") return bt("editSentence");
+    const from = t.from ? bt("quoted", {value: beatTextOf(t.from)}) : "";
     switch (t.how) {
         case "effect":
-            return `${from}的后果`;
+            return bt("effectOf", {from});
         case "cause":
-            return `${from}的前因`;
+            return bt("causeOf", {from});
         case "sibling":
-            return from ? `和${from}同一个前因` : "新的一拍";
+            return from ? bt("sameCauseAs", {from}) : bt("newBeat");
         case "scene":
-            return `${from}的后果 · 另起一场`;
+            return bt("effectOfNewScene", {from});
         default:
-            return from ? `${from}的后果 · 没排先后` : "没排先后";
+            return from ? bt("effectOfNoOrderYet", {from}) : bt("noOrder");
     }
 });
 
@@ -4350,7 +4353,7 @@ function finishLinkDrag(cancelled: boolean) {
  */
 async function connectAndAskWhy(causeId: string, effectId: string, keep: string) {
     const outcome = await runRealWrite({
-        label: "接前因",
+        label: bt("connectCause"),
         select: keep,
         view: "follow",
         anchorId: effectId,
@@ -4366,7 +4369,7 @@ async function connectAndAskWhy(causeId: string, effectId: string, keep: string)
 
 /** 挑一拍：选中一拍按 `L`（接前因）、`Shift+L`（接后果），或“加进一场…”（挑一行，接在它后面）。查找框换成挑一拍的样子。 */
 type PickKind = "cause" | "effect" | "scene" | "after" | "before" | "same";
-const PICK_LABEL: Readonly<Record<PickKind, string>> = {cause: "接前因", effect: "接后果", scene: "加进一场", after: "放在哪一拍之后", before: "放在哪一拍之前", same: "和哪一拍同时"};
+const PICK_LABEL: Readonly<Record<PickKind, string>> = {get cause() { return bt("connectCause"); }, get effect() { return bt("connectEffect2"); }, get scene() { return bt("addToAScene"); }, get after() { return bt("placeItAfterWhichBeat2"); }, get before() { return bt("placeItBeforeWhichBeat2"); }, get same() { return bt("simultaneousWithWhichBeat"); }};
 const PICK_ICON: Readonly<Record<PickKind, string>> = {cause: "i-lucide-corner-down-right", effect: "i-lucide-corner-down-left", scene: "i-lucide-group", after: "i-lucide-arrow-right", before: "i-lucide-arrow-left", same: "i-lucide-equal"};
 const isOrderPick = (k: PickKind): k is "after" | "before" | "same" => k === "after" || k === "before" || k === "same";
 /** 挑一拍：对着哪一拍挑什么；`where` 是输入框在哪（顶栏的查找框，或编辑窗口里那一栏，第九段）。 */
@@ -4389,7 +4392,7 @@ const pickCheck = computed<((id: string) => LinkCheck) | null>(() => {
     const beat = I.beatById.get(p.beatId);
     return (id) => {
         const other = I.beatById.get(id);
-        return {reason: !beat || !other ? "拍不在了" : sceneJoinRefusal(I, beat, other), moves: 0};
+        return {reason: !beat || !other ? bt("theBeatNoLongerExists") : sceneJoinRefusal(I, beat, other), moves: 0};
     };
 });
 
@@ -4445,8 +4448,8 @@ const pickCandidates = computed<PickCandidate[]>(() => {
 function pickMeta(id: string, c: LinkCheck): string {
     if (c.reason) return c.reason;
     const b = idx.value.beatById.get(id);
-    const parts = [b ? sceneTitleOf(b) : "", timeOf(id)?.label ?? "", c.moves > 0 ? `接上会挪 ${c.moves} 拍` : ""].filter(Boolean);
-    return parts.join(" · ") || (b?.at === null ? "没排先后" : "没归场");
+    const parts = [b ? sceneTitleOf(b) : "", timeOf(id)?.label ?? "", c.moves > 0 ? bt("connectingMovesBeats", {count: c.moves}) : ""].filter(Boolean);
+    return parts.join(" · ") || (b?.at === null ? bt("noOrder") : bt("notInAScene"));
 }
 /** 打了字时图上标出能接的候选（和查找命中同一个样子）；没打字时不标。 */
 const pickHitSet = computed(() => (pick.value && pickText.value.trim() ? new Set(pickAll.value.ok.map((c) => c.id)) : null));
@@ -4464,10 +4467,10 @@ const pickView = computed<FindPick | null>(() => {
     const no = list.filter((c) => c.reason);
     const groups: SuggestionMenuGroup[] = [];
     if (ok.length > 0) groups.push({id: "ok", items: ok.map((c) => ({id: c.id, label: c.text, hint: c.meta}))});
-    if (no.length > 0) groups.push({id: "no", label: isOrderPick(p.kind) ? "放不了" : "接不了", items: no.map((c) => ({id: c.id, label: c.text, hint: c.reason ?? "", disabled: true}))});
+    if (no.length > 0) groups.push({id: "no", label: isOrderPick(p.kind) ? bt("cantGoHere") : bt("cantConnect"), items: no.map((c) => ({id: c.id, label: c.text, hint: c.reason ?? "", disabled: true}))});
     // 编辑窗口里挑的：窗口就是那一拍的，芯片不再写它；“先后”一栏数的是能放的
     const inEdit = p.where === "edit";
-    return {label: PICK_LABEL[p.kind], icon: PICK_ICON[p.kind], target: inEdit ? "" : beatTextOf(p.beatId), text: pickText.value, groups, activeId: pickActive.value, count: pickAll.value.ok.length, ...(isOrderPick(p.kind) ? {unit: "能放"} : {})};
+    return {label: PICK_LABEL[p.kind], icon: PICK_ICON[p.kind], target: inEdit ? "" : beatTextOf(p.beatId), text: pickText.value, groups, activeId: pickActive.value, count: pickAll.value.ok.length, ...(isOrderPick(p.kind) ? {unit: bt("canGoHere")} : {})};
 });
 
 function startPick(kind: PickKind, beatId: string, where: "find" | "edit" = "find") {
@@ -4516,7 +4519,7 @@ async function choosePick(id: string | null) {
         const targetScene = idx.value.beatById.get(id)?.sceneId;
         if (!targetScene) return;
         const outcome = await runRealWrite({
-            label: "加进一场",
+            label: bt("addToAScene"),
             select: p.beatId,
             view: "follow",
             anchorId: p.beatId,
@@ -4531,7 +4534,7 @@ async function choosePick(id: string | null) {
     if (isOrderPick(p.kind)) {
         const orderKind = p.kind;
         const outcome = await runRealWrite({
-            label: orderKind === "same" ? "设为同时" : "改先后",
+            label: orderKind === "same" ? bt("makeSimultaneous") : bt("changeOrder"),
             select: p.beatId,
             view: "follow",
             anchorId: p.beatId,
@@ -4549,7 +4552,7 @@ async function choosePick(id: string | null) {
     if (p.where === "edit") {
         const [causeId, effectId] = p.kind === "cause" ? [id, p.beatId] : [p.beatId, id];
         const outcome = await runRealWrite({
-            label: "接前因",
+            label: bt("connectCause"),
             select: p.beatId,
             view: "follow",
             anchorId: effectId,
@@ -4574,7 +4577,7 @@ const targetHint = computed(() => {
     const box = rowBoxOf(s.layout, id);
     const check = d ? dragCheck.value?.(id) : pickCheck.value?.(id);
     if (!box || !check) return null;
-    const label = check.reason ?? (check.moves > 0 ? `接上会挪 ${check.moves} 拍` : "");
+    const label = check.reason ?? (check.moves > 0 ? bt("connectingMovesBeats", {count: check.moves}) : "");
     return {id, box, ok: !check.reason, label};
 });
 
@@ -4666,7 +4669,7 @@ function commitWhy() {
     const cur = idx.value.beatById.get(w.effectId)?.causes.find((c) => c.beatId === w.causeId)?.note ?? "";
     if (text !== cur) {
         void runRealWrite({
-            label: "写为什么",
+            label: bt("writeTheReason"),
             shapeSafe: noteShapeSafe(w.causeId, w.effectId),
             view: "none",
             refuseAt: w.effectId,
@@ -4685,7 +4688,7 @@ function skipWhy() {
 function unlink(causeId: string, effectId: string) {
     closeEditors();
     void runRealWrite({
-        label: "解除前因",
+        label: bt("disconnectCause"),
         view: "anchor",
         anchorId: selectedId.value === causeId ? causeId : effectId,
         refuseAt: effectId,
@@ -4700,7 +4703,7 @@ function toggleOpening(beatId: string) {
     const b = idx.value.beatById.get(beatId);
     if (!b) return;
     void runRealWrite({
-        label: b.opening ? "去掉开端" : "标开端",
+        label: b.opening ? bt("unmarkOpening") : bt("markOpening"),
         shapeSafe: true,
         view: "none",
         refuseAt: beatId,
@@ -4715,7 +4718,7 @@ async function takeOut(beatId: string): Promise<boolean> {
     const peers = sceneId ? (idx.value.beatsByScene.get(sceneId) ?? []).filter((x) => x.id !== beatId) : [];
     const rest = peers.find((x) => x.at !== null);
     const outcome = await runRealWrite({
-        label: "拿出这一场",
+        label: bt("takeOutOfScene"),
         select: beatId,
         view: "anchor",
         anchorId: rest?.id ?? beatId,
@@ -4742,7 +4745,7 @@ async function deleteBeatNow(beatId: string) {
     const sibling = node?.rows && i >= 0 ? (node.beatIds[i - 1] ?? node.beatIds[i + 1] ?? null) : null;
     const neighbor = sibling ?? s?.view.inEdges.get(beatId)?.[0]?.sourceId ?? s?.view.outEdges.get(beatId)?.[0]?.targetId ?? null;
     const outcome = await runRealWrite({
-        label: "删一拍",
+        label: bt("deleteABeat"),
         select: neighbor,
         view: neighbor ? "anchor" : "none",
         anchorId: neighbor,
@@ -4799,27 +4802,27 @@ function beatMenuEntries(beatId: string): MenuEntry[] {
     const scene = b.sceneId ? idx.value.sceneById.get(b.sceneId) : undefined;
     const fork = beatState.value.worlds.find((w) => w.forkBeatId === beatId);
     return [
-        {id: "edit", label: "编辑这一拍…", iconClass: "i-lucide-square-pen", shortcut: "Alt+Enter"},
+        {id: "edit", label: bt("editThisBeat"), iconClass: "i-lucide-square-pen", shortcut: "Alt+Enter"},
         {id: "sep-0", label: "", separator: true},
         {
             id: "create",
-            label: "建一拍",
+            label: bt("createABeat"),
             iconClass: "i-lucide-plus",
             children: [
-                {id: "create:effect", label: "建后果", shortcut: "Tab"},
-                {id: "create:cause", label: "建前因", shortcut: "Shift+Tab"},
-                {id: "create:sibling", label: "再建一拍，同一个前因", shortcut: "Enter"},
-                {id: "create:scene", label: "建后果，另起一场", shortcut: "Ctrl+Enter", disabled: !scene, ...(scene ? {} : {title: "不在哪一场里，和“建后果”一样"})},
+                {id: "create:effect", label: bt("newEffect"), shortcut: "Tab"},
+                {id: "create:cause", label: bt("newCause"), shortcut: "Shift+Tab"},
+                {id: "create:sibling", label: bt("newBeatWithTheSameCause2"), shortcut: "Enter"},
+                {id: "create:scene", label: bt("newEffectInANewScene"), shortcut: "Ctrl+Enter", disabled: !scene, ...(scene ? {} : {title: bt("notInASceneSoThis")})},
             ],
         },
-        {id: "pick:cause", label: "接前因…", iconClass: "i-lucide-corner-down-right", shortcut: "L"},
-        {id: "pick:effect", label: "接后果…", iconClass: "i-lucide-corner-down-left", shortcut: "Shift+L"},
+        {id: "pick:cause", label: bt("connectCause2"), iconClass: "i-lucide-corner-down-right", shortcut: "L"},
+        {id: "pick:effect", label: bt("connectEffect"), iconClass: "i-lucide-corner-down-left", shortcut: "Shift+L"},
         {id: "sep-1", label: "", separator: true},
-        {id: "rename", label: "改一句话", iconClass: "i-lucide-pencil", shortcut: "F2"},
-        {id: "opening", label: b.opening ? "去掉开端" : "标为开端", iconClass: "i-lucide-flag"},
-        scene ? {id: "take-out", label: takeOutLabel(beatId) ?? `拿出「${scene.title}」`, iconClass: "i-lucide-ungroup"} : {id: "pick:scene", label: "加进一场…", iconClass: "i-lucide-group"},
+        {id: "rename", label: bt("editSentence"), iconClass: "i-lucide-pencil", shortcut: "F2"},
+        {id: "opening", label: b.opening ? bt("unmarkOpening") : bt("markAsOpening"), iconClass: "i-lucide-flag"},
+        scene ? {id: "take-out", label: takeOutLabel(beatId) ?? bt("takeItOutOf", {title: scene.title}), iconClass: "i-lucide-ungroup"} : {id: "pick:scene", label: bt("addToAScene2"), iconClass: "i-lucide-group"},
         {id: "sep-2", label: "", separator: true},
-        {id: "delete", label: "删掉这一拍", iconClass: "i-lucide-trash-2", shortcut: "Delete", tone: "danger", disabled: Boolean(fork), ...(fork ? {title: `「${fork.name}」从这一拍回溯出去`} : {})},
+        {id: "delete", label: bt("deleteThisBeat"), iconClass: "i-lucide-trash-2", shortcut: "Delete", tone: "danger", disabled: Boolean(fork), ...(fork ? {title: bt("forksBackFromThisBeat", {name: fork.name})} : {})},
     ];
 }
 function onBeatMenu(beatId: string, id: string) {
@@ -4875,13 +4878,13 @@ function edgeMenuItems(e: BeatEdgePath): ContextMenuItem[] {
     return [
         ...(real
             ? [
-                  {label: note ? "改为什么…" : "写为什么…", iconClass: "i-lucide-quote", action: () => openWhy(m.sourceBeatId, m.targetBeatId)},
-                  {label: "解除这条前因", iconClass: "i-lucide-unlink", tone: "danger" as const, action: () => unlink(m.sourceBeatId, m.targetBeatId)},
+                  {label: note ? bt("editReason2") : bt("writeAReason"), iconClass: "i-lucide-quote", action: () => openWhy(m.sourceBeatId, m.targetBeatId)},
+                  {label: bt("disconnectThisCause"), iconClass: "i-lucide-unlink", tone: "danger" as const, action: () => unlink(m.sourceBeatId, m.targetBeatId)},
                   {separator: true},
               ]
             : []),
-        {label: `跳到前因「${cut(beatTextOf(m.sourceBeatId))}」`, iconClass: "i-lucide-arrow-left", action: () => navigateTo(m.sourceBeatId, {focus: true})},
-        {label: `跳到后果「${cut(beatTextOf(m.targetBeatId))}」`, iconClass: "i-lucide-arrow-right", action: () => navigateTo(m.targetBeatId, {focus: true})},
+        {label: bt("jumpToCause", {cut: cut(beatTextOf(m.sourceBeatId))}), iconClass: "i-lucide-arrow-left", action: () => navigateTo(m.sourceBeatId, {focus: true})},
+        {label: bt("jumpToEffect", {cut: cut(beatTextOf(m.targetBeatId))}), iconClass: "i-lucide-arrow-right", action: () => navigateTo(m.targetBeatId, {focus: true})},
     ];
 }
 /** 右键：一拍、一条线是它们的菜单；空白处是“在这里建一拍”（双击也是）。 */
@@ -4904,7 +4907,7 @@ function onCanvasContextMenu(ev: MouseEvent) {
     }
     const w = toWorld(ev.clientX, ev.clientY);
     settleEditors();
-    ctxMenu.value = {x: ev.clientX, y: ev.clientY, beatId: null, items: [{label: "在这里建一拍", iconClass: "i-lucide-plus", shortcut: "双击", action: () => createFreeAt(w.x, w.y, [])}]};
+    ctxMenu.value = {x: ev.clientX, y: ev.clientY, beatId: null, items: [{label: bt("createABeatHere"), iconClass: "i-lucide-plus", shortcut: bt("doubleClick"), action: () => createFreeAt(w.x, w.y, [])}]};
 }
 /** 菜单关了：没选（点外面、Esc）时焦点回到那一拍；选了的项可能已经把焦点交给了输入，等一下，还在菜单里或掉在 body 上才还。 */
 function onCtxClose(reason: string) {
@@ -4937,13 +4940,13 @@ function onCanvasDblClick(ev: MouseEvent) {
 const FIX_ACTIONS: Readonly<Record<FindProblem, readonly CheckAction[]>> = {
     time: [],
     unlinked: [
-        {id: "cause", label: "接前因…", icon: "i-lucide-corner-down-right", kbd: "L"},
-        {id: "effect", label: "接后果…", icon: "i-lucide-corner-down-left", kbd: "Shift L"},
+        {id: "cause", get label() { return bt("connectCause2"); }, icon: "i-lucide-corner-down-right", kbd: "L"},
+        {id: "effect", get label() { return bt("connectEffect"); }, icon: "i-lucide-corner-down-left", kbd: "Shift L"},
     ],
-    dangling: [{id: "effect", label: "接后果…", icon: "i-lucide-corner-down-left", kbd: "Shift L"}],
+    dangling: [{id: "effect", get label() { return bt("connectEffect"); }, icon: "i-lucide-corner-down-left", kbd: "Shift L"}],
     rootless: [
-        {id: "opening", label: "标为开端", icon: "i-lucide-flag"},
-        {id: "cause", label: "接前因…", icon: "i-lucide-corner-down-right", kbd: "L"},
+        {id: "opening", get label() { return bt("markAsOpening"); }, icon: "i-lucide-flag"},
+        {id: "cause", get label() { return bt("connectCause2"); }, icon: "i-lucide-corner-down-right", kbd: "L"},
     ],
     unplaced: [],
 };
@@ -5080,11 +5083,11 @@ function takeOutLabel(beatId: string): string | null {
     const canonView = store.canonView(worldId.value);
     if (canonView) {
         const plan = previewRemoveFromScene({view: canonView}, beatId);
-        if (plan?.mode === "split") return `拿出来，「${scene.title}」在这里断开`;
-        if (plan?.mode === "after") return `拿出「${scene.title}」，挪到这一场之后`;
-        if (plan?.mode === "before") return `拿出「${scene.title}」，挪到这一场之前`;
+        if (plan?.mode === "split") return bt("takenOutSplitsHere", {title: scene.title});
+        if (plan?.mode === "after") return bt("takeItOutOfAndMove", {title: scene.title});
+        if (plan?.mode === "before") return bt("takeItOutOfAndMove2", {title: scene.title});
     }
-    return `拿出「${scene.title}」`;
+    return bt("takeItOutOf", {title: scene.title});
 }
 
 const realEditHost = useRealBeatEditHost({
@@ -5395,14 +5398,14 @@ function finish(d: BeatDragState, target: DropTarget, key: string): DropView {
     if (d.drop && d.drop.key === key) return d.drop;
     const src = d.source;
     const L = drawing.value!.layout;
-    if (target.kind === "stay") return {key, target, ok: false, label: "不改", blocker: null};
-    if (target.kind === "free") return {key, target, ok: true, label: "摆在这里（没先后）", blocker: null};
-    if (target.kind === "hand") return {key, target, ok: true, label: "摆在这里，不改先后", blocker: null};
-    if (target.kind === "takeout") return {key, target, ok: true, label: src.kind === "beat" ? (takeOutLabel(src.beatId) ?? "拿出这一场") : "", blocker: null};
+    if (target.kind === "stay") return {key, target, ok: false, label: bt("noChange"), blocker: null};
+    if (target.kind === "free") return {key, target, ok: true, label: bt("placeHereNoOrder"), blocker: null};
+    if (target.kind === "hand") return {key, target, ok: true, label: bt("placeHereTheOrderStays"), blocker: null};
+    if (target.kind === "takeout") return {key, target, ok: true, label: src.kind === "beat" ? (takeOutLabel(src.beatId) ?? bt("takeOutOfScene")) : "", blocker: null};
     const ask = (slot: BeatSlot): PlaceMutation =>
         src.kind === "scene" ? placeScene(beatState.value, src.sceneId, slot as {kind: "after" | "before" | "same"; beatId: string}, worldId.value) : placeBeat(beatState.value, src.beatId, slot, worldId.value);
     const res = ask(target.slot);
-    if (res.ok) return sameSpot(res.state, src) ? {key, target: {kind: "stay"}, ok: false, label: "不改先后", blocker: null} : {key, target, ok: true, label: slotLabel(target.slot, src), blocker: null};
+    if (res.ok) return sameSpot(res.state, src) ? {key, target: {kind: "stay"}, ok: false, label: bt("theOrderStays"), blocker: null} : {key, target, ok: true, label: slotLabel(target.slot, src), blocker: null};
     if (!res.blockedBy) return {key, target, ok: false, label: res.reason, blocker: null};
     // 拖不过前因（后果）：停在挡着的那一拍那一列的后边（前边）；挡着的就在要进的那一块里时停在它下一行（上一行）。指针下挡着的不一定
     // 是真正卡住的那一拍（例如整场往前拖、指针停在上游某一列上时报的是那一列；真正卡住的是更晚的一条场外前因），所以挪过去再问一次，
@@ -5437,10 +5440,11 @@ function finish(d: BeatDragState, target: DropTarget, key: string): DropView {
         if (!clamp || clamp.kind !== "slot") break;
         const again = ask(clamp.slot);
         const blocker = idx.value.beatById.get(blockedBy);
-        const who = `${isCause ? "前因" : "后果"}${blocker ? `「${blocker.text}」` : ""}`;
-        if (again.ok && !sameSpot(again.state, src)) return {key, target: clamp, ok: true, label: `最远到这里 · ${who}挡着`, blocker: blockedBy};
+        const side = isCause ? bt("cause") : bt("effect");
+        const who = blocker ? bt("text11", {side, text: blocker.text}) : side;
+        if (again.ok && !sameSpot(again.state, src)) return {key, target: clamp, ok: true, label: bt("thisIsAsFarAsIt", {who}), blocker: blockedBy};
         // 最远处就是它原来的地方：动不了，挡着的那一拍照样描出来
-        if (again.ok) return {key, target: {kind: "stay"}, ok: false, label: `到头了 · ${who}挡着`, blocker: blockedBy};
+        if (again.ok) return {key, target: {kind: "stay"}, ok: false, label: bt("thatsTheEndIsInThe", {who}), blocker: blockedBy};
         if (!again.blockedBy || again.blockedBy === blockedBy) break;
         blockedBy = again.blockedBy;
     }
@@ -5463,14 +5467,14 @@ function sameSpot(next: BeatState, src: DragSource): boolean {
     return spot(next) === spot(beatState.value);
 }
 function slotLabel(slot: BeatSlot, src: DragSource): string {
-    const t = (id: string) => `「${beatTextOf(id)}」`;
-    if (slot.kind === "after" || slot.kind === "before") return src.kind === "beat" && src.unplaced ? "插进这里，定下先后" : "插进这里";
-    if (slot.kind === "same") return src.kind === "scene" ? `和${t(slot.beatId)}同时开始` : `和${t(slot.beatId)}同时`;
+    const t = (id: string) => bt("quoted", {value: beatTextOf(id)});
+    if (slot.kind === "after" || slot.kind === "before") return src.kind === "beat" && src.unplaced ? bt("insertHereAndSetItsOrder") : bt("insertHere");
+    if (slot.kind === "same") return src.kind === "scene" ? bt("startTogetherWith", {t: t(slot.beatId)}) : bt("simultaneousWith", {anchorText: t(slot.beatId)});
     if (slot.kind === "row") {
         const anchor = idx.value.beatById.get(slot.beatId);
         const mover = src.kind === "beat" ? idx.value.beatById.get(src.beatId) : undefined;
-        if (anchor?.sceneId && anchor.sceneId === mover?.sceneId) return "在这一场里挪到这里";
-        return `进「${anchor?.sceneId ? (idx.value.sceneById.get(anchor.sceneId)?.title ?? "") : ""}」`;
+        if (anchor?.sceneId && anchor.sceneId === mover?.sceneId) return bt("moveHereWithinTheScene");
+        return bt("join", {value: anchor?.sceneId ? (idx.value.sceneById.get(anchor.sceneId)?.title ?? "") : ""});
     }
     return "";
 }
@@ -5519,10 +5523,10 @@ async function finishBeatDrag(cancel: boolean) {
             const nextCrossOrder = (computedOrder.state.crossOrder ?? []).map((list) => [...list]);
             const line = worldId.value;
             const res = await store.runPlacementWrite({
-                label: "手摆",
+                label: bt("arrangeByHand"),
                 origin: "causal-net",
                 detail: {
-                    label: "手摆",
+                    label: bt("arrangeByHand"),
                     touched: [moved],
                     worldId: line,
                     before,
@@ -5555,7 +5559,7 @@ async function finishBeatDrag(cancel: boolean) {
         const slot = t.slot;
         const anchorId = "beatId" in slot ? slot.beatId : moved;
         const outcome = await runRealWrite({
-            label: src.kind === "scene" ? "整场挪先后" : "改先后",
+            label: src.kind === "scene" ? bt("moveTheWholeScene") : bt("changeOrder"),
             select: src.kind === "scene" ? selectedId.value : moved,
             view: "anchor",
             anchorId,
@@ -5595,10 +5599,10 @@ async function finishBeatDrag(cancel: boolean) {
         const line = worldId.value;
         const pos = t.canvasPos;
         const res = await store.runPlacementWrite({
-            label: "挪了地方",
+            label: bt("moved3"),
             origin: "causal-net",
             detail: {
-                label: "挪了地方",
+                label: bt("moved3"),
                 touched: [moved],
                 worldId: line,
                 before,
@@ -5667,10 +5671,10 @@ async function reorganize() {
     const line = worldId.value;
     const before = snapshot();
     const res = await store.runPlacementWrite({
-        label: "重新整理",
+        label: bt("tidy"),
         origin: "causal-net",
         detail: {
-            label: "重新整理",
+            label: bt("tidy"),
             touched: anchor ? [anchor] : [],
             worldId: line,
             before,
@@ -5692,9 +5696,9 @@ const hasHandOrder = computed(() => (beatState.value.crossOrder?.length ?? 0) > 
 /** 一处时间打架能做的修正：按时间挪先后（打架的环里有两拍之间的关系时）、改其中一拍的时间（打开编辑窗口停在时间栏）。 */
 function timeFixActions(c: TimeConflictItem): CheckAction[] {
     const out: CheckAction[] = [];
-    if (timeConflictLink(beatState.value, c)) out.push({id: "order", label: "按时间挪先后", icon: "i-lucide-arrow-left-right"});
+    if (timeConflictLink(beatState.value, c)) out.push({id: "order", label: bt("moveByTime"), icon: "i-lucide-arrow-left-right"});
     const cut = (t: string) => (t.length > 7 ? `${t.slice(0, 7)}…` : t);
-    for (const id of c.beatIds.slice(0, 2)) out.push({id: `time:${id}`, label: `改「${cut(beatTextOf(id))}」的时间…`, icon: "i-lucide-clock"});
+    for (const id of c.beatIds.slice(0, 2)) out.push({id: `time:${id}`, label: bt("editTheTimeOf", {cut: cut(beatTextOf(id))}), icon: "i-lucide-clock"});
     return out;
 }
 function conflictOf(beatId: string): TimeConflictItem | null {
@@ -5725,7 +5729,7 @@ async function fixTimeByOrder(c: TimeConflictItem) {
     const anchorBefore = nextIdx + 1 < nextOrdered.length ? nextOrdered[nextIdx + 1]!.id : null;
 
     await runRealWrite({
-        label: "按时间挪先后",
+        label: bt("moveByTime"),
         select: link.beatId,
         view: "anchor",
         anchorId: link.otherId,
@@ -5930,7 +5934,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     :model-value="drawing?.layout.dir ?? dir"
                     :options="hubDirectionOptions"
                     size="sm"
-                    aria-label="排法"
+                    :aria-label="bt('layout3')"
                     data-bn-direction
                     @update:model-value="(v) => (dirChoice = v as DirectionChoice)"
                 />
@@ -5939,12 +5943,12 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     class="bn-checks nb-ui-focus-ring-offset"
                     :class="{'is-warn': checkTotal > 0}"
                     :aria-pressed="sideOpen && sideTab === 'checks'"
-                    :title="`检查：要处理 ${checkTotal} 处 (F8 走下一处)`"
+                    :title="bt('checksToFixF8ForThe', {checkTotal})"
                     data-bn-checks-trigger
                     @click="sideOpen && sideTab === 'checks' ? closeSide() : openSide('checks')"
                 >
                     <span class="bn-checks-dot" aria-hidden="true" />
-                    <span>检查</span>
+                    <span>{{ bt("checks") }}</span>
                     <span class="bn-checks-num" data-check-total>{{ checkTotal }}</span>
                 </button>
                 <Button
@@ -5956,21 +5960,21 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     :aria-pressed="sideOpen && sideTab === 'beat'"
                     data-bn-side-toggle
                     @click="sideOpen && sideTab === 'beat' ? closeSide() : openSide('beat')"
-                >这一拍</Button>
-                <IconButton v-else size="sm" focus-ring="inset" icon-class="i-lucide-panel-right" :aria-label="sideOpen ? '收起抽屉' : '打开抽屉'" :title="sideOpen ? '收起抽屉' : '打开抽屉'" :aria-pressed="sideOpen" data-bn-side-toggle @click="toggleSide" />
+                >{{ bt("thisBeat") }}</Button>
+                <IconButton v-else size="sm" focus-ring="inset" icon-class="i-lucide-panel-right" :aria-label="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :title="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :aria-pressed="sideOpen" data-bn-side-toggle @click="toggleSide" />
                 <template v-if="rootW >= 1120">
-                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" aria-label="撤销" title="撤销 (Ctrl+Z)" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
-                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" aria-label="重做" title="重做 (Ctrl+Shift+Z)" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
                 </template>
                 <span ref="moreAnchor" class="bn-legend-anchor">
                     <DropdownMenu v-model:open="moreMenuOpen" :items="moreMenuItems" align="end" @select="onMoreSelect">
-                        <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" aria-label="更多" title="更多：排法、世界线、缩放、图例与按键" data-bn-more />
+                        <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" :aria-label="bt('more2')" :title="bt('moreLayoutWorldLinesZoomLegend')" data-bn-more />
                     </DropdownMenu>
                 </span>
                 <!-- 空线上“建第一拍”已经是主按钮，这里不再放一颗 -->
                 <template v-if="!isEmptyLine">
-                    <Button v-if="!narrow" size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="props.readonly" :title="props.readonlyReason ?? undefined" data-bn-record @click="recordBeat">记一拍</Button>
-                    <IconButton v-else size="sm" variant="primary" icon-class="i-lucide-plus" aria-label="记一拍" :title="props.readonlyReason ?? '记一拍'" :disabled="props.readonly" data-bn-record @click="recordBeat" />
+                    <Button v-if="!narrow" size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="props.readonly" :title="props.readonlyReason ?? undefined" data-bn-record @click="recordBeat">{{ bt("newBeat2") }}</Button>
+                    <IconButton v-else size="sm" variant="primary" icon-class="i-lucide-plus" :aria-label="bt('newBeat2')" :title="props.readonlyReason ?? bt('newBeat2')" :disabled="props.readonly" data-bn-record @click="recordBeat" />
                 </template>
             </div>
         </header>
@@ -5981,7 +5985,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     <span class="bn-sep" aria-hidden="true" />
                 </template>
                 <DropdownMenu v-model:open="worldMenuOpen" :items="worldMenuItems" align="start" @select="(id: string) => goToWorld(id, null)">
-                    <Button size="sm" variant="ghost" focus-ring="inset" icon-class="i-lucide-git-branch" :title="`世界线：${activeWorld?.name ?? worldId}`" :aria-label="`世界线：${activeWorld?.name ?? worldId}`" data-bn-world>
+                    <Button size="sm" variant="ghost" focus-ring="inset" icon-class="i-lucide-git-branch" :title="bt('worldLine', {world: activeWorld?.name ?? worldId})" :aria-label="bt('worldLine', {world: activeWorld?.name ?? worldId})" data-bn-world>
                         <span class="bn-world-name">{{ activeWorld?.name ?? worldId }}</span>
                     </Button>
                 </DropdownMenu>
@@ -6014,8 +6018,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             <div class="bn-head-group is-end">
                 <!-- 图例与按键：圆点是哪个标签、几种样子与线、记号、全部快捷键（窄顶栏里收进“更多”） -->
                 <span v-if="!narrow" ref="legendAnchor" class="bn-legend-anchor">
-                    <Button size="sm" :variant="legendOpen ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-map" aria-label="图例与按键" title="图例与按键 (?)" :aria-expanded="legendOpen" aria-haspopup="dialog" data-bn-legend-trigger @click="toggleLegend">
-                        <span class="bn-btn-text">图例</span>
+                    <Button size="sm" :variant="legendOpen ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-map" :aria-label="bt('legendAndKeys')" :title="bt('legendAndKeys2')" :aria-expanded="legendOpen" aria-haspopup="dialog" data-bn-legend-trigger @click="toggleLegend">
+                        <span class="bn-btn-text">{{ bt("legend") }}</span>
                     </Button>
                 </span>
                 <!-- 检查：数字是要处理的（没有起因、没排先后供参考、不算）；点了打开侧栏的检查页签 -->
@@ -6025,13 +6029,13 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     focus-ring="inset"
                     icon-class="i-lucide-list-checks"
                     :class="{'is-warn': checkTotal > 0}"
-                    aria-label="检查"
-                    :title="`检查：要处理 ${checkTotal} 处 (F8 走下一处)`"
+                    :aria-label="bt('checks')"
+                    :title="bt('checksToFixF8ForThe', {checkTotal})"
                     :aria-pressed="sideOpen && sideTab === 'checks'"
                     data-bn-checks-trigger
                     @click="sideOpen && sideTab === 'checks' ? closeSide() : openSide('checks')"
                 >
-                    <span class="bn-btn-text">检查</span>
+                    <span class="bn-btn-text">{{ bt("checks") }}</span>
                     <span v-if="checkTotal > 0" class="bn-warn-dot" aria-hidden="true" />
                     <span class="bn-num" data-check-total>{{ checkTotal }}</span>
                 </Button>
@@ -6044,21 +6048,21 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     :options="directionOptions"
                     size="xs"
                     variant="raised"
-                    aria-label="排法"
+                    :aria-label="bt('layout3')"
                     class="bn-direction"
                     data-bn-direction
                     @update:model-value="(v) => (dirChoice = v as DirectionChoice)"
                 />
-                <IconButton v-if="!narrow" size="sm" focus-ring="inset" icon-class="i-lucide-wand-sparkles" aria-label="重新整理" :title="hasHandOrder ? `重新整理：清掉手摆（${beatState.crossOrder?.length ?? 0} 列）` : '重新整理：没有手摆过'" :disabled="props.readonly || !hasHandOrder" data-bn-reorganize @click="reorganize" />
+                <IconButton v-if="!narrow" size="sm" focus-ring="inset" icon-class="i-lucide-wand-sparkles" :aria-label="bt('tidy')" :title="hasHandOrder ? bt('tidyClearHandArrangementColumns', {count: beatState.crossOrder?.length ?? 0}) : bt('tidyNothingWasArrangedByHand')" :disabled="props.readonly || !hasHandOrder" data-bn-reorganize @click="reorganize" />
                 <span v-if="!narrow" class="bn-sep" aria-hidden="true" />
-                <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-arrow-left" aria-label="返回" title="返回 (Alt+←)" :disabled="backStack.length === 0" data-bn-back @click="goBack" />
+                <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-arrow-left" :aria-label="bt('back')" :title="bt('backAlt')" :disabled="backStack.length === 0" data-bn-back @click="goBack" />
                 <template v-if="!narrow">
-                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" aria-label="撤销" title="撤销 (Ctrl+Z)" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
-                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" aria-label="重做" title="重做 (Ctrl+Shift+Z)" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
+                    <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
                 </template>
                 <span v-else ref="moreAnchor" class="bn-legend-anchor">
                     <DropdownMenu v-model:open="moreMenuOpen" :items="moreMenuItems" align="end" @select="onMoreSelect">
-                        <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" aria-label="更多" title="更多：撤销、重做、排法、缩放、图例与按键" data-bn-more />
+                        <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-ellipsis" :aria-label="bt('more2')" :title="bt('moreUndoRedoLayoutZoomLegend')" data-bn-more />
                     </DropdownMenu>
                 </span>
                 <span class="bn-sep" aria-hidden="true" />
@@ -6066,8 +6070,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     size="sm"
                     focus-ring="inset"
                     :icon-class="narrow ? (sideOpen ? 'i-lucide-panel-bottom-close' : 'i-lucide-panel-bottom-open') : sideOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
-                    :aria-label="sideOpen ? '收起侧栏' : '打开侧栏'"
-                    :title="sideOpen ? '收起侧栏' : '打开侧栏'"
+                    :aria-label="sideOpen ? bt('collapseSidePanel') : bt('openSidePanel')"
+                    :title="sideOpen ? bt('collapseSidePanel') : bt('openSidePanel')"
                     :aria-pressed="sideOpen"
                     data-bn-side-toggle
                     @click="toggleSide"
@@ -6086,7 +6090,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             class="bn-canvas"
             :tabindex="selectedBeat ? -1 : 0"
             :class="[`is-${drawing?.layout.dir ?? dir}`, {'is-panning': isPanning, 'is-picking': chainPicking, 'is-linking': Boolean(pick || linkDrag), 'is-dragging': Boolean(beatDrag?.active && !beatDrag.settling)}]"
-            aria-label="因果网图"
+            :aria-label="bt('causalNetGraph')"
             data-bn-canvas
             data-bn-region="canvas"
             @wheel="onWheel"
@@ -6142,13 +6146,13 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                                 focus-ring="inset"
                                 tabindex="-1"
                                 icon-class="i-lucide-combine"
-                                aria-label="合成一场"
-                                title="合成一场"
+                                :aria-label="bt('mergeIntoAScene2')"
+                                :title="bt('mergeIntoAScene2')"
                                 data-frame-control
                                 data-suggest-entry
                                 @click.stop="openMerge(f, $event)"
                             />
-                            <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-combine" class="bn-suggest-entry" tabindex="-1" data-frame-control data-suggest-entry @click.stop="openMerge(f, $event)">合成一场</Button>
+                            <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-combine" class="bn-suggest-entry" tabindex="-1" data-frame-control data-suggest-entry @click.stop="openMerge(f, $event)">{{ bt("mergeIntoAScene2") }}</Button>
                         </div>
                     </div>
                     <div
@@ -6221,9 +6225,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                         </TransitionGroup>
                     </svg>
                     <div class="bn-labels">
-                        <span v-for="e in viaLabels" :key="`v${e.id}`" class="bn-via" :style="{left: `${e.mid.x}px`, top: `${e.mid.y}px`}" :data-via-label="e.id">经 {{ e.via }} 拍</span>
+                        <span v-for="e in viaLabels" :key="`v${e.id}`" class="bn-via" :style="{left: `${e.mid.x}px`, top: `${e.mid.y}px`}" :data-via-label="e.id">{{ bt("viaBeats", {count: e.via ?? 0}) }}</span>
                         <TransitionGroup name="bn-fade">
-                            <span v-for="w in whyLabels" :key="`w${w.id}`" class="bn-why" :class="{'is-dot': w.dot}" :style="{left: `${w.x}px`, top: `${w.y}px`}" :data-why="w.id" :data-why-dot="w.dot || undefined" :title="w.dot ? `为什么：${w.text}` : undefined"><span v-if="w.dot" class="i-lucide-quote bn-why-ico" aria-hidden="true" /><template v-else>{{ w.text }}</template></span>
+                            <span v-for="w in whyLabels" :key="`w${w.id}`" class="bn-why" :class="{'is-dot': w.dot}" :style="{left: `${w.x}px`, top: `${w.y}px`}" :data-why="w.id" :data-why-dot="w.dot || undefined" :title="w.dot ? bt('why', {text: w.text}) : undefined"><span v-if="w.dot" class="i-lucide-quote bn-why-ico" aria-hidden="true" /><template v-else>{{ w.text }}</template></span>
                         </TransitionGroup>
                     </div>
                     <div
@@ -6342,7 +6346,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                         class="bn-port"
                         :class="{'is-active': p.active}"
                         :style="{left: `${p.x}px`, top: `${p.y}px`}"
-                        title="拖到另一拍：接成它的前因"
+                        :title="bt('dragToAnotherBeatToMake')"
                         aria-hidden="true"
                         data-bn-port
                         :data-port-beat="p.beatId"
@@ -6363,8 +6367,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                             v-model="typingText"
                             kind="beat"
                             :size="typingBox.size"
-                            :label="typing.mode === 'rename' ? '改一句话' : '新的一拍：一句话'"
-                            :placeholder="typing.mode === 'rename' ? (idx.beatById.get(typing.beatId)?.text ?? '') : '这一拍发生了什么'"
+                            :label="typing.mode === 'rename' ? bt('editSentence') : bt('newBeatOneSentence')"
+                            :placeholder="typing.mode === 'rename' ? (idx.beatById.get(typing.beatId)?.text ?? '') : bt('whatHappensInThisBeat')"
                             :meta="typingMeta"
                             :select-all="typing.mode === 'rename'"
                             @commit="commitTyping()"
@@ -6374,7 +6378,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                         />
                     </div>
                     <div v-if="whyEdit && whyAt" :key="`why${whyEdit.causeId}>${whyEdit.effectId}`" class="bn-whyedit" :style="{transform: `translate(${whyAt.x}px, ${whyAt.y}px)`}" data-bn-why-edit>
-                        <StoryBeatNetInline v-model="whyText" kind="why" label="为什么" placeholder="为什么（可不填）" @commit="commitWhy" @cancel="skipWhy" @blur="commitWhy" />
+                        <StoryBeatNetInline v-model="whyText" kind="why" :label="bt('why2')" :placeholder="bt('whyOptional2')" @commit="commitWhy" @cancel="skipWhy" @blur="commitWhy" />
                     </div>
                     <Transition name="bn-fade">
                         <div v-if="refusal && refusalAt" :key="refusal.token" class="bn-refusal" :style="{left: `${refusalAt.x}px`, top: `${refusalAt.y}px`}" role="status" data-bn-refusal>
@@ -6396,7 +6400,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                             data-bn-lift
                         >
                             <span class="bn-lift-text">{{ beatDrag.text }}</span>
-                            <span v-if="beatDrag.source.kind === 'scene'" class="bn-lift-count">{{ idx.beatsByScene.get(beatDrag.source.sceneId)?.length ?? 0 }} 拍</span>
+                            <span v-if="beatDrag.source.kind === 'scene'" class="bn-lift-count">{{ bt("beats", {count: idx.beatsByScene.get(beatDrag.source.sceneId)?.length ?? 0}) }}</span>
                             <span v-if="beatDrag.drop && !beatDrag.settling" class="bn-lift-label" :class="{'is-no': !beatDrag.drop.ok && beatDrag.drop.target.kind !== 'stay', 'is-quiet': beatDrag.drop.target.kind === 'stay', 'is-clamped': Boolean(beatDrag.drop.blocker && beatDrag.drop.ok)}" data-bn-drop-label>
                                 <span v-if="beatDrag.drop.blocker" class="i-lucide-octagon-minus bn-lift-ico" />{{ beatDrag.drop.label }}
                             </span>
@@ -6421,29 +6425,29 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             </Transition>
             <!-- 空线引导：这条线还没有拍时，直接提供建第一拍入口 -->
             <div v-if="isEmptyLine && !layoutBusy && !layoutError" class="bn-empty-line" data-bn-control data-bn-empty-line>
-                <p class="bn-empty-title">这条世界线还没有拍</p>
-                <p class="bn-empty-hint">建第一拍，或在画布空白处双击开始。</p>
-                <Button size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="props.readonly" data-bn-create-first @click="createFirstBeat">建第一拍</Button>
+                <p class="bn-empty-title">{{ bt("noBeatsOnThisWorldLine") }}</p>
+                <p class="bn-empty-hint">{{ bt("createTheFirstOneOrDouble") }}</p>
+                <Button size="sm" variant="primary" icon-class="i-lucide-plus" :disabled="props.readonly" data-bn-create-first @click="createFirstBeat">{{ bt("createTheFirstBeat") }}</Button>
             </div>
             <!-- 状态行提示（撤销/重做/跨页或被拒带操作提示） -->
             <Transition name="bn-fade">
                 <div v-if="store.notice.value" class="bn-notice" :class="`is-${store.notice.value.tone}`" :style="sideVars" role="status" aria-live="polite" data-bn-control data-bn-notice>
                     <span class="bn-notice-text">{{ store.notice.value.text }}</span>
                     <Button v-if="store.notice.value.action" size="xs" variant="secondary" data-bn-notice-action @click="store.notice.value.action!.run()">{{ store.notice.value.action.label }}</Button>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" aria-label="关闭提示" @click="store.clearNotice(store.notice.value.id)" />
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="bt('dismiss')" @click="store.clearNotice(store.notice.value.id)" />
                 </div>
             </Transition>
             <!-- 换一版时：旧的一版照常能看能点，右上角转着 -->
             <Transition name="bn-fade">
                 <div v-if="drawing && layoutBusy" class="bn-busy" :style="sideVars" data-bn-busy>
                     <span class="i-lucide-loader-2 bn-spin" aria-hidden="true" />
-                    <span>正在排版</span>
+                    <span>{{ bt("layingOut") }}</span>
                 </div>
             </Transition>
             <div v-if="layoutError" class="bn-error" data-bn-control data-bn-error>
                 <span class="i-lucide-triangle-alert bn-error-ico" aria-hidden="true" />
-                <span class="bn-error-text">排版没出来：{{ layoutError }}</span>
-                <Button size="xs" variant="secondary" @click="requestLayout">重试</Button>
+                <span class="bn-error-text">{{ bt("couldntLayOutTheGraph", {layoutError}) }}</span>
+                <Button size="xs" variant="secondary" @click="requestLayout">{{ bt("tryAgain") }}</Button>
             </div>
 
             <!-- 标尺：写时间（横向贴顶一行，纵向贴左一栏），没有时间的地方空着；子世界线另多一行写哪一段与哪条线相同 -->
@@ -6477,10 +6481,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     class="bn-exit"
                     :class="[`is-${t.side}`, {'is-hover': t.hover, 'is-compact': t.compact}]"
                     :style="exitTagStyle(t)"
-                    :title="t.compact ? `${t.role}：${t.text}` : undefined"
+                    :title="t.compact ? bt('text2', {code: t.role, detail: t.text}) : undefined"
                     role="button"
                     tabindex="-1"
-                    :aria-label="`${t.role}：${t.text}，跳过去`"
+                    :aria-label="bt('jumpThere', {role: t.role, text: t.text})"
                     data-bn-control
                     :data-exit-beat="t.beatId"
                     :data-exit-side="t.side"
@@ -6508,43 +6512,43 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                 >
                     <div class="bn-selbar-main">
                         <span class="bn-selbar-dot" aria-hidden="true" />
-                        <span class="bn-selbar-text" :class="{'is-draft': typing?.beatId === selectedBeat.id && typing.mode === 'create'}" :title="selectedBeat.text" data-bn-selbar-text>{{ typing?.beatId === selectedBeat.id ? typingText || "新的一拍" : selectedBeat.text }}</span>
-                        <Button v-if="selectedProblems.length > 0" size="xs" variant="ghost" icon-class="i-lucide-triangle-alert" class="bn-selbar-problem" :title="selectedProblems.map((p) => PROBLEM_HINT[p]).join('；')" data-bn-selbar-problem @click="onProblemMark(selectedBeat.id, $event.currentTarget as HTMLElement)">
+                        <span class="bn-selbar-text" :class="{'is-draft': typing?.beatId === selectedBeat.id && typing.mode === 'create'}" :title="selectedBeat.text" data-bn-selbar-text>{{ typing?.beatId === selectedBeat.id ? typingText || bt("newBeat") : selectedBeat.text }}</span>
+                        <Button v-if="selectedProblems.length > 0" size="xs" variant="ghost" icon-class="i-lucide-triangle-alert" class="bn-selbar-problem" :title="selectedProblems.map((p) => PROBLEM_HINT[p]).join(bt('text12'))" data-bn-selbar-problem @click="onProblemMark(selectedBeat.id, $event.currentTarget as HTMLElement)">
                             {{ PROBLEM_LABEL[selectedProblems[0]!] }}
                         </Button>
                     </div>
                     <div class="bn-selbar-tools">
                         <!-- 编辑：建拍、接因果、改一句话、开端、场、删（同右键一拍的菜单，项上写快捷键） -->
                         <DropdownMenu :items="selbarMenuItems" align="end" side="top" @select="(id: string) => onBeatMenu(selectedBeat!.id, id)">
-                            <IconButton v-if="narrow" size="xs" focus-ring="inset" icon-class="i-lucide-pencil" aria-label="编辑这一拍" title="编辑这一拍（也可以右键）" data-bn-selbar-edit />
-                            <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-pencil" class="bn-selbar-edit" title="编辑这一拍（也可以右键）" data-bn-selbar-edit>编辑</Button>
+                            <IconButton v-if="narrow" size="xs" focus-ring="inset" icon-class="i-lucide-pencil" :aria-label="bt('editThisBeat2')" :title="bt('editThisBeatOrRightClick')" data-bn-selbar-edit />
+                            <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-pencil" class="bn-selbar-edit" :title="bt('editThisBeatOrRightClick')" data-bn-selbar-edit>{{ bt("edit") }}</Button>
                         </DropdownMenu>
                         <span class="bn-selbar-sep" aria-hidden="true" />
                         <template v-if="chainTo">
-                            <span class="bn-selbar-stat" data-bn-selbar-chain>{{ chain ? `因果链 · ${chain.edges.length} 步` : "没有因果链" }}</span>
-                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-route-off" aria-label="不看因果链" title="不看因果链 (Esc)" @click="clearChain" />
+                            <span class="bn-selbar-stat" data-bn-selbar-chain>{{ chain ? bt("causalChainSteps", {count: chain.edges.length}) : bt("noCausalChain") }}</span>
+                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-route-off" :aria-label="bt('closeCausalChain')" :title="bt('closeCausalChainEsc')" @click="clearChain" />
                         </template>
                         <template v-else-if="chainPicking">
-                            <span class="bn-selbar-stat is-picking" data-bn-chain-picking>再点另一拍</span>
-                            <Button size="xs" variant="ghost" focus-ring="inset" title="不找因果链 (Esc)" data-bn-chain-cancel @click="chainPicking = false">取消</Button>
+                            <span class="bn-selbar-stat is-picking" data-bn-chain-picking>{{ bt("clickAnotherBeat") }}</span>
+                            <Button size="xs" variant="ghost" focus-ring="inset" :title="bt('stopLookingForACausalChain')" data-bn-chain-cancel @click="chainPicking = false">{{ bt("cancel") }}</Button>
                         </template>
                         <template v-else>
-                            <SegmentedControl :model-value="layerMode" :options="layerOptions" size="xs" variant="raised" aria-label="点亮" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
+                            <SegmentedControl :model-value="layerMode" :options="layerOptions" size="xs" variant="raised" :aria-label="bt('lit')" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
                             <Transition name="bn-fade">
-                                <SegmentedControl v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="xs" variant="raised" aria-label="层数" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
+                                <SegmentedControl v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="xs" variant="raised" :aria-label="bt('levels2')" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
                             </Transition>
                             <Transition name="bn-fade">
                                 <span v-if="layerStats" class="bn-selbar-stat" data-bn-layer-stats>
-                                    <span>{{ layerStats.count }} 拍</span>
-                                    <Button v-if="layerStats.off > 0" size="xs" variant="ghost" class="bn-selbar-off" :data-bn-layer-off="layerStats.off" @click="openSide('beat')">屏外 {{ layerStats.off }}</Button>
+                                    <span>{{ bt("beats", {count: layerStats.count}) }}</span>
+                                    <Button v-if="layerStats.off > 0" size="xs" variant="ghost" class="bn-selbar-off" :data-bn-layer-off="layerStats.off" @click="openSide('beat')">{{ bt("offScreen", {off: layerStats.off}) }}</Button>
                                 </span>
                             </Transition>
                             <span class="bn-selbar-sep" aria-hidden="true" />
-                            <Button size="xs" variant="ghost" icon-class="i-lucide-route" class="bn-selbar-chain" title="因果链：再点另一拍，看两拍之间怎么连起来 (Shift+点)" data-bn-chain-pick @click="chainPicking = true">因果链</Button>
+                            <Button size="xs" variant="ghost" icon-class="i-lucide-route" class="bn-selbar-chain" :title="bt('causalChainClickAnotherBeatTo')" data-bn-chain-pick @click="chainPicking = true">{{ bt("causalChain") }}</Button>
                         </template>
-                        <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-focus" aria-label="放下选中的这几拍" title="放下选中的这几拍 (Shift+2)" data-bn-zoom-fit @click="fitSelection" />
+                        <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-focus" :aria-label="bt('fitTheSelectedBeats')" :title="bt('fitTheSelectedBeatsShift2')" data-bn-zoom-fit @click="fitSelection" />
                     </div>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" class="bn-selbar-close" aria-label="取消选中" title="取消选中 (Esc)" @click="selectBeat(null)" />
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" class="bn-selbar-close" :aria-label="bt('clearSelection')" :title="bt('clearSelectionEsc')" @click="selectBeat(null)" />
                 </div>
             </Transition>
 
@@ -6555,7 +6559,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                 :class="`is-${drawing.layout.dir}`"
                 :style="sideVars"
                 :orientation="drawing.layout.dir"
-                :thin="narrow"
+                :thin="railThin"
                 :base="rail"
                 :marks="railMarks"
                 :window="railWin"
@@ -6569,10 +6573,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                 @mark="onRailMark"
                 @step="onRailStep"
             >
-                <template v-if="!narrow" #tools>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-minus" aria-label="缩小" title="缩小 (滚轮向下)" :disabled="vp.z <= ZOOM.min + 0.001" data-bn-zoom-out @click="zoomBy(1 / 1.2)" />
-                    <Button size="xs" variant="ghost" focus-ring="inset" class="bn-zoom-pct" :aria-label="`缩放 ${zoomPercent}，点了回到 100%`" title="回到 100% (Shift+0)" data-bn-zoom-reset @click="zoomReset">{{ zoomPercent }}</Button>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-plus" aria-label="放大" title="放大 (滚轮向上)" :disabled="vp.z >= ZOOM.max - 0.001" data-bn-zoom-in @click="zoomBy(1.2)" />
+                <template v-if="!railThin" #tools>
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-minus" :aria-label="bt('zoomOut')" :title="bt('zoomOutScrollDown')" :disabled="vp.z <= ZOOM.min + 0.001" data-bn-zoom-out @click="zoomBy(1 / 1.2)" />
+                    <Button size="xs" variant="ghost" focus-ring="inset" class="bn-zoom-pct" :aria-label="bt('zoomClickFor100', {zoomPercent})" :title="bt('backTo100Shift0')" data-bn-zoom-reset @click="zoomReset">{{ zoomPercent }}</Button>
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-plus" :aria-label="bt('zoomIn')" :title="bt('zoomInScrollUp')" :disabled="vp.z >= ZOOM.max - 0.001" data-bn-zoom-in @click="zoomBy(1.2)" />
                 </template>
             </StoryBeatNetRail>
         </div>
@@ -6680,7 +6684,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         </div>
 
         <!-- 图例与按键 -->
-        <Popover :open="legendOpen" :anchor="narrow || props.hub ? moreAnchor : legendAnchor" side="bottom" align="end" label="图例与按键" @update:open="(v) => (legendOpen = v)">
+        <Popover :open="legendOpen" :anchor="narrow || props.hub ? moreAnchor : legendAnchor" side="bottom" align="end" :label="bt('legendAndKeys')" @update:open="(v) => (legendOpen = v)">
             <StoryBeatNetLegend :tags="legendTags" @tag="onLegendTag" />
         </Popover>
 
@@ -6690,7 +6694,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         </AnchoredPopover>
 
         <!-- 合成的远距引用：列出每一条，点了跳过去 -->
-        <Popover :open="Boolean(refMenu)" :anchor="refMenu?.anchor ?? null" side="bottom" align="start" label="几条远距前因" @update:open="(v) => !v && (refMenu = null)">
+        <Popover :open="Boolean(refMenu)" :anchor="refMenu?.anchor ?? null" side="bottom" align="start" :label="bt('distantCauses')" @update:open="(v) => !v && (refMenu = null)">
             <div v-if="refMenu" class="bn-pop" data-bn-ref-menu>
                 <ul class="bn-list nb-ui-scrollbar-thin">
                     <li v-for="item in refMenu.ref.items" :key="item.beatId">
@@ -6704,10 +6708,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         </Popover>
 
         <!-- Shift 加方向键：前因（后果）有几条时选一条走过去 -->
-        <Popover :open="Boolean(stepMenu)" :anchor="stepMenu?.anchor ?? null" side="bottom" align="start" :label="stepMenu?.dir === 'up' ? '走到哪一条前因' : '走到哪一条后果'" @update:open="(v) => !v && closeStepMenu()">
+        <Popover :open="Boolean(stepMenu)" :anchor="stepMenu?.anchor ?? null" side="bottom" align="start" :label="stepMenu?.dir === 'up' ? bt('goToWhichCause') : bt('goToWhichEffect')" @update:open="(v) => !v && closeStepMenu()">
             <div v-if="stepMenu" class="bn-pop" data-bn-step-menu @keydown="onStepMenuKeydown">
                 <div class="bn-pop-head">
-                    <span>{{ stepMenu.dir === "up" ? "前因" : "后果" }}</span>
+                    <span>{{ stepMenu.dir === "up" ? bt("cause") : bt("effect") }}</span>
                     <span class="bn-num">{{ stepMenu.ids.length }}</span>
                 </div>
                 <ul class="bn-list nb-ui-scrollbar-thin">
@@ -6725,7 +6729,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         <ContextMenu :open="Boolean(ctxMenu)" :x="ctxMenu?.x ?? 0" :y="ctxMenu?.y ?? 0" :items="ctxMenu?.items ?? []" @request-close="onCtxClose" @update:open="(v: boolean) => !v && (ctxMenu = null)" />
 
         <!-- 问题记号点开：这一拍的问题与修正动作（时间打架的修正在第九段） -->
-        <Popover :open="Boolean(fixPop)" :anchor="fixPop?.anchor ?? null" side="bottom" align="end" label="修正" @update:open="(v) => !v && (fixPop = null)">
+        <Popover :open="Boolean(fixPop)" :anchor="fixPop?.anchor ?? null" side="bottom" align="end" :label="bt('fix')" @update:open="(v) => !v && (fixPop = null)">
             <div v-if="fixPop" class="bn-pop bn-fix" data-bn-fix>
                 <section v-for="f in fixItems" :key="f.problem" class="bn-fix-sec" :data-fix-problem="f.problem">
                     <div class="bn-fix-head" :title="f.hint"><span class="i-lucide-triangle-alert bn-fix-ico" aria-hidden="true" />{{ f.label }}</div>
@@ -6736,17 +6740,17 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     </div>
                 </section>
                 <div class="bn-fix-foot">
-                    <Button size="xs" variant="ghost" icon-class="i-lucide-list-checks" data-fix-check @click="openCheckOf(fixPop.beatId)">在检查里看</Button>
+                    <Button size="xs" variant="ghost" icon-class="i-lucide-list-checks" data-fix-check @click="openCheckOf(fixPop.beatId)">{{ bt("seeItInChecks") }}</Button>
                 </div>
             </div>
         </Popover>
 
         <!-- 合成一场：确认才合 -->
-        <Popover :open="Boolean(mergeDraft)" :anchor="mergeDraft?.anchor ?? null" side="left" align="start" label="合成一场" @update:open="(v) => !v && (mergeDraft = null)">
+        <Popover :open="Boolean(mergeDraft)" :anchor="mergeDraft?.anchor ?? null" side="left" align="start" :label="bt('mergeIntoAScene2')" @update:open="(v) => !v && (mergeDraft = null)">
             <form v-if="mergeDraft" class="bn-pop bn-merge" data-bn-merge @submit.prevent="confirmMerge">
                 <div class="bn-pop-head">
-                    <span>合成一场</span>
-                    <span class="bn-num">{{ mergeDraft.beatIds.length }} 拍</span>
+                    <span>{{ bt("mergeIntoAScene2") }}</span>
+                    <span class="bn-num">{{ bt("beats", {count: mergeDraft.beatIds.length}) }}</span>
                 </div>
                 <ol class="bn-merge-beats">
                     <li v-for="id in mergeDraft.beatIds" :key="id">
@@ -6754,13 +6758,13 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                         <span class="bn-merge-text">{{ beatTextOf(id) }}</span>
                     </li>
                 </ol>
-                <Input v-model="mergeTitle" size="sm" placeholder="这一场叫什么" aria-label="这一场的名字" data-bn-merge-title />
+                <Input v-model="mergeTitle" size="sm" :placeholder="bt('whatIsThisSceneCalled')" :aria-label="bt('nameOfThisScene')" data-bn-merge-title />
                 <Transition name="bn-fade">
                     <p v-if="mergeError" class="bn-merge-error" role="alert">{{ mergeError }}</p>
                 </Transition>
                 <div class="bn-merge-actions">
-                    <Button size="sm" variant="ghost" data-bn-merge-cancel @click="mergeDraft = null">取消</Button>
-                    <Button size="sm" variant="primary" type="submit" :disabled="!mergeTitle.trim()" data-bn-merge-confirm>合成</Button>
+                    <Button size="sm" variant="ghost" data-bn-merge-cancel @click="mergeDraft = null">{{ bt("cancel") }}</Button>
+                    <Button size="sm" variant="primary" type="submit" :disabled="!mergeTitle.trim()" data-bn-merge-confirm>{{ bt("merge") }}</Button>
                 </div>
             </form>
         </Popover>

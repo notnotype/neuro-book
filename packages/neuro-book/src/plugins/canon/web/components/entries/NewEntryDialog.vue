@@ -14,6 +14,7 @@ import type {NewEntryDraft} from "../../new-entry";
 import {useCanonText} from "../../text";
 import ComponentChecklist from "../entry-page/ComponentChecklist.vue";
 import type {ChecklistItem, ChecklistPreset} from "../entry-page/component-checklist";
+import SameNameHint from "../editing/SameNameHint.vue";
 import SuggestInput from "../editing/SuggestInput.vue";
 import EntryPicker from "./EntryPicker.vue";
 import type {EntryResults} from "./entry-picker";
@@ -37,14 +38,18 @@ const props = withDefaults(defineProps<{
     /** 章表：出场的选项。 */
     chapters?: readonly {readonly id: string; readonly index: number}[];
     saving?: boolean;
+    /** 同一种类里已有的同名条目：名字下面写一句、给“打开它”，确认写成“仍然新建”。 */
+    sameName?: {readonly id: string; readonly name: string; readonly kind: string} | null;
     /** 失败的原因，写在页脚的状态行；默认空。 */
     error?: string;
-}>(), {kinds: () => [], kindDefaults: () => ({}), folders: () => [], parentResults: () => ({kind: "idle"}), sameAsResults: () => ({kind: "idle"}), items: () => [], kindPresets: () => ({}), chapters: () => [], saving: false, error: ""});
+}>(), {kinds: () => [], kindDefaults: () => ({}), folders: () => [], parentResults: () => ({kind: "idle"}), sameAsResults: () => ({kind: "idle"}), items: () => [], kindPresets: () => ({}), chapters: () => [], saving: false, sameName: null, error: ""});
 
 const emit = defineEmits<{
     (event: "update:open", value: boolean): void;
     (event: "update:draft", value: NewEntryDraft): void;
     (event: "confirm"): void;
+    /** 点了同名提示里的“打开它”：宿主关上窗口、打开那个条目。 */
+    (event: "open-same", id: string): void;
     /** 上级条目、是谁的马甲的选择器要查（打开列表、打字）：宿主经 `useEntryFind` 查，结果从对应的 `*Results` 回来。 */
     (event: "search-parent", query: string): void;
     (event: "search-same-as", query: string): void;
@@ -138,6 +143,7 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
                 <div class="new-entry__self">
                     <Field :label="text('newEntry.name')" required>
                         <Input :model-value="props.draft.name" @update:model-value="(value: string) => patch({name: value})" @keydown.enter="onNameEnter" />
+                        <SameNameHint :found="props.sameName" @open="(id: string) => emit('open-same', id)" />
                     </Field>
                     <Field :label="text('newEntry.kind')">
                         <!-- 失焦算选定种类：focusout 会冒泡，挂在外面一层，不靠 Input 透传原生事件。 -->
@@ -239,7 +245,7 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
         </div>
         <template #footer="{cancel}">
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
-            <Button variant="primary" :disabled="!ready" @click="emit('confirm')">{{ text("newEntry.confirm") }}</Button>
+            <Button variant="primary" :disabled="!ready" data-new-entry-confirm @click="emit('confirm')">{{ props.sameName === null ? text("newEntry.confirm") : text("sameName.createAnyway") }}</Button>
         </template>
     </FloatingWindow>
 </template>

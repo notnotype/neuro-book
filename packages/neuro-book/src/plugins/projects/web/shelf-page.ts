@@ -63,7 +63,7 @@ export interface ProjectTemplateChoice {
 export type TemplateListOutcome = {readonly ok: true; readonly templates: ReadonlyArray<TemplateInfo>} | {readonly ok: false; readonly message: string};
 
 /** 新建与修改的结果：失败时能在字段里改的带字段名；`field` 为 null 的失败已经发了通知。 */
-export type ProjectActionOutcome = {readonly ok: true; readonly id: string} | {readonly ok: false; readonly field: ProjectInfoField | null; readonly message: string};
+export type ProjectActionOutcome = {readonly ok: true; readonly id: string} | {readonly ok: false; readonly field: ProjectInfoField | null; readonly message: string; /** 同名目录已在时它的路径。 */ readonly existing?: string};
 
 export type ProjectCoverChange = {readonly kind: "keep"} | {readonly kind: "set"; readonly file: File} | {readonly kind: "remove"};
 
@@ -144,6 +144,11 @@ export interface ShelfPage {
      * 改成别的颜色时给）；`sections` 是模板之外再跑的初始化段（docs/specs/runtime/projects.md 输出 35）。成功后书架刷新、新作品被选中。
      */
     create(values: ProjectInfoValues, parent: string, template?: ProjectTemplateChoice, sections?: ReadonlyArray<ExtraSection>): Promise<ProjectActionOutcome>;
+    /**
+     * 装入示例书（零表单）：同名目录已在时不停在那里。它已经是一部作品就登记（不在书架上时）并交回它，否则换成“书名 2”这样的
+     * 下一个名字再建。
+     */
+    installSample(values: ProjectInfoValues, parent: string, template: ProjectTemplateChoice): Promise<ProjectActionOutcome>;
     update(id: string, values: ProjectInfoValues): Promise<ProjectActionOutcome>;
     /** 上传或移除封面；失败发通知。成功后书架刷新。 */
     setCover(id: string, change: ProjectCoverChange): Promise<boolean>;
@@ -177,6 +182,9 @@ export function splitPath(path: string): {readonly parent: string; readonly name
 export function samePath(a: {readonly parent: string; readonly name: string}, b: {readonly parent: string; readonly name: string}): boolean {
     return trimSeparators(a.parent) === trimSeparators(b.parent) && a.name === b.name;
 }
+
+/** 示例书的同名目录被普通文件夹占着时，最多试到第几个名字。 */
+const SAMPLE_COPIES = 20;
 
 export function createShelfPage(host: ShelfPageHost): ShelfPage {
     const status = ref<"loading" | "ready" | "error">("loading");
@@ -291,7 +299,24 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
     const view = computed(() => host.preferences.view.value);
     const sort = computed(() => host.preferences.sort.value);
 
-    return {
+    /** 磁盘上已有的目录是一部作品时，它在书架上的 id（不在书架上就先登记）；只是个普通目录时为 null。 */
+    async function existingBook(path: string): Promise<string | null> {
+        const onShelf = (): string | null => items.value.find((entry) => trimSeparators(entry.path) === trimSeparators(path))?.id ?? null;
+        const known = onShelf();
+        if (known !== null) return known;
+        const {parent, name} = splitPath(path);
+        const listed = await host.remote.browse({path: path.slice(0, path.lastIndexOf(name)) || parent});
+        const kind = listed.ok ? listed.value.entries.find((entry) => entry.name === name)?.kind : undefined;
+        if (kind !== "project" && kind !== "registered") return null;
+        const registered = await host.remote.register({path});
+        if (!registered.ok) return null;
+        nextActive = registered.value.id;
+        activeId.value = registered.value.id;
+        await refresh(true);
+        return registered.value.id;
+    }
+
+    const page: ShelfPage = {
         status,
         error,
         items,
@@ -364,7 +389,7 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
                     host.report("projects.create-failed", `The parent folder was refused: ${detail?.reason ?? ""}: ${detail?.detail ?? ""}`);
                     return {ok: false, field: "location", message: t("shelf.createInvalidParent", {reason: registerFailureReason(host.text, detail?.reason ?? "")})};
                 case "exists":
-                    return {ok: false, field: "title", message: t("shelf.createExists", {path: detail?.path ?? ""})};
+                    return {ok: false, field: "title", message: t("shelf.createExists", {path: detail?.path ?? ""}), ...(detail?.path === undefined ? {} : {existing: detail.path})};
                 case "write-failed":
                     host.report("projects.create-failed", `Writing the new book failed: ${detail?.detail ?? ""}`);
                     return {ok: false, field: "location", message: t("shelf.createWriteFailed")};
@@ -394,6 +419,16 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
                 default:
                     return {ok: false, field: null, message: notified("error", "shelf.updateFailed", {reason: reason(result.code)}, failureDetail(result.detail))};
             }
+        },
+        installSample: async (values, parent, template) => {
+            let outcome: ProjectActionOutcome = {ok: false, field: null, message: ""};
+            for (let copy = 1; copy <= SAMPLE_COPIES; copy += 1) {
+                outcome = await page.create(copy === 1 ? values : {...values, title: `${values.title} ${String(copy)}`}, parent, template);
+                if (outcome.ok || outcome.existing === undefined) return outcome;
+                const id = await existingBook(outcome.existing);
+                if (id !== null) return {ok: true, id};
+            }
+            return outcome;
         },
         update: async (id, values) => {
             const result = await host.remote.update({id, title: values.title, description: values.description === "" ? null : values.description, color: values.color});
@@ -487,6 +522,7 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
             refreshNotice = null;
         },
     };
+    return page;
 
     /** 发一条通知并把正文交回（给调用方当失败原因）：通知交引用，随语言换文字；交回的是此刻翻好的字符串，给窗口的字段显示。 */
     function notified(tone: "error" | "warning", key: ProjectsTextKey, params?: TextParams, detail?: string): string {

@@ -148,7 +148,7 @@ test("模板建书台：三步里外框宽高不变；按分类筛选；书封�
     await expect(studio(page)).toHaveCount(0);
 });
 
-test("一键装入《星瑕》：空书架的样书卡零表单建出并进入；再装一次时发“同名目录已存在”、留在书架（验收 16）", async ({page}) => {
+test("一键装入《星瑕》：空书架的样书卡零表单建出并进入；再装一次时打开已有的那一部（验收 16）", async ({page}) => {
     await openShelf(page);
     await expect(page.locator("[data-shelf-empty]")).toBeVisible();
 
@@ -162,14 +162,17 @@ test("一键装入《星瑕》：空书架的样书卡零表单建出并进入�
     expect(identity).toMatchObject({title: "星瑕", color: "#1d4ed8"});
     expect((await readdir(join(library(), "星瑕"))).filter((name) => name !== ".nbook").length).toBeGreaterThan(0);
 
-    // 回书架：有作品了，顶部“新建作品”呼出建书台；样书已装过，再装一次发通知。
+    // 回书架：有作品了，顶部“新建作品”呼出建书台；样书已装过，再装一次就是打开它。
     await openShelf(page);
     await expect(page.locator("[data-book-card]", {hasText: "星瑕"})).toHaveCount(1);
     await page.locator("[data-shelf-create]").first().click();
     await studio(page).getByRole("radio", {name: "示例样书"}).click();
     await page.locator("[data-studio-install]").click();
-    await expect(page.getByText("同名目录已存在").first()).toBeVisible();
-    await expect(studio(page)).toBeVisible();
+    await page.waitForURL(/[?&]project=/u);
+    await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
+    await openShelf(page);
+    await expect(page.locator("[data-book-card]")).toHaveCount(1);
+    expect((await readdir(library())).filter((name) => name.startsWith("星瑕"))).toEqual(["星瑕"]);
 });
 
 test("按题材模板建书：作品里有模板的世界底稿与主题色，进入后落在所选的“先逛设定”场景（工作台启动场景参数），地址栏不留 scene（验收 17）", async ({page}) => {
@@ -198,6 +201,9 @@ test("按题材模板建书：作品里有模板的世界底稿与主题色，�
     await page.waitForURL(/[?&]project=/u);
     await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.canon");
+    // 第一次打开的欢迎页让给设定景的首页：看到的是图鉴墙，不是欢迎页。
+    await expect(page.locator("[data-canon-gallery]")).toBeVisible();
+    await expect(page.locator("[data-welcome-page]")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("project")).not.toBeNull();
     expect(new URL(page.url()).searchParams.has("scene")).toBe(false);
 

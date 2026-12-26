@@ -12,6 +12,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {BeatChapter, BeatVolume} from "../../beats/story-beat-model";
 import type {VolumeGroup} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const PROPORTIONAL_THRESHOLD = 60;
 
@@ -130,7 +131,7 @@ const viewportRangeLabel = computed(() => {
     const b = props.chapters[props.viewportLast];
     if (!a) return "";
     if (!b || a.id === b.id) return a.label;
-    return `第 ${a.order}–${b.order} 章`;
+    return bt("ch", {startOrd: a.order, endOrd: b.order});
 });
 
 const currentAriaText = computed(() => {
@@ -138,7 +139,7 @@ const currentAriaText = computed(() => {
     const b = props.chapters[props.viewportLast];
     if (!a) return "";
     if (!b || a.id === b.id) return `${a.label}${a.title ? ` ${a.title}` : ""}`;
-    return `${a.label} 至 ${b.label}（共 ${props.chapters.length} 章）`;
+    return bt("toChapters", {label: a.label, label2: b.label, count: props.chapters.length});
 });
 
 /**
@@ -496,7 +497,7 @@ watch([() => props.viewportFirst, () => props.viewportLast], updateIndicator);
                             class="sbar-lbl-group"
                             :style="discreteFill ? {flexGrow: g.chapters.length, flexBasis: 0} : isVert ? {height: `${g.chapters.length * discreteCellPx}px`} : {width: `${g.chapters.length * discreteCellPx}px`}"
                         >
-                            <button v-if="g.volume" type="button" class="sbar-vol-btn nb-ui-focus-ring-inset" :title="volumeName(g.volume)" :aria-label="`跳到${volumeName(g.volume)}`" :data-sbar-volume="g.volume.id" @click="emit('jump-volume', g.volume.id)">
+                            <button v-if="g.volume" type="button" class="sbar-vol-btn nb-ui-focus-ring-inset" :title="volumeName(g.volume)" :aria-label="bt('jumpTo', {volumeName: volumeName(g.volume)})" :data-sbar-volume="g.volume.id" @click="emit('jump-volume', g.volume.id)">
                                 <span class="sbar-vol-lbl">{{ g.volume.label }}</span>
                             </button>
                         </div>
@@ -508,7 +509,7 @@ watch([() => props.viewportFirst, () => props.viewportLast], updateIndicator);
                                 :type="band.volumeId === null ? undefined : 'button'"
                                 class="sbar-vol-btn nb-ui-focus-ring-inset"
                                 :title="[band.label, band.title].filter(Boolean).join(' ') || undefined"
-                                :aria-label="band.volumeId === null ? undefined : `跳到${band.label} ${band.title}`.trim()"
+                                :aria-label="band.volumeId === null ? undefined : bt('jumpTo2', {label: band.label, title: band.title}).trim()"
                                 :data-sbar-volume="band.volumeId ?? undefined"
                                 @click="band.volumeId !== null && emit('jump-volume', band.volumeId)"
                             >
@@ -527,7 +528,7 @@ watch([() => props.viewportFirst, () => props.viewportLast], updateIndicator);
                     role="slider"
                     tabindex="0"
                     data-ba-ruler-track
-                    aria-label="全书章节标尺"
+                    :aria-label="bt('chapterRuler')"
                     :aria-orientation="orientation"
                     :aria-valuemin="1"
                     :aria-valuemax="chapters.length"
@@ -610,7 +611,7 @@ watch([() => props.viewportFirst, () => props.viewportLast], updateIndicator);
             >
                 <span class="sbar-tip-ch">{{ hoverTip.chapter.label }}</span>
                 <span v-if="hoverTip.chapter.title" class="sbar-tip-title">{{ hoverTip.chapter.title }}</span>
-                <span class="sbar-tip-count">{{ hoverTip.count }} 段</span>
+                <span class="sbar-tip-count">{{ bt("tellings3", {count: hoverTip.count}) }}</span>
             </div>
         </Transition>
     </div>

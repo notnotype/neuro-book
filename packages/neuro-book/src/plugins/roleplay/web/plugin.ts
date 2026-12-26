@@ -31,7 +31,7 @@ import type zhCN from "../locales/zh-CN.json";
 import {descriptor} from "../plugin";
 import {roleplayContract} from "../shared/contracts";
 import {ROLEPLAY_WIDGETS_POINT, widgetsPoint} from "../shared/points";
-import {HARVEST_COMMAND, LIBRARY_VIEW, RADAR_VIEW, ROLEPLAY_SCENE_ID, STAGE_PAGE} from "../shared/scenes";
+import {CREATE_COMMAND, HARVEST_COMMAND, IMPORT_COMMAND, LIBRARY_VIEW, RADAR_VIEW, ROLEPLAY_SCENE_ID, STAGE_PAGE} from "../shared/scenes";
 import {ROLEPLAY_TEXT_NAMESPACE, roleplayText} from "../shared/text";
 import {createBook} from "./book";
 import {createDesk, errorText} from "./desk";
@@ -51,6 +51,7 @@ const HARVEST: WrittenCommandDeclaration = {
     effect: "write",
     expose: {agent: "never"},
 };
+const cardCommand = (description: string): WrittenCommandDeclaration => ({category: roleplayText("commands.category"), description, args: Type.Object({}, {additionalProperties: false}), effect: "write", expose: {agent: "never"}});
 
 /** 用到的浏览器全局：入口也在没有 DOM 类型的范围里检查。 */
 const browser = globalThis as {readonly navigator?: {readonly clipboard?: {writeText(text: string): Promise<void>}}};
@@ -70,6 +71,8 @@ export const roleplayBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: RADAR_VIEW, declaration: RADAR},
             {capability: WORKBENCH_OVERLAYS_POINT, id: DIALOGS_OVERLAY, declaration: {}},
             {capability: COMMANDS_POINT, id: HARVEST_COMMAND, declaration: HARVEST},
+            {capability: COMMANDS_POINT, id: IMPORT_COMMAND, declaration: cardCommand("Open the dialog that checks a SillyTavern card file and imports it after the author confirms.")},
+            {capability: COMMANDS_POINT, id: CREATE_COMMAND, declaration: cardCommand("Open an empty form for writing a roleplay card by hand.")},
         ],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -135,13 +138,17 @@ export const roleplayBrowserPlugin: PluginDefinition = {
                 await store.openHarvest();
                 return {ok: true, value: {}};
             }};
+            const opening = (open: () => void): CommandImplementation => ({run: async () => {
+                open();
+                return {ok: true, value: {}};
+            }});
             return {
                 receivers: {[ROLEPLAY_WIDGETS_POINT]: widgets.receiver as ContributionReceiver},
                 contributions: {
                     [EDITOR_PAGES_POINT]: {[STAGE_PAGE]: page},
                     [WORKBENCH_VIEWS_POINT]: {[LIBRARY_VIEW]: library, [RADAR_VIEW]: radar},
                     [WORKBENCH_OVERLAYS_POINT]: {[DIALOGS_OVERLAY]: dialogs},
-                    [COMMANDS_POINT]: {[HARVEST_COMMAND]: harvest},
+                    [COMMANDS_POINT]: {[HARVEST_COMMAND]: harvest, [IMPORT_COMMAND]: opening(store.openImport), [CREATE_COMMAND]: opening(store.openCreate)},
                 },
             };
         },

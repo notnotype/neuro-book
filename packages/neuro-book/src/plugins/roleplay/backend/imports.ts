@@ -6,9 +6,10 @@ import {randomUUID} from "node:crypto";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {readCard} from "@notnotype/nb-tavern-card";
-import type {CardFrontendManifest, CardReport, TavernCard} from "@notnotype/nb-tavern-card";
+import type {CardFrontendManifest, CardReport, CardResult, TavernCard} from "@notnotype/nb-tavern-card";
 
 import type {CardFrontendPreview, ImportAnswer, ImportPreview} from "../shared/contracts";
+import {usableScripts} from "./rules";
 import {excerptOf} from "./tree";
 
 export const IMPORT_TTL_MS = 10 * 60_000;
@@ -24,8 +25,17 @@ export interface PendingImport {
     readonly expires: number;
 }
 
+/** 读一张卡，再把这里的引擎跑不了的正则归到“没有带进来”里。 */
+export function readChecked(bytes: Uint8Array, fileName: string): CardResult {
+    const result = readCard(bytes, fileName);
+    if (!result.ok || result.card.regexScripts === undefined) return result;
+    const {regexScripts, ...card} = result.card;
+    const {usable, failed} = usableScripts(regexScripts);
+    return {ok: true, card: usable.length === 0 ? card : {...card, regexScripts: usable}, report: {...result.report, regexSkipped: [...result.report.regexSkipped, ...failed]}};
+}
+
 /** 报告里的原文样例截短：它们只给人认，整段可能有几十万字。 */
-const trimmed = (report: CardReport): CardReport => ({
+export const trimmed = (report: CardReport): CardReport => ({
     ...report,
     removed: report.removed.map((group) => ({...group, samples: group.samples.map((sample) => sample.slice(0, SAMPLE_MAX))})),
     sample: report.sample === null ? null : {removed: report.sample.removed.slice(0, SAMPLE_MAX), kept: report.sample.kept.slice(0, SAMPLE_MAX)},
@@ -39,7 +49,7 @@ export class PendingImports {
     constructor(readonly clock: RuntimeClock) {}
 
     read(bytes: Uint8Array, fileName: string): ImportAnswer {
-        const result = readCard(bytes, fileName);
+        const result = readChecked(bytes, fileName);
         if (!result.ok) return result;
         const {card, report} = result;
         this.#sweep();
@@ -62,6 +72,7 @@ export class PendingImports {
             entryNames: card.entries.slice(0, ENTRY_NAMES_MAX).map((entry) => entry.name),
             variables: (card.variables ?? []).map(({label, initial}) => ({label, initial: String(initial)})),
             frontend: card.frontend === undefined ? null : previewOf(card.frontend),
+            regexRules: [...new Set((card.regexScripts ?? []).map((script) => script.name))],
             report: trimmed(report),
         };
         return {ok: true, preview};

@@ -21,6 +21,7 @@ import {
     type RailMarkInput,
     type RailWindow,
 } from "../../beats/story-beat-rail";
+import {bt} from "../../beats/beat-text";
 
 /** 宿主给的几类标记（每类每拍一个位置；不是降采样过的）。 */
 export interface RailMarks {
@@ -310,7 +311,7 @@ function markNear(px: number, across: number): {kind: MarkKind; beatId: string; 
 }
 
 type MarkKind = "current" | "time" | "unlinked" | "dangling" | "hit" | "unplaced" | "recent";
-const MARK_LABEL: Readonly<Record<MarkKind, string>> = {current: "正走到的这条", time: "时间打架", unlinked: "孤立的拍", dangling: "写了没下文", hit: "查找命中", unplaced: "没排先后", recent: "刚改过"};
+const MARK_LABEL: Readonly<Record<MarkKind, string>> = {get current() { return bt("currentOne"); }, get time() { return bt("timeConflict"); }, get unlinked() { return bt("isolatedBeat"); }, get dangling() { return bt("writtenNothingFollows"); }, get hit() { return bt("searchMatch"); }, get unplaced() { return bt("noOrder"); }, get recent() { return bt("justChanged"); }};
 
 let drag: {id: number; offset: number; moved: boolean; started: boolean} | null = null;
 function onPointerDown(ev: PointerEvent) {
@@ -378,7 +379,7 @@ function showTipAt(at: number, across: number) {
     const near = markNear(px, across);
     if (near) {
         const info = props.describe(near.beatId);
-        tip.value = {px, kind: near.kind, title: MARK_LABEL[near.kind] + (near.count > 1 ? ` · 这里 ${near.count} 拍` : ""), lines: info ? [info.text, info.meta].filter(Boolean) : [], warn: ""};
+        tip.value = {px, kind: near.kind, title: MARK_LABEL[near.kind] + (near.count > 1 ? bt("beatsHere", {count: near.count}) : ""), lines: info ? [info.text, info.meta].filter(Boolean) : [], warn: ""};
         return;
     }
     const seg = segmentAt(base.segments, at);
@@ -386,13 +387,13 @@ function showTipAt(at: number, across: number) {
         tip.value = null;
         return;
     }
-    const names = seg.scenes.slice(0, 3).join("、") + (seg.scenes.length > 3 ? " 等" : "");
+    const names = seg.scenes.slice(0, 3).join(bt("text3")) + (seg.scenes.length > 3 ? bt("andOthers") : "");
     const problems = Object.entries(seg.problems)
         .filter(([, n]) => n && n > 0)
         .map(([p, n]) => `${MARK_LABEL[p as MarkKind]} ${n}`)
         .join(" · ");
     const world = props.inherited.find((w) => at >= w.from && at <= w.to);
-    tip.value = {px, kind: "segment", title: seg.title, lines: [[seg.sceneCount > 0 ? `${seg.sceneCount} 场` : "", `${seg.beats} 拍`, world?.label ?? ""].filter(Boolean).join(" · "), names], warn: problems};
+    tip.value = {px, kind: "segment", title: seg.title, lines: [[seg.sceneCount > 0 ? bt("scenes", {count: seg.sceneCount}) : "", bt("beats", {count: seg.beats}), world?.label ?? ""].filter(Boolean).join(" · "), names], warn: problems};
 }
 function onPointerLeave() {
     hovering.value = false;
@@ -469,7 +470,7 @@ const valueNow = computed(() => (props.window ? Math.round(((props.window.from +
                 class="bnrail-track"
                 role="slider"
                 tabindex="0"
-                aria-label="全书轨"
+                :aria-label="bt('bookTrack')"
                 :aria-orientation="orientation"
                 :aria-valuenow="valueNow"
                 aria-valuemin="0"

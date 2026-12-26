@@ -76,7 +76,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "shelf.createUnknown": {"zh-CN": "新建的结果未知，书架已重新读取；没看到它就再试一次", "en-US": "The outcome is unknown; the shelf was reloaded. Try again if the book is missing"},
     "shelf.updateFailed": {"zh-CN": "没有保存：{reason}", "en-US": "Not saved: {reason}"},
     "shelf.updateUnknown": {"zh-CN": "保存的结果未知，书架已重新读取；显示的还是旧值就再试一次", "en-US": "The outcome is unknown; the shelf was reloaded. Try again if the old values are still shown"},
-    "shelf.removeRunning": {"zh-CN": "这部作品正在打开，或在关闭后的宽限期里；关闭它的全部窗口、等几分钟后再移除", "en-US": "This book is open, or still within the grace period after closing; close all its windows and try again in a few minutes"},
+    "shelf.removeRunning": {"zh-CN": "这部作品还开着；关掉打开它的窗口再移除", "en-US": "This book is still open; close its windows, then remove it"},
     "shelf.removeFailed": {"zh-CN": "没有移出书架：{reason}", "en-US": "Not removed from the shelf: {reason}"},
     "shelf.fields.title": {"zh-CN": "书名", "en-US": "The title"},
     "shelf.fields.description": {"zh-CN": "简介", "en-US": "The description"},
@@ -244,10 +244,12 @@ const METRICS_PREFIX = "metrics.";
 const STUDIO_PREFIX = "studio.";
 /** “一起开书”的按钮（w00070 t07）：迁移之后新增，和建书台的键一起核对。 */
 const OPENING_KEY = "bookshelfPage.opening";
+/** 目录选择器输入路径后的“前往”：迁移之后新增。 */
+const PICKER_GO_KEY = "pathPicker.go";
 /** 失败码补全之后新增的键（w00031 t08）：不在旧表里，由失败码表那条用例核对两边一致。 */
 const FAILURE_PREFIXES = ["errors.", "metadataRules."];
 /** 不在旧表里、另有用例核对的键。 */
-const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY;
+const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY || key === PICKER_GO_KEY;
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");

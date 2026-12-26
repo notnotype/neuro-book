@@ -50,6 +50,8 @@ export interface ChaptersViewHostOptions {
     readonly open: (chapter: string, aside?: boolean, focus?: boolean) => Promise<boolean>;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
+    /** 打开这份正文的版本历史；不给时章的菜单里没有这一项。 */
+    readonly versions?: (address: string) => void;
     /** 改章与卷的来源；不给时目录只读。 */
     readonly edits?: ChapterEditRegistry;
     /** 编辑器的文档协调器；没有编辑器的窗口为 null。 */
@@ -115,6 +117,12 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value): Promise<void> => {
                 if (await options.open(chapter, aside, focus)) return;
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
+            };
+
+            const versions = async (chapter: string): Promise<void> => {
+                const address = await addressOf(chapter);
+                if (address === null) options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
+                else options.versions?.(address);
             };
 
             const addressOf = async (chapter: string): Promise<string | null> => (await options.addressOf?.(chapter)) ?? null;
@@ -191,6 +199,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 editor: editor.value,
                 onOpen: (chapter: string) => void open(chapter),
                 onOpenAside: (chapter: string) => void open(chapter, true),
+                versions: options.versions !== undefined,
+                onVersions: (chapter: string) => void versions(chapter),
                 onRefused: (title: string, message: string) => options.failed?.(title, message),
                 "onUpdate:outlined": (value: boolean) => {
                     state.outlined.value = value;

@@ -71,6 +71,7 @@ import {chapterDigestSource} from "./beats/chapter-digest";
 import {chapterEditSource} from "./beats/chapter-edits";
 import {inlineChapterSource} from "./beats/inline-chapter";
 import {entryForeshadowSource} from "./entry-foreshadows";
+import {provideBeatText} from "./beats/beat-text";
 import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {createCausalHub} from "./beats/causal-hub";
 import {newGoalsState, newLedgerState, newSecretsState, newTimelineState, tableTitle} from "./pages";
@@ -316,6 +317,11 @@ export const plotBrowserPlugin: PluginDefinition = {
             const newEntry = (): void => execute("nbook.canon.new-entry", {});
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
             const openModels = (): void => execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
+            // 先交翻译端口：拍商店读进来的章名、卷名就按界面语言写。没有窗口引擎的测试场地按源语言取字
+            const windowText = await context.services.resolve(windowTextKey);
+            if (windowText.status === "resolved" && !context.signal.aborted) {
+                context.signal.addEventListener("abort", provideBeatText(windowText.instance.port), {once: true});
+            }
             // 窗口级共用拍商店（因果网图 t59、章节编排 t60、F-1 浮层与本章剧情共用此单实例）
             const beatsStore = createPlotBeatsSharedStore(reads, client, {
                 openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
@@ -385,7 +391,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                 if (commands === null) return missing;
                 return commands.execute(OPEN_PAGE_COMMAND, {id: causalHub.show(tab) ? CAUSAL_NET_PAGE : page});
             };
-            /** 两张画布并排时，窗口窄于这个宽度右岛就收起：再挤，每张画布都露不出两列章。 */
+            /** 两块并排（两张画布，或稿面与编排）时，窗口窄于这个宽度右岛就收起：再挤，画布露不出两列章，稿面也没有一行该有的宽。 */
             const makeRoomForDual = async (): Promise<void> => {
                 const viewId = stateText(SCENE_AUX_VIEW_STATE);
                 if (viewId !== "" && (globalThis as {readonly innerWidth?: number}).innerWidth! < DUAL_VIEW_ISLAND_MIN_WIDTH) await commands?.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId});
@@ -584,7 +590,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                                     if (opts?.chapterId) beatsStore.requestChapterJump(opts.chapterId);
                                     overlayController.openOverlay(opts?.mode ? {mode: opts.mode} : {});
                                 },
-                                onOpenArrangeSplit: (chapterId?: string) => {
+                                onOpenArrangeSplit: async (chapterId?: string) => {
+                                    await makeRoomForDual();
+                                    // 稿面没开着时编排没有可以并排的，写作景会整页换走：先把这一章打开。
+                                    if (chapterId) await commands?.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter: chapterId});
                                     execute(OPEN_ARRANGE_COMMAND, {group: "side", ...(chapterId ? {chapter: chapterId} : {})});
                                 },
                                 onOpenChapter: (chapter: string) => execute(CANON_OPEN_CHAPTER_COMMAND, {chapter}),

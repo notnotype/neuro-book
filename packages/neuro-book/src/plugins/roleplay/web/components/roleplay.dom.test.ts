@@ -10,11 +10,13 @@ import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {Rules} from "../../shared/rules";
-import {CANDIDATES, CARD_AUDIT, CARD_FRONTEND, CHECK, CHECKED, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, SECRETS, STATE, VARS} from "../lab/samples";
+import {CANDIDATES, CARD_AUDIT, CARD_FRONTEND, CHECK, CHECKED, CLEANED, DETAIL, DRAFT, GAME, NO_STATE, PICKS, PREVIEW, REPLY, RICH, RULES, SAID, SECRETS, STATE, VARS} from "../lab/samples";
+import CardEditor from "./CardEditor.vue";
 import CardPermissions from "./CardPermissions.vue";
 import CardPlayPanel from "./CardPlayPanel.vue";
 import CardSettings from "./CardSettings.vue";
 import CheckCard from "./CheckCard.vue";
+import CleanedMark from "./CleanedMark.vue";
 import HarvestDialog from "./HarvestDialog.vue";
 import ImportDialog from "./ImportDialog.vue";
 import RoleplayStage from "./RoleplayStage.vue";
@@ -22,6 +24,7 @@ import RulesDialog from "./RulesDialog.vue";
 import SecretsPanel from "./SecretsPanel.vue";
 import StageComposer from "./StageComposer.vue";
 import StageTurn from "./StageTurn.vue";
+import StartDialog from "./StartDialog.vue";
 import StatePanel from "./StatePanel.vue";
 import VarsPanel from "./VarsPanel.vue";
 
@@ -72,6 +75,102 @@ describe("执笔台", () => {
             await other.find("textarea").trigger("keydown", {key: "Enter"});
             expect(other.emitted("send")).toBeUndefined();
         }
+    });
+
+    it("没有模型时，只有骰子的一句能掷；旁白、带话的、关掉骰子时不能", async () => {
+        const base = {modelValue: "/r 2d6+3", as: "user", player: "林砚", problem: "还没有选模型"};
+        const composer = show(StageComposer, base);
+        expect(composer.text()).not.toContain("还没有选模型");
+        await composer.find("[data-rp-roll]").trigger("click");
+        await composer.find("textarea").trigger("keydown", {key: "Enter"});
+        expect(composer.emitted("send")).toHaveLength(2);
+        for (const props of [{as: "director"}, {modelValue: "我撬锁 /r 1d6"}, {modelValue: "/r 骰子"}, {localDice: false}, {sending: true}]) {
+            const other = show(StageComposer, {...base, ...props});
+            await other.find("textarea").trigger("keydown", {key: "Enter"});
+            expect(other.emitted("send")).toBeUndefined();
+        }
+    });
+});
+
+/** 对话框在 `body` 里：按选择器取，填一格。 */
+async function fill(selector: string, value: string): Promise<void> {
+    const box = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    box.value = value;
+    box.dispatchEvent(new Event("input", {bubbles: true}));
+    await nextTick();
+}
+const buttonOf = (label: string): HTMLButtonElement => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent?.trim() === label || button.getAttribute("aria-label") === label || button.title === label)!;
+
+describe("新建与编辑角色卡", () => {
+    it("从零写一张：没有名字存不了；交出整份，空着的开场不算，触发词按顿号与逗号切开", async () => {
+        const editor = show(CardEditor, {draft: {...DRAFT, name: "", creator: "", tags: [], description: "", personality: "", scenario: "", openings: [], entries: []}, fresh: true});
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-card-name]")).not.toBeNull());
+        expect(buttonOf("存进卡库").disabled).toBe(true);
+        await fill("[data-rp-card-name]", " 守灯人 ");
+        await fill("[data-rp-card-description]", "话少。");
+        await fill("[data-rp-card-opening='0'] textarea", "灯亮了。");
+        for (const value of ["", "灯灭了。"]) {
+            document.querySelector<HTMLButtonElement>("[data-rp-add-opening]")!.click();
+            await nextTick();
+            await fill(`[data-rp-card-opening='${value === "" ? 1 : 2}'] textarea`, value);
+        }
+        document.querySelector<HTMLButtonElement>("[data-rp-add-entry]")!.click();
+        await nextTick();
+        expect(buttonOf("存进卡库").disabled).toBe(true);
+        expect(document.querySelector("[role=dialog]")!.textContent).toContain("有一条设定还没写标题或内容");
+        const [title, keys] = document.querySelectorAll<HTMLInputElement>("[data-rp-card-entry] input:not([type=checkbox])");
+        for (const [box, value] of [[title!, "灯塔"], [keys!, "灯塔、灯，塔"]] as const) {
+            box.value = value;
+            box.dispatchEvent(new Event("input", {bubbles: true}));
+        }
+        await fill("[data-rp-card-entry] textarea", "建在北堤。");
+        buttonOf("存进卡库").click();
+        await nextTick();
+        expect(editor.emitted("save")).toEqual([[{name: "守灯人", creator: "", tags: [], description: "话少。", personality: "", scenario: "", examples: "", openings: ["灯亮了。", "灯灭了。"], entries: [{id: null, name: "灯塔", keys: ["灯塔", "灯", "塔"], constant: false, enabled: true, text: "建在北堤。"}]}]]);
+    });
+
+    it("编辑：没动过不能存；删掉第一段开场后下一段顶上来；设定太多时交回 null", async () => {
+        const editor = show(CardEditor, {draft: {...DRAFT, entries: null}});
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-card-name]")).not.toBeNull());
+        expect(buttonOf("保存").disabled).toBe(true);
+        expect(document.querySelector("[data-rp-add-entry]")).toBeNull();
+        buttonOf("删除这段开场白").click();
+        await nextTick();
+        expect(document.querySelector<HTMLTextAreaElement>("[data-rp-card-opening='0'] textarea")!.value).toBe(DRAFT.openings[1]!);
+        buttonOf("保存").click();
+        await nextTick();
+        expect(editor.emitted("save")).toEqual([[{...DRAFT, openings: [DRAFT.openings[1]], entries: null}]]);
+    });
+});
+
+describe("看清带来与去掉的", () => {
+    it("“已清理几处”点开才取明细；原文只当文字画；读不到时说明", async () => {
+        const load = vi.fn(async () => ({...CLEANED, groups: [{group: "scripts", count: 1, samples: [HOSTILE]}]}));
+        const mark = show(CleanedMark, {count: 4, load});
+        expect(mark.text()).toBe("已清理 4 处");
+        expect(load).not.toHaveBeenCalled();
+        await mark.find("[data-rp-cleaned]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-cleaned-group=scripts]")?.textContent).toContain(HOSTILE));
+        expect(document.querySelector("[data-rp-cleaned-detail]")!.querySelectorAll("img, script, a")).toHaveLength(0);
+        const lost = show(CleanedMark, {count: 1, load: async () => null});
+        await lost.find("[data-rp-cleaned]").trigger("click");
+        await vi.waitFor(() => expect(document.body.textContent).toContain("读不到这张卡的原文件"));
+    });
+
+    it("导入预览把正则算作带来的，带不进来的写出名字", async () => {
+        show(ImportDialog, {state: {step: "review", busy: false, error: "", preview: {...PREVIEW, regexRules: ["隐藏标记"], report: {...PREVIEW.report, regexSkipped: ["环视"]}}}});
+        await nextTick();
+        const dialog = document.querySelector("[role=dialog]")!;
+        expect(dialog.textContent).toContain("隐藏标记");
+        expect(dialog.querySelector("[data-rp-removed]")!.textContent).toContain("1 条正则带不进来：环视");
+    });
+
+    it("新开一局：开场的预览跟着填的名字换", async () => {
+        show(StartDialog, {detail: {...DETAIL, openings: [{title: "{{user}}来了", text: "{{user}}推开门。"}]}});
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-player-name]")).not.toBeNull());
+        expect(document.querySelector(".rp-start__openings")!.textContent).toContain("旅人推开门。");
+        await fill("[data-rp-player-name]", "林墨");
+        expect(document.querySelector(".rp-start__openings")!.textContent).toContain("林墨来了林墨推开门。");
     });
 });
 
@@ -166,8 +265,22 @@ describe("此刻", () => {
         await type("[data-rp-add-key]", "生命");
         expect(document.querySelector<HTMLButtonElement>("[data-rp-add-save]")!.disabled).toBe(true);
         await type("[data-rp-add-value]", "10");
+        // 条没有上限画不出进度，所以上限也要有；写得不对时说原因。
+        expect(document.querySelector<HTMLButtonElement>("[data-rp-add-save]")!.disabled).toBe(true);
+        await type("[data-rp-add-max]", "0");
+        expect(document.querySelector(".rp-state__problem")!.textContent).toBe("上限要大于 0");
+        await type("[data-rp-add-max]", "12");
         await press("[data-rp-add-save]");
-        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 10}]]);
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-add-who]")).toBeNull());
+        await panel.find("[data-rp-state-add]").trigger("click");
+        await vi.waitFor(() => expect(document.querySelector("[data-rp-add-who]")).not.toBeNull());
+        await type("[data-rp-add-who]", "林砚");
+        await type("[data-rp-add-key]", "信任");
+        await type("[data-rp-add-value]", "很多");
+        expect(document.querySelector(".rp-state__problem")!.textContent).toBe("要填数字");
+        await type("[data-rp-add-value]", "65/100");
+        await press("[data-rp-add-save]");
+        expect(panel.emitted("edit")).toEqual([[{kind: "set", who: "林砚", key: "生命", group: "vital", value: 10, max: 12}], [{kind: "set", who: "林砚", key: "信任", group: "vital", value: 65, max: 100}]]);
         const locked = show(StatePanel, {state: STATE, locked: true});
         expect(locked.findAll("[data-rp-cell]").every((cell) => cell.attributes("disabled") !== undefined)).toBe(true);
     });

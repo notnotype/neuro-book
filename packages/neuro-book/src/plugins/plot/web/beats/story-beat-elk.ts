@@ -6,6 +6,7 @@
 import type {ElkNode} from "elkjs/lib/elk-api";
 
 import {readElkLayout, toElkGraph, type BeatDirection, type BeatGraphSpec, type BeatLayout} from "./story-beat-graph";
+import {bt} from "./beat-text";
 
 interface Pending {
     readonly resolve: (value: {graph: ElkNode; ms: number}) => void;
@@ -50,12 +51,12 @@ function ensureWorker(): Worker | null {
             if (!p) return;
             pending.delete(event.data.id);
             if (event.data.graph) p.resolve({graph: event.data.graph, ms: event.data.ms ?? 0});
-            else p.reject(new Error(event.data.error ?? "elkjs 没有给出结果"));
+            else p.reject(new Error(event.data.error ?? bt("elkjsReturnedNoResult")));
         };
         // Worker 起不来或中途崩了：这一批都算失败，下次重建
         w.onerror = (event) => {
             event.preventDefault();
-            failAll(new Error(event.message || "排版的 Worker 出错"));
+            failAll(new Error(event.message || bt("theLayoutWorkerFailed")));
             w.terminate();
             if (worker === w) worker = null;
         };

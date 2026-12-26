@@ -34,7 +34,7 @@ import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {agentProfile, agentTool} from "nbook/plugins/agent/shared/points";
-import {agentKey, MAIN_PROFILE, PROFILES_POINT} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, MAIN_PROFILE, PROFILES_POINT, shownProfile} from "nbook/plugins/agent/shared/contracts";
 import type {AgentProfileImplementation, AgentService} from "nbook/plugins/agent/shared/contracts";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
 import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
@@ -2881,7 +2881,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(general?.referencedExtensions).toEqual(companion?.referencedExtensions);
         });
 
-        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；起手式是声明里的数据，不进提示词", async () => {
+        test("bots 输出 31：星璃与通用助手各声明三条起手式，英文界面有对应的一份；起手式是声明里的数据，不进提示词", async () => {
             const {w, main} = await botWith({});
             const profiles = w.service.profiles();
             const starters = (key: string) => profiles.find((profile) => profile.key === key)?.starters;
@@ -2895,6 +2895,11 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
                 {icon: "i-lucide-compass", text: "我想了解一个我不熟悉的领域，先帮我列一份入门路线。"},
                 {icon: "i-lucide-mail", text: "帮我起草一封语气得体的邮件，我告诉你要说什么。"},
             ]);
+            const english = (key: string) => {
+                const profile = shownProfile(profiles.find((item) => item.key === key)!, (text) => (typeof text === "object" && "en-US" in text ? String(text["en-US"]) : "未翻译"));
+                return [profile.name, profile.description, ...(profile.starters ?? []).map((starter) => starter.text)].filter((text) => /[一-鿿]/u.test(text));
+            };
+            expect([english(COMPANION_PROFILE), english(GENERAL_PROFILE)]).toEqual([[], []]);
             // 起手式只给第一屏，不是提示词的一部分：同一个岗位在“声明有起手式”与“声明去掉起手式”两种声明下，发给模型的第一个请求
             // （系统块与全部消息）逐字相等，起手式的文字也不出现在请求里的任何地方（改提示词文字要升岗位 VERSION，这里不锁数字）。
             const plain = await botWith({}, fresh(), {backend: withoutStarters});

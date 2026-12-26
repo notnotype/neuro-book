@@ -281,8 +281,8 @@ defineExpose({
     height: 48px;
     justify-content: flex-start;
     /* 那摞书斜着，两侧各画出去几个像素，间距要连它一起让开。 */
-    gap: 10px;
-    padding: 0 4px 0 8px;
+    gap: 7px;
+    padding: 0 2px 0 7px;
     font-size: var(--text-sm);
     color: var(--text-muted);
 }

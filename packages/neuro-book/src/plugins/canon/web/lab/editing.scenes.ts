@@ -2,6 +2,7 @@ import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit
 import type ImageInput from "nbook/plugins/canon/web/components/editing/ImageInput.vue";
 import type FieldInput from "nbook/plugins/canon/web/components/editing/FieldInput.vue";
 import type ElementDialog from "nbook/plugins/canon/web/components/editing/ElementDialog.vue";
+import type SameNameHint from "nbook/plugins/canon/web/components/editing/SameNameHint.vue";
 import type ConfirmBar from "nbook/plugins/canon/web/components/editing/ConfirmBar.vue";
 import type EditDrawer from "nbook/plugins/canon/web/components/editing/EditDrawer.vue";
 import type SuggestInput from "nbook/plugins/canon/web/components/editing/SuggestInput.vue";
@@ -56,6 +57,17 @@ export const fixtures: LabFixture[] = [
             {id: "origin-only", label: "只看来历", input: {props: {open: true, title: "现在在哪", kicker: "人物"}}},
         ],
         load: async () => (await import("./EditDrawerFixture.vue")).default,
+    }),
+    defineLabFixture<typeof SameNameHint>({
+        component: "SameNameHint",
+        scenes: [
+            {id: "found", label: "这一类里已有同名", input: {props: {found: {id: "e2", name: "雾崎", kind: "人物"}}}},
+            {id: "plain", label: "不知道是哪一类", input: {props: {found: {id: "e2", name: "雾崎", kind: ""}}}},
+            {id: "long", label: "名字很长", input: {props: {found: {id: "e2", name: "在很久以前就已经离开了这座城市的那位守钟人的女儿", kind: "人物"}}}},
+            {id: "found-english", label: "英文界面", input: {props: {found: {id: "e2", name: "Lyra", kind: "Characters"}}}},
+            {id: "none", label: "没有同名：不画", input: {props: {found: null}}},
+        ],
+        load: async () => (await import("./SameNameHintFixture.vue")).default,
     }),
     defineLabFixture<typeof ConfirmBar>({
         component: "ConfirmBar",

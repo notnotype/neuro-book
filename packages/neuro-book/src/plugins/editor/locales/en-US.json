@@ -283,7 +283,7 @@
         },
         "imageFolder": {
             "title": "Folder name",
-            "description": "Nested names are fine, such as assets/images. A name that can't be used falls back to “插图”"
+            "description": "Nested names are fine, such as assets/images. A name that can't be used falls back to the default folder"
         },
         "markdown": {
             "fontFamily": {

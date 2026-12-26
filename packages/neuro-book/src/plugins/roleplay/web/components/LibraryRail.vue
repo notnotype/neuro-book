@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: "open-shelf"): void;
     (e: "import"): void;
+    (e: "create"): void;
+    (e: "edit-card", card: string): void;
     (e: "open", game: string): void;
     (e: "start", card: string): void;
     (e: "rename", game: GameSummary): void;
@@ -49,6 +51,7 @@ function toggle(card: string): void {
     if (!next.delete(card)) next.add(card);
     open.value = next;
 }
+const menu = computed(() => [{id: "edit", label: text("library.editCard"), iconClass: "i-lucide-pencil"}, {id: "delete", label: text("library.deleteCard"), iconClass: "i-lucide-trash-2", tone: "danger" as const}]);
 const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.actionsAt : null));
 </script>
 
@@ -58,6 +61,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
             <Teleport :to="at ?? 'body'" :disabled="at === null">
                 <div class="rp-rail__actions">
                     <IconButton size="sm" icon-class="i-lucide-layout-grid" :title="text('library.shelf')" :aria-pressed="shelfOpen" data-rp-open-shelf @click="emit('open-shelf')" />
+                    <IconButton size="sm" icon-class="i-lucide-plus" :title="text('library.create')" data-rp-open-create @click="emit('create')" />
                     <IconButton size="sm" icon-class="i-lucide-import" :title="text('library.import')" data-rp-open-import @click="emit('import')" />
                 </div>
             </Teleport>
@@ -86,7 +90,7 @@ const at = computed(() => (props.actionsAt instanceof HTMLElement ? props.action
                             </span>
                             <span class="rp-row__chevron i-lucide-chevron-right" :class="{'is-open': open.has(card.id)}" aria-hidden="true" />
                         </button>
-                        <DropdownMenu align="end" root-class="rp-row__menu" :items="[{id: 'delete', label: text('library.deleteCard'), iconClass: 'i-lucide-trash-2', tone: 'danger'}]" @select="emit('delete-card', card)">
+                        <DropdownMenu align="end" root-class="rp-row__menu" :items="menu" @select="(id: string) => (id === 'edit' ? emit('edit-card', card.id) : emit('delete-card', card))">
                             <IconButton size="xs" icon-class="i-lucide-ellipsis" :title="text('library.cardMenu', {name: card.name})" />
                         </DropdownMenu>
                     </div>

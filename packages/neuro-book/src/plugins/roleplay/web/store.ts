@@ -9,7 +9,8 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {roleplayContract} from "../shared/contracts";
-import type {Candidate, CardDetail, GameView, ImportPreview, Library, PickView, Player, RuleTrial, StageNode} from "../shared/contracts";
+import {CARD_TEXT_BYTES} from "../shared/contracts";
+import type {Candidate, CardCleaned, CardDetail, CardDraft, GameView, ImportPreview, Library, PickView, Player, RuleTrial, StageNode} from "../shared/contracts";
 import type {CustomRule} from "../shared/rules";
 import type {Book, BookOutcome} from "./book";
 import type {HarvestPlan} from "./draft";
@@ -24,6 +25,13 @@ export type ImportState =
 export interface StartState {
     readonly detail: CardDetail;
     readonly count: number;
+    readonly busy: boolean;
+    readonly error: string;
+}
+export interface EditingState {
+    /** 正在改的卡；新建时是 null。 */
+    readonly card: string | null;
+    readonly draft: CardDraft;
     readonly busy: boolean;
     readonly error: string;
 }
@@ -70,6 +78,8 @@ export interface RoleplayStore {
     readonly streaming: Ref<string>;
     readonly importing: ShallowRef<ImportState | null>;
     readonly starting: ShallowRef<StartState | null>;
+    /** 开着的新建或编辑角色卡。 */
+    readonly editing: ShallowRef<EditingState | null>;
     readonly harvest: ShallowRef<HarvestState | null>;
     readonly book: Book | null;
     start(signal: AbortSignal): Promise<void>;
@@ -86,6 +96,13 @@ export interface RoleplayStore {
         call(input: Parameters<RoleplayRemote["cardCall"]>[0]): ReturnType<RoleplayRemote["cardCall"]>;
         report(input: Parameters<RoleplayRemote["cardReport"]>[0]): ReturnType<RoleplayRemote["cardReport"]>;
     };
+    openCreate(): void;
+    openEdit(card: string): Promise<void>;
+    closeEdit(): void;
+    /** 存下正在写的卡；新建成功时交回它的编号，失败时窗口还开着。 */
+    confirmEdit(draft: CardDraft): Promise<string | null>;
+    /** 这张卡导入时去掉了什么；没读到是 null。 */
+    cardCleaned(card: string): Promise<CardCleaned | null>;
     deleteCard(card: string): Promise<boolean>;
     deleteGame(game: string): Promise<boolean>;
     renameGame(game: string, name: string): Promise<boolean>;
@@ -112,6 +129,7 @@ export function createRoleplayStore(ports: RoleplayStorePorts): RoleplayStore {
     const streaming = ref("");
     const importing = shallowRef<ImportState | null>(null);
     const starting = shallowRef<StartState | null>(null);
+    const editing = shallowRef<EditingState | null>(null);
     const harvest = shallowRef<HarvestState | null>(null);
     let wanted: string | null = null;
     let libraryTurn = 0;
@@ -189,7 +207,7 @@ export function createRoleplayStore(ports: RoleplayStorePorts): RoleplayStore {
     };
 
     const store: RoleplayStore = {
-        library, libraryError, page, game, streaming, importing, starting, harvest,
+        library, libraryError, page, game, streaming, importing, starting, editing, harvest,
         book: ports.book,
         nodes: computed(() => [...(attached.value?.nodes ?? []), ...(game.value?.nodes ?? [])]),
         earlier: computed(() => attached.value?.earlier ?? game.value?.earlier ?? 0),
@@ -240,6 +258,40 @@ export function createRoleplayStore(ports: RoleplayStorePorts): RoleplayStore {
             // 请模型写的那一项服务端自己限时一分钟，这里等得比它久一点。
             call: (input) => remote.cardCall(input, {timeout: 90_000}),
             report: (input) => remote.cardReport(input),
+        },
+        openCreate() {
+            editing.value = {card: null, draft: {name: "", creator: "", tags: [], description: "", personality: "", scenario: "", examples: "", openings: [], entries: []}, busy: false, error: ""};
+        },
+        async openEdit(card) {
+            const result = await run(remote.cardText({card}));
+            if (result.ok) editing.value = {card, draft: result.value, busy: false, error: ""};
+        },
+        closeEdit() {
+            editing.value = null;
+        },
+        async confirmEdit(draft): Promise<string | null> {
+            const state = editing.value;
+            if (state === null || state.busy) return null;
+            if (new TextEncoder().encode(JSON.stringify(draft)).length > CARD_TEXT_BYTES) {
+                editing.value = {...state, error: "limit-exceeded"};
+                return null;
+            }
+            const saving: EditingState = {...state, busy: true, error: ""};
+            editing.value = saving;
+            const {card} = state;
+            const result = card === null ? await remote.createCard({draft}) : await remote.updateCard({card, draft});
+            if (editing.value !== saving) return null;
+            if (!result.ok) {
+                editing.value = {...state, error: reasonOf(result)};
+                return null;
+            }
+            editing.value = null;
+            await loadLibrary();
+            return card === null ? (result.value as {readonly card: string}).card : null;
+        },
+        async cardCleaned(card) {
+            const result = await remote.cardCleaned({card});
+            return result.ok ? result.value : null;
         },
         async deleteCard(card) {
             return (await run(remote.deleteCard({card}))).ok;

@@ -7,6 +7,8 @@ import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plu
 import type CacheMeter from "nbook/plugins/roleplay/web/components/CacheMeter.vue";
 import type CardAudit from "nbook/plugins/roleplay/web/components/CardAudit.vue";
 import type CardCover from "nbook/plugins/roleplay/web/components/CardCover.vue";
+import type CardEditor from "nbook/plugins/roleplay/web/components/CardEditor.vue";
+import type CleanedMark from "nbook/plugins/roleplay/web/components/CleanedMark.vue";
 import type CardGrantList from "nbook/plugins/roleplay/web/components/CardGrantList.vue";
 import type CardPermissions from "nbook/plugins/roleplay/web/components/CardPermissions.vue";
 import type CardPlayPanel from "nbook/plugins/roleplay/web/components/CardPlayPanel.vue";
@@ -37,7 +39,7 @@ import type TagFilter from "nbook/plugins/roleplay/web/components/TagFilter.vue"
 import type WidgetSlot from "nbook/plugins/roleplay/web/components/WidgetSlot.vue";
 
 import {withRoleplayText} from "./roleplay-text";
-import {CACHE, CANDIDATES, CARD_AUDIT, CARD_FRONTEND, CARDS, CHECK, CHECKED, DETAIL, DIRECTED, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, SECRETS, STATE, VARS} from "./samples";
+import {CACHE, CANDIDATES, CARD_AUDIT, CARD_FRONTEND, CARDS, CHECK, CHECKED, CLEANED, DETAIL, DIRECTED, DRAFT, GAME, LIBRARY, NO_STATE, OPENING, PICKS, PREVIEW, REPLY, RICH, ROLLED, RULES, SAID, SECRETS, STATE, VARS} from "./samples";
 import {answerCard, DESK_HTML} from "./card-frontend";
 
 const KINDS = ["人物", "地点", "物品", "组织", "物种"];
@@ -187,6 +189,7 @@ export const fixtures: LabFixture[] = [
             {id: "running", label: "主持在写", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", running: true}}},
             {id: "waiting", label: "停在检定上", input: {model: {modelValue: "", as: "user"}, props: {player: "林砚", waiting: true}}},
             {id: "no-model", label: "没有模型", input: {model: {modelValue: "写好的话留着", as: "user"}, props: {player: "林砚", problem: "还没有选模型"}}},
+            {id: "dice", label: "没有模型，只写了骰子", input: {model: {modelValue: "/r 2d6+3", as: "user"}, props: {player: "林砚", problem: "还没有选模型"}}},
             {id: "english", label: "英文界面", input: {model: {modelValue: "", as: "user"}, props: {player: "Lin Yan", loreCount: 4, loreChars: 1240}}},
         ],
         load: async () => withRoleplayText(createSubjectFixture<typeof StageComposer>((await import("nbook/plugins/roleplay/web/components/StageComposer.vue")).default, {frame: "w-full p-4", events: ["send", "proceed", "stop", "lore", "models"]})),
@@ -200,7 +203,7 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "读不到", input: {props: {library: null, error: "unavailable"}}},
             {id: "english", label: "英文界面", input: {props: {library: LIBRARY, current: "c-tide", playing: true}}},
         ],
-        load: async () => withRoleplayText(createSubjectFixture<typeof CardShelf>((await import("nbook/plugins/roleplay/web/components/CardShelf.vue")).default, {class: "h-full w-full", events: ["import", "back", "start", "resume", "delete", "retry"]})),
+        load: async () => withRoleplayText(createSubjectFixture<typeof CardShelf>((await import("nbook/plugins/roleplay/web/components/CardShelf.vue")).default, {class: "h-full w-full", events: ["import", "create", "edit", "back", "start", "resume", "delete", "retry"]})),
     }),
     defineLabFixture<typeof LibraryRail>({
         component: "LibraryRail",
@@ -382,6 +385,29 @@ export const fixtures: LabFixture[] = [
             // 场景输入只收 JSON，两个函数在这里给：存总是成功，试一试原样交回样文。
             const bound = defineComponent({name: "RulesDialogFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, {...attrs, save: async () => true, attempt: async (_rule: unknown, sample: string) => ({text: sample, hits: 0, problem: null})})});
             return withRoleplayText(createSubjectFixture<typeof RulesDialog>(bound as unknown as typeof RulesDialog));
+        },
+    }),
+    defineLabFixture<typeof CardEditor>({
+        component: "CardEditor",
+        scenes: [
+            {id: "edit", label: "编辑一张卡", input: {props: {draft: DRAFT}}},
+            {id: "new", label: "从零新建", input: {props: {draft: {name: "", creator: "", tags: [], description: "", personality: "", scenario: "", examples: "", openings: [], entries: []}, fresh: true}}},
+            {id: "many", label: "设定太多，没有存下来", input: {props: {draft: {...DRAFT, entries: null}, error: "没有存下来，请再试一次"}}},
+            {id: "english", label: "英文界面", input: {props: {draft: DRAFT}}},
+        ],
+        load: async () => withRoleplayText(createSubjectFixture<typeof CardEditor>((await import("nbook/plugins/roleplay/web/components/CardEditor.vue")).default, {events: ["close", "save"]})),
+    }),
+    defineLabFixture<typeof CleanedMark>({
+        component: "CleanedMark",
+        scenes: [
+            {id: "found", label: "两类和一条带不进来的正则", input: {props: {count: 4}}},
+            {id: "failed", label: "原文件读不到", input: {props: {count: 1}}},
+            {id: "english", label: "英文界面", input: {props: {count: 4}}},
+        ],
+        load: async () => {
+            const subject = (await import("nbook/plugins/roleplay/web/components/CleanedMark.vue")).default;
+            const bound = defineComponent({name: "CleanedMarkFixture", inheritAttrs: false, setup: (_props, {attrs}) => () => h(subject as Component, {...attrs, load: async () => (attrs["count"] === 1 ? null : CLEANED)})});
+            return withRoleplayText(createSubjectFixture<typeof CleanedMark>(bound as unknown as typeof CleanedMark, {frame: "p-4"}));
         },
     }),
     defineLabFixture<typeof NameDialog>({

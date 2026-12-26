@@ -101,7 +101,7 @@ const sizeOf = (...texts: readonly string[]): Zones["fixed"] => ({chars: texts.r
 
 /** 历史里的一段怎么发：只由这一段自己决定，存下以后不再变。 */
 export function messageOf(node: GameNode): PromptMessage {
-    if (node.kind === "host" || node.kind === "opening") return {role: "assistant", text: node.text};
+    if (node.kind === "host" || node.kind === "opening") return {role: "assistant", text: join([node.text, block("检定结果", (node.input?.rolls ?? []).map(rollText).join("\n"))])};
     const said = node.input ?? {text: node.text, asides: [], rolls: []};
     return {role: "user", text: join([
         node.kind === "director" ? block("旁白", said.text) : neutral(said.text),

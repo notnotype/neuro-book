@@ -205,6 +205,7 @@ const files = props.blobs === null ? memory.files : withBlobs(memory.files, prop
 const editorPanels: EditorPanelsService = {
     ...createEditorPanels({document: () => doc.value, apply: (operation) => apply(operation), policy: POLICY}),
     ready: shallowRef(true),
+    sceneHasHome: shallowRef(false),
     acceptSaveGate: () => undefined,
     acceptTabInfo: () => undefined,
     flush: () => undefined,

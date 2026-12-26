@@ -20,6 +20,7 @@ import {stageLabel} from "../labels";
 import {FORESHADOW_IMPORTANCE, FORESHADOW_KINDS, FORESHADOW_ROLES, chapterIdAt, draftOf, foreshadowOps, nodeEditable, nodeKey, nodeMovable} from "../foreshadow-writes";
 import type {EntryOption, ForeshadowDraft, ForeshadowWriter} from "../foreshadow-writes";
 import {formatCanonFailure} from "../write-queue";
+import {useHubWindow} from "../hub-pane";
 import {usePlotText} from "../text";
 
 type Tab = "props" | "nodes";
@@ -171,6 +172,7 @@ const nodeDirty = computed(() => {
 });
 const addingNode = computed(() => selectedNode.value === NEW && newTouched.value && nodeDraft.value !== null);
 const dirty = computed(() => propsOps.value.length > 0 || nodeDirty.value || addingNode.value);
+const shown = useHubWindow({tab: "ledger", open: () => props.open && props.row !== null, dirty: () => dirty.value || saving.value, close: () => emit("update:open", false)});
 const nameMissing = computed(() => draft.value !== null && draft.value.name.trim() === "");
 const canSave = computed(() => !readOnly.value && !saving.value && !nameMissing.value && parsedInterval.value !== "invalid" && (propsOps.value.length > 0 || nodeDirty.value || addingNode.value) && (!addingNode.value || nodeReady.value));
 
@@ -307,7 +309,7 @@ const addRelated = (id: string): void => {
 </script>
 
 <template>
-    <SidePanel :open="open && row !== null" floating :inset="12" width="468px" :label="text('timeline.drawer.label')" @closed="emit('closed')" @update:open="(value: boolean) => { if (!value) requestClose(); }">
+    <SidePanel :open="shown" floating :inset="12" width="468px" :label="text('timeline.drawer.label')" @closed="emit('closed')" @update:open="(value: boolean) => { if (!value) requestClose(); }">
         <div v-if="row !== null && draft !== null" class="flex h-full min-h-0 flex-col" data-fs-drawer :data-fs-drawer-id="row.id">
             <header class="flex shrink-0 flex-col gap-3 border-b border-[var(--divider)] px-5 pb-3.5 pt-[18px]">
                 <div class="flex items-start justify-between gap-3">

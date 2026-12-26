@@ -58,7 +58,7 @@ const VIEW: View = {
     busy: false,
 };
 
-const SIGNED_OUT: AccountView = {status: {phase: "signed-out", configured: true, skipped: false, account: null, expiresAt: null, lastError: null, quota: null}, unavailable: false, starting: false, blockedUrl: null, startError: null};
+const SIGNED_OUT: AccountView = {status: {phase: "signed-out", configured: true, skipped: false, account: null, expiresAt: null, lastError: null, quota: null}, unavailable: false, starting: false, loginUrl: null, blocked: false, startError: null};
 
 function open(patch: Partial<View> = {}, props: Partial<Omit<Props, "view">> = {}, slots: Record<string, () => unknown> = {}) {
     const wrapper = mount(OnboardingWizard, {global, props: {view: {...VIEW, ...patch}, error: null, accountSlot: true, ...props}, slots, attachTo: document.body});
@@ -93,7 +93,7 @@ describe("OnboardingWizard", () => {
         expect(wrapper.emitted("skip")).toHaveLength(1);
     });
 
-    it("中间几步左按钮是“上一步”发 back；Esc 发 skip，点遮罩不关", async () => {
+    it("中间几步左按钮是“上一步”发 back；Esc 发 postpone（先收起，不算跳过），点遮罩不关", async () => {
         const wrapper = open({step: 3});
         await flushPromises();
         expect(textOf("[data-first-run-secondary]")).toBe("上一步");
@@ -102,13 +102,14 @@ describe("OnboardingWizard", () => {
         expect(wrapper.emitted("skip")).toBeUndefined();
         key(query("[data-first-run-wizard]"), "Escape");
         await flushPromises();
-        expect(wrapper.emitted("skip")).toHaveLength(1);
+        expect(wrapper.emitted("postpone")).toHaveLength(1);
         const overlay = document.body.querySelector("[data-overlay], .nb-ui-overlay");
         overlay?.dispatchEvent(new MouseEvent("mousedown", {bubbles: true}));
         overlay?.dispatchEvent(new MouseEvent("mouseup", {bubbles: true}));
         overlay?.dispatchEvent(new MouseEvent("click", {bubbles: true}));
         await flushPromises();
-        expect(wrapper.emitted("skip")).toHaveLength(1);
+        expect(wrapper.emitted("postpone")).toHaveLength(1);
+        expect(wrapper.emitted("skip")).toBeUndefined();
     });
 
     it("前进按钮的文字：登录一步没登录是“跳过此步”、登录了是“下一步”；连 AI 一步没连好是“先跳过，以后在设置里配”、连好了是“已连好，继续”；最后一步“开始写作”发 finish", async () => {

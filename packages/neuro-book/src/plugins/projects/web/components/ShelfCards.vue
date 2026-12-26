@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** 卡片视图（同名 .md）：书卡网格的列表框语义与键盘；有作品时网格末尾一张“新建作品”占位，空书架时是两张“待写的书”。 */
+/** 卡片视图（同名 .md）：书卡网格的列表框语义与键盘；有作品时网格末尾一张“新建作品”占位，空书架时是两三张“待写的书”加“新手引导”。 */
 
+import {Button} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {ShelfItem} from "../../shared/shelf";
@@ -32,6 +33,8 @@ const emit = defineEmits<{
     (event: "create"): void;
     (event: "add-existing"): void;
     (event: "create-sample"): void;
+    /** 空书架下面的“新手引导”。 */
+    (event: "guide"): void;
 }>();
 
 const text = useProjectsText();
@@ -176,6 +179,7 @@ function onPick(id: string): void {
                 </span>
             </button>
         </div>
+        <Button variant="ghost" size="sm" icon-class="i-lucide-compass" class="shelf-empty__guide" data-shelf-guide @click="emit('guide')">{{ text('studio.empty.guide') }}</Button>
     </div>
 </template>
 
@@ -232,7 +236,14 @@ function onPick(id: string): void {
 /* 空书架：三张卡严格等宽（没有样书时两列）、同一行里等高；所在列宽不足 720px 时压成一列（与书架页的窄屏阈值一致）。
    卡里是竖排：图标块在上、文字在下，三列在 720px 宽时每张也放得下。 */
 .shelf-empty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
     container-type: inline-size;
+}
+
+.shelf-empty__guide {
+    align-self: center;
 }
 
 .shelf-cards--empty {

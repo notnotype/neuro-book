@@ -124,7 +124,8 @@
         "unexpected": "That did not finish. Try again",
         "dropInto": "Move into {{name}}",
         "dropBefore": "Place before {{name}}",
-        "dropAfter": "Place after {{name}}"
+        "dropAfter": "Place after {{name}}",
+        "versions": "Version history"
     },
     "entries": {
         "label": "Entry tree",
@@ -359,6 +360,11 @@
             "card": "User",
             "agent": "AI",
             "raw": "Raw"
+        },
+        "usage": {
+            "changes": "{{count}} plot changes mention it",
+            "entries": "{{count}} entries refer to it",
+            "children": "{{count}} entries sit under it"
         }
     },
     "position": {
@@ -472,7 +478,8 @@
         "accumulated": "This number adds up several steps: edit one of them, or record a new one",
         "labelTaken": "This module already has an item with that name. Pick another name or use the existing item.",
         "idTaken": "That name was used before and is still reserved. Pick another name.",
-        "fieldReferenced": "The maximum it points to isn't on this entry. Add or restore that item first."
+        "fieldReferenced": "The maximum it points to isn't on this entry. Add or restore that item first.",
+        "nameEmpty": "The name can’t be empty"
     },
     "edit": {
         "button": "Edit",
@@ -1480,5 +1487,12 @@
             "order": "would no longer match the order",
             "fork": "the rewind would no longer fit"
         }
+    },
+    "sameName": {
+        "hint": "There is already a “{{name}}” in {{kind}}",
+        "hintPlain": "There is already a “{{name}}”",
+        "open": "Open it",
+        "createAnyway": "Create anyway",
+        "saveAnyway": "Rename anyway"
     }
 }

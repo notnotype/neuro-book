@@ -214,3 +214,33 @@ export function rollDice(plan: DicePlan, face: Face): DiceResult {
     }
     return {...base, total: mine.total, against: null, outcome: extreme(plan, mine.kept) ?? (meets(mine.total, by, value) ? "success" : "failure")};
 }
+
+/** `/r 2d6+3`；认不出、超出范围的不掷，原样留着。`/rb` 暗骰、`/rw` 只有自己知道、`/rd` 不让玩家知道。 */
+const COMMAND = /(^|[\s，。；！？（(])\/r(oll|b|w|d)?[ \t]{1,4}(?=[\dd])/giu;
+
+/** 写法到哪里为止由 `readDice` 说了算，下一条命令从那之后接着找：一句里可以连着写几条。 */
+export function throwDice(text: string, take: (source: string, kind: string) => number): string {
+    const kept: string[] = [];
+    let at = 0;
+    COMMAND.lastIndex = 0;
+    for (let match = COMMAND.exec(text); match !== null; match = COMMAND.exec(text)) {
+        const from = COMMAND.lastIndex;
+        const length = take(text.slice(from, from + DICE_TEXT_MAX), match[2]?.toLowerCase() ?? "");
+        if (length === 0) continue;
+        kept.push(text.slice(at, match.index), match[1]!);
+        at = from + length;
+        COMMAND.lastIndex = at;
+    }
+    return kept.join("") + text.slice(at);
+}
+
+/** 这句话除了骰子命令什么都没有：不请主持也能掷。 */
+export function onlyDice(text: string): boolean {
+    let count = 0;
+    const rest = throwDice(text, (source) => {
+        const length = readDice(source)?.length ?? 0;
+        if (length > 0) count += 1;
+        return length;
+    });
+    return count > 0 && rest.trim() === "";
+}

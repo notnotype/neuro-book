@@ -3,7 +3,7 @@
  * 第四步：连接 AI（同名 .md）。三种状态共用同一块区域、尺寸不变：三张方式卡片、填写自己密钥的六格加填写区、纯手搓时收起的一枚笔徽。
  * 文案不出现技术词（协议、中转、本地进程）；失败原因在外框的状态行，不在这里。
  */
-import {computed, ref} from "vue";
+import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {Button, Input, ModalDialog} from "@notnotype/nb-ui/components";
 
@@ -31,6 +31,13 @@ const collapsed = computed(() => props.view.aiAssist === "manual" && !props.view
 const option = computed(() => PROVIDER_OPTIONS.find((item) => item.id === ai.value?.provider) ?? null);
 const providerName = computed(() => (option.value === null ? "" : text(`ai.key.providers.${option.value.id}`)));
 const working = computed(() => ai.value?.phase === "working");
+
+/** 没填密钥就测：原因在外框的状态行，这里把焦点送进要填的那一格。 */
+const secretId = useId();
+const secretMissing = computed(() => ai.value?.failure === "key-required");
+watch(secretMissing, (missing) => {
+    if (missing) void nextTick(() => document.getElementById(secretId)?.focus());
+});
 
 const MONOGRAM: Readonly<Record<ProviderId, string>> = {deepseek: "D", openai: "O", anthropic: "C", google: "G", ollama: "", custom: ""};
 const GLYPH: Readonly<Record<ProviderId, string>> = {deepseek: "", openai: "", anthropic: "", google: "", ollama: "i-lucide-server", custom: "i-lucide-plug"};
@@ -152,7 +159,7 @@ const onKeydown = (event: KeyboardEvent): void => {
                 </label>
                 <label v-if="!option.keyless" class="step-ai__field">
                     <span class="step-ai__label">{{ option.id === "custom" ? text("ai.key.secretLabelCustom") : text("ai.key.secretLabel", {name: providerName}) }}</span>
-                    <Input type="password" :model-value="ai.secret" autocomplete="off" data-ai-secret @update:model-value="(value) => emit('set', 'secret', value)" />
+                    <Input :id="secretId" type="password" :invalid="secretMissing" :model-value="ai.secret" autocomplete="off" data-ai-secret @update:model-value="(value) => emit('set', 'secret', value)" />
                     <span class="step-ai__field-hint">{{ text("ai.key.secretHint") }}</span>
                 </label>
 

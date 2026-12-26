@@ -103,6 +103,8 @@ export interface EntryPageOptions {
     readonly entryTabs?: ContributionViews<EntryTabDeclaration>;
     /** 登记的标签（主文字里插件的小块）；没有时主文字里的登记标签按没登记画。 */
     readonly tags?: TagKit | null;
+    /** 打开头一个条目页之前要先备好的（登记标签的界面）；页面等它完成再画。 */
+    readonly prepare?: () => Promise<void>;
     /** 本窗口的保存后的提示。 */
     readonly notices: CanonNotices;
     /** 本窗口的还原对话框。 */
@@ -153,7 +155,7 @@ export function createEntryPage(options: EntryPageOptions): EditorPageImplementa
     };
     return {
         load: async () => {
-            const Host = (await import("./components/entry-page/EntryPageHost.vue")).default;
+            const [{default: Host}] = await Promise.all([import("./components/entry-page/EntryPageHost.vue"), options.prepare?.()]);
             return defineComponent({
                 name: "CanonEntryPage",
                 props: {context: {type: Object as PropType<EditorPageContext<EntryPageState>>, required: true}},

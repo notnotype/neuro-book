@@ -70,7 +70,6 @@ async function open(page: Page, project: string): Promise<void> {
 const tree = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
 const row = (page: Page, name: string): Locator => page.locator("[data-tree-id]").filter({hasText: new RegExp(`^${name}`, "u")}).first();
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
-const tab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 /** 版式（阅读视图）：模块分页与文字分页画出来的块都在它里面。 */
 const layoutOf = (page: Page) => entryPage(page).locator("[data-entry-text]");
 /** 视图标签单独占一段时画成整块（`div`，不套按钮）：按标签名找。 */
@@ -108,7 +107,7 @@ test("人物分页按默认版式画：整块的 PersonFacts 在上（不是按�
     await empty.getByRole("button", {name: "新建人物"}).click();
     await page.locator("[data-new-entry] input").first().fill("星瑾");
     await page.getByRole("dialog").getByRole("button", {name: "新建", exact: true}).click();
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
 
     const facts = blockTag(page, "PersonFacts");
     await expectBlockNotInButton(facts);
@@ -154,7 +153,7 @@ test("人物分页按默认版式画：整块的 PersonFacts 在上（不是按�
 test("形象分页是 LookFacts 加“衣柜”小标题下的 Wardrobe，数值分页是 PanelBoard，都是整块（不是按钮）", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑕");
-    await selectTab(tab(page, "形象"));
+    await selectTab(entryPage(page), "形象");
     const look = blockTag(page, "LookFacts");
     await expectBlockNotInButton(look);
     const heading = layoutOf(page).getByRole("heading", {name: "衣柜", exact: true});
@@ -166,7 +165,7 @@ test("形象分页是 LookFacts 加“衣柜”小标题下的 Wardrobe，数值
     // 衣柜里能加一套（专门的界面在整块里照常工作）。
     await expect(wardrobe.locator("[data-outfit-add]")).toBeVisible();
 
-    await selectTab(tab(page, "数值"));
+    await selectTab(entryPage(page), "数值");
     await expectBlockNotInButton(blockTag(page, "PanelBoard"));
     await expect(blockTag(page, "PanelBoard").locator("[data-card]").first()).toBeVisible();
 });
@@ -174,7 +173,7 @@ test("形象分页是 LookFacts 加“衣柜”小标题下的 Wardrobe，数值
 test("剧情的知道什么分页默认仅摆 KnowingBoard（不再拼接冗余通用字段表），内置“听过的说法”可写区且不套在按钮里", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑾");
-    await selectTab(tab(page, "知道什么"));
+    await selectTab(entryPage(page), "知道什么");
     const view = blockTag(page, "KnowingBoard");
     await expectBlockNotInButton(view);
     await expect(layoutOf(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
@@ -183,7 +182,7 @@ test("剧情的知道什么分页默认仅摆 KnowingBoard（不再拼接冗余�
     await expect(heard.locator("[data-field-table]")).toBeVisible();
     await expect(layoutOf(page).locator("button:has([data-field-table])")).toHaveCount(0);
     // 字段表是能改的：点“改听过的说法”在右侧抽屉里改，取消关上。
-    await selectTab(tab(page, "知道什么"));
+    await selectTab(entryPage(page), "知道什么");
     const confirm = page.locator("[data-edit-drawer] [data-confirm-drawer]");
     await expect(confirm).toHaveCount(0);
     await layoutOf(page).locator("[data-field-table]").getByRole("button", {name: "改听过的说法"}).click();
@@ -201,7 +200,7 @@ const modeSwitch = (page: Page) => entryPage(page).locator("[data-text-mode]");
 test("把只有 <PersonFacts /> 的一段写进主文字：文字分页里它是整块的资料卡，值只读——点了不出编辑浮层，原因写“去‘人物’分页改”；回到人物分页同一个值照常能改", async ({page}) => {
     await open(page, "blank");
     await openEntry(page, "星瑾");
-    await selectTab(tab(page, "文字"));
+    await selectTab(entryPage(page), "文字");
     // 新建的人物还没有主文字：入口是“开始写”（有文字时是“编辑”）。
     await entryPage(page).getByRole("button", {name: "开始写"}).click();
     if ((await modeSwitch(page).getAttribute("data-text-mode")) !== "source") await modeSwitch(page).getByText("源文字", {exact: true}).click();
@@ -227,7 +226,7 @@ test("把只有 <PersonFacts /> 的一段写进主文字：文字分页里它是
     await expect(page.locator("[data-field-editor]")).toHaveCount(0);
 
     // 人物分页里同一个字段的值能改（编辑器正常出现）：只读的限制来自摆放的位置，不是字段本身。
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await moduleValue(page, "character.性格").click();
     await expect(editorOf(page, "character.性格")).toBeVisible();
     await editorOf(page, "character.性格").getByRole("textbox").press("Escape");
@@ -259,11 +258,11 @@ test("390 像素宽时人物分页（整块的资料卡加三段）与形象分�
     await page.setViewportSize({width: 390, height: 844});
     // 窄屏时分页横排在页头下面，名字照写；先看到版式再量。
     for (const name of ["人物", "形象"]) {
-        await selectTab(tab(page, name));
+        await selectTab(entryPage(page), name);
         await expect(blockTag(page, name === "人物" ? "PersonFacts" : "LookFacts")).toBeVisible();
         expect(await horizontalScrolls(entryPage(page)), `${name}分页`).toEqual([]);
     }
-    await selectTab(tab(page, "人物"));
+    await selectTab(entryPage(page), "人物");
     await expect(moduleValue(page, "character.性格")).toBeVisible();
     expect(await horizontalScrolls(entryPage(page))).toEqual([]);
     await page.setViewportSize({width: 1440, height: 900});

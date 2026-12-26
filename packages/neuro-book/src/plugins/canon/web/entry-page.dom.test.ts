@@ -110,7 +110,7 @@ async function setup(project: readonly PluginDefinition[] = [], browser: readonl
  * 换分页，并等旧的一页退场完。分页之间是先出后进的过渡，退场期间旧的内容还在页面里：打开条目页先看“全部模块”，它的卡片里有和模块
  * 分页一样的值与按钮，不等的话会点到正在消失的那一份。
  */
-async function switchTab(opened: Pick<Opened, "wrapper" | "state">, tab: string): Promise<void> {
+async function switchTab(opened: Pick<Opened, "wrapper" | "state">, tab: string | null): Promise<void> {
     opened.state.tab = tab;
     await nextTick();
     await waitUntil(`换到分页 ${tab}`, () => opened.wrapper.find("[data-tab-content]").exists() && !opened.wrapper.find(".entry-page-tab-leave-active").exists());
@@ -985,6 +985,74 @@ describe("写入", () => {
         await waitUntil("预览", () => editorOf("entry.summary")?.querySelector("[data-previewed]") != null);
         save("entry.summary");
         await waitUntil("简介", () => wrapper.get("[data-edit='entry.summary']").text() === "第三魔法学院一年级");
+    });
+
+    it("改名（输出 38）：只剩空格时写原因、不能保存；与同类的条目重名时先提示、能打开那一个，再按一次“仍然改名”才存", async () => {
+        const {other, open} = await setup();
+        const [star, night] = [person("星瑕", {type: "人物"}), person("夜王", {type: "人物"})];
+        const id = (await publish(other.canon, [star, night]))[star.id]!;
+        const {wrapper} = await open(id);
+        const editor = (): HTMLElement | null => document.body.querySelector("[data-field-editor='entry.name']");
+        const fill = (value: string): void => {
+            const field = editor()!.querySelector<HTMLInputElement>("input, textarea")!;
+            field.value = value;
+            field.dispatchEvent(new Event("input", {bubbles: true}));
+        };
+        const save = (): HTMLButtonElement => [...editor()!.querySelectorAll("button")].find((button) => ["保存", "仍然改名"].includes(button.textContent?.trim() ?? ""))!;
+        await waitUntil("名字按钮", () => wrapper.find("[data-edit='entry.name']").exists());
+        await wrapper.get("[data-edit='entry.name']").trigger("click");
+        await waitUntil("浮层里的编辑器", () => editor() !== null);
+
+        fill("  ");
+        await waitUntil("写原因", () => editor()!.querySelector("[role='alert']")?.textContent?.includes("名字不能是空的") === true);
+        expect(save().disabled).toBe(true);
+
+        fill("夜王");
+        await waitUntil("提示同名", () => editor()!.querySelector("[data-same-name]")?.textContent?.includes("人物里已经有“夜王”") === true && !save().disabled);
+        expect(save().textContent?.trim()).toBe("仍然改名");
+        expect(wrapper.get("h1").text()).toBe("星瑕");
+        save().click();
+        await waitUntil("两个人可以同名", () => wrapper.get("h1").text() === "夜王");
+    });
+
+    it("换分页时抽屉收起（输出 16）：只列来历的、没动过的编辑放下；填了一半的留着，回到原来的分页还在", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const drawer = (): Element | null => document.body.querySelector("[data-edit-drawer]");
+        const key = `${id}|character.性格`;
+        await waitUntil("性格", () => wrapper.find(`[data-module-card] [data-value='${key}']`).exists());
+        const home = state.tab;
+        await wrapper.get(`[data-module-card] [data-value='${key}']`).trigger("click");
+        await waitUntil("抽屉里的来历", () => drawer() !== null);
+        await switchTab({wrapper, state}, "text");
+        await waitUntil("抽屉收起", () => drawer() === null && state.origin === null);
+
+        // 概况的卡片上改身份：开在抽屉里。
+        const editIdentity = async (): Promise<void> => {
+            await switchTab({wrapper, state}, home);
+            await waitUntil("身份", () => wrapper.find("[data-module-card] [data-edit='character.身份']").exists());
+            await wrapper.get("[data-module-card] [data-edit='character.身份']").trigger("click");
+            await waitUntil("抽屉里改身份", () => everywhere().find("[data-confirm-drawer] input").exists());
+        };
+        await editIdentity();
+        await switchTab({wrapper, state}, "text");
+        await waitUntil("没动过的编辑放下", () => drawer() === null && state.edit === null);
+
+        await editIdentity();
+        // 只写了“发生了什么”、值还没改，也是写了一半。
+        await everywhere().get("[data-confirm-drawer] input").setValue("入学");
+        await switchTab({wrapper, state}, "text");
+        expect(state.edit?.note).toBe("入学");
+        await switchTab({wrapper, state}, home);
+        await waitUntil("抽屉回来", () => everywhere().find("[data-confirm-drawer] textarea").exists());
+        await everywhere().get("[data-confirm-drawer] textarea").setValue("学生");
+        await switchTab({wrapper, state}, "text");
+        expect(state.edit?.value).toBe("学生");
+        await switchTab({wrapper, state}, home);
+        await waitUntil("填的字还在", () => document.body.querySelector<HTMLTextAreaElement>("[data-confirm-drawer] textarea")?.value === "学生");
+        expect(home).not.toBe("text");
     });
 
     it("页头的别名、加去一个模块、删除后恢复：都是一次改几处，结果在页上看得到", async () => {
@@ -1906,16 +1974,19 @@ describe("写入", () => {
         expect((everywhere().get(`${EDITOR.split(", ")[1]} textarea`).element as HTMLTextAreaElement).value).toBe(long);
     });
 
-    it("删除条目：确认以后标签留着、显示“这个条目已删除”，顶上有提示", async () => {
+    it("删除条目：确认框写会牵动多少；确认以后标签留着、显示“这个条目已删除”，顶上有提示", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
+        await publish(other.canon, [{...person("魔杖"), parent: id}]);
         const {wrapper} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
         // “更多”是浮层菜单（经 Teleport），这里直接发页头的 delete 事件，确认对话框照常走。
         wrapper.findComponent(EntryPage).vm.$emit("delete");
         await waitUntil("确认对话框", () => document.body.textContent?.includes("删除“星瑕”？") ?? false);
         const confirm = [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "删除")!;
+        // 没有剧情写到它：为 0 的不写。
+        expect([...document.body.querySelectorAll("[data-delete-usage] li")].map((line) => line.textContent)).toEqual(["下面还有 1 个条目"]);
         confirm.click();
         await waitUntil("已删除", () => wrapper.text().includes("这个条目已删除"));
         expect(wrapper.get("[data-notice-bar]").text()).toContain("删除“星瑕”");

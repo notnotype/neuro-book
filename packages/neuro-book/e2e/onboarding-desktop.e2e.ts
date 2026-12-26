@@ -110,7 +110,7 @@ test("第一次打开桌面版：走完五步，外观写进用户层，最后�
     await page.waitForTimeout(1_500);
     await expect(wizard(page)).toHaveCount(0);
 
-    // 命令面板能再打开；Esc 等于跳过。
+    // 命令面板能再打开；Esc 关掉。
     await page.keyboard.press("Control+Shift+P");
     const palette = page.getByRole("combobox", {name: "输入命令，或输入 : 跳到某一行"});
     await expect(palette).toBeVisible();
@@ -131,11 +131,20 @@ test("便携版或设了状态根环境变量：最后一步只有关窗去向",
     await expect(page.locator("[data-desktop-option='terminalCommand']")).toHaveCount(0);
 });
 
-test("Esc 跳过也写记录；已改的值不撤销；没走到最后一步，终端那一行不写", async ({page}) => {
+test("Esc 只是收起：不写记录，点通知接着走，重新加载后再出现；跳过才写记录。已改的值不撤销；没走到最后一步，终端那一行不写", async ({page}) => {
     await openDesktop(page);
     await page.locator("[data-first-run-scheme] [data-value='dark']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.workbench/appearance": "dark"});
     await page.keyboard.press("Escape");
+    await expect(wizard(page)).toHaveCount(0);
+    await page.getByRole("button", {name: "继续引导"}).click();
+    await expect(wizard(page)).toBeVisible();
+    await expect(page.getByRole("button", {name: "继续引导"})).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(wizard(page)).toBeVisible();
+    expect(await onboardingRecorded(stateRoot)).toBe(false);
+    await page.locator("[data-first-run-secondary]").click();
     await expect(wizard(page)).toHaveCount(0);
     await expect.poll(() => onboardingRecorded(stateRoot)).toBe(true);
     expect(await readSettings()).toMatchObject({"nbook.workbench/appearance": "dark"});
@@ -208,7 +217,7 @@ test.describe("遥测可用：最后一步多“发送哪些数据”", () => {
         await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "true");
     });
 
-    test("在最后一步按 Esc 跳过：之后出现工作台通知，这一步改过的开关不写，使用统计仍是关", async ({page}) => {
+    test("在最后一步按 Esc 收起：之后出现工作台通知，这一步改过的开关不写，使用统计仍是关", async ({page}) => {
         await toTelemetryStep(page);
         // 先改一下：不写的断言要有东西可写。
         await option(page, "usage").click();
@@ -216,7 +225,6 @@ test.describe("遥测可用：最后一步多“发送哪些数据”", () => {
 
         await page.keyboard.press("Escape");
         await expect(wizard(page)).toHaveCount(0);
-        await expect.poll(() => onboardingRecorded(stateRoot)).toBe(true);
 
         const notice = telemetryNotice(page);
         await expect(notice).toBeVisible();
@@ -226,12 +234,11 @@ test.describe("遥测可用：最后一步多“发送哪些数据”", () => {
         await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
     });
 
-    test("在第一步按 Esc 跳过（没到最后一步）：之后出现工作台通知，使用统计仍是关", async ({page}) => {
+    test("在第一步按 Esc 收起（没到最后一步）：之后出现工作台通知，使用统计仍是关", async ({page}) => {
         await openDesktop(page);
         await expect(wizard(page)).toHaveAttribute("data-step-key", "appearance");
         await page.keyboard.press("Escape");
         await expect(wizard(page)).toHaveCount(0);
-        await expect.poll(() => onboardingRecorded(stateRoot)).toBe(true);
 
         const notice = telemetryNotice(page);
         await expect(notice).toBeVisible();
@@ -241,7 +248,7 @@ test.describe("遥测可用：最后一步多“发送哪些数据”", () => {
         await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
     });
 
-    test("在最后一步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，引导仍在这一步；再按 Esc 才跳过", async ({page}) => {
+    test("在最后一步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，引导仍在这一步；再按 Esc 才收起", async ({page}) => {
         await toTelemetryStep(page);
         const details = wizard(page).locator("[data-telemetry-details]");
         const dialog = page.locator("[data-telemetry-details-dialog]");
@@ -254,7 +261,7 @@ test.describe("遥测可用：最后一步多“发送哪些数据”", () => {
         await expect(wizard(page)).toBeVisible();
         await expect(wizard(page)).toHaveAttribute("data-step-key", "finish");
 
-        // 第二下 Esc 落在引导上：跳过。前一条断言的“仍在这一步”不是因为 Esc 整个没到向导。
+        // 第二下 Esc 落在引导上：收起。前一条断言的“仍在这一步”不是因为 Esc 整个没到向导。
         await page.keyboard.press("Escape");
         await expect(wizard(page)).toHaveCount(0);
     });

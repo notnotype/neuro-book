@@ -163,10 +163,10 @@ describe("SettingsWindow", () => {
 
     it("改值写给当前范围；看着一本书时没另设的行照常可改、改了才写进本作品；只有共用一份的项写“所有作品共用”、拨不动", async () => {
         const {host} = await scene("user");
-        segment(appearanceSetting.key, "深色").click();
+        segment(appearanceSetting.key, "暗色").click();
         await flushPromises();
         expect(host.user.values()).toMatchObject({"nbook.workbench/appearance": "dark"});
-        expect(selected(appearanceSetting.key)).toBe("深色");
+        expect(selected(appearanceSetting.key)).toBe("暗色");
 
         const tabs = all("[data-settings-tabs] button[role='radio']");
         tabs.find((button) => button.textContent?.trim() === SCENE_BOOK)?.click();

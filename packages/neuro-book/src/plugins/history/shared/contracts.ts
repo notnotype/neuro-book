@@ -85,6 +85,33 @@ const RevertSchema = Type.Object({
 }, {additionalProperties: false});
 export type RevertResult = Static<typeof RevertSchema>;
 
+/** 一次至多列出多少个版本；更早的账本里还在，只是不列。 */
+export const MAX_VERSIONS = 200;
+
+/** 一个文件的一个版本：账本里某一条改动之后（`after`）的内容；`before` 只用于最早那一条，是开始记账之前的样子。 */
+const VersionRefSchema = Type.Object({entry: Type.Integer({minimum: 1}), side: Type.Union([Type.Literal("after"), Type.Literal("before")])}, {additionalProperties: false});
+export type VersionRef = Static<typeof VersionRefSchema>;
+
+const VersionSchema = Type.Object({
+    ref: VersionRefSchema,
+    at: Type.String(),
+    source: SourceSchema,
+    /** 写作字数，与编辑器状态栏同一个算法。 */
+    words: Type.Integer({minimum: 0}),
+    /** 磁盘上现在就是这一版。 */
+    current: Type.Boolean(),
+}, {additionalProperties: false});
+export type FileVersion = Static<typeof VersionSchema>;
+
+const VersionsSchema = Type.Object({
+    available: Type.Boolean(),
+    /** 新的在前。 */
+    versions: Type.Array(VersionSchema, {maxItems: MAX_VERSIONS}),
+}, {additionalProperties: false});
+export type FileVersions = Static<typeof VersionsSchema>;
+
+const FilePath = Type.String({minLength: 1});
+const Empty = Type.Object({}, {additionalProperties: false});
 const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
 
 const methods = {
@@ -94,6 +121,21 @@ const methods = {
      * 能看清后果的地方做。
      */
     latest: {input: Type.Object({path: Type.String({minLength: 1})}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
+    versions: {input: Type.Object({path: FilePath}, {additionalProperties: false}), output: VersionsSchema, effect: "read", errors: {}},
+    /** 一个版本的全文；`ref` 为 null 是磁盘上现在的正文。`content-missing`：这一版的内容没存或已按保留策略清掉。 */
+    version: {
+        input: Type.Object({path: FilePath, ref: Type.Union([VersionRefSchema, Type.Null()])}, {additionalProperties: false}),
+        output: Type.Object({text: Type.String()}, {additionalProperties: false}),
+        effect: "read",
+        errors: {"history-unavailable": Detail, "not-found": Empty, "content-missing": Empty},
+    },
+    /** 把文件改回这一版。它自己也记一条，恢复之前的样子仍在列表里。 */
+    restore: {
+        input: Type.Object({path: FilePath, ref: VersionRefSchema}, {additionalProperties: false}),
+        output: Type.Object({status: Type.Union([Type.Literal("restored"), Type.Literal("unchanged")])}, {additionalProperties: false}),
+        effect: "write",
+        errors: {"history-unavailable": Detail, "not-found": Empty, "content-missing": Empty, conflict: Empty, failed: Type.Object({code: Type.String()}, {additionalProperties: false})},
+    },
     revert: {
         input: Type.Object({entries: Type.Array(Type.Integer({minimum: 1}), {minItems: 1, maxItems: MAX_ENTRIES})}, {additionalProperties: false}),
         output: RevertSchema,
@@ -120,6 +162,16 @@ export interface HistoryRevert {
     latest(address: string): Promise<ChangeGroup | null>;
     /** 撤回选中的改动：先保存并挡住窗口里开着的这些文件的文档，撤回结束（含失败）后放开。 */
     revert(selector: RevertSelector): Promise<RevertOutcome>;
+    /** 把作品文件改回某个版本：同样先保存并挡住窗口里开着的这份文档，没保存的字先成为一个版本。 */
+    restore(address: string, ref: VersionRef): Promise<RestoreOutcome>;
 }
+
+export type RestoreOutcome =
+    | {readonly status: "restored" | "unchanged"}
+    | {readonly status: "documents-blocked"; readonly documents: ReadonlyArray<string>}
+    | {readonly status: "failed"; readonly code: string};
+
+/** 打开“版本历史”窗口；不给 `address` 时是编辑器里当前的文档。 */
+export const OPEN_VERSIONS_COMMAND = "nbook.history.open-versions";
 
 export const historyRevertKey: ServiceKey<HistoryRevert> = defineServiceKey<HistoryRevert>("nbook.history/revert");

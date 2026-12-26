@@ -52,6 +52,7 @@ import {telemetryWindowPlugin} from "nbook/plugins/telemetry/web/plugin";
 import {telemetryCatalogs} from "nbook/plugins/telemetry/web/text";
 import {feedbackWindowPlugin} from "nbook/plugins/feedback/web/plugin";
 import {feedbackCatalogs} from "nbook/plugins/feedback/web/text";
+import {historyCatalogs} from "nbook/plugins/history/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
@@ -173,6 +174,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.stickers": stickersCatalogs,
     "nbook.telemetry": telemetryCatalogs,
     "nbook.feedback": feedbackCatalogs,
+    "nbook.history": historyCatalogs,
     "nbook.workbench": workbenchCatalogs,
 };
 

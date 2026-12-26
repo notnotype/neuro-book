@@ -7,7 +7,7 @@
  * 保存、关闭这些命令认文档里的活动标签，只换画面会让它们作用在看不见的那一个上。
  *
  * 场景只画属于它的标签（`tabScope`、`stageSurface`）。用户在场景里明确打开了别的东西时，不能让他点了像没反应：
- * - 有标签条的场景就地把它显示出来（`guests`，换场景时清掉）；它是别的场景的主画布时换到那个场景；
+ * - 有标签条的场景就地把它显示出来（`guests`，换场景时清掉）；它是别的场景的主画布、又没有和这个场景自己的标签并排着时，换到那个场景；
  * - 没有标签条的场景（因果、编排）换到认领它的场景，没有场景认领时换到 IDE 模式。
  *
  * “明确打开”经 `wrap` 过的结构操作认出来（编辑器只经它们改结构）；自己做的激活用 `own` 排除。换场景的决定推迟一个宏任务：
@@ -300,8 +300,12 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
         const {stageSurface} = of.declaration;
         const target = claimant(address);
         if (stageSurface === undefined) {
-            // 有标签条的场景只为别人的主画布让路，别的已经就地显示了。
-            if (target !== null && target.id !== of.id && target.declaration.stageSurface !== undefined) routeTo(target, key);
+            // 有标签条的场景只为别人的主画布让路，别的已经就地显示了。旁边那一组还画着自己的标签时也不让：那是并排着看（稿面旁边开编排）。
+            const beside = treeEditors(doc).some((id) => {
+                const active = activeOf(doc, id);
+                return id !== panel && active !== null && inScope(of, active);
+            });
+            if (!beside && target !== null && target.id !== of.id && target.declaration.stageSurface !== undefined) routeTo(target, key);
             return;
         }
         if (!inSceneScope(of, address)) {

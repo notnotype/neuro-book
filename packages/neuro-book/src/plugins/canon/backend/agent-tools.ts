@@ -44,6 +44,7 @@ const AT = {
 
 const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
     providerName: "canon_lookup",
+    summary: {"zh-CN": "按名字找设定条目", "en-US": "Finds canon entries by name or alias."},
     description: "按名字或别名查设定条目，给出 id、种类、启用的模块与简介。写入前先用它把名字换成 id；没找到时列出名字相近的条目。",
     parameters: {type: "object", properties: {names: {type: "array", items: {type: "string"}, minItems: 1, maxItems: 20}, at: AT, project: BOOK_PARAMETER}, required: ["names"], additionalProperties: false},
     // 2：加可选参数 project（指明一本书，w00043 t34）。
@@ -59,6 +60,7 @@ const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
 
 const tree = agentTool(AGENT_TOOL_IDS.tree, {
     providerName: "canon_tree",
+    summary: {"zh-CN": "看设定条目的目录", "en-US": "Lists canon entries as a tree."},
     description: "看设定条目树的一层：id、名字、种类、有没有子条目。parent 写条目的 id 或名字，不给是最上层；cursor 续读下一页。",
     parameters: {type: "object", properties: {parent: {type: "string"}, limit: {type: "integer", minimum: 1, maximum: 50}, cursor: {type: "string"}, at: AT, project: BOOK_PARAMETER}, additionalProperties: false},
     // 2：加可选参数 project（w00043 t34）。
@@ -74,6 +76,7 @@ const tree = agentTool(AGENT_TOOL_IDS.tree, {
 
 const read = agentTool(AGENT_TOOL_IDS.read, {
     providerName: "canon_read",
+    summary: {"zh-CN": "读一个设定条目", "en-US": "Reads one canon entry."},
     description: [
         "读一个设定条目。第一行给出位置与版本（写入时把版本原样带给 canon_write 的 version）。",
         "show 缺省 [\"fields\"]：每个模块的字段、值、种类与可取的值；\"text\"：主文字（每块前面方括号里是块 id，标签带着这个位置上的值，见 canon_write）；\"origins\"：field 这个字段的值是怎么来的；\"history\"：最近的修订。",
@@ -98,6 +101,7 @@ const read = agentTool(AGENT_TOOL_IDS.read, {
 
 const write = agentTool(AGENT_TOOL_IDS.write, {
     providerName: "canon_write",
+    summary: {"zh-CN": "改设定条目，几处一起生效", "en-US": "Edits canon entries; the changes in one call apply together."},
     description: [
         "改设定：一次写入（一条修订）里改几处，全部生效或整批不生效。作者能在改动记录里看到、还原。",
         "version：canon_read 或 canon_lookup 第一行的版本，原样带回；读过之后世界变了会被拒（stale-read），重读再写。只建新条目时可以不给。",

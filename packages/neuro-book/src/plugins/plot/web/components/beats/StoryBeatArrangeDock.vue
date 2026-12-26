@@ -12,6 +12,7 @@ import {computed, ref, watch} from "vue";
 import {Button, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
 
 import type {CausalDockData, CausalDockItem} from "../../beats/story-beat-arrange-model";
+import {bt} from "../../beats/beat-text";
 
 const MAX_INLINE = 3;
 
@@ -46,10 +47,10 @@ const inlineEffects = computed(() => props.dock?.effects.slice(0, MAX_INLINE) ??
 const extraEffects = computed(() => props.dock?.effects.slice(MAX_INLINE) ?? []);
 
 function chipTooltip(item: CausalDockItem, role: "cause" | "effect"): string {
-    const head = `${role === "cause" ? "前因" : "后果"}（${item.chapterLabel}）：${item.text}`;
+    const head = bt("text6", {value: role === "cause" ? bt("cause") : bt("effect"), chapterLabel: item.chapterLabel, text: item.text});
     const note = item.note ? ` — ${item.note}` : "";
     const cross = item.crossWorld && item.worldName ? ` [${item.worldName}]` : "";
-    const tail = item.told ? "；点了跳过去" : "；还没讲，点了去侧栏";
+    const tail = item.told ? bt("clickToJumpThere") : bt("notToldYetClickToFind");
     return `${head}${note}${cross}${tail}`;
 }
 
@@ -62,12 +63,12 @@ function onPick(item: CausalDockItem) {
 
 <template>
     <Transition name="sbad-slide">
-        <aside v-if="dock" class="sbad nb-ui-popover-surface" :class="{'is-compact': compact}" aria-label="因果浮条" data-ba-causal-dock>
+        <aside v-if="dock" class="sbad nb-ui-popover-surface" :class="{'is-compact': compact}" :aria-label="bt('causesAndEffects')" data-ba-causal-dock>
             <div class="sbad-grid">
                 <!-- 左：前因 -->
                 <div class="sbad-side is-causes" data-ba-dock-causes>
-                    <span class="sbad-label">前因</span>
-                    <span v-if="dock.causes.length === 0" class="sbad-empty">无前因</span>
+                    <span class="sbad-label">{{ bt("cause") }}</span>
+                    <span v-if="dock.causes.length === 0" class="sbad-empty">{{ bt("noCauses") }}</span>
                     <div v-else class="sbad-chips">
                         <Tooltip v-for="item in inlineCauses" :key="item.beatId" :text="chipTooltip(item, 'cause')" side="top">
                             <Button
@@ -85,7 +86,7 @@ function onPick(item: CausalDockItem) {
                                 <span class="sbad-chip-text">{{ item.text }}</span>
                             </Button>
                         </Tooltip>
-                        <Popover v-if="extraCauses.length > 0" :open="moreCausesOpen" side="top" align="start" label="更多前因" @update:open="(v: boolean) => (moreCausesOpen = v)">
+                        <Popover v-if="extraCauses.length > 0" :open="moreCausesOpen" side="top" align="start" :label="bt('moreCauses')" @update:open="(v: boolean) => (moreCausesOpen = v)">
                             <template #trigger>
                                 <Button size="xs" variant="ghost" focus-ring="inset" class="sbad-more" data-ba-dock-more="causes">+{{ extraCauses.length }}</Button>
                             </template>
@@ -117,15 +118,15 @@ function onPick(item: CausalDockItem) {
                 <div class="sbad-center" data-ba-dock-center>
                     <span class="sbad-center-ch" :class="{'is-untold': !dock.told}">{{ dock.chapterLabel }}</span>
                     <span class="sbad-center-text" :title="dock.text">{{ dock.text }}</span>
-                    <Button size="xs" variant="ghost" focus-ring="inset" class="sbad-edit-btn" icon-class="i-lucide-pencil" title="编辑这一拍 (Enter)" data-ba-dock-edit @click="emit('edit')">编辑</Button>
+                    <Button size="xs" variant="ghost" focus-ring="inset" class="sbad-edit-btn" icon-class="i-lucide-pencil" :title="bt('editThisBeatEnter')" data-ba-dock-edit @click="emit('edit')">{{ bt("edit") }}</Button>
                 </div>
 
                 <span class="i-lucide-arrow-right sbad-arrow is-right" aria-hidden="true" />
 
                 <!-- 右：后果 -->
                 <div class="sbad-side is-effects" data-ba-dock-effects>
-                    <span class="sbad-label">后果</span>
-                    <span v-if="dock.effects.length === 0" class="sbad-empty">无后果</span>
+                    <span class="sbad-label">{{ bt("effect") }}</span>
+                    <span v-if="dock.effects.length === 0" class="sbad-empty">{{ bt("noEffects") }}</span>
                     <div v-else class="sbad-chips">
                         <Tooltip v-for="item in inlineEffects" :key="item.beatId" :text="chipTooltip(item, 'effect')" side="top">
                             <Button
@@ -143,7 +144,7 @@ function onPick(item: CausalDockItem) {
                                 <span class="sbad-chip-text">{{ item.text }}</span>
                             </Button>
                         </Tooltip>
-                        <Popover v-if="extraEffects.length > 0" :open="moreEffectsOpen" side="top" align="end" label="更多后果" @update:open="(v: boolean) => (moreEffectsOpen = v)">
+                        <Popover v-if="extraEffects.length > 0" :open="moreEffectsOpen" side="top" align="end" :label="bt('moreEffects')" @update:open="(v: boolean) => (moreEffectsOpen = v)">
                             <template #trigger>
                                 <Button size="xs" variant="ghost" focus-ring="inset" class="sbad-more" data-ba-dock-more="effects">+{{ extraEffects.length }}</Button>
                             </template>
@@ -174,8 +175,8 @@ function onPick(item: CausalDockItem) {
                     focus-ring="inset"
                     icon-class="i-lucide-x"
                     class="sbad-close"
-                    aria-label="收起因果浮条"
-                    title="收起因果浮条"
+                    :aria-label="bt('collapseCausesAndEffects')"
+                    :title="bt('collapseCausesAndEffects')"
                     data-ba-dock-close
                     @click="emit('close')"
                 />

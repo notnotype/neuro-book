@@ -30,6 +30,7 @@ const parts = computed(() => {
         ...(card.openings.length === 0 ? [] : [{label: text("import.openings"), value: text("import.segments", {count: card.openings.length}), note: ""}]),
         ...(card.entries === 0 ? [] : [{label: text("import.entries"), value: text("import.items", {count: card.entries}), note: card.entryNames.slice(0, 8).join("、")}]),
         ...(card.variables.length === 0 ? [] : [{label: text("import.variables"), value: text("import.count2", {count: card.variables.length}), note: card.variables.slice(0, 8).map((item) => item.label).join("、")}]),
+        ...(card.regexRules.length === 0 ? [] : [{label: text("import.regexRules"), value: text("import.items", {count: card.regexRules.length}), note: card.regexRules.slice(0, 8).join("、")}]),
         ...chars("examples", text("import.examples")),
         ...chars("instructions", text("import.instructions"), text("import.instructionsNote")),
     ];
@@ -58,6 +59,7 @@ const notes = computed(() => {
     return [
         ...(report.disabledEntries > 0 ? [text("import.disabled", {count: report.disabledEntries})] : []),
         ...(report.regexEntries.length > 0 ? [text("import.regex", {count: report.regexEntries.length})] : []),
+        ...(report.regexSkipped.length > 0 ? [text("import.regexSkipped", {count: report.regexSkipped.length, names: report.regexSkipped.slice(0, 8).join("、")})] : []),
         ...(empty > 0 ? [text("import.emptyParts", {count: empty})] : []),
         ...(report.unknownFields.length > 0 ? [text("import.unknown", {names: report.unknownFields.slice(0, 8).join("、")})] : []),
     ];

@@ -55,6 +55,21 @@ describe("Tabs 宽度适配", () => {
         expect(layoutAt(190, {level: 3, hidden: new Set(["c", "d"])}, "d").hidden).toEqual(new Set(["b", "c"]));
     });
 
+    it("`overflow=\"more\"`（没有图标、不设最大宽度）：不经过截断与只留图标，放不下就从后面收进“更多”", () => {
+        const whole = {...base, items: base.items.map((item) => ({...item, hasIcon: false})), maxItemWidth: Number.POSITIVE_INFINITY};
+        const wholeAt = (available: number, selected = "a") => adaptTabs({...whole, available, selected}, START);
+        expect(wholeAt(326).hidden.size).toBe(0);
+        // a（80）+ b（160）+ “更多”（60）+ 两个间距 = 316
+        expect(wholeAt(325)).toEqual({level: 3, hidden: new Set(["c"])});
+        expect(wholeAt(200)).toEqual({level: 3, hidden: new Set(["b", "c"])});
+        expect(wholeAt(200, "c").hidden.has("c")).toBe(false);
+        // 余量为 0：收过以后刚好放得下就全放开，和没收过时一样。
+        const collapsed: TabsAdaptState = {level: 3, hidden: new Set(["b", "c"])};
+        expect(adaptTabs({...whole, available: 326, selected: "a", hysteresis: 0}, collapsed)).toEqual({level: 0, hidden: new Set()});
+        expect(adaptTabs({...whole, available: 325, selected: "a", hysteresis: 0}, collapsed)).toEqual({level: 3, hidden: new Set(["c"])});
+        expect(adaptTabs({...whole, available: 326, selected: "a"}, collapsed).level).toBe(3);
+    });
+
     it("没有图标的标签不变成只留图标，按截断宽度算", () => {
         const input = {...base, items: [{value: "a", hasIcon: true}, {value: "b", hasIcon: false}, {value: "c", hasIcon: true}]};
         // 只留图标一档：80 + 96 + 32 + 16 = 224

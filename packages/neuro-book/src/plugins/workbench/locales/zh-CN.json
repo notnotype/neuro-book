@@ -59,10 +59,10 @@
             "title": "明暗",
             "choices": {
                 "light": {
-                    "title": "浅色"
+                    "title": "亮色"
                 },
                 "dark": {
-                    "title": "深色"
+                    "title": "暗色"
                 },
                 "system": {
                     "title": "跟随系统"
@@ -253,8 +253,8 @@
     },
     "themeCommands": {
         "appearances": {
-            "light": "浅色",
-            "dark": "深色",
+            "light": "亮色",
+            "dark": "暗色",
             "system": "跟随系统"
         },
         "unknownTheme": "没有这个主题：{{id}}。已有：{{ids}}"

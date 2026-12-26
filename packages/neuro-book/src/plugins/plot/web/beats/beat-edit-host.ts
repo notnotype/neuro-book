@@ -57,6 +57,7 @@ import {
     type BeatWorldView,
 } from "./story-beat-model";
 import {parseTimeInput, readTime, type TimeCandidate} from "./story-beat-time-input";
+import {bt} from "./beat-text";
 
 export interface RealBeatEditHostOptions {
     readonly store: PlotBeatsSharedStore;
@@ -116,15 +117,15 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
 
     function orderSummary(b: Beat): EditPanel["order"] {
         const V = options.view.value;
-        if (!V) return {text: "没先后（虚线框）", placed: false, canFirst: false};
-        if (b.at === null) return {text: "没先后（虚线框）", placed: false, canFirst: V.placed.length === 0};
+        if (!V) return {text: bt("noOrderYetDashedFrame"), placed: false, canFirst: false};
+        if (b.at === null) return {text: bt("noOrderYetDashedFrame"), placed: false, canFirst: V.placed.length === 0};
         const same = b.when.find((t) => isSimultaneityStatement(t));
         const time = timeLabelOf(b.id);
-        if (same && same.kind === "after") return {text: `和「${textOf(same.of)}」同时${time ? ` · ${time}` : ""}`, placed: true, canFirst: false};
+        if (same && same.kind === "after") return {text: bt("startsTogetherWith", {textOf: textOf(same.of), value: time ? ` · ${time}` : ""}), placed: true, canFirst: false};
         const i = V.rank.get(b.id) ?? 0;
         const prev = V.placed[i - 1];
         const next = V.placed[i + 1];
-        const where = prev ? `在「${prev.text}」之后` : next ? `在「${next.text}」之前，排在最前` : "只有它排了先后";
+        const where = prev ? bt("after", {text: prev.text}) : next ? bt("beforeFirstInLine", {text: next.text}) : bt("itIsTheOnlyBeatWith");
         return {text: `${where}${time ? ` · ${time}` : ""}`, placed: true, canFirst: false};
     }
 
@@ -136,24 +137,24 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         const canonView = options.store.canonView(options.worldId.value);
         if (canonView) {
             const plan = previewRemoveFromScene({view: canonView}, beatId);
-            if (plan?.mode === "split") return `拿出来，「${scene.title}」在这里断开`;
-            if (plan?.mode === "after") return `拿出「${scene.title}」，挪到这一场之后`;
-            if (plan?.mode === "before") return `拿出「${scene.title}」，挪到这一场之前`;
+            if (plan?.mode === "split") return bt("takenOutSplitsHere", {title: scene.title});
+            if (plan?.mode === "after") return bt("takeItOutOfAndMove", {title: scene.title});
+            if (plan?.mode === "before") return bt("takeItOutOfAndMove2", {title: scene.title});
         }
-        return `拿出「${scene.title}」`;
+        return bt("takeItOutOf", {title: scene.title});
     }
 
     function timeIssueTexts(V: BeatWorldView, T: BeatTimes, beatId: string): string[] {
         const out = timeOrderIssues(V, T, beatId).map((x) => {
-            const t = `「${V.byId.get(x.otherId)?.text ?? x.otherId}」`;
-            if (x.relation === "cause") return `比前因${t}早`;
-            if (x.relation === "effect") return `比后果${t}晚`;
-            if (x.relation === "earlier") return `排在${t}后面，时间却比它早`;
-            return `排在${t}前面，时间却比它晚`;
+            const t = bt("quoted", {value: V.byId.get(x.otherId)?.text ?? x.otherId});
+            if (x.relation === "cause") return bt("earlierThanItsCause", {t});
+            if (x.relation === "effect") return bt("laterThanItsEffect", {t});
+            if (x.relation === "earlier") return bt("placedAfterButItsTimeIs", {t});
+            return bt("placedBeforeButItsTimeIs", {t});
         });
         for (const c of T.conflicts) {
             if (c.beatIds.includes(beatId)) {
-                for (const other of c.beatIds) if (other !== beatId) out.push(`和「${V.byId.get(other)?.text ?? other}」打架`);
+                for (const other of c.beatIds) if (other !== beatId) out.push(bt("conflictsWith", {value: V.byId.get(other)?.text ?? other}));
             }
         }
         return [...new Set(out)];
@@ -196,7 +197,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
 
         const scene = b.sceneId ? I.sceneById.get(b.sceneId) : undefined;
         const linkMeta = (x: Beat | undefined, cross: boolean) =>
-            !x ? "" : cross ? `在「${I.worldById.get(x.worldId)?.name ?? x.worldId}」` : [sceneTitleOf(x), timeLabelOf(x.id) ?? ""].filter(Boolean).join(" · ");
+            !x ? "" : cross ? bt("on", {value: I.worldById.get(x.worldId)?.name ?? x.worldId}) : [sceneTitleOf(x), timeLabelOf(x.id) ?? ""].filter(Boolean).join(" · ");
         const effects = S.beats.filter((x) => x.causes.some((c) => c.beatId === b.id));
         const snap = options.store.snapshot.value;
         const rawLabelById = new Map(
@@ -232,7 +233,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
             opening: Boolean(b.opening),
             ending: Boolean(b.ending),
             standalone: Boolean(b.standalone),
-            status: [BEAT_LOOK_LABEL[beatLook(I, b)], tellingNote(I, b.id) || "讲过一次"].join(" · "),
+            status: [BEAT_LOOK_LABEL[beatLook(I, b)], tellingNote(I, b.id) || bt("toldOnce")].join(" · "),
             order: orderSummary(b),
             scene: {title: scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : null, takeOut: scene ? takeOutLabel(b.id) : null},
             timeRows: b.when.flatMap((w, i): TimeRow[] =>
@@ -329,7 +330,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
             const T2 = solveBeatTimes(I2, V2);
             const info = T2.byBeat.get(b.id);
             out = {
-                label: info?.state === "conflict" ? `时间打架（自己写的是 ${info.label ?? "原话"}）` : (info?.label ?? null),
+                label: info?.state === "conflict" ? bt("timeConflictYouWrote", {label: info.label ?? bt("asWritten")}) : (info?.label ?? null),
                 issues: timeIssueTexts(V2, T2, b.id),
                 error: null,
             };
@@ -362,11 +363,11 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
                 setFieldError(field, outcome.reason);
             } else if (fallbackDraft) {
                 const title = textOf(targetBeatId);
-                const fieldCn = fallbackDraft.field === "text" ? "一句话" : fallbackDraft.field === "description" ? "描述" : "地点";
-                options.store.showNotice(`「${title}」的${fieldCn}没写进去：${outcome.reason}`, {
+                const fieldCn = fallbackDraft.field === "text" ? bt("sentence") : fallbackDraft.field === "description" ? bt("description") : bt("place");
+                options.store.showNotice(bt("wasNotSaved", {title, fieldCn, reason: outcome.reason}), {
                     tone: "warn",
                     action: {
-                        label: "回去",
+                        label: bt("goBack"),
                         run: () => {
                             options.store.openBeatEditor(options.origin, targetBeatId, "text");
                             options.onRestoreDraft?.(fallbackDraft.field, fallbackDraft.value);
@@ -398,39 +399,39 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
 
     const handlers = {
         text: (v: string, targetBeatId: string) =>
-            void runFieldWrite("text", "改一句话", targetBeatId, true, (ctx) => composeSetBeatText(ctx, targetBeatId, v), {field: "text", value: v}),
+            void runFieldWrite("text", bt("editSentence"), targetBeatId, true, (ctx) => composeSetBeatText(ctx, targetBeatId, v), {field: "text", value: v}),
 
         description: (v: string, targetBeatId: string) =>
-            void runFieldWrite("description", "改描述", targetBeatId, true, (ctx) => composeSetBeatDescription(ctx, targetBeatId, v), {field: "description", value: v}),
+            void runFieldWrite("description", bt("editDescription"), targetBeatId, true, (ctx) => composeSetBeatDescription(ctx, targetBeatId, v), {field: "description", value: v}),
 
         certainty: (v: BeatCertainty) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("certainty", v === "idea" ? "改成设想" : "改成定了", b.id, true, (ctx) => composeSetBeatCertainty(ctx, b.id, v));
+            void runFieldWrite("certainty", v === "idea" ? bt("markAsIdea") : bt("markAsSettled"), b.id, true, (ctx) => composeSetBeatCertainty(ctx, b.id, v));
         },
 
         booked: (v: boolean) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("certainty", v ? "记为已发生" : "撤回已发生", b.id, true, (ctx) => composeSetBeatBooked(ctx, b.id, v));
+            void runFieldWrite("certainty", v ? bt("markAsHappened") : bt("undoHappened"), b.id, true, (ctx) => composeSetBeatBooked(ctx, b.id, v));
         },
 
         opening: () => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("certainty", b.opening ? "去掉开端" : "标为开端", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {opening: !b.opening}));
+            void runFieldWrite("certainty", b.opening ? bt("unmarkOpening") : bt("markAsOpening"), b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {opening: !b.opening}));
         },
 
         ending: () => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("certainty", b.ending ? "去掉结尾" : "标为结尾", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {ending: !b.ending}));
+            void runFieldWrite("certainty", b.ending ? bt("unmarkEnding") : bt("markAsEnding"), b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {ending: !b.ending}));
         },
 
         standalone: () => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("certainty", b.standalone ? "取消日常" : "标为日常", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {standalone: !b.standalone}));
+            void runFieldWrite("certainty", b.standalone ? bt("unmarkEveryday") : bt("markAsEveryday"), b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {standalone: !b.standalone}));
         },
 
         order: (action: OrderAction) => {
@@ -441,13 +442,13 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
                 return;
             }
             const target = action === "first" ? ({kind: "start"} as const) : ({kind: "unplaced"} as const);
-            void runFieldWrite("order", action === "first" ? "排进先后" : "去掉先后", b.id, false, (ctx) => composeReorderBeat(ctx, b.id, target));
+            void runFieldWrite("order", action === "first" ? bt("placeInOrder") : bt("removeOrder"), b.id, false, (ctx) => composeReorderBeat(ctx, b.id, target));
         },
 
         takeOut: () => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("scene", "拿出这一场", b.id, false, (ctx) => composeRemoveFromScene(ctx, b.id));
+            void runFieldWrite("scene", bt("takeOutOfScene"), b.id, false, (ctx) => composeRemoveFromScene(ctx, b.id));
         },
 
         joinScene: () => {
@@ -458,11 +459,11 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         participants: (names: string[]) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("participants", "改参与者", b.id, true, (ctx) => composeSetBeatCast(ctx, b.id, resolveCastInput(names)));
+            void runFieldWrite("participants", bt("editParticipants"), b.id, true, (ctx) => composeSetBeatCast(ctx, b.id, resolveCastInput(names)));
         },
 
         place: (v: string, targetBeatId: string) =>
-            void runFieldWrite("place", "改地点", targetBeatId, true, (ctx) => composeSetBeatPlace(ctx, targetBeatId, resolvePlaceInput(v)), {field: "place", value: v}),
+            void runFieldWrite("place", bt("editPlace"), targetBeatId, true, (ctx) => composeSetBeatPlace(ctx, targetBeatId, resolvePlaceInput(v)), {field: "place", value: v}),
 
         tags: (names: string[]) => {
             const b = beat.value;
@@ -473,37 +474,37 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
             for (const name of names) {
                 const id = byName.get(name);
                 if (!id) {
-                    setFieldError("tags", `没有「${name}」这个标签`);
+                    setFieldError("tags", bt("thereIsNoTag", {name}));
                     return;
                 }
                 ids.push(id);
             }
-            void runFieldWrite("tags", "改标签", b.id, true, (ctx) => composeSetBeatLabels(ctx, b.id, ids));
+            void runFieldWrite("tags", bt("editTags"), b.id, true, (ctx) => composeSetBeatLabels(ctx, b.id, ids));
         },
 
         tagCreateAttach: (name: string) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("tags", `新建标签「${name}」`, b.id, true, (ctx) => composeCreateLabelAndAttach(ctx, b.id, name));
+            void runFieldWrite("tags", bt("newTag", {name}), b.id, true, (ctx) => composeCreateLabelAndAttach(ctx, b.id, name));
         },
 
         tagUpdate: (labelId: string, patch: {readonly name?: string; readonly color?: string; readonly hidden?: boolean}) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("tags", "修改标签", b.id, true, (ctx) => composeUpdateLabel(ctx, labelId, patch));
+            void runFieldWrite("tags", bt("editTag"), b.id, true, (ctx) => composeUpdateLabel(ctx, labelId, patch));
         },
 
         tagDelete: (labelId: string) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("tags", "删除标签", b.id, true, (ctx) => composeDeleteLabel(ctx, labelId));
+            void runFieldWrite("tags", bt("deleteTag"), b.id, true, (ctx) => composeDeleteLabel(ctx, labelId));
         },
 
         timeAdd: (statement: BeatTime) => {
             const b = beat.value;
             if (!b) return;
             const own = b.when.filter((t) => !isSimultaneityStatement(t)).map(toKernelStatement);
-            void runFieldWrite("time", "写时间", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, [...own, toKernelStatement(statement)]));
+            void runFieldWrite("time", bt("writeATime"), b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, [...own, toKernelStatement(statement)]));
         },
 
         timeRemove: (index: number) => {
@@ -512,7 +513,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
             const nextOwn = b.when
                 .filter((t, i) => i !== index && !isSimultaneityStatement(t))
                 .map(toKernelStatement);
-            void runFieldWrite("time", "去掉一条时间", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
+            void runFieldWrite("time", bt("removeATime"), b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
         },
 
         timeEdge: (index: number, edge: "start" | "end") => {
@@ -527,7 +528,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
                 delete (copy as {edge?: string}).edge;
                 return [copy];
             });
-            void runFieldWrite("time", "改时间参照端", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
+            void runFieldWrite("time", bt("changeTimeAnchor"), b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
         },
 
         pick: (kind: "cause" | "effect") => {
@@ -536,10 +537,10 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         },
 
         why: (causeId: string, effectId: string, text: string) =>
-            void runFieldWrite("cause", "写为什么", effectId, true, (ctx) => composeSetCauseNote(ctx, effectId, causeId, text.trim() || null)),
+            void runFieldWrite("cause", bt("writeTheReason"), effectId, true, (ctx) => composeSetCauseNote(ctx, effectId, causeId, text.trim() || null)),
 
         unlink: (causeId: string, effectId: string) =>
-            void runFieldWrite("cause", "解除前因", effectId, false, (ctx) => composeRemoveCause(ctx, effectId, causeId)),
+            void runFieldWrite("cause", bt("disconnectCause"), effectId, false, (ctx) => composeRemoveCause(ctx, effectId, causeId)),
 
         go: (targetBeatId: string) => options.onGoBeat(targetBeatId),
 
@@ -551,13 +552,13 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         tellingPerspective: (tellingId: string, perspectiveId: string) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("tellings", "换讲述视角", b.id, true, (ctx) => composeSetTellingPerspective(ctx, b.id, tellingId, perspectiveId || null));
+            void runFieldWrite("tellings", bt("changePov"), b.id, true, (ctx) => composeSetTellingPerspective(ctx, b.id, tellingId, perspectiveId || null));
         },
 
         tellingRemove: (tellingId: string) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("tellings", "不讲了", b.id, true, (ctx) => composeUntell(ctx, b.id, tellingId));
+            void runFieldWrite("tellings", bt("untell"), b.id, true, (ctx) => composeUntell(ctx, b.id, tellingId));
         },
 
         tellingAdd: () => {
@@ -568,22 +569,22 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         /** 就地挑一拍选中后执行的真实写入（供因果网和章节编排统一调用）。 */
         commitPick: async (kind: "cause" | "effect" | "scene" | "after" | "before" | "same", sourceBeatId: string, targetBeatId: string) => {
             if (kind === "scene") {
-                return runFieldWrite("scene", "加进一场", sourceBeatId, false, (ctx, previewer) => {
+                return runFieldWrite("scene", bt("addToAScene"), sourceBeatId, false, (ctx, previewer) => {
                     const target = options.idx.value?.beatById.get(targetBeatId);
                     if (!target?.sceneId) return {ok: false, code: "scene-line"};
                     return composeAddToScene(ctx, {beatId: sourceBeatId, sceneId: target.sceneId, position: {after: targetBeatId}}, previewer);
                 });
             }
             if (kind === "same") {
-                return runFieldWrite("order", "设为同时", sourceBeatId, false, (ctx) => composeSetSimultaneous(ctx, sourceBeatId, targetBeatId));
+                return runFieldWrite("order", bt("makeSimultaneous"), sourceBeatId, false, (ctx) => composeSetSimultaneous(ctx, sourceBeatId, targetBeatId));
             }
             if (kind === "after" || kind === "before") {
-                return runFieldWrite("order", "改先后", sourceBeatId, false, (ctx) =>
+                return runFieldWrite("order", bt("changeOrder"), sourceBeatId, false, (ctx) =>
                     composeReorderBeat(ctx, sourceBeatId, kind === "after" ? {kind: "after", beatId: targetBeatId} : {kind: "before", beatId: targetBeatId}),
                 );
             }
             const [causeId, effectId] = kind === "cause" ? [targetBeatId, sourceBeatId] : [sourceBeatId, targetBeatId];
-            return runFieldWrite(kind, "接前因", effectId, false, (ctx, previewer) => composeAddCause(ctx, {effectId, causeId}, previewer));
+            return runFieldWrite(kind, bt("connectCause"), effectId, false, (ctx, previewer) => composeAddCause(ctx, {effectId, causeId}, previewer));
         },
     };
 

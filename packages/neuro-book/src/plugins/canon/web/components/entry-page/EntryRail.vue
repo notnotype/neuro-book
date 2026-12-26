@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 条目页的模块轻轨（同名 .md，docs/specs/canon/author-ui.md 输出 9、54）：一行横排的分页，后面跟“管理模块”与“更多”，右端是这一页的三种
- * 看法。分页全由宿主给，放不下时分页条自己横滑。受控。
+ * 看法。分页全由宿主给，放不下的收进“更多 N”。受控。
  */
 import {computed} from "vue";
 
@@ -63,7 +63,7 @@ const onContext = (event: MouseEvent): void => {
     <div class="entry-rail">
         <div class="entry-rail__row">
             <div class="entry-rail__modules" @contextmenu="onContext">
-                <Tabs class="entry-rail__tabs" size="sm" :baseline="false" plain-count :aria-label="text('entry.tabs.label')" :items="items" :model-value="props.modelValue" @update:model-value="(value: string) => emit('update:modelValue', value)" />
+                <Tabs class="entry-rail__tabs" size="sm" overflow="more" :baseline="false" plain-count :aria-label="text('entry.tabs.label')" :items="items" :model-value="props.modelValue" @update:model-value="(value: string) => emit('update:modelValue', value)" />
                 <!-- 两个按钮在分页条外面：分页条里只能是分页（ARIA 的 tablist）。 -->
                 <IconButton v-if="props.canManage" class="shrink-0" size="sm" icon-class="i-lucide-plus" :disabled="props.reason !== ''" :aria-label="text('properties.manage')" :title="props.reason || text('properties.manage')" aria-haspopup="dialog" data-add-component @click="emit('manage')" />
                 <DropdownMenu v-if="menuItems.length > 0" align="end" :items="menuItems" @select="(id: string) => emit('menu', id)">
@@ -102,7 +102,9 @@ const onContext = (event: MouseEvent): void => {
 }
 .entry-rail__tabs :deep([data-segment-start]) {
     position: relative;
-    margin-left: 17px;
+    /* 间隔画成透明的边框：它算进标签自己的宽度，分页条量宽时不会漏掉。 */
+    border-left: 17px solid transparent;
+    background-clip: padding-box;
 }
 .entry-rail__tabs :deep([data-segment-start])::before {
     content: "";

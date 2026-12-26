@@ -10,6 +10,7 @@ import {join} from "node:path";
 
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -26,8 +27,8 @@ import type {Scene} from "nbook/plugins/files/testing/scene";
 
 import {historyProjectPlugin} from "./backend/plugin";
 import {descriptor} from "./plugin";
-import {historyRevertKey} from "./shared/contracts";
-import type {HistoryRevert} from "./shared/contracts";
+import {historyProjectContract, historyRevertKey} from "./shared/contracts";
+import type {FileVersion, HistoryRevert, VersionRef} from "./shared/contracts";
 import {historyBrowserPlugin} from "./web/plugin";
 
 let tmp = "";
@@ -51,6 +52,9 @@ interface World {
     readonly scene: Scene;
     readonly store: DocumentStore;
     readonly revert: HistoryRevert;
+    /** 列版本、读一版（`null` 是现在）；读不到交回失败码。 */
+    versions(path: string): Promise<readonly FileVersion[]>;
+    version(path: string, ref: VersionRef | null): Promise<string>;
     /** 窗口交给撤回服务的协调服务：真实文档模型的那份，测试可以在它外面插一步。 */
     readonly coordinator: {inner: DocumentCoordinator; around: ((inner: DocumentCoordinator) => DocumentCoordinator) | null};
     readonly writer: WorkspaceFiles;
@@ -62,7 +66,7 @@ interface World {
  */
 async function world(layout: Record<string, string>): Promise<World> {
     counter += 1;
-    const held: {store: DocumentStore | null; revert: HistoryRevert | null; writer: WorkspaceFiles | null} = {store: null, revert: null, writer: null};
+    const held: {store: DocumentStore | null; revert: HistoryRevert | null; writer: WorkspaceFiles | null; client: RemoteClient<typeof historyProjectContract> | null} = {store: null, revert: null, writer: null, client: null};
     const coordinator: World["coordinator"] = {inner: null as unknown as DocumentCoordinator, around: null};
     const through = (): DocumentCoordinator => (coordinator.around === null ? coordinator.inner : coordinator.around(coordinator.inner));
     const forwarding: DocumentCoordinator = {
@@ -85,8 +89,9 @@ async function world(layout: Record<string, string>): Promise<World> {
         },
     })]};
     const caller: PluginDefinition = {id: "x.caller", entries: [defineEntry({
-        id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: historyRevertKey}],
+        id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: historyRevertKey}], remoteDelegates: [historyProjectContract],
         activate: (context) => {
+            held.client = context.remote.use(historyProjectContract);
             held.revert = context.services.require(historyRevertKey);
             return {};
         },
@@ -107,8 +112,20 @@ async function world(layout: Record<string, string>): Promise<World> {
         await scene.world.close();
         await rm(scene.root, {recursive: true, force: true});
     });
-    if (held.store === null || held.revert === null || held.writer === null) throw new Error("测试插件没有激活");
-    return {scene, store: held.store, revert: held.revert, coordinator, writer: held.writer};
+    if (held.store === null || held.revert === null || held.writer === null || held.client === null) throw new Error("测试插件没有激活");
+    const {client} = held;
+    return {
+        scene, store: held.store, revert: held.revert, coordinator, writer: held.writer,
+        versions: async (path) => {
+            const found = await client.versions({path});
+            if (!found.ok) throw new Error(`versions 失败：${found.code}`);
+            return found.value.versions;
+        },
+        version: async (path, ref) => {
+            const found = await client.version({path, ref});
+            return found.ok ? found.value.text : found.code;
+        },
+    };
 }
 
 /** 等可观察的条件，期间推进场地的时钟（变化事件按批延迟交付）。 */
@@ -209,5 +226,80 @@ describe("窗口里的撤回", () => {
         expect(await disk(at, "甲.md")).toBe(outside);
         expect(await disk(at, "乙.md")).toBe(aiText);
         expect(document.text.value).toBe(aiText.replace("第五段", "第五段，作者"));
+    });
+});
+
+describe("版本历史", () => {
+    /** 作者打字并保存一次。 */
+    async function saved(at: World, document: TextDocument, text: string): Promise<void> {
+        type(at, document, text);
+        expect(await at.store.save(document)).toEqual({ok: true});
+    }
+
+    it("输出 17、18：最初的样子与每次改动都在、新的在前；连着的几次保存并成一版；能读出每一版与现在的全文", async () => {
+        const at = await world({"章.md": original});
+        const document = await opened(at, "章.md");
+        await saved(at, document, original.replace("第一段", "第一段，草"));
+        const mine = original.replace("第一段", "第一段，定");
+        await saved(at, document, mine);
+        const theirs = mine.replace("第二段", "第二段，AI 改");
+        await aiTurn(at, {"章.md": theirs});
+
+        const versions = await at.versions("章.md");
+        expect(versions.map((version) => [version.ref.side, version.source.kind === "user", version.current])).toEqual([["after", false, true], ["after", true, false], ["before", false, false]]);
+        expect(await Promise.all(versions.map((version) => at.version("章.md", version.ref)))).toEqual([theirs, mine, original]);
+        expect(await at.version("章.md", null)).toBe(theirs);
+        // 三个字一段、五段。
+        expect(versions[2]!.words).toBe(15);
+    });
+
+    it("输出 19：条目是别的文件的：不给读、不给写", async () => {
+        const at = await world({"章.md": original, "秘.md": "别的内容\n"});
+        await aiTurn(at, {"章.md": aiText});
+        await aiTurn(at, {"秘.md": "改过的内容\n"});
+        const [other] = await at.versions("秘.md");
+        expect(await at.version("章.md", other!.ref)).toBe("not-found");
+        expect(await at.revert.restore("project://章.md", other!.ref)).toEqual({status: "failed", code: "not-found"});
+        expect(await disk(at, "章.md")).toBe(aiText);
+    });
+
+    it("输出 20、21：恢复旧的一版：没保存的字先成一版再整份换掉，编辑器跟着变；再恢复回来一个字不少", async () => {
+        const at = await world({"章.md": original});
+        await aiTurn(at, {"章.md": aiText});
+        const document = await opened(at, "章.md");
+        const unsaved = aiText.replace("第五段", "第五段，作者还没保存");
+        type(at, document, unsaved);
+        const first = (await at.versions("章.md")).at(-1)!;
+
+        expect(await at.revert.restore("project://章.md", first.ref)).toEqual({status: "restored"});
+        expect(await disk(at, "章.md")).toBe(original);
+        // 内容与最初那版相同，只有最新的一版算“现在”；最初那版照样有字数。
+        const all = await at.versions("章.md");
+        expect(all.map((version) => version.current)).toEqual(all.map((_, index) => index === 0));
+        expect(all.at(-1)!.words).toBe(15);
+        await until(at, "编辑器显示恢复后的正文", () => document.text.value === original);
+        expect(document.dirty.value).toBe(false);
+
+        const [restored, before] = await at.versions("章.md");
+        expect(restored).toMatchObject({source: {kind: "user", restore: true}, current: true});
+        expect(await at.version("章.md", before!.ref)).toBe(unsaved);
+        expect(await at.revert.restore("project://章.md", before!.ref)).toEqual({status: "restored"});
+        expect(await disk(at, "章.md")).toBe(unsaved);
+        expect(await at.revert.restore("project://章.md", before!.ref)).toEqual({status: "unchanged"});
+    });
+
+    it("输出 20：文档与磁盘冲突时不恢复，磁盘与编辑器都不动", async () => {
+        const at = await world({"章.md": original});
+        await aiTurn(at, {"章.md": aiText});
+        const document = await opened(at, "章.md");
+        const typed = aiText.replace("第五段", "第五段，作者");
+        type(at, document, typed);
+        const outside = aiText.replace("第一段", "第一段，外部");
+        await writeFile(join(at.scene.project, "章.md"), outside);
+        await until(at, "磁盘已变化", () => document.diskChanged.value);
+        const first = (await at.versions("章.md")).at(-1)!;
+        expect(await at.revert.restore("project://章.md", first.ref)).toEqual({status: "documents-blocked", documents: ["project://章.md"]});
+        expect(await disk(at, "章.md")).toBe(outside);
+        expect(document.text.value).toBe(typed);
     });
 });

@@ -1,9 +1,10 @@
 export {readCard} from "./card";
 export type {CardFailureCode, CardOpening, CardReport, CardResult, CardSpec, RemovedSummary, TavernCard} from "./card";
-export {cleanText, fillUser, plainName, REMOVED_GROUPS, USER_MACRO} from "./clean";
+export {cleanText, fillUser, lettersOf, openingTitle, plainName, REMOVED_GROUPS, USER_MACRO} from "./clean";
 export type {Cleaned, Removed, RemovedGroup} from "./clean";
 export {CARD_CAPABILITIES, CARD_CAPABILITY_LEVELS} from "./frontend";
 export type {CardCapability, CardFrontendManifest, CardSlot} from "./frontend";
+export type {CardRegexScript, CardRegexStage} from "./regex";
 export {CARD_LIMITS} from "./limits";
 export type {CardLimits} from "./limits";
 export {parseYaml, VARIABLES_MAX} from "./variables";

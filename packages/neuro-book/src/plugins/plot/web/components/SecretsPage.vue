@@ -20,6 +20,7 @@ import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {chapterIndex, degreeLabel, peopleOptions, secrecyLabel} from "../labels";
 import {NARROW_WIDTH, pagedNames, useContainerWidth} from "../page-shell";
 import type {SecretsPageState} from "../pages";
+import {useHubWindow} from "../hub-pane";
 import {usePlotText} from "../text";
 import {useBoundPopover, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
@@ -211,6 +212,8 @@ const fillForm = (form: SecretForm): void => {
 
 /** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
 const createDirty = computed(() => JSON.stringify(formNow()) !== JSON.stringify(formStart.value));
+
+const createShown = useHubWindow({tab: "secrets", open: () => createOpen.value, dirty: () => createDirty.value || createSaving.value, close: () => (createOpen.value = false)});
 
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
@@ -471,7 +474,7 @@ const confirmDelete = async (): Promise<string | null> => {
 
         <FloatingWindow
             ref="createWindow"
-            :open="createOpen"
+            :open="createShown"
             size="md"
             :title="text(editing === null ? 'secrets.createTitle' : 'secrets.editTitle')"
             :busy="createSaving"

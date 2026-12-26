@@ -1,6 +1,6 @@
 /** 扮演场景用的样本：文字全部自造。 */
 
-import type {CardFrontendView, CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
+import type {CardCleaned, CardDraft, CardFrontendView, CardSummary, GameSummary, GameView, ImportPreview, Library, LoreRow, PickView, StageNode} from "nbook/plugins/roleplay/shared/contracts";
 import type {Check} from "nbook/plugins/roleplay/shared/check";
 import type {Roll, Rules} from "nbook/plugins/roleplay/shared/rules";
 import type {FieldView, SecretView, StateView, VarView} from "nbook/plugins/roleplay/shared/state";
@@ -112,13 +112,28 @@ export const PREVIEW: ImportPreview = {
     entries: 6, entryNames: ["雾港", "雾港灯塔", "寄信人", "堤外沉船", "旧历铺", "盐税"],
     variables: [],
     frontend: null,
+    regexRules: ["统一省略号"],
     report: {
         verdict: "light",
         removed: [{group: "variables", count: 3, samples: ["{{setvar::好感::3}}"]}, {group: "markup", count: 1, samples: ["<div class=\"hud\">"]}, {group: "scripts", count: 1, samples: ["<script>"]}],
         sample: {removed: "<script>renderStatusBar({affection: 12});</script>{{setvar::好感::3}}", kept: "沈砚没有抬头，只把第二只茶杯推到桌子对面。"},
-        emptyOpenings: 1, emptyEntries: 0, disabledEntries: 1, regexEntries: ["盐税"], unknownMacros: [], unknownFields: ["hud_theme"], constantChars: 620, totalChars: 4200,
+        emptyOpenings: 1, emptyEntries: 0, disabledEntries: 1, regexEntries: ["盐税"], regexSkipped: [], unknownMacros: [], unknownFields: ["hud_theme"], constantChars: 620, totalChars: 4200,
     },
 } as ImportPreview;
+
+export const DRAFT: CardDraft = {
+    name: "雾港守灯人", creator: "半盏", tags: ["轻悬疑", "海港"], description: "沈砚，三十出头，守着雾港北堤的灯塔。左手缺了半截小指，倒茶总多摆一只杯子。", personality: "话少，不撒谎，只会不说。", scenario: "雾季的头一个雨夜。", examples: "",
+    openings: [OPENING.text, "钟响到第七下，堤上的人都停住了脚。"],
+    entries: [
+        {id: "l-1", name: "雾港", keys: [], constant: true, enabled: true, text: "北岸的旧港，一年有两百天起雾，船只靠灯塔的钟声认路。"},
+        {id: "l-2", name: "雾港灯塔", keys: ["灯塔", "灯"], constant: false, enabled: true, text: "塔上的灯每夜会灭三次，守灯人从不向外人解释。"},
+        {id: "l-6", name: "盐税", keys: ["税"], constant: false, enabled: false, text: "港口的旧税。"},
+    ],
+};
+export const CLEANED: CardCleaned = {
+    groups: [{group: "scripts", count: 1, samples: ["<script>renderStatusBar({affection: 12});</script>"]}, {group: "variables", count: 3, samples: ["{{setvar::好感::3}}", "{{getvar::好感}}"]}],
+    regexSkipped: ["只改提示词的一条"],
+};
 
 export const PICKS: PickView[] = [
     {node: "n-1", kind: "opening", speaker: "雾港守灯人", text: OPENING.text},

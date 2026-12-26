@@ -42,6 +42,7 @@ import {
     type FindSuggestion,
 } from "../../beats/story-beat-find";
 import type {BeatIndex} from "../../beats/story-beat-model";
+import {bt} from "../../beats/beat-text";
 
 const props = defineProps<{
     idx: BeatIndex;
@@ -82,7 +83,7 @@ const menuGroups = computed<SuggestionMenuGroup[]>(() =>
     suggestions.value.map((g) => ({
         id: g.kind,
         label: FIND_KIND_LABEL[g.kind],
-        items: g.items.map((s) => ({id: s.key, label: s.label, iconClass: FIND_KIND_ICON[s.chip.kind], hint: s.chip.kind === "time" && s.count === 0 ? "没有" : s.maybe ? `${s.count - s.maybe} 拍 · 可能 ${s.maybe}` : `${s.count} 拍`})),
+        items: g.items.map((s) => ({id: s.key, label: s.label, iconClass: FIND_KIND_ICON[s.chip.kind], hint: s.chip.kind === "time" && s.count === 0 ? bt("none") : s.maybe ? bt("possible", {value: s.count - s.maybe, maybe: s.maybe}) : bt("beats", {count: s.count})})),
     })),
 );
 const options = computed(() => suggestionMenuOptions(menuGroups.value));
@@ -111,7 +112,7 @@ const chips = computed<ChipView[]>(() =>
     props.query.chips.map((c, i) => {
         const prev = props.query.chips[i - 1];
         const t = chipText(props.idx, c);
-        const join = !prev ? null : prev.kind === c.kind ? {text: props.query.allOf.includes(c.kind) ? "且" : "或", toggle: true} : {text: "且", toggle: false};
+        const join = !prev ? null : prev.kind === c.kind ? {text: props.query.allOf.includes(c.kind) ? bt("and") : bt("or"), toggle: true} : {text: bt("and"), toggle: false};
         return {key: chipKey(c), kind: c.kind, kindText: t.kind, value: t.value, join};
     }),
 );
@@ -266,14 +267,14 @@ const activeDescendant = computed(() => {
                 <span v-if="pick" class="bnf-pick" data-bn-pick-chip>
                     <span class="bnf-pick-label">{{ pick.label }}</span>
                     <span v-if="pick.target" class="bnf-pick-target" :title="pick.target">{{ pick.target }}</span>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="`不${pick.label}了`" :title="`不${pick.label}了 (Esc)`" class="bnf-pick-x" data-bn-pick-cancel @click="emit('pick-cancel')" />
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="bt('dont', {label: pick.label})" :title="bt('dontEsc', {label: pick.label})" class="bnf-pick-x" data-bn-pick-cancel @click="emit('pick-cancel')" />
                 </span>
             </Transition>
             <TransitionGroup v-if="!pick" name="bnf-chip">
                 <span v-for="c in chips" :key="c.key" class="bnf-item" :data-find-chip="c.key">
-                    <Button v-if="c.join?.toggle" size="xs" variant="ghost" focus-ring="inset" class="bnf-join is-toggle" :title="c.join.text === '或' ? `${FIND_KIND_LABEL[c.kind]}：改成“且”（几个都要有）` : `${FIND_KIND_LABEL[c.kind]}：改成“或”（有一个就算）`" :data-find-join="c.kind" @click="emit('update:query', toggleAllOf(query, c.kind))">{{ c.join.text }}</Button>
-                    <span v-else-if="c.join" class="bnf-join" aria-hidden="true">且</span>
-                    <button type="button" :aria-label="`拿掉 ${c.kindText} ${c.value}`" class="bnf-chip nb-ui-focus-ring" @click="emit('update:query', removeChip(query, c.key))">
+                    <Button v-if="c.join?.toggle" size="xs" variant="ghost" focus-ring="inset" class="bnf-join is-toggle" :title="c.join.text === '或' ? bt('switchToAndAllMustMatch', {value: FIND_KIND_LABEL[c.kind]}) : bt('switchToOrAnyMayMatch', {value: FIND_KIND_LABEL[c.kind]})" :data-find-join="c.kind" @click="emit('update:query', toggleAllOf(query, c.kind))">{{ c.join.text }}</Button>
+                    <span v-else-if="c.join" class="bnf-join" aria-hidden="true">{{ bt("and") }}</span>
+                    <button type="button" :aria-label="bt('remove', {kindText: c.kindText, c: c.value})" class="bnf-chip nb-ui-focus-ring" @click="emit('update:query', removeChip(query, c.key))">
                         <span class="bnf-chip-body">
                             <span class="bnf-chip-kind">{{ c.kindText }}</span>
                             <span class="bnf-chip-value">{{ c.value }}</span>
@@ -283,15 +284,15 @@ const activeDescendant = computed(() => {
                 </span>
             </TransitionGroup>
             <Transition name="bnf-fade">
-                <span v-if="!pick && query.chips.length > 0 && (focused || query.text.trim())" class="bnf-join" aria-hidden="true">且</span>
+                <span v-if="!pick && query.chips.length > 0 && (focused || query.text.trim())" class="bnf-join" aria-hidden="true">{{ bt("and") }}</span>
             </Transition>
             <Input
                 :model-value="pick ? pick.text : query.text"
                 variant="bare"
                 size="sm"
                 class="bnf-input"
-                :placeholder="pick ? '打一句话、人名、场名挑一拍' : query.chips.length > 0 ? '再加一句话或条件' : '找一句话、人物、场、第 42 天、未写…'"
-                :aria-label="pick ? `${pick.label}：挑一拍` : '查找'"
+                :placeholder="pick ? bt('typeASentencePersonOrScene') : query.chips.length > 0 ? bt('addASentenceOrCondition') : bt('findASentencePersonSceneDay')"
+                :aria-label="pick ? bt('pickABeat', {label: pick.label}) : bt('find')"
                 role="combobox"
                 :aria-expanded="pick ? pickOpen : menuOpen"
                 :aria-controls="menuId"
@@ -304,27 +305,27 @@ const activeDescendant = computed(() => {
         </div>
         <Transition name="bnf-fade">
             <span v-if="pick" class="bnf-end">
-                <span class="bnf-count" data-bn-pick-count>{{ pick.count }} 拍{{ pick.unit ?? "能接" }}</span>
+                <span class="bnf-count" data-bn-pick-count>{{ bt("text9", {total: pick.count, unit: pick.unit ?? bt("canConnect")}) }}</span>
             </span>
         </Transition>
         <Transition name="bnf-fade">
             <span v-if="hasQuery && !pick" class="bnf-end">
-                <span class="bnf-count" data-bn-find-count :title="maybe ? `一定在这段时间里 ${(count ?? 0) - maybe} 拍，可能在 ${maybe} 拍` : undefined">{{ maybe ? `${(count ?? 0) - maybe} 拍 · 可能 ${maybe}` : `${count ?? 0} 拍` }}</span>
-                <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" aria-label="清空查找" title="清空查找" data-bn-find-clear @click="clearAll" />
+                <span class="bnf-count" data-bn-find-count :title="maybe ? bt('beatsAreCertainlyInThisTime', {total: (count ?? 0) - maybe, maybe}) : undefined">{{ maybe ? bt("possible", {value: (count ?? 0) - maybe, maybe}) : bt("beats", {count: count ?? 0}) }}</span>
+                <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="bt('clearSearch')" :title="bt('clearSearch')" data-bn-find-clear @click="clearAll" />
             </span>
         </Transition>
         <!-- 没有条件也没聚焦时写快捷键：熟练手第一反应按 Ctrl+F -->
         <Transition name="bnf-fade">
             <span v-if="!hasQuery && !focused && !pick" class="bnf-end bnf-keys" aria-hidden="true"><kbd class="bnf-kbd">Ctrl F</kbd></span>
         </Transition>
-        <SuggestionMenu v-if="!pick" :id="menuId" :groups="menuGroups" :active-id="menuOpen ? activeId : null" :anchor="menuOpen ? fieldRef : null" label="查找的建议" side="bottom" @select="onSelect" @highlight="(id: string) => (activeId = id)" />
+        <SuggestionMenu v-if="!pick" :id="menuId" :groups="menuGroups" :active-id="menuOpen ? activeId : null" :anchor="menuOpen ? fieldRef : null" :label="bt('searchSuggestions')" side="bottom" @select="onSelect" @highlight="(id: string) => (activeId = id)" />
         <SuggestionMenu
             v-else
             :id="menuId"
             :groups="pick.groups"
             :active-id="pickOpen ? pick.activeId : null"
             :anchor="pickOpen ? fieldRef : null"
-            :label="`${pick.label}：候选的拍`"
+            :label="bt('candidateBeats', {label: pick.label})"
             side="bottom"
             match-anchor-width
             @select="(id: string) => emit('pick-choose', id)"

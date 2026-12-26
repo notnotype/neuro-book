@@ -249,7 +249,7 @@ function problemNotice(entry: ProfileEntry, problem: ProfileProblem, text: TextR
     }
 }
 
-/** Agent 插件自带的工具的一句话说明的键；别的插件的工具取声明说明的第一行。 */
+/** Agent 插件自带的工具的一句话说明的键；别的插件的工具取声明的 `summary`，没写时取说明的第一行。 */
 const BUILTIN_TOOL_SUMMARIES = {
     "nbook.agent.read": "profiles.tools.summary.read",
     "nbook.agent.write": "profiles.tools.summary.write",
@@ -274,14 +274,15 @@ export const hasBuiltinToolSummary = (id: string): boolean => id in BUILTIN_TOOL
 
 function toolRow(tool: ToolCatalogEntry, required: boolean, text: TextResolver): ProfileToolRow {
     const summaryKey = BUILTIN_TOOL_SUMMARIES[tool.id as keyof typeof BUILTIN_TOOL_SUMMARIES] as (typeof BUILTIN_TOOL_SUMMARIES)[keyof typeof BUILTIN_TOOL_SUMMARIES] | undefined;
-    const summary = summaryKey === undefined ? tool.description.split("\n")[0]!.trim() : text.t(agentText(summaryKey));
+    const written = summaryKey === undefined ? tool.summary : agentText(summaryKey);
+    const summary = written === undefined ? tool.description.split("\n")[0]!.trim() : text.t(written);
     return {
         id: tool.id,
         name: tool.providerName,
         effect: text.t(agentText(`profiles.tools.effect.${tool.effect}`)),
         danger: tool.effect === "exec",
         summary,
-        detail: summaryKey === undefined ? tool.description : summary,
+        detail: written === undefined ? tool.description : summary,
         required,
         gone: false,
     };

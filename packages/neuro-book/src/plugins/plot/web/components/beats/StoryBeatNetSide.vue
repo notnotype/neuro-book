@@ -16,6 +16,7 @@ import StoryBeatNetList, {type ListHandle, type ListRowBase} from "./StoryBeatNe
 import type {AuthorDegree} from "../../../core/author/knowing";
 import {layerMarkParts} from "../../beats/story-beat-model";
 import KnowingMark from "../KnowingMark.vue";
+import {bt} from "../../beats/beat-text";
 
 export type SideTab = "results" | "outline" | "checks" | "beat";
 export type SideList = "results" | "outline" | "checks";
@@ -187,23 +188,23 @@ const emit = defineEmits<{
 }>();
 
 const tabItems = computed<TabsItem[]>(() => [
-    {value: "results", label: "结果", ...(props.results.hasQuery ? {count: props.results.total} : {}), attrs: {"data-side-tab": "results"}},
-    {value: "outline", label: "大纲", attrs: {"data-side-tab": "outline"}},
-    {value: "checks", label: "检查", count: props.checkTotal, attrs: {"data-side-tab": "checks"}},
-    {value: "beat", label: "这一拍", attrs: {"data-side-tab": "beat"}},
+    {value: "results", label: bt("results"), ...(props.results.hasQuery ? {count: props.results.total} : {}), attrs: {"data-side-tab": "results"}},
+    {value: "outline", label: bt("outline2"), attrs: {"data-side-tab": "outline"}},
+    {value: "checks", label: bt("checks"), count: props.checkTotal, attrs: {"data-side-tab": "checks"}},
+    {value: "beat", label: bt("thisBeat"), attrs: {"data-side-tab": "beat"}},
 ]);
 
 const modeOptions: SegmentedControlOption[] = [
-    {value: "mark", label: "标出"},
-    {value: "dim", label: "淡化其余"},
-    {value: "only", label: "只留这些"},
+    {value: "mark", get label() { return bt("highlight"); }},
+    {value: "dim", get label() { return bt("dimTheRest"); }},
+    {value: "only", get label() { return bt("onlyThese"); }},
 ];
 const layerOptions: SegmentedControlOption[] = [
-    {value: "direct", label: "直接"},
-    {value: "up", label: "上游"},
-    {value: "down", label: "下游"},
+    {value: "direct", get label() { return bt("direct"); }},
+    {value: "up", get label() { return bt("upstream"); }},
+    {value: "down", get label() { return bt("downstream"); }},
 ];
-const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, label: `${n} 层`}));
+const depthOptions: SegmentedControlOption[] = [1, 2, 3].map((n) => ({value: n, get label() { return bt("levels", {n}); }}));
 
 const quickGroups = computed(() => {
     const out = new Map<string, ResultsData["quick"][number][]>();
@@ -270,7 +271,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
         :style="sideStyle"
         :inert="!open"
         :aria-hidden="open ? undefined : 'true'"
-        aria-label="侧栏"
+        :aria-label="bt('sidePanel')"
         data-bn-side
         data-bn-region="side"
         :data-side-open="open ? 'true' : undefined"
@@ -281,7 +282,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
             class="bnside-handle"
             role="button"
             tabindex="0"
-            aria-label="拉高或拉低侧栏"
+            :aria-label="bt('resizeSidePanel')"
             data-bn-side-handle
             @pointerdown="onHandleDown"
             @pointermove="onHandleMove"
@@ -292,8 +293,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
             <span class="bnside-grip" aria-hidden="true" />
         </div>
         <div class="bnside-head">
-            <Tabs :model-value="tab" :items="tabItems" size="sm" aria-label="侧栏页签" :baseline="false" class="bnside-tabs" @update:model-value="(v: string) => emit('update:tab', v as SideTab)" />
-            <IconButton size="xs" focus-ring="inset" :icon-class="drawer ? 'i-lucide-chevron-down' : 'i-lucide-x'" aria-label="收起侧栏" title="收起侧栏" data-bn-side-close @click="emit('close')" />
+            <Tabs :model-value="tab" :items="tabItems" size="sm" :aria-label="bt('sidePanelTabs')" :baseline="false" class="bnside-tabs" @update:model-value="(v: string) => emit('update:tab', v as SideTab)" />
+            <IconButton size="xs" focus-ring="inset" :icon-class="drawer ? 'i-lucide-chevron-down' : 'i-lucide-x'" :aria-label="bt('collapseSidePanel')" :title="bt('collapseSidePanel')" data-bn-side-close @click="emit('close')" />
         </div>
 
         <!-- 结果 -->
@@ -305,11 +306,11 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                         <div v-if="results.note" class="bnside-summary is-note" data-bn-results-note>{{ results.note }}</div>
                     </Transition>
                     <div v-if="results.total > 0" class="bnside-bar-row">
-                        <SegmentedControl :model-value="results.mode" :options="modeOptions" size="xs" aria-label="图上怎么显示" data-bn-find-mode @update:model-value="(v) => emit('mode', v as FindMode)" />
+                        <SegmentedControl :model-value="results.mode" :options="modeOptions" size="xs" :aria-label="bt('howToShowThemOnThe')" data-bn-find-mode @update:model-value="(v) => emit('mode', v as FindMode)" />
                         <span class="bnside-pos">
                             <span class="bnside-pos-text" data-bn-results-pos>{{ results.position ?? "" }}</span>
-                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-up" aria-label="上一条" title="上一条 (Shift+回车)" :disabled="!results.rows.length" data-bn-results-prev @click="emit('step', 'results', -1)" />
-                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-down" aria-label="下一条" title="下一条 (回车)" :disabled="!results.rows.length" data-bn-results-next @click="emit('step', 'results', 1)" />
+                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-up" :aria-label="bt('previous')" :title="bt('previousShiftEnter')" :disabled="!results.rows.length" data-bn-results-prev @click="emit('step', 'results', -1)" />
+                            <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-down" :aria-label="bt('next')" :title="bt('nextEnter')" :disabled="!results.rows.length" data-bn-results-next @click="emit('step', 'results', 1)" />
                         </span>
                     </div>
                 </div>
@@ -319,7 +320,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                     class="bnside-list"
                     :rows="results.rows"
                     :active-key="results.activeKey"
-                    label="查找结果"
+                    :label="bt('searchResults')"
                     data-bn-results
                     @activate="(k: string) => emit('activate', 'results', k)"
                     @toggle="(k: string, o: boolean) => emit('toggle', 'results', k, o)"
@@ -343,7 +344,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 <div v-else class="bnside-empty" data-bn-results-empty>
                     <p class="bnside-empty-text">{{ results.emptyText }}</p>
                     <div v-if="results.others.length > 0" class="bnside-empty-actions">
-                        <Button v-for="o in results.others" :key="o.worldId" size="sm" variant="secondary" icon-class="i-lucide-git-branch" :data-bn-other-world="o.worldId" @click="emit('world', o.worldId, null)">{{ o.name }}里有 {{ o.count }} 拍</Button>
+                        <Button v-for="o in results.others" :key="o.worldId" size="sm" variant="secondary" icon-class="i-lucide-git-branch" :data-bn-other-world="o.worldId" @click="emit('world', o.worldId, null)">{{ bt("beats2", {name: o.name, count: o.count}) }}</Button>
                     </div>
                 </div>
             </template>
@@ -367,7 +368,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 class="bnside-list"
                 :rows="outline.rows"
                 :active-key="outline.activeKey"
-                label="大纲"
+                :label="bt('outline2')"
                 data-bn-outline
                 @activate="(k: string) => emit('activate', 'outline', k)"
                 @toggle="(k: string, o: boolean) => emit('toggle', 'outline', k, o)"
@@ -381,7 +382,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                         <span class="bnside-dot" aria-hidden="true" />
                         <span class="bnside-item-line">
                             <span class="bnside-item-text">{{ row.title }}</span>
-                            <span v-if="row.problems" class="bnside-warn" :title="`${row.problems} 处问题`"><span class="i-lucide-triangle-alert bnside-warn-ico" aria-hidden="true" />{{ row.problems }}</span>
+                            <span v-if="row.problems" class="bnside-warn" :title="bt('problems', {count: row.problems})"><span class="i-lucide-triangle-alert bnside-warn-ico" aria-hidden="true" />{{ row.problems }}</span>
                         </span>
                         <span class="bnside-item-sub">{{ row.meta }}</span>
                     </div>
@@ -392,12 +393,12 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
         <!-- 检查 -->
         <section v-show="tab === 'checks'" class="bnside-panel" data-side-panel="checks">
             <div class="bnside-bar is-single">
-                <span class="bnside-summary" data-bn-checks-summary>{{ [checks.total > 0 ? `要处理 ${checks.total}` : "没有要处理的", checks.listed > 0 ? `供参考 ${checks.listed}` : ""].filter(Boolean).join(" · ") }}</span>
+                <span class="bnside-summary" data-bn-checks-summary>{{ [checks.total > 0 ? bt("toFix", {total: checks.total}) : bt("nothingToFix"), checks.listed > 0 ? bt("forReference", {listed: checks.listed}) : ""].filter(Boolean).join(" · ") }}</span>
                 <span class="bnside-pos">
                     <span class="bnside-pos-text" data-bn-checks-pos>{{ checks.position ?? "" }}</span>
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-up" aria-label="上一处" title="上一处 (Shift+F8)" data-bn-checks-prev @click="emit('step', 'checks', -1)" />
-                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-down" aria-label="下一处" title="下一处 (F8)" data-bn-checks-next @click="emit('step', 'checks', 1)" />
-                    <span class="bnside-kbd" title="在任何地方按 F8 走下一处，Shift+F8 上一处"><kbd class="bnside-kbd-key">F8</kbd></span>
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-up" :aria-label="bt('previous2')" :title="bt('previousShiftF8')" data-bn-checks-prev @click="emit('step', 'checks', -1)" />
+                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-chevron-down" :aria-label="bt('next2')" :title="bt('nextF8')" data-bn-checks-next @click="emit('step', 'checks', 1)" />
+                    <span class="bnside-kbd" :title="bt('pressF8AnywhereForTheNext')"><kbd class="bnside-kbd-key">F8</kbd></span>
                 </span>
             </div>
             <StoryBeatNetList
@@ -405,7 +406,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 class="bnside-list"
                 :rows="checks.rows"
                 :active-key="checks.activeKey"
-                label="检查"
+                :label="bt('checks')"
                 data-bn-checks
                 @activate="(k: string) => emit('activate', 'checks', k)"
                 @toggle="(k: string, o: boolean) => emit('toggle', 'checks', k, o)"
@@ -453,8 +454,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
             <div v-if="beat" class="bnside-beat nb-ui-scrollbar-thin" data-bn-beat-panel :data-beat="beat.beatId">
                 <section v-if="beat.chain" class="bnside-sec is-chain" data-bn-chain>
                     <div class="bnside-sec-head">
-                        <h4 class="bnside-h">「{{ beat.chain.from }}」到「{{ beat.chain.target }}」的因果链</h4>
-                        <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" aria-label="不看因果链" data-bn-chain-clear @click="emit('chain-clear')" />
+                        <h4 class="bnside-h">{{ bt("causalChainFromTo", {from: beat.chain.from, target: beat.chain.target}) }}</h4>
+                        <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="bt('closeCausalChain')" data-bn-chain-clear @click="emit('chain-clear')" />
                     </div>
                     <ol v-if="beat.chain.steps" class="bnside-links is-chain" :data-chain-steps="beat.chain.steps.length - 1">
                         <li v-for="(s, i) in beat.chain.steps" :key="s.beatId">
@@ -464,7 +465,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                             </Button>
                         </li>
                     </ol>
-                    <p v-else class="bnside-note" data-bn-chain-none>两拍之间没有因果链</p>
+                    <p v-else class="bnside-note" data-bn-chain-none>{{ bt("noCausalChainBetweenTheseTwo") }}</p>
                 </section>
 
                 <header class="bnside-beat-head">
@@ -483,18 +484,18 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                     <div v-if="beat.problems.length > 0" class="bnside-problems">
                         <Button v-for="p in beat.problems" :key="p.key" size="xs" variant="ghost" class="bnside-problem" icon-class="i-lucide-triangle-alert" :title="p.hint" :data-beat-problem="p.key" @click="emit('problem', p.key)">{{ p.label }}</Button>
                     </div>
-                    <Button v-if="beat.canMerge" size="xs" variant="secondary" icon-class="i-lucide-combine" class="bnside-merge" data-bn-beat-merge @click="emit('merge')">合成一场…</Button>
+                    <Button v-if="beat.canMerge" size="xs" variant="secondary" icon-class="i-lucide-combine" class="bnside-merge" data-bn-beat-merge @click="emit('merge')">{{ bt("mergeIntoAScene") }}</Button>
                     <div class="bnside-beat-actions" data-bn-beat-actions>
-                        <Button size="xs" variant="secondary" focus-ring="inset" icon-class="i-lucide-square-pen" title="编辑这一拍：先后、时间、参与者… (Alt+Enter)" data-bn-beat-edit @click="emit('edit', 'edit')">编辑…</Button>
-                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-pencil" title="改一句话 (F2)" data-bn-beat-rename @click="emit('edit', 'rename')">改一句话</Button>
-                        <Button size="xs" :variant="beat.opening ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-flag" :aria-pressed="beat.opening" :title="beat.opening ? '去掉开端' : '标为开端'" data-bn-beat-opening @click="emit('edit', 'opening')">开端</Button>
-                        <Button v-if="beat.sceneTitle" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-ungroup" :title="`拿出「${beat.sceneTitle}」`" data-bn-beat-take-out @click="emit('edit', 'take-out')">拿出这一场</Button>
-                        <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-group" title="加进一场：挑一行，接在它后面" data-bn-beat-join @click="emit('edit', 'pick-scene')">加进一场…</Button>
+                        <Button size="xs" variant="secondary" focus-ring="inset" icon-class="i-lucide-square-pen" :title="bt('editThisBeatOrderTimeParticipants')" data-bn-beat-edit @click="emit('edit', 'edit')">{{ bt("edit3") }}</Button>
+                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-pencil" :title="bt('editSentenceF2')" data-bn-beat-rename @click="emit('edit', 'rename')">{{ bt("editSentence") }}</Button>
+                        <Button size="xs" :variant="beat.opening ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-flag" :aria-pressed="beat.opening" :title="beat.opening ? bt('unmarkOpening') : bt('markAsOpening')" data-bn-beat-opening @click="emit('edit', 'opening')">{{ bt("opening") }}</Button>
+                        <Button v-if="beat.sceneTitle" size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-ungroup" :title="bt('takeItOutOf', {title: beat.sceneTitle})" data-bn-beat-take-out @click="emit('edit', 'take-out')">{{ bt("takeOutOfScene") }}</Button>
+                        <Button v-else size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-group" :title="bt('addToAScenePickA')" data-bn-beat-join @click="emit('edit', 'pick-scene')">{{ bt("addToAScene2") }}</Button>
                     </div>
                 </header>
 
                 <section v-if="beat.actor" class="bnside-sec" data-bn-beat-actor>
-                    <div class="bnside-sec-head"><h4 class="bnside-h">{{ beat.actor.name }}此刻知道的</h4></div>
+                    <div class="bnside-sec-head"><h4 class="bnside-h">{{ bt("whatKnowsAtThisPoint", {name: beat.actor.name}) }}</h4></div>
                     <ul class="bnside-actor">
                         <li v-for="s in beat.actor.secrets" :key="s.point">
                             <span class="bnside-actor-line"><span class="bnside-actor-name">{{ s.name }}</span><KnowingMark :degree="s.degree" :label="s.label" /></span>
@@ -505,8 +506,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
 
                 <section class="bnside-sec">
                     <div class="bnside-sec-head is-links">
-                        <h4 class="bnside-h">前因 <span class="bnside-num">{{ beat.causes.length }}</span></h4>
-                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" title="接前因 (L)" data-bn-beat-pick-cause @click="emit('edit', 'pick-cause')">接前因</Button>
+                        <h4 class="bnside-h">{{ bt("cause") }} <span class="bnside-num">{{ beat.causes.length }}</span></h4>
+                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="bt('connectCauseL')" data-bn-beat-pick-cause @click="emit('edit', 'pick-cause')">{{ bt("connectCause") }}</Button>
                     </div>
                     <ul v-if="beat.causes.length > 0" class="bnside-links">
                         <li v-for="c in beat.causes" :key="c.beatId" class="bnside-linkrow">
@@ -516,8 +517,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                                     <span v-if="c.world" class="bnside-link-world">{{ c.world }}</span>
                                 </Button>
                                 <span class="bnside-link-tools">
-                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-quote" :aria-label="c.why ? '改为什么' : '写为什么'" :title="c.why ? '改为什么' : '写为什么'" :data-beat-link-why="c.beatId" @click="emit('why', c.beatId, beat.beatId)" />
-                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-unlink" aria-label="解除这条前因" title="解除这条前因" :data-beat-link-unlink="c.beatId" @click="emit('unlink', c.beatId, beat.beatId)" />
+                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-quote" :aria-label="c.why ? bt('editReason') : bt('writeTheReason')" :title="c.why ? bt('editReason') : bt('writeTheReason')" :data-beat-link-why="c.beatId" @click="emit('why', c.beatId, beat.beatId)" />
+                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-unlink" :aria-label="bt('disconnectThisCause')" :title="bt('disconnectThisCause')" :data-beat-link-unlink="c.beatId" @click="emit('unlink', c.beatId, beat.beatId)" />
                                 </span>
                             </div>
                             <span v-if="c.why" class="bnside-why">{{ c.why }}</span>
@@ -526,8 +527,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                 </section>
                 <section class="bnside-sec">
                     <div class="bnside-sec-head is-links">
-                        <h4 class="bnside-h">后果 <span class="bnside-num">{{ beat.effects.length }}</span></h4>
-                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" title="接后果 (Shift+L)" data-bn-beat-pick-effect @click="emit('edit', 'pick-effect')">接后果</Button>
+                        <h4 class="bnside-h">{{ bt("effect") }} <span class="bnside-num">{{ beat.effects.length }}</span></h4>
+                        <Button size="xs" variant="ghost" focus-ring="inset" icon-class="i-lucide-plus" :title="bt('connectEffectShiftL')" data-bn-beat-pick-effect @click="emit('edit', 'pick-effect')">{{ bt("connectEffect2") }}</Button>
                     </div>
                     <ul v-if="beat.effects.length > 0" class="bnside-links">
                         <li v-for="c in beat.effects" :key="c.beatId" class="bnside-linkrow">
@@ -536,8 +537,8 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                                     <span class="bnside-link-text">{{ c.text }}</span>
                                 </Button>
                                 <span class="bnside-link-tools">
-                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-quote" :aria-label="c.why ? '改为什么' : '写为什么'" :title="c.why ? '改为什么' : '写为什么'" :data-beat-link-why="c.beatId" @click="emit('why', beat.beatId, c.beatId)" />
-                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-unlink" aria-label="解除这条前因" title="解除这条前因" :data-beat-link-unlink="c.beatId" @click="emit('unlink', beat.beatId, c.beatId)" />
+                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-quote" :aria-label="c.why ? bt('editReason') : bt('writeTheReason')" :title="c.why ? bt('editReason') : bt('writeTheReason')" :data-beat-link-why="c.beatId" @click="emit('why', beat.beatId, c.beatId)" />
+                                    <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-unlink" :aria-label="bt('disconnectThisCause')" :title="bt('disconnectThisCause')" :data-beat-link-unlink="c.beatId" @click="emit('unlink', beat.beatId, c.beatId)" />
                                 </span>
                             </div>
                             <span v-if="c.why" class="bnside-why">{{ c.why }}</span>
@@ -546,7 +547,7 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                     <ul v-if="beat.forks.length > 0" class="bnside-links">
                         <li v-for="f in beat.forks" :key="f.worldId">
                             <Button size="sm" variant="ghost" block class="bnside-link is-fork" icon-class="i-lucide-git-branch" :data-beat-fork="f.worldId" @click="emit('world', f.worldId, f.beatId)">
-                                <span class="bnside-link-text">回溯到「{{ f.name }}」</span>
+                                <span class="bnside-link-text">{{ bt("forksBackTo", {name: f.name}) }}</span>
                             </Button>
                         </li>
                     </ul>
@@ -554,9 +555,9 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
 
                 <section class="bnside-sec" data-bn-beat-tree>
                     <div class="bnside-sec-head">
-                        <SegmentedControl :model-value="beat.layerMode" :options="layerOptions" size="xs" aria-label="上下游" @update:model-value="(v) => emit('layer', v as LayerMode, beat!.layerDepth)" />
+                        <SegmentedControl :model-value="beat.layerMode" :options="layerOptions" size="xs" :aria-label="bt('upAndDownstream')" @update:model-value="(v) => emit('layer', v as LayerMode, beat!.layerDepth)" />
                         <Transition name="bnside-fade">
-                            <SegmentedControl v-if="beat.layerMode !== 'direct'" :model-value="beat.layerDepth" :options="depthOptions" size="xs" aria-label="层数" @update:model-value="(v) => emit('layer', beat!.layerMode, Number(v))" />
+                            <SegmentedControl v-if="beat.layerMode !== 'direct'" :model-value="beat.layerDepth" :options="depthOptions" size="xs" :aria-label="bt('levels2')" @update:model-value="(v) => emit('layer', beat!.layerMode, Number(v))" />
                         </Transition>
                     </div>
                     <ul v-if="beat.layerMode !== 'direct'" class="bnside-tree" :data-tree-count="beat.tree.length">
@@ -570,9 +571,9 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
                     </ul>
                 </section>
             </div>
-            <p v-else class="bnside-note is-pad" data-bn-beat-none>没有选中的拍</p>
+            <p v-else class="bnside-note is-pad" data-bn-beat-none>{{ bt("noBeatSelected") }}</p>
             <footer v-if="beat" class="bnside-foot">
-                <Button size="sm" variant="secondary" icon-class="i-lucide-corner-down-right" class="bnside-foot-btn" :disabled="props.readonly" title="接一条后果拍 (Tab)" data-bn-beat-create-effect @click="emit('edit', 'create-effect')">接一条后果拍</Button>
+                <Button size="sm" variant="secondary" icon-class="i-lucide-corner-down-right" class="bnside-foot-btn" :disabled="props.readonly" :title="bt('addAnEffectBeatTab')" data-bn-beat-create-effect @click="emit('edit', 'create-effect')">{{ bt("addAnEffectBeat") }}</Button>
             </footer>
         </section>
     </aside>

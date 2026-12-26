@@ -26,6 +26,12 @@
         "category": "扮演",
         "harvest": {
             "title": "收拢入书"
+        },
+        "import-card": {
+            "title": "导入角色卡"
+        },
+        "new-card": {
+            "title": "新建角色卡"
         }
     },
     "common": {
@@ -54,7 +60,9 @@
         "deleteGame": "删除这一局…",
         "deleteCard": "删除这张卡…",
         "cardMenu": "{{name}} 的更多操作",
-        "gameMenu": "{{name}} 的更多操作"
+        "gameMenu": "{{name}} 的更多操作",
+        "create": "新建角色卡",
+        "editCard": "查看与编辑…"
     },
     "shelf": {
         "title": "卡架",
@@ -64,13 +72,13 @@
         "entries": "{{count}} 条设定",
         "start": "开局",
         "resume": "继续",
-        "cleaned": "去掉了 {{count}} 处脚本",
-        "emptyTitle": "导入一张角色卡，就能开演",
+        "cleaned": "去掉了 {{count}} 处",
+        "emptyTitle": "导入或写一张角色卡，就能开演",
         "emptyHint": "收酒馆的 PNG 或 JSON 文字卡",
         "delete": "删除 {{name}}"
     },
     "stage": {
-        "cleaned": "已清理 {{count}} 处脚本",
+        "cleaned": "已清理 {{count}} 处",
         "changeCard": "换卡",
         "blank": "这一局还没有开场，写下第一句",
         "earlier": "看更早的 {{count}} 段",
@@ -200,7 +208,10 @@
         "resettle": "重新结算",
         "running": "正在记",
         "failed": "没有记成：{{reason}}",
-        "auto": "回复后自动记下"
+        "auto": "回复后自动记下",
+        "current": "现在",
+        "needNumber": "要填数字",
+        "needMax": "上限要大于 0"
     },
     "cache": {
         "title": "缓存",
@@ -313,7 +324,9 @@
         "frontendTavern": "它是为酒馆写的，开局后要打开“兼容酒馆卡片接口”",
         "frontendLinks": "剥离了 {{count}} 处外部链接",
         "frontendScripts": "剥离了 {{count}} 段外部脚本",
-        "frontendRemote": "脚本里另有 {{count}} 处外网地址，运行时连不上"
+        "frontendRemote": "脚本里另有 {{count}} 处外网地址，运行时连不上",
+        "regexRules": "正则规则",
+        "regexSkipped": "{{count}} 条正则带不进来：{{names}}"
     },
     "start": {
         "title": "新开一局",
@@ -557,5 +570,38 @@
                 "flood": "刷个不停"
             }
         }
+    },
+    "cleaned": {
+        "title": "导入时去掉的",
+        "none": "按现在的规则，没有要去掉的",
+        "failed": "读不到这张卡的原文件",
+        "regex": "带不进来的正则"
+    },
+    "editor": {
+        "newTitle": "新建角色卡",
+        "title": "编辑角色卡",
+        "create": "存进卡库",
+        "name": "名字",
+        "creator": "作者",
+        "tags": "标签",
+        "tagsHint": "用顿号或逗号分开",
+        "descriptionHint": "外貌、来历、说话的习惯",
+        "opening": "开场白",
+        "openingHint": "故事从哪一幕开始",
+        "alternate": "备用开场白 {{count}}",
+        "addAlternate": "加一段开场白",
+        "removeOpening": "删除这段开场白",
+        "removeAlternate": "删除备用开场白 {{count}}",
+        "manyEntries": "设定太多，这里不能改",
+        "untitled": "还没起名",
+        "entryName": "标题",
+        "keys": "触发词",
+        "keysHint": "文字里出现就带上，用顿号分开",
+        "entryText": "内容",
+        "enabled": "启用",
+        "addEntry": "加一条设定",
+        "removeEntry": "删除设定“{{name}}”",
+        "needName": "先写名字",
+        "needEntry": "有一条设定还没写标题或内容"
     }
 }

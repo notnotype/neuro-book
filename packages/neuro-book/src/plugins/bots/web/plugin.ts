@@ -12,7 +12,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
-import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION_OWNERS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION_OWNERS_POINT, shownProfile} from "nbook/plugins/agent/shared/contracts";
 import type {OwnerChat, OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
@@ -201,7 +201,7 @@ export const botsBrowserPlugin: PluginDefinition = {
         id: "page",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: approvalModeControlKey, required: false}, {key: commandServiceKey, required: false}, {key: windowProjectKey, required: false}, {key: notificationsKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: approvalModeControlKey, required: false}, {key: commandServiceKey, required: false}, {key: windowProjectKey, required: false}, {key: notificationsKey, required: false}, {key: windowTextKey, required: false}],
         contributions: [{capability: SETTINGS_PAGES_POINT, id: BOTS_SECTION, declaration: BOTS_PAGE}],
         activate: (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -239,12 +239,16 @@ export const botsBrowserPlugin: PluginDefinition = {
             // 通知在入口激活时就开始解析，不放在人设与记忆一组的分支里：书房与没绑作品的窗口那里提前交回 null，删别的 bot 失败照样要发通知。
             const notifications = context.services.resolve(notificationsKey).then((resolved) => (resolved.status === "resolved" ? (input: NotificationInput) => void resolved.instance.notify(input) : null));
             const profiles = async (): Promise<readonly ProfileOption[]> => {
+                const port = await windowTextPort(context.services, () => "zh-CN");
                 const listed = await sessions.profiles({});
                 if (!listed.ok) {
                     report("profile-names-failed", `取不到 Profile 列表：${listed.code}`);
                     return [];
                 }
-                return listed.value.map(({key, name, description, hidden, status}) => ({key, name, description, selectable: hidden !== true && status !== "unavailable"}));
+                return listed.value.map((profile) => {
+                    const {name, description} = shownProfile(profile, port.t);
+                    return {key: profile.key, name, description, selectable: profile.hidden !== true && profile.status !== "unavailable"};
+                });
             };
             // 入口里共用一份订阅，第一次打开页面时才订阅；断线重连后也当作变了。
             const profileListeners = new Set<() => void>();

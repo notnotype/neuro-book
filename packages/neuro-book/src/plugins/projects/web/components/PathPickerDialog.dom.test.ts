@@ -90,7 +90,7 @@ describe("PathPickerDialog", () => {
         expect(wrapper.emitted("pick")).toHaveLength(2);
     });
 
-    it("进入普通目录与回上级重新列；选目录模式下没选条目时确认交出当前目录；输入路径回车进入；列失败显示原因", async () => {
+    it("进入普通目录与回上级重新列；选目录模式下没选条目时确认交出当前目录；输入路径回车进入；路径不对时原因写在页脚，原来的列表与输入框都留着", async () => {
         const listed: string[] = [];
         const wrapper = open("directory", listed, {initialPath: "/home/writer/Documents/NeuroBook"});
         await flushPromises();
@@ -127,6 +127,31 @@ describe("PathPickerDialog", () => {
         again.dispatchEvent(new Event("input", {bubbles: true}));
         again.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
         await flushPromises();
-        expect(query("[data-file-browser-error]").textContent).toContain("/nowhere");
+        await wrapper.setProps({error: ""});
+        expect(query("[data-dialog-status]").textContent).toContain("/nowhere");
+        expect(query("[data-file-browser-entry='/home/writer/Documents/NeuroBook/drafts']")).toBeTruthy();
+        expect(query<HTMLInputElement>("[data-path-picker-input] input, input[data-path-picker-input]").value).toBe("/nowhere");
+        // 上一级仍然可走，走成之后原因消失。
+        query<HTMLElement>("[data-file-browser-up]").click();
+        await flushPromises();
+        expect(listed.at(-1)).toBe("/home/writer/Documents");
+        expect(document.body.querySelector("[data-dialog-status]")?.textContent ?? "").not.toContain("/nowhere");
+    });
+
+    it("选作品：刚打开没选条目时不能加入；输入一个空目录的精确路径回车后，可以把它加入书架", async () => {
+        const wrapper = open("project");
+        await flushPromises();
+        expect(query<HTMLButtonElement>("[data-path-picker-confirm]").disabled).toBe(true);
+        query<HTMLButtonElement>("[data-path-picker-type]").click();
+        await flushPromises();
+        const input = query<HTMLInputElement>("[data-path-picker-input] input, input[data-path-picker-input]");
+        input.value = "/home/writer/Documents/NeuroBook/drafts";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await flushPromises();
+        const confirm = query<HTMLButtonElement>("[data-path-picker-confirm]");
+        expect(confirm.disabled).toBe(false);
+        confirm.click();
+        expect(wrapper.emitted("pick")).toEqual([["/home/writer/Documents/NeuroBook/drafts"]]);
     });
 });

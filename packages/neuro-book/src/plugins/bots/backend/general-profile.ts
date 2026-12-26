@@ -27,7 +27,7 @@ const SPAWN = "nbook.agent.spawn";
 /**
  * 声明与星璃一致，除了没有表情包白名单（`builtin.lyra` 是星璃专属）。不设 `hidden`：书里的普通会话也能选，Profile 设置页里在可选的一组、
  * 有审批行与 Skill 一节。`agents` 与 `skills` 不写就是空白名单：提示词教它派子代理，缺省配置下派不了；用户在这个 bot 里也用不了 `$` 带 Skill。
- * 起手式是 bot 第一屏“试试这些”（bots.md 输出 31），只有中文：岗位文字不翻译。
+ * 起手式是 bot 第一屏“试试这些”（bots.md 输出 31）。
  */
 export const GENERAL = agentProfile(GENERAL_PROFILE, {
     name: NAME,
@@ -37,6 +37,15 @@ export const GENERAL = agentProfile(GENERAL_PROFILE, {
     icon: "i-lucide-messages-square",
     agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]},
     skills: {allowed: "all"},
+    display: {
+        name: {"zh-CN": NAME, "en-US": "General assistant"},
+        description: {"zh-CN": DESCRIPTION, "en-US": "General conversation with no writing setup: sort out ideas, look things up, draft text, get things done."},
+        starters: [
+            {"zh-CN": "帮我把脑子里零散的想法理成条理清楚的几点。", "en-US": "Help me turn my scattered thoughts into a few clear points."},
+            {"zh-CN": "我想了解一个我不熟悉的领域，先帮我列一份入门路线。", "en-US": "I want to learn about a field I don't know. Start with a beginner's roadmap."},
+            {"zh-CN": "帮我起草一封语气得体的邮件，我告诉你要说什么。", "en-US": "Draft a well-pitched email for me. I'll tell you what to say."},
+        ],
+    },
     starters: [
         {icon: "i-lucide-list-checks", text: "帮我把脑子里零散的想法理成条理清楚的几点。"},
         {icon: "i-lucide-compass", text: "我想了解一个我不熟悉的领域，先帮我列一份入门路线。"},

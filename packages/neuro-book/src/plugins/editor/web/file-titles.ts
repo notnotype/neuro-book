@@ -7,7 +7,7 @@ import {shallowRef} from "@vue/reactivity";
 
 import type {EditorFileTitle, EditorFileTitles, EditorFileTitleSource} from "../shared/contracts";
 
-export function createFileTitles(): EditorFileTitles & {readonly of: EditorFileTitleSource} {
+export function createFileTitles(): EditorFileTitles {
     const sources = shallowRef<ReadonlyArray<EditorFileTitleSource>>([]);
     return {
         register: (source) => {

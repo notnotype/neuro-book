@@ -443,6 +443,11 @@ export interface EditorPanelsService extends EditorPanels {
     readonly ready: Readonly<Ref<boolean>>;
     /** 存盘前的关卡（“副作用与数据”）：先写 `editor.tabs`，它失败时布局不写。 */
     acceptSaveGate(gate: EditorSaveGate | null): void;
+    /**
+     * 此刻的场景有没有自己的首页或主画布（设定景的图鉴墙、因果景的画布）；场景记录还没读完时是 null。首次打开作品时编辑器据此决定要不要
+     * 自动打开欢迎页：场景自己有东西看时不拿它盖住。
+     */
+    readonly sceneHasHome: Readonly<Ref<boolean | null>>;
     /** 编辑器区建好时交出标签信息，拆掉时交 null。没交之前场景不筛标签。 */
     acceptTabInfo(info: EditorTabInfo | null): void;
     /** 让布局现在走一次保存（连同关卡）。 */

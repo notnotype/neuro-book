@@ -26,6 +26,14 @@ export const BOOK_PALETTE: readonly string[] = ["#2f63a8", "#2e7d55", "#b8423a",
  */
 export type ShelfFormatPort = Pick<TextPort, "locale" | "t">;
 
+/**
+ * 有窗口正开着这部作品。关掉最后一个窗口后服务端还会留着进程一阵子（`idle-grace`、`stopping`），那只是为了重开得快，
+ * 对用户来说作品已经关了，不标“已打开”。
+ */
+export function bookIsOpen(item: Pick<ShelfItem, "state">): boolean {
+    return item.state === "starting" || item.state === "running";
+}
+
 function grouped(count: number, locale: DisplayLocale): string {
     return new Intl.NumberFormat(locale).format(count);
 }

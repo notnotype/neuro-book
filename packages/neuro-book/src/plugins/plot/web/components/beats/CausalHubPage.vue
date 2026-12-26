@@ -6,7 +6,7 @@
  * 五块第一次去到才挂上，之后一直留着：来回切不重读、不丢滚动位置。收起来的一块用 `visibility` 藏而不是 `display`：网图按容器
  * 量尺寸，量到 0 宽会换成窄版。
  */
-import {computed, onBeforeUnmount, onMounted, reactive, shallowRef, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, provide, reactive, shallowRef, watch} from "vue";
 import type {Ref, ShallowRef} from "vue";
 
 import {SegmentedControl} from "@notnotype/nb-ui/components";
@@ -16,6 +16,7 @@ import type {CalendarDraftSlot, CanonReads} from "nbook/plugins/canon/shared/rea
 import type {PlotAuthorClient} from "../../author";
 import type {CausalHubController} from "../../beats/causal-hub";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import {HUB_TAB_KEY} from "../../hub-pane";
 import {CAUSAL_HUB_TABS, newGoalsState, newLedgerState, newSecretsState, newTimelineState} from "../../pages";
 import type {CausalHubTab, CausalNetPageState} from "../../pages";
 import {usePlotText} from "../../text";
@@ -44,6 +45,7 @@ const text = usePlotText();
 const state = props.state;
 const hosted = computed(() => props.hub.hosted.value);
 const tab = computed<CausalHubTab>(() => (hosted.value ? (state.tab ?? "net") : "net"));
+provide(HUB_TAB_KEY, tab);
 const options = computed(() => CAUSAL_HUB_TABS.map((value) => ({value, label: text(`hub.tabs.${value}`)})));
 
 state.ledger ??= newLedgerState();

@@ -53,7 +53,7 @@ import {Type} from "typebox";
 import type {AgentConversationServices, AgentViewContribution, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
-import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, stickerAllowlistUsageKey} from "../shared/contracts";
+import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
@@ -336,7 +336,9 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             const project = windowProject.project?.id ?? null;
             const projectName = windowProject.project?.name ?? null;
-            const profiles = shallowRef<readonly ProfileEntry[]>([]);
+            /** 服务端交来的原文；界面用下面按语言换过的 `profiles`。 */
+            const listedProfiles = shallowRef<readonly ProfileEntry[]>([]);
+            const profiles = computed(() => listedProfiles.value.map((entry) => shownProfile(entry, text.t)));
             const skills = createSkillsClient(remote, context.signal, (message) => report("skills-failed", message));
             // 表情包列表只给 Profile 设置页（stickers.md 输出 19）：没装 `nbook.stickers` 时取不到，那一节不画。
             const stickerPacks = createStickerPacksClient(context.remote.use(stickersCatalogContract), context.signal, (message) => report("sticker-packs-failed", message));
@@ -358,7 +360,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const loadProfiles = async (): Promise<void> => {
                 const result = await remote.profiles({});
-                if (result.ok) profiles.value = result.value;
+                if (result.ok) listedProfiles.value = result.value;
                 else report("profiles-failed", result.code);
             };
             const models = shallowRef<readonly ComposerModelView[] | null>(null);
@@ -1715,7 +1717,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 services: [provideService(stickerAllowlistUsageKey, {
                     profilesUsing: async (packId) => {
                         const listed = await remote.profiles({});
-                        return listed.ok ? profilesUsingSticker(listed.value, settings.get(agentSettings.settings.profileSettings), packId) : null;
+                        return listed.ok ? profilesUsingSticker(listed.value.map((entry) => shownProfile(entry, text.t)), settings.get(agentSettings.settings.profileSettings), packId) : null;
                     },
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},

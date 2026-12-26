@@ -66,12 +66,15 @@ const problem = computed((): string | null => {
 
         <template v-else-if="phase === 'pending'">
             <p class="account-panel__title">
-                <span class="account-panel__spinner i-lucide-loader-circle" aria-hidden="true" />
-                {{ text('panel.pending.title') }}
+                <span v-if="!view.blocked" class="account-panel__spinner i-lucide-loader-circle" aria-hidden="true" />
+                {{ text(view.blocked ? 'panel.blocked.title' : 'panel.pending.title') }}
             </p>
-            <p class="account-panel__detail">{{ text('panel.pending.detail') }}</p>
-            <a v-if="view.blockedUrl !== null" class="account-panel__link nb-ui-focus-ring" :href="view.blockedUrl" target="_blank" rel="noopener noreferrer" data-account-blocked-link>{{ text('panel.blocked') }}</a>
+            <p class="account-panel__detail">{{ text(view.blocked ? 'panel.blocked.detail' : 'panel.pending.detail') }}</p>
+            <!-- 用链接不用脚本开窗：用户点链接打开新标签页不会被拦。 -->
+            <a v-if="view.loginUrl !== null" class="account-panel__link nb-ui-focus-ring" :href="view.loginUrl" target="_blank" rel="noopener noreferrer" data-account-login-link>{{ text(view.blocked ? 'panel.blocked.open' : 'panel.pending.reopen') }}</a>
             <div class="account-panel__actions">
+                <!-- 刷新过页面，手里没有授权地址：重新发起一次，旧的那次随之作废。 -->
+                <Button v-if="view.loginUrl === null" variant="secondary" size="sm" :loading="view.starting" data-account-login @click="emit('login')">{{ text('panel.pending.restart') }}</Button>
                 <Button variant="secondary" size="sm" data-account-cancel @click="emit('cancel')">{{ text('panel.cancel') }}</Button>
             </div>
         </template>

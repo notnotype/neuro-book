@@ -96,6 +96,7 @@ export class ProfileCatalog {
             ...(descriptor.declaration.skills === undefined ? {} : {skills: descriptor.declaration.skills}),
             ...(descriptor.declaration.stickers === undefined ? {} : {stickers: descriptor.declaration.stickers}),
             ...(descriptor.declaration.starters === undefined ? {} : {starters: descriptor.declaration.starters}),
+            ...(descriptor.declaration.display === undefined ? {} : {display: descriptor.declaration.display}),
         }));
         const pluginKeys = new Set(fromPlugins.map((entry) => entry.key));
         const fromUser = (this.#user?.list() ?? []).map((profile): ProfileEntry => ({

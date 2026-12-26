@@ -23,6 +23,7 @@ import {useForeshadowDesk} from "../../foreshadow-desk";
 import {useForeshadowLedger} from "../../foreshadow-ledger";
 import type {ChapterArrangePageState} from "../../pages";
 import {usePlotText} from "../../text";
+import {bt} from "../../beats/beat-text";
 import ForeshadowEditing from "../ForeshadowEditing.vue";
 import ForeshadowIdeaList from "../ForeshadowIdeaList.vue";
 import ReadFailure from "../ReadFailure.vue";
@@ -64,7 +65,7 @@ watch(
 const readonlyReason = computed(() => {
     const blocked = props.reads.writeBlocked.value;
     if (blocked !== null) return port.t(blocked);
-    if (props.reads.connection.value !== "online") return "世界服务暂不可用，当前只读";
+    if (props.reads.connection.value !== "online") return bt("theWorldServiceIsUnavailableRead");
     return null;
 });
 
@@ -156,7 +157,7 @@ function handleOpenCausalNet(beatId: string | null) {
             <div v-if="props.beatsStore.error.value !== null || readonlyReason !== null" class="cap-banner" role="status" data-cap-banner>
                 <span class="i-lucide-info cap-banner-ico" aria-hidden="true" />
                 <span class="cap-banner-text">
-                    {{ props.beatsStore.error.value !== null ? "读取最新世界数据失败，当前显示上一次快照" : readonlyReason }}
+                    {{ props.beatsStore.error.value !== null ? bt('couldntReadTheLatestWorldData') : readonlyReason }}
                 </span>
                 <Button v-if="props.beatsStore.error.value !== null" size="xs" variant="secondary" @click="props.beatsStore.retry()">{{ text("page.retry") }}</Button>
             </div>

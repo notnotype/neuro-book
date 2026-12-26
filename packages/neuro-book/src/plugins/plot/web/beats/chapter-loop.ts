@@ -98,6 +98,11 @@ interface BriefDraft {
     busy: boolean;
 }
 
+/**
+ * 每章的草稿，跟着窗口的剧情客户端走，不跟组件：硫酸纸换章、掀开时会卸载，“本章剧情”与它看的又是同一章，两处要是同一份。
+ */
+const draftsOf = new WeakMap<PlotAuthorClient, Map<string, BriefDraft>>();
+
 /** 在组件的 `setup` 里调用。每章各记各的：换走再换回来，拼过的与改过的细纲都还在。 */
 export function useChapterBrief(options: {
     readonly reads: CanonReads;
@@ -108,7 +113,9 @@ export function useChapterBrief(options: {
     readonly nameOf: NameOf;
 }): ChapterBriefState {
     const {reads, client, chapterId, derivedOutline, nameOf} = options;
-    const drafts = reactive(new Map<string, BriefDraft>());
+    const kept = draftsOf.get(client) ?? reactive(new Map<string, BriefDraft>());
+    draftsOf.set(client, kept);
+    const drafts = kept;
     const draftOf = (id: string): BriefDraft => {
         if (!drafts.has(id)) drafts.set(id, {targetWords: DEFAULT_TARGET_WORDS, failure: null, busy: false});
         return drafts.get(id)!;

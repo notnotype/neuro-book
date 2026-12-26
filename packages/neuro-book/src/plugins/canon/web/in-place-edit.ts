@@ -83,6 +83,8 @@ export interface InPlaceEditOptions {
     readonly beat: (change: StoryChange, chapter: string | undefined) => string;
     /** 一章写在界面上（“第 3 章”）：二选一里“从第 3 章起”的那一章。 */
     readonly chapter: (id: string) => string;
+    /** 填的值这个字段不收（名字空着）的原因；收时为空串。写着原因时存不了，也不去预览。 */
+    readonly refuse?: (path: string, value: unknown) => string;
     /** 写入不可用的原因（`writable.ts`）；可以写时为 null。 */
     readonly blocked: () => Text | null;
     readonly text: CanonBoundText;
@@ -203,6 +205,8 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         return JSON.stringify(parsed(draft.value, kind)) === JSON.stringify(parsed(draftText(field.state, kind), kind));
     };
 
+    const refused = (draft: EditDraft): string => options.refuse?.(draft.path, draft.value) ?? "";
+
     const labelOf = (path: string): string => {
         const field = options.field(path);
         return field.declaration?.label ?? field.state?.label ?? fallbackFieldName(path, text);
@@ -263,7 +267,7 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         const draft = options.draft();
         const mine = ++previewRun;
         if (draft === null) return;
-        const input = inputOf(draft);
+        const input = refused(draft) !== "" ? null : inputOf(draft);
         if (input === null) {
             preview.value = null;
         previewedWhere = undefined;
@@ -387,10 +391,10 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
                 noteFallback: storyFallback(draft),
                 preview: preview.value,
                 previewing: previewing.value,
-                error: blocked !== null ? options.resolve(blocked) : error.value,
+                error: blocked !== null ? options.resolve(blocked) : refused(draft) !== "" ? refused(draft) : error.value,
                 recheck: recheck.value,
                 saving: saving.value,
-                locked: locked.value || blocked !== null,
+                locked: locked.value || blocked !== null || refused(draft) !== "",
                 pristine: pristineOf(draft),
             };
         }),
@@ -424,7 +428,7 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         },
         save: () => {
             const draft = options.draft();
-            if (draft === null || pristineOf(draft)) return;
+            if (draft === null || pristineOf(draft) || refused(draft) !== "") return;
             if (!previewing.value) {
                 if (preview.value !== null) void submit();
                 return;

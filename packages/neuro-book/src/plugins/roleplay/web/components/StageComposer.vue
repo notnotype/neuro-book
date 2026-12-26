@@ -3,6 +3,7 @@ import {Button, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {SAY_MAX} from "../../shared/contracts";
+import {onlyDice} from "../../shared/dice";
 import {useRoleplayText} from "../text";
 
 /** 执笔台（同名 .md）。 */
@@ -18,7 +19,9 @@ const props = withDefaults(defineProps<{
     waiting?: boolean;
     /** 没有可用的模型时的原因；空是有。 */
     problem?: string;
-}>(), {loreCount: 0, loreChars: 0, running: false, sending: false, waiting: false, problem: ""});
+    /** 没有模型时，只有骰子的一句照样能掷。 */
+    localDice?: boolean;
+}>(), {localDice: true, loreCount: 0, loreChars: 0, running: false, sending: false, waiting: false, problem: ""});
 
 const emit = defineEmits<{
     (e: "update:modelValue", value: string): void;
@@ -35,7 +38,9 @@ const root = ref<HTMLElement | null>(null);
 defineExpose({focus: () => root.value?.querySelector("textarea")?.focus()});
 const modes = computed(() => [{value: "user", label: text("composer.user")}, {value: "director", label: text("composer.director")}]);
 const empty = computed(() => props.modelValue.trim() === "");
-const blocked = computed(() => props.running || props.waiting || props.sending || props.problem !== "");
+/** 没有模型，而这一句只有骰子：由程序掷，不用主持。 */
+const rolls = computed(() => props.problem !== "" && props.localDice && props.as === "user" && onlyDice(props.modelValue));
+const blocked = computed(() => props.running || props.waiting || props.sending || (props.problem !== "" && !rolls.value));
 
 function onKey(event: KeyboardEvent): void {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -55,8 +60,9 @@ function onKey(event: KeyboardEvent): void {
             <Textarea :model-value="modelValue" variant="bare" autosize :min-rows="1" :max-rows="8" :maxlength="SAY_MAX" :placeholder="as === 'user' ? text('composer.userHint', {name: player}) : text('composer.directorHint')" :aria-label="text('composer.label')" class="rp-composer__input" data-rp-input @update:model-value="(value) => emit('update:modelValue', value)" @keydown="onKey" />
             <div class="rp-composer__buttons">
                 <template v-if="problem !== ''">
-                    <span class="rp-composer__problem" role="status">{{ problem }}</span>
-                    <Button size="sm" variant="secondary" data-rp-open-models @click="emit('models')">{{ text("composer.openModels") }}</Button>
+                    <span v-if="!rolls" class="rp-composer__problem" role="status">{{ problem }}</span>
+                    <Button v-if="rolls" size="sm" variant="primary" :disabled="blocked" data-rp-roll @click="emit('send')">{{ text("check.roll") }}</Button>
+                    <Button v-else size="sm" variant="secondary" data-rp-open-models @click="emit('models')">{{ text("composer.openModels") }}</Button>
                 </template>
                 <Button v-else-if="running" size="sm" variant="secondary" icon-class="i-lucide-square" data-rp-stop @click="emit('stop')">{{ text("composer.stop") }}</Button>
                 <span v-else-if="waiting" class="rp-composer__problem" data-rp-waiting>{{ text("composer.waiting") }}</span>

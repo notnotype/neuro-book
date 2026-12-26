@@ -176,6 +176,9 @@ function inlineToken(layout: LaidOutBlock, token: EntryTextToken): VNodeChild {
     }
 }
 
+/** 整块的界面还没加载好：几行同高的骨架，不先画一份只有标题的文字再跳成整块卡。 */
+const viewGhost = (): VNodeChild => h("div", {"class": "canon-tag__ghost", "aria-hidden": "true"}, [0, 1, 2, 3].map((row) => h("span", {key: row, class: "nb-shimmer"})));
+
 const muted = (content: string): VNodeChild => h("span", {class: "text-[var(--text-muted)]"}, content);
 
 function tagNode(layout: LaidOutBlock, tag: number): VNodeChild {
@@ -270,7 +273,7 @@ function viewBlockNode(value: RegisteredValue): VNodeChild {
             },
         }));
     }
-    if (slot.status === "loading" || !loaded) return h("div", {...attributes, "data-chip-state": "pending"}, [muted(title)]);
+    if (slot.status === "loading" || !loaded) return h("div", {...attributes, "data-chip-state": "pending", "role": "status", "aria-label": title}, [viewGhost()]);
     const reason = text(slot.status === "none" ? "chipEdit.noViewReason" : "chipEdit.viewFailedReason");
     return h("div", {...attributes, "data-chip-state": "view-missing", "data-tag-fallback": ""}, [
         h("p", {class: "text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("value.viewMissing", {title, reason})),
@@ -730,6 +733,19 @@ const markEscape = (): void => {
 :deep(.canon-tag--block) {
     display: block;
     margin: var(--space-3) 0;
+}
+:deep(.canon-tag__ghost) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 0;
+}
+:deep(.canon-tag__ghost > span) {
+    height: 18px;
+    border-radius: 4px;
+}
+:deep(.canon-tag__ghost > span:nth-child(even)) {
+    width: 72%;
 }
 :deep(.canon-tag--view-inline) {
     cursor: default;

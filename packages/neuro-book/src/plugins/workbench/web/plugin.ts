@@ -215,7 +215,8 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         if (!ready || done) return;
                         done = true;
                         scenes.actions.selectScene(launch);
-                    }, {immediate: true});
+                        // 同步选：别处（`sceneHasHome`）看到“记录读完了”时，场景已经是要去的那个。
+                    }, {immediate: true, flush: "sync"});
                     if (done) stop();
                     else context.signal.addEventListener("abort", () => stop(), {once: true});
                 }
@@ -281,6 +282,11 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 acceptSaveGate: (gate) => {
                     editorSaveGate = gate;
                 },
+                sceneHasHome: computed(() => {
+                    if (!scenes.state.ready) return null;
+                    const declaration = scenes.state.mode === "scene" ? scenes.state.activeScene?.declaration : undefined;
+                    return declaration?.defaultPage !== undefined || declaration?.stageSurface !== undefined;
+                }),
                 acceptTabInfo: (info) => {
                     editorTabInfo.value = info;
                 },

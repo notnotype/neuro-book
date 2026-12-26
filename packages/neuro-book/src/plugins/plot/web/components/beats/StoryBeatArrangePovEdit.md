@@ -4,7 +4,7 @@
 
 # StoryBeatArrangePovEdit
 
-停靠在章节编排画布右缘的新建与编辑视角窗口，与编辑一拍窗口共用 `.sba-edit-dock` 停靠容器且彼此互斥，不遮挡顶部章号条与底部因果浮条。
+浮在章节编排上面的新建与编辑视角窗口：不要画布让位，后面的画布照常能点；与编辑一拍窗口互斥（宿主管）。
 
 ## 布局
 
@@ -22,7 +22,6 @@
 ```ts
 interface StoryBeatArrangePovEditProps {
     open: boolean;
-    dock: string;
     width?: number;
     maxHeight?: number;
     idx: BeatIndex;

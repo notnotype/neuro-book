@@ -91,7 +91,7 @@ async function openEntry(page: Page, folder: string, name: string): Promise<void
 async function openText(page: Page, name: string): Promise<void> {
     await open(page);
     await openEntry(page, "人物", name);
-    await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
+    await selectTab(entryPage(page), "文字");
     await expect(entryPage(page).locator("[data-entry-text]")).toBeVisible();
 }
 

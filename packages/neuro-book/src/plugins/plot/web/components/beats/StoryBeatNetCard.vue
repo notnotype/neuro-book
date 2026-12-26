@@ -11,6 +11,7 @@ import {computed} from "vue";
 import type {BeatActorNote} from "../../beats/actor-lens";
 import {layerMarkParts, type BeatLook} from "../../beats/story-beat-model";
 import KnowingMark from "../KnowingMark.vue";
+import {bt} from "../../beats/beat-text";
 
 export interface BeatCardTag {
     readonly id: string;
@@ -104,7 +105,7 @@ const emit = defineEmits<{
     (event: "problem"): void;
 }>();
 
-const LOOK_TEXT: Readonly<Record<BeatLook, string>> = {written: "已写", unwritten: "未写", idea: "设想"};
+const LOOK_TEXT: Readonly<Record<BeatLook, string>> = {get written() { return bt("written"); }, get unwritten() { return bt("unwritten"); }, get idea() { return bt("idea"); }};
 const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMark) : null));
 </script>
 
@@ -132,7 +133,7 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         :style="props.tags[0] ? {'--bnc-bar-hue': props.tags[0].hue} : undefined"
         role="button"
         :tabindex="props.tabStop ? 0 : -1"
-        :aria-label="`${props.text}${props.opening ? '，开端' : ''}，${LOOK_TEXT[props.look]}${props.tellNote ? `，${props.tellNote}` : ''}${props.timeLabel ? `，${props.timeLabel}` : ''}${props.timeConflict ? '，时间打架' : ''}${props.unplaced ? '，没有先后' : ''}${props.problems ? `，${props.problems}` : ''}`"
+        :aria-label="bt('text8', {text: props.text, opening: props.opening ? bt('opening2') : '', value: LOOK_TEXT[props.look], value2: props.tellNote ? bt('text7', {tellNote: props.tellNote}) : '', value3: props.timeLabel ? bt('text7', {tellNote: props.timeLabel}) : '', timeConflict: props.timeConflict ? bt('timeConflict2') : '', unplaced: props.unplaced ? bt('noOrder3') : '', value4: props.problems ? bt('text7', {tellNote: props.problems}) : ''})"
         :aria-pressed="props.selected"
         :data-look="props.look"
         :data-card-hit="props.hit ? (props.maybe ? 'maybe' : 'true') : undefined"
@@ -152,8 +153,8 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         <header class="bnc-head" :data-card-drag-handle="props.dragHandle ? 'true' : undefined">
             <span v-if="props.tags[0]" class="bnc-title-dot" aria-hidden="true" />
             <h3 class="bnc-title" :title="props.text">{{ props.text }}</h3>
-            <span v-if="props.opening" class="bnc-opening" title="开端：故事开头本来就没有前因" data-card-opening><span class="i-lucide-flag bnc-opening-ico" role="img" aria-label="开端" /></span>
-            <span v-if="layerMark" class="bnc-layer" :title="`${layerMark.label}第 ${layerMark.depth} 层`" data-card-layer-mark><span class="bnc-layer-ico" :class="layerMark.icon" role="img" :aria-label="layerMark.label" />{{ layerMark.depth }}</span>
+            <span v-if="props.opening" class="bnc-opening" :title="bt('openingTheStoryStartsHereSo')" data-card-opening><span class="i-lucide-flag bnc-opening-ico" role="img" :aria-label="bt('opening')" /></span>
+            <span v-if="layerMark" class="bnc-layer" :title="bt('level', {label: layerMark.label, depth: layerMark.depth})" data-card-layer-mark><span class="bnc-layer-ico" :class="layerMark.icon" role="img" :aria-label="layerMark.label" />{{ layerMark.depth }}</span>
             <span v-if="props.problems" class="bnc-problem" :title="props.problems" data-card-problem-mark @click.stop="emit('problem')"><span class="i-lucide-triangle-alert bnc-problem-ico" aria-hidden="true" /></span>
         </header>
 
@@ -161,7 +162,7 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         <p class="bnc-summary" :title="[props.timeLabel ?? '', props.description].filter(Boolean).join(' · ') || undefined">
             <span v-if="props.timeLabel" class="bnc-time" :class="{'is-quote': props.timeIsQuote}" data-card-time>
                 <span class="bnc-time-text">{{ props.timeLabel }}</span>
-                <span v-if="props.timeConflict" class="i-lucide-triangle-alert bnc-time-warn" title="时间打架" data-card-time-conflict />
+                <span v-if="props.timeConflict" class="i-lucide-triangle-alert bnc-time-warn" :title="bt('timeConflict')" data-card-time-conflict />
             </span>
             <span v-if="props.description" class="bnc-desc">{{ props.description }}</span>
         </p>
@@ -172,7 +173,7 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
                     <span class="bnc-tag-dot" aria-hidden="true" />
                     <span class="bnc-tag-name">{{ props.tags[0].name }}</span>
                 </span>
-                <span v-if="props.tags.length > 1" class="bnc-tag-more" :title="props.tags.slice(1).map((t) => t.name).join('、')">+{{ props.tags.length - 1 }}</span>
+                <span v-if="props.tags.length > 1" class="bnc-tag-more" :title="props.tags.slice(1).map((t) => t.name).join(bt('text3'))">+{{ props.tags.length - 1 }}</span>
             </div>
             <div v-if="props.actor || props.people || props.look !== 'written' || props.tellNote" class="bnc-foot-right">
                 <span v-if="props.actor" class="bnc-actor" :title="props.actor.title" data-card-actor><KnowingMark quiet :degree="props.actor.degree" :label="props.actor.label" /></span>

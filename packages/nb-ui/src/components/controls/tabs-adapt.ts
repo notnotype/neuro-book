@@ -26,6 +26,8 @@ export interface TabsAdaptInput {
     /** 标签带的可用宽度。 */
     readonly available: number;
     readonly maxItemWidth: number;
+    /** 放宽一档要多出来的余量，缺省 {@link TABS_ADAPT_HYSTERESIS_PX}。可用宽度不随收起来的多少变时给 0：同一个宽度总是同一个样子，与之前收没收过无关。 */
+    readonly hysteresis?: number;
     readonly selected: string;
 }
 
@@ -71,13 +73,14 @@ function hiddenFor(input: TabsAdaptInput, available: number): Set<string> {
  * 收起来的总是排在后面的那些（选中的除外），顺序不变。
  */
 export function adaptTabs(input: TabsAdaptInput, current: TabsAdaptState): TabsAdaptState {
+    const roomy = input.available - (input.hysteresis ?? TABS_ADAPT_HYSTERESIS_PX);
     const tight = levelFor(input, input.available);
-    const loose = levelFor(input, input.available - TABS_ADAPT_HYSTERESIS_PX);
+    const loose = levelFor(input, roomy);
     const level: TabsAdaptLevel = tight > current.level ? tight : loose < current.level ? loose : current.level;
     if (level !== 3) return {level, hidden: new Set()};
     const shrink = hiddenFor(input, input.available);
     if (current.level !== 3 || shrink.size > current.hidden.size) return {level, hidden: shrink};
-    const grow = hiddenFor(input, input.available - TABS_ADAPT_HYSTERESIS_PX);
+    const grow = hiddenFor(input, roomy);
     if (grow.size < current.hidden.size) return {level, hidden: grow};
     // 个数不变：按此刻的选中重新挑（选中的换成了收起来的那个时要把它换出来）
     return {level, hidden: tailHidden(input, current.hidden.size)};

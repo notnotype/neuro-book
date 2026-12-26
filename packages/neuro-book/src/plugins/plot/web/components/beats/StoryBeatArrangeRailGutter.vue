@@ -19,6 +19,7 @@ import {
     type CardLifecycle,
 } from "../../beats/story-beat-arrange-model";
 import type {TellCard} from "../../beats/story-beat-telling";
+import {bt} from "../../beats/beat-text";
 
 const RAIL_PITCH = 14;
 const RAIL_PAD_X = 7;
@@ -113,11 +114,11 @@ function overflowOtherAlive(track: BeatRailTrack, excludePovId: string, kind: "b
 }
 
 function formatSpanRange(sp: BeatPerspectiveSpan): string {
-    const startText = `第 ${sp.debutOrder} 章`;
+    const startText = bt("chapter", {value: sp.debutOrder});
     if (sp.perspective.retiredChapterId) {
-        return `${startText} – 第 ${sp.retireOrder} 章（退役）`;
+        return bt("chRetired", {startText, retireOrder: sp.retireOrder});
     }
-    return `${startText} 起`;
+    return bt("from4", {startText});
 }
 
 const resolvedTracks = computed<ResolvedTrack[]>(() => {
@@ -167,10 +168,10 @@ const resolvedTracks = computed<ResolvedTrack[]>(() => {
 
         let title = "";
         if (track.isOverflow && !isSelf) {
-            const names = track.columns.map((c) => c.headerSpan.perspective.name).join("、");
-            title = `合轨（${track.columns.length} 条：${names}）`;
+            const names = track.columns.map((c) => c.headerSpan.perspective.name).join(bt("text3"));
+            title = bt("sharedTrack2", {n: track.columns.length, names});
         } else if (selfSpan) {
-            const prefix = isDebut && isRetire ? "起止 · " : isDebut ? "起点 · " : isRetire ? "终点 · " : "";
+            const prefix = isDebut && isRetire ? bt("fromTo2") : isDebut ? bt("from5") : isRetire ? bt("to6") : "";
             title = `${prefix}${selfSpan.perspective.name} · ${formatSpanRange(selfSpan)}`;
         }
 

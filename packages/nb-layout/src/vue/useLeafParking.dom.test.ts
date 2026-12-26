@@ -30,42 +30,50 @@ const leafOf = (items: GridPlacementItem<unknown>[], id: string) => {
 describe("useLeafParking", () => {
     it("曾经有过尺寸、现在是零：停放，内容保持最后的尺寸", () => {
         const parking = useLeafParking();
-        parking.update(place({a: 300, b: 300}), false);
+        parking.update(place({a: 300, b: 300}), false, true);
         expect(parking.parked.value.size).toBe(0);
         const zeroed = place({a: 300, b: 0});
-        parking.update(zeroed, false);
+        parking.update(zeroed, false, true);
         expect([...parking.parked.value]).toEqual(["b"]);
         expect(parking.contentSize(leafOf(zeroed, "b")).width).toBeGreaterThan(0);
     });
 
     it("第一帧还没量到尺寸：不算停放（加 inert 会让 onMounted 里的 focus() 静默失败）", () => {
         const parking = useLeafParking();
-        parking.update(place({a: 0, b: 0}), false);
+        parking.update(place({a: 0, b: 0}), false, false);
+        expect(parking.parked.value.size).toBe(0);
+    });
+
+    it("容器量到了、叶从一开始就收着（从没有过尺寸）：停放，头上的按钮不进 Tab 顺序", () => {
+        const parking = useLeafParking();
+        parking.update(place({a: 300, b: 0}), false, true);
+        expect([...parking.parked.value]).toEqual(["b"]);
+        parking.update(place({a: 200, b: 100}), false, true);
         expect(parking.parked.value.size).toBe(0);
     });
 
     it("预览中拖到零：不停放，落账才停放；拖回来内容不闪", () => {
         const parking = useLeafParking();
-        parking.update(place({a: 300, b: 300}), false);
-        parking.update(place({a: 300, b: 0}), true);
+        parking.update(place({a: 300, b: 300}), false, true);
+        parking.update(place({a: 300, b: 0}), true, true);
         expect(parking.parked.value.size).toBe(0);
-        parking.update(place({a: 300, b: 0}), false);
+        parking.update(place({a: 300, b: 0}), false, true);
         expect([...parking.parked.value]).toEqual(["b"]);
     });
 
     it("已停放的叶在预览中从零拉出：内容在拖动中就解除停放", () => {
         const parking = useLeafParking();
-        parking.update(place({a: 300, b: 300}), false);
-        parking.update(place({a: 300, b: 0}), false);
+        parking.update(place({a: 300, b: 300}), false, true);
+        parking.update(place({a: 300, b: 0}), false, true);
         expect(parking.parked.value.size).toBe(1);
-        parking.update(place({a: 200, b: 100}), true);
+        parking.update(place({a: 200, b: 100}), true, true);
         expect(parking.parked.value.size).toBe(0);
     });
 
     it("叶关闭后清掉它的尺寸记录", () => {
         const parking = useLeafParking();
-        parking.update(place({a: 300, b: 300}), false);
-        parking.update(place({a: 600}), false);
+        parking.update(place({a: 300, b: 300}), false, true);
+        parking.update(place({a: 600}), false, true);
         const gone = place({a: 300, b: 0});
         expect(parking.contentSize(leafOf(gone, "b")).width).toBe(0);
     });

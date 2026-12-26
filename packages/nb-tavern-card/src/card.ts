@@ -3,13 +3,15 @@
  * 交回归一并清洗过的卡、报告或失败码；同一份字节两次得到相同的结果。报告只给码与数据，文字由界面写。
  */
 
-import {cleanText, plainName} from "./clean";
+import {cleanText, openingTitle, plainName} from "./clean";
 import type {Removed, RemovedGroup} from "./clean";
-import {readFrontend} from "./frontend";
+import {readFrontend, splitPages} from "./frontend";
 import type {CardFrontendManifest} from "./frontend";
 import {CARD_LIMITS} from "./limits";
 import type {CardLimits} from "./limits";
 import type {LoreEntry, LoreLogic} from "./lore";
+import {readRegexScripts} from "./regex";
+import type {CardRegexScript} from "./regex";
 import {isInitialValues, readVariables} from "./variables";
 import type {CardVariable} from "./variables";
 import {isPng, readCardChunks} from "./png";
@@ -42,6 +44,8 @@ export interface TavernCard {
     readonly variables?: readonly CardVariable[];
     /** 卡带来的网页，已经去掉外网的东西；没有的卡没有这一项。 */
     readonly frontend?: CardFrontendManifest;
+    /** 卡附带的正则，已换成这里的写法、没有执行过；没有的卡没有这一项。 */
+    readonly regexScripts?: readonly CardRegexScript[];
 }
 
 export interface RemovedSummary {
@@ -62,6 +66,8 @@ export interface CardReport {
     readonly disabledEntries: number;
     /** 触发词写成正则的条目名：正则不执行。 */
     readonly regexEntries: readonly string[];
+    /** 卡附带的正则里没有带进来的几条。 */
+    readonly regexSkipped: readonly string[];
     readonly unknownMacros: readonly string[];
     readonly unknownFields: readonly string[];
     readonly constantChars: number;
@@ -77,6 +83,7 @@ export type CardResult =
 type Json = Readonly<Record<string, unknown>>;
 
 const SAMPLES_MAX = 3;
+const PAGE_SAMPLE_MAX = 400;
 const LIST_MAX = 50;
 const KEYS_MAX = 100;
 
@@ -132,6 +139,14 @@ class Cleaner {
         entry.count += 1;
         if (entry.samples.length < SAMPLES_MAX && source.trim() !== "") entry.samples.push(source);
         this.#groups.set(group, entry);
+    }
+
+    /** 整页的网页另由沙箱运行（`readFrontend`），不留在开场的文字里；开场只有一张网页时，留下页面里读得到的字。 */
+    opening(source: string): string {
+        const {text: rest, pages} = splitPages(source, false);
+        if (pages.length === 0 || cleanText(rest, this.charName).text === "") return this.clean(source);
+        for (const page of pages) this.add("markup", page.slice(0, PAGE_SAMPLE_MAX));
+        return this.clean(rest);
     }
 
     clean(source: string): string {
@@ -230,11 +245,10 @@ function countList(value: unknown): number {
     return Array.isArray(value) ? value.length : isObject(value) ? Object.keys(value).length : 0;
 }
 
-/** 卡里附带的正则与脚本：只数条数、记名字，内容不看也不执行。 */
+/** 卡里附带的脚本：只数条数、记名字，内容不看也不执行。 */
 function readExtensions(data: Json, cleaner: Cleaner): void {
     const extensions = isObject(data["extensions"]) ? data["extensions"] : {};
     const named = (item: unknown, fallback: string): string => (isObject(item) ? plainName(text(item["scriptName"]) || text(item["name"])) || fallback : fallback);
-    if (Array.isArray(extensions["regex_scripts"])) for (const item of extensions["regex_scripts"]) cleaner.add("markup", named(item, "regex_scripts"));
     for (const key of ["TavernHelper_scripts", "tavern_helper"]) {
         const value = extensions[key];
         const scripts = isObject(value) && "scripts" in value ? value["scripts"] : value;
@@ -248,12 +262,13 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
     const cleaner = new Cleaner(name);
     const book = spec === "world-book" ? data : isObject(data["character_book"]) ? data["character_book"] : {};
     const greetings = spec === "world-book" ? [] : [text(data["first_mes"]), ...strings(data["alternate_greetings"])].filter((item) => item.trim() !== "");
-    const openings = greetings.map((item) => cleaner.clean(item));
+    const openings = greetings.map((item) => cleaner.opening(item));
     const kept = openings.filter((item) => item !== "");
     const lore = readEntries(book["entries"], cleaner);
     if (spec !== "world-book") readExtensions(data, cleaner);
     const field = (key: string): string => (spec === "world-book" ? "" : cleaner.clean(text(data[key])));
     const frontend = spec === "world-book" ? null : readFrontend(data);
+    const regex = readRegexScripts(spec !== "world-book" && isObject(data["extensions"]) ? data["extensions"]["regex_scripts"] : undefined, name);
     const card: TavernCard = {
         format,
         spec,
@@ -262,7 +277,7 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
         description: field("description"),
         personality: field("personality"),
         scenario: field("scenario"),
-        openings: kept.map((item) => ({title: plainName(item.split("\n").find((line) => line.trim() !== "") ?? "", 24), text: item})),
+        openings: kept.map((item) => ({title: openingTitle(item), text: item})),
         examples: field("mes_example"),
         instructions: [field("system_prompt"), field("post_history_instructions")].filter((item) => item !== "").join("\n\n"),
         creatorNotes: field("creator_notes"),
@@ -272,18 +287,20 @@ function normalize(data: Json, spec: CardSpec, format: "png" | "json", fallbackN
         entries: lore.entries,
         variables: readVariables(data, book),
         ...(frontend === null ? {} : {frontend}),
+        ...(regex.rules.length === 0 ? {} : {regexScripts: regex.rules}),
     };
     const placeholders = openings.length - kept.length;
     const removed = cleaner.summary();
     const constantChars = lore.entries.filter((entry) => entry.constant && entry.enabled).reduce((sum, entry) => sum + entry.text.length, 0);
     const report: CardReport = {
-        verdict: cleaner.count("scripts") > 0 || cleaner.count("variables") > 0 || placeholders > 0 ? "heavy" : cleaner.count("markup") > 0 ? "light" : "text",
+        verdict: cleaner.count("scripts") > 0 || cleaner.count("variables") > 0 || placeholders > 0 ? "heavy" : cleaner.count("markup") > 0 || regex.skipped.length > 0 ? "light" : "text",
         removed,
         sample: cleaner.sample,
         emptyOpenings: placeholders,
         emptyEntries: lore.empty,
         disabledEntries: lore.disabled,
         regexEntries: lore.regex.slice(0, LIST_MAX),
+        regexSkipped: regex.skipped.slice(0, LIST_MAX),
         unknownMacros: [...cleaner.unknownMacros],
         unknownFields: spec === "world-book" ? [] : Object.keys(data).filter((key) => !KNOWN_FIELDS.has(key)).map((key) => plainName(key)).slice(0, LIST_MAX),
         constantChars,

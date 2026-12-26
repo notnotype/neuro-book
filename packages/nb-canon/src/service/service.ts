@@ -32,7 +32,7 @@ import {appendReduction, loadReductions} from "../node/cache";
 import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
 import {editEntries, previewEntries, type EntryEditResult, type EntryEdits} from "../world/entry-edits";
-import {fieldEntryTargets, marksIn} from "../world/references";
+import {fieldEntryTargets, marksIn, referencesOf, type ReferenceContext} from "../world/references";
 import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
@@ -133,7 +133,7 @@ export class WorldFormatOutdatedError extends Error {
  * - `passive`：照常或什么也不做（`status` 带状态与详情；宿主通知章序、正文与登记变了时不发修订、不读文件；停止与订阅照常）。
  */
 export const OUTDATED_STATE_METHODS = {
-    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "timeline", "previewWhen", "timeRepairs", "previewTime", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
+    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "timeline", "previewWhen", "timeRepairs", "previewTime", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers", "usage"],
     writes: {sync: ["preview", "previewEntries", "previewEdit"], async: ["publish", "editInPlace", "recordDelta", "recordNote", "editEntries", "revert"]},
     codes: ["outcome", "acquireExclusive"],
     passive: ["world", "outdated", "status", "subscribe", "closeView", "denyView", "auditView", "registerDiagnostics", "reportDataVersion", "externalChanged", "textChanged", "setChapters", "setTime", "setRegistries", "renewExclusive", "releaseExclusive", "breakExclusive", "idle", "stop"],
@@ -1702,6 +1702,31 @@ export class WorldService {
             total: found.length,
             ...(page.next === undefined ? {} : {cursor: page.next}),
         };
+    }
+
+    /**
+     * 一个条目现在被用在多少处（project.md 的 `usage`）：删除之前给作者看影响面。不看读取位置：删除对每个位置都生效。
+     * 字段、马甲、标注里的引用按发布时列引用的同一个规则（`referencesOf`）；主文字不在那份规则里，按标签属性里写着的 id 找。
+     * 一个条目、一条变更里引用几次都只算一处；下级条目单独算，不再算进引用。
+     */
+    usage(entry: string) {
+        const world = this.#world;
+        const target = world.data.entries.get(entry);
+        if (target === undefined || target.deleted === true) return "not-found" as const;
+        const {options, data} = world;
+        const context: ReferenceContext = {registry: options.registry, marks: options.marks ?? EMPTY_MARK_REGISTRY, records: options.records ?? EMPTY_RECORD_REGISTRY, tags: options.tags ?? null, entry: (id) => data.entries.get(id)};
+        const points = (kind: "entry" | "change", value: unknown): boolean => referencesOf(kind, value, context).some((reference) => reference.path !== "parent" && reference.target.kind === "entry" && reference.target.id === entry);
+        const written = `"${entry}"`;
+        let children = 0;
+        let entries = 0;
+        let changes = 0;
+        for (const other of data.entries.values()) {
+            if (other.deleted === true || other.id === entry) continue;
+            if (other.parent === entry) children += 1;
+            if (points("entry", other) || other.init.text.some((block) => block.source.includes(written))) entries += 1;
+        }
+        for (const change of data.changes.values()) if (change.status === "active" && points("change", change)) changes += 1;
+        return {...this.#stampOf(world), children, entries, changes};
     }
 
     /**

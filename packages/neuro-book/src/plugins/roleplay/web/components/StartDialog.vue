@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {Field, FloatingWindow, Input, Textarea} from "@notnotype/nb-ui/components";
+import {fillUser} from "@notnotype/nb-tavern-card";
 import {computed, ref, useId} from "vue";
 
 import {NAME_MAX, PLAYER_NOTE_MAX} from "../../shared/contracts";
@@ -17,6 +18,8 @@ const defaultName = computed(() => text("start.defaultName", {count: props.count
 const name = ref("");
 const player = ref("");
 const note = ref("");
+/** 预览里指玩家的占位换成现在填的名字，和开局以后一样。 */
+const shown = (value: string): string => fillUser(value, player.value.trim() || text("start.defaultPlayer"));
 const opening = ref<number | null>(props.detail.openings.length > 0 ? 0 : null);
 
 function confirm(): void {
@@ -50,8 +53,8 @@ function confirm(): void {
                 <legend>{{ text("start.opening") }}</legend>
                 <label v-for="(item, index) in [...detail.openings, null]" :key="index" class="rp-start__opening" :class="{'is-on': opening === (item === null ? null : index)}">
                     <input v-model="opening" type="radio" class="rp-start__radio" :name="group" :value="item === null ? null : index" :data-rp-opening="item === null ? 'blank' : index">
-                    <span class="rp-start__opening-title">{{ item === null ? text("start.blank") : item.title || text("start.openingLabel", {count: index + 1}) }}</span>
-                    <span v-if="item !== null" class="rp-start__opening-text">{{ item.text }}</span>
+                    <span class="rp-start__opening-title">{{ item === null ? text("start.blank") : shown(item.title) || text("start.openingLabel", {count: index + 1}) }}</span>
+                    <span v-if="item !== null" class="rp-start__opening-text">{{ shown(item.text) }}</span>
                 </label>
             </fieldset>
             <button type="submit" hidden />

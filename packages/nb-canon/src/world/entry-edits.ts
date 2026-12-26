@@ -603,6 +603,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (!op.id.startsWith("tmp:")) return problem(index, "type-mismatch", "a new entry needs a tmp: id");
                 // 同一个临时 id 建两次时，后一项会盖掉前一项、整批照样发布（只落下一个条目）：拒收。
                 if (draft.created.has(op.id)) return problem(index, "id-taken", `an earlier operation in this batch already creates ${op.id}`);
+                if (op.entry.name.trim() === "") return problem(index, "name-empty", "an entry needs a name");
                 const types = (op.entry.components ?? []).map((component) => component.type);
                 const repeated = types.find((type, at) => types.indexOf(type) !== at);
                 // 同一类型列两次写的是同一个命名空间，后一份的初值盖掉前一份。
@@ -630,6 +631,11 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 } else {
                     if (op.read !== undefined && !sameRead(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
                     next = op.value;
+                }
+                // 名字是找到、认出一个条目的唯一凭据：空的、只有空白的在树、标签与引用里都是一片空白，点也点不准。
+                if (op.at.path === "entry.name" && typeof next === "string") {
+                    next = next.trim();
+                    if (next === "") return problem(index, "name-empty", "an entry needs a name");
                 }
                 const routed = routeSet(world, draft, position, intent, index, op.at, value, next);
                 if (isFailure(routed)) return routed;

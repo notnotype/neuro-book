@@ -121,7 +121,8 @@
         "unexpected": "没有完成，请再试一次",
         "dropInto": "移到 {{name}}",
         "dropBefore": "放在 {{name}} 前面",
-        "dropAfter": "放在 {{name}} 后面"
+        "dropAfter": "放在 {{name}} 后面",
+        "versions": "版本历史"
     },
     "entries": {
         "label": "条目树",
@@ -356,6 +357,11 @@
             "card": "用户",
             "agent": "AI",
             "raw": "原始"
+        },
+        "usage": {
+            "changes": "{{count}} 处剧情写到它",
+            "entries": "{{count}} 个条目引用它",
+            "children": "下面还有 {{count}} 个条目"
         }
     },
     "position": {
@@ -469,7 +475,8 @@
         "accumulated": "这个数是几笔累出来的：改其中一笔，或者记一笔",
         "labelTaken": "这个模块里已经有同名的一项，换个名字，或者用已有的那一项",
         "idTaken": "这个名字以前用过、还占着，换个名字",
-        "fieldReferenced": "上限指向的那一项不在这个条目上，先加上或恢复它"
+        "fieldReferenced": "上限指向的那一项不在这个条目上，先加上或恢复它",
+        "nameEmpty": "名字不能是空的"
     },
     "edit": {
         "button": "改",
@@ -1477,5 +1484,12 @@
             "order": "时间会和先后对不上",
             "fork": "倒回的时间会对不上"
         }
+    },
+    "sameName": {
+        "hint": "{{kind}}里已经有“{{name}}”",
+        "hintPlain": "已经有一个“{{name}}”",
+        "open": "打开它",
+        "createAnyway": "仍然新建",
+        "saveAnyway": "仍然改名"
     }
 }

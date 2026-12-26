@@ -259,10 +259,16 @@ export const editorBrowserPlugin: PluginDefinition = {
             }
 
             // 这部作品第一次在本窗口打开：编辑器区建好后打开声明 `openOnFirstVisit` 的页面，交付晚到的等它交付（输出 33）。
-            // 继续写作带来的不算第一次：用户要的是那个文件。
+            // 继续写作带来的不算第一次：用户要的是那个文件。打开时停在有首页的场景（建书台选了“先逛设定”）也不开：用户要看的是图鉴墙。
+            // 按第一次判断的结果算，之后换场景不再冒出欢迎页。
             if (request === null) {
                 const opened = new Set<string>();
-                const stopFirst = watch(() => (session.firstVisit.value && session.area.value !== null ? pages.firstVisitPages() : []), (ids) => {
+                let atHome: boolean | null = null;
+                const stopFirst = watch(() => {
+                    if (!session.firstVisit.value || session.area.value === null) return [];
+                    atHome ??= panels.sceneHasHome.value;
+                    return atHome === false ? pages.firstVisitPages() : [];
+                }, (ids) => {
                     for (const id of ids) {
                         if (opened.has(id)) continue;
                         opened.add(id);

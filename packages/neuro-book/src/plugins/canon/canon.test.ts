@@ -278,6 +278,8 @@ describe("canon.project：世界服务在项目子进程里", () => {
         expect(await author.canon.call("findEntries", {query: "星", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("entries", {view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("referrers", {entry: group, via: "character.所属", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
+        expect(await author.canon.call("usage", {entry: group})).toMatchObject({ok: true, value: {children: 1, entries: 1}});
+        expect(await author.canon.call("usage", {entry: group, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("previewEntries", {input, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("editEntries", {input: {...input, requestId: "batch-4"}, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
 

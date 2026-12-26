@@ -8,15 +8,22 @@
  */
 
 import type {ChangeEntry as LedgerEntry, OperationLogEntry, RevertStep, WorkspaceHistory} from "@notnotype/nb-history";
-import {operationPath} from "@notnotype/nb-history";
+import {afterStateHash, beforeStateHash, operationPath} from "@notnotype/nb-history";
+import {countWords} from "@notnotype/nb-markdown-core";
+import type {DialectTable} from "@notnotype/nb-markdown-core";
 
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
-import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, RevertResult} from "../shared/contracts";
+import {MAX_VERSIONS} from "../shared/contracts";
+import type {ChangeEntry, ChangeGroup, ChangeSelector, ChangeSource, Changes, FileRevertResult, FileVersion, FileVersions, RevertResult, VersionRef} from "../shared/contracts";
 
 const COMMIT_ATTEMPTS = 3;
 /** 找最近一次 AI 改动时往回看多少条：再早的不是作者此刻想撤的那一次。 */
 const TIMELINE_LIMIT = 200;
+/** 列版本时往回看多少条改动：连着的保存合并后才是列出来的版本。 */
+const VERSION_ENTRIES = 2000;
+/** 作者连着保存、间隔不超过这么久的合成一个版本（留最后那次）：自动保存几秒一次，逐次列出来找不到东西。 */
+const SAVE_RUN_MS = 10 * 60_000;
 /** Files 合同里分组标题的上限（`GroupSchema` 的 `title`）。 */
 const GROUP_TITLE_MAX = 200;
 
@@ -69,6 +76,21 @@ export function groupChanges(entries: ReadonlyArray<LedgerEntry>): ChangeGroup[]
     return groups.map((group) => ({...group, reverted: group.entries.every((entry) => entry.reverted)}));
 }
 
+type VersionText = {readonly ok: true; readonly text: string} | {readonly ok: false; readonly code: "not-found" | "content-missing"};
+type RestoreResult = {readonly ok: true; readonly status: "restored" | "unchanged"} | {readonly ok: false; readonly code: "not-found" | "content-missing"} | {readonly ok: false; readonly code: "conflict"} | {readonly ok: false; readonly code: "failed"; readonly reason: string};
+
+const plainSave = (source: ChangeSource): boolean => source.kind === "user" && source.restore !== true;
+
+/** 版本按文本列出与对照：不是 UTF-8 的（图片）当没有。BOM 留着，恢复要逐字节相同。 */
+function textOf(bytes: Uint8Array | null): string | null {
+    if (bytes === null) return null;
+    try {
+        return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes);
+    } catch {
+        return null;
+    }
+}
+
 export type RevertFailure = {readonly ok: false; readonly code: "not-found"; readonly ids: number[]};
 
 /** 一个项目实例里的撤回：逐个执行（输出 13）。 */
@@ -104,6 +126,78 @@ export class Reverter {
             if (group?.entries.some((entry) => own.has(entry.id) && !entry.reverted) === true) return {available: true, groups: [group]};
         }
         return {available: true, groups: []};
+    }
+
+    /**
+     * 这份文件的版本，新的在前。改名之前的也在（时间线跟着改名走）。内容没存的、删除之后的、与上一版内容相同的不列。
+     * 磁盘上现在的正文与几版都相同时（恢复回早先的一版），只有最新的那一版算“现在”。
+     */
+    async versions(path: string, dialects: DialectTable): Promise<FileVersions> {
+        const timeline = await this.#history.timeline(path, {followRenames: true, limit: VERSION_ENTRIES});
+        const read = await this.#files.read(address(path));
+        const now = read.ok ? read.value.baseline.hash : null;
+        const kept: Array<{ref: VersionRef; hash: string; at: string; source: ChangeSource}> = [];
+        const first = timeline[0];
+        const original = first === undefined ? null : beforeStateHash(first.entry.operation);
+        if (first !== undefined && original !== null && first.bodyAvailable.before) {
+            kept.push({ref: {entry: first.entry.id, side: "before"}, hash: original, at: first.entry.occurredAt, source: {kind: "external"}});
+        }
+        for (const {entry, bodyAvailable} of timeline) {
+            const hash = afterStateHash(entry.operation);
+            const previous = kept.at(-1);
+            if (hash === null || !bodyAvailable.after || previous?.hash === hash) continue;
+            const source = sourceOf(entry);
+            const version = {ref: {entry: entry.id, side: "after" as const}, hash, at: entry.occurredAt, source};
+            if (previous !== undefined && previous.ref.side === "after" && plainSave(previous.source) && plainSave(source) && Date.parse(entry.occurredAt) - Date.parse(previous.at) <= SAVE_RUN_MS) kept[kept.length - 1] = version;
+            else kept.push(version);
+        }
+        const versions: FileVersion[] = [];
+        for (const item of kept.toReversed()) {
+            if (versions.length === MAX_VERSIONS) break;
+            const text = textOf(await this.#history.snapshotBody(item.hash));
+            if (text !== null) versions.push({ref: item.ref, at: item.at, source: item.source, words: countWords(text, dialects), current: item.hash === now && !versions.some((version) => version.current)});
+        }
+        return {available: true, versions};
+    }
+
+    /** 一个版本的全文。条目不是这份文件（含改名之前）的时为 `not-found`：路径与条目都来自窗口，不能拿一份文件的条目读另一份。 */
+    async version(path: string, ref: VersionRef): Promise<VersionText> {
+        const timeline = await this.#history.timeline(path, {followRenames: true});
+        const found = timeline.find((item) => item.entry.id === ref.entry);
+        if (found === undefined) return {ok: false, code: "not-found"};
+        const hash = ref.side === "after" ? afterStateHash(found.entry.operation) : beforeStateHash(found.entry.operation);
+        const text = hash === null ? null : textOf(await this.#history.snapshotBody(hash));
+        return text === null ? {ok: false, code: "content-missing"} : {ok: true, text};
+    }
+
+    /** 磁盘上现在的正文，对照时的另一侧。 */
+    async current(path: string): Promise<VersionText> {
+        const read = await this.#files.read(address(path));
+        if (!read.ok) return {ok: false, code: read.code === "not-found" ? "not-found" : "content-missing"};
+        const text = textOf(read.value.bytes);
+        return text === null ? {ok: false, code: "content-missing"} : {ok: true, text};
+    }
+
+    /** 把文件改回一个版本；与撤回排在同一条队里（输出 13）。 */
+    restore(path: string, ref: VersionRef): Promise<RestoreResult> {
+        const run = this.#queue.then(() => this.#restore(path, ref));
+        this.#queue = run.catch(() => undefined);
+        return run;
+    }
+
+    async #restore(path: string, ref: VersionRef): Promise<RestoreResult> {
+        const wanted = await this.version(path, ref);
+        if (!wanted.ok) return wanted;
+        // 恢复是作者看过对照后明确要的整份替换，不做合并；提交时撞上别处的写入就重读一遍再写，被替下的那一版已经记在账上。
+        for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt += 1) {
+            const read = await this.#files.read(address(path));
+            if (!read.ok && read.code !== "not-found") return {ok: false, code: "failed", reason: read.code};
+            if (read.ok && textOf(read.value.bytes) === wanted.text) return {ok: true, status: "unchanged"};
+            const written = await this.#files.write(address(path), wanted.text, {expect: read.ok ? read.value.baseline : "absent", createParents: true, as: {restore: true}});
+            if (written.ok) return {ok: true, status: "restored"};
+            if (written.code !== "conflict") return {ok: false, code: "failed", reason: written.code};
+        }
+        return {ok: false, code: "conflict"};
     }
 
     /** 撤回这些条目；排在前一个撤回之后。交回的 Promise 在这次撤回（含提交）结束时完成，宿主停止时等它。 */

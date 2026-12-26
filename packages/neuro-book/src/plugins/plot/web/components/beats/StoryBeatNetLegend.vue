@@ -7,6 +7,7 @@
 import {computed} from "vue";
 
 import {Button} from "@notnotype/nb-ui/components";
+import {bt} from "../../beats/beat-text";
 
 export interface LegendTag {
     readonly id: string;
@@ -22,109 +23,109 @@ const emit = defineEmits<{(event: "tag", id: string): void}>();
 const sampleHue = computed(() => props.tags[0]?.hue ?? "var(--text-muted)");
 
 /** 看：找、走、跳。 */
-const KEYS: readonly {readonly keys: readonly string[]; readonly what: string}[] = [
-    {keys: ["Ctrl F", "/"], what: "查找"},
-    {keys: ["回车", "Shift 回车"], what: "查找框里：结果的下一条、上一条"},
-    {keys: ["F8", "Shift F8"], what: "检查里下一处、上一处"},
-    {keys: ["← →"], what: "走到前因、后果（纵排是 ↑ ↓）"},
-    {keys: ["↑ ↓"], what: "同一列里上一拍、下一拍"},
-    {keys: ["Shift ← →"], what: "几条前因（后果）里挑一条"},
-    {keys: ["Shift 点"], what: "两拍之间的因果链"},
-    {keys: ["Alt ←", "Alt →"], what: "返回、前进"},
-    {keys: ["F6"], what: "在顶栏、查找、画布、侧栏、全书轨之间换"},
-    {keys: ["← →"], what: "全书轨上一屏一屏走（Shift 一成，Home、End 到头）"},
-    {keys: ["Shift 2"], what: "放下选中的这几拍"},
-    {keys: ["Shift 0"], what: "回到 100%"},
-    {keys: ["Esc"], what: "取消选中、收起因果链"},
-    {keys: ["?"], what: "打开这里"},
-];
+const KEYS = computed<readonly {readonly keys: readonly string[]; readonly what: string}[]>(() => [
+    {keys: ["Ctrl F", "/"], what: bt("find")},
+    {keys: [bt("enter"), bt("shiftEnter")], what: bt("inTheFindBoxNextOr")},
+    {keys: ["F8", "Shift F8"], what: bt("nextOrPreviousCheck")},
+    {keys: ["← →"], what: bt("goToTheCauseOrEffect")},
+    {keys: ["↑ ↓"], what: bt("previousOrNextBeatInThe")},
+    {keys: ["Shift ← →"], what: bt("pickAmongSeveralCausesEffects")},
+    {keys: [bt("shiftClick")], what: bt("theCausalChainBetweenTwoBeats")},
+    {keys: ["Alt ←", "Alt →"], what: bt("backForward")},
+    {keys: ["F6"], what: bt("switchBetweenToolbarFindCanvasSide")},
+    {keys: ["← →"], what: bt("pageAlongTheBookTrackShift")},
+    {keys: ["Shift 2"], what: bt("fitTheSelectedBeats")},
+    {keys: ["Shift 0"], what: bt("backTo100")},
+    {keys: ["Esc"], what: bt("clearSelectionCloseTheCausalChain")},
+    {keys: ["?"], what: bt("openThis")},
+]);
 
 /** 改（第八段）：建拍、接因果、改字、删、撤销。都对着选中的那一拍。 */
-const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: string}[] = [
-    {keys: ["Tab", "Shift Tab"], what: "建后果、建前因"},
-    {keys: ["回车"], what: "再建一拍，和它同一个前因"},
-    {keys: ["Ctrl 回车"], what: "建后果，另起一场"},
-    {keys: ["双击空白"], what: "在这里建一拍"},
-    {keys: ["回车", "Esc"], what: "打字时：好了、不要了（Tab 接着建）"},
-    {keys: ["L", "Shift L"], what: "接前因、接后果（打字挑一拍）"},
-    {keys: ["拖小圆点"], what: "拖到另一拍：接成它的前因"},
-    {keys: ["F2"], what: "改一句话"},
-    {keys: ["Delete"], what: "删掉这一拍"},
-    {keys: ["右键"], what: "一拍、一条线的菜单"},
-    {keys: ["Ctrl Z", "Ctrl Shift Z"], what: "撤销、重做（视野回到改的地方）"},
-];
+const EDIT_KEYS = computed<readonly {readonly keys: readonly string[]; readonly what: string}[]>(() => [
+    {keys: ["Tab", "Shift Tab"], what: bt("newEffectNewCause")},
+    {keys: [bt("enter")], what: bt("newBeatWithTheSameCause")},
+    {keys: [bt("ctrlEnter")], what: bt("newEffectInANewScene")},
+    {keys: [bt("doubleClickEmptySpace")], what: bt("createABeatHere")},
+    {keys: [bt("enter"), "Esc"], what: bt("whileTypingDoneDiscardTabTo")},
+    {keys: ["L", "Shift L"], what: bt("connectCauseOrEffectTypeTo")},
+    {keys: [bt("dragTheSmallDot")], what: bt("dragToAnotherBeatToMake")},
+    {keys: ["F2"], what: bt("editSentence")},
+    {keys: ["Delete"], what: bt("deleteThisBeat")},
+    {keys: [bt("rightClick")], what: bt("menuForABeatOrLine")},
+    {keys: ["Ctrl Z", "Ctrl Shift Z"], what: bt("undoRedoTheViewReturnsTo")},
+]);
 </script>
 
 <template>
     <div class="bnl" data-bn-legend>
         <section class="bnl-sec">
-            <h4 class="bnl-h">圆点：标签</h4>
+            <h4 class="bnl-h">{{ bt("dotsTags") }}</h4>
             <ul class="bnl-tags">
                 <li v-for="t in props.tags" :key="t.id">
-                    <Button size="sm" variant="ghost" block class="bnl-tag" :title="`按「${t.name}」找`" :data-legend-tag="t.id" @click="emit('tag', t.id)">
+                    <Button size="sm" variant="ghost" block class="bnl-tag" :title="bt('findBy', {name: t.name})" :data-legend-tag="t.id" @click="emit('tag', t.id)">
                         <span class="bnl-dot" :style="{background: t.hue}" aria-hidden="true" />
                         <span class="bnl-tag-name">{{ t.name }}</span>
-                        <span class="bnl-num">{{ t.count }} 拍</span>
+                        <span class="bnl-num">{{ bt("beats", {count: t.count}) }}</span>
                     </Button>
                 </li>
             </ul>
         </section>
 
         <section class="bnl-sec">
-            <h4 class="bnl-h">一拍的样子</h4>
+            <h4 class="bnl-h">{{ bt("whatABeatLooksLike") }}</h4>
             <div class="bnl-rows" :style="{'--bnl-sample-hue': sampleHue}">
-                <div class="bnl-row is-written"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">已写</span><span class="bnl-row-meta">小字不写</span></div>
-                <div class="bnl-row is-unwritten"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">未写</span><span class="bnl-row-meta">浅灰底</span></div>
-                <div class="bnl-row is-idea"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">设想</span><span class="bnl-row-meta">字也淡</span></div>
-                <div class="bnl-row is-unplaced"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">没排先后</span><span class="bnl-row-meta">虚线框</span></div>
+                <div class="bnl-row is-written"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("written") }}</span><span class="bnl-row-meta">{{ bt("smallTextHidden") }}</span></div>
+                <div class="bnl-row is-unwritten"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("unwritten") }}</span><span class="bnl-row-meta">{{ bt("lightGrayFill") }}</span></div>
+                <div class="bnl-row is-idea"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("idea") }}</span><span class="bnl-row-meta">{{ bt("textIsLighterToo") }}</span></div>
+                <div class="bnl-row is-unplaced"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("noOrder") }}</span><span class="bnl-row-meta">{{ bt("dashedFrame") }}</span></div>
                 <div class="bnl-block" data-legend-linked>
-                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">场里上一拍</span><span class="bnl-link" aria-hidden="true" /></div>
-                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">这一拍</span><span class="bnl-row-meta">小箭头：上一拍是前因</span></div>
+                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("previousBeatInScene") }}</span><span class="bnl-link" aria-hidden="true" /></div>
+                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">{{ bt("thisBeat") }}</span><span class="bnl-row-meta">{{ bt("smallArrowThePreviousBeatIs") }}</span></div>
                 </div>
             </div>
         </section>
 
         <section class="bnl-sec">
-            <h4 class="bnl-h">线</h4>
+            <h4 class="bnl-h">{{ bt("lines") }}</h4>
             <ul class="bnl-lines">
-                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow" /></svg>前因（点了跳到另一头）</li>
-                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line is-lit" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow is-lit" /></svg>选中那一拍的前因后果</li>
-                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><rect x="1" y="2" width="16" height="8" rx="2" class="bnl-refbox" /><path d="M18 6 H40" class="bnl-line is-conn" /></svg>远处的、别的世界线的、回溯</li>
-                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line is-via" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow" /></svg>经过藏起来的几拍</li>
-                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M8 1 H16 V11 H8" class="bnl-line" /><rect x="0" y="0" width="7" height="12" class="bnl-blockedge" /></svg>场里隔着几拍的前因</li>
+                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow" /></svg>{{ bt("causeClickToJumpToThe") }}</li>
+                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line is-lit" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow is-lit" /></svg>{{ bt("causesAndEffectsOfTheSelected") }}</li>
+                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><rect x="1" y="2" width="16" height="8" rx="2" class="bnl-refbox" /><path d="M18 6 H40" class="bnl-line is-conn" /></svg>{{ bt("farAwayOnAnotherWorldLine") }}</li>
+                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6 H38" class="bnl-line is-via" /><path d="M36 2.5 L42 6 L36 9.5 z" class="bnl-arrow" /></svg>{{ bt("passesThroughHiddenBeats") }}</li>
+                <li><svg class="bnl-svg" viewBox="0 0 44 12" aria-hidden="true"><path d="M8 1 H16 V11 H8" class="bnl-line" /><rect x="0" y="0" width="7" height="12" class="bnl-blockedge" /></svg>{{ bt("aCauseAFewBeatsEarlier") }}</li>
             </ul>
         </section>
 
         <section class="bnl-sec">
-            <h4 class="bnl-h">记号</h4>
+            <h4 class="bnl-h">{{ bt("marks") }}</h4>
             <ul class="bnl-marks">
-                <li><span class="i-lucide-flag bnl-mark" aria-hidden="true" />开端</li>
-                <li><span class="i-lucide-triangle-alert bnl-mark is-warn" aria-hidden="true" />有问题（点了看检查）</li>
-                <li><span class="bnl-layer"><span class="i-lucide-arrow-up bnl-layer-ico" aria-hidden="true" />2</span>上游第 2 层</li>
-                <li><span class="bnl-why"><span class="i-lucide-quote bnl-why-ico" aria-hidden="true" /></span>有“为什么”（悬停那条线看）</li>
-                <li><span class="bnl-hit" />查找命中</li>
-                <li><span class="bnl-hit is-maybe" />可能在这段时间里</li>
+                <li><span class="i-lucide-flag bnl-mark" aria-hidden="true" />{{ bt("opening") }}</li>
+                <li><span class="i-lucide-triangle-alert bnl-mark is-warn" aria-hidden="true" />{{ bt("hasAProblemClickToSee") }}</li>
+                <li><span class="bnl-layer"><span class="i-lucide-arrow-up bnl-layer-ico" aria-hidden="true" />2</span>{{ bt("upstreamLevel2") }}</li>
+                <li><span class="bnl-why"><span class="i-lucide-quote bnl-why-ico" aria-hidden="true" /></span>{{ bt("hasAReasonHoverTheLine") }}</li>
+                <li><span class="bnl-hit" />{{ bt("searchMatch") }}</li>
+                <li><span class="bnl-hit is-maybe" />{{ bt("mayBeInThisTime") }}</li>
             </ul>
         </section>
 
         <!-- 全书轨上的东西：和 StoryBeatNetRail 同一套画法 -->
         <section class="bnl-sec">
-            <h4 class="bnl-h">全书轨</h4>
+            <h4 class="bnl-h">{{ bt("bookTrack") }}</h4>
             <ul class="bnl-marks is-rail">
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M0 12 L4 9 L8 10 L12 4 L16 6 L20 9 L26 10 L26 12 Z" class="bnl-rail-density" /></svg>疏密</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="7" y="0.75" width="12" height="10.5" rx="2" class="bnl-rail-window" /></svg>视野（上面写这一段的时间）</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="12" y="2" width="2" height="10" class="bnl-rail-sel" /><circle cx="13" cy="2" r="2.5" class="bnl-rail-sel" /></svg>选中的这一拍</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="7" y="3" width="1.5" height="9" class="bnl-rail-hit" /><rect x="12" y="3" width="1.5" height="9" class="bnl-rail-hit" /><rect x="17" y="1" width="3" height="11" class="bnl-rail-current" /></svg>查找命中，粗的是正走到的</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M13 3 L16 6 L13 9 L10 6 Z" class="bnl-rail-warn" /></svg>时间打架</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><circle cx="13" cy="6" r="2.4" class="bnl-rail-ring" /></svg>孤立的拍</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M10.6 3 L16 6 L10.6 9 Z" class="bnl-rail-warn" /></svg>写了没下文</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="10.5" y="3.5" width="5" height="5" class="bnl-rail-unplaced" /></svg>没排先后</li>
-                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M9 1 L17 1 L13 7 Z" class="bnl-rail-recent" /></svg>刚改过的拍</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M0 12 L4 9 L8 10 L12 4 L16 6 L20 9 L26 10 L26 12 Z" class="bnl-rail-density" /></svg>{{ bt("density") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="7" y="0.75" width="12" height="10.5" rx="2" class="bnl-rail-window" /></svg>{{ bt("theViewItsTimeIsWritten") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="12" y="2" width="2" height="10" class="bnl-rail-sel" /><circle cx="13" cy="2" r="2.5" class="bnl-rail-sel" /></svg>{{ bt("theSelectedBeat") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="7" y="3" width="1.5" height="9" class="bnl-rail-hit" /><rect x="12" y="3" width="1.5" height="9" class="bnl-rail-hit" /><rect x="17" y="1" width="3" height="11" class="bnl-rail-current" /></svg>{{ bt("searchMatchTheThickOneIs") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M13 3 L16 6 L13 9 L10 6 Z" class="bnl-rail-warn" /></svg>{{ bt("timeConflict") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><circle cx="13" cy="6" r="2.4" class="bnl-rail-ring" /></svg>{{ bt("isolatedBeat") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M10.6 3 L16 6 L10.6 9 Z" class="bnl-rail-warn" /></svg>{{ bt("writtenNothingFollows") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><rect x="10.5" y="3.5" width="5" height="5" class="bnl-rail-unplaced" /></svg>{{ bt("noOrder") }}</li>
+                <li><svg class="bnl-rail" viewBox="0 0 26 12" aria-hidden="true"><path d="M9 1 L17 1 L13 7 Z" class="bnl-rail-recent" /></svg>{{ bt("beatChangedJustNow") }}</li>
             </ul>
         </section>
 
         <section class="bnl-sec is-keys">
-            <h4 class="bnl-h">按键：看</h4>
+            <h4 class="bnl-h">{{ bt("keysLook") }}</h4>
             <dl class="bnl-keys">
                 <template v-for="k in KEYS" :key="k.what">
                     <dt class="bnl-keys-k">
@@ -133,7 +134,7 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
                     <dd class="bnl-keys-v">{{ k.what }}</dd>
                 </template>
             </dl>
-            <h4 class="bnl-h is-second">按键：改</h4>
+            <h4 class="bnl-h is-second">{{ bt("keysEdit") }}</h4>
             <dl class="bnl-keys" data-legend-edit-keys>
                 <template v-for="k in EDIT_KEYS" :key="k.what">
                     <dt class="bnl-keys-k">

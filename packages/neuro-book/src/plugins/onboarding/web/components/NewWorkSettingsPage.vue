@@ -2,13 +2,17 @@
 /** 设置窗口“作品”页里的“新作品”（同名 .md）：先用哪种工作台、AI 助手出来多少，右边一张小样照着变。 */
 import {computed} from "vue";
 
+import {Button} from "@notnotype/nb-ui/components";
+
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 import {shownIn} from "nbook/ui/settings/row-state";
+import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import {onboardingSettings} from "../../shared/contracts";
+import {useOnboardingText} from "../text";
 
 defineOptions({name: "NewWorkSettingsPage"});
 
@@ -17,6 +21,9 @@ const props = defineProps<{
     settings: SettingsService;
 }>();
 
+const emit = defineEmits<{(event: "guide"): void}>();
+
+const text = useOnboardingText();
 const mode = computed(() => shownIn(props.settings, onboardingSettings.defaultMode, props.context.layer.value));
 const assist = computed(() => shownIn(props.settings, onboardingSettings.aiAssist, props.context.layer.value));
 </script>
@@ -38,6 +45,11 @@ const assist = computed(() => shownIn(props.settings, onboardingSettings.aiAssis
                 </div>
             </div>
         </div>
+        <div class="new-work__guide">
+            <SettingsActionRow v-slot="action" :title="text('settingsRow.title')">
+                <Button size="sm" variant="secondary" :aria-describedby="action.describedby" data-open-onboarding @click="emit('guide')">{{ text("settingsRow.open") }}</Button>
+            </SettingsActionRow>
+        </div>
     </SettingsGroup>
 </template>
 
@@ -54,6 +66,11 @@ const assist = computed(() => shownIn(props.settings, onboardingSettings.aiAssis
 }
 
 .new-work__rows > * + * {
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.new-work__guide {
+    padding-inline: var(--space-6);
     border-top: var(--border-w) solid var(--divider);
 }
 

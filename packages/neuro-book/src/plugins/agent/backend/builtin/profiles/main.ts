@@ -27,13 +27,23 @@ const STARTERS = [
     {icon: "i-lucide-shield-check", text: "对当前章节进行一致性体检，排查时间线冲突、战力体系失衡、伏笔漏洞以及高频重复词。"},
 ];
 
+const DISPLAY: AgentProfileDeclaration["display"] = {
+    name: {"zh-CN": NAME, "en-US": "Writing assistant"},
+    description: {"zh-CN": DESCRIPTION, "en-US": "Writes long-form fiction with you: ideas, world, outline, prose, revisions and continuity."},
+    starters: [
+        {"zh-CN": STARTERS[0]!.text, "en-US": "Polish a description for me: an industrial steam city in a rainstorm, damp and cold, with the smell of metal, fog and tolling bells. Keep it restrained and bleak."},
+        {"zh-CN": STARTERS[1]!.text, "en-US": "Outline the climax of act three, a duel at the bell tower on a rainy night, with three rising reversals where two hidden threads come together."},
+        {"zh-CN": STARTERS[2]!.text, "en-US": "Check this chapter for continuity: clashing timelines, inconsistent power levels, foreshadowing that goes nowhere, and overused words."},
+    ],
+};
+
 /**
  * 内置的星璃表情包（builtin-profiles.md 输出 16、stickers.md 的内置来源）：槽 `stickers` 由标准布局的 `<Slot name="*">` 收进 system，
  * 不用在下面另摆。半身版与用户、插件的包要用户在 Profile 设置里加。
  */
 const STICKERS = {allowed: ["builtin.lyra"]};
 
-export const MAIN_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, tools: TOOLS, referencedExtensions: [AGENT_MODES_EXTENSION], icon: "i-lucide-feather", agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]}, skills: {allowed: "all"}, stickers: STICKERS, starters: STARTERS};
+export const MAIN_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, tools: TOOLS, referencedExtensions: [AGENT_MODES_EXTENSION], icon: "i-lucide-feather", agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]}, skills: {allowed: "all"}, stickers: STICKERS, starters: STARTERS, display: DISPLAY};
 
 const ROLE = `你是 NeuroBook 的写作助手，和作者一起写长篇小说：构思、设定、大纲、正文、修改、检查前后一致。
 写作之外的事也直接动手做：写代码、运行命令、读写这台电脑上的文件、排查问题、做开发和系统任务。

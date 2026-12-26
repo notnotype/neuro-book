@@ -76,7 +76,7 @@ describe("ShelfCards", () => {
         wrapper.unmount();
     });
 
-    it("空书架：三张待写的书（新建、体验样书、打开已有），点它们发 create、create-sample 与 add-existing；没有样书时只有两张", async () => {
+    it("空书架：三张待写的书（新建、体验样书、打开已有），点它们发 create、create-sample 与 add-existing，下面的“新手引导”发 guide；没有样书时只有两张", async () => {
         const wrapper = mountCards([], {sample: true});
         expect(wrapper.find("[role='listbox']").exists()).toBe(false);
         expect(wrapper.findAll(".shelf-ghost")).toHaveLength(3);
@@ -88,6 +88,8 @@ describe("ShelfCards", () => {
         expect(wrapper.emitted("create")).toHaveLength(1);
         expect(wrapper.emitted("create-sample")).toHaveLength(1);
         expect(wrapper.emitted("add-existing")).toHaveLength(1);
+        await wrapper.get("[data-shelf-guide]").trigger("click");
+        expect(wrapper.emitted("guide")).toHaveLength(1);
         await wrapper.setProps({sampleBusy: true});
         expect(wrapper.get("[data-shelf-sample]").attributes("disabled")).toBeDefined();
         await wrapper.setProps({sample: false, sampleBusy: false});

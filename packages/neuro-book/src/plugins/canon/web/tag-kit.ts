@@ -72,6 +72,7 @@ type Handle = ContributionHandle<TagViewDeclaration, TagViewImplementation>;
 export class TagViewRegistry {
     readonly #published = shallowRef<ReadonlyMap<string, Handle>>(new Map());
     readonly #loads = new WeakMap<Handle, ShallowRef<TagViewSlot>>();
+    readonly #settled = new WeakMap<Handle, Promise<void>>();
 
     receiver(): ContributionReceiver<TagViewDeclaration, TagViewImplementation> {
         return {
@@ -92,6 +93,20 @@ export class TagViewRegistry {
         return this.#published.value.get(id)?.declaration;
     }
 
+    /**
+     * 先把交来的界面都加载好：头一次打开条目页时整块卡直接画出来，不先占一块再换。加载过的不再加载；一个界面加载失败由画它的
+     * 地方说，这里照样完成。插件的界面可能一直不回来，最多等 `limitMs`。
+     */
+    async preload(limitMs = 1_500): Promise<void> {
+        for (const id of this.#published.value.keys()) this.view(id);
+        const loads = [...this.#published.value.values()].map((handle) => this.#settled.get(handle));
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([Promise.all(loads), new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, limitMs);
+        })]);
+        clearTimeout(timer);
+    }
+
     /** 响应式，在 computed 与渲染里读。第一次读到一个句柄时开始加载它的组件。 */
     view(id: string): TagViewSlot {
         const handle = this.#published.value.get(id);
@@ -101,14 +116,14 @@ export class TagViewRegistry {
             const loading = shallowRef<TagViewSlot>({status: "loading"});
             slot = loading;
             this.#loads.set(handle, loading);
-            void handle.implementation().load().then(
+            this.#settled.set(handle, handle.implementation().load().then(
                 (component) => {
                     loading.value = {status: "ready", component};
                 },
                 (error: unknown) => {
                     loading.value = {status: "failed", reason: error instanceof Error ? error.message : String(error)};
                 },
-            );
+            ));
         }
         return slot.value;
     }

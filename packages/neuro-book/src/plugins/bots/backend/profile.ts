@@ -41,7 +41,16 @@ export const COMPANION = agentProfile(COMPANION_PROFILE, {
     agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]},
     skills: {allowed: "all"},
     stickers: {allowed: ["builtin.lyra"]},
-    // bot 第一屏的“试试这些”（bots.md 输出 31）：只有中文，岗位文字不翻译。起手式不进提示词，所以不升 `VERSION`。
+    display: {
+        name: {"zh-CN": NAME, "en-US": "Lyra"},
+        description: {"zh-CN": DESCRIPTION, "en-US": "Lyra keeps you company while you write, looking things up and using tools along the way."},
+        starters: [
+            {"zh-CN": "今天过得怎么样？随便聊聊吧。", "en-US": "How was your day? Let's just chat."},
+            {"zh-CN": "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。", "en-US": "I'm writing a new book. Let me tell you about it, then ask me a few questions."},
+            {"zh-CN": "以后聊天时请记住：我写东西更喜欢克制、不啰嗦的文风。", "en-US": "Please remember for our chats: I prefer restrained, concise prose."},
+        ],
+    },
+    // bot 第一屏的“试试这些”（bots.md 输出 31）。起手式不进提示词，所以不升 `VERSION`。
     starters: [
         {icon: "i-lucide-message-circle", text: "今天过得怎么样？随便聊聊吧。"},
         {icon: "i-lucide-book-open", text: "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。"},

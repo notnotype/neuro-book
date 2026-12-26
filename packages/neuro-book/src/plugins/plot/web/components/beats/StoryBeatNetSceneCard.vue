@@ -18,6 +18,7 @@ import {SCENE_BLOCK} from "../../beats/story-beat-graph";
 import type {BeatActorNote} from "../../beats/actor-lens";
 import {layerMarkParts, type BeatLook} from "../../beats/story-beat-model";
 import KnowingMark from "../KnowingMark.vue";
+import {bt} from "../../beats/beat-text";
 
 export interface SceneBlockRow {
     readonly beatId: string;
@@ -83,14 +84,14 @@ const emit = defineEmits<{
     (event: "problem", beatId: string): void;
 }>();
 
-const LOOK_TEXT: Readonly<Record<BeatLook, string>> = {written: "已写", unwritten: "未写", idea: "设想"};
+const LOOK_TEXT: Readonly<Record<BeatLook, string>> = {get written() { return bt("written"); }, get unwritten() { return bt("unwritten"); }, get idea() { return bt("idea"); }};
 
 /** 每一行都淡了（上下游或筛选淡化其余）时整块一起淡，标题条也跟着；只淡几行时标题条照常。 */
 const allDimmed = computed(() => props.rows.length > 0 && props.rows.every((r) => r.dimmed));
 const sizeVars = computed(() => ({"--bns-head": `${SCENE_BLOCK.head}px`, "--bns-row": `${SCENE_BLOCK.row}px`, "--bns-foot": `${SCENE_BLOCK.foot}px`}));
 
 function rowLabel(row: SceneBlockRow): string {
-    return [row.text, row.opening ? "开端" : "", LOOK_TEXT[row.look], row.tellNote, row.timeLabel ?? "", row.timeConflict ? "时间打架" : "", row.people ?? "", row.actor?.title ?? "", row.problems ?? ""].filter(Boolean).join("，");
+    return [row.text, row.opening ? bt("opening") : "", LOOK_TEXT[row.look], row.tellNote, row.timeLabel ?? "", row.timeConflict ? bt("timeConflict") : "", row.people ?? "", row.actor?.title ?? "", row.problems ?? ""].filter(Boolean).join(bt("text10"));
 }
 
 function rowTitle(row: SceneBlockRow): string {
@@ -105,7 +106,7 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
 </script>
 
 <template>
-    <div class="bns" :class="{'is-dimmed': allDimmed}" :style="sizeVars" role="group" :aria-label="`一场戏：${props.title}，${props.rows.length} 拍`">
+    <div class="bns" :class="{'is-dimmed': allDimmed}" :style="sizeVars" role="group" :aria-label="bt('sceneBeats', {title: props.title, n: props.rows.length})">
         <header class="bns-head">
             <span class="bns-title" :title="props.place ? `${props.title} · ${props.place}` : props.title">{{ props.title }}</span>
             <span v-if="props.place" class="bns-place">{{ props.place }}</span>
@@ -156,19 +157,19 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
                 @mouseenter="emit('hover', row.beatId)"
                 @mouseleave="emit('hover', null)"
             >
-                <span v-if="i < props.rows.length - 1 && row.linkedNext" class="bns-link" title="这一拍是下一拍的前因" data-row-link-mark />
+                <span v-if="i < props.rows.length - 1 && row.linkedNext" class="bns-link" :title="bt('thisBeatIsTheCauseOf')" data-row-link-mark />
                 <span class="bns-line">
                     <span v-if="row.tagHue" class="bns-tag-dot" aria-hidden="true" />
                     <span class="bns-text">{{ row.text }}</span>
-                    <span v-if="row.opening" class="bns-opening" title="开端：故事开头本来就没有前因" data-row-opening-mark><span class="i-lucide-flag bns-opening-ico" role="img" aria-label="开端" /></span>
-                    <span v-if="row.layerMark" class="bns-layer" :title="`${layerMarkParts(row.layerMark).label}第 ${layerMarkParts(row.layerMark).depth} 层`" data-row-layer-mark><span class="bns-layer-ico" :class="layerMarkParts(row.layerMark).icon" role="img" :aria-label="layerMarkParts(row.layerMark).label" />{{ layerMarkParts(row.layerMark).depth }}</span>
+                    <span v-if="row.opening" class="bns-opening" :title="bt('openingTheStoryStartsHereSo')" data-row-opening-mark><span class="i-lucide-flag bns-opening-ico" role="img" :aria-label="bt('opening')" /></span>
+                    <span v-if="row.layerMark" class="bns-layer" :title="bt('level', {label: layerMarkParts(row.layerMark).label, depth: layerMarkParts(row.layerMark).depth})" data-row-layer-mark><span class="bns-layer-ico" :class="layerMarkParts(row.layerMark).icon" role="img" :aria-label="layerMarkParts(row.layerMark).label" />{{ layerMarkParts(row.layerMark).depth }}</span>
                     <span v-if="row.problems" class="bns-problem" :title="row.problems" data-row-problem-mark @click.stop="emit('problem', row.beatId)"><span class="i-lucide-triangle-alert bns-problem-ico" aria-hidden="true" /></span>
                 </span>
                 <span class="bns-meta">
                     <span v-if="row.actor" class="bns-actor" :title="row.actor.title" data-row-actor><KnowingMark quiet :degree="row.actor.degree" :label="row.actor.label" /></span>
                     <span v-if="row.timeLabel" class="bns-time" :class="{'is-quote': row.timeIsQuote, 'is-conflict': row.timeConflict}" data-row-time>
                         <span class="bns-time-text">{{ row.timeLabel }}</span>
-                        <span v-if="row.timeConflict" class="i-lucide-triangle-alert bns-time-warn" title="时间打架" data-row-time-conflict />
+                        <span v-if="row.timeConflict" class="i-lucide-triangle-alert bns-time-warn" :title="bt('timeConflict')" data-row-time-conflict />
                     </span>
                     <span v-if="row.people && !row.actor" class="bns-people" data-row-people>{{ row.people }}</span>
                     <span v-if="row.look !== 'written'" class="bns-look" :class="`is-${row.look}`" data-row-look-word>{{ LOOK_TEXT[row.look] }}</span>

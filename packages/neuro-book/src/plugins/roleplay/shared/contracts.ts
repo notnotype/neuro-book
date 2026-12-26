@@ -6,6 +6,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
+import {REMOVED_GROUPS} from "@notnotype/nb-tavern-card";
 import type {CardCapability, CardFailureCode, CardReport, CardSpec} from "@notnotype/nb-tavern-card";
 
 import {TextSchema} from "nbook/shared/text";
@@ -32,6 +33,14 @@ export const VIEW_NODES_MAX = 120;
 export const PICK_CHARS_MAX = 160_000;
 export const PICK_ROWS_MAX = 200;
 export const CANDIDATES_MAX = 20;
+/** 卡里一段文字至多这么长；人物、性格、场景发给主持时每项也至多带这么多。 */
+export const CARD_FIELD_MAX = 30_000;
+export const OPENINGS_MAX = 50;
+export const CARD_TAGS_MAX = 20;
+/** 一张卡的文字合计至多这么多字节：一条远程消息至多 1 MiB。 */
+export const CARD_TEXT_BYTES = 900_000;
+/** 设定比这还多的卡只改别的几项。 */
+export const CARD_ENTRIES_MAX = 300;
 /** 一批交给模型提炼设定的原文至多这么多字。 */
 export const EXTRACT_CHARS_MAX = 60_000;
 
@@ -112,6 +121,41 @@ const CardDetailSchema = Type.Object({
     openings: Type.Array(Type.Object({title: Type.String(), text: Type.String()}, strict)),
 }, strict);
 export type CardDetail = Static<typeof CardDetailSchema>;
+
+/** 旧卡的一段可能比 `CARD_FIELD_MAX` 长：照样读得出、存得回，只是不能再加长。 */
+const CardProse = Type.String({maxLength: 200_000});
+const CardEntryDraftSchema = Type.Object({
+    /** 新加的一条是 null。 */
+    id: Nullable(Type.String({minLength: 1, maxLength: 100})),
+    name: Name,
+    keys: Type.Array(Type.String({minLength: 1, maxLength: NAME_MAX, pattern: "\\S"}), {maxItems: 100}),
+    constant: Type.Boolean(),
+    enabled: Type.Boolean(),
+    text: Type.String({minLength: 1, maxLength: 200_000, pattern: "\\S"}),
+}, strict);
+export type CardEntryDraft = Static<typeof CardEntryDraftSchema>;
+/** 一张卡能改的文字：新建与编辑收的都是整份。 */
+export const CardDraftSchema = Type.Object({
+    name: Name,
+    creator: Type.String({maxLength: NAME_MAX}),
+    tags: Type.Array(Type.String({minLength: 1, maxLength: 24, pattern: "\\S"}), {maxItems: 50}),
+    description: CardProse,
+    personality: CardProse,
+    scenario: CardProse,
+    examples: CardProse,
+    /** 第一段是缺省的开场，其余是备用开场。 */
+    openings: Type.Array(Type.String({minLength: 1, maxLength: 200_000, pattern: "\\S"}), {maxItems: 1000}),
+    /** 太多、不在这里改时是 null，存下时原样留着。 */
+    entries: Nullable(Type.Array(CardEntryDraftSchema, {maxItems: CARD_ENTRIES_MAX})),
+}, strict);
+export type CardDraft = Static<typeof CardDraftSchema>;
+
+const CleanedSchema = Type.Object({
+    groups: Type.Array(Type.Object({group: Type.Unsafe<(typeof REMOVED_GROUPS)[number]>(Type.Union(REMOVED_GROUPS.map((group) => Type.Literal(group)))), count: Type.Integer(), samples: Type.Array(Type.String())}, strict)),
+    /** 用不了、没有带进来的正则的名字。 */
+    regexSkipped: Type.Array(Type.String()),
+}, strict);
+export type CardCleaned = Static<typeof CleanedSchema>;
 
 const RolledCheckSchema = Type.Object({...CheckSchema.properties, roll: RollSchema}, strict);
 export type RolledCheck = Static<typeof RolledCheckSchema>;
@@ -285,6 +329,13 @@ export const roleplayContract = defineRemoteService({
     methods: {
         library: read(Empty, LibrarySchema),
         card: read(Type.Object({card: Id}, strict), CardDetailSchema),
+        /** 一张卡的全部文字，给编辑用；太大时是 `limit-exceeded`。 */
+        cardText: {input: Type.Object({card: Id}, strict), output: CardDraftSchema, effect: "read", errors: {...errors, "limit-exceeded": Empty}},
+        createCard: write(Type.Object({draft: CardDraftSchema}, strict), Type.Object({card: Id}, strict)),
+        /** 换掉这张卡的文字：已有的局从下一轮起用新的，演过的段与开场不变。 */
+        updateCard: write(Type.Object({card: Id, draft: CardDraftSchema}, strict), Empty),
+        /** 导入时去掉了什么：从留着的原文件重新检查得出。 */
+        cardCleaned: read(Type.Object({card: Id}, strict), CleanedSchema),
         /** 确认导入：`token` 是导入路由交回的暂存号。 */
         confirmImport: {input: Type.Object({token: Id}, strict), output: Type.Object({card: Id}, strict), effect: "write", errors: {...errors, "import-expired": Empty}},
         discardImport: write(Type.Object({token: Id}, strict), Empty),
@@ -373,6 +424,8 @@ export interface ImportPreview {
     readonly variables: readonly {readonly label: string; readonly initial: string}[];
     /** 卡带来的网页要用哪些能力、去掉了什么；没有网页是 null。 */
     readonly frontend: CardFrontendPreview | null;
+    /** 带进“我的规则”的正则的名字。 */
+    readonly regexRules: readonly string[];
     readonly report: CardReport;
 }
 export interface CardFrontendPreview {

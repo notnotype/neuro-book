@@ -22,7 +22,7 @@ const TOOLS = {
     optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.report_issue"],
 };
 
-export const ADHOC_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, tools: TOOLS, icon: "i-lucide-bot", hidden: true, defaultTools: false,
+export const ADHOC_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, display: {name: {"zh-CN": NAME, "en-US": "Temporary helper"}, description: {"zh-CN": DESCRIPTION, "en-US": "Does one job in the role another Agent writes for it, then hands back the result."}}, tools: TOOLS, icon: "i-lucide-bot", hidden: true, defaultTools: false,
     // 父会话在计划、讨论模式下派它时要有闸门（docs/specs/agent/modes.md 输出 14）。
     referencedExtensions: [AGENT_MODES_EXTENSION]};
 

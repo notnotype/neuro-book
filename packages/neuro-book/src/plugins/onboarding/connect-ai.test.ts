@@ -157,7 +157,7 @@ describe("连接", () => {
         expect(flow.view.value).toMatchObject({phase: "idle", failure: null});
     });
 
-    it("自定义没填名称与地址：直接说要先填好，不建服务商也不发请求；商家服务商没有密钥也说密钥不对", async () => {
+    it("自定义没填名称与地址：直接说要先填好，不建服务商也不发请求；商家服务商没填密钥、以前也没存过时说要先粘贴，同样不建、不发请求", async () => {
         const {client, flow} = await open();
         flow.enter();
         flow.choose("custom");
@@ -170,7 +170,15 @@ describe("连接", () => {
         flow.choose("openai");
         await flow.connect();
         await settled(flow);
-        expect(flow.view.value.failure).toBe("auth");
+        expect(flow.view.value.failure).toBe("key-required");
+        flow.choose("custom");
+        flow.set("name", "本机端点");
+        flow.set("address", BASE);
+        flow.set("secret", "   ");
+        await flow.connect();
+        expect(flow.view.value.failure).toBe("key-required");
+        const {providers} = await snapshotOf(client);
+        expect(providers.some((provider) => provider.template === "openai" || provider.template === "blank-openai")).toBe(false);
         expect(seen).toEqual([]);
     });
 

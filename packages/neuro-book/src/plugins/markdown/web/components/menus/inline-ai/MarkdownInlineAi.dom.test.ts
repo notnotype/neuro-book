@@ -476,6 +476,7 @@ describe("纸顶的撤回标记（输出 15）", () => {
                 else undone.set(`undo-${id}`, rounds.shift()!);
                 return {status: "reverted", group: redo === undefined ? `undo-${id}` : `redo-${id}`, files: []};
             },
+            restore: async () => ({status: "unchanged"}),
         };
         return {history, calls, held};
     }

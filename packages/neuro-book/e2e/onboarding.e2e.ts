@@ -141,12 +141,12 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
         await expect(page.locator(`[data-ai-provider='${provider}']`)).toHaveAttribute("aria-checked", "true");
         await measure(`第 4 步（${provider}）`);
     }
-    // 本机 Ollama 不要密钥；商家服务商没有密钥就测试：状态行说密钥不对，外框仍不变。
+    // 本机 Ollama 不要密钥；商家服务商没有密钥就测试：不发请求，状态行说先粘贴密钥，外框仍不变。
     await page.locator("[data-ai-provider='ollama']").click();
     await expect(page.locator("[data-ai-secret]")).toHaveCount(0);
     await page.locator("[data-ai-provider='openai']").click();
     await page.locator("[data-ai-test]").click();
-    await expect(page.locator("[data-onboarding-status]")).toContainText("密钥不对");
+    await expect(page.locator("[data-onboarding-status]")).toContainText("先粘贴密钥");
     await measure("第 4 步（失败）");
     await page.locator("[data-ai-leave]").click();
     await expect(page.locator("[data-ai-card]")).toHaveCount(3);

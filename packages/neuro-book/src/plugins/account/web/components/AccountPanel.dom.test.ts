@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const status = (patch: Partial<AccountStatus>): AccountStatus => ({phase: "signed-out", configured: true, skipped: false, account: null, expiresAt: null, lastError: null, quota: null, ...patch});
-const view = (patch: Partial<AccountView> = {}): AccountView => ({status: status({}), unavailable: false, starting: false, blockedUrl: null, startError: null, ...patch});
+const view = (patch: Partial<AccountView> = {}): AccountView => ({status: status({}), unavailable: false, starting: false, loginUrl: null, blocked: false, startError: null, ...patch});
 const ME = {sub: "u-1", username: "linxi", name: "林夕"};
 
 function panel(next: AccountView, variant: "popover" | "step" = "popover") {
@@ -42,14 +42,25 @@ describe("AccountPanel", () => {
         expect(text(panel(view(), "step"))).not.toContain("登录NeuroBook");
     });
 
-    it("等待授权：可取消；浏览器拦了弹出窗口时多一个可点的链接，在新标签页打开且不带 opener", () => {
-        const wrapper = panel(view({status: status({phase: "pending"}), blockedUrl: "https://account.example/authorize?x=1"}));
+    it("等待授权：可取消；登录页的链接一直在，在新标签页打开且不带 opener；浏览器拦了弹出窗口时说没有打开、不再转圈；刷新后手里没有地址时能重新发起", () => {
+        const wrapper = panel(view({status: status({phase: "pending"}), loginUrl: "https://account.example/authorize?x=1"}));
+        expect(wrapper.find(".account-panel__spinner").exists()).toBe(true);
         wrapper.get("[data-account-cancel]").trigger("click");
         expect(wrapper.emitted("cancel")).toHaveLength(1);
-        const link = wrapper.get("[data-account-blocked-link]");
+        const link = wrapper.get("[data-account-login-link]");
         expect(link.attributes("href")).toBe("https://account.example/authorize?x=1");
         expect(link.attributes("target")).toBe("_blank");
         expect(link.attributes("rel")).toContain("noopener");
+
+        const blocked = panel(view({status: status({phase: "pending"}), loginUrl: "https://account.example/authorize?x=1", blocked: true}));
+        expect(text(blocked)).toContain("登录页没有打开");
+        expect(blocked.find(".account-panel__spinner").exists()).toBe(false);
+        expect(blocked.find("[data-account-login-link]").exists()).toBe(true);
+
+        const reloaded = panel(view({status: status({phase: "pending"})}));
+        expect(reloaded.find("[data-account-login-link]").exists()).toBe(false);
+        reloaded.get("[data-account-login]").trigger("click");
+        expect(reloaded.emitted("login")).toHaveLength(1);
     });
 
     it("已登录：显示名、@用户名与“退出登录”；已过期：说过期、“重新登录”发 login、仍可退出", () => {

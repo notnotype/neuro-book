@@ -290,6 +290,12 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
+/* 与值同一行时值先拿够自己的宽度，标记只占剩下的（理由见 CharacterCard 的同一条）。 */
+.look-card__value ~ .look-card__mark {
+    flex: 1 1 0;
+    max-width: max-content;
+    text-align: left;
+}
 /* 立绘下面的标记：宽度跟立绘（0 宽进内容宽度的计算、再撑满），不能把立绘这一栏撑宽。 */
 .look-card__mark--under {
     width: 0;

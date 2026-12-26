@@ -80,6 +80,8 @@ interface Script {
     library: string;
     /** 正在打开的作品：移出被拒。 */
     running: Set<string>;
+    /** 作品目录里已经有的同名目录：新建撞上时回 `exists`，列目录时按这个种类列出来。 */
+    occupied: Map<string, "project" | "registered" | "directory">;
     /**
      * 写操作的做法：null 立即做并回复；`after` 立即做、回复扣住到放行；`instead` 做与回复都扣住到放行。
      * 两种扣住都让页面等到超时得到 unknown-outcome，核对时一种能发现已做、一种发现没做。
@@ -124,7 +126,7 @@ function shelfProvider(script: Script): PluginDefinition {
                     }),
                     library: async () => ({ok: true as const, value: {path: script.library, source: "default" as const}}),
                     revealLibrary: async () => ({ok: true as const, value: {}}),
-                    browse: async ({path}) => ({ok: true as const, value: {path: path ?? script.library, parent: null, entries: [{name: "sub", path: `${path ?? script.library}/sub`, kind: "directory" as const, title: null}]}}),
+                    browse: async ({path}) => ({ok: true as const, value: {path: path ?? script.library, parent: null, entries: [{name: "sub", path: `${path ?? script.library}/sub`, kind: "directory" as const, title: null}, ...[...script.occupied].filter(([taken]) => taken.startsWith(`${(path ?? script.library).replace(/\/+$/u, "")}/`)).map(([taken, kind]) => ({name: taken.split("/").at(-1)!, path: taken, kind, title: null}))]}}),
                     shelf: async () => {
                         script.shelfCalls += 1;
                         const snapshot = [...script.items];
@@ -138,8 +140,10 @@ function shelfProvider(script: Script): PluginDefinition {
                     },
                     create: ({title, parent}) => write(() => {
                         if (title === "重名") return {ok: false as const, code: "exists" as const, detail: {path: `${parent ?? ""}/重名`}};
+                        const target = `${(parent ?? script.library).replace(/\/+$/u, "")}/${projectDirectoryName(title)}`;
+                        if (script.occupied.has(target)) return {ok: false as const, code: "exists" as const, detail: {path: target}};
                         // 与服务端一样：父目录加由书名生成的目录名。
-                        const created = newItem(title, `${(parent ?? script.library).replace(/\/+$/u, "")}/${projectDirectoryName(title)}`);
+                        const created = newItem(title, target);
                         script.items = [...script.items, created];
                         return {ok: true as const, value: {id: created.id, name: created.name, path: created.path}};
                     }),
@@ -199,7 +203,7 @@ const WRITE_METHODS = new Set(["register", "create", "update", "unregister"]);
  * 服务端那边的提供方按 `delayWrite` 决定做没做。
  */
 async function world(initial: ShelfItem[], options: {readonly failShelf?: Script["failShelf"]; readonly writeTimeout?: boolean} = {}): Promise<World> {
-    const script: Script = {items: initial, failShelf: options.failShelf ?? null, holding: false, holds: [], shelfCalls: 0, library: "/books", running: new Set(), delayWrite: null, writeHolds: []};
+    const script: Script = {items: initial, failShelf: options.failShelf ?? null, holding: false, holds: [], shelfCalls: 0, library: "/books", running: new Set(), occupied: new Map(), delayWrite: null, writeHolds: []};
     const clock = new ManualClock();
     const silent = {error: () => undefined};
     const diagnostics = createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)});
@@ -453,10 +457,32 @@ describe("Spec bookshelf 动作", () => {
 
         w.script.running.add("a");
         const refused = await page.remove("a");
-        expect(refused).toMatchObject({ok: false, message: expect.stringContaining("正在打开")});
+        expect(refused).toMatchObject({ok: false, message: expect.stringContaining("还开着")});
         // 确认对话框已经关了：被拒要有通知，否则点“移除”看起来没有反应。
-        expect(w.notices()).toEqual([expect.stringContaining("正在打开")]);
+        expect(w.notices()).toEqual([expect.stringContaining("还开着")]);
         expect(page.items.value.map((entry) => entry.id)).toEqual(["a"]);
+    });
+
+    it("装入示例书：同名目录是书架上的作品就交回它，是没登记的作品就登记后交回，只是普通目录就换成“书名 2”新建", async () => {
+        const w = await world([item("a", "星瑕", {path: "/books/星瑕"})]);
+        const page = w.page();
+        page.setVisible(true);
+        await ready(page);
+        const install = () => page.installSample({title: "星瑕", description: "简介", color: null}, "/books", {id: "nbook.projects.sample-xingxia"});
+
+        w.script.occupied.set("/books/星瑕", "registered");
+        expect(await install()).toEqual({ok: true, id: "a"});
+        expect(page.items.value).toHaveLength(1);
+
+        expect(await page.remove("a")).toEqual({ok: true});
+        w.script.occupied.set("/books/星瑕", "project");
+        const adopted = await install();
+        expect(page.items.value.map(({id, path}) => ({ok: true, id, path}))).toEqual([{...adopted, path: "/books/星瑕"} as never]);
+
+        expect(await page.remove(page.items.value[0]!.id)).toEqual({ok: true});
+        w.script.occupied.set("/books/星瑕", "directory");
+        expect(await install()).toMatchObject({ok: true});
+        expect(page.items.value.map(({title, path}) => ({title, path}))).toEqual([{title: "星瑕 2", path: "/books/星瑕 2"}]);
     });
 
     it("作品目录与列目录经远程服务；新建在给定目录下，同名目录带字段名交回，成功后记住目录；修改信息后书架随之更新", async () => {

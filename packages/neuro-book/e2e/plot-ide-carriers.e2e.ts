@@ -6,7 +6,7 @@
  */
 
 import {execFile} from "node:child_process";
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {promisify} from "node:util";
 
@@ -22,16 +22,22 @@ test.use({viewport: {width: 1440, height: 900}});
 
 let tmp = "";
 let server: ProductServer;
+let projectId = "";
+
+async function startAt(stateRoot: string, projectDir: string): Promise<ProductServer> {
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
+    return startProductServer(stateRoot);
+}
 
 test.beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "plot-ide-carriers");
     const projectDir = join(tmp, "Book");
     const stateRoot = join(tmp, "state");
     const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", projectDir], {cwd: PACKAGE_ROOT});
-    const {projectId} = JSON.parse(stdout) as {projectId: string};
-    await mkdir(join(stateRoot, "user"), {recursive: true});
-    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
-    server = await startProductServer(stateRoot);
+    ({projectId} = JSON.parse(stdout) as {projectId: string});
+    await cp(projectDir, join(tmp, "Fresh"), {recursive: true});
+    server = await startAt(stateRoot, projectDir);
 });
 
 test.afterAll(async () => {
@@ -153,4 +159,27 @@ test("IDE 写正文顶栏入口、本章剧情随章同步、F-1 大画布三视
     await expect(menuItem).toBeVisible({timeout: 5000});
     await menuItem.click();
     await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});
+});
+
+test("写作景里还没打开正文就点“并排打开编排”：打开这一章的稿面，编排在它旁边，不离开写作景", async ({page}) => {
+    const fresh = await startAt(join(tmp, "fresh-state"), join(tmp, "Fresh"));
+    try {
+        await page.goto(new URL("/?project=book", fresh.url).href);
+        const titlebar = page.locator("[data-workbench-titlebar]");
+        await titlebar.locator('[data-titlebar-scene-action="cheat"]').click();
+        const cheat = page.locator("[data-plot-chapter-cheat]");
+        await cheat.locator("[data-cheat-pick-chapter]").first().click();
+        await expect(cheat).toHaveAttribute("data-cheat-chapter", "1");
+        await expect(page.locator("[data-editor-prose]")).toHaveCount(0);
+        await cheat.locator("[data-cheat-split-arrange]").click();
+
+        await expect(page.locator("[data-story-beat-arrange]")).toBeVisible({timeout: 15_000});
+        const prose = page.locator("[data-editor-prose]").first();
+        await expect(prose).toBeVisible();
+        await expect(page.locator("[data-workbench-scene]")).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
+        const [left, right] = [await prose.boundingBox(), await page.locator("[data-story-beat-arrange]").boundingBox()];
+        expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
+    } finally {
+        expect(await fresh.stop()).toBe(0);
+    }
 });

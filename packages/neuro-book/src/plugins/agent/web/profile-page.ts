@@ -7,6 +7,7 @@ import {computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, wa
 import type {Component, PropType, ShallowRef} from "vue";
 
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {ModelRow, ModelsSnapshot, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {builtinPluginNameRef} from "nbook/plugins/plugins/shared/contracts";
@@ -15,6 +16,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {SettingDefinition, SettingsService, SettingWriteResult} from "nbook/shared/settings";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 
+import {shownProfile} from "../shared/contracts";
 import type {ProfileEntry, ToolCatalogEntry} from "../shared/contracts";
 import type {agentSessionsContract} from "../shared/remote";
 import {agentSettings} from "../shared/settings";
@@ -97,7 +99,9 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
         setup: (props) => {
             const state = shallowRef<"loading" | "ready" | {failed: string}>("loading");
-            const entries = shallowRef<readonly ProfileEntry[]>([]);
+            const port = useText();
+            const listedEntries = shallowRef<readonly ProfileEntry[]>([]);
+            const entries = computed(() => listedEntries.value.map((entry) => shownProfile(entry, port.t)));
             const catalog = shallowRef<readonly ToolCatalogEntry[]>([]);
             const pluginNames = shallowRef<ReadonlyMap<string, string>>(new Map());
             const settingEdits = pendingEdits(deps.settings, agentSettings.settings.profileSettings, deps.writers.settings);
@@ -119,7 +123,7 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                     if (state.value !== "ready") state.value = {failed: code};
                     return undefined;
                 }
-                entries.value = listed.value;
+                listedEntries.value = listed.value;
                 catalog.value = tools.value;
                 state.value = "ready";
                 return undefined;

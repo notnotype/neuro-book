@@ -29,6 +29,7 @@ import {
     type FlashbackInfo,
     type TellCard,
 } from "./story-beat-telling";
+import {bt} from "./beat-text";
 
 // ---------------------------------------------------------------------------
 // 跨章续讲：上一章末卡与这一章首卡同一场、同一视角，只从讲述推出、不存数据
@@ -162,7 +163,7 @@ export function formatFlashbackText(idx: BeatIndex, data: ArrangeData, fb: Flash
     const laterT = data.tellingById.get(fb.laterTellingId);
     const laterCh = laterT ? idx.chapterById.get(laterT.chapterId)?.label : undefined;
     const laterBeat = idx.beatById.get(fb.laterBeatId)?.text ?? "";
-    return `补叙：${laterCh ?? "前面"}已经讲过「${laterBeat}」，它在这一拍之后`;
+    return bt("toldLateAlreadyToldWhichComes", {laterCh: laterCh ?? bt("anEarlierChapter"), laterBeat});
 }
 
 /**
@@ -220,7 +221,7 @@ export function firstTagHueOf(idx: BeatIndex, tags: readonly string[]): string |
 
 /** 一拍没隐藏的标签的名字，按标注次序用“、”连着；没有时返回空串。 */
 export function tagNamesOf(idx: BeatIndex, tags: readonly string[]): string {
-    return shownTagsOf(idx, tags).map((tag) => tag.name).join("、");
+    return shownTagsOf(idx, tags).map((tag) => tag.name).join(bt("text3"));
 }
 
 export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i: BeatIndex, b: Beat) => string | null): ArrangeDecor {
@@ -265,10 +266,10 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
                 const elsewhere = elsewhereLabel(idx, r.telling, others);
                 const elsewhereTitle =
                     others.length > 0
-                        ? `这一拍还讲在别处：${others
+                        ? bt("alsoToldInClickToScroll", {value: others
                               .map((t) => idx.chapterById.get(t.chapterId)?.label ?? "")
                               .filter(Boolean)
-                              .join("、")}；点了滚过去`
+                              .join(bt("text3"))})
                         : "";
                 const time = timeOf(idx, r.beat);
                 const idea = r.beat.certainty === "idea";
@@ -390,8 +391,8 @@ export function buildCausalDock(idx: BeatIndex, data: ArrangeData, beatId: strin
             told: false,
             tellingId: null,
             chapterId: null,
-            chapterLabel: "未讲",
-            chapterShortLabel: "未讲",
+            chapterLabel: bt("untold"),
+            chapterShortLabel: bt("untold"),
             chapterOrder: null,
         };
     };
@@ -419,7 +420,7 @@ export function buildCausalDock(idx: BeatIndex, data: ArrangeData, beatId: strin
     return {
         beatId: beat.id,
         text: beat.text,
-        chapterLabel: activeCh ? activeCh.label : "未讲",
+        chapterLabel: activeCh ? activeCh.label : bt("untold"),
         told: Boolean(activeCh),
         causes: rawCauses.map((x) => x.item),
         effects: rawEffects.map((x) => x.item),
@@ -468,9 +469,9 @@ export function computePovSummaries(idx: BeatIndex, data: ArrangeData): PovSumma
         .map((perspective) => {
             const s = stats.get(perspective.id);
             if (!s) {
-                return {perspective, count: 0, firstOrder: null, lastOrder: null, firstTellingId: null, firstChapterId: null, spanText: "未出场"};
+                return {perspective, count: 0, firstOrder: null, lastOrder: null, firstTellingId: null, firstChapterId: null, spanText: bt("notIntroduced")};
             }
-            const spanText = s.firstOrder === s.lastOrder ? `第 ${s.firstOrder} 章 · ${s.count} 段` : `第 ${s.firstOrder}–${s.lastOrder} 章 · ${s.count} 段`;
+            const spanText = s.firstOrder === s.lastOrder ? bt("chTellings", {firstOrder: s.firstOrder, count: s.count}) : bt("chTellings2", {firstOrder: s.firstOrder, lastOrder: s.lastOrder, total: s.count});
             return {
                 perspective,
                 count: s.count,
@@ -763,7 +764,7 @@ export function allocateBeatLanes(idx: BeatIndex, data: ArrangeData, focusOrder 
 
     if (hasUnassigned) {
         basePerspectives.push({
-            perspective: {id: UNSET_POV_ID, name: "未设视角", hue: "var(--text-muted)", order: 999999},
+            perspective: {id: UNSET_POV_ID, name: bt("noPov"), hue: "var(--text-muted)", order: 999999},
             isSynthetic: true,
         });
     }

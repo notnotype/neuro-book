@@ -125,7 +125,7 @@ function fakeTelemetry(options: {readonly step?: boolean} = {}) {
 function fakeAccount(phase: "signed-out" | "pending" | "signed-in" | "expired" = "signed-out") {
     const view = shallowRef<AccountView>({
         status: {phase, configured: true, skipped: false, account: phase === "signed-in" ? {sub: "u", username: "lin", name: "林夕"} : null, expiresAt: null, lastError: null, quota: null},
-        unavailable: false, starting: false, blockedUrl: null, startError: null,
+        unavailable: false, starting: false, loginUrl: null, blocked: false, startError: null,
     });
     const skips: boolean[] = [];
     let cancels = 0;
@@ -522,6 +522,24 @@ describe("收尾", () => {
         h.onboarding.show();
         h.onboarding.close();
         expect(t.outcomes).toEqual(["wizard-will-not-open", "wizard-closed-without-notice"]);
+    });
+
+    it("Esc 先收起：不写记录、不算看过，接着打开回到刚才那一步；看过之后由命令重开的，Esc 就是关掉", async () => {
+        const h = await harness({desktop: false});
+        await walkTo(h, 3);
+        expect(h.onboarding.postpone()).toBe(true);
+        expect(h.onboarding.view.value.open).toBe(false);
+        h.onboarding.resume();
+        expect(h.onboarding.view.value).toMatchObject({open: true, step: 3});
+        const opened = await h.server().open(ONBOARDING_RECORD);
+        if (!opened.ok) throw new Error(opened.code);
+        expect((await opened.handle.read()).status).toBe("missing");
+        h.onboarding.close();
+        await waitUntil("跳过写下了记录", async () => (await opened.handle.read()).status !== "missing");
+        h.onboarding.show();
+        expect(h.onboarding.view.value.step).toBe(1);
+        expect(h.onboarding.postpone()).toBe(false);
+        expect(h.onboarding.view.value.open).toBe(false);
     });
 
     it("写下在途时按 Esc 或跳过：随即关掉，等写下结算了再报；没写下报“关掉、没告知”", async () => {

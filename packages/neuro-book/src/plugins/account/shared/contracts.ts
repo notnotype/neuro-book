@@ -149,8 +149,10 @@ export interface AccountView {
     readonly unavailable: boolean;
     /** `login` 在途：授权地址还没拿到。 */
     readonly starting: boolean;
-    /** 浏览器拦了弹出窗口时，用户可以点的授权地址；否则为 null。 */
-    readonly blockedUrl: string | null;
+    /** 这个窗口发起的登录的授权地址：等待授权时一直给用户留着（登录页被关掉、开到了别的窗口后面时能再点开）；不在等待或刷新过页面时为 null。 */
+    readonly loginUrl: string | null;
+    /** 浏览器拦了弹出窗口：登录页没有打开，要用户自己点 `loginUrl`。 */
+    readonly blocked: boolean;
     readonly startError: LoginStartError | null;
 }
 

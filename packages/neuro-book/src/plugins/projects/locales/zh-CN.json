@@ -111,7 +111,7 @@
         "createUnknown": "新建的结果未知，书架已重新读取；没看到它就再试一次",
         "updateFailed": "没有保存：{{reason}}",
         "updateUnknown": "保存的结果未知，书架已重新读取；显示的还是旧值就再试一次",
-        "removeRunning": "这部作品正在打开，或在关闭后的宽限期里；关闭它的全部窗口、等几分钟后再移除",
+        "removeRunning": "这部作品还开着；关掉打开它的窗口再移除",
         "removeFailed": "没有移出书架：{{reason}}",
         "fields": {
             "title": "书名",
@@ -194,6 +194,7 @@
         "directoryTitle": "选择作品目录",
         "directoryHint": "新建的作品都放在这个目录下；不存在的目录会在新建时建出来。",
         "typePath": "输入路径",
+        "go": "前往",
         "pathPlaceholder": "目录路径，回车进入；认 ~",
         "registered": "已在书架上",
         "project": "作品",
@@ -356,7 +357,7 @@
             },
             "world": {
                 "title": "先逛设定",
-                "text": "进入设定景，先看历法与示例条目。"
+                "text": "进入设定景，从图鉴墙开始。"
             },
             "agent": {
                 "title": "和 AI 一起开书",
@@ -373,6 +374,7 @@
         "createTemplateFailed": "模板初始化失败，没有建出作品",
         "sampleInstalling": "正在装入…",
         "empty": {
+            "guide": "新手引导",
             "create": {
                 "title": "新建作品",
                 "text": "选题材模板、空白手稿或插件扩展，定制装帧与初始设定。",
