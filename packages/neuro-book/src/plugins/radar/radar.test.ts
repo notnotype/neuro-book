@@ -25,6 +25,7 @@ import {join} from "node:path";
 import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 import type {CallToolResult} from "@modelcontextprotocol/client";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -55,13 +56,20 @@ import {startClaimedServer} from "nbook/server/testing/claimed-server";
 import {openTestWindow} from "nbook/server/testing/window-client";
 import type {TestWindowClient} from "nbook/server/testing/window-client";
 
+import type {ToolContext} from "@notnotype/nb-harness/kernel/contracts";
+import {EXTERNAL_PROFILE, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import {createRadarAnalystExtension, executeRadarSlashCommand} from "./backend/guidance";
+import {createRadarToolImplementations} from "./backend/tools";
 import {descriptor} from "./plugin";
 import {
+    RADAR_COLLECT_CHAPTERS_TOOL,
+    RADAR_EXPORT_STYLELAB_TOOL,
     RADAR_OPEN_RUN_STATUS_COMMAND,
     radarContract,
+    radarServiceKey,
     radarSettings,
 } from "./shared/contracts";
+import type {RadarService} from "./shared/contracts";
 
 const LONG_INTRO =
     "这是一段专门超过一百二十字上限的作品长简介，用来验证对外开放工具与抽样接口严格执行默认一百码点与硬上限一百二十码点版权截断投影：少年在星港废墟里捡到一枚刻着旧纪元星图的黄铜怀表，从此卷入横跨十二座浮空城与深海遗迹的漫长旅途，每一座城邦都在争夺最后的以太火种与失落王座，而怀表背面还藏着第三纪元的秘密。";
@@ -79,6 +87,7 @@ function createHeterogeneousSixthSourcePlugin(options: {
     readonly platform?: string;
     readonly useCdpForAnomalyBoard?: boolean;
     readonly onFetchBoard?: (boardId: string) => void;
+    readonly onFetchChapterCommentsContext?: (info: {readonly allowCdp: boolean; readonly hasCdp: boolean}) => void;
 } = {}): PluginDefinition {
     const pluginId = options.pluginId ?? "ext.sixth-ao3";
     const platform = options.platform ?? "sixth_ao3";
@@ -522,7 +531,8 @@ function createHeterogeneousSixthSourcePlugin(options: {
                 },
             };
         },
-        async fetchChapterAndParagraphComments() {
+        async fetchChapterAndParagraphComments(_workId, _chapterId, _paras, ctx) {
+            options.onFetchChapterCommentsContext?.({allowCdp: ctx.allowCdp, hasCdp: ctx.cdp !== undefined});
             const paragraphBundles: RawParagraphCommentBundleInput[] = [];
             for (let i = 0; i < 10; i += 1) {
                 paragraphBundles.push({
@@ -1023,10 +1033,31 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         const beforeBookSnapshot = await listFilesSnapshot(bookDir);
 
         let fetchBoardCallCount = 0;
+        let capturedRadarSvc: RadarService | null = null;
+        const probePlugin: PluginDefinition = {
+            id: "test.radar-service-probe",
+            entries: [
+                defineEntry({
+                    id: "server",
+                    location: "server",
+                    activationEvents: ["onStartup"],
+                    dependencies: [{key: radarServiceKey}],
+                    activate: (context) => {
+                        capturedRadarSvc = context.services.require(radarServiceKey);
+                        return {};
+                    },
+                }),
+            ],
+        };
+        const seenChapterCommentsContexts: Array<{readonly allowCdp: boolean; readonly hasCdp: boolean}> = [];
         const {srv} = await startRadarServer(stateRoot, [
+            probePlugin,
             createHeterogeneousSixthSourcePlugin({
                 onFetchBoard: () => {
                     fetchBoardCallCount += 1;
+                },
+                onFetchChapterCommentsContext: (info) => {
+                    seenChapterCommentsContexts.push(info);
                 },
             }),
         ]);
@@ -1102,7 +1133,30 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         })) as CallToolResult;
         expect(textOf(collectConflict)).toContain("operation-key-conflict");
 
-        // 3. 外部 MCP 未获本机开启授权时请求 includeVip: true 必须以 vip-auth-not-granted 拒绝
+        // SF-3(1)：已结算的 failed（如全跳过）批次携带同一 operationKey 重发必须直接幂等复用，不重复触发抓取
+        const failedSkippedFirst = (await client.callTool({
+            name: "radar_collect",
+            arguments: {
+                boardIds: ["sixth_ao3:paged_capped"],
+                operationKey: "op_failed_all_skipped_01",
+            },
+        })) as CallToolResult;
+        expect(failedSkippedFirst.isError ?? false).toBe(false);
+        expect(fetchBoardCallCount).toBe(3);
+
+        const failedSkippedReused = (await client.callTool({
+            name: "radar_collect",
+            arguments: {
+                boardIds: ["sixth_ao3:paged_capped"],
+                operationKey: "op_failed_all_skipped_01",
+            },
+        })) as CallToolResult;
+        expect(failedSkippedReused.isError ?? false).toBe(false);
+        expect(fetchBoardCallCount).toBe(3);
+        expect(textOf(failedSkippedReused)).toContain("operationKey 幂等复用");
+
+        // 3. MF-5：外部 MCP 未获本机开启授权时请求 includeVip: true 必须以 vip-auth-not-granted 拒绝；
+        // 且外部 MCP 传 includeComments: true 时强制锁定 allowCdp: false（不唤醒本机登录态 Chrome），background 会话抓章直接拒绝
         const vipDenied = (await client.callTool({
             name: "radar_collect_chapters",
             arguments: {
@@ -1115,7 +1169,7 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         })) as CallToolResult;
         expect(textOf(vipDenied)).toContain("vip-auth-not-granted");
 
-        // 公开免费章节 + 三级评论正常采样
+        // 公开免费章节 + 三级评论正常采样，且核验外部未授权调用传 includeComments: true 时 allowCdp 严格为 false、cdp 未暴露
         const chapterRes = (await client.callTool({
             name: "radar_collect_chapters",
             arguments: {
@@ -1130,6 +1184,55 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         expect(chapterRes.isError ?? false).toBe(false);
         expect(textOf(chapterRes)).toContain("入库正文 1 章");
         expect(textOf(chapterRes)).toContain("段评统计 11 段");
+        expect(seenChapterCommentsContexts).toEqual([{allowCdp: false, hasCdp: false}]);
+
+        // MF-5(2) & SF-3(2)：后台无人值守会话（background: true）调用 radar_collect_chapters 立即拒绝；
+        // 内部会话导出写入某 operationKey 后，外部 MCP 复用同一 operationKey 时 details 仍严格剥离 out_dir 本机路径
+        void EXTERNAL_PROFILE;
+        expect(capturedRadarSvc).not.toBeNull();
+        const toolImpls = createRadarToolImplementations(() => capturedRadarSvc!);
+        const bgChapTool = await toolImpls[RADAR_COLLECT_CHAPTERS_TOOL]!.create(
+            {
+                sessionId: "sess_bg_1",
+                profile: MAIN_PROFILE,
+                background: true,
+            } as never,
+            {} as never,
+        );
+        const bgDenied = await bgChapTool.execute(
+            {workUid: "sixth_ao3:sx1001", startChapter: 1, endChapter: 1},
+            {signal: new AbortController().signal} as ToolContext,
+        );
+        const bgDeniedText = typeof bgDenied === "string" ? bgDenied : bgDenied.text;
+        expect(bgDeniedText).toContain("vip-auth-not-granted");
+
+        const internalExportTool = await toolImpls[RADAR_EXPORT_STYLELAB_TOOL]!.create(
+            {
+                sessionId: "sess_internal_1",
+                profile: MAIN_PROFILE,
+                background: false,
+            } as never,
+            {} as never,
+        );
+        const internalExportRes = await internalExportTool.execute(
+            {platforms: ["sixth_ao3"], onlyWithChapters: true, operationKey: "op_shared_export_internal_first"},
+            {signal: new AbortController().signal} as ToolContext,
+        );
+        const internalDetails = typeof internalExportRes === "string" ? internalExportRes : internalExportRes.details;
+        expect(JSON.stringify(internalDetails)).toContain(stateRoot);
+
+        const externalReusedExport = (await client.callTool({
+            name: "radar_export_stylelab",
+            arguments: {
+                platforms: ["sixth_ao3"],
+                onlyWithChapters: true,
+                operationKey: "op_shared_export_internal_first",
+            },
+        })) as CallToolResult;
+        expect(externalReusedExport.isError ?? false).toBe(false);
+        expect(textOf(externalReusedExport)).toContain("operationKey 幂等复用");
+        expect(textOf(externalReusedExport)).not.toContain(stateRoot);
+        expect(JSON.stringify(externalReusedExport)).not.toContain(stateRoot);
 
         // 4. 3–4 步确定性分析链：overview（多站分块模式 <64 KiB）-> sample_works（默认 ≤100 码点简介截断）-> work_timeline（含原量程书评）+ hot_paragraphs（含普通段对照 + 零 PII）
         const overviewCall = (await client.callTool({
@@ -1232,7 +1335,7 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
             platform: "sixth_ao3",
             boardId: "sixth_ao3:pure_rank",
             genderChannel: "mixed",
-            snapshotDate: "2026-12-26",
+            snapshotDate: "2025-01-01",
             rawContent: "1. 《手贴新锐作品》 星港旅人 奇幻 18万字",
         });
         expect(manualPreviewRes.ok).toBe(true);
@@ -1241,13 +1344,26 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
                 platform: "sixth_ao3",
                 boardId: "sixth_ao3:pure_rank",
                 genderChannel: "mixed",
-                snapshotDate: "2026-12-26",
+                snapshotDate: "2025-01-01",
                 coverageKind: manualPreviewRes.value.coverageKind,
                 previewToken: manualPreviewRes.value.previewToken,
                 rawContent: "1. 《手贴新锐作品》 星港旅人 奇幻 18万字",
             });
             expect(commitRes.ok).toBe(true);
             if (commitRes.ok) expect(commitRes.value.slice.status).toBe("excerpt_only");
+        }
+
+        // SF-4：执行新一轮 collect 不会绕过两阶段确认静默物理删除超期历史快照（2025-01-01 切片在 previewCleanup 中仍完整存在待确认）
+        const nextDayCollect = await radarClient.collect({
+            boardIds: ["sixth_ao3:pure_rank"],
+            snapshotDate: "2026-12-27",
+            allowCdp: false,
+        });
+        expect(nextDayCollect.ok).toBe(true);
+        const cleanupPreviewBeforeConfirm = await radarClient.previewCleanup({cutoffDate: "2026-01-01"});
+        expect(cleanupPreviewBeforeConfirm.ok).toBe(true);
+        if (cleanupPreviewBeforeConfirm.ok) {
+            expect(cleanupPreviewBeforeConfirm.value.deletableSliceCount).toBeGreaterThanOrEqual(1);
         }
 
         expect((await radarClient.setWorkStarred({workUid: "sixth_ao3:sx1001", starred: true, watchNote: "重点拆解结尾钩子"})).ok).toBe(true);

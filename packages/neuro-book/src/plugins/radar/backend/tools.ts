@@ -797,8 +797,16 @@ export function createRadarToolImplementations(getService: () => RadarService): 
             create: (sessionContext: ToolSessionContext) => ({
                 execute: async (args, context: ToolContext): Promise<ToolResult> => {
                     try {
+                        if (sessionContext.background === true) {
+                            throw new RadarError(
+                                "vip-auth-not-granted",
+                                "radar_collect_chapters is prohibited in background/unattended sessions; automated schedules may only collect public boards",
+                            );
+                        }
+
                         const isExternal = sessionContext.profile === EXTERNAL_PROFILE;
-                        if (isExternal && args.includeVip === true && !getService().isExternalVipSamplingAuthorized()) {
+                        const externalAuthorized = !isExternal || getService().isExternalVipSamplingAuthorized();
+                        if (!externalAuthorized && args.includeVip === true) {
                             throw new RadarError(
                                 "vip-auth-not-granted",
                                 "external Agent/MCP callers cannot self-grant local VIP session sampling; sample free chapters or enable authorization locally in settings",
@@ -806,7 +814,6 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                         }
 
                         const opKey = resolveOperationKey(args.operationKey, context);
-                        const isUnattended = sessionContext.background === true;
                         const chapInput = {
                             workUid: String(args.workUid ?? ""),
                             ...(typeof args.startChapter === "number" ? {startChapter: args.startChapter} : {}),
@@ -814,7 +821,8 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                             ...(typeof args.includeVip === "boolean" ? {includeVip: args.includeVip} : {}),
                             ...(typeof args.includeComments === "boolean" ? {includeComments: args.includeComments} : {}),
                             ...(typeof args.includeBookReviews === "boolean" ? {includeBookReviews: args.includeBookReviews} : {}),
-                            unattended: isUnattended,
+                            ...(!externalAuthorized ? {allowCdp: false} : {}),
+                            unattended: false,
                         };
 
                         const {reused, value: out} = await getService().executeIdempotentWrite(
@@ -850,7 +858,7 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                 return [{kind: "radar-export", value: target}];
             },
             create: (sessionContext: ToolSessionContext) => ({
-                execute: async (args): Promise<ToolResult> => {
+                execute: async (args, context: ToolContext): Promise<ToolResult> => {
                     try {
                         const isExternal = sessionContext.profile === EXTERNAL_PROFILE;
                         if (isExternal && typeof args.outDir === "string" && args.outDir.trim() !== "") {
@@ -860,7 +868,7 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                             );
                         }
 
-                        const opKey = resolveOperationKey(args.operationKey, {signal: new AbortController().signal} as ToolContext);
+                        const opKey = resolveOperationKey(args.operationKey, context);
                         const platforms = Array.isArray(args.platforms) ? args.platforms.filter((x): x is string => typeof x === "string") : undefined;
                         const workUids = Array.isArray(args.workUids) ? args.workUids.filter((x): x is string => typeof x === "string") : undefined;
 
@@ -885,6 +893,9 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                             },
                         );
 
+                        const safeDetails = isExternal && manifest.out_dir !== undefined
+                            ? (({out_dir: _omitted, ...rest}) => rest)(manifest)
+                            : manifest;
                         const locationLabel = isExternal || manifest.out_dir === undefined
                             ? `export_id=${manifest.export_id}（状态根受控导出目录）`
                             : manifest.out_dir;
@@ -895,7 +906,7 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                             `- para_comments.jsonl：${String(manifest.row_counts.para_comments)} 行（sha256: ${manifest.files["para_comments.jsonl"].sha256.slice(0, 16)}…）`,
                             `- book_reviews.jsonl：${String(manifest.row_counts.book_reviews)} 行（sha256: ${manifest.files["book_reviews.jsonl"].sha256.slice(0, 16)}…）`,
                         ].join("\n");
-                        return {text, details: manifest as unknown as JsonValue};
+                        return {text, details: safeDetails as unknown as JsonValue};
                     } catch (err) {
                         return errorToolResult(err);
                     }
