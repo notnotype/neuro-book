@@ -6,7 +6,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ### 新增
 
-- 扫榜情报底座：写作助手、常驻 Bot 与外部 MCP 客户端能直接采集番茄小说、起点中文网等网文榜单与潜力新书库（支持直连、复用本机独立持久化 Chrome 调试端口与手动粘贴导入），解码反爬字体、在本地时序库做确定性题材热度与涨跌统计，也能采样授权章节的段评高光爆点并导出脱敏的 `nb-stylelab-corpus-v1` 四表语料包；插件可通过 `radar.sources` 声明式扩展新平台与特有指标。
+- 扫榜情报五站底座与插件 SDK 扩展：内置番茄小说、起点中文网、晋江文学城、七猫中文网与刺猬猫五大平台数据源（支持直连 HTTP / 移动 SSR / 宽容 TLS、动态 `0` 端口专用持久化 Chrome CDP 与两步预览快照导入），按整榜版本切片原子发布本地时序快照、无模型定时直采、双轨新书友好度与周期清零保护统计、加固零 PII 三级评论脱敏、`nb-stylelab-corpus-v1` 全量自然段语料包导出、看板 `< 1 MiB` 远程查询与零竞品污染立项交接；写作助手、Bot 与外部 MCP 客户端可通过「五读三写」`radar_*` 工具（带 `operationKey` 跨调用幂等）、内置 Skill `radar-market-analyst` 与 `/radar` 命令使用；插件作者可通过新增的 `@notnotype/nb-plugin-sdk/radar`（`radarSource`）扩展自定义平台与声明式差异指标。
 
 ## [0.21.4] - 2026-12-26
 

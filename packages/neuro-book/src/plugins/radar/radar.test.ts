@@ -1,15 +1,22 @@
 /**
- * `nbook.radar` 内置插件端到端合同测试（docs/specs/radar/data-layer.md、content-comments-and-corpus.md、analytics-and-tools.md）：
+ * `nbook.radar` 内置插件与 `@notnotype/nb-plugin-sdk/radar` 端到端合同测试
+ * （docs/specs/radar/data-layer.md、content-comments-and-corpus.md、analytics-and-tools.md、dashboard-ui.md）：
  *
- * 1. 插件边界与资产：仅声明 `server` 与 `browser` 入口（绝无 `project` 入口），配置全部限定在 `user` 层，市场分析 Skill 包通过正式校验；
- * 2. 开放数据源贡献点 `radar.sources`：启动零阻塞懒初始化 SQLite、第三方自定义平台（带自描述 `MetricDescriptor[]` 与 `extraMetrics`）热接入、
- *    重复 `platform` 冲突拒绝与 `radar.source-conflict` 诊断、非回环 CDP 设置拦截、`nbook.tasks` 验证码 `waiting` 状态协同，
- *    以及提供方撤回后历史时序快照与指标描述继续自描述可读；
- * 3. 真实服务端 + 窗口 RPC + 官方 MCP 客户端端到端：8 个 `radar_*` 工具完整挂载、确定性统计、
- *    `≤ 120` 字简介版权截断、高光爆点段落局部上下文投影、`nb-stylelab-corpus-v1` 四表导出与防入 Git 护栏，以及已登记作品 `.nbook/` 零触碰。
+ * 1. 插件边界与资产：仅声明 `server` 与 `browser` 位置（严禁 `project` 入口），配置全部限定在 `user` 层，
+ *    内置 `builtin.radar-market-analyst` Skill 包通过正式校验；
+ * 2. 公开 SDK 子路径 `/radar` 异构第 6 源插件（仅从 `nbook/sdk` 与 `nbook/sdk/radar` 导入）：
+ *    覆盖双榜（倒序主指标 `higherIsBetter: false` + 纯名次榜 `primaryMetricKey: null` + 分页预算中止榜 `budget-exceeded`）、
+ *    `lower_bound` 精度、`percentScale: 100`、`enumLabels`、纯声明式 `derivedRatio`、缺可选字段 `partial`、
+ *    两层撞名冲突 `radar.source-conflict`、异主接管拦截 `radar.platform-owner-mismatch`、
+ *    真实回环 WebSocket CDP 外部端口归属确认 + 验证码 `nbook.tasks` `waiting` 与 `open` 命令协同、
+ *    `slicesUpdated` 事件推送，以及停用第 6 源后历史切片与字面快照完整只读可读；
+ * 3. 空库冷启动与只读查询零写盘、官方 MCP 客户端「五读三写」`operationKey` 跨调用号幂等、
+ *    外部 `vip-auth-not-granted` 与 `export-path-disallowed-for-external` 拦截、`< 64 KiB` 读信封与短章双限、
+ *    四大 `< 1 MiB` 看板 RPC 查询闭环，以及已登记作品 `.nbook/` 目录零字节触碰。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {createHash} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {existsSync} from "node:fs";
 import {mkdir, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
@@ -17,23 +24,29 @@ import {join} from "node:path";
 
 import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 import type {CallToolResult} from "@modelcontextprotocol/client";
-import {buildFetchedChapterPayload, normalizeAuthorName} from "@notnotype/nb-radar";
-import type {
-    NormalizedRankEntry,
-    RadarProviderContext,
-    RadarSourceProvider,
-    RawCommentInput,
-    RawParagraphCommentBundle,
-} from "@notnotype/nb-radar";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {locateBuiltinSkills} from "nbook/plugins/agent/backend/skills/builtin-root";
 import {readSkillPackage} from "nbook/plugins/agent/backend/skills/package";
 import {mcpUrl} from "nbook/plugins/mcp-server/shared/contracts";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
+import {definePlugin} from "nbook/sdk";
+import {radarSource} from "nbook/sdk/radar";
+import type {
+    ChapterParagraph,
+    MetricDescriptor,
+    NormalizedRankEntry,
+    PlatformCapabilities,
+    ProviderContext,
+    RadarBoardDescriptor,
+    RadarSourceDeclaration,
+    RadarSourceProvider,
+    RawCommentInput,
+    RawParagraphCommentBundleInput,
+} from "nbook/sdk/radar";
 import {PROJECT_LIMIT_DEFAULTS} from "nbook/server/config";
 import {manifestServerPlugins} from "nbook/server/plugins";
 import {createProjectRegistry} from "nbook/server/projects/registry";
@@ -45,216 +58,431 @@ import type {TestWindowClient} from "nbook/server/testing/window-client";
 import {createRadarAnalystExtension, executeRadarSlashCommand} from "./backend/guidance";
 import {descriptor} from "./plugin";
 import {
-    RADAR_SOURCES_POINT,
+    RADAR_OPEN_RUN_STATUS_COMMAND,
     radarContract,
     radarSettings,
 } from "./shared/contracts";
-import type {
-    MetricDescriptor,
-    PlatformCapabilities,
-    RadarBoardDescriptor,
-    RadarSourceDeclaration,
-} from "./shared/contracts";
-
-const SFACG_METRICS: readonly MetricDescriptor[] = [
-    {
-        key: "fire_coins",
-        label: "火券热度",
-        unit: "火券",
-        format: "compact",
-        primary: true,
-        metricGroup: "sfacg_fire",
-    },
-    {
-        key: "bookmarks",
-        label: "收藏数",
-        unit: "藏",
-        format: "integer",
-        primary: false,
-        metricGroup: "sfacg_fav",
-    },
-];
-
-const SFACG_CAPABILITIES: PlatformCapabilities = {
-    boards: "full",
-    library: "not_applicable",
-    bookDetail: "full",
-    toc: "full",
-    freeChapterContent: "full",
-    vipChapterContent: "auth_cdp_only",
-    bookReviews: "full",
-    chapterComments: "full",
-    paragraphComments: "full",
-};
 
 const LONG_INTRO =
-    "这是一段专门超过一百二十字上限的作品长简介，用来验证对外开放工具与抽样接口严格执行版权截断投影：少年在星港废墟里捡到一枚刻着旧纪元星图的黄铜怀表，从此卷入横跨十二座浮空城与深海遗迹的漫长旅途，每一座城邦都在争夺最后的以太火种与失落王座，而怀表背面还藏着第三纪元的秘密。";
+    "这是一段专门超过一百二十字上限的作品长简介，用来验证对外开放工具与抽样接口严格执行默认一百码点与硬上限一百二十码点版权截断投影：少年在星港废墟里捡到一枚刻着旧纪元星图的黄铜怀表，从此卷入横跨十二座浮空城与深海遗迹的漫长旅途，每一座城邦都在争夺最后的以太火种与失落王座，而怀表背面还藏着第三纪元的秘密。";
 
-function createExtSfacgPlugin(options: {
+function sha256Hex(text: string): string {
+    return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/**
+ * 仅使用公开 `@notnotype/nb-plugin-sdk`（`nbook/sdk` + `nbook/sdk/radar`）构建的异构第 6 源插件
+ * （验证 Spec radar.data-layer 验收 1 全部异构特性）。
+ */
+function createHeterogeneousSixthSourcePlugin(options: {
     readonly pluginId?: string;
     readonly platform?: string;
-    readonly holdCaptcha?: {
-        readonly entered: Promise<void>;
-        readonly notifyEntered: () => void;
-        readonly release: Promise<void>;
-    };
+    readonly useCdpForAnomalyBoard?: boolean;
+    readonly onFetchBoard?: (boardId: string) => void;
 } = {}): PluginDefinition {
-    const pluginId = options.pluginId ?? "ext.sfacg";
-    const platform = options.platform ?? "ext_sfacg";
-    const boardId = `${platform}:fire_rank`;
-    const boards: readonly RadarBoardDescriptor[] = [
+    const pluginId = options.pluginId ?? "ext.sixth-ao3";
+    const platform = options.platform ?? "sixth_ao3";
+    const anomalyBoardId = `${platform}:anomaly_board`;
+    const pureRankBoardId = `${platform}:pure_rank`;
+    const pagedBoardId = `${platform}:paged_capped`;
+
+    const metrics: readonly MetricDescriptor[] = [
         {
-            boardId,
-            platform,
-            kind: "sales",
-            genderChannel: "mixed",
-            label: "轻小说火券月榜",
-            metricGroup: "sfacg_fire",
-            primaryMetricKey: "fire_coins",
-            perGenreCap: null,
-            defaultMode: "direct",
-            fallbackMode: "cdp",
+            // 倒序主指标：数值越小代表异常衰减越低、排位越优（higherIsBetter: false）
+            key: "decay_index",
+            label: "衰减指数",
+            unit: "指数",
+            valueKind: "number",
+            format: "decimal",
+            temporalKind: "rolling_gauge",
+            higherIsBetter: false,
+            precisionKind: "exact",
+            primary: true,
+            metricGroup: `${platform}_decay`,
+            allowedOps: ["sort", "median", "quantile", "delta_abs"],
+        },
+        {
+            // 下界近似指标（如 "10万+"）
+            key: "kudos",
+            label: "赞誉下界",
+            unit: "赞",
+            valueKind: "number",
+            format: "compact",
+            temporalKind: "cumulative",
+            higherIsBetter: true,
+            precisionKind: "lower_bound",
+            primary: false,
+            metricGroup: `${platform}_kudos`,
+            allowedOps: ["sort", "median", "quantile", "delta_abs"],
+        },
+        {
+            // 0..100 百分比指标
+            key: "completion_rate",
+            label: "完读率",
+            unit: "%",
+            valueKind: "number",
+            format: "percent",
+            percentScale: 100,
+            temporalKind: "rolling_gauge",
+            higherIsBetter: true,
+            precisionKind: "exact",
+            primary: false,
+            metricGroup: `${platform}_completion`,
+            allowedOps: ["sort", "median", "quantile"],
+        },
+        {
+            // 枚举分级标签指标
+            key: "maturity_tier",
+            label: "内容分级",
+            valueKind: "enum",
+            format: "text",
+            enumLabels: {
+                G: "全龄向",
+                T: "青少年",
+                M: "成人向",
+            },
+            temporalKind: "rolling_gauge",
+            higherIsBetter: true,
+            precisionKind: "exact",
+            primary: false,
+            metricGroup: `${platform}_tier`,
+        },
+        {
+            // 纯声明式派生比率（kudos / 万字）
+            key: "kudos_per_10k",
+            label: "万字赞誉比",
+            unit: "赞/万字",
+            valueKind: "number",
+            format: "ratio",
+            temporalKind: "rolling_gauge",
+            higherIsBetter: true,
+            precisionKind: "lower_bound",
+            primary: false,
+            metricGroup: `${platform}_kudos_density`,
+            allowedOps: ["sort", "median", "quantile"],
+            derivedRatio: {
+                numerator: "kudos",
+                denominator: "word_count_10k",
+            },
         },
     ];
-    const declaration: RadarSourceDeclaration = {
-        platform,
-        displayName: "菠萝包扩展源",
-        primaryHeatMetric: "fire_coins",
-        metrics: [...SFACG_METRICS],
-        boards: [...boards],
-        capabilities: SFACG_CAPABILITIES,
+
+    const boards: readonly RadarBoardDescriptor[] = [
+        {
+            boardId: anomalyBoardId,
+            platform,
+            displayName: "异构低衰减主榜",
+            endpointKind: options.useCdpForAnomalyBoard === true ? "pc" : "api",
+            boardKind: "rank",
+            genderChannel: "mixed",
+            metricGroup: `${platform}_decay`,
+            primaryMetricKey: "decay_index",
+            requiredFields: ["title", "author", "mainCategory"],
+            optionalFields: ["completion_rate"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 3,
+            plannedDepth: 3,
+            perGenreCap: null,
+            preferredMode: options.useCdpForAnomalyBoard === true ? "cdp" : "direct",
+            fallbackMode: "cdp",
+            authLoginUrl: "https://archive.sixth.example/login",
+            descriptorVersion: 1,
+        },
+        {
+            boardId: pureRankBoardId,
+            platform,
+            displayName: "异构纯名次新锐榜",
+            endpointKind: "api",
+            boardKind: "new_rank",
+            referenceMainBoardId: anomalyBoardId,
+            genderChannel: "mixed",
+            primaryMetricKey: null,
+            requiredFields: ["title", "author", "mainCategory"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 2,
+            plannedDepth: 2,
+            perGenreCap: null,
+            preferredMode: "direct",
+            fallbackMode: null,
+            descriptorVersion: 1,
+        },
+        {
+            boardId: pagedBoardId,
+            platform,
+            displayName: "超预算分页中止榜",
+            endpointKind: "api",
+            boardKind: "library_new",
+            genderChannel: "mixed",
+            primaryMetricKey: null,
+            requiredFields: ["title"],
+            periodKind: "daily_rolling",
+            minExpectedItems: 1,
+            perGenreCap: null,
+            preferredMode: "direct",
+            fallbackMode: null,
+            includeInHeatAggregation: false,
+            descriptorVersion: 1,
+        },
+    ];
+
+    const capabilities: PlatformCapabilities = {
+        boards: options.useCdpForAnomalyBoard === true ? {direct: "partial", cdp: "full"} : "full",
+        newBookLibrary: "partial",
+        bookDetail: "full",
+        toc: "full",
+        freeChapterContent: "full",
+        vipChapterContent: "auth-cdp-only",
+        bookReviews: "full",
+        chapterComments: "full",
+        paragraphComments: "full",
+        separatesAuthorNote: true,
+        hasNativeSegmentId: true,
     };
 
-    const makeEntry = (
-        rankPos: number,
-        id: string,
-        title: string,
-        authorRaw: string,
-        subCategory: string,
-        tags: string[],
-        wordCount: number,
-        introText: string,
-        fireCoins: number,
-        bookmarks: number,
-    ): NormalizedRankEntry => ({
-        boardId,
-        subGenreKey: "",
-        rankPos,
-        primaryMetricKey: "fire_coins",
-        primaryMetricValue: fireCoins,
-        metricRawText: `${String(fireCoins)} 火券`,
-        extraMetrics: {fire_coins: fireCoins, bookmarks},
-        work: {
-            workUid: `${platform}:${id}`,
-            platform,
-            platformWorkId: id,
-            canonicalWorkId: `${platform}:${id}`,
-            title,
-            authorRaw,
-            authorNorm: normalizeAuthorName(authorRaw),
-            genderChannel: "mixed",
-            mainCategory: "轻小说",
-            subCategory,
-            tags,
-            stylelabDomain: null,
-            serialStatus: "ongoing",
-            wordCount,
-            chapterCount: 80,
-            introText,
-            coverUrl: null,
-            sourceUrl: `https://book.sfacg.example/Novel/${id}/`,
-            latestChapterTitle: "第八十章 星门开启",
-            latestUpdatedAt: "2026-12-26",
-            extraMetrics: {fire_coins: fireCoins, bookmarks},
-        },
+    const declaration: RadarSourceDeclaration = {
+        platform,
+        displayName: "第六异构扩展源",
+        homepageUrl: "https://archive.sixth.example",
+        primaryHeatMetric: "decay_index",
+        metrics: [...metrics],
+        boards: [...boards],
+        capabilities,
+    };
+
+    const plugin = definePlugin({
+        id: pluginId,
+        version: "1.0.0",
+        locations: ["server"],
     });
+    const sourcePoint = radarSource(plugin, declaration);
+
+    const makeWorkEntry = (input: {
+        readonly boardId: string;
+        readonly rankPos: number;
+        readonly id: string;
+        readonly title: string;
+        readonly author: string;
+        readonly wordCount: number;
+        readonly introText: string;
+        readonly decayIndex: number | null;
+        readonly kudos: number;
+        readonly completionRate: number | null;
+        readonly tier: "G" | "T" | "M";
+    }): NormalizedRankEntry => {
+        const extraMetrics = {
+            ...(input.decayIndex !== null ? {decay_index: input.decayIndex} : {}),
+            kudos: input.kudos,
+            completion_rate: input.completionRate,
+            maturity_tier: input.tier,
+        };
+        return {
+            boardId: input.boardId,
+            subGenreKey: "奇幻冒险",
+            rankPos: input.rankPos,
+            primaryMetricKey: input.decayIndex !== null ? "decay_index" : null,
+            primaryMetricValue: input.decayIndex,
+            metricRawText: input.decayIndex !== null ? String(input.decayIndex) : null,
+            extraMetrics,
+            work: {
+                workUid: `${platform}:${input.id}`,
+                platform,
+                platformWorkId: input.id,
+                canonicalWorkId: `${platform}:${input.id}`,
+                title: input.title,
+                authorRaw: input.author,
+                authorNorm: input.author.trim().toLowerCase(),
+                authorTier: "签约新锐",
+                authorWorkCount: 1,
+                authorWorkCountBasis: "platform-reported",
+                genderChannel: "mixed",
+                mainCategory: "奇幻",
+                subCategory: "蒸汽幻想",
+                tags: ["蒸汽朋克", "群像", "时间循环"],
+                stylelabDomain: null,
+                serialStatus: "ongoing",
+                wordCount: input.wordCount,
+                chapterCount: 40,
+                introText: input.introText,
+                coverUrl: null,
+                sourceUrl: `https://archive.sixth.example/works/${input.id}`,
+                latestChapterTitle: "第四十章 逆时怀表",
+                latestUpdatedAt: "2026-12-26",
+                primaryMetricKey: input.decayIndex !== null ? "decay_index" : null,
+                primaryMetricValue: input.decayIndex,
+                extraMetrics,
+            },
+        };
+    };
+
+    const buildElevenParagraphs = (bodyLines: readonly string[]): readonly ChapterParagraph[] => {
+        const bodyText = bodyLines.join("\n");
+        const out: ChapterParagraph[] = [];
+        let cursor = 0;
+        for (let i = 0; i < bodyLines.length; i += 1) {
+            const line = bodyLines[i]!;
+            const start = bodyText.indexOf(line, cursor);
+            const end = start + line.length;
+            cursor = end;
+            out.push({
+                paraIndex: i,
+                paraId: `seg_${String(i)}`,
+                charStart: start,
+                charEnd: end,
+                paraCharLen: Array.from(line).length,
+                text: line,
+                paraSha256: sha256Hex(line),
+                dialogueCharRatio: /[“「]/u.test(line) ? 0.6 : 0,
+                isDialogue: /[“「]/u.test(line),
+                isStatPanel: false,
+                isShortOrTailMeme: false,
+            });
+        }
+        return out;
+    };
 
     const provider: RadarSourceProvider = {
         platform,
         displayName: declaration.displayName,
-        primaryHeatMetric: "fire_coins",
-        metrics: SFACG_METRICS,
+        homepageUrl: declaration.homepageUrl,
+        primaryHeatMetric: "decay_index",
+        metrics,
         boards,
-        capabilities: SFACG_CAPABILITIES,
-        fetchBoard: async (requestedBoardId, ctx: RadarProviderContext) => {
-            if (options.holdCaptcha !== undefined) {
-                ctx.onCaptchaWaiting?.({
-                    url: "https://book.sfacg.example/verify-human",
-                    reason: "simulated human verification challenge",
-                });
-                options.holdCaptcha.notifyEntered();
-                await options.holdCaptcha.release;
-                ctx.onCaptchaResolved?.("https://book.sfacg.example/verify-human");
+        capabilities,
+        async fetchBoard(requestedBoardId: string, ctx: ProviderContext) {
+            options.onFetchBoard?.(requestedBoardId);
+
+            if (requestedBoardId === pagedBoardId) {
+                return {
+                    status: "skipped",
+                    code: "budget-exceeded",
+                    message: `stopped after budget maxPages=${String(ctx.budget.maxPages)}`,
+                    retryableWithCdp: false,
+                };
             }
-            const entries: readonly NormalizedRankEntry[] = [
-                makeEntry(
-                    1,
-                    "sf1001",
-                    "星港怀表与灰烬王座",
-                    "白银灯塔 著",
-                    "幻想冒险",
-                    ["轻小说", "蒸汽朋克", "群像"],
-                    240_000,
-                    LONG_INTRO,
-                    128_000,
-                    9_400,
-                ),
-                makeEntry(
-                    2,
-                    "sf1002",
-                    "深海列车时刻表",
-                    "夜航船",
-                    "悬疑奇幻",
-                    ["轻小说", "悬疑", "列车"],
-                    180_000,
-                    "每逢满月才停靠海底第七站台的幽灵列车。",
-                    96_000,
-                    7_200,
-                ),
-                makeEntry(
-                    3,
-                    "sf1003",
-                    "魔女的炼金账簿",
-                    "青铜铃",
-                    "日常奇幻",
-                    ["轻小说", "日常", "经营"],
-                    150_000,
-                    "在边境小镇经营炼金药铺的记账日常。",
-                    74_000,
-                    5_600,
-                ),
-            ];
+
+            if (requestedBoardId === anomalyBoardId && options.useCdpForAnomalyBoard === true && ctx.cdp !== undefined) {
+                await ctx.cdp.withPage(
+                    "https://archive.sixth.example/rank/anomaly",
+                    async (page) => await page.evaluateJson<{readonly ok: boolean}>("JSON.stringify({ok: true})", ctx.signal),
+                    {signal: ctx.signal, unattended: ctx.unattended, captchaPollIntervalMs: 60, captchaTimeoutMs: 10_000},
+                );
+            }
+
+            if (requestedBoardId === pureRankBoardId) {
+                return {
+                    status: "ok",
+                    modeUsed: "direct",
+                    warnings: [],
+                    data: {
+                        boardId: requestedBoardId,
+                        platform,
+                        snapshotDate: ctx.snapshotDate,
+                        entries: [
+                            makeWorkEntry({
+                                boardId: requestedBoardId,
+                                rankPos: 1,
+                                id: "sx1001",
+                                title: "星港怀表与灰烬王座",
+                                author: "白银灯塔",
+                                wordCount: 240_000,
+                                introText: LONG_INTRO,
+                                decayIndex: null,
+                                kudos: 100_000,
+                                completionRate: 78.5,
+                                tier: "T",
+                            }),
+                            makeWorkEntry({
+                                boardId: requestedBoardId,
+                                rankPos: 2,
+                                id: "sx1004",
+                                title: "雾海第七灯塔",
+                                author: "潮汐观测员",
+                                wordCount: 140_000,
+                                introText: "驻守在雾海尽头的年轻守塔人日记。",
+                                decayIndex: null,
+                                kudos: 42_000,
+                                completionRate: 64.0,
+                                tier: "G",
+                            }),
+                        ],
+                    },
+                };
+            }
+
+            // 异构主榜：倒序 decay_index（1.15 最优 < 2.40 < 4.80），且第 3 本故意缺失可选字段 completion_rate: null
             return {
-                status: "ok",
-                modeUsed: ctx.preferredMode ?? "direct",
+                status: "partial",
+                modeUsed: options.useCdpForAnomalyBoard === true && ctx.cdp !== undefined ? "cdp" : "direct",
+                warnings: ["1/3 items missing optional completion_rate"],
+                partialMissingFields: ["completion_rate"],
                 data: {
                     boardId: requestedBoardId,
                     platform,
                     snapshotDate: ctx.snapshotDate,
-                    entries,
-                    sourceUrl: "https://book.sfacg.example/rank/fire",
+                    entries: [
+                        makeWorkEntry({
+                            boardId: requestedBoardId,
+                            rankPos: 1,
+                            id: "sx1001",
+                            title: "星港怀表与灰烬王座",
+                            author: "白银灯塔",
+                            wordCount: 240_000,
+                            introText: LONG_INTRO,
+                            decayIndex: 1.15,
+                            kudos: 120_000,
+                            completionRate: 78.5,
+                            tier: "T",
+                        }),
+                        makeWorkEntry({
+                            boardId: requestedBoardId,
+                            rankPos: 2,
+                            id: "sx1002",
+                            title: "深海列车时刻表",
+                            author: "夜航船",
+                            wordCount: 180_000,
+                            introText: "每逢满月才停靠海底第七站台的幽灵列车。",
+                            decayIndex: 2.4,
+                            kudos: 90_000,
+                            completionRate: 71.2,
+                            tier: "G",
+                        }),
+                        makeWorkEntry({
+                            boardId: requestedBoardId,
+                            rankPos: 3,
+                            id: "sx1003",
+                            title: "魔女的炼金账簿",
+                            author: "青铜铃",
+                            wordCount: 150_000,
+                            introText: "在边境小镇经营炼金药铺的记账日常。",
+                            decayIndex: 4.8,
+                            kudos: 60_000,
+                            completionRate: null,
+                            tier: "M",
+                        }),
+                    ],
                 },
-                warnings: [],
             };
         },
-        fetchToc: async () => ({
-            status: "ok",
-            modeUsed: "direct",
-            data: [
-                {
-                    chapterId: "ch1",
-                    chapterIndex: 1,
-                    volumeName: "第一卷 废墟星港",
-                    chapterTitle: "第一章 停摆的黄铜怀表",
-                    isVip: false,
-                    publishedAt: "2026-12-20",
-                    wordCount: 1800,
-                    sourceUrl: "https://book.sfacg.example/Novel/sf1001/ch1",
-                },
-            ],
-            warnings: [],
-        }),
-        fetchChapterContent: async (workId, chapterId, opts) => {
+        async fetchToc() {
+            return {
+                status: "ok",
+                modeUsed: "direct",
+                warnings: [],
+                data: [
+                    {
+                        chapterId: "ch1",
+                        chapterIndex: 1,
+                        volumeName: "第一卷 废墟星港",
+                        chapterTitle: "第一章 停摆的黄铜怀表",
+                        isVip: false,
+                        publishedAt: "2026-12-20T12:00:00Z",
+                        wordCount: 1800,
+                        sourceUrl: "https://archive.sixth.example/works/sx1001/chapters/ch1",
+                    },
+                ],
+            };
+        },
+        async fetchChapterContent(workId, chapterId, opts) {
             const lines = [
                 "星港的雨总带着铁锈与海盐的味道。",
                 "「别碰那枚怀表！」老钟表匠压低声音警告道。",
@@ -268,31 +496,38 @@ function createExtSfacgPlugin(options: {
                 "屋檐落下的水珠砸在青石板上。",
                 "就在秒针归零的刹那，整座浮空城的灯火同时熄灭，怀表背面浮现出一行血红色的倒计时：「距离深海开门还有七分钟。」",
             ];
-            const payload = buildFetchedChapterPayload({
-                workUid: `${platform}:${workId}`,
-                chapterId,
-                chapterIndex: opts.chapterIndex ?? 1,
-                volumeName: opts.volumeName ?? "第一卷 废墟星港",
-                chapterTitle: opts.chapterTitle ?? "第一章 停摆的黄铜怀表",
-                isVip: false,
-                publishedAt: "2026-12-20",
-                bodyText: lines.join("\n"),
-                authorPsText: "感谢大家追读，明天中午十二点准时加更！",
-                chapterCommentCount: 1,
-                nativeParaIds: lines.map((_, idx) => `seg_${String(idx)}`),
-            });
+            const bodyText = lines.join("\n");
+            const paragraphs = buildElevenParagraphs(lines);
             return {
                 status: "ok",
                 modeUsed: "direct",
-                data: payload,
                 warnings: [],
+                data: {
+                    workUid: `${platform}:${workId}`,
+                    chapterId,
+                    chapterIndex: opts.chapterIndex ?? 1,
+                    volumeName: opts.volumeName ?? "第一卷 废墟星港",
+                    chapterTitle: opts.chapterTitle ?? "第一章 停摆的黄铜怀表",
+                    isVip: false,
+                    accessTier: "public_free",
+                    publishedAt: "2026-12-20T12:00:00Z",
+                    bodyText,
+                    authorPsText: "感谢大家追读，明天中午十二点准时加更！",
+                    authorNoteSeparation: "native_dom",
+                    isAuthorNoteOnly: false,
+                    charCount: Array.from(bodyText).length,
+                    contentSha256: sha256Hex(bodyText),
+                    chapterCommentCount: 1,
+                    paragraphs: [...paragraphs],
+                },
             };
         },
-        fetchChapterAndParagraphComments: async () => {
-            const paragraphBundles: RawParagraphCommentBundle[] = [];
+        async fetchChapterAndParagraphComments() {
+            const paragraphBundles: RawParagraphCommentBundleInput[] = [];
             for (let i = 0; i < 10; i += 1) {
                 paragraphBundles.push({
                     paraIndex: i,
+                    paraId: `seg_${String(i)}`,
                     reportedCommentCount: 2,
                     reportedTotalLikes: 8,
                     reportedReplyCountSum: 0,
@@ -308,41 +543,33 @@ function createExtSfacgPlugin(options: {
                             replyCount: 0,
                             createdAt: "2026-12-20T18:22:11Z",
                         },
-                        {
-                            rawCommentId: `c_${String(i)}_2`,
-                            level: "paragraph",
-                            paraIndex: i,
-                            paraId: `seg_${String(i)}`,
-                            text: "细节真稳",
-                            likeCount: 3,
-                            replyCount: 0,
-                            createdAt: "2026-12-20T19:01:05Z",
-                        },
                     ],
                 });
             }
-
             const spikeComments: RawCommentInput[] = [];
-            for (let k = 0; k < 80; k += 1) {
+            for (let k = 0; k < 12; k += 1) {
                 spikeComments.push({
                     rawCommentId: `spike_${String(k)}`,
                     level: "paragraph",
                     paraIndex: 10,
                     paraId: "seg_10",
                     text: k === 0
-                        ? "@张三丰 这一段反转起鸡皮疙瘩了！催更群联系 13812345678 或 test_reader@example.com"
-                        : `尾段钩子太狠了 #${String(k)}`,
+                        ? "@张三丰 这一段反转起鸡皮疙瘩了！催更企鹅裙 87654321，手机 13812345678 或 test_reader@example.com"
+                        : k === 11
+                            ? "回复 李四：我觉得七分钟倒计时是不是太紧了？"
+                            : `尾段钩子太狠了 #${String(k)}`,
                     likeCount: k < 10 ? 500 - k * 10 : 1,
-                    replyCount: k === 15 ? 88 : 1,
+                    replyCount: k === 11 ? 88 : 1,
                     isAuthorReply: k === 0,
                     createdAt: "2026-12-20T21:45:59Z",
                 });
             }
             paragraphBundles.push({
                 paraIndex: 10,
+                paraId: "seg_10",
                 reportedCommentCount: 80,
-                reportedTotalLikes: spikeComments.reduce((acc, c) => acc + (c.likeCount ?? 0), 0),
-                reportedReplyCountSum: spikeComments.reduce((acc, c) => acc + (c.replyCount ?? 0), 0),
+                reportedTotalLikes: 4552,
+                reportedReplyCountSum: 98,
                 hasAuthorReply: true,
                 comments: spikeComments,
             });
@@ -350,12 +577,17 @@ function createExtSfacgPlugin(options: {
             return {
                 status: "ok",
                 modeUsed: "direct",
+                warnings: [],
                 data: {
+                    paraCountsVisibility: "complete",
+                    paraDetailsVisibility: "partial",
+                    chapterCommentsVisibility: "complete",
+                    totalChapterCommentCount: 1,
                     chapterComments: [
                         {
                             rawCommentId: "chap_cm_1",
                             level: "chapter",
-                            text: "@李四 第一章铺垫和结尾断章绝了",
+                            text: "@赵六 第一章铺垫和结尾断章绝了",
                             likeCount: 120,
                             replyCount: 6,
                             createdAt: "2026-12-20T22:10:00Z",
@@ -363,49 +595,107 @@ function createExtSfacgPlugin(options: {
                     ],
                     paragraphBundles,
                 },
-                warnings: [],
             };
         },
-        fetchBookReviews: async () => ({
-            status: "ok",
-            modeUsed: "direct",
-            data: [
-                {
-                    rawCommentId: "rev_1",
-                    level: "book_review",
-                    text: "@王五 世界观扎实，微信号 vx: secret_user_99 别外传，强烈推荐！",
-                    likeCount: 66,
-                    replyCount: 4,
-                    rating: 5,
-                    readerProgressChapters: 12,
-                    createdAt: "2026-12-21T10:30:00Z",
+        async fetchBookReviews() {
+            return {
+                status: "ok",
+                modeUsed: "direct",
+                warnings: [],
+                data: {
+                    visibility: "complete",
+                    totalReviewCount: 1,
+                    ratingScale: 5,
+                    reviews: [
+                        {
+                            rawCommentId: "rev_1",
+                            level: "book_review",
+                            text: "@王五 世界观扎实，微信号 vx: secret_user_99 别外传，强烈推荐！",
+                            likeCount: 66,
+                            replyCount: 4,
+                            ratingRaw: 5,
+                            ratingScale: 5,
+                            platformSentimentTag: "positive",
+                            sentimentSource: "platform_tag",
+                            readerProgressChapters: 12,
+                            createdAt: "2026-12-21T10:30:00Z",
+                        },
+                    ],
                 },
-            ],
-            warnings: [],
-        }),
+            };
+        },
     };
 
-    return {
-        id: pluginId,
-        entries: [defineEntry({
-            id: "server",
+    return plugin.definition([
+        plugin.entry({
             location: "server",
-            activationEvents: ["onStartup"],
-            contributions: [
-                {
-                    capability: RADAR_SOURCES_POINT,
-                    id: `${pluginId}.source`,
-                    declaration,
-                },
-            ],
+            contributions: {source: sourcePoint},
             activate: () => ({
                 contributions: {
-                    [RADAR_SOURCES_POINT]: {
-                        [`${pluginId}.source`]: provider,
-                    },
+                    source: sourcePoint.implement(provider),
                 },
             }),
-        })],
+        }),
+    ]);
+}
+
+/** 启动一个真实的本机回环 HTTP + WebSocket CDP 假浏览器端点，用于端到端验证外部附着确认与验证码 `waiting` 状态流转。 */
+function startFakeLoopbackCdpServer(options: {
+    readonly onCaptchaHit: () => void;
+    readonly isCaptchaBlocked: () => boolean;
+}): {readonly port: number; readonly stop: () => void} {
+    const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch(req, srv) {
+            const url = new URL(req.url);
+            if (url.pathname === "/json/version") {
+                return Response.json({
+                    Browser: "Chrome/131.0.6778.86",
+                    webSocketDebuggerUrl: `ws://127.0.0.1:${String(srv.port)}/devtools/browser/fake-1`,
+                });
+            }
+            if (url.pathname.startsWith("/devtools/browser/")) {
+                if (srv.upgrade(req)) return undefined;
+            }
+            return new Response("not found", {status: 404});
+        },
+        websocket: {
+            message(ws, raw) {
+                const msg = JSON.parse(String(raw)) as {
+                    readonly id: number;
+                    readonly method: string;
+                    readonly params?: Record<string, unknown>;
+                };
+                let result: Record<string, unknown> = {};
+                if (msg.method === "Target.createTarget") {
+                    result = {targetId: "tab_fake_1"};
+                } else if (msg.method === "Target.attachToTarget") {
+                    result = {sessionId: "sess_fake_1"};
+                } else if (msg.method === "Runtime.evaluate") {
+                    const expr = String(msg.params?.expression ?? "");
+                    if (expr === "document.readyState") {
+                        result = {result: {type: "string", value: "complete"}};
+                    } else if (expr.includes("captcha")) {
+                        const blocked = options.isCaptchaBlocked();
+                        if (blocked) options.onCaptchaHit();
+                        result = {
+                            result: {
+                                type: "string",
+                                value: JSON.stringify({blocked, reason: blocked ? "安全验证" : ""}),
+                            },
+                        };
+                    } else {
+                        result = {result: {type: "string", value: JSON.stringify({ok: true})}};
+                    }
+                }
+                ws.send(JSON.stringify({id: msg.id, result}));
+            },
+        },
+    });
+    return {
+        port: server.port!,
+        stop: () => server.stop(true),
     };
 }
 
@@ -436,9 +726,10 @@ let tmpRoot = "";
 const activeServers: RunningServer[] = [];
 const activeWindows: TestWindowClient[] = [];
 const activeMcpClients: Client[] = [];
+const activeCdpMocks: Array<{stop: () => void}> = [];
 
 beforeAll(async () => {
-    tmpRoot = await createTestTmpRoot("neuro-book-radar", "plugin-e2e");
+    tmpRoot = await createTestTmpRoot("neuro-book-radar", "plugin-v2-e2e");
 });
 
 afterEach(async () => {
@@ -451,6 +742,9 @@ afterEach(async () => {
     for (const srv of activeServers.splice(0)) {
         srv.requestStop("test-cleanup");
         await srv.stopped;
+    }
+    for (const mock of activeCdpMocks.splice(0)) {
+        mock.stop();
     }
 });
 
@@ -491,8 +785,8 @@ async function startRadarServer(
     return {srv, store: capturedStore};
 }
 
-describe("nbook.radar 插件边界与资产契约", () => {
-    it("只声明 server 与 browser 位置（严禁 project 入口），配置限定在 user 层，市场分析 Skill 包通过正式格式校验", async () => {
+describe("nbook.radar 插件边界与内置 Skill 资产契约", () => {
+    it("只声明 server 与 browser 位置（严禁 project 入口），配置全部限定在 user 层且缺省走动态 0 端口托管轨，builtin.radar-market-analyst 通过正式校验", async () => {
         expect(descriptor.id).toBe("nbook.radar");
         expect(descriptor.locations).toEqual(["server", "browser"]);
         expect(descriptor.locations.includes("project")).toBe(false);
@@ -500,22 +794,36 @@ describe("nbook.radar 插件边界与资产契约", () => {
         for (const def of Object.values(radarSettings.settings)) {
             expect(def.declaration.layers).toEqual(["user"]);
         }
+        expect(radarSettings.settings.cdpEndpoint.declaration.default).toBe("");
+        expect(radarSettings.settings.allowExternalVipSampling.declaration.default).toBe(false);
 
-        const skillDir = join(import.meta.dir, "skills", "radar-market-analyst");
+        const builtinRoot = locateBuiltinSkills();
+        expect(builtinRoot).not.toBeNull();
+        const skillDir = join(builtinRoot!, "radar-market-analyst");
         const read = await readSkillPackage(skillDir, "radar-market-analyst");
         expect(read.ok).toBe(true);
         if (!read.ok) throw new Error(read.problem.code);
         expect(read.manifest.name).toBe("radar-market-analyst");
         expect(read.ignored).toEqual([]);
         expect(read.body).toContain("radar_overview");
-        expect(read.body).toContain("MetricDescriptor");
+        expect(read.body).toContain("radar_sample_works");
+        expect(read.body).toContain("sliceIds");
     });
 });
 
-describe("radar.sources 数据源扩展、冲突诊断、任务等待与撤回后自描述（Spec radar.data-layer 输出 1–5、11，场景 1）", () => {
-    it("启动零阻塞懒建库，拦截重复平台冲突与非回环 CDP 设置，验证码等待同步至 nbook.tasks，撤回提供方后历史快照与指标描述仍完整可读", async () => {
-        const stateRoot = join(tmpRoot, "state-ext");
+describe("@notnotype/nb-plugin-sdk/radar 异构第 6 源、冲突冻结、CDP 归属确认、任务 waiting 与停源历史只读（Spec radar.data-layer 验收 1–5）", () => {
+    it("空库只读零写盘、五大内置源 + 异构第 6 源共 6 站齐备、两层冲突与异主接管拦截、验证码 waiting/open 联动、slicesUpdated 推送与停用后历史快照可读", async () => {
+        let captchaBlocked = true;
+        const captchaHit = Promise.withResolvers<void>();
+        const cdpMock = startFakeLoopbackCdpServer({
+            onCaptchaHit: () => captchaHit.resolve(),
+            isCaptchaBlocked: () => captchaBlocked,
+        });
+        activeCdpMocks.push(cdpMock);
+
+        const stateRoot = join(tmpRoot, "state-sixth");
         await mkdir(stateRoot, {recursive: true});
+        // 先写入非法非回环地址验证告警，随后在窗口内切至真实回环假 CDP 端口
         await writeFile(
             join(stateRoot, "settings.json"),
             JSON.stringify({
@@ -524,132 +832,180 @@ describe("radar.sources 数据源扩展、冲突诊断、任务等待与撤回�
             }),
         );
 
-        const captchaEntered = Promise.withResolvers<void>();
-        const captchaRelease = Promise.withResolvers<void>();
-        const extSfacg = createExtSfacgPlugin({
-            holdCaptcha: {
-                entered: captchaEntered.promise,
-                notifyEntered: captchaEntered.resolve,
-                release: captchaRelease.promise,
-            },
-        });
-        const dupA = createExtSfacgPlugin({pluginId: "conflict.a", platform: "dup_plat"});
-        const dupB = createExtSfacgPlugin({pluginId: "conflict.b", platform: "dup_plat"});
-        const dupBuiltin = createExtSfacgPlugin({pluginId: "conflict.fanqie", platform: "fanqie"});
+        const sixthPlugin = createHeterogeneousSixthSourcePlugin({useCdpForAnomalyBoard: true});
+        const dupA = createHeterogeneousSixthSourcePlugin({pluginId: "conflict.a", platform: "dup_plat"});
+        const dupB = createHeterogeneousSixthSourcePlugin({pluginId: "conflict.b", platform: "dup_plat"});
+        const dupBuiltin = createHeterogeneousSixthSourcePlugin({pluginId: "conflict.fanqie", platform: "fanqie"});
 
-        const {srv, store} = await startRadarServer(stateRoot, [extSfacg, dupA, dupB, dupBuiltin]);
+        const {srv, store} = await startRadarServer(stateRoot, [sixthPlugin, dupA, dupB, dupBuiltin]);
 
-        // 启动零阻塞：首次调用前不创建 `<StateRoot>/radar/radar.sqlite`
-        expect(existsSync(join(stateRoot, "radar", "radar.sqlite"))).toBe(false);
+        // 1. 空库冷启动零写盘
+        const sqlitePath = join(stateRoot, "radar", "radar.sqlite");
+        expect(existsSync(sqlitePath)).toBe(false);
 
-        const radarRecords = store.query({plugin: "nbook.radar"}).records;
-        const conflictPlatforms = radarRecords
+        const radarDiag = store.query({plugin: "nbook.radar"}).records;
+        const conflictPlatforms = radarDiag
             .filter((e) => e.event === "radar.source-conflict")
             .map((e) => String((e.data as Record<string, unknown> | null)?.platform ?? ""));
         expect(conflictPlatforms).toContain("dup_plat");
         expect(conflictPlatforms).toContain("fanqie");
-        expect(radarRecords.some((e) => e.event === "radar.invalid-cdp-setting")).toBe(true);
+        expect(radarDiag.some((e) => e.event === "radar.invalid-cdp-setting")).toBe(true);
 
-        const win = await openTestWindow(`${new URL(srv.url!).origin}/`, "radar-win-1");
+        const win = await openTestWindow(`${new URL(srv.url!).origin}/`, "radar-win-sixth-1");
         activeWindows.push(win);
         const radarClient = win.remote.use(radarContract);
         const tasksClient = win.remote.use(tasksContract);
 
-        const statusRes = await radarClient.status({});
-        expect(statusRes.ok).toBe(true);
-        if (!statusRes.ok) throw new Error(statusRes.code);
-        const registeredIds = statusRes.value.platforms.map((p) => p.platform);
-        expect(registeredIds).toContain("fanqie");
-        expect(registeredIds).toContain("qidian");
-        expect(registeredIds).toContain("ext_sfacg");
-        expect(registeredIds).not.toContain("dup_plat");
+        // 2. 空库只读远程调用仍然零建库写盘，且五大内置源 + 第 6 异构源全部在列
+        const statusEmpty = await radarClient.status({includeDescriptors: true});
+        expect(statusEmpty.ok).toBe(true);
+        if (!statusEmpty.ok) throw new Error(statusEmpty.code);
+        expect(statusEmpty.value.databaseInitialized).toBe(false);
+        const activePlatforms = statusEmpty.value.platforms.filter((p) => p.active).map((p) => p.platform);
+        expect(activePlatforms).toEqual(["fanqie", "qidian", "jjwxc", "qimao", "ciweimao", "sixth_ao3"]);
+        expect(activePlatforms).not.toContain("dup_plat");
 
-        // 发起采集并在模拟命中人机验证时核对 `nbook.tasks` 出现 `waiting` 状态行
-        const collecting = radarClient.collect({platforms: ["ext_sfacg"], snapshotDate: "2026-12-26"});
-        await captchaEntered.promise;
+        const emptyDash = await radarClient.queryDashboardOverview({platform: "sixth_ao3"});
+        expect(emptyDash.ok).toBe(true);
+        if (emptyDash.ok) expect(emptyDash.value.databaseInitialized).toBe(false);
+        expect(existsSync(sqlitePath)).toBe(false);
 
-        await waitUntil("后台任务清单显示扫榜采集进入 waiting 等验证状态", async () => {
+        // 3. 切换 settings.json 到回环 CDP 端口：未经 confirmExternalCdpTarget 确认前，CDP 采集以 cdp-unconfirmed-target 拦截，确认后正常附着
+        await writeFile(
+            join(stateRoot, "settings.json"),
+            JSON.stringify({
+                "nbook.network/catalogAutoUpdate": false,
+                "nbook.radar/cdpEndpoint": `http://127.0.0.1:${String(cdpMock.port)}`,
+            }),
+        );
+        await waitUntil("设置监听同步外部回环 CDP 端点", async () => {
+            const st = await radarClient.status({platform: "sixth_ao3"});
+            return st.ok && st.value.cdp.mode === "external_attach" && st.value.cdp.reachable;
+        });
+
+        const unconfirmedRun = await radarClient.collect({
+            boardIds: ["sixth_ao3:anomaly_board"],
+            snapshotDate: "2026-12-26",
+            allowCdp: true,
+        });
+        expect(unconfirmedRun.ok).toBe(false);
+        if (!unconfirmedRun.ok && unconfirmedRun.code === "radar-failed") {
+            expect(unconfirmedRun.detail.code).toBe("cdp-unconfirmed-target");
+        }
+
+        const confirmRes = await radarClient.confirmExternalCdpTarget({});
+        expect(confirmRes.ok).toBe(true);
+        if (confirmRes.ok) expect(confirmRes.value.confirmed).toBe(true);
+
+        // 订阅 `slicesUpdated` 推送事件
+        const pushedSlices: string[][] = [];
+        const sub = await radarClient.events.slicesUpdated.subscribe({}, (evt) => {
+            pushedSlices.push([...evt.sliceIds]);
+        });
+        expect(sub.ok).toBe(true);
+
+        // 4. 发起全平台第六源采集（含分页超预算榜）：命中验证码时核对 nbook.tasks 行进入 waiting 且带 open 命令 nbook.radar.open-run-status
+        const collecting = radarClient.collect({
+            boardIds: ["sixth_ao3:anomaly_board", "sixth_ao3:pure_rank", "sixth_ao3:paged_capped"],
+            snapshotDate: "2026-12-26",
+            allowCdp: true,
+        });
+        await captchaHit.promise;
+
+        await waitUntil("后台任务清单显示 nbook.radar.collect 进入 waiting 且带 open 跳转命令", async () => {
             const rowsRes = await tasksClient.rows({project: null, all: false});
             if (!rowsRes.ok) return false;
             const appGroup = rowsRes.value.groups.find((g) => g.kind === "app");
-            return appGroup?.rows.some((r) => r.kind === "nbook.radar.collect-boards" && r.state === "waiting") ?? false;
+            const waitingRow = appGroup?.rows.find((r) => r.kind === "nbook.radar.collect" && r.state === "waiting");
+            return waitingRow !== undefined && waitingRow.open?.command === RADAR_OPEN_RUN_STATUS_COMMAND;
         });
 
-        captchaRelease.resolve();
+        // 模拟用户在浏览器中手动通过验证
+        captchaBlocked = false;
         const runRes = await collecting;
         expect(runRes.ok).toBe(true);
         if (!runRes.ok) throw new Error(runRes.code);
-        expect(runRes.value.status).toBe("succeeded");
-        expect(existsSync(join(stateRoot, "radar", "radar.sqlite"))).toBe(true);
+        expect(runRes.value.status).toBe("partial");
+        expect(runRes.value.items.find((i) => i.boardId === "sixth_ao3:paged_capped")?.reasonCode).toBe("budget-exceeded");
+        expect(existsSync(sqlitePath)).toBe(true);
 
-        // 验证确定性统计概览与 `/radar` 斜杠命令扩展
-        const overviewRes = await radarClient.overview({platform: "ext_sfacg", snapshotDate: "2026-12-26"});
-        expect(overviewRes.ok).toBe(true);
-        if (!overviewRes.ok) throw new Error(overviewRes.code);
-        expect(overviewRes.value.metrics.map((m) => m.key)).toEqual(["fire_coins", "bookmarks"]);
-        expect(overviewRes.value.genres[0]?.heatMedian).toBe(96_000);
+        await waitUntil("窗口收到 slicesUpdated 推送事件", () => pushedSlices.length > 0);
+        if (sub.ok) sub.value.release();
 
-        const fakeService = {
-            status: async (platform?: string) => {
-                const res = await radarClient.status({...(platform === undefined ? {} : {platform})});
-                if (!res.ok) throw new Error(res.code);
-                return res.value;
+        // 5. 验证异构第 6 源看板查询：倒序主指标升序排位、派生比率 kudos_per_10k 物化、双轨 seat-penetration 与 `/radar` 斜杠命令
+        const dashAfter = await radarClient.queryDashboardOverview({platform: "sixth_ao3", snapshotDate: "2026-12-26"});
+        expect(dashAfter.ok).toBe(true);
+        if (!dashAfter.ok) throw new Error(dashAfter.code);
+        expect(dashAfter.value.overview?.genres[0]?.newBookRatioQualification.basis).toBe("seat-penetration");
+
+        const worksPage = await radarClient.queryBoardWorksPage({
+            platform: "sixth_ao3",
+            sliceIds: dashAfter.value.sliceContext.sliceIds,
+            visibleMetricKeys: ["decay_index", "kudos", "completion_rate", "maturity_tier", "kudos_per_10k"],
+            sortField: "decay_index",
+            sortDir: "asc",
+        });
+        expect(worksPage.ok).toBe(true);
+        if (!worksPage.ok) throw new Error(worksPage.code);
+        // decay_index=1.15 < 2.40 < 4.80 < null (sx1004 NULLS LAST)
+        expect(worksPage.value.rows.map((r) => r.platformWorkId)).toEqual(["sx1001", "sx1002", "sx1003", "sx1004"]);
+        expect(worksPage.value.rows[0]!.visibleMetrics.kudos_per_10k).toBe(5000);
+        expect(worksPage.value.rows[0]!.visibleMetrics.maturity_tier).toBe("T");
+        expect(worksPage.value.rows[2]!.visibleMetrics.completion_rate).toBeNull();
+
+        // `/radar` 扩展斜杠命令返回非发消息提示
+        const ovRes = await radarClient.overview({platform: "sixth_ao3"});
+        expect(ovRes.ok).toBe(true);
+        if (!ovRes.ok) throw new Error(ovRes.code);
+        const fakeSvc = {
+            status: async () => {
+                const s = await radarClient.status({platform: "sixth_ao3", includeDescriptors: true});
+                if (!s.ok) throw new Error(s.code);
+                return s.value;
             },
-            overview: () => overviewRes.value,
-            sampleWorks: () => [],
-            workTimeline: () => {
-                throw new Error("unused");
-            },
-            hotParagraphs: () => [],
-            collect: async () => runRes.value,
-            collectChapters: async () => ({workUid: "", collectedChapters: 0, skippedChapters: [], collectedParagraphStats: 0, collectedBookReviews: 0}),
-            importManual: () => runRes.value,
-            exportStyleLab: () => {
-                throw new Error("unused");
-            },
-        };
-        const ext = createRadarAnalystExtension(() => fakeService);
-        expect(ext.id).toBe("nbook.radar.market-analyst");
-        const slashOut = await executeRadarSlashCommand("ext_sfacg", new AbortController().signal, fakeService);
+            overview: () => ovRes.value,
+        } as unknown as Parameters<typeof createRadarAnalystExtension>[0] extends () => infer R ? R : never;
+        expect(createRadarAnalystExtension(() => fakeSvc).id).toBe("nbook.radar.market-analyst");
+        const slashStatusOut = await executeRadarSlashCommand("", new AbortController().signal, fakeSvc);
+        expect("value" in slashStatusOut && slashStatusOut.value !== undefined).toBe(true);
+        const slashOut = await executeRadarSlashCommand("sixth_ao3", new AbortController().signal, fakeSvc);
         expect("value" in slashOut && slashOut.value !== undefined).toBe(true);
 
-        // 停止首轮服务端并在不加载 `ext.sfacg` 插件的情况下重启同一状态根：历史快照与 `MetricDescriptor[]` 继续可读，新采集报 `platform-unavailable`
+        // 6. 重启服务端并试图用另一插件 `hijack.sixth` 冒名接管 `sixth_ao3`：被 platform-owner-mismatch 拦截；且停用后历史快照与字面快照仍可读
         win.close();
         activeWindows.length = 0;
-        srv.requestStop("restart-without-ext");
+        srv.requestStop("restart-without-sixth");
         expect((await srv.stopped).exitCode).toBe(0);
         activeServers.length = 0;
 
-        const {srv: srv2} = await startRadarServer(stateRoot, []);
-        const win2 = await openTestWindow(`${new URL(srv2.url!).origin}/`, "radar-win-2");
+        const hijacker = createHeterogeneousSixthSourcePlugin({pluginId: "hijack.sixth", platform: "sixth_ao3"});
+        const {srv: srv2, store: store2} = await startRadarServer(stateRoot, [hijacker]);
+        const diag2 = store2.query({plugin: "nbook.radar"}).records;
+        expect(diag2.some((r) => r.event === "radar.platform-owner-mismatch")).toBe(true);
+
+        const win2 = await openTestWindow(`${new URL(srv2.url!).origin}/`, "radar-win-sixth-2");
         activeWindows.push(win2);
         const radarClient2 = win2.remote.use(radarContract);
 
-        const statusAfter = await radarClient2.status({platform: "ext_sfacg"});
-        expect(statusAfter.ok).toBe(true);
-        if (!statusAfter.ok) throw new Error(statusAfter.code);
-        expect(statusAfter.value.platforms).toHaveLength(1);
-        expect(statusAfter.value.platforms[0]?.active).toBe(false);
-        expect(statusAfter.value.platforms[0]?.storedWorkCount).toBe(3);
-        expect(statusAfter.value.platforms[0]?.metrics.map((m) => m.key)).toEqual(["fire_coins", "bookmarks"]);
+        const dashDeactivated = await radarClient2.queryDashboardOverview({platform: "sixth_ao3"});
+        expect(dashDeactivated.ok).toBe(true);
+        if (!dashDeactivated.ok) throw new Error(dashDeactivated.code);
+        expect(dashDeactivated.value.literalSnapshot?.platformDisplayName).toBe("第六异构扩展源");
+        expect(dashDeactivated.value.literalSnapshot?.metricLabels.maturity_tier?.enumLabels?.T).toBe("青少年");
+        expect(dashDeactivated.value.headline.uniqueWorkCount).toBe(4);
 
-        const timelineAfter = await radarClient2.workTimeline({workUid: "ext_sfacg:sf1001"});
-        expect(timelineAfter.ok).toBe(true);
-        if (!timelineAfter.ok) throw new Error(timelineAfter.code);
-        expect(timelineAfter.value.points[0]?.extraMetrics).toEqual({fire_coins: 128_000, bookmarks: 9_400});
-
-        const collectUnavailable = await radarClient2.collect({platforms: ["ext_sfacg"]});
-        expect(collectUnavailable.ok).toBe(false);
-        if (!collectUnavailable.ok && collectUnavailable.code === "radar-failed") {
-            expect(collectUnavailable.detail.code).toBe("platform-unavailable");
+        const collectDeactivated = await radarClient2.collect({platforms: ["sixth_ao3"]});
+        expect(collectDeactivated.ok).toBe(false);
+        if (!collectDeactivated.ok && collectDeactivated.code === "radar-failed") {
+            expect(collectDeactivated.detail.code).toBe("platform-unavailable");
         }
     }, 30_000);
 });
 
-describe("外部 MCP 与窗口 RPC 端到端工具链、版权投影与作品目录物理隔离（Spec radar.analytics 场景 3、radar.corpus 场景 1–4、radar.data-layer 场景 5）", () => {
-    it("通过官方 MCP 客户端列出并调用全部 8 个 radar_* 工具：验证截断简介、爆点段局部投影、零 PII 语料导出、防入 Git 护栏与作品 .nbook/ 零改动", async () => {
-        const stateRoot = join(tmpRoot, "state-mcp");
-        const bookDir = join(tmpRoot, "SampleBook");
+describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四大看板 RPC 闭环与作品 .nbook/ 物理隔离", () => {
+    it("通过官方 MCP 客户端验证空库只读不建库、跨调用号 operationKey 幂等与冲突拦截、外部 VIP 与 outDir 拒绝、3 步分析链与作品目录零改动", async () => {
+        const stateRoot = join(tmpRoot, "state-mcp-v2");
+        const bookDir = join(tmpRoot, "SampleBookV2");
         await mkdir(join(bookDir, "manuscripts.binder"), {recursive: true});
         await writeFile(join(bookDir, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
         await writeFile(join(bookDir, "第一章.md"), "测试作品自有章节正文。\n");
@@ -666,11 +1022,17 @@ describe("外部 MCP 与窗口 RPC 端到端工具链、版权投影与作品目
         if (!registered.ok) throw new Error(registered.detail);
         const beforeBookSnapshot = await listFilesSnapshot(bookDir);
 
-        const {srv} = await startRadarServer(stateRoot, [createExtSfacgPlugin()]);
+        let fetchBoardCallCount = 0;
+        const {srv} = await startRadarServer(stateRoot, [
+            createHeterogeneousSixthSourcePlugin({
+                onFetchBoard: () => {
+                    fetchBoardCallCount += 1;
+                },
+            }),
+        ]);
         const origin = new URL(srv.url!).origin;
 
-        // 先以跨作品全局 MCP 连接（project: null）执行完整 8 工具读写链路，验证已登记的 SampleBook 目录（含 .nbook/）零字节变动
-        const client = new Client({name: "radar-mcp-test", version: "1.0.0"});
+        const client = new Client({name: "radar-mcp-v2-test", version: "1.0.0"});
         await client.connect(
             new StreamableHTTPClientTransport(
                 new URL(mcpUrl(origin, {client: "codex", project: null})),
@@ -698,154 +1060,244 @@ describe("外部 MCP 与窗口 RPC 端到端工具链、版权投影与作品目
         for (const name of expectedReadTools) {
             expect(tools.find((t) => t.name === name)?.annotations?.readOnlyHint).toBe(true);
         }
-        for (const name of expectedWriteTools) {
-            expect(tools.find((t) => t.name === name)?.annotations?.readOnlyHint).toBeUndefined();
-        }
 
-        // 1. 经 MCP 执行榜单采集与章节/三级评论采样
-        const collectRes = (await client.callTool({
-            name: "radar_collect",
-            arguments: {platforms: ["ext_sfacg"]},
+        // 1. 空库经 MCP 调用只读工具：零建库写盘
+        const emptyStatusCall = (await client.callTool({
+            name: "radar_status",
+            arguments: {platform: "sixth_ao3"},
         })) as CallToolResult;
-        expect(collectRes.isError ?? false).toBe(false);
-        expect(textOf(collectRes)).toContain("succeeded");
+        expect(emptyStatusCall.isError ?? false).toBe(false);
+        expect(textOf(emptyStatusCall)).toContain("空库零写盘");
+        expect(existsSync(join(stateRoot, "radar", "radar.sqlite"))).toBe(false);
 
+        // 2. 跨不同 MCP 请求调用号重发同一 operationKey：仅触发 1 次真实采集；同 operationKey 篡改参数返回 operation-key-conflict
+        const collect1 = (await client.callTool({
+            name: "radar_collect",
+            arguments: {
+                boardIds: ["sixth_ao3:anomaly_board", "sixth_ao3:pure_rank"],
+                operationKey: "op_collect_sixth_20261226",
+            },
+        })) as CallToolResult;
+        expect(collect1.isError ?? false).toBe(false);
+        expect(fetchBoardCallCount).toBe(2);
+
+        const collectReused = (await client.callTool({
+            name: "radar_collect",
+            arguments: {
+                boardIds: ["sixth_ao3:anomaly_board", "sixth_ao3:pure_rank"],
+                operationKey: "op_collect_sixth_20261226",
+            },
+        })) as CallToolResult;
+        expect(collectReused.isError ?? false).toBe(false);
+        expect(fetchBoardCallCount).toBe(2);
+        expect(textOf(collectReused)).toContain("operationKey 幂等复用");
+        expect(textOf(collectReused)).toContain("\"idempotentReused\":true");
+
+        const collectConflict = (await client.callTool({
+            name: "radar_collect",
+            arguments: {
+                platforms: ["fanqie"],
+                operationKey: "op_collect_sixth_20261226",
+            },
+        })) as CallToolResult;
+        expect(textOf(collectConflict)).toContain("operation-key-conflict");
+
+        // 3. 外部 MCP 未获本机开启授权时请求 includeVip: true 必须以 vip-auth-not-granted 拒绝
+        const vipDenied = (await client.callTool({
+            name: "radar_collect_chapters",
+            arguments: {
+                workUid: "sixth_ao3:sx1001",
+                startChapter: 1,
+                endChapter: 1,
+                includeVip: true,
+                operationKey: "op_vip_denied_0001",
+            },
+        })) as CallToolResult;
+        expect(textOf(vipDenied)).toContain("vip-auth-not-granted");
+
+        // 公开免费章节 + 三级评论正常采样
         const chapterRes = (await client.callTool({
             name: "radar_collect_chapters",
             arguments: {
-                workUid: "ext_sfacg:sf1001",
+                workUid: "sixth_ao3:sx1001",
                 startChapter: 1,
                 endChapter: 1,
                 includeComments: true,
                 includeBookReviews: true,
+                operationKey: "op_chap_free_0001",
             },
         })) as CallToolResult;
         expect(chapterRes.isError ?? false).toBe(false);
         expect(textOf(chapterRes)).toContain("入库正文 1 章");
         expect(textOf(chapterRes)).toContain("段评统计 11 段");
 
-        // 2. 经 MCP 查询数据源状态、确定性统计概览与作品轨迹
-        const statusCall = (await client.callTool({
-            name: "radar_status",
-            arguments: {platform: "ext_sfacg"},
-        })) as CallToolResult;
-        expect(statusCall.isError ?? false).toBe(false);
-        expect(textOf(statusCall)).toContain("火券热度(fire_coins,主)");
-
+        // 4. 3–4 步确定性分析链：overview（多站分块模式 <64 KiB）-> sample_works（默认 ≤100 码点简介截断）-> work_timeline（含原量程书评）+ hot_paragraphs（含普通段对照 + 零 PII）
         const overviewCall = (await client.callTool({
             name: "radar_overview",
-            arguments: {platform: "ext_sfacg"},
+            arguments: {platforms: ["sixth_ao3"]},
         })) as CallToolResult;
         expect(overviewCall.isError ?? false).toBe(false);
-        expect(textOf(overviewCall)).toContain("轻小说");
-        expect(textOf(overviewCall)).toContain("radar-market-analyst");
+        expect(Buffer.byteLength(JSON.stringify(overviewCall), "utf8")).toBeLessThan(64 * 1024);
+        expect(textOf(overviewCall)).toContain("第六异构扩展源");
 
-        const timelineCall = (await client.callTool({
-            name: "radar_work_timeline",
-            arguments: {workUid: "ext_sfacg:sf1001", days: 7},
-        })) as CallToolResult;
-        expect(timelineCall.isError ?? false).toBe(false);
-        expect(textOf(timelineCall)).toContain("星港怀表与灰烬王座");
-
-        // 3. 经 MCP 抽样作品：验证简介被强制截断至 ≤ 120 字（含省略号不超过 121 个码点），不吐完整长简介
         const sampleCall = (await client.callTool({
             name: "radar_sample_works",
-            arguments: {platform: "ext_sfacg", limit: 3},
+            arguments: {
+                platform: "sixth_ao3",
+                strata: ["leaders", "median"],
+                limit: 3,
+            },
         })) as CallToolResult;
         expect(sampleCall.isError ?? false).toBe(false);
         const sampleText = textOf(sampleCall);
         expect(sampleText).not.toContain("而怀表背面还藏着第三纪元的秘密");
-        const lastSamplePart = sampleCall.content.at(-1);
-        const sampleJsonText = lastSamplePart?.type === "text" ? lastSamplePart.text : "{}";
-        const parsedSamples = JSON.parse(sampleJsonText) as {items: Array<{workUid: string; introSnippet: string}>};
-        const sf1001 = parsedSamples.items.find((x) => x.workUid === "ext_sfacg:sf1001");
-        expect(sf1001).toBeDefined();
-        expect([...sf1001!.introSnippet].length).toBeLessThanOrEqual(121);
+        expect(sampleText).toContain("≤100 码点");
 
-        // 4. 经 MCP 查询段评爆点：仅返回突刺倍率 40x 的尾段及前一段局部上下文 + 脱敏热评，不吐整章开篇远端段落，且零 PII 泄露
+        const timelineCall = (await client.callTool({
+            name: "radar_work_timeline",
+            arguments: {workUid: "sixth_ao3:sx1001", days: 7, includeReviews: true},
+        })) as CallToolResult;
+        expect(timelineCall.isError ?? false).toBe(false);
+        expect(textOf(timelineCall)).toContain("5分制");
+
         const hotCall = (await client.callTool({
             name: "radar_hot_paragraphs",
-            arguments: {workUid: "ext_sfacg:sf1001", topK: 1},
+            arguments: {workUid: "sixth_ao3:sx1001", topK: 1},
         })) as CallToolResult;
         expect(hotCall.isError ?? false).toBe(false);
         const hotText = textOf(hotCall);
         expect(hotText).toContain("突刺倍率 40x");
-        expect(hotText).toContain("屋檐落下的水珠砸在青石板上。");
-        expect(hotText).toContain("距离深海开门还有七分钟。");
-        expect(hotText).not.toContain("星港的雨总带着铁锈与海盐的味道。");
+        expect(hotText).toContain("同章普通对照段");
+        expect(hotText).toContain("高回复·待辨争议");
         expect(hotText).toContain("@读者");
-        expect(hotText).toContain("[已脱敏]");
         expect(hotText).not.toContain("张三丰");
+        expect(hotText).not.toContain("李四");
+        expect(hotText).not.toContain("87654321");
         expect(hotText).not.toContain("13812345678");
         expect(hotText).not.toContain("test_reader@example.com");
 
-        // 5. 经 MCP 导出 `nb-stylelab-corpus-v1` 四表语料包，并验证防误入 Git 仓库护栏
-        const exportCall = (await client.callTool({
+        // 5. 外部 MCP 自定义 outDir 必须以 export-path-disallowed-for-external 拒绝；缺省导出至状态根 exports/<exportId> 且不回显物理绝对路径
+        const extExportDenied = (await client.callTool({
             name: "radar_export_stylelab",
-            arguments: {platforms: ["ext_sfacg"], onlyWithChapters: true},
+            arguments: {
+                platforms: ["sixth_ao3"],
+                outDir: join(tmpRoot, "forbidden-ext-dir"),
+                operationKey: "op_export_forbidden_01",
+            },
         })) as CallToolResult;
-        expect(exportCall.isError ?? false).toBe(false);
-        const lastExportPart = exportCall.content.at(-1);
-        const manifestJsonText = lastExportPart?.type === "text" ? lastExportPart.text : "{}";
-        const manifest = JSON.parse(manifestJsonText) as {
-            schema_version: string;
-            out_dir: string;
-            rights_scope: string;
-            allow_open_release: boolean;
-            redaction_applied: boolean;
-            row_counts: {works: number; chapters: number; para_comments: number; book_reviews: number};
-        };
-        expect(manifest.schema_version).toBe("nb-stylelab-corpus-v1");
-        expect(manifest.rights_scope).toBe("private_local_research");
-        expect(manifest.allow_open_release).toBe(false);
-        expect(manifest.redaction_applied).toBe(true);
-        expect(manifest.row_counts).toEqual({works: 1, chapters: 1, para_comments: 11, book_reviews: 1});
+        expect(textOf(extExportDenied)).toContain("export-path-disallowed-for-external");
 
-        const exportedChaptersRaw = await readFile(join(manifest.out_dir, "chapters.jsonl"), "utf8");
-        expect(exportedChaptersRaw).toContain("「别碰那枚怀表！」");
-        expect(exportedChaptersRaw).toContain("“它已经走起来了。”");
-        expect(exportedChaptersRaw).toContain("感谢大家追读，明天中午十二点准时加更！");
-        const chapterRow = JSON.parse(exportedChaptersRaw.trim()) as {body_text: string; author_ps_text: string};
-        expect(chapterRow.body_text).not.toContain("感谢大家追读");
-        expect(chapterRow.author_ps_text).toBe("感谢大家追读，明天中午十二点准时加更！");
-
-        const exportedReviewsRaw = await readFile(join(manifest.out_dir, "book_reviews.jsonl"), "utf8");
-        expect(exportedReviewsRaw).toContain("@读者");
-        expect(exportedReviewsRaw).not.toContain("王五");
-        expect(exportedReviewsRaw).not.toContain("secret_user_99");
-
-        // 防误入 Git 护栏：指向含 `.git` 的工作树目录时返回 `unsafe-export-path`
-        const fakeGitRepo = join(tmpRoot, "fake-git-repo");
-        await mkdir(join(fakeGitRepo, ".git"), {recursive: true});
-        const unsafeOut = join(fakeGitRepo, "corpus-dump");
-        const unsafeExportCall = (await client.callTool({
+        const exportOk = (await client.callTool({
             name: "radar_export_stylelab",
-            arguments: {outDir: unsafeOut},
+            arguments: {
+                platforms: ["sixth_ao3"],
+                onlyWithChapters: true,
+                operationKey: "op_export_sixth_01",
+            },
         })) as CallToolResult;
-        expect(unsafeExportCall.isError).toBe(true);
-        expect(textOf(unsafeExportCall)).toContain("unsafe-export-path");
-        expect(existsSync(unsafeOut)).toBe(false);
+        expect(exportOk.isError ?? false).toBe(false);
+        expect(textOf(exportOk)).toContain("export_id=corpus-");
+        expect(textOf(exportOk)).toContain("\"para_scope\":\"full_chapter_paragraphs\"");
+        expect(textOf(exportOk)).not.toContain(stateRoot);
 
-        // 6. 物理隔离校验：跨作品执行完采集、章节采样与语料导出后，已登记的 SampleBook 目录（含 `.nbook/`）逐字节未变；绑定具体作品的 MCP 会话同样可调扫榜工具且不在作品目录生成任何 radar 文件
-        const afterGlobalSnapshot = await listFilesSnapshot(bookDir);
-        expect(afterGlobalSnapshot).toEqual(beforeBookSnapshot);
-
-        const bookBoundClient = new Client({name: "radar-mcp-book", version: "1.0.0"});
-        await bookBoundClient.connect(
-            new StreamableHTTPClientTransport(
-                new URL(mcpUrl(origin, {client: "claude", project: registered.project.name})),
-            ),
-        );
-        activeMcpClients.push(bookBoundClient);
-        const boundStatus = (await bookBoundClient.callTool({
+        // 经 radar_status 按 operationKey 读回持久化操作账本
+        const opStatus = (await client.callTool({
             name: "radar_status",
-            arguments: {platform: "ext_sfacg"},
+            arguments: {operationKey: "op_export_sixth_01"},
         })) as CallToolResult;
-        expect(boundStatus.isError ?? false).toBe(false);
-        expect(textOf(boundStatus)).toContain("菠萝包扩展源");
-        expect(Object.keys(await listFilesSnapshot(bookDir)).some((p) => p.includes("radar"))).toBe(false);
-        expect(existsSync(join(stateRoot, "radar", "radar.sqlite"))).toBe(true);
-        expect(existsSync(join(stateRoot, "radar", "radar.lock"))).toBe(true);
-        expect(existsSync(join(stateRoot, "radar", "salt.key"))).toBe(true);
-    }, 45_000);
+        expect(textOf(opStatus)).toContain("op_export_sixth_01");
+
+        // 6. 窗口 RPC 闭环：单书档案、段落上下文、Mode C 两步预演与提交、星标/筛选/研究笔记、简报预览、零污染立项交接与存储状态
+        const win = await openTestWindow(`${ origin }/`, "radar-win-rpc-closed-loop");
+        activeWindows.push(win);
+        const radarClient = win.remote.use(radarContract);
+
+        const dossierRes = await radarClient.queryWorkDossier({workUid: "sixth_ao3:sx1001"});
+        expect(dossierRes.ok).toBe(true);
+        if (!dossierRes.ok) throw new Error(dossierRes.code);
+        expect(dossierRes.value.defaultSelectedParaIndex).toBe(10);
+
+        const paraCtxRes = await radarClient.queryChapterParagraphContext({
+            workUid: "sixth_ao3:sx1001",
+            chapterId: "ch1",
+            paraIndex: 10,
+        });
+        expect(paraCtxRes.ok).toBe(true);
+        if (paraCtxRes.ok) {
+            expect(paraCtxRes.value.controversialComments).toHaveLength(1);
+            expect(paraCtxRes.value.controversialComments[0]!.replyCount).toBe(88);
+        }
+
+        const manualPreviewRes = await radarClient.previewManualSnapshot({
+            platform: "sixth_ao3",
+            boardId: "sixth_ao3:pure_rank",
+            genderChannel: "mixed",
+            snapshotDate: "2026-12-26",
+            rawContent: "1. 《手贴新锐作品》 星港旅人 奇幻 18万字",
+        });
+        expect(manualPreviewRes.ok).toBe(true);
+        if (manualPreviewRes.ok) {
+            const commitRes = await radarClient.commitManualSnapshot({
+                platform: "sixth_ao3",
+                boardId: "sixth_ao3:pure_rank",
+                genderChannel: "mixed",
+                snapshotDate: "2026-12-26",
+                coverageKind: manualPreviewRes.value.coverageKind,
+                previewToken: manualPreviewRes.value.previewToken,
+                rawContent: "1. 《手贴新锐作品》 星港旅人 奇幻 18万字",
+            });
+            expect(commitRes.ok).toBe(true);
+            if (commitRes.ok) expect(commitRes.value.slice.status).toBe("excerpt_only");
+        }
+
+        expect((await radarClient.setWorkStarred({workUid: "sixth_ao3:sx1001", starred: true, watchNote: "重点拆解结尾钩子"})).ok).toBe(true);
+        const savedFilter = await radarClient.saveFilter({
+            name: "蒸汽群像新锐",
+            platform: "sixth_ao3",
+            genderChannel: "mixed",
+            boardScope: "__merged__",
+            criteriaJson: {tagsAny: ["蒸汽朋克"]},
+        });
+        expect(savedFilter.ok).toBe(true);
+        expect((await radarClient.saveStudyNote({
+            studyKey: "dossier:sixth_ao3:sx1001",
+            workUid: "sixth_ao3:sx1001",
+            tag: "my_judgment",
+            bodyText: "第一章末尾 7 分钟倒计时制造极强悬念。",
+        })).ok).toBe(true);
+
+        const briefRes = await radarClient.previewExportOrBrief({
+            kind: "markdown_brief",
+            platform: "sixth_ao3",
+            workUids: ["sixth_ao3:sx1001"],
+        });
+        expect(briefRes.ok).toBe(true);
+        if (briefRes.ok) {
+            expect(briefRes.value.contentText).toContain("第一章末尾 7 分钟倒计时制造极强悬念");
+            expect(briefRes.value.contentText).not.toContain("星港的雨总带着铁锈与海盐的味道");
+        }
+
+        const handoffRes = await radarClient.prepareBookOpeningHandoff({
+            platform: "sixth_ao3",
+            mainCategory: "奇幻",
+            sliceIds: [],
+            referenceWorkUids: ["sixth_ao3:sx1001"],
+            authorDirectionNote: "想做《星港怀表与灰烬王座》同类的蒸汽机械群像",
+            approvedAiPrinciples: ["借鉴星港怀表与灰烬王座在首章结尾给出明确时间压力倒计时"],
+        });
+        expect(handoffRes.ok).toBe(true);
+        if (handoffRes.ok) {
+            expect(handoffRes.value.prefillDraft.title).toBe("");
+            expect(handoffRes.value.prefillDraft.recommendedGenre).toBe("western_fantasy");
+            expect(handoffRes.value.notesSplit.aiNotes[0]?.principle).not.toContain("星港怀表与灰烬王座");
+        }
+
+        expect((await radarClient.configureDirectSchedule({enabled: true, dailyHour: 8, dailyMinute: 0})).ok).toBe(true);
+        expect((await radarClient.getStorageStatus({})).ok).toBe(true);
+        expect((await radarClient.previewCleanup({cutoffDate: "2026-12-01"})).ok).toBe(true);
+
+        // 7. 已登记作品目录（含 .nbook/）零字节变动
+        const afterBookSnapshot = await listFilesSnapshot(bookDir);
+        expect(afterBookSnapshot).toEqual(beforeBookSnapshot);
+    }, 30_000);
 });

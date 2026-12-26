@@ -58,6 +58,7 @@ import {ProfileShapes, SUBAGENTS_EXTENSION, subagentsPrompt} from "./subagents/p
 import {SUBAGENT_TOOL_CONTRIBUTIONS, subagentTools} from "./subagents/tools";
 import {extensionReceiver} from "./extensions";
 import {locateDocsRoot} from "./docs-root";
+import {locateBuiltinSkills} from "./skills/builtin-root";
 import {SkillCatalog, sourceRoot} from "./skills/catalog";
 import {SKILLS_EXTENSION, skillsExtension} from "./skills/extension";
 import {restoreSkills} from "./skills/restore";
@@ -110,12 +111,12 @@ export const agentBackendPlugin: PluginDefinition = {
             const projects = await context.services.resolve(projectsKey);
             const editStores = new SessionEditStores();
             const dialects = createDialects();
-            // 用户的 Skill 在 `user://skills/`；内置的随应用分发，这一版还没有内置的 Skill；插件的随 `agent.skills` 贡献由接收者增删（skills.md 的来源）。
+            // 用户的 Skill 在 `user://skills/`；内置的随应用分发（`builtin-skills/`）；插件的随 `agent.skills` 贡献由接收者增删（skills.md 的来源）。
             // 目录按“在装”算状态，初始化又要从目录取 Skill：两者互相引用，安装器在目录打开之后接上。
             let skillInstaller: SkillInstaller | null = null;
             const userSkills = join(context.services.require(stateRootKey).path, "user", "skills");
             const skillCatalog = await SkillCatalog.open({
-                roots: [sourceRoot("user", userSkills, true), sourceRoot("builtin", null, false)],
+                roots: [sourceRoot("user", userSkills, true), sourceRoot("builtin", locateBuiltinSkills(), false)],
                 clock: context.services.require(clockKey),
                 report,
                 installing: (id) => skillInstaller?.installing(id) ?? false,

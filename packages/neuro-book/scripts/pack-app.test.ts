@@ -14,6 +14,7 @@ import {BUN_ENGINE, PRODUCT_VERSION} from "../src/shared/product";
 
 import {locateAgentSkill} from "../src/cli/integrate";
 import {locateDocsRoot} from "../src/plugins/agent/backend/docs-root";
+import {locateBuiltinSkills} from "../src/plugins/agent/backend/skills/builtin-root";
 import {locateBuiltinStickers} from "../src/plugins/stickers/backend/builtin-root";
 import {locateBuiltinBots} from "../src/plugins/bots/backend/builtin-root";
 import {queryNeuroBook} from "../src/server/instance";
@@ -64,7 +65,10 @@ describe("应用包", () => {
         // 给外部 Agent 装的 Skill（`nbook integrate`，docs/specs/runtime/cli.md 输出 24）。
         const skill = entries.filter((name) => name.startsWith("package/agent-skill/"));
         expect(skill).toEqual(["package/agent-skill/neuro-book/SKILL.md", "package/agent-skill/neuro-book/references/cli.md"]);
-        expect(entries.filter((name) => !chunks.includes(name) && !docs.includes(name) && !stickers.includes(name) && !bots.includes(name) && !skill.includes(name))).toEqual(["LICENSE", "README.md", "THIRD-PARTY-NOTICES.md", "package.json", "server/eval-kernel.js", "server/main.js", "server/nbook.js", "server/project.js", "web/assets/codicon-abc123.ttf", "web/index.html"].map((name) => `package/${name}`).sort());
+        // 应用内置 Skill（docs/specs/agent/skills.md 的 builtin 来源）。
+        const builtinSkills = entries.filter((name) => name.startsWith("package/builtin-skills/"));
+        expect(builtinSkills).toEqual(["package/builtin-skills/radar-market-analyst/SKILL.md"]);
+        expect(entries.filter((name) => !chunks.includes(name) && !docs.includes(name) && !stickers.includes(name) && !bots.includes(name) && !skill.includes(name) && !builtinSkills.includes(name))).toEqual(["LICENSE", "README.md", "THIRD-PARTY-NOTICES.md", "package.json", "server/eval-kernel.js", "server/main.js", "server/nbook.js", "server/project.js", "web/assets/codicon-abc123.ttf", "web/index.html"].map((name) => `package/${name}`).sort());
 
         const manifest = JSON.parse(await readFile(join(out, "package.json"), "utf8")) as Record<string, unknown>;
         expect(manifest).toMatchObject({name: APP_NAME, version: PRODUCT_VERSION, bin: {nbook: "./server/nbook.js"}, engines: {bun: BUN_ENGINE}, license: "AGPL-3.0-only", publishConfig: {access: "public"}});
@@ -96,6 +100,7 @@ describe("应用包", () => {
         expect(located).toBe(join(unpacked, "package", "docs"));
         expect(await readFile(join(located as string, "builtin", "sdk", "README.md"), "utf8")).toContain("docs/exports.md");
         expect(locateBuiltinStickers(join(unpacked, "package", "server"))).toBe(join(unpacked, "package", "stickers"));
+        expect(locateBuiltinSkills(join(unpacked, "package", "server"))).toBe(join(unpacked, "package", "builtin-skills"));
         const botsRoot = locateBuiltinBots(join(unpacked, "package", "server"));
         expect(botsRoot).toBe(join(unpacked, "package", "bots"));
         expect(await readFile(join(botsRoot as string, "lyra", "persona.md"), "utf8")).toContain("星璃");

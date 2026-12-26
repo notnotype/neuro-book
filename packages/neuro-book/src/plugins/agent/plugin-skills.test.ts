@@ -118,7 +118,7 @@ describe("插件带来的 Skill", () => {
             return listed.value;
         };
         const listed = await waitUntil("两个插件的 Skill 出现在目录里", async () => {
-            const all = await entries();
+            const all = (await entries()).filter((entry) => entry.source === "plugin");
             return all.length === 2 ? all : undefined;
         });
         // 没有显示名的插件按 id 排：acme.notetools 在 PDF 工具前面。
@@ -152,6 +152,6 @@ describe("插件带来的 Skill", () => {
         await waitUntil("写下诊断", () => diagnostics.query({}).records.find((record) => record.event === "agent.skills-root-unavailable"));
         const {client} = await w.window("skills");
         const listed = await client.skills({});
-        expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual([]);
+        expect(listed.ok && listed.value.filter((entry) => entry.source === "plugin").map((entry) => entry.id)).toEqual([]);
     }, 60_000);
 });

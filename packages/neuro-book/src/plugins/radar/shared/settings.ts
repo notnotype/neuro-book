@@ -1,7 +1,7 @@
 /**
- * `nbook.radar` 的用户级配置项与设置分区声明（docs/specs/radar/data-layer.md）。
+ * `nbook.radar` 的用户级配置项与设置分区声明（docs/specs/radar/data-layer.md、dashboard-ui.md）。
  *
- * 扫榜属于跨作品应用级能力，全部配置仅在 `user` 层生效，禁止作品目录层改写 CDP 回环端口或请求限速。
+ * 扫榜属于跨作品应用级能力，全部配置仅在 `user` 层生效，禁止作品目录层改写 CDP 回环端口、代理选路或请求限速。
  */
 
 import {Type} from "typebox";
@@ -26,13 +26,16 @@ export const RADAR_SETTINGS_SECTION_DECLARATION: WrittenSettingsSectionDeclarati
         radarText("keywords.cdp"),
         radarText("keywords.fanqie"),
         radarText("keywords.qidian"),
+        radarText("keywords.jjwxc"),
+        radarText("keywords.qimao"),
+        radarText("keywords.ciweimao"),
     ],
 };
 
 export const radarSettings = defineSettings(RADAR_PLUGIN_ID, {
     cdpEndpoint: {
-        schema: Type.String({minLength: 1, maxLength: 128}),
-        default: "http://127.0.0.1:9222",
+        schema: Type.String({maxLength: 128}),
+        default: "",
         layers: ["user"],
         section: RADAR_SETTINGS_SECTION,
         group: "cdp",
@@ -47,6 +50,15 @@ export const radarSettings = defineSettings(RADAR_PLUGIN_ID, {
         group: "cdp",
         order: 20,
         description: radarText("settings.cdpAutoLaunch.description"),
+    },
+    allowExternalVipSampling: {
+        schema: Type.Boolean(),
+        default: false,
+        layers: ["user"],
+        section: RADAR_SETTINGS_SECTION,
+        group: "acquisition",
+        order: 5,
+        description: radarText("settings.allowExternalVipSampling.description"),
     },
     requestIntervalMs: {
         schema: Type.Integer({minimum: 200, maximum: 10_000}),

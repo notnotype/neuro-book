@@ -1,35 +1,38 @@
 /**
- * `nbook.radar` 服务端入口（docs/specs/radar/data-layer.md、content-comments-and-corpus.md、analytics-and-tools.md）：
+ * `nbook.radar` 服务端入口（docs/specs/radar/data-layer.md、content-comments-and-corpus.md、
+ * analytics-and-tools.md、dashboard-ui.md）：
  *
  * 1. 只在 `location: "server"` 运行，不声明 `project` 入口，所有持久化文件严格落于 `<StateRoot>/radar/`，零触碰作品 `.nbook/`；
- * 2. 启动零阻塞：入口激活时只完成内存注册表与贡献点装配，不打开 SQLite、不联网、不启动 Chrome；首次调用时才懒打开 `radar.sqlite`；
- * 3. 拥有开放式数据源贡献点 `radar.sources`：默认注册内置 `fanqie` 与 `qidian` 提供方，同时接收任意第三方或后续插件注册新平台，
- *    检测到重复 `platform` 声明冲突时拒绝冲突项并记 `radar.source-conflict` 诊断；
- * 4. 对接 `nbook.network`（统一出口代理）、`nbook.tasks`（应用级后台任务与验证码 `waiting` 状态）、`nbook.settings` 与 `nbook.agent`。
+ * 2. 空库冷启动零写盘：使用 `openRadarStore({ radarDir, lazy: true })`，启动与一切只读查询不建目录、不建 `radar.sqlite`、不加锁、不起 Chrome；
+ * 3. 默认自动注册五大内置网文数据源（`fanqie`、`qidian`、`jjwxc`、`qimao`、`ciweimao`），并经贡献点 `radar.sources` 接收扩展平台：
+ *    支持声明期与运行期两层撞名冻结（`radar.source-conflict`）、异主接管拦截（`platform-owner-mismatch`）及停源在途中止（`source-revoked`）；
+ * 4. 对接 `nbook.network`（统一出口代理，特殊传输层不支持时 fail-closed 报 `proxy-unsupported`）、`nbook.tasks`（`TaskProvider` 应用级任务行、
+ *    部分完成计数、`waiting` 验证码挂起与 `open` 跳转命令）、无模型确定性定时直采执行器 `RadarDirectScheduler`，以及 `nbook.radar/radar` 远程服务。
  */
 
-import {randomUUID} from "node:crypto";
+import {createHash, randomUUID} from "node:crypto";
 import {join} from "node:path";
 
 import {
     CdpBrowserManager,
-    createFanqieProvider,
-    createQidianProvider,
+    createBuiltinProviders,
     DirectHttpClient,
     isAbortError,
     isRadarError,
     RadarCoordinator,
+    RadarDirectScheduler,
     RadarError,
     RadarSourceRegistry,
+    recoveryActionForReason,
     validateLoopbackCdpEndpoint,
 } from "@notnotype/nb-radar";
-import type {RadarClock, RadarSourceProvider} from "@notnotype/nb-radar";
+import type {RadarClock, RadarSourceProvider, RadarStoragePort} from "@notnotype/nb-radar";
 import {openRadarStore} from "@notnotype/nb-radar/bun-sqlite";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {provideRemote} from "@notnotype/nb-runtime/remote";
+import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {EXTENSIONS_POINT, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
@@ -42,6 +45,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 import {descriptor} from "../plugin";
 import {
     RADAR_MARKET_ANALYST_EXTENSION,
+    RADAR_OPEN_RUN_STATUS_COMMAND,
     RADAR_SOURCES_POINT,
     radarContract,
     radarServiceKey,
@@ -52,14 +56,27 @@ import type {
     CollectBoardsInput,
     CollectChaptersInput,
     CollectChaptersOutput,
+    CommitManualSnapshotRpcInput,
+    ConfigureDirectScheduleInput,
     ExportStyleLabInput,
     ManualImportInput,
+    MultiOverviewQueryInput,
+    OpenDedicatedLoginInput,
+    OpenDedicatedLoginOutput,
     OverviewQueryInput,
     PlatformId,
+    PreviewChapterSamplingInput,
     RadarErrorCode,
+    RadarRunRecord,
     RadarService,
     RadarSourceDeclaration,
+    RetryFailedRunItemsInput,
     SampleWorksFilter,
+    SaveFilterInput,
+    SaveStudyNoteInput,
+    SetWorkStarredInput,
+    SlicesUpdatedEvent,
+    StatusQueryInput,
 } from "../shared/contracts";
 import {radarText} from "../shared/text";
 import {createRadarAnalystExtension, radarAnalystExtension} from "./guidance";
@@ -71,8 +88,10 @@ export interface CreateRadarBackendPluginOptions {
 }
 
 function adaptRuntimeClock(clock: RuntimeClock): RadarClock {
+    const resolvedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
     return {
         now: () => clock.now(),
+        timezone: () => resolvedTz,
         sleep: (ms: number, signal?: AbortSignal): Promise<void> => {
             if (signal?.aborted) {
                 const err = new Error("The operation was aborted");
@@ -102,12 +121,23 @@ function adaptRuntimeClock(clock: RuntimeClock): RadarClock {
     };
 }
 
+function stableJsonStringify(val: unknown): string {
+    if (val === null || typeof val !== "object") return JSON.stringify(val);
+    if (Array.isArray(val)) return `[${val.map(stableJsonStringify).join(",")}]`;
+    const obj = val as Record<string, unknown>;
+    const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJsonStringify(obj[k])}`).join(",")}}`;
+}
+
 interface TrackedTaskTracker {
     runJob<T>(
-        kind: "collect-boards" | "collect-chapters",
+        kind: "collect" | "collect-chapters",
         parentSignal: AbortSignal | undefined,
         execute: (hooks: {
+            readonly jobId: string;
             readonly signal: AbortSignal;
+            readonly bindRunId: (runId: string) => void;
+            readonly setSummaryMessage: (msg: ProvidedRow["message"]) => void;
             readonly onProgress: (msg: string, pct: number) => void;
             readonly onCaptchaWaiting: (url: string) => void;
             readonly onCaptchaResolved: () => void;
@@ -119,9 +149,10 @@ interface TrackedTaskTracker {
 function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClock): TrackedTaskTracker {
     interface JobState {
         readonly id: string;
-        readonly kind: "collect-boards" | "collect-chapters";
+        readonly kind: "collect" | "collect-chapters";
         readonly controller: AbortController;
         readonly startedAt: number;
+        boundRunId: string;
         state: RowState;
         message: ProvidedRow["message"];
         progress: number | null;
@@ -141,17 +172,21 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
                 const list = [...jobs.values()].slice(-40);
                 return list.map((j): ProvidedRow => ({
                     id: j.id,
-                    title: j.kind === "collect-boards" ? radarText("tasks.collectBoards") : radarText("tasks.collectChapters"),
+                    title: j.kind === "collect" ? radarText("tasks.collectBoards") : radarText("tasks.collectChapters"),
                     message: j.message,
                     progress: j.state === "running" || j.state === "waiting" ? j.progress : null,
                     state: j.state,
                     kind: j.kind,
-                    kindLabel: j.kind === "collect-boards" ? radarText("tasks.collectBoards") : radarText("tasks.collectChapters"),
+                    kindLabel: j.kind === "collect" ? radarText("tasks.collectBoards") : radarText("tasks.collectChapters"),
                     form: "once",
                     owner: {kind: "app"},
                     startedAt: j.startedAt,
                     endedAt: j.endedAt,
                     stoppable: j.state === "running" || j.state === "waiting",
+                    open: {
+                        command: RADAR_OPEN_RUN_STATUS_COMMAND,
+                        args: {runId: j.boundRunId},
+                    },
                 }));
             },
             subscribe: (listener) => {
@@ -173,10 +208,13 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
 
     return {
         async runJob<T>(
-            kind: "collect-boards" | "collect-chapters",
+            kind: "collect" | "collect-chapters",
             parentSignal: AbortSignal | undefined,
             execute: (hooks: {
+                readonly jobId: string;
                 readonly signal: AbortSignal;
+                readonly bindRunId: (runId: string) => void;
+                readonly setSummaryMessage: (msg: ProvidedRow["message"]) => void;
                 readonly onProgress: (msg: string, pct: number) => void;
                 readonly onCaptchaWaiting: (url: string) => void;
                 readonly onCaptchaResolved: () => void;
@@ -193,6 +231,7 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
                 kind,
                 controller,
                 startedAt: clock.now(),
+                boundRunId: id,
                 state: "running",
                 message: null,
                 progress: 0,
@@ -205,9 +244,19 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
             }
             notify();
 
+            let finalSummaryMessage: ProvidedRow["message"] = null;
+
             try {
                 const result = await execute({
+                    jobId: id,
                     signal: controller.signal,
+                    bindRunId: (runId) => {
+                        job.boundRunId = runId.slice(0, 200);
+                        notify();
+                    },
+                    setSummaryMessage: (msg) => {
+                        finalSummaryMessage = msg;
+                    },
                     onProgress: (msg, pct) => {
                         if (job.state === "running") {
                             job.message = msg.slice(0, 200);
@@ -229,6 +278,9 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
                     },
                 });
                 job.state = controller.signal.aborted ? "cancelled" : "succeeded";
+                if (finalSummaryMessage !== null) {
+                    job.message = finalSummaryMessage;
+                }
                 job.endedAt = clock.now();
                 notify();
                 return result;
@@ -294,6 +346,8 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                 const radarDir = join(stateRoot.path, "radar");
                 const radarClock = adaptRuntimeClock(runtimeClock);
                 const egressFetch = network.fetchFor();
+                const egressRoute = network.routeFor();
+                const slicesUpdated = eventSource<SlicesUpdatedEvent>();
 
                 const recordDiagnostic = (
                     level: "info" | "warn",
@@ -305,18 +359,27 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                 };
 
                 const registry = new RadarSourceRegistry();
-                const builtinProviders = options.builtinProviders ?? [
-                    createFanqieProvider(),
-                    createQidianProvider(),
-                ];
+                const builtinProviders = options.builtinProviders ?? createBuiltinProviders({radarDir});
                 const builtinPlatformIds = new Set<string>();
+                const ownerGenerations = new Map<string, number>();
+
+                const nextGenerationFor = (key: string): number => {
+                    const next = (ownerGenerations.get(key) ?? 0) + 1;
+                    ownerGenerations.set(key, next);
+                    return next;
+                };
+
                 for (const provider of builtinProviders) {
-                    registry.register(provider);
+                    registry.register(provider, {
+                        ownerPluginId: descriptor.id,
+                        ownerGeneration: nextGenerationFor(`${descriptor.id}:${provider.platform}`),
+                    });
                     builtinPlatformIds.add(provider.platform);
                 }
 
                 const http = new DirectHttpClient({
                     fetch: egressFetch,
+                    getProxyRoute: egressRoute,
                     clock: radarClock,
                     minIntervalMs: settings.get(radarSettings.settings.requestIntervalMs),
                 });
@@ -331,23 +394,34 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
 
                 const syncDynamicSettings = (): void => {
                     http.setMinIntervalMs(settings.get(radarSettings.settings.requestIntervalMs));
-                    const rawEndpoint = settings.get(radarSettings.settings.cdpEndpoint);
+                    const rawEndpoint = settings.get(radarSettings.settings.cdpEndpoint).trim();
                     const autoLaunch = settings.get(radarSettings.settings.cdpAutoLaunch);
+                    if (rawEndpoint === "" || rawEndpoint === "0" || rawEndpoint === "managed") {
+                        cdp.configure({endpoint: null, autoLaunch, requireExternalConfirmation: false});
+                        return;
+                    }
                     try {
                         validateLoopbackCdpEndpoint(rawEndpoint);
-                        cdp.configure({endpoint: rawEndpoint, autoLaunch});
+                        cdp.configure({
+                            endpoint: rawEndpoint,
+                            autoLaunch,
+                            requireExternalConfirmation: true,
+                        });
                     } catch (err) {
                         recordDiagnostic("warn", "radar.invalid-cdp-setting", "ignored non-loopback CDP endpoint in settings", {
                             endpoint: rawEndpoint,
                             error: err instanceof Error ? err.message : String(err),
                         });
+                        cdp.configure({endpoint: null, autoLaunch, requireExternalConfirmation: false});
                     }
                 };
                 syncDynamicSettings();
                 const unwatchSettings = settings.onDidChange(() => syncDynamicSettings());
 
-                // 懒打开 SQLite 协调器：启动阶段零磁盘 I/O，首次服务或工具调用才初始化 `<StateRoot>/radar/radar.sqlite`
+                // 懒初始化存储（lazy: true）：启动与一切只读查询在 `radar.sqlite` 不存在时绝不建目录或写文件（radar.data-layer 状态与转换 3）
+                let storeInstance: RadarStoragePort | null = null;
                 let coordinatorInstance: RadarCoordinator | null = null;
+                let schedulerInstance: RadarDirectScheduler | null = null;
                 let stopped = false;
 
                 const ensureCoordinator = (): RadarCoordinator => {
@@ -356,23 +430,67 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     }
                     if (coordinatorInstance === null) {
                         syncDynamicSettings();
-                        const store = openRadarStore({radarDir});
+                        storeInstance = openRadarStore({radarDir, lazy: true});
                         coordinatorInstance = new RadarCoordinator({
                             radarDir,
-                            store,
+                            store: storeInstance,
                             registry,
                             http,
                             cdp,
+                            clock: radarClock,
                             onDiagnostic: (entry) => recordDiagnostic(entry.level, entry.event, entry.message, entry.data),
+                            onSlicesUpdated: (evt) => {
+                                slicesUpdated.emit({
+                                    runId: evt.runId,
+                                    sliceIds: [...evt.sliceIds],
+                                    platforms: [...evt.platforms],
+                                });
+                            },
                         });
                     }
                     return coordinatorInstance;
                 };
 
+                const ensureScheduler = (): RadarDirectScheduler => {
+                    const coordinator = ensureCoordinator();
+                    if (schedulerInstance === null) {
+                        schedulerInstance = new RadarDirectScheduler({
+                            store: coordinator.store,
+                            clock: {
+                                now: () => runtimeClock.now(),
+                                timezone: () => radarClock.timezone?.() ?? "Asia/Shanghai",
+                            },
+                            runner: {
+                                collectBoards: async (schedOpts) =>
+                                    coordinator.collectBoards({
+                                        platforms: schedOpts.platforms,
+                                        boardIds: schedOpts.boardIds,
+                                        snapshotDate: schedOpts.snapshotDate,
+                                        plannedAt: schedOpts.plannedAt,
+                                        allowCdp: false,
+                                        unattended: true,
+                                        triggerKind: "schedule",
+                                        signal: schedOpts.signal,
+                                    }),
+                            },
+                        });
+                        if (coordinator.store.isInitialized() && schedulerInstance.getConfig().enabled) {
+                            schedulerInstance.startBackgroundLoop();
+                        }
+                    }
+                    return schedulerInstance;
+                };
+
                 const taskTracker = createRadarTaskTracker(tasks, runtimeClock);
 
-                // `radar.sources` 贡献接收器：识别声明层与活动层的重复 `platform` 撞名，冲突双方均不生效并记 `radar.source-conflict`
-                const activeContributedUnregisters = new Map<ContributionHandle<RadarSourceDeclaration, unknown>, () => void>();
+                // `radar.sources` 贡献接收器：支持声明期与运行期两层撞名冻结（radar.source-conflict）、异主接管拦截（platform-owner-mismatch）与停源撤回
+                const activeContributedByPlatform = new Map<PlatformId, {
+                    readonly handle: ContributionHandle<RadarSourceDeclaration, unknown>;
+                    readonly unregister: () => void;
+                }>();
+                const activeHandleToPlatform = new Map<ContributionHandle<RadarSourceDeclaration, unknown>, PlatformId>();
+                const conflictHandlesByPlatform = new Map<PlatformId, Set<ContributionHandle<RadarSourceDeclaration, unknown>>>();
+
                 const sourcesReceiver: ContributionReceiver<RadarSourceDeclaration, RadarSourceProvider> = {
                     published: (handle) => {
                         const targetPlatform = handle.declaration.platform;
@@ -380,7 +498,33 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             .list(RADAR_SOURCES_POINT)
                             .filter((d) => (d.declaration as RadarSourceDeclaration | undefined)?.platform === targetPlatform);
 
-                        if (builtinPlatformIds.has(targetPlatform) || allDeclaredForPlatform.length > 1) {
+                        const activeExisting = activeContributedByPlatform.get(targetPlatform);
+                        if (
+                            builtinPlatformIds.has(targetPlatform) ||
+                            allDeclaredForPlatform.length > 1 ||
+                            (activeExisting !== undefined && activeExisting.handle !== handle) ||
+                            conflictHandlesByPlatform.has(targetPlatform)
+                        ) {
+                            let conflictSet = conflictHandlesByPlatform.get(targetPlatform);
+                            if (conflictSet === undefined) {
+                                conflictSet = new Set();
+                                conflictHandlesByPlatform.set(targetPlatform, conflictSet);
+                            }
+                            conflictSet.add(handle);
+                            if (activeExisting !== undefined) {
+                                conflictSet.add(activeExisting.handle);
+                                activeContributedByPlatform.delete(targetPlatform);
+                                activeHandleToPlatform.delete(activeExisting.handle);
+                                activeExisting.unregister();
+                            }
+                            const conflictPlugins = [
+                                ...(builtinPlatformIds.has(targetPlatform) ? [descriptor.id] : []),
+                                ...[...conflictSet].map((h) => h.plugin),
+                                ...allDeclaredForPlatform.map((d) => d.plugin),
+                            ];
+                            if (!builtinPlatformIds.has(targetPlatform)) {
+                                registry.freezeConflict(targetPlatform, [...new Set(conflictPlugins)]);
+                            }
                             recordDiagnostic(
                                 "warn",
                                 "radar.source-conflict",
@@ -389,10 +533,35 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                                     platform: targetPlatform,
                                     contributionId: handle.id,
                                     contributorPlugin: handle.plugin,
-                                    conflictingContributions: allDeclaredForPlatform.map((d) => d.id),
+                                    conflictingPlugins: [...new Set(conflictPlugins)],
                                 },
                             );
                             return;
+                        }
+
+                        // 若数据库已存在该平台的历史切片，核验所有者插件身份（radar.data-layer 输出 1）
+                        const coordinator = ensureCoordinator();
+                        if (coordinator.store.isInitialized()) {
+                            const stored = coordinator.store.getPlatformRecord(targetPlatform);
+                            if (
+                                stored !== null &&
+                                stored.ownerPluginId !== "" &&
+                                stored.ownerPluginId !== "nbook.radar.manual" &&
+                                stored.ownerPluginId !== handle.plugin
+                            ) {
+                                recordDiagnostic(
+                                    "warn",
+                                    "radar.platform-owner-mismatch",
+                                    "rejected radar.sources contribution attempting to take over platform owned by another plugin",
+                                    {
+                                        platform: targetPlatform,
+                                        existingOwner: stored.ownerPluginId,
+                                        attemptedOwner: handle.plugin,
+                                        contributionId: handle.id,
+                                    },
+                                );
+                                return;
+                            }
                         }
 
                         const provider = handle.implementation();
@@ -407,62 +576,134 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                         }
 
                         try {
-                            const unregister = registry.register(provider);
-                            activeContributedUnregisters.set(handle, unregister);
+                            const unregister = registry.register(provider, {
+                                ownerPluginId: handle.plugin,
+                                ownerGeneration: nextGenerationFor(`${handle.plugin}:${targetPlatform}`),
+                            });
+                            activeContributedByPlatform.set(targetPlatform, {handle, unregister});
+                            activeHandleToPlatform.set(handle, targetPlatform);
                         } catch (err) {
                             recordDiagnostic(
                                 "warn",
-                                "radar.source-conflict",
-                                "failed to register radar.sources provider due to duplicate platform",
+                                isRadarError(err) && err.code === "platform-owner-mismatch"
+                                    ? "radar.platform-owner-mismatch"
+                                    : "radar.source-conflict",
+                                "failed to register radar.sources provider",
                                 {
                                     platform: targetPlatform,
                                     contributionId: handle.id,
+                                    contributorPlugin: handle.plugin,
                                     error: err instanceof Error ? err.message : String(err),
                                 },
                             );
                         }
                     },
                     revoke: (handle) => {
-                        const unregister = activeContributedUnregisters.get(handle);
-                        if (unregister !== undefined) {
-                            activeContributedUnregisters.delete(handle);
-                            unregister();
+                        const platform = activeHandleToPlatform.get(handle);
+                        if (platform !== undefined) {
+                            activeHandleToPlatform.delete(handle);
+                            const entry = activeContributedByPlatform.get(platform);
+                            if (entry?.handle === handle) {
+                                activeContributedByPlatform.delete(platform);
+                                entry.unregister();
+                            }
+                        }
+                        for (const [plat, set] of conflictHandlesByPlatform.entries()) {
+                            if (set.delete(handle) && set.size === 0) {
+                                conflictHandlesByPlatform.delete(plat);
+                                registry.clearConflict(plat);
+                            }
                         }
                     },
                 };
 
+                // 进程内并发写操作合并映射（配合 SQLite radar_operations 表实现跨调用号同参幂等与在途共享）
+                const inFlightOperations = new Map<string, {
+                    readonly toolName: string;
+                    readonly argsHash: string;
+                    readonly promise: Promise<unknown>;
+                }>();
+
                 const service: RadarService = {
-                    status: async (platform?: PlatformId, signal?: AbortSignal) => {
-                        return ensureCoordinator().status(platform, signal);
+                    status: async (input?: PlatformId | StatusQueryInput, signal?: AbortSignal) => {
+                        if (typeof input === "string" || input === undefined) {
+                            return ensureCoordinator().status(
+                                {platform: input, includeDescriptors: true, signal},
+                            );
+                        }
+                        return ensureCoordinator().status({...input, signal});
                     },
-                    overview: (input: OverviewQueryInput) => {
-                        return ensureCoordinator().overview(input);
+                    overview: (input: OverviewQueryInput) => ensureCoordinator().overview(input),
+                    multiOverview: (input: MultiOverviewQueryInput) => ensureCoordinator().multiOverview(input),
+                    sampleWorks: (filter: SampleWorksFilter) => ensureCoordinator().sampleWorks(filter),
+                    workTimeline: (workUid, opts) => ensureCoordinator().workTimeline(workUid, opts),
+                    hotParagraphs: (workUid, opts) => ensureCoordinator().hotParagraphs(workUid, opts),
+                    readWorkDossierForTools: (workUid) => ensureCoordinator().queryWorkDossier({workUid}),
+                    queryDashboardOverview: (query) => ensureCoordinator().queryDashboardOverview(query),
+                    queryBoardWorksPage: (query) => ensureCoordinator().queryBoardWorksPage(query),
+                    queryWorkDossier: (query) => ensureCoordinator().queryWorkDossier(query),
+                    queryChapterParagraphContext: (query) => ensureCoordinator().queryChapterParagraphContext(query),
+                    queryOpeningTriptych: (query) => ensureCoordinator().queryOpeningTriptych(query),
+                    previewChapterSampling: (input: PreviewChapterSamplingInput, signal?: AbortSignal) =>
+                        ensureCoordinator().previewChapterSampling({...input, signal}),
+                    previewExportOrBrief: (query) => ensureCoordinator().previewExportOrBrief(query),
+                    prepareBookOpeningHandoff: (input) => ensureCoordinator().prepareBookOpeningHandoff(input),
+                    previewManualSnapshot: (input) => ensureCoordinator().previewManualSnapshot(input),
+                    commitManualSnapshot: (input: CommitManualSnapshotRpcInput) => {
+                        const out = ensureCoordinator().commitManualSnapshot(input);
+                        return {run: out.run, slice: out.slice};
                     },
-                    sampleWorks: (filter: SampleWorksFilter) => {
-                        return ensureCoordinator().sampleWorks(filter);
-                    },
-                    workTimeline: (workUid: string, days?: number) => {
-                        return ensureCoordinator().workTimeline(workUid, days);
-                    },
-                    hotParagraphs: (workUid: string, topK?: number) => {
-                        return ensureCoordinator().hotParagraphs(workUid, topK);
-                    },
+                    importManual: (input: ManualImportInput) => ensureCoordinator().importManualSnapshot(input).run,
                     collect: async (input: CollectBoardsInput = {}, signal?: AbortSignal) => {
                         const coordinator = ensureCoordinator();
-                        return taskTracker.runJob("collect-boards", signal, async (hooks) => {
+                        return taskTracker.runJob("collect", signal, async (hooks) => {
                             const run = await coordinator.collectBoards({
                                 ...input,
                                 signal: hooks.signal,
                                 onProgress: hooks.onProgress,
-                                onCaptchaWaiting: (ev) => hooks.onCaptchaWaiting(ev.url),
+                                onCaptchaWaiting: (ev) => {
+                                    hooks.bindRunId(ev.runId);
+                                    hooks.onCaptchaWaiting(ev.url);
+                                },
                                 onCaptchaResolved: () => hooks.onCaptchaResolved(),
                             });
+                            hooks.bindRunId(run.runId);
+                            if (run.status === "partial") {
+                                const okCount = run.items.filter((i) => i.status === "ok" || i.status === "partial").length;
+                                const restCount = run.items.length - okCount;
+                                hooks.setSummaryMessage(radarText("tasks.partialDone", {ok: okCount, rest: restCount}));
+                            }
                             const retentionDays = settings.get(radarSettings.settings.snapshotRetentionDays);
                             const cutoffMs = runtimeClock.now() - retentionDays * 86_400_000;
                             const cutoffDate = new Date(cutoffMs).toISOString().slice(0, 10);
-                            coordinator.store.pruneSnapshotsBefore(cutoffDate);
+                            coordinator.store.executeCleanup(cutoffDate);
                             return run;
                         });
+                    },
+                    retryFailedRunItems: async (input: RetryFailedRunItemsInput, signal?: AbortSignal): Promise<RadarRunRecord> => {
+                        const coordinator = ensureCoordinator();
+                        if (!coordinator.store.isInitialized()) {
+                            throw new RadarError("invalid-filter", `run "${input.runId}" not found`);
+                        }
+                        const previous = coordinator.store.getRun(input.runId);
+                        if (previous === null) {
+                            throw new RadarError("invalid-filter", `run "${input.runId}" not found`);
+                        }
+                        // 过滤天然客观边界项（app-only-skipped / platform-chapter-centric），仅重试可恢复的失败/跳过榜单（radar.data-layer 失败与恢复）
+                        const retryableBoards = previous.items
+                            .filter((item) => item.status !== "ok" && recoveryActionForReason(item.reasonCode) !== "none")
+                            .map((item) => item.boardId);
+                        if (retryableBoards.length === 0) {
+                            return previous;
+                        }
+                        return service.collect(
+                            {
+                                boardIds: retryableBoards,
+                                snapshotDate: previous.snapshotDate,
+                                allowCdp: input.allowCdp ?? true,
+                            },
+                            signal,
+                        );
                     },
                     collectChapters: async (input: CollectChaptersInput, signal?: AbortSignal): Promise<CollectChaptersOutput> => {
                         const coordinator = ensureCoordinator();
@@ -487,20 +728,144 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             };
                         });
                     },
-                    importManual: (input: ManualImportInput) => {
-                        return ensureCoordinator().importManualSnapshot(input).run;
+                    openDedicatedLoginWindow: async (
+                        input: OpenDedicatedLoginInput = {},
+                        signal?: AbortSignal,
+                    ): Promise<OpenDedicatedLoginOutput> => {
+                        let targetUrl = input.loginUrl?.trim() ?? "";
+                        if (targetUrl === "" && input.platform !== undefined) {
+                            const entry = registry.getEntry(input.platform);
+                            const boardWithLogin = entry?.provider.boards.find((b) => typeof b.authLoginUrl === "string" && b.authLoginUrl !== "");
+                            targetUrl = boardWithLogin?.authLoginUrl ?? entry?.provider.homepageUrl ?? "";
+                        }
+                        if (targetUrl === "") {
+                            targetUrl = "https://www.qidian.com/";
+                        }
+                        const opened = await cdp.openDedicatedLoginWindow(targetUrl, signal);
+                        return {...opened, url: targetUrl};
                     },
-                    exportStyleLab: (input: ExportStyleLabInput = {}) => {
-                        return ensureCoordinator().exportStyleLab({
+                    confirmExternalCdpTarget: async (signal?: AbortSignal) => cdp.confirmExternalTarget(signal),
+                    setWorkStarred: (input: SetWorkStarredInput) => ensureCoordinator().setWorkStarred(input),
+                    saveFilter: (input: SaveFilterInput) =>
+                        ensureCoordinator().saveFilter({
+                            filterId: input.filterId ?? `flt_${randomUUID().slice(0, 10)}`,
+                            name: input.name,
+                            platform: input.platform,
+                            genderChannel: input.genderChannel,
+                            boardScope: input.boardScope,
+                            filterRuleVersion: input.filterRuleVersion ?? 1,
+                            criteriaJson: input.criteriaJson,
+                            lastSeenSliceId: input.lastSeenSliceId ?? null,
+                        }),
+                    deleteSavedFilter: (filterId: string) => ({deleted: ensureCoordinator().deleteSavedFilter(filterId)}),
+                    saveStudyNote: (input: SaveStudyNoteInput) =>
+                        ensureCoordinator().saveStudyNote({
+                            noteId: input.noteId ?? `note_${randomUUID().slice(0, 10)}`,
+                            studyKey: input.studyKey,
+                            workUid: input.workUid ?? null,
+                            tag: input.tag,
+                            bodyText: input.bodyText,
+                            lockedSliceIds: input.lockedSliceIds ?? [],
+                        }),
+                    getStorageStatus: () => ensureCoordinator().measureStorageBreakdown(),
+                    previewCleanup: (cutoffDate: string) => ensureCoordinator().previewCleanup(cutoffDate),
+                    executeCleanup: (cutoffDate: string) => ensureCoordinator().executeCleanup(cutoffDate),
+                    configureDirectSchedule: (patch: ConfigureDirectScheduleInput) => {
+                        const sched = ensureScheduler();
+                        const next = sched.configure(patch);
+                        if (next.enabled) {
+                            sched.startBackgroundLoop();
+                        } else {
+                            sched.stop();
+                        }
+                        return next;
+                    },
+                    exportStyleLab: (input: (ExportStyleLabInput & {readonly isExternalCaller?: boolean; readonly hideLocalPaths?: boolean}) = {}) =>
+                        ensureCoordinator().exportStyleLab({
                             outDir: input.outDir,
+                            isExternalCaller: input.isExternalCaller,
+                            hideLocalPaths: input.hideLocalPaths,
                             filter: {
                                 platforms: input.platforms,
                                 workUids: input.workUids,
                                 onlyWithChapters: input.onlyWithChapters,
                             },
+                        }),
+                    isExternalVipSamplingAuthorized: () => settings.get(radarSettings.settings.allowExternalVipSampling),
+                    executeIdempotentWrite: async <T>(
+                        toolName: string,
+                        operationKey: string,
+                        normalizedArgs: Readonly<Record<string, unknown>>,
+                        run: () => Promise<{readonly status: "succeeded" | "partial" | "failed" | "cancelled"; readonly targetId: string | null; readonly value: T}>,
+                    ): Promise<{readonly reused: boolean; readonly value: T}> => {
+                        const argsHash = createHash("sha256")
+                            .update(`${toolName}:${stableJsonStringify(normalizedArgs)}`, "utf8")
+                            .digest("hex");
+
+                        const running = inFlightOperations.get(operationKey);
+                        if (running !== undefined) {
+                            if (running.toolName !== toolName || running.argsHash !== argsHash) {
+                                throw new RadarError(
+                                    "operation-key-conflict",
+                                    `operationKey "${operationKey}" is already in flight with different tool or parameters`,
+                                );
+                            }
+                            const value = (await running.promise) as T;
+                            return {reused: true, value};
+                        }
+
+                        const coordinator = ensureCoordinator();
+                        const ledger = coordinator.store.beginOrReuseOperation({
+                            operationKey,
+                            toolName,
+                            argsHash,
                         });
+                        if (ledger.reused && ledger.record.resultJson !== null && ledger.record.status !== "failed") {
+                            return {
+                                reused: true,
+                                value: JSON.parse(ledger.record.resultJson) as T,
+                            };
+                        }
+
+                        const taskPromise = (async (): Promise<T> => {
+                            try {
+                                const out = await run();
+                                coordinator.store.completeOperation({
+                                    operationKey,
+                                    status: out.status,
+                                    targetId: out.targetId,
+                                    resultJson: JSON.stringify(out.value),
+                                });
+                                return out.value;
+                            } catch (err) {
+                                coordinator.store.completeOperation({
+                                    operationKey,
+                                    status: "failed",
+                                    targetId: null,
+                                    resultJson: null,
+                                });
+                                throw err;
+                            } finally {
+                                inFlightOperations.delete(operationKey);
+                            }
+                        })();
+
+                        inFlightOperations.set(operationKey, {toolName, argsHash, promise: taskPromise});
+                        const value = await taskPromise;
+                        return {reused: false, value};
                     },
                 };
+
+                // 若本地已有初始化过的 radar.sqlite 且用户此前已开启定时直采，后台挂载周期检查器（不阻塞启动、空库不建文件）
+                try {
+                    const lazyProbe = openRadarStore({radarDir, lazy: true});
+                    if (lazyProbe.isInitialized()) {
+                        storeInstance = lazyProbe;
+                        ensureScheduler();
+                    }
+                } catch {
+                    // 数据库版本不兼容或被锁时留待显式调用按失败码报告，不阻塞宿主启动
+                }
 
                 const mapErrorForRemote = (err: unknown): {readonly code: RadarErrorCode; readonly detail: string} => {
                     if (isRadarError(err)) {
@@ -511,9 +876,65 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
 
                 const remoteImpl: RemoteImplementation<typeof radarContract> = {
                     methods: {
+                        queryDashboardOverview: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(await service.queryDashboardOverview(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        queryBoardWorksPage: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.queryBoardWorksPage(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        queryWorkDossier: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.queryWorkDossier(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        queryChapterParagraphContext: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.queryChapterParagraphContext(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        queryOpeningTriptych: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.queryOpeningTriptych(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        previewChapterSampling: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(await service.previewChapterSampling(input, callCtx.signal));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        previewExportOrBrief: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.previewExportOrBrief(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        prepareBookOpeningHandoff: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.prepareBookOpeningHandoff(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
                         status: async (input, callCtx) => {
                             try {
-                                return callCtx.ok(await service.status(input.platform, callCtx.signal));
+                                return callCtx.ok(await service.status(input, callCtx.signal));
                             } catch (err) {
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
@@ -521,6 +942,13 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                         overview: async (input, callCtx) => {
                             try {
                                 return callCtx.ok(service.overview(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        multiOverview: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok([...service.multiOverview(input)]);
                             } catch (err) {
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
@@ -534,14 +962,58 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                         },
                         workTimeline: async (input, callCtx) => {
                             try {
-                                return callCtx.ok(service.workTimeline(input.workUid, input.days));
+                                return callCtx.ok(service.workTimeline(input.workUid, {
+                                    days: input.days,
+                                    includeReviews: input.includeReviews,
+                                    compareWorkUids: input.compareWorkUids,
+                                }));
                             } catch (err) {
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
                         },
                         hotParagraphs: async (input, callCtx) => {
                             try {
-                                return callCtx.ok([...service.hotParagraphs(input.workUid, input.topK)]);
+                                return callCtx.ok([...service.hotParagraphs(input.workUid, {
+                                    topK: input.topK,
+                                    startChapter: input.startChapter,
+                                    endChapter: input.endChapter,
+                                    enforceModelBudget: false,
+                                })]);
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        getStorageStatus: async (_input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.getStorageStatus());
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        previewCleanup: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.previewCleanup(input.cutoffDate));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        previewManualSnapshot: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.previewManualSnapshot(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        commitManualSnapshot: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.commitManualSnapshot(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        importManual: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.importManual(input));
                             } catch (err) {
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
@@ -553,6 +1025,13 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
                         },
+                        retryFailedRunItems: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(await service.retryFailedRunItems(input, callCtx.signal));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
                         collectChapters: async (input, callCtx) => {
                             try {
                                 return callCtx.ok(await service.collectChapters(input, callCtx.signal));
@@ -560,9 +1039,58 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
                         },
-                        importManual: async (input, callCtx) => {
+                        openDedicatedLoginWindow: async (input, callCtx) => {
                             try {
-                                return callCtx.ok(service.importManual(input));
+                                return callCtx.ok(await service.openDedicatedLoginWindow(input, callCtx.signal));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        confirmExternalCdpTarget: async (_input, callCtx) => {
+                            try {
+                                return callCtx.ok(await service.confirmExternalCdpTarget(callCtx.signal));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        setWorkStarred: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.setWorkStarred(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        saveFilter: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.saveFilter(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        deleteSavedFilter: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.deleteSavedFilter(input.filterId));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        saveStudyNote: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.saveStudyNote(input));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        executeCleanup: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.executeCleanup(input.cutoffDate));
+                            } catch (err) {
+                                return callCtx.fail("radar-failed", mapErrorForRemote(err));
+                            }
+                        },
+                        configureDirectSchedule: async (input, callCtx) => {
+                            try {
+                                return callCtx.ok(service.configureDirectSchedule(input));
                             } catch (err) {
                                 return callCtx.fail("radar-failed", mapErrorForRemote(err));
                             }
@@ -575,22 +1103,32 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             }
                         },
                     },
+                    events: {
+                        slicesUpdated,
+                    },
                 };
 
                 context.onStop(() => {
                     stopped = true;
                     unwatchSettings();
+                    schedulerInstance?.stop();
+                    schedulerInstance = null;
                     taskTracker.stopAll();
-                    for (const unregister of activeContributedUnregisters.values()) {
-                        unregister();
+                    for (const entry of activeContributedByPlatform.values()) {
+                        entry.unregister();
                     }
-                    activeContributedUnregisters.clear();
+                    activeContributedByPlatform.clear();
+                    activeHandleToPlatform.clear();
+                    conflictHandlesByPlatform.clear();
                     if (coordinatorInstance !== null) {
                         coordinatorInstance.close();
                         coordinatorInstance = null;
-                    } else {
-                        cdp.close();
+                        storeInstance = null;
+                    } else if (storeInstance !== null) {
+                        storeInstance.close();
+                        storeInstance = null;
                     }
+                    cdp.close();
                 });
 
                 return {

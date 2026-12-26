@@ -1,45 +1,61 @@
 {
     "settingsSections": {
         "config": {
-            "title": "Rank Radar",
-            "description": "Configure polite rate limits, local Chrome CDP attachment, and snapshot retention for market rank intelligence.",
+            "title": "Rank Radar Sources",
+            "description": "Configure polite rate limits, dedicated Chrome or loopback CDP attachment, direct schedules, and slice retention.",
             "groups": {
                 "cdp": {
                     "title": "Local Browser (Chrome CDP)"
                 },
                 "acquisition": {
-                    "title": "Collection & Retention"
+                    "title": "Collection, Authorization & Retention"
                 }
             }
         }
     },
     "settings": {
         "cdpEndpoint": {
-            "title": "Local Chrome CDP port or loopback address",
-            "description": "Loopback address only (127.0.0.1 or localhost, e.g. 9222), used for browser-gated libraries, paragraph comments, and content accessible under your signed-in session."
+            "title": "External loopback Chrome CDP address (leave blank for dedicated dynamic port)",
+            "description": "When blank, launches an isolated persistent radar browser with --remote-debugging-port=0 on demand; enter a 127.0.0.1 or localhost address to attach to an existing debug browser after ownership confirmation."
         },
         "cdpAutoLaunch": {
             "title": "Auto-launch dedicated persistent radar browser when needed",
-            "description": "Starts Chrome or Edge with an isolated profile under the state root when the port is not open, without closing your main browser."
+            "description": "Starts Chrome or Edge with an isolated profile under the state root without closing your running main browser."
+        },
+        "allowExternalVipSampling": {
+            "title": "Allow external Agent / MCP callers to sample signed-in VIP chapters",
+            "description": "Disabled by default so external callers cannot self-grant includeVip access without local confirmation."
         },
         "requestIntervalMs": {
             "title": "Minimum request interval per host",
             "description": "Polite delay in milliseconds between consecutive requests to the same platform."
         },
         "snapshotRetentionDays": {
-            "title": "Snapshot retention days",
-            "description": "Number of days to keep daily rank snapshots in the local time-series database."
+            "title": "Board slice retention days",
+            "description": "Number of days to retain historical board version slices (starred watchlist works are exempt)."
+        }
+    },
+    "commands": {
+        "open": {
+            "title": "Open Rank Radar Dashboard"
+        },
+        "open-run-status": {
+            "title": "Inspect Rank Radar Collection & Verification Status"
         }
     },
     "keywords": {
         "radar": "rank radar, charts, market trends",
         "cdp": "Chrome CDP, browser session",
         "fanqie": "Fanqie Novel, active readers",
-        "qidian": "Qidian, monthly tickets, paragraph comments"
+        "qidian": "Qidian, monthly tickets, paragraph comments",
+        "jjwxc": "Jinjiang, gold rank, nutrition",
+        "qimao": "Qimao Novel, hot rank",
+        "ciweimao": "Ciweimao, tsukkomi comments"
     },
     "tasks": {
-        "collectBoards": "Collecting rank snapshots",
-        "collectChapters": "Sampling chapters and paragraph comments",
-        "waitingCaptcha": "Complete verification in the opened browser window: {{url}}"
+        "collectBoards": "Collecting rank slices",
+        "collectChapters": "Sampling chapters and comments",
+        "partialDone": "Partially completed ({{ok}} succeeded / {{rest}} skipped or failed)",
+        "waitingCaptcha": "Complete human verification in the radar browser window: {{url}}"
     }
 }
