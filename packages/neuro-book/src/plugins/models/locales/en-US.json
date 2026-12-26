@@ -627,7 +627,8 @@
             "more": "More",
             "connecting": "Connecting to {{name}}",
             "listed": "Found {{count}} models",
-            "checking": "Trying a first message"
+            "checking": "Trying a first message",
+            "settings": "Open full settings"
         },
         "more": {
             "proxy": "Proxy",
@@ -658,7 +659,7 @@
             "model": "Model name",
             "modelPlaceholder": "If it is not in the list",
             "window": "How much it reads at once",
-            "windowPlaceholder": "For example 128000",
+            "windowPlaceholder": "128000 or 128K",
             "autoAdd": "Add new models automatically"
         },
         "failure": {
@@ -710,8 +711,11 @@
             },
             "window": {
                 "title": "How much this model reads at once is unknown",
-                "body": "Enter it below; it is usually in the provider's model notes.",
-                "action": "Continue"
+                "body": "Fill it in to keep going. It is usually in their model docs.",
+                "action": "Continue",
+                "hint": "For example 128000, or 128K",
+                "invalid": "That number is unclear. Write it like 128000 or 128K",
+                "needed": "Fill in how much it reads at once first"
             },
             "unavailable": {
                 "title": "The local NeuroBook service did not answer",

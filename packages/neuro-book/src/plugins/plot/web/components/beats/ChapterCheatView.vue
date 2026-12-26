@@ -8,7 +8,8 @@ import type {Ref} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {GREGORIAN} from "@notnotype/nb-time";
-import {Button, IconButton, OverlayScrollbar, Tabs} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, OverlayScrollbar, Tabs} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 
@@ -133,7 +134,24 @@ const STATUS_KEY = {written: "cheat.statusWritten", planned: "cheat.statusPlanne
 
 // ── 伏笔、要留意的事、人物与知情：按章从剧情服务读 ──
 
-const {foreshadows, guards, people, read, failed: readFailed} = useChapterReads({reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, beats, text});
+/** 换成谁的眼睛看“人物与知情”：null 是在场的人都列。 */
+const actor = ref<string | null>(null);
+const {foreshadows, guards, people, candidates, read, failed: readFailed} = useChapterReads({actor, reads: props.reads, client: props.client, beatsStore: props.beatsStore, chapterId, beats, text});
+
+const actorName = computed(() => (actor.value === null ? null : (candidates.value.find((item) => item.id === actor.value)?.name ?? null)));
+const EVERYONE = "everyone";
+const actorItems = computed<DropdownMenuItemData[]>(() => [
+    {id: EVERYONE, type: "radio", group: "actor", label: text("cheat.actorEveryone"), checked: actor.value === null},
+    {id: "sep", label: "", separator: true},
+    ...candidates.value.map((item): DropdownMenuItemData => ({id: `p:${item.id}`, type: "radio", group: "actor", label: item.name, checked: item.id === actor.value})),
+]);
+const chooseActor = (id: string): void => {
+    actor.value = id === EVERYONE ? null : id.slice(2);
+};
+// 选着的人在这一章还没出场，或被删了：回到在场的人，不留一个选不中的名字。
+watch([read, candidates], ([done]) => {
+    if (done && !readFailed.value && actor.value !== null && actorName.value === null) actor.value = null;
+});
 
 const GROUPS = [["planted", "cheat.foreshadowPlanted"], ["echoed", "cheat.foreshadowEchoed"], ["silent", "cheat.foreshadowSilent"]] as const satisfies ReadonlyArray<readonly [ForeshadowGroup, string]>;
 const foreshadowGroups = computed(() => GROUPS.map(([group, title]) => ({group, title: text(title), items: foreshadows.value.filter((item) => item.group === group)})).filter((item) => item.items.length > 0));
@@ -401,6 +419,11 @@ const headAt = computed(() => {
 
                         <!-- 人物与知情 -->
                         <template v-else>
+                            <div v-if="candidates.length > 0" class="ccv-actor">
+                                <DropdownMenu :items="actorItems" align="start" @select="chooseActor">
+                                    <Button size="xs" :variant="actor === null ? 'ghost' : 'secondary'" icon-class="i-lucide-eye" :aria-label="text('hub.actor.label')" :title="text('hub.actor.label')" :data-cheat-actor="actor ?? ''"><span class="ccv-actor__name">{{ actorName ?? text("hub.actor.short") }}</span></Button>
+                                </DropdownMenu>
+                            </div>
                             <p v-if="people.length === 0" class="ccv-muted ccv-section" data-cheat-no-people>{{ text("cheat.noPeople") }}</p>
                             <section v-for="person in people" :key="person.id" class="ccv-section" :data-cheat-stage-person="person.id">
                                 <h3 class="ccv-section__head"><span>{{ person.name }}</span></h3>
@@ -619,6 +642,15 @@ const headAt = computed(() => {
     padding-block: var(--space-4);
 }
 
+.ccv-actor {
+    display: flex;
+    padding-bottom: 8px;
+}
+.ccv-actor__name {
+    max-width: 12em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .ccv-section__head {
     display: flex;
     align-items: baseline;

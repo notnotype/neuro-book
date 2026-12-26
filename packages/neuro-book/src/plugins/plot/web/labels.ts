@@ -6,7 +6,8 @@
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {LineOption} from "nbook/plugins/canon/shared/contracts";
 
-import type {AuthorDecision, AuthorDegree, AuthorKnowing, KnowingOrigin} from "../core/author/knowing";
+import type {AuthorDecision, AuthorDegree, AuthorKnowing, AuthorName, KnowingOrigin} from "../core/author/knowing";
+import {ENTRY_TYPES} from "../shared/declarations";
 import type {How} from "../shared/declarations";
 import type {usePlotText} from "./text";
 
@@ -95,4 +96,10 @@ export function decisionLabel(item: Pick<AuthorDecision, "text" | "status" | "co
     if (item.status === "decided") return text("secrets.decision.decided", {text: item.text, conclusion: item.conclusion ?? ""});
     if (item.due === null) return text("secrets.decision.pending", {text: item.text});
     return text("secrets.decision.pendingDue", {text: item.text, chapter: chapterLabel(item.due, chapters, text)});
+}
+
+/** 选人的地方列人的先后：人物在组织前，各按名字；名字表里没有的写 id。 */
+export function peopleOptions(ids: readonly string[], names: Readonly<Record<string, AuthorName>>): readonly {readonly id: string; readonly name: string}[] {
+    const rank = (id: string): number => (names[id]?.type === ENTRY_TYPES.organization ? 1 : 0);
+    return ids.map((id) => ({id, name: names[id]?.name ?? id})).sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name, "zh-CN"));
 }

@@ -223,9 +223,14 @@ describe("清洗与排版", () => {
             saved.push(rules);
             return true;
         }});
-        await nextTick();
+        // 窗口打开后先把焦点放进自己里面，等它放完再点，免得和编辑区抢。
+        await vi.waitFor(() => expect(find("[role=dialog]").contains(document.activeElement)).toBe(true));
         find("[data-rp-rule-new]").click();
         await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-editor]")).not.toBeNull());
+        // 保存与取消在窗口页脚里，不在会滚走的正文里；打开编辑区时焦点到名称。
+        expect(find("[data-rp-rule-save]").closest("[data-dialog-body]")).toBeNull();
+        expect(find("[data-rp-rule-cancel]").closest("[data-dialog-body]")).toBeNull();
+        await vi.waitFor(() => expect(find("[data-rp-rule-name]").contains(document.activeElement)).toBe(true));
         await type("[data-rp-rule-name]", "省略号");
         await type("[data-rp-rule-pattern]", "(");
         await vi.waitFor(() => expect(document.querySelector("[data-rp-rule-problem]")?.textContent).toContain("写法不对"));

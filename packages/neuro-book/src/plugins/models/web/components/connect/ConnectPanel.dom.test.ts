@@ -24,8 +24,8 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function render() {
-    const fake = createFakeModelsRemote({providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound" as const})), catalog: SAMPLE_SNAPSHOT.catalog});
+async function render(options: {readonly silentWindows?: boolean} = {}) {
+    const fake = createFakeModelsRemote({providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound" as const})), catalog: SAMPLE_SNAPSHOT.catalog}, options);
     const panel = createConnectPanel({remote: fake.remote, clock: systemClock});
     const wrapper = mount(ConnectPanel, {global, props: {panel}, attachTo: document.body});
     mounted.push(wrapper);
@@ -112,5 +112,33 @@ describe("接上模型面板", () => {
         document.querySelector<HTMLButtonElement>("[data-connect-more-toggle]")!.click();
         await flushPromises();
         expect(document.querySelector("#connect-more")!.hasAttribute("inert")).toBe(false);
+    });
+
+    it("不知道一次能读多少：失败说明里当场能填，敲字时说明不收、读不懂的数停用按钮并说原因；填好再点就连上（输出 10）", async () => {
+        const {wrapper, panel} = await render({silentWindows: true});
+        const opened: string[] = [];
+        await wrapper.setProps({openSettings: () => opened.push("settings")});
+        await panel.choose("relay");
+        await type("[data-connect-url]", "https://relay.example.com/v1");
+        await type("[data-connect-key]", "sk-test");
+        const submit = () => document.querySelector<HTMLButtonElement>("[data-connect-submit]")!;
+        submit().click();
+        await vi.waitFor(() => expect(panel.view.value.failure).toBe("window"), {timeout: 15_000});
+        await flushPromises();
+        expect(submit().textContent).toContain("接着连");
+        expect(submit().disabled).toBe(true);
+        expect(submit().title).toBe("先填上一次能读多少");
+
+        await type("[data-connect-failure-window]", "很多");
+        expect(document.querySelector("[data-connect-failure-window]")!.getAttribute("aria-invalid")).toBe("true");
+        expect(submit().disabled).toBe(true);
+        await type("[data-connect-failure-window]", "128K");
+        expect(document.querySelector("[data-connect-failure-window]")).not.toBeNull();
+        expect(submit().disabled).toBe(false);
+        document.querySelector<HTMLButtonElement>("[data-connect-settings]")!.click();
+        expect(opened).toEqual(["settings"]);
+        submit().click();
+        await vi.waitFor(() => expect(page()).toBe("pick-model"), {timeout: 15_000});
+        expect(panel.view.value.chosen).toMatchObject({contextWindow: 128_000});
     });
 });

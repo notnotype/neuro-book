@@ -7,6 +7,7 @@ import {guideOf} from "../../../shared/contracts";
 import {useModelsText} from "../../text";
 import ConnectFailureNote from "./ConnectFailureNote.vue";
 import ConnectMore from "./ConnectMore.vue";
+import {parseWindow} from "../../connect/format";
 import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 import type {ConnectPanelState, KeyDraft, LocalApp} from "../../connect/panel-state";
 
@@ -14,7 +15,12 @@ import type {ConnectPanelState, KeyDraft, LocalApp} from "../../connect/panel-st
  * 填密钥（同名 .md，connect.md 输出 4 到 6、10）：地区或本机软件、怎么拿到密钥的一句话、地址与密钥、失败说明、主按钮、“更多”。
  * 主按钮的字跟着进度与失败换（输出 6、10）；失败说明与“更多”都是原地展开的折叠区，不推挤上面的输入框。
  */
-const props = defineProps<{panel: ConnectPanelState; name: string}>();
+const props = defineProps<{
+    panel: ConnectPanelState;
+    name: string;
+    /** 打开设置里的“服务商与模型”；已经在设置里、或宿主没有设置时不给。 */
+    openSettings?: () => void;
+}>();
 const text = useModelsText();
 const view = computed(() => props.panel.view.value);
 const draft = computed(() => view.value.draft);
@@ -58,6 +64,8 @@ const ready = computed(() => {
     }
     return keyless.value || draft.value.key.trim() !== "" || view.value.keySaved;
 });
+/** 正在问“一次能读多少”而还没填好：主按钮停用，点了也只会得到同一句。 */
+const windowNeeded = computed(() => view.value.failure === "window" && parseWindow(draft.value.modelWindow) === null);
 const working = computed(() => view.value.phase !== "idle");
 const mainText = computed(() => {
     switch (view.value.phase) {
@@ -81,10 +89,6 @@ async function main(): Promise<void> {
         return;
     }
     if (failure === "model") props.panel.set("modelName", "");
-    if (failure === "window" && draft.value.modelName.trim() === "") {
-        moreOpen.value = true;
-        return;
-    }
     if (failure === "network" && draft.value.proxyUrl.trim() !== "") props.panel.set("proxy", "custom");
     await props.panel.connect();
 }
@@ -100,7 +104,7 @@ defineExpose({
 </script>
 
 <template>
-    <form class="keyform" data-connect-key-form @submit.prevent="ready && !working && main()">
+    <form class="keyform" data-connect-key-form @submit.prevent="ready && !working && !windowNeeded && main()">
         <div v-if="local" class="keyform__where">
             <SegmentedControl :model-value="draft.local" :options="localOptions" :aria-label="text('connect.key.localApp')" @update:model-value="set('local', $event as LocalApp)" />
         </div>
@@ -147,18 +151,27 @@ defineExpose({
                     :key-url="keyUrl"
                     :top-up-url="guide?.topUpUrl ?? null"
                     :local="local ? LOCAL_APPS[draft.local] : null"
-                    :model="view.failedModel ?? draft.modelName"
+                    :model="view.failure === 'window' ? draft.modelName || (view.failedModel ?? '') : view.failedModel ?? draft.modelName"
                     :proxy-url="draft.proxyUrl"
+                    :incomplete="view.incomplete"
+                    :model-window="draft.modelWindow"
                     @update:proxy-url="set('proxyUrl', $event)"
+                    @update:model="set('modelName', $event)"
+                    @update:model-window="set('modelWindow', $event)"
                 />
             </div>
         </div>
-        <Button type="submit" variant="primary" block class="keyform__main" :class="{'keyform__main--working': working}" :disabled="!ready || working" :aria-busy="working" data-connect-submit>
+        <Button type="submit" variant="primary" block class="keyform__main" :class="{'keyform__main--working': working}" :disabled="!ready || working || windowNeeded" :title="windowNeeded ? text('connect.failure.window.needed') : undefined" :aria-busy="working" data-connect-submit>
             <span v-if="working" class="i-lucide-loader-circle keyform__spin size-4" aria-hidden="true" />{{ mainText }}
         </Button>
-        <button type="button" class="keyform__more nb-focus-ring" :aria-expanded="moreOpen" aria-controls="connect-more" data-connect-more-toggle @click="moreOpen = !moreOpen">
-            <span class="i-lucide-chevron-right keyform__chevron size-3.5" aria-hidden="true" />{{ text("connect.key.more") }}
-        </button>
+        <div class="keyform__foot">
+            <button type="button" class="keyform__more nb-focus-ring" :aria-expanded="moreOpen" aria-controls="connect-more" data-connect-more-toggle @click="moreOpen = !moreOpen">
+                <span class="i-lucide-chevron-right keyform__chevron size-3.5" aria-hidden="true" />{{ text("connect.key.more") }}
+            </button>
+            <button v-if="props.openSettings !== undefined" type="button" class="keyform__more nb-focus-ring" data-connect-settings @click="props.openSettings()">
+                <span class="i-lucide-settings-2 size-3.5" aria-hidden="true" />{{ text("connect.key.settings") }}
+            </button>
+        </div>
         <div id="connect-more" class="connect-fold" :class="{'connect-fold--open': moreOpen}" :inert="!moreOpen">
             <div>
                 <ConnectMore
@@ -241,12 +254,17 @@ defineExpose({
     margin-right: 6px;
     animation: keyform-spin 0.9s linear infinite;
 }
+.keyform__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin: 14px -8px 0;
+}
 .keyform__more {
     display: flex;
     align-items: center;
     gap: 5px;
     height: 32px;
-    margin: 14px 0 0 -8px;
     padding: 0 10px 0 6px;
     border-radius: var(--radius-control);
     color: var(--text-secondary);

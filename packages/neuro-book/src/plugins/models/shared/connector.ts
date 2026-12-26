@@ -39,6 +39,8 @@ export interface ConnectRequest {
     readonly patch?: Omit<ProviderPatch, "name" | "region">;
     /** 用户手填的模型名（与窗口）：加进这家的列表并用它，不替用户挑。 */
     readonly model?: {readonly id: string; readonly contextWindow?: number};
+    /** 用户只说了一次能读多少、没说哪个模型：列表里没有一个能用时，用它补上第一个缺窗口的再接着走。 */
+    readonly assumeWindow?: number;
     /** 替用户挑模型的顺序：取第一个启用且能用的，都没有时取列表里第一个能用的。 */
     readonly prefer?: readonly string[];
 }
@@ -51,8 +53,11 @@ export type ConnectResult =
      * `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”；`keySaved` 是这次
      * 给的密钥已经存下，界面可以清掉密钥框、下次不用重贴。
      */
-    /** `model`：试过的模型 id（失败为 `model` 时说的就是它）；还没挑到模型就失败时不给。 */
-    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean; readonly model?: string};
+    /**
+     * `model`：试过的模型 id（失败为 `model` 时说的就是它；为 `window` 时是缺窗口、补上就能接着连的那一个）；还没挑到模型就失败时不给。
+     * `incomplete`：失败为 `window` 时列表里缺窗口的那些（第一页），给用户换一个来填。
+     */
+    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean; readonly model?: string; readonly incomplete?: readonly string[]};
 
 export interface ModelConnector {
     /** 只做找到或建出这家、写改过的项、写密钥，不拉列表、不检测（“测一下”之前）。中止时交回 null。 */
@@ -126,11 +131,12 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
     }
 
     /** 读这家能用的模型：先按偏好，再取能用的第一个。交回列表里的总数，给“找到 N 个模型”。 */
-    async function pick(provider: string, prefer: readonly string[]): Promise<{readonly row: ModelRow | null; readonly listed: number; readonly incomplete: boolean} | null> {
+    async function pick(provider: string, prefer: readonly string[]): Promise<{readonly row: ModelRow | null; readonly listed: number; readonly incomplete: readonly string[]} | null> {
         const listed = await remote.providerModels({provider, scope: "listed", offset: 0, limit: 200});
         if (!listed.ok) return null;
-        // 只看第一页：判“缺窗口”用来挑说法，几百个模型的服务商不至于第一页全齐而后面缺。
-        const incomplete = listed.value.rows.some((row) => row.status === "incomplete");
+        // 只看第一页：几百个模型的服务商不至于第一页全齐而后面缺。偏好里的排前面。
+        const missing = listed.value.rows.filter((row) => row.status === "incomplete").map((row) => row.id);
+        const incomplete = [...prefer.filter((id) => missing.includes(id)), ...missing.filter((id) => !prefer.includes(id))];
         if (prefer.length > 0) {
             const preferred = await remote.modelsByReference({references: prefer.map((id) => `${provider}/${id}`)});
             const hit = preferred.ok ? preferred.value.find((item) => item.row !== null && item.row.enabled && item.row.usable)?.row ?? null : null;
@@ -221,7 +227,11 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             if (row === null || !row.enabled || request.model.contextWindow !== undefined) {
                 const upserted = await remote.upsertModel({provider, model: {id: request.model.id, enabled: true, ...(row === null ? {origin: "manual" as const} : {}), ...window}});
                 if (signal.aborted) return null;
-                if (!upserted.ok) return failed(upserted.code === "model-incomplete" ? "window" : "unavailable", upserted.code);
+                if (!upserted.ok) {
+                    // `model-incomplete` 是本机的码，不是服务商的原话，不带进 `raw`。
+                    if (upserted.code === "model-incomplete") return {ok: false, failure: "window", provider, raw: null, keySaved, model: request.model.id};
+                    return failed("unavailable", upserted.code);
+                }
             }
             addedManual = known.ok && row === null;
         }
@@ -255,11 +265,21 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             if (picked === null) return failed("unavailable");
             progress?.({phase: "listed", count: picked.listed});
             model = picked.row;
+            const [missing] = picked.incomplete;
+            if (model === null && missing !== undefined && request.assumeWindow !== undefined) {
+                const filled = await remote.upsertModel({provider, model: {id: missing, enabled: true, contextWindow: request.assumeWindow}});
+                if (signal.aborted) return null;
+                if (!filled.ok) return failed("unavailable", filled.code);
+                const found = await remote.modelsByReference({references: [`${provider}/${missing}`]});
+                if (signal.aborted) return null;
+                model = found.ok ? found.value[0]?.row ?? null : null;
+            }
             if (model === null) {
                 // 一个能用的都没有：列表报了错就按原因说；没报错时，有缺窗口的就是缺窗口，否则是没拿到名单。
                 const error = settled.source.error;
                 const fromListing = error === null ? null : listingFailureOf(error.reason, place);
-                return failed(fromListing ?? (picked.incomplete ? "window" : "no-model"), error?.message ?? null);
+                if (fromListing === null && missing !== undefined) return {ok: false, failure: "window", provider, raw: null, keySaved, model: missing, incomplete: picked.incomplete};
+                return failed(fromListing ?? "no-model", error?.message ?? null);
             }
         }
         if (model === null) return failed("no-model");

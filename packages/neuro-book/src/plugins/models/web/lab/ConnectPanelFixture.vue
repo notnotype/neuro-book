@@ -42,11 +42,11 @@ onMounted(async () => {
     else if (scene === "local") await panel.choose(LOCAL_TARGET);
     else if (scene.startsWith("fail-")) {
         const failure = scene.slice("fail-".length) as NonNullable<PanelView["failure"]>;
-        await panel.choose(failure === "network" ? "openai" : failure === "local" ? LOCAL_TARGET : failure === "model" || failure === "address" ? RELAY_TARGET : "deepseek");
+        await panel.choose(failure === "network" ? "openai" : failure === "local" ? LOCAL_TARGET : failure === "model" || failure === "address" || failure === "window" ? RELAY_TARGET : "deepseek");
         if (failure === "model") panel.set("modelName", "gpt-6-sol-max");
         if (failure !== "local") panel.set("key", "sk-3f9c0b7e21d84a6f");
-        if (failure === "model" || failure === "address") panel.set("url", "https://api.example.com/v1");
-        write({failure, raw: RAW[failure] ?? null});
+        if (failure === "model" || failure === "address" || failure === "window") panel.set("url", "https://api.example.com/v1");
+        write({failure, raw: RAW[failure] ?? null, ...(failure === "window" ? {failedModel: "gpt-6-sol", incomplete: ["gpt-6-sol", "claude-opus-5-5", "gemini-4-neon"]} : {})});
     } else if (scene === "model" || scene === "models") {
         await panel.choose("deepseek");
         const row = SAMPLE_ROWS.deepseek![0]!;

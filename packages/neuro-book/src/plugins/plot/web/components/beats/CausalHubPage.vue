@@ -34,6 +34,8 @@ const props = defineProps<{
     hub: CausalHubController;
     open: (id: string) => void;
     openArrange: (chapterId?: string) => void;
+    /** 打开新建条目的窗口。 */
+    newEntry?: () => void;
     /** 时间轴那一页要的几样：去别处的动作、最近开着的正文、命令带来的定位、没存的历法草稿。 */
     timeline: {readonly jumps: TimelineJumps; readonly activeDocument: Readonly<Ref<string>>; readonly ask: ShallowRef<TimelineAsk | null>; readonly calendar?: CalendarDraftSlot};
 }>();
@@ -111,7 +113,7 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
                     <LedgerPage hub :reads="props.reads" :client="props.client" :state="state.ledger!" :open="props.open" :open-chapter="props.openArrange" />
                 </section>
                 <section v-if="visited.has('secrets')" class="chp-pane" :class="{'is-on': tab === 'secrets'}" :inert="tab !== 'secrets'" :aria-label="text('hub.tabs.secrets')" data-causal-hub-pane="secrets">
-                    <SecretsPage hub :reads="props.reads" :client="props.client" :state="state.secrets!" :open="props.open" :reveal="reveal" />
+                    <SecretsPage hub :reads="props.reads" :client="props.client" :state="state.secrets!" :open="props.open" :new-entry="props.newEntry" :reveal="reveal" />
                 </section>
                 <section v-if="visited.has('goals')" class="chp-pane" :class="{'is-on': tab === 'goals'}" :inert="tab !== 'goals'" :aria-label="text('hub.tabs.goals')" data-causal-hub-pane="goals">
                     <GoalsPage hub :reads="props.reads" :client="props.client" :state="state.goals!" :open="props.open" @reveal-secret="revealSecret" />

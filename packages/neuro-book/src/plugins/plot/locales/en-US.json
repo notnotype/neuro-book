@@ -117,10 +117,11 @@
         "foreshadowEchoed": "Echoed here",
         "foreshadowSilent": "Long unmentioned",
         "noForeshadow": "No foreshadowing to mind in this chapter",
-        "noPeople": "No characters in this chapter's beats yet",
+        "noPeople": "No characters have appeared by this chapter",
         "nothingToWatch": "Nothing to watch for",
         "readFailed": "Couldn't be read",
-        "openLedger": "Open the ledger"
+        "openLedger": "Open the ledger",
+        "actorEveryone": "Everyone present"
     },
     "sidebarItems": {
         "causal-net": {
@@ -289,8 +290,8 @@
         "toldByNone": "Unspecified",
         "noteLabel": "Note",
         "notePlaceholder": "Additional note (optional)",
-        "derivedHint": "Derived from scene presence. Saving writes an explicit knowing row.",
-        "lazyEnableHint": "This character has not enabled \"Who Knows What\" yet. Saving enables it atomically.",
+        "derivedHint": "Worked out from who was present. Once you save, your version counts.",
+        "lazyEnableHint": "This is the first record of what this character knows.",
         "plannedReadOnly": "Cannot edit knowledge or reveals in planned mode. Switch back to actual mode.",
         "planTabReveal": "New reveal",
         "planTabDecision": "Attach pending decision",
@@ -306,10 +307,29 @@
         "decisionDueNone": "No due chapter",
         "decisionCandidatesLabel": "Candidates (one per line)",
         "createdTitle": "Create secret \"{{name}}\"",
+        "knowingPreparedTitle": "Start tracking what {{person}} knows",
         "knowingUpdatedTitle": "Update {{person}}'s knowledge of \"{{secret}}\"",
         "revealCreatedTitle": "Add reveal for \"{{secret}}\"",
         "decisionCreatedTitle": "Attach pending decision to \"{{secret}}\"",
-        "legend": "Legend"
+        "legend": "Legend",
+        "clearKnowing": "Clear record",
+        "knowingClearedTitle": "Clear what {{person}} knows about “{{secret}}”",
+        "revealChapterRequired": "Choose a chapter for the reveal first",
+        "pickEmpty": "No characters have appeared by this point",
+        "pickCreate": "New character",
+        "pickSearch": "Find a character",
+        "pickNoMatch": "No one by that name",
+        "segmentEmpty": "No secrets in this group",
+        "rowMenu": "More actions for “{{secret}}”",
+        "rowEdit": "Edit secret",
+        "rowOpen": "Open entry",
+        "rowDelete": "Delete secret",
+        "editTitle": "Edit secret",
+        "editedTitle": "Edit secret “{{name}}”",
+        "deletedTitle": "Delete secret “{{name}}”",
+        "deleteTitle": "Delete “{{name}}”?",
+        "deleteDescription": "Who knows it and how it gets revealed disappear from this table too. You can restore it from the change history.",
+        "deleteConfirm": "Delete secret"
     },
     "ledger": {
         "segments": {
@@ -726,11 +746,10 @@
         "actionSupersede": "Supersede with new",
         "newTextLabel": "New question",
         "newConclusionLabel": "New conclusion",
-        "authorConfirmNotice": "This is a protected decision transition. The host will sign a browser author confirmation and record it in revision history.",
-        "authorConfirmCheck": "As the author, I confirm this decision transition",
-        "authorConfirmStale": "The world has changed since preview. Please review and re-confirm.",
-        "recheck": "Re-check",
-        "staleNotice": "The world state changed. Please re-check before saving.",
+        "authorConfirmNotice": "Settled matters need your own go-ahead. This goes into the change history.",
+        "authorConfirmStale": "This just changed. Look it over, then confirm again.",
+        "recheck": "Looks right",
+        "staleNotice": "This just changed. Look it over before saving.",
         "save": "Save",
         "cancel": "Cancel",
         "confirm": "Confirm",
@@ -740,7 +759,14 @@
         "editedDecidedTitle": "Edit settled constraint: {{text}}",
         "droppedTitle": "Drop decision: {{text}}",
         "reopenedTitle": "Reopen decision: {{text}}",
-        "supersededTitle": "Supersede decision: {{text}}"
+        "supersededTitle": "Supersede decision: {{text}}",
+        "confirmDecide": "I've decided: this is how it goes",
+        "confirmEditDecided": "I've decided: go with the edited version",
+        "confirmDrop": "I've decided: leave this one out",
+        "confirmReopen": "I've decided: put it back as pending",
+        "confirmSupersede": "I've decided: replace it with the new one",
+        "confirmFirst": "Tick the confirmation above first",
+        "recheckFirst": "Look over the latest change first"
     },
     "scenes": {
         "causal": {
@@ -794,7 +820,7 @@
             "label": "Character's view",
             "short": "View as",
             "nobody": "No one",
-            "empty": "No one is tied to a secret yet",
+            "empty": "No characters yet",
             "mark": "{{degree}} · {{secret}}"
         }
     },
@@ -879,6 +905,19 @@
         "suspects": "{{person}} only suspects: {{point}}",
         "misbelieves": "{{person}} is wrong about: {{point}}",
         "believes": "{{person}} believes {{belief}}; the truth is {{point}}"
+    },
+    "writeFailure": {
+        "changed": "This was just changed. Look it over before saving",
+        "confirmAgain": "This just changed. Look it over, then confirm again",
+        "gone": "This is no longer here. It may have just been deleted",
+        "fromChange": "The story changes this later on. Deal with that change first",
+        "notWritten": "Nothing was saved. You can try again",
+        "locked": "Another NeuroBook is using this book. Try again later",
+        "readOnly": "This book can only be viewed right now",
+        "busy": "The previous save is still running. Try again shortly",
+        "unknown": "Not sure whether this was saved. Refresh and check before redoing it",
+        "invalid": "Did not pass the check: {{reason}}",
+        "other": "This change did not go through"
     },
     "time": {
         "comma": ", ",

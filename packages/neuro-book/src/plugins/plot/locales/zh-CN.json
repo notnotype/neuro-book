@@ -117,10 +117,11 @@
         "foreshadowEchoed": "本章呼应",
         "foreshadowSilent": "久未提起",
         "noForeshadow": "本章没有要顾的伏笔",
-        "noPeople": "本章的拍里还没有写人物",
+        "noPeople": "到这一章还没有人物出场",
         "nothingToWatch": "没有要留意的",
         "readFailed": "没有读出来",
-        "openLedger": "打开伏笔账本"
+        "openLedger": "打开伏笔账本",
+        "actorEveryone": "在场的人"
     },
     "sidebarItems": {
         "causal-net": {
@@ -289,8 +290,8 @@
         "toldByNone": "未选",
         "noteLabel": "备注",
         "notePlaceholder": "补充说明（可选）",
-        "derivedHint": "当前值由在场推导得出，保存后将写入显式知情行。",
-        "lazyEnableHint": "该角色尚未启用「知道什么」模块，保存时将原子自动启用。",
+        "derivedHint": "这是按当时在场推出来的，保存后以你写的为准。",
+        "lazyEnableHint": "这是第一次记这个人知道什么。",
         "plannedReadOnly": "按计划视图下不能修改知情或揭示，请切回实际视图",
         "planTabReveal": "新建揭示",
         "planTabDecision": "挂接待定决策",
@@ -306,10 +307,29 @@
         "decisionDueNone": "不设到期章",
         "decisionCandidatesLabel": "候选项（每行一条）",
         "createdTitle": "新建秘密「{{name}}」",
+        "knowingPreparedTitle": "给{{person}}开启“知道什么”",
         "knowingUpdatedTitle": "更新{{person}}对「{{secret}}」的知情",
         "revealCreatedTitle": "为「{{secret}}」添加揭示",
         "decisionCreatedTitle": "为「{{secret}}」挂接待定决策",
-        "legend": "图例"
+        "legend": "图例",
+        "clearKnowing": "清除记录",
+        "knowingClearedTitle": "清除{{person}}对「{{secret}}」的知情",
+        "revealChapterRequired": "先选在哪一章揭",
+        "pickEmpty": "到这里还没有人物出场",
+        "pickCreate": "新建人物",
+        "pickSearch": "找一个人",
+        "pickNoMatch": "没有叫这个名字的人",
+        "segmentEmpty": "这一类里没有秘密",
+        "rowMenu": "「{{secret}}」的更多操作",
+        "rowEdit": "编辑秘密",
+        "rowOpen": "打开条目",
+        "rowDelete": "删除秘密",
+        "editTitle": "编辑秘密",
+        "editedTitle": "编辑秘密「{{name}}」",
+        "deletedTitle": "删除秘密「{{name}}」",
+        "deleteTitle": "删除「{{name}}」？",
+        "deleteDescription": "谁知道它、打算怎么揭也会一起从表里消失。可以在改动记录里还原。",
+        "deleteConfirm": "删除秘密"
     },
     "ledger": {
         "segments": {
@@ -726,11 +746,10 @@
         "actionSupersede": "新决策取代",
         "newTextLabel": "新决策问题",
         "newConclusionLabel": "新决策结论",
-        "authorConfirmNotice": "此操作为受保护决策转换，将由宿主签发本次浏览器作者确认来源并记入修订历史。",
-        "authorConfirmCheck": "我作为作者确认执行此决策转换",
-        "authorConfirmStale": "世界已变动（当前版本与预览不一致），请重新核对后再次勾选确认。",
-        "recheck": "重新核对",
-        "staleNotice": "世界状态已更新，请重新核对后再保存。",
+        "authorConfirmNotice": "定下的事要你自己点头，会记进改动记录。",
+        "authorConfirmStale": "内容刚刚有改动，看一遍再勾选确认。",
+        "recheck": "看过了",
+        "staleNotice": "内容刚刚有改动，看一遍再保存。",
         "save": "保存",
         "cancel": "取消",
         "confirm": "确认提交",
@@ -740,7 +759,14 @@
         "editedDecidedTitle": "修改已定约束：{{text}}",
         "droppedTitle": "放弃待定：{{text}}",
         "reopenedTitle": "重开决策：{{text}}",
-        "supersededTitle": "以新决策取代：{{text}}"
+        "supersededTitle": "以新决策取代：{{text}}",
+        "confirmDecide": "我想好了，就这么定",
+        "confirmEditDecided": "我想好了，按改过的来",
+        "confirmDrop": "我想好了，不再考虑它",
+        "confirmReopen": "我想好了，放回待定",
+        "confirmSupersede": "我想好了，用新的取代它",
+        "confirmFirst": "先勾选上面的确认",
+        "recheckFirst": "先看一遍刚才的改动"
     },
     "scenes": {
         "causal": {
@@ -794,7 +820,7 @@
             "label": "演员视角",
             "short": "视角",
             "nobody": "不选人",
-            "empty": "还没有人与秘密有关",
+            "empty": "还没有人物",
             "mark": "{{degree}} · {{secret}}"
         }
     },
@@ -879,6 +905,19 @@
         "suspects": "{{person}}只是起疑：{{point}}",
         "misbelieves": "{{person}}对“{{point}}”信错了",
         "believes": "{{person}}以为{{belief}}，其实是{{point}}"
+    },
+    "writeFailure": {
+        "changed": "这里刚刚被改过，看一遍再保存",
+        "confirmAgain": "内容刚刚有改动，看一遍再勾选确认",
+        "gone": "它已经不在了，可能刚被删掉",
+        "fromChange": "它在剧情里又变过，先处理后面的那次变化",
+        "notWritten": "没有写进去，可以再试一次",
+        "locked": "另一个 NeuroBook 正在用这部作品，稍后再试",
+        "readOnly": "这部作品现在只能看，不能改",
+        "busy": "上一次保存还没完成，稍后再试",
+        "unknown": "不确定这次有没有写进去，刷新看一眼再决定要不要重做",
+        "invalid": "没有通过检查：{{reason}}",
+        "other": "这次改动没有成功"
     },
     "time": {
         "comma": "，",

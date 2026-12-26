@@ -15,6 +15,7 @@ import type {ModelRow, ModelsSnapshot, Template} from "@notnotype/nb-models/cont
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
+import {parseWindow} from "./format";
 import {createModelConnector, guideOf, reusableFor} from "../../shared/contracts";
 import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from "../../shared/contracts";
 
@@ -93,8 +94,10 @@ export interface PanelView {
     readonly count: number;
     readonly failure: ConnectFailureCode | null;
     readonly raw: string | null;
-    /** 接不上时试过的模型 id（“没有这个模型”说的就是它）；没挑到模型就失败时为 null。 */
+    /** 接不上时试过的模型 id（“没有这个模型”“不知道一次能读多少”说的就是它）；没挑到模型就失败时为 null。 */
     readonly failedModel: string | null;
+    /** 失败为 `window` 时，列表里同样缺窗口、可以换来填的模型。 */
+    readonly incomplete: readonly string[];
     readonly connected: ConnectedModel | null;
     /** 选模型页上现在选着的那一个。 */
     readonly chosen: ModelRow | null;
@@ -140,7 +143,7 @@ export interface ConnectPanelOptions {
 
 const emptyDraft = (): KeyDraft => ({key: "", region: null, local: "ollama", url: "", api: null, auth: null, proxy: null, proxyUrl: "", headers: null, modelName: "", modelWindow: "", autoAdd: null});
 const initialView = (): PanelView => ({
-    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null, failedModel: null,
+    page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null, failedModel: null, incomplete: [],
     connected: null, chosen: null, binding: false, bindFailed: false, templates: [], recommendedPrice: null,
     current: {api: "openai-completions", apis: ALL_APIS, auth: "default", autoAdd: true, headers: {}}, detect: null,
 });
@@ -199,7 +202,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
     }
 
     /** 换页时收掉上一页的结论：失败说明、进度。 */
-    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null, failedModel: null});
+    const leaveKey = (): Partial<PanelView> => ({phase: "idle", failure: null, raw: null, failedModel: null, incomplete: []});
 
     async function choose(target: string): Promise<void> {
         cancel();
@@ -250,12 +253,14 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         // 换了本机软件或地区：地址跟着换成那一个的缺省地址（用户改过地址的也换，与定稿一致：选哪个就填哪个的地址）。
         if ((field === "local" || field === "region") && current.target !== null) draft = {...draft, url: defaultUrl(current.target, draft)};
         // 改了输入，上一次的失败说明作废（输出 6）。密钥框里清掉的“已经填过”不变。
+        // 正在补“一次能读多少”时除外：那一格就在失败说明里，刚敲一个字就把它收掉，用户永远填不完。
+        const answering = current.failure === "window" && (field === "modelWindow" || field === "modelName");
         const connection = field === "url" || field === "key" || field === "api" || field === "auth" || field === "headers" || field === "region" || field === "local";
-        patch({draft, ...(current.failure !== null && current.phase === "idle" ? {failure: null, raw: null} : {}), ...(connection && current.detect?.state !== "running" ? {detect: null} : {})});
+        patch({draft, ...(current.failure !== null && current.phase === "idle" && !answering ? {failure: null, raw: null, incomplete: []} : {}), ...(connection && current.detect?.state !== "running" ? {detect: null} : {})});
     }
 
-    /** 现在填的内容换成共用流程的请求；只放改过的项（输出 5）。 */
-    function requestOf(target: string, draft: KeyDraft): ConnectRequest | null {
+    /** 现在填的内容换成共用流程的请求；只放改过的项（输出 5）。`asked` 是失败说明里正在问窗口的那个模型，用户没改名字时填的就是它的。 */
+    function requestOf(target: string, draft: KeyDraft, asked: string | null = null): ConnectRequest | null {
         const template = templateIdOf(target);
         const url = draft.url.trim();
         const patchOf: Record<string, unknown> = {};
@@ -271,8 +276,8 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         }
         const name = target === LOCAL_TARGET ? LOCAL_APPS[draft.local].name : target === RELAY_TARGET ? relayName(url) : undefined;
         if (name === null) return null;
-        const window = Number(draft.modelWindow.trim());
-        const modelId = draft.modelName.trim();
+        const window = parseWindow(draft.modelWindow);
+        const modelId = draft.modelName.trim() || (asked ?? "");
         const mine = created.get(target);
         return {
             template,
@@ -281,7 +286,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
             ...(draft.region === null ? {} : {region: draft.region}),
             key: draft.key,
             patch: patchOf as ConnectRequest["patch"] & object,
-            ...(modelId === "" ? {} : {model: {id: modelId, ...(Number.isInteger(window) && window > 0 ? {contextWindow: window} : {})}}),
+            ...(modelId !== "" ? {model: {id: modelId, ...(window === null ? {} : {contextWindow: window})}} : window === null ? {} : {assumeWindow: window}),
             prefer: guideOf(template)?.prefer ?? [],
         };
     }
@@ -290,7 +295,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         const current = view.value;
         if (current.target === null || current.phase !== "idle") return;
         const target = current.target;
-        const request = requestOf(target, current.draft);
+        const request = requestOf(target, current.draft, current.failure === "window" ? current.failedModel : null);
         if (request === null) {
             patch({failure: "address", raw: null});
             return;
@@ -307,7 +312,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         if (result.provider !== null && (target === LOCAL_TARGET || target === RELAY_TARGET)) created.set(target, result.provider);
         if (!result.ok) {
             const keySaved = view.value.keySaved || result.keySaved;
-            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
+            patch({phase: "idle", failure: result.failure, raw: result.raw, failedModel: result.model ?? null, incomplete: result.incomplete ?? (result.failure === "window" ? current.incomplete : []), keySaved, ...(result.keySaved ? {draft: {...view.value.draft, key: ""}} : {})});
             return;
         }
         patch({phase: "idle", page: "pick-model", direction: "forward", connected: {provider: result.provider, row: result.model}, chosen: result.model, keySaved: true, draft: {...view.value.draft, key: ""}, bindFailed: false});
