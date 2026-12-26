@@ -23,9 +23,13 @@ const XINGXIA = {id: "0b7c2f4e-8d51-4a8e-9f3a-2c6d1e5b7a90", title: "星瑕"};
 
 type Props = {
     enabled?: boolean;
+    origin?: string;
     current?: {id: string; title: string} | null;
     projects?: ReadonlyArray<{id: string; title: string}> | null;
     copyResult?: boolean;
+    preferCommand?: boolean;
+    portShifted?: boolean;
+    serviceLabel?: string | null;
 };
 
 async function render(options: Props = {}) {
@@ -38,8 +42,11 @@ async function render(options: Props = {}) {
         attachTo: document.body,
         props: {
             enabled: options.enabled ?? true,
-            origin: "http://127.0.0.1:4217",
+            origin: options.origin ?? "http://127.0.0.1:4217",
             current: options.current === undefined ? XINGXIA : options.current,
+            preferCommand: options.preferCommand ?? false,
+            portShifted: options.portShifted ?? false,
+            serviceLabel: options.serviceLabel ?? null,
             loadProjects: async () => options.projects === undefined ? [XINGXIA] : options.projects,
             copy: async (text: string) => {
                 copied.push(text);
@@ -112,5 +119,19 @@ describe("外部 Agent 设置页", () => {
         await render({projects: null});
         expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("读不到书架上的作品");
         expect(config("codex")).toContain(`project=${XINGXIA.id}`);
+    });
+
+    it("preferCommand 为真时默认选中 nbook 命令；地址档遇到端口顺延时提醒改用 nbook 命令", async () => {
+        await render({preferCommand: true});
+        expect(config("codex")).toContain(`command = "nbook"`);
+        expect(config("claude-code")).toContain("nbook mcp --client claude-code");
+
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+        await render({origin: "http://127.0.0.1:4317", portShifted: true});
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("默认端口 4217 被占用");
+        const command = [...document.querySelectorAll<HTMLElement>("[data-mcp-connection] [role=radio]")].find((radio) => radio.textContent?.includes("nbook"))!;
+        command.click();
+        await flushPromises();
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).not.toContain("默认端口 4217 被占用");
     });
 });

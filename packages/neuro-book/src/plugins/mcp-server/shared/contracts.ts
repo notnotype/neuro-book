@@ -15,6 +15,9 @@ import {RunningWorkReportSchema} from "nbook/shared/running-work";
 /** 应用 HTTP 端口上的完整路径。 */
 export const MCP_ENDPOINT_PATH = "/api/nbook.mcp-server/mcp";
 
+/** 设置窗口“外部 Agent”页首屏的本地服务与多实例管理分区 id。 */
+export const LOCAL_SERVICE_SECTION = "nbook.mcp-server.local-service";
+
 /** 地址没写 `client` 时的客户端名。 */
 export const DEFAULT_CLIENT = "mcp";
 

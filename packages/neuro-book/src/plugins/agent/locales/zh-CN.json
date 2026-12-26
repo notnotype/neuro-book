@@ -737,11 +737,11 @@
     "settingsPages": {
         "external": {
             "title": "外部 Agent",
-            "description": "Codex、Claude Code 这类程序能不能读写作品",
-            "access": "读写权限",
+            "description": "后台常驻、终端命令与 Codex、Claude Code 这类程序的作品读写权限",
+            "access": "后台运行与外部接入",
             "off": "“让 Codex、Claude Code 读写作品”关着，这一项不起作用",
             "keywords": {
-                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅"
+                "calls": "允许外部 Agent 调用、外部 Agent 的写入、审批模式、每次询问、命令行、订阅、系统托盘、后台运行、nbook 命令"
             }
         },
         "codex": {

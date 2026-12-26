@@ -410,7 +410,25 @@
             "save-gate": "the layout has problems and was not written"
         },
         "notifications": "Notifications",
-        "notificationsUnread": "Notifications: {{count}} unread"
+        "notificationsUnread": "Notifications: {{count}} unread",
+        "localService": {
+            "externalCli": "CLI service",
+            "externalCliPort": "CLI service :{{port}}",
+            "externalCliTitle": "Connected to a command-line service",
+            "externalCliSummary": "127.0.0.1:{{port}} · PID {{pid}}. Closing desktop windows leaves it running; switch to desktop-managed to restore the system tray.",
+            "externalCliSimpleSummary": "Closing desktop windows leaves this service running; switch to desktop-managed to restore the system tray.",
+            "externalCliMultiSummary": "Connected to 127.0.0.1:{{port}} (PID {{pid}}), with {{others}} other running instance(s) on this computer.",
+            "multiLabel": "{{count}} services running",
+            "multiTitle": "{{count}} NeuroBook services running on this computer",
+            "multiSummary": "This window is connected to 127.0.0.1:{{port}}, with {{others}} other active instance(s) running in the background.",
+            "historyLockedLabel": "History held by another instance",
+            "historyLockedTitle": "Version history isn't active in this instance",
+            "historyLockedSummary": "Another running NeuroBook instance has this book open and holds its history lock. Saving files works normally, but AI undo entries aren't recorded here.",
+            "adopt": "Switch to desktop-managed",
+            "openSettings": "Local service settings…",
+            "adoptWorkRunning": "Work is currently running. Review and confirm in Local service settings.",
+            "adoptFailed": "Couldn't switch to desktop-managed. Open Local service settings to try again."
+        }
     },
     "editorArea": {
         "loading": "Loading the editor…",

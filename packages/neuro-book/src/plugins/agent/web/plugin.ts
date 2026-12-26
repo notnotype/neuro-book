@@ -12,6 +12,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
+import {desktopPreferencesKey} from "nbook/plugins/desktop/shared/contracts";
 import {EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {stickerPickerKey, stickersCatalogContract} from "nbook/plugins/stickers/shared/contracts";
@@ -37,7 +38,8 @@ import type {TitlebarMenuItemDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewR
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewContext, ViewImplementation, WorkbenchCompanionImplementation} from "nbook/plugins/workbench/web/contracts";
-import {clockKey} from "nbook/shared/host";
+import type {InstallFacts} from "nbook/shared/desktop-bridge";
+import {clockKey, windowDesktopKey} from "nbook/shared/host";
 import {PROJECTS_DESK_POINT} from "nbook/plugins/projects/shared/contracts";
 import type {DeskImplementation} from "nbook/plugins/projects/web/desk";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -251,7 +253,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, TOOL_CARDS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey, approvalModeControlKey],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}, {key: windowDesktopKey, required: false}, {key: desktopPreferencesKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
@@ -293,6 +295,19 @@ export const agentBrowserPlugin: PluginDefinition = {
             const connectPanel = connectService.status === "resolved" ? connectService.instance : null;
             // 公开状态：教学的第一句取活动标签里的章节（conversation.md 输出 80）。没有时当作没有活动标签。
             const stateService = await context.services.resolve(publicStateKey);
+            const [desktopResolved, desktopPrefsResolved] = await Promise.all([
+                context.services.resolve(windowDesktopKey),
+                context.services.resolve(desktopPreferencesKey),
+            ]);
+            const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available ? desktopResolved.instance : null;
+            const desktopSettings = desktop !== null && desktopPrefsResolved.status === "resolved" ? desktopPrefsResolved.instance : null;
+            const desktopFacts = shallowRef<InstallFacts | null>(desktop?.facts() ?? null);
+            if (desktop !== null) {
+                const stopFacts = desktop.onFacts((facts) => {
+                    desktopFacts.value = facts;
+                });
+                context.onStop(stopFacts);
+            }
             const activeDocument = (): string => {
                 if (stateService.status !== "resolved") return "";
                 const read = stateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
@@ -1765,7 +1780,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openFile, notify: (input) => void notifications.notify(input), report});
-                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings, desktopSettings, showTerminalCommand: desktopFacts.value?.terminalCommand === true})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
                         settings,
                         // 设置窗口盖着编辑区，先关掉它，再打开那一页。
                         onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),

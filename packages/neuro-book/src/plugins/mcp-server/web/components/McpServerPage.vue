@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 设置窗口“外部 Agent”页里怎么接进来的那一段（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
 import {Button, Collapsible, SegmentedControl, Select} from "@notnotype/nb-ui/components";
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
@@ -12,15 +12,23 @@ import {useMcpServerText} from "../text";
 
 type Project = {readonly id: string; readonly title: string};
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     enabled: boolean;
     origin: string;
     current: Project | null;
     loadProjects: () => Promise<ReadonlyArray<Project> | null>;
     copy: (text: string) => Promise<boolean>;
+    preferCommand?: boolean;
+    portShifted?: boolean;
+    serviceLabel?: string | null;
     /** 设置窗口给每页的上下文：这一页用不到，声明它免得落成根元素上的属性。 */
     context?: unknown;
-}>();
+}>(), {
+    preferCommand: false,
+    portShifted: false,
+    serviceLabel: null,
+    context: undefined,
+});
 
 const text = useMcpServerText();
 
@@ -35,11 +43,34 @@ onMounted(async () => {
 });
 const projectOptions = computed(() => [{value: "", label: text("page.project.none")}, ...projects.value.map(({id, title}) => ({value: id, label: title}))]);
 
-const connection = ref<Connection>("address");
+const connection = ref<Connection>(props.preferCommand ? "command" : "address");
+const userPickedConnection = ref(false);
+watch(() => props.preferCommand, (preferred) => {
+    if (!userPickedConnection.value) {
+        connection.value = preferred ? "command" : "address";
+    }
+});
+
+function selectConnection(next: Connection): void {
+    userPickedConnection.value = true;
+    connection.value = next;
+}
+
 const connectionOptions = computed(() => [
     {value: "address", label: text("page.connection.address")},
     {value: "command", label: text("page.connection.command")},
 ]);
+
+const connectionStatus = computed((): {readonly text: string | null; readonly tone: "info" | "muted"} => {
+    if (connection.value !== "address") return {text: null, tone: "muted"};
+    if (props.portShifted) {
+        return {text: text("page.connection.portShifted", {origin: props.origin}), tone: "info"};
+    }
+    if (props.serviceLabel !== null && props.serviceLabel !== "") {
+        return {text: text("page.connection.target", {service: props.serviceLabel}), tone: "muted"};
+    }
+    return {text: null, tone: "muted"};
+});
 
 const clients = computed(() => ([["codex", "codex"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
     client,
@@ -67,8 +98,8 @@ const outcome = (client: ClientId, config: string): "copied" | "failed" | null =
                 <SettingsActionRow v-slot="action" :title="text('page.project.title')" :status="projectsFailed ? text('page.project.failed') : null" tone="danger">
                     <Select v-model="project" :options="projectOptions" :width="240" :aria-label="text('page.project.title')" :aria-describedby="action.describedby" data-mcp-project />
                 </SettingsActionRow>
-                <SettingsActionRow v-slot="action" :title="text('page.connection.title')">
-                    <SegmentedControl :model-value="connection" :options="connectionOptions" size="sm" :aria-label="text('page.connection.title')" :describedby="action.describedby" data-mcp-connection @update:model-value="(value) => connection = value as Connection" />
+                <SettingsActionRow v-slot="action" :title="text('page.connection.title')" :status="connectionStatus.text" :tone="connectionStatus.tone">
+                    <SegmentedControl :model-value="connection" :options="connectionOptions" size="sm" :aria-label="text('page.connection.title')" :describedby="action.describedby" data-mcp-connection @update:model-value="(value) => selectConnection(value as Connection)" />
                 </SettingsActionRow>
             </SettingsGroup>
 
