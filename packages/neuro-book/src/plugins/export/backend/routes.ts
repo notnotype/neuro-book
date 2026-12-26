@@ -15,7 +15,7 @@ import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import type {ProjectsService} from "nbook/shared/projects";
 
-import {ExportDownloadRequestSchema, sanitizeExportFileName} from "../shared/contracts";
+import {ExportDownloadRequestSchema, isValidExportMime, sanitizeExportFileName} from "../shared/contracts";
 import type {ExportDownloadRequest, ExportErrorCode} from "../shared/contracts";
 import {buildExportGenerateContext} from "./manuscript";
 import type {DeclaredExportFormat, ExportFormatRegistry} from "./registry";
@@ -161,8 +161,22 @@ export function createExportRoutes(sources: ExportRouteSources): Hono<{Bindings:
                 );
             }
 
+            const rawMime = artifact.mime.trim();
+            if (rawMime !== "" && !isValidExportMime(rawMime)) {
+                sources.record({
+                    level: "warn",
+                    event: "export.format-failed",
+                    message: `Export format ${resolved.id} returned an invalid MIME type`,
+                    data: {formatId: resolved.id},
+                });
+                return Response.json(
+                    {code: "format-failed", detail: "Format generator returned an invalid MIME type"},
+                    {status: statusForErrorCode("format-failed")},
+                );
+            }
+
             const safeFileName = sanitizeExportFileName(artifact.fileName, resolved.declaration.extension);
-            const mime = artifact.mime.trim() !== "" ? artifact.mime : resolved.declaration.mime;
+            const mime = rawMime !== "" ? rawMime : resolved.declaration.mime;
             const bodyBuffer = artifact.bytes.buffer.slice(
                 artifact.bytes.byteOffset,
                 artifact.bytes.byteOffset + artifact.bytes.byteLength,

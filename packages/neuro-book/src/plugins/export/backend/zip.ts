@@ -88,7 +88,13 @@ export function packZip(entries: ReadonlyArray<ZipEntryInput>, options: PackZipO
         seenPaths.add(cleanPath);
 
         const nameBytes = encoder.encode(cleanPath);
+        if (nameBytes.byteLength > 0xffff) {
+            throw new Error(`ZIP entry path exceeds 65535 bytes: ${cleanPath}`);
+        }
         const rawBytes = typeof entry.data === "string" ? encoder.encode(entry.data) : entry.data;
+        if (rawBytes.byteLength > 0x7fffffff) {
+            throw new Error(`ZIP entry exceeds 2 GiB non-ZIP64 limit: ${cleanPath}`);
+        }
         const flags = hasNonAscii(cleanPath) ? FLAG_UTF8 : 0;
         const crc = crc32(rawBytes) >>> 0;
         const wantStore = entry.compression === "store" || rawBytes.byteLength === 0;
@@ -123,6 +129,9 @@ export function packZip(entries: ReadonlyArray<ZipEntryInput>, options: PackZipO
     }
 
     const totalSize = centralOffset + centralSize + 22;
+    if (totalSize > 0x7fffffff) {
+        throw new Error(`ZIP archive total size (${String(totalSize)}) exceeds 2 GiB non-ZIP64 limit`);
+    }
     const output = new Uint8Array(totalSize);
     const view = new DataView(output.buffer);
     let cursor = 0;

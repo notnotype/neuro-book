@@ -6,7 +6,7 @@
  * - `.nbook/` 内部目录、未列入 `binder.xml` 的草稿文件、以 `.` 开头的隐藏文件以及设定库 `.content/` 目录一律不进入任何读取结果。
  */
 
-import {readdir, readFile, realpath} from "node:fs/promises";
+import {open, readdir, readFile, realpath} from "node:fs/promises";
 import {join, sep} from "node:path";
 
 import {XMLParser, XMLValidator} from "fast-xml-parser";
@@ -30,7 +30,12 @@ import type {
     ExportVolumeGroup,
     ExportVolumeOutline,
 } from "../shared/contracts";
-import {PrivateNoteLeakError, sanitizeChapterMarkdown} from "./sanitize";
+import {
+    PrivateNoteLeakError,
+    sanitizeChapterMarkdown,
+    stripBomAndFrontmatter,
+    stripHtmlCommentsFromMarkdown,
+} from "./sanitize";
 
 const xmlParser = new XMLParser({
     preserveOrder: true,
@@ -122,10 +127,43 @@ function errnoCode(error: unknown): string | undefined {
     return (error as NodeJS.ErrnoException | null)?.code;
 }
 
-/** 列出活页夹目录下的所有可见普通文件路径（相对 `manuscripts.binder/`，跳过任何 `.` 开头的隐藏段与符号链接）。 */
-async function listVisibleBinderFiles(projectRoot: string): Promise<string[]> {
+/**
+ * 解析作品根目录下的子路径真实落点：
+ * - `"missing"`：目标尚不存在；
+ * - `"escaped"`：经符号链接跳出了作品根目录；
+ * - `"inside"`：位于作品根目录之内，交回真实路径。
+ */
+async function resolveInsideProject(
+    projectRoot: string,
+    relPath: string,
+): Promise<{readonly status: "inside"; readonly realRoot: string; readonly realTarget: string} | {readonly status: "missing"} | {readonly status: "escaped"}> {
+    const realRoot = await realpath(projectRoot);
+    let realTarget: string;
+    try {
+        realTarget = await realpath(join(projectRoot, relPath));
+    } catch (error) {
+        if (errnoCode(error) === "ENOENT" || errnoCode(error) === "ENOTDIR") {
+            return {status: "missing"};
+        }
+        if (errnoCode(error) === "ELOOP") {
+            return {status: "escaped"};
+        }
+        throw error;
+    }
+    if (!realTarget.startsWith(realRoot + sep)) {
+        return {status: "escaped"};
+    }
+    return {status: "inside", realRoot, realTarget};
+}
+
+/** 列出活页夹目录下的所有可见普通文件路径（相对 `manuscripts.binder/`，校验活页夹根位于作品目录内并跳过符号链接与隐藏项）。 */
+async function listVisibleBinderFiles(projectRoot: string): Promise<{readonly binderRoot: string | null; readonly files: string[]}> {
+    const resolvedBinder = await resolveInsideProject(projectRoot, BINDER_DIR);
+    if (resolvedBinder.status !== "inside") {
+        return {binderRoot: null, files: []};
+    }
+    const binderRoot = resolvedBinder.realTarget;
     const files: string[] = [];
-    const binderRoot = join(projectRoot, BINDER_DIR);
 
     const walk = async (relDir: string): Promise<void> => {
         let entries;
@@ -148,7 +186,7 @@ async function listVisibleBinderFiles(projectRoot: string): Promise<string[]> {
     };
 
     await walk("");
-    return files;
+    return {binderRoot, files};
 }
 
 function sniffCoverMedia(bytes: Uint8Array): {readonly mediaType: "image/png" | "image/jpeg" | "image/webp"; readonly extension: "png" | "jpg" | "webp"} | null {
@@ -173,27 +211,68 @@ function sniffCoverMedia(bytes: Uint8Array): {readonly mediaType: "image/png" | 
 }
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
+const COVER_SNIFF_HEAD_BYTES = 12;
 
-/** 安全读取作品根目录内的封面字节，校验真实路径没有经符号链接逃出作品目录。 */
-async function readSafeCover(projectRoot: string, coverRelPath: string | null): Promise<ExportCoverAsset | null> {
-    if (coverRelPath === null || coverRelPath.trim() === "" || coverRelPath.startsWith(".") || coverRelPath.includes("..")) {
-        return null;
-    }
+function isSafeCoverRelPath(coverRelPath: string | null): coverRelPath is string {
+    return coverRelPath !== null
+        && coverRelPath.trim() !== ""
+        && !coverRelPath.startsWith(".")
+        && !coverRelPath.startsWith("/")
+        && !coverRelPath.includes("\\")
+        && !coverRelPath.split("/").some((seg) => seg === "" || seg === "." || seg === "..");
+}
+
+/** 仅用 stat + 前 12 字节魔数判断作品是否具备合规且不超限的封面（供 `prepare` 首屏大纲零大内存开销探测）。 */
+async function hasSafeCover(projectRoot: string, coverRelPath: string | null): Promise<boolean> {
+    if (!isSafeCoverRelPath(coverRelPath)) return false;
     try {
-        const realRoot = await realpath(projectRoot);
-        const realCover = await realpath(join(projectRoot, coverRelPath));
-        if (!realCover.startsWith(realRoot + sep)) return null;
-        const buf = await readFile(realCover);
-        if (buf.byteLength === 0 || buf.byteLength > MAX_COVER_BYTES) return null;
-        const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-        const media = sniffCoverMedia(bytes);
-        if (media === null) return null;
-        return {
-            fileName: `cover.${media.extension}`,
-            mediaType: media.mediaType,
-            extension: media.extension,
-            bytes,
-        };
+        const resolved = await resolveInsideProject(projectRoot, coverRelPath);
+        if (resolved.status !== "inside") return false;
+        const handle = await open(resolved.realTarget, "r");
+        try {
+            const info = await handle.stat();
+            if (!info.isFile() || info.size <= 0 || info.size > MAX_COVER_BYTES) return false;
+            const head = new Uint8Array(COVER_SNIFF_HEAD_BYTES);
+            const {bytesRead} = await handle.read(head, 0, COVER_SNIFF_HEAD_BYTES, 0);
+            return sniffCoverMedia(head.subarray(0, bytesRead)) !== null;
+        } finally {
+            await handle.close();
+        }
+    } catch {
+        return false;
+    }
+}
+
+/** 安全读取作品根目录内的封面字节：先通过文件句柄 `stat` 拦截非普通文件或超过 10 MB 的文件，再按受限长度读入内存。 */
+async function readSafeCover(projectRoot: string, coverRelPath: string | null): Promise<ExportCoverAsset | null> {
+    if (!isSafeCoverRelPath(coverRelPath)) return null;
+    try {
+        const resolved = await resolveInsideProject(projectRoot, coverRelPath);
+        if (resolved.status !== "inside") return null;
+        const handle = await open(resolved.realTarget, "r");
+        try {
+            const info = await handle.stat();
+            if (!info.isFile() || info.size <= 0 || info.size > MAX_COVER_BYTES) return null;
+            const bytes = new Uint8Array(info.size);
+            let offset = 0;
+            while (offset < info.size) {
+                const {bytesRead} = await handle.read(bytes, offset, info.size - offset, offset);
+                if (bytesRead === 0) break;
+                offset += bytesRead;
+            }
+            const actual = offset === bytes.byteLength ? bytes : bytes.subarray(0, offset);
+            if (actual.byteLength === 0 || actual.byteLength > MAX_COVER_BYTES) return null;
+            const media = sniffCoverMedia(actual);
+            if (media === null) return null;
+            return {
+                fileName: `cover.${media.extension}`,
+                mediaType: media.mediaType,
+                extension: media.extension,
+                bytes: actual,
+            };
+        } finally {
+            await handle.close();
+        }
     } catch {
         return null;
     }
@@ -256,9 +335,35 @@ async function locateBook(sources: ManuscriptSources, projectId: string): Promis
 }
 
 async function readBookBinder(projectRoot: string): Promise<{readonly ok: true; readonly chapters: readonly RawBinderChapter[]} | PrepareOutlineFailure> {
+    let resolvedBinder;
+    try {
+        resolvedBinder = await resolveInsideProject(projectRoot, BINDER_DIR);
+    } catch (error) {
+        return {ok: false, code: "binder-invalid", detail: `Cannot resolve ${BINDER_DIR}: ${error instanceof Error ? error.message : String(error)}`};
+    }
+    if (resolvedBinder.status === "missing") {
+        return {ok: true, chapters: []};
+    }
+    if (resolvedBinder.status === "escaped") {
+        return {ok: false, code: "binder-invalid", detail: `${BINDER_DIR} resolves outside the book directory`};
+    }
+
+    let resolvedManifest;
+    try {
+        resolvedManifest = await resolveInsideProject(projectRoot, join(BINDER_DIR, BINDER_MANIFEST));
+    } catch (error) {
+        return {ok: false, code: "binder-invalid", detail: `Cannot resolve ${BINDER_MANIFEST}: ${error instanceof Error ? error.message : String(error)}`};
+    }
+    if (resolvedManifest.status === "missing") {
+        return {ok: true, chapters: []};
+    }
+    if (resolvedManifest.status === "escaped") {
+        return {ok: false, code: "binder-invalid", detail: `${BINDER_MANIFEST} resolves outside the book directory`};
+    }
+
     let xmlText: string;
     try {
-        xmlText = await readFile(join(projectRoot, BINDER_DIR, BINDER_MANIFEST), "utf8");
+        xmlText = await readFile(resolvedManifest.realTarget, "utf8");
     } catch (error) {
         if (errnoCode(error) === "ENOENT" || errnoCode(error) === "ENOTDIR") {
             return {ok: true, chapters: []};
@@ -281,8 +386,8 @@ export async function prepareBookOutline(
     const binder = await readBookBinder(located.book.path);
     if (!binder.ok) return binder;
 
-    const files = await listVisibleBinderFiles(located.book.path);
-    const cover = await readSafeCover(located.book.path, located.book.coverPath);
+    const {binderRoot, files} = await listVisibleBinderFiles(located.book.path);
+    const hasCover = await hasSafeCover(located.book.path, located.book.coverPath);
 
     const volumes: Array<{key: string; title: string | null; chapters: ExportVolumeOutline["chapters"]}> = [];
     let totalWords = 0;
@@ -296,11 +401,11 @@ export async function prepareBookOutline(
 
         let words = 0;
         let hasFile = false;
-        if (matchedFile !== undefined) {
+        if (matchedFile !== undefined && binderRoot !== null) {
             try {
-                const raw = await readFile(join(located.book.path, BINDER_DIR, matchedFile), "utf8");
+                const raw = await readFile(join(binderRoot, matchedFile), "utf8");
                 hasFile = true;
-                words = countWords(raw, BUILTIN_DIALECT_TABLE);
+                words = countWords(stripHtmlCommentsFromMarkdown(stripBomAndFrontmatter(raw)), BUILTIN_DIALECT_TABLE);
             } catch (error) {
                 if (errnoCode(error) !== "ENOENT") throw error;
             }
@@ -328,7 +433,7 @@ export async function prepareBookOutline(
             title: located.book.title,
             description: located.book.description,
             color: located.book.color,
-            hasCover: cover !== null,
+            hasCover,
             totalChapters: binder.chapters.length,
             totalWords,
         },
@@ -361,7 +466,7 @@ export async function buildExportGenerateContext(
         return {ok: false, code: "empty-selection", detail: "None of the requested chapters exist in the book outline"};
     }
 
-    const files = await listVisibleBinderFiles(located.book.path);
+    const {binderRoot, files} = await listVisibleBinderFiles(located.book.path);
     const cover = optionsMeta.coverRequiredOff ? null : await readSafeCover(located.book.path, located.book.coverPath);
 
     const chapters: ExportChapterData[] = [];
@@ -375,9 +480,9 @@ export async function buildExportGenerateContext(
         const title = raw.manifestTitle ?? fileTitle ?? fallbackChapterTitle(bookIndex, locale);
 
         let rawMarkdown = "";
-        if (matchedFile !== undefined) {
+        if (matchedFile !== undefined && binderRoot !== null) {
             try {
-                rawMarkdown = await readFile(join(located.book.path, BINDER_DIR, matchedFile), "utf8");
+                rawMarkdown = await readFile(join(binderRoot, matchedFile), "utf8");
             } catch (error) {
                 if (errnoCode(error) !== "ENOENT") throw error;
             }

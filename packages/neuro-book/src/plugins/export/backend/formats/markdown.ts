@@ -21,7 +21,7 @@ export const MARKDOWN_FORMAT_ID = "nbook.export.markdown";
 
 export const markdownFormatDeclaration: ExportFormatDeclaration = {
     title: {"zh-CN": "Markdown 文稿", "en-US": "Markdown Manuscript"},
-    summary: {"zh-CN": "保留清晰标题层级与段落结构，支持单文件合集或分章目录包", "en-US": "Clean heading hierarchy and prose formatting as a single file or structured ZIP"},
+    summary: {"zh-CN": "单文件合集或分章目录包", "en-US": "Single file or chapter ZIP"},
     extension: "md",
     mime: "text/markdown; charset=utf-8",
     icon: "i-lucide-file-code-2",

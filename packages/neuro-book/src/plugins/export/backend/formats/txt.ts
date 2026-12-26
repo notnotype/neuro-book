@@ -22,7 +22,7 @@ export const TXT_FORMAT_ID = "nbook.export.txt";
 
 export const txtFormatDeclaration: ExportFormatDeclaration = {
     title: {"zh-CN": "TXT 纯文本", "en-US": "Plain Text (TXT)"},
-    summary: {"zh-CN": "适配网文阅读器与投稿，支持段首全角缩进、卷章标与分章打包", "en-US": "Optimized for web-novel readers and submissions with full-width indent and split ZIP"},
+    summary: {"zh-CN": "全角缩进、卷章标与分章包", "en-US": "Web-novel indent & split ZIP"},
     extension: "txt",
     mime: "text/plain; charset=utf-8",
     icon: "i-lucide-file-text",

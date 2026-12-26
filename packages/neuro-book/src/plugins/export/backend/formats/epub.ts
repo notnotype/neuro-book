@@ -24,7 +24,7 @@ export const EPUB_FORMAT_ID = "nbook.export.epub";
 
 export const epubFormatDeclaration: ExportFormatDeclaration = {
     title: {"zh-CN": "EPUB 电子书", "en-US": "EPUB E-book"},
-    summary: {"zh-CN": "标准 EPUB 3 电子书，含目录、封面与纸墨排版", "en-US": "Standard EPUB 3 e-book with TOC, cover and book typography"},
+    summary: {"zh-CN": "含目录、封面与纸墨排版", "en-US": "EPUB 3 with TOC & cover"},
     extension: "epub",
     mime: "application/epub+zip",
     icon: "i-lucide-book-marked",
@@ -337,6 +337,7 @@ function buildBookCss(paragraphIndent: boolean): string {
         `  border: 1px solid #dedad0;`,
         `  border-radius: 6px;`,
         `  background-color: #f7f5f0;`,
+        `  color: #1c1b18;`,
         `}`,
         `.callout-title {`,
         `  margin: 0 0 0.4em;`,
@@ -348,6 +349,7 @@ function buildBookCss(paragraphIndent: boolean): string {
         `  border: 1px solid #dedad0;`,
         `  border-radius: 4px;`,
         `  background-color: #f6f5f2;`,
+        `  color: #1c1b18;`,
         `  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;`,
         `  font-size: 0.88em;`,
         `  line-height: 1.55;`,
@@ -626,12 +628,17 @@ export function generateEpubArchive(context: ExportGenerateContext): ExportArtif
             ncxVolIdx += 1;
             const volTarget = group.volumeHref ?? group.chapters[0]?.href ?? "nav.xhtml";
             const volOrder = nextPlayOrder();
-            const childPoints = group.chapters.map((ch) => [
-                `      <navPoint id="navpoint-${escapeXml(ch.id)}" playOrder="${nextPlayOrder()}">`,
-                `        <navLabel><text>${escapeXml(ch.title)}</text></navLabel>`,
-                `        <content src="${escapeXml(ch.href)}"/>`,
-                `      </navPoint>`,
-            ].join("\n")).join("\n");
+            const sharesFirstChapterTarget = group.volumeHref === null && group.chapters.length > 0;
+            const childPoints = group.chapters.map((ch, chIdx) => {
+                // 无独立分卷扉页时，分卷节点与该卷首章指向同一 XHTML 目标，按 NCX 规范复用同一 playOrder。
+                const chOrder = sharesFirstChapterTarget && chIdx === 0 ? volOrder : nextPlayOrder();
+                return [
+                    `      <navPoint id="navpoint-${escapeXml(ch.id)}" playOrder="${chOrder}">`,
+                    `        <navLabel><text>${escapeXml(ch.title)}</text></navLabel>`,
+                    `        <content src="${escapeXml(ch.href)}"/>`,
+                    `      </navPoint>`,
+                ].join("\n");
+            }).join("\n");
             ncxPoints.push([
                 `    <navPoint id="navpoint-vol-${String(ncxVolIdx)}" playOrder="${volOrder}">`,
                 `      <navLabel><text>${escapeXml(group.title)}</text></navLabel>`,

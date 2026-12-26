@@ -64,11 +64,17 @@ export const ExportFormatOptionSchema = Type.Union([
 export type ExportFormatOption = Static<typeof ExportFormatOptionSchema>;
 export type ExportOptionValues = Readonly<Record<string, string | boolean>>;
 
+export const EXPORT_MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*(?:;\s*[a-zA-Z0-9_-]+=[a-zA-Z0-9._-]+)*$/u;
+
+export function isValidExportMime(mime: string): boolean {
+    return mime.length >= 3 && mime.length <= 128 && EXPORT_MIME_PATTERN.test(mime);
+}
+
 export const ExportFormatDeclarationSchema = Type.Object({
     title: LocalizedTextSchema,
     summary: LocalizedTextSchema,
     extension: Type.String({minLength: 1, maxLength: 32, pattern: "^[a-z0-9]+(?:\\.[a-z0-9]+)*$"}),
-    mime: Type.String({minLength: 3, maxLength: 128, pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(?:;\\s*[a-zA-Z0-9_-]+=[a-zA-Z0-9._-]+)*$"}),
+    mime: Type.String({minLength: 3, maxLength: 128, pattern: EXPORT_MIME_PATTERN.source}),
     icon: Type.Optional(Type.String({minLength: 1, maxLength: 64, pattern: "^i-lucide-[a-z0-9-]+$"})),
     order: Type.Optional(Type.Integer({minimum: -1_000_000, maximum: 1_000_000})),
     options: Type.Optional(Type.Array(ExportFormatOptionSchema, {maxItems: 16})),
@@ -207,14 +213,14 @@ export function sanitizePathSegment(raw: string, fallback = "untitled"): string 
     return Array.from(cleaned).slice(0, 80).join("");
 }
 
-/** 净化最终下载文件名并确保携带扩展名。 */
+/** 净化最终下载文件名并确保携带扩展名；主名为空或仅剩点/非法字符时按 Spec 回退为 `book.<ext>`。 */
 export function sanitizeExportFileName(rawFileName: string, fallbackExtension: string): string {
     const ext = fallbackExtension.replace(/^\.+/u, "").trim() || "bin";
     const trimmed = rawFileName.trim();
     const dot = trimmed.lastIndexOf(".");
-    const rawStem = dot > 0 ? trimmed.slice(0, dot) : trimmed;
-    const rawExt = dot > 0 ? trimmed.slice(dot + 1).toLowerCase() : ext;
-    const safeExt = /^[a-z0-9]+(?:\.[a-z0-9]+)*$/u.test(rawExt) ? rawExt : ext;
+    const rawStem = dot >= 0 ? trimmed.slice(0, dot) : trimmed;
+    const rawExt = dot >= 0 ? trimmed.slice(dot + 1).toLowerCase() : "";
+    const safeExt = rawExt !== "" && /^[a-z0-9]+(?:\.[a-z0-9]+)*$/u.test(rawExt) ? rawExt : ext;
     const safeStem = sanitizePathSegment(rawStem, "book");
     return `${safeStem}.${safeExt}`;
 }

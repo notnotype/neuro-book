@@ -24,6 +24,7 @@ export {
     ExportOptionConditionSchema,
     formatsPoint,
     isOptionVisible,
+    isValidExportMime,
     ON_EXPORT_FORMATS,
     resolveExportOptions,
     sanitizeExportFileName,

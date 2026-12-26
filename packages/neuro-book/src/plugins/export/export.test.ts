@@ -8,7 +8,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, rm, symlink, truncate, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {XMLParser, XMLValidator} from "fast-xml-parser";
@@ -49,8 +49,10 @@ import {
     EXPORT_FORMATS_POINT,
     exportRemoteContract,
     ON_EXPORT_FORMATS,
+    sanitizeExportFileName,
     validateExportFormatContribution,
 } from "./shared/contracts";
+import {sanitizeChapterMarkdown} from "./backend/sanitize";
 import type {
     ExportDownloadRequest,
     ExportFormatDeclaration,
@@ -553,6 +555,16 @@ describe("Spec export.book 输出 1、4 与验收 1：开放贡献点 export.for
                                 mime: "application/octet-stream",
                             },
                         },
+                        {
+                            capability: EXPORT_FORMATS_POINT,
+                            id: "acme.broken.bad-mime",
+                            declaration: {
+                                title: {"zh-CN": "脏头格式", "en-US": "Bad Header Format"},
+                                summary: {"zh-CN": "测试非法响应头", "en-US": "Invalid MIME test"},
+                                extension: "bin",
+                                mime: "application/octet-stream",
+                            },
+                        },
                     ],
                     activate: () => ({
                         contributions: {
@@ -561,6 +573,13 @@ describe("Spec export.book 输出 1、4 与验收 1：开放贡献点 export.for
                                     generate: () => {
                                         throw new Error("disk full in third-party plugin");
                                     },
+                                },
+                                "acme.broken.bad-mime": {
+                                    generate: () => ({
+                                        fileName: "   .bin",
+                                        mime: "text/plain\r\nX-Injected: evil",
+                                        bytes: new Uint8Array([1, 2, 3]),
+                                    }),
                                 },
                             },
                         },
@@ -608,6 +627,16 @@ describe("Spec export.book 输出 1、4 与验收 1：开放贡献点 export.for
         });
         expect(crashRes.status).toBe(500);
         expect(await crashRes.json()).toMatchObject({code: "format-failed"});
+
+        // 第三方格式在运行期返回含 CRLF 或语法非法的 MIME 时，同样被拦截为 500 format-failed，不抛未捕获异常或注入响应头。
+        const badMimeRes = await world.postDownload({
+            projectId: sample.id,
+            formatId: "acme.broken.bad-mime",
+            chapterIds: ["2"],
+        });
+        expect(badMimeRes.status).toBe(500);
+        expect(badMimeRes.headers.get("x-injected")).toBeNull();
+        expect(await badMimeRes.json()).toMatchObject({code: "format-failed"});
 
         // 第三方格式抛错后，内置 TXT 导出依然完全健康。
         const healthyRes = await world.postDownload({
@@ -772,6 +801,213 @@ describe("Spec export.book 输出 2、3、6、7 与验收 2：TXT / Markdown 与
         expect(res.status).toBe(422);
         expect(await res.json()).toMatchObject({code: "private-note-leak"});
     });
+
+    it("缩进段落/代码块批注零泄漏、HTML 注释边界（未闭合/行内包裹/双注释夹正文）、YAML Frontmatter 尾空格与流式语法，以及转义字面量 \\<comment> 正常导出", async () => {
+        const world = await createExportWorld();
+        const parent = join(tmp, "books-edge-sanitization");
+        await mkdir(parent, {recursive: true});
+
+        const created = await world.projectsClient.create({
+            title: "边界净化样本",
+            parent,
+        });
+        expect(created.ok).toBe(true);
+        if (!created.ok) return;
+        const {id: projectId, path: dir} = created.value;
+        const binderDir = join(dir, BINDER_DIR);
+        await mkdir(binderDir, {recursive: true});
+
+        await writeFile(
+            join(binderDir, "binder.xml"),
+            [
+                `<?xml version="1.0" encoding="UTF-8"?>`,
+                `<binder>`,
+                `  <chapter id="1" title="第一章 缩进与多态注释"/>`,
+                `  <chapter id="2" title="第二章 场景分割线与转义字面量"/>`,
+                `  <chapter id="3" title="第三章 围栏代码夹带批注"/>`,
+                `  <chapter id="4" title="第四章 行内代码夹带批注"/>`,
+                `  <chapter id="5" title="第五章 缩进段未闭合批注"/>`,
+                `</binder>`,
+            ].join("\n"),
+            "utf8",
+        );
+
+        // 第 1 章：
+        // - Frontmatter 带闭合行尾空格 + 流式多行数组；
+        // - 段首 Tab 与 4 空格缩进段落内含合法闭合批注；
+        // - 同行双 HTML 注释夹带加粗公开正文 + 行内 <span> 包裹 HTML 注释 + 文末未闭合 `<!--` 备忘。
+        await writeFile(
+            join(binderDir, "00001-第一章.md"),
+            [
+                "---  ",
+                "draft_note: PRIVATE_FM_TRAILING_SPACE_111",
+                "tags: [",
+                "  \"悬疑\",",
+                "  \"PRIVATE_FLOW_TAG_222\"",
+                "]",
+                "---   ",
+                "\t风雪压低了屋檐，<inline-comment id=\"c1\" body=\"PRIVATE_TAB_SECRET_999\">少年拨亮了铜灯</inline-comment>。",
+                "",
+                "    <comment id=\"c2\" body=\"PRIVATE_4SP_SECRET_888\">",
+                "    四空格缩进里的公开台词。",
+                "    </comment>",
+                "",
+                "<!-- 备忘A_PRIVATE_333 --> 这一句 **加粗** 公开正文绝不丢失 <!-- 备忘B_PRIVATE_444 -->",
+                "",
+                "前缀 <span><!-- PRIVATE_SPAN_COMMENT_555 -->公开词</span> 结尾。",
+                "",
+                "<!-- PRIVATE_UNCLOSED_HTML_TODO_666: 凶手其实是老管家",
+                "未闭合注释后面的草稿备忘同样不能泄出",
+            ].join("\n"),
+            "utf8",
+        );
+
+        // 第 2 章：正文开头使用 `---` 场景分割线（不是 YAML 映射对象，绝不能误删），且含合法转义字面量 `\<comment>` 与 `&lt;comment&gt;`
+        await writeFile(
+            join(binderDir, "00002-第二章.md"),
+            [
+                "---",
+                "开场白：北境的雪没有停。",
+                "---",
+                "正文中讨论标签字面量 \\<comment>、\\<inline-comment> 与实体 &lt;comment&gt;。",
+            ].join("\n"),
+            "utf8",
+        );
+
+        // 第 3、4、5 章：围栏代码、行内代码及缩进段落内的未认领/未闭合 `<comment` 均须 422 失败关闭
+        await writeFile(
+            join(binderDir, "00003-第三章.md"),
+            "```md\n<comment id=\"f1\" body=\"FENCE_SECRET_777\">代码围栏</comment>\n```\n",
+            "utf8",
+        );
+        await writeFile(
+            join(binderDir, "00004-第四章.md"),
+            "示例 `<inline-comment id=\"s1\" body=\"CODESPAN_SECRET_778\">x</inline-comment>` 结束。\n",
+            "utf8",
+        );
+        await writeFile(
+            join(binderDir, "00005-第五章.md"),
+            "\t缩进未闭合 <inline-comment id=\"u1\" body=\"UNCLOSED_TAB_779\">正文\n",
+            "utf8",
+        );
+
+        // 另校验 `...` 结束符的 YAML Frontmatter 与字数一致性
+        const dotsSanitized = sanitizeChapterMarkdown("---\nsecret: PRIVATE_DOTS_FM\n...\t\n公开正文。");
+        expect(dotsSanitized.paragraphs).toEqual(["公开正文。"]);
+        expect(dotsSanitized.words).toBe(4);
+
+        const prepared = await world.exportClient.prepare({projectId});
+        expect(prepared.ok).toBe(true);
+        if (!prepared.ok) return;
+        const ch1OutlineWords = prepared.value.volumes[0]!.chapters.find((c) => c.id === "1")!.words;
+        expect(ch1OutlineWords).toBeGreaterThan(20);
+
+        // 导出第 1、2 章到 TXT、Markdown 与 EPUB 3：全部 200 成功，公开正文完整保留，私密标记零出现！
+        const leakedTokens = [
+            "PRIVATE_FM_TRAILING_SPACE_111",
+            "PRIVATE_FLOW_TAG_222",
+            "PRIVATE_TAB_SECRET_999",
+            "PRIVATE_4SP_SECRET_888",
+            "备忘A_PRIVATE_333",
+            "备忘B_PRIVATE_444",
+            "PRIVATE_SPAN_COMMENT_555",
+            "PRIVATE_UNCLOSED_HTML_TODO_666",
+            "凶手其实是老管家",
+        ];
+
+        const txtRes = await world.postDownload({
+            projectId,
+            formatId: "nbook.export.txt",
+            chapterIds: ["1", "2"],
+        });
+        expect(txtRes.status).toBe(200);
+        const txtOut = await txtRes.text();
+        for (const secret of leakedTokens) expect(txtOut).not.toContain(secret);
+        expect(txtOut).toContain("风雪压低了屋檐，少年拨亮了铜灯。");
+        expect(txtOut).toContain("四空格缩进里的公开台词。");
+        expect(txtOut).toContain("这一句 加粗 公开正文绝不丢失");
+        expect(txtOut).toContain("公开词");
+        expect(txtOut).toContain("开场白：北境的雪没有停。");
+        expect(txtOut).toContain("正文中讨论标签字面量 <comment>、<inline-comment> 与实体 <comment>。");
+
+        const mdRes = await world.postDownload({
+            projectId,
+            formatId: "nbook.export.markdown",
+            chapterIds: ["1", "2"],
+        });
+        expect(mdRes.status).toBe(200);
+        const mdOut = await mdRes.text();
+        for (const secret of leakedTokens) expect(mdOut).not.toContain(secret);
+        expect(mdOut).toContain("这一句 **加粗** 公开正文绝不丢失");
+        expect(mdOut).toContain("开场白：北境的雪没有停。");
+        expect(mdOut).toContain("\\<comment>、\\<inline-comment> 与实体 \\<comment>");
+
+        const epubRes = await world.postDownload({
+            projectId,
+            formatId: "nbook.export.epub",
+            chapterIds: ["1", "2"],
+        });
+        expect(epubRes.status).toBe(200);
+        const epubMap = unzipUtf8Map(new Uint8Array(await epubRes.arrayBuffer()));
+        for (const [entryPath, bytes] of epubMap.entries()) {
+            const text = utf8Decoder.decode(bytes);
+            for (const secret of leakedTokens) expect(text).not.toContain(secret);
+            if (entryPath.endsWith(".xhtml") || entryPath.endsWith(".opf") || entryPath.endsWith(".ncx")) {
+                expect(XMLValidator.validate(text)).toBe(true);
+            }
+        }
+        const epubCh1 = utf8Decoder.decode(epubMap.get("OEBPS/text/ch-0001.xhtml")!);
+        const epubCh2 = utf8Decoder.decode(epubMap.get("OEBPS/text/ch-0002.xhtml")!);
+        expect(epubCh1).toContain("<strong>加粗</strong>");
+        expect(epubCh2).toContain("&lt;comment&gt;、&lt;inline-comment&gt; 与实体 &lt;comment&gt;");
+
+        // 第 3、4、5 章均按 422 private-note-leak 失败关闭
+        for (const badId of ["3", "4", "5"]) {
+            const badRes = await world.postDownload({
+                projectId,
+                formatId: "nbook.export.txt",
+                chapterIds: [badId],
+            });
+            expect(badRes.status).toBe(422);
+            expect(await badRes.json()).toMatchObject({code: "private-note-leak"});
+        }
+    });
+
+    it.skipIf(process.platform === "win32")(
+        "超过 10 MB 的超大封面在 stat 阶段即被排除，且指向作品目录外的活页夹软链按 binder-invalid 拒绝读取",
+        async () => {
+            const world = await createExportWorld();
+            const sample = await createSampleBook(world, {withCover: true});
+
+            // 将封面扩展为超过 10 MB 的稀疏文件（保留头部合法 PNG 魔数）
+            await truncate(join(sample.dir, "cover.png"), 10 * 1024 * 1024 + 64);
+            const prepOversize = await world.exportClient.prepare({projectId: sample.id});
+            expect(prepOversize.ok).toBe(true);
+            if (prepOversize.ok) {
+                expect(prepOversize.value.book.hasCover).toBe(false);
+            }
+
+            // 将 manuscripts.binder 替换为指向作品根目录外的符号链接
+            const outsideDir = join(tmp, "outside-secret-binder");
+            await mkdir(outsideDir, {recursive: true});
+            await writeFile(join(outsideDir, "binder.xml"), "<binder><chapter id=\"1\" title=\"越界章\"/></binder>", "utf8");
+            await writeFile(join(outsideDir, "00001-越界章.md"), "OUTSIDE_PROJECT_SECRET", "utf8");
+
+            await rm(join(sample.dir, BINDER_DIR), {recursive: true, force: true});
+            await symlink(outsideDir, join(sample.dir, BINDER_DIR));
+
+            const prepEscaped = await world.exportClient.prepare({projectId: sample.id});
+            expect(prepEscaped).toMatchObject({ok: false, code: "binder-invalid"});
+
+            const dlEscaped = await world.postDownload({
+                projectId: sample.id,
+                formatId: "nbook.export.txt",
+                chapterIds: ["1"],
+            });
+            expect(dlEscaped.status).toBe(422);
+            expect(await dlEscaped.json()).toMatchObject({code: "binder-invalid"});
+        },
+    );
 });
 
 describe("Spec export.book 输出 5 与验收 3：EPUB 3 深度结构与 XML 校验", () => {
@@ -870,6 +1106,43 @@ describe("Spec export.book 输出 5 与验收 3：EPUB 3 深度结构与 XML 校
         const navXhtml = utf8Decoder.decode(archive.get("OEBPS/nav.xhtml")!);
         expect(navXhtml).toContain("第一卷 起风 &amp; 破晓");
         expect(navXhtml).toContain("第二章 碎星 &lt;灯塔&gt;");
+
+        // 5) 关闭 volumePages（不生成独立分卷扉页）时，toc.ncx 中指向同一章节 XHTML 的卷节点与首章节点必须共用同一 playOrder
+        const noVolPagesRes = await world.postDownload({
+            projectId: sample.id,
+            formatId: "nbook.export.epub",
+            chapterIds: ["2", "1", "3", "4"],
+            options: {volumePages: false, includeTitlePage: true},
+        } satisfies ExportDownloadRequest);
+        expect(noVolPagesRes.status).toBe(200);
+        const noVolArchive = unzipUtf8Map(new Uint8Array(await noVolPagesRes.arrayBuffer()));
+        const ncxText = utf8Decoder.decode(noVolArchive.get("OEBPS/toc.ncx")!);
+        expect(XMLValidator.validate(ncxText)).toBe(true);
+
+        const ncxDoc = parser.parse(ncxText) as {ncx: {navMap: {navPoint: unknown}}};
+        const orderBySrc = new Map<string, string>();
+        const walkNavPoints = (node: unknown): void => {
+            if (Array.isArray(node)) {
+                for (const child of node) walkNavPoints(child);
+                return;
+            }
+            if (node === null || typeof node !== "object") return;
+            const rec = node as {"@_playOrder"?: string; content?: {"@_src"?: string}; navPoint?: unknown};
+            const order = rec["@_playOrder"];
+            const src = rec.content?.["@_src"];
+            if (order !== undefined && src !== undefined) {
+                const existing = orderBySrc.get(src);
+                if (existing !== undefined) {
+                    expect(order).toBe(existing);
+                } else {
+                    orderBySrc.set(src, order);
+                }
+            }
+            if (rec.navPoint !== undefined) walkNavPoints(rec.navPoint);
+        };
+        walkNavPoints(ncxDoc.ncx.navMap.navPoint);
+        const distinctOrders = [...new Set(orderBySrc.values())].map(Number);
+        expect(distinctOrders).toEqual(distinctOrders.map((_, idx) => idx + 1));
     });
 });
 
@@ -892,6 +1165,12 @@ describe("Spec export.book 输出 8、9、11：前端控制器、脏文档落盘
             "content-disposition": "attachment; filename=\"book.epub\"; filename*=UTF-8''%E6%98%9F%E7%91%95.epub",
         });
         expect(parseDownloadFileName(headers, "epub")).toBe("星瑕.epub");
+
+        // 空主名、纯点号或纯非法字符的文件名按 Spec 回退为 `book.<ext>`，不会拼出 `epub.epub` 或 `txt.txt`
+        expect(sanitizeExportFileName(".epub", "epub")).toBe("book.epub");
+        expect(sanitizeExportFileName("   .txt", "txt")).toBe("book.txt");
+        expect(sanitizeExportFileName("...", "md")).toBe("book.md");
+        expect(sanitizeExportFileName("///:**?.epub", "epub")).toBe("book.epub");
     });
 
     it("导出当前绑定作品前先请求 DocumentCoordinator 保存脏章节；保存失败时阻断导出并提示原因", async () => {
