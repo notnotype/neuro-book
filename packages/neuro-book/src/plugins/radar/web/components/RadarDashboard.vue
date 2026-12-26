@@ -1,0 +1,422 @@
+<script setup lang="ts">
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref} from "vue";
+
+import type {SplitterGestureState} from "@notnotype/nb-layout";
+import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
+import {Button, IconButton} from "@notnotype/nb-ui/components";
+import {useOpenOverlay} from "@notnotype/nb-ui/composables";
+
+import type {RadarDashboardController} from "../dashboard-controller";
+import {useRadarText} from "../text";
+import RadarBookDossier from "./RadarBookDossier.vue";
+import RadarDialogs from "./RadarDialogs.vue";
+import RadarMacroDeck from "./RadarMacroDeck.vue";
+import RadarMasthead from "./RadarMasthead.vue";
+import RadarTriptychDialog from "./RadarTriptychDialog.vue";
+import RadarWorksTable from "./RadarWorksTable.vue";
+
+defineOptions({name: "RadarDashboard"});
+
+const props = withDefaults(defineProps<{
+    controller: Ref<RadarDashboardController>;
+    showBackToShelf?: boolean;
+    overlayMode?: boolean;
+    overlayOpen?: boolean;
+}>(), {
+    showBackToShelf: false,
+    overlayMode: false,
+    overlayOpen: true,
+});
+
+const controller = computed(() => props.controller.value);
+useOpenOverlay(() => props.overlayMode && props.overlayOpen);
+
+const t = useRadarText();
+
+const rootEl = ref<HTMLElement | null>(null);
+const worksTableRef = ref<InstanceType<typeof RadarWorksTable> | null>(null);
+const containerWidth = ref<number>(
+    typeof window !== "undefined" && window.innerWidth > 0 ? window.innerWidth : 1280,
+);
+const savedNarrowScrollTop = ref(0);
+
+let resizeObserver: ResizeObserver | null = null;
+
+watch(
+    rootEl,
+    (el) => {
+        resizeObserver?.disconnect();
+        resizeObserver = null;
+        if (!el) return;
+        const measured = el.getBoundingClientRect().width;
+        if (measured > 0) containerWidth.value = measured;
+        if (typeof ResizeObserver !== "undefined") {
+            resizeObserver = new ResizeObserver((entries) => {
+                const width = entries[0]?.contentRect.width ?? 0;
+                if (width > 0) {
+                    containerWidth.value = width;
+                }
+            });
+            resizeObserver.observe(el);
+        }
+    },
+    {flush: "post"},
+);
+
+onBeforeUnmount(() => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    detachMediumDrawerEscape();
+});
+
+/** 基于看板根容器自身宽度的三档自适应模式（radar.dashboard-ui 输出 5）。 */
+const layoutTier = computed<"wide" | "medium" | "narrow">(() => {
+    if (containerWidth.value < 640) return "narrow";
+    if (containerWidth.value < 1040) return "medium";
+    return "wide";
+});
+
+const isMediumDrawerActive = computed(
+    () =>
+        layoutTier.value === "medium" &&
+        controller.value.drawerDossierOpen.value &&
+        controller.value.selectedWorkUid.value !== null,
+);
+
+let listeningMediumEscape = false;
+
+function onWindowKeydown(ev: KeyboardEvent): void {
+    if (ev.key === "Escape" && !ev.defaultPrevented && isMediumDrawerActive.value) {
+        ev.stopPropagation();
+        controller.value.drawerDossierOpen.value = false;
+    }
+}
+
+function detachMediumDrawerEscape(): void {
+    if (listeningMediumEscape && typeof window !== "undefined") {
+        window.removeEventListener("keydown", onWindowKeydown);
+        listeningMediumEscape = false;
+    }
+}
+
+watch(
+    isMediumDrawerActive,
+    (active) => {
+        if (active) {
+            if (!listeningMediumEscape && typeof window !== "undefined") {
+                window.addEventListener("keydown", onWindowKeydown);
+                listeningMediumEscape = true;
+            }
+        } else {
+            detachMediumDrawerEscape();
+        }
+    },
+    {immediate: true},
+);
+
+// 窄屏从列表切入单书案卷前，记录当前列表纵向滚动位置
+watch(
+    () => controller.value.narrowPage.value,
+    (page, prev) => {
+        if (prev === "list" && page === "dossier" && worksTableRef.value) {
+            savedNarrowScrollTop.value = worksTableRef.value.getScrollTop();
+        }
+    },
+    {flush: "sync"},
+);
+
+async function handleNarrowBackToList(): Promise<void> {
+    const focusUid = controller.value.lastFocusedWorkUid.value;
+    const scrollTop = savedNarrowScrollTop.value;
+    controller.value.narrowPage.value = "list";
+    await nextTick();
+    worksTableRef.value?.setScrollTop(scrollTop);
+    if (focusUid !== null) {
+        worksTableRef.value?.focusWorkRow(focusUid);
+    }
+}
+
+const isDossierCollapsedInWide = computed(
+    () => controller.value.dossierCollapsed.value || controller.value.selectedWorkUid.value === null,
+);
+
+const splitterPanels = computed<SplitterPanelConfig[]>(() => [
+    {
+        id: "main",
+        sizing: "weight",
+        minSizePx: 540,
+        label: t("masthead.brandTitle"),
+    },
+    {
+        id: "dossier",
+        sizing: "fixed",
+        defaultSizePx: controller.value.dossierWidthPx.value,
+        minSizePx: 360,
+        maxSizePx: 560,
+        label: t("dossier.expandDossier"),
+        collapse: {
+            collapsed: isDossierCollapsedInWide.value,
+            collapsedSize: 0,
+            restoreSize: controller.value.dossierWidthPx.value,
+        },
+    },
+]);
+
+function handleSplitterGestureEnd(state: SplitterGestureState): void {
+    const dossierNowCollapsed = state.collapsed.dossier;
+    if (typeof dossierNowCollapsed === "boolean") {
+        controller.value.setDossierCollapsed(dossierNowCollapsed);
+    }
+    const width = state.sizesPx[1];
+    if (typeof width === "number" && width >= 340) {
+        controller.value.setDossierWidthPx(width);
+    }
+}
+
+function handleKeydown(ev: KeyboardEvent): void {
+    if (ev.key === "Escape" && layoutTier.value === "medium" && controller.value.drawerDossierOpen.value) {
+        ev.stopPropagation();
+        controller.value.drawerDossierOpen.value = false;
+    }
+}
+</script>
+
+<template>
+    <div
+        v-if="!overlayMode || overlayOpen"
+        ref="rootEl"
+        data-testid="radar-dashboard-root"
+        :data-bookshelf-overlay="overlayMode ? 'true' : undefined"
+        :data-layout-tier="layoutTier"
+        class="flex flex-col overflow-hidden bg-[var(--bg-main)] font-[family-name:var(--font-ui)] text-[var(--text-main)]"
+        :class="overlayMode ? 'fixed inset-0 z-50' : 'relative h-full w-full'"
+        @keydown="handleKeydown"
+    >
+        <!-- 常驻读屏状态播报区（不移焦点） -->
+        <div class="sr-only" role="status" aria-live="polite">
+            {{
+                controller.statusMessage.value === "genesis-draft-saved"
+                    ? t("dialogs.genesisDraftSaved")
+                    : ""
+            }}
+        </div>
+
+        <!-- 顶栏刊头与单行事实题记 -->
+        <RadarMasthead
+            :controller="controller"
+            :show-back-to-shelf="showBackToShelf"
+        />
+
+        <!-- 1. 页面级初始加载态 -->
+        <div
+            v-if="controller.initialLoading.value && !controller.overviewData.value"
+            role="status"
+            aria-busy="true"
+            data-testid="radar-loading-state"
+            class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center select-none"
+        >
+            <span class="i-lucide-loader-circle h-5 w-5 animate-spin text-[var(--text-muted)]" aria-hidden="true" />
+            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">
+                {{ t("common.loading") }}
+            </p>
+        </div>
+
+        <!-- 2. 页面级失败与重试态 -->
+        <div
+            v-else-if="controller.fatalError.value"
+            role="alert"
+            data-testid="radar-error-state"
+            class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
+        >
+            <div class="text-[length:var(--text-md)] font-semibold text-[var(--text-main)]">
+                {{ t("common.errorTitle") }}
+            </div>
+            <p class="max-w-[34em] text-[length:var(--text-xs)] text-[var(--text-secondary)] select-text">
+                {{ controller.fatalError.value }}
+            </p>
+            <Button size="sm" variant="primary" @click="controller.loadOverview()">
+                {{ t("common.retry") }}
+            </Button>
+        </div>
+
+        <!-- 3. 首装零快照冷启动空态（打开不静默建库、不拉起 Chrome） -->
+        <div
+            v-else-if="controller.isColdStart.value"
+            data-testid="radar-cold-start-state"
+            class="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center select-none"
+        >
+            <div class="flex max-w-[440px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-6">
+                <span class="i-lucide-radar h-7 w-7 text-[var(--accent-text)]" aria-hidden="true" />
+                <h2 class="font-[family-name:var(--font-display)] text-[length:var(--text-lg)] font-semibold text-[var(--text-main)]">
+                    {{ t("empty.coldStartTitle") }}
+                </h2>
+                <p class="max-w-[34em] text-[length:var(--text-xs)] leading-relaxed text-[var(--text-secondary)]">
+                    {{ t("empty.coldStartBody") }}
+                </p>
+                <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                        size="md"
+                        variant="primary"
+                        icon-class="i-lucide-compass"
+                        :loading="controller.collectingBoards.value"
+                        data-testid="radar-cold-start-collect-btn"
+                        @click="controller.collectCurrentPlatform()"
+                    >
+                        {{ t("empty.startFirstCollect") }}
+                    </Button>
+                    <Button
+                        size="md"
+                        variant="secondary"
+                        icon-class="i-lucide-clipboard-paste"
+                        data-testid="radar-cold-start-import-btn"
+                        @click="controller.openManualImportDialog()"
+                    >
+                        {{ t("empty.importSnapshot") }}
+                    </Button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. 数据源未启用且无本地历史空态 -->
+        <div
+            v-else-if="controller.isCurrentSourceInactiveEmpty.value"
+            data-testid="radar-inactive-empty-state"
+            class="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center select-none"
+        >
+            <div class="flex max-w-[420px] flex-col items-center gap-3 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-6">
+                <h2 class="text-[length:var(--text-md)] font-semibold text-[var(--text-main)]">
+                    {{ t("empty.sourceInactiveNoHistoryTitle") }}
+                </h2>
+                <p class="max-w-[34em] text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                    {{ t("empty.sourceInactiveNoHistoryBody") }}
+                </p>
+                <Button
+                    v-if="controller.host.openSettingsSection"
+                    size="sm"
+                    variant="secondary"
+                    @click="controller.host.openSettingsSection()"
+                >
+                    {{ t("empty.openPluginSettings") }}
+                </Button>
+            </div>
+        </div>
+
+        <!-- 5. 正式数据浏览态（基于看板容器自身宽度的三档自适应布局） -->
+        <div v-else class="relative flex min-h-0 flex-1 overflow-hidden">
+            <!-- 档位 A：容器宽 >= 1040px → 可折叠 Splitter 左右双栏 -->
+            <template v-if="layoutTier === 'wide'">
+                <Splitter
+                    direction="horizontal"
+                    :panels="splitterPanels"
+                    class="h-full w-full"
+                    @gesture-end="handleSplitterGestureEnd"
+                >
+                    <template #panel-main>
+                        <div class="relative flex h-full min-w-0 flex-col overflow-hidden">
+                            <RadarMacroDeck :controller="controller" />
+                            <RadarWorksTable ref="worksTableRef" :controller="controller" />
+
+                            <!-- 伴读岛收起时的右缘展开把手 -->
+                            <div
+                                v-if="controller.selectedWorkUid.value !== null && controller.dossierCollapsed.value"
+                                class="absolute top-3 right-3 z-20"
+                            >
+                                <IconButton
+                                    size="sm"
+                                    variant="secondary"
+                                    icon-class="i-lucide-panel-right-open"
+                                    :aria-label="t('dossier.expandDossier')"
+                                    :title="t('dossier.expandDossier')"
+                                    data-testid="radar-expand-dossier-btn"
+                                    @click="controller.setDossierCollapsed(false)"
+                                />
+                            </div>
+                        </div>
+                    </template>
+                    <template #panel-dossier>
+                        <RadarBookDossier
+                            :controller="controller"
+                            @close="controller.setDossierCollapsed(true)"
+                        />
+                    </template>
+                </Splitter>
+            </template>
+
+            <!-- 档位 B：容器宽 640..1039px → 主岛全宽 + 容器内右侧叠层滑出抽屉（防四栏挤压） -->
+            <template v-else-if="layoutTier === 'medium'">
+                <div class="flex h-full w-full min-w-0 flex-col overflow-hidden">
+                    <RadarMacroDeck :controller="controller" />
+                    <RadarWorksTable ref="worksTableRef" :controller="controller" />
+                </div>
+
+                <div
+                    v-if="controller.selectedWorkUid.value !== null && !controller.drawerDossierOpen.value"
+                    class="absolute top-3 right-3 z-20"
+                >
+                    <IconButton
+                        size="sm"
+                        variant="secondary"
+                        icon-class="i-lucide-panel-right-open"
+                        :aria-label="t('dossier.expandDossier')"
+                        :title="t('dossier.expandDossier')"
+                        data-testid="radar-open-medium-drawer-btn"
+                        @click="controller.drawerDossierOpen.value = true"
+                    />
+                </div>
+
+                <div
+                    v-if="controller.drawerDossierOpen.value && controller.selectedWorkUid.value !== null"
+                    class="absolute inset-0 z-30 flex justify-end"
+                    data-testid="radar-medium-drawer-backdrop"
+                >
+                    <div
+                        class="flex-1 bg-[var(--overlay-bg)]"
+                        @click="controller.drawerDossierOpen.value = false"
+                    />
+                    <div
+                        data-testid="radar-medium-drawer-sheet"
+                        class="h-full w-[min(436px,90%)] border-l border-[var(--border-color)] bg-[var(--bg-panel)] shadow-[var(--elevation-dialog)]"
+                    >
+                        <RadarBookDossier
+                            :controller="controller"
+                            in-drawer
+                            @close="controller.drawerDossierOpen.value = false"
+                        />
+                    </div>
+                </div>
+            </template>
+
+            <!-- 档位 C：容器宽 < 640px（600px / 390px）→ 列表 ↔ 单书案卷单栏双页（v-show 保持列表滚动实例并原位恢复焦点） -->
+            <template v-else>
+                <div
+                    v-show="controller.narrowPage.value === 'list' || controller.selectedWorkUid.value === null"
+                    data-testid="radar-narrow-list-page"
+                    class="flex h-full w-full flex-col overflow-hidden"
+                >
+                    <RadarMacroDeck :controller="controller" />
+                    <RadarWorksTable
+                        ref="worksTableRef"
+                        :controller="controller"
+                        compact
+                    />
+                </div>
+
+                <div
+                    v-if="controller.narrowPage.value === 'dossier' && controller.selectedWorkUid.value !== null"
+                    data-testid="radar-narrow-dossier-page"
+                    class="h-full w-full overflow-hidden"
+                >
+                    <RadarBookDossier
+                        :controller="controller"
+                        show-back-button
+                        @back="handleNarrowBackToList"
+                    />
+                </div>
+            </template>
+        </div>
+
+        <!-- 非模态黄金三章对照浮窗与六类工具/立项交接浮窗 -->
+        <RadarTriptychDialog :controller="controller" />
+        <RadarDialogs :controller="controller" />
+    </div>
+</template>

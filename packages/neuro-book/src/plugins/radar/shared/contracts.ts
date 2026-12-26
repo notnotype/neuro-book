@@ -185,8 +185,13 @@ export type {
     WorkTimelineReport,
 };
 
-/** 看板视图与状态浮层命令 ID（遵守 `workbench.commands` 全小写 kebab-case 三段式规范）。 */
+/** 看板视图、侧栏容器、独立页、叠层、立项便签初始化段与状态浮层命令 ID（遵守 `workbench.commands` 全小写 kebab-case 三段式规范）。 */
 export const RADAR_DASHBOARD_VIEW_ID = "nbook.radar.dashboard";
+export const RADAR_VIEW_CONTAINER = "nbook.radar.container";
+export const RADAR_SIDEBAR_VIEW_ID = "nbook.radar.navigator";
+export const RADAR_OVERLAY_ID = "nbook.radar.overlay";
+export const RADAR_STANDALONE_PATH = "/radar";
+export const RADAR_GENESIS_NOTES_SECTION_ID = "nbook.radar.genesis-notes";
 export const RADAR_OPEN_COMMAND = "nbook.radar.open";
 export const RADAR_OPEN_RUN_STATUS_COMMAND = "nbook.radar.open-run-status";
 

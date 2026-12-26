@@ -37,6 +37,7 @@ import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {EXTENSIONS_POINT, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {networkKey} from "nbook/plugins/network/shared/contracts";
+import {ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT} from "nbook/plugins/projects/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {tasksKey} from "nbook/plugins/tasks/shared/contracts";
 import type {BackgroundTasks, ProvidedRow, RowState} from "nbook/plugins/tasks/shared/contracts";
@@ -80,6 +81,7 @@ import type {
 } from "../shared/contracts";
 import {radarText} from "../shared/text";
 import {createRadarAnalystExtension, radarAnalystExtension} from "./guidance";
+import {RADAR_TEMPLATE_SECTION_CONTRIBUTIONS, radarTemplateSections} from "./template-sections";
 import {createRadarToolImplementations, RADAR_TOOL_DECLARATIONS} from "./tools";
 
 export interface CreateRadarBackendPluginOptions {
@@ -327,11 +329,13 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
             receives: [RADAR_SOURCES_POINT],
             activationEvents: [
                 "onStartup",
+                ON_PROJECT_TEMPLATE_SECTIONS,
                 radarAnalystExtension.activationEvent,
                 ...RADAR_TOOL_DECLARATIONS.map((t) => t.activationEvent),
             ],
             contributions: [
                 radarAnalystExtension.contribution,
+                ...RADAR_TEMPLATE_SECTION_CONTRIBUTIONS,
                 ...RADAR_TOOL_DECLARATIONS.map((t) => t.contribution),
             ],
             activate: async (context) => {
@@ -1139,6 +1143,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                         [EXTENSIONS_POINT]: {
                             [RADAR_MARKET_ANALYST_EXTENSION]: createRadarAnalystExtension(() => service),
                         },
+                        [PROJECT_TEMPLATE_SECTIONS_POINT]: radarTemplateSections,
                         [TOOLS_POINT]: createRadarToolImplementations(() => service),
                     },
                 };

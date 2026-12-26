@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: radar.dashboard-ui
 owners:
   - nbook.radar
@@ -159,8 +159,22 @@ owners:
    - 在看板选中“番茄 · 都市脑洞”某对标作品并写下一句个人方向手记，点击 `[＋ 以此赛道立项开书]`：断言开书表单 L0 自动预填映射后的 `contract-v1` 主类与流派胶囊（已有 `by: "human"` 手填格不被覆盖），新书书名与简介未被填入对标竞品书名/简介，勾选保存的对标母本备忘在建书后精确落入 `.nbook/writing/notes-private.json` 而 `.nbook/writing/notes-ai.json` 零竞品书名污染；
    - 点击 `[💬 交由 Agent 深析]`：断言先弹出结构化切片引用预览卡，确认后才唤起 Agent 会话。
 
-Smoke：`packages/neuro-book/src/plugins/radar/` 组件/DOM 测试与 `packages/neuro-book/e2e/radar-dashboard.e2e.ts`。
+Smoke：`packages/neuro-book/src/plugins/radar/web/radar-dashboard.dom.test.ts` 与 `packages/neuro-book/e2e/radar-dashboard.e2e.ts`。
+
+## 实现合同
+
+- 公开入口：内置插件 `nbook.radar` 的视图容器 `nbook.radar.container`、侧栏视图 `nbook.radar.navigator`、主编辑区页面 `nbook.radar.dashboard`、无作品书架态叠层 `nbook.radar.overlay`、新建作品双轨便签初始化段 `nbook.radar.genesis-notes`、命令 `nbook.radar.open` / `nbook.radar.open-run-status`、浏览器远程客户端服务键 `radarBrowserClientKey` 与远程服务合同 `nbook.radar/radar`（版本 1）；以及 `@notnotype/nb-radar/contracts` 导出的四大看板查询 Schema、开篇对照模型与 `mapPlatformCategoryToGenesis` 分类映射。
+- 依赖方向：`nbook.radar` 浏览器层（`plugins/radar/web/`）仅在运行时依赖 `@notnotype/nb-radar/contracts`、`@notnotype/nb-ui`、`@notnotype/nb-layout/vue` 与宿主其他内置插件的 `shared/contracts.ts`（`nbook.commands`、`nbook.editor`、`nbook.workbench`、`nbook.settings`、`nbook.storage`、`nbook.projects`、`nbook.book-opening`、`nbook.agent`），严禁引用 `@notnotype/nb-radar` 服务端主入口或任何 `node:*` / `bun:*` 模块；双轨便签落盘仅在新建作品事务中经服务端 `projects.template-sections` 完成。
+- 内部不变量：
+  - 看板全套平台切换、榜单选择器、动态指标列（含 `derivedRatio` 派生效率列）、排序能力与缺字段降级文案完全由 `RadarSourceDeclaration`、`RadarBoardDescriptor`、`MetricDescriptor` 与持久化 `StoredLiteralSnapshot` 驱动，零平台专属列名硬编码。
+  - 同一浏览视图固定锁定 `DashboardSliceContext.sliceIds`；后台 `slicesUpdated` 推送到达时保持当前列表与单书案卷冻结不自动跳行，仅显示显式切换入口。
+  - 打开看板、切换历史日期、复合筛选排序、翻页与点选单书全程只调本地 `< 1 MiB` 只读查询，不静默建库、不联网、不拉起浏览器。
+  - 响应式断点按看板自身根容器实测宽度分三档（`≥ 1040px` 可折叠 `Splitter`、`640..1039px` 容器内右侧叠层抽屉、`< 640px` 列表/案卷双页原位恢复滚动与焦点），消除工作台多栏挤压。
+  - 立项开书交接强制保留新书书名与作者手记为空或仅由作者本人输入，严禁预填竞品书名/简介/正文/评论，对标母本备忘物理隔离写入 `.nbook/writing/notes-private.json`，并保护星河开书草稿已有 `by: "human"` 字段不被覆盖。
 
 ## 证据
 
 - 批准依据：[AI 扫榜系统（Phase 1）提案](../../proposals/ai-rank-radar-data-layer.md)（2026-12-26 接受）与 [开书体系、作品元数据、创作便签与文风生态提案](../../proposals/book-genesis-notes-and-style-ecosystem.md)（2026-12-25 接受）；R1 三席盲评融合定调（甲主骨架 + 丙同屏证据与三段上下文 + 乙按需摘要与争议评）及双顾问全量 P0/P1 与四项减法由开发者于 2026-12-26（Item 156）拍板批准
+- 实现入口：[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/radar/shared/contracts.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/radar/web/plugin.ts)、[`web/dashboard-controller.ts`](../../../packages/neuro-book/src/plugins/radar/web/dashboard-controller.ts)、[`web/formatters.ts`](../../../packages/neuro-book/src/plugins/radar/web/formatters.ts)、[`web/components/RadarDashboard.vue`](../../../packages/neuro-book/src/plugins/radar/web/components/RadarDashboard.vue)、[`web/components/RadarBookDossier.vue`](../../../packages/neuro-book/src/plugins/radar/web/components/RadarBookDossier.vue)、[`web/components/RadarTriptychDialog.vue`](../../../packages/neuro-book/src/plugins/radar/web/components/RadarTriptychDialog.vue)、[`backend/template-sections.ts`](../../../packages/neuro-book/src/plugins/radar/backend/template-sections.ts)、[`coordinator.ts`](../../../packages/nb-radar/src/coordinator.ts)、[`genesis-mapping.ts`](../../../packages/nb-radar/src/contracts/genesis-mapping.ts)。
+- 合同测试：[`radar-dashboard.dom.test.ts`](../../../packages/neuro-book/src/plugins/radar/web/radar-dashboard.dom.test.ts)、[`radar.test.ts`](../../../packages/neuro-book/src/plugins/radar/radar.test.ts)、[`v2-acceptance.test.ts`](../../../packages/nb-radar/src/v2-acceptance.test.ts)。
+- Smoke：[`radar-dashboard.e2e.ts`](../../../packages/neuro-book/e2e/radar-dashboard.e2e.ts)。
