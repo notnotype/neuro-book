@@ -138,10 +138,10 @@ owners:
     - **全部。** 状态根没有整理好就停下，作品都不动。一部作品失败不影响后面的；登记着而目录不在的跳过，`warnings` 里加 `project-missing`。有失败时按第一个失败的码与退出码结束，失败对象照样带全部 `targets`。
     - **结果对象。** `{ok: true, mode, targets}`，`mode` 是 `run`、`dry-run` 或 `status`。`targets` 每个目标一项：`kind`（`state` 或 `project`）、`path`、登记过的作品另有 `id` 与 `name`、`state`（`migrated`、`up-to-date`、`pending`、`blocked`，`--all` 时另有 `failed` 与 `missing`）与 `migrations`。`migrations` 每条迁移一项：`id`、`state`（两份 Spec 各自定义的状态）、记账的 `version` 与 `at`，执行时另有 `ran`，执行或预演过的作品迁移另有 `result`。单个目标失败时，失败对象带 `kind`、`project` 或 `stateRoot`、`migration`、`detail` 与失败码自己的字段；`message` 是英文诊断，`detail` 是给人看的完整说明。`warnings` 另有 `leftover`（世界已换好、暂存文件没删干净）与 `left-data`（状态根迁移留下了没处理的数据）。
 30. **stop。** `nbook stop [--yes]`：有序停止状态根上正在运行的实例（[`runtime.server-host`](server-host.md) 的“停止请求”）。
-    - 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；连上了但没有应答以 1 退出、码 `instance-unresponsive`。
-    - 实例正在停止（`status` 为 `stopping`）时提示并等它停完（至多 60 秒）；实例正在启动（`starting`）时提示并等它就绪后再发停止请求，60 秒内没有就绪以 1 退出、码 `instance-busy`（启动中途实例自己退出了则按已停止报告）。
-    - 经认领套接字发 `{"type":"stop"}`（带 `hello` 读到的 `runId`，给了 `--yes` 时带 `force: true`；从不直接向数字进程号发信号）：实例报 `work-running`（有在跑的工作且没有 `--yes`）时以 2 退出、码 `confirmation-required`，结果对象带 `work`，文本模式列出工作并提示加 `--yes`；旧版本（`<= 0.21.4`）实例回 `unknown-request` 时以 1 退出、码 `stop-unsupported`，给出实例版本、进程号与手动停止方式；实例回 `not-ready` 时在 60 秒截止内轮询重试，回 `instance-changed` 时重问状态根。命令行与实例版本不同时不拒绝（支持跨版本有序停止支持该协议的实例）。
-    - 请求通过后至多等 60 秒，直到状态根上该实例退出（超时以 1 退出、码 `stop-timeout`）：文本模式打印“NeuroBook 已停止（pid <pid>）”，`--json` 时结果对象是 `{ok: true, stopped: true, pid, stateRoot}`，以 0 退出。`nbook start` 的监管父进程看到子进程以 0 退出后随之以 0 结束，不会重启。
+    - 找状态根上的实例并锁定首个观察到的目标身份（`pid` 与已发布的 `runId`）：没有实例以 1 退出、码 `no-instance`；连上了但没有应答以 1 退出、码 `instance-unresponsive`。
+    - 等待就绪与停止排空分开计算时限：实例正在启动（`starting`）时提示并在 60 秒启动等待预算内等它就绪后再发停止请求，超时以 1 退出、码 `instance-busy`（启动中途原目标自己退出了则按已停止报告；若在停止请求被受理前状态根换上了另一代进程或不同 `runId`，以 1 退出、码 `instance-changed`，绝不把 `--yes` 转嫁给新一代实例）。实例已处于 `stopping`（含正在为重启排空）时，同样先向该目标代次发一次 `{"type":"stop","force":true,"runId"}` 以取消可能的监管重拉，再进入 60 秒排空等待预算。
+    - 经认领套接字发 `{"type":"stop"}`（带锁定的 `runId`，给了 `--yes` 时带 `force: true`；从不直接向数字进程号发信号）：实例报 `work-running`（有在跑的工作且没有 `--yes`）时以 2 退出、码 `confirmation-required`，结果对象带 `work`，文本模式列出工作并提示加 `--yes`；旧版本（`<= 0.21.4`）实例回 `unknown-request` 时以 1 退出、码 `stop-unsupported`，给出实例版本、进程号与手动停止方式；实例回 `not-ready` 时在 60 秒启动等待预算内轮询重试；回 `instance-changed` 时若状态根已空闲则按已停止报告，若已换成别的活跃实例则以 1 退出、码 `instance-changed`。命令行与实例版本不同时不拒绝（支持跨版本有序停止支持该协议的实例）。
+    - 请求通过后单独起算至多 60 秒排空等待预算，直到状态根上该目标代次退出（超时以 1 退出、码 `stop-timeout`）：文本模式打印“NeuroBook 已停止（pid <pid>）”，`--json` 时结果对象是 `{ok: true, stopped: true, pid, stateRoot}`，以 0 退出。`nbook start` 的监管父进程看到子进程以 0 退出后随之以 0 结束，不会重启。
 
 ## 状态与转换
 
@@ -187,6 +187,7 @@ owners:
 | `restart-timeout` | `restart` 请求通过后 60 秒内没有出现新的就绪实例（planned） | 看日志目录；用 `nbook start` 起 |
 | `stop-unsupported` | `stop` 时运行中的旧版本实例（`<= 0.21.4`）不认识认领套接字上的 `stop` 请求 | 在它的终端按 Ctrl-C、在桌面版退出或按提示的进程号结束 |
 | `stop-timeout` | `stop` 请求通过后 60 秒内实例仍未退出 | 看日志目录，必要时按进程号结束 |
+| `instance-changed` | `stop` 等待启动或发送请求期间，状态根上的原目标实例已被另一代实例替换 | 运行 `nbook status` 确认新实例后再决定是否停止 |
 | `not-external-tool`、`not-external-session`、`external-disabled`、`session-busy`、`session-incomplete`、`call-cancelled` | 外部调用合同的失败，含义见 [`agent.external`](../agent/external.md) 的失败表（`invalid-call-id` 与 `missing-key` 在命令行换成 `usage`，`agent-stopping` 换成 `agent-unavailable`，见输出 18） | 同那里的恢复栏 |
 | `invalid-address`、`no-project`、`not-found`、`address-denied` | `path` 的地址解析失败（以 1 退出），含义见 [`agent.external`](../agent/external.md) 输出 15 | 按说明改地址或加 `--project` |
 | `unknown-outcome` | 调用发出后没有拿到结果：链路断开重发一次仍失败、通道 `timeout`、`--timeout` 到点；结果对象带调用号 | 先读回确认，要再试带同一个 `--call-id` |

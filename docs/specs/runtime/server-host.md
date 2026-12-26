@@ -122,14 +122,14 @@ owners:
 4. 每次启动生成一个运行标识 `runId`，经浏览器引导交给窗口（[`runtime.browser-host`](browser-host.md)）。服务端认领成功之后读重启标记、读完即删（认领不到的进程不碰它）；带 `--restarted` 时把标记里的 `runId` 作为 `restartedFrom` 交给窗口，否则为空。标记不按时间判断新旧，`writtenAt` 只用于诊断。
 5. 认领套接字上也能请求重启：请求 `{"type":"restart"}` 等同带 `force` 的重启请求，应答在第 3 条“先应答”的位置发出：通过回 `{ok: true}`，被拒回 `{ok: false, code: "restart-unavailable", reason}`；认领之后、服务端装配好之前收到时 `reason` 是 `not-ready`。认领套接字只有同一用户连得上，所以不另做来源检查；命令行的 `nbook restart`（[`runtime.cli`](cli.md) 输出 15）经它。
 
-**停止请求：** 服务端经宿主能力 `serverInstanceKey` 与认领套接字上的 `{"type":"stop","force"?:boolean,"runId"?:string}` 接受合作式有序停止请求；命令行的 `nbook stop`（[`runtime.cli`](cli.md) 输出 30）、桌面壳的异版本自救与外部实例接管（[`runtime.desktop-shell`](desktop-shell.md) 输出 4、42）以及设置页停止本机实例（[`agent.mcp-server`](../agent/mcp-server.md) 输出 14）均经它，不直接向外部读取的数字进程号发信号：
+**停止请求：** 服务端经宿主能力 `serverInstanceKey` 与认领套接字上的 `{"type":"stop","force"?:boolean,"runId"?:string}` 接受合作式有序停止请求；命令行的 `nbook stop`（[`runtime.cli`](cli.md) 输出 30）、桌面壳的异版本自救与外部实例接管（[`runtime.desktop-shell`](desktop-shell.md) 输出 4、42）以及设置页停止本机实例（[`agent.mcp-server`](../agent/mcp-server.md) 输出 13）均经它，不直接向外部读取的数字进程号发信号：
 
 1. 认领之后、服务端装配好之前收到时，回 `{ok: false, code: "not-ready"}`。
 2. 请求带了 `runId` 且与本进程的 `runId` 不同时，回 `{ok: false, code: "instance-changed", currentRunId}`，不停止本进程。
 3. 请求不带 `force` 且有在跑的工作（与 `GET /api/runtime/work` 同一份服务端加活跃项目子进程的汇总）时，回 `{ok: false, code: "work-running", work}`，不停止；带 `force` 不查。不带 `force` 时可能经进程间链路汇总项目子进程的工作（上限 5 秒），客户端等待应答的时限不低于 10 秒。
-4. 通过后先回 `{ok: true, pid, runId}`，再按停止序列有序停止并以退出码 `0` 结束（`nbook start` 的托管父进程看到 `0` 随之结束，不会当作 `77` 重新拉起）。
+4. 通过后同步登记停止来源并先回 `{ok: true, pid, runId}`，再按停止序列有序停止并以退出码 `0` 结束（若此时进程已在重启请求的排空阶段，后到的停止来源按“停止序列”第 6 步把退出码从 `77` 改为 `0`，`nbook start` 的托管父进程随之结束而不再重拉）。
 
-**本机实例发现：** 同一操作系统用户可能在不同状态根下同时运行多个实例（例如缺省状态根的桌面版、自定义 `--state-root` 的命令行实例、便携版或开发服务）。每个服务端就绪时在同用户的活跃实例发现目录（缺省为 [`runtime.cli`](cli.md) 平台缺省状态根下的 `instances/<runId>.json`，可由 `NBOOK_INSTANCES_DIR` 覆盖，文件权限 `0o600`）原子写入一条发现线索 `{schema: 1, runId, stateRoot, pid, supervisorPid, version, kind, runForm, startedAt, url, rpcUrl}`，停止放下认领时删除；发现目录不可写时只记诊断，不影响服务端运行。发现文件只作“去哪些状态根问 `hello`”的线索，从不当作存活真相：读取方逐个对线索里的状态根发认领套接字的 `hello` 实时验活；套接字已无人监听（例如进程被 `SIGKILL` 留下的残留文件）或该状态根上已换成别的 `runId` 时，读取方静默删除过期文件。
+**本机实例发现：** 同一操作系统用户可能在不同状态根下同时运行多个实例（例如缺省状态根的桌面版、自定义 `--state-root` 的命令行实例、便携版或开发服务）。每个服务端在对外 `ready` 完成前于同用户的活跃实例发现目录（缺省为 [`runtime.cli`](cli.md) 平台缺省状态根下的 `instances/<runId>.json`，可由 `NBOOK_INSTANCES_DIR` 覆盖，文件权限 `0o600`）原子写入一条发现线索 `{schema: 1, runId, stateRoot, pid, supervisorPid, version, kind, runForm, startedAt, url, rpcUrl}`（其中 `startedAt` 与 `hello` 及总览一致，取就绪时刻的毫秒时间戳），停止排空期间保持保留（`hello` 报告 `stopping`），直至停止完成放下认领时才幂等删除；发现目录不可写时只记诊断，不影响服务端运行。发现文件只作“去哪些状态根问 `hello`”的线索，从不当作存活真相：读取方逐个对线索里的状态根发认领套接字的 `hello` 实时验活；仅当确证套接字已无人监听（`state: "none"`）或该状态根上已换成别的 `runId` 时读取方才静默删除过期文件，探测无应答或遇到临时文件系统异常时保留线索文件不误删。
 
 **停止的通知：** 宿主能力 `serverStoppingKey`（服务端位置）：`onStopping(listener) → release`。停止序列第 1 步封闭接纳的同一个同步段里，每个登记的监听者调用一次；停止已经开始之后才登记的立即调用。给会长时间占着在途请求的插件用（例如等用户批准的外部调用）：据此提前结束等待，不拖满排空的上限。监听者抛错记诊断，不影响别的监听者与停止。入口停止时它的登记随之撤下。
 
