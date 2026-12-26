@@ -4,13 +4,15 @@
     "version": "0.1.2",
     "description": "Composable script-first Workflow Kernel with replay, optional durable backends, and host ports",
     "type": "module",
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "exports": {
         ".": "./src/index.ts",
+        "./protocol": "./src/protocol.ts",
         "./bun-sqlite": "./src/bun-sqlite/index.ts"
     },
     "scripts": {
         "test": "bun test",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
         "demo": "bun demo/generate.ts"
     },
     "devDependencies": {

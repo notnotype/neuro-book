@@ -94,8 +94,8 @@ export interface ModelRequest {
     /** 模型的全名 `<服务商>/<模型>`。 */
     readonly model: string;
     readonly effort?: string;
-    /** `disableReasoning`：显式关掉思考。不写 `effort` 只是不指定，默认开思考的模型照样思考，而它们常常拒收强制的 `toolChoice`。 */
-    readonly params: {readonly maxTokens?: number; readonly temperature?: number; readonly disableReasoning?: boolean};
+    /** `disableReasoning`：显式关掉思考。不写 `effort` 只是不指定，默认开思考的模型照样思考，而它们常常拒收强制的 `toolChoice`。`cacheRetention`：显式控制前缀缓存留存档位（例如脉冲工作流锁死 `"short"` 防环境变量抬升为昂贵的 1h 写档）。 */
+    readonly params: {readonly maxTokens?: number; readonly temperature?: number; readonly disableReasoning?: boolean; readonly cacheRetention?: "none" | "short" | "long"};
     readonly headers: Readonly<Record<string, string>>;
     readonly system: readonly RequestBlock[];
     readonly messages: readonly Message[];

@@ -128,7 +128,48 @@ describe("传输", () => {
             expect(response.stopReason).toBe("stop");
             expect(sent).toBe(1);
         });
+
+        test(`${api}：maxHttpAttempts=1 在 429 与 503 上严格只发 1 次 HTTP 请求，并保留 retryable 与 retryAfterMs`, async () => {
+            const rateLimited = await run(() => failure(429, "Too many requests", {"retry-after": "15"}), {maxHttpAttempts: 1}, api);
+            expect(rateLimited.requests).toBe(1);
+            expect(rateLimited.response.stopReason).toBe("error");
+            expect(rateLimited.response.error).toMatchObject({kind: "rate_limit", status: 429, retryable: true, retryAfterMs: 15_000});
+
+            const overloaded = await run(() => failure(503, "Service overloaded"), {maxHttpAttempts: 1}, api);
+            expect(overloaded.requests).toBe(1);
+            expect(overloaded.response.stopReason).toBe("error");
+            expect(overloaded.response.error).toMatchObject({kind: "network", status: 503, retryable: true});
+        });
     }
+
+    test("cacheRetention=short 覆盖宿主 PI_CACHE_RETENTION=long 环境变量，防止脉冲请求误上 1h 昂贵缓存写档", async () => {
+        const previous = process.env.PI_CACHE_RETENTION;
+        process.env.PI_CACHE_RETENTION = "long";
+        let capturedBody = "";
+        const localServer = Bun.serve({
+            port: 0,
+            hostname: "127.0.0.1",
+            async fetch(req) {
+                capturedBody = await req.text();
+                return new Response(EMPTY_REPLY["anthropic-messages"], {headers: {"content-type": "text/event-stream"}});
+            },
+        });
+        try {
+            const anthropicModel = defineModel({provider: "anthropic", api: "anthropic-messages", baseUrl: `http://127.0.0.1:${localServer.port}`, id: "claude-sonnet-4-5", apiKey: "none"}).model;
+            const call = ompCall({model: anthropicModel, apiKey: () => "sk-ant-test-key", priceKnown: false, transport: {maxHttpAttempts: 1}});
+            const res = await call(
+                {...request, params: {cacheRetention: "short"}, system: [{kind: "text", text: "稳定前缀".repeat(300), origin: {kind: "fixed", by: "kernel"}}]},
+                new AbortController().signal,
+                () => undefined,
+            );
+            expect(res.stopReason).toBe("stop");
+            expect(capturedBody).not.toContain("\"ttl\":\"1h\"");
+        } finally {
+            localServer.stop(true);
+            if (previous === undefined) delete process.env.PI_CACHE_RETENTION;
+            else process.env.PI_CACHE_RETENTION = previous;
+        }
+    });
 
     test("第一事件超时传 0：不计时，OMP 那一层也关掉", async () => {
         // OpenAI 系认最具体的这个变量；只设通用的会被空闲超时兜底，测不出来。
