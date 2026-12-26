@@ -664,6 +664,9 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                         reason: null,
                         numeratorCount: newHeats.length,
                         denominatorCount: mainHeats.length,
+                        denominatorSource: "main_board",
+                        numeratorMedian: round2(newMed),
+                        denominatorMedian: round2(mainMed),
                         value: newBookRatio,
                         rankPercentileScore: null,
                     };
@@ -674,6 +677,9 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                         reason: "main-median-zero",
                         numeratorCount: newHeats.length,
                         denominatorCount: mainHeats.length,
+                        denominatorSource: "main_board",
+                        numeratorMedian: round2(newMed),
+                        denominatorMedian: round2(mainMed),
                         value: null,
                         rankPercentileScore: null,
                     };
@@ -685,6 +691,7 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                     reason: "insufficient-heat-samples",
                     numeratorCount: newHeats.length,
                     denominatorCount: mainHeats.length,
+                    denominatorSource: "main_board",
                     value: null,
                     rankPercentileScore: null,
                 };
@@ -696,10 +703,11 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                     agg.inNewBoard || (agg.work.wordCount !== null && agg.work.wordCount > 0 && agg.work.wordCount <= 500_000);
                 const mainEmergent = mainBooks.filter(isEmergent);
                 const unionEmergent = items.filter(isEmergent);
-                const numerator = mainEmergent.length > 0 ? mainEmergent.length : unionEmergent.length;
-                const denominator = mainEmergent.length > 0 ? mainBoardWorkCount : items.length;
+                const usesMainDenominator = mainEmergent.length > 0;
+                const numerator = usesMainDenominator ? mainEmergent.length : unionEmergent.length;
+                const denominator = usesMainDenominator ? mainBoardWorkCount : items.length;
                 newBookRatio = round4(numerator / Math.max(1, denominator));
-                const scoredSource = mainEmergent.length > 0 ? mainEmergent : unionEmergent;
+                const scoredSource = usesMainDenominator ? mainEmergent : unionEmergent;
                 const meanPercentile = scoredSource.length > 0
                     ? round4(
                           scoredSource.reduce((acc, agg) => {
@@ -714,6 +722,7 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                     reason: null,
                     numeratorCount: numerator,
                     denominatorCount: denominator,
+                    denominatorSource: usesMainDenominator ? "main_board" : "union_dedup",
                     value: newBookRatio,
                     rankPercentileScore: meanPercentile,
                 };
@@ -724,6 +733,7 @@ export function aggregatePlatformOverview(input: AggregateOverviewInput): Platfo
                     reason: "insufficient-main-samples",
                     numeratorCount: newBookCount,
                     denominatorCount: mainBoardWorkCount,
+                    denominatorSource: "main_board",
                     value: null,
                     rankPercentileScore: null,
                 };
@@ -1358,11 +1368,21 @@ export function computeBoardTrends(input: {
             boardDesc?.periodKind === "monthly_reset" ||
             boardDesc?.periodKind === "weekly_reset";
 
+        const resolvePeriodTs = (observedAt: string | null, snapDate: string): string => {
+            if (observedAt !== null) {
+                const obsMs = Date.parse(observedAt);
+                const snapMs = Date.parse(`${snapDate}T12:00:00Z`);
+                if (Number.isFinite(obsMs) && Number.isFinite(snapMs) && Math.abs(obsMs - snapMs) <= 36 * 3_600_000) {
+                    return observedAt;
+                }
+            }
+            return `${snapDate}T12:00:00Z`;
+        };
         const currPeriod = currBucket.sourcePeriodKey ?? (boardDesc !== undefined
-            ? computeSourcePeriodKey(currBucket.observedAt ?? `${input.targetDate}T12:00:00Z`, boardDesc.periodKind, boardDesc.resetRule)
+            ? computeSourcePeriodKey(resolvePeriodTs(currBucket.observedAt, input.targetDate), boardDesc.periodKind, boardDesc.resetRule)
             : input.targetDate.slice(0, 7));
         const basePeriod = baseBucket.sourcePeriodKey ?? (boardDesc !== undefined
-            ? computeSourcePeriodKey(baseBucket.observedAt ?? `${input.baselineDate}T12:00:00Z`, boardDesc.periodKind, boardDesc.resetRule)
+            ? computeSourcePeriodKey(resolvePeriodTs(baseBucket.observedAt, input.baselineDate), boardDesc.periodKind, boardDesc.resetRule)
             : input.baselineDate.slice(0, 7));
         const boardResetCrossed = isPeriodicResetMetric && currPeriod !== basePeriod;
         if (boardResetCrossed) anyPeriodResetCrossed = true;

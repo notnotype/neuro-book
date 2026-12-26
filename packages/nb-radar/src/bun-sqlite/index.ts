@@ -736,16 +736,27 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         });
     };
 
-    const computeWorkCadenceInternal = (conn: Database, workUid: string): WorkUpdateCadence => {
-        const rows = conn.query<{readonly snapshot_date: string; readonly observed_at: string; readonly word_count_snap: number | null}, [string]>(`
-            SELECT s.snapshot_date, s.observed_at, MAX(e.word_count_snap) AS word_count_snap
-            FROM radar_slice_entries e
-            JOIN radar_board_slices s ON s.slice_id = e.slice_id
-            WHERE e.work_uid = ? AND s.status = 'active'
-            GROUP BY s.snapshot_date
-            ORDER BY s.snapshot_date DESC
-            LIMIT 8;
-        `).all(workUid).reverse();
+    const computeWorkCadenceInternal = (conn: Database, workUid: string, upToDate?: string): WorkUpdateCadence => {
+        const rows = (upToDate !== undefined
+            ? conn.query<{readonly snapshot_date: string; readonly observed_at: string; readonly word_count_snap: number | null}, [string, string]>(`
+                  SELECT s.snapshot_date, s.observed_at, MAX(e.word_count_snap) AS word_count_snap
+                  FROM radar_slice_entries e
+                  JOIN radar_board_slices s ON s.slice_id = e.slice_id
+                  WHERE e.work_uid = ? AND s.status = 'active' AND s.snapshot_date <= ?
+                  GROUP BY s.snapshot_date
+                  ORDER BY s.snapshot_date DESC
+                  LIMIT 8;
+              `).all(workUid, upToDate)
+            : conn.query<{readonly snapshot_date: string; readonly observed_at: string; readonly word_count_snap: number | null}, [string]>(`
+                  SELECT s.snapshot_date, s.observed_at, MAX(e.word_count_snap) AS word_count_snap
+                  FROM radar_slice_entries e
+                  JOIN radar_board_slices s ON s.slice_id = e.slice_id
+                  WHERE e.work_uid = ? AND s.status = 'active'
+                  GROUP BY s.snapshot_date
+                  ORDER BY s.snapshot_date DESC
+                  LIMIT 8;
+              `).all(workUid)
+        ).reverse();
 
         const validWordPts = rows.filter((r): r is {snapshot_date: string; observed_at: string; word_count_snap: number} =>
             typeof r.word_count_snap === "number" && r.word_count_snap > 0,
@@ -1311,7 +1322,12 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             const timezone = input.timezone ?? payload.timezone ?? "Asia/Shanghai";
             const subGenreKey = payload.subGenreKey ?? "all";
             const coverageKind: BoardCoverageKind = payload.coverageKind ?? "full_board";
-            const sourcePeriodKey = payload.sourcePeriodKey ?? computeSourcePeriodKey(observedAt, board.periodKind, board.resetRule);
+            const obsMs = Date.parse(observedAt);
+            const snapMidMs = Date.parse(`${payload.snapshotDate}T12:00:00Z`);
+            const periodRefTs = Number.isFinite(obsMs) && Number.isFinite(snapMidMs) && Math.abs(obsMs - snapMidMs) <= 36 * 3_600_000
+                ? observedAt
+                : `${payload.snapshotDate}T12:00:00Z`;
+            const sourcePeriodKey = payload.sourcePeriodKey ?? computeSourcePeriodKey(periodRefTs, board.periodKind, board.resetRule);
             const ownerPluginId = input.ownerPluginId ?? "nbook.radar";
             const ownerGeneration = Math.max(1, Math.trunc(input.ownerGeneration ?? 1));
             const qualityStatus = input.qualityStatus ?? "ok";
@@ -1668,18 +1684,61 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     throw new RadarError("work-not-found", `work "${input.workUid}" does not exist`);
                 }
                 const nowIso = new Date().toISOString();
+                const wasStarred = Number(existing.is_starred ?? 0) === 1;
+                const existingBaseline = (existing.watch_baseline_slice_id as string | null) ?? null;
+
+                if (!input.starred) {
+                    conn.query(`
+                        UPDATE radar_works
+                        SET is_starred = 0,
+                            watch_note = NULL,
+                            watch_baseline_slice_id = NULL,
+                            starred_at = NULL
+                        WHERE work_uid = ?;
+                    `).run(input.workUid);
+                    return this.getWork(input.workUid)!;
+                }
+
+                // 区分未传 watchNote（保持原值）与显式传入 null / 空串（清空备注）
+                const resolvedNote = input.watchNote !== undefined
+                    ? (input.watchNote === null || input.watchNote.trim() === "" ? null : input.watchNote.trim())
+                    : ((existing.watch_note as string | null) ?? null);
+
+                // 已加星时后续编辑备注始终保持原有基线切片不变；首次加星仅在传入的候选切片集中绑定真正包含该书的切片
+                let resolvedBaseline: string | null = wasStarred ? existingBaseline : null;
+                if (!wasStarred) {
+                    const candidateIds = [
+                        ...(input.candidateSliceIds ?? []),
+                        ...(input.baselineSliceId ? [input.baselineSliceId] : []),
+                    ].filter((id, idx, arr) => id !== "" && arr.indexOf(id) === idx);
+
+                    if (candidateIds.length > 0) {
+                        const ph = candidateIds.map(() => "?").join(", ");
+                        const matched = conn.query<{readonly slice_id: string}, string[]>(`
+                            SELECT slice_id
+                            FROM radar_slice_entries
+                            WHERE work_uid = ? AND slice_id IN (${ph})
+                            ORDER BY rank_pos ASC, board_id ASC
+                            LIMIT 1;
+                        `).get(input.workUid, ...candidateIds);
+                        if (matched !== null) {
+                            resolvedBaseline = matched.slice_id;
+                        } else if (input.candidateSliceIds === undefined && input.baselineSliceId) {
+                            resolvedBaseline = input.baselineSliceId;
+                        }
+                    }
+                }
+
                 conn.query(`
                     UPDATE radar_works
-                    SET is_starred = ?,
+                    SET is_starred = 1,
                         watch_note = ?,
-                        watch_baseline_slice_id = COALESCE(?, watch_baseline_slice_id),
-                        starred_at = CASE WHEN ? = 1 THEN COALESCE(starred_at, ?) ELSE NULL END
+                        watch_baseline_slice_id = ?,
+                        starred_at = COALESCE(starred_at, ?)
                     WHERE work_uid = ?;
                 `).run(
-                    input.starred ? 1 : 0,
-                    input.starred ? (input.watchNote ?? (existing.watch_note as string | null) ?? null) : null,
-                    input.baselineSliceId ?? null,
-                    input.starred ? 1 : 0,
+                    resolvedNote,
+                    resolvedBaseline,
                     nowIso,
                     input.workUid,
                 );
@@ -1991,29 +2050,120 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             return out;
         },
 
-        readLastKnownMetricsBefore(platform: PlatformId, beforeDate: string, workUids: readonly string[]) {
+        readLastKnownMetricsBefore(platform: PlatformId, beforeDate: string, workUids: readonly string[], scopeByWork) {
             const out = new Map<string, {readonly date: string; readonly value: number}>();
             const conn = ensureReadDb();
             if (conn === null || workUids.length === 0) return out;
             const ph = workUids.map(() => "?").join(", ");
-            const rows = conn.query<{readonly work_uid: string; readonly snapshot_date: string; readonly primary_metric_value: number}, string[]>(`
-                SELECT e.work_uid, s.snapshot_date, e.primary_metric_value
+            const rows = conn.query<{
+                readonly work_uid: string;
+                readonly board_id: string;
+                readonly primary_metric_key: string | null;
+                readonly snapshot_date: string;
+                readonly primary_metric_value: number;
+            }, string[]>(`
+                SELECT e.work_uid, e.board_id, e.primary_metric_key, s.snapshot_date, e.primary_metric_value
                 FROM radar_slice_entries e
                 JOIN radar_board_slices s ON s.slice_id = e.slice_id
                 WHERE s.platform = ? AND s.status = 'active' AND s.snapshot_date < ?
                   AND e.primary_metric_value IS NOT NULL AND e.work_uid IN (${ph})
-                ORDER BY s.snapshot_date DESC;
+                ORDER BY s.snapshot_date DESC, e.rank_pos ASC;
             `).all(platform, beforeDate, ...workUids);
 
             for (const r of rows) {
+                if (out.has(r.work_uid)) continue;
+                const scope = scopeByWork?.get(r.work_uid);
+                if (scope !== undefined) {
+                    if (scope.boardId !== null && r.board_id !== scope.boardId) continue;
+                    if (scope.primaryMetricKey !== null && r.primary_metric_key !== scope.primaryMetricKey) continue;
+                }
+                out.set(r.work_uid, {date: r.snapshot_date, value: r.primary_metric_value});
+            }
+            return out;
+        },
+
+        readLastAppearancesOnOrBefore(platform: PlatformId, onOrBeforeDate: string, workUids: readonly string[], boardId?: string | null) {
+            const out = new Map<string, {
+                readonly snapshotDate: string;
+                readonly boardId: string;
+                readonly rankPos: number;
+                readonly primaryMetricKey: string | null;
+                readonly primaryMetricValue: number | null;
+            }>();
+            const conn = ensureReadDb();
+            if (conn === null || workUids.length === 0) return out;
+            const ph = workUids.map(() => "?").join(", ");
+            const singleBoard = boardId !== undefined && boardId !== null && boardId !== "__merged__" ? boardId : null;
+            const boardClause = singleBoard !== null ? "AND e.board_id = ?" : "";
+            const args = singleBoard !== null
+                ? [platform, onOrBeforeDate, singleBoard, ...workUids]
+                : [platform, onOrBeforeDate, ...workUids];
+
+            const rows = conn.query<{
+                readonly work_uid: string;
+                readonly snapshot_date: string;
+                readonly board_id: string;
+                readonly rank_pos: number;
+                readonly primary_metric_key: string | null;
+                readonly primary_metric_value: number | null;
+            }, string[]>(`
+                SELECT e.work_uid, s.snapshot_date, e.board_id, e.rank_pos, e.primary_metric_key, e.primary_metric_value
+                FROM radar_slice_entries e
+                JOIN radar_board_slices s ON s.slice_id = e.slice_id
+                WHERE s.platform = ? AND s.status = 'active' AND s.snapshot_date <= ? ${boardClause}
+                  AND e.work_uid IN (${ph})
+                ORDER BY s.snapshot_date DESC, e.rank_pos ASC;
+            `).all(...args);
+
+            for (const r of rows) {
                 if (!out.has(r.work_uid)) {
-                    out.set(r.work_uid, {date: r.snapshot_date, value: r.primary_metric_value});
+                    out.set(r.work_uid, {
+                        snapshotDate: r.snapshot_date,
+                        boardId: r.board_id,
+                        rankPos: r.rank_pos,
+                        primaryMetricKey: r.primary_metric_key,
+                        primaryMetricValue: typeof r.primary_metric_value === "number" ? r.primary_metric_value : null,
+                    });
                 }
             }
             return out;
         },
 
-        readWorkSparklines(workUids, boardId, upToDate, windowDays) {
+        listBoardLatestSliceSummaries(platform: PlatformId) {
+            const conn = ensureReadDb();
+            if (conn === null) return [];
+            const rows = conn.query<{
+                readonly board_id: string;
+                readonly snapshot_date: string;
+                readonly observed_at: string;
+                readonly mode_used: string;
+            }, [string]>(`
+                SELECT board_id, snapshot_date, observed_at, mode_used
+                FROM radar_board_slices
+                WHERE platform = ? AND status = 'active'
+                ORDER BY board_id ASC, snapshot_date DESC, observed_at DESC;
+            `).all(platform);
+
+            const byBoard = new Map<string, {
+                readonly boardId: string;
+                readonly latestSnapshotDate: string | null;
+                readonly latestObservedAt: string | null;
+                readonly latestModeUsed: AcquisitionMode | null;
+            }>();
+            for (const r of rows) {
+                if (!byBoard.has(r.board_id)) {
+                    byBoard.set(r.board_id, {
+                        boardId: r.board_id,
+                        latestSnapshotDate: r.snapshot_date,
+                        latestObservedAt: r.observed_at,
+                        latestModeUsed: r.mode_used as AcquisitionMode,
+                    });
+                }
+            }
+            return [...byBoard.values()];
+        },
+
+        readWorkSparklines(workUids, boardId, upToDate, windowDays, sparkOptions) {
             const out = new Map<string, readonly {readonly date: string; readonly rankPos: number | null; readonly metricValue: number | null}[]>();
             const conn = ensureReadDb();
             if (conn === null || workUids.length === 0) return out;
@@ -2022,42 +2172,76 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 ? new Date(epoch - Math.max(1, windowDays) * 86_400_000).toISOString().slice(0, 10)
                 : "0000-01-01";
             const ph = workUids.map(() => "?").join(", ");
-            const boardClause = boardId !== null && boardId !== "__merged__" ? "AND e.board_id = ?" : "";
-            const args = boardId !== null && boardId !== "__merged__"
-                ? [minDate, upToDate, boardId, ...workUids]
+            const singleBoard = boardId !== null && boardId !== "__merged__" ? boardId : null;
+            const boardClause = singleBoard !== null ? "AND e.board_id = ?" : "";
+            const args = singleBoard !== null
+                ? [minDate, upToDate, singleBoard, ...workUids]
                 : [minDate, upToDate, ...workUids];
 
             const rows = conn.query<{
                 readonly work_uid: string;
+                readonly board_id: string;
+                readonly primary_metric_key: string | null;
                 readonly snapshot_date: string;
-                readonly best_rank: number;
-                readonly max_metric: number | null;
+                readonly rank_pos: number;
+                readonly primary_metric_value: number | null;
             }, string[]>(`
-                SELECT e.work_uid, s.snapshot_date, MIN(e.rank_pos) AS best_rank, MAX(e.primary_metric_value) AS max_metric
+                SELECT e.work_uid, e.board_id, e.primary_metric_key, s.snapshot_date, e.rank_pos, e.primary_metric_value
                 FROM radar_slice_entries e
                 JOIN radar_board_slices s ON s.slice_id = e.slice_id
                 WHERE s.status = 'active' AND s.snapshot_date >= ? AND s.snapshot_date <= ? ${boardClause}
                   AND e.work_uid IN (${ph})
-                GROUP BY e.work_uid, s.snapshot_date
-                ORDER BY s.snapshot_date ASC;
+                ORDER BY s.snapshot_date ASC, e.rank_pos ASC;
             `).all(...args);
 
+            const perWorkPerDate = new Map<string, Map<string, {rankPos: number; metricValue: number | null}>>();
             for (const r of rows) {
-                let arr = out.get(r.work_uid) as {date: string; rankPos: number | null; metricValue: number | null}[] | undefined;
-                if (arr === undefined) {
-                    arr = [];
-                    out.set(r.work_uid, arr);
+                const scope = sparkOptions?.primaryMetricByWork?.get(r.work_uid);
+                if (singleBoard === null && scope !== undefined) {
+                    if (scope.boardId !== null && r.board_id !== scope.boardId) continue;
+                    if (scope.primaryMetricKey !== null && r.primary_metric_key !== scope.primaryMetricKey) continue;
                 }
-                arr.push({
-                    date: r.snapshot_date,
-                    rankPos: r.best_rank,
-                    metricValue: typeof r.max_metric === "number" ? r.max_metric : null,
-                });
+                let byDate = perWorkPerDate.get(r.work_uid);
+                if (byDate === undefined) {
+                    byDate = new Map();
+                    perWorkPerDate.set(r.work_uid, byDate);
+                }
+                const val = typeof r.primary_metric_value === "number" ? r.primary_metric_value : null;
+                const existing = byDate.get(r.snapshot_date);
+                if (existing === undefined) {
+                    byDate.set(r.snapshot_date, {rankPos: r.rank_pos, metricValue: val});
+                } else {
+                    if (r.rank_pos < existing.rankPos) existing.rankPos = r.rank_pos;
+                    if (val !== null && (existing.metricValue === null || val > existing.metricValue)) {
+                        existing.metricValue = val;
+                    }
+                }
+            }
+
+            for (const [uid, byDate] of perWorkPerDate.entries()) {
+                const pts = [...byDate.entries()]
+                    .sort((a, b) => a[0].localeCompare(b[0]))
+                    .map(([date, pt]) => ({
+                        date,
+                        rankPos: pt.rankPos,
+                        metricValue: pt.metricValue,
+                    }));
+                out.set(uid, pts);
             }
             return out;
         },
 
-        readWorkTimeline(workUid: string, rawOptions?: number | {readonly days?: number; readonly includeReviews?: boolean; readonly compareWorkUids?: readonly string[]}): WorkTimelineReport {
+        readWorkTimeline(
+            workUid: string,
+            rawOptions?: number | {
+                readonly days?: number;
+                readonly upToDate?: string;
+                readonly boardId?: string | null;
+                readonly lockedSliceIds?: readonly string[];
+                readonly includeReviews?: boolean;
+                readonly compareWorkUids?: readonly string[];
+            },
+        ): WorkTimelineReport {
             const opts = typeof rawOptions === "number" ? {days: rawOptions} : (rawOptions ?? {});
             const days = opts.days ?? 30;
             const conn = ensureReadDb();
@@ -2069,43 +2253,105 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 throw new RadarError("work-not-found", `work "${workUid}" does not exist in radar_works`);
             }
             const decl = this.getPlatformDeclaration(work.platform);
+            const singleBoard = opts.boardId !== undefined && opts.boardId !== null && opts.boardId !== "__merged__"
+                ? opts.boardId
+                : null;
+            const upToDate = opts.upToDate;
+            let minDate: string | null = null;
+            if (upToDate !== undefined) {
+                const epoch = Date.parse(`${upToDate}T00:00:00Z`);
+                if (!Number.isNaN(epoch)) {
+                    minDate = new Date(epoch - Math.max(1, days) * 86_400_000).toISOString().slice(0, 10);
+                }
+            }
+            const lockedSliceIds = (opts.lockedSliceIds ?? []).filter((id) => id !== "");
 
-            const queryPointsFor = (targetUid: string): WorkTimelinePoint[] => {
-                const rows = conn.query<Record<string, unknown>, [string, number]>(`
+            const mapRowToPoint = (r: Record<string, unknown>, fallbackWordCount: number | null): WorkTimelinePoint => {
+                const primaryMetricValue = typeof r.primary_metric_value === "number" ? r.primary_metric_value : null;
+                const wordCount = typeof r.word_count_snap === "number" ? r.word_count_snap : fallbackWordCount;
+                return {
+                    snapshotDate: String(r.snapshot_date),
+                    observedAt: String(r.observed_at),
+                    sliceId: String(r.slice_id),
+                    boardId: String(r.board_id),
+                    subGenreKey: String(r.sub_genre_key),
+                    rankPos: Number(r.rank_pos),
+                    coveredDepth: Number(r.covered_depth ?? 0),
+                    missingReason: null,
+                    wordCount,
+                    primaryMetricKey: (r.primary_metric_key as string | null) ?? null,
+                    primaryMetricValue,
+                    heatPer10kWords: computeHeatPer10kWords(primaryMetricValue, wordCount),
+                    extraMetrics: parseJsonSafe<ExtraMetricsMap>(r.metrics_json as string, {}),
+                };
+            };
+
+            const queryPointsFor = (targetUid: string, fallbackWordCount: number | null): WorkTimelinePoint[] => {
+                const whereParts = ["e.work_uid = ?", "s.status = 'active'"];
+                const sqlArgs: Array<string | number> = [targetUid];
+                if (minDate !== null) {
+                    whereParts.push("s.snapshot_date >= ?");
+                    sqlArgs.push(minDate);
+                }
+                if (upToDate !== undefined) {
+                    whereParts.push("s.snapshot_date <= ?");
+                    sqlArgs.push(upToDate);
+                }
+                if (singleBoard !== null) {
+                    whereParts.push("e.board_id = ?");
+                    sqlArgs.push(singleBoard);
+                }
+                sqlArgs.push(Math.max(1, days) * 10);
+
+                const rows = conn.query<Record<string, unknown>, Array<string | number>>(`
                     SELECT
                         s.snapshot_date, s.observed_at, s.slice_id, s.covered_depth,
                         e.board_id, e.sub_genre_key, e.rank_pos, e.word_count_snap,
                         e.primary_metric_key, e.primary_metric_value, e.metrics_json
                     FROM radar_slice_entries e
                     JOIN radar_board_slices s ON s.slice_id = e.slice_id
-                    WHERE e.work_uid = ? AND s.status = 'active'
+                    WHERE ${whereParts.join(" AND ")}
                     ORDER BY s.snapshot_date DESC, e.board_id ASC
                     LIMIT ?;
-                `).all(targetUid, Math.max(1, days) * 10);
+                `).all(...sqlArgs);
 
-                return rows.reverse().map((r) => {
-                    const primaryMetricValue = typeof r.primary_metric_value === "number" ? r.primary_metric_value : null;
-                    const wordCount = typeof r.word_count_snap === "number" ? r.word_count_snap : work.wordCount;
-                    return {
-                        snapshotDate: String(r.snapshot_date),
-                        observedAt: String(r.observed_at),
-                        sliceId: String(r.slice_id),
-                        boardId: String(r.board_id),
-                        subGenreKey: String(r.sub_genre_key),
-                        rankPos: Number(r.rank_pos),
-                        coveredDepth: Number(r.covered_depth ?? 0),
-                        missingReason: null,
-                        wordCount,
-                        primaryMetricKey: (r.primary_metric_key as string | null) ?? null,
-                        primaryMetricValue,
-                        heatPer10kWords: computeHeatPer10kWords(primaryMetricValue, wordCount),
-                        extraMetrics: parseJsonSafe<ExtraMetricsMap>(r.metrics_json as string, {}),
-                    };
-                });
+                let pts = rows.reverse().map((r) => mapRowToPoint(r, fallbackWordCount));
+
+                // 当看板锁定了特定历史/重采前/手动节选 sliceIds 时，末端日期严格取锁定切片记录，防止同日后台重采使曲线末端与表行不一致
+                if (lockedSliceIds.length > 0 && upToDate !== undefined) {
+                    const ph = lockedSliceIds.map(() => "?").join(", ");
+                    const lockedArgs: string[] = [targetUid, ...lockedSliceIds];
+                    const lockedBoardClause = singleBoard !== null ? "AND e.board_id = ?" : "";
+                    if (singleBoard !== null) lockedArgs.push(singleBoard);
+
+                    const lockedRows = conn.query<Record<string, unknown>, string[]>(`
+                        SELECT
+                            s.snapshot_date, s.observed_at, s.slice_id, s.covered_depth,
+                            e.board_id, e.sub_genre_key, e.rank_pos, e.word_count_snap,
+                            e.primary_metric_key, e.primary_metric_value, e.metrics_json
+                        FROM radar_slice_entries e
+                        JOIN radar_board_slices s ON s.slice_id = e.slice_id
+                        WHERE e.work_uid = ? AND s.slice_id IN (${ph}) ${lockedBoardClause}
+                        ORDER BY s.snapshot_date ASC, e.board_id ASC;
+                    `).all(...lockedArgs);
+
+                    const lockedDates = new Set(lockedRows.map((r) => String(r.snapshot_date)));
+                    if (lockedDates.size > 0) {
+                        pts = [
+                            ...pts.filter((p) => !lockedDates.has(p.snapshotDate)),
+                            ...lockedRows.map((r) => mapRowToPoint(r, fallbackWordCount)),
+                        ].sort((a, b) => a.snapshotDate.localeCompare(b.snapshotDate) || a.boardId.localeCompare(b.boardId));
+                    } else {
+                        // 锁定切片为当日该榜正式快照而此书未在锁定切片中时，剔除同日后来新切片产生的不一致末端点
+                        pts = pts.filter((p) => p.snapshotDate !== upToDate);
+                    }
+                }
+
+                return pts;
             };
 
-            const points = queryPointsFor(workUid);
-            const cadence = computeWorkCadenceInternal(conn, workUid);
+            const points = queryPointsFor(workUid, work.wordCount);
+            const cadence = computeWorkCadenceInternal(conn, workUid, upToDate);
             const reviews = opts.includeReviews === true ? readBookReviewSummaryInternal(conn, workUid) : undefined;
 
             const compareWorks = (opts.compareWorkUids ?? []).slice(0, 3).map((cmpUid) => {
@@ -2122,7 +2368,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 return {
                     workUid: cmpWork.workUid,
                     title: cmpWork.title,
-                    points: queryPointsFor(cmpWork.workUid),
+                    points: queryPointsFor(cmpWork.workUid, cmpWork.wordCount),
                 };
             });
 
@@ -2817,16 +3063,29 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             );
         },
 
-        readHotParagraphs(workUid: string, rawOptions?: number | {readonly topK?: number; readonly startChapter?: number; readonly endChapter?: number; readonly enforceModelBudget?: boolean}): readonly HotParagraphItem[] {
+        readHotParagraphs(
+            workUid: string,
+            rawOptions?: number | {
+                readonly topK?: number;
+                readonly startChapter?: number;
+                readonly endChapter?: number;
+                readonly enforceModelBudget?: boolean;
+                readonly requirePositiveComments?: boolean;
+            },
+        ): readonly HotParagraphItem[] {
             const opts = typeof rawOptions === "number" ? {topK: rawOptions} : (rawOptions ?? {});
             const topK = Math.min(10, Math.max(1, opts.topK ?? 10));
             const enforceModelBudget = opts.enforceModelBudget === true;
+            const requirePositiveComments = opts.requirePositiveComments === true;
 
             const conn = ensureReadDb();
             if (conn === null) return [];
 
             const startCh = opts.startChapter ?? 1;
             const endCh = opts.endChapter ?? 999_999;
+            const positiveCommentClause = requirePositiveComments
+                ? "AND s.comment_count IS NOT NULL AND s.comment_count > 0"
+                : "";
 
             const rows = conn.query<Record<string, unknown>, [string, number, number, number]>(`
                 SELECT
@@ -2839,7 +3098,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 JOIN radar_chapters c ON c.work_uid = p.work_uid AND c.chapter_id = p.chapter_id
                 LEFT JOIN radar_paragraph_comment_stats s
                     ON s.work_uid = p.work_uid AND s.chapter_id = p.chapter_id AND s.para_index = p.para_index
-                WHERE p.work_uid = ? AND c.body_text IS NOT NULL AND c.chapter_index >= ? AND c.chapter_index <= ?
+                WHERE p.work_uid = ? AND c.body_text IS NOT NULL AND c.chapter_index >= ? AND c.chapter_index <= ? ${positiveCommentClause}
                 ORDER BY
                     CASE WHEN p.is_short_or_tail_meme = 0 THEN 0 ELSE 1 END ASC,
                     COALESCE(s.chapter_mean_ratio, 0) DESC,
@@ -2942,18 +3201,27 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     nextText = tryEmitParagraphText(chapterId, chapterCharCount, paraIndex + 1, Number(nextRow.para_char_len), rawNext, modelAllowed);
                 }
 
-                // 自动配对同章同长度档普通段 / 真零段作对照（radar.analytics 输出 7、radar.dashboard-ui 输出 8）
+                // 自动配对同章同长度档普通段 / 真零段作对照（radar.analytics 输出 7、radar.dashboard-ui 输出 8）：
+                // 严格排除峰值段自身，并要求长度处于同一量级档；无合格候选时如实返回 null，绝不把峰值段冒充普通对照段。
                 const peakComments = Number(r.comment_count ?? 0);
                 const chapterParas = allChapterParasQuery.all(workUid, chapterId);
-                const candidateControls = chapterParas.filter((cp) => {
+                const maxAllowedLenDiff = Math.max(40, Math.round(Math.max(paraCharLen, 1) * 0.75));
+                const isLowCommentControl = (cp: Record<string, unknown>, minIndexDistance: number): boolean => {
                     const idx = Number(cp.para_index);
                     const cCount = Number(cp.comment_count ?? 0);
+                    const cLen = Number(cp.para_char_len);
                     return (
-                        Math.abs(idx - paraIndex) > 1 &&
+                        idx !== paraIndex &&
+                        Math.abs(idx - paraIndex) >= minIndexDistance &&
                         Number(cp.is_short_or_tail_meme ?? 0) === 0 &&
+                        Math.abs(cLen - paraCharLen) <= maxAllowedLenDiff &&
                         (cCount <= 1 || (peakComments >= 4 && cCount <= Math.floor(peakComments * 0.25)))
                     );
-                });
+                };
+                let candidateControls = chapterParas.filter((cp) => isLowCommentControl(cp, 2));
+                if (candidateControls.length === 0) {
+                    candidateControls = chapterParas.filter((cp) => isLowCommentControl(cp, 1));
+                }
                 const controlRow = candidateControls.sort(
                     (a, b) =>
                         Number(a.comment_count ?? 0) - Number(b.comment_count ?? 0) ||

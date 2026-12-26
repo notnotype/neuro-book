@@ -25,6 +25,7 @@ import {
 import type {CdpBrowserManager, CdpCaptchaWaitEvent} from "./cdp/client";
 import {
     buildDeclarationLiteralSnapshot,
+    computeSourcePeriodKey,
     isRadarFetchSuccess,
     isValidPlatformId,
     mapPlatformCategoryToGenesis,
@@ -34,6 +35,7 @@ import {
     toSourceDeclaration,
 } from "./contracts";
 import type {
+    AcquisitionMode,
     BoardKind,
     BoardSlice,
     BoardWorkRowView,
@@ -47,6 +49,8 @@ import type {
     ChapterSamplingPreview,
     ChapterTocItem,
     CleanupPreviewResponse,
+    ControlParagraphSnippet,
+    DashboardBoardSliceStatusItem,
     DashboardFactHeadline,
     DashboardOverviewQuery,
     DashboardOverviewResponse,
@@ -1173,6 +1177,7 @@ export class RadarCoordinator {
             },
         );
 
+        this.syncAllRegistrationsToStore();
         let decl = this.store.getPlatformDeclaration(payload.platform);
         const metricKey = payload.entries[0]?.primaryMetricKey ?? null;
         if (decl === null) {
@@ -1349,6 +1354,7 @@ export class RadarCoordinator {
 
         const requestedNarrativeCount = Math.min(MAX_CHAPTER_RANGE_PER_CALL, Math.max(1, options.requestedNarrativeCount ?? 3));
         let storedToc = this.store.listWorkToc(work.workUid);
+        let tocFetchError: string | null = null;
 
         if (storedToc.length === 0 && options.allowFetchToc === true) {
             const provider = this.registry.require(work.platform);
@@ -1358,9 +1364,17 @@ export class RadarCoordinator {
                 if (isRadarFetchSuccess(tocOut)) {
                     this.store.saveTocItems(work.workUid, tocOut.data, new Date(this.clock.now()).toISOString());
                     storedToc = this.store.listWorkToc(work.workUid);
+                } else {
+                    tocFetchError = tocOut.message || (tocOut.code ?? "fetch-toc-failed");
                 }
+            } else {
+                tocFetchError = "platform-toc-unsupported";
             }
         }
+
+        const alreadySampledChapterIds = storedToc
+            .filter((ch) => ch.visibility.body.status === "complete")
+            .map((ch) => ch.chapterId);
 
         const lockedGapChapters: Array<{chapterId: string; chapterIndex: number; chapterTitle: string}> = [];
         const skippedAuthorNoteChapters: Array<{chapterId: string; chapterIndex: number; chapterTitle: string}> = [];
@@ -1382,9 +1396,12 @@ export class RadarCoordinator {
                 continue;
             }
 
+            const isAlreadyComplete = ch.visibility.body.status === "complete";
             const isLockedOrUnauthorizedVip =
-                (ch.isVip && options.includeVip !== true) ||
-                ch.visibility.body.reasonCode === "auth-required";
+                !isAlreadyComplete && (
+                    (ch.isVip && options.includeVip !== true) ||
+                    (ch.visibility.body.reasonCode === "auth-required" && options.includeVip !== true)
+                );
             if (isLockedOrUnauthorizedVip) {
                 lockedGapChapters.push({
                     chapterId: ch.chapterId,
@@ -1411,6 +1428,8 @@ export class RadarCoordinator {
             workUid: work.workUid,
             requestedNarrativeCount,
             hasLockedGap: lockedGapChapters.length > 0,
+            tocFetchError,
+            alreadySampledChapterIds,
             lockedGapChapters,
             skippedAuthorNoteChapters,
             plannedChapters,
@@ -2118,9 +2137,54 @@ export class RadarCoordinator {
         }
 
         const availableDates = [...this.store.listAvailableSnapshotDates(query.platform)];
-        const targetDate = query.snapshotDate ?? (availableDates[0] ?? null);
         const watchlistCount = this.store.listStarredWorks(query.platform).length;
         const savedFilters = [...this.store.listSavedFilters(query.platform)];
+        const latestBoardSummaries = this.store.listBoardLatestSliceSummaries?.(query.platform) ?? [];
+        const latestSummaryByBoard = new Map(latestBoardSummaries.map((s) => [s.boardId, s]));
+
+        let activeSlices: readonly BoardSlice[] = [];
+        let targetDate: string | null = null;
+
+        if (query.explicitSliceIds !== undefined && query.explicitSliceIds.length > 0) {
+            const found = this.store.getSlicesByIds(query.explicitSliceIds);
+            if (found.missingSliceIds.length > 0) {
+                throw new RadarError(
+                    "slice-expired",
+                    `requested sliceIds have expired or been cleaned up: ${found.missingSliceIds.join(", ")}`,
+                );
+            }
+            activeSlices = found.slices.filter((s) => s.platform === query.platform);
+            targetDate = activeSlices[0]?.snapshotDate ?? query.snapshotDate ?? (availableDates[0] ?? null);
+        } else {
+            targetDate = query.snapshotDate ?? (availableDates[0] ?? null);
+            if (targetDate !== null) {
+                activeSlices = this.store.listActiveSlices({
+                    platform: query.platform,
+                    snapshotDate: targetDate,
+                    ...(isMergedOverview ? {} : {boardId: boardScope}),
+                    ...(genderChannel !== "mixed" ? {genderChannel} : {}),
+                });
+            }
+        }
+
+        const buildBoardSliceStatus = (currentSlices: readonly BoardSlice[]): DashboardBoardSliceStatusItem[] => {
+            const currByBoard = new Map<string, BoardSlice>();
+            for (const cs of currentSlices) {
+                if (!currByBoard.has(cs.boardId)) currByBoard.set(cs.boardId, cs);
+            }
+            return declInfo!.declaration.boards.map((b) => {
+                const latest = latestSummaryByBoard.get(b.boardId);
+                const curr = currByBoard.get(b.boardId);
+                return {
+                    boardId: b.boardId,
+                    latestSnapshotDate: latest?.latestSnapshotDate ?? null,
+                    latestObservedAt: latest?.latestObservedAt ?? null,
+                    latestModeUsed: latest?.latestModeUsed ?? null,
+                    inCurrentView: curr !== undefined,
+                    currentSliceMode: curr?.modeUsed ?? null,
+                };
+            });
+        };
 
         if (targetDate === null) {
             const noSliceResp: DashboardOverviewResponse = {
@@ -2135,9 +2199,12 @@ export class RadarCoordinator {
                     snapshotDate: null,
                     observedAt: null,
                     sliceIds: [],
+                    sliceModes: [],
+                    hasExcerptSlice: false,
                     compareDays,
                     actualCompareDate: null,
                 },
+                boardSliceStatus: buildBoardSliceStatus([]),
                 literalSnapshot: declInfo.literalSnapshot,
                 boards: [...declInfo.declaration.boards],
                 metrics: [...declInfo.declaration.metrics],
@@ -2160,13 +2227,9 @@ export class RadarCoordinator {
             return assertUnderRpcFrameLimit(noSliceResp, "queryDashboardOverview");
         }
 
-        const activeSlices = this.store.listActiveSlices({
-            platform: query.platform,
-            snapshotDate: targetDate,
-            ...(isMergedOverview ? {} : {boardId: boardScope}),
-            ...(genderChannel !== "mixed" ? {genderChannel} : {}),
-        });
         const sliceIds = activeSlices.map((s) => s.sliceId);
+        const sliceModes = [...new Set(activeSlices.map((s) => s.modeUsed))];
+        const hasExcerptSlice = activeSlices.some((s) => s.status === "excerpt_only");
         const actualCompareDate = this.store.getBaselineSnapshotDate(query.platform, targetDate, compareDays);
 
         let overviewReport: PlatformOverviewReport | null = null;
@@ -2187,9 +2250,31 @@ export class RadarCoordinator {
             .filter((b) => !coveredBoardIds.has(b.boardId))
             .map((b) => declInfo!.literalSnapshot.boardLabels[b.boardId] ?? resolveRadarTextLiteral(b.displayName));
 
-        const comparableWorkCount = overviewReport !== null
-            ? overviewReport.genres.reduce((sum, g) => sum + g.matchedCount, 0)
-            : 0;
+        const sliceEntries = sliceIds.length > 0 ? this.store.readEntriesForSlices(sliceIds) : [];
+        const baselineSlices = actualCompareDate !== null
+            ? this.store.listActiveSlices({
+                  platform: query.platform,
+                  snapshotDate: actualCompareDate,
+                  ...(isMergedOverview ? {} : {boardId: boardScope}),
+                  ...(genderChannel !== "mixed" ? {genderChannel} : {}),
+              })
+            : [];
+        const baselineEntries = baselineSlices.length > 0
+            ? this.store.readEntriesForSlices(baselineSlices.map((s) => s.sliceId))
+            : [];
+
+        const boardById = new Map(declInfo.declaration.boards.map((b) => [b.boardId, b]));
+        const metricByKey = new Map(declInfo.declaration.metrics.map((m) => [m.key, m]));
+        const comparisonEval = this.evaluateSameBoardComparisons({
+            targetDate,
+            baselineDate: actualCompareDate,
+            sliceEntries,
+            baselineEntries,
+            boardById,
+            metricByKey,
+        });
+
+        const uniqueSliceWorkUids = new Set(sliceEntries.map((e) => e.work.workUid));
         const observedAt = activeSlices.reduce<string | null>(
             (latest, s) => (latest === null || s.observedAt > latest ? s.observedAt : latest),
             null,
@@ -2198,8 +2283,8 @@ export class RadarCoordinator {
         const headline: DashboardFactHeadline = {
             observedAt,
             coveredBoardCount: coveredBoardIds.size,
-            uniqueWorkCount: overviewReport?.totalUniqueWorks ?? 0,
-            comparableWorkCount,
+            uniqueWorkCount: uniqueSliceWorkUids.size,
+            comparableWorkCount: comparisonEval.comparableWorkUids.size,
             newEntryCount: overviewReport?.trends.entered.length ?? 0,
             uncollectedBoardLabels,
         };
@@ -2212,17 +2297,23 @@ export class RadarCoordinator {
             snapshotDate: targetDate,
             observedAt,
             sliceIds,
+            sliceModes,
+            hasExcerptSlice,
             compareDays,
             actualCompareDate,
         };
 
-        const genreDailySeries = this.computeGenreDailyTrendSeries(
-            query.platform,
-            availableDates,
-            targetDate,
-            Math.max(7, compareDays),
-            isMergedOverview ? undefined : boardScope,
-        );
+        const genreDailySeries = this.computeGenreDailyTrendSeries({
+            platform: query.platform,
+            availableDatesDesc: availableDates,
+            upToDate: targetDate,
+            maxDays: Math.max(7, compareDays),
+            boardId: isMergedOverview ? undefined : boardScope,
+            genderChannel,
+            lockedEntriesForUpToDate: sliceIds.length > 0 ? sliceEntries : undefined,
+            targetMetricKey: overviewReport?.primaryMetric?.key ?? declInfo.declaration.primaryHeatMetric,
+            boardById,
+        });
 
         return assertUnderRpcFrameLimit(
             {
@@ -2230,6 +2321,7 @@ export class RadarCoordinator {
                 platforms,
                 availableDates,
                 sliceContext,
+                boardSliceStatus: buildBoardSliceStatus(activeSlices),
                 literalSnapshot: declInfo.literalSnapshot,
                 boards: [...declInfo.declaration.boards],
                 metrics: [...declInfo.declaration.metrics],
@@ -2244,29 +2336,328 @@ export class RadarCoordinator {
         );
     }
 
-    private computeGenreDailyTrendSeries(
-        platform: PlatformId,
-        availableDatesDesc: readonly string[],
-        upToDate: string,
-        maxDays: number,
-        boardId?: string,
-    ): readonly GenreDailyTrendSeries[] {
-        const selectedDates = availableDatesDesc
-            .filter((d) => d <= upToDate)
-            .slice(0, Math.min(30, maxDays))
+    private selectDeclarativeDefaultMetricKeys(metricDescriptors: readonly MetricDescriptor[]): readonly string[] {
+        const nonDerived = metricDescriptors.filter((m) => m.derivedRatio === undefined);
+        const derived = metricDescriptors.filter((m) => m.derivedRatio !== undefined);
+
+        const chosenCore: string[] = [];
+        for (const m of nonDerived) {
+            if (m.primary === true && !chosenCore.includes(m.key)) {
+                chosenCore.push(m.key);
+                if (chosenCore.length >= 2) break;
+            }
+        }
+        if (chosenCore.length < 2) {
+            for (const m of nonDerived) {
+                if (chosenCore.includes(m.key)) continue;
+                // 优先选取支持分位数/中位数聚合的量度或非数值分级指标，避免把纯差值辅助字段挤占核心两列
+                if (m.allowedOps?.includes("median") === true || m.valueKind !== "number") {
+                    chosenCore.push(m.key);
+                    if (chosenCore.length >= 2) break;
+                }
+            }
+        }
+        if (chosenCore.length === 0 && nonDerived[0] !== undefined) {
+            chosenCore.push(nonDerived[0].key);
+        }
+
+        return [
+            ...chosenCore.slice(0, 2),
+            ...derived.slice(0, 1).map((m) => m.key),
+        ];
+    }
+
+    private evaluateSameBoardComparisons(input: {
+        readonly targetDate: string;
+        readonly baselineDate: string | null;
+        readonly sliceEntries: readonly NormalizedRankEntry[];
+        readonly baselineEntries: readonly NormalizedRankEntry[];
+        readonly boardById: ReadonlyMap<string, RadarBoardDescriptor>;
+        readonly metricByKey: ReadonlyMap<string, MetricDescriptor>;
+    }): {
+        readonly comparableWorkUids: Set<string>;
+        readonly baselineByBoardKeyAndWork: Map<string, NormalizedRankEntry>;
+        readonly resetKindByBoardKey: Map<string, "monthly" | "weekly" | null>;
+    } {
+        const comparableWorkUids = new Set<string>();
+        const baselineByBoardKeyAndWork = new Map<string, NormalizedRankEntry>();
+        const resetKindByBoardKey = new Map<string, "monthly" | "weekly" | null>();
+
+        if (input.baselineDate === null || input.baselineDate === input.targetDate || input.baselineEntries.length === 0) {
+            return {comparableWorkUids, baselineByBoardKeyAndWork, resetKindByBoardKey};
+        }
+
+        interface SubBoardBucket {
+            readonly boardId: string;
+            maxDepth: number;
+            observedAt: string | null;
+            sourcePeriodKey: string | null;
+            hasAnyFiniteMetric: boolean;
+            readonly byWork: Map<string, NormalizedRankEntry>;
+        }
+
+        const buildBuckets = (entries: readonly NormalizedRankEntry[]): Map<string, SubBoardBucket> => {
+            const map = new Map<string, SubBoardBucket>();
+            for (const e of entries) {
+                const key = `${e.boardId}::${e.subGenreKey}`;
+                const bDesc = input.boardById.get(e.boardId);
+                const depth = Math.max(e.rankPos, e.coveredDepth ?? 0, bDesc?.plannedDepth ?? 0);
+                let bucket = map.get(key);
+                if (bucket === undefined) {
+                    bucket = {
+                        boardId: e.boardId,
+                        maxDepth: depth,
+                        observedAt: e.observedAt ?? null,
+                        sourcePeriodKey: e.sourcePeriodKey ?? null,
+                        hasAnyFiniteMetric: typeof e.primaryMetricValue === "number" && Number.isFinite(e.primaryMetricValue),
+                        byWork: new Map(),
+                    };
+                    map.set(key, bucket);
+                } else {
+                    if (depth > bucket.maxDepth) bucket.maxDepth = depth;
+                    if (e.observedAt && (bucket.observedAt === null || e.observedAt > bucket.observedAt)) {
+                        bucket.observedAt = e.observedAt;
+                    }
+                    if (bucket.sourcePeriodKey === null && e.sourcePeriodKey) {
+                        bucket.sourcePeriodKey = e.sourcePeriodKey;
+                    }
+                    if (typeof e.primaryMetricValue === "number" && Number.isFinite(e.primaryMetricValue)) {
+                        bucket.hasAnyFiniteMetric = true;
+                    }
+                }
+                const prev = bucket.byWork.get(e.work.workUid);
+                if (prev === undefined || e.rankPos < prev.rankPos) {
+                    bucket.byWork.set(e.work.workUid, e);
+                }
+            }
+            return map;
+        };
+
+        const currBuckets = buildBuckets(input.sliceEntries);
+        const baseBuckets = buildBuckets(input.baselineEntries);
+
+        for (const [bKey, baseB] of baseBuckets.entries()) {
+            for (const [uid, be] of baseB.byWork.entries()) {
+                baselineByBoardKeyAndWork.set(`${bKey}::${uid}`, be);
+            }
+        }
+
+        for (const [bKey, currB] of currBuckets.entries()) {
+            const baseB = baseBuckets.get(bKey);
+            const boardDesc = input.boardById.get(currB.boardId);
+            const metricKey = boardDesc?.primaryMetricKey ?? null;
+            const mDesc = metricKey !== null ? input.metricByKey.get(metricKey) : undefined;
+
+            const isWeekly = boardDesc?.periodKind === "weekly_reset" || mDesc?.temporalKind === "periodic_weekly";
+            const isMonthly = boardDesc?.periodKind === "monthly_reset" || mDesc?.temporalKind === "periodic_monthly";
+
+            let resetKind: "monthly" | "weekly" | null = null;
+            if ((isWeekly || isMonthly) && baseB !== undefined) {
+                const resolvePeriodTs = (observedAt: string | null, snapDate: string): string => {
+                    if (observedAt !== null) {
+                        const obsMs = Date.parse(observedAt);
+                        const snapMs = Date.parse(`${snapDate}T12:00:00Z`);
+                        if (Number.isFinite(obsMs) && Number.isFinite(snapMs) && Math.abs(obsMs - snapMs) <= 36 * 3_600_000) {
+                            return observedAt;
+                        }
+                    }
+                    return `${snapDate}T12:00:00Z`;
+                };
+                const pKind = boardDesc?.periodKind ?? (isWeekly ? "weekly_reset" : "monthly_reset");
+                const currPeriod = currB.sourcePeriodKey ??
+                    computeSourcePeriodKey(resolvePeriodTs(currB.observedAt, input.targetDate), pKind, boardDesc?.resetRule);
+                const basePeriod = baseB.sourcePeriodKey ??
+                    computeSourcePeriodKey(resolvePeriodTs(baseB.observedAt, input.baselineDate), pKind, boardDesc?.resetRule);
+                if (currPeriod !== basePeriod) {
+                    resetKind = isWeekly ? "weekly" : "monthly";
+                }
+            }
+            resetKindByBoardKey.set(bKey, resetKind);
+
+            if (baseB === undefined) continue;
+            const commonDepth = Math.min(currB.maxDepth, baseB.maxDepth);
+            const requiresSameValidMetric =
+                metricKey !== null && currB.hasAnyFiniteMetric && baseB.hasAnyFiniteMetric;
+
+            for (const [uid, ce] of currB.byWork.entries()) {
+                if (ce.rankPos > commonDepth) continue;
+                const be = baseB.byWork.get(uid);
+                if (be === undefined || be.rankPos > commonDepth) continue;
+
+                if (requiresSameValidMetric) {
+                    const currValid = typeof ce.primaryMetricValue === "number" && Number.isFinite(ce.primaryMetricValue);
+                    const baseValid = typeof be.primaryMetricValue === "number" && Number.isFinite(be.primaryMetricValue);
+                    if (!currValid || !baseValid || ce.primaryMetricKey !== be.primaryMetricKey) {
+                        continue;
+                    }
+                }
+                comparableWorkUids.add(uid);
+            }
+        }
+
+        return {comparableWorkUids, baselineByBoardKeyAndWork, resetKindByBoardKey};
+    }
+
+    private resolveFrozenWorksForSlices(
+        workUids: readonly string[],
+        sliceIds?: readonly string[],
+    ): {
+        readonly targetDate: string | null;
+        readonly worksByUid: Map<string, {
+            readonly work: NormalizedWork;
+            readonly latestLiveTitle: string | null;
+            readonly inCurrentSlices: boolean;
+        }>;
+    } {
+        let targetDate: string | null = null;
+        let maxObservedAt: string | null = null;
+        const frozenEntryByUid = new Map<string, NormalizedRankEntry>();
+
+        if (sliceIds !== undefined && sliceIds.length > 0) {
+            const found = this.store.getSlicesByIds(sliceIds);
+            if (found.missingSliceIds.length > 0) {
+                throw new RadarError(
+                    "slice-expired",
+                    `historical sliceIds have expired or been cleaned up: ${found.missingSliceIds.join(", ")}`,
+                );
+            }
+            for (const s of found.slices) {
+                if (targetDate === null || s.snapshotDate > targetDate) targetDate = s.snapshotDate;
+                if (maxObservedAt === null || s.observedAt > maxObservedAt) maxObservedAt = s.observedAt;
+            }
+            const entries = this.store.readEntriesForSlices(sliceIds);
+            for (const e of entries) {
+                const prev = frozenEntryByUid.get(e.work.workUid);
+                if (prev === undefined || e.rankPos < prev.rankPos) {
+                    frozenEntryByUid.set(e.work.workUid, e);
+                }
+            }
+        }
+
+        const worksByUid = new Map<string, {
+            readonly work: NormalizedWork;
+            readonly latestLiveTitle: string | null;
+            readonly inCurrentSlices: boolean;
+        }>();
+
+        for (const uid of workUids) {
+            const liveWork = this.store.getWork(uid);
+            if (liveWork === null) {
+                throw new RadarError("work-not-found", `work "${uid}" does not exist`);
+            }
+
+            let matchedFrozen = frozenEntryByUid.get(uid) ?? null;
+            const inCurrentSlices = sliceIds === undefined || sliceIds.length === 0 ? true : matchedFrozen !== null;
+
+            // 若当前查看的是历史日期而该书未在当前锁定切片中（例如回看历史日期下的盯盘掉榜书），回退查找截至 targetDate 的最近冻结快照
+            if (matchedFrozen === null && targetDate !== null) {
+                const lastApps = this.store.readLastAppearancesOnOrBefore?.(liveWork.platform, targetDate, [uid]);
+                const lastApp = lastApps?.get(uid);
+                if (lastApp !== undefined) {
+                    const fallbackSlices = this.store.listActiveSlices({
+                        platform: liveWork.platform,
+                        snapshotDate: lastApp.snapshotDate,
+                        boardId: lastApp.boardId,
+                    });
+                    if (fallbackSlices.length > 0) {
+                        const fallbackEntries = this.store.readEntriesForSlices(fallbackSlices.map((s) => s.sliceId));
+                        matchedFrozen = fallbackEntries.find((e) => e.work.workUid === uid) ?? null;
+                    }
+                }
+            }
+
+            if (matchedFrozen !== null) {
+                const cutoffIso = maxObservedAt ?? (targetDate !== null ? `${targetDate}T23:59:59.999Z` : null);
+                const historicalFormerTitles = (liveWork.formerTitles ?? []).filter((ft) => {
+                    if (ft.title === matchedFrozen!.work.title) return false;
+                    if (cutoffIso === null || !ft.observedAt) return true;
+                    return ft.observedAt <= cutoffIso;
+                });
+                const mergedFrozen: NormalizedWork = {
+                    ...matchedFrozen.work,
+                    formerTitles: historicalFormerTitles,
+                    isStarred: liveWork.isStarred,
+                    watchNote: liveWork.watchNote,
+                    watchBaselineSliceId: liveWork.watchBaselineSliceId,
+                };
+                worksByUid.set(uid, {
+                    work: mergedFrozen,
+                    latestLiveTitle: liveWork.title !== mergedFrozen.title ? liveWork.title : null,
+                    inCurrentSlices,
+                });
+            } else {
+                worksByUid.set(uid, {
+                    work: liveWork,
+                    latestLiveTitle: null,
+                    inCurrentSlices,
+                });
+            }
+        }
+
+        return {targetDate, worksByUid};
+    }
+
+    private computeGenreDailyTrendSeries(options: {
+        readonly platform: PlatformId;
+        readonly availableDatesDesc: readonly string[];
+        readonly upToDate: string;
+        readonly maxDays: number;
+        readonly boardId?: string;
+        readonly genderChannel: GenderChannel;
+        readonly lockedEntriesForUpToDate?: readonly NormalizedRankEntry[];
+        readonly targetMetricKey: string | null;
+        readonly boardById: ReadonlyMap<string, RadarBoardDescriptor>;
+    }): readonly GenreDailyTrendSeries[] {
+        const selectedDates = options.availableDatesDesc
+            .filter((d) => d <= options.upToDate)
+            .slice(0, Math.min(30, options.maxDays))
             .reverse();
+        if (selectedDates.length === 0 && (options.lockedEntriesForUpToDate?.length ?? 0) > 0) {
+            selectedDates.push(options.upToDate);
+        }
         if (selectedDates.length === 0) return [];
 
         const perDateByGenre = new Map<string, Map<string, Map<string, number>>>();
         const allGenres = new Set<string>();
 
         for (const date of selectedDates) {
-            const slices = this.store.listActiveSlices({platform, snapshotDate: date, boardId});
-            if (slices.length === 0) continue;
-            const entries = this.store.readEntriesForSlices(slices.map((s) => s.sliceId));
+            let entries: readonly NormalizedRankEntry[];
+            if (date === options.upToDate && options.lockedEntriesForUpToDate !== undefined) {
+                entries = options.lockedEntriesForUpToDate;
+            } else {
+                const slices = this.store.listActiveSlices({
+                    platform: options.platform,
+                    snapshotDate: date,
+                    boardId: options.boardId,
+                    ...(options.genderChannel !== "mixed" ? {genderChannel: options.genderChannel} : {}),
+                });
+                if (slices.length === 0) continue;
+                entries = this.store.readEntriesForSlices(slices.map((s) => s.sliceId));
+            }
+
             const byGenre = new Map<string, Map<string, number>>();
             for (const e of entries) {
                 if (e.work.isNonfictionFlag) continue;
+                const bDesc = options.boardById.get(e.boardId);
+                if (bDesc?.includeInHeatAggregation === false) continue;
+                if (
+                    options.genderChannel !== "mixed" &&
+                    bDesc !== undefined &&
+                    bDesc.genderChannel !== "mixed" &&
+                    bDesc.genderChannel !== options.genderChannel
+                ) {
+                    continue;
+                }
+                if (
+                    options.genderChannel !== "mixed" &&
+                    e.work.genderChannel !== "mixed" &&
+                    e.work.genderChannel !== options.genderChannel
+                ) {
+                    continue;
+                }
+                // 仅聚合同一主指标口径的数值，杜绝混合多榜时异量纲数值混画在同一条趋势线上
+                const matchesMetric =
+                    options.targetMetricKey === null || e.primaryMetricKey === options.targetMetricKey;
                 const genre = e.work.mainCategory.trim() || "未分类";
                 allGenres.add(genre);
                 let workMap = byGenre.get(genre);
@@ -2274,16 +2665,18 @@ export class RadarCoordinator {
                     workMap = new Map();
                     byGenre.set(genre, workMap);
                 }
-                if (typeof e.primaryMetricValue === "number" && Number.isFinite(e.primaryMetricValue)) {
+                if (matchesMetric && typeof e.primaryMetricValue === "number" && Number.isFinite(e.primaryMetricValue)) {
                     const prev = workMap.get(e.work.workUid);
-                    if (prev === undefined || e.primaryMetricValue > prev) {
+                    if (prev === undefined || Number.isNaN(prev) || e.primaryMetricValue > prev) {
                         workMap.set(e.work.workUid, e.primaryMetricValue);
                     }
                 } else if (!workMap.has(e.work.workUid)) {
                     workMap.set(e.work.workUid, Number.NaN);
                 }
             }
-            perDateByGenre.set(date, byGenre);
+            if (byGenre.size > 0) {
+                perDateByGenre.set(date, byGenre);
+            }
         }
 
         const seriesList: GenreDailyTrendSeries[] = [];
@@ -2298,23 +2691,34 @@ export class RadarCoordinator {
                 const boardMedian = validValues.length >= 3 ? computeLinearQuantile(validValues, 0.5) : null;
 
                 let matchedSampleMedian: number | null = null;
+                let matchedSampleMedianDelta: number | null = null;
+                let matchedCount = 0;
                 if (prevWorkMap !== null) {
                     const matchedCurr: number[] = [];
+                    const matchedDeltas: number[] = [];
                     for (const [uid, val] of workMap.entries()) {
                         const prevVal = prevWorkMap.get(uid);
                         if (Number.isFinite(val) && prevVal !== undefined && Number.isFinite(prevVal)) {
                             matchedCurr.push(val);
+                            matchedDeltas.push(val - prevVal);
                         }
                     }
+                    matchedCount = matchedDeltas.length;
                     if (matchedCurr.length >= 3) {
                         matchedCurr.sort((a, b) => a - b);
                         matchedSampleMedian = computeLinearQuantile(matchedCurr, 0.5);
+                    }
+                    if (matchedDeltas.length > 0) {
+                        matchedDeltas.sort((a, b) => a - b);
+                        matchedSampleMedianDelta = computeLinearQuantile(matchedDeltas, 0.5);
                     }
                 }
                 points.push({
                     snapshotDate: date,
                     boardMedian,
                     matchedSampleMedian,
+                    matchedSampleMedianDelta,
+                    matchedCount,
                     workCount: workMap.size,
                 });
                 prevWorkMap = workMap;
@@ -2337,12 +2741,19 @@ export class RadarCoordinator {
             if (query.cursor !== undefined && query.cursor !== null && query.cursor !== "") {
                 throw new RadarError("cursor-invalid", "pagination cursor is invalid for empty database");
             }
-            return {totalMatched: 0, nextCursor: null, trendAvailable: false, rows: []};
+            return {
+                totalMatched: 0,
+                nextCursor: null,
+                trendAvailable: false,
+                ...(query.checkMembershipWorkUid ? {checkedWorkInMatchedSet: false} : {}),
+                rows: [],
+            };
         }
 
         const declInfo = this.resolveDeclarationAndLiteral(query.platform);
         const metricDescriptors = declInfo.declaration.metrics;
         const metricByKey = new Map<string, MetricDescriptor>(metricDescriptors.map((m) => [m.key, m]));
+        const boardById = new Map(declInfo.declaration.boards.map((b) => [b.boardId, b]));
 
         let slices: readonly BoardSlice[] = [];
         if (query.sliceIds.length > 0) {
@@ -2356,19 +2767,24 @@ export class RadarCoordinator {
             slices = found.slices;
         }
 
+        const distinctBoardIds = [...new Set(slices.map((s) => s.boardId))];
+        const singleBoardId = distinctBoardIds.length === 1 ? distinctBoardIds[0]! : null;
         const targetDate = slices[0]?.snapshotDate ?? this.store.getLatestSnapshotDate(query.platform) ?? this.todayStamp();
         const baselineDate = this.store.getBaselineSnapshotDate(query.platform, targetDate, compareDays);
         const trendAvailable = baselineDate !== null;
 
         const sliceEntries = slices.length > 0 ? this.store.readEntriesForSlices(slices.map((s) => s.sliceId)) : [];
         const baselineSlices = baselineDate !== null
-            ? this.store.listActiveSlices({platform: query.platform, snapshotDate: baselineDate})
+            ? this.store.listActiveSlices({
+                  platform: query.platform,
+                  snapshotDate: baselineDate,
+                  ...(singleBoardId !== null ? {boardId: singleBoardId} : {}),
+              })
             : [];
         const baselineEntries = baselineSlices.length > 0
             ? this.store.readEntriesForSlices(baselineSlices.map((s) => s.sliceId))
             : [];
 
-        const boardById = new Map(declInfo.declaration.boards.map((b) => [b.boardId, b]));
         const trends = slices.length > 0
             ? computeBoardTrends({
                   targetDate,
@@ -2382,22 +2798,34 @@ export class RadarCoordinator {
             : null;
 
         const newEntrySet = new Set(trends?.entered.map((e) => e.workUid) ?? []);
-        const baselineByWork = new Map<string, NormalizedRankEntry>();
-        for (const be of baselineEntries) {
-            const prev = baselineByWork.get(be.work.workUid);
-            if (prev === undefined || be.rankPos < prev.rankPos) {
-                baselineByWork.set(be.work.workUid, be);
-            }
-        }
+        const comparisonEval = this.evaluateSameBoardComparisons({
+            targetDate,
+            baselineDate,
+            sliceEntries,
+            baselineEntries,
+            boardById,
+            metricByKey,
+        });
+
+        const resolveBoardLabel = (bId: string | null): string | null => {
+            if (bId === null) return null;
+            const snapLabel = declInfo.literalSnapshot.boardLabels[bId];
+            if (snapLabel !== undefined && snapLabel !== "") return snapLabel;
+            const bDesc = boardById.get(bId);
+            return bDesc !== undefined ? resolveRadarTextLiteral(bDesc.displayName) : bId;
+        };
 
         interface AggregatedCandidate {
             readonly work: NormalizedWork;
             readonly rankPos: number | null;
             readonly boardId: string | null;
+            readonly subGenreKey: string | null;
+            readonly lastObservedBoardId: string | null;
             readonly primaryMetricKey: string | null;
             readonly primaryMetricValue: number | null;
             readonly fullMetrics: Record<string, number | string | boolean | null>;
             readonly watchlistStatusBadge: string | null;
+            readonly isDroppedWatchlistRow: boolean;
         }
 
         const candidatesByUid = new Map<string, AggregatedCandidate>();
@@ -2406,7 +2834,6 @@ export class RadarCoordinator {
             const fullMetrics = materializeDerivedMetrics(
                 metricDescriptors,
                 {
-                    ...entry.work.extraMetrics,
                     ...entry.extraMetrics,
                     ...(entry.primaryMetricKey !== null && entry.primaryMetricValue !== null
                         ? {[entry.primaryMetricKey]: entry.primaryMetricValue}
@@ -2422,46 +2849,69 @@ export class RadarCoordinator {
                     work: entry.work,
                     rankPos: entry.rankPos,
                     boardId: entry.boardId,
+                    subGenreKey: entry.subGenreKey,
+                    lastObservedBoardId: entry.boardId,
                     primaryMetricKey: entry.primaryMetricKey,
                     primaryMetricValue: entry.primaryMetricValue,
                     fullMetrics,
                     watchlistStatusBadge: !declInfo.active ? "数据源已停用（历史只读）" : formerBadge,
+                    isDroppedWatchlistRow: false,
                 });
             }
         }
 
-        // `★ 盯盘池` 跨日防丢保障：即使作品已掉出本榜、当日未采、改书名或源已停用，仍完整列出并给出诚实状态徽标（radar.dashboard-ui 输出 7）
+        // `★ 盯盘池` 跨日防丢保障：即使作品已掉出本榜、当日未采、改书名或源已停用，仍完整列出并严格隔离历史指标与当前指标列（radar.dashboard-ui 输出 7）
         if (query.watchlistOnly === true) {
             const starredWorks = this.store.listStarredWorks(query.platform);
-            for (const sw of starredWorks) {
-                const inSlice = candidatesByUid.get(sw.workUid);
-                if (inSlice !== undefined) continue;
+            const missingStarred = starredWorks.filter((sw) => !candidatesByUid.has(sw.workUid));
+            if (missingStarred.length > 0) {
+                const lastApps = this.store.readLastAppearancesOnOrBefore?.(
+                    query.platform,
+                    targetDate,
+                    missingStarred.map((sw) => sw.workUid),
+                    singleBoardId,
+                ) ?? new Map();
+                const collectedBoardsOnTargetDate = new Set(
+                    this.store.listActiveSlices({platform: query.platform, snapshotDate: targetDate}).map((s) => s.boardId),
+                );
 
-                let badge: string;
-                if (!declInfo.active) {
-                    badge = "数据源已停用（历史只读）";
-                } else if (slices.length === 0) {
-                    badge = "今日未采";
-                } else {
-                    const prev = baselineByWork.get(sw.workUid);
-                    badge = prev !== undefined && baselineDate !== null
-                        ? `已掉出本榜（最后见于 ${baselineDate.slice(5)} #${String(prev.rankPos)}）`
-                        : "已掉出本榜";
-                }
-                if ((sw.formerTitles?.length ?? 0) > 0) {
-                    badge = `${badge} · 曾用名：${sw.formerTitles![0]!.title}`;
-                }
+                for (const sw of missingStarred) {
+                    const lastApp = lastApps.get(sw.workUid);
+                    const relevantBoardId = singleBoardId ?? lastApp?.boardId ?? null;
+                    const boardWasCollectedToday = slices.length > 0 && (
+                        relevantBoardId === null || collectedBoardsOnTargetDate.has(relevantBoardId)
+                    );
 
-                const fullMetrics = materializeDerivedMetrics(metricDescriptors, sw.extraMetrics, sw.wordCount);
-                candidatesByUid.set(sw.workUid, {
-                    work: sw,
-                    rankPos: null,
-                    boardId: null,
-                    primaryMetricKey: sw.primaryMetricKey ?? declInfo.declaration.primaryHeatMetric,
-                    primaryMetricValue: null,
-                    fullMetrics,
-                    watchlistStatusBadge: badge,
-                });
+                    let badge: string;
+                    if (!declInfo.active) {
+                        badge = "数据源已停用（历史只读）";
+                    } else if (!boardWasCollectedToday) {
+                        badge = lastApp !== undefined
+                            ? `该榜当期未采（最后见于 ${lastApp.snapshotDate.slice(5)} #${String(lastApp.rankPos)}）`
+                            : "今日未采";
+                    } else {
+                        badge = lastApp !== undefined
+                            ? `已掉出本榜（最后见于 ${lastApp.snapshotDate.slice(5)} #${String(lastApp.rankPos)}）`
+                            : "已掉出本榜";
+                    }
+                    if ((sw.formerTitles?.length ?? 0) > 0) {
+                        badge = `${badge} · 曾用名：${sw.formerTitles![0]!.title}`;
+                    }
+
+                    // 掉榜/未采补行当前期指标全部留空（{}），绝不将历史 extraMetrics 渲染进当前值列
+                    candidatesByUid.set(sw.workUid, {
+                        work: sw,
+                        rankPos: null,
+                        boardId: null,
+                        subGenreKey: null,
+                        lastObservedBoardId: relevantBoardId,
+                        primaryMetricKey: lastApp?.primaryMetricKey ?? sw.primaryMetricKey ?? declInfo.declaration.primaryHeatMetric,
+                        primaryMetricValue: null,
+                        fullMetrics: {},
+                        watchlistStatusBadge: badge,
+                        isDroppedWatchlistRow: true,
+                    });
+                }
             }
         }
 
@@ -2483,7 +2933,7 @@ export class RadarCoordinator {
             if (query.maxWords !== undefined && (w.wordCount === null || w.wordCount > query.maxWords)) continue;
             if (query.onlyWithSampledChapters === true && (sampledCounts.get(w.workUid) ?? 0) === 0) continue;
             if (query.onlyNewEntries === true && !newEntrySet.has(w.workUid)) continue;
-            if (query.onlyComparable === true && !baselineByWork.has(w.workUid)) continue;
+            if (query.onlyComparable === true && !comparisonEval.comparableWorkUids.has(w.workUid)) continue;
 
             if (query.tagsAll !== undefined && query.tagsAll.length > 0) {
                 const tagSet = new Set(w.tags);
@@ -2507,6 +2957,10 @@ export class RadarCoordinator {
 
             filtered.push(cand);
         }
+
+        const checkedWorkInMatchedSet = query.checkMembershipWorkUid !== undefined && query.checkMembershipWorkUid !== null && query.checkMembershipWorkUid !== ""
+            ? filtered.some((c) => c.work.workUid === query.checkMembershipWorkUid)
+            : undefined;
 
         const sortField = query.sortField ?? "rankPos";
         const sortDir = query.sortDir ?? (sortField === "rankPos" ? "asc" : "desc");
@@ -2584,46 +3038,66 @@ export class RadarCoordinator {
             ? Buffer.from(JSON.stringify({sig: filterSignature, offset: nextOffset}), "utf8").toString("base64url")
             : null;
 
-        // 默认窄投影：至多 2 个核心数值指标 + 1 个派生比率列（radar.dashboard-ui 输出 4）
+        // 默认窄投影：纯声明式选取至多 2 个核心指标 + 1 个派生比率列（radar.dashboard-ui 输出 4）
         const visibleKeys: readonly string[] = query.visibleMetricKeys !== undefined && query.visibleMetricKeys.length > 0
             ? query.visibleMetricKeys.slice(0, 8)
-            : [
-                  ...metricDescriptors.filter((m) => m.derivedRatio === undefined).slice(0, 2).map((m) => m.key),
-                  ...metricDescriptors.filter((m) => m.derivedRatio !== undefined).slice(0, 1).map((m) => m.key),
-              ];
+            : this.selectDeclarativeDefaultMetricKeys(metricDescriptors);
 
         const pageUids = pageSlice.map((c) => c.work.workUid);
+        const scopeByWork = new Map<string, {readonly boardId: string | null; readonly primaryMetricKey: string | null}>();
+        for (const c of pageSlice) {
+            scopeByWork.set(c.work.workUid, {
+                boardId: c.boardId ?? c.lastObservedBoardId,
+                primaryMetricKey: c.primaryMetricKey,
+            });
+        }
+
         const missingMetricUids = pageSlice
             .filter((c) => c.primaryMetricValue === null)
             .map((c) => c.work.workUid);
+        const lastKnownBeforeDate = pageSlice.some((c) => c.isDroppedWatchlistRow)
+            ? `${targetDate}Z` // 盯盘掉榜行查询 <= targetDate 的最后有效热度
+            : targetDate;
         const lastKnownMetrics = missingMetricUids.length > 0
-            ? this.store.readLastKnownMetricsBefore(query.platform, targetDate, missingMetricUids)
+            ? this.store.readLastKnownMetricsBefore(query.platform, lastKnownBeforeDate, missingMetricUids, scopeByWork)
             : new Map<string, {readonly date: string; readonly value: number}>();
 
-        const singleBoardId = slices.length === 1 ? slices[0]!.boardId : null;
+        // 迷你走势时间窗严格同步顶栏比较窗（当 compareDays=1 且上一期跨了漏采日时覆盖至 actualIntervalDays）
+        const actualCompareSpanDays = trends?.actualIntervalDays !== null && trends?.actualIntervalDays !== undefined
+            ? Math.max(compareDays, trends.actualIntervalDays)
+            : compareDays;
         const sparklinesByUid = trendAvailable && pageUids.length > 0
-            ? this.store.readWorkSparklines(pageUids, singleBoardId, targetDate, Math.max(7, compareDays))
+            ? this.store.readWorkSparklines(pageUids, singleBoardId, targetDate, actualCompareSpanDays, {
+                  primaryMetricByWork: scopeByWork,
+              })
             : new Map<string, readonly InlineSparklinePoint[]>();
-
-        const periodResetCrossed = trends?.periodResetCrossed ?? false;
 
         const rows: BoardWorkRowView[] = pageSlice.map((cand): BoardWorkRowView => {
             const w = cand.work;
-            const prev = baselineByWork.get(w.workUid);
+            const boardKey = cand.boardId !== null && cand.subGenreKey !== null
+                ? `${cand.boardId}::${cand.subGenreKey}`
+                : null;
+            const prev = boardKey !== null
+                ? comparisonEval.baselineByBoardKeyAndWork.get(`${boardKey}::${w.workUid}`)
+                : undefined;
+
             const rankDelta = trendAvailable && cand.rankPos !== null && prev !== undefined
                 ? prev.rankPos - cand.rankPos
                 : null;
 
-            const mDesc = cand.primaryMetricKey !== null ? metricByKey.get(cand.primaryMetricKey) : undefined;
-            const isPeriodicReset = periodResetCrossed &&
-                (mDesc?.temporalKind === "periodic_monthly" || mDesc?.temporalKind === "periodic_weekly");
+            const resetKind = boardKey !== null
+                ? (comparisonEval.resetKindByBoardKey.get(boardKey) ?? null)
+                : null;
+            const isPeriodicReset = resetKind !== null;
 
             let metricDeltaPct: number | null = null;
             if (
                 trendAvailable &&
                 !isPeriodicReset &&
+                cand.primaryMetricKey !== null &&
                 typeof cand.primaryMetricValue === "number" &&
                 prev !== undefined &&
+                prev.primaryMetricKey === cand.primaryMetricKey &&
                 typeof prev.primaryMetricValue === "number" &&
                 prev.primaryMetricValue > 0
             ) {
@@ -2648,8 +3122,21 @@ export class RadarCoordinator {
             }
 
             const lastKnown = cand.primaryMetricValue === null ? lastKnownMetrics.get(w.workUid) : undefined;
-            const rawSpark = trendAvailable ? (sparklinesByUid.get(w.workUid) ?? []) : [];
-            const hasMetricSpark = rawSpark.some((p) => typeof p.metricValue === "number");
+            const dbSpark = trendAvailable ? (sparklinesByUid.get(w.workUid) ?? []) : [];
+            // 将末端 targetDate 点与当前锁定切片冻结值严格对齐（同日重采或查看旧切片时不出现曲线末端与表行不符）
+            const alignedSpark: InlineSparklinePoint[] = trendAvailable
+                ? [
+                      ...dbSpark.filter((p) => p.date !== targetDate),
+                      ...(cand.rankPos !== null
+                          ? [{
+                                date: targetDate,
+                                rankPos: cand.rankPos,
+                                metricValue: cand.primaryMetricValue,
+                            }]
+                          : []),
+                  ].sort((a, b) => a.date.localeCompare(b.date))
+                : [];
+            const hasMetricSpark = alignedSpark.filter((p) => typeof p.metricValue === "number").length >= 2;
 
             return {
                 workUid: w.workUid,
@@ -2672,6 +3159,7 @@ export class RadarCoordinator {
                 watchlistStatusBadge: cand.watchlistStatusBadge,
                 rankPos: cand.rankPos,
                 boardId: cand.boardId,
+                boardLabel: resolveBoardLabel(cand.boardId),
                 primaryMetricKey: cand.primaryMetricKey,
                 // 严禁把昨日热度回填冒充今日热度（radar.dashboard-ui 输出 9）
                 primaryMetricValue: cand.primaryMetricValue,
@@ -2681,8 +3169,9 @@ export class RadarCoordinator {
                 rankDelta,
                 metricDeltaPct,
                 periodResetCrossed: isPeriodicReset,
+                periodResetKind: resetKind,
                 sparklineAxis: hasMetricSpark && !isPeriodicReset ? "metric" : "rank",
-                sparkline: trendAvailable ? [...rawSpark] : [],
+                sparkline: alignedSpark,
                 sampledChapterCount: sampledCounts.get(w.workUid) ?? 0,
             };
         });
@@ -2692,6 +3181,7 @@ export class RadarCoordinator {
                 totalMatched: filtered.length,
                 nextCursor,
                 trendAvailable,
+                ...(checkedWorkInMatchedSet !== undefined ? {checkedWorkInMatchedSet} : {}),
                 rows,
             },
             "queryBoardWorksPage",
@@ -2702,16 +3192,16 @@ export class RadarCoordinator {
         if (!this.store.isInitialized()) {
             throw new RadarError("work-not-found", `work "${query.workUid}" does not exist`);
         }
-        const work = this.store.getWork(query.workUid);
-        if (work === null) {
-            throw new RadarError("work-not-found", `work "${query.workUid}" does not exist`);
-        }
+
+        const requestedUids = query.compareWorkUid !== undefined && query.compareWorkUid !== null && query.compareWorkUid !== ""
+            ? [query.workUid, query.compareWorkUid]
+            : [query.workUid];
+        const frozenResolution = this.resolveFrozenWorksForSlices(requestedUids, query.sliceIds);
+        const primaryResolved = frozenResolution.worksByUid.get(query.workUid)!;
+        const work = primaryResolved.work;
 
         if (query.compareWorkUid !== undefined && query.compareWorkUid !== null && query.compareWorkUid !== "") {
-            const cmp = this.store.getWork(query.compareWorkUid);
-            if (cmp === null) {
-                throw new RadarError("work-not-found", `compare work "${query.compareWorkUid}" does not exist`);
-            }
+            const cmp = frozenResolution.worksByUid.get(query.compareWorkUid)!.work;
             if (cmp.platform !== work.platform) {
                 throw new RadarError(
                     "compare-incomparable",
@@ -2721,14 +3211,13 @@ export class RadarCoordinator {
         }
 
         const declInfo = this.resolveDeclarationAndLiteral(work.platform);
-        let inCurrentSliceSelection = true;
-        if (query.sliceIds !== undefined && query.sliceIds.length > 0) {
-            const entries = this.store.readEntriesForSlices(query.sliceIds);
-            inCurrentSliceSelection = entries.some((e) => e.work.workUid === work.workUid);
-        }
+        const inCurrentSliceSelection = primaryResolved.inCurrentSlices;
 
         const timeline = this.store.readWorkTimeline(work.workUid, {
             days: 30,
+            ...(frozenResolution.targetDate !== null ? {upToDate: frozenResolution.targetDate} : {}),
+            ...(query.boardScope !== undefined ? {boardId: query.boardScope} : {}),
+            ...(query.sliceIds !== undefined && query.sliceIds.length > 0 ? {lockedSliceIds: query.sliceIds} : {}),
             includeReviews: false,
             ...(query.compareWorkUid ? {compareWorkUids: [query.compareWorkUid]} : {}),
         });
@@ -2769,6 +3258,7 @@ export class RadarCoordinator {
         return assertUnderRpcFrameLimit(
             {
                 work,
+                latestLiveTitle: primaryResolved.latestLiveTitle,
                 inCurrentSliceSelection,
                 platformActive: declInfo.active,
                 literalSnapshot: declInfo.literalSnapshot,
@@ -2804,11 +3294,8 @@ export class RadarCoordinator {
             throw new RadarError("work-not-found", `work "${query.workUids[0] ?? ""}" does not exist`);
         }
 
-        const works = query.workUids.map((uid) => {
-            const w = this.store.getWork(uid);
-            if (w === null) throw new RadarError("work-not-found", `work "${uid}" does not exist`);
-            return w;
-        });
+        const frozenResolution = this.resolveFrozenWorksForSlices(query.workUids, query.sliceIds);
+        const works = query.workUids.map((uid) => frozenResolution.worksByUid.get(uid)!.work);
 
         const platform = works[0]!.platform;
         for (const w of works) {
@@ -2841,6 +3328,7 @@ export class RadarCoordinator {
                         endingCliffhangerText: null,
                         peakParagraph: null,
                         controlParagraph: null,
+                        neutralExcerptParagraph: null,
                         featuredChapterComments: [],
                     });
                     continue;
@@ -2854,20 +3342,25 @@ export class RadarCoordinator {
                     ? Math.round((weightedDialogueChars / totalChars) * 10_000) / 10_000
                     : 0;
 
-                // 本地作者看板 UI 视图拥有 localRead 权限，不受外部模型 25% 预算裁剪限制
+                // 本地作者看板 UI 视图仅在存在真实正向段评统计（commentCount > 0）时返回互动峰值段，绝不将未观测或全 0 评伪造成“0 评峰值段”
                 const hotInChapter = this.store.readHotParagraphs(work.workUid, {
                     topK: 1,
                     startChapter: chMeta.chapterIndex,
                     endChapter: chMeta.chapterIndex,
                     enforceModelBudget: false,
+                    requirePositiveComments: true,
                 });
                 const peak = hotInChapter[0] ?? null;
 
-                // 无段评平台同样提供 1 个同章中等长度普通叙事段作对照
-                let fallbackControl = peak?.controlParagraph ?? null;
-                if ((fallbackControl === null || fallbackControl.paragraphText === null) && paras.length >= 3 && fullCh !== null) {
-                    const mid = paras[Math.floor(paras.length / 2)]!;
-                    fallbackControl = {
+                // 有峰值时仅采用严格非峰值、同长度档的合格普通对照段（无合格候选即为 null）；无峰值时另放到独立叙事摘段槽位
+                const pairedControl: ControlParagraphSnippet | null = peak !== null ? peak.controlParagraph : null;
+                let neutralExcerptParagraph: ControlParagraphSnippet | null = null;
+                if (peak === null && paras.length >= 3 && fullCh !== null) {
+                    const midCandidates = paras.slice(1, -1).filter((p) => !p.isShortOrTailMeme);
+                    const mid = midCandidates.length > 0
+                        ? midCandidates[Math.floor(midCandidates.length / 2)]!
+                        : paras[Math.floor(paras.length / 2)]!;
+                    neutralExcerptParagraph = {
                         paraIndex: mid.paraIndex,
                         paraId: mid.paraId,
                         paraCharLen: mid.paraCharLen,
@@ -2905,7 +3398,8 @@ export class RadarCoordinator {
                     openingParagraphText: paras[0]?.text.slice(0, 280) ?? null,
                     endingCliffhangerText: paras.length > 1 ? paras[paras.length - 1]!.text.slice(0, 280) : null,
                     peakParagraph: peak,
-                    controlParagraph: fallbackControl,
+                    controlParagraph: pairedControl,
+                    neutralExcerptParagraph,
                     featuredChapterComments: chapCtx ? chapCtx.chapterCommentsPage.slice(0, 3) : [],
                 });
             }
@@ -2986,16 +3480,47 @@ export class RadarCoordinator {
                 };
             }
 
+            const bq = query.boardQuery;
+            const filterParts: string[] = [];
+            if (bq !== undefined) {
+                if (bq.watchlistOnly) filterParts.push("仅盯盘池");
+                if (bq.mainCategory) filterParts.push(`题材=${bq.mainCategory}`);
+                if (bq.serialStatus) filterParts.push(`状态=${bq.serialStatus}`);
+                if (bq.minWords !== undefined || bq.maxWords !== undefined) {
+                    filterParts.push(`字数=${String(bq.minWords ?? 0)}..${bq.maxWords !== undefined ? String(bq.maxWords) : "∞"}`);
+                }
+                if (bq.tagsAll && bq.tagsAll.length > 0) filterParts.push(`标签含=${bq.tagsAll.join("+")}`);
+                if (bq.tagsExclude && bq.tagsExclude.length > 0) filterParts.push(`排除标签=${bq.tagsExclude.join(",")}`);
+                if (bq.onlyNewEntries) filterParts.push("仅新入榜");
+                if (bq.onlyComparable) filterParts.push("仅持续可比");
+                if (bq.onlyWithSampledChapters) filterParts.push("仅已采样章");
+                if (bq.keyword) filterParts.push(`关键词="${bq.keyword}"`);
+            }
+
             const report = this.overview({
                 platform: query.platform,
                 sliceIds: validSliceIds,
+                ...(bq?.mainCategory ? {categoryKeyword: bq.mainCategory} : {}),
             });
-            const samples = this.sampleWorks({
-                platform: query.platform,
-                sliceIds: validSliceIds,
-                strata: ["leaders", "median", "new_entries", "slumping_or_dropped"],
-                limit: 8,
-            });
+
+            const hasTableFilter = filterParts.length > 0;
+            const filteredPageForBrief = hasTableFilter && bq !== undefined
+                ? this.queryBoardWorksPage({
+                      ...bq,
+                      platform: query.platform,
+                      sliceIds: validSliceIds,
+                      cursor: null,
+                      pageSize: 20,
+                  })
+                : null;
+            const samples = !hasTableFilter
+                ? this.sampleWorks({
+                      platform: query.platform,
+                      sliceIds: validSliceIds,
+                      strata: ["leaders", "median", "new_entries", "slumping_or_dropped"],
+                      limit: 8,
+                  })
+                : [];
 
             const unit = report.primaryMetric?.unit ?? "";
             const metricLabel = report.primaryMetric ? resolveRadarTextLiteral(report.primaryMetric.label) : "纯名次";
@@ -3004,6 +3529,7 @@ export class RadarCoordinator {
                 "",
                 `- 引用切片 ID：${report.sliceIds.join(", ")}`,
                 ...(expiredSliceIds.length > 0 ? [`- 原快照已清理：${expiredSliceIds.join(", ")}`] : []),
+                `- 筛选条件：${hasTableFilter ? `${filterParts.join(" · ")}（命中 ${String(filteredPageForBrief?.totalMatched ?? 0)} 本）` : "全切片默认"}`,
                 `- 主指标口径：${metricLabel}${unit ? `（单位：${unit}）` : ""}`,
                 `- 去重在榜样本：${String(report.totalUniqueWorks)} 本（已剔除非虚构 ${String(report.excludedNonfictionCount)} 本）`,
                 `- 未采或缺口榜单：${report.skippedBoards.length > 0 ? report.skippedBoards.map((s) => `${s.label}[${s.skipCode}]`).join("、") : "无"}`,
@@ -3024,60 +3550,113 @@ export class RadarCoordinator {
             }
 
             lines.push("", "## 分层代表作与反例样本（不含正文与读者评论）", "");
-            for (const s of samples) {
-                const mVal = s.primaryMetricValue !== null ? `${String(s.primaryMetricValue)}${unit}` : "名次项";
-                lines.push(`- [${s.stratum}] 《${s.title}》（${s.author || "佚名"} · ${s.mainCategory}）— ${s.bestRankBoardId} #${String(s.bestRank)}/${String(s.bestRankCoveredDepth)} · ${mVal}`);
+            if (filteredPageForBrief !== null) {
+                for (const r of filteredPageForBrief.rows.slice(0, 10)) {
+                    const mVal = r.primaryMetricValue !== null ? `${String(r.primaryMetricValue)}${unit}` : "名次项";
+                    const rankTag = r.boardId !== null && r.rankPos !== null
+                        ? `${r.boardLabel ?? r.boardId} #${String(r.rankPos)}`
+                        : (r.watchlistStatusBadge ?? "未在当期榜");
+                    lines.push(`- [筛选命中] 《${r.title}》（${r.author || "佚名"} · ${r.mainCategory}）— ${rankTag} · ${mVal}`);
+                }
+            } else {
+                for (const s of samples) {
+                    const mVal = s.primaryMetricValue !== null ? `${String(s.primaryMetricValue)}${unit}` : "名次项";
+                    lines.push(`- [${s.stratum}] 《${s.title}》（${s.author || "佚名"} · ${s.mainCategory}）— ${s.bestRankBoardId} #${String(s.bestRank)}/${String(s.bestRankCoveredDepth)} · ${mVal}`);
+                }
             }
 
-            // 附加作者本人撰写的研究笔记（零读者评论、零正文、零本机路径）
-            const notes: StudyNoteRecord[] = [];
+            // 附加作者本人撰写的研究笔记（同时收集显式 studyKey、triptych:<sorted> 对照案卷与单书 dossier:<uid> 手记，按 noteId 去重）
+            const notesById = new Map<string, StudyNoteRecord>();
+            const addNotes = (items: readonly StudyNoteRecord[]) => {
+                for (const n of items) {
+                    if (!notesById.has(n.noteId)) notesById.set(n.noteId, n);
+                }
+            };
+            if (query.studyKey !== undefined && query.studyKey.trim() !== "") {
+                addNotes(this.store.listStudyNotes(query.studyKey.trim()));
+            }
+            if (query.workUids !== undefined && query.workUids.length >= 2) {
+                const autoTriptychKey = `triptych:${[...query.workUids].sort().join("|")}`;
+                addNotes(this.store.listStudyNotes(autoTriptychKey));
+            }
             if (query.workUids !== undefined) {
                 for (const uid of query.workUids) {
-                    notes.push(...this.store.listStudyNotes(`dossier:${uid}`, uid));
+                    addNotes(this.store.listStudyNotes(`dossier:${uid}`, uid));
                 }
             }
+            const notes = [...notesById.values()];
             if (notes.length > 0) {
                 lines.push("", "## 作者研究手记", "");
-                for (const n of notes.slice(0, 12)) {
-                    lines.push(`- [${n.tag}] ${n.bodyText.replace(/\r?\n/gu, " ")}`);
+                for (const n of notes.slice(0, 16)) {
+                    lines.push(`- [${n.tag}]${n.workUid ? ` (${n.workUid})` : ""} ${n.bodyText.replace(/\r?\n/gu, " ")}`);
                 }
             }
 
+            const totalExportedRows = filteredPageForBrief !== null ? filteredPageForBrief.rows.length : samples.length;
             return assertUnderRpcFrameLimit(
                 {
                     kind: "markdown_brief",
                     sliceIds: validSliceIds,
                     expiredSliceIds,
                     contentText: `${lines.join("\n")}\n`,
-                    rowCount: samples.length,
+                    rowCount: totalExportedRows,
                 },
                 "previewExportOrBrief",
             );
         }
 
-        // CSV 或 JSON 公开榜单元数据数表导出
+        // CSV 或 JSON 公开榜单元数据数表导出（支持导出当前所在页 current_page 或当前筛选全集 all_matched）
         if (expiredSliceIds.length > 0 && validSliceIds.length === 0) {
             throw new RadarError("slice-expired", `requested slices expired: ${expiredSliceIds.join(", ")}`);
         }
 
-        const pageQuery: BoardWorksPageQuery = query.boardQuery ?? {
+        const declInfo = this.resolveDeclarationAndLiteral(query.platform);
+        const metricByKey = new Map(declInfo.declaration.metrics.map((m) => [m.key, m]));
+        const exportScope = query.exportScope ?? "current_page";
+        const basePageQuery: BoardWorksPageQuery = query.boardQuery ?? {
             platform: query.platform,
             sliceIds: validSliceIds,
-            pageSize: 100,
+            pageSize: 50,
         };
-        const page = this.queryBoardWorksPage({
-            ...pageQuery,
-            sliceIds: validSliceIds,
-            pageSize: Math.min(100, pageQuery.pageSize ?? 100),
-        });
+
+        const collectedRows: BoardWorkRowView[] = [];
+        if (exportScope === "all_matched") {
+            let nextCur: string | null = null;
+            let guardPages = 0;
+            do {
+                const batch = this.queryBoardWorksPage({
+                    ...basePageQuery,
+                    sliceIds: validSliceIds,
+                    pageSize: 100,
+                    cursor: nextCur,
+                });
+                collectedRows.push(...batch.rows);
+                nextCur = batch.nextCursor;
+                guardPages += 1;
+            } while (nextCur !== null && guardPages < 50);
+        } else {
+            const singlePage = this.queryBoardWorksPage({
+                ...basePageQuery,
+                sliceIds: validSliceIds,
+                pageSize: Math.min(100, basePageQuery.pageSize ?? 50),
+                cursor: basePageQuery.cursor ?? null,
+            });
+            collectedRows.push(...singlePage.rows);
+        }
+
+        const metricUnits: Record<string, string> = {};
+        for (const [k, m] of metricByKey.entries()) {
+            if (m.unit) metricUnits[k] = m.unit;
+        }
 
         if (query.kind === "json_table") {
-            const exportedRows = page.rows.map((r) => ({
+            const exportedRows = collectedRows.map((r) => ({
                 sliceIds: validSliceIds,
                 workUid: r.workUid,
                 platform: r.platform,
                 rankPos: r.rankPos,
                 boardId: r.boardId,
+                boardLabel: r.boardLabel ?? null,
                 title: r.title,
                 author: r.author,
                 mainCategory: r.mainCategory,
@@ -3086,8 +3665,10 @@ export class RadarCoordinator {
                 serialStatus: r.serialStatus,
                 wordCount: r.wordCount,
                 primaryMetricKey: r.primaryMetricKey,
+                primaryMetricUnit: r.primaryMetricKey ? (metricUnits[r.primaryMetricKey] ?? null) : null,
                 primaryMetricValue: r.primaryMetricValue,
                 visibleMetrics: r.visibleMetrics,
+                metricUnits,
             }));
             return assertUnderRpcFrameLimit(
                 {
@@ -3101,9 +3682,17 @@ export class RadarCoordinator {
             );
         }
 
-        // csv_table（带首字符防公式注入转义）
-        const metricCols = page.rows[0] ? Object.keys(page.rows[0].visibleMetrics) : [];
+        // csv_table（带 slice_ids、指标单位列头与首字符防公式注入转义）
+        const metricCols = collectedRows[0]
+            ? Object.keys(collectedRows[0].visibleMetrics)
+            : (basePageQuery.visibleMetricKeys ?? this.selectDeclarativeDefaultMetricKeys(declInfo.declaration.metrics));
+        const metricColHeaders = metricCols.map((k) => {
+            const u = metricUnits[k];
+            return u ? `${k} (${u})` : k;
+        });
+        const sliceIdsJoined = validSliceIds.join("|");
         const header = [
+            "slice_ids",
             "work_uid",
             "platform",
             "board_id",
@@ -3114,12 +3703,15 @@ export class RadarCoordinator {
             "serial_status",
             "word_count",
             "primary_metric_key",
+            "primary_metric_unit",
             "primary_metric_value",
-            ...metricCols,
+            ...metricColHeaders,
         ];
         const csvLines = [header.map(escapeCsvCell).join(",")];
-        for (const r of page.rows) {
+        for (const r of collectedRows) {
+            const pUnit = r.primaryMetricKey ? (metricUnits[r.primaryMetricKey] ?? "") : "";
             const cells = [
+                sliceIdsJoined,
                 r.workUid,
                 r.platform,
                 r.boardId ?? "",
@@ -3130,6 +3722,7 @@ export class RadarCoordinator {
                 r.serialStatus,
                 r.wordCount ?? "",
                 r.primaryMetricKey ?? "",
+                pUnit,
                 r.primaryMetricValue ?? "",
                 ...metricCols.map((k) => r.visibleMetrics[k] ?? ""),
             ];
@@ -3142,7 +3735,7 @@ export class RadarCoordinator {
                 sliceIds: validSliceIds,
                 expiredSliceIds,
                 contentText: `${csvLines.join("\n")}\n`,
-                rowCount: page.rows.length,
+                rowCount: collectedRows.length,
             },
             "previewExportOrBrief",
         );
@@ -3151,11 +3744,21 @@ export class RadarCoordinator {
     /**
      * 生成零竞品污染的立项开书交接草稿包（radar.dashboard-ui 输出 10）：
      * - `prefillDraft.title` 固定为空字符串 `""`；
-     * - `prefillDraft.seedNote` 仅填入作者本人手写的一句话方向手记；
-     * - 对标母本书名、链接与热度基线物理隔离至 `notesSplit.privateNotes`（目标 `.nbook/writing/notes-private.json`）；
-     * - `notesSplit.aiNotes` 仅保留作者显式勾选且剥离全部对标竞品书名与书名号后的纯创作原则。
+     * - `prefillDraft.seedNote` 仅填入作者本人手写且已剥离对标竞品书名的方向手记；
+     * - 对标母本书名、链接与所看切片当时的冻结热度基线物理隔离至 `notesSplit.privateNotes`（目标 `.nbook/writing/notes-private.json`）；
+     * - `notesSplit.aiNotes` 仅保留作者显式勾选且剥离全部对标竞品书名（含冻结名、现名与曾用名）及书名号后的纯创作原则。
      */
     prepareBookOpeningHandoff(input: BookOpeningHandoffInput): BookOpeningHandoffPackage {
+        if (this.store.isInitialized() && input.sliceIds.length > 0) {
+            const check = this.store.getSlicesByIds(input.sliceIds);
+            if (check.missingSliceIds.length > 0) {
+                throw new RadarError(
+                    "slice-expired",
+                    `historical sliceIds have expired or been cleaned up: ${check.missingSliceIds.join(", ")}`,
+                );
+            }
+        }
+
         const genesisMapping = mapPlatformCategoryToGenesis({
             platform: input.platform,
             mainCategory: input.mainCategory,
@@ -3167,18 +3770,32 @@ export class RadarCoordinator {
         const competitorTitles: string[] = [];
         const privateLines: string[] = [];
 
-        if (this.store.isInitialized() && input.referenceWorkUids !== undefined) {
-            for (const uid of input.referenceWorkUids) {
-                const w = this.store.getWork(uid);
+        if (this.store.isInitialized() && input.referenceWorkUids !== undefined && input.referenceWorkUids.length > 0) {
+            const existingUids = input.referenceWorkUids.filter((uid) => this.store.getWork(uid) !== null);
+            const frozenResolution = existingUids.length > 0
+                ? this.resolveFrozenWorksForSlices(existingUids, input.sliceIds)
+                : null;
+
+            for (const uid of existingUids) {
+                const resolved = frozenResolution?.worksByUid.get(uid);
+                const w = resolved?.work ?? this.store.getWork(uid);
                 if (w === null) continue;
                 competitorTitles.push(w.title);
+                if (resolved?.latestLiveTitle) {
+                    competitorTitles.push(resolved.latestLiveTitle);
+                }
                 for (const ft of w.formerTitles ?? []) {
+                    competitorTitles.push(ft.title);
+                }
+                const live = this.store.getWork(uid);
+                for (const ft of live?.formerTitles ?? []) {
                     competitorTitles.push(ft.title);
                 }
                 const heatInfo = w.primaryMetricValue !== null
                     ? `${w.primaryMetricKey ?? "metric"}=${String(w.primaryMetricValue)}`
                     : "纯名次观测";
-                privateLines.push(`- 对标母本：《${w.title}》（${w.platform} · ${w.mainCategory} · ${heatInfo}${w.sourceUrl ? ` · ${w.sourceUrl}` : ""}）`);
+                const snapTag = frozenResolution?.targetDate ? ` · 快照 ${frozenResolution.targetDate}` : "";
+                privateLines.push(`- 对标母本：《${w.title}》（${w.platform} · ${w.mainCategory} · ${heatInfo}${snapTag}${w.sourceUrl ? ` · ${w.sourceUrl}` : ""}）`);
             }
         }
 
@@ -3241,6 +3858,7 @@ export class RadarCoordinator {
         readonly starred: boolean;
         readonly watchNote?: string | null;
         readonly baselineSliceId?: string | null;
+        readonly candidateSliceIds?: readonly string[];
     }): NormalizedWork {
         return this.store.setWorkStarred(input);
     }

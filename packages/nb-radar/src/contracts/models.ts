@@ -504,6 +504,13 @@ export const NewBookRatioQualificationSchema = Type.Object({
     reason: Type.Optional(NullableString),
     numeratorCount: Type.Integer({minimum: 0}),
     denominatorCount: Type.Integer({minimum: 0}),
+    denominatorSource: Type.Optional(Type.Union([
+        Type.Literal("main_board"),
+        Type.Literal("union_dedup"),
+        Type.Null(),
+    ])),
+    numeratorMedian: Type.Optional(NullableNumber),
+    denominatorMedian: Type.Optional(NullableNumber),
     value: NullableNumber,
     rankPercentileScore: Type.Optional(NullableNumber),
 }, {additionalProperties: false});
@@ -1264,10 +1271,22 @@ export const DashboardSliceContextSchema = Type.Object({
     snapshotDate: NullableString,
     observedAt: NullableString,
     sliceIds: Type.Array(Type.String()),
+    sliceModes: Type.Optional(Type.Array(AcquisitionModeSchema)),
+    hasExcerptSlice: Type.Optional(Type.Boolean()),
     compareDays: Type.Union([Type.Literal(1), Type.Literal(7), Type.Literal(30)]),
     actualCompareDate: NullableString,
 }, {additionalProperties: false});
 export type DashboardSliceContext = Static<typeof DashboardSliceContextSchema>;
+
+export const DashboardBoardSliceStatusItemSchema = Type.Object({
+    boardId: Type.String(),
+    latestSnapshotDate: NullableString,
+    latestObservedAt: NullableString,
+    latestModeUsed: Type.Union([AcquisitionModeSchema, Type.Null()]),
+    inCurrentView: Type.Boolean(),
+    currentSliceMode: Type.Union([AcquisitionModeSchema, Type.Null()]),
+}, {additionalProperties: false});
+export type DashboardBoardSliceStatusItem = Static<typeof DashboardBoardSliceStatusItemSchema>;
 
 export const SavedFilterSchema = Type.Object({
     filterId: Type.String(),
@@ -1306,6 +1325,8 @@ export const GenreDailyTrendSeriesSchema = Type.Object({
         snapshotDate: Type.String(),
         boardMedian: NullableNumber,
         matchedSampleMedian: NullableNumber,
+        matchedSampleMedianDelta: Type.Optional(NullableNumber),
+        matchedCount: Type.Optional(Type.Integer({minimum: 0})),
         workCount: Type.Integer({minimum: 0}),
     }, {additionalProperties: false})),
 }, {additionalProperties: false});
@@ -1326,6 +1347,7 @@ export const DashboardOverviewQuerySchema = Type.Object({
     genderChannel: Type.Optional(GenderChannelSchema),
     boardScope: Type.Optional(Type.String()),
     snapshotDate: Type.Optional(Type.String({pattern: "^\\d{4}-\\d{2}-\\d{2}$"})),
+    explicitSliceIds: Type.Optional(Type.Array(Type.String(), {minItems: 1})),
     compareDays: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(7), Type.Literal(30)])),
 }, {additionalProperties: false});
 export type DashboardOverviewQuery = Static<typeof DashboardOverviewQuerySchema>;
@@ -1335,6 +1357,7 @@ export const DashboardOverviewResponseSchema = Type.Object({
     platforms: Type.Array(RadarPlatformStatusItemSchema),
     availableDates: Type.Array(Type.String()),
     sliceContext: DashboardSliceContextSchema,
+    boardSliceStatus: Type.Optional(Type.Array(DashboardBoardSliceStatusItemSchema)),
     literalSnapshot: Type.Union([StoredLiteralSnapshotSchema, Type.Null()]),
     boards: Type.Array(RadarBoardDescriptorSchema),
     metrics: Type.Array(MetricDescriptorSchema),
@@ -1366,6 +1389,7 @@ export const BoardWorksPageQuerySchema = Type.Object({
     sortField: Type.Optional(Type.String()),
     sortDir: Type.Optional(Type.Union([Type.Literal("asc"), Type.Literal("desc")])),
     compareDays: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(7), Type.Literal(30)])),
+    checkMembershipWorkUid: Type.Optional(NullableString),
     pageSize: Type.Optional(Type.Integer({minimum: 1, maximum: 100})),
     cursor: Type.Optional(NullableString),
 }, {additionalProperties: false});
@@ -1399,6 +1423,7 @@ export const BoardWorkRowViewSchema = Type.Object({
     watchlistStatusBadge: NullableString,
     rankPos: NullableInteger,
     boardId: NullableString,
+    boardLabel: Type.Optional(NullableString),
     primaryMetricKey: NullableString,
     primaryMetricValue: NullableNumber,
     lastKnownMetricDate: NullableString,
@@ -1407,6 +1432,7 @@ export const BoardWorkRowViewSchema = Type.Object({
     rankDelta: NullableInteger,
     metricDeltaPct: NullableNumber,
     periodResetCrossed: Type.Boolean(),
+    periodResetKind: Type.Optional(Type.Union([Type.Literal("monthly"), Type.Literal("weekly"), Type.Null()])),
     sparklineAxis: Type.Union([Type.Literal("rank"), Type.Literal("metric")]),
     sparkline: Type.Array(InlineSparklinePointSchema),
     sampledChapterCount: Type.Integer({minimum: 0}),
@@ -1417,6 +1443,7 @@ export const BoardWorksPageResponseSchema = Type.Object({
     totalMatched: Type.Integer({minimum: 0}),
     nextCursor: NullableString,
     trendAvailable: Type.Boolean(),
+    checkedWorkInMatchedSet: Type.Optional(Type.Boolean()),
     rows: Type.Array(BoardWorkRowViewSchema),
 }, {additionalProperties: false});
 export type BoardWorksPageResponse = Static<typeof BoardWorksPageResponseSchema>;
@@ -1451,6 +1478,7 @@ export type DossierChapterTocSummary = Static<typeof DossierChapterTocSummarySch
 export const WorkDossierQuerySchema = Type.Object({
     workUid: Type.String({minLength: 3}),
     sliceIds: Type.Optional(Type.Array(Type.String())),
+    boardScope: Type.Optional(NullableString),
     compareWorkUid: Type.Optional(NullableString),
     selectedChapterId: Type.Optional(NullableString),
 }, {additionalProperties: false});
@@ -1458,6 +1486,7 @@ export type WorkDossierQuery = Static<typeof WorkDossierQuerySchema>;
 
 export const WorkDossierResponseSchema = Type.Object({
     work: NormalizedWorkSchema,
+    latestLiveTitle: Type.Optional(NullableString),
     inCurrentSliceSelection: Type.Boolean(),
     platformActive: Type.Boolean(),
     literalSnapshot: Type.Union([StoredLiteralSnapshotSchema, Type.Null()]),
@@ -1504,6 +1533,8 @@ export const ChapterSamplingPreviewSchema = Type.Object({
     workUid: Type.String(),
     requestedNarrativeCount: Type.Integer({minimum: 1}),
     hasLockedGap: Type.Boolean(),
+    tocFetchError: Type.Optional(NullableString),
+    alreadySampledChapterIds: Type.Optional(Type.Array(Type.String())),
     lockedGapChapters: Type.Array(Type.Object({
         chapterId: Type.String(),
         chapterIndex: Type.Integer({minimum: 1}),
@@ -1532,6 +1563,7 @@ export const OpeningTriptychWorkColumnSchema = Type.Object({
         endingCliffhangerText: NullableString,
         peakParagraph: Type.Union([HotParagraphItemSchema, Type.Null()]),
         controlParagraph: Type.Union([ControlParagraphSnippetSchema, Type.Null()]),
+        neutralExcerptParagraph: Type.Optional(Type.Union([ControlParagraphSnippetSchema, Type.Null()])),
         featuredChapterComments: Type.Array(RedactedCommentSchema),
     }, {additionalProperties: false})),
     reviewSummary: BookReviewSummarySchema,
@@ -1541,6 +1573,7 @@ export type OpeningTriptychWorkColumn = Static<typeof OpeningTriptychWorkColumnS
 
 export const OpeningTriptychQuerySchema = Type.Object({
     workUids: Type.Array(Type.String({minLength: 3}), {minItems: 2, maxItems: 4}),
+    sliceIds: Type.Optional(Type.Array(Type.String())),
 }, {additionalProperties: false});
 export type OpeningTriptychQuery = Static<typeof OpeningTriptychQuerySchema>;
 
@@ -1557,6 +1590,8 @@ export const ExportOrBriefPreviewQuerySchema = Type.Object({
     platform: PlatformIdSchema,
     sliceIds: Type.Optional(Type.Array(Type.String())),
     workUids: Type.Optional(Type.Array(Type.String())),
+    studyKey: Type.Optional(Type.String()),
+    exportScope: Type.Optional(Type.Union([Type.Literal("current_page"), Type.Literal("all_matched")])),
     includeSampleRows: Type.Optional(Type.Boolean()),
     boardQuery: Type.Optional(BoardWorksPageQuerySchema),
 }, {additionalProperties: false});

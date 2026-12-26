@@ -166,6 +166,7 @@ export interface RadarStoragePort extends StyleLabCorpusSource {
         readonly starred: boolean;
         readonly watchNote?: string | null;
         readonly baselineSliceId?: string | null;
+        readonly candidateSliceIds?: readonly string[];
     }): NormalizedWork;
     listStarredWorks(platform?: PlatformId): readonly NormalizedWork[];
 
@@ -199,16 +200,47 @@ export interface RadarStoragePort extends StyleLabCorpusSource {
         platform: PlatformId,
         beforeOrOnDate: string,
         workUids: readonly string[],
+        scopeByWork?: ReadonlyMap<string, {readonly boardId: string | null; readonly primaryMetricKey: string | null}>,
     ): Map<string, {readonly date: string; readonly value: number}>;
+    readLastAppearancesOnOrBefore?(
+        platform: PlatformId,
+        onOrBeforeDate: string,
+        workUids: readonly string[],
+        boardId?: string | null,
+    ): Map<string, {
+        readonly snapshotDate: string;
+        readonly boardId: string;
+        readonly rankPos: number;
+        readonly primaryMetricKey: string | null;
+        readonly primaryMetricValue: number | null;
+    }>;
+    listBoardLatestSliceSummaries?(
+        platform: PlatformId,
+    ): readonly {
+        readonly boardId: string;
+        readonly latestSnapshotDate: string | null;
+        readonly latestObservedAt: string | null;
+        readonly latestModeUsed: AcquisitionMode | null;
+    }[];
     readWorkSparklines(
         workUids: readonly string[],
         boardId: string | null,
         upToDate: string,
         windowDays: number,
+        options?: {
+            readonly primaryMetricByWork?: ReadonlyMap<string, {readonly boardId: string | null; readonly primaryMetricKey: string | null}>;
+        },
     ): Map<string, readonly {readonly date: string; readonly rankPos: number | null; readonly metricValue: number | null}[]>;
     readWorkTimeline(
         workUid: string,
-        options?: number | {readonly days?: number; readonly includeReviews?: boolean; readonly compareWorkUids?: readonly string[]},
+        options?: number | {
+            readonly days?: number;
+            readonly upToDate?: string;
+            readonly boardId?: string | null;
+            readonly lockedSliceIds?: readonly string[];
+            readonly includeReviews?: boolean;
+            readonly compareWorkUids?: readonly string[];
+        },
     ): WorkTimelineReport;
 
     saveTocItems(workUid: string, items: readonly ChapterTocItem[], capturedAt?: string): void;
@@ -238,7 +270,13 @@ export interface RadarStoragePort extends StyleLabCorpusSource {
     verifyTextEvidenceRef(ref: TextEvidenceRef): ChapterParagraph;
     readHotParagraphs(
         workUid: string,
-        options?: number | {readonly topK?: number; readonly startChapter?: number; readonly endChapter?: number; readonly enforceModelBudget?: boolean},
+        options?: number | {
+            readonly topK?: number;
+            readonly startChapter?: number;
+            readonly endChapter?: number;
+            readonly enforceModelBudget?: boolean;
+            readonly requirePositiveComments?: boolean;
+        },
     ): readonly HotParagraphItem[];
 
     getOperation(operationKey: string): OperationRecord | null;

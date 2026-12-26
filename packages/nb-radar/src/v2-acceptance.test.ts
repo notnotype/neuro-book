@@ -1682,4 +1682,550 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             writerCoord.close();
         }
     });
+
+    it("Phase 2 审查硬回归集（M6 / M7 / M8 / M9 / M10 / M11 / M12 / S2 / S5）：跨日期冻结案卷、多榜异指标与月周重置隔离、无段评零伪峰值、三段中峰排己、多榜加星基线防串改、对照手记简报合流与分页/全量导出", async () => {
+        const tmp = await createTestTmpRoot("nb-radar", "wave2-review-regressions");
+        tempDirs.push(tmp);
+        const radarDir = join(tmp, "radar");
+        const clock = createManualRadarClock(Date.parse("2026-12-26T10:00:00Z"));
+        const store = openRadarStore({radarDir});
+        const registry = new RadarSourceRegistry();
+        for (const p of createBuiltinProviders()) registry.register(p);
+
+        // 注册一个包含周重置榜与目录读取失败分支的测试第 6 源，用于验证 M6 tocFetchError 与 M9 weekly_reset
+        const weeklyAndFailTocProvider: RadarSourceProvider = {
+            platform: "weekly_src",
+            displayName: "周榜与目录异常测试源",
+            homepageUrl: "https://weekly.example",
+            primaryHeatMetric: "weekly_points",
+            metrics: [
+                {
+                    key: "weekly_points",
+                    label: "本周积分",
+                    unit: "分",
+                    valueKind: "number",
+                    format: "compact",
+                    temporalKind: "periodic_weekly",
+                    higherIsBetter: true,
+                    primary: true,
+                    metricGroup: "wk_pts",
+                    allowedOps: ["sort", "median", "quantile", "delta_abs"],
+                },
+            ],
+            boards: [
+                {
+                    boardId: "weekly_src:mixed:weekly_rank",
+                    platform: "weekly_src",
+                    displayName: "每周积分榜",
+                    endpointKind: "api",
+                    boardKind: "rank",
+                    genderChannel: "mixed",
+                    metricGroup: "wk_pts",
+                    primaryMetricKey: "weekly_points",
+                    requiredFields: ["title", "author"],
+                    periodKind: "weekly_reset",
+                    minExpectedItems: 1,
+                    preferredMode: "direct",
+                    fallbackMode: null,
+                    descriptorVersion: 1,
+                },
+            ],
+            capabilities: {
+                boards: "full",
+                newBookLibrary: "unsupported",
+                bookDetail: "unsupported",
+                toc: "full",
+                freeChapterContent: "unsupported",
+                vipChapterContent: "unsupported",
+                bookReviews: "unsupported",
+                chapterComments: "unsupported",
+                paragraphComments: "unsupported",
+            },
+            async fetchBoard() {
+                return {status: "failed", code: "network-error", message: "offline", retryableWithCdp: false};
+            },
+            async fetchToc() {
+                return {status: "failed", code: "network-error", message: "TOC selector missing on remote", retryableWithCdp: true};
+            },
+        };
+        registry.register(weeklyAndFailTocProvider);
+
+        const coord = new RadarCoordinator({radarDir, store, registry, clock});
+        try {
+            // ---------------- 1. M8：跨改名日历史回拨案卷、轨迹截止、立项冻结与切片过期 ----------------
+            const jj1222 = coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:mixed:gold",
+                snapshotDate: "2026-12-22",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj401", title: "春深锁长安", author: "栖迟客", category: "古言", heat: 120_000, wordCount: 310_000},
+                    {bookId: "jj402", title: "雾港旧信", author: "岁寒", category: "现言", heat: 95_000, wordCount: 240_000},
+                ]),
+            });
+            const jj1226 = coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:mixed:gold",
+                snapshotDate: "2026-12-26",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj401", title: "长安春深杏花雨", author: "栖迟客", category: "古言", heat: 185_000, wordCount: 340_000},
+                    {bookId: "jj402", title: "雾港旧信", author: "岁寒", category: "现言", heat: 112_000, wordCount: 265_000},
+                ]),
+            });
+
+            // 回看 12-22：案卷必须呈现冻结旧书名“春深锁长安”、冻结热度 120_000、独立标记现书名“长安春深杏花雨”，且时间线截止在 12-22（不含未来的 12-26）
+            const dossier1222 = coord.queryWorkDossier({
+                workUid: "jjwxc:jj401",
+                sliceIds: [jj1222.slice.sliceId],
+                boardScope: "jjwxc:mixed:gold",
+            });
+            expect(dossier1222.work.title).toBe("春深锁长安");
+            expect(dossier1222.latestLiveTitle).toBe("长安春深杏花雨");
+            expect(dossier1222.work.primaryMetricValue).toBe(120_000);
+            expect(dossier1222.timeline.points.map((p) => p.snapshotDate)).toEqual(["2026-12-22"]);
+
+            // 历史切片立项交接同样使用 12-22 冻结书名与基线热度，不串用 12-26 最新值
+            const handoff1222 = coord.prepareBookOpeningHandoff({
+                platform: "jjwxc",
+                mainCategory: "古言",
+                sliceIds: [jj1222.slice.sliceId],
+                referenceWorkUids: ["jjwxc:jj401"],
+            });
+            expect(handoff1222.notesSplit.privateNotes[0]?.content).toContain("春深锁长安");
+            expect(handoff1222.notesSplit.privateNotes[0]?.content).toContain("120000");
+            expect(handoff1222.notesSplit.privateNotes[0]?.content).not.toContain("185000");
+
+            // 过期不存在的 sliceId 必须在案卷与三章对照查询中统一报 slice-expired
+            let expiredDossierErr: unknown = null;
+            try {
+                coord.queryWorkDossier({workUid: "jjwxc:jj401", sliceIds: ["slc_non_existent_expired"]});
+            } catch (err) {
+                expiredDossierErr = err;
+            }
+            expect(isRadarError(expiredDossierErr, "slice-expired")).toBe(true);
+
+            let expiredTriptychErr: unknown = null;
+            try {
+                coord.queryOpeningTriptych({workUids: ["jjwxc:jj401", "jjwxc:jj402"], sliceIds: ["slc_non_existent_expired"]});
+            } catch (err) {
+                expiredTriptychErr = err;
+            }
+            expect(isRadarError(expiredTriptychErr, "slice-expired")).toBe(true);
+
+            // ---------------- 2. M9 + S2 + S5：跨榜异指标隔离、月周换期保护、可比计数一致与多频道走势隔离 ----------------
+            // 起点 11-30：qd_multi 同时在新书榜 #1 (rank_value=50000) 与月票榜 #20 (monthly_tickets=8000)；另写入女频榜验证 S5 频道隔离
+            coord.importManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:male:new_book",
+                snapshotDate: "2026-11-30",
+                genderChannel: "male",
+                primaryMetricKey: "rank_value",
+                rawContent: JSON.stringify([
+                    {bookId: "qd_multi", title: "双榜剑修", author: "凌霄", category: "玄幻", heat: 50_000, wordCount: 220_000},
+                ]),
+            });
+            coord.importManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:male:yuepiao",
+                snapshotDate: "2026-11-30",
+                genderChannel: "male",
+                primaryMetricKey: "monthly_tickets",
+                rawContent: JSON.stringify(
+                    Array.from({length: 20}, (_, i) => (
+                        i === 19
+                            ? {bookId: "qd_multi", title: "双榜剑修", author: "凌霄", category: "玄幻", heat: 8_000, wordCount: 220_000}
+                            : {bookId: `qd_pad_${String(i + 1)}`, title: `垫榜书${String(i + 1)}`, author: "路人", category: "玄幻", heat: 30_000 - i * 500, wordCount: 600_000}
+                    )),
+                ),
+            });
+            // 女频异量纲高数值切片（验证男频走势图不被女频污染）
+            coord.importManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:female:yuepiao",
+                snapshotDate: "2026-11-30",
+                genderChannel: "female",
+                primaryMetricKey: "monthly_tickets",
+                rawContent: JSON.stringify([
+                    {bookId: "qd_fem_1", title: "凤阙令", author: "锦瑟", category: "玄幻", heat: 9_999_999, wordCount: 500_000},
+                ]),
+            });
+
+            // 起点 12-02（跨月重置！）：qd_multi 在月票榜升至 #10 (monthly_tickets=1500)
+            const qdYuepiao1202 = coord.importManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:male:yuepiao",
+                snapshotDate: "2026-12-02",
+                genderChannel: "male",
+                primaryMetricKey: "monthly_tickets",
+                rawContent: JSON.stringify(
+                    Array.from({length: 12}, (_, i) => (
+                        i === 9
+                            ? {bookId: "qd_multi", title: "双榜剑修", author: "凌霄", category: "玄幻", heat: 1_500, wordCount: 235_000}
+                            : {bookId: `qd_pad_${String(i + 1)}`, title: `垫榜书${String(i + 1)}`, author: "路人", category: "玄幻", heat: 5_000 - i * 200, wordCount: 610_000}
+                    )),
+                ),
+            });
+            coord.importManualSnapshot({
+                platform: "qidian",
+                boardId: "qidian:female:yuepiao",
+                snapshotDate: "2026-12-02",
+                genderChannel: "female",
+                primaryMetricKey: "monthly_tickets",
+                rawContent: JSON.stringify([
+                    {bookId: "qd_fem_1", title: "凤阙令", author: "锦瑟", category: "玄幻", heat: 8_888_888, wordCount: 510_000},
+                ]),
+            });
+
+            const qdMaleOv = await coord.queryDashboardOverview({
+                platform: "qidian",
+                genderChannel: "male",
+                boardScope: "qidian:male:yuepiao",
+                snapshotDate: "2026-12-02",
+                compareDays: 7,
+            });
+            const qdMalePage = coord.queryBoardWorksPage({
+                platform: "qidian",
+                sliceIds: [qdYuepiao1202.slice.sliceId],
+                compareDays: 7,
+                pageSize: 50,
+            });
+            const multiRow = qdMalePage.rows.find((r) => r.workUid === "qidian:qd_multi")!;
+            // 严格同榜对比：从月票榜 #20 升到 #10 -> rankDelta = +10（绝不跨榜拿新书榜 #1 算成 -9！）
+            expect(multiRow.rankDelta).toBe(10);
+            expect(multiRow.periodResetCrossed).toBe(true);
+            expect(multiRow.periodResetKind).toBe("monthly");
+            expect(multiRow.metricDeltaPct).toBeNull();
+
+            // S2：顶栏题记 comparableWorkCount 严格等于主表 onlyComparable: true 的命中总数
+            const qdComparableOnly = coord.queryBoardWorksPage({
+                platform: "qidian",
+                sliceIds: [qdYuepiao1202.slice.sliceId],
+                compareDays: 7,
+                onlyComparable: true,
+                pageSize: 50,
+            });
+            expect(qdMaleOv.headline.comparableWorkCount).toBe(qdComparableOnly.totalMatched);
+
+            // S5：男频走势曲线中位数绝不被女频 9,999,999 污染
+            const xhSeries = qdMaleOv.genreDailySeries.find((s) => s.genre === "玄幻");
+            expect(xhSeries).toBeDefined();
+            for (const pt of xhSeries!.points) {
+                expect(pt.boardMedian ?? 0).toBeLessThan(100_000);
+            }
+
+            // M9：晋江 monthly_reset 榜（主指标 favorites 为 rolling_gauge）跨月同样识别 periodResetCrossed + monthly
+            coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:mixed:monthly",
+                snapshotDate: "2026-11-30",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj_m1", title: "月榜书甲", author: "作者甲", category: "古言", heat: 80_000, wordCount: 300_000},
+                ]),
+            });
+            const jjMonthly1202 = coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:mixed:monthly",
+                snapshotDate: "2026-12-02",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj_m1", title: "月榜书甲", author: "作者甲", category: "古言", heat: 85_000, wordCount: 310_000},
+                ]),
+            });
+            const jjMonthlyPage = coord.queryBoardWorksPage({
+                platform: "jjwxc",
+                sliceIds: [jjMonthly1202.slice.sliceId],
+                compareDays: 7,
+            });
+            expect(jjMonthlyPage.rows[0]?.periodResetCrossed).toBe(true);
+            expect(jjMonthlyPage.rows[0]?.periodResetKind).toBe("monthly");
+            expect(jjMonthlyPage.rows[0]?.metricDeltaPct).toBeNull();
+
+            // M9：weekly_reset 榜跨周一重置准确标记 periodResetKind === "weekly"
+            // 2026-12-20 是周日，2026-12-22 是下周二（跨越周一重置边界）
+            coord.importManualSnapshot({
+                platform: "weekly_src",
+                boardId: "weekly_src:mixed:weekly_rank",
+                snapshotDate: "2026-12-20",
+                genderChannel: "mixed",
+                primaryMetricKey: "weekly_points",
+                rawContent: JSON.stringify([
+                    {bookId: "wk1", title: "周榜先锋", author: "周作者", category: "奇幻", heat: 9_000, wordCount: 180_000},
+                ]),
+            });
+            const wk1222 = coord.importManualSnapshot({
+                platform: "weekly_src",
+                boardId: "weekly_src:mixed:weekly_rank",
+                snapshotDate: "2026-12-22",
+                genderChannel: "mixed",
+                primaryMetricKey: "weekly_points",
+                rawContent: JSON.stringify([
+                    {bookId: "wk1", title: "周榜先锋", author: "周作者", category: "奇幻", heat: 1_200, wordCount: 190_000},
+                ]),
+            });
+            const wkPage = coord.queryBoardWorksPage({
+                platform: "weekly_src",
+                sliceIds: [wk1222.slice.sliceId],
+                compareDays: 7,
+            });
+            expect(wkPage.rows[0]?.periodResetCrossed).toBe(true);
+            expect(wkPage.rows[0]?.periodResetKind).toBe("weekly");
+            expect(wkPage.rows[0]?.metricDeltaPct).toBeNull();
+
+            // M6：目录未缓存且远端 fetchToc 失败时，previewChapterSampling 显式返回 tocFetchError 与空计划
+            const failTocPreview = await coord.previewChapterSampling({
+                workUid: "weekly_src:wk1",
+                requestedNarrativeCount: 3,
+                allowFetchToc: true,
+            });
+            expect(failTocPreview.plannedChapters).toEqual([]);
+            expect(failTocPreview.tocFetchError).toContain("TOC selector missing");
+
+            // ---------------- 3. M10：无段评 / 实测全 0 段评绝不伪造 0 评峰值；3 段章峰值在中段时对照段绝不等于自身 ----------------
+            const salt = ensureLocalSalt(radarDir);
+            store.saveTocItems("jjwxc:jj401", [
+                {chapterId: "c1", chapterIndex: 1, volumeName: null, chapterTitle: "第一章 春雪", isVip: false, publishedAt: null, wordCount: 800, sourceUrl: null},
+            ]);
+            store.saveTocItems("jjwxc:jj402", [
+                {chapterId: "c1", chapterIndex: 1, volumeName: null, chapterTitle: "第一章 旧信", isVip: false, publishedAt: null, wordCount: 800, sourceUrl: null},
+            ]);
+            const jjCh1 = buildFetchedChapterPayload({
+                workUid: "jjwxc:jj401",
+                chapterId: "c1",
+                chapterIndex: 1,
+                chapterTitle: "第一章 春雪",
+                isVip: false,
+                bodyText: ["檐角积雪落在青石阶上。", "沈清欢推开朱漆木门，廊下灯笼微晃。", "管家递来一封火漆未拆的急信。", "信纸背面只画了一枚残缺铜印。"].join("\n"),
+                authorPsText: null,
+            });
+            // jj401 无任何段评观测（paragraphStats 为空）
+            store.saveChapterAndComments({chapter: jjCh1, paragraphStats: [], chapterComments: []});
+
+            const jjCh2 = buildFetchedChapterPayload({
+                workUid: "jjwxc:jj402",
+                chapterId: "c1",
+                chapterIndex: 1,
+                chapterTitle: "第一章 旧信",
+                isVip: false,
+                bodyText: ["海雾笼罩着七号码头。", "邮差把铁皮信箱擦拭干净。", "箱底躺着二十年前寄出的明信片。", "邮戳上的年份早已模糊不清。"].join("\n"),
+                authorPsText: null,
+            });
+            // jj402 全部段落已观测但实测均为 0 条段评
+            const zeroStats = computeParagraphCommentStats(
+                jjCh2.paragraphs,
+                jjCh2.paragraphs.map((p) => ({paraIndex: p.paraIndex, reportedCommentCount: 0, comments: []})),
+                {salt, platform: "jjwxc", workUid: "jjwxc:jj402", chapterId: "c1", contentSha256: jjCh2.contentSha256, visibility: "complete"},
+            );
+            store.saveChapterAndComments({chapter: jjCh2, paragraphStats: zeroStats, chapterComments: []});
+
+            const jjTriptych = coord.queryOpeningTriptych({
+                workUids: ["jjwxc:jj401", "jjwxc:jj402"],
+                sliceIds: [jj1226.slice.sliceId],
+            });
+            expect(jjTriptych.columns[0]!.chapters[0]!.peakParagraph).toBeNull();
+            expect(jjTriptych.columns[0]!.chapters[0]!.controlParagraph).toBeNull();
+            expect(jjTriptych.columns[0]!.chapters[0]!.neutralExcerptParagraph?.paragraphText).toContain("管家递来一封火漆未拆的急信");
+            expect(jjTriptych.columns[1]!.chapters[0]!.peakParagraph).toBeNull();
+            expect(jjTriptych.columns[1]!.chapters[0]!.controlParagraph).toBeNull();
+            expect(jjTriptych.columns[1]!.chapters[0]!.neutralExcerptParagraph?.paragraphText).toContain("箱底躺着二十年前寄出的明信片");
+
+            // 3 段章且峰值在中段 (#1)：相邻两段 (#0, #2) 距离均为 1，controlParagraph 必须如实为 null，绝不能把 #1 自己当对照段
+            store.saveTocItems("qidian:qd_multi", [
+                {chapterId: "c3p", chapterIndex: 1, volumeName: null, chapterTitle: "第一章 三段剑意", isVip: false, publishedAt: null, wordCount: 300, sourceUrl: null},
+            ]);
+            const threeParaCh = buildFetchedChapterPayload({
+                workUid: "qidian:qd_multi",
+                chapterId: "c3p",
+                chapterIndex: 1,
+                chapterTitle: "第一章 三段剑意",
+                isVip: false,
+                bodyText: ["山门风紧，石阶生霜。", "“今日谁敢踏过此线一步，问过我手中青锋！”", "群峰寂然，无人应声。"].join("\n"),
+                authorPsText: null,
+            });
+            const threeParaStats = computeParagraphCommentStats(
+                threeParaCh.paragraphs,
+                [
+                    {paraIndex: 0, reportedCommentCount: 1, comments: []},
+                    {paraIndex: 1, reportedCommentCount: 28, comments: [{rawCommentId: "c_mid", text: "燃起来了", likeCount: 66, replyCount: 2}]},
+                    {paraIndex: 2, reportedCommentCount: 0, comments: []},
+                ],
+                {salt, platform: "qidian", workUid: "qidian:qd_multi", chapterId: "c3p", contentSha256: threeParaCh.contentSha256, visibility: "complete"},
+            );
+            store.saveChapterAndComments({chapter: threeParaCh, paragraphStats: threeParaStats, chapterComments: []});
+
+            const midPeakHot = coord.hotParagraphs("qidian:qd_multi", {topK: 1, enforceModelBudget: false});
+            expect(midPeakHot).toHaveLength(1);
+            expect(midPeakHot[0]!.paraIndex).toBe(1);
+            // 绝不把峰值段 #1 自身当作普通对照段
+            expect(midPeakHot[0]!.controlParagraph?.paraIndex).not.toBe(1);
+            expect(midPeakHot[0]!.controlParagraph?.paraIndex).toBe(2);
+
+            // 当章内其余非峰值段落与峰值段长度不在同一量级档（例如峰值段 200 字，首尾仅 15 字）时，controlParagraph 如实为 null
+            const longMidText = `“${"今日谁敢踏过此线一步，先问过我手中三尺青锋与山门十万残碑！".repeat(7)}”`;
+            const mismatchCh = buildFetchedChapterPayload({
+                workUid: "qidian:qd_multi",
+                chapterId: "c3p",
+                chapterIndex: 1,
+                chapterTitle: "第一章 三段剑意",
+                isVip: false,
+                bodyText: ["山门风紧，石阶生霜。", longMidText, "群峰寂然，无人应声。"].join("\n"),
+                authorPsText: null,
+            });
+            const mismatchStats = computeParagraphCommentStats(
+                mismatchCh.paragraphs,
+                [
+                    {paraIndex: 0, reportedCommentCount: 0, comments: []},
+                    {paraIndex: 1, reportedCommentCount: 32, comments: [{rawCommentId: "c_mid2", text: "大气磅礴", likeCount: 80, replyCount: 1}]},
+                    {paraIndex: 2, reportedCommentCount: 0, comments: []},
+                ],
+                {salt, platform: "qidian", workUid: "qidian:qd_multi", chapterId: "c3p", contentSha256: mismatchCh.contentSha256, visibility: "complete"},
+            );
+            store.saveChapterAndComments({chapter: mismatchCh, paragraphStats: mismatchStats, chapterComments: []});
+            const mismatchHot = coord.hotParagraphs("qidian:qd_multi", {topK: 1, enforceModelBudget: false});
+            expect(mismatchHot[0]!.paraIndex).toBe(1);
+            expect(mismatchHot[0]!.controlParagraph).toBeNull();
+
+            // ---------------- 4. M7：对照研究手记（triptych:*）写入后在 Markdown 选题简报中完整合流输出 ----------------
+            coord.saveStudyNote({
+                noteId: "note_triptych_1",
+                studyKey: jjTriptych.studyKey,
+                workUid: "jjwxc:jj401",
+                tag: "my_judgment",
+                bodyText: "开篇借急信与残缺铜印在四句内立住朝堂悬念",
+                lockedSliceIds: [jj1226.slice.sliceId],
+            });
+            const triptychBrief = coord.previewExportOrBrief({
+                kind: "markdown_brief",
+                platform: "jjwxc",
+                sliceIds: [jj1226.slice.sliceId],
+                workUids: ["jjwxc:jj401", "jjwxc:jj402"],
+                studyKey: jjTriptych.studyKey,
+            });
+            expect(triptychBrief.contentText).toContain("开篇借急信与残缺铜印在四句内立住朝堂悬念");
+
+            // ---------------- 5. M11：合并页多切片加星按真实成员定基线、改备注保基线、清空备注为 null、掉榜补行分栏与最近一次观测 ----------------
+            const jjSecondBoard1225 = coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:female:new",
+                snapshotDate: "2026-12-25",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj_b2_only", title: "只在新书榜的幼苗", author: "新苗", category: "古言", heat: 42_000, wordCount: 90_000},
+                ]),
+            });
+            // 合并视图同时含 [jj1222.slice.sliceId, jjSecondBoard1225.slice.sliceId]，作品 jj_b2_only 只在第二个切片中
+            coord.setWorkStarred({
+                workUid: "jjwxc:jj_b2_only",
+                starred: true,
+                watchNote: "首日关注理由",
+                candidateSliceIds: [jj1222.slice.sliceId, jjSecondBoard1225.slice.sliceId],
+            });
+            expect(store.getWork("jjwxc:jj_b2_only")?.watchBaselineSliceId).toBe(jjSecondBoard1225.slice.sliceId);
+
+            // 次日编辑备注时传入新候选切片，受保护基线仍必须保留最初加入时的 jjSecondBoard1225.slice.sliceId
+            coord.setWorkStarred({
+                workUid: "jjwxc:jj_b2_only",
+                starred: true,
+                watchNote: "修订后的关注理由",
+                candidateSliceIds: [jj1226.slice.sliceId],
+            });
+            expect(store.getWork("jjwxc:jj_b2_only")?.watchBaselineSliceId).toBe(jjSecondBoard1225.slice.sliceId);
+            expect(store.getWork("jjwxc:jj_b2_only")?.watchNote).toBe("修订后的关注理由");
+
+            // 显式传 null 清空备注
+            coord.setWorkStarred({
+                workUid: "jjwxc:jj_b2_only",
+                starred: true,
+                watchNote: null,
+            });
+            expect(store.getWork("jjwxc:jj_b2_only")?.watchNote).toBeNull();
+            expect(store.getWork("jjwxc:jj_b2_only")?.watchBaselineSliceId).toBe(jjSecondBoard1225.slice.sliceId);
+
+            // 12-26 新书榜该书掉榜（而 7 日比较基线 12-22 尚无该书）：盯盘补行必须找到 12-25 最后一次出现 #1，且今日指标列保持空（历史热度仅在 lastKnownMetric*）
+            const jjNew1226 = coord.importManualSnapshot({
+                platform: "jjwxc",
+                boardId: "jjwxc:female:new",
+                snapshotDate: "2026-12-26",
+                genderChannel: "female",
+                primaryMetricKey: "favorites",
+                rawContent: JSON.stringify([
+                    {bookId: "jj_other_new", title: "今日在榜新书", author: "后浪", category: "古言", heat: 51_000, wordCount: 110_000},
+                ]),
+            });
+            const watchDroppedPage = coord.queryBoardWorksPage({
+                platform: "jjwxc",
+                sliceIds: [jjNew1226.slice.sliceId],
+                watchlistOnly: true,
+                compareDays: 7,
+                visibleMetricKeys: ["favorites"],
+            });
+            const droppedRow = watchDroppedPage.rows.find((r) => r.workUid === "jjwxc:jj_b2_only")!;
+            expect(droppedRow.rankPos).toBeNull();
+            expect(droppedRow.primaryMetricValue).toBeNull();
+            expect(droppedRow.visibleMetrics).toEqual({favorites: null});
+            expect(droppedRow.watchlistStatusBadge).toContain("12-25");
+            expect(droppedRow.watchlistStatusBadge).toContain("#1");
+            expect(droppedRow.lastKnownMetricDate).toBe("2026-12-25");
+            expect(droppedRow.lastKnownMetricValue).toBe(42_000);
+
+            // ---------------- 6. M12：非首页 current_page vs all_matched 导出范围及 CSV 切片 ID / 指标单位携带 ----------------
+            const page1ForExport = coord.queryBoardWorksPage({
+                platform: "qidian",
+                sliceIds: [qdYuepiao1202.slice.sliceId],
+                sortField: "rankPos",
+                sortDir: "asc",
+                pageSize: 4,
+            });
+            expect(page1ForExport.nextCursor).not.toBeNull();
+
+            // 第 2 页导出 current_page：必须导出第 5..8 名，而非硬编码回第 1..4 名
+            const csvPage2Only = coord.previewExportOrBrief({
+                kind: "csv_table",
+                platform: "qidian",
+                sliceIds: [qdYuepiao1202.slice.sliceId],
+                exportScope: "current_page",
+                boardQuery: {
+                    platform: "qidian",
+                    sliceIds: [qdYuepiao1202.slice.sliceId],
+                    sortField: "rankPos",
+                    sortDir: "asc",
+                    pageSize: 4,
+                    cursor: page1ForExport.nextCursor,
+                },
+            });
+            expect(csvPage2Only.rowCount).toBe(4);
+            expect(csvPage2Only.contentText).toContain("slice_ids");
+            expect(csvPage2Only.contentText).toContain("primary_metric_unit");
+            expect(csvPage2Only.contentText).toContain(qdYuepiao1202.slice.sliceId);
+            expect(csvPage2Only.contentText).toContain("垫榜书5");
+            expect(csvPage2Only.contentText).not.toContain("垫榜书1,");
+
+            // 同一第 2 页游标下选择 all_matched：必须分批导出全部 12 本命中作品
+            const csvAllMatched = coord.previewExportOrBrief({
+                kind: "csv_table",
+                platform: "qidian",
+                sliceIds: [qdYuepiao1202.slice.sliceId],
+                exportScope: "all_matched",
+                boardQuery: {
+                    platform: "qidian",
+                    sliceIds: [qdYuepiao1202.slice.sliceId],
+                    sortField: "rankPos",
+                    sortDir: "asc",
+                    pageSize: 4,
+                    cursor: page1ForExport.nextCursor,
+                },
+            });
+            expect(csvAllMatched.rowCount).toBe(12);
+            expect(csvAllMatched.contentText).toContain("垫榜书1");
+            expect(csvAllMatched.contentText).toContain("双榜剑修");
+        } finally {
+            coord.close();
+        }
+    });
 });
