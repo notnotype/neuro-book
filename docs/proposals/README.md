@@ -48,6 +48,7 @@
 - [RP 模式一期：酒馆文字素材导入与扮演闭环](rp-mode.md)：酒馆角色卡先出检查报告、再导成一部新作品，变量与脚本不执行；一局是一条世界线加一个对话，先一位主持，每轮自动记状态、说下一句才写进世界，读档就是开新线；一段扮演可以整理成一章。
 - [RP 模式二期：同一套底座，先把单人扮演做透](rp-mode-v2.md)：四区提示词与分块前情让长局能命中缓存，每个版本各带自己的状态、说下一句才认下，三阶段的安全正则，右侧原生状态栏；插件扩展、卡片沙箱与跑团排在后面。
 - [开书体系（星空引导与效率表单模板）、作品元数据、创作便签与文风生态](book-genesis-notes-and-style-ecosystem.md)：书架收口为「＋ 开新书（L0 书名+题材双必填 + L1 ≤6 项声明式表单）」与「✦ 星空共创」共享原子落盘；`project.json` 保持 `schema: 1` 增量承接 `contract-v1` 10 主类×细分胶囊；`.nbook/writing/` 物理分文件落地人机双轨「创作便签」（一期全书+本章，单向投影 `plot`）与 Pin Snapshot 四层文风；抽离零 LLM `@notnotype/nb-style-distiller` 做四端 Cache-Safe 注入与 150 字试写、临时切风；复用插件市场建纯声明式白名单零重启热生效双市场，主包 0 MB 增量分期接 StyleLab `mmBERT v1.2`。
+- [AI 扫榜系统（Phase 1）：五平台双模数据采集层、一等正文段评契约与本地时序架构](ai-rank-radar-data-layer.md)：基于 2026-12-26 真机探针实测，抽离 `packages/nb-radar` + 应用级内置插件 `nbook.radar`（状态根 `<StateRoot>/radar/` 物理隔离不碰作品 `.nbook/`），以「直连 HTTP/移动 SSR/`node:tls` + 不杀主浏览器的持久化 Chrome CDP + 手动快照兜底」覆盖番茄、起点、晋江、七猫、刺猬猫五平台榜单与潜力新书书库；用 `node:zlib` 直解 WOFF1 + 思源黑体 CFF 轮廓哈希零原生依赖解码番茄 PUA 字体；将「正文分段（分离 `author_ps_text`）↔ 章内归一化段评热度 ↔ 章评 ↔ 书评」建为一等 SQLite 时序与语料模型，原生支持零 PII 导出 StyleLab `nb-stylelab-corpus-v1` 四表 JSONL 语料包与防脑补确定性统计 Agent/MCP 工具面。
 
 ### 旧应用的提案（只作参照）
 
