@@ -91,7 +91,7 @@ function portOf(address: string | null): number | undefined {
 }
 
 /**
- * 运行到服务端最终结束，交回 `nbook` 的退出码：子进程的退出码，但从不是 77；子进程被信号结束或重新拉起失败是 1。
+ * 运行到服务端最终结束，交回 `nbook` 的退出码：子进程的退出码，但从不是 77；子进程被停止信号结束是 0，被别的信号结束或重新拉起失败是 1。
  * 重新拉起失败（端口被占、启动失败、状态根被别的 `nbook start` 抢先认领）不再重试，已打开的窗口停在离线。
  */
 export async function supervise(options: SuperviseOptions, output: Output, environment: SuperviseEnvironment = systemEnvironment): Promise<number> {
@@ -125,12 +125,12 @@ export async function supervise(options: SuperviseOptions, output: Output, envir
                 restarted = true;
                 continue;
             }
-            // 要停之后的 77 是排空中用户又要停，按 0。子进程被停止信号结束：终端的 Ctrl-C 同时送到子进程，它在服务端装好处理器之前
-            // 收到就是缺省动作（被信号结束，没有退出码），这也是用户要的停止，按 0；被别的信号结束（例如 SIGKILL）仍是 1。
-            if (stopRequested) {
-                if (code === null) return child.signalCode !== null && STOP_SIGNALS.includes(child.signalCode) ? 0 : 1;
-                return code === RESTART_EXIT_CODE ? 0 : code;
-            }
+            // 子进程被停止信号结束：终端的 Ctrl-C 同时送到父子两个进程，子进程在服务端装好处理器之前收到就是缺省动作（被信号结束，没有
+            // 退出码），这也是用户要的停止，按 0。不看 stopRequested：两个进程各收各的，父进程可能先看到子进程退出、后运行自己的信号
+            // 处理器。被别的信号结束（例如 SIGKILL）仍是 1。
+            if (child.signalCode !== null && STOP_SIGNALS.includes(child.signalCode)) return 0;
+            // 要停之后的 77 是排空中用户又要停，按 0。
+            if (stopRequested) return code === RESTART_EXIT_CODE ? 0 : code ?? 1;
             if (restarted && ready === null) {
                 output.hint(`NeuroBook 重启没有成功（子进程退出码 ${String(code)}），详情见 ${join(options.stateRoot, "logs")}。`);
                 return 1;

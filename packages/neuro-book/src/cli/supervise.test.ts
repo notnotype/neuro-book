@@ -135,10 +135,10 @@ describe("父进程的监管规则", () => {
         expect(await stoppedFinished).toBe(0);
     });
 
-    it("子进程被信号结束：以 1 结束；子进程的其它退出码原样透传", async () => {
+    it("子进程被停止信号以外的信号结束：以 1 结束；子进程的其它退出码原样透传", async () => {
         const killed = harness();
         const killedFinished = killed.run();
-        killed.spawned[0]!.child.exit(null);
+        killed.spawned[0]!.child.exit(null, undefined, "SIGKILL");
         expect(await killedFinished).toBe(1);
         expect(killed.hints.join("")).toContain("被信号结束");
 
@@ -150,13 +150,16 @@ describe("父进程的监管规则", () => {
         }
     });
 
-    it("已记下要停时子进程被停止信号结束（终端 Ctrl-C 先于服务端装好处理器）：以 0 结束；被别的信号结束仍是 1", async () => {
+    it("子进程被停止信号结束（终端 Ctrl-C 先于服务端装好处理器）：父进程先收到自己的信号、还是先看到子进程退出，都以 0 结束，不报意外；要停之后被别的信号结束仍是 1", async () => {
         for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-            const world = harness();
-            const finished = world.run();
-            world.deliverSignal();
-            world.spawned[0]!.child.exit(null, undefined, signal);
-            expect(await finished).toBe(0);
+            for (const parentFirst of [true, false]) {
+                const world = harness();
+                const finished = world.run();
+                if (parentFirst) world.deliverSignal();
+                world.spawned[0]!.child.exit(null, undefined, signal);
+                expect(await finished).toBe(0);
+                expect(world.hints).toEqual([]);
+            }
         }
         const killed = harness();
         const killedFinished = killed.run();
