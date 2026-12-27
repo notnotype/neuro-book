@@ -1,6 +1,7 @@
 import {createHash, randomBytes} from "node:crypto";
 import {lstat, readdir, readFile} from "node:fs/promises";
 import {join, posix, resolve} from "node:path";
+import {parseAnnotations, type AnswerAnnotation} from "./annotations.js";
 import {parseAttachments, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
 import {gitOutput, splitNul} from "./git.js";
@@ -88,6 +89,8 @@ export type AnswerRecord = {
     note: string | null;
     /** 图片附件（docs/file-formats.md 的“答复的图片附件”）；旧答复与没贴图的答复文件里没有这个字段，读成空列表。 */
     attachments: AnswerAttachment[];
+    /** 结构化标注（t27，docs/file-formats.md 的“答复的标注”）；旧答复与没有标注的答复文件里没有这个字段，读成空列表。 */
+    annotations: AnswerAnnotation[];
 };
 export type AckRecord = {
     schema: typeof ACK_SCHEMA;
@@ -274,6 +277,8 @@ export function parseAnswer(text: string, ref: ArtifactRef, answerId: string): P
     if (!isRecord(comments) || !Object.values(comments).every((entry) => typeof entry === "string")) return {problem: "comments 不合规"};
     const attachments = parseAttachments(value.attachments, answerId, (id) => QUESTION_ID_PATTERN.test(id));
     if ("problem" in attachments) return attachments;
+    const annotations = parseAnnotations(value.annotations);
+    if ("problem" in annotations) return annotations;
     return {
         record: {
             schema: ANSWER_SCHEMA,
@@ -289,6 +294,7 @@ export function parseAnswer(text: string, ref: ArtifactRef, answerId: string): P
             comments: {...comments} as Record<string, string>,
             note: value.note,
             attachments: attachments.attachments,
+            annotations: annotations.annotations,
         },
     };
 }

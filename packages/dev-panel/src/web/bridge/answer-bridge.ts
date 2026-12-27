@@ -1,33 +1,32 @@
-import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
+import type {AnswerAnnotation} from "../../core/annotations.js";
+import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js";
+import {createAnnotateOverlay} from "./annotate.js";
+import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
 /**
- * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25）：
- * 产物来源给每个 HTML 回应注入这段脚本（`src/server/artifact-bridge.ts`），它同时承担两件事：
- * 1. 默认在每个 `[data-nbdev-question]` 末尾放一块 Shadow DOM 答题控件（标了 `data-nbdev-ui="custom"` 时跳过，让页面自己画高表现力选卡）；
- * 2. 暴露 `window.nbdev` SDK（`draft`、`context`、`stage`、`pins`、`embed`）并自动挂载 `[data-nbdev-embed]` 同产物交互原型。
+ * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25、t27）：
+ * 产物来源给每个 HTML 回应注入这段打包后的脚本（`src/server/artifact-bridge.ts`），承担：
+ * 1. 默认在每个 `[data-nbdev-question]` 末尾放一块 Shadow DOM 答题控件（`data-nbdev-ui="custom"` 时跳过）；
+ * 2. 暴露 `window.nbdev` SDK（`draft`、`context`、`stage`、`embed`）并自动挂载 `[data-nbdev-embed]` 同产物原型；
+ * 3. 页内统一标注覆盖层（`annotate.ts`），并将标注模式与标注数据透传进内嵌子页。
  *
- * 页面里填的只发给外壳当草稿，提交仍在外壳的侧栏里按（页面脚本能伪造消息，最多改动草稿）。
- * 不在面板的 iframe 里（单独打开、直接访问）时不给父窗口发消息、也不画默认答题控件，页面照旧是只读的稿，但 `embed` 与 `window.nbdev` 照常可用。
- * 由服务端用 Bun.Transpiler 单独转译、不打包：这里不能从别的文件导入运行时的值（只能 `import type`），也不进 Vite 构建。
+ * 页面里填的与标注都只发给外壳当草稿，提交仍在外壳的侧栏里按。
  */
 (() => {
     const MARKER = "__nbdevAnswerBridge";
     const pageGlobal = window as unknown as Record<string, unknown>;
-    // 页面自己也写了这个脚本标签，或者注入了两次：只跑一份，否则每道题下面两块控件。
     if (pageGlobal[MARKER]) return;
     pageGlobal[MARKER] = true;
 
     const inFrame = window.parent !== window;
 
-    /** 文字题打字时攒一会儿再发：每个键都发会让外壳每个键都写一次本机存储。离开文字框时立刻发。 */
     const TEXT_DEBOUNCE_MS = 300;
     const CONFIRM_OPTIONS = [{value: "true", label: "同意"}, {value: "false", label: "不同意"}];
-    /** 与 src/core/questions.ts 的 BUILTIN_OTHER_VALUE / BUILTIN_OTHER_LABEL 保持一致（脚本单独转译，不导入运行时值）。 */
-    const OTHER_VALUE = "__other__";
-    const OTHER_LABEL = "其他";
-    /** 与 src/core/attachments.ts 的 ATTACHMENT_TYPES、MAX_ATTACHMENT_BYTES 保持一致（同上，不导入运行时值）；外壳与服务端还会再查。 */
-    const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const OTHER_VALUE = BUILTIN_OTHER_VALUE;
+    const OTHER_LABEL = BUILTIN_OTHER_LABEL;
+    const IMAGE_TYPES = Object.keys(ATTACHMENT_TYPES);
+    const MAX_IMAGE_BYTES = MAX_ATTACHMENT_BYTES;
 
     function otherValueOf(question: BridgeQuestion): string | null {
         if (question.type !== "single" && question.type !== "multi") return null;
@@ -44,21 +43,22 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     type Block = {
         host: HTMLElement;
         root: ShadowRoot;
-        /** 题型、选项、状态与只读原因：这几样变了才重建控件，否则就地更新（不打断正在输入的文字框）。 */
         shape: string;
-        /** 文字题还没发出去的改动。 */
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
-        /** 「其他」自由输入框还没发出去的说明改动。 */
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
     const blocks = new Map<string, Block>();
-    const embeddedIframes = new Set<HTMLIFrameElement>();
+    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string}>();
+    const usedSubpages = new Map<string, number>();
 
+    let currentSubpage: string | null = null;
     let currentQuestions: BridgeQuestion[] = [];
     let currentDisabledReason: string | null = null;
     let currentNote = "";
     let currentNoteAttachments = 0;
-    let currentPins: BridgePin[] = [];
+    let currentAnnotations: AnswerAnnotation[] = [];
+    let currentSubmittedAnnotations: AnswerAnnotation[] = [];
+    let currentCanAnnotate = true;
     let currentContext: BridgeContext = {
         theme: "light",
         workId: "",
@@ -67,21 +67,39 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         version: null,
         devUrls: [],
     };
-    /** 独立打开时的本地草稿映射（不在 iframe 里时让页面自绘选卡也能看到点击反馈）。 */
     const localValues: Record<string, unknown> = {};
     const localComments: Record<string, string> = {};
 
     const draftListeners = new Set<(state: DraftStateSnapshot) => void>();
     const contextListeners = new Set<(context: Readonly<BridgeContext>) => void>();
-    const pinListeners = new Set<(pins: BridgePin[]) => void>();
 
     function post(message: PageMessage, transfer: Transferable[] = []): void {
         if (!inFrame) return;
-        // 父窗口是面板（另一个来源）；沙箱 iframe 自己是不透明来源，拿不到父窗口的来源，只能写 "*"。发出去的只有草稿与舞台意图。
         window.parent.postMessage(message, "*", transfer);
     }
 
-    /** 本地先挡一道（外壳与服务端还会再查）：不是白名单里的图片、空文件、超过上限的直接报错，不发出去。 */
+    const annotate = createAnnotateOverlay({
+        onAdd(annotation) {
+            const page = annotation.target.page ?? currentSubpage;
+            post({type: "nbdev:annotation-add", annotation: {...annotation, target: {...annotation.target, page}}});
+        },
+        onUpdate(id, note) {
+            post({type: "nbdev:annotation-update", id, note});
+        },
+        onRemove(id) {
+            post({type: "nbdev:annotation-remove", id});
+        },
+        onMissingChange(missingIds) {
+            post({type: "nbdev:annotation-status", page: currentSubpage, missingIds});
+        },
+        onExitMode() {
+            for (const iframe of embeddedIframes.keys()) {
+                iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: false} satisfies ShellMessage, "*");
+            }
+            post({type: "nbdev:annotate-exit"});
+        },
+    });
+
     function imageProblem(file: Blob): string | null {
         if (file.type !== "" && !IMAGE_TYPES.includes(file.type)) return "只能附 PNG、JPEG、WebP 或 GIF 图片";
         if (file.size === 0) return "图片是空文件";
@@ -89,7 +107,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         return null;
     }
 
-    /** 把一张图交给外壳；`file.name` 有就用它当原文件名。 */
     async function attachImage(id: string | null, file: Blob, name?: string): Promise<void> {
         const problem = imageProblem(file);
         if (problem) throw new Error(problem);
@@ -99,7 +116,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         post({type: "nbdev:attach", id, name: fileName, mime: file.type, data}, [data]);
     }
 
-    /** 剪贴板与拖放里的图片文件：有的浏览器粘贴截图时 `files` 为空、只在 `items` 里给文件。 */
     function imageFiles(transfer: DataTransfer | null): File[] {
         if (!transfer) return [];
         const files = [...transfer.files];
@@ -111,7 +127,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         });
     }
 
-    /** 默认答题块里贴图：逐张交给外壳，本地挡下的原因写在块里的状态行。 */
     function attachFromBlock(id: string, block: Block, files: readonly File[]): void {
         for (const file of files) {
             attachImage(id, file).catch((error: unknown) => {
@@ -160,11 +175,8 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
             disabledReason: currentDisabledReason,
             attachments: Object.fromEntries(currentQuestions.filter((q) => (q.attachments ?? 0) > 0).map((q) => [q.id, q.attachments ?? 0])),
             noteAttachments: currentNoteAttachments,
+            annotations: currentAnnotations.map((ann) => ({...ann, target: {...ann.target, box: ann.target.box ? {...ann.target.box} : null}})),
         };
-    }
-
-    function snapshotPins(): BridgePin[] {
-        return currentPins.map((pin) => ({...pin}));
     }
 
     function notifyDraft(): void {
@@ -179,9 +191,22 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         }
     }
 
+    function syncChildState(iframe: HTMLIFrameElement, subpage: string): void {
+        const ownDraft = currentAnnotations.filter((ann) => ann.target.page === subpage);
+        const ownSubmitted = currentSubmittedAnnotations.filter((ann) => ann.target.page === subpage);
+        iframe.contentWindow?.postMessage({
+            type: "nbdev:state",
+            questions: [],
+            disabledReason: currentDisabledReason,
+            annotations: ownDraft,
+            submittedAnnotations: ownSubmitted,
+            canAnnotate: currentCanAnnotate,
+        } satisfies ShellMessage, "*");
+    }
+
     function notifyContext(): void {
         const snap = snapshotContext();
-        for (const iframe of [...embeddedIframes]) {
+        for (const [iframe] of [...embeddedIframes]) {
             if (!iframe.isConnected) {
                 embeddedIframes.delete(iframe);
                 continue;
@@ -198,24 +223,10 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         }
     }
 
-    function notifyPins(): void {
-        if (pinListeners.size === 0) return;
-        const snap = snapshotPins();
-        for (const fn of [...pinListeners]) {
-            try {
-                fn(snap);
-            } catch (error) {
-                console.error("nbdev.pins.onChange 回调出错：", error);
-            }
-        }
-    }
-
-    /** 逐个比属性值，不拼选择器：题号来自消息，不用操心转义。 */
     function questionElement(id: string): HTMLElement | null {
         return [...document.querySelectorAll<HTMLElement>("[data-nbdev-question]")].find((node) => node.getAttribute("data-nbdev-question") === id) ?? null;
     }
 
-    /** 标了 `data-nbdev-ui="custom"`（元素本身或任意祖先）时，页面自绘交互控件并调 `nbdev.draft.set`，跳过默认 Shadow DOM 注入。 */
     function isCustomUi(target: HTMLElement): boolean {
         return target.closest('[data-nbdev-ui="custom"]') !== null;
     }
@@ -288,7 +299,6 @@ button:hover { background: #f0ece3; }
         post({type: "nbdev:comment", id, text: value});
     }
 
-    /** 重建一道题的控件。只在题型、选项、状态或只读原因变了时调用。 */
     function build(block: Block, question: BridgeQuestion, disabledReason: string | null): void {
         const {root} = block;
         root.replaceChildren(element("style", {}, STYLE));
@@ -363,10 +373,8 @@ button:hover { background: #f0ece3; }
         const foot = element("div", {class: "foot"});
         foot.append(element("span", {class: "status", role: "status"}), element("span", {class: "images"}));
         if (disabledReason === null) {
-            // 贴图的三种入口（事项 #86）：粘贴、拖到这块上、点“附图片”选文件；图交给外壳上传，传好的进草稿，在侧栏里看得到。
             const attach = element("button", {type: "button", class: "attach"}, "附图片");
             attach.addEventListener("click", () => {
-                // 选择框临时建、不挂进块里：块里的 input 都是答题控件（同步取值、读选中项都按 input 找）。
                 const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
                 picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
                 picker.click();
@@ -424,7 +432,6 @@ button:hover { background: #f0ece3; }
         root.append(box);
     }
 
-    /** 选择题当前选中的取值：单选、确认没选是 `null`，多选全取消也是 `null`（外壳当作清空）。 */
     function readChoice(block: Block, question: BridgeQuestion): unknown {
         const checked = [...block.root.querySelectorAll<HTMLInputElement>("input:checked")].map((input) => input.value);
         if (question.type === "multi") return checked.length === 0 ? null : checked;
@@ -432,7 +439,6 @@ button:hover { background: #f0ece3; }
         return question.type === "confirm" ? checked[0] === "true" : checked[0];
     }
 
-    /** 把草稿里的取值写回控件，不重建：文字框正在输入（有焦点或有没发出去的改动）时不动它。 */
     function sync(block: Block, question: BridgeQuestion): void {
         if (question.state === "answered") return;
         const {root} = block;
@@ -471,8 +477,20 @@ button:hover { background: #f0ece3; }
         currentDisabledReason = message.disabledReason;
         if (typeof message.note === "string") currentNote = message.note;
         if (typeof message.noteAttachments === "number") currentNoteAttachments = message.noteAttachments;
-        const pinsChanged = Array.isArray(message.pins) && JSON.stringify(message.pins) !== JSON.stringify(currentPins);
-        if (Array.isArray(message.pins)) currentPins = message.pins;
+        if (Array.isArray(message.annotations)) currentAnnotations = message.annotations;
+        if (Array.isArray(message.submittedAnnotations)) currentSubmittedAnnotations = message.submittedAnnotations;
+        if (typeof message.canAnnotate === "boolean") currentCanAnnotate = message.canAnnotate;
+
+        const ownDraft = currentAnnotations.filter((ann) => ann.target.page === currentSubpage);
+        const ownSubmitted = currentSubmittedAnnotations.filter((ann) => ann.target.page === currentSubpage);
+        annotate.setAnnotations(ownDraft, ownSubmitted, currentCanAnnotate);
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            syncChildState(iframe, info.subpage);
+        }
 
         const seen = new Set<string>();
         for (const question of message.questions) {
@@ -491,7 +509,6 @@ button:hover { background: #f0ece3; }
             }
             sync(block, question);
         }
-        // 不再发来的题（撤回、取代、换了版本）或切成了 `data-nbdev-ui="custom"` 的题：控件拿掉。
         for (const [id, block] of blocks) {
             if (seen.has(id)) continue;
             if (block.pendingText) clearTimeout(block.pendingText.timer);
@@ -500,7 +517,6 @@ button:hover { background: #f0ece3; }
             blocks.delete(id);
         }
         notifyDraft();
-        if (pinsChanged) notifyPins();
     }
 
     function applyContext(context: BridgeContext): void {
@@ -513,6 +529,7 @@ button:hover { background: #f0ece3; }
             devUrls: Array.isArray(context.devUrls) ? context.devUrls.filter((entry): entry is string => typeof entry === "string") : [],
         };
         document.documentElement.dataset.nbAppearance = currentContext.theme;
+        annotate.setTheme(currentContext.theme);
         notifyContext();
     }
 
@@ -523,7 +540,6 @@ button:hover { background: #f0ece3; }
         const box = blocks.get(id)?.root.querySelector(".box");
         if (box) {
             box.classList.remove("flash");
-            // 强制一次布局，同一道题连点两次也能重新闪。
             void (box as HTMLElement).offsetWidth;
             box.classList.add("flash");
             return;
@@ -536,13 +552,24 @@ button:hover { background: #f0ece3; }
         }
     }
 
+    function revealAnnotation(id: string): void {
+        if (annotate.reveal(id)) return;
+        const target = currentAnnotations.find((ann) => ann.id === id) ?? currentSubmittedAnnotations.find((ann) => ann.id === id);
+        if (!target?.target.page) return;
+        for (const [iframe, info] of embeddedIframes) {
+            if (info.subpage !== target.target.page) continue;
+            if (typeof iframe.scrollIntoView === "function") iframe.scrollIntoView({block: "center", behavior: "smooth"});
+            iframe.contentWindow?.postMessage({type: "nbdev:reveal-annotation", id} satisfies ShellMessage, "*");
+            return;
+        }
+    }
+
     // ---------- 同产物交互原型内嵌（t25） ----------
 
     function escapeAttr(value: string): string {
         return value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
     }
 
-    /** 给 fetch 回来的同产物 HTML 注入 `<base href="...">`，确保其相对路径与 `/a/<prefix>/_nbdev/libs/` 在 `srcdoc` 里都能正常解析。 */
     function injectBaseHref(html: string, baseHref: string): string {
         if (/<base\b/iu.test(html)) return html;
         const baseTag = `<base href="${escapeAttr(baseHref)}">`;
@@ -579,12 +606,18 @@ button:hover { background: #f0ece3; }
         if (resolved.origin !== base.origin) {
             throw new Error(`embed 目标不能跨源：${relativePath}`);
         }
-        // 在产物来源 `/a/<prefix>/...` 下，保证目标留在同一个随机前缀内。
         const prefixMatch = /^\/a\/[^/]+\//u.exec(base.pathname);
         if (prefixMatch && !resolved.pathname.startsWith(prefixMatch[0])) {
             throw new Error(`embed 目标超出了当前产物来源：${relativePath}`);
         }
         return resolved.href;
+    }
+
+    function allocateSubpageKey(relativePath: string): string {
+        const clean = relativePath.trim().replace(/^\.\//u, "");
+        const count = (usedSubpages.get(clean) ?? 0) + 1;
+        usedSubpages.set(clean, count);
+        return count === 1 ? clean : `${clean}#${count}`;
     }
 
     async function embed(targetEl: HTMLElement, relativePath: string, options: EmbedOptions = {}): Promise<HTMLIFrameElement> {
@@ -612,7 +645,8 @@ button:hover { background: #f0ece3; }
         iframe.srcdoc = prepared;
         targetEl.setAttribute("data-nbdev-embed-mounted", "true");
         targetEl.replaceChildren(iframe);
-        embeddedIframes.add(iframe);
+        const subpage = allocateSubpageKey(relativePath);
+        embeddedIframes.set(iframe, {subpage});
         return iframe;
     }
 
@@ -629,14 +663,14 @@ button:hover { background: #f0ece3; }
         }
     }
 
-    function isEmbeddedSource(source: MessageEventSource | null): HTMLIFrameElement | null {
+    function findEmbeddedEntry(source: MessageEventSource | null): {iframe: HTMLIFrameElement; subpage: string} | null {
         if (!source) return null;
-        for (const iframe of [...embeddedIframes]) {
+        for (const [iframe, info] of [...embeddedIframes]) {
             if (!iframe.isConnected) {
                 embeddedIframes.delete(iframe);
                 continue;
             }
-            if (iframe.contentWindow === source) return iframe;
+            if (iframe.contentWindow === source) return {iframe, subpage: info.subpage};
         }
         return null;
     }
@@ -701,34 +735,6 @@ button:hover { background: #f0ece3; }
                 post({type: "nbdev:stage-fullscreen", path: relativePath.trim(), ...(title ? {title} : {})});
             },
         },
-        pins: {
-            add(pin: BridgePinInput) {
-                const xPct = Number(pin.xPct);
-                const yPct = Number(pin.yPct);
-                const label = typeof pin.label === "string" ? pin.label.trim() : "";
-                const note = typeof pin.note === "string" ? pin.note.trim() : "";
-                if (!Number.isFinite(xPct) || !Number.isFinite(yPct) || note === "") return;
-                const clamped = {
-                    xPct: Math.min(100, Math.max(0, Math.round(xPct * 10) / 10)),
-                    yPct: Math.min(100, Math.max(0, Math.round(yPct * 10) / 10)),
-                    label,
-                    note,
-                };
-                if (inFrame) {
-                    post({type: "nbdev:pin-add", pin: clamped});
-                    return;
-                }
-                currentPins = [...currentPins, {id: `pin-${currentPins.length + 1}`, ...clamped}];
-                notifyPins();
-            },
-            list: snapshotPins,
-            onChange(fn) {
-                pinListeners.add(fn);
-                return () => {
-                    pinListeners.delete(fn);
-                };
-            },
-        },
         embed,
     };
 
@@ -738,22 +744,52 @@ button:hover { background: #f0ece3; }
         const data = event.data as ShellMessage | PageMessage | null;
         if (typeof data !== "object" || data === null) return;
 
-        // 来自宿主面板的消息（只在面板 iframe 里认 `window.parent`）。
         if (inFrame && event.source === window.parent) {
             if (data.type === "nbdev:state" && Array.isArray(data.questions)) applyState(data);
             else if (data.type === "nbdev:reveal" && typeof data.id === "string") reveal(data.id);
             else if (data.type === "nbdev:context" && typeof data.context === "object" && data.context !== null) applyContext(data.context);
+            else if (data.type === "nbdev:subpage") {
+                currentSubpage = typeof data.page === "string" && data.page.trim() !== "" ? data.page.trim() : null;
+                annotate.refresh();
+            } else if (data.type === "nbdev:annotate-mode") {
+                annotate.setMode(data.active === true, data.focus === true);
+                for (const [iframe] of embeddedIframes) {
+                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true} satisfies ShellMessage, "*");
+                }
+            } else if (data.type === "nbdev:reveal-annotation" && typeof data.id === "string") {
+                revealAnnotation(data.id);
+            }
             return;
         }
 
-        // 来自本页用 `nbdev.embed` 挂载的同产物子页的消息：下发当前上下文，并把草稿/舞台消息转发给宿主校验。
-        const child = isEmbeddedSource(event.source);
+        const child = findEmbeddedEntry(event.source);
         if (!child) return;
         if (data.type === "nbdev:ready") {
-            child.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
+            child.iframe.contentWindow?.postMessage({type: "nbdev:subpage", page: child.subpage} satisfies ShellMessage, "*");
+            child.iframe.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
+            syncChildState(child.iframe, child.subpage);
+            if (annotate.isModeActive()) {
+                child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true} satisfies ShellMessage, "*");
+            }
             return;
         }
-        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:pin-add") {
+        if (data.type === "nbdev:annotation-add") {
+            post({
+                type: "nbdev:annotation-add",
+                annotation: {...data.annotation, target: {...data.annotation.target, page: data.annotation.target.page ?? child.subpage}},
+            });
+            return;
+        }
+        if (data.type === "nbdev:annotation-status") {
+            post({type: "nbdev:annotation-status", page: data.page ?? child.subpage, missingIds: data.missingIds});
+            return;
+        }
+        if (data.type === "nbdev:annotate-exit") {
+            annotate.setMode(false);
+            post(data);
+            return;
+        }
+        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:annotation-update" || data.type === "nbdev:annotation-remove") {
             post(data);
         } else if (data.type === "nbdev:attach" && data.data instanceof ArrayBuffer) {
             post(data, [data.data]);
@@ -761,7 +797,6 @@ button:hover { background: #f0ece3; }
     });
 
     if (inFrame) {
-        // 离开页面前把文字框与「其他」说明框里没发出去的改动发掉。
         window.addEventListener("pagehide", () => {
             for (const [id, block] of blocks) {
                 flushText(id, block);

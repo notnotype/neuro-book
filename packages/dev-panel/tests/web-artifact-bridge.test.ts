@@ -1,23 +1,25 @@
 import {describe, expect, test} from "bun:test";
 import {JSDOM} from "jsdom";
 import {effectScope, nextTick, ref, type EffectScope} from "vue";
+import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
-import type {BridgeContext, BridgePin, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
-import {acceptPageComment, acceptPageDraft, acceptPagePin, bridgeQuestions, resolveArtifactSubpageUrl, syncPinsToNote, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
+import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 import {until, useWebEnv} from "./web-env.js";
 
 /**
- * 页面里作答（t23）的两头：评审板页面里的答题脚本，与产物页收消息、写草稿的一侧。
+ * 页面里作答与统一标注（t23、t25、t27）的两头：评审板页面里的桥接脚本，与产物页收消息、写草稿的一侧。
  *
- * 评审板页面里的答题脚本（t23，`src/web/bridge/answer-bridge.ts`）：跑的是产物来源实际回的那份转译结果。
- * 页面是一个 jsdom 窗口，外壳是另一个；把页面的 `parent` 指到外壳窗口，就是面板 iframe 里的样子（jsdom 不加载 iframe 里的页面）。
- * 外壳发消息用页面窗口上的 `message` 事件、`source` 写外壳窗口，与浏览器里 `postMessage` 送到时一样；页面发的消息记在外壳窗口的 `postMessage` 上。
+ * 评审板页面里的脚本跑的是产物来源实际回的那份打包结果（`answerBridgeScript()`）。
+ * 页面是一个 jsdom 窗口，外壳是另一个；把页面的 `parent` 指到外壳窗口，就是面板 iframe 里的样子。
  */
 const script = await answerBridgeScript();
 
 const PAGE = `
+<h1 id="page-title">评审画布样板</h1>
 <section data-nbdev-question="layout" data-nbdev-type="single"><h2>用卡片还是表</h2><p>材料</p></section>
 <section data-nbdev-question="groups" data-nbdev-type="multi"><h2>分几组</h2></section>
 <section data-nbdev-question="note" data-nbdev-type="text"><h2>命名</h2></section>
@@ -34,7 +36,6 @@ const QUESTIONS: BridgeQuestion[] = [
     question("note", "text"),
     question("approve", "confirm"),
     question("done", "single", {state: "answered", answerText: "乙"}),
-    // ask 登记的题页面上没有元素：不画。
     question("asked", "text"),
 ];
 
@@ -44,7 +45,6 @@ function mount(options: {inFrame?: boolean; html?: string; fetch?: typeof fetch}
     if (options.inFrame !== false) Object.defineProperty(page, "parent", {configurable: true, get: () => shell});
     if (options.fetch) Object.defineProperty(page, "fetch", {configurable: true, value: options.fetch});
     const sent: PageMessage[] = [];
-    // 页面发出的对象属于页面的 realm：转成普通 JSON 再比较。
     shell.postMessage = ((message: unknown) => void sent.push(JSON.parse(JSON.stringify(message)) as PageMessage)) as typeof shell.postMessage;
     page.eval(script);
     const send = (message: ShellMessage, source: Window = shell) => page.dispatchEvent(new page.MessageEvent("message", {data: message, source}));
@@ -56,10 +56,26 @@ function mount(options: {inFrame?: boolean; html?: string; fetch?: typeof fetch}
 }
 const state = (questions: BridgeQuestion[] = QUESTIONS, disabledReason: string | null = null): ShellMessage => ({type: "nbdev:state", questions, disabledReason});
 
-describe("页面里的答题控件", () => {
+function mockRect(el: Element, rect: {left: number; top: number; width: number; height: number}): void {
+    Object.defineProperty(el, "getBoundingClientRect", {
+        configurable: true,
+        value: () => ({
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            right: rect.left + rect.width,
+            bottom: rect.top + rect.height,
+            x: rect.left,
+            y: rect.top,
+            toJSON: () => rect,
+        }),
+    });
+}
+
+describe("页面里的答题控件与统一标注", () => {
     test("贴图（事项 #86）：控件里粘贴图片、SDK 的 draft.attach 都把字节随消息交给外壳；不是图片的在页面里就拒；外壳回的张数写在控件里", async () => {
         const {shell, page, send, block, sdk} = mount();
-        // 这条要看 ArrayBuffer：不经 JSON，原样记下页面发的消息与转移列表。
         const raw: Array<{message: PageMessage; transfer: unknown[]}> = [];
         shell.postMessage = ((message: PageMessage, _origin: string, transfer: unknown[] = []) => void raw.push({message, transfer})) as typeof shell.postMessage;
         send(state());
@@ -188,12 +204,14 @@ describe("页面里的答题控件", () => {
         expect(scrolled).toEqual(["approve"]);
     });
 
-    test("window.nbdev SDK（t25）：data-nbdev-ui=custom 跳过默认 Shadow DOM，draft/context/stage/pins 与宿主消息闭环", () => {
+    test("window.nbdev SDK（t25、t27）：删除旧 window.nbdev.pins，data-nbdev-ui=custom 跳过默认 Shadow DOM，draft/context/stage 闭环", () => {
         const html = `
             <section data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-ui="custom"><h2>自绘选卡</h2></section>
             <section data-nbdev-question="approve" data-nbdev-type="confirm"><h2>默认控件</h2></section>
         `;
         const {sent, send, block, sdk, page} = mount({html});
+        expect("pins" in (sdk() as Record<string, unknown>)).toBe(false);
+
         const observedDrafts: Array<Record<string, unknown>> = [];
         const observedThemes: string[] = [];
         const unsubDraft = sdk().draft.onChange((snap) => observedDrafts.push(snap.values));
@@ -201,12 +219,13 @@ describe("页面里的答题控件", () => {
 
         send({
             type: "nbdev:context",
-            context: {theme: "dark", workId: "w00022-dev-panel", taskId: "t25-upgrade", artifactId: "review", version: 2, devUrls: ["http://127.0.0.1:4217/"]},
+            context: {theme: "dark", workId: "w00022-dev-panel", taskId: "t27-review-canvas", artifactId: "review", version: 2, devUrls: ["http://127.0.0.1:4217/"]},
         });
         expect([sdk().context.theme, sdk().context.version, sdk().context.devUrls, page.document.documentElement.dataset.nbAppearance, observedThemes]).toEqual([
             "dark", 2, ["http://127.0.0.1:4217/"], "dark", ["dark"],
         ]);
 
+        const ann: AnswerAnnotation = {id: "ann-1", target: {page: null, selector: "h2", excerpt: "自绘选卡", tag: "h2", box: null, mark: null, markId: null}, note: "对齐"};
         send({
             type: "nbdev:state",
             questions: [
@@ -215,32 +234,96 @@ describe("页面里的答题控件", () => {
             ],
             disabledReason: null,
             note: "整体满意",
-            pins: [{id: "pin-1", xPct: 25, yPct: 40, label: "顶栏", note: "对齐"}],
+            annotations: [ann],
         });
-        // `layout` 标了 `data-nbdev-ui="custom"`，不画默认 Shadow DOM；`approve` 没标，照常画。
         expect([block("layout"), block("approve") !== null]).toEqual([null, true]);
         expect(sdk().draft.getState().values).toEqual({layout: "b"});
         expect(sdk().draft.getState().comments).toEqual({layout: "更省空间"});
         expect(sdk().draft.getState().note).toBe("整体满意");
+        expect(sdk().draft.getState().annotations).toEqual([ann]);
         expect(observedDrafts).toEqual([{layout: "b"}]);
-        expect(sdk().pins.list()).toEqual([{id: "pin-1", xPct: 25, yPct: 40, label: "顶栏", note: "对齐"}]);
 
         sdk().draft.set("layout", "a");
         sdk().draft.comment("layout", "A 更直观");
         sdk().stage.openFullscreen("r2/demo.html", "交互原型");
-        sdk().pins.add({xPct: 55.26, yPct: 12.14, label: "按钮", note: "放大一点"});
-        expect(sent.slice(1)).toEqual([
+        expect(sent.slice(1).filter((msg) => msg.type !== "nbdev:annotation-status")).toEqual([
             {type: "nbdev:draft", id: "layout", value: "a"},
             {type: "nbdev:comment", id: "layout", text: "A 更直观"},
             {type: "nbdev:stage-fullscreen", path: "r2/demo.html", title: "交互原型"},
-            {type: "nbdev:pin-add", pin: {xPct: 55.3, yPct: 12.1, label: "按钮", note: "放大一点"}},
         ]);
 
         unsubDraft();
         unsubCtx();
     });
 
-    test("nbdev.embed 与 data-nbdev-embed：同产物 CORS fetch + 注入 <base href> + 沙箱 srcdoc iframe", async () => {
+    test("页内标注全键盘路径与缺失元素汇报（t27 阶段 2）：进标注 → 选元素 → 写字 → 回车保存 → Esc 退出；元素删掉时报 missingIds", () => {
+        const html = `<main><h1 id="hero">主标题</h1><button id="cta">立即试用</button></main>`;
+        const {sent, send, page} = mount({html});
+        const hero = page.document.querySelector("#hero")!;
+        const cta = page.document.querySelector("#cta")!;
+        mockRect(hero, {left: 20, top: 20, width: 200, height: 32});
+        mockRect(cta, {left: 20, top: 80, width: 120, height: 36});
+
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [], canAnnotate: true});
+        send({type: "nbdev:annotate-mode", active: true, focus: true});
+
+        // 已经自动选中第一个可见元素（hero），按一次 ArrowDown 移到 cta，回车打开输入框。
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+
+        const overlay = page.document.querySelector("[data-nbdev-overlay-host]")!.shadowRoot!;
+        const textarea = overlay.querySelector<HTMLTextAreaElement>("textarea.pop-textarea")!;
+        expect(overlay.querySelector(".popover")?.classList.contains("open")).toBe(true);
+        textarea.value = "按钮换个更直白的动词";
+        textarea.dispatchEvent(new page.Event("input"));
+        textarea.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+
+        const added = sent.find((msg): msg is Extract<PageMessage, {type: "nbdev:annotation-add"}> => msg.type === "nbdev:annotation-add");
+        expect(added?.annotation).toEqual({
+            target: {page: null, selector: "#cta", tag: "button", excerpt: "立即试用", box: null},
+            note: "按钮换个更直白的动词",
+        });
+
+        // 按 Esc 退出标注模式，通知外壳。
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(sent.some((msg) => msg.type === "nbdev:annotate-exit")).toBe(true);
+
+        // 宿主下发这条标注后，页面绘制它的框；把元素移除后再更新状态，上报 missingIds。
+        const saved: AnswerAnnotation = {id: "ann-cta", target: {page: null, selector: "#cta", tag: "button", excerpt: "立即试用", box: null, mark: null, markId: null}, note: "按钮换个更直白的动词"};
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [saved], canAnnotate: true});
+        expect(overlay.querySelectorAll(".ann-box").length).toBe(1);
+
+        cta.remove();
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [saved], canAnnotate: true});
+        const statusMsgs = sent.filter((msg): msg is Extract<PageMessage, {type: "nbdev:annotation-status"}> => msg.type === "nbdev:annotation-status");
+        expect(statusMsgs.at(-1)).toEqual({type: "nbdev:annotation-status", page: null, missingIds: ["ann-cta"]});
+    });
+
+    test("selector.ts 拖拽框选锚定图片与元素，滚动/缩放后按百分比盒还原位置", () => {
+        const dom = new JSDOM(`<!doctype html><body><figure><img id="shot" src="img/chat.webp" alt="聊天截图"></figure><article><p>第一段</p><p>第二段文字</p></article></body>`);
+        const doc = dom.window.document;
+        const img = doc.querySelector("#shot")!;
+        mockRect(img, {left: 100, top: 200, width: 400, height: 200});
+
+        const target = anchorFromDragRect({left: 140, top: 250, width: 100, height: 50}, doc);
+        expect(target).toEqual({
+            selector: "#shot",
+            tag: "img",
+            excerpt: "聊天截图",
+            box: {x: 10, y: 25, w: 25, h: 25},
+        });
+
+        // 窗口改宽且页面滚动后，图片移动到新坐标与新尺寸，标注框随百分比精准跟随。
+        mockRect(img, {left: 20, top: -50, width: 800, height: 400});
+        const resolved = resolveAnnotationRect({selector: target.selector, box: target.box}, doc);
+        expect(resolved?.rect).toEqual({left: 100, top: 50, width: 200, height: 100});
+
+        const secondP = doc.querySelectorAll("p")[1]!;
+        const sel = buildElementSelector(secondP, doc);
+        expect(doc.querySelector(sel)).toBe(secondP);
+    });
+
+    test("nbdev.embed 与 data-nbdev-embed：同产物 CORS fetch + 注入 <base href> + 沙箱 srcdoc iframe + 子页标注透传", async () => {
         const fetched: string[] = [];
         const fakeFetch = (async (input: string | URL | Request) => {
             const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -249,8 +332,7 @@ describe("页面里的答题控件", () => {
         }) as unknown as typeof fetch;
 
         const html = '<div id="auto" data-nbdev-embed="r2/demo.html" data-height="640" data-title="自动原型"></div><div id="manual"></div>';
-        const {page, sdk} = mount({html, fetch: fakeFetch});
-        // 等待声明式自动挂载完成。
+        const {page, sdk, sent} = mount({html, fetch: fakeFetch});
         const autoFrame = await until(
             () => page.document.querySelector<HTMLIFrameElement>("#auto iframe"),
             (el) => el !== null,
@@ -264,6 +346,13 @@ describe("页面里的答题控件", () => {
             autoFrame!.title,
             autoFrame!.srcdoc.includes('<base href="http://127.0.0.1:4491/a/p/main/artifacts/review/r2/demo.html">'),
         ]).toEqual(["allow-scripts allow-forms allow-popups", "640px", "自动原型", true]);
+
+        // 模拟内嵌子页 iframe 发来的 ready 与 annotation-add，主桥接自动标上 subpage 路径并转发给外壳。
+        const fakeChildWin = {postMessage: () => undefined};
+        Object.defineProperty(autoFrame!, "contentWindow", {configurable: true, get: () => fakeChildWin});
+        page.dispatchEvent(new page.MessageEvent("message", {data: {type: "nbdev:annotation-add", annotation: {target: {selector: "button", tag: "button", excerpt: "点我"}, note: "内嵌按钮偏窄"}}, source: fakeChildWin as unknown as Window}));
+        const forwarded = sent.find((msg): msg is Extract<PageMessage, {type: "nbdev:annotation-add"}> => msg.type === "nbdev:annotation-add");
+        expect(forwarded?.annotation.target.page).toBe("r2/demo.html");
 
         const manualHost = page.document.querySelector<HTMLElement>("#manual")!;
         const manualFrame = await sdk().embed(manualHost, "r2/other.html", {height: 480, title: "手动原型"});
@@ -290,7 +379,6 @@ describe("页面里的答题控件", () => {
             question("explicit", "single", {options: [{value: "a", label: "甲"}, {value: "other", label: "自定义"}]}),
             question("groups", "multi"),
         ]));
-        // 默认无 other 时追加 __other__；显式定义了 other 时不重复渲染两个「其他」。
         expect(inputs("layout").map((input) => input.value)).toEqual(["a", "b", "__other__"]);
         expect(inputs("explicit").map((input) => input.value)).toEqual(["a", "other"]);
         expect(inputs("groups").map((input) => input.value)).toEqual(["a", "b", "__other__"]);
@@ -310,7 +398,6 @@ describe("页面里的答题控件", () => {
             {type: "nbdev:comment", id: "layout", text: "自由输入方案"},
         ]);
 
-        // 清除 / 跳过同时清空取值与「其他」自由输入。
         block("layout")!.querySelector<HTMLButtonElement>("button.clear")!.click();
         expect(otherWrap.hidden).toBe(true);
         expect(sent.slice(-2)).toEqual([
@@ -321,8 +408,7 @@ describe("页面里的答题控件", () => {
 });
 
 /**
- * 外壳一侧（`host/artifact-bridge.ts`）：页面能伪造任何消息，所以只认 iframe 发来的、只收这一版待答题的合法取值、只写草稿。
- * iframe 的窗口用假的（只记下发给它的消息）；消息经 `web-env` 装的假 `window` 派发，`source` 写成谁就是谁发的。
+ * 外壳一侧（`host/artifact-bridge.ts`）：页面能伪造任何消息，所以只认主/子页 iframe 发来的、按核心规则校验、只写草稿。
  */
 const scopes: EffectScope[] = [];
 useWebEnv(() => {
@@ -361,7 +447,6 @@ describe("页面发来的取值", () => {
         const blank = accept("words", "   ", draft);
         expect("draft" in blank && [blank.draft.touched.words, blank.draft.fromPage]).toEqual([false, {pick: true}]);
         expect(setDraftValue(draft, "pick", "a", false).fromPage).toEqual({});
-        // 单选与多选内置「其他」（__other__）通过页面桥接校验写入草稿。
         const otherSingle = accept("pick", "__other__");
         expect("draft" in otherSingle && otherSingle.draft.values.pick).toBe("__other__");
         const otherMulti = accept("many", ["a", "__other__"]);
@@ -439,46 +524,72 @@ describe("产物页和页面的对话", () => {
         expect(shell.draft.value.touched).toEqual({});
     });
 
-    test("t25 宿主能力：单题批注、图钉汇总到草稿备注、全屏子页路径守卫与上下文推送", async () => {
+    test("t27 宿主能力：结构化标注增改删、Agent 标注 markId 去重更新、全屏子页标注同步与路径守卫", async () => {
         const commented = acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: null, id: "pick", text: "优先 A"});
         expect("draft" in commented && [commented.draft.comments.pick, commented.draft.commenting.pick]).toEqual(["优先 A", true]);
         expect("rejected" in acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: null, id: "done", text: "不收已答题"})).toBe(true);
         expect("rejected" in acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: "只读", id: "pick", text: "x"})).toBe(true);
 
-        const baseDraft = {...emptyAnswerDraft(), note: "人工备注"};
-        const pin1 = acceptPagePin({draft: baseDraft, pins: [], disabledReason: null, pin: {xPct: 33.34, yPct: 44.46, label: "顶栏", note: "图标偏小"}});
-        expect("pins" in pin1).toBe(true);
-        if ("pins" in pin1) {
-            expect(pin1.draft.note).toBe("人工备注\n\n--- 图钉批注 ---\n- [顶栏 @ 33.3%,44.5%] 图标偏小");
-            expect(syncPinsToNote(pin1.draft.note, [])).toBe("人工备注");
+        const added = acceptPageAnnotationAdd({
+            draft: emptyAnswerDraft(),
+            canAnnotate: true,
+            annotation: {target: {selector: "#hdr", tag: "header", excerpt: "页头"}, note: "略高"},
+        });
+        expect("draft" in added).toBe(true);
+        if ("draft" in added) {
+            const updated = acceptPageAnnotationUpdate({draft: added.draft, canAnnotate: true, id: added.annotation.id, note: "压到 44px"});
+            expect("draft" in updated && updated.draft.annotations[0]?.note).toBe("压到 44px");
+            const removed = acceptPageAnnotationRemove({draft: "draft" in updated ? updated.draft : added.draft, canAnnotate: true, id: added.annotation.id});
+            expect("draft" in removed && removed.draft.annotations).toEqual([]);
         }
-        expect("rejected" in acceptPagePin({draft: baseDraft, pins: [], disabledReason: null, pin: {xPct: 10, yPct: 10, label: "", note: "  "}})).toBe(true);
+        expect("rejected" in acceptPageAnnotationAdd({draft: emptyAnswerDraft(), canAnnotate: false, annotation: {target: {selector: "#hdr", excerpt: "页头"}, note: "x"}})).toBe(true);
 
-        const pageUrl = "http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t25/artifacts/review/index.html";
-        expect(resolveArtifactSubpageUrl(pageUrl, "r2/demo.html")).toBe("http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t25/artifacts/review/r2/demo.html");
+        // 对同一处 Agent 标注回复两次时就地更新，不重复堆两条。
+        const m1 = acceptPageAnnotationAdd({
+            draft: emptyAnswerDraft(),
+            canAnnotate: true,
+            annotation: {target: {selector: "img", tag: "img", excerpt: "红框", box: {x: 10, y: 10, w: 20, h: 20}, mark: "红7", markId: "chat.marks.json#7"}, note: "不改"},
+        });
+        expect("draft" in m1).toBe(true);
+        const m2 = acceptPageAnnotationAdd({
+            draft: "draft" in m1 ? m1.draft : emptyAnswerDraft(),
+            canAnnotate: true,
+            annotation: {target: {selector: "img", tag: "img", excerpt: "红框", box: {x: 10, y: 10, w: 20, h: 20}, mark: "红7", markId: "chat.marks.json#7"}, note: "改成浅灰"},
+        });
+        expect("draft" in m2 && [m2.draft.annotations.length, m2.draft.annotations[0]?.note]).toEqual([1, "改成浅灰"]);
+
+        const pageUrl = "http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t27/artifacts/review/index.html";
+        expect(resolveArtifactSubpageUrl(pageUrl, "r2/demo.html")).toBe("http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t27/artifacts/review/r2/demo.html");
         expect(resolveArtifactSubpageUrl(pageUrl, "../other/index.html")).toBeNull();
         expect(resolveArtifactSubpageUrl(pageUrl, "https://example.com/a.html")).toBeNull();
 
-        // 完整 useArtifactBridge 集成：context 推送、comment/pin/fullscreen 消息处理。
+        // 完整 useArtifactBridge 集成：0 题产物（questions: null）+ 主页面与全屏子页双向标注同步。
         const frameSent: ShellMessage[] = [];
+        const subSent: ShellMessage[] = [];
         const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
+        const subWin = {postMessage: (message: ShellMessage) => void subSent.push(message)} as unknown as Window;
+        const subpage = ref<{window: Window; page: string} | null>(null);
         const draft = ref<AnswerDraft>(emptyAnswerDraft());
-        const pins = ref<BridgePin[]>([]);
+        const annotateMode = ref(false);
         const theme = ref<"light" | "dark">("light");
+        const missingReports: Array<{page: string | null; ids: string[]}> = [];
         const opened: Array<{path: string; title: string | null}> = [];
         const scope = effectScope();
         scopes.push(scope);
-        scope.run(() =>
+        const bridge = scope.run(() =>
             useArtifactBridge({
                 frame: () => frame,
-                questions: () => SHEET,
+                subpageFrame: () => subpage.value,
+                questions: () => null,
                 draft,
                 disabledReason: () => null,
-                context: (): BridgeContext => ({theme: theme.value, workId: "w00022", taskId: "t25", artifactId: "review", version: 1, devUrls: []}),
-                pins,
+                canAnnotate: () => true,
+                annotateMode,
+                context: (): BridgeContext => ({theme: theme.value, workId: "w00022", taskId: "t27", artifactId: "gap-board", version: 1, devUrls: []}),
                 onOpenFullscreen: (target) => opened.push(target),
+                onMissingChange: (page, ids) => missingReports.push({page, ids}),
             }),
-        );
+        )!;
         const receive = (data: PageMessage, source: unknown = frame) => window.dispatchEvent(Object.assign(new Event("message"), {data, source}));
         receive({type: "nbdev:ready"});
         expect(frameSent.some((msg) => msg.type === "nbdev:context" && msg.context.theme === "light")).toBe(true);
@@ -486,12 +597,27 @@ describe("产物页和页面的对话", () => {
         await nextTick();
         expect(frameSent.at(-1)).toMatchObject({type: "nbdev:context", context: {theme: "dark"}});
 
-        receive({type: "nbdev:comment", id: "pick", text: "从卡片来的说明"});
-        expect(draft.value.comments.pick).toBe("从卡片来的说明");
-        receive({type: "nbdev:pin-add", pin: {xPct: 50, yPct: 20, label: "头部", note: "留白略宽"}});
-        expect(pins.value.length).toBe(1);
-        expect(draft.value.note).toContain("[头部 @ 50%,20%] 留白略宽");
+        // 主页面 0 题时照常收标注。
+        receive({type: "nbdev:annotation-add", annotation: {target: {selector: "main", tag: "main", excerpt: "主区域"}, note: "对齐左缘"}});
+        expect(draft.value.annotations.length).toBe(1);
+        expect(draft.value.annotations[0]?.note).toBe("对齐左缘");
+
+        // 全屏子页打开后自动下发 subpage、context 与只属于它的标注，新增标注自动标上子页路径。
         receive({type: "nbdev:stage-fullscreen", path: "r2/demo.html", title: "全屏原型"});
         expect(opened).toEqual([{path: "r2/demo.html", title: "全屏原型"}]);
+        subpage.value = {window: subWin, page: "r2/demo.html"};
+        await nextTick();
+        receive({type: "nbdev:ready"}, subWin);
+        expect(subSent[0]).toEqual({type: "nbdev:subpage", page: "r2/demo.html"});
+        receive({type: "nbdev:annotation-add", annotation: {target: {selector: "#btn", tag: "button", excerpt: "确认"}, note: "子页按钮"}}, subWin);
+        expect(draft.value.annotations[1]?.target.page).toBe("r2/demo.html");
+
+        receive({type: "nbdev:annotation-status", page: null, missingIds: ["ann-missing"]}, subWin);
+        expect(missingReports.at(-1)).toEqual({page: "r2/demo.html", ids: ["ann-missing"]});
+
+        bridge.setAnnotateMode(true, {focus: true});
+        expect(subSent.at(-1)).toEqual({type: "nbdev:annotate-mode", active: true, focus: true});
+        receive({type: "nbdev:annotate-exit"}, subWin);
+        expect(annotateMode.value).toBe(false);
     });
 });

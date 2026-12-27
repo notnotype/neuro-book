@@ -4,22 +4,24 @@ import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {AlertDialog, Button, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Select, Tooltip, type DropdownMenuItemData, type SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
+import {formatAnnotationLine, type AnswerAnnotation} from "../../core/annotations.js";
 import {taskLabel, workLabel} from "../host/format.js";
 import {sendJson} from "../host/api.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {taskHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
 import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
-import type {BridgeContext, BridgePin} from "../bridge/protocol.js";
+import type {BridgeContext} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
-import {acceptPagePin, resolveArtifactSubpageUrl, syncPinsToNote, useArtifactBridge} from "../host/artifact-bridge.js";
+import {resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {currentTheme} from "../host/theme.js";
 import {answerText, chosenQuestions, groupQuestions, hasDraftContent} from "../host/answers.js";
 import {readAnswerPanelCollapsed, readAnswerPanelWidth, writeAnswerPanelCollapsed, writeAnswerPanelWidth} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
+import AnnotationList from "../parts/AnnotationList.vue";
 import AnswerForm from "../parts/AnswerForm.vue";
 import AnswerHistory from "../parts/AnswerHistory.vue";
 import ArtifactFrame from "../parts/ArtifactFrame.vue";
@@ -36,6 +38,7 @@ import WriteResult from "../parts/WriteResult.vue";
  * - 从上到下只有一条 ≤48px（44px）的顶栏：返回与标题、版本、标注、看法、全屏、答题栏开关、更多，
  *   以及收成图标的全局搜索、通知与状态（合并“代码已更新”）和明暗切换。
  * - 产物内容贴边铺满，无圆角框与外留白；无待答题也无草稿时答题栏缺省收起，开发者显式开合后记住选择。
+ * - 统一页内结构化标注（取代旧图钉），任何产物（含 0 题评审板、内嵌原型、全屏子页）均可用。
  * - 宽屏用 nb-layout `Splitter` 并排页面与答题栏；窄屏同一 `Splitter` 把未选中的一块收成 0，切换不重载 iframe。
  */
 const props = defineProps<{workId: string; taskId: string; artifactId: string}>();
@@ -49,14 +52,21 @@ const fullscreen = ref(false);
 const annotateMode = ref(false);
 const searchOpen = ref(false);
 const searchInputWrap = ref<HTMLElement | null>(null);
+const annotateBtnWrap = ref<HTMLElement | null>(null);
+
+const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
+const knownSubpages = new Set<string>();
+const missingByPage = ref<Record<string, string[]>>({});
+const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
 
 watch(() => [props.workId, props.taskId, props.artifactId], () => {
     version.value = null;
     viewport.value = "auto";
     fullscreen.value = false;
     annotateMode.value = false;
-    pins.value = [];
     fullscreenSubpage.value = null;
+    knownSubpages.clear();
+    missingByPage.value = {};
 });
 
 // 外壳收到 `/` 或 `Ctrl+K` 时展开搜索浮层并聚焦输入框。
@@ -87,8 +97,6 @@ function clearAnswerDraft(): void {
     clearDraftOnly();
 }
 
-const pins = ref<BridgePin[]>([]);
-const fullscreenSubpage = ref<{url: string; title: string} | null>(null);
 const showForm = computed(() => data.value !== undefined && data.value !== null && data.value.ref.taskId !== null && data.value.state !== "unpublished");
 const answerDisabled = computed(() => {
     const current = data.value;
@@ -102,6 +110,10 @@ const answerDisabled = computed(() => {
 });
 const frame = ref<InstanceType<typeof ArtifactFrame> | null>(null);
 const bridgeDisabledReason = computed(() => answerDisabled.value ?? (write.pending.value ? "正在提交" : null));
+const canAnnotate = computed(() => Boolean(data.value?.pageUrl) && bridgeDisabledReason.value === null);
+const submittedAnnotations = computed(() => (data.value?.answers ?? []).flatMap((answer) => answer.annotations ?? []));
+const draftAnnotations = computed(() => answerDraft.value.annotations);
+
 const bridgeContext = computed<BridgeContext>(() => ({
     theme: currentTheme.value,
     workId: props.workId,
@@ -110,6 +122,7 @@ const bridgeContext = computed<BridgeContext>(() => ({
     version: data.value?.version ?? null,
     devUrls: (runs.data.value?.procs ?? []).filter((run) => run.state === "running" && run.url !== null).map((run) => run.url!),
 }));
+
 function openSubpageFullscreen(target: {path: string; title: string | null}): void {
     const pageUrl = data.value?.pageUrl;
     if (!pageUrl) return;
@@ -118,32 +131,68 @@ function openSubpageFullscreen(target: {path: string; title: string | null}): vo
         console.warn("评审板请求的全屏路径被拒绝：", target.path);
         return;
     }
-    fullscreenSubpage.value = {url: resolved, title: target.title ?? target.path};
+    const cleanPage = target.path.trim().replace(/^\.\//u, "");
+    knownSubpages.add(cleanPage);
+    fullscreenSubpage.value = {url: resolved, title: target.title ?? cleanPage, page: cleanPage};
 }
-function addStagePin(pin: {xPct: number; yPct: number; label: string; note: string}): void {
-    const outcome = acceptPagePin({draft: answerDraft.value, pins: pins.value, disabledReason: bridgeDisabledReason.value, pin});
-    if ("rejected" in outcome) {
-        console.warn("新增图钉失败：", outcome.rejected);
-        return;
-    }
-    pins.value = outcome.pins;
-    answerDraft.value = outcome.draft;
+
+function updateDraftAnnotation(id: string, text: string): void {
+    answerDraft.value = {
+        ...answerDraft.value,
+        annotations: answerDraft.value.annotations.map((item) => (item.id === id ? {...item, note: text} : item)),
+    };
 }
-function removeStagePin(id: string): void {
-    const nextPins = pins.value.filter((pin) => pin.id !== id);
-    pins.value = nextPins;
-    answerDraft.value = {...answerDraft.value, note: syncPinsToNote(answerDraft.value.note, nextPins)};
+function removeDraftAnnotation(id: string): void {
+    answerDraft.value = {
+        ...answerDraft.value,
+        annotations: answerDraft.value.annotations.filter((item) => item.id !== id),
+    };
 }
+
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
+    subpageFrame: () => {
+        const sub = fullscreenSubpage.value;
+        const win = frame.value?.subpageContentWindow() ?? null;
+        return sub && win ? {window: win, page: sub.page} : null;
+    },
     questions: () => (showForm.value ? data.value?.questions ?? null : null),
     draft: answerDraft,
+    submittedAnnotations: () => submittedAnnotations.value,
     disabledReason: () => bridgeDisabledReason.value,
+    canAnnotate: () => canAnnotate.value,
+    annotateMode,
     context: () => bridgeContext.value,
-    pins,
     onOpenFullscreen: openSubpageFullscreen,
     onAttach: (questionId, file) => void uploads.add(questionId, [file]),
+    onMissingChange(page, missingIds) {
+        const key = page ?? "__main__";
+        missingByPage.value = {...missingByPage.value, [key]: missingIds};
+    },
+    onAnnotateExit() {
+        annotateMode.value = false;
+        void nextTick(() => annotateBtnWrap.value?.querySelector("button")?.focus());
+    },
 });
+
+function toggleAnnotateMode(viaKeyboard = false): void {
+    if (!canAnnotate.value) return;
+    const next = !annotateMode.value;
+    if (next) {
+        if (!wide.value) mobileView.value = "page";
+        frame.value?.focusFrame();
+    }
+    bridge.setAnnotateMode(next, {focus: next && viaKeyboard});
+}
+
+function revealAnnotation(ann: AnswerAnnotation): void {
+    if (!wide.value) mobileView.value = "page";
+    const targetPage = ann.target.page;
+    if (targetPage && fullscreenSubpage.value?.page !== targetPage && knownSubpages.has(targetPage)) {
+        openSubpageFullscreen({path: targetPage, title: targetPage});
+    }
+    bridge.revealAnnotation(ann.id, targetPage);
+}
 
 const isQuestionSet = computed(() => data.value?.ref.artifactId === "questions");
 const closeLabel = computed(() => (isQuestionSet.value ? "撤回没答的题" : "关闭评审"));
@@ -165,7 +214,7 @@ async function closeReview(): Promise<string | null> {
         return `没有${closeLabel.value}：${[message, ...items].join("；")}`;
     }
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
-    pins.value = [];
+    annotateMode.value = false;
     clearAnswerDraft();
     return null;
 }
@@ -187,7 +236,13 @@ watch(answerJobs, (jobs) => {
     notifyActions.openReplaced(job);
 });
 
-type AnswerInput = {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>};
+type AnswerInput = {
+    values: Record<string, unknown>;
+    comments: Record<string, string>;
+    note: string | null;
+    attachments: Array<{uploadId: string; questionId: string | null}>;
+    annotations: AnswerAnnotation[];
+};
 let lastAnswer: AnswerInput | null = null;
 async function submitAnswer(answer: AnswerInput): Promise<void> {
     lastAnswer = answer;
@@ -195,7 +250,17 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
     if (!current?.ref.taskId || current.latestVersion === null) return;
     notice.value = null;
     formErrors.value = {};
-    const body = {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId, version: current.latestVersion, ...answer};
+    const body = {
+        workId: current.ref.workId,
+        taskId: current.ref.taskId,
+        artifactId: current.ref.artifactId,
+        version: current.latestVersion,
+        values: answer.values,
+        comments: answer.comments,
+        note: answer.note,
+        attachments: answer.attachments,
+        ...(answer.annotations.length > 0 ? {annotations: answer.annotations} : {}),
+    };
     const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/answers", body));
     if (outcome.ok) {
         const summary = Object.entries(answer.values).map(([id, value]) => {
@@ -209,15 +274,30 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
             const question = current.questions.find((state) => state.question.id === id)?.question;
             summary.push(`${question?.label ?? id}（说明）：${comment.trim()}`);
         }
+        for (const ann of answer.annotations) {
+            summary.push(`标注：${formatAnnotationLine(ann)}`);
+        }
         const valueCount = Object.keys(answer.values).length;
+        const annCount = answer.annotations.length;
         const hasNote = answer.note !== null && answer.note.trim() !== "";
-        const title = valueCount > 0 ? `答了 ${valueCount} 题` : summary.length > 0 || hasNote ? "已提交说明/备注" : answer.attachments.length > 0 ? "已提交图片" : "已跳过并提交";
+        const title = valueCount > 0 && annCount > 0
+            ? `答了 ${valueCount} 题 · ${annCount} 条标注`
+            : valueCount > 0
+                ? `答了 ${valueCount} 题`
+                : annCount > 0
+                    ? `提交了 ${annCount} 条标注`
+                    : summary.length > 0 || hasNote
+                        ? "已提交说明/备注"
+                        : answer.attachments.length > 0
+                            ? "已提交图片"
+                            : "已跳过并提交";
         if (hasNote && valueCount === 0) summary.push(`备注：${answer.note!.trim()}`);
         if (answer.attachments.length > 0) summary.push(`图片 ${answer.attachments.length} 张`);
         notice.value = {...successNotice(title, outcome.body), items: summary};
         lastAnswerId.value = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
         notify.reload();
-        pins.value = [];
+        bridge.setAnnotateMode(false);
+        missingByPage.value = {};
         clearAnswerDraft();
         artifact.reload();
         return;
@@ -296,8 +376,9 @@ function onAnswerGestureEnd(state: SplitterGestureState): void {
     }
 }
 const changedCount = computed(() => (data.value ? chosenQuestions(data.value.questions, answerDraft.value).length : 0));
+const annotationCount = computed(() => draftAnnotations.value.length);
 const hasDraftNote = computed(() => answerDraft.value.note.trim() !== "" || answerDraft.value.attachments.some((attachment) => attachment.questionId === null));
-const sidebarBadgeCount = computed(() => (changedCount.value > 0 ? changedCount.value : pendingCount.value));
+const sidebarBadgeCount = computed(() => (changedCount.value + annotationCount.value > 0 ? changedCount.value + annotationCount.value : pendingCount.value));
 
 function reveal(id: string): void {
     if (!wide.value) mobileView.value = "page";
@@ -399,10 +480,23 @@ const statusTag = computed<{text: string; title: string; tone: "neutral" | "warn
     if (current.unpublishedChanges) return {text: "有改动", title: "磁盘文件相对最新一版有未发布的改动", tone: "warning"};
     return null;
 });
-const showBottomReminder = computed(() => showForm.value && answerHidden.value && (pendingCount.value > 0 || changedCount.value > 0 || hasDraftNote.value));
+const showBottomReminder = computed(() => answerHidden.value && ((showForm.value && (pendingCount.value > 0 || changedCount.value > 0 || hasDraftNote.value)) || annotationCount.value > 0));
+const reminderActionLabel = computed(() => {
+    if (changedCount.value > 0 && annotationCount.value > 0) return `去提交 ${changedCount.value} 题与 ${annotationCount.value} 条标注`;
+    if (changedCount.value > 0) return `去提交 ${changedCount.value} 题`;
+    if (annotationCount.value > 0) return showForm.value ? `去提交 ${annotationCount.value} 条标注` : `查看 ${annotationCount.value} 条标注`;
+    if (hasDraftNote.value) return "去提交备注";
+    return wide.value ? "展开答题栏" : "去答题";
+});
 
 function onKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && fullscreen.value && !fullscreenSubpage.value && !annotateMode.value) {
+    if (event.key !== "Escape") return;
+    if (annotateMode.value) {
+        event.preventDefault();
+        bridge.setAnnotateMode(false);
+        return;
+    }
+    if (fullscreen.value && !fullscreenSubpage.value) {
         event.preventDefault();
         fullscreen.value = false;
     }
@@ -481,29 +575,33 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
             <div class="flex shrink-0 items-center gap-1">
                 <template v-if="data?.pageUrl">
-                    <Tooltip :text="annotateMode ? '退出标注（Esc）' : '标注页面'">
-                        <Button
-                            v-if="!compactViewport"
-                            size="sm"
-                            :variant="annotateMode ? 'primary' : 'ghost'"
-                            icon-class="i-lucide-highlighter"
-                            :aria-pressed="annotateMode"
-                            data-canvas-action="annotate"
-                            @click="annotateMode = !annotateMode"
-                        >
-                            标注<template v-if="pins.length > 0"> <span class="nbdev-num">{{ pins.length }}</span></template>
-                        </Button>
-                        <IconButton
-                            v-else
-                            size="sm"
-                            :variant="annotateMode ? 'primary' : 'default'"
-                            icon-class="i-lucide-highlighter"
-                            :aria-label="annotateMode ? '退出标注' : '标注页面'"
-                            :aria-pressed="annotateMode"
-                            data-canvas-action="annotate"
-                            @click="annotateMode = !annotateMode"
-                        />
-                    </Tooltip>
+                    <span ref="annotateBtnWrap" class="inline-flex">
+                        <Tooltip :text="canAnnotate ? (annotateMode ? '退出标注（Esc）' : '标注页面') : (bridgeDisabledReason ?? '当前只读，不能标注')">
+                            <Button
+                                v-if="!compactViewport"
+                                size="sm"
+                                :variant="annotateMode ? 'primary' : 'ghost'"
+                                icon-class="i-lucide-highlighter"
+                                :disabled="!canAnnotate"
+                                :aria-pressed="annotateMode"
+                                data-canvas-action="annotate"
+                                @click="(e: MouseEvent) => toggleAnnotateMode(e.detail === 0)"
+                            >
+                                标注<template v-if="annotationCount > 0"> <span class="nbdev-num">{{ annotationCount }}</span></template>
+                            </Button>
+                            <IconButton
+                                v-else
+                                size="sm"
+                                :variant="annotateMode ? 'primary' : 'default'"
+                                icon-class="i-lucide-highlighter"
+                                :disabled="!canAnnotate"
+                                :aria-label="annotateMode ? '退出标注' : '标注页面'"
+                                :aria-pressed="annotateMode"
+                                data-canvas-action="annotate"
+                                @click="(e: MouseEvent) => toggleAnnotateMode(e.detail === 0)"
+                            />
+                        </Tooltip>
+                    </span>
 
                     <SegmentedControl
                         v-if="!compactViewport"
@@ -530,7 +628,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 <Tooltip v-if="data?.pageUrl" :text="answerHidden ? '展开答题栏' : '收起答题栏'">
                     <Button
                         size="sm"
-                        :variant="!answerHidden ? 'secondary' : changedCount > 0 || hasDraftNote ? 'primary' : 'ghost'"
+                        :variant="!answerHidden ? 'secondary' : changedCount > 0 || annotationCount > 0 || hasDraftNote ? 'primary' : 'ghost'"
                         :icon-class="answerHidden ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
                         :aria-expanded="!answerHidden"
                         aria-controls="nbdev-answer"
@@ -593,7 +691,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         </div>
 
         <LoadState v-if="!data" class="p-4" v-bind="loadStateOf(artifact)" label="正在读取产物" :subject="`${props.artifactId} 这个产物`" :up-href="upHref" up-label="回到上一级" @navigate="navigate" @retry="artifact.reload()" />
-        <a v-if="data?.pageUrl && wide" href="#nbdev-answer" class="nbdev-skip-local" @click.prevent="openAnswer">{{ showForm ? "跳到答题" : "跳到问题" }}</a>
+        <a v-if="data?.pageUrl && wide" href="#nbdev-answer" class="nbdev-skip-local" @click.prevent="openAnswer">{{ showForm ? "跳到答题与标注" : "跳到问题与标注" }}</a>
 
         <Splitter v-if="data" class="min-h-0 flex-1" :panels="panels" :sash-sizes="[wide && !answerHidden ? 1 : 0]" :disabled="!wide || answerHidden" @gesture-end="onAnswerGestureEnd">
             <template #[`panel-${PAGE_PANEL}`]>
@@ -602,33 +700,57 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                         v-if="data.pageUrl"
                         ref="frame"
                         v-model:viewport="viewport"
-                        v-model:pin-mode="annotateMode"
                         class="min-h-0"
                         :src="data.pageUrl"
                         :title="`${data.title ?? props.artifactId} 的页面`"
                         :toolbar="false"
                         :framed="false"
                         :note="null"
-                        :pinnable="showForm && bridgeDisabledReason === null"
-                        :pins="pins"
+                        :annotate-mode="annotateMode"
+                        :can-annotate="canAnnotate"
+                        :annotation-count="annotationCount"
                         :fullscreen-subpage="fullscreenSubpage"
-                        @add-pin="addStagePin"
-                        @remove-pin="removeStagePin"
+                        @toggle-annotate="toggleAnnotateMode"
                         @close-fullscreen-subpage="fullscreenSubpage = null"
                     />
                     <div v-if="showBottomReminder" class="nbdev-canvas-reminder nbdev-divider flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-1.5">
-                        <span class="nbdev-note nbdev-num">待答 {{ pendingCount }}<template v-if="changedCount > 0"> · 已改 {{ changedCount }} 题</template><template v-else-if="hasDraftNote"> · 含备注</template></span>
-                        <Button class="ml-auto" size="sm" :variant="changedCount > 0 || hasDraftNote ? 'primary' : 'secondary'" :icon-class="wide ? 'i-lucide-panel-right-open' : undefined" @click="openAnswer">{{ changedCount > 0 ? `去提交 ${changedCount} 题` : hasDraftNote ? "去提交备注" : wide ? "展开答题栏" : "去答题" }}</Button>
+                        <span class="nbdev-note nbdev-num">
+                            <template v-if="pendingCount > 0">待答 {{ pendingCount }}</template>
+                            <template v-if="changedCount > 0"><template v-if="pendingCount > 0"> · </template>已改 {{ changedCount }} 题</template>
+                            <template v-if="annotationCount > 0"><template v-if="pendingCount > 0 || changedCount > 0"> · </template>{{ annotationCount }} 条标注</template>
+                            <template v-else-if="hasDraftNote && changedCount === 0"><template v-if="pendingCount > 0"> · </template>含备注</template>
+                        </span>
+                        <Button class="ml-auto" size="sm" :variant="changedCount > 0 || annotationCount > 0 || hasDraftNote ? 'primary' : 'secondary'" :icon-class="wide ? 'i-lucide-panel-right-open' : undefined" @click="openAnswer">{{ reminderActionLabel }}</Button>
                     </div>
                 </div>
             </template>
             <template #[`panel-${ANSWER_PANEL}`]>
                 <aside id="nbdev-answer" ref="answerPanel" tabindex="-1" class="nbdev-answer-pane nbdev-divider relative h-full min-h-0 min-w-0 overflow-y-auto px-4 pt-4 outline-none [scrollbar-gutter:stable]" :class="{'pb-4': !showForm, 'lg:border-l': data.pageUrl}" aria-label="答题与标注" :inert="(data.pageUrl && answerHidden) || undefined">
                     <div class="flex flex-col gap-4">
-                        <AnswerForm v-if="showForm" :questions="data.questions" :latest-version="data.latestVersion ?? 0" :pending="write.pending.value" :slow="write.slow.value" :disabled-reason="answerDisabled" v-model:draft="answerDraft" :errors="formErrors" :revealable="data.pageUrl !== null" :uploads="uploads.jobs.value" :attachment-base="data.attachmentBase ?? null" @submit="submitAnswer" @reveal="reveal" @attach="(questionId, files) => uploads.add(questionId, files)" @dismiss-upload="uploads.dismiss">
+                        <AnswerForm
+                            v-if="showForm"
+                            :questions="data.questions"
+                            :latest-version="data.latestVersion ?? 0"
+                            :pending="write.pending.value"
+                            :slow="write.slow.value"
+                            :disabled-reason="answerDisabled"
+                            v-model:draft="answerDraft"
+                            :errors="formErrors"
+                            :revealable="data.pageUrl !== null"
+                            :missing-annotation-ids="missingAnnotationIds"
+                            :annotatable="data.pageUrl !== null"
+                            :uploads="uploads.jobs.value"
+                            :attachment-base="data.attachmentBase ?? null"
+                            @submit="submitAnswer"
+                            @reveal="reveal"
+                            @reveal-annotation="revealAnnotation"
+                            @start-annotate="toggleAnnotateMode(false)"
+                            @attach="(questionId, files) => uploads.add(questionId, files)"
+                            @dismiss-upload="uploads.dismiss"
+                        >
                             <template #readonly>
                                 <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" :attachment-base="data.attachmentBase ?? null" answering />
-                                <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" />
+                                <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" @reveal-annotation="revealAnnotation" />
                             </template>
                             <template v-if="notice || lastAnswerId" #result>
                                 <WriteResult v-if="notice" :notice="notice" @dismiss="notice = null" @retry="lastAnswer && submitAnswer(lastAnswer)" />
@@ -641,8 +763,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                         </AnswerForm>
                         <template v-else>
                             <WriteResult v-if="notice" :notice="notice" @dismiss="notice = null" />
+                            <AnnotationList
+                                v-if="draftAnnotations.length > 0"
+                                title="标注草稿"
+                                :annotations="draftAnnotations"
+                                :missing-ids="missingAnnotationIds"
+                                :editable="canAnnotate"
+                                @reveal="revealAnnotation"
+                                @update="updateDraftAnnotation"
+                                @remove="removeDraftAnnotation"
+                            />
+                            <p v-if="draftAnnotations.length > 0" class="nbdev-note">
+                                {{ data.state === "unpublished" ? "未发布，发布后可提交" : "Work 级产物暂不支持提交答复" }}
+                            </p>
                             <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" :attachment-base="data.attachmentBase ?? null" />
-                            <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" />
+                            <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" @reveal-annotation="revealAnnotation" />
                         </template>
                     </div>
                 </aside>

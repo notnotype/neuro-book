@@ -40,6 +40,7 @@ import {
     type VersionAction,
     type VersionQuestion,
 } from "./artifacts.js";
+import {parseAnnotations, serializeAnnotation, type AnswerAnnotation} from "./annotations.js";
 import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
 import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
@@ -605,6 +606,8 @@ export type AnswerInput = {
      * 不信调用方给的类型；`name` 只用于显示，落盘的文件名按答复 id 与序号生成。
      */
     attachments?: readonly AttachmentInput[];
+    /** 结构化标注（t27）：框选的页面元素/区域与回复 Agent 标注，单独成组落盘，不拼进备注。 */
+    annotations?: readonly AnswerAnnotation[];
 };
 export type AttachmentInput = {questionId: string | null; name: string; bytes: Uint8Array};
 export type AnswerData = {workId: string; taskId: string; artifactId: string; answer: AnswerRecord; path: string};
@@ -620,6 +623,12 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
     const hasNote = typeof input.note === "string" && input.note.trim() !== "";
     const attachmentInputs = input.attachments ?? [];
     const hasAttachments = attachmentInputs.length > 0;
+    const parsedAnnotations = parseAnnotations(input.annotations);
+    if ("problem" in parsedAnnotations) {
+        throw new NbdevError("invalid_answer", `标注不合规：${parsedAnnotations.problem}`, {details: {field: "annotations", reason: parsedAnnotations.problem}});
+    }
+    const annotations = parsedAnnotations.annotations;
+    const hasAnnotations = annotations.length > 0;
     if (attachmentInputs.length > MAX_ATTACHMENTS_PER_ANSWER) {
         throw new NbdevError("invalid_attachment", `一份答复最多带 ${MAX_ATTACHMENTS_PER_ANSWER} 张图片，这次有 ${attachmentInputs.length} 张`, {details: {count: attachmentInputs.length, limit: MAX_ATTACHMENTS_PER_ANSWER}});
     }
@@ -632,7 +641,7 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         return {...inspected, name, questionId: attachment.questionId, bytes: attachment.bytes};
     });
-    if (!hasValues && !hasComments && !hasNote && !hasAttachments && input.submittedBy.kind !== "developer") {
+    if (!hasValues && !hasComments && !hasNote && !hasAttachments && !hasAnnotations && input.submittedBy.kind !== "developer") {
         throw new NbdevError("invalid_answer", "答复里没有任何题的取值");
     }
     let content: string | null = null;
@@ -648,10 +657,10 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         const target = targetVersion === latest.version ? latest : await readArtifactVersion(context.mainRoot, ref, targetVersion, []);
         if (!target) throw new NbdevError("artifact_not_found", `${input.artifactId} 没有 v${targetVersion}`, {details: {...ref, version: targetVersion}});
-        if (!hasValues && !hasComments && !hasNote && !hasAttachments) {
+        if (!hasValues && !hasComments && !hasNote && !hasAttachments && !hasAnnotations) {
             // 开发者可以直接跳过所有非必答题提交；若产物已关闭或没有活的选答题可跳过，仍拒收空白答复。
             const canSkip = latest.state === "open" && latest.questions.some((question) => !question.outcome && !isEarlierPageQuestion(question) && !question.required);
-            if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、说明或备注");
+            if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、标注、说明或备注");
         }
         const values: Record<string, unknown> = {...input.values};
         for (const [questionId, text] of Object.entries(input.rawValues ?? {})) {
@@ -714,15 +723,25 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             comments: {...(input.comments ?? {})},
             note: input.note ?? null,
             attachments,
+            annotations,
         };
         const path = answerPath(ref, answerId);
-        // 没有图片时文件里不写 attachments，与加入附件之前写出的答复逐字相同。
-        const {attachments: _omitted, ...withoutAttachments} = answer;
-        content = serialize(attachments.length > 0 ? answer : withoutAttachments);
+        // 没有图片或标注时文件里不写对应字段，与旧答复逐字兼容。
+        const {attachments: _omittedAttachments, annotations: _omittedAnnotations, ...baseRecord} = answer;
+        const onDisk: Record<string, unknown> = {
+            ...baseRecord,
+            ...(attachments.length > 0 ? {attachments} : {}),
+            ...(annotations.length > 0 ? {annotations: annotations.map(serializeAnnotation)} : {}),
+        };
+        content = serialize(onDisk);
         tx.createFile(path, content);
         const verb = input.submittedBy.kind === "agent-transcribed" ? "代录" : options.caller?.kind === "developer" ? "面板记下" : "记下";
-        const withImages = attachments.length > 0 ? `（附 ${attachments.length} 张图片）` : "";
-        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${withImages}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
+        const extras = [
+            ...(annotations.length > 0 ? [`${annotations.length} 条标注`] : []),
+            ...(attachments.length > 0 ? [`附 ${attachments.length} 张图片`] : []),
+        ];
+        const suffix = extras.length > 0 ? `（${extras.join("，")}）` : "";
+        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${suffix}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
     });
     const lease = await afterWrite(context, {workId: result.workId, taskId: result.taskId, action: "answers record"}, content ? [{path: result.path, content, action: "record"}] : [], options, warnings);
     return {data: {...result, lease}, commit, warnings};
@@ -814,12 +833,15 @@ export type ArtifactAnswersView = {
     directory: string;
     /** 范围内答复（`--since` 时只是更新的那些）带的全部图片，按答复 id 与序号排；会话直接读 `absolutePath` 看图。 */
     attachments: AttachmentView[];
+    /** 范围内答复（`--since` 时只是更新的那些）带的全部结构化标注（t27），带位置与答复 id。 */
+    annotations: AnnotationView[];
 };
 /**
  * 读答复时给出的一张图：答复文件里的那条，加上属于哪份答复、本机的绝对路径（总在主工作区的 `.local/` 下，从哪个 worktree 读都一样）。
  * 图不进 Git，答复是在另一台机器上交的时候 `exists` 为 false，`absolutePath` 那里没有文件。
  */
 export type AttachmentView = AnswerAttachment & {answerId: string; absolutePath: string; exists: boolean};
+export type AnnotationView = AnswerAnnotation & {answerId: string; artifactVersion: number};
 export type AnswersResult = {artifacts: ArtifactAnswersView[]; cursor: string | null; scope: ArtifactRef[]; warnings: Warning[]};
 
 async function attachmentViews(mainRoot: string, ref: {workId: string; taskId: string; artifactId: string}, answers: readonly AnswerRecord[]): Promise<AttachmentView[]> {
@@ -852,6 +874,7 @@ async function answersView(mainRoot: string, root: string, snapshot: ArtifactSna
         cursor: snapshot.answers.at(-1)?.answerId ?? null,
         directory,
         attachments: await attachmentViews(mainRoot, {workId: latest.workId, taskId: latest.taskId!, artifactId: snapshot.ref.artifactId}, snapshot.answers),
+        annotations: snapshot.answers.flatMap((answer) => answer.annotations.map((annotation) => ({...annotation, answerId: answer.answerId, artifactVersion: answer.artifactVersion}))),
     };
 }
 
@@ -861,7 +884,7 @@ function select(views: readonly ArtifactAnswersView[], query: AnswersQuery): Art
         return views.flatMap((view) => {
             const newer = answersAfter(view.answers, query.since!);
             const ids = new Set(newer.map((answer) => answer.answerId));
-            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId))}] : [];
+            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId)), annotations: view.annotations.filter((annotation) => ids.has(annotation.answerId))}] : [];
         });
     }
     if (query.filter === "pending") {
