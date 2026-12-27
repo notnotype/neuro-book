@@ -285,6 +285,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：插件市场 | [`site/market.md`](site/market.md) | 发布者名与仓库登记、来源钉住、拉取 Release 收录与自动检查、首发与来源变更的人工批准、撤下下架封禁、外链与副本两种下载模式、索引与签名文件、应急命令行 |
 | 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径 |
 | 扮演：实验版 | [`roleplay/trial.md`](roleplay/trial.md) | 先上线试用的一版：导入文字卡、开局与一回合、按触发词带设定、重来改写分叉、存档读档、整理成章或设定；没有自动记账与世界线 |
+| 作品导出与格式扩展 | [`export/export.md`](export/export.md) | `nbook.export` 的 `export.formats` 开放格式扩展点、书稿顺序与批注私密便签零泄漏净化、内置 EPUB 3 / Markdown / TXT（单文件与分章 ZIP）、四处入口与动态导出对话框 |
 
 ## 待实现规范
 
@@ -300,7 +301,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |
 | 插件安装与升级 | [`runtime/plugin-install.md`](runtime/plugin-install.md) | 本地文件夹安装、卸载、重启生效的升级、兼容与安全模式；操作在下一次启动生效 |
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
-| 改动记账与撤回 | [`workspace/history.md`](workspace/history.md) | `nbook.history`：每本书的账本、按轮或按组撤回 AI 的改动、三方合并与预检、撤回前结算编辑器文档（w00048 第一片） |
+| 改动记账与撤回 | [`workspace/history.md`](workspace/history.md) | `nbook.history`：每本书的账本、按轮或按组撤回 AI 与批量操作的改动（支持超千章按组撤回与跳过冲突部分撤回）、三方合并与预检、撤回前结算编辑器文档 |
+| 全书多域查找与安全替换 | [`search/search.md`](search/search.md) | `nbook.search`：多域检索扩展点 `search.providers`、正文卷章阅读序/设定别名/剧情伏笔三域检索、可见散文跨度与宽容折叠、单段引号过滤、计数与游标物化解耦、整章脏稿覆盖、逐章条件替换、讲述失联/错绑预检与收据对账 |
 | 插件公开 API | [`runtime/plugin-api.md`](runtime/plugin-api.md) | 远程形态约束、激活上下文、错误码、worker 池、私有存储、配置与密钥 |
 | 主线程卡死看门狗 | [`runtime/stall-watchdog.md`](runtime/stall-watchdog.md) | 卡死检测、报告、退出码 76、Manager 自动重启与桌面呈现、提示禁用与自动安全模式 |
 | Component Lab 时间线回放 | [`ui/component-lab-timeline.md`](ui/component-lab-timeline.md) | fixture 声明时间线、虚拟时钟、可复现定位与播放控件 |

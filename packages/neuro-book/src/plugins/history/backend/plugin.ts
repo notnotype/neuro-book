@@ -6,8 +6,9 @@
  * 写入不受影响（输出 12）。记账者总是贡献，是因为记账槽的贡献在入口上静态声明，激活时必须交出实现。
  */
 
+import {operationPath} from "@notnotype/nb-history";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
@@ -17,7 +18,7 @@ import type {DialectDeclaration} from "nbook/plugins/markdown/shared/contracts";
 import {currentProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {historyProjectContract} from "../shared/contracts";
+import {historyInspectionKey, historyProjectContract} from "../shared/contracts";
 import {ledgerFor, openLedger} from "./ledger";
 import {Reverter} from "./revert";
 
@@ -29,6 +30,7 @@ export const historyProjectPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: currentProjectKey}, {key: workspaceFilesKey}],
         contributions: [{capability: LEDGER_POINT, id: descriptor.id, declaration: {}}],
+        provides: [historyInspectionKey],
         remoteProvides: [historyProjectContract],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -39,6 +41,7 @@ export const historyProjectPlugin: PluginDefinition = {
                 diagnostics.record({level: "warn", event: `history.ledger.${opened.reason}`, message: "这本书的改动不记账，AI 的改动不能撤回", data: {detail: opened.detail}, source: {plugin: descriptor.id}});
                 return {
                     contributions: {[LEDGER_POINT]: {[descriptor.id]: {record: async () => undefined}}},
+                    services: [provideService(historyInspectionKey, {available: () => false, recordedPathsInGroup: async () => new Set()})],
                     remote: [provideRemote(historyProjectContract, () => ({
                         methods: {
                             changes: (_input, call) => call.ok({available: false, groups: []}),
@@ -61,6 +64,13 @@ export const historyProjectPlugin: PluginDefinition = {
             }});
             return {
                 contributions: {[LEDGER_POINT]: {[descriptor.id]: ledgerFor(opened.history)}},
+                services: [provideService(historyInspectionKey, {
+                    available: () => true,
+                    recordedPathsInGroup: async (groupId) => {
+                        const entries = await opened.history.changes({groupIds: [groupId]});
+                        return new Set(entries.map((entry) => operationPath(entry.operation)));
+                    },
+                })],
                 remote: [provideRemote(historyProjectContract, () => ({
                     methods: {
                         changes: async ({selector}, call) => call.ok(await reverter.changes(selector)),
@@ -81,9 +91,12 @@ export const historyProjectPlugin: PluginDefinition = {
                                 case "not-found": return call.fail("not-found", {});
                             }
                         },
-                        revert: async ({entries}, call) => {
-                            const reverted = await reverter.revert(entries);
-                            return reverted.ok ? call.ok(reverted.value) : call.fail("not-found", {ids: reverted.ids});
+                        revert: async (input, call) => {
+                            const reverted = await reverter.revert(input);
+                            if (reverted.ok) return call.ok(reverted.value);
+                            return reverted.code === "bad-selector"
+                                ? call.fail("bad-selector", {detail: reverted.detail})
+                                : call.fail("not-found", {ids: reverted.ids});
                         },
                     },
                 }))],

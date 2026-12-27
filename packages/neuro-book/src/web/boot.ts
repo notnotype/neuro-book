@@ -32,6 +32,7 @@ import {createDesktopFrame} from "./host/desktop-frame";
 import {createLinkInbox} from "./host/desktop-links";
 import {provideAppHostText} from "./host/host-text";
 import {watchWindowAppearance} from "./host/window-appearance";
+import type {DesktopUpdates} from "./host/desktop-updates";
 import {createDesktopUpdates, createUpdateOutcomes} from "./host/desktop-updates";
 import {readLocaleHint, writeLocaleHint} from "./host/locale-hint";
 import {createHostTextEngine} from "./host/text-engine";
@@ -91,21 +92,34 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     const updateOutcomes = createUpdateOutcomes((input) => browserWindow.record(input));
     // 外部链接（browser-host 输出 11 的 onLink）：同样在窗口装配之前建好，插件入口激活前到的链接先存着。
     const linkInbox = createLinkInbox({bridge, enabled: inDesktop, report: (input) => browserWindow.record(input)});
+    let desktopUpdates: DesktopUpdates | null = null;
     const browserWindow = createBrowserWindow({
         connection,
-        desktop: {available: inDesktop, reportSettings: (values) => {
-            if (!inDesktop) return;
-            try {
-                bridge.send({type: "desktop-settings", values});
-            } catch (error) {
-                browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending desktop settings to the shell failed", error});
-            }
-        }, facts: () => installFacts, onFacts: (listener) => {
-            factsListeners.add(listener);
-            return () => factsListeners.delete(listener);
-        }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
-            if (inDesktop) bridge.send({type: "open-state-root"});
-        }, onLink: (listener) => linkInbox.subscribe(listener)},
+        desktop: {
+            available: inDesktop,
+            reportSettings: (values) => {
+                if (!inDesktop) return;
+                try {
+                    bridge.send({type: "desktop-settings", values});
+                } catch (error) {
+                    browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending desktop settings to the shell failed", error});
+                }
+            },
+            facts: () => installFacts,
+            onFacts: (listener) => {
+                factsListeners.add(listener);
+                return () => factsListeners.delete(listener);
+            },
+            onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener),
+            openStateRoot: () => {
+                if (inDesktop) bridge.send({type: "open-state-root"});
+            },
+            onLink: (listener) => linkInbox.subscribe(listener),
+            currentUpdateHint: () => desktopUpdates?.currentHint() ?? null,
+            onUpdateHint: (listener) => (desktopUpdates === null ? () => undefined : desktopUpdates.onHint(listener)),
+            chooseUpdate: (id, choice) => desktopUpdates?.choose(id, choice),
+            checkForUpdates: () => (desktopUpdates === null ? Promise.resolve({status: "unavailable"}) : desktopUpdates.checkForUpdates()),
+        },
         page: window,
         console,
         navigation,
@@ -144,7 +158,7 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     installCloseKeyGuard(window, () => closeQuery.active);
     provideAppHostText(createApp(CloseLayer, {ui: closeUi}), text.port).mount(closeRoot);
     // 更新提示（docs/specs/runtime/browser-host.md 输出 11）：与关闭前询问同时建立，启动中壳交来的提示先存着，页面挂好后再显示。
-    const desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, outcomes: updateOutcomes, report: (input) => browserWindow.record(input)});
+    desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, outcomes: updateOutcomes, report: (input) => browserWindow.record(input), clock: systemClock});
     // 启动期间屏幕上只有 index.html 的静态加载页（界面在 start 之后才挂载）：引导给出书名后写进它预留的位置。
     const stopTitle = browserWindow.onChange((state) => {
         if (state.status !== "starting" || state.projectTitle === null) return;
@@ -161,6 +175,6 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
         history: createWebHistory(),
         navigateDocument: navigation.navigateDocument,
         reloadDocument: navigation.reloadDocument,
-        onPagesMounted: () => desktopUpdates.pagesMounted(),
+        onPagesMounted: () => desktopUpdates?.pagesMounted(),
     });
 }

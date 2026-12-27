@@ -114,6 +114,13 @@ const FilePath = Type.String({minLength: 1});
 const Empty = Type.Object({}, {additionalProperties: false});
 const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
 
+const RevertInputSchema = Type.Object({
+    entries: Type.Optional(Type.Array(Type.Integer({minimum: 1}), {minItems: 1, maxItems: MAX_ENTRIES})),
+    groups: Type.Optional(Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: MAX_ENTRIES})),
+    skipConflicts: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+export type RevertInput = Static<typeof RevertInputSchema>;
+
 const methods = {
     changes: {input: Type.Object({selector: SelectorSchema}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
     /**
@@ -137,10 +144,10 @@ const methods = {
         errors: {"history-unavailable": Detail, "not-found": Empty, "content-missing": Empty, conflict: Empty, failed: Type.Object({code: Type.String()}, {additionalProperties: false})},
     },
     revert: {
-        input: Type.Object({entries: Type.Array(Type.Integer({minimum: 1}), {minItems: 1, maxItems: MAX_ENTRIES})}, {additionalProperties: false}),
+        input: RevertInputSchema,
         output: RevertSchema,
         effect: "write",
-        errors: {"history-unavailable": Detail, "not-found": Type.Object({ids: Type.Array(Type.Integer())}, {additionalProperties: false})},
+        errors: {"history-unavailable": Detail, "bad-selector": Detail, "not-found": Type.Object({ids: Type.Array(Type.Integer())}, {additionalProperties: false})},
     },
 } as const;
 
@@ -157,11 +164,16 @@ export type RevertOutcome =
     /** 没撤成：本实例没接管账本、远程调用失败等；`code` 是失败码。 */
     | {readonly status: "failed"; readonly code: string};
 
+export interface RevertCallOptions {
+    /** 预检遇到冲突、缺失或不可用文件时跳过它们，只提交其余可撤回文件（docs/specs/workspace/history.md 输出 23）。 */
+    readonly skipConflicts?: boolean;
+}
+
 export interface HistoryRevert {
     /** 这份作品文件最近一次还没撤回的 AI 改动；没有、不是作品里的文件、账本不可用或读不到时为 null。 */
     latest(address: string): Promise<ChangeGroup | null>;
     /** 撤回选中的改动：先保存并挡住窗口里开着的这些文件的文档，撤回结束（含失败）后放开。 */
-    revert(selector: RevertSelector): Promise<RevertOutcome>;
+    revert(selector: RevertSelector, options?: RevertCallOptions): Promise<RevertOutcome>;
     /** 把作品文件改回某个版本：同样先保存并挡住窗口里开着的这份文档，没保存的字先成为一个版本。 */
     restore(address: string, ref: VersionRef): Promise<RestoreOutcome>;
 }
@@ -175,3 +187,11 @@ export type RestoreOutcome =
 export const OPEN_VERSIONS_COMMAND = "nbook.history.open-versions";
 
 export const historyRevertKey: ServiceKey<HistoryRevert> = defineServiceKey<HistoryRevert>("nbook.history/revert");
+
+/** 项目实例内的只读账本核账接口：供全书批量替换在执行前确认账本已接管、写入后核对分组实际入账路径。 */
+export interface HistoryInspection {
+    available(): boolean;
+    recordedPathsInGroup(groupId: string): Promise<ReadonlySet<string>>;
+}
+
+export const historyInspectionKey: ServiceKey<HistoryInspection> = defineServiceKey<HistoryInspection>("nbook.history/inspection");

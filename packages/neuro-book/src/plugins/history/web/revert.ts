@@ -17,7 +17,7 @@ import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {DocumentCoordinator, DocumentLease} from "nbook/plugins/editor/shared/contracts";
 
 import {historyProjectContract} from "../shared/contracts";
-import type {HistoryRevert, RevertOutcome, RevertSelector} from "../shared/contracts";
+import type {HistoryRevert, RevertCallOptions, RevertOutcome, RevertSelector} from "../shared/contracts";
 
 const PROJECT = "project://";
 /** 保存后、取租约前又有了没保存的修改时，重来的次数上限。 */
@@ -66,7 +66,7 @@ export function createHistoryRevert(options: RevertOptions): HistoryRevert {
                 settled.lease?.end({kind: "done"});
             }
         },
-        revert: async (selector: RevertSelector): Promise<RevertOutcome> => {
+        revert: async (selector: RevertSelector, callOptions?: RevertCallOptions): Promise<RevertOutcome> => {
             const listed = await client.changes({selector: "groups" in selector ? {groups: [...selector.groups]} : {session: selector.session, entries: [...selector.entries]}});
             if (!listed.ok) return {status: "failed", code: listed.code};
             if (!listed.value.available) return {status: "failed", code: "history-unavailable"};
@@ -75,8 +75,9 @@ export function createHistoryRevert(options: RevertOptions): HistoryRevert {
             const addresses = [...new Set(entries.map((entry) => `project://${entry.path}`))];
             const settled = await settle(addresses);
             if (!settled.ok) return {status: "documents-blocked", documents: settled.documents};
+            const skipFlag = callOptions?.skipConflicts === true ? {skipConflicts: true} : {};
             try {
-                const reverted = await client.revert({entries: entries.map((entry) => entry.id)});
+                const reverted = await client.revert("groups" in selector ? {groups: [...selector.groups], ...skipFlag} : {entries: entries.map((entry) => entry.id), ...skipFlag});
                 return reverted.ok ? reverted.value : {status: "failed", code: reverted.code};
             } finally {
                 settled.lease?.end({kind: "done"});

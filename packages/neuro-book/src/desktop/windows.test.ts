@@ -922,3 +922,34 @@ describe("壳的一次性通知送到窗口（desktop-shell.md 输出 41“失�
         expect(sent(h.calls)).toEqual([]);
     });
 });
+
+describe("非持有窗口主动检查更新时认领当前更新提示（claimUpdateHint）", () => {
+    const hintCalls = (calls: Call[]) => calls.filter((call) => call[0] === "sendHint" || call[0] === "endHint");
+
+    it("将已有提示从旧持有窗口转交给主动检查的就绪窗口；已是持有者、未就绪或无提示时为空操作", () => {
+        const {coordinator, calls} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        const c = coordinator.openWindow();
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        coordinator.focused(a);
+
+        const hint: UpdateHint = {kind: "available", version: "0.90.2"};
+        coordinator.setUpdateHint({id: 1, hint}, true);
+        expect(hintCalls(calls)).toEqual([["sendHint", a, 1, hint]]);
+
+        // 已是持有者：不重发；未报就绪的窗口 c：不转交。
+        coordinator.claimUpdateHint(a);
+        coordinator.claimUpdateHint(c);
+        expect(hintCalls(calls)).toHaveLength(1);
+
+        // 窗口 b 在“关于”页主动检查更新后认领提示：先收起 a，再发给 b。
+        coordinator.claimUpdateHint(b);
+        expect(hintCalls(calls)).toEqual([
+            ["sendHint", a, 1, hint],
+            ["endHint", a, 1],
+            ["sendHint", b, 1, hint],
+        ]);
+    });
+});

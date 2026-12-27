@@ -454,6 +454,26 @@ export class WindowCoordinator {
         if (current !== null) this.#deliverHint();
     }
 
+    /**
+     * 某个就绪的产品窗口主动发起了检查更新：当前若有活跃提示而持有者不是它，将提示转交给它（先让旧持有窗口收起，保持单持有者）。
+     */
+    claimUpdateHint(id: WindowId): void {
+        if (this.#stopping || this.#hint === null || this.#hintHolder === id) return;
+        const state = this.#windows.get(id);
+        if (state === undefined || state.kind !== "page" || !state.ready || state.closing) return;
+        const previousHolder = this.#hintHolder;
+        if (previousHolder !== null && this.#windows.has(previousHolder)) {
+            this.#options.port.endHint(previousHolder, this.#hint.id);
+        }
+        const lingering = this.#lingeringHint;
+        if (lingering !== null && lingering.holder !== id && this.#windows.has(lingering.holder)) {
+            this.#options.port.endHint(lingering.holder, lingering.id);
+            this.#lingeringHint = null;
+        }
+        this.#hintHolder = id;
+        this.#options.port.sendHint(id, this.#hint.id, this.#hint.hint);
+    }
+
     get stopping(): boolean {
         return this.#stopping;
     }

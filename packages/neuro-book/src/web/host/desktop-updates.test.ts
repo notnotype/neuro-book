@@ -6,13 +6,15 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+
 import type {NotificationInput, Notifications} from "nbook/plugins/workbench/shared/contracts";
 import {createDesktopBridge, DESKTOP_EVENT} from "nbook/shared/desktop-bridge";
-import type {UpdateHint} from "nbook/shared/desktop-bridge";
+import type {ManualUpdateCheckResult, UpdateHint} from "nbook/shared/desktop-bridge";
 
-import type {UpdateOutcome} from "nbook/shared/host";
+import type {DesktopActiveUpdateHint, UpdateOutcome} from "nbook/shared/host";
 
-import {createDesktopUpdates, createUpdateOutcomes} from "./desktop-updates";
+import {createDesktopUpdates, createUpdateOutcomes, MANUAL_UPDATE_CHECK_TIMEOUT_MS} from "./desktop-updates";
 import type {WindowState} from "./window";
 
 const READY = (instanceId: string, connection: "online" | "offline" = "online"): WindowState => ({status: "ready", instanceId, connection, project: null, root: {pages: () => []}});
@@ -44,9 +46,11 @@ function harness(options: {notifications?: boolean; failSend?: boolean; noShell?
     };
     const pageListeners = {pagehide: new Set<() => void>(), pageshow: new Set<() => void>()};
     const reports: string[] = [];
+    const clock = new ManualClock();
     const outcomes = createUpdateOutcomes((input) => void reports.push(input.event));
     const updates = createDesktopUpdates({
         bridge,
+        clock,
         window: {
             get state() {
                 return state;
@@ -72,6 +76,8 @@ function harness(options: {notifications?: boolean; failSend?: boolean; noShell?
             for (const listener of listeners) listener(next);
         },
         hint: (id: number, hint: UpdateHint, tray?: boolean) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "update-hint", id, hint, ...(tray === undefined ? {} : {tray})}})),
+        checkResult: (requestId: number, result: ManualUpdateCheckResult) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "update-check-result", requestId, result}})),
+        clock,
         failure: (reason: string, directory: string) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "terminal-command-failed", reason, directory}})),
         end: (id: number) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "update-hint-end", id}})),
         pageHide: () => pageListeners.pagehide.forEach((listener) => listener()),
@@ -303,5 +309,51 @@ describe("页面一侧的更新提示", () => {
         h.updates.dispose();
         h.hint(1, {kind: "available", version: "0.90.2"});
         expect(h.shown).toEqual([]);
+    });
+
+    it("主动检查更新与活跃提示监听：收到回执结算、超时回 failed、无壳回 unavailable；choose 同步发回选择并收起通知", async () => {
+        const h = harness();
+        h.setState(READY("i1"));
+        h.updates.pagesMounted();
+        const observed: Array<DesktopActiveUpdateHint | null> = [];
+        const stop = h.updates.onHint((hint) => observed.push(hint));
+
+        const check1 = h.updates.checkForUpdates();
+        expect(h.sent.at(-1)).toEqual({type: "update-check", requestId: 1});
+        h.checkResult(1, {status: "up-to-date", version: "0.21.4"});
+        expect(await check1).toEqual({status: "up-to-date", version: "0.21.4"});
+
+        const checkTimeout = h.updates.checkForUpdates();
+        h.clock.advance(MANUAL_UPDATE_CHECK_TIMEOUT_MS);
+        expect(await checkTimeout).toEqual({status: "failed"});
+
+        h.hint(7, {kind: "available", version: "0.22.0"}, true);
+        expect(h.updates.currentHint()).toEqual({id: 7, hint: {kind: "available", version: "0.22.0"}, tray: true});
+        h.updates.choose(7, "download");
+        expect(h.sent.at(-1)).toEqual({type: "update-choice", id: 7, choice: "download"});
+        expect(h.shown.at(-1)?.dismissed).toBe(true);
+
+        h.end(7);
+        expect(h.updates.currentHint()).toBeNull();
+        expect(observed.map((entry) => entry?.id ?? null)).toEqual([7, null]);
+        stop();
+
+        // 启动时的一次性升级结果通知（updated / update-failed）在主动检查结算后清零，不永久驻留遮蔽后续检查；若检查期间来了新提示则保留新提示。
+        h.hint(8, {kind: "update-failed", version: "0.22.0", outcomeId: "o-fail"});
+        expect(h.updates.currentHint()?.hint.kind).toBe("update-failed");
+        const checkAfterOutcome = h.updates.checkForUpdates();
+        h.checkResult(3, {status: "up-to-date", version: "0.21.4"});
+        expect(await checkAfterOutcome).toEqual({status: "up-to-date", version: "0.21.4"});
+        expect(h.updates.currentHint()).toBeNull();
+
+        h.hint(9, {kind: "updated", version: "0.21.4", outcomeId: "o-ok"});
+        const checkFindsNew = h.updates.checkForUpdates();
+        h.hint(10, {kind: "available", version: "0.23.0"});
+        h.checkResult(4, {status: "available", version: "0.23.0"});
+        expect(await checkFindsNew).toEqual({status: "available", version: "0.23.0"});
+        expect(h.updates.currentHint()?.hint).toEqual({kind: "available", version: "0.23.0"});
+
+        const web = harness({noShell: true});
+        expect(await web.updates.checkForUpdates()).toEqual({status: "unavailable"});
     });
 });

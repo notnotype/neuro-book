@@ -7,14 +7,15 @@ import {Type} from "typebox";
 
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import type {WindowNavigation} from "nbook/shared/host";
+import {PRODUCT_LINKS} from "nbook/shared/product";
 
 import {workbenchText} from "../../shared/text";
 
 export const RELOAD_COMMAND = "nbook.app.reload";
 export const DOCUMENTATION_COMMAND = "nbook.help.documentation";
 
-/** 用户文档入口（与官网 `SITE_LINKS.docs` 保持一致）。 */
-export const DOCUMENTATION_URL = "https://github.com/notnotype/neuro-book#readme";
+/** 用户文档入口（与 `PRODUCT_LINKS.docs`、官网 `SITE_LINKS.docs` 同一源）。 */
+export const DOCUMENTATION_URL = PRODUCT_LINKS.docs;
 
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
 

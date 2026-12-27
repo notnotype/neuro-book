@@ -227,6 +227,59 @@ describe("窗口里的撤回", () => {
         expect(await disk(at, "乙.md")).toBe(aiText);
         expect(document.text.value).toBe(aiText.replace("第五段", "第五段，作者"));
     });
+
+    it("输出 23、场景 10：同段后续手改缺省整批 blocked，开启 skipConflicts 时跳过冲突章并部分撤回其余无冲突章", async () => {
+        const at = await world({"甲.md": original, "乙.md": original, "丙.md": original});
+        const group = await aiTurn(at, {
+            "甲.md": aiText,
+            "乙.md": aiText,
+            "丙.md": original.replace("第四段", "第四段，AI 改"),
+        });
+        // 甲在远隔的第五段新写，乙在同一行（第二段）追加手改。
+        const distantEdited = aiText.replace("第五段", "第五段，作者远隔新写");
+        const conflictEdited = aiText.replace("第二段，AI 改", "第二段，AI 改后作者同段再改");
+        await writeFile(join(at.scene.project, "甲.md"), distantEdited);
+        await writeFile(join(at.scene.project, "乙.md"), conflictEdited);
+
+        expect(await at.revert.revert({groups: [group]})).toEqual({
+            status: "blocked",
+            files: [{path: "乙.md", result: "conflict"}],
+        });
+        expect(await disk(at, "甲.md")).toBe(distantEdited);
+        expect(await disk(at, "丙.md")).toBe(original.replace("第四段", "第四段，AI 改"));
+
+        const partial = await at.revert.revert({groups: [group]}, {skipConflicts: true});
+        expect(partial).toMatchObject({
+            status: "partial",
+            files: [
+                {path: "甲.md", result: "reverted"},
+                {path: "乙.md", result: "conflict"},
+                {path: "丙.md", result: "reverted"},
+            ],
+        });
+        expect(await disk(at, "甲.md")).toBe(original.replace("第五段", "第五段，作者远隔新写"));
+        expect(await disk(at, "乙.md")).toBe(conflictEdited);
+        expect(await disk(at, "丙.md")).toBe(original);
+    });
+
+    it("输出 23、场景 10：超过 1000 个文件的同一分组按 groups 一次撤回成功", async () => {
+        const total = 1050;
+        const initialLayout: Record<string, string> = {};
+        const edits: Record<string, string> = {};
+        for (let i = 1; i <= total; i += 1) {
+            const path = `chapters/${String(i).padStart(5, "0")}.md`;
+            initialLayout[path] = "原句\n";
+            edits[path] = "改后\n";
+        }
+        const at = await world(initialLayout);
+        const group = await aiTurn(at, edits);
+        const outcome = await at.revert.revert({groups: [group]});
+        expect(outcome.status).toBe("reverted");
+        if (outcome.status !== "reverted") throw new Error("应当整组撤回");
+        expect(outcome.files).toHaveLength(total);
+        expect(await disk(at, "chapters/00001.md")).toBe("原句\n");
+        expect(await disk(at, "chapters/01050.md")).toBe("原句\n");
+    }, 30_000);
 });
 
 describe("版本历史", () => {
