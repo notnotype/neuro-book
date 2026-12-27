@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-wave1-plot-canon-cleanup
-status: active
+status: done
 updated: 2026-12-27
 ---
 
