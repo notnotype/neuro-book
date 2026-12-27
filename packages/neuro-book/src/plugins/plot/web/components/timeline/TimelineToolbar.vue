@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 时间轴的一条工具条（同名 .md）：在看的线、刻度、日期写法、年龄、问题、历法、撤销重做、右栏开合。 */
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import {Button, Checkbox, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
@@ -53,6 +53,9 @@ const namingOptions = computed(() => {
 });
 
 const agesOpen = ref(false);
+watch(desk.active, (now) => {
+    if (!now) agesOpen.value = false;
+});
 const query = ref("");
 const chosen = computed(() => new Set(desk.state.people));
 /** 选了的在前，其余按条目原来的先后；找人时只列对得上的。 */

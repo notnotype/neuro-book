@@ -82,10 +82,14 @@ function submit(id: string, resolutions: InputResolution): void {
 }
 
 function submitApprovals(): void {
-    for (const item of approvals.value) {
+    const chosen = approvals.value.flatMap((item) => {
         const choice = state.value.approvals[item.id];
-        if (choice !== undefined) submit(item.id, approvalResolution(choice));
-    }
+        return choice === undefined ? [] : [{id: item.id, resolution: approvalResolution(choice)}];
+    });
+    const isDeny = (resolution: InputResolution): boolean => resolution.kind === "approval" && resolution.decision === "deny";
+    // 先发出本批里明确拒绝的事项，避免排在前面的“本会话都批准”在服务端把同批里明确选了拒绝的另一项顺带放行。
+    for (const entry of chosen) if (isDeny(entry.resolution)) submit(entry.id, entry.resolution);
+    for (const entry of chosen) if (!isDeny(entry.resolution)) submit(entry.id, entry.resolution);
 }
 
 function denyAll(note: string): void {

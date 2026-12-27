@@ -31,12 +31,30 @@ const SHELF: Project[] = [
 const enabled = computed(() => (props.input?.props?.["enabled"] as boolean | undefined) ?? true);
 const origin = computed(() => (props.input?.props?.["origin"] as string | undefined) ?? "http://127.0.0.1:4217");
 const current = computed(() => (props.input?.props?.["current"] as Project | null | undefined) ?? null);
+const preferCommand = computed(() => (props.input?.props?.["preferCommand"] as boolean | undefined) ?? false);
+const defaultStateRoot = computed(() => (props.input?.props?.["defaultStateRoot"] as boolean | undefined) ?? true);
+const commandStateRoot = computed(() => (props.input?.props?.["commandStateRoot"] as string | null | undefined) ?? null);
+const portShifted = computed(() => (props.input?.props?.["portShifted"] as boolean | undefined) ?? false);
+const serviceLabel = computed(() => (props.input?.props?.["serviceLabel"] as string | null | undefined) ?? null);
 const loadProjects = async () => (props.scene.startsWith("projects-failed") ? null : SHELF);
 const copy = async () => !props.scene.startsWith("copy-failed");
 </script>
 
 <template>
     <div class="w-full">
-        <McpServerPage :key="props.scene" :enabled="enabled" :origin="origin" :current="current" :load-projects="loadProjects" :copy="copy" />
+        <McpServerPage
+            :key="props.scene"
+            data-lab-subject
+            :enabled="enabled"
+            :origin="origin"
+            :current="current"
+            :prefer-command="preferCommand"
+            :default-state-root="defaultStateRoot"
+            :command-state-root="commandStateRoot"
+            :port-shifted="portShifted"
+            :service-label="serviceLabel"
+            :load-projects="loadProjects"
+            :copy="copy"
+        />
     </div>
 </template>

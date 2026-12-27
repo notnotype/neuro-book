@@ -87,6 +87,8 @@ export interface FormScopeInput {
     readonly widgets: () => ReadonlyArray<FormWidget>;
     /** 调用方用 `v-model:selected` 接管的左列表右详情（只有 `SchemaField` 的根）；其余的选中项由表单自己记。 */
     readonly selected?: {readonly pointer: string; get(): number | undefined; set(index: number): void};
+    /** 根上的 `modelValue` 是旧值或跟随值的映射显示，尚未钉成该值本身：在根上再次选中同一个值时照常发出。 */
+    readonly unpinned?: () => boolean;
 }
 
 /** 左列表右详情的选中项。 */
@@ -349,11 +351,12 @@ export function createFormScope(input: FormScopeInput): FormScope {
             if (!editable(node)) return false;
             const current = base();
             const before = getAt(current, node.path);
+            const allowSame = node.path.length === 0 && input.unpinned?.() === true;
             // 传回来的值可能是调用方 `ref()` 里的响应式代理，按原始对象比。
-            if (next !== CLEAR && Object.is(toRaw(before), toRaw(next))) return true;
+            if (next !== CLEAR && !allowSame && Object.is(toRaw(before), toRaw(next))) return true;
             const result = next !== CLEAR ? setAt(current, node.path, next) : node.nullable ? setAt(current, node.path, null) : removeAt(current, node.path);
             if (touchesReadOnly(node, before, getAt(result, node.path))) return false;
-            if (!Object.is(result, current)) emit(result);
+            if (allowSame || !Object.is(result, current)) emit(result);
             return true;
         },
         batch,

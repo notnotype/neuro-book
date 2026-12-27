@@ -98,6 +98,10 @@ export interface TimelinePageState {
     side: TimelineSide;
     /** 右栏开着没有；null 是作者还没动过，按宽度定。 */
     sideOpen: boolean | null;
+    /** 作者在宽屏下拖出的右栏宽度（像素）；没拖过时按缺省 320。 */
+    sideWidth?: number;
+    /** 作者在窄屏上下分栏下拖出的下栏高度（像素）；没拖过时按缺省 300。 */
+    sideHeight?: number;
     railOpen: boolean;
 }
 export const newTimelineState = (): TimelinePageState => ({scale: "day", naming: "date", day: null, people: [], side: "loose", sideOpen: null, railOpen: true});

@@ -1,21 +1,32 @@
 <script setup lang="ts">
-/** Codex 的套餐额度（同名 .md）：每个窗口一条进度、用了多少、什么时候重置。设置里的 Codex 一段与输入框旁的弹层共用。 */
+/** 外部 Agent（Codex 或 Antigravity）的套餐额度（同名 .md）：每个窗口一条进度、用了多少、什么时候重置。设置页与输入框旁的弹层共用。 */
 import {Progress, Skeleton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
-import type {CodexOverview, CodexUsageWindow} from "../../shared/external-chats";
+import type {ChatFailure, CodexOverview, CodexUsageWindow, ExternalRuntime} from "../../shared/external-chats";
 import {resetIn, windowName} from "../codex-usage-text";
+import {EXTERNAL_RUNTIME_META} from "../external-chats";
 import {useAgentPageText} from "../text";
 
 defineOptions({name: "CodexUsage"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     /** 还没取到时为 null。 */
-    overview: Pick<CodexOverview, "usage" | "account" | "at"> | null;
+    overview: (Pick<CodexOverview, "usage" | "account" | "at"> & {readonly failure?: ChatFailure | null}) | null;
     /** 时刻写成月日时分。 */
     formatTime: (at: number) => string;
-}>();
+    /** 所属外部引擎，缺省 `"codex"`。 */
+    runtime?: ExternalRuntime;
+    /** 是否正在拉取；未传时只要 `overview === null` 且没有 `unreachable` 就画骨架。 */
+    loading?: boolean;
+    /** 连 NeuroBook 后端都没问到时的错误码。 */
+    unreachable?: string | null;
+}>(), {
+    runtime: "codex",
+    loading: undefined,
+    unreachable: null,
+});
 
 const text = useAgentPageText();
 const port = useText();
@@ -23,9 +34,13 @@ const port = useText();
 const WARNING = 80;
 const FULL = 100;
 
+const meta = computed(() => EXTERNAL_RUNTIME_META[props.runtime]);
+const agentName = computed(() => meta.value.name);
+const isSkeleton = computed(() => props.overview === null && props.unreachable == null && props.loading !== false);
+
 const meters = computed(() => {
     const usage = props.overview?.usage;
-    if (usage?.state !== "ready") return [];
+    if (props.overview?.failure != null || usage?.state !== "ready") return [];
     return usage.limits.flatMap(({name, windows}, limit) => windows.map((window, index) => ({
         key: `${String(limit)}-${String(index)}`,
         name: name === null ? port.t(windowName(window.minutes)) : `${name} · ${port.t(windowName(window.minutes))}`,
@@ -35,10 +50,20 @@ const meters = computed(() => {
     })));
 });
 const note = computed(() => {
-    const {usage, account} = props.overview ?? {};
-    if (usage === undefined || usage.state === "ready") return null;
+    if (props.overview === null) {
+        if (props.unreachable != null) return text("settingsPages.codex.unreachable", {code: props.unreachable});
+        if (props.loading === false) return text("externalChats.usage.failed");
+        return null;
+    }
+    const {usage, account, failure} = props.overview;
+    if (failure != null) {
+        return `${text(`externalChats.failure.${failure.code}.title`, {agent: agentName.value})}。${text(`externalChats.failure.${failure.code}.message`, {agent: agentName.value, loginCommand: meta.value.loginCommand})}`;
+    }
+    if (usage.state === "ready") return null;
     if (usage.state === "failed") return text("externalChats.usage.failed");
-    return account?.kind === "api-key" ? text("externalChats.usage.noneApiKey") : text("externalChats.usage.none");
+    if (account?.kind === "api-key") return text("externalChats.usage.noneApiKey");
+    if (account?.kind === "gcp") return text("externalChats.usage.noneGcp");
+    return text("externalChats.usage.none", {agent: agentName.value});
 });
 
 function toneOf({usedPercent}: CodexUsageWindow): "accent" | "warning" | "danger" {
@@ -47,8 +72,8 @@ function toneOf({usedPercent}: CodexUsageWindow): "accent" | "warning" | "danger
 </script>
 
 <template>
-    <div class="codex-usage" data-codex-usage :aria-busy="overview === null">
-        <div v-if="overview === null" class="codex-usage__meter" role="status" :aria-label="text('externalChats.usage.loading')">
+    <div class="codex-usage" data-codex-usage :aria-busy="isSkeleton">
+        <div v-if="isSkeleton" class="codex-usage__meter" role="status" :aria-label="text('externalChats.usage.loading')">
             <Skeleton width="33%" height="20px" />
             <Skeleton width="100%" height="6px" />
             <Skeleton width="60%" height="18px" />

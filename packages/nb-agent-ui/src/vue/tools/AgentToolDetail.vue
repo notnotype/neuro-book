@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from "vue";
 import {Collapsible} from "@notnotype/nb-ui/components";
-import type {AgentConversationContext, AgentConversationServices, ToolCallView} from "../../types";
+import type {AgentConversationContext, AgentConversationServices, ToolCallView, ToolResultImageView} from "../../types";
 import type {AgentViewRegistry} from "../../registry";
 import AgentCodeBlock from "../parts/AgentCodeBlock.vue";
 import {jsonLines, textLines} from "../../tool-detail-lines";
@@ -30,6 +30,15 @@ const adapter = computed(() => renderer.value.detail ?? null);
  */
 const diffLines = computed(() => (adapter.value === null && props.call.argsPreview !== true ? renderer.value.diff?.(props.call) ?? null : null));
 const adapted = computed(() => adapter.value !== null || diffLines.value !== null);
+const resultImages = computed<readonly ToolResultImageView[]>(() => props.call.result?.images ?? []);
+
+function imageUrl(locator: string): string | null {
+    return props.services.resolveAttachmentUrl?.(locator, "thumbnail") ?? null;
+}
+
+function imageLabel(image: ToolResultImageView, index: number): string {
+    return image.name || renderer.value.summary(props.call) || t("imagePreview.image", {number: index + 1});
+}
 </script>
 
 <template>
@@ -54,7 +63,7 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
         <template v-else>
             <AgentCodeBlock :label="t('toolDetail.args', {name: props.call.name})" :lines="jsonLines(props.call.args)" />
             <AgentCodeBlock
-                v-if="props.call.result"
+                v-if="props.call.result && (props.call.result.text.trim() !== '' || resultImages.length === 0)"
                 :label="t('toolDetail.result')"
                 :lines="textLines(props.call.result.text)"
                 :truncated="props.call.result.truncated"
@@ -66,6 +75,33 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
             />
             <p v-if="!props.call.result && !props.call.error" class="agent-tool-detail__pending">{{ t("toolDetail.pending") }}</p>
         </template>
+        <div v-if="resultImages.length > 0" class="agent-tool-detail__images" data-tool-images>
+            <template v-for="(image, index) in resultImages" :key="image.locator">
+                <button
+                    v-if="imageUrl(image.locator) !== null"
+                    type="button"
+                    class="agent-tool-detail__image-button"
+                    :title="imageLabel(image, index)"
+                    :aria-label="imageLabel(image, index)"
+                    data-tool-image
+                    @click="emit('action', {type: 'image.preview', image: {locator: image.locator, name: imageLabel(image, index)}})"
+                >
+                    <img
+                        class="agent-tool-detail__image"
+                        :src="imageUrl(image.locator)!"
+                        :alt="imageLabel(image, index)"
+                        width="88"
+                        height="88"
+                        loading="lazy"
+                        decoding="async"
+                    >
+                </button>
+                <span v-else class="agent-tool-detail__image agent-tool-detail__image--missing" :title="imageLabel(image, index)" data-tool-image-missing>
+                    <span class="i-lucide-image-off agent-tool-detail__missing-icon" aria-hidden="true" />
+                    {{ t("user.attachmentUnavailable") }}
+                </span>
+            </template>
+        </div>
         <!--
             怎么放行的排在各分支之后（docs/specs/agent/conversation.md 输出 64）。详情开着时才到的，高度与透明度一起过渡，下面的内容滑开而不是跳一行；
             用 nb-ui 的 Collapsible 当受控的出现与消失（不给触发器），时长取 `--motion-move`，减弱动效时那个令牌为 0。首次挂载不做动画。
@@ -103,6 +139,57 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 .agent-tool-detail__pending {
     color: var(--text-muted);
     font-size: var(--text-2xs);
+}
+
+.agent-tool-detail__images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.agent-tool-detail__image-button {
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    cursor: zoom-in;
+    transition: transform var(--motion-fast) var(--ease-layout);
+}
+
+.agent-tool-detail__image-button:active {
+    transform: scale(0.97);
+}
+
+.agent-tool-detail__image-button:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+}
+
+.agent-tool-detail__image {
+    flex-shrink: 0;
+    width: 88px;
+    height: 88px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    object-fit: cover;
+}
+
+.agent-tool-detail__image--missing {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+}
+
+.agent-tool-detail__missing-icon {
+    width: 16px;
+    height: 16px;
 }
 
 .agent-tool-detail__approved {

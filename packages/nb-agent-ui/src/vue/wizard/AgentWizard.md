@@ -13,7 +13,7 @@
 
 ## 数据
 
-属性 `pending`（`ctx.pendingInputs` 里阻塞的：不带 `source`、不是异步提问的；其余在 [`AgentDock`](AgentDock.md)）、`state`（`ctx.wizardState`，挂载时读一次）。事件 `action`：`input.submit`（一个事项一条）、`input.cancelRun`、`wizard.state`。
+属性 `pending`（`ctx.pendingInputs` 里阻塞的：不带 `source`、不是异步提问的；其余在 [`AgentDock`](AgentDock.md)）、`state`（`ctx.wizardState`，挂载时读一次）。事件 `action`：`input.submit`（一个事项一条，审批批量提交时先发明确拒绝的事项再发批准类事项）、`input.cancelRun`、`wizard.state`。
 
 收起的小条里审批事项写宿主给的 `title`，没有就写显示名（`approvalLabel`）。
 

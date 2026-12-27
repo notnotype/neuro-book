@@ -19,10 +19,12 @@
  */
 
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
+import {systemClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {NotificationHandle, NotificationInput, Notifications} from "nbook/plugins/workbench/shared/contracts";
-import type {DesktopBridge, HostReply, UpdateChoice, UpdateHint} from "nbook/shared/desktop-bridge";
-import type {UpdateOutcome} from "nbook/shared/host";
+import type {DesktopBridge, HostReply, ManualUpdateCheckResult, UpdateChoice, UpdateHint} from "nbook/shared/desktop-bridge";
+import type {DesktopActiveUpdateHint, UpdateOutcome} from "nbook/shared/host";
 
 import {hostText} from "../host-text";
 import type {WindowState} from "./window";
@@ -46,7 +48,11 @@ export interface DesktopUpdatesOptions {
     /** 收到的升级结果交给它（`createUpdateOutcomes` 的 `publish`）。 */
     readonly outcomes: Pick<UpdateOutcomes, "publish">;
     readonly report: (input: DiagnosticInput) => void;
+    readonly clock?: RuntimeClock;
 }
+
+/** 手动检查更新等待桌面壳回执的上限（毫秒）。 */
+export const MANUAL_UPDATE_CHECK_TIMEOUT_MS = 15_000;
 
 /** 这一页收到的升级结果：更新提示一侧写入，插件经 `WindowDesktop.onUpdateOutcome` 订阅。 */
 export interface UpdateOutcomes {
@@ -87,6 +93,14 @@ export function createUpdateOutcomes(report: (input: DiagnosticInput) => void): 
 export interface DesktopUpdates {
     /** 页面（不是启动失败页）挂好了。 */
     pagesMounted(): void;
+    /** 此刻壳交来的活跃更新提示；没有为 null。 */
+    currentHint(): DesktopActiveUpdateHint | null;
+    /** 活跃更新提示变化时通知；返回取消订阅。 */
+    onHint(listener: (hint: DesktopActiveUpdateHint | null) => void): () => void;
+    /** 提交用户对更新提示的选择，并收起对应的工作台通知。 */
+    choose(id: number, choice: UpdateChoice): void;
+    /** 主动请求壳检查一次更新；不在壳里或超时时优雅回退。 */
+    checkForUpdates(): Promise<ManualUpdateCheckResult>;
     dispose(): void;
 }
 
@@ -123,7 +137,9 @@ function downloadedMessageKey(terminal: boolean, tray: boolean): string {
 }
 
 export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpdates {
+    const clock = options.clock ?? systemClock;
     let mounted = false;
+    let disposed = false;
     /** 已报过 `page-ready` 的运行实例；离开就绪（报过 `page-gone`）后为 null。 */
     let reportedReady: string | null = null;
     /** 还没发出的提示（还没就绪，或工作台没交出通知服务）。 */
@@ -132,12 +148,30 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
     const pendingFailures: Array<{readonly reason: string; readonly directory: string}> = [];
     /** 这一页已经发过的提示；句柄在被撤掉时用。 */
     const shown = new Map<number, NotificationHandle>();
+    /** 此刻活跃的更新提示（供“关于”页实时展示并触发动作）。 */
+    let activeHint: DesktopActiveUpdateHint | null = null;
+    const hintListeners = new Set<(hint: DesktopActiveUpdateHint | null) => void>();
+    let nextCheckRequestId = 0;
+    const pendingChecks = new Map<number, {readonly resolve: (result: ManualUpdateCheckResult) => void; readonly cancelTimer: () => void; readonly clearOutcomeId: number | null}>();
+
+    const isOutcomeNotice = (kind: UpdateHint["kind"]): boolean => kind === "updated" || kind === "update-failed";
+
+    const setActiveHint = (next: DesktopActiveUpdateHint | null): void => {
+        activeHint = next;
+        for (const listener of [...hintListeners]) {
+            try {
+                listener(next);
+            } catch (error) {
+                options.report({level: "warn", event: "browser-host.update.hint-listener-failed", message: "An update hint listener threw", error});
+            }
+        }
+    };
 
     const send = (message: HostReply): boolean => {
         try {
             if (options.bridge.send(message)) return true;
-            // 就绪与离开是页面主动报的，普通浏览器里每次状态变化都会走到这里；只有回复壳交来的提示时没有发送函数才不正常。
-            if (message.type === "page-ready" || message.type === "page-gone") return false;
+            // 就绪、离开与主动检查探测是页面主动报的，普通浏览器里没有壳时静默返回 false；只有回复壳交来的提示时没有发送函数才不正常。
+            if (message.type === "page-ready" || message.type === "page-gone" || message.type === "update-check") return false;
             options.report({level: "warn", event: "browser-host.update.no-bridge", message: "页面里没有桌面壳的发送函数，更新提示的回复发不出去", data: {type: message.type}});
         } catch (error) {
             options.report({level: "warn", event: "browser-host.update.send-failed", message: "给桌面壳回消息失败", error, data: {type: message.type}});
@@ -145,12 +179,20 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
         return false;
     };
 
+    const choose = (id: number, choice: UpdateChoice): void => {
+        send({type: "update-choice", id, choice});
+        if (choice === "later" || choice === "open-page") {
+            if (activeHint?.id === id) setActiveHint(null);
+        }
+        shown.get(id)?.dismiss();
+    };
+
     const show = (id: number, hint: UpdateHint, tray: boolean, notifications: Notifications): void => {
         const {input, action, closeChoice} = presentation(hint, tray);
         const handle = notifications.notify({
             ...input,
-            ...(action === null ? {} : {action: {label: hostText(action.label), run: () => void send({type: "update-choice", id, choice: action.choice})}}),
-            ...(closeChoice === null ? {} : {onClose: () => void send({type: "update-choice", id, choice: closeChoice})}),
+            ...(action === null ? {} : {action: {label: hostText(action.label), run: () => choose(id, action.choice)}}),
+            ...(closeChoice === null ? {} : {onClose: () => choose(id, closeChoice)}),
         });
         shown.set(id, handle);
         send({type: "update-hint-shown", id});
@@ -192,6 +234,18 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
     };
 
     const stopListening = options.bridge.listen((message) => {
+        if (message.type === "update-check-result") {
+            const waiter = pendingChecks.get(message.requestId);
+            if (waiter !== undefined) {
+                pendingChecks.delete(message.requestId);
+                waiter.cancelTimer();
+                if (waiter.clearOutcomeId !== null && activeHint?.id === waiter.clearOutcomeId) {
+                    setActiveHint(null);
+                }
+                waiter.resolve(message.result);
+            }
+            return;
+        }
         if (message.type === "update-hint") {
             const {kind, version, outcomeId} = message.hint;
             if (kind === "updated" || kind === "update-failed") {
@@ -199,6 +253,7 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
                 if (outcomeId === undefined) options.report({level: "warn", event: "browser-host.update.outcome-unidentified", message: "An update outcome hint came without an outcome id; it is shown but not reported", data: {kind}});
                 else options.outcomes.publish({id: message.id, outcomeId, kind, version});
             }
+            setActiveHint({id: message.id, hint: message.hint, tray: message.tray === true});
             if (shown.has(message.id)) return;
             pending.set(message.id, {hint: message.hint, tray: message.tray === true});
             flush();
@@ -213,6 +268,7 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
             pending.delete(message.id);
             shown.get(message.id)?.dismiss();
             shown.delete(message.id);
+            if (activeHint?.id === message.id) setActiveHint(null);
         }
     });
     const stopWatching = options.window.onChange(sync);
@@ -227,11 +283,42 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
             mounted = true;
             sync();
         },
+        currentHint() {
+            return activeHint;
+        },
+        onHint(listener) {
+            hintListeners.add(listener);
+            return () => void hintListeners.delete(listener);
+        },
+        choose,
+        checkForUpdates() {
+            if (disposed) return Promise.resolve({status: "unavailable"});
+            const requestId = (nextCheckRequestId += 1);
+            const clearOutcomeId = activeHint !== null && isOutcomeNotice(activeHint.hint.kind) ? activeHint.id : null;
+            if (!send({type: "update-check", requestId})) {
+                return Promise.resolve({status: "unavailable"});
+            }
+            return new Promise<ManualUpdateCheckResult>((resolve) => {
+                const cancelTimer = clock.schedule(() => {
+                    if (pendingChecks.delete(requestId)) {
+                        if (clearOutcomeId !== null && activeHint?.id === clearOutcomeId) setActiveHint(null);
+                        resolve({status: "failed"});
+                    }
+                }, MANUAL_UPDATE_CHECK_TIMEOUT_MS);
+                pendingChecks.set(requestId, {resolve, cancelTimer, clearOutcomeId});
+            });
+        },
         dispose() {
+            disposed = true;
             stopListening();
             stopWatching();
             options.page.removeEventListener("pagehide", onPageHide);
             options.page.removeEventListener("pageshow", sync);
+            for (const [, waiter] of pendingChecks) {
+                waiter.cancelTimer();
+                waiter.resolve({status: "unavailable"});
+            }
+            pendingChecks.clear();
         },
     };
 }

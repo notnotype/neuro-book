@@ -15,6 +15,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {definitionAt, pluginsAt} from "nbook/manifest";
 import type {PluginDescriptor} from "nbook/manifest";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
+import {exportBackendPlugin} from "nbook/plugins/export/backend/plugin";
 import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
 import {pluginsBackendPlugin} from "nbook/plugins/plugins/backend/plugin";
 import {projectsBackendPlugin} from "nbook/plugins/projects/backend/plugin";
@@ -104,6 +105,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.mcp-server": mcpServerBackendPlugin,
     "nbook.radar": radarBackendPlugin,
     "nbook.files": filesBackendPlugin,
+    "nbook.export": exportBackendPlugin,
 };
 
 /** 清单里一个有后端入口的插件对应的定义（还没并上描述的顶层贡献）；两张表都没有时为 undefined。 */

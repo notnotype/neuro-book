@@ -20,7 +20,7 @@ import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {chapterIndex, degreeLabel, peopleOptions, secrecyLabel} from "../labels";
 import {NARROW_WIDTH, pagedNames, useContainerWidth} from "../page-shell";
 import type {SecretsPageState} from "../pages";
-import {useHubWindow} from "../hub-pane";
+import {useHubActive, useHubWindow, useKeptHubRead} from "../hub-pane";
 import {usePlotText} from "../text";
 import {useBoundPopover, writeFailureText} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
@@ -49,9 +49,10 @@ const props = defineProps<{
 const text = usePlotText();
 const port = useText();
 const state = props.state;
+const active = useHubActive("secrets");
 const PageHead = props.reads.PageHead;
 const position = props.reads.usePosition(() => state.position);
-const chaptersRead = props.reads.useRead("chapters", () => ({}));
+const chaptersRead = useKeptHubRead(props.reads.useRead("chapters", () => (active.value ? {} : null)));
 const chapterItems = computed(() => chaptersRead.value?.data?.items ?? []);
 const chapters = computed(() => chapterIndex(chapterItems.value));
 const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
@@ -59,14 +60,15 @@ const mode = computed(() => (state.planned ? "planned" as const : "actual" as co
 type Page = AuthorOutputs["secrets"];
 const list = props.reads.useExternalList<{readonly position: NonNullable<typeof position.value>["position"]; readonly mode: "actual" | "planned"; readonly segment: SecretSegment; readonly people?: string[]}, Page>(
     "secrets",
-    () => (position.value === null ? null : {position: position.value.position, mode: mode.value, segment: state.segment, ...(state.people === null ? {} : {people: state.people})}),
+    () => (!active.value || position.value === null ? null : {position: position.value.position, mode: mode.value, segment: state.segment, ...(state.people === null ? {} : {people: state.people})}),
     (input, cursor, limit) => props.client.call("secrets", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
     200,
 );
-const data = computed(() => list.state.value?.data);
-const rows = computed(() => list.state.value?.items ?? []);
+const listState = useKeptHubRead(() => list.state.value);
+const data = computed(() => listState.value?.data);
+const rows = computed(() => listState.value?.items ?? []);
 const people = computed(() => state.people ?? [...(data.value?.people ?? [])]);
-const names = computed(() => pagedNames(list.state.value));
+const names = computed(() => pagedNames(listState.value));
 const candidates = computed(() => peopleOptions(data.value?.candidates ?? [], names.value));
 const SEGMENT_LABELS = {all: "secrets.segments.all", readerOnly: "secrets.segments.readerOnly", readerUnaware: "secrets.segments.readerUnaware", noPlan: "secrets.segments.noPlan"} as const;
 const segments = computed(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({value, label: text(SEGMENT_LABELS[value]), count: data.value?.counts[value] ?? 0})));
@@ -74,7 +76,7 @@ const now = computed(() => {
     const at = position.value?.position;
     return at === undefined || at.kind !== "chapter" ? 0 : (chapters.value.get(at.chapter) ?? 0);
 });
-const failure = computed(() => list.state.value?.error ?? null);
+const failure = computed(() => listState.value?.error ?? null);
 const remaining = computed(() => {
     const total = data.value?.counts[state.segment];
     return total === undefined ? null : Math.max(0, total - rows.value.length);
@@ -370,6 +372,11 @@ const submitCreate = async (): Promise<void> => {
 const deleting = shallowRef<{readonly point: string; readonly name: string} | null>(null);
 /** 与 `deleting` 分开：确认框退场时还要写着原来的名字。 */
 const deleteOpen = shallowRef(false);
+watch(active, (now) => {
+    if (now) return;
+    if (!popover.saving.value) popover.close();
+    deleteOpen.value = false;
+});
 const onRowAction = (row: SecretRow, action: SecretRowAction): void => {
     if (action === "open") props.open(row.point);
     else if (!canWrite.value) return;
@@ -424,8 +431,8 @@ const confirmDelete = async (): Promise<string | null> => {
                             <li v-for="degree in LEGEND" :key="degree"><KnowingMark quiet :degree="degree" :label="degreeLabel(degree, true, text)" /></li>
                         </ul>
                     </div>
-                    <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="sp-note">{{ text("page.loading") }}</p>
-                    <template v-else-if="list.state.value.data !== undefined">
+                    <p v-if="listState === null || listState.loading" role="status" aria-busy="true" class="sp-note">{{ text("page.loading") }}</p>
+                    <template v-else-if="listState.data !== undefined">
                         <p v-if="rows.length === 0" class="sp-note">{{ text((data?.counts.all ?? 0) === 0 ? "secrets.empty" : "secrets.segmentEmpty") }}</p>
                         <SecretsMatrix
                             v-else
@@ -444,7 +451,7 @@ const confirmDelete = async (): Promise<string | null> => {
                             @edit-plan="openPlan"
                             @row-action="onRowAction"
                         />
-                        <Button v-if="list.state.value.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
+                        <Button v-if="listState.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
                     </template>
                     <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
                     <ReadFailure v-if="failure !== null" :failure="failure" @retry="props.reads.retry()" />

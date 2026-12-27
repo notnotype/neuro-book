@@ -29,7 +29,8 @@ export interface ExternalApprovalsDeps {
     readonly sessions: Pick<RemoteClient<typeof agentSessionsContract>, "previewChunk">;
     readonly card: NonNullable<ApprovalViewDeps["card"]>;
     readonly translate: (ref: TextRef) => string;
-    readonly rememberRules: (rules: readonly Rule[]) => Promise<SettingWriteResult>;
+    /** 可选的客户端规则写入器（测试注入用）；省略时交由服务端在批准生效的同一事务内原子持久化规则。 */
+    readonly rememberRules?: (rules: readonly Rule[]) => Promise<SettingWriteResult>;
     /** 用户点了却没成的：告诉用户。 */
     readonly notify: (message: TextRef) => void;
     readonly report: (message: string) => void;
@@ -136,29 +137,100 @@ export function createExternalApprovals(deps: ExternalApprovalsDeps): ExternalAp
         answering.value = next;
     };
 
+    interface QueuedAnswer {
+        readonly item: ExternalApprovalItem;
+        readonly answer: ExternalAnswer;
+        readonly done: () => void;
+        readonly fail: (error: unknown) => void;
+    }
+    let queued: QueuedAnswer[] = [];
+    let flushing = false;
+
+    const resolveSingle = async ({item, answer: {decision, note}}: Pick<QueuedAnswer, "item" | "answer">): Promise<void> => {
+        const useClientRules = deps.rememberRules !== undefined && decision === "allow-always";
+        const remoteDecision = useClientRules ? "allow-session" : decision;
+        const result = await deps.remote.resolve({id: item.id, decision: remoteDecision, ...(note === undefined ? {} : {note})});
+        if (!result.ok) {
+            // 别的窗口先答了（例如已拒绝），或者调用方已经不等了：绝不补写永久规则。
+            if (result.code !== "unknown-interaction") deps.notify(agentText("conversation.reject.other", {code: result.code}));
+            return;
+        }
+        raw.value = raw.value.filter((candidate) => candidate.id !== item.id);
+        if (useClientRules) {
+            const rules = rulesToRemember(item);
+            const saved = rules.length === 0 ? null : await deps.rememberRules!(rules);
+            if (saved?.ok === false) deps.notify(agentText("conversation.reject.ruleNotSaved", {code: saved.code}));
+        } else if (result.value?.ruleSaved === false) {
+            deps.notify(agentText("conversation.reject.ruleNotSaved", {code: result.value.ruleError ?? "write-failed"}));
+        }
+    };
+
+    const flushQueued = async (): Promise<void> => {
+        if (flushing || queued.length === 0) return;
+        flushing = true;
+        try {
+            while (queued.length > 0) {
+                const batch = queued;
+                queued = [];
+                // 同一拍提交的一批里，显式拒绝永远排在放行与会话级规则之前，防止“本会话都批准”在服务端顺带放走同批拒绝项。
+                const ordered = [
+                    ...batch.filter((entry) => entry.answer.decision === "deny"),
+                    ...batch.filter((entry) => entry.answer.decision !== "deny"),
+                ];
+                try {
+                    if (ordered.length > 1 && deps.rememberRules === undefined && typeof deps.remote.resolveBatch === "function") {
+                        const result = await deps.remote.resolveBatch({
+                            items: ordered.map(({item, answer: {decision, note}}) => ({
+                                id: item.id,
+                                decision,
+                                ...(note === undefined ? {} : {note}),
+                            })),
+                        });
+                        if (!result.ok) {
+                            deps.notify(agentText("conversation.reject.other", {code: result.code}));
+                        } else {
+                            const settledIds = new Set(ordered.map(({item}) => item.id));
+                            raw.value = raw.value.filter((candidate) => !settledIds.has(candidate.id));
+                            if (result.value.ruleSaved === false) {
+                                deps.notify(agentText("conversation.reject.ruleNotSaved", {code: result.value.ruleError ?? "write-failed"}));
+                            }
+                        }
+                    } else {
+                        for (const entry of ordered) await resolveSingle(entry);
+                    }
+                    for (const entry of batch) mark(entry.item.id, false);
+                    await refresh();
+                    for (const entry of batch) entry.done();
+                } catch (error) {
+                    for (const entry of batch) mark(entry.item.id, false);
+                    for (const entry of batch) entry.fail(error);
+                }
+            }
+        } finally {
+            flushing = false;
+        }
+    };
+
     return {
         items,
         // 不带 `source`：它就是眼前这场对话的，向导按对话自己的事项画（“本会话都批准”）。
         forChat: (chat) => waiting.value.filter((item) => item.chat?.id === chat).map((item) => approvalView({id: item.id, callId: item.chat?.item ?? item.id, request: item, preview: previews.value.get(item.id)}, {}, viewDeps)),
-        async answer(id, {decision, note}) {
+        answer(id, answer) {
             const item = raw.value.find((candidate) => candidate.id === id);
-            if (item === undefined || answering.value.has(id)) return;
+            if (item === undefined || answering.value.has(id)) return Promise.resolve();
             mark(id, true);
-            // 存不下规则也批准：用户已经点了同意，这次不受影响，只是以后还会问（permissions.md 输出 23）。
-            const rules = decision === "allow-always" ? rulesToRemember(item) : [];
-            const saved = rules.length === 0 ? null : await deps.rememberRules(rules);
-            const result = await deps.remote.resolve({id, decision: decision === "allow-always" ? "allow-session" : decision, ...(note === undefined ? {} : {note})});
-            // 别的窗口先答了，或者调用方已经不等了：卡随清单消失，不算没成。
-            if (!result.ok && result.code !== "unknown-interaction") deps.notify(agentText("conversation.reject.other", {code: result.code}));
-            else {
-                raw.value = raw.value.filter((candidate) => candidate.id !== id);
-                if (saved?.ok === false) deps.notify(agentText("conversation.reject.ruleNotSaved", {code: saved.code}));
-            }
-            mark(id, false);
-            await refresh();
+            return new Promise<void>((resolve, reject) => {
+                queued.push({item, answer, done: resolve, fail: reject});
+                queueMicrotask(() => void flushQueued());
+            });
         },
         async start(signal) {
-            const subscription = await deps.remote.events.changed.subscribe({}, () => void refresh(), {onResync: () => void refresh()});
+            const subscription = await deps.remote.events.changed.subscribe({}, () => void refresh(), {
+                onResync: () => void refresh(),
+                onEnd: (reason) => {
+                    if (!signal.aborted && reason !== "server-restarted") deps.report(`stream-ended: ${String(reason)}`);
+                },
+            });
             if (!subscription.ok) {
                 deps.report(`subscribe: ${subscription.code}`);
                 return;

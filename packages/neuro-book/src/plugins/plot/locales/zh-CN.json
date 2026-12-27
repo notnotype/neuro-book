@@ -2366,5 +2366,10 @@
         "couldntReadTheLatestWorldData": "读取最新世界数据失败，当前显示上一次快照",
         "kindAfter": "之后",
         "kindBefore": "之前"
+    },
+    "searchProviders": {
+        "beats": {
+            "title": "剧情与伏笔"
+        }
     }
 }

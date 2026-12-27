@@ -24,6 +24,8 @@ import {openTestWindow} from "nbook/server/testing/window-client";
 import type {TestWindowClient} from "nbook/server/testing/window-client";
 import {RUNNING_WORK_PATH} from "nbook/shared/running-work";
 
+import {installFakeAgy} from "./testing/fake-agy/install";
+import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
 
@@ -32,6 +34,7 @@ let stateRoot = "";
 let server: RunningServer;
 let page: TestWindowClient;
 let codex: FakeCodex;
+let agy: FakeAgy;
 let windows = 0;
 let book = {path: "", id: "", name: ""};
 
@@ -59,14 +62,24 @@ beforeAll(async () => {
     await mkdir(join(directory, "manuscripts.binder"), {recursive: true});
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await mkdir(stateRoot, {recursive: true});
-    codex = await installFakeCodex(join(tmp, "codex"), process.execPath);
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": codex.executable}));
+    [codex, agy] = await Promise.all([
+        installFakeCodex(join(tmp, "codex"), process.execPath),
+        installFakeAgy(join(tmp, "agy"), process.execPath),
+    ]);
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({
+        "nbook.network/catalogAutoUpdate": false,
+        "nbook.agent/externalApprovalMode": "ask",
+        "nbook.agent/codexPath": codex.executable,
+        "nbook.agent/antigravityPath": agy.executable,
+    }));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {path: registered.project.path, id: registered.project.id, name: registered.project.name};
     await start();
 }, 60_000);
-afterEach(() => codex.behave({}));
+afterEach(async () => {
+    await Promise.all([codex.behave({}), agy.behave({})]);
+});
 afterAll(async () => {
     await stop();
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
@@ -74,8 +87,8 @@ afterAll(async () => {
 
 const chats = () => page.remote.use(externalChatsContract);
 const approvals = () => page.remote.use(externalApprovalsContract);
-async function create(): Promise<string> {
-    const created = await chats().create({project: book.name});
+async function create(runtime?: "codex" | "antigravity"): Promise<string> {
+    const created = await chats().create({project: book.name, ...(runtime === undefined ? {} : {runtime})});
     if (!created.ok) throw new Error(created.code);
     return created.value.chat;
 }
@@ -200,4 +213,97 @@ test("重启应用：记录一字不差，接着聊的是原来的线程；停�
     await send(chat, "还记得吗");
     expect(await idle(chat)).toMatchObject({outcome: "completed"});
     expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
+}, 60_000);
+
+test("Antigravity ACP 经 call_mcp_tool（无 _meta.callId）读正文与改正文：审批卡标 Antigravity 并配对同一条目，重启后续聊且停止后无残留进程", async () => {
+    const file = await chapter("agy-one.md");
+    const chat = await create("antigravity");
+    await send(chat, "读 agy-one.md 再改 agy-one.md：推开门→走出了门");
+    const pending = await card();
+    expect(pending).toMatchObject({client: "Antigravity", tool: "nbook.agent.edit-replace", project: {id: book.id}, chat: {id: chat}});
+    expect(pending.chat?.item).toEqual(expect.any(String));
+    expect(await readFile(file, "utf8")).toBe("林小满推开门。\n");
+    await answer(pending.id, "allow");
+    expect(await idle(chat)).toMatchObject({runtime: "antigravity", waiting: false, outcome: "completed"});
+    expect(await readFile(file, "utf8")).toBe("林小满走出了门。\n");
+
+    const all = await events(chat);
+    const entry = pending.chat!.item!;
+    expect(all.find((event) => event.type === "tool-started" && event.item === entry)).toMatchObject({name: "edit"});
+    expect(all.find((event) => event.type === "tool-called" && event.item === entry)).toMatchObject({tool: "nbook.agent.edit-replace"});
+    expect(all.find((event) => event.type === "approval" && event.item === entry)).toMatchObject({outcome: "allowed"});
+    expect(all.find((event) => event.type === "tool-result" && event.item === entry)).toMatchObject({ok: true});
+    // NeuroBook MCP 已经写下 tool-result 的条目不再重复写 tool-finished。
+    expect(all.some((event) => event.type === "tool-finished" && event.item === entry)).toBe(false);
+
+    await stop();
+    for (const pid of await agy.pids()) expect(() => process.kill(pid, 0)).toThrow();
+    await start();
+    await send(chat, "接着聊");
+    expect(await idle(chat)).toMatchObject({outcome: "completed"});
+    expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
+}, 60_000);
+
+test("全栈图片上传、跨站拦截、双引擎发图与 MCP read 读图回显快照：HTTP 媒体路由只认受控图，删除对话后 404", async () => {
+    const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    await writeFile(join(book.path, "scene.png"), tinyPng);
+    const origin = new URL(server.url!).origin;
+    const draftScope = `draft-${crypto.randomUUID()}`;
+
+    // 跨站上传与非图片格式均被拒绝。
+    const crossSiteRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "image/png", "Sec-Fetch-Site": "cross-site"},
+        body: tinyPng,
+    });
+    expect(crossSiteRes.status).toBe(403);
+
+    const badMimeRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "text/plain"},
+        body: Buffer.from("not an image"),
+    });
+    expect(badMimeRes.status).toBe(415);
+
+    // 合规 PNG 上传到草稿暂存域并可在发话前预览。
+    const uploadRes = await fetch(`${origin}/api/nbook.agent/external-chats/attachments/${draftScope}`, {
+        method: "POST",
+        headers: {"Content-Type": "image/png", "X-Attachment-Name": encodeURIComponent("storyboard.png")},
+        body: tinyPng,
+    });
+    expect(uploadRes.status).toBe(200);
+    const uploaded = await uploadRes.json() as {uri: string; mime: string; width: number; height: number; name: string};
+    expect(uploaded).toMatchObject({mime: "image/png", width: 1, height: 1, name: "storyboard.png"});
+    expect(uploaded.uri).toMatch(new RegExp(`^extchat-media://${draftScope}/[0-9a-f]{64}\\.png$`, "u"));
+
+    // 发话给 Codex，同时让 Codex 经真实 MCP read 工具读取作品里的 scene.png！
+    const chat = await create("codex");
+    const promptText = `读 scene.png 并对照草图 ![image #1](${uploaded.uri})`;
+    expect(await chats().send({chat, text: promptText, attachments: [uploaded]})).toMatchObject({ok: true});
+    expect(await idle(chat)).toMatchObject({outcome: "completed"});
+
+    // 草稿暂存图已被搬迁清空（草稿路由 404），对话路由 200 返回原图字节。
+    const filePart = uploaded.uri.slice(uploaded.uri.lastIndexOf("/") + 1);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${draftScope}/${filePart}`)).status).toBe(404);
+    const chatMediaRes = await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${filePart}`);
+    expect(chatMediaRes.status).toBe(200);
+    expect(Buffer.from(await chatMediaRes.arrayBuffer()).equals(tinyPng)).toBe(true);
+
+    // MCP read 工具结果带上了受控图片快照（read 工具归一化为 WebP/PNG 快照落盘，events.jsonl 不含裸 base64，前端卡片可直接按 URI 回显）。
+    const all = await events(chat);
+    const readResult = all.find((event): event is Extract<typeof all[number], {type: "tool-result"}> => event.type === "tool-result" && event.ok)!;
+    expect(readResult.images).toHaveLength(1);
+    const toolImg = readResult.images![0]!;
+    expect(toolImg.mime).toMatch(/^image\/(?:png|webp)$/u);
+    expect(toolImg.uri).toMatch(new RegExp(`^extchat-media://${chat}/[0-9a-f]{64}\\.(?:png|webp)$`, "u"));
+    const toolImgFile = toolImg.uri.slice(toolImg.uri.lastIndexOf("/") + 1);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${toolImgFile}`)).status).toBe(200);
+    expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({
+        text: expect.stringContaining(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`),
+    });
+
+    // 删除对话后用户图片与工具回图快照路由均立即 404。
+    expect(await chats().remove({chat})).toMatchObject({ok: true});
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${filePart}`)).status).toBe(404);
+    expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${chat}/${toolImgFile}`)).status).toBe(404);
 }, 60_000);

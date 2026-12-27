@@ -52,6 +52,7 @@ export const SETTINGS_PLACE_GROUPS = [
     ["appearance", "writing", "works"],
     ["models", "bots", "skills", "external"],
     ["network", "privacy", "plugins", "advanced"],
+    ["about"],
 ] as const;
 
 export type SettingsPlace = (typeof SETTINGS_PLACE_GROUPS)[number][number];

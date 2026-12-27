@@ -21,10 +21,11 @@ import {resolverFor} from "nbook/shared/localized-text";
 import {bindingsOf} from "nbook/shared/store/public";
 import {windowLocale, windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
-import {displayLocale, SETTINGS_CHOICES_POINT, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {LOCAL_SERVICE_SECTION, localServiceStateKey} from "nbook/plugins/mcp-server/shared/contracts";
+import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_CHOICES_POINT, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
-import {windowNavigationKey, windowPluginFilesKey, windowPluginsKey} from "nbook/shared/host";
+import {windowConnectionKey, windowDesktopKey, windowNavigationKey, windowPluginFilesKey, windowPluginsKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -91,6 +92,7 @@ import {buildSceneCatalog, sceneStoreFor} from "./state/scene-store";
 import {createSceneTabs} from "./state/scene-tabs";
 import {unresolvedContainerRefs} from "./state/containers";
 import {viewContainerCatalog, ViewRegistry} from "./views/registry";
+import {createLocalServiceStatus} from "./local-service-status";
 
 const CommandHost = defineAsyncComponent(() => import("./commands/WorkbenchCommandHost.vue"));
 const Notifications = defineAsyncComponent(() => import("./components/WorkbenchNotifications.vue"));
@@ -141,7 +143,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "browser",
         location: "browser",
-        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}, {key: windowConnectionKey, required: false}, {key: localServiceStateKey, required: false}],
         provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey],
         receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
         contributions: [
@@ -178,6 +180,14 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const storage = context.services.require(storageKey);
             const plugins = await context.services.resolve(windowPluginsKey);
             const pluginFiles = await context.services.resolve(windowPluginFilesKey);
+            const [desktopResolved, connectionResolved, localServiceStateResolved] = await Promise.all([
+                context.services.resolve(windowDesktopKey),
+                context.services.resolve(windowConnectionKey),
+                context.services.resolve(localServiceStateKey),
+            ]);
+            const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available ? desktopResolved.instance : null;
+            const connection = connectionResolved.status === "resolved" ? connectionResolved.instance : null;
+            const localServiceState = localServiceStateResolved.status === "resolved" ? localServiceStateResolved.instance : null;
             const editorArea = new EditorAreaSlot((message) => diagnostics.record({level: "warn", event: "workbench.editor-area", message, source: {plugin: descriptor.id}}));
             const stateService = context.services.require(publicStateKey);
             /** Agent 工作中：有会话在运行或等用户处理（`nbook.agent/active`，状态栏“Agent：1 运行中”的同一个信号）。Agent 插件没启用时读不到，按空闲。 */
@@ -300,6 +310,22 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             }), (defaults) => scenes.actions.setDefaults(defaults), {immediate: true}));
             const locale = await windowLocale(context.services, () => displayLocale(settings));
             const text = await windowTextPort(context.services, () => displayLocale(settings));
+            const navigation = context.services.require(windowNavigationKey);
+            const openLocalServiceSettings = (): void => {
+                void commands.execute(OPEN_SETTINGS_COMMAND, {section: LOCAL_SERVICE_SECTION, layer: "user"}, {source: "user"});
+            };
+            const textResolver = resolverFor(() => displayLocale(settings), text);
+            const localServiceStatus = createLocalServiceStatus({
+                remote: context.remote,
+                serviceState: localServiceState,
+                desktop,
+                connection,
+                currentUrl: () => navigation.currentUrl(),
+                hasProject: project !== null,
+                translate: (key, params) => textResolver.t(workbenchText(key, params)),
+                openSettings: openLocalServiceSettings,
+                signal: context.signal,
+            });
             const themes = new ThemeCatalog(context.declarations.list<ThemeDeclaration>(WORKBENCH_THEMES_POINT), (plugin, path) => (plugin === USER_THEME_PLUGIN ? userThemeAssetUrl(path) : pluginFiles.status === "resolved" ? pluginFiles.instance.fileUrl(plugin, path) : null), (id) => diagnostics.record({level: "warn", event: "workbench.theme.unknown", message: `设置里的主题 ${id} 没有已接受的贡献，退回下一层`, data: {id}}), {
                 report: (providerId, problem) => diagnostics.record({level: "warn", event: "workbench.theme.scene-provider", message: `场景提供者 ${providerId} 画不出场景图，用后备图：${problem}`, data: {providerId}}),
                 ignoredFields: (id, plugin, fields) => diagnostics.record({level: "warn", event: "workbench.theme.unknown-fields", message: `主题 ${id} 里有不认识的字段，已忽略：${fields.join("、")}`, data: {id, fields: [...fields]}, source: {plugin}}),
@@ -364,7 +390,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
-                }, chrome, appearance: resolvedAppearance(), project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
+                }, chrome, appearance: resolvedAppearance(), project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。

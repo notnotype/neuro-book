@@ -18,8 +18,10 @@ const host = useTemplateRef<HTMLElement>("host");
 const width = ref(0);
 let observer: ResizeObserver | null = null;
 onMounted(() => {
-    width.value = host.value!.clientWidth;
-    observer = new ResizeObserver(() => (width.value = host.value?.clientWidth ?? 0));
+    if (host.value!.clientWidth > 0) width.value = host.value!.clientWidth;
+    observer = new ResizeObserver(() => {
+        if ((host.value?.clientWidth ?? 0) > 0) width.value = host.value!.clientWidth;
+    });
     observer.observe(host.value!);
 });
 onBeforeUnmount(() => observer?.disconnect());

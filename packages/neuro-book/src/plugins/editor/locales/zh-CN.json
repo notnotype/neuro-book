@@ -693,6 +693,7 @@
         "lineUnsupported": "当前编辑器不支持行号跳转",
         "lineOutOfRangeOf": "行号超出范围：{{line}}（共 {{total}} 行）",
         "lineOutOfRange": "行号超出范围：{{line}}",
+        "invalidRevealRange": "命中区间无效",
         "editingUnsupported": "活动的编辑器不支持这个动作",
         "editingUnavailable": "这里不能用这个动作"
     },

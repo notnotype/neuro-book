@@ -403,6 +403,65 @@ describe("窗口里的卡", () => {
         expect(notices).toEqual([]);
         expect(view.items.value).toEqual([]);
     });
+
+    test("多窗口并发防呆：另一窗口已拒绝后迟到的“以后都允许”绝不写入永久规则；同批提交既有“本会话都批准”又有显式“拒绝”时拒绝项绝不被放行", async () => {
+        const s = await scene();
+        const {view, shows, rules} = await cards(s);
+        const codex = await client(s.w);
+        const first = codex.call(WRITE, {tag: "已拒项"});
+        await shows(1);
+        const firstId = view.items.value[0]!.id;
+        // 窗口 A 先拒绝，窗口 B 迟到点 allow-always（包括直调服务端 allow-always）。
+        ok(await s.approvals.resolve({id: firstId, decision: "deny"}));
+        expect(await s.approvals.resolve({id: firstId, decision: "allow-always"})).toMatchObject({ok: false, code: "unknown-interaction"});
+        await view.answer(firstId, {decision: "allow-always"});
+        expect(ok(await first)).toMatchObject({status: "error", code: "user-denied"});
+        expect(rules).toEqual([]);
+        const diskSettings = JSON.parse(await readFile(s.w.settings.userFile, "utf8")) as Record<string, unknown>;
+        expect(diskSettings["nbook.agent/permissionRules"]).toBeUndefined();
+
+        // 同批两张同工具审批卡：第 1 张选 allow-session，第 2 张显式选 deny，同步批量提交。
+        const batchOne = codex.call(WRITE, {tag: "放行项"});
+        const batchTwo = codex.call(WRITE, {tag: "拒绝项"});
+        await shows(2);
+        const allowCard = view.items.value.find((item) => (item.args as Record<string, unknown> | null)?.["tag"] === "放行项")!;
+        const denyCard = view.items.value.find((item) => (item.args as Record<string, unknown> | null)?.["tag"] === "拒绝项")!;
+        await Promise.all([
+            view.answer(allowCard.id, {decision: "allow-session"}),
+            view.answer(denyCard.id, {decision: "deny", note: "这一条不行"}),
+        ]);
+        expect(ok(await batchOne)).toMatchObject({status: "ok", text: "wrote:放行项"});
+        expect(ok(await batchTwo)).toMatchObject({status: "error", code: "user-denied"});
+        expect(executed).toEqual(["放行项"]);
+    });
+
+    test("等待批准期间目标文件被外部修改（TOCTOU）：点批准不覆盖新内容，而是重新挂出最新差异的审批卡", async () => {
+        const s = await scene();
+        const file = join(s.w.stateRoot, "user", "toctou.md");
+        await mkdir(join(s.w.stateRoot, "user"), {recursive: true});
+        await writeFile(file, "最初版本\n");
+        const codex = await client(s.w);
+        const writing = codex.call("write", {path: "user://toctou.md", content: "Agent 新稿\n"});
+        const [initialCard] = await s.waiting(1);
+
+        // 用户查看旧预览后、点击批准前，文件在盘上被作者改成了别的字。
+        expect(JSON.stringify(ok(await s.approvals.preview({id: initialCard!.id})))).toContain("最初版本");
+        await writeFile(file, "作者中途手改的新段\n");
+
+        ok(await s.approvals.resolve({id: initialCard!.id, decision: "allow"}));
+        // 绝没有直接覆盖作者的手改稿，而是重新出一张新 id 的审批卡展示针对“作者中途手改的新段”的最新 diff。
+        expect(await readFile(file, "utf8")).toBe("作者中途手改的新段\n");
+        const [repromptCard] = await waitUntil("重新出卡核对新基线", async () => {
+            const list = await s.items();
+            return list.length === 1 && list[0]!.id !== initialCard!.id ? list : null;
+        });
+        expect(JSON.stringify(ok(await s.approvals.preview({id: repromptCard!.id})))).toContain("作者中途手改的新段");
+
+        // 第二次确认无误后批准，文件才真正落盘。
+        ok(await s.approvals.resolve({id: repromptCard!.id, decision: "allow"}));
+        expect(ok(await writing)).toMatchObject({status: "ok"});
+        expect(await readFile(file, "utf8")).toBe("Agent 新稿\n");
+    });
 });
 
 describe("重发与停止", () => {

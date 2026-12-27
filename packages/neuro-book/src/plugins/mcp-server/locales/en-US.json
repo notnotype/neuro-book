@@ -3,15 +3,88 @@
         "nbook": {
             "mcp-server": {
                 "title": "External agents",
-                "description": "Let Codex and Claude Code read and write your projects with NeuroBook's tools"
+                "description": "Let Codex, Antigravity and Claude Code read and write your projects with NeuroBook's tools"
             }
         }
     },
     "keywords": {
         "codex": "Codex",
+        "antigravity": "Antigravity",
         "claudeCode": "Claude Code",
         "connect": "Connect an external agent",
-        "mcp": "MCP"
+        "mcp": "MCP",
+        "service": "local service, background service, instances, port, PID, stop service, CLI"
+    },
+    "localService": {
+        "pageTitle": "Local service",
+        "pageDescription": "The connected local service and other NeuroBook instances running on this computer",
+        "title": "Local service",
+        "loading": "Loading local service status…",
+        "loadFailed": "Couldn't read local service status. Click Retry to try again",
+        "staleError": "Latest refresh failed; showing the last loaded status",
+        "retry": "Retry",
+        "refresh": "Refresh",
+        "forms": {
+            "desktop": "Desktop-managed service",
+            "cli": "Command-line service",
+            "service": "Background system service",
+            "development": "Development service"
+        },
+        "meta": {
+            "pid": "PID {{pid}}",
+            "uptimeJustNow": "Up less than 1m",
+            "uptimeMinutes": "Up {{minutes}}m",
+            "uptimeHours": "Up {{hours}}h {{minutes}}m",
+            "uptimeDays": "Up {{days}}d {{hours}}h",
+            "starting": "Starting",
+            "stopping": "Stopping",
+            "noHttp": "Internal connection only",
+            "stateRoot": "Data {{label}}",
+            "portShifted": "Default ports (4217/4218) busy; shifted",
+            "externalNote": "Closing desktop windows leaves this service running"
+        },
+        "actions": {
+            "adopt": "Switch to desktop-managed",
+            "restart": "Restart service",
+            "stop": "Stop service",
+            "openPage": "Open page",
+            "stopOther": "Stop"
+        },
+        "restartDisabled": {
+            "notSupervised": "Unsupervised processes can't restart in place; stop and start again",
+            "safeMode": "Can't restart in place while in safe mode"
+        },
+        "status": {
+            "restarting": "Restarting service; this window will reconnect shortly…",
+            "stoppingCurrent": "Stopping service. Run nbook start or reopen the desktop app to reconnect",
+            "adoptFailed": "Couldn't switch to desktop-managed. Try again in a moment",
+            "instanceChanged": "The target service changed. Status was refreshed; review and try again",
+            "restartFailed": "This service can't restart in place right now",
+            "stopFailed": "Couldn't stop the current service. Try again in a moment",
+            "otherStopUnsupported": "That older instance doesn't support remote stop; press Ctrl+C in its terminal",
+            "otherStopTimeout": "That instance is still draining; refresh shortly to confirm",
+            "otherStopFailed": "Couldn't stop that instance. Refresh and try again"
+        },
+        "others": {
+            "title": "Other running instances on this computer"
+        },
+        "confirm": {
+            "stopCurrentBrowserTitle": "Stop the current local service?",
+            "stopCurrentBrowserBody": "Stopping disconnects this browser page until you run nbook start or open the desktop app again.",
+            "stopCurrentDesktopTitle": "Stop the current command-line service?",
+            "stopCurrentServiceTitle": "Stop the current background system service?",
+            "stopCurrentDesktopBody": "Stopping disconnects this window. To keep working in the desktop app, cancel and choose “Switch to desktop-managed”.",
+            "stopCurrentConfirm": "Stop service",
+            "workRunningIntro": "The following work is running and will be interrupted:",
+            "workFailedNote": "Some open books could not report their running work.",
+            "adoptWorkTitle": "Switch to desktop-managed?",
+            "adoptWorkConfirm": "Switch anyway",
+            "restartWorkTitle": "Restart the current local service?",
+            "restartWorkConfirm": "Restart anyway",
+            "stopOtherWorkTitle": "Stop the instance on port {{port}}?",
+            "stopOtherWorkTitleNoPort": "Stop this running instance?",
+            "stopOtherWorkConfirm": "Stop anyway"
+        }
     },
     "page": {
         "title": "Connect them",
@@ -23,11 +96,20 @@
         "connection": {
             "title": "Connect through",
             "address": "Address",
-            "command": "nbook command"
+            "command": "nbook command",
+            "target": "Current address targets: {{service}}",
+            "portShifted": "Default ports (4217/4218) are busy, so this service shifted to {{origin}}; “nbook command” follows port changes automatically",
+            "portShiftedCustomRoot": "Default ports (4217/4218) are busy, so this service shifted to {{origin}}; “nbook command” includes this service's data folder automatically",
+            "customStateRoot": "This service uses a separate data folder; commands include --state-root",
+            "customStateRootFailed": "Couldn't read this service's data folder; connect by address instead"
         },
         "codex": {
             "title": "Codex",
             "where": "Add to ~/.codex/config.toml"
+        },
+        "antigravity": {
+            "title": "Antigravity CLI",
+            "where": "Run in a terminal"
         },
         "claudeCode": {
             "title": "Claude Code",

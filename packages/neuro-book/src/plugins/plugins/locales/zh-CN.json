@@ -481,6 +481,10 @@
             "name": "资源管理器",
             "description": "侧栏里作品的文件树。"
         },
+        "nbook-export": {
+            "name": "作品导出",
+            "description": "把作品按书稿顺序导出为 EPUB 3、Markdown 或 TXT，并接收插件贡献的新导出格式。"
+        },
         "nbook-feedback": {
             "name": "反馈",
             "description": "官方站发布的问卷，以及写给开发者的反馈：取问卷清单、邀请参加、存下并发送答卷与反馈，Agent 代写的反馈草稿也在这里审阅。"
@@ -552,6 +556,10 @@
         "nbook-roleplay": {
             "name": "扮演（实验性）",
             "description": "导入酒馆的文字角色卡，和主持一回合一回合地演，再把喜欢的回合收进当前作品。"
+        },
+        "nbook-search": {
+            "name": "全书查找",
+            "description": "按阅读序在整本书的正文卷章、设定条目与剧情伏笔里查找，并在正文里安全批量替换、一键撤回。"
         },
         "nbook-settings": {
             "name": "设置",

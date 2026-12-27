@@ -70,6 +70,11 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
                 <circle class="b" cx="17" cy="13.5" r="2.15" />
                 <rect class="a" x="14" y="12.6" width="1.7" height="1.8" />
             </template>
+            <template v-else-if="place === 'about'">
+                <rect class="a" x="5.6" y="4.8" width="12.8" height="14.4" rx="2.2" />
+                <path class="c" d="M13.2 4.8h2.8v6.1l-1.4-1.05-1.4 1.05z" />
+                <rect class="c" x="8.2" y="13.8" width="5.2" height="1.35" rx=".67" />
+            </template>
             <template v-else>
                 <rect v-for="angle in TEETH" :key="angle" class="a" x="10.75" y="4.5" width="2.5" height="4" rx=".75" :transform="`rotate(${angle} 12 12)`" />
                 <circle class="a" cx="12" cy="12" r="5.3" />
@@ -106,6 +111,7 @@ const TEETH = [0, 45, 90, 135, 180, 225, 270, 315];
 .settings-place-tile[data-place="network"] { --settings-tile: var(--settings-tile-network); }
 .settings-place-tile[data-place="privacy"] { --settings-tile: var(--settings-tile-privacy); }
 .settings-place-tile[data-place="plugins"] { --settings-tile: var(--settings-tile-plugins); }
+.settings-place-tile[data-place="about"] { --settings-tile: var(--settings-tile-about); }
 .settings-place-tile[data-place="advanced"] { --settings-tile: var(--settings-tile-other); }
 
 .settings-place-tile svg {

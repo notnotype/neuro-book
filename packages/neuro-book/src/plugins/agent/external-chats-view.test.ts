@@ -26,22 +26,32 @@ import {externalApprovalsContract} from "./shared/external-approvals";
 import {externalChatsContract} from "./shared/external-chats";
 import type {RuntimePick} from "./shared/external-chats";
 import {agentSessionsContract} from "./shared/remote";
+import {installFakeAgy} from "./testing/fake-agy/install";
+import type {FakeAgy} from "./testing/fake-agy/install";
 import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
 import {createExternalApprovals} from "./web/external-approvals";
 import type {ExternalApprovals} from "./web/external-approvals";
 import {createExternalChats} from "./web/external-chats";
-import type {ExternalChats, ExternalChatsDeps} from "./web/external-chats";
+import type {ExternalChats, ExternalChatsDeps, ExternalDraftState} from "./web/external-chats";
 
 let tmp = "";
 let server: RunningServer;
 let codex: FakeCodex;
+let agy: FakeAgy;
 let book = {id: "", path: ""};
 /** 窗口读到的设置默认；响应式，同产品里的设置服务。 */
 const defaults = shallowRef<RuntimePick>({model: null, effort: null});
+const agyDefaults = shallowRef<RuntimePick>({model: null, effort: null});
 const executable = shallowRef("");
+const agyExecutable = shallowRef("");
 let stateRoot = "";
-const writeCodexPath = (path: string): Promise<void> => writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "ask", "nbook.agent/codexPath": path}));
+const writeCodexPath = (path: string): Promise<void> => writeFile(join(stateRoot, "settings.json"), JSON.stringify({
+    "nbook.network/catalogAutoUpdate": false,
+    "nbook.agent/externalApprovalMode": "ask",
+    "nbook.agent/codexPath": path,
+    "nbook.agent/antigravityPath": agyExecutable.value,
+}));
 /** 在设置里换 Codex 程序的位置：设置由服务端推给窗口，所以服务端先看到，窗口后看到。 */
 async function setCodexPath(path: string, seen: (executable: string | null) => boolean): Promise<void> {
     await writeCodexPath(path);
@@ -64,9 +74,13 @@ beforeAll(async () => {
     await mkdir(join(directory, "manuscripts.binder"), {recursive: true});
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), `<binder><chapter id="1"/></binder>`);
     await mkdir(stateRoot, {recursive: true});
-    codex = await installFakeCodex(join(tmp, "codex"), process.execPath);
-    await writeCodexPath(codex.executable);
+    [codex, agy] = await Promise.all([
+        installFakeCodex(join(tmp, "codex"), process.execPath),
+        installFakeAgy(join(tmp, "agy"), process.execPath),
+    ]);
     executable.value = codex.executable;
+    agyExecutable.value = agy.executable;
+    await writeCodexPath(codex.executable);
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     book = {id: registered.project.id, path: registered.project.path};
@@ -89,6 +103,7 @@ interface Memory {
     readonly drafts: Map<string, string>;
     recent: string | null;
     pick?: RuntimePick | null;
+    draftState?: Partial<ExternalDraftState> | null;
 }
 interface TestWindow {
     readonly chats: ExternalChats;
@@ -155,12 +170,33 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         pick: {read: async () => memory.pick ?? null, write: (pick) => {
             memory.pick = pick;
         }},
+        draftState: {read: async () => memory.draftState ?? null, write: (state) => {
+            memory.draftState = state;
+        }},
+        attachments: {
+            upload: async (scope, file) => {
+                const response = await fetch(`${new URL(server.url!).origin}/api/nbook.agent/external-chats/attachments/${encodeURIComponent(scope)}`, {
+                    method: "POST",
+                    body: file,
+                    headers: {"Content-Type": file.type || "application/octet-stream", "X-Attachment-Name": encodeURIComponent(file.name)},
+                });
+                if (response.ok) return {ok: true, value: await response.json() as never};
+                const body = await response.json().catch(() => null) as {error?: {code?: string}} | null;
+                return {ok: false, code: body?.error?.code ?? `http-${String(response.status)}`};
+            },
+            removeDraft: async (scope, file) => {
+                await fetch(`${new URL(server.url!).origin}/api/nbook.agent/external-chats/attachments/${encodeURIComponent(scope)}/${encodeURIComponent(file)}`, {method: "DELETE"}).catch(() => undefined);
+            },
+        },
         copy: () => undefined,
         openLink: (href) => void opened.push(href),
         openAddress: (address) => void opened.push(address),
         openManager: () => void opened.push("manager"),
+        openManagerFor: (engine) => void opened.push(engine === "codex" ? "manager" : `manager:${engine}`),
         defaults: () => defaults.value,
+        defaultsFor: (engine) => (engine === "antigravity" ? agyDefaults.value : defaults.value),
         executable: () => executable.value,
+        executableFor: (engine) => (engine === "antigravity" ? agyExecutable.value : executable.value),
         notify: (message) => void notices.push(message.key),
         report: (code, message) => fail(`${code}: ${message}`),
     });
@@ -174,8 +210,9 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
 }
 
 beforeEach(async () => {
-    await codex.behave({});
+    await Promise.all([codex.behave({}), agy.behave({})]);
     defaults.value = {model: null, effort: null};
+    agyDefaults.value = {model: null, effort: null};
 });
 afterEach(() => {
     for (const window of live.splice(0)) window.close();
@@ -492,4 +529,111 @@ test("消息里的 project:// 只在同一部作品的窗口里打开", async ()
     await answered(chats, 1);
     chats.act({type: "reference.open", target: "project://one.md"});
     expect(opened).toEqual(["project://one.md"]);
+});
+
+describe("双外部引擎（Codex 与 Antigravity）", () => {
+    test("Codex 未登录时可一键切到 Antigravity 正常说话；新对话各自记住引擎与未发出的模型选择；列表支持按引擎过滤", async () => {
+        await codex.behave({loggedOut: true});
+        const memory: Memory = {drafts: new Map(), recent: null};
+        const first = await openWindow(memory);
+        first.chats.setVisible(SEEN);
+        await until("Codex 未登录提示卡", () => first.chats.ctx.value.availability.status === "profile-unavailable");
+
+        // 切到 Antigravity：立刻加载 Antigravity 模型目录并恢复可发送态。
+        first.chats.selectRuntime("antigravity");
+        await until("Antigravity 模型已就绪", () => first.chats.ctx.value.availability.status === "ready" && first.chats.ctx.value.composer.models.length === 5);
+        first.chats.act({type: "model.set", modelKey: "gemini-4-carbon"});
+        first.chats.act({type: "thinking.set", level: "low"});
+        first.close();
+
+        // 重新打开窗口且尚无选中对话时，恢复上次选中的 Antigravity 及未发出的模型。
+        const second = await openWindow(memory);
+        second.chats.setVisible(SEEN);
+        await until("恢复到 Antigravity 草稿模型", () => second.chats.draftRuntime.value === "antigravity" && second.chats.ctx.value.composer.modelKey === "gemini-4-carbon");
+        expect(second.chats.ctx.value.composer.thinking).toBe("low");
+        say(second.chats, "用 Antigravity 聊聊");
+        await answered(second.chats, 1);
+        expect(second.chats.ctx.value.session).toMatchObject({profileName: "Antigravity"});
+        const agyChatId = second.chats.selected.value!;
+
+        // 恢复 Codex 登录后，用 openFor("codex") 切去建一场 Codex 对话，验证列表按引擎过滤。
+        await codex.behave({});
+        second.chats.openFor("codex");
+        expect(second.chats.selected.value).toBeNull();
+        expect(second.chats.activeRuntime.value).toBe("codex");
+        await until("Codex 恢复可用", () => second.chats.ctx.value.availability.status === "ready");
+        say(second.chats, "用 Codex 聊聊");
+        await answered(second.chats, 1);
+        const codexChatId = second.chats.selected.value!;
+
+        second.chats.list.toggleProfile("antigravity");
+        expect(second.chats.list.items.value.every((entry) => entry.iconTitle === "Antigravity")).toBe(true);
+        expect(second.chats.list.items.value.some((entry) => entry.id === agyChatId)).toBe(true);
+        expect(second.chats.list.items.value.some((entry) => entry.id === codexChatId)).toBe(false);
+        second.chats.list.toggleProfile("antigravity");
+        expect(second.chats.list.items.value.some((entry) => entry.id === codexChatId)).toBe(true);
+
+        second.chats.act({type: "session.select", sessionId: agyChatId});
+        await until("切回 Antigravity 对话加载完成", () => second.chats.ctx.value.session?.id === agyChatId && second.chats.ctx.value.messages.length >= 2);
+        second.chats.act({type: "model.manage"});
+        expect(second.opened).toContain("manager:antigravity");
+    }, 60_000);
+
+    test("前端图片附件与不支持看图拦截：上传暂存图、模型或引擎不支持看图时挡住发送并保留草稿、换支持看图的引擎或模型后立即放行并带图发出", async () => {
+        const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+        await agy.behave({promptImage: false});
+        await codex.behave({textOnlySmall: true});
+        const {chats} = await openWindow();
+        await Promise.all([chats.antigravity.load({reconnect: true}), chats.codex.load({reconnect: true})]);
+        chats.setVisible(SEEN);
+        chats.selectRuntime("antigravity");
+        await until("Antigravity 模型目录（均不支持图片）已加载", () => chats.ctx.value.composer.models.length === 5 && chats.ctx.value.composer.models.every((m) => m.supportsImages === false));
+        expect(chats.ctx.value.interaction.canRegisterImages).toBe(true);
+
+        // 添加图片到草稿。
+        const file = new File([tinyPng], "draft-map.png", {type: "image/png"});
+        chats.act({type: "composer.attachmentAdded", localId: "loc-1", kind: "image", file});
+        await until("图片上传就绪", () => chats.ctx.value.composer.attachments.some((item) => item.localId === "loc-1" && item.state === "ready"));
+        const ready = chats.ctx.value.composer.attachments.find((item) => item.localId === "loc-1")!;
+        const uri = ready.state === "ready" ? ready.target : "";
+        const draftWithImg = `帮我看看这张设定图 ![image #1](${uri})`;
+        chats.act({type: "composer.draftChanged", text: draftWithImg});
+
+        // Antigravity 当前声明不支持图片：sendBlockedReason 生效，点发送不会清空草稿也不会建空对话。
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeDefined();
+        say(chats, draftWithImg);
+        expect(chats.selected.value).toBeNull();
+        expect(chats.ctx.value.composer.draft.text).toBe(draftWithImg);
+
+        // 切到 Codex：选纯文本模型 fake-small 时同样挡住，换到支持图片的 fake-large 后立刻解除拦截并成功发出！
+        chats.selectRuntime("codex");
+        await until("Codex 模型目录已加载", () => chats.ctx.value.composer.models.some((m) => m.key === "fake-small"));
+        chats.act({type: "model.set", modelKey: "fake-small"});
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeDefined();
+
+        chats.act({type: "model.set", modelKey: "fake-large"});
+        expect(chats.ctx.value.composer.sendBlockedReason).toBeUndefined();
+        chats.act({type: "composer.fill", text: draftWithImg});
+        say(chats, draftWithImg);
+        await answered(chats, 1);
+        expect(replies(chats)[0]!.text).toContain(`[收到本地图片 1 张:${String(tinyPng.byteLength)}B]`);
+
+        // S2：已有对话（第 2 轮起）上传未发送草稿图同样走 .staging/draft-*，不提前污染 <chatId>/media/，移除草稿附件后立即从暂存区清掉。
+        const existingChatId = chats.selected.value!;
+        const secondPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+        const secondFile = new File([secondPng], "turn2-draft.png", {type: "image/png"});
+        chats.act({type: "composer.attachmentAdded", localId: "loc-2", kind: "image", file: secondFile});
+        await until("第 2 轮草稿图片上传就绪", () => chats.ctx.value.composer.attachments.some((item) => item.localId === "loc-2" && item.state === "ready"));
+        const turn2Ready = chats.ctx.value.composer.attachments.find((item) => item.localId === "loc-2")!;
+        const turn2Uri = turn2Ready.state === "ready" ? turn2Ready.target : "";
+        expect(turn2Uri).toMatch(/^extchat-media:\/\/draft-[0-9a-f-]+\/[0-9a-f]{64}\.png$/u);
+        const turn2FilePart = turn2Uri.slice(turn2Uri.lastIndexOf("/") + 1);
+        const origin = new URL(server.url!).origin;
+        // 永久对话 media 路由尚无此未发文件（404），草稿暂存路由可读（200）；移除后草稿暂存路由立即 404。
+        expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${existingChatId}/${turn2FilePart}`)).status).toBe(404);
+        const turn2DraftScope = turn2Uri.slice("extchat-media://".length, turn2Uri.lastIndexOf("/"));
+        expect((await fetch(`${origin}/api/nbook.agent/external-chats/media/${turn2DraftScope}/${turn2FilePart}`)).status).toBe(200);
+        chats.act({type: "composer.attachmentRemoved", localId: "loc-2"});
+        await waitUntil("第 2 轮移除草稿图后暂存立即回收", async () => (await fetch(`${origin}/api/nbook.agent/external-chats/media/${turn2DraftScope}/${turn2FilePart}`)).status === 404 || null, {timeoutMs: 20_000});
+    }, 60_000);
 });

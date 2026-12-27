@@ -8,6 +8,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
 
 import CloseLayer from "./CloseLayer.vue";
+import type {ClosePrompt} from "./host/close-query";
 import {createCloseUi} from "./host/close-ui";
 import {createHostTextEngine} from "./host/text-engine";
 
@@ -17,12 +18,12 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-/** 挂上层，再开一个“关闭前的检查出错”的询问；返回询问的答复。 */
-function ask() {
+/** 挂上层，再开一个询问；返回询问的答复。 */
+function ask(prompt: ClosePrompt = {kind: "participant-failed", detail: "Error: cannot read drafts"}) {
     const ui = createCloseUi({document, exemptRoots: () => []});
     const port = createHostTextEngine({locale: "zh-CN", strict: true}).port;
     mounted.push(mount(CloseLayer, {props: {ui}, global: {provide: {[TEXT_PORT_KEY as symbol]: port}}, attachTo: document.body}));
-    const answer = ui.prompts.ask({kind: "participant-failed", detail: "Error: cannot read drafts"}, new AbortController().signal);
+    const answer = ui.prompts.ask(prompt, new AbortController().signal);
     return answer;
 }
 
@@ -51,5 +52,21 @@ describe("CloseLayer 的询问", () => {
         await vi.waitFor(() => expect(button("取消")).toBeDefined());
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await expect(answer).resolves.toBe("cancel");
+    });
+
+    it("外部命令行服务的末窗询问：三颗按钮分别答复 cancel、stop-server 与 close", async () => {
+        const closeOnly = ask({kind: "external-server"});
+        await vi.waitFor(() => expect(button("仅关闭窗口")).toBeDefined());
+        expect(button("一并停止服务")).toBeDefined();
+        expect(button("取消")).toBeDefined();
+        button("仅关闭窗口")?.click();
+        await expect(closeOnly).resolves.toBe("close");
+
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = "";
+        const stopBoth = ask({kind: "external-server"});
+        await vi.waitFor(() => expect(button("一并停止服务")).toBeDefined());
+        button("一并停止服务")?.click();
+        await expect(stopBoth).resolves.toBe("stop-server");
     });
 });

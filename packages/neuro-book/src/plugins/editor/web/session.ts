@@ -138,6 +138,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
         save: async (addresses) => area.value?.documents.coordinator.save(addresses) ?? [],
         translate: (address, token) => area.value?.documents.coordinator.translate(address, token) ?? token,
         close: (addresses) => area.value?.documents.coordinator.close(addresses),
+        snapshots: (addresses) => area.value?.documents.coordinator.snapshots?.(addresses) ?? [],
     };
 
     return {

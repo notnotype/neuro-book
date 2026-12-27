@@ -16,7 +16,7 @@
 import {shallowRef} from "vue";
 import type {ShallowRef} from "vue";
 
-import type {CloseLayer, ClosePrompt, ClosePrompts} from "./close-query";
+import type {CloseLayer, ClosePrompt, ClosePromptChoice, ClosePrompts} from "./close-query";
 
 export interface CloseUiState {
     readonly layer: boolean;
@@ -28,7 +28,7 @@ export interface CloseUi {
     readonly layer: CloseLayer;
     readonly prompts: ClosePrompts;
     /** 用户在宿主的询问里选了。 */
-    answer(choice: "close" | "cancel"): void;
+    answer(choice: ClosePromptChoice): void;
     /** 层的对话框关完之后（它自己的焦点归还已经做完）把焦点还给盖层之前的位置。 */
     restoreFocus(): void;
 }
@@ -43,7 +43,7 @@ export function createCloseUi(options: CloseUiOptions): CloseUi {
     const state = shallowRef<CloseUiState>({layer: false, prompt: null});
     let inerted: Element[] = [];
     let focusBefore: HTMLElement | null = null;
-    let pending: ((choice: "close" | "cancel") => void) | null = null;
+    let pending: ((choice: ClosePromptChoice) => void) | null = null;
 
     const layer: CloseLayer = {
         show() {
@@ -70,7 +70,7 @@ export function createCloseUi(options: CloseUiOptions): CloseUi {
         ask(prompt, signal) {
             pending?.("cancel");
             return new Promise((resolve) => {
-                const settle = (choice: "close" | "cancel"): void => {
+                const settle = (choice: ClosePromptChoice): void => {
                     if (pending !== settle) return;
                     pending = null;
                     signal.removeEventListener("abort", onAbort);

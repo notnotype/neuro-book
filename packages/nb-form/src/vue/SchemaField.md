@@ -51,6 +51,8 @@ type SchemaFieldProps = {
     revision?: number;
     /** 根是左列表右详情时的选中项；缺省由组件自己记。 */
     selected?: number;
+    /** 传入的 `modelValue` 是旧值或跟随值的映射显示，尚未钉成该值本身：再次选中同一值时照常发出 `update:modelValue`；缺省 false。 */
+    unpinned?: boolean;
 };
 
 type SchemaFieldEmits = {

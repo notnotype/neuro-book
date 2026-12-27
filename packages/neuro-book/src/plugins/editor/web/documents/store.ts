@@ -17,7 +17,7 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 import type {Baseline, FilesService, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 
-import type {AffectedDocument, DocumentCoordinator, DocumentLease, LeaseResult, SettleState} from "../../shared/contracts";
+import type {AffectedDocument, DocumentCoordinator, DocumentLease, EditorDocumentSnapshot, LeaseResult, SettleState} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
 import {fileAddressOf, isWithin, rebase, textHash, unitOf} from "./address";
 import {saveFailureText} from "./save-outcome";
@@ -758,6 +758,30 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             const closed = within(addresses);
             for (const entry of closed) drop(entry);
             if (closed.length > 0) emit({kind: "closed", addresses: closed.map((entry) => entry.address)});
+        },
+        snapshots: (addresses) => {
+            const selected = addresses === undefined ? [...entries.values()] : within(addresses);
+            const result: EditorDocumentSnapshot[] = [];
+            for (const entry of selected) {
+                if (entry.closed || entry.textRefs === 0) continue;
+                const status = entry.status.value;
+                if (status !== "ready" && status !== "deleted") continue;
+                flush(entry);
+                const state = settleState(entry);
+                const target = entry.target.value;
+                result.push({
+                    address: entry.address,
+                    workspaceKey: target.workspaceKey,
+                    generation: target.generation,
+                    documentId: target.documentId,
+                    revision: entry.revision.value,
+                    baselineHash: entry.baseline?.hash ?? null,
+                    text: entry.text.value,
+                    dirty: isDirty(entry),
+                    state: state ?? "clean",
+                });
+            }
+            return result;
         },
     };
 
