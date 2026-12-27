@@ -704,9 +704,9 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         expect(done.ok).toBe(true);
         if (!done.ok) throw new Error(done.detail);
 
-        // v0 为 ready 且 gatePassed: true；退化的 v1 被标为 rolled_back 且 gatePassed: false（不可被误选落稿），循环立即在第 1 轮回退停止！
+        // v0 仍 gatePassed: true、可以采用，但那处硬伤没修成，标成要作者过目；退化的 v1 被标为 rolled_back 且 gatePassed: false（不可被误选落稿），循环立即在第 1 轮回退停止！
         expect(done.value.snapshots).toMatchObject([
-            {label: "v0", gatePassed: true, status: "ready"},
+            {label: "v0", gatePassed: true, status: "needs_review"},
             {label: "v1", gatePassed: false, status: "rolled_back"},
         ]);
 
@@ -1040,6 +1040,9 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
         });
         try {
             const survived = await reloadedCore.verifyCommitStatus("book", validCommit.value.commitId);
+            // 重启后窗口照样问得到这次运行写进正文的是哪一稿；别的作品看不到。
+            expect(reloadedCore.committedDrafts("P")).toContainEqual({run: validCommit.value.runId, snapshotId: validCommit.value.snapshotId});
+            expect(reloadedCore.committedDrafts("other")).toEqual([]);
             expect(survived).toMatchObject({
                 ok: true,
                 value: {
@@ -1093,6 +1096,7 @@ describe("Spec writing.pipeline 验收场景 3：邻段聚类逆序补丁、keep
             ok: false,
             code: "unknown-commit",
         });
+        expect((scene.pipeline as WritingPipelineCore).committedDrafts("P")).toEqual([]);
         expect(existsSync(join(scene.stateRoot, "writing", "commits.sqlite"))).toBe(false);
 
         // 初稿故意直呼禁词“勇者”，且双尺模型本身返回空列表，完全仰仗宿主锁存的 invariants 确定性抓出马甲泄底：
@@ -1342,6 +1346,12 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         expect(staleBaselineAttempt).toMatchObject({ok: false, code: "baseline-changed"});
         expect(await readFile(bookPath, "utf8")).toBe("旧稿第一句。\n");
 
+        // 没写进去的运行不在提交记录里：窗口据此留着“采用”。
+        const pushes: unknown[] = [];
+        const watching = await writingRemote.events.committed.subscribe({project: h.project.id}, (drafts) => void pushes.push(drafts));
+        expect(watching.ok).toBe(true);
+        expect(await writingRemote.listCommitted({project: h.project.id})).toEqual({ok: true, value: []});
+
         // 3. 传入真实基线哈希执行单一写者受控提交：恰好写入 1 次，且定稿后后台发出 0 次自动模型体检请求！
         const {createHash} = await import("node:crypto");
         const realBaselineHash = createHash("sha256").update("旧稿第一句。\n", "utf8").digest("hex");
@@ -1360,6 +1370,9 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
         expect(committed.ok).toBe(true);
         if (!committed.ok) throw new Error(JSON.stringify(committed));
         expect(await readFile(bookPath, "utf8")).toBe(newDraftText);
+        const recorded = [{run: toolStart.value.runId, snapshotId}];
+        expect(await writingRemote.listCommitted({project: h.project.id})).toEqual({ok: true, value: recorded});
+        await waitUntil("提交推送到窗口", () => Bun.deepEquals(pushes.at(-1), recorded));
         // 定稿后 0 次静默后台体检请求！
         expect(model.requests.length).toBe(callsBeforeCommit);
 

@@ -20,8 +20,10 @@
     },
     "capsule": {
         "stop": "Stop here",
+        "stopEmpty": "Stop",
         "view": "Read draft",
         "ready": "Draft ready",
+        "needsReview": "Draft needs your review",
         "stopped": "Stopped here",
         "dismiss": "Dismiss"
     },
@@ -56,6 +58,8 @@
     },
     "actions": {
         "adopt": "Use this draft",
+        "adoptFirstNow": "Use first draft, stop review",
+        "adoptRoundNow": "Use draft {{round}}, stop review",
         "adopted": "In use",
         "refine": "Refine once more",
         "restoreFirst": "Back to first draft"
@@ -75,6 +79,7 @@
         "hard-gate-failed": "This draft didn't pass checks and can't be used",
         "baseline-changed": "The text just changed. Try using the draft again",
         "already-active": "This chapter is being written",
+        "chapter-moved": "This chapter's file was renamed or deleted. Check it before going on",
         "documents-blocked": "The chapter has unsaved changes that need attention first",
         "other": "That didn't work. Try again"
     }

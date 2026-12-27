@@ -40,8 +40,14 @@ const tone = computed<WorkflowRunTone>(() => {
     if (state === "running" || state === "waiting" || state === "completed" || state === "failed") return state;
     return "stopped";
 });
+/** 打开后缺省看的那一稿还要作者过目：审校没核全，或仍有没修成的硬伤。 */
+const needsReview = computed(() => run.value?.snapshots.findLast(usable)?.status === "needs_review");
 /** 在跑时写流程走到哪；停下来了写手里有没有稿子。 */
-const status = computed(() => (live.value ? undefined : ready.value ? text(tone.value === "completed" ? "capsule.ready" : "capsule.stopped") : undefined));
+const status = computed(() => {
+    if (live.value || !ready.value) return undefined;
+    if (tone.value !== "completed") return text("capsule.stopped");
+    return text(needsReview.value ? "capsule.needsReview" : "capsule.ready");
+});
 const title = computed(() => {
     const given = run.value?.title ?? null;
     return given === null ? text("commands.draft.title") : port.t(given);
@@ -63,7 +69,7 @@ const open = (node: string | null): void => {
                 :duration-ms="duration"
                 :stoppable="run.state === 'running'"
                 :stopping="handle?.stopping.value ?? false"
-                :stop-label="text('capsule.stop')"
+                :stop-label="text(ready ? 'capsule.stop' : 'capsule.stopEmpty')"
                 @select="open"
                 @stop="handle?.stop()"
             >

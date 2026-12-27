@@ -20,8 +20,10 @@
     },
     "capsule": {
         "stop": "停在这一稿",
+        "stopEmpty": "停下",
         "view": "看稿",
         "ready": "稿子写好了",
+        "needsReview": "写好了，要你过目",
         "stopped": "停在这一稿",
         "dismiss": "收起"
     },
@@ -53,6 +55,8 @@
     },
     "actions": {
         "adopt": "采用当前稿",
+        "adoptFirstNow": "采用初稿，不再审修",
+        "adoptRoundNow": "采用第 {{round}} 稿，不再审修",
         "adopted": "已采用",
         "refine": "再精修一轮",
         "restoreFirst": "撤回至初稿"
@@ -72,6 +76,7 @@
         "hard-gate-failed": "这一稿没有通过校验，不能采用",
         "baseline-changed": "正文刚被改过，请再采用一次",
         "already-active": "这一章正在写",
+        "chapter-moved": "这一章的文件已经改名或删掉，请检查后再处理",
         "documents-blocked": "正文还有没保存好的改动，先处理它们",
         "other": "没有办成，请重试"
     }

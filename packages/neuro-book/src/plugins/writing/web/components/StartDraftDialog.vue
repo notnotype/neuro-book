@@ -41,6 +41,8 @@ const suggested = computed(() => (chapter?.beats.value ?? []).filter((beat) => !
 
 /** 窗口不挡页面，写到一半可能去给另一章开窗口：作者写过的大纲按章留着，换回来还在。 */
 const kept = new Map<string, string>();
+/** 开始时窗口已经切到别的章、又没写成的原因：换回那一章时再写出来。 */
+const refusals = new Map<string, TextRef>();
 watch(opened, (next, before) => {
     if (before !== undefined && before !== null) {
         if (next !== null && touched.value) kept.set(before.target.address, outline.value);
@@ -53,7 +55,8 @@ watch(opened, (next, before) => {
     outline.value = written ?? "";
     touched.value = written !== undefined;
     words.value = DEFAULT_WORDS;
-    failure.value = null;
+    failure.value = refusals.get(next.target.address) ?? null;
+    refusals.delete(next.target.address);
 }, {immediate: true});
 // 拍可能比窗口晚读到；作者动过大纲以后就不再替他填。
 watch([suggested, opened], () => {
@@ -75,7 +78,10 @@ async function submit(): Promise<void> {
     failure.value = null;
     try {
         const refused = await props.session.start(target, {outline: outline.value.trim(), preset: preset.value, targetWords: wordCount.value});
-        if (!disposed) failure.value = refused;
+        if (disposed) return;
+        if (refused === null) kept.delete(target.address);
+        else if (opened.value?.target.address === target.address) failure.value = refused;
+        else refusals.set(target.address, refused);
     } finally {
         busy.value = false;
     }

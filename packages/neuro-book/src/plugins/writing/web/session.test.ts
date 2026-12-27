@@ -24,19 +24,26 @@ function summary(patch: Partial<FlowRunSummary> = {}): FlowRunSummary {
 
 interface SceneOptions {
     readonly run?: Partial<FlowRunSummary>;
-    /** 磁盘上的正文；没有文件为 null。 */
+    /** 磁盘上的正文，缺省是空文件；没有文件为 null。 */
     readonly disk?: string | null;
     readonly saveFails?: boolean;
     /** 依次用掉的提交结果；用完都成功。 */
     readonly commits?: string[];
     readonly startFails?: string;
+    /** 服务端的提交记录：运行与写进去的那一稿。 */
+    readonly written?: ReadonlyArray<{readonly run: string; readonly snapshotId: string}>;
+    /** 提交记录的订阅：缺省立刻交一份；`silent` 一直没到，`refused` 连不上。 */
+    readonly records?: "silent" | "refused";
+    /** 开始写的请求等它放行。 */
+    readonly startGate?: Promise<void>;
 }
 
 function scene(options: SceneOptions = {}) {
     const log: string[] = [];
-    const disk = {text: options.disk === undefined ? null : options.disk, version: 1};
+    const disk = {text: options.disk === undefined ? "" : options.disk, version: 1};
     const run = shallowRef<FlowRunSummary | null>(summary(options.run));
     const commits = [...(options.commits ?? [])];
+    let pushWritten: (drafts: ReadonlyArray<{readonly run: string; readonly snapshotId: string}>) => void = () => undefined;
     const handle = {
         project: "P", run: "r1", summary: run,
         input: async () => ({ok: true, value: {chapterId: "12", chapterPath: "manuscripts.binder/012-渡口.md", outline: "渡河", targetWords: 2000}}),
@@ -52,6 +59,7 @@ function scene(options: SceneOptions = {}) {
         remote: {
             start: async (input: {readonly preset: string; readonly targetWords: number}) => {
                 log.push(`start ${input.preset} ${String(input.targetWords)}`);
+                await options.startGate;
                 return options.startFails === undefined ? {ok: true, value: {run: "r1"}} : {ok: false, code: options.startFails, detail: ""};
             },
             refineFromSnapshot: async (input: {readonly snapshotId: string; readonly outline: string}) => {
@@ -63,19 +71,28 @@ function scene(options: SceneOptions = {}) {
                 const failure = commits.shift();
                 return failure === undefined ? {ok: true, value: {savedBytesHash: "saved"}} : {ok: false, code: failure, detail: ""};
             },
+            events: {committed: {subscribe: async (_filter: unknown, sink: typeof pushWritten) => {
+                if (options.records === "refused") return {ok: false, code: "store-unavailable"};
+                pushWritten = sink;
+                if (options.records === undefined) sink(options.written ?? []);
+                return {ok: true, value: {release: () => undefined}};
+            }}},
         } as unknown as WritingSessionOptions["remote"],
         runsUi: {runs: {get value() {
             return run.value === null ? [] : [run.value];
         }}, track: () => handle, open: async (id: string) => void log.push(`open ${id}`), contribute: () => () => undefined} as unknown as WritingSessionOptions["runsUi"],
         documents: {save: async () => [{ok: options.saveFails !== true}]} as unknown as WritingSessionOptions["documents"],
         files: {read: async () => (disk.text === null ? {ok: false, code: "not-found"} : {ok: true, value: {text: disk.text, baseline: {hash: `disk-${String(disk.version)}`}}})} as unknown as WritingSessionOptions["files"],
-        newId: () => "id", now: () => NOW, adopted: (label) => log.push(`adopted ${label}`), report: () => undefined,
+        newId: () => "id", now: () => NOW, adopted: (label) => log.push(`adopted ${label}`), report: () => undefined, signal: new AbortController().signal,
     });
     const edit = (text: string): void => {
         disk.text = text;
         disk.version += 1;
     };
-    return {session, draft: session.draft(handle), log, run, edit};
+    const remove = (): void => {
+        disk.text = null;
+    };
+    return {session, draft: session.draft(handle), log, run, edit, remove, pushWritten: (drafts: Parameters<typeof pushWritten>[0]) => pushWritten(drafts)};
 }
 
 describe("采用", () => {
@@ -84,7 +101,7 @@ describe("采用", () => {
         await draft.adopt();
         expect(log).toEqual(["select v1", "commit v1 over disk-1", "adopted v1"]);
         expect(draft.failure.value).toBeNull();
-        expect(draft.unsettled.value).toBe(false);
+        expect(draft.settled.value).toBe(true);
     });
 
     it("开写以后正文没动过：不多问；动过：先问，点了确认才换", async () => {
@@ -122,11 +139,68 @@ describe("采用", () => {
         const {session, draft, log} = scene({commits: ["baseline-changed"]});
         await draft.adopt();
         expect(draft.failure.value).toEqual(writingText("errors.baseline-changed"));
-        expect(draft.unsettled.value).toBe(true);
+        expect(draft.settled.value).toBe(false);
         expect(session.notice(ADDRESS)?.run).toBe("r1");
         await draft.adopt();
-        expect(log).toEqual(["select v1", "commit v1 over absent", "select v1", "commit v1 over absent", "adopted v1"]);
+        expect(log).toEqual(["select v1", "commit v1 over disk-1", "select v1", "commit v1 over disk-1", "adopted v1"]);
         expect(session.notice(ADDRESS)).toBeNull();
+    });
+
+    it("选定了却没写进正文，窗口重载或另开一个：胶囊还在，再点一次接着写同一稿；写进去以后两处都收起", async () => {
+        const {session, draft, log, pushWritten} = scene({run: {selectedSnapshotId: "v1"}});
+        await Promise.resolve();
+        expect(draft.settled.value).toBe(false);
+        expect(session.notice(ADDRESS)?.run).toBe("r1");
+        await draft.adopt();
+        expect(log).toEqual(["select v1", "commit v1 over disk-1", "adopted v1"]);
+        expect(session.notice(ADDRESS)).toBeNull();
+
+        // 另一个窗口写进去的：这里从推送得知。
+        const other = scene({run: {selectedSnapshotId: "v1"}});
+        await Promise.resolve();
+        expect(other.session.notice(ADDRESS)?.run).toBe("r1");
+        other.pushWritten([{run: "r1", snapshotId: "v1"}]);
+        expect(other.session.notice(ADDRESS)).toBeNull();
+        expect(other.draft.settled.value).toBe(true);
+        pushWritten([{run: "r1", snapshotId: "v1"}]);
+        expect(draft.settled.value).toBe(true);
+    });
+
+    it("提交记录没读到之前不下结论；读不到时留着重试，不冒充已采用", async () => {
+        const waiting = scene({run: {selectedSnapshotId: "v1"}, records: "silent"});
+        await Promise.resolve();
+        expect(waiting.draft.settled.value).toBeNull();
+        expect(waiting.session.notice(ADDRESS)).toBeNull();
+        const refused = scene({run: {selectedSnapshotId: "v1"}, records: "refused"});
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(refused.draft.settled.value).toBe(false);
+    });
+
+    it("开写以后这一章改名或删掉了：采用与再精修都拒绝并写明原因，不选定、不在旧路径上新建文件", async () => {
+        const {session, draft, log, remove} = scene({disk: "旧稿。"});
+        await session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "quality_review", targetWords: 2000});
+        remove();
+        await draft.adopt();
+        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
+        await draft.adopt({replace: true});
+        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
+        await draft.refine();
+        expect(draft.failure.value).toEqual(writingText("errors.chapter-moved"));
+        expect(log).toEqual(["start quality_review 2000"]);
+
+        // 窗口重载过：说不清开写时有没有这个文件，同样不建。
+        const reloaded = scene({disk: null});
+        await reloaded.draft.adopt();
+        expect(reloaded.draft.failure.value).toEqual(writingText("errors.chapter-moved"));
+        expect(reloaded.log).toEqual([]);
+    });
+
+    it("开写时这一章本来就还没有文件：采用时新建", async () => {
+        const {session, draft, log} = scene({disk: null});
+        await session.start(chapterTarget(ADDRESS)!, {outline: "渡河", preset: "fast_single", targetWords: 2000});
+        await draft.adopt();
+        expect(log.slice(1)).toEqual(["select v1", "commit v1 over absent", "adopted v1"]);
     });
 });
 
@@ -149,10 +223,12 @@ describe("看哪一稿", () => {
 });
 
 describe("胶囊与入口", () => {
-    it("在写、写好没采用时出现；收起、采用过、放了一天、别的章都不出现", () => {
+    it("在写、写好没采用时出现；收起、采用过、放了一天、别的章都不出现", async () => {
+        const adopted = scene({run: {selectedSnapshotId: "v1"}, written: [{run: "r1", snapshotId: "v1"}]});
+        await Promise.resolve();
         expect(scene().session.notice(ADDRESS)?.run).toBe("r1");
         expect(scene({run: {state: "running", snapshots: []}}).session.notice(ADDRESS)?.run).toBe("r1");
-        expect(scene({run: {selectedSnapshotId: "v1"}}).session.notice(ADDRESS)).toBeNull();
+        expect(adopted.session.notice(ADDRESS)).toBeNull();
         expect(scene({run: {endedAt: NOW - DRAFT_NOTICE_MS - 1}}).session.notice(ADDRESS)).toBeNull();
         expect(scene({run: {state: "paused", snapshots: []}}).session.notice(ADDRESS)).toBeNull();
         expect(scene().session.notice("project://manuscripts.binder/013-上船.md")).toBeNull();
@@ -172,6 +248,20 @@ describe("胶囊与入口", () => {
         const target = refused.session.dialog.value!.target;
         expect(await refused.session.start(target, {outline: "渡河", preset: "fast_single", targetWords: 3000})).toEqual(writingText("errors.no-model"));
         expect(refused.session.dialog.value).not.toBeNull();
+    });
+
+    it("等一章开始时给别的章开了窗口：开始成了不关别人的窗口", async () => {
+        let release = (): void => undefined;
+        const {session} = scene({startGate: new Promise((resolve) => {
+            release = resolve;
+        })});
+        session.enter(ADDRESS, "渡口");
+        const starting = session.start(session.dialog.value!.target, {outline: "渡河", preset: "fast_single", targetWords: 2000});
+        const other = "project://manuscripts.binder/013-上船.md";
+        session.enter(other, "上船");
+        release();
+        expect(await starting).toBeNull();
+        expect(session.dialog.value?.target.address).toBe(other);
     });
 
     it("活页夹里的章按章号认，别处的按路径；不是作品里的 Markdown 不能写", () => {

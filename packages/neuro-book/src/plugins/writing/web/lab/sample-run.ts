@@ -9,6 +9,7 @@ import type {WorkflowGraphEdge, WorkflowGraphNode, WorkflowGraphSnapshot} from "
 
 import type {FlowRunState, FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunParts, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 
+import type {CommittedDraft} from "../../shared/contracts";
 import {writingText} from "../../shared/text";
 import {WRITING_FLOWS} from "../chapters";
 import type {WritingTier} from "../chapters";
@@ -60,6 +61,10 @@ export interface SampleOptions {
     readonly needsReview?: boolean;
     /** 正文在写稿期间改过：采用时先问。 */
     readonly changed?: boolean;
+    /** 已经选定了最后一稿、但没写进正文，像重载后的窗口看到的那样。 */
+    readonly lockedOnly?: boolean;
+    /** 开始写时交回的错误码。 */
+    readonly startFails?: string;
     /** 模型正在写的字。 */
     readonly live?: string;
     readonly record: (name: string, payload?: unknown) => void;
@@ -128,7 +133,7 @@ function summaryOf(options: SampleOptions, start: number): FlowRunSummary {
             const back = last && options.rolledBack === true;
             return {snapshotId: idOf(label), parentSnapshotId: index === 0 ? null : idOf(options.versions[index - 1]!), round: index, label, contentHash: `hash-${label}`, byteSize: TEXTS[label]!.length * 3, gatePassed: !back, status: back ? "rolled_back" : last && options.needsReview === true ? "needs_review" : "ready", createdAt: new Date(start).toISOString()};
         }),
-        selectedSnapshotId: null, earlyStopped: false, unsettledWrite: false, createdAt: start, updatedAt: end, endedAt: live ? null : end,
+        selectedSnapshotId: options.lockedOnly === true ? idOf(options.versions.at(-1)!) : null, earlyStopped: false, unsettledWrite: false, createdAt: start, updatedAt: end, endedAt: live ? null : end,
     };
 }
 
@@ -185,6 +190,7 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
     const remote = {
         start: async (input: unknown) => {
             record("start", input);
+            if (options.startFails !== undefined) return {ok: false, code: options.startFails, detail: ""};
             return {ok: true, value: {run: RUN}};
         },
         refineFromSnapshot: async () => {
@@ -195,11 +201,16 @@ export function sampleWriting(options: SampleOptions): {readonly session: Writin
             record("commit", {snapshotId: input.snapshotId});
             return {ok: true, value: {savedBytesHash: "saved"}};
         },
+        listCommitted: async () => ({ok: true, value: []}),
+        events: {committed: {subscribe: async (_filter: unknown, sink: (drafts: readonly CommittedDraft[]) => void) => {
+            sink([]);
+            return {ok: true, value: {release: () => undefined}};
+        }}},
     } as unknown as WritingSessionOptions["remote"];
     const session = createWritingSession({
         project: PROJECT, remote, runsUi, documents: null,
-        files: {read: async () => (options.changed === true ? {ok: true, value: {text: "后来手写的一段。", baseline: {hash: "changed"}}} : {ok: false, code: "not-found"})} as unknown as WritingSessionOptions["files"],
-        newId: () => crypto.randomUUID(), now: () => Date.now(), adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}),
+        files: {read: async () => (options.changed === true ? {ok: true, value: {text: "后来手写的一段。", baseline: {hash: "changed"}}} : {ok: true, value: {text: "", baseline: {hash: "empty"}}})} as unknown as WritingSessionOptions["files"],
+        newId: () => crypto.randomUUID(), now: () => Date.now(), adopted: (label) => record("adopted", {label}), report: (message) => record("report", {message}), signal: new AbortController().signal,
     });
     return {session, handle};
 }

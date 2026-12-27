@@ -2,7 +2,10 @@
  * 一个窗口里的写作（docs/specs/writing/pipeline.md 的“窗口里的写作”）：开始写一章、看候选稿、采用、再精修一轮。
  *
  * 采用只走服务端的受控写入：先让编辑器把这份文件没保存的字存好，再按磁盘上此刻的哈希整章换掉，换之前的留在版本历史里。开写时记下正文的
- * 哈希；采用时对不上（写稿期间改过，或窗口重载过、已经不知道开写时是什么样）就先问一次，不悄悄盖掉作者的字。
+ * 哈希；采用时对不上（写稿期间改过，或窗口重载过、已经不知道开写时是什么样）就先问一次，不悄悄盖掉作者的字。文件不在了、又说不清
+ * 开写时本来就没有，按改名或删掉处理：先于选定拒绝，不在旧路径上凭空建一份。
+ *
+ * 选定与写进正文是两步，后一步可能没成。写没写进去只认服务端的提交记录，刷新、另开窗口都看得到同一个答案。
  */
 
 import {computed, shallowRef} from "@vue/reactivity";
@@ -16,7 +19,7 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {FlowRunSummary, JsonValue, WorkflowRunHandle, WorkflowRunsUi} from "nbook/plugins/workflow/shared/contracts";
 import {markdownBodyOffset} from "nbook/shared/prose-spans";
 
-import type {ContractOverrides, KeepSpan, ReviewVerdict, writingPipelineContract, WritingPresetId} from "../shared/contracts";
+import type {CommittedDraft, ContractOverrides, KeepSpan, ReviewVerdict, writingPipelineContract, WritingPresetId} from "../shared/contracts";
 import {writingText} from "../shared/text";
 import {chapterTarget, latestRun, needsNotice, usable} from "./chapters";
 import type {ChapterTarget} from "./chapters";
@@ -42,8 +45,8 @@ export interface DraftSession {
     /** 正文在写稿期间改过，等作者决定要不要换掉。 */
     readonly confirming: ShallowRef<boolean>;
     readonly failure: ShallowRef<TextRef | null>;
-    /** 选定了一稿、还没写进正文：再点一次采用接着写。 */
-    readonly unsettled: ComputedRef<boolean>;
+    /** 写进正文了没有；选定过、提交记录还没读到时为 null。选定了却没写进去的是 false：再点一次采用接着写。 */
+    readonly settled: ComputedRef<boolean | null>;
     adopt(options?: {readonly replace?: boolean}): Promise<void>;
     refine(): Promise<void>;
 }
@@ -78,6 +81,7 @@ export interface WritingSessionOptions {
     readonly now: () => number;
     readonly adopted: (label: string) => void;
     readonly report: (message: string) => void;
+    readonly signal: AbortSignal;
 }
 
 const KNOWN_ERRORS = ["role-unbound", "no-model", "no-credentials", "context-insufficient", "invalid-style-slots", "hard-gate-failed", "baseline-changed", "already-active"] as const;
@@ -97,14 +101,44 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
     const {project, remote, runsUi, documents, report} = options;
     const dialog = shallowRef<{readonly target: ChapterTarget; readonly name: string} | null>(null);
     const dismissed = shallowRef<ReadonlySet<string>>(new Set());
-    /** 选定了但还没写进正文的运行：清单里它已经“采用过”，胶囊仍要留着，不然没有地方重试。 */
-    const unsettled = shallowRef<ReadonlySet<string>>(new Set());
+    /** 写进正文的运行与那一稿，以服务端的提交记录为准；还没读到为 null。 */
+    const written = shallowRef<ReadonlyMap<string, string> | null>(null);
+    /** 记录读不到：宁可让作者再采用一次（正文不空时会先问），也不说“已采用”。 */
+    const unreadable = shallowRef(false);
+    /** 在这个窗口里采用到一半的运行：放得再久，胶囊也留着给作者重试。 */
+    const retrying = shallowRef<ReadonlySet<string>>(new Set());
     const baselines = new Map<string, BaselineHash>();
     const drafts = new Map<string, DraftSession>();
 
+    const takeCommitted = (drafts: readonly CommittedDraft[]): void => {
+        written.value = new Map(drafts.map((item) => [item.run, item.snapshotId]));
+    };
+    async function followCommitted(): Promise<void> {
+        const missed = (code: string): void => {
+            unreadable.value = written.value === null;
+            report(`writing: reading committed drafts failed: ${code}`);
+        };
+        const subscription = await remote.events.committed.subscribe({project}, takeCommitted, {
+            onResync: () => void remote.listCommitted({project}).then((listed) => (listed.ok ? takeCommitted(listed.value) : missed(listed.code))),
+            onEnd: (reason) => {
+                if (!options.signal.aborted) missed(reason);
+            },
+        });
+        if (!subscription.ok) missed(subscription.code);
+        else if (options.signal.aborted) subscription.value.release();
+        else options.signal.addEventListener("abort", () => subscription.value.release(), {once: true});
+    }
+    if (project !== "") void followCommitted();
+
+    /** 见 `DraftSession.settled`。 */
+    function settledOf(run: FlowRunSummary): boolean | null {
+        const found = written.value?.get(run.run);
+        if (found !== undefined) return run.selectedSnapshotId === null || run.selectedSnapshotId === found;
+        return run.selectedSnapshotId === null || written.value !== null || unreadable.value ? false : null;
+    }
+
+    /** 磁盘上此刻的正文。编辑器里那份不算：文件被改名、删掉时它可能还开着旧的。调用前先 `settle`。 */
     async function baselineOf(address: string): Promise<{readonly hash: BaselineHash; readonly empty: boolean} | null> {
-        const open = documents?.snapshots?.([address])[0];
-        if (open !== undefined && open.baselineHash !== null) return {hash: open.baselineHash, empty: open.text.slice(markdownBodyOffset(open.text)).trim() === ""};
         const found = await options.files.read(address);
         if (found.ok) return {hash: found.value.baseline.hash, empty: found.value.text.slice(markdownBodyOffset(found.value.text)).trim() === ""};
         if (found.code === "not-found") return {hash: "absent", empty: true};
@@ -139,6 +173,9 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
             return {input, chapter: {address: `project://${path}`, chapterId, path}};
         };
 
+        /** 文件不在了，而开写时它在，或已经说不清（窗口重载过）。 */
+        const moved = (baseline: {readonly hash: BaselineHash}): boolean => baseline.hash === "absent" && baselines.get(handle.run) !== "absent";
+
         const adoptShown = async (replace: boolean): Promise<TextRef | null> => {
             const snapshot = shown.value;
             const place = await target();
@@ -147,6 +184,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
             if (!await settle(chapter.address)) return writingText("errors.documents-blocked");
             const baseline = await baselineOf(chapter.address);
             if (baseline === null) return errorText("other");
+            if (moved(baseline)) return writingText("errors.chapter-moved");
             if (!replace && !baseline.empty && baselines.get(handle.run) !== baseline.hash) {
                 confirming.value = true;
                 return null;
@@ -156,7 +194,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 report(`writing: select failed: ${selected.code}`);
                 return errorText(selected.code);
             }
-            unsettled.value = new Set([...unsettled.value, handle.run]);
+            retrying.value = new Set([...retrying.value, handle.run]);
             const committed = await remote.commitDraft({
                 mode: "server_file_commit",
                 project,
@@ -170,7 +208,8 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 report(`writing: commit failed: ${committed.code}`);
                 return errorText(committed.code);
             }
-            unsettled.value = new Set([...unsettled.value].filter((run) => run !== handle.run));
+            retrying.value = new Set([...retrying.value].filter((run) => run !== handle.run));
+            written.value = new Map([...(written.value ?? []), [handle.run, snapshot.snapshotId]]);
             baselines.set(handle.run, committed.value.savedBytesHash);
             options.adopted(snapshot.label);
             return null;
@@ -194,7 +233,7 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
             busy,
             confirming,
             failure,
-            unsettled: computed(() => unsettled.value.has(handle.run)),
+            settled: computed(() => (handle.summary.value === null ? null : settledOf(handle.summary.value))),
             show: (snapshotId) => {
                 picked.value = snapshotId;
                 failure.value = null;
@@ -222,6 +261,9 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 const place = await target();
                 if (snapshot === null || place === null) return errorText("other");
                 const {chapter, input} = place;
+                // 新的运行也只能写回这个路径：章已经不在那里，就别再花一次钱。
+                const current = await baselineOf(chapter.address);
+                if (current !== null && moved(current)) return writingText("errors.chapter-moved");
                 const baseline = baselines.get(handle.run);
                 const words = input["targetWords"];
                 const reviewer = input["explicitReviewerRole"];
@@ -258,7 +300,9 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
             const target = chapterTarget(address);
             const run = target === null ? null : latestRun(runsUi.runs.value, target.chapterId);
             if (run === null) return null;
-            return unsettled.value.has(run.run) || needsNotice(run, dismissed.value, options.now()) ? run : null;
+            const settled = settledOf(run);
+            if (settled === null) return null;
+            return (!settled && retrying.value.has(run.run)) || needsNotice(run, settled, dismissed.value, options.now()) ? run : null;
         },
         dismiss: (run) => {
             dismissed.value = new Set([...dismissed.value, run]);
@@ -280,7 +324,8 @@ export function createWritingSession(options: WritingSessionOptions): WritingSes
                 return errorText(started.code);
             }
             if (baseline !== null) baselines.set(started.value.run, baseline.hash);
-            dialog.value = null;
+            // 等启动的时候作者可能已经给别的章开了窗口：只关自己这一章的。
+            if (dialog.value?.target.address === target.address) dialog.value = null;
             return null;
         },
         draft: (handle) => {

@@ -303,6 +303,13 @@ export const DraftCommittedReceiptSchema = Type.Object({
 }, {additionalProperties: false});
 export type DraftCommittedReceipt = Static<typeof DraftCommittedReceiptSchema>;
 
+/** 一次运行写进正文的是哪一稿。运行清单里的“已选定”只说明锁定了哪稿，写没写进去以它为准。 */
+export const CommittedDraftSchema = Type.Object({
+    run: Type.String({minLength: 1}),
+    snapshotId: Type.String({minLength: 1}),
+}, {additionalProperties: false});
+export type CommittedDraft = Static<typeof CommittedDraftSchema>;
+
 export const CandidateExtractionSchema = Type.Object({
     id: Type.String({minLength: 1}),
     summary: Type.String({minLength: 1}),
@@ -507,6 +514,12 @@ export const writingPipelineContract = defineRemoteService({
                 "write-failed": Detail,
             },
         },
+        listCommitted: {
+            input: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
+            output: Type.Array(CommittedDraftSchema),
+            effect: "read",
+            errors: {"project-unavailable": Detail},
+        },
         verifyCommitStatus: {
             input: Type.Object({project: Type.String({minLength: 1}), commitId: Type.String({minLength: 1})}, {additionalProperties: false}),
             output: Type.Object({commit: DraftCommittedReceiptSchema, stale: Type.Boolean()}, {additionalProperties: false}),
@@ -527,7 +540,13 @@ export const writingPipelineContract = defineRemoteService({
             },
         },
     },
-    events: {},
+    events: {
+        /** 这部作品里写进了正文的运行；订阅时先交一份，之后每次提交再交整份。 */
+        committed: {
+            filter: Type.Object({project: Type.String({minLength: 1})}, {additionalProperties: false}),
+            payload: Type.Array(CommittedDraftSchema),
+        },
+    },
 });
 
 export type {FlowOutcome};

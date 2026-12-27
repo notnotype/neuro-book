@@ -39,10 +39,13 @@ export function latestRun(runs: readonly FlowRunSummary[], chapterId: string): F
 /** 能采用的候选：通过了硬门、没被回退。 */
 export const usable = (snapshot: FlowRunSummary["snapshots"][number]): boolean => snapshot.gatePassed && snapshot.status !== "rolled_back";
 
-/** 稿面上缘要不要出现：在写、停下了还没处理，或写好了还没采用。采用过的、收起过的、放久了的都不出现。 */
-export function needsNotice(run: FlowRunSummary, dismissed: ReadonlySet<string>, now: number): boolean {
+/**
+ * 稿面上缘要不要出现：在写、停下了还没处理，或写好了还没写进正文。写进去的、收起过的、放久了的都不出现。
+ * `settled` 由调用方按服务端的提交记录判：运行上的“已选定”不等于写进去了。
+ */
+export function needsNotice(run: FlowRunSummary, settled: boolean, dismissed: ReadonlySet<string>, now: number): boolean {
     if (run.state === "running" || run.state === "waiting") return true;
-    if (dismissed.has(run.run) || run.selectedSnapshotId !== null || run.state === "abandoned") return false;
+    if (settled || dismissed.has(run.run) || run.state === "abandoned") return false;
     if (now - (run.endedAt ?? run.updatedAt) > DRAFT_NOTICE_MS) return false;
     return run.state === "failed" || run.snapshots.some(usable);
 }

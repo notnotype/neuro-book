@@ -108,6 +108,7 @@ export const writingBrowserPlugin: PluginDefinition = {
                 now: () => Date.now(),
                 adopted: (label) => notifications.notify({tone: "success", message: writingText("adopt.done", {label})}),
                 report: (message) => diagnostics.record({level: "warn", event: "writing.window", message, source: {plugin: descriptor.id}}),
+                signal: context.signal,
             });
 
             if (project !== null && !context.signal.aborted) {

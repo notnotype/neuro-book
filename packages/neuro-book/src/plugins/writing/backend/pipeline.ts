@@ -45,6 +45,7 @@ import type {
     ChapterSlots,
     CommitDraftInput,
     ContractOverrides,
+    CommittedDraft,
     DraftCommittedReceipt,
     DraftSnapshot,
     PostVerifyInput,
@@ -200,6 +201,7 @@ export class WritingPipelineCore implements WritingPipelineService {
     readonly #stagedRoundVerdicts = new Map<string, ReviewVerdict>();
     readonly #stagedCommitVerdicts = new Map<string, ReviewVerdict | null>();
     readonly #disposers: Array<() => void> = [];
+    readonly #commitListeners = new Set<(project: string) => void>();
 
     constructor(private readonly options: WritingPipelineCoreOptions) {
         const dbPath = options.stateRoot === undefined ? null : join(options.stateRoot, "writing", "commits.sqlite");
@@ -213,7 +215,28 @@ export class WritingPipelineCore implements WritingPipelineService {
         this.#pendingSnapshots.clear();
         this.#stagedRoundVerdicts.clear();
         this.#stagedCommitVerdicts.clear();
+        this.#commitListeners.clear();
         this.#commitStore.close();
+    }
+
+    /** 这部作品里已经写进正文的运行，各取最近一次提交。 */
+    committedDrafts(projectId: string): readonly CommittedDraft[] {
+        return this.#commitStore.latestByRun(projectId);
+    }
+
+    projectIdOf(reference: string): Promise<WritingOutcome<string>> {
+        return this.#resolveProjectId(reference);
+    }
+
+    /** 有一稿写进了正文；给的是作品 id。 */
+    onCommitted(listener: (project: string) => void): () => void {
+        this.#commitListeners.add(listener);
+        return () => this.#commitListeners.delete(listener);
+    }
+
+    #recordCommit(receipt: DraftCommittedReceipt, nowMs: number): void {
+        this.#commitStore.save(receipt, nowMs);
+        for (const listener of this.#commitListeners) listener(receipt.project);
     }
 
     async start(input: StartWritingInput): Promise<WritingOutcome<FlowRunSummary>> {
@@ -386,7 +409,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                 historyGroupId: null,
                 committedAt: new Date(nowMs).toISOString(),
             };
-            this.#commitStore.save(receipt, nowMs);
+            this.#recordCommit(receipt, nowMs);
             return okWriting(receipt);
         }
 
@@ -446,7 +469,7 @@ export class WritingPipelineCore implements WritingPipelineService {
             historyGroupId: written.groupId,
             committedAt: new Date(nowMs).toISOString(),
         };
-        this.#commitStore.save(receipt, nowMs);
+        this.#recordCommit(receipt, nowMs);
         return okWriting(receipt);
     }
 
@@ -1210,6 +1233,8 @@ export class WritingPipelineCore implements WritingPipelineService {
                         // 修补后先过确定性硬门：硬门失败立即自动回滚至上一合规快照！
                         if (!candidateSnapshot.gate.hardPassed) {
                             await commitRound(flow, candidateHandle.snapshotId, null, true, false);
+                            // 留下的上一稿还带着这轮没修成的硬伤：标成要作者过目，不冒充审过了。
+                            await commitRound(flow, currentSnapshot.snapshotId, verdict, false, true);
                             return {snapshot: candidateHandle, report: verdict, converged: false, regressed: true};
                         }
 
@@ -1233,6 +1258,7 @@ export class WritingPipelineCore implements WritingPipelineService {
 
                         if (regressed) {
                             await commitRound(flow, candidateHandle.snapshotId, postVerdict, true, false);
+                            await commitRound(flow, currentSnapshot.snapshotId, verdict, false, true);
                             return {snapshot: candidateHandle, report: postVerdict, converged: false, regressed: true};
                         }
 

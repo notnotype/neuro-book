@@ -5,7 +5,7 @@
  */
 
 import {execFile, spawn} from "node:child_process";
-import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {access, chmod, mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {promisify} from "node:util";
 
@@ -179,6 +179,54 @@ test("写完再审修：运行图画出循环，候选稿对照上一稿，留�
     await ask.getByRole("button", {name: "换成这一稿"}).click();
     await expect.poll(disk).toContain(FIXED);
     expect(await disk()).not.toContain("作者自己加的一句");
+});
+
+test("选定了却没写进磁盘：刷新后胶囊与“采用”还在，接着写进同一稿；这一章改名以后采用被拒绝，旧路径上不新建", async ({page}) => {
+    await openChapter(page);
+    const draft = async (outline: string): Promise<void> => {
+        await control("/scriptFor", {text: outline, replies: [V0]});
+        await start(page, outline, "直出初稿");
+        await expect(capsule(page)).toHaveAttribute("data-state", "completed");
+        await capsule(page).locator("[data-writing-view]").click();
+        await expect(run(page).locator("[data-writing-draft]")).toContainText("你留着交电费");
+    };
+    const adopt = run(page).locator("[data-writing-adopt]");
+    const failure = run(page).locator("[data-writing-failure]");
+    const folder = join(book, "manuscripts.binder");
+    await draft("星瑕把卡推回去，四");
+    const before = await disk();
+    // 目录只读：服务端的写入真的失败，选定已经落库。
+    await chmod(folder, 0o555);
+    try {
+        await adopt.click();
+        await expect(failure).toBeVisible();
+    } finally {
+        await chmod(folder, 0o755);
+    }
+    expect(await disk()).toBe(before);
+
+    await openChapter(page);
+    await expect(capsule(page)).toBeVisible();
+    await capsule(page).locator("[data-writing-view]").click();
+    await expect(adopt).toHaveText("采用当前稿");
+    await adopt.click();
+    // 重载后已经不知道开写时正文是什么样：先问。
+    await page.getByRole("alertdialog").getByRole("button", {name: "换成这一稿"}).click();
+    await expect.poll(disk).toContain("你留着交电费");
+    await expect(adopt).toHaveText("已采用");
+    await expect(capsule(page)).toHaveCount(0);
+
+    await draft("星瑕把卡推回去，五");
+    const renamed = join(folder, "00002-改过的名字.md");
+    await rename(join(book, CHAPTER), renamed);
+    try {
+        await adopt.click();
+        await expect(failure).toContainText("已经改名或删掉");
+        await expect(adopt).toHaveText("采用当前稿");
+        expect(await access(join(book, CHAPTER)).then(() => "在", () => "不在")).toBe("不在");
+    } finally {
+        await rename(renamed, join(book, CHAPTER));
+    }
 });
 
 test("对话里启动的工作流只留两行卡片，点开是同一张运行图", async ({page}) => {

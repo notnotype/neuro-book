@@ -86,6 +86,26 @@ describe("动作", () => {
         expect(wrapper.get("[data-writing-adopt]").attributes("disabled")).toBeDefined();
     });
 
+    it("重载后：选定了却没写进正文的一稿仍写“采用”，点一下接着写", async () => {
+        const {session, handle, log} = scene({lockedOnly: true});
+        const wrapper = await show(DraftActions, {session, handle});
+        const adopt = wrapper.get("[data-writing-adopt]");
+        expect(adopt.text()).toBe("采用当前稿");
+        expect(adopt.attributes("disabled")).toBeUndefined();
+        await adopt.trigger("click");
+        await flushPromises();
+        expect(log).toEqual(["select", "commit", "adopted"]);
+        expect(adopt.text()).toBe("已采用");
+    });
+
+    it("还在审修时，采用按钮写明是哪一稿、采用后不再审修", async () => {
+        const {session, handle} = scene({state: "running", versions: ["v0", "v1"]});
+        const wrapper = await show(DraftActions, {session, handle});
+        expect(wrapper.get("[data-writing-adopt]").text()).toBe("采用第 1 稿，不再审修");
+        await wrapper.get("[data-writing-restore]").trigger("click");
+        expect(wrapper.get("[data-writing-adopt]").text()).toBe("采用初稿，不再审修");
+    });
+
     it("正文在写稿期间改过：先问；点了确认才写", async () => {
         const {session, handle, log} = scene({changed: true});
         const wrapper = await show(DraftActions, {session, handle});
@@ -114,6 +134,14 @@ describe("稿面上缘的胶囊", () => {
         expect(ready.text()).toContain("稿子写好了");
         await ready.get("[data-writing-dismiss]").trigger("click");
         await vi.waitFor(() => expect(ready.find("[data-writing-capsule]").exists()).toBe(false));
+    });
+
+    it("还没有稿子时停止写“停下”，有了写“停在这一稿”；要作者过目的写出来", async () => {
+        const stopText = async (versions: SampleOptions["versions"]): Promise<string> => (await show(DraftCapsule, {session: scene({state: "running", versions}).session, address: CHAPTER.address})).get("[data-workflow-stop]").text();
+        expect(await stopText([])).toBe("停下");
+        expect(await stopText(["v0"])).toBe("停在这一稿");
+        const review = await show(DraftCapsule, {session: scene({needsReview: true}).session, address: CHAPTER.address});
+        expect(review.text()).toContain("写好了，要你过目");
     });
 
     it("别的章、没有打开文件时不画", async () => {
@@ -150,6 +178,26 @@ describe("“写这一章”窗口", () => {
         await flushPromises();
         expect(log).toContain("start");
         expect(session.dialog.value).toBeNull();
+    });
+
+    it("一章没能开始时窗口已经切到别的章：原因不写到别人那里，换回来才写", async () => {
+        const {session} = scene({versions: [], startFails: "no-model"});
+        await show(StartDraftDialog, {session, source: null});
+        const other = {address: "project://manuscripts.binder/013-上船.md", chapterId: "013", path: "manuscripts.binder/013-上船.md"};
+        session.dialog.value = {target: CHAPTER, name: "渡口"};
+        await flushPromises();
+        const outline = body("[data-writing-start] textarea") as HTMLTextAreaElement;
+        outline.value = "船家不肯渡";
+        outline.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "开始写")!.click();
+        session.dialog.value = {target: other, name: "上船"};
+        await flushPromises();
+        expect(session.dialog.value.target.address).toBe(other.address);
+        expect(body("[data-writing-start]").textContent).not.toContain("还没有能用的模型");
+        session.dialog.value = {target: CHAPTER, name: "渡口"};
+        await flushPromises();
+        expect(body("[data-writing-start]").textContent).toContain("还没有能用的模型");
     });
 
     it("写到一半去给另一章开窗口，换回来大纲还在；关掉就不留", async () => {

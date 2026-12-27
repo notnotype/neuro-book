@@ -20,10 +20,17 @@ const shown = computed(() => draft.value.shown.value);
 const summary = computed(() => props.handle.summary.value);
 const running = computed(() => summary.value?.state === "running" || summary.value?.state === "waiting");
 const first = computed(() => draft.value.first.value);
-/** 选定只能选一次；已经写进正文的那一稿不再重复写。选定了却没写成的还能再试。 */
+/** 选定只能选一次；已经写进正文的那一稿不再重复写。选定了却没写成的还能再试，提交记录没读到之前先不给点。 */
 const locked = computed(() => summary.value?.selectedSnapshotId ?? null);
-const settled = computed(() => locked.value !== null && !draft.value.unsettled.value);
-const canAdopt = computed(() => shown.value !== null && usable(shown.value) && !settled.value && (locked.value === null || locked.value === shown.value.snapshotId));
+const settled = computed(() => draft.value.settled.value === true);
+const canAdopt = computed(() => shown.value !== null && usable(shown.value) && draft.value.settled.value === false && (locked.value === null || locked.value === shown.value.snapshotId));
+/** 还在审修时采用等于让后台停下，按钮上写明是哪一稿、之后会怎样。 */
+const adoptLabel = computed(() => {
+    if (settled.value) return text("actions.adopted");
+    const current = shown.value;
+    if (!running.value || current === null) return text("actions.adopt");
+    return current.snapshotId === first.value?.snapshotId ? text("actions.adoptFirstNow") : text("actions.adoptRoundNow", {round: current.round});
+});
 </script>
 
 <template>
@@ -31,7 +38,7 @@ const canAdopt = computed(() => shown.value !== null && usable(shown.value) && !
         <p v-if="draft.failure.value !== null" class="draft-actions__failure" role="alert" data-writing-failure>{{ port.t(draft.failure.value) }}</p>
         <Button v-if="first !== null && first.snapshotId !== shown.snapshotId && usable(first) && !settled" size="sm" variant="ghost" :disabled="draft.busy.value !== null" data-writing-restore @click="draft.show(first.snapshotId)">{{ text("actions.restoreFirst") }}</Button>
         <Button size="sm" :disabled="running || !usable(shown) || draft.busy.value === 'adopt'" :loading="draft.busy.value === 'refine'" data-writing-refine @click="draft.refine()">{{ text("actions.refine") }}</Button>
-        <Button size="sm" variant="primary" :disabled="!canAdopt || draft.busy.value === 'refine'" :loading="draft.busy.value === 'adopt'" data-writing-adopt @click="draft.adopt()">{{ text(settled ? "actions.adopted" : "actions.adopt") }}</Button>
+        <Button size="sm" variant="primary" :disabled="!canAdopt || draft.busy.value === 'refine'" :loading="draft.busy.value === 'adopt'" data-writing-adopt @click="draft.adopt()">{{ adoptLabel }}</Button>
         <AlertDialog
             :open="draft.confirming.value"
             tone="neutral"
