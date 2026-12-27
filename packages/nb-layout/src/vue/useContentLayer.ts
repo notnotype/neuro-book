@@ -25,10 +25,12 @@ export function liftedRectStyle(rect: GridRect): Record<string, string> {
 }
 
 /**
- * 停放内容的样式。只写 `visibility: hidden` 不够：它会被后代的 `visibility: visible` 盖掉（按分页显隐的页面常这么写），画布与工具栏就透到盖在上面的
- * 内容后面。`opacity: 0` 对整棵子树生效，后代盖不掉；命中另由 `inert` 挡。两样都不动尺寸，停放的内容照旧保持布局与滚动位置。
+ * 停放内容的样式。`content-visibility: hidden` 让浏览器跳过子树的样式计算、排版与绘制：停放的内容常比显示着的多（切过的场景、没选中的标签），
+ * 整页级的样式重算（换主题、壳上的自定义属性变化）不再为它们付钱。它不卸载、不丢滚动位置与编辑器状态；量到停放里的元素时浏览器照样按需排版。
+ * `visibility: hidden` 与 `opacity: 0` 仍要写：只有 `visibility` 会被后代的 `visibility: visible` 盖掉（按分页显隐的页面常这么写），
+ * 画布与工具栏就透到盖在上面的内容后面；`content-visibility` 不支持时也靠它们。命中另由 `inert` 挡。三样都不动尺寸。
  */
-export const PARKED_STYLE: Readonly<Record<string, string>> = {visibility: "hidden", opacity: "0"};
+export const PARKED_STYLE: Readonly<Record<string, string>> = {visibility: "hidden", opacity: "0", contentVisibility: "hidden"};
 
 /**
  * 过渡中外框露出、盖住保持尺寸的内层时（`keptSizeStarts` 的叶），外框按宿主画的卡片裁：露出来的一截始终是一张完整的卡片，不动的那边也留着缝、

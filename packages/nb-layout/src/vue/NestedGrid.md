@@ -26,7 +26,7 @@
 
 ### 内容的停放与 content-parked
 
-内容层的项在下面这些情况下停放（`visibility: hidden`、`opacity: 0` 加 `inert`，不卸载，实例与状态都留着；宿主内容自己写 `visibility: visible` 也不会露出来）：
+内容层的项在下面这些情况下停放（`visibility: hidden`、`opacity: 0`、`content-visibility: hidden` 加 `inert`，不卸载，实例、滚动位置与状态都留着；宿主内容自己写 `visibility: visible` 也不会露出来，浏览器也不再为停放的子树算样式、排版与绘制）：
 
 - 宿主把它的 `active` 改成 `false`（例如切到同一编组的另一个标签）；
 - 它的 `leaf` 既不在树里、也不在 `floats` 里；

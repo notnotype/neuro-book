@@ -1604,6 +1604,8 @@ describe("NestedGrid 内容层", () => {
             expect(element.style.visibility).toBe("hidden");
             // 后代自己写 visibility: visible 能盖过继承来的 hidden，透明度盖不过。
             expect(element.style.opacity).toBe("0");
+            // 停放的子树整棵不参与样式、排版与绘制。
+            expect(element.style.contentVisibility).toBe("hidden");
             expect(element.hasAttribute("inert")).toBe(true);
             expect(wrapper.find(`[data-inside='${key}']`).exists()).toBe(true);
         }

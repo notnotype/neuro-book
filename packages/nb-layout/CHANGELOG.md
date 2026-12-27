@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 改动
+
+- `NestedGrid` 停放的内容加上 `content-visibility: hidden`：停放的子树不再参与样式计算、排版与绘制，切换场景、标签与换主题时的开销不随停放内容增长；实例与滚动位置照旧保留。停放期间用 `checkVisibility()` 量里面的元素会得到 false。
+
 ### 修复
 
 - `NestedGrid` 停放的内容现在连 `opacity` 一起归零：内容里的后代自己写 `visibility: visible` 时，不再从别的内容底下透出来。
