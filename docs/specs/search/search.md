@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: search.book
 owners:
   - nbook.search
@@ -53,7 +53,8 @@ owners:
     - `nbook.search.open`：参数 `{query?: string, replace?: boolean, domain?: string}`，默认键位 `Mod+Shift+F`，`when: nbook.search/projectBound`，`effect: "read"`。
     - `nbook.search.open-replace`：参数 `{query?: string}`，无默认全局键位（不占用 `Mod+Shift+H`），`when: nbook.search/projectBound`，`effect: "read"`。
     - `nbook.search.next-hit` / `nbook.search.previous-hit`：参数 `{}`，`when: nbook.search/projectBound` 且 `nbook.search/hasSession`，`effect: "read"`。
-  - 编辑器页面 `nbook.search.page`（向 `editor.pages` 贡献，Phase 2 交付完整视图组件）：支持在编辑组或侧边组（`group: "side"`）常驻对照。
+  - 编辑器页面 `nbook.search.page`（向 `editor.pages` 贡献，挂载 `SearchPage`）：支持经「在侧边展开对照页」在编辑组或侧边组（`group: "side"`）常驻对照，与居中双栏光学大浮窗 `SearchDialog`（向 `workbench.overlays` 贡献）共用同一会话控制器。
+  - 工作台入口：向标题栏“编辑”菜单（`3_search` 节）贡献「在全书中查找」「在全书中替换」，向“章节”视图标题栏（`nbook.canon.chapters`）贡献行内查找按钮（写作景与 IDE 均可见），向 IDE 标题栏右侧条目区贡献「全书查找」入口，同时支持全局快捷键 `Mod+Shift+F` 与命令面板唤起。
 - **传输尺寸前置约束**：所有远程方法的编码后请求与回包字节（`encodedBytes`）不超过业务预算 `384 KiB`（硬上限低于 RPC 单帧 `1 MiB`）。
 
 ## 输出与可观察行为
@@ -117,6 +118,14 @@ owners:
     - 默认（`skipConflicts` 未开启）遇任一章同段/相邻行后续手改冲突时返回 `status: "blocked"` 与冲突文件清单、零写入；作者显式指定 `skipConflicts: true` 时，跳过冲突/缺失章节（保留磁盘现状与未撤回账本状态），将无冲突的其余章节撤回并返回 `status: "partial"`。
 19. **编辑器命中定位与无框 `F3`/`Esc` 接力**：通过 `searchClientKey.openTarget` 打开文档目标时，向 `nbook.editor.open` 传入 `mode: "permanent"` 与结构化 `revealHit: {rawStart, rawEnd, matchedText, matchCase}`（其中 `matchedText` 为本次命中的实际可见字面文本，不传正则原串）；源码编辑器选中对应行列区间并居中滚动，富文本编辑器映射至对应块内选区、滚至视口 `35%` 处并点亮 `MarkdownFind` 命中装饰而不弹出右上角查找框，此时在正文中按 `F3` / `Shift+F3` 可继续步进章内同类命中、按 `Escape` 清除查找装饰（[`workbench.editor`](../workbench/editor.md) 输出 81、82）。
 
+20. **居中双栏光学大浮窗与侧边分屏对照页（Phase 2 界面）**：
+    - `Mod+Shift+F`（或命令面板、编辑菜单、写作景/IDE 章节视图标题栏、IDE 标题栏入口）打开居中双栏单层光学毛玻璃大浮窗 `SearchDialog`（内层全部使用纯不透明纸墨色阶，严禁嵌套模糊、左边框装饰色条、Tab 彩色上边框与中文斜体），关闭重开完整保留会话原位记忆；
+    - 顶部提供三域分段切换、直接平铺的一键引号分段控件（`全部正文 | 仅引号内（台词） | 仅引号外（叙述）`）、分卷限定与渐进式「精确条件」下拉菜单；
+    - 全书阅读序热力谱按 `binder.xml` 分卷展示纯整数提及密度柱、右上角自动诊断连续断档提醒（并以浅斜纹标示断档区与无文件空章），点击热力柱经 `jumpToChapterId` 直跳目标章；
+    - 命中设定条目时左栏置顶设定实体智能卡及带勾选标记、各自命中计数与可选马甲/称呼语境标注的别名联动芯片；右栏以书籍稿面排版（`--font-display`、`34em` 版心）展示含章名与字数/段数的前后三段语境及「跳入正文」；
+    - 安全替换态支持全书/卷/章/单处三级豁免勾选、行内红绿校勘 Diff（兼备删除线与下划线）、命中设定名时温和提醒并直达设定卡（绝不越权代写世界日志）、`nb-canon` 讲述影响预检清点与替换完成后的整批按组撤回（遇同段手改冲突提供跳过冲突章部分撤回）；
+    - 点击「在侧边展开对照页」收起浮窗并在 `nb-layout` 侧边组打开共享同一会话状态的独立检索页 `SearchPage`；`≤ 720px`（含 `600px` 与 `390px`）窄屏自动收折为「单栏列表 ⇄ 单栏三段语境详情（带返回按钮）」。
+
 ## 状态与转换
 
 | 对象 | 状态 | 触发 | 下一状态 |
@@ -171,9 +180,23 @@ owners:
    - Given 某章含 3 段相同原句“苏清寒拔剑”，世界讲述绑定 `nth: 2`，替换只改掉第 1 段该句；When `prepareReplace` 预检；Then 准确检出该讲述发生 `misbound`（漂移到原第 3 段）并列给作者；
    - Given 28 章替换落盘后，作者在第 1 章远隔数行处新写一段文字、在第 2 章同一行（或相邻行）追加手改；When 默认撤回该组；Then 返回 `blocked` 且 28 章均未改动；When 以 `skipConflicts: true` 撤回；Then 返回 `partial`，其余 27 章全部撤回（第 1 章远隔行新写文字完好保留）且第 2 章保留手改与未撤回账本状态；另对 `1,050` 章单组改动执行按 `groups` 撤回，一次成功不受 `1,000` 条 id 数组上限阻断。
 5. **编辑器结构化命中定位与无框 `F3`/`Esc` 步进**：Given 通过检索结果打开某 Markdown 章节并携带 `reveal: {kind: "hit", ...}`；When 控件就绪；Then 选区精准落在该命中处并点亮查找装饰而不弹出右上角查找条；在正文按 `F3` / `Shift+F3` 顺滑跳至下一处/上一处，按 `Escape` 清除查找装饰。
+6. **Phase 2 真机双栏浮窗、侧边分屏与安全替换撤回闭环**：Given 含多卷章节、连续断档、空章、设定别名与正文讲述的真实作品；When 在真实 Chrome 按 `Ctrl+Shift+F` 执行三域快查、切换平铺引号分段过滤、点击热力柱直跳目标章、勾选别名芯片、展开安全替换豁免单章并核对讲述影响预检、执行写入与一键按组撤回、关闭重开验证会话记忆并点击「在侧边展开对照页」；Then 磁盘落盘与撤回准确无误，设定日志零越权写入，侧边分屏页保留同一会话，亮暗双主题与 `600px` 窄屏均零控制台报错、零横向溢出。
 
-Smoke：运行 `packages/neuro-book` 的 `plugins/search/` 套件（含 1,000 章 300 万字基准测试、28 章替换与撤回故障矩阵）及编辑器/历史回归测试。
+Smoke：运行 `packages/neuro-book` 的 `plugins/search/` 合同与组件测试（含 1,000 章 300 万字基准测试、28 章替换与撤回故障矩阵、`SearchPanel.dom.test.ts`）、Lab 场景登记检查与 `e2e/search-book.e2e.ts`。
+
+## 实现合同
+
+- 公开入口：`nbook/plugins/search/shared/contracts`（`SEARCH_PROVIDERS_POINT`、`ON_SEARCH_PROVIDERS`、`SEARCH_OPEN_COMMAND`、`SEARCH_REPLACE_COMMAND`、`SEARCH_OPEN_PAGE_COMMAND`、`SEARCH_PAGE_ID`、`searchProjectContract`、`searchClientServiceKey`、`searchStateKey`）。
+- owner 与依赖方向：owner 为 `nbook.search`；服务端只读 `nbook/shared/projects`、`nbook/plugins/workspace/shared/contracts`、`nbook/plugins/history/shared/contracts` 与 `nbook/plugins/canon/shared/contracts`，浏览器端经 `searchClientServiceKey` 与命令、工作台、编辑器服务协作，不跨插件导入内部实现。
+- 内部不变量：
+  1. 正文索引按 `manuscripts.binder/binder.xml` 权威顺序分片扫描，仅在可见散文跨度内匹配且双射折叠回原始偏移，frontmatter 与链接/图片地址绝不参与匹配或替换。
+  2. 每客户端脏稿覆盖与替换计划均按 `clientId` 隔离并设有界上限，客户端释放时主动清理，且不向作品目录或 `.nbook/` 写入任何索引文件。
+  3. `executeReplace` 始终先完成编辑器三遍脏稿结算并全量基线预检，所有正文写入均经 `WorkspaceFiles.group` 的条件写进入同一 `nbook.history` 操作分组，绝不修改 `.nbook/**` 或世界引擎日志。
+  4. 搜索居中大浮窗与侧边对照页共享同一 `SearchController` 会话状态，命中设定名时只提供前往设定卡的提示与直达动作，绝不代写跨日志改名。
 
 ## 证据
 
-- 批准依据：[NeuroBook 全书智能查找与替换系统](../../proposals/book-search-and-replace.md)（2026-12-26 `accepted`）
+- 批准依据：[NeuroBook 全书智能查找与替换系统](../../proposals/book-search-and-replace.md)
+- 实现入口：[`packages/neuro-book/src/plugins/search/plugin.ts`](../../../packages/neuro-book/src/plugins/search/plugin.ts)、[`packages/neuro-book/src/plugins/search/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/search/backend/plugin.ts)、[`packages/neuro-book/src/plugins/search/web/plugin.ts`](../../../packages/neuro-book/src/plugins/search/web/plugin.ts)
+- 合同测试：[`packages/neuro-book/src/plugins/search/prose-and-matching.test.ts`](../../../packages/neuro-book/src/plugins/search/prose-and-matching.test.ts)、[`packages/neuro-book/src/plugins/search/search-service.test.ts`](../../../packages/neuro-book/src/plugins/search/search-service.test.ts)、[`packages/neuro-book/src/plugins/search/replace-and-revert.test.ts`](../../../packages/neuro-book/src/plugins/search/replace-and-revert.test.ts)、[`packages/neuro-book/src/plugins/search/search-benchmark.test.ts`](../../../packages/neuro-book/src/plugins/search/search-benchmark.test.ts)、[`packages/neuro-book/src/plugins/search/locales.test.ts`](../../../packages/neuro-book/src/plugins/search/locales.test.ts)、[`packages/neuro-book/src/plugins/search/web/components/SearchPanel.dom.test.ts`](../../../packages/neuro-book/src/plugins/search/web/components/SearchPanel.dom.test.ts)
+- Smoke：[`packages/neuro-book/e2e/search-book.e2e.ts`](../../../packages/neuro-book/e2e/search-book.e2e.ts)

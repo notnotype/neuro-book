@@ -54,11 +54,11 @@ owners:
       | 组 | 条目（命令与固定参数） | 贡献方 |
       |---|---|---|
       | 文件 | 打开项目（`nbook.project.open`）、回到书架（`nbook.project.back-to-shelf`）、导出作品…（`nbook.export.book`）｜保存、全部保存、还原为磁盘版本（`nbook.editor.save`、`save-all`、`revert`）｜关闭编辑器、关闭其它编辑器（`nbook.editor.close`、`close-others`） | 作品、导出、编辑器 |
-      | 编辑 | 撤销、重做（`nbook.edit.undo`、`redo`）｜查找、替换（`nbook.edit.find`、`replace`） | 编辑器 |
+      | 编辑 | 撤销、重做（`nbook.edit.undo`、`redo`）｜查找、替换（`nbook.edit.find`、`replace`）｜在全书中查找、在全书中替换（`nbook.search.open`、`open-replace`） | 编辑器、搜索 |
       | 视图 | 命令面板（`nbook.quick-open.open-commands`）｜侧栏、右栏、活动栏、面板（`nbook.view.set-part-hidden {part}`，勾选）、最大化面板（`toggle-panel-maximized`）｜向右拆分、向下拆分、用其它编辑器重新打开（`nbook.editor.split-right`、`split-down`、`reopen-with`）、显示编辑器工具栏（`nbook.view.toggle-editor-toolbar`，勾选）｜切换主题、明暗、界面语言（`nbook.settings.switch-theme`、`switch-appearance`、`switch-locale`）｜重新载入（`nbook.app.reload`） | 工作台、编辑器、设置 |
       | 帮助 | 欢迎（`nbook.help.welcome`）、文档（`nbook.help.documentation`）、发送反馈…（`nbook.feedback.open`，planned，[`feedback.messages`](../feedback/messages.md)） | 作品、工作台、反馈（planned） |
 
-    - 节名：文件 `1_open`、`2_save`、`3_close`；编辑 `1_undo`、`2_find`；视图 `1_palette`、`2_layout`、`3_editor`、`4_appearance`、`5_reload`；帮助 `1_help`（上表里以“｜”分开的就是这些节）。别的插件的条目写同样的节名就排进同一节，写别的名字就按名字另起一节。
+    - 节名：文件 `1_open`、`2_save`、`3_close`；编辑 `1_undo`、`2_find`、`3_search`；视图 `1_palette`、`2_layout`、`3_editor`、`4_appearance`、`5_reload`；帮助 `1_help`（上表里以“｜”分开的就是这些节）。别的插件的条目写同样的节名就排进同一节，写别的名字就按名字另起一节。
     - 旧桌面菜单的 15 个 id 的去向见 [workbench.commands](../workbench/commands.md) 的“兼容与安全”。
 30. **逐级让位**：按标题栏容器的实测宽度（不是窗口宽度）与各部件此刻的实测宽度，放不下就收下一项，不写死宽度边界，语言、项目名长短不同时切换点跟着变：
     - 依次是：横排标志换成单独的图形标志；菜单栏收成 ≡ 图标按钮，点开是“文件、编辑、视图、帮助”四行，悬停或方向键展开各自的子菜单；收起搜索里的快捷键提示；布局按钮收进 ≡ 的“视图”组（视图组本来就有对应的勾选项）；项目切换只留书本图标（悬停与读屏仍是全名）。
