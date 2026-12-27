@@ -340,7 +340,7 @@ adrs: []
 为避免 Agent 临时多步编排继续割裂在瞬态 `eval` 与对话手搓 `agent_spawn` 之间，同时根绝旧版同进程 `new Function` 的安全与崩溃风险，正式冻结 Phase 2.5 `workflow_orchestrate` 的执行契约如下：
 
 1. **工具入口与参数边界**：
-   - 工具 ID：`nbook.workflow.orchestrate`（`providerName: "workflow_orchestrate"`，`effect: "write"`，`book: true`，不开放无审批自动放行）。
+   - 工具 ID：`nbook.workflow.orchestrate`（`providerName: "workflow_orchestrate"`，`effect: "exec"`，与 `nbook.agent.eval` / `nbook.agent.shell` 一致，确保在 `approvalMode: "allow-writes"` 下仍强制进入用户审批门；`book: true`，不开放无审批自动放行）。
    - 输入形状：
      ```ts
      interface WorkflowOrchestrateInput {
@@ -371,6 +371,6 @@ adrs: []
      - `wf.all(branches)`、`wf.map(items, fn, { concurrency?, label?, actorTag? })`、`wf.loop({ id, label, maxRounds, hardCap?, loopKind? }, fn)`、`wf.ask(spec)`、`wf.snapshot(artifact)`。
    - **零手工埋点成图**：脚本无需任何手写绘图指令，上述 `wf.*` 调用自动由 `nbook.workflow` 宿主实时投影为标准 `WorkflowGraphSnapshot`（含 `fork / join / loop_back` 边、`BatchGroup` 叠卡节点、真实 `round` 与节点 I/O 检视详情），与确定性复用流共用 100% 同一套活态图视图。
 3. **不可逾越的安全与信任红线**：
-   - **每次强制审批**：`workflow_orchestrate` 每次调用一律进入用户审批门（绝不支持 `agentAccess: "allowed"` 免审），审批卡固定展示 `title`、`summary`、`declaredTools` / `declaredProfiles`、有效调用次数上限与脚本文本预览。
+   - **每次强制审批**：`workflow_orchestrate` 声明为 `effect: "exec"`，在 `ask` 与 `allow-writes` 审批模式下均强制进入用户审批门（绝不支持 `agentAccess: "allowed"` 免审，仅 `yolo` 或显式用户权限规则遵循统一权限体系，或叠加专门审批闸门），审批卡固定展示 `title`、`summary`、`declaredTools` / `declaredProfiles`、有效调用次数上限与脚本文本预览。
    - **硬顶护栏**：运行默认 `durability: "durable"`，写入 `origin: sessionId`；调用总次数受宿主硬顶夹取（即使脚本请求更大 `maxCalls` 亦强制截断），单次运行受总时长看门狗与 `AbortSignal` 整组进程强杀保护。
    - **严禁越权落盘与代答**：脚本与 `wf.*` 代理永远不提供绕过作者确认的静默正文写盘、代答 `wf.ask` 人工门或自我调高预算上限的接口；需要修改作品文件时必须走 `wf.tool` 正常写审批链或产出候选快照供作者在界面采纳。
