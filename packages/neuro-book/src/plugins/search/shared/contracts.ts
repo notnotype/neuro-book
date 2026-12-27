@@ -248,6 +248,11 @@ export const SearchHitMetaSchema = Type.Union([
             Type.Literal("alias-expansion"),
             Type.Literal("unarranged"),
         ])),
+        quoteKind: Type.Optional(Type.Union([
+            Type.Literal("inside-quotes"),
+            Type.Literal("outside-quotes"),
+            Type.Literal("boundary-or-uncertain"),
+        ])),
     }, {additionalProperties: false}),
     Type.Object({
         kind: Type.Literal("canon-entry"),
@@ -262,6 +267,7 @@ export const SearchHitMetaSchema = Type.Union([
             Type.Literal("field"),
         ]),
         fieldLabel: Type.Optional(Type.String()),
+        summary: Type.Optional(Type.String()),
         aliases: Type.Array(Type.String()),
         appeared: Type.Boolean(),
     }, {additionalProperties: false}),
@@ -328,6 +334,8 @@ export const ChapterDistributionSlotSchema = Type.Object({
     capped: Type.Boolean(),
     missingFile: Type.Boolean(),
     dirty: Type.Boolean(),
+    wordCount: Type.Optional(Type.Integer({minimum: 0})),
+    paragraphCount: Type.Optional(Type.Integer({minimum: 0})),
 }, {additionalProperties: false});
 export type ChapterDistributionSlot = Static<typeof ChapterDistributionSlotSchema>;
 
@@ -346,6 +354,7 @@ export const SearchDistributionSchema = Type.Object({
     countsComplete: Type.Boolean(),
     chapters: Type.Array(ChapterDistributionSlotSchema),
     groups: Type.Array(GroupDistributionSummarySchema),
+    aliasCounts: Type.Optional(Type.Record(Type.String(), Type.Integer({minimum: 0}))),
 }, {additionalProperties: false});
 export type SearchDistribution = Static<typeof SearchDistributionSchema>;
 

@@ -46,7 +46,11 @@ export interface CompiledSearchMatcher {
     countInBlock(
         visibleText: string,
         foldedText: string,
-        options?: {readonly cap?: number; readonly predicate?: (start: number, end: number) => boolean},
+        options?: {
+            readonly cap?: number;
+            readonly predicate?: (start: number, end: number) => boolean;
+            readonly onMatch?: (start: number, end: number) => void;
+        },
     ): {readonly count: number; readonly capped: boolean};
     /** 物化单块内的命中区间。 */
     findInBlock(
@@ -254,6 +258,7 @@ function buildRe2Matcher(
             const subject = useFoldedSubject ? foldedText : visibleText;
             const cap = callOptions?.cap ?? Number.MAX_SAFE_INTEGER;
             const predicate = callOptions?.predicate;
+            const onMatch = callOptions?.onMatch;
             sharedMatcher.resetMatcherInput(subject);
             let count = 0;
             let searchAt = 0;
@@ -261,6 +266,7 @@ function buildRe2Matcher(
                 const start = sharedMatcher.start(0);
                 const end = sharedMatcher.end(0);
                 if ((!wholeWord || isWordBoundaryAt(visibleText, start, end)) && (predicate === undefined || predicate(start, end))) {
+                    onMatch?.(start, end);
                     count += 1;
                     if (count >= cap) return {count: cap, capped: true};
                 }
@@ -316,11 +322,13 @@ function buildLiteralMatcher(foldedNeedle: string, foldOptions: FoldOptions, who
         countInBlock: (visibleText, foldedText, callOptions) => {
             const cap = callOptions?.cap ?? Number.MAX_SAFE_INTEGER;
             const predicate = callOptions?.predicate;
+            const onMatch = callOptions?.onMatch;
             let count = 0;
             let at = foldedText.indexOf(foldedNeedle, 0);
             while (at !== -1) {
                 const end = at + needleLen;
                 if ((!wholeWord || isWordBoundaryAt(visibleText, at, end)) && (predicate === undefined || predicate(at, end))) {
+                    onMatch?.(at, end);
                     count += 1;
                     if (count >= cap) return {count: cap, capped: true};
                 }

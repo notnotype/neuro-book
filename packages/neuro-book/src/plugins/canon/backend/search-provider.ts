@@ -288,6 +288,7 @@ function toCanonSearchHit(
             entryKind,
             matchedField: candidate.matchedField,
             ...(candidate.fieldLabel === undefined ? {} : {fieldLabel: candidate.fieldLabel}),
+            ...(entryView.summary.length > 0 ? {summary: entryView.summary.length <= 180 ? entryView.summary : `${entryView.summary.slice(0, 179)}…`} : {}),
             aliases: [...entryView.aliases],
             appeared: entryView.appeared,
         },

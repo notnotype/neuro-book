@@ -14,7 +14,7 @@ import {join} from "node:path";
 
 import type {BinderNode} from "@notnotype/nb-canon/schema";
 import type {DialectTable} from "@notnotype/nb-markdown-core";
-import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
+import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
 import {
@@ -32,6 +32,7 @@ import type {ProseBlock, ProseDocument} from "nbook/shared/prose-spans";
 
 import {
     CHAPTERS_SEARCH_PROVIDER_ID,
+    classifyHitQuoteMode,
     compileSearchMatcher,
     foldText1To1,
     formatReplaceHitId,
@@ -49,6 +50,7 @@ import type {
     DirtySnapshotItem,
     FoldOptions,
     GroupDistributionSummary,
+    HitQuoteClassification,
     ParagraphQuoteMap,
     SearchDistribution,
     SearchHit,
@@ -84,6 +86,7 @@ export interface CompiledProseUnit {
     readonly rawText: string;
     readonly baselineHash: string | null;
     readonly prose: ProseDocument;
+    wordCount(): number;
     foldedBlocks(options: FoldOptions): ReadonlyArray<string>;
     quoteMaps(): ReadonlyArray<ParagraphQuoteMap>;
 }
@@ -170,11 +173,16 @@ export function createCompiledProseUnit(rawText: string, baselineHash: string | 
     let strictIgnoreCase: ReadonlyArray<string> | null = null;
     let strictMatchCase: ReadonlyArray<string> | null = null;
     let quotes: ReadonlyArray<ParagraphQuoteMap> | null = null;
+    let cachedWordCount: number | null = null;
 
     return {
         rawText,
         baselineHash,
         prose,
+        wordCount: () => {
+            if (cachedWordCount === null) cachedWordCount = countWords(rawText, dialects);
+            return cachedWordCount;
+        },
         foldedBlocks: (options) => {
             if (options.matchCase && options.strictPunctuation) {
                 if (strictMatchCase === null) strictMatchCase = prose.blocks.map((block) => block.visibleText);
@@ -967,6 +975,15 @@ export class ProjectChaptersSearchIndex {
         let hasCappedChapter = false;
         const unitHitCounts = new Array<number>(orderedUnits.length).fill(0);
 
+        // 当启用设定别名扩展时，顺便在 Pass 1 累计各别名的全书命中数，供别名芯片展示精确计数。
+        const aliasTerms = (request.aliasTerms ?? []).filter((term) => term.length > 0);
+        const aliasCounts: Record<string, number> | null = aliasTerms.length > 0
+            ? Object.fromEntries(aliasTerms.map((term) => [term, 0]))
+            : null;
+        const foldedAliasToCanonical = aliasTerms.length > 0
+            ? new Map(aliasTerms.map((term) => [foldText1To1(term, matcher.foldOptions), term] as const))
+            : null;
+
         let sliceStart = performance.now();
         let scannedSinceYield = 0;
 
@@ -983,6 +1000,7 @@ export class ProjectChaptersSearchIndex {
                         countsComplete: false,
                         chapters: chapterSlots,
                         groups: [...groupMap.values()],
+                        ...(aliasCounts === null ? {} : {aliasCounts}),
                     },
                     nextCursor: null,
                     unsettledDocuments: [...unsettledSet],
@@ -1001,6 +1019,8 @@ export class ProjectChaptersSearchIndex {
                     capped: false,
                     missingFile: true,
                     dirty: false,
+                    wordCount: 0,
+                    paragraphCount: 0,
                 });
                 this.#accumulateGroup(groupMap, descriptor.groupPath, 0, false);
                 continue;
@@ -1012,7 +1032,13 @@ export class ProjectChaptersSearchIndex {
             let count = 0;
             let capped = false;
             if (resolved.unit !== null) {
-                const counted = this.#countUnit(resolved.unit, matcher, quoteMode);
+                const counted = this.#countUnit(
+                    resolved.unit,
+                    matcher,
+                    quoteMode,
+                    descriptor.kind === "binder" ? aliasCounts : null,
+                    descriptor.kind === "binder" ? foldedAliasToCanonical : null,
+                );
                 count = counted.count;
                 capped = counted.capped;
             }
@@ -1030,6 +1056,9 @@ export class ProjectChaptersSearchIndex {
                     capped,
                     missingFile: resolved.unit === null,
                     dirty: resolved.dirty,
+                    ...(resolved.unit === null
+                        ? {wordCount: 0, paragraphCount: 0}
+                        : {wordCount: resolved.unit.wordCount(), paragraphCount: resolved.unit.prose.blocks.length}),
                 });
                 this.#accumulateGroup(groupMap, descriptor.groupPath, count, capped);
             } else {
@@ -1051,6 +1080,7 @@ export class ProjectChaptersSearchIndex {
             countsComplete: !signal.aborted,
             chapters: chapterSlots,
             groups: [...groupMap.values()],
+            ...(aliasCounts === null ? {} : {aliasCounts}),
         };
 
         // ==================== Pass 2: 从游标惰性物化当页命中与前 5 条语境 ====================
@@ -1071,7 +1101,7 @@ export class ProjectChaptersSearchIndex {
 
             const blocks = resolved.unit.prose.blocks;
             const foldedBlocks = resolved.unit.foldedBlocks(matcher.foldOptions);
-            const quoteMaps = quoteMode === "all" ? null : resolved.unit.quoteMaps();
+            const quoteMaps = resolved.unit.quoteMaps();
             const firstBlock = uIdx === startUnitIndex ? startBlockIndex : 0;
 
             for (let bIdx = firstBlock; bIdx < blocks.length; bIdx += 1) {
@@ -1080,8 +1110,8 @@ export class ProjectChaptersSearchIndex {
                 const fromOffset = uIdx === startUnitIndex && bIdx === startBlockIndex ? startVisibleOffset : 0;
                 if (fromOffset > block.visibleText.length) continue;
 
-                const quoteMap = quoteMaps === null ? null : quoteMaps[bIdx]!;
-                const predicate = quoteMap === null ? undefined : (s: number, e: number) => matchesQuoteMode(quoteMap, s, e, quoteMode);
+                const quoteMap = quoteMaps[bIdx]!;
+                const predicate = quoteMode === "all" ? undefined : (s: number, e: number) => matchesQuoteMode(quoteMap, s, e, quoteMode);
                 // 多取 1 条用来准确判定本块内是否还有剩余命中（决定 nextCursor）。
                 const remainingSlots = pageLimit - hits.length;
                 const spans = matcher.findInBlock(block.visibleText, folded, {
@@ -1102,6 +1132,7 @@ export class ProjectChaptersSearchIndex {
                         break outer;
                     }
 
+                    const quoteKind = classifyHitQuoteMode(quoteMap, span.start, span.end);
                     const hit = this.#materializeChapterHit({
                         fingerprint,
                         unitIndex: uIdx,
@@ -1114,6 +1145,7 @@ export class ProjectChaptersSearchIndex {
                         dirty: resolved.dirty,
                         forceReadOnly: matcher.forceReadOnly,
                         matchCase: request.matchCase === true,
+                        quoteKind,
                     });
                     hits.push(hit);
 
@@ -1191,6 +1223,8 @@ export class ProjectChaptersSearchIndex {
         unit: CompiledProseUnit,
         matcher: CompiledSearchMatcher,
         quoteMode: SearchQuoteMode,
+        aliasCounts: Record<string, number> | null,
+        foldedAliasToCanonical: ReadonlyMap<string, string> | null,
     ): {readonly count: number; readonly capped: boolean} {
         const blocks = unit.prose.blocks;
         const foldedBlocks = unit.foldedBlocks(matcher.foldOptions);
@@ -1200,9 +1234,19 @@ export class ProjectChaptersSearchIndex {
             const remainingCap = SEARCH_CHAPTER_COUNT_CAP - total;
             const quoteMap = quoteMaps === null ? null : quoteMaps[bIdx]!;
             const predicate = quoteMap === null ? undefined : (s: number, e: number) => matchesQuoteMode(quoteMap, s, e, quoteMode);
-            const blockRes = matcher.countInBlock(blocks[bIdx]!.visibleText, foldedBlocks[bIdx]!, {
+            const foldedBlock = foldedBlocks[bIdx]!;
+            const onMatch = aliasCounts !== null && foldedAliasToCanonical !== null
+                ? (start: number, end: number) => {
+                      const canonical = foldedAliasToCanonical.get(foldedBlock.slice(start, end));
+                      if (canonical !== undefined) {
+                          aliasCounts[canonical] = (aliasCounts[canonical] ?? 0) + 1;
+                      }
+                  }
+                : undefined;
+            const blockRes = matcher.countInBlock(blocks[bIdx]!.visibleText, foldedBlock, {
                 cap: remainingCap,
                 predicate,
+                onMatch,
             });
             total += blockRes.count;
             if (blockRes.capped || total >= SEARCH_CHAPTER_COUNT_CAP) {
@@ -1275,6 +1319,7 @@ export class ProjectChaptersSearchIndex {
         readonly dirty: boolean;
         readonly forceReadOnly: boolean;
         readonly matchCase: boolean;
+        readonly quoteKind: HitQuoteClassification;
     }): SearchHit {
         const {
             fingerprint,
@@ -1288,6 +1333,7 @@ export class ProjectChaptersSearchIndex {
             dirty,
             forceReadOnly,
             matchCase,
+            quoteKind,
         } = input;
         const rawMatchedText = block.visibleText.slice(visibleStart, visibleEnd);
         const matchedText = rawMatchedText.length <= SEARCH_SNIPPET_MAX_CHARS
@@ -1371,6 +1417,7 @@ export class ProjectChaptersSearchIndex {
                 dirty,
                 ...(replaceHitId === undefined ? {} : {replaceHitId}),
                 ...(nonReplaceableReason === undefined ? {} : {nonReplaceableReason}),
+                quoteKind,
             },
         };
     }
