@@ -77,6 +77,18 @@ function seeded(seed: number): () => number {
 
 let seed = 1;
 
+/**
+ * 在应用第一次启动之前，把状态根做成手动时钟的昨天就在用的样子：安装日记 `"older"`。安装日由状态根下文件的真实时刻与应用时钟的
+ * 今天相比得出（client.md“副作用与数据”），应用时钟拨到手动时钟之后的用例不预置它，结果就随跑测试的真实日期变。
+ */
+async function usedBefore(): Promise<void> {
+    const legacy = join(root, "app", "state", "user");
+    await mkdir(legacy, {recursive: true});
+    const yesterday = new Date(clock.now() - DAY);
+    // 创建时刻拨不了：拨的是修改时刻。安装日取每一项创建与修改时刻里较早的那个，所以在记创建时刻的文件系统上同样成立。
+    await utimes(legacy, yesterday, yesterday);
+}
+
 /** 开（或重开）应用；缺省是发行构建、地址指向测试的写入口、告知在更早的运行里看过。 */
 async function open(options: TelemetryWorldOptions = {}): Promise<TelemetryWorld> {
     const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++)}, noticeBeforeStart: NOTICE, ...options});
@@ -328,7 +340,9 @@ function senderCases(zone: Zone): void {
         });
 
         it("本机时钟快了 30 天时发过一份、之后改回：照服务端日发，不等真实日期追上那一天", async () => {
-            // 应用用快 30 天的时钟，写入口仍按真实的时钟记服务端日。
+            // 应用用快 30 天的时钟，写入口仍按真实的时钟记服务端日。装过一阵的应用：刚装就快这么多时 installWeek 会被拒收
+            // （client.md“失败与恢复”的已知限制）。
+            await usedBefore();
             const fast = new ManualClock();
             fast.advance(clock.now() + 30 * DAY);
             const ahead = await telemetryWorld(join(root, "app"), fast, {params: {release: true, origin: ingest.origin, random: seeded(seed++)}, noticeBeforeStart: NOTICE});
@@ -395,11 +409,7 @@ function senderCases(zone: Zone): void {
         });
 
         it("状态根下已有今天以前的目录（升级上来的老用户）：installWeek 报 older", async () => {
-            // 创建时刻拨不了：拨的是修改时刻。安装日取每一项创建与修改时刻里较早的那个，所以在记创建时刻的文件系统上同样成立。
-            const legacy = join(root, "app", "state", "user");
-            await mkdir(legacy, {recursive: true});
-            const yesterday = new Date(clock.now() - DAY);
-            await utimes(legacy, yesterday, yesterday);
+            await usedBefore();
             const world = await open();
             await firstAttempt(world, 1);
             expect(body(0).installWeek).toBe("older");
