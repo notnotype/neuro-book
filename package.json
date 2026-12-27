@@ -14,6 +14,7 @@
     "packages/neuro-book-test-support",
     "packages/nb-history",
     "packages/nb-workflow",
+    "packages/nb-workflow-ui",
     "packages/nb-memory",
     "packages/nb-ui",
     "packages/nb-harness",
