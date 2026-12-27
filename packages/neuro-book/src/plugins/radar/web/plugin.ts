@@ -17,21 +17,24 @@ import {ref} from "vue";
 
 import {agentSessionsContract, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import {bookOpeningHandoffKey} from "nbook/plugins/book-opening/shared/contracts";
-import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
-import {OPEN_PROJECT_COMMAND, projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
+import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {bookshelfKey, PROJECTS_SHELF_ENTRY_POINT, projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {
     notificationsKey,
     WORKBENCH_OVERLAYS_POINT,
+    WORKBENCH_TITLEBAR_MENU_POINT,
     WORKBENCH_VIEWS_POINT,
 } from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {ComponentSlotImplementation} from "nbook/shared/component-slot";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowProjectKey} from "nbook/shared/projects";
 import {defineRecord} from "nbook/shared/storage";
@@ -50,6 +53,7 @@ import {
     radarContract,
 } from "../shared/contracts";
 import {radarText} from "../shared/text";
+import {radarMessages} from "./messages";
 import {
     createBrowserClientAdapter,
     createRadarDashboardController,
@@ -78,6 +82,11 @@ const RADAR_UI_PREFS_RECORD = defineRecord({
     version: 1,
     schema: RadarPrefsRecordSchema,
 });
+
+/** 书架顶栏的扫榜入口（docs/specs/radar/dashboard-ui.md 的“入口”）。 */
+const SHELF_ENTRY_ID = "nbook.radar.shelf-entry";
+/** 作品里的入口放进标题栏菜单的“视图”组：写作场景没有顶栏，作品菜单里能找到。 */
+const MENU_ITEMS = [{id: "nbook.radar.menu.open", declaration: {group: "view", section: "5_market", command: RADAR_OPEN_COMMAND}}] as const;
 
 const DASHBOARD_PAGE_DECLARATION: Written<EditorPageDeclaration, "title"> = {
     icon: "i-lucide-radar",
@@ -143,8 +152,11 @@ export const radarBrowserPlugin: PluginDefinition = {
             {key: storageKey, required: false},
             {key: windowProjectKey, required: false},
             {key: bookOpeningHandoffKey, required: false},
+            {key: bookshelfKey, required: false},
         ],
         contributions: [
+            {capability: PROJECTS_SHELF_ENTRY_POINT, id: SHELF_ENTRY_ID, declaration: {}},
+            ...MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
             {
                 capability: EDITOR_PAGES_POINT,
                 id: RADAR_DASHBOARD_VIEW_ID,
@@ -184,6 +196,7 @@ export const radarBrowserPlugin: PluginDefinition = {
                 resolvedStorage,
                 resolvedProject,
                 resolvedBookOpening,
+                resolvedBookshelf,
             ] = await Promise.all([
                 context.services.resolve(diagnosticsKey),
                 context.services.resolve(commandServiceKey),
@@ -192,6 +205,7 @@ export const radarBrowserPlugin: PluginDefinition = {
                 context.services.resolve(storageKey),
                 context.services.resolve(windowProjectKey),
                 context.services.resolve(bookOpeningHandoffKey),
+                context.services.resolve(bookshelfKey),
             ]);
 
             const diagnostics = resolvedDiag.status === "resolved" ? resolvedDiag.instance : null;
@@ -201,6 +215,11 @@ export const radarBrowserPlugin: PluginDefinition = {
             const storage = resolvedStorage.status === "resolved" ? resolvedStorage.instance : null;
             const boundProject = resolvedProject.status === "resolved" ? resolvedProject.instance.project : null;
             const bookOpeningHandoff = resolvedBookOpening.status === "resolved" ? resolvedBookOpening.instance : null;
+
+            const bookshelf = resolvedBookshelf.status === "resolved" ? resolvedBookshelf.instance : null;
+
+            const locale = (): string => (settings !== null ? displayLocale(settings) : "zh-CN");
+            const message = radarMessages(locale);
 
             const overlayOpen = ref(false);
             let cachedPrefs: RadarUiPreferences = {
@@ -220,18 +239,15 @@ export const radarBrowserPlugin: PluginDefinition = {
             if (storage !== null) {
                 void storage.open(RADAR_UI_PREFS_RECORD).then(async (opened) => {
                     if (!opened.ok) return;
-                    prefsHandle = opened.handle;
                     const snap = await opened.handle.read();
-                    if (snap.status === "ok") {
-                        cachedPrefs = snap.value;
-                        controller.dossierWidthPx.value = snap.value.dossierWidthPx;
-                        controller.dossierCollapsed.value = snap.value.dossierCollapsed;
-                    }
+                    // 读完才放开写盘：读回之前的缺省值写下去会盖掉作者存的列配置。
+                    prefsHandle = opened.handle;
+                    if (snap.status === "ok") controller.applyPreferences(snap.value);
                 }).catch(() => {});
             }
 
             const controller = createRadarDashboardController(createBrowserClientAdapter(client), {
-                getLocale: () => (settings !== null ? displayLocale(settings) : "zh-CN"),
+                getLocale: locale,
                 openSettingsSection: commands === null
                     ? undefined
                     : () => {
@@ -239,6 +255,11 @@ export const radarBrowserPlugin: PluginDefinition = {
                             section: RADAR_SETTINGS_SECTION,
                             layer: "user",
                         });
+                    },
+                openModelSettings: commands === null
+                    ? undefined
+                    : () => {
+                        void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, layer: "user"});
                     },
                 backToShelf: () => {
                     overlayOpen.value = false;
@@ -299,13 +320,17 @@ export const radarBrowserPlugin: PluginDefinition = {
                         ],
                     });
                     if (!res.ok) {
-                        return {ok: false, message: `${res.code}`};
+                        return {ok: false, message: message("dialogs.genesisCreateFailed", {reason: res.code})};
                     }
-                    overlayOpen.value = false;
-                    if (commands !== null) {
-                        void commands.execute(OPEN_PROJECT_COMMAND, {id: res.value.id});
-                    }
-                    return {ok: true, projectId: res.value.id};
+                    const id = res.value.id;
+                    bookshelf?.refresh();
+                    // 不自动打开：整页导航会丢掉看板里还没用完的筛选与对照，由作者决定什么时候过去。
+                    void notifications?.notify({
+                        tone: "success",
+                        message: radarText("dialogs.genesisCreated", {title: input.title}),
+                        ...(bookshelf === null ? {} : {action: {label: radarText("dialogs.genesisOpenCreated"), run: () => bookshelf.open(id)}}),
+                    });
+                    return {ok: true, projectId: id};
                 },
                 syncOpeningDraft: async (input) => {
                     if (bookOpeningHandoff === null) {
@@ -411,6 +436,10 @@ export const radarBrowserPlugin: PluginDefinition = {
                 ),
             };
 
+            const shelfEntryImpl: ComponentSlotImplementation = {
+                load: async () => (await loadHosts()).shelfEntryHost(() => void revealDashboardSurface()),
+            };
+
             const overlayImpl: WorkbenchOverlayImplementation = {
                 load: async () => (await loadHosts()).overlayHost(
                     controller,
@@ -438,6 +467,8 @@ export const radarBrowserPlugin: PluginDefinition = {
             return {
                 services: [provideService(radarBrowserClientKey, client)],
                 contributions: {
+                    [PROJECTS_SHELF_ENTRY_POINT]: {[SHELF_ENTRY_ID]: shelfEntryImpl},
+                    [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(MENU_ITEMS),
                     [EDITOR_PAGES_POINT]: {[RADAR_DASHBOARD_VIEW_ID]: pageImpl},
                     [WORKBENCH_VIEWS_POINT]: {[RADAR_SIDEBAR_VIEW_ID]: sidebarImpl},
                     [WORKBENCH_OVERLAYS_POINT]: {[RADAR_OVERLAY_ID]: overlayImpl},

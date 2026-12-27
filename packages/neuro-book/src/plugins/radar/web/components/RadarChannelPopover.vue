@@ -162,7 +162,7 @@ const boardRows = computed(() => {
             statusTone,
             isAppOnly,
             isChapterCentric,
-            detail: item?.diagnosticDetail ?? skipInfo?.detail ?? null,
+            detail: reasonCode !== null && statusTone !== "ok" ? props.controller.describeError(reasonCode) : null,
         };
     });
 });
@@ -246,6 +246,8 @@ function handleOpenChange(next: boolean): void {
                 {{ t("channel.captchaActiveNote") }}
             </div>
 
+            <p class="text-[length:var(--text-2xs)] leading-relaxed text-[var(--text-muted)]">{{ t("channel.modeHelp") }}</p>
+
             <div class="flex flex-wrap items-center gap-1.5">
                 <Button
                     size="sm"
@@ -265,6 +267,15 @@ function handleOpenChange(next: boolean): void {
                     @click="controller.quickScanAllPlatforms()"
                 >
                     {{ t("channel.quickScanAll") }}
+                </Button>
+                <Button
+                    v-if="controller.collectingBoards.value"
+                    size="sm"
+                    variant="danger-ghost"
+                    :disabled="controller.collectCancelling.value"
+                    @click="controller.cancelCollect()"
+                >
+                    {{ t("collect.cancel") }}
                 </Button>
                 <Button
                     size="sm"

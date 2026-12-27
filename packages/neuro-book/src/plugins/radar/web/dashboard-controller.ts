@@ -65,7 +65,9 @@ import type {
     SlicesUpdatedEvent,
     StatusQueryInput,
 } from "../shared/contracts";
-import {filterCompatibleCapsulesForGenre, selectDefaultVisibleMetricKeys} from "./formatters";
+import {filterCompatibleCapsulesForGenre, resolveBoardDisplayName, selectDefaultVisibleMetricKeys} from "./formatters";
+import {radarMessages} from "./messages";
+import type {RadarTextKey} from "../shared/text";
 
 export type RadarRpcOutcome<T> =
     | {readonly ok: true; readonly value: T}
@@ -126,7 +128,7 @@ export interface RadarRemoteAdapter {
         readonly primaryMetricKey?: string | null;
     }): Promise<RadarRpcOutcome<ManualSnapshotPreviewResponse>>;
     commitManualSnapshot(input: CommitManualSnapshotRpcInput): Promise<RadarRpcOutcome<CommitManualSnapshotRpcOutput>>;
-    collect(input: CollectBoardsInput): Promise<RadarRpcOutcome<RadarRunRecord>>;
+    collect(input: CollectBoardsInput, options?: {readonly signal?: AbortSignal}): Promise<RadarRpcOutcome<RadarRunRecord>>;
     retryFailedRunItems(input: RetryFailedRunItemsInput): Promise<RadarRpcOutcome<RadarRunRecord>>;
     collectChapters(input: CollectChaptersInput, options?: {readonly signal?: AbortSignal}): Promise<RadarRpcOutcome<CollectChaptersOutput>>;
     openDedicatedLoginWindow(input: OpenDedicatedLoginInput): Promise<RadarRpcOutcome<OpenDedicatedLoginOutput>>;
@@ -138,6 +140,7 @@ export interface RadarRemoteAdapter {
     exportStyleLab(input: ExportStyleLabInput): Promise<RadarRpcOutcome<StyleLabManifest>>;
     subscribeSlicesUpdated?(listener: (payload: SlicesUpdatedEvent) => void): () => void;
     subscribeSamplingProgress?(listener: (payload: SamplingProgressEvent) => void): () => void;
+    subscribeCollectProgress?(listener: (payload: {readonly percent: number}) => void): () => void;
 }
 
 function unwrapRemoteResult<T>(res: {readonly ok: true; readonly value: T} | {readonly ok: false; readonly code: string; readonly detail?: unknown}): RadarRpcOutcome<T> {
@@ -201,7 +204,9 @@ export function createBrowserClientAdapter(client: RadarBrowserClient): RadarRem
         configureDirectSchedule: async (input) => unwrapRemoteResult(await client.configureDirectSchedule(input)),
         previewManualSnapshot: async (input) => unwrapRemoteResult(await client.previewManualSnapshot(input)),
         commitManualSnapshot: async (input) => unwrapRemoteResult(await client.commitManualSnapshot(input)),
-        collect: async (input) => unwrapRemoteResult(await client.collect(input)),
+        collect: async (input, options) => unwrapRemoteResult(
+            await client.collect(input, options?.signal ? {signal: options.signal} : undefined),
+        ),
         retryFailedRunItems: async (input) => unwrapRemoteResult(await client.retryFailedRunItems(input)),
         collectChapters: async (input, options) => unwrapRemoteResult(
             await client.collectChapters(input, options?.signal ? {signal: options.signal} : undefined),
@@ -249,6 +254,24 @@ export function createBrowserClientAdapter(client: RadarBrowserClient): RadarRem
                 unsub?.();
             };
         },
+        subscribeCollectProgress: (listener) => {
+            let disposed = false;
+            let unsub: (() => void) | null = null;
+            void client.events.collectProgress.subscribe({}, (payload) => {
+                if (!disposed) listener(payload);
+            }).then((sub) => {
+                if (!sub.ok) return;
+                if (disposed) {
+                    sub.value.release();
+                } else {
+                    unsub = () => sub.value.release();
+                }
+            }).catch(() => {});
+            return () => {
+                disposed = true;
+                unsub?.();
+            };
+        },
     };
 }
 
@@ -261,6 +284,8 @@ export interface RadarUiPreferences {
 export interface RadarHostActions {
     readonly getLocale?: () => string;
     readonly openSettingsSection?: () => void;
+    /** 打开应用的“模型”设置页：深析要用的模型还没配好时给作者的去处。 */
+    readonly openModelSettings?: () => void;
     readonly backToShelf?: () => void;
     readonly copyText?: (text: string) => Promise<boolean>;
     readonly downloadTextFile?: (filename: string, content: string, mime: string) => void;
@@ -283,6 +308,9 @@ export interface RadarHostActions {
     readonly writePreferences?: (prefs: RadarUiPreferences) => void;
 }
 
+/** 会话解析不出模型的失败码（agent 插件的 `web/model-notice.ts` 同一组）：都靠去模型设置页解决。 */
+const MODEL_SETUP_CODES: ReadonlySet<string> = new Set(["no-model", "no-credentials", "unknown-model", "role-unbound"]);
+
 export type WordSegmentKey = "all" | "seedling" | "growing" | "long";
 
 export interface RadarTableFilterState {
@@ -293,6 +321,8 @@ export interface RadarTableFilterState {
     tagsAll: string[];
     tagsExclude: string[];
     onlyWithSampledChapters: boolean;
+    /** 0 为不按更新时间筛。 */
+    updatedWithinDays: 0 | 7 | 14;
     onlyNewEntries: boolean;
     onlyComparable: boolean;
     keyword: string;
@@ -336,6 +366,14 @@ export function createRadarDashboardController(
     };
 
     const locale = computed(() => host.getLocale?.() ?? "zh-CN");
+    const message = radarMessages(() => locale.value);
+
+    /** 远程失败给作者看的一句话；后端的 `message` 是给诊断看的英文原文，不上界面。 */
+    function describeError(code: string): string {
+        const key = `errors.${code}` as RadarTextKey;
+        const text = message(key);
+        return text === key ? message("errors.generic", {code}) : text;
+    }
 
     // 顶栏范围状态
     const selectedPlatform = ref<PlatformId>("fanqie");
@@ -363,6 +401,10 @@ export function createRadarDashboardController(
     const channelPopoverOpen = ref(false);
     const channelStatusReport: ShallowRef<RadarStatusReport | null> = shallowRef(null);
     const collectingBoards = ref(false);
+    /** 本次采集的进度百分比；还没收到进度时为 null。 */
+    const collectPercent = ref<number | null>(null);
+    const collectCancelling = ref(false);
+    let collectAbort: AbortController | null = null;
 
     // 复合筛选与稳定游标栈
     const filter = reactive<RadarTableFilterState>({
@@ -373,6 +415,7 @@ export function createRadarDashboardController(
         tagsAll: [],
         tagsExclude: [],
         onlyWithSampledChapters: false,
+        updatedWithinDays: 0,
         onlyNewEntries: false,
         onlyComparable: false,
         keyword: "",
@@ -402,6 +445,7 @@ export function createRadarDashboardController(
     const compareBenchmarkWorkUid = ref<string | null>(null);
     const dossierLoading = ref(false);
     const dossierData: ShallowRef<WorkDossierResponse | null> = shallowRef(null);
+    const dossierError = ref<string | null>(null);
     const paraLoading = ref(false);
     const paraError = ref<string | null>(null);
     const paraContext: ShallowRef<ChapterParagraphContextResponse | null> = shallowRef(null);
@@ -439,6 +483,9 @@ export function createRadarDashboardController(
     const compareCrossPlatformWarning = ref(false);
     const triptychLoading = ref(false);
     const triptychData: ShallowRef<OpeningTriptychResponse | null> = shallowRef(null);
+    /** 打开对照时锁定的切片：之后主看板换了日期或平台，手记仍写在打开时看到的那一批上。 */
+    let triptychSliceIds: readonly string[] = [];
+    let triptychReqSeq = 0;
 
     // 工具浮窗状态
     const activeDialog = ref<ActiveRadarDialog>(null);
@@ -457,6 +504,27 @@ export function createRadarDashboardController(
     const manualNovelRejected = ref(false);
     const manualError = ref<string | null>(null);
     const manualPreview: ShallowRef<ManualSnapshotPreviewResponse | null> = shallowRef(null);
+
+    let manualReqSeq = 0;
+    // 确认写入的必须是作者看过的那一份：任何字段改动都让预演与在途的请求作废。
+    watch(
+        [
+            () => manualDraft.platform,
+            () => manualDraft.boardId,
+            () => manualDraft.genderChannel,
+            () => manualDraft.snapshotDate,
+            () => manualDraft.coverageKind,
+            () => manualDraft.rawContent,
+        ],
+        () => {
+            ++manualReqSeq;
+            manualPreviewLoading.value = false;
+            manualPreview.value = null;
+            manualNovelRejected.value = false;
+            manualError.value = null;
+        },
+        {flush: "sync"},
+    );
 
     // StyleLab 摘要与按需样例状态（冻结目标范围防跨平台误导出）
     const stylelabScopeWorkUids = ref<string[]>([]);
@@ -532,6 +600,23 @@ export function createRadarDashboardController(
         readonly workTitle: string | null;
     } | null>(null);
     const agentSending = ref(false);
+    const agentSendError = ref<{readonly needsModel: boolean; readonly text: string} | null>(null);
+
+    /** 读回之前作者改过的平台列配置与伴读栏：读回时以这次的改动为准。 */
+    let prefsTouched: {widthPx?: true; collapsed?: true; readonly platforms: Set<string>} = {platforms: new Set()};
+
+    /** 存储读回偏好后由宿主交进来（`plugin.ts` 在此之前不写盘）。 */
+    function applyPreferences(prefs: RadarUiPreferences): void {
+        const local = Object.fromEntries(
+            Object.entries(visibleMetricsMap.value).filter(([platform]) => prefsTouched.platforms.has(platform)),
+        );
+        visibleMetricsMap.value = {...prefs.visibleMetricsByPlatform, ...local};
+        if (!prefsTouched.widthPx) dossierWidthPx.value = prefs.dossierWidthPx;
+        if (!prefsTouched.collapsed) dossierCollapsed.value = prefs.dossierCollapsed;
+        if (prefsTouched.platforms.size > 0 || prefsTouched.widthPx || prefsTouched.collapsed) persistPrefs();
+        prefsTouched = {platforms: new Set()};
+        if (overviewData.value !== null) void reloadWorksPage(true);
+    }
 
     function persistPrefs(): void {
         host.writePreferences?.({
@@ -606,6 +691,14 @@ export function createRadarDashboardController(
         return !plat.active && ov.availableDates.length === 0 && !filter.watchlistOnly;
     });
 
+    /** 这个平台一次都没采过：要给采集入口，不能画成“筛选没有结果”。别的平台有没有数据无关。 */
+    const isPlatformUncollected = computed(() => {
+        const ov = overviewData.value;
+        const plat = currentPlatformInfo.value;
+        if (ov === null || plat === null || !plat.active || filter.watchlistOnly) return false;
+        return plat.snapshotDayCount === 0 && ov.availableDates.length === 0 && ov.sliceContext.sliceIds.length === 0;
+    });
+
     const hasActiveTableFilters = computed(() => (
         filter.watchlistOnly
         || filter.wordSegment !== "all"
@@ -614,6 +707,7 @@ export function createRadarDashboardController(
         || filter.tagsAll.length > 0
         || filter.tagsExclude.length > 0
         || filter.onlyWithSampledChapters
+        || filter.updatedWithinDays !== 0
         || filter.onlyNewEntries
         || filter.onlyComparable
         || filter.keyword.trim() !== ""
@@ -651,6 +745,7 @@ export function createRadarDashboardController(
             ...(bounds.maxWords !== undefined ? {maxWords: bounds.maxWords} : {}),
             ...(filter.serialStatus !== "" ? {serialStatus: filter.serialStatus} : {}),
             ...(filter.onlyWithSampledChapters ? {onlyWithSampledChapters: true} : {}),
+            ...(filter.updatedWithinDays !== 0 ? {updatedWithinDays: filter.updatedWithinDays} : {}),
             ...(filter.onlyNewEntries ? {onlyNewEntries: true} : {}),
             ...(filter.onlyComparable ? {onlyComparable: true} : {}),
             ...(filter.keyword.trim() !== "" ? {keyword: filter.keyword.trim()} : {}),
@@ -743,7 +838,7 @@ export function createRadarDashboardController(
                 await reloadWorksPage(true);
                 return;
             }
-            fatalError.value = res.message;
+            fatalError.value = describeError(res.errorCode);
             return;
         }
 
@@ -791,7 +886,7 @@ export function createRadarDashboardController(
                 sliceExpiredBanner.value = true;
                 return;
             }
-            fatalError.value = res.message;
+            fatalError.value = describeError(res.errorCode);
             return;
         }
 
@@ -846,6 +941,10 @@ export function createRadarDashboardController(
         }
     }) ?? null;
 
+    const unsubscribeCollectProgress = remote.subscribeCollectProgress?.((payload) => {
+        if (collectingBoards.value) collectPercent.value = payload.percent;
+    }) ?? null;
+
     const unsubscribeSamplingProgress = remote.subscribeSamplingProgress?.((payload) => {
         const cur = activeSamplingOp.value;
         if (cur === null) return;
@@ -864,6 +963,8 @@ export function createRadarDashboardController(
     function dispose(): void {
         unsubscribeEvents?.();
         unsubscribeSamplingProgress?.();
+        unsubscribeCollectProgress?.();
+        collectAbort?.abort();
         activeSamplingAbort?.abort();
         activeSamplingAbort = null;
     }
@@ -980,6 +1081,7 @@ export function createRadarDashboardController(
         filter.tagsAll = [];
         filter.tagsExclude = [];
         filter.onlyWithSampledChapters = false;
+        filter.updatedWithinDays = 0;
         filter.onlyNewEntries = false;
         filter.onlyComparable = false;
         filter.keyword = "";
@@ -1006,6 +1108,7 @@ export function createRadarDashboardController(
             ...visibleMetricsMap.value,
             [selectedPlatform.value]: next,
         };
+        prefsTouched.platforms.add(selectedPlatform.value);
         persistPrefs();
         await reloadWorksPage(false);
     }
@@ -1039,7 +1142,7 @@ export function createRadarDashboardController(
             ...(nextStarred && candidateSliceIds.length > 0 ? {candidateSliceIds: [...candidateSliceIds]} : {}),
         });
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         const prevRow = worksPage.value?.rows.find((r) => r.workUid === workUid);
@@ -1099,6 +1202,7 @@ export function createRadarDashboardController(
                 tagsAll: [...filter.tagsAll],
                 tagsExclude: [...filter.tagsExclude],
                 onlyWithSampledChapters: filter.onlyWithSampledChapters,
+                updatedWithinDays: filter.updatedWithinDays,
                 onlyNewEntries: filter.onlyNewEntries,
                 onlyComparable: filter.onlyComparable,
                 keyword: filter.keyword,
@@ -1108,7 +1212,7 @@ export function createRadarDashboardController(
             lastSeenSliceId: overviewData.value?.sliceContext.sliceIds[0] ?? null,
         });
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return false;
         }
         if (overviewData.value !== null) {
@@ -1138,6 +1242,7 @@ export function createRadarDashboardController(
         filter.tagsAll = Array.isArray(c.tagsAll) ? c.tagsAll.filter((x): x is string => typeof x === "string") : [];
         filter.tagsExclude = Array.isArray(c.tagsExclude) ? c.tagsExclude.filter((x): x is string => typeof x === "string") : [];
         filter.onlyWithSampledChapters = Boolean(c.onlyWithSampledChapters);
+        filter.updatedWithinDays = c.updatedWithinDays === 7 || c.updatedWithinDays === 14 ? c.updatedWithinDays : 0;
         filter.onlyNewEntries = Boolean(c.onlyNewEntries);
         filter.onlyComparable = Boolean(c.onlyComparable);
         filter.keyword = typeof c.keyword === "string" ? c.keyword : "";
@@ -1186,7 +1291,7 @@ export function createRadarDashboardController(
             paraError.value = null;
         } else {
             paraContext.value = null;
-            paraError.value = res.message;
+            paraError.value = describeError(res.errorCode);
         }
     }
 
@@ -1206,7 +1311,10 @@ export function createRadarDashboardController(
         paraLoading.value = false;
         paraContext.value = null;
         paraError.value = null;
+        dossierError.value = null;
         if (isSwitchingWork) {
+            // 旧书的案卷不能留在新书的选中状态下：伴读岛里的采样等操作读的是选中项。
+            dossierData.value = null;
             ++samplingPreviewReqSeq;
             samplingPreviewLoading.value = false;
             samplingPreview.value = null;
@@ -1222,6 +1330,7 @@ export function createRadarDashboardController(
         }
         if (dossierCollapsed.value && options?.openDrawerOnMedium !== false) {
             dossierCollapsed.value = false;
+            prefsTouched.collapsed = true;
             persistPrefs();
         }
 
@@ -1242,7 +1351,8 @@ export function createRadarDashboardController(
             if (res.errorCode === "slice-expired") {
                 sliceExpiredBanner.value = true;
             }
-            host.notify?.(res.message, "error");
+            dossierData.value = null;
+            dossierError.value = describeError(res.errorCode);
             return;
         }
 
@@ -1321,12 +1431,14 @@ export function createRadarDashboardController(
 
     function setDossierCollapsed(collapsed: boolean): void {
         dossierCollapsed.value = collapsed;
+        prefsTouched.collapsed = true;
         persistPrefs();
     }
 
     function setDossierWidthPx(widthPx: number): void {
         if (Number.isFinite(widthPx) && widthPx >= 320) {
             dossierWidthPx.value = Math.round(widthPx);
+            prefsTouched.widthPx = true;
             persistPrefs();
         }
     }
@@ -1353,7 +1465,7 @@ export function createRadarDashboardController(
         }
         samplingPreviewLoading.value = false;
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return null;
         }
         samplingPreview.value = res.value;
@@ -1402,7 +1514,7 @@ export function createRadarDashboardController(
                 .map((c) => c.chapterId);
             // 空计划严禁省略 chapterIds 回退默认 1..3 章偷采后续章节！
             if (plannedIds.length === 0) {
-                host.notify?.("当前预演无可采章节，请先登录专用浏览器或调整章节区间", "warning");
+                host.notify?.(message("sampling.nothingPlanned"), "warning");
                 return;
             }
         }
@@ -1446,7 +1558,7 @@ export function createRadarDashboardController(
             return;
         }
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
 
@@ -1514,13 +1626,16 @@ export function createRadarDashboardController(
     async function openTriptychDialog(workUidsOverride?: readonly string[]): Promise<void> {
         const uids = workUidsOverride ?? compareSelection.value.map((r) => r.workUid);
         if (uids.length < 2 || uids.length > 4) return;
+        const seq = ++triptychReqSeq;
         activeDialog.value = "triptych";
         triptychLoading.value = true;
-        const sliceIds = overviewData.value?.sliceContext.sliceIds ?? [];
+        triptychData.value = null;
+        triptychSliceIds = [...(overviewData.value?.sliceContext.sliceIds ?? [])];
         const res = await remote.queryOpeningTriptych({
             workUids: uids,
-            ...(sliceIds.length > 0 ? {sliceIds} : {}),
+            ...(triptychSliceIds.length > 0 ? {sliceIds: triptychSliceIds} : {}),
         });
+        if (seq !== triptychReqSeq) return;
         triptychLoading.value = false;
         if (!res.ok) {
             if (res.errorCode === "compare-incomparable") {
@@ -1528,34 +1643,35 @@ export function createRadarDashboardController(
             } else if (res.errorCode === "slice-expired") {
                 sliceExpiredBanner.value = true;
             }
-            host.notify?.(res.message, "error");
-            activeDialog.value = null;
+            host.notify?.(describeError(res.errorCode), "error");
+            if (activeDialog.value === "triptych") activeDialog.value = null;
             return;
         }
         triptychData.value = res.value;
     }
 
     async function saveTriptychStudyNote(workUid: string | null, tag: StudyNoteTag, bodyText: string): Promise<boolean> {
-        if (triptychData.value === null || bodyText.trim() === "") return false;
-        const currentStudyKey = triptychData.value.studyKey;
-        const lockedSliceIds = [...(overviewData.value?.sliceContext.sliceIds ?? [])];
+        const data = triptychData.value;
+        if (data === null || bodyText.trim() === "") return false;
+        const seq = triptychReqSeq;
+        const lockedSliceIds = [...triptychSliceIds];
         const res = await remote.saveStudyNote({
-            studyKey: currentStudyKey,
+            studyKey: data.studyKey,
             workUid,
             tag,
             bodyText: bodyText.trim(),
             lockedSliceIds,
         });
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return false;
         }
         // 重新拉取案卷以同步最新已保存手记
         const refreshed = await remote.queryOpeningTriptych({
-            workUids: triptychData.value.columns.map((c) => c.work.workUid),
+            workUids: data.columns.map((c) => c.work.workUid),
             ...(lockedSliceIds.length > 0 ? {sliceIds: lockedSliceIds} : {}),
         });
-        if (refreshed.ok && triptychData.value?.studyKey === currentStudyKey) {
+        if (refreshed.ok && seq === triptychReqSeq) {
             triptychData.value = refreshed.value;
         }
         return true;
@@ -1588,75 +1704,72 @@ export function createRadarDashboardController(
         if (published > 0 && run.status !== "failed") return null;
         const details = run.items
             .filter((i) => i.status !== "ok")
-            .map((i) => `${i.boardId}: ${i.diagnosticDetail ?? i.reasonCode ?? i.status}`)
+            .map((i) => {
+                const board = resolveBoardDisplayName(i.boardId, boards.value, overviewData.value?.literalSnapshot ?? null, locale.value);
+                return message("collect.boardFailed", {board, reason: describeError(i.reasonCode ?? i.status)});
+            })
             .slice(0, 3);
-        return details.length > 0 ? details.join("；") : run.status;
+        return details.length > 0 ? details.join(message("collect.separator")) : describeError(run.status);
+    }
+
+    /** 三种采集入口共用：单飞、进度、取消与结束后的刷新。 */
+    async function runCollect(
+        request: (signal: AbortSignal) => Promise<RadarRpcOutcome<RadarRunRecord>>,
+    ): Promise<void> {
+        if (collectingBoards.value) return;
+        const abort = new AbortController();
+        collectAbort = abort;
+        collectingBoards.value = true;
+        collectCancelling.value = false;
+        collectPercent.value = null;
+        lastCollectFailureReason.value = null;
+        const res = await request(abort.signal);
+        collectAbort = null;
+        collectingBoards.value = false;
+        collectCancelling.value = false;
+        if (abort.signal.aborted) {
+            host.notify?.(message("collect.cancelled"), "info");
+        } else if (!res.ok) {
+            lastCollectFailureReason.value = describeError(res.errorCode);
+            host.notify?.(lastCollectFailureReason.value, "error");
+            return;
+        } else {
+            const failSummary = summarizeRunFailure(res.value);
+            lastCollectFailureReason.value = failSummary;
+            if (failSummary !== null) {
+                host.notify?.(failSummary, "warning");
+            }
+        }
+        // 取消时也刷新：取消前已经采完的榜单已经写入。
+        const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
+        if (statusRes.ok) channelStatusReport.value = statusRes.value;
+        requestedSnapshotDate.value = undefined;
+        explicitSliceIds.value = undefined;
+        await loadOverview({preserveSelectedWork: true});
+    }
+
+    function cancelCollect(): void {
+        if (collectAbort === null) return;
+        collectCancelling.value = true;
+        collectAbort.abort();
     }
 
     async function collectCurrentPlatform(): Promise<void> {
-        if (collectingBoards.value) return;
-        collectingBoards.value = true;
-        lastCollectFailureReason.value = null;
         const targetBoardIds = boardScope.value !== "__merged__" ? [boardScope.value] : undefined;
-        const res = await remote.collect({
+        await runCollect((signal) => remote.collect({
             platforms: [selectedPlatform.value],
             ...(targetBoardIds !== undefined ? {boardIds: targetBoardIds} : {}),
-        });
-        collectingBoards.value = false;
-        if (!res.ok) {
-            lastCollectFailureReason.value = res.message;
-            host.notify?.(res.message, "error");
-            return;
-        }
-        const failSummary = summarizeRunFailure(res.value);
-        lastCollectFailureReason.value = failSummary;
-        if (failSummary !== null) {
-            host.notify?.(failSummary, "warning");
-        }
-        const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
-        if (statusRes.ok) channelStatusReport.value = statusRes.value;
-        requestedSnapshotDate.value = undefined;
-        explicitSliceIds.value = undefined;
-        await loadOverview({preserveSelectedWork: true});
+        }, {signal}));
     }
 
     async function quickScanAllPlatforms(): Promise<void> {
-        if (collectingBoards.value) return;
-        collectingBoards.value = true;
-        lastCollectFailureReason.value = null;
-        const res = await remote.collect({});
-        collectingBoards.value = false;
-        if (!res.ok) {
-            lastCollectFailureReason.value = res.message;
-            host.notify?.(res.message, "error");
-            return;
-        }
-        const failSummary = summarizeRunFailure(res.value);
-        lastCollectFailureReason.value = failSummary;
-        if (failSummary !== null) {
-            host.notify?.(failSummary, "warning");
-        }
-        const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
-        if (statusRes.ok) channelStatusReport.value = statusRes.value;
-        requestedSnapshotDate.value = undefined;
-        explicitSliceIds.value = undefined;
-        await loadOverview({preserveSelectedWork: true});
+        await runCollect((signal) => remote.collect({}, {signal}));
     }
 
     async function retryRecoverableRunItems(): Promise<void> {
         const runId = channelStatusReport.value?.latestRun?.runId;
-        if (!runId || collectingBoards.value) return;
-        collectingBoards.value = true;
-        const res = await remote.retryFailedRunItems({runId, allowCdp: true});
-        collectingBoards.value = false;
-        if (!res.ok) {
-            host.notify?.(res.message, "error");
-            return;
-        }
-        lastCollectFailureReason.value = summarizeRunFailure(res.value);
-        const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
-        if (statusRes.ok) channelStatusReport.value = statusRes.value;
-        await loadOverview({preserveSelectedWork: true});
+        if (!runId) return;
+        await runCollect(() => remote.retryFailedRunItems({runId, allowCdp: true}));
     }
 
     async function openDedicatedChromeLogin(): Promise<void> {
@@ -1666,7 +1779,7 @@ export function createRadarDashboardController(
             ...(boardWithLogin?.authLoginUrl ? {loginUrl: boardWithLogin.authLoginUrl} : {}),
         });
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
@@ -1676,7 +1789,7 @@ export function createRadarDashboardController(
     async function confirmExternalBrowserTarget(): Promise<void> {
         const res = await remote.confirmExternalCdpTarget();
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         const statusRes = await remote.status({platform: selectedPlatform.value, includeDescriptors: true});
@@ -1712,6 +1825,7 @@ export function createRadarDashboardController(
 
     async function previewManualImport(): Promise<void> {
         if (manualDraft.rawContent.trim() === "" || manualDraft.boardId.trim() === "") return;
+        const seq = ++manualReqSeq;
         manualPreviewLoading.value = true;
         manualNovelRejected.value = false;
         manualError.value = null;
@@ -1724,12 +1838,13 @@ export function createRadarDashboardController(
             coverageKind: manualDraft.coverageKind,
             primaryMetricKey: primaryMetric.value?.key ?? null,
         });
+        if (seq !== manualReqSeq) return;
         manualPreviewLoading.value = false;
         if (!res.ok) {
             if (res.errorCode === "not-a-board-snapshot") {
                 manualNovelRejected.value = true;
             } else {
-                manualError.value = res.message;
+                manualError.value = describeError(res.errorCode);
             }
             manualPreview.value = null;
             return;
@@ -1739,7 +1854,7 @@ export function createRadarDashboardController(
 
     async function commitManualImport(): Promise<void> {
         const preview = manualPreview.value;
-        if (preview === null || preview.validCount === 0) return;
+        if (preview === null || preview.validCount === 0 || manualCommitLoading.value) return;
         manualCommitLoading.value = true;
         const res = await remote.commitManualSnapshot({
             rawContent: manualDraft.rawContent,
@@ -1754,7 +1869,7 @@ export function createRadarDashboardController(
         });
         manualCommitLoading.value = false;
         if (!res.ok) {
-            manualError.value = res.message;
+            manualError.value = describeError(res.errorCode);
             return;
         }
         activeDialog.value = null;
@@ -1800,8 +1915,8 @@ export function createRadarDashboardController(
             stylelabPreview.value = res.value.stylelabPreview;
             stylelabFrozenCtx.value = frozen;
         } else if (!res.ok) {
-            stylelabError.value = res.message;
-            host.notify?.(res.message, "error");
+            stylelabError.value = describeError(res.errorCode);
+            host.notify?.(describeError(res.errorCode), "error");
         }
     }
 
@@ -1825,7 +1940,7 @@ export function createRadarDashboardController(
             if (res.ok && res.value.stylelabPreview) {
                 stylelabPreview.value = res.value.stylelabPreview;
             } else if (!res.ok) {
-                stylelabError.value = res.message;
+                stylelabError.value = describeError(res.errorCode);
             }
         }
     }
@@ -1841,8 +1956,8 @@ export function createRadarDashboardController(
         });
         stylelabExporting.value = false;
         if (!res.ok) {
-            stylelabError.value = res.message;
-            host.notify?.(res.message, "error");
+            stylelabError.value = describeError(res.errorCode);
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         stylelabLastManifest.value = res.value;
@@ -1908,8 +2023,8 @@ export function createRadarDashboardController(
         if (seq !== exportReqSeq) return;
         exportLoading.value = false;
         if (!res.ok) {
-            exportError.value = res.message;
-            host.notify?.(res.message, "error");
+            exportError.value = describeError(res.errorCode);
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         exportPreview.value = res.value;
@@ -1976,7 +2091,7 @@ export function createRadarDashboardController(
             dailyMinute: scheduleDraft.dailyMinute,
         });
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
         }
     }
 
@@ -2001,7 +2116,7 @@ export function createRadarDashboardController(
             cleanupPreview.value = res.value;
         } else if (!res.ok) {
             cleanupPreview.value = null;
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
         }
     }
 
@@ -2019,7 +2134,7 @@ export function createRadarDashboardController(
         const res = await remote.executeCleanup(preview.cutoffDate);
         cleanupExecuting.value = false;
         if (!res.ok) {
-            host.notify?.(res.message, "error");
+            host.notify?.(describeError(res.errorCode), "error");
             return;
         }
         cleanupPreview.value = null;
@@ -2124,8 +2239,8 @@ export function createRadarDashboardController(
         if (!res.ok) {
             genesisPackage.value = null;
             genesisPackageSignature.value = null;
-            genesisError.value = res.message;
-            host.notify?.(res.message, "error");
+            genesisError.value = describeError(res.errorCode);
+            host.notify?.(describeError(res.errorCode), "error");
             return false;
         }
         genesisPackage.value = res.value;
@@ -2161,17 +2276,17 @@ export function createRadarDashboardController(
         const title = genesisDraft.newBookTitle.trim();
         if (title === "" || genesisSubmitting.value) return false;
         if (genesisDraft.selectedMainGenre === null) {
-            host.notify?.("请先选定开书 L0 主类后再创建作品", "warning");
+            host.notify?.(message("dialogs.genesisPickGenreToCreate"), "warning");
             return false;
         }
         // 阻断标题或公开作品简介中混入对标竞品书名
         if (containsForbiddenCompetitorTitle(title)) {
-            host.notify?.("新书书名不得包含对标竞品原名", "warning");
+            host.notify?.(message("dialogs.genesisTitleHasCompetitor"), "warning");
             return false;
         }
         const publicDesc = genesisDraft.publicDescription.trim();
         if (containsForbiddenCompetitorTitle(publicDesc)) {
-            host.notify?.("作品公开简介不得填入对标竞品书名（对标备忘请写在上方私密手记中）", "warning");
+            host.notify?.(message("dialogs.genesisDescHasCompetitor"), "warning");
             return false;
         }
 
@@ -2211,7 +2326,7 @@ export function createRadarDashboardController(
     async function submitGenesisSyncOpeningDraft(): Promise<boolean> {
         if (genesisSubmitting.value) return false;
         if (genesisDraft.selectedMainGenre === null) {
-            host.notify?.("请先选定开书 L0 主类后再同步开书草稿", "warning");
+            host.notify?.(message("dialogs.genesisPickGenreToSync"), "warning");
             return false;
         }
         genesisSubmitting.value = true;
@@ -2244,8 +2359,8 @@ export function createRadarDashboardController(
             if (res.unavailable && host.copyText) {
                 await host.copyText(pkg.prefillDraft.seedNote);
             }
-            genesisError.value = res.message;
-            host.notify?.(res.message, "warning");
+            genesisError.value = describeError(res.message);
+            host.notify?.(genesisError.value, "warning");
             return false;
         }
         statusMessage.value = "genesis-draft-saved";
@@ -2272,10 +2387,10 @@ export function createRadarDashboardController(
         if (work !== null) {
             lines.push(`workUid: ${work.workUid}`);
             lines.push(`focusCategory: ${work.mainCategory}`);
-            lines.push(`请基于上述锁定切片（sliceIds）调用只读扫榜工具，核查《${work.title}》所在赛道的头部水位、持续在榜时序与公开章节互动特征（附工具证据引用，不含未授权受限正文）。`);
+            lines.push(message("dialogs.agentPromptWork", {title: work.title}));
         } else {
             if (filter.mainCategory !== "") lines.push(`focusCategory: ${filter.mainCategory}`);
-            lines.push("请基于上述锁定切片（sliceIds）调用只读扫榜工具，分析当前赛道的箱线水位、双轨新锐指标与二元标签组合溢价（附正反例作品证据引用）。");
+            lines.push(message("dialogs.agentPromptTrack"));
         }
 
         agentPreviewMeta.value = {
@@ -2285,6 +2400,7 @@ export function createRadarDashboardController(
             workTitle: work?.title ?? null,
         };
         agentPreviewPrompt.value = lines.join("\n");
+        agentSendError.value = null;
         activeDialog.value = "agent-preview";
     }
 
@@ -2297,10 +2413,15 @@ export function createRadarDashboardController(
             activeDialog.value = null;
             return true;
         }
+        agentSendError.value = null;
         const res = await host.sendToAgentSession(agentPreviewPrompt.value);
         agentSending.value = false;
         if (!res.ok) {
-            host.notify?.(res.message, "warning");
+            const needsModel = MODEL_SETUP_CODES.has(res.message);
+            agentSendError.value = {
+                needsModel,
+                text: needsModel ? message("dialogs.agentNeedsModel") : message("dialogs.agentSendFailed", {reason: res.message}),
+            };
             return false;
         }
         activeDialog.value = null;
@@ -2329,6 +2450,10 @@ export function createRadarDashboardController(
         channelStatusReport,
         recoverableFailedItems,
         collectingBoards,
+        collectPercent,
+        collectCancelling,
+        dossierError,
+        agentSendError,
         filter,
         pageIndex,
         platforms,
@@ -2343,6 +2468,7 @@ export function createRadarDashboardController(
         hiddenMetricCount,
         isColdStart,
         isCurrentSourceInactiveEmpty,
+        isPlatformUncollected,
         hasActiveTableFilters,
         availableDates,
         currentSnapshotDate,
@@ -2453,6 +2579,10 @@ export function createRadarDashboardController(
         saveTriptychStudyNote,
         openChannelPopover,
         collectCurrentPlatform,
+        cancelCollect,
+        describeError,
+        copyText: async (text: string): Promise<boolean> => (await host.copyText?.(text)) ?? false,
+        applyPreferences,
         quickScanAllPlatforms,
         retryRecoverableRunItems,
         openDedicatedChromeLogin,

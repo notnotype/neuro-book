@@ -1382,6 +1382,8 @@ export const BoardWorksPageQuerySchema = Type.Object({
     maxWords: Type.Optional(Type.Integer({minimum: 0})),
     serialStatus: Type.Optional(SerialStatusSchema),
     onlyWithSampledChapters: Type.Optional(Type.Boolean()),
+    /** 只留最近这么多天里观测到字数增加的作品。 */
+    updatedWithinDays: Type.Optional(Type.Union([Type.Literal(7), Type.Literal(14)])),
     onlyNewEntries: Type.Optional(Type.Boolean()),
     onlyComparable: Type.Optional(Type.Boolean()),
     keyword: Type.Optional(Type.String({maxLength: 120})),

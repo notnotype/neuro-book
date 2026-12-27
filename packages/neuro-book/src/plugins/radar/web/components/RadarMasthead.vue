@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 
 import type {GenderChannel} from "@notnotype/nb-radar/contracts";
 import {
@@ -146,6 +146,30 @@ const primaryMetricTag = computed(() => {
 
 const headline = computed(() => props.controller.overviewData.value?.headline ?? null);
 const overviewReport = computed(() => props.controller.overviewData.value?.overview ?? null);
+
+/** 平台页签放不下时横向滚动：还能往哪边滚，哪边就渐隐，不把半个字硬切在边上。 */
+const platformNav = ref<HTMLElement | null>(null);
+const fadeStart = ref(false);
+const fadeEnd = ref(false);
+
+function measurePlatformNav(): void {
+    const el = platformNav.value;
+    if (el === null) return;
+    fadeStart.value = el.scrollLeft > 1;
+    fadeEnd.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+}
+
+let navObserver: ResizeObserver | null = null;
+watch(platformNav, (el) => {
+    navObserver?.disconnect();
+    navObserver = null;
+    if (el === null || typeof ResizeObserver === "undefined") return;
+    navObserver = new ResizeObserver(measurePlatformNav);
+    navObserver.observe(el);
+}, {flush: "post"});
+// 平台目录到达后页签变多，容器自身尺寸不一定变
+watch(() => props.controller.platforms.value.length, measurePlatformNav, {flush: "post"});
+onBeforeUnmount(() => navObserver?.disconnect());
 </script>
 
 <template>
@@ -171,7 +195,11 @@ const overviewReport = computed(() => props.controller.overviewData.value?.overv
 
                 <!-- 声明驱动平台切换条（零硬编码，第 6+ 扩展源自动渲染） -->
                 <nav
-                    class="flex max-w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-1"
+                    ref="platformNav"
+                    :data-fade-start="fadeStart || undefined"
+                    :data-fade-end="fadeEnd || undefined"
+                    @scroll.passive="measurePlatformNav"
+                    class="radar-platform-nav flex max-w-full items-center gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-1"
                     :aria-label="t('sidebar.platformsHeading')"
                 >
                     <button
@@ -409,7 +437,7 @@ const overviewReport = computed(() => props.controller.overviewData.value?.overv
                     class="max-w-[260px] truncate text-[var(--text-muted)]"
                     :title="headline.uncollectedBoardLabels.join('、')"
                 >
-                    {{ t("masthead.headlineUncollected", {labels: headline.uncollectedBoardLabels.slice(0, 2).join("、")}) }}
+                    {{ t("masthead.headlineUncollected", {labels: headline.uncollectedBoardLabels.slice(0, 2).join(t("common.listSeparator"))}) }}
                 </span>
 
                 <span class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
@@ -473,6 +501,21 @@ const overviewReport = computed(() => props.controller.overviewData.value?.overv
 </template>
 
 <style scoped>
+.radar-platform-nav {
+    --radar-fade-start: 0px;
+    --radar-fade-end: 0px;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, black var(--radar-fade-start), black calc(100% - var(--radar-fade-end)), transparent);
+}
+
+.radar-platform-nav[data-fade-start] {
+    --radar-fade-start: 24px;
+}
+
+.radar-platform-nav[data-fade-end] {
+    --radar-fade-end: 24px;
+}
+
 .radar-epigraph {
     font-family: var(--font-emphasis, var(--font-display));
     font-style: normal;

@@ -346,6 +346,36 @@ export function filterCompatibleCapsulesForGenre(
     return capsules.filter((c) => allowed.has(c));
 }
 
+/** 细分流派的显示名（中、英），与开书页的流派名一致；不认识的 id 原样显示。 */
+const GENRE_CAPSULE_LABELS: Readonly<Record<string, readonly [string, string]>> = {
+    "alt-history": ["架空历史", "Alternate History"],
+    "ancient-farming": ["古代种田经商", "Farming & Trade"],
+    "apocalypse": ["末世求生", "Apocalypse"],
+    "campus-youth": ["青春校园", "Campus"],
+    "ceo-romance": ["豪门总裁", "High-Society Romance"],
+    "era-story": ["年代文", "Period Fiction"],
+    "fanfic": ["同人与衍生", "Fan Fiction"],
+    "game-system": ["游戏与系统", "Game & System"],
+    "literary-realism": ["现实文学", "Literary Realism"],
+    "modern-urban": ["现代都市", "Modern City"],
+    "mystery-detective": ["悬疑推理", "Mystery"],
+    "palace-intrigue": ["宫斗宅斗", "Palace Intrigue"],
+    "real-history": ["真实朝代", "Historical"],
+    "rule-horror": ["规则怪谈", "Rules Horror"],
+    "scifi-space": ["星际与未来", "Space & Future"],
+    "supernatural-horror": ["灵异恐怖", "Supernatural Horror"],
+    "urban-aura": ["都市异能与灵气复苏", "Urban Supernatural"],
+    "urban-power": ["都市爽文", "Power Fantasy"],
+    "western-fantasy": ["西方奇幻", "Western Fantasy"],
+    "wuxia": ["武侠江湖", "Wuxia"],
+    "xianxia": ["东方仙侠", "Xianxia"],
+    "xuanhuan": ["东方玄幻", "Eastern High Fantasy"],
+};
+
+export function genreCapsuleLabel(capsule: string, locale: string = "zh-CN"): string {
+    return GENRE_CAPSULE_LABELS[capsule]?.[locale.toLowerCase().startsWith("en") ? 1 : 0] ?? capsule;
+}
+
 export function getContractV1GenreOptions(locale: string = "zh-CN"): ReadonlyArray<{readonly value: ContractV1MainGenre; readonly label: string}> {
     const enLabels: Readonly<Record<ContractV1MainGenre, string>> = {
         eastern_cultivation: "Eastern Xuanhuan & Xianxia",
@@ -364,4 +394,13 @@ export function getContractV1GenreOptions(locale: string = "zh-CN"): ReadonlyArr
         value,
         label: isEn ? enLabels[value] : CONTRACT_V1_MAIN_GENRE_LABELS[value],
     }));
+}
+
+/** 曾用名去重，并去掉与现在显示的书名相同的。 */
+export function distinctFormerTitles(
+    former: ReadonlyArray<{readonly title: string}> | undefined,
+    shown: readonly string[],
+): string[] {
+    const hidden = new Set(shown);
+    return [...new Set((former ?? []).map((item) => item.title))].filter((title) => !hidden.has(title));
 }

@@ -17,6 +17,7 @@ import {
 import type {RadarDashboardController} from "../dashboard-controller";
 import {
     computeBookAgeDays,
+    distinctFormerTitles,
     formatMetricValue,
     formatShortMonthDay,
     formatWordCount,
@@ -56,6 +57,11 @@ const supplementPanelOpen = ref(false);
 const pulseZoomCenterIdx = ref<number | null>(null);
 
 const dossier = computed(() => props.controller.dossierData.value);
+const formerTitles = computed(() => {
+    const data = dossier.value;
+    if (data === null) return [];
+    return distinctFormerTitles(data.work.formerTitles, [data.work.title, data.latestLiveTitle ?? ""]);
+});
 const work = computed(() => dossier.value?.work ?? null);
 const paraCtx = computed(() => props.controller.paraContext.value);
 
@@ -378,9 +384,28 @@ watch(
                 v-if="controller.dossierLoading.value && !dossier"
                 role="status"
                 aria-busy="true"
-                class="flex h-40 items-center justify-center text-[var(--text-muted)] select-none"
+                data-testid="radar-dossier-loading"
+                class="flex h-40 items-center justify-center gap-2 text-[var(--text-muted)] select-none"
             >
-                {{ t("common.loading") }}
+                <span class="i-lucide-loader-circle h-4 w-4 animate-spin" aria-hidden="true" />
+                {{ t("dossier.loading") }}
+            </div>
+
+            <div
+                v-else-if="controller.dossierError.value"
+                role="alert"
+                data-testid="radar-dossier-error"
+                class="flex h-40 flex-col items-center justify-center gap-2 text-center text-[length:var(--text-xs)] text-[var(--text-secondary)]"
+            >
+                <p>{{ t("dossier.loadFailed", {reason: controller.dossierError.value}) }}</p>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    data-testid="radar-dossier-retry-btn"
+                    @click="controller.selectedWorkUid.value !== null && controller.selectWork(controller.selectedWorkUid.value, {openDrawerOnMedium: false, switchNarrowPage: false})"
+                >
+                    {{ t("common.retry") }}
+                </Button>
             </div>
 
             <template v-else-if="dossier && work">
@@ -414,10 +439,10 @@ watch(
                             {{ t("dossier.latestLiveTitleBadge", {title: dossier.latestLiveTitle}) }}
                         </span>
                         <span
-                            v-if="work.formerTitles && work.formerTitles.length > 0"
+                            v-if="formerTitles.length > 0"
                             class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
                         >
-                            {{ t("table.formerTitleBadge", {titles: work.formerTitles.map((f) => f.title).join(" / ")}) }}
+                            {{ t("table.formerTitleBadge", {titles: formerTitles.join(" / ")}) }}
                         </span>
                     </div>
 
@@ -440,8 +465,9 @@ watch(
                         <span v-if="dossier.timeline.cadence.dailyWordsAvg !== null && dossier.timeline.cadence.dailyWordsAvg > 0">
                             {{ t("dossier.cadenceDaily", {words: Math.round(dossier.timeline.cadence.dailyWordsAvg).toLocaleString("en-US")}) }}
                         </span>
+                        <!-- 只观测过一天时没有“更新了几天”可言 -->
                         <span v-if="dossier.timeline.cadence.observedDays7d > 0">
-                            · {{ t("dossier.cadenceObserved", {obs: dossier.timeline.cadence.observedDays7d, upd: dossier.timeline.cadence.updatedDays7d}) }}
+                            · {{ t("dossier.cadenceObserved", {obs: dossier.timeline.cadence.observedDays7d, upd: dossier.timeline.cadence.observedDays7d > 1 ? dossier.timeline.cadence.updatedDays7d : "—"}) }}
                         </span>
                         <span v-if="dossier.timeline.cadence.suspectedRevision" class="text-[var(--status-warning)]">
                             · {{ t("dossier.cadenceRevision") }}
@@ -641,9 +667,9 @@ watch(
                             tabindex="0"
                             role="slider"
                             :aria-label="t('dossier.pulseStickyHeader', {total: dossier.paragraphPulses.length})"
-                            :aria-valuemin="0"
-                            :aria-valuemax="Math.max(0, dossier.paragraphPulses.length - 1)"
-                            :aria-valuenow="paraCtx?.selectedParaIndex ?? 0"
+                            :aria-valuemin="1"
+                            :aria-valuemax="Math.max(1, dossier.paragraphPulses.length)"
+                            :aria-valuenow="(paraCtx?.selectedParaIndex ?? 0) + 1"
                             data-testid="radar-sticky-pulse-bar"
                             class="nb-focus-ring sticky top-0 z-10 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-2 select-none"
                             @keydown="handlePulseKeydown"
@@ -655,8 +681,8 @@ watch(
                                 <span v-else-if="isLongChapterPulse && pulseZoomCenterIdx !== null">
                                     {{
                                         t("dossier.pulseZoomWindowHeader", {
-                                            start: zoomedPulseWindow.startParaIndex,
-                                            end: zoomedPulseWindow.endParaIndex,
+                                            start: zoomedPulseWindow.startParaIndex + 1,
+                                            end: zoomedPulseWindow.endParaIndex + 1,
                                             total: dossier.paragraphPulses.length,
                                         })
                                     }}
@@ -698,8 +724,9 @@ watch(
                                         v-else
                                         type="button"
                                         :data-testid="`radar-pulse-bucket-${b.bucketIdx}`"
-                                        :aria-label="`#${b.startParaIndex}–#${b.endParaIndex} (${b.maxCommentCount ?? 0})`"
-                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] focus:outline-none"
+                                        :aria-label="t('dossier.pulseBucketAria', {start: b.startParaIndex + 1, end: b.endParaIndex + 1, count: b.maxCommentCount ?? 0})"
+                                        tabindex="-1"
+                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] nb-focus-ring"
                                         @click="handleSelectPulseBucket(b.peakParaIndex)"
                                     >
                                         <span
@@ -730,8 +757,9 @@ watch(
                                         v-else
                                         type="button"
                                         :data-testid="`radar-pulse-bar-${pt.paraIndex}`"
-                                        :aria-label="`#${pt.paraIndex} (${pt.commentCount ?? 0})`"
-                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] focus:outline-none"
+                                        :aria-label="t('dossier.pulseBarAria', {index: pt.paraIndex + 1, count: pt.commentCount ?? 0})"
+                                        tabindex="-1"
+                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] nb-focus-ring"
                                         @click="controller.selectParagraph(pt.paraIndex)"
                                     >
                                         <span
@@ -777,7 +805,7 @@ watch(
                                 @click="controller.selectParagraph(paraCtx.previousParagraph.paraIndex)"
                             >
                                 <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    {{ t("dossier.paraPrevLabel", {index: paraCtx.previousParagraph.paraIndex}) }}
+                                    {{ t("dossier.paraPrevLabel", {index: paraCtx.previousParagraph.paraIndex + 1}) }}
                                 </div>
                                 <p class="font-[family-name:var(--font-display)] text-[length:var(--text-sm)] leading-[var(--leading-reading)] text-[var(--text-secondary)] select-text">
                                     {{ paraCtx.previousParagraph.text }}
@@ -798,7 +826,7 @@ watch(
                             >
                                 <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[length:var(--text-2xs)] select-none">
                                     <span class="font-semibold tabular-nums text-[var(--accent-text)]">
-                                        {{ t("dossier.paraAnchorLabel", {index: paraCtx.currentParagraph.paraIndex}) }}
+                                        {{ t("dossier.paraAnchorLabel", {index: paraCtx.currentParagraph.paraIndex + 1}) }}
                                     </span>
                                     <div class="flex flex-wrap items-center gap-1.5 tabular-nums text-[var(--text-secondary)]">
                                         <span v-if="activePulseStat?.commentCount !== null && activePulseStat?.commentCount !== undefined">
@@ -839,7 +867,7 @@ watch(
                                 @click="controller.selectParagraph(paraCtx.nextParagraph.paraIndex)"
                             >
                                 <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    {{ t("dossier.paraNextLabel", {index: paraCtx.nextParagraph.paraIndex}) }}
+                                    {{ t("dossier.paraNextLabel", {index: paraCtx.nextParagraph.paraIndex + 1}) }}
                                 </div>
                                 <p class="font-[family-name:var(--font-display)] text-[length:var(--text-sm)] leading-[var(--leading-reading)] text-[var(--text-secondary)] select-text">
                                     {{ paraCtx.nextParagraph.text }}

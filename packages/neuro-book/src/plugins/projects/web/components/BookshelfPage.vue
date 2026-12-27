@@ -42,9 +42,11 @@ const props = withDefaults(defineProps<{
     companion?: Component | null;
     /** 右上角的账号头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
+    /** 顶栏里别处功能的入口（`projects.shelf-entry`）；没有为 null，不画。 */
+    entry?: Component | null;
     /** 有插件贡献“一起开书”（`projects.opening`）：工具行多一颗按钮。 */
     opening?: boolean;
-}>(), {error: "", settingsOpen: false, companion: null, account: null, sample: false, sampleBusy: false, opening: false});
+}>(), {error: "", settingsOpen: false, companion: null, account: null, entry: null, sample: false, sampleBusy: false, opening: false});
 
 const emit = defineEmits<{
     (event: "update:view", view: ShelfView): void;
@@ -133,6 +135,7 @@ defineExpose({focusShelf, focusOpening});
                     <span class="bookshelf-page__room">· {{ text('bookshelfPage.brand') }}</span>
                 </p>
                 <div class="bookshelf-page__tools-right">
+                    <component :is="entry" v-if="entry !== null" />
                     <!-- 设置窗口开着时按下：灰底、正文色，同工作台活动栏的齿轮（docs/specs/workbench/bookshelf.md 输出 1）。 -->
                     <IconButton
                         size="sm"

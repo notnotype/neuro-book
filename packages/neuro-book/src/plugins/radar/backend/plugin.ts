@@ -75,6 +75,7 @@ import type {
     SampleWorksFilter,
     SaveFilterInput,
     SaveStudyNoteInput,
+    CollectProgressEvent,
     SamplingProgressEvent,
     SetWorkStarredInput,
     SlicesUpdatedEvent,
@@ -354,6 +355,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                 const egressRoute = network.routeFor();
                 const slicesUpdated = eventSource<SlicesUpdatedEvent>();
                 const samplingProgress = eventSource<SamplingProgressEvent>();
+                const collectProgress = eventSource<CollectProgressEvent>();
 
                 const recordDiagnostic = (
                     level: "info" | "warn",
@@ -680,7 +682,10 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                             const run = await coordinator.collectBoards({
                                 ...input,
                                 signal: hooks.signal,
-                                onProgress: hooks.onProgress,
+                                onProgress: (label, percent) => {
+                                    hooks.onProgress(label, percent);
+                                    collectProgress.emit({percent: Math.min(100, Math.max(0, percent ?? 0))});
+                                },
                                 onCaptchaWaiting: (ev) => {
                                     hooks.bindRunId(ev.runId);
                                     hooks.onCaptchaWaiting(ev.url);
@@ -1130,6 +1135,7 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     events: {
                         slicesUpdated,
                         samplingProgress,
+                        collectProgress,
                     },
                 };
 

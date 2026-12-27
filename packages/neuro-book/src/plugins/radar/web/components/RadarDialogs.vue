@@ -19,6 +19,7 @@ import {
 import type {RadarDashboardController} from "../dashboard-controller";
 import {
     formatBytes,
+    genreCapsuleLabel,
     getContractV1GenreOptions,
     resolveBoardDisplayName,
 } from "../formatters";
@@ -32,11 +33,30 @@ const props = defineProps<{
 
 const t = useRadarText();
 const copiedFlash = ref(false);
+const pathCopied = ref(false);
+
+/** 远程合同里的平台是机器 id；界面写平台名。 */
+function platformName(platform: string): string {
+    return props.controller.platforms.value.find((item) => item.platform === platform)?.displayName ?? platform;
+}
+
+/** 导入行的拒绝原因是解析器的代号。 */
+function rowReason(reason: string | null): string {
+    if (reason === null) return "—";
+    const key = `manualReason.${reason}` as Parameters<typeof t>[0];
+    const text = t(key);
+    return text === key ? t("manualReason.other") : text;
+}
+
+async function copyExportPath(path: string): Promise<void> {
+    pathCopied.value = await props.controller.copyText(path);
+}
 
 function closeActiveDialog(open: boolean): void {
     if (!open) {
         props.controller.activeDialog.value = null;
         copiedFlash.value = false;
+        pathCopied.value = false;
     }
 }
 
@@ -282,7 +302,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                                     <td class="max-w-[150px] truncate px-2 py-1 font-medium text-[var(--text-main)]">{{ r.title ?? "—" }}</td>
                                     <td class="max-w-[100px] truncate px-2 py-1 text-[var(--text-secondary)]">{{ r.author ?? "—" }}</td>
                                     <td class="px-2 py-1 tabular-nums text-[var(--text-secondary)]">
-                                        {{ r.primaryMetricValue ?? r.reason ?? "—" }}
+                                        {{ r.primaryMetricValue ?? rowReason(r.reason) }}
                                         <span v-if="r.claimStatus === 'pending-claim'" class="ml-1 text-[var(--status-warning)]">
                                             ({{ t("common.manualPendingClaim") }})
                                         </span>
@@ -327,9 +347,9 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                             class="tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
                         >
                             {{
-                                t("dialogs.stylelabFrozenScope", {
-                                    platform: controller.stylelabFrozenCtx.value.platform,
-                                    count: controller.stylelabFrozenCtx.value.sliceIds.length,
+                                t(controller.stylelabFrozenCtx.value.workUids.length > 0 ? "dialogs.stylelabFrozenWorks" : "dialogs.stylelabFrozenScope", {
+                                    count: controller.stylelabFrozenCtx.value.workUids.length,
+                                    platform: platformName(controller.stylelabFrozenCtx.value.platform),
                                 })
                             }}
                         </span>
@@ -402,14 +422,23 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                 <div
                     v-if="controller.stylelabLastManifest.value"
                     role="status"
-                    class="rounded-[var(--radius-control)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-2.5 text-[var(--text-main)]"
+                    data-testid="radar-stylelab-success"
+                    class="space-y-1.5 rounded-[var(--radius-control)] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-2.5 text-[var(--text-main)]"
                 >
-                    {{
-                        t("dialogs.stylelabExportSuccess", {
-                            exportId: controller.stylelabLastManifest.value.export_id,
-                            chapters: controller.stylelabLastManifest.value.row_counts.chapters,
-                        })
-                    }}
+                    <p class="font-semibold">
+                        {{ t("dialogs.stylelabExportSuccess", {chapters: controller.stylelabLastManifest.value.row_counts.chapters}) }}
+                    </p>
+                    <template v-if="controller.stylelabLastManifest.value.out_dir">
+                        <p class="text-[var(--text-secondary)]">{{ t("dialogs.stylelabExportNext") }}</p>
+                        <div class="flex items-center gap-2">
+                            <code class="min-w-0 flex-1 break-all font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] select-text">
+                                {{ controller.stylelabLastManifest.value.out_dir }}
+                            </code>
+                            <Button size="xs" variant="secondary" @click="copyExportPath(controller.stylelabLastManifest.value.out_dir)">
+                                {{ pathCopied ? t("dialogs.stylelabPathCopied") : t("dialogs.stylelabCopyPath") }}
+                            </Button>
+                        </div>
+                    </template>
                 </div>
             </div>
         </FloatingWindow>
@@ -473,7 +502,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     >
                         {{
                             t("dialogs.exportFrozenScope", {
-                                platform: controller.exportPreviewFrozenCtx.value.platform,
+                                platform: platformName(controller.exportPreviewFrozenCtx.value.platform),
                                 date: controller.exportPreviewFrozenCtx.value.snapshotDate,
                                 rows: controller.exportPreview.value.rowCount,
                             })
@@ -671,7 +700,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     <span class="font-medium text-[var(--text-main)]">
                         {{
                             t("dialogs.genesisSourceTrack", {
-                                platform: controller.genesisDraft.sourcePlatform,
+                                platform: platformName(controller.genesisDraft.sourcePlatform),
                                 category: controller.genesisDraft.sourceCategory,
                             })
                         }}
@@ -711,7 +740,7 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                         data-testid="radar-genesis-capsule"
                         class="rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-2 py-0.5 text-[length:var(--text-2xs)] text-[var(--accent-text)]"
                     >
-                        {{ cap }}
+                        {{ genreCapsuleLabel(cap, controller.locale.value) }}
                     </span>
                 </div>
 
@@ -843,6 +872,24 @@ function toggleAiPrinciple(principle: string, checked: boolean): void {
                     :rows="7"
                     data-testid="radar-agent-preview-textarea"
                 />
+
+                <div
+                    v-if="controller.agentSendError.value"
+                    role="alert"
+                    data-testid="radar-agent-send-error"
+                    class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-2.5 text-[var(--text-main)]"
+                >
+                    <span class="min-w-0 flex-1">{{ controller.agentSendError.value.text }}</span>
+                    <Button
+                        v-if="controller.agentSendError.value.needsModel && controller.host.openModelSettings"
+                        size="xs"
+                        variant="secondary"
+                        data-testid="radar-agent-model-settings-btn"
+                        @click="controller.host.openModelSettings()"
+                    >
+                        {{ t("dialogs.agentOpenModelSettings") }}
+                    </Button>
+                </div>
 
                 <div class="flex justify-end">
                     <Button

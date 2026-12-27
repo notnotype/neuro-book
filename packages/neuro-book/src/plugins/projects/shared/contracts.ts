@@ -37,6 +37,10 @@ export type {CheckContext, CheckDeclaration, CheckImplementation, CheckIssue, Fi
 export {availableTemplates, ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATE_SECTIONS_PREFIX, PROJECT_TEMPLATES_POINT, resolveTemplateOptions, sectionsPoint, templatesPoint} from "./templates";
 export type {ExtraSection, SectionContext, SectionDeclaration, SectionImplementation, TemplateDeclaration, TemplateOption, TemplateOptionValues} from "./templates";
 
+/** 书架的入口位与刷新、打开（`./shelf`）：别的插件跨插件只能引用这个文件，所以从这里再交出。 */
+export {bookshelfKey, PROJECTS_SHELF_ENTRY_POINT, shelfEntryPoint} from "./shelf-entry";
+export type {Bookshelf} from "./shelf-entry";
+
 export const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** 回到书架：本窗口整页导航到 `/`（docs/specs/workbench/commands.md 的“命令目录（项目）”）。 */
 export const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";

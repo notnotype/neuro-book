@@ -207,6 +207,35 @@ function handleKeydown(ev: KeyboardEvent): void {
             :show-back-to-shelf="showBackToShelf"
         />
 
+        <!-- 榜单采集进度与取消：冷启动、空平台与浏览态都看得到 -->
+        <Transition name="radar-collect">
+            <div v-if="controller.collectingBoards.value" class="radar-collect shrink-0">
+                <div
+                    class="flex min-h-0 items-center gap-3 overflow-hidden border-b border-[var(--divider)] bg-[var(--panel-surface)] px-4 text-[length:var(--text-xs)]"
+                    role="status"
+                    data-testid="radar-collect-progress"
+                >
+                    <span class="i-lucide-loader-circle h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
+                    <span class="min-w-0 flex-1 truncate py-2 tabular-nums text-[var(--text-secondary)]">
+                        {{ controller.collectCancelling.value
+                            ? t("collect.cancelling")
+                            : controller.collectPercent.value === null
+                                ? t("collect.running")
+                                : t("collect.runningPercent", {percent: Math.round(controller.collectPercent.value)}) }}
+                    </span>
+                    <Button
+                        size="xs"
+                        variant="secondary"
+                        :disabled="controller.collectCancelling.value"
+                        data-testid="radar-collect-cancel-btn"
+                        @click="controller.cancelCollect()"
+                    >
+                        {{ t("collect.cancel") }}
+                    </Button>
+                </div>
+            </div>
+        </Transition>
+
         <!-- 1. 页面级初始加载态 -->
         <div
             v-if="controller.initialLoading.value && !controller.overviewData.value"
@@ -324,7 +353,55 @@ function handleKeydown(ev: KeyboardEvent): void {
             </div>
         </div>
 
-        <!-- 5. 正式数据浏览态（基于看板容器自身宽度的三档自适应布局） -->
+        <!-- 5. 当前平台还没采过：给采集入口 -->
+        <div
+            v-else-if="controller.isPlatformUncollected.value"
+            data-testid="radar-uncollected-state"
+            class="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center select-none"
+        >
+            <span class="i-lucide-radar h-7 w-7 text-[var(--text-muted)]" aria-hidden="true" />
+            <h2 class="text-[length:var(--text-md)] font-semibold text-[var(--text-main)]">
+                {{ t("empty.uncollectedTitle", {platform: controller.currentPlatformInfo.value?.displayName ?? ""}) }}
+            </h2>
+            <p
+                v-if="controller.lastCollectFailureReason.value"
+                role="alert"
+                class="max-w-[34em] text-[length:var(--text-xs)] text-[var(--text-secondary)] select-text"
+            >
+                {{ controller.lastCollectFailureReason.value }}
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                    size="md"
+                    variant="primary"
+                    icon-class="i-lucide-refresh-cw"
+                    :loading="controller.collectingBoards.value"
+                    data-testid="radar-uncollected-collect-btn"
+                    @click="controller.collectCurrentPlatform()"
+                >
+                    {{ t("empty.collectNow") }}
+                </Button>
+                <Button
+                    v-if="controller.lastCollectFailureReason.value"
+                    size="md"
+                    variant="secondary"
+                    icon-class="i-lucide-globe"
+                    @click="controller.openDedicatedChromeLogin()"
+                >
+                    {{ t("channel.openDedicatedChrome") }}
+                </Button>
+                <Button
+                    size="md"
+                    variant="secondary"
+                    icon-class="i-lucide-clipboard-paste"
+                    @click="controller.openManualImportDialog()"
+                >
+                    {{ t("empty.importSnapshot") }}
+                </Button>
+            </div>
+        </div>
+
+        <!-- 6. 正式数据浏览态（基于看板容器自身宽度的三档自适应布局） -->
         <div v-else class="relative flex min-h-0 flex-1 overflow-hidden">
             <!-- 档位 A：容器宽 >= 1040px → 可折叠 Splitter 左右双栏 -->
             <template v-if="layoutTier === 'wide'">
@@ -447,6 +524,29 @@ function handleKeydown(ev: KeyboardEvent): void {
 </template>
 
 <style scoped>
+.radar-collect {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+
+.radar-collect-enter-active,
+.radar-collect-leave-active {
+    transition: grid-template-rows var(--motion-layout) var(--ease-layout), opacity var(--motion-layout) var(--ease-layout);
+}
+
+.radar-collect-enter-from,
+.radar-collect-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radar-collect-enter-active,
+    .radar-collect-leave-active {
+        transition: none;
+    }
+}
+
 .radar-drawer-enter-active,
 .radar-drawer-leave-active {
     transition: opacity var(--motion-move) var(--ease-layout);

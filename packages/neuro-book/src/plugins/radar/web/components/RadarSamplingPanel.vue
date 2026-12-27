@@ -34,9 +34,9 @@ const outcomeNotice = computed(() => {
     const n = props.controller.samplingResultNotice.value;
     if (!n || n.workUid !== props.workUid) return null;
     const reasons = n.skippedChapters
-        .map((s) => `${s.chapterId}: ${s.code ?? s.message}`)
-        .slice(0, 4)
-        .join("、");
+        .map((s) => props.controller.describeError(s.code ?? "skipped"))
+        .filter((text, index, all) => all.indexOf(text) === index)
+        .join(t("common.listSeparator"));
     return t("dossier.samplingOutcomeSummary", {
         collected: n.collectedChapters,
         skipped: n.skippedChapters.length,
@@ -126,7 +126,7 @@ const outcomeNotice = computed(() => {
                     t("dossier.previewSkippedNote", {
                         chapters: activePreview.skippedAuthorNoteChapters
                             .map((c) => `#${c.chapterIndex} ${c.chapterTitle}`)
-                            .join("、"),
+                            .join(t("common.listSeparator")),
                     })
                 }}
             </p>
@@ -141,7 +141,7 @@ const outcomeNotice = computed(() => {
                     t("dossier.previewLockedGapWarning", {
                         chapters: activePreview.lockedGapChapters
                             .map((c) => `#${c.chapterIndex} ${c.chapterTitle}`)
-                            .join("、"),
+                            .join(t("common.listSeparator")),
                     })
                 }}
             </div>

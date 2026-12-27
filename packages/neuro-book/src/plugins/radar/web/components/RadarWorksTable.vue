@@ -11,6 +11,7 @@ import {
     SegmentedControl,
     Select,
     Switch,
+    TagInput,
     Tooltip,
     type SegmentedControlOption,
     type SelectOption,
@@ -18,6 +19,7 @@ import {
 
 import type {RadarDashboardController, WordSegmentKey} from "../dashboard-controller";
 import {
+    distinctFormerTitles,
     formatMetricValue,
     formatShortMonthDay,
     formatWordCount,
@@ -79,6 +81,43 @@ const statusOptions = computed<SelectOption[]>(() => [
     {value: "completed", label: t("table.statusCompleted")},
     {value: "hiatus", label: t("table.statusHiatus")},
 ]);
+
+const updatedOptions = computed<SelectOption[]>(() => [
+    {value: "0", label: t("table.updatedAny")},
+    {value: "7", label: t("table.updatedWithin", {days: 7})},
+    {value: "14", label: t("table.updatedWithin", {days: 14})},
+]);
+
+/** 输入标签时的候选：当前页作品身上的标签。 */
+const tagSuggestions = computed(() => [...new Set(rows.value.flatMap((row) => row.tags))]);
+
+/**
+ * 每个生效的筛选条件一枚可移除的标签：窄屏上藏起控件的条件、组合词点出来的条件、保存筛选带出来的条件都看得见。
+ */
+const activeFilterChips = computed(() => {
+    const filter = props.controller.filter;
+    const update = (patch: Parameters<RadarDashboardController["updateFilter"]>[0]) => () => void props.controller.updateFilter(patch);
+    const chips: Array<{readonly key: string; readonly label: string; readonly remove: () => void}> = [];
+    const add = (key: string, label: string, remove: () => void): void => void chips.push({key, label, remove});
+    if (filter.watchlistOnly) add("watchlist", t("table.chipWatchlist"), update({watchlistOnly: false}));
+    if (filter.wordSegment !== "all") {
+        add("words", wordOptions.value.find((o) => o.value === filter.wordSegment)!.label ?? "", update({wordSegment: "all"}));
+    }
+    if (filter.serialStatus !== "") {
+        add("status", statusOptions.value.find((o) => o.value === filter.serialStatus)!.label ?? "", update({serialStatus: ""}));
+    }
+    if (filter.updatedWithinDays !== 0) add("updated", t("table.updatedWithin", {days: filter.updatedWithinDays}), update({updatedWithinDays: 0}));
+    if (filter.onlyWithSampledChapters) add("sampled", t("table.onlySampled"), update({onlyWithSampledChapters: false}));
+    if (filter.onlyNewEntries) add("new", t("table.chipNewEntries"), update({onlyNewEntries: false}));
+    if (filter.onlyComparable) add("comparable", t("table.chipComparable"), update({onlyComparable: false}));
+    if (filter.mainCategory !== "") add("category", filter.mainCategory, update({mainCategory: ""}));
+    for (const tag of filter.tagsAll) add(`tag:${tag}`, `#${tag}`, update({tagsAll: filter.tagsAll.filter((x) => x !== tag)}));
+    for (const tag of filter.tagsExclude) {
+        add(`not:${tag}`, t("table.chipExcluded", {tag}), update({tagsExclude: filter.tagsExclude.filter((x) => x !== tag)}));
+    }
+    if (filter.keyword.trim() !== "") add("keyword", t("table.chipKeyword", {keyword: filter.keyword.trim()}), update({keyword: ""}));
+    return chips;
+});
 
 const literal = computed(() => props.controller.overviewData.value?.literalSnapshot ?? null);
 const rows = computed(() => props.controller.worksPage.value?.rows ?? []);
@@ -431,27 +470,67 @@ async function handleSavePreset(): Promise<void> {
                     @update:model-value="(val) => controller.updateFilter({onlyWithSampledChapters: val})"
                 />
 
-                <!-- 联动激活的分类/标签过滤条件签 -->
-                <button
-                    v-if="controller.filter.mainCategory !== ''"
-                    type="button"
-                    class="nb-focus-ring inline-flex h-6 items-center gap-1 rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-2 text-[length:var(--text-xs)] text-[var(--accent-text)]"
-                    @click="controller.updateFilter({mainCategory: ''})"
-                >
-                    <span>{{ controller.filter.mainCategory }}</span>
-                    <span class="i-lucide-x h-3 w-3" aria-hidden="true" />
-                </button>
-                <button
-                    v-for="tg in controller.filter.tagsAll"
-                    :key="tg"
-                    type="button"
-                    class="nb-focus-ring inline-flex h-6 items-center gap-1 rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-2 text-[length:var(--text-xs)] text-[var(--accent-text)]"
-                    @click="controller.updateFilter({tagsAll: controller.filter.tagsAll.filter((x) => x !== tg)})"
-                >
-                    <span>#{{ tg }}</span>
-                    <span class="i-lucide-x h-3 w-3" aria-hidden="true" />
-                </button>
+                <!-- 更新时间 -->
+                <div class="w-[132px] shrink-0">
+                    <Select
+                        size="sm"
+                        :model-value="String(controller.filter.updatedWithinDays)"
+                        :options="updatedOptions"
+                        data-testid="radar-filter-updated"
+                        @update:model-value="(val) => controller.updateFilter({updatedWithinDays: Number(val) as 0 | 7 | 14})"
+                    />
+                </div>
+
+                <!-- 标签包含与排除 -->
+                <Popover :title="t('table.tagFilterTitle')" content-class="w-[280px] max-w-[calc(100vw-24px)]">
+                    <template #trigger>
+                        <Button size="sm" variant="secondary" icon-class="i-lucide-tags" data-testid="radar-filter-tags-btn">
+                            {{ t("table.tagFilter") }}
+                        </Button>
+                    </template>
+                    <div class="flex flex-col gap-2 px-4 py-3 text-[length:var(--text-xs)]">
+                        <span class="text-[var(--text-secondary)]">{{ t("table.tagsInclude") }}</span>
+                        <TagInput
+                            size="sm"
+                            :model-value="controller.filter.tagsAll"
+                            :suggestions="tagSuggestions"
+                            :aria-label="t('table.tagsInclude')"
+                            data-testid="radar-filter-tags-include"
+                            @update:model-value="(val) => controller.updateFilter({tagsAll: val})"
+                        />
+                        <span class="text-[var(--text-secondary)]">{{ t("table.tagsExclude") }}</span>
+                        <TagInput
+                            size="sm"
+                            :model-value="controller.filter.tagsExclude"
+                            :suggestions="tagSuggestions"
+                            :aria-label="t('table.tagsExclude')"
+                            data-testid="radar-filter-tags-exclude"
+                            @update:model-value="(val) => controller.updateFilter({tagsExclude: val})"
+                        />
+                    </div>
+                </Popover>
             </div>
+
+            <TransitionGroup
+                v-if="activeFilterChips.length > 0"
+                tag="div"
+                name="radar-chip"
+                class="flex flex-wrap items-center gap-1.5"
+                data-testid="radar-active-filters"
+            >
+                <button
+                    v-for="chip in activeFilterChips"
+                    :key="chip.key"
+                    type="button"
+                    :data-filter-chip="chip.key"
+                    class="nb-focus-ring inline-flex h-6 items-center gap-1 rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-2 text-[length:var(--text-xs)] text-[var(--accent-text)]"
+                    :aria-label="t('table.removeFilter', {name: chip.label})"
+                    @click="chip.remove()"
+                >
+                    <span>{{ chip.label }}</span>
+                    <span class="i-lucide-x h-3 w-3" aria-hidden="true" />
+                </button>
+            </TransitionGroup>
 
             <div class="flex flex-wrap items-center gap-1.5">
                 <div class="w-[184px] max-w-full">
@@ -787,14 +866,14 @@ async function handleSavePreset(): Promise<void> {
                                         </button>
 
                                         <Tooltip
-                                            v-if="vm.row.formerTitles.length > 0"
-                                            :text="t('table.formerTitleBadge', {titles: vm.row.formerTitles.map((f) => f.title).join(' / ')})"
+                                            v-if="distinctFormerTitles(vm.row.formerTitles, [vm.row.title]).length > 0"
+                                            :text="t('table.formerTitleBadge', {titles: distinctFormerTitles(vm.row.formerTitles, [vm.row.title]).join(' / ')})"
                                         >
                                             <span
                                                 data-testid="radar-former-title-badge"
                                                 class="rounded-[var(--radius-inline)] border border-[var(--border-color)] bg-[var(--bg-subtle)] px-1 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
                                             >
-                                                {{ t("table.formerTitleBadge", {titles: vm.row.formerTitles[0]!.title}) }}
+                                                {{ t("table.formerTitleBadge", {titles: distinctFormerTitles(vm.row.formerTitles, [vm.row.title])[0]!}) }}
                                             </span>
                                         </Tooltip>
 
@@ -990,3 +1069,15 @@ async function handleSavePreset(): Promise<void> {
         </div>
     </div>
 </template>
+
+<style scoped>
+.radar-chip-enter-active,
+.radar-chip-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.radar-chip-enter-from,
+.radar-chip-leave-to {
+    opacity: 0;
+}
+</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 
 import type {GenreDistributionItem} from "@notnotype/nb-radar/contracts";
 import {Tabs, Tooltip, type TabsItem} from "@notnotype/nb-ui/components";
@@ -16,6 +16,29 @@ const props = defineProps<{
 
 const t = useRadarText();
 const hoveredDateIdx = ref<number | null>(null);
+
+/** 窄于这个宽度时上半区会把榜单挤到首屏之外，默认收起（docs/specs/radar/dashboard-ui.md 输出 5）。 */
+const COMPACT_BELOW_PX = 760;
+const sectionEl = ref<HTMLElement | null>(null);
+const deckWidth = ref(0);
+/** 作者自己展开或收起过就照作者的；null 时按宽度定。 */
+const userExpanded = ref<boolean | null>(null);
+const compact = computed(() => deckWidth.value > 0 && deckWidth.value < COMPACT_BELOW_PX);
+const expanded = computed(() => userExpanded.value ?? !compact.value);
+
+let observer: ResizeObserver | null = null;
+watch(sectionEl, (el) => {
+    observer?.disconnect();
+    observer = null;
+    if (el === null) return;
+    deckWidth.value = el.getBoundingClientRect().width;
+    if (typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver((entries) => {
+        deckWidth.value = entries[0]?.contentRect.width ?? deckWidth.value;
+    });
+    observer.observe(el);
+}, {flush: "post"});
+onBeforeUnmount(() => observer?.disconnect());
 
 const overview = computed(() => props.controller.overviewData.value?.overview ?? null);
 const genres = computed(() => overview.value?.genres ?? []);
@@ -114,7 +137,7 @@ function ratioBadgeOf(g: GenreDistributionItem): {
     return {
         kind: "incomparable",
         label: t("macro.incomparableLabel"),
-        tooltip: q.reason ?? t("macro.incomparableLabel"),
+        tooltip: t("macro.incomparableTooltip"),
     };
 }
 
@@ -158,14 +181,19 @@ const notableMovers = computed(() => {
     const seen = new Set<string>();
 
     for (const s of rep.trends.surging.slice(0, 2)) {
+        // `heatDeltaPct` 已经是百分数；名次没升、热度涨幅又算不出时这一条没有可说的。
+        const badge = s.rankDelta !== null && s.rankDelta > 0
+            ? t("macro.badgeRankUp", {delta: s.rankDelta})
+            : s.heatDeltaPct !== null && s.heatDeltaPct > 0
+                ? `+${Math.round(s.heatDeltaPct)}%`
+                : null;
+        if (badge === null) continue;
         seen.add(s.workUid);
         out.push({
             workUid: s.workUid,
             title: s.title,
             category: s.mainCategory,
-            badge: s.rankDelta !== null && s.rankDelta > 0
-                ? t("macro.badgeRankUp", {delta: s.rankDelta})
-                : `+${Math.round((s.heatDeltaPct ?? 0) * 100)}%`,
+            badge,
             tone: "up",
         });
     }
@@ -329,7 +357,7 @@ function dateStopAriaLabel(dateStr: string): string {
             const med = formatHeat(pt?.boardMedian ?? null);
             return `${s.genre} ${med}`;
         })
-        .join("，");
+        .join(t("common.listSeparator"));
     return t("macro.trendPointAria", {date: dateStr, details});
 }
 
@@ -382,12 +410,27 @@ function seriesHoverSummaryOf(s: (typeof trendSeriesChart.value)["series"][numbe
 <template>
     <section
         v-if="overview && genres.length > 0"
+        ref="sectionEl"
         data-testid="radar-macro-deck"
-        class="shrink-0 border-b border-[var(--divider)] bg-[var(--panel-surface)] select-none"
+        :data-expanded="expanded"
+        class="@container shrink-0 border-b border-[var(--divider)] bg-[var(--panel-surface)] select-none"
     >
-        <div class="grid grid-cols-1 lg:h-[204px] lg:grid-cols-12">
+        <button
+            v-if="compact"
+            type="button"
+            data-testid="radar-macro-toggle"
+            class="nb-focus-ring flex h-8 w-full items-center justify-between gap-2 px-3.5 text-[length:var(--text-xs)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            :aria-expanded="expanded"
+            @click="userExpanded = !expanded"
+        >
+            <span>{{ expanded ? t("macro.collapse") : t("macro.expand") }}</span>
+            <span class="i-lucide-chevron-down radar-macro-chevron h-4 w-4" :class="{'rotate-180': expanded}" aria-hidden="true" />
+        </button>
+        <Transition name="radar-macro">
+        <div v-if="expanded" class="radar-macro-body">
+        <div class="grid min-h-0 grid-cols-1 @[760px]:h-[204px] @[760px]:grid-cols-12" :class="{'max-h-[44vh] overflow-y-auto nb-ui-scrollbar-thin': compact}">
             <!-- 左联（7 列）：题材水位箱线尺 + 双轨新书友好度 + 长篇集中斜纹警示 -->
-            <div class="flex min-h-0 flex-col px-3.5 py-2.5 lg:col-span-7">
+            <div class="flex min-h-0 flex-col px-3.5 py-2.5 @[760px]:col-span-7">
                 <div class="mb-1.5 flex items-baseline justify-between gap-2">
                     <div class="flex items-baseline gap-2">
                         <h2 class="text-[length:var(--text-xs)] font-semibold text-[var(--text-main)]">
@@ -405,14 +448,15 @@ function seriesHoverSummaryOf(s: (typeof trendSeriesChart.value)["series"][numbe
                     </span>
                 </div>
 
-                <div class="-mx-1 flex-1 space-y-1 overflow-y-auto p-1 nb-ui-scrollbar-thin">
+                <!-- 高度正好放五行，第六行起滚动，不露半行。 -->
+                <div class="-mx-1 h-[152px] shrink-0 snap-y space-y-0.5 overflow-y-auto px-1 py-0.5 nb-ui-scrollbar-thin">
                     <button
                         v-for="row in genreRows"
                         :key="row.item.genre"
                         type="button"
                         :data-testid="`radar-genre-row-${row.item.genre}`"
                         :aria-pressed="controller.filter.mainCategory === row.item.genre"
-                        class="nb-focus-ring grid min-h-6 w-full grid-cols-12 items-center gap-2 rounded-[var(--radius-inline)] px-1.5 py-1 text-left"
+                        class="nb-focus-ring grid h-7 w-full snap-start grid-cols-12 items-center gap-2 rounded-[var(--radius-inline)] px-1.5 text-left"
                         :class="controller.filter.mainCategory === row.item.genre
                             ? 'bg-[var(--accent-bg)]'
                             : 'hover:bg-[var(--bg-hover)]'"
@@ -502,7 +546,7 @@ function seriesHoverSummaryOf(s: (typeof trendSeriesChart.value)["series"][numbe
             </div>
 
             <!-- 右联（5 列）：单画布轻量双页签（异动与高溢价组合词 ↔ 多赛道走势） -->
-            <div class="flex min-h-0 flex-col border-t border-[var(--divider)] px-3.5 py-2 lg:col-span-5 lg:border-t-0 lg:border-l">
+            <div class="flex min-h-0 flex-col border-t border-[var(--divider)] px-3.5 py-2 @[760px]:col-span-5 @[760px]:border-t-0 @[760px]:border-l">
                 <Tabs
                     size="sm"
                     flush
@@ -694,10 +738,45 @@ function seriesHoverSummaryOf(s: (typeof trendSeriesChart.value)["series"][numbe
                 </div>
             </div>
         </div>
+        </div>
+        </Transition>
     </section>
 </template>
 
 <style scoped>
+.radar-macro-body {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+
+.radar-macro-body > * {
+    min-height: 0;
+}
+
+.radar-macro-enter-active,
+.radar-macro-leave-active {
+    overflow: hidden;
+    transition: grid-template-rows var(--motion-layout) var(--ease-layout), opacity var(--motion-layout) var(--ease-layout);
+}
+
+.radar-macro-enter-from,
+.radar-macro-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+.radar-macro-chevron {
+    transition: transform var(--motion-base) var(--ease-layout);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radar-macro-enter-active,
+    .radar-macro-leave-active,
+    .radar-macro-chevron {
+        transition: none;
+    }
+}
+
 .radar-boxplot-box {
     background-color: color-mix(in srgb, var(--accent-main) 18%, var(--bg-panel));
 }

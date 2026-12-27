@@ -453,6 +453,12 @@ export const SamplingProgressEventSchema = Type.Object({
 }, {additionalProperties: false});
 export type SamplingProgressEvent = Static<typeof SamplingProgressEventSchema>;
 
+/** 榜单采集批次的进度；同一时间只有一个批次在写。 */
+export const CollectProgressEventSchema = Type.Object({
+    percent: Type.Number({minimum: 0, maximum: 100}),
+}, {additionalProperties: false});
+export type CollectProgressEvent = Static<typeof CollectProgressEventSchema>;
+
 const EmptyObjectSchema = Type.Object({}, {additionalProperties: false});
 const CutoffDateInputSchema = Type.Object({
     cutoffDate: Type.String({pattern: "^\\d{4}-\\d{2}-\\d{2}$"}),
@@ -674,6 +680,10 @@ export const radarContract = defineRemoteService({
         samplingProgress: {
             filter: EmptyObjectSchema,
             payload: SamplingProgressEventSchema,
+        },
+        collectProgress: {
+            filter: EmptyObjectSchema,
+            payload: CollectProgressEventSchema,
         },
     },
 });

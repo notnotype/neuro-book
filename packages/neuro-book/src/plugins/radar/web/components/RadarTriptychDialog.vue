@@ -175,7 +175,12 @@ function handleTriptychGenesis(): void {
                 {{ t("common.loading") }}
             </div>
 
-            <div v-else-if="triptych" class="overflow-x-auto pb-1 nb-ui-scrollbar-thin">
+            <!-- 纵横滚动都在这一层，书名表头才能吸顶；高度扣掉浮窗标题栏与上面那行出口 -->
+            <div
+                v-else-if="triptych"
+                data-testid="radar-triptych-scroll"
+                class="max-h-[calc(86vh-10rem)] overflow-auto pb-1 nb-ui-scrollbar-thin"
+            >
                 <div
                     class="grid min-w-[640px] gap-3"
                     :style="{gridTemplateColumns: `repeat(${Math.max(2, triptych.columns.length)}, minmax(260px, 1fr))`}"
@@ -184,7 +189,8 @@ function handleTriptychGenesis(): void {
                     <div
                         v-for="col in triptych.columns"
                         :key="`head-${col.work.workUid}`"
-                        class="rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-3"
+                        data-testid="radar-triptych-book-head"
+                        class="sticky top-0 z-10 rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-panel)] p-3"
                     >
                         <div class="font-[family-name:var(--font-display)] text-[length:var(--text-md)] font-semibold text-[var(--text-main)]">
                             {{ col.work.title }}
@@ -263,7 +269,7 @@ function handleTriptychGenesis(): void {
                                                 <div class="mb-0.5 text-[length:var(--text-2xs)] font-medium tabular-nums text-[var(--accent-text)] select-none">
                                                     {{
                                                         t("triptych.peakParaLabel", {
-                                                            index: ch.peakParagraph.paraIndex,
+                                                            index: ch.peakParagraph.paraIndex + 1,
                                                             count: ch.peakParagraph.commentCount,
                                                         })
                                                     }}
@@ -282,7 +288,7 @@ function handleTriptychGenesis(): void {
                                                 <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
                                                     {{
                                                         t("triptych.controlParaLabel", {
-                                                            index: ch.controlParagraph.paraIndex,
+                                                            index: ch.controlParagraph.paraIndex + 1,
                                                             len: ch.controlParagraph.paraCharLen,
                                                         })
                                                     }}
@@ -309,7 +315,7 @@ function handleTriptychGenesis(): void {
                                             <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
                                                 {{
                                                     t("triptych.neutralExcerptParaLabel", {
-                                                        index: ch.neutralExcerptParagraph.paraIndex,
+                                                        index: ch.neutralExcerptParagraph.paraIndex + 1,
                                                         len: ch.neutralExcerptParagraph.paraCharLen,
                                                     })
                                                 }}
@@ -335,7 +341,7 @@ function handleTriptychGenesis(): void {
                                 </template>
                             </template>
                             <div v-else class="flex flex-1 flex-col items-start justify-between gap-2 text-[var(--text-muted)]">
-                                <span>#{{ chIdx }} —</span>
+                                <span>{{ t("triptych.chapterMissing", {index: chIdx}) }}</span>
                                 <Button size="xs" variant="secondary" @click="handleJumpSampleWork(col.work.workUid)">
                                     {{ t("triptych.sampleMissingBtn") }}
                                 </Button>

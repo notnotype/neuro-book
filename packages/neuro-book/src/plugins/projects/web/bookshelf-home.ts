@@ -15,12 +15,16 @@ export interface BookshelfHomeOptions {
     /** 本页的设置窗口开着（公开状态 `nbook.settings/windowOpen`）：齿轮画成按下。 */
     readonly settingsOpen: Readonly<Ref<boolean>>;
     readonly createPage: () => ShelfPage;
+    /** 书架页画出来时登记它，返回撤销登记（`bookshelfKey.refresh` 要找到画着的那些）。 */
+    readonly mounted: (page: ShelfPage) => () => void;
     /** 案头的贡献位（`desk.ts`）：书架画出来时才要组件。 */
     readonly desk: {readonly companion: Readonly<ShallowRef<Component | null>>; want(): void};
     /** 右上角头像位的贡献位（`shared/component-slot.ts`）：同样书架画出来时才要组件。 */
     readonly account: {readonly component: Readonly<ShallowRef<Component | null>>; want(): void};
     /** “一起开书”的贡献位（`shared/opening.ts`）：书架画出来时就要组件，点开时不用再等。 */
     readonly opening: {readonly component: Readonly<ShallowRef<Component | null>>; want(): void};
+    /** 顶栏里别处功能的入口位（`shared/shelf-entry.ts`）。 */
+    readonly shelfEntry: {readonly component: Readonly<ShallowRef<Component | null>>; want(): void};
 }
 
 export function createBookshelfHome(options: BookshelfHomeOptions): Component {
@@ -31,8 +35,13 @@ export function createBookshelfHome(options: BookshelfHomeOptions): Component {
             options.desk.want();
             options.account.want();
             options.opening.want();
-            onBeforeUnmount(() => page.dispose());
-            return () => h(options.component, {page, settingsOpen: options.settingsOpen.value, companion: options.desk.companion.value, account: options.account.component.value, opening: options.opening.component.value});
+            options.shelfEntry.want();
+            const unmounted = options.mounted(page);
+            onBeforeUnmount(() => {
+                unmounted();
+                page.dispose();
+            });
+            return () => h(options.component, {page, settingsOpen: options.settingsOpen.value, companion: options.desk.companion.value, account: options.account.component.value, opening: options.opening.component.value, entry: options.shelfEntry.component.value});
         },
     });
 }

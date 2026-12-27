@@ -36,8 +36,8 @@ function mountDashboard(
     options: CreateMockRadarRemoteOptions = {},
     hostOverrides: RadarHostActions = {},
     locale: "zh-CN" | "en-US" = "zh-CN",
+    remote: RadarRemoteAdapter = createMockRadarRemote(options),
 ) {
-    const remote = createMockRadarRemote(options);
     const engine = createHostTextEngine({locale});
     engine.register(RADAR_TEXT_NAMESPACE, radarCatalogs.catalogs, radarCatalogs.source);
 
@@ -67,7 +67,7 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         const {wrapper: coldWrapper, controller: coldCtrl} = mountDashboard({coldStart: true});
         await coldCtrl.bootstrap("fanqie");
         await waitUntil("cold-start", () => coldWrapper.find('[data-testid="radar-cold-start-state"]').exists());
-        expect(coldWrapper.text()).toContain("本地尚未建立扫榜快照库");
+        expect(coldWrapper.text()).toContain("还没有采到任何榜单");
 
         const {wrapper, controller} = mountDashboard();
         await controller.bootstrap("fanqie");
@@ -107,7 +107,8 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
     });
 
     it("场景 2：历史日期回拨器、单行题记点击过滤与后台新切片冻结非打扰提示", async () => {
-        const {wrapper, controller, remote} = mountDashboard();
+        const remote = createMockRadarRemote();
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", remote);
         await controller.bootstrap("fanqie");
         await waitUntil("date-2026-12-26", () => wrapper.find('[data-testid="radar-date-current"]').text() === "2026-12-26");
 
@@ -140,9 +141,9 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         expect(wrapper.find('[data-testid="radar-pulse-bar-4"]').exists()).toBe(false);
 
         // 默认定位峰值段 #2：前段 #1 + 当前锚点 #2 + 后段 #3 同时可见
-        expect(wrapper.find('[data-testid="radar-para-prev"]').text()).toContain("#1");
+        expect(wrapper.find('[data-testid="radar-para-prev"]').text()).toContain("第 2 段");
         expect(wrapper.find('[data-testid="radar-para-anchor"]').text()).toContain("把你的怀表倒拨一刻钟");
-        expect(wrapper.find('[data-testid="radar-para-next"]').text()).toContain("#3");
+        expect(wrapper.find('[data-testid="radar-para-next"]').text()).toContain("第 4 段");
 
         // 高回复·待辨争议桶（回复 9 >= 3）展示争议评
         const controv = wrapper.find('[data-testid="radar-controversial-bucket"]');
@@ -152,7 +153,7 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         // 在吸顶脉冲条按 ArrowLeft 键盘步进到第 1 段，再点第 0 段验证章首不跨章拼接
         const pulseSlider = wrapper.find('[data-testid="radar-sticky-pulse-bar"]');
         await pulseSlider.trigger("keydown", {key: "ArrowLeft"});
-        await waitUntil("step-to-para-1", () => wrapper.find('[data-testid="radar-para-anchor"]').text().includes("#1"));
+        await waitUntil("step-to-para-1", () => wrapper.find('[data-testid="radar-para-anchor"]').text().includes("第 2 段"));
 
         await wrapper.find('[data-testid="radar-pulse-bar-0"]').trigger("click");
         await waitUntil("para-start-boundary", () => wrapper.find('[data-testid="radar-para-start-boundary"]').exists());
@@ -674,7 +675,7 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         await controller.selectWork("qidian:102");
         await waitUntil("book-b-para-error", () => wrapper.find('[data-testid="radar-para-load-error"]').exists());
         expect(wrapper.find('[data-testid="radar-three-para-context"]').exists()).toBe(false);
-        expect(wrapper.find('[data-testid="radar-para-load-error"]').text()).toContain("本地章节偏移校验失败");
+        expect(wrapper.find('[data-testid="radar-para-load-error"]').text()).toContain("本地数据库读写失败");
         failBookBPara = false;
 
         // 模拟翻到第 2 页（本页 rows 不含 qidian:101，但服务端返回 checkedWorkInMatchedSet: true）
@@ -896,7 +897,7 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         await controller.collectCurrentPlatform();
         await nextTick();
         expect(controller.isColdStart.value).toBe(true);
-        expect(wrapper.find('[data-testid="radar-cold-start-collect-error"]').text()).toContain("403 站点触发人机验证挑战");
+        expect(wrapper.find('[data-testid="radar-cold-start-collect-error"]').text()).toContain("平台要求人机验证");
         expect(wrapper.find('[data-testid="radar-cold-start-chrome-btn"]').exists()).toBe(true);
 
         // 2. S3：提交 manual_excerpt 手动节选后按返回 sliceId 独立锁定展示，顶栏提示节选视图
@@ -976,5 +977,204 @@ describe("Spec radar.dashboard-ui 融合采风看板行为合同", () => {
         await csvOpenTask;
         expect(controller.exportKind.value).toBe("json_table");
         expect(controller.exportPreview.value?.contentText).toBe('[{"workUid":"qidian:101"}]');
+    });
+});
+
+describe("radar.dashboard-ui：加固后的行为", () => {
+    it("异动徽标的热度涨幅按百分数显示，算不出涨幅且名次没升时不列出", async () => {
+        const base = createMockRadarRemote();
+        const overview = await base.queryDashboardOverview({platform: "fanqie"});
+        if (!overview.ok) throw new Error("mock overview");
+        const sample = overview.value.overview!.trends.surging[0]!;
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryDashboardOverview(input) {
+                const res = await base.queryDashboardOverview(input);
+                if (!res.ok || res.value.overview === null) return res;
+                return {ok: true, value: {...res.value, overview: {...res.value.overview, trends: {
+                    ...res.value.overview.trends,
+                    surging: [
+                        {...sample, workUid: "w:pct", title: "只涨热度", rankDelta: null, heatDeltaPct: 31.5},
+                        {...sample, workUid: "w:none", title: "无可比热度", rankDelta: null, heatDeltaPct: null},
+                    ],
+                }}}};
+            },
+        };
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        await waitUntil("mover", () => wrapper.find('[data-testid="radar-mover-w:pct"]').exists());
+        expect(wrapper.find('[data-testid="radar-mover-w:pct"]').text()).toContain("+32%");
+        expect(wrapper.find('[data-testid="radar-mover-w:none"]').exists()).toBe(false);
+    });
+
+    it("离线导入：改动任一字段即作废预演，在途的旧响应不写回", async () => {
+        const base = createMockRadarRemote();
+        let release: (() => void) | null = null;
+        let slow = false;
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async previewManualSnapshot(input) {
+                const res = await base.previewManualSnapshot(input);
+                if (slow) await new Promise<void>((resolve) => { release = resolve; });
+                return res;
+            },
+        };
+        const {controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        controller.openManualImportDialog();
+        controller.manualDraft.rawContent = "1 《甲》 作者";
+        await controller.previewManualImport();
+        expect(controller.manualPreview.value).not.toBeNull();
+        controller.manualDraft.snapshotDate = "2026-01-02";
+        expect(controller.manualPreview.value).toBeNull();
+
+        slow = true;
+        const pending = controller.previewManualImport();
+        await waitUntil("preview-in-flight", () => release !== null);
+        controller.manualDraft.rawContent = "1 《乙》 作者";
+        release!();
+        await pending;
+        expect(controller.manualPreview.value).toBeNull();
+        expect(controller.manualPreviewLoading.value).toBe(false);
+    });
+
+    it("伴读岛换书立即清掉上一本的案卷，读取失败时显示原因与重试", async () => {
+        const base = createMockRadarRemote();
+        let failing = false;
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryWorkDossier(input) {
+                if (failing) return {ok: false, errorCode: "db-error", message: "raw backend text"};
+                return base.queryWorkDossier(input);
+            },
+        };
+        const {wrapper, controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        const rows = controller.worksPage.value!.rows;
+        await controller.selectWork(rows[0]!.workUid);
+        expect(controller.dossierData.value).not.toBeNull();
+
+        failing = true;
+        const switching = controller.selectWork(rows[1]!.workUid);
+        expect(controller.dossierData.value).toBeNull();
+        await switching;
+        await nextTick();
+        const alert = wrapper.find('[data-testid="radar-dossier-error"]');
+        expect(alert.text()).toContain("本地数据库读写失败");
+        expect(alert.text()).not.toContain("raw backend text");
+
+        failing = false;
+        await wrapper.find('[data-testid="radar-dossier-retry-btn"]').trigger("click");
+        await waitUntil("retried", () => controller.dossierData.value?.work.workUid === rows[1]!.workUid);
+    });
+
+    it("读回的列偏好会恢复，读回之前作者改过的平台以作者的为准", async () => {
+        const written: unknown[] = [];
+        const {controller} = mountDashboard({}, {writePreferences: (prefs) => written.push(prefs)});
+        await controller.bootstrap("fanqie");
+        const key = controller.visibleMetricDescriptors.value[0]!.key;
+        await controller.toggleVisibleMetricColumn(key);
+        const mine = [...controller.visibleMetricKeys.value];
+        controller.applyPreferences({
+            visibleMetricsByPlatform: {fanqie: [key], qidian: ["x"]},
+            dossierWidthPx: 500,
+            dossierCollapsed: false,
+        });
+        expect(controller.visibleMetricKeys.value).toEqual(mine);
+        expect(controller.dossierWidthPx.value).toBe(500);
+        expect(written.at(-1)).toMatchObject({visibleMetricsByPlatform: {fanqie: mine, qidian: ["x"]}});
+    });
+
+    it("分析模型没配好时给出说明和模型设置入口，不显示失败码", async () => {
+        let opened = 0;
+        const {wrapper, controller} = mountDashboard({}, {
+            sendToAgentSession: async () => ({ok: false, message: "role-unbound"}),
+            openModelSettings: () => { opened += 1; },
+        });
+        await controller.bootstrap("fanqie");
+        controller.openAgentDeepDiveDialog();
+        expect(await controller.confirmSendToAgent()).toBe(false);
+        await waitUntil("error-shown", () => document.querySelector('[data-testid="radar-agent-send-error"]') !== null);
+        const box = document.querySelector('[data-testid="radar-agent-send-error"]')!;
+        expect(box.textContent).toContain("还没有配置分析要用的模型");
+        expect(box.textContent).not.toContain("role-unbound");
+        document.querySelector<HTMLButtonElement>('[data-testid="radar-agent-model-settings-btn"]')!.click();
+        expect(opened).toBe(1);
+        expect(wrapper.exists()).toBe(true);
+    });
+
+    it("一次没采过的平台给采集入口；采集可以取消", async () => {
+        const base = createMockRadarRemote();
+        let signal: AbortSignal | undefined;
+        let release: (() => void) | null = null;
+        const notices: string[] = [];
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryDashboardOverview(input) {
+                const res = await base.queryDashboardOverview(input);
+                if (!res.ok) return res;
+                return {ok: true, value: {
+                    ...res.value,
+                    platforms: res.value.platforms.map((p) => p.platform === "fanqie" ? {...p, snapshotDayCount: 0, storedWorkCount: 0} : p),
+                    availableDates: [],
+                    sliceContext: {...res.value.sliceContext, snapshotDate: null, sliceIds: []},
+                    overview: null,
+                }};
+            },
+            async collect(input, options) {
+                signal = options?.signal;
+                await new Promise<void>((resolve) => { release = resolve; });
+                return {ok: false, errorCode: "cancelled", message: "cancelled"};
+            },
+        };
+        const {wrapper, controller} = mountDashboard({}, {notify: (text) => notices.push(text)}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        await nextTick();
+        expect(wrapper.find('[data-testid="radar-uncollected-state"]').exists()).toBe(true);
+        await wrapper.find('[data-testid="radar-uncollected-collect-btn"]').trigger("click");
+        await nextTick();
+        await wrapper.find('[data-testid="radar-collect-cancel-btn"]').trigger("click");
+        expect(signal?.aborted).toBe(true);
+        release!();
+        await waitUntil("cancelled", () => !controller.collectingBoards.value && notices.length > 0);
+        expect(notices[0]).toContain("已取消采集");
+    });
+
+    it("对照窗只认最后一次打开的响应，手记按打开时的榜单保存", async () => {
+        const base = createMockRadarRemote();
+        const releases: Array<() => void> = [];
+        const savedSliceIds: Array<readonly string[]> = [];
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async queryOpeningTriptych(input) {
+                const res = await base.queryOpeningTriptych(input);
+                await new Promise<void>((resolve) => releases.push(resolve));
+                return res;
+            },
+            async saveStudyNote(input) {
+                savedSliceIds.push(input.lockedSliceIds ?? []);
+                return base.saveStudyNote(input);
+            },
+        };
+        const {controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        const uids = controller.worksPage.value!.rows.map((r) => r.workUid);
+        const first = controller.openTriptychDialog(uids.slice(0, 2));
+        const second = controller.openTriptychDialog(uids.slice(1, 3));
+        await waitUntil("both-in-flight", () => releases.length === 2);
+        releases[1]!();
+        await second;
+        const shown = controller.triptychData.value!.studyKey;
+        releases[0]!();
+        await first;
+        expect(controller.triptychData.value!.studyKey).toBe(shown);
+
+        const opened = [...controller.overviewData.value!.sliceContext.sliceIds];
+        controller.overviewData.value = {...controller.overviewData.value!, sliceContext: {...controller.overviewData.value!.sliceContext, sliceIds: ["later"]}};
+        const saving = controller.saveTriptychStudyNote(uids[1]!, "my_judgment", "记一笔");
+        await waitUntil("refetch", () => releases.length === 3);
+        releases[2]!();
+        await saving;
+        expect(savedSliceIds).toEqual([opened]);
     });
 });

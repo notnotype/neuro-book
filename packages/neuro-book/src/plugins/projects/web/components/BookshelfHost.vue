@@ -39,6 +39,8 @@ const props = defineProps<{
     companion?: Component | null;
     /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
+    /** 顶栏里别处功能的入口（`projects.shelf-entry`）；没有为 null，不画。 */
+    entry?: Component | null;
     /** “一起开书”的贡献组件（`projects.opening`）；没有为 null，书架上没有这个入口。 */
     opening?: Component | null;
 }>();
@@ -311,6 +313,7 @@ async function confirmRemove(): Promise<void> {
             :view="page.view.value"
             :companion="props.companion ?? null"
             :account="props.account ?? null"
+            :entry="props.entry ?? null"
             :sort="page.sort.value"
             :active-id="page.activeId.value"
             :library="library?.path ?? ''"

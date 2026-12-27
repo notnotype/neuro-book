@@ -29,6 +29,8 @@ type Props = {
     companion?: Component | null;
     /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
     account?: Component | null;
+    /** 书架头部的插件入口（`projects.shelf-entry`），原样交给 `BookshelfPage`；缺省 null。 */
+    entry?: Component | null;
     /** “一起开书”的贡献组件（`projects.opening`）；没有为 null，书架上没有这个入口。 */
     opening?: Component | null;
 };

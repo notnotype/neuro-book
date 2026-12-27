@@ -99,6 +99,8 @@ import type {
     StorageBreakdown,
     StoredLiteralSnapshot,
     StudyNoteRecord,
+    StudyNoteTag,
+    SampleStratum,
     StyleLabManifest,
     TextEvidenceRef,
     WorkDossierQuery,
@@ -134,6 +136,7 @@ import type {RadarDiagnosticEntry} from "./providers/types";
 import {RadarSourceRegistry} from "./registry";
 import type {RegisteredRadarSource} from "./registry";
 import type {RadarStoragePort, StoredPlatformSummary, StyleLabExportFilter} from "./storage-port";
+import type {WorkHistorySummary} from "./storage-port";
 
 export type {RadarStoragePort, StoredPlatformSummary} from "./storage-port";
 
@@ -287,6 +290,30 @@ function manualBindingKey(input: ManualSnapshotPreviewInput, preview: ManualSnap
         preview.genderChannel, preview.coverageKind, input.primaryMetricKey ?? null,
     ]);
 }
+
+/** 截到 `upToDate` 的最近 `days` 天里，字数是否比之前观测到的值增加过。 */
+function wordCountGrew(
+    series: WorkHistorySummary["wordCountSeries"] | undefined,
+    upToDate: string,
+    days: number,
+): boolean {
+    if (series === undefined) return false;
+    const from = new Date(Date.parse(`${upToDate}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+    return series.some((point, index) => index > 0 && point.date > from && point.wordCount > series[index - 1]!.wordCount);
+}
+
+/** 简报是给作者读的：分层与手记标签写中文，不写内部代号。 */
+const BRIEF_STRATUM_LABELS: Readonly<Record<SampleStratum, string>> = {
+    leaders: "头部",
+    median: "中位",
+    new_entries: "新上榜",
+    slumping_or_dropped: "回落或掉榜",
+};
+const BRIEF_NOTE_TAG_LABELS: Readonly<Record<StudyNoteTag, string>> = {
+    my_judgment: "我的判断",
+    counter_example: "反例",
+    to_verify: "待验证",
+};
 
 export class RadarCoordinator {
     readonly radarDir: string;
@@ -2936,9 +2963,6 @@ export class RadarCoordinator {
                 entry.work.wordCount,
             );
             if (existing === undefined || (existing.rankPos !== null && entry.rankPos < existing.rankPos)) {
-                const formerBadge = (entry.work.formerTitles?.length ?? 0) > 0
-                    ? `曾用名：${entry.work.formerTitles![0]!.title}`
-                    : null;
                 candidatesByUid.set(entry.work.workUid, {
                     work: entry.work,
                     rankPos: entry.rankPos,
@@ -2948,7 +2972,8 @@ export class RadarCoordinator {
                     primaryMetricKey: entry.primaryMetricKey,
                     primaryMetricValue: entry.primaryMetricValue,
                     fullMetrics,
-                    watchlistStatusBadge: !declInfo.active ? "数据源已停用（历史只读）" : formerBadge,
+                    // 曾用名由行上的 `formerTitles` 呈现，这里只写盯盘状态
+                    watchlistStatusBadge: !declInfo.active ? "数据源已停用（历史只读）" : null,
                     isDroppedWatchlistRow: false,
                 });
             }
@@ -2988,9 +3013,6 @@ export class RadarCoordinator {
                             ? `已掉出本榜（最后见于 ${lastApp.snapshotDate.slice(5)} #${String(lastApp.rankPos)}）`
                             : "已掉出本榜";
                     }
-                    if ((sw.formerTitles?.length ?? 0) > 0) {
-                        badge = `${badge} · 曾用名：${sw.formerTitles![0]!.title}`;
-                    }
 
                     // 掉榜/未采补行当前期指标全部留空（{}），绝不将历史 extraMetrics 渲染进当前值列
                     candidatesByUid.set(sw.workUid, {
@@ -3027,6 +3049,7 @@ export class RadarCoordinator {
             if (query.maxWords !== undefined && (w.wordCount === null || w.wordCount > query.maxWords)) continue;
             if (query.onlyWithSampledChapters === true && (sampledCounts.get(w.workUid) ?? 0) === 0) continue;
             if (query.onlyNewEntries === true && !newEntrySet.has(w.workUid)) continue;
+            if (query.updatedWithinDays !== undefined && !wordCountGrew(historyByWork.get(w.workUid)?.wordCountSeries, targetDate, query.updatedWithinDays)) continue;
             if (query.onlyComparable === true && !comparisonEval.comparableWorkUids.has(w.workUid)) continue;
 
             if (query.tagsAll !== undefined && query.tagsAll.length > 0) {
@@ -3098,6 +3121,7 @@ export class RadarCoordinator {
                 onlyWithSampledChapters: query.onlyWithSampledChapters ?? false,
                 onlyNewEntries: query.onlyNewEntries ?? false,
                 onlyComparable: query.onlyComparable ?? false,
+                updatedWithinDays: query.updatedWithinDays ?? null,
                 keyword: kw,
                 sortField,
                 sortDir,
@@ -3563,7 +3587,7 @@ export class RadarCoordinator {
         if (query.kind === "markdown_brief") {
             if (!this.store.isInitialized() || validSliceIds.length === 0) {
                 const expiredNote = expiredSliceIds.length > 0
-                    ? `\n- 原快照已清理：${expiredSliceIds.join(", ")}`
+                    ? `\n- 原来引用的 ${String(expiredSliceIds.length)} 份榜单快照已被清理`
                     : "";
                 return {
                     kind: "markdown_brief",
@@ -3588,6 +3612,7 @@ export class RadarCoordinator {
                 if (bq.onlyNewEntries) filterParts.push("仅新入榜");
                 if (bq.onlyComparable) filterParts.push("仅持续可比");
                 if (bq.onlyWithSampledChapters) filterParts.push("仅已采样章");
+                if (bq.updatedWithinDays !== undefined) filterParts.push(`近 ${String(bq.updatedWithinDays)} 天有更新`);
                 if (bq.keyword) filterParts.push(`关键词="${bq.keyword}"`);
             }
 
@@ -3621,14 +3646,14 @@ export class RadarCoordinator {
             const lines: string[] = [
                 `# ${report.displayName} · 扫榜选题研究简报（${report.snapshotDate}）`,
                 "",
-                `- 引用切片 ID：${report.sliceIds.join(", ")}`,
-                ...(expiredSliceIds.length > 0 ? [`- 原快照已清理：${expiredSliceIds.join(", ")}`] : []),
-                `- 筛选条件：${hasTableFilter ? `${filterParts.join(" · ")}（命中 ${String(filteredPageForBrief?.totalMatched ?? 0)} 本）` : "全切片默认"}`,
+                `- 依据：${report.snapshotDate} 的 ${String(report.sliceIds.length)} 份榜单快照`,
+                ...(expiredSliceIds.length > 0 ? [`- 另有 ${String(expiredSliceIds.length)} 份引用过的快照已被清理`] : []),
+                `- 筛选条件：${hasTableFilter ? `${filterParts.join(" · ")}（命中 ${String(filteredPageForBrief?.totalMatched ?? 0)} 本）` : "未筛选"}`,
                 `- 主指标口径：${metricLabel}${unit ? `（单位：${unit}）` : ""}`,
                 `- 去重在榜样本：${String(report.totalUniqueWorks)} 本（已剔除非虚构 ${String(report.excludedNonfictionCount)} 本）`,
-                `- 未采或缺口榜单：${report.skippedBoards.length > 0 ? report.skippedBoards.map((s) => `${s.label}[${s.skipCode}]`).join("、") : "无"}`,
+                `- 未采或缺口榜单：${report.skippedBoards.length > 0 ? report.skippedBoards.map((s) => s.label).join("、") : "无"}`,
                 "",
-                "## 分题材水位与双轨新书友好度",
+                "## 各题材热度与新书机会",
                 "",
             ];
 
@@ -3638,9 +3663,9 @@ export class RadarCoordinator {
                 const nbText = g.veteranMonopoly
                     ? (g.veteranMonopolyNote ?? "本次新榜未见，主榜长篇集中")
                     : nbQual.value !== null
-                        ? `${String(nbQual.value)}（${nbQual.basis ?? "n/a"}，样本 ${String(nbQual.numeratorCount)}/${String(nbQual.denominatorCount)}）`
-                        : `不可比（${nbQual.reason ?? "样本不足"}）`;
-                lines.push(`- **${g.genre}**：主榜 ${String(g.mainBoardWorkCount)} 本 / 新书源 ${String(g.newBookCount)} 本 · 中位数 ${medText} · 新锐指标：${nbText}`);
+                        ? `${String(nbQual.value)}（${nbQual.basis === "heat-ratio" ? "新书与主榜热度中位比" : "新书占比"}，样本 ${String(nbQual.numeratorCount)}/${String(nbQual.denominatorCount)}）`
+                        : "样本不足，不作比较";
+                lines.push(`- **${g.genre}**：主榜 ${String(g.mainBoardWorkCount)} 本 / 新书 ${String(g.newBookCount)} 本 · 热度中位数 ${medText} · 新书机会：${nbText}`);
             }
 
             lines.push("", "## 分层代表作与反例样本（不含正文与读者评论）", "");
@@ -3650,12 +3675,14 @@ export class RadarCoordinator {
                     const rankTag = r.boardId !== null && r.rankPos !== null
                         ? `${r.boardLabel ?? r.boardId} #${String(r.rankPos)}`
                         : (r.watchlistStatusBadge ?? "未在当期榜");
-                    lines.push(`- [筛选命中] 《${r.title}》（${r.author || "佚名"} · ${r.mainCategory}）— ${rankTag} · ${mVal}`);
+                    lines.push(`- 《${r.title}》（${r.author || "佚名"} · ${r.mainCategory}）— ${rankTag} · ${mVal}`);
                 }
             } else {
+                const boardTitles = this.resolveDeclarationAndLiteral(query.platform).literalSnapshot.boardLabels;
                 for (const s of samples) {
                     const mVal = s.primaryMetricValue !== null ? `${String(s.primaryMetricValue)}${unit}` : "名次项";
-                    lines.push(`- [${s.stratum}] 《${s.title}》（${s.author || "佚名"} · ${s.mainCategory}）— ${s.bestRankBoardId} #${String(s.bestRank)}/${String(s.bestRankCoveredDepth)} · ${mVal}`);
+                    const board = boardTitles[s.bestRankBoardId] ?? "榜单";
+                    lines.push(`- ${BRIEF_STRATUM_LABELS[s.stratum]}：《${s.title}》（${s.author || "佚名"} · ${s.mainCategory}）— ${board}第 ${String(s.bestRank)} 名（共 ${String(s.bestRankCoveredDepth)} 名） · ${mVal}`);
                 }
             }
 
@@ -3682,9 +3709,13 @@ export class RadarCoordinator {
             if (notes.length > 0) {
                 lines.push("", "## 作者研究手记", "");
                 for (const n of notes.slice(0, 16)) {
-                    lines.push(`- [${n.tag}]${n.workUid ? ` (${n.workUid})` : ""} ${n.bodyText.replace(/\r?\n/gu, " ")}`);
+                    const about = n.workUid ? this.store.getWork(n.workUid)?.title : undefined;
+                    lines.push(`- ${BRIEF_NOTE_TAG_LABELS[n.tag]}${about ? `（《${about}》）` : ""}：${n.bodyText.replace(/\r?\n/gu, " ")}`);
                 }
             }
+
+            // 快照编号放在注释里：渲染后读者看不到代号，保存的简报仍能按它定位原切片（radar.dashboard-ui 输出 8）。
+            lines.push("", `<!-- 引用快照：${report.sliceIds.join(", ")}${expiredSliceIds.length > 0 ? `；已清理：${expiredSliceIds.join(", ")}` : ""} -->`);
 
             const totalExportedRows = filteredPageForBrief !== null ? filteredPageForBrief.rows.length : samples.length;
             return assertUnderRpcFrameLimit(
@@ -3861,6 +3892,9 @@ export class RadarCoordinator {
             genderChannel: input.genderChannel,
         });
 
+        // 备忘是给作者看的正文：平台与指标写显示名，不写内部 id。
+        const source = this.registry.get(input.platform) ?? this.store.getPlatformDeclaration(input.platform);
+        const platformLabel = (source ? resolveRadarTextLiteral(source.displayName) : "") || input.platform;
         const competitorTitles: string[] = [];
         const privateLines: string[] = [];
 
@@ -3886,10 +3920,13 @@ export class RadarCoordinator {
                     competitorTitles.push(ft.title);
                 }
                 const heatInfo = w.primaryMetricValue !== null
-                    ? `${w.primaryMetricKey ?? "metric"}=${String(w.primaryMetricValue)}`
+                    ? [
+                        resolveRadarTextLiteral(source?.metrics.find((m) => m.key === w.primaryMetricKey)?.label ?? "热度"),
+                        String(w.primaryMetricValue),
+                    ].join(" ")
                     : "纯名次观测";
                 const snapTag = frozenResolution?.targetDate ? ` · 快照 ${frozenResolution.targetDate}` : "";
-                privateLines.push(`- 对标母本：《${w.title}》（${w.platform} · ${w.mainCategory} · ${heatInfo}${snapTag}${w.sourceUrl ? ` · ${w.sourceUrl}` : ""}）`);
+                privateLines.push(`- 参考作品：《${w.title}》（${platformLabel} · ${w.mainCategory} · ${heatInfo}${snapTag}${w.sourceUrl ? ` · ${w.sourceUrl}` : ""}）`);
             }
         }
 
@@ -3912,7 +3949,7 @@ export class RadarCoordinator {
             ];
             privateNotes.push({
                 scope: "book",
-                title: `扫榜采风对标备忘（${input.platform} · ${input.mainCategory}）`,
+                title: `扫榜参考备忘（${platformLabel} · ${input.mainCategory}）`,
                 content: bodyParts.join("\n"),
                 sliceIds: [...input.sliceIds],
             });

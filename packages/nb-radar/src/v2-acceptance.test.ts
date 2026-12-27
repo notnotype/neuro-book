@@ -1314,6 +1314,10 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             expect(handoff.prefillDraft.recommendedGenre).toBe("eastern_cultivation");
             expect(handoff.prefillDraft.seedNote).not.toContain("九霄剑主");
             expect(handoff.notesSplit.privateNotes[0]?.content).toContain("九霄剑主");
+            // 备忘是给作者看的正文：写平台与指标的显示名，不写内部 id
+            expect(handoff.notesSplit.privateNotes[0]?.title).toContain("七猫");
+            expect(`${handoff.notesSplit.privateNotes[0]?.title ?? ""}${handoff.notesSplit.privateNotes[0]?.content ?? ""}`)
+                .not.toMatch(/qimao|popularity_heat|read_count|=/u);
             expect(handoff.notesSplit.aiNotes[0]?.principle).not.toContain("九霄剑主");
         } finally {
             coordinator.close();
