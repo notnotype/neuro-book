@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t27-review-canvas-annotate
-status: planned
+status: active
 updated: 2026-12-27
 ---
 
@@ -11,12 +11,12 @@ updated: 2026-12-27
 
 评审板的图尽量大；任何稿件都能框起来标注，Agent 与开发者用同一套标注
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+需求与验收见 [plan.md](plan.md)。本包是开发工具，不改 `docs/specs/`；合同在 `packages/dev-panel/docs/`。
 
 ## 当前状态
 
-2026-12-27 经 nbdev 新建，尚未开工。
+需求已写好，已派工，在独立 worktree 里做。
 
 ## 下一步
 
-待补充。
+做完后先在临时仓库起预览给开发者试，点头后再合入本地 `master` 并重启 4400。
