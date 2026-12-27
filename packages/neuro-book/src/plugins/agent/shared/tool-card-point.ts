@@ -19,12 +19,14 @@ export const TOOL_CARDS_POINT = "agent.toolCards";
  * 声明：`tool` 是贡献插件自己的工具 id；`presentation` 是 `node`（常显的卡片，切开思维链）、`card` 或 `line`（收进过程，展开后分别是一张卡片、一行；
  * 组件是展开后的内容）。`title` 是 `card`、`line` 那一行的标题（写法同 `agent.statusItems` 的 `title`）：不给时这一行只写工具名，
  * 给了就写它，工具名不再出现，行尾只在调用失败时写原因；`node` 的卡片自己画整块，不用它。实现 `{load()}` 交一个组件，属性是 `{call, sessionId}`；shared 里不带 Vue 类型，组件写成 `unknown`。
+ * `outcome` 只对 `node` 有效：成功的那次算这一轮的结果，这一轮结束、过程收起之后卡片仍露出（用户还要从它进去看东西时用）。
  * `tool` 是不是贡献插件自己的、有没有重复、贡献插件是不是内置插件，由接收者核对（核对不过写诊断 `tool-card-invalid`），点本身只管形状。
  */
 export const ToolCardDeclarationSchema = Type.Object({
     tool: Type.String({minLength: 1}),
     presentation: Type.Union([Type.Literal("node"), Type.Literal("card"), Type.Literal("line")]),
     title: Type.Optional(TextSchema),
+    outcome: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 export type AgentToolCardDeclaration = Static<typeof ToolCardDeclarationSchema>;
 export interface AgentToolCardImplementation {

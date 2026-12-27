@@ -8,6 +8,8 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {JsonValue, ModelInfo} from "@notnotype/nb-harness/kernel/contracts";
 import type {Text} from "@notnotype/nb-ui/text";
+import type {Ref} from "@vue/reactivity";
+import type {Component} from "vue";
 import type {
     ExecutionDurabilityMode,
     WorkflowCandidateSnapshotRef,
@@ -32,6 +34,8 @@ import type {
 } from "@notnotype/nb-workflow/protocol";
 import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
+
+import {TextSchema} from "nbook/shared/text";
 
 export type {
     ExecutionDurabilityMode,
@@ -64,6 +68,9 @@ export const WORKFLOW_TOOL_IDS = {
     status: "nbook.workflow.status",
     stop: "nbook.workflow.stop",
 } as const;
+
+/** 在运行视图里打开一次运行的命令，参数 `{run, node?}`；后台任务的行与别的插件用它。 */
+export const OPEN_RUN_COMMAND = "nbook.workflow.open";
 
 /** 宿主技术防死循环的默认请求次数上限；`cost` 缺省为 `null`（只记账显示，不设拦截）。 */
 export const DEFAULT_FLOW_MAX_CALLS = 32;
@@ -584,6 +591,8 @@ export const SelectionReceiptSchema = Type.Object({
 export const FlowRunSummarySchema = Type.Object({
     run: Type.String(),
     flow: Type.String(),
+    /** 流程登记的标题；登记它的插件没装时为 null，界面写流程 id。 */
+    title: Nullable(TextSchema),
     version: Type.Integer(),
     project: Type.String(),
     concurrencyKey: Type.String(),
@@ -849,3 +858,62 @@ export const workflowRunsContract = defineRemoteService({
     methods,
     events,
 });
+
+/* ---------- 浏览器服务 ---------- */
+
+/** 模型边写边传来的文字：按步骤各一份。 */
+export interface WorkflowLiveText {
+    readonly text: string;
+    /** 开头缺了一截（订阅晚了、环形缓冲冲掉了）：`text` 只是后半段。 */
+    readonly headless: boolean;
+}
+
+export type WorkflowRead<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly code: string; readonly detail: string};
+
+/** 本窗口里一次运行的活视图：图、摘要与正在写的文字跟着服务端变。用完要 `release()`，同一次运行的几份共用一条订阅。 */
+export interface WorkflowRunHandle {
+    readonly project: string;
+    readonly run: string;
+    /** `missing` 是当前作品里没有这次运行；`failed` 是没连上，`retry()` 重来。 */
+    readonly state: Readonly<Ref<"loading" | "ready" | "missing" | "failed">>;
+    readonly summary: Readonly<Ref<FlowRunSummary | null>>;
+    readonly graph: Readonly<Ref<WorkflowGraphSnapshot | null>>;
+    /** 步骤键 → 正在写的文字。 */
+    readonly live: Readonly<Ref<ReadonlyMap<string, WorkflowLiveText>>>;
+    /** 停止已经发出、还没有结果。 */
+    readonly stopping: Readonly<Ref<boolean>>;
+    detail(nodeId: string): Promise<WorkflowRead<WorkflowGraphNodeDetail>>;
+    /** 启动时交给流程的输入。 */
+    input(): Promise<WorkflowRead<JsonValue>>;
+    /** 一份候选的全文与它的元数据，按片读完。 */
+    text(snapshotId: string): Promise<WorkflowRead<{readonly text: string; readonly metadata: JsonValue}>>;
+    /** 选定一份候选；还在跑的运行就此停下（提前采用）。 */
+    select(snapshotId: string): Promise<WorkflowRead<WorkflowSelectionReceipt>>;
+    stop(): Promise<void>;
+    resume(): Promise<void>;
+    retry(): void;
+    release(): void;
+}
+
+/** 流程的主人放进运行视图的几块，各是一个组件，属性是 `{handle: WorkflowRunHandle}`。 */
+export interface WorkflowRunParts {
+    /** 胶囊旁边的一小块，例如档位。 */
+    readonly dock?: Component;
+    /** 图下面的产物。 */
+    readonly artifact?: Component;
+    /** 底边的动作。 */
+    readonly actions?: Component;
+}
+
+/** 浏览器里看运行的服务（docs/specs/workflow/host.md 的“窗口里的运行视图”）：别的插件用它跟踪自己的运行、打开运行图、往里放自己的产物与动作。 */
+export interface WorkflowRunsUi {
+    /** 本窗口作品的全部运行，新的在前；没有绑定作品时一直为空。 */
+    readonly runs: Readonly<Ref<readonly FlowRunSummary[]>>;
+    track(run: string): WorkflowRunHandle;
+    /** 在运行视图里打开；给了 `node` 就选中它。 */
+    open(run: string, node?: string | null): Promise<void>;
+    /** 给自己的几条流程放产物与动作；只收调用方插件 id 开头的流程，返回撤下它的函数。 */
+    contribute(flows: readonly string[], parts: WorkflowRunParts): () => void;
+}
+
+export const workflowRunsUiKey: ServiceKey<WorkflowRunsUi> = defineServiceKey<WorkflowRunsUi>("nbook.workflow/runs-ui");

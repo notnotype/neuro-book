@@ -185,7 +185,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-views");
         await mkdir(join(tmp, "state"), {recursive: true});
         // 产品的资源管理器视图会占住侧栏：这里只看测试插件的视图。
-        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views", NBOOK_EXCLUDE_PLUGINS: "nbook.explorer,nbook.editor,nbook.agent,nbook.bots,nbook.mcp-server,nbook.canon,nbook.plot"}});
+        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views", NBOOK_EXCLUDE_PLUGINS: "nbook.explorer,nbook.editor,nbook.agent,nbook.bots,nbook.mcp-server,nbook.canon,nbook.plot,nbook.roleplay,nbook.radar"}});
     });
 
     test.afterAll(async () => {
@@ -729,7 +729,8 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect(sample(page, D)).toBeVisible();
         await expect(page.locator("[data-rail=sidebar] [data-tool-band] [data-tool-entry]")).toHaveCount(0);
         await expect.poll(async () => (await saved(page))?.doc.panels.sidebar?.hidden).toBe(true);
-        expect((await saved(page))?.doc.panels.auxiliarybar).toMatchObject({activeContainer: `view:${D}`, entries: [`view:${A}`, `view:${D}`]});
+        // 右栏里本来就有产品的“工作流运行”（ui/workflow-view.md），它在最前。
+        expect((await saved(page))?.doc.panels.auxiliarybar).toMatchObject({activeContainer: `view:${D}`, entries: ["view:nbook.workflow.runs", `view:${A}`, `view:${D}`]});
         // 打开菜单的那个活动栏入口不在了：焦点到这个容器在右轨入口带上的入口（ui/workbench-layout 输出 50），不落到页面上（输出 16）。
         await expect(page.locator(`[data-rail="auxiliarybar"] [data-tool-band] [data-tool-entry="view:${D}"]`)).toBeFocused();
     });
@@ -1409,7 +1410,7 @@ test.describe("产品页：别的插件给视图贡献的标题动作（docs/spe
         tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-view-title");
         await mkdir(join(tmp, "state"), {recursive: true});
         // `test.menus` 往样例视图丙贡献按钮与“⋯”里的项；菜单项 id 归它，视图 id 归 `test.sample-views`。
-        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.menus", NBOOK_EXCLUDE_PLUGINS: "nbook.explorer,nbook.editor,nbook.agent,nbook.bots,nbook.mcp-server,nbook.canon,nbook.plot"}});
+        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.menus", NBOOK_EXCLUDE_PLUGINS: "nbook.explorer,nbook.editor,nbook.agent,nbook.bots,nbook.mcp-server,nbook.canon,nbook.plot,nbook.roleplay,nbook.radar"}});
     });
 
     test.afterAll(async () => {

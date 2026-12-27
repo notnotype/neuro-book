@@ -105,8 +105,8 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-containers");
         await mkdir(join(tmp, "state"), {recursive: true});
         // 样例插件自己贡献编辑区的内容，和产品的编辑器只能留一个；这里不看编辑器。canon 与依赖它的剧情插件带着侧栏“设定”与
-        // 底部面板的视图，会改变这里按样例插件假定的容器（同 workbench-views 的做法）。
-        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot"}});
+        // 底部面板的视图，会改变这里按样例插件假定的容器（同 workbench-views 的做法）；扮演的视图也在右栏，留着时再加一个容器就超过右轨的 6 格、收进“更多”。
+        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot,nbook.roleplay"}});
     });
 
     test.afterAll(async () => {
@@ -1574,7 +1574,7 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
     test.beforeAll(async () => {
         tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-containers-drag");
         await mkdir(join(tmp, "state"), {recursive: true});
-        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot"}});
+        server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot,nbook.roleplay"}});
     });
 
     test.afterAll(async () => {
@@ -1786,8 +1786,8 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
     test("右轨的入口带上：拖到两个入口之间，入口让开，右栏还是原来的容器、零写入；放下右栏多一个只含它的入口并切到它（输出 45、50）", async ({page}) => {
         await open(page);
         const before = await stripIds(page);
-        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）视图。
-        expect(before).toHaveLength(4);
+        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）、“工作流运行”（ui/workflow-view.md）视图。
+        expect(before).toHaveLength(5);
         const writes = await writesOf(page);
         const [first, second] = [(await stripEntry(page, before[0]!).boundingBox())!, (await stripEntry(page, before[1]!).boundingBox())!];
         const gap = {x: first.x + first.width / 2, y: (first.y + first.height + second.y) / 2};
@@ -1861,9 +1861,9 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
         await open(page);
         const before = await stripIds(page);
         const delta = `view:${D}`;
-        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）视图。
+        // 消息、样例丁与产品的“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）、“工作流运行”（ui/workflow-view.md）视图。
         expect(before).toEqual([before[0], delta, ...before.slice(2)]);
-        expect(before).toHaveLength(4);
+        expect(before).toHaveLength(5);
         const writes = await writesOf(page);
         const first = (await stripEntry(page, before[0]!).boundingBox())!;
         await lift(page, stripEntry(page, delta));
@@ -1896,7 +1896,7 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
         await page.keyboard.press("Escape");
         await page.mouse.up();
         await expect(page.locator('[data-rail="auxiliarybar"]')).toHaveCount(1);
-        await expect.poll(() => stripIds(page)).toHaveLength(4);
+        await expect.poll(() => stripIds(page)).toHaveLength(5);
         await expect(stripEntry(page, `view:${D}`)).toHaveAttribute("aria-pressed", "true");
         expect(await writesOf(page)).toBe(writes);
     });

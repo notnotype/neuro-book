@@ -1,0 +1,54 @@
+{
+    "commands": {
+        "open": {
+            "title": "Open workflow run"
+        }
+    },
+    "views": {
+        "runs": {
+            "title": "Workflows"
+        }
+    },
+    "state": {
+        "running": "Running",
+        "waiting": "Needs you",
+        "paused": "Stopped",
+        "interrupted": "Interrupted",
+        "failed": "Failed",
+        "incompatible": "Flow updated",
+        "completed": "Completed",
+        "abandoned": "Abandoned"
+    },
+    "run": {
+        "back": "All runs",
+        "loading": "Reading this run",
+        "missing": "This run isn't in the current work",
+        "failed": "Couldn't connect to this run",
+        "retry": "Retry",
+        "resume": "Resume",
+        "gateElsewhere": "Handle this step where the run was started"
+    },
+    "failure": {
+        "unbound": "No model is set for this step",
+        "model": "The model did not return a usable reply",
+        "limit": "This run used up its limit",
+        "step": "One step did not finish"
+    },
+    "list": {
+        "label": "All runs",
+        "empty": "No workflow runs in this work yet",
+        "noProject": "Open a work to see its workflow runs here",
+        "yesterday": "Yesterday"
+    },
+    "card": {
+        "run": "Run workflow",
+        "status": "Check workflow run",
+        "starting": "Starting",
+        "refused": "Not started",
+        "elsewhere": "In another work"
+    },
+    "errors": {
+        "stop": "Couldn't stop this run",
+        "resume": "Couldn't resume this run"
+    }
+}

@@ -83,6 +83,7 @@ export const CATALOG_DIRECTORIES: ReadonlyArray<CatalogDirectory> = [
     {path: "packages/neuro-book/src/plugins/radar/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/settings/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/workbench/locales", source: "zh-CN"},
+    {path: "packages/neuro-book/src/plugins/workflow/locales", source: "zh-CN"},
     {path: "packages/neuro-book/src/plugins/web-tools/locales", source: "zh-CN"},
     // 官方站前端的目录（命名空间 nb-site），见 packages/nb-site-web/src/text.ts。`errors.*` 按拥有者分组，不是一张闭合的码表：
     // 合同包里的码都有文案由 packages/nb-site-web/tests/catalog.test.ts 查，这里不照抄码表。

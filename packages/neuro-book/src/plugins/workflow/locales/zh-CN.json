@@ -1,0 +1,54 @@
+{
+    "commands": {
+        "open": {
+            "title": "打开工作流运行"
+        }
+    },
+    "views": {
+        "runs": {
+            "title": "工作流"
+        }
+    },
+    "state": {
+        "running": "进行中",
+        "waiting": "等你处理",
+        "paused": "停下了",
+        "interrupted": "中断了",
+        "failed": "出错了",
+        "incompatible": "流程已更新",
+        "completed": "已完成",
+        "abandoned": "已放弃"
+    },
+    "run": {
+        "back": "全部运行",
+        "loading": "正在读取这次运行",
+        "missing": "这次运行不在当前作品里",
+        "failed": "没能连上这次运行",
+        "retry": "重试",
+        "resume": "接着做",
+        "gateElsewhere": "这一步在发起它的地方处理"
+    },
+    "failure": {
+        "unbound": "还没有给这一步选模型",
+        "model": "模型没有给出能用的回答",
+        "limit": "用完了这次运行的上限",
+        "step": "有一步没做完"
+    },
+    "list": {
+        "label": "全部运行",
+        "empty": "这部作品还没有工作流运行",
+        "noProject": "打开一部作品后，这里列出它的工作流运行",
+        "yesterday": "昨天"
+    },
+    "card": {
+        "run": "运行工作流",
+        "status": "查看工作流运行",
+        "starting": "正在启动",
+        "refused": "没有启动",
+        "elsewhere": "在另一部作品里"
+    },
+    "errors": {
+        "stop": "没能停下这次运行",
+        "resume": "没能接着做这次运行"
+    }
+}

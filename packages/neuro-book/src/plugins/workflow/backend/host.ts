@@ -1132,6 +1132,7 @@ export class WorkflowHostCore {
         return {
             run: row.run,
             flow: row.flow,
+            title: this.#flows.get(row.flow)?.title ?? null,
             version: row.flowVersion,
             project: row.project,
             concurrencyKey: row.concurrencyKey,

@@ -24,6 +24,8 @@ import {boxOf, centerOf, layoutWrites, rail, railEntryOfView, savedDoc, sectionO
 const CONVERSATION = "nbook.agent.conversation";
 const SESSIONS = "nbook.agent.session-groups";
 const EXTERNAL_CHATS = "nbook.agent.external-chats";
+/** 工作流插件的“工作流运行”视图，也在右栏。 */
+const WORKFLOW_RUNS = "nbook.workflow.runs";
 const D ="test.sample-views.delta";
 /** 视图段缺省展开宽 300 与收着的 48 之差（视图段声明：缺省 300，200–420）。 */
 const DEFAULT_RAIL = 300;
@@ -36,7 +38,7 @@ test.beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "agent-messages-float");
     await mkdir(join(tmp, "state"), {recursive: true});
     // 同 workbench-side-rail：样例插件自己贡献编辑区的内容，和产品的编辑器只能留一个；canon 与剧情插件会改变按样例插件假定的容器。
-    server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot"}});
+    server = await startProbeServer(join(tmp, "state"), {env: {NBOOK_TEST_PLUGINS: "test.sample-views,test.project-view", NBOOK_EXCLUDE_PLUGINS: "nbook.editor,nbook.canon,nbook.plot,nbook.roleplay"}});
 });
 
 test.afterAll(async () => {
@@ -538,20 +540,22 @@ async function sampleFrames(page: Page, action: () => Promise<void>): Promise<{s
 // 覆盖 ui/workbench-layout 验收 37 与输出 51“过渡”：右栏只有消息时浮出，右栏与右轨一起收走、编辑区带过渡变宽，视图段随窗飞；归位反过来；全程（含中间帧）只有一份视图段、至多一份列表。
 test("验收 37：右栏只有消息时浮出与归位，右栏与右轨一起收走又回来、编辑区带过渡变宽又变窄；每一帧都只有一份视图段", async ({page}) => {
     await open(page);
-    // 右栏只留消息：样例丁、“会话”（conversation.md 输出 82）与“Codex”（external-sessions.md 输出 19）先浮出去。
+    // 右栏只留消息：样例丁、“会话”（conversation.md 输出 82）、“Codex”（external-sessions.md 输出 19）与“工作流运行”（ui/workflow-view.md）先浮出去。
     await runCommand(page, "nbook.view.float", {tab: `view:${D}`});
     await expect(page.locator("[data-float-chrome]")).toHaveCount(1);
     await runCommand(page, "nbook.view.float", {tab: `view:${SESSIONS}`});
     await expect(page.locator("[data-float-chrome]")).toHaveCount(2);
     await runCommand(page, "nbook.view.float", {tab: `view:${EXTERNAL_CHATS}`});
     await expect(page.locator("[data-float-chrome]")).toHaveCount(3);
+    await runCommand(page, "nbook.view.float", {tab: `view:${WORKFLOW_RUNS}`});
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(4);
     await expect(rail(page)).toHaveCount(1);
     await page.emulateMedia({reducedMotion: "no-preference"});
     const docked = (await boxOf(editorCard(page))).width;
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
 
     const out = await sampleFrames(page, () => runCommand(page, "nbook.view.float", {tab: `view:${CONVERSATION}`}));
-    await expect(page.locator("[data-float-chrome]")).toHaveCount(4);
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(5);
     await expect(rail(page)).toHaveCount(0);
     await expect(page.locator('[data-shell-card="rail:auxiliarybar"]')).toHaveCount(0);
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "false");
@@ -565,7 +569,7 @@ test("验收 37：右栏只有消息时浮出与归位，右栏与右轨一起�
 
     const windowId = await sectionOf(page, CONVERSATION);
     const back = await sampleFrames(page, () => dockButton(page, windowId).click());
-    await expect(page.locator("[data-float-chrome]")).toHaveCount(3);
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(4);
     await expect(rail(page)).toHaveCount(1);
     await expect(rail(page).locator("[data-messages-segment]")).toHaveCount(1);
     await expect(segment(page)).toHaveCount(0);

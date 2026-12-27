@@ -133,7 +133,7 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
         flagged = new Set(problems.keys());
         for (const handle of list) {
             if (problems.has(handle)) continue;
-            const {title, presentation} = handle.declaration;
+            const {title, presentation, outcome} = handle.declaration;
             const hasComponent = typeof (handle.implementation() as Partial<AgentToolCardImplementation>).load === "function";
             const component = hasComponent ? componentOf(handle) : undefined;
             const hasTitle = typeof (handle.implementation() as Partial<AgentToolCardImplementation>).title === "function";
@@ -147,6 +147,7 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
                 label: title ?? "",
                 summary: title === undefined ? (call) => call.name : failureOf,
                 presentation,
+                ...(presentation === "node" && outcome === true ? {outcome: true} : {}),
                 ...(hasTitle ? {labelOf: (call: ToolCallView): Text => ask<Text>(handle, "title", cardCall(call)) ?? title ?? ""} : {}),
                 ...(hasPhrase ? {phrase: (calls: readonly ToolCallView[]): Text | null => ask<Text>(handle, "phrase", calls.map(cardCall)) ?? null} : {}),
                 ...(component === undefined ? {} : presentation === "node" ? {node: component} : {detail: component}),
