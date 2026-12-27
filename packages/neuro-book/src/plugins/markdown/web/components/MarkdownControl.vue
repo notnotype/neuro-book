@@ -1077,6 +1077,11 @@ onBeforeUnmount(() => {
     padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - var(--markdown-measure)));
 }
 
+/* 铺满时版心是 100%，上面那条恒为 0：照薄纸的铺满规则，让出浮窗宽、至少给正文留 480px。 */
+.markdown-control-root[data-manuscript-paper][data-line-width="full"] .markdown-control__scroller {
+    padding-inline-end: min(var(--workbench-float-reserve, 0px), max(0px, 100% - 480px));
+}
+
 /* 盖着薄纸时同样让开：有地方就让出整张纸宽，稿纸不变窄；放不下的部分由薄纸盖在上面（`MarkdownCommentMargin`）。 */
 .markdown-control-root[data-sheet-open] .markdown-control__scroller {
     padding-inline-end: min(var(--markdown-sheet-width), max(0px, 100% - var(--markdown-measure)));

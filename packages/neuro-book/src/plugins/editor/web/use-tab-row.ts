@@ -20,7 +20,7 @@ export type WatchSize = (elements: ReadonlyArray<Element>, changed: () => void) 
 /** 没有排版的环境（组件测试）从这里给尺寸变化，不给就用 `ResizeObserver`。 */
 export const watchSizeKey: InjectionKey<WatchSize> = Symbol("nbook.editor/tab-row-watch-size");
 
-const watchSize: WatchSize = (elements, changed) => {
+export const watchSize: WatchSize = (elements, changed) => {
     if (typeof ResizeObserver !== "function") return () => undefined;
     const observer = new ResizeObserver(changed);
     for (const element of elements) observer.observe(element);

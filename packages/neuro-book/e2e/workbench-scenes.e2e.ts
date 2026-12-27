@@ -96,6 +96,30 @@ test("默认进写作景：没有状态栏；写作助手收起成右下角的�
     await expect(capsule(page)).toHaveCount(0);
 });
 
+test("写作景选“满宽”时，稿纸照样让开右下角没拖动过的浮窗（editor 输出 52）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    const settings = join(tmp, "state", "settings.json");
+    await writeFile(settings, JSON.stringify({"nbook.editor/markdown.lineWidth": "full"}));
+    try {
+        await open(page);
+        await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="ide"]').click();
+        await page.locator('[data-explorer-row="project://notes"]').click();
+        await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+        await titlebar(page).locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+        await editorTab(page, "a").click();
+        await expect(page.locator('[data-line-width="full"]:visible')).toBeVisible();
+        await capsule(page).click();
+        await expect(companionWindow(page)).toHaveAttribute("data-mode", "float");
+        const paper = page.locator(".markdown-control:visible");
+        await expect.poll(async () => {
+            const [paperBox, windowBox] = [await paper.boundingBox(), await companionWindow(page).boundingBox()];
+            return paperBox !== null && windowBox !== null && paperBox.x + paperBox.width <= windowBox.x;
+        }).toBe(true);
+    } finally {
+        await rm(settings, {force: true});
+    }
+});
+
 test("Agent 景：右栏仅展示 Bot 列表且无底部“Bot / 会话”切换导航、默认直达主 Bot；别处在编辑区打开对话时对照文档自动展开（输出 48）", async ({page}) => {
     await open(page);
     await selectScene(page, "agent");

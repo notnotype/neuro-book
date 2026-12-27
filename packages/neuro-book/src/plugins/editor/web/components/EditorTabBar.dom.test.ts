@@ -154,6 +154,23 @@ describe("EditorTabBar", () => {
         expect(rows()).toEqual([["normal", ["t1", "t2"]]]);
     });
 
+    it("多行：每行打头的标签标出行首（不画它左边的竖线），换行位置变了跟着重标；换回一行后不标", async () => {
+        const wrapper = bar(TABS, true);
+        const starts = () => wrapper.findAll(".nb-tab-frame").map((frame) => frame.attributes("data-line-start") !== undefined);
+        /** happy-dom 不排版：直接给每张外框所在的行高。 */
+        const lines = async (tops: ReadonlyArray<number>) => {
+            wrapper.findAll<HTMLElement>(".nb-tab-frame").forEach((frame, at) => Object.defineProperty(frame.element, "offsetTop", {configurable: true, value: tops[at]}));
+            sized.get(wrapper.element)?.();
+            await nextTick();
+        };
+        await lines([7, 7, 40]);
+        expect(starts()).toEqual([true, false, true]);
+        await lines([7, 40, 40]);
+        expect(starts()).toEqual([true, true, false]);
+        await wrapper.setProps({wrap: false});
+        expect(starts()).toEqual([false, false, false]);
+    });
+
     it("现场换成多行再换回来：标签与选中的不变，焦点留在原来的标签上；焦点在别处时不抢", async () => {
         const wrapper = bar();
         const state = () => wrapper.findAll("[data-editor-tab]").map((node) => [node.attributes("data-editor-tab"), node.attributes("aria-selected")]);

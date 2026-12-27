@@ -11,6 +11,7 @@ import {computed, nextTick, useTemplateRef, watch} from "vue";
 import {editorTabKey} from "nbook/plugins/workbench/shared/contracts";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 
+import {useLineStarts} from "../use-line-starts";
 import {useTabRow} from "../use-tab-row";
 import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
@@ -101,6 +102,7 @@ const row = useTabRow({
     dragging: () => props.draggingTab !== null,
     wants: (width) => emit("wants", width),
 });
+useLineStarts(() => bar.value?.$el ?? null, () => props.wrap);
 const widthOf = (id: string): number | undefined => (props.wrap ? undefined : row.layout.value.widths.get(id));
 const overflow = computed(() => !props.wrap && row.layout.value.overflow);
 
@@ -391,7 +393,7 @@ function pick(key: string): void {
 }
 
 /*
- * 相邻两张之间的短竖线，画在后一张的左缘、不占位置。行首没有；线两边任一张是选中或悬停的时候淡掉，那时底色已经分得清。
+ * 相邻两张之间的短竖线，画在后一张的左缘、不占位置。行首没有（换行后的行首由 `useLineStarts` 标出）；线两边任一张是选中或悬停的时候淡掉，那时底色已经分得清。
  */
 .editor-tabs :deep(.nb-tab-frame)::after {
     content: "";
@@ -406,6 +408,7 @@ function pick(key: string): void {
 }
 
 .editor-tabs :deep(.nb-tab-frame:first-child)::after,
+.editor-tabs :deep(.nb-tab-frame[data-line-start])::after,
 .editor-tabs :deep(.nb-tab-frame.is-active)::after,
 .editor-tabs :deep(.nb-tab-frame:hover)::after,
 .editor-tabs :deep(.nb-tab-frame.is-active + .nb-tab-frame)::after,
