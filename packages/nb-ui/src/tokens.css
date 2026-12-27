@@ -56,6 +56,8 @@
     --radius-panel: 10px;
     --radius-menu: var(--radius-panel);
     --radius-pill: 999px;
+    /* 文字提示（`.nb-ui-tooltip-surface`）的圆角：缺省跟控件走，控件圆角偏大的主题单独收小。 */
+    --radius-tooltip: var(--radius-control);
 
     /* ---- 4.4 层级：主用底色分层，阴影只给真正浮起的元素 --------------------- */
     /*

@@ -17,6 +17,8 @@
 
 ### 改动
 
+- `nbook` 主题收紧圆角：控件 12→7、按钮 10 / 12 / 12→7 / 8 / 10、面板 16→12、菜单 14→10、对话框与窗口 24→14；大控件（`--radius-control-lg`）由胶囊改为 10。其他主题不变。
+- 新增 `--radius-tooltip`（缺省等于 `--radius-control`，`nbook` 为 6），文字提示改取它。
 - `DropdownMenu`、`ContextMenu`、`Menubar` 与各级子菜单不再超过 8 项就截断：窗口放得下就全部展开，超过 20 项才截在第 21 项的中间。`Select`、`SuggestionMenu`、`QuickPick` 不变。
 
 ### 修复

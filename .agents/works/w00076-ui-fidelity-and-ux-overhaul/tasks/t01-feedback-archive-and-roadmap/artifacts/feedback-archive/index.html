@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00076 全量原始反馈档案（文字 + 14 原图）与 12 步 UI 还原排期总表</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #edeae2);
+    color: var(--text-main, #1f1d1a);
+    font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    line-height: 1.6;
+  }
+  main { max-width: 1480px; margin: 0 auto; padding: 22px 24px 56px; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 21px; font-weight: 600; }
+  .sub { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary, #5a554c); }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; background: var(--bg-subtle, #e7e2d8); border-radius: 10px; }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); padding: 7px 14px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; padding: 18px 20px; }
+  .pane[hidden] { display: none; }
+  table.roadmap { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.roadmap th, table.roadmap td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border-color, #e3ddd2); vertical-align: top; }
+  table.roadmap th { color: var(--text-secondary, #5a554c); font-weight: 600; background: var(--bg-subtle, #f4f0e8); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+  .st-active { background: rgba(43, 95, 126, 0.14); color: var(--accent-main, #2b5f7e); }
+  .st-planned { background: rgba(110, 102, 92, 0.12); color: var(--text-secondary, #5a554c); }
+  .stage-s { font-size: 11.5px; color: var(--text-secondary, #6b655b); margin-top: 4px; }
+  .goal-s { font-size: 12.5px; color: var(--text-secondary, #524d45); margin-top: 4px; }
+  .ref-s { font-size: 12px; color: var(--text-secondary, #5a554c); min-width: 190px; }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  .fb-card { border: 1px solid var(--border-color, #dfd9cd); border-radius: 10px; padding: 14px 16px; background: var(--bg-subtle, #f8f5ef); }
+  .fb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .fb-head h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+  .task-chip { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); color: var(--text-secondary, #5a554c); }
+  blockquote { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #e4ded3); font-size: 13.5px; }
+  .fb-body { margin: 0; font-size: 13.5px; color: var(--text-main, #25221e); }
+  .pre { white-space: pre-wrap; }
+  .shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; margin-top: 10px; }
+  .shot { margin: 0; border: 1px solid var(--border-color, #dcd6ca); border-radius: 8px; overflow: hidden; background: #fff; cursor: zoom-in; }
+  .shot img { display: block; width: 100%; max-height: 460px; object-fit: contain; background: #f3f0e8; }
+  .shot figcaption { padding: 7px 10px; font-size: 12px; color: var(--text-secondary, #4d4942); border-top: 1px solid var(--border-color, #e6e0d5); background: var(--bg-panel, #fdfbf7); }
+  .tag { display: inline-block; font-weight: 600; color: var(--accent-main, #2b5f7e); margin-right: 4px; }
+  #lb { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 14, 12, 0.88); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+  #lb.open { display: flex; }
+  #lb img { max-width: 96vw; max-height: 88vh; border-radius: 6px; background: #fff; box-shadow: 0 16px 48px rgba(0,0,0,.5); }
+  #lb .cap { color: #f3efe6; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>w00076 · UI 评审稿 1:1 还原与全站交互体验专项整修</h1>
+      <p class="sub">一字不删完整保留 2026-12-27 三部分原始反馈与全部 14 张真机原图（原图直存 872 KiB 零压缩损失），按 12 个有序 Task 排期，供主人逐个对照验收。设计原稿总对照板见 <code>w00066 / t21-design-fidelity-audit / comparison-board</code>。</p>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" data-tab="roadmap" aria-current="true" onclick="switchTab('roadmap')">1. 12 步总排期</button>
+      <button type="button" class="tab" data-tab="owner" aria-current="false" onclick="switchTab('owner')">2. 主人亲测反馈（15 条 + 14 原图）</button>
+      <button type="button" class="tab" data-tab="user-b" aria-current="false" onclick="switchTab('user-b')">3. 用户反馈：桌面版 8 项</button>
+      <button type="button" class="tab" data-tab="user-a" aria-current="false" onclick="switchTab('user-a')">4. 用户反馈：古法写作 4 项</button>
+    </div>
+  </header>
+
+  <section class="panel pane" data-pane="roadmap">
+    <p class="sub" style="margin-top:0;margin-bottom:14px;">执行顺序：<strong>Wave 1（t02–t04，正在并行止血，合入后发 v0.21.5）→ Wave 2 壳层瘦身（t05–t06）→ Wave 2 核心模块逐个 1:1 还原评审稿（t07–t11，每完成 1 个 Task 主人逐个看真机验绿）→ Wave 3 古法写作专题（t12）</strong>。</p>
+    <div style="overflow-x:auto;">
+      <table class="roadmap">
+        <thead><tr><th>Task</th><th>阶段与状态</th><th>任务标题与完整范围</th><th>评审稿 / 验收基准</th></tr></thead>
+        <tbody><tr><td class="mono">t01</td><td><span class="badge st-active">进行中</span><div class="stage-s">档案与排期</div></td><td><strong>全量原始反馈档案（文字 + 14 原图）与 12 步排期总表</strong><div class="goal-s">全部 26 项零遗漏归档</div></td><td class="ref-s">本页 + w00066/t21 总对照板</td></tr><tr><td class="mono">t02</td><td><span class="badge st-active">进行中</span><div class="stage-s">P0 止血（必先合入再发 v0.21.5）</div></td><td><strong>Wave 1-A：工作台 P0 止血与编辑器体验（穿帮/坏标签/预览标签/Tab 去上冒去缝/行宽/隐藏属性）</strong><div class="goal-s">主反馈 图#1（IDE↔场景切换穿帮）、图#14（底栏 nbook.bots.chat 坏标签迁移清理）、用户反馈#1（单击预览标签失效）、主反馈（编辑区 Tab 去上冒动画去缝）、用户反馈#5（编辑器行宽）、用户反馈#6（彻底隐藏属性板块）。当前执行分支：notnotype/w-wave1-shell-p0。</div></td><td class="ref-s">w00066/t15 IDE 终稿 + w00066/t18 五景终稿</td></tr><tr><td class="mono">t03</td><td><span class="badge st-active">进行中</span><div class="stage-s">P0 止血（必先合入再发 v0.21.5）</div></td><td><strong>Wave 1-B：剧情编排冗余清理、对称开关、统一命名与待定编号搜索</strong><div class="goal-s">用户反馈#2（去编排页头因果网按钮）、#3（彻底移除 92vw×88vh 模态剧情画布浮层与右分屏对照）、#4b（本章剧情按钮开了收不回）、#7（全站统一「全书剧情双视图」命名）、#8（所有视图开关按钮统一激活态）、主反馈（待定与约束显示 d34/d77 编号并支持即时搜索）。当前执行分支：notnotype/w-wave1-plot-canon。</div></td><td class="ref-s">w00066/t18 r4-arrange / r4-causal</td></tr><tr><td class="mono">t04</td><td><span class="badge st-active">进行中</span><div class="stage-s">P0 止血（必先合入再发 v0.21.5）</div></td><td><strong>Wave 1-C：全站圆角按高度/角色分层收紧 + 全族控件同屏回归 + 回写 UI 规范与 Skill</strong><div class="goal-s">主反馈 图#3（Tooltip 过圆大胶囊）、图#4（目录树选中行 test.md 过圆胶囊）、图#5（菜单栏与下拉弹出框过圆）。根治 themes/nbook/vars.css 把 --radius-control 全局设 12px 的误伤，拍全族控件亮暗同屏回归图，并回写 packages/nb-ui/docs/ui-development-spec.md、design-language.md 与 .agents/skills/ui-development/SKILL.md。当前执行分支：notnotype/w-wave1-radius-standards。</div></td><td class="ref-s">w00066/t17 r3-final 全站控件展示台</td></tr><tr><td class="mono">t05</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 2 · 壳层信息架构重整（逐项验收）</div></td><td><strong>Wave 2-A：工作台壳层信息架构瘦身与席位总账重整（左栏/右轨/两态收展/跨章伏笔）</strong><div class="goal-s">主反馈 图#2（左栏「故事」混堆 6 个高频视图与设定目录树 → 拆分因果网/章节编排等一级入口与设定树）、图#6+#10（右轨从 6 视图+2 头像共 8 图标瘦身至核心席位；按主人已拍板砍掉多余 Bot 列表，底角按钮回归干净「展开/收起」两态）、用户反馈#4a（场景模式写作时右侧提供按需展开的「故事」对照侧栏）、图#13（重做章节编排跨章伏笔落位，杜绝 IDE 模式下双重底栏嵌套）。</div></td><td class="ref-s">w00066/t15 + w00066/t18 五景终稿 + w00066/t21 总对照板</td></tr><tr><td class="mono">t06</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 2 · 壳层信息架构重整（逐项验收）</div></td><td><strong>Wave 2-B：IDE 底部面板视觉重塑与统一「后台进程 / 任务」视图（含扫榜爬取进度）</strong><div class="goal-s">主反馈 图#14：全面重塑 IDE 底部面板存在感、视觉层级与排版精致度（待处理 / 改动记录 / 后台进程）；将应用全部后台长任务（含 AI 扫榜采风实时爬取进度、构建/导出/迁移等）统一接入底部面板「后台进程」页签并配状态栏微标一键拉起。</div></td><td class="ref-s">w00066/t15 IDE 终稿 + nb-ui 光学表面规范</td></tr><tr><td class="mono">t07</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 3 · 核心模块逐个 1:1 还原评审稿</div></td><td><strong>Wave 2-C：Bot 面板与聊天 / 委托单切换 1:1 还原评审稿（对照 r6-final）</strong><div class="goal-s">主反馈 图#11：彻底重做真机 Bot 顶部粗糙居中的 [聊天 | 委托单] 大胶囊切换、Bot 头部对齐、三层侧栏默认收起与按需展开及微交互，严格对照 w00066/t19 r6-final 活原型 HTML 原码逐像素验收。</div></td><td class="ref-s">w00066/t21 -&gt; prototypes/bot-delegates/index.html（w00066/t19 r6-final）</td></tr><tr><td class="mono">t08</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 3 · 核心模块逐个 1:1 还原评审稿</div></td><td><strong>Wave 2-D：「本章剧情」与「此刻与设定」右侧栏 1:1 还原评审稿（对照 r4-writing）</strong><div class="goal-s">主反馈 图#9：彻底重做真机裸平列表感的「本章剧情」（写前简报 / 章节体检 / 本章细纲 / 拍卡 / 伏笔账本 / 人物与知情）与「此刻与设定」面板，严格对照 w00066/t18 r4-writing 活原型 HTML 原码还原层次、排印、留白与交互动效。</div></td><td class="ref-s">w00066/t21 -&gt; prototypes/scenes-writing/index.html（w00066/t18 r4-writing）</td></tr><tr><td class="mono">t09</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 3 · 核心模块逐个 1:1 还原评审稿</div></td><td><strong>Wave 2-E：工作流运行视图 1:1 还原评审稿（对照 R2 定案丙底 + 甲 + 乙）</strong><div class="goal-s">主反馈 图#9 续：对照 nb-workflow-ui R2 定案（丙底横向单轨卷轴 + 1:1 微缩点链 + 甲点阵/缩放微控/青松绿矢量闪电/因果上下游高亮 + 乙按阶段分组时间线与朱红「裁」印），逐项补齐真机侧栏与全幅视图中的质感落差与细节偏差。</div></td><td class="ref-s">w00066/t21 -&gt; galleries/wf-*.webp（R2 定案图集）</td></tr><tr><td class="mono">t10</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 3 · 核心模块逐个 1:1 还原评审稿</div></td><td><strong>Wave 2-F：「会话列表」与「外部 Agent（Codex / Antigravity）」面板精致化重做</strong><div class="goal-s">主反馈 图#7（会话列表太丑：修复 raw markdown 链接 [00002-用钱说话.md](project://manu 裸露为标题、大量未命名会话缺乏摘要与层次、重做紧凑行高与搜索栏）与 图#8（外部 Agent 面板不够精致：重塑空态视觉、收敛底部 Codex/Antigravity 切换器与头部新对话选择器）。</div></td><td class="ref-s">w00066/t21 -&gt; prototypes/ide-bots/index.html + design-language.md</td></tr><tr><td class="mono">t11</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 3 · 全量回归与漏项收口</div></td><td><strong>Wave 2-G：其余五景 / 设定页 / 伏笔轴 / 搜索 / 扫榜看板逐页核验与漏项扫尾</strong><div class="goal-s">承接主人对照 w00066/t21 总对照板（15 份活原型 + 21 张盲评图）后补充指出的其余未还原之处，逐页完成「定案稿 vs 真机」并排截图比对与真实写作流用户走查，做到零遗漏收口。</div></td><td class="ref-s">w00066/t21 全量 15 份活原型 + 21 张盲评定案图</td></tr><tr><td class="mono">t12</td><td><span class="badge st-planned">待逐项开工</span><div class="stage-s">Phase 4 · 古法写作专题（先出短规格再实装）</div></td><td><strong>Wave 3：「古法写作」融入故事编排与剧情 Canon 全链路（正文侧联动/线性大纲/原句重锚/AI 补全）</strong><div class="goal-s">完整覆盖用户反馈一全部 4 项：① 正文侧跟章打开故事编排/伏笔账本/剧情线（悬浮或分栏，自动跟章，支持只读/直接改拍文字状态，与 Wave 2-A 右侧故事栏统一载体）；② 卷—章—节轻量自由线性大纲视图（不强求因果结构化，与拍/伏笔/设定双向跳转，可对照正文）；③ 正文划词浮动菜单「挂到拍 / 新建拍（带原句）」、拍表单原句栏一键填入、改正文后影响提示与模糊匹配「重新锚定/同步」；④ 一键「AI 扫描本章并补全关联」（补 told/marks/patches/已落笔/待定决策，预览勾选可撤销+写前影响提示，严守不覆盖手动内容，全域增加「手动 / AI」来源标记与筛选）。</div></td><td class="ref-s">待开工前先写短提案与数据结构对齐</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel pane" data-pane="owner" hidden>
+    <p class="sub" style="margin-top:0;margin-bottom:14px;">以下一字不删完整保留主人亲测全部 15 条反馈与全部 14 张原图（点击任意图全屏放大）。</p>
+    <div class="stack"><article class="fb-card"><div class="fb-head"><h3>C1 · IDE ↔ 场景模式切换穿帮（P0）</h3><span class="task-chip">归属：t02</span></div><blockquote>第一个，IDE模式和场景模式的切换会出现这一种bug，如截图所示</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-01.jpg', this.dataset.cap)" data-cap="图 #1 · IDE 模式与场景模式切换穿帮（Agent 景聊天背后透出因果网画布重影）"><img src="images/img-01.jpg" alt="图 #1 · IDE 模式与场景模式切换穿帮（Agent 景聊天背后透出因果网画布重影）" loading="lazy" /><figcaption><span class="tag">图 #1</span> 图 #1 · IDE 模式与场景模式切换穿帮（Agent 景聊天背后透出因果网画布重影）</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C2 · 汇总评审稿至 nbdev 对照</h3><span class="task-chip">归属：已完成（w00066/t21）</span></div><blockquote>很多地方的没有还原评审稿，你把这几天做的那个评审稿拿出来，放到一个nbdev里面，我去对照一下，我看哪些地方没有做好</blockquote></article><article class="fb-card"><div class="fb-head"><h3>C3 · 中间编辑区 Tab 动效与无缝衔接</h3><span class="task-chip">归属：t02</span></div><blockquote>中间编辑器区的 tab 切换，这个动画我不是很喜欢，就是它从下往上冒出的这个动画。且这两个标签之间我感觉可以连起来啊，并不要做这个空隙</blockquote></article><article class="fb-card"><div class="fb-head"><h3>C4 · 左栏「故事」一级高频入口与设定树混堆</h3><span class="task-chip">归属：t05</span></div><blockquote>这个地方还是堆在一起啊。明明这个地方还是第一优先级，因果网、章节编排应该是第一层的吧，他经常用的一些功能就放在这里，感觉不太行啊。</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-02.png', this.dataset.cap)" data-cap="图 #2 · 左栏「故事」把 6 个高频视图（因果网/章节编排等）与设定目录树堆在一起"><img src="images/img-02.png" alt="图 #2 · 左栏「故事」把 6 个高频视图（因果网/章节编排等）与设定目录树堆在一起" loading="lazy" /><figcaption><span class="tag">图 #2</span> 图 #2 · 左栏「故事」把 6 个高频视图（因果网/章节编排等）与设定目录树堆在一起</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C5 · 全站 Tooltip / 目录树行 / 菜单栏过圆膨胀成胶囊</h3><span class="task-chip">归属：t04</span></div><blockquote>这个tooltip有点太圆了还有很多地方都很圆，比如目录树行、顶栏视图菜单与下拉弹出框</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-03.png', this.dataset.cap)" data-cap="图 #3 · Tooltip（「故事」）过圆，鼓成大胶囊"><img src="images/img-03.png" alt="图 #3 · Tooltip（「故事」）过圆，鼓成大胶囊" loading="lazy" /><figcaption><span class="tag">图 #3</span> 图 #3 · Tooltip（「故事」）过圆，鼓成大胶囊</figcaption></figure><figure class="shot" onclick="openLb('images/img-04.png', this.dataset.cap)" data-cap="图 #4 · 目录树选中行（test.md）过圆，鼓成胶囊条"><img src="images/img-04.png" alt="图 #4 · 目录树选中行（test.md）过圆，鼓成胶囊条" loading="lazy" /><figcaption><span class="tag">图 #4</span> 图 #4 · 目录树选中行（test.md）过圆，鼓成胶囊条</figcaption></figure><figure class="shot" onclick="openLb('images/img-05.png', this.dataset.cap)" data-cap="图 #5 · 顶栏「视图」按钮与下拉菜单外框过圆"><img src="images/img-05.png" alt="图 #5 · 顶栏「视图」按钮与下拉菜单外框过圆" loading="lazy" /><figcaption><span class="tag">图 #5</span> 图 #5 · 顶栏「视图」按钮与下拉菜单外框过圆</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C6 · 右轨视图堆积混乱（6 视图 + 2 Bot 头像）</h3><span class="task-chip">归属：t05</span></div><blockquote>右边这里堆太多视图了，有点混乱。</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-06.png', this.dataset.cap)" data-cap="图 #6 · 右轨堆满 6 个视图图标 + 2 个 Bot 头像，混乱拥挤"><img src="images/img-06.png" alt="图 #6 · 右轨堆满 6 个视图图标 + 2 个 Bot 头像，混乱拥挤" loading="lazy" /><figcaption><span class="tag">图 #6</span> 图 #6 · 右轨堆满 6 个视图图标 + 2 个 Bot 头像，混乱拥挤</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C7 · 右栏「会话」列表很丑</h3><span class="task-chip">归属：t10</span></div><blockquote>这个很丑（含 raw markdown 链接裸露、大量未命名会话、粗糙间距）</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-07.png', this.dataset.cap)" data-cap="图 #7 · 右栏「会话」列表很丑（raw markdown 链接裸露、大量未命名会话、排版粗糙）"><img src="images/img-07.png" alt="图 #7 · 右栏「会话」列表很丑（raw markdown 链接裸露、大量未命名会话、排版粗糙）" loading="lazy" /><figcaption><span class="tag">图 #7</span> 图 #7 · 右栏「会话」列表很丑（raw markdown 链接裸露、大量未命名会话、排版粗糙）</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C8 · 右栏外部 Agent（Codex）面板不够精致</h3><span class="task-chip">归属：t10</span></div><blockquote>这里不是很精致</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-08.png', this.dataset.cap)" data-cap="图 #8 · 右栏外部 Agent（「和 Codex 说话」）界面不够精致"><img src="images/img-08.png" alt="图 #8 · 右栏外部 Agent（「和 Codex 说话」）界面不够精致" loading="lazy" /><figcaption><span class="tag">图 #8</span> 图 #8 · 右栏外部 Agent（「和 Codex 说话」）界面不够精致</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C9 · 「本章剧情」「此刻与设定」「工作流」未还原评审稿</h3><span class="task-chip">归属：t08 / t09</span></div><blockquote>我感觉这里没有还原那个设计稿有点丑。此刻与设定这里也是一样。还有工作流，这里也是一样</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-09.png', this.dataset.cap)" data-cap="图 #9 · 「本章剧情」未还原设计稿偏丑（此刻与设定、工作流同理）"><img src="images/img-09.png" alt="图 #9 · 「本章剧情」未还原设计稿偏丑（此刻与设定、工作流同理）" loading="lazy" /><figcaption><span class="tag">图 #9</span> 图 #9 · 「本章剧情」未还原设计稿偏丑（此刻与设定、工作流同理）</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C10 · 右栏底角展开收起（已拍板改两态砍多余 Bot 列表）</h3><span class="task-chip">归属：t05</span></div><blockquote>这个地方我觉得有点设计不好这里要做成那种三态的（展开，收起，同时展开 bot 列表），怎么说？会不会更好一点？还是说直接砍成两态的，不要这个 bot 列表？（已拍板：砍多余 Bot 列表回归两态）</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-10.png', this.dataset.cap)" data-cap="图 #10 · 右栏底角「展开」按钮设计问题（已拍板砍多余 Bot 列表回归两态）"><img src="images/img-10.png" alt="图 #10 · 右栏底角「展开」按钮设计问题（已拍板砍多余 Bot 列表回归两态）" loading="lazy" /><figcaption><span class="tag">图 #10</span> 图 #10 · 右栏底角「展开」按钮设计问题（已拍板砍多余 Bot 列表回归两态）</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C11 · 扫榜采风远期官方站 DMIT 预爬 API 服务</h3><span class="task-chip">归属：长期架构（已入 MEMORY）</span></div><blockquote>扫榜采风这个地方，我打算后续提供 API 服务。说在那台 DMIT，也就是 Neurobook 的官方站点，预先存好、预先爬好的话，这里加载就很快</blockquote></article><article class="fb-card"><div class="fb-head"><h3>C12 · 「待定与约束」缺决策编号（d34/d77）且缺搜索</h3><span class="task-chip">归属：t03</span></div><blockquote>BOT聊天的时候会说待定与决策哪一条有问题，有冲突，比如d34、d77之类，但是待定与约束是看不到这个编号的，而且待定和约束没有搜索功能，很难找，几十上百个，BOT又不能自己直接改，必须要作者去拍板。</blockquote></article><article class="fb-card"><div class="fb-head"><h3>C13 · Bot 聊天 / 委托单切换丑，未还原评审稿 r6-final</h3><span class="task-chip">归属：t07</span></div><blockquote>BOT的聊天和委托单这里切换有点丑，这里要重新做啊。我觉得评审稿做了是比较好看的呀</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-11.png', this.dataset.cap)" data-cap="图 #11 · Bot 顶栏「聊天 / 委托单」切换丑，未还原评审稿 r6-final"><img src="images/img-11.png" alt="图 #11 · Bot 顶栏「聊天 / 委托单」切换丑，未还原评审稿 r6-final" loading="lazy" /><figcaption><span class="tag">图 #11</span> 图 #11 · Bot 顶栏「聊天 / 委托单」切换丑，未还原评审稿 r6-final</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C14 · 章节编排底部「跨章伏笔」在 IDE 下双重底栏嵌套</h3><span class="task-chip">归属：t05</span></div><blockquote>章节编排下面展开的这个跨章伏笔面板，感觉并不是一个很好的设计啊。特别是在 IDE 模式下，因为本来就有一个底部的面板，这里再嵌套一个底部的面板就很怪。不知道这个地方应该怎么优化。</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-12.png', this.dataset.cap)" data-cap="图 #12 · 章节编排与编辑区 Tab 间距（含底部跨章伏笔展开）"><img src="images/img-12.png" alt="图 #12 · 章节编排与编辑区 Tab 间距（含底部跨章伏笔展开）" loading="lazy" /><figcaption><span class="tag">图 #12</span> 图 #12 · 章节编排与编辑区 Tab 间距（含底部跨章伏笔展开）</figcaption></figure><figure class="shot" onclick="openLb('images/img-13.png', this.dataset.cap)" data-cap="图 #13 · 章节编排底部展开「跨章伏笔」在 IDE 模式下与底部面板双重嵌套很怪"><img src="images/img-13.png" alt="图 #13 · 章节编排底部展开「跨章伏笔」在 IDE 模式下与底部面板双重嵌套很怪" loading="lazy" /><figcaption><span class="tag">图 #13</span> 图 #13 · 章节编排底部展开「跨章伏笔」在 IDE 模式下与底部面板双重嵌套很怪</figcaption></figure></div></article><article class="fb-card"><div class="fb-head"><h3>C15 · IDE 底部面板存在感低且丑 + 残缺坏标签 + 缺后台进程/扫榜进度</h3><span class="task-chip">归属：t02 + t06</span></div><blockquote>IDE底部面板存在感太低，而且比较丑。这个应用的背景，后台进程在哪个地方看啊？不是应该在这个面板看吗？还有那个扫榜采风的那个爬取进度，为什么现在看不到？不应该是在后台进程看吗</blockquote><div class="shot-grid"><figure class="shot" onclick="openLb('images/img-14.jpg', this.dataset.cap)" data-cap="图 #14 · IDE 底部面板存在感极低且丑、右侧残留 nbook.bots.chat 报错、缺少后台进程/扫榜爬取进度"><img src="images/img-14.jpg" alt="图 #14 · IDE 底部面板存在感极低且丑、右侧残留 nbook.bots.chat 报错、缺少后台进程/扫榜爬取进度" loading="lazy" /><figcaption><span class="tag">图 #14</span> 图 #14 · IDE 底部面板存在感极低且丑、右侧残留 nbook.bots.chat 报错、缺少后台进程/扫榜爬取进度</figcaption></figure></div></article></div>
+  </section>
+
+  <section class="panel pane" data-pane="user-b" hidden>
+    <p class="sub" style="margin-top:0;margin-bottom:14px;">使用环境：NeuroBook 桌面版（Windows），工作台为场景模式 + IDE 模式都用。</p>
+    <div class="stack"><article class="fb-card"><div class="fb-head"><h3>【1｜bug】「单击先看看，双击才留下标签」开关开了没效果</h3><span class="task-chip">归属：t02</span></div><p class="fb-body">设置 → 写作与编辑 → 编辑器里打开了「单击先看看，双击才留下标签」（默认就是开着的）。实际单击章节/文件，还是直接打开一个永久标签页，不会被下一次单击顶掉。期望：单击只开一个临时的预览标签，双击才把它固定留下。</p></article><article class="fb-card"><div class="fb-head"><h3>【2｜冗余】章节编排页面里的「因果网」按钮多余了</h3><span class="task-chip">归属：t03</span></div><p class="fb-body">编排页头里有个网络图标的按钮（切到因果网）。左侧栏的视图列表里本来就有「因果网」「章节编排」的入口，可以直接点开；浮层里的编排模式头部也已经有因果网/章节编排/双视图的切换。同一个屏上再放一个指向同一处的按钮，就是重复的。期望：把页内这个按钮去掉。</p></article><article class="fb-card"><div class="fb-head"><h3>【3｜冗余】建议把「剧情画布」浮层整个去掉</h3><span class="task-chip">归属：t03</span></div><p class="fb-body">剧情画布浮层是一块铺满屏幕的模态遮罩，壳子是固定尺寸（约 92vw×88vh），不能拖动、没有缩放手柄，把正文挡完了。它的三种模式都已有别的入口；配合在正文右侧加「故事」对照侧栏后对照需求也覆盖了。还有一处规则矛盾：故事板块这种页面型标签不能向右拆分（提示“页面只开一个，不能拆分”），可浮层里却给了「右分屏对照」。期望：连同浮层的入口（剧情画布、右分屏对照）一起去掉，剧情视图回到标签页 / 侧栏 / 全书剧情双视图这几处就好。</p></article><article class="fb-card"><div class="fb-head"><h3>【4｜场景模式布局】写正文时右边也要一个「故事」对照侧栏；「本章剧情」按钮开了收不回去</h3><span class="task-chip">归属：t03 + t05</span></div><p class="fb-body">两个模式定位不一样：场景模式是“专注一件事”，IDE 模式是“多窗口”。现在场景模式写正文时想看「故事」板块做参考：左侧栏点「故事」弹出标签页把正文挡住了，还得手动拖成左右分栏或悬浮。希望：左侧栏保留「故事」作全窗口入口；正文右侧加一个像「本章剧情」那样按需展开的「故事」侧栏。顺带 bug：标题栏「本章剧情」按钮能点开右侧栏，再点同一下收不回去。建议：「本章剧情」管自己这一块（开/关），右边侧栏按钮管所有侧栏显隐。</p></article><article class="fb-card"><div class="fb-head"><h3>【5｜功能缺失】正文编辑器不能调宽度</h3><span class="task-chip">归属：t02</span></div><p class="fb-body">「写作与编辑」里 Markdown 只有字体、字号、行距，没有行宽。宽度现在像是跟着主题变量走的（--reading-measure，默认 34em，约每行 34 个汉字），只能去主题编辑器里改。阅读模式有 640/700/760 三档正文列宽，管不到编辑器。期望：编辑器设置里也加一个行宽选项。</p></article><article class="fb-card"><div class="fb-head"><h3>【6｜功能缺失】「属性」这个板块本身关不掉</h3><span class="task-chip">归属：t02</span></div><p class="fb-body">属性一行一行是可以删的（行尾有个叉），但「属性」这个板块本身没有整体隐藏的开关：只能折叠成一行标题（折叠状态还按文件记）；只要文件里有 frontmatter，板块就在。期望：给一个彻底隐藏属性板块的开关。</p></article><article class="fb-card"><div class="fb-head"><h3>【7｜命名】同一个功能好几个名字</h3><span class="task-chip">归属：t03</span></div><p class="fb-body">「全书剧情双视图」「双视图对照」「双屏对照」「对照编排」是同一个功能，在命令面板、浮层、因果场景标题栏、编排场景标题栏各叫各的。期望：尽量统一采用一个名字。</p></article><article class="fb-card"><div class="fb-head"><h3>【8｜状态】开关型按钮有的显示开着/关着，有的不显示</h3><span class="task-chip">归属：t03</span></div><p class="fb-body">「剧情画布」「本章剧情」这类按钮有按下/开关状态；「对照编排」「双视图对照」「显示或隐藏批注页边」那类按钮没有状态，看不出现在是不是开着。期望：所有开视图/关视图的按钮都统一带状态指示。</p></article></div>
+  </section>
+
+  <section class="panel pane" data-pane="user-a" hidden>
+    <p class="sub" style="margin-top:0;margin-bottom:14px;">针对“古法写作”融入现有故事编排/剧情 canon 的需求（4 项完整原文）。</p>
+    <div class="stack"><article class="fb-card"><div class="fb-head"><h3>一、正文与故事编排联动不足（正文侧入口）</h3><span class="task-chip">归属：t12（与 t05 统一载体）</span></div><p class="fb-body pre">现状：在正文里写某一章时，想看这一章对应的故事编排（拍）、伏笔账本、剧情线，只能切到第二个板块去开，而且那边的章节还得手动切到当前章，来回不方便对应正文。
+希望：在正文编辑区加一个入口，把当前章节对应的故事编排/伏笔账本/剧情线以悬浮窗口或分栏打开在旁边，切换正文章节时内容自动跟到对应章节。悬浮窗里至少能只读查看；能直接改拍的文字/状态更好（不行就先只读）。</p></article><article class="fb-card"><div class="fb-head"><h3>二、大纲/细纲视图（可对照正文写）</h3><span class="task-chip">归属：t12</span></div><p class="fb-body pre">现状：我是半古法写作，习惯一份“卷—章—节”的线性大纲/细纲文本，按顺序读下来能看到故事怎么走。细纲可以用故事编排里的“拍”充当；但“剧情线”偏按线/按因果组织，不像传统大纲。
+希望：补一个轻量的大纲/细纲视图，按卷、章列出，每章下几段要点，可自由编辑；能和拍、伏笔、设定条目双向跳转；不强求因果结构化。写正文时也能在正文侧打开它对照着写。</p></article><article class="fb-card"><div class="fb-head"><h3>三、手动建拍缺原句：手动入口 + 改正文后的重新锚定</h3><span class="task-chip">归属：t12</span></div><p class="fb-body pre">现状：手动建的拍没有原句（told），表单里也没这栏；伏笔账本的“埋下/上次提到”靠原句在正文里定位，所以手动拍一挂，账本就空转。
+希望：
+- 在正文里选中一段文字 → 浮动菜单“挂到拍 / 新建拍（带原句）”；拍表单里加原句栏，可一键填入选中的正文。
+- 手动改正文后原句会匹配不上（改一个字/标点就断）：加“重新锚定/重新同步”按钮，扫描本章拍的原句，模糊匹配给候选，标出失效项，作者确认更新；编辑正文时也提示“这次改动影响了哪几条拍的原句”。</p></article><article class="fb-card"><div class="fb-head"><h3>四、一键 AI 补全：把手动建的内容补全关联、融入软件</h3><span class="task-chip">归属：t12</span></div><p class="fb-body pre">现状：手动建的拍、剧情线是正式内容，但目前只有文字，缺少关联（原句、伏笔节点、设定改动等），所以融不进伏笔账本、因果、查询。
+希望：在正文编辑区加一个按钮“AI 扫描本章并补全关联”（第二板块也可以有入口）。点一下，AI 读当前章正文 + 当前位置的 canon（拍、剧情线、伏笔账本、设定条目、目标、秘密、待定项），给本章手动建的拍补上缺的东西：
+- 原句（told，正文引文），让伏笔账本的“埋下/上次提到”能定位；
+- 伏笔节点（marks，埋下/提到）；
+- 设定改动（patches，这一拍改了哪些设定，如人物状态）和人物状态/知情变化、目标推进；
+- 标出哪些拍已落笔；
+- 拿不准的记成待定决策（在「待定与约束」里能看到）。
+补完后这些手动建的拍进入因果、伏笔账本、查询，成为软件体系的一部分。
+- 结果以预览呈现，勾选/编辑后确认写入，走现有修订机制（可还原）；写前能看到影响（会断哪些后面的拍、产生哪些待处理项）。
+- 以手动建的内容为主：AI 只补缺少的关联，不覆盖、不删改手动写的内容，只有用户要求改才改。
+- 给手动建立的和 AI 建立的加一个来源标记（手动 / AI）：拍、剧情线、伏笔、设定改动处都能看到，也可按来源筛选。</p></article></div>
+  </section>
+</main>
+
+<div id="lb" onclick="closeLb()">
+  <img id="lb-img" src="" alt="" />
+  <div class="cap" id="lb-cap"></div>
+</div>
+
+<script>
+function switchTab(id) {
+  document.querySelectorAll(".tab[data-tab]").forEach(b => b.setAttribute("aria-current", b.dataset.tab === id ? "true" : "false"));
+  document.querySelectorAll(".pane[data-pane]").forEach(p => p.hidden = p.dataset.pane !== id);
+}
+function openLb(src, cap) {
+  document.getElementById("lb-img").src = src;
+  document.getElementById("lb-cap").textContent = cap || "";
+  document.getElementById("lb").classList.add("open");
+}
+function closeLb() { document.getElementById("lb").classList.remove("open"); }
+window.addEventListener("keydown", e => { if (e.key === "Escape") closeLb(); });
+</script>
+</body>
+</html>
