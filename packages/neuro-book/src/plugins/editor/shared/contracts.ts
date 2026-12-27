@@ -243,6 +243,10 @@ export interface MarkdownEditorOptions {
     readonly fontSize: number;
     /** 字号的倍数（设置里存的是整数百分比）。 */
     readonly lineHeight: number;
+    /** 版心档位；`standard` 是样式里的缺省。 */
+    readonly lineWidth: "compact" | "standard" | "wide" | "full";
+    /** 画不画 frontmatter 的属性面板。 */
+    readonly showProperties: boolean;
 }
 
 export const markdownEditorOptionsKey: InjectionKey<Readonly<Ref<MarkdownEditorOptions>>> = Symbol("nbook.editor/markdown-options");

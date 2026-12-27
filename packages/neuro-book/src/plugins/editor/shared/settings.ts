@@ -102,6 +102,32 @@ export const markdownToolbarPlacementSetting = defineSetting({
     ],
 });
 
+/** Markdown 正文行宽的档位（docs/specs/workbench/editor.md 输出 52）。`standard` 是主题与写作景原来的版心，`full` 铺满编辑区。 */
+export const markdownLineWidthSetting = defineSetting({
+    plugin: "nbook.editor",
+    name: "markdown.lineWidth",
+    schema: Type.Union([Type.Literal("compact"), Type.Literal("standard"), Type.Literal("wide"), Type.Literal("full")]),
+    default: "standard",
+    section: EDITOR_SECTION,
+    order: 50,
+    choices: [
+        {value: "compact"},
+        {value: "standard"},
+        {value: "wide"},
+        {value: "full"},
+    ],
+});
+
+/** 正文上方的 frontmatter 属性面板画不画。关掉只是不画，文件里的 frontmatter 原样保存。 */
+export const showPropertiesSetting = defineSetting({
+    plugin: "nbook.editor",
+    name: "markdown.showProperties",
+    schema: Type.Boolean(),
+    default: true,
+    section: EDITOR_SECTION,
+    order: 60,
+});
+
 /** 自动保存的模式（docs/specs/workbench/editor.md 输出 63）；取值与 VS Code 的 `files.autoSave` 相同。 */
 export const autoSaveSetting = defineSetting({
     plugin: "nbook.editor",

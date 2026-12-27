@@ -7,7 +7,7 @@ import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, sh
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
+import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setFrontmatterEol, setFrontmatterHidden} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -70,6 +70,8 @@ const paperStyle = computed(() => {
         ...(options.fontFamily === "" ? {} : {"--markdown-user-font": options.fontFamily}),
     };
 });
+const showProperties = computed(() => paperOptions?.value.showProperties ?? true);
+const lineWidth = computed(() => paperOptions?.value.lineWidth ?? "standard");
 const toolbarTarget = computed(() => (menus?.toolbarPlacement.value === "merged" ? (toolbarSlot?.value as HTMLElement | null | undefined) ?? null : null));
 const catalog = inject(syntaxCatalogKey, null);
 if (catalog === null) throw new Error("MarkdownControl 要由 nbook.markdown 交出的组件挂上：缺少方言目录（syntaxCatalogKey）");
@@ -314,6 +316,7 @@ const load = (binding: TextEditorBinding): MarkdownViewState | null => {
     const read = codec(editor).read(binding.text.value);
     editor.view.updateState(EditorState.create({doc: read.doc, plugins: editor.state.plugins}));
     setFrontmatterEol(editor, read.map.eol);
+    setFrontmatterHidden(editor, !showProperties.value);
     // 标签记着上次的光标：放回去，正文变短时夹到末尾（输出 30）。
     const cursor = binding.cursor;
     if (cursor !== null && "offset" in cursor) {
@@ -343,6 +346,7 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     });
     view.map = map;
     setFrontmatterEol(current, map.eol);
+    setFrontmatterHidden(current, !showProperties.value);
     view.state = current.state;
     view.confirmed = binding.revision.value;
     view.held = false;
@@ -412,6 +416,7 @@ const enter = (binding: TextEditorBinding): void => {
     } else if (view !== null) {
         editor.view.updateState(view.state);
         setFrontmatterEol(editor, view.map.eol);
+        setFrontmatterHidden(editor, !showProperties.value);
         if (!view.held && !binding.blocked() && view.confirmed !== binding.revision.value) reload(binding, view);
         // 留着的编辑状态里，引用小块是按当时的地址算的：文件可能改过名。
         editor.view.dispatch(editor.state.tr.setMeta(REFRESH_REFERENCE_LINKS, true).setMeta("addToHistory", false));
@@ -586,6 +591,14 @@ const setPropertiesOpen = (open: boolean): void => {
     const address = props.binding?.address.value;
     if (address !== undefined) propertiesOpen.set(address, open);
 };
+// 面板收掉之前先交出正填着的那一格（`pre`：此时面板还在）。
+watch(showProperties, (show) => {
+    if (!show) properties.value?.flush();
+    if (editor !== null) {
+        setFrontmatterHidden(editor, !show);
+        editingVersion.value += 1;
+    }
+}, {flush: "pre"});
 const commitFrontmatter = (raw: string): void => {
     if (editor === null) return;
     editor.view.dispatch(editor.state.tr.setDocAttribute("frontmatter", raw));
@@ -626,6 +639,8 @@ const MARGIN_SIDE_MIN = 32;
 /** 写作景右下角有收着的搭子（约 50px，离边 14px）：页边右边至少留出它的地方，卡片滚到底也不和它叠着。 */
 const MARGIN_SIDE_IMMERSIVE = 144;
 const MARGIN_HIDE_SLACK = 32;
+/** 铺满档的版心没有像素上限：正文至少还有这么宽，页边才画出来。 */
+const FULL_MEASURE_MIN = 560;
 const shell = ref<HTMLElement | null>(null);
 
 /**
@@ -654,7 +669,7 @@ const paper = ref<HTMLElement | null>(null);
 let shellObserver: ResizeObserver | null = null;
 function updateWide(width: number): void {
     // 版心在写作景里跟着字号算（`calc()`），变量本身读不出数，量排好的稿纸。
-    const limit = paper.value === null ? Number.NaN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
+    const limit = paper.value === null ? Number.NaN : lineWidth.value === "full" ? FULL_MEASURE_MIN : Number.parseFloat(getComputedStyle(paper.value).maxWidth);
     const appear = (Number.isFinite(limit) ? limit : measure) + MARGIN_SPACE + (immersive.value ? MARGIN_SIDE_IMMERSIVE : MARGIN_SIDE_MIN);
     wide.value = wide.value ? width >= appear - MARGIN_HIDE_SLACK : width >= appear;
 }
@@ -672,6 +687,10 @@ watch(() => props.visible, (visible) => {
 const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
 /** 薄纸、右岛或展开的搭子占着右缘时批注退回浮层，收起以后页边照原来的开关回来。 */
 const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value && sheet.value?.open !== true && edgeTaken?.value !== true);
+// 换行宽不改控件宽度，观察器不会响，自己重算一次。
+watch(lineWidth, () => {
+    if (shell.value !== null) updateWide(shell.value.clientWidth);
+}, {flush: "post"});
 watch(shell, (element) => {
     shellObserver?.disconnect();
     shellObserver = null;
@@ -961,7 +980,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined">
+    <div ref="shell" @keydown="onFindKeys" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined" :data-sheet-open="sheet?.open ? '' : undefined" :data-manuscript-paper="immersive ? '' : undefined" :data-line-width="lineWidth">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
             <Transition name="nb-ui-expand" :css="toolbarMotion">
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
@@ -979,7 +998,7 @@ onBeforeUnmount(() => {
         <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
                 <div ref="head" class="markdown-control__anchor"></div>
-                <MarkdownProperties v-if="frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
+                <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <div ref="root" @keydown="onBodyKeydown"></div>
                 <div ref="foot" class="markdown-control__anchor"></div>
             </div>
@@ -1024,6 +1043,19 @@ onBeforeUnmount(() => {
     --markdown-paper-tracking: 0.02em;
 }
 
+/* 行宽档位（设置“正文行宽”）：按汉字个数算版心，跟着字号走；`standard` 不写，用上面的缺省。写在写作景后面，两处同样生效。 */
+.markdown-control-root[data-line-width="compact"] {
+    --markdown-measure: calc(var(--markdown-font-size) * 28 + var(--markdown-padding-inline) * 2);
+}
+
+.markdown-control-root[data-line-width="wide"] {
+    --markdown-measure: calc(var(--markdown-font-size) * 46 + var(--markdown-padding-inline) * 2);
+}
+
+.markdown-control-root[data-line-width="full"] {
+    --markdown-measure: 100%;
+}
+
 /*
  * 正文两侧的场景图（docs/specs/theme/skins.md 输出 5）：和滚动容器同级，所以不随正文滚；工具栏传送到外面，所以从工具栏以下开始。
  * 一侧不足 120px 不画，靠容器查询：拆分后每组各自判断。变量名见 src/ui/theme/skin-vars.ts。
@@ -1048,6 +1080,11 @@ onBeforeUnmount(() => {
 /* 盖着薄纸时同样让开：有地方就让出整张纸宽，稿纸不变窄；放不下的部分由薄纸盖在上面（`MarkdownCommentMargin`）。 */
 .markdown-control-root[data-sheet-open] .markdown-control__scroller {
     padding-inline-end: min(var(--markdown-sheet-width), max(0px, 100% - var(--markdown-measure)));
+}
+
+/* 铺满时版心没有可让的余量：右边盖着薄纸就照薄纸的宽让，编辑区太窄时仍至少留 480px 给正文。 */
+.markdown-control-root[data-line-width="full"][data-sheet-open] .markdown-control__scroller {
+    padding-inline-end: min(var(--markdown-sheet-width), max(0px, 100% - 480px));
 }
 
 .markdown-control__margin {

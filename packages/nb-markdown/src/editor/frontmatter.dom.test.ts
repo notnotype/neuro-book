@@ -12,7 +12,7 @@ import {afterEach, describe, expect, it} from "vitest";
 import {defaultChipEnv} from "../chip/chip";
 import {codecFor, defaultMarkdownLanguage, frontmatterOf} from "../language";
 import {markdownEditingActions} from "./editing-actions";
-import {FRONTMATTER_REQUEST, setFrontmatterEol} from "./frontmatter";
+import {FRONTMATTER_REQUEST, setFrontmatterEol, setFrontmatterHidden} from "./frontmatter";
 import {createMarkdownEditorExtensions} from "./markdown-editor-extensions";
 
 const editors: Editor[] = [];
@@ -111,5 +111,20 @@ describe("编辑动作 properties（输出 48）", () => {
         expect(frontmatterOf(editor.state.doc)).toBeNull();
         editor.setEditable(false);
         expect(action?.enabled(editor, {})).toBe(false);
+    });
+});
+
+describe("宿主不画属性面板（setFrontmatterHidden）", () => {
+    it("打 --- 照常是分割线、编辑动作 properties 不可用；放开后又能新建", () => {
+        const {editor, write, requests} = open("");
+        setFrontmatterHidden(editor, true);
+        expect(markdownEditingActions["properties"]?.enabled(editor, {})).toBe(false);
+        type(editor, "---");
+        expect(frontmatterOf(editor.state.doc)).toBeNull();
+        expect(write()).toContain("---");
+        expect(requests()).toBe(0);
+
+        setFrontmatterHidden(editor, false);
+        expect(markdownEditingActions["properties"]?.enabled(editor, {})).toBe(true);
     });
 });

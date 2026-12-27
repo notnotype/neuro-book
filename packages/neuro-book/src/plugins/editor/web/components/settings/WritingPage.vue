@@ -12,7 +12,7 @@ import SettingsFieldRow from "nbook/ui/settings/SettingsFieldRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import {imageDirectory} from "../../../shared/image-location";
-import {autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, enablePreviewSetting, imageFolderSetting, imageLocationSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../../../shared/settings";
+import {autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, enablePreviewSetting, imageFolderSetting, imageLocationSetting, markdownLineWidthSetting, showPropertiesSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../../../shared/settings";
 import {useEditorText} from "../../text";
 import AutoSaveBeat from "./AutoSaveBeat.vue";
 import type {AutoSaveMode} from "./AutoSaveBeat.vue";
@@ -99,6 +99,8 @@ const imagePath = computed(() => {
             <SettingsFieldRow :context="context" :settings="settings" :setting="breadcrumbsSetting" v-bind="pointing('crumbs')" />
             <SettingsFieldRow :context="context" :settings="settings" :setting="markdownToolbarSetting" v-bind="pointing('toolbar')" />
             <SettingsFieldRow :context="context" :settings="settings" :setting="markdownToolbarPlacementSetting" v-bind="pointing('toolbar')" />
+            <SettingsFieldRow :context="context" :settings="settings" :setting="markdownLineWidthSetting" />
+            <SettingsFieldRow :context="context" :settings="settings" :setting="showPropertiesSetting" />
         </SettingsGroup>
 
         <section>

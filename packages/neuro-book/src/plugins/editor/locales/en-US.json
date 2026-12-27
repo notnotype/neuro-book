@@ -298,6 +298,26 @@
                 "title": "Line Spacing",
                 "description": "A percentage of the font size; 195 means 1.95 times",
                 "unit": "%"
+            },
+            "lineWidth": {
+                "title": "Line width",
+                "choices": {
+                    "compact": {
+                        "title": "Compact"
+                    },
+                    "standard": {
+                        "title": "Standard"
+                    },
+                    "wide": {
+                        "title": "Wide"
+                    },
+                    "full": {
+                        "title": "Full"
+                    }
+                }
+            },
+            "showProperties": {
+                "title": "Show document properties"
             }
         }
     },

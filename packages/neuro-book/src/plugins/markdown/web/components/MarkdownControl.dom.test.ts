@@ -264,12 +264,12 @@ describe("纸面排版（workbench.editor 输出 32、52）", () => {
         const plain = await opened("甲\n");
         const root = (wrapper: VueWrapper) => (wrapper.element as HTMLElement).style;
         expect(root(plain.wrapper).getPropertyValue("--markdown-font-size")).toBe("");
-        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2});
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 20, lineHeight: 2.2, lineWidth: "standard", showProperties: true});
         const {wrapper} = await opened("乙\n", undefined, undefined, {paper});
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("20px");
         expect(root(wrapper).getPropertyValue("--markdown-line-height")).toBe("2.2");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("");
-        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6};
+        paper.value = {fontFamily: "Noto Serif SC, serif", fontSize: 18, lineHeight: 1.6, lineWidth: "standard", showProperties: true};
         await nextTick();
         expect(root(wrapper).getPropertyValue("--markdown-font-size")).toBe("18px");
         expect(root(wrapper).getPropertyValue("--markdown-user-font")).toBe("Noto Serif SC, serif");
@@ -605,6 +605,21 @@ describe("属性面板（workbench.markdown-editing 输出 39–51）", () => {
         await name.trigger("keydown", {key: "Enter"});
         handle.flushPendingChange();
         expect(binding.text.value).toBe("---\r\n视角:\r\n---\r\n甲\r\n");
+    });
+
+    it("显示文档属性关掉：面板不画、不能新建，改正文交出的 frontmatter 原样；打开后面板回来（editor 输出 52）", async () => {
+        const paper = ref<MarkdownEditorOptions>({fontFamily: "", fontSize: 17, lineHeight: 1.95, lineWidth: "wide", showProperties: false});
+        const {wrapper, editor, handle, binding} = await opened("---\r\na: 1\r\n---\r\n甲\r\n", undefined, undefined, {paper});
+        expect(wrapper.find("[data-markdown-properties]").exists()).toBe(false);
+        expect(wrapper.get("[data-line-width]").attributes("data-line-width")).toBe("wide");
+        expect(handle.editing?.run("properties")).toBe(false);
+        editor.commands.insertContentAt(endOfBlock(editor, 0), "乙");
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("---\r\na: 1\r\n---\r\n甲乙\r\n");
+
+        paper.value = {...paper.value, showProperties: true};
+        await waitUntil("面板回来", () => wrapper.find("[data-markdown-properties]").exists());
+        expect(handle.editing?.run("properties")).toBe(true);
     });
 
     it("正文第一块开头按上方向键进面板；面板里按 Esc 回到正文", async () => {
