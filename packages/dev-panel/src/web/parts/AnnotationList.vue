@@ -41,6 +41,15 @@ watch(() => props.annotations, (list) => {
 
 const isMissing = (id: string) => props.missingIds?.has(id) === true;
 
+/** 徽标已显示 Agent 标注编号（如“红7”）时，旁边文字直接显示短标签/摘录，避免重复写两遍编号。 */
+function rowLocation(ann: AnswerAnnotation): string {
+    if (ann.target.mark) {
+        const prefix = ann.target.page ? `[${ann.target.page}] ` : "";
+        return ann.target.excerpt !== "" ? `${prefix}${ann.target.excerpt}` : `${prefix}${ann.target.mark}`;
+    }
+    return formatAnnotationLocation(ann.target);
+}
+
 function startEdit(ann: AnswerAnnotation): void {
     if (!props.editable || props.disabled) return;
     editingId.value = ann.id;
@@ -98,10 +107,10 @@ function onEditKeydown(event: KeyboardEvent, id: string): void {
                         class="nbdev-ann-loc min-w-0 flex-1 text-left text-[length:var(--text-xs)] font-medium leading-snug"
                         :class="isMissing(ann.id) ? 'cursor-default text-[var(--text-muted)]' : 'cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-main)]'"
                         :disabled="isMissing(ann.id)"
-                        :title="isMissing(ann.id) ? '原来的位置没了' : `定位到：${formatAnnotationLocation(ann.target)}`"
+                        :title="isMissing(ann.id) ? '原来的位置没了' : `定位到：${rowLocation(ann)}`"
                         @click="emit('reveal', ann)"
                     >
-                        <span class="break-words">{{ formatAnnotationLocation(ann.target) }}</span>
+                        <span class="break-words">{{ rowLocation(ann) }}</span>
                     </button>
                     <div class="flex shrink-0 items-center gap-0.5">
                         <IconButton

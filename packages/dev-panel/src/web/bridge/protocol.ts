@@ -1,4 +1,4 @@
-import type {AnswerAnnotation, AnnotationTarget} from "../../core/annotations.js";
+import type {AnswerAnnotation, AnnotationTarget, PercentBox} from "../../core/annotations.js";
 
 /**
  * 产物页的外壳与评审板页面之间的消息与 SDK 合同（t23、t25、t27）。
@@ -68,6 +68,33 @@ export type BridgeAnnotationInput = {
     note: string;
 };
 
+/** 放大看图（t27 阶段 4）时随图传给宿主的单条 Agent 标注。 */
+export type LightboxMark = {
+    markId: string;
+    key: string;
+    categoryId: string;
+    color: string;
+    box: PercentBox;
+    label: string;
+    reason: string | null;
+    suggestion: string | null;
+};
+
+/** 放大看图画廊里的一张图（含定位选择器、Agent 标注与 `data-nbdev-compare` 同伴关联）。 */
+export type LightboxImageItem = {
+    src: string;
+    alt: string;
+    caption: string | null;
+    selector: string;
+    page: string | null;
+    naturalWidth: number;
+    naturalHeight: number;
+    agentMarks: LightboxMark[];
+    hiddenCategories: string[];
+    comparePartnerIndex: number | null;
+    compareRole: "left" | "right" | null;
+};
+
 /** 外壳发给页面的消息。 */
 export type ShellMessage =
     | {
@@ -92,10 +119,12 @@ export type ShellMessage =
     | {type: "nbdev:context"; context: BridgeContext}
     /** 告诉内嵌子页或全屏子页自己的相对路径标识，以便标注记住所属页面。 */
     | {type: "nbdev:subpage"; page: string | null}
-    /** 开关页内标注模式（`focus: true` 时把键盘焦点交给页内标注层）。 */
-    | {type: "nbdev:annotate-mode"; active: boolean; focus?: boolean}
+    /** 开关页内标注模式（`focus: true` 时把键盘焦点交给页内标注层；`silent: true` 给内嵌子页，不抢父页键盘焦点）。 */
+    | {type: "nbdev:annotate-mode"; active: boolean; focus?: boolean; silent?: boolean}
     /** 侧栏里点了一条标注：把对应元素或区域滚进视口并高亮闪烁。 */
-    | {type: "nbdev:reveal-annotation"; id: string};
+    | {type: "nbdev:reveal-annotation"; id: string}
+    /** 宿主关闭放大看图后通知页面归还焦点给触发放大的图片。 */
+    | {type: "nbdev:lightbox-closed"};
 
 /** 页面发给外壳的消息。 */
 export type PageMessage =
@@ -121,7 +150,9 @@ export type PageMessage =
     /** 页内汇报找不到目标元素的标注 id（侧栏标明“原来的位置没了”）。 */
     | {type: "nbdev:annotation-status"; page: string | null; missingIds: string[]}
     /** 用户在页内按 Esc 退出标注模式。 */
-    | {type: "nbdev:annotate-exit"};
+    | {type: "nbdev:annotate-exit"}
+    /** 点评审板里的图片或按回车触发宿主全窗放大看图（t27 阶段 4）。 */
+    | {type: "nbdev:lightbox-open"; gallery: LightboxImageItem[]; activeIndex: number};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {

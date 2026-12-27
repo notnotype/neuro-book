@@ -33,8 +33,6 @@ const OVERLAY_STYLE = `
 :host([data-theme="dark"]) { --nb-accent: #5b9bff; --nb-accent-soft: rgba(91, 155, 255, 0.18); --nb-surface: #222326; --nb-surface-2: #2b2d31; --nb-border: #3d4046; --nb-ink: #eceae4; --nb-muted: #a29d93; --nb-danger: #ff6b7d; --nb-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06); }
 * { box-sizing: border-box; }
 .layer { position: fixed; inset: 0; pointer-events: none; }
-.capture { position: fixed; inset: 0; pointer-events: none; cursor: crosshair; }
-.capture.active { pointer-events: auto; }
 .kb-trap { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hover-box { position: fixed; border: 2px solid var(--nb-accent); background: var(--nb-accent-soft); border-radius: 4px; pointer-events: none; display: none; }
@@ -65,7 +63,7 @@ const OVERLAY_STYLE = `
 `;
 
 export type AnnotateController = {
-    setMode: (active: boolean, focus?: boolean) => void;
+    setMode: (active: boolean, focus?: boolean, silent?: boolean) => void;
     isModeActive: () => boolean;
     setAnnotations: (draft: readonly AnswerAnnotation[], submitted: readonly AnswerAnnotation[], canAnnotate: boolean) => void;
     setTheme: (theme: "light" | "dark") => void;
@@ -75,10 +73,11 @@ export type AnnotateController = {
     openComposerAt: (target: BridgeAnnotationInput["target"], rect: SimpleRect, options?: {editId?: string; initialNote?: string}) => void;
 };
 
+const CURSOR_STYLE = `html[data-nbdev-annotating="true"], html[data-nbdev-annotating="true"] *:not([data-nbdev-overlay-host]) { cursor: crosshair !important; }`;
+
 export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): AnnotateController {
     let host: HTMLDivElement | null = null;
     let root: ShadowRoot | null = null;
-    let captureEl: HTMLDivElement | null = null;
     let boxesLayer: HTMLDivElement | null = null;
     let hoverBox: HTMLDivElement | null = null;
     let hoverChip: HTMLDivElement | null = null;
@@ -103,13 +102,22 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     let kbIndex = -1;
     let dragStart: {x: number; y: number; targetEl: Element | null} | null = null;
     let dragging = false;
+    let suppressNextClick = false;
+    let suppressTimer: ReturnType<typeof setTimeout> | null = null;
     let rafId: number | null = null;
     let lastMissingKey = "";
     let flashedId: string | null = null;
     let flashTimer: ReturnType<typeof setTimeout> | null = null;
+    let globalListenersBound = false;
 
     function ensureMounted(): void {
         if (host && host.isConnected) return;
+        if (!document.querySelector("style[data-nbdev-annotate-cursor]")) {
+            const cursorStyle = document.createElement("style");
+            cursorStyle.setAttribute("data-nbdev-annotate-cursor", "true");
+            cursorStyle.textContent = CURSOR_STYLE;
+            (document.head ?? document.documentElement).append(cursorStyle);
+        }
         host = document.createElement("div");
         host.setAttribute("data-nbdev-overlay-host", "true");
         host.dataset.theme = theme;
@@ -120,9 +128,6 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
 
         boxesLayer = document.createElement("div");
         boxesLayer.className = "layer";
-
-        captureEl = document.createElement("div");
-        captureEl.className = "capture";
 
         hoverBox = document.createElement("div");
         hoverBox.className = "hover-box";
@@ -184,7 +189,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
 
         popActions.append(popDeleteBtn, cancelBtn, popSaveBtn);
         popoverEl.append(popHead, popTextarea, popActions);
-        root.append(style, boxesLayer, captureEl, hoverBox, hoverChip, dragBox, modeHintEl, kbTrapEl, srLiveEl, popoverEl);
+        root.append(style, boxesLayer, hoverBox, hoverChip, dragBox, modeHintEl, kbTrapEl, srLiveEl, popoverEl);
         (document.documentElement ?? document.body).append(host);
 
         bindEvents(cancelBtn);
@@ -220,18 +225,17 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     }
 
     function pickElementUnder(clientX: number, clientY: number): Element | null {
-        if (!captureEl) return null;
-        captureEl.style.pointerEvents = "none";
-        let found: Element | null = null;
-        try {
-            if (typeof document.elementsFromPoint === "function") {
-                const hits = document.elementsFromPoint(clientX, clientY);
-                found = hits.find((el) => !isBridgeElement(el) && el.tagName.toLowerCase() !== "html") ?? null;
-            }
-        } finally {
-            captureEl.style.pointerEvents = active ? "auto" : "none";
-        }
-        return found;
+        if (typeof document.elementsFromPoint !== "function") return null;
+        const hits = document.elementsFromPoint(clientX, clientY);
+        return hits.find((el) => !isBridgeElement(el) && el.tagName.toLowerCase() !== "html") ?? null;
+    }
+
+    function isInsideOverlay(event: Event): boolean {
+        return host !== null && event.composedPath().includes(host);
+    }
+
+    function isEmbeddedIframe(el: Element | null): boolean {
+        return el !== null && el.tagName.toLowerCase() === "iframe" && el.closest("[data-nbdev-embed]") !== null;
     }
 
     function positionPopover(rect: SimpleRect): void {
@@ -318,70 +322,6 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     }
 
     function bindEvents(cancelBtn: HTMLButtonElement): void {
-        captureEl?.addEventListener("pointermove", (event) => {
-            if (!active || pending) return;
-            if (dragStart) {
-                const dx = event.clientX - dragStart.x;
-                const dy = event.clientY - dragStart.y;
-                if (!dragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
-                    dragging = true;
-                    setHoverVisual(null);
-                }
-                if (dragging && dragBox) {
-                    const left = Math.min(dragStart.x, event.clientX);
-                    const top = Math.min(dragStart.y, event.clientY);
-                    const width = Math.abs(dx);
-                    const height = Math.abs(dy);
-                    dragBox.style.display = "block";
-                    dragBox.style.left = `${left}px`;
-                    dragBox.style.top = `${top}px`;
-                    dragBox.style.width = `${width}px`;
-                    dragBox.style.height = `${height}px`;
-                }
-                return;
-            }
-            const target = pickElementUnder(event.clientX, event.clientY);
-            setHoverVisual(target);
-        });
-
-        captureEl?.addEventListener("pointerdown", (event) => {
-            if (!active || event.button !== 0) return;
-            if (pending) {
-                closeComposer();
-                return;
-            }
-            event.preventDefault();
-            const targetEl = pickElementUnder(event.clientX, event.clientY);
-            dragStart = {x: event.clientX, y: event.clientY, targetEl};
-            dragging = false;
-        });
-
-        captureEl?.addEventListener("pointerup", (event) => {
-            if (!active || !dragStart) return;
-            event.preventDefault();
-            const start = dragStart;
-            const wasDragging = dragging;
-            dragStart = null;
-            dragging = false;
-            if (dragBox) dragBox.style.display = "none";
-
-            if (wasDragging) {
-                const rect: SimpleRect = {
-                    left: Math.min(start.x, event.clientX),
-                    top: Math.min(start.y, event.clientY),
-                    width: Math.abs(event.clientX - start.x),
-                    height: Math.abs(event.clientY - start.y),
-                };
-                if (rect.width >= 6 && rect.height >= 6) {
-                    const anchored = anchorFromDragRect(rect, document);
-                    openComposer({target: anchored, rect});
-                }
-                return;
-            }
-            const targetEl = start.targetEl ?? pickElementUnder(event.clientX, event.clientY);
-            if (targetEl) selectElement(targetEl);
-        });
-
         popoverEl?.addEventListener("submit", (event) => {
             event.preventDefault();
             submitComposer();
@@ -410,6 +350,102 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
             const id = pending.editId;
             closeComposer();
             callbacks.onRemove(id);
+        });
+
+        if (globalListenersBound) return;
+        globalListenersBound = true;
+
+        // 用 document 捕获阶段事件代替整屏遮罩：普通元素点击被安全拦下，同时指针可以直接穿进内嵌原型 iframe 标注内部元素。
+        document.addEventListener("pointermove", (event) => {
+            if (!active || pending) return;
+            if (isInsideOverlay(event)) return;
+            if (dragStart) {
+                const dx = event.clientX - dragStart.x;
+                const dy = event.clientY - dragStart.y;
+                if (!dragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+                    dragging = true;
+                    setHoverVisual(null);
+                }
+                if (dragging && dragBox) {
+                    const left = Math.min(dragStart.x, event.clientX);
+                    const top = Math.min(dragStart.y, event.clientY);
+                    const width = Math.abs(dx);
+                    const height = Math.abs(dy);
+                    dragBox.style.display = "block";
+                    dragBox.style.left = `${left}px`;
+                    dragBox.style.top = `${top}px`;
+                    dragBox.style.width = `${width}px`;
+                    dragBox.style.height = `${height}px`;
+                }
+                return;
+            }
+            const target = pickElementUnder(event.clientX, event.clientY);
+            if (isEmbeddedIframe(target)) {
+                setHoverVisual(null);
+                return;
+            }
+            setHoverVisual(target);
+        }, true);
+
+        document.addEventListener("pointerdown", (event) => {
+            if (!active || event.button !== 0) return;
+            if (isInsideOverlay(event)) return;
+            if (pending) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                closeComposer();
+                return;
+            }
+            const targetEl = pickElementUnder(event.clientX, event.clientY);
+            if (isEmbeddedIframe(targetEl)) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            dragStart = {x: event.clientX, y: event.clientY, targetEl};
+            dragging = false;
+        }, true);
+
+        document.addEventListener("pointerup", (event) => {
+            if (!active || !dragStart) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            suppressNextClick = true;
+            if (suppressTimer) clearTimeout(suppressTimer);
+            suppressTimer = setTimeout(() => { suppressNextClick = false; }, 100);
+
+            const start = dragStart;
+            const wasDragging = dragging;
+            dragStart = null;
+            dragging = false;
+            if (dragBox) dragBox.style.display = "none";
+
+            if (wasDragging) {
+                const rect: SimpleRect = {
+                    left: Math.min(start.x, event.clientX),
+                    top: Math.min(start.y, event.clientY),
+                    width: Math.abs(event.clientX - start.x),
+                    height: Math.abs(event.clientY - start.y),
+                };
+                if (rect.width >= 6 && rect.height >= 6) {
+                    const anchored = anchorFromDragRect(rect, document);
+                    openComposer({target: anchored, rect});
+                }
+                return;
+            }
+            const targetEl = start.targetEl ?? pickElementUnder(event.clientX, event.clientY);
+            if (targetEl && !isEmbeddedIframe(targetEl)) selectElement(targetEl);
+        }, true);
+
+        document.addEventListener("click", (event) => {
+            if (!active && !suppressNextClick) return;
+            if (isInsideOverlay(event)) return;
+            if (event.target instanceof Element && isEmbeddedIframe(event.target)) return;
+            suppressNextClick = false;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, true);
+
+        window.addEventListener("blur", () => {
+            if (active && !pending && !dragging) setHoverVisual(null);
         });
 
         window.addEventListener("keydown", (event) => {
@@ -543,11 +579,12 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         }
     }
 
-    function setMode(nextActive: boolean, focus = false): void {
+    function setMode(nextActive: boolean, focus = false, silent = false): void {
         active = nextActive && canAnnotate;
         if (active) ensureMounted();
-        if (captureEl) captureEl.classList.toggle("active", active);
-        if (modeHintEl) modeHintEl.classList.toggle("active", active);
+        if (active) document.documentElement.setAttribute("data-nbdev-annotating", "true");
+        else document.documentElement.removeAttribute("data-nbdev-annotating");
+        if (modeHintEl) modeHintEl.classList.toggle("active", active && !silent);
         if (!active) {
             dragStart = null;
             dragging = false;
@@ -555,7 +592,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
             setHoverVisual(null);
             if (dragBox) dragBox.style.display = "none";
             if (pending) closeComposer();
-        } else {
+        } else if (!silent) {
             kbTrapEl?.focus({preventScroll: true});
             if (focus) moveKeyboardFocus(1);
         }

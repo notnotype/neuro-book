@@ -3,6 +3,7 @@ import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js"
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js";
 import {createAgentMarksController} from "./agent-marks.js";
 import {createAnnotateOverlay} from "./annotate.js";
+import {createLightboxTrigger} from "./lightbox-trigger.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
 /**
@@ -110,6 +111,15 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             post({type: "nbdev:annotation-remove", id});
         },
         isAnnotateMode: () => annotate.isModeActive(),
+    });
+
+    const lightboxTrigger = createLightboxTrigger({
+        getSubpage: () => currentSubpage,
+        isAnnotateMode: () => annotate.isModeActive(),
+        getMarksForImage: (img) => agentMarks.getMarksForImage(img),
+        onOpen(gallery, activeIndex) {
+            post({type: "nbdev:lightbox-open", gallery, activeIndex});
+        },
     });
 
     function imageProblem(file: Blob): string | null {
@@ -766,12 +776,17 @@ button:hover { background: #f0ece3; }
                 currentSubpage = typeof data.page === "string" && data.page.trim() !== "" ? data.page.trim() : null;
                 annotate.refresh();
             } else if (data.type === "nbdev:annotate-mode") {
-                annotate.setMode(data.active === true, data.focus === true);
+                annotate.setMode(data.active === true, data.focus === true, data.silent === true);
                 for (const [iframe] of embeddedIframes) {
-                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true} satisfies ShellMessage, "*");
+                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true, silent: true} satisfies ShellMessage, "*");
                 }
             } else if (data.type === "nbdev:reveal-annotation" && typeof data.id === "string") {
                 revealAnnotation(data.id);
+            } else if (data.type === "nbdev:lightbox-closed") {
+                lightboxTrigger.restoreFocus();
+                for (const [iframe] of embeddedIframes) {
+                    iframe.contentWindow?.postMessage({type: "nbdev:lightbox-closed"} satisfies ShellMessage, "*");
+                }
             }
             return;
         }
@@ -783,7 +798,7 @@ button:hover { background: #f0ece3; }
             child.iframe.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
             syncChildState(child.iframe, child.subpage);
             if (annotate.isModeActive()) {
-                child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true} satisfies ShellMessage, "*");
+                child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true, silent: true} satisfies ShellMessage, "*");
             }
             return;
         }
@@ -803,6 +818,14 @@ button:hover { background: #f0ece3; }
             post(data);
             return;
         }
+        if (data.type === "nbdev:lightbox-open") {
+            post({
+                type: "nbdev:lightbox-open",
+                gallery: data.gallery.map((item) => ({...item, page: item.page ?? child.subpage})),
+                activeIndex: data.activeIndex,
+            });
+            return;
+        }
         if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:annotation-update" || data.type === "nbdev:annotation-remove") {
             post(data);
         } else if (data.type === "nbdev:attach" && data.data instanceof ArrayBuffer) {
@@ -820,9 +843,11 @@ button:hover { background: #f0ece3; }
         post({type: "nbdev:ready"});
     }
 
+    lightboxTrigger.init();
     const onDomReady = () => {
         autoMountEmbeds();
-        void agentMarks.init();
+        void agentMarks.init().then(() => lightboxTrigger.refreshZoomableHints());
+        lightboxTrigger.refreshZoomableHints();
     };
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", onDomReady, {once: true});

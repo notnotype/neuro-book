@@ -103,6 +103,10 @@ const PAGE_STYLE = `
     --nb-mk-ink: #eceae4;
     --nb-mk-muted: #a29d93;
 }
+[data-nb-appearance="dark"] .nbdev-mk-toggle-head,
+[data-nb-appearance="dark"] .nbdev-mk-suggestion {
+    color: color-mix(in srgb, var(--nb-c) 64%, #ffffff);
+}
 figure[data-nbdev-marks] {
     margin: 0;
 }

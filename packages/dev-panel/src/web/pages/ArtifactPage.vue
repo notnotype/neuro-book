@@ -11,10 +11,10 @@ import {loadStateOf, useResource} from "../host/panel-data.js";
 import {taskHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
 import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
-import type {BridgeContext} from "../bridge/protocol.js";
+import type {BridgeAnnotationInput, BridgeContext, LightboxImageItem} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
-import {resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {currentTheme} from "../host/theme.js";
 import {answerText, chosenQuestions, groupQuestions, hasDraftContent} from "../host/answers.js";
@@ -25,6 +25,7 @@ import AnnotationList from "../parts/AnnotationList.vue";
 import AnswerForm from "../parts/AnswerForm.vue";
 import AnswerHistory from "../parts/AnswerHistory.vue";
 import ArtifactFrame from "../parts/ArtifactFrame.vue";
+import ArtifactLightbox from "../parts/ArtifactLightbox.vue";
 import DeveloperMessageDialog from "../parts/DeveloperMessageDialog.vue";
 import LoadState from "../parts/LoadState.vue";
 import NotifyStatus from "../parts/NotifyStatus.vue";
@@ -55,6 +56,7 @@ const searchInputWrap = ref<HTMLElement | null>(null);
 const annotateBtnWrap = ref<HTMLElement | null>(null);
 
 const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
+const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
 const knownSubpages = new Set<string>();
 const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
@@ -65,6 +67,7 @@ watch(() => [props.workId, props.taskId, props.artifactId], () => {
     fullscreen.value = false;
     annotateMode.value = false;
     fullscreenSubpage.value = null;
+    lightbox.value = null;
     knownSubpages.clear();
     missingByPage.value = {};
 });
@@ -136,17 +139,21 @@ function openSubpageFullscreen(target: {path: string; title: string | null}): vo
     fullscreenSubpage.value = {url: resolved, title: target.title ?? cleanPage, page: cleanPage};
 }
 
+function addLightboxAnnotation(annotation: BridgeAnnotationInput): void {
+    const outcome = acceptPageAnnotationAdd({draft: answerDraft.value, canAnnotate: canAnnotate.value, annotation});
+    if ("draft" in outcome) answerDraft.value = outcome.draft;
+}
 function updateDraftAnnotation(id: string, text: string): void {
-    answerDraft.value = {
-        ...answerDraft.value,
-        annotations: answerDraft.value.annotations.map((item) => (item.id === id ? {...item, note: text} : item)),
-    };
+    const outcome = acceptPageAnnotationUpdate({draft: answerDraft.value, canAnnotate: canAnnotate.value, id, note: text});
+    if ("draft" in outcome) answerDraft.value = outcome.draft;
 }
 function removeDraftAnnotation(id: string): void {
-    answerDraft.value = {
-        ...answerDraft.value,
-        annotations: answerDraft.value.annotations.filter((item) => item.id !== id),
-    };
+    const outcome = acceptPageAnnotationRemove({draft: answerDraft.value, canAnnotate: canAnnotate.value, id});
+    if ("draft" in outcome) answerDraft.value = outcome.draft;
+}
+function closeLightbox(): void {
+    lightbox.value = null;
+    bridge.notifyLightboxClosed();
 }
 
 const bridge = useArtifactBridge({
@@ -172,6 +179,9 @@ const bridge = useArtifactBridge({
     onAnnotateExit() {
         annotateMode.value = false;
         void nextTick(() => annotateBtnWrap.value?.querySelector("button")?.focus());
+    },
+    onLightboxOpen(payload) {
+        lightbox.value = {gallery: payload.gallery, activeIndex: payload.activeIndex};
     },
 });
 
@@ -338,11 +348,11 @@ const mobileView = ref<"page" | "answer" | null>(null);
 
 const hasUnsavedDraft = computed(() => hasDraftContent(answerDraft.value));
 
-/** 没有待答的题、也没有草稿时，答题栏缺省收起；开发者手动开合过就照他的选择。 */
-watch([() => data.value, hasUnsavedDraft], ([current, hasDraft]) => {
+/** 没有待答的题、没有草稿也没有刚提交的结果提示时，答题栏缺省收起；开发者手动开合过就照他的选择。 */
+watch([() => data.value, hasUnsavedDraft, () => notice.value !== null], ([current, hasDraft, hasNotice]) => {
     if (!current) return;
     const pending = groupQuestions(current.questions).pending.length;
-    const shouldCollapse = pending === 0 && !hasDraft;
+    const shouldCollapse = pending === 0 && !hasDraft && !hasNotice;
     if (!userToggledAnswer.value) answerCollapsed.value = shouldCollapse;
     if (mobileView.value === null) mobileView.value = shouldCollapse ? "page" : "answer";
 }, {immediate: true});
@@ -491,6 +501,7 @@ const reminderActionLabel = computed(() => {
 
 function onKeydown(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;
+    if (lightbox.value) return;
     if (annotateMode.value) {
         event.preventDefault();
         bridge.setAnnotateMode(false);
@@ -784,6 +795,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             </template>
         </Splitter>
 
+        <ArtifactLightbox
+            :open="lightbox !== null"
+            :gallery="lightbox?.gallery ?? []"
+            :active-index="lightbox?.activeIndex ?? 0"
+            :draft-annotations="draftAnnotations"
+            :can-annotate="canAnnotate"
+            @update:active-index="(idx) => lightbox && (lightbox = {...lightbox, activeIndex: idx})"
+            @close="closeLightbox"
+            @add-annotation="addLightboxAnnotation"
+            @update-annotation="updateDraftAnnotation"
+            @remove-annotation="removeDraftAnnotation"
+        />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />
         <ScreenConfirmDialog :open="notifyActions.confirm.value !== null" :title="notifyActions.confirm.value?.title ?? ''" :message="notifyActions.confirm.value?.message ?? ''" :screen="notifyActions.confirm.value?.screen ?? null" :confirm-label="notifyActions.confirm.value?.confirmLabel ?? '确认'" :run="runNotifyConfirm" @cancel="notifyActions.confirm.value = null" />

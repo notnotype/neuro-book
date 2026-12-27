@@ -4,7 +4,7 @@ import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js"
 import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.js";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
-import type {BridgeContext, BridgeQuestion, PageMessage, ShellMessage} from "../bridge/protocol.js";
+import type {BridgeContext, BridgeQuestion, LightboxImageItem, PageMessage, ShellMessage} from "../bridge/protocol.js";
 import {answerText, groupQuestions, isBlankAnswer, setDraftValue, type AnswerDraft} from "./answers.js";
 import type {QuestionState} from "./types.js";
 
@@ -16,6 +16,19 @@ import type {QuestionState} from "./types.js";
  */
 
 let annotationSequence = 0;
+
+/**
+ * 兼容两类窗口引用：真实浏览器里跨域 `iframe.contentWindow` 读 `__v_raw` 会抛 SecurityError，
+ * 而单测里把假窗口放进 Vue `ref` 会被包成 Proxy；用 `try` 安全解包即可两端都成立。
+ */
+function unwrapWindow(win: Window | null | undefined): Window | null {
+    if (!win) return null;
+    try {
+        return toRaw(win);
+    } catch {
+        return win;
+    }
+}
 
 function nextAnnotationId(existing: readonly AnswerAnnotation[]): string {
     const used = new Set(existing.map((entry) => entry.id));
@@ -229,12 +242,15 @@ export type ArtifactBridgeOptions = {
     onMissingChange?: (page: string | null, missingIds: string[]) => void;
     /** 用户在页内按 Esc 退出标注模式。 */
     onAnnotateExit?: () => void;
+    /** 页面点击可放大图片触发宿主全窗 Lightbox（t27 阶段 4）。 */
+    onLightboxOpen?: (payload: {gallery: LightboxImageItem[]; activeIndex: number}) => void;
 };
 
 export type ArtifactBridgeHandle = {
     reveal: (id: string) => void;
     setAnnotateMode: (active: boolean, opts?: {focus?: boolean}) => void;
     revealAnnotation: (id: string, page?: string | null) => void;
+    notifyLightboxClosed: () => void;
 };
 
 /**
@@ -263,16 +279,16 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
     }
 
     function sendContext(): void {
-        if (mainReady) sendContextTo(toRaw(options.frame()));
+        if (mainReady) sendContextTo(unwrapWindow(options.frame()));
         const rawSub = options.subpageFrame?.();
-        const subWin = rawSub ? toRaw(rawSub.window) : null;
+        const subWin = unwrapWindow(rawSub?.window);
         if (subWin && readySubpageWindow === subWin) sendContextTo(subWin);
     }
 
     function sendMainState(): void {
         if (!mainReady) return;
         const questions = options.questions();
-        postTo(toRaw(options.frame()), {
+        postTo(unwrapWindow(options.frame()), {
             type: "nbdev:state",
             questions: questions ? bridgeQuestions(questions, options.draft.value) : [],
             disabledReason: options.disabledReason(),
@@ -286,7 +302,7 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
 
     function sendSubpageState(): void {
         const rawSub = options.subpageFrame?.();
-        const subWin = rawSub ? toRaw(rawSub.window) : null;
+        const subWin = unwrapWindow(rawSub?.window);
         if (!rawSub || !subWin || readySubpageWindow !== subWin) return;
         const submitted = options.submittedAnnotations?.() ?? [];
         postTo(subWin, {
@@ -308,14 +324,14 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
         const allowedActive = active && annotatable();
         lastSyncedMode = allowedActive;
         const rawSub = options.subpageFrame?.();
-        const subWin = rawSub ? toRaw(rawSub.window) : null;
+        const subWin = unwrapWindow(rawSub?.window);
         if (subWin && readySubpageWindow === subWin) {
             postTo(subWin, {type: "nbdev:annotate-mode", active: allowedActive, ...(focus ? {focus: true} : {})});
-            if (mainReady) postTo(toRaw(options.frame()), {type: "nbdev:annotate-mode", active: false});
+            if (mainReady) postTo(unwrapWindow(options.frame()), {type: "nbdev:annotate-mode", active: false});
             return;
         }
         if (mainReady) {
-            postTo(toRaw(options.frame()), {type: "nbdev:annotate-mode", active: allowedActive, ...(focus ? {focus: true} : {})});
+            postTo(unwrapWindow(options.frame()), {type: "nbdev:annotate-mode", active: allowedActive, ...(focus ? {focus: true} : {})});
         }
     }
 
@@ -329,7 +345,7 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
 
     function revealAnnotation(id: string, page?: string | null): void {
         const rawSub = options.subpageFrame?.();
-        const subWin = rawSub ? toRaw(rawSub.window) : null;
+        const subWin = unwrapWindow(rawSub?.window);
         if (page && rawSub && subWin && rawSub.page === page) {
             if (readySubpageWindow === subWin) {
                 postTo(subWin, {type: "nbdev:reveal-annotation", id});
@@ -339,13 +355,14 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             return;
         }
         pendingSubpageReveal = page ? {page, id} : null;
-        if (mainReady) postTo(toRaw(options.frame()), {type: "nbdev:reveal-annotation", id});
+        if (mainReady) postTo(unwrapWindow(options.frame()), {type: "nbdev:reveal-annotation", id});
     }
 
     function onMessage(event: MessageEvent): void {
-        const mainWin = toRaw(options.frame());
+        const mainWin = unwrapWindow(options.frame());
         const rawSub = options.subpageFrame?.() ?? null;
-        const sub = rawSub ? {window: toRaw(rawSub.window), page: rawSub.page} : null;
+        const subWin = unwrapWindow(rawSub?.window);
+        const sub = rawSub && subWin ? {window: subWin, page: rawSub.page} : null;
         const isMain = mainWin !== null && event.source === mainWin;
         const isSub = sub !== null && event.source === sub.window;
         if (!isMain && !isSub) return;
@@ -437,6 +454,19 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             return;
         }
 
+        if (data.type === "nbdev:lightbox-open") {
+            if (Array.isArray(data.gallery) && data.gallery.length > 0 && typeof data.activeIndex === "number") {
+                const safeSrc = (src: unknown): boolean => typeof src === "string" && (/^https?:\/\//iu.test(src) || /^data:image\//iu.test(src));
+                const filtered = data.gallery.filter((item) => item && typeof item === "object" && safeSrc(item.src));
+                if (filtered.length === 0) return;
+                const rawActive = data.gallery[Math.min(data.gallery.length - 1, Math.max(0, Math.floor(data.activeIndex)))];
+                const mappedIdx = rawActive ? filtered.indexOf(rawActive) : 0;
+                const gallery = filtered.map((item) => ({...item, page: item.page ?? (isSub ? sub!.page : null)}));
+                options.onLightboxOpen?.({gallery, activeIndex: mappedIdx >= 0 ? mappedIdx : 0});
+            }
+            return;
+        }
+
         if (!isMain) return;
         const questions = options.questions();
         if (!questions) return;
@@ -485,19 +515,22 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
         });
     }
     if (options.subpageFrame) {
-        watch(() => {
-            const rawSub = options.subpageFrame!();
-            return rawSub ? toRaw(rawSub.window) : null;
-        }, (win) => {
+        watch(() => unwrapWindow(options.subpageFrame!()?.window), (win) => {
             if (win !== readySubpageWindow) readySubpageWindow = null;
             if (win === null && options.annotateMode?.value && mainReady) {
-                postTo(toRaw(options.frame()), {type: "nbdev:annotate-mode", active: annotatable()});
+                postTo(unwrapWindow(options.frame()), {type: "nbdev:annotate-mode", active: annotatable()});
             }
         });
     }
     return {
-        reveal: (id) => postTo(options.frame(), {type: "nbdev:reveal", id}),
+        reveal: (id) => postTo(unwrapWindow(options.frame()), {type: "nbdev:reveal", id}),
         setAnnotateMode,
         revealAnnotation,
+        notifyLightboxClosed() {
+            const rawSub = options.subpageFrame?.();
+            const subWin = unwrapWindow(rawSub?.window);
+            if (subWin && readySubpageWindow === subWin) postTo(subWin, {type: "nbdev:lightbox-closed"});
+            else if (mainReady) postTo(unwrapWindow(options.frame()), {type: "nbdev:lightbox-closed"});
+        },
     };
 }
