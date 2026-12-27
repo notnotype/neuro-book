@@ -40,7 +40,7 @@ export const nbSpacingTokens = [
 ] as const;
 
 /**
- * 圆角：控件、按钮三档（`Button`、`IconButton` 按尺寸取）、行内小标记、成块的标签、面板、菜单、胶囊。
+ * 圆角：控件、按钮三档（`Button`、`IconButton` 按尺寸取）、行内小标记、成块的标签、面板、菜单、胶囊、文字提示。
  * 阅读区用 0 或 2px，不走这些档；行内文字链接的焦点环收角、命中词标亮这类“比控件更小”的圆角取 `--radius-inline`，成块的标签取 `--radius-tag`。
  */
 export const nbRadiusTokens = [
@@ -53,6 +53,7 @@ export const nbRadiusTokens = [
     "--radius-panel",
     "--radius-menu",
     "--radius-pill",
+    "--radius-tooltip",
 ] as const;
 
 /** 层级：阴影只给真正浮起的元素，且必须由 --shadow-color 推导 */

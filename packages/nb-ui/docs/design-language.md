@@ -290,24 +290,24 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 | `--control-h-sm`、`-md`、`-lg` | 控件高度三档 | 缺省在 `src/tokens.css`，主题覆盖 |
 | `--menu-item-h`、`--menu-item-font`、`--menu-pad` | 弹出列表一行的高度、字号与外框内边距 | 同上 |
 | `--radius-control` | 输入类控件的圆角 | 同上 |
-| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 是 10、12、12；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
+| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 是 7、8、10；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
 | `--radius-inline` | 比控件更小的一档：行内文字链接的焦点环收角、命中词标亮、行内小标记（缺省 3，各主题不覆盖） | 同上 |
-| `--radius-tag` | 成块的标签（`Chip`、`TagInput` 的项）：控件圆角减 1px，不低于 `--radius-inline`（nbook 5、editorial 3、aurora 7、macos 9） | 同上 |
+| `--radius-tag` | 成块的标签（`Chip`、`TagInput` 的项）：控件圆角减 1px，不低于 `--radius-inline`（nbook 6、editorial 3、aurora 7、macos 9） | 同上 |
 | `--radius-panel` | 面板与默认浮层的外圈圆角 | 同上 |
 | `--radius-menu` | 弹出列表的外圈圆角，独立语义档，不随 `--radius-panel` | 同上 |
 | `--radius-dialog`、`--radius-dialog-compact`、`--radius-window` | 对话框、小确认框、浮动窗口的外圈圆角 | 同上 |
-| `--radius-pill` | 胶囊 | 同上 |
+| `--radius-tooltip` | 文字提示的圆角（缺省等于 `--radius-control`，nbook 是 6） | 同上 |
+| `--radius-pill` | 胶囊：开关与滑块轨道、进度条、状态圆点与药丸徽标；有文字的控件、行与浮层不取 | 同上 |
 
 `Input`、`NumberInput`、`Select` 的默认单行高度消费 `.nb-ui-control-h-md`，
 水平内边距消费 `.nb-ui-control-px`，因此高度随主题。`Button` 的 `sm`、`md`、`lg` 同样取 `--control-h-*`，
 与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊；`touch` 档（`Button`、`IconButton`）是定值 44px，取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不随主题变。`IconButton` 的 `2xs`、`xs`、`lg` 是定值，
 它多放在定宽的竖条与定高的工具条里。这几个静态类在 `src/styles.css` 登记，不依赖 Tailwind 对 arbitrary value 的扫描。
 
-nbook 的窗口圆角取值有出处（macOS 26 窗口圆角的实测，见调研文档）；Apple 自己没公布这个数。
-nbook 的圆角一层套一层往里减（w00066 t15、t17 定稿，开发者 2026-12-21 定，取代 2026-11-05 的“面板、气泡与输入框都是 10”）：
-窗口与对话框 24，卡片、左栏与面板 16，弹出菜单 14（里面一项 9、高 30），控件与按钮 12（高 34），小按钮 10（高 28），
-分段与数字是 12 的浅槽里放 9 的纸（高 34、纸高 28），开关是纯圆胶囊；工作台的岛与 nb-layout 的卡片不跟着变，仍是 12。
-卡片和窗口跟着控件加大，是为了不让控件和卡片一样圆：同一屏里外层总比里层圆。
+nbook 的圆角按控件高度与角色分层（开发者 2026-12-27 看真实界面后定，取代 w00066 t17 定稿的 12 / 14 / 24）：
+紧凑控件与列表行 7（高 24～34），提示 6，按钮随尺寸 7、8、10，弹出菜单 10（里面一项 5、高 30），
+分段与数字是 7 的浅槽里放 4 的纸（高 34、纸高 28），面板、工作台的岛与 nb-layout 的卡片 12，对话框与浮动窗口 14，开关是纯圆胶囊。
+判断一个圆角大不大看它占元素高度的比例，接近半高就读成胶囊（坑 #98）。
 `macos` 主题的面板圆角保持更早的目测近似，那是用户已经认可的观感。
 
 ### 同心圆角
@@ -417,7 +417,7 @@ CSS 侧从 Chrome 139 起有 `corner-shape`，技术上做得出来。本库试�
 4. **按钮平分整行还是右对齐，看框窄不窄**，不看它是不是对话框。窄框（决定）平分，
    宽框（表单）右对齐——宽框里平分会得到两根夸张的长条，而且按钮离它要确认的字段太远。
 
-按钮：`Button` 取 `--control-h-*`，圆角取 `--radius-button-*`（缺省 6 / 8 / 10px，nbook 是 10 / 12 / 12px），不是胶囊。Apple UI Kit 里按钮是整颗胶囊，
+按钮：`Button` 取 `--control-h-*`，圆角取 `--radius-button-*`（缺省 6 / 8 / 10px，nbook 是 7 / 8 / 10px），不是胶囊。Apple UI Kit 里按钮是整颗胶囊，
 高度刻度的读数见调研文档；这与本库现状不同，现状以 `Button.vue` 为准。
 
 ---
@@ -1130,6 +1130,11 @@ Apple 的做法里**面上没有渐变**：Materials 那页从头到尾没提过
 现象：文字按钮、危险文字按钮聚焦后，焦点环里面贴着按钮边多一道发灰的细线，像双层框（w00066 t17 评审图 2）。
 根因：旧的焦点环同时改 1px 边框色（`--focus-outline`）并叠两层 `box-shadow` 扩散环；没有底色的按钮四周只有这几层，Chromium 画圆角时抗锯齿把深色的那层往里溢出约半个像素，与边框之间留出一道没盖住的缝。有底色的按钮把这道缝盖住了，所以只在透明底的按钮上看得到。
 判据：按钮、开关、单选、复选、分段与数字的焦点只画 outline（`.nb-ui-focus-ring-offset`：宽 `--focus-outline-width`、隔 `--focus-outline-offset` 的缝），不改边框色、不叠 box-shadow；outline 跟着 `border-radius` 画圆角。验收在 Lab 里 Tab 到透明底的按钮，放大截图看环里面没有第二道线，并读计算样式：四边 `border-width` 为 0 或边框透明、`box-shadow` 里没有焦点那几层。
+
+**98. 全局拉大控件圆角去调按钮，矮行、提示与菜单全鼓成胶囊**
+现象：活动栏的提示像一颗椭圆胶囊，目录树选中行整条两头是半圆，菜单栏按钮与弹出菜单发泡（2026-12-27 开发者对真实界面指出；HTML 定案稿与单个控件的截图里都没看出来）。
+根因：`--radius-control` 提到 12 是为了让按钮与输入框更圆，但目录树行、提示、菜单栏触发项也消费它；它们只有 22～28 高，半径接近半高。菜单、对话框、窗口为了同心又跟着连锁加到 14、24。
+判据：圆角按控件高度与角色分层，按钮的圆角只调 `--radius-button-*`，不靠拉大 `--radius-control`。改全局圆角或表面令牌以后，在同一屏拍齐全族控件的明暗两态再看：按钮三档、输入框与下拉、悬停中的提示、目录树的选中与悬停行、打开的菜单栏下拉、弹窗与浮窗。
 
 ### B. DOM / 组件
 
