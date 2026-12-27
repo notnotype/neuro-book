@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-fidelity-bot-chat-delegates
-status: planned
+status: active
 updated: 2026-12-27
 ---
 
@@ -11,12 +11,14 @@ updated: 2026-12-27
 
 主反馈 图#11：彻底重做真机 Bot 顶部粗糙居中的 [聊天 | 委托单] 大胶囊切换、Bot 头部对齐、三层侧栏默认收起与按需展开及微交互，严格对照 w00066/t19 r6-final 活原型 HTML 原码逐像素验收。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：[交办与委托单](../../../../../docs/specs/bots/delegates.md) 输出 12 至 19 从计划中变成已实现，随各批更新；定时提醒见 [schedule](../../../../../docs/specs/bots/schedule.md)。
 
 ## 当前状态
 
-2026-12-27 经 nbdev 新建，尚未开工。
+第一步做完，等开发者看：[还原清单](fidelity.md) 与[并排图](artifacts/fidelity-list/index.html)。没有改产品代码，也没有改 Spec。没核对到的画面写在清单开头。
 
 ## 下一步
 
-待补充。
+1. 开发者看并排图，定清单里的“处理”、表 2（K1 至 K10、E1 至 E10）和 F2 的状态颜色。
+2. 按表 3 的顺序一批一批做，第 1 批是聊天页与头部，不缺后端。
+3. 左侧图标行、右栏底角与 t05 对齐后再做第 2 批。
