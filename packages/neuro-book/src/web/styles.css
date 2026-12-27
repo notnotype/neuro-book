@@ -220,7 +220,8 @@ html:has(.nb-workbench-page) {
  *   定位，在右下角，碰不到标题栏。
  * - `app-region` 会被后代继承，浏览器又给每个值不是 none 的盒子各上报一个矩形（Chromium 的
  *   `LayoutObject::AddDraggableRegions`）；矩形清单一变，WebView2 就重摆它的非客户区子窗口，清单大且常变时窗口失去响应
- *   （issue #291）。所以只让划区域的那个盒子带值，它的后代一律写 `initial`：盒子的矩形已经盖住后代，命中结果不变。
+ *   （issue #291）。所以只让划区域的那个盒子带值，它的后代一律写 `initial`：落在盒子里的后代由盒子的矩形盖住，命中结果
+ *   不变。脱出盒子的 fixed 后代盖不住，要单独划：右键菜单的各级子菜单是菜单根的后代、位置在根之外，每级面板自己 no-drag。
  *   只能写 `initial`，不能写 `none`：Chromium 把显式的 `none` 当作 `no-drag`，照样上报矩形。
  *   body 下的浮层根因此必须是有实际尺寸的盒子；0 高的外壳套着 fixed 内容时，内容得不到 no-drag。
  */
@@ -359,6 +360,12 @@ html[data-desktop-frame] body > :not(#app, [data-desktop-frame-root]) {
 html[data-desktop-frame] body > :not(#app, [data-desktop-frame-root]) * {
     -webkit-app-region: initial;
     app-region: initial;
+}
+
+/* 右键菜单的子菜单面板（nb-ui 的 MenuLevelPanel）：一级一个矩形，菜单项仍由上一条清掉。 */
+html[data-desktop-frame] body > :not(#app, [data-desktop-frame-root]) .nb-menu-level {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
 }
 
 /* 离线横幅不盖住窗口按钮；它不接受指针，盖住的标题栏照样能拖。 */

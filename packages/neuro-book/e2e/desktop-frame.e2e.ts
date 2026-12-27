@@ -355,6 +355,24 @@ test("设置窗口整个只划一个不可拖动矩形，切分类不改矩形�
     expect(hit(await regions(page), box.x + box.width / 2, (raised?.y ?? 0) + 2)).toBe("no-drag");
 });
 
+test("右键菜单的子菜单在菜单根之外：每级面板各划一个不可拖动矩形，菜单项按下去不是拖窗口", async ({page}) => {
+    await installFrame(page);
+    await openWorkbench(page);
+    const folder = page.locator('[data-explorer-row="project://notes"]');
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+    const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");
+    await prose.locator("p").first().hover();
+    await page.getByRole("button", {name: "块菜单"}).click();
+    await page.getByRole("menuitem", {name: "转换为"}).click();
+    const submenu = page.locator(".nb-menu-level");
+    await expect(submenu).toBeVisible();
+    await submenu.evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
+    expect(await hitsOf(page, ".nb-menu-level [role^=menuitem]")).toEqual(new Set(["no-drag"]));
+    // 菜单根一个、子菜单面板一个；菜单项不单独上报。
+    expect((await regions(page)).filter((r) => r.owner.includes("pointer-events-none"))).toHaveLength(2);
+});
+
 test("盖在标题栏上的浮层（命令面板）不是拖动区域", async ({page}) => {
     await installFrame(page);
     await openWorkbench(page);

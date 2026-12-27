@@ -268,6 +268,11 @@ function onMode(value: unknown): void {
     padding-inline-end: var(--nb-window-controls-width, 0px);
 }
 
+/* 放不下时向左溢出（朝中间），不压到窗口按钮下面。 */
+.scene-bar__end > .scene-bar__group {
+    justify-content: flex-end;
+}
+
 .scene-bar__center {
     display: flex;
     gap: 2px;
