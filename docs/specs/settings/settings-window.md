@@ -75,7 +75,7 @@ interface SettingsPageDeclaration {
     readonly layers?: ReadonlyArray<"user" | "project">;   // 在哪些标签下可用，缺省两者
     readonly keywords?: ReadonlyArray<Text>;               // 同上
 }
-type SettingsPlace = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced";
+type SettingsPlace = "appearance" | "writing" | "works" | "models" | "bots" | "skills" | "external" | "ask" | "network" | "privacy" | "plugins" | "advanced" | "about";
 interface SettingsPageImplementation {
     load(): Promise<Component>;                    // 只取得组件定义；实例由窗口创建；props：{context: SettingsPageContext}
 }
@@ -151,6 +151,7 @@ function settingsChoicesEvent(providerId: string): string;
 ### 打开窗口
 
 - 命令 `nbook.settings.open`，参数 `{section?: string; layer?: "user" | "project"; focus?: string}`（`focus` 非空），默认键位 `Mod+,`（其它平台 `Ctrl+,`、macOS `⌘,`；显示与分发见 [`workbench.commands`](../workbench/commands.md)）；只读（`effect: "read"`），不对 Agent 开放。“其它”分区的 id 是 `other`（只有一段，分区贡献写不出来，不会撞名），它在左栏里时可以作 `section`。
+- 命令 `nbook.help.about`，无参数，只读（`effect: "read"`），不对 Agent 开放：等同执行 `nbook.settings.open` 并指定 `{section: "nbook.about"}`，同时贡献到标题栏“帮助”菜单底部分节（`group: "help", section: "9_about"`）。
 - 公开状态 `nbook.settings/windowOpen`（布尔，[`state.public`](../state/public-state.md)）：本页的设置窗口开着时为真，没有绑定时为假。
 - 入口：`nbook.settings` 的窗口入口（启动即激活）向工作台贡献两样，都随这个入口出现与消失：
   - 活动栏底部条目 `nbook.settings`（[`ui.workbench-shell`](../ui/workbench-shell.md) 输出 40）：标题“设置”、图标 `i-lucide-settings`、`order: 1000`（在头像占位之下）、命令 `nbook.settings.open`、`toggled: nbook.settings/windowOpen`。
@@ -172,15 +173,16 @@ function settingsChoicesEvent(providerId: string): string;
 
 ## 输出与可观察行为
 
-1. **左栏**：窗口从两个贡献点上已接受的分区声明取得左栏，未交付实现的 page 分区也在其中，左栏不随交付先后跳动。目录自上而下是固定的三组，组与组之间留空、没有组标题：
+1. **左栏**：窗口从两个贡献点上已接受的分区声明取得左栏，未交付实现的 page 分区也在其中，左栏不随交付先后跳动。目录自上而下是固定的四组，组与组之间留空、没有组标题：
 
    | 组 | 页（`place`） |
    |---|---|
    | 一 | 外观（`appearance`）、写作与编辑（`writing`）、作品（`works`） |
    | 二 | 服务商与模型（`models`）、Bot（`bots`）、本领与联网（`skills`）、外部 Agent（`external`） |
    | 三 | 网络代理（`network`）、统计与隐私（`privacy`）、插件（`plugins`）、高级（`advanced`） |
+   | 四 | 关于（`about`） |
 
-   没有分区的固定页不列。没写 `place` 的分区各自占一页，排在三组之后，按 `category`（应用、AI、插件）、`order`、分区 id 排。同一页里的分区按 `order`（缺省 0）、分区 id 从上到下叠着；“其它”与“设置文件”排在“高级”的最后，“其它”没有项时不出现。每页是一行（色块图标加名字），没有描边；换页时当前项的底从旧的一项滑到新的一项。名字放不下时截断，悬停时显示全名。没有可列的项的 list 分区照样列，内容写“这个分区还没有设置项”。
+   没有分区的固定页不列。没写 `place` 的分区各自占一页，排在前三组之后、第四组“关于”之前，按 `category`（应用、AI、插件）、`order`、分区 id 排，使“关于”始终位于左栏最底部并在行尾显示当前产品版本号（窄窗口横排时收起版本号）。内置分区 `nbook.about`（`place: "about"`）展示当前运行态产品版本号与阶段通道、首要 GitHub 仓库与发行/问题反馈/文档/开源许可外链、桌面版更新检查与下载入口（网页或命令行模式下无报错展示发行页入口）以及不含本机隐私路径的版本与环境诊断复制；该页不读写配置层，在“本作品”标签下标题区不追加“只改《书名》”。同一页里的分区按 `order`（缺省 0）、分区 id 从上到下叠着（例如“外部 Agent”页自上而下叠放本地服务总控台、后台运行与外部接入、外部对话与 MCP 接法，见 [`agent.mcp-server`](../agent/mcp-server.md) 输出 12）；“其它”与“设置文件”排在“高级”的最后，“其它”没有项时不出现。每页是一行（色块图标加名字），没有描边；换页时当前项的底从旧的一项滑到新的一项。名字放不下时截断，悬停时显示全名。没有可列的项的 list 分区照样列，内容写“这个分区还没有设置项”。
 2. **配置项落到分区**：配置项按 `section` 落到 list 分区；分区里先列没写 `group` 的项（没有小标题），再按分区声明的顺序列各小组（有小标题）；同一小组内按 `order`（缺省 0），同值按键。`group` 指向分区没有声明的小组时按没写处理，记一条诊断。没写 `section` 的项、`section` 指向不存在的分区的项（记一条诊断）归入“其它”，按声明者插件分小组。指向 page 分区的项不在列表里画，由页面负责。**只在某种宿主里列出**：分区声明了 `host: "desktop"` 而窗口不在桌面壳里（[`runtime.browser-host`](../runtime/browser-host.md) 的 `windowDesktopKey`）时，这个分区与 `section` 指向它的配置项都不列、不进搜索、不归入“其它”，也不记诊断；隐藏而不是停用。
 3. **外壳画什么**：每一页顶部的标题区由窗口画，浮在内容上面、内容从它底下滚过去：左边是页的标题（界面字体、加粗），看着一本书而这一页有单本书的设置时，标题后跟“只改《书名》”；右边从左往右是层的警告（输出 13）、“改过几项 · 全部还原”（输出 10）与页面级操作。
    - 分区叠在一个内容列里（封顶宽度 760px、居中，整体滚动），每组设置是一张卡片，卡片上面是小标题。list 分区没有小标题的一组用分区名作小标题；page 分区由窗口在上面写分区名，页面声明了 `ownHeadings`、或分区与页同名时不写。

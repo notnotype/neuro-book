@@ -53,7 +53,7 @@ owners:
 
       | 组 | 条目（命令与固定参数） | 贡献方 |
       |---|---|---|
-      | 文件 | 打开项目（`nbook.project.open`）、回到书架（`nbook.project.back-to-shelf`）｜保存、全部保存、还原为磁盘版本（`nbook.editor.save`、`save-all`、`revert`）｜关闭编辑器、关闭其它编辑器（`nbook.editor.close`、`close-others`） | 作品、编辑器 |
+      | 文件 | 打开项目（`nbook.project.open`）、回到书架（`nbook.project.back-to-shelf`）、导出作品…（`nbook.export.book`）｜保存、全部保存、还原为磁盘版本（`nbook.editor.save`、`save-all`、`revert`）｜关闭编辑器、关闭其它编辑器（`nbook.editor.close`、`close-others`） | 作品、导出、编辑器 |
       | 编辑 | 撤销、重做（`nbook.edit.undo`、`redo`）｜查找、替换（`nbook.edit.find`、`replace`） | 编辑器 |
       | 视图 | 命令面板（`nbook.quick-open.open-commands`）｜侧栏、右栏、活动栏、面板（`nbook.view.set-part-hidden {part}`，勾选）、最大化面板（`toggle-panel-maximized`）｜向右拆分、向下拆分、用其它编辑器重新打开（`nbook.editor.split-right`、`split-down`、`reopen-with`）、显示编辑器工具栏（`nbook.view.toggle-editor-toolbar`，勾选）｜切换主题、明暗、界面语言（`nbook.settings.switch-theme`、`switch-appearance`、`switch-locale`）｜重新载入（`nbook.app.reload`） | 工作台、编辑器、设置 |
       | 帮助 | 欢迎（`nbook.help.welcome`）、文档（`nbook.help.documentation`）、发送反馈…（`nbook.feedback.open`，planned，[`feedback.messages`](../feedback/messages.md)） | 作品、工作台、反馈（planned） |
@@ -92,7 +92,7 @@ owners:
     - 固定区先占：状态栏左侧的项目名与布局问题、右侧的“显示面板”与通知铃铛（铃铛见输出 44）；标题栏的品牌、菜单入口、搜索与布局按钮。
     - 全部放得下就全部显示。否则先为“更多”留出完整按钮位，再按 `priority` 降序、`order` 升序、id 依次放入，第一个放不下的和它之后的都收起：优先级高的总在优先级低的之前显示。被收起的条目按原来的显示顺序列在“更多”里；纯文字条目在那里也是不可执行的一行文字。
     - 条目文字、显示语言、可见性或容器宽度变化后重算。单个条目最宽 320px，超出时省略并以全文作提示；在“更多”里换行显示全文。
-35. **状态栏**：左侧是项目名或“未打开项目”与布局问题（[ui.workbench-layout](workbench-layout.md) 的“失败与恢复”），之后是 `alignment: "left"` 的条目；右侧是 `alignment: "right"` 的条目，最右是“显示面板”。条目只显示贡献方给出的真实数据；编辑器提供的第一批条目见 [workbench.editor](../workbench/editor.md) 的“状态栏条目”。
+35. **状态栏**：左侧是项目名或“未打开项目”与布局问题（[ui.workbench-layout](workbench-layout.md) 的“失败与恢复”），之后是 `alignment: "left"` 的条目；右侧是 `alignment: "right"` 的条目，其后是按需浮现的本地服务轻胶囊（与设置页共享 `localServiceStateKey` 窗口级单一状态源；正常单实例桌面托管、单实例浏览器或崩溃后选“稍后”的放弃态下不渲染任何节点；仅在桌面窗口附着外部命令行服务或系统后台服务、本机发现多个运行中的 NeuroBook 实例、或当前作品历史账本被另一实例持锁降级时显示，点开浮层提供“切换为桌面托管”与直达设置“外部 Agent”页首屏的“本地服务设置…”，见 [`agent.mcp-server`](../agent/mcp-server.md) 输出 12、13 与 [`workspace.history`](../workspace/history.md) 输出 12）、通知铃铛（输出 44），最右是“显示面板”。条目只显示贡献方给出的真实数据；编辑器提供的第一批条目见 [workbench.editor](../workbench/editor.md) 的“状态栏条目”。
 
 ### 无项目首页与第二页
 
@@ -197,7 +197,7 @@ owners:
 ### 外壳四
 
 32. Given 1440×900 的产品页，When 读标题栏，Then 横排标志、项目切换、四组菜单依次在左，搜索居中，三个布局按钮与条目区在右，44px 一行里互不遮挡。
-33. Given 应用菜单，When 逐组打开，Then 只出现命令目录里有的项；不可用的项禁用且悬停与可访问描述里是原因；“打开文件”“设置”“退出”“剪切、复制、粘贴、全选”“缩放”“关于”都不出现；勾选项与公开状态一致。
+33. Given 应用菜单，When 逐组打开，Then 只出现命令目录里有的项；不可用的项禁用且悬停与可访问描述里是原因；“打开文件”“设置”“退出”“剪切、复制、粘贴、全选”“缩放”都不出现；勾选项与公开状态一致。
 34. Given 活动编辑器里改过正文，When 点开“编辑”执行“撤销”，Then 正文回退；When 用 Alt（或 F10）、方向键与 Enter 执行同一项，Then 结果相同，Escape 后焦点回到菜单打开前的位置；没有活动编辑器时撤销禁用并给出原因。
 35. Given 中文界面与项目名，When 窗口从 1440 每次收窄 10px 到 390，Then 档位只增不减、依次收起横排标志、菜单栏、快捷键提示、布局按钮与项目名，搜索不窄于 120px，任何宽度都有可点的菜单入口；收成 ≡ 后点开是四组、悬停展开子菜单；从切换点往回放宽 30px 不变、60px 才展开；长项目名、英文界面与条目共存时关键按钮的可见矩形完整、互不重叠。
 36. Given 侧栏分别处于隐藏、拖到零与紧凑往返之后，When 点标题栏的侧栏按钮、视图菜单的侧栏项与命令面板的“切换区域显隐”，Then 侧栏回到记忆尺寸，按钮的按下态、菜单勾选与实际可见一致；命令面板省略参数时先选区域，取消不写入。

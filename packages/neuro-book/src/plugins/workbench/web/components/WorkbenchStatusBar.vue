@@ -1,8 +1,8 @@
 <script setup lang="ts">
-/** 状态栏（同名 .md）：项目名、布局记录的问题与面板显隐按钮；只发事件，不执行命令。 */
-import {Button} from "@notnotype/nb-ui/components";
+/** 状态栏（同名 .md）：项目名、布局记录的问题、按需显示的本地服务胶囊、通知铃铛与面板显隐按钮；只发事件，不执行命令。 */
+import {AnchoredPopover, Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 import type {StorageFailure} from "nbook/shared/storage";
 import {codeText} from "nbook/web/failure-text";
 
@@ -10,7 +10,10 @@ import {useWorkbenchText} from "../text";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
 import type {StripEntry} from "../items/registry";
+import type {StatusBarLocalService} from "../local-service-status";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
+
+export type {StatusBarLocalService};
 
 export interface StatusBarProblem {
     readonly record: string;
@@ -29,7 +32,15 @@ const props = withDefaults(defineProps<{
     items?: StripEntry[];
     /** 通知中心里没看过的条数（docs/specs/workbench/notifications.md 输出 17）；大于 0 时铃铛带点。 */
     unreadNotifications?: number;
-}>(), {panelToggleDisabled: false, problems: () => [], items: () => [], unreadNotifications: 0});
+    /** 按需显示的本地服务或多实例提示；正常单实例桌面托管或单实例浏览器时为 null，不渲染任何节点。 */
+    localService?: StatusBarLocalService | null;
+}>(), {
+    panelToggleDisabled: false,
+    problems: () => [],
+    items: () => [],
+    unreadNotifications: 0,
+    localService: null,
+});
 
 const emit = defineEmits<{
     (event: "toggle-panel"): void;
@@ -37,6 +48,8 @@ const emit = defineEmits<{
     (event: "discard", record: string): void;
     (event: "run-item", itemId: string): void;
     (event: "open-notifications"): void;
+    (event: "adopt-local-service"): void;
+    (event: "open-local-service-settings"): void;
 }>();
 
 const leftItems = computed(() => props.items.filter((item) => item.alignment === "left"));
@@ -78,6 +91,65 @@ const problemText = computed(() => {
     if (problem === null) return "";
     return text(problem.kind === "unsaved" ? "statusBar.unsaved" : "statusBar.unread", {reason: reason(problem.code)});
 });
+
+// ── 按需本地服务浮层 ──
+
+const serviceOpen = ref(false);
+const serviceAnchor = ref<HTMLElement | null>(null);
+const servicePopover = ref<InstanceType<typeof AnchoredPopover> | null>(null);
+
+function toggleServicePopover(): void {
+    serviceOpen.value = !serviceOpen.value;
+}
+
+function openServiceSettings(): void {
+    serviceOpen.value = false;
+    emit("open-local-service-settings");
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !serviceOpen.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    serviceOpen.value = false;
+    serviceAnchor.value?.querySelector<HTMLButtonElement>("button")?.focus();
+}
+
+function onGlobalPointerdown(event: PointerEvent): void {
+    if (!serviceOpen.value) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (serviceAnchor.value?.contains(target) === true) return;
+    if (servicePopover.value?.contains(target) === true) return;
+    serviceOpen.value = false;
+}
+
+let detachGlobal: (() => void) | null = null;
+function removeGlobalListeners(): void {
+    detachGlobal?.();
+    detachGlobal = null;
+}
+
+watch(
+    [serviceOpen, () => props.localService !== null] as const,
+    ([open, present]) => {
+        if (!present && serviceOpen.value) {
+            serviceOpen.value = false;
+            return;
+        }
+        removeGlobalListeners();
+        if (open && present && typeof document !== "undefined") {
+            document.addEventListener("keydown", onGlobalKeydown, true);
+            document.addEventListener("pointerdown", onGlobalPointerdown, true);
+            detachGlobal = () => {
+                document.removeEventListener("keydown", onGlobalKeydown, true);
+                document.removeEventListener("pointerdown", onGlobalPointerdown, true);
+            };
+        }
+    },
+);
+
+onBeforeUnmount(removeGlobalListeners);
 </script>
 
 <template>
@@ -95,6 +167,80 @@ const problemText = computed(() => {
         </div>
         <WorkbenchItemStrip :entries="rightItems" :item-height="24" align="end" @run="(id) => emit('run-item', id)" />
         <div class="workbench-status-bar__right">
+            <span v-if="localService !== null" ref="serviceAnchor" class="workbench-status-bar__service-anchor">
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    focus-ring="inset"
+                    class="workbench-status-bar__button workbench-status-bar__service-btn"
+                    :aria-expanded="serviceOpen"
+                    :title="localService.title"
+                    data-status-local-service
+                    @click="toggleServicePopover"
+                >
+                    <span class="workbench-status-bar__service-inner">
+                        <span
+                            class="workbench-status-bar__service-dot"
+                            :class="localService.kind === 'external-cli' || localService.kind === 'external-service' ? 'workbench-status-bar__service-dot--info' : 'workbench-status-bar__service-dot--warning'"
+                            aria-hidden="true"
+                        ></span>
+                        <span class="workbench-status-bar__service-label">{{ localService.label }}</span>
+                    </span>
+                </Button>
+                <AnchoredPopover
+                    ref="servicePopover"
+                    :open="serviceOpen"
+                    :anchor="serviceAnchor"
+                    side="top"
+                    align="end"
+                    :side-offset="6"
+                >
+                    <div
+                        class="workbench-status-bar__popover"
+                        role="dialog"
+                        :aria-label="localService.title"
+                        data-status-local-service-popover
+                    >
+                        <div class="workbench-status-bar__popover-head">
+                            <span
+                                class="workbench-status-bar__service-dot"
+                                :class="localService.kind === 'external-cli' ? 'workbench-status-bar__service-dot--info' : 'workbench-status-bar__service-dot--warning'"
+                                aria-hidden="true"
+                            ></span>
+                            <span class="workbench-status-bar__popover-title">{{ localService.title }}</span>
+                        </div>
+                        <p class="workbench-status-bar__popover-summary">{{ localService.summary }}</p>
+                        <p
+                            v-if="localService.error != null && localService.error !== ''"
+                            class="workbench-status-bar__popover-error"
+                            role="alert"
+                        >
+                            {{ localService.error }}
+                        </p>
+                        <div class="workbench-status-bar__popover-actions">
+                            <Button
+                                v-if="localService.canAdopt"
+                                size="sm"
+                                variant="primary"
+                                :loading="localService.adopting === true"
+                                data-status-adopt-service
+                                @click="emit('adopt-local-service')"
+                            >
+                                {{ text("statusBar.localService.adopt") }}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                data-status-open-service-settings
+                                @click="openServiceSettings"
+                            >
+                                {{ text("statusBar.localService.openSettings") }}
+                            </Button>
+                        </div>
+                    </div>
+                </AnchoredPopover>
+            </span>
+
             <Button
                 size="sm"
                 variant="ghost"
@@ -175,6 +321,87 @@ const problemText = computed(() => {
     align-items: center;
     gap: 4px;
     margin-inline-start: auto;
+}
+
+.workbench-status-bar__service-anchor {
+    display: inline-flex;
+    align-items: center;
+}
+
+.workbench-status-bar__service-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.workbench-status-bar__service-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+}
+
+.workbench-status-bar__service-dot--info {
+    background: var(--status-info);
+}
+
+.workbench-status-bar__service-dot--warning {
+    background: var(--status-warning);
+}
+
+.workbench-status-bar__service-label {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.workbench-status-bar__popover {
+    display: flex;
+    width: min(304px, calc(100vw - 16px));
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-5);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    user-select: none;
+}
+
+.workbench-status-bar__popover-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.workbench-status-bar__popover-title {
+    min-width: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 20px;
+}
+
+.workbench-status-bar__popover-summary {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    user-select: text;
+}
+
+.workbench-status-bar__popover-error {
+    margin: 0;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    user-select: text;
+}
+
+.workbench-status-bar__popover-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
 }
 
 /* 铃铛（docs/specs/workbench/notifications.md 输出 17）：图标 14px，不变色；有没看过的通知时右上角一个强调色的点，外圈用状态栏的底色把它和铃铛分开。 */

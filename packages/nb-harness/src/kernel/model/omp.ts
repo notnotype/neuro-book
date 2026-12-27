@@ -140,11 +140,57 @@ export interface OmpIdentity {
 const AUTH_HEADERS = ["authorization", "x-api-key", "x-goog-api-key"] as const;
 const isSentinel = (value: string | null): boolean => value === NO_AUTH_SENTINEL || value === `Bearer ${NO_AUTH_SENTINEL}`;
 
-/** 请求的传输（docs/specs/harness/models.md 输出 18）。超时的 0 表示不计时。 */
+function parseRetryAfterHeader(headers: Headers): number | undefined {
+    const msHeader = headers.get("retry-after-ms");
+    if (msHeader !== null) {
+        const parsedMs = Number(msHeader);
+        if (Number.isFinite(parsedMs) && parsedMs >= 0) return Math.ceil(parsedMs);
+    }
+    const secondsHeader = headers.get("retry-after");
+    if (secondsHeader !== null) {
+        const seconds = Number(secondsHeader);
+        if (Number.isFinite(seconds)) return seconds > 0 ? Math.ceil(seconds * 1000) : undefined;
+        const at = Date.parse(secondsHeader);
+        if (Number.isFinite(at)) {
+            const delta = at - Date.now();
+            return delta > 0 ? delta : undefined;
+        }
+    }
+    return undefined;
+}
+
+function classifyHttpStatusFailure(
+    status: number,
+    raw: string,
+): {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly retryable: boolean} {
+    const lower = raw.toLowerCase();
+    if (status === 402) return {kind: "quota", retryable: false};
+    if (status === 429) {
+        if (raw.trim() === "" || /insufficient_quota|billing|quota exceeded|credit balance/iu.test(lower)) {
+            return {kind: "quota", retryable: true};
+        }
+        return {kind: "rate_limit", retryable: true};
+    }
+    if (status === 401 || status === 403) {
+        if (/insufficient_quota|credit balance is too low|billing hard limit/iu.test(lower)) {
+            return {kind: "quota", retryable: false};
+        }
+        return {kind: "auth", retryable: false};
+    }
+    if (status === 413 || (status === 400 && /maximum context length|context_length_exceeded|prompt is too long|too many tokens/iu.test(lower))) {
+        return {kind: "context_overflow", retryable: false};
+    }
+    if (status === 408 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524)) {
+        return {kind: "network", retryable: true};
+    }
+    if (status >= 500) return {kind: "provider", retryable: true};
+    return {kind: "provider", retryable: false};
+}
+
+/** 只有 `openai-completions` 原生认 `maxHttpAttempts`；在 `ompCall` 的 `fetch` 计数层统一截断超额重发，使全协议都严守上限。 */
 export interface OmpTransport {
     readonly firstEventTimeoutMs?: number;
     readonly idleTimeoutMs?: number;
-    /** 只有 `openai-completions` 认：`openai-responses` 的调用处没传这个参数，`anthropic-messages` 的上限是写死的常量。 */
     readonly maxHttpAttempts?: number;
 }
 
@@ -418,7 +464,13 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
          * 发出前的核对失败（地址不符）：适配器只会把它报成通用的“请求失败”，在这里记下，之后优先交出。`ended` 是 `terminal` 认出的
          * 终局应答，同样优先交出。
          */
-        const wire: {blocked: OmpFetchFailure | null; ended: {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly code: string; readonly message: string; readonly status: number} | null} = {blocked: null, ended: null};
+        const wire: {
+            blocked: OmpFetchFailure | null;
+            ended: {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly code?: string; readonly message: string; readonly status: number; readonly retryable?: boolean; readonly retryAfterMs?: number} | null;
+            cappedHttp: {readonly kind: NonNullable<ModelResponse["error"]>["kind"]; readonly message: string; readonly status: number; readonly retryable: boolean; readonly retryAfterMs?: number} | null;
+            cappedTriggered: boolean;
+        } = {blocked: null, ended: null, cappedHttp: null, cappedTriggered: false};
+        const maxHttpAttempts = target.transport?.maxHttpAttempts;
         /** 拦下之后整次调用就此结束：有的协议（Anthropic）会对抛错的请求按退避重试十来次，本地拦下的没有重试的意义。 */
         const stopOnBlock = new AbortController();
         // 写明函数类型：TS 只对带类型注解的 `never` 函数在调用之后收窄。
@@ -442,13 +494,34 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             }
             // 重定向交给调用方改地址，不替它跟随：跟随会把密钥带到没核对过的地址（docs/specs/harness/models.md）。
             // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
-            const response = await (target.send ?? fetch)(input, {...init, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
+            let response = await (target.send ?? fetch)(input, {...init, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
             if (target.terminal !== undefined && !response.ok && wire.ended === null) {
                 // `clone()` 的类型声明取自 undici，与 Bun 的 `Response` 只差流式读法，这里只读正文。
                 const verdict = await target.terminal(response.clone() as Response);
                 if (verdict !== null) {
                     wire.ended = {...verdict, status: response.status};
                     stopOnBlock.abort();
+                }
+            }
+            if (!response.ok && maxHttpAttempts !== undefined && requests >= maxHttpAttempts && wire.ended === null) {
+                const raw = await (response.clone() as Response).text().catch(() => "");
+                const {kind, retryable} = classifyHttpStatusFailure(response.status, raw);
+                const retryAfterMs = parseRetryAfterHeader(response.headers) ?? extractProviderRetryHint(target.model.provider, raw);
+                wire.cappedHttp = {
+                    kind,
+                    status: response.status,
+                    retryable,
+                    message: raw.trim() === "" ? `HTTP ${String(response.status)}` : raw,
+                    ...(retryAfterMs === undefined ? {} : {retryAfterMs}),
+                };
+                if (!response.headers.has("x-should-retry")) {
+                    const patchedHeaders = new Headers(response.headers);
+                    patchedHeaders.set("x-should-retry", "false");
+                    response = new Response(response.body, {
+                        status: response.status,
+                        statusText: response.statusText,
+                        headers: patchedHeaders,
+                    });
                 }
             }
             return response;
@@ -460,6 +533,14 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
          * 还没核对过，不能据此放行什么；核对不过时整理过的头不会发出。
          */
         const counted = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+            if (maxHttpAttempts !== undefined && requests >= maxHttpAttempts) {
+                wire.cappedTriggered = true;
+                if (wire.ended === null && wire.cappedHttp !== null) {
+                    wire.ended = wire.cappedHttp;
+                }
+                stopOnBlock.abort();
+                throw new Error("http attempt limit reached");
+            }
             requests += 1;
             const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
             const headers = new Headers(input instanceof Request ? input.headers : undefined);
@@ -506,6 +587,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             ...(request.params.maxTokens === undefined ? {} : {maxTokens: request.params.maxTokens}),
             ...(request.params.temperature === undefined ? {} : {temperature: request.params.temperature}),
             ...(request.params.disableReasoning === true ? {disableReasoning: true} : {}),
+            ...(request.params.cacheRetention === undefined ? {} : {cacheRetention: request.params.cacheRetention}),
             ...(effort === undefined ? {} : {reasoning: effort}),
             ...(choice === undefined ? {} : {toolChoice: choice}),
             ...(request.providerOptions === undefined ? {} : {providerOptions: request.providerOptions}),
@@ -513,9 +595,33 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             ...(transport === undefined ? {} : {acceptEmptyResponse: true}),
             ...(transport?.firstEventTimeoutMs === undefined ? {} : {streamFirstEventTimeoutMs: 0}),
             ...(transport?.idleTimeoutMs === undefined ? {} : {streamIdleTimeoutMs: transport.idleTimeoutMs}),
-            ...(transport?.maxHttpAttempts === undefined ? {} : {maxHttpAttempts: transport.maxHttpAttempts}),
+            ...(maxHttpAttempts === undefined ? {} : {
+                maxHttpAttempts,
+                providerRetryWait: async (delayMs: number, retrySignal?: AbortSignal) => {
+                    if (requests >= maxHttpAttempts) return;
+                    await new Promise<void>((resolve, reject) => {
+                        const timer = setTimeout(resolve, delayMs);
+                        const onAbort = () => {
+                            clearTimeout(timer);
+                            reject(retrySignal?.reason ?? new Error("aborted"));
+                        };
+                        if (retrySignal?.aborted) onAbort();
+                        else retrySignal?.addEventListener("abort", onAbort, {once: true});
+                    });
+                },
+            }),
         };
         const firstEventFailed = (): ModelResponse => failed("network", `timed out after ${String(transport?.firstEventTimeoutMs)} ms waiting for the first model stream event`, {code: "first-event-timeout", retryable: true, usage: {...EMPTY_USAGE, complete: false}});
+        const endedResponse = async (): Promise<ModelResponse | null> => {
+            if (wire.ended === null) return null;
+            return failed(wire.ended.kind, await providerText(wire.ended.message), {
+                ...(wire.ended.code === undefined ? {} : {code: wire.ended.code}),
+                status: wire.ended.status,
+                ...(wire.ended.retryable === true ? {retryable: true} : {}),
+                ...(wire.ended.retryAfterMs === undefined ? {} : {retryAfterMs: wire.ended.retryAfterMs}),
+                usage: {...EMPTY_USAGE, complete: false},
+            });
+        };
         let message: AssistantMessage;
         try {
             const stream = streamSimple(target.model, context, options);
@@ -542,14 +648,30 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             firstEvent.seen();
             if (signal.aborted) return {content: [], toolCalls: [], stopReason: "aborted", usage: {...EMPTY_USAGE, complete: false}, model: modelName};
             if (wire.blocked !== null) return failed("local", wire.blocked.message, {code: wire.blocked.code});
-            if (wire.ended !== null) return failed(wire.ended.kind, await providerText(wire.ended.message), {code: wire.ended.code, status: wire.ended.status, usage: {...EMPTY_USAGE, complete: false}});
+            const ended = await endedResponse();
+            if (ended !== null) return ended;
             if (firstEvent.expired()) return firstEventFailed();
+            if (wire.cappedTriggered) return failed("network", await providerText(error instanceof Error ? error.message : String(error)), {retryable: true, usage: {...EMPTY_USAGE, complete: false}});
             return failed("provider", await providerText(error instanceof Error ? error.message : String(error)), {usage: {...EMPTY_USAGE, complete: false}});
         }
         firstEvent.seen();
         if (wire.blocked !== null && !signal.aborted) return failed("local", wire.blocked.message, {code: wire.blocked.code});
-        if (wire.ended !== null && !signal.aborted) return failed(wire.ended.kind, await providerText(wire.ended.message), {code: wire.ended.code, status: wire.ended.status, usage: {...EMPTY_USAGE, complete: false}});
+        if (!signal.aborted) {
+            const ended = await endedResponse();
+            if (ended !== null) return ended;
+        }
         if (firstEvent.expired() && !signal.aborted) return firstEventFailed();
+        if (wire.cappedTriggered && !signal.aborted && message.stopReason === "aborted") {
+            const partial = fromOmpContent(message, toolIds).content;
+            return {
+                content: partial,
+                toolCalls: [],
+                stopReason: "error",
+                usage: {...EMPTY_USAGE, complete: false},
+                model: modelName,
+                error: {kind: "network", message: "stream interrupted before completion", retryable: true},
+            };
+        }
         const usage: Usage = {
             input: message.usage.input,
             output: message.usage.output,

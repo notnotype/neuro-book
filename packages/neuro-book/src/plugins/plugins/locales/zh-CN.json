@@ -481,6 +481,10 @@
             "name": "资源管理器",
             "description": "侧栏里作品的文件树。"
         },
+        "nbook-export": {
+            "name": "作品导出",
+            "description": "把作品按书稿顺序导出为 EPUB 3、Markdown 或 TXT，并接收插件贡献的新导出格式。"
+        },
         "nbook-feedback": {
             "name": "反馈",
             "description": "官方站发布的问卷，以及写给开发者的反馈：取问卷清单、邀请参加、存下并发送答卷与反馈，Agent 代写的反馈草稿也在这里审阅。"
@@ -545,9 +549,17 @@
             "name": "作品",
             "description": "书架、作品的新建与打开。"
         },
+        "nbook-radar": {
+            "name": "扫榜情报",
+            "description": "跨作品的网文排行榜与潜力新书采集、反爬字体解码、确定性统计与语料导出，支持插件扩展新平台。"
+        },
         "nbook-roleplay": {
             "name": "扮演（实验性）",
             "description": "导入酒馆的文字角色卡，和主持一回合一回合地演，再把喜欢的回合收进当前作品。"
+        },
+        "nbook-search": {
+            "name": "全书查找",
+            "description": "按阅读序在整本书的正文卷章、设定条目与剧情伏笔里查找，并在正文里安全批量替换、一键撤回。"
         },
         "nbook-settings": {
             "name": "设置",
@@ -592,6 +604,14 @@
         "nbook-web": {
             "name": "网页工具",
             "description": "给写作助手的网页搜索与读取，经 DeepSeek 或 Tavily 的搜索接口。"
+        },
+        "nbook-workflow": {
+            "name": "工作流",
+            "description": "持久执行插件登记的分步与流式流程：预算记账、停下与接着做、按候选版本早停选稿。"
+        },
+        "nbook-writing": {
+            "name": "章节写作管线",
+            "description": "整章与大节的敏捷起草与可选有界审修：默认极速直出，按需开启承重墙与去 AI 味双尺局部精修，显式采纳后落盘。"
         }
     }
 }

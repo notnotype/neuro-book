@@ -20,6 +20,8 @@ export type {EditingActionId, EditorEditing} from "./editing";
 export {IMAGE_FOLDER_DEFAULT, imageDirectory, normalizeImageFolder} from "./image-location";
 export type {ImageLocation} from "./image-location";
 export {imageFolderSetting, imageLocationSetting} from "./settings";
+export {DEFAULT_BATCH_SETTLE_ATTEMPTS, settleDocumentsForBatch} from "./settle";
+export type {BatchSettleResult} from "./settle";
 import type {Component} from "vue";
 
 import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
@@ -39,6 +41,30 @@ export interface AffectedDocument {
     readonly address: string;
     readonly state: SettleState;
 }
+
+/** 本窗口已打开文本文档的只读快照（docs/specs/workbench/editor.md 输出 83）：供全书查找做整章脏稿覆盖。 */
+export interface EditorDocumentSnapshot {
+    readonly address: string;
+    readonly workspaceKey: string;
+    readonly generation: number;
+    readonly documentId: string;
+    readonly revision: number;
+    readonly baselineHash: string | null;
+    readonly text: string;
+    readonly dirty: boolean;
+    readonly state: SettleState | "clean";
+}
+
+/** 打开文件后定位到源码区间对应的命中处（docs/specs/workbench/editor.md 输出 81）。 */
+export interface EditorHitReveal {
+    readonly kind: "hit";
+    readonly rawStart: number;
+    readonly rawEnd: number;
+    readonly matchedText?: string;
+    readonly matchCase?: boolean;
+}
+
+export type EditorOpenReveal = "end" | "cursor" | EditorHitReveal;
 
 /** 文件操作期间挡住受影响文档的新保存（保存排队、输入照常）。 */
 export interface DocumentLease {
@@ -64,6 +90,8 @@ export interface DocumentCoordinator {
     translate(address: string, token: string): string;
     /** 用户确认删除并删除成功后：关闭这些地址及其后代的文档与标签、丢弃正文。 */
     close(addresses: ReadonlyArray<string>): void;
+    /** 同步刷入已打开文档的视图缓冲并读取只读快照，不触发写盘保存（输出 83）；省略参数时返回本窗口全部已就绪文本文档。 */
+    snapshots?(addresses?: ReadonlyArray<string>): ReadonlyArray<EditorDocumentSnapshot>;
 }
 
 export const documentCoordinatorKey: ServiceKey<DocumentCoordinator> = defineServiceKey<DocumentCoordinator>("nbook.editor/documents");
@@ -517,6 +545,8 @@ export interface EditorControlHandle {
     };
     /** 把光标放到文档末尾并聚焦（继续写作，输出 29）。 */
     revealEnd?(): void;
+    /** 定位到源码 UTF-16 半开区间对应的正文位置并聚焦（全书查找跳章，输出 81）。 */
+    revealHit?(target: Omit<EditorHitReveal, "kind">): void;
     /** 状态栏的编辑器状态条目显示的一行（输出 42）；没有为 null。 */
     readonly status?: Readonly<Ref<LocalizedText | string | null>>;
     /** 视图此刻用的语言 id（输出 44、45）：标签记着的，或按文件识别出的；只有分语言的控件（源码编辑器）提供。 */

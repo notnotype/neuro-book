@@ -501,4 +501,11 @@ describe("审计与变更通知", () => {
         value(registry.register(command("nbook.editor.focus")));
         expect(changes).toBe(2);
     });
+
+    it("内置 search 命令域可正常登记与执行（workbench.commands 域词表）", async () => {
+        const {registry} = harness();
+        const release = value(registry.register(command("nbook.search.open", {source: "nbook.search", run: () => ({ok: true, value: "opened"})})));
+        expect(await registry.execute("nbook.search.open")).toEqual({ok: true, value: "opened"});
+        release();
+    });
 });

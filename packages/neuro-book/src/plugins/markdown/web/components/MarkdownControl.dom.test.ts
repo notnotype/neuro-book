@@ -1351,4 +1351,25 @@ describe("章内查找与替换", () => {
         expect(status()).toBe("1 / 2");
         expect(document.querySelector("[data-markdown-find-toggle], [data-markdown-find-replace]")).toBeNull();
     });
+
+    it("输出 81、82、场景 63：revealHit 跨过 frontmatter 定位到第 2 处命中、不弹查找框而点亮装饰，正文按 F3 / Shift+F3 步进、Esc 清除", async () => {
+        const raw = "---\ntitle: 灯塔与雾\n---\n\n雾起了，灯塔亮了。\n\n远处的灯塔还在闪，第三座灯塔沉默着。\n";
+        const secondStart = raw.indexOf("灯塔", raw.indexOf("灯塔亮了") + 2);
+        const {editor, handle} = await opened(raw);
+        handle.revealHit?.({rawStart: secondStart, rawEnd: secondStart + 2, matchedText: "灯塔", matchCase: false});
+        await nextTick();
+        // 查找框未弹出，但正文中 3 处“灯塔”均已点亮且当前停在第 2 处（下标 1）。
+        expect(document.querySelector("[data-markdown-find]")).toBeNull();
+        expect(editor.view.dom.querySelectorAll(".nb-markdown-find")).toHaveLength(3);
+        expect(current(editor)).toBe(1);
+        const {from, to} = editor.state.selection;
+        expect(editor.state.doc.textBetween(from, to)).toBe("灯塔");
+
+        await press(editor.view.dom, "F3");
+        expect(current(editor)).toBe(2);
+        await press(editor.view.dom, "F3", {shiftKey: true});
+        expect(current(editor)).toBe(1);
+        expect((await press(editor.view.dom, "Escape")).defaultPrevented).toBe(true);
+        expect(editor.view.dom.querySelector(".nb-markdown-find")).toBeNull();
+    });
 });

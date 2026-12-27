@@ -21,6 +21,15 @@ export type WorkflowEvent =
         params?: string;
     }
     | {
+        type: "activity_delta";
+        runId: string;
+        key: string;
+        path: string;
+        seq: number;
+        channel: string;
+        text: string;
+    }
+    | {
         type: "activity";
         runId: string;
         record: ActivityRecord;

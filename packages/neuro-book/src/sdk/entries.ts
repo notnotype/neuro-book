@@ -41,6 +41,8 @@ export const SDK_ENTRIES = [
     {specifier: "@notnotype/nb-plugin-sdk/agent", subpath: "./agent", file: "agent.ts", server: true, browser: false},
     /** Profile 模板的 JSX 运行时（`jsxImportSource` 写 `@notnotype/nb-plugin-sdk/agent`）。 */
     {specifier: "@notnotype/nb-plugin-sdk/agent/jsx-runtime", subpath: "./agent/jsx-runtime", file: "agent-jsx-runtime.ts", server: true, browser: false},
+    /** `nbook.radar`：扩展扫榜数据源提供方（`radarSource`、`RADAR_SOURCES_POINT` 与数据源契约类型）；只在服务端入口用。 */
+    {specifier: "@notnotype/nb-plugin-sdk/radar", subpath: "./radar", file: "radar.ts", server: true, browser: false},
     /** `nbook.workbench`：视图与状态栏条目；工作台只在浏览器里。 */
     {specifier: "@notnotype/nb-plugin-sdk/workbench", subpath: "./workbench", file: "workbench.ts", server: false},
     /** nb-ui 的组件，只在浏览器入口里用。 */

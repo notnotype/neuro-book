@@ -11,7 +11,7 @@ NeuroBook 是本地的长篇写作工作区。它在运行时，`nbook` 命令�
 
 ## 开工前
 
-1. `nbook status`：NeuroBook 有没有在运行。没有运行时，需要实例的命令会以码 `no-instance` 失败；请用户打开桌面版，或在另一个终端运行 `nbook start`，不要替用户启动或停止它。
+1. `nbook status`：NeuroBook 有没有在运行。没有运行时，需要实例的命令会以码 `no-instance` 失败；请用户打开桌面版，或在另一个终端运行 `nbook start`，不要自行在后台拉起常驻的 `nbook start` 或擅自停止用户的实例（除非用户明确要求你用命令行启停，那时用配对的 `nbook start --no-open` / `nbook stop`，或带 `--watch-stdin` 绑定当前子进程寿命）。
 2. `nbook context`：打印这个作品的目录、规则文件（地址、本机路径与内容）以及工作指引与写作指引，先读完再动手；它们是 NeuroBook 自己的 Agent 遵守的同一份约定。
 3. 确定作品：在作品目录里工作（目录里有 `.nbook/`）时命令自动认出它；在别处，每条命令写 `--project <引用或目录>`。`nbook project list` 列出已登记的作品。
 

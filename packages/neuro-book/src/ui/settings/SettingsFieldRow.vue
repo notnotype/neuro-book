@@ -101,6 +101,7 @@ const reasons = computed((): SettingsRowReason[] => [
                     :hints="form.hints"
                     :options="context.options"
                     :model-value="form.shown(shown(row.value))"
+                    :unpinned="!Object.is(shown(row.value), form.shown(shown(row.value)))"
                     :disabled="row.disabled || inactive !== null"
                     :labelledby="row.labelId"
                     :describedby="row.describedby"

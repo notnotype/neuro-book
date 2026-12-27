@@ -20,7 +20,10 @@ const board = useTemplateRef<HTMLElement>("board");
 const width = ref(600);
 let observer: ResizeObserver | null = null;
 onMounted(() => {
-    observer = new ResizeObserver((entries) => (width.value = entries[0]?.contentRect.width ?? width.value));
+    observer = new ResizeObserver((entries) => {
+        const next = entries[0]?.contentRect.width;
+        if (next !== undefined && next > 0) width.value = next;
+    });
     if (board.value !== null) observer.observe(board.value);
 });
 onBeforeUnmount(() => observer?.disconnect());

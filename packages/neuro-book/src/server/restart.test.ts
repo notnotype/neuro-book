@@ -15,7 +15,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {prepareInstalledPlugins} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
-import {claimNeuroBook, queryNeuroBook, requestNeuroBookRestart} from "nbook/server/instance";
+import {claimNeuroBook, queryNeuroBook, requestNeuroBookRestart, requestNeuroBookStop} from "nbook/server/instance";
 import {projectWorkText, RUNNING_WORK_PROBE_ID} from "nbook/project/testing/running-work-plugin";
 import {serverRestartKey} from "nbook/shared/host";
 import type {RunningWorkItem, ServerRestart} from "nbook/shared/host";
@@ -272,4 +272,85 @@ describe("立即重启：重启标记与引导里的 runId", () => {
         const next = await start("marker-fails", {stateRoot, config: {restarted: true}});
         expect((await bootstrap(next.server)).restartedFrom).toBeNull();
     });
+});
+
+describe("认领套接字上的 stop 请求与 hello 扩展身份字段", () => {
+    it("就绪后 hello 应答携带 runId、runForm、startedAt 与 supervisorPid；stop 请求通过后服务端有序停止、以 0 结束", async () => {
+        const {server, stateRoot} = await start("socket-stop-idle", {config: {restartSupervised: false}});
+        const boot = await bootstrap(server);
+        const found = await queryNeuroBook(stateRoot);
+        expect(found).toMatchObject({
+            state: "running",
+            instance: {
+                pid: process.pid,
+                status: "ready",
+                runId: boot.runId,
+                runForm: "cli",
+                startedAt: expect.any(Number),
+            },
+        });
+
+        expect(await requestNeuroBookStop(stateRoot, {runId: boot.runId})).toEqual({
+            state: "answered",
+            reply: {ok: true, pid: process.pid, runId: boot.runId},
+        });
+        expect((await stopped(server)).exitCode).toBe(0);
+        expect(await queryNeuroBook(stateRoot)).toEqual({state: "none"});
+    }, 20_000);
+
+    it("认领之后、服务端装配好之前收到 stop：应答 not-ready；runId 不匹配时应答 instance-changed 且服务端不停", async () => {
+        const stateRoot = join(tmp, "socket-stop-not-ready");
+        const claimed = await claimNeuroBook({stateRoot, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            expect(await requestNeuroBookStop(stateRoot)).toEqual({state: "answered", reply: {ok: false, code: "not-ready"}});
+        } finally {
+            await claimed.claim.release();
+        }
+
+        const running = await start("socket-stop-mismatch");
+        const currentRunId = (await bootstrap(running.server)).runId;
+        expect(await requestNeuroBookStop(running.stateRoot, {runId: "wrong-run-id"})).toEqual({
+            state: "answered",
+            reply: {ok: false, code: "instance-changed", currentRunId},
+        });
+        expect((await fetch(new URL("/api/runtime/health", running.server.url!))).status).toBe(200);
+    }, 20_000);
+
+    it("有在跑的工作（含项目子进程工作）且未加 force：应答 work-running 且服务端不停；加 force: true 后有序停止并以 0 结束", async () => {
+        counter += 1;
+        const root = join(tmp, `stop-project-${String(counter)}`);
+        await mkdir(join(root, "Book"), {recursive: true});
+        const stateRoot = join(root, "state");
+        const registered = await createProjectRegistry({stateRoot, cwd: root}).register(join(root, "Book"));
+        if (!registered.ok) throw new Error(registered.detail);
+        const forward = trackedProjectOutput(observed<string>());
+        const {server} = await start("stop-with-work", {
+            stateRoot,
+            reporters: [() => [{text: "导出全书备份"}]],
+            extra: {projectEntry: PROJECT_FIXTURE_ENTRY, projectEnv: {...process.env, NBOOK_TEST_PLUGINS: RUNNING_WORK_PROBE_ID, NBOOK_TEST_PROJECT_FAULT: "none"}, projectOutput: {stdout: forward, stderr: forward}},
+        });
+        leaseOf(await server.projects.acquire("book", "window-1"));
+
+        const refused = await requestNeuroBookStop(stateRoot, {force: false});
+        expect(refused).toEqual({
+            state: "answered",
+            reply: {
+                ok: false,
+                code: "work-running",
+                work: {
+                    items: [
+                        {plugin: "test.restart-probe", project: null, text: "导出全书备份"},
+                        {plugin: RUNNING_WORK_PROBE_ID, project: registered.project.id, text: expect.stringContaining(projectWorkText("book"))},
+                    ],
+                    failed: [],
+                },
+            },
+        });
+        expect((await fetch(new URL("/api/runtime/health", server.url!))).status).toBe(200);
+
+        const forced = await requestNeuroBookStop(stateRoot, {force: true});
+        expect(forced).toMatchObject({state: "answered", reply: {ok: true, pid: process.pid}});
+        expect((await stopped(server)).exitCode).toBe(0);
+    }, 20_000);
 });

@@ -25,22 +25,25 @@ import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import type {CloseReason, DesktopBridge, ShellMessage} from "nbook/shared/desktop-bridge";
+import type {CloseAnswer, CloseReason, DesktopBridge, ShellMessage} from "nbook/shared/desktop-bridge";
 import type {CloseParticipant} from "nbook/shared/host";
 import type {RunningWorkReport} from "nbook/shared/running-work";
 
 import type {WindowState} from "./window";
 
-/** 宿主自己的三种询问。 */
+/** 宿主自己的四种询问。 */
 export type ClosePrompt =
     | {readonly kind: "participant-failed"; readonly detail: string}
     | {readonly kind: "rescued-lost"; readonly paths: ReadonlyArray<string>}
+    | {readonly kind: "external-server"}
     /** `uncertain`：有取不到的项目或插件，或整个取不到。 */
     | {readonly kind: "work"; readonly items: RunningWorkReport["items"]; readonly uncertain: boolean};
 
+export type ClosePromptChoice = "close" | "stop-server" | "cancel";
+
 export interface ClosePrompts {
     /** 开一个询问；`signal` abort 时收起它，Promise 以 `cancel` 完成。 */
-    ask(prompt: ClosePrompt, signal: AbortSignal): Promise<"close" | "cancel">;
+    ask(prompt: ClosePrompt, signal: AbortSignal): Promise<ClosePromptChoice>;
 }
 
 /** “正在关闭”层：盖上时页面不接受输入；撤下时把焦点还给盖层之前的位置。重复盖、重复撤都无副作用。 */
@@ -128,7 +131,7 @@ export function createCloseQuery(options: CloseQueryOptions): CloseQuery {
         query.controller.abort();
     };
 
-    const finish = (query: Query, answer: "allow" | "deny"): void => {
+    const finish = (query: Query, answer: CloseAnswer): void => {
         if (current !== query) return;
         current = null;
         query.controller.abort();
@@ -209,6 +212,30 @@ export function createCloseQuery(options: CloseQueryOptions): CloseQuery {
                 finish(query, "deny");
                 return;
             }
+        }
+        if (reason === "external-server") {
+            const externalChoice = await options.prompts.ask({kind: "external-server"}, query.controller.signal);
+            if (ended(query)) return;
+            if (externalChoice === "cancel") {
+                finish(query, "deny");
+                return;
+            }
+            if (externalChoice === "stop-server") {
+                const work = await fetchWork(query);
+                if (ended(query)) return;
+                if (work.items.length > 0 || work.uncertain) {
+                    const workChoice = await options.prompts.ask({kind: "work", items: work.items, uncertain: work.uncertain}, query.controller.signal);
+                    if (ended(query)) return;
+                    if (workChoice === "cancel") {
+                        finish(query, "deny");
+                        return;
+                    }
+                }
+                finish(query, "allow-and-stop-server");
+                return;
+            }
+            finish(query, "allow");
+            return;
         }
         if (reason === "quit") {
             const work = await fetchWork(query);

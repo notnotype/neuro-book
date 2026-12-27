@@ -32,14 +32,14 @@ import {definitionAt} from "nbook/manifest";
 import {textOf} from "nbook/shared/localized-text";
 
 import {RELOAD_DELAY_MS} from "./backend/layer-owner";
-import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_WINDOW_OPEN_KEY, settingsCatalogKey, settingsKey} from "./shared/contracts";
+import {ABOUT_SECTION, displayLocale, OPEN_ABOUT_COMMAND, OPEN_SETTINGS_COMMAND, SETTINGS_WINDOW_OPEN_KEY, settingsCatalogKey, settingsKey} from "./shared/contracts";
 import type {SettingsCatalog} from "./shared/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 import {settingsTestText} from "./testing/text";
 import {settingsWorld} from "./testing/world";
 import type {SettingsWorld} from "./testing/world";
 import {settingsText} from "./shared/text";
-import {settingsWindowEntry, settingsWindowState, SWITCH_LOCALE_COMMAND} from "./web/plugin";
+import {settingsAboutEntry, settingsWindowEntry, settingsWindowState, SWITCH_LOCALE_COMMAND} from "./web/plugin";
 import {settingsCatalogs} from "./web/text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -275,6 +275,20 @@ describe("打开设置窗口（settings-window.md 输出 15）", () => {
         const created = await themeWorld({});
         const window = await workbenchWindow(created, "w-open", true, [settingsWindowEntry]);
         expect(await window.commands!.execute(OPEN_SETTINGS_COMMAND, {layer: "project"}, {source: "user"})).toEqual({ok: true, value: null});
+        expect(window.state!.read(SETTINGS_WINDOW_OPEN_KEY)).toEqual({status: "ready", value: true});
+    });
+
+    it("关于命令 nbook.help.about：只读、不对 Agent 开放，一步打开设置窗口到左栏最底部的关于页", async () => {
+        const created = await themeWorld({});
+        const holder: {catalog: SettingsCatalog | null} = {catalog: null};
+        const window = await workbenchWindow(created, "w-about", false, [settingsWindowEntry, settingsAboutEntry], [catalogReader(holder)]);
+        expect(window.commands!.get(OPEN_ABOUT_COMMAND)).toMatchObject({ok: true, value: {effect: "read", expose: {agent: "never"}, title: settingsText("commands.about.title")}});
+        expect(await window.commands!.execute(OPEN_ABOUT_COMMAND, {}, {source: "agent", callerId: "x.agent"})).toMatchObject({ok: false, code: "not-exposed"});
+
+        const view = holder.catalog!.read();
+        expect(view.sections.at(-1)).toMatchObject({id: ABOUT_SECTION, nav: "about", kind: "page"});
+
+        expect(await window.commands!.execute(OPEN_ABOUT_COMMAND, {}, {source: "user"})).toEqual({ok: true, value: null});
         expect(window.state!.read(SETTINGS_WINDOW_OPEN_KEY)).toEqual({status: "ready", value: true});
     });
 });

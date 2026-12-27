@@ -95,10 +95,25 @@ const CACHE_LIMIT = 8;
 const CACHE_BUDGET = 8000;
 const cache = new Map<string, {readonly layout: BeatLayout; readonly weight: number}>();
 const weightOf = (l: BeatLayout) => l.nodes.size + l.refs.length + l.edges.length + l.longEdges.length + l.connectors.length;
+let nextStoreSeq = 0;
+const storeSeqs = new WeakMap<object, number>();
 
-export function cachedBeatLayout(key: string): BeatLayout | null {
+/** 为每个共享拍商店实例分配稳定序号，避免跨作品/跨测试实例的相同查询摘要命中上一本书的排版缓存。 */
+export function layoutStoreKey(store: object): string {
+    let seqId = storeSeqs.get(store);
+    if (seqId === undefined) {
+        seqId = (nextStoreSeq += 1);
+        storeSeqs.set(store, seqId);
+    }
+    return `s${seqId}`;
+}
+
+export function cachedBeatLayout(key: string, spec?: BeatGraphSpec): BeatLayout | null {
     const hit = cache.get(key);
     if (!hit) return null;
+    if (spec !== undefined && (hit.layout.nodes.size !== spec.nodes.length || !spec.nodes.every((node) => hit.layout.nodes.has(node.id)))) {
+        return null;
+    }
     cache.delete(key);
     cache.set(key, hit);
     return hit.layout;

@@ -129,6 +129,7 @@ export default {
     tool: {
         generic: "Tool",
         read: "Read",
+        viewImage: "View image",
         webSearch: "Search",
         webFetch: "Fetch page",
         list: "List",
@@ -160,6 +161,7 @@ export default {
     toolDetail: {
         args: "Arguments · {{name}}",
         result: "Result",
+        images: "Images",
         details: "Structured result",
         command: "Command",
         output: "Output",
@@ -214,6 +216,7 @@ export default {
         blockedFailed: "An attachment failed to upload; retry or remove it first",
         stop: "Stop",
         attach: "Add attachment",
+        attachImage: "Add image",
         expand: "Expand input",
         collapse: "Collapse input",
         mode: "Mode: {{mode}} (Shift+Tab to switch)",

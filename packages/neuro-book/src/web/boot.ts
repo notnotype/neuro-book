@@ -17,7 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import type {PluginDescriptor} from "nbook/manifest";
 import {createDesktopBridge} from "nbook/shared/desktop-bridge";
-import type {InstallFacts} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, InstallFacts, ServerOwnershipInfo} from "nbook/shared/desktop-bridge";
 import type {WindowNavigation} from "nbook/shared/host";
 
 import CloseLayer from "./CloseLayer.vue";
@@ -32,6 +32,7 @@ import {createDesktopFrame} from "./host/desktop-frame";
 import {createLinkInbox} from "./host/desktop-links";
 import {provideAppHostText} from "./host/host-text";
 import {watchWindowAppearance} from "./host/window-appearance";
+import type {DesktopUpdates} from "./host/desktop-updates";
 import {createDesktopUpdates, createUpdateOutcomes} from "./host/desktop-updates";
 import {readLocaleHint, writeLocaleHint} from "./host/locale-hint";
 import {createHostTextEngine} from "./host/text-engine";
@@ -79,33 +80,126 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     // 桌面壳（browser-host 输出 11）：壳的发送函数由 Electrobun 的预加载在页面脚本之前装上，此时有没有就是窗口在不在壳里。
     const bridge = createDesktopBridge(window);
     const inDesktop = typeof (window as {__electrobunSendToHost?: unknown}).__electrobunSendToHost === "function";
-    // 安装事实（desktop-shell 输出 34）：壳在每次页面就绪时发，页面存活期间一直听。
+    // 安装事实（desktop-shell 输出 34）与服务端托管归属：壳在每次页面就绪时发，接管后也会推送，页面存活期间一直听。
     let installFacts: InstallFacts | null = null;
     const factsListeners = new Set<(facts: InstallFacts) => void>();
+    let serverOwnership: ServerOwnershipInfo | null = null;
+    const ownedListeners = new Set<(owned: boolean) => void>();
+    const ownershipListeners = new Set<(info: ServerOwnershipInfo) => void>();
+    let nextAdoptRequestId = 0;
+    const pendingAdopts = new Map<number, {readonly resolve: (result: AdoptServerResult) => void; readonly cancelTimer: () => void}>();
+    const ADOPT_BRIDGE_TIMEOUT_MS = 95_000;
     bridge.listen((message) => {
-        if (message.type !== "install-facts") return;
-        installFacts = message.facts;
-        for (const listener of factsListeners) listener(message.facts);
+        if (message.type === "install-facts") {
+            installFacts = message.facts;
+            for (const listener of factsListeners) listener(message.facts);
+            return;
+        }
+        if (message.type === "server-ownership") {
+            const nextInfo: ServerOwnershipInfo = {
+                owned: message.owned,
+                mode: message.mode ?? (message.owned ? "owned" : "external"),
+                targetRunId: message.targetRunId ?? null,
+            };
+            const ownedChanged = serverOwnership?.owned !== nextInfo.owned;
+            const infoChanged =
+                ownedChanged ||
+                serverOwnership?.mode !== nextInfo.mode ||
+                serverOwnership?.targetRunId !== nextInfo.targetRunId;
+            serverOwnership = nextInfo;
+            if (ownedChanged) for (const listener of [...ownedListeners]) listener(nextInfo.owned);
+            if (infoChanged) for (const listener of [...ownershipListeners]) listener(nextInfo);
+            return;
+        }
+        if (message.type === "adopt-server-result") {
+            const pending = pendingAdopts.get(message.requestId);
+            if (pending !== undefined) {
+                pendingAdopts.delete(message.requestId);
+                pending.cancelTimer();
+                pending.resolve(message.result);
+            }
+        }
     });
     // 升级结果（telemetry.client 输出 12）：更新提示的处理在窗口之后才建，转发先建好，插件激活时就能订阅；诊断在窗口建好后才有出口。
     const updateOutcomes = createUpdateOutcomes((input) => browserWindow.record(input));
     // 外部链接（browser-host 输出 11 的 onLink）：同样在窗口装配之前建好，插件入口激活前到的链接先存着。
     const linkInbox = createLinkInbox({bridge, enabled: inDesktop, report: (input) => browserWindow.record(input)});
+    let desktopUpdates: DesktopUpdates | null = null;
     const browserWindow = createBrowserWindow({
         connection,
-        desktop: {available: inDesktop, reportSettings: (values) => {
-            if (!inDesktop) return;
-            try {
-                bridge.send({type: "desktop-settings", values});
-            } catch (error) {
-                browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending desktop settings to the shell failed", error});
-            }
-        }, facts: () => installFacts, onFacts: (listener) => {
-            factsListeners.add(listener);
-            return () => factsListeners.delete(listener);
-        }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
-            if (inDesktop) bridge.send({type: "open-state-root"});
-        }, onLink: (listener) => linkInbox.subscribe(listener)},
+        desktop: {
+            available: inDesktop,
+            reportSettings: (values) => {
+                if (!inDesktop) return;
+                try {
+                    bridge.send({type: "desktop-settings", values});
+                } catch (error) {
+                    browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending desktop settings to the shell failed", error});
+                }
+            },
+            facts: () => installFacts,
+            onFacts: (listener) => {
+                factsListeners.add(listener);
+                return () => factsListeners.delete(listener);
+            },
+            onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener),
+            openStateRoot: () => {
+                if (inDesktop) bridge.send({type: "open-state-root"});
+            },
+            onLink: (listener) => linkInbox.subscribe(listener),
+            currentUpdateHint: () => desktopUpdates?.currentHint() ?? null,
+            onUpdateHint: (listener) => (desktopUpdates === null ? () => undefined : desktopUpdates.onHint(listener)),
+            chooseUpdate: (id, choice) => desktopUpdates?.choose(id, choice),
+            checkForUpdates: () => (desktopUpdates === null ? Promise.resolve({status: "unavailable"}) : desktopUpdates.checkForUpdates()),
+            ...(inDesktop ? {
+                serverOwned: () => serverOwnership?.owned ?? null,
+                onServerOwned: (listener: (owned: boolean) => void) => {
+                    ownedListeners.add(listener);
+                    return () => ownedListeners.delete(listener);
+                },
+                serverOwnership: () => serverOwnership,
+                onServerOwnership: (listener: (info: ServerOwnershipInfo) => void) => {
+                    ownershipListeners.add(listener);
+                    return () => ownershipListeners.delete(listener);
+                },
+                adoptServer: (adoptOptions?: {readonly force?: boolean; readonly expectedRunId?: string}): Promise<AdoptServerResult> => {
+                    nextAdoptRequestId += 1;
+                    const requestId = nextAdoptRequestId;
+                    return new Promise<AdoptServerResult>((resolve) => {
+                        const cancelTimer = systemClock.schedule(() => {
+                            if (!pendingAdopts.delete(requestId)) return;
+                            browserWindow.record({
+                                level: "warn",
+                                event: "browser-host.desktop.adopt-timeout",
+                                message: "Timed out waiting for adopt-server-result from the desktop shell",
+                            });
+                            resolve({ok: false, code: "failed", detail: "bridge-timeout"});
+                        }, ADOPT_BRIDGE_TIMEOUT_MS);
+                        pendingAdopts.set(requestId, {resolve, cancelTimer});
+                        let sent = false;
+                        try {
+                            sent = bridge.send({
+                                type: "adopt-server",
+                                requestId,
+                                ...(adoptOptions?.force === true ? {force: true} : {}),
+                                ...(adoptOptions?.expectedRunId === undefined ? {} : {expectedRunId: adoptOptions.expectedRunId}),
+                            });
+                        } catch (error) {
+                            pendingAdopts.delete(requestId);
+                            cancelTimer();
+                            browserWindow.record({level: "warn", event: "browser-host.desktop.send-failed", message: "Sending adopt-server to the shell failed", error});
+                            resolve({ok: false, code: "failed", detail: "send-failed"});
+                            return;
+                        }
+                        if (!sent) {
+                            pendingAdopts.delete(requestId);
+                            cancelTimer();
+                            resolve({ok: false, code: "failed", detail: "no-desktop-bridge"});
+                        }
+                    });
+                },
+            } : {}),
+        },
         page: window,
         console,
         navigation,
@@ -144,7 +238,7 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     installCloseKeyGuard(window, () => closeQuery.active);
     provideAppHostText(createApp(CloseLayer, {ui: closeUi}), text.port).mount(closeRoot);
     // 更新提示（docs/specs/runtime/browser-host.md 输出 11）：与关闭前询问同时建立，启动中壳交来的提示先存着，页面挂好后再显示。
-    const desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, outcomes: updateOutcomes, report: (input) => browserWindow.record(input)});
+    desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, outcomes: updateOutcomes, report: (input) => browserWindow.record(input), clock: systemClock});
     // 启动期间屏幕上只有 index.html 的静态加载页（界面在 start 之后才挂载）：引导给出书名后写进它预留的位置。
     const stopTitle = browserWindow.onChange((state) => {
         if (state.status !== "starting" || state.projectTitle === null) return;
@@ -161,6 +255,6 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
         history: createWebHistory(),
         navigateDocument: navigation.navigateDocument,
         reloadDocument: navigation.reloadDocument,
-        onPagesMounted: () => desktopUpdates.pagesMounted(),
+        onPagesMounted: () => desktopUpdates?.pagesMounted(),
     });
 }

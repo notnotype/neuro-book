@@ -5,10 +5,10 @@
 
 import {describe, expect, it} from "bun:test";
 
-import type {CloseLastWindow, UpdateHint} from "../shared/desktop-bridge";
+import type {CloseLastWindow, ServerOwnershipInfo, UpdateHint} from "../shared/desktop-bridge";
 import type {DeadlineClock} from "./deadline";
 import {ACK_MS, WindowCoordinator} from "./windows";
-import type {CloseReason, OpenTarget, ShellNotice, WindowId, WindowPort} from "./windows";
+import type {CloseReason, OpenTarget, QuitContext, ShellNotice, WindowId, WindowPort} from "./windows";
 
 type Call =
     | ["open", WindowId, OpenTarget]
@@ -22,7 +22,8 @@ type Call =
     | ["endHint", WindowId, number]
     | ["focus", WindowId]
     | ["sendLink", WindowId, string]
-    | ["sendNotice", WindowId, ShellNotice];
+    | ["sendNotice", WindowId, ShellNotice]
+    | ["sendServerOwnership", WindowId, boolean, ServerOwnershipInfo | undefined];
 
 function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWindow; trayShown?: boolean} = {}) {
     let now = 0;
@@ -60,8 +61,10 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
         focus: (id) => void calls.push(["focus", id]),
         sendLink: (id, link) => void calls.push(["sendLink", id, link]),
         sendNotice: (id, notice) => void calls.push(["sendNotice", id, notice]),
+        sendServerOwnership: (id, owned, info) => void calls.push(["sendServerOwnership", id, owned, info]),
     };
     const events: string[] = [];
+    const quitContexts: Array<QuitContext | undefined> = [];
     /** 设置与托盘图标的此刻状态：用例里直接改，协调器判断原因时现读。 */
     const shell = {mode: options.mode ?? "quit", trayShown: options.trayShown ?? true};
     const counts: number[] = [];
@@ -69,7 +72,10 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
     const coordinator = new WindowCoordinator({
         port,
         clock,
-        onQuit: () => events.push("quit"),
+        onQuit: (ctx) => {
+            quitContexts.push(ctx);
+            events.push("quit");
+        },
         onAllClosed: () => events.push("all-closed"),
         closeLastWindow: () => shell.mode,
         trayShown: () => shell.trayShown,
@@ -80,7 +86,7 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
     /** 最近一次对这个窗口的询问。 */
     const lastAsk = (id: WindowId) => calls.filter((call): call is ["askPage", WindowId, number, CloseReason] => call[0] === "askPage" && call[1] === id).at(-1);
     const did = (name: Call[0], id: WindowId) => calls.some((call) => call[0] === name && call[1] === id);
-    return {coordinator, calls, events, advance, lastAsk, did, shell, counts, reports};
+    return {coordinator, calls, events, quitContexts, advance, lastAsk, did, shell, counts, reports};
 }
 
 describe("关窗协调", () => {
@@ -201,14 +207,52 @@ describe("关窗协调", () => {
         expect(second.openWindowRequested()).toEqual({ok: false, code: "stopping"});
     });
 
-    it("服务端不归壳：关最后一个以 window 询问，不停服务；只有启动页的窗口直接关", () => {
+    it("连着外部同版本服务端：关最后一个窗口以 external-server 询问；选 allow 仅关窗退壳，选 allow-and-stop-server 进入停止中一并停服务；只有启动页的窗口直接关", () => {
         const {coordinator, events, lastAsk} = harness({owned: false});
         const a = coordinator.openWindow();
         coordinator.closeRequested(a);
-        expect(lastAsk(a)?.[3]).toBe("window");
+        expect(lastAsk(a)?.[3]).toBe("external-server");
         coordinator.pageAnswered(a, lastAsk(a)?.[2] ?? 0, "allow");
         coordinator.closed(a);
         expect(events).toEqual(["all-closed"]);
+
+        const stopBoth = harness({owned: false});
+        const b = stopBoth.coordinator.openWindow();
+        stopBoth.coordinator.closeRequested(b);
+        expect(stopBoth.lastAsk(b)?.[3]).toBe("external-server");
+        stopBoth.coordinator.pageAnswered(b, stopBoth.lastAsk(b)?.[2] ?? 0, "allow-and-stop-server");
+        expect(stopBoth.events).toEqual(["quit"]);
+        stopBoth.coordinator.closed(b);
+        expect(stopBoth.events).toEqual(["quit", "all-closed"]);
+
+        // 接管成功后变为自有服务端：页面收到 server-ownership=true，之后关最后一个窗口以 quit 询问。
+        const adopted = harness({owned: false});
+        const c = adopted.coordinator.openWindow();
+        adopted.coordinator.pageReady(c);
+        expect(adopted.calls).toContainEqual(["sendServerOwnership", c, false, {owned: false, mode: "external", targetRunId: null}]);
+        adopted.coordinator.adoptServerReady("http://127.0.0.1:4217/");
+        expect(adopted.calls).toContainEqual(["sendServerOwnership", c, true, {owned: true, mode: "owned", targetRunId: null}]);
+        adopted.coordinator.closeRequested(c);
+        expect(adopted.lastAsk(c)?.[3]).toBe("quit");
+
+        // 询问 external-server 在途期间若接管完成（归属已翻转为 owned、关窗策略为 quit）：迟到的 allow（旧“仅关闭窗口”）不直接关窗停新服务，而是按 quit 重问一次。
+        const interleaved = harness({ready: false, mode: "quit"});
+        interleaved.coordinator.serverReady("http://127.0.0.1:4217/", false, "ext-run-1");
+        const w = interleaved.coordinator.openWindow();
+        interleaved.coordinator.closeRequested(w);
+        const firstAsk = interleaved.lastAsk(w)!;
+        expect(firstAsk[3]).toBe("external-server");
+        interleaved.coordinator.adoptServerReady("http://127.0.0.1:4217/");
+        interleaved.coordinator.pageAnswered(w, firstAsk[2], "allow");
+        expect(interleaved.did("commitClose", w)).toBe(false);
+        expect(interleaved.events).toEqual([]);
+        const secondAsk = interleaved.lastAsk(w)!;
+        expect(secondAsk[3]).toBe("quit");
+        expect(secondAsk[2]).toBeGreaterThan(firstAsk[2]);
+        interleaved.coordinator.pageAnswered(w, secondAsk[2], "allow");
+        expect(interleaved.did("commitClose", w)).toBe(true);
+        expect(interleaved.events).toEqual(["quit"]);
+        expect(interleaved.quitContexts).toEqual([undefined]);
 
         const {coordinator: starting, did, events: startingEvents} = harness({ready: false});
         const s = starting.openWindow();
@@ -556,10 +600,11 @@ describe("托盘与后台（输出 29 到 31）", () => {
         expect(forced.events).toEqual(["quit"]);
     });
 
-    it("连别人的实例时设置是 tray：最后一个窗口以 window 关掉，关完照旧调 onAllClosed（壳退出，不留后台）", () => {
+    it("连别人的实例时设置是 tray：最后一个窗口以 external-server 询问，选仅关窗后照旧调 onAllClosed（壳退出，不留后台）", () => {
         const h = harness({mode: "tray", owned: false});
         const a = h.coordinator.openWindow();
         h.coordinator.closeRequested(a);
+        expect(h.lastAsk(a)?.[3]).toBe("external-server");
         answer(h, a, "allow");
         h.coordinator.closed(a);
         expect(h.events).toEqual(["all-closed"]);
@@ -920,5 +965,36 @@ describe("壳的一次性通知送到窗口（desktop-shell.md 输出 41“失�
         const b = h.coordinator.openWindow();
         h.coordinator.pageReady(b);
         expect(sent(h.calls)).toEqual([]);
+    });
+});
+
+describe("非持有窗口主动检查更新时认领当前更新提示（claimUpdateHint）", () => {
+    const hintCalls = (calls: Call[]) => calls.filter((call) => call[0] === "sendHint" || call[0] === "endHint");
+
+    it("将已有提示从旧持有窗口转交给主动检查的就绪窗口；已是持有者、未就绪或无提示时为空操作", () => {
+        const {coordinator, calls} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        const c = coordinator.openWindow();
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        coordinator.focused(a);
+
+        const hint: UpdateHint = {kind: "available", version: "0.90.2"};
+        coordinator.setUpdateHint({id: 1, hint}, true);
+        expect(hintCalls(calls)).toEqual([["sendHint", a, 1, hint]]);
+
+        // 已是持有者：不重发；未报就绪的窗口 c：不转交。
+        coordinator.claimUpdateHint(a);
+        coordinator.claimUpdateHint(c);
+        expect(hintCalls(calls)).toHaveLength(1);
+
+        // 窗口 b 在“关于”页主动检查更新后认领提示：先收起 a，再发给 b。
+        coordinator.claimUpdateHint(b);
+        expect(hintCalls(calls)).toEqual([
+            ["sendHint", a, 1, hint],
+            ["endHint", a, 1],
+            ["sendHint", b, 1, hint],
+        ]);
     });
 });

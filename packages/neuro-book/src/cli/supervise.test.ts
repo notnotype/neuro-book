@@ -49,6 +49,7 @@ function harness() {
     const hints: string[] = [];
     const log: string[] = [];
     let signal: () => void = () => undefined;
+    let stdinEnd: () => void = () => undefined;
     const environment: SuperviseEnvironment = {
         spawn: (args) => {
             const child = fakeChild();
@@ -61,9 +62,23 @@ function harness() {
             log.push("signals-installed");
             return () => void log.push("signals-removed");
         },
+        onStdinEnd: (handler) => {
+            stdinEnd = handler;
+            log.push("stdin-installed");
+            return () => void log.push("stdin-removed");
+        },
     };
     const output = createOutput(true, {out: () => undefined, err: (text) => void hints.push(text)});
-    return {spawned, hints, log, environment, output, deliverSignal: () => signal(), run: (options: SuperviseOptions = OPTIONS) => supervise(options, output, environment)};
+    return {
+        spawned,
+        hints,
+        log,
+        environment,
+        output,
+        deliverSignal: () => signal(),
+        deliverStdinEnd: () => stdinEnd(),
+        run: (options: SuperviseOptions = OPTIONS) => supervise(options, output, environment),
+    };
 }
 
 function spawnedCount(world: ReturnType<typeof harness>, count: number): Promise<boolean> {
@@ -188,5 +203,24 @@ describe("父进程的监管规则", () => {
         }, onSignals: () => () => undefined});
         expect(code).toBe(1);
         expect(world.hints.join("")).toContain("没能拉起服务端子进程：ENOENT");
+    });
+
+    it("--watch-stdin：只在开启时监听父进程标准输入关闭；输入关闭后向当前子进程请求停止、不再因 77 重拉，结束时撤掉监听", async () => {
+        const defaultWorld = harness();
+        const defaultFinished = defaultWorld.run();
+        expect(defaultWorld.log).toEqual(["spawn", "signals-installed"]);
+        defaultWorld.spawned[0]!.child.exit(0);
+        expect(await defaultFinished).toBe(0);
+
+        const watched = harness();
+        const watchedFinished = watched.run({...OPTIONS, watchStdin: true});
+        expect(watched.log).toEqual(["spawn", "signals-installed", "stdin-installed"]);
+        watched.deliverStdinEnd();
+        expect(watched.spawned[0]!.child.stops()).toBe(1);
+        // 即使子进程恰在重启排空中以 77 退出，父进程也不再重新拉起，并以 0 退出。
+        watched.spawned[0]!.child.exit(77, REPORT);
+        expect(await watchedFinished).toBe(0);
+        expect(watched.spawned).toHaveLength(1);
+        expect(watched.log.slice(-2)).toEqual(["signals-removed", "stdin-removed"]);
     });
 });

@@ -24,12 +24,17 @@ const title = computed(() => {
             return t(hostText("close.participantFailed.title"));
         case "rescued-lost":
             return t(hostText("close.rescuedLost.title"));
+        case "external-server":
+            return t(hostText("close.externalServer.title"));
         case "work":
             return t(hostText("close.work.title"));
         default:
             return "";
     }
 });
+const isExternalPrompt = computed(() => prompt.value?.kind === "external-server");
+const confirmLabel = computed(() => (isExternalPrompt.value ? t(hostText("close.externalServer.closeWindow")) : t(hostText("close.confirm"))));
+const alternateLabel = computed(() => (isExternalPrompt.value ? t(hostText("close.externalServer.stopServer")) : undefined));
 
 </script>
 
@@ -51,10 +56,13 @@ const title = computed(() => {
     <AlertDialog
         :open="prompt !== null"
         :title="title"
-        :confirm-label="t(hostText('close.confirm'))"
+        :tone="isExternalPrompt ? 'neutral' : 'danger'"
+        :confirm-label="confirmLabel"
+        :alternate-label="alternateLabel"
         :cancel-label="t(hostText('close.cancel'))"
         data-close-prompt
         @cancel="ui.answer('cancel')"
+        @alternate="ui.answer('stop-server')"
         @confirm="ui.answer('close')"
     >
         <template #description>
@@ -72,6 +80,9 @@ const title = computed(() => {
                 <ul class="mt-2 text-sm" data-close-items>
                     <li v-for="path in prompt.paths" :key="path" class="truncate">{{ path }}</li>
                 </ul>
+            </template>
+            <template v-else-if="prompt?.kind === 'external-server'">
+                <p class="text-sm">{{ t(hostText("close.externalServer.body")) }}</p>
             </template>
             <template v-else-if="prompt?.kind === 'work'">
                 <p v-if="prompt.items.length > 0" class="text-sm">{{ t(hostText("close.work.body")) }}</p>

@@ -2401,5 +2401,10 @@
         "couldntReadTheLatestWorldData": "Couldn't read the latest world data. Showing the last snapshot",
         "kindAfter": "After",
         "kindBefore": "Before"
+    },
+    "searchProviders": {
+        "beats": {
+            "title": "Plot & Foreshadowing"
+        }
     }
 }

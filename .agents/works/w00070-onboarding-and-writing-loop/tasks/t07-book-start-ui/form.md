@@ -1,6 +1,6 @@
 # 开书要填什么
 
-照第 3 轮稿子与合同 [`writing.book-start`](../../../../../docs/specs/writing/book-start.md)（还没批准）整理，2026-12-20。标“建议”的还没定。
+照第 3 轮稿子与合同 [`writing.book-start`](../../../../../docs/archived/specs/writing/book-start.md)（已归档）整理，2026-12-20。标“建议”的还没定。
 
 真正非填不可的只有两样：选一个模板（可以是空白手稿）、起一个书名。要 AI 帮忙时再加一句想法。其余都能空着，以后在作品里补。
 

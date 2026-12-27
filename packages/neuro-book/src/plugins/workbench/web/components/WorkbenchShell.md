@@ -67,6 +67,10 @@ type Props = {
     project: string | null;
     /** 通知中心里没看过的条数（状态栏铃铛的点）；没有通知服务时不给。 */
     unreadNotifications?: number;
+    /** 状态栏按需显示的本地服务/多实例/历史锁提示；正常单实例时为 null。 */
+    localService?: StatusBarLocalService | null;
+    onAdoptLocalService?: () => void;
+    onOpenLocalServiceSettings?: () => void;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */

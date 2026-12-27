@@ -95,6 +95,8 @@ export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDis
         name === "WorkbenchStatusBar" ||
         name === "DesktopTitleBar" ||
         name === "DesktopTitleBarChrome" ||
+        name === "RadarDashboard" ||
+        name === "RadarSidebarView" ||
         // 全站组件展示台是一整页可滚动的样张，撑满画布才有地方滚。
         name === "UiKitShowcase"
     ) {

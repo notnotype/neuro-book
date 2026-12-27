@@ -1,0 +1,167 @@
+/**
+ * `nbook.radar` 数据源贡献点叶子模块（docs/specs/radar/data-layer.md 输入与前置条件 2、输出 1–2）：
+ *
+ * 只依赖 `@notnotype/nb-runtime/plugins` 的类型与 `@notnotype/nb-radar/contracts` 的纯 TypeBox 声明，
+ * 供公开 SDK 子路径 `@notnotype/nb-plugin-sdk/radar` 与 `nbook.radar/shared/contracts` 共用，
+ * 避免将窗口远程合同 `radarContract` 或设置定义带进插件作者的构建闭包。
+ */
+
+import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
+import {
+    isValidRadarSourceDeclaration,
+    RadarSourceDeclarationSchema,
+} from "@notnotype/nb-radar/contracts";
+import type {
+    AccessTier,
+    AcquisitionMode,
+    AuthorNoteSeparation,
+    AuthorWorkCountBasis,
+    BoardCoverageKind,
+    BoardEndpointKind,
+    BoardKind,
+    BoardPeriodKind,
+    BoardResetRule,
+    CanonicalLinkBasis,
+    CapabilitySupport,
+    ChapterObservationVisibility,
+    ChapterParagraph,
+    ChapterTocItem,
+    CommentLevel,
+    ContentUsageScope,
+    DerivedRatioSpec,
+    DualChannelCapability,
+    ExtraMetricsMap,
+    FetchChapterOptions,
+    FetchedBoardPayload,
+    FetchedBookReviewsBundle,
+    FetchedChapterCommentsBundle,
+    FetchedChapterPayload,
+    FlexibleChannelCapability,
+    FormerTitleRecord,
+    GenderChannel,
+    ItemStatus,
+    ManualClaimStatus,
+    MetricAllowedOp,
+    MetricDescriptor,
+    MetricFormatKind,
+    MetricPrecisionKind,
+    MetricTemporalKind,
+    MetricValue,
+    MetricValueKind,
+    NormalizedRankEntry,
+    NormalizedWork,
+    ObservationVisibilityLevel,
+    PartVisibility,
+    PlatformCapabilities,
+    PlatformId,
+    ProviderBudget,
+    ProviderContext,
+    RadarBoardDescriptor,
+    RadarCdpPageExecutor,
+    RadarCdpPageSession,
+    RadarCdpWithPageOptions,
+    RadarErrorCode,
+    RadarFetchFailure,
+    RadarFetchOutcome,
+    RadarFetchSuccess,
+    RadarHttpExecutor,
+    RadarHttpRequestInit,
+    RadarHttpResult,
+    RadarSourceDeclaration,
+    RadarSourceProvider,
+    RadarText,
+    RawCommentInput,
+    RawParagraphCommentBundleInput,
+    ReasonCode,
+    SentimentBucket,
+    SentimentSource,
+    SerialStatus,
+} from "@notnotype/nb-radar/contracts";
+
+/** 平台数据源贡献点：仅接受服务端（`location: "server"`）入口提交实现。 */
+export const RADAR_SOURCES_POINT = "radar.sources";
+
+export const radarSourcesPoint: ContributionPointDefinition<RadarSourceDeclaration> = {
+    id: RADAR_SOURCES_POINT,
+    implementation: "required",
+    idPrefix: "plugin",
+    schema: RadarSourceDeclarationSchema,
+    validate: (descriptor) => {
+        if (descriptor.location !== "server") {
+            return `${RADAR_SOURCES_POINT} only accepts contributions from server entries`;
+        }
+        if (!isValidRadarSourceDeclaration(descriptor.declaration)) {
+            return `${RADAR_SOURCES_POINT} declaration failed platform/board/metric consistency check`;
+        }
+        return null;
+    },
+};
+
+export {isValidRadarSourceDeclaration, RadarSourceDeclarationSchema};
+
+export type {
+    AccessTier,
+    AcquisitionMode,
+    AuthorNoteSeparation,
+    AuthorWorkCountBasis,
+    BoardCoverageKind,
+    BoardEndpointKind,
+    BoardKind,
+    BoardPeriodKind,
+    BoardResetRule,
+    CanonicalLinkBasis,
+    CapabilitySupport,
+    ChapterObservationVisibility,
+    ChapterParagraph,
+    ChapterTocItem,
+    CommentLevel,
+    ContentUsageScope,
+    DerivedRatioSpec,
+    DualChannelCapability,
+    ExtraMetricsMap,
+    FetchChapterOptions,
+    FetchedBoardPayload,
+    FetchedBookReviewsBundle,
+    FetchedChapterCommentsBundle,
+    FetchedChapterPayload,
+    FlexibleChannelCapability,
+    FormerTitleRecord,
+    GenderChannel,
+    ItemStatus,
+    ManualClaimStatus,
+    MetricAllowedOp,
+    MetricDescriptor,
+    MetricFormatKind,
+    MetricPrecisionKind,
+    MetricTemporalKind,
+    MetricValue,
+    MetricValueKind,
+    NormalizedRankEntry,
+    NormalizedWork,
+    ObservationVisibilityLevel,
+    PartVisibility,
+    PlatformCapabilities,
+    PlatformId,
+    ProviderBudget,
+    ProviderContext,
+    RadarBoardDescriptor,
+    RadarCdpPageExecutor,
+    RadarCdpPageSession,
+    RadarCdpWithPageOptions,
+    RadarErrorCode,
+    RadarFetchFailure,
+    RadarFetchOutcome,
+    RadarFetchSuccess,
+    RadarHttpExecutor,
+    RadarHttpRequestInit,
+    RadarHttpResult,
+    RadarSourceDeclaration,
+    RadarSourceProvider,
+    RadarText,
+    RawCommentInput,
+    RawParagraphCommentBundleInput,
+    ReasonCode,
+    SentimentBucket,
+    SentimentSource,
+    SerialStatus,
+};

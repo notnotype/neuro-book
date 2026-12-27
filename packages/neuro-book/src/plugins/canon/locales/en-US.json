@@ -1510,5 +1510,10 @@
         "open": "Open it",
         "createAnyway": "Create anyway",
         "saveAnyway": "Rename anyway"
+    },
+    "searchProviders": {
+        "entities": {
+            "title": "Canon Entries"
+        }
     }
 }

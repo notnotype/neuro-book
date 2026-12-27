@@ -92,6 +92,7 @@ export {
     type AgentPort,
     type AgentInvokeOutcome,
     type AgentInvokeUsage,
+    type ActivityDeltaPayload,
     type ActivityExecutionContext,
     type ActivityExecutionRequest,
     type ActivityExecutor,
@@ -139,3 +140,11 @@ export {
 export { skeletonMermaid } from "./projection/skeleton";
 export { extractCfg } from "./projection/cfg";
 export { traceGraph } from "./projection/trace";
+export {
+    runBoundedLoop,
+    type BoundedLoopOptions,
+    type BoundedLoopResult,
+    type BoundedLoopRoundOutcome,
+    type BoundedLoopRoundRecord,
+    type BoundedLoopStopReason,
+} from "./bounded-loop";

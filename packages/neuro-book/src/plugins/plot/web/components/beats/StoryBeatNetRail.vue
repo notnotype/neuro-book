@@ -91,7 +91,8 @@ onMounted(() => {
     const el = trackRef.value;
     if (!el) return;
     const measure = () => {
-        length.value = Math.round(H.value ? el.clientWidth : el.clientHeight);
+        const next = Math.round(H.value ? el.clientWidth : el.clientHeight);
+        if (next > 0) length.value = next;
     };
     measure();
     observer = new ResizeObserver(measure);

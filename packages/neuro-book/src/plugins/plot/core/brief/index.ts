@@ -64,6 +64,25 @@ export interface BriefResult {
     readonly record: BriefRecord;
 }
 
+export type PipelineInvariantKind =
+    | "must_keep_fact"
+    | "secrecy_gate"
+    | "address_rule"
+    | "ending_anchor"
+    | "forbid_topic";
+
+export interface PipelineInvariant {
+    readonly id: string;
+    readonly kind: PipelineInvariantKind;
+    readonly statement: string;
+    /** 仅收录已通过 Gate 遮挡、允许放进约束核查但禁止在叙事正文直呼的词项；绝不含被扣下的绝密真相词。 */
+    readonly forbiddenTerms?: readonly string[];
+}
+
+export interface PipelineBriefResult extends BriefResult {
+    readonly invariants: readonly PipelineInvariant[];
+}
+
 /**
  * 上一章末尾一段（输出 15）：上一章正文去掉首尾空白以后的最后 `limit` 个码点。这是“取一段”不是裁掉，不进“已省略”。第一章、上一章
  * 是空的或取不到正文时为 null，那一段写“无”。
@@ -185,6 +204,121 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         omitted,
     };
     return {text, common: [...common, ...closing], parts, hints, record};
+}
+
+/**
+ * 面向敏捷写作管线（docs/specs/writing/pipeline.md 输出 2）的无自陈投影简报：
+ * - 复用同一份 Gate 遮挡计算，剥离三栏 `selfReport`（防止模型在小说正文尾部输出三栏自陈报告）、`instruction` 与 `target`（避免与管线控制槽位和 AI 便签重复双注入）；
+ * - 确定性导出已遮挡的 `PipelineInvariant[]`，绝不绕过 Gate 暴露未揭晓底牌。
+ */
+export function composePipelineBrief(input: BriefInput): PipelineBriefResult | "chapter-not-found" | "line-not-found" {
+    const full = composeBrief(input);
+    if (typeof full === "string") return full;
+
+    const commonHead = full.common.filter((section) => section.key === "outline");
+    const closing = full.common.filter((section) => section.key === "previous");
+    const strippedParts: BriefPart[] = full.parts.map((part) => ({
+        label: part.label,
+        sections: part.sections.filter((section) => section.key !== "selfReport"),
+    }));
+    const strippedOmitted = full.record.omitted.filter(
+        (entry) => !entry.startsWith(`${fixed.TITLES.instruction}：`) && !entry.startsWith(`${fixed.BRIEF_PARTS.selfReport}：`),
+    );
+    const text = render(commonHead, strippedParts, closing, strippedOmitted);
+
+    const invariants: PipelineInvariant[] = [];
+    for (let partIndex = 0; partIndex < strippedParts.length; partIndex++) {
+        const part = strippedParts[partIndex]!;
+        const addressSection = part.sections.find((section) => section.key === "address");
+        if (addressSection !== undefined) {
+            let addrIndex = 0;
+            for (const item of addressSection.items) {
+                if (item.text === fixed.ADDRESS_FOOTER) continue;
+                const sep = item.text.indexOf(" = ");
+                if (sep <= 0) continue;
+                const narrative = item.text.slice(0, sep).trim();
+                const reference = item.text.slice(sep + 3).trim();
+                if (narrative === "" || reference === "" || narrative === reference) continue;
+                invariants.push({
+                    id: `inv:address:${String(partIndex)}:${String(addrIndex++)}`,
+                    kind: "address_rule",
+                    statement: `叙述中指代“${reference}”须使用“${narrative}”（${fixed.ADDRESS_FOOTER}）`,
+                    forbiddenTerms: [reference],
+                });
+            }
+        }
+
+        const secretsSection = part.sections.find((section) => section.key === "secrets");
+        if (secretsSection !== undefined) {
+            secretsSection.items.forEach((item, secretIndex) => {
+                const summary = item.text.split("\n").map((line) => line.trim()).filter(Boolean).join("；");
+                if (summary !== "" && summary !== fixed.NONE) {
+                    invariants.push({
+                        id: `inv:secrecy:${String(partIndex)}:${String(secretIndex)}`,
+                        kind: "secrecy_gate",
+                        statement: summary,
+                    });
+                }
+            });
+        }
+
+        const foreshadowSection = part.sections.find((section) => section.key === "foreshadow");
+        if (foreshadowSection !== undefined) {
+            foreshadowSection.items.forEach((item, fsIndex) => {
+                const summary = item.text.split("\n").map((line) => line.trim()).filter(Boolean).join("；");
+                if (summary !== "" && summary !== fixed.NONE) {
+                    invariants.push({
+                        id: `inv:foreshadow:${String(partIndex)}:${String(fsIndex)}`,
+                        kind: "must_keep_fact",
+                        statement: summary,
+                    });
+                }
+            });
+        }
+
+        const planSection = part.sections.find((section) => section.key === "plan");
+        if (planSection !== undefined) {
+            planSection.items.forEach((item, planIndex) => {
+                const firstLine = item.text.split("\n")[0]?.trim() ?? "";
+                if (firstLine !== "" && firstLine !== fixed.NONE) {
+                    invariants.push({
+                        id: `inv:plan:${String(partIndex)}:${String(planIndex)}`,
+                        kind: "must_keep_fact",
+                        statement: firstLine,
+                    });
+                }
+            });
+        }
+    }
+
+    if (input.instruction?.ending !== undefined && input.instruction.ending.trim() !== "") {
+        invariants.push({
+            id: "inv:ending:0",
+            kind: "ending_anchor",
+            statement: fixed.ending(input.instruction.ending.trim()),
+        });
+    }
+    if (input.instruction?.avoid !== undefined) {
+        input.instruction.avoid.forEach((term, avoidIndex) => {
+            const trimmed = term.trim();
+            if (trimmed === "") return;
+            invariants.push({
+                id: `inv:forbid:${String(avoidIndex)}`,
+                kind: "forbid_topic",
+                statement: `本章禁止写出或触碰：${trimmed}`,
+                forbiddenTerms: [trimmed],
+            });
+        });
+    }
+
+    return {
+        text,
+        common: [...commonHead, ...closing],
+        parts: strippedParts,
+        hints: full.hints,
+        record: {...full.record, omitted: strippedOmitted},
+        invariants,
+    };
 }
 
 const BRIEF_KEYS = new Set(["rules", "secrets", "people", "scene", "address", "foreshadow", "decisions", "reader", "allowed", "selfReport"]);

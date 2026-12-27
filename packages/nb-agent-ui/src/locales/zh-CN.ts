@@ -126,6 +126,7 @@ export default {
     tool: {
         generic: "工具",
         read: "读取",
+        viewImage: "查看图片",
         webSearch: "搜索",
         webFetch: "抓取网页",
         list: "列出",
@@ -152,6 +153,7 @@ export default {
     toolDetail: {
         args: "参数 · {{name}}",
         result: "结果",
+        images: "图片",
         details: "结构化结果",
         command: "命令",
         output: "输出",
@@ -205,6 +207,7 @@ export default {
         blockedFailed: "有附件上传失败，重试或移除后再发送",
         stop: "停止",
         attach: "添加附件",
+        attachImage: "添加图片",
         expand: "展开输入框",
         collapse: "收起输入框",
         mode: "模式：{{mode}}（Shift+Tab 切换）",

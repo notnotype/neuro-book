@@ -84,11 +84,14 @@ export const settingsCatalogKey: ServiceKey<SettingsCatalog> = defineServiceKey<
 export const OPEN_SETTINGS_COMMAND = "nbook.settings.open";
 /** 齿轮执行的：开着就关，关着就开（docs/specs/settings/settings-window.md 输出 15）。 */
 export const TOGGLE_SETTINGS_COMMAND = "nbook.settings.toggle";
+/** 一步直达设置窗口的“关于 NeuroBook”页（帮助菜单与命令面板共用）。 */
+export const OPEN_ABOUT_COMMAND = "nbook.help.about";
 
 /** 公开状态：本页的设置窗口开着时为真；齿轮据此画成按下。 */
 export const SETTINGS_WINDOW_OPEN_KEY = "nbook.settings/windowOpen";
 
 export const APPEARANCE_SECTION = "nbook.appearance";
+export const ABOUT_SECTION = "nbook.about";
 
 /** 外观分区：工作台的拖动手感与本插件的界面语言按 `section` 指向它；主题与正文排版各有自己的页面，排在它前面。 */
 export const APPEARANCE_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
