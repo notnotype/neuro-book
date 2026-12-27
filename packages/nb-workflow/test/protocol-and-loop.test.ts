@@ -13,8 +13,13 @@ import {
 } from "../src/index";
 import {
     chunkTextByEscapedUtf8Budget,
+    compactGraphSnapshotForFrame,
+    isWorkflowGraphSnapshot,
     jsonEscapedUtf8ByteLength,
+    summarizeGraphPreview,
     utf8ByteLength,
+    type WorkflowCandidateSnapshotRef,
+    type WorkflowGraphSnapshot,
     type WorkflowStageUnit,
     type WorkflowStreamFrame,
 } from "../src/protocol";
@@ -158,5 +163,115 @@ describe("非日志化流式增量 emitDelta 与 runBoundedLoop 组合子", () =
         expect(rolledBack.roundsExecuted).toBe(2);
         expect(rolledBack.stopReason).toBe("regressed_rolled_back");
         expect(rolledBack.history[1]?.regressed).toBe(true);
+    });
+
+    it("活态图谱 IR、世界推演锚点、敏感键预览裁剪、graph 帧体积护栏与 runBoundedLoop 观测钩子", async () => {
+        const tickStage: WorkflowStageUnit = {
+            type: "bounded_loop",
+            id: "world-sim",
+            label: "世界推演",
+            maxRounds: 3,
+            loopKind: "tick",
+            body: [
+                {
+                    type: "parallel",
+                    id: "actor-decisions",
+                    branches: [
+                        {type: "action", id: "actor-a", label: "角色 A 决策", kind: "subagent", actorTag: "星瑕视角"},
+                        {type: "action", id: "actor-b", label: "角色 B 决策", kind: "subagent", actorTag: "林澈视角"},
+                    ],
+                },
+            ],
+        };
+        expect(tickStage.type === "bounded_loop" && tickStage.loopKind).toBe("tick");
+
+        const branchedSnapshot: WorkflowCandidateSnapshotRef = {
+            snapshotId: "run-w:if-a",
+            parentSnapshotId: "run-w:root",
+            round: 2,
+            label: "IF-A",
+            contentHash: "hash-a",
+            byteSize: 1024,
+            gatePassed: true,
+            status: "ready",
+            branchId: "if-line-a",
+            artifactKind: "world_tick_plan",
+            createdAt: "2026-12-27T00:00:00.000Z",
+        };
+        expect(branchedSnapshot.branchId).toBe("if-line-a");
+        expect(branchedSnapshot.artifactKind).toBe("world_tick_plan");
+
+        // 预览裁剪自动剥离含 private/secret/token/apiKey 的键并按码点截断。
+        const preview = summarizeGraphPreview({
+            chapterId: "ch01",
+            privateNotes: "绝密哨兵不可外泄",
+            apiKey: "sk-secret",
+            note: "正常摘要内容".repeat(50),
+        }, 80);
+        expect(preview).not.toContain("绝密哨兵不可外泄");
+        expect(preview).not.toContain("sk-secret");
+        expect([...preview].length).toBeLessThanOrEqual(80);
+
+        // graph 帧超预算时自动压缩 ioPreview，确保 JSON 编码体积严格受控且保持拓扑完整。
+        const hugeGraph: WorkflowGraphSnapshot = {
+            runId: "run-big",
+            flow: "demo.world",
+            status: "running",
+            activeNodeIds: ["n1"],
+            nodes: Array.from({length: 20}, (_, idx) => ({
+                nodeId: `n${String(idx)}`,
+                label: `节点 ${String(idx)}`,
+                kind: idx === 0 ? "batch" : "subagent",
+                status: idx === 1 ? "running" : "completed",
+                round: idx % 3,
+                actorTag: `视角-${String(idx)}`,
+                ioPreview: "长文本预览内容".repeat(200),
+                ...(idx === 0 ? {batchSummary: {total: 12, completed: 10, running: 1, failed: 1, flagged: 2}} : {}),
+            })),
+            edges: [
+                {id: "e1", from: "n0", to: "n1", kind: "fork"},
+                {id: "e2", from: "n1", to: "n2", kind: "loop_back", round: 1, label: "Tick 1 → 2"},
+            ],
+            loopStates: [
+                {stageId: "world-sim", label: "世界推演", loopKind: "tick", currentRound: 1, maxRounds: 3},
+            ],
+            updatedAt: 1000,
+        };
+        expect(isWorkflowGraphSnapshot(hugeGraph)).toBe(true);
+        expect(isWorkflowGraphSnapshot({runId: "bad", nodes: [{nodeId: "x", kind: "bogus"}]})).toBe(false);
+
+        const compacted = compactGraphSnapshotForFrame(hugeGraph, 6 * 1024);
+        const graphFrame: WorkflowStreamFrame = {kind: "graph", runId: hugeGraph.runId, graph: compacted};
+        expect(utf8ByteLength(JSON.stringify(graphFrame))).toBeLessThanOrEqual(6 * 1024);
+        expect(compacted.nodes).toHaveLength(20);
+        expect(compacted.edges).toHaveLength(2);
+        expect(compacted.loopStates?.[0]?.loopKind).toBe("tick");
+
+        // runBoundedLoop 回调钩子精确汇报每轮起点、回边标签与退出原因。
+        const events: string[] = [];
+        const hookResult = await runBoundedLoop({
+            initialSnapshot: "tick0",
+            maxRounds: 2,
+            hardCap: 3,
+            executeRound: async ({round}) => ({
+                snapshot: `tick${String(round)}`,
+                report: {round},
+                converged: round === 2,
+                loopBackLabel: `Tick ${String(round)} → ${String(round + 1)}`,
+            }),
+            onRoundStart: ({round}) => void events.push(`start:${String(round)}`),
+            onRoundEnd: ({round, willLoopBack, loopBackLabel}) =>
+                void events.push(`end:${String(round)}:back=${String(willLoopBack)}:${loopBackLabel ?? ""}`),
+            onLoopExit: ({stopReason, roundsExecuted}) =>
+                void events.push(`exit:${stopReason}:${String(roundsExecuted)}`),
+        });
+        expect(hookResult.stopReason).toBe("converged");
+        expect(events).toEqual([
+            "start:1",
+            "end:1:back=true:Tick 1 → 2",
+            "start:2",
+            "end:2:back=false:Tick 2 → 3",
+            "exit:converged:2",
+        ]);
     });
 });

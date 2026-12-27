@@ -29,8 +29,11 @@ export type WorkflowStepState =
     | "skipped"
     | "failed";
 
+/** 循环语义类型：`reflect` 为反思审修回环，`tick` 为世界推演/时间步推进循环。 */
+export type WorkflowLoopKind = "reflect" | "tick";
+
 /**
- * 面向结构化轨道视图的纯数据阶段拓扑图元（零动态表达式求值、零领域专属字段）。
+ * 面向结构化轨道与活态拓扑图视图的纯数据阶段拓扑图元（零动态表达式求值、零领域专属字段）。
  * 当并行或批处理分支超过阈值（如 > 4）时，使用 `batch` 渲染为叠卡舱而非平铺百条轨道。
  */
 export type WorkflowStageUnit =
@@ -38,7 +41,9 @@ export type WorkflowStageUnit =
         readonly type: "action";
         readonly id: string;
         readonly label: string;
-        readonly kind: "deterministic" | "model" | "write";
+        readonly kind: "deterministic" | "model" | "write" | "tool" | "subagent";
+        /** 可选视角/角色/审尺标签（例如写作审尺名、世界推演角色视角名）。 */
+        readonly actorTag?: string;
     }
     | {
         readonly type: "human_gate";
@@ -62,6 +67,7 @@ export type WorkflowStageUnit =
         readonly id: string;
         readonly label: string;
         readonly maxRounds: number;
+        readonly loopKind?: WorkflowLoopKind;
         readonly body: readonly WorkflowStageUnit[];
     }
     | {
@@ -69,6 +75,7 @@ export type WorkflowStageUnit =
         readonly id: string;
         readonly label: string;
         readonly totalCount?: number;
+        readonly actorTag?: string;
     };
 
 /** 不可变候选产物快照引用（版本身份为 `snapshotId + contentHash`，显示标签如 `v0` 仅用于展示）。 */
@@ -82,7 +89,141 @@ export interface WorkflowCandidateSnapshotRef {
     readonly valueRef?: ValueRef;
     readonly gatePassed: boolean;
     readonly status: "ready" | "rolled_back" | "needs_review";
+    /** 可选分支标识（如世界推演 IF 世界线 ID，线性版本链省略即可）。 */
+    readonly branchId?: string;
+    /** 可选产物种类标识（如 `chapter_draft`、`world_tick_plan`、`json`）。 */
+    readonly artifactKind?: string;
     readonly createdAt: string;
+}
+
+/* ---------- 通用活态拓扑图 IR（零猜测后端数据面） ---------- */
+
+export type WorkflowGraphNodeKind =
+    | "stage"
+    | "action"
+    | "model"
+    | "tool"
+    | "subagent"
+    | "human_gate"
+    | "batch"
+    | "terminal";
+
+export type WorkflowGraphNodeStatus =
+    | "pending"
+    | "running"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "rolled_back"
+    | "skipped";
+
+/** `wf.map` 大扇出（> 4 项）自动折叠为单张批处理叠卡节点的聚合进度。 */
+export interface WorkflowGraphBatchSummary {
+    readonly total: number;
+    readonly completed: number;
+    readonly running: number;
+    readonly failed: number;
+    readonly flagged: number;
+}
+
+/** 批处理叠卡节点展开检视时的单个子项摘要（供右侧检视器筛选异常/标记项）。 */
+export interface WorkflowGraphBatchItem {
+    readonly index: number;
+    readonly key: string;
+    readonly label: string;
+    readonly status: WorkflowGraphNodeStatus;
+    readonly actorTag?: string;
+    readonly durationMs?: number;
+    readonly error?: string;
+    readonly flagged?: boolean;
+    readonly ioPreview?: string;
+}
+
+/** 活态拓扑图中的单个执行节点（无领域专属字段）。 */
+export interface WorkflowGraphNode {
+    readonly nodeId: string;
+    readonly stepKey?: string;
+    readonly stepName?: string;
+    readonly label: string;
+    readonly kind: WorkflowGraphNodeKind;
+    readonly status: WorkflowGraphNodeStatus;
+    readonly round: number;
+    readonly stageId?: string;
+    readonly branchKey?: string;
+    /** 可选视角/角色/审尺标签（用于世界推演角色视角、双尺审校或头脑风暴角色）。 */
+    readonly actorTag?: string;
+    readonly startedAt?: number;
+    readonly endedAt?: number;
+    readonly durationMs?: number;
+    readonly resolvedModel?: string;
+    readonly cacheHit?: boolean;
+    readonly batchSummary?: WorkflowGraphBatchSummary;
+    readonly snapshotId?: string;
+    /** 有界脱敏短摘要，严禁塞入超长全文或私密便签。 */
+    readonly ioPreview?: string;
+}
+
+export type WorkflowGraphEdgeKind = "normal" | "fork" | "join" | "loop_back";
+
+export interface WorkflowGraphEdge {
+    readonly id: string;
+    readonly from: string;
+    readonly to: string;
+    readonly kind: WorkflowGraphEdgeKind;
+    readonly round?: number;
+    readonly label?: string;
+}
+
+export interface WorkflowGraphLoopState {
+    readonly stageId: string;
+    readonly label: string;
+    readonly loopKind: WorkflowLoopKind;
+    readonly currentRound: number;
+    readonly maxRounds: number;
+    readonly exitReason?: string;
+}
+
+/** 单次运行的实时拓扑图快照（支持重启/重放后稳定重建与流式推送）。 */
+export interface WorkflowGraphSnapshot {
+    readonly runId: string;
+    readonly flow: string;
+    readonly status: string;
+    readonly activeNodeIds: readonly string[];
+    readonly nodes: readonly WorkflowGraphNode[];
+    readonly edges: readonly WorkflowGraphEdge[];
+    readonly loopStates?: readonly WorkflowGraphLoopState[];
+    readonly updatedAt: number;
+}
+
+export interface WorkflowGraphNodeUsage {
+    readonly inputTokens: number;
+    readonly cachedTokens: number;
+    readonly outputTokens: number;
+    readonly costUsd: number | null;
+    readonly costComplete: boolean;
+}
+
+export interface WorkflowGraphNodeFinding {
+    readonly findingId: string;
+    readonly round: number;
+    readonly severity: "blocker" | "major" | "minor";
+    readonly category: string;
+    readonly verified: boolean;
+    readonly summary: string;
+}
+
+/** 点击任意节点打开检视器所需的完整细节。 */
+export interface WorkflowGraphNodeDetail {
+    readonly runId: string;
+    readonly node: WorkflowGraphNode;
+    readonly inputPreview?: string;
+    readonly outputPreview?: string;
+    readonly streamPreview?: string;
+    readonly error?: string;
+    readonly usage?: WorkflowGraphNodeUsage;
+    readonly snapshotRef?: WorkflowCandidateSnapshotRef;
+    readonly findings?: readonly WorkflowGraphNodeFinding[];
+    readonly batchItems?: readonly WorkflowGraphBatchItem[];
 }
 
 /** “所见即所认”原子选稿（含抢占早停）回执。 */
@@ -109,7 +250,7 @@ export interface WorkflowStreamDelta {
     readonly text: string;
 }
 
-/** 领域无关的六类标准工作流流式帧（加上慢订阅者溢出时的显式 `reset` 同步帧）。 */
+/** 领域无关的标准工作流流式帧（含活态拓扑图 `graph` 帧与慢订阅者溢出 `reset` 同步帧）。 */
 export type WorkflowStreamFrame =
     | {
         readonly kind: "run";
@@ -129,11 +270,23 @@ export type WorkflowStreamFrame =
         readonly kind: "step";
         readonly runId: string;
         readonly stepKey: string;
+        readonly nodeId?: string;
+        readonly stepName?: string;
+        readonly label?: string;
+        readonly nodeKind?: WorkflowGraphNodeKind;
         readonly round: number;
+        readonly stageId?: string;
+        readonly branchKey?: string;
+        readonly actorTag?: string;
         readonly state: WorkflowStepState;
         readonly resolvedModel?: string;
         readonly cachedReplay?: boolean;
         readonly durationMs?: number;
+    }
+    | {
+        readonly kind: "graph";
+        readonly runId: string;
+        readonly graph: WorkflowGraphSnapshot;
     }
     | {
         readonly kind: "delta";
@@ -170,6 +323,172 @@ export type WorkflowStreamFrame =
         readonly ref: string;
         readonly availableSnapshotIds: readonly string[];
     };
+
+/** 单节点主图 `ioPreview` 默认最大码点长度（保证主拓扑图快照轻量不携带超长正文）。 */
+export const WORKFLOW_GRAPH_IO_PREVIEW_MAX_CHARS = 200;
+/** 单节点详情检视器 `inputPreview`/`outputPreview`/`streamPreview` 默认最大码点长度。 */
+export const WORKFLOW_GRAPH_DETAIL_PREVIEW_MAX_CHARS = 4_000;
+/** 单条 `kind: "graph"` 流式帧 JSON 编码后的最大 UTF-8 字节预算（远低于 1 MiB RPC 断连上限）。 */
+export const WORKFLOW_GRAPH_FRAME_MAX_BYTES = 48 * 1024;
+
+const GRAPH_NODE_KINDS = new Set<string>([
+    "stage",
+    "action",
+    "model",
+    "tool",
+    "subagent",
+    "human_gate",
+    "batch",
+    "terminal",
+]);
+
+const GRAPH_NODE_STATUSES = new Set<string>([
+    "pending",
+    "running",
+    "completed",
+    "failed",
+    "cancelled",
+    "rolled_back",
+    "skipped",
+]);
+
+const GRAPH_EDGE_KINDS = new Set<string>(["normal", "fork", "join", "loop_back"]);
+
+/** 将任意 JSON 输入或输出压成有界单行预览摘要，自动剔除敏感键名字段并按码点截断。 */
+export function summarizeGraphPreview(
+    value: unknown,
+    maxChars: number = WORKFLOW_GRAPH_IO_PREVIEW_MAX_CHARS,
+): string {
+    if (value === undefined || value === null) return "";
+    let raw: string;
+    if (typeof value === "string") {
+        raw = value;
+    } else {
+        try {
+            raw = JSON.stringify(sanitizeForPreview(value, 0));
+        } catch {
+            raw = String(value);
+        }
+    }
+    const compact = raw.replace(/\s+/gu, " ").trim();
+    const chars = [...compact];
+    if (chars.length <= maxChars) return compact;
+    return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}…`;
+}
+
+function sanitizeForPreview(value: unknown, depth: number): unknown {
+    if (value === null || typeof value !== "object") {
+        if (typeof value === "string") {
+            const chars = [...value];
+            return chars.length <= 160 ? value : `${chars.slice(0, 159).join("")}…`;
+        }
+        return value;
+    }
+    if (depth >= 2) {
+        return Array.isArray(value) ? `[${String(value.length)} items]` : "{…}";
+    }
+    if (Array.isArray(value)) {
+        const sliced = value.slice(0, 4).map((item) => sanitizeForPreview(item, depth + 1));
+        if (value.length > 4) sliced.push(`+${String(value.length - 4)} more`);
+        return sliced;
+    }
+    const out: Record<string, unknown> = {};
+    const entries = Object.entries(value as Record<string, unknown>);
+    let kept = 0;
+    for (const [key, entryValue] of entries) {
+        if (/(?:private|secret|token|password|credential|apiKey)/iu.test(key)) {
+            continue;
+        }
+        if (kept >= 8) {
+            out["…"] = `+${String(entries.length - kept)} keys`;
+            break;
+        }
+        out[key] = sanitizeForPreview(entryValue, depth + 1);
+        kept += 1;
+    }
+    return out;
+}
+
+/**
+ * 校验一个未知值是否满足 `WorkflowGraphSnapshot` 的核心边界结构（纯零依赖运行时守卫）。
+ */
+export function isWorkflowGraphSnapshot(value: unknown): value is WorkflowGraphSnapshot {
+    if (value === null || typeof value !== "object") return false;
+    const obj = value as Record<string, unknown>;
+    if (
+        typeof obj.runId !== "string"
+        || typeof obj.flow !== "string"
+        || typeof obj.status !== "string"
+        || typeof obj.updatedAt !== "number"
+        || !Array.isArray(obj.activeNodeIds)
+        || !Array.isArray(obj.nodes)
+        || !Array.isArray(obj.edges)
+    ) {
+        return false;
+    }
+    for (const node of obj.nodes) {
+        if (node === null || typeof node !== "object") return false;
+        const n = node as Record<string, unknown>;
+        if (
+            typeof n.nodeId !== "string"
+            || typeof n.label !== "string"
+            || typeof n.kind !== "string"
+            || !GRAPH_NODE_KINDS.has(n.kind)
+            || typeof n.status !== "string"
+            || !GRAPH_NODE_STATUSES.has(n.status)
+            || typeof n.round !== "number"
+        ) {
+            return false;
+        }
+    }
+    for (const edge of obj.edges) {
+        if (edge === null || typeof edge !== "object") return false;
+        const e = edge as Record<string, unknown>;
+        if (
+            typeof e.id !== "string"
+            || typeof e.from !== "string"
+            || typeof e.to !== "string"
+            || typeof e.kind !== "string"
+            || !GRAPH_EDGE_KINDS.has(e.kind)
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * 在保证拓扑结构（节点、边、循环状态）完整的前提下，按 UTF-8 字节预算裁剪 `WorkflowGraphSnapshot` 以适配 `kind: "graph"` 流帧。
+ * 先尝试原样返回；超预算时依次缩短或剥离 `ioPreview`，确保连同外层帧包络仍远低于 RPC 单帧红线。
+ */
+export function compactGraphSnapshotForFrame(
+    snapshot: WorkflowGraphSnapshot,
+    maxBytes: number = WORKFLOW_GRAPH_FRAME_MAX_BYTES,
+): WorkflowGraphSnapshot {
+    const fits = (candidate: WorkflowGraphSnapshot): boolean =>
+        utf8ByteLength(JSON.stringify({kind: "graph", runId: candidate.runId, graph: candidate})) <= maxBytes;
+
+    if (fits(snapshot)) return snapshot;
+
+    const trimmedPreview: WorkflowGraphSnapshot = {
+        ...snapshot,
+        nodes: snapshot.nodes.map((node) => (
+            node.ioPreview === undefined
+                ? node
+                : {...node, ioPreview: summarizeGraphPreview(node.ioPreview, 48)}
+        )),
+    };
+    if (fits(trimmedPreview)) return trimmedPreview;
+
+    return {
+        ...snapshot,
+        nodes: snapshot.nodes.map((node) => {
+            if (node.ioPreview === undefined) return node;
+            const {ioPreview: _dropped, ...rest} = node;
+            return rest;
+        }),
+    };
+}
 
 const sharedEncoder = new TextEncoder();
 

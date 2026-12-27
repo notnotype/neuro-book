@@ -16,6 +16,8 @@ export interface BoundedLoopRoundOutcome<TSnapshot, TReport> {
     readonly converged: boolean;
     /** 当前轮快照相对上一合规快照发生硬门失败、新违规或无进展振荡，自动回退推荐指针至上一合规快照并终止循环。 */
     readonly regressed?: boolean;
+    /** 若需进入下一轮，给图谱 `loop_back` 回边展示的简短原因标签（如“回修第 1/2 轮 · 2 处硬伤”或“Tick 2 → 3”）。 */
+    readonly loopBackLabel?: string;
 }
 
 export interface BoundedLoopRoundRecord<TSnapshot, TReport> {
@@ -24,6 +26,7 @@ export interface BoundedLoopRoundRecord<TSnapshot, TReport> {
     readonly report: TReport;
     readonly converged: boolean;
     readonly regressed: boolean;
+    readonly loopBackLabel?: string;
 }
 
 export interface BoundedLoopResult<TSnapshot, TReport> {
@@ -45,12 +48,41 @@ export interface BoundedLoopOptions<TSnapshot, TReport> {
         readonly round: number;
         readonly currentSnapshot: TSnapshot;
     }) => Promise<BoundedLoopRoundOutcome<TSnapshot, TReport>>;
+    /** 每轮开始前触发（可用于向宿主活态图谱注入真实 `round` 边界）。 */
+    readonly onRoundStart?: (event: {
+        readonly round: number;
+        readonly maxRounds: number;
+        readonly currentSnapshot: TSnapshot;
+    }) => void | Promise<void>;
+    /** 每轮结束并判定是否回环或退化回退后触发。 */
+    readonly onRoundEnd?: (event: {
+        readonly round: number;
+        readonly maxRounds: number;
+        readonly record: BoundedLoopRoundRecord<TSnapshot, TReport>;
+        readonly willLoopBack: boolean;
+        readonly loopBackLabel?: string;
+    }) => void | Promise<void>;
+    /** 整个循环退出前触发（汇报最终 `stopReason` 与激活快照）。 */
+    readonly onLoopExit?: (event: {
+        readonly stopReason: BoundedLoopStopReason;
+        readonly roundsExecuted: number;
+        readonly activeSnapshot: TSnapshot;
+    }) => void | Promise<void>;
 }
 
 export async function runBoundedLoop<TSnapshot, TReport>(
     options: BoundedLoopOptions<TSnapshot, TReport>,
 ): Promise<BoundedLoopResult<TSnapshot, TReport>> {
-    const { initialSnapshot, maxRounds, hardCap, signal, executeRound } = options;
+    const {
+        initialSnapshot,
+        maxRounds,
+        hardCap,
+        signal,
+        executeRound,
+        onRoundStart,
+        onRoundEnd,
+        onLoopExit,
+    } = options;
     if (!Number.isSafeInteger(hardCap) || hardCap < 1) {
         throw new RangeError(`hardCap must be a positive integer, got ${String(hardCap)}.`);
     }
@@ -58,6 +90,11 @@ export async function runBoundedLoop<TSnapshot, TReport>(
         throw new RangeError(`maxRounds must be an integer in [0, ${String(hardCap)}], got ${String(maxRounds)}.`);
     }
     if (maxRounds === 0) {
+        await onLoopExit?.({
+            stopReason: "zero_rounds",
+            roundsExecuted: 0,
+            activeSnapshot: initialSnapshot,
+        });
         return {
             activeSnapshot: initialSnapshot,
             roundsExecuted: 0,
@@ -71,19 +108,40 @@ export async function runBoundedLoop<TSnapshot, TReport>(
 
     for (let round = 1; round <= maxRounds; round++) {
         signal?.throwIfAborted();
+        await onRoundStart?.({
+            round,
+            maxRounds,
+            currentSnapshot: bestCompliantSnapshot,
+        });
         const outcome = await executeRound({
             round,
             currentSnapshot: bestCompliantSnapshot,
         });
         const regressed = outcome.regressed === true;
-        history.push({
+        const converged = outcome.converged && !regressed;
+        const willLoopBack = !regressed && !converged && round < maxRounds;
+        const record: BoundedLoopRoundRecord<TSnapshot, TReport> = {
             round,
             snapshot: outcome.snapshot,
             report: outcome.report,
-            converged: outcome.converged && !regressed,
+            converged,
             regressed,
+            ...(outcome.loopBackLabel === undefined ? {} : {loopBackLabel: outcome.loopBackLabel}),
+        };
+        history.push(record);
+        await onRoundEnd?.({
+            round,
+            maxRounds,
+            record,
+            willLoopBack,
+            ...(outcome.loopBackLabel === undefined ? {} : {loopBackLabel: outcome.loopBackLabel}),
         });
         if (regressed) {
+            await onLoopExit?.({
+                stopReason: "regressed_rolled_back",
+                roundsExecuted: round,
+                activeSnapshot: bestCompliantSnapshot,
+            });
             return {
                 activeSnapshot: bestCompliantSnapshot,
                 roundsExecuted: round,
@@ -92,7 +150,12 @@ export async function runBoundedLoop<TSnapshot, TReport>(
             };
         }
         bestCompliantSnapshot = outcome.snapshot;
-        if (outcome.converged) {
+        if (converged) {
+            await onLoopExit?.({
+                stopReason: "converged",
+                roundsExecuted: round,
+                activeSnapshot: bestCompliantSnapshot,
+            });
             return {
                 activeSnapshot: bestCompliantSnapshot,
                 roundsExecuted: round,
@@ -102,6 +165,11 @@ export async function runBoundedLoop<TSnapshot, TReport>(
         }
     }
 
+    await onLoopExit?.({
+        stopReason: "max_rounds_reached",
+        roundsExecuted: maxRounds,
+        activeSnapshot: bestCompliantSnapshot,
+    });
     return {
         activeSnapshot: bestCompliantSnapshot,
         roundsExecuted: maxRounds,
