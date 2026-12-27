@@ -18,6 +18,9 @@ export interface DocumentTheme {
 
 export interface DocumentThemeWriter {
     /**
+     * 与上一次要求的主题相同时什么都不写：调用方的响应式依赖常在主题没变时也让它重算（场景与模式切换都会），而在文档根上
+     * 重写自定义属性会让整棵树重算样式。
+     *
      * 覆盖上一次写下的主题。换了主题包或明暗时，浏览器支持的话整页渐变过去；首次写入、只改配色变量（编辑器里拖色）
      * 和偏好“减弱动效”时直接写（docs/specs/theme/system.md 运行时流程第 6 条）。
      */
@@ -43,6 +46,19 @@ function iconRules(entries: ReadonlyArray<readonly [string, string]>): string {
 function ignoreSkipped(error: unknown): void {
     if (error instanceof DOMException && error.name === "AbortError") return;
     throw error;
+}
+
+function sameEntries(a: Readonly<Partial<Record<string, string>>> | undefined, b: Readonly<Partial<Record<string, string>>> | undefined): boolean {
+    if (a === b) return true;
+    if (a === undefined || b === undefined) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+/** 两次要写的主题在文档上的结果是否相同。 */
+function sameTheme(a: DocumentTheme, b: DocumentTheme): boolean {
+    return a.themeId === b.themeId && a.skin === b.skin && a.appearance === b.appearance && a.scene === b.scene
+        && sameEntries(a.vars, b.vars) && sameEntries(a.icons, b.icons);
 }
 
 /**
@@ -109,6 +125,8 @@ export function createDocumentThemeWriter(): DocumentThemeWriter {
     return {
         apply(theme) {
             const previous = latest;
+            // 不换 `latest`：还在等浏览器调的渐变回调靠它认出自己是最新的一次。
+            if (previous !== undefined && sameTheme(previous, theme)) return;
             latest = theme;
             const switched = previous !== undefined && ((previous.skin ?? previous.themeId) !== (theme.skin ?? theme.themeId) || previous.appearance !== theme.appearance);
             if (!switched || reducedMotion.matches || typeof document.startViewTransition !== "function") {
